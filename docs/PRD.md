@@ -1,0 +1,151 @@
+# PRD — AgenticOS
+
+Version 1.0 · 8 octobre 2026 · Arnaud Solente (PO S2P, iSYBUY)
+
+## 1. Problème
+
+Arnaud multiplie les agents et les skills autour de son poste : AgentPO et ses routines, specsReader, product-refinement-council, product-spec, le brief matinal. Chacun se lance à sa façon (session Claude Code, script PowerShell, tâche planifiée, déclencheur claude.ai) et range ses sorties à sa façon (journal AgentPO, Artifact, Notion, dossiers de specs).
+
+Deux douleurs dominent :
+
+- **Suivre.** Personne ne voit qu'un run a échoué. Entre le 5 et le 8 octobre 2026, le journal d'AgentPO aligne PANNE, PANNE-MOTCLE, INCONNU et PARTIEL sans qu'aucune alerte ne parte ; la tâche `rafraichissement-graphe` est en erreur depuis le 2 octobre.
+- **Retrouver.** Les comptes rendus sont dispersés entre plusieurs dossiers et services, et rien ne dit lequel reste à lire.
+
+Lancer (ouvrir des fenêtres PowerShell, retrouver une commande) est une gêne secondaire qui se règle au passage.
+
+## 2. Utilisateur
+
+Arnaud seul, sur son PC Windows 11, en local. Profil TDAH : un outil qui ne donne pas envie d'y revenir est abandonné, quelle que soit sa valeur fonctionnelle. Le partage d'un CR vers l'équipe passe par un export (Teams, Jira, Notion), pas par un accès multi-utilisateur.
+
+## 3. Objectifs et critères de succès
+
+| Objectif | Critère de succès V1 |
+|---|---|
+| Ne plus lancer d'agent à la main | Deux semaines d'usage sans ouvrir PowerShell pour lancer un agent |
+| Retrouver n'importe quel CR | Tout CR des 30 derniers jours retrouvé en moins de 10 secondes |
+| Voir les échecs | Tout run hors OK signalé par badge et notification Windows dans la minute |
+| Décider vite | Une proposition d'agent validée et exécutée sans ouvrir de session Claude Code |
+| Donner envie de revenir | Le dashboard ouvert spontanément chaque jour ouvré (constat d'Arnaud) |
+
+## 4. Hors périmètre V1
+
+- Plusieurs utilisateurs, authentification, hébergement distant.
+- Conversation interactive avec un agent dans le dashboard (la boucle d'itération passe par « Continuer » avec une consigne).
+- Exécution dans le cloud ; les déclencheurs claude.ai sont lus, pas lancés (spike en V1.x).
+- Ordonnanceur propre ; le Planificateur de tâches Windows reste le moteur (ADR-0004).
+- Historique des sessions interactives Claude Code (`~\.claude\projects\*.jsonl`) : sans statut ni CR, c'est du bruit.
+- Séries (streaks) et toute mécanique qui culpabilise une interruption.
+
+## 5. Concepts
+
+- **Action** : quelque chose que l'OS sait lancer. Déclarée dans un manifeste : nom, runner, consigne ou commande, paramètres, `cwd`, timeout, `allowedTools`, `outputs`, modèle, temps gagné estimé.
+- **Fournisseur** : projet qui possède des actions et leurs consignes. AgentPO est le premier ; il déclare ses actions dans `AgentPO/.agenticos/actions.yaml`.
+- **Runner** : manière d'exécuter une action. V1 : `claude` (`claude -p --output-format stream-json`), `script` (PowerShell ou Python), `cloud-trigger` (lecture seule).
+- **Run** : une exécution d'une action. Un dossier `runs/<id>/`.
+- **CR** (compte rendu) : `report.md` d'un run : message final de l'agent précédé d'un frontmatter.
+- **Statut** : verdict d'un run (ADR-0005) : `OK`, `PARTIEL`, `PANNE`, `A_VALIDER`, `INCONNU`, plus les états techniques `EN_COURS`, `ECHEC`, `TIMEOUT`, `ARRETE`.
+- **Proposition** : écriture qu'un agent n'a pas le droit de faire seul et qu'il soumet ; un run qui en contient finit en `A_VALIDER`.
+- **iZy** : le compagnon visuel de l'OS.
+
+## 6. Exigences
+
+### 6.1 Registre des actions
+
+- R1. Un fichier central `actions.yaml` à la racine d'AgenticOS déclare les actions et inclut les manifestes des fournisseurs (`include:`).
+- R2. Le serveur recharge le registre à chaud quand un manifeste change.
+- R3. Détection de dérive : une consigne présente dans `AgentPO\scripts\consignes\` sans action déclarée apparaît avec un badge « non déclarée ».
+- R4. Un manifeste invalide est signalé dans l'interface avec la ligne fautive ; les actions valides restent utilisables.
+
+Exemple de manifeste :
+
+```yaml
+include:
+  - ../AgentPO/.agenticos/actions.yaml
+
+actions:
+  - id: specs-reader
+    label: Lire un dossier de specs
+    runner: claude
+    cwd: ../skill_artefact_specsReader
+    prompt: "Utilise le skill specs-reader sur le dossier {{dossier}}."
+    params:
+      - { name: dossier, type: path, required: true }
+    timeout: 15m
+    outputs: []
+    gain_minutes: 30
+```
+
+### 6.2 Actions V1
+
+| Action | Fournisseur | Runner | Paramètres |
+|---|---|---|---|
+| audit-hygiene | AgentPO | claude | aucun |
+| collecte-reporting | AgentPO | claude | aucun |
+| fin-de-sprint | AgentPO | claude | aucun |
+| rafraichissement-graphe | AgentPO | script | aucun |
+| specs-reader | specsReader | claude | chemin de dossier |
+| refinement-council | skill partagée | claude | clé de ticket |
+| product-spec | AgentPO | claude | texte ou fichier de besoin |
+| brief-matinal | claude.ai | cloud-trigger | lecture seule |
+
+### 6.3 Exécution
+
+- R5. Tout run passe par `agenticos run <action> [--param valeur]`, process détaché qui écrit dans `runs/<id>/` (ADR-0002).
+- R6. Le runner `claude` passe la consigne par l'entrée standard, préfixée du préambule `_statut.md` de l'OS, et lit le flux `stream-json`.
+- R7. Au plus 3 runs simultanés ; au-delà, le run attend dans une file visible.
+- R8. Une même action avec les mêmes paramètres ne tourne pas deux fois en même temps.
+- R9. Timeout par action, 15 minutes par défaut ; le run passe en `TIMEOUT`.
+- R10. Bouton Stop : le process est tué, le run passe en `ARRETE`.
+- R11. Le serveur peut redémarrer sans tuer les runs en cours ; il les retrouve en relisant `runs/`.
+
+### 6.4 Compte rendu et stockage
+
+- R12. Un run produit `report.md` (frontmatter + message final), `meta.json` (statut, durée, coût, `session_id`, paramètres, code de sortie), `transcript.jsonl` (flux brut).
+- R13. Le statut se lit sur la première ligne du message final : `STATUT: <valeur> — <cause>`. Sans cette ligne, `INCONNU`.
+- R14. Les fichiers produits, déclarés par `outputs` (glob), apparaissent en liens dans le CR.
+- R15. Le transcript s'affiche replié sous le CR.
+- R16. Rétention : CR et `meta.json` sans limite ; `transcript.jsonl` purgé après 90 jours.
+- R17. Pendant la transition, l'OS lit en lecture seule `AgentPO\journal\routines\_execution.log` et les rapports associés, et l'état `meta/state` de l'Artifact du brief.
+
+### 6.5 Validation et relance
+
+- R18. Un agent qui veut écrire hors de ses droits liste ses propositions dans un bloc `propositions` (format défini dans `_statut.md`) et termine en `A_VALIDER`.
+- R19. Le CR affiche chaque proposition (outil, cible, aperçu) et un bouton « Autoriser et continuer » : relance par `claude -p --resume <session_id>` avec `--allowedTools` élargi aux seuls outils proposés et cochés (ADR-0006).
+- R20. « Rejouer » relance l'action avec les mêmes paramètres dans une nouvelle session.
+- R21. « Continuer » relance par `--resume` avec une consigne saisie par Arnaud.
+- R22. Les runs liés par `--resume` s'affichent comme une chaîne dans l'historique.
+
+### 6.6 Planification
+
+- R23. Le Planificateur de tâches Windows reste l'ordonnanceur (ADR-0004). Les routines AgentPO basculent une par une de `Invoke-Routine.ps1` vers `agenticos run`.
+- R24. Le dashboard affiche pour chaque action planifiée son prochain passage et le résultat du dernier.
+
+### 6.7 Alertes
+
+- R25. Tout run hors `OK` produit un badge dans le dashboard et une notification Windows (toast) cliquable vers le CR.
+
+### 6.8 Expérience
+
+L'interface est un produit en soi : un outil terne est un outil abandonné. La direction visuelle se fixe avec impeccable avant M4.
+
+- R26. **Boîte CR** : file des CR non lus, triée `A_VALIDER`, puis échecs, puis OK, avec compteur. Un état « inbox zero » visible et gratifiant quand tout est lu.
+- R27. **Palette `Ctrl+K`** : lancer n'importe quelle action, ouvrir n'importe quel CR, en quelques frappes.
+- R28. **Run en direct** : étapes et outils appelés défilent pendant le run (SSE).
+- R29. **Fin de run marquée** : animation, son discret désactivable, toast.
+- R30. **iZy** : entité animée qui reflète l'état du système (repos, run en cours, panne, CR à valider, inbox zero) et commente les événements dans une bulle de texte.
+  - Répliques scriptées par événement dans `persona.yaml`, avec variables (action, durée, nombre d'éléments) et tirage aléatoire (ADR-0008).
+  - Ton Jarvis par défaut (majordome compétent, flegme, légère ironie) ; une veine GLaDOS perce sur les pannes et sur les CR non lus depuis longtemps.
+  - Pas de voix.
+- R31. Recherche plein texte et filtres (action, statut, période) sur l'historique.
+
+## 7. Contraintes
+
+- Windows 11, PowerShell 5.1 pour les tâches planifiées, Node 24, Claude Code ≥ 2.1.
+- Projet dans OneDrive : uniquement des fichiers texte, aucune base embarquée.
+- Serveur sur `127.0.0.1`, lancé à l'ouverture de session par une tâche planifiée.
+
+## 8. Questions ouvertes
+
+- Un serveur local peut-il appeler `fire_trigger` sur un déclencheur claude.ai sans passer par une session Claude ? (spike V1.x)
+- Mesure du temps gagné : l'estimation manuelle `gain_minutes` par action suffit-elle pour les jauges V1.x ?
+- Forme visuelle d'iZy (orbe, œil, anneau) : décidée pendant la passe impeccable.

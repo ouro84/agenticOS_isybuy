@@ -1,0 +1,43 @@
+# AgenticOS (agenticOS_isybuy)
+
+Cockpit local d'Arnaud pour lancer, suivre et relire ses agents Claude (AgentPO, specsReader, refinement, brief…). Un seul utilisateur, sur son PC Windows. Le produit tient en une boucle : **lancer → suivre en direct → relire le CR → valider ou relancer**.
+
+## Où lire quoi
+
+- `docs/PRD.md` : besoin, concepts (action, runner, run, CR, statut, fournisseur, iZy), exigences, format du manifeste. Lire avant toute fonctionnalité nouvelle.
+- `docs/roadmap.md` : jalons M0 à M5 et critères de sortie. Lire pour savoir ce qui est dans le périmètre du jalon en cours.
+- `docs/adr/` : décisions d'architecture, une par fichier. Lire l'ADR concernée avant de toucher à l'exécution des runs, au stockage, aux statuts, aux permissions ou à la stack. Toute décision structurante nouvelle donne une nouvelle ADR (numéro suivant, format contexte / décision / conséquences) ; une ADR remplacée passe au statut « Remplacée par NNNN ».
+- `.paul/` : état du jalon et du plan en cours (méthode PAUL, comme AgentPO).
+- GitHub : repo privé `ouro84/agenticOS_isybuy`, projet « AgenticOS — Roadmap » (vues Kanban et Roadmap). Un jalon de la roadmap = un milestone GitHub.
+
+## Traçabilité des sessions
+
+Chaque session de travail est tracée dans une issue du repo :
+
+1. En début de session, retrouver l'issue du travail en cours (`gh issue list`) ou en créer une, rattachée au milestone du jalon et ajoutée au projet. La passer en « In progress ».
+2. En fin de session, mettre l'issue à jour avant de rendre la main : un commentaire qui dit ce qui a été fait, ce qui reste, les décisions prises et les blocages ; le statut dans le projet (« In progress », « Stand by » avec la raison, ou « Done » et issue fermée).
+
+Statuts du kanban : Backlog, In progress, Stand by, Done.
+
+## Invariants
+
+Ces règles viennent des ADR ; elles tiennent tant que l'ADR source n'est pas remplacée.
+
+- **Coquille neutre** (ADR-0001) : l'OS contient de la plomberie, jamais de savoir métier. Les consignes et les skills restent chez leur fournisseur (AgentPO en premier) ; le manifeste pointe vers elles.
+- **Un seul chemin d'exécution** (ADR-0002) : tout run, manuel ou planifié, passe par le CLI `agenticos run`, qui tourne en process détaché et écrit dans `runs/<id>/`. Le serveur lance le CLI et observe les fichiers ; il ne garde aucun état qu'il ne puisse relire au démarrage.
+- **Fichiers = vérité** (ADR-0003) : pas de base de données. Le dossier est synchronisé par OneDrive ; un index se reconstruit en mémoire.
+- **Contrat de CR** (ADR-0005) : chaque run finit sur un statut parmi ceux de l'ADR. Le préambule `_statut.md` injecté par l'OS est la seule définition du format attendu des agents.
+- **Permissions** (ADR-0006) : un run hérite du `.claude/settings.json` de son `cwd` et des `allowedTools` de son action ; l'élargissement passe uniquement par « Autoriser et continuer ». `bypassPermissions` et `--dangerously-skip-permissions` restent hors du code.
+- **Réseau** : le serveur écoute sur `127.0.0.1` seulement.
+
+## Pièges connus de l'environnement
+
+- La consigne passe à `claude -p` par l'entrée standard. En argument, PowerShell 5.1 la coupe au premier saut de ligne (incident AgentPO du 5 au 7 octobre 2026).
+- `claude` se trouve dans `%APPDATA%\npm\claude.cmd` ; les tâches planifiées n'ont pas le `PATH` d'une session interactive.
+- Le modèle par défaut vient de `~\.claude\settings.json` ; une action qui veut un autre modèle le déclare dans le manifeste.
+
+## Conventions
+
+- Docs, commentaires de haut niveau et messages de commit en français ; identifiants de code en anglais.
+- Stack : Node 24 + TypeScript (types retirés nativement côté serveur), Hono, React + Vite + Motion + cmdk + Radix (ADR-0007). La direction visuelle passe par le skill impeccable.
+- Le style compte autant que la fonction : une interface terne est un défaut produit, pas un détail (voir PRD, section « Expérience »).

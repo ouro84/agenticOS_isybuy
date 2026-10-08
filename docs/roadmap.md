@@ -1,0 +1,78 @@
+# Roadmap — AgenticOS
+
+Version 1.0 · 8 octobre 2026. Les exigences R1 à R31 renvoient au PRD.
+
+Principe de découpage : chaque jalon se termine sur quelque chose qu'Arnaud utilise vraiment. Le socle d'exécution passe avant l'interface, et l'interface passe avant le soin visuel, mais le soin visuel fait partie de la V1.
+
+## V1
+
+### M0 — Socle d'exécution
+
+Le CLI lance une action AgentPO et produit un CR au bon format, sans interface.
+
+- Lecture du registre `actions.yaml` avec `include:` (R1, R4).
+- `agenticos run` en process détaché, runner `claude` et runner `script` (R5, R6, R9).
+- Préambule `_statut.md`, dossier `runs/<id>/` avec `report.md`, `meta.json`, `transcript.jsonl` (R12, R13, R14).
+- Manifeste `AgentPO/.agenticos/actions.yaml` créé avec les 4 routines.
+
+Critère de sortie : `agenticos run audit-hygiene` produit un CR avec statut, durée, coût et `session_id`, identique à ce que produit aujourd'hui `Invoke-Routine.ps1` sur le fond.
+
+### M1 — Voir
+
+Le serveur et une première interface pour relire et suivre.
+
+- Serveur Hono sur `127.0.0.1`, index en mémoire reconstruit depuis `runs/` (R11).
+- Boîte CR, historique, recherche et filtres (R26, R31).
+- Lecture seule de `_execution.log` d'AgentPO et de l'état du brief (R17).
+- Run en direct par SSE (R28).
+- Démarrage du serveur à l'ouverture de session.
+
+Critère de sortie : tous les runs AgentPO depuis le 30 septembre 2026 et le dernier brief sont consultables dans le dashboard.
+
+### M2 — Lancer
+
+- Formulaires de paramètres générés depuis le manifeste ; les 7 actions V1 déclarées (section 6.2 du PRD).
+- Palette `Ctrl+K` (R27).
+- Stop, file d'attente et limite de 3 runs, anti-doublon (R7, R8, R10).
+- Rejouer et Continuer (R20, R21, R22).
+- Rechargement à chaud et détection de dérive du registre (R2, R3).
+
+Critère de sortie : une journée de travail sans fenêtre PowerShell pour lancer un agent.
+
+### M3 — Décider
+
+- Bloc `propositions` dans `_statut.md`, statut `A_VALIDER` (R18).
+- « Autoriser et continuer » avec `--resume` et `--allowedTools` élargi aux outils cochés (R19).
+- Ajout dans le CLAUDE.md d'AgentPO de la règle de déclaration des actions et du format des propositions.
+
+Critère de sortie : une écriture Jira proposée par une routine est validée et exécutée depuis le dashboard.
+
+### M4 — Donner envie
+
+- Direction visuelle fixée avec impeccable, appliquée à tous les écrans.
+- Fin de run marquée (R29).
+- iZy : états visuels, bulle, `persona.yaml` (R30).
+
+Critère de sortie : Arnaud trouve l'outil beau et ouvre le dashboard sans raison fonctionnelle.
+
+### M5 — Basculer
+
+- Routines AgentPO basculées une par une vers `agenticos run` (R23) ; `Invoke-Routine.ps1` retiré côté AgentPO.
+- Prochain passage et dernier résultat des tâches planifiées (R24).
+- Toasts Windows cliquables (R25).
+
+Critère de sortie : deux semaines d'usage qui valident les critères de succès du PRD (section 3).
+
+## V1.x
+
+- Spike : déclencher un trigger claude.ai depuis le serveur local, puis bouton « Relancer » pour le brief.
+- Jauges du jour et de la semaine : runs OK, temps gagné estimé, tokens.
+- iZy : résumé d'un CR en une phrase, produit par l'agent dans son message final ; ton modulé selon l'historique.
+- `agenticos schedule sync` : champ `schedule` du manifeste qui crée ou met à jour les tâches sous `\AgenticOS\`.
+- Fédération générale des manifestes : chaque fournisseur déclare ses actions, pas seulement AgentPO.
+
+## Plus tard, sous condition
+
+- Runner cloud complet (exécution PC éteint), avec alertes Teams.
+- Conversation interactive avec un agent dans le dashboard.
+- Ordonnanceur propre : seulement si un gain concret dépasse le coût de remplacer le Planificateur Windows (ADR-0004).

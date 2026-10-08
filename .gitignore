@@ -1,0 +1,8 @@
+# Runs : CR et transcripts contiennent du contenu Jira et client (sauvegardés par OneDrive)
+runs/
+
+node_modules/
+dist/
+.env
+.env.*
+*.log
