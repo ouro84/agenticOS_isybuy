@@ -19,6 +19,8 @@ Chaque session de travail est tracée dans une issue du repo :
 
 Statuts du kanban : Backlog, In progress, Stand by, Done.
 
+Ajouter une issue au projet par `gh project item-add 9 --owner ouro84 --url <issue>` puis régler le statut par `gh project item-edit` : l'option `--project` de `gh issue create` a échoué sans erreur visible le 8 octobre 2026.
+
 ## Invariants
 
 Ces règles viennent des ADR ; elles tiennent tant que l'ADR source n'est pas remplacée.
