@@ -1,10 +1,16 @@
 #!/usr/bin/env node
 // Point d'entrée du CLI agenticos.
 
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadRegistry } from './registry/load.ts';
 import type { RegistryIssue } from './registry/schema.ts';
+import { launchRun } from './runs/launch.ts';
+import { resolveParams } from './runs/params.ts';
+import type { ParamValues } from './runs/params.ts';
+import { markOrphan, runPath } from './runs/store.ts';
+import { runWorker } from './runs/worker.ts';
 
 const USAGE = `Usage : agenticos <commande> [options]
 
@@ -12,6 +18,12 @@ Commandes :
   actions     Liste les actions du registre et ses erreurs
               --json               sortie JSON brute
               --registry <fichier> autre registre que actions.yaml d'AgenticOS
+  run <action> [--<paramètre> <valeur>]...
+              Lance l'action et attend sa fin ; code 0 OK, 1 échec technique,
+              2 erreur d'usage, 3 verdict non OK
+              --detach             rend la main dès le run lancé
+              --registry <fichier> autre registre
+  show <id>   Affiche l'état et le compte rendu d'un run
 
 Options :
   -h, --help  Affiche cette aide`;
@@ -58,7 +70,71 @@ function commandActions(args: string[]): number {
   return registry.errors.length > 0 ? 1 : 0;
 }
 
-function main(argv: string[]): number {
+class UsageError extends Error {}
+
+/** `run` accepte des paramètres libres : --nom valeur ou --nom=valeur. */
+function parseRunArgs(args: string[]): { actionId: string; params: ParamValues; detached: boolean; registry?: string } {
+  let actionId: string | undefined;
+  let detached = false;
+  let registry: string | undefined;
+  const params: ParamValues = {};
+  for (let index = 0; index < args.length; index++) {
+    const token = args[index];
+    if (!token.startsWith('--')) {
+      if (actionId !== undefined) throw new UsageError(`argument en trop : ${token}`);
+      actionId = token;
+      continue;
+    }
+    const [name, inline] = token.slice(2).split(/=(.*)/s, 2);
+    if (name === 'detach') {
+      detached = true;
+      continue;
+    }
+    const value = inline ?? args[++index];
+    if (value === undefined || (inline === undefined && value.startsWith('--'))) throw new UsageError(`valeur manquante pour --${name}`);
+    if (name === 'registry') registry = value;
+    else if (name in params) throw new UsageError(`--${name} donné deux fois`);
+    else params[name] = value;
+  }
+  if (actionId === undefined) throw new UsageError('action manquante : agenticos run <action>');
+  return { actionId, params, detached, ...(registry !== undefined && { registry }) };
+}
+
+async function commandRun(args: string[], argv: string[]): Promise<number> {
+  const { actionId, params, detached, registry: registryFile } = parseRunArgs(args);
+  const registry = loadRegistry(registryFile ? path.resolve(registryFile) : DEFAULT_REGISTRY);
+  const action = registry.actions.find((candidate) => candidate.id === actionId);
+  if (!action) {
+    console.error(`Action inconnue ou invalide : ${actionId}`);
+    if (registry.errors.length > 0) {
+      console.error(`\nLe registre contient ${registry.errors.length} erreur(s) :`);
+      for (const issue of registry.errors) console.error(`  ${formatIssue(issue)}`);
+    }
+    return 2;
+  }
+  const resolved = resolveParams(action, params, process.cwd());
+  if ('error' in resolved) {
+    console.error(resolved.error);
+    return 2;
+  }
+  return launchRun(action, resolved.values, { argv, cwd: process.cwd(), detached });
+}
+
+function commandShow(args: string[]): number {
+  const [id] = args;
+  if (!id) throw new UsageError('id manquant : agenticos show <id>');
+  if (!existsSync(runPath(id, 'meta.json'))) {
+    console.error(`Run introuvable : ${runPath(id)}`);
+    return 2;
+  }
+  const meta = markOrphan(id);
+  console.log(JSON.stringify(meta, null, 2));
+  const report = runPath(id, 'report.md');
+  if (existsSync(report)) console.log('\n' + readFileSync(report, 'utf8'));
+  return 0;
+}
+
+async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   if (command === '-h' || command === '--help') {
     console.log(USAGE);
@@ -68,14 +144,21 @@ function main(argv: string[]): number {
     switch (command) {
       case 'actions':
         return commandActions(rest);
+      case 'run':
+        return await commandRun(rest, argv);
+      case 'show':
+        return commandShow(rest);
+      case '__worker':
+        await runWorker(rest[0]);
+        return 0;
       default:
         console.error(command ? `Commande inconnue : ${command}\n` : '');
         console.error(USAGE);
         return 2;
     }
   } catch (error) {
-    // Erreur d'usage levée par parseArgs (option inconnue, valeur manquante).
-    if ((error as { code?: string }).code?.startsWith('ERR_PARSE_ARGS')) {
+    // Erreur d'usage : parseArgs (option inconnue, valeur manquante) ou arguments de run/show.
+    if (error instanceof UsageError || (error as { code?: string }).code?.startsWith('ERR_PARSE_ARGS')) {
       console.error(`${(error as Error).message}\n\n${USAGE}`);
       return 2;
     }
@@ -83,4 +166,4 @@ function main(argv: string[]): number {
   }
 }
 
-process.exitCode = main(process.argv.slice(2));
+process.exitCode = await main(process.argv.slice(2));

@@ -20,7 +20,7 @@ Phases: 0 of 6 complete
 
 | Phase | Name | Plans | Status | Completed |
 |-------|------|-------|--------|-----------|
-| 1 | M0 — Socle d'exécution | 3 | In progress (1/3) | - |
+| 1 | M0 — Socle d'exécution | 3 | In progress (2/3) | - |
 | 2 | M1 — Voir | TBD | Not started | - |
 | 3 | M2 — Lancer | TBD | Not started | - |
 | 4 | M3 — Décider | TBD | Not started | - |
@@ -45,7 +45,7 @@ Phases: 0 of 6 complete
 
 **Plans:**
 - [x] 01-01: Registre des actions (`actions.yaml` + include, validation, `agenticos actions`, manifeste AgentPO)
-- [ ] 01-02: `agenticos run` détaché (attente + `--detach`), runner `script`, `runs/<id>/`, timeout, ADR-0009
+- [x] 01-02: `agenticos run` détaché (attente + `--detach`), runner `script`, `runs/<id>/`, timeout, ADR-0009
 - [ ] 01-03: Runner `claude` stream-json, préambule `_statut.md` de l'OS, checkpoint réel `audit-hygiene`
 
 ### Phase 2: M1 — Voir

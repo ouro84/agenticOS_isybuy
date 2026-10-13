@@ -1,0 +1,19 @@
+# Registre de test du runner script.
+actions:
+  - { id: ok, label: OK, runner: script, command: ok.ps1 }
+  - { id: partiel, label: Partiel, runner: script, command: statut-partiel.ps1 }
+  - { id: code4, label: Code 4, runner: script, command: code4.ps1 }
+  - { id: long, label: Long, runner: script, command: long.ps1, timeout: 2s }
+  - { id: cinq, label: Cinq secondes, runner: script, command: cinq-secondes.ps1 }
+  - id: echo
+    label: Écho des arguments
+    runner: script
+    command: echo-args.ps1
+    args: ["{{dossier}}", "{{mode}}", "{{valeur}}"]
+    params:
+      - { name: dossier, type: path, required: true }
+      - { name: mode, default: complet }
+      - { name: valeur, type: text }
+  - { id: cwd-absent, label: Dossier absent, runner: script, cwd: ./nexiste-pas, command: ok.ps1 }
+  - { id: extension, label: Extension inconnue, runner: script, command: note.txt }
+  - { id: brief, label: Brief, runner: cloud-trigger, trigger_id: trig_1 }

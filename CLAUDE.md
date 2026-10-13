@@ -26,7 +26,7 @@ Ajouter une issue au projet par `gh project item-add 9 --owner ouro84 --url <iss
 Ces règles viennent des ADR ; elles tiennent tant que l'ADR source n'est pas remplacée.
 
 - **Coquille neutre** (ADR-0001) : l'OS contient de la plomberie, jamais de savoir métier. Les consignes et les skills restent chez leur fournisseur (AgentPO en premier) ; le manifeste pointe vers elles.
-- **Un seul chemin d'exécution** (ADR-0002) : tout run, manuel ou planifié, passe par le CLI `agenticos run`, qui tourne en process détaché et écrit dans `runs/<id>/`. Le serveur lance le CLI et observe les fichiers ; il ne garde aucun état qu'il ne puisse relire au démarrage.
+- **Un seul chemin d'exécution** (ADR-0002, précisé par ADR-0009) : tout run, manuel ou planifié, passe par le CLI `agenticos run`, qui tourne en process détaché et écrit dans `runs/<id>/`. Le serveur lance le CLI et observe les fichiers ; il ne garde aucun état qu'il ne puisse relire au démarrage.
 - **Fichiers = vérité** (ADR-0003) : pas de base de données. Le dossier est synchronisé par OneDrive ; un index se reconstruit en mémoire.
 - **Contrat de CR** (ADR-0005) : chaque run finit sur un statut parmi ceux de l'ADR. Le préambule `_statut.md` injecté par l'OS est la seule définition du format attendu des agents.
 - **Permissions** (ADR-0006) : un run hérite du `.claude/settings.json` de son `cwd` et des `allowedTools` de son action ; l'élargissement passe uniquement par « Autoriser et continuer ». `bypassPermissions` et `--dangerously-skip-permissions` restent hors du code.

@@ -18,3 +18,21 @@ action = "unify"
 phase = 1
 plan = "01-01"
 at = "2026-10-13T16:10:00+02:00"
+
+[[entry]]
+action = "plan"
+phase = 1
+plan = "01-02"
+at = "2026-10-13T16:30:00+02:00"
+
+[[entry]]
+action = "apply"
+phase = 1
+plan = "01-02"
+at = "2026-10-13T16:30:00+02:00"
+
+[[entry]]
+action = "unify"
+phase = 1
+plan = "01-02"
+at = "2026-10-13T16:50:00+02:00"

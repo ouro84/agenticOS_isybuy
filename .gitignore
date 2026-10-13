@@ -1,5 +1,5 @@
 # Runs : CR et transcripts contiennent du contenu Jira et client (sauvegardés par OneDrive)
-runs/
+/runs/
 
 node_modules/
 dist/
