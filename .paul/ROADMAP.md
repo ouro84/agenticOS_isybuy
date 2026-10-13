@@ -1,0 +1,118 @@
+---
+description: "agenticOS_isybuy — milestone and phase structure"
+type: Roadmap
+about: "agenticOS_isybuy"
+---
+
+# Roadmap: agenticOS_isybuy
+
+## Overview
+
+Du socle d'exécution sans interface (M0) jusqu'à la bascule complète des routines AgentPO (M5). Le socle passe avant l'interface, l'interface avant le soin visuel, mais le soin visuel fait partie de la V1. Chaque phase correspond à un jalon de `docs/roadmap.md` et à un milestone GitHub ; les exigences R1 à R31 renvoient au PRD.
+
+## Current Milestone
+
+**V1** (v1.0.0)
+Status: In progress
+Phases: 0 of 6 complete
+
+## Phases
+
+| Phase | Name | Plans | Status | Completed |
+|-------|------|-------|--------|-----------|
+| 1 | M0 — Socle d'exécution | 3 | In progress (1/3) | - |
+| 2 | M1 — Voir | TBD | Not started | - |
+| 3 | M2 — Lancer | TBD | Not started | - |
+| 4 | M3 — Décider | TBD | Not started | - |
+| 5 | M4 — Donner envie | TBD | Not started | - |
+| 6 | M5 — Basculer | TBD | Not started | - |
+
+## Phase Details
+
+### Phase 1: M0 — Socle d'exécution
+
+**Goal:** Le CLI lance une action AgentPO et produit un CR au bon format, sans interface.
+**Depends on:** Nothing (first phase)
+**Research:** Likely (format `stream-json` de `claude -p`, détachement de process sous Windows)
+
+**Scope:**
+- Lecture du registre `actions.yaml` avec `include:` (R1, R4)
+- `agenticos run` en process détaché, runners `claude` et `script` (R5, R6, R9)
+- Préambule `_statut.md`, `runs/<id>/` avec `report.md`, `meta.json`, `transcript.jsonl` (R12, R13, R14)
+- Manifeste `AgentPO/.agenticos/actions.yaml` avec les 4 routines
+
+**Exit:** `agenticos run audit-hygiene` produit un CR avec statut, durée, coût et `session_id`, identique sur le fond à ce que produit `Invoke-Routine.ps1`.
+
+**Plans:**
+- [x] 01-01: Registre des actions (`actions.yaml` + include, validation, `agenticos actions`, manifeste AgentPO)
+- [ ] 01-02: `agenticos run` détaché (attente + `--detach`), runner `script`, `runs/<id>/`, timeout, ADR-0009
+- [ ] 01-03: Runner `claude` stream-json, préambule `_statut.md` de l'OS, checkpoint réel `audit-hygiene`
+
+### Phase 2: M1 — Voir
+
+**Goal:** Serveur et première interface pour relire et suivre.
+**Depends on:** Phase 1 (format `runs/<id>/`)
+**Research:** Unlikely
+
+**Scope:**
+- Serveur Hono sur `127.0.0.1`, index en mémoire reconstruit depuis `runs/` (R11)
+- Boîte CR, historique, recherche et filtres (R26, R31)
+- Lecture seule de `_execution.log` d'AgentPO et de l'état du brief (R17)
+- Run en direct par SSE (R28)
+- Démarrage du serveur à l'ouverture de session
+
+**Exit:** tous les runs AgentPO depuis le 30 septembre 2026 et le dernier brief sont consultables dans le dashboard.
+
+### Phase 3: M2 — Lancer
+
+**Goal:** Lancer toutes les actions V1 depuis le dashboard.
+**Depends on:** Phase 2
+
+**Scope:**
+- Formulaires de paramètres générés depuis le manifeste ; 7 actions V1 déclarées (PRD 6.2)
+- Palette `Ctrl+K` (R27)
+- Stop, file d'attente, limite de 3 runs, anti-doublon (R7, R8, R10)
+- Rejouer et Continuer (R20, R21, R22)
+- Rechargement à chaud et détection de dérive (R2, R3)
+
+**Exit:** une journée de travail sans fenêtre PowerShell pour lancer un agent.
+
+### Phase 4: M3 — Décider
+
+**Goal:** Valider depuis le dashboard une écriture proposée par un agent.
+**Depends on:** Phase 3 (Continuer / `--resume`)
+
+**Scope:**
+- Bloc `propositions` dans `_statut.md`, statut `A_VALIDER` (R18)
+- « Autoriser et continuer » avec `--resume` et `--allowedTools` élargi aux outils cochés (R19)
+- Règle de déclaration des actions et format des propositions dans le CLAUDE.md d'AgentPO
+
+**Exit:** une écriture Jira proposée par une routine est validée et exécutée depuis le dashboard.
+
+### Phase 5: M4 — Donner envie
+
+**Goal:** Un outil qu'Arnaud trouve beau et a envie d'ouvrir.
+**Depends on:** Phases 2-4 (écrans existants)
+**Research:** Likely (forme visuelle d'iZy, direction impeccable)
+
+**Scope:**
+- Direction visuelle fixée avec impeccable, appliquée à tous les écrans
+- Fin de run marquée (R29)
+- iZy : états visuels, bulle, `persona.yaml` (R30)
+
+**Exit:** Arnaud trouve l'outil beau et ouvre le dashboard sans raison fonctionnelle.
+
+### Phase 6: M5 — Basculer
+
+**Goal:** AgenticOS devient le seul chemin d'exécution des routines.
+**Depends on:** Phase 4
+
+**Scope:**
+- Routines AgentPO basculées une par une vers `agenticos run` (R23) ; `Invoke-Routine.ps1` retiré
+- Prochain passage et dernier résultat des tâches planifiées (R24)
+- Toasts Windows cliquables (R25)
+
+**Exit:** deux semaines d'usage qui valident les critères de succès du PRD (section 3).
+
+---
+*Roadmap created: 2026-10-13 (depuis docs/roadmap.md v1.0)*

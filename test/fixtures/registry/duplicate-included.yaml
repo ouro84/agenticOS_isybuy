@@ -1,0 +1,2 @@
+actions:
+  - { id: double, label: Inclus, runner: claude, prompt: x }

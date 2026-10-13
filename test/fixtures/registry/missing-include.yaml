@@ -1,0 +1,4 @@
+include:
+  - absent/actions.yaml
+actions:
+  - { id: seule, label: Seule, runner: claude, prompt: x }

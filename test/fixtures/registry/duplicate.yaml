@@ -1,0 +1,4 @@
+include:
+  - duplicate-included.yaml
+actions:
+  - { id: double, label: Racine, runner: claude, prompt: x }

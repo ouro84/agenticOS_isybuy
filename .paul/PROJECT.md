@@ -1,0 +1,141 @@
+---
+description: "Lancer, suivre en direct, relire le CR, valider ou relancer ses agents Claude depuis un seul cockpit local"
+type: Project
+about: "agenticOS_isybuy"
+---
+
+# AgenticOS (agenticOS_isybuy)
+
+## What This Is
+
+Cockpit local d'Arnaud, sur son PC Windows 11, pour lancer, suivre et relire ses agents Claude (AgentPO et ses routines, specsReader, refinement-council, product-spec, brief matinal). Un CLI `agenticos run` exécute chaque action en process détaché et écrit un dossier `runs/<id>/` ; un serveur Hono local et un dashboard React relisent ces fichiers. Le produit tient en une boucle : lancer, suivre en direct, relire le CR, valider ou relancer.
+
+Source détaillée : `docs/PRD.md` (exigences R1 à R31), `docs/roadmap.md`, `docs/adr/`.
+
+## Core Value
+
+Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
+
+## Current State
+
+| Attribute | Value |
+|-----------|-------|
+| Type | Application |
+| Version | 0.0.0 |
+| Status | Cadrage terminé (PRD, roadmap, ADR 0001-0008), pas de code |
+| Last Updated | 2026-10-13 |
+
+## Requirements
+
+### Core Features
+
+- Registre des actions `actions.yaml` avec `include:` des manifestes fournisseurs, rechargement à chaud, détection de dérive (R1-R4)
+- Exécution par `agenticos run` détaché : runners `claude` et `script`, timeout, Stop, file de 3 runs, anti-doublon (R5-R11)
+- CR au contrat ADR-0005 : `report.md`, `meta.json`, `transcript.jsonl`, statut lu sur `STATUT:` (R12-R17)
+- Boîte CR, historique, recherche, run en direct par SSE, palette `Ctrl+K` (R26-R28, R31)
+- Validation des propositions par « Autoriser et continuer » (`--resume` + `--allowedTools` élargi), Rejouer, Continuer (R18-R22)
+- Expérience : direction visuelle impeccable, fin de run marquée, iZy (R29-R30)
+
+### Validated (Shipped)
+
+None yet.
+
+### Active (In Progress)
+
+None yet.
+
+### Planned (Next)
+
+- M0 Socle d'exécution, M1 Voir, M2 Lancer, M3 Décider, M4 Donner envie, M5 Basculer (voir ROADMAP.md)
+
+### Out of Scope
+
+- Multi-utilisateur, authentification, hébergement distant
+- Conversation interactive avec un agent dans le dashboard
+- Exécution cloud (les déclencheurs claude.ai sont lus, pas lancés ; spike V1.x)
+- Ordonnanceur propre (le Planificateur Windows reste le moteur, ADR-0004)
+- Historique des sessions interactives Claude Code
+- Séries (streaks) et toute mécanique qui culpabilise une interruption
+
+## Target Users
+
+**Primary:** Arnaud Solente, PO S2P chez iSYBUY, seul utilisateur.
+- Profil TDAH : un outil qui ne donne pas envie d'y revenir est abandonné
+- Partage d'un CR vers l'équipe par export (Teams, Jira, Notion), pas par accès partagé
+
+## Context
+
+**Business Context:**
+Les agents se lancent et rangent leurs sorties chacun à sa façon. Entre le 5 et le 8 octobre 2026, le journal AgentPO aligne PANNE, PANNE-MOTCLE, INCONNU et PARTIEL sans alerte ; `rafraichissement-graphe` est en erreur depuis le 2 octobre.
+
+**Technical Context:**
+AgentPO est le premier fournisseur ; ses routines tournent aujourd'hui par `Invoke-Routine.ps1` et le Planificateur de tâches Windows. Le projet vit dans OneDrive. Repo privé `ouro84/agenticOS_isybuy`, projet GitHub n°9 « AgenticOS — Roadmap ».
+
+## Constraints
+
+### Technical Constraints
+
+- Windows 11, PowerShell 5.1 pour les tâches planifiées, Node 24, Claude Code ≥ 2.1
+- Fichiers texte seulement, aucune base de données (dossier OneDrive, ADR-0003)
+- Serveur sur `127.0.0.1` uniquement, lancé à l'ouverture de session
+- Consigne passée à `claude -p` par l'entrée standard (PowerShell 5.1 coupe l'argument au premier saut de ligne)
+- `claude` se trouve dans `%APPDATA%\npm\claude.cmd` ; les tâches planifiées n'ont pas le `PATH` interactif
+- `bypassPermissions` et `--dangerously-skip-permissions` restent hors du code (ADR-0006)
+
+### Business Constraints
+
+- Un seul développeur-utilisateur ; chaque jalon se termine sur quelque chose d'utilisé vraiment
+- Coquille neutre : aucun savoir métier dans l'OS, consignes et skills restent chez le fournisseur (ADR-0001)
+
+## Key Decisions
+
+| Decision | Rationale | Date | Status |
+|----------|-----------|------|--------|
+| ADR-0001 Coquille neutre, AgentPO fournisseur | Pas de savoir métier dupliqué dans l'OS | 2026-10-08 | Active |
+| ADR-0002 Le CLI détaché porte le run, serveur sans état | Un seul chemin d'exécution, redémarrage serveur sans perte | 2026-10-08 | Active |
+| ADR-0003 Fichiers = source de vérité | OneDrive, pas de base embarquée | 2026-10-08 | Active |
+| ADR-0004 Planificateur Windows = ordonnanceur | Déjà en place, pas d'ordonnanceur maison | 2026-10-08 | Active |
+| ADR-0005 Contrat de CR et statuts | Statut fiable lu sur `STATUT:` | 2026-10-08 | Active |
+| ADR-0006 Validation par `--resume` + `--allowedTools` | Élargissement des droits explicite et ciblé | 2026-10-08 | Active |
+| ADR-0007 Stack Hono + React/Vite/Motion/cmdk/Radix | Node 24 natif, UI soignée | 2026-10-08 | Active |
+| ADR-0008 iZy à répliques scriptées | Un seul appel LLM par CR | 2026-10-08 | Active |
+| PAUL : milestone V1, phases = jalons M0..M5 | Une phase PAUL = un milestone GitHub | 2026-10-13 | Active |
+
+## Success Metrics
+
+| Metric | Target | Current | Status |
+|--------|--------|---------|--------|
+| Lancement manuel d'agent | 2 semaines sans PowerShell pour lancer un agent | - | Not started |
+| Retrouver un CR | Tout CR des 30 derniers jours en < 10 s | - | Not started |
+| Voir les échecs | Tout run hors OK signalé (badge + toast) dans la minute | - | Not started |
+| Décider vite | Une proposition validée et exécutée sans session Claude Code | - | Not started |
+| Envie de revenir | Dashboard ouvert spontanément chaque jour ouvré | - | Not started |
+
+## Tech Stack / Tools
+
+| Layer | Technology | Notes |
+|-------|------------|-------|
+| Runtime | Node 24 + TypeScript | Types retirés nativement côté serveur |
+| Serveur | Hono | `127.0.0.1`, index en mémoire reconstruit depuis `runs/` |
+| Frontend | React + Vite + Motion + cmdk + Radix | Direction visuelle par impeccable |
+| Exécution | `claude -p --output-format stream-json`, PowerShell, Python | Runners `claude`, `script`, `cloud-trigger` (lecture) |
+| Stockage | Fichiers texte (`runs/<id>/`) | OneDrive |
+| Planification | Planificateur de tâches Windows | ADR-0004 |
+
+## Specialized Flows
+
+See: .paul/SPECIAL-FLOWS.md
+
+Quick Reference:
+- /impeccable → Toute interface (écrans, composants, iZy, motion)
+
+## Links
+
+| Resource | URL |
+|----------|-----|
+| Repository | https://github.com/ouro84/agenticOS_isybuy |
+| Kanban | Projet GitHub n°9 « AgenticOS — Roadmap » |
+| Documentation | docs/PRD.md, docs/roadmap.md, docs/adr/ |
+
+---
+*Created: 2026-10-13 (importé de docs/PRD.md v1.0 et docs/roadmap.md v1.0)*

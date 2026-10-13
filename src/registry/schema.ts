@@ -1,0 +1,69 @@
+// Forme des actions du registre (PRD section 6.1, ADR-0001).
+
+export const RUNNERS = ['claude', 'script', 'cloud-trigger'] as const;
+export type RunnerKind = (typeof RUNNERS)[number];
+
+export const PARAM_TYPES = ['string', 'path', 'text'] as const;
+export type ParamType = (typeof PARAM_TYPES)[number];
+
+export interface ActionParam {
+  name: string;
+  type: ParamType;
+  required: boolean;
+  default?: string;
+}
+
+/** Emplacement de la déclaration, pour les messages d'erreur et le diagnostic. */
+export interface SourceLocation {
+  file: string;
+  line: number;
+}
+
+interface ActionBase {
+  id: string;
+  label: string;
+  provider: string;
+  cwd: string;
+  params: ActionParam[];
+  timeoutMs: number;
+  allowedTools: string[];
+  outputs: string[];
+  model?: string;
+  gainMinutes?: number;
+  source: SourceLocation;
+}
+
+export interface ClaudeAction extends ActionBase {
+  runner: 'claude';
+  prompt?: string;
+  promptFile?: string;
+}
+
+export interface ScriptAction extends ActionBase {
+  runner: 'script';
+  command: string;
+  args: string[];
+}
+
+export interface CloudTriggerAction extends ActionBase {
+  runner: 'cloud-trigger';
+  triggerId: string;
+}
+
+export type Action = ClaudeAction | ScriptAction | CloudTriggerAction;
+
+/** Problème de manifeste. line vaut 0 quand il porte sur le fichier entier. */
+export interface RegistryIssue extends SourceLocation {
+  field?: string;
+  message: string;
+}
+
+export interface Registry {
+  actions: Action[];
+  errors: RegistryIssue[];
+  warnings: RegistryIssue[];
+}
+
+export const ID_PATTERN = /^[a-z0-9-]+$/;
+export const PARAM_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+export const PLACEHOLDER_PATTERN = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;

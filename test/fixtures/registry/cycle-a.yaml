@@ -1,0 +1,4 @@
+include:
+  - cycle-b.yaml
+actions:
+  - { id: a, label: A, runner: claude, prompt: x }

@@ -1,0 +1,11 @@
+include:
+  - sub/.agenticos/actions.yaml
+
+actions:
+  - id: lire-specs
+    label: Lire un dossier de specs
+    runner: claude
+    prompt: "Utilise le skill specs-reader sur le dossier {{dossier}}."
+    params:
+      - { name: dossier, type: path, required: true }
+    gain_minutes: 30

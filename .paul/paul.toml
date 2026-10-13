@@ -1,0 +1,32 @@
+name = "agenticOS_isybuy"
+version = "0.0.0"
+status = "active"
+path = "Projets/AgenticOS"
+tags = []
+
+[paul]
+version = "1.4"
+source = "https://chrisai.cv/skool"
+
+[milestone]
+name = "V1"
+version = "1.0.0"
+status = "in_progress"
+phases = 6
+
+[phase]
+number = 1
+name = "M0 — Socle d'exécution"
+status = "in_progress"
+plans_completed = 1
+
+[loop]
+position = "IDLE"
+
+[satellite]
+groom = true
+
+[stats]
+total_plans = 1
+total_phases = 6
+last_activity = "2026-10-13T16:10:00+02:00"

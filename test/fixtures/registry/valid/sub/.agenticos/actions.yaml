@@ -1,0 +1,19 @@
+actions:
+  - id: audit
+    label: Audit
+    runner: claude
+    cwd: ..
+    prompt_file: ../consigne.md
+    timeout: 90s
+    allowedTools: [Read]
+  - id: graphe
+    label: Graphe
+    runner: script
+    command: ../run.ps1
+    args: ["-Mode", "{{mode}}"]
+    params:
+      - { name: mode, default: complet }
+  - id: brief
+    label: Brief
+    runner: cloud-trigger
+    trigger_id: trig_123

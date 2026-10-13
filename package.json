@@ -1,0 +1,24 @@
+{
+  "name": "agenticos",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Cockpit local pour lancer, suivre et relire les agents Claude",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "agenticos": "bin/agenticos.js"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "^7.0.2"
+  }
+}

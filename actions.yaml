@@ -1,0 +1,8 @@
+# Registre des actions d'AgenticOS (PRD, section 6.1).
+# Les fournisseurs déclarent leurs actions dans leur propre manifeste, inclus ici.
+# Les chemins d'un manifeste se résolvent par rapport au fichier qui les déclare.
+
+include:
+  - ../AgentPO/.agenticos/actions.yaml
+
+actions: []

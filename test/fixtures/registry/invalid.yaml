@@ -1,0 +1,43 @@
+actions:
+  - id: bonne
+    label: Bonne action
+    runner: claude
+    prompt: Rien à remplacer.
+  - id: mauvais-runner
+    label: Runner inconnu
+    runner: docker
+    prompt: x
+  - label: Sans id
+    runner: claude
+    prompt: x
+  - id: deux-consignes
+    label: Deux consignes
+    runner: claude
+    prompt: x
+    prompt_file: absent.md
+  - id: mauvaise-duree
+    label: Durée illisible
+    runner: claude
+    prompt: x
+    timeout: bientôt
+  - id: param-inconnu
+    label: Paramètre non déclaré
+    runner: claude
+    prompt: "Dossier {{dossier}}"
+  - id: params-incoherents
+    label: Paramètres incohérents
+    runner: claude
+    prompt: "{{a}}"
+    params:
+      - { name: a }
+      - { name: a }
+      - { name: b, required: true, default: x }
+  - id: script-absent
+    label: Script absent
+    runner: script
+    command: nulle-part.ps1
+  - id: champ-en-trop
+    label: Champ inconnu
+    runner: claude
+    prompt: x
+    couleur: bleu
