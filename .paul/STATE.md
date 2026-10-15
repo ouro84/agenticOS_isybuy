@@ -83,6 +83,7 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | Tests fragiles sous charge : `run-cli` AC-3 (timeout) et `index` « 20 appends espacés » | 02-02, 02-03 | S | Si récidive, assouplir les délais |
 | `isInside`, `messageOf`, `readAt` dupliqués ; `endOfLastLine` duplique `tail.readAt` ; `InboxProvider` recopie `useLiveQuery` | 02-01 à 02-03 revues | S | Prochain plan qui touche ces fichiers |
 | Déclencheur d'ouverture de session de `\AgenticOS\serveur` : preuve réelle à la prochaine ouverture de session (UAT Arnaud) | 02-04 | S | Prochaine session |
+| Serveur de la tâche arrêté une fois entre 10:53 et 10:58 le 15 octobre avec `LastTaskResult 0xC000013A` (événement console Ctrl+C / fermeture) alors qu'aucun Stop n'a été demandé ; relancé par `Start-ScheduledTask` ; cause non identifiée (console héritée du powershell caché ? test d'un agent qui tue un arbre de process ?) | 02-04 | M | Avant M5 : si récidive, lancer node sans console (`CREATE_NO_WINDOW`) ou par un relais, et journaliser le signal reçu |
 | Test `run-cli` AC-3 (timeout) fragile sous charge : timeout de la fixture `long` porté de 2 s à 4 s | 02-02 | S | Surveiller ; si récidive, attendre les pids avant de mesurer |
 | `GET /api/runs` et `/api/health` réconcilient l'index de recherche à chaque appel (stat par rapport) | 02-02 revue | S | Au-delà de quelques centaines de CR, mettre en cache par époque |
 | Détail d'une entrée héritée masquée → 404 ; `setMarks` émet `updated` même sans changement ; rapports hérités absents → bruit `search:<id>` | 02-02 revue | S | 02-03 / M5 |
