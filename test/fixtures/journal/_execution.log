@@ -1,0 +1,22 @@
+﻿2026-09-30T10:01:03 hygiene OK 44s C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\journal\routines\hygiene-2026-09-30-1000.md
+2026-09-30T12:46:10 reporting OK 68s C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\journal\routines\reporting-2026-09-30-1245.md
+2026-10-02T11:24:07 graphe ECHEC git pull code=1 : fatal: could not read Password for 'https://x-token-auth@bitbucket.org': terminal prompts disabled
+2026-10-02T12:02:09 graphe ECHEC update_graph code=1 4s : fatal: Authentication failed for 'https://bitbucket.org/ibatsolution/ibatsolution.git/'
+2026-10-02T12:08:35 graphe OK 338s
+2026-10-05T12:57:20 sprint PANNE 72s C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\journal\routines\sprint-2026-10-05-1256.md
+2026-10-07T09:55:00 hygiene PANNE-MOTCLE 265s C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\journal\routines\hygiene-2026-10-07-0950.md
+2026-10-07T14:16:37 reporting INCONNU 15s C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\journal\routines\reporting-2026-10-07-1416.md
+2026-10-08T10:36:22 sprint PARTIEL 286s C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\journal\routines\sprint-2026-10-08-1031.md
+2026-10-09T09:03:39 graphe OK 20s
+2026-10-09T09:22:54 graphe DEBUT C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\journal\routines\graphe-2026-10-09-0922.log
+2026-10-09T09:23:08 graphe DEBUT C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\journal\routines\graphe-2026-10-09-0923.log
+2026-10-09T09:27:10 graphe OK 242s
+2026-10-09T09:39:18 graphe DEBUT C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\journal\routines\graphe-2026-10-09-0939.log
+2026-10-09T09:44:04 graphe OK 287s
+2026-10-13T12:45:39 hygiene PANNE 38s C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\journal\routines\hygiene-2026-10-13-1245.md
+2026-10-13T14:31:13 hygiene OK 683s C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\journal\routines\hygiene-2026-10-13-1419.md
+2026-10-13T16:17:44 graphe DEBUT C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\journal\routines\graphe-2026-10-13-1617.log
+2026-10-13T16:21:06 graphe OK 202s
+2026-10-14T16:47:41 graphe DEBUT C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\journal\routines\graphe-2026-10-14-1647.log
+2026-10-14T16:49:35 graphe DEBUT C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\journal\routines\graphe-2026-10-14-1649.log
+2026-10-14T16:50:59 graphe A-COMPLETER 85s : 2 document(s) modifié(s), graphe à compléter, lancer /graphify --update

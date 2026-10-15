@@ -11,6 +11,7 @@ import { resolveParams } from './runs/params.ts';
 import type { ParamValues } from './runs/params.ts';
 import { markOrphan, runPath } from './runs/store.ts';
 import { runWorker } from './runs/worker.ts';
+import { DEFAULT_PORT, ServeError, startServer, untilSignal } from './server/serve.ts';
 
 const USAGE = `Usage : agenticos <commande> [options]
 
@@ -24,6 +25,9 @@ Commandes :
               --detach             rend la main dès le run lancé
               --registry <fichier> autre registre
   show <id>   Affiche l'état et le compte rendu d'un run
+  serve       Sert le dashboard sur http://127.0.0.1:4680 (local seulement)
+              --port <N>           autre port ; 0 pour un port libre
+              --registry <fichier> autre registre
 
 Options :
   -h, --help  Affiche cette aide`;
@@ -134,6 +138,33 @@ function commandShow(args: string[]): number {
   return 0;
 }
 
+async function commandServe(args: string[]): Promise<number> {
+  const { values } = parseArgs({
+    args,
+    options: {
+      port: { type: 'string' },
+      registry: { type: 'string' },
+    },
+  });
+  const port = values.port === undefined ? DEFAULT_PORT : Number(values.port);
+  if (!/^\d{1,5}$/.test(values.port ?? String(DEFAULT_PORT)) || port > 65_535) {
+    throw new UsageError(`port invalide : ${values.port}`);
+  }
+  let handle;
+  try {
+    handle = await startServer({ port, ...(values.registry !== undefined && { registryFile: path.resolve(values.registry) }) });
+  } catch (error) {
+    // Port pris (1) ou dashboard absent (2) : message seul, sans trace de pile.
+    if (error instanceof ServeError) {
+      console.error(error.message);
+      return error.exitCode;
+    }
+    throw error;
+  }
+  await untilSignal(handle);
+  return 0;
+}
+
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   if (command === '-h' || command === '--help') {
@@ -148,6 +179,8 @@ async function main(argv: string[]): Promise<number> {
         return await commandRun(rest, argv);
       case 'show':
         return commandShow(rest);
+      case 'serve':
+        return await commandServe(rest);
       case '__worker':
         await runWorker(rest[0]);
         return 0;
@@ -157,7 +190,7 @@ async function main(argv: string[]): Promise<number> {
         return 2;
     }
   } catch (error) {
-    // Erreur d'usage : parseArgs (option inconnue, valeur manquante) ou arguments de run/show.
+    // Erreur d'usage : parseArgs (option inconnue, valeur manquante) ou arguments de run/show/serve.
     if (error instanceof UsageError || (error as { code?: string }).code?.startsWith('ERR_PARSE_ARGS')) {
       console.error(`${(error as Error).message}\n\n${USAGE}`);
       return 2;

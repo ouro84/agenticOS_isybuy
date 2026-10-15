@@ -1,0 +1,159 @@
+// Démarrage du serveur local : index des runs, journal hérité, Hono sur 127.0.0.1 seulement (ADR-0002, ADR-0007).
+
+import { existsSync, lstatSync, readdirSync, statSync } from 'node:fs';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import { serve } from '@hono/node-server';
+import { loadRegistry } from '../registry/load.ts';
+import { AGENTICOS_ROOT } from '../runs/store.ts';
+import { createApp } from './app.ts';
+import type { JournalSource } from './app.ts';
+import { RunIndex } from './index.ts';
+
+export const DEFAULT_PORT = 4680;
+/** Invariant réseau : jamais d'écoute hors de la boucle locale, et ce n'est pas un paramètre. */
+const HOSTNAME = '127.0.0.1';
+
+/** Erreur de démarrage avec le code de sortie du CLI : 1 port pris, 2 dashboard absent. */
+export class ServeError extends Error {
+  readonly exitCode: number;
+
+  constructor(message: string, exitCode: number) {
+    super(message);
+    this.exitCode = exitCode;
+  }
+}
+
+/** dist/ d'AgenticOS, déduit de l'emplacement du code ; `AGENTICOS_DIST_DIR` le remplace (tests). */
+export function defaultDistDir(): string {
+  const override = process.env.AGENTICOS_DIST_DIR;
+  return override ? path.resolve(override) : path.join(AGENTICOS_ROOT, 'dist');
+}
+
+export interface ServeOptions {
+  port?: number;
+  distDir?: string;
+  registryFile?: string;
+  /** Sources du dashboard, pour l'avertissement de build périmé. */
+  webDir?: string;
+}
+
+export interface ServerHandle {
+  server: Server;
+  index: RunIndex;
+  port: number;
+  close(): Promise<void>;
+}
+
+/** Date de modification la plus récente sous un dossier, sans suivre les liens ; 0 si absent. */
+function newestMtime(target: string): number {
+  let stats;
+  try {
+    stats = lstatSync(target);
+  } catch {
+    return 0;
+  }
+  if (!stats.isDirectory()) return stats.isFile() ? stats.mtimeMs : 0;
+  let newest = 0;
+  for (const name of readdirSync(target)) newest = Math.max(newest, newestMtime(path.join(target, name)));
+  return newest;
+}
+
+/** Vrai si une source du dashboard est plus récente que dist/index.html (AC-8). */
+export function isDashboardStale(distDir: string, webDir: string): boolean {
+  if (!existsSync(webDir)) return false;
+  try {
+    const built = statSync(path.join(distDir, 'index.html')).mtimeMs;
+    const sources = Math.max(
+      newestMtime(path.join(webDir, 'index.html')),
+      newestMtime(path.join(webDir, 'vite.config.ts')),
+      newestMtime(path.join(webDir, 'src')),
+    );
+    return sources > built;
+  } catch {
+    return false;
+  }
+}
+
+export async function startServer(options: ServeOptions = {}): Promise<ServerHandle> {
+  const port = options.port ?? DEFAULT_PORT;
+  const distDir = options.distDir ?? defaultDistDir();
+  const registryFile = options.registryFile ?? path.join(AGENTICOS_ROOT, 'actions.yaml');
+  const webDir = options.webDir ?? path.join(AGENTICOS_ROOT, 'web');
+
+  if (!existsSync(path.join(distDir, 'index.html'))) throw new ServeError('dashboard non construit : npm run build', 2);
+  if (isDashboardStale(distDir, webDir)) console.error('dashboard plus ancien que web/src : npm run build');
+
+  const registry = loadRegistry(registryFile);
+  const declared = registry.legacyJournals[0];
+  const journal: JournalSource | undefined = declared
+    ? { config: declared, dir: path.dirname(declared.file) }
+    : undefined;
+
+  if (registry.legacyJournals.length > 1) {
+    console.error(`registre : ${registry.legacyJournals.length} legacy_journal déclarés, seul le premier est lu (${declared!.file})`);
+  }
+
+  // L'index ne démarre qu'une fois le port obtenu : un second serveur ne balaie ni n'écrit rien.
+  const index = new RunIndex();
+
+  let actualPort = port;
+  const app = createApp({ index, journal, registry, distDir, getPort: () => actualPort });
+  // requireHostHeader false : la garde répond elle-même 403 à une requête sans Host (Node répondrait 400).
+  const server = serve({
+    fetch: app.fetch, port, hostname: HOSTNAME, serverOptions: { requireHostHeader: false },
+  }) as Server;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const onListening = () => {
+        server.off('error', onError);
+        resolve();
+      };
+      const onError = (error: Error) => {
+        server.off('listening', onListening);
+        reject(error);
+      };
+      server.once('listening', onListening);
+      server.once('error', onError);
+    });
+  } catch (error) {
+    index.stop();
+    server.close();
+    if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
+      throw new ServeError(`port ${port} déjà utilisé : un serveur AgenticOS tourne peut-être déjà`, 1);
+    }
+    throw error;
+  }
+  actualPort = (server.address() as AddressInfo).port;
+  index.start();
+
+  console.log(`AgenticOS : http://${HOSTNAME}:${actualPort}`);
+  console.log(`${index.size} run(s) indexé(s)${journal ? `, journal hérité : ${declared!.file}` : ''}`);
+  for (const issue of registry.errors) console.error(`registre : ${issue.file}:${issue.line} — ${issue.message}`);
+  for (const error of index.errors()) console.error(`index : ${error.id} — ${error.message}`);
+
+  let closing: Promise<void> | null = null;
+  const close = () => {
+    closing ??= new Promise<void>((resolve) => {
+      index.stop();
+      server.close(() => resolve());
+      server.closeAllConnections?.();
+    });
+    return closing;
+  };
+  return { server, index, port: actualPort, close };
+}
+
+/** SIGINT et SIGTERM arrêtent l'index puis le serveur ; rend une promesse résolue à l'arrêt. */
+export function untilSignal(handle: ServerHandle): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = () => {
+      process.off('SIGINT', stop);
+      process.off('SIGTERM', stop);
+      void handle.close().then(resolve);
+    };
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
+  });
+}

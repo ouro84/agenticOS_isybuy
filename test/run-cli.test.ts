@@ -53,6 +53,7 @@ describe('agenticos run (runner script)', () => {
     assert.equal(m.exitCode, 0);
     assert.equal(m.actionId, 'ok');
     assert.ok(m.startedAt && m.endedAt && m.durationMs !== null && m.pid);
+    assert.equal(m.schemaVersion, 1);
 
     const events = file(id, 'transcript.jsonl').trim().split('\n').map((line) => JSON.parse(line));
     assert.deepEqual(events.map((event) => [event.stream, event.line]), [

@@ -6,3 +6,4 @@ dist/
 .env
 .env.*
 *.log
+!test/fixtures/journal/*.log

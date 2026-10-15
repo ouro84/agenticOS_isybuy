@@ -5,9 +5,11 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { LineCounter, isMap, isScalar, isSeq, parseDocument } from 'yaml';
 import type { Pair, YAMLMap } from 'yaml';
+import { TECHNICAL_STATES, VERDICTS } from '../runs/status.ts';
 import { DEFAULT_TIMEOUT_MS, parseDuration } from './duration.ts';
 import {
   ID_PATTERN,
+  LEGACY_JOURNAL_FORMATS,
   PARAM_NAME_PATTERN,
   PARAM_TYPES,
   PLACEHOLDER_PATTERN,
@@ -24,7 +26,8 @@ import type {
   SourceLocation,
 } from './schema.ts';
 
-const MANIFEST_KEYS = new Set(['provider', 'include', 'actions']);
+const MANIFEST_KEYS = new Set(['provider', 'include', 'actions', 'legacy_journal']);
+const LEGACY_KEYS = new Set(['provider', 'file', 'format', 'actions', 'statuses']);
 const COMMON_KEYS = [
   'id', 'label', 'runner', 'cwd', 'params', 'timeout',
   'allowedTools', 'outputs', 'model', 'gain_minutes',
@@ -43,12 +46,17 @@ interface Context {
   warnings: RegistryIssue[];
   /** Première déclaration de chaque id, pour signaler les doublons. */
   declared: Map<string, SourceLocation>;
+  /** Ids d'action cités par un `legacy_journal`, vérifiés une fois tout le registre chargé. */
+  legacyRefs: { id: string; at: RegistryIssue }[];
 }
 
 /** Charge le registre à partir du fichier racine. */
 export function loadRegistry(rootFile: string): Registry {
-  const ctx: Context = { actions: [], legacyJournals: [], errors: [], warnings: [], declared: new Map() };
+  const ctx: Context = { actions: [], legacyJournals: [], errors: [], warnings: [], declared: new Map(), legacyRefs: [] };
   loadManifest(path.resolve(rootFile), [], ctx);
+  for (const ref of ctx.legacyRefs) {
+    if (!ctx.declared.has(ref.id)) ctx.warnings.push({ ...ref.at, message: `action « ${ref.id} » absente du registre` });
+  }
   return { actions: ctx.actions, legacyJournals: ctx.legacyJournals, errors: ctx.errors, warnings: ctx.warnings };
 }
 
@@ -115,6 +123,11 @@ function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?
   }
 
   const dir = path.dirname(file);
+  const legacyNode = root.get('legacy_journal', true);
+  if (legacyNode !== undefined) {
+    const keyNode = root.items.find((pair) => keyOf(pair) === 'legacy_journal')?.key;
+    readLegacyJournal(legacyNode, { file, dir, provider, lineOf }, ctx, lineOf(keyNode, 0));
+  }
   const nextStack = [...stack, identity(file)];
 
   // Ordre déterministe : includes dans l'ordre déclaré, puis actions propres.
@@ -146,6 +159,91 @@ function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?
     }
     readAction(item, { file, dir, provider, lineOf }, ctx);
   }
+}
+
+const LEGACY_STATUSES: readonly string[] = [...VERDICTS, ...TECHNICAL_STATES];
+
+/** Bloc `legacy_journal` (R17) : un bloc invalide ne touche pas aux actions du manifeste. */
+function readLegacyJournal(node: unknown, manifest: ManifestInfo, ctx: Context, keyLine: number): void {
+  const { file, dir, provider, lineOf } = manifest;
+  const errors: RegistryIssue[] = [];
+  const fail = (field: string, message: string, at: unknown) => {
+    errors.push({ file, line: lineOf(at, 0), field: `legacy_journal.${field}`, message });
+  };
+  if (!isMap(node)) {
+    ctx.errors.push({ file, line: lineOf(node, 0), field: 'legacy_journal', message: 'doit être un objet (file, format, actions, statuses)' });
+    return;
+  }
+  for (const pair of node.items) {
+    const key = keyOf(pair);
+    if (!LEGACY_KEYS.has(key)) {
+      ctx.warnings.push({ file, line: lineOf(pair.key, 0), field: `legacy_journal.${key}`, message: 'champ inconnu, ignoré' });
+    }
+  }
+  const textOf = (key: string, required: boolean): { value: string; node: unknown } | undefined => {
+    const value: unknown = node.get(key, true);
+    if (value === undefined || (isScalar(value) && value.value === null)) {
+      if (required) fail(key, 'champ requis absent', node);
+      return undefined;
+    }
+    if (isScalar(value) && typeof value.value === 'string' && value.value.trim()) return { value: value.value.trim(), node: value };
+    fail(key, 'doit être un texte non vide', value);
+    return undefined;
+  };
+
+  const providerField = textOf('provider', false);
+  const file_ = textOf('file', true);
+  const formatField = textOf('format', true);
+  if (formatField && !(LEGACY_JOURNAL_FORMATS as readonly string[]).includes(formatField.value)) {
+    fail('format', `format inconnu « ${formatField.value} » (attendu : ${LEGACY_JOURNAL_FORMATS.join(', ')})`, formatField.node);
+  }
+
+  const readTable = (key: string, check: (value: string, at: unknown) => void): Record<string, string> => {
+    const table: Record<string, string> = {};
+    const value: unknown = node.get(key, true);
+    if (value === undefined || (isScalar(value) && value.value === null)) return table;
+    if (!isMap(value)) {
+      fail(key, 'doit être un objet texte → texte', value);
+      return table;
+    }
+    for (const pair of value.items) {
+      const name = keyOf(pair);
+      const target: unknown = pair.value;
+      if (isScalar(target) && typeof target.value === 'string' && target.value.trim()) {
+        const text = target.value.trim();
+        check(text, target);
+        // defineProperty : une clé `__proto__` reste une entrée ordinaire de la table.
+        Object.defineProperty(table, name, { value: text, enumerable: true, writable: true, configurable: true });
+      } else {
+        fail(key, `la valeur de « ${name} » doit être un texte`, target ?? pair.key);
+      }
+    }
+    return table;
+  };
+  const actions = readTable('actions', (value, at) => {
+    if (!ID_PATTERN.test(value)) fail('actions', `id d'action « ${value} » : minuscules, chiffres et tirets seulement`, at);
+    else ctx.legacyRefs.push({ id: value, at: { file, line: lineOf(at, 0), field: 'legacy_journal.actions', message: '' } });
+  });
+  const statuses = readTable('statuses', (value, at) => {
+    if (!LEGACY_STATUSES.includes(value)) {
+      fail('statuses', `statut « ${value} » hors ADR-0005 (attendu : ${LEGACY_STATUSES.join(', ')})`, at);
+    }
+  });
+
+  if (errors.length > 0 || !file_ || !formatField) {
+    // Les références d'actions d'un bloc rejeté ne sont pas à vérifier.
+    ctx.legacyRefs = ctx.legacyRefs.filter((ref) => !(ref.at.file === file && Object.values(actions).includes(ref.id)));
+    ctx.errors.push(...errors);
+    return;
+  }
+  ctx.legacyJournals.push({
+    provider: providerField?.value ?? provider,
+    file: path.resolve(dir, file_.value),
+    format: formatField.value as LegacyJournal['format'],
+    actions,
+    statuses,
+    source: { file, line: keyLine },
+  });
 }
 
 function defaultProvider(file: string): string {

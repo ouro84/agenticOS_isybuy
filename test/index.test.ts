@@ -1,0 +1,218 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { after, afterEach, before, describe, it } from 'node:test';
+import { parseReport, RunIndex } from '../src/server/index.ts';
+import { writeJsonAtomic } from '../src/runs/store.ts';
+import { copyRunsFixture, runMeta, waitFor } from './fixtures/runs/setup.ts';
+import type { RunsFixture } from './fixtures/runs/setup.ts';
+
+const OK_RUN = '20261014-100000-essai-a1b2';
+const M0_RUN = '20261013-161741-ancien-m0a0';
+const BOOT_RUN = '20200101-000000-avant-boot-0000';
+
+let fixture: RunsFixture;
+let index: RunIndex | null = null;
+
+function startIndex(options: ConstructorParameters<typeof RunIndex>[0] = {}): RunIndex {
+  index = new RunIndex(options);
+  index.start();
+  return index;
+}
+
+const readDisk = (id: string) => JSON.parse(readFileSync(path.join(fixture.runs, id, 'meta.json'), 'utf8'));
+
+function addRun(id: string, patch: Record<string, unknown> = {}): void {
+  mkdirSync(path.join(fixture.runs, id));
+  writeJsonAtomic(path.join(fixture.runs, id, 'meta.json'), runMeta(id, patch));
+}
+
+const roots: string[] = [];
+const fresh = (): RunsFixture => {
+  const copy = copyRunsFixture();
+  roots.push(copy.root);
+  return copy;
+};
+
+before(() => {
+  fixture = fresh();
+});
+
+afterEach(() => {
+  index?.stop();
+  index = null;
+  // Chaque test repart d'une copie neuve (markOrphan écrit dans la fixture).
+  fixture = fresh();
+});
+
+after(() => {
+  for (const root of roots) {
+    try {
+      rmSync(root, { recursive: true, force: true });
+    } catch {
+      // EBUSY et consorts ignorés.
+    }
+  }
+});
+
+describe('RunIndex — reconstruction au démarrage (AC-2)', () => {
+  it('indexe les runs valides, normalise le schéma M0, ignore le reste et signale les fautifs', () => {
+    const idx = startIndex({ watch: false });
+    assert.deepEqual(idx.list().map((run) => run.folder), [OK_RUN, M0_RUN, BOOT_RUN]);
+
+    const m0 = idx.get(M0_RUN)!;
+    assert.equal(m0.meta.schemaVersion, 0);
+    assert.equal(m0.meta.permissionDenials, null);
+    assert.equal(m0.meta.outputs, null);
+    assert.equal(m0.hasTranscript, false);
+    assert.deepEqual(m0.marks, { readAt: null });
+
+    const ok = idx.get(OK_RUN)!;
+    assert.equal(ok.meta.status, 'OK');
+    assert.equal(ok.hasTranscript, true);
+    assert.equal(ok.meta.outputs?.length, 3);
+
+    const errors = idx.errors();
+    assert.ok(errors.some((error) => error.id === '20261011-080000-casse-0000'), JSON.stringify(errors));
+    const copy = errors.find((error) => error.id === '20261010-070000-copie-0000');
+    assert.ok(copy && copy.message.includes('différent de son dossier'), JSON.stringify(errors));
+    assert.ok(!errors.some((error) => error.id.startsWith('20261012-090000-sans-meta')), 'dossier sans meta.json ignoré sans erreur');
+    assert.equal(idx.get('20261012-090000-sans-meta-0000'), undefined);
+  });
+
+  it('passe ECHEC un run EN_COURS commencé avant le boot, dans son meta.json', () => {
+    const idx = startIndex({ watch: false });
+    const run = idx.get(BOOT_RUN)!;
+    assert.equal(run.meta.status, 'ECHEC');
+    assert.equal(run.meta.cause, 'worker disparu avant le redémarrage');
+    assert.equal(readDisk(BOOT_RUN).status, 'ECHEC');
+    assert.ok(existsSync(path.join(fixture.runs, BOOT_RUN, 'report.md')));
+  });
+
+  it('applique la règle du boot injecté même avec un pid vivant', () => {
+    const id = '20261015-080000-vivant-0001';
+    addRun(id, { createdAt: new Date(Date.now() - 60_000).toISOString(), startedAt: new Date(Date.now() - 60_000).toISOString() });
+    const idx = startIndex({ watch: false, boot: Date.now() });
+    assert.equal(idx.get(id)!.meta.status, 'ECHEC');
+    assert.equal(idx.get(id)!.meta.cause, 'worker disparu avant le redémarrage');
+  });
+
+  it('laisse EN_COURS un run récent dont le worker vit', () => {
+    const id = '20261015-080000-actif-0002';
+    addRun(id);
+    const idx = startIndex({ watch: false });
+    assert.equal(idx.get(id)!.meta.status, 'EN_COURS');
+    assert.equal(idx.report(id), null, 'pas de CR tant que le run tourne');
+  });
+
+  it('crée runs/ s’il manque', () => {
+    process.env.AGENTICOS_RUNS_DIR = path.join(fixture.root, 'neuf', 'runs');
+    const idx = startIndex({ watch: false });
+    assert.ok(existsSync(process.env.AGENTICOS_RUNS_DIR));
+    assert.equal(idx.list().length, 0);
+  });
+});
+
+describe('RunIndex — CR', () => {
+  it('sépare frontmatter et corps, et rend le texte entier sans frontmatter', () => {
+    const idx = startIndex({ watch: false });
+    const report = idx.report(OK_RUN)!;
+    assert.equal(report.frontmatter.statut, 'OK');
+    assert.equal(report.frontmatter.cout, 0.42);
+    assert.match(report.body, /^# Compte rendu d'essai/);
+    assert.ok(!report.body.includes('statut:'));
+    assert.deepEqual(idx.report(M0_RUN), { frontmatter: {}, body: 'Rapport sans frontmatter du schéma M0.\n' });
+    assert.equal(idx.report('inconnu'), null);
+  });
+
+  it('relit report.md quand il change', async () => {
+    const idx = startIndex({ watch: false });
+    assert.match(idx.report(OK_RUN)!.body, /Compte rendu/);
+    await sleep(20);
+    writeFileSync(path.join(fixture.runs, OK_RUN, 'report.md'), '---\nstatut: OK\n---\n\nNouveau corps plus long\n');
+    assert.equal(idx.report(OK_RUN)!.body, 'Nouveau corps plus long\n');
+  });
+
+  it('parseReport : BOM, CRLF, frontmatter illisible', () => {
+    assert.deepEqual(parseReport('﻿---\r\na: 1\r\n---\r\n\r\nCorps\r\n'), { frontmatter: { a: 1 }, body: 'Corps\r\n' });
+    assert.deepEqual(parseReport('---\na: [\n---\nCorps\n'), { frontmatter: {}, body: '---\na: [\n---\nCorps\n' });
+    assert.deepEqual(parseReport('Pas de frontmatter'), { frontmatter: {}, body: 'Pas de frontmatter' });
+  });
+});
+
+describe('RunIndex — suivi sans redémarrage (AC-3)', () => {
+  for (const watch of [true, false]) {
+    it(`voit un run créé puis terminé en moins de 3 s (watcher ${watch ? 'actif' : 'désactivé'})`, async () => {
+      const idx = startIndex({ watch });
+      const events: string[] = [];
+      idx.on('created', (id) => events.push(`created:${id}`));
+      idx.on('updated', (id) => events.push(`updated:${id}`));
+      const id = `20261015-09000${watch ? 1 : 2}-suivi-0003`;
+      addRun(id);
+      await waitFor(() => idx.get(id)?.meta.status === 'EN_COURS', 3_000, 'run EN_COURS indexé');
+      writeJsonAtomic(path.join(fixture.runs, id, 'meta.json'), runMeta(id, { status: 'OK', endedAt: new Date().toISOString(), durationMs: 10 }));
+      await waitFor(() => idx.get(id)?.meta.status === 'OK', 3_000, 'statut final indexé');
+      assert.ok(events.includes(`created:${id}`), events.join());
+      assert.ok(events.includes(`updated:${id}`), events.join());
+    });
+  }
+
+  it('garde la dernière valeur sur une lecture ratée, puis se met à jour', async () => {
+    const idx = startIndex({ watch: true });
+    const file = path.join(fixture.runs, OK_RUN, 'meta.json');
+    const original = readFileSync(file, 'utf8');
+    writeFileSync(file, original.slice(0, 40));
+    await waitFor(() => idx.errors().some((error) => error.id === OK_RUN), 3_000, 'erreur de lecture signalée');
+    assert.equal(idx.get(OK_RUN)!.meta.status, 'OK', 'l’entrée connue reste');
+    writeFileSync(file, original.replace('"cause": null', '"cause": "relu"'));
+    await waitFor(() => idx.get(OK_RUN)!.meta.cause === 'relu', 3_000, 'relecture après restauration');
+    assert.ok(!idx.errors().some((error) => error.id === OK_RUN), 'erreur effacée au succès');
+  });
+
+  it('retire un dossier disparu, mais rien quand readdir échoue', async () => {
+    const idx = startIndex({ watch: false });
+    const removed: string[] = [];
+    idx.on('removed', (id) => removed.push(id));
+    rmSync(path.join(fixture.runs, M0_RUN), { recursive: true });
+    await waitFor(() => idx.get(M0_RUN) === undefined, 3_000, 'retrait du dossier');
+    assert.deepEqual(removed, [M0_RUN]);
+
+    const count = idx.list().length;
+    process.env.AGENTICOS_RUNS_DIR = path.join(fixture.root, 'absent');
+    await waitFor(() => idx.errors().some((error) => error.id === 'runs'), 3_000, 'erreur de readdir');
+    assert.equal(idx.list().length, count, 'aucun retrait sur readdir en échec');
+  });
+
+  it('une exception dans un callback de timer va dans errors sans tuer le process', async () => {
+    const idx = startIndex({ watch: false });
+    // permissionDenials [null] fait lever le rendu du CR pendant markOrphan (run d'avant le boot).
+    const id = '20261015-100000-piege-0004';
+    addRun(id, { createdAt: '2020-01-01T00:00:00.000Z', startedAt: '2020-01-01T00:00:00.000Z', permissionDenials: [null] });
+    await waitFor(() => idx.errors().some((error) => error.id === id), 3_000, 'erreur du tick');
+    assert.equal(idx.get(id)?.meta.status, 'EN_COURS');
+    assert.equal(idx.get(OK_RUN)?.meta.status, 'OK', 'l’index continue');
+  });
+
+  it('stop() ne laisse ni timer ni watcher, et rien ne se réarme', async () => {
+    const idx = startIndex({ watch: true });
+    const running = idx.activity();
+    assert.equal(running.watcher, true);
+    assert.ok(running.timers >= 2);
+    idx.stop();
+    const id = '20261015-110000-apres-stop-0005';
+    addRun(id);
+    await sleep(1_500);
+    assert.deepEqual(idx.activity(), { watcher: false, timers: 0 });
+    assert.equal(idx.get(id), undefined);
+  });
+});
+
+describe('RunIndex — epoch', () => {
+  it('fixe epoch à la construction', () => {
+    const before = Date.now();
+    const idx = startIndex({ watch: false });
+    assert.ok(idx.epoch >= before && idx.epoch <= Date.now());
+    assert.equal(idx.startedAt, new Date(idx.epoch).toISOString());
+  });
+});

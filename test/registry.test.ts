@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -139,5 +139,105 @@ describe('loadRegistry', () => {
     const registry = loadRegistry(file);
     assert.equal(registry.actions[0].label, 'Collecte du reporting hebdomadaire — équipe');
     assert.equal(errorFor(registry.errors, 'timeout', 'été').line, 10);
+  });
+});
+
+describe('legacy_journal', () => {
+  const ACTION = ['actions:', '  - id: audit', '    label: Audit', '    runner: claude', '    prompt: x'];
+  const BLOCK = [
+    'legacy_journal:',
+    '  file: journal/_execution.log',
+    '  format: agentpo-execution-log',
+    '  actions: { hygiene: audit }',
+    '  statuses: { OK: OK, A-COMPLETER: PARTIEL }',
+  ];
+  function manifest(block: string[], dir = mkdtempSync(path.join(tmpdir(), 'agenticos-legacy-'))): string {
+    const file = path.join(dir, 'actions.yaml');
+    writeFileSync(file, [...block, ...ACTION].join('\n') + '\n', 'utf8');
+    return file;
+  }
+
+  it('bloc valide sans provider : fournisseur du manifeste, fichier résolu depuis son dossier', () => {
+    const file = manifest(BLOCK);
+    const registry = loadRegistry(file);
+    assert.deepEqual(registry.errors, []);
+    assert.deepEqual(registry.warnings, []);
+    assert.deepEqual(registry.legacyJournals, [{
+      provider: 'AgenticOS',
+      file: path.join(path.dirname(file), 'journal', '_execution.log'),
+      format: 'agentpo-execution-log',
+      actions: { hygiene: 'audit' },
+      statuses: { OK: 'OK', 'A-COMPLETER': 'PARTIEL' },
+      source: { file, line: 1 },
+    }]);
+  });
+
+  it('bloc valide avec provider explicite ; fournisseur par défaut = dossier parent de .agenticos', () => {
+    const withProvider = loadRegistry(manifest(['legacy_journal:', '  provider: AgentPO', ...BLOCK.slice(1)]));
+    assert.deepEqual(withProvider.errors, []);
+    assert.equal(withProvider.legacyJournals[0].provider, 'AgentPO');
+
+    const dir = path.join(mkdtempSync(path.join(tmpdir(), 'agenticos-legacy-')), 'Fournisseur', '.agenticos');
+    mkdirSync(dir, { recursive: true });
+    const nested = loadRegistry(manifest(BLOCK, dir));
+    assert.equal(nested.legacyJournals[0].provider, 'Fournisseur');
+  });
+
+  it('fichier de journal absent : pas une erreur de registre', () => {
+    const registry = loadRegistry(manifest(BLOCK));
+    assert.deepEqual(registry.errors, []);
+  });
+
+  it('format inconnu : erreur avec ligne, les actions restent chargées', () => {
+    const registry = loadRegistry(manifest(['legacy_journal:', '  file: j.log', '  format: autre-format']));
+    assert.equal(errorFor(registry.errors, 'legacy_journal.format', 'autre-format').line, 3);
+    assert.deepEqual(registry.legacyJournals, []);
+    assert.deepEqual(registry.actions.map((action) => action.id), ['audit']);
+  });
+
+  it('statut cible hors ADR-0005 : erreur avec ligne de la valeur', () => {
+    const registry = loadRegistry(manifest([...BLOCK.slice(0, 4), '  statuses:', '    OK: OK', '    PANNE-MOTCLE: PANEN']));
+    assert.equal(errorFor(registry.errors, 'legacy_journal.statuses', 'PANEN').line, 7);
+    assert.deepEqual(registry.legacyJournals, []);
+    assert.deepEqual(registry.actions.map((action) => action.id), ['audit']);
+  });
+
+  it('champs requis absents et types invalides : erreurs', () => {
+    const registry = loadRegistry(manifest(['legacy_journal:', '  actions: [a, b]']));
+    errorFor(registry.errors, 'legacy_journal.file', 'requis');
+    errorFor(registry.errors, 'legacy_journal.format', 'requis');
+    errorFor(registry.errors, 'legacy_journal.actions', 'objet');
+    assert.deepEqual(registry.legacyJournals, []);
+  });
+
+  it('id d\'action invalide dans actions : erreur', () => {
+    const registry = loadRegistry(manifest([...BLOCK.slice(0, 3), '  actions: { hygiene: Audit_Hygiene }']));
+    errorFor(registry.errors, 'legacy_journal.actions', 'Audit_Hygiene');
+  });
+
+  it('clé inconnue dans le bloc : avertissement, le bloc reste valide', () => {
+    const registry = loadRegistry(manifest([...BLOCK, '  inconnu: 1']));
+    assert.deepEqual(registry.errors, []);
+    const warning = registry.warnings.find((issue) => issue.field === 'legacy_journal.inconnu');
+    assert.ok(warning);
+    assert.equal(warning.message, 'champ inconnu, ignoré');
+    assert.equal(warning.line, 6);
+    assert.equal(registry.legacyJournals.length, 1);
+  });
+
+  it('action absente du registre : avertissement avec ligne, bloc conservé', () => {
+    const registry = loadRegistry(manifest([...BLOCK.slice(0, 3), '  actions: { hygiene: audit, graphe: fantome }', BLOCK[4]]));
+    assert.deepEqual(registry.errors, []);
+    const warning = registry.warnings.find((issue) => issue.message.includes('fantome'));
+    assert.ok(warning);
+    assert.equal(warning.line, 4);
+    assert.equal(registry.legacyJournals.length, 1);
+  });
+
+  it('le bloc du registre racine du projet est valide', () => {
+    const registry = loadRegistry(path.join(import.meta.dirname, '..', 'actions.yaml'));
+    assert.equal(registry.legacyJournals.length, 1);
+    assert.equal(registry.legacyJournals[0].provider, 'AgentPO');
+    assert.equal(registry.legacyJournals[0].statuses['A-COMPLETER'], 'PARTIEL');
   });
 });

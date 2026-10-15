@@ -1,0 +1,40 @@
+import { motion } from 'motion/react';
+import type { RunSummary } from '../api.ts';
+import { formatCost, formatDate, formatDuration, motionSeconds } from '../format.ts';
+import { runPath } from '../routes.ts';
+import { Link } from './Link.tsx';
+import { StatusBadge } from './StatusBadge.tsx';
+
+export function RunRow({ run }: { run: RunSummary }) {
+  const cost = formatCost(run.costUsd);
+  const fast = motionSeconds('--motion-fast');
+  const base = motionSeconds('--motion-base');
+  return (
+    <motion.li
+      layout="position"
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: base, ease: [0.16, 1, 0.3, 1], layout: { duration: fast } }}
+      className="run"
+    >
+      <Link to={runPath(run.id)} className="run__link">
+        <span className="run__status">
+          <StatusBadge status={run.status} />
+        </span>
+        <span className="run__main">
+          <span className="run__label">{run.label}</span>
+          <span className="run__meta">
+            {run.provider}
+            {run.legacy ? <span className="chip">hérité</span> : null}
+          </span>
+        </span>
+        <time className="run__date num" dateTime={run.startedAt ?? run.createdAt}>
+          {formatDate(run.startedAt ?? run.createdAt)}
+        </time>
+        <span className="run__duration num">{formatDuration(run.durationMs)}</span>
+        <span className="run__cost num">{cost ?? ''}</span>
+      </Link>
+    </motion.li>
+  );
+}

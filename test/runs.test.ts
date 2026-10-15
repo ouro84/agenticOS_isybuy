@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
@@ -7,8 +7,10 @@ import type { ScriptAction } from '../src/registry/schema.ts';
 import { resolveParams, snapshotAction, substitute } from '../src/runs/params.ts';
 import { exitCodeFor, parseStatusLine } from '../src/runs/status.ts';
 import {
-  createRun, finishRun, markOrphan, newRunId, readMeta, runPath, updateMeta, writeJsonAtomic,
+  bootTime, createRun, finishRun, markOrphan, newRunId, normalizeMeta, readMarks, readMeta, runPath, updateMeta,
+  WRITE_ATTEMPTS, WRITE_RETRY_MS, writeJsonAtomic, writeMarks, writeTextAtomic,
 } from '../src/runs/store.ts';
+import { runWorker } from '../src/runs/worker.ts';
 
 const action: ScriptAction = {
   id: 'essai', label: 'Essai', runner: 'script', provider: 'Test', cwd: tmpdir(),
@@ -127,5 +129,107 @@ describe('stockage', () => {
     const result = markOrphan(meta.id, later);
     assert.equal(result.status, 'ECHEC');
     assert.equal(result.cause, 'worker jamais démarré');
+  });
+});
+
+describe('ADR-0010 : un seul écrivain, orphelins au boot', () => {
+  it('exporte la politique de tentatives : 20 × 250 ms', () => {
+    assert.equal(WRITE_ATTEMPTS, 20);
+    assert.equal(WRITE_RETRY_MS, 250);
+  });
+
+  it('écrit report.md de façon atomique et meta.json avec schemaVersion 1', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-text-'));
+    writeTextAtomic(path.join(dir, 'report.md'), 'a');
+    writeTextAtomic(path.join(dir, 'report.md'), 'b');
+    assert.equal(readFileSync(path.join(dir, 'report.md'), 'utf8'), 'b');
+    assert.deepEqual(readdirSync(dir), ['report.md']);
+
+    const meta = createRun(action, {}, invocation);
+    assert.equal(readMeta(meta.id).schemaVersion, 1);
+    finishRun(meta.id, { status: 'OK', cause: null }, 'Corps');
+    assert.deepEqual(readdirSync(runPath(meta.id)).sort(), ['meta.json', 'report.md', 'transcript.jsonl']);
+  });
+
+  it('marque ECHEC un run commencé avant le boot, pid vivant ou absent', () => {
+    const alive = createRun(action, {}, invocation);
+    updateMeta(alive.id, { pid: process.pid, startedAt: new Date(Date.now() - 60_000).toISOString() });
+    const result = markOrphan(alive.id, Date.now(), Date.now());
+    assert.equal(result.status, 'ECHEC');
+    assert.equal(result.cause, 'worker disparu avant le redémarrage');
+
+    const never = createRun(action, {}, invocation);
+    const boot = Date.parse(never.createdAt) + 60_000;
+    const late = markOrphan(never.id, Date.parse(never.createdAt) + 1_000, boot);
+    assert.equal(late.status, 'ECHEC');
+    assert.equal(late.cause, 'worker disparu avant le redémarrage');
+  });
+
+  it('ne déduit jamais le boot d’un now injecté', () => {
+    const meta = createRun(action, {}, invocation);
+    updateMeta(meta.id, { pid: process.pid, startedAt: new Date().toISOString() });
+    assert.ok(bootTime() <= Date.now());
+    // Un jour plus tard sans boot injecté : le boot réel reste antérieur au run, le pid vivant fait foi.
+    assert.equal(markOrphan(meta.id, Date.now() + 86_400_000).status, 'EN_COURS');
+  });
+
+  it('marque orphelin un meta.json du schéma M0 sans perdre ses champs', () => {
+    const id = '20261013-161741-m0-0000';
+    mkdirSync(runPath(id), { recursive: true });
+    const m0 = {
+      id, actionId: 'm0', provider: 'Test', runner: 'script', params: {}, action, invocation,
+      status: 'EN_COURS', cause: null, createdAt: new Date().toISOString(), startedAt: new Date().toISOString(),
+      endedAt: null, durationMs: null, exitCode: null, pid: 999_999, childPid: null, costUsd: null,
+      sessionId: null, parentRunId: null, champInconnu: 'gardé',
+    };
+    writeFileSync(runPath(id, 'meta.json'), JSON.stringify(m0));
+    const result = markOrphan(id);
+    assert.equal(result.status, 'ECHEC');
+    assert.equal(result.cause, 'worker disparu sans statut final');
+    const disk = JSON.parse(readFileSync(runPath(id, 'meta.json'), 'utf8'));
+    assert.equal(disk.champInconnu, 'gardé');
+    assert.equal(disk.permissionDenials, null);
+    assert.equal(disk.outputs, null);
+    assert.ok(existsSync(runPath(id, 'report.md')));
+  });
+
+  it('le worker qui trouve son run déjà final sort sans écrire', async () => {
+    const meta = createRun(action, {}, invocation);
+    finishRun(meta.id, { status: 'ECHEC', cause: 'worker jamais démarré' }, 'Run en échec.');
+    const before = statSync(runPath(meta.id, 'meta.json')).mtimeMs;
+    const content = readFileSync(runPath(meta.id, 'meta.json'), 'utf8');
+    await runWorker(meta.id);
+    assert.equal(statSync(runPath(meta.id, 'meta.json')).mtimeMs, before);
+    assert.equal(readFileSync(runPath(meta.id, 'meta.json'), 'utf8'), content);
+    assert.equal(readMeta(meta.id).pid, null);
+  });
+
+  it('normalise un meta.json incomplet, refuse un meta sans champ obligatoire', () => {
+    const base = { id: 'x', actionId: 'a', status: 'OK', createdAt: '2026-10-13T14:17:41.969Z' };
+    const normalized = normalizeMeta(base)!;
+    assert.equal(normalized.schemaVersion, 0);
+    assert.equal(normalized.permissionDenials, null);
+    assert.equal(normalized.outputs, null);
+    assert.equal(normalized.pid, null);
+    assert.equal(normalized.startedAt, null);
+    assert.deepEqual(normalized.params, {});
+    for (const field of ['id', 'actionId', 'status', 'createdAt'] as const) {
+      const { [field]: _removed, ...rest } = base;
+      assert.equal(normalizeMeta(rest), null, field);
+    }
+    assert.equal(normalizeMeta({ ...base, status: 'BIEN' }), null);
+    assert.equal(normalizeMeta({ ...base, createdAt: 'hier' }), null);
+    assert.equal(normalizeMeta('texte'), null);
+    assert.equal(normalizeMeta(null), null);
+  });
+
+  it('lit et écrit les marques à part, sans jamais lever', () => {
+    const meta = createRun(action, {}, invocation);
+    assert.deepEqual(readMarks(meta.id), { readAt: null });
+    writeFileSync(runPath(meta.id, 'marks.json'), '{ cassé');
+    assert.deepEqual(readMarks(meta.id), { readAt: null });
+    writeMarks(meta.id, { readAt: '2026-10-15T08:00:00.000Z' });
+    assert.deepEqual(readMarks(meta.id), { readAt: '2026-10-15T08:00:00.000Z' });
+    assert.deepEqual(readMarks('inexistant'), { readAt: null });
   });
 });

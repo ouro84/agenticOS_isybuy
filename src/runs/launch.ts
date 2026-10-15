@@ -7,16 +7,24 @@ import type { Action } from '../registry/schema.ts';
 import type { ParamValues } from './params.ts';
 import { snapshotAction } from './params.ts';
 import { exitCodeFor, isFinal } from './status.ts';
-import { AGENTICOS_ROOT, createRun, finishRun, markOrphan, runPath, updateMeta } from './store.ts';
+import { AGENTICOS_ROOT, createRun, finishRun, markOrphan, runPath } from './store.ts';
 import type { RunInvocation, RunMeta } from './store.ts';
 
 const CLI_PATH = path.join(AGENTICOS_ROOT, 'src', 'cli.ts');
 const POLL_MS = 500;
 
-/** Démarre le worker ; rend son pid, ou null avec le run déjà passé en ECHEC. */
+/**
+ * Démarre le worker ; rend son pid, ou null avec le run déjà passé en ECHEC.
+ * `createRun` et l'échec de spawn sont les deux seules écritures du lanceur, toutes deux avant l'existence
+ * d'un worker : le pid et `startedAt` sont écrits par le worker lui-même (ADR-0010).
+ */
 function startWorker(id: string): Promise<number | null> {
   return new Promise((resolve) => {
+    // Une fois le worker lancé, un `error` tardif ne doit pas faire du lanceur un second écrivain.
+    let settled = false;
     const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
       finishRun(id, { status: 'ECHEC', cause: `le worker n'a pas pu démarrer : ${message}` }, `Run en échec : le worker n'a pas pu démarrer (${message}).`);
       resolve(null);
     };
@@ -32,11 +40,12 @@ function startWorker(id: string): Promise<number | null> {
     }
     child.once('error', (error) => fail(error.message));
     child.once('spawn', () => {
+      if (settled) return;
       if (child.pid === undefined) {
         fail('pid absent');
         return;
       }
-      updateMeta(id, { pid: child.pid });
+      settled = true;
       child.unref();
       resolve(child.pid);
     });

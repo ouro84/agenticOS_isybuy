@@ -1,0 +1,428 @@
+// Index mémoire des runs : reconstruit depuis runs/ au démarrage, tenu à jour par watch et balayage (ADR-0002, ADR-0003).
+// L'index ne garde rien qu'il ne puisse relire ; sa seule écriture dans runs/ passe par markOrphan (ADR-0010).
+
+import { EventEmitter } from 'node:events';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch } from 'node:fs';
+import type { FSWatcher } from 'node:fs';
+import { parse as parseYaml } from 'yaml';
+import { isFinal } from '../runs/status.ts';
+import { markOrphan, normalizeMeta, parseMarks, runPath, runsDir } from '../runs/store.ts';
+import type { RunMarks, RunMeta } from '../runs/store.ts';
+
+const TICK_MS = 2_000;
+const RESCAN_MS = 60_000;
+const DEBOUNCE_MS = 150;
+const REARM_MS = 1_000;
+const MAX_ERRORS = 50;
+
+/** Fichiers d'un run dont un changement doit relancer la lecture (transcript.jsonl : 02-03). */
+const WATCHED_FILES = new Set(['meta.json', 'marks.json', 'report.md']);
+
+/** Ids d'erreur qui ne désignent pas un dossier de run. */
+const SYSTEM_ERROR_IDS = new Set(['runs', 'watch', 'tick', 'rescan']);
+
+interface FileStat {
+  mtimeMs: number;
+  size: number;
+}
+
+export interface ParsedReport {
+  frontmatter: Record<string, unknown>;
+  body: string;
+}
+
+export interface IndexedRun {
+  /** Nom du dossier dans runs/ : clé de l'index, égale à meta.id. */
+  folder: string;
+  meta: RunMeta;
+  marks: RunMarks;
+  hasTranscript: boolean;
+  metaStat: FileStat;
+  marksStat: FileStat | null;
+  reportCache: { stat: FileStat; value: ParsedReport } | null;
+}
+
+export interface IndexError {
+  id: string;
+  message: string;
+  at: string;
+}
+
+export interface RunIndexOptions {
+  now?: () => number;
+  /** Heure de boot injectée (tests) ; par défaut, celle de markOrphan. */
+  boot?: number;
+  /** false : pas de watcher, le balayage de 2 s suffit (repli testé). */
+  watch?: boolean;
+}
+
+type IndexEvents = {
+  created: [id: string];
+  updated: [id: string];
+  removed: [id: string];
+  rescan: [];
+};
+
+const sameStat = (a: FileStat | null, b: FileStat | null) =>
+  a !== null && b !== null && a.mtimeMs === b.mtimeMs && a.size === b.size;
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+const FRONTMATTER = /^﻿?---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
+
+/** Sépare le frontmatter YAML du corps ; un frontmatter illisible laisse le texte entier en corps. */
+export function parseReport(text: string): ParsedReport {
+  const match = FRONTMATTER.exec(text);
+  if (!match) return { frontmatter: {}, body: text.replace(/^﻿/, '') };
+  try {
+    const parsed: unknown = parseYaml(match[1]);
+    const frontmatter = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+    return { frontmatter, body: text.slice(match[0].length).replace(/^\r?\n/, '') };
+  } catch {
+    return { frontmatter: {}, body: text.replace(/^﻿/, '') };
+  }
+}
+
+export class RunIndex extends EventEmitter<IndexEvents> {
+  readonly epoch = Date.now();
+  readonly startedAt = new Date(this.epoch).toISOString();
+
+  private readonly now: () => number;
+  private readonly boot: number | undefined;
+  private readonly watchEnabled: boolean;
+  private readonly runs = new Map<string, IndexedRun>();
+  private readonly errorMap = new Map<string, { message: string; at: string }>();
+  private readonly debounces = new Map<string, NodeJS.Timeout>();
+  private watcher: FSWatcher | null = null;
+  private rearmTimer: NodeJS.Timeout | null = null;
+  private tickTimer: NodeJS.Timeout | null = null;
+  private rescanTimer: NodeJS.Timeout | null = null;
+  private stopped = false;
+
+  constructor(options: RunIndexOptions = {}) {
+    super();
+    this.now = options.now ?? Date.now;
+    this.boot = options.boot;
+    this.watchEnabled = options.watch ?? true;
+  }
+
+  start(): void {
+    this.stopped = false;
+    this.safe('runs', () => mkdirSync(runsDir(), { recursive: true }));
+    this.rescan();
+    if (this.watchEnabled) this.arm();
+    this.tickTimer = setInterval(() => this.safe('tick', () => this.tick()), TICK_MS);
+    this.tickTimer.unref();
+    this.rescanTimer = setInterval(() => this.safe('rescan', () => this.rescan()), RESCAN_MS);
+    this.rescanTimer.unref();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    for (const timer of [this.tickTimer, this.rescanTimer]) if (timer) clearInterval(timer);
+    this.tickTimer = null;
+    this.rescanTimer = null;
+    if (this.rearmTimer) clearTimeout(this.rearmTimer);
+    this.rearmTimer = null;
+    for (const timer of this.debounces.values()) clearTimeout(timer);
+    this.debounces.clear();
+    const watcher = this.watcher;
+    this.watcher = null;
+    watcher?.close();
+  }
+
+  /** État des timers et du watcher, pour vérifier qu'un `stop()` ne laisse rien derrière lui. */
+  activity(): { watcher: boolean; timers: number } {
+    const timers = [this.tickTimer, this.rescanTimer, this.rearmTimer].filter((timer) => timer !== null).length
+      + this.debounces.size;
+    return { watcher: this.watcher !== null, timers };
+  }
+
+  list(): IndexedRun[] {
+    return [...this.runs.values()].sort((a, b) => (b.meta.createdAt < a.meta.createdAt ? -1 : b.meta.createdAt > a.meta.createdAt ? 1 : 0));
+  }
+
+  get(id: string): IndexedRun | undefined {
+    return this.runs.get(id);
+  }
+
+  get size(): number {
+    return this.runs.size;
+  }
+
+  /** Erreurs courantes, une par id, la plus récente d'abord, 50 au plus. */
+  errors(): IndexError[] {
+    return [...this.errorMap.entries()]
+      .map(([id, error]) => ({ id, ...error }))
+      .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+      .slice(0, MAX_ERRORS);
+  }
+
+  /** CR d'un run terminé, mis en cache tant que report.md ne change pas ; null si EN_COURS ou absent. */
+  report(id: string): ParsedReport | null {
+    const entry = this.runs.get(id);
+    if (!entry || !isFinal(entry.meta.status)) return null;
+    const file = runPath(entry.folder, 'report.md');
+    let stat: FileStat;
+    try {
+      const stats = statSync(file);
+      stat = { mtimeMs: stats.mtimeMs, size: stats.size };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      this.setError(`${id}/report`, messageOf(error));
+      return entry.reportCache?.value ?? null;
+    }
+    if (entry.reportCache && sameStat(entry.reportCache.stat, stat)) return entry.reportCache.value;
+    try {
+      const value = parseReport(readFileSync(file, 'utf8'));
+      entry.reportCache = { stat, value };
+      this.clearError(`${id}/report`);
+      return value;
+    } catch (error) {
+      this.setError(`${id}/report`, messageOf(error));
+      return entry.reportCache?.value ?? null;
+    }
+  }
+
+  /** Balayage complet : stat de chaque meta.json, relecture seulement si mtime ou taille ont changé. */
+  rescan(): void {
+    const folders = this.syncFolders();
+    if (folders === null) return;
+    for (const folder of folders) this.safe(folder, () => this.refresh(folder));
+    this.emit('rescan');
+  }
+
+  // --- suivi ---
+
+  /** Tick de 2 s : une liste de dossier (nouveaux et disparus), puis les runs EN_COURS. */
+  private tick(): void {
+    this.syncFolders();
+    for (const entry of [...this.runs.values()]) {
+      if (!isFinal(entry.meta.status)) this.safe(entry.folder, () => this.refresh(entry.folder));
+    }
+  }
+
+  /**
+   * Compare la liste des dossiers à l'index : lit les nouveaux, retire ceux qui ont disparu.
+   * Un readdir qui échoue ne retire rien ; rend la liste, ou null en cas d'échec.
+   */
+  private syncFolders(): string[] | null {
+    let folders: string[];
+    try {
+      folders = readdirSync(runsDir(), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+        .map((entry) => entry.name);
+      this.clearError('runs');
+    } catch (error) {
+      this.setError('runs', `lecture de ${runsDir()} impossible : ${messageOf(error)}`);
+      return null;
+    }
+    const present = new Set(folders);
+    for (const folder of [...this.runs.keys()]) {
+      if (!present.has(folder)) {
+        this.runs.delete(folder);
+        this.emit('removed', folder);
+      }
+    }
+    for (const folder of folders) {
+      if (!this.runs.has(folder)) this.safe(folder, () => this.refresh(folder));
+    }
+    for (const id of [...this.errorMap.keys()]) {
+      // Erreur d'un dossier disparu : plus courante.
+      if (!SYSTEM_ERROR_IDS.has(id) && !present.has(id.split('/')[0])) this.errorMap.delete(id);
+    }
+    return folders;
+  }
+
+  /** Relit un run si son meta.json ou son marks.json a changé ; marque l'orphelin s'il est EN_COURS. */
+  private refresh(folder: string, orphanCheck = true): void {
+    if (this.stopped) return;
+    const metaFile = runPath(folder, 'meta.json');
+    let metaStat: FileStat;
+    try {
+      const stats = statSync(metaFile);
+      metaStat = { mtimeMs: stats.mtimeMs, size: stats.size };
+    } catch (error) {
+      // Dossier sans meta.json : pas un run (ou pas encore). Le retrait passe par syncFolders.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') this.setError(folder, messageOf(error));
+      return;
+    }
+
+    let entry = this.runs.get(folder);
+    let changed = false;
+    if (!entry || !sameStat(entry.metaStat, metaStat)) {
+      let meta: RunMeta | null;
+      try {
+        meta = normalizeMeta(JSON.parse(readFileSync(metaFile, 'utf8')));
+      } catch (error) {
+        // Lecture transitoire (EBUSY, synchro OneDrive, JSON tronqué) : la dernière valeur reste, stat non mémorisé.
+        this.setError(folder, `meta.json illisible : ${messageOf(error)}`);
+        return;
+      }
+      if (meta === null) {
+        this.setError(folder, 'meta.json invalide : id, actionId, status ou createdAt absent ou incorrect');
+        return;
+      }
+      if (meta.id !== folder) {
+        // Copie de dossier (OneDrive) : agir sur meta.id toucherait l'original.
+        this.setError(folder, `meta.json porte l'id ${meta.id}, différent de son dossier : ignoré`);
+        return;
+      }
+      if (entry) {
+        entry.meta = meta;
+        entry.metaStat = metaStat;
+      } else {
+        entry = {
+          folder, meta, metaStat, marks: { readAt: null }, marksStat: null, hasTranscript: false, reportCache: null,
+        };
+      }
+      changed = true;
+      this.clearError(folder);
+    }
+
+    if (this.refreshMarks(entry)) changed = true;
+    const hasTranscript = existsSync(runPath(folder, 'transcript.jsonl'));
+    if (hasTranscript !== entry.hasTranscript) {
+      entry.hasTranscript = hasTranscript;
+      changed = true;
+    }
+
+    const created = !this.runs.has(folder);
+    this.runs.set(folder, entry);
+    if (created) this.emit('created', folder);
+    else if (changed) this.emit('updated', folder);
+
+    if (orphanCheck && !isFinal(entry.meta.status)) {
+      const result = markOrphan(folder, this.now(), this.boot);
+      // Aboutie : une erreur laissée par une tentative précédente n'a plus lieu d'être.
+      this.clearError(folder);
+      if (isFinal(result.status)) this.refresh(folder, false);
+    }
+  }
+
+  /** Relit marks.json s'il a changé ; une lecture ratée garde la dernière valeur et sera retentée. */
+  private refreshMarks(entry: IndexedRun): boolean {
+    const file = runPath(entry.folder, 'marks.json');
+    let stat: FileStat;
+    try {
+      const stats = statSync(file);
+      stat = { mtimeMs: stats.mtimeMs, size: stats.size };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        this.setError(`${entry.folder}/marks`, messageOf(error));
+        return false;
+      }
+      const changed = entry.marksStat !== null || entry.marks.readAt !== null;
+      entry.marks = { readAt: null };
+      entry.marksStat = null;
+      return changed;
+    }
+    if (sameStat(entry.marksStat, stat)) return false;
+    try {
+      entry.marks = parseMarks(JSON.parse(readFileSync(file, 'utf8')));
+      entry.marksStat = stat;
+      this.clearError(`${entry.folder}/marks`);
+      return true;
+    } catch (error) {
+      this.setError(`${entry.folder}/marks`, `marks.json illisible : ${messageOf(error)}`);
+      return false;
+    }
+  }
+
+  // --- watcher ---
+
+  private arm(): void {
+    if (this.stopped || this.watcher) return;
+    let watcher: FSWatcher;
+    try {
+      watcher = watch(runsDir(), { recursive: true, persistent: false }, (_event, filename) => {
+        this.safe('watch', () => this.onWatch(filename));
+      });
+    } catch (error) {
+      this.setError('watch', `surveillance de ${runsDir()} impossible : ${messageOf(error)}`);
+      this.scheduleRearm();
+      return;
+    }
+    this.watcher = watcher;
+    this.clearError('watch');
+    watcher.on('error', (error) => {
+      this.safe('watch', () => {
+        this.setError('watch', messageOf(error));
+        watcher.close();
+      });
+    });
+    watcher.on('close', () => {
+      this.safe('watch', () => {
+        if (this.watcher === watcher) this.watcher = null;
+        // stop() ferme le watcher sans réarmement.
+        if (!this.stopped) this.scheduleRearm();
+      });
+    });
+  }
+
+  private scheduleRearm(): void {
+    if (this.stopped || this.rearmTimer) return;
+    this.rearmTimer = setTimeout(() => {
+      this.rearmTimer = null;
+      this.safe('watch', () => this.arm());
+    }, REARM_MS);
+    this.rearmTimer.unref();
+  }
+
+  private onWatch(filename: string | Buffer | null): void {
+    if (this.stopped) return;
+    if (filename === null) {
+      this.debounce('rescan', 'watch', () => this.rescan());
+      return;
+    }
+    // Windows rend `id\meta.json`.
+    const parts = filename.toString().split(/[\\/]/).filter((part) => part !== '');
+    if (parts.length === 0 || parts[0].startsWith('.')) return;
+    const [folder] = parts;
+    if (parts.length === 1) {
+      // Création ou suppression d'un dossier.
+      this.debounce('sync', 'watch', () => this.syncFolders());
+      return;
+    }
+    if (parts.length === 2 && WATCHED_FILES.has(parts[1])) this.debounce(`refresh:${folder}`, folder, () => this.refresh(folder));
+  }
+
+  /** `key` distingue les actions en attente ; `errorId` est l'id sous lequel une exception est signalée. */
+  private debounce(key: string, errorId: string, action: () => void): void {
+    const pending = this.debounces.get(key);
+    if (pending) clearTimeout(pending);
+    const timer = setTimeout(() => {
+      this.debounces.delete(key);
+      this.safe(errorId, action);
+    }, DEBOUNCE_MS);
+    timer.unref();
+    this.debounces.set(key, timer);
+  }
+
+  // --- erreurs ---
+
+  /** Aucune exception d'un callback (watcher, timer, markOrphan) ne doit faire tomber le serveur. */
+  private safe(id: string, action: () => void): void {
+    try {
+      action();
+    } catch (error) {
+      this.setError(id, messageOf(error));
+    }
+  }
+
+  private setError(id: string, message: string): void {
+    this.errorMap.delete(id);
+    this.errorMap.set(id, { message, at: new Date().toISOString() });
+    if (this.errorMap.size > MAX_ERRORS * 4) {
+      // Borne mémoire : les plus anciennes partent d'abord (ordre d'insertion).
+      const [oldest] = this.errorMap.keys();
+      this.errorMap.delete(oldest);
+    }
+  }
+
+  private clearError(id: string): void {
+    this.errorMap.delete(id);
+  }
+}

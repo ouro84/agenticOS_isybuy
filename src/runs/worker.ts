@@ -9,7 +9,7 @@ import { runScript } from '../runners/script.ts';
 import type { ScriptResult } from '../runners/script.ts';
 import type { Action } from '../registry/schema.ts';
 import { formatDuration } from './report.ts';
-import { parseStatusLine } from './status.ts';
+import { isFinal, parseStatusLine } from './status.ts';
 import type { RunStatus } from './status.ts';
 import { appendTranscript, finishRun, readMeta, updateMeta } from './store.ts';
 
@@ -19,6 +19,9 @@ interface Outcome {
 }
 
 export async function runWorker(id: string): Promise<void> {
+  // Run déjà final (marqué « worker jamais démarré » par un lecteur trop tôt) : sortir sans rien écrire (ADR-0010).
+  if (isFinal(readMeta(id).status)) return;
+  // Le worker est le seul écrivain de meta.json : il y écrit lui-même son pid et son début.
   const meta = updateMeta(id, { pid: process.pid, startedAt: new Date().toISOString() });
   const { action } = meta;
   const startedAt = meta.startedAt!;
