@@ -17,6 +17,7 @@ export function RunRow({ run }: { run: RunSummary }) {
       exit={{ opacity: 0 }}
       transition={{ duration: base, ease: [0.16, 1, 0.3, 1], layout: { duration: fast } }}
       className="run"
+      data-read={run.status === 'EN_COURS' || run.readAt !== null}
     >
       <Link to={runPath(run.id)} className="run__link">
         <span className="run__status">

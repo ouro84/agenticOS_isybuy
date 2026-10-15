@@ -196,25 +196,49 @@ function isInside(dir: string, file: string): boolean {
   return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 
-/** Rapport d'une entrée, lu seulement sous le dossier du journal. */
-export function legacyReport(entry: LegacyEntry, journalDir: string): LegacyReport {
+/** Rapport hérité résolu : fichier réel sous le dossier du journal, avec sa version (mtime, taille). */
+export type ResolvedLegacyReport =
+  | { file: string; extension: '.md' | '.log'; mtimeMs: number; size: number }
+  | { error: 'hors du dossier du journal' | 'absent' };
+
+/**
+ * Confinement d'un rapport hérité, partagé par la route de détail et la recherche : extension `.md` ou `.log`,
+ * contrôle lexical puis par realpath (liens, casse). Ne lit pas le contenu.
+ */
+export function resolveLegacyReport(entry: LegacyEntry, journalDir: string, realDirHint?: string): ResolvedLegacyReport {
   if (entry.reportPath === null) return { error: 'absent' };
   const extension = path.extname(entry.reportPath).toLowerCase();
   if (extension !== '.md' && extension !== '.log') return { error: 'hors du dossier du journal' };
   // Contrôle lexical d'abord (hors dossier = refus même si le fichier n'existe pas), puis par realpath (liens, casse).
   if (!isInside(path.resolve(journalDir), path.resolve(entry.reportPath))) return { error: 'hors du dossier du journal' };
-  let content: string;
   try {
     const realFile = realpathSync(entry.reportPath);
-    const realDir = realpathSync(journalDir);
+    const realDir = realDirHint ?? realpathSync(journalDir);
     if (!isInside(realDir, realFile)) return { error: 'hors du dossier du journal' };
-    if (!statSync(realFile).isFile()) return { error: 'absent' };
-    content = readFileSync(realFile, 'utf8');
+    const stats = statSync(realFile);
+    if (!stats.isFile()) return { error: 'absent' };
+    return { file: realFile, extension, mtimeMs: stats.mtimeMs, size: stats.size };
   } catch {
     return { error: 'absent' };
   }
-  if (content.startsWith(BOM)) content = content.slice(1);
-  if (extension === '.md') return { frontmatter: {}, body: content };
+}
+
+/** Texte d'un rapport hérité sans BOM. */
+export function stripBom(content: string): string {
+  return content.startsWith(BOM) ? content.slice(1) : content;
+}
+
+/** Rapport d'une entrée, lu seulement sous le dossier du journal. */
+export function legacyReport(entry: LegacyEntry, journalDir: string): LegacyReport {
+  const resolved = resolveLegacyReport(entry, journalDir);
+  if ('error' in resolved) return { error: resolved.error };
+  let content: string;
+  try {
+    content = stripBom(readFileSync(resolved.file, 'utf8'));
+  } catch {
+    return { error: 'absent' };
+  }
+  if (resolved.extension === '.md') return { frontmatter: {}, body: content };
   // Journal brut : clôture plus longue que toute suite de backticks du contenu, pour qu'il ne sorte pas du bloc.
   const longest = Math.max(0, ...(content.match(/`+/g) ?? []).map((run) => run.length));
   const fence = '`'.repeat(Math.max(3, longest + 1));

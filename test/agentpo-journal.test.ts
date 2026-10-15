@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
-import { dedupe, legacyReport, loadJournal, parseJournal } from '../src/providers/agentpo-journal.ts';
+import { dedupe, legacyReport, loadJournal, parseJournal, resolveLegacyReport } from '../src/providers/agentpo-journal.ts';
 import type { LegacyEntry, LegacyJournalConfig } from '../src/providers/agentpo-journal.ts';
 
 const fixtures = path.join(import.meta.dirname, 'fixtures', 'journal');
@@ -342,5 +342,28 @@ describe('legacyReport', () => {
     assert.deepEqual(legacyReport(withPath(path.join(dir, 'hygiene-2026-10-13-1419.md')), path.join(root, 'nulle-part')), {
       error: 'hors du dossier du journal',
     });
+  });
+});
+
+describe('resolveLegacyReport (confinement partagé avec la recherche)', () => {
+  const { root, dir, text } = setup();
+  const { entries } = parseJournal(text, config, NOW);
+  const withPath = (reportPath: string | null): LegacyEntry => ({ ...entries[0], reportPath });
+
+  it('rend le fichier réel, son extension et sa version, sans le lire', () => {
+    const resolved = resolveLegacyReport(byId(entries, 'legacy:2026-10-13T16:21:06|graphe|OK'), dir);
+    assert.ok('file' in resolved);
+    assert.equal(resolved.extension, '.log');
+    assert.equal(path.basename(resolved.file), 'graphe-2026-10-13-1617.log');
+    assert.ok(resolved.size > 0 && resolved.mtimeMs > 0);
+  });
+
+  it('mêmes refus que legacyReport : hors dossier, extension, absent', () => {
+    mkdirSync(path.join(root, 'ailleurs'));
+    writeFileSync(path.join(root, 'ailleurs', 'x.md'), 'secret');
+    assert.deepEqual(resolveLegacyReport(withPath(path.join(root, 'ailleurs', 'x.md')), dir), { error: 'hors du dossier du journal' });
+    assert.deepEqual(resolveLegacyReport(withPath(path.join(dir, 'note.txt')), dir), { error: 'hors du dossier du journal' });
+    assert.deepEqual(resolveLegacyReport(withPath(path.join(dir, 'disparu.md')), dir), { error: 'absent' });
+    assert.deepEqual(resolveLegacyReport(withPath(null), dir), { error: 'absent' });
   });
 });

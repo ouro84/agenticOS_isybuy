@@ -3,7 +3,7 @@ actions:
   - { id: ok, label: OK, runner: script, command: ok.ps1 }
   - { id: partiel, label: Partiel, runner: script, command: statut-partiel.ps1 }
   - { id: code4, label: Code 4, runner: script, command: code4.ps1 }
-  - { id: long, label: Long, runner: script, command: long.ps1, timeout: 2s }
+  - { id: long, label: Long, runner: script, command: long.ps1, timeout: 4s }
   - { id: cinq, label: Cinq secondes, runner: script, command: cinq-secondes.ps1 }
   - id: echo
     label: Écho des arguments

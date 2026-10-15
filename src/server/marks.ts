@@ -1,0 +1,302 @@
+// Marques de lecture posées par le serveur (ADR-0010) : runs/<id>/marks.json pour un run AgenticOS,
+// state/legacy-marks.json pour les entrées héritées, state/server.json pour la date du premier démarrage.
+// Chaque marque suit lire → décider → écrire → mémoriser dans un seul tour de boucle : aucune opération
+// asynchrone ici, deux requêtes concurrentes sont sérialisées par la boucle d'événements.
+
+import { mkdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { stripBom } from '../providers/agentpo-journal.ts';
+import type { LegacyEntry } from '../providers/agentpo-journal.ts';
+import { loadMarks, stateDir, writeJsonAtomic, writeMarks } from '../runs/store.ts';
+import type { RunMarks } from '../runs/store.ts';
+import type { IndexError, RunIndex } from './index.ts';
+
+const LEGACY_PREFIX = 'legacy:';
+const LEGACY_FILE = 'legacy-marks.json';
+const SERVER_FILE = 'server.json';
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
+
+export type MarksIndex = Pick<RunIndex, 'get' | 'list' | 'setMarks' | 'errors'>;
+
+export interface MarksStoreOptions {
+  index: MarksIndex;
+  now?: () => number;
+  /** Dossier d'état ; par défaut `stateDir()`, lu au démarrage. */
+  dir?: string;
+}
+
+export type MarkResult = { ok: true; readAt: string | null } | { ok: false; error: string };
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const isIso = (value: unknown): value is string =>
+  typeof value === 'string' && ISO_INSTANT.test(value) && !Number.isNaN(Date.parse(value));
+
+/** Clé stable d'une entrée héritée : son id privé de `legacy:` (ADR-0010). */
+export function legacyKey(entry: Pick<LegacyEntry, 'id'>): string {
+  return entry.id.startsWith(LEGACY_PREFIX) ? entry.id.slice(LEGACY_PREFIX.length) : entry.id;
+}
+
+export class MarksStore {
+  private readonly index: MarksIndex;
+  private readonly now: () => number;
+  private dir: string | undefined;
+  /** Seule mémoire des marques héritées ; les valeurs sont gardées telles quelles (champs inconnus compris). */
+  private legacy = new Map<string, unknown>();
+  /** Levé quand legacy-marks.json existe mais ne se relit pas : aucune écriture tant qu'il n'est pas relu. */
+  private legacyUnwritable = false;
+  private serverLoaded = false;
+  private first: string | null = null;
+  private readonly errorMap = new Map<string, { message: string; at: string }>();
+  private readonly warningList: string[] = [];
+
+  constructor(options: MarksStoreOptions) {
+    this.index = options.index;
+    this.now = options.now ?? Date.now;
+    this.dir = options.dir;
+  }
+
+  /** À appeler après `index.start()` : la recréation de server.json consulte les marks.json déjà indexés. */
+  start(): void {
+    this.dir ??= stateDir();
+    try {
+      mkdirSync(this.dir, { recursive: true });
+    } catch (error) {
+      this.setError('state:server', `création de ${this.dir} impossible : ${messageOf(error)}`);
+    }
+    this.reloadLegacy();
+    this.loadServer();
+  }
+
+  /** Rescan de 60 s : relit legacy-marks.json s'il était illisible, server.json s'il n'a pas été lu. */
+  rescan(): void {
+    if (this.dir === undefined) return;
+    if (this.legacyUnwritable) this.reloadLegacy();
+    if (!this.serverLoaded) this.loadServer();
+  }
+
+  get firstStartedAt(): string | null {
+    return this.first;
+  }
+
+  get readOnlyLegacy(): boolean {
+    return this.legacyUnwritable;
+  }
+
+  errors(): IndexError[] {
+    for (const id of [...this.errorMap.keys()]) {
+      // Erreur d'un run disparu : plus courante.
+      if (id.startsWith('marks:') && !this.index.get(id.slice('marks:'.length))) this.errorMap.delete(id);
+    }
+    return [...this.errorMap.entries()].map(([id, error]) => ({ id, ...error }));
+  }
+
+  warnings(): string[] {
+    return [...this.warningList];
+  }
+
+  // --- entrées héritées ---
+
+  /** Marque explicite (y compris `{ readAt: null }`) > règle implicite du premier démarrage > null. */
+  legacyMarks(entry: Pick<LegacyEntry, 'id' | 'startedAt' | 'endedAt'>): RunMarks {
+    const mark = this.legacy.get(legacyKey(entry));
+    if (isRecord(mark)) return { ...mark, readAt: typeof mark.readAt === 'string' ? mark.readAt : null };
+    return { readAt: this.implicitReadAt(entry) };
+  }
+
+  legacyReadAt(entry: Pick<LegacyEntry, 'id' | 'startedAt' | 'endedAt'>): string | null {
+    return this.legacyMarks(entry).readAt;
+  }
+
+  /** POST (read = true) ou DELETE (read = false) sur une entrée héritée finale, visible après dédoublonnage. */
+  markLegacy(entry: Pick<LegacyEntry, 'id' | 'startedAt' | 'endedAt'>, read: boolean): MarkResult {
+    // Relue avant toute écriture : un fichier restauré par OneDrive n'est pas écrasé par la mémoire.
+    this.reloadLegacy();
+    if (this.legacyUnwritable) return { ok: false, error: `${LEGACY_FILE} illisible : marques héritées en lecture seule` };
+    const key = legacyKey(entry);
+    const current = this.legacyReadAt(entry);
+    // Idempotence sans écriture : déjà lue (explicitement ou implicitement), ou déjà non lue.
+    if (read ? current !== null : current === null) return { ok: true, readAt: current };
+    const previous = this.legacy.get(key);
+    const readAt = read ? new Date(this.now()).toISOString() : null;
+    const next = new Map(this.legacy);
+    next.set(key, { ...(isRecord(previous) ? previous : {}), readAt });
+    try {
+      mkdirSync(this.stateDirectory(), { recursive: true });
+      // Réécrit en entier depuis la Map : deux entrées marquées coup sur coup restent toutes les deux.
+      writeJsonAtomic(this.file(LEGACY_FILE), Object.fromEntries(next));
+    } catch (error) {
+      this.setError('state:legacy-marks', `écriture de ${LEGACY_FILE} impossible : ${messageOf(error)}`);
+      return { ok: false, error: `écriture de la marque impossible : ${messageOf(error)}` };
+    }
+    this.legacy = next;
+    this.clearError('state:legacy-marks');
+    return { ok: true, readAt };
+  }
+
+  // --- runs AgenticOS ---
+
+  /** POST (read = true) ou DELETE (read = false) sur un run final de l'index. */
+  markRun(id: string, read: boolean): MarkResult {
+    let current: RunMarks | null;
+    try {
+      current = loadMarks(id);
+    } catch (error) {
+      // Illisible : l'écraser perdrait ses autres champs (notifiedAt, décision).
+      this.setError(`marks:${id}`, `marks.json illisible : ${messageOf(error)}`);
+      return { ok: false, error: `marks.json illisible : ${messageOf(error)}` };
+    }
+    const currentReadAt = current?.readAt ?? null;
+    if (read ? currentReadAt !== null : currentReadAt === null) {
+      // Rien à écrire ; la mémoire s'aligne sur le disque, source de vérité.
+      this.index.setMarks(id, current ?? { readAt: null });
+      return { ok: true, readAt: currentReadAt };
+    }
+    const next: RunMarks = { ...(current ?? {}), readAt: read ? new Date(this.now()).toISOString() : null };
+    try {
+      writeMarks(id, next);
+    } catch (error) {
+      this.setError(`marks:${id}`, `écriture de marks.json impossible : ${messageOf(error)}`);
+      return { ok: false, error: `écriture de la marque impossible : ${messageOf(error)}` };
+    }
+    this.clearError(`marks:${id}`);
+    this.index.setMarks(id, next);
+    return { ok: true, readAt: next.readAt };
+  }
+
+  // --- fichiers d'état ---
+
+  private stateDirectory(): string {
+    this.dir ??= stateDir();
+    return this.dir;
+  }
+
+  private file(name: string): string {
+    return path.join(this.stateDirectory(), name);
+  }
+
+  private reloadLegacy(): void {
+    let content: string;
+    try {
+      content = readFileSync(this.file(LEGACY_FILE), 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        this.legacy = new Map();
+        this.legacyUnwritable = false;
+        this.clearError('state:legacy-marks');
+        return;
+      }
+      this.failLegacy(messageOf(error));
+      return;
+    }
+    let raw: unknown;
+    try {
+      raw = JSON.parse(stripBom(content));
+    } catch (error) {
+      this.failLegacy(messageOf(error));
+      return;
+    }
+    if (!isRecord(raw)) {
+      this.failLegacy('le contenu n’est pas un objet JSON');
+      return;
+    }
+    this.legacy = new Map(Object.entries(raw));
+    this.legacyUnwritable = false;
+    this.clearError('state:legacy-marks');
+  }
+
+  /** Illisible : jamais écrasé tant qu'il ne se relit pas. Une Map déjà chargée est gardée ; vide si jamais lu. */
+  private failLegacy(reason: string): void {
+    this.legacyUnwritable = true;
+    this.setError('state:legacy-marks', `${LEGACY_FILE} illisible, marques héritées en lecture seule : ${reason}`);
+  }
+
+  /** Lit server.json ; seul ENOENT le crée. Illisible : aucune lecture implicite, jamais réécrit. */
+  private loadServer(): void {
+    const file = this.file(SERVER_FILE);
+    let content: string;
+    try {
+      content = readFileSync(file, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        this.createServer(file);
+        return;
+      }
+      this.failServer(messageOf(error));
+      return;
+    }
+    let raw: unknown;
+    try {
+      raw = JSON.parse(stripBom(content));
+    } catch (error) {
+      this.failServer(messageOf(error));
+      return;
+    }
+    if (!isRecord(raw) || !isIso(raw.firstStartedAt)) {
+      this.failServer('firstStartedAt absent ou non ISO');
+      return;
+    }
+    this.first = raw.firstStartedAt;
+    this.serverLoaded = true;
+    this.clearError('state:server');
+  }
+
+  private failServer(reason: string): void {
+    this.first = null;
+    this.serverLoaded = false;
+    this.setError('state:server', `${SERVER_FILE} illisible, aucune entrée héritée lue implicitement : ${reason}`);
+  }
+
+  /** Premier démarrage, ou fichier perdu alors que des marques existent : alors le plus ancien readAt connu. */
+  private createServer(file: string): void {
+    // Des marques existent mais ne se lisent pas : la date du plus ancien readAt est inconnue, rien n'est écrit.
+    if (this.legacyUnwritable || this.index.errors().some((error) => error.id.endsWith('/marks'))) {
+      this.first = null;
+      this.serverLoaded = false;
+      this.setError('state:server', 'marques existantes illisibles : création différée');
+      return;
+    }
+    let marked = this.legacy.size > 0;
+    let oldest: number | null = null;
+    const consider = (value: unknown) => {
+      if (!isIso(value)) return;
+      const time = Date.parse(value);
+      if (oldest === null || time < oldest) oldest = time;
+    };
+    for (const mark of this.legacy.values()) if (isRecord(mark)) consider(mark.readAt);
+    for (const run of this.index.list()) {
+      if (run.marksStat !== null) marked = true;
+      consider(run.marks.readAt);
+    }
+    const firstStartedAt = new Date(oldest ?? this.now()).toISOString();
+    try {
+      writeJsonAtomic(file, { firstStartedAt });
+    } catch (error) {
+      this.failServer(`création impossible : ${messageOf(error)}`);
+      return;
+    }
+    this.first = firstStartedAt;
+    this.serverLoaded = true;
+    this.clearError('state:server');
+    if (marked) this.warningList.push(`state/server.json recréé : des marques existaient déjà, firstStartedAt = ${firstStartedAt} (plus ancien readAt connu)`);
+  }
+
+  private implicitReadAt(entry: Pick<LegacyEntry, 'startedAt' | 'endedAt'>): string | null {
+    if (this.first === null) return null;
+    const at = Date.parse(entry.endedAt ?? entry.startedAt);
+    return !Number.isNaN(at) && at < Date.parse(this.first) ? this.first : null;
+  }
+
+  private setError(id: string, message: string): void {
+    this.errorMap.delete(id);
+    this.errorMap.set(id, { message, at: new Date(this.now()).toISOString() });
+  }
+
+  private clearError(id: string): void {
+    this.errorMap.delete(id);
+  }
+}

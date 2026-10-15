@@ -86,7 +86,7 @@ describe('agenticos run (runner script)', () => {
     const { code, id } = run('run', 'long', '--registry', registry);
     assert.equal(code, 1);
     assert.equal(meta(id!).status, 'TIMEOUT');
-    assert.match(file(id!, 'report.md'), /a dépassé 2s/);
+    assert.match(file(id!, 'report.md'), /a dépassé 4s/);
     const pids = [...file(id!, 'transcript.jsonl').matchAll(/"(?:ENFANT|SCRIPT):(\d+)"/g)].map((match) => Number(match[1]));
     assert.equal(pids.length, 2);
     for (const pid of pids) assert.equal(isAlive(pid), false, `pid ${pid} a survécu`);

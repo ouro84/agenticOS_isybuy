@@ -10,6 +10,8 @@ import { AGENTICOS_ROOT } from '../runs/store.ts';
 import { createApp } from './app.ts';
 import type { JournalSource } from './app.ts';
 import { RunIndex } from './index.ts';
+import { MarksStore } from './marks.ts';
+import { SearchIndex } from './search.ts';
 
 export const DEFAULT_PORT = 4680;
 /** Invariant réseau : jamais d'écoute hors de la boucle locale, et ce n'est pas un paramètre. */
@@ -42,6 +44,8 @@ export interface ServeOptions {
 export interface ServerHandle {
   server: Server;
   index: RunIndex;
+  marks: MarksStore;
+  search: SearchIndex;
   port: number;
   close(): Promise<void>;
 }
@@ -97,9 +101,11 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
 
   // L'index ne démarre qu'une fois le port obtenu : un second serveur ne balaie ni n'écrit rien.
   const index = new RunIndex();
+  const marks = new MarksStore({ index });
+  const search = new SearchIndex();
 
   let actualPort = port;
-  const app = createApp({ index, journal, registry, distDir, getPort: () => actualPort });
+  const app = createApp({ index, marks, search, journal, registry, distDir, getPort: () => actualPort });
   // requireHostHeader false : la garde répond elle-même 403 à une requête sans Host (Node répondrait 400).
   const server = serve({
     fetch: app.fetch, port, hostname: HOSTNAME, serverOptions: { requireHostHeader: false },
@@ -119,6 +125,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     });
   } catch (error) {
     index.stop();
+    search.stop();
     server.close();
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
       throw new ServeError(`port ${port} déjà utilisé : un serveur AgenticOS tourne peut-être déjà`, 1);
@@ -127,22 +134,29 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   }
   actualPort = (server.address() as AddressInfo).port;
   index.start();
+  // Après l'index : la recréation de state/server.json consulte les marks.json indexés.
+  marks.start();
+  index.on('rescan', () => marks.rescan());
+  search.start(index);
 
   console.log(`AgenticOS : http://${HOSTNAME}:${actualPort}`);
   console.log(`${index.size} run(s) indexé(s)${journal ? `, journal hérité : ${declared!.file}` : ''}`);
   for (const issue of registry.errors) console.error(`registre : ${issue.file}:${issue.line} — ${issue.message}`);
   for (const error of index.errors()) console.error(`index : ${error.id} — ${error.message}`);
+  for (const error of marks.errors()) console.error(`marques : ${error.id} — ${error.message}`);
+  for (const warning of marks.warnings()) console.error(`marques : ${warning}`);
 
   let closing: Promise<void> | null = null;
   const close = () => {
     closing ??= new Promise<void>((resolve) => {
       index.stop();
+      search.stop();
       server.close(() => resolve());
       server.closeAllConnections?.();
     });
     return closing;
   };
-  return { server, index, port: actualPort, close };
+  return { server, index, marks, search, port: actualPort, close };
 }
 
 /** SIGINT et SIGTERM arrêtent l'index puis le serveur ; rend une promesse résolue à l'arrêt. */

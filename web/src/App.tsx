@@ -1,14 +1,19 @@
 import { ErrorBanner } from './components/ErrorBanner.tsx';
+import { Header } from './components/Header.tsx';
+import { HistoryView } from './components/HistoryView.tsx';
+import { InboxView } from './components/InboxView.tsx';
 import { Link } from './components/Link.tsx';
 import { RunDetailView } from './components/RunDetailView.tsx';
-import { RunList } from './components/RunList.tsx';
+import { InboxProvider } from './inbox.tsx';
 import { homePath, useRoute } from './routes.ts';
 
-export function App() {
+function Screen() {
   const route = useRoute();
   switch (route.name) {
     case 'home':
-      return <RunList />;
+      return <InboxView />;
+    case 'history':
+      return <HistoryView />;
     case 'run':
       return <RunDetailView key={route.id} id={route.id} />;
     default:
@@ -16,9 +21,18 @@ export function App() {
         <main className="page">
           <ErrorBanner title="Page introuvable." />
           <p className="state">
-            <Link to={homePath()}>Retour à l’historique</Link>
+            <Link to={homePath()}>Retour à la boîte</Link>
           </p>
         </main>
       );
   }
+}
+
+export function App() {
+  return (
+    <InboxProvider>
+      <Header />
+      <Screen />
+    </InboxProvider>
+  );
 }

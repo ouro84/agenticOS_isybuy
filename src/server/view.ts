@@ -79,8 +79,11 @@ export function runDetail(entry: IndexedRun, report: ParsedReport | null): RunDe
   };
 }
 
-/** Entrée héritée projetée comme un run en lecture seule ; `label` vient du registre si l'action y est connue. */
-export function legacySummary(entry: LegacyEntry, labelOf: (actionId: string) => string | undefined): RunSummary {
+/**
+ * Entrée héritée projetée comme un run en lecture seule ; `label` vient du registre si l'action y est connue,
+ * `readAt` de MarksStore (marque explicite ou règle du premier démarrage).
+ */
+export function legacySummary(entry: LegacyEntry, labelOf: (actionId: string) => string | undefined, readAt: string | null = null): RunSummary {
   const known = entry.actionKnown ? labelOf(entry.actionId) : undefined;
   return {
     id: entry.id,
@@ -98,7 +101,7 @@ export function legacySummary(entry: LegacyEntry, labelOf: (actionId: string) =>
     costUsd: null,
     sessionId: null,
     parentRunId: null,
-    readAt: null,
+    readAt,
     hasTranscript: false,
     outputsCount: 0,
   };
@@ -108,4 +111,44 @@ export function legacySummary(entry: LegacyEntry, labelOf: (actionId: string) =>
 export function byStartDesc(a: RunSummary, b: RunSummary): number {
   const key = (run: RunSummary) => Date.parse(run.startedAt ?? run.createdAt) || 0;
   return key(b) - key(a);
+}
+
+export type InboxGroupKey = 'a-valider' | 'echecs' | 'partiels' | 'ok';
+
+/** Groupes de la boîte CR, dans l'ordre d'affichage (AC-3) ; EN_COURS n'appartient à aucun groupe. */
+export const INBOX_ORDER: readonly { key: InboxGroupKey; statuses: readonly RunStatus[] }[] = [
+  { key: 'a-valider', statuses: ['A_VALIDER'] },
+  { key: 'echecs', statuses: ['PANNE', 'ECHEC', 'TIMEOUT', 'ARRETE', 'INCONNU'] },
+  { key: 'partiels', statuses: ['PARTIEL'] },
+  { key: 'ok', statuses: ['OK'] },
+];
+
+export type InboxItem = RunSummary & { group: InboxGroupKey };
+
+export interface Inbox {
+  items: InboxItem[];
+  total: number;
+  byStatus: Record<string, number>;
+}
+
+/**
+ * Boîte CR : runs finaux non lus de la liste fusionnée et dédoublonnée, par rang de groupe puis du plus récent
+ * au plus ancien sur `startedAt ?? createdAt`.
+ */
+export function buildInbox(summaries: RunSummary[]): Inbox {
+  const rank = new Map<RunStatus, number>();
+  const groupOf = new Map<RunStatus, InboxGroupKey>();
+  INBOX_ORDER.forEach((group, position) => {
+    for (const status of group.statuses) {
+      rank.set(status, position);
+      groupOf.set(status, group.key);
+    }
+  });
+  const items: InboxItem[] = summaries
+    .filter((run) => run.readAt === null && groupOf.has(run.status))
+    .map((run) => ({ ...run, group: groupOf.get(run.status)! }))
+    .sort((a, b) => rank.get(a.status)! - rank.get(b.status)! || byStartDesc(a, b));
+  const byStatus: Record<string, number> = {};
+  for (const item of items) byStatus[item.status] = (byStatus[item.status] ?? 0) + 1;
+  return { items, total: items.length, byStatus };
 }

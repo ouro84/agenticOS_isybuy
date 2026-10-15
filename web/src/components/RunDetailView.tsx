@@ -1,8 +1,9 @@
 import { ApiError, outputUrl } from '../api.ts';
 import type { RunDetail } from '../api.ts';
 import { formatCost, formatDate, formatDuration, formatValue, runnerLabel } from '../format.ts';
-import { useRun } from '../hooks.ts';
-import { homePath, runPath } from '../routes.ts';
+import { useReadControl, useRun } from '../hooks.ts';
+import type { ReadControl } from '../hooks.ts';
+import { runPath } from '../routes.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { Link } from './Link.tsx';
 import { Markdown } from './Markdown.tsx';
@@ -53,18 +54,35 @@ function Facts({ run }: { run: RunDetail }) {
   );
 }
 
+/** État lu / non lu et bouton inverse. Une erreur de marquage reste discrète : le CR se lit quand même. */
+function ReadBar({ control }: { control: ReadControl }) {
+  if (!control.markable) return null;
+  const isRead = control.readAt !== null;
+  return (
+    <div className="readbar" data-read={isRead}>
+      <span className="readbar__state">
+        <span className="readbar__dot" aria-hidden="true" />
+        {isRead ? `Lu le ${formatDate(control.readAt)}` : 'Non lu'}
+      </span>
+      <button type="button" className="btn" disabled={control.busy} onClick={isRead ? control.unread : control.read}>
+        {isRead ? 'Marquer non lu' : 'Marquer lu'}
+      </button>
+      {control.error ? (
+        <span className="readbar__error" role="status">
+          Marquage impossible : {control.error}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 export function RunDetailView({ id }: { id: string }) {
   const { data: run, error, loading } = useRun(id);
   const notFound = error instanceof ApiError && error.status === 404;
+  const readControl = useReadControl(id, run, error !== null);
 
   return (
     <main className="page">
-      <nav className="crumb">
-        <Link to={homePath()} className="crumb__back">
-          <span aria-hidden="true">←</span> Historique
-        </Link>
-      </nav>
-
       {notFound ? <ErrorBanner title="Run introuvable." detail={id} /> : null}
       {error && !notFound ? (
         <ErrorBanner title="Le serveur AgenticOS ne répond pas." detail="Nouvelle tentative toutes les 5 s." />
@@ -81,6 +99,7 @@ export function RunDetailView({ id }: { id: string }) {
             <h1 className="hero__title">{run.label}</h1>
             <p className="hero__action mono">{run.actionId}</p>
             {run.cause ? <p className="hero__cause">{run.cause}</p> : null}
+            <ReadBar control={readControl} />
           </header>
 
           <Facts run={run} />

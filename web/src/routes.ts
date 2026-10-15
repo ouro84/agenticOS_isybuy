@@ -1,10 +1,13 @@
-// Routage minimal sans dépendance : `/` et `/runs/:id` (history.pushState + popstate).
+// Routage minimal sans dépendance : `/` (boîte), `/historique` (avec query string) et `/runs/:id`.
 import { useSyncExternalStore } from 'react';
 
-export type Route = { name: 'home' } | { name: 'run'; id: string } | { name: 'not-found' };
+export type Route = { name: 'home' } | { name: 'history' } | { name: 'run'; id: string } | { name: 'not-found' };
+
+export const HISTORY_PATH = '/historique';
 
 export function parseRoute(pathname: string): Route {
   if (pathname === '/' || pathname === '') return { name: 'home' };
+  if (pathname === HISTORY_PATH || pathname === `${HISTORY_PATH}/`) return { name: 'history' };
   const match = /^\/runs\/([^/]+)\/?$/.exec(pathname);
   if (match?.[1]) {
     try {
@@ -17,6 +20,7 @@ export function parseRoute(pathname: string): Route {
 }
 
 export const homePath = (): string => '/';
+export const historyPath = (search = ''): string => `${HISTORY_PATH}${search}`;
 export const runPath = (id: string): string => `/runs/${encodeURIComponent(id)}`;
 
 const NAV_EVENT = 'agenticos:navigate';
@@ -37,9 +41,18 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-const snapshot = (): string => location.pathname;
+/**
+ * Instantané de la route : le chemin, plus la query string sur l'historique, pour qu'un
+ * changement de filtres par lien interne ou par précédent/suivant redéclenche le rendu.
+ */
+const snapshot = (): string =>
+  parseRoute(location.pathname).name === 'history' ? location.pathname + location.search : location.pathname;
+
+export function useLocationKey(): string {
+  return useSyncExternalStore(subscribe, snapshot, () => '/');
+}
 
 export function useRoute(): Route {
-  const pathname = useSyncExternalStore(subscribe, snapshot, () => '/');
-  return parseRoute(pathname);
+  const key = useLocationKey();
+  return parseRoute(key.split('?')[0] ?? '/');
 }

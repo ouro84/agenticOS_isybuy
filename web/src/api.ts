@@ -48,6 +48,49 @@ export interface RunDetail extends RunSummary {
   permissionDenials: unknown[] | null;
 }
 
+export type InboxGroup = 'a-valider' | 'echecs' | 'partiels' | 'ok';
+
+export interface InboxItem extends RunSummary {
+  group: InboxGroup;
+}
+
+export interface InboxResponse {
+  items: InboxItem[];
+  total: number;
+  byStatus: Record<string, number>;
+}
+
+export interface ActionRef {
+  id: string;
+  label: string;
+}
+
+export interface RunsResponse {
+  items: RunSummary[];
+  /** Correspondances avant `limit`. */
+  total: number;
+  /** Total de l'historique sans aucun filtre. */
+  overall: number;
+  indexed: { reports: number; pending: number };
+  /** Toutes les actions de l'historique, sans filtre. */
+  actions: ActionRef[];
+}
+
+export interface RunFilters {
+  q?: string;
+  action?: string;
+  status?: RunStatus[];
+  /** AAAA-MM-JJ (heure locale) ou ISO. */
+  from?: string;
+  to?: string;
+  limit?: number;
+}
+
+export interface ReadMark {
+  id: string;
+  readAt: string | null;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   constructor(status: number, message: string) {
@@ -81,8 +124,33 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   return (await res.json()) as T;
 }
 
-export const fetchRuns = (signal?: AbortSignal): Promise<RunSummary[]> =>
-  getJson<RunSummary[]>('/api/runs', signal);
+export function fetchRuns(filters: RunFilters = {}, signal?: AbortSignal): Promise<RunsResponse> {
+  const params = new URLSearchParams();
+  if (filters.q) params.set('q', filters.q);
+  if (filters.action) params.set('action', filters.action);
+  if (filters.status && filters.status.length > 0) params.set('status', filters.status.join(','));
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+  if (filters.limit !== undefined) params.set('limit', String(filters.limit));
+  const query = params.toString();
+  return getJson<RunsResponse>(query ? `/api/runs?${query}` : '/api/runs', signal);
+}
+
+export const fetchInbox = (signal?: AbortSignal): Promise<InboxResponse> =>
+  getJson<InboxResponse>('/api/inbox', signal);
+
+/** `X-AgenticOS: 1` : exigé par la garde du serveur sur toute requête non GET. */
+async function writeRead(method: 'POST' | 'DELETE', id: string): Promise<ReadMark> {
+  const res = await fetch(`${runUrl(id)}/read`, {
+    method,
+    headers: { Accept: 'application/json', 'X-AgenticOS': '1' },
+  });
+  if (!res.ok) throw await failure(res);
+  return (await res.json()) as ReadMark;
+}
+
+export const markRead = (id: string): Promise<ReadMark> => writeRead('POST', id);
+export const markUnread = (id: string): Promise<ReadMark> => writeRead('DELETE', id);
 
 export const fetchRun = (id: string, signal?: AbortSignal): Promise<RunDetail> =>
   getJson<RunDetail>(runUrl(id), signal);

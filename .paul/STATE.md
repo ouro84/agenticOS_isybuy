@@ -11,26 +11,26 @@ about: "agenticOS_isybuy"
 See: .paul/PROJECT.md (updated 2026-10-13)
 
 **Core value:** Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
-**Current focus:** V1 — Phase 2 (M1 Voir), plan 02-01 unifié, 02-02 audité à appliquer
+**Current focus:** V1 — Phase 2 (M1 Voir), 02-01 et 02-02 unifiés, 02-03 en APPLY
 
 ## Current Position
 
 Milestone: V1 (v1.0.0)
 Phase: 2 of 6 (M1 — Voir)
-Plan: 02-01 complete ; 02-02 créé et audité
-Status: Ready for APPLY 02-02
-Last activity: 2026-10-15 09:20 — 02-01 unifié (serveur, index, journal AgentPO, dashboard), 162 tests
+Plan: 02-02 complete ; 02-03 et 02-04 créés et audités
+Status: APPLY 02-03 en cours
+Last activity: 2026-10-15 10:00 — 02-02 unifié (boîte CR, marques, recherche), 222 tests
 
 Progress:
-- Milestone: [███░░░░░░░] 25%
-- Phase 2: [███░░░░░░░] 25%
+- Milestone: [████░░░░░░] 33%
+- Phase 2: [█████░░░░░] 50%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [02-01 fermé ; 02-02 planifié et audité]
+  ✓        ✓        ✓     [02-02 fermé ; 02-03 en APPLY]
 ```
 
 ## Accumulated Context
@@ -70,6 +70,9 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | `isInside`, `messageOf`, `FileStat` dupliqués (app.ts, index.ts, outputs.ts, agentpo-journal.ts) | 02-01 revue | S | Prochain plan qui touche ces fichiers |
 | Démarrage rapide Windows : si `os.uptime()` ne repart pas de zéro après un arrêt, la règle du boot d'ADR-0010 ne couvre que les redémarrages (vérifié OK le 15 octobre) | 02-01 audit | S | ADR si un run reste EN_COURS après un arrêt |
 | `node_modules` : 101 Mo dans OneDrive (React, Vite) | 02-01 | S | 02-04 : épinglage `attrib +P` |
+| Test `run-cli` AC-3 (timeout) fragile sous charge : timeout de la fixture `long` porté de 2 s à 4 s | 02-02 | S | Surveiller ; si récidive, attendre les pids avant de mesurer |
+| `GET /api/runs` et `/api/health` réconcilient l'index de recherche à chaque appel (stat par rapport) | 02-02 revue | S | Au-delà de quelques centaines de CR, mettre en cache par époque |
+| Détail d'une entrée héritée masquée → 404 ; `setMarks` émet `updated` même sans changement ; rapports hérités absents → bruit `search:<id>` | 02-02 revue | S | 02-03 / M5 |
 
 ### Git State
 
@@ -84,9 +87,9 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-10-15 (session autonome, issue #14)
-Stopped at: 02-01 unifié ; 02-02 planifié et audité ; 02-03 et 02-04 rédigés (non audités)
-Next action: /paul:apply .paul/phases/02-voir/02-02-PLAN.md
-Resume file: .paul/phases/02-voir/02-01-SUMMARY.md
+Stopped at: 02-02 unifié ; 02-03 (SSE) en APPLY, tâche 1 livrée ; 02-04 audité
+Next action: terminer /paul:apply .paul/phases/02-voir/02-03-PLAN.md (tâches 2 et 3), puis 02-04
+Resume file: .paul/phases/02-voir/02-02-SUMMARY.md
 Session issue: #14 (In progress)
 
 ---

@@ -1,5 +1,7 @@
 # Runs : CR et transcripts contiennent du contenu Jira et client (sauvegardés par OneDrive)
 /runs/
+# État du serveur : marques des entrées héritées, premier démarrage (ADR-0010)
+/state/
 
 node_modules/
 dist/

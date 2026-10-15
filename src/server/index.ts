@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch } fro
 import type { FSWatcher } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { isFinal } from '../runs/status.ts';
+import { stripBom } from '../providers/agentpo-journal.ts';
 import { markOrphan, normalizeMeta, parseMarks, runPath, runsDir } from '../runs/store.ts';
 import type { RunMarks, RunMeta } from '../runs/store.ts';
 
@@ -150,6 +151,26 @@ export class RunIndex extends EventEmitter<IndexEvents> {
 
   get size(): number {
     return this.runs.size;
+  }
+
+  /**
+   * Marques d'un run tout juste écrites par MarksStore : mémoire mise à jour dans le même tour de boucle,
+   * sans attendre le watcher, avec le stat de marks.json pour que le prochain refresh ne relise rien.
+   */
+  setMarks(id: string, marks: RunMarks): void {
+    const entry = this.runs.get(id);
+    if (!entry) return;
+    let stat: FileStat | null = null;
+    try {
+      const stats = statSync(runPath(entry.folder, 'marks.json'));
+      stat = { mtimeMs: stats.mtimeMs, size: stats.size };
+    } catch {
+      // Absent : run sans marque.
+    }
+    entry.marks = marks;
+    entry.marksStat = stat;
+    this.clearError(`${entry.folder}/marks`);
+    this.emit('updated', id);
   }
 
   /** Erreurs courantes, une par id, la plus récente d'abord, 50 au plus. */
@@ -302,7 +323,10 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     }
   }
 
-  /** Relit marks.json s'il a changé ; une lecture ratée garde la dernière valeur et sera retentée. */
+  /**
+   * Relit marks.json si son propre stat a changé (refresh et rescan de 60 s : une restauration OneDrive est vue
+   * même watcher mort) ; une lecture ratée garde la dernière valeur et sera retentée.
+   */
   private refreshMarks(entry: IndexedRun): boolean {
     const file = runPath(entry.folder, 'marks.json');
     let stat: FileStat;
@@ -321,7 +345,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     }
     if (sameStat(entry.marksStat, stat)) return false;
     try {
-      entry.marks = parseMarks(JSON.parse(readFileSync(file, 'utf8')));
+      entry.marks = parseMarks(JSON.parse(stripBom(readFileSync(file, 'utf8'))));
       entry.marksStat = stat;
       this.clearError(`${entry.folder}/marks`);
       return true;

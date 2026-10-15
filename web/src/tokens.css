@@ -98,6 +98,21 @@
   --border-width: 1px;
   --focus-width: 3px;
 
+  /* M1 / 02-02 : boîte CR, filtres, marquage */
+  --color-unread: var(--color-accent);
+  --color-field-bg: var(--color-surface-raised);
+  --color-field-border: var(--color-border-strong);
+  --color-zero-a: var(--color-accent);
+  --color-zero-b: var(--color-status-a-valider);
+  --icon-s: 1.125rem;
+  --icon-stroke: 1.75;
+  --control-height: 2.5rem;
+  --text-zero: 6rem;
+  --zero-size: 12rem;
+  --zero-stroke: 5;
+  --measure-copy: 36ch;
+  --stale-opacity: 0.55;
+
   /* Ombres (décalage + flou doux) */
   --shadow-1: 0 1px 2px oklch(30% 0.08 275 / 0.08), 0 2px 8px oklch(30% 0.08 275 / 0.06);
   --shadow-2: 0 2px 4px oklch(30% 0.08 275 / 0.1), 0 10px 28px oklch(30% 0.08 275 / 0.14);
@@ -106,6 +121,7 @@
   --motion-fast: 140ms;
   --motion-base: 240ms;
   --motion-slow: 420ms;
+  --motion-draw: 1100ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -163,5 +179,6 @@
     --motion-fast: 0.01ms;
     --motion-base: 0.01ms;
     --motion-slow: 0.01ms;
+    --motion-draw: 0.01ms;
   }
 }

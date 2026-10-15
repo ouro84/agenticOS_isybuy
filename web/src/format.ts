@@ -1,5 +1,5 @@
 // Mise en forme des dates, durées et coûts en français.
-import type { RunStatus } from './api.ts';
+import type { InboxGroup, RunStatus } from './api.ts';
 
 const NBSP = ' ';
 
@@ -56,6 +56,19 @@ export const STATUS_LABELS: Record<RunStatus, string> = {
 
 export const statusLabel = (status: string): string =>
   (STATUS_LABELS as Record<string, string>)[status] ?? status;
+
+/** Intitulés des groupes de la boîte ; l'ordre et l'appartenance viennent du serveur (champ `group`). */
+export const GROUP_LABELS: Record<InboxGroup, string> = {
+  'a-valider': 'À valider',
+  echecs: 'En échec',
+  partiels: 'Partiels',
+  ok: 'OK',
+};
+
+export const groupLabel = (group: string): string => (GROUP_LABELS as Record<string, string>)[group] ?? group;
+
+/** « 1 run », « 3 runs » (zéro et un au singulier, comme en français). */
+export const plural = (n: number, one: string, many: string): string => `${n}${NBSP}${n > 1 ? many : one}`;
 
 export function runnerLabel(runner: string | null): string {
   switch (runner) {

@@ -69,6 +69,12 @@ export function runsDir(): string {
   return override ? path.resolve(override) : path.join(AGENTICOS_ROOT, 'runs');
 }
 
+/** Dossier d'état du serveur (marques héritées, premier démarrage) ; lu à chaque appel, jamais mis en cache. */
+export function stateDir(): string {
+  const override = process.env.AGENTICOS_STATE_DIR;
+  return override ? path.resolve(override) : path.join(AGENTICOS_ROOT, 'state');
+}
+
 export function runPath(id: string, file?: string): string {
   return file ? path.join(runsDir(), id, file) : path.join(runsDir(), id);
 }
@@ -289,26 +295,47 @@ export function markOrphan(id: string, now = Date.now(), boot = bootTime()): Run
   return meta;
 }
 
-/** Marques posées par le serveur, à part de meta.json (ADR-0010). Un run sans marks.json est non lu. */
+/**
+ * Marques posées par le serveur, à part de meta.json (ADR-0010). Un run sans marks.json est non lu.
+ * Les champs inconnus (notifiedAt en M5, décision en M3) sont conservés tels quels.
+ */
 export interface RunMarks {
   readAt: string | null;
+  [key: string]: unknown;
 }
 
-/** Parse le contenu de marks.json ; tout ce qui n'est pas une date texte donne null. */
+/** Parse le contenu de marks.json en gardant tous ses champs ; un readAt qui n'est pas une date texte donne null. */
 export function parseMarks(raw: unknown): RunMarks {
-  return { readAt: isRecord(raw) ? text(raw.readAt) : null };
+  return isRecord(raw) ? { ...raw, readAt: text(raw.readAt) } : { readAt: null };
+}
+
+/**
+ * Lecture stricte de marks.json : null si absent, exception s'il est illisible ou n'est pas un objet JSON
+ * (une écriture ne doit pas écraser un fichier qu'on n'a pas su lire).
+ */
+export function loadMarks(id: string): RunMarks | null {
+  let content: string;
+  try {
+    content = readFileSync(runPath(id, 'marks.json'), 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+  const raw: unknown = JSON.parse(content.charCodeAt(0) === 0xfeff ? content.slice(1) : content);
+  if (!isRecord(raw)) throw new Error('marks.json n’est pas un objet JSON');
+  return parseMarks(raw);
 }
 
 /** Ne lève jamais : fichier absent ou illisible → non lu. */
 export function readMarks(id: string): RunMarks {
   try {
-    return parseMarks(JSON.parse(readFileSync(runPath(id, 'marks.json'), 'utf8')));
+    return loadMarks(id) ?? { readAt: null };
   } catch {
     return { readAt: null };
   }
 }
 
-/** Écrit marks.json ; le serveur en est le seul écrivain (aucune route ne l'appelle encore en 02-01). */
+/** Écrit marks.json ; le serveur en est le seul écrivain, par MarksStore (src/server/marks.ts). */
 export function writeMarks(id: string, marks: RunMarks): void {
   writeJsonAtomic(runPath(id, 'marks.json'), marks);
 }

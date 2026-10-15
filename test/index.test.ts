@@ -216,3 +216,32 @@ describe('RunIndex — epoch', () => {
     assert.equal(idx.startedAt, new Date(idx.epoch).toISOString());
   });
 });
+
+describe('RunIndex — marks.json (02-02)', () => {
+  it('voit une modification extérieure de marks.json au rescan, watcher absent, champs inconnus compris', () => {
+    const idx = startIndex({ watch: false });
+    const events: string[] = [];
+    idx.on('updated', (id) => events.push(id));
+    writeFileSync(path.join(fixture.runs, OK_RUN, 'marks.json'), JSON.stringify({ readAt: '2026-10-15T08:00:00.000Z', notifiedAt: 'x' }));
+    idx.rescan();
+    assert.deepEqual(idx.get(OK_RUN)!.marks, { readAt: '2026-10-15T08:00:00.000Z', notifiedAt: 'x' });
+    assert.deepEqual(events, [OK_RUN]);
+    rmSync(path.join(fixture.runs, OK_RUN, 'marks.json'));
+    idx.rescan();
+    assert.deepEqual(idx.get(OK_RUN)!.marks, { readAt: null });
+  });
+
+  it('setMarks met la mémoire à jour sans attendre le watcher et émet updated', () => {
+    const idx = startIndex({ watch: false });
+    const events: string[] = [];
+    idx.on('updated', (id) => events.push(id));
+    writeJsonAtomic(path.join(fixture.runs, OK_RUN, 'marks.json'), { readAt: '2026-10-15T09:00:00.000Z' });
+    idx.setMarks(OK_RUN, { readAt: '2026-10-15T09:00:00.000Z' });
+    assert.equal(idx.get(OK_RUN)!.marks.readAt, '2026-10-15T09:00:00.000Z');
+    assert.deepEqual(events, [OK_RUN]);
+    idx.rescan();
+    assert.deepEqual(events, [OK_RUN], 'stat mémorisé : rien à relire');
+    idx.setMarks('inconnu', { readAt: null });
+    assert.deepEqual(events, [OK_RUN]);
+  });
+});
