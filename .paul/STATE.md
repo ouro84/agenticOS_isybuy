@@ -58,6 +58,12 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | Consigne audit-hygiene demande d'écrire dans journal/routines/ : PARTIEL sous AgenticOS | Phase 1 | S | M5, ou avant si les audits passent par AgenticOS |
 | Bash/PowerShell de l'agent refusés (analyse de résultats Jira) : candidats allowedTools | Phase 1 | S | M3 |
 
+### Git State
+
+Last commit: d444e0d (non poussé)
+Branch: main
+Feature branches merged: none
+
 ### Blockers/Concerns
 
 None yet.
