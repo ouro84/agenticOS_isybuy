@@ -60,7 +60,7 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 
 ### Git State
 
-Last commit: d444e0d (non poussé)
+Last commit: 753d2ae (poussé)
 Branch: main
 Feature branches merged: none
 
@@ -74,7 +74,7 @@ Last session: 2026-10-15
 Stopped at: Phase 1 (M0) complete, ready to plan Phase 2 (M1)
 Next action: /paul:plan pour la phase 2 (M1 — Voir)
 Resume file: .paul/ROADMAP.md
-Session issue: ouro84/agenticOS_isybuy#13 ; AgentPO : #53 (Done), #54 (In progress, commit 4015233 non poussé)
+Session issue: #13 fermée (session du 13 au 15 octobre) ; nouvelle issue à créer en début de prochaine session (M1)
 
 ---
 *STATE.md — Updated after every significant action*
