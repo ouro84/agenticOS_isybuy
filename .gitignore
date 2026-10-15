@@ -9,3 +9,8 @@ dist/
 .env.*
 *.log
 !test/fixtures/journal/*.log
+
+# Graphe graphify : régénéré localement (graphify update .)
+/graphify-out/
+# Réglages Claude Code propres à ce poste (hooks graphify, chemins absolus)
+.claude/settings.local.json
