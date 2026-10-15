@@ -16,9 +16,9 @@ See: .paul/PROJECT.md (updated 2026-10-13)
 ## Current Position
 
 Milestone: V1 (v1.0.0)
-Phase: 2 of 6 (M1 — Voir) — Complete ; Phase 3 (M2 — Lancer) à planifier
-Plan: 02-04 complete (4/4)
-Status: Ready to plan Phase 3
+Phase: 3 of 6 (M2 — Lancer) — Planning
+Plan: 03-01 créé et audité, en attente d'APPLY
+Status: PLAN created + audited, ready for APPLY
 Last activity: 2026-10-15 10:50 — 02-03 et 02-04 unifiés, critère de sortie M1 atteint, 335 tests
 
 Progress:
@@ -30,7 +30,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Phase 2 fermée ; prochain PLAN = 03-01 (M2)]
+  ✓        ○        ○     [03-01 planifié et audité ; APPLY non commencé]
 ```
 
 ## Accumulated Context
@@ -57,13 +57,14 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | Tâche `\AgenticOS\serveur` : powershell caché → node ; `serve` s'arrête quand son parent (`AGENTICOS_PARENT_PID`) disparaît ; survie des workers détachés prouvée | 02-04 | M2 peut lancer le CLI par spawn non détaché ; redémarrer la tâche après chaque livraison |
 | ADR-0005 précisée : verdict = état observé pour une action qui rapporte un état (`brief-etat`) | 02-04 | Un brief failed donne PANNE « brief : … » |
 | Audits enterprise 02-03 (13 / 12 / 7) et 02-04 (11 / 13 / 9), verdicts conditionnellement acceptables | Phase 2 | Plans renforcés |
+| 2026-10-15 : audit enterprise de 03-01 (9 must-have, 14 strongly recommended, 9 différés), verdict conditionnellement acceptable ; 409 doublon côté serveur = pré-contrôle temporaire, R7/R8 dans le CLI en 03-02 (ADR-0009 à préciser : codes doublon / file) | Phase 3 | APPLY 03-01 possible |
 
 ### Deferred Issues
 
 | Issue | Origin | Effort | Revisit |
 |-------|--------|--------|---------|
 | Capture PowerShell 5.1 : accents corrects seulement avec OutputEncoding UTF-8 | 01-01 | S | Ligne de commande des tâches planifiées (01-02 / M5) |
-| Arg de script commençant par `-` lié comme paramètre PowerShell | 01-02 | S | M2, paramètres libres depuis le dashboard |
+| Arg de script commençant par `-` lié comme paramètre PowerShell — probablement périmé : l'amorce actuelle passe `-s`, `-a`, `-a:` en valeurs (test de l'audit 03-01) ; à fermer par un test à l'APPLY 03-01 | 01-02 | S | 03-01 |
 | Pid réutilisé, CR non plafonné, enfant survivant à un crash du worker | Audit 01-02 | M | M2 (Stop, file) |
 | PRD §1 : « graphe en erreur depuis le 2 octobre » démenti par le journal | 01-02 | S | Prochaine retouche du PRD |
 | Hooks utilisateur (caveman) actifs dans les runs `-p` : style du CR | 01-03 | S | Décision d'Arnaud, hors AgenticOS |
@@ -99,10 +100,10 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-10-15 (session autonome, issue #14)
-Stopped at: Phase 2 (M1 — Voir) fermée, critère de sortie atteint, tâche planifiée installée et serveur en marche
-Next action: /paul:plan pour la phase 3 (M2 — Lancer) ; avant : UAT d'Arnaud (ouverture de session → dashboard), relire les grillings et propositions de .paul/phases/02-voir/
-Resume file: .paul/phases/02-voir/02-04-SUMMARY.md
-Session issue: #14 (In progress)
+Stopped at: Phase 2 (M1 — Voir) fermée (critère de sortie atteint, tâche planifiée installée, serveur en marche) ; plan 03-01 (M2) rédigé et audité, APPLY non commencé
+Next action: UAT d'Arnaud (ouverture de session → http://127.0.0.1:4680), relire .paul/phases/02-voir/ (grilling, proposition AgentPO) et 03-01-PLAN/AUDIT, puis /paul:apply .paul/phases/03-lancer/03-01-PLAN.md
+Resume file: .paul/phases/03-lancer/03-01-PLAN.md
+Session issue: #14 fermée (M1) ; #15 en Stand by (M2, plan prêt)
 
 ---
 *STATE.md — Updated after every significant action*

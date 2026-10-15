@@ -15,18 +15,20 @@ status = "in_progress"
 phases = 6
 
 [phase]
-number = 2
-name = "M1 — Voir"
-status = "complete"
-plans_completed = 4
+number = 3
+name = "M2 — Lancer"
+status = "in_progress"
+plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "03-01"
+plan_path = "phases/03-lancer/03-01-PLAN.md"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 7
+total_plans = 8
 total_phases = 6
-last_activity = "2026-10-15T10:50:00+02:00"
+last_activity = "2026-10-15T11:00:00+02:00"
