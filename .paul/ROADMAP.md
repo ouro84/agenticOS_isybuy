@@ -14,13 +14,13 @@ Du socle d'exécution sans interface (M0) jusqu'à la bascule complète des rout
 
 **V1** (v1.0.0)
 Status: In progress
-Phases: 0 of 6 complete
+Phases: 1 of 6 complete
 
 ## Phases
 
 | Phase | Name | Plans | Status | Completed |
 |-------|------|-------|--------|-----------|
-| 1 | M0 — Socle d'exécution | 3 | In progress (2/3) | - |
+| 1 | M0 — Socle d'exécution | 3/3 | ✅ Complete | 2026-10-15 |
 | 2 | M1 — Voir | TBD | Not started | - |
 | 3 | M2 — Lancer | TBD | Not started | - |
 | 4 | M3 — Décider | TBD | Not started | - |
@@ -46,7 +46,7 @@ Phases: 0 of 6 complete
 **Plans:**
 - [x] 01-01: Registre des actions (`actions.yaml` + include, validation, `agenticos actions`, manifeste AgentPO)
 - [x] 01-02: `agenticos run` détaché (attente + `--detach`), runner `script`, `runs/<id>/`, timeout, ADR-0009
-- [ ] 01-03: Runner `claude` stream-json, préambule `_statut.md` de l'OS, checkpoint réel `audit-hygiene`
+- [x] 01-03: Runner `claude` stream-json, préambule `_statut.md` de l'OS, checkpoint réel `audit-hygiene`
 
 ### Phase 2: M1 — Voir
 

@@ -1,5 +1,5 @@
 name = "agenticOS_isybuy"
-version = "0.0.0"
+version = "0.1.0"
 status = "active"
 path = "Projets/AgenticOS"
 tags = []
@@ -15,10 +15,10 @@ status = "in_progress"
 phases = 6
 
 [phase]
-number = 1
-name = "M0 — Socle d'exécution"
-status = "in_progress"
-plans_completed = 2
+number = 2
+name = "M1 — Voir"
+status = "not_started"
+plans_completed = 0
 
 [loop]
 position = "IDLE"
@@ -27,6 +27,6 @@ position = "IDLE"
 groom = true
 
 [stats]
-total_plans = 2
+total_plans = 3
 total_phases = 6
-last_activity = "2026-10-13T16:50:00+02:00"
+last_activity = "2026-10-15T08:00:00+02:00"

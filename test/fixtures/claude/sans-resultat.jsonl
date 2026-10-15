@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","cwd":"x","session_id":"sess-1234","tools":[],"model":"claude-test","permissionMode":"default"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"…"}]},"session_id":"sess-1234"}

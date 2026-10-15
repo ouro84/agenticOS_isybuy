@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","cwd":"x","session_id":"sess-1234","tools":[],"model":"claude-test","permissionMode":"default"}
+{"type":"result","subtype":"success","is_error":false,"result":"STATUT: OK — lot proposé","session_id":"sess-1234","total_cost_usd":0.4321,"duration_ms":1234,"num_turns":3,"permission_denials":[{"tool_name":"mcp__claude_ai_Atlassian_MCP__editJiraIssue","tool_use_id":"t1","tool_input":{"issueIdOrKey":"IDT-1","fields":{"labels":["dor"]}}},{"tool_name":"Write","tool_use_id":"t2","tool_input":{"file_path":"journal/mesures.md"}}]}

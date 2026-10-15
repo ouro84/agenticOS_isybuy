@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { before, describe, it } from 'node:test';
+import type { ClaudeAction } from '../src/registry/schema.ts';
+import { claudeArgs } from '../src/runners/claude.ts';
+import type { RunMeta } from '../src/runs/store.ts';
+
+const root = path.join(import.meta.dirname, '..');
+const cli = path.join(root, 'src', 'cli.ts');
+const fixtures = path.join(import.meta.dirname, 'fixtures');
+const registry = path.join(fixtures, 'claude', 'actions.yaml');
+let runsDir: string;
+let scratch: string;
+
+function run(args: string[], extraEnv: NodeJS.ProcessEnv = {}, removeEnv: string[] = []) {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    AGENTICOS_RUNS_DIR: runsDir,
+    AGENTICOS_CLAUDE: path.join(fixtures, 'fake-claude.mjs'),
+    FAKE_CLAUDE_STDIN: path.join(scratch, 'stdin.txt'),
+    FAKE_CLAUDE_ARGS: path.join(scratch, 'args.json'),
+    ...extraEnv,
+  };
+  for (const name of removeEnv) delete env[name];
+  const result = spawnSync(process.execPath, [cli, 'run', ...args], { cwd: tmpdir(), encoding: 'utf8', env });
+  const id = /^Run (\S+)/m.exec(result.stdout)?.[1];
+  assert.ok(id, `aucun run créé : ${result.stdout}${result.stderr}`);
+  const meta = JSON.parse(readFileSync(path.join(runsDir, id, 'meta.json'), 'utf8')) as RunMeta;
+  const report = readFileSync(path.join(runsDir, id, 'report.md'), 'utf8');
+  const transcript = readFileSync(path.join(runsDir, id, 'transcript.jsonl'), 'utf8');
+  return { code: result.status, meta, report, transcript };
+}
+
+before(() => {
+  runsDir = mkdtempSync(path.join(tmpdir(), 'agenticos-claude-runs-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-claude-scratch-'));
+});
+
+describe('claudeArgs', () => {
+  const base: ClaudeAction = {
+    id: 'a', label: 'A', runner: 'claude', provider: 'P', cwd: '.', params: [], timeoutMs: 1, outputs: [], allowedTools: [],
+    prompt: 'x', source: { file: 'f', line: 1 },
+  };
+  it('ne passe que le format, le modèle et les outils déclarés', () => {
+    assert.deepEqual(claudeArgs(base), ['-p', '--output-format', 'stream-json', '--verbose']);
+    assert.deepEqual(
+      claudeArgs({ ...base, allowedTools: ['Read', 'Grep'], model: 'opus' }),
+      ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'opus', '--allowedTools', 'Read', 'Grep'],
+    );
+  });
+});
+
+describe('agenticos run (runner claude)', () => {
+  it('AC-1 : run complet avec statut, coût, session et transcript', () => {
+    const { code, meta, report, transcript } = run(['agent', '--registry', registry, '--ticket', 'IDT-42']);
+    assert.equal(code, 0);
+    assert.equal(meta.status, 'OK');
+    assert.equal(meta.cause, 'tout est produit');
+    assert.equal(meta.sessionId, 'sess-1234');
+    assert.equal(meta.costUsd, 0.4321);
+    assert.equal(meta.exitCode, 0);
+    assert.ok(meta.childPid);
+    const events = transcript.trim().split('\n').map((line) => JSON.parse(line));
+    assert.deepEqual(events.map((event) => event.event?.type), ['system', 'assistant', 'result']);
+    assert.ok(events.every((event) => event.stream === 'claude' && !Number.isNaN(Date.parse(event.t))));
+    assert.match(report, /^cout: 0\.4321$/m);
+    assert.match(report, /^session_id: sess-1234$/m);
+    assert.match(report, /---\n\nSTATUT: OK — tout est produit\n\n## Rapport\nÉté accentué\.\n$/);
+  });
+
+  it('AC-2 : préambule puis consigne substituée sur stdin, rien dans la ligne de commande', () => {
+    const { meta } = run(['agent', '--registry', registry, '--ticket', 'IDT-42']);
+    const stdin = readFileSync(path.join(scratch, 'stdin.txt'), 'utf8');
+    const preamble = readFileSync(path.join(root, 'prompts', '_statut.md'), 'utf8').trimEnd();
+    const consigne = 'Analyse le ticket IDT-42.\nÉcris un rapport détaillé, sans mise en forme superflue.\n';
+    assert.equal(stdin, `${preamble}\n\n${consigne}`);
+    const args = JSON.parse(readFileSync(path.join(scratch, 'args.json'), 'utf8')) as string[];
+    assert.ok(args.every((arg) => !arg.includes('IDT-42') && !arg.includes('Analyse')));
+    assert.ok(meta.action.runner === 'claude');
+    assert.equal(meta.action.runner === 'claude' && meta.action.prompt, consigne);
+    assert.equal(meta.action.runner === 'claude' && meta.action.promptFile, path.join(fixtures, 'claude', 'consigne.md'));
+  });
+
+  it('AC-3 : arguments exacts, aucun contournement des permissions', () => {
+    run(['agent', '--registry', registry, '--ticket', 'X']);
+    const args = JSON.parse(readFileSync(path.join(scratch, 'args.json'), 'utf8')) as string[];
+    assert.deepEqual(args, ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'test-model', '--allowedTools', 'Read', 'Grep']);
+    for (const forbidden of ['bypassPermissions', '--dangerously-skip-permissions', '--permission-mode']) {
+      assert.ok(!args.includes(forbidden));
+    }
+  });
+
+  it('AC-4 : sans ligne STATUT en tête → INCONNU, code 3', () => {
+    const { code, meta } = run(['simple', '--registry', registry], { FAKE_CLAUDE_SCENARIO: 'sans-statut' });
+    assert.equal(code, 3);
+    assert.equal(meta.status, 'INCONNU');
+  });
+
+  it('AC-4 : is_error → ECHEC avec le subtype', () => {
+    const { code, meta } = run(['simple', '--registry', registry], { FAKE_CLAUDE_SCENARIO: 'erreur' });
+    assert.equal(code, 1);
+    assert.equal(meta.status, 'ECHEC');
+    assert.equal(meta.cause, 'error_max_turns');
+  });
+
+  it('AC-4 : sortie sans result → ECHEC avec code et stderr', () => {
+    const { code, meta, report } = run(['simple', '--registry', registry], { FAKE_CLAUDE_SCENARIO: 'sans-resultat' });
+    assert.equal(code, 1);
+    assert.equal(meta.status, 'ECHEC');
+    assert.equal(meta.cause, 'claude sorti en code 1 sans résultat');
+    assert.match(report, /API Error: 529 overloaded/);
+    assert.equal(meta.sessionId, 'sess-1234', 'session lue sur l’événement init');
+  });
+
+  it('AC-4 : claude introuvable → ECHEC sans lancement', () => {
+    const missing = path.join(scratch, 'absent', 'claude.exe');
+    const { code, meta } = run(['simple', '--registry', registry], { AGENTICOS_CLAUDE: missing });
+    assert.equal(code, 1);
+    assert.equal(meta.cause, `claude introuvable : ${missing}`);
+    assert.equal(meta.childPid, null);
+  });
+
+  it('AC-4 : claude bloqué → TIMEOUT', () => {
+    const { code, meta, report } = run(['lent', '--registry', registry], { FAKE_CLAUDE_SCENARIO: 'bloque' });
+    assert.equal(code, 1);
+    assert.equal(meta.status, 'TIMEOUT');
+    assert.match(report, /a dépassé 2s/);
+  });
+
+  it('AC-7 : EPIPE, préambule absent, APPDATA absent → ECHEC avec la vraie cause', () => {
+    const big = path.join(scratch, 'grosse.yaml');
+    writeFileSync(path.join(scratch, 'grosse.md'), 'x'.repeat(2 * 1024 * 1024));
+    writeFileSync(big, 'actions:\n  - { id: grosse, label: Grosse, runner: claude, prompt_file: grosse.md }\n');
+    const epipe = run(['grosse', '--registry', big], { FAKE_CLAUDE_SCENARIO: 'ferme-tot' });
+    assert.equal(epipe.meta.status, 'ECHEC');
+    assert.equal(epipe.meta.cause, 'claude sorti en code 1 sans résultat');
+    assert.match(epipe.transcript, /écriture de la consigne interrompue/);
+
+    const noPreamble = run(['simple', '--registry', registry], { AGENTICOS_PREAMBLE: path.join(scratch, 'absent.md') });
+    assert.equal(noPreamble.meta.cause, `préambule introuvable : ${path.join(scratch, 'absent.md')}`);
+
+    const noAppData = run(['simple', '--registry', registry], {}, ['APPDATA', 'AGENTICOS_CLAUDE']);
+    assert.equal(noAppData.meta.cause, 'APPDATA absent : impossible de trouver claude.exe');
+    for (const result of [epipe, noPreamble, noAppData]) assert.doesNotMatch(result.meta.cause ?? '', /worker disparu/);
+  });
+
+  it('AC-8 : refus de permission tracés dans meta.json et le CR', () => {
+    const { code, meta, report } = run(['simple', '--registry', registry], { FAKE_CLAUDE_SCENARIO: 'refus' });
+    assert.equal(code, 0, 'le verdict de l’agent reste OK');
+    assert.equal(meta.permissionDenials?.length, 2);
+    assert.match(report, /## Permissions refusées\n\n- `mcp__claude_ai_Atlassian_MCP__editJiraIssue` : `\{"issueIdOrKey":"IDT-1"/);
+    assert.match(report, /- `Write` : `\{"file_path":"journal\/mesures\.md"\}`/);
+  });
+});

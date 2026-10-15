@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileS
 import path from 'node:path';
 import type { Action } from '../registry/schema.ts';
 import type { ParamValues } from './params.ts';
-import { renderReport } from './report.ts';
+import { appendixSections, renderReport } from './report.ts';
 import { isFinal } from './status.ts';
 import type { RunStatus } from './status.ts';
 
@@ -44,6 +44,10 @@ export interface RunMeta {
   costUsd: number | null;
   sessionId: string | null;
   parentRunId: string | null;
+  /** Écritures tentées par l'agent et refusées par les permissions (result.permission_denials). */
+  permissionDenials: unknown[] | null;
+  /** Fichiers produits pendant le run, d'après les globs outputs de l'action (R14). */
+  outputs: string[] | null;
 }
 
 export function runsDir(): string {
@@ -105,6 +109,7 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       status: 'EN_COURS', cause: null,
       createdAt: new Date().toISOString(), startedAt: null, endedAt: null, durationMs: null, exitCode: null,
       pid: null, childPid: null, costUsd: null, sessionId: null, parentRunId: null,
+      permissionDenials: null, outputs: null,
     };
     writeJsonAtomic(runPath(id, 'meta.json'), meta);
     // Présent même si le run n'écrit rien : un run a toujours ses trois fichiers (R12).
@@ -123,22 +128,26 @@ export function updateMeta(id: string, patch: Partial<RunMeta>): RunMeta {
   return meta;
 }
 
-export interface TranscriptEvent {
-  stream: 'stdout' | 'stderr' | 'system';
-  line: string;
-}
+/** Ligne de transcript : texte brut d'un flux, ou événement stream-json de claude. */
+export type TranscriptEvent =
+  | { stream: 'stdout' | 'stderr' | 'system'; line: string }
+  | { stream: 'claude'; event: unknown };
 
 export function appendTranscript(id: string, event: TranscriptEvent): void {
   appendFileSync(runPath(id, 'transcript.jsonl'), JSON.stringify({ t: new Date().toISOString(), ...event }) + '\n', 'utf8');
 }
 
-/** Termine un run : report.md d'abord, puis le statut final dans meta.json (un lecteur qui voit le statut trouve le CR). */
+/**
+ * Termine un run : report.md d'abord, puis le statut final dans meta.json (un lecteur qui voit le statut trouve le CR).
+ * `extra` complète meta.json (coût, session, refus, fichiers produits) ; les sections annexes du CR en découlent.
+ */
 export function finishRun(
   id: string,
   result: { status: RunStatus; cause: string | null; exitCode?: number | null },
   body: string,
+  extra: Partial<Pick<RunMeta, 'costUsd' | 'sessionId' | 'permissionDenials' | 'outputs'>> = {},
 ): RunMeta {
-  const current = readMeta(id);
+  const current = { ...readMeta(id), ...extra };
   const endedAt = new Date();
   const start = Date.parse(current.startedAt ?? current.createdAt);
   const final: RunMeta = {
@@ -149,7 +158,8 @@ export function finishRun(
     endedAt: endedAt.toISOString(),
     durationMs: endedAt.getTime() - start,
   };
-  writeFileSync(runPath(id, 'report.md'), renderReport(final, body), 'utf8');
+  const appendix = appendixSections(final);
+  writeFileSync(runPath(id, 'report.md'), renderReport(final, appendix ? `${body.trimEnd()}\n\n${appendix}` : body), 'utf8');
   writeJsonAtomic(runPath(id, 'meta.json'), final);
   return final;
 }

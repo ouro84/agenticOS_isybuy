@@ -251,6 +251,12 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
 
   const allowedTools = list('allowedTools');
   const outputs = list('outputs');
+  for (const pattern of outputs) {
+    // Un fichier produit reste sous le cwd de l'action : ni chemin absolu, ni segment .. (R14).
+    if (path.isAbsolute(pattern) || /^[a-zA-Z]:/.test(pattern) || pattern.split(/[\/]/).includes('..')) {
+      fail('outputs', `glob « ${pattern} » hors du dossier de l'action (chemin absolu ou ..)`, node('outputs'));
+    }
+  }
   const model = text('model', false);
 
   let gainMinutes: number | undefined;

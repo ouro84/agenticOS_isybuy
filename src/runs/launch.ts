@@ -44,7 +44,15 @@ function startWorker(id: string): Promise<number | null> {
 }
 
 export async function launchRun(action: Action, params: ParamValues, invocation: RunInvocation): Promise<number> {
-  const created = createRun(snapshotAction(action, params), params, invocation);
+  let snapshot: Action;
+  try {
+    snapshot = snapshotAction(action, params);
+  } catch (error) {
+    // Consigne devenue illisible depuis le chargement du registre : aucun run créé (code 2, ADR-0009).
+    console.error(`Consigne illisible pour ${action.id} : ${(error as Error).message}`);
+    return 2;
+  }
+  const created = createRun(snapshot, params, invocation);
   const { id } = created;
   console.log(`Run ${id}`);
 

@@ -21,9 +21,9 @@ Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR e
 | Attribute | Value |
 |-----------|-------|
 | Type | Application |
-| Version | 0.0.0 |
-| Status | Cadrage terminé (PRD, roadmap, ADR 0001-0008), pas de code |
-| Last Updated | 2026-10-13 |
+| Version | 0.1.0 |
+| Status | M0 livré : CLI `agenticos` (actions, run, show), runners script et claude ; M1 à planifier |
+| Last Updated | 2026-10-15 |
 
 ## Requirements
 
@@ -38,7 +38,10 @@ Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR e
 
 ### Validated (Shipped)
 
-None yet.
+- ✓ R1, R4 : registre `actions.yaml` avec `include:`, erreurs `fichier:ligne`, actions valides conservées — Phase 1
+- ✓ R5, R6, R9 : `agenticos run` détaché (attente ou `--detach`), runners `script` et `claude`, consigne par stdin, timeout qui tue l'arbre — Phase 1
+- ✓ R12, R13, R14 : `report.md`, `meta.json`, `transcript.jsonl`, statut sur la ligne `STATUT:`, fichiers produits en liens — Phase 1
+- ✓ Manifeste `AgentPO/.agenticos/actions.yaml` (4 routines) ; critère de sortie M0 atteint sur un vrai `audit-hygiene` — Phase 1
 
 ### Active (In Progress)
 
@@ -46,7 +49,9 @@ None yet.
 
 ### Planned (Next)
 
-- M0 Socle d'exécution, M1 Voir, M2 Lancer, M3 Décider, M4 Donner envie, M5 Basculer (voir ROADMAP.md)
+- M1 Voir, M2 Lancer, M3 Décider, M4 Donner envie, M5 Basculer (voir ROADMAP.md)
+- [ ] Consigne `audit-hygiene` : ne plus demander l'écriture dans `journal/routines/` (finit en PARTIEL sous AgenticOS) — avant ou pendant M5
+- [ ] Refus de permission tracés (`permissionDenials`) à exploiter dans « Autoriser et continuer » — M3
 
 ### Out of Scope
 
@@ -100,6 +105,10 @@ AgentPO est le premier fournisseur ; ses routines tournent aujourd'hui par `Invo
 | ADR-0007 Stack Hono + React/Vite/Motion/cmdk/Radix | Node 24 natif, UI soignée | 2026-10-08 | Active |
 | ADR-0008 iZy à répliques scriptées | Un seul appel LLM par CR | 2026-10-08 | Active |
 | PAUL : milestone V1, phases = jalons M0..M5 | Une phase PAUL = un milestone GitHub | 2026-10-13 | Active |
+| ADR-0009 : `run` attend son worker, `--detach`, codes 0/1/2/3 | Code de sortie fiable pour le Planificateur | 2026-10-13 | Active |
+| Le worker exécute un instantané d'action stocké dans meta.json | Ce qui tourne est ce qui a été validé ; run reconstructible | 2026-10-13 | Active |
+| Args de script et consigne d'agent jamais dans une ligne de commande | Pas d'injection, pas de coupure au saut de ligne | 2026-10-13 | Active |
+| `claude.exe` appelé directement, sans shell ni `claude.cmd` | PATH absent des tâches planifiées, pas de shell | 2026-10-13 | Active |
 
 ## Success Metrics
 
@@ -139,3 +148,4 @@ Quick Reference:
 
 ---
 *Created: 2026-10-13 (importé de docs/PRD.md v1.0 et docs/roadmap.md v1.0)*
+*Last updated: 2026-10-15 after Phase 1*

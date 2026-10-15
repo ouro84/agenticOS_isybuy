@@ -1,12 +1,9 @@
 // Runner script : un .ps1 par Windows PowerShell 5.1, ou un exécutable lancé directement, sans shell.
 
-import { spawn } from 'node:child_process';
-import type { ChildProcess } from 'node:child_process';
 import path from 'node:path';
-import { createInterface } from 'node:readline';
 import type { ScriptAction } from '../registry/schema.ts';
 import type { TranscriptEvent } from '../runs/store.ts';
-import { killTree } from './kill.ts';
+import { LaunchError, runProcess } from './process.ts';
 
 const POWERSHELL = path.join(
   process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe',
@@ -23,9 +20,6 @@ const BOOTSTRAP = [
   'exit $LASTEXITCODE',
 ].join('; ');
 
-/** Délai laissé aux flux pour se fermer après la fin du process (un petit-enfant peut garder un tube ouvert). */
-const STREAM_GRACE_MS = 3_000;
-
 export interface ScriptResult {
   exitCode: number | null;
   stdout: string[];
@@ -33,9 +27,7 @@ export interface ScriptResult {
   timedOut: boolean;
 }
 
-export class ScriptLaunchError extends Error {}
-
-export function runScript(
+export async function runScript(
   action: ScriptAction,
   options: {
     onSpawn: (pid: number) => void;
@@ -44,68 +36,34 @@ export function runScript(
   },
 ): Promise<ScriptResult> {
   const extension = path.extname(action.command).toLowerCase();
-  let child: ChildProcess;
+  const env = { ...process.env, ...options.env };
+  let command: string;
+  let args: string[];
   if (extension === '.ps1') {
-    child = spawn(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', BOOTSTRAP], {
-      cwd: action.cwd,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        ...options.env,
-        AGENTICOS_SCRIPT: action.command,
-        AGENTICOS_SCRIPT_ARGS: JSON.stringify(action.args),
-      },
-    });
+    command = POWERSHELL;
+    args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', BOOTSTRAP];
+    env.AGENTICOS_SCRIPT = action.command;
+    env.AGENTICOS_SCRIPT_ARGS = JSON.stringify(action.args);
   } else if (extension === '.exe' || (process.platform !== 'win32' && extension === '')) {
-    child = spawn(action.command, action.args, {
-      cwd: action.cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...options.env },
-    });
+    command = action.command;
+    args = action.args;
   } else {
-    return Promise.reject(new ScriptLaunchError(`extension non gérée par le runner script : « ${extension || '(aucune)'} » (attendu : .ps1 ou .exe)`));
+    throw new LaunchError(`extension non gérée par le runner script : « ${extension || '(aucune)'} » (attendu : .ps1 ou .exe)`);
   }
 
-  return new Promise((resolve, reject) => {
-    const stdout: string[] = [];
-    const stderr: string[] = [];
-    let timedOut = false;
-    let settled = false;
-
-    const read = (stream: NodeJS.ReadableStream | null, name: 'stdout' | 'stderr', sink: string[]) => {
-      if (!stream) return;
-      stream.setEncoding('utf8');
-      createInterface({ input: stream, crlfDelay: Infinity }).on('line', (line) => {
-        sink.push(line);
-        options.onLine({ stream: name, line });
-      });
-    };
-    read(child.stdout, 'stdout', stdout);
-    read(child.stderr, 'stderr', stderr);
-
-    const timer = setTimeout(() => {
-      timedOut = true;
-      if (child.pid !== undefined) killTree(child.pid);
-    }, action.timeoutMs);
-
-    const settle = (exitCode: number | null) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({ exitCode, stdout, stderr, timedOut });
-    };
-
-    child.once('error', (error) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(new ScriptLaunchError(`le script n'a pas pu démarrer : ${error.message}`));
-    });
-    child.once('spawn', () => {
-      if (child.pid !== undefined) options.onSpawn(child.pid);
-    });
-    child.once('exit', (code) => {
-      setTimeout(() => settle(code), STREAM_GRACE_MS).unref();
-    });
-    child.once('close', (code) => settle(code));
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const result = await runProcess({
+    command, args, env, cwd: action.cwd, timeoutMs: action.timeoutMs,
+    onSpawn: options.onSpawn,
+    onStdoutLine: (line) => {
+      stdout.push(line);
+      options.onLine({ stream: 'stdout', line });
+    },
+    onStderrLine: (line) => {
+      stderr.push(line);
+      options.onLine({ stream: 'stderr', line });
+    },
   });
+  return { ...result, stdout, stderr };
 }

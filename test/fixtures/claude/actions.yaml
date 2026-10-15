@@ -1,0 +1,19 @@
+# Registre de test du runner claude (faux claude via AGENTICOS_CLAUDE).
+actions:
+  - id: agent
+    label: Agent de test
+    runner: claude
+    prompt_file: consigne.md
+    model: test-model
+    allowedTools: [Read, Grep]
+    params:
+      - { name: ticket, required: true }
+  - id: simple
+    label: Agent minimal
+    runner: claude
+    prompt: Bonjour.
+  - id: lent
+    label: Agent bloqué
+    runner: claude
+    prompt: Bonjour.
+    timeout: 2s

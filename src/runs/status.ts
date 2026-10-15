@@ -18,9 +18,12 @@ export function exitCodeFor(status: RunStatus): number {
 
 const STATUS_LINE = /^\W*STATUT\s*:\s*(OK|PARTIEL|PANNE|A_VALIDER)\b\s*(?:[—–-]+\s*(.*?))?[\s*_]*$/;
 
-/** Cherche la ligne `STATUT: <verdict> — <cause>` dans les 5 premières lignes non vides. */
-export function parseStatusLine(lines: string[]): { status: Verdict; cause: string | null } | null {
-  const candidates = lines.filter((line) => line.trim() !== '').slice(0, 5);
+/**
+ * Cherche la ligne `STATUT: <verdict> — <cause>` dans les premières lignes non vides :
+ * 5 pour un script (ADR-0009), 1 pour un agent (R13).
+ */
+export function parseStatusLine(lines: string[], maxLines = 5): { status: Verdict; cause: string | null } | null {
+  const candidates = lines.filter((line) => line.trim() !== '').slice(0, maxLines);
   for (const line of candidates) {
     const match = STATUS_LINE.exec(line);
     if (match) return { status: match[1] as Verdict, cause: match[2] ? match[2] : null };

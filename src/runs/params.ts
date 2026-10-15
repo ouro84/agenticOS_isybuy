@@ -1,5 +1,6 @@
 // Paramètres d'un run : validation contre la déclaration de l'action, puis substitution.
 
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Action } from '../registry/schema.ts';
 import { PLACEHOLDER_PATTERN } from '../registry/schema.ts';
@@ -39,9 +40,15 @@ export function substitute(text: string, values: ParamValues): string {
   return text.replace(PLACEHOLDER_PATTERN, (_, name: string) => values[name] ?? '');
 }
 
-/** Instantané de l'action tel qu'il sera exécuté : arguments et consigne en ligne déjà substitués. */
+/**
+ * Instantané de l'action tel qu'il sera exécuté : arguments et consigne substitués.
+ * Une consigne en prompt_file est lue ici, au lancement : le worker n'ouvre plus le fichier.
+ */
 export function snapshotAction(action: Action, values: ParamValues): Action {
   if (action.runner === 'script') return { ...action, args: action.args.map((arg) => substitute(arg, values)) };
-  if (action.runner === 'claude' && action.prompt !== undefined) return { ...action, prompt: substitute(action.prompt, values) };
+  if (action.runner === 'claude') {
+    const template = action.prompt ?? readFileSync(action.promptFile!, 'utf8');
+    return { ...action, prompt: substitute(template, values) };
+  }
   return { ...action };
 }
