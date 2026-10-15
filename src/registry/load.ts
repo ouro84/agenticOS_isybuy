@@ -16,6 +16,7 @@ import {
 import type {
   Action,
   ActionParam,
+  LegacyJournal,
   ParamType,
   Registry,
   RegistryIssue,
@@ -37,6 +38,7 @@ const PARAM_KEYS = new Set(['name', 'type', 'required', 'default']);
 
 interface Context {
   actions: Action[];
+  legacyJournals: LegacyJournal[];
   errors: RegistryIssue[];
   warnings: RegistryIssue[];
   /** Première déclaration de chaque id, pour signaler les doublons. */
@@ -45,9 +47,9 @@ interface Context {
 
 /** Charge le registre à partir du fichier racine. */
 export function loadRegistry(rootFile: string): Registry {
-  const ctx: Context = { actions: [], errors: [], warnings: [], declared: new Map() };
+  const ctx: Context = { actions: [], legacyJournals: [], errors: [], warnings: [], declared: new Map() };
   loadManifest(path.resolve(rootFile), [], ctx);
-  return { actions: ctx.actions, errors: ctx.errors, warnings: ctx.warnings };
+  return { actions: ctx.actions, legacyJournals: ctx.legacyJournals, errors: ctx.errors, warnings: ctx.warnings };
 }
 
 function identity(file: string): string {

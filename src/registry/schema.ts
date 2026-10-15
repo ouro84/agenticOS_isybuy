@@ -58,8 +58,25 @@ export interface RegistryIssue extends SourceLocation {
   message: string;
 }
 
+/** Journal d'exécution hérité d'un fournisseur, lu en lecture seule pendant la transition (R17, ADR-0001). */
+export const LEGACY_JOURNAL_FORMATS = ['agentpo-execution-log'] as const;
+export type LegacyJournalFormat = (typeof LEGACY_JOURNAL_FORMATS)[number];
+
+export interface LegacyJournal {
+  provider: string;
+  /** Chemin résolu du journal. */
+  file: string;
+  format: LegacyJournalFormat;
+  /** Nom de routine dans le journal → id d'action du registre. */
+  actions: Record<string, string>;
+  /** État brut du journal → statut ADR-0005. */
+  statuses: Record<string, string>;
+  source: SourceLocation;
+}
+
 export interface Registry {
   actions: Action[];
+  legacyJournals: LegacyJournal[];
   errors: RegistryIssue[];
   warnings: RegistryIssue[];
 }

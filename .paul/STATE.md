@@ -11,15 +11,15 @@ about: "agenticOS_isybuy"
 See: .paul/PROJECT.md (updated 2026-10-13)
 
 **Core value:** Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
-**Current focus:** V1 — Phase 2 (M1 Voir) à planifier
+**Current focus:** V1 — Phase 2 (M1 Voir), plan 02-01 en audit
 
 ## Current Position
 
 Milestone: V1 (v1.0.0)
 Phase: 2 of 6 (M1 — Voir)
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-10-15 — Phase 1 (M0) complete, transitioned to Phase 2
+Plan: 02-01 créé, en attente d'audit
+Status: PLAN created, ready for AUDIT then APPLY
+Last activity: 2026-10-15 08:50 — grilling architecture M1, ADR-0010, plan 02-01 créé
 
 Progress:
 - Milestone: [██░░░░░░░░] 17%
@@ -30,7 +30,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ○        ○        ○     [Ready for next PLAN]
+  ✓        ○        ○     [Plan 02-01 créé, audit à faire]
 ```
 
 ## Accumulated Context
@@ -45,6 +45,10 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | Instantané d'action dans meta.json, exécuté tel quel | Phase 1 | Le serveur M1 lit l'action depuis le run, pas depuis le registre |
 | Transcript claude = événements stream-json horodatés | Phase 1 | Base du suivi en direct SSE (M1, R28) |
 | Enterprise plan audit à chaque plan | Init | `/paul:audit` entre PLAN et APPLY |
+| ADR-0010 : un seul écrivain par fichier (`meta.json` au worker, `marks.json` au serveur), orphelins au boot, schemaVersion | Phase 2 grilling | Serveur sans écriture sur meta.json ; M2 Stop par `stop.request` ; M5 `notifiedAt` |
+| Brief : action `brief-etat` (claude -p + ArtifactData, spike OK 0,15 $) ; carte depuis l'action cloud-trigger (`url`, `schedule`) | Phase 2 grilling | Aucune constante brief dans le code ; 02-04 |
+| Journal AgentPO : adaptateur de transition, config `legacy_journal` en données (actions.yaml racine faute d'écrire AgentPO), dédoublonnage par chevauchement | Phase 2 grilling | Proposition à appliquer côté AgentPO ; retrait en M5 |
+| Markdown par react-markdown + remark-gfm, jamais de HTML brut ; garde Host/Origin dès M1 | Phase 2 grilling | Protège « Autoriser et continuer » (M3) contre un CR piégé |
 
 ### Deferred Issues
 
@@ -70,11 +74,11 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-10-15
-Stopped at: Phase 1 (M0) complete, ready to plan Phase 2 (M1)
-Next action: /paul:plan pour la phase 2 (M1 — Voir)
-Resume file: .paul/ROADMAP.md
-Session issue: #13 fermée (session du 13 au 15 octobre) ; nouvelle issue à créer en début de prochaine session (M1)
+Last session: 2026-10-15 (session autonome, issue #14)
+Stopped at: Plan 02-01 créé
+Next action: /paul:audit .paul/phases/02-voir/02-01-PLAN.md puis /paul:apply
+Resume file: .paul/phases/02-voir/02-01-PLAN.md
+Session issue: #14 (In progress)
 
 ---
 *STATE.md — Updated after every significant action*

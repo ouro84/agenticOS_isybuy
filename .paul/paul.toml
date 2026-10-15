@@ -17,11 +17,13 @@ phases = 6
 [phase]
 number = 2
 name = "M1 — Voir"
-status = "not_started"
+status = "in_progress"
 plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "02-01"
+plan_path = "phases/02-voir/02-01-PLAN.md"
 
 [satellite]
 groom = true
@@ -29,4 +31,4 @@ groom = true
 [stats]
 total_plans = 3
 total_phases = 6
-last_activity = "2026-10-15T08:00:00+02:00"
+last_activity = "2026-10-15T08:50:00+02:00"

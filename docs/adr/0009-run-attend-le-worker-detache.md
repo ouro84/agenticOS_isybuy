@@ -1,6 +1,6 @@
 # ADR-0009 — `agenticos run` attend son worker détaché par défaut
 
-Statut : Acceptée · 13 octobre 2026
+Statut : Acceptée · 13 octobre 2026 · Précisée par ADR-0010 (orphelins au redémarrage, pid écrit par le seul worker)
 
 Précise ADR-0002 et ADR-0005 sans les remplacer.
 

@@ -21,7 +21,7 @@ Phases: 1 of 6 complete
 | Phase | Name | Plans | Status | Completed |
 |-------|------|-------|--------|-----------|
 | 1 | M0 — Socle d'exécution | 3/3 | ✅ Complete | 2026-10-15 |
-| 2 | M1 — Voir | TBD | Not started | - |
+| 2 | M1 — Voir | 0/4 | In progress | - |
 | 3 | M2 — Lancer | TBD | Not started | - |
 | 4 | M3 — Décider | TBD | Not started | - |
 | 5 | M4 — Donner envie | TBD | Not started | - |
@@ -61,7 +61,13 @@ Phases: 1 of 6 complete
 - Run en direct par SSE (R28)
 - Démarrage du serveur à l'ouverture de session
 
-**Exit:** tous les runs AgentPO depuis le 30 septembre 2026 et le dernier brief sont consultables dans le dashboard.
+**Exit:** tous les runs AgentPO depuis le 30 septembre 2026 et le dernier brief sont consultables dans le dashboard (le brief : accessible en un clic, état affiché si l'OS sait le lire — grilling du 15 octobre).
+
+**Plans** (tranches verticales, grilling `02-grilling-architecture-m1.md`) :
+- [ ] 02-01: `agenticos serve`, index par `stat` + orphelins au boot + ADR-0010, adaptateur journal AgentPO dédoublonné, dashboard historique + détail de CR sur jetons
+- [ ] 02-02: boîte CR, marques de lecture (`marks.json`, `state/legacy-marks.json`), recherche et filtres
+- [ ] 02-03: run en direct : flux SSE unique `/api/events`, offsets d'octets, projection en étapes
+- [ ] 02-04: brief (action `brief-etat` via ArtifactData), tâche planifiée de démarrage (install/uninstall idempotent, survie des workers), endurance OneDrive, critère de sortie
 
 ### Phase 3: M2 — Lancer
 

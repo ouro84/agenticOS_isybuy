@@ -1,6 +1,6 @@
 # ADR-0003 — Les fichiers sont la source de vérité, sans base de données
 
-Statut : Acceptée · 8 octobre 2026
+Statut : Acceptée · 8 octobre 2026 · Précisée par ADR-0010 (état lu / non lu dans `marks.json`, un seul écrivain par fichier)
 
 ## Contexte
 
