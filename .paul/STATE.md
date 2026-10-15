@@ -11,26 +11,26 @@ about: "agenticOS_isybuy"
 See: .paul/PROJECT.md (updated 2026-10-13)
 
 **Core value:** Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
-**Current focus:** V1 — Phase 2 (M1 Voir), 02-01 et 02-02 unifiés, 02-03 en APPLY
+**Current focus:** V1 — Phase 2 (M1 Voir) terminée ; Phase 3 (M2 Lancer) à planifier
 
 ## Current Position
 
 Milestone: V1 (v1.0.0)
-Phase: 2 of 6 (M1 — Voir)
-Plan: 02-02 complete ; 02-03 et 02-04 créés et audités
-Status: APPLY 02-03 en cours
-Last activity: 2026-10-15 10:00 — 02-02 unifié (boîte CR, marques, recherche), 222 tests
+Phase: 2 of 6 (M1 — Voir) — Complete ; Phase 3 (M2 — Lancer) à planifier
+Plan: 02-04 complete (4/4)
+Status: Ready to plan Phase 3
+Last activity: 2026-10-15 10:50 — 02-03 et 02-04 unifiés, critère de sortie M1 atteint, 335 tests
 
 Progress:
-- Milestone: [████░░░░░░] 33%
-- Phase 2: [█████░░░░░] 50%
+- Milestone: [███░░░░░░░] 33%
+- Phase 2: [██████████] 100%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [02-02 fermé ; 02-03 en APPLY]
+  ✓        ✓        ✓     [Phase 2 fermée ; prochain PLAN = 03-01 (M2)]
 ```
 
 ## Accumulated Context
@@ -53,6 +53,10 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | Entrée héritée sans rapport lisible : 200 + `reportError`, jamais 404 ; pré-filtre d'id minimal, sécurité par résolution dans l'index | 02-01 revue | Tout id listé se résout |
 | Marge de la règle du boot : 30 s ; index démarré après `listening` | 02-01 revue | NTP, second serve inoffensif |
 | `A_VALIDER` lu sort de la boîte en M1 ; M3 ajoutera l'état « décidé » comme critère de boîte (readAt reste une marque de lecture pure) | 02-02 audit | À implémenter en M3 |
+| Un seul flux SSE par onglet ; lecteur démarré après le dernier `\n` ; `steps` seulement avec étapes ; masquage des secrets borné (ReDoS) | 02-03 | M2 : 3 runs parallèles sans nouvelle connexion |
+| Tâche `\AgenticOS\serveur` : powershell caché → node ; `serve` s'arrête quand son parent (`AGENTICOS_PARENT_PID`) disparaît ; survie des workers détachés prouvée | 02-04 | M2 peut lancer le CLI par spawn non détaché ; redémarrer la tâche après chaque livraison |
+| ADR-0005 précisée : verdict = état observé pour une action qui rapporte un état (`brief-etat`) | 02-04 | Un brief failed donne PANNE « brief : … » |
+| Audits enterprise 02-03 (13 / 12 / 7) et 02-04 (11 / 13 / 9), verdicts conditionnellement acceptables | Phase 2 | Plans renforcés |
 
 ### Deferred Issues
 
@@ -69,14 +73,22 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | Fenêtre worker entre `isFinal(readMeta())` et `updateMeta` (ms) ; `JournalCache` : DEBUT ouvert reste EN_COURS > 24 h si journal figé ; tick 2 s relit les dossiers en échec permanent | 02-01 revue | S | M2 (Stop) / 02-02 |
 | `isInside`, `messageOf`, `FileStat` dupliqués (app.ts, index.ts, outputs.ts, agentpo-journal.ts) | 02-01 revue | S | Prochain plan qui touche ces fichiers |
 | Démarrage rapide Windows : si `os.uptime()` ne repart pas de zéro après un arrêt, la règle du boot d'ADR-0010 ne couvre que les redémarrages (vérifié OK le 15 octobre) | 02-01 audit | S | ADR si un run reste EN_COURS après un arrêt |
-| `node_modules` : 101 Mo dans OneDrive (React, Vite) | 02-01 | S | 02-04 : épinglage `attrib +P` |
+| `node_modules` : 101 Mo dans OneDrive (React, Vite), épinglé par `attrib +P` le 15 octobre | 02-01 | S | Réglé en 02-04 ; une politique OneDrive peut le défaire |
+| Lecture seule structurelle de `ArtifactData` (`--allowedTools` autorise aussi set/update/delete) | 02-04 audit | M | Avant que M5 planifie `brief-etat` |
+| Branches PARTIEL / PANNE / running de la consigne `brief-etat` non exercées ; horaire du brief en trois copies | 02-04 | S | Premier brief en échec, ou M5 |
+| RestartCount de la tâche n'a pas relancé le serveur après un kill (LastTaskResult 0xFFFFFFFF) | 02-04 | S | M5 (supervision) |
+| Conflit de port 4680 entre `.claude/launch.json` et la tâche : Stop/Start-ScheduledTask pour développer | 02-04 | S | Doc dans Install-StartupTask.ps1 |
+| `watch` SSE ignore un run suivi dans les ~150 ms de son lancement ; rescan 60 s recharge toutes les listes ; `Grep` résumé par son dossier | 02-03 | S | M2 (lancement depuis le dashboard) |
+| Tests fragiles sous charge : `run-cli` AC-3 (timeout) et `index` « 20 appends espacés » | 02-02, 02-03 | S | Si récidive, assouplir les délais |
+| `isInside`, `messageOf`, `readAt` dupliqués ; `endOfLastLine` duplique `tail.readAt` ; `InboxProvider` recopie `useLiveQuery` | 02-01 à 02-03 revues | S | Prochain plan qui touche ces fichiers |
+| Déclencheur d'ouverture de session de `\AgenticOS\serveur` : preuve réelle à la prochaine ouverture de session (UAT Arnaud) | 02-04 | S | Prochaine session |
 | Test `run-cli` AC-3 (timeout) fragile sous charge : timeout de la fixture `long` porté de 2 s à 4 s | 02-02 | S | Surveiller ; si récidive, attendre les pids avant de mesurer |
 | `GET /api/runs` et `/api/health` réconcilient l'index de recherche à chaque appel (stat par rapport) | 02-02 revue | S | Au-delà de quelques centaines de CR, mettre en cache par époque |
 | Détail d'une entrée héritée masquée → 404 ; `setMarks` émet `updated` même sans changement ; rapports hérités absents → bruit `search:<id>` | 02-02 revue | S | 02-03 / M5 |
 
 ### Git State
 
-Last commit: voir `git log` (02-01 commité en fin de plan)
+Last commit: voir `git log` (M1 : f1a88f5, 9643c4d, 16da358, f39cd6b, puis le commit 02-04)
 Branch: main
 Feature branches merged: none
 
@@ -87,9 +99,9 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-10-15 (session autonome, issue #14)
-Stopped at: 02-02 unifié ; 02-03 (SSE) en APPLY, tâche 1 livrée ; 02-04 audité
-Next action: terminer /paul:apply .paul/phases/02-voir/02-03-PLAN.md (tâches 2 et 3), puis 02-04
-Resume file: .paul/phases/02-voir/02-02-SUMMARY.md
+Stopped at: Phase 2 (M1 — Voir) fermée, critère de sortie atteint, tâche planifiée installée et serveur en marche
+Next action: /paul:plan pour la phase 3 (M2 — Lancer) ; avant : UAT d'Arnaud (ouverture de session → dashboard), relire les grillings et propositions de .paul/phases/02-voir/
+Resume file: .paul/phases/02-voir/02-04-SUMMARY.md
 Session issue: #14 (In progress)
 
 ---

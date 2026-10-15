@@ -241,3 +241,96 @@ describe('legacy_journal', () => {
     assert.equal(registry.legacyJournals[0].statuses['A-COMPLETER'], 'PARTIEL');
   });
 });
+
+describe('champs url, schedule et state_of', () => {
+  const issueAt = (issues: RegistryIssue[], field: string, line: number) =>
+    issues.find((issue) => issue.field === field && issue.line === line);
+
+  it('url : http(s) sans identifiants, sinon erreur de champ avec la ligne', () => {
+    const registry = loadRegistry(fixture('champs', 'url.yaml'));
+    assert.deepEqual(registry.actions.map((action) => action.id), ['url-ok']);
+    assert.equal(registry.actions[0].url, 'https://example.com/page?x=1');
+    assert.ok(issueAt(registry.errors, 'url', 12)?.message.includes('ftp:'));
+    assert.ok(issueAt(registry.errors, 'url', 17)?.message.includes('identifiants'));
+    assert.ok(!registry.errors.some((issue) => issue.message.includes('secret')), 'le mot de passe ne figure pas dans le message');
+    assert.ok(issueAt(registry.errors, 'url', 22)?.message.includes('illisible'));
+    assert.ok(issueAt(registry.errors, 'url', 27)?.message.includes('javascript:'));
+    assert.equal(registry.errors.length, 4);
+  });
+
+  it('schedule : une ligne, 120 caractères au plus', () => {
+    const registry = loadRegistry(fixture('champs', 'schedule.yaml'));
+    assert.deepEqual(registry.actions.map((action) => action.id), ['schedule-ok', 'schedule-limite']);
+    assert.equal(registry.actions[0].schedule, 'lun, mer, ven 6h52 (cloud, heure de Paris)');
+    assert.equal(registry.actions[1].schedule?.length, 120);
+    assert.ok(issueAt(registry.errors, 'schedule', 12)?.message.includes('une seule ligne'));
+    assert.ok(issueAt(registry.errors, 'schedule', 19)?.message.includes('120'));
+    assert.equal(registry.errors.length, 2);
+  });
+
+  it('state_of : cible absente, non cloud-trigger, auto-référence et cible partagée donnent un avertissement avec ligne', () => {
+    const registry = loadRegistry(fixture('champs', 'state-of.yaml'));
+    const byId = (id: string) => registry.actions.find((action) => action.id === id);
+    assert.equal(byId('lecteur-ok')?.stateOf, 'cible-seule');
+    assert.ok(issueAt(registry.warnings, 'state_of', 20)?.message.includes('fantome'));
+    assert.ok(issueAt(registry.warnings, 'state_of', 25)?.message.includes('cloud-trigger'));
+    assert.ok(issueAt(registry.warnings, 'state_of', 34)?.message.includes('elle-même'));
+    assert.ok(issueAt(registry.warnings, 'state_of', 44)?.message.includes('plusieurs actions'));
+    assert.equal(issueAt(registry.warnings, 'state_of', 11), undefined, "un seul lecteur d'une cible : rien à signaler");
+    assert.equal(issueAt(registry.warnings, 'state_of', 39), undefined, "le premier lecteur n'est pas signalé seul");
+    assert.equal(registry.warnings.length, 4);
+    // Un id invalide est une erreur de champ : l'action n'est pas chargée.
+    assert.ok(issueAt(registry.errors, 'state_of', 49));
+    assert.equal(byId('lecteur-invalide'), undefined);
+    assert.equal(registry.errors.length, 1);
+  });
+
+  it("state_of résolu entre manifestes : la cible peut venir d'un autre fichier", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-stateof-'));
+    writeFileSync(path.join(dir, 'cible.yaml'), 'actions:\n  - id: cible\n    label: C\n    runner: cloud-trigger\n    trigger_id: t\n', 'utf8');
+    writeFileSync(path.join(dir, 'actions.yaml'), 'include: [cible.yaml]\nactions:\n  - id: lecteur\n    label: L\n    runner: claude\n    prompt: x\n    state_of: cible\n', 'utf8');
+    const registry = loadRegistry(path.join(dir, 'actions.yaml'));
+    assert.deepEqual(registry.errors, []);
+    assert.deepEqual(registry.warnings, []);
+  });
+
+  it('les trois champs sont connus : aucun avertissement « champ inconnu »', () => {
+    for (const name of ['url.yaml', 'schedule.yaml', 'state-of.yaml']) {
+      const registry = loadRegistry(fixture('champs', name));
+      assert.ok(!registry.warnings.some((issue) => issue.message.includes('champ inconnu')), name);
+    }
+  });
+});
+
+describe('variable réservée {{now}}', () => {
+  it('{{now}} est accepté sans paramètre déclaré, une autre variable inconnue reste refusée', () => {
+    const registry = loadRegistry(fixture('champs', 'now.yaml'));
+    assert.deepEqual(registry.actions.map((action) => action.id), ['now-libre', 'now-argument']);
+    const unknown = errorFor(registry.errors, 'prompt', '{{autre}}');
+    assert.equal(unknown.line, 22);
+  });
+
+  it('un paramètre nommé now est refusé : nom réservé', () => {
+    const registry = loadRegistry(fixture('champs', 'now.yaml'));
+    const issue = errorFor(registry.errors, 'params.name', 'nom réservé');
+    assert.equal(issue.line, 17);
+    assert.equal(registry.errors.length, 2);
+  });
+});
+
+describe('manifeste brief-matinal', () => {
+  it("se charge seul sans erreur ni avertissement, avec la lecture d'état en lecture seule", () => {
+    const registry = loadRegistry(path.join(import.meta.dirname, '..', 'providers', 'brief-matinal', 'actions.yaml'));
+    assert.deepEqual(registry.errors, []);
+    assert.deepEqual(registry.warnings, []);
+    const cloud = registry.actions.find((action) => action.id === 'brief-matinal');
+    assert.equal(cloud?.runner, 'cloud-trigger');
+    assert.ok(cloud?.url?.startsWith('https://'));
+    assert.ok(cloud?.schedule);
+    const etat = registry.actions.find((action) => action.id === 'brief-etat');
+    assert.equal(etat?.stateOf, 'brief-matinal');
+    assert.deepEqual(etat?.allowedTools, ['ArtifactData']);
+    assert.equal(etat?.model, 'haiku');
+    assert.equal(etat?.timeoutMs, 120_000);
+  });
+});

@@ -4,6 +4,7 @@
 
 include:
   - ../AgentPO/.agenticos/actions.yaml
+  - providers/brief-matinal/actions.yaml
 
 actions: []
 

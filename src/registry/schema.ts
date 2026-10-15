@@ -30,6 +30,12 @@ interface ActionBase {
   outputs: string[];
   model?: string;
   gainMinutes?: number;
+  /** Lien d'ouverture de la ressource suivie (http ou https, sans identifiants). */
+  url?: string;
+  /** Horaire déclaré, texte libre sur une ligne : affiché, jamais interprété. */
+  schedule?: string;
+  /** Id de l'action cloud-trigger dont cette action lit l'état. */
+  stateOf?: string;
   source: SourceLocation;
 }
 
@@ -84,3 +90,7 @@ export interface Registry {
 export const ID_PATTERN = /^[a-z0-9-]+$/;
 export const PARAM_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const PLACEHOLDER_PATTERN = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
+
+/** Variables fournies par AgenticOS à la substitution : refusées comme noms de paramètres. */
+export const RESERVED_PARAMS = ['now'] as const;
+export const MAX_SCHEDULE_LENGTH = 120;

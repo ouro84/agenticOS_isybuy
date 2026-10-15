@@ -1,0 +1,22 @@
+provider: champs
+actions:
+  - id: now-libre
+    label: Utilise la variable réservée
+    runner: claude
+    prompt: "Nous sommes le {{now}}."
+  - id: now-argument
+    label: Variable réservée dans un argument
+    runner: script
+    command: ../valid/sub/run.ps1
+    args: ["-Quand", "{{now}}"]
+  - id: now-parametre
+    label: Paramètre au nom réservé
+    runner: claude
+    prompt: "x"
+    params:
+      - name: now
+        type: string
+  - id: now-inconnu
+    label: Variable non réservée
+    runner: claude
+    prompt: "{{autre}}"

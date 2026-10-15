@@ -1,0 +1,24 @@
+provider: champs
+actions:
+  - id: schedule-ok
+    label: Horaire valide
+    runner: cloud-trigger
+    trigger_id: trig_1
+    schedule: "lun, mer, ven 6h52 (cloud, heure de Paris)"
+  - id: schedule-multiligne
+    label: Horaire sur deux lignes
+    runner: cloud-trigger
+    trigger_id: trig_2
+    schedule: |
+      lun 6h52
+      mer 6h52
+  - id: schedule-trop-long
+    label: Horaire trop long
+    runner: cloud-trigger
+    trigger_id: trig_3
+    schedule: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  - id: schedule-limite
+    label: Horaire de 120 caractères
+    runner: cloud-trigger
+    trigger_id: trig_4
+    schedule: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"

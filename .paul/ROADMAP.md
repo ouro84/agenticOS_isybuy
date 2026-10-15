@@ -14,14 +14,14 @@ Du socle d'exécution sans interface (M0) jusqu'à la bascule complète des rout
 
 **V1** (v1.0.0)
 Status: In progress
-Phases: 1 of 6 complete
+Phases: 2 of 6 complete
 
 ## Phases
 
 | Phase | Name | Plans | Status | Completed |
 |-------|------|-------|--------|-----------|
 | 1 | M0 — Socle d'exécution | 3/3 | ✅ Complete | 2026-10-15 |
-| 2 | M1 — Voir | 2/4 | In progress | - |
+| 2 | M1 — Voir | 4/4 | ✅ Complete | 2026-10-15 |
 | 3 | M2 — Lancer | TBD | Not started | - |
 | 4 | M3 — Décider | TBD | Not started | - |
 | 5 | M4 — Donner envie | TBD | Not started | - |
@@ -66,8 +66,8 @@ Phases: 1 of 6 complete
 **Plans** (tranches verticales, grilling `02-grilling-architecture-m1.md`) :
 - [x] 02-01: `agenticos serve`, index par `stat` + orphelins au boot + ADR-0010, adaptateur journal AgentPO dédoublonné, dashboard historique + détail de CR sur jetons
 - [x] 02-02: boîte CR, marques de lecture (`marks.json`, `state/legacy-marks.json`), recherche et filtres
-- [ ] 02-03: run en direct : flux SSE unique `/api/events`, offsets d'octets, projection en étapes
-- [ ] 02-04: brief (action `brief-etat` via ArtifactData), tâche planifiée de démarrage (install/uninstall idempotent, survie des workers), endurance OneDrive, critère de sortie
+- [x] 02-03: run en direct : flux SSE unique `/api/events`, offsets d'octets, projection en étapes
+- [x] 02-04: brief (action `brief-etat` via ArtifactData), tâche planifiée de démarrage (install/uninstall idempotent, survie des workers), endurance OneDrive, critère de sortie
 
 ### Phase 3: M2 — Lancer
 

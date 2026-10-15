@@ -1,0 +1,27 @@
+provider: champs
+actions:
+  - id: url-ok
+    label: Adresse valide
+    runner: cloud-trigger
+    trigger_id: trig_1
+    url: https://example.com/page?x=1
+  - id: url-ftp
+    label: Protocole refusé
+    runner: cloud-trigger
+    trigger_id: trig_2
+    url: ftp://example.com/page
+  - id: url-identifiants
+    label: Identifiants refusés
+    runner: cloud-trigger
+    trigger_id: trig_3
+    url: https://user:secret@example.com/
+  - id: url-illisible
+    label: Adresse illisible
+    runner: cloud-trigger
+    trigger_id: trig_4
+    url: pas une adresse
+  - id: url-javascript
+    label: Schéma javascript refusé
+    runner: cloud-trigger
+    trigger_id: trig_5
+    url: "javascript:alert(1)"

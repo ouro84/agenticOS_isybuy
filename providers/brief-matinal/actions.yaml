@@ -1,0 +1,22 @@
+# Manifeste du fournisseur brief-matinal (ADR-0001) : le brief tourne dans le cloud, AgenticOS en lit l'état.
+provider: brief-matinal
+
+actions:
+  - id: brief-matinal
+    label: Brief matinal d'Arnaud
+    runner: cloud-trigger
+    trigger_id: trig_01ELiYZD5vrUU8f998nN5pcR
+    url: https://claude.ai/artifact/8s67ApPXszeREDjdRAuTEx
+    # L'horaire opérant vit dans la table « dernier passage attendu » de consignes/brief-etat.md
+    # et dans le skill brief-matinal-arnaud : ce texte n'est qu'un affichage. Les trois se modifient ensemble.
+    schedule: "lun, mer, ven 6h52 (cloud, heure de Paris)"
+
+  # Lit meta/state de la page du brief et en dérive un verdict (un seul ArtifactData get, aucune écriture).
+  - id: brief-etat
+    label: État du brief matinal
+    runner: claude
+    model: haiku
+    allowedTools: [ArtifactData]
+    timeout: 2m
+    prompt_file: consignes/brief-etat.md
+    state_of: brief-matinal

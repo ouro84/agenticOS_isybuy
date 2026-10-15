@@ -24,3 +24,4 @@ AgentPO a déjà un contrat qui fonctionne : la consigne commune `_statut.md` im
 - Le préambule d'AgentPO (`scripts\consignes\_statut.md`) est remplacé par celui de l'OS lors de la bascule (roadmap M5).
 - Le runner `script` produit un CR à partir de sa sortie standard et de son code de sortie ; un script peut aussi écrire une ligne `STATUT:` en tête.
 - Ajouter un verdict passe par une nouvelle ADR, car il touche les agents de tous les fournisseurs.
+- Précision du 15 octobre 2026 (M1, action `brief-etat`) : une action dont le travail est de rapporter l'état d'un autre système porte en verdict l'état observé, pas le travail de lecture. `PANNE` signifie alors que le système observé est en panne ; la cause distingue les deux cas (« brief : … » contre « lecture : … »). Sans cela, le dashboard ne verrait jamais un brief en échec.

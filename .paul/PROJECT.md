@@ -22,8 +22,8 @@ Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR e
 |-----------|-------|
 | Type | Application |
 | Version | 0.1.0 |
-| Status | M0 livré : CLI `agenticos` (actions, run, show), runners script et claude ; M1 à planifier |
-| Last Updated | 2026-10-15 |
+| Status | M1 livré : serveur Hono + dashboard (boîte CR, historique, recherche, run en direct, brief), tâche planifiée de démarrage ; M2 à planifier |
+| Last Updated | 2026-10-15 (après M1) |
 
 ## Requirements
 
@@ -42,6 +42,10 @@ Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR e
 - ✓ R5, R6, R9 : `agenticos run` détaché (attente ou `--detach`), runners `script` et `claude`, consigne par stdin, timeout qui tue l'arbre — Phase 1
 - ✓ R12, R13, R14 : `report.md`, `meta.json`, `transcript.jsonl`, statut sur la ligne `STATUT:`, fichiers produits en liens — Phase 1
 - ✓ Manifeste `AgentPO/.agenticos/actions.yaml` (4 routines) ; critère de sortie M0 atteint sur un vrai `audit-hygiene` — Phase 1
+- ✓ R11, R15, R17 : serveur Hono sur 127.0.0.1:4680, index reconstruit depuis `runs/` (orphelins au boot, ADR-0010), journal AgentPO lu en transition, transcript replié, état du brief par `brief-etat` (ArtifactData) — Phase 2
+- ✓ R26, R31 : boîte CR triée par groupes avec inbox zero, marques de lecture hors `meta.json`, recherche plein texte et filtres dans l'URL — Phase 2
+- ✓ R28 : run en direct par un flux SSE unique par onglet, étapes projetées depuis `transcript.jsonl` — Phase 2
+- ✓ Démarrage du serveur à l'ouverture de session : tâche `\AgenticOS\serveur` (scripts/Install-StartupTask.ps1) ; critère de sortie M1 atteint (20 lignes dont 17 héritées depuis le 30 septembre, brief en un clic) — Phase 2
 
 ### Active (In Progress)
 
@@ -109,14 +113,19 @@ AgentPO est le premier fournisseur ; ses routines tournent aujourd'hui par `Invo
 | Le worker exécute un instantané d'action stocké dans meta.json | Ce qui tourne est ce qui a été validé ; run reconstructible | 2026-10-13 | Active |
 | Args de script et consigne d'agent jamais dans une ligne de commande | Pas d'injection, pas de coupure au saut de ligne | 2026-10-13 | Active |
 | `claude.exe` appelé directement, sans shell ni `claude.cmd` | PATH absent des tâches planifiées, pas de shell | 2026-10-13 | Active |
+| ADR-0010 : un seul écrivain par fichier (`meta.json` au worker, `marks.json` au serveur), orphelins au boot | Pas de perte de mise à jour, redémarrage fiable | 2026-10-15 | Active |
+| Brief = run ordinaire `brief-etat` (claude -p + ArtifactData), carte depuis l'action cloud-trigger (`url`, `schedule`, `state_of`) | Aucun savoir brief dans le code ; état visible dans la boîte | 2026-10-15 | Active |
+| Journal AgentPO : adaptateur de transition, config `legacy_journal` en données, dédoublonnage | ADR-0001 ; proposition à appliquer côté AgentPO | 2026-10-15 | Active (retrait en M5) |
+| Un seul flux SSE par onglet, étapes projetées côté serveur | 6 connexions par origine, pas de contenu client dans le navigateur | 2026-10-15 | Active |
+| ADR-0005 précisée : une action qui rapporte un état porte l'état observé en verdict | Un brief en échec doit se voir | 2026-10-15 | Active |
 
 ## Success Metrics
 
 | Metric | Target | Current | Status |
 |--------|--------|---------|--------|
 | Lancement manuel d'agent | 2 semaines sans PowerShell pour lancer un agent | - | Not started |
-| Retrouver un CR | Tout CR des 30 derniers jours en < 10 s | - | Not started |
-| Voir les échecs | Tout run hors OK signalé (badge + toast) dans la minute | - | Not started |
+| Retrouver un CR | Tout CR des 30 derniers jours en < 10 s | Recherche + filtres livrés (M1) | À mesurer à l'usage |
+| Voir les échecs | Tout run hors OK signalé (badge + toast) dans la minute | Badge + boîte CR (M1) ; toast en M5 | En cours |
 | Décider vite | Une proposition validée et exécutée sans session Claude Code | - | Not started |
 | Envie de revenir | Dashboard ouvert spontanément chaque jour ouvré | - | Not started |
 

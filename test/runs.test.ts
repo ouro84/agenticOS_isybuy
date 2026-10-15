@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
-import type { ScriptAction } from '../src/registry/schema.ts';
-import { resolveParams, snapshotAction, substitute } from '../src/runs/params.ts';
+import type { ClaudeAction, ScriptAction } from '../src/registry/schema.ts';
+import { formatNow, resolveParams, snapshotAction, substitute } from '../src/runs/params.ts';
 import { exitCodeFor, parseStatusLine } from '../src/runs/status.ts';
 import {
   bootTime, createRun, finishRun, markOrphan, newRunId, normalizeMeta, readMarks, readMeta, runPath, updateMeta,
@@ -67,6 +67,35 @@ describe('paramètres', () => {
     const snapshot = snapshotAction(action, { dossier: piege, mode: 'rapide' });
     assert.deepEqual(snapshot.runner === 'script' && snapshot.args, [piege, '-Mode', 'rapide', '']);
     assert.equal(substitute('{{ a }}-{{b}}', { a: '1' }), '1-');
+  });
+
+  it('{{now}} : instant du lancement figé dans la consigne et les arguments, horloge injectable', () => {
+    const now = new Date(2026, 9, 15, 7, 15, 0); // jeudi 15 octobre 2026, 7h15 locales
+    const offset = -now.getTimezoneOffset();
+    const hh = String(Math.floor(Math.abs(offset) / 60)).padStart(2, '0');
+    const mm = String(Math.abs(offset) % 60).padStart(2, '0');
+    const expected = `2026-10-15T07:15:00${offset < 0 ? '-' : '+'}${hh}:${mm} (jeudi)`;
+    assert.equal(formatNow(now), expected);
+    assert.match(formatNow(new Date(2026, 9, 18, 23, 59, 59)), /^2026-10-18T23:59:59[+-]\d\d:\d\d \(dimanche\)$/);
+
+    const withNow: ScriptAction = { ...action, args: ['{{now}}', '{{mode}}'] };
+    const snapshot = snapshotAction(withNow, { dossier: 'd', mode: 'rapide' }, now);
+    assert.deepEqual(snapshot.runner === 'script' && snapshot.args, [expected, 'rapide']);
+
+    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-now-'));
+    const promptFile = path.join(dir, 'consigne.md');
+    writeFileSync(promptFile, 'Nous sommes le {{now}}.\n', 'utf8');
+    const claudeAction: ClaudeAction = { ...action, runner: 'claude', promptFile, params: [] };
+    const claude = snapshotAction(claudeAction, {}, now);
+    assert.equal(claude.runner === 'claude' && claude.prompt, `Nous sommes le ${expected}.\n`);
+  });
+
+  it("{{now}} par défaut : l'instant courant, sans paramètre fourni", () => {
+    const before = Date.now();
+    const snapshot = snapshotAction({ ...action, args: ['{{now}}'] }, { dossier: 'd' });
+    const arg = snapshot.runner === 'script' ? snapshot.args[0] : '';
+    assert.match(arg, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d \([a-zé]+\)$/);
+    assert.ok(Math.abs(new Date(arg.slice(0, 25)).getTime() - before) < 5000);
   });
 });
 

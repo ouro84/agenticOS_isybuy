@@ -1,0 +1,49 @@
+provider: champs
+actions:
+  - id: cible
+    label: Cible cloud-trigger
+    runner: cloud-trigger
+    trigger_id: trig_1
+  - id: lecteur-ok
+    label: Seul lecteur de cible-seule
+    runner: claude
+    prompt: lire
+    state_of: cible-seule
+  - id: cible-seule
+    label: Cible lue une fois
+    runner: cloud-trigger
+    trigger_id: trig_2
+  - id: lecteur-absent
+    label: Cible absente
+    runner: claude
+    prompt: lire
+    state_of: fantome
+  - id: lecteur-script
+    label: Cible qui n'est pas cloud-trigger
+    runner: claude
+    prompt: lire
+    state_of: cible-script
+  - id: cible-script
+    label: Action script
+    runner: claude
+    prompt: x
+  - id: lecteur-soi
+    label: Auto-référence
+    runner: claude
+    prompt: lire
+    state_of: lecteur-soi
+  - id: lecteur-a
+    label: Premier lecteur de cible
+    runner: claude
+    prompt: lire
+    state_of: cible
+  - id: lecteur-b
+    label: Second lecteur de cible
+    runner: claude
+    prompt: lire
+    state_of: cible
+  - id: lecteur-invalide
+    label: Id invalide
+    runner: claude
+    prompt: lire
+    state_of: Pas_Un_Id

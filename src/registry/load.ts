@@ -10,9 +10,11 @@ import { DEFAULT_TIMEOUT_MS, parseDuration } from './duration.ts';
 import {
   ID_PATTERN,
   LEGACY_JOURNAL_FORMATS,
+  MAX_SCHEDULE_LENGTH,
   PARAM_NAME_PATTERN,
   PARAM_TYPES,
   PLACEHOLDER_PATTERN,
+  RESERVED_PARAMS,
   RUNNERS,
 } from './schema.ts';
 import type {
@@ -30,7 +32,7 @@ const MANIFEST_KEYS = new Set(['provider', 'include', 'actions', 'legacy_journal
 const LEGACY_KEYS = new Set(['provider', 'file', 'format', 'actions', 'statuses']);
 const COMMON_KEYS = [
   'id', 'label', 'runner', 'cwd', 'params', 'timeout',
-  'allowedTools', 'outputs', 'model', 'gain_minutes',
+  'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'state_of',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
   claude: ['prompt', 'prompt_file'],
@@ -48,16 +50,47 @@ interface Context {
   declared: Map<string, SourceLocation>;
   /** Ids d'action cités par un `legacy_journal`, vérifiés une fois tout le registre chargé. */
   legacyRefs: { id: string; at: RegistryIssue }[];
+  /** Cibles de `state_of`, vérifiées une fois tout le registre chargé (la cible peut venir d'un autre manifeste). */
+  stateRefs: { id: string; target: string; at: RegistryIssue }[];
 }
 
 /** Charge le registre à partir du fichier racine. */
 export function loadRegistry(rootFile: string): Registry {
-  const ctx: Context = { actions: [], legacyJournals: [], errors: [], warnings: [], declared: new Map(), legacyRefs: [] };
+  const ctx: Context = { actions: [], legacyJournals: [], errors: [], warnings: [], declared: new Map(), legacyRefs: [], stateRefs: [] };
   loadManifest(path.resolve(rootFile), [], ctx);
   for (const ref of ctx.legacyRefs) {
     if (!ctx.declared.has(ref.id)) ctx.warnings.push({ ...ref.at, message: `action « ${ref.id} » absente du registre` });
   }
+  checkStateRefs(ctx);
   return { actions: ctx.actions, legacyJournals: ctx.legacyJournals, errors: ctx.errors, warnings: ctx.warnings };
+}
+
+/** state_of : la cible doit être une autre action cloud-trigger du registre ; une cible visée deux fois est signalée. */
+function checkStateRefs(ctx: Context): void {
+  const byTarget = new Map<string, { id: string; at: RegistryIssue }[]>();
+  for (const ref of ctx.stateRefs) {
+    if (ref.target === ref.id) {
+      ctx.warnings.push({ ...ref.at, message: `state_of vise l'action elle-même (« ${ref.id} »)` });
+      continue;
+    }
+    const target = ctx.actions.find((action) => action.id === ref.target);
+    if (!target) {
+      ctx.warnings.push({ ...ref.at, message: `state_of : action « ${ref.target} » absente du registre` });
+      continue;
+    }
+    if (target.runner !== 'cloud-trigger') {
+      ctx.warnings.push({ ...ref.at, message: `state_of : « ${ref.target} » n'est pas une action cloud-trigger (runner ${target.runner})` });
+      continue;
+    }
+    byTarget.set(ref.target, [...(byTarget.get(ref.target) ?? []), { id: ref.id, at: ref.at }]);
+  }
+  for (const [target, refs] of byTarget) {
+    if (refs.length < 2) continue;
+    const ids = refs.map((ref) => ref.id).join(', ');
+    for (const ref of refs.slice(1)) {
+      ctx.warnings.push({ ...ref.at, message: `plusieurs actions lisent l'état de « ${target} » (${ids}) : la carte prend le run le plus récent` });
+    }
+  }
 }
 
 function identity(file: string): string {
@@ -366,10 +399,23 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     else fail('gain_minutes', 'doit être un nombre positif', gainNode);
   }
 
+  const url = readUrl(text('url', false), fail, node('url'));
+
+  const schedule = text('schedule', false);
+  if (schedule !== undefined && /[\r\n]/.test(schedule)) fail('schedule', 'doit tenir sur une seule ligne', node('schedule'));
+  else if (schedule !== undefined && schedule.length > MAX_SCHEDULE_LENGTH) {
+    fail('schedule', `${schedule.length} caractères, ${MAX_SCHEDULE_LENGTH} au plus`, node('schedule'));
+  }
+  const scheduleOk = schedule !== undefined && !/[\r\n]/.test(schedule) && schedule.length <= MAX_SCHEDULE_LENGTH;
+
+  const stateOf = text('state_of', false);
+  if (stateOf !== undefined && !ID_PATTERN.test(stateOf)) fail('state_of', 'id d\'action attendu : minuscules, chiffres et tirets seulement', node('state_of'));
+  const stateOfOk = stateOf !== undefined && ID_PATTERN.test(stateOf);
+
   const paramNames = new Set(params.map((param) => param.name));
   const checkPlaceholders = (field: string, content: string, at: unknown) => {
     for (const match of content.matchAll(PLACEHOLDER_PATTERN)) {
-      if (!paramNames.has(match[1])) fail(field, `{{${match[1]}}} ne correspond à aucun paramètre déclaré`, at);
+      if (!paramNames.has(match[1]) && !(RESERVED_PARAMS as readonly string[]).includes(match[1])) fail(field, `{{${match[1]}}} ne correspond à aucun paramètre déclaré`, at);
     }
   };
 
@@ -378,6 +424,9 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     id: id ?? '', label: label ?? '', provider, cwd, params, timeoutMs, allowedTools, outputs,
     ...(model !== undefined && { model }),
     ...(gainMinutes !== undefined && { gainMinutes }),
+    ...(url !== undefined && { url }),
+    ...(scheduleOk && { schedule }),
+    ...(stateOfOk && { stateOf }),
     source: { file, line: start },
   };
 
@@ -424,6 +473,37 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   }
   ctx.declared.set(action.id, action.source);
   ctx.actions.push(action);
+  if (action.stateOf !== undefined) {
+    ctx.stateRefs.push({
+      id: action.id, target: action.stateOf,
+      at: { file, line: lineOf(node('state_of'), start), field: 'state_of', message: '' },
+    });
+  }
+}
+
+/** url : http(s) seulement, sans identifiants (la valeur est affichée et ouverte telle quelle par le dashboard). */
+function readUrl(
+  value: string | undefined,
+  fail: (field: string, message: string, node?: unknown) => void,
+  at: unknown,
+): string | undefined {
+  if (value === undefined) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    fail('url', `adresse illisible « ${value} » (attendu : https://…)`, at);
+    return undefined;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    fail('url', `protocole « ${parsed.protocol} » refusé (http: ou https: seulement)`, at);
+    return undefined;
+  }
+  if (parsed.username !== '' || parsed.password !== '') {
+    fail('url', 'identifiants dans l\'adresse (user:pass@) refusés', at);
+    return undefined;
+  }
+  return value;
 }
 
 function readParams(
@@ -454,6 +534,10 @@ function readParams(
     }
     if (seen.has(name)) {
       fail('params.name', `paramètre « ${name} » déclaré deux fois`, nameNode);
+      continue;
+    }
+    if ((RESERVED_PARAMS as readonly string[]).includes(name)) {
+      fail('params.name', `« ${name} » est un nom réservé (variable {{${name}}} fournie par AgenticOS)`, nameNode);
       continue;
     }
     seen.add(name);

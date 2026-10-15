@@ -35,20 +35,40 @@ export function resolveParams(
   return { values };
 }
 
-/** Remplace chaque {{nom}} par sa valeur ; un paramètre facultatif non fourni devient une chaîne vide. */
-export function substitute(text: string, values: ParamValues): string {
-  return text.replace(PLACEHOLDER_PATTERN, (_, name: string) => values[name] ?? '');
+const WEEKDAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+
+/** Instant au format `2026-10-15T07:15:00+02:00 (jeudi)` : ISO 8601 en heure locale avec décalage, jour en français. */
+export function formatNow(now: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const offset = -now.getTimezoneOffset();
+  const sign = offset < 0 ? '-' : '+';
+  const abs = Math.abs(offset);
+  return (
+    `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}` +
+    `T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}` +
+    `${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)} (${WEEKDAYS[now.getDay()]})`
+  );
+}
+
+/**
+ * Remplace chaque {{nom}} par sa valeur ; un paramètre facultatif non fourni devient une chaîne vide.
+ * `reserved` porte les variables d'AgenticOS (now) : elles passent avant les paramètres, qui ne peuvent pas les porter.
+ */
+export function substitute(text: string, values: ParamValues, reserved: ParamValues = {}): string {
+  return text.replace(PLACEHOLDER_PATTERN, (_, name: string) => reserved[name] ?? values[name] ?? '');
 }
 
 /**
  * Instantané de l'action tel qu'il sera exécuté : arguments et consigne substitués.
  * Une consigne en prompt_file est lue ici, au lancement : le worker n'ouvre plus le fichier.
+ * {{now}} prend l'instant du lancement (`now` injectable pour les tests) et reste figé dans l'instantané.
  */
-export function snapshotAction(action: Action, values: ParamValues): Action {
-  if (action.runner === 'script') return { ...action, args: action.args.map((arg) => substitute(arg, values)) };
+export function snapshotAction(action: Action, values: ParamValues, now: Date = new Date()): Action {
+  const reserved = { now: formatNow(now) };
+  if (action.runner === 'script') return { ...action, args: action.args.map((arg) => substitute(arg, values, reserved)) };
   if (action.runner === 'claude') {
     const template = action.prompt ?? readFileSync(action.promptFile!, 'utf8');
-    return { ...action, prompt: substitute(template, values) };
+    return { ...action, prompt: substitute(template, values, reserved) };
   }
   return { ...action };
 }
