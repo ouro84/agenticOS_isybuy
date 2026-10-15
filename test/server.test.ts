@@ -12,7 +12,7 @@ import { CONTENT_SECURITY_POLICY, createApp } from '../src/server/app.ts';
 import type { IndexReader } from '../src/server/app.ts';
 import { MarksStore } from '../src/server/marks.ts';
 import { SearchIndex } from '../src/server/search.ts';
-import { isDashboardStale, ServeError, startServer } from '../src/server/serve.ts';
+import { isDashboardStale, PARENT_WATCH_MS, ServeError, startServer, untilSignal } from '../src/server/serve.ts';
 import type { ServerHandle } from '../src/server/serve.ts';
 import { copyRunsFixture, runMeta, waitFor } from './fixtures/runs/setup.ts';
 import type { RunsFixture } from './fixtures/runs/setup.ts';
@@ -169,6 +169,26 @@ describe('serveur — local seulement (AC-1)', () => {
 });
 
 describe('serveur — agenticos serve (AC-8)', () => {
+  it('untilSignal s’arrête quand le process parent a disparu, et retire AGENTICOS_PARENT_PID de l’environnement', async () => {
+    const child = spawn(process.execPath, ['-e', 'setTimeout(()=>{},60000)'], { stdio: 'ignore' });
+    const pid = child.pid!;
+    const exited = new Promise((resolve) => child.once('exit', resolve));
+    child.kill();
+    await exited;
+    const server = await startServer({ port: 0, distDir: fixture.site, registryFile: registry });
+    const env: NodeJS.ProcessEnv = { AGENTICOS_PARENT_PID: String(pid) };
+    const started = Date.now();
+    const originalError = console.error;
+    console.error = () => {};
+    try {
+      await untilSignal(server, env);
+    } finally {
+      console.error = originalError;
+    }
+    assert.ok(Date.now() - started < PARENT_WATCH_MS + 3_000, `arrêt en ${Date.now() - started} ms`);
+    assert.equal(env.AGENTICOS_PARENT_PID, undefined);
+  });
+
   it('sort en code 2 sans dist/index.html', () => {
     const empty = mkdtempSync(path.join(tmpdir(), 'agenticos-dist-'));
     const result = spawnSync(process.execPath, [cli, 'serve', '--port', '0', '--registry', registry], {
@@ -862,5 +882,59 @@ describe('recherche et filtres (AC-4)', () => {
     writeFileSync(runFile(id, 'report.md'), '---\nstatut: OK\n---\n\nnouveaumotunique et un peu plus long\n');
     assert.equal((await json('/api/runs?q=ancienmotunique')).total, 0, 'jamais sur l’ancien corps');
     await waitFor(async () => (await json('/api/runs?q=nouveaumotunique')).total === 1, 5_000, 'nouveau corps indexé');
+  });
+});
+
+describe('actions du registre (02-04, AC-1 et AC-3)', () => {
+  const WHITELIST = ['id', 'label', 'params', 'provider', 'runner', 'schedule', 'stateOf', 'stateRun', 'url'];
+  interface Item { id: string; stateRun: { id: string; status: string; cause: string | null; createdAt: string; lastFinal?: { id: string; status: string } } | null; [key: string]: unknown }
+  const actions = async () => (await json('/api/actions')).items as Item[];
+
+  /** Run de l'action lectrice, avec son instantané déclarant `stateOf` vers l'action cloud-trigger. */
+  async function addReaderRun(id: string, patch: Record<string, unknown>): Promise<void> {
+    const base = runMeta(id) as { action: Record<string, unknown> };
+    mkdirSync(path.join(fixture.runs, id));
+    writeFileSync(runFile(id, 'meta.json'), JSON.stringify(runMeta(id, {
+      actionId: 'lecteur', provider: 'Fixture', runner: 'claude',
+      action: { ...base.action, id: 'lecteur', label: 'Lecteur de la page', runner: 'claude', stateOf: 'page-suivie' },
+      ...patch,
+    }), null, 2));
+    await waitFor(async () => (await send(`/api/runs/${id}`)).status === 200, 5_000, `run ${id} indexé`);
+  }
+
+  it('liste exactement les clés de la liste blanche, sans chemin ni consigne', async () => {
+    const reply = await send('/api/actions');
+    assert.equal(reply.status, 200);
+    assert.equal(reply.headers['cache-control'], 'no-store');
+    assert.doesNotMatch(reply.body, /[A-Za-z]:\\/);
+    for (const key of ['cwd', 'prompt', 'promptFile', 'command', 'args', 'triggerId', 'allowedTools', 'model', 'source']) {
+      assert.ok(!reply.body.includes(`"${key}"`), key);
+    }
+    const items = JSON.parse(reply.body).items as Item[];
+    assert.deepEqual(items.map((item) => item.id), ['essai', 'page-suivie', 'lecteur']);
+    for (const item of items) assert.deepEqual(Object.keys(item).sort(), WHITELIST, item.id);
+    const cloud = items.find((item) => item.id === 'page-suivie')!;
+    assert.deepEqual([cloud.runner, cloud.url, cloud.schedule], ['cloud-trigger', 'https://exemple.invalid/page', 'lun 8h']);
+    const reader = items.find((item) => item.id === 'lecteur')!;
+    assert.equal(reader.stateOf, 'page-suivie');
+    assert.deepEqual(reader.params, [{ name: 'sujet', type: 'string', required: false, default: 'x' }]);
+    assert.equal(reader.stateRun, null, 'seul un cloud-trigger porte un stateRun');
+  });
+
+  it('stateRun : null sans run, puis dernier run de la lecture, puis lastFinal quand il est EN_COURS', async () => {
+    assert.equal((await actions()).find((item) => item.id === 'page-suivie')!.stateRun, null);
+
+    const first = '20261015-070000-lecteur-aaaa';
+    await addReaderRun(first, { status: 'PARTIEL', cause: 'brief : en cours', createdAt: '2026-10-15T07:00:00.000Z', startedAt: '2026-10-15T07:00:00.000Z', endedAt: '2026-10-15T07:00:09.000Z', durationMs: 9000 });
+    const done = (await actions()).find((item) => item.id === 'page-suivie')!.stateRun;
+    assert.deepEqual(done, { id: first, status: 'PARTIEL', cause: 'brief : en cours', createdAt: '2026-10-15T07:00:00.000Z' });
+
+    const second = '20261015-073000-lecteur-bbbb';
+    await addReaderRun(second, { status: 'EN_COURS', createdAt: '2026-10-15T07:30:00.000Z', startedAt: '2026-10-15T07:30:00.000Z' });
+    const running = (await actions()).find((item) => item.id === 'page-suivie')!.stateRun!;
+    assert.equal(running.id, second);
+    assert.equal(running.status, 'EN_COURS');
+    assert.equal(running.lastFinal?.id, first);
+    assert.equal(running.lastFinal?.status, 'PARTIEL');
   });
 });

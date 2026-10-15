@@ -116,8 +116,8 @@ export function HistoryView() {
           title="Le serveur AgenticOS ne répond pas."
           detail={
             shown
-              ? 'La liste affichée peut être périmée. Nouvelle tentative toutes les 5 s.'
-              : 'Nouvelle tentative toutes les 5 s. Vérifie que « agenticos serve » tourne.'
+              ? 'La liste affichée peut être périmée. Nouvelle tentative toutes les 10 s.'
+              : 'Nouvelle tentative toutes les 10 s. Vérifie que « agenticos serve » tourne.'
           }
         />
       ) : null}

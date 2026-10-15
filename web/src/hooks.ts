@@ -1,11 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, fetchRun, fetchRuns, markRead, markUnread } from './api.ts';
-import type { RunDetail, RunFilters, RunsResponse } from './api.ts';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ApiError, fetchActions, fetchRun, fetchRuns, markRead, markUnread } from './api.ts';
+import type { ActionSummary, RunDetail, RunFilters, RunsResponse } from './api.ts';
+import { getLinkState, subscribe, subscribeLinkState, throttle } from './events.ts';
+import type { BusEvent, LinkState } from './events.ts';
 import { useInbox } from './inbox.tsx';
 
-export const REFRESH_MS = 5000;
 /** Durée d'affichage d'un CR avant qu'il soit marqué lu. */
 export const MARK_DELAY_MS = 1500;
+/** Plafond de rechargements d'une même requête quand le flux enchaîne les événements. */
+export const RELOAD_THROTTLE_MS = 500;
+/** Nouvelle tentative après une erreur réseau alors que le flux se croit connecté. */
+const ERROR_RETRY_MS = 10_000;
 
 export interface Poll<T> {
   data: T | null;
@@ -17,75 +22,107 @@ export interface Poll<T> {
 /** Une requête refusée (404, 400) ne se corrigera pas en la répétant. */
 export const isPermanent = (err: unknown): boolean => err instanceof ApiError && (err.status === 404 || err.status === 400);
 
+/** État de la connexion au flux, pour afficher une panne. */
+export const useLinkState = (): LinkState => useSyncExternalStore(subscribeLinkState, getLinkState, () => 'idle');
+
 /**
- * Interroge `load` toutes les `REFRESH_MS`. Une réponse identique à la précédente
- * ne change pas l'état : pas de rendu inutile, donc pas de scintillement.
- * `enabled` à faux suspend tout : ni requête, ni minuterie.
+ * Lit `load` une fois, puis la relit chaque fois que le flux annonce un changement (`relevant`),
+ * au plus une fois par 500 ms : jamais de fusion locale, on recharge la requête courante.
+ * Hors connexion, le bus émet un `tick` toutes les 10 s : c'est l'interrogation de repli.
+ * Une réponse identique à la précédente ne change pas l'état : pas de rendu inutile.
+ * `enabled` à faux suspend tout.
  */
-function usePoll<T>(
+function useLiveQuery<T>(
   load: (signal: AbortSignal) => Promise<T>,
   key: string,
-  keepPolling: (d: T) => boolean,
+  relevant: (event: BusEvent) => boolean,
   enabled = true,
 ): Poll<T> {
   const [state, setState] = useState<Poll<T>>({ data: null, error: null, loading: enabled });
-  const lastJson = useRef<string>('');
-  /** Vrai quand l'état affiché est une réponse réussie : seule une réponse identique alors n'a rien à rendre. */
-  const settled = useRef(false);
   const loadRef = useRef(load);
   loadRef.current = load;
-  const keepRef = useRef(keepPolling);
-  keepRef.current = keepPolling;
-
-  const run = useCallback(async (signal: AbortSignal): Promise<boolean> => {
-    try {
-      const data = await loadRef.current(signal);
-      const json = JSON.stringify(data);
-      const unchanged = json === lastJson.current && settled.current;
-      lastJson.current = json;
-      settled.current = true;
-      if (!unchanged) setState({ data, error: null, loading: false });
-      return keepRef.current(data);
-    } catch (err) {
-      if (signal.aborted) return false;
-      settled.current = false;
-      setState((prev) => ({ data: prev.data, error: err instanceof Error ? err : new Error(String(err)), loading: false }));
-      return !isPermanent(err);
-    }
-  }, []);
+  const relevantRef = useRef(relevant);
+  relevantRef.current = relevant;
 
   useEffect(() => {
-    lastJson.current = '';
-    settled.current = false;
     if (!enabled) {
       setState({ data: null, error: null, loading: false });
       return undefined;
     }
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let lastJson = '';
+    /** Vrai quand l'état affiché est une réponse réussie : seule une réponse identique alors n'a rien à rendre. */
+    let settled = false;
+    let current: AbortController | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let disposed = false;
     setState({ data: null, error: null, loading: true });
 
-    const tick = async (): Promise<void> => {
-      const again = await run(controller.signal);
-      if (again && !controller.signal.aborted) timer = setTimeout(() => void tick(), REFRESH_MS);
+    const run = async (): Promise<void> => {
+      clearTimeout(retry);
+      current?.abort();
+      const mine = new AbortController();
+      current = mine;
+      try {
+        const data = await loadRef.current(mine.signal);
+        if (mine.signal.aborted) return;
+        const json = JSON.stringify(data);
+        const unchanged = json === lastJson && settled;
+        lastJson = json;
+        settled = true;
+        if (!unchanged) setState({ data, error: null, loading: false });
+      } catch (err) {
+        if (mine.signal.aborted) return;
+        settled = false;
+        setState((prev) => ({ data: prev.data, error: err instanceof Error ? err : new Error(String(err)), loading: false }));
+        // Lien hors ligne ou en pause : le `tick` de repli (ou la reprise du flux) relance la lecture, pas de second minuteur.
+        const link = getLinkState();
+        if (!isPermanent(err) && !disposed && link !== 'offline' && link !== 'paused') retry = setTimeout(() => void run(), ERROR_RETRY_MS);
+      }
     };
-    void tick();
+
+    const reload = throttle(() => void run(), RELOAD_THROTTLE_MS);
+    void run();
+    const unsubscribe = subscribe((event) => {
+      if (relevantRef.current(event)) reload.call();
+    });
 
     return () => {
-      controller.abort();
-      if (timer) clearTimeout(timer);
+      disposed = true;
+      unsubscribe();
+      reload.cancel();
+      clearTimeout(retry);
+      current?.abort();
     };
-  }, [key, run, enabled]);
+  }, [key, enabled]);
 
   return state;
 }
 
-export const useRuns = (filters: RunFilters, enabled = true): Poll<RunsResponse> =>
-  usePoll<RunsResponse>((signal) => fetchRuns(filters, signal), `runs:${JSON.stringify(filters)}`, () => true, enabled);
+const listChanged = (event: BusEvent): boolean =>
+  event.type === 'hello' ||
+  event.type === 'tick' ||
+  event.type === 'run' ||
+  event.type === 'removed' ||
+  event.type === 'end' ||
+  event.type === 'rescan';
 
-/** Détail d'un run : on ne relit que tant qu'il est en cours (ou après une erreur réseau). */
+export const useRuns = (filters: RunFilters, enabled = true): Poll<RunsResponse> =>
+  useLiveQuery<RunsResponse>((signal) => fetchRuns(filters, signal), `runs:${JSON.stringify(filters)}`, listChanged, enabled);
+
+/** Actions du registre avec l'état lu par leurs lecteurs : relues avec la liste des runs (`run`, `rescan`, `hello`). */
+export const useActions = (): Poll<{ items: ActionSummary[] }> =>
+  useLiveQuery<{ items: ActionSummary[] }>((signal) => fetchActions(signal), 'actions', listChanged);
+
+/** Détail d'un run : rechargé sur un `run` ou un `end` de son id, et après chaque (re)connexion. */
 export const useRun = (id: string): Poll<RunDetail> =>
-  usePoll<RunDetail>((signal) => fetchRun(id, signal), `run:${id}`, (d) => d.status === 'EN_COURS');
+  useLiveQuery<RunDetail>(
+    (signal) => fetchRun(id, signal),
+    `run:${id}`,
+    (event) =>
+      event.type === 'hello' ||
+      event.type === 'tick' ||
+      ((event.type === 'run' || event.type === 'end' || event.type === 'removed') && event.id === id),
+  );
 
 /** Vrai tant que l'onglet est visible. */
 function useTabVisible(): boolean {

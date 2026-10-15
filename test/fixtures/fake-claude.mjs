@@ -3,6 +3,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const scenario = process.env.FAKE_CLAUDE_SCENARIO ?? 'ok';
+// Délai entre deux lignes rejouées (ms) : 10 par défaut, plus long pour suivre un run en direct.
+const parsedDelay = Number(process.env.FAKE_CLAUDE_DELAY_MS);
+const delayMs = Number.isFinite(parsedDelay) && parsedDelay >= 0 ? parsedDelay : 10;
 if (process.env.FAKE_CLAUDE_ARGS) writeFileSync(process.env.FAKE_CLAUDE_ARGS, JSON.stringify(process.argv.slice(2)));
 
 if (scenario === 'ferme-tot') {
@@ -23,7 +26,7 @@ process.stdin.on('end', async () => {
   const lines = readFileSync(path.join(import.meta.dirname, 'claude', `${scenario}.jsonl`), 'utf8').trim().split('\n');
   for (const line of lines) {
     process.stdout.write(line + '\n');
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
   if (scenario === 'sans-resultat') {
     process.stderr.write('API Error: 529 overloaded\n');

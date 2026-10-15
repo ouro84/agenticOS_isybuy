@@ -6,9 +6,10 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { serve } from '@hono/node-server';
 import { loadRegistry } from '../registry/load.ts';
-import { AGENTICOS_ROOT } from '../runs/store.ts';
-import { createApp } from './app.ts';
+import { AGENTICOS_ROOT, isAlive } from '../runs/store.ts';
+import { createApp, JournalCache } from './app.ts';
 import type { JournalSource } from './app.ts';
+import { EventHub } from './events.ts';
 import { RunIndex } from './index.ts';
 import { MarksStore } from './marks.ts';
 import { SearchIndex } from './search.ts';
@@ -39,6 +40,8 @@ export interface ServeOptions {
   registryFile?: string;
   /** Sources du dashboard, pour l'avertissement de build périmé. */
   webDir?: string;
+  /** false : index sans watcher, le tick de 2 s suffit (tests du repli). */
+  watch?: boolean;
 }
 
 export interface ServerHandle {
@@ -46,6 +49,8 @@ export interface ServerHandle {
   index: RunIndex;
   marks: MarksStore;
   search: SearchIndex;
+  /** Bus SSE de /api/events, créé une fois le port ouvert. */
+  events: EventHub;
   port: number;
   close(): Promise<void>;
 }
@@ -100,12 +105,18 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   }
 
   // L'index ne démarre qu'une fois le port obtenu : un second serveur ne balaie ni n'écrit rien.
-  const index = new RunIndex();
+  const index = new RunIndex({ watch: options.watch ?? true });
   const marks = new MarksStore({ index });
   const search = new SearchIndex();
 
+  // Cache partagé entre les routes et le hub (stat de 5 s du journal hérité → rescan).
+  const journalCache = journal ? new JournalCache(journal) : undefined;
+  let hub: EventHub | null = null;
+
   let actualPort = port;
-  const app = createApp({ index, marks, search, journal, registry, distDir, getPort: () => actualPort });
+  const app = createApp({
+    index, marks, search, journal, journalCache, registry, distDir, getPort: () => actualPort, events: () => hub,
+  });
   // requireHostHeader false : la garde répond elle-même 403 à une requête sans Host (Node répondrait 400).
   const server = serve({
     fetch: app.fetch, port, hostname: HOSTNAME, serverOptions: { requireHostHeader: false },
@@ -138,6 +149,9 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   marks.start();
   index.on('rescan', () => marks.rescan());
   search.start(index);
+  const events = new EventHub({ index, legacyChanged: journalCache ? () => journalCache.poll() : undefined });
+  events.start();
+  hub = events;
 
   console.log(`AgenticOS : http://${HOSTNAME}:${actualPort}`);
   console.log(`${index.size} run(s) indexé(s)${journal ? `, journal hérité : ${declared!.file}` : ''}`);
@@ -149,6 +163,8 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   let closing: Promise<void> | null = null;
   const close = () => {
     closing ??= new Promise<void>((resolve) => {
+      // Le hub d'abord : ses flux ouverts empêcheraient server.close() d'aboutir.
+      events.stop();
       index.stop();
       search.stop();
       server.close(() => resolve());
@@ -156,18 +172,39 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     });
     return closing;
   };
-  return { server, index, marks, search, port: actualPort, close };
+  return { server, index, marks, search, events, port: actualPort, close };
 }
 
-/** SIGINT et SIGTERM arrêtent l'index puis le serveur ; rend une promesse résolue à l'arrêt. */
-export function untilSignal(handle: ServerHandle): Promise<void> {
+/** Intervalle de surveillance du process parent (tâche planifiée, voir scripts/Start-Server.ps1). */
+export const PARENT_WATCH_MS = 2_000;
+
+/**
+ * SIGINT et SIGTERM arrêtent l'index puis le serveur ; rend une promesse résolue à l'arrêt.
+ * Si AGENTICOS_PARENT_PID est posé (par Start-Server.ps1), le serveur s'arrête aussi quand ce process disparaît :
+ * arrêter la tâche planifiée tue son powershell mais pas ses enfants. Les workers des runs restent détachés (ADR-0002).
+ */
+export function untilSignal(handle: ServerHandle, env = process.env): Promise<void> {
   return new Promise((resolve) => {
+    let watcher: NodeJS.Timeout | undefined;
     const stop = () => {
       process.off('SIGINT', stop);
       process.off('SIGTERM', stop);
+      if (watcher) clearInterval(watcher);
       void handle.close().then(resolve);
     };
     process.on('SIGINT', stop);
     process.on('SIGTERM', stop);
+    const parentPid = Number(env.AGENTICOS_PARENT_PID);
+    // Lu une fois puis retiré : les workers lancés par le serveur (M2) ne doivent pas hériter du PID du parent.
+    delete env.AGENTICOS_PARENT_PID;
+    if (Number.isInteger(parentPid) && parentPid > 0) {
+      watcher = setInterval(() => {
+        if (!isAlive(parentPid)) {
+          console.error(`process parent ${parentPid} disparu : arrêt du serveur`);
+          stop();
+        }
+      }, PARENT_WATCH_MS);
+      watcher.unref();
+    }
   });
 }

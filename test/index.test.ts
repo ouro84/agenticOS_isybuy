@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { after, afterEach, before, describe, it } from 'node:test';
@@ -243,5 +243,77 @@ describe('RunIndex — marks.json (02-02)', () => {
     assert.deepEqual(events, [OK_RUN], 'stat mémorisé : rien à relire');
     idx.setMarks('inconnu', { readAt: null });
     assert.deepEqual(events, [OK_RUN]);
+  });
+});
+
+describe('RunIndex — transcript des runs EN_COURS (02-03)', () => {
+  /** 20 lignes ajoutées toutes les 50 ms ; rend les instants (ms depuis le début) des signaux transcript. */
+  async function appendAndWatch(idx: RunIndex, id: string): Promise<{ during: number; signals: number[]; updated: string[] }> {
+    const signals: number[] = [];
+    const updated: string[] = [];
+    const start = Date.now();
+    idx.on('transcript', (signalled) => {
+      if (signalled === id) signals.push(Date.now() - start);
+    });
+    idx.on('updated', (changed) => updated.push(changed));
+    const file = path.join(fixture.runs, id, 'transcript.jsonl');
+    for (let n = 0; n < 20; n += 1) {
+      appendFileSync(file, JSON.stringify({ t: new Date().toISOString(), stream: 'stdout', line: `ligne ${n}` }) + '\n');
+      await sleep(50);
+    }
+    return { during: Date.now() - start, signals, updated };
+  }
+
+  it('20 appends espacés de 50 ms : au moins 3 signaux pendant l’écriture, aucun updated', async () => {
+    const id = '20261015-120000-direct-0006';
+    addRun(id);
+    writeFileSync(path.join(fixture.runs, id, 'transcript.jsonl'), '');
+    const idx = startIndex({ watch: true });
+    await waitFor(() => idx.get(id)?.hasTranscript === true, 3_000, 'run indexé');
+    await sleep(300);
+    const { during, signals, updated } = await appendAndWatch(idx, id);
+    await sleep(400);
+    const inside = signals.filter((at) => at <= during);
+    assert.ok(inside.length >= 3, `signaux pendant l’écriture : ${signals.join(', ')} (écriture ${during} ms)`);
+    assert.ok(signals[0] < 300, `premier signal à ${signals[0]} ms`);
+    for (let n = 1; n < signals.length; n += 1) assert.ok(signals[n] - signals[n - 1] >= 200, `signaux trop rapprochés : ${signals.join(', ')}`);
+    assert.deepEqual(updated, [], 'une croissance du transcript n’émet jamais updated');
+    assert.equal(idx.get(id)!.transcriptSize, statSync(path.join(fixture.runs, id, 'transcript.jsonl')).size, 'taille mémorisée');
+  });
+
+  it('sans watcher, le tick de 2 s signale une croissance en moins de 2,5 s', async () => {
+    const id = '20261015-120100-repli-0007';
+    addRun(id);
+    writeFileSync(path.join(fixture.runs, id, 'transcript.jsonl'), '');
+    const idx = startIndex({ watch: false });
+    // Premier tick : la taille initiale est mémorisée.
+    await waitFor(() => idx.get(id)?.transcriptSize === 0, 3_000, 'taille initiale mémorisée');
+    const signals: number[] = [];
+    const updated: string[] = [];
+    idx.on('updated', (changed) => updated.push(changed));
+    const start = Date.now();
+    idx.on('transcript', () => signals.push(Date.now() - start));
+    appendFileSync(path.join(fixture.runs, id, 'transcript.jsonl'), '{"t":"x","stream":"stdout","line":"a"}\n');
+    await waitFor(() => signals.length > 0, 2_500, 'signal transcript par le tick');
+    assert.deepEqual(updated, []);
+  });
+
+  it('aucun signal pour un run fini, et stop() coupe un signal en attente', async () => {
+    const idx = startIndex({ watch: true });
+    const signals: string[] = [];
+    idx.on('transcript', (id) => signals.push(id));
+    appendFileSync(path.join(fixture.runs, OK_RUN, 'transcript.jsonl'), '{"t":"x","stream":"stdout","line":"a"}\n');
+    await sleep(2_300);
+    assert.deepEqual(signals, [], 'run OK : transcript ignoré');
+
+    const id = '20261015-120200-arret-0008';
+    addRun(id);
+    writeFileSync(path.join(fixture.runs, id, 'transcript.jsonl'), '');
+    await waitFor(() => idx.get(id) !== undefined, 3_000, 'run indexé');
+    appendFileSync(path.join(fixture.runs, id, 'transcript.jsonl'), '{"t":"x","stream":"stdout","line":"a"}\n');
+    idx.stop();
+    await sleep(400);
+    assert.deepEqual(idx.activity(), { watcher: false, timers: 0 });
+    assert.deepEqual(signals, []);
   });
 });

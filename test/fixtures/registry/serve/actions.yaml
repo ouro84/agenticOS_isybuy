@@ -2,3 +2,6 @@
 # Le registre avec legacy_journal est généré dans un dossier temporaire par test/server.test.ts.
 actions:
   - { id: essai, label: Essai du serveur, runner: claude, prompt: "Bonjour" }
+  # Cloud-trigger suivi (url, horaire) et l'action qui en lit l'état (state_of).
+  - { id: page-suivie, label: Page suivie, runner: cloud-trigger, trigger_id: trig_fixture, url: "https://exemple.invalid/page", schedule: "lun 8h" }
+  - { id: lecteur, label: Lecteur de la page, runner: claude, prompt: "Lis l'état", state_of: page-suivie, params: [{ name: sujet, type: string, required: false, default: x }] }

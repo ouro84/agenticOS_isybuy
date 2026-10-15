@@ -6,6 +6,8 @@ import { useInbox } from '../inbox.tsx';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { InboxZero } from './InboxZero.tsx';
 import { RunRow } from './RunRow.tsx';
+import { RunningBand } from './RunningBand.tsx';
+import { TriggerCards } from './TriggerCards.tsx';
 
 /** Regroupe en gardant l'ordre du serveur : groupes puis récence, sans table d'ordre côté front. */
 function groupItems(items: InboxItem[]): { group: InboxGroup; items: InboxItem[] }[] {
@@ -41,13 +43,17 @@ export function InboxView() {
         ) : null}
       </div>
 
+      <TriggerCards />
+
+      <RunningBand />
+
       {error ? (
         <ErrorBanner
           title="Le serveur AgenticOS ne répond pas."
           detail={
             data
-              ? 'La boîte affichée peut être périmée. Nouvelle tentative toutes les 5 s.'
-              : 'Nouvelle tentative toutes les 5 s. Vérifie que « agenticos serve » tourne.'
+              ? 'La boîte affichée peut être périmée. Nouvelle tentative toutes les 10 s.'
+              : 'Nouvelle tentative toutes les 10 s. Vérifie que « agenticos serve » tourne.'
           }
         />
       ) : null}

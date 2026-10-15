@@ -6,6 +6,7 @@ import type { ReadControl } from '../hooks.ts';
 import { runPath } from '../routes.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { Link } from './Link.tsx';
+import { LivePanel } from './LivePanel.tsx';
 import { Markdown } from './Markdown.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { Transcript } from './Transcript.tsx';
@@ -85,7 +86,7 @@ export function RunDetailView({ id }: { id: string }) {
     <main className="page">
       {notFound ? <ErrorBanner title="Run introuvable." detail={id} /> : null}
       {error && !notFound ? (
-        <ErrorBanner title="Le serveur AgenticOS ne répond pas." detail="Nouvelle tentative toutes les 5 s." />
+        <ErrorBanner title="Le serveur AgenticOS ne répond pas." detail="Reconnexion automatique, nouvelle tentative toutes les 10 s." />
       ) : null}
       {loading && !run ? <p className="state">Chargement du run…</p> : null}
 
@@ -103,6 +104,9 @@ export function RunDetailView({ id }: { id: string }) {
           </header>
 
           <Facts run={run} />
+
+          {/* Le panneau vit tant que le run est EN_COURS ; au statut final le détail rechargé montre le CR. */}
+          {run.status === 'EN_COURS' && !run.legacy ? <LivePanel runId={run.id} /> : null}
 
           <section className="section" aria-labelledby="cr-title">
             <h2 id="cr-title" className="section__title">

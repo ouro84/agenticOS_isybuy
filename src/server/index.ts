@@ -15,8 +15,12 @@ const RESCAN_MS = 60_000;
 const DEBOUNCE_MS = 150;
 const REARM_MS = 1_000;
 const MAX_ERRORS = 50;
+/** Throttle du signal transcript (02-03) : premier changement sous 100 ms, puis au plus un signal par 250 ms. */
+const TRANSCRIPT_FIRST_MS = 50;
+const TRANSCRIPT_SPACING_MS = 250;
+const TRANSCRIPT_FILE = 'transcript.jsonl';
 
-/** Fichiers d'un run dont un changement doit relancer la lecture (transcript.jsonl : 02-03). */
+/** Fichiers d'un run dont un changement doit relancer la lecture ; transcript.jsonl a son propre signal (02-03). */
 const WATCHED_FILES = new Set(['meta.json', 'marks.json', 'report.md']);
 
 /** Ids d'erreur qui ne désignent pas un dossier de run. */
@@ -38,6 +42,8 @@ export interface IndexedRun {
   meta: RunMeta;
   marks: RunMarks;
   hasTranscript: boolean;
+  /** Taille de transcript.jsonl vue au dernier signal ou tick (runs EN_COURS) ; null tant qu'elle n'a pas été lue. */
+  transcriptSize: number | null;
   metaStat: FileStat;
   marksStat: FileStat | null;
   reportCache: { stat: FileStat; value: ParsedReport } | null;
@@ -62,7 +68,14 @@ type IndexEvents = {
   updated: [id: string];
   removed: [id: string];
   rescan: [];
+  /** transcript.jsonl d'un run EN_COURS a changé ; jamais accompagné d'un `updated`. */
+  transcript: [id: string];
 };
+
+interface TranscriptThrottle {
+  timer: NodeJS.Timeout | null;
+  last: number;
+}
 
 const sameStat = (a: FileStat | null, b: FileStat | null) =>
   a !== null && b !== null && a.mtimeMs === b.mtimeMs && a.size === b.size;
@@ -96,6 +109,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
   private readonly runs = new Map<string, IndexedRun>();
   private readonly errorMap = new Map<string, { message: string; at: string }>();
   private readonly debounces = new Map<string, NodeJS.Timeout>();
+  private readonly throttles = new Map<string, TranscriptThrottle>();
   private watcher: FSWatcher | null = null;
   private rearmTimer: NodeJS.Timeout | null = null;
   private tickTimer: NodeJS.Timeout | null = null;
@@ -129,6 +143,8 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     this.rearmTimer = null;
     for (const timer of this.debounces.values()) clearTimeout(timer);
     this.debounces.clear();
+    for (const throttle of this.throttles.values()) if (throttle.timer) clearTimeout(throttle.timer);
+    this.throttles.clear();
     const watcher = this.watcher;
     this.watcher = null;
     watcher?.close();
@@ -137,7 +153,8 @@ export class RunIndex extends EventEmitter<IndexEvents> {
   /** État des timers et du watcher, pour vérifier qu'un `stop()` ne laisse rien derrière lui. */
   activity(): { watcher: boolean; timers: number } {
     const timers = [this.tickTimer, this.rescanTimer, this.rearmTimer].filter((timer) => timer !== null).length
-      + this.debounces.size;
+      + this.debounces.size
+      + [...this.throttles.values()].filter((throttle) => throttle.timer !== null).length;
     return { watcher: this.watcher !== null, timers };
   }
 
@@ -217,12 +234,64 @@ export class RunIndex extends EventEmitter<IndexEvents> {
 
   // --- suivi ---
 
-  /** Tick de 2 s : une liste de dossier (nouveaux et disparus), puis les runs EN_COURS. */
+  /**
+   * Tick de 2 s : une liste de dossier (nouveaux et disparus), puis les runs EN_COURS ; la taille de leur
+   * transcript est comparée à celle mémorisée (filet quand le watcher est mort).
+   */
   private tick(): void {
     this.syncFolders();
     for (const entry of [...this.runs.values()]) {
-      if (!isFinal(entry.meta.status)) this.safe(entry.folder, () => this.refresh(entry.folder));
+      if (isFinal(entry.meta.status)) continue;
+      this.safe(entry.folder, () => this.refresh(entry.folder));
+      this.safe(`${entry.folder}/transcript`, () => {
+        const current = this.runs.get(entry.folder);
+        if (!current || isFinal(current.meta.status)) return;
+        const size = this.transcriptSize(current.folder);
+        if (size !== null && size !== current.transcriptSize) this.signalTranscript(current.folder);
+        this.clearError(`${entry.folder}/transcript`);
+      });
     }
+    const now = Date.now();
+    for (const [id, throttle] of this.throttles) {
+      // Throttle au repos depuis plus d'une seconde, ou run disparu : plus rien à espacer.
+      if (throttle.timer === null && (now - throttle.last > 1_000 || !this.runs.has(id))) this.throttles.delete(id);
+    }
+  }
+
+  private transcriptSize(folder: string): number | null {
+    try {
+      return statSync(runPath(folder, TRANSCRIPT_FILE)).size;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Signal `transcript` throttlé par run, pas le debounce : un claude qui écrit toutes les 100 ms affamerait un
+   * debounce jusqu'à la fin du run. Un changement arrivé après le dernier signal en programme toujours un autre.
+   */
+  private signalTranscript(id: string): void {
+    if (this.stopped) return;
+    let throttle = this.throttles.get(id);
+    if (!throttle) {
+      throttle = { timer: null, last: -Infinity };
+      this.throttles.set(id, throttle);
+    }
+    if (throttle.timer) return;
+    const state = throttle;
+    const delay = Math.max(TRANSCRIPT_FIRST_MS, state.last + TRANSCRIPT_SPACING_MS - Date.now());
+    state.timer = setTimeout(() => {
+      state.timer = null;
+      state.last = Date.now();
+      this.safe(`${id}/transcript`, () => {
+        const entry = this.runs.get(id);
+        if (!entry || isFinal(entry.meta.status)) return;
+        entry.transcriptSize = this.transcriptSize(id);
+        this.emit('transcript', id);
+        this.clearError(`${id}/transcript`);
+      });
+    }, delay);
+    state.timer.unref();
   }
 
   /**
@@ -296,7 +365,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
         entry.metaStat = metaStat;
       } else {
         entry = {
-          folder, meta, metaStat, marks: { readAt: null }, marksStat: null, hasTranscript: false, reportCache: null,
+          folder, meta, metaStat, marks: { readAt: null }, marksStat: null, hasTranscript: false, transcriptSize: null, reportCache: null,
         };
       }
       changed = true;
@@ -410,7 +479,12 @@ export class RunIndex extends EventEmitter<IndexEvents> {
       this.debounce('sync', 'watch', () => this.syncFolders());
       return;
     }
-    if (parts.length === 2 && WATCHED_FILES.has(parts[1])) this.debounce(`refresh:${folder}`, folder, () => this.refresh(folder));
+    if (parts.length !== 2) return;
+    if (WATCHED_FILES.has(parts[1])) this.debounce(`refresh:${folder}`, folder, () => this.refresh(folder));
+    else if (parts[1] === TRANSCRIPT_FILE) {
+      const entry = this.runs.get(folder);
+      if (entry && !isFinal(entry.meta.status)) this.signalTranscript(folder);
+    }
   }
 
   /** `key` distingue les actions en attente ; `errorId` est l'id sous lequel une exception est signalée. */

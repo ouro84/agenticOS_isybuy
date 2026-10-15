@@ -91,9 +91,40 @@ export function formatValue(value: unknown): string {
   return JSON.stringify(value);
 }
 
+const clock = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+
+/** « 07:36:12 » ; « — » si la date est absente ou illisible. */
+export function formatClock(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '—' : clock.format(date);
+}
+
+const sizeNumber = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+
+/** « 820 o », « 2,3 Ko », « 1,9 Mo » */
+export function formatBytes(bytes: number | undefined): string | null {
+  if (bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return null;
+  if (bytes < 1000) return `${Math.round(bytes)}${NBSP}o`;
+  if (bytes < 1_000_000) return `${sizeNumber.format(bytes / 1000)}${NBSP}Ko`;
+  return `${sizeNumber.format(bytes / 1_000_000)}${NBSP}Mo`;
+}
+
 /** Durée d'animation (ms → s) lue sur les jetons CSS, pour `motion`. */
 export function motionSeconds(token: string): number {
   const raw = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
   const ms = Number.parseFloat(raw);
   return Number.isFinite(ms) ? ms / 1000 : 0.15;
+}
+
+/** « à l'instant », « il y a 12 min », « il y a 3 h », « il y a 2 j » ; `now` injectable pour l'affichage vivant. */
+export function formatAgo(iso: string | null | undefined, now: number = Date.now()): string {
+  const time = iso ? Date.parse(iso) : Number.NaN;
+  if (Number.isNaN(time)) return '—';
+  const minutes = Math.max(0, Math.round((now - time) / 60_000));
+  if (minutes < 1) return 'à l’instant';
+  if (minutes < 60) return `il y a${NBSP}${minutes}${NBSP}min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `il y a${NBSP}${hours}${NBSP}h`;
+  return `il y a${NBSP}${Math.floor(hours / 24)}${NBSP}j`;
 }

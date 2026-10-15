@@ -5,19 +5,26 @@ import { createReadStream, readFileSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { serveStatic } from '@hono/node-server/serve-static';
+import type { HttpBindings } from '@hono/node-server';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
+import { streamSSE } from 'hono/streaming';
 import { dedupe, legacyReport, loadJournal } from '../providers/agentpo-journal.ts';
 import type { LegacyEntry, LegacyJournalConfig } from '../providers/agentpo-journal.ts';
 import type { Registry } from '../registry/schema.ts';
 import { isFinal } from '../runs/status.ts';
 import { runPath } from '../runs/store.ts';
+import type { EventHub, EventSink } from './events.ts';
+import { MAX_WATCH } from './events.ts';
 import { createGuard } from './guard.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
 import type { MarkResult, MarksStore } from './marks.ts';
 import { parseRunQuery } from './search.ts';
 import type { SearchCandidate, SearchIndex } from './search.ts';
-import { buildInbox, byStartDesc, legacySummary, runDetail, runSummary } from './view.ts';
+import { projectLine } from './steps.ts';
+import type { Step } from './steps.ts';
+import { readNewLines } from './tail.ts';
+import { actionSummary, buildInbox, byStartDesc, legacySummary, runDetail, runSummary } from './view.ts';
 import type { RunSummary } from './view.ts';
 
 /** CSP des pages HTML (AC-9) : aucune ressource hors origine, ce qui ferme l'exfiltration par image d'un CR. */
@@ -32,6 +39,14 @@ const MAX_ID_LENGTH = 200;
 const LEGACY_PREFIX = 'legacy:';
 const OUTPUT_INDEX = /^\d{1,3}$/;
 const TEXT_EXTENSIONS = new Set(['.md', '.log', '.txt']);
+/**
+ * Reprise des étapes (AC-4) : environ 2 Mo de transcript lus par réponse (une ligne prolongée au-delà peut les
+ * dépasser), par fenêtres de 256 Ko, et au plus 2 000 étapes par réponse (coupure sur une frontière de ligne).
+ */
+const STEPS_MAX_BYTES = 2 * 1024 * 1024;
+const STEPS_MAX_COUNT = 2_000;
+const STEPS_WINDOW_BYTES = 256 * 1024;
+const OFFSET = /^\d{1,15}$/;
 
 export type IndexReader = Pick<RunIndex, 'list' | 'get' | 'report' | 'errors' | 'epoch' | 'startedAt'>;
 
@@ -55,6 +70,10 @@ export interface AppOptions {
   distDir: string;
   /** Port réellement ouvert, lu à chaque requête (garde Host). */
   getPort: () => number;
+  /** Cache du journal hérité, partagé avec le hub (stat de 5 s) ; créé ici s'il n'est pas fourni. */
+  journalCache?: JournalCache;
+  /** Bus SSE, créé par serve.ts une fois le port ouvert ; null tant qu'il n'existe pas (503 sur /api/events). */
+  events?: () => EventHub | null;
 }
 
 interface FileStat {
@@ -84,10 +103,15 @@ function streamFile(c: Context, file: string, headers: Record<string, string>) {
   return c.body(body, 200, headers);
 }
 
+const sameFileStat = (a: FileStat | null, b: FileStat | null) =>
+  a === b || (a !== null && b !== null && a.mtimeMs === b.mtimeMs && a.size === b.size);
+
 /** Cache du journal hérité : stat du fichier, relecture si mtime ou taille changent. */
-class JournalCache {
+export class JournalCache {
   private checkedAt = 0;
   private stat: FileStat | null = null;
+  /** Stat vu au dernier `poll` ; undefined avant le premier. */
+  private polled: FileStat | null | undefined = undefined;
   private entries: LegacyEntry[] = [];
   private skipped = 0;
   private error: { message: string; at: string } | null = null;
@@ -109,6 +133,20 @@ class JournalCache {
       skipped: this.skipped,
       error: this.error ? { id: 'journal', ...this.error } : null,
     };
+  }
+
+  /**
+   * Stat immédiat (minuteur de 5 s du hub) : relit si besoin et rend vrai si le fichier a changé depuis l'appel
+   * précédent de `poll` (une relecture déclenchée entre-temps par une requête ne masque pas le changement).
+   * Le premier appel ne fait que mémoriser.
+   */
+  poll(): boolean {
+    const now = Date.now();
+    this.checkedAt = now;
+    this.reload(now);
+    const changed = this.polled !== undefined && !sameFileStat(this.polled, this.stat);
+    this.polled = this.stat;
+    return changed;
   }
 
   private reload(now: number): void {
@@ -137,7 +175,8 @@ class JournalCache {
 
 export function createApp(options: AppOptions): Hono {
   const { index, distDir, getPort } = options;
-  const journal = options.journal ? new JournalCache(options.journal) : null;
+  const journal = options.journalCache ?? (options.journal ? new JournalCache(options.journal) : null);
+  const events = () => options.events?.() ?? null;
   const labels = new Map((options.registry?.actions ?? []).map((action) => [action.id, action.label]));
   const app = new Hono();
 
@@ -195,10 +234,12 @@ export function createApp(options: AppOptions): Hono {
   app.get('/api/health', (c) => {
     const current = legacy();
     const { indexed } = options.search.reconcile(merged().candidates);
+    const hub = events();
     const errors = [
       ...index.errors(),
       ...options.marks.errors(),
       ...options.search.errors(),
+      ...(hub?.errors() ?? []),
       ...(current.error ? [current.error] : []),
     ];
     return c.json({
@@ -210,6 +251,43 @@ export function createApp(options: AppOptions): Hono {
       warnings: options.marks.warnings(),
       search: indexed,
       startedAt: index.startedAt,
+      events: hub?.stats() ?? { clients: 0, readers: 0, slowDisconnects: 0 },
+    });
+  });
+
+  /**
+   * Flux SSE unique par onglet (AC-3). Un EventSource de même origine n'envoie pas d'Origin ; un Origin présent et
+   * étranger est refusé ici (la garde laisse passer les GET). `watch` : ids séparés par des virgules, pré-filtrés,
+   * puis résolus par l'index dans le hub ; un id hérité n'a pas de transcript.
+   */
+  app.get('/api/events', (c) => {
+    const hub = events();
+    if (!hub) return c.json({ error: 'flux indisponible' }, 503);
+    const origin = c.req.header('origin');
+    if (origin !== undefined) {
+      const port = getPort();
+      const allowed = [`http://127.0.0.1:${port}`, `http://localhost:${port}`];
+      if (!allowed.includes(origin.toLowerCase())) return c.text('origine refusée', 403);
+    }
+    if (!hub.hasRoom()) return c.json({ error: 'trop de flux ouverts' }, 503);
+    const watch = (c.req.query('watch') ?? '')
+      .split(',')
+      .filter((id) => id !== '')
+      .slice(0, MAX_WATCH)
+      .filter((id) => acceptableId(id) && !id.startsWith(LEGACY_PREFIX));
+    const lastEventId = c.req.header('last-event-id') ?? null;
+    const outgoing = (c.env as Partial<HttpBindings> | undefined)?.outgoing;
+    return streamSSE(c, async (stream) => {
+      const sink: EventSink = {
+        writeSSE: (message) => stream.writeSSE(message),
+        write: (text) => stream.write(text),
+        abort: () => stream.abort(),
+        close: () => stream.close(),
+        destroy: () => outgoing?.destroy(),
+      };
+      const client = hub.connect(sink, { watch, lastEventId });
+      stream.onAbort(() => hub.disconnect(client));
+      await client.done;
     });
   });
 
@@ -233,6 +311,13 @@ export function createApp(options: AppOptions): Hono {
 
   app.get('/api/inbox', (c) => c.json(buildInbox(merged().candidates.map(({ summary }) => summary))));
 
+  /** Actions du registre (projection sur liste blanche) avec, pour un cloud-trigger, l'état lu par ses actions `state_of`. */
+  app.get('/api/actions', (c) => {
+    const actions = options.registry?.actions ?? [];
+    const runs = options.index.list();
+    return c.json({ items: actions.map((action) => actionSummary(action, runs, actions)) });
+  });
+
   /** POST marque lu, DELETE remet non lu ; réponse 200 { id, readAt } à l'heure du serveur, corps ignoré. */
   const mark = (c: Context, read: boolean) => {
     const id = c.req.param('id') ?? '';
@@ -247,6 +332,8 @@ export function createApp(options: AppOptions): Hono {
       // Son id change quand la ligne de fin arrive : aucune marque ne s'y accroche.
       if (!isFinal(entry.status)) return c.json({ error: 'run en cours : il ne se marque pas' }, 409);
       result = options.marks.markLegacy(entry, read);
+      // MarksStore n'émet rien pour une marque héritée : les onglets rechargent leurs listes.
+      if (result.ok) events()?.notifyRescan();
     } else {
       const entry = index.get(id);
       if (!entry) return notFound();
@@ -304,6 +391,57 @@ export function createApp(options: AppOptions): Hono {
       'Content-Type': contentTypeOf(file),
       'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(path.basename(file))}`,
     });
+  });
+
+  /** Reprise sans flux (AC-4) : étapes projetées depuis l'offset `from`, environ 2 Mo lus et 2 000 étapes au plus par réponse. */
+  app.get('/api/runs/:id/steps', (c) => {
+    const id = c.req.param('id');
+    const notFound = () => c.json({ error: 'run introuvable' }, 404);
+    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX)) return notFound();
+    const fromParam = c.req.query('from');
+    if (fromParam !== undefined && !OFFSET.test(fromParam)) return c.json({ error: 'from doit être un entier positif ou nul' }, 400);
+    const from = fromParam === undefined ? 0 : Number(fromParam);
+    const entry = index.get(id);
+    if (!entry) return notFound();
+    const final = isFinal(entry.meta.status);
+    const file = runPath(entry.folder, 'transcript.jsonl');
+    const context = { cwd: typeof entry.meta.action.cwd === 'string' ? entry.meta.action.cwd : null };
+    const steps: Step[] = [];
+    let offset = from;
+    let reset = false;
+    let more = false;
+    let consumed = 0;
+    for (let first = true; ; first = false) {
+      const result = readNewLines(file, offset, Math.min(STEPS_WINDOW_BYTES, Math.max(1, STEPS_MAX_BYTES - consumed)));
+      if (result.missing && first) return c.json({ from: 0, to: 0, steps: [], final, more: false, reset: false });
+      if (result.error) {
+        if (first) return c.json({ error: `lecture du transcript impossible : ${result.error}` }, 503);
+        // Erreur passagère en cours de boucle : ce qui est lu part, la suite au prochain appel.
+        more = true;
+        break;
+      }
+      if (result.reset) reset = true;
+      consumed += result.offset - (result.reset ? 0 : offset);
+      let cut = false;
+      for (const line of result.lines) {
+        // Plafond de réponse : on s'arrête sur une frontière de ligne, la suite part au prochain appel.
+        if (steps.length >= STEPS_MAX_COUNT) {
+          offset = line.o;
+          cut = true;
+          break;
+        }
+        steps.push(...projectLine(line.text, line.o, context).steps);
+      }
+      if (cut) {
+        more = true;
+        break;
+      }
+      offset = result.offset;
+      more = result.more;
+      if (!more) break;
+      if (steps.length >= STEPS_MAX_COUNT || consumed >= STEPS_MAX_BYTES) break;
+    }
+    return c.json({ from: reset ? 0 : from, to: offset, steps, final, more, reset });
   });
 
   app.get('/api/runs/:id/transcript', (c) => {

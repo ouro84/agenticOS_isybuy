@@ -155,9 +155,79 @@ export const markUnread = (id: string): Promise<ReadMark> => writeRead('DELETE',
 export const fetchRun = (id: string, signal?: AbortSignal): Promise<RunDetail> =>
   getJson<RunDetail>(runUrl(id), signal);
 
+export type StepKind = 'init' | 'tool' | 'result' | 'text' | 'denied' | 'end' | 'line';
+
+/** Étape lisible projetée par le serveur depuis transcript.jsonl. Clé d'identité : `${o}:${i}`. */
+export interface Step {
+  kind: StepKind;
+  /** Offset d'octet de la ligne source dans le transcript. */
+  o: number;
+  /** Rang de l'étape dans cette ligne. */
+  i: number;
+  at: string;
+  name?: string;
+  summary?: string;
+  text?: string;
+  toolUseId?: string;
+  parentToolUseId?: string;
+  ok?: boolean;
+  bytes?: number;
+  model?: string;
+  status?: string;
+  stream?: 'stdout' | 'stderr' | 'system';
+}
+
+export interface StepsResponse {
+  from: number;
+  to: number;
+  steps: Step[];
+  final: boolean;
+  more: boolean;
+  reset: boolean;
+}
+
+/** Corps de l'événement SSE `steps`. */
+export interface StepsMessage {
+  id: string;
+  from: number;
+  to: number;
+  steps: Step[];
+  reset: boolean;
+}
+
+export const fetchSteps = (id: string, from: number, signal?: AbortSignal): Promise<StepsResponse> =>
+  getJson<StepsResponse>(`${runUrl(id)}/steps?from=${from}`, signal);
+
 export async function fetchTranscript(id: string, signal?: AbortSignal): Promise<string | null> {
   const res = await fetch(transcriptUrl(id), { signal });
   if (res.status === 404) return null;
   if (!res.ok) throw await failure(res);
   return res.text();
 }
+
+/** Dernier run d'une lecture d'état (action `state_of`) ; `lastFinal` quand ce run est encore EN_COURS. */
+export interface StateRunRef {
+  id: string;
+  status: RunStatus;
+  cause: string | null;
+  createdAt: string;
+}
+
+export interface StateRun extends StateRunRef {
+  lastFinal?: StateRunRef;
+}
+
+export interface ActionSummary {
+  id: string;
+  label: string;
+  provider: string;
+  runner: 'claude' | 'script' | 'cloud-trigger';
+  url: string | null;
+  schedule: string | null;
+  stateOf: string | null;
+  params: { name: string; type: string; required: boolean; default?: string }[];
+  stateRun: StateRun | null;
+}
+
+export const fetchActions = (signal?: AbortSignal): Promise<{ items: ActionSummary[] }> =>
+  getJson<{ items: ActionSummary[] }>('/api/actions', signal);

@@ -2,6 +2,7 @@
 
 import path from 'node:path';
 import type { LegacyEntry } from '../providers/agentpo-journal.ts';
+import type { Action, ActionParam } from '../registry/schema.ts';
 import type { RunStatus } from '../runs/status.ts';
 import type { RunMarks, RunMeta } from '../runs/store.ts';
 import type { IndexedRun, ParsedReport } from './index.ts';
@@ -113,7 +114,83 @@ export function byStartDesc(a: RunSummary, b: RunSummary): number {
   return key(b) - key(a);
 }
 
-export type InboxGroupKey = 'a-valider' | 'echecs' | 'partiels' | 'ok';
+export interface StateRunRef {
+  id: string;
+  status: RunStatus;
+  cause: string | null;
+  createdAt: string;
+}
+
+export interface StateRun extends StateRunRef {
+  /** Présent quand le dernier run est EN_COURS : dernier run final de la même lecture, s'il existe. */
+  lastFinal?: StateRunRef;
+}
+
+/** Ce que GET /api/actions rend d'une action : liste blanche de clés, jamais l'objet Action (chemins, consignes, identifiants). */
+export interface ActionSummary {
+  id: string;
+  label: string;
+  provider: string;
+  runner: string;
+  url: string | null;
+  schedule: string | null;
+  stateOf: string | null;
+  params: { name: string; type: string; required: boolean; default?: string }[];
+  /** Action cloud-trigger seulement : dernier run des actions qui déclarent `stateOf` vers elle ; null sinon. */
+  stateRun: StateRun | null;
+}
+
+const stateRef = (entry: IndexedRun): StateRunRef => ({
+  id: entry.folder,
+  status: entry.meta.status,
+  cause: entry.meta.cause,
+  createdAt: entry.meta.createdAt,
+});
+
+const byCreatedDesc = (a: IndexedRun, b: IndexedRun): number =>
+  b.meta.createdAt < a.meta.createdAt ? -1 : b.meta.createdAt > a.meta.createdAt ? 1 : 0;
+
+const paramSummary = (param: ActionParam): ActionSummary['params'][number] => ({
+  name: param.name,
+  type: param.type,
+  required: param.required,
+  ...(param.default !== undefined ? { default: param.default } : {}),
+});
+
+/**
+ * Projection d'une action pour le dashboard. `stateRun` : parmi les runs AgenticOS d'`index`, ceux dont l'action
+ * déclare `stateOf` vers celle-ci (dans le registre ou dans l'instantané du run) ; le plus récent par `createdAt`.
+ */
+export function actionSummary(action: Action, index: readonly IndexedRun[], registry: readonly Action[] = []): ActionSummary {
+  let stateRun: StateRun | null = null;
+  if (action.runner === 'cloud-trigger') {
+    const readers = new Set(registry.filter((other) => other.stateOf === action.id).map((other) => other.id));
+    const reads = index
+      .filter((entry) => readers.has(entry.meta.actionId) || entry.meta.action.stateOf === action.id)
+      .sort(byCreatedDesc);
+    const latest = reads[0];
+    if (latest) {
+      stateRun = stateRef(latest);
+      if (latest.meta.status === 'EN_COURS') {
+        const final = reads.find((entry) => entry.meta.status !== 'EN_COURS');
+        if (final) stateRun.lastFinal = stateRef(final);
+      }
+    }
+  }
+  return {
+    id: action.id,
+    label: action.label,
+    provider: action.provider,
+    runner: action.runner,
+    url: action.url ?? null,
+    schedule: action.schedule ?? null,
+    stateOf: action.stateOf ?? null,
+    params: action.params.map(paramSummary),
+    stateRun,
+  };
+}
+
+export type InboxGroupKey ='a-valider' | 'echecs' | 'partiels' | 'ok';
 
 /** Groupes de la boîte CR, dans l'ordre d'affichage (AC-3) ; EN_COURS n'appartient à aucun groupe. */
 export const INBOX_ORDER: readonly { key: InboxGroupKey; statuses: readonly RunStatus[] }[] = [

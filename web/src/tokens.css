@@ -113,6 +113,25 @@
   --measure-copy: 36ch;
   --stale-opacity: 0.55;
 
+  /* M1 / 02-03 : run en direct (bandeau « En cours », panneau d'étapes) ; alias des jetons de statut et d'accent */
+  --color-live-active: var(--color-status-en-cours);
+  --color-live-active-soft: var(--color-status-en-cours-soft);
+  --color-live-ok: var(--color-status-ok);
+  --color-live-ok-soft: var(--color-status-ok-soft);
+  --color-live-error: var(--color-status-echec);
+  --color-live-error-soft: var(--color-status-echec-soft);
+  --color-live-tool: var(--color-accent-strong);
+  --color-live-tool-soft: var(--color-accent-soft);
+  --color-live-narrative: var(--color-surface-hover);
+  --live-height: min(34rem, 70vh);
+  --step-icon: 1.75rem;
+  --step-time-col: 4.5rem;
+  --step-indent: var(--space-5);
+  --pill-dot: calc(var(--space-1) * 1.5);
+
+  /* M1 / 02-04 : cartes des actions cloud-trigger */
+  --trigger-min: 21rem;
+
   /* Ombres (décalage + flou doux) */
   --shadow-1: 0 1px 2px oklch(30% 0.08 275 / 0.08), 0 2px 8px oklch(30% 0.08 275 / 0.06);
   --shadow-2: 0 2px 4px oklch(30% 0.08 275 / 0.1), 0 10px 28px oklch(30% 0.08 275 / 0.14);
@@ -122,6 +141,7 @@
   --motion-base: 240ms;
   --motion-slow: 420ms;
   --motion-draw: 1100ms;
+  --motion-pulse: 1600ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -180,5 +200,6 @@
     --motion-base: 0.01ms;
     --motion-slow: 0.01ms;
     --motion-draw: 0.01ms;
+    --motion-pulse: 0.01ms;
   }
 }

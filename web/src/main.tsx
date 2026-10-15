@@ -5,6 +5,8 @@ import { App } from './App.tsx';
 import './tokens.css';
 import './styles.css';
 import './screens.css';
+import './live.css';
+import './triggers.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('élément #root introuvable');
