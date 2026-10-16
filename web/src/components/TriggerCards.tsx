@@ -76,8 +76,8 @@ function TriggerCard({ action, now }: { action: ActionSummary; now: number }) {
         ) : reading ? (
           <>
             <div className="trigger__verdict">
-              <StatusBadge status="EN_COURS" />
-              <span className="trigger__when">lecture en cours</span>
+              <StatusBadge status="EN_COURS" queued={read.queued === true} />
+              <span className="trigger__when">{read.queued === true ? 'lecture en file' : 'lecture en cours'}</span>
             </div>
             {read.lastFinal ? (
               <div className="trigger__previous">

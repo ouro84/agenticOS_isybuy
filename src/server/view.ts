@@ -3,6 +3,8 @@
 import path from 'node:path';
 import type { LegacyEntry } from '../providers/agentpo-journal.ts';
 import type { Action, ActionParam } from '../registry/schema.ts';
+import { looksQueued } from '../runs/queue.ts';
+import { isFinal } from '../runs/status.ts';
 import type { RunStatus } from '../runs/status.ts';
 import type { RunMarks, RunMeta } from '../runs/store.ts';
 import type { IndexedRun, ParsedReport } from './index.ts';
@@ -26,6 +28,15 @@ export interface RunSummary {
   readAt: string | null;
   hasTranscript: boolean;
   outputsCount: number;
+  /**
+   * File d'attente et Stop (ADR-0011), toujours présents dans les réponses de l'API (facultatifs pour les seuls
+   * littéraux de test). `queued` : EN_COURS, worker écrit, runner pas démarré (`looksQueued`, étiquette « En file »).
+   * `queuePosition` : 1 = tête, par la même fonction que le worker ; null hors file ou worker mort.
+   * `stopRequestedAt` : stop.request présent, run non final seulement ; null sinon.
+   */
+  queued?: boolean;
+  queuePosition?: number | null;
+  stopRequestedAt?: string | null;
 }
 
 export interface OutputLink {
@@ -65,6 +76,18 @@ export function runSummary(entry: IndexedRun): RunSummary {
     readAt: entry.marks.readAt,
     hasTranscript: entry.hasTranscript,
     outputsCount: meta.outputs?.length ?? 0,
+    ...queueView(entry),
+  };
+}
+
+/** Champs de file et de Stop d'un run : rien d'affiché comme « arrêt demandé » ou « en file » pour un run final. */
+function queueView(entry: IndexedRun): Required<Pick<RunSummary, 'queued' | 'queuePosition' | 'stopRequestedAt'>> {
+  const final = isFinal(entry.meta.status);
+  const queued = !final && looksQueued(entry.meta);
+  return {
+    queued,
+    queuePosition: queued ? entry.queuePosition ?? null : null,
+    stopRequestedAt: final ? null : entry.stopRequestedAt ?? null,
   };
 }
 
@@ -105,6 +128,10 @@ export function legacySummary(entry: LegacyEntry, labelOf: (actionId: string) =>
     readAt,
     hasTranscript: false,
     outputsCount: 0,
+    // Le journal hérité n'a ni file ni Stop.
+    queued: false,
+    queuePosition: null,
+    stopRequestedAt: null,
   };
 }
 
@@ -119,6 +146,8 @@ export interface StateRunRef {
   status: RunStatus;
   cause: string | null;
   createdAt: string;
+  /** Lecture en file (ADR-0011) : la carte affiche « En file ». */
+  queued: boolean;
 }
 
 export interface StateRun extends StateRunRef {
@@ -145,6 +174,7 @@ const stateRef = (entry: IndexedRun): StateRunRef => ({
   status: entry.meta.status,
   cause: entry.meta.cause,
   createdAt: entry.meta.createdAt,
+  queued: looksQueued(entry.meta),
 });
 
 const byCreatedDesc = (a: IndexedRun, b: IndexedRun): number =>

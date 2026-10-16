@@ -3,7 +3,9 @@
 import path from 'node:path';
 import type { ScriptAction } from '../registry/schema.ts';
 import type { TranscriptEvent } from '../runs/store.ts';
+import type { KillResult } from './kill.ts';
 import { LaunchError, runProcess } from './process.ts';
+import type { KilledBy } from './process.ts';
 
 const POWERSHELL = path.join(
   process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe',
@@ -25,6 +27,12 @@ export interface ScriptResult {
   stdout: string[];
   stderr: string[];
   timedOut: boolean;
+  /** Arrêté par l'abandon (Stop) avant d'être sorti de lui-même. */
+  stopped: boolean;
+  /** Pas d'exit 10 s après le kill. */
+  unresponsive: boolean;
+  /** false : Stop arrivé avant le spawn, le script n'a jamais été lancé. */
+  launched: boolean;
 }
 
 export async function runScript(
@@ -33,6 +41,8 @@ export async function runScript(
     onSpawn: (pid: number) => void;
     onLine: (event: TranscriptEvent) => void;
     env?: NodeJS.ProcessEnv;
+    signal?: AbortSignal;
+    onKill?: (result: KillResult, by: KilledBy) => void;
   },
 ): Promise<ScriptResult> {
   const extension = path.extname(action.command).toLowerCase();
@@ -55,6 +65,7 @@ export async function runScript(
   const stderr: string[] = [];
   const result = await runProcess({
     command, args, env, cwd: action.cwd, timeoutMs: action.timeoutMs,
+    signal: options.signal, onKill: options.onKill,
     onSpawn: options.onSpawn,
     onStdoutLine: (line) => {
       stdout.push(line);

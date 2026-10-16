@@ -1,13 +1,16 @@
 // Stockage d'un run : runs/<id>/ avec meta.json, transcript.jsonl et report.md (ADR-0003).
-// meta.json a un seul écrivain, le worker ; markOrphan est le seul autre, et seulement worker mort (ADR-0010).
+// meta.json a un seul écrivain, le worker ; markOrphan est le seul autre : worker mort, ou sans nouvelles au-delà de
+// son délai (ADR-0010, ADR-0011). Le premier statut final gagne : le worker ne l'écrase jamais.
+// stop.request n'a qu'un écrivain, requestStop, en création unique ; le worker le lit et écrit lui-même ARRETE.
 
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { uptime } from 'node:os';
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { hostname, uptime } from 'node:os';
 import path from 'node:path';
 import type { Action } from '../registry/schema.ts';
 import type { ParamValues } from './params.ts';
-import { appendixSections, renderReport } from './report.ts';
+import { LIVENESS_MARGIN_MS, queueMaxWaitMs } from './queue.ts';
+import { appendixSections, formatDuration, renderReport } from './report.ts';
 import { TECHNICAL_STATES, VERDICTS, isFinal } from './status.ts';
 import type { RunStatus } from './status.ts';
 
@@ -47,7 +50,12 @@ export interface RunMeta {
   status: RunStatus;
   cause: string | null;
   createdAt: string;
+  /** Démarrage du runner, écrit par le worker quand il obtient sa place (ADR-0011) ; null tant qu'il attend. */
   startedAt: string | null;
+  /** Premier refus de place : le run attend en file depuis cet instant ; null s'il a eu une place tout de suite. */
+  queuedAt?: string | null;
+  /** Machine qui a créé le run ; absent pour un run antérieur à ADR-0011, réputé local. */
+  host?: string | null;
   endedAt: string | null;
   durationMs: number | null;
   exitCode: number | null;
@@ -77,6 +85,18 @@ export function stateDir(): string {
 
 export function runPath(id: string, file?: string): string {
   return file ? path.join(runsDir(), id, file) : path.join(runsDir(), id);
+}
+
+const RUN_ID_MAX_LENGTH = 200;
+const RUN_ID_FORBIDDEN = /[\\/:\u0000-\u001f\u007f]/;
+
+/**
+ * Forme acceptable d'un id de run avant toute résolution : un nom de dossier seul (ni séparateur, ni `:`, ni
+ * caractère de contrôle, ni `..`, ni point initial), 200 caractères au plus. Partagée par le serveur (route Stop,
+ * ingestion) et `agenticos stop` ; une entrée héritée (`legacy:…`) n'a jamais cette forme.
+ */
+export function isRunIdShape(id: string): boolean {
+  return id.length > 0 && id.length <= RUN_ID_MAX_LENGTH && !id.startsWith('.') && !id.includes('..') && !RUN_ID_FORBIDDEN.test(id);
 }
 
 const pad = (value: number, length = 2) => String(value).padStart(length, '0');
@@ -132,7 +152,8 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       schemaVersion: META_SCHEMA_VERSION,
       id, actionId: action.id, provider: action.provider, runner: action.runner, params, action, invocation,
       status: 'EN_COURS', cause: null,
-      createdAt: new Date().toISOString(), startedAt: null, endedAt: null, durationMs: null, exitCode: null,
+      createdAt: new Date().toISOString(), startedAt: null, queuedAt: null, host: hostname(),
+      endedAt: null, durationMs: null, exitCode: null,
       pid: null, childPid: null, costUsd: null, sessionId: null, parentRunId: null,
       permissionDenials: null, outputs: null,
     };
@@ -179,6 +200,8 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     cause: text(raw.cause),
     createdAt: text(raw.createdAt) ?? '',
     startedAt: text(raw.startedAt),
+    queuedAt: text(raw.queuedAt),
+    host: text(raw.host),
     endedAt: text(raw.endedAt),
     durationMs: finite(raw.durationMs),
     exitCode: finite(raw.exitCode),
@@ -217,6 +240,18 @@ export function updateMeta(id: string, patch: Partial<RunMeta>): RunMeta {
   return meta;
 }
 
+/**
+ * Mise à jour intermédiaire du worker (pid, place, file, childPid, session) : relit meta.json juste avant d'écrire et
+ * n'écrit rien s'il est devenu final (clos par markOrphan), pour ne jamais ramener un run en EN_COURS. Rend null alors.
+ */
+export function updateMetaUnlessFinal(id: string, patch: Partial<RunMeta>): RunMeta | null {
+  const current = readMeta(id);
+  if (isFinal(current.status)) return null;
+  const meta = { ...current, ...patch };
+  writeJsonAtomic(runPath(id, 'meta.json'), meta);
+  return meta;
+}
+
 /** Ligne de transcript : texte brut d'un flux, ou événement stream-json de claude. */
 export type TranscriptEvent =
   | { stream: 'stdout' | 'stderr' | 'system'; line: string }
@@ -235,17 +270,20 @@ export function finishRun(
   result: { status: RunStatus; cause: string | null; exitCode?: number | null },
   body: string,
   extra: Partial<Pick<RunMeta, 'costUsd' | 'sessionId' | 'permissionDenials' | 'outputs'>> = {},
+  options: { runnerLaunched?: boolean } = {},
 ): RunMeta {
   const current = { ...completeMeta(readMeta(id)), ...extra };
   const endedAt = new Date();
-  const start = Date.parse(current.startedAt ?? current.createdAt);
+  // La durée est celle du runner : un run jamais démarré (arrêté ou expiré en file, orphelin) n'en a pas, ni un run
+  // qui avait sa place mais dont le runner n'a pas été lancé (Stop entre la prise de place et le spawn).
+  const start = current.startedAt && options.runnerLaunched !== false ? Date.parse(current.startedAt) : Number.NaN;
   const final: RunMeta = {
     ...current,
     status: result.status,
     cause: result.cause,
     exitCode: result.exitCode ?? current.exitCode,
     endedAt: endedAt.toISOString(),
-    durationMs: endedAt.getTime() - start,
+    durationMs: Number.isNaN(start) ? null : endedAt.getTime() - start,
   };
   const appendix = appendixSections(final);
   writeTextAtomic(runPath(id, 'report.md'), renderReport(final, appendix ? `${body.trimEnd()}\n\n${appendix}` : body));
@@ -268,17 +306,54 @@ export function bootTime(): number {
   return Date.now() - uptime() * 1000;
 }
 
+/** Le run vient-il d'une autre machine (runs/ synchronisé par OneDrive) ? Un run sans `host` est local. */
+export function isForeignHost(meta: Pick<RunMeta, 'host'>, host = hostname()): boolean {
+  return typeof meta.host === 'string' && meta.host !== '' && meta.host.toLowerCase() !== host.toLowerCase();
+}
+
 /**
- * Marque ECHEC un run EN_COURS dont le worker a disparu, n'a jamais démarré, ou a commencé avant le boot
- * (après un redémarrage, le pid a pu être réattribué : il ne prouve plus rien).
+ * Marque ECHEC un run EN_COURS dont le worker a disparu, n'a jamais démarré, a commencé avant le boot (après un
+ * redémarrage, le pid a pu être réattribué : il ne prouve plus rien), ou ne donne plus de nouvelles au-delà de son
+ * délai (actif : timeoutMs + 2 min ; en file : attente maximale + 2 min), même pid vivant (ADR-0011).
+ * Ordre : final → rendu ; autre machine → rendu ; boot ; délai (actif puis en file) ; pid ; grâce.
  */
-export function markOrphan(id: string, now = Date.now(), boot = bootTime()): RunMeta {
+export function markOrphan(
+  id: string,
+  now = Date.now(),
+  boot = bootTime(),
+  options: { host?: string; queueMaxWaitMs?: number } = {},
+): RunMeta {
   const meta = readMeta(id);
   if (isFinal(meta.status)) return meta;
+  // Un pid d'une autre machine ne prouve rien ici : son run n'est jamais jugé.
+  if (isForeignHost(meta, options.host)) return meta;
   // Règle du boot d'abord : elle couvre les deux branches, pid présent ou absent.
   if (Date.parse(meta.startedAt ?? meta.createdAt) < boot - BOOT_MARGIN_MS) {
     const cause = 'worker disparu avant le redémarrage';
     return finishRun(id, { status: 'ECHEC', cause }, `Run en échec : ${cause}.`);
+  }
+  // Règles du délai : un worker vivant aurait déjà tué son runner (actif) ou expiré son attente (en file).
+  const timeoutMs = meta.action?.timeoutMs;
+  const hasPid = meta.pid !== null && meta.pid !== undefined;
+  let lateCause: string | null = null;
+  let lateBody = '';
+  if (meta.startedAt && typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0) {
+    if (now > Date.parse(meta.startedAt) + timeoutMs + LIVENESS_MARGIN_MS) {
+      lateCause = 'worker sans nouvelles au-delà du délai';
+      lateBody = `Run en échec : ${lateCause} (délai de ${formatDuration(timeoutMs)} plus 2 min dépassé).`;
+    }
+  } else if (!meta.startedAt && hasPid) {
+    const maxWait = options.queueMaxWaitMs ?? queueMaxWaitMs();
+    if (now > Date.parse(meta.createdAt) + maxWait + LIVENESS_MARGIN_MS) {
+      lateCause = 'worker sans nouvelles en file au-delà du délai';
+      lateBody = `Run en échec : ${lateCause} (attente maximale de ${formatDuration(maxWait)} plus 2 min dépassée).`;
+    }
+  }
+  if (lateCause) {
+    // Le worker a pu écrire son statut final entre les deux lectures.
+    const latest = readMeta(id);
+    if (isFinal(latest.status)) return latest;
+    return finishRun(id, { status: 'ECHEC', cause: lateCause }, lateBody);
   }
   if (meta.pid !== null && meta.pid !== undefined) {
     if (isAlive(meta.pid)) return meta;
@@ -293,6 +368,65 @@ export function markOrphan(id: string, now = Date.now(), boot = bootTime()): Run
     return finishRun(id, { status: 'ECHEC', cause }, `Run en échec : ${cause}.`);
   }
   return meta;
+}
+
+/** Demande d'arrêt d'un run, à part de meta.json (ADR-0010, ADR-0011) : `runs/<id>/stop.request`. */
+export const STOP_FILE = 'stop.request';
+
+/** Auteur d'une demande d'arrêt ; `inconnu` pour un fichier vide ou illisible. */
+export type StopRequester = 'dashboard' | 'terminal' | 'inconnu';
+
+export interface StopRequest {
+  requestedAt: string;
+  by: StopRequester;
+}
+
+/**
+ * Crée stop.request en exclusif (`wx`), en un seul `writeSync` : fichier d'intention à écriture unique, jamais
+ * réécrit. `'exists'` si une demande existe déjà (fichier inchangé). Dossier du run absent → exception : l'appelant
+ * a validé l'id et vérifié le run avant.
+ */
+export function requestStop(id: string, by: Exclude<StopRequester, 'inconnu'>): 'created' | 'exists' {
+  let fd: number;
+  try {
+    fd = openSync(runPath(id, STOP_FILE), 'wx');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return 'exists';
+    throw error;
+  }
+  try {
+    const request: StopRequest = { requestedAt: new Date().toISOString(), by };
+    writeSync(fd, JSON.stringify(request) + '\n');
+  } finally {
+    closeSync(fd);
+  }
+  return 'created';
+}
+
+/**
+ * Lit stop.request sans jamais lever : absent → null ; vide, tronqué ou momentanément illisible (création `wx` pas
+ * encore suivie de son contenu, EBUSY) → demande d'arrêt d'auteur inconnu, datée du mtime (ou de maintenant).
+ * Le worker décide sur la présence du fichier ; le contenu n'enrichit que la cause.
+ */
+export function readStopRequest(id: string): StopRequest | null {
+  const file = runPath(id, STOP_FILE);
+  let mtime: number;
+  try {
+    mtime = statSync(file).mtimeMs;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    return { requestedAt: new Date().toISOString(), by: 'inconnu' };
+  }
+  const fallback: StopRequest = { requestedAt: new Date(mtime).toISOString(), by: 'inconnu' };
+  try {
+    const raw: unknown = JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, ''));
+    if (!isRecord(raw)) return fallback;
+    const at = text(raw.requestedAt);
+    const by = raw.by === 'dashboard' || raw.by === 'terminal' ? raw.by : 'inconnu';
+    return { requestedAt: at !== null && !Number.isNaN(Date.parse(at)) ? at : fallback.requestedAt, by };
+  } catch {
+    return fallback;
+  }
 }
 
 /**

@@ -30,6 +30,12 @@ export interface RunSummary {
   readAt: string | null;
   hasTranscript: boolean;
   outputsCount: number;
+  /** Run EN_COURS qui attend une place : pas encore démarré, aucune activité à montrer. */
+  queued: boolean;
+  /** Rang dans la file (1 = prochain à démarrer) ; null hors file. */
+  queuePosition: number | null;
+  /** Arrêt demandé (stop.request) sur un run non final ; toujours null pour un run final. */
+  stopRequestedAt: string | null;
 }
 
 export interface RunOutput {
@@ -95,11 +101,14 @@ export class ApiError extends Error {
   readonly status: number;
   /** Run en cause : le run EN_COURS d'un doublon (409) ou le run créé dont le worker n'a pas démarré (500). */
   readonly runId: string | null;
-  constructor(status: number, message: string, runId: string | null = null) {
+  /** Statut réel du run quand le serveur le donne (409 d'un arrêt : « run déjà terminé »). */
+  readonly runStatus: string | null;
+  constructor(status: number, message: string, runId: string | null = null, runStatus: string | null = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.runId = runId;
+    this.runStatus = runStatus;
   }
 }
 
@@ -111,16 +120,18 @@ export const transcriptUrl = (id: string): string => `${runUrl(id)}/transcript`;
 async function failure(res: Response): Promise<ApiError> {
   let message = `Erreur ${res.status}`;
   let runId: string | null = null;
+  let runStatus: string | null = null;
   try {
     const body: unknown = await res.json();
     if (body && typeof body === 'object') {
       if ('error' in body && typeof body.error === 'string') message = body.error;
       if ('runId' in body && typeof body.runId === 'string') runId = body.runId;
+      if ('status' in body && typeof body.status === 'string') runStatus = body.status;
     }
   } catch {
     // corps non JSON : on garde le code HTTP
   }
-  return new ApiError(res.status, message, runId);
+  return new ApiError(res.status, message, runId, runStatus);
 }
 
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
@@ -216,6 +227,8 @@ export interface StateRunRef {
   status: RunStatus;
   cause: string | null;
   createdAt: string;
+  /** Lecture en file (EN_COURS sans démarrage). Absent d'un ancien serveur : lu comme faux. */
+  queued?: boolean;
 }
 
 export interface StateRun extends StateRunRef {
@@ -263,4 +276,34 @@ export async function launchRun(
   const body: unknown = await res.json().catch(() => null);
   if (body && typeof body === 'object' && 'id' in body && typeof body.id === 'string') return { id: body.id };
   throw new ApiError(res.status, 'Réponse inattendue du serveur : aucun identifiant de run.');
+}
+
+export interface StopAck {
+  id: string;
+  /** `requested` : demande écrite à l'instant ; `already` : une demande existait déjà. */
+  status: 'requested' | 'already';
+}
+
+/**
+ * Demande l'arrêt d'un run non final : le serveur écrit stop.request, le worker tue le process et
+ * le statut ARRETE arrive par le flux. 202 → `StopAck` ; 409 (`runStatus` = statut réel), 404, 403 et 503
+ * lèvent une `ApiError` ; status 0 : serveur injoignable.
+ */
+export async function stopRun(id: string, signal?: AbortSignal): Promise<StopAck> {
+  let res: Response;
+  try {
+    res = await fetch(`${runUrl(id)}/stop`, {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-AgenticOS': '1' },
+      body: '{}',
+    });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    throw new ApiError(0, 'Le serveur AgenticOS ne répond pas. Vérifie que « agenticos serve » tourne.');
+  }
+  if (!res.ok) throw await failure(res);
+  const body: unknown = await res.json().catch(() => null);
+  const already = body !== null && typeof body === 'object' && 'status' in body && body.status === 'already';
+  return { id, status: already ? 'already' : 'requested' };
 }

@@ -21,6 +21,8 @@ export const MAX_COMMAND_LINE = 30_000;
 const KILL_GRACE_MS = 2_000;
 
 const RUN_LINE = /^Run (\S+)/m;
+/** Doublon refusé par le CLI (code 4, ADR-0011) : id du run qui tourne déjà. */
+const DUPLICATE_LINE = /^Doublon (\S+)/m;
 
 export interface LaunchRequest {
   actionId: string;
@@ -32,7 +34,7 @@ export interface LaunchRequest {
 
 export type LaunchResult =
   | { ok: true; id: string }
-  | { ok: false; status: 400 | 500 | 503; error: string; runId?: string };
+  | { ok: false; status: 400 | 409 | 500 | 503; error: string; runId?: string | null };
 
 export type Launcher = (request: LaunchRequest) => Promise<LaunchResult>;
 
@@ -99,7 +101,8 @@ export function usageMessage(stderr: string): string {
 
 /**
  * Traduction pure de la sortie du CLI (`--detach`) en réponse. Seul le code 2 laisse passer du stderr au client ;
- * une pile ou tout autre stderr reste dans le journal du serveur.
+ * une pile ou tout autre stderr reste dans le journal du serveur. Code 4 : doublon refusé par le CLI, qui fait foi
+ * (ADR-0011) → 409 avec l'id du run existant ; code 1 sans id : verrou de la file non obtenu ou CLI en échec → 503.
  */
 export function translateCliExit(exit: CliExit): LaunchResult {
   if (exit.spawnError) return { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' };
@@ -111,6 +114,10 @@ export function translateCliExit(exit: CliExit): LaunchResult {
   if (exit.code === 0) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas rendu d’id' };
   if (exit.code === 2) return { ok: false, status: 400, error: usageMessage(exit.stderr) };
   if (exit.code === 1 && id) return { ok: false, status: 500, error: 'le worker n’a pas pu démarrer', runId: id };
+  if (exit.code === 4) {
+    return { ok: false, status: 409, error: 'un run identique est déjà en cours', runId: exit.stdout.match(DUPLICATE_LINE)?.[1] ?? null };
+  }
+  if (exit.code === 1) return { ok: false, status: 503, error: 'file d’attente occupée ou CLI en échec, réessayer' };
   return { ok: false, status: 503, error: 'le CLI a échoué' };
 }
 
@@ -162,7 +169,8 @@ export function launchByCli(request: LaunchRequest, options: LauncherOptions = {
       clearTimeout(grace);
       const full: CliExit = { ...exit, stdout: stdout(), stderr: stderr(), timedOut };
       const result = translateCliExit(full);
-      if (!result.ok && result.status !== 400) {
+      // Usage refusé (400) et doublon (409) sont des réponses normales ; le reste part au journal du serveur.
+      if (!result.ok && result.status !== 400 && result.status !== 409) {
         const how = full.spawnError ? `spawn : ${full.spawnError.message}` : timedOut ? 'délai dépassé' : `code ${full.code}${full.signal ? `, signal ${full.signal}` : ''}`;
         console.error(`lancement de ${request.actionId} : ${result.error} (${how})${full.stderr.trim() ? `\n${full.stderr.trim()}` : ''}`);
       }

@@ -5,9 +5,13 @@ import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch } from 'node:fs';
 import type { FSWatcher } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
+import { hostname } from 'node:os';
+import { looksQueued, queuePosition } from '../runs/queue.ts';
 import { isFinal } from '../runs/status.ts';
 import { stripBom } from '../providers/agentpo-journal.ts';
-import { markOrphan, normalizeMeta, parseMarks, runPath, runsDir } from '../runs/store.ts';
+import {
+  isAlive, isRunIdShape, markOrphan, normalizeMeta, parseMarks, readStopRequest, runPath, runsDir, STOP_FILE,
+} from '../runs/store.ts';
 import type { RunMarks, RunMeta } from '../runs/store.ts';
 
 const TICK_MS = 2_000;
@@ -20,8 +24,11 @@ const TRANSCRIPT_FIRST_MS = 50;
 const TRANSCRIPT_SPACING_MS = 250;
 const TRANSCRIPT_FILE = 'transcript.jsonl';
 
-/** Fichiers d'un run dont un changement doit relancer la lecture ; transcript.jsonl a son propre signal (02-03). */
-const WATCHED_FILES = new Set(['meta.json', 'marks.json', 'report.md']);
+/**
+ * Fichiers d'un run dont un changement doit relancer la lecture ; transcript.jsonl a son propre signal (02-03).
+ * stop.request (ADR-0011) : son apparition rafraîchit le run, qui part en `updated` avec `stopRequestedAt`.
+ */
+const WATCHED_FILES = new Set(['meta.json', 'marks.json', 'report.md', STOP_FILE]);
 
 /** Ids d'erreur qui ne désignent pas un dossier de run. */
 const SYSTEM_ERROR_IDS = new Set(['runs', 'watch', 'tick', 'rescan']);
@@ -47,6 +54,11 @@ export interface IndexedRun {
   metaStat: FileStat;
   marksStat: FileStat | null;
   reportCache: { stat: FileStat; value: ParsedReport } | null;
+  /** Demande d'arrêt lue dans stop.request (runs non finaux seulement, lecture sans écriture) ; null sans demande. */
+  stopRequestedAt?: string | null;
+  stopStat?: FileStat | null;
+  /** Position dans la file (1 = tête), calculée par `queuePosition` de queue.ts sur les runs non finaux ; null hors file. */
+  queuePosition?: number | null;
 }
 
 export interface IndexError {
@@ -230,7 +242,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
    * pas encore lisible. L'id vient de la sortie du CLI : un nom de dossier seul, jamais un chemin.
    */
   ingest(id: string): IndexedRun | undefined {
-    if (this.stopped || id === '' || id.startsWith('.') || /[\\/:\u0000-\u001f]/.test(id) || id.includes('..')) return undefined;
+    if (this.stopped || !isRunIdShape(id)) return undefined;
     this.safe(id, () => this.refresh(id));
     return this.runs.get(id);
   }
@@ -262,6 +274,8 @@ export class RunIndex extends EventEmitter<IndexEvents> {
         this.clearError(`${entry.folder}/transcript`);
       });
     }
+    // Filet : la vivacité des workers et l'heure changent les positions sans que meta.json bouge.
+    this.safe('tick', () => this.recomputePositions());
     const now = Date.now();
     for (const [id, throttle] of this.throttles) {
       // Throttle au repos depuis plus d'une seconde, ou run disparu : plus rien à espacer.
@@ -321,12 +335,15 @@ export class RunIndex extends EventEmitter<IndexEvents> {
       return null;
     }
     const present = new Set(folders);
+    let removed = false;
     for (const folder of [...this.runs.keys()]) {
       if (!present.has(folder)) {
         this.runs.delete(folder);
+        removed = true;
         this.emit('removed', folder);
       }
     }
+    if (removed) this.recomputePositions();
     for (const folder of folders) {
       if (!this.runs.has(folder)) this.safe(folder, () => this.refresh(folder));
     }
@@ -353,6 +370,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
 
     let entry = this.runs.get(folder);
     let changed = false;
+    let metaChanged = false;
     if (!entry || !sameStat(entry.metaStat, metaStat)) {
       let meta: RunMeta | null;
       try {
@@ -380,10 +398,12 @@ export class RunIndex extends EventEmitter<IndexEvents> {
         };
       }
       changed = true;
+      metaChanged = true;
       this.clearError(folder);
     }
 
     if (this.refreshMarks(entry)) changed = true;
+    if (this.refreshStop(entry)) changed = true;
     const hasTranscript = existsSync(runPath(folder, 'transcript.jsonl'));
     if (hasTranscript !== entry.hasTranscript) {
       entry.hasTranscript = hasTranscript;
@@ -392,6 +412,13 @@ export class RunIndex extends EventEmitter<IndexEvents> {
 
     const created = !this.runs.has(folder);
     this.runs.set(folder, entry);
+    // Statut, startedAt ou pid ont pu changer : les runs en file dont la position bouge partent en `updated` ;
+    // celui-ci reçoit sa position avant son propre événement.
+    if (created || metaChanged) {
+      const own = entry.queuePosition ?? null;
+      this.recomputePositions(folder);
+      if ((entry.queuePosition ?? null) !== own) changed = true;
+    }
     if (created) this.emit('created', folder);
     else if (changed) this.emit('updated', folder);
 
@@ -432,6 +459,53 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     } catch (error) {
       this.setError(`${entry.folder}/marks`, `marks.json illisible : ${messageOf(error)}`);
       return false;
+    }
+  }
+
+  /**
+   * Relit le stat de stop.request d'un run non final ; le contenu seulement s'il a changé (lecture sans écriture,
+   * jamais d'exception : readStopRequest). Un run final ne porte plus de demande d'arrêt affichée.
+   */
+  private refreshStop(entry: IndexedRun): boolean {
+    const previous = entry.stopRequestedAt ?? null;
+    if (isFinal(entry.meta.status)) {
+      entry.stopStat = null;
+      entry.stopRequestedAt = null;
+      return previous !== null;
+    }
+    let stat: FileStat | null = null;
+    try {
+      const stats = statSync(runPath(entry.folder, STOP_FILE));
+      stat = { mtimeMs: stats.mtimeMs, size: stats.size };
+    } catch {
+      // Absent (cas courant) ou tenu un instant : pas de demande lue à ce tour.
+    }
+    if (stat === null) {
+      entry.stopStat = null;
+      entry.stopRequestedAt = null;
+      return previous !== null;
+    }
+    if (sameStat(entry.stopStat ?? null, stat)) return false;
+    entry.stopStat = stat;
+    entry.stopRequestedAt = readStopRequest(entry.folder)?.requestedAt ?? null;
+    return entry.stopRequestedAt !== previous;
+  }
+
+  /**
+   * Positions dans la file des runs non finaux, par la même fonction que le worker (`queuePosition`, même contexte :
+   * heure, vivacité, machine). Émet `updated` pour chaque run dont la position change, sauf `skip` (en cours de
+   * rafraîchissement : il émet lui-même).
+   */
+  private recomputePositions(skip?: string): void {
+    if (this.stopped) return;
+    const live = [...this.runs.values()].filter((entry) => !isFinal(entry.meta.status));
+    const metas = live.map((entry) => entry.meta);
+    const ctx = { now: this.now(), isAlive, host: hostname() };
+    for (const entry of this.runs.values()) {
+      const position = !isFinal(entry.meta.status) && looksQueued(entry.meta) ? queuePosition(entry.meta, metas, ctx) : null;
+      if ((entry.queuePosition ?? null) === position) continue;
+      entry.queuePosition = position;
+      if (entry.folder !== skip) this.emit('updated', entry.folder);
     }
   }
 

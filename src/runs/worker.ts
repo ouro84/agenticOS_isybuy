@@ -1,61 +1,326 @@
-// Worker détaché : exécute l'instantané d'action de runs/<id>/meta.json et écrit l'état final (ADR-0002, ADR-0009).
+// Worker détaché : attend sa place dans la file, exécute l'instantané d'action de runs/<id>/meta.json et écrit
+// l'état final (ADR-0002, ADR-0009, ADR-0011). Il n'écrit jamais le meta.json d'un autre run, et jamais par-dessus
+// un statut final écrit par un lecteur (markOrphan) : le premier final gagne.
+// Stop : stop.request est lu avant le pid, à chaque tour d'attente, juste après la prise de place, puis surveillé
+// pendant le runner ; le worker tue l'arbre (jamais après `exit`) et écrit lui-même ARRETE.
 
 import { existsSync, statSync } from 'node:fs';
+import { hostname } from 'node:os';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { runClaude } from '../runners/claude.ts';
 import type { ClaudeRun } from '../runners/claude.ts';
+import type { KillResult } from '../runners/kill.ts';
 import { collectOutputs } from '../runners/outputs.ts';
 import { LaunchError } from '../runners/process.ts';
+import type { KilledBy } from '../runners/process.ts';
 import { runScript } from '../runners/script.ts';
 import type { ScriptResult } from '../runners/script.ts';
 import type { Action } from '../registry/schema.ts';
+import { LockTimeoutError, withQueueLock } from './lock.ts';
+import {
+  canStart, judgeUnreadable, maxRuns, queueMaxWaitMs, queuePollMs, scanRecentRuns, stopPollMs, UNREADABLE_TURNS_AS_OCCUPIED,
+} from './queue.ts';
 import { formatDuration } from './report.ts';
 import { isFinal, parseStatusLine } from './status.ts';
 import type { RunStatus } from './status.ts';
-import { appendTranscript, finishRun, readMeta, updateMeta } from './store.ts';
+import {
+  appendTranscript, finishRun, isAlive, normalizeMeta, readMeta, readStopRequest, runPath, STOP_FILE, updateMetaUnlessFinal,
+} from './store.ts';
+import type { RunMeta, StopRequest } from './store.ts';
 
-interface Outcome {
+export interface Outcome {
   status: RunStatus;
   cause: string | null;
+}
+
+/** Attente du verrou par le worker : courte, un verrou indisponible ne fait que reporter au tour suivant. */
+const WORKER_LOCK_WAIT_MS = 5_000;
+
+/** La surveillance relit le meta.json de son run une fois sur dix (≈ 5 s au pas de 500 ms). */
+const CLOSED_CHECK_EVERY = 10;
+
+/**
+ * Écriture finale du worker. Relit meta.json : déjà final (clos par un lecteur, règle du délai), le worker n'écrit ni
+ * meta.json ni report.md et le note seulement dans le transcript (ADR-0010).
+ */
+export function finishOwn(
+  id: string,
+  result: Parameters<typeof finishRun>[1],
+  body: string,
+  extra?: Parameters<typeof finishRun>[3],
+  options?: Parameters<typeof finishRun>[4],
+): RunMeta | null {
+  const current = readMeta(id);
+  if (isFinal(current.status)) {
+    appendTranscript(id, {
+      stream: 'system',
+      line: `run déjà clos (${current.status}${current.cause ? ` — ${current.cause}` : ''}) : issue du worker non écrite`,
+    });
+    return null;
+  }
+  return finishRun(id, result, body, extra, options);
+}
+
+/**
+ * Toute mise à jour intermédiaire du worker (pid, startedAt, queuedAt, childPid, session) passe par ici : statut relu
+ * juste avant l'écriture, rien d'écrit sur un run devenu final. Rend false dans ce cas.
+ */
+function updateOwn(id: string, patch: Partial<RunMeta>): boolean {
+  return updateMetaUnlessFinal(id, patch) !== null;
+}
+
+/** Le worker décide sur la présence de stop.request ; son contenu n'enrichit que la cause (readStopRequest). */
+const stopRequested = (id: string) => existsSync(runPath(id, STOP_FILE));
+
+const unknownRequest = (): StopRequest => ({ requestedAt: new Date().toISOString(), by: 'inconnu' });
+
+const NOT_RESPONDING = 'le process ne répondait plus';
+
+/** Cause d'un run arrêté : « arrêté à la demande (<by>) », complétée si le process n'a pas répondu au kill. */
+export function stopCause(request: StopRequest, unresponsive = false): string {
+  return `arrêté à la demande (${request.by})${unresponsive ? ` ; ${NOT_RESPONDING}` : ''}`;
+}
+
+const REQUESTERS: Record<StopRequest['by'], string> = {
+  dashboard: 'le dashboard',
+  terminal: 'le terminal (agenticos stop)',
+  inconnu: 'un auteur inconnu',
+};
+
+function requestedLabel(request: StopRequest): string {
+  const date = new Date(request.requestedAt);
+  const local = Number.isNaN(date.getTime()) ? request.requestedAt : date.toLocaleString('fr-FR');
+  return `Arrêt demandé par ${REQUESTERS[request.by]} le ${local} (${request.requestedAt}).`;
+}
+
+/**
+ * CR d'un run arrêté : qui a demandé l'arrêt et quand, le dernier message de l'agent ou la sortie du script s'ils
+ * existent, le coût s'il est connu, et l'avertissement que le travail a pu être fait en partie.
+ */
+export function stoppedReport(
+  request: StopRequest,
+  details: { runner: boolean; unresponsive?: boolean; lastMessage?: string | null; costUsd?: number | null; output?: string[]; errors?: string[] },
+): string {
+  const parts = [requestedLabel(request)];
+  if (!details.runner) {
+    parts.push('Le runner n’a pas été lancé : aucun travail n’a été fait.');
+    return parts.join('\n\n');
+  }
+  parts.push('Le process et ses enfants ont été arrêtés. Le travail a pu être fait en partie : voir le transcript.');
+  if (details.unresponsive) {
+    parts.push('Le process ne répondait plus 10 s après le kill : des process de son arbre ont pu survivre.');
+  }
+  if (details.costUsd !== null && details.costUsd !== undefined) parts.push(`Coût connu au moment de l’arrêt : ${details.costUsd} $.`);
+  if (details.lastMessage) parts.push(`## Dernier message de l’agent\n\n${details.lastMessage}`);
+  if (details.output && details.output.length > 0) parts.push(`## Sortie avant l’arrêt\n\n${details.output.join('\n')}`);
+  if (details.errors && details.errors.length > 0) parts.push('## Erreurs\n\n```\n' + details.errors.join('\n') + '\n```');
+  return parts.join('\n\n');
+}
+
+/**
+ * ARRETE sans runner : en file, ou entre la prise de place et le spawn. `childPid` reste null, `durationMs` aussi
+ * (même si `startedAt` marque la place prise), et le CR dit que le runner n'a pas été lancé.
+ */
+function finishStoppedBeforeRunner(id: string, where: string): void {
+  const request = readStopRequest(id) ?? unknownRequest();
+  const cause = stopCause(request);
+  if (!isFinal(readMeta(id).status)) appendTranscript(id, { stream: 'system', line: `ARRETE : ${cause}, ${where}` });
+  finishOwn(id, { status: 'ARRETE', cause }, stoppedReport(request, { runner: false }), {}, { runnerLaunched: false });
+}
+
+type SlotOutcome = 'started' | 'closed' | 'expired' | 'stopped';
+
+/**
+ * Boucle d'attente d'une place (ADR-0011). Chaque tour : relit son meta (final → sortie sans écrire), lit
+ * stop.request (→ ARRETE sans runner), expire au-delà de l'attente maximale comptée depuis `createdAt`, puis, sous le
+ * verrou, balaie runs/ et prend sa place si son rang dans la file est sous le nombre de places libres. Une lecture en
+ * échec dans runs/ (busy) ne donne jamais de place.
+ */
+async function waitForSlot(id: string): Promise<SlotOutcome> {
+  let queuedWritten = false;
+  // Tours consécutifs où le meta.json d'un autre run est resté illisible, et ceux déjà signalés au transcript.
+  const unreadableStreaks = new Map<string, number>();
+  const reportedOccupied = new Set<string>();
+  for (;;) {
+    const own = readMeta(id);
+    if (isFinal(own.status)) return 'closed';
+    if (stopRequested(id)) {
+      finishStoppedBeforeRunner(id, 'en file, le runner n’a pas été lancé');
+      return 'stopped';
+    }
+    const maxWait = queueMaxWaitMs();
+    if (Date.now() - Date.parse(own.createdAt) > maxWait) {
+      const cause = `attente en file au-delà de ${formatDuration(maxWait)}`;
+      appendTranscript(id, { stream: 'system', line: `TIMEOUT : ${cause}` });
+      finishOwn(id, { status: 'TIMEOUT', cause }, `Run expiré : ${cause}. Le runner n'a pas été lancé.`);
+      return 'expired';
+    }
+    let decision: 'start' | 'wait' | 'closed' = 'wait';
+    try {
+      decision = await withQueueLock(() => {
+        const self = normalizeMeta(readMeta(id));
+        if (!self || isFinal(self.status)) return 'closed';
+        const now = Date.now();
+        const { metas, busyRuns } = scanRecentRuns(now);
+        const busy = busyRuns.filter((run) => run.id !== id);
+        const { pending, occupied } = judgeUnreadable(unreadableStreaks, busy.map((run) => run.id));
+        for (const other of occupied) {
+          if (reportedOccupied.has(other)) continue;
+          reportedOccupied.add(other);
+          const code = busy.find((run) => run.id === other)?.code ?? 'inconnu';
+          appendTranscript(id, {
+            stream: 'system',
+            line: `meta.json de ${other} illisible depuis ${UNREADABLE_TURNS_AS_OCCUPIED} tours (${code}) : compté comme place occupée`,
+          });
+        }
+        // Illisible depuis peu : on attend qu'il redevienne lisible avant de juger.
+        if (pending.length > 0) return 'wait';
+        const max = maxRuns() - occupied.length;
+        if (canStart(self, metas, { now, isAlive, host: hostname(), queueMaxWaitMs: maxWait, max })) {
+          return updateOwn(id, { startedAt: new Date().toISOString() }) ? 'start' : 'closed';
+        }
+        if (!queuedWritten) {
+          if (!updateOwn(id, { queuedAt: new Date().toISOString() })) return 'closed';
+          queuedWritten = true;
+        }
+        return 'wait';
+      }, { waitMs: WORKER_LOCK_WAIT_MS });
+    } catch (error) {
+      // Verrou indisponible : tour suivant, jamais un échec du run.
+      if (!(error instanceof LockTimeoutError)) throw error;
+    }
+    if (decision === 'start') return 'started';
+    if (decision === 'closed') return 'closed';
+    await sleep(queuePollMs());
+  }
+}
+
+interface StopWatch {
+  signal: AbortSignal;
+  /** Cause de l'abandon : `stop` (stop.request), `clos` (meta.json final écrit par un autre écrivain), ou null. */
+  reason(): 'stop' | 'clos' | null;
+  dispose(): void;
+}
+
+/**
+ * Surveillance pendant le runner : stop.request toutes les AGENTICOS_STOP_POLL_MS (défaut 500 ms), meta.json une fois
+ * sur dix. Premier contrôle synchrone : un Stop arrivé avant le spawn abandonne le signal, le runner ne démarre pas.
+ */
+function watchStop(id: string): StopWatch {
+  const controller = new AbortController();
+  let reason: 'stop' | 'clos' | null = null;
+  let ticks = 0;
+  const check = () => {
+    if (controller.signal.aborted) return;
+    if (stopRequested(id)) {
+      reason = 'stop';
+      const request = readStopRequest(id) ?? unknownRequest();
+      appendTranscript(id, { stream: 'system', line: `Stop : demande de ${request.by} (${request.requestedAt}), arrêt de l’arbre du runner` });
+      controller.abort();
+      return;
+    }
+    if (++ticks % CLOSED_CHECK_EVERY !== 0) return;
+    let current: RunMeta;
+    try {
+      current = readMeta(id);
+    } catch {
+      // Lecture passagère impossible (renommage atomique, OneDrive) : tour suivant.
+      return;
+    }
+    if (isFinal(current.status)) {
+      reason = 'clos';
+      appendTranscript(id, {
+        stream: 'system',
+        line: `run clos par un autre écrivain (${current.status}${current.cause ? ` — ${current.cause}` : ''}) : arrêt de l’arbre du runner`,
+      });
+      controller.abort();
+    }
+  };
+  check();
+  const timer = setInterval(check, stopPollMs());
+  return { signal: controller.signal, reason: () => reason, dispose: () => clearInterval(timer) };
+}
+
+/** Résultat du kill dans le transcript : un échec de taskkill ou un process déjà sorti y sont consignés. */
+function logKill(id: string) {
+  return (result: KillResult, by: KilledBy) => {
+    const who = by === 'timeout' ? 'timeout' : 'arrêt';
+    const line = result.ok
+      ? `kill de l’arbre (${who}) : ${result.gone ? result.error : 'fait'}`
+      : `kill de l’arbre (${who}) en échec : ${result.error}`;
+    appendTranscript(id, { stream: 'system', line });
+  };
 }
 
 export async function runWorker(id: string): Promise<void> {
   // Run déjà final (marqué « worker jamais démarré » par un lecteur trop tôt) : sortir sans rien écrire (ADR-0010).
   if (isFinal(readMeta(id).status)) return;
-  // Le worker est le seul écrivain de meta.json : il y écrit lui-même son pid et son début.
-  const meta = updateMeta(id, { pid: process.pid, startedAt: new Date().toISOString() });
-  const { action } = meta;
-  const startedAt = meta.startedAt!;
+  // Stop lu avant tout, avant même le pid.
+  if (stopRequested(id)) {
+    finishStoppedBeforeRunner(id, 'avant le démarrage du worker');
+    return;
+  }
+  // Le worker est le seul écrivain de meta.json : il y écrit lui-même son pid, puis son début quand il a sa place.
+  if (!updateOwn(id, { pid: process.pid })) return;
   const fail = (cause: string) => {
     appendTranscript(id, { stream: 'system', line: `ECHEC : ${cause}` });
-    finishRun(id, { status: 'ECHEC', cause }, `Run en échec : ${cause}.`);
-  };
-  const outputs = (target: Action) => ({ outputs: collectOutputs(target, startedAt) });
-  const common = {
-    onSpawn: (pid: number) => updateMeta(id, { childPid: pid }),
-    env: { AGENTICOS_RUN_ID: id },
+    finishOwn(id, { status: 'ECHEC', cause }, `Run en échec : ${cause}.`);
   };
 
+  let watch: StopWatch | null = null;
   try {
+    if ((await waitForSlot(id)) !== 'started') return;
+    // Stop arrivé pendant la prise de place : ARRETE sans runner, avant même le contrôle du cwd.
+    if (stopRequested(id)) {
+      finishStoppedBeforeRunner(id, 'avant le lancement du runner');
+      return;
+    }
+    const meta = readMeta(id);
+    const { action } = meta;
+    const startedAt = meta.startedAt!;
+    const outputs = (target: Action) => ({ outputs: collectOutputs(target, startedAt) });
+
     if (!existsSync(action.cwd) || !statSync(action.cwd).isDirectory()) {
       fail(`dossier de travail introuvable : ${action.cwd}`);
       return;
     }
 
+    watch = watchStop(id);
+    const common = {
+      onSpawn: (pid: number) => updateOwn(id, { childPid: pid }),
+      env: { AGENTICOS_RUN_ID: id },
+      signal: watch.signal,
+      onKill: logKill(id),
+    };
+
     switch (action.runner) {
       case 'script': {
         const result = await runScript(action, { ...common, onLine: (event) => appendTranscript(id, event) });
-        const outcome = scriptOutcome(result, action.timeoutMs);
-        finishRun(id, { ...outcome, exitCode: result.exitCode }, scriptReport(result, action.timeoutMs), outputs(action));
+        watch.dispose();
+        if (!result.launched) {
+          // Abandon avant le spawn (Stop entre la prise de place et le lancement) : aucun runner n'a tourné.
+          finishStoppedBeforeRunner(id, 'avant le lancement du runner');
+          return;
+        }
+        const stop = readStopRequest(id);
+        const outcome = scriptOutcome(result, action.timeoutMs, stop);
+        finishOwn(id, { ...outcome, exitCode: result.exitCode }, scriptReport(result, action.timeoutMs, stop), outputs(action));
         return;
       }
       case 'claude': {
         const run = await runClaude(action, {
           ...common,
           onEvent: (event) => appendTranscript(id, event),
-          onSession: (sessionId) => updateMeta(id, { sessionId }),
+          onSession: (sessionId) => updateOwn(id, { sessionId }),
         });
-        const outcome = claudeOutcome(run, action.timeoutMs);
-        finishRun(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs), {
+        watch.dispose();
+        if (!run.launched) {
+          finishStoppedBeforeRunner(id, 'avant le lancement du runner');
+          return;
+        }
+        const stop = readStopRequest(id);
+        const outcome = claudeOutcome(run, action.timeoutMs, stop);
+        finishOwn(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs, stop), {
           ...outputs(action),
           costUsd: run.result?.total_cost_usd ?? null,
           ...(run.result?.session_id && { sessionId: run.result.session_id }),
@@ -75,26 +340,39 @@ export async function runWorker(id: string): Promise<void> {
     } catch {
       // Écriture impossible : le prochain lecteur le marquera orphelin.
     }
+  } finally {
+    watch?.dispose();
   }
 }
 
-function timeoutOutcome(timeoutMs: number): Outcome {
-  return { status: 'TIMEOUT', cause: `dépassement du délai de ${formatDuration(timeoutMs)}` };
+function timeoutOutcome(timeoutMs: number, unresponsive = false): Outcome {
+  return { status: 'TIMEOUT', cause: `dépassement du délai de ${formatDuration(timeoutMs)}${unresponsive ? ` ; ${NOT_RESPONDING}` : ''}` };
 }
 
 function timeoutNote(timeoutMs: number): string {
   return `Le run a dépassé ${formatDuration(timeoutMs)} : le process et ses enfants ont été arrêtés.`;
 }
 
-function scriptOutcome(result: ScriptResult, timeoutMs: number): Outcome {
-  if (result.timedOut) return timeoutOutcome(timeoutMs);
-  const declared = parseStatusLine(result.stdout);
-  if (declared) return declared;
-  if (result.exitCode === 0) return { status: 'OK', cause: null };
-  return { status: 'ECHEC', cause: `code de sortie ${result.exitCode ?? 'inconnu'}` };
+/** Process sorti de lui-même alors qu'un arrêt était demandé : l'issue normale l'emporte, la cause le note. */
+function lateStop(outcome: Outcome, stop: StopRequest | null): Outcome {
+  if (!stop) return outcome;
+  return { ...outcome, cause: outcome.cause ? `${outcome.cause} ; arrêt demandé trop tard` : 'arrêt demandé trop tard' };
 }
 
-function scriptReport(result: ScriptResult, timeoutMs: number): string {
+/** Issue d'un script : Stop qui a tué en premier → ARRETE ; timeout → TIMEOUT ; sinon STATUT ou code de sortie. */
+export function scriptOutcome(result: Pick<ScriptResult, 'exitCode' | 'stdout' | 'timedOut' | 'stopped' | 'unresponsive'>, timeoutMs: number, stop: StopRequest | null = null): Outcome {
+  if (result.stopped) return { status: 'ARRETE', cause: stopCause(stop ?? unknownRequest(), result.unresponsive) };
+  if (result.timedOut) return timeoutOutcome(timeoutMs, result.unresponsive);
+  const declared = parseStatusLine(result.stdout);
+  if (declared) return lateStop(declared, stop);
+  if (result.exitCode === 0) return lateStop({ status: 'OK', cause: null }, stop);
+  return lateStop({ status: 'ECHEC', cause: `code de sortie ${result.exitCode ?? 'inconnu'}` }, stop);
+}
+
+function scriptReport(result: ScriptResult, timeoutMs: number, stop: StopRequest | null): string {
+  if (result.stopped) {
+    return stoppedReport(stop ?? unknownRequest(), { runner: true, unresponsive: result.unresponsive, output: result.stdout, errors: result.stderr });
+  }
   const parts: string[] = [];
   if (result.timedOut) parts.push(timeoutNote(timeoutMs));
   parts.push(result.stdout.length > 0 ? result.stdout.join('\n') : '(aucune sortie)');
@@ -102,19 +380,29 @@ function scriptReport(result: ScriptResult, timeoutMs: number): string {
   return parts.join('\n\n');
 }
 
-/** Le result fait foi ; le code de sortie n'est consulté qu'en son absence (ADR-0005, R13). */
-function claudeOutcome(run: ClaudeRun, timeoutMs: number): Outcome {
-  if (run.timedOut) return timeoutOutcome(timeoutMs);
+/**
+ * Le result fait foi ; le code de sortie n'est consulté qu'en son absence (ADR-0005, R13). Un claude arrêté n'a pas
+ * de result : `stopped` est testé d'abord, jamais « sorti sans résultat ».
+ */
+export function claudeOutcome(run: Pick<ClaudeRun, 'exitCode' | 'timedOut' | 'stopped' | 'unresponsive' | 'result'>, timeoutMs: number, stop: StopRequest | null = null): Outcome {
+  if (run.stopped) return { status: 'ARRETE', cause: stopCause(stop ?? unknownRequest(), run.unresponsive) };
+  if (run.timedOut) return timeoutOutcome(timeoutMs, run.unresponsive);
   const { result } = run;
-  if (!result) return { status: 'ECHEC', cause: `claude sorti en code ${run.exitCode ?? 'inconnu'} sans résultat` };
+  if (!result) return lateStop({ status: 'ECHEC', cause: `claude sorti en code ${run.exitCode ?? 'inconnu'} sans résultat` }, stop);
   if (result.is_error || (result.subtype && result.subtype !== 'success')) {
-    return { status: 'ECHEC', cause: result.subtype ?? 'erreur signalée par claude' };
+    return lateStop({ status: 'ECHEC', cause: result.subtype ?? 'erreur signalée par claude' }, stop);
   }
   const declared = parseStatusLine((result.result ?? '').split(/\r?\n/), 1);
-  return declared ?? { status: 'INCONNU', cause: 'ligne STATUT absente en tête du message final' };
+  return lateStop(declared ?? { status: 'INCONNU', cause: 'ligne STATUT absente en tête du message final' }, stop);
 }
 
-function claudeReport(run: ClaudeRun, timeoutMs: number): string {
+function claudeReport(run: ClaudeRun, timeoutMs: number, stop: StopRequest | null): string {
+  if (run.stopped) {
+    return stoppedReport(stop ?? unknownRequest(), {
+      runner: true, unresponsive: run.unresponsive, lastMessage: run.result?.result ?? run.lastMessage,
+      costUsd: run.result?.total_cost_usd ?? null,
+    });
+  }
   const parts: string[] = [];
   if (run.timedOut) parts.push(timeoutNote(timeoutMs));
   if (run.result?.result) parts.push(run.result.result);

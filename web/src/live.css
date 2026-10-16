@@ -69,7 +69,7 @@
 }
 .band__link {
   display: grid;
-  grid-template-columns: var(--col-status) minmax(0, 1fr) auto;
+  grid-template-columns: var(--col-queue) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
@@ -101,6 +101,24 @@
   color: var(--color-text-muted);
   font-size: var(--text-s);
 }
+.band__queue {
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+}
+/* Un run en file n'est pas encore un run : bordure en pointillés, texte un ton en dessous */
+.band__link[data-queued='true'] {
+  border-style: dashed;
+  border-color: var(--color-border-strong);
+}
+.band__link[data-queued='true'] .band__label {
+  color: var(--color-text-muted);
+}
+.band__stop {
+  color: var(--color-stop-fg);
+  font-weight: var(--weight-medium);
+}
 .band__go {
   color: var(--color-accent-strong);
   font-size: var(--text-s);
@@ -118,8 +136,14 @@
 .live__title {
   margin: 0;
 }
-.live__count {
+.live__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
   margin-left: auto;
+}
+.live__count {
   color: var(--color-text-muted);
   font-size: var(--text-s);
 }
@@ -337,4 +361,180 @@
   .step__time {
     display: none;
   }
+}
+
+/* File d'attente (03-02) : un run EN_COURS qui n'a pas encore de place. Anneau vide et immobile, jamais de pulsation. */
+.badge[data-queued='true'] {
+  --badge-fg: var(--color-status-queue);
+  --badge-bg: var(--color-status-queue-soft);
+}
+.badge[data-status='EN_COURS'][data-queued='true'] .badge__dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--queue-ring) var(--badge-fg);
+  animation: none;
+}
+.badge .rank {
+  margin-left: var(--space-1);
+  padding-left: var(--space-2);
+  border-left: var(--border-width) solid currentColor;
+  font-weight: var(--weight-medium);
+}
+.queuemark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-status-queue);
+  font-size: var(--text-s);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+.queuemark__dot {
+  display: inline-block;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-inline: var(--space-1);
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 var(--queue-ring) currentColor;
+}
+.queuemark__sep {
+  opacity: 0.6;
+}
+.rank {
+  display: inline-block;
+}
+
+/* Panneau d'un run en file : une phrase, un rang, aucune étape inventée */
+.live__queue {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-5) var(--space-5);
+  border: var(--border-width) dashed var(--color-border-strong);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+}
+.live__queue-ring {
+  grid-row: span 2;
+  width: var(--space-5);
+  height: var(--space-5);
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 var(--queue-ring) var(--color-status-queue);
+}
+.live__queue-title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+}
+.live__queue-title .rank {
+  color: var(--color-status-queue);
+}
+.live__queue-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+
+/* Arrêter : un bouton qui se confirme lui-même, quatre secondes, sans modale */
+.stopbtn {
+  position: relative;
+  gap: var(--space-2);
+  overflow: hidden;
+  color: var(--color-text-muted);
+}
+.stopbtn .icon {
+  flex: none;
+}
+.stopbtn:hover:not(:disabled) {
+  border-color: var(--color-stop-border);
+  background: var(--color-stop-bg);
+  color: var(--color-stop-fg);
+}
+.stopbtn[data-phase='confirm'] {
+  border-color: var(--color-stop-border);
+  background: var(--color-stop-bg);
+  color: var(--color-stop-fg);
+  font-weight: var(--weight-bold);
+}
+/* Le temps qui reste pour confirmer : un filet qui se vide, de la droite vers la gauche */
+.stopbtn__timer {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--border-width) * 3);
+  background: var(--color-stop-border);
+  transform-origin: left center;
+  animation: stop-timer var(--stop-confirm) linear forwards;
+}
+@keyframes stop-timer {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stopbtn__timer {
+    display: none;
+  }
+}
+
+/* Arrêt demandé : en attente du statut final, puis « le worker ne répond pas » après 30 s */
+.stopstate {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-status-arrete-soft);
+  color: var(--color-status-arrete);
+  font-size: var(--text-s);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+/* Conteneur neutre qui reçoit le focus ; la région role="status" qu'il contient annonce */
+.stopanchor {
+  display: inline-flex;
+  border-radius: var(--radius-pill);
+}
+.stopanchor:focus-visible {
+  outline-offset: var(--space-1);
+}
+/* Le titre du CR reçoit le focus au statut final : pas de contour sur un titre */
+.section__title[tabindex='-1']:focus-visible {
+  outline: none;
+}
+.stopstate[data-late='true'] {
+  background: var(--color-status-timeout-soft);
+  color: var(--color-status-timeout);
+}
+.stopstate__spin {
+  flex: none;
+}
+.stopstate__dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}
+.stopalert {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-stop-border);
+  border-radius: var(--radius-m);
+  background: var(--color-stop-bg);
+  color: var(--color-stop-fg);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+}
+.stopalert:empty {
+  display: none;
+}
+.stopalert[data-tone='info'] {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-hover);
+  color: var(--color-text);
 }

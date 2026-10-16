@@ -14,11 +14,14 @@ const fixtures = path.join(import.meta.dirname, 'fixtures');
 const registry = path.join(fixtures, 'claude', 'actions.yaml');
 let runsDir: string;
 let scratch: string;
+let lockDir: string;
 
 function run(args: string[], extraEnv: NodeJS.ProcessEnv = {}, removeEnv: string[] = []) {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     AGENTICOS_RUNS_DIR: runsDir,
+    // Verrou de la file dans un dossier temporaire, jamais dans le vrai %LOCALAPPDATA%.
+    AGENTICOS_LOCK_DIR: lockDir,
     AGENTICOS_CLAUDE: path.join(fixtures, 'fake-claude.mjs'),
     FAKE_CLAUDE_STDIN: path.join(scratch, 'stdin.txt'),
     FAKE_CLAUDE_ARGS: path.join(scratch, 'args.json'),
@@ -37,6 +40,7 @@ function run(args: string[], extraEnv: NodeJS.ProcessEnv = {}, removeEnv: string
 before(() => {
   runsDir = mkdtempSync(path.join(tmpdir(), 'agenticos-claude-runs-'));
   scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-claude-scratch-'));
+  lockDir = mkdtempSync(path.join(tmpdir(), 'agenticos-claude-lock-'));
 });
 
 describe('claudeArgs', () => {

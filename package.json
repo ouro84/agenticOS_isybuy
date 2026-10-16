@@ -11,7 +11,7 @@
     "agenticos": "bin/agenticos.js"
   },
   "scripts": {
-    "test": "node --test \"test/**/*.test.ts\"",
+    "test": "node --test --test-concurrency=4 \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web/tsconfig.json",
     "serve": "node src/cli.ts serve",
     "build": "vite build --config web/vite.config.ts",

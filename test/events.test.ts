@@ -557,8 +557,13 @@ async function waitIdle(server: ServerHandle): Promise<void> {
 }
 
 function launch(actionId: string): string {
+  // Les runs plantés par addRunningRun ont le pid du test : ils occupent des places de la file (ADR-0011).
+  const env = {
+    ...process.env, AGENTICOS_RUNS_DIR: fixture.runs, AGENTICOS_MAX_RUNS: '100',
+    AGENTICOS_LOCK_DIR: path.join(fixture.root, 'verrou'),
+  };
   const result = spawnSync(process.execPath, [cli, 'run', actionId, '--detach', '--registry', scriptsRegistry], {
-    cwd: tmpdir(), encoding: 'utf8', env: { ...process.env, AGENTICOS_RUNS_DIR: fixture.runs },
+    cwd: tmpdir(), encoding: 'utf8', env,
   });
   assert.equal(result.status, 0, result.stderr);
   return /^Run (\S+)/m.exec(result.stdout)![1];

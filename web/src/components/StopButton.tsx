@@ -1,0 +1,76 @@
+import { useEffect, useRef } from 'react';
+import type { StopControl, StopPhase } from '../hooks.ts';
+import { Spinner, StopIcon } from './Icons.tsx';
+
+const LABELS: Record<'idle' | 'confirm' | 'sending', string> = {
+  idle: 'Arrêter',
+  confirm: 'Confirmer l’arrêt',
+  sending: 'Envoi de la demande…',
+};
+
+/**
+ * Arrêt d'un run : un bouton qui se confirme lui-même (second appui dans les 4 s, pas de modale), puis
+ * l'état « Arrêt demandé… » jusqu'au statut final. Le focus suit la commande : bouton → état, et retour au
+ * bouton si l'envoi échoue, pour qu'un clavier ne se retrouve jamais sur rien.
+ */
+export function StopButton({ control }: { control: StopControl }) {
+  const { phase } = control;
+  const button = useRef<HTMLButtonElement>(null);
+  const anchor = useRef<HTMLDivElement>(null);
+  const before = useRef<StopPhase>(phase);
+
+  useEffect(() => {
+    const was = before.current;
+    before.current = phase;
+    if (was !== 'sending') return;
+    if (phase === 'requested' || phase === 'late') anchor.current?.focus();
+    else if (phase === 'idle') button.current?.focus();
+  }, [phase]);
+
+  if (phase === 'requested' || phase === 'late') {
+    const late = phase === 'late';
+    return (
+      // Le focus va sur un conteneur neutre ; c'est la région `role="status"` à l'intérieur qui annonce.
+      <div className="stopanchor" ref={anchor} tabIndex={-1}>
+        <p className="stopstate" role="status" data-late={late}>
+          {late ? <span className="stopstate__dot" aria-hidden="true" /> : <Spinner className="icon spinner stopstate__spin" />}
+          {late ? 'Arrêt demandé, le worker ne répond pas' : 'Arrêt demandé…'}
+        </p>
+      </div>
+    );
+  }
+
+  const label = LABELS[phase];
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="btn stopbtn"
+        data-phase={phase}
+        disabled={phase === 'sending'}
+        onClick={(event) => {
+          // Double-clic : le second clic n'est pas une confirmation (le délai de garde du hook couvre le reste).
+          if (event.detail > 1) return;
+          control.press();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && phase === 'confirm') {
+            event.stopPropagation();
+            control.cancel();
+          } else if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+            // Touche maintenue : pas de clic répété, donc pas de confirmation par inertie.
+            event.preventDefault();
+          }
+        }}
+      >
+        {phase === 'sending' ? <Spinner /> : <StopIcon />}
+        {label}
+        {phase === 'confirm' ? <span className="stopbtn__timer" aria-hidden="true" /> : null}
+      </button>
+      <span className="visually-hidden" role="status">
+        {phase === 'confirm' ? 'Appuie encore pour confirmer l’arrêt, ou Échap pour annuler.' : ''}
+      </span>
+    </>
+  );
+}

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ApiError, fetchActions, fetchRun, fetchRuns, markRead, markUnread } from './api.ts';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ApiError, fetchActions, fetchRun, fetchRuns, markRead, markUnread, stopRun } from './api.ts';
 import type { ActionSummary, RunDetail, RunFilters, RunsResponse } from './api.ts';
 import { getLinkState, subscribe, subscribeLinkState, throttle } from './events.ts';
 import type { BusEvent, LinkState } from './events.ts';
+import { statusLabel, tokenMs } from './format.ts';
 import { useInbox } from './inbox.tsx';
 
 /** Durée d'affichage d'un CR avant qu'il soit marqué lu. */
@@ -17,7 +18,11 @@ export interface Poll<T> {
   /** Erreur de la dernière tentative ; les données précédentes restent affichées. */
   error: ApiError | Error | null;
   loading: boolean;
+  /** Relit la requête tout de suite (après une écriture dont on attend l'effet). */
+  reload: () => void;
 }
+
+type PollState<T> = Omit<Poll<T>, 'reload'>;
 
 /** Une requête refusée (404, 400) ne se corrigera pas en la répétant. */
 export const isPermanent = (err: unknown): boolean => err instanceof ApiError && (err.status === 404 || err.status === 400);
@@ -38,7 +43,9 @@ function useLiveQuery<T>(
   relevant: (event: BusEvent) => boolean,
   enabled = true,
 ): Poll<T> {
-  const [state, setState] = useState<Poll<T>>({ data: null, error: null, loading: enabled });
+  const [state, setState] = useState<PollState<T>>({ data: null, error: null, loading: enabled });
+  const reloadRef = useRef<() => void>(() => undefined);
+  const reload = useCallback(() => reloadRef.current(), []);
   const loadRef = useRef(load);
   loadRef.current = load;
   const relevantRef = useRef(relevant);
@@ -80,22 +87,24 @@ function useLiveQuery<T>(
       }
     };
 
-    const reload = throttle(() => void run(), RELOAD_THROTTLE_MS);
+    const throttled = throttle(() => void run(), RELOAD_THROTTLE_MS);
     void run();
+    reloadRef.current = () => void run();
     const unsubscribe = subscribe((event) => {
-      if (relevantRef.current(event)) reload.call();
+      if (relevantRef.current(event)) throttled.call();
     });
 
     return () => {
       disposed = true;
+      reloadRef.current = () => undefined;
       unsubscribe();
-      reload.cancel();
+      throttled.cancel();
       clearTimeout(retry);
       current?.abort();
     };
   }, [key, enabled]);
 
-  return state;
+  return useMemo(() => ({ ...state, reload }), [state, reload]);
 }
 
 const listChanged = (event: BusEvent): boolean =>
@@ -208,5 +217,149 @@ export function useReadControl(id: string, run: RunDetail | null, fetchFailed: b
       visit.current.disabled = true;
       void apply('unread');
     },
+  };
+}
+
+/** Au-delà, un arrêt demandé sans statut final se lit « le worker ne répond pas ». */
+export const STOP_LATE_MS = 30_000;
+/** Repli de la confirmation de l'arrêt, si le jeton `--stop-confirm` est illisible. */
+const STOP_CONFIRM_FALLBACK_MS = 4000;
+/** Un appui plus proche que ça de l'entrée en confirmation est un double-clic ou une touche maintenue, pas une confirmation. */
+const STOP_CONFIRM_GUARD_MS = 400;
+
+export type StopPhase = 'idle' | 'confirm' | 'sending' | 'requested' | 'late';
+
+export interface StopControl {
+  phase: StopPhase;
+  /** Échec de l'envoi (réseau, 403, 404, 503) ; le bouton redevient actif. */
+  error: string | null;
+  /** 409 : le run était déjà terminé, voici son statut réel (le détail est rechargé). */
+  notice: string | null;
+  /** Vrai une fois que le statut final est arrivé après un arrêt demandé : la vue y ramène le focus. */
+  settled: boolean;
+  /** Premier geste : demande de confirmation ; second geste dans le délai : envoi. */
+  press: () => void;
+  /** Annule la confirmation en cours (Échap). */
+  cancel: () => void;
+}
+
+/**
+ * Arrêt d'un run non final, en deux gestes sans modale : « Arrêter » devient « Confirmer l'arrêt » pendant 4 s,
+ * puis revient. Après le 202, l'état « arrêt demandé » dure jusqu'au statut final (le panneau disparaît alors) ;
+ * le compteur de 30 s part de la réponse 202, ou de `stopRequestedAt` relu au chargement, jamais du clic.
+ * Un 409 recharge le détail et garde un message avec le statut réel.
+ */
+export function useStopControl(run: RunDetail | null, reload: () => void): StopControl {
+  const [step, setStep] = useState<'idle' | 'confirm' | 'sending'>('idle');
+  /** Point de départ des 30 s : la réponse 202 (`requested`). */
+  const [ackAt, setAckAt] = useState<number | null>(null);
+  /** Réponse `already` : le départ est le `stopRequestedAt` du serveur ; en attendant qu'il arrive, l'instant de la réponse. */
+  const [alreadyAt, setAlreadyAt] = useState<number | null>(null);
+  const [settled, setSettled] = useState(false);
+  const [lateFor, setLateFor] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const firstSeen = useRef<number | null>(null);
+  /** Instant d'entrée en confirmation (performance.now) ; 0 hors confirmation. */
+  const confirmSince = useRef(0);
+  /** Un arrêt a été demandé et le statut final n'est pas encore là. */
+  const awaiting = useRef(false);
+
+  const active = run !== null && run.status === 'EN_COURS' && !run.legacy;
+  const serverIso = active ? run.stopRequestedAt : null;
+  let serverStart: number | null = null;
+  if (serverIso) {
+    const parsed = Date.parse(serverIso);
+    if (Number.isNaN(parsed)) {
+      firstSeen.current ??= Date.now();
+      serverStart = firstSeen.current;
+    } else {
+      serverStart = parsed;
+    }
+  }
+  const start = active ? (ackAt ?? serverStart ?? alreadyAt) : null;
+  const finalStatus = run !== null && run.status !== 'EN_COURS' ? run.status : null;
+
+  useEffect(() => {
+    if (start !== null) awaiting.current = true;
+  }, [start]);
+
+  // Statut final : l'erreur d'envoi n'a plus d'objet (le notice du 409 reste) ; après un arrêt demandé, on le dit.
+  useEffect(() => {
+    if (finalStatus === null) return;
+    setError(null);
+    if (!awaiting.current) return;
+    awaiting.current = false;
+    setNotice(`Le run est terminé : ${statusLabel(finalStatus)}.`);
+    setSettled(true);
+  }, [finalStatus]);
+
+  // Compteur de 30 s : un seul minuteur par point de départ.
+  useEffect(() => {
+    if (start === null) return undefined;
+    const remaining = STOP_LATE_MS - (Date.now() - start);
+    if (remaining <= 0) {
+      setLateFor(start);
+      return undefined;
+    }
+    const timer = setTimeout(() => setLateFor(start), remaining);
+    return () => clearTimeout(timer);
+  }, [start]);
+
+  // Confirmation : revient à « Arrêter » au bout de 4 s.
+  useEffect(() => {
+    if (step !== 'confirm') return undefined;
+    const timer = setTimeout(() => setStep('idle'), tokenMs('--stop-confirm', STOP_CONFIRM_FALLBACK_MS));
+    return () => clearTimeout(timer);
+  }, [step]);
+
+  const send = useCallback(async (id: string): Promise<void> => {
+    setStep('sending');
+    setError(null);
+    setNotice(null);
+    try {
+      const ack = await stopRun(id);
+      if (ack.status === 'already') setAlreadyAt(Date.now());
+      else setAckAt(Date.now());
+      reload();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setNotice(
+          err.runStatus
+            ? `Le run était déjà terminé : ${statusLabel(err.runStatus)}.`
+            : 'Le run était déjà terminé.',
+        );
+        reload();
+      } else {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      setStep('idle');
+    }
+  }, [reload]);
+
+  let phase: StopPhase = 'idle';
+  if (step === 'sending') phase = 'sending';
+  else if (start !== null) phase = lateFor === start ? 'late' : 'requested';
+  else if (step === 'confirm') phase = 'confirm';
+
+  return {
+    phase,
+    error,
+    notice,
+    settled,
+    press: () => {
+      if (!active || !run || phase === 'sending' || phase === 'requested' || phase === 'late') return;
+      if (phase === 'confirm') {
+        if (performance.now() - confirmSince.current < STOP_CONFIRM_GUARD_MS) return;
+        void send(run.id);
+      } else {
+        confirmSince.current = performance.now();
+        setError(null);
+        setNotice(null);
+        setStep('confirm');
+      }
+    },
+    cancel: () => setStep((current) => (current === 'confirm' ? 'idle' : current)),
   };
 }

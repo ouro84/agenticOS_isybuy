@@ -75,7 +75,8 @@ describe('collectOutputs', () => {
     const registry = path.join(dir, 'actions.yaml');
     writeFileSync(registry, `actions:\n  - { id: produit, label: Produit, runner: script, cwd: '${dir}', command: '${path.join(scripts, 'produit.ps1')}', outputs: ['*.log'] }\n`);
     const result = spawnSync(process.execPath, [cli, 'run', 'produit', '--registry', registry], {
-      encoding: 'utf8', env: { ...process.env, AGENTICOS_RUNS_DIR: runs },
+      // Verrou de la file dans un dossier temporaire, jamais dans le vrai %LOCALAPPDATA%.
+      encoding: 'utf8', env: { ...process.env, AGENTICOS_RUNS_DIR: runs, AGENTICOS_LOCK_DIR: mkdtempSync(path.join(tmpdir(), 'agenticos-outputs-lock-')) },
     });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const id = /^Run (\S+)/m.exec(result.stdout)![1];

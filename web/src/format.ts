@@ -57,6 +57,20 @@ export const STATUS_LABELS: Record<RunStatus, string> = {
 export const statusLabel = (status: string): string =>
   (STATUS_LABELS as Record<string, string>)[status] ?? status;
 
+/** Intitulé d'un run non final : « En file » tant qu'il attend une place, « En cours » sinon. */
+export const QUEUED_LABEL = 'En file';
+
+/** « n° 2 » : rang dans la file, avec une espace insécable pour ne pas couper après « n° ». */
+export const formatRank = (position: number): string => `n°${NBSP}${position}`;
+
+/** Lit une durée de jeton CSS en millisecondes (« 4000ms », « 4s ») ; `fallback` si illisible. */
+export function tokenMs(token: string, fallback: number): number {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+  const value = Number.parseFloat(raw);
+  if (!Number.isFinite(value)) return fallback;
+  return raw.endsWith('ms') ? value : raw.endsWith('s') ? value * 1000 : fallback;
+}
+
 /** Intitulés des groupes de la boîte ; l'ordre et l'appartenance viennent du serveur (champ `group`). */
 export const GROUP_LABELS: Record<InboxGroup, string> = {
   'a-valider': 'À valider',

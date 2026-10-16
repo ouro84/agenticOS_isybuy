@@ -9,7 +9,8 @@ import type { RegistryIssue } from './registry/schema.ts';
 import { launchRun } from './runs/launch.ts';
 import { resolveParams } from './runs/params.ts';
 import type { ParamValues } from './runs/params.ts';
-import { markOrphan, runPath } from './runs/store.ts';
+import { isFinal } from './runs/status.ts';
+import { isForeignHost, isRunIdShape, markOrphan, requestStop, runPath } from './runs/store.ts';
 import { runWorker } from './runs/worker.ts';
 import { DEFAULT_PORT, ServeError, startServer, untilSignal } from './server/serve.ts';
 
@@ -20,11 +21,16 @@ Commandes :
               --json               sortie JSON brute
               --registry <fichier> autre registre que actions.yaml d'AgenticOS
   run <action> [--<paramètre> <valeur>]...
-              Lance l'action et attend sa fin ; code 0 OK, 1 échec technique,
-              2 erreur d'usage, 3 verdict non OK
-              --detach             rend la main dès le run lancé
+              Lance l'action et attend sa fin ; au-delà de 3 runs simultanés,
+              le run attend sa place en file. Codes : 0 OK, 1 échec technique
+              (ou file d'attente occupée), 2 erreur d'usage, 3 verdict non OK,
+              4 doublon (même action, mêmes paramètres déjà en cours : aucun run créé)
+              --detach             rend la main dès le run lancé (0, même en file)
               --registry <fichier> autre registre
   show <id>   Affiche l'état et le compte rendu d'un run
+  stop <id>   Demande l'arrêt d'un run (en cours ou en file) ; son worker tue le
+              process et écrit ARRETE. Codes : 0 demande écrite ou déjà faite,
+              1 run déjà terminé, 2 id invalide ou run introuvable
   serve       Sert le dashboard sur http://127.0.0.1:4680 (local seulement)
               --port <N>           autre port ; 0 pour un port libre
               --registry <fichier> autre registre
@@ -138,6 +144,40 @@ function commandShow(args: string[]): number {
   return 0;
 }
 
+/**
+ * `agenticos stop <id>` : même pré-filtre d'id que le serveur, puis existence du run, markOrphan (un worker mort ne
+ * reçoit pas de demande), puis requestStop. Le CLI n'écrit que stop.request ; le worker écrit ARRETE (ADR-0011).
+ */
+function commandStop(args: string[]): number {
+  const [id, ...extra] = args;
+  if (!id) throw new UsageError('id manquant : agenticos stop <id>');
+  if (extra.length > 0) throw new UsageError(`argument en trop : ${extra[0]}`);
+  if (!isRunIdShape(id)) {
+    console.error(`Id de run invalide : ${JSON.stringify(id.length > 80 ? `${id.slice(0, 80)}…` : id)}`);
+    return 2;
+  }
+  if (!existsSync(runPath(id, 'meta.json'))) {
+    console.error(`Run introuvable : ${runPath(id)}`);
+    return 2;
+  }
+  const meta = markOrphan(id);
+  if (isFinal(meta.status)) {
+    console.log(`Run déjà terminé : ${meta.status}${meta.cause ? ` — ${meta.cause}` : ''}`);
+    return 1;
+  }
+  // Run d'une autre machine (runs/ synchronisé) : son worker ne tourne pas ici, aucun stop.request n'est écrit.
+  if (isForeignHost(meta)) {
+    console.error(`Run d’une autre machine (${meta.host}) : il se stoppe depuis cette machine-là.`);
+    return 1;
+  }
+  if (requestStop(id, 'terminal') === 'exists') {
+    console.log(`Arrêt déjà demandé : ${id}`);
+    return 0;
+  }
+  console.log(`Arrêt demandé : ${id}`);
+  return 0;
+}
+
 async function commandServe(args: string[]): Promise<number> {
   const { values } = parseArgs({
     args,
@@ -179,11 +219,14 @@ async function main(argv: string[]): Promise<number> {
         return await commandRun(rest, argv);
       case 'show':
         return commandShow(rest);
+      case 'stop':
+        return commandStop(rest);
       case 'serve':
         return await commandServe(rest);
       case '__worker':
         await runWorker(rest[0]);
-        return 0;
+        // Sortie franche après l'écriture finale : un enfant qui ne répond plus ne garde pas le worker vivant.
+        process.exit(0);
       default:
         console.error(command ? `Commande inconnue : ${command}\n` : '');
         console.error(USAGE);

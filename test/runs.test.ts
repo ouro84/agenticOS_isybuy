@@ -5,12 +5,14 @@ import path from 'node:path';
 import { before, describe, it } from 'node:test';
 import type { ClaudeAction, ScriptAction } from '../src/registry/schema.ts';
 import { formatNow, resolveParams, snapshotAction, substitute } from '../src/runs/params.ts';
-import { exitCodeFor, parseStatusLine } from '../src/runs/status.ts';
+import { hostname } from 'node:os';
+import { EXIT_DUPLICATE, exitCodeFor, parseStatusLine } from '../src/runs/status.ts';
 import {
-  bootTime, createRun, finishRun, markOrphan, newRunId, normalizeMeta, readMarks, readMeta, runPath, updateMeta,
+  bootTime, createRun, finishRun, isAlive, markOrphan, newRunId, normalizeMeta, readMarks, readMeta, runPath, updateMeta,
   WRITE_ATTEMPTS, WRITE_RETRY_MS, writeJsonAtomic, writeMarks, writeTextAtomic,
 } from '../src/runs/store.ts';
 import { runWorker } from '../src/runs/worker.ts';
+import { waitFor } from './fixtures/runs/setup.ts';
 
 const action: ScriptAction = {
   id: 'essai', label: 'Essai', runner: 'script', provider: 'Test', cwd: tmpdir(),
@@ -26,6 +28,8 @@ const invocation = { argv: ['run', 'essai'], cwd: tmpdir(), detached: false };
 
 before(() => {
   process.env.AGENTICOS_RUNS_DIR = mkdtempSync(path.join(tmpdir(), 'agenticos-runs-'));
+  // Le worker prend le verrou de la file : jamais dans le vrai %LOCALAPPDATA% pendant les tests.
+  process.env.AGENTICOS_LOCK_DIR = mkdtempSync(path.join(tmpdir(), 'agenticos-runs-lock-'));
 });
 
 describe('statuts', () => {
@@ -46,6 +50,8 @@ describe('statuts', () => {
     assert.equal(exitCodeFor('OK'), 0);
     for (const status of ['ECHEC', 'TIMEOUT', 'ARRETE'] as const) assert.equal(exitCodeFor(status), 1);
     for (const status of ['PARTIEL', 'PANNE', 'A_VALIDER', 'INCONNU'] as const) assert.equal(exitCodeFor(status), 3);
+    // Le doublon (ADR-0011) ne vient jamais d'un statut de run.
+    assert.equal(EXIT_DUPLICATE, 4);
   });
 });
 
@@ -209,7 +215,8 @@ describe('ADR-0010 : un seul écrivain, orphelins au boot', () => {
   });
 
   it('ne déduit jamais le boot d’un now injecté', () => {
-    const meta = createRun(action, {}, invocation);
+    // Délai d'action de deux jours : la règle du délai (ADR-0011) ne s'applique pas à un jour près.
+    const meta = createRun({ ...action, timeoutMs: 2 * 86_400_000 }, {}, invocation);
     updateMeta(meta.id, { pid: process.pid, startedAt: new Date().toISOString() });
     assert.ok(bootTime() <= Date.now());
     // Un jour plus tard sans boot injecté : le boot réel reste antérieur au run, le pid vivant fait foi.
@@ -274,5 +281,189 @@ describe('ADR-0010 : un seul écrivain, orphelins au boot', () => {
     writeMarks(meta.id, { readAt: '2026-10-15T08:00:00.000Z' });
     assert.deepEqual(readMarks(meta.id), { readAt: '2026-10-15T08:00:00.000Z' });
     assert.deepEqual(readMarks('inexistant'), { readAt: null });
+  });
+});
+
+describe('ADR-0011 : host, file, règles du délai, premier final gagne', () => {
+  const fakeClaude = path.join(import.meta.dirname, 'fixtures', 'fake-claude.mjs');
+
+  /** Variables d'environnement posées le temps d'un test, runs/ neuf pour un décompte isolé. */
+  async function withEnv<T>(vars: Record<string, string>, fn: () => Promise<T> | T): Promise<T> {
+    const all = { AGENTICOS_RUNS_DIR: mkdtempSync(path.join(tmpdir(), 'agenticos-runs-0011-')), ...vars };
+    const saved = Object.fromEntries(Object.keys(all).map((name) => [name, process.env[name]]));
+    Object.assign(process.env, all);
+    try {
+      return await fn();
+    } finally {
+      for (const [name, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  }
+
+  const claudeAction = (cwd: string, key: string): ClaudeAction => ({
+    id: 'attend', label: 'Attend', runner: 'claude', provider: 'Test', cwd, params: [], timeoutMs: 60_000,
+    allowedTools: [], outputs: [], prompt: `GO=${key}`, source: { file: 'test', line: 1 },
+  });
+
+  /** Run actif tenu par ce process : il occupe une place. */
+  const blocker = () => {
+    const meta = createRun(action, {}, invocation);
+    updateMeta(meta.id, { pid: process.pid, startedAt: new Date().toISOString() });
+    return meta.id;
+  };
+
+  const rawMeta = (id: string) => readFileSync(runPath(id, 'meta.json'), 'utf8');
+
+  it('createRun écrit host et queuedAt null ; normalizeMeta les garde', () => {
+    const meta = createRun(action, {}, invocation);
+    assert.equal(readMeta(meta.id).host, hostname());
+    assert.equal(readMeta(meta.id).queuedAt, null);
+    const normalized = normalizeMeta({ ...readMeta(meta.id), host: 'AUTRE-PC', queuedAt: '2026-10-16T08:00:00.000Z' })!;
+    assert.equal(normalized.host, 'AUTRE-PC');
+    assert.equal(normalized.queuedAt, '2026-10-16T08:00:00.000Z');
+    const legacy = normalizeMeta({ id: 'x', actionId: 'a', status: 'OK', createdAt: '2026-10-13T14:17:41.969Z' })!;
+    assert.equal(legacy.host, null);
+    assert.equal(legacy.queuedAt, null);
+  });
+
+  it('finishRun : durée depuis startedAt, nulle pour un run jamais démarré', () => {
+    const started = createRun(action, {}, invocation);
+    // Créé il y a une minute, démarré (place obtenue) il y a 5 s : l'attente n'entre pas dans la durée.
+    updateMeta(started.id, {
+      createdAt: new Date(Date.now() - 60_000).toISOString(), startedAt: new Date(Date.now() - 5_000).toISOString(),
+    });
+    const final = finishRun(started.id, { status: 'OK', cause: null }, 'Corps');
+    assert.equal(final.durationMs, Date.parse(final.endedAt!) - Date.parse(final.startedAt!));
+    assert.ok(final.durationMs! >= 5_000 && final.durationMs! < 30_000, String(final.durationMs));
+
+    const never = createRun(action, {}, invocation);
+    const stopped = finishRun(never.id, { status: 'ARRETE', cause: 'en file' }, 'Corps');
+    assert.equal(stopped.durationMs, null);
+    assert.match(readFileSync(runPath(never.id, 'report.md'), 'utf8'), /^duree: null$/m);
+  });
+
+  it('markOrphan : un run d’une autre machine n’est jamais jugé ; sans host, il est local', () => {
+    const foreign = createRun(action, {}, invocation);
+    updateMeta(foreign.id, { host: 'AUTRE-PC', pid: 999_999, startedAt: new Date(Date.now() - 86_400_000).toISOString() });
+    assert.equal(markOrphan(foreign.id).status, 'EN_COURS');
+    assert.equal(markOrphan(foreign.id, Date.now(), Date.now()).status, 'EN_COURS', 'pas même la règle du boot');
+    // Comparaison sans casse : le même nom en majuscules est local.
+    const sameHost = createRun(action, {}, invocation);
+    updateMeta(sameHost.id, { host: hostname().toUpperCase(), pid: 999_999 });
+    assert.equal(markOrphan(sameHost.id).cause, 'worker disparu sans statut final');
+
+    const legacy = createRun(action, {}, invocation);
+    const { host: _host, ...withoutHost } = { ...readMeta(legacy.id), pid: 999_999 };
+    writeFileSync(runPath(legacy.id, 'meta.json'), JSON.stringify(withoutHost));
+    const judged = markOrphan(legacy.id);
+    assert.equal(judged.status, 'ECHEC');
+    assert.equal(judged.cause, 'worker disparu sans statut final');
+  });
+
+  it('markOrphan : démarré depuis plus que timeoutMs + 2 min → ECHEC même pid vivant ; timeoutMs nul → pas de règle', () => {
+    const late = createRun(action, {}, invocation);
+    const startedAt = Date.now() - action.timeoutMs - 120_000;
+    updateMeta(late.id, { pid: process.pid, startedAt: new Date(startedAt).toISOString() });
+    assert.equal(markOrphan(late.id, startedAt + action.timeoutMs + 120_000, 0).status, 'EN_COURS', 'à la borne');
+    const judged = markOrphan(late.id, startedAt + action.timeoutMs + 120_001, 0);
+    assert.equal(judged.status, 'ECHEC');
+    assert.equal(judged.cause, 'worker sans nouvelles au-delà du délai');
+    assert.equal(judged.durationMs, Date.parse(judged.endedAt!) - startedAt);
+
+    const unbounded = createRun({ ...action, timeoutMs: 0 }, {}, invocation);
+    updateMeta(unbounded.id, { pid: process.pid, startedAt: new Date(Date.now() - 86_400_000).toISOString() });
+    assert.equal(markOrphan(unbounded.id, Date.now(), 0).status, 'EN_COURS');
+  });
+
+  it('markOrphan : en file au-delà de attente maximale + 2 min → ECHEC même pid vivant (pid réutilisé)', () => {
+    const waiting = createRun(action, {}, invocation);
+    updateMeta(waiting.id, { pid: process.pid, queuedAt: new Date().toISOString() });
+    const created = Date.parse(waiting.createdAt);
+    assert.equal(markOrphan(waiting.id, created + 1_000 + 120_000, 0, { queueMaxWaitMs: 1_000 }).status, 'EN_COURS');
+    const judged = markOrphan(waiting.id, created + 1_000 + 120_001, 0, { queueMaxWaitMs: 1_000 });
+    assert.equal(judged.status, 'ECHEC');
+    assert.equal(judged.cause, 'worker sans nouvelles en file au-delà du délai');
+    assert.equal(judged.durationMs, null);
+  });
+
+  it('markOrphan : ordre des règles — boot avant délai, délai avant pid', () => {
+    const beforeBoot = createRun(action, {}, invocation);
+    updateMeta(beforeBoot.id, { pid: process.pid, startedAt: new Date(Date.now() - 86_400_000).toISOString() });
+    assert.equal(markOrphan(beforeBoot.id, Date.now(), Date.now()).cause, 'worker disparu avant le redémarrage');
+
+    const lateAndDead = createRun(action, {}, invocation);
+    updateMeta(lateAndDead.id, { pid: 999_999, startedAt: new Date(Date.now() - 86_400_000).toISOString() });
+    assert.equal(markOrphan(lateAndDead.id, Date.now(), 0).cause, 'worker sans nouvelles au-delà du délai');
+  });
+
+  it('worker : place libre → startedAt sans queuedAt, durée depuis startedAt', async () => {
+    const go = mkdtempSync(path.join(tmpdir(), 'agenticos-go-'));
+    writeFileSync(path.join(go, 'go-libre'), '');
+    await withEnv({ AGENTICOS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'attend-go', FAKE_CLAUDE_GO: go, AGENTICOS_MAX_RUNS: '1' }, async () => {
+      const meta = createRun(claudeAction(go, 'libre'), {}, invocation);
+      await runWorker(meta.id);
+      const final = readMeta(meta.id);
+      assert.equal(final.status, 'OK');
+      assert.equal(final.queuedAt, null);
+      assert.ok(final.startedAt);
+      assert.equal(final.durationMs, Date.parse(final.endedAt!) - Date.parse(final.startedAt));
+    });
+  });
+
+  it('worker : attente expirée → TIMEOUT écrit par son worker, sans runner, durée nulle', async () => {
+    await withEnv({ AGENTICOS_MAX_RUNS: '1', AGENTICOS_QUEUE_POLL_MS: '50', AGENTICOS_QUEUE_MAX_WAIT_MS: '300' }, async () => {
+      const busy = blocker();
+      const meta = createRun(action, {}, invocation);
+      const start = Date.now();
+      await runWorker(meta.id);
+      const final = readMeta(meta.id);
+      assert.equal(final.status, 'TIMEOUT');
+      assert.match(final.cause!, /^attente en file au-delà de /);
+      assert.equal(final.startedAt, null);
+      assert.ok(final.queuedAt);
+      assert.equal(final.childPid, null);
+      assert.equal(final.durationMs, null);
+      assert.equal(final.pid, process.pid);
+      assert.ok(Date.now() - start < 5_000);
+      finishRun(busy, { status: 'OK', cause: null }, 'Fin du bloqueur.');
+    });
+  });
+
+  it('worker : run clos par un tiers pendant l’attente → sortie sans rien écrire', async () => {
+    await withEnv({ AGENTICOS_MAX_RUNS: '1', AGENTICOS_QUEUE_POLL_MS: '50' }, async () => {
+      const busy = blocker();
+      const meta = createRun(action, {}, invocation);
+      const worker = runWorker(meta.id);
+      await waitFor(() => readMeta(meta.id).queuedAt != null, 5_000, 'queuedAt');
+      finishRun(meta.id, { status: 'ECHEC', cause: 'clos par un tiers' }, 'Clos.');
+      const metaBefore = rawMeta(meta.id);
+      const reportBefore = readFileSync(runPath(meta.id, 'report.md'), 'utf8');
+      await worker;
+      assert.equal(rawMeta(meta.id), metaBefore);
+      assert.equal(readFileSync(runPath(meta.id, 'report.md'), 'utf8'), reportBefore);
+      assert.equal(readMeta(meta.id).startedAt, null);
+      finishRun(busy, { status: 'OK', cause: null }, 'Fin du bloqueur.');
+    });
+  });
+
+  it('worker : run clos par un tiers pendant l’exécution → issue non écrite, notée au transcript', async () => {
+    const go = mkdtempSync(path.join(tmpdir(), 'agenticos-go-'));
+    await withEnv({ AGENTICOS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'attend-go', FAKE_CLAUDE_GO: go }, async () => {
+      const meta = createRun(claudeAction(go, 'clos'), {}, invocation);
+      const worker = runWorker(meta.id);
+      await waitFor(() => existsSync(path.join(go, 'pid-clos')) && readMeta(meta.id).childPid !== null, 10_000, 'runner lancé');
+      finishRun(meta.id, { status: 'ECHEC', cause: 'clos par un tiers' }, 'Clos.');
+      const metaBefore = rawMeta(meta.id);
+      const reportBefore = readFileSync(runPath(meta.id, 'report.md'), 'utf8');
+      writeFileSync(path.join(go, 'go-clos'), '');
+      await worker;
+      assert.equal(rawMeta(meta.id), metaBefore, 'meta.json inchangé (sessionId compris)');
+      assert.equal(readFileSync(runPath(meta.id, 'report.md'), 'utf8'), reportBefore);
+      assert.match(readFileSync(runPath(meta.id, 'transcript.jsonl'), 'utf8'), /run déjà clos \(ECHEC — clos par un tiers\) : issue du worker non écrite/);
+      const childPid = Number(readFileSync(path.join(go, 'pid-clos'), 'utf8'));
+      await waitFor(() => !isAlive(childPid), 5_000, 'faux claude terminé');
+    });
   });
 });

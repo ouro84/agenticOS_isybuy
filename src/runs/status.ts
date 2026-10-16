@@ -9,7 +9,13 @@ export function isFinal(status: RunStatus): boolean {
   return status !== 'EN_COURS';
 }
 
-/** 0 OK, 1 état technique, 3 verdict non OK. Le code 2 (usage) ne vient jamais d'un run. */
+/**
+ * Code de sortie de `agenticos run` pour un doublon refusé (ADR-0011) : un run local non final a la même action et
+ * les mêmes paramètres résolus ; aucun run n'est créé, stdout porte `Doublon <id existant>`. Ne vient jamais d'un run.
+ */
+export const EXIT_DUPLICATE = 4;
+
+/** 0 OK, 1 état technique, 3 verdict non OK. Les codes 2 (usage) et 4 (doublon) ne viennent jamais d'un run. */
 export function exitCodeFor(status: RunStatus): number {
   if (status === 'OK') return 0;
   if (status === 'ECHEC' || status === 'TIMEOUT' || status === 'ARRETE' || status === 'EN_COURS') return 1;

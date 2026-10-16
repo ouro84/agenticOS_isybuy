@@ -1,13 +1,17 @@
-// Lancement d'un run : crée runs/<id>/, démarre le worker détaché, puis attend sa fin sauf --detach (ADR-0009).
+// Lancement d'un run : anti-doublon et création sous le verrou de la file, démarrage du worker détaché, puis attente
+// de sa fin sauf --detach (ADR-0009, ADR-0011). Un run en file attend dans son worker : la file est transparente ici.
 
 import { spawn } from 'node:child_process';
+import { hostname } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Action } from '../registry/schema.ts';
+import { LOCK_WAIT_MS, LockTimeoutError, withQueueLock } from './lock.ts';
 import type { ParamValues } from './params.ts';
 import { snapshotAction } from './params.ts';
-import { exitCodeFor, isFinal } from './status.ts';
-import { AGENTICOS_ROOT, createRun, finishRun, markOrphan, runPath } from './store.ts';
+import { canStart, duplicateKey, findDuplicate, queuePosition, scanRecentRuns } from './queue.ts';
+import { EXIT_DUPLICATE, exitCodeFor, isFinal } from './status.ts';
+import { AGENTICOS_ROOT, createRun, finishRun, isAlive, markOrphan, runPath } from './store.ts';
 import type { RunInvocation, RunMeta } from './store.ts';
 
 const CLI_PATH = path.join(AGENTICOS_ROOT, 'src', 'cli.ts');
@@ -52,7 +56,42 @@ function startWorker(id: string): Promise<number | null> {
   });
 }
 
-export async function launchRun(action: Action, params: ParamValues, invocation: RunInvocation): Promise<number> {
+type Admission = { created: RunMeta; position: number | null } | { duplicateOf: string };
+
+/**
+ * Sous le verrou de la file : anti-doublon puis création du run (ADR-0011). Un candidat doublon passe d'abord par
+ * markOrphan, pour qu'un run au worker mort ne bloque pas un relancement. La position « En file » est une prévision
+ * calculée en traitant le nouveau run comme s'il avait déjà son worker.
+ */
+function admit(snapshot: Action, params: ParamValues, invocation: RunInvocation): Admission {
+  const now = Date.now();
+  const host = hostname();
+  const { metas, unreadable } = scanRecentRuns(now);
+  if (unreadable.busy > 0) {
+    console.error(`Avertissement : ${unreadable.busy} run(s) récent(s) illisible(s) pour l'instant ; l'anti-doublon ne les voit pas.`);
+  }
+  const key = duplicateKey(snapshot, params, { cwd: invocation.cwd });
+  let candidates = metas;
+  for (;;) {
+    const duplicate = findDuplicate(candidates, key, { host });
+    if (!duplicate) break;
+    if (!isFinal(markOrphan(duplicate.id).status)) return { duplicateOf: duplicate.id };
+    candidates = candidates.filter((meta) => meta.id !== duplicate.id);
+  }
+  const created = createRun(snapshot, params, invocation);
+  const ctx = { now, isAlive, host };
+  // Le CLI est vivant : son pid tient lieu de celui du worker qu'il va lancer.
+  const self = { ...created, pid: process.pid };
+  const position = canStart(self, metas, ctx) ? null : queuePosition(self, metas, ctx);
+  return { created, position };
+}
+
+export async function launchRun(
+  action: Action,
+  params: ParamValues,
+  invocation: RunInvocation,
+  options: { lockWaitMs?: number } = {},
+): Promise<number> {
   let snapshot: Action;
   try {
     snapshot = snapshotAction(action, params);
@@ -61,9 +100,26 @@ export async function launchRun(action: Action, params: ParamValues, invocation:
     console.error(`Consigne illisible pour ${action.id} : ${(error as Error).message}`);
     return 2;
   }
-  const created = createRun(snapshot, params, invocation);
+  let admission: Admission;
+  try {
+    admission = await withQueueLock(() => admit(snapshot, params, invocation), { waitMs: options.lockWaitMs ?? LOCK_WAIT_MS });
+  } catch (error) {
+    if (!(error instanceof LockTimeoutError)) throw error;
+    // Aucun run créé, aucun id sur stdout : le serveur traduit en 503.
+    console.error(`file d'attente occupée : verrou non obtenu en ${Math.round((options.lockWaitMs ?? LOCK_WAIT_MS) / 1000)} s`);
+    return 1;
+  }
+  if ('duplicateOf' in admission) {
+    console.log(`Doublon ${admission.duplicateOf}`);
+    console.error(
+      `Doublon : ${action.id} tourne déjà avec les mêmes paramètres (run ${admission.duplicateOf}) ; aucun run créé.`,
+    );
+    return EXIT_DUPLICATE;
+  }
+  const { created } = admission;
   const { id } = created;
   console.log(`Run ${id}`);
+  if (admission.position !== null) console.log(`En file (position ${admission.position})`);
 
   const pid = await startWorker(id);
   if (pid === null) return report(markOrphan(id));

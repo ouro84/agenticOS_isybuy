@@ -5,7 +5,9 @@ import path from 'node:path';
 import type { ClaudeAction } from '../registry/schema.ts';
 import { AGENTICOS_ROOT } from '../runs/store.ts';
 import type { TranscriptEvent } from '../runs/store.ts';
+import type { KillResult } from './kill.ts';
 import { LaunchError, runProcess } from './process.ts';
+import type { KilledBy } from './process.ts';
 
 /** Préambule de l'OS : seule définition du format attendu des agents (ADR-0005). */
 export function preamblePath(env = process.env): string {
@@ -48,11 +50,31 @@ export interface ClaudeResultEvent {
 export interface ClaudeRun {
   exitCode: number | null;
   timedOut: boolean;
+  /** Arrêté par l'abandon (Stop) avant d'être sorti de lui-même : pas de result attendu. */
+  stopped: boolean;
+  /** Pas d'exit 10 s après le kill. */
+  unresponsive: boolean;
+  /** false : Stop arrivé avant le spawn, claude n'a jamais été lancé. */
+  launched: boolean;
   result: ClaudeResultEvent | null;
+  /** Dernier texte de l'agent (événement assistant), pour le CR d'un run arrêté. */
+  lastMessage: string | null;
   stderrTail: string[];
 }
 
 const STDERR_TAIL = 50;
+
+/** Texte d'un événement assistant (blocs text joints), ou null s'il n'en porte pas. */
+export function assistantText(event: unknown): string | null {
+  const content = (event as { message?: { content?: unknown } }).message?.content;
+  if (!Array.isArray(content)) return null;
+  const text = content
+    .filter((block): block is { type: 'text'; text: string } => block?.type === 'text' && typeof block.text === 'string')
+    .map((block) => block.text)
+    .join('\n')
+    .trim();
+  return text === '' ? null : text;
+}
 
 export async function runClaude(
   action: ClaudeAction,
@@ -61,6 +83,8 @@ export async function runClaude(
     onEvent: (event: TranscriptEvent) => void;
     onSession: (sessionId: string) => void;
     env?: NodeJS.ProcessEnv;
+    signal?: AbortSignal;
+    onKill?: (result: KillResult, by: KilledBy) => void;
   },
 ): Promise<ClaudeRun> {
   const env = { ...process.env, ...options.env };
@@ -71,9 +95,11 @@ export async function runClaude(
   const stdin = readFileSync(preamble, 'utf8').trimEnd() + '\n\n' + action.prompt;
 
   let result: ClaudeResultEvent | null = null;
+  let lastMessage: string | null = null;
   const stderrTail: string[] = [];
   const outcome = await runProcess({
     command, args: [...prefix, ...claudeArgs(action)], env, cwd: action.cwd, timeoutMs: action.timeoutMs, stdin,
+    signal: options.signal, onKill: options.onKill,
     onSpawn: options.onSpawn,
     onStdoutLine: (line) => {
       if (!line.trim()) return;
@@ -87,6 +113,7 @@ export async function runClaude(
       options.onEvent({ stream: 'claude', event });
       if (event.type === 'system' && event.subtype === 'init' && event.session_id) options.onSession(event.session_id);
       if (event.type === 'result') result = event as ClaudeResultEvent;
+      if (event.type === 'assistant') lastMessage = assistantText(event) ?? lastMessage;
     },
     onStderrLine: (line) => {
       stderrTail.push(line);
@@ -95,5 +122,5 @@ export async function runClaude(
     },
     onStdinError: (error) => options.onEvent({ stream: 'system', line: `écriture de la consigne interrompue : ${error.message}` }),
   });
-  return { ...outcome, result, stderrTail };
+  return { ...outcome, result, stderrTail, lastMessage };
 }

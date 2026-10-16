@@ -3,10 +3,13 @@ import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Step } from '../api.ts';
 import { formatBytes, formatClock, motionSeconds, plural } from '../format.ts';
 import { useLinkState } from '../hooks.ts';
+import type { StopControl } from '../hooks.ts';
 import { useLiveSteps } from '../liveSteps.ts';
-import type { LiveItem } from '../liveSteps.ts';
+import type { LiveItem, LiveState } from '../liveSteps.ts';
 import { Activity } from './Activity.tsx';
+import { RankNumber } from './Queue.tsx';
 import { StepIcon } from './StepIcon.tsx';
+import { StopButton } from './StopButton.tsx';
 
 /** « En bas » : à moins de 48 px de la fin du conteneur. */
 const BOTTOM_GAP_PX = 48;
@@ -123,9 +126,61 @@ const StepRow = memo(function StepRow({ item, result, waiting }: StepRowProps) {
   );
 });
 
-/** Panneau « En direct » d'un run EN_COURS : étapes projetées par le serveur, défilement propre. */
-export function LivePanel({ runId }: { runId: string }) {
-  const live = useLiveSteps(runId, true);
+interface LivePanelProps {
+  runId: string;
+  /** Run en file : pas encore de worker actif, donc ni étapes ni flux à suivre. */
+  queued: boolean;
+  queuePosition: number | null;
+  stop: StopControl;
+}
+
+/**
+ * Panneau « En direct » d'un run non final. L'en-tête (titre, compteur, Arrêter) est commun au run en file et au run
+ * actif : le bouton garde sa place quand le run démarre, et le focus avec lui. Dessous, soit l'attente d'une place,
+ * soit les étapes. Le flux d'étapes ne s'ouvre qu'une fois le run démarré.
+ */
+export function LivePanel({ runId, queued, queuePosition, stop }: LivePanelProps) {
+  const live = useLiveSteps(runId, !queued);
+  const count = live.items.length + live.hidden;
+  return (
+    <section className="section live" aria-labelledby="live-title">
+      <div className="live__head">
+        <h2 id="live-title" className="section__title live__title">
+          En direct
+        </h2>
+        {queued ? null : <Activity />}
+        <div className="live__tools">
+          {!queued && count > 0 ? <span className="live__count num">{plural(count, 'étape', 'étapes')}</span> : null}
+          <StopButton control={stop} />
+        </div>
+      </div>
+      {queued ? <QueuedBody position={queuePosition} /> : <StepsBody live={live} />}
+    </section>
+  );
+}
+
+/** Run en file : une phrase, la position, aucune étape fictive. Le rang se met à jour par le flux. */
+function QueuedBody({ position }: { position: number | null }) {
+  return (
+    <div className="live__queue" role="status">
+      <span className="live__queue-ring" aria-hidden="true" />
+      <p className="live__queue-title">
+        En attente d’une place
+        {position !== null ? (
+          <>
+            {' ('}
+            <RankNumber position={position} />
+            {')'}
+          </>
+        ) : null}
+      </p>
+      <p className="live__queue-hint">Le run démarre dès qu’une place se libère. Rien à faire de ton côté.</p>
+    </div>
+  );
+}
+
+/** Étapes projetées par le serveur, défilement propre. */
+function StepsBody({ live }: { live: LiveState }) {
   const link = useLinkState();
   const reduced = useReducedMotion() === true;
   const scroller = useRef<HTMLDivElement>(null);
@@ -186,15 +241,7 @@ export function LivePanel({ runId }: { runId: string }) {
   const count = live.items.length + live.hidden;
 
   return (
-    <section className="section live" aria-labelledby="live-title">
-      <div className="live__head">
-        <h2 id="live-title" className="section__title live__title">
-          En direct
-        </h2>
-        <Activity />
-        {count > 0 ? <span className="live__count num">{plural(count, 'étape', 'étapes')}</span> : null}
-      </div>
-
+    <>
       {link === 'offline' ? (
         <p className="live__note" role="status">
           Flux interrompu : reconnexion automatique, relecture toutes les 10 s en attendant.
@@ -262,6 +309,6 @@ export function LivePanel({ runId }: { runId: string }) {
           ) : null}
         </div>
       )}
-    </section>
+    </>
   );
 }

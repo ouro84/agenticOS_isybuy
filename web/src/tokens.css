@@ -56,6 +56,9 @@
   --color-status-timeout-soft: oklch(92% 0.09 60);
   --color-status-arrete: oklch(42% 0.04 260);
   --color-status-arrete-soft: oklch(90% 0.02 260);
+  /* M2 / 03-02 : run en file (EN_COURS sans démarrage) ; pierre chaude, ni bleu ni ambre, pour ne pas se lire comme un run actif */
+  --color-status-queue: oklch(42% 0.05 95);
+  --color-status-queue-soft: oklch(93% 0.035 95);
 
   /* Espacements (échelle 4 px) */
   --space-1: 0.25rem;
@@ -144,6 +147,15 @@
   --color-kbd-border: var(--color-border-strong);
   --blur-scrim: 5px;
 
+  /* M2 / 03-02 : file d'attente et arrêt d'un run */
+  --col-queue: 9.75rem;
+  --queue-ring: calc(var(--border-width) * 2);
+  --color-stop-fg: var(--color-danger-text);
+  --color-stop-bg: var(--color-danger-bg);
+  --color-stop-border: var(--color-danger-border);
+  /* Durée de la confirmation de l'arrêt : lue aussi par le code ; absente du bloc « mouvement réduit », c'est un délai, pas un mouvement */
+  --stop-confirm: 4000ms;
+
   /* Ombres (décalage + flou doux) */
   --shadow-1: 0 1px 2px oklch(30% 0.08 275 / 0.08), 0 2px 8px oklch(30% 0.08 275 / 0.06);
   --shadow-2: 0 2px 4px oklch(30% 0.08 275 / 0.1), 0 10px 28px oklch(30% 0.08 275 / 0.14);
@@ -203,6 +215,8 @@
     --color-status-timeout-soft: oklch(32% 0.08 58);
     --color-status-arrete: oklch(76% 0.04 260);
     --color-status-arrete-soft: oklch(30% 0.03 260);
+    --color-status-queue: oklch(82% 0.06 95);
+    --color-status-queue-soft: oklch(31% 0.04 95);
 
     --shadow-1: 0 1px 2px oklch(5% 0.05 272 / 0.5), 0 2px 8px oklch(5% 0.05 272 / 0.35);
     --shadow-2: 0 2px 4px oklch(5% 0.05 272 / 0.5), 0 12px 32px oklch(5% 0.05 272 / 0.55);

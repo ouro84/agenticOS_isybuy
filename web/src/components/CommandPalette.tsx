@@ -282,7 +282,7 @@ function PaletteBody({ actions, actionsLoading, go }: BodyProps) {
                 <Command.Item key={run.id} value={itemValue} className="palette__item" onSelect={() => chooseRun(run)}>
                   <Cursor active={value === itemValue} slide={slide} />
                   <span className="palette__badge">
-                    <StatusBadge status={run.status} />
+                    <StatusBadge status={run.status} queued={run.queued} />
                   </span>
                   <span className="palette__main">
                     <span className="palette__label">{run.label}</span>

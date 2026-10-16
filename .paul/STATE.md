@@ -11,26 +11,26 @@ about: "agenticOS_isybuy"
 See: .paul/PROJECT.md (updated 2026-10-13)
 
 **Core value:** Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
-**Current focus:** V1 — Phase 3 (M2 Lancer) : 03-01 unifié, 03-02 planifié et audité
+**Current focus:** V1 — Phase 3 (M2 Lancer) : 03-01 et 03-02 unifiés ; 03-03 et 03-04 planifiés et audités ; 03-05 (actions-skills) en attente d'Arnaud
 
 ## Current Position
 
 Milestone: V1 (v1.0.0)
 Phase: 3 of 6 (M2 — Lancer) — In progress
-Plan: 03-01 unifié ; 03-02 créé et audité, prêt pour APPLY
-Status: PLAN 03-02 created + audited, ready for APPLY
-Last activity: 2026-10-16 09:00 — 03-01 unifié (384 tests), grilling 03-02 + ADR-0011, plan 03-02 audité (11 / 13 / 10)
+Plan: 03-02 unifié ; 03-03 créé et audité, prêt pour APPLY ; 03-04 créé et audité (après 03-03)
+Status: PLAN 03-03 created + audited, ready for APPLY
+Last activity: 2026-10-16 11:45 — 03-02 unifié (485 tests, verrou par named pipe après revue), fin de session autonome
 
 Progress:
-- Milestone: [███▌░░░░░░] 37%
-- Phase 3: [██▌░░░░░░░] 25%
+- Milestone: [████░░░░░░] 42%
+- Phase 3: [█████░░░░░] 50%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [03-01 bouclé ; 03-02 planifié et audité]
+  ✓        ○        ○     [03-02 bouclé ; 03-03 planifié et audité]
 ```
 
 ## Accumulated Context
@@ -62,13 +62,22 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | 2026-10-16 : tâche serveur lancée par `conhost.exe --headless` (Windows Terminal ignorait `-WindowStyle Hidden`) ; `Start-Server.ps1` surveille le pid de conhost | Hors plan | Plus de fenêtre à l'ouverture de session ; Stop-ScheduledTask arrête toujours le serveur |
 | 2026-10-16 : grilling file/Stop/doublon → ADR-0011 : pas de nouvel état (EN_COURS + `queuedAt`, `startedAt` = démarrage du runner), file portée par le worker sous verrou `%LOCALAPPDATA%`, code 4 doublon sans run créé, `stop.request` à écriture unique, orphelin par délai dépassé, `host` | 03-02 | `.paul/phases/03-lancer/03-grilling-file-stop-doublon.md` |
 | 2026-10-16 : audit enterprise de 03-02 (11 must-have, 13 strongly recommended, 10 différés), verdict conditionnellement acceptable ; tâches redécoupées en 1a, 1b, 2a, 2b, 3 (séquentielles) | 03-02 | APPLY 03-02 possible |
+| 2026-10-16 : grilling Rejouer/Continuer → ADR-0012 : `agenticos continue`, `--resume --fork-session`, consigne par stdin ou `--prompt-file`, préconditions dans le CLI, suite = instantané du parent ∩ registre sans droit en plus, Rejouer par le registre actuel, `rootRunId`, clé `continue:<parent>` | 03-03 | `.paul/phases/03-lancer/03-grilling-rejouer-continuer.md` |
+| 2026-10-16 : audit enterprise de 03-03 (9 must-have, 15 strongly recommended, 9 différés), conditionnellement acceptable ; run claude supplémentaire proposé par l'audit (resume sur UUID inexistant) refusé : limite de deux runs réels | 03-03 | APPLY après 03-02 |
+| 2026-10-16 : grilling registre → ADR-0013 : registre relu à la demande par signatures stat, aucune version conservée, erreurs R4 visibles, dérive en données ; 03-04 réduit à R2/R3/R4 ; les 3 actions-skills (specs-reader, refinement-council, product-spec) ne tournent pas en `-p` dans l'état → proposition pour Arnaud, plan 03-05 après sa décision | 03-04 | `03-proposition-actions-skills.md` |
+| 2026-10-16 : audit enterprise de 03-04 (10 must-have, 13 strongly recommended, 9 différés), conditionnellement acceptable ; APPLY après 03-03 | 03-04 | Plan prêt |
+| 2026-10-16 : revue de 03-02 → double possession du verrou par fichier mesurée sous charge ; ADR-0011 amendée : verrou par named pipe `\\.\pipe\agenticos-queue-<empreinte>` (libéré par l'OS à la mort du porteur) | 03-02 | Plus de péremption ni de cassage ; un porteur figé bloque jusqu'à sa mort |
+| 2026-10-16 : `npm test` en `--test-concurrency=4` ; fixture `long` à 10 s | 03-02 | Suite de 485 tests en ~165 s, stable au calme |
 
 ### Deferred Issues
 
 | Issue | Origin | Effort | Revisit |
 |-------|--------|--------|---------|
 | Capture PowerShell 5.1 : accents corrects seulement avec OutputEncoding UTF-8 | 01-01 | S | Ligne de commande des tâches planifiées (01-02 / M5) |
-| Pid réutilisé, CR non plafonné, enfant survivant à un crash du worker | Audit 01-02 | M | M2 (Stop, file) |
+| Pid réutilisé : traité en 03-02 (kill seulement par le parent avant `exit`, orphelin par délai dépassé) ; restent le CR non plafonné et les petits-enfants survivant à un crash du worker ou à un Stop (process hors arbre) | Audit 01-02, 03-02 | M | M3/M5 |
+| 14 dossiers vides de tests dans `%LOCALAPPDATA%\AgenticOS\locks` (avant le named pipe) ; suppression bloquée pour l'agent : à supprimer par Arnaud | 03-02 | S | UAT |
+| `test/index.test.ts` « 20 appends » toujours fragile sous `--test-concurrency=4` (borne de 300 ms) | 03-02 | S | Si récidive, élargir la borne |
+| Chemin Stop « !launched » (entre prise de place et surveillance) couvert seulement en unitaire ; repli Unix du verrou avec une course acceptée (Windows seul en V1) | 03-02 revue | S | Si portage |
 | PRD §1 : « graphe en erreur depuis le 2 octobre » démenti par le journal | 01-02 | S | Prochaine retouche du PRD |
 | Hooks utilisateur (caveman) actifs dans les runs `-p` : style du CR | 01-03 | S | Décision d'Arnaud, hors AgenticOS |
 | Consigne audit-hygiene demande d'écrire dans journal/routines/ : PARTIEL sous AgenticOS | Phase 1 | S | M5, ou avant si les audits passent par AgenticOS |
@@ -104,9 +113,9 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-10-16 (session autonome, issue #15)
-Stopped at: 03-01 unifié et commité ; 03-02 planifié et audité
-Next action: /paul:apply .paul/phases/03-lancer/03-02-PLAN.md
-Resume file: .paul/phases/03-lancer/03-02-PLAN.md
+Stopped at: 03-02 unifié et commité ; 03-03 et 03-04 planifiés et audités, APPLY non commencé ; proposition 03-05 (actions-skills) en attente d'Arnaud
+Next action: /paul:apply .paul/phases/03-lancer/03-03-PLAN.md (un seul couple de runs claude réels prévu, AC-7) ; puis 03-04 ; Arnaud tranche `03-proposition-actions-skills.md` pour 03-05
+Resume file: .paul/phases/03-lancer/03-03-PLAN.md
 Session issue: #15 In progress (M2)
 
 ---

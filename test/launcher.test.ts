@@ -28,6 +28,7 @@ let stateDir: string;
 const savedEnv = {
   AGENTICOS_RUNS_DIR: process.env.AGENTICOS_RUNS_DIR,
   AGENTICOS_STATE_DIR: process.env.AGENTICOS_STATE_DIR,
+  AGENTICOS_LOCK_DIR: process.env.AGENTICOS_LOCK_DIR,
 };
 let main: ServerHandle;
 let aux: ServerHandle;
@@ -84,14 +85,20 @@ const metaOf = (id: string): RunMeta => JSON.parse(readFileSync(path.join(runsDi
 
 async function waitFinal(id: string, timeoutMs = 20_000): Promise<RunMeta> {
   let meta: RunMeta | undefined;
-  await waitFor(() => {
-    try {
-      meta = metaOf(id);
-    } catch {
-      return false;
-    }
-    return meta.status !== 'EN_COURS';
-  }, timeoutMs, `run ${id} final`);
+  try {
+    await waitFor(() => {
+      try {
+        meta = metaOf(id);
+      } catch {
+        return false;
+      }
+      return meta.status !== 'EN_COURS';
+    }, timeoutMs, `run ${id} final`);
+  } catch (error) {
+    // Diagnostic : run resté en file (startedAt null) ou runner lent (startedAt, childPid) ?
+    const seen = meta && { pid: meta.pid, startedAt: meta.startedAt, queuedAt: meta.queuedAt, childPid: meta.childPid };
+    throw new Error(`${(error as Error).message} ; dernier état : ${JSON.stringify(seen ?? null)}`);
+  }
   return meta!;
 }
 
@@ -128,6 +135,8 @@ before(async () => {
   // Hérités par le CLI lancé : il écrit là où l'index lit.
   process.env.AGENTICOS_RUNS_DIR = runsDir;
   process.env.AGENTICOS_STATE_DIR = stateDir;
+  // Verrou de la file du CLI et des workers : jamais dans le vrai %LOCALAPPDATA% pendant les tests.
+  process.env.AGENTICOS_LOCK_DIR = path.join(root, 'verrou');
   auxRegistry = path.join(root, 'actions.yaml');
   writeFileSync(auxRegistry, slowRegistry());
   const webDir = path.join(root, 'pas-de-web');
@@ -174,7 +183,11 @@ describe('translateCliExit (table de la tâche 1)', () => {
     ['code 0 sans id', exit({ stdout: 'rien\n' }), { ok: false, status: 503, error: 'le CLI n’a pas rendu d’id' }],
     ['code 2', exit({ code: 2, stderr: 'paramètre inconnu pour echo : --x\n\nUsage : agenticos <commande>\n  run …\n' }), { ok: false, status: 400, error: 'paramètre inconnu pour echo : --x' }],
     ['code 1 et id lu', exit({ code: 1, stdout: `Run ${ID}\nECHEC — le worker n'a pas pu démarrer\n` }), { ok: false, status: 500, error: 'le worker n’a pas pu démarrer', runId: ID }],
-    ['code 1 sans id (pile)', exit({ code: 1, stderr: 'Error: Cannot find module \'x\'\n    at Module._resolveFilename (node:internal)\n' }), { ok: false, status: 503, error: 'le CLI a échoué' }],
+    ['code 1 sans id (pile)', exit({ code: 1, stderr: 'Error: Cannot find module \'x\'\n    at Module._resolveFilename (node:internal)\n' }), { ok: false, status: 503, error: 'file d’attente occupée ou CLI en échec, réessayer' }],
+    ['code 1 sans id (verrou de la file)', exit({ code: 1, stderr: 'file d\'attente occupée : verrou non obtenu en 20 s\n' }), { ok: false, status: 503, error: 'file d’attente occupée ou CLI en échec, réessayer' }],
+    ['code 4 et id du doublon', exit({ code: 4, stdout: `Doublon ${ID}\n`, stderr: 'Doublon : ok tourne déjà\n' }), { ok: false, status: 409, error: 'un run identique est déjà en cours', runId: ID }],
+    ['code 4 sans id', exit({ code: 4, stdout: '' }), { ok: false, status: 409, error: 'un run identique est déjà en cours', runId: null }],
+    ['code 0, run en file', exit({ stdout: `Run ${ID}\r\nEn file (position 1)\r\n` }), { ok: true, id: ID }],
     ['code 3 (impossible avec --detach)', exit({ code: 3, stdout: `Run ${ID}\n` }), { ok: false, status: 503, error: 'le CLI a échoué' }],
     ['signal', exit({ code: null, signal: 'SIGTERM' }), { ok: false, status: 503, error: 'le CLI a échoué' }],
     ['erreur de spawn', exit({ code: null, spawnError: new Error('spawn ENOENT') }), { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' }],
@@ -380,11 +393,16 @@ describe('POST /api/runs — doublon, plafond, erreurs du CLI (AC-2, AC-3)', () 
     await Promise.all([waitFinal(first.json.id), waitFinal(other.json.id)]);
   });
 
-  it('deux POST identiques simultanés → un 202 et un 409', async () => {
+  it('deux POST identiques simultanés → un 202 et un 409 venu du CLI, avec l’id du run créé', async () => {
     auxLaunch = (request) => launchByCli(request);
-    const replies = await Promise.all([launch({ actionId: 'ok' }, { on: aux }), launch({ actionId: 'ok' }, { on: aux })]);
+    const body = { actionId: 'lent', params: { dossier: 'simultane' } };
+    const replies = await Promise.all([launch(body, { on: aux }), launch(body, { on: aux })]);
     assert.deepEqual(replies.map((reply) => reply.status).sort(), [202, 409], replies.map((reply) => reply.body).join(' | '));
     const created = replies.find((reply) => reply.status === 202)!;
+    const refused = replies.find((reply) => reply.status === 409)!;
+    assert.deepEqual(refused.json, { error: 'un run identique est déjà en cours', runId: created.json.id });
+    const same = readdirSync(runsDir).filter((name) => metaOf(name).params.dossier?.endsWith('simultane'));
+    assert.deepEqual(same, [created.json.id], 'un seul run créé');
     assert.equal((await waitFinal(created.json.id)).status, 'OK');
     // L'index d'aux voit le statut final : le run ne bloque plus les tests suivants.
     await waitFor(async () => (await send(aux, `/api/runs/${created.json.id}`)).json?.status === 'OK', 5_000, 'run final dans l’index');
@@ -457,7 +475,7 @@ describe('POST /api/runs — doublon, plafond, erreurs du CLI (AC-2, AC-3)', () 
     }
   });
 
-  it('lanceur qui lève une exception → 500, et le verrou en vol est relâché : le POST identique repart (pas 409)', async () => {
+  it('lanceur qui lève une exception → 500, et le compteur en vol est relâché : le POST identique repart (pas 409)', async () => {
     const original = console.error;
     console.error = () => {};
     try {
@@ -507,5 +525,93 @@ describe('POST /api/runs — doublon, plafond, erreurs du CLI (AC-2, AC-3)', () 
     assert.equal(reply.status, 400, reply.body);
     assert.deepEqual(reply.json, { error: 'Action inconnue ou invalide : ok' });
     assert.equal(readdirSync(runsDir).length, before, 'aucun run créé (code 2)');
+  });
+});
+
+// --- 03-02 : Stop depuis le dashboard et position dans la file, de bout en bout (vrais CLI et workers) ---
+
+describe('POST /api/runs/:id/stop et file, de bout en bout (AC-5, AC-3)', () => {
+  const stop = (id: string, on: ServerHandle = aux) => send(on, `/api/runs/${id}/stop`, { method: 'POST', headers: { 'x-agenticos': '1' } });
+
+  it('MAX=1 : 2e et 3e en file ; Stop du 1er → ARRETE, le 2e démarre, la position du 3e passe à 1 par événement ; Stop en file → ARRETE sans runner', { timeout: 30_000 }, async () => {
+    // Le test précédent a vidé le registre auxiliaire relu par le CLI.
+    writeFileSync(auxRegistry, slowRegistry());
+    auxLaunch = (request) => launchByCli(request);
+    const saved = { max: process.env.AGENTICOS_MAX_RUNS, queue: process.env.AGENTICOS_QUEUE_POLL_MS, stopPoll: process.env.AGENTICOS_STOP_POLL_MS };
+    // Hérités par les CLI lancés par le serveur, puis par leurs workers.
+    Object.assign(process.env, { AGENTICOS_MAX_RUNS: '1', AGENTICOS_QUEUE_POLL_MS: '50', AGENTICOS_STOP_POLL_MS: '50' });
+    let stream: ClientRequest | undefined;
+    try {
+      const detail = async (id: string) => (await send(aux, `/api/runs/${id}`)).json;
+      const first = await launch({ actionId: 'lent', params: { dossier: 'q1' } }, { on: aux });
+      assert.equal(first.status, 202, first.body);
+      await waitFor(() => metaOf(first.json.id).startedAt !== null, 10_000, '1er démarré');
+      const second = await launch({ actionId: 'lent', params: { dossier: 'q2' } }, { on: aux });
+      assert.equal(second.status, 202, second.body);
+      await waitFor(async () => (await detail(second.json.id)).queuePosition === 1, 10_000, '2e en file, n° 1');
+      const third = await launch({ actionId: 'lent', params: { dossier: 'q3' } }, { on: aux });
+      assert.equal(third.status, 202, third.body);
+      await waitFor(async () => (await detail(third.json.id)).queuePosition === 2, 10_000, '3e en file, n° 2');
+      const queuedView = await detail(third.json.id);
+      assert.equal(queuedView.queued, true);
+      assert.equal(queuedView.startedAt, null);
+      assert.equal(queuedView.stopRequestedAt, null);
+      const running = await detail(first.json.id);
+      assert.equal(running.queued, false);
+      assert.equal(running.queuePosition, null);
+
+      let sse = '';
+      await new Promise<void>((resolve, reject) => {
+        stream = request({ host: '127.0.0.1', port: aux.port, path: '/api/events', headers: { host: `127.0.0.1:${aux.port}` } }, (res) => {
+          res.setEncoding('utf8');
+          res.on('data', (chunk) => (sse += chunk));
+          resolve();
+        });
+        stream.on('error', reject);
+        stream.end();
+      });
+
+      const childPid = metaOf(first.json.id).childPid;
+      const requested = await stop(first.json.id);
+      assert.equal(requested.status, 202, requested.body);
+      assert.deepEqual(requested.json, { id: first.json.id, status: 'requested' });
+      const stopRequest = JSON.parse(readFileSync(path.join(runsDir, first.json.id, 'stop.request'), 'utf8')) as { requestedAt: string; by: string };
+      assert.equal(stopRequest.by, 'dashboard');
+      assert.equal((await detail(first.json.id)).stopRequestedAt, stopRequest.requestedAt, 'arrêt demandé visible aussitôt');
+      const stopped = await waitFinal(first.json.id, 5_000);
+      const delay = Date.parse(stopped.endedAt!) - Date.parse(stopRequest.requestedAt);
+      console.log(`AC-5 (Stop dashboard) : ARRETE ${delay} ms après la demande`);
+      assert.ok(delay < 3_000, `ARRETE en ${delay} ms`);
+      assert.equal(stopped.status, 'ARRETE');
+      assert.equal(stopped.cause, 'arrêté à la demande (dashboard)');
+      assert.match(readFileSync(path.join(runsDir, first.json.id, 'report.md'), 'utf8'), /Arrêt demandé par le dashboard le /);
+      if (childPid) await waitFor(() => { try { process.kill(childPid, 0); return false; } catch { return true; } }, 5_000, 'PowerShell tué');
+
+      // Le 2e prend la place ; le 3e passe en tête, annoncé par un événement `run`.
+      await waitFor(() => metaOf(second.json.id).startedAt !== null, 5_000, '2e démarré');
+      await waitFor(() => sse.split('\n').some((line) => line.startsWith('data:') && line.includes(`"id":"${third.json.id}"`) && line.includes('"queuePosition":1')), 5_000, 'position du 3e mise à jour par événement');
+      assert.equal((await detail(third.json.id)).queuePosition, 1);
+      const late = await stop(first.json.id);
+      assert.equal(late.status, 409);
+      assert.deepEqual(late.json, { error: 'run déjà terminé', status: 'ARRETE' });
+
+      // Stop d'un run en file : ARRETE sans que le runner ait démarré.
+      assert.equal((await stop(third.json.id)).status, 202);
+      const queuedStop = await waitFinal(third.json.id, 5_000);
+      assert.equal(queuedStop.status, 'ARRETE');
+      assert.equal(queuedStop.childPid, null);
+      assert.equal(queuedStop.startedAt, null);
+      assert.equal((await stop(second.json.id)).status, 202);
+      assert.equal((await waitFinal(second.json.id, 5_000)).status, 'ARRETE');
+      // Un run final n'affiche plus d'arrêt demandé.
+      await waitFor(async () => (await detail(second.json.id)).status === 'ARRETE', 5_000, 'final dans l’index');
+      assert.equal((await detail(second.json.id)).stopRequestedAt, null);
+    } finally {
+      stream?.destroy();
+      for (const [name, value] of [['AGENTICOS_MAX_RUNS', saved.max], ['AGENTICOS_QUEUE_POLL_MS', saved.queue], ['AGENTICOS_STOP_POLL_MS', saved.stopPoll]] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
   });
 });

@@ -57,3 +57,12 @@ export function Spinner({ className = 'icon spinner' }: IconProps) {
     </svg>
   );
 }
+
+/** Carré plein aux angles arrondis : « arrêter ». */
+export function StopIcon({ className = 'icon icon--solid' }: IconProps) {
+  return (
+    <svg className={className} {...base}>
+      <rect x="5" y="5" width="10" height="10" rx="2" />
+    </svg>
+  );
+}

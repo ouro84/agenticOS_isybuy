@@ -17,7 +17,7 @@ import type { Registry } from '../registry/schema.ts';
 import { resolveParams } from '../runs/params.ts';
 import type { ParamValues } from '../runs/params.ts';
 import { isFinal } from '../runs/status.ts';
-import { AGENTICOS_ROOT, runPath } from '../runs/store.ts';
+import { AGENTICOS_ROOT, isForeignHost, isRunIdShape, markOrphan, requestStop, runPath } from '../runs/store.ts';
 import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
 import { createGuard } from './guard.ts';
@@ -93,16 +93,6 @@ function parseLaunchBody(body: unknown): { ok: true; actionId: string; params: [
   }
   return { ok: true, actionId, params: entries as [string, string][] };
 }
-
-/** Mêmes paramètres résolus : mêmes noms, mêmes valeurs. */
-function sameParams(a: ParamValues, b: ParamValues): boolean {
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
-}
-
-/** Clé du verrou en vol : action et paires triées des paramètres résolus. */
-const launchKey = (actionId: string, values: ParamValues) =>
-  JSON.stringify([actionId, Object.entries(values).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))]);
 
 /** `ingest` est facultatif : sans lui, le run lancé n'apparaît qu'au passage du watcher ou du tick. */
 export type IndexReader = Pick<RunIndex, 'list' | 'get' | 'report' | 'errors' | 'epoch' | 'startedAt'> & Partial<Pick<RunIndex, 'ingest'>>;
@@ -259,8 +249,8 @@ export function createApp(options: AppOptions): Hono {
   const legacy = () => journal?.current() ?? { entries: [] as LegacyEntry[], skipped: 0, error: null };
   const labelOf = (actionId: string) => labels.get(actionId);
 
-  /** Clés des lancements en vol (pré-contrôle de doublon), avec l'id du run une fois lu sur la sortie du CLI. */
-  const inFlight = new Map<string, { runId: string | null }>();
+  /** Lancements en vol (CLI pas encore sorti) : plafond de 4, au-delà 429. Le doublon, lui, est jugé par le CLI. */
+  let inFlight = 0;
   /** Runs lancés mais pas encore vus par l'index au moment du 202 : signalés dans health jusqu'à leur ingestion. */
   const launchErrors = new Map<string, { message: string; at: string }>();
 
@@ -390,8 +380,8 @@ export function createApp(options: AppOptions): Hono {
 
   /**
    * Lancement d'une action (03-01) : validation complète avant tout spawn, puis `agenticos run … --detach` par le
-   * CLI (ADR-0002) ; le serveur n'écrit rien dans runs/. Le contrôle de doublon est un pré-contrôle (index et
-   * verrou en vol) : celui qui fait foi, valable aussi pour les runs planifiés, reviendra au CLI (03-02).
+   * CLI (ADR-0002) ; le serveur n'écrit rien dans runs/. L'anti-doublon est celui du CLI, sous le verrou de la file
+   * (ADR-0011) : son code 4 devient 409 { error, runId } ; le serveur n'a plus de pré-contrôle.
    */
   app.post(
     '/api/runs',
@@ -429,7 +419,8 @@ export function createApp(options: AppOptions): Hono {
 
       // Objet sans prototype : seuls les noms déclarés y figurent, aucun ne peut toucher Object.prototype.
       const params: ParamValues = Object.assign(Object.create(null) as ParamValues, Object.fromEntries(parsed.params));
-      // Même résolution que le CLI, qui tourne avec cwd = racine d'AgenticOS : défauts appliqués, chemins absolus.
+      // Même résolution que le CLI, qui tourne avec cwd = racine d'AgenticOS : un paramètre refusé l'est avant tout
+      // spawn (400). Le CLI résout lui-même les valeurs transmises.
       const resolved = resolveParams(action, params, AGENTICOS_ROOT);
       if ('error' in resolved) return c.json({ error: resolved.error }, 400);
 
@@ -439,25 +430,17 @@ export function createApp(options: AppOptions): Hono {
         return c.json({ error: 'paramètres trop longs pour la ligne de commande Windows (30 000 caractères au plus)' }, 413);
       }
 
-      const key = launchKey(action.id, resolved.values);
-      const flying = inFlight.get(key);
-      if (flying) return c.json({ error: 'un lancement identique est déjà en cours', runId: flying.runId }, 409);
-      const running = index.list().find((entry) => entry.meta.actionId === action.id
-        && entry.meta.status === 'EN_COURS' && sameParams(entry.meta.params, resolved.values));
-      if (running) return c.json({ error: 'un run identique est déjà en cours', runId: running.folder }, 409);
-      if (inFlight.size >= MAX_IN_FLIGHT) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
+      if (inFlight >= MAX_IN_FLIGHT) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
 
-      // Verrou posé avant le spawn, retiré après l'ingestion du run ou l'échec.
-      const slot = { runId: null as string | null };
-      inFlight.set(key, slot);
+      // Compté avant le spawn, décompté après l'ingestion du run ou l'échec.
+      inFlight++;
       try {
         const result = await options.launch(request);
         if (!result.ok) {
-          // Run créé puis passé en ECHEC : qu'il se voie tout de suite.
+          // Run créé puis passé en ECHEC, ou run existant d'un doublon : qu'il se voie tout de suite.
           if (result.runId) index.ingest?.(result.runId);
           return c.json({ error: result.error, ...(result.runId !== undefined && { runId: result.runId }) }, result.status);
         }
-        slot.runId = result.id;
         if (!(await waitIndexed(result.id))) {
           launchErrors.set(`launch:${result.id}`, {
             message: `run lancé mais absent de l'index après ${INGEST_WAIT_MS / 1000} s (dossier des runs du CLI différent ?)`,
@@ -466,10 +449,49 @@ export function createApp(options: AppOptions): Hono {
         }
         return c.json({ id: result.id }, 202);
       } finally {
-        inFlight.delete(key);
+        inFlight--;
       }
     },
   );
+
+  /**
+   * Stop (ADR-0011) : le serveur n'exécute ni ne tue rien et n'écrit jamais meta.json ; il crée stop.request par
+   * `requestStop`, que le worker lit pour tuer son runner et écrire ARRETE. Seul un run AgenticOS de l'index se
+   * stoppe : une entrée héritée ou un id inconnu → 404, aucun fichier. Un worker mort passe d'abord par markOrphan.
+   */
+  app.post('/api/runs/:id/stop', (c) => {
+    const id = c.req.param('id') ?? '';
+    const notFound = () => c.json({ error: 'run introuvable' }, 404);
+    if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
+    const entry = index.get(id);
+    if (!entry) return notFound();
+    let meta;
+    try {
+      meta = markOrphan(entry.folder);
+    } catch (error) {
+      // meta.json disparu ou illisible à l'instant : rien n'est écrit.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return notFound();
+      return c.json({ error: `run illisible : ${messageOf(error)}` }, 503);
+    }
+    if (isFinal(meta.status)) {
+      index.ingest?.(entry.folder);
+      return c.json({ error: 'run déjà terminé', status: meta.status }, 409);
+    }
+    // Run d'une autre machine (runs/ synchronisé) : son worker ne tourne pas ici, aucun stop.request n'est écrit.
+    if (isForeignHost(meta)) return c.json({ error: 'run d’une autre machine', host: meta.host }, 409);
+    let outcome: 'created' | 'exists';
+    try {
+      outcome = requestStop(entry.folder, 'dashboard');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return notFound();
+      return c.json({ error: `demande d’arrêt impossible : ${messageOf(error)}` }, 503);
+    }
+    // Rafraîchi tout de suite : `updated` part avec stopRequestedAt, sans attendre le watcher ni le tick.
+    index.ingest?.(entry.folder);
+    return outcome === 'created'
+      ? c.json({ id: entry.folder, status: 'requested' }, 202)
+      : c.json({ id: entry.folder, status: 'already', message: 'arrêt déjà demandé' }, 202);
+  });
 
   app.get('/api/inbox', (c) => c.json(buildInbox(merged().candidates.map(({ summary }) => summary))));
 

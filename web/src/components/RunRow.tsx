@@ -21,7 +21,7 @@ export function RunRow({ run }: { run: RunSummary }) {
     >
       <Link to={runPath(run.id)} className="run__link">
         <span className="run__status">
-          <StatusBadge status={run.status} />
+          <StatusBadge status={run.status} queued={run.queued} />
         </span>
         <span className="run__main">
           <span className="run__label">{run.label}</span>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -10,6 +10,8 @@ import { after, before, describe, it } from 'node:test';
 import type { TestContext } from 'node:test';
 import { CONTENT_SECURITY_POLICY, createApp } from '../src/server/app.ts';
 import type { IndexReader } from '../src/server/app.ts';
+import { RunIndex } from '../src/server/index.ts';
+import { runSummary } from '../src/server/view.ts';
 import { MarksStore } from '../src/server/marks.ts';
 import { SearchIndex } from '../src/server/search.ts';
 import { isDashboardStale, PARENT_WATCH_MS, ServeError, startServer, untilSignal } from '../src/server/serve.ts';
@@ -67,6 +69,10 @@ before(async () => {
   const state = mkdtempSync(path.join(tmpdir(), 'agenticos-state-'));
   tempRoots.push(state);
   process.env.AGENTICOS_STATE_DIR = state;
+  // Verrou de la file des CLI et workers lancés par ces tests : jamais dans le vrai %LOCALAPPDATA%.
+  const lock = mkdtempSync(path.join(tmpdir(), 'agenticos-server-lock-'));
+  tempRoots.push(lock);
+  process.env.AGENTICOS_LOCK_DIR = lock;
   fixture = copyRunsFixture();
   handle = await startServer({ port: 0, distDir: fixture.site, registryFile: registry });
   host = `127.0.0.1:${handle.port}`;
@@ -488,7 +494,8 @@ describe('serveur — suivi d’un run lancé à côté (AC-3)', () => {
     assert.equal(result.status, 0, result.stderr);
     const id = /^Run (\S+)/m.exec(result.stdout)![1];
     await waitFor(async () => ((await json('/api/runs')).items as { id: string }[]).some((run) => run.id === id), 3_000, 'run listé');
-    await waitFor(async () => (await json(`/api/runs/${id}`)).status === 'OK', 8_000, 'statut final');
+    // ok.ps1 par PowerShell 5.1 : environ 3 s seul, bien plus sous la charge de la suite complète (runs parallèles).
+    await waitFor(async () => (await json(`/api/runs/${id}`)).status === 'OK', 20_000, 'statut final');
     assert.equal((await json('/api/health')).runs, 4);
   });
 });
@@ -903,7 +910,7 @@ describe('recherche et filtres (AC-4)', () => {
 
 describe('actions du registre (02-04, AC-1 et AC-3)', () => {
   const WHITELIST = ['id', 'label', 'params', 'provider', 'runner', 'schedule', 'stateOf', 'stateRun', 'url'];
-  interface Item { id: string; stateRun: { id: string; status: string; cause: string | null; createdAt: string; lastFinal?: { id: string; status: string } } | null; [key: string]: unknown }
+  interface Item { id: string; stateRun: { id: string; status: string; cause: string | null; createdAt: string; queued: boolean; lastFinal?: { id: string; status: string } } | null; [key: string]: unknown }
   const actions = async () => (await json('/api/actions')).items as Item[];
 
   /** Run de l'action lectrice, avec son instantané déclarant `stateOf` vers l'action cloud-trigger. */
@@ -943,7 +950,7 @@ describe('actions du registre (02-04, AC-1 et AC-3)', () => {
     const first = '20261015-070000-lecteur-aaaa';
     await addReaderRun(first, { status: 'PARTIEL', cause: 'brief : en cours', createdAt: '2026-10-15T07:00:00.000Z', startedAt: '2026-10-15T07:00:00.000Z', endedAt: '2026-10-15T07:00:09.000Z', durationMs: 9000 });
     const done = (await actions()).find((item) => item.id === 'page-suivie')!.stateRun;
-    assert.deepEqual(done, { id: first, status: 'PARTIEL', cause: 'brief : en cours', createdAt: '2026-10-15T07:00:00.000Z' });
+    assert.deepEqual(done, { id: first, status: 'PARTIEL', cause: 'brief : en cours', createdAt: '2026-10-15T07:00:00.000Z', queued: false });
 
     const second = '20261015-073000-lecteur-bbbb';
     // EN_COURS daté de maintenant : un run commencé avant le démarrage du PC serait orphelin (ADR-0010).
@@ -954,5 +961,161 @@ describe('actions du registre (02-04, AC-1 et AC-3)', () => {
     assert.equal(running.status, 'EN_COURS');
     assert.equal(running.lastFinal?.id, first);
     assert.equal(running.lastFinal?.status, 'PARTIEL');
+    assert.equal(running.queued, false);
+
+    // Lecture qui attend sa place (worker vivant, runner pas démarré) : la carte affiche « En file ».
+    const third = '20261015-080000-lecteur-cccc';
+    await addReaderRun(third, { status: 'EN_COURS', createdAt: new Date().toISOString(), startedAt: null });
+    const queued = (await actions()).find((item) => item.id === 'page-suivie')!.stateRun!;
+    assert.equal(queued.id, third);
+    assert.equal(queued.queued, true);
+    // Lectures closes : elles ne restent pas EN_COURS dans la fixture partagée.
+    for (const id of [second, third]) {
+      writeFileSync(runFile(id, 'meta.json'), JSON.stringify(runMeta(id, { actionId: 'lecteur', status: 'OK', endedAt: new Date().toISOString() }), null, 2));
+    }
+  });
+});
+
+// --- 03-02 : Stop depuis le dashboard (ADR-0011) et file dans la vue. En fin de fichier : ils ajoutent des runs. ---
+
+describe('Stop — POST /api/runs/:id/stop (AC-5, serveur)', () => {
+  const stopPath = (id: string) => `/api/runs/${encodeURIComponent(id)}/stop`;
+  const stopRun = (id: string, headers: Record<string, string> = WRITE, on?: ServerHandle) => send(stopPath(id), { method: 'POST', headers, on });
+  const body = (reply: Reply) => JSON.parse(reply.body);
+
+  /** Run EN_COURS tenu par ce process (pid vivant, aucun worker) : il reste non final pendant le test. */
+  async function addRunning(id: string, patch: Record<string, unknown> = {}): Promise<void> {
+    mkdirSync(path.join(fixture.runs, id));
+    writeFileSync(runFile(id, 'meta.json'), JSON.stringify(runMeta(id, patch), null, 2));
+    await waitFor(async () => (await send(`/api/runs/${id}`)).status === 200, 5_000, `run ${id} indexé`);
+  }
+  const closeRun = (id: string) => writeFileSync(runFile(id, 'meta.json'), JSON.stringify(runMeta(id, { status: 'OK', endedAt: new Date().toISOString() }), null, 2));
+
+  it('202 requested puis already (fichier inchangé), stopRequestedAt visible aussitôt ; meta.json jamais écrit ; garde', async () => {
+    const id = '20261016-090000-arret-2001';
+    await addRunning(id);
+    const meta = runFile(id, 'meta.json');
+    const metaBefore = sha(meta);
+
+    // Garde : en-tête absent, Origin étranger, Host forgé → 403, aucun fichier.
+    assert.equal((await stopRun(id, {})).status, 403);
+    assert.equal((await stopRun(id, { ...WRITE, origin: 'http://evil.example' })).status, 403);
+    assert.equal((await stopRun(id, { ...WRITE, host: 'evil.example' })).status, 403);
+    assert.equal(existsSync(runFile(id, 'stop.request')), false);
+
+    const first = await stopRun(id);
+    assert.equal(first.status, 202, first.body);
+    assert.deepEqual(body(first), { id, status: 'requested' });
+    const request = JSON.parse(readFileSync(runFile(id, 'stop.request'), 'utf8')) as { requestedAt: string; by: string };
+    assert.equal(request.by, 'dashboard');
+    const detail = await detailOf(id);
+    assert.equal(detail.stopRequestedAt, request.requestedAt, 'sans attendre le watcher');
+    assert.equal(detail.queued, false);
+    assert.equal(detail.queuePosition, null);
+
+    const file = runFile(id, 'stop.request');
+    const before = { hash: sha(file), mtime: statSync(file).mtimeMs };
+    const again = await stopRun(id);
+    assert.equal(again.status, 202);
+    assert.deepEqual(body(again), { id, status: 'already', message: 'arrêt déjà demandé' });
+    assert.deepEqual({ hash: sha(file), mtime: statSync(file).mtimeMs }, before);
+    assert.equal(sha(meta), metaBefore, 'le serveur n’écrit jamais meta.json');
+
+    // Run devenu final (le worker aurait écrit ARRETE) : plus d'« arrêt demandé » affiché.
+    closeRun(id);
+    await waitFor(async () => (await detailOf(id)).status === 'OK', 5_000, 'statut final vu');
+    assert.equal((await detailOf(id)).stopRequestedAt, null);
+  });
+
+  it('409 run final avec son statut ; worker mort → markOrphan puis 409 ECHEC ; aucune demande écrite', async () => {
+    const done = '20261016-090100-arret-fini-2002';
+    await addFinalRun(done);
+    const final = await stopRun(done);
+    assert.equal(final.status, 409);
+    assert.deepEqual(body(final), { error: 'run déjà terminé', status: 'OK' });
+    assert.equal(existsSync(runFile(done, 'stop.request')), false);
+
+    const dead = '20261016-090200-arret-mort-2003';
+    await addRunning(dead, { pid: 999_999 });
+    const orphan = await stopRun(dead);
+    assert.equal(orphan.status, 409, orphan.body);
+    assert.deepEqual(body(orphan), { error: 'run déjà terminé', status: 'ECHEC' });
+    assert.equal(JSON.parse(readFileSync(runFile(dead, 'meta.json'), 'utf8')).cause, 'worker disparu sans statut final');
+    assert.equal(existsSync(runFile(dead, 'stop.request')), false);
+  });
+
+  it('409 run d’une autre machine : aucune demande écrite, meta.json intact', async () => {
+    const id = '20261016-090300-arret-ailleurs-2004';
+    await addRunning(id, { host: 'AUTRE-PC', pid: 999_999 });
+    const metaBefore = sha(runFile(id, 'meta.json'));
+    const reply = await stopRun(id);
+    assert.equal(reply.status, 409, reply.body);
+    assert.deepEqual(body(reply), { error: 'run d’une autre machine', host: 'AUTRE-PC' });
+    assert.equal(existsSync(runFile(id, 'stop.request')), false);
+    assert.equal(sha(runFile(id, 'meta.json')), metaBefore, 'ni markOrphan ni écriture du serveur');
+  });
+
+  it('404 : id inconnu, hors motif, entrée héritée existante ; aucun fichier créé', async (t) => {
+    const listing = () => JSON.stringify(readdirSync(fixture.runs).sort());
+    const before = listing();
+    for (const id of ['20261016-000000-inconnu-0000', 'a..b', '.cache', NEW_LEGACY]) {
+      const reply = await stopRun(id);
+      assert.equal(reply.status, 404, `${id} : ${reply.body}`);
+      assert.deepEqual(body(reply), { error: 'run introuvable' });
+    }
+    assert.equal(listing(), before);
+
+    // Entrée héritée bien présente dans le journal : elle se lit, elle ne se stoppe pas.
+    const { server, dir } = await startLegacyServer(t);
+    assert.equal((await send(`/api/runs/${encodeURIComponent(NEW_LEGACY)}`, { on: server })).status, 200);
+    const files = JSON.stringify(readdirSync(dir).sort());
+    const legacy = await stopRun(NEW_LEGACY, WRITE, server);
+    assert.equal(legacy.status, 404);
+    assert.equal(JSON.stringify(readdirSync(dir).sort()), files);
+  });
+});
+
+describe('file dans la vue (AC-6, serveur)', () => {
+  it('queued et queuePosition par queue.ts ; la position du suivant change par `updated` quand la tête démarre', async () => {
+    const head = '20261016-091000-file-tete-3001';
+    const next = '20261016-091001-file-suivant-3002';
+    const created = Date.now();
+    for (const [id, offset] of [[head, 0], [next, 1_000]] as const) {
+      mkdirSync(path.join(fixture.runs, id));
+      writeFileSync(runFile(id, 'meta.json'), JSON.stringify(runMeta(id, { createdAt: new Date(created + offset).toISOString(), startedAt: null }), null, 2));
+    }
+    const index = new RunIndex({ watch: false });
+    const updated: string[] = [];
+    index.on('updated', (id) => updated.push(id));
+    index.start();
+    try {
+      assert.equal(index.get(head)!.queuePosition, 1);
+      assert.equal(index.get(next)!.queuePosition, 2);
+      const view = runSummary(index.get(next)!);
+      assert.equal(view.queued, true);
+      assert.equal(view.queuePosition, 2);
+      assert.equal(view.stopRequestedAt, null);
+
+      // La tête obtient sa place (le worker écrit startedAt) : le suivant passe n° 1, annoncé par `updated`.
+      writeFileSync(runFile(head, 'meta.json'), JSON.stringify(runMeta(head, { createdAt: new Date(created).toISOString(), startedAt: new Date().toISOString() }), null, 2));
+      updated.length = 0;
+      index.ingest(head);
+      assert.ok(updated.includes(next), `updated : ${updated.join(', ')}`);
+      assert.equal(index.get(next)!.queuePosition, 1);
+      assert.equal(index.get(head)!.queuePosition, null);
+      assert.equal(runSummary(index.get(head)!).queued, false);
+
+      // stop.request apparu : rafraîchi au passage suivant, `updated` émis, demande exposée.
+      writeFileSync(runFile(next, 'stop.request'), JSON.stringify({ requestedAt: '2026-10-16T09:10:05.000Z', by: 'terminal' }));
+      updated.length = 0;
+      index.ingest(next);
+      assert.ok(updated.includes(next));
+      assert.equal(runSummary(index.get(next)!).stopRequestedAt, '2026-10-16T09:10:05.000Z');
+    } finally {
+      index.stop();
+      for (const id of [head, next]) {
+        writeFileSync(runFile(id, 'meta.json'), JSON.stringify(runMeta(id, { status: 'OK', endedAt: new Date().toISOString() }), null, 2));
+      }
+    }
   });
 });

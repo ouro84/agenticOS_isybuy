@@ -1,7 +1,8 @@
+import { useEffect, useRef } from 'react';
 import { ApiError, outputUrl } from '../api.ts';
 import type { RunDetail } from '../api.ts';
 import { formatCost, formatDate, formatDuration, formatValue, runnerLabel } from '../format.ts';
-import { useReadControl, useRun } from '../hooks.ts';
+import { useReadControl, useRun, useStopControl } from '../hooks.ts';
 import type { ReadControl } from '../hooks.ts';
 import { runPath, screenTitleRef } from '../routes.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
@@ -16,8 +17,8 @@ function Facts({ run }: { run: RunDetail }) {
   return (
     <dl className="facts">
       <div className="fact">
-        <dt>Début</dt>
-        <dd className="num">{formatDate(run.startedAt ?? run.createdAt)}</dd>
+        <dt>{run.queued ? 'En file depuis' : 'Début'}</dt>
+        <dd className="num">{formatDate(run.queued ? run.createdAt : (run.startedAt ?? run.createdAt))}</dd>
       </div>
       <div className="fact">
         <dt>Durée</dt>
@@ -78,9 +79,19 @@ function ReadBar({ control }: { control: ReadControl }) {
 }
 
 export function RunDetailView({ id }: { id: string }) {
-  const { data: run, error, loading } = useRun(id);
+  const { data: run, error, loading, reload } = useRun(id);
   const notFound = error instanceof ApiError && error.status === 404;
   const readControl = useReadControl(id, run, error !== null);
+  const stop = useStopControl(run, reload);
+  const stopMessage = stop.error ?? stop.notice;
+  const crTitle = useRef<HTMLHeadingElement>(null);
+
+  // Le panneau « En direct » (et son bouton) disparaît au statut final : si le focus est tombé sur <body>, il va au CR.
+  useEffect(() => {
+    if (!stop.settled) return;
+    const focused = document.activeElement;
+    if (!focused || focused === document.body) crTitle.current?.focus();
+  }, [stop.settled]);
 
   return (
     <main className="page">
@@ -94,7 +105,7 @@ export function RunDetailView({ id }: { id: string }) {
         <>
           <header className="hero">
             <div className="hero__top">
-              <StatusBadge status={run.status} />
+              <StatusBadge status={run.status} queued={run.queued} position={run.queuePosition} />
               {run.legacy ? <span className="chip">hérité</span> : null}
             </div>
             <h1 className="hero__title" ref={screenTitleRef} tabIndex={-1}>
@@ -107,11 +118,20 @@ export function RunDetailView({ id }: { id: string }) {
 
           <Facts run={run} />
 
+          {/* Zone d'alerte de l'arrêt, toujours montée : un échec d'envoi, ou le 409 « déjà terminé » qui survit au panneau. */}
+          {run.legacy ? null : (
+            <div className="stopalert" role="alert" data-tone={stop.error ? 'error' : 'info'}>
+              {stopMessage ? `${stop.error ? 'Arrêt impossible : ' : ''}${stopMessage}` : null}
+            </div>
+          )}
+
           {/* Le panneau vit tant que le run est EN_COURS ; au statut final le détail rechargé montre le CR. */}
-          {run.status === 'EN_COURS' && !run.legacy ? <LivePanel runId={run.id} /> : null}
+          {run.status === 'EN_COURS' && !run.legacy ? (
+            <LivePanel runId={run.id} queued={run.queued} queuePosition={run.queuePosition} stop={stop} />
+          ) : null}
 
           <section className="section" aria-labelledby="cr-title">
-            <h2 id="cr-title" className="section__title">
+            <h2 id="cr-title" className="section__title" ref={crTitle} tabIndex={-1}>
               Compte rendu
             </h2>
             {run.report ? (
@@ -137,7 +157,9 @@ export function RunDetailView({ id }: { id: string }) {
             ) : (
               <p className="state">
                 {run.status === 'EN_COURS'
-                  ? 'Le run est en cours : le compte rendu arrivera à la fin.'
+                  ? run.queued
+                    ? 'Le run attend une place : le compte rendu arrivera après son exécution.'
+                    : 'Le run est en cours : le compte rendu arrivera à la fin.'
                   : 'Pas de compte rendu pour ce run.'}
               </p>
             )}

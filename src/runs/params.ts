@@ -36,7 +36,8 @@ export function resolveParams(
       empty.push(`--${param.name}`);
       continue;
     }
-    values[param.name] = param.type === 'path' ? path.resolve(callerCwd, given) : given;
+    // Un chemin facultatif donné vide reste vide, comme omis : `path.resolve(cwd, '')` rendrait le dossier courant.
+    values[param.name] = param.type === 'path' && given.trim() !== '' ? path.resolve(callerCwd, given) : given;
   }
   if (missing.length > 0) return { error: `paramètre requis manquant pour ${action.id} : ${missing.join(', ')}` };
   if (empty.length > 0) return { error: `paramètre requis vide pour ${action.id} : ${empty.join(', ')}` };

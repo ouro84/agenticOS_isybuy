@@ -20,6 +20,12 @@ R7 (au plus 3 runs simultanés, les suivants attendent dans une file visible), R
 - **`host`** : `createRun` écrit le nom de la machine. Les runs d'une autre machine (`runs/` synchronisé par OneDrive) ne comptent pas dans les places et `markOrphan` ne les juge pas. Un run sans `host` est réputé local.
 - La marge de la règle du boot est de 30 s (décision de la revue de 02-01), pas 5 s comme l'écrit ADR-0010.
 
+## Amendement du 16 octobre 2026 (revue de code de 03-02) : verrou par named pipe
+
+La revue a mesuré une rupture d'exclusion du verrou par fichier sous charge (1 à 4 doubles possessions sur 8 passes sur 12, reproduction déterministe 5 fois sur 5) : un attendant juge « périmé » un porteur qui vient de libérer et de sortir, renomme le verrou vivant d'un nouveau porteur puis le restitue ; entre les deux, un troisième process le prend. La restitution crée aussi des verrous fantômes.
+
+Le verrou devient un **named pipe Windows** `\\.\pipe\agenticos-queue-<empreinte>` ouvert en serveur par le porteur (libuv le crée en première instance exclusive : un second `listen` échoue en `EADDRINUSE`). Le système le libère à la mort du process : plus de fichier, de jeton, de péremption ni de cassage. L'empreinte reste celle du dossier `runs/` (ou de `AGENTICOS_LOCK_DIR` pour les tests). Un porteur vivant mais figé bloque la file jusqu'à sa mort ; le CLI abandonne toujours au bout de 20 s (code 1). Les paragraphes « Verrou » ci-dessus (fichier `queue.lock`, péremption de 30 s, cassage par renommage) sont remplacés par celui-ci.
+
 ## Conséquences
 
 - La limite et l'anti-doublon valent pour tout appel de `agenticos run` : dashboard, terminal, Planificateur.
