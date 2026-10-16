@@ -64,9 +64,17 @@ $dataUrl = 'data:text/javascript,' + [System.Uri]::EscapeDataString($preload)
 
 $arguments = '--import "' + $dataUrl + '" "' + $cli + '" serve'
 
-# Arrêter la tâche (Stop-ScheduledTask) tue ce powershell mais pas ses enfants : le serveur surveille donc
-# le pid de ce script et s'arrête quand il disparaît. Les workers des runs, eux, restent détachés (ADR-0002).
-$env:AGENTICOS_PARENT_PID = "$PID"
+# Arrêter la tâche (Stop-ScheduledTask) tue le process de la tâche mais pas ses enfants : le serveur surveille donc
+# ce pid et s'arrête quand il disparaît. Les workers des runs, eux, restent détachés (ADR-0002).
+# La tâche lance ce script par "conhost.exe --headless" (Install-StartupTask.ps1) : c'est alors conhost que
+# Stop-ScheduledTask tue, et ce powershell lui survit. Le pid surveillé est donc celui de conhost s'il est le parent.
+$watchedPid = $PID
+try {
+    $parentId = (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
+    $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$parentId"
+    if ($null -ne $parent -and $parent.Name -ieq 'conhost.exe') { $watchedPid = $parentId }
+} catch { }
+$env:AGENTICOS_PARENT_PID = "$watchedPid"
 
 try {
     $p = Start-Process -FilePath $Node -ArgumentList $arguments -WorkingDirectory $root -NoNewWindow -PassThru `

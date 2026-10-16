@@ -11,6 +11,10 @@ La tâche tourne avec l'utilisateur courant, en session interactive, sans élév
 Elle lance powershell.exe sur scripts\Start-Server.ps1, qui lance "node src\cli.ts serve". Aucune durée maximale,
 batterie autorisée, une seule instance, trois relances à une minute d'intervalle.
 
+powershell.exe passe par "conhost.exe --headless" : sans cela, Windows 11 ouvre la console dans Windows Terminal,
+qui ignore -WindowStyle Hidden. La fenêtre apparaît à l'ouverture de session, et la fermer envoie CTRL_CLOSE_EVENT
+au serveur (LastTaskResult 0xC000013A, constaté les 15 et 16 octobre 2026). conhost en mode headless n'affiche rien.
+
 Attention, deux points qui surprennent en développement :
 - Le serveur de la tâche occupe le port 4680. Un autre serveur (pane, dev) ne peut pas écouter en même temps.
 - Il ne charge le code et le registre qu'une fois. Après une modification (code, actions.yaml, manifeste) :
@@ -103,9 +107,11 @@ function Resolve-Node {
     return $path
 }
 
+$conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
+
 function Get-ExpectedArguments {
     param([string]$NodePath, [string]$ScriptPath)
-    return '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $ScriptPath + '" -Node "' + $NodePath + '"'
+    return '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $ScriptPath + '" -Node "' + $NodePath + '"'
 }
 
 # Contrôle de la tâche enregistrée : premier écart = message explicite et code 1.
@@ -126,7 +132,7 @@ function Test-ServerTask {
     $actions = @($task.Actions)
     Check 'nombre d''actions' $actions.Count 1
     $action = $actions[0]
-    Check 'programme' $action.Execute 'powershell.exe'
+    Check 'programme' $action.Execute $conhost
     $expectedArguments = Get-ExpectedArguments $NodePath $ScriptPath
     if ("$($action.Arguments)" -ine $expectedArguments) {
         $hint = ''
@@ -237,7 +243,8 @@ $previous = Get-ServerTask
 $wasRunning = ($null -ne $previous) -and ("$($previous.State)" -eq 'Running')
 
 $arguments = Get-ExpectedArguments $node $scriptPath
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments -WorkingDirectory $root
+if (-not (Test-Path -LiteralPath $conhost -PathType Leaf)) { Fail "conhost.exe introuvable : $conhost" }
+$action = New-ScheduledTaskAction -Execute $conhost -Argument $arguments -WorkingDirectory $root
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
