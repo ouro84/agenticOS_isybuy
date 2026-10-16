@@ -6,7 +6,7 @@ import { EMPTY_FILTERS, isActive, localDate, parseFilters, periodOf, toApiFilter
 import type { FilterState, Period } from '../filters.ts';
 import { plural } from '../format.ts';
 import { useRuns } from '../hooks.ts';
-import { HISTORY_PATH, useLocationKey } from '../routes.ts';
+import { HISTORY_PATH, screenTitleRef, useLocationKey } from '../routes.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { HistoryToolbar } from './HistoryToolbar.tsx';
 import { RunRow } from './RunRow.tsx';
@@ -89,7 +89,9 @@ export function HistoryView() {
   return (
     <main className="page">
       <div className="pagehead">
-        <h1 className="pagehead__title">Historique</h1>
+        <h1 className="pagehead__title" ref={screenTitleRef} tabIndex={-1}>
+          Historique
+        </h1>
         {shown && shown.indexed.pending > 0 ? (
           <p className="indexing" role="status">
             <span className="indexing__dot" aria-hidden="true" />

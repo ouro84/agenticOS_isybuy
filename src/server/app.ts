@@ -4,20 +4,26 @@
 import { createReadStream, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { HttpBindings } from '@hono/node-server';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import { dedupe, legacyReport, loadJournal } from '../providers/agentpo-journal.ts';
 import type { LegacyEntry, LegacyJournalConfig } from '../providers/agentpo-journal.ts';
 import type { Registry } from '../registry/schema.ts';
+import { resolveParams } from '../runs/params.ts';
+import type { ParamValues } from '../runs/params.ts';
 import { isFinal } from '../runs/status.ts';
-import { runPath } from '../runs/store.ts';
+import { AGENTICOS_ROOT, runPath } from '../runs/store.ts';
 import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
 import { createGuard } from './guard.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
+import { cliArgs, commandLineLength, MAX_COMMAND_LINE } from './launcher.ts';
+import type { Launcher } from './launcher.ts';
 import type { MarkResult, MarksStore } from './marks.ts';
 import { parseRunQuery } from './search.ts';
 import type { SearchCandidate, SearchIndex } from './search.ts';
@@ -48,7 +54,58 @@ const STEPS_MAX_COUNT = 2_000;
 const STEPS_WINDOW_BYTES = 256 * 1024;
 const OFFSET = /^\d{1,15}$/;
 
-export type IndexReader = Pick<RunIndex, 'list' | 'get' | 'report' | 'errors' | 'epoch' | 'startedAt'>;
+/** Lancement (03-01) : corps de 64 Ko au plus, 4 lancements en vol, run attendu dans l'index 2 s au plus avant le 202. */
+const MAX_LAUNCH_BODY = 64 * 1024;
+const MAX_IN_FLIGHT = 4;
+const INGEST_WAIT_MS = 2_000;
+const INGEST_RETRY_MS = 100;
+/** Noms jamais transmis au CLI, même déclarés : flags qu'il consomme lui-même, et clés de prototype. */
+const RESERVED_PARAMS = new Set(['registry', 'detach']);
+const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const LAUNCH_FIELDS = new Set(['actionId', 'params']);
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/** Nom cité dans un message d'erreur : borné, jamais le corps entier en écho. */
+const quoteName = (name: string) => `--${name.length > 64 ? `${name.slice(0, 64)}…` : name}`;
+const quoteNames = (names: string[]) => names.slice(0, 5).map(quoteName).join(', ') + (names.length > 5 ? `, … (${names.length})` : '');
+
+/**
+ * Forme stricte du corps de POST /api/runs : objet simple, `actionId` chaîne, `params` absent ou objet simple
+ * de chaînes (aucune coercition), sans NUL et bien formées en UTF-16. Les noms se lisent par `Object.entries`.
+ */
+function parseLaunchBody(body: unknown): { ok: true; actionId: string; params: [string, string][] } | { ok: false; error: string } {
+  if (!isPlainObject(body)) return { ok: false, error: 'le corps doit être un objet JSON { actionId, params }' };
+  const extra = Object.keys(body).filter((key) => !LAUNCH_FIELDS.has(key));
+  if (extra.length > 0) return { ok: false, error: `champ inattendu : ${extra.slice(0, 5).map((key) => (key.length > 64 ? `${key.slice(0, 64)}…` : key)).join(', ')}` };
+  const { actionId, params } = body;
+  if (typeof actionId !== 'string' || actionId === '') return { ok: false, error: 'actionId doit être une chaîne non vide' };
+  if (params !== undefined && !isPlainObject(params)) return { ok: false, error: 'params doit être un objet { nom: valeur }' };
+  const entries = Object.entries(params ?? {});
+  for (const [name, value] of entries) {
+    if (typeof value !== 'string') return { ok: false, error: `${quoteName(name)} : la valeur doit être une chaîne` };
+    if (value.includes('\u0000')) return { ok: false, error: `${quoteName(name)} : caractère NUL refusé` };
+    if (!value.isWellFormed()) return { ok: false, error: `${quoteName(name)} : chaîne UTF-16 mal formée` };
+  }
+  return { ok: true, actionId, params: entries as [string, string][] };
+}
+
+/** Mêmes paramètres résolus : mêmes noms, mêmes valeurs. */
+function sameParams(a: ParamValues, b: ParamValues): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
+}
+
+/** Clé du verrou en vol : action et paires triées des paramètres résolus. */
+const launchKey = (actionId: string, values: ParamValues) =>
+  JSON.stringify([actionId, Object.entries(values).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))]);
+
+/** `ingest` est facultatif : sans lui, le run lancé n'apparaît qu'au passage du watcher ou du tick. */
+export type IndexReader = Pick<RunIndex, 'list' | 'get' | 'report' | 'errors' | 'epoch' | 'startedAt'> & Partial<Pick<RunIndex, 'ingest'>>;
 
 export interface JournalSource {
   config: LegacyJournalConfig;
@@ -74,6 +131,10 @@ export interface AppOptions {
   journalCache?: JournalCache;
   /** Bus SSE, créé par serve.ts une fois le port ouvert ; null tant qu'il n'existe pas (503 sur /api/events). */
   events?: () => EventHub | null;
+  /** Registre chargé par le serveur, transmis au CLI par `--registry` ; sans lui (ou sans `launch`), POST /api/runs répond 503. */
+  registryFile?: string;
+  /** Lanceur du CLI (`launchByCli` en production), injectable pour les tests. */
+  launch?: Launcher;
 }
 
 interface FileStat {
@@ -198,6 +259,11 @@ export function createApp(options: AppOptions): Hono {
   const legacy = () => journal?.current() ?? { entries: [] as LegacyEntry[], skipped: 0, error: null };
   const labelOf = (actionId: string) => labels.get(actionId);
 
+  /** Clés des lancements en vol (pré-contrôle de doublon), avec l'id du run une fois lu sur la sortie du CLI. */
+  const inFlight = new Map<string, { runId: string | null }>();
+  /** Runs lancés mais pas encore vus par l'index au moment du 202 : signalés dans health jusqu'à leur ingestion. */
+  const launchErrors = new Map<string, { message: string; at: string }>();
+
   /**
    * Liste fusionnée et dédoublonnée, triée par début décroissant : source unique de /api/runs, /api/inbox,
    * de la recherche et de la résolution des marques héritées (une entrée masquée n'existe pour aucune d'elles).
@@ -235,8 +301,11 @@ export function createApp(options: AppOptions): Hono {
     const current = legacy();
     const { indexed } = options.search.reconcile(merged().candidates);
     const hub = events();
+    // Un run lancé finit par être vu (watcher, tick) : son erreur de lancement n'a alors plus lieu d'être.
+    for (const id of [...launchErrors.keys()]) if (index.get(id.slice('launch:'.length))) launchErrors.delete(id);
     const errors = [
       ...index.errors(),
+      ...[...launchErrors].map(([id, error]) => ({ id, ...error })),
       ...options.marks.errors(),
       ...options.search.errors(),
       ...(hub?.errors() ?? []),
@@ -308,6 +377,99 @@ export function createApp(options: AppOptions): Hono {
       actions: [...actions].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label, 'fr')),
     });
   });
+
+  /** Attend que le run soit dans l'index, en le relisant toutes les 100 ms ; faux au-delà de 2 s. */
+  const waitIndexed = async (id: string): Promise<boolean> => {
+    const deadline = Date.now() + INGEST_WAIT_MS;
+    for (;;) {
+      if (index.get(id) ?? index.ingest?.(id)) return true;
+      if (Date.now() >= deadline) return false;
+      await sleep(INGEST_RETRY_MS);
+    }
+  };
+
+  /**
+   * Lancement d'une action (03-01) : validation complète avant tout spawn, puis `agenticos run … --detach` par le
+   * CLI (ADR-0002) ; le serveur n'écrit rien dans runs/. Le contrôle de doublon est un pré-contrôle (index et
+   * verrou en vol) : celui qui fait foi, valable aussi pour les runs planifiés, reviendra au CLI (03-02).
+   */
+  app.post(
+    '/api/runs',
+    async (c, next) => {
+      // Type MIME seul (paramètres après `;` ignorés) : `application/jsonp` ou `application/json-seq` ne passent pas.
+      const type = (c.req.header('content-type') ?? '').split(';', 1)[0]!.trim().toLowerCase();
+      if (type !== 'application/json') return c.json({ error: 'corps attendu en application/json' }, 415);
+      await next();
+    },
+    bodyLimit({ maxSize: MAX_LAUNCH_BODY, onError: (c) => c.json({ error: 'corps trop long (64 Ko au plus)' }, 413) }),
+    async (c) => {
+      let body: unknown;
+      try {
+        body = JSON.parse(await c.req.text());
+      } catch {
+        return c.json({ error: 'JSON invalide' }, 400);
+      }
+      const parsed = parseLaunchBody(body);
+      if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+
+      // L'action se résout dans le registre du serveur ; un 404 n'est jamais déduit du texte du CLI.
+      const action = (options.registry?.actions ?? []).find((candidate) => candidate.id === parsed.actionId);
+      if (!action) return c.json({ error: 'action inconnue' }, 404);
+      if (action.runner === 'cloud-trigger') return c.json({ error: 'cette action se lit, elle ne se lance pas' }, 422);
+
+      const declared = new Map(action.params.map((param) => [param.name, param]));
+      const names = parsed.params.map(([name]) => name);
+      const reserved = names.filter((name) => RESERVED_PARAMS.has(name) || PROTOTYPE_KEYS.has(name));
+      if (reserved.length > 0) return c.json({ error: `nom réservé par le CLI : ${quoteNames(reserved)}` }, 400);
+      const unknown = names.filter((name) => !declared.has(name));
+      if (unknown.length > 0) {
+        const expected = action.params.map((param) => `--${param.name}`).join(', ') || 'aucun';
+        return c.json({ error: `paramètre inconnu pour ${action.id} : ${quoteNames(unknown)} (attendus : ${expected})` }, 400);
+      }
+
+      // Objet sans prototype : seuls les noms déclarés y figurent, aucun ne peut toucher Object.prototype.
+      const params: ParamValues = Object.assign(Object.create(null) as ParamValues, Object.fromEntries(parsed.params));
+      // Même résolution que le CLI, qui tourne avec cwd = racine d'AgenticOS : défauts appliqués, chemins absolus.
+      const resolved = resolveParams(action, params, AGENTICOS_ROOT);
+      if ('error' in resolved) return c.json({ error: resolved.error }, 400);
+
+      if (!options.launch || !options.registryFile) return c.json({ error: 'lancement indisponible sur ce serveur' }, 503);
+      const request = { actionId: action.id, params: { ...params }, registryFile: options.registryFile };
+      if (commandLineLength([process.execPath, ...cliArgs(request)]) > MAX_COMMAND_LINE) {
+        return c.json({ error: 'paramètres trop longs pour la ligne de commande Windows (30 000 caractères au plus)' }, 413);
+      }
+
+      const key = launchKey(action.id, resolved.values);
+      const flying = inFlight.get(key);
+      if (flying) return c.json({ error: 'un lancement identique est déjà en cours', runId: flying.runId }, 409);
+      const running = index.list().find((entry) => entry.meta.actionId === action.id
+        && entry.meta.status === 'EN_COURS' && sameParams(entry.meta.params, resolved.values));
+      if (running) return c.json({ error: 'un run identique est déjà en cours', runId: running.folder }, 409);
+      if (inFlight.size >= MAX_IN_FLIGHT) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
+
+      // Verrou posé avant le spawn, retiré après l'ingestion du run ou l'échec.
+      const slot = { runId: null as string | null };
+      inFlight.set(key, slot);
+      try {
+        const result = await options.launch(request);
+        if (!result.ok) {
+          // Run créé puis passé en ECHEC : qu'il se voie tout de suite.
+          if (result.runId) index.ingest?.(result.runId);
+          return c.json({ error: result.error, ...(result.runId !== undefined && { runId: result.runId }) }, result.status);
+        }
+        slot.runId = result.id;
+        if (!(await waitIndexed(result.id))) {
+          launchErrors.set(`launch:${result.id}`, {
+            message: `run lancé mais absent de l'index après ${INGEST_WAIT_MS / 1000} s (dossier des runs du CLI différent ?)`,
+            at: new Date().toISOString(),
+          });
+        }
+        return c.json({ id: result.id }, 202);
+      } finally {
+        inFlight.delete(key);
+      }
+    },
+  );
 
   app.get('/api/inbox', (c) => c.json(buildInbox(merged().candidates.map(({ summary }) => summary))));
 

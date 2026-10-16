@@ -132,9 +132,24 @@
   /* M1 / 02-04 : cartes des actions cloud-trigger */
   --trigger-min: 21rem;
 
+  /* M2 / 03-01 : lancer une action (liste, formulaire) et palette Ctrl+K */
+  --action-min: 19rem;
+  --form-width: 46rem;
+  --palette-width: 41rem;
+  --palette-list-height: min(25rem, 50vh);
+  --palette-top: min(14vh, 8rem);
+  --color-scrim: oklch(24% 0.07 275 / 0.42);
+  --color-accent-glow: oklch(55% 0.22 268 / 0.22);
+  --color-kbd-bg: var(--color-surface-hover);
+  --color-kbd-border: var(--color-border-strong);
+  --blur-scrim: 5px;
+
   /* Ombres (décalage + flou doux) */
   --shadow-1: 0 1px 2px oklch(30% 0.08 275 / 0.08), 0 2px 8px oklch(30% 0.08 275 / 0.06);
   --shadow-2: 0 2px 4px oklch(30% 0.08 275 / 0.1), 0 10px 28px oklch(30% 0.08 275 / 0.14);
+  --shadow-3: 0 4px 8px oklch(30% 0.08 275 / 0.1), 0 24px 64px oklch(30% 0.1 275 / 0.28);
+  /* Ombre d'un bouton plein sur l'accent : arête nette + halo (voir --color-accent-glow) */
+  --shadow-accent: 0 1px 2px oklch(25% 0.1 275 / 0.25), 0 var(--space-2) var(--space-5) var(--color-accent-glow);
 
   /* Motion */
   --motion-fast: 140ms;
@@ -191,6 +206,10 @@
 
     --shadow-1: 0 1px 2px oklch(5% 0.05 272 / 0.5), 0 2px 8px oklch(5% 0.05 272 / 0.35);
     --shadow-2: 0 2px 4px oklch(5% 0.05 272 / 0.5), 0 12px 32px oklch(5% 0.05 272 / 0.55);
+    --shadow-3: 0 4px 8px oklch(5% 0.05 272 / 0.5), 0 28px 72px oklch(3% 0.05 272 / 0.75);
+    --shadow-accent: 0 1px 2px oklch(5% 0.05 272 / 0.5), 0 var(--space-2) var(--space-5) var(--color-accent-glow);
+    --color-scrim: oklch(8% 0.04 272 / 0.62);
+    --color-accent-glow: oklch(74% 0.16 272 / 0.2);
   }
 }
 

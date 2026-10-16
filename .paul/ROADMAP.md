@@ -22,7 +22,7 @@ Phases: 2 of 6 complete
 |-------|------|-------|--------|-----------|
 | 1 | M0 — Socle d'exécution | 3/3 | ✅ Complete | 2026-10-15 |
 | 2 | M1 — Voir | 4/4 | ✅ Complete | 2026-10-15 |
-| 3 | M2 — Lancer | 0/4 | Planning | - |
+| 3 | M2 — Lancer | 1/4 | In progress | - |
 | 4 | M3 — Décider | TBD | Not started | - |
 | 5 | M4 — Donner envie | TBD | Not started | - |
 | 6 | M5 — Basculer | TBD | Not started | - |
@@ -84,7 +84,7 @@ Phases: 2 of 6 complete
 **Exit:** une journée de travail sans fenêtre PowerShell pour lancer un agent.
 
 **Plans** (esquisse du 15 octobre 2026) :
-- [ ] 03-01: lancer depuis le dashboard : POST /api/runs → `agenticos run --detach`, formulaire généré depuis `params`, palette Ctrl+K (cmdk)
+- [x] 03-01: lancer depuis le dashboard : POST /api/runs → `agenticos run --detach`, formulaire généré depuis `params`, palette Ctrl+K (cmdk)
 - [ ] 03-02: Stop (`stop.request` lu par le worker, ADR-0010), file d'attente et limite de 3 runs, anti-doublon dans le CLI (R7, R8, R10)
 - [ ] 03-03: Rejouer et Continuer (`--resume`), chaîne de runs liés (R20, R21, R22)
 - [ ] 03-04: rechargement à chaud et détection de dérive du registre (R2, R3), les 7 actions V1 déclarées (specs-reader, refinement-council, product-spec)

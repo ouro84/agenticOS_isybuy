@@ -3,7 +3,7 @@ import type { RunDetail } from '../api.ts';
 import { formatCost, formatDate, formatDuration, formatValue, runnerLabel } from '../format.ts';
 import { useReadControl, useRun } from '../hooks.ts';
 import type { ReadControl } from '../hooks.ts';
-import { runPath } from '../routes.ts';
+import { runPath, screenTitleRef } from '../routes.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { Link } from './Link.tsx';
 import { LivePanel } from './LivePanel.tsx';
@@ -97,7 +97,9 @@ export function RunDetailView({ id }: { id: string }) {
               <StatusBadge status={run.status} />
               {run.legacy ? <span className="chip">hérité</span> : null}
             </div>
-            <h1 className="hero__title">{run.label}</h1>
+            <h1 className="hero__title" ref={screenTitleRef} tabIndex={-1}>
+              {run.label}
+            </h1>
             <p className="hero__action mono">{run.actionId}</p>
             {run.cause ? <p className="hero__cause">{run.cause}</p> : null}
             <ReadBar control={readControl} />

@@ -1,0 +1,511 @@
+// Lancement depuis le serveur (03-01) : POST /api/runs → `agenticos run … --detach` par le CLI, jamais un runner.
+// Registre fixture des scripts seulement (aucune action claude) ; runs et état dans des dossiers temporaires.
+
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import type { ClientRequest } from 'node:http';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import type { RunMeta } from '../src/runs/store.ts';
+import { AGENTICOS_ROOT } from '../src/runs/store.ts';
+import {
+  cliArgs, commandLineLength, launchByCli, MAX_ERROR_BYTES, translateCliExit, usageMessage,
+} from '../src/server/launcher.ts';
+import type { CliExit, LaunchRequest, LaunchResult, Launcher } from '../src/server/launcher.ts';
+import { startServer } from '../src/server/serve.ts';
+import type { ServerHandle } from '../src/server/serve.ts';
+import { waitFor } from './fixtures/runs/setup.ts';
+
+const scripts = path.join(import.meta.dirname, 'fixtures', 'scripts');
+const registry = path.join(scripts, 'actions.yaml');
+
+let root: string;
+let runsDir: string;
+let stateDir: string;
+/** Variables d'environnement du process de test, rétablies dans `after` (`undefined` : absente au départ). */
+const savedEnv = {
+  AGENTICOS_RUNS_DIR: process.env.AGENTICOS_RUNS_DIR,
+  AGENTICOS_STATE_DIR: process.env.AGENTICOS_STATE_DIR,
+};
+let main: ServerHandle;
+let aux: ServerHandle;
+let auxRegistry: string;
+/** Lancements vus par le lanceur du serveur principal : un refus « sans spawn » n'en ajoute aucun. */
+const calls: LaunchRequest[] = [];
+/** Lanceur du serveur auxiliaire, remplacé test par test. */
+let auxLaunch: Launcher = (request) => launchByCli(request);
+/** Runs réellement lancés : attendus jusqu'à leur statut final avant le nettoyage (workers détachés). */
+const launched = new Set<string>();
+
+interface Reply {
+  status: number;
+  body: string;
+  json: any;
+}
+
+function send(server: ServerHandle, target: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    const req = request({
+      host: '127.0.0.1', port: server.port, path: target, method: options.method ?? 'GET',
+      headers: { host: `127.0.0.1:${server.port}`, ...options.headers },
+    }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => (body += chunk));
+      res.on('end', () => {
+        let json: unknown = null;
+        try {
+          json = JSON.parse(body);
+        } catch {
+          // Corps non JSON (garde : texte).
+        }
+        resolve({ status: res.statusCode ?? 0, body, json });
+      });
+    });
+    req.on('error', reject);
+    req.end(options.body);
+  });
+}
+
+const JSON_WRITE = { 'x-agenticos': '1', 'content-type': 'application/json' };
+
+/** POST /api/runs ; `raw` envoie le corps tel quel. Un 202 inscrit le run dans `launched`. */
+async function launch(body: unknown, options: { on?: ServerHandle; headers?: Record<string, string>; raw?: string } = {}): Promise<Reply> {
+  const reply = await send(options.on ?? main, '/api/runs', {
+    method: 'POST', headers: options.headers ?? JSON_WRITE, body: options.raw ?? JSON.stringify(body),
+  });
+  if (reply.status === 202) launched.add(reply.json.id);
+  return reply;
+}
+
+const metaOf = (id: string): RunMeta => JSON.parse(readFileSync(path.join(runsDir, id, 'meta.json'), 'utf8'));
+
+async function waitFinal(id: string, timeoutMs = 20_000): Promise<RunMeta> {
+  let meta: RunMeta | undefined;
+  await waitFor(() => {
+    try {
+      meta = metaOf(id);
+    } catch {
+      return false;
+    }
+    return meta.status !== 'EN_COURS';
+  }, timeoutMs, `run ${id} final`);
+  return meta!;
+}
+
+/** Lignes stdout du transcript, dans l'ordre. */
+function stdoutLines(id: string): string[] {
+  return readFileSync(path.join(runsDir, id, 'transcript.jsonl'), 'utf8').trim().split('\n')
+    .map((line) => JSON.parse(line) as { stream: string; line: string })
+    .filter((event) => event.stream === 'stdout')
+    .map((event) => event.line);
+}
+
+/** Registre auxiliaire : une action de 5 s avec paramètres (doublon sur paramètres résolus), et ok. */
+const slowRegistry = () => [
+  'actions:',
+  '  - id: lent',
+  '    label: Lent',
+  '    runner: script',
+  `    command: '${path.join(scripts, 'cinq-secondes.ps1')}'`,
+  '    args: ["{{dossier}}", "{{mode}}"]',
+  '    params:',
+  '      - { name: dossier, type: path, required: true }',
+  '      - { name: mode, default: complet }',
+  `  - { id: ok, label: OK, runner: script, command: '${path.join(scripts, 'ok.ps1')}' }`,
+  '',
+].join('\n');
+
+before(async () => {
+  root = mkdtempSync(path.join(tmpdir(), 'agenticos-launcher-'));
+  runsDir = path.join(root, 'runs');
+  stateDir = path.join(root, 'state');
+  const site = path.join(root, 'site');
+  for (const dir of [runsDir, stateDir, site]) mkdirSync(dir);
+  writeFileSync(path.join(site, 'index.html'), '<!doctype html><title>test</title>');
+  // Hérités par le CLI lancé : il écrit là où l'index lit.
+  process.env.AGENTICOS_RUNS_DIR = runsDir;
+  process.env.AGENTICOS_STATE_DIR = stateDir;
+  auxRegistry = path.join(root, 'actions.yaml');
+  writeFileSync(auxRegistry, slowRegistry());
+  const webDir = path.join(root, 'pas-de-web');
+  main = await startServer({
+    port: 0, distDir: site, webDir, registryFile: registry,
+    launch: (request) => {
+      calls.push(request);
+      return launchByCli(request);
+    },
+  });
+  aux = await startServer({ port: 0, distDir: site, webDir, registryFile: auxRegistry, launch: (request) => auxLaunch(request) });
+});
+
+after(async () => {
+  // Chaque run lancé finit avant le nettoyage : un worker vivant tiendrait son dossier.
+  for (const id of launched) {
+    try {
+      await waitFinal(id, 30_000);
+    } catch {
+      // Run fictif (lanceur simulé) ou déjà parti : rien à attendre.
+    }
+  }
+  await main?.close();
+  await aux?.close();
+  for (const [name, value] of Object.entries(savedEnv)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  try {
+    rmSync(root, { recursive: true, force: true });
+  } catch {
+    // Windows (OneDrive, antivirus) peut tenir un fichier.
+  }
+});
+
+// --- fonctions pures ---
+
+const exit = (patch: Partial<CliExit>): CliExit => ({ code: 0, signal: null, stdout: '', stderr: '', timedOut: false, spawnError: null, ...patch });
+const ID = '20261016-120000-ok-ab12';
+
+describe('translateCliExit (table de la tâche 1)', () => {
+  const table: [string, CliExit, LaunchResult][] = [
+    ['code 0 et id lu', exit({ stdout: `Run ${ID}\n` }), { ok: true, id: ID }],
+    ['code 0 sans id', exit({ stdout: 'rien\n' }), { ok: false, status: 503, error: 'le CLI n’a pas rendu d’id' }],
+    ['code 2', exit({ code: 2, stderr: 'paramètre inconnu pour echo : --x\n\nUsage : agenticos <commande>\n  run …\n' }), { ok: false, status: 400, error: 'paramètre inconnu pour echo : --x' }],
+    ['code 1 et id lu', exit({ code: 1, stdout: `Run ${ID}\nECHEC — le worker n'a pas pu démarrer\n` }), { ok: false, status: 500, error: 'le worker n’a pas pu démarrer', runId: ID }],
+    ['code 1 sans id (pile)', exit({ code: 1, stderr: 'Error: Cannot find module \'x\'\n    at Module._resolveFilename (node:internal)\n' }), { ok: false, status: 503, error: 'le CLI a échoué' }],
+    ['code 3 (impossible avec --detach)', exit({ code: 3, stdout: `Run ${ID}\n` }), { ok: false, status: 503, error: 'le CLI a échoué' }],
+    ['signal', exit({ code: null, signal: 'SIGTERM' }), { ok: false, status: 503, error: 'le CLI a échoué' }],
+    ['erreur de spawn', exit({ code: null, spawnError: new Error('spawn ENOENT') }), { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' }],
+    ['délai dépassé, id lu', exit({ code: null, signal: 'SIGTERM', timedOut: true, stdout: `Run ${ID}\n` }), { ok: true, id: ID }],
+    ['délai dépassé sans id', exit({ code: null, signal: 'SIGTERM', timedOut: true }), { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' }],
+  ];
+  for (const [label, input, expected] of table) {
+    it(label, () => assert.deepEqual(translateCliExit(input), expected));
+  }
+
+  it('message d’usage : premier paragraphe, aide retirée, 1 Ko au plus sans couper un caractère', () => {
+    assert.equal(usageMessage('valeur manquante pour --x\r\n\r\nUsage : agenticos\r\n'), 'valeur manquante pour --x');
+    assert.equal(usageMessage('Action inconnue ou invalide : y\n\nLe registre contient 1 erreur(s) :\n  a.yaml:1 — z\n'), 'Action inconnue ou invalide : y');
+    assert.equal(usageMessage(''), 'paramètres refusés par le CLI');
+    const long = usageMessage('é'.repeat(5_000));
+    assert.ok(Buffer.byteLength(long, 'utf8') <= MAX_ERROR_BYTES, `${Buffer.byteLength(long)} octets`);
+    assert.ok(long.endsWith('…') && !long.includes('�'));
+  });
+
+  it('arguments : paramètres en --nom=valeur, puis --detach et --registry en dernier', () => {
+    const args = cliArgs({ actionId: 'echo', params: { dossier: '.', mode: '--registry=autre.yaml' }, registryFile: registry }, 'cli.ts');
+    assert.deepEqual(args, ['cli.ts', 'run', 'echo', '--dossier=.', '--mode=--registry=autre.yaml', '--detach', '--registry', registry]);
+    // Par argument : sa longueur, deux guillemets, l'espace de libuv, et 1 de plus par `"` ou `\`.
+    assert.equal(commandLineLength(['a"b', 'c\\']), (3 + 3 + 1) + (2 + 3 + 1));
+    assert.equal(commandLineLength(['a', 'b', 'c']), 3 * (1 + 3));
+  });
+});
+
+// --- AC-1, AC-1b ---
+
+describe('POST /api/runs — lancement par le CLI (AC-1, AC-1b)', () => {
+  it('AC-1 : 202 { id } une fois le run indexé, GET 200 aussitôt, événement SSE run, CLI avec --detach --registry du serveur', async () => {
+    let sse = '';
+    let stream: ClientRequest | undefined;
+    await new Promise<void>((resolve, reject) => {
+      stream = request({ host: '127.0.0.1', port: main.port, path: '/api/events', headers: { host: `127.0.0.1:${main.port}` } }, (res) => {
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => (sse += chunk));
+        resolve();
+      });
+      stream.on('error', reject);
+      stream.end();
+    });
+    try {
+      const before = calls.length;
+      const reply = await launch({ actionId: 'ok', params: {} });
+      assert.equal(reply.status, 202, reply.body);
+      assert.deepEqual(Object.keys(reply.json), ['id']);
+      const { id } = reply.json as { id: string };
+      assert.equal(calls.length, before + 1);
+      const detail = await send(main, `/api/runs/${id}`);
+      assert.equal(detail.status, 200, 'détail visible aussitôt après le 202');
+      assert.equal(detail.json.id, id);
+      await waitFor(() => sse.includes('event: run') && sse.includes(`"id":"${id}"`), 3_000, 'événement SSE run');
+
+      const meta = await waitFinal(id);
+      assert.equal(meta.status, 'OK');
+      assert.deepEqual(meta.params, {});
+      assert.deepEqual(meta.invocation.argv, ['run', 'ok', '--detach', '--registry', registry]);
+      assert.equal(meta.invocation.detached, true);
+      assert.equal(meta.invocation.cwd, AGENTICOS_ROOT);
+    } finally {
+      stream?.destroy();
+    }
+  });
+
+  it('AC-1b : 202 en moins de 3 s sur `cinq` alors que le run est EN_COURS, puis OK', async () => {
+    const start = Date.now();
+    const reply = await launch({ actionId: 'cinq' });
+    const elapsed = Date.now() - start;
+    assert.equal(reply.status, 202, reply.body);
+    console.log(`AC-1b : 202 en ${elapsed} ms`);
+    assert.ok(elapsed < 3_000, `202 en ${elapsed} ms`);
+    assert.equal(metaOf(reply.json.id).status, 'EN_COURS');
+    // Pendant le run : même action, mêmes paramètres → 409 avec le run en cours (AC-3).
+    const again = await launch({ actionId: 'cinq', params: {} });
+    assert.equal(again.status, 409, again.body);
+    assert.equal(again.json.runId, reply.json.id);
+    assert.equal((await waitFinal(reply.json.id)).status, 'OK');
+  });
+});
+
+// --- AC-2 ---
+
+describe('POST /api/runs — valeurs reçues à l’identique (AC-2)', () => {
+  // CRLF, tabulation, apostrophes droite et typographique, ", \", %PATH%, ^&|<>, $(calc), emoji, -Force, --detach, \ final.
+  const PIEGE = 'ligne 1\r\n\tit\'s ‘a’ "q" \\"x\\" %PATH% ^&|<> $(calc) 😀 -Force --detach fin\\';
+
+  it('valeur piégée dans `valeur` : intacte dans meta.json et dans les lignes […] du transcript ; --mode=--detach intact', async () => {
+    const reply = await launch({ actionId: 'echo', params: { dossier: '.', mode: '--detach', valeur: PIEGE } });
+    assert.equal(reply.status, 202, reply.body);
+    const meta = await waitFinal(reply.json.id);
+    assert.equal(meta.status, 'OK', meta.cause ?? '');
+    assert.equal(meta.params.valeur, PIEGE);
+    assert.equal(meta.params.mode, '--detach');
+    assert.equal(meta.params.dossier, AGENTICOS_ROOT);
+    // Le runner découpe la sortie en lignes : la valeur se recompose avec son CRLF.
+    const lines = stdoutLines(reply.json.id);
+    assert.equal(lines.at(-1), 'n=3');
+    assert.equal(lines.slice(0, -1).join('\r\n'), `[${AGENTICOS_ROOT}]\r\n[--detach]\r\n[${PIEGE}]`);
+  });
+
+  it('--valeur=-Force ressort tel quel, valeur positionnelle et non nom de paramètre PowerShell', async () => {
+    const reply = await launch({ actionId: 'echo', params: { dossier: '.', valeur: '-Force' } });
+    assert.equal(reply.status, 202, reply.body);
+    const meta = await waitFinal(reply.json.id);
+    assert.equal(meta.status, 'OK', meta.cause ?? '');
+    assert.equal(meta.params.valeur, '-Force');
+    assert.deepEqual(stdoutLines(reply.json.id), [`[${AGENTICOS_ROOT}]`, '[complet]', '[-Force]', 'n=3']);
+  });
+});
+
+describe('POST /api/runs — refus avant tout spawn (AC-2, AC-3)', () => {
+  const refusals: [string, unknown, number, RegExp][] = [
+    ['action inconnue', { actionId: 'inconnue' }, 404, /action inconnue/],
+    ['actionId flag du CLI', { actionId: '--registry=x' }, 404, /action inconnue/],
+    ['cloud-trigger', { actionId: 'brief' }, 422, /se lit, elle ne se lance pas/],
+    ['paramètre inconnu', { actionId: 'echo', params: { dossier: '.', couleur: 'x' } }, 400, /--couleur.*attendus : --dossier, --mode, --valeur/],
+    ['requis manquant', { actionId: 'echo', params: {} }, 400, /requis manquant.*--dossier/],
+    ['requis vide', { actionId: 'echo', params: { dossier: '  ' } }, 400, /requis vide.*--dossier/],
+    ['valeur nombre', { actionId: 'echo', params: { dossier: 1 } }, 400, /chaîne/],
+    ['valeur null', { actionId: 'echo', params: { dossier: null } }, 400, /chaîne/],
+    ['valeur objet', { actionId: 'echo', params: { dossier: { a: 1 } } }, 400, /chaîne/],
+    ['params tableau', { actionId: 'echo', params: ['.'] }, 400, /params/],
+    ['params null', { actionId: 'echo', params: null }, 400, /params/],
+    ['corps tableau', [], 400, /objet/],
+    ['actionId non chaîne', { actionId: 3 }, 400, /actionId/],
+    ['champ inattendu', { actionId: 'ok', registry: 'x' }, 400, /champ inattendu/],
+    ['caractère NUL', { actionId: 'echo', params: { dossier: 'a\u0000b' } }, 400, /NUL/],
+    ['constructor', { actionId: 'echo', params: { dossier: '.', constructor: 'x' } }, 400, /réservé/],
+    ['registry', { actionId: 'echo', params: { dossier: '.', registry: 'autre.yaml' } }, 400, /réservé/],
+    ['detach', { actionId: 'echo', params: { dossier: '.', detach: '1' } }, 400, /réservé/],
+  ];
+  for (const [label, body, status, message] of refusals) {
+    it(`${label} → ${status} sans spawn`, async () => {
+      const before = calls.length;
+      const reply = await launch(body);
+      assert.equal(reply.status, status, reply.body);
+      assert.match(reply.json.error, message);
+      assert.equal(calls.length, before, 'aucun lancement');
+    });
+  }
+
+  it('__proto__ et UTF-16 mal formé (JSON brut) → 400 sans spawn', async () => {
+    const before = calls.length;
+    const proto = await launch(null, { raw: '{"actionId":"echo","params":{"dossier":".","__proto__":"x"}}' });
+    assert.equal(proto.status, 400, proto.body);
+    assert.match(proto.json.error, /réservé.*__proto__/);
+    const surrogate = await launch(null, { raw: '{"actionId":"echo","params":{"dossier":"a\\ud800b"}}' });
+    assert.equal(surrogate.status, 400, surrogate.body);
+    assert.match(surrogate.json.error, /UTF-16/);
+    assert.equal(calls.length, before);
+  });
+
+  it('403 sans X-AgenticOS ; 415 sans Content-Type JSON ; 400 JSON invalide ou vide ; 413 corps > 64 Ko', async () => {
+    const before = calls.length;
+    assert.equal((await launch({ actionId: 'ok' }, { headers: { 'content-type': 'application/json' } })).status, 403);
+    assert.equal((await launch({ actionId: 'ok' }, { headers: { 'x-agenticos': '1' } })).status, 415);
+    assert.equal((await launch({ actionId: 'ok' }, { headers: { 'x-agenticos': '1', 'content-type': 'text/plain' } })).status, 415);
+    // Type MIME exact : des types qui commencent par application/json ne passent pas.
+    for (const type of ['application/jsonp', 'application/json-seq', 'application/jsonx; charset=utf-8']) {
+      assert.equal((await launch({ actionId: 'ok' }, { headers: { 'x-agenticos': '1', 'content-type': type } })).status, 415, type);
+    }
+    // Paramètres et casse tolérés : le corps est lu, puis refusé plus loin (action inconnue, sans spawn).
+    for (const type of ['application/json; charset=utf-8', 'Application/JSON', ' application/json ;charset=utf-8']) {
+      const reply = await launch({ actionId: 'inconnue' }, { headers: { 'x-agenticos': '1', 'content-type': type } });
+      assert.equal(reply.status, 404, `${type} : ${reply.body}`);
+    }
+    for (const raw of ['{"actionId":', '', 'nul']) {
+      const reply = await launch(null, { raw });
+      assert.equal(reply.status, 400, `${JSON.stringify(raw)} : ${reply.body}`);
+      assert.equal(reply.json.error, 'JSON invalide');
+    }
+    const big = await launch({ actionId: 'echo', params: { dossier: '.', valeur: 'x'.repeat(70 * 1024) } });
+    assert.equal(big.status, 413, big.body);
+    assert.match(big.json.error, /64 Ko/);
+    assert.equal(calls.length, before);
+  });
+
+  it('413 au-delà de 30 000 caractères de ligne de commande, message clair', async () => {
+    const before = calls.length;
+    // Sous les 64 Ko de corps, au-delà de la ligne de commande une fois les guillemets échappés.
+    const reply = await launch({ actionId: 'echo', params: { dossier: '.', valeur: '"'.repeat(16_000) } });
+    assert.equal(reply.status, 413, reply.body);
+    assert.match(reply.json.error, /ligne de commande Windows/);
+    assert.equal(calls.length, before);
+  });
+});
+
+// --- AC-3 et chemins d'erreur du CLI (serveur auxiliaire, registre temporaire) ---
+
+describe('POST /api/runs — doublon, plafond, erreurs du CLI (AC-2, AC-3)', () => {
+  it('doublon sur paramètres résolus (défaut appliqué, chemin relatif résolu) → 409 { error, runId } ; autres paramètres → 202', async () => {
+    auxLaunch = (request) => launchByCli(request);
+    const first = await launch({ actionId: 'lent', params: { dossier: 'specs' } }, { on: aux });
+    assert.equal(first.status, 202, first.body);
+    const same = await launch({ actionId: 'lent', params: { dossier: path.join(AGENTICOS_ROOT, 'specs'), mode: 'complet' } }, { on: aux });
+    assert.equal(same.status, 409, same.body);
+    assert.deepEqual(Object.keys(same.json).sort(), ['error', 'runId']);
+    assert.equal(same.json.runId, first.json.id);
+    const other = await launch({ actionId: 'lent', params: { dossier: 'specs', mode: 'rapide' } }, { on: aux });
+    assert.equal(other.status, 202, other.body);
+    await Promise.all([waitFinal(first.json.id), waitFinal(other.json.id)]);
+  });
+
+  it('deux POST identiques simultanés → un 202 et un 409', async () => {
+    auxLaunch = (request) => launchByCli(request);
+    const replies = await Promise.all([launch({ actionId: 'ok' }, { on: aux }), launch({ actionId: 'ok' }, { on: aux })]);
+    assert.deepEqual(replies.map((reply) => reply.status).sort(), [202, 409], replies.map((reply) => reply.body).join(' | '));
+    const created = replies.find((reply) => reply.status === 202)!;
+    assert.equal((await waitFinal(created.json.id)).status, 'OK');
+    // L'index d'aux voit le statut final : le run ne bloque plus les tests suivants.
+    await waitFor(async () => (await send(aux, `/api/runs/${created.json.id}`)).json?.status === 'OK', 5_000, 'run final dans l’index');
+  });
+
+  it('plus de 4 lancements en vol → 429', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let started = 0;
+    auxLaunch = async () => {
+      started++;
+      await gate;
+      return { ok: false, status: 503, error: 'simulé' };
+    };
+    const pending = ['a', 'b', 'c', 'd'].map((dossier) => launch({ actionId: 'lent', params: { dossier } }, { on: aux }));
+    await waitFor(() => started === 4, 3_000, '4 lancements en vol');
+    const fifth = await launch({ actionId: 'lent', params: { dossier: 'e' } }, { on: aux });
+    assert.equal(fifth.status, 429, fifth.body);
+    assert.equal(started, 4);
+    release();
+    assert.deepEqual((await Promise.all(pending)).map((reply) => reply.status), [503, 503, 503, 503]);
+  });
+
+  it('500 { error, runId } quand le run est créé sans worker ; run absent de l’index → 202 et launch:<id> dans health', async () => {
+    auxLaunch = async () => ({ ok: false, status: 500, error: 'le worker n’a pas pu démarrer', runId: '20990101-000000-mort-0000' });
+    const failed = await launch({ actionId: 'lent', params: { dossier: 'mort' } }, { on: aux });
+    assert.equal(failed.status, 500);
+    assert.deepEqual(failed.json, { error: 'le worker n’a pas pu démarrer', runId: '20990101-000000-mort-0000' });
+
+    const ghost = '20990101-000000-fantome-0000';
+    auxLaunch = async () => ({ ok: true, id: ghost });
+    const start = Date.now();
+    const reply = await send(aux, '/api/runs', { method: 'POST', headers: JSON_WRITE, body: JSON.stringify({ actionId: 'lent', params: { dossier: 'fantome' } }) });
+    assert.equal(reply.status, 202);
+    assert.ok(Date.now() - start >= 1_900, 'attente bornée à 2 s');
+    const health = await send(aux, '/api/health');
+    assert.ok(health.json.errors.some((error: { id: string }) => error.id === `launch:${ghost}`), health.body);
+  });
+
+  it('503 exécutable introuvable, 503 script CLI introuvable : ni pile ni « Cannot find module » dans le corps', async () => {
+    const original = console.error;
+    const logged: string[] = [];
+    console.error = (...args: unknown[]) => logged.push(args.join(' '));
+    try {
+      for (const options of [{ nodePath: path.join(root, 'nexiste-pas', 'node.exe') }, { cliPath: path.join(root, 'nexiste-pas.ts') }]) {
+        auxLaunch = (request) => launchByCli(request, options);
+        const reply = await launch({ actionId: 'lent', params: { dossier: Object.keys(options)[0] } }, { on: aux });
+        assert.equal(reply.status, 503, reply.body);
+        assert.deepEqual(Object.keys(reply.json), ['error']);
+        assert.doesNotMatch(reply.body, /Cannot find module|\bat\s|node:internal|nexiste-pas/);
+      }
+    } finally {
+      console.error = original;
+    }
+    // Le détail reste dans le journal du serveur.
+    assert.ok(logged.some((line) => line.includes('Cannot find module')), logged.join('\n'));
+  });
+
+  it('CLI muet au-delà du délai : tué, 503 ; id déjà lu : 202', async () => {
+    const original = console.error;
+    console.error = () => {};
+    try {
+      const request = { actionId: 'ok', params: {}, registryFile: auxRegistry };
+      const mute = await launchByCli(request, { cliPath: path.join(scripts, 'cli-muet.mjs'), timeoutMs: 500 });
+      assert.deepEqual(mute, { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' });
+      const slow = await launchByCli(request, { cliPath: path.join(scripts, 'cli-id-muet.mjs'), timeoutMs: 1_000 });
+      assert.deepEqual(slow, { ok: true, id: '20990101-000000-traine-0000' });
+    } finally {
+      console.error = original;
+    }
+  });
+
+  it('lanceur qui lève une exception → 500, et le verrou en vol est relâché : le POST identique repart (pas 409)', async () => {
+    const original = console.error;
+    console.error = () => {};
+    try {
+      auxLaunch = async () => {
+        throw new Error('lanceur cassé');
+      };
+      const failed = await launch({ actionId: 'lent', params: { dossier: 'verrou' } }, { on: aux });
+      assert.equal(failed.status, 500, failed.body);
+      auxLaunch = async () => ({ ok: false, status: 503, error: 'simulé' });
+      const again = await launch({ actionId: 'lent', params: { dossier: 'verrou' } }, { on: aux });
+      assert.equal(again.status, 503, `relancé, pas 409 : ${again.body}`);
+      assert.equal(again.json.error, 'simulé');
+    } finally {
+      console.error = original;
+    }
+  });
+
+  it('environnement du CLI : AGENTICOS_PARENT_PID retiré, AGENTICOS_RUNS_DIR et STATE_DIR conservés', async () => {
+    const dump = path.join(root, 'env-cli.json');
+    const saved = { dump: process.env.AGENTICOS_TEST_DUMP, parent: process.env.AGENTICOS_PARENT_PID };
+    process.env.AGENTICOS_TEST_DUMP = dump;
+    process.env.AGENTICOS_PARENT_PID = '4242';
+    try {
+      const result = await launchByCli(
+        { actionId: 'ok', params: {}, registryFile: auxRegistry },
+        { cliPath: path.join(scripts, 'cli-env.mjs') },
+      );
+      assert.deepEqual(result, { ok: true, id: '20990101-000000-env-0000' });
+    } finally {
+      for (const [name, value] of [['AGENTICOS_TEST_DUMP', saved.dump], ['AGENTICOS_PARENT_PID', saved.parent]] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+    const seen = JSON.parse(readFileSync(dump, 'utf8')) as Record<string, string>;
+    assert.equal('AGENTICOS_PARENT_PID' in seen, false, 'le pid de la tâche ne passe pas au CLI');
+    assert.equal(seen.AGENTICOS_RUNS_DIR, runsDir);
+    assert.equal(seen.AGENTICOS_STATE_DIR, stateDir);
+  });
+
+  it('erreur d’usage du CLI (registre modifié depuis le chargement) → 400, premier paragraphe de stderr seulement', async () => {
+    auxLaunch = (request) => launchByCli(request);
+    // Le serveur garde son registre ; le CLI relit le fichier et ne trouve plus l'action.
+    writeFileSync(auxRegistry, 'actions: []\n');
+    const before = readdirSync(runsDir).length;
+    const reply = await launch({ actionId: 'ok' }, { on: aux });
+    assert.equal(reply.status, 400, reply.body);
+    assert.deepEqual(reply.json, { error: 'Action inconnue ou invalide : ok' });
+    assert.equal(readdirSync(runsDir).length, before, 'aucun run créé (code 2)');
+  });
+});

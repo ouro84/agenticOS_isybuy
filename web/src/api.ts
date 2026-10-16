@@ -93,10 +93,13 @@ export interface ReadMark {
 
 export class ApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** Run en cause : le run EN_COURS d'un doublon (409) ou le run créé dont le worker n'a pas démarré (500). */
+  readonly runId: string | null;
+  constructor(status: number, message: string, runId: string | null = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.runId = runId;
   }
 }
 
@@ -107,15 +110,17 @@ export const transcriptUrl = (id: string): string => `${runUrl(id)}/transcript`;
 
 async function failure(res: Response): Promise<ApiError> {
   let message = `Erreur ${res.status}`;
+  let runId: string | null = null;
   try {
     const body: unknown = await res.json();
-    if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
-      message = body.error;
+    if (body && typeof body === 'object') {
+      if ('error' in body && typeof body.error === 'string') message = body.error;
+      if ('runId' in body && typeof body.runId === 'string') runId = body.runId;
     }
   } catch {
     // corps non JSON : on garde le code HTTP
   }
-  return new ApiError(res.status, message);
+  return new ApiError(res.status, message, runId);
 }
 
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
@@ -231,3 +236,31 @@ export interface ActionSummary {
 
 export const fetchActions = (signal?: AbortSignal): Promise<{ items: ActionSummary[] }> =>
   getJson<{ items: ActionSummary[] }>('/api/actions', signal);
+
+/**
+ * Lancement d'une action : le serveur lance `agenticos run` et répond 202 { id } une fois le run visible.
+ * `params` ne contient que des chaînes ; un champ facultatif vide est omis par l'appelant (le défaut s'applique).
+ * Rend `{ id }` ou lève une `ApiError` (status 0 : serveur injoignable ; `runId` pour un 409 ou un 500).
+ */
+export async function launchRun(
+  actionId: string,
+  params: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<{ id: string }> {
+  let res: Response;
+  try {
+    res = await fetch('/api/runs', {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-AgenticOS': '1' },
+      body: JSON.stringify({ actionId, params }),
+    });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    throw new ApiError(0, 'Le serveur AgenticOS ne répond pas. Vérifie que « agenticos serve » tourne.');
+  }
+  if (!res.ok) throw await failure(res);
+  const body: unknown = await res.json().catch(() => null);
+  if (body && typeof body === 'object' && 'id' in body && typeof body.id === 'string') return { id: body.id };
+  throw new ApiError(res.status, 'Réponse inattendue du serveur : aucun identifiant de run.');
+}

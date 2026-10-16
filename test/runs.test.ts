@@ -62,6 +62,20 @@ describe('paramètres', () => {
     assert.ok('error' in missing && missing.error.includes('--dossier'));
   });
 
+  it('refuse un requis vide ou fait d’espaces ; un facultatif vide reste une valeur', () => {
+    for (const blank of ['', '   ', '\t\r\n']) {
+      const result = resolveParams(action, { dossier: blank }, tmpdir());
+      assert.ok('error' in result && result.error.includes('requis vide') && result.error.includes('--dossier'), JSON.stringify(blank));
+    }
+    assert.deepEqual(resolveParams(action, { dossier: 'x', mode: '' }, 'C:\\base'), { values: { dossier: path.resolve('C:\\base', 'x'), mode: '' } });
+  });
+
+  it('ne lit jamais le prototype pour un nom déclaré absent', () => {
+    const proto: ScriptAction = { ...action, params: [{ name: 'toString', type: 'string', required: true }] };
+    const result = resolveParams(proto, {}, tmpdir());
+    assert.ok('error' in result && result.error.includes('--toString'));
+  });
+
   it('substitue les args sans toucher aux caractères spéciaux', () => {
     const piege = "it’s ; $(calc) `n 'x'";
     const snapshot = snapshotAction(action, { dossier: piege, mode: 'rapide' });

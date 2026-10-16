@@ -109,9 +109,12 @@ const listChanged = (event: BusEvent): boolean =>
 export const useRuns = (filters: RunFilters, enabled = true): Poll<RunsResponse> =>
   useLiveQuery<RunsResponse>((signal) => fetchRuns(filters, signal), `runs:${JSON.stringify(filters)}`, listChanged, enabled);
 
-/** Actions du registre avec l'état lu par leurs lecteurs : relues avec la liste des runs (`run`, `rescan`, `hello`). */
-export const useActions = (): Poll<{ items: ActionSummary[] }> =>
-  useLiveQuery<{ items: ActionSummary[] }>((signal) => fetchActions(signal), 'actions', listChanged);
+/**
+ * Actions du registre avec l'état lu par leurs lecteurs : relues avec la liste des runs (`run`, `rescan`, `hello`).
+ * `enabled` à faux : aucune lecture ni abonnement au flux (la palette fermée).
+ */
+export const useActions = (enabled = true): Poll<{ items: ActionSummary[] }> =>
+  useLiveQuery<{ items: ActionSummary[] }>((signal) => fetchActions(signal), 'actions', listChanged, enabled);
 
 /** Détail d'un run : rechargé sur un `run` ou un `end` de son id, et après chaque (re)connexion. */
 export const useRun = (id: string): Poll<RunDetail> =>

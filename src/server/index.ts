@@ -86,7 +86,7 @@ const FRONTMATTER = /^﻿?---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
 /** Sépare le frontmatter YAML du corps ; un frontmatter illisible laisse le texte entier en corps. */
 export function parseReport(text: string): ParsedReport {
-  const match = FRONTMATTER.exec(text);
+  const match = text.match(FRONTMATTER);
   if (!match) return { frontmatter: {}, body: text.replace(/^﻿/, '') };
   try {
     const parsed: unknown = parseYaml(match[1]);
@@ -222,6 +222,17 @@ export class RunIndex extends EventEmitter<IndexEvents> {
       this.setError(`${id}/report`, messageOf(error));
       return entry.reportCache?.value ?? null;
     }
+  }
+
+  /**
+   * Lecture immédiate d'un run tout juste lancé (03-01), sans attendre le watcher ni le tick : `created` part
+   * dans le même tour de boucle (le hub le diffuse en `run`). Rend l'entrée, ou undefined si runs/<id>/ n'est
+   * pas encore lisible. L'id vient de la sortie du CLI : un nom de dossier seul, jamais un chemin.
+   */
+  ingest(id: string): IndexedRun | undefined {
+    if (this.stopped || id === '' || id.startsWith('.') || /[\\/:\u0000-\u001f]/.test(id) || id.includes('..')) return undefined;
+    this.safe(id, () => this.refresh(id));
+    return this.runs.get(id);
   }
 
   /** Balayage complet : stat de chaque meta.json, relecture seulement si mtime ou taille ont changé. */

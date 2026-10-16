@@ -1,3 +1,6 @@
+import { ActionFormView } from './components/ActionFormView.tsx';
+import { ActionsView } from './components/ActionsView.tsx';
+import { CommandPalette } from './components/CommandPalette.tsx';
 import { ErrorBanner } from './components/ErrorBanner.tsx';
 import { Header } from './components/Header.tsx';
 import { HistoryView } from './components/HistoryView.tsx';
@@ -16,6 +19,10 @@ function Screen() {
       return <HistoryView />;
     case 'run':
       return <RunDetailView key={route.id} id={route.id} />;
+    case 'actions':
+      return <ActionsView />;
+    case 'action':
+      return <ActionFormView key={route.id} id={route.id} />;
     default:
       return (
         <main className="page">
@@ -33,6 +40,7 @@ export function App() {
     <InboxProvider>
       <Header />
       <Screen />
+      <CommandPalette />
     </InboxProvider>
   );
 }

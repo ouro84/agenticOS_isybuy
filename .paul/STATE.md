@@ -11,26 +11,26 @@ about: "agenticOS_isybuy"
 See: .paul/PROJECT.md (updated 2026-10-13)
 
 **Core value:** Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
-**Current focus:** V1 — Phase 2 (M1 Voir) terminée ; Phase 3 (M2 Lancer) à planifier
+**Current focus:** V1 — Phase 3 (M2 Lancer) : 03-01 unifié, 03-02 planifié et audité
 
 ## Current Position
 
 Milestone: V1 (v1.0.0)
-Phase: 3 of 6 (M2 — Lancer) — Planning
-Plan: 03-01 créé et audité, en attente d'APPLY
-Status: PLAN created + audited, ready for APPLY
-Last activity: 2026-10-15 10:50 — 02-03 et 02-04 unifiés, critère de sortie M1 atteint, 335 tests
+Phase: 3 of 6 (M2 — Lancer) — In progress
+Plan: 03-01 unifié ; 03-02 créé et audité, prêt pour APPLY
+Status: PLAN 03-02 created + audited, ready for APPLY
+Last activity: 2026-10-16 09:00 — 03-01 unifié (384 tests), grilling 03-02 + ADR-0011, plan 03-02 audité (11 / 13 / 10)
 
 Progress:
-- Milestone: [███░░░░░░░] 33%
-- Phase 2: [██████████] 100%
+- Milestone: [███▌░░░░░░] 37%
+- Phase 3: [██▌░░░░░░░] 25%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [03-01 planifié et audité ; APPLY non commencé]
+  ✓        ○        ○     [03-01 bouclé ; 03-02 planifié et audité]
 ```
 
 ## Accumulated Context
@@ -58,13 +58,16 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | ADR-0005 précisée : verdict = état observé pour une action qui rapporte un état (`brief-etat`) | 02-04 | Un brief failed donne PANNE « brief : … » |
 | Audits enterprise 02-03 (13 / 12 / 7) et 02-04 (11 / 13 / 9), verdicts conditionnellement acceptables | Phase 2 | Plans renforcés |
 | 2026-10-15 : audit enterprise de 03-01 (9 must-have, 14 strongly recommended, 9 différés), verdict conditionnellement acceptable ; 409 doublon côté serveur = pré-contrôle temporaire, R7/R8 dans le CLI en 03-02 (ADR-0009 à préciser : codes doublon / file) | Phase 3 | APPLY 03-01 possible |
+| 2026-10-16 : 03-01 livré ; champ inconnu dans le corps → 400 ; actions toujours chargées dans la palette ; sélection de la palette protégée contre le `pointermove` rejoué | 03-01 | Voir 03-01-SUMMARY |
+| 2026-10-16 : tâche serveur lancée par `conhost.exe --headless` (Windows Terminal ignorait `-WindowStyle Hidden`) ; `Start-Server.ps1` surveille le pid de conhost | Hors plan | Plus de fenêtre à l'ouverture de session ; Stop-ScheduledTask arrête toujours le serveur |
+| 2026-10-16 : grilling file/Stop/doublon → ADR-0011 : pas de nouvel état (EN_COURS + `queuedAt`, `startedAt` = démarrage du runner), file portée par le worker sous verrou `%LOCALAPPDATA%`, code 4 doublon sans run créé, `stop.request` à écriture unique, orphelin par délai dépassé, `host` | 03-02 | `.paul/phases/03-lancer/03-grilling-file-stop-doublon.md` |
+| 2026-10-16 : audit enterprise de 03-02 (11 must-have, 13 strongly recommended, 10 différés), verdict conditionnellement acceptable ; tâches redécoupées en 1a, 1b, 2a, 2b, 3 (séquentielles) | 03-02 | APPLY 03-02 possible |
 
 ### Deferred Issues
 
 | Issue | Origin | Effort | Revisit |
 |-------|--------|--------|---------|
 | Capture PowerShell 5.1 : accents corrects seulement avec OutputEncoding UTF-8 | 01-01 | S | Ligne de commande des tâches planifiées (01-02 / M5) |
-| Arg de script commençant par `-` lié comme paramètre PowerShell — probablement périmé : l'amorce actuelle passe `-s`, `-a`, `-a:` en valeurs (test de l'audit 03-01) ; à fermer par un test à l'APPLY 03-01 | 01-02 | S | 03-01 |
 | Pid réutilisé, CR non plafonné, enfant survivant à un crash du worker | Audit 01-02 | M | M2 (Stop, file) |
 | PRD §1 : « graphe en erreur depuis le 2 octobre » démenti par le journal | 01-02 | S | Prochaine retouche du PRD |
 | Hooks utilisateur (caveman) actifs dans les runs `-p` : style du CR | 01-03 | S | Décision d'Arnaud, hors AgenticOS |
@@ -83,7 +86,7 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | Tests fragiles sous charge : `run-cli` AC-3 (timeout) et `index` « 20 appends espacés » | 02-02, 02-03 | S | Si récidive, assouplir les délais |
 | `isInside`, `messageOf`, `readAt` dupliqués ; `endOfLastLine` duplique `tail.readAt` ; `InboxProvider` recopie `useLiveQuery` | 02-01 à 02-03 revues | S | Prochain plan qui touche ces fichiers |
 | Déclencheur d'ouverture de session de `\AgenticOS\serveur` : preuve réelle à la prochaine ouverture de session (UAT Arnaud) | 02-04 | S | Prochaine session |
-| Serveur de la tâche arrêté une fois entre 10:53 et 10:58 le 15 octobre avec `LastTaskResult 0xC000013A` (événement console Ctrl+C / fermeture) alors qu'aucun Stop n'a été demandé ; relancé par `Start-ScheduledTask` ; cause non identifiée (console héritée du powershell caché ? test d'un agent qui tue un arbre de process ?) | 02-04 | M | Avant M5 : si récidive, lancer node sans console (`CREATE_NO_WINDOW`) ou par un relais, et journaliser le signal reçu |
+| Serveur de la tâche arrêté sans ordre avec `LastTaskResult 0xC000013A` (15 octobre, puis 16 octobre 33 s après l'ouverture de session). **Cause trouvée le 16 octobre** : sans `DelegationConsole`, Windows 11 ouvre la console de la tâche dans Windows Terminal (fenêtre « powershell.exe » visible, `-WindowStyle Hidden` ignoré) ; la fermer tue le serveur. Correctif : action `conhost.exe --headless powershell.exe …`, et `Start-Server.ps1` surveille le pid de conhost (sinon Stop-ScheduledTask ne tue que conhost) ; sonde validée par une tâche temporaire `\AgenticOS\test-conhost` (retirée) | 02-04 | S | Installation à la livraison de 03-01, preuve à la prochaine ouverture de session (UAT Arnaud) |
 | Test `run-cli` AC-3 (timeout) fragile sous charge : timeout de la fixture `long` porté de 2 s à 4 s | 02-02 | S | Surveiller ; si récidive, attendre les pids avant de mesurer |
 | `GET /api/runs` et `/api/health` réconcilient l'index de recherche à chaque appel (stat par rapport) | 02-02 revue | S | Au-delà de quelques centaines de CR, mettre en cache par époque |
 | Détail d'une entrée héritée masquée → 404 ; `setMarks` émet `updated` même sans changement ; rapports hérités absents → bruit `search:<id>` | 02-02 revue | S | 02-03 / M5 |
@@ -100,11 +103,11 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-10-15 (session autonome, issue #14)
-Stopped at: Phase 2 (M1 — Voir) fermée (critère de sortie atteint, tâche planifiée installée, serveur en marche) ; plan 03-01 (M2) rédigé et audité, APPLY non commencé
-Next action: UAT d'Arnaud (ouverture de session → http://127.0.0.1:4680), relire .paul/phases/02-voir/ (grilling, proposition AgentPO) et 03-01-PLAN/AUDIT, puis /paul:apply .paul/phases/03-lancer/03-01-PLAN.md
-Resume file: .paul/phases/03-lancer/03-01-PLAN.md
-Session issue: #14 fermée (M1) ; #15 en Stand by (M2, plan prêt)
+Last session: 2026-10-16 (session autonome, issue #15)
+Stopped at: 03-01 unifié et commité ; 03-02 planifié et audité
+Next action: /paul:apply .paul/phases/03-lancer/03-02-PLAN.md
+Resume file: .paul/phases/03-lancer/03-02-PLAN.md
+Session issue: #15 In progress (M2)
 
 ---
 *STATE.md — Updated after every significant action*

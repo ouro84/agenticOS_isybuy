@@ -149,9 +149,9 @@ describe('serveur — local seulement (AC-1)', () => {
     assert.equal((await send('/api/runs', { method: 'POST' })).status, 403);
     assert.equal((await send('/api/runs', { method: 'POST', headers: { 'x-agenticos': 'oui' } })).status, 403);
     assert.equal((await send('/api/runs', { method: 'POST', headers: { 'x-agenticos': '1', origin: 'http://evil.example' } })).status, 403);
-    // La garde passe ; POST /api/runs n'existe pas (seul /api/runs/:id/read accepte POST).
+    // La garde passe ; POST /api/runs (03-01) exige ensuite un corps JSON.
     const passed = await send('/api/runs', { method: 'POST', headers: { 'x-agenticos': '1', origin: `http://${host}` } });
-    assert.equal(passed.status, 404);
+    assert.equal(passed.status, 415);
   });
 
   it('un second serveur sur le même port sort en code 1, message clair, sans pile', async () => {
@@ -461,6 +461,22 @@ describe('serveur — en-têtes de sécurité (AC-9)', () => {
     } finally {
       console.error = original;
     }
+  });
+
+  it('POST /api/runs sans lanceur ni registryFile : 503 JSON, aucun lancement', async () => {
+    const empty: IndexReader = { epoch: 0, startedAt: '', list: () => [], get: () => undefined, report: () => null, errors: () => [] };
+    const marks = new MarksStore({ index: { ...empty, setMarks: () => {} } });
+    const action = {
+      id: 'ok', label: 'OK', provider: 'Test', cwd: tmpdir(), params: [], timeoutMs: 1_000, allowedTools: [], outputs: [],
+      source: { file: 'test', line: 1 }, runner: 'script' as const, command: 'ok.ps1', args: [],
+    };
+    const app = createApp({ index: empty, marks, search: new SearchIndex(), distDir: fixture.site, getPort: () => 1, registry: { actions: [action] } });
+    const response = await app.request('/api/runs', {
+      method: 'POST', body: JSON.stringify({ actionId: 'ok' }),
+      headers: { host: '127.0.0.1:1', 'x-agenticos': '1', 'content-type': 'application/json' },
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'lancement indisponible sur ce serveur' });
   });
 });
 
@@ -930,7 +946,9 @@ describe('actions du registre (02-04, AC-1 et AC-3)', () => {
     assert.deepEqual(done, { id: first, status: 'PARTIEL', cause: 'brief : en cours', createdAt: '2026-10-15T07:00:00.000Z' });
 
     const second = '20261015-073000-lecteur-bbbb';
-    await addReaderRun(second, { status: 'EN_COURS', createdAt: '2026-10-15T07:30:00.000Z', startedAt: '2026-10-15T07:30:00.000Z' });
+    // EN_COURS daté de maintenant : un run commencé avant le démarrage du PC serait orphelin (ADR-0010).
+    const now = new Date().toISOString();
+    await addReaderRun(second, { status: 'EN_COURS', createdAt: now, startedAt: now });
     const running = (await actions()).find((item) => item.id === 'page-suivie')!.stateRun!;
     assert.equal(running.id, second);
     assert.equal(running.status, 'EN_COURS');

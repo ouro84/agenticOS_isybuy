@@ -22,16 +22,24 @@ export function resolveParams(
 
   const values: ParamValues = {};
   const missing: string[] = [];
+  const empty: string[] = [];
   for (const param of action.params) {
-    const given = raw[param.name];
+    // Propriété propre seulement : un nom déclaré comme `toString` ne lit jamais le prototype.
+    const given = Object.hasOwn(raw, param.name) ? raw[param.name] : undefined;
     if (given === undefined) {
       if (param.default !== undefined) values[param.name] = param.default;
       else if (param.required) missing.push(`--${param.name}`);
       continue;
     }
+    // Un requis vide ou fait d'espaces ne vaut pas une valeur (et `path.resolve('')` rendrait le dossier courant).
+    if (param.required && given.trim() === '') {
+      empty.push(`--${param.name}`);
+      continue;
+    }
     values[param.name] = param.type === 'path' ? path.resolve(callerCwd, given) : given;
   }
   if (missing.length > 0) return { error: `paramètre requis manquant pour ${action.id} : ${missing.join(', ')}` };
+  if (empty.length > 0) return { error: `paramètre requis vide pour ${action.id} : ${empty.join(', ')}` };
   return { values };
 }
 

@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import type { InboxGroup, InboxItem } from '../api.ts';
 import { groupLabel, plural } from '../format.ts';
 import { useInbox } from '../inbox.tsx';
+import { screenTitleRef } from '../routes.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { InboxZero } from './InboxZero.tsx';
 import { RunRow } from './RunRow.tsx';
@@ -35,7 +36,9 @@ export function InboxView() {
   return (
     <main className="page">
       <div className="pagehead">
-        <h1 className="pagehead__title">Boîte CR</h1>
+        <h1 className="pagehead__title" ref={screenTitleRef} tabIndex={-1}>
+          Boîte CR
+        </h1>
         {data && data.total > 0 ? (
           <p className="pagehead__count">
             <span className="pagehead__number num">{data.total}</span> à relire

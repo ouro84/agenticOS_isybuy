@@ -11,6 +11,8 @@ import { createApp, JournalCache } from './app.ts';
 import type { JournalSource } from './app.ts';
 import { EventHub } from './events.ts';
 import { RunIndex } from './index.ts';
+import { launchByCli } from './launcher.ts';
+import type { Launcher } from './launcher.ts';
 import { MarksStore } from './marks.ts';
 import { SearchIndex } from './search.ts';
 
@@ -42,6 +44,8 @@ export interface ServeOptions {
   webDir?: string;
   /** false : index sans watcher, le tick de 2 s suffit (tests du repli). */
   watch?: boolean;
+  /** Lanceur de POST /api/runs ; `launchByCli` sur le CLI d'AgenticOS par défaut (tests : nodePath, cliPath injectés). */
+  launch?: Launcher;
 }
 
 export interface ServerHandle {
@@ -88,7 +92,8 @@ export function isDashboardStale(distDir: string, webDir: string): boolean {
 export async function startServer(options: ServeOptions = {}): Promise<ServerHandle> {
   const port = options.port ?? DEFAULT_PORT;
   const distDir = options.distDir ?? defaultDistDir();
-  const registryFile = options.registryFile ?? path.join(AGENTICOS_ROOT, 'actions.yaml');
+  // Absolu : le CLI relit ce fichier depuis AGENTICOS_ROOT, pas depuis le cwd du serveur.
+  const registryFile = path.resolve(options.registryFile ?? path.join(AGENTICOS_ROOT, 'actions.yaml'));
   const webDir = options.webDir ?? path.join(AGENTICOS_ROOT, 'web');
 
   if (!existsSync(path.join(distDir, 'index.html'))) throw new ServeError('dashboard non construit : npm run build', 2);
@@ -116,6 +121,8 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   let actualPort = port;
   const app = createApp({
     index, marks, search, journal, journalCache, registry, distDir, getPort: () => actualPort, events: () => hub,
+    // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
+    registryFile, launch: options.launch ?? ((request) => launchByCli(request)),
   });
   // requireHostHeader false : la garde répond elle-même 403 à une requête sans Host (Node répondrait 400).
   const server = serve({

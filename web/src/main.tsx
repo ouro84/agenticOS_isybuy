@@ -7,6 +7,8 @@ import './styles.css';
 import './screens.css';
 import './live.css';
 import './triggers.css';
+import './launch.css';
+import './palette.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('élément #root introuvable');
