@@ -8,7 +8,7 @@ Cockpit local d'Arnaud pour lancer, suivre et relire ses agents Claude (AgentPO,
 - `docs/roadmap.md` : jalons M0 à M5 et critères de sortie. Lire pour savoir ce qui est dans le périmètre du jalon en cours.
 - `docs/adr/` : décisions d'architecture, une par fichier. Lire l'ADR concernée avant de toucher à l'exécution des runs, au stockage, aux statuts, aux permissions ou à la stack. Toute décision structurante nouvelle donne une nouvelle ADR (numéro suivant, format contexte / décision / conséquences) ; une ADR remplacée passe au statut « Remplacée par NNNN ».
 - `.paul/` : état du jalon et du plan en cours (méthode PAUL, comme AgentPO).
-- GitHub : repo privé `ouro84/agenticOS_isybuy`, projet « AgenticOS — Roadmap » (vues Kanban et Roadmap). Un jalon de la roadmap = un milestone GitHub.
+- GitHub : repo privé `ouro84/agenticOS_isybuy`, projet [« AgenticOS — Roadmap »](https://github.com/users/ouro84/projects/9) (vues Kanban et Roadmap). Un jalon de la roadmap = un milestone GitHub.
 
 ## Traçabilité des sessions
 
