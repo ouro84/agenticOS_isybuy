@@ -8,6 +8,7 @@ import type { Pair, YAMLMap } from 'yaml';
 import { TECHNICAL_STATES, VERDICTS } from '../runs/status.ts';
 import { DEFAULT_TIMEOUT_MS, parseDuration } from './duration.ts';
 import {
+  CLI_FLAG_NAMES,
   ID_PATTERN,
   LEGACY_JOURNAL_FORMATS,
   MAX_SCHEDULE_LENGTH,
@@ -538,6 +539,10 @@ function readParams(
     }
     if ((RESERVED_PARAMS as readonly string[]).includes(name)) {
       fail('params.name', `« ${name} » est un nom réservé (variable {{${name}}} fournie par AgenticOS)`, nameNode);
+      continue;
+    }
+    if ((CLI_FLAG_NAMES as readonly string[]).includes(name)) {
+      fail('params.name', `« ${name} » est un nom réservé par le CLI (--${name})`, nameNode);
       continue;
     }
     seen.add(name);

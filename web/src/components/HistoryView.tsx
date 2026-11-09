@@ -1,7 +1,7 @@
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../api.ts';
-import type { RunsResponse } from '../api.ts';
+import type { RunSummary, RunsResponse } from '../api.ts';
 import { EMPTY_FILTERS, isActive, localDate, parseFilters, periodOf, toApiFilters, toSearch } from '../filters.ts';
 import type { FilterState, Period } from '../filters.ts';
 import { plural } from '../format.ts';
@@ -12,6 +12,40 @@ import { HistoryToolbar } from './HistoryToolbar.tsx';
 import { RunRow } from './RunRow.tsx';
 
 export const SEARCH_DEBOUNCE_MS = 250;
+
+interface RunGroup {
+  run: RunSummary;
+  /** Suites de cette racine présentes dans la page, de la plus ancienne à la plus récente. */
+  suites: RunSummary[];
+  /** Suite dont la racine n'est pas dans la page (ou liste filtrée) : mention « suite ». */
+  orphanSuite: boolean;
+}
+
+/**
+ * Regroupement des suites sous leur racine (ADR-0012), sur la page rendue par l'API seulement et sans filtre : avec un
+ * filtre, la liste reste à plat et chaque suite porte sa mention.
+ */
+export function groupRuns(items: readonly RunSummary[], grouped: boolean): RunGroup[] {
+  const isSuite = (run: RunSummary) => Boolean(run.parentRunId);
+  if (!grouped) return items.map((run) => ({ run, suites: [], orphanSuite: isSuite(run) }));
+  const onPage = new Set(items.map((run) => run.id));
+  const nested = new Map<string, RunSummary[]>();
+  for (const run of items) {
+    const root = run.rootRunId ?? null;
+    if (!isSuite(run) || !root || root === run.id || !onPage.has(root)) continue;
+    const list = nested.get(root) ?? [];
+    list.push(run);
+    nested.set(root, list);
+  }
+  const placed = new Set([...nested.values()].flat().map((run) => run.id));
+  return items
+    .filter((run) => !placed.has(run.id))
+    .map((run) => ({
+      run,
+      suites: (nested.get(run.id) ?? []).sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0)),
+      orphanSuite: isSuite(run),
+    }));
+}
 
 export function HistoryView() {
   const locationKey = useLocationKey();
@@ -77,6 +111,16 @@ export function HistoryView() {
     setForm(EMPTY_FILTERS);
     setAppliedQ('');
   };
+
+  /** Racines dont les suites sont dépliées. */
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const toggle = (id: string): void =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   const derived = periodOf(form);
   const period: Period = customMode || derived === 'custom' ? 'custom' : derived;
@@ -156,9 +200,39 @@ export function HistoryView() {
       {shown && shown.items.length > 0 ? (
         <ul className="runs" data-stale={stale} aria-busy={stale}>
           <AnimatePresence initial={false}>
-            {shown.items.map((run) => (
-              <RunRow key={run.id} run={run} />
-            ))}
+            {groupRuns(shown.items, !active).map(({ run, suites, orphanSuite }) => {
+              const count = Math.max(run.childrenCount ?? 0, suites.length);
+              const open = expanded.has(run.id);
+              return (
+                <RunRow key={run.id} run={run} orphanSuite={orphanSuite}>
+                  {count > 0 && suites.length > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        className="suites__toggle"
+                        aria-expanded={open}
+                        aria-controls={`suites-${run.id}`}
+                        onClick={() => toggle(run.id)}
+                      >
+                        <svg className="icon suites__chevron" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                          <path d="m7.5 5 5 5-5 5" />
+                        </svg>
+                        {plural(count, 'suite', 'suites')}
+                      </button>
+                      {open ? (
+                        <ul className="runs suites" id={`suites-${run.id}`}>
+                          {suites.map((suite) => (
+                            <RunRow key={suite.id} run={suite} />
+                          ))}
+                        </ul>
+                      ) : null}
+                    </>
+                  ) : count > 0 ? (
+                    <p className="suites__count">{plural(count, 'suite', 'suites')} hors de cette page</p>
+                  ) : null}
+                </RunRow>
+              );
+            })}
           </AnimatePresence>
         </ul>
       ) : null}

@@ -59,7 +59,12 @@ export interface IndexedRun {
   stopStat?: FileStat | null;
   /** Position dans la file (1 = tête), calculée par `queuePosition` de queue.ts sur les runs non finaux ; null hors file. */
   queuePosition?: number | null;
+  /** Nombre de suites (runs dont `parentRunId` vaut ce run), tenu par l'index (ADR-0012). */
+  childrenCount?: number;
 }
+
+/** Remontée vers la racine d'une chaîne : bornée, quel que soit le contenu des meta.json. */
+const MAX_CHAIN_STEPS = 1_000;
 
 export interface IndexError {
   id: string;
@@ -122,6 +127,9 @@ export class RunIndex extends EventEmitter<IndexEvents> {
   private readonly errorMap = new Map<string, { message: string; at: string }>();
   private readonly debounces = new Map<string, NodeJS.Timeout>();
   private readonly throttles = new Map<string, TranscriptThrottle>();
+  /** Liens de chaîne (ADR-0012) : parent → suites, original → relances. Les champs de lien ne changent jamais. */
+  private readonly childIds = new Map<string, Set<string>>();
+  private readonly replayIds = new Map<string, Set<string>>();
   private watcher: FSWatcher | null = null;
   private rearmTimer: NodeJS.Timeout | null = null;
   private tickTimer: NodeJS.Timeout | null = null;
@@ -180,6 +188,70 @@ export class RunIndex extends EventEmitter<IndexEvents> {
 
   get size(): number {
     return this.runs.size;
+  }
+
+  /** Suites d'un run (ids), dans l'ordre de création. */
+  childrenOf(id: string): IndexedRun[] {
+    return this.linked(this.childIds.get(id));
+  }
+
+  /** Relances d'un run ou d'une entrée héritée (ids), dans l'ordre de création. */
+  replaysOf(id: string): IndexedRun[] {
+    return this.linked(this.replayIds.get(id));
+  }
+
+  private linked(ids: Set<string> | undefined): IndexedRun[] {
+    if (!ids) return [];
+    return [...ids]
+      .map((id) => this.runs.get(id))
+      .filter((entry): entry is IndexedRun => entry !== undefined)
+      .sort((a, b) => (a.meta.createdAt < b.meta.createdAt ? -1 : a.meta.createdAt > b.meta.createdAt ? 1 : 0));
+  }
+
+  /**
+   * Racine d'une chaîne : `rootRunId` du meta s'il est écrit, sinon remontée par `parentRunId` (ensemble des runs
+   * visités, 1 000 pas au plus : aucun cycle ne boucle). Null pour un run sans parent.
+   */
+  rootOf(id: string): string | null {
+    const start = this.runs.get(id);
+    if (!start?.meta.parentRunId) return null;
+    if (start.meta.rootRunId) return start.meta.rootRunId;
+    const visited = new Set<string>([id]);
+    let current = start.meta.parentRunId;
+    for (let step = 0; step < MAX_CHAIN_STEPS; step++) {
+      const entry = this.runs.get(current);
+      if (!entry || visited.has(current)) return current;
+      visited.add(current);
+      if (entry.meta.rootRunId) return entry.meta.rootRunId;
+      if (!entry.meta.parentRunId) return current;
+      current = entry.meta.parentRunId;
+    }
+    return current;
+  }
+
+  /** Inscrit les liens d'un run nouvellement indexé ; rend le parent présent dont le compteur a changé. */
+  private link(entry: IndexedRun): string | null {
+    const { folder, meta } = entry;
+    entry.childrenCount = this.childIds.get(folder)?.size ?? 0;
+    if (meta.replayOf) addTo(this.replayIds, meta.replayOf, folder);
+    if (!meta.parentRunId || meta.parentRunId === folder) return null;
+    addTo(this.childIds, meta.parentRunId, folder);
+    const parent = this.runs.get(meta.parentRunId);
+    if (!parent) return null;
+    parent.childrenCount = this.childIds.get(meta.parentRunId)?.size ?? 0;
+    return parent.folder;
+  }
+
+  /** Retire les liens d'un run disparu ; rend le parent présent dont le compteur a changé. */
+  private unlink(entry: IndexedRun): string | null {
+    const { folder, meta } = entry;
+    if (meta.replayOf) removeFrom(this.replayIds, meta.replayOf, folder);
+    if (!meta.parentRunId) return null;
+    removeFrom(this.childIds, meta.parentRunId, folder);
+    const parent = this.runs.get(meta.parentRunId);
+    if (!parent) return null;
+    parent.childrenCount = this.childIds.get(meta.parentRunId)?.size ?? 0;
+    return parent.folder;
   }
 
   /**
@@ -338,9 +410,12 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     let removed = false;
     for (const folder of [...this.runs.keys()]) {
       if (!present.has(folder)) {
+        const gone = this.runs.get(folder)!;
         this.runs.delete(folder);
         removed = true;
         this.emit('removed', folder);
+        const parent = this.unlink(gone);
+        if (parent) this.emit('updated', parent);
       }
     }
     if (removed) this.recomputePositions();
@@ -412,6 +487,8 @@ export class RunIndex extends EventEmitter<IndexEvents> {
 
     const created = !this.runs.has(folder);
     this.runs.set(folder, entry);
+    // Suite nouvelle : son parent sort de la boîte et son compteur change, sans attendre le rescan.
+    const relinkedParent = created ? this.link(entry) : null;
     // Statut, startedAt ou pid ont pu changer : les runs en file dont la position bouge partent en `updated` ;
     // celui-ci reçoit sa position avant son propre événement.
     if (created || metaChanged) {
@@ -421,6 +498,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     }
     if (created) this.emit('created', folder);
     else if (changed) this.emit('updated', folder);
+    if (relinkedParent) this.emit('updated', relinkedParent);
 
     if (orphanCheck && !isFinal(entry.meta.status)) {
       const result = markOrphan(folder, this.now(), this.boot);
@@ -608,4 +686,17 @@ export class RunIndex extends EventEmitter<IndexEvents> {
   private clearError(id: string): void {
     this.errorMap.delete(id);
   }
+}
+
+function addTo(map: Map<string, Set<string>>, key: string, value: string): void {
+  let set = map.get(key);
+  if (!set) map.set(key, (set = new Set()));
+  set.add(value);
+}
+
+function removeFrom(map: Map<string, Set<string>>, key: string, value: string): void {
+  const set = map.get(key);
+  if (!set) return;
+  set.delete(value);
+  if (set.size === 0) map.delete(key);
 }

@@ -114,7 +114,7 @@ describe('agenticos run (runner claude)', () => {
     const { code, meta, report } = run(['simple', '--registry', registry], { FAKE_CLAUDE_SCENARIO: 'sans-resultat' });
     assert.equal(code, 1);
     assert.equal(meta.status, 'ECHEC');
-    assert.equal(meta.cause, 'claude sorti en code 1 sans résultat');
+    assert.equal(meta.cause, 'claude sorti en code 1 : API Error: 529 overloaded');
     assert.match(report, /API Error: 529 overloaded/);
     assert.equal(meta.sessionId, 'sess-1234', 'session lue sur l’événement init');
   });
@@ -140,7 +140,7 @@ describe('agenticos run (runner claude)', () => {
     writeFileSync(big, 'actions:\n  - { id: grosse, label: Grosse, runner: claude, prompt_file: grosse.md }\n');
     const epipe = run(['grosse', '--registry', big], { FAKE_CLAUDE_SCENARIO: 'ferme-tot' });
     assert.equal(epipe.meta.status, 'ECHEC');
-    assert.equal(epipe.meta.cause, 'claude sorti en code 1 sans résultat');
+    assert.equal(epipe.meta.cause, 'claude sorti en code 1 : fermé avant lecture');
     assert.match(epipe.transcript, /écriture de la consigne interrompue/);
 
     const noPreamble = run(['simple', '--registry', registry], { AGENTICOS_PREAMBLE: path.join(scratch, 'absent.md') });

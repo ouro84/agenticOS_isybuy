@@ -58,6 +58,37 @@ export function Spinner({ className = 'icon spinner' }: IconProps) {
   );
 }
 
+/** Flèche qui revient sur elle-même : « rejouer » (même action, mêmes valeurs). */
+export function ReplayIcon({ className = 'icon' }: IconProps) {
+  return (
+    <svg className={className} {...base}>
+      <path d="M4.2 10a5.8 5.8 0 1 0 1.9-4.3" />
+      <path d="M5.6 2.9v3.3h3.3" />
+    </svg>
+  );
+}
+
+/** Bulle de reprise : « continuer » la conversation d'un run. */
+export function ContinueIcon({ className = 'icon' }: IconProps) {
+  return (
+    <svg className={className} {...base}>
+      <path d="M4 4.5h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9.5L6 16.5v-3H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Z" />
+      <path d="M8 9h4.6M10.8 7.2 12.6 9l-1.8 1.8" />
+    </svg>
+  );
+}
+
+/** Embranchement : un run issu d'un autre (suite, relance). */
+export function LineageIcon({ className = 'icon' }: IconProps) {
+  return (
+    <svg className={className} {...base}>
+      <circle cx="6" cy="4.5" r="1.8" />
+      <circle cx="14" cy="15.5" r="1.8" />
+      <path d="M6 6.3v3.2a3 3 0 0 0 3 3h3.2M10.6 10.7l1.8 1.8-1.8 1.8" />
+    </svg>
+  );
+}
+
 /** Carré plein aux angles arrondis : « arrêter ». */
 export function StopIcon({ className = 'icon icon--solid' }: IconProps) {
   return (

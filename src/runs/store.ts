@@ -7,7 +7,8 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { hostname, uptime } from 'node:os';
 import path from 'node:path';
-import type { Action } from '../registry/schema.ts';
+import { ID_PATTERN } from '../registry/schema.ts';
+import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { ParamValues } from './params.ts';
 import { LIVENESS_MARGIN_MS, queueMaxWaitMs } from './queue.ts';
 import { appendixSections, formatDuration, renderReport } from './report.ts';
@@ -63,9 +64,19 @@ export interface RunMeta {
   pid: number | null;
   /** pid du process lancé par le runner (script, claude). */
   childPid: number | null;
+  /** Coût propre du run : pour une suite, rapporté − rapporté du parent (ADR-0012). */
   costUsd: number | null;
+  /** Coût total rapporté par claude (`total_cost_usd`), cumulé sur la session reprise ; absent avant 03-03. */
+  reportedCostUsd?: number | null;
   sessionId: string | null;
+  /** Champs de lien (ADR-0012) : écrits par createRun seul, jamais modifiés ensuite. */
   parentRunId: string | null;
+  /** Racine de la chaîne de suites : `parent.rootRunId ?? parent.id` ; null pour un run sans parent. */
+  rootRunId?: string | null;
+  /** Session reprise par `--resume` (= `action.resume` de l'instantané) ; null hors suite. */
+  resumeSessionId?: string | null;
+  /** Run (ou entrée héritée) relancé par Rejouer ; null sinon. */
+  replayOf?: string | null;
   /** Écritures tentées par l'agent et refusées par les permissions (result.permission_denials). */
   permissionDenials: unknown[] | null;
   /** Fichiers produits pendant le run, d'après les globs outputs de l'action (R14). */
@@ -97,6 +108,19 @@ const RUN_ID_FORBIDDEN = /[\\/:\u0000-\u001f\u007f]/;
  */
 export function isRunIdShape(id: string): boolean {
   return id.length > 0 && id.length <= RUN_ID_MAX_LENGTH && !id.startsWith('.') && !id.includes('..') && !RUN_ID_FORBIDDEN.test(id);
+}
+
+/** Préfixe des ids d'entrées héritées du journal d'un fournisseur (`legacy:<at>|<routine>|<état>`). */
+export const LEGACY_ID_PREFIX = 'legacy:';
+const ID_CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+
+/**
+ * Forme acceptable d'un id d'entrée héritée : préfixe `legacy:`, 200 caractères au plus, ni caractère de contrôle ni
+ * `..` (mêmes règles que le pré-filtre du serveur). Sert à `--replay-of` ; la résolution reste celle du serveur.
+ */
+export function isLegacyIdShape(id: string): boolean {
+  return id.startsWith(LEGACY_ID_PREFIX) && id.length > LEGACY_ID_PREFIX.length && id.length <= RUN_ID_MAX_LENGTH
+    && !ID_CONTROL_CHARS.test(id) && !id.includes('..');
 }
 
 const pad = (value: number, length = 2) => String(value).padStart(length, '0');
@@ -137,11 +161,24 @@ export function writeJsonAtomic(file: string, data: unknown): void {
   writeTextAtomic(file, JSON.stringify(data, null, 2) + '\n');
 }
 
-/** Crée runs/<id>/ et son meta.json en EN_COURS. */
-export function createRun(action: Action, params: ParamValues, invocation: RunInvocation): RunMeta {
+/** Liens d'un nouveau run : relance (Rejouer) ou suite (Continuer), ADR-0012. */
+export interface RunLink {
+  replayOf?: string | null;
+  parentRunId?: string | null;
+  rootRunId?: string | null;
+}
+
+/**
+ * Crée runs/<id>/ et son meta.json en EN_COURS. Seul écrivain des champs de lien ; `resumeSessionId` vient de
+ * l'instantané (`resume`), jamais d'un argument séparé.
+ */
+export function createRun(action: Action, params: ParamValues, invocation: RunInvocation, link: RunLink = {}): RunMeta {
+  const resume = action.runner === 'claude' ? (action as ClaudeSnapshot).resume ?? null : null;
   mkdirSync(runsDir(), { recursive: true });
   for (let attempt = 1; ; attempt++) {
     const id = newRunId(action.id);
+    // Défense en profondeur : un id d'action venu d'un instantané (meta.json synchronisé) ne sort jamais de runs/.
+    if (!isRunIdShape(id) || !ID_PATTERN.test(action.id)) throw new Error(`id d’action invalide : ${JSON.stringify(action.id.slice(0, 80))}`);
     try {
       mkdirSync(runPath(id));
     } catch (error) {
@@ -154,7 +191,9 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       status: 'EN_COURS', cause: null,
       createdAt: new Date().toISOString(), startedAt: null, queuedAt: null, host: hostname(),
       endedAt: null, durationMs: null, exitCode: null,
-      pid: null, childPid: null, costUsd: null, sessionId: null, parentRunId: null,
+      pid: null, childPid: null, costUsd: null, reportedCostUsd: null, sessionId: null,
+      parentRunId: link.parentRunId ?? null, rootRunId: link.rootRunId ?? null, resumeSessionId: resume,
+      replayOf: link.replayOf ?? null,
       permissionDenials: null, outputs: null,
     };
     writeJsonAtomic(runPath(id, 'meta.json'), meta);
@@ -208,8 +247,12 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     pid: finite(raw.pid),
     childPid: finite(raw.childPid),
     costUsd: finite(raw.costUsd),
+    reportedCostUsd: finite(raw.reportedCostUsd),
     sessionId: text(raw.sessionId),
     parentRunId: text(raw.parentRunId),
+    rootRunId: text(raw.rootRunId),
+    resumeSessionId: text(raw.resumeSessionId),
+    replayOf: text(raw.replayOf),
     permissionDenials: Array.isArray(raw.permissionDenials) ? raw.permissionDenials : null,
     outputs: Array.isArray(raw.outputs) ? raw.outputs.filter((item): item is string => typeof item === 'string') : null,
   };
@@ -269,7 +312,7 @@ export function finishRun(
   id: string,
   result: { status: RunStatus; cause: string | null; exitCode?: number | null },
   body: string,
-  extra: Partial<Pick<RunMeta, 'costUsd' | 'sessionId' | 'permissionDenials' | 'outputs'>> = {},
+  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'sessionId' | 'permissionDenials' | 'outputs'>> = {},
   options: { runnerLaunched?: boolean } = {},
 ): RunMeta {
   const current = { ...completeMeta(readMeta(id)), ...extra };

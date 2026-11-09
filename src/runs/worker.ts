@@ -4,7 +4,7 @@
 // Stop : stop.request est lu avant le pid, à chaque tour d'attente, juste après la prise de place, puis surveillé
 // pendant le runner ; le worker tue l'arbre (jamais après `exit`) et écrit lui-même ARRETE.
 
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { runClaude } from '../runners/claude.ts';
@@ -16,15 +16,17 @@ import type { KilledBy } from '../runners/process.ts';
 import { runScript } from '../runners/script.ts';
 import type { ScriptResult } from '../runners/script.ts';
 import type { Action } from '../registry/schema.ts';
+import { differentialCost, referenceCost } from './continue.ts';
 import { LockTimeoutError, withQueueLock } from './lock.ts';
 import {
   canStart, judgeUnreadable, maxRuns, queueMaxWaitMs, queuePollMs, scanRecentRuns, stopPollMs, UNREADABLE_TURNS_AS_OCCUPIED,
 } from './queue.ts';
 import { formatDuration } from './report.ts';
+import { maskSecrets } from './secrets.ts';
 import { isFinal, parseStatusLine } from './status.ts';
 import type { RunStatus } from './status.ts';
 import {
-  appendTranscript, finishRun, isAlive, normalizeMeta, readMeta, readStopRequest, runPath, STOP_FILE, updateMetaUnlessFinal,
+  appendTranscript, finishRun, isAlive, isRunIdShape, normalizeMeta, readMeta, readStopRequest, runPath, STOP_FILE, updateMetaUnlessFinal,
 } from './store.ts';
 import type { RunMeta, StopRequest } from './store.ts';
 
@@ -320,9 +322,13 @@ export async function runWorker(id: string): Promise<void> {
         }
         const stop = readStopRequest(id);
         const outcome = claudeOutcome(run, action.timeoutMs, stop);
+        const reported = run.result?.total_cost_usd ?? null;
+        const cost = meta.parentRunId ? differentialCost(reported, parentReferenceCost(meta.parentRunId)) : { costUsd: reported, note: null };
+        if (cost.note) appendTranscript(id, { stream: 'system', line: cost.note });
         finishOwn(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs, stop), {
           ...outputs(action),
-          costUsd: run.result?.total_cost_usd ?? null,
+          costUsd: cost.costUsd,
+          reportedCostUsd: reported,
           ...(run.result?.session_id && { sessionId: run.result.session_id }),
           permissionDenials: run.result?.permission_denials ?? null,
         });
@@ -384,16 +390,48 @@ function scriptReport(result: ScriptResult, timeoutMs: number, stop: StopRequest
  * Le result fait foi ; le code de sortie n'est consulté qu'en son absence (ADR-0005, R13). Un claude arrêté n'a pas
  * de result : `stopped` est testé d'abord, jamais « sorti sans résultat ».
  */
-export function claudeOutcome(run: Pick<ClaudeRun, 'exitCode' | 'timedOut' | 'stopped' | 'unresponsive' | 'result'>, timeoutMs: number, stop: StopRequest | null = null): Outcome {
+export function claudeOutcome(run: Pick<ClaudeRun, 'exitCode' | 'timedOut' | 'stopped' | 'unresponsive' | 'result'> & Partial<Pick<ClaudeRun, 'stderrTail'>>, timeoutMs: number, stop: StopRequest | null = null): Outcome {
   if (run.stopped) return { status: 'ARRETE', cause: stopCause(stop ?? unknownRequest(), run.unresponsive) };
   if (run.timedOut) return timeoutOutcome(timeoutMs, run.unresponsive);
   const { result } = run;
-  if (!result) return lateStop({ status: 'ECHEC', cause: `claude sorti en code ${run.exitCode ?? 'inconnu'} sans résultat` }, stop);
+  if (!result) return lateStop({ status: 'ECHEC', cause: stderrCause(run.exitCode, run.stderrTail ?? []) }, stop);
   if (result.is_error || (result.subtype && result.subtype !== 'success')) {
+    // Reprise impossible (relevé du 9 novembre 2026) : result `error_during_execution`, `errors` porte le motif.
+    const errors = Array.isArray(result.errors) ? result.errors.filter((item): item is string => typeof item === 'string') : [];
+    if (errors.some((line) => SESSION_NOT_FOUND.test(line))) return lateStop({ status: 'ECHEC', cause: 'session introuvable' }, stop);
     return lateStop({ status: 'ECHEC', cause: result.subtype ?? 'erreur signalée par claude' }, stop);
   }
   const declared = parseStatusLine((result.result ?? '').split(/\r?\n/), 1);
   return lateStop(declared ?? { status: 'INCONNU', cause: 'ligne STATUT absente en tête du message final' }, stop);
+}
+
+/** Motif d'une reprise impossible : session absente de ce PC (expirée, supprimée). */
+const SESSION_NOT_FOUND = /No conversation found with session ID/i;
+const CAUSE_MAX = 200;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
+
+/**
+ * Cause d'un claude sorti sans result : motif connu d'abord (« session introuvable »), sinon la dernière ligne non
+ * vide de stderr, sans caractère de contrôle, secrets masqués, 200 caractères au plus ; sans stderr, la cause générique.
+ */
+export function stderrCause(exitCode: number | null, tail: readonly string[]): string {
+  const code = exitCode ?? 'inconnu';
+  if (tail.some((line) => SESSION_NOT_FOUND.test(line))) return 'session introuvable';
+  const last = [...tail].reverse().map((line) => line.replace(CONTROL_CHARS, ' ').trim()).find((line) => line !== '');
+  if (!last) return `claude sorti en code ${code} sans résultat`;
+  const masked = maskSecrets(last, CAUSE_MAX);
+  return `claude sorti en code ${code} : ${masked.length > CAUSE_MAX ? `${masked.slice(0, CAUSE_MAX - 1)}…` : masked}`;
+}
+
+/** Coût de référence du parent d'une suite, relu dans son meta.json ; illisible ou absent → inconnu (null). */
+function parentReferenceCost(parentRunId: string): number | null {
+  if (!isRunIdShape(parentRunId)) return null;
+  try {
+    const parent = normalizeMeta(JSON.parse(readFileSync(runPath(parentRunId, 'meta.json'), 'utf8').replace(/^\uFEFF/, '')));
+    return parent ? referenceCost(parent) : null;
+  } catch {
+    return null;
+  }
 }
 
 function claudeReport(run: ClaudeRun, timeoutMs: number, stop: StopRequest | null): string {

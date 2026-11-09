@@ -9,6 +9,7 @@ import './live.css';
 import './triggers.css';
 import './launch.css';
 import './palette.css';
+import './chain.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('élément #root introuvable');

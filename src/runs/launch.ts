@@ -9,10 +9,10 @@ import type { Action } from '../registry/schema.ts';
 import { LOCK_WAIT_MS, LockTimeoutError, withQueueLock } from './lock.ts';
 import type { ParamValues } from './params.ts';
 import { snapshotAction } from './params.ts';
-import { canStart, duplicateKey, findDuplicate, queuePosition, scanRecentRuns } from './queue.ts';
+import { canStart, findDuplicate, linkDuplicateKey, queuePosition, scanRecentRuns } from './queue.ts';
 import { EXIT_DUPLICATE, exitCodeFor, isFinal } from './status.ts';
 import { AGENTICOS_ROOT, createRun, finishRun, isAlive, markOrphan, runPath } from './store.ts';
-import type { RunInvocation, RunMeta } from './store.ts';
+import type { RunInvocation, RunLink, RunMeta } from './store.ts';
 
 const CLI_PATH = path.join(AGENTICOS_ROOT, 'src', 'cli.ts');
 const POLL_MS = 500;
@@ -63,14 +63,15 @@ type Admission = { created: RunMeta; position: number | null } | { duplicateOf: 
  * markOrphan, pour qu'un run au worker mort ne bloque pas un relancement. La position « En file » est une prévision
  * calculée en traitant le nouveau run comme s'il avait déjà son worker.
  */
-function admit(snapshot: Action, params: ParamValues, invocation: RunInvocation): Admission {
+function admit(snapshot: Action, params: ParamValues, invocation: RunInvocation, link: RunLink): Admission {
   const now = Date.now();
   const host = hostname();
   const { metas, unreadable } = scanRecentRuns(now);
   if (unreadable.busy > 0) {
     console.error(`Avertissement : ${unreadable.busy} run(s) récent(s) illisible(s) pour l'instant ; l'anti-doublon ne les voit pas.`);
   }
-  const key = duplicateKey(snapshot, params, { cwd: invocation.cwd });
+  // Même définition que pour les runs existants : la clé se déduit du meta à venir (suite : continue:<parent>).
+  const key = linkDuplicateKey({ actionId: snapshot.id, params, parentRunId: link.parentRunId ?? null, action: snapshot, invocation });
   let candidates = metas;
   for (;;) {
     const duplicate = findDuplicate(candidates, key, { host });
@@ -78,7 +79,7 @@ function admit(snapshot: Action, params: ParamValues, invocation: RunInvocation)
     if (!isFinal(markOrphan(duplicate.id).status)) return { duplicateOf: duplicate.id };
     candidates = candidates.filter((meta) => meta.id !== duplicate.id);
   }
-  const created = createRun(snapshot, params, invocation);
+  const created = createRun(snapshot, params, invocation, link);
   const ctx = { now, isAlive, host };
   // Le CLI est vivant : son pid tient lieu de celui du worker qu'il va lancer.
   const self = { ...created, pid: process.pid };
@@ -86,23 +87,32 @@ function admit(snapshot: Action, params: ParamValues, invocation: RunInvocation)
   return { created, position };
 }
 
+/**
+ * Lance un run. `link` porte les champs de lien (Rejouer, Continuer), transmis à createRun. `prebuilt` : `action` est
+ * déjà l'instantané à exécuter (suite construite par buildContinuation) ; il n'est pas repassé par snapshotAction,
+ * qui relirait la consigne du registre et la substituerait.
+ */
 export async function launchRun(
   action: Action,
   params: ParamValues,
   invocation: RunInvocation,
-  options: { lockWaitMs?: number } = {},
+  options: { lockWaitMs?: number; link?: RunLink; prebuilt?: boolean } = {},
 ): Promise<number> {
+  const link = options.link ?? {};
   let snapshot: Action;
-  try {
-    snapshot = snapshotAction(action, params);
-  } catch (error) {
-    // Consigne devenue illisible depuis le chargement du registre : aucun run créé (code 2, ADR-0009).
-    console.error(`Consigne illisible pour ${action.id} : ${(error as Error).message}`);
-    return 2;
+  if (options.prebuilt) snapshot = action;
+  else {
+    try {
+      snapshot = snapshotAction(action, params);
+    } catch (error) {
+      // Consigne devenue illisible depuis le chargement du registre : aucun run créé (code 2, ADR-0009).
+      console.error(`Consigne illisible pour ${action.id} : ${(error as Error).message}`);
+      return 2;
+    }
   }
   let admission: Admission;
   try {
-    admission = await withQueueLock(() => admit(snapshot, params, invocation), { waitMs: options.lockWaitMs ?? LOCK_WAIT_MS });
+    admission = await withQueueLock(() => admit(snapshot, params, invocation, link), { waitMs: options.lockWaitMs ?? LOCK_WAIT_MS });
   } catch (error) {
     if (!(error instanceof LockTimeoutError)) throw error;
     // Aucun run créé, aucun id sur stdout : le serveur traduit en 503.
@@ -112,7 +122,9 @@ export async function launchRun(
   if ('duplicateOf' in admission) {
     console.log(`Doublon ${admission.duplicateOf}`);
     console.error(
-      `Doublon : ${action.id} tourne déjà avec les mêmes paramètres (run ${admission.duplicateOf}) ; aucun run créé.`,
+      link.parentRunId
+        ? `Doublon : une suite de ${link.parentRunId} tourne déjà (run ${admission.duplicateOf}) ; aucun run créé.`
+        : `Doublon : ${action.id} tourne déjà avec les mêmes paramètres (run ${admission.duplicateOf}) ; aucun run créé.`,
     );
     return EXIT_DUPLICATE;
   }

@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 // Point d'entrée du CLI agenticos.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { hostname } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadRegistry } from './registry/load.ts';
-import type { RegistryIssue } from './registry/schema.ts';
+import type { ClaudeAction, RegistryIssue } from './registry/schema.ts';
+import { buildContinuation, checkContinuable, claudeConfigDir, decodePrompt, MAX_CONTINUE_PROMPT_BYTES } from './runs/continue.ts';
 import { launchRun } from './runs/launch.ts';
 import { resolveParams } from './runs/params.ts';
 import type { ParamValues } from './runs/params.ts';
+import { readPositiveInt } from './runs/queue.ts';
 import { isFinal } from './runs/status.ts';
-import { isForeignHost, isRunIdShape, markOrphan, requestStop, runPath } from './runs/store.ts';
+import { isForeignHost, isLegacyIdShape, isRunIdShape, markOrphan, requestStop, runPath } from './runs/store.ts';
 import { runWorker } from './runs/worker.ts';
 import { DEFAULT_PORT, ServeError, startServer, untilSignal } from './server/serve.ts';
 
@@ -26,6 +29,15 @@ Commandes :
               (ou file d'attente occupée), 2 erreur d'usage, 3 verdict non OK,
               4 doublon (même action, mêmes paramètres déjà en cours : aucun run créé)
               --detach             rend la main dès le run lancé (0, même en file)
+              --registry <fichier> autre registre
+              --replay-of <id>     relance d'un run (Rejouer) : le lien est noté
+  continue <id>
+              Continue un run claude fini : reprend sa session (--resume
+              --fork-session) avec une nouvelle consigne, sans aucun droit en
+              plus. Consigne par --prompt-file ou l'entrée standard (64 Ko).
+              Codes comme run ; 2 si le run ne peut pas être continué.
+              --prompt-file <chemin> fichier de la consigne
+              --detach             rend la main dès la suite lancée
               --registry <fichier> autre registre
   show <id>   Affiche l'état et le compte rendu d'un run
   stop <id>   Demande l'arrêt d'un run (en cours ou en file) ; son worker tue le
@@ -82,11 +94,15 @@ function commandActions(args: string[]): number {
 
 class UsageError extends Error {}
 
-/** `run` accepte des paramètres libres : --nom valeur ou --nom=valeur. */
-function parseRunArgs(args: string[]): { actionId: string; params: ParamValues; detached: boolean; registry?: string } {
+/**
+ * `run` accepte des paramètres libres : --nom valeur ou --nom=valeur. `--replay-of <id>` (Rejouer, ADR-0012) a sa
+ * branche ; `--continue-of` est réservé (la suite passe par `agenticos continue`).
+ */
+function parseRunArgs(args: string[]): { actionId: string; params: ParamValues; detached: boolean; registry?: string; replayOf?: string } {
   let actionId: string | undefined;
   let detached = false;
   let registry: string | undefined;
+  let replayOf: string | undefined;
   const params: ParamValues = {};
   for (let index = 0; index < args.length; index++) {
     const token = args[index];
@@ -103,15 +119,20 @@ function parseRunArgs(args: string[]): { actionId: string; params: ParamValues; 
     const value = inline ?? args[++index];
     if (value === undefined || (inline === undefined && value.startsWith('--'))) throw new UsageError(`valeur manquante pour --${name}`);
     if (name === 'registry') registry = value;
-    else if (name in params) throw new UsageError(`--${name} donné deux fois`);
+    else if (name === 'replay-of') {
+      if (replayOf !== undefined) throw new UsageError('--replay-of donné deux fois');
+      if (!isRunIdShape(value) && !isLegacyIdShape(value)) throw new UsageError(`--replay-of : id de run invalide`);
+      replayOf = value;
+    } else if (name === 'continue-of') throw new UsageError('--continue-of est réservé : agenticos continue <id>');
+    else if (Object.hasOwn(params, name)) throw new UsageError(`--${name} donné deux fois`);
     else params[name] = value;
   }
   if (actionId === undefined) throw new UsageError('action manquante : agenticos run <action>');
-  return { actionId, params, detached, ...(registry !== undefined && { registry }) };
+  return { actionId, params, detached, ...(registry !== undefined && { registry }), ...(replayOf !== undefined && { replayOf }) };
 }
 
 async function commandRun(args: string[], argv: string[]): Promise<number> {
-  const { actionId, params, detached, registry: registryFile } = parseRunArgs(args);
+  const { actionId, params, detached, registry: registryFile, replayOf } = parseRunArgs(args);
   const registry = loadRegistry(registryFile ? path.resolve(registryFile) : DEFAULT_REGISTRY);
   const action = registry.actions.find((candidate) => candidate.id === actionId);
   if (!action) {
@@ -127,7 +148,104 @@ async function commandRun(args: string[], argv: string[]): Promise<number> {
     console.error(resolved.error);
     return 2;
   }
-  return launchRun(action, resolved.values, { argv, cwd: process.cwd(), detached });
+  return launchRun(action, resolved.values, { argv, cwd: process.cwd(), detached }, { link: { replayOf: replayOf ?? null } });
+}
+
+/** Délai de lecture de la consigne sur l'entrée standard (`AGENTICOS_STDIN_TIMEOUT_MS`, défaut 10 s). */
+const DEFAULT_STDIN_TIMEOUT_MS = 10_000;
+
+/**
+ * Octets de la consigne : `--prompt-file` (fichier ordinaire de 64 Ko au plus, stdin alors non lu), sinon l'entrée
+ * standard quand ce n'est pas un terminal, lue jusqu'à EOF (arrêt au-delà de 64 Ko + 1 octet) en 10 s au plus.
+ */
+async function readPromptBytes(promptFile: string | undefined): Promise<{ bytes: Uint8Array } | { error: string }> {
+  if (promptFile !== undefined) {
+    const file = path.resolve(promptFile);
+    let stats;
+    try {
+      stats = statSync(file);
+    } catch {
+      return { error: `--prompt-file introuvable : ${file}` };
+    }
+    if (!stats.isFile()) return { error: `--prompt-file n’est pas un fichier ordinaire : ${file}` };
+    if (stats.size > MAX_CONTINUE_PROMPT_BYTES) return { error: 'consigne trop longue (64 Ko au plus)' };
+    return { bytes: readFileSync(file) };
+  }
+  if (process.stdin.isTTY) return { error: 'consigne absente : --prompt-file <chemin>, ou consigne sur l’entrée standard' };
+  const timeoutMs = readPositiveInt('AGENTICOS_STDIN_TIMEOUT_MS', DEFAULT_STDIN_TIMEOUT_MS);
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    const done = (result: { bytes: Uint8Array } | { error: string }) => {
+      clearTimeout(timer);
+      process.stdin.removeAllListeners('data');
+      process.stdin.removeAllListeners('end');
+      process.stdin.removeAllListeners('error');
+      process.stdin.pause();
+      process.stdin.unref?.();
+      resolve(result);
+    };
+    const timer = setTimeout(() => done({ error: `consigne non reçue : entrée standard restée ouverte ${Math.round(timeoutMs / 1000)} s` }), timeoutMs);
+    process.stdin.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_CONTINUE_PROMPT_BYTES) {
+        done({ error: 'consigne trop longue (64 Ko au plus)' });
+        return;
+      }
+      chunks.push(chunk);
+    });
+    process.stdin.once('end', () => done({ bytes: Buffer.concat(chunks) }));
+    process.stdin.once('error', (error) => done({ error: `entrée standard illisible : ${error.message}` }));
+  });
+}
+
+/**
+ * `agenticos continue <id>` (ADR-0012) : reprend la session claude d'un run fini par `--resume --fork-session`, avec
+ * une consigne lue sur `--prompt-file` ou l'entrée standard. Ordre : forme de l'id, existence, markOrphan, consigne,
+ * registre, préconditions, instantané, lancement par la file. Toute précondition non remplie → code 2, aucun run.
+ */
+async function commandContinue(args: string[], argv: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    strict: true,
+    options: {
+      detach: { type: 'boolean', default: false },
+      'prompt-file': { type: 'string' },
+      registry: { type: 'string' },
+    },
+  });
+  const [id, ...extra] = positionals;
+  if (!id) throw new UsageError('id manquant : agenticos continue <id>');
+  if (extra.length > 0) throw new UsageError(`argument en trop : ${extra[0]}`);
+  const refuse = (reason: string) => {
+    console.error(`Continuer impossible : ${reason}`);
+    return 2;
+  };
+  if (isLegacyIdShape(id)) return refuse('entrée héritée : aucune session');
+  if (!isRunIdShape(id)) return refuse(`id de run invalide : ${JSON.stringify(id.length > 80 ? `${id.slice(0, 80)}…` : id)}`);
+  if (!existsSync(runPath(id, 'meta.json'))) return refuse(`run introuvable : ${runPath(id)}`);
+  let parent;
+  try {
+    parent = markOrphan(id);
+  } catch (error) {
+    return refuse(`run illisible : ${(error as Error).message}`);
+  }
+
+  const read = await readPromptBytes(values['prompt-file']);
+  if ('error' in read) return refuse(read.error);
+  const decoded = decodePrompt(read.bytes);
+  if ('error' in decoded) return refuse(decoded.error);
+
+  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : DEFAULT_REGISTRY);
+  const verdict = checkContinuable(parent, { actions: registry.actions, host: hostname(), configDir: claudeConfigDir() });
+  if (!verdict.ok) return refuse(verdict.reason);
+  const declared = registry.actions.find((action) => action.id === parent.actionId) as ClaudeAction;
+  const snapshot = buildContinuation(parent, decoded.prompt, declared);
+  return launchRun(snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach }, {
+    prebuilt: true,
+    link: { parentRunId: parent.id, rootRunId: parent.rootRunId ?? parent.id },
+  });
 }
 
 function commandShow(args: string[]): number {
@@ -217,6 +335,8 @@ async function main(argv: string[]): Promise<number> {
         return commandActions(rest);
       case 'run':
         return await commandRun(rest, argv);
+      case 'continue':
+        return await commandContinue(rest, argv);
       case 'show':
         return commandShow(rest);
       case 'stop':

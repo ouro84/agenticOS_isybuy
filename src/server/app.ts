@@ -2,6 +2,7 @@
 // Un id n'est jamais transformé en chemin : il se résout dans l'index ou dans la table des entrées héritées.
 
 import { createReadStream, readFileSync, realpathSync, statSync } from 'node:fs';
+import { hostname } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -13,7 +14,9 @@ import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import { dedupe, legacyReport, loadJournal } from '../providers/agentpo-journal.ts';
 import type { LegacyEntry, LegacyJournalConfig } from '../providers/agentpo-journal.ts';
+import { CLI_FLAG_NAMES } from '../registry/schema.ts';
 import type { Registry } from '../registry/schema.ts';
+import { checkContinuable, claudeConfigDir, MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
 import { resolveParams } from '../runs/params.ts';
 import type { ParamValues } from '../runs/params.ts';
 import { isFinal } from '../runs/status.ts';
@@ -23,15 +26,15 @@ import { MAX_WATCH } from './events.ts';
 import { createGuard } from './guard.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
 import { cliArgs, commandLineLength, MAX_COMMAND_LINE } from './launcher.ts';
-import type { Launcher } from './launcher.ts';
+import type { LaunchRequest, Launcher, RunLaunchRequest } from './launcher.ts';
 import type { MarkResult, MarksStore } from './marks.ts';
 import { parseRunQuery } from './search.ts';
 import type { SearchCandidate, SearchIndex } from './search.ts';
 import { projectLine } from './steps.ts';
 import type { Step } from './steps.ts';
 import { readNewLines } from './tail.ts';
-import { actionSummary, buildInbox, byStartDesc, legacySummary, runDetail, runSummary } from './view.ts';
-import type { RunSummary } from './view.ts';
+import { actionSummary, buildInbox, byStartDesc, chainRef, EMPTY_CHAIN, legacySummary, runDetail, runSummary } from './view.ts';
+import type { ChainRef, ChainView, ContinuableView, RunSummary } from './view.ts';
 
 /** CSP des pages HTML (AC-9) : aucune ressource hors origine, ce qui ferme l'exfiltration par image d'un CR. */
 export const CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
@@ -59,8 +62,11 @@ const MAX_LAUNCH_BODY = 64 * 1024;
 const MAX_IN_FLIGHT = 4;
 const INGEST_WAIT_MS = 2_000;
 const INGEST_RETRY_MS = 100;
-/** Noms jamais transmis au CLI, même déclarés : flags qu'il consomme lui-même, et clés de prototype. */
-const RESERVED_PARAMS = new Set(['registry', 'detach']);
+/** Noms jamais transmis au CLI, même déclarés : flags qu'il consomme lui-même (CLI_FLAG_NAMES), et clés de prototype. */
+const RESERVED_PARAMS = new Set<string>(CLI_FLAG_NAMES);
+/** Continuer (ADR-0012) : consigne de 64 Ko UTF-8 au plus ; corps porté à 192 Ko pour qu'elle passe échappée en JSON. */
+const MAX_CONTINUE_BODY = 192 * 1024;
+const CONTINUE_FIELDS = new Set(['prompt']);
 const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const LAUNCH_FIELDS = new Set(['actionId', 'params']);
 
@@ -94,8 +100,29 @@ function parseLaunchBody(body: unknown): { ok: true; actionId: string; params: [
   return { ok: true, actionId, params: entries as [string, string][] };
 }
 
-/** `ingest` est facultatif : sans lui, le run lancé n'apparaît qu'au passage du watcher ou du tick. */
-export type IndexReader = Pick<RunIndex, 'list' | 'get' | 'report' | 'errors' | 'epoch' | 'startedAt'> & Partial<Pick<RunIndex, 'ingest'>>;
+/**
+ * Corps de POST /api/runs/:id/continue : objet `{ prompt }` seul, consigne chaîne non vide hors espaces, sans NUL, bien
+ * formée en UTF-16, 64 Ko UTF-8 au plus (413 au-delà). La consigne n'est ni substituée ni journalisée.
+ */
+function parseContinueBody(body: unknown): { ok: true; prompt: string } | { ok: false; status: 400 | 413; error: string } {
+  if (!isPlainObject(body)) return { ok: false, status: 400, error: 'le corps doit être un objet JSON { prompt }' };
+  const extra = Object.keys(body).filter((key) => !CONTINUE_FIELDS.has(key));
+  if (extra.length > 0) return { ok: false, status: 400, error: `champ inattendu : ${extra.slice(0, 5).map((key) => (key.length > 64 ? `${key.slice(0, 64)}…` : key)).join(', ')}` };
+  const { prompt } = body;
+  if (typeof prompt !== 'string') return { ok: false, status: 400, error: 'prompt doit être une chaîne' };
+  if (prompt.trim() === '') return { ok: false, status: 400, error: 'consigne vide' };
+  if (prompt.includes('\u0000')) return { ok: false, status: 400, error: 'consigne : caractère NUL refusé' };
+  if (!prompt.isWellFormed()) return { ok: false, status: 400, error: 'consigne : chaîne UTF-16 mal formée' };
+  if (Buffer.byteLength(prompt, 'utf8') > MAX_CONTINUE_PROMPT_BYTES) return { ok: false, status: 413, error: 'consigne trop longue (64 Ko au plus)' };
+  return { ok: true, prompt };
+}
+
+/**
+ * `ingest` est facultatif : sans lui, le run lancé n'apparaît qu'au passage du watcher ou du tick. Les liens de chaîne
+ * (`childrenOf`, `replaysOf`, `rootOf`) aussi : sans eux, le détail n'affiche aucune suite.
+ */
+export type IndexReader = Pick<RunIndex, 'list' | 'get' | 'report' | 'errors' | 'epoch' | 'startedAt'>
+  & Partial<Pick<RunIndex, 'ingest' | 'childrenOf' | 'replaysOf' | 'rootOf'>>;
 
 export interface JournalSource {
   config: LegacyJournalConfig;
@@ -378,6 +405,85 @@ export function createApp(options: AppOptions): Hono {
     }
   };
 
+  /** Type MIME JSON seul (paramètres après `;` ignorés) : `application/jsonp` ou `application/json-seq` ne passent pas. */
+  const requireJson = async (c: Context, next: () => Promise<void>) => {
+    const type = (c.req.header('content-type') ?? '').split(';', 1)[0]!.trim().toLowerCase();
+    if (type !== 'application/json') return c.json({ error: 'corps attendu en application/json' }, 415);
+    await next();
+  };
+
+  type Prepared = { ok: true; request: RunLaunchRequest } | { ok: false; status: 400 | 404 | 413 | 422 | 503; error: string };
+
+  /**
+   * Validation partagée par POST /api/runs et Rejouer, avant tout spawn : action du registre du serveur, cloud-trigger
+   * refusé, noms réservés (CLI_FLAG_NAMES) et clés de prototype, paramètres déclarés, même résolution que le CLI,
+   * longueur de la ligne de commande Windows. Le registre transmis au CLI est toujours celui du serveur.
+   */
+  const prepareLaunch = (actionId: string, entries: [string, string][], replayOf?: string): Prepared => {
+    // L'action se résout dans le registre du serveur ; un 404 n'est jamais déduit du texte du CLI.
+    const action = (options.registry?.actions ?? []).find((candidate) => candidate.id === actionId);
+    if (!action) return { ok: false, status: 404, error: 'action inconnue' };
+    if (action.runner === 'cloud-trigger') return { ok: false, status: 422, error: 'cette action se lit, elle ne se lance pas' };
+
+    const declared = new Map(action.params.map((param) => [param.name, param]));
+    const names = entries.map(([name]) => name);
+    const reserved = names.filter((name) => RESERVED_PARAMS.has(name) || PROTOTYPE_KEYS.has(name));
+    if (reserved.length > 0) return { ok: false, status: 400, error: `nom réservé par le CLI : ${quoteNames(reserved)}` };
+    const unknown = names.filter((name) => !declared.has(name));
+    if (unknown.length > 0) {
+      const expected = action.params.map((param) => `--${param.name}`).join(', ') || 'aucun';
+      return { ok: false, status: 400, error: `paramètre inconnu pour ${action.id} : ${quoteNames(unknown)} (attendus : ${expected})` };
+    }
+
+    // Objet sans prototype : seuls les noms déclarés y figurent, aucun ne peut toucher Object.prototype.
+    const params: ParamValues = Object.assign(Object.create(null) as ParamValues, Object.fromEntries(entries));
+    // Même résolution que le CLI, qui tourne avec cwd = racine d'AgenticOS : un paramètre refusé l'est avant tout
+    // spawn (400). Le CLI résout lui-même les valeurs transmises.
+    const resolved = resolveParams(action, params, AGENTICOS_ROOT);
+    if ('error' in resolved) return { ok: false, status: 400, error: resolved.error };
+
+    if (!options.launch || !options.registryFile) return { ok: false, status: 503, error: 'lancement indisponible sur ce serveur' };
+    const request: RunLaunchRequest = {
+      actionId: action.id, params: { ...params }, registryFile: options.registryFile, ...(replayOf !== undefined && { replayOf }),
+    };
+    if (commandLineLength([process.execPath, ...cliArgs(request)]) > MAX_COMMAND_LINE) {
+      return { ok: false, status: 413, error: 'paramètres trop longs pour la ligne de commande Windows (30 000 caractères au plus)' };
+    }
+    return { ok: true, request };
+  };
+
+  /**
+   * Lancement par le CLI (ADR-0002) : plafond de 4 lancements en vol (429), sortie du CLI traduite en réponse, run
+   * attendu dans l'index avant le 202. Le serveur n'écrit rien dans runs/.
+   */
+  const executeLaunch = async (c: Context, request: LaunchRequest) => {
+    if (!options.launch) return c.json({ error: 'lancement indisponible sur ce serveur' }, 503);
+    if (inFlight >= MAX_IN_FLIGHT) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
+    // Compté avant le spawn, décompté après l'ingestion du run ou l'échec.
+    inFlight++;
+    try {
+      const result = await options.launch(request);
+      if (!result.ok) {
+        // Run créé puis passé en ECHEC, ou run existant d'un doublon : qu'il se voie tout de suite.
+        if (result.runId) index.ingest?.(result.runId);
+        return c.json({
+          error: result.error,
+          ...(result.runId !== undefined && { runId: result.runId }),
+          ...(result.reason !== undefined && { reason: result.reason }),
+        }, result.status);
+      }
+      if (!(await waitIndexed(result.id))) {
+        launchErrors.set(`launch:${result.id}`, {
+          message: `run lancé mais absent de l'index après ${INGEST_WAIT_MS / 1000} s (dossier des runs du CLI différent ?)`,
+          at: new Date().toISOString(),
+        });
+      }
+      return c.json({ id: result.id }, 202);
+    } finally {
+      inFlight--;
+    }
+  };
+
   /**
    * Lancement d'une action (03-01) : validation complète avant tout spawn, puis `agenticos run … --detach` par le
    * CLI (ADR-0002) ; le serveur n'écrit rien dans runs/. L'anti-doublon est celui du CLI, sous le verrou de la file
@@ -385,12 +491,7 @@ export function createApp(options: AppOptions): Hono {
    */
   app.post(
     '/api/runs',
-    async (c, next) => {
-      // Type MIME seul (paramètres après `;` ignorés) : `application/jsonp` ou `application/json-seq` ne passent pas.
-      const type = (c.req.header('content-type') ?? '').split(';', 1)[0]!.trim().toLowerCase();
-      if (type !== 'application/json') return c.json({ error: 'corps attendu en application/json' }, 415);
-      await next();
-    },
+    requireJson,
     bodyLimit({ maxSize: MAX_LAUNCH_BODY, onError: (c) => c.json({ error: 'corps trop long (64 Ko au plus)' }, 413) }),
     async (c) => {
       let body: unknown;
@@ -401,56 +502,108 @@ export function createApp(options: AppOptions): Hono {
       }
       const parsed = parseLaunchBody(body);
       if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+      const prepared = prepareLaunch(parsed.actionId, parsed.params);
+      if (!prepared.ok) return c.json({ error: prepared.error }, prepared.status);
+      return executeLaunch(c, prepared.request);
+    },
+  );
 
-      // L'action se résout dans le registre du serveur ; un 404 n'est jamais déduit du texte du CLI.
-      const action = (options.registry?.actions ?? []).find((candidate) => candidate.id === parsed.actionId);
-      if (!action) return c.json({ error: 'action inconnue' }, 404);
-      if (action.runner === 'cloud-trigger') return c.json({ error: 'cette action se lit, elle ne se lance pas' }, 422);
+  /** Continuer est-il possible pour ce meta ? Même fonction que le CLI, registre et machine du serveur. */
+  const continuability = (meta: IndexedRun['meta']): ContinuableView =>
+    checkContinuable(meta, { actions: options.registry?.actions ?? [], host: hostname(), configDir: claudeConfigDir() });
 
-      const declared = new Map(action.params.map((param) => [param.name, param]));
-      const names = parsed.params.map(([name]) => name);
-      const reserved = names.filter((name) => RESERVED_PARAMS.has(name) || PROTOTYPE_KEYS.has(name));
-      if (reserved.length > 0) return c.json({ error: `nom réservé par le CLI : ${quoteNames(reserved)}` }, 400);
-      const unknown = names.filter((name) => !declared.has(name));
-      if (unknown.length > 0) {
-        const expected = action.params.map((param) => `--${param.name}`).join(', ') || 'aucun';
-        return c.json({ error: `paramètre inconnu pour ${action.id} : ${quoteNames(unknown)} (attendus : ${expected})` }, 400);
+  /** Run de l'index relu par markOrphan (worker mort → ECHEC) avant toute décision ; null si son meta.json a disparu. */
+  const settled = (entry: IndexedRun): IndexedRun['meta'] | null | Error => {
+    try {
+      return markOrphan(entry.folder);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      return error as Error;
+    }
+  };
+
+  /**
+   * Rejouer (ADR-0012) : relance l'action du registre actuel avec les valeurs du run (`meta.params`) par le chemin
+   * habituel (`agenticos run … --replay-of <id> --detach`). Une entrée héritée se rejoue sans paramètre si son action
+   * est déclarée. Refus sans spawn : run non final (409), action retirée (409), routine en cours dans le journal du
+   * fournisseur, que le CLI ne voit pas (409), cloud-trigger (422). Corps ignoré.
+   */
+  app.post('/api/runs/:id/replay', async (c) => {
+    const id = c.req.param('id') ?? '';
+    const notFound = () => c.json({ error: 'run introuvable' }, 404);
+    if (!acceptableId(id)) return notFound();
+    const { visibleLegacy } = merged();
+    let actionId: string;
+    let entries: [string, string][] = [];
+    if (id.startsWith(LEGACY_PREFIX)) {
+      const entry = visibleLegacy.find((candidate) => candidate.id === id);
+      if (!entry) return notFound();
+      if (!isFinal(entry.status)) return c.json({ error: 'run en cours' }, 409);
+      if (!entry.actionKnown) return c.json({ error: 'action retirée du registre' }, 409);
+      actionId = entry.actionId;
+    } else {
+      if (!isRunIdShape(id)) return notFound();
+      const entry = index.get(id);
+      if (!entry) return notFound();
+      const meta = settled(entry);
+      if (meta === null) return notFound();
+      if (meta instanceof Error) return c.json({ error: `run illisible : ${messageOf(meta)}` }, 503);
+      if (!isFinal(meta.status)) return c.json({ error: 'run en cours' }, 409);
+      actionId = meta.actionId;
+      entries = Object.entries(meta.params);
+    }
+    const action = (options.registry?.actions ?? []).find((candidate) => candidate.id === actionId);
+    if (!action) return c.json({ error: 'action retirée du registre' }, 409);
+    if (action.runner === 'cloud-trigger') return c.json({ error: 'cette action se lit, elle ne se lance pas' }, 422);
+    if (visibleLegacy.some((entry) => entry.actionKnown && entry.actionId === actionId && !isFinal(entry.status))) {
+      return c.json({ error: 'routine en cours dans le journal du fournisseur' }, 409);
+    }
+    const prepared = prepareLaunch(actionId, entries, id);
+    if (!prepared.ok) return c.json({ error: prepared.error }, prepared.status);
+    return executeLaunch(c, prepared.request);
+  });
+
+  /**
+   * Continuer (ADR-0012) : `agenticos continue <id> --detach --registry <registre du serveur>`, consigne sur l'entrée
+   * standard du CLI, jamais en argument ni dans le journal. Précondition non remplie → 409 { error, code, reason }
+   * (refus rapide ; le CLI fait foi et son code 2 devient aussi 409).
+   */
+  app.post(
+    '/api/runs/:id/continue',
+    requireJson,
+    bodyLimit({ maxSize: MAX_CONTINUE_BODY, onError: (c) => c.json({ error: 'corps trop long (192 Ko au plus)' }, 413) }),
+    async (c) => {
+      const id = c.req.param('id') ?? '';
+      const notFound = () => c.json({ error: 'run introuvable' }, 404);
+      if (!acceptableId(id)) return notFound();
+      if (id.startsWith(LEGACY_PREFIX)) {
+        return c.json({ error: 'continuation impossible', code: 'no-session', reason: 'entrée héritée : aucune session' }, 409);
       }
-
-      // Objet sans prototype : seuls les noms déclarés y figurent, aucun ne peut toucher Object.prototype.
-      const params: ParamValues = Object.assign(Object.create(null) as ParamValues, Object.fromEntries(parsed.params));
-      // Même résolution que le CLI, qui tourne avec cwd = racine d'AgenticOS : un paramètre refusé l'est avant tout
-      // spawn (400). Le CLI résout lui-même les valeurs transmises.
-      const resolved = resolveParams(action, params, AGENTICOS_ROOT);
-      if ('error' in resolved) return c.json({ error: resolved.error }, 400);
-
-      if (!options.launch || !options.registryFile) return c.json({ error: 'lancement indisponible sur ce serveur' }, 503);
-      const request = { actionId: action.id, params: { ...params }, registryFile: options.registryFile };
-      if (commandLineLength([process.execPath, ...cliArgs(request)]) > MAX_COMMAND_LINE) {
-        return c.json({ error: 'paramètres trop longs pour la ligne de commande Windows (30 000 caractères au plus)' }, 413);
-      }
-
-      if (inFlight >= MAX_IN_FLIGHT) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
-
-      // Compté avant le spawn, décompté après l'ingestion du run ou l'échec.
-      inFlight++;
+      if (!isRunIdShape(id)) return notFound();
+      const entry = index.get(id);
+      if (!entry) return notFound();
+      // UTF-8 strict, comme le CLI : un corps mal encodé ne devient pas une consigne pleine de U+FFFD.
+      let text: string;
       try {
-        const result = await options.launch(request);
-        if (!result.ok) {
-          // Run créé puis passé en ECHEC, ou run existant d'un doublon : qu'il se voie tout de suite.
-          if (result.runId) index.ingest?.(result.runId);
-          return c.json({ error: result.error, ...(result.runId !== undefined && { runId: result.runId }) }, result.status);
-        }
-        if (!(await waitIndexed(result.id))) {
-          launchErrors.set(`launch:${result.id}`, {
-            message: `run lancé mais absent de l'index après ${INGEST_WAIT_MS / 1000} s (dossier des runs du CLI différent ?)`,
-            at: new Date().toISOString(),
-          });
-        }
-        return c.json({ id: result.id }, 202);
-      } finally {
-        inFlight--;
+        text = new TextDecoder('utf-8', { fatal: true }).decode(await c.req.arrayBuffer());
+      } catch {
+        return c.json({ error: 'corps : UTF-8 invalide' }, 400);
       }
+      let body: unknown;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return c.json({ error: 'JSON invalide' }, 400);
+      }
+      const parsed = parseContinueBody(body);
+      if (!parsed.ok) return c.json({ error: parsed.error }, parsed.status);
+      const meta = settled(entry);
+      if (meta === null) return notFound();
+      if (meta instanceof Error) return c.json({ error: `run illisible : ${messageOf(meta)}` }, 503);
+      const verdict = continuability(meta);
+      if (!verdict.ok) return c.json({ error: 'continuation impossible', code: verdict.code, reason: verdict.reason }, 409);
+      if (!options.registryFile) return c.json({ error: 'lancement indisponible sur ce serveur' }, 503);
+      return executeLaunch(c, { command: 'continue', runId: entry.folder, prompt: parsed.prompt, registryFile: options.registryFile });
     },
   );
 
@@ -492,6 +645,35 @@ export function createApp(options: AppOptions): Hono {
       ? c.json({ id: entry.folder, status: 'requested' }, 202)
       : c.json({ id: entry.folder, status: 'already', message: 'arrêt déjà demandé' }, 202);
   });
+
+  /** Original d'une relance : run de l'index, ou entrée héritée visible ; null s'il est introuvable. */
+  const replayOfRef = (replayOf: string): ChainRef | null => {
+    if (replayOf.startsWith(LEGACY_PREFIX)) {
+      const entry = merged().visibleLegacy.find((candidate) => candidate.id === replayOf);
+      if (!entry) return null;
+      return { id: entry.id, label: legacySummary(entry, labelOf).label, status: entry.status, createdAt: entry.startedAt, legacy: true };
+    }
+    const entry = index.get(replayOf);
+    return entry ? chainRef(entry) : null;
+  };
+
+  /**
+   * Chaîne d'un run pour son détail : parent (ou « run d'origine introuvable »), suites, relances, original d'une
+   * relance, racine, et `continuable` pour un run final de runner claude seulement (jamais dans les listes ni le SSE).
+   */
+  const chainOf = (entry: IndexedRun): ChainView => {
+    const { meta } = entry;
+    const parent = meta.parentRunId ? index.get(meta.parentRunId) : undefined;
+    return {
+      parent: parent ? chainRef(parent) : null,
+      parentMissing: Boolean(meta.parentRunId) && !parent,
+      children: (index.childrenOf?.(entry.folder) ?? []).map(chainRef),
+      replays: (index.replaysOf?.(entry.folder) ?? []).map(chainRef),
+      replayOfRef: meta.replayOf ? replayOfRef(meta.replayOf) : null,
+      rootRunId: meta.rootRunId ?? index.rootOf?.(entry.folder) ?? null,
+      continuable: isFinal(meta.status) && meta.runner === 'claude' ? continuability(meta) : null,
+    };
+  };
 
   app.get('/api/inbox', (c) => c.json(buildInbox(merged().candidates.map(({ summary }) => summary))));
 
@@ -539,7 +721,10 @@ export function createApp(options: AppOptions): Hono {
       if (!entry) return c.json({ error: 'run introuvable' }, 404);
       const marks = options.marks.legacyMarks(entry);
       const summary = legacySummary(entry, labelOf, marks.readAt);
-      const base = { ...summary, legacy: true, marks, meta: null, outputs: [], permissionDenials: null };
+      const base = {
+        ...summary, ...EMPTY_CHAIN, replays: (index.replaysOf?.(id) ?? []).map(chainRef),
+        legacy: true, marks, meta: null, outputs: [], permissionDenials: null,
+      };
       // Entrée sans rapport (ligne d'échec, ou sans chemin) : le détail reste lisible.
       if (entry.reportPath === null) return c.json({ ...base, report: null, reportError: null });
       // Rapport absent ou hors dossier : 200 avec la raison ; 404 reste réservé à un id inconnu.
@@ -549,7 +734,7 @@ export function createApp(options: AppOptions): Hono {
     }
     const entry = index.get(id);
     if (!entry) return c.json({ error: 'run introuvable' }, 404);
-    return c.json(runDetail(entry, index.report(id)));
+    return c.json(runDetail(entry, index.report(id), chainOf(entry)));
   });
 
   app.get('/api/runs/:id/outputs/:n', (c) => {

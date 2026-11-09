@@ -25,6 +25,12 @@ export interface RunSummary {
   costUsd: number | null;
   sessionId: string | null;
   parentRunId: string | null;
+  /** Chaîne de suites (ADR-0012) : racine écrite par createRun ; null pour un run sans parent ou hérité. */
+  rootRunId?: string | null;
+  /** Run ou entrée héritée relancé par Rejouer ; null sinon. */
+  replayOf?: string | null;
+  /** Nombre de suites de ce run (tenu par l'index) ; un run qui en a sort de la boîte CR. */
+  childrenCount?: number;
   readAt: string | null;
   hasTranscript: boolean;
   outputsCount: number;
@@ -45,7 +51,46 @@ export interface OutputLink {
   path: string;
 }
 
-export interface RunDetail extends RunSummary {
+/** Run lié affiché dans le détail (parent, suite, relance, original). */
+export interface ChainRef {
+  id: string;
+  label: string;
+  status: RunStatus;
+  createdAt: string;
+  legacy: boolean;
+}
+
+/** Continuer est-il possible ? Calculé seulement par GET /api/runs/:id, pour un run final de runner claude. */
+export type ContinuableView = { ok: true } | { ok: false; code: string; reason: string };
+
+export interface ChainView {
+  parent: ChainRef | null;
+  /** `parentRunId` écrit mais run d'origine absent de l'index : « run d'origine introuvable ». */
+  parentMissing: boolean;
+  children: ChainRef[];
+  replays: ChainRef[];
+  /** Original d'une relance, résolu (entrée héritée comprise) ; null s'il est introuvable ou sans relance. */
+  replayOfRef: ChainRef | null;
+  rootRunId?: string | null;
+  continuable: ContinuableView | null;
+}
+
+export const EMPTY_CHAIN: ChainView = {
+  parent: null, parentMissing: false, children: [], replays: [], replayOfRef: null, rootRunId: null, continuable: null,
+};
+
+export function chainRef(entry: IndexedRun): ChainRef {
+  const { meta } = entry;
+  return {
+    id: entry.folder,
+    label: typeof meta.action.label === 'string' && meta.action.label !== '' ? meta.action.label : meta.actionId,
+    status: meta.status,
+    createdAt: meta.createdAt,
+    legacy: false,
+  };
+}
+
+export interface RunDetail extends RunSummary, ChainView {
   meta: RunMeta | null;
   marks: RunMarks;
   report: ParsedReport | null;
@@ -73,6 +118,9 @@ export function runSummary(entry: IndexedRun): RunSummary {
     costUsd: meta.costUsd,
     sessionId: meta.sessionId,
     parentRunId: meta.parentRunId,
+    rootRunId: meta.rootRunId ?? null,
+    replayOf: meta.replayOf ?? null,
+    childrenCount: entry.childrenCount ?? 0,
     readAt: entry.marks.readAt,
     hasTranscript: entry.hasTranscript,
     outputsCount: meta.outputs?.length ?? 0,
@@ -91,9 +139,10 @@ function queueView(entry: IndexedRun): Required<Pick<RunSummary, 'queued' | 'que
   };
 }
 
-export function runDetail(entry: IndexedRun, report: ParsedReport | null): RunDetail {
+export function runDetail(entry: IndexedRun, report: ParsedReport | null, chain: ChainView = EMPTY_CHAIN): RunDetail {
   return {
     ...runSummary(entry),
+    ...chain,
     meta: entry.meta,
     marks: entry.marks,
     report,
@@ -125,6 +174,9 @@ export function legacySummary(entry: LegacyEntry, labelOf: (actionId: string) =>
     costUsd: null,
     sessionId: null,
     parentRunId: null,
+    rootRunId: null,
+    replayOf: null,
+    childrenCount: 0,
     readAt,
     hasTranscript: false,
     outputsCount: 0,
@@ -195,7 +247,9 @@ export function actionSummary(action: Action, index: readonly IndexedRun[], regi
   let stateRun: StateRun | null = null;
   if (action.runner === 'cloud-trigger') {
     const readers = new Set(registry.filter((other) => other.stateOf === action.id).map((other) => other.id));
+    // Une suite n'est jamais une lecture d'état (elle hérite de stateOf par l'instantané du parent) ; une relance l'est.
     const reads = index
+      .filter((entry) => !entry.meta.parentRunId)
       .filter((entry) => readers.has(entry.meta.actionId) || entry.meta.action.stateOf === action.id)
       .sort(byCreatedDesc);
     const latest = reads[0];
@@ -240,7 +294,7 @@ export interface Inbox {
 
 /**
  * Boîte CR : runs finaux non lus de la liste fusionnée et dédoublonnée, par rang de groupe puis du plus récent
- * au plus ancien sur `startedAt ?? createdAt`.
+ * au plus ancien sur `startedAt ?? createdAt`. Un run qui a une suite en sort (ADR-0012) ; une relance n'y touche pas.
  */
 export function buildInbox(summaries: RunSummary[]): Inbox {
   const rank = new Map<RunStatus, number>();
@@ -252,7 +306,7 @@ export function buildInbox(summaries: RunSummary[]): Inbox {
     }
   });
   const items: InboxItem[] = summaries
-    .filter((run) => run.readAt === null && groupOf.has(run.status))
+    .filter((run) => run.readAt === null && groupOf.has(run.status) && !(run.childrenCount ?? 0))
     .map((run) => ({ ...run, group: groupOf.get(run.status)! }))
     .sort((a, b) => rank.get(a.status)! - rank.get(b.status)! || byStartDesc(a, b));
   const byStatus: Record<string, number> = {};

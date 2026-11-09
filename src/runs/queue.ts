@@ -130,7 +130,7 @@ export function queuePosition(self: QueueMeta, metas: readonly QueueMeta[], ctx:
   return queueRank(self, metas, ctx) + 1;
 }
 
-/** Options de la clé de doublon ; 03-03 y ajoutera la session reprise d'un run lié. */
+/** Options de la clé de doublon (une suite a sa propre clé : `linkDuplicateKey`). */
 export interface DuplicateKeyOptions {
   platform?: NodeJS.Platform;
   /**
@@ -169,9 +169,26 @@ export function duplicateKey(
   return JSON.stringify([snapshot.id, pairs]);
 }
 
+/** Champs d'un run qui déterminent sa clé de doublon. */
+export type DuplicateKeySource = Pick<RunMeta, 'actionId' | 'params' | 'parentRunId'> & {
+  action?: Pick<Action, 'params'> | null;
+  invocation?: Pick<RunMeta['invocation'], 'cwd'> | null;
+};
+
+/**
+ * Clé de doublon d'un run, déduite de son meta : `continue:<parentRunId>` pour une suite (ADR-0012), sinon la clé
+ * d'un run simple, relance comprise. Seule définition, appliquée au candidat (admit) comme aux runs existants.
+ */
+export function linkDuplicateKey(meta: DuplicateKeySource, options: Pick<DuplicateKeyOptions, 'platform'> = {}): string {
+  if (meta.parentRunId) return `continue:${meta.parentRunId}`;
+  return duplicateKey({ id: meta.actionId, params: meta.action?.params ?? [] }, meta.params, {
+    platform: options.platform, cwd: meta.invocation?.cwd || undefined,
+  });
+}
+
 /**
  * Premier run local non final de même clé, ou null. Un run d'une autre machine ou final ne fait jamais doublon. La clé
- * de chaque run est recalculée avec son propre dossier d'appel (`invocation.cwd`).
+ * de chaque run est recalculée depuis son meta (`linkDuplicateKey`, avec son propre dossier d'appel).
  */
 export function findDuplicate<T extends RunMeta>(
   metas: readonly T[],
@@ -180,8 +197,7 @@ export function findDuplicate<T extends RunMeta>(
 ): T | null {
   for (const meta of queueOrder(metas)) {
     if (isFinal(meta.status) || !isLocal(meta, ctx.host)) continue;
-    const options = { platform: ctx.platform, cwd: meta.invocation?.cwd || undefined };
-    if (duplicateKey({ id: meta.actionId, params: meta.action?.params ?? [] }, meta.params, options) === key) return meta;
+    if (linkDuplicateKey(meta, { platform: ctx.platform }) === key) return meta;
   }
   return null;
 }

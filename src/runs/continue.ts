@@ -1,0 +1,203 @@
+// Continuer un run claude : préconditions, instantané de la suite, fichier de session, coût différentiel (ADR-0012).
+// Fonctions pures aux E/S injectées : le CLI (qui fait foi) et le serveur (vue `continuable`, refus rapide) partagent
+// la même définition.
+
+import { readdirSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { SESSION_ID_PATTERN } from '../registry/schema.ts';
+import type { Action, ClaudeAction, ClaudeSnapshot } from '../registry/schema.ts';
+import { isFinal } from './status.ts';
+import { isForeignHost } from './store.ts';
+import type { RunMeta } from './store.ts';
+
+/** Taille maximale d'une consigne de suite, en octets UTF-8 (ADR-0012). */
+export const MAX_CONTINUE_PROMPT_BYTES = 64 * 1024;
+
+/** Codes stables d'un refus de Continuer ; la raison en français accompagne chacun. */
+export type ContinueRefusal =
+  | 'not-final'
+  | 'not-claude'
+  | 'no-session'
+  | 'bad-session-id'
+  | 'foreign-host'
+  | 'cwd-missing'
+  | 'cwd-changed'
+  | 'action-missing'
+  | 'session-missing'
+  | 'fork-unconfirmed';
+
+export type Continuability = { ok: true } | { ok: false; code: ContinueRefusal; reason: string };
+
+/**
+ * Consigne d'une suite à partir de ses octets : 64 Ko au plus (comptés avant décodage), BOM retiré, UTF-8 strict, sans
+ * NUL, non vide hors espaces. Les fins de ligne (CRLF) sont gardées telles quelles.
+ */
+export function decodePrompt(bytes: Uint8Array): { prompt: string } | { error: string } {
+  if (bytes.length > MAX_CONTINUE_PROMPT_BYTES) return { error: 'consigne trop longue (64 Ko au plus)' };
+  let start = 0;
+  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) start = 3;
+  let prompt: string;
+  try {
+    prompt = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(start));
+  } catch {
+    return { error: 'consigne en UTF-8 invalide' };
+  }
+  if (prompt.includes('\u0000')) return { error: 'consigne : caractère NUL refusé' };
+  if (prompt.trim() === '') return { error: 'consigne vide' };
+  return { prompt };
+}
+
+/** Dossier de configuration de claude : `CLAUDE_CONFIG_DIR` résolu, sinon `~/.claude`. */
+export function claudeConfigDir(env: NodeJS.ProcessEnv = process.env): string {
+  const override = env.CLAUDE_CONFIG_DIR?.trim();
+  return override ? path.resolve(override) : path.join(homedir(), '.claude');
+}
+
+export type SessionLookup = { path: string } | { path: null; error?: string };
+
+/**
+ * Fichier d'une session claude : `<configDir>/projects/<projet>/<sessionId>.jsonl`. Le nom du dossier de projet
+ * dépend du cwd encodé par claude ; on parcourt donc les dossiers de `projects`. Identifiant hors motif → absent.
+ */
+export function sessionFileExists(sessionId: string, configDir: string): SessionLookup {
+  if (!SESSION_ID_PATTERN.test(sessionId)) return { path: null };
+  const projects = path.join(configDir, 'projects');
+  let entries;
+  try {
+    entries = readdirSync(projects, { withFileTypes: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { path: null };
+    return { path: null, error: 'fichiers de session illisibles' };
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const file = path.join(projects, entry.name, `${sessionId}.jsonl`);
+    try {
+      if (statSync(file).isFile()) return { path: file };
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') return { path: null, error: 'fichiers de session illisibles' };
+    }
+  }
+  return { path: null };
+}
+
+function isDirectory(dir: string): boolean {
+  try {
+    return statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+export interface ContinueContext {
+  /** Actions valides du registre courant (une action invalide n'y figure pas). */
+  actions: readonly Action[];
+  host: string;
+  configDir: string;
+  isDirectory?: (dir: string) => boolean;
+  findSession?: (sessionId: string, configDir: string) => SessionLookup;
+}
+
+const refuse = (code: ContinueRefusal, reason: string): Continuability => ({ ok: false, code, reason });
+
+/** Même chemin une fois résolu ; sans casse sous Windows. */
+function samePath(a: string, b: string): boolean {
+  const norm = (value: string) => {
+    const resolved = path.resolve(value);
+    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  };
+  return norm(a) === norm(b);
+}
+
+/**
+ * Le run peut-il être continué ? Ordre : final, runner claude, session présente puis conforme, machine, dossier de
+ * travail, action encore déclarée (valide, runner claude), fichier de session. Le parent reçu est déjà passé par
+ * markOrphan (un run au worker mort est ECHEC, donc continuable).
+ */
+export function checkContinuable(
+  parent: Pick<RunMeta, 'status' | 'runner' | 'sessionId' | 'host' | 'actionId' | 'action'>,
+  ctx: ContinueContext,
+): Continuability {
+  if (!isFinal(parent.status)) return refuse('not-final', 'run en cours : attendre sa fin avant de le continuer');
+  if (parent.runner !== 'claude') return refuse('not-claude', 'seul un run claude se continue');
+  if (!parent.sessionId) return refuse('no-session', 'aucune session claude enregistrée pour ce run');
+  if (!SESSION_ID_PATTERN.test(parent.sessionId)) return refuse('bad-session-id', 'identifiant de session invalide');
+  if (isForeignHost(parent, ctx.host)) {
+    return refuse('foreign-host', `run d’une autre machine (${parent.host}) : sa session n’existe que là-bas`);
+  }
+  const cwd = parent.action?.cwd ?? '';
+  if (!cwd || !(ctx.isDirectory ?? isDirectory)(cwd)) return refuse('cwd-missing', `dossier de travail introuvable : ${cwd || '(vide)'}`);
+  const declared = ctx.actions.find((action) => action.id === parent.actionId);
+  if (!declared) return refuse('action-missing', `action retirée du registre ou invalide : ${parent.actionId}`);
+  if (declared.runner !== 'claude') return refuse('action-missing', `l’action ${parent.actionId} n’est plus une action claude`);
+  // Le cwd porte des permissions (.claude/settings.json, ADR-0006) : celui du parent doit rester celui du registre,
+  // sinon un meta.json modifié donnerait à la suite plus de droits que son parent (revue 03-03).
+  if (!samePath(cwd, declared.cwd)) {
+    return refuse('cwd-changed', `dossier de travail différent de celui déclaré au registre (${declared.cwd})`);
+  }
+  const session = (ctx.findSession ?? sessionFileExists)(parent.sessionId, ctx.configDir);
+  if (session.path === null) {
+    return refuse('session-missing', session.error ?? 'session claude introuvable sur ce PC (expirée après 30 jours, ou supprimée)');
+  }
+  return { ok: true };
+}
+
+/** Note placée en tête de la consigne d'une suite dont le parent a été interrompu. */
+export function interruptionNote(status: string): string | null {
+  if (status === 'ARRETE') return 'Note d’AgenticOS : le run précédent a été arrêté à la demande avant sa fin ; son travail a pu être fait en partie.';
+  if (status === 'TIMEOUT') return 'Note d’AgenticOS : le run précédent a dépassé son délai et a été arrêté ; son travail a pu être fait en partie.';
+  return null;
+}
+
+/**
+ * Instantané de la suite : celui du parent (cwd, modèle, délai, stateOf, outputs), consigne remplacée telle quelle
+ * (jamais substituée), note d'interruption en tête si besoin, outils = ceux du parent encore déclarés par l'action du
+ * registre (égalité exacte, ordre du parent) puis `extraTools` (vide avant M3), `resume` = session du parent.
+ */
+export function buildContinuation(
+  parent: Pick<RunMeta, 'status' | 'sessionId' | 'action'>,
+  prompt: string,
+  registryAction: ClaudeAction,
+  extraTools: readonly string[] = [],
+): ClaudeSnapshot {
+  const base = parent.action as ClaudeAction;
+  const declared = new Set(registryAction.allowedTools);
+  const allowedTools = (base.allowedTools ?? []).filter((tool) => declared.has(tool));
+  for (const tool of extraTools) if (!allowedTools.includes(tool)) allowedTools.push(tool);
+  const note = interruptionNote(parent.status);
+  const { promptFile: _unused, ...rest } = base;
+  return {
+    ...rest,
+    // Identité de l'action prise au registre, jamais au meta.json (synchronisé, donc modifiable) : l'id donne le nom
+    // du dossier du run (revue 03-03).
+    id: registryAction.id,
+    provider: registryAction.provider,
+    label: registryAction.label,
+    runner: 'claude',
+    prompt: note ? `${note}\n\n${prompt}` : prompt,
+    allowedTools,
+    resume: parent.sessionId ?? '',
+  };
+}
+
+/** Coût de référence d'un parent : rapporté par claude s'il est connu, sinon coût enregistré. */
+export function referenceCost(parent: Pick<RunMeta, 'costUsd'> & { reportedCostUsd?: number | null }): number | null {
+  return parent.reportedCostUsd ?? parent.costUsd ?? null;
+}
+
+const round = (value: number) => Math.round(value * 1e10) / 1e10;
+
+/**
+ * Coût propre d'une suite. Le coût rapporté d'une reprise inclut les runs précédents : costUsd = rapporté − parent.
+ * Parent sans coût connu → rapporté. Rapporté inférieur au parent → rapporté, jamais 0, avec une note.
+ */
+export function differentialCost(reported: number | null, parentReported: number | null): { costUsd: number | null; note: string | null } {
+  if (reported === null) return { costUsd: null, note: null };
+  if (parentReported === null) return { costUsd: reported, note: null };
+  if (reported < parentReported) {
+    return { costUsd: reported, note: 'coût rapporté inférieur à celui du parent : règle différentielle non appliquée' };
+  }
+  return { costUsd: round(reported - parentReported), note: null };
+}

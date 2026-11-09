@@ -1,4 +1,5 @@
-// Lancement d'un run depuis le serveur : toujours par le CLI `agenticos run … --detach`, jamais par un runner (ADR-0002).
+// Lancement d'un run depuis le serveur : toujours par le CLI (`agenticos run … --detach`, ou `continue` pour une suite),
+// jamais par un runner (ADR-0002, ADR-0012). La consigne d'une suite passe par l'entrée standard, jamais en argument.
 // Aucun shell : node par son chemin absolu, arguments en tableau ; la sortie du CLI se traduit en réponse HTTP (ADR-0009).
 
 import { spawn } from 'node:child_process';
@@ -24,17 +25,30 @@ const RUN_LINE = /^Run (\S+)/m;
 /** Doublon refusé par le CLI (code 4, ADR-0011) : id du run qui tourne déjà. */
 const DUPLICATE_LINE = /^Doublon (\S+)/m;
 
-export interface LaunchRequest {
+export interface RunLaunchRequest {
+  command?: 'run';
   actionId: string;
   /** Valeurs telles que reçues : le CLI les résout lui-même (défauts, chemins depuis la racine d'AgenticOS). */
   params: ParamValues;
   /** Registre chargé par le serveur ; jamais choisi par la requête. */
   registryFile: string;
+  /** Rejouer : id du run (ou de l'entrée héritée) relancé, transmis en `--replay-of`. */
+  replayOf?: string;
 }
+
+/** Continuer (ADR-0012) : `agenticos continue <id>`, consigne écrite sur l'entrée standard du CLI. */
+export interface ContinueLaunchRequest {
+  command: 'continue';
+  runId: string;
+  prompt: string;
+  registryFile: string;
+}
+
+export type LaunchRequest = RunLaunchRequest | ContinueLaunchRequest;
 
 export type LaunchResult =
   | { ok: true; id: string }
-  | { ok: false; status: 400 | 409 | 500 | 503; error: string; runId?: string | null };
+  | { ok: false; status: 400 | 409 | 500 | 503; error: string; runId?: string | null; reason?: string };
 
 export type Launcher = (request: LaunchRequest) => Promise<LaunchResult>;
 
@@ -57,16 +71,23 @@ export interface CliExit {
 }
 
 /**
- * Arguments du CLI : paramètres en `--nom=valeur` (une valeur qui commence par `-` reste une valeur),
+ * Arguments du CLI : paramètres en `--nom=valeur` (une valeur qui commence par `-` reste une valeur), `--replay-of`,
  * puis `--detach` et `--registry` en dernier, parce que la dernière occurrence l'emporte dans `parseRunArgs`.
+ * Une suite : `continue <id> --detach --registry <fichier>`, sans consigne (elle passe par stdin).
  */
 export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
+  // `--` avant l'id : un nom de dossier qui commence par `-` reste un id, jamais une option (revue 03-03).
+  if (request.command === 'continue') return [cliPath, 'continue', '--detach', '--registry', request.registryFile, '--', request.runId];
   return [
     cliPath, 'run', request.actionId,
     ...Object.entries(request.params).map(([name, value]) => `--${name}=${value}`),
+    ...(request.replayOf !== undefined ? [`--replay-of=${request.replayOf}`] : []),
     '--detach', '--registry', request.registryFile,
   ];
 }
+
+/** Désignation d'une requête dans le journal du serveur : jamais la consigne. */
+const describe = (request: LaunchRequest) => (request.command === 'continue' ? `la suite de ${request.runId}` : request.actionId);
 
 /** Longueur majorée de la ligne de commande Windows : chaque argument compte 3 de plus (deux guillemets et l'espace que libuv insère), et 1 de plus par `"` et `\`. */
 export function commandLineLength(args: readonly string[]): number {
@@ -104,8 +125,12 @@ export function usageMessage(stderr: string): string {
  * une pile ou tout autre stderr reste dans le journal du serveur. Code 4 : doublon refusé par le CLI, qui fait foi
  * (ADR-0011) → 409 avec l'id du run existant ; code 1 sans id : verrou de la file non obtenu ou CLI en échec → 503.
  */
-export function translateCliExit(exit: CliExit): LaunchResult {
+export function translateCliExit(exit: CliExit, command: 'run' | 'continue' = 'run'): LaunchResult {
   if (exit.spawnError) return { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' };
+  // Le serveur a déjà validé corps et consigne : un code 2 de `continue` est une précondition (run non continuable).
+  if (command === 'continue' && exit.code === 2 && !exit.timedOut) {
+    return { ok: false, status: 409, error: 'continuation impossible', reason: usageMessage(exit.stderr).replace(/^Continuer impossible : /, '') };
+  }
   const id = exit.stdout.match(RUN_LINE)?.[1];
   if (exit.timedOut) {
     // Id déjà lu : le run existe et son worker tourne, seul le CLI traînait.
@@ -115,7 +140,8 @@ export function translateCliExit(exit: CliExit): LaunchResult {
   if (exit.code === 2) return { ok: false, status: 400, error: usageMessage(exit.stderr) };
   if (exit.code === 1 && id) return { ok: false, status: 500, error: 'le worker n’a pas pu démarrer', runId: id };
   if (exit.code === 4) {
-    return { ok: false, status: 409, error: 'un run identique est déjà en cours', runId: exit.stdout.match(DUPLICATE_LINE)?.[1] ?? null };
+    const error = command === 'continue' ? 'une suite de ce run est déjà en cours' : 'un run identique est déjà en cours';
+    return { ok: false, status: 409, error, runId: exit.stdout.match(DUPLICATE_LINE)?.[1] ?? null };
   }
   if (exit.code === 1) return { ok: false, status: 503, error: 'file d’attente occupée ou CLI en échec, réessayer' };
   return { ok: false, status: 503, error: 'le CLI a échoué' };
@@ -141,21 +167,36 @@ function cliEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-/** Lance `agenticos run <action> … --detach` et attend sa sortie (`close`, stdout lu en entier), bornée par le délai. */
+/**
+ * Lance `agenticos run <action> … --detach` (ou `continue <id> --detach`) et attend sa sortie (`close`, stdout lu en
+ * entier), bornée par le délai. Une suite reçoit sa consigne sur stdin (UTF-8, écrite puis fermée) ; un CLI qui sort sans
+ * la lire (précondition, crash) donne EPIPE sur `child.stdin` : écouté et ignoré, la décision vient du code de sortie.
+ */
 export function launchByCli(request: LaunchRequest, options: LauncherOptions = {}): Promise<LaunchResult> {
   const nodePath = options.nodePath ?? process.execPath;
   const timeoutMs = options.timeoutMs ?? LAUNCH_TIMEOUT_MS;
   const args = cliArgs(request, options.cliPath ?? CLI_PATH);
+  const command = request.command === 'continue' ? 'continue' : 'run';
+  const stdin = request.command === 'continue' ? request.prompt : undefined;
   return new Promise((resolve) => {
     let child: ChildProcess;
     try {
       child = spawn(nodePath, args, {
-        cwd: AGENTICOS_ROOT, env: cliEnv(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+        cwd: AGENTICOS_ROOT, env: cliEnv(), windowsHide: true, stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       });
     } catch (error) {
-      console.error(`lancement de ${request.actionId} : spawn impossible : ${(error as Error).message}`);
+      console.error(`lancement de ${describe(request)} : spawn impossible : ${(error as Error).message}`);
       resolve(translateCliExit({ code: null, signal: null, stdout: '', stderr: '', timedOut: false, spawnError: error as Error }));
       return;
+    }
+    if (stdin !== undefined && child.stdin) {
+      child.stdin.on('error', (error: NodeJS.ErrnoException) => {
+        // EPIPE ou flux détruit : le CLI est sorti sans lire ; son code de sortie décide.
+        if (error.code !== 'EPIPE' && error.code !== 'ERR_STREAM_DESTROYED' && error.code !== 'EOF') {
+          console.error(`lancement de ${describe(request)} : écriture de la consigne impossible : ${error.message}`);
+        }
+      });
+      child.stdin.end(stdin, 'utf8');
     }
     const stdout = collect(child.stdout);
     const stderr = collect(child.stderr);
@@ -168,11 +209,11 @@ export function launchByCli(request: LaunchRequest, options: LauncherOptions = {
       clearTimeout(timer);
       clearTimeout(grace);
       const full: CliExit = { ...exit, stdout: stdout(), stderr: stderr(), timedOut };
-      const result = translateCliExit(full);
-      // Usage refusé (400) et doublon (409) sont des réponses normales ; le reste part au journal du serveur.
+      const result = translateCliExit(full, command);
+      // Usage refusé (400) et doublon ou précondition (409) sont des réponses normales ; le reste part au journal du serveur.
       if (!result.ok && result.status !== 400 && result.status !== 409) {
         const how = full.spawnError ? `spawn : ${full.spawnError.message}` : timedOut ? 'délai dépassé' : `code ${full.code}${full.signal ? `, signal ${full.signal}` : ''}`;
-        console.error(`lancement de ${request.actionId} : ${result.error} (${how})${full.stderr.trim() ? `\n${full.stderr.trim()}` : ''}`);
+        console.error(`lancement de ${describe(request)} : ${result.error} (${how})${full.stderr.trim() ? `\n${full.stderr.trim()}` : ''}`);
       }
       resolve(result);
     };

@@ -45,6 +45,15 @@ export interface ClaudeAction extends ActionBase {
   promptFile?: string;
 }
 
+/**
+ * Instantané d'une suite (ADR-0012) : `resume` = session reprise par `--resume <sid> --fork-session`. Il n'existe que
+ * dans l'instantané d'un run, jamais dans un manifeste (le chargeur ignore une clé `resume:`).
+ */
+export type ClaudeSnapshot = ClaudeAction & { resume?: string };
+
+/** Identifiant de session claude accepté : UUID ou forme proche ; rien qui puisse passer pour une option. */
+export const SESSION_ID_PATTERN = /^[0-9a-f-]{8,64}$/;
+
 export interface ScriptAction extends ActionBase {
   runner: 'script';
   command: string;
@@ -93,4 +102,11 @@ export const PLACEHOLDER_PATTERN = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
 
 /** Variables fournies par AgenticOS à la substitution : refusées comme noms de paramètres. */
 export const RESERVED_PARAMS = ['now'] as const;
+
+/**
+ * Flags consommés par `agenticos run` lui-même : refusés comme noms de paramètre (au chargement et par le serveur).
+ * `replay-of` et `continue-of` le sont déjà par PARAM_NAME_PATTERN (tiret). Distinct de RESERVED_PARAMS, qui autorise
+ * un `{{nom}}` dans une consigne.
+ */
+export const CLI_FLAG_NAMES = ['detach', 'registry'] as const;
 export const MAX_SCHEDULE_LENGTH = 120;

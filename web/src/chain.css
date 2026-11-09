@@ -1,0 +1,244 @@
+/*
+ * M2 / 03-03 : Rejouer, Continuer et chaîne de runs (ADR-0012).
+ * Jetons de tokens.css seulement. La lignée se lit comme une phrase sous le titre ; les gestes d'un run fini
+ * ferment le compte rendu ; la consigne d'une suite se déplie sur place, sans modale.
+ */
+
+/* Lignée : « Suite de … », « Relance de … » */
+.lineage {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+.lineage__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.lineage__icon {
+  color: var(--color-accent-strong);
+}
+.lineage__kind {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+.lineage__link {
+  color: var(--color-accent-strong);
+  font-weight: var(--weight-bold);
+  text-underline-offset: 0.2em;
+}
+.lineage__missing {
+  color: var(--color-text-faint);
+  font-style: italic;
+}
+
+/* Gestes d'un run fini, en pied de compte rendu */
+.next {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: var(--border-width) solid var(--color-border);
+}
+.next__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.next__btn {
+  gap: var(--space-2);
+}
+.btn-soft.next__btn {
+  border-style: solid;
+  font: inherit;
+  font-size: var(--text-s);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+.btn-soft.next__btn:disabled {
+  border-color: var(--color-border-strong);
+  background: transparent;
+  color: var(--color-text-faint);
+  cursor: not-allowed;
+}
+.btn.next__btn:disabled {
+  cursor: progress;
+}
+.next__note {
+  flex: 1 1 18rem;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+
+/* Consigne d'une suite : dépliée sous la barre */
+.next__panel {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-l);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-1);
+  animation: next-reveal var(--motion-base) var(--ease-out);
+}
+@keyframes next-reveal {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--space-2) * -1);
+  }
+}
+.next__label {
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+}
+.next__warn {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-m);
+  background: var(--color-status-timeout-soft);
+  color: var(--color-status-timeout);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+  max-width: var(--measure);
+}
+.next__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.next__hint {
+  flex: 1 1 20rem;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.next__panel .input[aria-invalid='true'] ~ .next__actions .next__hint {
+  color: var(--color-danger-text);
+}
+.next__alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-danger-border);
+  border-radius: var(--radius-m);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+}
+.next__alert:empty {
+  display: none;
+}
+.next__alert:focus {
+  outline: none;
+}
+.next__alertlink {
+  color: var(--color-danger-text);
+  font-weight: var(--weight-bold);
+  text-underline-offset: 0.2em;
+}
+
+/* Suites et relances d'un run */
+.section__count {
+  margin-left: var(--space-1);
+  color: var(--color-text-faint);
+  font-size: var(--text-s);
+  font-weight: var(--weight-regular);
+}
+.chainlist {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chainlist__link {
+  display: grid;
+  grid-template-columns: var(--col-status) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+  transition:
+    background var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
+}
+.chainlist__link:hover {
+  border-color: var(--color-accent);
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+.chainlist__label {
+  overflow: hidden;
+  font-weight: var(--weight-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chainlist__date {
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+  white-space: nowrap;
+}
+
+@media (max-width: 44rem) {
+  .chainlist__link {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .chainlist__link .badge {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+/* Historique : suites regroupées sous leur racine (sans filtre, page rendue seulement) */
+.suites__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0 var(--space-4);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-accent-strong);
+  font: inherit;
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-out);
+}
+.suites__toggle:hover {
+  background: var(--color-accent-soft);
+}
+.suites__chevron {
+  transition: rotate var(--motion-base) var(--ease-out);
+}
+.suites__toggle[aria-expanded='true'] .suites__chevron {
+  rotate: 90deg;
+}
+.suites {
+  margin: var(--space-2) 0 var(--space-1) var(--space-5);
+  padding-left: var(--space-4);
+  border-left: var(--border-width) solid var(--color-border-strong);
+}
+.suites__count {
+  margin: var(--space-1) 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.chip--suite {
+  color: var(--color-accent-strong);
+}

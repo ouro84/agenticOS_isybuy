@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
-import { launchRun } from '../api.ts';
+import { fetchRun, launchRun } from '../api.ts';
 import type { ActionSummary } from '../api.ts';
 import { runnerLabel } from '../format.ts';
 import { useActions } from '../hooks.ts';
@@ -12,6 +12,9 @@ import { BackIcon, PlayIcon, Spinner } from './Icons.tsx';
 import { Link } from './Link.tsx';
 
 type Param = ActionSummary['params'][number];
+
+/** Forme d'un id de run AgenticOS (même règle que le serveur) : un nom de dossier seul. */
+const RUN_ID = /^(?!\.)[^\\/:\u0000-\u001f\u007f]{1,200}$/;
 
 const TYPE_LABELS: Record<string, string> = { string: 'texte court', text: 'texte long', path: 'chemin' };
 
@@ -110,6 +113,32 @@ function LaunchForm({ action }: FormProps) {
       mounted.current = false;
     };
   }, []);
+
+  // `?from=<runId>` (Rejouer refusé sur ses paramètres) : valeurs du run, pour les paramètres encore déclarés
+  // seulement. Un id hors motif ou introuvable laisse le formulaire tel quel, sans erreur.
+  useEffect(() => {
+    const from = new URLSearchParams(location.search).get('from');
+    if (!from || !RUN_ID.test(from) || from.includes('..')) return;
+    const controller = new AbortController();
+    fetchRun(from, controller.signal)
+      .then((source) => {
+        if (source.legacy || source.actionId !== action.id) return;
+        const meta = source.meta as { params?: Record<string, unknown> } | null;
+        const previous = meta?.params ?? {};
+        setValues((current) => {
+          const next = { ...current };
+          for (const param of params) {
+            const value = previous[param.name];
+            if (typeof value === 'string') next[param.name] = value;
+          }
+          return next;
+        });
+      })
+      .catch(() => {
+        // Run introuvable ou serveur muet : formulaire vide, sans bruit.
+      });
+    return () => controller.abort();
+  }, [action.id]);
 
   // L'erreur du serveur prend le focus : lecteur d'écran et clavier tombent dessus sans chercher.
   useEffect(() => {

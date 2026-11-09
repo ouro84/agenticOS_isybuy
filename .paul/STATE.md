@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-10-13)
 
 Milestone: V1 (v1.0.0)
 Phase: 3 of 6 (M2 — Lancer) — In progress
-Plan: 03-02 unifié ; 03-03 créé et audité, prêt pour APPLY ; 03-04 créé et audité (après 03-03)
-Status: PLAN 03-03 created + audited, ready for APPLY
-Last activity: 2026-10-16 11:45 — 03-02 unifié (485 tests, verrou par named pipe après revue), fin de session autonome
+Plan: 03-03 appliqué (APPLY fait, UNIFY à faire) ; 03-04 créé et audité (après 03-03)
+Status: APPLY 03-03 complete, ready for UNIFY
+Last activity: 2026-11-09 16:00 — 03-03 appliqué : Continuer/Rejouer/chaîne, revue Opus corrigée, preuve réelle par la tâche serveur (fork confirmé, coût cumulé)
 
 Progress:
 - Milestone: [████░░░░░░] 42%
@@ -30,7 +30,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [03-02 bouclé ; 03-03 planifié et audité]
+  ✓        ✓        ○     [03-03 appliqué, UNIFY à faire]
 ```
 
 ## Accumulated Context
@@ -68,6 +68,8 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | 2026-10-16 : audit enterprise de 03-04 (10 must-have, 13 strongly recommended, 9 différés), conditionnellement acceptable ; APPLY après 03-03 | 03-04 | Plan prêt |
 | 2026-10-16 : revue de 03-02 → double possession du verrou par fichier mesurée sous charge ; ADR-0011 amendée : verrou par named pipe `\\.\pipe\agenticos-queue-<empreinte>` (libéré par l'OS à la mort du porteur) | 03-02 | Plus de péremption ni de cassage ; un porteur figé bloque jusqu'à sa mort |
 | 2026-10-16 : `npm test` en `--test-concurrency=4` ; fixture `long` à 10 s | 03-02 | Suite de 485 tests en ~165 s, stable au calme |
+| 2026-11-09 : preuve réelle de 03-03 : fork confirmé (session_id nouveau, session du parent inchangée), coût rapporté d'une reprise cumulé → `costUsd` différentiel gardé ; reprise impossible = `result` `error_during_execution` avec `errors` (pas de sortie sans result) | 03-03 | ADR-0012 tenue sans révision |
+| 2026-11-09 : revue de 03-03 → identité de l'action d'une suite prise au registre, refus `cwd-changed` (le cwd porte les permissions, ADR-0006), `--` avant l'id de `continue`, corps de `/continue` en UTF-8 strict | 03-03 | Une suite ne gagne aucun droit par un meta.json modifié |
 
 ### Deferred Issues
 
@@ -77,6 +79,10 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | Pid réutilisé : traité en 03-02 (kill seulement par le parent avant `exit`, orphelin par délai dépassé) ; restent le CR non plafonné et les petits-enfants survivant à un crash du worker ou à un Stop (process hors arbre) | Audit 01-02, 03-02 | M | M3/M5 |
 | 14 dossiers vides de tests dans `%LOCALAPPDATA%\AgenticOS\locks` (avant le named pipe) ; suppression bloquée pour l'agent : à supprimer par Arnaud | 03-02 | S | UAT |
 | `test/index.test.ts` « 20 appends » toujours fragile sous `--test-concurrency=4` (borne de 300 ms) | 03-02 | S | Si récidive, élargir la borne |
+| Suite de tests passée de ~165 s à ~310-390 s ; échecs de délai sous charge récurrents (`run-cli` AC-4 « --detach » 2,5 s, `launcher` MAX=1, `server` ECONNRESET), verts seuls | 03-03 | S | Avant 03-04 : élargir les bornes ou isoler ces tests |
+| claude installé depuis l'application Claude (MSIX) invisible des tâches planifiées (4–9 nov., AgentPO `reporting` en échec) ; réparé par `npm install -g` hors application. Piste : installateur natif + recherche de claude à plusieurs endroits + contrôle dans `/api/health` | 03-03 | S | Avant M5 |
+| `brief-etat` en PANNE : ArtifactData introuvable en `-p` (ToolSearch sans schéma) depuis une date inconnue après le 15 octobre | 03-03 | S | Avant M5 (brief planifié) |
+| `model`/`timeoutMs` d'une suite repris de meta.json sans borne par le registre ; corps de `POST /api/runs` sans contrôle UTF-8 | 03-03 revue | S | M3 |
 | Chemin Stop « !launched » (entre prise de place et surveillance) couvert seulement en unitaire ; repli Unix du verrou avec une course acceptée (Windows seul en V1) | 03-02 revue | S | Si portage |
 | PRD §1 : « graphe en erreur depuis le 2 octobre » démenti par le journal | 01-02 | S | Prochaine retouche du PRD |
 | Hooks utilisateur (caveman) actifs dans les runs `-p` : style du CR | 01-03 | S | Décision d'Arnaud, hors AgenticOS |
@@ -112,10 +118,10 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-10-16 (session autonome, issue #15)
-Stopped at: 03-02 unifié et commité ; 03-03 et 03-04 planifiés et audités, APPLY non commencé ; proposition 03-05 (actions-skills) en attente d'Arnaud
-Next action: /paul:apply .paul/phases/03-lancer/03-03-PLAN.md (un seul couple de runs claude réels prévu, AC-7) ; puis 03-04 ; Arnaud tranche `03-proposition-actions-skills.md` pour 03-05
-Resume file: .paul/phases/03-lancer/03-03-PLAN.md
+Last session: 2026-11-09 (issue #15)
+Stopped at: 03-03 appliqué (SUMMARY écrit), non commité ; 03-04 planifié et audité ; proposition 03-05 (actions-skills) en attente d'Arnaud
+Next action: commit de 03-03, puis /paul:unify .paul/phases/03-lancer/03-03-PLAN.md ; puis 03-04 ; Arnaud tranche `03-proposition-actions-skills.md` pour 03-05
+Resume file: .paul/phases/03-lancer/03-03-SUMMARY.md
 Session issue: #15 In progress (M2)
 
 ---

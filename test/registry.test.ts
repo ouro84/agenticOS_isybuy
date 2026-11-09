@@ -318,6 +318,42 @@ describe('variable réservée {{now}}', () => {
   });
 });
 
+describe('noms réservés par le CLI (03-03)', () => {
+  const write = (content: string) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-cli-flags-'));
+    const file = path.join(dir, 'actions.yaml');
+    writeFileSync(file, content, 'utf8');
+    return loadRegistry(file);
+  };
+
+  it('detach et registry sont refusés comme noms de paramètre ; replay-of par le motif', () => {
+    const registry = write([
+      'actions:',
+      '  - { id: a, label: A, runner: claude, prompt: P, params: [{ name: detach }] }',
+      '  - { id: b, label: B, runner: claude, prompt: P, params: [{ name: registry }] }',
+      '  - { id: c, label: C, runner: claude, prompt: P, params: [{ name: replay-of }] }',
+      '  - { id: d, label: D, runner: claude, prompt: P, params: [{ name: detach_ok }] }',
+    ].join('\n'));
+    assert.equal(errorFor(registry.errors, 'params.name', 'nom réservé par le CLI (--detach)').line, 2);
+    assert.equal(errorFor(registry.errors, 'params.name', 'nom réservé par le CLI (--registry)').line, 3);
+    assert.equal(errorFor(registry.errors, 'params.name', 'lettres, chiffres et _').line, 4);
+    assert.deepEqual(registry.actions.map((action) => action.id), ['d']);
+  });
+
+  it('{{registry}} dans une consigne reste une erreur ; une clé resume: est ignorée (champ inconnu)', () => {
+    const registry = write([
+      'actions:',
+      '  - { id: a, label: A, runner: claude, prompt: "Voir {{registry}}" }',
+      '  - { id: b, label: B, runner: claude, prompt: "Bonjour", resume: 0f8e2c1a-1111-4222-8333-444455556666 }',
+    ].join('\n'));
+    errorFor(registry.errors, 'prompt', '{{registry}}');
+    const b = registry.actions.find((action) => action.id === 'b');
+    assert.ok(b);
+    assert.equal('resume' in b, false);
+    assert.ok(registry.warnings.some((issue) => issue.field === 'resume' && issue.message.includes('champ inconnu')));
+  });
+});
+
 describe('manifeste brief-matinal', () => {
   it("se charge seul sans erreur ni avertissement, avec la lecture d'état en lecture seule", () => {
     const registry = loadRegistry(path.join(import.meta.dirname, '..', 'providers', 'brief-matinal', 'actions.yaml'));

@@ -4,11 +4,12 @@ import type { RunDetail } from '../api.ts';
 import { formatCost, formatDate, formatDuration, formatValue, runnerLabel } from '../format.ts';
 import { useReadControl, useRun, useStopControl } from '../hooks.ts';
 import type { ReadControl } from '../hooks.ts';
-import { runPath, screenTitleRef } from '../routes.ts';
+import { screenTitleRef } from '../routes.ts';
+import { ChainList, Lineage } from './Chain.tsx';
 import { ErrorBanner } from './ErrorBanner.tsx';
-import { Link } from './Link.tsx';
 import { LivePanel } from './LivePanel.tsx';
 import { Markdown } from './Markdown.tsx';
+import { NextActions } from './NextActions.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { Transcript } from './Transcript.tsx';
 
@@ -42,14 +43,6 @@ function Facts({ run }: { run: RunDetail }) {
         <div className="fact fact--wide">
           <dt>Session</dt>
           <dd className="mono">{run.sessionId}</dd>
-        </div>
-      ) : null}
-      {run.parentRunId ? (
-        <div className="fact fact--wide">
-          <dt>Run parent</dt>
-          <dd className="mono">
-            <Link to={runPath(run.parentRunId)}>{run.parentRunId}</Link>
-          </dd>
         </div>
       ) : null}
     </dl>
@@ -113,6 +106,7 @@ export function RunDetailView({ id }: { id: string }) {
             </h1>
             <p className="hero__action mono">{run.actionId}</p>
             {run.cause ? <p className="hero__cause">{run.cause}</p> : null}
+            <Lineage run={run} />
             <ReadBar control={readControl} />
           </header>
 
@@ -163,7 +157,11 @@ export function RunDetailView({ id }: { id: string }) {
                   : 'Pas de compte rendu pour ce run.'}
               </p>
             )}
+            <NextActions run={run} reload={reload} />
           </section>
+
+          <ChainList id="children-title" title="Suites" items={run.children} />
+          <ChainList id="replays-title" title="Relances" items={run.replays} />
 
           {run.outputs.length > 0 ? (
             <section className="section" aria-labelledby="outputs-title">

@@ -27,6 +27,12 @@ export interface RunSummary {
   costUsd: number | null;
   sessionId: string | null;
   parentRunId: string | null;
+  /** Racine de la chaîne de suites (ADR-0012) ; null pour un run sans parent. Absent d'un ancien serveur. */
+  rootRunId?: string | null;
+  /** Run ou entrée héritée relancé par Rejouer ; null sinon. */
+  replayOf?: string | null;
+  /** Nombre de suites de ce run. */
+  childrenCount?: number;
   readAt: string | null;
   hasTranscript: boolean;
   outputsCount: number;
@@ -44,7 +50,27 @@ export interface RunOutput {
   path: string;
 }
 
+/** Run lié affiché dans le détail : parent, suite, relance, original d'une relance. */
+export interface ChainRef {
+  id: string;
+  label: string;
+  status: RunStatus;
+  createdAt: string;
+  legacy: boolean;
+}
+
+/** Continuer possible (`ok`), ou refus avec un code stable et une raison en français. */
+export type Continuable = { ok: true } | { ok: false; code: string; reason: string };
+
 export interface RunDetail extends RunSummary {
+  parent?: ChainRef | null;
+  /** `parentRunId` écrit, mais run d'origine absent : « run d'origine introuvable ». */
+  parentMissing?: boolean;
+  children?: ChainRef[];
+  replays?: ChainRef[];
+  replayOfRef?: ChainRef | null;
+  /** Calculé pour un run final de runner claude seulement ; null sinon. */
+  continuable?: Continuable | null;
   meta: Record<string, unknown> | null;
   marks: { readAt: string | null };
   report: { frontmatter: Record<string, unknown>; body: string } | null;
@@ -103,12 +129,15 @@ export class ApiError extends Error {
   readonly runId: string | null;
   /** Statut réel du run quand le serveur le donne (409 d'un arrêt : « run déjà terminé »). */
   readonly runStatus: string | null;
-  constructor(status: number, message: string, runId: string | null = null, runStatus: string | null = null) {
+  /** Raison d'un refus de Continuer (409) : la précondition non remplie, en français. */
+  readonly reason: string | null;
+  constructor(status: number, message: string, runId: string | null = null, runStatus: string | null = null, reason: string | null = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.runId = runId;
     this.runStatus = runStatus;
+    this.reason = reason;
   }
 }
 
@@ -121,18 +150,48 @@ async function failure(res: Response): Promise<ApiError> {
   let message = `Erreur ${res.status}`;
   let runId: string | null = null;
   let runStatus: string | null = null;
+  let reason: string | null = null;
   try {
     const body: unknown = await res.json();
     if (body && typeof body === 'object') {
       if ('error' in body && typeof body.error === 'string') message = body.error;
       if ('runId' in body && typeof body.runId === 'string') runId = body.runId;
       if ('status' in body && typeof body.status === 'string') runStatus = body.status;
+      if ('reason' in body && typeof body.reason === 'string') reason = body.reason;
     }
   } catch {
     // corps non JSON : on garde le code HTTP
   }
-  return new ApiError(res.status, message, runId, runStatus);
+  return new ApiError(res.status, message, runId, runStatus, reason);
 }
+
+/** POST d'écriture (garde : `X-AgenticOS: 1`) qui rend `{ id }` sur 202 ; status 0 : serveur injoignable. */
+async function postForId(url: string, body: unknown, signal?: AbortSignal): Promise<{ id: string }> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-AgenticOS': '1' },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    throw new ApiError(0, 'Le serveur AgenticOS ne répond pas. Vérifie que « agenticos serve » tourne.');
+  }
+  if (!res.ok) throw await failure(res);
+  const parsed: unknown = await res.json().catch(() => null);
+  if (parsed && typeof parsed === 'object' && 'id' in parsed && typeof parsed.id === 'string') return { id: parsed.id };
+  throw new ApiError(res.status, 'Réponse inattendue du serveur : aucun identifiant de run.');
+}
+
+/** Rejouer : même action, mêmes valeurs, registre actuel (ADR-0012). 202 → `{ id }` du nouveau run. */
+export const replayRun = (id: string, signal?: AbortSignal): Promise<{ id: string }> =>
+  postForId(`${runUrl(id)}/replay`, {}, signal);
+
+/** Continuer : reprend la session du run avec une nouvelle consigne. 409 : `reason` (précondition) ou `runId` (doublon). */
+export const continueRun = (id: string, prompt: string, signal?: AbortSignal): Promise<{ id: string }> =>
+  postForId(`${runUrl(id)}/continue`, { prompt }, signal);
 
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, { signal, headers: { Accept: 'application/json' } });

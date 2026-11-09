@@ -2,7 +2,8 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { ClaudeAction } from '../registry/schema.ts';
+import { SESSION_ID_PATTERN } from '../registry/schema.ts';
+import type { ClaudeSnapshot } from '../registry/schema.ts';
 import { AGENTICOS_ROOT } from '../runs/store.ts';
 import type { TranscriptEvent } from '../runs/store.ts';
 import type { KillResult } from './kill.ts';
@@ -29,10 +30,19 @@ export function claudeCommand(env = process.env): { command: string; prefix: str
   return { command: executable, prefix: [] };
 }
 
-/** Arguments de claude : rien d'autre que le format, le modèle et les outils déclarés de l'action. */
-export function claudeArgs(action: ClaudeAction): string[] {
+/**
+ * Arguments de claude : rien d'autre que le format, le modèle, la reprise d'une suite et les outils déclarés de
+ * l'action. Ordre fixe : `-p --output-format stream-json --verbose [--model m] [--resume <sid> --fork-session]
+ * [--allowedTools …]`. Jamais d'option de permission (ADR-0006, ADR-0012).
+ */
+export function claudeArgs(action: ClaudeSnapshot): string[] {
   const args = ['-p', '--output-format', 'stream-json', '--verbose'];
   if (action.model) args.push('--model', action.model);
+  if (action.resume !== undefined) {
+    // L'instantané est relu d'un meta.json synchronisé : un `resume` en `--…` deviendrait une option de claude.
+    if (!SESSION_ID_PATTERN.test(action.resume)) throw new LaunchError(`identifiant de session invalide : ${JSON.stringify(action.resume.slice(0, 80))}`);
+    args.push('--resume', action.resume, '--fork-session');
+  }
   if (action.allowedTools.length > 0) args.push('--allowedTools', ...action.allowedTools);
   return args;
 }
@@ -45,6 +55,8 @@ export interface ClaudeResultEvent {
   session_id?: string;
   total_cost_usd?: number;
   permission_denials?: unknown[];
+  /** Messages d'erreur d'un result en échec (ex. « No conversation found with session ID: … » d'une reprise). */
+  errors?: unknown[];
 }
 
 export interface ClaudeRun {
@@ -77,7 +89,7 @@ export function assistantText(event: unknown): string | null {
 }
 
 export async function runClaude(
-  action: ClaudeAction,
+  action: ClaudeSnapshot,
   options: {
     onSpawn: (pid: number) => void;
     onEvent: (event: TranscriptEvent) => void;

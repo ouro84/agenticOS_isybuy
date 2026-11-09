@@ -2,6 +2,11 @@
 // Scénario « attend-go » : lit `GO=<clé>` dans la consigne, écrit son pid dans `pid-<clé>`, attend le fichier
 // `go-<clé>` (sondé toutes les 20 ms) puis rejoue ok.jsonl. Les deux fichiers sont dans FAKE_CLAUDE_GO (dossier) s'il
 // est défini, sinon dans le dossier courant. Sans go au bout de FAKE_CLAUDE_MAX_WAIT_MS (30 s), sortie en 1.
+// Enregistrements facultatifs : FAKE_CLAUDE_ARGS (argv), FAKE_CLAUDE_STDIN (consigne), FAKE_CLAUDE_CWD (dossier
+// courant), FAKE_CLAUDE_CONFIG (CLAUDE_CONFIG_DIR reçu).
+// Session et coût (03-03) : FAKE_CLAUDE_SESSION_ID remplace l'id des événements rejoués ; avec `--resume <sid>`, l'id
+// émis est <sid> sans `--fork-session`, un id dérivé et différent avec. FAKE_CLAUDE_COST remplace total_cost_usd.
+// Scénario « session-introuvable » : stderr « No conversation found with session ID: <sid> », code 1, sans result.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -9,7 +14,19 @@ const scenario = process.env.FAKE_CLAUDE_SCENARIO ?? 'ok';
 // Délai entre deux lignes rejouées (ms) : 10 par défaut, plus long pour suivre un run en direct.
 const parsedDelay = Number(process.env.FAKE_CLAUDE_DELAY_MS);
 const delayMs = Number.isFinite(parsedDelay) && parsedDelay >= 0 ? parsedDelay : 10;
-if (process.env.FAKE_CLAUDE_ARGS) writeFileSync(process.env.FAKE_CLAUDE_ARGS, JSON.stringify(process.argv.slice(2)));
+const argv = process.argv.slice(2);
+if (process.env.FAKE_CLAUDE_ARGS) writeFileSync(process.env.FAKE_CLAUDE_ARGS, JSON.stringify(argv));
+if (process.env.FAKE_CLAUDE_CWD) writeFileSync(process.env.FAKE_CLAUDE_CWD, process.cwd());
+if (process.env.FAKE_CLAUDE_CONFIG) writeFileSync(process.env.FAKE_CLAUDE_CONFIG, process.env.CLAUDE_CONFIG_DIR ?? '');
+
+const resumeAt = argv.indexOf('--resume');
+const resumed = resumeAt >= 0 ? argv[resumeAt + 1] : undefined;
+const forked = argv.includes('--fork-session');
+/** Id de session émis : celui de la reprise (dérivé s'il y a fork), sinon FAKE_CLAUDE_SESSION_ID, sinon celui du scénario. */
+function emittedSession() {
+  if (resumed) return forked ? `${resumed.slice(0, -4)}${resumed.endsWith('ffff') ? 'eeee' : 'ffff'}` : resumed;
+  return process.env.FAKE_CLAUDE_SESSION_ID;
+}
 
 if (scenario === 'ferme-tot') {
   // Sort sans lire l'entrée standard : le runner reçoit un EPIPE.
@@ -25,6 +42,18 @@ process.stdin.on('end', async () => {
   if (scenario === 'bloque') {
     setTimeout(() => {}, 60_000);
     return;
+  }
+  if (scenario === 'session-introuvable' || scenario === 'session-introuvable-sans-result') {
+    // Forme réelle relevée le 9 novembre 2026 : result error_during_execution avec `errors`, stderr, code 1, sans init.
+    const message = `No conversation found with session ID: ${resumed ?? 'inconnue'}`;
+    if (scenario === 'session-introuvable') {
+      process.stdout.write(JSON.stringify({
+        type: 'result', subtype: 'error_during_execution', is_error: true, num_turns: 0, session_id: resumed,
+        total_cost_usd: 0, permission_denials: [], errors: [message],
+      }) + '\n');
+    }
+    process.stderr.write(`${message}\n`);
+    process.exit(1);
   }
   if (scenario === 'attend-go') {
     const key = /GO=(\S+)/.exec(stdin)?.[1];
@@ -46,9 +75,18 @@ process.stdin.on('end', async () => {
     }
   }
   const replay = scenario === 'attend-go' ? 'ok' : scenario;
+  const session = emittedSession();
+  const cost = process.env.FAKE_CLAUDE_COST === undefined ? undefined : Number(process.env.FAKE_CLAUDE_COST);
   const lines = readFileSync(path.join(import.meta.dirname, 'claude', `${replay}.jsonl`), 'utf8').trim().split('\n');
   for (const line of lines) {
-    process.stdout.write(line + '\n');
+    let out = line;
+    if (session !== undefined || cost !== undefined) {
+      const event = JSON.parse(line);
+      if (session !== undefined && 'session_id' in event) event.session_id = session;
+      if (cost !== undefined && event.type === 'result') event.total_cost_usd = cost;
+      out = JSON.stringify(event);
+    }
+    process.stdout.write(out + '\n');
     await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
   if (scenario === 'sans-resultat') {
