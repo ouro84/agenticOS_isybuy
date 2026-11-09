@@ -15,6 +15,8 @@ key-files:
   created: [src/registry/live.ts, src/registry/drift.ts, src/paths.ts, web/src/components/RegistryIssues.tsx, web/src/registry.css, test/registry-live.test.ts, test/drift.test.ts, test/registry-server.test.ts]
   modified: [src/registry/load.ts, src/registry/schema.ts, src/server/app.ts, src/server/serve.ts, src/server/events.ts, src/providers/agentpo-journal.ts, actions.yaml, web/src/api.ts, web/src/hooks.ts, web/src/components/ActionsView.tsx, web/src/components/ActionFormView.tsx, web/src/components/CommandPalette.tsx]
 started: 2026-11-09T16:45:00+01:00
+completed: 2026-11-09T18:00:00+01:00
+duration: ~1 h 15
 description: "Registre relu à chaud par signatures stat, erreurs fichier:ligne visibles, consignes non déclarées, formulaire qui survit au retrait d'une action"
 type: Summary
 about: "agenticOS_isybuy"
@@ -23,7 +25,8 @@ about: "agenticOS_isybuy"
 # 03-04 — Registre relu à la demande, erreurs visibles, dérive (ADR-0013)
 
 **Une modification de manifeste se voit dans le dashboard sans redémarrer la tâche serveur ; un manifeste cassé montre
-son erreur fichier:ligne ; les consignes qu'aucune action ne déclare apparaissent « non déclarée ».** Skill audit :
+son erreur fichier:ligne ; les consignes qu'aucune action ne déclare apparaissent « non déclarée ».** Commit `fae5523`.
+Skill audit :
 `/impeccable` (requis pour la tâche 3) invoqué ✓.
 
 ## Ce qui est livré

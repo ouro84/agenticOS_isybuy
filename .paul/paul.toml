@@ -18,7 +18,7 @@ phases = 6
 number = 3
 name = "M2 — Lancer"
 status = "in_progress"
-plans_completed = 3
+plans_completed = 4
 
 [loop]
 position = "IDLE"
@@ -27,6 +27,6 @@ position = "IDLE"
 groom = true
 
 [stats]
-total_plans = 9
+total_plans = 10
 total_phases = 6
-last_activity = "2026-11-09T16:30:00+01:00"
+last_activity = "2026-11-09T18:00:00+01:00"

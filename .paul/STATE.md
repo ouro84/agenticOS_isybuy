@@ -11,26 +11,26 @@ about: "agenticOS_isybuy"
 See: .paul/PROJECT.md (updated 2026-10-13)
 
 **Core value:** Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
-**Current focus:** V1 — Phase 3 (M2 Lancer) : 03-01 à 03-03 unifiés ; 03-04 planifié et audité ; 03-05 (actions-skills) en attente d'Arnaud
+**Current focus:** V1 — Phase 3 (M2 Lancer) : 03-01 à 03-04 unifiés ; 03-05 (actions-skills) en attente de la décision d'Arnaud
 
 ## Current Position
 
 Milestone: V1 (v1.0.0)
 Phase: 3 of 6 (M2 — Lancer) — In progress
-Plan: 03-03 unifié (commit 5698dfc) ; 03-04 créé et audité, prêt pour APPLY
-Status: Loop 03-03 closed, ready for APPLY 03-04
-Last activity: 2026-11-09 16:30 — 03-03 unifié : Continuer/Rejouer/chaîne, revue Opus corrigée, preuve réelle par la tâche serveur
+Plan: 03-04 unifié (commit fae5523) ; 03-05 à planifier après la décision d'Arnaud sur les actions-skills
+Status: Loop 03-04 closed ; phase 3 en attente de 03-05
+Last activity: 2026-11-09 18:00 — 03-04 unifié : registre relu à chaud, erreurs visibles, consignes non déclarées, preuve sur la tâche serveur
 
 Progress:
-- Milestone: [█████░░░░░] 47%
-- Phase 3: [██████░░░░] 60%
+- Milestone: [█████░░░░░] 52%
+- Phase 3: [████████░░] 80%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [03-03 bouclé ; 03-04 prêt pour APPLY]
+  ✓        ✓        ✓     [03-04 bouclé ; 03-05 attend la décision d'Arnaud]
 ```
 
 ## Accumulated Context
@@ -69,6 +69,7 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | 2026-10-16 : revue de 03-02 → double possession du verrou par fichier mesurée sous charge ; ADR-0011 amendée : verrou par named pipe `\\.\pipe\agenticos-queue-<empreinte>` (libéré par l'OS à la mort du porteur) | 03-02 | Plus de péremption ni de cassage ; un porteur figé bloque jusqu'à sa mort |
 | 2026-10-16 : `npm test` en `--test-concurrency=4` ; fixture `long` à 10 s | 03-02 | Suite de 485 tests en ~165 s, stable au calme |
 | 2026-11-09 : preuve réelle de 03-03 : fork confirmé (session_id nouveau, session du parent inchangée), coût rapporté d'une reprise cumulé → `costUsd` différentiel gardé ; reprise impossible = `result` `error_during_execution` avec `errors` (pas de sortie sans result) | 03-03 | ADR-0012 tenue sans révision |
+| 2026-11-09 : 03-04 → chemins de `/api/actions` et `/api/health` rendus relatifs au registre (liste blanche de 02-04 maintenue, chemin complet non transmis) ; `rootBroken` structurel ; dossiers de dérive soumis à la règle des 2 s | 03-04 | Aucun chemin absolu ne sort par l'API des actions |
 | 2026-11-09 : revue de 03-03 → identité de l'action d'une suite prise au registre, refus `cwd-changed` (le cwd porte les permissions, ADR-0006), `--` avant l'id de `continue`, corps de `/continue` en UTF-8 strict | 03-03 | Une suite ne gagne aucun droit par un meta.json modifié |
 
 ### Deferred Issues
@@ -83,6 +84,7 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | claude installé depuis l'application Claude (MSIX) invisible des tâches planifiées (4–9 nov., AgentPO `reporting` en échec) ; réparé par `npm install -g` hors application. Piste : installateur natif + recherche de claude à plusieurs endroits + contrôle dans `/api/health` | 03-03 | S | Avant M5 |
 | `brief-etat` en PANNE : ArtifactData introuvable en `-p` (ToolSearch sans schéma) depuis une date inconnue après le 15 octobre | 03-03 | S | Avant M5 (brief planifié) |
 | `model`/`timeoutMs` d'une suite repris de meta.json sans borne par le registre ; corps de `POST /api/runs` sans contrôle UTF-8 | 03-03 revue | S | M3 |
+| Dérive : `readdirSync` lit un dossier entier avant la borne de 2 000 entrées (`opendirSync`) ; refus de racine de volume sur `path.resolve`, pas sur `realpath` (jonction ou `subst` vers `C:\`) ; avertissements du registre non affichés au dashboard | 03-04 revue | S | Si un dossier de consignes grossit |
 | Chemin Stop « !launched » (entre prise de place et surveillance) couvert seulement en unitaire ; repli Unix du verrou avec une course acceptée (Windows seul en V1) | 03-02 revue | S | Si portage |
 | PRD §1 : « graphe en erreur depuis le 2 octobre » démenti par le journal | 01-02 | S | Prochaine retouche du PRD |
 | Hooks utilisateur (caveman) actifs dans les runs `-p` : style du CR | 01-03 | S | Décision d'Arnaud, hors AgenticOS |
@@ -119,9 +121,9 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-11-09 (issue #15)
-Stopped at: 03-03 unifié ; 03-04 planifié et audité ; proposition 03-05 (actions-skills) en attente d'Arnaud
-Next action: /paul:apply .paul/phases/03-lancer/03-04-PLAN.md ; Arnaud tranche `03-proposition-actions-skills.md` pour 03-05
-Resume file: .paul/phases/03-lancer/03-04-PLAN.md
+Stopped at: 03-04 unifié ; seule 03-05 (actions-skills) reste dans la phase 3, suspendue à la décision d'Arnaud
+Next action: Arnaud tranche `03-proposition-actions-skills.md` ; puis /paul:plan 03-05, ou transition de phase si 03-05 est reportée
+Resume file: .paul/phases/03-lancer/03-proposition-actions-skills.md
 Session issue: #15 In progress (M2)
 
 ---
