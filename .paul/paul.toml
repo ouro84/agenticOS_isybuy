@@ -18,17 +18,15 @@ phases = 6
 number = 3
 name = "M2 — Lancer"
 status = "in_progress"
-plans_completed = 0
+plans_completed = 3
 
 [loop]
-position = "APPLY"
-plan = "03-01"
-plan_path = "phases/03-lancer/03-01-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 8
+total_plans = 9
 total_phases = 6
-last_activity = "2026-11-09T16:00:00+01:00"
+last_activity = "2026-11-09T16:30:00+01:00"

@@ -1,13 +1,35 @@
 ---
 phase: 03-lancer
 plan: 03
+subsystem: runs, api, ui
+tags: [claude-resume, fork-session, chain, replay, react]
+requires:
+  - phase: 03-02
+    provides: file, verrou, anti-doublon (duplicateKey), host, code 4
+provides:
+  - agenticos continue et run --replay-of
+  - POST /api/runs/:id/replay et /continue
+  - chaîne de runs (parent, suites, relances, racine) dans l'index, le détail, la boîte et l'historique
+affects: [03-04, M3 « Autoriser et continuer » (extraTools), M5]
+key-files:
+  created: [src/runs/continue.ts, src/runs/secrets.ts, web/src/components/NextActions.tsx, web/src/components/Chain.tsx, web/src/chain.css, test/continue.test.ts, test/chain.test.ts]
+  modified: [src/cli.ts, src/runs/store.ts, src/runs/queue.ts, src/runs/launch.ts, src/runs/worker.ts, src/runners/claude.ts, src/server/app.ts, src/server/index.ts, src/server/view.ts, src/server/launcher.ts]
+key-decisions:
+  - "Coût rapporté d'une reprise cumulé (mesuré) : costUsd différentiel"
+  - "Une suite prend son identité d'action et son cwd au registre (revue)"
+started: 2026-11-09T09:45:00+01:00
+completed: 2026-11-09T16:30:00+01:00
+duration: ~6 h 45 (dont blocage claude introuvable)
+description: "Continuer (claude --resume --fork-session), Rejouer et chaîne de runs, du CLI au dashboard, prouvés par la tâche serveur"
 type: Summary
 about: "agenticOS_isybuy"
-status: apply-done
-date: 2026-11-09
 ---
 
 # 03-03 — Rejouer, Continuer, chaîne de runs (ADR-0012)
+
+**Continuer reprend la session claude d'un run fini sans aucun droit de plus ; Rejouer relance une action avec ses
+valeurs ; les runs liés forment un arbre visible du détail à l'historique.** Commit `5698dfc`. Skill audit : `/impeccable`
+(requis pour l'interface) invoqué ✓.
 
 ## Preuve réelle : critères préenregistrés (écrits le 9 novembre 2026 avant toute mesure)
 
@@ -101,8 +123,8 @@ journalisée, EPIPE, chaîne et index, coût, hooks React et clavier.
 ## Vérifications
 
 - `npm run typecheck`, `npm run build` verts ; tests ciblés 146/146 après la revue.
-- Suite complète : voir l'issue #15 (deux passes ; échecs de délai sous charge connus : `run-cli` AC-4, `launcher` MAX=1,
-  `server` ECONNRESET, verts seuls). La suite est passée de ~165 s (16 octobre) à ~310-390 s sur ce poste.
+- Suite complète, deux passes : 529/533 (avant la revue) puis **535/536** en 212 s (code final). Seuls échecs : tests de
+  délai sous charge déjà connus (`run-cli` AC-4, `launcher` MAX=1, `server` ECONNRESET), verts relancés seuls.
 - Grep de `src/` : aucun `permission-mode`, `bypassPermissions`, `dangerously`, `shell: true` ; une définition de
   `linkDuplicateKey`/`duplicateKey`, `CLI_FLAG_NAMES`, `SESSION_ID_PATTERN`.
 - Aucun test ne lance claude réel (`AGENTICOS_CLAUDE` vérifié dans chaque helper de `continue.test.ts`).
@@ -119,6 +141,13 @@ journalisée, EPIPE, chaîne et index, coût, hooks React et clavier.
 - **`brief-etat` en PANNE** : « l'outil ArtifactData est introuvable, ToolSearch n'a renvoyé aucun schéma » dans un run
   `-p` (le 15 octobre il tournait OK). Le brief n'est plus lisible par AgenticOS.
 - **Connexion claude** : expire entre le 16 et le 19 novembre 2026 (`claude auth login`).
+
+## Prêt pour la suite
+
+- **Prêt** : 03-04 (registre relu à la demande) peut s'appuyer sur `checkContinuable` (action présente et valide au
+  registre courant) ; M3 « Autoriser et continuer » sur `buildContinuation(…, extraTools)`.
+- **Préoccupations** : tests de délai fragiles (suite deux fois plus lente qu'au 16 octobre) ; `brief-etat` en PANNE.
+- **Bloquants** : aucun.
 
 ## Différé
 

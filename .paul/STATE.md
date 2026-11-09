@@ -11,26 +11,26 @@ about: "agenticOS_isybuy"
 See: .paul/PROJECT.md (updated 2026-10-13)
 
 **Core value:** Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
-**Current focus:** V1 — Phase 3 (M2 Lancer) : 03-01 et 03-02 unifiés ; 03-03 et 03-04 planifiés et audités ; 03-05 (actions-skills) en attente d'Arnaud
+**Current focus:** V1 — Phase 3 (M2 Lancer) : 03-01 à 03-03 unifiés ; 03-04 planifié et audité ; 03-05 (actions-skills) en attente d'Arnaud
 
 ## Current Position
 
 Milestone: V1 (v1.0.0)
 Phase: 3 of 6 (M2 — Lancer) — In progress
-Plan: 03-03 appliqué (APPLY fait, UNIFY à faire) ; 03-04 créé et audité (après 03-03)
-Status: APPLY 03-03 complete, ready for UNIFY
-Last activity: 2026-11-09 16:00 — 03-03 appliqué : Continuer/Rejouer/chaîne, revue Opus corrigée, preuve réelle par la tâche serveur (fork confirmé, coût cumulé)
+Plan: 03-03 unifié (commit 5698dfc) ; 03-04 créé et audité, prêt pour APPLY
+Status: Loop 03-03 closed, ready for APPLY 03-04
+Last activity: 2026-11-09 16:30 — 03-03 unifié : Continuer/Rejouer/chaîne, revue Opus corrigée, preuve réelle par la tâche serveur
 
 Progress:
-- Milestone: [████░░░░░░] 42%
-- Phase 3: [█████░░░░░] 50%
+- Milestone: [█████░░░░░] 47%
+- Phase 3: [██████░░░░] 60%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [03-03 appliqué, UNIFY à faire]
+  ✓        ✓        ✓     [03-03 bouclé ; 03-04 prêt pour APPLY]
 ```
 
 ## Accumulated Context
@@ -119,9 +119,9 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-11-09 (issue #15)
-Stopped at: 03-03 appliqué (SUMMARY écrit), non commité ; 03-04 planifié et audité ; proposition 03-05 (actions-skills) en attente d'Arnaud
-Next action: commit de 03-03, puis /paul:unify .paul/phases/03-lancer/03-03-PLAN.md ; puis 03-04 ; Arnaud tranche `03-proposition-actions-skills.md` pour 03-05
-Resume file: .paul/phases/03-lancer/03-03-SUMMARY.md
+Stopped at: 03-03 unifié ; 03-04 planifié et audité ; proposition 03-05 (actions-skills) en attente d'Arnaud
+Next action: /paul:apply .paul/phases/03-lancer/03-04-PLAN.md ; Arnaud tranche `03-proposition-actions-skills.md` pour 03-05
+Resume file: .paul/phases/03-lancer/03-04-PLAN.md
 Session issue: #15 In progress (M2)
 
 ---
