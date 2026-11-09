@@ -516,15 +516,26 @@ describe('POST /api/runs — doublon, plafond, erreurs du CLI (AC-2, AC-3)', () 
     assert.equal(seen.AGENTICOS_STATE_DIR, stateDir);
   });
 
-  it('erreur d’usage du CLI (registre modifié depuis le chargement) → 400, premier paragraphe de stderr seulement', async () => {
-    auxLaunch = (request) => launchByCli(request);
-    // Le serveur garde son registre ; le CLI relit le fichier et ne trouve plus l'action.
+  it('action retirée du registre depuis le démarrage → 404 sans spawn (registre relu à la demande, 03-04)', async () => {
+    let spawned = 0;
+    auxLaunch = (request) => {
+      spawned++;
+      return launchByCli(request);
+    };
+    // Le serveur relit le fichier comme le CLI (ADR-0013) : l'action retirée n'est plus lançable.
+    const saved = readFileSync(auxRegistry, 'utf8');
     writeFileSync(auxRegistry, 'actions: []\n');
-    const before = readdirSync(runsDir).length;
-    const reply = await launch({ actionId: 'ok' }, { on: aux });
-    assert.equal(reply.status, 400, reply.body);
-    assert.deepEqual(reply.json, { error: 'Action inconnue ou invalide : ok' });
-    assert.equal(readdirSync(runsDir).length, before, 'aucun run créé (code 2)');
+    try {
+      const before = readdirSync(runsDir).length;
+      const reply = await launch({ actionId: 'ok' }, { on: aux });
+      assert.equal(reply.status, 404, reply.body);
+      assert.deepEqual(reply.json, { error: 'action inconnue' });
+      assert.equal(spawned, 0);
+      assert.equal(readdirSync(runsDir).length, before, 'aucun run créé');
+    } finally {
+      writeFileSync(auxRegistry, saved);
+      auxLaunch = (request) => launchByCli(request);
+    }
   });
 });
 

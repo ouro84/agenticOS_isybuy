@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -368,5 +368,105 @@ describe('manifeste brief-matinal', () => {
     assert.deepEqual(etat?.allowedTools, ['ArtifactData']);
     assert.equal(etat?.model, 'haiku');
     assert.equal(etat?.timeoutMs, 120_000);
+  });
+});
+
+describe('signatures, références et drift (03-04)', () => {
+  const tree = (files: Record<string, string>) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-live-load-'));
+    for (const [name, content] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      writeFileSync(path.join(dir, name), content, 'utf8');
+    }
+    return dir;
+  };
+  const sigOf = (registry: ReturnType<typeof loadRegistry>, file: string) =>
+    registry.files?.find((entry) => entry.path.toLowerCase() === file.toLowerCase())?.signature;
+
+  it('signe racine, inclus (même introuvable), prompt_file (même introuvable) et command, avant lecture', () => {
+    const dir = tree({
+      'actions.yaml': 'include: [inclus.yaml, absent.yaml]\nactions:\n  - { id: a, label: A, runner: claude, prompt_file: consigne.md }\n  - { id: b, label: B, runner: claude, prompt_file: manquante.md }\n',
+      'inclus.yaml': `actions:\n  - { id: s, label: S, runner: script, command: ${JSON.stringify(process.execPath)} }\n`,
+      'consigne.md': 'Bonjour',
+    });
+    const registry = loadRegistry(path.join(dir, 'actions.yaml'));
+    assert.equal(sigOf(registry, path.join(dir, 'actions.yaml'))?.state, 'file');
+    assert.equal(sigOf(registry, path.join(dir, 'inclus.yaml'))?.state, 'file');
+    assert.deepEqual(sigOf(registry, path.join(dir, 'absent.yaml')), { state: 'absent' });
+    assert.equal(sigOf(registry, path.join(dir, 'consigne.md'))?.state, 'file');
+    assert.deepEqual(sigOf(registry, path.join(dir, 'manquante.md')), { state: 'absent' });
+    assert.equal(sigOf(registry, process.execPath)?.state, 'file');
+    const signature = sigOf(registry, path.join(dir, 'consigne.md'));
+    assert.ok(signature?.state === 'file' && signature.ino !== '' && signature.size === 7);
+    assert.ok(typeof registry.statAt === 'number');
+    assert.equal(registry.fileErrors, 1);
+  });
+
+  it('références : prompt_file de chaque action, valid seulement si l’action est chargée (doublon d’id compris)', () => {
+    const dir = tree({
+      'actions.yaml': [
+        'actions:',
+        '  - { id: a, label: A, runner: claude, prompt_file: ok.md }',
+        '  - { id: b, label: B, runner: claude, prompt_file: casse.md }',
+        '  - { id: a, label: A2, runner: claude, prompt_file: double.md }',
+        '  - { id: c, label: C, runner: claude, prompt_file: absente.md }',
+      ].join('\n'),
+      'ok.md': 'x', 'casse.md': 'x {{inconnu}}', 'double.md': 'x',
+    });
+    const registry = loadRegistry(path.join(dir, 'actions.yaml'));
+    const refs = Object.fromEntries((registry.promptRefs ?? []).map((ref) => [path.basename(ref.path), ref]));
+    assert.equal(refs['ok.md']!.valid, true);
+    assert.equal(refs['casse.md']!.valid, false);
+    assert.equal(refs['double.md']!.valid, false);
+    assert.equal(refs['absente.md']!.valid, false);
+    assert.equal(refs['casse.md']!.source.line, 3);
+  });
+
+  it('EBUSY sur un stat ou une lecture : erreur visible, aucune exception, les autres actions restent', () => {
+    const dir = tree({
+      'actions.yaml': 'include: [tenu.yaml]\nactions:\n  - { id: a, label: A, runner: claude, prompt_file: p.md }\n  - { id: b, label: B, runner: claude, prompt: Bonjour }\n',
+      'tenu.yaml': 'actions: []\n', 'p.md': 'x',
+    });
+    const busy = (target: string) => Object.assign(new Error(`EBUSY: ${target}`), { code: 'EBUSY' });
+    const stat = (file: string) => {
+      if (file.endsWith('tenu.yaml')) throw busy(file);
+      return statSync(file, { bigint: true });
+    };
+    const read = (file: string) => {
+      if (file.endsWith('p.md')) throw busy(file);
+      return readFileSync(file, 'utf8');
+    };
+    const registry = loadRegistry(path.join(dir, 'actions.yaml'), { stat, read });
+    assert.deepEqual(registry.actions.map((action) => action.id), ['b']);
+    assert.ok(registry.errors.some((issue) => /lecture impossible de .*tenu\.yaml : EBUSY/.test(issue.message)));
+    assert.ok(registry.errors.some((issue) => issue.field === 'prompt_file' && /EBUSY/.test(issue.message)));
+  });
+
+  it('drift : racine seulement, motifs et dossiers dangereux refusés sans toucher aux actions', () => {
+    const dir = tree({
+      'actions.yaml': [
+        'include: [inclus.yaml]',
+        'drift:',
+        '  - { dir: consignes, glob: "**/*.md", ignore: ["_*.md"] }',
+        '  - { dir: autres, glob: "../*.md" }',
+        '  - { dir: autres, glob: "C:/x/*.md" }',
+        '  - { dir: autres, glob: "*.md", ignore: ["/abs/*.md"] }',
+        '  - { dir: "//serveur/partage", glob: "*.md" }',
+        '  - { glob: "*.md" }',
+        'actions:',
+        '  - { id: a, label: A, runner: claude, prompt: Bonjour }',
+      ].join('\n'),
+      'inclus.yaml': 'drift:\n  - { dir: x, glob: "*.md" }\n',
+    });
+    const registry = loadRegistry(path.join(dir, 'actions.yaml'));
+    assert.deepEqual(registry.actions.map((action) => action.id), ['a']);
+    assert.equal(registry.drift?.length, 1);
+    assert.equal(registry.drift![0]!.dir, path.join(dir, 'consignes'));
+    assert.deepEqual(registry.drift![0]!.ignore, ['_*.md']);
+    const fields = registry.errors.map((issue) => issue.field);
+    for (const field of ['drift.1.glob', 'drift.2.glob', 'drift.3.ignore', 'drift.4.dir', 'drift.5.dir']) assert.ok(fields.includes(field), field);
+    assert.ok(registry.warnings.some((issue) => issue.field === 'drift' && /hors d'actions.yaml racine/.test(issue.message)));
+    const root = loadRegistry(tree({ 'actions.yaml': 'drift:\n  - { dir: "C:/", glob: "*.md" }\n' }).concat('', path.sep, 'actions.yaml'));
+    assert.ok(root.errors.some((issue) => issue.field === 'drift.0.dir'));
   });
 });

@@ -4,6 +4,7 @@
 import { createReadStream, readFileSync, realpathSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
+import { isInside } from '../paths.ts';
 import { Readable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { serveStatic } from '@hono/node-server/serve-static';
@@ -16,6 +17,7 @@ import { dedupe, legacyReport, loadJournal } from '../providers/agentpo-journal.
 import type { LegacyEntry, LegacyJournalConfig } from '../providers/agentpo-journal.ts';
 import { CLI_FLAG_NAMES } from '../registry/schema.ts';
 import type { Registry } from '../registry/schema.ts';
+import type { LiveSnapshot } from '../registry/live.ts';
 import { checkContinuable, claudeConfigDir, MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
 import { resolveParams } from '../runs/params.ts';
 import type { ParamValues } from '../runs/params.ts';
@@ -139,8 +141,11 @@ export interface AppOptions {
   marks: MarksAccess;
   search: SearchAccess;
   journal?: JournalSource;
-  /** Registre chargé, pour les libellés des actions héritées. */
-  registry?: Pick<Registry, 'actions'>;
+  /**
+   * Registre courant (ADR-0013) : accesseur lu une fois par requête (`LiveRegistry.current` en production), ou registre
+   * figé pour les tests. Libellés, lancement, Rejouer, Continuer, actions et liste déroulante le lisent tous.
+   */
+  registry?: (() => RegistryView) | Pick<Registry, 'actions'>;
   distDir: string;
   /** Port réellement ouvert, lu à chaque requête (garde Host). */
   getPort: () => number;
@@ -162,13 +167,57 @@ interface FileStat {
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const isApi = (requestPath: string) => requestPath === '/api' || requestPath.startsWith('/api/');
 
-function acceptableId(id: string): boolean {
-  return id.length > 0 && id.length <= MAX_ID_LENGTH && !CONTROL_CHARS.test(id) && !id.includes('..');
+/** Ce qu'une requête voit du registre courant. */
+export type RegistryView = Pick<LiveSnapshot, 'version' | 'errors' | 'errorsTruncated' | 'undeclared' | 'driftIncomplete'> & {
+  registry: Pick<Registry, 'actions'>;
+  root?: string;
+};
+
+/** Registre figé (tests, ancien appelant) vu comme un registre courant sans erreur. */
+export function staticRegistry(registry: Pick<Registry, 'actions'>): () => RegistryView {
+  const view: RegistryView = { registry, version: 1, errors: [], errorsTruncated: 0, undeclared: [], driftIncomplete: false };
+  return () => view;
 }
 
-function isInside(dir: string, file: string): boolean {
-  const relative = path.relative(dir, file);
-  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+/**
+ * Chemin envoyé au dashboard : relatif au dossier du registre, séparé par `/` (ex. `../AgentPO/.agenticos/actions.yaml`).
+ * Aucun chemin absolu ne sort par l'API des actions (liste blanche de 02-04) ; un fichier sur un autre volume garde
+ * seulement son nom.
+ */
+function displayPath(root: string | undefined, file: string): string {
+  if (!root) return path.basename(file);
+  const relative = path.relative(root, file);
+  return (path.isAbsolute(relative) || relative === '' ? path.basename(file) : relative).replace(/\\/g, '/');
+}
+
+/**
+ * Chemins absolus cités dans un message (« manifeste introuvable : C:\…\x.yaml », « déclaré en C:\…:12 ; … ») : chacun,
+ * jusqu'au premier séparateur de message, devient relatif au registre.
+ */
+const ABSOLUTE_IN_MESSAGE = /(?:[A-Za-z]:[\\/]|\\\\)[^;\n]*?(?=(?: : | \(| ;|:\d| s'inclut|$))/g;
+function displayMessage(root: string | undefined, message: string): string {
+  return message.replace(ABSOLUTE_IN_MESSAGE, (match) => displayPath(root, match));
+}
+
+/** Erreurs et consignes non déclarées, chemins (champs et messages) rendus relatifs au registre. */
+function publicRegistry(view: RegistryView) {
+  return {
+    registryErrors: view.errors.map((issue) => ({
+      ...issue, file: displayPath(view.root, issue.file), message: displayMessage(view.root, issue.message),
+    })),
+    registryErrorsTruncated: view.errorsTruncated,
+    undeclared: view.undeclared.map((entry) => ({
+      ...entry,
+      file: displayPath(view.root, entry.file),
+      dir: displayPath(view.root, entry.dir),
+      ...(entry.action && { action: { ...entry.action, file: displayPath(view.root, entry.action.file) } }),
+    })),
+    driftIncomplete: view.driftIncomplete,
+  };
+}
+
+function acceptableId(id: string): boolean {
+  return id.length > 0 && id.length <= MAX_ID_LENGTH && !CONTROL_CHARS.test(id) && !id.includes('..');
 }
 
 function contentTypeOf(file: string): string {
@@ -255,7 +304,24 @@ export function createApp(options: AppOptions): Hono {
   const { index, distDir, getPort } = options;
   const journal = options.journalCache ?? (options.journal ? new JournalCache(options.journal) : null);
   const events = () => options.events?.() ?? null;
-  const labels = new Map((options.registry?.actions ?? []).map((action) => [action.id, action.label]));
+  const readRegistry: () => RegistryView = typeof options.registry === 'function'
+    ? options.registry
+    : staticRegistry(options.registry ?? { actions: [] });
+  /** Une lecture du registre par requête : toutes les routes d'une même requête voient le même instantané. */
+  const views = new WeakMap<Request, RegistryView>();
+  const viewOf = (c: Context): RegistryView => {
+    let view = views.get(c.req.raw);
+    if (!view) views.set(c.req.raw, (view = readRegistry()));
+    return view;
+  };
+  /** Libellés des actions, mémorisés par version du registre. */
+  let labelsMemo: { version: number; map: Map<string, string> } | null = null;
+  const labelsOf = (view: RegistryView): Map<string, string> => {
+    if (labelsMemo?.version !== view.version) {
+      labelsMemo = { version: view.version, map: new Map(view.registry.actions.map((action) => [action.id, action.label])) };
+    }
+    return labelsMemo.map;
+  };
   const app = new Hono();
 
   // En-têtes de sécurité (AC-9), posés sur toute réponse, refus de la garde compris. Aucun en-tête CORS.
@@ -274,7 +340,6 @@ export function createApp(options: AppOptions): Hono {
 
   /** Entrées héritées courantes ; jamais d'exception, l'erreur part dans health. */
   const legacy = () => journal?.current() ?? { entries: [] as LegacyEntry[], skipped: 0, error: null };
-  const labelOf = (actionId: string) => labels.get(actionId);
 
   /** Lancements en vol (CLI pas encore sorti) : plafond de 4, au-delà 429. Le doublon, lui, est jugé par le CLI. */
   let inFlight = 0;
@@ -285,7 +350,9 @@ export function createApp(options: AppOptions): Hono {
    * Liste fusionnée et dédoublonnée, triée par début décroissant : source unique de /api/runs, /api/inbox,
    * de la recherche et de la résolution des marques héritées (une entrée masquée n'existe pour aucune d'elles).
    */
-  const merged = (): { candidates: SearchCandidate[]; visibleLegacy: LegacyEntry[] } => {
+  const merged = (view: RegistryView = readRegistry()): { candidates: SearchCandidate[]; visibleLegacy: LegacyEntry[] } => {
+    const labels = labelsOf(view);
+    const labelOf = (actionId: string) => labels.get(actionId);
     const runs: IndexedRun[] = index.list();
     const candidates: SearchCandidate[] = runs.map((entry) => ({
       summary: runSummary(entry),
@@ -316,7 +383,8 @@ export function createApp(options: AppOptions): Hono {
 
   app.get('/api/health', (c) => {
     const current = legacy();
-    const { indexed } = options.search.reconcile(merged().candidates);
+    const view = viewOf(c);
+    const { indexed } = options.search.reconcile(merged(view).candidates);
     const hub = events();
     // Un run lancé finit par être vu (watcher, tick) : son erreur de lancement n'a alors plus lieu d'être.
     for (const id of [...launchErrors.keys()]) if (index.get(id.slice('launch:'.length))) launchErrors.delete(id);
@@ -338,6 +406,9 @@ export function createApp(options: AppOptions): Hono {
       search: indexed,
       startedAt: index.startedAt,
       events: hub?.stats() ?? { clients: 0, readers: 0, slowDisconnects: 0 },
+      // Erreurs de manifeste : hors du tableau errors (une erreur de manifeste n'est pas une panne du serveur).
+      registryErrors: publicRegistry(view).registryErrors,
+      registryErrorsTruncated: view.errorsTruncated,
     });
   });
 
@@ -381,10 +452,11 @@ export function createApp(options: AppOptions): Hono {
     const parsed = parseRunQuery(new URL(c.req.url));
     if (!parsed.ok) return c.json({ error: parsed.error }, 400);
     const { limit, ...filters } = parsed.filters;
-    const { candidates } = merged();
+    const view = viewOf(c);
+    const { candidates } = merged(view);
     const { matches, indexed } = options.search.query(filters, candidates);
-    // Liste déroulante : actions du registre et de tout l'historique, jamais réduite par les filtres.
-    const actions = new Map<string, string>(labels);
+    // Liste déroulante : actions du registre courant et de tout l'historique, jamais réduite par les filtres.
+    const actions = new Map<string, string>(labelsOf(view));
     for (const { summary } of candidates) if (!actions.has(summary.actionId)) actions.set(summary.actionId, summary.label);
     return c.json({
       items: matches.slice(0, limit),
@@ -419,9 +491,9 @@ export function createApp(options: AppOptions): Hono {
    * refusé, noms réservés (CLI_FLAG_NAMES) et clés de prototype, paramètres déclarés, même résolution que le CLI,
    * longueur de la ligne de commande Windows. Le registre transmis au CLI est toujours celui du serveur.
    */
-  const prepareLaunch = (actionId: string, entries: [string, string][], replayOf?: string): Prepared => {
-    // L'action se résout dans le registre du serveur ; un 404 n'est jamais déduit du texte du CLI.
-    const action = (options.registry?.actions ?? []).find((candidate) => candidate.id === actionId);
+  const prepareLaunch = (view: RegistryView, actionId: string, entries: [string, string][], replayOf?: string): Prepared => {
+    // L'action se résout dans le registre courant du serveur ; un 404 n'est jamais déduit du texte du CLI.
+    const action = view.registry.actions.find((candidate) => candidate.id === actionId);
     if (!action) return { ok: false, status: 404, error: 'action inconnue' };
     if (action.runner === 'cloud-trigger') return { ok: false, status: 422, error: 'cette action se lit, elle ne se lance pas' };
 
@@ -502,15 +574,15 @@ export function createApp(options: AppOptions): Hono {
       }
       const parsed = parseLaunchBody(body);
       if (!parsed.ok) return c.json({ error: parsed.error }, 400);
-      const prepared = prepareLaunch(parsed.actionId, parsed.params);
+      const prepared = prepareLaunch(viewOf(c), parsed.actionId, parsed.params);
       if (!prepared.ok) return c.json({ error: prepared.error }, prepared.status);
       return executeLaunch(c, prepared.request);
     },
   );
 
   /** Continuer est-il possible pour ce meta ? Même fonction que le CLI, registre et machine du serveur. */
-  const continuability = (meta: IndexedRun['meta']): ContinuableView =>
-    checkContinuable(meta, { actions: options.registry?.actions ?? [], host: hostname(), configDir: claudeConfigDir() });
+  const continuability = (view: RegistryView, meta: IndexedRun['meta']): ContinuableView =>
+    checkContinuable(meta, { actions: view.registry.actions, host: hostname(), configDir: claudeConfigDir() });
 
   /** Run de l'index relu par markOrphan (worker mort → ECHEC) avant toute décision ; null si son meta.json a disparu. */
   const settled = (entry: IndexedRun): IndexedRun['meta'] | null | Error => {
@@ -532,7 +604,8 @@ export function createApp(options: AppOptions): Hono {
     const id = c.req.param('id') ?? '';
     const notFound = () => c.json({ error: 'run introuvable' }, 404);
     if (!acceptableId(id)) return notFound();
-    const { visibleLegacy } = merged();
+    const view = viewOf(c);
+    const { visibleLegacy } = merged(view);
     let actionId: string;
     let entries: [string, string][] = [];
     if (id.startsWith(LEGACY_PREFIX)) {
@@ -552,13 +625,13 @@ export function createApp(options: AppOptions): Hono {
       actionId = meta.actionId;
       entries = Object.entries(meta.params);
     }
-    const action = (options.registry?.actions ?? []).find((candidate) => candidate.id === actionId);
+    const action = view.registry.actions.find((candidate) => candidate.id === actionId);
     if (!action) return c.json({ error: 'action retirée du registre' }, 409);
     if (action.runner === 'cloud-trigger') return c.json({ error: 'cette action se lit, elle ne se lance pas' }, 422);
     if (visibleLegacy.some((entry) => entry.actionKnown && entry.actionId === actionId && !isFinal(entry.status))) {
       return c.json({ error: 'routine en cours dans le journal du fournisseur' }, 409);
     }
-    const prepared = prepareLaunch(actionId, entries, id);
+    const prepared = prepareLaunch(view, actionId, entries, id);
     if (!prepared.ok) return c.json({ error: prepared.error }, prepared.status);
     return executeLaunch(c, prepared.request);
   });
@@ -600,7 +673,7 @@ export function createApp(options: AppOptions): Hono {
       const meta = settled(entry);
       if (meta === null) return notFound();
       if (meta instanceof Error) return c.json({ error: `run illisible : ${messageOf(meta)}` }, 503);
-      const verdict = continuability(meta);
+      const verdict = continuability(viewOf(c), meta);
       if (!verdict.ok) return c.json({ error: 'continuation impossible', code: verdict.code, reason: verdict.reason }, 409);
       if (!options.registryFile) return c.json({ error: 'lancement indisponible sur ce serveur' }, 503);
       return executeLaunch(c, { command: 'continue', runId: entry.folder, prompt: parsed.prompt, registryFile: options.registryFile });
@@ -647,11 +720,12 @@ export function createApp(options: AppOptions): Hono {
   });
 
   /** Original d'une relance : run de l'index, ou entrée héritée visible ; null s'il est introuvable. */
-  const replayOfRef = (replayOf: string): ChainRef | null => {
+  const replayOfRef = (view: RegistryView, replayOf: string): ChainRef | null => {
     if (replayOf.startsWith(LEGACY_PREFIX)) {
-      const entry = merged().visibleLegacy.find((candidate) => candidate.id === replayOf);
+      const entry = merged(view).visibleLegacy.find((candidate) => candidate.id === replayOf);
       if (!entry) return null;
-      return { id: entry.id, label: legacySummary(entry, labelOf).label, status: entry.status, createdAt: entry.startedAt, legacy: true };
+      const labels = labelsOf(view);
+      return { id: entry.id, label: legacySummary(entry, (actionId) => labels.get(actionId)).label, status: entry.status, createdAt: entry.startedAt, legacy: true };
     }
     const entry = index.get(replayOf);
     return entry ? chainRef(entry) : null;
@@ -661,7 +735,7 @@ export function createApp(options: AppOptions): Hono {
    * Chaîne d'un run pour son détail : parent (ou « run d'origine introuvable »), suites, relances, original d'une
    * relance, racine, et `continuable` pour un run final de runner claude seulement (jamais dans les listes ni le SSE).
    */
-  const chainOf = (entry: IndexedRun): ChainView => {
+  const chainOf = (view: RegistryView, entry: IndexedRun): ChainView => {
     const { meta } = entry;
     const parent = meta.parentRunId ? index.get(meta.parentRunId) : undefined;
     return {
@@ -669,19 +743,26 @@ export function createApp(options: AppOptions): Hono {
       parentMissing: Boolean(meta.parentRunId) && !parent,
       children: (index.childrenOf?.(entry.folder) ?? []).map(chainRef),
       replays: (index.replaysOf?.(entry.folder) ?? []).map(chainRef),
-      replayOfRef: meta.replayOf ? replayOfRef(meta.replayOf) : null,
+      replayOfRef: meta.replayOf ? replayOfRef(view, meta.replayOf) : null,
       rootRunId: meta.rootRunId ?? index.rootOf?.(entry.folder) ?? null,
-      continuable: isFinal(meta.status) && meta.runner === 'claude' ? continuability(meta) : null,
+      continuable: isFinal(meta.status) && meta.runner === 'claude' ? continuability(view, meta) : null,
     };
   };
 
-  app.get('/api/inbox', (c) => c.json(buildInbox(merged().candidates.map(({ summary }) => summary))));
+  app.get('/api/inbox', (c) => c.json(buildInbox(merged(viewOf(c)).candidates.map(({ summary }) => summary))));
 
-  /** Actions du registre (projection sur liste blanche) avec, pour un cloud-trigger, l'état lu par ses actions `state_of`. */
+  /**
+   * Actions du registre courant (projection sur liste blanche) avec, pour un cloud-trigger, l'état lu par ses actions
+   * `state_of` ; erreurs du registre (R4) et consignes non déclarées (R3), jamais lançables.
+   */
   app.get('/api/actions', (c) => {
-    const actions = options.registry?.actions ?? [];
+    const view = viewOf(c);
+    const actions = view.registry.actions;
     const runs = options.index.list();
-    return c.json({ items: actions.map((action) => actionSummary(action, runs, actions)) });
+    return c.json({
+      items: actions.map((action) => actionSummary(action, runs, actions)),
+      ...publicRegistry(view),
+    });
   });
 
   /** POST marque lu, DELETE remet non lu ; réponse 200 { id, readAt } à l'heure du serveur, corps ignoré. */
@@ -693,7 +774,7 @@ export function createApp(options: AppOptions): Hono {
     if (id.startsWith(LEGACY_PREFIX)) {
       if (!options.journal) return notFound();
       // Résolue dans la liste dédoublonnée : une entrée masquée n'a pas de marque.
-      const entry = merged().visibleLegacy.find((candidate) => candidate.id === id);
+      const entry = merged(viewOf(c)).visibleLegacy.find((candidate) => candidate.id === id);
       if (!entry) return notFound();
       // Son id change quand la ligne de fin arrive : aucune marque ne s'y accroche.
       if (!isFinal(entry.status)) return c.json({ error: 'run en cours : il ne se marque pas' }, 409);
@@ -715,12 +796,14 @@ export function createApp(options: AppOptions): Hono {
   app.get('/api/runs/:id', (c) => {
     const id = c.req.param('id');
     if (!acceptableId(id)) return c.json({ error: 'run introuvable' }, 404);
+    const view = viewOf(c);
     if (id.startsWith(LEGACY_PREFIX)) {
       if (!journal || !options.journal) return c.json({ error: 'run introuvable' }, 404);
-      const entry = merged().visibleLegacy.find((candidate) => candidate.id === id);
+      const entry = merged(view).visibleLegacy.find((candidate) => candidate.id === id);
       if (!entry) return c.json({ error: 'run introuvable' }, 404);
       const marks = options.marks.legacyMarks(entry);
-      const summary = legacySummary(entry, labelOf, marks.readAt);
+      const labels = labelsOf(view);
+      const summary = legacySummary(entry, (actionId) => labels.get(actionId), marks.readAt);
       const base = {
         ...summary, ...EMPTY_CHAIN, replays: (index.replaysOf?.(id) ?? []).map(chainRef),
         legacy: true, marks, meta: null, outputs: [], permissionDenials: null,
@@ -734,7 +817,7 @@ export function createApp(options: AppOptions): Hono {
     }
     const entry = index.get(id);
     if (!entry) return c.json({ error: 'run introuvable' }, 404);
-    return c.json(runDetail(entry, index.report(id), chainOf(entry)));
+    return c.json(runDetail(entry, index.report(id), chainOf(view, entry)));
   });
 
   app.get('/api/runs/:id/outputs/:n', (c) => {

@@ -1,0 +1,178 @@
+/*
+ * M2 / 03-04 : registre relu à chaud (ADR-0013). Erreurs de manifeste (R4), consignes non déclarées (R3), formulaire
+ * d'une action retirée. Jetons de tokens.css seulement ; tout message vient du serveur et s'affiche en texte brut.
+ */
+
+/* Erreurs du registre : en tête de l'écran des actions */
+.regerr {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-width) solid var(--color-danger-border);
+  border-radius: var(--radius-l);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+.regerr__title {
+  margin: 0;
+  font-size: var(--text-l);
+  font-weight: var(--weight-bold);
+}
+.regerr__lead {
+  margin: 0;
+  max-width: var(--measure);
+  font-size: var(--text-s);
+}
+.regerr__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.regerr__item {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-size: var(--text-s);
+}
+.regerr__where {
+  overflow-wrap: anywhere;
+  color: var(--color-danger-text);
+  font-family: var(--font-mono);
+  font-weight: var(--weight-medium);
+}
+.regerr__message {
+  overflow-wrap: anywhere;
+}
+.regerr__since {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.regerr__more {
+  margin: 0;
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+}
+
+/* Consignes non déclarées : en pied de l'écran, jamais cliquables */
+.drift {
+  margin-top: var(--space-7);
+}
+.drift__lead,
+.drift__warn {
+  margin: 0 0 var(--space-3);
+  max-width: var(--measure);
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.drift__warn {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--color-status-partiel-soft);
+  color: var(--color-status-partiel);
+  font-weight: var(--weight-medium);
+}
+.drift__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.drift__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-width) dashed var(--color-border-strong);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+}
+.drift__path {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-s);
+}
+.drift__badge {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-status-inconnu-soft);
+  color: var(--color-status-inconnu);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+}
+.drift__badge[data-state='invalid'] {
+  background: var(--color-status-echec-soft);
+  color: var(--color-status-echec);
+}
+.drift__badge .regerr__where {
+  color: inherit;
+  font-weight: var(--weight-regular);
+}
+
+/* Formulaire d'une action retirée du registre */
+.formremoved {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-danger-border);
+  border-radius: var(--radius-m);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  font-size: var(--text-s);
+}
+.formremoved__title {
+  font-weight: var(--weight-bold);
+}
+.formremoved a {
+  color: inherit;
+  font-weight: var(--weight-bold);
+  text-underline-offset: 0.2em;
+}
+.fieldrow__tag[data-kind='retired'] {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+.fieldrow[data-retired='true'] .fieldrow__label {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+.fieldrow[data-retired='true'] .input {
+  text-decoration: line-through;
+}
+
+/* Palette : registre en erreur sans action */
+.palette__emptylink {
+  display: block;
+  margin: var(--space-2) auto 0;
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-accent-strong);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+@media (max-width: 44rem) {
+  .regerr__item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

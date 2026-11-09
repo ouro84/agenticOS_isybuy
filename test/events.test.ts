@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import type { IncomingHttpHeaders } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -9,6 +9,7 @@ import path from 'node:path';
 import { setImmediate as nextTurn, setTimeout as sleep } from 'node:timers/promises';
 import { after, before, describe, it } from 'node:test';
 import type { TestContext } from 'node:test';
+import { fingerprintProbe, LiveRegistry } from '../src/registry/live.ts';
 import { normalizeMeta, writeJsonAtomic } from '../src/runs/store.ts';
 import { EventHub, MAX_STEPS_PER_MESSAGE, needsResync } from '../src/server/events.ts';
 import type { EventSink, HubClock, HubIndex, StepsMessage } from '../src/server/events.ts';
@@ -898,5 +899,70 @@ describe('/api/events — repli sans watcher, rescan du journal hérité, arrêt
     assert.deepEqual(server.events.stats(), { clients: 0, readers: 0, slowDisconnects: 0 });
     assert.deepEqual(server.events.activity(), { sweep: false, pings: 0, immediates: 0 });
     assert.deepEqual(server.index.activity(), { watcher: false, timers: 0 });
+  });
+});
+
+describe('EventHub — registre relu à la demande (03-04, AC-1)', () => {
+  it('rescan au balayage quand l’empreinte change ; premier balayage muet ; requête intermédiaire sans effet ; au plus un rescan', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-hub-registry-'));
+    roots.push(dir);
+    const file = path.join(dir, 'actions.yaml');
+    const old = new Date('2026-01-01T00:00:00Z');
+    const write = (content: string, at: number) => {
+      writeFileSync(file, content);
+      utimesSync(file, new Date(old.getTime() + at), new Date(old.getTime() + at));
+    };
+    write('actions:\n  - { id: a, label: A, runner: claude, prompt: P }\n', 0);
+    const live = new LiveRegistry(file);
+    let journal = false;
+    const index = new FakeIndex();
+    const clock = new FakeClock();
+    // Sans legacy_journal déclaré, le registre est quand même sondé ; le journal simulé change en même temps.
+    const hub = new EventHub({
+      index: index as unknown as HubIndex, clock, registryChanged: fingerprintProbe(live), legacyChanged: () => journal,
+    });
+    hub.start();
+    const sink = new FakeSink();
+    hub.connect(sink);
+    const rescans = () => sink.names().filter((name) => name === 'rescan').length;
+
+    clock.advance(5_000);
+    assert.equal(rescans(), 0, 'rien n’a changé');
+
+    // Seul le registre change, et une requête le recharge avant le balayage : le hub voit quand même le changement.
+    write('actions:\n  - { id: a, label: A2, runner: claude, prompt: P }\n', 1_000);
+    assert.equal(live.current().registry.actions[0]!.label, 'A2');
+    clock.advance(5_000);
+    assert.equal(rescans(), 1, 'registre seul, requête intermédiaire : un rescan');
+
+    // Journal et registre changent ensemble : un seul rescan de plus, pas deux.
+    write('actions:\n  - { id: a, label: A3, runner: claude, prompt: P }\n', 2_000);
+    journal = true;
+    clock.advance(5_000);
+    assert.equal(rescans(), 2, 'journal et registre ensemble : un seul rescan');
+
+    journal = false;
+    write('actions:\n  - { id: a, label: A3, runner: claude, prompt: P }\n', 3_000);
+    clock.advance(5_000);
+    assert.equal(rescans(), 2, 'même contenu : aucune diffusion');
+    hub.stop();
+  });
+
+  it('sonde du registre qui lève : erreur events:registry dans health, puis effacée', () => {
+    let fail = true;
+    const index = new FakeIndex();
+    const clock = new FakeClock();
+    const hub = new EventHub({
+      index: index as unknown as HubIndex, clock, registryChanged: () => {
+        if (fail) throw new Error('registre en panne');
+        return false;
+      },
+    });
+    hub.start();
+    assert.ok(hub.errors().some((error) => error.id === 'events:registry'));
+    fail = false;
+    clock.advance(5_000);
+    assert.ok(!hub.errors().some((error) => error.id === 'events:registry'));
+    hub.stop();
   });
 });

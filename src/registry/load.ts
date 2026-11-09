@@ -1,7 +1,9 @@
 // Chargement du registre des actions : actions.yaml racine et manifestes inclus.
 // Ne lève jamais d'exception : un manifeste fautif n'invalide que ses propres actions (R4).
+// Chaque fichier lu ou référencé (manifestes, prompt_file, command) est signé par un stat AVANT sa lecture : le serveur
+// relit le registre quand une signature change (ADR-0013). stat et lecture sont injectables (tests : EBUSY).
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { LineCounter, isMap, isScalar, isSeq, parseDocument } from 'yaml';
 import type { Pair, YAMLMap } from 'yaml';
@@ -21,6 +23,10 @@ import {
 import type {
   Action,
   ActionParam,
+  DriftConfig,
+  FileSignature,
+  PromptRef,
+  WatchedFile,
   LegacyJournal,
   ParamType,
   Registry,
@@ -29,7 +35,30 @@ import type {
   SourceLocation,
 } from './schema.ts';
 
-const MANIFEST_KEYS = new Set(['provider', 'include', 'actions', 'legacy_journal']);
+const MANIFEST_KEYS = new Set(['provider', 'include', 'actions', 'legacy_journal', 'drift']);
+const DRIFT_KEYS = new Set(['dir', 'glob', 'ignore']);
+
+/** Stat d'un fichier, au format bigint (ino exact) ; injectable. */
+export type RegistryStat = (file: string) => { isFile(): boolean; mtimeMs: bigint | number; size: bigint | number; ino: bigint | number };
+export interface LoadOptions {
+  stat?: RegistryStat;
+  read?: (file: string) => string;
+  now?: () => number;
+}
+
+const defaultStat: RegistryStat = (file) => statSync(file, { bigint: true });
+
+/** Signature d'un fichier : jamais d'exception ; un dossier compte comme « pas un fichier » (EISDIR). */
+export function fileSignature(file: string, stat: RegistryStat = defaultStat): FileSignature {
+  try {
+    const stats = stat(file);
+    if (!stats.isFile()) return { state: 'error', code: 'EISDIR' };
+    return { state: 'file', mtimeMs: Number(stats.mtimeMs), size: Number(stats.size), ino: String(stats.ino) };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? 'ERREUR';
+    return code === 'ENOENT' || code === 'ENOTDIR' ? { state: 'absent' } : { state: 'error', code };
+  }
+}
 const LEGACY_KEYS = new Set(['provider', 'file', 'format', 'actions', 'statuses']);
 const COMMON_KEYS = [
   'id', 'label', 'runner', 'cwd', 'params', 'timeout',
@@ -53,17 +82,44 @@ interface Context {
   legacyRefs: { id: string; at: RegistryIssue }[];
   /** Cibles de `state_of`, vérifiées une fois tout le registre chargé (la cible peut venir d'un autre manifeste). */
   stateRefs: { id: string; target: string; at: RegistryIssue }[];
+  /** Fichiers surveillés, par identité (casse ignorée sous Windows) : première signature prise. */
+  files: Map<string, WatchedFile>;
+  promptRefs: PromptRef[];
+  rootBroken: boolean;
+  drift: DriftConfig[];
+  fileErrors: number;
+  stat: RegistryStat;
+  read: (file: string) => string;
+}
+
+/** Signe un fichier (une fois par chargement) avant toute lecture ; rend sa signature. */
+function watch(ctx: Context, file: string): FileSignature {
+  const key = identity(file);
+  const known = ctx.files.get(key);
+  if (known) return known.signature;
+  const signature = fileSignature(file, ctx.stat);
+  ctx.files.set(key, { path: file, signature });
+  return signature;
 }
 
 /** Charge le registre à partir du fichier racine. */
-export function loadRegistry(rootFile: string): Registry {
-  const ctx: Context = { actions: [], legacyJournals: [], errors: [], warnings: [], declared: new Map(), legacyRefs: [], stateRefs: [] };
+export function loadRegistry(rootFile: string, options: LoadOptions = {}): Registry {
+  const statAt = (options.now ?? Date.now)();
+  const ctx: Context = {
+    actions: [], legacyJournals: [], errors: [], warnings: [], declared: new Map(), legacyRefs: [], stateRefs: [],
+    files: new Map(), promptRefs: [], drift: [], fileErrors: 0, rootBroken: false,
+    stat: options.stat ?? defaultStat, read: options.read ?? ((file) => readFileSync(file, 'utf8')),
+  };
   loadManifest(path.resolve(rootFile), [], ctx);
   for (const ref of ctx.legacyRefs) {
     if (!ctx.declared.has(ref.id)) ctx.warnings.push({ ...ref.at, message: `action « ${ref.id} » absente du registre` });
   }
   checkStateRefs(ctx);
-  return { actions: ctx.actions, legacyJournals: ctx.legacyJournals, errors: ctx.errors, warnings: ctx.warnings };
+  return {
+    actions: ctx.actions, legacyJournals: ctx.legacyJournals, errors: ctx.errors, warnings: ctx.warnings,
+    files: [...ctx.files.values()], statAt, promptRefs: ctx.promptRefs, drift: ctx.drift, fileErrors: ctx.fileErrors,
+    rootBroken: ctx.rootBroken,
+  };
 }
 
 /** state_of : la cible doit être une autre action cloud-trigger du registre ; une cible visée deux fois est signalée. */
@@ -100,19 +156,31 @@ function identity(file: string): string {
 
 function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?: SourceLocation): void {
   const where = includedFrom ?? { file, line: 0 };
+  // Signé avant tout, même dans un cycle ou introuvable : le créer ou le réparer recharge le registre.
+  const signature = watch(ctx, file);
   if (stack.includes(identity(file))) {
     ctx.errors.push({ ...where, field: 'include', message: `cycle d'include : ${file} s'inclut lui-même` });
     return;
   }
-  if (!existsSync(file) || !statSync(file).isFile()) {
+  if (signature.state === 'absent' || (signature.state === 'error' && signature.code === 'EISDIR')) {
+    ctx.fileErrors++;
+    if (!includedFrom) ctx.rootBroken = true;
     ctx.errors.push({ ...where, field: includedFrom ? 'include' : undefined, message: `manifeste introuvable : ${file}` });
+    return;
+  }
+  if (signature.state === 'error') {
+    ctx.fileErrors++;
+    if (!includedFrom) ctx.rootBroken = true;
+    ctx.errors.push({ ...where, message: `lecture impossible de ${file} : ${signature.code}` });
     return;
   }
 
   let text: string;
   try {
-    text = readFileSync(file, 'utf8');
+    text = ctx.read(file);
   } catch (error) {
+    ctx.fileErrors++;
+    if (!includedFrom) ctx.rootBroken = true;
     ctx.errors.push({ ...where, message: `lecture impossible de ${file} : ${(error as Error).message}` });
     return;
   }
@@ -120,6 +188,8 @@ function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?
   const lineCounter = new LineCounter();
   const doc = parseDocument(text, { lineCounter });
   if (doc.errors.length > 0) {
+    ctx.fileErrors++;
+    if (!includedFrom) ctx.rootBroken = true;
     // Une erreur de syntaxe invalide le fichier entier, pas les autres manifestes.
     for (const error of doc.errors) {
       ctx.errors.push({ file, line: error.linePos?.[0].line ?? 0, message: `YAML invalide : ${error.message.split('\n')[0]}` });
@@ -134,6 +204,8 @@ function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?
 
   if (doc.contents === null) return; // Manifeste vide : rien à déclarer.
   if (!isMap(doc.contents)) {
+    ctx.fileErrors++;
+    if (!includedFrom) ctx.rootBroken = true;
     ctx.errors.push({ file, line: lineOf(doc.contents, 1), message: 'le manifeste doit être un objet (provider, include, actions)' });
     return;
   }
@@ -161,6 +233,15 @@ function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?
   if (legacyNode !== undefined) {
     const keyNode = root.items.find((pair) => keyOf(pair) === 'legacy_journal')?.key;
     readLegacyJournal(legacyNode, { file, dir, provider, lineOf }, ctx, lineOf(keyNode, 0));
+  }
+  const driftNode = root.get('drift', true);
+  if (driftNode !== undefined) {
+    const keyNode = root.items.find((pair) => keyOf(pair) === 'drift')?.key;
+    if (includedFrom) {
+      ctx.warnings.push({ file, line: lineOf(keyNode, 0), field: 'drift', message: 'drift ignoré hors d\'actions.yaml racine' });
+    } else {
+      readDrift(driftNode, { file, dir, provider, lineOf }, ctx);
+    }
   }
   const nextStack = [...stack, identity(file)];
 
@@ -193,6 +274,76 @@ function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?
     }
     readAction(item, { file, dir, provider, lineOf }, ctx);
   }
+}
+
+/** Motif de glob refusé : chemin absolu, lettre de lecteur, segment `..`. */
+function unsafePattern(pattern: string): boolean {
+  return path.isAbsolute(pattern) || /^[a-zA-Z]:/.test(pattern) || /^[\\/]/.test(pattern) || pattern.split(/[\\/]/).includes('..');
+}
+
+/**
+ * Bloc `drift` (R3, ADR-0013), racine seulement : liste de { dir, glob, ignore }. La syntaxe est validée ici ;
+ * l'existence du dossier est vérifiée au parcours, par le serveur seul (le CLI ne parcourt rien).
+ */
+function readDrift(value: unknown, manifest: ManifestInfo, ctx: Context): void {
+  const { file, dir, lineOf } = manifest;
+  if (!isSeq(value)) {
+    ctx.errors.push({ file, line: lineOf(value), field: 'drift', message: 'doit être une liste de { dir, glob, ignore }' });
+    return;
+  }
+  value.items.forEach((item, index) => {
+    const at = lineOf(item);
+    const fail = (key: string, message: string, node?: unknown) =>
+      ctx.errors.push({ file, line: node === undefined ? at : lineOf(node, at), field: `drift.${index}.${key}`, message });
+    if (!isMap(item)) {
+      fail('', 'chaque élément doit être un objet { dir, glob, ignore }');
+      return;
+    }
+    for (const pair of item.items) {
+      const key = keyOf(pair);
+      if (!DRIFT_KEYS.has(key)) ctx.warnings.push({ file, line: lineOf(pair.key, at), field: `drift.${index}.${key}`, message: 'champ inconnu, ignoré' });
+    }
+    let ok = true;
+    const textOf = (key: string): string | undefined => {
+      const node = item.get(key, true);
+      if (isScalar(node) && typeof node.value === 'string' && node.value.trim()) return node.value.trim();
+      fail(key, node === undefined ? 'champ requis absent' : 'doit être un texte non vide', node);
+      ok = false;
+      return undefined;
+    };
+    const dirText = textOf('dir');
+    const glob = textOf('glob');
+    let resolved: string | undefined;
+    if (dirText !== undefined) {
+      resolved = path.resolve(dir, dirText);
+      if (/^[\\/]{2}/.test(dirText) || /^[\\/]{2}/.test(resolved) || path.parse(resolved).root === resolved) {
+        fail('dir', `dossier refusé (racine de volume ou chemin réseau) : ${resolved}`, item.get('dir', true));
+        ok = false;
+      }
+    }
+    if (glob !== undefined && unsafePattern(glob)) {
+      fail('glob', `motif « ${glob} » refusé (chemin absolu, lecteur ou ..)`, item.get('glob', true));
+      ok = false;
+    }
+    const ignore: string[] = [];
+    const ignoreNode = item.get('ignore', true);
+    if (ignoreNode !== undefined) {
+      if (!isSeq(ignoreNode)) {
+        fail('ignore', 'doit être une liste de motifs', ignoreNode);
+        ok = false;
+      } else {
+        for (const entry of ignoreNode.items) {
+          if (isScalar(entry) && typeof entry.value === 'string' && entry.value.trim() && !unsafePattern(entry.value.trim())) {
+            ignore.push(entry.value.trim());
+          } else {
+            fail('ignore', `motif refusé : ${isScalar(entry) ? String(entry.value) : '(non texte)'}`, entry);
+            ok = false;
+          }
+        }
+      }
+    }
+    if (ok && resolved !== undefined && glob !== undefined) ctx.drift.push({ dir: resolved, glob, ignore, source: { file, line: at } });
+  });
 }
 
 const LEGACY_STATUSES: readonly string[] = [...VERDICTS, ...TECHNICAL_STATES];
@@ -335,12 +486,28 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     }
     return result;
   };
+  // Un prompt_file déclaré compte comme déclaré pour la dérive quel que soit le reste de l'action (runner faux, prompt
+  // et prompt_file ensemble…) : ADR-0013, « valide ou non ». Lu sans erreur ici (text() la signalera au besoin).
+  let promptRef: PromptRef | undefined;
+  const promptFileNode = map.get('prompt_file', true);
+  if (isScalar(promptFileNode) && typeof promptFileNode.value === 'string' && promptFileNode.value.trim()) {
+    const resolved = path.resolve(dir, promptFileNode.value.trim());
+    promptRef = { path: resolved, source: { file, line: start }, valid: false };
+    ctx.promptRefs.push(promptRef);
+    watch(ctx, resolved);
+  }
+  /** Fichier référencé (prompt_file, command) : signé et surveillé même introuvable. */
   const existingFile = (key: string, required: boolean): string | undefined => {
     const value = text(key, required);
     if (value === undefined) return undefined;
     const resolved = path.resolve(dir, value);
-    if (!existsSync(resolved) || !statSync(resolved).isFile()) {
+    const signature = watch(ctx, resolved);
+    if (signature.state === 'absent' || (signature.state === 'error' && signature.code === 'EISDIR')) {
       fail(key, `fichier introuvable : ${resolved}`, node(key));
+      return undefined;
+    }
+    if (signature.state === 'error') {
+      fail(key, `lecture impossible de ${resolved} : ${signature.code}`, node(key));
       return undefined;
     }
     return resolved;
@@ -445,8 +612,17 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     } else {
       const promptFile = existingFile('prompt_file', true);
       if (promptFile !== undefined) {
-        checkPlaceholders('prompt_file', readFileSync(promptFile, 'utf8'), node('prompt_file'));
-        action = { ...base, runner, promptFile };
+        let content: string | undefined;
+        try {
+          content = ctx.read(promptFile);
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code ?? (error as Error).message;
+          fail('prompt_file', `lecture impossible de ${promptFile} : ${code}`, node('prompt_file'));
+        }
+        if (content !== undefined) {
+          checkPlaceholders('prompt_file', content, node('prompt_file'));
+          action = { ...base, runner, promptFile };
+        }
       }
     }
   } else if (runner === 'script') {
@@ -474,6 +650,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   }
   ctx.declared.set(action.id, action.source);
   ctx.actions.push(action);
+  if (promptRef) promptRef.valid = true;
   if (action.stateOf !== undefined) {
     ctx.stateRefs.push({
       id: action.id, target: action.stateOf,

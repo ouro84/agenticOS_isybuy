@@ -60,6 +60,11 @@ export interface EventHubOptions {
   index: HubIndex;
   /** Vrai si le journal hérité a changé depuis l'appel précédent (stat de 5 s, JournalCache partagé). */
   legacyChanged?: () => boolean;
+  /**
+   * Vrai si l'empreinte du registre courant a changé depuis le sondage précédent (ADR-0013) ; premier appel au
+   * start(), qui mémorise seulement. Indépendant de legacyChanged : sondé même sans journal hérité.
+   */
+  registryChanged?: () => boolean;
   clock?: HubClock;
   /** Lecture incrémentale ; injectable pour simuler une erreur passagère. */
   read?: (file: string, offset: number, maxBytes: number) => TailResult;
@@ -161,6 +166,7 @@ export class EventHub {
   private readonly read: (file: string, offset: number, maxBytes: number) => TailResult;
   private readonly summarize: (entry: IndexedRun) => RunSummary;
   private readonly legacyChanged: (() => boolean) | undefined;
+  private readonly registryChanged: (() => boolean) | undefined;
   private readonly clients = new Set<Client>();
   private readonly readers = new Map<string, Reader>();
   private readonly errorMap = new Map<string, { message: string; at: string }>();
@@ -184,6 +190,7 @@ export class EventHub {
     this.read = options.read ?? readNewLines;
     this.summarize = options.summarize ?? runSummary;
     this.legacyChanged = options.legacyChanged;
+    this.registryChanged = options.registryChanged;
   }
 
   start(): void {
@@ -194,7 +201,7 @@ export class EventHub {
     this.index.on('rescan', this.onRescan);
     this.index.on('transcript', this.onTranscript);
     // Premier stat du journal hérité : un changement survenu après le démarrage sera vu au prochain balayage.
-    this.pollLegacy(false);
+    this.poll();
     this.sweepTimer = this.clock.setInterval(() => this.sweep(), SWEEP_MS);
   }
 
@@ -371,20 +378,26 @@ export class EventHub {
         this.closeClient(client, true);
       }
     }
-    this.pollLegacy(true);
+    // Journal et registre confondus : au plus un rescan par balayage.
+    if (this.poll()) this.broadcast('rescan', {});
     for (const reader of [...this.readers.values()]) {
       if (this.errorMap.has(`events:${reader.id}`)) this.pump(reader.id);
     }
   }
 
-  private pollLegacy(notify: boolean): void {
-    if (!this.legacyChanged) return;
-    try {
-      if (this.legacyChanged() && notify) this.broadcast('rescan', {});
-      this.clearError('events:journal');
-    } catch (error) {
-      this.setError('events:journal', messageOf(error));
+  /** Sonde le journal hérité et le registre ; vrai si l'un a changé. Une exception devient une erreur de health. */
+  private poll(): boolean {
+    let changed = false;
+    for (const [id, probe] of [['events:journal', this.legacyChanged], ['events:registry', this.registryChanged]] as const) {
+      if (!probe) continue;
+      try {
+        if (probe()) changed = true;
+        this.clearError(id);
+      } catch (error) {
+        this.setError(id, messageOf(error));
+      }
     }
+    return changed;
   }
 
   // --- index ---

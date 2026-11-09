@@ -306,8 +306,39 @@ export interface ActionSummary {
   stateRun: StateRun | null;
 }
 
-export const fetchActions = (signal?: AbortSignal): Promise<{ items: ActionSummary[] }> =>
-  getJson<{ items: ActionSummary[] }>('/api/actions', signal);
+/** Erreur d'un manifeste (R4) : texte brut, jamais interprété en Markdown ni en HTML. */
+export interface RegistryError {
+  /** Relatif au dossier du registre (aucun chemin absolu ne sort par l'API). */
+  file: string;
+  /** 0 : erreur du fichier entier. */
+  line: number;
+  field?: string;
+  message: string;
+  /** Première fois vue depuis le démarrage du serveur. */
+  since: string;
+}
+
+/** Consigne d'un dossier de dérive qu'aucune action valide ne déclare (R3) : jamais lançable. */
+export interface UndeclaredPrompt {
+  file: string;
+  /** Chemin sous le dossier déclaré, séparé par `/`. */
+  relative: string;
+  dir: string;
+  state: 'non-declaree' | 'action-invalide';
+  action?: { file: string; line: number };
+}
+
+export interface ActionsResponse {
+  items: ActionSummary[];
+  registryErrors?: RegistryError[];
+  registryErrorsTruncated?: number;
+  undeclared?: UndeclaredPrompt[];
+  /** Un manifeste est en erreur de fichier : la liste des consignes non déclarées est à confirmer. */
+  driftIncomplete?: boolean;
+}
+
+export const fetchActions = (signal?: AbortSignal): Promise<ActionsResponse> =>
+  getJson<ActionsResponse>('/api/actions', signal);
 
 /**
  * Lancement d'une action : le serveur lance `agenticos run` et répond 202 { id } une fois le run visible.

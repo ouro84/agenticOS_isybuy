@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ApiError, fetchActions, fetchRun, fetchRuns, markRead, markUnread, stopRun } from './api.ts';
-import type { ActionSummary, RunDetail, RunFilters, RunsResponse } from './api.ts';
+import type { ActionsResponse, RunDetail, RunFilters, RunsResponse } from './api.ts';
 import { getLinkState, subscribe, subscribeLinkState, throttle } from './events.ts';
 import type { BusEvent, LinkState } from './events.ts';
 import { statusLabel, tokenMs } from './format.ts';
@@ -122,8 +122,8 @@ export const useRuns = (filters: RunFilters, enabled = true): Poll<RunsResponse>
  * Actions du registre avec l'état lu par leurs lecteurs : relues avec la liste des runs (`run`, `rescan`, `hello`).
  * `enabled` à faux : aucune lecture ni abonnement au flux (la palette fermée).
  */
-export const useActions = (enabled = true): Poll<{ items: ActionSummary[] }> =>
-  useLiveQuery<{ items: ActionSummary[] }>((signal) => fetchActions(signal), 'actions', listChanged, enabled);
+export const useActions = (enabled = true): Poll<ActionsResponse> =>
+  useLiveQuery<ActionsResponse>((signal) => fetchActions(signal), 'actions', listChanged, enabled);
 
 /** Détail d'un run : rechargé sur un `run` ou un `end` de son id, et après chaque (re)connexion. */
 export const useRun = (id: string): Poll<RunDetail> =>

@@ -5,11 +5,13 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { serve } from '@hono/node-server';
+import { fingerprintProbe, LiveRegistry } from '../registry/live.ts';
 import { loadRegistry } from '../registry/load.ts';
 import { AGENTICOS_ROOT, isAlive } from '../runs/store.ts';
 import { createApp, JournalCache } from './app.ts';
 import type { JournalSource } from './app.ts';
 import { EventHub } from './events.ts';
+import type { HubClock } from './events.ts';
 import { RunIndex } from './index.ts';
 import { launchByCli } from './launcher.ts';
 import type { Launcher } from './launcher.ts';
@@ -46,6 +48,8 @@ export interface ServeOptions {
   watch?: boolean;
   /** Lanceur de POST /api/runs ; `launchByCli` sur le CLI d'AgenticOS par défaut (tests : nodePath, cliPath injectés). */
   launch?: Launcher;
+  /** Horloge du hub (tests : FakeClock pour le balayage de 5 s). */
+  clock?: HubClock;
 }
 
 export interface ServerHandle {
@@ -99,14 +103,16 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   if (!existsSync(path.join(distDir, 'index.html'))) throw new ServeError('dashboard non construit : npm run build', 2);
   if (isDashboardStale(distDir, webDir)) console.error('dashboard plus ancien que web/src : npm run build');
 
-  const registry = loadRegistry(registryFile);
-  const declared = registry.legacyJournals[0];
+  // Le journal hérité est lu une fois au démarrage (ADR-0013) ; le registre, lui, est relu à la demande.
+  const startup = loadRegistry(registryFile);
+  const declared = startup.legacyJournals[0];
+  const live = new LiveRegistry(registryFile, { legacyBaseline: declared ?? null });
   const journal: JournalSource | undefined = declared
     ? { config: declared, dir: path.dirname(declared.file) }
     : undefined;
 
-  if (registry.legacyJournals.length > 1) {
-    console.error(`registre : ${registry.legacyJournals.length} legacy_journal déclarés, seul le premier est lu (${declared!.file})`);
+  if (startup.legacyJournals.length > 1) {
+    console.error(`registre : ${startup.legacyJournals.length} legacy_journal déclarés, seul le premier est lu (${declared!.file})`);
   }
 
   // L'index ne démarre qu'une fois le port obtenu : un second serveur ne balaie ni n'écrit rien.
@@ -120,7 +126,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
 
   let actualPort = port;
   const app = createApp({
-    index, marks, search, journal, journalCache, registry, distDir, getPort: () => actualPort, events: () => hub,
+    index, marks, search, journal, journalCache, registry: () => live.current(), distDir, getPort: () => actualPort, events: () => hub,
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
     registryFile, launch: options.launch ?? ((request) => launchByCli(request)),
   });
@@ -156,13 +162,16 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   marks.start();
   index.on('rescan', () => marks.rescan());
   search.start(index);
-  const events = new EventHub({ index, legacyChanged: journalCache ? () => journalCache.poll() : undefined });
+  const events = new EventHub({
+    index, legacyChanged: journalCache ? () => journalCache.poll() : undefined, registryChanged: fingerprintProbe(live),
+    ...(options.clock && { clock: options.clock }),
+  });
   events.start();
   hub = events;
 
   console.log(`AgenticOS : http://${HOSTNAME}:${actualPort}`);
   console.log(`${index.size} run(s) indexé(s)${journal ? `, journal hérité : ${declared!.file}` : ''}`);
-  for (const issue of registry.errors) console.error(`registre : ${issue.file}:${issue.line} — ${issue.message}`);
+  for (const issue of live.current().errors) console.error(`registre : ${issue.file}:${issue.line} — ${issue.message}`);
   for (const error of index.errors()) console.error(`index : ${error.id} — ${error.message}`);
   for (const error of marks.errors()) console.error(`marques : ${error.id} — ${error.message}`);
   for (const warning of marks.warnings()) console.error(`marques : ${warning}`);

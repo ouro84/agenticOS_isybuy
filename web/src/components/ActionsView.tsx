@@ -6,6 +6,7 @@ import { actionPath, homePath, screenTitleRef } from '../routes.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { ArrowIcon } from './Icons.tsx';
 import { Link } from './Link.tsx';
+import { RegistryErrors, UndeclaredPrompts } from './RegistryIssues.tsx';
 
 /** Regroupe par fournisseur en gardant l'ordre du registre. */
 function byProvider(actions: ActionSummary[]): { provider: string; items: ActionSummary[] }[] {
@@ -109,11 +110,15 @@ export function ActionsView() {
         </p>
       ) : null}
 
+      {data ? <RegistryErrors data={data} /> : null}
+
       {data && launchable.length === 0 ? (
         <div className="empty">
           <p className="empty__title">Aucune action à lancer.</p>
           <p className="empty__text">
-            Le registre <code>actions.yaml</code> ne déclare aucune action script ou Claude.
+            {(data.registryErrors?.length ?? 0) > 0
+              ? 'Le registre est en erreur : corrige les fichiers ci-dessus.'
+              : <>Le registre <code>actions.yaml</code> ne déclare aucune action script ou Claude.</>}
           </p>
         </div>
       ) : null}
@@ -121,6 +126,8 @@ export function ActionsView() {
       {groups.map(({ provider, items }) => (
         <ProviderSection key={provider} provider={provider} items={items} />
       ))}
+
+      {data ? <UndeclaredPrompts data={data} /> : null}
 
       {triggers > 0 ? (
         <p className="actions__note">

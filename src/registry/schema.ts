@@ -89,11 +89,54 @@ export interface LegacyJournal {
   source: SourceLocation;
 }
 
+/**
+ * Signature d'un fichier lu ou référencé par le registre (ADR-0013), prise par un stat avant la lecture :
+ * `ino` voit un remplacement par renommage qui garde le mtime.
+ */
+export type FileSignature =
+  | { state: 'file'; mtimeMs: number; size: number; ino: string }
+  | { state: 'absent' }
+  | { state: 'error'; code: string };
+
+/** Fichier surveillé : manifeste (racine, inclus), `prompt_file`, `command` d'une action script. */
+export interface WatchedFile {
+  path: string;
+  signature: FileSignature;
+}
+
+/** `prompt_file` déclaré par une action, valide ou non (la dérive le compte comme déclaré). */
+export interface PromptRef {
+  /** Chemin résolu depuis le dossier du manifeste, même introuvable. */
+  path: string;
+  source: SourceLocation;
+  /** Vrai si l'action qui la déclare est chargée (toutes vérifications et contrôle de doublon passés). */
+  valid: boolean;
+}
+
+/** Bloc `drift` d'actions.yaml racine : consignes d'un dossier qu'aucune action ne déclare (R3). */
+export interface DriftConfig {
+  /** Dossier résolu depuis le manifeste racine. */
+  dir: string;
+  glob: string;
+  ignore: string[];
+  source: SourceLocation;
+}
+
 export interface Registry {
   actions: Action[];
   legacyJournals: LegacyJournal[];
   errors: RegistryIssue[];
   warnings: RegistryIssue[];
+  /** Fichiers surveillés et leur signature au chargement (absent des registres de test écrits à la main). */
+  files?: WatchedFile[];
+  /** Heure du chargement (début), pour la règle de l'horloge grossière. */
+  statAt?: number;
+  promptRefs?: PromptRef[];
+  drift?: DriftConfig[];
+  /** Nombre d'erreurs de fichier (introuvable, illisible, YAML invalide) : la dérive est alors à confirmer. */
+  fileErrors?: number;
+  /** Le manifeste racine lui-même est introuvable, illisible, en YAML invalide ou n'est pas un objet. */
+  rootBroken?: boolean;
 }
 
 export const ID_PATTERN = /^[a-z0-9-]+$/;

@@ -23,11 +23,13 @@ interface FieldProps {
   value: string;
   error: string | null;
   disabled: boolean;
+  /** Paramètre retiré du manifeste depuis l'ouverture : valeur gardée à l'écran, ni validée ni envoyée. */
+  retired?: boolean;
   onChange: (value: string) => void;
 }
 
 /** Un champ généré depuis un paramètre du manifeste : string → ligne, text → zone, path → ligne avec aide. */
-function ParamField({ param, value, error, disabled, onChange }: FieldProps) {
+function ParamField({ param, value, error, disabled, retired = false, onChange }: FieldProps) {
   const uid = useId();
   const inputId = `${uid}-input`;
   const helpId = `${uid}-help`;
@@ -57,12 +59,13 @@ function ParamField({ param, value, error, disabled, onChange }: FieldProps) {
   };
 
   return (
-    <div className="fieldrow" data-invalid={error !== null}>
+    <div className="fieldrow" data-invalid={error !== null} data-retired={retired}>
       <div className="fieldrow__head">
         <label className="fieldrow__label" htmlFor={inputId}>
           {humanize(param.name)}
         </label>
         <span className="fieldrow__tags">
+          {retired ? <span className="fieldrow__tag" data-kind="retired">retiré du manifeste</span> : null}
           <span className="fieldrow__tag" data-kind={param.required ? 'required' : 'optional'}>
             {param.required ? 'obligatoire' : 'facultatif'}
           </span>
@@ -90,14 +93,30 @@ function ParamField({ param, value, error, disabled, onChange }: FieldProps) {
 
 interface FormProps {
   action: ActionSummary;
+  /** L'action a disparu du registre : la saisie reste, Lancer est désactivé (03-04). */
+  removed?: boolean;
 }
 
-/** Formulaire d'une action : valeurs initiales = défauts du manifeste ; un champ facultatif vidé n'est pas envoyé. */
-function LaunchForm({ action }: FormProps) {
+/**
+ * Formulaire d'une action : valeurs initiales = défauts du manifeste ; un champ facultatif vidé n'est pas envoyé.
+ * Le registre est relu à chaud (ADR-0013) : un paramètre ajouté arrive avec son défaut, un champ retiré garde sa valeur
+ * à l'écran, barré, sans être ni validé ni envoyé.
+ */
+function LaunchForm({ action, removed = false }: FormProps) {
   const { params } = action;
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(params.map((param) => [param.name, param.default ?? ''])),
   );
+  /** Paramètres courants, puis ceux retirés depuis l'ouverture du formulaire. */
+  const [shownParams, setShownParams] = useState<Param[]>(params);
+  useEffect(() => {
+    setShownParams((previous) => [...params, ...previous.filter((old) => !params.some((param) => param.name === old.name))]);
+    setValues((previous) => {
+      const missing = params.filter((param) => !Object.hasOwn(previous, param.name));
+      return missing.length === 0 ? previous : { ...previous, ...Object.fromEntries(missing.map((param) => [param.name, param.default ?? ''])) };
+    });
+  }, [params]);
+  const isRetired = (name: string): boolean => !params.some((param) => param.name === name);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<ReturnType<typeof describeLaunchError> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -152,7 +171,7 @@ function LaunchForm({ action }: FormProps) {
 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
-    if (sending.current) return;
+    if (sending.current || removed) return;
 
     const missing: Record<string, string> = {};
     for (const param of params) {
@@ -200,17 +219,18 @@ function LaunchForm({ action }: FormProps) {
 
   return (
     <form className="launchform" ref={formRef} noValidate onSubmit={(event) => void submit(event)} onKeyDown={onKeyDown} aria-busy={busy}>
-      {params.length === 0 ? (
+      {shownParams.length === 0 ? (
         <p className="launchform__none">Cette action n’a aucun paramètre : il n’y a rien à remplir.</p>
       ) : (
         <div className="launchform__fields">
-          {params.map((param) => (
+          {shownParams.map((param) => (
             <ParamField
               key={param.name}
               param={param}
               value={values[param.name] ?? ''}
-              error={errors[param.name] || null}
-              disabled={busy}
+              error={isRetired(param.name) ? null : errors[param.name] || null}
+              disabled={busy || isRetired(param.name)}
+              retired={isRetired(param.name)}
               onChange={(value) => change(param.name, value)}
             />
           ))}
@@ -230,7 +250,7 @@ function LaunchForm({ action }: FormProps) {
       ) : null}
 
       <div className="launchform__bar">
-        <button type="submit" className="btn-primary" disabled={busy}>
+        <button type="submit" className="btn-primary" disabled={busy || removed}>
           {busy ? <Spinner /> : <PlayIcon />}
           {busy ? 'Lancement…' : 'Lancer'}
         </button>
@@ -251,8 +271,16 @@ function LaunchForm({ action }: FormProps) {
 /** `/actions/:id` : en-tête de l'action, puis le formulaire généré depuis ses paramètres. */
 export function ActionFormView({ id }: { id: string }) {
   const { data, error, loading } = useActions();
-  const action = data?.items.find((item) => item.id === id) ?? null;
+  const current = data?.items.find((item) => item.id === id) ?? null;
+  // Dernière version vue de l'action : le formulaire reste monté (saisie gardée) si elle disparaît du registre.
+  const [lastSeen, setLastSeen] = useState<ActionSummary | null>(null);
+  useEffect(() => {
+    if (current) setLastSeen(current);
+  }, [current]);
+  const action = current ?? (lastSeen?.id === id ? lastSeen : null);
+  const removed = data !== null && current === null && action !== null;
   const unknown = data !== null && action === null;
+  const registryBroken = (data?.registryErrors?.length ?? 0) > 0;
   const titleId = useId();
 
   return (
@@ -311,8 +339,24 @@ export function ActionFormView({ id }: { id: string }) {
             </h1>
             <p className="hero__action mono">{action.id}</p>
           </header>
+          {removed ? (
+            <div className="formremoved" role="status">
+              <strong className="formremoved__title">
+                {registryBroken ? 'Action retirée du registre, ou son manifeste est en erreur.' : 'Action retirée du registre.'}
+              </strong>
+              <span className="formremoved__text">
+                Ta saisie reste là ; le lancement reprend dès que l’action revient.
+                {registryBroken ? (
+                  <>
+                    {' '}
+                    <Link to={actionsPath()}>Voir les erreurs du registre</Link>
+                  </>
+                ) : null}
+              </span>
+            </div>
+          ) : null}
           <section className="formcard" aria-labelledby={titleId}>
-            <LaunchForm action={action} key={action.id} />
+            <LaunchForm action={action} removed={removed} key={action.id} />
           </section>
         </>
       ) : null}

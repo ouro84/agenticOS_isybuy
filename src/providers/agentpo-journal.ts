@@ -3,6 +3,7 @@
 
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { isInside } from '../paths.ts';
 import type { LegacyJournal } from '../registry/schema.ts';
 import type { RunStatus } from '../runs/status.ts';
 
@@ -189,11 +190,6 @@ export function loadJournal(config: LegacyJournalConfig, now = Date.now()): Jour
     return { entries: [], skipped: 0, error: `journal illisible (${config.file}) : ${(error as Error).message}` };
   }
   return parseJournal(text, config, now);
-}
-
-function isInside(dir: string, file: string): boolean {
-  const relative = path.relative(dir, file);
-  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 
 /** Rapport hérité résolu : fichier réel sous le dossier du journal, avec sa version (mtime, taille). */

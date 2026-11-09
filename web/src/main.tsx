@@ -10,6 +10,7 @@ import './triggers.css';
 import './launch.css';
 import './palette.css';
 import './chain.css';
+import './registry.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('élément #root introuvable');

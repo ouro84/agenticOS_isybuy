@@ -10,7 +10,7 @@ import { useActions } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel } from '../launch.ts';
 import type { LaunchFailure } from '../launch.ts';
 import { closePalette, openPalette, restoreOriginFocus, shortcutHint, togglePalette, usePaletteOpen } from '../palette.ts';
-import { actionPath, navigate, requestTitleFocus, runPath } from '../routes.ts';
+import { actionPath, actionsPath, navigate, requestTitleFocus, runPath } from '../routes.ts';
 import { normalizeText } from '../text.ts';
 import { ArrowIcon, PlayIcon, ReportIcon, SearchIcon, Spinner } from './Icons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
@@ -91,9 +91,11 @@ interface BodyProps {
   actionsLoading: boolean;
   /** Ferme la palette et va à `path` ; le focus passe alors au titre de l'écran atteint. */
   go: (path: string) => void;
+  /** Aucune action et un registre en erreur : l'état vide renvoie à l'écran des actions. */
+  registryBroken?: boolean;
 }
 
-function PaletteBody({ actions, actionsLoading, go }: BodyProps) {
+function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: BodyProps) {
   const [query, setQuery] = useState('');
   const [value, setValue] = useState('');
   const [sendingId, setSendingId] = useState<string | null>(null);
@@ -236,6 +238,11 @@ function PaletteBody({ actions, actionsLoading, go }: BodyProps) {
       <Command.List className="palette__list" aria-busy={runs.loading} onPointerMove={onListPointerMove}>
         <Command.Empty className="palette__empty">
           {runs.loading || actionsLoading ? 'Recherche en cours…' : query.trim() ? `Rien ne correspond à « ${query.trim()} ».` : 'Aucune action, aucun compte rendu.'}
+          {registryBroken && !actionsLoading ? (
+            <button type="button" className="palette__emptylink" onClick={() => go(actionsPath())}>
+              Le registre est en erreur : voir l’écran des actions
+            </button>
+          ) : null}
         </Command.Empty>
 
         {shown.length > 0 ? (
@@ -426,7 +433,12 @@ export function CommandPalette() {
             Tape pour lancer une action ou ouvrir un compte rendu par son titre ou son identifiant. Flèches pour choisir, Entrée pour valider,
             Échap pour fermer.
           </Dialog.Description>
-          <PaletteBody actions={actions} actionsLoading={actionsLoading} go={go} />
+          <PaletteBody
+            actions={actions}
+            actionsLoading={actionsLoading}
+            go={go}
+            registryBroken={actions.length === 0 && (data?.registryErrors?.length ?? 0) > 0}
+          />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
