@@ -1,25 +1,24 @@
 /*
  * Lancer une action (03-01) : liste des actions, formulaire généré.
  * Uniquement des jetons de tokens.css. Boutons, champs (.input), touches et bouton de la palette vivent dans
- * styles.css depuis le lot 0 de M4 ; le lot D restyle ce fichier.
+ * styles.css depuis le lot 0 de M4.
  *
- * Direction : le formulaire est une rampe de lancement. Un seul geste appuyé par écran, le bouton plein accent ;
- * les champs sont larges et nets, les étiquettes disent d'un mot ce qui est obligatoire.
+ * Direction « la loge » (DESIGN.md) : cartes d'action plates à filet, sans ombre ni soulèvement (la règle du posé) ;
+ * le bouton plein accent est le geste de la carte ; le formulaire pose des champs nets, les erreurs portent un glyphe.
  */
 
 /* Liste des actions */
 .actions {
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-section);
 }
 .actions__title {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   margin: 0 0 var(--space-3);
-  color: var(--color-text-muted);
   font-family: var(--font-display);
   font-size: var(--text-l);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-plate);
   line-height: var(--leading-tight);
 }
 .actions__title::after {
@@ -29,18 +28,23 @@
   height: var(--border-width);
   background: var(--color-border);
 }
+/* Compteur numérique : la seule pilule autorisée */
 .actions__count {
+  min-width: var(--count-height);
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
-  background: var(--color-accent-soft);
-  color: var(--color-accent-strong);
+  background: var(--color-surface-hover);
+  color: var(--color-text-muted);
+  font-family: var(--font-plate);
   font-size: var(--text-xs);
-  line-height: var(--space-5);
+  font-weight: var(--weight-plate);
+  line-height: var(--count-height);
+  text-align: center;
 }
 .actions__list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--action-min)), 1fr));
-  gap: var(--space-4);
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -52,25 +56,19 @@
   font-size: var(--text-s);
 }
 
+/* Carte d'action : panneau plat, le survol ne change que le fond */
 .action {
   display: grid;
   grid-template-rows: auto 1fr auto;
-  gap: var(--space-4);
-  padding: var(--space-4);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: var(--color-surface);
-  box-shadow: var(--shadow-1);
-  transition:
-    border-color var(--motion-fast) var(--ease-out),
-    box-shadow var(--motion-base) var(--ease-out),
-    translate var(--motion-fast) var(--ease-out);
+  transition: background var(--motion-fast) var(--ease-out);
 }
-.action:hover,
-.action:focus-within {
-  border-color: var(--color-accent);
-  box-shadow: var(--shadow-2);
-  translate: 0 calc(var(--space-1) * -0.5);
+.action:hover {
+  background: var(--color-surface-hover);
 }
 .action__head {
   display: flex;
@@ -83,10 +81,9 @@
 }
 .action__title {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-l);
+  font-size: var(--text-m);
   font-weight: var(--weight-bold);
-  line-height: var(--leading-tight);
+  line-height: var(--leading-small);
   text-wrap: balance;
 }
 .action__slug {
@@ -95,6 +92,7 @@
   font-size: var(--text-s);
   overflow-wrap: anywhere;
 }
+/* Plaque de runner (.chip) : sans marge propre */
 .action__runner {
   flex: none;
   margin-left: 0;
@@ -105,35 +103,43 @@
   color: var(--color-text-muted);
   font-size: var(--text-s);
 }
+.action__keys {
+  white-space: nowrap;
+}
+.action__none .kbd {
+  vertical-align: baseline;
+}
 .action__params {
   display: flex;
   flex-wrap: wrap;
   align-content: flex-start;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
+/* Nom de paramètre : plaque mono ; un paramètre obligatoire prend un filet et un texte pleins */
 .paramtag {
   padding: 0 var(--space-2);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-s);
   color: var(--color-text-muted);
   font-size: var(--text-xs);
-  line-height: var(--space-5);
+  line-height: var(--plate-height);
 }
 .paramtag[data-required='true'] {
-  border-color: transparent;
-  background: var(--color-accent-soft);
-  color: var(--color-accent-strong);
+  border-color: var(--color-text-muted);
+  background: var(--color-surface);
+  color: var(--color-text);
 }
 .action__go {
   justify-self: start;
+  height: var(--control-height-s);
 }
 
 /* Formulaire de lancement */
 .page--form {
-  max-width: calc(var(--form-width) + var(--space-5) * 2);
+  max-width: calc(var(--form-width) + var(--gutter) * 2);
 }
 .backlink {
   margin: 0 0 var(--space-4);
@@ -149,6 +155,7 @@
 }
 .backlink__link:hover {
   color: var(--color-accent-strong);
+  text-decoration: underline;
 }
 .page--form .hero {
   margin-bottom: var(--space-5);
@@ -156,9 +163,8 @@
 .formcard {
   padding: var(--space-5);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: var(--color-surface);
-  box-shadow: var(--shadow-1);
 }
 .launchform {
   display: grid;
@@ -173,6 +179,7 @@
   color: var(--color-text-muted);
 }
 
+/* Champ : libellé en Small 600, mentions en plaques neutres, aide et erreur en Small */
 .fieldrow {
   display: grid;
   gap: var(--space-2);
@@ -185,32 +192,41 @@
   gap: var(--space-1) var(--space-3);
 }
 .fieldrow__label {
-  font-size: var(--text-m);
-  font-weight: var(--weight-bold);
+  color: var(--color-text);
+  font-size: var(--text-s);
+  font-weight: var(--weight-plate);
 }
 .fieldrow__tags {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
 }
 .fieldrow__tag {
   padding: 0 var(--space-2);
-  border-radius: var(--radius-pill);
-  color: var(--color-text-faint);
+  border-radius: var(--radius-s);
+  color: var(--color-text-muted);
+  font-family: var(--font-plate);
   font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  line-height: var(--space-5);
+  font-weight: var(--weight-plate);
+  letter-spacing: var(--tracking-label);
+  line-height: var(--plate-height);
+  text-transform: uppercase;
 }
 .fieldrow__tag[data-kind='required'] {
-  background: var(--color-accent-soft);
-  color: var(--color-accent-strong);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-text-muted);
+  color: var(--color-text);
 }
 .fieldrow__tag[data-kind='optional'] {
   box-shadow: inset 0 0 0 var(--border-width) var(--color-border-strong);
-  color: var(--color-text-muted);
 }
 .fieldrow__tag--type {
   padding: 0;
+  color: var(--color-text-faint);
+  font-family: var(--font-sans);
+  font-weight: var(--weight-regular);
+  letter-spacing: 0;
+  text-transform: none;
 }
 .fieldrow__help {
   margin: 0;
@@ -225,35 +241,45 @@
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
-/* Nom du skill lancé par l'action : coupé plutôt que débordant. */
+/* Skill lancé par l'action : le nom garde sa casse (la plaque met le reste en capitales) et peut passer à la ligne */
 .chip--skill {
+  height: auto;
+  gap: var(--space-1);
+  min-height: var(--plate-height);
+  white-space: normal;
   overflow-wrap: anywhere;
 }
+.chip--skill .mono {
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* Erreur de champ : glyphe triangle puis message, filet du champ déjà en PANNE (styles.css) */
 .fieldrow__error {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
   margin: 0;
-  color: var(--color-danger-text);
+  color: var(--color-status-panne);
   font-size: var(--text-s);
   font-weight: var(--weight-medium);
 }
-.fieldrow[data-invalid='true'] .fieldrow__error::before {
-  content: '! ';
-  font-weight: var(--weight-bold);
-}
 
-/* Refus du serveur : sous le formulaire, annoncé et focalisé */
+/* Refus du serveur : sous le formulaire, annoncé et focalisé ; modèle « Erreur » (fond, liseré, glyphe) */
 .formalert {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-1) var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border: var(--border-width) solid var(--color-danger-border);
-  border-radius: var(--radius-m);
-  background: var(--color-danger-bg);
-  color: var(--color-danger-text);
+  border-left: var(--rule-width) solid var(--color-status-panne);
+  border-radius: var(--radius-s);
+  background: var(--color-status-panne-soft);
+  color: var(--color-status-panne);
+  font-size: var(--text-s);
+  line-height: var(--leading-small);
 }
 .formalert[data-status='running'] {
-  border-color: var(--color-status-en-cours);
+  border-left-color: var(--color-status-en-cours);
   background: var(--color-status-en-cours-soft);
   color: var(--color-status-en-cours);
 }
@@ -261,7 +287,11 @@
   outline-offset: var(--space-1);
 }
 .formalert__title {
+  display: inline-flex;
   flex: none;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-m);
 }
 .formalert__text {
   min-width: 0;
@@ -283,6 +313,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3) var(--space-4);
+  padding-top: var(--space-4);
+  border-top: var(--border-width) solid var(--color-border);
 }
 .launchform__hint {
   margin-left: auto;
