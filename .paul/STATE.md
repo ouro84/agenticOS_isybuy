@@ -11,26 +11,26 @@ about: "agenticOS_isybuy"
 See: .paul/PROJECT.md (updated 2026-10-13)
 
 **Core value:** Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
-**Current focus:** V1 — Phase 3 (M2 Lancer) : 03-01 à 03-04 unifiés ; 03-05 (actions-skills) décidé par Arnaud, à planifier
+**Current focus:** V1 — Phase 3 (M2 Lancer) livrée, recette d'Arnaud en attente ; Phase 4 (M3 Décider) en cours ; Phase 5 (M4 Donner envie) en cours sur la branche `m4-donner-envie`
 
 ## Current Position
 
 Milestone: V1 (v1.0.0)
-Phase: 3 of 6 (M2 — Lancer) — In progress
-Plan: 03-04 unifié (commit fae5523) ; 03-05 décidé le 9 novembre (recommandations retenues), PLAN à écrire
-Status: Loop 03-04 closed ; ready for PLAN 03-05
-Last activity: 2026-11-09 18:00 — 03-04 unifié : registre relu à chaud, erreurs visibles, consignes non déclarées, preuve sur la tâche serveur
+Phase: 4 of 6 (M3 — Décider) — In progress ; phase 5 (M4) menée en parallèle sur une branche
+Plan: 03-05 livré le 17 novembre hors cérémonie PAUL (commit 44ef7b3, voir 03-05-SUMMARY) ; M3 : `.paul/phases/04-decider/04-plan-m3.md` ; M4 : `.paul/phases/05-donner-envie/05-plan-m4.md` (sur la branche)
+Status: session autonome du 17 novembre (carte blanche d'Arnaud, sans PLAN/AUDIT formels ; revue indépendante par sous-agent avant chaque commit)
+Last activity: 2026-11-17 — 03-05 poussé, trois runs de fumée réels, M3 et M4 lancés ; état à jour dans `docs/sessions/2026-11-17-etat-des-lieux.md`
 
 Progress:
-- Milestone: [█████░░░░░] 52%
-- Phase 3: [████████░░] 80%
+- Milestone: [███████░░░] 70%
+- Phase 3: [██████████] 100% (code) ; recette : rejouer les trois skills
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [03-04 bouclé ; 03-05 décidé, PLAN à écrire]
+  ✓        ✓        ✓     [03-05 bouclé ; M3 et M4 hors boucle PAUL, plans et SUMMARY tenus à la main]
 ```
 
 ## Accumulated Context
@@ -72,6 +72,12 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | 2026-11-09 : décision d'Arnaud sur 03-05 : specs-reader, refinement-council et product-spec lançables depuis le dashboard ; mode « skill » du runner (+ précision d'ADR-0005), un run de fumée réel par skill ; specs-reader `Bash(node *)` limité ; product-spec `Write` limité à `AgentPO/specs/` et `journal/mesures.md` ; council cwd AgentPO + ibatsolution en dossier autorisé ; aucune écriture Jira | 03-05 | Fin de `03-proposition-actions-skills.md` |
 | 2026-11-09 : 03-04 → chemins de `/api/actions` et `/api/health` rendus relatifs au registre (liste blanche de 02-04 maintenue, chemin complet non transmis) ; `rootBroken` structurel ; dossiers de dérive soumis à la règle des 2 s | 03-04 | Aucun chemin absolu ne sort par l'API des actions |
 | 2026-11-09 : revue de 03-03 → identité de l'action d'une suite prise au registre, refus `cwd-changed` (le cwd porte les permissions, ADR-0006), `--` avant l'id de `continue`, corps de `/continue` en UTF-8 strict | 03-03 | Une suite ne gagne aucun droit par un meta.json modifié |
+
+| 2026-11-17 : ADR-0014, mode skill du runner (`skill`, `skill_file`, `skill_args`, `add_dirs`, `pattern`) ; préambule en prompt système pour `skill`, en tête de consigne pour `skill_file` ; une suite ne reconduit que les dossiers littéraux du registre | 03-05 | Les droits d'une action se lisent en entier dans son manifeste |
+| 2026-11-17 : droits des trois skills validés par Arnaud en séance (liste dans l'issue #15), plus trois ajouts : cartographe du council, `product-impact` et `graphify query` pour product-spec, `curl` vers Atlassian pour specs-reader ; écriture dans AgentPO autorisée (commit et push) | 03-05 | `providers/specs-reader/actions.yaml`, `AgentPO/.agenticos/actions.yaml` |
+| 2026-11-17 : trois runs de fumée réels (0,46 $) : PANNE, INCONNU, PARTIEL ; trois correctifs non rejoués, budget consommé | 03-05 | Recette d'Arnaud : rejouer les trois actions |
+| 2026-11-17 : ADR-0015, propositions bornées par `proposable_tools` du manifeste, accord par numéro (`continue --allow`), décision portée par la suite ; `ask` l'emporte sur `--allowedTools` dans Claude Code | M3 | Les écritures Jira en `ask` chez AgentPO restent refusées tant qu'Arnaud ne les retire pas de `ask` |
+| 2026-11-17 : M4 sur la branche `m4-donner-envie` (worktree `C:\dev\agenticos-m4`), livré en PR non fusionnée ; direction « la loge du concierge » tirée par impeccable sans entretien, décisions D1 à D17 à confirmer | M4 | La fusion de M4 est le geste d'Arnaud |
 
 ### Deferred Issues
 
@@ -121,11 +127,11 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-11-09 (issue #15)
-Stopped at: 03-04 unifié et poussé ; décision 03-05 prise et consignée ; nouvelle session demandée (contexte plein)
-Next action: /paul:plan 03-05 (puis /paul:audit, /paul:apply, /paul:unify) ; ensuite transition de phase 3 → M3
-Resume file: .paul/phases/03-lancer/03-proposition-actions-skills.md
-Session issue: #15 In progress (M2)
+Last session: 2026-11-17 (issues #15 M2, #17 M3, #18 M4)
+Stopped at: voir `docs/sessions/2026-11-17-etat-des-lieux.md` (tenu à jour pendant la session)
+Next action: recette d'Arnaud (rejouer les trois skills ; relire la PR de M4 ; décider des outils Jira en `ask`), puis M5
+Resume file: docs/sessions/2026-11-17-etat-des-lieux.md
+Session issue: #17 (M3) et #18 (M4)
 
 ---
 *STATE.md — Updated after every significant action*
