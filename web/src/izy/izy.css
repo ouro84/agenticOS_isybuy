@@ -73,9 +73,8 @@
   }
 }
 
-/* ---------- Ce qui flotte sous iZy : bulle et menu ---------- */
+/* ---------- Menu : sous iZy, il recouvre la page tant qu'Arnaud l'a ouvert ---------- */
 
-.izy .izy-bubble,
 .izy .izy-menu {
   position: absolute;
   top: calc(100% + var(--space-3));
@@ -93,56 +92,144 @@
   line-height: var(--leading-body);
   text-align: left;
 }
-.topbar .izy .izy-bubble :focus-visible,
-.topbar .izy .izy-menu :focus-visible {
+.topbar .izy .izy-menu :focus-visible,
+.topbar .izy-bubble :focus-visible {
   outline-color: var(--color-focus);
 }
 
-/* ---------- Bulle ---------- */
+/*
+ * ---------- Bulle (lot B) : elle ne recouvre jamais un titre ni un contrôle ----------
+ * Bandeau : à droite de la marque, centrée sur la hauteur du bandeau, deux lignes au plus, flèche vers iZy.
+ * Tablette : dans le flux sous le bandeau (Bubble.tsx choisit), bulle sous iZy, flèche vers le haut.
+ */
 
-.izy .izy-bubble {
-  width: max-content;
-  max-width: min(var(--bubble-width), calc(100vw - var(--gutter) * 2));
-  padding: var(--space-3) calc(var(--space-6) + var(--space-2)) var(--space-3) var(--space-4);
+.izy-bubble__anchor {
+  display: none;
 }
-/* Flèche de 8 px pointée vers le centre d'iZy */
-.izy .izy-bubble::before {
+.izy-bubble {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-l);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-overlay);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-m);
+  font-weight: var(--weight-regular);
+  letter-spacing: normal;
+  line-height: var(--leading-body);
+  text-align: left;
+}
+/* Flèche de 8 px : un carré tourné, deux filets visibles */
+.izy-bubble::before {
   content: '';
   position: absolute;
-  top: calc(var(--space-2) * -0.5 - var(--border-width) * 2);
-  left: calc(var(--space-2) + var(--izy-size) / 2 - var(--space-2) * 0.75);
   width: calc(var(--space-2) * 1.5);
   height: calc(var(--space-2) * 1.5);
   border-top: var(--border-width) solid var(--color-border);
   border-left: var(--border-width) solid var(--color-border);
   border-top-left-radius: var(--border-width);
   background: var(--color-surface-raised);
+}
+
+/* Dans le bandeau : posée sur la laque, jamais plus haute que lui */
+.izy .izy-bubble--band {
+  position: absolute;
+  top: 50%;
+  z-index: var(--z-bubble);
+  translate: 0 -50%;
+  align-items: center;
+  width: max-content;
+  max-height: calc(var(--header-height) - var(--space-1) * 2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  font-size: var(--text-s);
+  line-height: var(--leading-small);
+}
+.izy .izy-bubble--band::before {
+  top: 50%;
+  left: calc(var(--space-2) * -0.75 - var(--border-width));
+  translate: 0 -50%;
+  rotate: -45deg;
+}
+.izy .izy-bubble--band .izy-bubble__text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  min-width: 0;
+}
+.izy .izy-bubble--band .izy-bubble__action {
+  flex: none;
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* La tablette : sous la rangée du bandeau, dans le flux, fond de page et filet */
+.izy-shelf {
+  overflow: hidden;
+  border-bottom: var(--border-width) solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+.izy-shelf__inner {
+  max-width: calc(var(--layout-width) + var(--gutter) * 2);
+  margin: 0 auto;
+  padding: var(--space-3) var(--gutter);
+}
+.izy-bubble--shelf {
+  width: max-content;
+  max-width: min(var(--bubble-width), 100%);
+  padding: var(--space-3) var(--space-1) var(--space-3) var(--space-4);
+  box-shadow: none;
+}
+/* Flèche au-dessus, pointée vers le centre d'iZy */
+.izy-bubble--shelf::before {
+  top: calc(var(--space-2) * -0.75 - var(--border-width));
+  left: calc(var(--izy-size) / 2 - var(--space-2) * 0.75);
   rotate: 45deg;
 }
-.izy .izy-bubble__text {
+.izy-bubble.izy-bubble--shelf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-1) var(--space-3);
+}
+.izy-bubble--shelf .izy-bubble__close {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.izy-bubble__text {
+  flex: 1 1 auto;
   margin: 0;
   max-width: 60ch;
   text-wrap: pretty;
 }
-.izy .izy-bubble__action {
-  margin: var(--space-1) 0 0;
+.izy-bubble__action {
+  margin: 0;
   font-size: var(--text-s);
   font-weight: var(--weight-medium);
+  line-height: var(--leading-small);
 }
-.izy .izy-bubble__action a {
+.izy-bubble--shelf .izy-bubble__action {
+  grid-column: 1;
+}
+.izy-bubble__action a {
   color: var(--color-accent);
   text-decoration: none;
   text-underline-offset: 0.2em;
 }
-.izy .izy-bubble__action a:hover {
+.izy-bubble__action a:hover {
   color: var(--color-accent-strong);
   text-decoration: underline;
 }
-.izy .izy-bubble__close {
-  position: absolute;
-  top: var(--space-1);
-  right: var(--space-1);
+.izy-bubble__close {
   display: grid;
+  flex: none;
   place-items: center;
   width: var(--space-6);
   height: var(--space-6);
@@ -156,11 +243,14 @@
     background var(--motion-fast) var(--ease-out),
     color var(--motion-fast) var(--ease-out);
 }
-.izy .izy-bubble__close:hover {
+.izy-bubble--shelf .izy-bubble__close {
+  margin-top: calc(var(--space-1) * -1);
+}
+.izy-bubble__close:hover {
   background: var(--color-surface-hover);
   color: var(--color-text);
 }
-.izy .izy-bubble__close-icon {
+.izy-bubble__close-icon {
   width: var(--space-4);
   height: var(--space-4);
   fill: none;
