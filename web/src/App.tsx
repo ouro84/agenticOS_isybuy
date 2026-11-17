@@ -1,4 +1,5 @@
 import { MotionConfig } from 'motion/react';
+import { useEffect } from 'react';
 import { ActionFormView } from './components/ActionFormView.tsx';
 import { ActionsView } from './components/ActionsView.tsx';
 import { CommandPalette } from './components/CommandPalette.tsx';
@@ -8,6 +9,8 @@ import { HistoryView } from './components/HistoryView.tsx';
 import { InboxView } from './components/InboxView.tsx';
 import { Link } from './components/Link.tsx';
 import { RunDetailView } from './components/RunDetailView.tsx';
+import { Toasts } from './finish/Toasts.tsx';
+import { installSoundUnlock } from './finish/sound.ts';
 import { InboxProvider } from './inbox.tsx';
 import { homePath, useRoute } from './routes.ts';
 
@@ -37,6 +40,8 @@ function Screen() {
 }
 
 export function App() {
+  // Le contexte audio naît au premier geste dans l'onglet (politique d'autoplay).
+  useEffect(() => installSoundUnlock(), []);
   return (
     // « user » : sous prefers-reduced-motion, Motion retire déplacements et échelles (glisser, tamponner) ; l'opacité reste.
     <MotionConfig reducedMotion="user">
@@ -44,6 +49,7 @@ export function App() {
         <Header />
         <Screen />
         <CommandPalette />
+        <Toasts />
       </InboxProvider>
     </MotionConfig>
   );
