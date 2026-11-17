@@ -2,7 +2,7 @@
 // Fonctions pures aux E/S injectées : le CLI (qui fait foi) et le serveur (vue `continuable`, refus rapide) partagent
 // la même définition.
 
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { isSkillMode, SESSION_ID_PATTERN } from '../registry/schema.ts';
@@ -11,7 +11,7 @@ import { addDirProblem, sameDir } from './params.ts';
 import type { ParamValues } from './params.ts';
 import { isFinal } from './status.ts';
 import { PREPARE_DIR_NAME } from '../runners/prepare.ts';
-import { isForeignHost, isRunIdShape, runPath } from './store.ts';
+import { isForeignHost, isRunIdShape, normalizeMeta, runPath } from './store.ts';
 import type { RunMeta } from './store.ts';
 
 /** Taille maximale d'une consigne de suite, en octets UTF-8 (ADR-0012). */
@@ -187,22 +187,57 @@ function continuationAddDirs(
 
 /**
  * Dossier préparé qu'une suite garde lisible (ADR-0019), ou null : seulement si l'action du registre déclare encore
- * une préparation. Chemin dérivé d'un identifiant de run (le parent, sinon la racine de la chaîne : la suite d'une
- * suite n'a pas de dossier à elle), jamais lu dans le meta.json ; identifiant de forme valide et dossier existant.
+ * une préparation. Le parent est l'identifiant passé à `agenticos continue` (déjà validé), jamais celui du meta.json.
+ * Sans dossier à lui (suite d'une suite), on prend celui de la racine lue dans le meta.json du parent, à condition que
+ * la chaîne des `parentRunId` y mène depuis le parent et que chaque maillon soit un run de la même action.
+ * Identifiant de forme valide et dossier existant dans tous les cas.
  */
 function inheritedPreparedDir(
-  parent: { id?: string; rootRunId?: string | null },
+  parentId: string | undefined,
+  rootRunId: unknown,
   registryAction: ClaudeAction,
   isDirectory: ((dir: string) => boolean | null) | undefined,
   pathOf: (id: string, file?: string) => string,
+  readLink: (id: string) => RunLinkInfo | null,
 ): string | null {
-  if (registryAction.prepare === undefined) return null;
-  for (const id of [parent.id, parent.rootRunId]) {
-    if (typeof id !== 'string' || !isRunIdShape(id)) continue;
+  if (registryAction.prepare === undefined || parentId === undefined || !isRunIdShape(parentId)) return null;
+  const dirOf = (id: string): string | null => {
     const dir = path.resolve(pathOf(id, PREPARE_DIR_NAME));
-    if (addDirProblem(dir, isDirectory) === null) return dir;
+    return addDirProblem(dir, isDirectory) === null ? dir : null;
+  };
+  const own = dirOf(parentId);
+  if (own !== null) return own;
+  // Racine lue dans le meta.json du parent : retenue seulement si la chaîne des parentRunId y mène vraiment depuis le
+  // parent et si chaque maillon, racine comprise, est un run de la même action.
+  if (typeof rootRunId !== 'string' || !isRunIdShape(rootRunId) || rootRunId === parentId) return null;
+  let current = parentId;
+  for (let step = 0; step < MAX_CHAIN_STEPS; step++) {
+    const link = readLink(current);
+    if (link === null || link.actionId !== registryAction.id) return null;
+    if (current === rootRunId) return link.parentRunId === null ? dirOf(rootRunId) : null;
+    if (link.parentRunId === null || !isRunIdShape(link.parentRunId)) return null;
+    current = link.parentRunId;
   }
   return null;
+}
+
+/** Longueur maximale d'une chaîne de suites remontée pour retrouver la racine. */
+const MAX_CHAIN_STEPS = 50;
+
+/** Ce qu'il faut d'un meta.json pour remonter une chaîne de suites. */
+export interface RunLinkInfo {
+  actionId: string;
+  parentRunId: string | null;
+}
+
+/** Lien d'un run relu de son meta.json ; null s'il est illisible. */
+function readRunLink(id: string): RunLinkInfo | null {
+  try {
+    const meta = normalizeMeta(JSON.parse(readFileSync(runPath(id, 'meta.json'), 'utf8').replace(/^﻿/, '')));
+    return meta ? { actionId: meta.actionId, parentRunId: meta.parentRunId } : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -226,6 +261,13 @@ export function buildContinuation(
     isDirectory?: (dir: string) => boolean | null; warn?: (line: string) => void; noProposals?: boolean;
     /** Chemin d'un fichier de run (tests) ; `runPath` du store par défaut. */
     runPath?: (id: string, file?: string) => string;
+    /**
+     * Identifiant du parent tel que passé à `agenticos continue` (forme déjà validée) : seule source du dossier préparé
+     * hérité (ADR-0019). Absent : la suite n'hérite d'aucun dossier préparé.
+     */
+    parentId?: string;
+    /** Lien d'un run relu de son meta.json (tests) ; lecture de `runs/<id>/meta.json` par défaut. */
+    readLink?: (id: string) => RunLinkInfo | null;
   } = {},
 ): ClaudeSnapshot {
   const base = parent.action as ClaudeAction;
@@ -245,7 +287,9 @@ export function buildContinuation(
   const skillMode = isSkillMode(base) && isSkillMode(registryAction);
   const addDirs = continuationAddDirs(parent, registryAction, io.isDirectory, io.warn ?? (() => {}));
   // Préparation (ADR-0019) : jamais rejouée ; le dossier préparé du parent (ou de la racine de la chaîne) reste lisible.
-  const prepared = inheritedPreparedDir(parent, registryAction, io.isDirectory, io.runPath ?? runPath);
+  const prepared = inheritedPreparedDir(
+    io.parentId, parent.rootRunId, registryAction, io.isDirectory, io.runPath ?? runPath, io.readLink ?? readRunLink,
+  );
   if (prepared !== null && !addDirs.some((dir) => sameDir(dir, prepared))) addDirs.push(prepared);
   return {
     ...rest,

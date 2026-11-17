@@ -274,14 +274,14 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
   if (!verdict.ok) return refuse(verdict.reason);
   const declared = registry.actions.find((action) => action.id === parent.actionId) as ClaudeAction;
   if (allow && 'numbers' in allow && 'note' in decoded && values.expect !== undefined) {
-    const prepared = prepareAuthorization(parent, declared, allow.numbers, decoded.note, values.expect, { warn: (line) => console.error(line) });
+    const prepared = prepareAuthorization(parent, declared, allow.numbers, decoded.note, values.expect, { warn: (line) => console.error(line), parentId: id });
     if (!prepared.ok) return refuse(prepared.reason);
     return launchRun(prepared.snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach }, {
       prebuilt: true, link: prepared.link, guard: prepared.guard,
     });
   }
   if (!('prompt' in decoded)) return refuse('consigne absente');
-  const snapshot = buildContinuation(parent, decoded.prompt, declared, [], { warn: (line) => console.error(line) });
+  const snapshot = buildContinuation(parent, decoded.prompt, declared, [], { warn: (line) => console.error(line), parentId: id });
   return launchRun(snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach }, {
     prebuilt: true,
     link: { parentRunId: parent.id, rootRunId: parent.rootRunId ?? parent.id },

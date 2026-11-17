@@ -38,6 +38,13 @@ actions:
       command: prepare.ps1
       args: [sans-manifeste, "{{prepare_dir}}"]
       expect: _manifeste.json
+  - id: prep-fuite
+    label: Préparation qui affiche des secrets
+    runner: claude
+    prompt: Jamais lue.
+    prepare:
+      command: prepare.ps1
+      args: [fuite, "{{prepare_dir}}"]
   - id: prep-vide
     label: Dossier préparé vide
     runner: claude

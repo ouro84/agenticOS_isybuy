@@ -19,6 +19,11 @@ switch ($Mode) {
         Set-Content -Path (Join-Path $Sortie 'autre.json') -Value '{}' -Encoding ascii
         exit 0
     }
+    'fuite' {
+        Write-Output 'Authorization: Bearer jeton-de-sortie-123'
+        [Console]::Error.WriteLine('api_key=cle-erreur-456')
+        exit 1
+    }
     'vide' { exit 0 }
     'lent' {
         Start-Sleep -Seconds 30

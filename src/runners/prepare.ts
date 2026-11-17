@@ -129,11 +129,18 @@ export async function runPrepare(
       ...action, runner: 'script', command: step.command, timeoutMs: step.timeoutMs,
       args: step.args.map((arg) => arg.split(PREPARE_DIR_TOKEN).join(dir)),
     },
-    { ...options, env: { ...options.env, AGENTICOS_PREPARE_DIR: dir } },
+    {
+      ...options,
+      env: { ...options.env, AGENTICOS_PREPARE_DIR: dir },
+      // Sortie d'un script qui manipule un jeton : secrets masqués ligne à ligne avant le transcript.
+      onLine: (event) => options.onLine(event.stream === 'claude' ? event : { ...event, line: maskSecrets(event.line) }),
+    },
   );
+  // Et avant le CR.
+  const tail = (lines: readonly string[]) => lines.slice(-TAIL).map((line) => maskSecrets(line)).join('\n');
   const sections: string[] = [];
-  if (result.stdout.length > 0) sections.push(`## Sortie de la préparation\n\n\`\`\`\n${result.stdout.slice(-TAIL).join('\n')}\n\`\`\``);
-  if (result.stderr.length > 0) sections.push(`## Erreurs de la préparation\n\n\`\`\`\n${result.stderr.slice(-TAIL).join('\n')}\n\`\`\``);
+  if (result.stdout.length > 0) sections.push(`## Sortie de la préparation\n\n\`\`\`\n${tail(result.stdout)}\n\`\`\``);
+  if (result.stderr.length > 0) sections.push(`## Erreurs de la préparation\n\n\`\`\`\n${tail(result.stderr)}\n\`\`\``);
 
   if (!result.launched || result.stopped) {
     const rec = record({ status: 'ARRETE', cause: 'arrêtée à la demande', exitCode: result.exitCode });

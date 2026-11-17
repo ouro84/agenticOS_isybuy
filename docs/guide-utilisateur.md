@@ -313,7 +313,7 @@ Une action `claude` peut lancer un script du fournisseur avant l'agent (ADR-0019
 
 Ce qui se passe au lancement :
 
-1. AgenticOS crée `runs/<id>/prepare/` et lance le script. Sa sortie va dans le transcript.
+1. AgenticOS crée `runs/<id>/prepare/` et lance le script. Sa sortie va dans le transcript, jetons et mots de passe reconnaissables masqués.
 2. Le script échoue (code hors `success_codes`, délai dépassé, fichier `expect` absent, ou dossier vide sans `expect`) : le run finit en `PANNE`, la cause tient en une ligne, Claude n'est pas lancé et le coût est nul.
 3. Sinon, l'agent reçoit le préambule `_statut.md`, le `preamble_file`, la consigne, puis une dernière ligne `Dossier préparé : <chemin>`. Le dossier est lisible par l'agent (`--add-dir`).
 
@@ -323,7 +323,9 @@ Les arguments arrivent au script par position. `-Profil x` ne marche pas : Power
 
 `prepare` est interdit avec `skill` : la commande `/skill` doit rester seule en tête du message. Il marche avec `skill_file`.
 
-« Continuer » ne relance pas la préparation. La suite garde le dossier préparé de son run d'origine en lecture. `mcp` et `setting_sources` sont relus dans le manifeste.
+« Continuer » ne relance pas la préparation. La suite garde le dossier préparé de son run d'origine en lecture. Une suite dont le `meta.json` porterait quand même un `prepare` finit en `ECHEC` sans rien lancer.
+
+Le délai d'un run préparé vaut `prepare.timeout` plus `timeout` : le dashboard ne le déclare pas « sans nouvelles » avant. `mcp` et `setting_sources` sont relus dans le manifeste.
 
 Avec `setting_sources: [project, local]`, ni les plugins ni les hooks ni les skills de mon profil ne sont chargés. Les skills du projet restent là.
 

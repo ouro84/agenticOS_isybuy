@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -15,7 +15,8 @@ import { prepareProblem } from '../src/runners/prepare.ts';
 import { LaunchError } from '../src/runners/process.ts';
 import { buildContinuation } from '../src/runs/continue.ts';
 import { snapshotAction } from '../src/runs/params.ts';
-import { normalizeMeta } from '../src/runs/store.ts';
+import { isActive, runBudgetMs } from '../src/runs/queue.ts';
+import { createRun, markOrphan, normalizeMeta, updateMeta } from '../src/runs/store.ts';
 import type { RunMeta } from '../src/runs/store.ts';
 
 const root = path.join(import.meta.dirname, '..');
@@ -192,25 +193,99 @@ describe('buildContinuation : préparation non rejouée', () => {
   it('prepare retiré ; mcp et setting_sources pris au registre ; dossier préparé du parent gardé lisible', () => {
     mkdirSync(pathOf(PARENT, 'prepare'), { recursive: true });
     const registry = action({ mcp: 'none', settingSources: ['project', 'local'] });
-    const suite = buildContinuation(parent(), 'Suite.', registry, [], { runPath: pathOf });
+    const suite = buildContinuation(parent(), 'Suite.', registry, [], { runPath: pathOf, parentId: PARENT });
     assert.equal('prepare' in suite, false);
     assert.equal(suite.mcp, 'none');
     assert.deepEqual(suite.settingSources, ['project', 'local']);
     assert.deepEqual(suite.addDirs, [pathOf(PARENT, 'prepare')]);
     assert.equal(suite.prompt, 'Suite.');
     // Registre sans isolement : la suite n'en a pas, même si le parent en avait.
-    const bare = buildContinuation(parent(), 'Suite.', action({ prepare: undefined }), [], { runPath: pathOf });
+    const bare = buildContinuation(parent(), 'Suite.', action({ prepare: undefined }), [], { runPath: pathOf, parentId: PARENT });
     assert.equal(bare.mcp, undefined);
     assert.equal(bare.settingSources, undefined);
     assert.equal('addDirs' in bare, false, 'action sans préparation au registre : aucun dossier préparé');
   });
 
-  it('suite d’une suite : dossier de la racine ; identifiant trafiqué ou dossier absent : rien', () => {
+  it('parent : identifiant passé au CLI seul ; l’id du meta.json ne compte pas, sans parentId rien n’est hérité', () => {
+    // meta.json dont l'id désigne PARENT, mais la suite porte sur un autre run sans dossier préparé.
+    const other = '20261117-130000-routine-eeee';
+    const forged = buildContinuation(parent(), 'x', action(), [], { runPath: pathOf, parentId: other, readLink: () => null });
+    assert.equal('addDirs' in forged, false);
+    assert.equal('addDirs' in buildContinuation(parent(), 'x', action(), [], { runPath: pathOf }), false);
+  });
+
+  it('suite d’une suite : racine retenue si la chaîne y mène et reste dans la même action, sinon rien', () => {
     mkdirSync(pathOf(ROOT, 'prepare'), { recursive: true });
-    const suiteParent = parent({ id: '20261117-110000-routine-cccc', rootRunId: ROOT });
-    assert.deepEqual(buildContinuation(suiteParent, 'x', action(), [], { runPath: pathOf }).addDirs, [pathOf(ROOT, 'prepare')]);
-    for (const forged of [{ id: '..', rootRunId: '../..' }, { id: 'a/b', rootRunId: null }, { id: '20261117-120000-routine-dddd', rootRunId: null }]) {
-      assert.equal('addDirs' in buildContinuation(parent(forged), 'x', action(), [], { runPath: pathOf }), false, JSON.stringify(forged));
+    const MID = '20261117-110000-routine-cccc';
+    const SUITE = '20261117-113000-routine-ffff';
+    const chain: Record<string, { actionId: string; parentRunId: string | null }> = {
+      [SUITE]: { actionId: 'routine', parentRunId: MID },
+      [MID]: { actionId: 'routine', parentRunId: ROOT },
+      [ROOT]: { actionId: 'routine', parentRunId: null },
+    };
+    const readLink = (table: typeof chain) => (id: string) => table[id] ?? null;
+    const io = (table = chain, parentId = SUITE) => ({ runPath: pathOf, parentId, readLink: readLink(table) });
+    assert.deepEqual(buildContinuation(parent({ rootRunId: ROOT }), 'x', action(), [], io()).addDirs, [pathOf(ROOT, 'prepare')]);
+    // rootRunId modifié vers le run d'une autre action, ou vers un run hors de la chaîne : rien.
+    const OTHER = '20261117-080000-autre-1234';
+    mkdirSync(pathOf(OTHER, 'prepare'), { recursive: true });
+    const foreign = { ...chain, [OTHER]: { actionId: 'autre', parentRunId: null } };
+    assert.equal('addDirs' in buildContinuation(parent({ rootRunId: OTHER }), 'x', action(), [], io(foreign)), false, 'hors chaîne');
+    const hijacked = { ...foreign, [MID]: { actionId: 'routine', parentRunId: OTHER } };
+    assert.equal('addDirs' in buildContinuation(parent({ rootRunId: OTHER }), 'x', action(), [], io(hijacked)), false, 'autre action');
+    // Maillon d'une autre action, maillon illisible, racine qui a elle-même un parent : rien.
+    const mixed = { ...chain, [MID]: { actionId: 'autre', parentRunId: ROOT } };
+    assert.equal('addDirs' in buildContinuation(parent({ rootRunId: ROOT }), 'x', action(), [], io(mixed)), false);
+    const { [MID]: _gone, ...broken } = chain;
+    assert.equal('addDirs' in buildContinuation(parent({ rootRunId: ROOT }), 'x', action(), [], io(broken)), false);
+    const notRoot = { ...chain, [ROOT]: { actionId: 'routine', parentRunId: OTHER } };
+    assert.equal('addDirs' in buildContinuation(parent({ rootRunId: ROOT }), 'x', action(), [], io(notRoot)), false);
+    // Identifiants de forme invalide : rien.
+    for (const forged of [{ parentId: '..', rootRunId: '../..' }, { parentId: 'a/b', rootRunId: null }]) {
+      const suite = buildContinuation(parent({ rootRunId: forged.rootRunId }), 'x', action(), [], io(chain, forged.parentId));
+      assert.equal('addDirs' in suite, false, JSON.stringify(forged));
+    }
+  });
+});
+
+describe('délai des lecteurs : préparation comprise', () => {
+  const step10 = { timeoutMs: 10 * 60_000, prepare: { timeoutMs: 8 * 60_000 } };
+
+  it('runBudgetMs : timeout plus préparation, préparation relue bornée à 1 h, timeout illisible → null', () => {
+    assert.equal(runBudgetMs({ timeoutMs: 600_000 }), 600_000);
+    assert.equal(runBudgetMs(step10), 18 * 60_000);
+    assert.equal(runBudgetMs({ timeoutMs: 600_000, prepare: { timeoutMs: 1e12 } }), 600_000 + 3_600_000);
+    assert.equal(runBudgetMs({ timeoutMs: 600_000, prepare: { timeoutMs: 'x' } }), 600_000 + 3_600_000);
+    assert.equal(runBudgetMs({ timeoutMs: 0, prepare: { timeoutMs: 60_000 } }), null);
+    assert.equal(runBudgetMs(null), null);
+  });
+
+  it('isActive : préparation de 8 min + délai de 10 min, encore actif à t+12 min, plus à t+21 min', () => {
+    const started = Date.parse('2026-11-17T10:00:00Z');
+    const meta = { id: 'r', status: 'EN_COURS' as const, createdAt: '2026-11-17T10:00:00Z', startedAt: '2026-11-17T10:00:00Z', pid: 1, action: step10 };
+    const ctx = (minutes: number) => ({ now: started + minutes * 60_000, isAlive: () => true, host: 'h' });
+    assert.equal(isActive(meta, ctx(12)), true);
+    assert.equal(isActive(meta, ctx(19)), true);
+    assert.equal(isActive(meta, ctx(21)), false);
+    assert.equal(isActive({ ...meta, action: { timeoutMs: step10.timeoutMs } }, ctx(13)), false, 'sans préparation : règle inchangée');
+  });
+
+  it('markOrphan : pas d’ECHEC « sans nouvelles » pendant claude après une préparation lente', () => {
+    const previous = process.env.AGENTICOS_RUNS_DIR;
+    process.env.AGENTICOS_RUNS_DIR = path.join(scratch, 'runs-orphelins');
+    try {
+      const snapshot = { ...action({ timeoutMs: step10.timeoutMs, prepare: step({ timeoutMs: step10.prepare.timeoutMs }) }), prompt: 'x' };
+      const created = createRun(snapshot, {}, { argv: [], cwd: scratch, detached: true });
+      const startedAt = new Date().toISOString();
+      updateMeta(created.id, { startedAt, pid: process.pid });
+      const at = (minutes: number) => Date.parse(startedAt) + minutes * 60_000;
+      assert.equal(markOrphan(created.id, at(12), 0, { host: hostname() }).status, 'EN_COURS');
+      const late = markOrphan(created.id, at(21), 0, { host: hostname() });
+      assert.equal(late.status, 'ECHEC');
+      assert.equal(late.cause, 'worker sans nouvelles au-delà du délai');
+    } finally {
+      if (previous === undefined) delete process.env.AGENTICOS_RUNS_DIR;
+      else process.env.AGENTICOS_RUNS_DIR = previous;
     }
   });
 });
@@ -331,6 +406,48 @@ describe('agenticos run / continue avec préparation (CLI, faux claude)', () => 
     const empty = cliRun(['run', 'prep-vide']);
     assert.equal(empty.code, 3, empty.stderr);
     assert.equal(readMetaOf(empty.id!).cause, 'préparation : dossier préparé vide');
+    assert.equal(claudeLaunched(), false);
+  });
+
+  it('secrets de la sortie du script masqués dans le CR, le transcript et la cause', () => {
+    const result = cliRun(['run', 'prep-fuite']);
+    assert.equal(result.code, 3, result.stderr);
+    const report = readFileSync(path.join(runsDir, result.id!, 'report.md'), 'utf8');
+    const trace = transcript(result.id!);
+    for (const text of [report, trace]) {
+      assert.doesNotMatch(text, /jeton-de-sortie-123|cle-erreur-456/);
+      assert.match(text, /Authorization: ••••/);
+      assert.match(text, /api_key=••••/);
+    }
+    assert.equal(readMetaOf(result.id!).cause, 'préparation : code de sortie 1 : api_key=••••');
+  });
+
+  it('suite dont l’instantané porte un prepare (meta.json modifié) : ECHEC, ni script ni claude', () => {
+    const previous = process.env.AGENTICOS_RUNS_DIR;
+    process.env.AGENTICOS_RUNS_DIR = runsDir;
+    let id: string;
+    try {
+      const registry = loadRegistry(registryFile);
+      const declared = registry.actions.find((candidate) => candidate.id === 'prep-ok') as ClaudeAction;
+      const snapshot = { ...snapshotAction(declared, {}), resume: SID } as ClaudeSnapshot;
+      id = createRun(snapshot, {}, { argv: [], cwd: tmpdir(), detached: true }, { parentRunId: '20261117-100000-prep-ok-aaaa' }).id;
+    } finally {
+      if (previous === undefined) delete process.env.AGENTICOS_RUNS_DIR;
+      else process.env.AGENTICOS_RUNS_DIR = previous;
+    }
+    for (const name of ['args.json', 'stdin.txt']) rmSync(recorded(name), { force: true });
+    const worker = spawnSync(process.execPath, [cli, '__worker', id], {
+      cwd: tmpdir(), encoding: 'utf8', timeout: 60_000,
+      env: {
+        ...process.env, AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CLAUDE: fakeClaude,
+        FAKE_CLAUDE_ARGS: recorded('args.json'), FAKE_CLAUDE_STDIN: recorded('stdin.txt'),
+      },
+    });
+    assert.equal(worker.status, 0, worker.stderr);
+    const meta = readMetaOf(id);
+    assert.equal(meta.status, 'ECHEC');
+    assert.equal(meta.cause, 'préparation refusée : une suite ne rejoue jamais l’étape de préparation');
+    assert.equal(existsSync(path.join(runsDir, id, 'prepare')), false, 'script non lancé');
     assert.equal(claudeLaunched(), false);
   });
 

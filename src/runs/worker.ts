@@ -334,6 +334,9 @@ async function runWorkerCore(id: string): Promise<void> {
         // Étape de préparation (ADR-0019) : avant claude, jamais rejouée par une suite (buildContinuation la retire).
         let preparedDir: string | undefined;
         if (action.prepare !== undefined) {
+          // Une suite ne prépare jamais (buildContinuation retire l'étape) : un `prepare` dans l'instantané d'une suite
+          // vient d'un meta.json modifié. Refus net, sans lancer ni le script ni claude.
+          if (meta.parentRunId) throw new LaunchError('préparation refusée : une suite ne rejoue jamais l’étape de préparation');
           const prepared = await prepareStep(id, action as ClaudeAction & { prepare: PrepareStep }, common);
           if (prepared === null) return;
           preparedDir = prepared;

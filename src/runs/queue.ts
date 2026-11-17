@@ -4,6 +4,7 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { PREPARE_MAX_TIMEOUT_MS } from '../registry/schema.ts';
 import type { Action } from '../registry/schema.ts';
 import type { ParamValues } from './params.ts';
 import { isFinal } from './status.ts';
@@ -53,8 +54,23 @@ export interface QueueContext {
 /** Champs lus par le décompte : un meta complet (normalizeMeta) les a tous. */
 export type QueueMeta = Pick<RunMeta, 'id' | 'status' | 'createdAt' | 'startedAt' | 'pid'> & {
   host?: string | null;
-  action?: Pick<Action, 'timeoutMs'> | null;
+  action?: (Pick<Action, 'timeoutMs'> & { prepare?: unknown }) | null;
 };
+
+/**
+ * Délai total d'un run démarré, lu dans son instantané : `timeoutMs`, plus le délai de l'étape de préparation s'il y en
+ * a une (ADR-0019 : `startedAt` est posé avant la préparation). Le délai de préparation relu est borné aux limites du
+ * schéma (1 h) ; illisible, il compte pour le maximum. null si `timeoutMs` est illisible (pas de borne).
+ */
+export function runBudgetMs(action: QueueMeta['action']): number | null {
+  const timeoutMs = action?.timeoutMs;
+  if (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0) return null;
+  const prepare = action?.prepare;
+  if (prepare === undefined || prepare === null) return timeoutMs;
+  const raw = (prepare as { timeoutMs?: unknown }).timeoutMs;
+  const prepareMs = typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? Math.min(raw, PREPARE_MAX_TIMEOUT_MS) : PREPARE_MAX_TIMEOUT_MS;
+  return timeoutMs + prepareMs;
+}
 
 /** Un run sans `host` (antérieur à ADR-0011) est local ; la comparaison ignore la casse. */
 export function isLocal(meta: Pick<QueueMeta, 'host'>, host: string): boolean {
@@ -70,10 +86,10 @@ const hasPid = (meta: QueueMeta): meta is QueueMeta & { pid: number } => typeof 
 export function isActive(meta: QueueMeta, ctx: QueueContext): boolean {
   if (meta.status !== 'EN_COURS' || !isLocal(meta, ctx.host) || !meta.startedAt || !hasPid(meta)) return false;
   if (!ctx.isAlive(meta.pid)) return false;
-  const timeoutMs = meta.action?.timeoutMs;
-  if (typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0) {
+  const budget = runBudgetMs(meta.action);
+  if (budget !== null) {
     const started = Date.parse(meta.startedAt);
-    if (!Number.isNaN(started) && ctx.now > started + timeoutMs + LIVENESS_MARGIN_MS) return false;
+    if (!Number.isNaN(started) && ctx.now > started + budget + LIVENESS_MARGIN_MS) return false;
   }
   return true;
 }

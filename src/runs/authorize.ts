@@ -341,6 +341,8 @@ export function prepareAuthorization(
     readParent?: (runId: string) => RunMeta;
     /** Délimiteur de citation de la consigne (tests). */
     fence?: () => string;
+    /** Identifiant validé passé à `agenticos continue` : source du dossier préparé hérité (ADR-0019). */
+    parentId?: string;
   } = {},
 ): PreparedAuthorization | { ok: false; reason: string } {
   const refusalOf = () => (io.readRefusal ?? readRefusal)(parent.id);
@@ -361,6 +363,7 @@ export function prepareAuthorization(
   }
   const snapshot = buildContinuation(parent, prompt, registryAction, plan.tools, {
     ...(io.warn && { warn: io.warn }), ...(io.isDirectory && { isDirectory: io.isDirectory }), noProposals: true,
+    ...(io.parentId !== undefined && { parentId: io.parentId }),
   });
   const signature = (suites: readonly AuthorizedSuite[]) => suites.map((suite) => `${suite.id}:${suite.status}`).join('|');
   const guard = (): string | null => {

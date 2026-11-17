@@ -12,7 +12,7 @@ import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { PrepareRecord } from '../runners/prepare.ts';
 import type { ParamValues } from './params.ts';
 import type { Proposal } from './proposals.ts';
-import { LIVENESS_MARGIN_MS, queueMaxWaitMs } from './queue.ts';
+import { LIVENESS_MARGIN_MS, queueMaxWaitMs, runBudgetMs } from './queue.ts';
 import { appendixSections, formatDuration, renderReport } from './report.ts';
 import { TECHNICAL_STATES, VERDICTS, isFinal } from './status.ts';
 import type { RunStatus } from './status.ts';
@@ -433,11 +433,12 @@ export function markOrphan(
     return finishRun(id, { status: 'ECHEC', cause }, `Run en échec : ${cause}.`);
   }
   // Règles du délai : un worker vivant aurait déjà tué son runner (actif) ou expiré son attente (en file).
-  const timeoutMs = meta.action?.timeoutMs;
+  // Délai de la préparation compris (ADR-0019) : startedAt est posé avant elle.
+  const timeoutMs = runBudgetMs(meta.action);
   const hasPid = meta.pid !== null && meta.pid !== undefined;
   let lateCause: string | null = null;
   let lateBody = '';
-  if (meta.startedAt && typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0) {
+  if (meta.startedAt && timeoutMs !== null) {
     if (now > Date.parse(meta.startedAt) + timeoutMs + LIVENESS_MARGIN_MS) {
       lateCause = 'worker sans nouvelles au-delà du délai';
       lateBody = `Run en échec : ${lateCause} (délai de ${formatDuration(timeoutMs)} plus 2 min dépassé).`;
