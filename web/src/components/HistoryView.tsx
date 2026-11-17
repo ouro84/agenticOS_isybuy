@@ -6,9 +6,10 @@ import { EMPTY_FILTERS, isActive, localDate, parseFilters, periodOf, toApiFilter
 import type { FilterState, Period } from '../filters.ts';
 import { plural } from '../format.ts';
 import { useRuns } from '../hooks.ts';
-import { HISTORY_PATH, screenTitleRef, useLocationKey } from '../routes.ts';
+import { HISTORY_PATH, runPath, screenTitleRef, useLocationKey } from '../routes.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { HistoryToolbar } from './HistoryToolbar.tsx';
+import { Link } from './Link.tsx';
 import { RunRow } from './RunRow.tsx';
 
 export const SEARCH_DEBOUNCE_MS = 250;
@@ -163,7 +164,7 @@ export function HistoryView() {
           detail={
             shown
               ? 'La liste affichée peut être périmée. Nouvelle tentative toutes les 10 s.'
-              : 'Nouvelle tentative toutes les 10 s. Vérifie que « agenticos serve » tourne.'
+              : 'Nouvelle tentative toutes les 10 s. Vérifier que « agenticos serve » tourne.'
           }
         />
       ) : null}
@@ -185,13 +186,16 @@ export function HistoryView() {
         active ? (
           <div className="empty">
             <p className="empty__title">Aucun résultat.</p>
-            <p className="empty__text">Aucun run ne correspond à ces filtres. Élargis la période ou retire un statut.</p>
+            <p className="empty__text">Aucun run ne correspond à ces filtres. Élargir la période ou retirer un statut peut aider.</p>
+            <button type="button" className="btn empty__action" onClick={reset}>
+              Effacer les filtres
+            </button>
           </div>
         ) : (
           <div className="empty">
             <p className="empty__title">Aucun run pour l’instant.</p>
             <p className="empty__text">
-              Lance une action avec <code>agenticos run &lt;action&gt;</code> : elle apparaîtra ici dans les secondes qui suivent.
+              Lancer une action avec <code>agenticos run &lt;action&gt;</code> : elle apparaîtra ici dans les secondes qui suivent.
             </p>
           </div>
         )
@@ -228,7 +232,13 @@ export function HistoryView() {
                       ) : null}
                     </>
                   ) : count > 0 ? (
-                    <p className="suites__count">{plural(count, 'suite', 'suites')} hors de cette page</p>
+                    <p className="suites__count">
+                      {plural(count, 'suite', 'suites')} hors de cette page ·{' '}
+                      <Link to={runPath(run.id)} className="suites__link">
+                        {count > 1 ? 'Voir les suites' : 'Voir la suite'}
+                        <span className="visually-hidden"> de {run.label}</span>
+                      </Link>
+                    </p>
                   ) : null}
                 </RunRow>
               );

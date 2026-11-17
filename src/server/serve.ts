@@ -16,6 +16,7 @@ import { RunIndex } from './index.ts';
 import { launchByCli } from './launcher.ts';
 import type { Launcher } from './launcher.ts';
 import { MarksStore } from './marks.ts';
+import { defaultPersonaFile, LivePersona, personaProbe } from './persona.ts';
 import { SearchIndex } from './search.ts';
 
 export const DEFAULT_PORT = 4680;
@@ -42,6 +43,8 @@ export interface ServeOptions {
   port?: number;
   distDir?: string;
   registryFile?: string;
+  /** persona.yaml d'iZy ; `defaultPersonaFile()` sinon (racine d'AgenticOS ou `AGENTICOS_PERSONA_FILE`). */
+  personaFile?: string;
   /** Sources du dashboard, pour l'avertissement de build périmé. */
   webDir?: string;
   /** false : index sans watcher, le tick de 2 s suffit (tests du repli). */
@@ -59,6 +62,8 @@ export interface ServerHandle {
   search: SearchIndex;
   /** Bus SSE de /api/events, créé une fois le port ouvert. */
   events: EventHub;
+  /** Persona d'iZy relue à la demande (GET /api/persona : `persona.payload()`). */
+  persona: LivePersona;
   port: number;
   close(): Promise<void>;
 }
@@ -107,6 +112,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   const startup = loadRegistry(registryFile);
   const declared = startup.legacyJournals[0];
   const live = new LiveRegistry(registryFile, { legacyBaseline: declared ?? null });
+  const persona = new LivePersona(options.personaFile ?? defaultPersonaFile());
   const journal: JournalSource | undefined = declared
     ? { config: declared, dir: path.dirname(declared.file) }
     : undefined;
@@ -128,7 +134,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   const app = createApp({
     index, marks, search, journal, journalCache, registry: () => live.current(), distDir, getPort: () => actualPort, events: () => hub,
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
-    registryFile, launch: options.launch ?? ((request) => launchByCli(request)),
+    registryFile, launch: options.launch ?? ((request) => launchByCli(request)), persona,
   });
   // requireHostHeader false : la garde répond elle-même 403 à une requête sans Host (Node répondrait 400).
   const server = serve({
@@ -164,6 +170,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   search.start(index);
   const events = new EventHub({
     index, legacyChanged: journalCache ? () => journalCache.poll() : undefined, registryChanged: fingerprintProbe(live),
+    personaChanged: personaProbe(persona),
     ...(options.clock && { clock: options.clock }),
   });
   events.start();
@@ -172,6 +179,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   console.log(`AgenticOS : http://${HOSTNAME}:${actualPort}`);
   console.log(`${index.size} run(s) indexé(s)${journal ? `, journal hérité : ${declared!.file}` : ''}`);
   for (const issue of live.current().errors) console.error(`registre : ${issue.file}:${issue.line} — ${issue.message}`);
+  for (const error of persona.healthErrors()) console.error(`persona : ${error.message}`);
   for (const error of index.errors()) console.error(`index : ${error.id} — ${error.message}`);
   for (const error of marks.errors()) console.error(`marques : ${error.id} — ${error.message}`);
   for (const warning of marks.warnings()) console.error(`marques : ${warning}`);
@@ -188,7 +196,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     });
     return closing;
   };
-  return { server, index, marks, search, events, port: actualPort, close };
+  return { server, index, marks, search, events, persona, port: actualPort, close };
 }
 
 /** Intervalle de surveillance du process parent (tâche planifiée, voir scripts/Start-Server.ps1). */

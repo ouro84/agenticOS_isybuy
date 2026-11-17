@@ -1,6 +1,19 @@
 import { useId } from 'react';
 import type { ActionsResponse, RegistryError, UndeclaredPrompt } from '../api.ts';
 import { formatDate, plural } from '../format.ts';
+import { StatusGlyph } from './StatusGlyph.tsx';
+
+/** Chemin relatif d'une consigne : dossier en retrait, nom du fichier en relief (les deux séparateurs de Windows). */
+function SplitPath({ relative }: { relative: string }) {
+  const cut = Math.max(relative.lastIndexOf('/'), relative.lastIndexOf('\\'));
+  if (cut < 0) return <span className="drift__file">{relative}</span>;
+  return (
+    <>
+      <span className="drift__dir">{relative.slice(0, cut + 1)}</span>
+      <span className="drift__file">{relative.slice(cut + 1)}</span>
+    </>
+  );
+}
 
 function Location({ file, line }: { file: string; line: number }) {
   return (
@@ -23,11 +36,12 @@ export function RegistryErrors({ data }: { data: ActionsResponse }) {
   return (
     <section className="regerr" aria-labelledby={titleId} role="status">
       <h2 className="regerr__title" id={titleId}>
+        <StatusGlyph status="PANNE" />
         {plural(errors.length + more, 'erreur dans le registre', 'erreurs dans le registre')}
       </h2>
       <p className="regerr__lead">
         Les actions d’un manifeste en erreur n’apparaissent plus ici ni dans la palette, comme pour <code>agenticos run</code>.
-        Corrige le fichier : la liste se met à jour seule.
+        Après correction du fichier, la liste se met à jour seule.
       </p>
       <ul className="regerr__list">
         {errors.map((error) => (
@@ -57,19 +71,22 @@ export function UndeclaredPrompts({ data }: { data: ActionsResponse }) {
         <span className="actions__count num">{items.length}</span>
       </h2>
       {data.driftIncomplete ? (
-        <p className="drift__warn">Liste à confirmer : un manifeste est en erreur, ses consignes peuvent y figurer à tort.</p>
+        <p className="drift__warn">
+          <StatusGlyph status="PARTIEL" />
+          Liste à confirmer : un manifeste est en erreur, ses consignes peuvent y figurer à tort.</p>
       ) : null}
       {items.length > 0 ? (
         <>
-          <p className="drift__lead">Aucune action du registre ne les lance. Déclare-les dans le manifeste de leur fournisseur pour les retrouver ici.</p>
+          <p className="drift__lead">Aucune action du registre ne les lance. À déclarer dans le manifeste de leur fournisseur pour les retrouver ici.</p>
           <ul className="drift__list">
             {items.map((item) => (
               <li className="drift__item" key={item.file}>
                 <code className="drift__path" title={item.file}>
-                  {item.relative}
+                  <SplitPath relative={item.relative} />
                 </code>
                 {item.state === 'action-invalide' ? (
                   <span className="drift__badge" data-state="invalid">
+                    <StatusGlyph status="ECHEC" />
                     action invalide
                     {item.action ? (
                       <>
@@ -79,7 +96,10 @@ export function UndeclaredPrompts({ data }: { data: ActionsResponse }) {
                     ) : null}
                   </span>
                 ) : (
-                  <span className="drift__badge">non déclarée</span>
+                  <span className="drift__badge">
+                    <StatusGlyph status="INCONNU" />
+                    non déclarée
+                  </span>
                 )}
               </li>
             ))}

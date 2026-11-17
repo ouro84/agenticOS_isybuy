@@ -10,6 +10,7 @@ import { humanize } from '../text.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { BackIcon, PlayIcon, Spinner } from './Icons.tsx';
 import { Link } from './Link.tsx';
+import { StatusGlyph } from './StatusGlyph.tsx';
 
 type Param = ActionSummary['params'][number];
 
@@ -90,6 +91,7 @@ function ParamField({ param, value, error, disabled, retired = false, onChange }
       ) : null}
       {error ? (
         <p className="fieldrow__error" id={errorId}>
+          <StatusGlyph status="PANNE" />
           {error}
         </p>
       ) : null}
@@ -252,7 +254,10 @@ function LaunchForm({ action, removed = false }: FormProps) {
 
       {failure ? (
         <div className="formalert" role="alert" tabIndex={-1} ref={alertRef} data-status={failure.status === 409 ? 'running' : 'error'}>
-          <strong className="formalert__title">{failure.title}</strong>
+          <strong className="formalert__title">
+            <StatusGlyph status={failure.status === 409 ? 'EN_COURS' : 'PANNE'} still />
+            {failure.title}
+          </strong>
           <span className="formalert__text">{failure.message}</span>
           {failure.runId ? (
             <Link to={runPath(failure.runId)} className="formalert__link">
@@ -306,7 +311,7 @@ export function ActionFormView({ id }: { id: string }) {
       </p>
 
       {error && !data ? (
-        <ErrorBanner title="Le serveur AgenticOS ne répond pas." detail="Nouvelle tentative toutes les 10 s. Vérifie que « agenticos serve » tourne." />
+        <ErrorBanner title="Le serveur AgenticOS ne répond pas." detail="Nouvelle tentative toutes les 10 s. Vérifier que « agenticos serve » tourne." />
       ) : null}
       {loading && !data ? (
         <p className="state" role="status">
@@ -360,10 +365,11 @@ export function ActionFormView({ id }: { id: string }) {
           {removed ? (
             <div className="formremoved" role="status">
               <strong className="formremoved__title">
+                <StatusGlyph status="PANNE" />
                 {registryBroken ? 'Action retirée du registre, ou son manifeste est en erreur.' : 'Action retirée du registre.'}
               </strong>
               <span className="formremoved__text">
-                Ta saisie reste là ; le lancement reprend dès que l’action revient.
+                La saisie reste en place ; le lancement reprend dès que l’action revient.
                 {registryBroken ? (
                   <>
                     {' '}

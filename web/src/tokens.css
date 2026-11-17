@@ -1,64 +1,80 @@
 /*
  * Jetons de design AgenticOS : seule source des couleurs, espacements, rayons,
- * polices, ombres et durées. styles.css et les composants n'en définissent aucun.
+ * polices, ombres, durées et dimensions. Les autres feuilles et les composants n'en définissent aucun.
  *
- * Direction (impeccable, mode « Operate », cockpit d'un seul utilisateur) :
- * encre bleu nuit en sombre, papier lavande en clair, surfaces nettement plus
- * claires que le fond, un accent indigo, et une couleur franche par statut
- * pour qu'un coup d'oeil suffise à voir ce qui demande une action.
+ * Direction M4 « la loge du concierge » (DESIGN.md) : bandeau laque pétrole plein écran dans les deux thèmes,
+ * fond porcelaine froid, surfaces blanches à filets de 1 px, laiton réservé à ce qui attend Arnaud,
+ * une couleur de statut franche accompagnée d'un glyphe. Les valeurs OKLCH viennent de DESIGN.md, sans écart.
+ * Tous les noms de M1 à M3 restent définis : les valeurs changent, les noms tiennent.
  */
 
 :root {
   color-scheme: light dark;
 
   /* Fond, surfaces, texte (clair) */
-  --color-bg: oklch(94.5% 0.022 275);
-  --color-bg-glow: oklch(88% 0.07 275 / 0.55);
-  --color-surface: oklch(99.2% 0.005 275);
+  --color-bg: oklch(96.8% 0.007 195);
+  /* Le halo de M1 à M3 est retiré ; le jeton reste pour ne rien casser */
+  --color-bg-glow: transparent;
+  --color-surface: oklch(100% 0 0);
   --color-surface-raised: oklch(100% 0 0);
-  --color-surface-hover: oklch(97.4% 0.018 275);
-  --color-border: oklch(88% 0.02 275);
-  --color-border-strong: oklch(78% 0.04 275);
-  --color-text: oklch(22% 0.04 275);
-  --color-text-muted: oklch(44% 0.035 275);
-  --color-text-faint: oklch(56% 0.03 275);
-  --color-code-bg: oklch(95.5% 0.02 275);
-  --color-selection: oklch(80% 0.12 275 / 0.5);
+  --color-surface-hover: oklch(95.6% 0.012 195);
+  --color-border: oklch(89.5% 0.012 195);
+  --color-border-strong: oklch(76% 0.02 195);
+  --color-field-border: oklch(60% 0.02 200);
+  --color-text: oklch(22% 0.025 220);
+  --color-text-muted: oklch(42% 0.022 215);
+  --color-text-faint: oklch(50% 0.02 210);
+  --color-code-bg: var(--color-surface-hover);
+  --color-selection: oklch(46% 0.07 205 / 0.2);
 
-  /* Accent */
-  --color-accent: oklch(50% 0.21 268);
-  --color-accent-strong: oklch(42% 0.22 268);
-  --color-accent-soft: oklch(92% 0.05 268);
-  --color-on-accent: oklch(99% 0.01 268);
-  --color-focus: oklch(55% 0.22 268);
+  /* Bandeau (shell) : laque pétrole, identique d'esprit dans les deux thèmes */
+  --color-shell: oklch(27% 0.04 200);
+  --color-on-shell: oklch(96.5% 0.012 195);
+  --color-on-shell-muted: oklch(80% 0.03 195);
+  --color-shell-active: oklch(36% 0.05 200);
+  /* Filet du bouton de palette sur le bandeau : on-shell-muted à 40 % */
+  --color-shell-line: oklch(80% 0.03 195 / 0.4);
+  /* Anneau de focus sur le bandeau : le focus clair ne passe pas 3:1 sur la laque */
+  --color-focus-on-shell: oklch(80% 0.12 230);
 
-  /* Bandeau d'erreur */
-  --color-danger-bg: oklch(94% 0.06 25);
-  --color-danger-border: oklch(72% 0.14 25);
-  --color-danger-text: oklch(36% 0.17 25);
+  /* Accent pétrole : liens, bouton primaire, sélection, filtre actif */
+  --color-accent: oklch(46% 0.07 205);
+  --color-accent-strong: oklch(38% 0.06 205);
+  --color-accent-soft: oklch(93.5% 0.03 200);
+  --color-on-accent: oklch(98.5% 0.008 195);
+  --color-focus: oklch(50% 0.1 235);
 
-  /* Statuts : texte + pastille (fg), fond du badge (soft) */
-  --color-status-ok: oklch(40% 0.13 155);
-  --color-status-ok-soft: oklch(92% 0.09 155);
-  --color-status-partiel: oklch(45% 0.12 78);
-  --color-status-partiel-soft: oklch(93% 0.11 90);
-  --color-status-panne: oklch(46% 0.21 30);
-  --color-status-panne-soft: oklch(92% 0.07 30);
-  --color-status-a-valider: oklch(44% 0.22 320);
-  --color-status-a-valider-soft: oklch(92% 0.07 320);
-  --color-status-inconnu: oklch(46% 0.02 275);
-  --color-status-inconnu-soft: oklch(91% 0.012 275);
-  --color-status-en-cours: oklch(42% 0.12 220);
-  --color-status-en-cours-soft: oklch(92% 0.06 220);
-  --color-status-echec: oklch(42% 0.23 12);
-  --color-status-echec-soft: oklch(91% 0.08 12);
-  --color-status-timeout: oklch(47% 0.14 55);
-  --color-status-timeout-soft: oklch(92% 0.09 60);
-  --color-status-arrete: oklch(42% 0.04 260);
-  --color-status-arrete-soft: oklch(90% 0.02 260);
-  /* M2 / 03-02 : run en file (EN_COURS sans démarrage) ; pierre chaude, ni bleu ni ambre, pour ne pas se lire comme un run actif */
-  --color-status-queue: oklch(42% 0.05 95);
-  --color-status-queue-soft: oklch(93% 0.035 95);
+  /* Laiton : « ceci vous attend » ou « c'est fait, bravo ». Jamais décoratif. */
+  --color-laiton: oklch(76% 0.13 80);
+  --color-laiton-deep: oklch(50% 0.1 75);
+
+  /* Bandeau d'erreur : alias de la famille PANNE */
+  --color-danger-bg: var(--color-status-panne-soft);
+  --color-danger-border: var(--color-status-panne);
+  --color-danger-text: var(--color-status-panne);
+
+  /* Statuts (ADR-0005) : couleur de premier plan (texte, glyphe) et fond (plaque, casier, toast) */
+  --color-status-ok: oklch(42% 0.105 150);
+  --color-status-ok-soft: oklch(93.5% 0.06 150);
+  --color-status-partiel: oklch(46% 0.09 75);
+  --color-status-partiel-soft: oklch(94% 0.07 88);
+  --color-status-panne: oklch(48% 0.17 32);
+  --color-status-panne-soft: oklch(93.5% 0.03 32);
+  --color-status-a-valider: oklch(45% 0.2 320);
+  --color-status-a-valider-soft: oklch(93.5% 0.05 320);
+  --color-status-inconnu: oklch(45% 0.015 210);
+  --color-status-inconnu-soft: oklch(93% 0.008 210);
+  --color-status-en-cours: oklch(45% 0.11 245);
+  --color-status-en-cours-soft: oklch(93.5% 0.03 245);
+  --color-status-echec: oklch(46% 0.17 15);
+  --color-status-echec-soft: oklch(93% 0.035 15);
+  --color-status-timeout: oklch(48% 0.11 55);
+  --color-status-timeout-soft: oklch(93.5% 0.04 60);
+  --color-status-arrete: oklch(42% 0.03 260);
+  --color-status-arrete-soft: oklch(92.5% 0.015 260);
+  /* Run en file (EN_COURS sans démarrage) : pierre, ni bleu ni ambre */
+  --color-status-queue: oklch(44% 0.045 95);
+  --color-status-queue-soft: oklch(94% 0.03 95);
 
   /* Espacements (échelle 4 px) */
   --space-1: 0.25rem;
@@ -69,48 +85,88 @@
   --space-6: 2rem;
   --space-7: 3rem;
   --space-8: 4.5rem;
+  /* Écart entre deux sections d'un écran (40 px) */
+  --space-section: 2.5rem;
+  /* Marges latérales du conteneur : 24 px, 16 px sous 44rem */
+  --gutter: var(--space-5);
 
-  /* Rayons */
-  --radius-s: 0.375rem;
-  --radius-m: 0.75rem;
-  --radius-l: 1.125rem;
+  /* Rayons : la plaque à coins serrés, la pilule réservée aux compteurs */
+  --radius-s: 4px;
+  --radius-control: 6px;
+  --radius-m: 8px;
+  --radius-l: 12px;
   --radius-pill: 999px;
 
-  /* Typographie : piles système, aucune police distante (CSP font-src 'self') */
+  /* Typographie : polices installées sous Windows, aucune police distante (CSP font-src 'self') */
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
-  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: 'Cascadia Code', 'Cascadia Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  --font-display: Bahnschrift, 'DIN Alternate', 'Segoe UI Variable Display', system-ui, sans-serif;
+  --font-plate: var(--font-display);
+  --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+  /* Bahnschrift semi-condensée (axe wdth) pour les titres de page et de run */
+  --display-stretch: 87.5%;
 
   --text-xs: 0.75rem;
   --text-s: 0.8125rem;
   --text-m: 0.9375rem;
-  --text-l: 1.125rem;
+  --text-l: 1.25rem;
   --text-xl: 1.5rem;
-  --text-2xl: 2.25rem;
+  --text-2xl: 2.5rem;
+  --text-title: 2rem;
+  --text-count: 2.25rem;
+  --text-brand: 1.0625rem;
+  --text-tab: 0.875rem;
+  --text-input-l: 1.0625rem;
   --leading-tight: 1.15;
+  --leading-display: 1.05;
   --leading-body: 1.6;
-  --weight-regular: 450;
+  --leading-small: 1.45;
+  --weight-regular: 400;
   --weight-medium: 560;
-  --weight-bold: 700;
+  --weight-bold: 650;
+  /* Graisse de Bahnschrift : plaques, titres, compteurs */
+  --weight-plate: 600;
+  --tracking-label: 0.06em;
+  --tracking-display: -0.01em;
   --measure: 72ch;
-  --layout-width: 68rem;
-  --col-status: 7.75rem;
+  --layout-width: 76rem;
+  /* Registre des runs : lampe · statut · libellé · date · durée · coût */
+  --col-lamp: 0.75rem;
+  --col-status: 8.5rem;
   --col-date: 9.5rem;
   --col-duration: 6.5rem;
   --col-cost: 4.5rem;
+  --row-height: 3.25rem;
   --border-width: 1px;
   --focus-width: 3px;
+  --focus-offset: 2px;
+  /* Liseré d'un casier, d'une cause, d'une erreur, d'une sélection */
+  --rule-width: 3px;
+  /* Liseré d'un toast */
+  --rule-width-toast: 4px;
+  /* Filet laiton sous l'onglet actif du bandeau */
+  --tab-rule: 2px;
+
+  /* Bandeau, plaques, compteurs */
+  --header-height: 3.5rem;
+  --tab-height: 2.25rem;
+  --plate-height: 1.375rem;
+  --plate-compact: 1rem;
+  --glyph-size: 0.625rem;
+  --count-height: 1.25rem;
+  --lamp-size: 0.5rem;
+  --chip-height: 1.75rem;
+  --disabled-opacity: 0.45;
 
   /* M1 / 02-02 : boîte CR, filtres, marquage */
-  --color-unread: var(--color-accent);
-  --color-field-bg: var(--color-surface-raised);
-  --color-field-border: var(--color-border-strong);
-  --color-zero-a: var(--color-accent);
-  --color-zero-b: var(--color-status-a-valider);
+  --color-unread: var(--color-laiton-deep);
+  --color-field-bg: var(--color-surface);
+  --color-zero-a: var(--color-laiton);
+  --color-zero-b: var(--color-laiton-deep);
   --icon-s: 1.125rem;
   --icon-stroke: 1.75;
   --control-height: 2.5rem;
-  --text-zero: 6rem;
+  --control-height-s: 2.25rem;
+  --text-zero: 7.5rem;
   --zero-size: 12rem;
   --zero-stroke: 5;
   --measure-copy: 36ch;
@@ -141,89 +197,118 @@
   --palette-width: 41rem;
   --palette-list-height: min(25rem, 50vh);
   --palette-top: min(14vh, 8rem);
-  --color-scrim: oklch(24% 0.07 275 / 0.42);
-  --color-accent-glow: oklch(55% 0.22 268 / 0.22);
-  --color-kbd-bg: var(--color-surface-hover);
-  --color-kbd-border: var(--color-border-strong);
-  --blur-scrim: 5px;
+  --palette-input-height: 3rem;
+  --palette-item-height: 2.75rem;
+  --color-scrim: oklch(22% 0.03 210 / 0.38);
+  /* Plus de halo coloré sous les boutons */
+  --color-accent-glow: transparent;
+  --color-kbd-bg: var(--color-surface);
+  --color-kbd-border: var(--color-field-border);
+  /* Voile de la palette sans flou : le flou coûte cher et brouille le contexte */
+  --blur-scrim: 0px;
 
   /* M2 / 03-02 : file d'attente et arrêt d'un run */
   --col-queue: 9.75rem;
   --queue-ring: calc(var(--border-width) * 2);
-  --color-stop-fg: var(--color-danger-text);
-  --color-stop-bg: var(--color-danger-bg);
-  --color-stop-border: var(--color-danger-border);
+  --color-stop-fg: var(--color-status-panne);
+  --color-stop-bg: var(--color-status-panne-soft);
+  --color-stop-border: var(--color-status-panne);
   /* Durée de la confirmation de l'arrêt : lue aussi par le code ; absente du bloc « mouvement réduit », c'est un délai, pas un mouvement */
   --stop-confirm: 4000ms;
 
-  /* Ombres (décalage + flou doux) */
-  --shadow-1: 0 1px 2px oklch(30% 0.08 275 / 0.08), 0 2px 8px oklch(30% 0.08 275 / 0.06);
-  --shadow-2: 0 2px 4px oklch(30% 0.08 275 / 0.1), 0 10px 28px oklch(30% 0.08 275 / 0.14);
-  --shadow-3: 0 4px 8px oklch(30% 0.08 275 / 0.1), 0 24px 64px oklch(30% 0.1 275 / 0.28);
-  /* Ombre d'un bouton plein sur l'accent : arête nette + halo (voir --color-accent-glow) */
-  --shadow-accent: 0 1px 2px oklch(25% 0.1 275 / 0.25), 0 var(--space-2) var(--space-5) var(--color-accent-glow);
+  /* M4 : casiers, toasts, iZy */
+  --casier-min: 10rem;
+  --toast-width: 22rem;
+  --bubble-width: 26rem;
+  --izy-size: 2rem;
+  --izy-size-hero: 10rem;
+  /* Menu d'iZy (réglages, « Ce que j'ai dit ») */
+  --izy-menu-width: 23rem;
 
-  /* Motion */
-  --motion-fast: 140ms;
-  --motion-base: 240ms;
-  --motion-slow: 420ms;
-  --motion-draw: 1100ms;
-  --motion-pulse: 1600ms;
+  /* Ombres : rien sur ce qui est posé ; une par niveau pour ce qui flotte */
+  --shadow-1: 0 1px 2px oklch(22% 0.03 210 / 0.08);
+  --shadow-2: 0 2px 6px oklch(22% 0.03 210 / 0.1), 0 12px 32px oklch(22% 0.03 210 / 0.16);
+  --shadow-3: 0 4px 10px oklch(22% 0.03 210 / 0.12), 0 24px 64px oklch(22% 0.03 210 / 0.26);
+  --shadow-overlay: var(--shadow-2);
+  --shadow-accent: var(--shadow-1);
+
+  /* Empilement */
+  --z-header: 10;
+  --z-toast: 40;
+  --z-bubble: 45;
+  --z-palette: 50;
+
+  /* Mouvement : cinq gestes nommés (DESIGN.md), une seule courbe CSS */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-slow: 360ms;
+  --motion-draw: 900ms;
+  --motion-stamp: 280ms;
+  /* Un tour de l'arc EN_COURS, et rien d'autre */
+  --motion-pulse: 1200ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: oklch(17% 0.035 272);
-    --color-bg-glow: oklch(32% 0.13 275 / 0.55);
-    --color-surface: oklch(23% 0.04 272);
-    --color-surface-raised: oklch(27% 0.045 272);
-    --color-surface-hover: oklch(29% 0.05 272);
-    --color-border: oklch(33% 0.045 272);
-    --color-border-strong: oklch(45% 0.07 272);
-    --color-text: oklch(95% 0.012 275);
-    --color-text-muted: oklch(77% 0.03 275);
-    --color-text-faint: oklch(65% 0.035 275);
-    --color-code-bg: oklch(20% 0.04 272);
-    --color-selection: oklch(50% 0.16 275 / 0.55);
+    --color-bg: oklch(17.5% 0.018 210);
+    --color-surface: oklch(21.5% 0.022 210);
+    --color-surface-raised: oklch(25% 0.025 210);
+    --color-surface-hover: oklch(27% 0.028 210);
+    --color-border: oklch(31% 0.025 210);
+    --color-border-strong: oklch(46% 0.03 210);
+    --color-field-border: oklch(56% 0.03 210);
+    --color-text: oklch(94.5% 0.01 195);
+    --color-text-muted: oklch(77% 0.02 200);
+    --color-text-faint: oklch(67% 0.02 205);
+    --color-selection: oklch(78% 0.1 195 / 0.28);
 
-    --color-accent: oklch(74% 0.16 272);
-    --color-accent-strong: oklch(82% 0.13 272);
-    --color-accent-soft: oklch(32% 0.09 272);
-    --color-on-accent: oklch(18% 0.05 272);
-    --color-focus: oklch(78% 0.15 272);
+    --color-shell: oklch(24% 0.04 195);
+    --color-on-shell: oklch(95% 0.012 195);
+    --color-on-shell-muted: oklch(78% 0.03 195);
+    --color-shell-active: oklch(32% 0.055 195);
+    --color-shell-line: oklch(78% 0.03 195 / 0.4);
 
-    --color-danger-bg: oklch(28% 0.09 25);
-    --color-danger-border: oklch(55% 0.17 25);
-    --color-danger-text: oklch(88% 0.07 25);
+    --color-accent: oklch(78% 0.1 195);
+    --color-accent-strong: oklch(86% 0.08 195);
+    --color-accent-soft: oklch(30% 0.05 200);
+    --color-on-accent: oklch(18% 0.03 210);
+    --color-focus: oklch(80% 0.12 230);
 
-    --color-status-ok: oklch(82% 0.17 155);
-    --color-status-ok-soft: oklch(30% 0.08 155);
-    --color-status-partiel: oklch(84% 0.15 85);
-    --color-status-partiel-soft: oklch(33% 0.08 85);
-    --color-status-panne: oklch(78% 0.17 30);
-    --color-status-panne-soft: oklch(31% 0.1 30);
-    --color-status-a-valider: oklch(80% 0.17 320);
-    --color-status-a-valider-soft: oklch(31% 0.1 320);
-    --color-status-inconnu: oklch(76% 0.02 275);
-    --color-status-inconnu-soft: oklch(30% 0.02 275);
-    --color-status-en-cours: oklch(82% 0.12 220);
-    --color-status-en-cours-soft: oklch(30% 0.07 220);
-    --color-status-echec: oklch(77% 0.19 12);
-    --color-status-echec-soft: oklch(31% 0.11 12);
-    --color-status-timeout: oklch(82% 0.14 58);
-    --color-status-timeout-soft: oklch(32% 0.08 58);
-    --color-status-arrete: oklch(76% 0.04 260);
-    --color-status-arrete-soft: oklch(30% 0.03 260);
-    --color-status-queue: oklch(82% 0.06 95);
-    --color-status-queue-soft: oklch(31% 0.04 95);
+    --color-laiton: oklch(80% 0.13 82);
+    --color-laiton-deep: oklch(84% 0.11 82);
 
-    --shadow-1: 0 1px 2px oklch(5% 0.05 272 / 0.5), 0 2px 8px oklch(5% 0.05 272 / 0.35);
-    --shadow-2: 0 2px 4px oklch(5% 0.05 272 / 0.5), 0 12px 32px oklch(5% 0.05 272 / 0.55);
-    --shadow-3: 0 4px 8px oklch(5% 0.05 272 / 0.5), 0 28px 72px oklch(3% 0.05 272 / 0.75);
-    --shadow-accent: 0 1px 2px oklch(5% 0.05 272 / 0.5), 0 var(--space-2) var(--space-5) var(--color-accent-glow);
-    --color-scrim: oklch(8% 0.04 272 / 0.62);
-    --color-accent-glow: oklch(74% 0.16 272 / 0.2);
+    --color-status-ok: oklch(80% 0.15 150);
+    --color-status-ok-soft: oklch(29% 0.06 150);
+    --color-status-partiel: oklch(84% 0.13 85);
+    --color-status-partiel-soft: oklch(31% 0.06 85);
+    --color-status-panne: oklch(77% 0.13 32);
+    --color-status-panne-soft: oklch(30% 0.08 32);
+    --color-status-a-valider: oklch(80% 0.15 320);
+    --color-status-a-valider-soft: oklch(30% 0.08 320);
+    --color-status-inconnu: oklch(77% 0.015 210);
+    --color-status-inconnu-soft: oklch(29% 0.015 210);
+    --color-status-en-cours: oklch(80% 0.09 245);
+    --color-status-en-cours-soft: oklch(29% 0.06 245);
+    --color-status-echec: oklch(76% 0.13 15);
+    --color-status-echec-soft: oklch(30% 0.09 15);
+    --color-status-timeout: oklch(82% 0.12 58);
+    --color-status-timeout-soft: oklch(31% 0.06 58);
+    --color-status-arrete: oklch(77% 0.035 260);
+    --color-status-arrete-soft: oklch(29% 0.025 260);
+    --color-status-queue: oklch(82% 0.05 95);
+    --color-status-queue-soft: oklch(30% 0.035 95);
+
+    --shadow-1: 0 1px 2px oklch(4% 0.02 210 / 0.5);
+    --shadow-2: 0 2px 6px oklch(4% 0.02 210 / 0.5), 0 12px 32px oklch(4% 0.02 210 / 0.6);
+    --shadow-3: 0 4px 10px oklch(4% 0.02 210 / 0.55), 0 28px 72px oklch(3% 0.02 210 / 0.75);
+    --color-scrim: oklch(8% 0.02 210 / 0.62);
+  }
+}
+
+@media (max-width: 44rem) {
+  :root {
+    --gutter: var(--space-4);
   }
 }
 
@@ -233,6 +318,7 @@
     --motion-base: 0.01ms;
     --motion-slow: 0.01ms;
     --motion-draw: 0.01ms;
+    --motion-stamp: 0.01ms;
     --motion-pulse: 0.01ms;
   }
 }

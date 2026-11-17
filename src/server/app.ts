@@ -28,6 +28,7 @@ import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
 import { createGuard } from './guard.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
+import type { LivePersona } from './persona.ts';
 import { cliArgs, commandLineLength, MAX_COMMAND_LINE } from './launcher.ts';
 import type { LaunchRequest, Launcher, RunLaunchRequest } from './launcher.ts';
 import type { MarkResult, MarksStore } from './marks.ts';
@@ -228,6 +229,8 @@ export interface AppOptions {
   registryFile?: string;
   /** Lanceur du CLI (`launchByCli` en production), injectable pour les tests. */
   launch?: Launcher;
+  /** Persona d'iZy (ADR-0008), relue à la demande ; sans elle, GET /api/persona répond 404. */
+  persona?: Pick<LivePersona, 'payload' | 'healthErrors'>;
 }
 
 interface FileStat {
@@ -456,6 +459,9 @@ export function createApp(options: AppOptions): Hono {
   };
   options.search.setProvider(() => merged().candidates);
 
+  // Répliques d'iZy : le client les relit à chaque événement SSE `persona` (rechargement à chaud, ADR-0008).
+  app.get('/api/persona', (c) => (options.persona ? c.json(options.persona.payload()) : c.json({ error: 'persona indisponible' }, 404)));
+
   app.get('/api/health', (c) => {
     const current = legacy();
     const view = viewOf(c);
@@ -470,6 +476,7 @@ export function createApp(options: AppOptions): Hono {
       ...options.search.errors(),
       ...(hub?.errors() ?? []),
       ...(current.error ? [current.error] : []),
+      ...(options.persona?.healthErrors() ?? []),
     ];
     return c.json({
       epoch: index.epoch,

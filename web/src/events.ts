@@ -9,8 +9,11 @@
 // Panne : `onerror` lance une interrogation de repli (un événement `tick` toutes les 10 s) ; si l'EventSource
 // est CLOSED (réponse HTTP en erreur, 503), il est recréé après 2 s, 5 s, 10 s, puis toutes les 30 s. Le
 // `hello` arrête l'interrogation et remet l'attente à zéro. Onglet caché depuis 30 s : flux fermé ; retour
-// visible : flux rouvert.
+// visible : flux rouvert. Exception (D9) : tant que la préférence « son actif » est vraie (`prefs.ts`), le flux reste
+// ouvert en arrière-plan, pour que la fin d'un run long s'entende pendant qu'on est ailleurs ; elle change onglet
+// caché : le flux se rouvre ou la minuterie de 30 s repart aussitôt.
 import type { RunSummary, StepsMessage } from './api.ts';
+import { getPrefs, subscribePrefs } from './prefs.ts';
 
 export type BusEvent =
   | { type: 'hello'; resync: boolean }
@@ -19,6 +22,8 @@ export type BusEvent =
   | { type: 'rescan' }
   | { type: 'steps'; msg: StepsMessage }
   | { type: 'end'; id: string }
+  /** `persona.yaml` a changé sur le serveur : le client relit /api/persona (pas de rechargement des listes). */
+  | { type: 'persona' }
   /** Repli hors connexion : l'abonné relit sa requête courante. */
   | { type: 'tick' };
 
@@ -155,6 +160,9 @@ function open(): void {
     const data = parse<{ id: string }>(raw);
     if (source === es && data) emit({ type: 'end', id: data.id });
   });
+  es.addEventListener('persona', () => {
+    if (source === es) emit({ type: 'persona' });
+  });
   es.onerror = () => {
     if (source !== es) return;
     startFallback();
@@ -200,29 +208,46 @@ function reconcile(): void {
   }, RECONCILE_MS);
 }
 
+/** Le son est actif : le flux reste ouvert onglet caché (D9). */
+const keepOpenHidden = (): boolean => getPrefs().son.actif;
+
+function resume(): void {
+  clearTimeout(hiddenTimer);
+  if (paused) {
+    paused = false;
+    attempt = 0;
+    if (listeners.size > 0) open();
+  }
+}
+
+function startHiddenTimer(): void {
+  clearTimeout(hiddenTimer);
+  hiddenTimer = setTimeout(() => {
+    if (listeners.size === 0 || keepOpenHidden()) return;
+    paused = true;
+    cancelReconnect();
+    closeSource();
+    stopFallback();
+    setStatus('paused');
+  }, HIDDEN_CLOSE_MS);
+}
+
 function bindVisibility(): void {
   if (visibilityBound) return;
   visibilityBound = true;
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
-      clearTimeout(hiddenTimer);
-      hiddenTimer = setTimeout(() => {
-        if (listeners.size === 0) return;
-        paused = true;
-        cancelReconnect();
-        closeSource();
-        stopFallback();
-        setStatus('paused');
-      }, HIDDEN_CLOSE_MS);
+      if (!keepOpenHidden()) startHiddenTimer();
       return;
     }
-    clearTimeout(hiddenTimer);
     everVisible = true;
-    if (paused) {
-      paused = false;
-      attempt = 0;
-      if (listeners.size > 0) open();
-    }
+    resume();
+  });
+  // Le son se coupe ou s'active pendant que l'onglet est caché (autre onglet, `storage`) : la règle s'applique tout de suite.
+  subscribePrefs(() => {
+    if (document.visibilityState !== 'hidden') return;
+    if (keepOpenHidden()) resume();
+    else if (!paused) startHiddenTimer();
   });
 }
 
