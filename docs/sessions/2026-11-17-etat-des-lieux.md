@@ -85,7 +85,7 @@ Le mécanisme est prouvé : skill chargé, `--add-dir` passé, aucune question p
 3. Recette de M3 : dans AgentPO, déclarer un outil dans `proposable_tools` (candidat : le commentaire de synthèse de `refinement-council`) et le retirer de `ask` dans `.claude/settings.json`. Détail dans `.paul/phases/04-decider/04-SUMMARY.md`.
 4. Décider si le council reçoit `graphify query` (une ligne dans le manifeste d'AgentPO).
 5. Rejouer `brief-etat`.
-6. M5 : bascule des routines vers `agenticos run`, prochain passage des tâches planifiées, toasts Windows, affichage des erreurs de `/api/health` dans le dashboard. Et l'issue #16 (vue de synthèse des rapports de routine), à faire dans le style de M4.
+6. M5 : bascule des routines vers `agenticos run`, prochain passage des tâches planifiées, toasts Windows, affichage des erreurs de `/api/health` dans le dashboard (issue #21). Et l'issue #16 (vue de synthèse des rapports de routine), à faire dans le style de M4.
 
 ## 8. Compte des runs réels
 
