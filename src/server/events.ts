@@ -65,6 +65,11 @@ export interface EventHubOptions {
    * start(), qui mémorise seulement. Indépendant de legacyChanged : sondé même sans journal hérité.
    */
   registryChanged?: () => boolean;
+  /**
+   * Vrai si l'empreinte de la persona servie a changé (persona.ts, personaProbe) : le balayage diffuse alors `persona`,
+   * pas `rescan`, pour que le client relise /api/persona sans recharger ses listes. Premier appel au start().
+   */
+  personaChanged?: () => boolean;
   clock?: HubClock;
   /** Lecture incrémentale ; injectable pour simuler une erreur passagère. */
   read?: (file: string, offset: number, maxBytes: number) => TailResult;
@@ -167,6 +172,7 @@ export class EventHub {
   private readonly summarize: (entry: IndexedRun) => RunSummary;
   private readonly legacyChanged: (() => boolean) | undefined;
   private readonly registryChanged: (() => boolean) | undefined;
+  private readonly personaChanged: (() => boolean) | undefined;
   private readonly clients = new Set<Client>();
   private readonly readers = new Map<string, Reader>();
   private readonly errorMap = new Map<string, { message: string; at: string }>();
@@ -191,6 +197,7 @@ export class EventHub {
     this.summarize = options.summarize ?? runSummary;
     this.legacyChanged = options.legacyChanged;
     this.registryChanged = options.registryChanged;
+    this.personaChanged = options.personaChanged;
   }
 
   start(): void {
@@ -202,6 +209,7 @@ export class EventHub {
     this.index.on('transcript', this.onTranscript);
     // Premier stat du journal hérité : un changement survenu après le démarrage sera vu au prochain balayage.
     this.poll();
+    this.pollPersona();
     this.sweepTimer = this.clock.setInterval(() => this.sweep(), SWEEP_MS);
   }
 
@@ -369,7 +377,7 @@ export class EventHub {
     client.resolve();
   }
 
-  /** Minuteur de 5 s : clients lents, journal hérité, lecteurs en erreur passagère. */
+  /** Minuteur de 5 s : clients lents, journal hérité, registre, persona d'iZy, lecteurs en erreur passagère. */
   private sweep(): void {
     const now = this.clock.now();
     for (const client of [...this.clients]) {
@@ -380,6 +388,7 @@ export class EventHub {
     }
     // Journal et registre confondus : au plus un rescan par balayage.
     if (this.poll()) this.broadcast('rescan', {});
+    if (this.pollPersona()) this.broadcast('persona', {});
     for (const reader of [...this.readers.values()]) {
       if (this.errorMap.has(`events:${reader.id}`)) this.pump(reader.id);
     }
@@ -398,6 +407,19 @@ export class EventHub {
       }
     }
     return changed;
+  }
+
+  /** Sonde la persona d'iZy ; vrai si sa version servie a changé. Une exception devient l'erreur events:persona. */
+  private pollPersona(): boolean {
+    if (!this.personaChanged) return false;
+    try {
+      const changed = this.personaChanged();
+      this.clearError('events:persona');
+      return changed;
+    } catch (error) {
+      this.setError('events:persona', messageOf(error));
+      return false;
+    }
   }
 
   // --- index ---

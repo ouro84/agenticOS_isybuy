@@ -1,6 +1,6 @@
 # Guide d'utilisation d'AgenticOS
 
-AgenticOS est le cockpit local d'où je lance mes agents Claude (les routines d'AgentPO, specs-reader, le conseil de refinement, product-spec, l'état du brief matinal), je les regarde travailler et je relis leurs comptes rendus au même endroit. Il tourne sur mon PC Windows, pour un seul utilisateur, et ne contient aucun savoir métier : les consignes restent chez leur fournisseur. Ce guide s'adresse à un collègue à qui je montre l'outil, ou à moi dans trois mois. Il décrit ce qui est livré sur `main` au 17 novembre 2026.
+AgenticOS est le cockpit local d'où je lance mes agents Claude (les routines d'AgentPO, specs-reader, le conseil de refinement, product-spec, l'état du brief matinal), je les regarde travailler et je relis leurs comptes rendus au même endroit. Il tourne sur mon PC Windows, pour un seul utilisateur, et ne contient aucun savoir métier : les consignes restent chez leur fournisseur. Ce guide s'adresse à un collègue à qui je montre l'outil, ou à moi dans trois mois. Il décrit ce qui est livré sur la branche `m4-donner-envie` au 17 novembre 2026 (`main` plus la refonte visuelle, iZy et la fin de run marquée).
 
 ## Sommaire
 
@@ -10,6 +10,7 @@ AgenticOS est le cockpit local d'où je lance mes agents Claude (les routines d'
 4. [Lancer une action](#lancer-une-action)
 5. [Suivre un run et l'arrêter](#suivre-un-run-et-larrêter)
 6. [Relire un compte rendu](#relire-un-compte-rendu)
+   - [iZy, le son et les toasts](#izy-le-son-et-les-toasts)
 7. [Décider : les propositions d'un agent](#décider--les-propositions-dun-agent)
 8. [Rejouer et Continuer](#rejouer-et-continuer)
 9. [Retrouver un compte rendu](#retrouver-un-compte-rendu)
@@ -60,15 +61,16 @@ Le serveur relit seul les manifestes et les consignes. Il ne relit pas son propr
 
 ## Le tour des écrans
 
-L'en-tête est commun à toutes les pages : la marque « AgenticOS » (retour à la boîte), les liens Boîte (avec le nombre de CR à relire), Actions et Historique, et le bouton « Lancer ou chercher » qui ouvre la palette (`Ctrl+K` depuis n'importe où).
+Le bandeau est commun à toutes les pages : iZy (un clic ouvre son menu), la marque « AgenticOS » (retour à la boîte), les liens Boîte (avec le nombre de CR à relire), Actions et Historique, et le bouton « Lancer ou chercher » qui ouvre la palette (`Ctrl+K` depuis n'importe où).
 
 Boîte CR (`/`). C'est l'écran d'accueil : la file des runs finis et non lus, avec le compteur « N à relire ». De haut en bas :
 
+- le tableau des casiers, un par groupe : son compte, le dernier CR arrivé, et une lampe quand quelque chose est arrivé depuis ma dernière visite. Un clic amène au groupe ;
 - les cartes « Déclencheurs cloud », une par action `cloud-trigger` : bouton « Ouvrir », horaire tel qu'écrit dans le manifeste, dernier état lu ;
 - le bandeau « En cours », avec les runs actifs puis ceux en file (« En file · n° 2 ») ;
 - les runs à relire, en quatre groupes dans cet ordre : « À valider », « En échec » (PANNE, ECHEC, TIMEOUT, ARRETE, INCONNU), « Partiels », « OK ».
 
-Un run « À valider » qui porte des propositions reste dans la boîte tant que je n'ai pas décidé, même lu. Quand tout est lu, la boîte affiche « Tout est lu. ».
+Une lampe laiton marque chaque CR non lu. Un run « À valider » qui porte des propositions reste dans la boîte tant que je n'ai pas décidé, même lu. Quand tout est lu, la boîte affiche un grand « 0 », iZy content, et « Tout est lu. ».
 
 Historique (`/historique`). Tous les runs, avec recherche, filtre par action, par période (« Tout », « 7 jours », « 30 jours », « Dates ») et par statut. Les filtres sont dans l'adresse de la page : une recherche se partage en copiant l'URL. Sans filtre, les suites se rangent sous leur run d'origine (bouton « N suites »). La réponse est limitée à 200 runs.
 
@@ -76,7 +78,7 @@ Détail d'un run (`/runs/:id`). Statut, cause, lignée, état de lecture, puis d
 
 Actions (`/actions`). Les actions du registre, regroupées par fournisseur : libellé, id, runner, skill éventuel, paramètres, bouton « Lancer ». Un bandeau liste les erreurs du registre (fichier, ligne, message), et une section « Consignes non déclarées » montre les fichiers de consigne qu'aucune action ne désigne.
 
-La refonte visuelle, iZy et la fin de run marquée (jalon M4) sont sur la branche `m4-donner-envie`, pas encore fusionnée.
+L'interface suit le thème clair ou sombre du système.
 
 ## Lancer une action
 
@@ -142,6 +144,31 @@ Deux sections du CR sont à lire en premier :
 - « Points à trancher », dans le CR d'un skill : un run tourne sans interlocuteur, donc l'agent ne pose aucune question. Il prend l'option la plus prudente et liste ce qu'il attendait de moi. J'y réponds par « Continuer ».
 
 Pour `brief-etat`, le verdict décrit l'état du brief observé, pas la qualité de la lecture.
+
+### iZy, le son et les toasts
+
+iZy est le petit galet laiton à gauche du bandeau. Sa mine dit l'état de l'outil :
+
+| Mine | Ce que ça veut dire |
+|---|---|
+| Neutre | Rien à signaler |
+| Concentré, avec un anneau | Des runs tournent (un arc par run) |
+| Grands yeux, losange | Un CR attend ma décision |
+| Fâché | Une panne non lue de moins de 24 h |
+| Content | La boîte est vide |
+| Gris, en pointillés | Le serveur ne répond plus |
+
+Il commente aussi ce qui se passe dans une bulle : un run lancé, un run fini, la boîte vidée, une coupure. Ses répliques sont dans `persona.yaml`, à la racine du projet : elles se réécrivent à la main, et le serveur les recharge sans redémarrer. Le ton est celui d'un majordome ; sur une panne ou un CR oublié, il devient un peu plus pince-sans-rire.
+
+Un clic sur iZy ouvre son menu : ses dernières répliques, le niveau des bulles (toutes, importantes, aucune), le son (actif ou non, volume, « Tester le son »). Les mêmes réglages sont dans la palette (`Ctrl+K`, puis « son » ou « bulles »). C'est le navigateur qui les garde.
+
+Quand un run finit :
+
+- un toast apparaît en bas à droite, avec le statut et un lien vers le CR (`Alt+O` ouvre le dernier, `Échap` le ferme) ;
+- une sonnette discrète retentit, un seul onglet sonne même si plusieurs sont ouverts ;
+- le titre de l'onglet porte le nombre de CR à relire.
+
+Si le détail du run est déjà ouvert, pas de toast : le statut se tamponne sur la page. Si l'onglet était caché, un seul toast de synthèse attend au retour. Le son ne joue qu'après un premier clic dans la page (règle des navigateurs), et le menu d'iZy le dit.
 
 ## Décider : les propositions d'un agent
 
@@ -280,6 +307,7 @@ AgenticOS/
   providers/specs-reader/   manifeste de specs-reader
   prompts/_statut.md        préambule injecté dans chaque consigne
   prompts/_skill.md         consigne commune des skills (aucune question, points à trancher)
+  persona.yaml              répliques d'iZy, rechargées à chaud
   runs/<id>/
     meta.json               état du run (écrit par le worker seul)
     report.md               le CR
@@ -315,7 +343,7 @@ Il n'y a pas de base de données : les fichiers font foi (ADR-0003). Un run s'ap
 
 - La recette des trois skills : `specs-reader`, `refinement-council` et `product-spec` se lancent, mais leur premier run réel a fini en PANNE, INCONNU et PARTIEL. Les trois correctifs sont livrés et n'ont pas été rejoués.
 - Les propositions sur Jira : le mécanisme est livré, aucune action ne déclare encore d'outil proposable.
-- M4, donner envie : direction visuelle, fin de run marquée (toast, son), iZy. Sur la branche `m4-donner-envie`, à relire avant fusion.
+- Le lien « CR suivant non lu » depuis le détail d'un run, et les toasts Windows quand le dashboard est fermé (M5).
 - M5, basculer : routines AgentPO passées à `agenticos run`, retrait du journal hérité, prochain passage des tâches planifiées, toasts Windows.
 - Sans jalon : purge des transcripts après 90 jours, scripts Python (le runner n'accepte que `.ps1` et `.exe`).
 
@@ -332,6 +360,7 @@ Le détail est dans `docs/roadmap.md` et `docs/PRD.md` ; les décisions d'archit
 - Manifeste : fichier YAML qui déclare des actions. Le registre est l'ensemble des manifestes lus.
 - Skill : une procédure Claude Code. Une action peut en lancer un par son nom (`skill`) ou par son fichier (`skill_file`).
 - Boîte CR : la file des runs finis et non lus.
+- iZy : le compagnon du bandeau, qui montre l'état de l'outil et commente les événements.
 - Proposition : une écriture qu'un agent décrit au lieu de la faire, et que j'accorde ou non.
 - Suite : run créé par « Continuer » ou par « Autoriser et continuer », dans la même session Claude.
 - Relance : run créé par « Rejouer ».

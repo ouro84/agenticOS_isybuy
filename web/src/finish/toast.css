@@ -1,0 +1,146 @@
+/* Toast de fin de run (M4, lot H2) : DESIGN.md, « Toast de fin de run ».
+   Coin bas droit, 22rem, le plus récent en bas. Tout vient des jetons de tokens.css ; la couleur du liseré
+   suit le statut (`data-status`), jamais seule : la plaque porte le glyphe et le libellé. */
+
+.toasts {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: var(--z-toast);
+  width: min(var(--toast-width), calc(100vw - 2 * var(--space-4)));
+  /* La région ne capte rien : seuls les toasts reçoivent la souris. */
+  pointer-events: none;
+}
+
+.toasts__list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.toast {
+  --toast-accent: var(--color-border-strong);
+  position: relative;
+  pointer-events: auto;
+  border: var(--border-width) solid var(--color-border);
+  border-left: var(--rule-width-toast) solid var(--toast-accent);
+  border-radius: var(--radius-m);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  box-shadow: var(--shadow-2);
+}
+
+.toast[data-status='OK'] {
+  --toast-accent: var(--color-status-ok);
+}
+.toast[data-status='PARTIEL'] {
+  --toast-accent: var(--color-status-partiel);
+}
+.toast[data-status='PANNE'] {
+  --toast-accent: var(--color-status-panne);
+}
+.toast[data-status='A_VALIDER'] {
+  --toast-accent: var(--color-status-a-valider);
+}
+.toast[data-status='INCONNU'] {
+  --toast-accent: var(--color-status-inconnu);
+}
+.toast[data-status='EN_COURS'] {
+  --toast-accent: var(--color-status-en-cours);
+}
+.toast[data-status='ECHEC'] {
+  --toast-accent: var(--color-status-echec);
+}
+.toast[data-status='TIMEOUT'] {
+  --toast-accent: var(--color-status-timeout);
+}
+.toast[data-status='ARRETE'] {
+  --toast-accent: var(--color-status-arrete);
+}
+
+/* Le lien porte tout le toast : un clic n'importe où l'ouvre. */
+.toast__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-m);
+  color: inherit;
+  text-decoration: none;
+}
+.toast__body:hover {
+  background: var(--color-surface-hover);
+}
+.toast__body:focus-visible {
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+.toast__body .badge {
+  margin-bottom: var(--space-1);
+}
+
+.toast__title {
+  max-width: 100%;
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.toast__meta {
+  max-width: 100%;
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.toast__cta {
+  margin-top: var(--space-1);
+  color: var(--color-accent);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+}
+.toast__body:hover .toast__cta {
+  color: var(--color-accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Cible de 32 px, dans le coin, au-dessus du lien. */
+.toast__close {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  display: grid;
+  place-items: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.toast__close:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+.toast__close-icon {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+
+@media (max-width: 44rem) {
+  .toasts {
+    right: var(--space-3);
+    bottom: var(--space-3);
+  }
+}

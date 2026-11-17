@@ -1,0 +1,183 @@
+// Menu d'iZy (M4, lot G ; plan M4, section 1, « La faire taire » et section 2, « Le son ») : panneau non modal
+// ouvert au clic sur iZy, sous lui. Réglage des bulles, son (activé / coupé, volume, test), et « Ce que j'ai dit »
+// (les 10 dernières répliques, effacées au rechargement).
+//
+// Clavier : à l'ouverture, le focus va sur le réglage des bulles (geste d'Arnaud, pas un vol) ; Échap ferme et rend
+// le focus à iZy ; sortir du panneau au Tab ou cliquer ailleurs le ferme. Les réglages sont des groupes de boutons
+// radio natifs (flèches pour changer), le volume un curseur natif au pas de 0,05.
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import type { KeyboardEvent, RefObject } from 'react';
+import { isSoundUnlocked, subscribeSoundUnlocked, testSound } from '../finish/sound.ts';
+import { BUBBLE_LEVELS, getPrefs, setBubbles, setSound, setVolume, subscribePrefs, VOLUME_STEP } from '../prefs.ts';
+import type { BubbleLevel } from '../prefs.ts';
+import { clockLabel } from '../signals.ts';
+
+export interface SaidLine {
+  id: number;
+  at: number;
+  text: string;
+}
+
+interface IzyMenuProps {
+  id: string;
+  /** Mine en clair (« un compte rendu attend votre décision »). */
+  mood: string;
+  said: readonly SaidLine[];
+  /** Erreurs de persona.yaml (niveau error) ; 0 : rien à dire. */
+  personaErrors: number;
+  /** Aucune réplique chargée : iZy change de mine mais se tait. */
+  silent: boolean;
+  /** Le bouton d'iZy : un clic dessus n'est pas « ailleurs ». */
+  anchor: RefObject<HTMLElement | null>;
+  onClose: (refocus: boolean) => void;
+}
+
+const BUBBLE_TEXT: Record<BubbleLevel, string> = { toutes: 'Toutes', importantes: 'Importantes', aucune: 'Aucune' };
+
+export function IzyMenu({ id, mood, said, personaErrors, silent, anchor, onClose }: IzyMenuProps) {
+  const prefs = useSyncExternalStore(subscribePrefs, getPrefs);
+  const unlocked = useSyncExternalStore(subscribeSoundUnlocked, isSoundUnlocked, () => false);
+  const panel = useRef<HTMLDivElement>(null);
+  const first = useRef<HTMLInputElement>(null);
+  const [testFailed, setTestFailed] = useState(false);
+  const titleId = useId();
+  const name = useId();
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    first.current?.focus({ preventScroll: true });
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target as Node;
+      if (panel.current?.contains(target) || anchor.current?.contains(target)) return;
+      closeRef.current(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [anchor]);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeRef.current(true);
+  };
+
+  const volume = Math.round(prefs.son.volume * 100);
+  const recent = [...said].reverse();
+
+  return (
+    <div
+      ref={panel}
+      id={id}
+      className="izy-menu"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby={titleId}
+      onKeyDown={onKeyDown}
+      onBlur={(event) => {
+        const next = event.relatedTarget as Node | null;
+        if (next && !event.currentTarget.contains(next) && !anchor.current?.contains(next)) closeRef.current(false);
+      }}
+    >
+      <header className="izy-menu__head">
+        <h2 className="izy-menu__title" id={titleId}>
+          iZy
+        </h2>
+        <p className="izy-menu__mood">{mood.charAt(0).toUpperCase() + mood.slice(1)}.</p>
+      </header>
+
+      <fieldset className="izy-menu__group">
+        <legend className="izy-menu__label">Bulles</legend>
+        <div className="izy-seg">
+          {BUBBLE_LEVELS.map((level, i) => (
+            <label key={level} className="izy-seg__item">
+              <input
+                ref={prefs.bulles === level || (i === 0 && !BUBBLE_LEVELS.includes(prefs.bulles)) ? first : undefined}
+                type="radio"
+                name={`${name}-bulles`}
+                value={level}
+                checked={prefs.bulles === level}
+                onChange={() => setBubbles(level)}
+              />
+              <span>{BUBBLE_TEXT[level]}</span>
+            </label>
+          ))}
+        </div>
+        {prefs.bulles === 'importantes' ? (
+          <p className="izy-menu__hint">Fins hors OK, décisions, CR en attente, serveur injoignable.</p>
+        ) : null}
+        {silent ? <p className="izy-menu__hint">Aucune réplique chargée : persona.yaml est vide ou illisible.</p> : null}
+        {!silent && personaErrors > 0 ? (
+          <p className="izy-menu__hint">
+            persona.yaml : {personaErrors} {personaErrors > 1 ? 'répliques écartées' : 'réplique écartée'}, détail dans /api/health.
+          </p>
+        ) : null}
+      </fieldset>
+
+      <fieldset className="izy-menu__group">
+        <legend className="izy-menu__label">Son</legend>
+        <div className="izy-seg">
+          {[true, false].map((on) => (
+            <label key={String(on)} className="izy-seg__item">
+              <input type="radio" name={`${name}-son`} checked={prefs.son.actif === on} onChange={() => setSound(on)} />
+              <span>{on ? 'Activé' : 'Coupé'}</span>
+            </label>
+          ))}
+        </div>
+        <div className="izy-menu__volume">
+          <label className="izy-menu__volume-label" htmlFor={`${name}-volume`}>
+            Volume
+          </label>
+          <input
+            id={`${name}-volume`}
+            className="izy-menu__range"
+            type="range"
+            min={0}
+            max={1}
+            step={VOLUME_STEP}
+            value={prefs.son.volume}
+            disabled={!prefs.son.actif}
+            aria-valuetext={`${volume} %`}
+            onChange={(event) => setVolume(Number(event.currentTarget.value))}
+          />
+          <output className="izy-menu__volume-value num" htmlFor={`${name}-volume`}>
+            {volume}&nbsp;%
+          </output>
+        </div>
+        <div className="izy-menu__test">
+          <button
+            type="button"
+            className="btn"
+            disabled={!prefs.son.actif}
+            onClick={() => setTestFailed(!testSound('OK'))}
+          >
+            Tester le son
+          </button>
+          {prefs.son.actif && !unlocked ? <span className="izy-menu__hint">En attente d’un clic dans la page.</span> : null}
+          {testFailed ? <span className="izy-menu__hint">Son indisponible dans ce navigateur.</span> : null}
+        </div>
+      </fieldset>
+
+      <section className="izy-menu__group" aria-labelledby={`${name}-said`}>
+        <h3 className="izy-menu__label" id={`${name}-said`}>
+          Ce que j’ai dit
+        </h3>
+        {recent.length === 0 ? (
+          <p className="izy-menu__hint">Rien encore depuis l’ouverture de la page.</p>
+        ) : (
+          <ol className="izy-said">
+            {recent.map((line) => (
+              <li key={line.id} className="izy-said__item">
+                <time className="izy-said__time num" dateTime={new Date(line.at).toISOString()}>
+                  {clockLabel(line.at)}
+                </time>
+                <span className="izy-said__text">{line.text}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+    </div>
+  );
+}

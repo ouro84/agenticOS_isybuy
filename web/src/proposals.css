@@ -3,6 +3,12 @@
  * Jetons de tokens.css seulement. Le texte venu de l'agent (cible, aperçu) est du texte brut : jamais de rendu riche.
  */
 
+/* Jeton propre au lot E : hauteur à laisser libre sous une case qui prend le focus (rangée d'action collée en bas,
+   une seule rangée de 4,5rem au plus depuis la revue de design) */
+:root {
+  --proposals-bar-clearance: 5rem;
+}
+
 .proposals__titlebar {
   display: flex;
   flex-wrap: wrap;
@@ -18,7 +24,7 @@
 .proposals__textbtn {
   padding: var(--space-1) var(--space-2);
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-s);
   background: transparent;
   color: var(--color-accent-strong);
   font: inherit;
@@ -45,19 +51,20 @@
   margin: 0 0 var(--space-4);
   padding: var(--space-4) var(--space-5);
   border: var(--border-width) solid var(--color-border);
-  border-left-width: var(--space-1);
+  border-left: var(--rule-width) solid var(--color-border-strong);
   border-radius: var(--radius-m);
-  background: var(--color-surface-raised);
+  background: var(--color-surface);
   font-size: var(--text-s);
 }
 .proposals__panel[data-tone='authorized'] {
-  border-color: var(--color-status-ok);
+  border-left-color: var(--color-status-ok);
 }
 .proposals__panel[data-tone='refused'] {
-  border-color: var(--color-status-arrete);
+  border-left-color: var(--color-status-arrete);
 }
 .proposals__panel[data-tone='warn'] {
-  border-color: var(--color-status-timeout);
+  border-color: var(--color-status-timeout-soft);
+  border-left-color: var(--color-status-timeout);
   background: var(--color-status-timeout-soft);
   color: var(--color-text);
 }
@@ -70,7 +77,8 @@
   margin: 0;
   max-width: var(--measure);
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-m);
+  border-left: var(--rule-width) solid var(--color-status-timeout);
+  border-radius: var(--radius-s);
   background: var(--color-status-timeout-soft);
   color: var(--color-status-timeout);
   font-weight: var(--weight-medium);
@@ -93,10 +101,11 @@
   margin: 0;
 }
 .proposals__facts dt {
-  color: var(--color-text-muted);
+  color: var(--color-text-faint);
+  font-family: var(--font-plate);
   font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  letter-spacing: 0.04em;
+  font-weight: var(--weight-plate);
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
 }
 .proposals__facts dd {
@@ -107,23 +116,32 @@
 }
 .proposals__subtitle {
   margin: var(--space-2) 0 0;
+  font-family: var(--font-plate);
   font-size: var(--text-m);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-plate);
 }
 .proposals__none {
   margin: 0;
   color: var(--color-text-muted);
 }
+/* Appels faits : un petit registre réglé, outil exact puis cible en texte brut */
 .proposals__calls {
-  display: grid;
-  gap: var(--space-2);
   width: 100%;
   margin: 0;
-  padding-left: var(--space-5);
+  padding: 0;
+  list-style: none;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-m);
 }
 .proposals__calls li {
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+}
+.proposals__calls li + li {
+  border-top: var(--border-width) solid var(--color-border);
 }
 .proposals__calltarget {
   overflow-wrap: anywhere;
@@ -167,16 +185,25 @@
     background var(--motion-fast) var(--ease-out),
     border-color var(--motion-fast) var(--ease-out);
 }
+/* Survol : le fond change, rien ne se soulève (la règle du posé) */
 .proposals__card:has(.proposals__check):hover {
-  border-color: var(--color-accent);
+  background: var(--color-surface-hover);
 }
-.proposals__card[data-checked='true'] {
+/* Retenue : la case cochée dit l'état ; le filet accent et le fond le doublent */
+.proposals__card[data-checked='true'],
+.proposals__card[data-checked='true']:hover {
   border-color: var(--color-accent);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-accent);
   background: var(--color-accent-soft);
 }
+/* Non accordable : filet en pointillés, emplacement de case vide, et la raison écrite (jamais la couleur seule) */
 .proposals__card[data-blocked='true'] {
-  background: transparent;
   border-style: dashed;
+  border-color: var(--color-border-strong);
+  background: transparent;
+}
+.proposals__card[data-blocked='true'] .proposals__target {
+  color: var(--color-text-muted);
 }
 .proposals__label {
   display: grid;
@@ -200,6 +227,8 @@
   margin: var(--space-1) 0 0;
   accent-color: var(--color-accent);
   cursor: pointer;
+  /* Une case qui prend le focus ne finit jamais sous la barre d'action collée en bas */
+  scroll-margin-block-end: var(--proposals-bar-clearance);
 }
 .proposals__nocheck {
   width: 1.25rem;
@@ -207,6 +236,10 @@
   margin-top: var(--space-1);
   border: var(--border-width) dashed var(--color-border-strong);
   border-radius: var(--radius-s);
+}
+/* Lecture seule d'une proposition accordable : pas d'emplacement vide, réservé au « non accordable » */
+.proposals__card[data-blocked='false'] .proposals__nocheck {
+  visibility: hidden;
 }
 .proposals__body {
   display: flex;
@@ -216,13 +249,18 @@
   min-width: 0;
 }
 .proposals__num {
-  padding: 0 var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  height: var(--plate-height);
+  padding: 0 calc(var(--space-1) * 1.5);
   border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-s);
   color: var(--color-text-muted);
+  font-family: var(--font-plate);
   font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-body);
+  font-weight: var(--weight-plate);
+  line-height: 1;
+  white-space: nowrap;
 }
 .proposals__head {
   display: grid;
@@ -232,6 +270,7 @@
 }
 .proposals__target {
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
   font-size: var(--text-m);
   font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
@@ -239,12 +278,17 @@
 .proposals__head .proposals__tool {
   justify-self: start;
 }
+/* Marque « tentée et refusée » : plaque à 4 px (la pilule reste aux compteurs) */
 .proposals__pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--plate-height);
   padding: 0 var(--space-2);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-s);
+  font-family: var(--font-plate);
   font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-body);
+  font-weight: var(--weight-plate);
+  line-height: var(--leading-tight);
 }
 .proposals__pill--attempt {
   background: var(--color-status-timeout-soft);
@@ -299,7 +343,7 @@
   padding: var(--space-1) var(--space-2);
   margin-left: calc(var(--space-2) * -1);
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-s);
   background: transparent;
   color: var(--color-accent-strong);
   font: inherit;
@@ -311,33 +355,42 @@
   background: var(--color-accent-soft);
 }
 
-/* Barre d'action : reste en bas de l'écran pendant qu'on parcourt les cartes */
+/* Ce qui s'accorde : outils exacts, portée de l'accord, précision ; dans le flux, juste au-dessus de la rangée collée */
+.proposals__grant {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+}
+.proposals__grant > .proposals__note {
+  justify-self: stretch;
+}
+
+/* Rangée d'action collée en bas : le résumé et les deux boutons, une seule rangée */
 .proposals__bar {
   position: sticky;
   bottom: var(--space-3);
   z-index: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'summary actions'
-    'note note';
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-2) var(--space-5);
   padding: var(--space-3) var(--space-5);
   border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: var(--color-surface-raised);
-  box-shadow: var(--shadow-2);
-}
-.proposals__summary {
-  grid-area: summary;
-  display: grid;
-  gap: var(--space-2);
+  box-shadow: var(--shadow-overlay);
 }
 .proposals__count {
   margin: 0;
+  font-family: var(--font-plate);
   font-size: var(--text-m);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-plate);
 }
 .proposals__granted {
   display: flex;
@@ -357,9 +410,6 @@
 .proposals__hint[data-invalid='true'] {
   color: var(--color-danger-text);
 }
-.proposals__note {
-  grid-area: note;
-}
 .proposals__note summary {
   width: fit-content;
   color: var(--color-accent-strong);
@@ -376,17 +426,19 @@
   font-weight: var(--weight-bold);
 }
 .proposals__actions {
-  grid-area: actions;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-3);
 }
-.proposals__refuse[data-phase='confirm'] {
+/* Second temps du refus : la plaque se remplit et le libellé devient « Confirmer le refus » (comme Arrêter) */
+.proposals__refuse[data-phase='confirm'],
+.proposals__refuse[data-phase='confirm']:hover:not(:disabled) {
   border-color: var(--color-stop-border);
-  background: var(--color-stop-bg);
-  color: var(--color-stop-fg);
+  background: var(--color-stop-fg);
+  color: var(--color-surface);
+  box-shadow: none;
 }
 .proposals__refuse:disabled {
   cursor: progress;
@@ -412,8 +464,8 @@
   gap: var(--space-2) var(--space-4);
   margin-top: var(--space-4);
   padding: var(--space-3) var(--space-4);
-  border: var(--border-width) solid var(--color-danger-border);
-  border-radius: var(--radius-m);
+  border-left: var(--rule-width) solid var(--color-danger-border);
+  border-radius: var(--radius-s);
   background: var(--color-danger-bg);
   color: var(--color-danger-text);
   font-size: var(--text-s);
@@ -436,16 +488,30 @@
   outline-offset: var(--space-1);
 }
 
-@media (max-width: 44rem) {
+/* Fenêtre basse ou étroite : la rangée, dont les boutons passent sur toute la largeur, reprend sa place dans le flux */
+@media (max-width: 44rem), (max-height: 40rem) {
   .proposals__bar {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'summary'
-      'actions'
-      'note';
+    position: static;
+    box-shadow: none;
+  }
+  .proposals__check {
+    scroll-margin-block-end: 0;
+  }
+}
+
+@media (max-width: 44rem) {
+  .proposals__grant,
+  .proposals__bar {
+    padding-inline: var(--space-4);
+  }
+  .proposals__actions {
+    flex: 1 1 100%;
   }
   .proposals__under {
     padding-left: var(--space-4);
+  }
+  .proposals__calls li {
+    grid-template-columns: minmax(0, 1fr);
   }
   .proposals__actions {
     justify-content: stretch;

@@ -1,6 +1,7 @@
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef } from 'react';
 import { QUEUED_LABEL, formatRank, motionSeconds } from '../format.ts';
+import { StatusGlyph } from './StatusGlyph.tsx';
 
 /**
  * « n° 2 » : le rang change sans rechargement quand un run devant démarre ou finit.
@@ -28,13 +29,13 @@ export function RankNumber({ position }: { position: number }) {
 }
 
 /**
- * Marque d'un run en file, pendant de `Activity` : un anneau vide et immobile (rien ne tourne encore),
- * le mot « En file » et, quand le serveur la donne, la position.
+ * Marque d'un run en file, pendant de `Activity` : l'anneau en pointillés de la file, immobile (rien ne tourne
+ * encore), le mot « En file » et, quand le serveur la donne, la position.
  */
 export function QueueMark({ position }: { position: number | null }) {
   return (
     <span className="queuemark">
-      <span className="queuemark__dot" aria-hidden="true" />
+      <StatusGlyph status="EN_COURS" queued />
       {QUEUED_LABEL}
       {position !== null ? (
         <>

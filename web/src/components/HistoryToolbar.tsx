@@ -3,6 +3,7 @@ import type { ActionRef, RunStatus } from '../api.ts';
 import { FILTER_STATUSES } from '../filters.ts';
 import type { FilterState, Period } from '../filters.ts';
 import { statusLabel } from '../format.ts';
+import { StatusGlyph } from './StatusGlyph.tsx';
 
 interface Props {
   form: FilterState;
@@ -143,25 +144,30 @@ export function HistoryToolbar({ form, actions, period, active, onChange, onPeri
 
         {active ? (
           <button type="button" className="btn btn--quiet toolbar__reset" onClick={onReset}>
-            Réinitialiser
+            Effacer les filtres
           </button>
         ) : null}
       </div>
 
-      <div className="chips" role="group" aria-label="Statut">
-        {FILTER_STATUSES.map((status) => (
-          <button
-            key={status}
-            type="button"
-            className="badge badge--toggle"
-            data-status={status}
-            aria-pressed={form.status.includes(status)}
-            onClick={() => toggleStatus(status)}
-          >
-            <span className="badge__dot" aria-hidden="true" />
-            {statusLabel(status)}
-          </button>
-        ))}
+      <div className="control">
+        <span className="control__label" id={`${actionId}-status`}>
+          Statut
+        </span>
+        <div className="chips" role="group" aria-labelledby={`${actionId}-status`}>
+          {FILTER_STATUSES.map((status) => (
+            <button
+              key={status}
+              type="button"
+              className="badge badge--toggle"
+              data-status={status}
+              aria-pressed={form.status.includes(status)}
+              onClick={() => toggleStatus(status)}
+            >
+              <StatusGlyph status={status} still />
+              {statusLabel(status)}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

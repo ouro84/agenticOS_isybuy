@@ -30,6 +30,7 @@ import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
 import { createGuard } from './guard.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
+import type { LivePersona } from './persona.ts';
 import { cliArgs, commandLineLength, MAX_COMMAND_LINE } from './launcher.ts';
 import type { LaunchRequest, Launcher, RunLaunchRequest } from './launcher.ts';
 import type { MarkResult, MarksStore } from './marks.ts';
@@ -232,6 +233,8 @@ export interface AppOptions {
   launch?: Launcher;
   /** Recherche de claude pour /api/health : injectable pour les tests ; `ttlMs` : durée du cache (5 s par défaut). */
   claude?: { find?: () => ClaudeLookup; ttlMs?: number; now?: () => number };
+  /** Persona d'iZy (ADR-0008), relue à la demande ; sans elle, GET /api/persona répond 404. */
+  persona?: Pick<LivePersona, 'payload' | 'healthErrors'>;
 }
 
 interface FileStat {
@@ -470,6 +473,8 @@ export function createApp(options: AppOptions): Hono {
     if (!claudeCache || now - claudeCache.at >= claudeTtl) claudeCache = { at: now, lookup: findClaudeNow() };
     return claudeCache;
   };
+  // Répliques d'iZy : le client les relit à chaque événement SSE `persona` (rechargement à chaud, ADR-0008).
+  app.get('/api/persona', (c) => (options.persona ? c.json(options.persona.payload()) : c.json({ error: 'persona indisponible' }, 404)));
 
   app.get('/api/health', (c) => {
     const { at: claudeAt, lookup: claude } = claudeLookup();
@@ -489,6 +494,7 @@ export function createApp(options: AppOptions): Hono {
       ...(claude.path === null
         ? [{ id: 'claude', message: `claude introuvable (cherché : ${describeRoutes(claude.tried)}). Pour réparer : npm install -g @anthropic-ai/claude-code`, at: new Date(claudeAt).toISOString() }]
         : []),
+      ...(options.persona?.healthErrors() ?? []),
     ];
     return c.json({
       epoch: index.epoch,

@@ -8,6 +8,7 @@ import { useLiveSteps } from '../liveSteps.ts';
 import type { LiveItem, LiveState } from '../liveSteps.ts';
 import { Activity } from './Activity.tsx';
 import { RankNumber } from './Queue.tsx';
+import { StatusGlyph } from './StatusGlyph.tsx';
 import { StepIcon } from './StepIcon.tsx';
 import { StopButton } from './StopButton.tsx';
 
@@ -19,7 +20,7 @@ function ResultPill({ result }: { result: Step }) {
   const size = formatBytes(result.bytes);
   return (
     <span className="pill" data-ok={ok}>
-      <span className="pill__dot" aria-hidden="true" />
+      <StatusGlyph status={ok ? 'OK' : 'ECHEC'} />
       {ok ? 'ok' : 'erreur'}
       {size ? <span className="pill__size num">{size}</span> : null}
     </span>
@@ -163,7 +164,7 @@ export function LivePanel({ runId, queued, queuePosition, stop }: LivePanelProps
 function QueuedBody({ position }: { position: number | null }) {
   return (
     <div className="live__queue" role="status">
-      <span className="live__queue-ring" aria-hidden="true" />
+      <StatusGlyph status="EN_COURS" queued className="live__queue-ring" />
       <p className="live__queue-title">
         En attente d’une place
         {position !== null ? (
@@ -174,7 +175,7 @@ function QueuedBody({ position }: { position: number | null }) {
           </>
         ) : null}
       </p>
-      <p className="live__queue-hint">Le run démarre dès qu’une place se libère. Rien à faire de ton côté.</p>
+      <p className="live__queue-hint">Le run démarre dès qu’une place se libère. Aucune action requise.</p>
     </div>
   );
 }

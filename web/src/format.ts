@@ -57,6 +57,22 @@ export const STATUS_LABELS: Record<RunStatus, string> = {
 export const statusLabel = (status: string): string =>
   (STATUS_LABELS as Record<string, string>)[status] ?? status;
 
+/** Texte comparable : sans accents ni casse, soulignés et ponctuation finale ramenés à rien. */
+const comparable = (text: string): string =>
+  text
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .replace(/_/g, ' ')
+    .replace(/[\s.!…]+$/u, '')
+    .trim()
+    .toLowerCase();
+
+/** Vrai si la cause ne fait que répéter le statut (« à valider » sur un run À valider) : la plaque le dit déjà. */
+export const causeEchoesStatus = (cause: string, status: string): boolean => {
+  const said = comparable(cause);
+  return said === comparable(statusLabel(status)) || said === comparable(status);
+};
+
 /** Intitulé d'un run non final : « En file » tant qu'il attend une place, « En cours » sinon. */
 export const QUEUED_LABEL = 'En file';
 

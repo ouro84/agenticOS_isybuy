@@ -45,13 +45,13 @@ function isStale(err: unknown): boolean {
 }
 
 function describe(err: unknown): Failure {
-  if (isStale(err)) return { message: 'Les propositions ont changé depuis leur affichage. Relis-les avant de recocher.', runId: null };
+  if (isStale(err)) return { message: 'Les propositions ont changé depuis leur affichage. Les relire avant de recocher.', runId: null };
   if (!(err instanceof ApiError)) return { message: err instanceof Error ? err.message : String(err), runId: null };
   if (err.status === 409 && err.runId) return { message: 'Une suite autorisée de ce run existe déjà.', runId: err.runId };
   if (err.status === 409 && err.reason) return { message: `Autoriser impossible : ${sentence(err.reason)}.`, runId: null };
   if (err.status === 413) return { message: 'Précision trop longue : 8 Ko au plus.', runId: null };
-  if (err.status === 429) return { message: `Trop de runs en cours : ${sentence(err.message)}. Réessaie dans un instant.`, runId: null };
-  if (err.status === 503) return { message: `Lancement indisponible : ${sentence(err.message)}. Réessaie dans un instant.`, runId: null };
+  if (err.status === 429) return { message: `Trop de runs en cours : ${sentence(err.message)}. Réessayer dans un instant.`, runId: null };
+  if (err.status === 503) return { message: `Lancement indisponible : ${sentence(err.message)}. Réessayer dans un instant.`, runId: null };
   return { message: err.message, runId: null };
 }
 
@@ -226,7 +226,7 @@ function Authorization({ run }: { run: RunDetail }) {
             ))}
           </ol>
         )}
-        <p className="proposals__hint">L’accord portait sur l’outil, pas sur la cible : vérifie que chaque appel visait bien ce qui était proposé.</p>
+        <p className="proposals__hint">L’accord portait sur l’outil, pas sur la cible : vérifier que chaque appel visait bien ce qui était proposé.</p>
       </div>
     </section>
   );
@@ -261,7 +261,7 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
     shownFingerprint.current = fingerprint;
     setChosen(new Set());
     if (hadList && fingerprint !== null) {
-      setFailure({ message: 'Les propositions ont changé pendant l’affichage : les cases ont été décochées. Relis-les avant de recocher.', runId: null });
+      setFailure({ message: 'Les propositions ont changé pendant l’affichage : les cases ont été décochées. Les relire avant de recocher.', runId: null });
     }
   }, [fingerprint]);
 
@@ -391,6 +391,8 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
 
   const noteId = `${uid}-note`;
   const noteHintId = `${uid}-notehint`;
+  const grantedId = `${uid}-granted`;
+  const scopeId = `${uid}-scope`;
 
   return (
     <>
@@ -475,59 +477,18 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
         ) : null}
 
         {interactive ? (
-          <div className="proposals__bar" aria-busy={busy === 'authorize'}>
-            <div className="proposals__summary">
-              <p className="proposals__count" aria-live="polite">
-                <span className="num">{effective.length}</span> sur <span className="num">{items.length}</span> retenue
-                {effective.length > 1 ? 's' : ''}
-              </p>
-              <div className="proposals__granted">
-                <span className="proposals__grantedlabel">
-                  {tools.length === 0 ? 'Aucun outil accordé' : `${plural(tools.length, 'outil accordé', 'outils accordés')} à la suite`}
-                </span>
-                {tools.length > 0 ? <ToolList tools={tools} /> : null}
-              </div>
-              <p className="proposals__hint">L’accord porte sur l’outil, pas sur la cible ; les appels de la suite seront listés.</p>
-            </div>
-
-            <div className="proposals__actions">
-              <button
-                type="button"
-                className="btn proposals__refuse"
-                ref={refuseButton}
-                data-phase={phase}
-                disabled={working}
-                onClick={(event) => {
-                  if (event.detail > 1) return;
-                  if (phase === 'idle') setPhase('confirm');
-                  else if (phase === 'confirm') void refuse();
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape' && phase === 'confirm') {
-                    event.stopPropagation();
-                    setPhase('idle');
-                  } else if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
-                    event.preventDefault();
-                  }
-                }}
-              >
-                {busy === 'refuse' ? <Spinner /> : null}
-                {phase === 'confirm' ? 'Confirmer le refus' : busy === 'refuse' ? 'Refus…' : 'Tout refuser'}
-              </button>
-              <span className="visually-hidden" role="status">
-                {phase === 'confirm' ? 'Appuie encore pour tout refuser, ou Échap pour annuler.' : ''}
+          // Ce qui s'accorde (outils exacts, portée de l'accord, précision) reste dans le flux, juste au-dessus de la
+          // rangée collée : il ne recouvre jamais une carte, et il est sous les yeux quand on arrive au bouton.
+          <div className="proposals__grant">
+            <div className="proposals__granted" id={grantedId}>
+              <span className="proposals__grantedlabel">
+                {tools.length === 0 ? 'Aucun outil accordé' : `${plural(tools.length, 'outil accordé', 'outils accordés')} à la suite`}
               </span>
-              <button
-                type="button"
-                className="btn-primary proposals__go"
-                disabled={working || effective.length === 0 || noteTooLong}
-                onClick={() => void authorize()}
-              >
-                {busy === 'authorize' ? <Spinner /> : null}
-                {busy === 'authorize' ? 'Envoi…' : 'Autoriser et continuer'}
-                {busy === 'authorize' ? null : <kbd className="proposals__kbd">Ctrl+Entrée</kbd>}
-              </button>
+              {tools.length > 0 ? <ToolList tools={tools} /> : null}
             </div>
+            <p className="proposals__hint" id={scopeId}>
+              L’accord porte sur l’outil, pas sur la cible ; les appels de la suite seront listés.
+            </p>
 
             <details className="proposals__note">
               <summary>Ajouter une précision (facultatif)</summary>
@@ -553,6 +514,56 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
                     : 'Une consigne en plus de celle qu’AgenticOS génère. 8 Ko au plus.'}
               </p>
             </details>
+          </div>
+        ) : null}
+
+        {interactive ? (
+          // Rangée collée : le résumé et les deux boutons, rien d'autre.
+          <div className="proposals__bar" aria-busy={busy === 'authorize'}>
+            <p className="proposals__count" aria-live="polite">
+              <span className="num">{effective.length}</span> sur <span className="num">{items.length}</span> retenue
+              {effective.length > 1 ? 's' : ''}
+            </p>
+
+            <div className="proposals__actions">
+              <button
+                type="button"
+                className="btn btn--danger proposals__refuse"
+                ref={refuseButton}
+                data-phase={phase}
+                disabled={working}
+                onClick={(event) => {
+                  if (event.detail > 1) return;
+                  if (phase === 'idle') setPhase('confirm');
+                  else if (phase === 'confirm') void refuse();
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && phase === 'confirm') {
+                    event.stopPropagation();
+                    setPhase('idle');
+                  } else if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+                    event.preventDefault();
+                  }
+                }}
+              >
+                {busy === 'refuse' ? <Spinner /> : null}
+                {phase === 'confirm' ? 'Confirmer le refus' : busy === 'refuse' ? 'Refus…' : 'Tout refuser'}
+              </button>
+              <span className="visually-hidden" role="status">
+                {phase === 'confirm' ? 'Appuyer encore pour tout refuser, ou Échap pour annuler.' : ''}
+              </span>
+              <button
+                type="button"
+                className="btn-primary proposals__go"
+                disabled={working || effective.length === 0 || noteTooLong}
+                aria-describedby={`${grantedId} ${scopeId}`}
+                onClick={() => void authorize()}
+              >
+                {busy === 'authorize' ? <Spinner /> : null}
+                {busy === 'authorize' ? 'Envoi…' : 'Autoriser et continuer'}
+                {busy === 'authorize' ? null : <kbd className="proposals__kbd">Ctrl+Entrée</kbd>}
+              </button>
+            </div>
           </div>
         ) : null}
 

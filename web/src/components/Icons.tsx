@@ -1,4 +1,4 @@
-// Icônes du lancement et de la palette : traits arrondis, couleur héritée (`.icon` dans screens.css).
+// Icônes du lancement et de la palette : traits arrondis, couleur héritée (`.icon` dans styles.css).
 
 interface IconProps {
   className?: string;

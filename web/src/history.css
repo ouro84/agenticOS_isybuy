@@ -1,0 +1,207 @@
+/*
+ * Historique (02-02, M4) : recherche, filtres, période, puces de statut, ligne de résultat.
+ * Découpé de screens.css au lot 0 de M4, terminé au lot C. Uniquement des jetons de tokens.css.
+ * Ordre visuel = ordre du DOM : recherche, action, période, dates, effacer, puis statuts.
+ */
+
+.toolbar {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.toolbar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4) var(--space-5);
+}
+.toolbar__reset {
+  margin-left: auto;
+}
+
+/* Recherche */
+.search {
+  position: relative;
+}
+.search__icon {
+  position: absolute;
+  top: 50%;
+  left: var(--space-4);
+  translate: 0 -50%;
+  color: var(--color-text-faint);
+  pointer-events: none;
+}
+.search__input {
+  width: 100%;
+  height: calc(var(--control-height) + var(--space-2));
+  padding: 0 var(--space-7);
+  border: var(--border-width) solid var(--color-field-border);
+  border-radius: var(--radius-control);
+  background: var(--color-field-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-input-l);
+  transition: border-color var(--motion-fast) var(--ease-out);
+}
+.search__input::placeholder {
+  color: var(--color-text-faint);
+}
+.search__input:hover {
+  border-color: var(--color-text-muted);
+}
+.search__input:focus-visible {
+  border-color: var(--color-accent);
+  border-radius: var(--radius-control);
+}
+.search__input::-webkit-search-cancel-button {
+  display: none;
+}
+.search__clear {
+  position: absolute;
+  top: 50%;
+  right: var(--space-2);
+  display: grid;
+  place-items: center;
+  width: var(--control-height-s);
+  height: var(--control-height-s);
+  translate: 0 -50%;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition:
+    background var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+.search__clear:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+/* Contrôles étiquetés : libellé au-dessus en Small 650 */
+.control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.control--dates {
+  flex-direction: row;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.control__label {
+  color: var(--color-text);
+  font-size: var(--text-s);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.control--dates .control__label {
+  padding-bottom: var(--space-2);
+}
+.field {
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: var(--border-width) solid var(--color-field-border);
+  border-radius: var(--radius-control);
+  background: var(--color-field-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-m);
+  transition: border-color var(--motion-fast) var(--ease-out);
+}
+.field:hover {
+  border-color: var(--color-text-muted);
+}
+.field:focus-visible {
+  border-color: var(--color-accent);
+  border-radius: var(--radius-control);
+}
+
+/* Période : groupe segmenté à rayon 6 px, segment actif en accent plein */
+.seg {
+  display: inline-flex;
+  padding: var(--space-1);
+  gap: var(--space-1);
+  border: var(--border-width) solid var(--color-field-border);
+  border-radius: var(--radius-control);
+  background: var(--color-field-bg);
+}
+.seg__btn {
+  height: calc(var(--control-height) - var(--space-2) - var(--border-width) * 2);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition:
+    background var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+.seg__btn:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+.seg__btn[aria-pressed='true'] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: var(--weight-bold);
+}
+.seg__btn[aria-pressed='true']:hover {
+  background: var(--color-accent-strong);
+  color: var(--color-on-accent);
+}
+
+/* Puces de statut : plaques à bascule, glyphe + libellé. Couleurs par [data-status] (styles.css, .badge). */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.badge--toggle {
+  height: var(--chip-height);
+  padding: 0 var(--space-3) 0 calc(var(--space-2) + var(--space-1) / 2);
+  border: 0;
+  font-family: var(--font-plate);
+  font-size: var(--text-s);
+  font-weight: var(--weight-plate);
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
+}
+.badge--toggle[aria-pressed='false'] {
+  background: transparent;
+  color: var(--color-text-muted);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-field-border);
+}
+.badge--toggle[aria-pressed='false']:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+.badge--toggle[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 var(--border-width) var(--badge-fg);
+}
+
+.resultline {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+
+/* Aucun résultat : l'action de sortie sous la phrase */
+.empty__action {
+  margin-top: var(--space-4);
+}
+
+@media (max-width: 44rem) {
+  .toolbar__reset {
+    margin-left: 0;
+  }
+}

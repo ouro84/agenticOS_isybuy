@@ -1,6 +1,9 @@
 // État d'ouverture de la palette Ctrl+K : un petit magasin de module, pour que le bouton de l'en-tête
 // et le raccourci clavier pilotent la même palette sans passer par un contexte.
 import { useSyncExternalStore } from 'react';
+import { BUBBLE_LEVELS } from './prefs.ts';
+import type { BubbleLevel, Prefs } from './prefs.ts';
+import { normalizeText } from './text.ts';
 
 let opened = false;
 /** Élément qui avait le focus à l'ouverture : Radix n'a pas de déclencheur à qui le rendre, on le garde ici. */
@@ -35,4 +38,61 @@ export const usePaletteOpen = (): boolean => useSyncExternalStore(subscribe, () 
 export function shortcutHint(): { keys: string[]; label: string } {
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
   return mac ? { keys: ['⌘', 'K'], label: 'Cmd+K' } : { keys: ['Ctrl', 'K'], label: 'Ctrl+K' };
+}
+
+// ---------- Commandes de préférences (M4, lot F) ----------
+// Le groupe « Réglages » de la palette : son et bulles d'iZy. Les libellés reflètent l'état courant des préférences ;
+// choisir une commande change `prefs` (setSound, setBubbles), la palette se ferme ensuite comme pour toute commande.
+
+export interface PaletteCommand {
+  id: string;
+  label: string;
+  /** Texte de la deuxième ligne. */
+  meta: string;
+  /** Mots qui retrouvent la commande à la recherche, en plus de son libellé. */
+  keywords: string;
+  /** Réglage actuellement en vigueur (niveau de bulles choisi) : la palette le marque. */
+  current: boolean;
+  run: () => void;
+}
+
+const BUBBLE_META: Record<BubbleLevel, string> = {
+  toutes: 'Afficher toutes les bulles',
+  importantes: 'Seulement les bulles importantes',
+  aucune: 'Ne plus afficher de bulle',
+};
+
+/** Les commandes de préférences pour l'état `prefs` donné (pur : testable sans navigateur). */
+export function buildCommands(prefs: Prefs, actions: { setSound: (actif: boolean) => void; setBubbles: (level: BubbleLevel) => void }): PaletteCommand[] {
+  const sound = prefs.son.actif;
+  return [
+    {
+      id: 'cmd:son',
+      label: sound ? 'Couper le son' : 'Activer le son',
+      meta: sound ? 'Le son de fin de run est actif' : 'Le son de fin de run est coupé',
+      keywords: 'son sonnerie audio muet silence reglages preferences',
+      current: false,
+      run: () => actions.setSound(!sound),
+    },
+    ...BUBBLE_LEVELS.map(
+      (level): PaletteCommand => ({
+        id: `cmd:bulles:${level}`,
+        label: `Bulles d’iZy : ${level}`,
+        meta: BUBBLE_META[level],
+        keywords: 'bulles bulle izy messages reglages preferences',
+        current: prefs.bulles === level,
+        run: () => actions.setBubbles(level),
+      }),
+    ),
+  ];
+}
+
+/** Même règle que le groupe « Lancer » : chaque mot tapé doit se trouver dans le libellé ou les mots-clés, sans accents ni casse. */
+export function matchCommands(commands: PaletteCommand[], query: string): PaletteCommand[] {
+  const terms = normalizeText(query).split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return commands;
+  return commands.filter((command) => {
+    const haystack = normalizeText(`${command.label} ${command.keywords}`);
+    return terms.every((term) => haystack.includes(term));
+  });
 }

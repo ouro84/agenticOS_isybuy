@@ -4,7 +4,7 @@ import { runnerLabel } from '../format.ts';
 import { useActions } from '../hooks.ts';
 import { actionPath, homePath, screenTitleRef } from '../routes.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
-import { ArrowIcon } from './Icons.tsx';
+import { PlayIcon } from './Icons.tsx';
 import { Link } from './Link.tsx';
 import { RegistryErrors, UndeclaredPrompts } from './RegistryIssues.tsx';
 
@@ -22,7 +22,7 @@ function byProvider(actions: ActionSummary[]): { provider: string; items: Action
 /** « Sans paramètre » ou la liste des paramètres, ceux qu'il faut remplir en premier plan. */
 function Params({ action }: { action: ActionSummary }) {
   if (action.params.length === 0) {
-    return <p className="action__none">Sans paramètre. Tu peux aussi la lancer d’un coup depuis la palette.</p>;
+    return <p className="action__none">Sans paramètre. Lancement direct possible depuis la palette, touches <span className="action__keys"><kbd className="kbd">Ctrl</kbd> <kbd className="kbd">K</kbd></span>.</p>;
   }
   return (
     <ul className="action__params" aria-label="Paramètres">
@@ -50,10 +50,10 @@ function ActionCard({ action }: { action: ActionSummary }) {
         <span className="chip action__runner">{runnerLabel(action.runner)}</span>
       </div>
       <Params action={action} />
-      <Link to={actionPath(action.id)} className="btn-soft action__go">
+      <Link to={actionPath(action.id)} className="btn-primary action__go">
+        <PlayIcon />
         Lancer
         <span className="visually-hidden"> {action.label}</span>
-        <ArrowIcon />
       </Link>
     </li>
   );
@@ -100,7 +100,7 @@ export function ActionsView() {
       {error ? (
         <ErrorBanner
           title="Le serveur AgenticOS ne répond pas."
-          detail="Nouvelle tentative toutes les 10 s. Vérifie que « agenticos serve » tourne."
+          detail="Nouvelle tentative toutes les 10 s. Vérifier que « agenticos serve » tourne."
         />
       ) : null}
 
@@ -117,7 +117,7 @@ export function ActionsView() {
           <p className="empty__title">Aucune action à lancer.</p>
           <p className="empty__text">
             {(data.registryErrors?.length ?? 0) > 0
-              ? 'Le registre est en erreur : corrige les fichiers ci-dessus.'
+              ? 'Le registre est en erreur : les fichiers ci-dessus sont à corriger.'
               : <>Le registre <code>actions.yaml</code> ne déclare aucune action script ou Claude.</>}
           </p>
         </div>

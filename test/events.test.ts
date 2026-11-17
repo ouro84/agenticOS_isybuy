@@ -14,6 +14,7 @@ import { normalizeMeta, writeJsonAtomic } from '../src/runs/store.ts';
 import { EventHub, MAX_STEPS_PER_MESSAGE, needsResync } from '../src/server/events.ts';
 import type { EventSink, HubClock, HubIndex, StepsMessage } from '../src/server/events.ts';
 import type { IndexedRun } from '../src/server/index.ts';
+import { LivePersona, personaProbe } from '../src/server/persona.ts';
 import { startServer } from '../src/server/serve.ts';
 import type { ServerHandle } from '../src/server/serve.ts';
 import { projectLine } from '../src/server/steps.ts';
@@ -963,6 +964,63 @@ describe('EventHub — registre relu à la demande (03-04, AC-1)', () => {
     fail = false;
     clock.advance(5_000);
     assert.ok(!hub.errors().some((error) => error.id === 'events:registry'));
+    hub.stop();
+  });
+});
+
+describe('EventHub — persona d’iZy relue à chaud (M4, lot P)', () => {
+  it('`persona` au balayage quand une réplique change, sans rescan ; fichier cassé : rien, version précédente servie', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-hub-persona-'));
+    roots.push(dir);
+    const file = path.join(dir, 'persona.yaml');
+    const old = new Date('2026-01-01T00:00:00Z');
+    const write = (content: string, at: number) => {
+      writeFileSync(file, content);
+      utimesSync(file, new Date(old.getTime() + at), new Date(old.getTime() + at));
+    };
+    const bank = (text: string) => Array.from({ length: 5 }, (_, n) => `      - "${text} ${n}"`).join('\n');
+    const persona = (text: string) => `version: 1\nevenements:\n  inbox_zero:\n    jarvis:\n${bank(text)}\n`;
+    write(persona('Boîte vide.'), 0);
+    const live = new LivePersona(file);
+    const index = new FakeIndex();
+    const clock = new FakeClock();
+    const hub = new EventHub({ index: index as unknown as HubIndex, clock, personaChanged: personaProbe(live) });
+    hub.start();
+    const sink = new FakeSink();
+    hub.connect(sink);
+    const count = (name: string) => sink.names().filter((event) => event === name).length;
+
+    clock.advance(5_000);
+    assert.equal(count('persona'), 0, 'rien n’a changé');
+
+    write(persona('Tout est lu.'), 1_000);
+    clock.advance(5_000);
+    assert.equal(count('persona'), 1, 'une réplique modifiée : un événement persona en 5 s au plus');
+    assert.equal(count('rescan'), 0, 'les listes ne sont pas rechargées');
+    assert.deepEqual(sink.payloads('persona'), [{}]);
+
+    write('version: 1\nevenements: [\n', 2_000);
+    clock.advance(5_000);
+    assert.equal(count('persona'), 1, 'fichier cassé : la version servie ne change pas, rien n’est diffusé');
+    assert.equal(live.payload().evenements.inbox_zero?.jarvis[0], 'Tout est lu. 0');
+    assert.ok(live.healthErrors().some((error) => /YAML invalide/.test(error.message)));
+    hub.stop();
+  });
+
+  it('sonde de la persona qui lève : erreur events:persona, puis effacée', () => {
+    let fail = true;
+    const clock = new FakeClock();
+    const hub = new EventHub({
+      index: new FakeIndex() as unknown as HubIndex, clock, personaChanged: () => {
+        if (fail) throw new Error('persona en panne');
+        return false;
+      },
+    });
+    hub.start();
+    assert.ok(hub.errors().some((error) => error.id === 'events:persona'));
+    fail = false;
+    clock.advance(5_000);
+    assert.ok(!hub.errors().some((error) => error.id === 'events:persona'));
     hub.stop();
   });
 });
