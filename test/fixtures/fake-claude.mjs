@@ -9,6 +9,7 @@
 // Scénario « session-introuvable » : stderr « No conversation found with session ID: <sid> », code 1, sans result.
 // Mode skill (03-05) : avec `--append-system-prompt-file <f>`, un fichier absent donne « Append system prompt file not
 // found », code 1, comme le vrai claude ; FAKE_CLAUDE_SYSPROMPT reçoit le contenu du fichier lu au démarrage.
+// M3 : FAKE_CLAUDE_PAD=<n> insère n caractères « é » (2 octets chacun) après la première ligne du message final.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -88,14 +89,19 @@ process.stdin.on('end', async () => {
   }
   const replay = scenario === 'attend-go' ? 'ok' : scenario;
   const session = emittedSession();
+  const pad = Number(process.env.FAKE_CLAUDE_PAD) > 0 ? Number(process.env.FAKE_CLAUDE_PAD) : 0;
   const cost = process.env.FAKE_CLAUDE_COST === undefined ? undefined : Number(process.env.FAKE_CLAUDE_COST);
   const lines = readFileSync(path.join(import.meta.dirname, 'claude', `${replay}.jsonl`), 'utf8').trim().split('\n');
   for (const line of lines) {
     let out = line;
-    if (session !== undefined || cost !== undefined) {
+    if (session !== undefined || cost !== undefined || pad > 0) {
       const event = JSON.parse(line);
       if (session !== undefined && 'session_id' in event) event.session_id = session;
       if (cost !== undefined && event.type === 'result') event.total_cost_usd = cost;
+      if (pad > 0 && event.type === 'result' && typeof event.result === 'string') {
+        const cut = event.result.indexOf('\n');
+        event.result = `${event.result.slice(0, cut)}\n${'é'.repeat(pad)}${event.result.slice(cut)}`;
+      }
       out = JSON.stringify(event);
     }
     process.stdout.write(out + '\n');

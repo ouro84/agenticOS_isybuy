@@ -5,6 +5,7 @@ import path from 'node:path';
 import { isSkillMode, SESSION_ID_PATTERN } from '../registry/schema.ts';
 import type { ClaudeSnapshot } from '../registry/schema.ts';
 import { addDirProblem } from '../runs/params.ts';
+import { isProposableToolName } from '../runs/proposals.ts';
 import { AGENTICOS_ROOT } from '../runs/store.ts';
 import type { TranscriptEvent } from '../runs/store.ts';
 import type { KillResult } from './kill.ts';
@@ -19,6 +20,34 @@ export function preamblePath(env = process.env): string {
 /** Consigne commune du mode skill, ajoutée au prompt système après le préambule (ADR-0014). */
 export function skillPreamblePath(env = process.env): string {
   return env.AGENTICOS_SKILL_PREAMBLE ? path.resolve(env.AGENTICOS_SKILL_PREAMBLE) : path.join(AGENTICOS_ROOT, 'prompts', '_skill.md');
+}
+
+/**
+ * Le préambule passe-t-il par le prompt système ajouté ? Seulement pour un skill nommé (`skill`) : la commande
+ * `/skill` ne s'étend qu'en tête de message, donc seule sur stdin. Un `skill_file` garde tout sur stdin : en prompt
+ * système, le préambule ne pesait pas face à un SKILL.md de 270 lignes (run de fumée du 17 novembre 2026, INCONNU).
+ */
+export function usesSystemPrompt(action: Pick<ClaudeSnapshot, 'skill'>): boolean {
+  return action.skill !== undefined;
+}
+
+/** Rappel final d'un run `skill_file` : le SKILL.md est long, la consigne de statut doit rester la dernière lue. */
+export const STATUS_REMINDER = '---\n\nRappel : ta sortie finale commence par la ligne STATUT:, seule sur la première ligne, comme défini en tête de cette consigne.';
+
+/**
+ * Ligne « Outils proposables » (ADR-0015), calculée depuis l'instantané. L'instantané est relu d'un meta.json
+ * synchronisé : chaque nom est revalidé ici, un nom invalide arrête le lancement.
+ */
+export function proposableToolsLine(action: Pick<ClaudeSnapshot, 'proposableTools'>): string {
+  const tools: unknown = action.proposableTools;
+  if (tools === undefined) return 'Outils proposables : aucun';
+  if (!Array.isArray(tools)) throw new LaunchError('proposableTools invalide dans l’instantané du run');
+  for (const tool of tools) {
+    if (typeof tool !== 'string' || !isProposableToolName(tool)) {
+      throw new LaunchError(`outil proposable invalide : ${JSON.stringify(String(tool).slice(0, 200))}`);
+    }
+  }
+  return tools.length === 0 ? 'Outils proposables : aucun' : `Outils proposables : ${tools.join(', ')}`;
 }
 
 /**
@@ -41,17 +70,23 @@ export function claudeCommand(env = process.env): { command: string; prefix: str
  * skill, les dossiers en plus et les outils déclarés de l'action. Ordre fixe : `-p --output-format stream-json
  * --verbose [--model m] [--resume <sid> --fork-session] [--append-system-prompt-file f] [--add-dir d1 d2 …]
  * [--allowedTools …]`. Jamais d'option de permission (ADR-0006, ADR-0012). `systemPromptFile` : fichier du prompt
- * système ajouté, requis en mode skill et ignoré hors de ce mode.
+ * système ajouté, requis pour un skill nommé et ignoré sinon (`skill_file` et mode classique).
  */
 export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string): string[] {
   const args = ['-p', '--output-format', 'stream-json', '--verbose'];
-  if (action.model) args.push('--model', action.model);
+  // L'instantané est relu d'un meta.json synchronisé : un modèle ou une règle d'outil en `-…` deviendrait une option
+  // de claude. Chaque valeur est revérifiée ici, avant tout lancement.
+  const model: unknown = action.model;
+  if (model !== undefined && model !== null && model !== '') {
+    if (typeof model !== 'string' || !MODEL_PATTERN.test(model)) throw new LaunchError(`modèle invalide : ${JSON.stringify(String(model).slice(0, 80))}`);
+    args.push('--model', model);
+  }
   if (action.resume !== undefined) {
     // L'instantané est relu d'un meta.json synchronisé : un `resume` en `--…` deviendrait une option de claude.
     if (!SESSION_ID_PATTERN.test(action.resume)) throw new LaunchError(`identifiant de session invalide : ${JSON.stringify(action.resume.slice(0, 80))}`);
     args.push('--resume', action.resume, '--fork-session');
   }
-  if (isSkillMode(action)) {
+  if (usesSystemPrompt(action)) {
     if (systemPromptFile === undefined) throw new LaunchError('mode skill : fichier du prompt système non fourni');
     if (!path.isAbsolute(systemPromptFile) || systemPromptFile.startsWith('-')) {
       throw new LaunchError(`fichier du prompt système invalide : ${JSON.stringify(systemPromptFile.slice(0, 200))}`);
@@ -74,19 +109,45 @@ export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string): s
     }
     if (addDirs.length > 0) args.push('--add-dir', ...(addDirs as string[]));
   }
-  if (action.allowedTools.length > 0) args.push('--allowedTools', ...action.allowedTools);
+  const allowedTools: unknown = action.allowedTools;
+  if (!Array.isArray(allowedTools)) throw new LaunchError('allowedTools invalide dans l’instantané du run');
+  for (const rule of allowedTools) {
+    if (!isSafeRule(rule)) throw new LaunchError(`règle d’outil invalide : ${JSON.stringify(String(rule).slice(0, 200))}`);
+  }
+  if (allowedTools.length > 0) args.push('--allowedTools', ...(allowedTools as string[]));
   return args;
 }
 
+/** Modèle passé à `--model` : lettres, chiffres, `.`, `_`, `-`, `:`, `[`, `]`, jamais `-` en tête, 200 caractères au plus. */
+const MODEL_PATTERN = /^[A-Za-z0-9._:[\]][A-Za-z0-9._:[\]-]{0,199}$/;
+
 /**
- * Prompt système ajouté d'un run en mode skill : préambule de l'OS (seule définition du format, ADR-0005), ligne
- * vide, consigne commune du mode skill. Écrit dans le dossier du run : le fichier doit exister quand claude démarre.
+ * Règle d'outil passée à `--allowedTools` : chaîne non vide, qui ne commence pas par `-`, sans caractère de contrôle
+ * (C0, DEL, C1) ni séparateur de ligne. Espaces, guillemets, barres inverses, parenthèses et `*` restent permis : les
+ * règles réelles des manifestes en portent (`Bash(node "C:\…\*)`).
  */
-function writeSystemPrompt(file: string, env: NodeJS.ProcessEnv): void {
-  const preamble = preamblePath(env);
+function isSafeRule(rule: unknown): rule is string {
+  if (typeof rule !== 'string' || rule === '' || rule.startsWith('-')) return false;
+  for (let i = 0; i < rule.length; i++) {
+    const code = rule.charCodeAt(i);
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029) return false;
+  }
+  return true;
+}
+
+/** Consigne commune du mode skill, lue ; LaunchError si elle manque. */
+function readSkillPreamble(env: NodeJS.ProcessEnv): string {
   const skillPreamble = skillPreamblePath(env);
   if (!existsSync(skillPreamble)) throw new LaunchError(`consigne commune du mode skill introuvable : ${skillPreamble}`);
-  const content = `${readFileSync(preamble, 'utf8').trimEnd()}\n\n${readFileSync(skillPreamble, 'utf8').trimEnd()}\n`;
+  return readFileSync(skillPreamble, 'utf8').trimEnd();
+}
+
+/**
+ * Prompt système ajouté d'un skill nommé : préambule de l'OS (seule définition du format, ADR-0005), ligne des
+ * outils proposables, consigne commune du mode skill, séparés par une ligne vide. Écrit dans le dossier du run : le
+ * fichier doit exister quand claude démarre.
+ */
+function writeSystemPrompt(file: string, content: string): void {
   try {
     writeFileSync(file, content, 'utf8');
   } catch (error) {
@@ -153,12 +214,22 @@ export async function runClaude(
   if (!existsSync(preamble)) throw new LaunchError(`préambule introuvable : ${preamble}`);
   if (action.prompt === undefined) throw new LaunchError('consigne absente de l’instantané du run');
   const { command, prefix } = claudeCommand(env);
-  // Mode skill : une commande `/skill` ne s'étend qu'en tête de message. Le préambule passe donc par le prompt
-  // système ajouté, et l'entrée standard ne porte que la consigne. Hors mode skill : préambule en tête de stdin.
-  const skillMode = isSkillMode(action);
-  const args = claudeArgs(action, skillMode ? options.systemPromptFile : undefined);
-  if (skillMode) writeSystemPrompt(options.systemPromptFile!, env);
-  const stdin = skillMode ? action.prompt : readFileSync(preamble, 'utf8').trimEnd() + '\n\n' + action.prompt;
+  // Skill nommé : une commande `/skill` ne s'étend qu'en tête de message. Le préambule passe donc par le prompt
+  // système ajouté, et l'entrée standard ne porte que la consigne. `skill_file` : tout sur stdin (préambule, outils
+  // proposables, consigne commune, SKILL.md, rappel final) ; un préambule en prompt système n'y tenait pas (voir
+  // usesSystemPrompt). Mode classique : préambule et outils proposables en tête de stdin.
+  const systemPrompt = usesSystemPrompt(action);
+  const args = claudeArgs(action, systemPrompt ? options.systemPromptFile : undefined);
+  const head = `${readFileSync(preamble, 'utf8').trimEnd()}\n\n${proposableToolsLine(action)}`;
+  let stdin: string;
+  if (systemPrompt) {
+    writeSystemPrompt(options.systemPromptFile!, `${head}\n\n${readSkillPreamble(env)}\n`);
+    stdin = action.prompt;
+  } else if (isSkillMode(action)) {
+    stdin = `${head}\n\n${readSkillPreamble(env)}\n\n${action.prompt.trimEnd()}\n\n${STATUS_REMINDER}`;
+  } else {
+    stdin = `${head}\n\n${action.prompt}`;
+  }
 
   let result: ClaudeResultEvent | null = null;
   let lastMessage: string | null = null;

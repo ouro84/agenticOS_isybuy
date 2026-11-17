@@ -12,6 +12,23 @@ export function formatDuration(ms: number): string {
   return `${Math.round(ms / 1000)}s`;
 }
 
+/** Plafond du corps d'un CR claude (octets UTF-8) : un message final démesuré ne remplit pas le disque ni l'écran. */
+export const MAX_REPORT_BODY_BYTES = 1024 * 1024;
+
+/**
+ * Corps plafonné à `maxBytes` octets UTF-8, coupé sur une frontière de caractère, avec en fin une note qui donne la
+ * taille d'origine. Inchangé s'il tient. La note s'ajoute au plafond.
+ */
+export function capReportBody(body: string, maxBytes: number = MAX_REPORT_BODY_BYTES): string {
+  const buffer = Buffer.from(body, 'utf8');
+  if (buffer.length <= maxBytes) return body;
+  let end = maxBytes;
+  // Octet de continuation (10xxxxxx) à la coupe : on recule jusqu'à l'octet de tête du caractère entamé, exclu.
+  while (end > 0 && (buffer[end] & 0xc0) === 0x80) end--;
+  const kept = buffer.subarray(0, end).toString('utf8').trimEnd();
+  return `${kept}\n\n> Compte rendu tronqué par AgenticOS : ${buffer.length} octets à l'origine, ${end} conservés.`;
+}
+
 /** Sections ajoutées après le corps : permissions refusées, puis fichiers produits. */
 export function appendixSections(meta: Pick<RunMeta, 'permissionDenials' | 'outputs'>): string {
   const sections: string[] = [];

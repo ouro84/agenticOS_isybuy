@@ -56,14 +56,15 @@ function startWorker(id: string): Promise<number | null> {
   });
 }
 
-type Admission = { created: RunMeta; position: number | null } | { duplicateOf: string };
+type Admission = { created: RunMeta; position: number | null } | { duplicateOf: string } | { refusal: string };
 
 /**
  * Sous le verrou de la file : anti-doublon puis création du run (ADR-0011). Un candidat doublon passe d'abord par
  * markOrphan, pour qu'un run au worker mort ne bloque pas un relancement. La position « En file » est une prévision
- * calculée en traitant le nouveau run comme s'il avait déjà son worker.
+ * calculée en traitant le nouveau run comme s'il avait déjà son worker. `guard` (suite autorisée) s'exécute après
+ * l'anti-doublon et avant la création : un message de refus empêche le run (une suite en cours reste un doublon, code 4).
  */
-function admit(snapshot: Action, params: ParamValues, invocation: RunInvocation, link: RunLink): Admission {
+function admit(snapshot: Action, params: ParamValues, invocation: RunInvocation, link: RunLink, guard?: () => string | null): Admission {
   const now = Date.now();
   const host = hostname();
   const { metas, unreadable } = scanRecentRuns(now);
@@ -79,6 +80,8 @@ function admit(snapshot: Action, params: ParamValues, invocation: RunInvocation,
     if (!isFinal(markOrphan(duplicate.id).status)) return { duplicateOf: duplicate.id };
     candidates = candidates.filter((meta) => meta.id !== duplicate.id);
   }
+  const refusal = guard?.() ?? null;
+  if (refusal !== null) return { refusal };
   const created = createRun(snapshot, params, invocation, link);
   const ctx = { now, isAlive, host };
   // Le CLI est vivant : son pid tient lieu de celui du worker qu'il va lancer.
@@ -90,13 +93,14 @@ function admit(snapshot: Action, params: ParamValues, invocation: RunInvocation,
 /**
  * Lance un run. `link` porte les champs de lien (Rejouer, Continuer), transmis à createRun. `prebuilt` : `action` est
  * déjà l'instantané à exécuter (suite construite par buildContinuation) ; il n'est pas repassé par snapshotAction,
- * qui relirait la consigne du registre et la substituerait.
+ * qui relirait la consigne du registre et la substituerait. `guard` : contrôle sous le verrou avant la création du run
+ * (« suite autorisée déjà existante », ADR-0015) ; son message sort sur stderr et le code est 2.
  */
 export async function launchRun(
   action: Action,
   params: ParamValues,
   invocation: RunInvocation,
-  options: { lockWaitMs?: number; link?: RunLink; prebuilt?: boolean } = {},
+  options: { lockWaitMs?: number; link?: RunLink; prebuilt?: boolean; guard?: () => string | null } = {},
 ): Promise<number> {
   const link = options.link ?? {};
   let snapshot: Action;
@@ -113,12 +117,16 @@ export async function launchRun(
   }
   let admission: Admission;
   try {
-    admission = await withQueueLock(() => admit(snapshot, params, invocation, link), { waitMs: options.lockWaitMs ?? LOCK_WAIT_MS });
+    admission = await withQueueLock(() => admit(snapshot, params, invocation, link, options.guard), { waitMs: options.lockWaitMs ?? LOCK_WAIT_MS });
   } catch (error) {
     if (!(error instanceof LockTimeoutError)) throw error;
     // Aucun run créé, aucun id sur stdout : le serveur traduit en 503.
     console.error(`file d'attente occupée : verrou non obtenu en ${Math.round((options.lockWaitMs ?? LOCK_WAIT_MS) / 1000)} s`);
     return 1;
+  }
+  if ('refusal' in admission) {
+    console.error(admission.refusal);
+    return 2;
   }
   if ('duplicateOf' in admission) {
     console.log(`Doublon ${admission.duplicateOf}`);

@@ -24,6 +24,8 @@ const KILL_GRACE_MS = 2_000;
 const RUN_LINE = /^Run (\S+)/m;
 /** Doublon refusé par le CLI (code 4, ADR-0011) : id du run qui tourne déjà. */
 const DUPLICATE_LINE = /^Doublon (\S+)/m;
+/** Préfixe du refus motivé de `continue --allow` (code 2, stderr). */
+export const AUTHORIZE_REFUSAL = 'Autoriser impossible : ';
 
 export interface RunLaunchRequest {
   command?: 'run';
@@ -44,11 +46,25 @@ export interface ContinueLaunchRequest {
   registryFile: string;
 }
 
-export type LaunchRequest = RunLaunchRequest | ContinueLaunchRequest;
+/**
+ * Autoriser et continuer (ADR-0015) : `agenticos continue <id> --allow 1,3`. Les propositions se choisissent par
+ * numéro, jamais par nom d'outil ; la précision facultative d'Arnaud (vide acceptée) passe par l'entrée standard.
+ * `expect` : empreinte des propositions affichées (64 hexadécimaux, validée par la route), passée par `--expect`.
+ */
+export interface AuthorizeLaunchRequest {
+  command: 'authorize';
+  runId: string;
+  allow: number[];
+  expect: string;
+  note: string;
+  registryFile: string;
+}
+
+export type LaunchRequest = RunLaunchRequest | ContinueLaunchRequest | AuthorizeLaunchRequest;
 
 export type LaunchResult =
   | { ok: true; id: string }
-  | { ok: false; status: 400 | 409 | 500 | 503; error: string; runId?: string | null; reason?: string };
+  | { ok: false; status: 400 | 409 | 500 | 503; error: string; runId?: string | null; reason?: string; code?: string };
 
 export type Launcher = (request: LaunchRequest) => Promise<LaunchResult>;
 
@@ -73,11 +89,17 @@ export interface CliExit {
 /**
  * Arguments du CLI : paramètres en `--nom=valeur` (une valeur qui commence par `-` reste une valeur), `--replay-of`,
  * puis `--detach` et `--registry` en dernier, parce que la dernière occurrence l'emporte dans `parseRunArgs`.
- * Une suite : `continue <id> --detach --registry <fichier>`, sans consigne (elle passe par stdin).
+ * Une suite : `continue <id> --detach --registry <fichier>`, sans consigne (elle passe par stdin) ; une autorisation y
+ * ajoute `--allow <numéros>` (entiers validés par la route, jamais un texte venu d'un CR) et `--expect <empreinte>`.
  */
 export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
   // `--` avant l'id : un nom de dossier qui commence par `-` reste un id, jamais une option (revue 03-03).
   if (request.command === 'continue') return [cliPath, 'continue', '--detach', '--registry', request.registryFile, '--', request.runId];
+  if (request.command === 'authorize') {
+    return [
+      cliPath, 'continue', '--allow', request.allow.join(','), '--expect', request.expect, '--detach', '--registry', request.registryFile, '--', request.runId,
+    ];
+  }
   return [
     cliPath, 'run', request.actionId,
     ...Object.entries(request.params).map(([name, value]) => `--${name}=${value}`),
@@ -87,7 +109,7 @@ export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
 }
 
 /** Désignation d'une requête dans le journal du serveur : jamais la consigne. */
-const describe = (request: LaunchRequest) => (request.command === 'continue' ? `la suite de ${request.runId}` : request.actionId);
+const describe = (request: LaunchRequest) => (request.command === 'continue' || request.command === 'authorize' ? `la suite de ${request.runId}` : request.actionId);
 
 /** Longueur majorée de la ligne de commande Windows : chaque argument compte 3 de plus (deux guillemets et l'espace que libuv insère), et 1 de plus par `"` et `\`. */
 export function commandLineLength(args: readonly string[]): number {
@@ -125,22 +147,31 @@ export function usageMessage(stderr: string): string {
  * une pile ou tout autre stderr reste dans le journal du serveur. Code 4 : doublon refusé par le CLI, qui fait foi
  * (ADR-0011) → 409 avec l'id du run existant ; code 1 sans id : verrou de la file non obtenu ou CLI en échec → 503.
  */
-export function translateCliExit(exit: CliExit, command: 'run' | 'continue' = 'run'): LaunchResult {
+export function translateCliExit(exit: CliExit, command: 'run' | 'continue' | 'authorize' = 'run'): LaunchResult {
   if (exit.spawnError) return { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' };
   // Le serveur a déjà validé corps et consigne : un code 2 de `continue` est une précondition (run non continuable).
   if (command === 'continue' && exit.code === 2 && !exit.timedOut) {
     return { ok: false, status: 409, error: 'continuation impossible', reason: usageMessage(exit.stderr).replace(/^Continuer impossible : /, '') };
+  }
+  // Autoriser : un refus motivé (« Autoriser impossible : <raison> », aucun run créé) est une précondition → 409 ;
+  // tout autre code 2 est un usage refusé (400).
+  if (command === 'authorize' && exit.code === 2 && !exit.timedOut) {
+    const message = usageMessage(exit.stderr);
+    if (message.startsWith(AUTHORIZE_REFUSAL)) {
+      return { ok: false, status: 409, error: 'autorisation impossible', code: 'cli-refused', reason: message.slice(AUTHORIZE_REFUSAL.length) };
+    }
   }
   const id = exit.stdout.match(RUN_LINE)?.[1];
   if (exit.timedOut) {
     // Id déjà lu : le run existe et son worker tourne, seul le CLI traînait.
     return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
   }
-  if (exit.code === 0) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas rendu d’id' };
+  // Autoriser : 0 ou 3 (verdict non OK) disent la suite lancée.
+  if (exit.code === 0 || (exit.code === 3 && command === 'authorize' && id)) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas rendu d’id' };
   if (exit.code === 2) return { ok: false, status: 400, error: usageMessage(exit.stderr) };
   if (exit.code === 1 && id) return { ok: false, status: 500, error: 'le worker n’a pas pu démarrer', runId: id };
   if (exit.code === 4) {
-    const error = command === 'continue' ? 'une suite de ce run est déjà en cours' : 'un run identique est déjà en cours';
+    const error = command === 'run' ? 'un run identique est déjà en cours' : 'une suite de ce run est déjà en cours';
     return { ok: false, status: 409, error, runId: exit.stdout.match(DUPLICATE_LINE)?.[1] ?? null };
   }
   if (exit.code === 1) return { ok: false, status: 503, error: 'file d’attente occupée ou CLI en échec, réessayer' };
@@ -176,8 +207,8 @@ export function launchByCli(request: LaunchRequest, options: LauncherOptions = {
   const nodePath = options.nodePath ?? process.execPath;
   const timeoutMs = options.timeoutMs ?? LAUNCH_TIMEOUT_MS;
   const args = cliArgs(request, options.cliPath ?? CLI_PATH);
-  const command = request.command === 'continue' ? 'continue' : 'run';
-  const stdin = request.command === 'continue' ? request.prompt : undefined;
+  const command = request.command === 'continue' || request.command === 'authorize' ? request.command : 'run';
+  const stdin = request.command === 'continue' ? request.prompt : request.command === 'authorize' ? request.note : undefined;
   return new Promise((resolve) => {
     let child: ChildProcess;
     try {

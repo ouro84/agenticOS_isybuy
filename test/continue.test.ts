@@ -317,7 +317,7 @@ describe('agenticos continue (CLI)', () => {
     assert.deepEqual(args, ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'test-model', '--resume', PARENT_SID, '--fork-session', '--allowedTools', 'Read', 'Grep']);
     assert.ok(!args.some((arg) => /permission|dangerously/i.test(arg)));
     const preamble = readFileSync(path.join(root, 'prompts', '_statut.md'), 'utf8').trimEnd();
-    assert.equal(readFileSync(path.join(cliScratch, 'stdin.txt'), 'utf8'), `${preamble}\n\n${prompt}`);
+    assert.equal(readFileSync(path.join(cliScratch, 'stdin.txt'), 'utf8'), `${preamble}\n\nOutils proposables : aucun\n\n${prompt}`);
     assert.equal(readFileSync(path.join(cliScratch, 'cwd.txt'), 'utf8').toLowerCase(), parent.action.cwd.toLowerCase());
     assert.equal(readFileSync(path.join(cliScratch, 'config.txt'), 'utf8'), config);
 

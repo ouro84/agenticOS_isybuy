@@ -7,6 +7,7 @@ import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { LineCounter, isMap, isScalar, isSeq, parseDocument } from 'yaml';
 import type { Pair, YAMLMap } from 'yaml';
+import { isProposableToolName } from '../runs/proposals.ts';
 import { TECHNICAL_STATES, VERDICTS } from '../runs/status.ts';
 import { DEFAULT_TIMEOUT_MS, parseDuration } from './duration.ts';
 import {
@@ -15,6 +16,7 @@ import {
   ID_PATTERN,
   LEGACY_JOURNAL_FORMATS,
   MAX_PARAM_PATTERN_LENGTH,
+  MAX_PROPOSABLE_TOOLS,
   MAX_SCHEDULE_LENGTH,
   PARAM_NAME_PATTERN,
   PARAM_TYPES,
@@ -69,7 +71,7 @@ const COMMON_KEYS = [
   'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'state_of',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
-  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs'],
+  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools'],
   script: ['command', 'args'],
   'cloud-trigger': ['trigger_id'],
 };
@@ -622,9 +624,25 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
       }
     }
     const addDirs = readAddDirs(node('add_dirs'), dir, params, fail);
+    // proposable_tools : noms MCP complets que l'agent pourra proposer (ADR-0015) ; même grammaire que le bloc de CR.
+    const proposableTools = list('proposable_tools');
+    const proposableNode = node('proposable_tools');
+    if (proposableTools.length > MAX_PROPOSABLE_TOOLS) {
+      fail('proposable_tools', `${proposableTools.length} entrées, ${MAX_PROPOSABLE_TOOLS} au plus`, proposableNode);
+    }
+    const seenTools = new Set<string>();
+    for (const tool of proposableTools) {
+      if (!isProposableToolName(tool)) {
+        fail('proposable_tools', `outil « ${tool.slice(0, 80)} » invalide : nom MCP complet attendu (mcp__serveur__outil), sans joker ni parenthèse`, proposableNode);
+      } else if (seenTools.has(tool)) {
+        fail('proposable_tools', `outil « ${tool} » en double`, proposableNode);
+      }
+      seenTools.add(tool);
+    }
     const extras = {
       ...(skillArgs !== undefined && { skillArgs }),
       ...(addDirs.length > 0 && { addDirs }),
+      ...(proposableTools.length > 0 && { proposableTools }),
     };
     if (sources.length !== 1) {
       fail('prompt', 'déclarer exactement un de prompt, prompt_file, skill ou skill_file');

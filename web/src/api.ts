@@ -33,6 +33,10 @@ export interface RunSummary {
   replayOf?: string | null;
   /** Nombre de suites de ce run. */
   childrenCount?: number;
+  /** Propositions d'un CR A_VALIDER (ADR-0015) ; 0 sinon. Absent d'un ancien serveur. */
+  proposalsCount?: number;
+  /** « Décidé » : refus ou suite autorisée ; null sinon. Absent d'un ancien serveur. */
+  decision?: RunDecision | null;
   readAt: string | null;
   hasTranscript: boolean;
   outputsCount: number;
@@ -43,6 +47,60 @@ export interface RunSummary {
   /** Arrêt demandé (stop.request) sur un run non final ; toujours null pour un run final. */
   stopRequestedAt: string | null;
 }
+
+/**
+ * État « décidé » d'un run A_VALIDER, forme unique : refus (marque réversible du parent) ou autorisation (fait porté
+ * par la suite `runId`, dont `allowed` et `refused` sont les numéros de proposition et `tools` les outils accordés).
+ */
+export type RunDecision =
+  | { outcome: 'refused'; at: string }
+  | { outcome: 'authorized'; at: string; runId: string; allowed: number[]; refused: number[]; tools: string[] };
+
+/**
+ * Une proposition du CR. `target` et `preview` sont des données NON FIABLES venues de l'agent : texte brut, jamais
+ * interprétées (ni Markdown, ni HTML, ni lien). `tool` est le nom MCP complet, à afficher en entier.
+ */
+export interface Proposal {
+  /** Numéro (à partir de 1) : c'est lui, jamais le nom d'outil, qui part dans `authorizeRun`. */
+  n: number;
+  tool: string;
+  target: string;
+  preview: string;
+  previewTruncated: boolean;
+  /** Raison d'invalidité de la proposition elle-même ; null si elle est bien formée. */
+  issue: string | null;
+  /** Case à cocher possible : sans issue, et outil déclaré proposable par l'action ET par le run. */
+  grantable: boolean;
+  /** Pourquoi il n'y a pas de case (français) ; null si accordable. */
+  blockedReason: string | null;
+  /** L'agent a tenté cet outil pendant le run et les permissions l'ont refusé. */
+  attempted: boolean;
+}
+
+export interface Proposals {
+  items: Proposal[];
+  /** Le bloc `propositions` du CR n'a pas pu être analysé : rien n'est autorisable. */
+  error: string | null;
+  /** Empreinte des items affichés : à renvoyer telle quelle dans `authorizeRun` (refus si le run a changé depuis). */
+  fingerprint: string;
+}
+
+/** Ce qu'une suite autorisée a accordé (écrit par le CLI dans son meta.json). */
+export interface RunAuthorization {
+  allowed: number[];
+  refused: number[];
+  tools: string[];
+  at: string;
+}
+
+/** Appel réellement fait par une suite autorisée avec un outil accordé ; `target` : résumé court et masqué, texte brut. */
+export interface GrantedCall {
+  tool: string;
+  target: string;
+}
+
+/** Autoriser possible (`ok`), ou refus avec un code stable et une raison en français. */
+export type Authorizable = { ok: true } | { ok: false; code: string; reason: string };
 
 export interface RunOutput {
   n: number;
@@ -71,6 +129,18 @@ export interface RunDetail extends RunSummary {
   replayOfRef?: ChainRef | null;
   /** Calculé pour un run final de runner claude seulement ; null sinon. */
   continuable?: Continuable | null;
+  /**
+   * Même périmètre que `continuable` (null sinon), plus : A_VALIDER, au moins une proposition accordable, pas refusé, pas
+   * déjà autorisé (sauf suites toutes finies en ECHEC, TIMEOUT ou ARRETE : ré-autoriser, avec l'avertissement « a pu
+   * écrire en partie »). Codes : not-final, not-claude, no-session, …, not-a-valider, no-grantable, refused, already-authorized.
+   */
+  authorizable?: Authorizable | null;
+  /** Propositions du CR d'un run A_VALIDER ; null sinon (ou run antérieur à M3). Le bloc brut est retiré de `report.body`. */
+  proposals?: Proposals | null;
+  /** Suite autorisée : ce qu'Arnaud a accordé ; null hors suite autorisée. */
+  authorization?: RunAuthorization | null;
+  /** Suite autorisée : appels réellement faits avec les outils accordés, lus dans le transcript (50 au plus) ; null hors suite autorisée. */
+  grantedCalls?: GrantedCall[] | null;
   meta: Record<string, unknown> | null;
   marks: { readAt: string | null };
   report: { frontmatter: Record<string, unknown>; body: string } | null;
@@ -129,15 +199,21 @@ export class ApiError extends Error {
   readonly runId: string | null;
   /** Statut réel du run quand le serveur le donne (409 d'un arrêt : « run déjà terminé »). */
   readonly runStatus: string | null;
-  /** Raison d'un refus de Continuer (409) : la précondition non remplie, en français. */
+  /** Raison d'un refus de Continuer ou d'Autoriser (409) : la précondition non remplie, en français. */
   readonly reason: string | null;
-  constructor(status: number, message: string, runId: string | null = null, runStatus: string | null = null, reason: string | null = null) {
+  /** Code stable d'un refus 409 (`authorizable.code`, ou `cli-refused` quand c'est le CLI qui refuse) ; null sinon. */
+  readonly code: string | null;
+  constructor(
+    status: number, message: string, runId: string | null = null, runStatus: string | null = null, reason: string | null = null,
+    code: string | null = null,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.runId = runId;
     this.runStatus = runStatus;
     this.reason = reason;
+    this.code = code;
   }
 }
 
@@ -151,6 +227,7 @@ async function failure(res: Response): Promise<ApiError> {
   let runId: string | null = null;
   let runStatus: string | null = null;
   let reason: string | null = null;
+  let code: string | null = null;
   try {
     const body: unknown = await res.json();
     if (body && typeof body === 'object') {
@@ -158,11 +235,12 @@ async function failure(res: Response): Promise<ApiError> {
       if ('runId' in body && typeof body.runId === 'string') runId = body.runId;
       if ('status' in body && typeof body.status === 'string') runStatus = body.status;
       if ('reason' in body && typeof body.reason === 'string') reason = body.reason;
+      if ('code' in body && typeof body.code === 'string') code = body.code;
     }
   } catch {
     // corps non JSON : on garde le code HTTP
   }
-  return new ApiError(res.status, message, runId, runStatus, reason);
+  return new ApiError(res.status, message, runId, runStatus, reason, code);
 }
 
 /** POST d'écriture (garde : `X-AgenticOS: 1`) qui rend `{ id }` sur 202 ; status 0 : serveur injoignable. */
@@ -192,6 +270,45 @@ export const replayRun = (id: string, signal?: AbortSignal): Promise<{ id: strin
 /** Continuer : reprend la session du run avec une nouvelle consigne. 409 : `reason` (précondition) ou `runId` (doublon). */
 export const continueRun = (id: string, prompt: string, signal?: AbortSignal): Promise<{ id: string }> =>
   postForId(`${runUrl(id)}/continue`, { prompt }, signal);
+
+/**
+ * Autoriser et continuer (ADR-0015) : `allow` = numéros des propositions retenues (1 à 20 entiers uniques de 1 à 99),
+ * `expect` = `proposals.fingerprint` du détail affiché, `note` = précision facultative (8 Ko au plus). 202 → `{ id }`
+ * de la suite. 409 : `reason` + `code` (précondition ; `proposals-changed` si le run a changé depuis l'affichage, à
+ * recharger ; refus du CLI) ou `runId` (une suite existe déjà) ; 400 corps invalide ; 413 note trop longue ; 429 et 503
+ * comme un lancement.
+ */
+export const authorizeRun = (id: string, allow: number[], expect: string, note?: string, signal?: AbortSignal): Promise<{ id: string }> =>
+  postForId(`${runUrl(id)}/authorize`, note === undefined || note === '' ? { allow, expect } : { allow, expect, note }, signal);
+
+/** Réponse de POST/DELETE /api/runs/:id/decision : `decision` vaut `{ outcome: 'refused', at }`, ou null après annulation. */
+export interface DecisionAck {
+  id: string;
+  decision: { outcome: 'refused'; at: string } | null;
+}
+
+async function writeDecision(method: 'POST' | 'DELETE', id: string, signal?: AbortSignal): Promise<DecisionAck> {
+  let res: Response;
+  try {
+    res = await fetch(`${runUrl(id)}/decision`, {
+      method,
+      signal,
+      headers: { Accept: 'application/json', 'X-AgenticOS': '1', ...(method === 'POST' && { 'Content-Type': 'application/json' }) },
+      ...(method === 'POST' && { body: JSON.stringify({ outcome: 'refused' }) }),
+    });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    throw new ApiError(0, 'Le serveur AgenticOS ne répond pas. Vérifie que « agenticos serve » tourne.');
+  }
+  if (!res.ok) throw await failure(res);
+  return (await res.json()) as DecisionAck;
+}
+
+/** Tout refuser : pose le refus sur un run A_VALIDER avec propositions. 409 : `reason` + `code` (non décidable, déjà autorisé). */
+export const refuseRun = (id: string, signal?: AbortSignal): Promise<DecisionAck> => writeDecision('POST', id, signal);
+
+/** Annuler le refus : le run revient dans la boîte CR s'il y est attendu. */
+export const cancelRefusal = (id: string, signal?: AbortSignal): Promise<DecisionAck> => writeDecision('DELETE', id, signal);
 
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
@@ -304,6 +421,8 @@ export interface ActionSummary {
   stateOf: string | null;
   /** Action claude en mode skill : nom du skill lancé ; null ou absent sinon. */
   skill?: string | null;
+  /** Outils MCP que l'action peut proposer en fin de run (ADR-0015) ; vide si aucun. */
+  proposableTools?: string[];
   /** `pattern` : motif que la valeur entière doit respecter (source d'expression régulière), vérifié par le serveur. */
   params: { name: string; type: string; required: boolean; default?: string; pattern?: string }[];
   stateRun: StateRun | null;

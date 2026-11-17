@@ -18,6 +18,7 @@
 // blocs thinking, blocs text d'un événement user (texte d'un skill chargé), champ tool_use_result, types inconnus.
 
 import { maskSecrets } from '../runs/secrets.ts';
+import { readNewLines } from './tail.ts';
 
 // Réexport : le masquage vit dans src/runs/secrets.ts (partagé avec le worker, sans dépendance vers le serveur).
 export { maskSecrets };
@@ -285,4 +286,62 @@ export function projectLine(text: string, o: number, context: ProjectContext): {
   } catch {
     return { steps: [], skipped: true };
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Appels faits avec les outils accordés (suite « Autoriser et continuer », ADR-0015)
+
+export interface GrantedCall {
+  /** Nom complet de l'outil MCP, tel qu'accordé (comparable à `authorization.tools`). */
+  tool: string;
+  /** Résumé court de l'entrée de l'appel : première clé générique, masquée et tronquée comme une étape. */
+  target: string;
+}
+
+/** Lecture du transcript d'une suite : 8 Mo au plus, par fenêtres de 256 Ko ; 50 appels rendus au plus. */
+const GRANTED_MAX_BYTES = 8 * 1024 * 1024;
+const GRANTED_WINDOW_BYTES = 256 * 1024;
+export const MAX_GRANTED_CALLS = 50;
+
+/**
+ * Appels `tool_use` faits avec l'un des outils accordés, dans l'ordre du transcript. Un appel que les permissions ont
+ * refusé (`system/permission_denied` du même `tool_use_id`) n'est pas un appel fait. Transcript absent ou illisible :
+ * liste vide, jamais d'exception. Les entrées d'outil restent côté serveur : seul le résumé masqué sort.
+ */
+export function grantedCalls(file: string, tools: readonly string[], cwd: string | null): GrantedCall[] {
+  const granted = new Set(tools);
+  if (granted.size === 0) return [];
+  const calls: Array<GrantedCall & { id: string | undefined }> = [];
+  const denied = new Set<string>();
+  let offset = 0;
+  let consumed = 0;
+  while (consumed < GRANTED_MAX_BYTES) {
+    const result = readNewLines(file, offset, GRANTED_WINDOW_BYTES);
+    if (result.error) break;
+    consumed += Math.max(0, result.offset - offset);
+    for (const line of result.lines) {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(line.text);
+      } catch {
+        continue;
+      }
+      if (!isObject(raw) || raw.stream !== 'claude' || !isObject(raw.event)) continue;
+      const event = raw.event;
+      if (event.type === 'system' && event.subtype === 'permission_denied') {
+        const id = str(event.tool_use_id);
+        if (id) denied.add(id);
+      } else if (event.type === 'assistant') {
+        for (const block of blocksOf(event.message)) {
+          if (!isObject(block) || block.type !== 'tool_use') continue;
+          const name = str(block.name);
+          if (name === undefined || !granted.has(name)) continue;
+          calls.push({ tool: name, target: summarizeInput(block.input, cwd), id: str(block.id) });
+        }
+      }
+    }
+    offset = result.offset;
+    if (!result.more) break;
+  }
+  return calls.filter((call) => call.id === undefined || !denied.has(call.id)).slice(0, MAX_GRANTED_CALLS).map(({ tool, target }) => ({ tool, target }));
 }

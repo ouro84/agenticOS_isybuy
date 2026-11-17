@@ -27,6 +27,14 @@ export interface MarksStoreOptions {
 
 export type MarkResult = { ok: true; readAt: string | null } | { ok: false; error: string };
 
+/** Refus d'un run A_VALIDER (ADR-0015) : marque réversible du parent ; l'autorisation, elle, est un fait porté par la suite. */
+export interface RefusedDecision {
+  outcome: 'refused';
+  at: string;
+}
+
+export type DecideResult = { ok: true; decision: RefusedDecision | null } | { ok: false; error: string };
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -166,6 +174,39 @@ export class MarksStore {
     this.clearError(`marks:${id}`);
     this.index.setMarks(id, next);
     return { ok: true, readAt: next.readAt };
+  }
+
+  /**
+   * POST (refused = true) ou DELETE (refused = false) sur la décision d'un run A_VALIDER : écrit `decision` dans
+   * marks.json du parent en gardant ses autres champs. Idempotent : un refus déjà posé (ou déjà absent) n'écrit rien.
+   * Les préconditions (décidable, pas déjà autorisé) sont jugées par l'appelant, dans le même tour de boucle.
+   */
+  decide(id: string, refused: boolean): DecideResult {
+    let current: RunMarks | null;
+    try {
+      current = loadMarks(id);
+    } catch (error) {
+      this.setError(`marks:${id}`, `marks.json illisible : ${messageOf(error)}`);
+      return { ok: false, error: `marks.json illisible : ${messageOf(error)}` };
+    }
+    const existing = isRecord(current?.decision) && current.decision.outcome === 'refused' && isIso(current.decision.at)
+      ? { outcome: 'refused' as const, at: current.decision.at }
+      : null;
+    if (refused ? existing !== null : current?.decision === undefined || current.decision === null) {
+      this.index.setMarks(id, current ?? { readAt: null });
+      return { ok: true, decision: existing };
+    }
+    const decision: RefusedDecision | null = refused ? { outcome: 'refused', at: new Date(this.now()).toISOString() } : null;
+    const next: RunMarks = { ...(current ?? { readAt: null }), decision };
+    try {
+      writeMarks(id, next);
+    } catch (error) {
+      this.setError(`marks:${id}`, `écriture de marks.json impossible : ${messageOf(error)}`);
+      return { ok: false, error: `écriture de la décision impossible : ${messageOf(error)}` };
+    }
+    this.clearError(`marks:${id}`);
+    this.index.setMarks(id, next);
+    return { ok: true, decision };
   }
 
   // --- fichiers d'état ---

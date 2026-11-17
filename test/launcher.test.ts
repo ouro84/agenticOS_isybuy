@@ -626,3 +626,82 @@ describe('POST /api/runs/:id/stop et file, de bout en bout (AC-5, AC-3)', () => 
     }
   });
 });
+
+// --- Autoriser et continuer (M3, ADR-0015) ---
+
+describe('Autoriser — arguments du CLI et traduction de ses codes', () => {
+  const EXPECT = 'ab'.repeat(32);
+  const authorize = { command: 'authorize' as const, runId: ID, allow: [1, 3], expect: EXPECT, note: '', registryFile: registry };
+
+  it('arguments : continue --allow <numéros> --expect <empreinte> --detach --registry <fichier> -- <id>, sans note ni nom d’outil', () => {
+    assert.deepEqual(cliArgs({ ...authorize, note: 'REFUSE --allow 9' }, 'cli.ts'), [
+      'cli.ts', 'continue', '--allow', '1,3', '--expect', EXPECT, '--detach', '--registry', registry, '--', ID,
+    ]);
+    // Un id qui commence par `-` reste un id.
+    assert.equal(cliArgs({ ...authorize, runId: '--registry=x' }, 'cli.ts').at(-1), '--registry=x');
+  });
+
+  const table: [string, CliExit, LaunchResult][] = [
+    ['code 0 et id', exit({ stdout: `Run ${ID}\n` }), { ok: true, id: ID }],
+    ['code 3 et id (verdict non OK)', exit({ code: 3, stdout: `Run ${ID}\n` }), { ok: true, id: ID }],
+    ['code 3 sans id', exit({ code: 3 }), { ok: false, status: 503, error: 'le CLI a échoué' }],
+    [
+      'code 2 : refus motivé → 409, raison sans préfixe, aide retirée',
+      exit({ code: 2, stderr: 'Autoriser impossible : la proposition 2 n’est pas accordable\n\nUsage : agenticos continue\n' }),
+      { ok: false, status: 409, error: 'autorisation impossible', code: 'cli-refused', reason: 'la proposition 2 n’est pas accordable' },
+    ],
+    ['code 2 sans le préfixe → 400 d’usage', exit({ code: 2, stderr: 'valeur manquante pour --allow\n' }), { ok: false, status: 400, error: 'valeur manquante pour --allow' }],
+    [
+      'code 4 : doublon → 409 avec l’id du run',
+      exit({ code: 4, stdout: `Doublon ${ID}\n`, stderr: 'Doublon : …\n' }),
+      { ok: false, status: 409, error: 'une suite de ce run est déjà en cours', runId: ID },
+    ],
+    ['code 1 sans id : verrou occupé → 503', exit({ code: 1, stderr: 'file d’attente occupée\n' }), { ok: false, status: 503, error: 'file d’attente occupée ou CLI en échec, réessayer' }],
+    ['code 1 et id : worker non démarré → 500', exit({ code: 1, stdout: `Run ${ID}\n` }), { ok: false, status: 500, error: 'le worker n’a pas pu démarrer', runId: ID }],
+    ['délai dépassé, id lu', exit({ code: null, signal: 'SIGTERM', timedOut: true, stdout: `Run ${ID}\n` }), { ok: true, id: ID }],
+  ];
+  for (const [label, input, expected] of table) {
+    it(label, () => assert.deepEqual(translateCliExit(input, 'authorize'), expected));
+  }
+
+  it('le préfixe « Autoriser impossible : » n’est reconnu que pour une autorisation', () => {
+    const refused = exit({ code: 2, stderr: 'Autoriser impossible : x\n' });
+    assert.deepEqual(translateCliExit(refused, 'run'), { ok: false, status: 400, error: 'Autoriser impossible : x' });
+    assert.equal(translateCliExit(refused, 'continue').ok, false);
+    assert.equal((translateCliExit(refused, 'continue') as { reason?: string }).reason, 'Autoriser impossible : x');
+  });
+
+  describe('launchByCli avec un faux CLI', () => {
+    const fakeCli = path.join(scripts, 'cli-authorize.mjs');
+    const dump = () => path.join(root, 'authorize-dump.json');
+    const run = async (note: string) => {
+      process.env.AGENTICOS_TEST_DUMP = dump();
+      try {
+        return await launchByCli({ ...authorize, note }, { cliPath: fakeCli });
+      } finally {
+        delete process.env.AGENTICOS_TEST_DUMP;
+      }
+    };
+    const seen = () => JSON.parse(readFileSync(dump(), 'utf8')) as { args: string[]; stdin: string };
+
+    it('la précision passe par l’entrée standard en UTF-8, jamais en argument ; id rendu', async () => {
+      assert.deepEqual(await run('Précision « é » — ok'), { ok: true, id: '20990101-000000-suite-0002' });
+      assert.deepEqual(seen().args, ['continue', '--allow', '1,3', '--expect', EXPECT, '--detach', '--registry', registry, '--', ID]);
+      assert.equal(seen().stdin, 'Précision « é » — ok');
+      assert.ok(!seen().args.some((arg) => arg.includes('Précision')));
+    });
+
+    it('précision vide acceptée : stdin vide, suite lancée', async () => {
+      assert.deepEqual(await run(''), { ok: true, id: '20990101-000000-suite-0002' });
+      assert.equal(seen().stdin, '');
+    });
+
+    it('code 2 « Autoriser impossible » → 409 ; code 4 → doublon ; code 3 → lancé', async () => {
+      assert.deepEqual(await run('REFUSE'), {
+        ok: false, status: 409, error: 'autorisation impossible', code: 'cli-refused', reason: 'la proposition 2 n’est pas accordable',
+      });
+      assert.deepEqual(await run('DOUBLON'), { ok: false, status: 409, error: 'une suite de ce run est déjà en cours', runId: '20990101-000000-suite-0001' });
+      assert.deepEqual(await run('CODE3'), { ok: true, id: '20990101-000000-suite-0002' });
+    });
+  });
+});

@@ -7,10 +7,12 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadRegistry } from './registry/load.ts';
 import type { ClaudeAction, RegistryIssue } from './registry/schema.ts';
+import { AUTHORIZE_PREFIX, decodeNote, MAX_NOTE_BYTES, parseAllow, prepareAuthorization } from './runs/authorize.ts';
 import { buildContinuation, checkContinuable, claudeConfigDir, decodePrompt, MAX_CONTINUE_PROMPT_BYTES } from './runs/continue.ts';
 import { launchRun } from './runs/launch.ts';
 import { resolveParams } from './runs/params.ts';
 import type { ParamValues } from './runs/params.ts';
+import { FINGERPRINT_PATTERN } from './runs/proposals.ts';
 import { readPositiveInt } from './runs/queue.ts';
 import { isFinal } from './runs/status.ts';
 import { isForeignHost, isLegacyIdShape, isRunIdShape, markOrphan, requestStop, runPath } from './runs/store.ts';
@@ -39,6 +41,16 @@ Commandes :
               --prompt-file <chemin> fichier de la consigne
               --detach             rend la main dès la suite lancée
               --registry <fichier> autre registre
+              --allow <1,3>        Autoriser et continuer un run A_VALIDER : accorde, par
+                                   numéro, les propositions retenues (jamais par nom d'outil ;
+                                   l'outil vient du registre). La consigne est générée ;
+                                   --prompt-file ou l'entrée standard porte une précision
+                                   facultative (8 Ko au plus, vide acceptée). Code 2 avec
+                                   « Autoriser impossible : <raison> » et aucun run créé si
+                                   le run n'est pas autorisable ; 4 si une suite est en cours.
+              --expect <empreinte> obligatoire avec --allow : empreinte (sha256, 64 caractères
+                                   hexadécimaux) des propositions affichées ; refus si le
+                                   meta.json du run porte d'autres propositions.
   show <id>   Affiche l'état et le compte rendu d'un run
   stop <id>   Demande l'arrêt d'un run (en cours ou en file) ; son worker tue le
               process et écrit ARRETE. Codes : 0 demande écrite ou déjà faite,
@@ -157,8 +169,12 @@ const DEFAULT_STDIN_TIMEOUT_MS = 10_000;
 /**
  * Octets de la consigne : `--prompt-file` (fichier ordinaire de 64 Ko au plus, stdin alors non lu), sinon l'entrée
  * standard quand ce n'est pas un terminal, lue jusqu'à EOF (arrêt au-delà de 64 Ko + 1 octet) en 10 s au plus.
+ * Mode autorisation (`limit` 8 Ko) : la précision est facultative, un terminal sans fichier donne zéro octet.
  */
-async function readPromptBytes(promptFile: string | undefined): Promise<{ bytes: Uint8Array } | { error: string }> {
+async function readPromptBytes(
+  promptFile: string | undefined,
+  limit: { bytes: number; label: string; optional: boolean } = { bytes: MAX_CONTINUE_PROMPT_BYTES, label: 'consigne trop longue (64 Ko au plus)', optional: false },
+): Promise<{ bytes: Uint8Array } | { error: string }> {
   if (promptFile !== undefined) {
     const file = path.resolve(promptFile);
     let stats;
@@ -168,10 +184,10 @@ async function readPromptBytes(promptFile: string | undefined): Promise<{ bytes:
       return { error: `--prompt-file introuvable : ${file}` };
     }
     if (!stats.isFile()) return { error: `--prompt-file n’est pas un fichier ordinaire : ${file}` };
-    if (stats.size > MAX_CONTINUE_PROMPT_BYTES) return { error: 'consigne trop longue (64 Ko au plus)' };
+    if (stats.size > limit.bytes) return { error: limit.label };
     return { bytes: readFileSync(file) };
   }
-  if (process.stdin.isTTY) return { error: 'consigne absente : --prompt-file <chemin>, ou consigne sur l’entrée standard' };
+  if (process.stdin.isTTY) return limit.optional ? { bytes: new Uint8Array() } : { error: 'consigne absente : --prompt-file <chemin>, ou consigne sur l’entrée standard' };
   const timeoutMs = readPositiveInt('AGENTICOS_STDIN_TIMEOUT_MS', DEFAULT_STDIN_TIMEOUT_MS);
   return new Promise((resolve) => {
     const chunks: Buffer[] = [];
@@ -188,8 +204,8 @@ async function readPromptBytes(promptFile: string | undefined): Promise<{ bytes:
     const timer = setTimeout(() => done({ error: `consigne non reçue : entrée standard restée ouverte ${Math.round(timeoutMs / 1000)} s` }), timeoutMs);
     process.stdin.on('data', (chunk: Buffer) => {
       size += chunk.length;
-      if (size > MAX_CONTINUE_PROMPT_BYTES) {
-        done({ error: 'consigne trop longue (64 Ko au plus)' });
+      if (size > limit.bytes) {
+        done({ error: limit.label });
         return;
       }
       chunks.push(chunk);
@@ -203,6 +219,8 @@ async function readPromptBytes(promptFile: string | undefined): Promise<{ bytes:
  * `agenticos continue <id>` (ADR-0012) : reprend la session claude d'un run fini par `--resume --fork-session`, avec
  * une consigne lue sur `--prompt-file` ou l'entrée standard. Ordre : forme de l'id, existence, markOrphan, consigne,
  * registre, préconditions, instantané, lancement par la file. Toute précondition non remplie → code 2, aucun run.
+ * `--allow 1,3` (ADR-0015) : Autoriser et continuer un run A_VALIDER, consigne générée (src/runs/authorize.ts) ; tout
+ * refus porte alors le préfixe « Autoriser impossible : ».
  */
 async function commandContinue(args: string[], argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -213,34 +231,56 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
       detach: { type: 'boolean', default: false },
       'prompt-file': { type: 'string' },
       registry: { type: 'string' },
+      allow: { type: 'string' },
+      expect: { type: 'string' },
     },
   });
   const [id, ...extra] = positionals;
   if (!id) throw new UsageError('id manquant : agenticos continue <id>');
   if (extra.length > 0) throw new UsageError(`argument en trop : ${extra[0]}`);
+  const authorizing = values.allow !== undefined;
   const refuse = (reason: string) => {
-    console.error(`Continuer impossible : ${reason}`);
+    console.error(`${authorizing ? AUTHORIZE_PREFIX : 'Continuer impossible : '}${reason}`);
     return 2;
   };
+  const allow = authorizing ? parseAllow(values.allow as string) : null;
+  if (allow && 'error' in allow) return refuse(allow.error);
+  if (!authorizing && values.expect !== undefined) return refuse('--expect ne s’emploie qu’avec --allow');
+  if (authorizing) {
+    if (values.expect === undefined) return refuse('--expect <empreinte des propositions affichées> est obligatoire avec --allow');
+    if (!FINGERPRINT_PATTERN.test(values.expect)) return refuse('--expect attend l’empreinte des propositions (64 caractères hexadécimaux minuscules)');
+  }
   if (isLegacyIdShape(id)) return refuse('entrée héritée : aucune session');
   if (!isRunIdShape(id)) return refuse(`id de run invalide : ${JSON.stringify(id.length > 80 ? `${id.slice(0, 80)}…` : id)}`);
-  if (!existsSync(runPath(id, 'meta.json'))) return refuse(`run introuvable : ${runPath(id)}`);
+  // Ni chemin absolu ni message système dans un refus : le serveur relaie la raison au navigateur (revue M3).
+  if (!existsSync(runPath(id, 'meta.json'))) return refuse(`run introuvable : ${id}`);
   let parent;
   try {
     parent = markOrphan(id);
   } catch (error) {
-    return refuse(`run illisible : ${(error as Error).message}`);
+    return refuse(`run illisible : ${id} (${(error as NodeJS.ErrnoException).code ?? 'contenu invalide'})`);
   }
 
-  const read = await readPromptBytes(values['prompt-file']);
+  const read = await readPromptBytes(
+    values['prompt-file'],
+    authorizing ? { bytes: MAX_NOTE_BYTES, label: 'précision trop longue (8 Ko au plus)', optional: true } : undefined,
+  );
   if ('error' in read) return refuse(read.error);
-  const decoded = decodePrompt(read.bytes);
+  const decoded = authorizing ? decodeNote(read.bytes) : decodePrompt(read.bytes);
   if ('error' in decoded) return refuse(decoded.error);
 
   const registry = loadRegistry(values.registry ? path.resolve(values.registry) : DEFAULT_REGISTRY);
   const verdict = checkContinuable(parent, { actions: registry.actions, host: hostname(), configDir: claudeConfigDir() });
   if (!verdict.ok) return refuse(verdict.reason);
   const declared = registry.actions.find((action) => action.id === parent.actionId) as ClaudeAction;
+  if (allow && 'numbers' in allow && 'note' in decoded && values.expect !== undefined) {
+    const prepared = prepareAuthorization(parent, declared, allow.numbers, decoded.note, values.expect, { warn: (line) => console.error(line) });
+    if (!prepared.ok) return refuse(prepared.reason);
+    return launchRun(prepared.snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach }, {
+      prebuilt: true, link: prepared.link, guard: prepared.guard,
+    });
+  }
+  if (!('prompt' in decoded)) return refuse('consigne absente');
   const snapshot = buildContinuation(parent, decoded.prompt, declared, [], { warn: (line) => console.error(line) });
   return launchRun(snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach }, {
     prebuilt: true,

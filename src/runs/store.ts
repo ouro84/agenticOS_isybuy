@@ -10,6 +10,7 @@ import path from 'node:path';
 import { ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { ParamValues } from './params.ts';
+import type { Proposal } from './proposals.ts';
 import { LIVENESS_MARGIN_MS, queueMaxWaitMs } from './queue.ts';
 import { appendixSections, formatDuration, renderReport } from './report.ts';
 import { TECHNICAL_STATES, VERDICTS, isFinal } from './status.ts';
@@ -35,6 +36,14 @@ export interface RunInvocation {
   argv: string[];
   cwd: string;
   detached: boolean;
+}
+
+/** Autorisation portée par une suite « Autoriser et continuer » (ADR-0015) : numéros accordés et refusés, outils accordés. */
+export interface RunAuthorization {
+  allowed: number[];
+  refused: number[];
+  tools: string[];
+  at: string;
 }
 
 export interface RunMeta {
@@ -81,6 +90,12 @@ export interface RunMeta {
   permissionDenials: unknown[] | null;
   /** Fichiers produits pendant le run, d'après les globs outputs de l'action (R14). */
   outputs: string[] | null;
+  /** Propositions du bloc `propositions` d'un CR A_VALIDER (ADR-0015), écrites par le worker ; null sinon et avant M3. */
+  proposals?: Proposal[] | null;
+  /** Raison pour laquelle un CR A_VALIDER n'a pas de propositions exploitables ; null sinon. */
+  proposalsError?: string | null;
+  /** Suite autorisée : ce que l'utilisateur a accordé, écrit par createRun seul ; null hors suite autorisée et avant M3. */
+  authorization?: RunAuthorization | null;
 }
 
 export function runsDir(): string {
@@ -166,6 +181,8 @@ export interface RunLink {
   replayOf?: string | null;
   parentRunId?: string | null;
   rootRunId?: string | null;
+  /** Suite autorisée (lot D) : copiée telle quelle dans meta.json. */
+  authorization?: RunAuthorization | null;
 }
 
 /**
@@ -195,6 +212,7 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       parentRunId: link.parentRunId ?? null, rootRunId: link.rootRunId ?? null, resumeSessionId: resume,
       replayOf: link.replayOf ?? null,
       permissionDenials: null, outputs: null,
+      proposals: null, proposalsError: null, authorization: link.authorization ?? null,
     };
     writeJsonAtomic(runPath(id, 'meta.json'), meta);
     // Présent même si le run n'écrit rien : un run a toujours ses trois fichiers (R12).
@@ -214,6 +232,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+/** Proposition de forme valide (champs du type `Proposal`) : la lecture d'un meta.json synchronisé reste défensive. */
+function isProposal(value: unknown): value is Proposal {
+  return isRecord(value) && typeof value.n === 'number' && Number.isInteger(value.n) && typeof value.tool === 'string'
+    && typeof value.target === 'string' && typeof value.preview === 'string' && typeof value.previewTruncated === 'boolean'
+    && (value.issue === null || typeof value.issue === 'string');
+}
+
+const numberList = (value: unknown): value is number[] => Array.isArray(value) && value.every((item) => typeof item === 'number' && Number.isInteger(item));
+const stringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+function readAuthorization(value: unknown): RunAuthorization | null {
+  if (!isRecord(value) || !numberList(value.allowed) || !numberList(value.refused) || !stringList(value.tools) || typeof value.at !== 'string') return null;
+  return { allowed: value.allowed, refused: value.refused, tools: value.tools, at: value.at };
+}
+
 const finite = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
 /** Complète un meta.json lu tel quel : champs absents à null (ou valeur neutre), champs inconnus non repris. */
@@ -255,6 +288,9 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     replayOf: text(raw.replayOf),
     permissionDenials: Array.isArray(raw.permissionDenials) ? raw.permissionDenials : null,
     outputs: Array.isArray(raw.outputs) ? raw.outputs.filter((item): item is string => typeof item === 'string') : null,
+    proposals: Array.isArray(raw.proposals) && raw.proposals.every(isProposal) ? raw.proposals : null,
+    proposalsError: text(raw.proposalsError),
+    authorization: readAuthorization(raw.authorization),
   };
 }
 
@@ -312,7 +348,7 @@ export function finishRun(
   id: string,
   result: { status: RunStatus; cause: string | null; exitCode?: number | null },
   body: string,
-  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'sessionId' | 'permissionDenials' | 'outputs'>> = {},
+  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'sessionId' | 'permissionDenials' | 'outputs' | 'proposals' | 'proposalsError'>> = {},
   options: { runnerLaunched?: boolean } = {},
 ): RunMeta {
   const current = { ...completeMeta(readMeta(id)), ...extra };

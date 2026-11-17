@@ -1,0 +1,574 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
+import { ApiError, authorizeRun, cancelRefusal, refuseRun } from '../api.ts';
+import type { ChainRef, Proposal, RunDetail } from '../api.ts';
+import { formatDate } from '../format.ts';
+import { navigate, requestTitleFocus, runPath } from '../routes.ts';
+import { numbersLabel, plural } from '../text.ts';
+import { Spinner } from './Icons.tsx';
+import { Link } from './Link.tsx';
+import { StatusBadge } from './StatusBadge.tsx';
+
+/** Précision facultative : 8 Ko UTF-8 au plus, comme la route (ADR-0015). */
+const MAX_NOTE_BYTES = 8 * 1024;
+/** Le compteur n'apparaît qu'à l'approche de la limite. */
+const NOTE_COUNTER_FROM = 6 * 1024;
+/** Confirmation en deux temps de « Tout refuser » : même délai que l'arrêt (`--stop-confirm`). */
+const CONFIRM_MS = 4000;
+
+/** Outils à accorder pour une sélection : ceux des propositions retenues, dédoublonnés, dans l'ordre du compte rendu. */
+export function grantedTools(items: Proposal[], chosen: ReadonlySet<number>): string[] {
+  const tools: string[] = [];
+  for (const item of items) {
+    if (item.grantable && chosen.has(item.n) && !tools.includes(item.tool)) tools.push(item.tool);
+  }
+  return tools;
+}
+
+interface Failure {
+  message: string;
+  /** Suite déjà lancée (doublon) : lien vers elle. */
+  runId: string | null;
+}
+
+function sentence(text: string): string {
+  return text.replace(/[.\s]+$/u, '');
+}
+
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+/** Refus 409 « les propositions ont changé depuis leur affichage » (empreinte différente). */
+function isStale(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 409 && (/chang|stale|fingerprint|empreinte/iu.test(err.code ?? '') || /chang/iu.test(err.reason ?? ''));
+}
+
+function describe(err: unknown): Failure {
+  if (isStale(err)) return { message: 'Les propositions ont changé depuis leur affichage. Relis-les avant de recocher.', runId: null };
+  if (!(err instanceof ApiError)) return { message: err instanceof Error ? err.message : String(err), runId: null };
+  if (err.status === 409 && err.runId) return { message: 'Une suite autorisée de ce run existe déjà.', runId: err.runId };
+  if (err.status === 409 && err.reason) return { message: `Autoriser impossible : ${sentence(err.reason)}.`, runId: null };
+  if (err.status === 413) return { message: 'Précision trop longue : 8 Ko au plus.', runId: null };
+  if (err.status === 429) return { message: `Trop de runs en cours : ${sentence(err.message)}. Réessaie dans un instant.`, runId: null };
+  if (err.status === 503) return { message: `Lancement indisponible : ${sentence(err.message)}. Réessaie dans un instant.`, runId: null };
+  return { message: err.message, runId: null };
+}
+
+/** Aperçu d'une proposition : texte brut, replié à 8 lignes, « Tout afficher » seulement s'il y a quelque chose à déplier. */
+function Preview({ text, truncated }: { text: string; truncated: boolean }) {
+  const ref = useRef<HTMLPreElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const id = useId();
+
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node || expanded) return;
+    const measure = (): void => setOverflowing(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [text, expanded]);
+
+  return (
+    <div className="proposals__preview">
+      {text === '' ? (
+        <p className="proposals__nopreview">Aucun aperçu fourni par l’agent.</p>
+      ) : (
+        <pre ref={ref} id={id} className="proposals__previewtext" data-expanded={expanded}>
+          {text}
+        </pre>
+      )}
+      {truncated ? <p className="proposals__truncated">Aperçu tronqué par l’analyse du compte rendu.</p> : null}
+      {overflowing || expanded ? (
+        <button type="button" className="proposals__more" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Replier' : 'Tout afficher'}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+interface CardProps {
+  item: Proposal;
+  /** null : lecture seule, aucune case. */
+  checked: boolean | null;
+  disabled: boolean;
+  onToggle: (n: number) => void;
+}
+
+function Card({ item, checked, disabled, onToggle }: CardProps) {
+  const uid = useId();
+  const titleId = `${uid}-title`;
+  const toolId = `${uid}-tool`;
+  const blocked = item.blockedReason ?? item.issue;
+  const selectable = checked !== null && item.grantable;
+  const head = (
+    <>
+      <span className="proposals__num num">n° {item.n}</span>
+      <span className="proposals__head">
+        <span className="proposals__target" id={titleId}>
+          {item.target === '' ? '(cible absente)' : item.target}
+        </span>
+        <span className="proposals__tool mono" id={toolId}>
+          {item.tool === '' ? '(outil absent)' : item.tool}
+        </span>
+      </span>
+      {item.attempted ? <span className="proposals__pill proposals__pill--attempt">tentée et refusée pendant le run</span> : null}
+    </>
+  );
+
+  return (
+    <li className="proposals__card" data-checked={selectable && checked === true} data-blocked={!item.grantable}>
+      {selectable ? (
+        <label className="proposals__label">
+          <input
+            type="checkbox"
+            className="proposals__check"
+            checked={checked === true}
+            disabled={disabled}
+            aria-labelledby={`${titleId} ${toolId}`}
+            onChange={() => onToggle(item.n)}
+          />
+          <span className="proposals__body">{head}</span>
+        </label>
+      ) : (
+        <div className="proposals__label proposals__label--static">
+          <span className="proposals__nocheck" aria-hidden="true" />
+          <span className="proposals__body">{head}</span>
+        </div>
+      )}
+      <div className="proposals__under">
+        {!item.grantable && blocked ? <p className="proposals__blocked">Pas de case : {lowerFirst(sentence(blocked))}.</p> : null}
+        <Preview text={item.preview} truncated={item.previewTruncated} />
+      </div>
+    </li>
+  );
+}
+
+function ChainLink({ suite, runId }: { suite: ChainRef | undefined; runId: string }) {
+  return (
+    <span className="proposals__suite">
+      {suite ? <StatusBadge status={suite.status} /> : null}
+      <Link to={runPath(runId)} className="proposals__link">
+        Voir la suite
+      </Link>
+    </span>
+  );
+}
+
+function ToolList({ tools }: { tools: string[] }) {
+  if (tools.length === 0) return <span className="proposals__none">aucun outil</span>;
+  return (
+    <ul className="proposals__tools">
+      {tools.map((tool) => (
+        <li key={tool}>
+          <code className="proposals__tool mono">{tool}</code>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Bloc d'une suite autorisée : ce qui a été accordé, puis les appels réellement faits avec ces outils. */
+function Authorization({ run }: { run: RunDetail }) {
+  const auth = run.authorization;
+  if (!auth) return null;
+  const calls = run.grantedCalls ?? [];
+  const live = run.status === 'EN_COURS';
+  return (
+    <section className="section proposals" aria-labelledby="authorization-title">
+      <h2 id="authorization-title" className="section__title">
+        Autorisation
+      </h2>
+      <div className="proposals__panel" data-tone="authorized">
+        <p className="proposals__line">
+          Autorisée le <span className="num">{formatDate(auth.at)}</span>
+          {run.parent ? (
+            <>
+              {' '}
+              sur{' '}
+              <Link to={runPath(run.parent.id)} className="proposals__link">
+                le run d’origine
+              </Link>
+            </>
+          ) : null}
+          .
+        </p>
+        <dl className="proposals__facts">
+          <div>
+            <dt>Retenues</dt>
+            <dd>{numbersLabel(auth.allowed)}</dd>
+          </div>
+          <div>
+            <dt>Refusées</dt>
+            <dd>{numbersLabel(auth.refused)}</dd>
+          </div>
+          <div className="proposals__facts--wide">
+            <dt>Outils accordés</dt>
+            <dd>
+              <ToolList tools={auth.tools} />
+            </dd>
+          </div>
+        </dl>
+        <h3 className="proposals__subtitle">Appels faits avec ces outils</h3>
+        {calls.length === 0 ? (
+          <p className="proposals__none">{live ? 'Aucun appel pour l’instant.' : 'Aucun appel avec les outils accordés.'}</p>
+        ) : (
+          <ol className="proposals__calls">
+            {calls.map((call, index) => (
+              <li key={index}>
+                <code className="proposals__tool mono">{call.tool}</code>
+                {call.target ? <span className="proposals__calltarget">{call.target}</span> : null}
+              </li>
+            ))}
+          </ol>
+        )}
+        <p className="proposals__hint">L’accord portait sur l’outil, pas sur la cible : vérifie que chaque appel visait bien ce qui était proposé.</p>
+      </div>
+    </section>
+  );
+}
+
+type Phase = 'idle' | 'confirm' | 'sending';
+
+/** Propositions d'un run A_VALIDER (ADR-0015) : cocher, « Autoriser et continuer », ou « Tout refuser ». */
+export function Proposals({ run, reload }: { run: RunDetail; reload: () => void }) {
+  const uid = useId();
+  const proposals = run.proposals ?? null;
+  const decision = run.decision ?? null;
+  const authorizable = run.authorizable ?? null;
+  const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState<'authorize' | 'refuse' | 'cancel' | null>(null);
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [announce, setAnnounce] = useState('');
+  const mounted = useRef(true);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
+  const refuseButton = useRef<HTMLButtonElement>(null);
+  const acted = useRef(false);
+  const fingerprint = proposals?.fingerprint ?? null;
+  const shownFingerprint = useRef(fingerprint);
+
+  // Les propositions affichées ont changé pendant que l'écran était ouvert : cases remises à zéro, l'utilisateur relit.
+  useEffect(() => {
+    if (shownFingerprint.current === fingerprint) return;
+    const hadList = shownFingerprint.current !== null;
+    shownFingerprint.current = fingerprint;
+    setChosen(new Set());
+    if (hadList && fingerprint !== null) {
+      setFailure({ message: 'Les propositions ont changé pendant l’affichage : les cases ont été décochées. Relis-les avant de recocher.', runId: null });
+    }
+  }, [fingerprint]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (failure) alertRef.current?.focus();
+  }, [failure]);
+
+  useEffect(() => {
+    if (phase !== 'confirm') return;
+    const timer = window.setTimeout(() => setPhase('idle'), CONFIRM_MS);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
+
+  // Après un refus ou son annulation, la barre ou le panneau que le clavier occupait a disparu : le focus va au titre.
+  const decisionKey = decision ? decision.outcome : 'none';
+  useEffect(() => {
+    if (!acted.current) return;
+    acted.current = false;
+    heading.current?.focus();
+  }, [decisionKey]);
+
+  if (!proposals) return <Authorization run={run} />;
+
+  const suite: ChainRef | undefined =
+    decision?.outcome === 'authorized' ? run.children?.find((child) => child.id === decision.runId) : undefined;
+  // Suite autorisée finie en état technique : le serveur rouvre l'autorisation (`authorizable.ok`), avec avertissement.
+  const reopened = decision?.outcome === 'authorized' && authorizable?.ok === true;
+  const decided = decision !== null && !reopened;
+  const interactive = !decided && authorizable?.ok === true && proposals.error === null;
+  const items = proposals.items;
+  const effective = items.filter((item) => item.grantable && chosen.has(item.n));
+  const tools = grantedTools(items, chosen);
+  const grantableCount = items.filter((item) => item.grantable).length;
+  const noteBytes = new TextEncoder().encode(note).length;
+  const noteTooLong = noteBytes > MAX_NOTE_BYTES;
+  const working = busy !== null;
+
+  const toggle = (n: number): void => {
+    setFailure(null);
+    setChosen((current) => {
+      const next = new Set(current);
+      if (next.has(n)) next.delete(n);
+      else next.add(n);
+      return next;
+    });
+  };
+  const setAll = (all: boolean): void => {
+    setFailure(null);
+    setChosen(all ? new Set(items.filter((item) => item.grantable).map((item) => item.n)) : new Set());
+  };
+
+  const authorize = async (): Promise<void> => {
+    if (working || effective.length === 0 || noteTooLong) return;
+    setBusy('authorize');
+    setFailure(null);
+    try {
+      const { id } = await authorizeRun(run.id, effective.map((item) => item.n), proposals.fingerprint, note);
+      if (!mounted.current) return;
+      requestTitleFocus();
+      navigate(runPath(id));
+    } catch (err) {
+      if (!mounted.current) return;
+      setBusy(null);
+      setFailure(describe(err));
+      // Précondition ou doublon : l'état du run a changé côté serveur, on le relit (les cases restent).
+      if (isStale(err)) setChosen(new Set());
+      if (err instanceof ApiError && err.status === 409) reload();
+    }
+  };
+
+  const refuse = async (): Promise<void> => {
+    if (working) return;
+    setPhase('sending');
+    setBusy('refuse');
+    setFailure(null);
+    try {
+      await refuseRun(run.id);
+      if (!mounted.current) return;
+      acted.current = true;
+      setAnnounce('Propositions refusées. Le refus peut être annulé.');
+      reload();
+    } catch (err) {
+      if (!mounted.current) return;
+      const next = describe(err);
+      setFailure({ ...next, message: next.message.replace(/^Autoriser impossible/u, 'Refus impossible') });
+      if (err instanceof ApiError && err.status === 409) reload();
+    } finally {
+      if (mounted.current) {
+        setBusy(null);
+        setPhase('idle');
+      }
+    }
+  };
+
+  const cancel = async (): Promise<void> => {
+    if (working) return;
+    setBusy('cancel');
+    setFailure(null);
+    try {
+      await cancelRefusal(run.id);
+      if (!mounted.current) return;
+      acted.current = true;
+      setAnnounce('Refus annulé : les propositions sont de nouveau à décider.');
+      reload();
+    } catch (err) {
+      if (!mounted.current) return;
+      setFailure(describe(err));
+      if (err instanceof ApiError && err.status === 409) reload();
+    } finally {
+      if (mounted.current) setBusy(null);
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      if (interactive && !event.repeat) void authorize();
+    }
+  };
+
+  const noteId = `${uid}-note`;
+  const noteHintId = `${uid}-notehint`;
+
+  return (
+    <>
+      <Authorization run={run} />
+      <section className="section proposals" aria-labelledby="proposals-title" onKeyDown={onKeyDown}>
+        <div className="proposals__titlebar">
+          <h2 id="proposals-title" className="section__title" ref={heading} tabIndex={-1}>
+            Propositions
+            <span className="section__count">{items.length}</span>
+          </h2>
+          {interactive && grantableCount > 0 ? (
+            <div className="proposals__bulk">
+              <button type="button" className="proposals__textbtn" disabled={working} onClick={() => setAll(true)}>
+                Tout cocher
+              </button>
+              <button type="button" className="proposals__textbtn" disabled={working || chosen.size === 0} onClick={() => setAll(false)}>
+                Tout décocher
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="visually-hidden" role="status" aria-live="polite">
+          {announce}
+        </div>
+
+        {proposals.error ? (
+          <p className="proposals__panel" data-tone="warn" role="alert">
+            Le bloc des propositions de ce compte rendu est illisible : {lowerFirst(sentence(proposals.error))}. Le
+            compte rendu reste lisible plus bas{run.continuable?.ok ? ', et « Continuer » reste disponible pour donner une consigne à la main' : ''}.
+          </p>
+        ) : null}
+
+        {decision?.outcome === 'refused' ? (
+          <div className="proposals__panel" data-tone="refused">
+            <p className="proposals__line">
+              Refusé le <span className="num">{formatDate(decision.at)}</span>. Aucun droit n’a été accordé.
+            </p>
+            <button type="button" className="btn" disabled={working} onClick={() => void cancel()}>
+              {busy === 'cancel' ? <Spinner /> : null}
+              Annuler le refus
+            </button>
+          </div>
+        ) : null}
+
+        {decision?.outcome === 'authorized' ? (
+          <div className="proposals__panel" data-tone={reopened ? 'warn' : 'authorized'}>
+            <p className="proposals__line">
+              Autorisé le <span className="num">{formatDate(decision.at)}</span> : retenues {numbersLabel(decision.allowed)}, refusées{' '}
+              {numbersLabel(decision.refused)}.
+            </p>
+            <dl className="proposals__facts">
+              <div className="proposals__facts--wide">
+                <dt>Outils accordés</dt>
+                <dd>
+                  <ToolList tools={decision.tools} />
+                </dd>
+              </div>
+            </dl>
+            <ChainLink suite={suite} runId={decision.runId} />
+            {reopened ? (
+              <p className="proposals__warn">
+                La suite précédente a pu écrire en partie : relis son compte rendu avant d’autoriser de nouveau. Les cases ci-dessous
+                relancent une nouvelle suite.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {!interactive && !decided && !proposals.error && authorizable && !authorizable.ok ? (
+          <p className="proposals__panel" data-tone="warn">
+            Lecture seule : {sentence(authorizable.reason)}.
+          </p>
+        ) : null}
+
+        {items.length > 0 ? (
+          <ul className="proposals__list" aria-label="Propositions de l’agent">
+            {items.map((item) => (
+              <Card key={item.n} item={item} checked={interactive ? chosen.has(item.n) : null} disabled={working} onToggle={toggle} />
+            ))}
+          </ul>
+        ) : null}
+
+        {interactive ? (
+          <div className="proposals__bar" aria-busy={busy === 'authorize'}>
+            <div className="proposals__summary">
+              <p className="proposals__count" aria-live="polite">
+                <span className="num">{effective.length}</span> sur <span className="num">{items.length}</span> retenue
+                {effective.length > 1 ? 's' : ''}
+              </p>
+              <div className="proposals__granted">
+                <span className="proposals__grantedlabel">
+                  {tools.length === 0 ? 'Aucun outil accordé' : `${plural(tools.length, 'outil accordé', 'outils accordés')} à la suite`}
+                </span>
+                {tools.length > 0 ? <ToolList tools={tools} /> : null}
+              </div>
+              <p className="proposals__hint">L’accord porte sur l’outil, pas sur la cible ; les appels de la suite seront listés.</p>
+            </div>
+
+            <div className="proposals__actions">
+              <button
+                type="button"
+                className="btn proposals__refuse"
+                ref={refuseButton}
+                data-phase={phase}
+                disabled={working}
+                onClick={(event) => {
+                  if (event.detail > 1) return;
+                  if (phase === 'idle') setPhase('confirm');
+                  else if (phase === 'confirm') void refuse();
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && phase === 'confirm') {
+                    event.stopPropagation();
+                    setPhase('idle');
+                  } else if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+                    event.preventDefault();
+                  }
+                }}
+              >
+                {busy === 'refuse' ? <Spinner /> : null}
+                {phase === 'confirm' ? 'Confirmer le refus' : busy === 'refuse' ? 'Refus…' : 'Tout refuser'}
+              </button>
+              <span className="visually-hidden" role="status">
+                {phase === 'confirm' ? 'Appuie encore pour tout refuser, ou Échap pour annuler.' : ''}
+              </span>
+              <button
+                type="button"
+                className="btn-primary proposals__go"
+                disabled={working || effective.length === 0 || noteTooLong}
+                onClick={() => void authorize()}
+              >
+                {busy === 'authorize' ? <Spinner /> : null}
+                {busy === 'authorize' ? 'Envoi…' : 'Autoriser et continuer'}
+                {busy === 'authorize' ? null : <kbd className="proposals__kbd">Ctrl+Entrée</kbd>}
+              </button>
+            </div>
+
+            <details className="proposals__note">
+              <summary>Ajouter une précision (facultatif)</summary>
+              <label className="proposals__notelabel" htmlFor={noteId}>
+                Précision pour l’agent
+              </label>
+              <textarea
+                id={noteId}
+                className="input input--area"
+                rows={3}
+                value={note}
+                disabled={working}
+                aria-invalid={noteTooLong ? true : undefined}
+                aria-describedby={noteHintId}
+                spellCheck
+                onChange={(event) => setNote(event.target.value)}
+              />
+              <p className="proposals__hint" id={noteHintId} data-invalid={noteTooLong}>
+                {noteTooLong
+                  ? `Précision trop longue : 8 Ko au plus (${Math.ceil(noteBytes / 1024)} Ko).`
+                  : noteBytes >= NOTE_COUNTER_FROM
+                    ? `${(noteBytes / 1024).toFixed(1)} Ko sur 8 Ko.`
+                    : 'Une consigne en plus de celle qu’AgenticOS génère. 8 Ko au plus.'}
+              </p>
+            </details>
+          </div>
+        ) : null}
+
+        <div className="proposals__alert" role="alert" tabIndex={-1} ref={alertRef}>
+          {failure ? (
+            <>
+              <span>{failure.message}</span>
+              {failure.runId ? (
+                <Link to={runPath(failure.runId)} className="proposals__alertlink">
+                  Voir le run en cours
+                </Link>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      </section>
+    </>
+  );
+}

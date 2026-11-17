@@ -145,6 +145,7 @@ export class LiveRegistry {
         id: action.id, label: action.label, provider: action.provider, runner: action.runner, url: action.url ?? null,
         schedule: action.schedule ?? null, stateOf: action.stateOf ?? null, params: action.params,
         skill: action.runner === 'claude' ? action.skill ?? action.skillFile ?? null : null,
+        proposableTools: action.runner === 'claude' ? action.proposableTools ?? [] : [],
       })),
       errors: errors.map(({ since: _since, ...issue }) => issue),
       errorsTruncated,

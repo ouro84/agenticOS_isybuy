@@ -21,7 +21,8 @@ import { LockTimeoutError, withQueueLock } from './lock.ts';
 import {
   canStart, judgeUnreadable, maxRuns, queueMaxWaitMs, queuePollMs, scanRecentRuns, stopPollMs, UNREADABLE_TURNS_AS_OCCUPIED,
 } from './queue.ts';
-import { formatDuration } from './report.ts';
+import { parseProposals } from './proposals.ts';
+import { capReportBody, formatDuration } from './report.ts';
 import { maskSecrets } from './secrets.ts';
 import { isFinal, parseStatusLine } from './status.ts';
 import type { RunStatus } from './status.ts';
@@ -314,7 +315,7 @@ export async function runWorker(id: string): Promise<void> {
           ...common,
           onEvent: (event) => appendTranscript(id, event),
           onSession: (sessionId) => updateOwn(id, { sessionId }),
-          // Mode skill : le runner y écrit le préambule et la consigne commune, passés en prompt système ajouté.
+          // Skill nommé : le runner y écrit le préambule, les outils proposables et la consigne commune (prompt système ajouté).
           systemPromptFile: runPath(id, 'system-prompt.md'),
         });
         watch.dispose();
@@ -327,8 +328,13 @@ export async function runWorker(id: string): Promise<void> {
         const reported = run.result?.total_cost_usd ?? null;
         const cost = meta.parentRunId ? differentialCost(reported, parentReferenceCost(meta.parentRunId)) : { costUsd: reported, note: null };
         if (cost.note) appendTranscript(id, { stream: 'system', line: cost.note });
+        // A_VALIDER lu : le bloc `propositions` est analysé sur le message final complet, avant plafonnement du CR. Une
+        // erreur d'analyse ne change pas le verdict (il appartient à l'agent, ADR-0005). Autre verdict : champs à null.
+        const parsed = outcome.status === 'A_VALIDER' ? parseProposals(run.result?.result ?? '') : { proposals: null, error: null };
         finishOwn(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs, stop), {
           ...outputs(action),
+          proposals: parsed.proposals,
+          proposalsError: parsed.error,
           costUsd: cost.costUsd,
           reportedCostUsd: reported,
           ...(run.result?.session_id && { sessionId: run.result.session_id }),
@@ -445,7 +451,7 @@ function claudeReport(run: ClaudeRun, timeoutMs: number, stop: StopRequest | nul
   }
   const parts: string[] = [];
   if (run.timedOut) parts.push(timeoutNote(timeoutMs));
-  if (run.result?.result) parts.push(run.result.result);
+  if (run.result?.result) parts.push(capReportBody(run.result.result));
   else parts.push('(aucun message final)');
   if (!run.result && run.stderrTail.length > 0) parts.push('## Erreurs\n\n```\n' + run.stderrTail.join('\n') + '\n```');
   return parts.join('\n\n');
