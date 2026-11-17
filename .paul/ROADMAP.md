@@ -22,7 +22,7 @@ Phases: 2 of 6 complete
 |-------|------|-------|--------|-----------|
 | 1 | M0 — Socle d'exécution | 3/3 | ✅ Complete | 2026-10-15 |
 | 2 | M1 — Voir | 4/4 | ✅ Complete | 2026-10-15 |
-| 3 | M2 — Lancer | 2/5 | In progress | - |
+| 3 | M2 — Lancer | 4/5 | In progress | - |
 | 4 | M3 — Décider | TBD | Not started | - |
 | 5 | M4 — Donner envie | TBD | Not started | - |
 | 6 | M5 — Basculer | TBD | Not started | - |
@@ -86,9 +86,9 @@ Phases: 2 of 6 complete
 **Plans** (esquisse du 15 octobre 2026) :
 - [x] 03-01: lancer depuis le dashboard : POST /api/runs → `agenticos run --detach`, formulaire généré depuis `params`, palette Ctrl+K (cmdk)
 - [x] 03-02: Stop (`stop.request` lu par le worker, ADR-0010), file d'attente et limite de 3 runs, anti-doublon dans le CLI (R7, R8, R10)
-- [ ] 03-03: Rejouer et Continuer (`--resume`), chaîne de runs liés (R20, R21, R22)
-- [ ] 03-04: rechargement à chaud (relecture à la demande, ADR-0013), erreurs du registre visibles (R4), détection de dérive (R2, R3, R4)
-- [ ] 03-05: actions-skills specs-reader, refinement-council, product-spec (mode « skill » du runner) — en attente de la décision d'Arnaud (`03-proposition-actions-skills.md`)
+- [x] 03-03: Rejouer et Continuer (`--resume`), chaîne de runs liés (R20, R21, R22)
+- [x] 03-04: rechargement à chaud (relecture à la demande, ADR-0013), erreurs du registre visibles (R4), détection de dérive (R2, R3, R4)
+- [ ] 03-05: actions-skills specs-reader, refinement-council, product-spec (mode « skill » du runner) — décidé le 9 novembre (fin de `03-proposition-actions-skills.md`), à planifier
 
 ### Phase 4: M3 — Décider
 

@@ -11,14 +11,14 @@ about: "agenticOS_isybuy"
 See: .paul/PROJECT.md (updated 2026-10-13)
 
 **Core value:** Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
-**Current focus:** V1 — Phase 3 (M2 Lancer) : 03-01 à 03-04 unifiés ; 03-05 (actions-skills) en attente de la décision d'Arnaud
+**Current focus:** V1 — Phase 3 (M2 Lancer) : 03-01 à 03-04 unifiés ; 03-05 (actions-skills) décidé par Arnaud, à planifier
 
 ## Current Position
 
 Milestone: V1 (v1.0.0)
 Phase: 3 of 6 (M2 — Lancer) — In progress
-Plan: 03-04 unifié (commit fae5523) ; 03-05 à planifier après la décision d'Arnaud sur les actions-skills
-Status: Loop 03-04 closed ; phase 3 en attente de 03-05
+Plan: 03-04 unifié (commit fae5523) ; 03-05 décidé le 9 novembre (recommandations retenues), PLAN à écrire
+Status: Loop 03-04 closed ; ready for PLAN 03-05
 Last activity: 2026-11-09 18:00 — 03-04 unifié : registre relu à chaud, erreurs visibles, consignes non déclarées, preuve sur la tâche serveur
 
 Progress:
@@ -30,7 +30,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [03-04 bouclé ; 03-05 attend la décision d'Arnaud]
+  ✓        ✓        ✓     [03-04 bouclé ; 03-05 décidé, PLAN à écrire]
 ```
 
 ## Accumulated Context
@@ -69,6 +69,7 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | 2026-10-16 : revue de 03-02 → double possession du verrou par fichier mesurée sous charge ; ADR-0011 amendée : verrou par named pipe `\\.\pipe\agenticos-queue-<empreinte>` (libéré par l'OS à la mort du porteur) | 03-02 | Plus de péremption ni de cassage ; un porteur figé bloque jusqu'à sa mort |
 | 2026-10-16 : `npm test` en `--test-concurrency=4` ; fixture `long` à 10 s | 03-02 | Suite de 485 tests en ~165 s, stable au calme |
 | 2026-11-09 : preuve réelle de 03-03 : fork confirmé (session_id nouveau, session du parent inchangée), coût rapporté d'une reprise cumulé → `costUsd` différentiel gardé ; reprise impossible = `result` `error_during_execution` avec `errors` (pas de sortie sans result) | 03-03 | ADR-0012 tenue sans révision |
+| 2026-11-09 : décision d'Arnaud sur 03-05 : specs-reader, refinement-council et product-spec lançables depuis le dashboard ; mode « skill » du runner (+ précision d'ADR-0005), un run de fumée réel par skill ; specs-reader `Bash(node *)` limité ; product-spec `Write` limité à `AgentPO/specs/` et `journal/mesures.md` ; council cwd AgentPO + ibatsolution en dossier autorisé ; aucune écriture Jira | 03-05 | Fin de `03-proposition-actions-skills.md` |
 | 2026-11-09 : 03-04 → chemins de `/api/actions` et `/api/health` rendus relatifs au registre (liste blanche de 02-04 maintenue, chemin complet non transmis) ; `rootBroken` structurel ; dossiers de dérive soumis à la règle des 2 s | 03-04 | Aucun chemin absolu ne sort par l'API des actions |
 | 2026-11-09 : revue de 03-03 → identité de l'action d'une suite prise au registre, refus `cwd-changed` (le cwd porte les permissions, ADR-0006), `--` avant l'id de `continue`, corps de `/continue` en UTF-8 strict | 03-03 | Une suite ne gagne aucun droit par un meta.json modifié |
 
@@ -121,8 +122,8 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-11-09 (issue #15)
-Stopped at: 03-04 unifié ; seule 03-05 (actions-skills) reste dans la phase 3, suspendue à la décision d'Arnaud
-Next action: Arnaud tranche `03-proposition-actions-skills.md` ; puis /paul:plan 03-05, ou transition de phase si 03-05 est reportée
+Stopped at: 03-04 unifié et poussé ; décision 03-05 prise et consignée ; nouvelle session demandée (contexte plein)
+Next action: /paul:plan 03-05 (puis /paul:audit, /paul:apply, /paul:unify) ; ensuite transition de phase 3 → M3
 Resume file: .paul/phases/03-lancer/03-proposition-actions-skills.md
 Session issue: #15 In progress (M2)
 

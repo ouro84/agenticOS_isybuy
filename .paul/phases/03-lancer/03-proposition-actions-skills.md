@@ -47,3 +47,14 @@ d'AgenticOS), dans l'état actuel :
 
 En attendant : les quatre routines AgentPO, `brief-etat` et toute action script se lancent depuis le dashboard ; les
 trois skills restent lancés depuis Claude Code.
+
+## Décision d'Arnaud (9 novembre 2026)
+
+Les trois skills se lancent depuis le dashboard. Recommandations retenues telles quelles :
+
+- mode « skill » du runner et précision d'ADR-0005 (préambule en prompt système ajouté), un run de fumée réel par skill ;
+- `specs-reader` : `Skill`, `Bash(node *)` limité aux scripts du skill, `Write` dans le scratchpad, sous-agents, publication Artifact ;
+- `product-spec` : `Write` limité à `AgentPO/specs/` et `AgentPO/journal/mesures.md`, aucune écriture Jira ;
+- `product-refinement-council` : `cwd` AgentPO avec `C:\dev\isybuy\ibatsolution` en dossier autorisé en plus, lecture Jira seule, aucun commentaire Jira écrit.
+
+Suite : plan 03-05.
