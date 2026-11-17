@@ -147,6 +147,37 @@ export function motionSeconds(token: string): number {
   return Number.isFinite(ms) ? ms / 1000 : 0.15;
 }
 
+const weekday = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
+const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+
+/** « 12 h 45 », heure locale. */
+function hourLabel(date: Date): string {
+  return `${date.getHours()}${NBSP}h${NBSP}${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+const dayIndex = (date: Date): number => Math.round(new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() / 86_400_000);
+
+/**
+ * Date d'un passage planifié, relative quand elle est proche, absolue sinon :
+ * « dans 20 min », « il y a 5 min », « aujourd'hui 12 h 45 », « demain 12 h 45 », « hier 12 h 45 »,
+ * « jeudi 12 h 45 » (6 jours à venir), « lun. 24 nov. 12 h 45 » au-delà. `now` injectable (tests).
+ */
+export function formatWhen(iso: string | null | undefined, now: number = Date.now()): string {
+  const time = iso ? Date.parse(iso) : Number.NaN;
+  if (Number.isNaN(time)) return '—';
+  const date = new Date(time);
+  const minutes = Math.round((time - now) / 60_000);
+  if (minutes >= 0 && minutes < 60) return minutes === 0 ? 'maintenant' : `dans${NBSP}${minutes}${NBSP}min`;
+  if (minutes < 0 && minutes > -60) return `il y a${NBSP}${-minutes}${NBSP}min`;
+  const days = dayIndex(date) - dayIndex(new Date(now));
+  const hour = hourLabel(date);
+  if (days === 0) return `aujourd’hui ${hour}`;
+  if (days === 1) return `demain ${hour}`;
+  if (days === -1) return `hier ${hour}`;
+  if (days > 1 && days < 7) return `${weekday.format(date)} ${hour}`;
+  return `${shortDay.format(date)} ${hour}`;
+}
+
 /** « à l'instant », « il y a 12 min », « il y a 3 h », « il y a 2 j » ; `now` injectable pour l'affichage vivant. */
 export function formatAgo(iso: string | null | undefined, now: number = Date.now()): string {
   const time = iso ? Date.parse(iso) : Number.NaN;

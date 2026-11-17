@@ -31,6 +31,8 @@ import { MAX_WATCH } from './events.ts';
 import { createGuard } from './guard.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
 import type { LivePersona } from './persona.ts';
+import { plannedView, taskFor } from './schedule.ts';
+import type { ScheduleReader } from './schedule.ts';
 import { cliArgs, commandLineLength, MAX_COMMAND_LINE } from './launcher.ts';
 import type { LaunchRequest, Launcher, RunLaunchRequest } from './launcher.ts';
 import type { MarkResult, MarksStore } from './marks.ts';
@@ -235,6 +237,8 @@ export interface AppOptions {
   claude?: { find?: () => ClaudeLookup; ttlMs?: number; now?: () => number };
   /** Persona d'iZy (ADR-0008), relue à la demande ; sans elle, GET /api/persona répond 404. */
   persona?: Pick<LivePersona, 'payload' | 'healthErrors'>;
+  /** Tâches du Planificateur (R24, ADR-0018), lues en arrière-plan ; sans lecteur, `planned` vaut null partout. */
+  schedule?: Pick<ScheduleReader, 'current' | 'healthErrors'>;
 }
 
 interface FileStat {
@@ -243,6 +247,8 @@ interface FileStat {
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+/** Commande de réparation quand claude est introuvable : dans le message (CLI, journaux) et à part (`fix`) pour le dashboard. */
+const CLAUDE_FIX = 'npm install -g @anthropic-ai/claude-code';
 /** Code système d'une erreur (EBUSY, EPERM…), sinon « contenu invalide » : jamais son message, qui cite un chemin absolu. */
 const systemCode = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code ?? 'contenu invalide';
 /** Run illisible, tel que le navigateur le voit : l'id du run et le code, jamais le chemin du meta.json (revue M3). */
@@ -492,9 +498,10 @@ export function createApp(options: AppOptions): Hono {
       ...(hub?.errors() ?? []),
       ...(current.error ? [current.error] : []),
       ...(claude.path === null
-        ? [{ id: 'claude', message: `claude introuvable (cherché : ${describeRoutes(claude.tried)}). Pour réparer : npm install -g @anthropic-ai/claude-code`, at: new Date(claudeAt).toISOString() }]
+        ? [{ id: 'claude', message: `claude introuvable (cherché : ${describeRoutes(claude.tried)}). Pour réparer : ${CLAUDE_FIX}`, fix: CLAUDE_FIX, at: new Date(claudeAt).toISOString() }]
         : []),
       ...(options.persona?.healthErrors() ?? []),
+      ...(options.schedule?.healthErrors() ?? []),
     ];
     return c.json({
       epoch: index.epoch,
@@ -934,14 +941,24 @@ export function createApp(options: AppOptions): Hono {
   /**
    * Actions du registre courant (projection sur liste blanche) avec, pour un cloud-trigger, l'état lu par ses actions
    * `state_of` ; erreurs du registre (R4) et consignes non déclarées (R3), jamais lançables.
+   * `planned` (R24) : tâche du Planificateur qui porte l'identifiant de l'action, prochain passage et dernier run ;
+   * null sans tâche, pour un cloud-trigger, ou sans lecteur. La lecture ne bloque jamais : dernier instantané servi.
    */
   app.get('/api/actions', (c) => {
     const view = viewOf(c);
     const actions = view.registry.actions;
     const runs = options.index.list();
+    const snapshot = options.schedule?.current() ?? null;
+    const summaries = snapshot && snapshot.tasks.length > 0 ? merged(view).candidates.map(({ summary }) => summary) : [];
+    const plannedOf = (action: (typeof actions)[number]) => {
+      if (!snapshot || action.runner === 'cloud-trigger') return null;
+      const task = taskFor(action.id, snapshot.tasks);
+      return task ? plannedView(action.id, task, summaries) : null;
+    };
     return c.json({
-      items: actions.map((action) => actionSummary(action, runs, actions)),
+      items: actions.map((action) => ({ ...actionSummary(action, runs, actions), planned: plannedOf(action) })),
       ...publicRegistry(view),
+      scheduler: snapshot ? { readAt: snapshot.readAt, pending: snapshot.pending, error: snapshot.error?.message ?? null } : null,
     });
   });
 

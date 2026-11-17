@@ -520,6 +520,10 @@ iZy est le logo vivant du bandeau. Forme, états et règles dans le plan M4 (sec
 - **Visière** : ovale aplati `--color-shell` sur le haut du corps ; les deux yeux sont des capsules `--color-on-shell`.
 - **Bulle** : sous iZy, alignée à gauche, flèche de 8 px pointant vers lui ; fond `--color-surface-raised`, filet `--color-border`, rayon 12 px, `--shadow-2`, largeur max 26rem ; texte Body ; bouton fermer en haut à droite ; lien d'action éventuel en Discret.
 
+### Fiche de planification (carte d'action, M5)
+
+Sous le titre d'une action planifiée (R24) : une fiche plate à deux cellules séparées par un filet, rayon 4 px. Étiquettes en Label `--color-text-faint` (« Prochain passage », « Dernier résultat »), valeurs en Small 560. Le dernier résultat est une plaque de statut suivie de sa date, l'ensemble en lien vers le CR. Dates relatives quand c'est proche (« demain 12 h 45 »), absolues sinon, date complète en infobulle. Un lancement raté s'ajoute dessous dans un bandeau ECHEC (fond soft, liseré gauche 3 px, croix). Le chemin de la tâche ferme la fiche en Mono `--text-xs` `--color-text-faint`.
+
 ### Palette Ctrl+K
 
 Fond `--color-surface-raised`, rayon 12 px, `--shadow-3`, voile `--color-scrim` sans flou (`--blur-scrim` passe à 0 : le flou coûte cher et brouille le contexte). Champ de saisie 48 px, Segoe 1.0625rem, sans filet, séparé de la liste par un filet. Groupes en Label. Élément : 44 px ; sélectionné : fond `--color-accent-soft` et liseré gauche 3 px `--color-accent`. Touches en plaques `kbd` (rayon 4 px, filet `--color-field-border`, `--shadow-1`).
@@ -529,6 +533,7 @@ Fond `--color-surface-raised`, rayon 12 px, `--shadow-3`, voile `--color-scrim` 
 - **Vide** (aucun résultat, aucune action) : panneau plat `--color-surface` à filet plein (le pointillé actuel disparaît), titre Headline, une phrase, une action (« Effacer les filtres », « Ouvrir actions.yaml »). Pas d'illustration, sauf l'inbox zero.
 - **Inbox zero** : iZy en grand (160 px), yeux en arcs heureux, le « 0 » en Hero zéro dessous, « Tout est lu. », puis une phrase d'iZy tirée de `persona.yaml`, et le lien vers l'Historique. Joué une fois par passage à zéro (mécanisme actuel).
 - **Erreur** : panneau `--color-status-panne-soft`, liseré gauche 3 px `--color-status-panne`, glyphe triangle, titre en Title, détail en Small, et toujours une action (Réessayer, Ouvrir le fichier). Le bandeau d'erreurs du registre suit ce modèle.
+- **Problèmes côté serveur** (`ServerIssues`, M5) : sous le bandeau laque, sur tous les écrans, aligné sur le conteneur, absent sans erreur. Modèle « Erreur » de `.regerr` : titre « N problèmes côté serveur » avec le triangle, bouton doux « Relire », une phrase, puis un registre à filets (source en Bahnschrift à la place de l'emplacement, message, ancienneté). Une erreur qui porte une commande de réparation l'écrit en Mono dans une puce de code, avec un bouton « Copier ». Quatre lignes au plus, puis « et N autres ». Choisi plutôt que la mine d'iZy : visible sans clic, et cohérent avec les erreurs du registre.
 - **Hors ligne** (flux SSE coupé) : iZy passe à l'état « hors ligne » ; une ligne discrète sous le bandeau, `--color-surface-hover`, « Connexion au serveur perdue. Les données affichées peuvent dater. » Pas de modale.
 
 ## Motion

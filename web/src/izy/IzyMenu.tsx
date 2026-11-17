@@ -110,7 +110,7 @@ export function IzyMenu({ id, mood, said, personaErrors, silent, anchor, onClose
         {silent ? <p className="izy-menu__hint">Aucune réplique chargée : persona.yaml est vide ou illisible.</p> : null}
         {!silent && personaErrors > 0 ? (
           <p className="izy-menu__hint">
-            persona.yaml : {personaErrors} {personaErrors > 1 ? 'répliques écartées' : 'réplique écartée'}, détail dans /api/health.
+            persona.yaml : {personaErrors} {personaErrors > 1 ? 'répliques écartées' : 'réplique écartée'}, détail dans le bandeau des problèmes du serveur.
           </p>
         ) : null}
       </fieldset>
