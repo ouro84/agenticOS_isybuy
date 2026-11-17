@@ -11,6 +11,8 @@
 }
 
 html {
+  /* Place de la barre de défilement réservée : la page ne glisse pas quand elle apparaît ou disparaît */
+  scrollbar-gutter: stable;
   background: var(--color-bg);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
