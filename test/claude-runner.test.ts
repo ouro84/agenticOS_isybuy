@@ -75,12 +75,12 @@ describe('agenticos run (runner claude)', () => {
     assert.match(report, /---\n\nSTATUT: OK — tout est produit\n\n## Rapport\nÉté accentué\.\n$/);
   });
 
-  it('AC-2 : préambule puis consigne substituée sur stdin, rien dans la ligne de commande', () => {
+  it('AC-2 : préambule, ligne des outils proposables, puis consigne substituée sur stdin, rien dans la ligne de commande', () => {
     const { meta } = run(['agent', '--registry', registry, '--ticket', 'IDT-42']);
     const stdin = readFileSync(path.join(scratch, 'stdin.txt'), 'utf8');
     const preamble = readFileSync(path.join(root, 'prompts', '_statut.md'), 'utf8').trimEnd();
     const consigne = 'Analyse le ticket IDT-42.\nÉcris un rapport détaillé, sans mise en forme superflue.\n';
-    assert.equal(stdin, `${preamble}\n\n${consigne}`);
+    assert.equal(stdin, `${preamble}\n\nOutils proposables : aucun\n\n${consigne}`);
     const args = JSON.parse(readFileSync(path.join(scratch, 'args.json'), 'utf8')) as string[];
     assert.ok(args.every((arg) => !arg.includes('IDT-42') && !arg.includes('Analyse')));
     assert.ok(meta.action.runner === 'claude');

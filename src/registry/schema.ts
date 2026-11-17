@@ -75,7 +75,15 @@ export interface ClaudeAction extends ActionBase {
    * Instantané : chemins absolus vérifiés au lancement.
    */
   addDirs?: string[];
+  /**
+   * Outils MCP que l'agent peut proposer en fin de run (verdict A_VALIDER, ADR-0015) : noms complets, sans joker.
+   * Registre : validés au chargement ; instantané : revalidés par le runner. Vide ou absent : aucune proposition.
+   */
+  proposableTools?: string[];
 }
+
+/** Nombre maximal d'entrées de `proposable_tools`. */
+export const MAX_PROPOSABLE_TOOLS = 20;
 
 /** Nom de skill accepté : `product-spec`, ou `plugin:skill` ; rien qui puisse passer pour une option ou un chemin. */
 export const SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*(:[a-z0-9][a-z0-9_-]*)?$/;

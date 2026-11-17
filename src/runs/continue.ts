@@ -187,7 +187,9 @@ function continuationAddDirs(
 /**
  * Instantané de la suite : celui du parent (cwd, modèle, délai, stateOf, outputs), consigne remplacée telle quelle
  * (jamais substituée), note d'interruption en tête si besoin, outils = ceux du parent encore déclarés par l'action du
- * registre (égalité exacte, ordre du parent) puis `extraTools` (vide avant M3), `resume` = session du parent.
+ * registre (égalité exacte, ordre du parent) puis `extraTools`, `resume` = session du parent. Outils proposables :
+ * ceux de l'instantané du parent encore déclarés par l'action du registre (même intersection) ; `io.noProposals`
+ * les force à vide (une suite autorisée ne propose pas à son tour, ADR-0015).
  * Mode skill : gardé si le parent l'était et que l'action du registre l'est encore, avec le marqueur du registre
  * (`skill` ou `skillFile`) ; le runner met alors le préambule en prompt système et la consigne seule sur stdin, sans
  * `/skill`. Ni le marqueur ni les dossiers en plus ne viennent du seul meta.json du parent (`continuationAddDirs`) ;
@@ -198,12 +200,17 @@ export function buildContinuation(
   prompt: string,
   registryAction: ClaudeAction,
   extraTools: readonly string[] = [],
-  io: { isDirectory?: (dir: string) => boolean | null; warn?: (line: string) => void } = {},
+  io: { isDirectory?: (dir: string) => boolean | null; warn?: (line: string) => void; noProposals?: boolean } = {},
 ): ClaudeSnapshot {
   const base = parent.action as ClaudeAction;
   const declared = new Set(registryAction.allowedTools);
   const allowedTools = (base.allowedTools ?? []).filter((tool) => declared.has(tool));
   for (const tool of extraTools) if (!allowedTools.includes(tool)) allowedTools.push(tool);
+  const inheritedProposable: unknown = base.proposableTools;
+  const declaredProposable = new Set(registryAction.proposableTools ?? []);
+  const proposableTools = io.noProposals || !Array.isArray(inheritedProposable)
+    ? []
+    : inheritedProposable.filter((tool): tool is string => typeof tool === 'string' && declaredProposable.has(tool));
   const note = interruptionNote(parent.status);
   const { promptFile: _unused, skill: _skill, skillFile: _skillFile, skillArgs: _skillArgs, addDirs: _addDirs, ...rest } = base;
   const skillMode = isSkillMode(base) && isSkillMode(registryAction);
@@ -218,6 +225,7 @@ export function buildContinuation(
     runner: 'claude',
     prompt: note ? `${note}\n\n${prompt}` : prompt,
     allowedTools,
+    proposableTools,
     ...(skillMode && registryAction.skill !== undefined && { skill: registryAction.skill }),
     ...(skillMode && registryAction.skill === undefined && { skillFile: registryAction.skillFile }),
     ...(addDirs.length > 0 && { addDirs }),

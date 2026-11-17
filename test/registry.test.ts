@@ -453,6 +453,64 @@ describe('mode skill, add_dirs et pattern (03-05)', () => {
     assert.equal(errorFor(registry.errors, 'skill_args', 'non vide').line, 16);
   });
 
+  it('proposable_tools valide : noms MCP complets chargés, vide ou absent → aucun champ', () => {
+    const { registry } = load([
+      'actions:',
+      ...claude('propose', 'prompt: x', 'proposable_tools:', '  - mcp__claude_ai_Atlassian_MCP__editJiraIssue', '  - mcp__serveur__outil.v2-b'),
+      ...claude('vide', 'prompt: x', 'proposable_tools: []'),
+      ...claude('sans', 'prompt: x'),
+    ]);
+    assert.deepEqual(registry.errors, []);
+    assert.deepEqual(registry.warnings, []);
+    const [propose, vide, sans] = registry.actions;
+    assert.ok(propose.runner === 'claude' && vide.runner === 'claude' && sans.runner === 'claude');
+    assert.deepEqual(propose.proposableTools, ['mcp__claude_ai_Atlassian_MCP__editJiraIssue', 'mcp__serveur__outil.v2-b']);
+    assert.equal(vide.proposableTools, undefined);
+    assert.equal(sans.proposableTools, undefined);
+  });
+
+  it('proposable_tools : entrée hors grammaire, 21 entrées, doublon, mauvais type → erreur avec ligne, action ignorée', () => {
+    const many = Array.from({ length: 21 }, (_, i) => `  - mcp__s__o${i}`);
+    const twenty = Array.from({ length: 20 }, (_, i) => `  - mcp__s__o${i}`);
+    const { registry } = load([
+      'actions:',
+      ...claude('bash', 'prompt: x', 'proposable_tools:', '  - "Bash(*)"'),
+      ...claude('joker', 'prompt: x', 'proposable_tools:', '  - "mcp__x__*"'),
+      ...claude('espace', 'prompt: x', 'proposable_tools:', '  - "mcp__x__a b"'),
+      ...claude('natif', 'prompt: x', 'proposable_tools:', '  - Read'),
+      ...claude('trop', 'prompt: x', 'proposable_tools:', ...many),
+      ...claude('vingt', 'prompt: x', 'proposable_tools:', ...twenty),
+      ...claude('doublon', 'prompt: x', 'proposable_tools:', '  - mcp__s__a', '  - mcp__s__a'),
+      ...claude('scalaire', 'prompt: x', 'proposable_tools: mcp__s__a'),
+      ...claude('objet', 'prompt: x', 'proposable_tools:', '  - { outil: mcp__s__a }'),
+    ]);
+    assert.deepEqual(registry.actions.map((action) => action.id), ['vingt']);
+    const issues = registry.errors.filter((issue) => issue.field === 'proposable_tools');
+    assert.equal(issues.length, 8);
+    assert.equal(errorFor(registry.errors, 'proposable_tools', 'Bash(*)').line, 7);
+    assert.equal(errorFor(registry.errors, 'proposable_tools', 'mcp__x__*').line, 13);
+    assert.equal(errorFor(registry.errors, 'proposable_tools', 'mcp__x__a b').line, 19);
+    errorFor(registry.errors, 'proposable_tools', 'Read');
+    errorFor(registry.errors, 'proposable_tools', '21 entrées, 20 au plus');
+    errorFor(registry.errors, 'proposable_tools', 'en double');
+    errorFor(registry.errors, 'proposable_tools', 'doit être une liste');
+    errorFor(registry.errors, 'proposable_tools', 'doit être un texte');
+  });
+
+  it('proposable_tools sur une action script : avertissement champ inconnu, rien de chargé', () => {
+    const { registry } = load([
+      'actions:',
+      '  - id: s',
+      '    label: s',
+      '    runner: script',
+      '    command: run.ps1',
+      '    proposable_tools: [mcp__s__a]',
+    ], { 'run.ps1': 'x' });
+    assert.deepEqual(registry.errors, []);
+    assert.ok(registry.warnings.some((issue) => issue.field === 'proposable_tools' && /champ inconnu/.test(issue.message)), JSON.stringify(registry.warnings));
+    assert.equal('proposableTools' in registry.actions[0], false);
+  });
+
   it('add_dirs : mélange, paramètre non path ou non déclaré, entrée vide, non-liste, racine de volume → erreurs avec ligne', () => {
     const volume = path.parse(tmpdir()).root;
     const { registry } = load([
