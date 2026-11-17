@@ -166,3 +166,77 @@ action = "unify"
 phase = 3
 plan = "03-04"
 at = "2026-11-09T18:00:00+01:00"
+
+# Session autonome du 17 novembre 2026, hors cérémonie PAUL : heures approximatives.
+
+[[entry]]
+action = "plan"
+phase = 3
+plan = "03-05"
+at = "2026-11-17T08:45:00+01:00"
+
+[[entry]]
+action = "apply"
+phase = 3
+plan = "03-05"
+at = "2026-11-17T09:30:00+01:00"
+
+[[entry]]
+action = "unify"
+phase = 3
+plan = "03-05"
+at = "2026-11-17T10:30:00+01:00"
+
+[[entry]]
+action = "plan"
+phase = 4
+plan = "04-01"
+at = "2026-11-17T10:40:00+01:00"
+
+[[entry]]
+action = "apply"
+phase = 4
+plan = "04-01"
+at = "2026-11-17T12:30:00+01:00"
+
+[[entry]]
+action = "unify"
+phase = 4
+plan = "04-01"
+at = "2026-11-17T12:50:00+01:00"
+
+[[entry]]
+action = "plan"
+phase = 5
+plan = "05-01"
+at = "2026-11-17T11:00:00+01:00"
+
+[[entry]]
+action = "apply"
+phase = 5
+plan = "05-01"
+at = "2026-11-17T15:00:00+01:00"
+
+[[entry]]
+action = "unify"
+phase = 5
+plan = "05-01"
+at = "2026-11-17T16:23:00+01:00"
+
+[[entry]]
+action = "plan"
+phase = 6
+plan = "06-01"
+at = "2026-11-17T16:40:00+01:00"
+
+[[entry]]
+action = "plan"
+phase = 6
+plan = "06-02"
+at = "2026-11-17T16:40:00+01:00"
+
+[[entry]]
+action = "plan"
+phase = 6
+plan = "06-03"
+at = "2026-11-17T16:45:00+01:00"

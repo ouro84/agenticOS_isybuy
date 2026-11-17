@@ -16,15 +16,17 @@ See: .paul/PROJECT.md (updated 2026-10-13)
 ## Current Position
 
 Milestone: V1 (v1.0.0)
-Phase: 5 of 6 (M4 — Donner envie) — fusionnée dans `main` le 17 novembre (pull request #19, ADR-0016 « Acceptée ») ; issue #20 (recherche de `claude`, contrôle dans `/api/health`) livrée le même jour (`8a79122`) ; phase 4 (M3) livrée le 17 novembre (commits 5a36e2d, a7029f1, voir 04-SUMMARY)
+Phase: 6 of 6 (M5 — Basculer) — en cours depuis le 17 novembre (issue #22) ; phase 5 (M4 — Donner envie) fusionnée dans `main` le 17 novembre (pull request #19, ADR-0016 « Acceptée ») ; issue #20 (recherche de `claude`, contrôle dans `/api/health`) livrée le même jour (`8a79122`) ; phase 4 (M3) livrée le 17 novembre (commits 5a36e2d, a7029f1, voir 04-SUMMARY)
 Plan: 03-05 livré le 17 novembre hors cérémonie PAUL (commit 44ef7b3, voir 03-05-SUMMARY) ; M3 : `.paul/phases/04-decider/04-plan-m3.md` et `04-SUMMARY.md` ; M4 : `.paul/phases/05-donner-envie/05-plan-m4.md`
 Status: session autonome du 17 novembre (carte blanche d'Arnaud, sans PLAN/AUDIT formels ; revue indépendante par sous-agent avant chaque commit)
-Last activity: 2026-11-17 — 03-05 poussé, trois runs de fumée réels, M3 et M4 lancés ; état à jour dans `docs/sessions/2026-11-17-etat-des-lieux.md`
+Last activity: 2026-11-17 — M2, M3 et M4 sur `main` et en production (970 tests) ; M5 commencé : trois lots en cours sur leurs branches (issue #22) ; état à jour dans `docs/sessions/2026-11-17-etat-des-lieux.md`
 
 Progress:
-- Milestone: [████████░░] 80%
-- Phase 3: [██████████] 100% (code) ; recette : rejouer les trois skills
-- Phase 4: [██████████] 100% (code, 794 tests, revue de sécurité) ; recette : une écriture Jira validée depuis le dashboard
+- Milestone: [████████░░] 83% (5 phases sur 6)
+- Phase 3: [██████████] 100% (5 plans sur 5) ; recette : rejouer les trois skills
+- Phase 4: [██████████] 100% (1 plan sur 1, revue de sécurité) ; recette : une écriture Jira validée depuis le dashboard
+- Phase 5: [██████████] 100% (1 plan sur 1) ; relue et fusionnée par Arnaud (pull request #19)
+- Phase 6: [░░░░░░░░░░] 0% (0 plan sur 4) ; 06-01 toasts, 06-02 tâches planifiées et santé, 06-03 étape de préparation en cours ; 06-04 bascule : geste d'Arnaud
 
 ## Loop Position
 

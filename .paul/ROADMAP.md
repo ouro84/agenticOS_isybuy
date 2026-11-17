@@ -14,7 +14,7 @@ Du socle d'exécution sans interface (M0) jusqu'à la bascule complète des rout
 
 **V1** (v1.0.0)
 Status: In progress
-Phases: 2 of 6 complete
+Phases: 5 of 6 complete (code livré ; recettes d'Arnaud en attente pour les phases 3 et 4, voir STATE.md)
 
 ## Phases
 
@@ -22,10 +22,12 @@ Phases: 2 of 6 complete
 |-------|------|-------|--------|-----------|
 | 1 | M0 — Socle d'exécution | 3/3 | ✅ Complete | 2026-10-15 |
 | 2 | M1 — Voir | 4/4 | ✅ Complete | 2026-10-15 |
-| 3 | M2 — Lancer | 4/5 | In progress | - |
-| 4 | M3 — Décider | TBD | Not started | - |
-| 5 | M4 — Donner envie | TBD | Not started | - |
-| 6 | M5 — Basculer | TBD | Not started | - |
+| 3 | M2 — Lancer | 5/5 | ✅ Complete | 2026-11-17 |
+| 4 | M3 — Décider | 1/1 | ✅ Complete | 2026-11-17 |
+| 5 | M4 — Donner envie | 1/1 | ✅ Complete | 2026-11-17 |
+| 6 | M5 — Basculer | 0/4 | In progress | - |
+
+« Complete » veut dire : code livré sur `main`, testé, relu. Deux recettes restent à Arnaud : rejouer les trois skills (phase 3) et valider une écriture Jira depuis le dashboard (phase 4). La phase 5 a été relue et fusionnée par Arnaud (pull request #19).
 
 ## Phase Details
 
@@ -88,7 +90,7 @@ Phases: 2 of 6 complete
 - [x] 03-02: Stop (`stop.request` lu par le worker, ADR-0010), file d'attente et limite de 3 runs, anti-doublon dans le CLI (R7, R8, R10)
 - [x] 03-03: Rejouer et Continuer (`--resume`), chaîne de runs liés (R20, R21, R22)
 - [x] 03-04: rechargement à chaud (relecture à la demande, ADR-0013), erreurs du registre visibles (R4), détection de dérive (R2, R3, R4)
-- [ ] 03-05: actions-skills specs-reader, refinement-council, product-spec (mode « skill » du runner) — décidé le 9 novembre (fin de `03-proposition-actions-skills.md`), à planifier
+- [x] 03-05: actions-skills specs-reader, refinement-council, product-spec (mode « skill » du runner, ADR-0014) — livré le 17 novembre hors cérémonie PAUL (commit 44ef7b3, `03-05-SUMMARY.md`) ; trois runs de fumée réels, correctifs non rejoués : recette d'Arnaud
 
 ### Phase 4: M3 — Décider
 
@@ -101,6 +103,9 @@ Phases: 2 of 6 complete
 - Règle de déclaration des actions et format des propositions dans le CLAUDE.md d'AgentPO
 
 **Exit:** une écriture Jira proposée par une routine est validée et exécutée depuis le dashboard.
+
+**Plans** (session autonome du 17 novembre, hors cérémonie PAUL) :
+- [x] 04-01: propositions et « Autoriser et continuer », de l'agent au runner (ADR-0015) — `04-plan-m3.md`, `04-SUMMARY.md`, commits 5a36e2d et a7029f1 ; critère de sortie non prouvé : aucune écriture Jira réelle validée, recette d'Arnaud
 
 ### Phase 5: M4 — Donner envie
 
@@ -115,6 +120,9 @@ Phases: 2 of 6 complete
 
 **Exit:** Arnaud trouve l'outil beau et ouvre le dashboard sans raison fonctionnelle.
 
+**Plans** (session autonome du 17 novembre, hors cérémonie PAUL) :
+- [x] 05-01: direction « la loge du concierge », tous les écrans, casiers, iZy, fin de run marquée (ADR-0016) — `05-plan-m4.md`, pull request #19 relue par Arnaud et fusionnée le 17 novembre (commit 5286cc9)
+
 ### Phase 6: M5 — Basculer
 
 **Goal:** AgenticOS devient le seul chemin d'exécution des routines.
@@ -126,6 +134,14 @@ Phases: 2 of 6 complete
 - Toasts Windows cliquables (R25)
 
 **Exit:** deux semaines d'usage qui valident les critères de succès du PRD (section 3).
+
+**Plans** (lancés le 17 novembre, issue #22, hors cérémonie PAUL) :
+- [ ] 06-01: toasts Windows cliquables, émis par le worker en fin de run hors `OK` (R25, ADR-0017) — branche `m5-toasts`
+- [ ] 06-02: prochain passage et dernier résultat des tâches planifiées (R24), erreurs de `/api/health` dans le dashboard (issue #21) — branche `m5-planif`
+- [ ] 06-03: étape de préparation avant claude (`prepare`, `mcp`, `setting_sources`, ADR-0019), prérequis de la bascule — branche `m5-prepare`
+- [ ] 06-04: bascule des routines une par une (R23), retrait d'`Invoke-Routine.ps1` — geste d'Arnaud, runs réels
+
+Fait avant ces plans : recherche de `claude` élargie et contrôle dans `/api/health` (issue #20, commit 8a79122).
 
 ---
 *Roadmap created: 2026-10-13 (depuis docs/roadmap.md v1.0)*

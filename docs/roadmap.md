@@ -6,6 +6,18 @@ Principe de découpage : chaque jalon se termine sur quelque chose qu'Arnaud uti
 
 ## V1
 
+État au 17 novembre 2026 :
+
+| Jalon | État | Reste |
+|---|---|---|
+| M0, M1 | faits | — |
+| M2 — Lancer | code livré sur `main` | recette d'Arnaud : rejouer les trois skills |
+| M3 — Décider | code livré sur `main` | recette d'Arnaud : une écriture Jira validée depuis le dashboard |
+| M4 — Donner envie | fait, relu et fusionné | — |
+| M5 — Basculer | en cours | toasts, tâches planifiées, étape de préparation, puis la bascule des routines |
+
+Le détail du jour est dans `docs/sessions/`.
+
 ### M0 — Socle d'exécution
 
 Le CLI lance une action AgentPO et produit un CR au bon format, sans interface.
