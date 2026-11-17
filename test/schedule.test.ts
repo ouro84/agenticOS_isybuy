@@ -6,7 +6,8 @@ import { createApp } from '../src/server/app.ts';
 import type { IndexReader } from '../src/server/app.ts';
 import { MarksStore } from '../src/server/marks.ts';
 import {
-  foldersFromEnv, parseTasks, plannedView, readWithPowerShell, resultCode, ScheduleReader, taskFor, validFolders,
+  foldersFromEnv, parseTasks, plannedView, powerShellReader, readWithPowerShell, resultCode, sanitizeStderr, SCHEDULE_STDERR_MAX,
+  ScheduleReader, taskFor, validFolders,
 } from '../src/server/schedule.ts';
 import type { ScheduledTask, TaskRead } from '../src/server/schedule.ts';
 import { SearchIndex } from '../src/server/search.ts';
@@ -72,6 +73,22 @@ describe('lecture des tâches', () => {
     const tasks = parseTasks(await output);
     assert.ok(tasks.some((t) => t.folder === '\\Microsoft\\Windows\\Defrag\\' && t.name === 'ScheduledDefrag'), JSON.stringify(tasks));
     assert.ok(tasks.every((t) => t.folder === '\\Microsoft\\Windows\\Defrag\\'));
+  });
+
+  it('powerShellReader : lecture complète sans erreur standard → rien au journal', { skip: process.platform !== 'win32', timeout: 40_000 }, async () => {
+    const lines: string[] = [];
+    const { output } = powerShellReader((line) => lines.push(line))(['\\Microsoft\\Windows\\Defrag\\']);
+    assert.ok(parseTasks(await output).length > 0);
+    assert.deepEqual(lines, []);
+  });
+
+  it('sanitizeStderr : une ligne, sans contrôle ni chemin absolu, bornée ; vide → null', () => {
+    assert.equal(
+      sanitizeStderr('tache illisible \\AgentPO\\audit : Accès refusé.\r\nAu caractère C:\\Users\\Arnaud\\x.ps1:3\n\\\\serveur\\partage\\y\u0007'),
+      'tache illisible \\AgentPO\\audit : Accès refusé. | Au caractère <chemin> | <chemin>',
+    );
+    assert.equal(sanitizeStderr(' \r\n '), null);
+    assert.equal(sanitizeStderr('x'.repeat(2000))!.length, SCHEDULE_STDERR_MAX);
   });
 
   it('resultCode : décimal pour un code de script, hexadécimal pour un NTSTATUS', () => {

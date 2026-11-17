@@ -319,7 +319,7 @@ Ce qui se passe au lancement :
 
 Le détail du run montre la ligne « Préparation » : issue, durée, code de sortie. `meta.json` la garde dans son champ `prepare`.
 
-Les arguments arrivent au script par position. `-Profil x` ne marche pas : PowerShell reçoit `-Profil` comme une valeur. `{{param}}` n'est pas permis dans `args` : un texte saisi pourrait devenir une option du script.
+Les arguments arrivent au script par position. `-Profil x` ne marche pas : PowerShell reçoit `-Profil` comme une valeur. `{{param}}` n'est pas permis dans `args`, par prudence : le script tourne avec les droits du poste avant l'agent, et ses entrées doivent se lire en entier dans le manifeste.
 
 `prepare` est interdit avec `skill` : la commande `/skill` doit rester seule en tête du message. Il marche avec `skill_file`.
 
@@ -390,6 +390,7 @@ Quand un run finit autrement que par `OK`, Windows affiche une notification en b
 - Les runs planifiés comme les runs manuels : c'est le process qui porte le run qui l'émet, pas le serveur.
 - Le toast s'affiche sous le nom « Windows PowerShell », parce qu'AgenticOS n'a pas d'identité d'application propre. C'est normal.
 - Un toast qui échoue ne change rien au run. La raison est dans `runs/<id>/toast.log` ou dans la ligne « toast Windows » du transcript.
+- Un toast désactivé (`AGENTICOS_NO_TOAST=1`, faux claude, dossier de test) laisse la ligne « toast Windows ignoré : <raison> » dans le transcript. Un run `OK` ou `ARRETE` n'en laisse aucune.
 - Si le serveur écoute sur un autre port que 4680 (`serve --port`), le lien du toast reste sur 4680.
 - Pour tout couper : variable d'environnement `AGENTICOS_NO_TOAST=1`. Les tests et le faux claude n'affichent jamais de toast ; `AGENTICOS_TOAST_FORCE=1` lève cette garde pour une vérification à la main.
  Un run s'appelle `AAAAMMJJ-HHmmss-<action>-<4 hex>`, à l'heure locale. Tout le dossier est synchronisé par OneDrive ; `runs/` et `state/` sont hors Git. Un run venu d'un autre PC s'affiche ici, mais ne s'arrête pas et ne se continue pas : les sessions Claude restent sur la machine qui les a créées.
@@ -401,7 +402,7 @@ Quand un run finit autrement que par `OK`, Windows affiche une notification en b
 | Le dashboard ne répond pas | Tâche arrêtée | `Start-ScheduledTask`, puis lire `state\serveur.err.log` |
 | `port 4680 déjà utilisé` | Le serveur de la tâche tient le port | Arrêter la tâche avant de lancer un serveur à la main |
 | Run en ECHEC « claude introuvable » | Claude installé par l'application, invisible des tâches planifiées | Installer Claude Code par `npm install -g @anthropic-ai/claude-code`. Le dashboard le dit avant tout run, dans l'encadré « problèmes côté serveur », avec la commande à copier |
-| Pas de « Prochain passage » sur une action planifiée | Le nom de la tâche n'est pas l'id de l'action, ou la tâche est hors de `\AgentPO\` et `\AgenticOS\` | Renommer la tâche, ou poser `AGENTICOS_TASK_FOLDERS`. Une lecture en échec s'affiche dans l'encadré, source « Planificateur » |
+| Pas de « Prochain passage » sur une action planifiée | Le nom de la tâche n'est pas l'id de l'action, ou la tâche est hors de `\AgentPO\` et `\AgenticOS\` | Renommer la tâche, ou poser `AGENTICOS_TASK_FOLDERS`. Une lecture en échec s'affiche dans l'encadré, source « Planificateur ». Une tâche illisible (accès refusé) est sautée seule ; le détail est dans `state\serveur.err.log` |
 | « Lancement … raté » sur une carte | La tâche a tourné sans qu'aucun run ne suive (script introuvable, session fermée) | Lire l'historique de la tâche dans le Planificateur, puis lancer l'action à la main |
 | Un skill finit PANNE ou PARTIEL sur un refus | Une règle d'`allowedTools` ne correspond pas à la commande ou au chemin réels | Lire « Permissions refusées » dans le CR, corriger la règle dans le manifeste, Rejouer |
 | Un skill finit INCONNU | La ligne `STATUT:` manque en tête du CR | Lire le CR (il est entier), puis Rejouer |

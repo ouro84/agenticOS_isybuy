@@ -69,12 +69,17 @@ const SCRIPT = [
   '$out = New-Object System.Collections.ArrayList',
   'foreach ($folder in $folders) {',
   '  foreach ($task in @(Get-ScheduledTask -TaskPath ([string]$folder) -ErrorAction SilentlyContinue)) {',
-  '    $info = $task | Get-ScheduledTaskInfo',
-  '    [void]$out.Add([ordered]@{',
-  '      folder = $task.TaskPath; name = $task.TaskName; state = [string]$task.State',
-  '      nextRunAt = & $iso $info.NextRunTime; lastRunAt = & $iso $info.LastRunTime',
-  '      lastResult = [int64]$info.LastTaskResult',
-  '    })',
+  // Une tâche illisible (accès refusé) est sautée et signalée sur l'erreur standard : elle ne fait pas échouer les autres.
+  '    try {',
+  '      $info = $task | Get-ScheduledTaskInfo',
+  '      [void]$out.Add([ordered]@{',
+  '        folder = $task.TaskPath; name = $task.TaskName; state = [string]$task.State',
+  '        nextRunAt = & $iso $info.NextRunTime; lastRunAt = & $iso $info.LastRunTime',
+  '        lastResult = [int64]$info.LastTaskResult',
+  '      })',
+  '    } catch {',
+  "      [Console]::Error.WriteLine('tache illisible ' + $task.TaskPath + $task.TaskName + ' : ' + $_.Exception.Message)",
+  '    }',
   '  }',
   '}',
   'ConvertTo-Json -InputObject @($out) -Compress -Depth 3',
@@ -87,24 +92,52 @@ function powershellPath(env = process.env): string {
   return path.join(env.SystemRoot ?? env.windir ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 }
 
-/** Lecture réelle : PowerShell détaché de toute console, dossiers par l'entrée standard. */
-export const readWithPowerShell: TaskRead = (folders) => {
-  let child: ChildProcess | null = null;
-  const output = new Promise<string>((resolve, reject) => {
-    child = execFile(
-      powershellPath(),
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', ENCODED],
-      { timeout: SCHEDULE_TIMEOUT_MS, windowsHide: true, maxBuffer: MAX_OUTPUT, encoding: 'utf8' },
-      (error, stdout) => {
-        if (error) reject(error);
-        else resolve(stdout);
-      },
-    );
-    child.stdin?.on('error', () => undefined);
-    child.stdin?.end(JSON.stringify(folders));
-  });
-  return { output, cancel: () => child?.kill() };
-};
+/** Longueur maximale de l'erreur standard journalisée. */
+export const SCHEDULE_STDERR_MAX = 500;
+
+/**
+ * Erreur standard de la lecture, pour le journal du serveur : une ligne, sans caractère de contrôle, chemins absolus
+ * (lecteur ou réseau) remplacés par `<chemin>`, 500 caractères au plus ; null si elle est vide.
+ */
+export function sanitizeStderr(text: string): string | null {
+  const line = text
+    .replace(/\r?\n/g, ' | ')
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+    .replace(/\b[A-Za-z]:[\\/][^\s'"|]*/g, '<chemin>')
+    .replace(/\\\\[^\s'"|\\]+\\[^\s'"|]*/g, '<chemin>')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s|]+|[\s|]+$/g, '');
+  if (line === '') return null;
+  return line.length > SCHEDULE_STDERR_MAX ? `${line.slice(0, SCHEDULE_STDERR_MAX - 1)}…` : line;
+}
+
+/**
+ * Lecture réelle : PowerShell détaché de toute console, dossiers par l'entrée standard. L'erreur standard (tâche
+ * illisible sautée, échec du script) part au journal du serveur par `log`, nettoyée ; jamais dans /api/health.
+ */
+export function powerShellReader(log: (line: string) => void = (line) => console.error(line)): TaskRead {
+  return (folders) => {
+    let child: ChildProcess | null = null;
+    const output = new Promise<string>((resolve, reject) => {
+      child = execFile(
+        powershellPath(),
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', ENCODED],
+        { timeout: SCHEDULE_TIMEOUT_MS, windowsHide: true, maxBuffer: MAX_OUTPUT, encoding: 'utf8' },
+        (error, stdout, stderr) => {
+          const detail = sanitizeStderr(String(stderr ?? ''));
+          if (detail) log(`Planificateur de tâches : ${error ? 'lecture en échec' : 'lecture partielle'} : ${detail}`);
+          if (error) reject(error);
+          else resolve(stdout);
+        },
+      );
+      child.stdin?.on('error', () => undefined);
+      child.stdin?.end(JSON.stringify(folders));
+    });
+    return { output, cancel: () => child?.kill() };
+  };
+}
+
+export const readWithPowerShell: TaskRead = powerShellReader();
 
 /** Dossier du Planificateur valide : `\`, ou `\Nom\` (sous-dossiers permis), sans caractère interdit. */
 const FOLDER = /^\\(?:[^\\/:*?"<>|\r\n\0]{1,100}\\){0,4}$/;

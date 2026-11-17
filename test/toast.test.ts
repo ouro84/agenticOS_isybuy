@@ -151,6 +151,21 @@ describe('notifyRunEnd', () => {
     const { calls, launch } = spy();
     notifyRunEnd(id, { env: { AGENTICOS_RUNS_DIR: 'x' }, platform: 'win32', launch });
     assert.equal(calls.length, 0);
+    assert.match(transcript(id), /toast Windows ignoré : AGENTICOS_RUNS_DIR défini \(dossier de test\)/);
+  });
+
+  it('désactivation explicite et identifiant hors forme tracés ; statut sans toast (OK, ARRETE) : rien', () => {
+    const off = finished('PANNE');
+    notifyRunEnd(off, { env: { AGENTICOS_NO_TOAST: '1' }, platform: 'win32', launch: () => 1 });
+    assert.match(transcript(off), /toast Windows ignoré : AGENTICOS_NO_TOAST=1/);
+    const fake = finished('ECHEC');
+    notifyRunEnd(fake, { env: { AGENTICOS_CLAUDE: 'x' }, platform: 'win32', launch: () => 1 });
+    assert.match(transcript(fake), /toast Windows ignoré : AGENTICOS_CLAUDE défini \(faux claude\)/);
+    for (const status of ['OK', 'ARRETE'] as const) {
+      const id = finished(status, null);
+      notifyRunEnd(id, { env: { AGENTICOS_NO_TOAST: '1' }, platform: 'win32', launch: () => 1 });
+      assert.ok(!/toast/.test(transcript(id)), status);
+    }
   });
 });
 
@@ -160,7 +175,8 @@ describe('invariant : aucun toast réel dans les tests', () => {
     await runWorker(id);
     assert.equal(readMeta(id).status, 'ECHEC');
     assert.ok(!existsSync(runPath(id, 'toast.log')));
-    assert.ok(!/toast/.test(transcript(id)));
+    assert.ok(!/toast Windows lancé/.test(transcript(id)));
+    assert.match(transcript(id), /toast Windows ignoré : AGENTICOS_RUNS_DIR défini/);
   });
 });
 

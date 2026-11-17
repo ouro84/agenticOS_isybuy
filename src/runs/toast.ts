@@ -143,7 +143,9 @@ export function notifyRunEnd(id: string, deps: NotifyDeps = {}): void {
       { env: deps.env, platform: deps.platform },
     );
     if ('skip' in decision) {
-      // Un statut sans toast n'est pas une anomalie : on ne trace que les désactivations.
+      // Un statut sans toast n'est pas une anomalie : on ne trace que les désactivations et un identifiant hors forme.
+      if (!TOAST_STATUSES.includes(meta.status)) return;
+      appendTranscript(id, { stream: 'system', line: `toast Windows ignoré : ${decision.skip}` });
       return;
     }
     const pid = (deps.launch ?? launchDetached)(decision.plan, id);
