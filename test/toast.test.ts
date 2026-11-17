@@ -47,7 +47,8 @@ describe('disabledReason', () => {
 });
 
 describe('planToast', () => {
-  it('OK ne produit pas de toast ; chaque autre statut final en produit un', () => {
+  it('OK et ARRETE ne produisent pas de toast ; chaque autre statut final en produit un', () => {
+    assert.ok('skip' in planToast({ ...input, status: 'ARRETE' }, { env: forced, platform: 'win32' }));
     assert.ok('skip' in planToast({ ...input, status: 'OK' }, { env: forced, platform: 'win32' }));
     assert.ok('skip' in planToast({ ...input, status: 'EN_COURS' }, { env: forced, platform: 'win32' }));
     for (const status of TOAST_STATUSES) assert.ok('plan' in planToast({ ...input, status }, { env: forced, platform: 'win32' }), status);

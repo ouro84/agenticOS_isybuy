@@ -324,7 +324,7 @@ AgenticOS/
 
 Quand un run finit autrement que par `OK`, Windows affiche une notification en bas à droite, même si le dashboard est fermé. Elle porte le nom de l'action, le statut et la cause. Un clic ouvre le détail du run dans le navigateur, sur `http://127.0.0.1:4680/runs/<id>`. Il faut que le serveur tourne pour que la page s'affiche ; le toast, lui, n'en a pas besoin.
 
-- Tous les statuts hors `OK` en produisent un : `PARTIEL`, `PANNE`, `A_VALIDER`, `INCONNU`, `ECHEC`, `TIMEOUT` et `ARRETE`. Un run que tu arrêtes toi-même en produit donc un aussi.
+- Les statuts `PARTIEL`, `PANNE`, `A_VALIDER`, `INCONNU`, `ECHEC` et `TIMEOUT` en produisent un. Pas `OK`, ni `ARRETE` : un run que tu arrêtes toi-même ne te notifie pas.
 - Les runs planifiés comme les runs manuels : c'est le process qui porte le run qui l'émet, pas le serveur.
 - Le toast s'affiche sous le nom « Windows PowerShell », parce qu'AgenticOS n'a pas d'identité d'application propre. C'est normal.
 - Un toast qui échoue ne change rien au run. La raison est dans `runs/<id>/toast.log` ou dans la ligne « toast Windows » du transcript.
