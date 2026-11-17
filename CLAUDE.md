@@ -32,7 +32,7 @@ Ces règles viennent des ADR ; elles tiennent tant que l'ADR source n'est pas re
 - **Fichiers = vérité** (ADR-0003) : pas de base de données. Le dossier est synchronisé par OneDrive ; un index se reconstruit en mémoire.
 - **Contrat de CR** (ADR-0005) : chaque run finit sur un statut parmi ceux de l'ADR. Le préambule `_statut.md` injecté par l'OS est la seule définition du format attendu des agents.
 - **Permissions** (ADR-0006, précisée par ADR-0014 et ADR-0015) : un run hérite du `.claude/settings.json` de son `cwd`, des `allowedTools` et des `add_dirs` de son action ; l'élargissement passe uniquement par « Autoriser et continuer », borné aux `proposable_tools` du manifeste. `bypassPermissions` et `--dangerously-skip-permissions` restent hors du code.
-- **Rien de non fiable dans une ligne de commande** (ADR-0015) : le compte rendu d'un agent, un `meta.json` ou un `marks.json` relus sont des données modifiables. Une règle d'outil, un dossier, un modèle passés à `claude` viennent du registre ; un instantané relu est revalidé avant usage.
+- **Rien de non fiable dans une ligne de commande** (ADR-0015) : le compte rendu d'un agent, un `meta.json` ou un `marks.json` relus sont des données modifiables. Une règle d'outil, un dossier, un modèle passés à `claude` viennent du registre ; un instantané relu est revalidé avant usage. Le dossier préparé (ADR-0019) se déduit de l'identifiant du run, jamais d'un `meta.json`.
 - **Réseau** : le serveur écoute sur `127.0.0.1` seulement.
 
 ## Pièges connus de l'environnement
@@ -44,6 +44,7 @@ Ces règles viennent des ADR ; elles tiennent tant que l'ADR source n'est pas re
 - La suite complète dure 2 min 30 à 6 minutes et ses tests de délai échouent quand la machine est chargée ou passe en veille moderne (tests figés 290 secondes, événements 506 et 507 de Kernel-Power dans le journal Système) : la lancer seule, veille bloquée, avant de conclure à une régression.
 - Toast Windows (ADR-0017) : émis par le worker (`src/runs/toast.ts`), qui lance `scripts/Show-Toast.ps1` détaché ; les données passent par l'environnement, jamais en argument. Il est coupé quand `AGENTICOS_CLAUDE` ou `AGENTICOS_RUNS_DIR` est défini (donc dans tous les tests) : pour en voir un, `AGENTICOS_TOAST_FORCE=1`. Un `.ps1` sans BOM est lu en ANSI : ce script reste en ASCII. Dans une regex PowerShell, `$` accepte un saut de ligne final ; valider une entrée avec `\z`.
 - Le modèle par défaut vient de `~\.claude\settings.json` ; une action qui veut un autre modèle le déclare dans le manifeste.
+- Les `args` d'un `.ps1` (runner `script` ou `prepare`) arrivent par position : `-Profil x` dans la liste lie `-Profil` comme une valeur, pas comme un paramètre nommé (vérifié le 17 novembre 2026, `test/prepare.test.ts`).
 
 ## Conventions
 

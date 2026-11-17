@@ -275,9 +275,57 @@ Les autres champs :
 | `proposable_tools` | aucun | Outils MCP que l'agent peut proposer (nom complet, 20 au plus) |
 | `outputs` | aucun | Globs des fichiers produits, sous le `cwd` |
 | `model` | celui de `~\.claude\settings.json` | Passé à `--model` |
+| `prepare` | aucun | Script lancé avant claude (voir plus bas) |
+| `mcp` | tous les serveurs | `none` : aucun serveur MCP (`--strict-mcp-config`, connecteurs claude.ai coupés) |
+| `setting_sources` | toutes | Réglages lus par claude, parmi `user`, `project`, `local` (`--setting-sources`) |
 | `url`, `schedule`, `state_of` | aucun | Pour les cartes de déclencheur de la boîte |
 
 Un `pattern` est un motif que la valeur doit respecter en entier (`IDT-[0-9]+`). Un dossier d'`add_dirs` doit exister au lancement et ne peut pas être une racine de disque.
+
+### Préparer les données avant l'agent
+
+Une action `claude` peut lancer un script du fournisseur avant l'agent (ADR-0019). C'est ainsi qu'une routine AgentPO lit Jira par l'API REST avant que Claude démarre :
+
+```yaml
+  - id: audit-hygiene
+    runner: claude
+    cwd: ..
+    prompt_file: ../scripts/consignes/audit-hygiene.md
+    mcp: none
+    setting_sources: [project, local]
+    prepare:
+      command: ../scripts/Get-JiraExtract.ps1
+      args: [audit-hygiene, "{{prepare_dir}}"]
+      preamble_file: ../scripts/consignes/_extraction.md
+      expect: _manifeste.json
+      success_codes: [0, 2]
+      timeout: 10m
+```
+
+| Champ de `prepare` | Défaut | Règle |
+|---|---|---|
+| `command` | requis | Un `.ps1` ou un `.exe`, relatif au manifeste, lancé comme le runner `script` |
+| `args` | aucun | Textes fixes. Seul jeton : `{{prepare_dir}}`, le dossier créé par AgenticOS |
+| `preamble_file` | aucun | Texte placé en tête de la consigne |
+| `expect` | aucun | Fichier que le script doit écrire dans le dossier |
+| `success_codes` | `[0]` | Codes de sortie qui valent succès |
+| `timeout` | `10m` | `1h` au plus |
+
+Ce qui se passe au lancement :
+
+1. AgenticOS crée `runs/<id>/prepare/` et lance le script. Sa sortie va dans le transcript.
+2. Le script échoue (code hors `success_codes`, délai dépassé, fichier `expect` absent, ou dossier vide sans `expect`) : le run finit en `PANNE`, la cause tient en une ligne, Claude n'est pas lancé et le coût est nul.
+3. Sinon, l'agent reçoit le préambule `_statut.md`, le `preamble_file`, la consigne, puis une dernière ligne `Dossier préparé : <chemin>`. Le dossier est lisible par l'agent (`--add-dir`).
+
+Le détail du run montre la ligne « Préparation » : issue, durée, code de sortie. `meta.json` la garde dans son champ `prepare`.
+
+Les arguments arrivent au script par position. `-Profil x` ne marche pas : PowerShell reçoit `-Profil` comme une valeur. `{{param}}` n'est pas permis dans `args` : un texte saisi pourrait devenir une option du script.
+
+`prepare` est interdit avec `skill` : la commande `/skill` doit rester seule en tête du message. Il marche avec `skill_file`.
+
+« Continuer » ne relance pas la préparation. La suite garde le dossier préparé de son run d'origine en lecture. `mcp` et `setting_sources` sont relus dans le manifeste.
+
+Avec `setting_sources: [project, local]`, ni les plugins ni les hooks ni les skills de mon profil ne sont chargés. Les skills du projet restent là.
 
 Les deux autres runners : `script` prend `command` (un `.ps1` lancé par Windows PowerShell 5.1, ou un `.exe`) et `args` ; `cloud-trigger` prend `trigger_id`, s'affiche sur la boîte et ne se lance pas.
 
@@ -325,6 +373,7 @@ AgenticOS/
     report.md               le CR
     transcript.jsonl        flux brut horodaté
     system-prompt.md        prompt système envoyé (action `skill` seulement)
+    prepare/                données écrites par le script de préparation (action avec `prepare`)
     marks.json              lecture et refus (écrit par le serveur seul)
     stop.request            demande d'arrêt
   state/
@@ -355,6 +404,8 @@ Quand un run finit autrement que par `OK`, Windows affiche une notification en b
 | Un skill finit PANNE ou PARTIEL sur un refus | Une règle d'`allowedTools` ne correspond pas à la commande ou au chemin réels | Lire « Permissions refusées » dans le CR, corriger la règle dans le manifeste, Rejouer |
 | Un skill finit INCONNU | La ligne `STATUT:` manque en tête du CR | Lire le CR (il est entier), puis Rejouer |
 | `Lancement impossible : dossier introuvable` | Un dossier d'`add_dirs` n'existe pas | Corriger le chemin ou le paramètre |
+| PANNE « préparation : code de sortie 1 » | Le script de préparation a échoué (jeton Jira absent ou expiré, Jira injoignable) | Lire « Erreurs de la préparation » dans le CR et le dossier `prepare/` du run, réparer, Rejouer |
+| PANNE « préparation : délai de 10 min dépassé » | Le script n'a pas fini à temps | Augmenter `prepare.timeout`, ou chercher ce qui bloque |
 | `brief-etat` en PANNE | `ArtifactData` était introuvable en `claude -p` | Rejouer : l'outil est de nouveau visible depuis le 17 novembre (pas encore revérifié) |
 | `audit-hygiene` finit PARTIEL | La consigne demande d'écrire dans `journal/routines/` | Attendu jusqu'à la bascule (M5) |
 | CR en style télégraphique | Les hooks de mon profil Claude tournent aussi dans les runs | Réglage de mon profil, pas d'AgenticOS |

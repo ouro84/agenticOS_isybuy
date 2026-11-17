@@ -9,6 +9,7 @@ import { hostname, uptime } from 'node:os';
 import path from 'node:path';
 import { ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
+import type { PrepareRecord } from '../runners/prepare.ts';
 import type { ParamValues } from './params.ts';
 import type { Proposal } from './proposals.ts';
 import { LIVENESS_MARGIN_MS, queueMaxWaitMs } from './queue.ts';
@@ -96,6 +97,8 @@ export interface RunMeta {
   proposalsError?: string | null;
   /** Suite autorisée : ce que l'utilisateur a accordé, écrit par createRun seul ; null hors suite autorisée et avant M3. */
   authorization?: RunAuthorization | null;
+  /** Étape de préparation (ADR-0019) : issue, durée, code de sortie, dossier ; écrit par le worker ; absent sans préparation. */
+  prepare?: PrepareRecord | null;
 }
 
 export function runsDir(): string {
@@ -291,6 +294,24 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     proposals: Array.isArray(raw.proposals) && raw.proposals.every(isProposal) ? raw.proposals : null,
     proposalsError: text(raw.proposalsError),
     authorization: readAuthorization(raw.authorization),
+    ...(raw.prepare !== undefined && { prepare: readPrepareRecord(raw.prepare) }),
+  };
+}
+
+const PREPARE_STATUSES: readonly string[] = ['OK', 'PANNE', 'ARRETE'];
+
+/** Champ `prepare` d'un meta.json lu tel quel : forme vérifiée, sinon null (donnée synchronisée, donc modifiable). */
+function readPrepareRecord(value: unknown): PrepareRecord | null {
+  if (!isRecord(value) || !PREPARE_STATUSES.includes(value.status as string) || typeof value.dir !== 'string') return null;
+  return {
+    status: value.status as PrepareRecord['status'],
+    cause: text(value.cause),
+    startedAt: text(value.startedAt) ?? '',
+    endedAt: text(value.endedAt) ?? '',
+    durationMs: finite(value.durationMs) ?? 0,
+    exitCode: finite(value.exitCode),
+    timedOut: value.timedOut === true,
+    dir: value.dir,
   };
 }
 

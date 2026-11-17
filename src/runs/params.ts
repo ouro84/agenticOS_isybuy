@@ -176,15 +176,20 @@ export function snapshotAction(action: Action, values: ParamValues, now: Date = 
       if (problem) throw new Error(`add_dirs : ${problem}`);
     }
     const base = { ...rest, ...(addDirs.length > 0 && { addDirs }) };
+    // Préambule de l'étape de préparation (ADR-0019) : texte du fournisseur en tête de la consigne, jamais substitué.
+    // Lu ici, au lancement, comme un prompt_file. La ligne finale du dossier préparé est ajoutée par le runner.
+    if (action.prepare !== undefined && action.skill !== undefined) throw new Error('prepare : interdit avec skill');
+    const preamble = action.prepare?.preambleFile === undefined ? '' : readPromptSource('préambule de préparation', action.prepare.preambleFile).replace(/^﻿/, '').trim();
+    const withPreamble = (prompt: string) => (preamble === '' ? prompt : `${preamble}\n\n${prompt}`);
     if (isSkillMode(action)) {
       const args = action.skillArgs === undefined ? '' : substitute(action.skillArgs, values, reserved).trim();
       if (action.skill !== undefined) return { ...base, prompt: `/${action.skill}${args ? ` ${args}` : ''}` };
       const body = skillBody(readPromptSource('skill_file', action.skillFile!));
       if (body === '') throw new Error(`skill_file vide : ${action.skillFile}`);
-      return { ...base, prompt: `Applique le skill ci-dessous.\n\nArguments : ${args || 'aucun'}\n\n---\n\n${body}` };
+      return { ...base, prompt: withPreamble(`Applique le skill ci-dessous.\n\nArguments : ${args || 'aucun'}\n\n---\n\n${body}`) };
     }
     const template = action.prompt ?? readPromptSource('consigne', action.promptFile!);
-    return { ...base, prompt: substitute(template, values, reserved) };
+    return { ...base, prompt: withPreamble(substitute(template, values, reserved)) };
   }
   return { ...action };
 }

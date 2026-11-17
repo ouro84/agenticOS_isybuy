@@ -80,7 +80,72 @@ export interface ClaudeAction extends ActionBase {
    * Registre : validés au chargement ; instantané : revalidés par le runner. Vide ou absent : aucune proposition.
    */
   proposableTools?: string[];
+  /**
+   * Étape de préparation (ADR-0019) : script du fournisseur lancé par le worker avant claude, dans `runs/<id>/prepare/`.
+   * Interdite avec `skill` (la commande `/skill` doit rester seule en tête du message).
+   */
+  prepare?: PrepareStep;
+  /** `none` : `--strict-mcp-config`, aucun serveur MCP (ADR-0019). Liste fermée : MCP_MODES. */
+  mcp?: McpMode;
+  /** Sources de réglages chargées par claude (`--setting-sources`), dans l'ordre déclaré. Liste fermée : SETTING_SOURCES. */
+  settingSources?: SettingSource[];
 }
+
+/**
+ * Étape de préparation d'une action claude (ADR-0019). Registre et instantané ont la même forme : chemins résolus,
+ * `{{prepare_dir}}` gardé tel quel dans `args` (le worker le remplace par le dossier qu'il crée).
+ */
+export interface PrepareStep {
+  /** Script du fournisseur (.ps1 ou .exe), chemin résolu ; lancé comme la `command` du runner script. */
+  command: string;
+  /** Arguments littéraux ; seul jeton permis : `{{prepare_dir}}`. */
+  args: string[];
+  /** Texte du fournisseur placé en tête de la consigne, lu au lancement (comme un `prompt_file`). */
+  preambleFile?: string;
+  timeoutMs: number;
+  /** Codes de sortie qui valent succès ; [0] par défaut. */
+  successCodes: number[];
+  /** Fichier que le script doit avoir écrit dans le dossier préparé (nom relatif) ; sinon, le dossier ne doit pas être vide. */
+  expect?: string;
+}
+
+/** Seul jeton des arguments de préparation. */
+export const PREPARE_DIR_TOKEN = '{{prepare_dir}}';
+/** Délai de préparation par défaut, et délai maximal accepté. */
+export const PREPARE_DEFAULT_TIMEOUT_MS = 10 * 60_000;
+export const PREPARE_MAX_TIMEOUT_MS = 60 * 60_000;
+/** Bornes d'une étape de préparation : nombre d'arguments, longueur d'un argument, nombre de codes de succès. */
+export const PREPARE_MAX_ARGS = 50;
+export const PREPARE_MAX_ARG_LENGTH = 1000;
+export const PREPARE_MAX_SUCCESS_CODES = 20;
+
+/** Caractère de contrôle (C0, DEL, C1) ou séparateur de ligne. */
+const CONTROL_OR_SEPARATOR = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+
+/** Ce qui interdit un argument de préparation, ou null : texte borné, sans contrôle, `{{prepare_dir}}` seul jeton. */
+export function prepareArgProblem(arg: unknown): string | null {
+  if (typeof arg !== 'string') return 'argument non texte';
+  if (arg.length > PREPARE_MAX_ARG_LENGTH) return `argument de ${arg.length} caractères, ${PREPARE_MAX_ARG_LENGTH} au plus`;
+  if (CONTROL_OR_SEPARATOR.test(arg)) return 'caractère de contrôle ou saut de ligne refusé';
+  const rest = arg.split(PREPARE_DIR_TOKEN).join('');
+  if (rest.includes('{{') || rest.includes('}}')) return `seul jeton permis : ${PREPARE_DIR_TOKEN}`;
+  return null;
+}
+
+/** Ce qui interdit un nom de fichier attendu (`prepare.expect`), ou null : relatif, sans `..`, sans lecteur ni contrôle. */
+export function prepareExpectProblem(name: unknown): string | null {
+  if (typeof name !== 'string' || name.trim() === '' || name !== name.trim()) return 'nom de fichier non vide attendu, sans espace autour';
+  if (name.length > 200 || CONTROL_OR_SEPARATOR.test(name)) return 'nom trop long ou caractère de contrôle';
+  if (/^[\\/]/.test(name) || /^[a-zA-Z]:/.test(name) || name.split(/[\\/]/).some((part) => part === '..' || part === '')) {
+    return 'chemin relatif au dossier préparé attendu (ni absolu, ni lecteur, ni ..)';
+  }
+  return null;
+}
+
+export const MCP_MODES = ['none'] as const;
+export type McpMode = (typeof MCP_MODES)[number];
+export const SETTING_SOURCES = ['user', 'project', 'local'] as const;
+export type SettingSource = (typeof SETTING_SOURCES)[number];
 
 /** Nombre maximal d'entrées de `proposable_tools`. */
 export const MAX_PROPOSABLE_TOOLS = 20;

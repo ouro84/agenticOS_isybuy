@@ -1,0 +1,63 @@
+# Registre de test de l'étape de préparation (ADR-0019, faux claude via AGENTICOS_CLAUDE).
+actions:
+  - id: prep-ok
+    label: Préparation réussie
+    runner: claude
+    prompt: Consigne de la routine.
+    mcp: none
+    setting_sources: [project, local]
+    prepare:
+      command: prepare.ps1
+      args: [ok, "{{prepare_dir}}"]
+      preamble_file: preambule.md
+      expect: _manifeste.json
+      success_codes: [0, 2]
+      timeout: 1m
+  - id: prep-partiel
+    label: Préparation partielle (code 2 accepté)
+    runner: claude
+    prompt: Consigne partielle.
+    prepare:
+      command: prepare.ps1
+      args: [partiel, "{{prepare_dir}}"]
+      expect: _manifeste.json
+      success_codes: [0, 2]
+  - id: prep-echec
+    label: Préparation en échec
+    runner: claude
+    prompt: Jamais lue.
+    prepare:
+      command: prepare.ps1
+      args: [echec, "{{prepare_dir}}"]
+      success_codes: [0, 2]
+  - id: prep-sans-manifeste
+    label: Fichier attendu absent
+    runner: claude
+    prompt: Jamais lue.
+    prepare:
+      command: prepare.ps1
+      args: [sans-manifeste, "{{prepare_dir}}"]
+      expect: _manifeste.json
+  - id: prep-vide
+    label: Dossier préparé vide
+    runner: claude
+    prompt: Jamais lue.
+    prepare:
+      command: prepare.ps1
+      args: [vide, "{{prepare_dir}}"]
+  - id: prep-lent
+    label: Préparation trop longue
+    runner: claude
+    prompt: Jamais lue.
+    prepare:
+      command: prepare.ps1
+      args: [lent, "{{prepare_dir}}"]
+      timeout: 2s
+  - id: prep-fichier
+    label: Préparation et skill_file
+    runner: claude
+    skill_file: ../skill/skills/revue/SKILL.md
+    prepare:
+      command: prepare.ps1
+      args: [ok, "{{prepare_dir}}"]
+      preamble_file: preambule.md

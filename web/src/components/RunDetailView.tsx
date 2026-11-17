@@ -18,6 +18,7 @@ import { Transcript } from './Transcript.tsx';
 
 function Facts({ run }: { run: RunDetail }) {
   const cost = formatCost(run.costUsd);
+  const prepare = prepareFact(run.meta);
   return (
     <dl className="facts">
       <div className="fact">
@@ -42,6 +43,12 @@ function Facts({ run }: { run: RunDetail }) {
         <dt>Runner</dt>
         <dd>{runnerLabel(run.runner)}</dd>
       </div>
+      {prepare ? (
+        <div className="fact fact--wide">
+          <dt>Préparation</dt>
+          <dd>{prepare}</dd>
+        </div>
+      ) : null}
       {run.sessionId ? (
         <div className="fact fact--wide">
           <dt>Session</dt>
@@ -50,6 +57,15 @@ function Facts({ run }: { run: RunDetail }) {
       ) : null}
     </dl>
   );
+}
+
+/** Étape de préparation (ADR-0019) en une ligne : issue, durée, code de sortie ; null sans préparation. */
+function prepareFact(meta: Record<string, unknown> | null): string | null {
+  const prepare = meta?.prepare as { status?: unknown; durationMs?: unknown; exitCode?: unknown } | null | undefined;
+  if (!prepare || typeof prepare.status !== 'string') return null;
+  const parts = [prepare.status, formatDuration(typeof prepare.durationMs === 'number' ? prepare.durationMs : null)];
+  if (typeof prepare.exitCode === 'number') parts.push(`code ${prepare.exitCode}`);
+  return parts.join(' · ');
 }
 
 /** Ressort du geste « tamponner » (DESIGN.md, Motion). */

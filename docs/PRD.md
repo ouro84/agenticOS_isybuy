@@ -88,6 +88,8 @@ Une action `claude` déclare exactement une source de consigne (ADR-0014) :
 
 Les droits d'une action tiennent en deux champs : `allowedTools` (règles d'outil) et `add_dirs` (dossiers lisibles en plus du `cwd`). Un paramètre `string` ou `text` peut porter un `pattern` que sa valeur doit respecter.
 
+Une action `claude` peut déclarer une étape de préparation (ADR-0019) : `prepare` lance un script du fournisseur avant claude, dans `runs/<id>/prepare/` (`command`, `args` avec le seul jeton `{{prepare_dir}}`, `preamble_file`, `expect`, `success_codes`, `timeout`). Une préparation en échec finit le run en `PANNE` sans lancer claude. `mcp: none` et `setting_sources` isolent claude (`--strict-mcp-config`, `--setting-sources`). C'est ce qui permet la bascule de R23.
+
 ### 6.2 Actions V1
 
 | Action | Fournisseur | Runner | Paramètres |

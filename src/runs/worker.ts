@@ -13,9 +13,10 @@ import type { KillResult } from '../runners/kill.ts';
 import { collectOutputs } from '../runners/outputs.ts';
 import { LaunchError } from '../runners/process.ts';
 import type { KilledBy } from '../runners/process.ts';
+import { PREPARE_DIR_NAME, runPrepare } from '../runners/prepare.ts';
 import { runScript } from '../runners/script.ts';
 import type { ScriptResult } from '../runners/script.ts';
-import type { Action } from '../registry/schema.ts';
+import type { Action, ClaudeAction, PrepareStep } from '../registry/schema.ts';
 import { differentialCost, referenceCost } from './continue.ts';
 import { LockTimeoutError, withQueueLock } from './lock.ts';
 import {
@@ -330,12 +331,20 @@ async function runWorkerCore(id: string): Promise<void> {
         return;
       }
       case 'claude': {
+        // Étape de préparation (ADR-0019) : avant claude, jamais rejouée par une suite (buildContinuation la retire).
+        let preparedDir: string | undefined;
+        if (action.prepare !== undefined) {
+          const prepared = await prepareStep(id, action as ClaudeAction & { prepare: PrepareStep }, common);
+          if (prepared === null) return;
+          preparedDir = prepared;
+        }
         const run = await runClaude(action, {
           ...common,
           onEvent: (event) => appendTranscript(id, event),
           onSession: (sessionId) => updateOwn(id, { sessionId }),
           // Skill nommé : le runner y écrit le préambule, les outils proposables et la consigne commune (prompt système ajouté).
           systemPromptFile: runPath(id, 'system-prompt.md'),
+          ...(preparedDir !== undefined && { preparedDir }),
         });
         watch.dispose();
         if (!run.launched) {
@@ -376,6 +385,31 @@ async function runWorkerCore(id: string): Promise<void> {
   } finally {
     watch?.dispose();
   }
+}
+
+/**
+ * Préparation d'un run claude (ADR-0019). Le dossier vient de l'identifiant du run reçu en argument, jamais du
+ * meta.json. Rend ce dossier si claude peut partir ; sinon écrit l'issue (PANNE, coût nul, ou ARRETE) et rend null.
+ * Le résultat de l'étape est écrit dans meta.json (`prepare`) avant toute issue.
+ */
+async function prepareStep(
+  id: string,
+  action: ClaudeAction & { prepare: PrepareStep },
+  common: { onSpawn: (pid: number) => void; env: NodeJS.ProcessEnv; signal: AbortSignal; onKill: ReturnType<typeof logKill> },
+): Promise<string | null> {
+  if (!isRunIdShape(id)) throw new LaunchError(`identifiant de run invalide : ${JSON.stringify(id.slice(0, 80))}`);
+  const dir = runPath(id, PREPARE_DIR_NAME);
+  const outcome = await runPrepare(action, dir, { ...common, onLine: (event) => appendTranscript(id, event) });
+  if (!updateOwn(id, { prepare: outcome.record, childPid: null })) return null;
+  if (outcome.status === 'OK') return dir;
+  if (outcome.status === 'ARRETE') {
+    const request = readStopRequest(id) ?? unknownRequest();
+    finishOwn(id, { status: 'ARRETE', cause: `${stopCause(request)}, pendant la préparation` }, `${requestedLabel(request)}\n\n${outcome.report}`, { costUsd: 0 });
+    return null;
+  }
+  appendTranscript(id, { stream: 'system', line: `PANNE : ${outcome.record.cause}` });
+  finishOwn(id, { status: 'PANNE', cause: outcome.record.cause }, outcome.report, { costUsd: 0 });
+  return null;
 }
 
 function timeoutOutcome(timeoutMs: number, unresponsive = false): Outcome {
