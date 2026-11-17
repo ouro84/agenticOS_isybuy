@@ -36,7 +36,7 @@ Une coquille neutre : l'OS porte la plomberie (exécution, statuts, permissions,
 - Stack fixée par ADR-0007 : React, Vite, Motion, cmdk, Radix. Markdown rendu par react-markdown, jamais de HTML brut.
 - Pas de séries (streaks) ni de mécanique qui culpabilise une interruption (PRD §4).
 - Pas de voix pour iZy (ADR-0008).
-- Non décidé : le son de fin de run (PRD R29 le veut « discret » et « désactivable », sans le définir).
+- Son de fin de run : une sonnette synthétisée par Web Audio, active par défaut à volume 0,25, qui se coupe depuis le menu d'iZy ou la palette (ADR-0016). Inféré, à confirmer par Arnaud (décision D8 du plan de M4).
 
 ## Brand Commitments
 

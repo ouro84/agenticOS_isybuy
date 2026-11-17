@@ -585,3 +585,18 @@ Durées des jetons : `--motion-fast` 120 ms (était 140), `--motion-base` 200 ms
 - **Don't** costumer l'interface en hôtel : pas de bois, de clé, de cloche dessinée, de papier à lettres. La loge prête la palette, la typographie, la densité et le tableau des casiers ; rien d'autre.
 - **Don't** dupliquer une règle de composant dans deux fichiers CSS (aujourd'hui `.badge` et `.section` existent dans `styles.css` et `live.css` : le lot fondations les réunit).
 - **Don't** utiliser la couleur seule pour un statut, un filtre actif ou une erreur.
+
+## Jetons ajoutés pendant la construction (17 novembre 2026)
+
+Posés par les lots dans leur propre feuille, faute de pouvoir toucher `tokens.css` en parallèle. À remonter dans `tokens.css` à la prochaine retouche.
+
+| Jeton | Valeur | Feuille | Usage |
+|---|---|---|---|
+| `--color-focus-on-shell` | `oklch(80% 0.12 230)` | `tokens.css` | Focus sur le bandeau laque (le focus clair n'y passe pas 3:1) |
+| `--color-shell-line` | `on-shell-muted` à 40 % | `tokens.css` | Filet du bouton de palette |
+| `--lamp-ring-scale` | `2.5` | `inbox.css` | Anneau du geste « allumer » (8 à 20 px) |
+| `--zero-perch` | `-1.75rem` | `inbox.css` | iZy posé sur le « 0 » de l'inbox zero |
+| `--proposals-bar-clearance` | `14rem` | `proposals.css` | Marge de défilement sous la barre d'action des propositions |
+| `--izy-blink` | `60ms` | `izy.css` | Fermeture et réouverture des yeux |
+
+Écarts assumés : le casier des échecs s'appelle « En échec », comme son groupe ; la bulle d'iZy se loge dans le bandeau quand il y a 20rem libres, sinon dans une tablette sous le bandeau qui pousse la page ; la barre d'action des propositions reste collée en bas au-dessus de 44rem de large et 40rem de haut.
