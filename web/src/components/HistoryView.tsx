@@ -163,7 +163,7 @@ export function HistoryView() {
           detail={
             shown
               ? 'La liste affichée peut être périmée. Nouvelle tentative toutes les 10 s.'
-              : 'Nouvelle tentative toutes les 10 s. Vérifie que « agenticos serve » tourne.'
+              : 'Nouvelle tentative toutes les 10 s. Vérifier que « agenticos serve » tourne.'
           }
         />
       ) : null}
@@ -185,13 +185,16 @@ export function HistoryView() {
         active ? (
           <div className="empty">
             <p className="empty__title">Aucun résultat.</p>
-            <p className="empty__text">Aucun run ne correspond à ces filtres. Élargis la période ou retire un statut.</p>
+            <p className="empty__text">Aucun run ne correspond à ces filtres. Élargir la période ou retirer un statut peut aider.</p>
+            <button type="button" className="btn empty__action" onClick={reset}>
+              Effacer les filtres
+            </button>
           </div>
         ) : (
           <div className="empty">
             <p className="empty__title">Aucun run pour l’instant.</p>
             <p className="empty__text">
-              Lance une action avec <code>agenticos run &lt;action&gt;</code> : elle apparaîtra ici dans les secondes qui suivent.
+              Lancer une action avec <code>agenticos run &lt;action&gt;</code> : elle apparaîtra ici dans les secondes qui suivent.
             </p>
           </div>
         )

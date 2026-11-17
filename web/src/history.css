@@ -1,6 +1,7 @@
 /*
  * Historique (02-02, M4) : recherche, filtres, période, puces de statut, ligne de résultat.
- * Découpé de screens.css au lot 0 de M4 ; le lot C le termine. Uniquement des jetons de tokens.css.
+ * Découpé de screens.css au lot 0 de M4, terminé au lot C. Uniquement des jetons de tokens.css.
+ * Ordre visuel = ordre du DOM : recherche, action, période, dates, effacer, puis statuts.
  */
 
 .toolbar {
@@ -69,13 +70,16 @@
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
+  transition:
+    background var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
 }
 .search__clear:hover {
   background: var(--color-surface-hover);
   color: var(--color-text);
 }
 
-/* Contrôles étiquetés */
+/* Contrôles étiquetés : libellé au-dessus en Small 650 */
 .control {
   display: flex;
   flex-direction: column;
@@ -89,7 +93,8 @@
 .control__label {
   color: var(--color-text);
   font-size: var(--text-s);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
 }
 .control--dates .control__label {
   padding-bottom: var(--space-2);
@@ -103,6 +108,7 @@
   color: var(--color-text);
   font: inherit;
   font-size: var(--text-m);
+  transition: border-color var(--motion-fast) var(--ease-out);
 }
 .field:hover {
   border-color: var(--color-text-muted);
@@ -112,7 +118,7 @@
   border-radius: var(--radius-control);
 }
 
-/* Période : groupe segmenté, segment actif en accent plein */
+/* Période : groupe segmenté à rayon 6 px, segment actif en accent plein */
 .seg {
   display: inline-flex;
   padding: var(--space-1);
@@ -137,14 +143,20 @@
     color var(--motion-fast) var(--ease-out);
 }
 .seg__btn:hover {
+  background: var(--color-surface-hover);
   color: var(--color-text);
 }
 .seg__btn[aria-pressed='true'] {
   background: var(--color-accent);
   color: var(--color-on-accent);
+  font-weight: var(--weight-bold);
+}
+.seg__btn[aria-pressed='true']:hover {
+  background: var(--color-accent-strong);
+  color: var(--color-on-accent);
 }
 
-/* Puces de statut : plaques à bascule */
+/* Puces de statut : plaques à bascule, glyphe + libellé. Couleurs par [data-status] (styles.css, .badge). */
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -152,6 +164,7 @@
 }
 .badge--toggle {
   height: var(--chip-height);
+  padding: 0 var(--space-3) 0 calc(var(--space-2) + var(--space-1) / 2);
   border: 0;
   font-family: var(--font-plate);
   font-size: var(--text-s);
@@ -160,7 +173,8 @@
   cursor: pointer;
   transition:
     background var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
+    color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
 }
 .badge--toggle[aria-pressed='false'] {
   background: transparent;
@@ -179,6 +193,11 @@
   margin: 0 0 var(--space-3);
   color: var(--color-text-muted);
   font-size: var(--text-s);
+}
+
+/* Aucun résultat : l'action de sortie sous la phrase */
+.empty__action {
+  margin-top: var(--space-4);
 }
 
 @media (max-width: 44rem) {
