@@ -1,11 +1,13 @@
 import { useInbox } from '../inbox.tsx';
+import { IzyFace } from '../izy/IzyFace.tsx';
 import { actionsPath, historyPath, homePath, useRoute } from '../routes.ts';
 import { PaletteButton } from './CommandPalette.tsx';
 import { Link } from './Link.tsx';
 
 /**
- * Marque + navigation Boîte (avec son compteur) / Actions / Historique, et le bouton de la palette Ctrl+K.
- * Le compteur suit la même source que l'écran de la boîte.
+ * Bandeau laque (DESIGN.md) : iZy et la marque, les onglets Boîte (avec son compteur laiton) / Actions / Historique,
+ * et le bouton de la palette Ctrl+K. Le compteur suit la même source que l'écran de la boîte.
+ * iZy est ici immobile, en mine neutre ; le lot G le remplace par le composant vivant.
  */
 export function Header() {
   const route = useRoute();
@@ -19,7 +21,7 @@ export function Header() {
     <header className="topbar">
       <div className="topbar__inner">
         <Link to={homePath()} className="brand">
-          <span className="brand__mark" aria-hidden="true" />
+          <IzyFace expression="neutre" tone="shell" className="brand__izy" />
           AgenticOS
         </Link>
         <div className="topbar__tools">

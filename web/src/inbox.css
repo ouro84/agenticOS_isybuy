@@ -1,0 +1,292 @@
+/*
+ * Boîte CR (02-02, M4) : registre des runs, groupes, inbox zero, indexation, marquage lu / non lu.
+ * Découpé de screens.css au lot 0 de M4 ; le lot B en fait le registre réglé et le tableau des casiers.
+ * Uniquement des jetons de tokens.css.
+ */
+
+/* Liste des runs : posée à plat, le survol change le fond et rien d'autre (la règle du posé) */
+.runs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.run {
+  border-radius: var(--radius-m);
+}
+.run__link {
+  display: grid;
+  grid-template-columns: var(--col-status) minmax(0, 1fr) var(--col-date) var(--col-duration) var(--col-cost);
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--row-height);
+  padding: calc(var(--space-2) + var(--space-1) / 2) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+  transition: background var(--motion-fast) var(--ease-out);
+}
+.run__link:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+.run__link:focus-visible {
+  outline-offset: calc(var(--focus-width) * -1);
+  border-radius: var(--radius-m);
+}
+.run__main {
+  display: grid;
+  min-width: 0;
+}
+.run__label {
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-small);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run__meta {
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+  line-height: var(--leading-small);
+}
+.run__date,
+.run__duration,
+.run__cost {
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.run__cost {
+  text-align: right;
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+.run__duration {
+  text-align: right;
+}
+
+/* Lu / non lu : une ligne lue s'efface, une non lue garde tout son poids */
+.run[data-read='true'] .run__label {
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+.runs[data-stale='true'] {
+  opacity: var(--stale-opacity);
+  transition: opacity var(--motion-base) var(--ease-out);
+}
+
+/* Groupes de la boîte */
+.group {
+  --group-fg: var(--color-text-muted);
+  margin-top: var(--space-section);
+}
+.group:first-of-type {
+  margin-top: 0;
+}
+.group[data-group='a-valider'] {
+  --group-fg: var(--color-status-a-valider);
+}
+.group[data-group='echecs'] {
+  --group-fg: var(--color-status-echec);
+}
+.group[data-group='partiels'] {
+  --group-fg: var(--color-status-partiel);
+}
+.group[data-group='ok'] {
+  --group-fg: var(--color-status-ok);
+}
+.group__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  color: var(--group-fg);
+  font-family: var(--font-display);
+  font-size: var(--text-l);
+  font-weight: var(--weight-plate);
+  line-height: var(--leading-tight);
+}
+.group__title::after {
+  content: '';
+  flex: 1;
+  height: var(--border-width);
+  background: var(--color-border);
+}
+/* Nombre d'éléments du groupe : compteur numérique, donc pilule */
+.group__count {
+  order: 1;
+  min-width: var(--count-height);
+  height: var(--count-height);
+  padding: 0 calc(var(--space-1) * 1.5);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-family: var(--font-plate);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: calc(var(--count-height) - var(--border-width) * 2);
+  text-align: center;
+}
+
+/* Inbox zero (le lot B y met iZy en grand) */
+.zero {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-7);
+  padding: var(--space-7);
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+}
+.zero__figure {
+  position: relative;
+  width: var(--zero-size);
+  aspect-ratio: 1;
+}
+.zero__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.zero__orbit {
+  fill: none;
+  stroke: var(--color-border);
+  stroke-width: var(--border-width);
+}
+.zero__ring {
+  fill: none;
+  stroke: var(--color-zero-a);
+  stroke-width: var(--zero-stroke);
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  transform-box: fill-box;
+}
+.zero__dot {
+  fill: var(--color-zero-b);
+}
+.zero__number {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: var(--text-zero);
+  font-weight: var(--weight-plate);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+.zero__copy {
+  position: relative;
+}
+.zero__title {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-stretch: var(--display-stretch);
+  font-weight: var(--weight-plate);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+}
+.zero__text {
+  max-width: var(--measure-copy);
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-l);
+  line-height: var(--leading-small);
+  text-wrap: balance;
+}
+.zero__link {
+  margin: 0;
+  font-weight: var(--weight-medium);
+}
+
+/* Indexation en cours : un point fixe et une phrase, rien ne clignote */
+.indexing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-faint);
+  font-size: var(--text-s);
+}
+.indexing__dot {
+  width: var(--lamp-size);
+  height: var(--lamp-size);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+.indexing__detail::before {
+  content: '·';
+  margin-right: var(--space-2);
+}
+
+/* Marquage lu / non lu dans le détail */
+.readbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  margin-top: var(--space-4);
+}
+.readbar__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-laiton-deep);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+}
+.readbar[data-read='true'] .readbar__state {
+  color: var(--color-text-muted);
+}
+.readbar__dot {
+  width: var(--lamp-size);
+  height: var(--lamp-size);
+  border-radius: var(--radius-pill);
+  background: var(--color-unread);
+}
+.readbar[data-read='true'] .readbar__dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-text-faint);
+}
+.readbar__error {
+  color: var(--color-danger-text);
+  font-size: var(--text-s);
+}
+
+/* Petits écrans : une ligne de run passe sur deux rangs, durée et coût masqués */
+@media (max-width: 44rem) {
+  .run__link {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+  }
+  .run__main {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .run__date {
+    grid-row: 1;
+    justify-self: end;
+  }
+  .run__duration,
+  .run__cost {
+    display: none;
+  }
+  .zero {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    padding: var(--space-6) var(--space-5);
+    text-align: center;
+  }
+}

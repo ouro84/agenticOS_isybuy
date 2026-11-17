@@ -1,3 +1,4 @@
+import { MotionConfig } from 'motion/react';
 import { ActionFormView } from './components/ActionFormView.tsx';
 import { ActionsView } from './components/ActionsView.tsx';
 import { CommandPalette } from './components/CommandPalette.tsx';
@@ -37,10 +38,13 @@ function Screen() {
 
 export function App() {
   return (
-    <InboxProvider>
-      <Header />
-      <Screen />
-      <CommandPalette />
-    </InboxProvider>
+    // « user » : sous prefers-reduced-motion, Motion retire déplacements et échelles (glisser, tamponner) ; l'opacité reste.
+    <MotionConfig reducedMotion="user">
+      <InboxProvider>
+        <Header />
+        <Screen />
+        <CommandPalette />
+      </InboxProvider>
+    </MotionConfig>
   );
 }

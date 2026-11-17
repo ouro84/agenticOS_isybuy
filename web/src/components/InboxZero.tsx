@@ -35,12 +35,6 @@ export function InboxZero({ played }: { played: RefObject<boolean> }) {
     <section className="zero" aria-labelledby="zero-title">
       <div className="zero__figure" aria-hidden="true">
         <svg className="zero__svg" viewBox="0 0 200 200" focusable="false">
-          <defs>
-            <linearGradient id="zero-gradient" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" className="zero__stop zero__stop--a" />
-              <stop offset="1" className="zero__stop zero__stop--b" />
-            </linearGradient>
-          </defs>
           <motion.g
             initial={play ? (reduce ? { opacity: 0 } : { rotate: -200, opacity: 0 }) : false}
             animate={{ rotate: 0, opacity: 1 }}

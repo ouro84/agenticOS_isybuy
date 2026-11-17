@@ -1,13 +1,5 @@
 /* Run en direct (02-03) : indicateur d'activité, bandeau « En cours », panneau d'étapes. Uniquement des jetons de tokens.css. */
 
-/* Mouvement réduit : le point de statut EN_COURS cesse de clignoter (plein, sans boucle) */
-@media (prefers-reduced-motion: reduce) {
-  .badge[data-status='EN_COURS'] .badge__dot,
-  .indexing .indexing__dot {
-    animation: none;
-  }
-}
-
 /* Indicateur d'activité : point plein, anneau animé par motion (absent sous mouvement réduit) */
 .activity {
   display: inline-flex;
@@ -363,22 +355,7 @@
   }
 }
 
-/* File d'attente (03-02) : un run EN_COURS qui n'a pas encore de place. Anneau vide et immobile, jamais de pulsation. */
-.badge[data-queued='true'] {
-  --badge-fg: var(--color-status-queue);
-  --badge-bg: var(--color-status-queue-soft);
-}
-.badge[data-status='EN_COURS'][data-queued='true'] .badge__dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 var(--queue-ring) var(--badge-fg);
-  animation: none;
-}
-.badge .rank {
-  margin-left: var(--space-1);
-  padding-left: var(--space-2);
-  border-left: var(--border-width) solid currentColor;
-  font-weight: var(--weight-medium);
-}
+/* File d'attente (03-02) : un run EN_COURS qui n'a pas encore de place. La plaque « En file » est dans styles.css. */
 .queuemark {
   display: inline-flex;
   align-items: center;
@@ -502,10 +479,6 @@
 }
 .stopanchor:focus-visible {
   outline-offset: var(--space-1);
-}
-/* Le titre du CR reçoit le focus au statut final : pas de contour sur un titre */
-.section__title[tabindex='-1']:focus-visible {
-  outline: none;
 }
 .stopstate[data-late='true'] {
   background: var(--color-status-timeout-soft);
