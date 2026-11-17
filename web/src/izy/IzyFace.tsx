@@ -1,3 +1,4 @@
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { CSSProperties } from 'react';
 import type { RunStatus } from '../api.ts';
 import { GlyphShape } from '../components/StatusGlyph.tsx';
@@ -43,6 +44,8 @@ const RING = { cx: 32, cy: 33, r: 29 } as const;
 const SLOT = 120;
 const ACTIVE_ARC = 100;
 const QUEUED_ARC = 40;
+/** `--ease-out` de tokens.css, pour Motion. */
+const EASE_OUT = [0.16, 1, 0.3, 1] as const;
 
 function polar(angle: number): [number, number] {
   const rad = ((angle - 90) * Math.PI) / 180;
@@ -83,7 +86,9 @@ function Eyes({ expression }: { expression: IzyExpression }) {
               width="8"
               height="3"
               rx="1.5"
-              transform={`rotate(${i === 0 ? 12 : -12} ${cx} ${EYE_Y})`}
+              // Rotation en propriété CSS (et non en attribut `transform`) : elle se transitionne avec les autres
+              // géométries quand la mine change (izy.css).
+              style={{ rotate: `${i === 0 ? 12 : -12}deg`, transformBox: 'fill-box', transformOrigin: 'center' }}
             />
           ))}
         </>
@@ -122,28 +127,55 @@ function Eyes({ expression }: { expression: IzyExpression }) {
   }
 }
 
+/**
+ * Anneau d'activité. Un arc se trace en « entrer » quand un run démarre (tracé de 0 à 100 % et fondu, 360 ms) et
+ * s'efface en « sortir » quand il finit ; rien ne bouge entre deux événements. Mouvement réduit : aucun tracé,
+ * l'arc apparaît et disparaît d'un coup.
+ */
 function Ring({ activity }: { activity: IzyActivity }) {
+  const still = useReducedMotion() === true;
   const active = Math.max(0, Math.min(3, Math.floor(activity.active)));
   const queued = Math.max(0, Math.min(3 - active, Math.floor(activity.queued)));
-  if (active + queued === 0) return null;
   const gap = (SLOT - ACTIVE_ARC) / 2;
+  const enter = still ? { duration: 0 } : { duration: 0.36, ease: EASE_OUT };
+  const leave = still ? { duration: 0 } : { duration: 0.12, ease: EASE_OUT };
   return (
     <g className="izy__ring">
-      {Array.from({ length: active }, (_, i) => (
-        <path key={`a${i}`} className="izy__arc" d={arc(i * SLOT + gap, i * SLOT + gap + ACTIVE_ARC)} />
-      ))}
-      {Array.from({ length: queued }, (_, i) => {
-        const centre = (active + i) * SLOT + SLOT / 2;
-        return <path key={`q${i}`} className="izy__arc izy__arc--queued" d={arc(centre - QUEUED_ARC / 2, centre + QUEUED_ARC / 2)} />;
-      })}
+      <AnimatePresence initial={false}>
+        {Array.from({ length: active }, (_, i) => (
+          <motion.path
+            key={`a${i}`}
+            className="izy__arc"
+            d={arc(i * SLOT + gap, i * SLOT + gap + ACTIVE_ARC)}
+            initial={{ pathLength: 0, opacity: 0 }}
+            animate={{ pathLength: 1, opacity: 1, transition: enter }}
+            exit={{ opacity: 0, transition: leave }}
+          />
+        ))}
+        {Array.from({ length: queued }, (_, i) => {
+          const centre = (active + i) * SLOT + SLOT / 2;
+          return (
+            <motion.path
+              key={`q${active + i}`}
+              className="izy__arc izy__arc--queued"
+              d={arc(centre - QUEUED_ARC / 2, centre + QUEUED_ARC / 2)}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: enter }}
+              exit={{ opacity: 0, transition: leave }}
+            />
+          );
+        })}
+      </AnimatePresence>
     </g>
   );
 }
 
 /**
- * iZy dessiné, immobile : un galet laiton, une visière laque, deux yeux (DESIGN.md et plan M4, section 1).
- * Aucun état, aucune animation : le lot G les ajoute autour, sans changer ces propriétés ni ces classes
- * (`izy__body`, `izy__visor`, `izy__eye--left|right`, `izy__ring`, `izy__arc`, `izy__mark`).
+ * iZy dessiné : un galet laiton, une visière laque, deux yeux (DESIGN.md et plan M4, section 1).
+ * Aucun état : la mine est donnée. Gestes (lot G) : l'anneau trace ou efface un arc par run (Motion, ci-dessus) ;
+ * les yeux passent d'une mine à l'autre en 200 ms et le clignement se pose de l'extérieur (`izy/izy.css`, attribut
+ * `data-blink` du conteneur `.izy`). Classes stables : `izy__body`, `izy__visor`, `izy__eye--left|right`,
+ * `izy__ring`, `izy__arc`, `izy__mark`.
  */
 export function IzyFace({
   expression,
