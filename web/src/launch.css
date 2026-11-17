@@ -373,6 +373,18 @@ h1[tabindex='-1']:focus-visible {
   color: var(--color-text-muted);
   font-size: var(--text-s);
 }
+/* Motif attendu d'un paramètre : la source de l'expression, lisible telle quelle. */
+.fieldrow__pattern {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-s);
+  background: var(--color-code-bg);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+/* Nom du skill lancé par l'action : coupé plutôt que débordant. */
+.chip--skill {
+  overflow-wrap: anywhere;
+}
 .fieldrow__error {
   margin: 0;
   color: var(--color-danger-text);

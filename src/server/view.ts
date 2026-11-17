@@ -216,7 +216,12 @@ export interface ActionSummary {
   url: string | null;
   schedule: string | null;
   stateOf: string | null;
-  params: { name: string; type: string; required: boolean; default?: string }[];
+  /**
+   * Action claude en mode skill : nom du skill, ou pour un `skill_file` le nom du dossier qui le contient (jamais
+   * son chemin) ; null sinon.
+   */
+  skill: string | null;
+  params: { name: string; type: string; required: boolean; default?: string; pattern?: string }[];
   /** Action cloud-trigger seulement : dernier run des actions qui déclarent `stateOf` vers elle ; null sinon. */
   stateRun: StateRun | null;
 }
@@ -237,7 +242,16 @@ const paramSummary = (param: ActionParam): ActionSummary['params'][number] => ({
   type: param.type,
   required: param.required,
   ...(param.default !== undefined ? { default: param.default } : {}),
+  ...(param.pattern !== undefined ? { pattern: param.pattern } : {}),
 });
+
+/** Nom affiché du skill d'une action : `skill`, sinon le dossier parent du `skill_file` ; null hors mode skill. */
+function skillName(action: Action): string | null {
+  if (action.runner !== 'claude') return null;
+  if (action.skill !== undefined) return action.skill;
+  if (action.skillFile !== undefined) return path.basename(path.dirname(action.skillFile)) || path.basename(action.skillFile);
+  return null;
+}
 
 /**
  * Projection d'une action pour le dashboard. `stateRun` : parmi les runs AgenticOS d'`index`, ceux dont l'action
@@ -269,6 +283,7 @@ export function actionSummary(action: Action, index: readonly IndexedRun[], regi
     url: action.url ?? null,
     schedule: action.schedule ?? null,
     stateOf: action.stateOf ?? null,
+    skill: skillName(action),
     params: action.params.map(paramSummary),
     stateRun,
   };

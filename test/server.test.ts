@@ -909,7 +909,7 @@ describe('recherche et filtres (AC-4)', () => {
 });
 
 describe('actions du registre (02-04, AC-1 et AC-3)', () => {
-  const WHITELIST = ['id', 'label', 'params', 'provider', 'runner', 'schedule', 'stateOf', 'stateRun', 'url'];
+  const WHITELIST = ['id', 'label', 'params', 'provider', 'runner', 'schedule', 'skill', 'stateOf', 'stateRun', 'url'];
   interface Item { id: string; stateRun: { id: string; status: string; cause: string | null; createdAt: string; queued: boolean; lastFinal?: { id: string; status: string } } | null; [key: string]: unknown }
   const actions = async () => (await json('/api/actions')).items as Item[];
 
@@ -930,7 +930,7 @@ describe('actions du registre (02-04, AC-1 et AC-3)', () => {
     assert.equal(reply.status, 200);
     assert.equal(reply.headers['cache-control'], 'no-store');
     assert.doesNotMatch(reply.body, /[A-Za-z]:\\/);
-    for (const key of ['cwd', 'prompt', 'promptFile', 'command', 'args', 'triggerId', 'allowedTools', 'model', 'source']) {
+    for (const key of ['cwd', 'prompt', 'promptFile', 'skillFile', 'skillArgs', 'addDirs', 'command', 'args', 'triggerId', 'allowedTools', 'model', 'source']) {
       assert.ok(!reply.body.includes(`"${key}"`), key);
     }
     const items = JSON.parse(reply.body).items as Item[];

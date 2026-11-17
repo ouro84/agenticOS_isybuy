@@ -1,0 +1,88 @@
+# Actions du skill specs-reader (plugin isybuy-produit). Hébergées ici tant que specsReader n'a pas de dépôt
+# qui déclare lui-même (ADR-0001). Mode skill : ADR-0014. Droits validés par Arnaud le 17 novembre 2026.
+#
+# cwd = ce dossier : aucun .claude/settings.json, donc aucun droit hérité. Tout ce que le run peut faire est ici.
+# Les règles de commande existent en double (Bash et PowerShell) : sous Windows, claude choisit l'un ou l'autre,
+# et une règle Bash ne couvre pas l'outil PowerShell. Les variantes de chemin couvrent les trois façons d'écrire
+# le dossier du plugin. Pas d'ancre YAML : le chargeur ne suit pas les alias.
+#
+# Limites connues : l'outil Artifact n'existe pas en `claude -p`, la page reste un fichier local cité dans le CR ;
+# une mise à jour du plugin ne casse pas les règles (le numéro de version est couvert par le joker).
+provider: specsReader
+
+actions:
+  - id: specs-reader-dossier
+    label: Préparer le refinement d'un dossier de specs
+    runner: claude
+    skill: specs-reader:specs-reader
+    skill_args: '"{{dossier}}"'
+    add_dirs: ["{{dossier}}"]
+    params:
+      - { name: dossier, type: path, required: true }
+    timeout: 45m
+    gain_minutes: 30
+    allowedTools:
+      - Skill(specs-reader:specs-reader)
+      - Task
+      - Agent
+      # Scripts du plugin, et eux seuls.
+      - 'Bash(node "C:\Users\Arnaud\.claude\plugins\cache\isybuy-produit\specs-reader\*)'
+      - 'Bash(node "C:/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/*)'
+      - 'Bash(node "/c/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/*)'
+      - 'PowerShell(node "C:\Users\Arnaud\.claude\plugins\cache\isybuy-produit\specs-reader\*)'
+      - 'PowerShell(node "C:/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/*)'
+      # Heure de début et de fin du build, telle que le skill l'écrit.
+      - 'Bash(node -e "console.log(new Date().toISOString())")'
+      - 'PowerShell(node -e "console.log(new Date().toISOString())")'
+      # Lecture du plugin ; lecture et écriture du scratchpad de la session.
+      - Read(//c/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/**)
+      - Read(//c/Users/Arnaud/AppData/Local/Temp/claude/**)
+      - Edit(//c/Users/Arnaud/AppData/Local/Temp/claude/**)
+      # Jira en lecture, par les deux connecteurs claude.ai.
+      - mcp__claude_ai_Atlassian_MCP__getJiraIssue
+      - mcp__claude_ai_Atlassian_MCP__searchJiraIssuesUsingJql
+      - mcp__claude_ai_Atlassian_MCP__executeRead
+      - mcp__claude_ai_Atlassian_Rovo__getJiraIssue
+      - mcp__claude_ai_Atlassian_Rovo__searchJiraIssuesUsingJql
+      # Pièces jointes d'un ticket : curl vers Atlassian seulement.
+      - Bash(curl *atlassian.com*)
+      - Bash(curl *atlassian.net*)
+      - Bash(curl *atl-paas.net*)
+      - PowerShell(curl.exe *atlassian.com*)
+      - PowerShell(curl.exe *atlassian.net*)
+      - PowerShell(curl.exe *atl-paas.net*)
+
+  - id: specs-reader-ticket
+    label: Préparer le refinement d'un ticket Jira
+    runner: claude
+    skill: specs-reader:specs-reader
+    skill_args: "{{cle}}"
+    params:
+      - { name: cle, type: string, required: true, pattern: "IDT-[0-9]+" }
+    timeout: 45m
+    gain_minutes: 30
+    allowedTools:
+      - Skill(specs-reader:specs-reader)
+      - Task
+      - Agent
+      - 'Bash(node "C:\Users\Arnaud\.claude\plugins\cache\isybuy-produit\specs-reader\*)'
+      - 'Bash(node "C:/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/*)'
+      - 'Bash(node "/c/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/*)'
+      - 'PowerShell(node "C:\Users\Arnaud\.claude\plugins\cache\isybuy-produit\specs-reader\*)'
+      - 'PowerShell(node "C:/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/*)'
+      - 'Bash(node -e "console.log(new Date().toISOString())")'
+      - 'PowerShell(node -e "console.log(new Date().toISOString())")'
+      - Read(//c/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/**)
+      - Read(//c/Users/Arnaud/AppData/Local/Temp/claude/**)
+      - Edit(//c/Users/Arnaud/AppData/Local/Temp/claude/**)
+      - mcp__claude_ai_Atlassian_MCP__getJiraIssue
+      - mcp__claude_ai_Atlassian_MCP__searchJiraIssuesUsingJql
+      - mcp__claude_ai_Atlassian_MCP__executeRead
+      - mcp__claude_ai_Atlassian_Rovo__getJiraIssue
+      - mcp__claude_ai_Atlassian_Rovo__searchJiraIssuesUsingJql
+      - Bash(curl *atlassian.com*)
+      - Bash(curl *atlassian.net*)
+      - Bash(curl *atl-paas.net*)
+      - PowerShell(curl.exe *atlassian.com*)
+      - PowerShell(curl.exe *atlassian.net*)
+      - PowerShell(curl.exe *atl-paas.net*)

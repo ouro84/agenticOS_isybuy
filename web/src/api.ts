@@ -302,7 +302,10 @@ export interface ActionSummary {
   url: string | null;
   schedule: string | null;
   stateOf: string | null;
-  params: { name: string; type: string; required: boolean; default?: string }[];
+  /** Action claude en mode skill : nom du skill lancé ; null ou absent sinon. */
+  skill?: string | null;
+  /** `pattern` : motif que la valeur entière doit respecter (source d'expression régulière), vérifié par le serveur. */
+  params: { name: string; type: string; required: boolean; default?: string; pattern?: string }[];
   stateRun: StateRun | null;
 }
 

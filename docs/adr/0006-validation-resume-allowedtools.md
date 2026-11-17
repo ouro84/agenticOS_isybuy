@@ -18,3 +18,4 @@ Les routines tournent en `claude -p`, donc sans interaction. Les écritures sens
 - Un run lié reprend le contexte complet de l'agent : pas de recalcul.
 - L'élargissement est limité aux outils, pas aux cibles : l'agent pourrait en théorie faire avec l'outil autorisé autre chose que la proposition. La consigne de reprise le cadre, et le CR du run lié montre les appels réellement faits pour contrôle.
 - La validité d'une session `--resume` dans le temps est à vérifier en M3 (sessions anciennes, changement de `cwd`).
+- Précision du 17 novembre 2026 (ADR-0014) : une action peut aussi déclarer des dossiers autorisés en plus (`add_dirs`, passés à `--add-dir`). Ils font partie des droits déclarés de l'action au même titre que ses `allowedTools`.

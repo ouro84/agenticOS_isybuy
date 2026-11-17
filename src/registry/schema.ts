@@ -11,7 +11,25 @@ export interface ActionParam {
   type: ParamType;
   required: boolean;
   default?: string;
+  /** Motif d'une valeur (types string et text) : source d'expression régulière, appliquée à la valeur entière. */
+  pattern?: string;
 }
+
+/** Longueur maximale d'un `pattern` de paramètre. */
+export const MAX_PARAM_PATTERN_LENGTH = 200;
+
+/** Expression d'un `pattern` : la valeur entière doit correspondre. Lève une SyntaxError si la source est invalide. */
+export function paramPatternRegExp(pattern: string): RegExp {
+  // Compilé seul d'abord : « [0-9]+)|(?:.* » deviendrait sinon l'alternative ^(?:[0-9]+)|(?:.*)$, qui accepte presque tout.
+  new RegExp(pattern, 'u');
+  return new RegExp('^(?:' + pattern + ')$', 'u');
+}
+
+/**
+ * Chemin d'appareil Windows : préfixe \\?\ ou \\.\ (ou ses formes en barres obliques //?/ et //./). Refusé pour les
+ * dossiers en plus : \\?\UNC\localhost\C$ désigne un disque entier sans que le contrôle de racine de volume le voie.
+ */
+export const DEVICE_PATH_PATTERN = /^[\\/]{2}[?.][\\/]/;
 
 /** Emplacement de la déclaration, pour les messages d'erreur et le diagnostic. */
 export interface SourceLocation {
@@ -43,6 +61,28 @@ export interface ClaudeAction extends ActionBase {
   runner: 'claude';
   prompt?: string;
   promptFile?: string;
+  /**
+   * Mode skill : exactement un de `prompt`, `promptFile`, `skill`, `skillFile` dans un manifeste. `skill` = nom d'un
+   * skill connu du CLI claude (consigne `/nom arguments`) ; `skillFile` = SKILL.md d'un skill qu'il ne connaît pas
+   * (chemin résolu). Dans un instantané, l'un ou l'autre marque le mode : préambule en prompt système, pas sur stdin.
+   */
+  skill?: string;
+  skillFile?: string;
+  /** Gabarit des arguments du skill ({{nom}} substitués au lancement). */
+  skillArgs?: string;
+  /**
+   * Dossiers autorisés en plus (`--add-dir`). Registre : chemin résolu ou `{{param}}` (paramètre de type path).
+   * Instantané : chemins absolus vérifiés au lancement.
+   */
+  addDirs?: string[];
+}
+
+/** Nom de skill accepté : `product-spec`, ou `plugin:skill` ; rien qui puisse passer pour une option ou un chemin. */
+export const SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*(:[a-z0-9][a-z0-9_-]*)?$/;
+
+/** Une action claude en mode skill (manifeste ou instantané). */
+export function isSkillMode(action: Pick<ClaudeAction, 'skill' | 'skillFile'>): boolean {
+  return action.skill !== undefined || action.skillFile !== undefined;
 }
 
 /**

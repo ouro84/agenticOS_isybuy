@@ -1,0 +1,30 @@
+# Registre de test du mode skill (03-05, faux claude via AGENTICOS_CLAUDE).
+actions:
+  - id: skill-nomme
+    label: Skill nommé
+    runner: claude
+    skill: product-spec
+    skill_args: "{{ticket}} --mode {{mode}}"
+    model: test-model
+    allowedTools: [Read, Grep]
+    add_dirs: [docs, "{{dossier}}"]
+    params:
+      - { name: ticket, required: true, pattern: "[A-Z]+-[0-9]+" }
+      - { name: mode, default: court }
+      - { name: dossier, type: path }
+  - id: skill-fichier
+    label: Skill par fichier
+    runner: claude
+    skill_file: skills/revue/SKILL.md
+    skill_args: "{{sujet}}"
+    params:
+      - { name: sujet }
+  - id: skill-nu
+    label: Skill sans argument
+    runner: claude
+    skill: specs-reader:specs-reader
+  - id: classique
+    label: Consigne classique avec dossier en plus
+    runner: claude
+    prompt: Bonjour.
+    add_dirs: [docs]

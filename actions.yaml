@@ -5,6 +5,7 @@
 include:
   - ../AgentPO/.agenticos/actions.yaml
   - providers/brief-matinal/actions.yaml
+  - providers/specs-reader/actions.yaml
 
 actions: []
 

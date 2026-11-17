@@ -63,17 +63,30 @@ include:
   - ../AgentPO/.agenticos/actions.yaml
 
 actions:
-  - id: specs-reader
+  - id: specs-reader-dossier
     label: Lire un dossier de specs
     runner: claude
-    cwd: ../skill_artefact_specsReader
-    prompt: "Utilise le skill specs-reader sur le dossier {{dossier}}."
+    skill: specs-reader:specs-reader
+    skill_args: '"{{dossier}}"'
+    add_dirs: ["{{dossier}}"]
     params:
       - { name: dossier, type: path, required: true }
-    timeout: 15m
+    timeout: 45m
+    allowedTools: ["Skill(specs-reader:specs-reader)", "Task"]
     outputs: []
     gain_minutes: 30
 ```
+
+Une action `claude` déclare exactement une source de consigne (ADR-0014) :
+
+| Champ | Consigne envoyée |
+|---|---|
+| `prompt` | le texte, après le préambule `_statut.md` |
+| `prompt_file` | le contenu du fichier, après le préambule |
+| `skill` | `/<skill> <skill_args>` ; le préambule passe en prompt système |
+| `skill_file` | le contenu d'un `SKILL.md` que le CLI ne connaît pas, précédé de `skill_args` ; préambule en prompt système |
+
+Les droits d'une action tiennent en deux champs : `allowedTools` (règles d'outil) et `add_dirs` (dossiers lisibles en plus du `cwd`). Un paramètre `string` ou `text` peut porter un `pattern` que sa valeur doit respecter.
 
 ### 6.2 Actions V1
 
@@ -83,15 +96,16 @@ actions:
 | collecte-reporting | AgentPO | claude | aucun |
 | fin-de-sprint | AgentPO | claude | aucun |
 | rafraichissement-graphe | AgentPO | script | aucun |
-| specs-reader | specsReader | claude | chemin de dossier |
-| refinement-council | skill partagée | claude | clé de ticket |
-| product-spec | AgentPO | claude | texte ou fichier de besoin |
+| specs-reader-dossier | specsReader | claude (skill) | chemin de dossier |
+| specs-reader-ticket | specsReader | claude (skill) | clé `IDT-n` |
+| refinement-council | AgentPO | claude (skill par fichier) | clé de ticket |
+| product-spec | AgentPO | claude (skill) | texte du besoin |
 | brief-matinal | claude.ai | cloud-trigger | lecture seule |
 
 ### 6.3 Exécution
 
 - R5. Tout run passe par `agenticos run <action> [--param valeur]`, process détaché qui écrit dans `runs/<id>/` (ADR-0002).
-- R6. Le runner `claude` passe la consigne par l'entrée standard, préfixée du préambule `_statut.md` de l'OS, et lit le flux `stream-json`.
+- R6. Le runner `claude` passe la consigne par l'entrée standard, préfixée du préambule `_statut.md` de l'OS, et lit le flux `stream-json`. En mode skill, le préambule passe en prompt système (ADR-0014).
 - R7. Au plus 3 runs simultanés ; au-delà, le run attend dans une file visible.
 - R8. Une même action avec les mêmes paramètres ne tourne pas deux fois en même temps.
 - R9. Timeout par action, 15 minutes par défaut ; le run passe en `TIMEOUT`.

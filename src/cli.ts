@@ -241,7 +241,7 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
   const verdict = checkContinuable(parent, { actions: registry.actions, host: hostname(), configDir: claudeConfigDir() });
   if (!verdict.ok) return refuse(verdict.reason);
   const declared = registry.actions.find((action) => action.id === parent.actionId) as ClaudeAction;
-  const snapshot = buildContinuation(parent, decoded.prompt, declared);
+  const snapshot = buildContinuation(parent, decoded.prompt, declared, [], { warn: (line) => console.error(line) });
   return launchRun(snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach }, {
     prebuilt: true,
     link: { parentRunId: parent.id, rootRunId: parent.rootRunId ?? parent.id },

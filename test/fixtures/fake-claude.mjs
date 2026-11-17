@@ -7,6 +7,8 @@
 // Session et coût (03-03) : FAKE_CLAUDE_SESSION_ID remplace l'id des événements rejoués ; avec `--resume <sid>`, l'id
 // émis est <sid> sans `--fork-session`, un id dérivé et différent avec. FAKE_CLAUDE_COST remplace total_cost_usd.
 // Scénario « session-introuvable » : stderr « No conversation found with session ID: <sid> », code 1, sans result.
+// Mode skill (03-05) : avec `--append-system-prompt-file <f>`, un fichier absent donne « Append system prompt file not
+// found », code 1, comme le vrai claude ; FAKE_CLAUDE_SYSPROMPT reçoit le contenu du fichier lu au démarrage.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -18,6 +20,16 @@ const argv = process.argv.slice(2);
 if (process.env.FAKE_CLAUDE_ARGS) writeFileSync(process.env.FAKE_CLAUDE_ARGS, JSON.stringify(argv));
 if (process.env.FAKE_CLAUDE_CWD) writeFileSync(process.env.FAKE_CLAUDE_CWD, process.cwd());
 if (process.env.FAKE_CLAUDE_CONFIG) writeFileSync(process.env.FAKE_CLAUDE_CONFIG, process.env.CLAUDE_CONFIG_DIR ?? '');
+
+const systemPromptAt = argv.indexOf('--append-system-prompt-file');
+if (systemPromptAt >= 0) {
+  const file = argv[systemPromptAt + 1];
+  if (!file || !existsSync(file)) {
+    process.stderr.write(`Error: Append system prompt file not found: ${file}\n`);
+    process.exit(1);
+  }
+  if (process.env.FAKE_CLAUDE_SYSPROMPT) writeFileSync(process.env.FAKE_CLAUDE_SYSPROMPT, readFileSync(file, 'utf8'), 'utf8');
+}
 
 const resumeAt = argv.indexOf('--resume');
 const resumed = resumeAt >= 0 ? argv[resumeAt + 1] : undefined;

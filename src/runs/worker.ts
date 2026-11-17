@@ -314,6 +314,8 @@ export async function runWorker(id: string): Promise<void> {
           ...common,
           onEvent: (event) => appendTranscript(id, event),
           onSession: (sessionId) => updateOwn(id, { sessionId }),
+          // Mode skill : le runner y écrit le préambule et la consigne commune, passés en prompt système ajouté.
+          systemPromptFile: runPath(id, 'system-prompt.md'),
         });
         watch.dispose();
         if (!run.launched) {

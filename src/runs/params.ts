@@ -1,9 +1,9 @@
 // Paramètres d'un run : validation contre la déclaration de l'action, puis substitution.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import type { Action } from '../registry/schema.ts';
-import { PLACEHOLDER_PATTERN } from '../registry/schema.ts';
+import type { Action, ClaudeAction } from '../registry/schema.ts';
+import { DEVICE_PATH_PATTERN, isSkillMode, paramPatternRegExp, PLACEHOLDER_PATTERN } from '../registry/schema.ts';
 
 export type ParamValues = Record<string, string>;
 
@@ -41,6 +41,20 @@ export function resolveParams(
   }
   if (missing.length > 0) return { error: `paramètre requis manquant pour ${action.id} : ${missing.join(', ')}` };
   if (empty.length > 0) return { error: `paramètre requis vide pour ${action.id} : ${empty.join(', ')}` };
+  // Motif : une valeur non vide, donnée ou par défaut, doit correspondre en entier (une valeur vide vaut « omis »).
+  const invalid: string[] = [];
+  for (const param of action.params) {
+    const value = values[param.name];
+    if (param.pattern === undefined || value === undefined || value === '') continue;
+    let matches = false;
+    try {
+      matches = paramPatternRegExp(param.pattern).test(value);
+    } catch {
+      // Motif illisible (action construite hors du chargeur) : rien ne peut le respecter.
+    }
+    if (!matches) invalid.push(`--${param.name} ne respecte pas le motif ${param.pattern}`);
+  }
+  if (invalid.length > 0) return { error: `paramètre invalide pour ${action.id} : ${invalid.join(' ; ')}` };
   return { values };
 }
 
@@ -67,17 +81,110 @@ export function substitute(text: string, values: ParamValues, reserved: ParamVal
   return text.replace(PLACEHOLDER_PATTERN, (_, name: string) => reserved[name] ?? values[name] ?? '');
 }
 
+const SOLE_PLACEHOLDER = /^\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$/;
+
+/** Même dossier une fois résolu ; sans casse sous Windows. */
+export function sameDir(a: string, b: string): boolean {
+  const norm = (value: string) => {
+    const resolved = path.resolve(value);
+    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  };
+  return norm(a) === norm(b);
+}
+
+/**
+ * `add_dirs` d'une action une fois ses `{{param}}` remplacés, sans toucher au disque : chemins résolus, sans doublon.
+ * Une entrée `{{param}}` dont le paramètre facultatif est vide est retirée. Lève une erreur sur une entrée qui n'est
+ * ni un chemin absolu ni `{{param}}` de type path (action construite hors du chargeur).
+ */
+export function expandAddDirs(action: Pick<ClaudeAction, 'addDirs' | 'params'>, values: ParamValues): string[] {
+  const dirs: string[] = [];
+  for (const entry of action.addDirs ?? []) {
+    let dir = entry;
+    const sole = SOLE_PLACEHOLDER.exec(entry);
+    if (sole) {
+      const param = action.params.find((candidate) => candidate.name === sole[1]);
+      if (param?.type !== 'path') throw new Error(`add_dirs : {{${sole[1]}}} n'est pas un paramètre de type path`);
+      const value = Object.hasOwn(values, sole[1]) ? values[sole[1]] : '';
+      if (typeof value !== 'string' || value.trim() === '') continue;
+      dir = value;
+    } else if (entry.includes('{{') || entry.includes('}}')) {
+      throw new Error(`add_dirs : entrée refusée « ${entry} » (un chemin, ou {{paramètre}} seul)`);
+    }
+    if (!path.isAbsolute(dir)) throw new Error(`add_dirs : chemin non absolu : ${dir}`);
+    const resolved = path.resolve(dir);
+    if (!dirs.some((known) => sameDir(known, resolved))) dirs.push(resolved);
+  }
+  return dirs;
+}
+
+/**
+ * Ce qui interdit d'ouvrir un dossier à claude par `--add-dir`, ou null : chemin d'appareil (\\?\ ou \\.\, qui
+ * contourne le contrôle de racine : \\?\UNC\localhost\C$), chemin non absolu, racine de volume (un `C:\` ouvrirait
+ * tout le disque), introuvable, pas un dossier. `isDirectory` injectable (tests).
+ */
+export function addDirProblem(dir: string, isDirectory: (dir: string) => boolean | null = statDirectory): string | null {
+  if (DEVICE_PATH_PATTERN.test(dir)) return `préfixe de chemin d’appareil refusé : ${dir}`;
+  if (!path.isAbsolute(dir)) return `chemin non absolu : ${dir}`;
+  const resolved = path.resolve(dir);
+  if (path.parse(resolved).root === resolved) return `racine de volume refusée : ${resolved}`;
+  const found = isDirectory(resolved);
+  if (found === null) return `dossier introuvable : ${resolved}`;
+  if (!found) return `pas un dossier : ${resolved}`;
+  return null;
+}
+
+/** true : dossier ; false : autre chose ; null : introuvable ou illisible. */
+function statDirectory(dir: string): boolean | null {
+  try {
+    return statSync(dir).isDirectory();
+  } catch {
+    return null;
+  }
+}
+
+/** Corps d'un SKILL.md : frontmatter YAML de tête (`---` … `---`) et BOM retirés. */
+export function skillBody(content: string): string {
+  return content.replace(/^\uFEFF/, '').replace(/^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/, '').trim();
+}
+
+/** Lecture d'un fichier de consigne au lancement ; l'erreur dit lequel. */
+function readPromptSource(kind: string, file: string): string {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (error) {
+    throw new Error(`${kind} illisible : ${(error as Error).message}`);
+  }
+}
+
 /**
  * Instantané de l'action tel qu'il sera exécuté : arguments et consigne substitués.
  * Une consigne en prompt_file est lue ici, au lancement : le worker n'ouvre plus le fichier.
  * {{now}} prend l'instant du lancement (`now` injectable pour les tests) et reste figé dans l'instantané.
+ * Mode skill : `skill` donne la consigne `/nom arguments` (une commande ne s'étend qu'en tête de message) ; `skillFile`
+ * donne le corps du SKILL.md précédé de ses arguments. L'instantané garde `skill` ou `skillFile`, marqueur du mode.
+ * `addDirs` : substitués puis vérifiés un par un. Toute exception ici = aucun run créé (launchRun, code 2).
  */
 export function snapshotAction(action: Action, values: ParamValues, now: Date = new Date()): Action {
   const reserved = { now: formatNow(now) };
   if (action.runner === 'script') return { ...action, args: action.args.map((arg) => substitute(arg, values, reserved)) };
   if (action.runner === 'claude') {
-    const template = action.prompt ?? readFileSync(action.promptFile!, 'utf8');
-    return { ...action, prompt: substitute(template, values, reserved) };
+    const { addDirs: _declared, ...rest } = action;
+    const addDirs = expandAddDirs(action, values);
+    for (const dir of addDirs) {
+      const problem = addDirProblem(dir);
+      if (problem) throw new Error(`add_dirs : ${problem}`);
+    }
+    const base = { ...rest, ...(addDirs.length > 0 && { addDirs }) };
+    if (isSkillMode(action)) {
+      const args = action.skillArgs === undefined ? '' : substitute(action.skillArgs, values, reserved).trim();
+      if (action.skill !== undefined) return { ...base, prompt: `/${action.skill}${args ? ` ${args}` : ''}` };
+      const body = skillBody(readPromptSource('skill_file', action.skillFile!));
+      if (body === '') throw new Error(`skill_file vide : ${action.skillFile}`);
+      return { ...base, prompt: `Applique le skill ci-dessous.\n\nArguments : ${args || 'aucun'}\n\n---\n\n${body}` };
+    }
+    const template = action.prompt ?? readPromptSource('consigne', action.promptFile!);
+    return { ...base, prompt: substitute(template, values, reserved) };
   }
   return { ...action };
 }

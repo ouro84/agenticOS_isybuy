@@ -4,7 +4,7 @@ import { fetchRun, launchRun } from '../api.ts';
 import type { ActionSummary } from '../api.ts';
 import { runnerLabel } from '../format.ts';
 import { useActions } from '../hooks.ts';
-import { describeLaunchError, failureRunLabel } from '../launch.ts';
+import { describeLaunchError, failureRunLabel, matchesPattern } from '../launch.ts';
 import { actionsPath, homePath, navigate, requestTitleFocus, runPath, screenTitleRef } from '../routes.ts';
 import { humanize } from '../text.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
@@ -33,6 +33,7 @@ function ParamField({ param, value, error, disabled, retired = false, onChange }
   const uid = useId();
   const inputId = `${uid}-input`;
   const helpId = `${uid}-help`;
+  const patternId = `${uid}-pattern`;
   const errorId = `${uid}-error`;
 
   const help =
@@ -44,7 +45,7 @@ function ParamField({ param, value, error, disabled, retired = false, onChange }
           ? 'Laissé vide, le paramètre n’est pas transmis.'
           : null;
 
-  const describedBy = [help ? helpId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
+  const describedBy = [help ? helpId : null, param.pattern ? patternId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
   const shared = {
     id: inputId,
     name: param.name,
@@ -80,6 +81,11 @@ function ParamField({ param, value, error, disabled, retired = false, onChange }
       {help ? (
         <p className="fieldrow__help" id={helpId}>
           {help}
+        </p>
+      ) : null}
+      {param.pattern ? (
+        <p className="fieldrow__help" id={patternId}>
+          Motif attendu : <code className="fieldrow__pattern">{param.pattern}</code>
         </p>
       ) : null}
       {error ? (
@@ -173,14 +179,21 @@ function LaunchForm({ action, removed = false }: FormProps) {
     event.preventDefault();
     if (sending.current || removed) return;
 
-    const missing: Record<string, string> = {};
+    // Refus avant l'envoi : champ obligatoire vide, ou valeur hors du motif du paramètre (un facultatif vide n'est
+    // pas envoyé, donc pas contrôlé). Le serveur refait les mêmes contrôles et fait foi.
+    const refused: Record<string, string> = {};
     for (const param of params) {
-      if (param.required && (values[param.name] ?? '').trim() === '') missing[param.name] = 'Ce champ est obligatoire.';
+      const value = values[param.name] ?? '';
+      if (value.trim() === '') {
+        if (param.required) refused[param.name] = 'Ce champ est obligatoire.';
+      } else if (param.pattern && !matchesPattern(param.pattern, value)) {
+        refused[param.name] = 'La valeur ne respecte pas le motif attendu.';
+      }
     }
-    if (Object.keys(missing).length > 0) {
-      setErrors(missing);
+    if (Object.keys(refused).length > 0) {
+      setErrors(refused);
       setFailure(null);
-      const first = params.find((param) => missing[param.name]);
+      const first = params.find((param) => refused[param.name]);
       if (first) formRef.current?.querySelector<HTMLElement>(`[name="${CSS.escape(first.name)}"]`)?.focus();
       return;
     }
@@ -333,6 +346,11 @@ export function ActionFormView({ id }: { id: string }) {
             <div className="hero__top">
               <span className="chip">{action.provider}</span>
               <span className="chip">{runnerLabel(action.runner)}</span>
+              {action.skill ? (
+                <span className="chip chip--skill">
+                  Skill : <span className="mono">{action.skill}</span>
+                </span>
+              ) : null}
             </div>
             <h1 className="hero__title" id={titleId} ref={screenTitleRef} tabIndex={-1}>
               {action.label}

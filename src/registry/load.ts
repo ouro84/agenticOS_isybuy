@@ -11,14 +11,18 @@ import { TECHNICAL_STATES, VERDICTS } from '../runs/status.ts';
 import { DEFAULT_TIMEOUT_MS, parseDuration } from './duration.ts';
 import {
   CLI_FLAG_NAMES,
+  DEVICE_PATH_PATTERN,
   ID_PATTERN,
   LEGACY_JOURNAL_FORMATS,
+  MAX_PARAM_PATTERN_LENGTH,
   MAX_SCHEDULE_LENGTH,
   PARAM_NAME_PATTERN,
   PARAM_TYPES,
   PLACEHOLDER_PATTERN,
   RESERVED_PARAMS,
   RUNNERS,
+  SKILL_NAME_PATTERN,
+  paramPatternRegExp,
 } from './schema.ts';
 import type {
   Action,
@@ -65,11 +69,15 @@ const COMMON_KEYS = [
   'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'state_of',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
-  claude: ['prompt', 'prompt_file'],
+  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs'],
   script: ['command', 'args'],
   'cloud-trigger': ['trigger_id'],
 };
-const PARAM_KEYS = new Set(['name', 'type', 'required', 'default']);
+/** Sources de consigne d'une action claude : exactement une (les deux dernières = mode skill). */
+const PROMPT_SOURCES = ['prompt', 'prompt_file', 'skill', 'skill_file'] as const;
+const PARAM_KEYS = new Set(['name', 'type', 'required', 'default', 'pattern']);
+/** Entrée d'`add_dirs` faite d'un seul placeholder : `{{param}}`. */
+const SOLE_PLACEHOLDER = /^\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$/;
 
 interface Context {
   actions: Action[];
@@ -488,12 +496,15 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   };
   // Un prompt_file déclaré compte comme déclaré pour la dérive quel que soit le reste de l'action (runner faux, prompt
   // et prompt_file ensemble…) : ADR-0013, « valide ou non ». Lu sans erreur ici (text() la signalera au besoin).
-  let promptRef: PromptRef | undefined;
-  const promptFileNode = map.get('prompt_file', true);
-  if (isScalar(promptFileNode) && typeof promptFileNode.value === 'string' && promptFileNode.value.trim()) {
-    const resolved = path.resolve(dir, promptFileNode.value.trim());
-    promptRef = { path: resolved, source: { file, line: start }, valid: false };
-    ctx.promptRefs.push(promptRef);
+  // Un skill_file suit la même règle : c'est la consigne de l'action, signée et surveillée de la même façon.
+  const promptRefs: PromptRef[] = [];
+  for (const key of ['prompt_file', 'skill_file']) {
+    const fileNode = map.get(key, true);
+    if (!isScalar(fileNode) || typeof fileNode.value !== 'string' || !fileNode.value.trim()) continue;
+    const resolved = path.resolve(dir, fileNode.value.trim());
+    const ref: PromptRef = { path: resolved, source: { file, line: start }, valid: false };
+    promptRefs.push(ref);
+    ctx.promptRefs.push(ref);
     watch(ctx, resolved);
   }
   /** Fichier référencé (prompt_file, command) : signé et surveillé même introuvable. */
@@ -540,7 +551,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   const cwdText = text('cwd', false);
   const cwd = cwdText === undefined ? dir : path.resolve(dir, cwdText);
 
-  const params = readParams(node('params'), fail);
+  const params = readParams(node('params'), dir, fail);
 
   let timeoutMs = DEFAULT_TIMEOUT_MS;
   const timeoutText = text('timeout', false);
@@ -599,16 +610,41 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   };
 
   if (runner === 'claude') {
-    const hasPrompt = node('prompt') !== undefined;
-    const hasPromptFile = node('prompt_file') !== undefined;
-    if (hasPrompt === hasPromptFile) {
-      fail('prompt', 'déclarer exactement un de prompt ou prompt_file');
-    } else if (hasPrompt) {
+    const sources = PROMPT_SOURCES.filter((key) => node(key) !== undefined);
+    const skillMode = sources.includes('skill') || sources.includes('skill_file');
+    // skill_args : gabarit des arguments, sans objet hors mode skill.
+    let skillArgs: string | undefined;
+    if (node('skill_args') !== undefined) {
+      if (!skillMode) fail('skill_args', 'permis seulement avec skill ou skill_file', node('skill_args'));
+      else {
+        skillArgs = text('skill_args', false);
+        if (skillArgs !== undefined) checkPlaceholders('skill_args', skillArgs, node('skill_args'));
+      }
+    }
+    const addDirs = readAddDirs(node('add_dirs'), dir, params, fail);
+    const extras = {
+      ...(skillArgs !== undefined && { skillArgs }),
+      ...(addDirs.length > 0 && { addDirs }),
+    };
+    if (sources.length !== 1) {
+      fail('prompt', 'déclarer exactement un de prompt, prompt_file, skill ou skill_file');
+    } else if (sources[0] === 'prompt') {
       const prompt = text('prompt', true);
       if (prompt !== undefined) {
         checkPlaceholders('prompt', prompt, node('prompt'));
-        action = { ...base, runner, prompt };
+        action = { ...base, runner, prompt, ...extras };
       }
+    } else if (sources[0] === 'skill') {
+      const skill = text('skill', true);
+      if (skill !== undefined) {
+        if (!SKILL_NAME_PATTERN.test(skill)) {
+          fail('skill', `nom de skill invalide « ${skill} » (minuscules, chiffres, - et _ ; « plugin:skill » pour un skill de plugin)`, node('skill'));
+        } else action = { ...base, runner, skill, ...extras };
+      }
+    } else if (sources[0] === 'skill_file') {
+      // Le corps du SKILL.md n'est pas un gabarit : aucun {{nom}} n'y est vérifié ni substitué.
+      const skillFile = existingFile('skill_file', true);
+      if (skillFile !== undefined) action = { ...base, runner, skillFile, ...extras };
     } else {
       const promptFile = existingFile('prompt_file', true);
       if (promptFile !== undefined) {
@@ -621,7 +657,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
         }
         if (content !== undefined) {
           checkPlaceholders('prompt_file', content, node('prompt_file'));
-          action = { ...base, runner, promptFile };
+          action = { ...base, runner, promptFile, ...extras };
         }
       }
     }
@@ -650,7 +686,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   }
   ctx.declared.set(action.id, action.source);
   ctx.actions.push(action);
-  if (promptRef) promptRef.valid = true;
+  for (const ref of promptRefs) ref.valid = true;
   if (action.stateOf !== undefined) {
     ctx.stateRefs.push({
       id: action.id, target: action.stateOf,
@@ -684,8 +720,64 @@ function readUrl(
   return value;
 }
 
+/**
+ * add_dirs : dossiers autorisés en plus du cwd (`--add-dir`). Chaque entrée est un chemin littéral, résolu depuis le
+ * dossier du manifeste, ou exactement `{{param}}` où `param` est un paramètre déclaré de type path. Toute autre forme
+ * est une erreur : un dossier ne se compose pas à partir d'un texte saisi. L'existence est vérifiée au lancement
+ * (le dossier d'un paramètre n'est connu que là) ; une racine de volume est refusée dès ici.
+ */
+function readAddDirs(
+  value: unknown,
+  dir: string,
+  params: readonly ActionParam[],
+  fail: (field: string, message: string, node?: unknown) => void,
+): string[] {
+  if (value === undefined || (isScalar(value) && value.value === null)) return [];
+  if (!isSeq(value)) {
+    fail('add_dirs', 'doit être une liste de dossiers', value);
+    return [];
+  }
+  const result: string[] = [];
+  for (const item of value.items) {
+    if (!isScalar(item) || typeof item.value !== 'string') {
+      fail('add_dirs', 'chaque élément doit être un chemin ou {{paramètre}}', item);
+      continue;
+    }
+    const entry = item.value.trim();
+    if (entry === '') {
+      fail('add_dirs', 'entrée vide', item);
+      continue;
+    }
+    const sole = SOLE_PLACEHOLDER.exec(entry);
+    if (sole) {
+      const param = params.find((candidate) => candidate.name === sole[1]);
+      if (!param) fail('add_dirs', `{{${sole[1]}}} ne correspond à aucun paramètre déclaré`, item);
+      else if (param.type !== 'path') fail('add_dirs', `{{${sole[1]}}} : le paramètre doit être de type path (type ${param.type})`, item);
+      else result.push(`{{${sole[1]}}}`);
+      continue;
+    }
+    if (entry.includes('{{') || entry.includes('}}')) {
+      fail('add_dirs', `« ${entry} » : un dossier est soit un chemin, soit {{paramètre}} seul, jamais un mélange`, item);
+      continue;
+    }
+    // Un chemin d'appareil (\\?\UNC\localhost\C$) a une « racine » différente de lui-même : refusé avant le calcul de racine.
+    if (DEVICE_PATH_PATTERN.test(entry)) {
+      fail('add_dirs', `dossier refusé (préfixe de chemin d’appareil) : ${entry}`, item);
+      continue;
+    }
+    const resolved = path.resolve(dir, entry);
+    if (path.parse(resolved).root === resolved) {
+      fail('add_dirs', `dossier refusé (racine de volume) : ${resolved}`, item);
+      continue;
+    }
+    result.push(resolved);
+  }
+  return result;
+}
+
 function readParams(
   value: unknown,
+  dir: string,
   fail: (field: string, message: string, node?: unknown) => void,
 ): ActionParam[] {
   if (value === undefined || (isScalar(value) && value.value === null)) return [];
@@ -747,11 +839,44 @@ function readParams(
         fail('params.default', 'doit être une valeur simple', defaultNode);
       }
     }
+    // Défaut d'un paramètre path : résolu depuis le dossier du manifeste, comme les autres chemins d'un manifeste (sinon
+    // un défaut relatif ferait échouer chaque lancement sans la valeur : « chemin non absolu »).
+    if (type === 'path' && defaultValue !== undefined && defaultValue.trim() !== '') defaultValue = path.resolve(dir, defaultValue);
     if (required && defaultValue !== undefined) {
       fail('params.default', `« ${name} » est required : un default n'a pas de sens`, defaultNode);
     }
 
-    params.push({ name, type, required, ...(defaultValue !== undefined && { default: defaultValue }) });
+    // pattern : motif de la valeur entière (types string et text) ; un default non vide doit le respecter.
+    const patternNode = item.get('pattern', true);
+    let pattern: string | undefined;
+    if (patternNode !== undefined) {
+      if (!isScalar(patternNode) || typeof patternNode.value !== 'string' || patternNode.value === '') {
+        fail('params.pattern', 'doit être un texte non vide (expression régulière)', patternNode);
+      } else if (type === 'path') {
+        fail('params.pattern', 'permis seulement pour les types string et text', patternNode);
+      } else if (patternNode.value.length > MAX_PARAM_PATTERN_LENGTH) {
+        fail('params.pattern', `${patternNode.value.length} caractères, ${MAX_PARAM_PATTERN_LENGTH} au plus`, patternNode);
+      } else {
+        let compiled: RegExp | undefined;
+        try {
+          compiled = paramPatternRegExp(patternNode.value);
+        } catch (error) {
+          fail('params.pattern', `expression régulière invalide « ${patternNode.value} » : ${(error as Error).message}`, patternNode);
+        }
+        if (compiled) {
+          pattern = patternNode.value;
+          if (defaultValue !== undefined && defaultValue !== '' && !compiled.test(defaultValue)) {
+            fail('params.default', `« ${defaultValue} » ne respecte pas le motif ${pattern}`, defaultNode);
+          }
+        }
+      }
+    }
+
+    params.push({
+      name, type, required,
+      ...(defaultValue !== undefined && { default: defaultValue }),
+      ...(pattern !== undefined && { pattern }),
+    });
   }
   return params;
 }

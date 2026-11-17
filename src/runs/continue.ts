@@ -5,8 +5,10 @@
 import { readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { SESSION_ID_PATTERN } from '../registry/schema.ts';
+import { isSkillMode, SESSION_ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeAction, ClaudeSnapshot } from '../registry/schema.ts';
+import { addDirProblem, sameDir } from './params.ts';
+import type { ParamValues } from './params.ts';
 import { isFinal } from './status.ts';
 import { isForeignHost } from './store.ts';
 import type { RunMeta } from './store.ts';
@@ -152,22 +154,60 @@ export function interruptionNote(status: string): string | null {
 }
 
 /**
+ * Dossiers en plus d'une suite : les dossiers littéraux (sans `{{param}}`) déclarés par l'action du registre qui
+ * figurent aussi dans l'instantané du parent et passent encore les contrôles du lancement (absolu, existant, dossier,
+ * ni racine de volume ni chemin d'appareil). Une entrée `{{param}}` n'est jamais reconduite : sa valeur ne se lit que
+ * dans le meta.json du parent, synchronisé donc modifiable, et rien d'autre ne l'atteste. Chaque dossier du parent non
+ * reconduit est signalé par `warn`. Le chemin gardé est celui du registre, jamais la graphie du meta.json.
+ */
+function continuationAddDirs(
+  parent: Pick<RunMeta, 'action'>,
+  registryAction: ClaudeAction,
+  isDirectory: ((dir: string) => boolean | null) | undefined,
+  warn: (line: string) => void,
+): string[] {
+  const inherited: unknown = (parent.action as ClaudeAction).addDirs;
+  if (!Array.isArray(inherited) || inherited.length === 0) return [];
+  const literals = (registryAction.addDirs ?? []).filter(
+    (entry) => !entry.includes('{{') && !entry.includes('}}') && addDirProblem(entry, isDirectory) === null,
+  );
+  const kept: string[] = [];
+  for (const dir of inherited) {
+    const match = typeof dir === 'string' ? literals.find((candidate) => sameDir(candidate, dir)) : undefined;
+    if (match === undefined) {
+      if (typeof dir === 'string') warn(`Avertissement : dossier autorisé non reconduit dans la suite : ${dir}`);
+      continue;
+    }
+    const resolved = path.resolve(match);
+    if (!kept.includes(resolved)) kept.push(resolved);
+  }
+  return kept;
+}
+
+/**
  * Instantané de la suite : celui du parent (cwd, modèle, délai, stateOf, outputs), consigne remplacée telle quelle
  * (jamais substituée), note d'interruption en tête si besoin, outils = ceux du parent encore déclarés par l'action du
  * registre (égalité exacte, ordre du parent) puis `extraTools` (vide avant M3), `resume` = session du parent.
+ * Mode skill : gardé si le parent l'était et que l'action du registre l'est encore, avec le marqueur du registre
+ * (`skill` ou `skillFile`) ; le runner met alors le préambule en prompt système et la consigne seule sur stdin, sans
+ * `/skill`. Ni le marqueur ni les dossiers en plus ne viennent du seul meta.json du parent (`continuationAddDirs`) ;
+ * `io.warn` reçoit une ligne par dossier du parent que la suite ne reprend pas (le CLI l'écrit sur stderr).
  */
 export function buildContinuation(
-  parent: Pick<RunMeta, 'status' | 'sessionId' | 'action'>,
+  parent: Pick<RunMeta, 'status' | 'sessionId' | 'action'> & { params?: ParamValues },
   prompt: string,
   registryAction: ClaudeAction,
   extraTools: readonly string[] = [],
+  io: { isDirectory?: (dir: string) => boolean | null; warn?: (line: string) => void } = {},
 ): ClaudeSnapshot {
   const base = parent.action as ClaudeAction;
   const declared = new Set(registryAction.allowedTools);
   const allowedTools = (base.allowedTools ?? []).filter((tool) => declared.has(tool));
   for (const tool of extraTools) if (!allowedTools.includes(tool)) allowedTools.push(tool);
   const note = interruptionNote(parent.status);
-  const { promptFile: _unused, ...rest } = base;
+  const { promptFile: _unused, skill: _skill, skillFile: _skillFile, skillArgs: _skillArgs, addDirs: _addDirs, ...rest } = base;
+  const skillMode = isSkillMode(base) && isSkillMode(registryAction);
+  const addDirs = continuationAddDirs(parent, registryAction, io.isDirectory, io.warn ?? (() => {}));
   return {
     ...rest,
     // Identité de l'action prise au registre, jamais au meta.json (synchronisé, donc modifiable) : l'id donne le nom
@@ -178,6 +218,9 @@ export function buildContinuation(
     runner: 'claude',
     prompt: note ? `${note}\n\n${prompt}` : prompt,
     allowedTools,
+    ...(skillMode && registryAction.skill !== undefined && { skill: registryAction.skill }),
+    ...(skillMode && registryAction.skill === undefined && { skillFile: registryAction.skillFile }),
+    ...(addDirs.length > 0 && { addDirs }),
     resume: parent.sessionId ?? '',
   };
 }

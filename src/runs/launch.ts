@@ -105,8 +105,9 @@ export async function launchRun(
     try {
       snapshot = snapshotAction(action, params);
     } catch (error) {
-      // Consigne devenue illisible depuis le chargement du registre : aucun run créé (code 2, ADR-0009).
-      console.error(`Consigne illisible pour ${action.id} : ${(error as Error).message}`);
+      // Consigne ou skill_file devenu illisible depuis le chargement du registre, ou dossier d'add_dirs refusé
+      // (introuvable, pas un dossier, racine de volume) : aucun run créé (code 2, ADR-0009).
+      console.error(`Lancement impossible pour ${action.id} : ${(error as Error).message}`);
       return 2;
     }
   }
