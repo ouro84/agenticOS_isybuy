@@ -18,20 +18,31 @@ import {
   MAX_PARAM_PATTERN_LENGTH,
   MAX_PROPOSABLE_TOOLS,
   MAX_SCHEDULE_LENGTH,
+  MCP_MODES,
   PARAM_NAME_PATTERN,
   PARAM_TYPES,
   PLACEHOLDER_PATTERN,
+  PREPARE_DEFAULT_TIMEOUT_MS,
+  PREPARE_MAX_ARGS,
+  PREPARE_MAX_SUCCESS_CODES,
+  PREPARE_MAX_TIMEOUT_MS,
   RESERVED_PARAMS,
   RUNNERS,
+  SETTING_SOURCES,
   SKILL_NAME_PATTERN,
   paramPatternRegExp,
+  prepareArgProblem,
+  prepareExpectProblem,
 } from './schema.ts';
 import type {
   Action,
   ActionParam,
   DriftConfig,
   FileSignature,
+  McpMode,
+  PrepareStep,
   PromptRef,
+  SettingSource,
   WatchedFile,
   LegacyJournal,
   ParamType,
@@ -71,7 +82,7 @@ const COMMON_KEYS = [
   'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'state_of',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
-  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools'],
+  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'setting_sources'],
   script: ['command', 'args'],
   'cloud-trigger': ['trigger_id'],
 };
@@ -639,10 +650,39 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
       }
       seenTools.add(tool);
     }
+    // Étape de préparation et isolement de claude (ADR-0019).
+    const prepareNode = node('prepare');
+    let prepare: PrepareStep | undefined;
+    if (prepareNode !== undefined && !(isScalar(prepareNode) && prepareNode.value === null)) {
+      if (sources.includes('skill')) {
+        fail('prepare', 'interdit avec skill : la commande /skill doit rester seule en tête du message (skill_file est permis)', prepareNode);
+      } else {
+        prepare = readPrepare(prepareNode, manifest, ctx, fail, promptRefs);
+      }
+    }
+    let mcp: McpMode | undefined;
+    const mcpText = text('mcp', false);
+    if (mcpText !== undefined) {
+      if ((MCP_MODES as readonly string[]).includes(mcpText)) mcp = mcpText as McpMode;
+      else fail('mcp', `valeur « ${mcpText} » inconnue (attendu : ${MCP_MODES.join(', ')})`, node('mcp'));
+    }
+    let settingSources: SettingSource[] | undefined;
+    const sourcesNode = node('setting_sources');
+    if (sourcesNode !== undefined && !(isScalar(sourcesNode) && sourcesNode.value === null)) {
+      const sourcesList = list('setting_sources');
+      const bad = sourcesList.filter((entry) => !(SETTING_SOURCES as readonly string[]).includes(entry));
+      if (sourcesList.length === 0) fail('setting_sources', `liste non vide attendue (${SETTING_SOURCES.join(', ')})`, sourcesNode);
+      else if (bad.length > 0) fail('setting_sources', `source inconnue « ${bad[0].slice(0, 40)} » (attendu : ${SETTING_SOURCES.join(', ')})`, sourcesNode);
+      else if (new Set(sourcesList).size !== sourcesList.length) fail('setting_sources', 'source en double', sourcesNode);
+      else settingSources = sourcesList as SettingSource[];
+    }
     const extras = {
       ...(skillArgs !== undefined && { skillArgs }),
       ...(addDirs.length > 0 && { addDirs }),
       ...(proposableTools.length > 0 && { proposableTools }),
+      ...(prepare !== undefined && { prepare }),
+      ...(mcp !== undefined && { mcp }),
+      ...(settingSources !== undefined && { settingSources }),
     };
     if (sources.length !== 1) {
       fail('prompt', 'déclarer exactement un de prompt, prompt_file, skill ou skill_file');
@@ -711,6 +751,140 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
       at: { file, line: lineOf(node('state_of'), start), field: 'state_of', message: '' },
     });
   }
+}
+
+const PREPARE_KEYS = new Set(['command', 'args', 'preamble_file', 'timeout', 'success_codes', 'expect']);
+
+/**
+ * Bloc `prepare` d'une action claude (ADR-0019) : `command` (script .ps1 ou .exe du fournisseur, relatif au manifeste,
+ * signé et surveillé comme une `command` de script), `args` (textes littéraux, seul jeton `{{prepare_dir}}`),
+ * `preamble_file` (signé, surveillé, compté comme consigne déclarée pour la dérive), `timeout` (10 min par défaut,
+ * 1 h au plus), `success_codes` (entiers 0 à 255, [0] par défaut), `expect` (fichier attendu dans le dossier préparé).
+ */
+function readPrepare(
+  value: unknown,
+  manifest: ManifestInfo,
+  ctx: Context,
+  fail: (field: string, message: string, node?: unknown) => void,
+  promptRefs: PromptRef[],
+): PrepareStep | undefined {
+  const { file, dir, lineOf } = manifest;
+  if (!isMap(value)) {
+    fail('prepare', 'doit être un objet { command, args, preamble_file, timeout, success_codes, expect }', value);
+    return undefined;
+  }
+  for (const pair of value.items) {
+    const key = keyOf(pair);
+    if (!PREPARE_KEYS.has(key)) ctx.warnings.push({ file, line: lineOf(pair.key, 0), field: `prepare.${key}`, message: 'champ inconnu, ignoré' });
+  }
+  let ok = true;
+  const bad = (key: string, message: string, at: unknown) => {
+    fail(`prepare.${key}`, message, at);
+    ok = false;
+  };
+  const textOf = (key: string): { value: string; node: unknown } | undefined => {
+    const item: unknown = value.get(key, true);
+    if (item === undefined || (isScalar(item) && item.value === null)) return undefined;
+    if (isScalar(item) && (typeof item.value === 'string' || typeof item.value === 'number') && String(item.value).trim()) {
+      return { value: String(item.value).trim(), node: item };
+    }
+    bad(key, 'doit être un texte non vide', item);
+    return undefined;
+  };
+  /** Fichier référencé : signé et surveillé même introuvable (ADR-0013). */
+  const referenced = (key: string, entry: { value: string; node: unknown }): string | undefined => {
+    const resolved = path.resolve(dir, entry.value);
+    const signature = watch(ctx, resolved);
+    if (signature.state === 'absent' || (signature.state === 'error' && signature.code === 'EISDIR')) {
+      bad(key, `fichier introuvable : ${resolved}`, entry.node);
+      return undefined;
+    }
+    if (signature.state === 'error') {
+      bad(key, `lecture impossible de ${resolved} : ${signature.code}`, entry.node);
+      return undefined;
+    }
+    return resolved;
+  };
+
+  // Le préambule compte comme consigne déclarée pour la dérive, même si le reste du bloc est faux (comme prompt_file).
+  const preambleEntry = textOf('preamble_file');
+  if (preambleEntry !== undefined) {
+    const ref: PromptRef = { path: path.resolve(dir, preambleEntry.value), source: { file, line: lineOf(value, 0) }, valid: false };
+    promptRefs.push(ref);
+    ctx.promptRefs.push(ref);
+  }
+  const preambleFile = preambleEntry === undefined ? undefined : referenced('preamble_file', preambleEntry);
+
+  const commandEntry = textOf('command');
+  let command: string | undefined;
+  if (commandEntry === undefined) {
+    if (value.get('command', true) === undefined) bad('command', 'champ requis absent', value);
+  } else if (DEVICE_PATH_PATTERN.test(commandEntry.value) || /^[\\/]{2}/.test(commandEntry.value)) {
+    bad('command', `chemin refusé (appareil ou réseau) : ${commandEntry.value}`, commandEntry.node);
+  } else {
+    command = referenced('command', commandEntry);
+    if (command !== undefined && !['.ps1', '.exe'].includes(path.extname(command).toLowerCase())) {
+      bad('command', `extension « ${path.extname(command) || '(aucune)'} » non gérée (attendu : .ps1 ou .exe)`, commandEntry.node);
+      command = undefined;
+    }
+  }
+
+  const args: string[] = [];
+  const argsNode: unknown = value.get('args', true);
+  if (argsNode !== undefined && !(isScalar(argsNode) && argsNode.value === null)) {
+    if (!isSeq(argsNode)) bad('args', 'doit être une liste de textes', argsNode);
+    else {
+      for (const item of argsNode.items) {
+        if (!isScalar(item) || (typeof item.value !== 'string' && typeof item.value !== 'number')) {
+          bad('args', 'chaque élément doit être un texte', item);
+          continue;
+        }
+        const arg = String(item.value);
+        const problem = prepareArgProblem(arg);
+        if (problem) bad('args', `« ${arg.slice(0, 80)} » : ${problem}`, item);
+        else args.push(arg);
+      }
+      if (argsNode.items.length > PREPARE_MAX_ARGS) bad('args', `${argsNode.items.length} arguments, ${PREPARE_MAX_ARGS} au plus`, argsNode);
+    }
+  }
+
+  let timeoutMs = PREPARE_DEFAULT_TIMEOUT_MS;
+  const timeoutEntry = textOf('timeout');
+  if (timeoutEntry !== undefined) {
+    const parsed = parseDuration(timeoutEntry.value);
+    if (parsed === null) bad('timeout', `durée illisible « ${timeoutEntry.value} » (exemples : 90s, 10m)`, timeoutEntry.node);
+    else if (parsed > PREPARE_MAX_TIMEOUT_MS) bad('timeout', `« ${timeoutEntry.value} » : 1h au plus`, timeoutEntry.node);
+    else timeoutMs = parsed;
+  }
+
+  let successCodes = [0];
+  const codesNode: unknown = value.get('success_codes', true);
+  if (codesNode !== undefined && !(isScalar(codesNode) && codesNode.value === null)) {
+    const codes: number[] = [];
+    if (!isSeq(codesNode) || codesNode.items.length === 0 || codesNode.items.length > PREPARE_MAX_SUCCESS_CODES) {
+      bad('success_codes', `liste de 1 à ${PREPARE_MAX_SUCCESS_CODES} codes de sortie attendue`, codesNode);
+    } else {
+      for (const item of codesNode.items) {
+        if (isScalar(item) && typeof item.value === 'number' && Number.isInteger(item.value) && item.value >= 0 && item.value <= 255) {
+          if (!codes.includes(item.value)) codes.push(item.value);
+        } else bad('success_codes', 'chaque code est un entier de 0 à 255', item);
+      }
+      successCodes = codes;
+    }
+  }
+
+  const expectEntry = textOf('expect');
+  if (expectEntry !== undefined) {
+    const problem = prepareExpectProblem(expectEntry.value);
+    if (problem) bad('expect', problem, expectEntry.node);
+  }
+
+  if (!ok || command === undefined) return undefined;
+  return {
+    command, args, timeoutMs, successCodes,
+    ...(preambleFile !== undefined && { preambleFile }),
+    ...(expectEntry !== undefined && { expect: expectEntry.value }),
+  };
 }
 
 /** url : http(s) seulement, sans identifiants (la valeur est affichée et ouverte telle quelle par le dashboard). */

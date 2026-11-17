@@ -10,7 +10,8 @@ import type { Action, ClaudeAction, ClaudeSnapshot } from '../registry/schema.ts
 import { addDirProblem, sameDir } from './params.ts';
 import type { ParamValues } from './params.ts';
 import { isFinal } from './status.ts';
-import { isForeignHost } from './store.ts';
+import { PREPARE_DIR_NAME } from '../runners/prepare.ts';
+import { isForeignHost, isRunIdShape, runPath } from './store.ts';
 import type { RunMeta } from './store.ts';
 
 /** Taille maximale d'une consigne de suite, en octets UTF-8 (ADR-0012). */
@@ -185,6 +186,26 @@ function continuationAddDirs(
 }
 
 /**
+ * Dossier préparé qu'une suite garde lisible (ADR-0019), ou null : seulement si l'action du registre déclare encore
+ * une préparation. Chemin dérivé d'un identifiant de run (le parent, sinon la racine de la chaîne : la suite d'une
+ * suite n'a pas de dossier à elle), jamais lu dans le meta.json ; identifiant de forme valide et dossier existant.
+ */
+function inheritedPreparedDir(
+  parent: { id?: string; rootRunId?: string | null },
+  registryAction: ClaudeAction,
+  isDirectory: ((dir: string) => boolean | null) | undefined,
+  pathOf: (id: string, file?: string) => string,
+): string | null {
+  if (registryAction.prepare === undefined) return null;
+  for (const id of [parent.id, parent.rootRunId]) {
+    if (typeof id !== 'string' || !isRunIdShape(id)) continue;
+    const dir = path.resolve(pathOf(id, PREPARE_DIR_NAME));
+    if (addDirProblem(dir, isDirectory) === null) return dir;
+  }
+  return null;
+}
+
+/**
  * Instantané de la suite : celui du parent (cwd, stateOf, outputs), consigne remplacée telle quelle (jamais
  * substituée), modèle et délai pris à l'action du registre (amende ADR-0012, ADR-0015 : un meta.json modifié ne change
  * ni l'un ni l'autre), note d'interruption en tête si besoin, outils = ceux du parent encore déclarés par l'action du
@@ -197,11 +218,15 @@ function continuationAddDirs(
  * `io.warn` reçoit une ligne par dossier du parent que la suite ne reprend pas (le CLI l'écrit sur stderr).
  */
 export function buildContinuation(
-  parent: Pick<RunMeta, 'status' | 'sessionId' | 'action'> & { params?: ParamValues },
+  parent: Pick<RunMeta, 'status' | 'sessionId' | 'action'> & { params?: ParamValues; id?: string; rootRunId?: string | null },
   prompt: string,
   registryAction: ClaudeAction,
   extraTools: readonly string[] = [],
-  io: { isDirectory?: (dir: string) => boolean | null; warn?: (line: string) => void; noProposals?: boolean } = {},
+  io: {
+    isDirectory?: (dir: string) => boolean | null; warn?: (line: string) => void; noProposals?: boolean;
+    /** Chemin d'un fichier de run (tests) ; `runPath` du store par défaut. */
+    runPath?: (id: string, file?: string) => string;
+  } = {},
 ): ClaudeSnapshot {
   const base = parent.action as ClaudeAction;
   const declared = new Set(registryAction.allowedTools);
@@ -214,10 +239,14 @@ export function buildContinuation(
     : inheritedProposable.filter((tool): tool is string => typeof tool === 'string' && declaredProposable.has(tool));
   const note = interruptionNote(parent.status);
   const {
-    promptFile: _unused, skill: _skill, skillFile: _skillFile, skillArgs: _skillArgs, addDirs: _addDirs, model: _model, timeoutMs: _timeoutMs, ...rest
+    promptFile: _unused, skill: _skill, skillFile: _skillFile, skillArgs: _skillArgs, addDirs: _addDirs, model: _model, timeoutMs: _timeoutMs,
+    prepare: _prepare, mcp: _mcp, settingSources: _settingSources, ...rest
   } = base;
   const skillMode = isSkillMode(base) && isSkillMode(registryAction);
   const addDirs = continuationAddDirs(parent, registryAction, io.isDirectory, io.warn ?? (() => {}));
+  // Préparation (ADR-0019) : jamais rejouée ; le dossier préparé du parent (ou de la racine de la chaîne) reste lisible.
+  const prepared = inheritedPreparedDir(parent, registryAction, io.isDirectory, io.runPath ?? runPath);
+  if (prepared !== null && !addDirs.some((dir) => sameDir(dir, prepared))) addDirs.push(prepared);
   return {
     ...rest,
     // Identité de l'action prise au registre, jamais au meta.json (synchronisé, donc modifiable) : l'id donne le nom
@@ -231,6 +260,9 @@ export function buildContinuation(
     prompt: note ? `${note}\n\n${prompt}` : prompt,
     allowedTools,
     proposableTools,
+    // Isolement pris au registre, jamais au meta.json du parent (ADR-0019).
+    ...(registryAction.mcp !== undefined && { mcp: registryAction.mcp }),
+    ...(registryAction.settingSources !== undefined && { settingSources: [...registryAction.settingSources] }),
     ...(skillMode && registryAction.skill !== undefined && { skill: registryAction.skill }),
     ...(skillMode && registryAction.skill === undefined && { skillFile: registryAction.skillFile }),
     ...(addDirs.length > 0 && { addDirs }),
