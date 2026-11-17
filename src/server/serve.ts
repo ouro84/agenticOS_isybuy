@@ -134,7 +134,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   const app = createApp({
     index, marks, search, journal, journalCache, registry: () => live.current(), distDir, getPort: () => actualPort, events: () => hub,
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
-    registryFile, launch: options.launch ?? ((request) => launchByCli(request)),
+    registryFile, launch: options.launch ?? ((request) => launchByCli(request)), persona,
   });
   // requireHostHeader false : la garde répond elle-même 403 à une requête sans Host (Node répondrait 400).
   const server = serve({
