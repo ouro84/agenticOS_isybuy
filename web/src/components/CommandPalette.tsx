@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { Command } from 'cmdk';
 import { motion } from 'motion/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { fetchRuns, launchRun } from '../api.ts';
 import type { ActionSummary, RunSummary } from '../api.ts';
@@ -9,7 +9,9 @@ import { formatDate, motionSeconds, plural } from '../format.ts';
 import { useActions } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel } from '../launch.ts';
 import type { LaunchFailure } from '../launch.ts';
-import { closePalette, openPalette, restoreOriginFocus, shortcutHint, togglePalette, usePaletteOpen } from '../palette.ts';
+import { buildCommands, closePalette, matchCommands, openPalette, restoreOriginFocus, shortcutHint, togglePalette, usePaletteOpen } from '../palette.ts';
+import type { PaletteCommand } from '../palette.ts';
+import { getPrefs, setBubbles, setSound, subscribePrefs } from '../prefs.ts';
 import { actionPath, actionsPath, navigate, requestTitleFocus, runPath } from '../routes.ts';
 import { normalizeText } from '../text.ts';
 import { ArrowIcon, PlayIcon, ReportIcon, SearchIcon, Spinner } from './Icons.tsx';
@@ -30,7 +32,7 @@ const inFlight = new Set<string>();
 const ALREADY_SENDING: LaunchFailure = {
   status: 409,
   title: 'Un lancement est déjà en cours',
-  message: 'Attends sa réponse avant d’en lancer un autre.',
+  message: 'Attendre sa réponse avant d’en lancer un autre.',
   runId: null,
 };
 
@@ -114,8 +116,10 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: Bo
     };
   }, []);
 
+  const prefs = useSyncExternalStore(subscribePrefs, getPrefs, getPrefs);
   const shown = useMemo(() => matchActions(actions, query), [actions, query]);
-  const total = shown.length + runs.items.length;
+  const commands = useMemo(() => matchCommands(buildCommands(prefs, { setSound, setBubbles }), query), [prefs, query]);
+  const total = shown.length + commands.length + runs.items.length;
 
   const launch = async (action: ActionSummary): Promise<void> => {
     if (inFlight.size > 0) {
@@ -149,6 +153,13 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: Bo
     const form = takeWantForm();
     if (form || needsForm(action)) go(actionPath(action.id));
     else void launch(action);
+  };
+
+  /** Commande de réglage : change la préférence puis ferme la palette, sauf si un envoi la retient ouverte. */
+  const chooseCommand = (command: PaletteCommand): void => {
+    takeWantForm();
+    command.run();
+    if (inFlight.size === 0) closePalette();
   };
 
   const chooseRun = (run: RunSummary): void => {
@@ -193,7 +204,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: Bo
     ? `Lancement de ${sendingAction.label}…`
     : runs.loading || actionsLoading
       ? 'Recherche en cours…'
-      : `${plural(shown.length, 'action', 'actions')}, ${plural(runs.items.length, 'compte rendu', 'comptes rendus')}`;
+      : `${plural(shown.length, 'action', 'actions')}, ${plural(commands.length, 'réglage', 'réglages')}, ${plural(runs.items.length, 'compte rendu', 'comptes rendus')}`;
 
   return (
     <Command
@@ -225,7 +236,9 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: Bo
             setFailure(null);
             // Chaque requête repart de la première ligne affichée : la première action qui correspond, sinon cmdk prend la première ligne.
             const first = matchActions(actions, next)[0];
+            const firstCommand = matchCommands(buildCommands(prefs, { setSound, setBubbles }), next)[0];
             if (first) setValue(`action:${first.id}`);
+            else if (firstCommand) setValue(firstCommand.id);
           }}
         />
         <Dialog.Close asChild>
@@ -274,6 +287,29 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: Bo
                 </Command.Item>
               );
             })}
+          </Command.Group>
+        ) : null}
+
+        {commands.length > 0 ? (
+          <Command.Group heading={<GroupHeading label="Réglages" count={commands.length} />} className="palette__group">
+            {commands.map((command) => (
+              <Command.Item key={command.id} value={command.id} className="palette__item" onSelect={() => chooseCommand(command)}>
+                <Cursor active={value === command.id} slide={slide} />
+                <span className="palette__icon">
+                  {command.id === 'cmd:son' ? prefs.son.actif ? <SoundIcon /> : <MutedIcon /> : <BubbleIcon />}
+                </span>
+                <span className="palette__main">
+                  <span className="palette__label">{command.label}</span>
+                  <span className="palette__meta">{command.meta}</span>
+                </span>
+                {command.current ? (
+                  <span className="palette__tag" data-kind="current">
+                    Actuel
+                    <CheckIcon />
+                  </span>
+                ) : null}
+              </Command.Item>
+            ))}
           </Command.Group>
         ) : null}
 
@@ -339,6 +375,43 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: Bo
         {status}
       </div>
     </Command>
+  );
+}
+
+/** Icônes des commandes de réglage : mêmes traits que Icons.tsx (repère 20 × 20, couleur héritée). */
+const iconBase = { viewBox: '0 0 20 20', 'aria-hidden': true, focusable: false } as const;
+
+function SoundIcon() {
+  return (
+    <svg className="icon" {...iconBase}>
+      <path d="M4 8v4h3l4 3.5v-11L7 8H4Z" />
+      <path d="M14 7.5a3.5 3.5 0 0 1 0 5" />
+    </svg>
+  );
+}
+
+function MutedIcon() {
+  return (
+    <svg className="icon" {...iconBase}>
+      <path d="M4 8v4h3l4 3.5v-11L7 8H4Z" />
+      <path d="m14 7.5 4 5M18 7.5l-4 5" />
+    </svg>
+  );
+}
+
+function BubbleIcon() {
+  return (
+    <svg className="icon" {...iconBase}>
+      <path d="M4 4.5h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9.5L6 16.5v-3H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Z" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg className="icon" {...iconBase}>
+      <path d="m4.5 10.5 3.5 3.5 7.5-8" />
+    </svg>
   );
 }
 
@@ -430,8 +503,8 @@ export function CommandPalette() {
         >
           <Dialog.Title className="visually-hidden">Palette de commandes</Dialog.Title>
           <Dialog.Description className="visually-hidden">
-            Tape pour lancer une action ou ouvrir un compte rendu par son titre ou son identifiant. Flèches pour choisir, Entrée pour valider,
-            Échap pour fermer.
+            Saisir pour lancer une action, régler le son ou les bulles, ou ouvrir un compte rendu par son titre ou son identifiant. Flèches pour
+            choisir, Entrée pour valider, Échap pour fermer.
           </Dialog.Description>
           <PaletteBody
             actions={actions}
