@@ -24,6 +24,7 @@ import {
 import { parseProposals } from './proposals.ts';
 import { capReportBody, formatDuration } from './report.ts';
 import { maskSecrets } from './secrets.ts';
+import { notifyRunEnd } from './toast.ts';
 import { isFinal, parseStatusLine } from './status.ts';
 import type { RunStatus } from './status.ts';
 import {
@@ -255,7 +256,25 @@ function logKill(id: string) {
   };
 }
 
+/**
+ * Worker complet : exécute le run (runWorkerCore), puis notifie par un toast Windows s'il vient de finir hors `OK`
+ * (R25, ADR-0017). Un run déjà final au démarrage du worker n'est pas notifié : ce n'est pas lui qui l'a terminé.
+ */
 export async function runWorker(id: string): Promise<void> {
+  let wasFinal = true;
+  try {
+    wasFinal = isFinal(readMeta(id).status);
+  } catch {
+    // meta.json illisible : le cœur du worker échouera de lui-même, aucun toast.
+  }
+  try {
+    await runWorkerCore(id);
+  } finally {
+    if (!wasFinal) notifyRunEnd(id);
+  }
+}
+
+async function runWorkerCore(id: string): Promise<void> {
   // Run déjà final (marqué « worker jamais démarré » par un lecteur trop tôt) : sortir sans rien écrire (ADR-0010).
   if (isFinal(readMeta(id).status)) return;
   // Stop lu avant tout, avant même le pid.

@@ -1,0 +1,105 @@
+<#
+.SYNOPSIS
+Affiche le toast Windows de fin de run d'AgenticOS (R25, ADR-0017) : un run hors OK, cliquable vers son detail.
+
+.DESCRIPTION
+Script fixe et versionne, lance par src/runs/toast.ts en process detache. Il ne recoit rien en argument : les donnees
+viennent de l'environnement du process, parce que le libelle d'une action et la cause d'un run sont des textes non
+fiables (ADR-0015).
+
+Variables lues :
+  AGENTICOS_TOAST_RUN_ID  identifiant du run, forme stricte AAAAMMJJ-HHmmss-action-4hex
+  AGENTICOS_TOAST_STATUS  PARTIEL, PANNE, A_VALIDER, INCONNU, ECHEC, TIMEOUT ou ARRETE (jamais OK)
+  AGENTICOS_TOAST_LABEL   libelle de l'action, 80 caracteres au plus
+  AGENTICOS_TOAST_CAUSE   cause, 200 caracteres au plus
+  AGENTICOS_TOAST_PORT    port du dashboard, 4680 si absent ou invalide
+
+Tout est revalide ici (fins de motif en \z : un dollar laisserait passer un saut de ligne final), texte tronque, caracteres de controle retires, XML echappe. Le clic ouvre
+http://127.0.0.1:<port>/runs/<id> par activation de protocole : aucun module externe, aucune ligne de commande.
+
+Codes de sortie : 0 toast affiche (ou XML ecrit avec -DryRun), 2 donnees invalides, 3 echec d'affichage (message sur
+stderr, que toast.ts redirige vers runs/<id>/toast.log).
+
+Ce fichier reste en ASCII : sans BOM, PowerShell 5.1 le lit en ANSI.
+
+.PARAMETER DryRun
+Ecrit le XML du toast sur la sortie standard au lieu de l'afficher. Sert aux tests.
+#>
+[CmdletBinding()]
+param(
+    [switch]$DryRun
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$labelMax = 80
+$causeMax = 200
+$defaultPort = 4680
+
+# Libelles lisibles ; les accents sont ecrits en code pour rester en ASCII.
+$e = [string][char]0x00E9
+$statusLabels = @{
+    'PARTIEL'   = 'Partiel'
+    'PANNE'     = 'En panne'
+    'A_VALIDER' = ([string][char]0x00C0) + ' valider'
+    'INCONNU'   = 'Statut inconnu'
+    'ECHEC'     = ([string][char]0x00C9) + 'chec'
+    'TIMEOUT'   = "D${e}lai d${e}pass${e}"
+    'ARRETE'    = "Arr" + ([string][char]0x00EA) + "t${e}"
+}
+
+function Get-Bounded([string]$text, [int]$max) {
+    if ($null -eq $text) { return '' }
+    $clean = ($text -replace '[\x00-\x1f\x7f-\x9f]', ' ') -replace '\s+', ' '
+    $clean = $clean.Trim()
+    if ($clean.Length -gt $max) { $clean = $clean.Substring(0, $max - 1) + [string][char]0x2026 }
+    return $clean
+}
+
+$id = $env:AGENTICOS_TOAST_RUN_ID
+$status = $env:AGENTICOS_TOAST_STATUS
+if ($null -eq $id -or $id.Length -gt 200 -or -not ($id -cmatch '^\d{8}-\d{6}-[a-z0-9-]{1,100}-[0-9a-f]{4}\z')) {
+    [Console]::Error.WriteLine('identifiant de run invalide')
+    exit 2
+}
+if ($null -eq $status -or -not $statusLabels.ContainsKey($status) -or -not ($statusLabels.Keys -ccontains $status)) {
+    [Console]::Error.WriteLine('statut inconnu ou sans toast')
+    exit 2
+}
+$port = $defaultPort
+if ($env:AGENTICOS_TOAST_PORT -match '^\d{1,5}\z' -and [int]$env:AGENTICOS_TOAST_PORT -ge 1 -and [int]$env:AGENTICOS_TOAST_PORT -le 65535) {
+    $port = [int]$env:AGENTICOS_TOAST_PORT
+}
+
+$label = Get-Bounded $env:AGENTICOS_TOAST_LABEL $labelMax
+$cause = Get-Bounded $env:AGENTICOS_TOAST_CAUSE $causeMax
+if ($label -eq '') { $label = 'Run AgenticOS' }
+
+$title = [System.Security.SecurityElement]::Escape($label)
+$body = [System.Security.SecurityElement]::Escape($statusLabels[$status])
+if ($cause -ne '') { $body = $body + ' : ' + [System.Security.SecurityElement]::Escape($cause) }
+$url = "http://127.0.0.1:$port/runs/$id"
+
+$xml = '<toast activationType="protocol" launch="' + $url + '"><visual><binding template="ToastGeneric">' +
+    '<text>' + $title + '</text><text>' + $body + '</text></binding></visual></toast>'
+
+if ($DryRun) {
+    [Console]::Out.WriteLine($xml)
+    exit 0
+}
+
+try {
+    [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+    [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+    $doc = New-Object Windows.Data.Xml.Dom.XmlDocument
+    $doc.LoadXml($xml)
+    $toast = New-Object Windows.UI.Notifications.ToastNotification $doc
+    # AUMID de Windows PowerShell : un identifiant d'application connu de Windows, sans raccourci a installer.
+    $appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show($toast)
+} catch {
+    [Console]::Error.WriteLine('affichage du toast impossible : ' + $_.Exception.Message)
+    exit 3
+}
+exit 0
