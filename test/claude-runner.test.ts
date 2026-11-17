@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 import type { ClaudeAction } from '../src/registry/schema.ts';
-import { claudeArgs } from '../src/runners/claude.ts';
+import { claudeArgs, claudeCommand, findClaude } from '../src/runners/claude.ts';
 import { LaunchError } from '../src/runners/process.ts';
 import type { RunMeta } from '../src/runs/store.ts';
 
@@ -185,8 +185,9 @@ describe('agenticos run (runner claude)', () => {
     const noPreamble = run(['simple', '--registry', registry], { AGENTICOS_PREAMBLE: path.join(scratch, 'absent.md') });
     assert.equal(noPreamble.meta.cause, `préambule introuvable : ${path.join(scratch, 'absent.md')}`);
 
-    const noAppData = run(['simple', '--registry', registry], {}, ['APPDATA', 'AGENTICOS_CLAUDE']);
-    assert.equal(noAppData.meta.cause, 'APPDATA absent : impossible de trouver claude.exe');
+    // Aucune voie de recherche : sans USERPROFILE ni PATH, jamais le vrai claude de la machine.
+    const noAppData = run(['simple', '--registry', registry], {}, ['APPDATA', 'AGENTICOS_CLAUDE', 'USERPROFILE', 'PATH', 'Path']);
+    assert.equal(noAppData.meta.cause, 'claude introuvable, cherché dans : dossier npm global, installateur natif (.local\\bin), PATH');
     for (const result of [epipe, noPreamble, noAppData]) assert.doesNotMatch(result.meta.cause ?? '', /worker disparu/);
   });
 
@@ -196,5 +197,60 @@ describe('agenticos run (runner claude)', () => {
     assert.equal(meta.permissionDenials?.length, 2);
     assert.match(report, /## Permissions refusées\n\n- `mcp__claude_ai_Atlassian_MCP__editJiraIssue` : `\{"issueIdOrKey":"IDT-1"/);
     assert.match(report, /- `Write` : `\{"file_path":"journal\/mesures\.md"\}`/);
+  });
+});
+
+describe('recherche de claude (findClaude, claudeCommand)', () => {
+  const appdata = path.join('C:', 'Users', 'u', 'AppData', 'Roaming');
+  const npmExe = path.join(appdata, 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
+  const nativeExe = path.join('C:', 'Users', 'u', '.local', 'bin', 'claude.exe');
+  const pathDir = path.join('C:', 'Outils', 'bin');
+  const pathExe = path.join(pathDir, 'claude.exe');
+  const baseEnv = { APPDATA: appdata, USERPROFILE: path.join('C:', 'Users', 'u'), PATH: [path.join('C:', 'Autre'), pathDir].join(path.delimiter) };
+  const fsOf = (...files: string[]) => (file: string) => files.includes(file);
+  const nothingFound = 'claude introuvable, cherché dans : dossier npm global, installateur natif (.local\\bin), PATH';
+
+  it('chaque voie : npm, natif, PATH', () => {
+    assert.deepEqual(findClaude(baseEnv, fsOf(npmExe)), { path: npmExe, via: 'npm', tried: ['npm'] });
+    assert.deepEqual(findClaude(baseEnv, fsOf(nativeExe)), { path: nativeExe, via: 'natif', tried: ['npm', 'natif'] });
+    assert.deepEqual(findClaude(baseEnv, fsOf(pathExe)), { path: pathExe, via: 'path', tried: ['npm', 'natif', 'path'] });
+  });
+
+  it('ordre de priorité : env > npm > natif > PATH', () => {
+    const all = fsOf('/fake/claude.mjs', npmExe, nativeExe, pathExe);
+    assert.equal(findClaude({ ...baseEnv, AGENTICOS_CLAUDE: '/fake/claude.mjs' }, all).via, 'env');
+    assert.equal(findClaude(baseEnv, all).via, 'npm');
+    assert.equal(findClaude(baseEnv, fsOf(nativeExe, pathExe)).via, 'natif');
+  });
+
+  it('AGENTICOS_CLAUDE défini mais introuvable : erreur, aucune autre voie', () => {
+    const env = { ...baseEnv, AGENTICOS_CLAUDE: '/fake/absent.exe' };
+    assert.deepEqual(findClaude(env, fsOf(npmExe, nativeExe, pathExe)), { path: null, via: null, tried: ['env'] });
+    assert.throws(() => claudeCommand(env, fsOf(npmExe)), (error: unknown) => error instanceof LaunchError && error.message === 'claude introuvable : /fake/absent.exe');
+  });
+
+  it('claude.cmd et claude.ps1 seuls dans PATH : ignorés', () => {
+    const exists = fsOf(path.join(pathDir, 'claude.cmd'), path.join(pathDir, 'claude.ps1'));
+    assert.equal(findClaude(baseEnv, exists).path, null);
+  });
+
+  it('WindowsApps, entrées vides ou relatives de PATH : ignorés', () => {
+    const apps = path.join('C:', 'Users', 'u', 'AppData', 'Local', 'Microsoft', 'WindowsApps');
+    const env = { ...baseEnv, PATH: [apps, '', 'relatif', '.', pathDir].join(path.delimiter) };
+    const seen: string[] = [];
+    const result = findClaude(env, (file) => { seen.push(file); return file === pathExe; });
+    assert.equal(result.path, pathExe);
+    assert.ok(!seen.some((file) => file.includes('WindowsApps') || file.startsWith('relatif') || file === 'claude.exe'), 'dossiers ignorés jamais sondés');
+    assert.equal(findClaude({ ...baseEnv, PATH: apps }, fsOf(path.join(apps, 'claude.exe'))).path, null);
+  });
+
+  it('rien trouvé : LaunchError qui liste les voies, sans la valeur de PATH', () => {
+    assert.throws(() => claudeCommand(baseEnv, fsOf()), (error: unknown) => error instanceof LaunchError
+      && error.message === nothingFound && !error.message.includes('Outils'));
+  });
+
+  it('claudeCommand : .mjs lancé par node, binaire lancé tel quel', () => {
+    assert.deepEqual(claudeCommand({ AGENTICOS_CLAUDE: '/fake/claude.mjs' }, fsOf('/fake/claude.mjs')), { command: process.execPath, prefix: ['/fake/claude.mjs'] });
+    assert.deepEqual(claudeCommand(baseEnv, fsOf(nativeExe)), { command: nativeExe, prefix: [] });
   });
 });

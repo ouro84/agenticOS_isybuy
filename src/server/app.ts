@@ -16,6 +16,8 @@ import { streamSSE } from 'hono/streaming';
 import { dedupe, legacyReport, loadJournal } from '../providers/agentpo-journal.ts';
 import type { LegacyEntry, LegacyJournalConfig } from '../providers/agentpo-journal.ts';
 import { CLI_FLAG_NAMES } from '../registry/schema.ts';
+import { describeRoutes, findClaude } from '../runners/claude.ts';
+import type { ClaudeLookup } from '../runners/claude.ts';
 import type { Registry } from '../registry/schema.ts';
 import type { LiveSnapshot } from '../registry/live.ts';
 import { checkContinuable, claudeConfigDir, MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
@@ -228,6 +230,8 @@ export interface AppOptions {
   registryFile?: string;
   /** Lanceur du CLI (`launchByCli` en production), injectable pour les tests. */
   launch?: Launcher;
+  /** Recherche de claude pour /api/health : injectable pour les tests ; `ttlMs` : durée du cache (5 s par défaut). */
+  claude?: { find?: () => ClaudeLookup; ttlMs?: number; now?: () => number };
 }
 
 interface FileStat {
@@ -456,7 +460,19 @@ export function createApp(options: AppOptions): Hono {
   };
   options.search.setProvider(() => merged().candidates);
 
+  // Recherche de claude mise en cache quelques secondes (route appelée souvent) : une réparation se voit sans redémarrage.
+  const findClaudeNow = options.claude?.find ?? (() => findClaude());
+  const claudeTtl = options.claude?.ttlMs ?? 5000;
+  const clock = options.claude?.now ?? Date.now;
+  let claudeCache: { at: number; lookup: ClaudeLookup } | null = null;
+  const claudeLookup = (): { at: number; lookup: ClaudeLookup } => {
+    const now = clock();
+    if (!claudeCache || now - claudeCache.at >= claudeTtl) claudeCache = { at: now, lookup: findClaudeNow() };
+    return claudeCache;
+  };
+
   app.get('/api/health', (c) => {
+    const { at: claudeAt, lookup: claude } = claudeLookup();
     const current = legacy();
     const view = viewOf(c);
     const { indexed } = options.search.reconcile(merged(view).candidates);
@@ -470,6 +486,9 @@ export function createApp(options: AppOptions): Hono {
       ...options.search.errors(),
       ...(hub?.errors() ?? []),
       ...(current.error ? [current.error] : []),
+      ...(claude.path === null
+        ? [{ id: 'claude', message: `claude introuvable (cherché : ${describeRoutes(claude.tried)}). Pour réparer : npm install -g @anthropic-ai/claude-code`, at: new Date(claudeAt).toISOString() }]
+        : []),
     ];
     return c.json({
       epoch: index.epoch,
@@ -477,6 +496,8 @@ export function createApp(options: AppOptions): Hono {
       legacy: current.entries.length,
       skipped: current.skipped,
       errors,
+      // Jamais de chemin absolu : seulement la voie par laquelle claude a été trouvé.
+      claude: { found: claude.path !== null, via: claude.via },
       warnings: options.marks.warnings(),
       search: indexed,
       startedAt: index.startedAt,

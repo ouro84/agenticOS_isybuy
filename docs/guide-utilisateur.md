@@ -299,7 +299,7 @@ Il n'y a pas de base de données : les fichiers font foi (ADR-0003). Un run s'ap
 |---|---|---|
 | Le dashboard ne répond pas | Tâche arrêtée | `Start-ScheduledTask`, puis lire `state\serveur.err.log` |
 | `port 4680 déjà utilisé` | Le serveur de la tâche tient le port | Arrêter la tâche avant de lancer un serveur à la main |
-| Run en ECHEC « claude introuvable » | Claude installé par l'application, invisible des tâches planifiées | Installer Claude Code par `npm install -g` |
+| Run en ECHEC « claude introuvable » | Claude installé par l'application, invisible des tâches planifiées | Installer Claude Code par `npm install -g @anthropic-ai/claude-code` (`http://127.0.0.1:4680/api/health` le dit avant tout run : champ `claude`) |
 | Un skill finit PANNE ou PARTIEL sur un refus | Une règle d'`allowedTools` ne correspond pas à la commande ou au chemin réels | Lire « Permissions refusées » dans le CR, corriger la règle dans le manifeste, Rejouer |
 | Un skill finit INCONNU | La ligne `STATUT:` manque en tête du CR | Lire le CR (il est entier), puis Rejouer |
 | `Lancement impossible : dossier introuvable` | Un dossier d'`add_dirs` n'existe pas | Corriger le chemin ou le paramètre |

@@ -38,7 +38,7 @@ Ces règles viennent des ADR ; elles tiennent tant que l'ADR source n'est pas re
 ## Pièges connus de l'environnement
 
 - La consigne passe à `claude -p` par l'entrée standard. En argument, PowerShell 5.1 la coupe au premier saut de ligne (incident AgentPO du 5 au 7 octobre 2026).
-- Le runner lance `%APPDATA%\npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe` par son chemin absolu (`claude.cmd` demanderait un shell) ; les tâches planifiées n'ont pas le `PATH` d'une session interactive.
+- Le runner cherche `claude.exe` dans l'ordre : `AGENTICOS_CLAUDE` (tests), dossier npm global (`%APPDATA%\npm\node_modules\@anthropic-ai\claude-code\bin`), installateur natif (`%USERPROFILE%\.local\bin`), puis chaque dossier de `PATH` (hors `WindowsApps`). Jamais `claude.cmd` (un batch demande un shell) ; les tâches planifiées n'ont pas le `PATH` d'une session interactive. `/api/health` signale l'absence de `claude` (champ `claude`, erreur `claude`, cache de 5 s) ; le dashboard ne l'affiche pas encore.
 - Règles de permission de Claude Code (vérifiées le 17 novembre 2026) : une écriture limitée s'écrit `Edit(dossier/**)`, `Write(...)` avec chemin est ignorée ; une règle `Bash(...)` ne couvre pas l'outil `PowerShell` ; `ask` l'emporte sur tout `--allowedTools`. Une règle de manifeste se prouve par un run réel : lire `permission_denials` dans le CR.
 - La suite complète dure 4 à 6 minutes et ses tests de délai échouent quand d'autres process chargent la machine : la lancer seule avant de conclure à une régression.
 - Le modèle par défaut vient de `~\.claude\settings.json` ; une action qui veut un autre modèle le déclare dans le manifeste.

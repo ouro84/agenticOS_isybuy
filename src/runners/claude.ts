@@ -50,19 +50,74 @@ export function proposableToolsLine(action: Pick<ClaudeSnapshot, 'proposableTool
   return tools.length === 0 ? 'Outils proposables : aucun' : `Outils proposables : ${tools.join(', ')}`;
 }
 
+/** Voie par laquelle claude a été trouvé : surcharge des tests, dossier npm global, installateur natif ou PATH. */
+export type ClaudeRoute = 'env' | 'npm' | 'natif' | 'path';
+
+/** Résultat de la recherche : `tried` liste les voies essayées, jamais la valeur de PATH. */
+export interface ClaudeLookup {
+  path: string | null;
+  via: ClaudeRoute | null;
+  tried: ClaudeRoute[];
+}
+
+const ROUTE_LABELS: Record<ClaudeRoute, string> = {
+  env: 'variable AGENTICOS_CLAUDE',
+  npm: 'dossier npm global',
+  natif: 'installateur natif (.local\\bin)',
+  path: 'PATH',
+};
+
+/** Voies essayées, en français, pour un message d'erreur. */
+export function describeRoutes(tried: ClaudeRoute[]): string {
+  return tried.map((route) => ROUTE_LABELS[route]).join(', ');
+}
+
 /**
- * claude.exe par chemin absolu : claude.cmd est un batch, qui demanderait un shell,
- * et une tâche planifiée n'a pas le PATH interactif. AGENTICOS_CLAUDE le remplace (tests).
+ * Cherche claude.exe, dans l'ordre : AGENTICOS_CLAUDE (surcharge des tests : définie et introuvable, on ne cherche pas
+ * ailleurs), dossier npm global, installateur natif (`%USERPROFILE%\.local\bin\claude.exe`, page « Advanced setup » de
+ * code.claude.com/docs/en/setup), puis chaque dossier de PATH. Jamais claude.cmd ni claude.ps1 : un batch demande un
+ * shell et le runner lance le binaire sans shell. Les dossiers WindowsApps (alias d'exécution, inutilisables depuis une
+ * tâche planifiée) et les entrées de PATH vides ou relatives sont ignorés. Pure : système de fichiers et environnement
+ * injectables.
  */
-export function claudeCommand(env = process.env): { command: string; prefix: string[] } {
-  let executable = env.AGENTICOS_CLAUDE;
-  if (!executable) {
-    if (!env.APPDATA) throw new LaunchError('APPDATA absent : impossible de trouver claude.exe');
-    executable = path.join(env.APPDATA, 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
+export function findClaude(env: NodeJS.ProcessEnv = process.env, exists: (file: string) => boolean = existsSync): ClaudeLookup {
+  const tried: ClaudeRoute[] = [];
+  const found = (file: string, via: ClaudeRoute): ClaudeLookup => ({ path: file, via, tried });
+  if (env.AGENTICOS_CLAUDE) {
+    tried.push('env');
+    return exists(env.AGENTICOS_CLAUDE) ? found(env.AGENTICOS_CLAUDE, 'env') : { path: null, via: null, tried };
   }
-  if (!existsSync(executable)) throw new LaunchError(`claude introuvable : ${executable}`);
-  if (/\.(m?js)$/i.test(executable)) return { command: process.execPath, prefix: [executable] };
-  return { command: executable, prefix: [] };
+  tried.push('npm');
+  if (env.APPDATA) {
+    const npm = path.join(env.APPDATA, 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
+    if (exists(npm)) return found(npm, 'npm');
+  }
+  tried.push('natif');
+  if (env.USERPROFILE) {
+    const native = path.join(env.USERPROFILE, '.local', 'bin', 'claude.exe');
+    if (exists(native)) return found(native, 'natif');
+  }
+  tried.push('path');
+  for (const dir of (env.PATH ?? env.Path ?? '').split(path.delimiter)) {
+    if (!dir || !path.isAbsolute(dir) || /(^|[\\/])WindowsApps([\\/]|$)/i.test(dir)) continue;
+    const candidate = path.join(dir, 'claude.exe');
+    if (exists(candidate)) return found(candidate, 'path');
+  }
+  return { path: null, via: null, tried };
+}
+
+/**
+ * claude.exe par chemin absolu (voir findClaude) : une tâche planifiée n'a pas le PATH interactif.
+ * Un chemin en .js / .mjs est lancé par node (faux claude des tests).
+ */
+export function claudeCommand(env: NodeJS.ProcessEnv = process.env, exists: (file: string) => boolean = existsSync): { command: string; prefix: string[] } {
+  const lookup = findClaude(env, exists);
+  if (lookup.path === null) {
+    if (env.AGENTICOS_CLAUDE) throw new LaunchError(`claude introuvable : ${env.AGENTICOS_CLAUDE}`);
+    throw new LaunchError(`claude introuvable, cherché dans : ${describeRoutes(lookup.tried)}`);
+  }
+  if (/\.(m?js)$/i.test(lookup.path)) return { command: process.execPath, prefix: [lookup.path] };
+  return { command: lookup.path, prefix: [] };
 }
 
 /**

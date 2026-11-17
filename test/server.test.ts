@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { TestContext } from 'node:test';
+import type { ClaudeLookup } from '../src/runners/claude.ts';
 import { CONTENT_SECURITY_POLICY, createApp } from '../src/server/app.ts';
 import type { IndexReader } from '../src/server/app.ts';
 import { RunIndex } from '../src/server/index.ts';
@@ -467,6 +468,37 @@ describe('serveur — en-têtes de sécurité (AC-9)', () => {
     } finally {
       console.error = original;
     }
+  });
+
+  it('/api/health : champ claude, erreur si introuvable sans chemin absolu, cache qui expire', async () => {
+    const empty: IndexReader = { epoch: 0, startedAt: '', list: () => [], get: () => undefined, report: () => null, errors: () => [] };
+    const marks = new MarksStore({ index: { ...empty, setMarks: () => {} } });
+    let lookup: ClaudeLookup = { path: null, via: null, tried: ['npm', 'natif', 'path'] };
+    let calls = 0;
+    let clock = 1_000;
+    const app = createApp({
+      index: empty, marks, search: new SearchIndex(), distDir: fixture.site, getPort: () => 1,
+      claude: { find: () => { calls += 1; return lookup; }, ttlMs: 5_000, now: () => clock },
+    });
+    type Health = { claude: unknown; errors: { id: string; message: string; at: string }[] };
+    const health = async () => (await app.request('/api/health', { headers: { host: '127.0.0.1:1' } })).json() as Promise<Health>;
+    const missing = await health();
+    assert.deepEqual(missing.claude, { found: false, via: null });
+    const error = missing.errors.find((entry) => entry.id === 'claude');
+    assert.ok(error);
+    assert.match(error.message, /npm install -g @anthropic-ai\/claude-code/);
+    assert.match(error.message, /dossier npm global/);
+    assert.doesNotMatch(JSON.stringify(missing), /[A-Za-z]:\\/);
+    lookup = { path: 'C:\\Users\\u\\.local\\bin\\claude.exe', via: 'natif', tried: ['npm', 'natif'] };
+    clock += 4_999;
+    assert.equal((await health()).errors.some((entry) => entry.id === 'claude'), true, 'cache encore valide');
+    assert.equal(calls, 1);
+    clock += 1;
+    const found = await health();
+    assert.equal(calls, 2, 'cache expiré : nouvelle recherche');
+    assert.deepEqual(found.claude, { found: true, via: 'natif' });
+    assert.equal(found.errors.some((entry) => entry.id === 'claude'), false);
+    assert.doesNotMatch(JSON.stringify(found), /\.local|[A-Za-z]:\\/);
   });
 
   it('POST /api/runs sans lanceur ni registryFile : 503 JSON, aucun lancement', async () => {
