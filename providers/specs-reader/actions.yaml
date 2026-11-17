@@ -4,10 +4,13 @@
 # cwd = ce dossier : aucun .claude/settings.json, donc aucun droit hérité. Tout ce que le run peut faire est ici.
 # Les règles de commande existent en double (Bash et PowerShell) : sous Windows, claude choisit l'un ou l'autre,
 # et une règle Bash ne couvre pas l'outil PowerShell. Les variantes de chemin couvrent les trois façons d'écrire
-# le dossier du plugin. Pas d'ancre YAML : le chargeur ne suit pas les alias.
+# un chemin. Pas d'ancre YAML : le chargeur ne suit pas les alias.
 #
-# Limites connues : l'outil Artifact n'existe pas en `claude -p`, la page reste un fichier local cité dans le CR ;
-# une mise à jour du plugin ne casse pas les règles (le numéro de version est couvert par le joker).
+# Le plugin a deux emplacements possibles : le cache de Claude Code, et le dossier partagé de l'équipe produit,
+# d'où `${CLAUDE_PLUGIN_ROOT}` a été résolu au run de fumée du 17 novembre 2026 (run 20261117-094836, PANNE :
+# la règle ne visait que le cache). Les deux sont couverts ; le numéro de version l'est par le joker.
+#
+# Non reprouvé : la règle corrigée et la publication Artifact n'ont pas été rejouées (budget de trois runs réels).
 provider: specsReader
 
 actions:
@@ -25,17 +28,25 @@ actions:
       - Skill(specs-reader:specs-reader)
       - Task
       - Agent
+      # Publication de la page (décision du 9 novembre).
+      - Artifact
       # Scripts du plugin, et eux seuls.
       - 'Bash(node "C:\Users\Arnaud\.claude\plugins\cache\isybuy-produit\specs-reader\*)'
       - 'Bash(node "C:/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/*)'
       - 'Bash(node "/c/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/*)'
+      - 'Bash(node "C:/Users/Arnaud/iSYBUY/TEAM - Equipe PRODUIT - Documents/Outils/Claude/Plugins/Specs-Reader/*)'
+      - 'Bash(node "C:\Users\Arnaud\iSYBUY\TEAM - Equipe PRODUIT - Documents\Outils\Claude\Plugins\Specs-Reader\*)'
+      - 'Bash(node "/c/Users/Arnaud/iSYBUY/TEAM - Equipe PRODUIT - Documents/Outils/Claude/Plugins/Specs-Reader/*)'
       - 'PowerShell(node "C:\Users\Arnaud\.claude\plugins\cache\isybuy-produit\specs-reader\*)'
       - 'PowerShell(node "C:/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/*)'
+      - 'PowerShell(node "C:/Users/Arnaud/iSYBUY/TEAM - Equipe PRODUIT - Documents/Outils/Claude/Plugins/Specs-Reader/*)'
+      - 'PowerShell(node "C:\Users\Arnaud\iSYBUY\TEAM - Equipe PRODUIT - Documents\Outils\Claude\Plugins\Specs-Reader\*)'
       # Heure de début et de fin du build, telle que le skill l'écrit.
       - 'Bash(node -e "console.log(new Date().toISOString())")'
       - 'PowerShell(node -e "console.log(new Date().toISOString())")'
       # Lecture du plugin ; lecture et écriture du scratchpad de la session.
       - Read(//c/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/**)
+      - Read(//c/Users/Arnaud/iSYBUY/TEAM - Equipe PRODUIT - Documents/Outils/Claude/Plugins/Specs-Reader/**)
       - Read(//c/Users/Arnaud/AppData/Local/Temp/claude/**)
       - Edit(//c/Users/Arnaud/AppData/Local/Temp/claude/**)
       # Jira en lecture, par les deux connecteurs claude.ai.
@@ -65,14 +76,22 @@ actions:
       - Skill(specs-reader:specs-reader)
       - Task
       - Agent
+      # Publication de la page (décision du 9 novembre).
+      - Artifact
       - 'Bash(node "C:\Users\Arnaud\.claude\plugins\cache\isybuy-produit\specs-reader\*)'
       - 'Bash(node "C:/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/*)'
       - 'Bash(node "/c/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/*)'
+      - 'Bash(node "C:/Users/Arnaud/iSYBUY/TEAM - Equipe PRODUIT - Documents/Outils/Claude/Plugins/Specs-Reader/*)'
+      - 'Bash(node "C:\Users\Arnaud\iSYBUY\TEAM - Equipe PRODUIT - Documents\Outils\Claude\Plugins\Specs-Reader\*)'
+      - 'Bash(node "/c/Users/Arnaud/iSYBUY/TEAM - Equipe PRODUIT - Documents/Outils/Claude/Plugins/Specs-Reader/*)'
       - 'PowerShell(node "C:\Users\Arnaud\.claude\plugins\cache\isybuy-produit\specs-reader\*)'
       - 'PowerShell(node "C:/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/*)'
+      - 'PowerShell(node "C:/Users/Arnaud/iSYBUY/TEAM - Equipe PRODUIT - Documents/Outils/Claude/Plugins/Specs-Reader/*)'
+      - 'PowerShell(node "C:\Users\Arnaud\iSYBUY\TEAM - Equipe PRODUIT - Documents\Outils\Claude\Plugins\Specs-Reader\*)'
       - 'Bash(node -e "console.log(new Date().toISOString())")'
       - 'PowerShell(node -e "console.log(new Date().toISOString())")'
       - Read(//c/Users/Arnaud/.claude/plugins/cache/isybuy-produit/specs-reader/**)
+      - Read(//c/Users/Arnaud/iSYBUY/TEAM - Equipe PRODUIT - Documents/Outils/Claude/Plugins/Specs-Reader/**)
       - Read(//c/Users/Arnaud/AppData/Local/Temp/claude/**)
       - Edit(//c/Users/Arnaud/AppData/Local/Temp/claude/**)
       - mcp__claude_ai_Atlassian_MCP__getJiraIssue
