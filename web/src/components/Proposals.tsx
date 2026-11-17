@@ -45,13 +45,13 @@ function isStale(err: unknown): boolean {
 }
 
 function describe(err: unknown): Failure {
-  if (isStale(err)) return { message: 'Les propositions ont changé depuis leur affichage. Relis-les avant de recocher.', runId: null };
+  if (isStale(err)) return { message: 'Les propositions ont changé depuis leur affichage. Les relire avant de recocher.', runId: null };
   if (!(err instanceof ApiError)) return { message: err instanceof Error ? err.message : String(err), runId: null };
   if (err.status === 409 && err.runId) return { message: 'Une suite autorisée de ce run existe déjà.', runId: err.runId };
   if (err.status === 409 && err.reason) return { message: `Autoriser impossible : ${sentence(err.reason)}.`, runId: null };
   if (err.status === 413) return { message: 'Précision trop longue : 8 Ko au plus.', runId: null };
-  if (err.status === 429) return { message: `Trop de runs en cours : ${sentence(err.message)}. Réessaie dans un instant.`, runId: null };
-  if (err.status === 503) return { message: `Lancement indisponible : ${sentence(err.message)}. Réessaie dans un instant.`, runId: null };
+  if (err.status === 429) return { message: `Trop de runs en cours : ${sentence(err.message)}. Réessayer dans un instant.`, runId: null };
+  if (err.status === 503) return { message: `Lancement indisponible : ${sentence(err.message)}. Réessayer dans un instant.`, runId: null };
   return { message: err.message, runId: null };
 }
 
@@ -226,7 +226,7 @@ function Authorization({ run }: { run: RunDetail }) {
             ))}
           </ol>
         )}
-        <p className="proposals__hint">L’accord portait sur l’outil, pas sur la cible : vérifie que chaque appel visait bien ce qui était proposé.</p>
+        <p className="proposals__hint">L’accord portait sur l’outil, pas sur la cible : vérifier que chaque appel visait bien ce qui était proposé.</p>
       </div>
     </section>
   );
@@ -261,7 +261,7 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
     shownFingerprint.current = fingerprint;
     setChosen(new Set());
     if (hadList && fingerprint !== null) {
-      setFailure({ message: 'Les propositions ont changé pendant l’affichage : les cases ont été décochées. Relis-les avant de recocher.', runId: null });
+      setFailure({ message: 'Les propositions ont changé pendant l’affichage : les cases ont été décochées. Les relire avant de recocher.', runId: null });
     }
   }, [fingerprint]);
 
@@ -493,7 +493,7 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
             <div className="proposals__actions">
               <button
                 type="button"
-                className="btn proposals__refuse"
+                className="btn btn--danger proposals__refuse"
                 ref={refuseButton}
                 data-phase={phase}
                 disabled={working}
@@ -515,7 +515,7 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
                 {phase === 'confirm' ? 'Confirmer le refus' : busy === 'refuse' ? 'Refus…' : 'Tout refuser'}
               </button>
               <span className="visually-hidden" role="status">
-                {phase === 'confirm' ? 'Appuie encore pour tout refuser, ou Échap pour annuler.' : ''}
+                {phase === 'confirm' ? 'Appuyer encore pour tout refuser, ou Échap pour annuler.' : ''}
               </span>
               <button
                 type="button"

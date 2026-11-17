@@ -46,7 +46,7 @@ export function StopButton({ control }: { control: StopControl }) {
       <button
         ref={button}
         type="button"
-        className="btn stopbtn"
+        className="btn btn--danger stopbtn"
         data-phase={phase}
         disabled={phase === 'sending'}
         onClick={(event) => {
@@ -69,7 +69,7 @@ export function StopButton({ control }: { control: StopControl }) {
         {phase === 'confirm' ? <span className="stopbtn__timer" aria-hidden="true" /> : null}
       </button>
       <span className="visually-hidden" role="status">
-        {phase === 'confirm' ? 'Appuie encore pour confirmer l’arrêt, ou Échap pour annuler.' : ''}
+        {phase === 'confirm' ? 'Appuyer encore pour confirmer l’arrêt, ou Échap pour annuler.' : ''}
       </span>
     </>
   );

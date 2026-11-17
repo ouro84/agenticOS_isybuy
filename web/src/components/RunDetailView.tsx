@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { motion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError, outputUrl } from '../api.ts';
 import type { RunDetail } from '../api.ts';
 import { formatCost, formatDate, formatDuration, formatValue, runnerLabel } from '../format.ts';
@@ -12,6 +13,7 @@ import { Markdown } from './Markdown.tsx';
 import { NextActions } from './NextActions.tsx';
 import { Proposals } from './Proposals.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
+import { StatusGlyph } from './StatusGlyph.tsx';
 import { Transcript } from './Transcript.tsx';
 
 function Facts({ run }: { run: RunDetail }) {
@@ -47,6 +49,47 @@ function Facts({ run }: { run: RunDetail }) {
         </div>
       ) : null}
     </dl>
+  );
+}
+
+/** Ressort du geste « tamponner » (DESIGN.md, Motion). */
+const STAMP = { type: 'spring', stiffness: 600, damping: 26 } as const;
+
+/**
+ * Plaque de statut du titre. Quand le run passe d'EN_COURS à un statut final pendant que ce détail est ouvert, la
+ * plaque finale arrive par « tamponner » (échelle 1,18 et -4°, puis posée), une fois. Ouvrir un run déjà fini ne
+ * tamponne rien. En mouvement réduit, `MotionConfig reducedMotion="user"` rend le changement instantané.
+ */
+function StampedBadge({ run }: { run: RunDetail }) {
+  const watched = useRef<{ id: string; live: boolean }>({ id: run.id, live: false });
+  const [stamped, setStamped] = useState<string | null>(null);
+  const live = run.status === 'EN_COURS' && !run.legacy;
+
+  useEffect(() => {
+    if (watched.current.id !== run.id) {
+      watched.current = { id: run.id, live };
+      setStamped(null);
+      return;
+    }
+    if (live) watched.current.live = true;
+    else if (watched.current.live) {
+      watched.current.live = false;
+      setStamped(run.status);
+    }
+  }, [run.id, run.status, live]);
+
+  const badge = <StatusBadge status={run.status} queued={run.queued} position={run.queuePosition} />;
+  if (stamped !== run.status) return badge;
+  return (
+    <motion.span
+      key={stamped}
+      className="stamp"
+      initial={{ scale: 1.18, rotate: -4 }}
+      animate={{ scale: 1, rotate: 0 }}
+      transition={STAMP}
+    >
+      {badge}
+    </motion.span>
   );
 }
 
@@ -99,17 +142,26 @@ export function RunDetailView({ id }: { id: string }) {
         <>
           <header className="hero">
             <div className="hero__top">
-              <StatusBadge status={run.status} queued={run.queued} position={run.queuePosition} />
+              <StampedBadge run={run} />
               {run.legacy ? <span className="chip">hérité</span> : null}
             </div>
             <h1 className="hero__title" ref={screenTitleRef} tabIndex={-1}>
               {run.label}
             </h1>
             <p className="hero__action mono">{run.actionId}</p>
-            {run.cause ? <p className="hero__cause">{run.cause}</p> : null}
             <Lineage run={run} />
             <ReadBar control={readControl} />
           </header>
+
+          {run.cause ? (
+            <p className="cause" data-status={run.status}>
+              <StatusGlyph status={run.status} still className="cause__glyph" />
+              <span className="cause__text">
+                <span className="cause__label">Cause</span>
+                {run.cause}
+              </span>
+            </p>
+          ) : null}
 
           <Facts run={run} />
 
@@ -134,14 +186,20 @@ export function RunDetailView({ id }: { id: string }) {
             {run.report ? (
               <>
                 {Object.keys(run.report.frontmatter).length > 0 ? (
-                  <dl className="frontmatter">
-                    {Object.entries(run.report.frontmatter).map(([key, value]) => (
-                      <div className="frontmatter__item" key={key}>
-                        <dt>{key}</dt>
-                        <dd>{formatValue(value)}</dd>
-                      </div>
-                    ))}
-                  </dl>
+                  <details className="meta">
+                    <summary className="meta__summary">
+                      Métadonnées
+                      <span className="section__count num">{Object.keys(run.report.frontmatter).length}</span>
+                    </summary>
+                    <dl className="facts meta__facts">
+                      {Object.entries(run.report.frontmatter).map(([key, value]) => (
+                        <div className="fact" key={key}>
+                          <dt>{key}</dt>
+                          <dd>{formatValue(value)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </details>
                 ) : null}
                 <Markdown source={run.report.body} />
               </>
