@@ -7,6 +7,8 @@ Cockpit local d'Arnaud pour lancer, suivre et relire ses agents Claude (AgentPO,
 - `docs/PRD.md` : besoin, concepts (action, runner, run, CR, statut, fournisseur, iZy), exigences, format du manifeste. Lire avant toute fonctionnalité nouvelle.
 - `docs/roadmap.md` : jalons M0 à M5 et critères de sortie. Lire pour savoir ce qui est dans le périmètre du jalon en cours.
 - `docs/adr/` : décisions d'architecture, une par fichier. Lire l'ADR concernée avant de toucher à l'exécution des runs, au stockage, aux statuts, aux permissions ou à la stack. Toute décision structurante nouvelle donne une nouvelle ADR (numéro suivant, format contexte / décision / conséquences) ; une ADR remplacée passe au statut « Remplacée par NNNN ».
+- `docs/guide-utilisateur.md` : ce que l'outil fait et comment s'en servir, écran par écran, avec le format du manifeste. À tenir à jour dans le même commit que tout changement visible.
+- `docs/sessions/` : état des lieux de fin de session (ce qui a été fait, où en est le projet, ce qui reste).
 - `.paul/` : état du jalon et du plan en cours (méthode PAUL, comme AgentPO).
 - GitHub : repo privé `ouro84/agenticOS_isybuy`, projet [« AgenticOS — Roadmap »](https://github.com/users/ouro84/projects/9) (vues Kanban et Roadmap). Un jalon de la roadmap = un milestone GitHub.
 
@@ -29,13 +31,16 @@ Ces règles viennent des ADR ; elles tiennent tant que l'ADR source n'est pas re
 - **Un seul chemin d'exécution** (ADR-0002, précisé par ADR-0009) : tout run, manuel ou planifié, passe par le CLI `agenticos run`, qui tourne en process détaché et écrit dans `runs/<id>/`. Le serveur lance le CLI et observe les fichiers ; il ne garde aucun état qu'il ne puisse relire au démarrage.
 - **Fichiers = vérité** (ADR-0003) : pas de base de données. Le dossier est synchronisé par OneDrive ; un index se reconstruit en mémoire.
 - **Contrat de CR** (ADR-0005) : chaque run finit sur un statut parmi ceux de l'ADR. Le préambule `_statut.md` injecté par l'OS est la seule définition du format attendu des agents.
-- **Permissions** (ADR-0006) : un run hérite du `.claude/settings.json` de son `cwd` et des `allowedTools` de son action ; l'élargissement passe uniquement par « Autoriser et continuer ». `bypassPermissions` et `--dangerously-skip-permissions` restent hors du code.
+- **Permissions** (ADR-0006, précisée par ADR-0014 et ADR-0015) : un run hérite du `.claude/settings.json` de son `cwd`, des `allowedTools` et des `add_dirs` de son action ; l'élargissement passe uniquement par « Autoriser et continuer », borné aux `proposable_tools` du manifeste. `bypassPermissions` et `--dangerously-skip-permissions` restent hors du code.
+- **Rien de non fiable dans une ligne de commande** (ADR-0015) : le compte rendu d'un agent, un `meta.json` ou un `marks.json` relus sont des données modifiables. Une règle d'outil, un dossier, un modèle passés à `claude` viennent du registre ; un instantané relu est revalidé avant usage.
 - **Réseau** : le serveur écoute sur `127.0.0.1` seulement.
 
 ## Pièges connus de l'environnement
 
 - La consigne passe à `claude -p` par l'entrée standard. En argument, PowerShell 5.1 la coupe au premier saut de ligne (incident AgentPO du 5 au 7 octobre 2026).
-- `claude` se trouve dans `%APPDATA%\npm\claude.cmd` ; les tâches planifiées n'ont pas le `PATH` d'une session interactive.
+- Le runner lance `%APPDATA%\npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe` par son chemin absolu (`claude.cmd` demanderait un shell) ; les tâches planifiées n'ont pas le `PATH` d'une session interactive.
+- Règles de permission de Claude Code (vérifiées le 17 novembre 2026) : une écriture limitée s'écrit `Edit(dossier/**)`, `Write(...)` avec chemin est ignorée ; une règle `Bash(...)` ne couvre pas l'outil `PowerShell` ; `ask` l'emporte sur tout `--allowedTools`. Une règle de manifeste se prouve par un run réel : lire `permission_denials` dans le CR.
+- La suite complète dure 4 à 6 minutes et ses tests de délai échouent quand d'autres process chargent la machine : la lancer seule avant de conclure à une régression.
 - Le modèle par défaut vient de `~\.claude\settings.json` ; une action qui veut un autre modèle le déclare dans le manifeste.
 
 ## Conventions

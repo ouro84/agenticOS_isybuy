@@ -11,19 +11,20 @@ about: "agenticOS_isybuy"
 See: .paul/PROJECT.md (updated 2026-10-13)
 
 **Core value:** Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
-**Current focus:** V1 — Phase 3 (M2 Lancer) livrée, recette d'Arnaud en attente ; Phase 4 (M3 Décider) en cours ; Phase 5 (M4 Donner envie) en cours sur la branche `m4-donner-envie`
+**Current focus:** V1 — Phases 3 (M2 Lancer) et 4 (M3 Décider) livrées, recettes d'Arnaud en attente ; Phase 5 (M4 Donner envie) en cours sur la branche `m4-donner-envie`
 
 ## Current Position
 
 Milestone: V1 (v1.0.0)
-Phase: 4 of 6 (M3 — Décider) — In progress ; phase 5 (M4) menée en parallèle sur une branche
-Plan: 03-05 livré le 17 novembre hors cérémonie PAUL (commit 44ef7b3, voir 03-05-SUMMARY) ; M3 : `.paul/phases/04-decider/04-plan-m3.md` ; M4 : `.paul/phases/05-donner-envie/05-plan-m4.md` (sur la branche)
+Phase: 5 of 6 (M4 — Donner envie) — In progress sur la branche `m4-donner-envie` ; phase 4 (M3) livrée le 17 novembre (commits 5a36e2d, a7029f1, voir 04-SUMMARY)
+Plan: 03-05 livré le 17 novembre hors cérémonie PAUL (commit 44ef7b3, voir 03-05-SUMMARY) ; M3 : `.paul/phases/04-decider/04-plan-m3.md` et `04-SUMMARY.md` ; M4 : `.paul/phases/05-donner-envie/05-plan-m4.md` (sur la branche)
 Status: session autonome du 17 novembre (carte blanche d'Arnaud, sans PLAN/AUDIT formels ; revue indépendante par sous-agent avant chaque commit)
 Last activity: 2026-11-17 — 03-05 poussé, trois runs de fumée réels, M3 et M4 lancés ; état à jour dans `docs/sessions/2026-11-17-etat-des-lieux.md`
 
 Progress:
-- Milestone: [███████░░░] 70%
+- Milestone: [████████░░] 80%
 - Phase 3: [██████████] 100% (code) ; recette : rejouer les trois skills
+- Phase 4: [██████████] 100% (code, 794 tests, revue de sécurité) ; recette : une écriture Jira validée depuis le dashboard
 
 ## Loop Position
 
