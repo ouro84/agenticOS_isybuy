@@ -21,6 +21,7 @@ import type { LiveSnapshot } from '../registry/live.ts';
 import { checkContinuable, claudeConfigDir, MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
 import { resolveParams } from '../runs/params.ts';
 import type { ParamValues } from '../runs/params.ts';
+import { FINGERPRINT_PATTERN, PROPOSALS_CHANGED } from '../runs/proposals.ts';
 import { isFinal } from '../runs/status.ts';
 import { AGENTICOS_ROOT, isForeignHost, isRunIdShape, markOrphan, requestStop, runPath } from '../runs/store.ts';
 import type { EventHub, EventSink } from './events.ts';
@@ -32,11 +33,13 @@ import type { LaunchRequest, Launcher, RunLaunchRequest } from './launcher.ts';
 import type { MarkResult, MarksStore } from './marks.ts';
 import { parseRunQuery } from './search.ts';
 import type { SearchCandidate, SearchIndex } from './search.ts';
-import { projectLine } from './steps.ts';
+import { grantedCalls, projectLine } from './steps.ts';
 import type { Step } from './steps.ts';
 import { readNewLines } from './tail.ts';
-import { actionSummary, buildInbox, byStartDesc, chainRef, EMPTY_CHAIN, legacySummary, runDetail, runSummary } from './view.ts';
-import type { ChainRef, ChainView, ContinuableView, RunSummary } from './view.ts';
+import {
+  actionSummary, buildInbox, byStartDesc, chainRef, checkAuthorizable, checkDecidable, EMPTY_CHAIN, legacySummary, proposalsView, runDetail, runSummary,
+} from './view.ts';
+import type { ChainRef, ChainView, ContinuableView, ProposalsView, RunSummary } from './view.ts';
 
 /** CSP des pages HTML (AC-9) : aucune ressource hors origine, ce qui ferme l'exfiltration par image d'un CR. */
 export const CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
@@ -71,6 +74,15 @@ const MAX_CONTINUE_BODY = 192 * 1024;
 const CONTINUE_FIELDS = new Set(['prompt']);
 const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const LAUNCH_FIELDS = new Set(['actionId', 'params']);
+/** Autoriser (ADR-0015) : 1 à 20 numéros de 1 à 99 ; précision de 8 Ko UTF-8 au plus ; corps porté à 64 Ko pour qu'elle passe échappée en JSON. */
+const MAX_AUTHORIZE_BODY = 64 * 1024;
+const MAX_AUTHORIZE_NOTE_BYTES = 8 * 1024;
+const MAX_AUTHORIZE_ITEMS = 20;
+const MAX_PROPOSAL_NUMBER = 99;
+const AUTHORIZE_FIELDS = new Set(['allow', 'expect', 'note']);
+/** Décision (ADR-0015) : `{ outcome: "refused" }` seul ; corps de 1 Ko au plus. */
+const MAX_DECISION_BODY = 1024;
+const DECISION_FIELDS = new Set(['outcome']);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
@@ -120,6 +132,65 @@ function parseContinueBody(body: unknown): { ok: true; prompt: string } | { ok: 
 }
 
 /**
+ * Corps de POST /api/runs/:id/authorize : objet `{ allow, expect, note? }` seul. `allow` : 1 à 20 entiers uniques entre
+ * 1 et 99 (les numéros des propositions, jamais un nom d'outil) ; `expect` : empreinte des propositions affichées
+ * (`proposals.fingerprint` du détail, 64 caractères hexadécimaux minuscules), obligatoire ; `note` : précision
+ * facultative, vide acceptée, sans NUL, bien formée en UTF-16, 8 Ko UTF-8 au plus (413 au-delà).
+ */
+function parseAuthorizeBody(body: unknown): { ok: true; allow: number[]; expect: string; note: string } | { ok: false; status: 400 | 413; error: string } {
+  if (!isPlainObject(body)) return { ok: false, status: 400, error: 'le corps doit être un objet JSON { allow, expect, note }' };
+  const extra = Object.keys(body).filter((key) => !AUTHORIZE_FIELDS.has(key));
+  if (extra.length > 0) return { ok: false, status: 400, error: `champ inattendu : ${extra.slice(0, 5).map((key) => (key.length > 64 ? `${key.slice(0, 64)}…` : key)).join(', ')}` };
+  const { allow, expect, note } = body;
+  if (!Array.isArray(allow) || allow.length === 0) return { ok: false, status: 400, error: 'allow doit être un tableau non vide de numéros de proposition' };
+  if (allow.length > MAX_AUTHORIZE_ITEMS) return { ok: false, status: 400, error: `allow : ${MAX_AUTHORIZE_ITEMS} numéros au plus` };
+  const numbers: number[] = [];
+  for (const item of allow) {
+    if (typeof item !== 'number' || !Number.isInteger(item) || item < 1 || item > MAX_PROPOSAL_NUMBER) {
+      return { ok: false, status: 400, error: `allow : des entiers de 1 à ${MAX_PROPOSAL_NUMBER} attendus` };
+    }
+    numbers.push(item);
+  }
+  if (new Set(numbers).size !== numbers.length) return { ok: false, status: 400, error: 'allow : un numéro ne figure qu’une fois' };
+  if (typeof expect !== 'string' || !FINGERPRINT_PATTERN.test(expect)) {
+    return { ok: false, status: 400, error: 'expect : empreinte des propositions affichées attendue (64 caractères hexadécimaux minuscules)' };
+  }
+  if (note !== undefined && typeof note !== 'string') return { ok: false, status: 400, error: 'note doit être une chaîne' };
+  const precision = note ?? '';
+  if (precision.includes('\u0000')) return { ok: false, status: 400, error: 'note : caractère NUL refusé' };
+  if (!precision.isWellFormed()) return { ok: false, status: 400, error: 'note : chaîne UTF-16 mal formée' };
+  if (Buffer.byteLength(precision, 'utf8') > MAX_AUTHORIZE_NOTE_BYTES) return { ok: false, status: 413, error: 'note trop longue (8 Ko au plus)' };
+  return { ok: true, allow: numbers.sort((a, b) => a - b), expect, note: precision };
+}
+
+/** Corps de POST /api/runs/:id/decision : `{ outcome: "refused" }` et rien d'autre. */
+function parseDecisionBody(body: unknown): { ok: true } | { ok: false; error: string } {
+  if (!isPlainObject(body)) return { ok: false, error: 'le corps doit être un objet JSON { outcome }' };
+  const extra = Object.keys(body).filter((key) => !DECISION_FIELDS.has(key));
+  if (extra.length > 0) return { ok: false, error: `champ inattendu : ${extra.slice(0, 5).map((key) => (key.length > 64 ? `${key.slice(0, 64)}…` : key)).join(', ')}` };
+  if (body.outcome !== 'refused') return { ok: false, error: 'outcome doit valoir "refused"' };
+  return { ok: true };
+}
+
+/**
+ * Corps JSON des routes d'écriture : UTF-8 strict (un corps mal encodé ne devient pas un texte plein de U+FFFD, comme
+ * pour le CLI), puis JSON. Rend l'erreur 400 à renvoyer, ou la valeur.
+ */
+async function readJsonBody(c: Context): Promise<{ ok: true; value: unknown } | { ok: false; error: string }> {
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(await c.req.arrayBuffer());
+  } catch {
+    return { ok: false, error: 'corps : UTF-8 invalide' };
+  }
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    return { ok: false, error: 'JSON invalide' };
+  }
+}
+
+/**
  * `ingest` est facultatif : sans lui, le run lancé n'apparaît qu'au passage du watcher ou du tick. Les liens de chaîne
  * (`childrenOf`, `replaysOf`, `rootOf`) aussi : sans eux, le détail n'affiche aucune suite.
  */
@@ -132,7 +203,7 @@ export interface JournalSource {
   dir: string;
 }
 
-export type MarksAccess = Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'errors' | 'warnings'>;
+export type MarksAccess = Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'decide' | 'errors' | 'warnings'>;
 export type SearchAccess = Pick<SearchIndex, 'setProvider' | 'reconcile' | 'query' | 'errors'>;
 
 export interface AppOptions {
@@ -165,6 +236,10 @@ interface FileStat {
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+/** Code système d'une erreur (EBUSY, EPERM…), sinon « contenu invalide » : jamais son message, qui cite un chemin absolu. */
+const systemCode = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code ?? 'contenu invalide';
+/** Run illisible, tel que le navigateur le voit : l'id du run et le code, jamais le chemin du meta.json (revue M3). */
+const unreadableRun = (id: string, error: unknown) => `run illisible : ${id} (${systemCode(error)})`;
 const isApi = (requestPath: string) => requestPath === '/api' || requestPath.startsWith('/api/');
 
 /** Ce qu'une requête voit du registre courant. */
@@ -541,6 +616,7 @@ export function createApp(options: AppOptions): Hono {
         return c.json({
           error: result.error,
           ...(result.runId !== undefined && { runId: result.runId }),
+          ...(result.code !== undefined && { code: result.code }),
           ...(result.reason !== undefined && { reason: result.reason }),
         }, result.status);
       }
@@ -566,13 +642,9 @@ export function createApp(options: AppOptions): Hono {
     requireJson,
     bodyLimit({ maxSize: MAX_LAUNCH_BODY, onError: (c) => c.json({ error: 'corps trop long (64 Ko au plus)' }, 413) }),
     async (c) => {
-      let body: unknown;
-      try {
-        body = JSON.parse(await c.req.text());
-      } catch {
-        return c.json({ error: 'JSON invalide' }, 400);
-      }
-      const parsed = parseLaunchBody(body);
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const parsed = parseLaunchBody(read.value);
       if (!parsed.ok) return c.json({ error: parsed.error }, 400);
       const prepared = prepareLaunch(viewOf(c), parsed.actionId, parsed.params);
       if (!prepared.ok) return c.json({ error: prepared.error }, prepared.status);
@@ -620,7 +692,7 @@ export function createApp(options: AppOptions): Hono {
       if (!entry) return notFound();
       const meta = settled(entry);
       if (meta === null) return notFound();
-      if (meta instanceof Error) return c.json({ error: `run illisible : ${messageOf(meta)}` }, 503);
+      if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
       if (!isFinal(meta.status)) return c.json({ error: 'run en cours' }, 409);
       actionId = meta.actionId;
       entries = Object.entries(meta.params);
@@ -656,29 +728,107 @@ export function createApp(options: AppOptions): Hono {
       const entry = index.get(id);
       if (!entry) return notFound();
       // UTF-8 strict, comme le CLI : un corps mal encodé ne devient pas une consigne pleine de U+FFFD.
-      let text: string;
-      try {
-        text = new TextDecoder('utf-8', { fatal: true }).decode(await c.req.arrayBuffer());
-      } catch {
-        return c.json({ error: 'corps : UTF-8 invalide' }, 400);
-      }
-      let body: unknown;
-      try {
-        body = JSON.parse(text);
-      } catch {
-        return c.json({ error: 'JSON invalide' }, 400);
-      }
-      const parsed = parseContinueBody(body);
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const parsed = parseContinueBody(read.value);
       if (!parsed.ok) return c.json({ error: parsed.error }, parsed.status);
       const meta = settled(entry);
       if (meta === null) return notFound();
-      if (meta instanceof Error) return c.json({ error: `run illisible : ${messageOf(meta)}` }, 503);
+      if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
       const verdict = continuability(viewOf(c), meta);
       if (!verdict.ok) return c.json({ error: 'continuation impossible', code: verdict.code, reason: verdict.reason }, 409);
       if (!options.registryFile) return c.json({ error: 'lancement indisponible sur ce serveur' }, 503);
       return executeLaunch(c, { command: 'continue', runId: entry.folder, prompt: parsed.prompt, registryFile: options.registryFile });
     },
   );
+
+  /** Action du registre courant d'un run (undefined si retirée). */
+  const registryActionOf = (view: RegistryView, meta: IndexedRun['meta']) => view.registry.actions.find((candidate) => candidate.id === meta.actionId);
+
+  /**
+   * Autoriser et continuer (ADR-0015) : seule route qui élargit des droits, distincte de Continuer. Les propositions se
+   * choisissent par numéro (`allow`) ; le CLI reçoit `continue <id> --allow 1,3 --detach`, la précision sur son entrée
+   * standard. Précondition non remplie → 409 { error, code, reason } sans spawn (le CLI fait foi : son refus motivé
+   * devient aussi 409, un doublon 409 { error, runId }). Le serveur n'écrit rien dans meta.json.
+   */
+  app.post(
+    '/api/runs/:id/authorize',
+    requireJson,
+    bodyLimit({ maxSize: MAX_AUTHORIZE_BODY, onError: (c) => c.json({ error: 'corps trop long (64 Ko au plus)' }, 413) }),
+    async (c) => {
+      const id = c.req.param('id') ?? '';
+      const notFound = () => c.json({ error: 'run introuvable' }, 404);
+      if (!acceptableId(id)) return notFound();
+      if (id.startsWith(LEGACY_PREFIX)) {
+        return c.json({ error: 'autorisation impossible', code: 'no-session', reason: 'entrée héritée : aucune session' }, 409);
+      }
+      if (!isRunIdShape(id)) return notFound();
+      const entry = index.get(id);
+      if (!entry) return notFound();
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const parsed = parseAuthorizeBody(read.value);
+      if (!parsed.ok) return c.json({ error: parsed.error }, parsed.status);
+      const meta = settled(entry);
+      if (meta === null) return notFound();
+      if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+      const view = viewOf(c);
+      const continuable = continuability(view, meta);
+      const proposals = proposalsView(meta, registryActionOf(view, meta));
+      const verdict = checkAuthorizable(meta, continuable, proposals, entry.decision ?? null, index.childrenOf?.(entry.folder) ?? []);
+      if (!verdict.ok) return c.json({ error: 'autorisation impossible', code: verdict.code, reason: verdict.reason }, 409);
+      // Les numéros cochés désignent ce qui était affiché : refus rapide si le meta.json a changé depuis (le CLI refait
+      // la comparaison, et encore sous le verrou).
+      if (proposals?.fingerprint !== parsed.expect) {
+        return c.json({ error: 'autorisation impossible', code: 'proposals-changed', reason: PROPOSALS_CHANGED }, 409);
+      }
+      // Chaque numéro doit désigner une proposition accordable : refus rapide avant le spawn (le CLI revalide).
+      for (const n of parsed.allow) {
+        const item = proposals?.items.find((candidate) => candidate.n === n);
+        if (!item || !item.grantable) {
+          return c.json({ error: 'autorisation impossible', code: 'not-grantable', reason: `proposition ${n} : ${item ? item.blockedReason : 'inexistante'}` }, 409);
+        }
+      }
+      if (!options.registryFile) return c.json({ error: 'lancement indisponible sur ce serveur' }, 503);
+      return executeLaunch(c, {
+        command: 'authorize', runId: entry.folder, allow: parsed.allow, expect: parsed.expect, note: parsed.note, registryFile: options.registryFile,
+      });
+    },
+  );
+
+  /**
+   * Décision (ADR-0015) : POST { outcome: "refused" } pose le refus, DELETE l'annule ; marque `decision` du marks.json du
+   * parent par MarksStore (jamais meta.json). 409 si le run n'est pas décidable (pas A_VALIDER, aucune proposition) ou si une
+   * suite l'a déjà autorisé. Réponse 200 { id, decision }, `decision` à null après annulation.
+   */
+  const decide = (c: Context, refused: boolean) => {
+    const id = c.req.param('id') ?? '';
+    const notFound = () => c.json({ error: 'run introuvable' }, 404);
+    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return notFound();
+    const entry = index.get(id);
+    if (!entry) return notFound();
+    const meta = settled(entry);
+    if (meta === null) return notFound();
+    if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+    const verdict = checkDecidable(meta, entry.decision ?? null);
+    if (!verdict.ok) return c.json({ error: 'décision impossible', code: verdict.code, reason: verdict.reason }, 409);
+    const result = options.marks.decide(entry.folder, refused);
+    if (!result.ok) return c.json({ error: result.error }, 503);
+    return c.json({ id: entry.folder, decision: result.decision });
+  };
+  app.post(
+    '/api/runs/:id/decision',
+    requireJson,
+    bodyLimit({ maxSize: MAX_DECISION_BODY, onError: (c) => c.json({ error: 'corps trop long (1 Ko au plus)' }, 413) }),
+    async (c) => {
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const parsed = parseDecisionBody(read.value);
+      if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+      return decide(c, true);
+    },
+  );
+  app.delete('/api/runs/:id/decision', (c) => decide(c, false));
 
   /**
    * Stop (ADR-0011) : le serveur n'exécute ni ne tue rien et n'écrit jamais meta.json ; il crée stop.request par
@@ -697,7 +847,7 @@ export function createApp(options: AppOptions): Hono {
     } catch (error) {
       // meta.json disparu ou illisible à l'instant : rien n'est écrit.
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return notFound();
-      return c.json({ error: `run illisible : ${messageOf(error)}` }, 503);
+      return c.json({ error: unreadableRun(entry.folder, error) }, 503);
     }
     if (isFinal(meta.status)) {
       index.ingest?.(entry.folder);
@@ -710,7 +860,7 @@ export function createApp(options: AppOptions): Hono {
       outcome = requestStop(entry.folder, 'dashboard');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return notFound();
-      return c.json({ error: `demande d’arrêt impossible : ${messageOf(error)}` }, 503);
+      return c.json({ error: `demande d’arrêt impossible : ${entry.folder} (${systemCode(error)})` }, 503);
     }
     // Rafraîchi tout de suite : `updated` part avec stopRequestedAt, sans attendre le watcher ni le tick.
     index.ingest?.(entry.folder);
@@ -735,17 +885,20 @@ export function createApp(options: AppOptions): Hono {
    * Chaîne d'un run pour son détail : parent (ou « run d'origine introuvable »), suites, relances, original d'une
    * relance, racine, et `continuable` pour un run final de runner claude seulement (jamais dans les listes ni le SSE).
    */
-  const chainOf = (view: RegistryView, entry: IndexedRun): ChainView => {
+  const chainOf = (view: RegistryView, entry: IndexedRun, proposals: ProposalsView | null): ChainView => {
     const { meta } = entry;
+    const children = index.childrenOf?.(entry.folder) ?? [];
+    const continuable = isFinal(meta.status) && meta.runner === 'claude' ? continuability(view, meta) : null;
     const parent = meta.parentRunId ? index.get(meta.parentRunId) : undefined;
     return {
       parent: parent ? chainRef(parent) : null,
       parentMissing: Boolean(meta.parentRunId) && !parent,
-      children: (index.childrenOf?.(entry.folder) ?? []).map(chainRef),
+      children: children.map(chainRef),
       replays: (index.replaysOf?.(entry.folder) ?? []).map(chainRef),
       replayOfRef: meta.replayOf ? replayOfRef(view, meta.replayOf) : null,
       rootRunId: meta.rootRunId ?? index.rootOf?.(entry.folder) ?? null,
-      continuable: isFinal(meta.status) && meta.runner === 'claude' ? continuability(view, meta) : null,
+      continuable,
+      authorizable: continuable === null ? null : checkAuthorizable(meta, continuable, proposals, entry.decision ?? null, children),
     };
   };
 
@@ -806,7 +959,7 @@ export function createApp(options: AppOptions): Hono {
       const summary = legacySummary(entry, (actionId) => labels.get(actionId), marks.readAt);
       const base = {
         ...summary, ...EMPTY_CHAIN, replays: (index.replaysOf?.(id) ?? []).map(chainRef),
-        legacy: true, marks, meta: null, outputs: [], permissionDenials: null,
+        legacy: true, marks, meta: null, outputs: [], permissionDenials: null, proposals: null, authorization: null, grantedCalls: null,
       };
       // Entrée sans rapport (ligne d'échec, ou sans chemin) : le détail reste lisible.
       if (entry.reportPath === null) return c.json({ ...base, report: null, reportError: null });
@@ -817,7 +970,13 @@ export function createApp(options: AppOptions): Hono {
     }
     const entry = index.get(id);
     if (!entry) return c.json({ error: 'run introuvable' }, 404);
-    return c.json(runDetail(entry, index.report(id), chainOf(view, entry)));
+    const proposals = proposalsView(entry.meta, registryActionOf(view, entry.meta));
+    // Suite autorisée : les appels réellement faits avec les outils accordés, lus dans le transcript (résumés masqués).
+    const cwd = typeof entry.meta.action.cwd === 'string' && entry.meta.action.cwd !== '' ? entry.meta.action.cwd : null;
+    const granted = entry.meta.authorization
+      ? grantedCalls(runPath(entry.folder, 'transcript.jsonl'), entry.meta.authorization.tools, cwd)
+      : null;
+    return c.json(runDetail(entry, index.report(id), chainOf(view, entry, proposals), { proposals, grantedCalls: granted }));
   });
 
   app.get('/api/runs/:id/outputs/:n', (c) => {

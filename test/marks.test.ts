@@ -267,3 +267,67 @@ describe('MarksStore — runs AgenticOS', () => {
     assert.ok(marks.errors().some((error) => error.id === `marks:${OK_RUN}`));
   });
 });
+
+describe('MarksStore — décision d’un run A_VALIDER (ADR-0015)', () => {
+  const marksFile = () => path.join(fixture.runs, OK_RUN, 'marks.json');
+  const onDisk = () => JSON.parse(readFileSync(marksFile(), 'utf8'));
+
+  it('refus puis annulation : marks.json réécrit en gardant ses autres champs, mémoire et événements à jour', () => {
+    writeFileSync(marksFile(), JSON.stringify({ readAt: '2026-10-12T09:00:00.000Z', notifiedAt: 'x' }));
+    index.rescan();
+    const marks = store();
+    const events: string[] = [];
+    index.on('updated', (id) => events.push(id));
+    const refused = marks.decide(OK_RUN, true);
+    assert.deepEqual(refused, { ok: true, decision: { outcome: 'refused', at: new Date(NOW).toISOString() } });
+    assert.deepEqual(onDisk(), { readAt: '2026-10-12T09:00:00.000Z', notifiedAt: 'x', decision: { outcome: 'refused', at: new Date(NOW).toISOString() } });
+    assert.deepEqual(index.get(OK_RUN)!.decision, { outcome: 'refused', at: new Date(NOW).toISOString() });
+    assert.deepEqual(events, [OK_RUN]);
+
+    const cancelled = marks.decide(OK_RUN, false);
+    assert.deepEqual(cancelled, { ok: true, decision: null });
+    assert.deepEqual(onDisk(), { readAt: '2026-10-12T09:00:00.000Z', notifiedAt: 'x', decision: null });
+    assert.equal(index.get(OK_RUN)!.decision, null);
+    assert.equal(index.get(OK_RUN)!.marks.readAt, '2026-10-12T09:00:00.000Z');
+  });
+
+  it('idempotent : refus déjà posé et annulation d’un run sans refus n’écrivent rien', () => {
+    const marks = store();
+    assert.deepEqual(marks.decide(OK_RUN, false), { ok: true, decision: null });
+    assert.equal(existsSync(marksFile()), false, 'rien à annuler : aucun fichier créé');
+    const first = marks.decide(OK_RUN, true);
+    const mtime = statSync(marksFile()).mtimeMs;
+    const later = new MarksStore({ index, now: () => NOW + 60_000 });
+    later.start();
+    const second = later.decide(OK_RUN, true);
+    assert.deepEqual(second, first, 'le refus garde sa date d’origine');
+    assert.equal(statSync(marksFile()).mtimeMs, mtime);
+  });
+
+  it('marks.json illisible : rien n’est écrasé, erreur marks:<id>', () => {
+    writeFileSync(marksFile(), '{ pas du json');
+    const marks = store();
+    const result = marks.decide(OK_RUN, true);
+    assert.equal(result.ok, false);
+    assert.equal(readFileSync(marksFile(), 'utf8'), '{ pas du json');
+    assert.ok(marks.errors().some((error) => error.id === `marks:${OK_RUN}`));
+  });
+
+  it('un refus mal formé sur disque n’est pas un refus : POST le réécrit, DELETE l’efface', () => {
+    writeFileSync(marksFile(), JSON.stringify({ readAt: null, decision: { outcome: 'autre', at: 'hier' } }));
+    index.rescan();
+    const marks = store();
+    assert.equal(index.get(OK_RUN)!.decision, null);
+    assert.deepEqual(marks.decide(OK_RUN, false), { ok: true, decision: null });
+    assert.equal(onDisk().decision, null);
+  });
+
+  it('échec d’écriture : mémoire inchangée, erreur marks:<id>', () => {
+    const marks = store();
+    rmSync(path.join(fixture.runs, OK_RUN), { recursive: true });
+    const result = marks.decide(OK_RUN, true);
+    assert.equal(result.ok, false);
+    assert.equal(index.get(OK_RUN)!.decision ?? null, null);
+    assert.ok(marks.errors().some((error) => error.id === `marks:${OK_RUN}`));
+  });
+});

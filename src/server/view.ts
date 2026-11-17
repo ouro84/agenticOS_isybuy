@@ -4,10 +4,12 @@ import path from 'node:path';
 import type { LegacyEntry } from '../providers/agentpo-journal.ts';
 import type { Action, ActionParam } from '../registry/schema.ts';
 import { looksQueued } from '../runs/queue.ts';
+import { proposalProblem, proposalsFingerprint, readProposals, stripProposalsBlock } from '../runs/proposals.ts';
 import { isFinal } from '../runs/status.ts';
 import type { RunStatus } from '../runs/status.ts';
-import type { RunMarks, RunMeta } from '../runs/store.ts';
-import type { IndexedRun, ParsedReport } from './index.ts';
+import type { RunAuthorization, RunMarks, RunMeta } from '../runs/store.ts';
+import type { IndexedRun, ParsedReport, RunDecision } from './index.ts';
+import type { GrantedCall } from './steps.ts';
 
 export interface RunSummary {
   id: string;
@@ -31,6 +33,10 @@ export interface RunSummary {
   replayOf?: string | null;
   /** Nombre de suites de ce run (tenu par l'index) ; un run qui en a sort de la boîte CR. */
   childrenCount?: number;
+  /** Propositions d'un CR A_VALIDER (ADR-0015) : 0 sans proposition, pour tout autre run et pour une entrée héritée. */
+  proposalsCount?: number;
+  /** « Décidé » : refus du run ou suite autorisée ; null sinon (dérivé par l'index). */
+  decision?: RunDecision | null;
   readAt: string | null;
   hasTranscript: boolean;
   outputsCount: number;
@@ -63,6 +69,9 @@ export interface ChainRef {
 /** Continuer est-il possible ? Calculé seulement par GET /api/runs/:id, pour un run final de runner claude. */
 export type ContinuableView = { ok: true } | { ok: false; code: string; reason: string };
 
+/** Autoriser et continuer est-il possible ? Mêmes préconditions que Continuer, plus celles de l'accord (ADR-0015). */
+export type AuthorizableView = { ok: true } | { ok: false; code: string; reason: string };
+
 export interface ChainView {
   parent: ChainRef | null;
   /** `parentRunId` écrit mais run d'origine absent de l'index : « run d'origine introuvable ». */
@@ -73,11 +82,118 @@ export interface ChainView {
   replayOfRef: ChainRef | null;
   rootRunId?: string | null;
   continuable: ContinuableView | null;
+  /** Calculé comme `continuable` (run final de runner claude seulement) ; null sinon. */
+  authorizable: AuthorizableView | null;
 }
 
 export const EMPTY_CHAIN: ChainView = {
-  parent: null, parentMissing: false, children: [], replays: [], replayOfRef: null, rootRunId: null, continuable: null,
+  parent: null, parentMissing: false, children: [], replays: [], replayOfRef: null, rootRunId: null, continuable: null, authorizable: null,
 };
+
+/** Une proposition du CR telle que l'écran l'affiche : `target` et `preview` sont des données non fiables, servies en JSON sans interprétation. */
+export interface ProposalView {
+  n: number;
+  tool: string;
+  target: string;
+  preview: string;
+  previewTruncated: boolean;
+  issue: string | null;
+  /** Accordable : sans issue, outil déclaré proposable par l'action du registre ET par l'instantané du run. */
+  grantable: boolean;
+  /** Pourquoi la case est absente (français) ; null si accordable. */
+  blockedReason: string | null;
+  /** L'outil figure dans les refus de permission du run : l'agent a tenté l'écriture. */
+  attempted: boolean;
+}
+
+export interface ProposalsView {
+  items: ProposalView[];
+  error: string | null;
+  /**
+   * Empreinte (`proposalsFingerprint`) des items servis : l'écran la renvoie dans POST /authorize (`expect`), et le CLI
+   * refuse si le meta.json porte d'autres propositions au moment de l'accord.
+   */
+  fingerprint: string;
+}
+
+const toolsOf = (action: unknown): string[] => {
+  const tools = (action as { proposableTools?: unknown } | null | undefined)?.proposableTools;
+  return Array.isArray(tools) ? tools.filter((tool): tool is string => typeof tool === 'string') : [];
+};
+
+/** Outils refusés par les permissions pendant le run (`permission_denials[].tool_name`). */
+function deniedTools(denials: unknown[] | null): Set<string> {
+  const names = new Set<string>();
+  for (const denial of denials ?? []) {
+    const name = (denial as { tool_name?: unknown } | null)?.tool_name;
+    if (typeof name === 'string') names.add(name);
+  }
+  return names;
+}
+
+/**
+ * Propositions d'un run A_VALIDER : celles du meta.json, avec pour chacune l'accord possible. `registryAction` est
+ * l'action du registre courant (undefined si retirée) : la borne est l'intersection du registre et de l'instantané.
+ * Null hors A_VALIDER, ou sans bloc ni erreur d'analyse (run antérieur à M3). Le meta.json est synchronisé, donc
+ * modifiable : la liste est relue et chaque item revalidé comme par le CLI (`readProposals`, `proposalProblem`) ; une
+ * liste de mauvaise forme ne sert aucun item, un item qui ne passe pas n'est pas accordable.
+ */
+export function proposalsView(meta: RunMeta, registryAction: Action | undefined): ProposalsView | null {
+  if (meta.status !== 'A_VALIDER') return null;
+  if ((meta.proposals ?? null) === null && (meta.proposalsError ?? null) === null) return null;
+  const declared = new Set(registryAction?.runner === 'claude' ? toolsOf(registryAction) : []);
+  const snapshot = new Set(toolsOf(meta.action));
+  const denied = deniedTools(meta.permissionDenials);
+  const read = meta.proposals == null ? [] : readProposals(meta.proposals);
+  const unreadable = read === null ? 'les propositions du meta.json de ce run sont illisibles' : null;
+  const items = (read ?? []).map((item): ProposalView => {
+    let blockedReason: string | null = null;
+    const problem = proposalProblem(item);
+    // `issue` de l'analyse, ou contrôle refait sur un item réécrit dans le meta.json (cible bidi, outil large…).
+    if (problem !== null) blockedReason = `Proposition invalide : ${problem}`;
+    else if (registryAction === undefined || registryAction.runner !== 'claude') blockedReason = 'Action retirée du registre : rien ne peut être accordé.';
+    else if (!declared.has(item.tool)) blockedReason = 'Outil hors de la liste des outils proposables déclarés par l’action.';
+    else if (!snapshot.has(item.tool)) blockedReason = 'Outil non proposable lors de ce run : il a été ajouté au manifeste depuis.';
+    return {
+      n: item.n, tool: item.tool, target: item.target, preview: item.preview, previewTruncated: item.previewTruncated,
+      issue: item.issue, grantable: blockedReason === null, blockedReason, attempted: denied.has(item.tool),
+    };
+  });
+  return { items, error: unreadable ?? meta.proposalsError ?? null, fingerprint: proposalsFingerprint(read ?? []) };
+}
+
+/** Suites terminées sur un état technique : l'accord peut être redonné (ADR-0015, avertissement « a pu écrire en partie »). */
+const RETRYABLE: readonly RunStatus[] = ['ECHEC', 'TIMEOUT', 'ARRETE'];
+
+/**
+ * Autoriser est possible quand Continuer l'est ET que le run est A_VALIDER avec au moins une proposition accordable,
+ * sans refus posé, et sans suite autorisée sauf si toutes ont fini en ECHEC, TIMEOUT ou ARRETE. Le CLI refait ces
+ * contrôles sous le verrou : il fait foi.
+ */
+export function checkAuthorizable(
+  meta: RunMeta, continuable: ContinuableView, proposals: ProposalsView | null, decision: RunDecision | null, children: readonly IndexedRun[],
+): AuthorizableView {
+  const refuse = (code: string, reason: string): AuthorizableView => ({ ok: false, code, reason });
+  if (!continuable.ok) return continuable;
+  if (meta.status !== 'A_VALIDER') return refuse('not-a-valider', 'seul un run A_VALIDER s’autorise');
+  if (!proposals?.items.some((item) => item.grantable)) {
+    return refuse('no-grantable', proposals?.error ? `aucune proposition exploitable : ${proposals.error}` : 'aucune proposition accordable');
+  }
+  if (decision?.outcome === 'refused') return refuse('refused', 'les propositions sont refusées : annuler le refus d’abord');
+  const authorized = children.filter((child) => child.meta.authorization);
+  if (authorized.some((child) => !RETRYABLE.includes(child.meta.status))) {
+    return refuse('already-authorized', 'une suite autorisée existe déjà pour ce run');
+  }
+  return { ok: true };
+}
+
+/** Décidable : A_VALIDER avec au moins une proposition (accordable ou non), sans suite autorisée ; sinon la raison. */
+export function checkDecidable(meta: RunMeta, decision: RunDecision | null): { ok: true } | { ok: false; code: string; reason: string } {
+  if (meta.status !== 'A_VALIDER') return { ok: false, code: 'not-a-valider', reason: 'seul un run A_VALIDER se décide' };
+  if ((meta.proposals?.length ?? 0) === 0) return { ok: false, code: 'no-proposal', reason: 'ce run ne porte aucune proposition' };
+  if (decision?.outcome === 'authorized') return { ok: false, code: 'already-authorized', reason: 'une suite autorisée existe déjà pour ce run' };
+  return { ok: true };
+}
 
 export function chainRef(entry: IndexedRun): ChainRef {
   const { meta } = entry;
@@ -98,6 +214,18 @@ export interface RunDetail extends RunSummary, ChainView {
   reportError: 'absent' | 'hors du dossier du journal' | null;
   outputs: OutputLink[];
   permissionDenials: unknown[] | null;
+  /** Propositions du CR (run A_VALIDER) ; null sinon. */
+  proposals: ProposalsView | null;
+  /** Suite autorisée : ce qu'Arnaud a accordé ; null hors suite autorisée. */
+  authorization: RunAuthorization | null;
+  /** Suite autorisée : appels réellement faits avec les outils accordés (lus dans le transcript) ; null hors suite autorisée. */
+  grantedCalls: GrantedCall[] | null;
+}
+
+/** Ce que GET /api/runs/:id ajoute au résumé : propositions et appels accordés, calculés par la route. */
+export interface DetailExtras {
+  proposals: ProposalsView | null;
+  grantedCalls: GrantedCall[] | null;
 }
 
 export function runSummary(entry: IndexedRun): RunSummary {
@@ -124,6 +252,8 @@ export function runSummary(entry: IndexedRun): RunSummary {
     readAt: entry.marks.readAt,
     hasTranscript: entry.hasTranscript,
     outputsCount: meta.outputs?.length ?? 0,
+    proposalsCount: meta.proposals?.length ?? 0,
+    decision: entry.decision ?? null,
     ...queueView(entry),
   };
 }
@@ -139,16 +269,22 @@ function queueView(entry: IndexedRun): Required<Pick<RunSummary, 'queued' | 'que
   };
 }
 
-export function runDetail(entry: IndexedRun, report: ParsedReport | null, chain: ChainView = EMPTY_CHAIN): RunDetail {
+export function runDetail(
+  entry: IndexedRun, report: ParsedReport | null, chain: ChainView = EMPTY_CHAIN, extras: DetailExtras = { proposals: null, grantedCalls: null },
+): RunDetail {
   return {
     ...runSummary(entry),
     ...chain,
     meta: entry.meta,
     marks: entry.marks,
-    report,
+    // Le bloc brut `propositions` s'affiche en cartes, pas en Markdown ; report.md sur disque reste intact.
+    report: report === null ? null : { ...report, body: stripProposalsBlock(report.body) },
     reportError: null,
     outputs: (entry.meta.outputs ?? []).map((file, n) => ({ n, name: path.basename(file), path: file })),
     permissionDenials: entry.meta.permissionDenials,
+    proposals: extras.proposals,
+    authorization: entry.meta.authorization ?? null,
+    grantedCalls: entry.meta.authorization ? extras.grantedCalls ?? [] : null,
   };
 }
 
@@ -180,6 +316,8 @@ export function legacySummary(entry: LegacyEntry, labelOf: (actionId: string) =>
     readAt,
     hasTranscript: false,
     outputsCount: 0,
+    proposalsCount: 0,
+    decision: null,
     // Le journal hérité n'a ni file ni Stop.
     queued: false,
     queuePosition: null,
@@ -310,6 +448,9 @@ export interface Inbox {
   byStatus: Record<string, number>;
 }
 
+/** A_VALIDER qui porte des propositions et n'est pas décidé : il reste dans la boîte, lu ou non (ADR-0015). */
+const awaitsDecision = (run: RunSummary): boolean => run.status === 'A_VALIDER' && (run.proposalsCount ?? 0) > 0 && !run.decision;
+
 /**
  * Boîte CR : runs finaux non lus de la liste fusionnée et dédoublonnée, par rang de groupe puis du plus récent
  * au plus ancien sur `startedAt ?? createdAt`. Un run qui a une suite en sort (ADR-0012) ; une relance n'y touche pas.
@@ -324,7 +465,7 @@ export function buildInbox(summaries: RunSummary[]): Inbox {
     }
   });
   const items: InboxItem[] = summaries
-    .filter((run) => run.readAt === null && groupOf.has(run.status) && !(run.childrenCount ?? 0))
+    .filter((run) => groupOf.has(run.status) && (awaitsDecision(run) || (run.readAt === null && !(run.childrenCount ?? 0))))
     .map((run) => ({ ...run, group: groupOf.get(run.status)! }))
     .sort((a, b) => rank.get(a.status)! - rank.get(b.status)! || byStartDesc(a, b));
   const byStatus: Record<string, number> = {};

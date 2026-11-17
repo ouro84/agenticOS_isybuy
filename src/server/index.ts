@@ -43,6 +43,14 @@ export interface ParsedReport {
   body: string;
 }
 
+/**
+ * État « décidé » d'un run A_VALIDER (ADR-0015), forme unique pour le client : refus (marque `decision` de marks.json,
+ * réversible) ou autorisation (fait porté par une suite dont le meta.json a `authorization`, lu sur cette suite).
+ */
+export type RunDecision =
+  | { outcome: 'refused'; at: string }
+  | { outcome: 'authorized'; at: string; runId: string; allowed: number[]; refused: number[]; tools: string[] };
+
 export interface IndexedRun {
   /** Nom du dossier dans runs/ : clé de l'index, égale à meta.id. */
   folder: string;
@@ -61,6 +69,8 @@ export interface IndexedRun {
   queuePosition?: number | null;
   /** Nombre de suites (runs dont `parentRunId` vaut ce run), tenu par l'index (ADR-0012). */
   childrenCount?: number;
+  /** Décision dérivée (marque de refus ou suite autorisée) ; recalculée quand les marques ou les liens changent. */
+  decision?: RunDecision | null;
 }
 
 /** Remontée vers la racine d'une chaîne : bornée, quel que soit le contenu des meta.json. */
@@ -233,13 +243,44 @@ export class RunIndex extends EventEmitter<IndexEvents> {
   private link(entry: IndexedRun): string | null {
     const { folder, meta } = entry;
     entry.childrenCount = this.childIds.get(folder)?.size ?? 0;
+    this.syncDecision(entry);
     if (meta.replayOf) addTo(this.replayIds, meta.replayOf, folder);
     if (!meta.parentRunId || meta.parentRunId === folder) return null;
     addTo(this.childIds, meta.parentRunId, folder);
     const parent = this.runs.get(meta.parentRunId);
     if (!parent) return null;
     parent.childrenCount = this.childIds.get(meta.parentRunId)?.size ?? 0;
+    this.syncDecision(parent);
     return parent.folder;
+  }
+
+  /**
+   * Décision d'un run : une suite qui porte `authorization` l'emporte (c'est un fait, la plus récente si plusieurs) ;
+   * sinon la marque de refus de marks.json ; sinon null. Le serveur ne la tient que dans cette dérivation.
+   */
+  private decisionOf(entry: IndexedRun): RunDecision | null {
+    let latest: IndexedRun | null = null;
+    for (const id of this.childIds.get(entry.folder) ?? []) {
+      const child = this.runs.get(id);
+      if (child?.meta.authorization && (latest === null || child.meta.createdAt > latest.meta.createdAt)) latest = child;
+    }
+    if (latest?.meta.authorization) {
+      const { at, allowed, refused, tools } = latest.meta.authorization;
+      return { outcome: 'authorized', at, runId: latest.folder, allowed: [...allowed], refused: [...refused], tools: [...tools] };
+    }
+    const mark = entry.marks.decision;
+    if (typeof mark === 'object' && mark !== null && (mark as { outcome?: unknown }).outcome === 'refused' && typeof (mark as { at?: unknown }).at === 'string') {
+      return { outcome: 'refused', at: (mark as { at: string }).at };
+    }
+    return null;
+  }
+
+  /** Recalcule `decision` ; vrai si elle a changé. */
+  private syncDecision(entry: IndexedRun): boolean {
+    const next = this.decisionOf(entry);
+    const changed = JSON.stringify(next) !== JSON.stringify(entry.decision ?? null);
+    entry.decision = next;
+    return changed;
   }
 
   /** Retire les liens d'un run disparu ; rend le parent présent dont le compteur a changé. */
@@ -251,6 +292,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     const parent = this.runs.get(meta.parentRunId);
     if (!parent) return null;
     parent.childrenCount = this.childIds.get(meta.parentRunId)?.size ?? 0;
+    this.syncDecision(parent);
     return parent.folder;
   }
 
@@ -270,6 +312,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     }
     entry.marks = marks;
     entry.marksStat = stat;
+    this.syncDecision(entry);
     this.clearError(`${entry.folder}/marks`);
     this.emit('updated', id);
   }
@@ -478,6 +521,8 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     }
 
     if (this.refreshMarks(entry)) changed = true;
+    // Une marque de refus restaurée ou effacée hors du serveur (OneDrive) change la décision ; un nouveau run la calcule dans link().
+    if (this.runs.has(folder) && this.syncDecision(entry)) changed = true;
     if (this.refreshStop(entry)) changed = true;
     const hasTranscript = existsSync(runPath(folder, 'transcript.jsonl'));
     if (hasTranscript !== entry.hasTranscript) {
@@ -488,7 +533,12 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     const created = !this.runs.has(folder);
     this.runs.set(folder, entry);
     // Suite nouvelle : son parent sort de la boîte et son compteur change, sans attendre le rescan.
-    const relinkedParent = created ? this.link(entry) : null;
+    let relinkedParent = created ? this.link(entry) : null;
+    // Meta d'une suite relu (son `authorization` a pu apparaître ou disparaître) : la décision du parent suit.
+    if (!created && metaChanged && entry.meta.parentRunId) {
+      const parent = this.runs.get(entry.meta.parentRunId);
+      if (parent && this.syncDecision(parent) && relinkedParent === null) relinkedParent = parent.folder;
+    }
     // Statut, startedAt ou pid ont pu changer : les runs en file dont la position bouge partent en `updated` ;
     // celui-ci reçoit sa position avant son propre événement.
     if (created || metaChanged) {

@@ -317,3 +317,73 @@ describe('RunIndex — transcript des runs EN_COURS (02-03)', () => {
     assert.deepEqual(signals, []);
   });
 });
+
+describe('RunIndex — état « décidé » dérivé (ADR-0015)', () => {
+  const PARENT = '20261117-100000-agent-0001';
+  const CHILD = '20261117-100001-agent-0002';
+  const AUTH = { allowed: [1], refused: [2], tools: ['mcp__s__t'], at: '2026-11-17T10:05:00.000Z' };
+  const proposals = [{ n: 1, tool: 'mcp__s__t', target: 'IDT-1', preview: 'x', previewTruncated: false, issue: null }];
+  const parentPatch = { runner: 'claude', status: 'A_VALIDER', cause: 'à valider', endedAt: '2026-11-17T10:01:00.000Z', proposals, proposalsError: null, createdAt: '2026-11-17T10:00:00.000Z' };
+  const childPatch = { runner: 'claude', status: 'OK', parentRunId: PARENT, rootRunId: PARENT, authorization: AUTH, createdAt: '2026-11-17T10:02:00.000Z' };
+
+  it('aucun refus ni suite autorisée : null', () => {
+    addRun(PARENT, parentPatch);
+    const idx = startIndex({ watch: false });
+    assert.equal(idx.get(PARENT)!.decision, null);
+  });
+
+  it('suite autorisée : décision « authorized » lue sur la suite, `updated` émis pour le parent à son arrivée', () => {
+    addRun(PARENT, parentPatch);
+    const idx = startIndex({ watch: false });
+    const updated: string[] = [];
+    idx.on('updated', (id) => updated.push(id));
+    addRun(CHILD, childPatch);
+    idx.ingest(CHILD);
+    assert.deepEqual(idx.get(PARENT)!.decision, { outcome: 'authorized', at: AUTH.at, runId: CHILD, allowed: [1], refused: [2], tools: ['mcp__s__t'] });
+    assert.ok(updated.includes(PARENT));
+    assert.equal(idx.get(CHILD)!.decision, null, 'la suite elle-même n’est pas décidée');
+  });
+
+  it('suite arrivée avant son parent (ordre de balayage) : décision calculée à l’arrivée du parent', () => {
+    addRun(CHILD, childPatch);
+    const idx = startIndex({ watch: false });
+    addRun(PARENT, parentPatch);
+    idx.ingest(PARENT);
+    assert.equal(idx.get(PARENT)!.decision?.outcome, 'authorized');
+  });
+
+  it('suite sans `authorization` (Continuer ordinaire) : le parent n’est pas décidé', () => {
+    addRun(PARENT, parentPatch);
+    addRun(CHILD, { ...childPatch, authorization: null });
+    assert.equal(startIndex({ watch: false }).get(PARENT)!.decision, null);
+  });
+
+  it('refus lu dans marks.json, puis marque restaurée ou effacée hors du serveur : suivi par le rescan', () => {
+    addRun(PARENT, parentPatch);
+    const idx = startIndex({ watch: false });
+    const marksFile = path.join(fixture.runs, PARENT, 'marks.json');
+    const updated: string[] = [];
+    idx.on('updated', (id) => updated.push(id));
+    writeFileSync(marksFile, JSON.stringify({ readAt: null, decision: { outcome: 'refused', at: '2026-11-17T11:00:00.000Z' } }));
+    idx.rescan();
+    assert.deepEqual(idx.get(PARENT)!.decision, { outcome: 'refused', at: '2026-11-17T11:00:00.000Z' });
+    assert.ok(updated.includes(PARENT));
+    rmSync(marksFile);
+    idx.rescan();
+    assert.equal(idx.get(PARENT)!.decision, null);
+  });
+
+  it('l’autorisation l’emporte sur un refus ; la plus récente des suites autorisées fait foi ; une suite retirée rend la main', () => {
+    addRun(PARENT, parentPatch);
+    writeFileSync(path.join(fixture.runs, PARENT, 'marks.json'), JSON.stringify({ readAt: null, decision: { outcome: 'refused', at: '2026-11-17T11:00:00.000Z' } }));
+    const later = '20261117-100003-agent-0003';
+    addRun(CHILD, childPatch);
+    addRun(later, { ...childPatch, createdAt: '2026-11-17T10:30:00.000Z', authorization: { ...AUTH, at: '2026-11-17T10:31:00.000Z' } });
+    const idx = startIndex({ watch: false });
+    assert.equal((idx.get(PARENT)!.decision as { runId: string }).runId, later);
+    rmSync(path.join(fixture.runs, later), { recursive: true });
+    rmSync(path.join(fixture.runs, CHILD), { recursive: true });
+    idx.rescan();
+    assert.deepEqual(idx.get(PARENT)!.decision, { outcome: 'refused', at: '2026-11-17T11:00:00.000Z' });
+  });
+});

@@ -1,6 +1,10 @@
 // Analyse du bloc `propositions` d'un compte rendu (M3, contrat agent -> OS).
 // Le texte analysé est une donnée NON FIABLE : ce module est la première barrière. Pur, sans entrée/sortie, sans
-// exception, sans regex à retour arrière (balayage ligne à ligne, motifs ancrés et bornés).
+// exception, sans regex à retour arrière (balayage ligne à ligne, motifs ancrés et bornés). Il porte aussi la
+// revalidation d'une liste relue d'un meta.json (`readProposals`, `proposalProblem`) et son empreinte
+// (`proposalsFingerprint`), partagées par le CLI et la vue du serveur sans dépendance de l'un vers l'autre.
+
+import { createHash } from 'node:crypto';
 
 export const TOOL_NAME_PATTERN = /^mcp__[A-Za-z0-9_.-]+__[A-Za-z0-9_.-]+$/;
 export const MAX_TOOL_NAME_LENGTH = 200;
@@ -179,6 +183,65 @@ export function parseProposals(report: string): ParsedProposals {
   } catch {
     return { proposals: null, error: 'Analyse du bloc propositions impossible.' };
   }
+}
+
+// --- liste relue d'un meta.json ----------------------------------------------------------------------------------
+
+// Même ensemble que l'analyse, sans drapeau `g` (un `test` sur une regex globale garde un état entre deux appels).
+const PREVIEW_FORBIDDEN = new RegExp(INVISIBLE.source);
+const TARGET_FORBIDDEN = new RegExp(INVISIBLE_OR_BREAK.source);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Liste de propositions d'un meta.json relue champ par champ : 1 à 20 objets, `n` = rang à partir de 1, types stricts.
+ * `null` si la forme est mauvaise (aucune proposition n'est alors utilisable). Le meta.json est synchronisé par
+ * OneDrive, donc modifiable : rien de ce qu'il porte n'est cru sans cette relecture.
+ */
+export function readProposals(raw: unknown): Proposal[] | null {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_PROPOSALS) return null;
+  const items: Proposal[] = [];
+  for (const [index, item] of raw.entries()) {
+    if (!isRecord(item) || item.n !== index + 1 || typeof item.tool !== 'string' || typeof item.target !== 'string'
+      || typeof item.preview !== 'string' || typeof item.previewTruncated !== 'boolean'
+      || !(item.issue === null || typeof item.issue === 'string')) return null;
+    items.push({ n: item.n, tool: item.tool, target: item.target, preview: item.preview, previewTruncated: item.previewTruncated, issue: item.issue });
+  }
+  return items;
+}
+
+/**
+ * Raison pour laquelle une proposition relue n'est pas autorisable, ou null : son `issue`, sinon les contrôles de
+ * l'analyse refaits (nom d'outil MCP complet, cible d'une ligne sans invisible, aperçu borné sans invisible).
+ */
+export function proposalProblem(item: Proposal): string | null {
+  if (item.issue !== null) {
+    const issue = item.issue.replace(INVISIBLE_OR_BREAK, ' ');
+    return issue.trim() === '' ? 'invalide' : issue.length > 200 ? `${issue.slice(0, 199)}…` : issue;
+  }
+  if (!isProposableToolName(item.tool)) return 'nom d’outil invalide';
+  if (item.target.trim() === '' || item.target.length > MAX_TARGET_LENGTH || TARGET_FORBIDDEN.test(item.target)) return 'cible invalide';
+  if (item.preview.length > MAX_PREVIEW_LENGTH || PREVIEW_FORBIDDEN.test(item.preview)) return 'aperçu invalide';
+  return null;
+}
+
+/** Refus quand les propositions relues ne sont plus celles qu'Arnaud a vues (CLI et refus rapide du serveur). */
+export const PROPOSALS_CHANGED = 'les propositions de ce run ont changé depuis leur affichage ; recharger la page et relire';
+
+/** Forme d'une empreinte reçue (`--expect` du CLI, `expect` de POST /authorize) : 64 caractères hexadécimaux minuscules. */
+export const FINGERPRINT_PATTERN = /^[0-9a-f]{64}$/;
+
+/**
+ * Empreinte d'une liste de propositions : sha256 hexadécimal (64 caractères minuscules) de la forme canonique, un
+ * tableau `[n, tool, target, preview, previewTruncated, issue]` par item, dans l'ordre, sérialisé par JSON.stringify
+ * (sans ambiguïté entre champs). Lie le numéro coché à ce qui était affiché : le serveur la sert avec la vue, le CLI
+ * la recalcule sur le meta.json relu et refuse sur une différence.
+ */
+export function proposalsFingerprint(items: readonly Proposal[]): string {
+  const canonical = items.map((item) => [item.n, item.tool, item.target, item.preview, item.previewTruncated, item.issue]);
+  return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex');
 }
 
 /** Rend le rapport sans les blocs `propositions` fermés (affichage du compte rendu), le reste intact. */

@@ -7,8 +7,12 @@ import {
   MAX_BLOCK_BYTES,
   MAX_PREVIEW_LENGTH,
   parseProposals,
+  proposalProblem,
+  proposalsFingerprint,
+  readProposals,
   stripProposalsBlock,
 } from '../src/runs/proposals.ts';
+import type { Proposal } from '../src/runs/proposals.ts';
 
 const F = '```';
 const EDIT = 'mcp__claude_ai_Atlassian_MCP__editJiraIssue';
@@ -369,5 +373,55 @@ describe('stripProposalsBlock', () => {
   });
   it('retire aussi un bloc invalide (JSON cassé) : l\'affichage ne montre pas le brut', () => {
     assert.equal(stripProposalsBlock(`a\n${block('{pas du json')}\nb`), 'a\nb');
+  });
+});
+
+describe('proposalsFingerprint', () => {
+  const base = (): Proposal[] => [
+    { n: 1, tool: EDIT, target: 'IDT-1', preview: 'labels : a', previewTruncated: false, issue: null },
+    { n: 2, tool: COMMENT, target: 'IDT-2', preview: 'commentaire', previewTruncated: true, issue: 'cible : vide' },
+  ];
+  it('sha256 hexadécimal minuscule, stable pour les mêmes items', () => {
+    const fp = proposalsFingerprint(base());
+    assert.match(fp, /^[0-9a-f]{64}$/);
+    assert.equal(proposalsFingerprint(base()), fp);
+    // Champs supplémentaires ignorés : seule la forme canonique compte.
+    assert.equal(proposalsFingerprint(base().map((p) => ({ ...p, extra: 'x' }) as Proposal)), fp);
+  });
+  it('sensible à chaque champ, à l’ordre et au nombre d’items', () => {
+    const fp = proposalsFingerprint(base());
+    const variants: Array<Partial<Proposal>> = [
+      { n: 3 }, { tool: COMMENT }, { target: 'IDT-9' }, { preview: 'labels : b' }, { previewTruncated: true }, { issue: 'x' },
+    ];
+    for (const patch of variants) {
+      const items = base();
+      items[0] = { ...items[0], ...patch };
+      assert.notEqual(proposalsFingerprint(items), fp, JSON.stringify(patch));
+    }
+    assert.notEqual(proposalsFingerprint([...base()].reverse()), fp);
+    assert.notEqual(proposalsFingerprint(base().slice(0, 1)), fp);
+    assert.notEqual(proposalsFingerprint([]), fp);
+    // Sérialisation sans ambiguïté : déplacer un caractère d'un champ à l'autre change l'empreinte.
+    const a = base();
+    a[0] = { ...a[0], target: 'IDT-1x', preview: 'abels : a' };
+    assert.notEqual(proposalsFingerprint(a), fp);
+  });
+});
+
+describe('readProposals et proposalProblem (revalidation partagée par le CLI et la vue)', () => {
+  const ok: Proposal = { n: 1, tool: EDIT, target: 'IDT-1', preview: 'ligne 1\nligne 2\tx', previewTruncated: false, issue: null };
+  it('relecture stricte : forme correcte → items, sinon null', () => {
+    assert.deepEqual(readProposals([ok]), [ok]);
+    assert.equal(readProposals([{ ...ok, n: 2 }]), null);
+    assert.equal(readProposals('x'), null);
+  });
+  it('un item trafiqué a une raison ; un item sain n’en a pas', () => {
+    assert.equal(proposalProblem(ok), null);
+    assert.equal(proposalProblem({ ...ok, tool: 'Bash(*)' }), 'nom d’outil invalide');
+    assert.equal(proposalProblem({ ...ok, target: 'IDT\u202e1' }), 'cible invalide');
+    assert.equal(proposalProblem({ ...ok, target: 'IDT-1\nx' }), 'cible invalide');
+    assert.equal(proposalProblem({ ...ok, preview: 'a\u2066b' }), 'aperçu invalide');
+    assert.equal(proposalProblem({ ...ok, issue: 'cible : vide' }), 'cible : vide');
+    assert.equal(proposalProblem({ ...ok, issue: ' ' }), 'invalide');
   });
 });

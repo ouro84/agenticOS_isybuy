@@ -10,6 +10,7 @@ import { ErrorBanner } from './ErrorBanner.tsx';
 import { LivePanel } from './LivePanel.tsx';
 import { Markdown } from './Markdown.tsx';
 import { NextActions } from './NextActions.tsx';
+import { Proposals } from './Proposals.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { Transcript } from './Transcript.tsx';
 
@@ -123,6 +124,8 @@ export function RunDetailView({ id }: { id: string }) {
           {run.status === 'EN_COURS' && !run.legacy ? (
             <LivePanel runId={run.id} queued={run.queued} queuePosition={run.queuePosition} stop={stop} />
           ) : null}
+
+          <Proposals key={run.id} run={run} reload={reload} />
 
           <section className="section" aria-labelledby="cr-title">
             <h2 id="cr-title" className="section__title" ref={crTitle} tabIndex={-1}>

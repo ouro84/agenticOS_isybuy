@@ -74,7 +74,13 @@ export function claudeCommand(env = process.env): { command: string; prefix: str
  */
 export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string): string[] {
   const args = ['-p', '--output-format', 'stream-json', '--verbose'];
-  if (action.model) args.push('--model', action.model);
+  // L'instantané est relu d'un meta.json synchronisé : un modèle ou une règle d'outil en `-…` deviendrait une option
+  // de claude. Chaque valeur est revérifiée ici, avant tout lancement.
+  const model: unknown = action.model;
+  if (model !== undefined && model !== null && model !== '') {
+    if (typeof model !== 'string' || !MODEL_PATTERN.test(model)) throw new LaunchError(`modèle invalide : ${JSON.stringify(String(model).slice(0, 80))}`);
+    args.push('--model', model);
+  }
   if (action.resume !== undefined) {
     // L'instantané est relu d'un meta.json synchronisé : un `resume` en `--…` deviendrait une option de claude.
     if (!SESSION_ID_PATTERN.test(action.resume)) throw new LaunchError(`identifiant de session invalide : ${JSON.stringify(action.resume.slice(0, 80))}`);
@@ -103,8 +109,30 @@ export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string): s
     }
     if (addDirs.length > 0) args.push('--add-dir', ...(addDirs as string[]));
   }
-  if (action.allowedTools.length > 0) args.push('--allowedTools', ...action.allowedTools);
+  const allowedTools: unknown = action.allowedTools;
+  if (!Array.isArray(allowedTools)) throw new LaunchError('allowedTools invalide dans l’instantané du run');
+  for (const rule of allowedTools) {
+    if (!isSafeRule(rule)) throw new LaunchError(`règle d’outil invalide : ${JSON.stringify(String(rule).slice(0, 200))}`);
+  }
+  if (allowedTools.length > 0) args.push('--allowedTools', ...(allowedTools as string[]));
   return args;
+}
+
+/** Modèle passé à `--model` : lettres, chiffres, `.`, `_`, `-`, `:`, `[`, `]`, jamais `-` en tête, 200 caractères au plus. */
+const MODEL_PATTERN = /^[A-Za-z0-9._:[\]][A-Za-z0-9._:[\]-]{0,199}$/;
+
+/**
+ * Règle d'outil passée à `--allowedTools` : chaîne non vide, qui ne commence pas par `-`, sans caractère de contrôle
+ * (C0, DEL, C1) ni séparateur de ligne. Espaces, guillemets, barres inverses, parenthèses et `*` restent permis : les
+ * règles réelles des manifestes en portent (`Bash(node "C:\…\*)`).
+ */
+function isSafeRule(rule: unknown): rule is string {
+  if (typeof rule !== 'string' || rule === '' || rule.startsWith('-')) return false;
+  for (let i = 0; i < rule.length; i++) {
+    const code = rule.charCodeAt(i);
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029) return false;
+  }
+  return true;
 }
 
 /** Consigne commune du mode skill, lue ; LaunchError si elle manque. */

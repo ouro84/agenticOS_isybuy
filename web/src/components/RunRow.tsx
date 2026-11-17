@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { RunSummary } from '../api.ts';
 import { formatCost, formatDate, formatDuration, motionSeconds } from '../format.ts';
 import { runPath } from '../routes.ts';
+import { proposalsChip } from '../text.ts';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 
@@ -39,6 +40,11 @@ export function RunRow({ run, orphanSuite = false, children }: RunRowProps) {
             {run.legacy ? <span className="chip">hérité</span> : null}
             {orphanSuite ? <span className="chip chip--suite">suite</span> : null}
             {run.replayOf ? <span className="chip">relance</span> : null}
+            {run.proposalsCount ? (
+              <span className="chip chip--proposals" data-decision={run.decision?.outcome}>
+                {proposalsChip(run.proposalsCount, run.decision?.outcome ?? null)}
+              </span>
+            ) : null}
           </span>
         </span>
         <time className="run__date num" dateTime={run.startedAt ?? run.createdAt}>

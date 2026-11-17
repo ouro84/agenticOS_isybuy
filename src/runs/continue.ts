@@ -185,8 +185,9 @@ function continuationAddDirs(
 }
 
 /**
- * Instantané de la suite : celui du parent (cwd, modèle, délai, stateOf, outputs), consigne remplacée telle quelle
- * (jamais substituée), note d'interruption en tête si besoin, outils = ceux du parent encore déclarés par l'action du
+ * Instantané de la suite : celui du parent (cwd, stateOf, outputs), consigne remplacée telle quelle (jamais
+ * substituée), modèle et délai pris à l'action du registre (amende ADR-0012, ADR-0015 : un meta.json modifié ne change
+ * ni l'un ni l'autre), note d'interruption en tête si besoin, outils = ceux du parent encore déclarés par l'action du
  * registre (égalité exacte, ordre du parent) puis `extraTools`, `resume` = session du parent. Outils proposables :
  * ceux de l'instantané du parent encore déclarés par l'action du registre (même intersection) ; `io.noProposals`
  * les force à vide (une suite autorisée ne propose pas à son tour, ADR-0015).
@@ -212,7 +213,9 @@ export function buildContinuation(
     ? []
     : inheritedProposable.filter((tool): tool is string => typeof tool === 'string' && declaredProposable.has(tool));
   const note = interruptionNote(parent.status);
-  const { promptFile: _unused, skill: _skill, skillFile: _skillFile, skillArgs: _skillArgs, addDirs: _addDirs, ...rest } = base;
+  const {
+    promptFile: _unused, skill: _skill, skillFile: _skillFile, skillArgs: _skillArgs, addDirs: _addDirs, model: _model, timeoutMs: _timeoutMs, ...rest
+  } = base;
   const skillMode = isSkillMode(base) && isSkillMode(registryAction);
   const addDirs = continuationAddDirs(parent, registryAction, io.isDirectory, io.warn ?? (() => {}));
   return {
@@ -223,6 +226,8 @@ export function buildContinuation(
     provider: registryAction.provider,
     label: registryAction.label,
     runner: 'claude',
+    timeoutMs: registryAction.timeoutMs,
+    ...(registryAction.model !== undefined && { model: registryAction.model }),
     prompt: note ? `${note}\n\n${prompt}` : prompt,
     allowedTools,
     proposableTools,

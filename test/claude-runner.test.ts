@@ -6,6 +6,7 @@ import path from 'node:path';
 import { before, describe, it } from 'node:test';
 import type { ClaudeAction } from '../src/registry/schema.ts';
 import { claudeArgs } from '../src/runners/claude.ts';
+import { LaunchError } from '../src/runners/process.ts';
 import type { RunMeta } from '../src/runs/store.ts';
 
 const root = path.join(import.meta.dirname, '..');
@@ -54,6 +55,44 @@ describe('claudeArgs', () => {
       claudeArgs({ ...base, allowedTools: ['Read', 'Grep'], model: 'opus' }),
       ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'opus', '--allowedTools', 'Read', 'Grep'],
     );
+  });
+
+  it('instantané trafiqué (allowedTools ou model en forme d’option, de type faux, à contrôle) → LaunchError, claude jamais lancé', () => {
+    const forged: unknown[] = [
+      { allowedTools: ['Bash', '--une-option'] },
+      { allowedTools: ['-p'] },
+      { allowedTools: [''] },
+      { allowedTools: ['Read\nBash'] },
+      { allowedTools: ['Read\u0007'] },
+      { allowedTools: ['Read\u2028'] },
+      { allowedTools: [42] },
+      { allowedTools: 'Bash' },
+      { allowedTools: null },
+      { model: '--quelque-chose' },
+      { model: '-x' },
+      { model: 'opus\n--dangerously-skip-permissions' },
+      { model: 'opus extra' },
+      { model: 42 },
+      { model: 'x'.repeat(201) },
+    ];
+    for (const patch of forged) {
+      assert.throws(() => claudeArgs({ ...base, ...(patch as Partial<ClaudeAction>) }), LaunchError, JSON.stringify(patch));
+    }
+  });
+
+  it('règles réelles des manifestes acceptées (espaces, guillemets, barres inverses, parenthèses, *, //c/…) ; modèles usuels acceptés', () => {
+    const rules = [
+      'Skill(specs-reader:specs-reader)', 'Task', 'Agent', 'Artifact',
+      'Bash(node "C:\\Users\\Arnaud\\.claude\\plugins\\cache\\isybuy-produit\\specs-reader\\*)',
+      'Bash(node "/c/Users/Arnaud/iSYBUY/TEAM - Equipe PRODUIT - Documents/Outils/Claude/Plugins/Specs-Reader/*)',
+      'Edit(//c/Users/Arnaud/OneDrive - iSYBUY/Documents/Claude/Projets/AgentPO/specs/**)', 'Edit(/journal/mesures.md)',
+      'Bash(graphify query *)', 'PowerShell(python "C:\\dev\\code-prod-graphify\\scripts\\refinement_cartographe.py" *)',
+      'mcp__claude_ai_Atlassian_MCP__editJiraIssue',
+    ];
+    assert.deepEqual(claudeArgs({ ...base, allowedTools: rules }).slice(-rules.length - 1), ['--allowedTools', ...rules]);
+    for (const model of ['opus', 'sonnet', 'claude-opus-5-5', 'claude-sonnet-4-5-20250929', 'opus[1m]', 'us.anthropic.claude:1', 'm_1']) {
+      assert.deepEqual(claudeArgs({ ...base, model }).slice(4, 6), ['--model', model], model);
+    }
   });
 });
 
