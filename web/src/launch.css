@@ -137,9 +137,10 @@
   height: var(--control-height-s);
 }
 
-/* Formulaire de lancement */
-.page--form {
-  max-width: calc(var(--form-width) + var(--gutter) * 2);
+/* Formulaire de lancement : la page garde la largeur et l'alignement communs (titre au même x que les autres écrans) ;
+   seuls l'en-tête, le panneau et leurs messages se limitent à la largeur du formulaire, calés à gauche */
+.page--form > * {
+  max-width: var(--form-width);
 }
 .backlink {
   margin: 0 0 var(--space-4);

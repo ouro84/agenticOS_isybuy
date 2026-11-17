@@ -652,7 +652,7 @@ h1[tabindex='-1']:focus-visible,
 
 /* Attente : seule rotation avec l'arc EN_COURS */
 .spinner {
-  animation: spin 0.9s linear infinite;
+  animation: spin var(--motion-pulse) linear infinite;
 }
 @keyframes spin {
   to {
@@ -847,12 +847,27 @@ h1[tabindex='-1']:focus-visible,
   font-weight: var(--weight-plate);
   line-height: var(--leading-tight);
 }
-.section__count {
+/* Nombre d'éléments d'une section ou d'un groupe : compteur numérique, donc pilule (une seule règle pour les deux) */
+.section__count,
+.group__count {
+  display: inline-block;
+  min-width: var(--count-height);
+  height: var(--count-height);
   margin-left: var(--space-1);
-  color: var(--color-text-faint);
-  font-family: var(--font-sans);
-  font-size: var(--text-s);
-  font-weight: var(--weight-regular);
+  padding: 0 calc(var(--space-1) * 1.5);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-plate);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-plate);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  line-height: calc(var(--count-height) - var(--border-width) * 2);
+  text-align: center;
+  text-transform: none;
+  vertical-align: middle;
 }
 
 /* Métadonnées du CR : plaques neutres (le lot E les replie dans un details) */
@@ -1075,11 +1090,38 @@ h1[tabindex='-1']:focus-visible,
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  /* Téléphone : le bandeau tient sur une rangée collante de 56 px. iZy reste à gauche (le nom de marque est masqué
+     visuellement, toujours lu), les onglets se resserrent, la palette garde sa loupe (les touches n'ont pas de sens
+     au pouce). */
   .topbar__inner {
-    flex-wrap: wrap;
-    padding-block: var(--space-2);
+    gap: var(--space-2);
   }
-  .nav__link[aria-current='page']::after {
+  .brand .brand__name:not(:focus-visible) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .topbar__tools {
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+  .nav {
+    gap: 0;
+  }
+  .nav__link {
+    padding: 0 var(--space-2);
+  }
+  .palette-trigger {
+    width: var(--tab-height);
+    justify-content: center;
+    padding: 0;
+  }
+  .palette-trigger__keys {
     display: none;
   }
   .fact--wide {

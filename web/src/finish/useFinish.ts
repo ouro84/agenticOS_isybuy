@@ -12,11 +12,13 @@
 //   - aucun toast pour le run dont le détail est ouvert à l'écran (Arnaud regarde déjà), mais le son joue ;
 //   - onglet caché : pas de toast, une lampe laiton sur la favicon, le son joue (flux gardé ouvert, D9) ; au retour,
 //     un seul toast de synthèse « Terminés entre-temps : 2 OK, 1 en panne », sans son ;
-//   - un son par fin : le regroupement de plusieurs fins proches est fait par `sound.ts`.
+//   - un son par fin : le regroupement de plusieurs fins proches est fait par `sound.ts` ;
+//   - focus dans le formulaire de lancement : les toasts sont retenus (le son joue) et passent au blur du formulaire
+//     ou à son envoi (revue de design de M4 : un toast recouvrait un champ à 960 px).
 //
 // Exports : TOAST_DURATIONS_MS, MAX_TOASTS, toastDuration, ctaFor, runToast, summaryToast, moreToast, shouldToast,
-//           pushToast, dismissToast, dropRunToasts, reduceFinish, flushMissed, titleFor, FAVICON_LAMP_HREF,
-//           useFinish.
+//           pushToast, dismissToast, dropRunToasts, FORM_SELECTOR, reduceFinish, flushMissed, releaseHeld, titleFor,
+//           FAVICON_LAMP_HREF, useFinish.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { InboxResponse, RunStatus, RunSummary } from '../api.ts';
 import { formatCost, formatDuration, plural } from '../format.ts';
@@ -158,9 +160,12 @@ export function pushToast(toasts: readonly Toast[], toast: Toast): Toast[] {
 
 export const dismissToast = (toasts: readonly Toast[], id: string): Toast[] => toasts.filter((t) => t.id !== id);
 
-/** Le détail d'un run vient de s'ouvrir : son toast n'a plus de raison d'être. */
+/** Le détail d'un run vient de s'ouvrir : son toast n'a plus de raison d'être (affiché ou retenu). */
 export const dropRunToasts = (toasts: readonly Toast[], runId: string): Toast[] =>
   toasts.filter((t) => !(t.kind === 'run' && t.id === runId));
+
+/** Sélecteur du formulaire de lancement, dont la saisie retient les toasts. */
+export const FORM_SELECTOR = '.page--form';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Décision à la réception d'un signal
@@ -169,6 +174,8 @@ export interface FinishState {
   toasts: readonly Toast[];
   /** Runs finis pendant que personne ne regardait (onglet caché ou flux coupé), pour la synthèse du retour. */
   missed: ReadonlyMap<string, RunStatus>;
+  /** Toasts retenus pendant la saisie d'un formulaire de lancement ; absent : aucun. */
+  held?: readonly Toast[];
 }
 
 export interface FinishContext {
@@ -176,6 +183,11 @@ export interface FinishContext {
   openRunId: string | null;
   /** Onglet caché. */
   hidden: boolean;
+  /**
+   * Focus dans le formulaire de lancement (`.page--form`) : les toasts attendent, sans rien perdre, que le focus en
+   * sorte ou que le formulaire parte. Un toast posé en bas à droite recouvrirait sinon un champ à 960 px.
+   */
+  formFocused?: boolean;
 }
 
 export interface FinishEffects {
@@ -207,14 +219,32 @@ function remember(missed: ReadonlyMap<string, RunStatus>, runs: readonly { id: s
   return next;
 }
 
+/** Retient un toast pendant la saisie (un toast de même id remplace l'ancien), ou le pose tout de suite. */
+function deliver(state: FinishState, toast: Toast, ctx: FinishContext): FinishState {
+  if (!ctx.formFocused) return { ...state, toasts: pushToast(state.toasts, toast) };
+  return { ...state, held: [...(state.held ?? []).filter((t) => t.id !== toast.id), toast] };
+}
+
+/** Le focus a quitté le formulaire, ou il a été envoyé : les toasts retenus passent, dans leur ordre d'arrivée. */
+export function releaseHeld(state: FinishState): FinishState {
+  const held = state.held ?? [];
+  if (held.length === 0) return state;
+  let toasts = state.toasts;
+  for (const toast of held) toasts = pushToast(toasts, toast);
+  return { ...state, toasts, held: [] };
+}
+
+const stampOf = (state: FinishState, id: string): number =>
+  Math.max(state.toasts.find((t) => t.id === id)?.stamp ?? 0, state.held?.find((t) => t.id === id)?.stamp ?? 0);
+
 /** Synthèse des fins manquées, sauf le run dont le détail est ouvert ; vide la mémoire. */
 export function flushMissed(state: FinishState, ctx: FinishContext): FinishState {
   if (state.missed.size === 0) return state;
   const statuses: RunStatus[] = [];
   for (const [id, status] of state.missed) if (id !== ctx.openRunId) statuses.push(status);
   const base = { ...state, missed: new Map<string, RunStatus>() };
-  const toast = summaryToast(statuses, (state.toasts.find((t) => t.id === 'summary')?.stamp ?? 0) + 1);
-  return toast === null ? base : { ...base, toasts: pushToast(state.toasts, toast) };
+  const toast = summaryToast(statuses, stampOf(state, 'summary') + 1);
+  return toast === null ? base : deliver(base, toast, ctx);
 }
 
 export function reduceFinish(state: FinishState, signal: Signal, ctx: FinishContext): { state: FinishState; effects: FinishEffects } {
@@ -223,8 +253,7 @@ export function reduceFinish(state: FinishState, signal: Signal, ctx: FinishCont
     const effects: FinishEffects = { sound: { status: run.status, runId: run.id }, lamp: ctx.hidden };
     if (ctx.hidden) return { state: { ...state, missed: remember(state.missed, [run]) }, effects };
     if (!shouldToast(run.id, ctx)) return { state, effects };
-    const stamp = (state.toasts.find((t) => t.id === run.id)?.stamp ?? 0) + 1;
-    return { state: { ...state, toasts: pushToast(state.toasts, runToast(run, stamp)) }, effects };
+    return { state: deliver(state, runToast(run, stampOf(state, run.id) + 1), ctx), effects };
   }
   if (signal.name === 'rattrapage' && signal.runs !== null) {
     // Jamais de son au retour : les fins ont déjà sonné, ou personne n'était là pour les entendre.
@@ -254,6 +283,8 @@ export interface FinishApi {
   dismiss: (id: string) => void;
 }
 
+const inLaunchForm = (element: Element | null): boolean => element?.closest?.(FORM_SELECTOR) != null;
+
 function iconLink(): HTMLLinkElement | null {
   return document.querySelector<HTMLLinkElement>('link[rel="icon"]');
 }
@@ -274,7 +305,11 @@ export function useFinish(inbox: InboxResponse | null): FinishApi {
 
   const context = useCallback((): FinishContext => {
     const route = parseRoute(location.pathname);
-    return { openRunId: route.name === 'run' ? route.id : null, hidden: document.visibilityState === 'hidden' };
+    return {
+      openRunId: route.name === 'run' ? route.id : null,
+      hidden: document.visibilityState === 'hidden',
+      formFocused: inLaunchForm(document.activeElement),
+    };
   }, []);
 
   // Titre de l'onglet : suit toujours la boîte.
@@ -309,21 +344,38 @@ export function useFinish(inbox: InboxResponse | null): FinishApi {
       setLamp(false);
       commit(flushMissed(stateRef.current, context()));
     };
+    // Saisie d'un formulaire de lancement : les toasts retenus passent quand le focus en sort, ou à l'envoi.
+    const onFocusOut = (event: FocusEvent): void => {
+      if (!inLaunchForm(event.target as Element | null) || inLaunchForm(event.relatedTarget as Element | null)) return;
+      commit(releaseHeld(stateRef.current));
+    };
+    const onSubmit = (event: SubmitEvent): void => {
+      if (inLaunchForm(event.target as Element | null)) commit(releaseHeld(stateRef.current));
+    };
     document.addEventListener('visibilitychange', onVisibility);
+    document.addEventListener('focusout', onFocusOut);
+    document.addEventListener('submit', onSubmit);
     return () => {
       unsubscribe();
       document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('focusout', onFocusOut);
+      document.removeEventListener('submit', onSubmit);
       setLamp(false);
     };
   }, [commit, context, setLamp]);
 
-  // Le détail d'un run s'ouvre (par le toast ou autrement) : son toast disparaît.
+  // Changement d'écran : un formulaire quitté sans blur (élément démonté) libère ses toasts ; le détail d'un run qui
+  // s'ouvre (par le toast ou autrement) fait disparaître le toast de ce run, affiché ou retenu.
   const location_ = useLocationKey();
   useEffect(() => {
+    let next = stateRef.current;
+    if (!inLaunchForm(document.activeElement)) next = releaseHeld(next);
     const route = parseRoute(location_.split('?')[0] ?? '/');
-    if (route.name !== 'run') return;
-    const toasts = dropRunToasts(stateRef.current.toasts, route.id);
-    if (toasts.length !== stateRef.current.toasts.length) commit({ ...stateRef.current, toasts });
+    if (route.name === 'run') {
+      const toasts = dropRunToasts(next.toasts, route.id);
+      if (toasts.length !== next.toasts.length) next = { ...next, toasts };
+    }
+    commit(next);
   }, [commit, location_]);
 
   const dismiss = useCallback(

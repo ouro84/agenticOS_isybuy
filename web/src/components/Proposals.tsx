@@ -391,6 +391,8 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
 
   const noteId = `${uid}-note`;
   const noteHintId = `${uid}-notehint`;
+  const grantedId = `${uid}-granted`;
+  const scopeId = `${uid}-scope`;
 
   return (
     <>
@@ -475,20 +477,53 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
         ) : null}
 
         {interactive ? (
-          <div className="proposals__bar" aria-busy={busy === 'authorize'}>
-            <div className="proposals__summary">
-              <p className="proposals__count" aria-live="polite">
-                <span className="num">{effective.length}</span> sur <span className="num">{items.length}</span> retenue
-                {effective.length > 1 ? 's' : ''}
-              </p>
-              <div className="proposals__granted">
-                <span className="proposals__grantedlabel">
-                  {tools.length === 0 ? 'Aucun outil accordé' : `${plural(tools.length, 'outil accordé', 'outils accordés')} à la suite`}
-                </span>
-                {tools.length > 0 ? <ToolList tools={tools} /> : null}
-              </div>
-              <p className="proposals__hint">L’accord porte sur l’outil, pas sur la cible ; les appels de la suite seront listés.</p>
+          // Ce qui s'accorde (outils exacts, portée de l'accord, précision) reste dans le flux, juste au-dessus de la
+          // rangée collée : il ne recouvre jamais une carte, et il est sous les yeux quand on arrive au bouton.
+          <div className="proposals__grant">
+            <div className="proposals__granted" id={grantedId}>
+              <span className="proposals__grantedlabel">
+                {tools.length === 0 ? 'Aucun outil accordé' : `${plural(tools.length, 'outil accordé', 'outils accordés')} à la suite`}
+              </span>
+              {tools.length > 0 ? <ToolList tools={tools} /> : null}
             </div>
+            <p className="proposals__hint" id={scopeId}>
+              L’accord porte sur l’outil, pas sur la cible ; les appels de la suite seront listés.
+            </p>
+
+            <details className="proposals__note">
+              <summary>Ajouter une précision (facultatif)</summary>
+              <label className="proposals__notelabel" htmlFor={noteId}>
+                Précision pour l’agent
+              </label>
+              <textarea
+                id={noteId}
+                className="input input--area"
+                rows={3}
+                value={note}
+                disabled={working}
+                aria-invalid={noteTooLong ? true : undefined}
+                aria-describedby={noteHintId}
+                spellCheck
+                onChange={(event) => setNote(event.target.value)}
+              />
+              <p className="proposals__hint" id={noteHintId} data-invalid={noteTooLong}>
+                {noteTooLong
+                  ? `Précision trop longue : 8 Ko au plus (${Math.ceil(noteBytes / 1024)} Ko).`
+                  : noteBytes >= NOTE_COUNTER_FROM
+                    ? `${(noteBytes / 1024).toFixed(1)} Ko sur 8 Ko.`
+                    : 'Une consigne en plus de celle qu’AgenticOS génère. 8 Ko au plus.'}
+              </p>
+            </details>
+          </div>
+        ) : null}
+
+        {interactive ? (
+          // Rangée collée : le résumé et les deux boutons, rien d'autre.
+          <div className="proposals__bar" aria-busy={busy === 'authorize'}>
+            <p className="proposals__count" aria-live="polite">
+              <span className="num">{effective.length}</span> sur <span className="num">{items.length}</span> retenue
+              {effective.length > 1 ? 's' : ''}
+            </p>
 
             <div className="proposals__actions">
               <button
@@ -521,6 +556,7 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
                 type="button"
                 className="btn-primary proposals__go"
                 disabled={working || effective.length === 0 || noteTooLong}
+                aria-describedby={`${grantedId} ${scopeId}`}
                 onClick={() => void authorize()}
               >
                 {busy === 'authorize' ? <Spinner /> : null}
@@ -528,31 +564,6 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
                 {busy === 'authorize' ? null : <kbd className="proposals__kbd">Ctrl+Entrée</kbd>}
               </button>
             </div>
-
-            <details className="proposals__note">
-              <summary>Ajouter une précision (facultatif)</summary>
-              <label className="proposals__notelabel" htmlFor={noteId}>
-                Précision pour l’agent
-              </label>
-              <textarea
-                id={noteId}
-                className="input input--area"
-                rows={3}
-                value={note}
-                disabled={working}
-                aria-invalid={noteTooLong ? true : undefined}
-                aria-describedby={noteHintId}
-                spellCheck
-                onChange={(event) => setNote(event.target.value)}
-              />
-              <p className="proposals__hint" id={noteHintId} data-invalid={noteTooLong}>
-                {noteTooLong
-                  ? `Précision trop longue : 8 Ko au plus (${Math.ceil(noteBytes / 1024)} Ko).`
-                  : noteBytes >= NOTE_COUNTER_FROM
-                    ? `${(noteBytes / 1024).toFixed(1)} Ko sur 8 Ko.`
-                    : 'Une consigne en plus de celle qu’AgenticOS génère. 8 Ko au plus.'}
-              </p>
-            </details>
           </div>
         ) : null}
 

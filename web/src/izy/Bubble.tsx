@@ -1,12 +1,14 @@
 // Bulle d'iZy (M4, lot G ; plan M4, section 1, « La bulle ») : une phrase en texte brut, un lien d'action facultatif,
 // un bouton fermer.
 //
-// Placement (lot B) : la bulle ne masque jamais un titre ni un contrôle. Deux places, choisies avant peinture :
-// - « bandeau » : dans le bandeau laque, juste à droite de la marque, flèche vers iZy, sans dépasser la hauteur du
-//   bandeau ni empiéter sur les onglets. Retenue quand l'espace libre entre la marque et les onglets suffit et que la
-//   phrase y tient sur deux lignes.
-// - « tablette » : sinon (fenêtre étroite, phrase longue), une tablette dans le flux, sous le bandeau et collée à lui,
-//   bulle alignée sous iZy, flèche vers lui. Elle pousse la page au lieu de la recouvrir, puis se replie.
+// Placement (lot B, revu par la revue de design de M4) : la bulle ne masque jamais un titre ni un contrôle, et ne fait
+// pas sauter la page au-dessus de 44rem. Deux places, choisies avant peinture :
+// - « bandeau » : dans le bandeau laque, juste à droite d'iZy, flèche vers lui, sans empiéter sur les onglets. Tant
+//   que la bulle est ouverte, le nom « AgenticOS » est masqué visuellement (`data-speaking` sur `.brand`, il reste
+//   lu par les lecteurs d'écran) : la place libérée suffit dès 44rem. Une phrase de plus de deux lignes déborde sous
+//   le bandeau, par-dessus la marge haute de la page, sans rien pousser (trois lignes au plus).
+// - « tablette » : sous 44rem seulement, une tablette dans le flux, sous le bandeau et collée à lui, bulle alignée sous
+//   iZy, flèche vers lui. Elle pousse la page au lieu de la recouvrir, puis se replie.
 // La place est remesurée quand le bandeau change de taille.
 //
 // - Durée : `bubbleDuration` (4 s + 60 ms par caractère, entre 5 et 12 s). Survol ou focus dans la bulle : le compte
@@ -35,8 +37,13 @@ interface BubbleProps {
 type Placement = { mode: 'band'; left: number; maxWidth: number } | { mode: 'shelf' };
 
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
-/** Largeur libre minimale (en rem) pour loger la bulle dans le bandeau. */
-const BAND_MIN_REM = 20;
+/**
+ * Largeur libre minimale (en rem) pour loger la bulle dans le bandeau : trois lignes d'une quarantaine de caractères.
+ * À 960 px, nom de marque effacé, il reste 19 à 21rem selon le compteur de la Boîte.
+ */
+const BAND_MIN_REM = 16;
+/** Sous ce seuil (le point de rupture « téléphone » de DESIGN.md), la bulle passe dans la tablette. */
+const NARROW_QUERY = '(max-width: 44rem)';
 
 function CloseIcon() {
   return (
@@ -100,20 +107,41 @@ export function Bubble({ line, onClose, ref }: BubbleProps) {
     return () => observer.disconnect();
   }, []);
 
-  // Premier temps : y a-t-il assez de largeur dans le bandeau ?
+  // Bulle ouverte : le nom de marque cède sa place (masqué visuellement, toujours lu). Posé avant la mesure ; retiré
+  // quand la bulle du bandeau a fini de sortir, pour que le nom ne réapparaisse pas sous elle.
+  const lineIdRef = useRef(lineId);
+  lineIdRef.current = lineId;
+  const releaseName = (): void => {
+    if (lineIdRef.current === null) anchor.current?.closest('.brand')?.removeAttribute('data-speaking');
+  };
+  useLayoutEffect(() => {
+    const brand = anchor.current?.closest('.brand');
+    if (!brand) return;
+    if (lineId !== null) brand.setAttribute('data-speaking', '');
+    else if (placement.mode !== 'band') brand.removeAttribute('data-speaking');
+    // La place courante est lue au moment où la réplique change, pas à chaque remesure.
+  }, [lineId]);
+  useEffect(() => () => anchor.current?.closest('.brand')?.removeAttribute('data-speaking'), []);
+
+  // Premier temps : y a-t-il assez de largeur dans le bandeau ? Sous 44rem, toujours la tablette.
   useLayoutEffect(() => {
     if (lineId === null) return;
+    if (window.matchMedia(NARROW_QUERY).matches) {
+      setPlacement({ mode: 'shelf' });
+      return;
+    }
     const geo = measureBand(anchor.current);
     if (!geo || geo.free < BAND_MIN_REM * remPx()) setPlacement({ mode: 'shelf' });
     else setPlacement({ mode: 'band', left: geo.left, maxWidth: geo.free });
   }, [lineId, resized]);
 
-  // Second temps : la phrase tient-elle sur deux lignes dans le bandeau ? Sinon, tablette. Toujours avant peinture.
+  // Second temps : la phrase tient-elle sur trois lignes dans le bandeau ? Sinon elle est coupée d'une ellipse, et la
+  // phrase entière reste en infobulle et dans « Ce que j'ai dit » : une phrase longue ne renvoie plus à la tablette.
+  const [clamped, setClamped] = useState(false);
   useLayoutEffect(() => {
-    if (placement.mode !== 'band' || !textRef.current) return;
     const el = textRef.current;
-    if (el.scrollHeight > el.clientHeight + 1) setPlacement({ mode: 'shelf' });
-  }, [placement]);
+    setClamped(placement.mode === 'band' && el !== null && el.scrollHeight > el.clientHeight + 1);
+  }, [placement, lineId]);
 
   const pause = (): void => {
     if (paused.current || lineId === null) return;
@@ -145,7 +173,7 @@ export function Bubble({ line, onClose, ref }: BubbleProps) {
 
   const body = (current: BubbleLine) => (
     <>
-      <p ref={textRef} className="izy-bubble__text">
+      <p ref={textRef} className="izy-bubble__text" title={clamped ? current.text : undefined}>
         {current.text}
       </p>
       {current.runId || current.toInbox ? (
@@ -210,7 +238,7 @@ export function Bubble({ line, onClose, ref }: BubbleProps) {
   return (
     <>
       <span ref={anchor} className="izy-bubble__anchor" aria-hidden="true" />
-      <AnimatePresence>
+      <AnimatePresence onExitComplete={releaseName}>
         {inBand ? (
           <motion.div
             key="bandeau"

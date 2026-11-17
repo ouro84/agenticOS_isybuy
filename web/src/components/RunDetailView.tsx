@@ -2,7 +2,7 @@ import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, outputUrl } from '../api.ts';
 import type { RunDetail } from '../api.ts';
-import { formatCost, formatDate, formatDuration, formatValue, runnerLabel } from '../format.ts';
+import { causeEchoesStatus, formatCost, formatDate, formatDuration, formatValue, runnerLabel } from '../format.ts';
 import { useReadControl, useRun, useStopControl } from '../hooks.ts';
 import type { ReadControl } from '../hooks.ts';
 import { screenTitleRef } from '../routes.ts';
@@ -153,7 +153,7 @@ export function RunDetailView({ id }: { id: string }) {
             <ReadBar control={readControl} />
           </header>
 
-          {run.cause ? (
+          {run.cause && !causeEchoesStatus(run.cause, run.status) ? (
             <p className="cause" data-status={run.status}>
               <StatusGlyph status={run.status} still className="cause__glyph" />
               <span className="cause__text">

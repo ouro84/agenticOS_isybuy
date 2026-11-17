@@ -596,7 +596,17 @@ Posés par les lots dans leur propre feuille, faute de pouvoir toucher `tokens.c
 | `--color-shell-line` | `on-shell-muted` à 40 % | `tokens.css` | Filet du bouton de palette |
 | `--lamp-ring-scale` | `2.5` | `inbox.css` | Anneau du geste « allumer » (8 à 20 px) |
 | `--zero-perch` | `-1.75rem` | `inbox.css` | iZy posé sur le « 0 » de l'inbox zero |
-| `--proposals-bar-clearance` | `14rem` | `proposals.css` | Marge de défilement sous la barre d'action des propositions |
+| `--proposals-bar-clearance` | `5rem` (était `14rem`) | `proposals.css` | Marge de défilement sous la rangée d'action collée des propositions |
 | `--izy-blink` | `60ms` | `izy.css` | Fermeture et réouverture des yeux |
+| `--izy-menu-width` | `23rem` | `tokens.css` | Largeur du menu d'iZy (réglages, « Ce que j'ai dit ») |
 
-Écarts assumés : le casier des échecs s'appelle « En échec », comme son groupe ; la bulle d'iZy se loge dans le bandeau quand il y a 20rem libres, sinon dans une tablette sous le bandeau qui pousse la page ; la barre d'action des propositions reste collée en bas au-dessus de 44rem de large et 40rem de haut.
+Écarts assumés : le casier des échecs s'appelle « En échec », comme son groupe ; la rangée d'action des propositions reste collée en bas au-dessus de 44rem de large et 40rem de haut.
+
+### Corrections de la revue de design (17 novembre 2026)
+
+- **Bulle d'iZy, règle de placement.** Tant que la bulle est ouverte, le nom « AgenticOS » est masqué visuellement (`.brand[data-speaking]`, toujours lu par les lecteurs d'écran, réaffiché s'il prend le focus) ; la bulle part juste à droite d'iZy. Au-dessus de 44rem, elle se loge dans le bandeau dès qu'il reste 16rem libres avant les onglets (19 à 21rem à 960 px) : texte sur trois lignes au plus, lien d'action dessous, et la bulle déborde sous la laque dans la marge haute de la page, sans rien pousser ni atteindre le titre ; au-delà de trois lignes, ellipse, la phrase entière restant en infobulle et dans « Ce que j'ai dit ». La tablette, qui pousse la page, ne sert plus que sous 44rem, ou quand le bandeau n'a pas 16rem libres (fenêtres de 44 à 58rem environ).
+- **Propositions.** Seuls le résumé (« 2 sur 3 retenues ») et les deux boutons restent collés, sur une rangée de 66 px ; la liste exacte des outils accordés, la phrase sur la portée de l'accord et la précision facultative sont dans le flux, juste après la dernière carte.
+- **Bandeau sous 44rem.** Une seule rangée collante de 56 px : iZy, onglets resserrés, loupe de la palette sans les touches ; le nom de marque est masqué visuellement.
+- **Compteurs.** `.section__count` et `.group__count` partagent la pilule des compteurs numériques.
+- **Casiers.** Le chiffre passe à gauche à toutes les largeurs sous 60rem.
+- **« Lancer ».** Une seule icône pour ce verbe, le triangle de lecture, sur les cartes comme dans le formulaire et la palette.

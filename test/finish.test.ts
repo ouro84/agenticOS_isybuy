@@ -9,7 +9,7 @@ import type { RunStatus, RunSummary } from '../web/src/api.ts';
 import { formatCost, formatDuration } from '../web/src/format.ts';
 import {
   createFinishState, ctaFor, dismissToast, dropRunToasts, FAVICON_LAMP_HREF, flushMissed, MAX_TOASTS, metaFor, pushToast,
-  reduceFinish, runToast, shouldToast, summaryToast, titleFor, toastDuration, TOAST_DURATIONS_MS,
+  reduceFinish, releaseHeld, runToast, shouldToast, summaryToast, titleFor, toastDuration, TOAST_DURATIONS_MS,
 } from '../web/src/finish/useFinish.ts';
 import type { FinishContext, FinishState, Toast } from '../web/src/finish/useFinish.ts';
 import type { Signal } from '../web/src/signals.ts';
@@ -216,6 +216,32 @@ describe('retour d’un onglet caché', () => {
     assert.equal(out.state.missed.size, 2);
     state = flushMissed(out.state, SEEN);
     assert.equal(state.toasts[0]?.title, 'Terminés entre-temps : 1 OK, 1 en panne');
+  });
+});
+
+describe('saisie d’un formulaire de lancement', () => {
+  const TYPING: FinishContext = { openRunId: null, hidden: false, formFocused: true };
+
+  it('retient les toasts pendant la saisie, garde le son, puis les pose dans l’ordre au blur ou à l’envoi', () => {
+    let state = createFinishState();
+    const first = reduceFinish(state, fini(run('a', 'OK')), TYPING);
+    assert.deepEqual(first.effects.sound, { status: 'OK', runId: 'a' });
+    assert.equal(first.state.toasts.length, 0);
+    state = reduceFinish(first.state, fini(run('b', 'PANNE')), TYPING).state;
+    state = reduceFinish(state, fini(run('a', 'OK')), TYPING).state;
+    assert.deepEqual(ids(state.held ?? []), ['b', 'a']);
+    assert.equal(state.held?.find((t) => t.id === 'a')?.stamp, 2);
+    const released = releaseHeld(state);
+    assert.deepEqual(ids(released.toasts), ['b', 'a']);
+    assert.deepEqual(released.held, []);
+    assert.equal(releaseHeld(released), released);
+  });
+
+  it('la synthèse d’un rattrapage attend aussi, et le plafond de trois s’applique à la sortie', () => {
+    let state = reduceFinish(createFinishState(), rattrapage([run('a', 'OK')]), TYPING).state;
+    for (const id of ['b', 'c', 'd']) state = reduceFinish(state, fini(run(id, 'OK')), TYPING).state;
+    assert.equal(state.toasts.length, 0);
+    assert.deepEqual(ids(releaseHeld(state).toasts), ['more', 'b', 'c', 'd']);
   });
 });
 

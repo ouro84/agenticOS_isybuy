@@ -3,9 +3,10 @@
  * Jetons de tokens.css seulement. Le texte venu de l'agent (cible, aperçu) est du texte brut : jamais de rendu riche.
  */
 
-/* Jeton propre au lot E : hauteur à laisser libre sous une case qui prend le focus (barre d'action collée en bas) */
+/* Jeton propre au lot E : hauteur à laisser libre sous une case qui prend le focus (rangée d'action collée en bas,
+   une seule rangée de 4,5rem au plus depuis la revue de design) */
 :root {
-  --proposals-bar-clearance: 14rem;
+  --proposals-bar-clearance: 5rem;
 }
 
 .proposals__titlebar {
@@ -354,28 +355,36 @@
   background: var(--color-accent-soft);
 }
 
-/* Barre d'action : reste en bas de l'écran pendant qu'on parcourt les cartes */
+/* Ce qui s'accorde : outils exacts, portée de l'accord, précision ; dans le flux, juste au-dessus de la rangée collée */
+.proposals__grant {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+}
+.proposals__grant > .proposals__note {
+  justify-self: stretch;
+}
+
+/* Rangée d'action collée en bas : le résumé et les deux boutons, une seule rangée */
 .proposals__bar {
   position: sticky;
   bottom: var(--space-3);
   z-index: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'summary actions'
-    'note note';
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-2) var(--space-5);
   padding: var(--space-3) var(--space-5);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-m);
   background: var(--color-surface-raised);
   box-shadow: var(--shadow-overlay);
-}
-.proposals__summary {
-  grid-area: summary;
-  display: grid;
-  gap: var(--space-2);
 }
 .proposals__count {
   margin: 0;
@@ -401,9 +410,6 @@
 .proposals__hint[data-invalid='true'] {
   color: var(--color-danger-text);
 }
-.proposals__note {
-  grid-area: note;
-}
 .proposals__note summary {
   width: fit-content;
   color: var(--color-accent-strong);
@@ -420,7 +426,6 @@
   font-weight: var(--weight-bold);
 }
 .proposals__actions {
-  grid-area: actions;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -483,7 +488,7 @@
   outline-offset: var(--space-1);
 }
 
-/* Fenêtre basse ou étroite : la barre, plus haute que le tiers de l'écran, reprend sa place dans le flux */
+/* Fenêtre basse ou étroite : la rangée, dont les boutons passent sur toute la largeur, reprend sa place dans le flux */
 @media (max-width: 44rem), (max-height: 40rem) {
   .proposals__bar {
     position: static;
@@ -495,12 +500,12 @@
 }
 
 @media (max-width: 44rem) {
+  .proposals__grant,
   .proposals__bar {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'summary'
-      'actions'
-      'note';
+    padding-inline: var(--space-4);
+  }
+  .proposals__actions {
+    flex: 1 1 100%;
   }
   .proposals__under {
     padding-left: var(--space-4);

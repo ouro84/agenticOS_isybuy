@@ -4,7 +4,7 @@ import { runnerLabel } from '../format.ts';
 import { useActions } from '../hooks.ts';
 import { actionPath, homePath, screenTitleRef } from '../routes.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
-import { ArrowIcon } from './Icons.tsx';
+import { PlayIcon } from './Icons.tsx';
 import { Link } from './Link.tsx';
 import { RegistryErrors, UndeclaredPrompts } from './RegistryIssues.tsx';
 
@@ -51,9 +51,9 @@ function ActionCard({ action }: { action: ActionSummary }) {
       </div>
       <Params action={action} />
       <Link to={actionPath(action.id)} className="btn-primary action__go">
+        <PlayIcon />
         Lancer
         <span className="visually-hidden"> {action.label}</span>
-        <ArrowIcon />
       </Link>
     </li>
   );

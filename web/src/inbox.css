@@ -291,20 +291,10 @@
 .group__title:focus-visible {
   outline-offset: var(--space-1);
 }
-/* Nombre d'éléments du groupe : compteur numérique, donc pilule */
+/* Nombre d'éléments du groupe : la pilule commune de styles.css (.section__count, .group__count), après le filet */
 .group__count {
   order: 1;
-  min-width: var(--count-height);
-  height: var(--count-height);
-  padding: 0 calc(var(--space-1) * 1.5);
-  border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-  font-family: var(--font-plate);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  line-height: calc(var(--count-height) - var(--border-width) * 2);
-  text-align: center;
+  margin-left: 0;
 }
 
 /* ---------- Inbox zero : iZy en grand, posé sur le « 0 » ---------- */
@@ -444,8 +434,9 @@
     grid-column: 1 / -1;
   }
 }
-/* Casier large et bas : le chiffre à gauche, l'étiquette et le dernier pli à sa droite */
-@media (min-width: 44.0625rem) and (max-width: 60rem) {
+/* Casier large et bas, à toutes les largeurs sous 60rem : le chiffre à gauche, l'étiquette et le dernier pli à sa
+   droite ; au téléphone, les casiers n'occupent plus l'écran avant la première ligne de la boîte */
+@media (max-width: 60rem) {
   .casier__link,
   .casier[data-empty] {
     grid-template-columns: auto minmax(0, 1fr);

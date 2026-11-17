@@ -120,8 +120,8 @@
   right: var(--space-1);
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: var(--space-6);
+  height: var(--space-6);
   padding: 0;
   border: 0;
   border-radius: var(--radius-control);
@@ -134,8 +134,8 @@
   color: var(--color-text);
 }
 .toast__close-icon {
-  width: 0.75rem;
-  height: 0.75rem;
+  width: var(--space-3);
+  height: var(--space-3);
 }
 
 @media (max-width: 44rem) {

@@ -222,6 +222,8 @@
   --bubble-width: 26rem;
   --izy-size: 2rem;
   --izy-size-hero: 10rem;
+  /* Menu d'iZy (réglages, « Ce que j'ai dit ») */
+  --izy-menu-width: 23rem;
 
   /* Ombres : rien sur ce qui est posé ; une par niveau pour ce qui flotte */
   --shadow-1: 0 1px 2px oklch(22% 0.03 210 / 0.08);

@@ -6,14 +6,15 @@
 
 /* ---------- Détail : cause, tampon, métadonnées ---------- */
 
-/* Cause : bandeau à liseré gauche, teinté à la couleur du statut, glyphe en tête (la règle de la forme) */
+/* Cause : bandeau à liseré gauche, teinté à la couleur du statut, glyphe en tête (la règle de la forme) ; même
+   largeur que la fiche posée dessous */
 .cause {
   --cause-fg: var(--color-status-inconnu);
   --cause-bg: var(--color-status-inconnu-soft);
   display: flex;
   align-items: baseline;
   gap: var(--space-3);
-  max-width: var(--measure);
+  max-width: none;
   margin: 0 0 var(--space-4);
   padding: var(--space-3) var(--space-4);
   border-left: var(--rule-width) solid var(--cause-fg);

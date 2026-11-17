@@ -217,10 +217,23 @@
   padding-left: var(--space-4);
   border-left: var(--border-width) solid var(--color-border-strong);
 }
+/* « 1 suite hors de cette page · Voir la suite » : calé sur la colonne du libellé de la ligne (lampe, statut, écarts) */
 .suites__count {
-  margin: var(--space-1) 0 0 var(--space-4);
+  margin: calc(var(--space-1) * -1) 0 0;
+  padding: 0 var(--space-4) var(--space-3)
+    calc(var(--space-3) + var(--col-lamp) + var(--space-4) + var(--col-status) + var(--space-4));
   color: var(--color-text-muted);
   font-size: var(--text-s);
+}
+.suites__link {
+  color: var(--color-accent-strong);
+  font-weight: var(--weight-medium);
+  text-underline-offset: 0.2em;
+}
+@media (max-width: 44rem) {
+  .suites__count {
+    padding-left: calc(var(--space-3) + var(--col-lamp) + var(--space-3));
+  }
 }
 .chip--suite {
   color: var(--color-accent-strong);

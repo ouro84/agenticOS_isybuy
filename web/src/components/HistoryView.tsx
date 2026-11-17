@@ -6,9 +6,10 @@ import { EMPTY_FILTERS, isActive, localDate, parseFilters, periodOf, toApiFilter
 import type { FilterState, Period } from '../filters.ts';
 import { plural } from '../format.ts';
 import { useRuns } from '../hooks.ts';
-import { HISTORY_PATH, screenTitleRef, useLocationKey } from '../routes.ts';
+import { HISTORY_PATH, runPath, screenTitleRef, useLocationKey } from '../routes.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { HistoryToolbar } from './HistoryToolbar.tsx';
+import { Link } from './Link.tsx';
 import { RunRow } from './RunRow.tsx';
 
 export const SEARCH_DEBOUNCE_MS = 250;
@@ -231,7 +232,13 @@ export function HistoryView() {
                       ) : null}
                     </>
                   ) : count > 0 ? (
-                    <p className="suites__count">{plural(count, 'suite', 'suites')} hors de cette page</p>
+                    <p className="suites__count">
+                      {plural(count, 'suite', 'suites')} hors de cette page ·{' '}
+                      <Link to={runPath(run.id)} className="suites__link">
+                        {count > 1 ? 'Voir les suites' : 'Voir la suite'}
+                        <span className="visually-hidden"> de {run.label}</span>
+                      </Link>
+                    </p>
                   ) : null}
                 </RunRow>
               );
