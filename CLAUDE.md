@@ -9,6 +9,7 @@ Cockpit local d'Arnaud pour lancer, suivre et relire ses agents Claude (AgentPO,
 - `docs/adr/` : décisions d'architecture, une par fichier. Lire l'ADR concernée avant de toucher à l'exécution des runs, au stockage, aux statuts, aux permissions ou à la stack. Toute décision structurante nouvelle donne une nouvelle ADR (numéro suivant, format contexte / décision / conséquences) ; une ADR remplacée passe au statut « Remplacée par NNNN ».
 - `docs/guide-utilisateur.md` : ce que l'outil fait et comment s'en servir, écran par écran, avec le format du manifeste. À tenir à jour dans le même commit que tout changement visible.
 - `docs/sessions/` : état des lieux de fin de session (ce qui a été fait, où en est le projet, ce qui reste).
+- `docs/bascule-routines.md` : procédure pour passer une routine AgentPO d'`Invoke-Routine.ps1` à `agenticos run` (M5, R23). Geste d'Arnaud : runs réels et tâches planifiées.
 - `.paul/` : état du jalon et du plan en cours (méthode PAUL, comme AgentPO).
 - GitHub : repo privé `ouro84/agenticOS_isybuy`, projet [« AgenticOS — Roadmap »](https://github.com/users/ouro84/projects/9) (vues Kanban et Roadmap). Un jalon de la roadmap = un milestone GitHub.
 

@@ -382,6 +382,8 @@ AgenticOS/
     serveur.out.log, serveur.err.log, serveur.pid
 ```
 
+Un run s'appelle `AAAAMMJJ-HHmmss-<action>-<4 hex>`, à l'heure locale. Tout le dossier est synchronisé par OneDrive ; `runs/` et `state/` sont hors Git. Un run venu d'un autre PC s'affiche ici, mais ne s'arrête pas et ne se continue pas : les sessions Claude restent sur la machine qui les a créées.
+
 ### Le toast Windows
 
 Quand un run finit autrement que par `OK`, Windows affiche une notification en bas à droite, même si le dashboard est fermé. Elle porte le nom de l'action, le statut et la cause. Un clic ouvre le détail du run dans le navigateur, sur `http://127.0.0.1:4680/runs/<id>`. Il faut que le serveur tourne pour que la page s'affiche ; le toast, lui, n'en a pas besoin.
@@ -393,7 +395,6 @@ Quand un run finit autrement que par `OK`, Windows affiche une notification en b
 - Un toast désactivé (`AGENTICOS_NO_TOAST=1`, faux claude, dossier de test) laisse la ligne « toast Windows ignoré : <raison> » dans le transcript. Un run `OK` ou `ARRETE` n'en laisse aucune.
 - Si le serveur écoute sur un autre port que 4680 (`serve --port`), le lien du toast reste sur 4680.
 - Pour tout couper : variable d'environnement `AGENTICOS_NO_TOAST=1`. Les tests et le faux claude n'affichent jamais de toast ; `AGENTICOS_TOAST_FORCE=1` lève cette garde pour une vérification à la main.
- Un run s'appelle `AAAAMMJJ-HHmmss-<action>-<4 hex>`, à l'heure locale. Tout le dossier est synchronisé par OneDrive ; `runs/` et `state/` sont hors Git. Un run venu d'un autre PC s'affiche ici, mais ne s'arrête pas et ne se continue pas : les sessions Claude restent sur la machine qui les a créées.
 
 ## Quand ça ne marche pas
 

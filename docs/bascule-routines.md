@@ -1,0 +1,91 @@
+# Basculer les routines AgentPO vers `agenticos run`
+
+Procédure du jalon M5 (R23), écrite le 17 novembre 2026. Rien ici n'a été exécuté : chaque étape lance un run claude réel ou modifie une tâche planifiée, c'est donc ton geste. Une routine à la fois, dans l'ordre : `audit-hygiene`, `collecte-reporting`, `fin-de-sprint`.
+
+## Pourquoi maintenant
+
+Deux raisons, en plus de la roadmap :
+
+- `collecte-reporting` (jeudi 12 novembre) et `fin-de-sprint` (lundi 16 novembre) ne sont pas parties. Le Planificateur note le code `0xC000013A` et aucun run n'a suivi. C'est la panne déjà vue sur le serveur les 15 et 16 octobre : `powershell.exe` lancé sans `conhost.exe --headless` s'ouvre dans Windows Terminal et meurt avec lui. L'écran Actions le montre depuis aujourd'hui.
+- Une routine lancée par AgenticOS sait maintenant faire ce que faisait `Invoke-Routine.ps1` : extraire Jira avant claude, s'arrêter en PANNE si l'extraction échoue, tourner sans serveur MCP ni plugin (ADR-0019).
+
+## Étape 1 : le manifeste d'AgentPO
+
+Dans `AgentPO/.agenticos/actions.yaml`, remplacer l'action de la routine. Pour `audit-hygiene` :
+
+```yaml
+  - id: audit-hygiene
+    label: Audit d'hygiène du backlog
+    runner: claude
+    cwd: ..
+    prompt_file: ../scripts/consignes/audit-hygiene.md
+    timeout: 45m
+    mcp: none
+    setting_sources: [project, local]
+    prepare:
+      command: ../scripts/Get-JiraExtract.ps1
+      args: [audit-hygiene, "{{prepare_dir}}"]
+      preamble_file: ../scripts/consignes/_extraction.md
+      expect: _manifeste.json
+      success_codes: [0, 2]
+      timeout: 15m
+    allowedTools: []
+    outputs: []
+```
+
+Même bloc pour `collecte-reporting` et `fin-de-sprint`, en changeant l'identifiant, le libellé, la consigne et le premier argument.
+
+Points à vérifier dans AgentPO avant de lancer :
+
+- Les arguments de `prepare` arrivent par position. `Get-JiraExtract.ps1` déclare `Profil` puis `Sortie` dans cet ordre (vérifié à la lecture, pas à l'exécution) : ne pas les inverser.
+- `audit-hygiene.md` cite `journal/routines/hygiene-<date>-*.md` pour reprendre un lot. Avec AgenticOS, le CR est dans `runs/<id>/report.md` : la consigne est à adapter.
+- Pour garder la cause précise d'une panne d'extraction, ajouter `[Console]::Error.WriteLine($Cause)` dans `Stop-Panne` de `Get-JiraExtract.ps1`. Sinon le CR dira seulement « préparation : code de sortie 1 ».
+
+## Étape 2 : la recette depuis le dashboard
+
+1. Écran Actions, lancer la routine.
+2. Dans le détail du run, lire la ligne « Préparation » (issue, durée, code), puis le CR.
+3. Lire « Permissions refusées » dans le CR. Une règle manquante se corrige dans le manifeste, puis « Rejouer ».
+4. Comparer avec le dernier rapport de `journal/routines/` : même périmètre, même statut attendu.
+
+La routine est bonne quand un run finit sur le statut que tu attends, avec des données Jira datées du jour.
+
+## Étape 3 : la tâche planifiée
+
+Le nom de la tâche ne change pas : l'écran Actions rattache une tâche à l'action du même nom. Seule l'action de la tâche change. En PowerShell :
+
+```powershell
+$cli = 'C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgenticOS\src\cli.ts'
+$action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument "--headless `"C:\Program Files\nodejs\node.exe`" `"$cli`" run audit-hygiene"
+Set-ScheduledTask -TaskPath '\AgentPO\' -TaskName 'audit-hygiene' -Action $action
+```
+
+Puis régler la durée maximale de la tâche à 1 h 30 (45 minutes de claude, 15 d'extraction, de la marge). Elle est à 1 h aujourd'hui.
+
+Pour revenir en arrière, remettre l'ancienne action :
+
+```powershell
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File "C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\scripts\Invoke-Routine.ps1" -Name hygiene -PromptFile audit-hygiene.md' -WorkingDirectory 'C:\Users\Arnaud\OneDrive - iSYBUY\Documents\Claude\Projets\AgentPO\scripts'
+Set-ScheduledTask -TaskPath '\AgentPO\' -TaskName 'audit-hygiene' -Action $action
+```
+
+Vérifier le lendemain du premier passage : la carte de l'action montre le prochain passage, le dernier résultat et aucun « lancement raté ». Un run hors `OK` t'envoie un toast Windows.
+
+## Ce qui change par rapport à `Invoke-Routine.ps1`
+
+| Sujet | Avant | Après |
+|---|---|---|
+| Rapport | `journal/routines/<nom>-<date>.md` | `runs/<id>/report.md`, visible dans la Boîte CR |
+| Extraits Jira | `journal/routines/extraits/` | `runs/<id>/prepare/` |
+| Journal hérité | une ligne par passage dans `_execution.log` | plus rien : l'historique est dans `runs/` |
+| Statut | cherché dans les 5 premières lignes, repli par mot-clé | lu en première ligne ; sinon INCONNU |
+| Délai | 45 minutes, extraction sans limite | 45 minutes pour claude, 15 pour l'extraction |
+| Code de sortie de la tâche | 0 OK, 2 hors OK | 0 OK, 1 technique, 3 verdict hors OK |
+| Mise à jour automatique de claude | coupée (`DISABLE_AUTOUPDATER=1`) | non coupée |
+| Console | `powershell.exe` nu, tué avec Windows Terminal | `conhost.exe --headless` |
+
+## Quand les trois routines sont basculées
+
+- Retirer `Invoke-Routine.ps1` d'AgentPO et le champ `legacy_journal` du registre.
+- `rafraichissement-graphe` lance `Update-Graph.ps1` sans claude : même bascule, action `run rafraichissement-graphe`, sans l'étape 1.
+- Compter deux semaines d'usage : c'est le critère de sortie de M5.

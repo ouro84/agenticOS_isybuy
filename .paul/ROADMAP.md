@@ -25,7 +25,7 @@ Phases: 5 of 6 complete (code livré ; recettes d'Arnaud en attente pour les pha
 | 3 | M2 — Lancer | 5/5 | ✅ Complete | 2026-11-17 |
 | 4 | M3 — Décider | 1/1 | ✅ Complete | 2026-11-17 |
 | 5 | M4 — Donner envie | 1/1 | ✅ Complete | 2026-11-17 |
-| 6 | M5 — Basculer | 0/4 | In progress | - |
+| 6 | M5 — Basculer | 3/4 | In progress | - |
 
 « Complete » veut dire : code livré sur `main`, testé, relu. Deux recettes restent à Arnaud : rejouer les trois skills (phase 3) et valider une écriture Jira depuis le dashboard (phase 4). La phase 5 a été relue et fusionnée par Arnaud (pull request #19).
 
@@ -136,10 +136,10 @@ Phases: 5 of 6 complete (code livré ; recettes d'Arnaud en attente pour les pha
 **Exit:** deux semaines d'usage qui valident les critères de succès du PRD (section 3).
 
 **Plans** (lancés le 17 novembre, issue #22, hors cérémonie PAUL) :
-- [ ] 06-01: toasts Windows cliquables, émis par le worker en fin de run hors `OK` (R25, ADR-0017) — branche `m5-toasts`
-- [ ] 06-02: prochain passage et dernier résultat des tâches planifiées (R24), erreurs de `/api/health` dans le dashboard (issue #21) — branche `m5-planif`
-- [ ] 06-03: étape de préparation avant claude (`prepare`, `mcp`, `setting_sources`, ADR-0019), prérequis de la bascule — branche `m5-prepare`
-- [ ] 06-04: bascule des routines une par une (R23), retrait d'`Invoke-Routine.ps1` — geste d'Arnaud, runs réels
+- [x] 06-01: toasts Windows cliquables, émis par le worker en fin de run hors `OK` et hors `ARRETE` (R25, ADR-0017) — sur `main` le 17 novembre ; toast jamais vu à l'écran, clic non essayé
+- [x] 06-02: prochain passage et dernier résultat des tâches planifiées (R24, ADR-0018), erreurs de `/api/health` dans le dashboard (issue #21) — sur `main` et en production le 17 novembre
+- [x] 06-03: étape de préparation avant claude (`prepare`, `mcp`, `setting_sources`, ADR-0019), prérequis de la bascule — sur `main` le 17 novembre ; jamais lancée contre le vrai `Get-JiraExtract.ps1`
+- [ ] 06-04: bascule des routines une par une (R23), retrait d'`Invoke-Routine.ps1` — geste d'Arnaud, runs réels ; procédure dans `docs/bascule-routines.md`
 
 Fait avant ces plans : recherche de `claude` élargie et contrôle dans `/api/health` (issue #20, commit 8a79122).
 
