@@ -18,6 +18,8 @@ import { launchByCli } from './launcher.ts';
 import type { Launcher } from './launcher.ts';
 import { MarksStore } from './marks.ts';
 import { defaultPersonaFile, LivePersona, personaProbe } from './persona.ts';
+import { foldersFromEnv, ScheduleReader } from './schedule.ts';
+import type { TaskRead } from './schedule.ts';
 import { SearchIndex } from './search.ts';
 
 export { DEFAULT_PORT };
@@ -54,6 +56,13 @@ export interface ServeOptions {
   launch?: Launcher;
   /** Horloge du hub (tests : FakeClock pour le balayage de 5 s). */
   clock?: HubClock;
+  /**
+   * Dossiers du Planificateur lus pour R24 (ADR-0018) ; par défaut `AGENTICOS_TASK_FOLDERS` (séparés par `;`), sinon
+   * `\AgentPO\` et `\AgenticOS\`. Liste vide : aucune lecture.
+   */
+  taskFolders?: string[];
+  /** Lecture des tâches injectée (tests, bac à sable) ; PowerShell sinon. */
+  readTasks?: TaskRead;
 }
 
 export interface ServerHandle {
@@ -130,12 +139,18 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   // Cache partagé entre les routes et le hub (stat de 5 s du journal hérité → rescan).
   const journalCache = journal ? new JournalCache(journal) : undefined;
   let hub: EventHub | null = null;
+  // Tâches planifiées (R24) : une liste lue qui change se signale comme un rescan, les écrans relisent /api/actions.
+  const schedule = new ScheduleReader({
+    folders: options.taskFolders ?? foldersFromEnv(),
+    ...(options.readTasks && { read: options.readTasks }),
+    onChange: () => hub?.notifyRescan(),
+  });
 
   let actualPort = port;
   const app = createApp({
     index, marks, search, journal, journalCache, registry: () => live.current(), distDir, getPort: () => actualPort, events: () => hub,
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
-    registryFile, launch: options.launch ?? ((request) => launchByCli(request)), persona,
+    registryFile, launch: options.launch ?? ((request) => launchByCli(request)), persona, schedule,
   });
   // requireHostHeader false : la garde répond elle-même 403 à une requête sans Host (Node répondrait 400).
   const server = serve({
@@ -157,6 +172,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   } catch (error) {
     index.stop();
     search.stop();
+    schedule.stop();
     server.close();
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
       throw new ServeError(`port ${port} déjà utilisé : un serveur AgenticOS tourne peut-être déjà`, 1);
@@ -192,6 +208,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
       events.stop();
       index.stop();
       search.stop();
+      schedule.stop();
       server.close(() => resolve());
       server.closeAllConnections?.();
     });

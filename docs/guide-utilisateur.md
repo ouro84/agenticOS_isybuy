@@ -64,6 +64,8 @@ Le serveur relit seul les manifestes et les consignes. Il ne relit pas son propr
 
 Le bandeau est commun à toutes les pages : iZy (un clic ouvre son menu), la marque « AgenticOS » (retour à la boîte), les liens Boîte (avec le nombre de CR à relire), Actions et Historique, et le bouton « Lancer ou chercher » qui ouvre la palette (`Ctrl+K` depuis n'importe où).
 
+Quand le serveur a un problème, un encadré rouge « N problèmes côté serveur » s'affiche juste sous le bandeau, sur tous les écrans. Il reprend la liste `errors` de `/api/health` : source (Claude Code, Planificateur, Journal hérité, iZy · persona.yaml, Index des runs, Lancement, Marques de lecture, Recherche, Flux en direct), message, ancienneté. Quand le serveur connaît la réparation, la commande est écrite à côté avec un bouton « Copier » : c'est le cas de `claude` introuvable (`npm install -g @anthropic-ai/claude-code`). La liste est relue toutes les 20 secondes tant que l'onglet est visible, à chaque reconnexion du flux et par le bouton « Relire ». L'encadré disparaît seul une fois le problème réglé. Au-delà de 4 erreurs, il dit « et N autres » ; le reste est dans `/api/health`.
+
 Boîte CR (`/`). C'est l'écran d'accueil : la file des runs finis et non lus, avec le compteur « N à relire ». De haut en bas :
 
 - le tableau des casiers, un par groupe : son compte, le dernier CR arrivé, et une lampe quand quelque chose est arrivé depuis ma dernière visite. Un clic amène au groupe ;
@@ -78,6 +80,15 @@ Historique (`/historique`). Tous les runs, avec recherche, filtre par action, pa
 Détail d'un run (`/runs/:id`). Statut, cause, lignée, état de lecture, puis début, durée, coût, fournisseur, runner et session. Tant que le run tourne, le panneau « En direct » liste les étapes. Ensuite viennent les propositions (s'il y en a), le CR, les boutons « Continuer » et « Rejouer », les suites et relances, les fichiers produits et le transcript brut (replié). Un run fini est marqué lu après 1,5 seconde d'affichage ; « Marquer non lu » le remet dans la boîte.
 
 Actions (`/actions`). Les actions du registre, regroupées par fournisseur : libellé, id, runner, skill éventuel, paramètres, bouton « Lancer ». Un bandeau liste les erreurs du registre (fichier, ligne, message), et une section « Consignes non déclarées » montre les fichiers de consigne qu'aucune action ne désigne.
+
+Une action planifiée porte en plus une fiche à deux cases, sous son titre :
+
+- « Prochain passage » : lu dans le Planificateur de tâches Windows. Relatif quand c'est proche (« dans 20 min », « aujourd'hui 12 h 45 », « demain 12 h 45 », « jeudi 12 h 45 »), absolu au-delà d'une semaine (« lun. 24 nov. 12 h 45 »). Le survol donne la date complète. « tâche désactivée » ou « en cours » quand le Planificateur le dit ;
+- « Dernier résultat » : le statut du dernier run de l'action, routines héritées d'AgentPO comprises, avec un lien vers son CR. Les suites (Continuer, Autoriser) ne comptent pas.
+
+Si la tâche a tourné avec un code non nul et qu'aucun run de l'action n'a commencé entre 2 minutes avant et 10 minutes après, la carte ajoute « Lancement de … raté, code … : aucun run n'a suivi ». Le code vient du Planificateur : `1` est le code de sortie du script, `0xC000013A` un process interrompu (fermeture de session, arrêt du PC). Le chemin de la tâche (`\AgentPO\audit-hygiene`) est écrit en petit sous la fiche.
+
+Le rapprochement se fait par le nom : une tâche est rattachée à l'action dont l'identifiant est son nom, quel que soit son dossier. Le serveur lit `\AgentPO\` et `\AgenticOS\` ; une tâche sans action du même nom est ignorée, c'est le cas de `\AgenticOS\serveur`. Si deux dossiers portent la même tâche (pendant une bascule), la tâche active passe avant la désactivée, puis la plus proche à venir. La lecture est refaite au plus une fois par minute, en arrière-plan ; juste après le démarrage du serveur, les fiches arrivent quelques secondes après la page. Pour lire d'autres dossiers, poser `AGENTICOS_TASK_FOLDERS` (dossiers séparés par `;`, forme `\Nom\`) avant de lancer le serveur ; une valeur vide coupe la lecture.
 
 L'interface suit le thème clair ou sombre du système.
 
@@ -338,7 +349,9 @@ Quand un run finit autrement que par `OK`, Windows affiche une notification en b
 |---|---|---|
 | Le dashboard ne répond pas | Tâche arrêtée | `Start-ScheduledTask`, puis lire `state\serveur.err.log` |
 | `port 4680 déjà utilisé` | Le serveur de la tâche tient le port | Arrêter la tâche avant de lancer un serveur à la main |
-| Run en ECHEC « claude introuvable » | Claude installé par l'application, invisible des tâches planifiées | Installer Claude Code par `npm install -g @anthropic-ai/claude-code` (`http://127.0.0.1:4680/api/health` le dit avant tout run : champ `claude`) |
+| Run en ECHEC « claude introuvable » | Claude installé par l'application, invisible des tâches planifiées | Installer Claude Code par `npm install -g @anthropic-ai/claude-code`. Le dashboard le dit avant tout run, dans l'encadré « problèmes côté serveur », avec la commande à copier |
+| Pas de « Prochain passage » sur une action planifiée | Le nom de la tâche n'est pas l'id de l'action, ou la tâche est hors de `\AgentPO\` et `\AgenticOS\` | Renommer la tâche, ou poser `AGENTICOS_TASK_FOLDERS`. Une lecture en échec s'affiche dans l'encadré, source « Planificateur » |
+| « Lancement … raté » sur une carte | La tâche a tourné sans qu'aucun run ne suive (script introuvable, session fermée) | Lire l'historique de la tâche dans le Planificateur, puis lancer l'action à la main |
 | Un skill finit PANNE ou PARTIEL sur un refus | Une règle d'`allowedTools` ne correspond pas à la commande ou au chemin réels | Lire « Permissions refusées » dans le CR, corriger la règle dans le manifeste, Rejouer |
 | Un skill finit INCONNU | La ligne `STATUT:` manque en tête du CR | Lire le CR (il est entier), puis Rejouer |
 | `Lancement impossible : dossier introuvable` | Un dossier d'`add_dirs` n'existe pas | Corriger le chemin ou le paramètre |
@@ -356,7 +369,7 @@ Quand un run finit autrement que par `OK`, Windows affiche une notification en b
 - La recette des trois skills : `specs-reader`, `refinement-council` et `product-spec` se lancent, mais leur premier run réel a fini en PANNE, INCONNU et PARTIEL. Les trois correctifs sont livrés et n'ont pas été rejoués.
 - Les propositions sur Jira : le mécanisme est livré, aucune action ne déclare encore d'outil proposable.
 - Le lien « CR suivant non lu » depuis le détail d'un run (M5).
-- M5, basculer : routines AgentPO passées à `agenticos run`, retrait du journal hérité, prochain passage des tâches planifiées. Les toasts Windows sont livrés, le clic sur un toast réel reste à essayer.
+- M5, basculer : routines AgentPO passées à `agenticos run`, retrait du journal hérité. Les toasts Windows, le prochain passage et le dernier résultat des tâches planifiées sont livrés ; la bascule elle-même reste à faire.
 - Sans jalon : purge des transcripts après 90 jours, scripts Python (le runner n'accepte que `.ps1` et `.exe`).
 
 Le détail est dans `docs/roadmap.md` et `docs/PRD.md` ; les décisions d'architecture dans `docs/adr/`.

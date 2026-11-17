@@ -1,8 +1,10 @@
-import { useId } from 'react';
-import type { ActionSummary } from '../api.ts';
-import { runnerLabel } from '../format.ts';
+import { useEffect, useId, useState } from 'react';
+import type { ActionSummary, PlannedView } from '../api.ts';
+import { formatDate, formatWhen, runnerLabel } from '../format.ts';
 import { useActions } from '../hooks.ts';
-import { actionPath, homePath, screenTitleRef } from '../routes.ts';
+import { actionPath, homePath, runPath, screenTitleRef } from '../routes.ts';
+import { StatusBadge } from './StatusBadge.tsx';
+import { StatusGlyph } from './StatusGlyph.tsx';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { PlayIcon } from './Icons.tsx';
 import { Link } from './Link.tsx';
@@ -36,10 +38,80 @@ function Params({ action }: { action: ActionSummary }) {
   );
 }
 
+/** Heure courante relue chaque minute : « dans 12 min » reste juste sans requête. */
+function useMinuteClock(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+/** Prochain passage : la date, ou l'état du Planificateur quand il n'y en a pas. */
+function NextRun({ planned, now }: { planned: PlannedView; now: number }) {
+  if (planned.state === 'Disabled') return <span className="planned__quiet">tâche désactivée</span>;
+  if (planned.state === 'Running') return <span>en cours</span>;
+  if (!planned.nextRunAt) return <span className="planned__quiet">aucun passage prévu</span>;
+  return (
+    <time className="num" dateTime={planned.nextRunAt} title={formatDate(planned.nextRunAt)}>
+      {formatWhen(planned.nextRunAt, now)}
+    </time>
+  );
+}
+
+/**
+ * Action planifiée (R24) : prochain passage lu dans le Planificateur, et statut du dernier run de l'action (journal
+ * hérité compris), lien vers son CR. Un lancement raté (code non nul sans run) s'ajoute dessous.
+ */
+function Planned({ planned }: { planned: PlannedView }) {
+  const now = useMinuteClock();
+  const { lastRun, missed } = planned;
+  return (
+    <div className="planned">
+      <dl className="planned__facts">
+        <div className="planned__cell">
+          <dt className="planned__label">Prochain passage</dt>
+          <dd className="planned__value">
+            <NextRun planned={planned} now={now} />
+          </dd>
+        </div>
+        <div className="planned__cell">
+          <dt className="planned__label">Dernier résultat</dt>
+          <dd className="planned__value">
+            {lastRun ? (
+              <Link to={runPath(lastRun.id)} className="planned__run">
+                <StatusBadge status={lastRun.status} />
+                <time className="num" dateTime={lastRun.at} title={formatDate(lastRun.at)}>
+                  {formatWhen(lastRun.at, now)}
+                </time>
+                <span className="visually-hidden"> : ouvrir le CR</span>
+              </Link>
+            ) : (
+              <span className="planned__quiet">aucun run connu</span>
+            )}
+          </dd>
+        </div>
+      </dl>
+      {missed ? (
+        <p className="planned__missed">
+          <StatusGlyph status="ECHEC" />
+          <span>
+            Lancement raté {formatWhen(missed.at, now)}, code <span className="mono">{missed.code}</span> : aucun run n’a suivi.
+          </span>
+        </p>
+      ) : null}
+      <p className="planned__task mono" title="Tâche du Planificateur de tâches Windows">
+        {planned.task}
+      </p>
+    </div>
+  );
+}
+
 function ActionCard({ action }: { action: ActionSummary }) {
   const titleId = useId();
   return (
-    <li className="action" aria-labelledby={titleId}>
+    <li className="action" aria-labelledby={titleId} data-planned={action.planned ? '' : undefined}>
       <div className="action__head">
         <div className="action__id">
           <h3 className="action__title" id={titleId}>
@@ -49,6 +121,7 @@ function ActionCard({ action }: { action: ActionSummary }) {
         </div>
         <span className="chip action__runner">{runnerLabel(action.runner)}</span>
       </div>
+      {action.planned ? <Planned planned={action.planned} /> : null}
       <Params action={action} />
       <Link to={actionPath(action.id)} className="btn-primary action__go">
         <PlayIcon />

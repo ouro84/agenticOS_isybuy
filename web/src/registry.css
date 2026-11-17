@@ -206,6 +206,60 @@
   text-decoration: line-through;
 }
 
+/* Erreurs du serveur (/api/health, issue #21) : sous le bandeau laque, sur tous les écrans, aligné sur le conteneur.
+   Même modèle « Erreur » que .regerr ; la source (Claude Code, Planificateur…) tient la colonne de l'emplacement. */
+.health {
+  max-width: calc(var(--layout-width) + var(--gutter) * 2);
+  margin: 0 auto;
+  padding: var(--space-4) var(--gutter) 0;
+}
+.health__panel {
+  margin-bottom: 0;
+}
+.health__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+.health__retry {
+  height: var(--control-height-s);
+}
+.health__source {
+  font-family: var(--font-plate);
+  font-weight: var(--weight-plate);
+  white-space: nowrap;
+}
+.health__fix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-2);
+}
+.health__fixlabel {
+  color: var(--color-text-muted);
+}
+.health__command {
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-s);
+  background: var(--color-code-bg);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.health__copy {
+  height: var(--control-height-s);
+}
+.health__copied {
+  color: var(--color-text-muted);
+}
+.health__copied:empty {
+  display: none;
+}
+
 /* Palette : registre en erreur sans action */
 .palette__emptylink {
   display: block;

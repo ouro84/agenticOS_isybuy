@@ -426,7 +426,46 @@ export interface ActionSummary {
   /** `pattern` : motif que la valeur entière doit respecter (source d'expression régulière), vérifié par le serveur. */
   params: { name: string; type: string; required: boolean; default?: string; pattern?: string }[];
   stateRun: StateRun | null;
+  /** Tâche du Planificateur qui porte l'identifiant de l'action (R24) ; null ou absent sans tâche. */
+  planned?: PlannedView | null;
 }
+
+/** Action planifiée (R24, ADR-0018) : prochain passage du Planificateur et dernier run connu de l'index. */
+export interface PlannedView {
+  /** Chemin de la tâche, ex. `\AgentPO\audit-hygiene`. */
+  task: string;
+  /** Ready, Running, Disabled, Queued, Unknown. */
+  state: string;
+  nextRunAt: string | null;
+  lastTaskRunAt: string | null;
+  /** Dernier run de l'action (journal hérité compris, suites exclues). */
+  lastRun: { id: string; status: RunStatus; at: string; legacy: boolean } | null;
+  /** Lancement raté : code non nul du Planificateur sans run qui y réponde. */
+  missed: { at: string; code: string } | null;
+}
+
+/** État de la lecture du Planificateur ; null si le serveur ne le lit pas. */
+export interface SchedulerState {
+  readAt: string | null;
+  pending: boolean;
+  error: string | null;
+}
+
+/** Erreur de fonctionnement du serveur (index, journal, persona, claude introuvable…), lue dans /api/health. */
+export interface HealthError {
+  id: string;
+  message: string;
+  at: string;
+  /** Commande de réparation, quand le serveur en connaît une (claude introuvable). */
+  fix?: string;
+}
+
+export interface HealthResponse {
+  errors: HealthError[];
+  claude?: { found: boolean; via: string | null };
+}
+
+export const fetchHealth = (signal?: AbortSignal): Promise<HealthResponse> => getJson<HealthResponse>('/api/health', signal);
 
 /** Erreur d'un manifeste (R4) : texte brut, jamais interprété en Markdown ni en HTML. */
 export interface RegistryError {
@@ -457,6 +496,7 @@ export interface ActionsResponse {
   undeclared?: UndeclaredPrompt[];
   /** Un manifeste est en erreur de fichier : la liste des consignes non déclarées est à confirmer. */
   driftIncomplete?: boolean;
+  scheduler?: SchedulerState | null;
 }
 
 export const fetchActions = (signal?: AbortSignal): Promise<ActionsResponse> =>

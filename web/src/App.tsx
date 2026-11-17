@@ -9,6 +9,7 @@ import { HistoryView } from './components/HistoryView.tsx';
 import { InboxView } from './components/InboxView.tsx';
 import { Link } from './components/Link.tsx';
 import { RunDetailView } from './components/RunDetailView.tsx';
+import { ServerIssues } from './components/ServerIssues.tsx';
 import { Toasts } from './finish/Toasts.tsx';
 import { installSoundUnlock } from './finish/sound.ts';
 import { InboxProvider } from './inbox.tsx';
@@ -47,6 +48,7 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <InboxProvider>
         <Header />
+        <ServerIssues />
         <Screen />
         <CommandPalette />
         <Toasts />
