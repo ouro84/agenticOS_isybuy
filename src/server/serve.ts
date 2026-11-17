@@ -7,6 +7,7 @@ import path from 'node:path';
 import { serve } from '@hono/node-server';
 import { fingerprintProbe, LiveRegistry } from '../registry/live.ts';
 import { loadRegistry } from '../registry/load.ts';
+import { DEFAULT_PORT } from '../paths.ts';
 import { AGENTICOS_ROOT, isAlive } from '../runs/store.ts';
 import { createApp, JournalCache } from './app.ts';
 import type { JournalSource } from './app.ts';
@@ -19,7 +20,7 @@ import { MarksStore } from './marks.ts';
 import { defaultPersonaFile, LivePersona, personaProbe } from './persona.ts';
 import { SearchIndex } from './search.ts';
 
-export const DEFAULT_PORT = 4680;
+export { DEFAULT_PORT };
 /** Invariant réseau : jamais d'écoute hors de la boucle locale, et ce n'est pas un paramètre. */
 const HOSTNAME = '127.0.0.1';
 

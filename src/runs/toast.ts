@@ -1,0 +1,158 @@
+// Toast Windows de fin de run (R25, ADR-0017) : tout run qui finit hors `OK` produit une notification du système,
+// cliquable vers le détail du run dans le dashboard. Émis par le worker détaché (donc par `agenticos run` et
+// `agenticos continue`, manuels comme planifiés), jamais par le serveur : il marche serveur éteint.
+//
+// Rien de non fiable dans une ligne de commande (ADR-0015) : le libellé d'action, la cause et l'identifiant du run
+// passent au script fixe `scripts/Show-Toast.ps1` par l'environnement du process, jamais en argument. Le script les
+// revalide. La décision (`planToast`) est pure ; le lancement (`notifyRunEnd`) est injectable. Le toast ne fait jamais
+// échouer, ni ne ralentit un run : process détaché, aucune attente, toute erreur avalée et tracée.
+
+import { closeSync, openSync } from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { DEFAULT_PORT } from '../paths.ts';
+import { maskSecrets } from './secrets.ts';
+import { isFinal } from './status.ts';
+import type { RunStatus } from './status.ts';
+import { AGENTICOS_ROOT, appendTranscript, readMeta, runPath } from './store.ts';
+
+/**
+ * Statuts qui déclenchent un toast : tous les finaux sauf `OK` et `ARRETE` (un arrêt est demandé par Arnaud lui-même,
+ * il n'a rien à apprendre d'une notification). Le script revalide la même liste.
+ */
+export const TOAST_STATUSES: readonly RunStatus[] = ['PARTIEL', 'PANNE', 'A_VALIDER', 'INCONNU', 'ECHEC', 'TIMEOUT'];
+
+/** Forme d'un id de run créé par `newRunId` : AAAAMMJJ-HHmmss-<action>-<4 hex>. Reprise telle quelle par le script. */
+export const TOAST_RUN_ID = /^\d{8}-\d{6}-[a-z0-9-]{1,100}-[0-9a-f]{4}$/;
+
+export const TOAST_LABEL_MAX = 80;
+export const TOAST_CAUSE_MAX = 200;
+
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g;
+
+export interface ToastInput {
+  id: string;
+  status: RunStatus;
+  cause: string | null;
+  /** Libellé de l'action, tel que l'instantané du run le porte. */
+  label: string;
+}
+
+export interface ToastPlan {
+  command: string;
+  args: string[];
+  /** Données du toast, ajoutées à l'environnement du script. */
+  env: Record<string, string>;
+}
+
+export type ToastDecision = { plan: ToastPlan } | { skip: string };
+
+/**
+ * Pourquoi aucun toast ne doit s'afficher, ou null. Interrupteur explicite `AGENTICOS_NO_TOAST=1` (toujours
+ * respecté) ; désactivation automatique quand `AGENTICOS_CLAUDE` (faux claude) ou `AGENTICOS_RUNS_DIR` (dossier de
+ * test) est défini ; `AGENTICOS_TOAST_FORCE=1` lève la désactivation automatique, pour la vérification manuelle.
+ */
+export function disabledReason(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string | null {
+  if (platform !== 'win32') return 'système autre que Windows';
+  if (env.AGENTICOS_NO_TOAST === '1') return 'AGENTICOS_NO_TOAST=1';
+  if (env.AGENTICOS_TOAST_FORCE === '1') return null;
+  if (env.AGENTICOS_CLAUDE) return 'AGENTICOS_CLAUDE défini (faux claude)';
+  if (env.AGENTICOS_RUNS_DIR) return 'AGENTICOS_RUNS_DIR défini (dossier de test)';
+  return null;
+}
+
+/** Texte borné, sans caractère de contrôle ni secret reconnaissable ; coupé en points de code, jamais en moitié de paire. */
+export function boundedText(text: string | null | undefined, max: number): string {
+  const cleaned = maskSecrets((text ?? '').replace(CONTROL_CHARS, ' '), max).replace(/\s+/g, ' ').trim();
+  const points = Array.from(cleaned);
+  return points.length > max ? `${points.slice(0, max - 1).join('')}…` : cleaned;
+}
+
+/** URL du détail d'un run dans le dashboard : route `/runs/:id` (web/src/routes.ts), port par défaut du serveur. */
+export function runDetailUrl(id: string, port = DEFAULT_PORT): string {
+  return `http://127.0.0.1:${port}/runs/${encodeURIComponent(id)}`;
+}
+
+export interface PlanOptions {
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  root?: string;
+}
+
+/** Décide s'il faut notifier et avec quoi. Pure : aucune E/S. */
+export function planToast(input: ToastInput, options: PlanOptions = {}): ToastDecision {
+  const env = options.env ?? process.env;
+  const off = disabledReason(env, options.platform ?? process.platform);
+  if (off) return { skip: off };
+  if (!TOAST_STATUSES.includes(input.status)) return { skip: `statut ${input.status} sans toast` };
+  if (!TOAST_RUN_ID.test(input.id)) return { skip: 'identifiant de run de forme inattendue' };
+  const root = options.root ?? AGENTICOS_ROOT;
+  const system = env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows';
+  return {
+    plan: {
+      command: path.win32.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.win32.join(root, 'scripts', 'Show-Toast.ps1')],
+      env: {
+        AGENTICOS_TOAST_RUN_ID: input.id,
+        AGENTICOS_TOAST_STATUS: input.status,
+        AGENTICOS_TOAST_LABEL: boundedText(input.label, TOAST_LABEL_MAX),
+        AGENTICOS_TOAST_CAUSE: boundedText(input.cause, TOAST_CAUSE_MAX),
+        AGENTICOS_TOAST_PORT: String(DEFAULT_PORT),
+      },
+    },
+  };
+}
+
+/** Lance le script détaché, stdout et stderr dans `runs/<id>/toast.log` ; rend le pid ou lève. Remplaçable en test. */
+export type ToastLauncher = (plan: ToastPlan, id: string) => number | undefined;
+
+export const launchDetached: ToastLauncher = (plan, id) => {
+  const log = openSync(runPath(id, 'toast.log'), 'a');
+  try {
+    const child = spawn(plan.command, plan.args, {
+      env: { ...process.env, ...plan.env },
+      detached: true,
+      windowsHide: true,
+      stdio: ['ignore', log, log],
+    });
+    // Une erreur asynchrone (powershell.exe introuvable) ne doit jamais remonter au worker.
+    child.on('error', () => {});
+    child.unref();
+    return child.pid;
+  } finally {
+    closeSync(log);
+  }
+};
+
+export interface NotifyDeps {
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  launch?: ToastLauncher;
+}
+
+/**
+ * Toast de fin de run : relit le meta.json final, décide, lance. Ne lève jamais, n'attend rien, ne change pas le
+ * statut du run ; le résultat est une ligne `system` du transcript (lancé, ignoré pour telle raison, ou en échec).
+ */
+export function notifyRunEnd(id: string, deps: NotifyDeps = {}): void {
+  try {
+    const meta = readMeta(id);
+    if (!isFinal(meta.status) || meta.status === 'OK') return;
+    const decision = planToast(
+      { id, status: meta.status, cause: meta.cause, label: meta.action.label },
+      { env: deps.env, platform: deps.platform },
+    );
+    if ('skip' in decision) {
+      // Un statut sans toast n'est pas une anomalie : on ne trace que les désactivations.
+      return;
+    }
+    const pid = (deps.launch ?? launchDetached)(decision.plan, id);
+    appendTranscript(id, { stream: 'system', line: `toast Windows lancé${pid ? ` (pid ${pid})` : ''}` });
+  } catch (error) {
+    try {
+      appendTranscript(id, { stream: 'system', line: `toast Windows en échec : ${boundedText((error as Error).message, TOAST_CAUSE_MAX)}` });
+    } catch {
+      // Rien d'écrit possible : le run est déjà final, le toast n'est qu'un confort.
+    }
+  }
+}

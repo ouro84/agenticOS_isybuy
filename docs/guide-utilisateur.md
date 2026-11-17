@@ -11,6 +11,7 @@ AgenticOS est le cockpit local d'où je lance mes agents Claude (les routines d'
 5. [Suivre un run et l'arrêter](#suivre-un-run-et-larrêter)
 6. [Relire un compte rendu](#relire-un-compte-rendu)
    - [iZy, le son et les toasts](#izy-le-son-et-les-toasts)
+   - [Le toast Windows](#le-toast-windows)
 7. [Décider : les propositions d'un agent](#décider--les-propositions-dun-agent)
 8. [Rejouer et Continuer](#rejouer-et-continuer)
 9. [Retrouver un compte rendu](#retrouver-un-compte-rendu)
@@ -319,7 +320,17 @@ AgenticOS/
     serveur.out.log, serveur.err.log, serveur.pid
 ```
 
-Il n'y a pas de base de données : les fichiers font foi (ADR-0003). Un run s'appelle `AAAAMMJJ-HHmmss-<action>-<4 hex>`, à l'heure locale. Tout le dossier est synchronisé par OneDrive ; `runs/` et `state/` sont hors Git. Un run venu d'un autre PC s'affiche ici, mais ne s'arrête pas et ne se continue pas : les sessions Claude restent sur la machine qui les a créées.
+### Le toast Windows
+
+Quand un run finit autrement que par `OK`, Windows affiche une notification en bas à droite, même si le dashboard est fermé. Elle porte le nom de l'action, le statut et la cause. Un clic ouvre le détail du run dans le navigateur, sur `http://127.0.0.1:4680/runs/<id>`. Il faut que le serveur tourne pour que la page s'affiche ; le toast, lui, n'en a pas besoin.
+
+- Les statuts `PARTIEL`, `PANNE`, `A_VALIDER`, `INCONNU`, `ECHEC` et `TIMEOUT` en produisent un. Pas `OK`, ni `ARRETE` : un run que tu arrêtes toi-même ne te notifie pas.
+- Les runs planifiés comme les runs manuels : c'est le process qui porte le run qui l'émet, pas le serveur.
+- Le toast s'affiche sous le nom « Windows PowerShell », parce qu'AgenticOS n'a pas d'identité d'application propre. C'est normal.
+- Un toast qui échoue ne change rien au run. La raison est dans `runs/<id>/toast.log` ou dans la ligne « toast Windows » du transcript.
+- Si le serveur écoute sur un autre port que 4680 (`serve --port`), le lien du toast reste sur 4680.
+- Pour tout couper : variable d'environnement `AGENTICOS_NO_TOAST=1`. Les tests et le faux claude n'affichent jamais de toast ; `AGENTICOS_TOAST_FORCE=1` lève cette garde pour une vérification à la main.
+ Un run s'appelle `AAAAMMJJ-HHmmss-<action>-<4 hex>`, à l'heure locale. Tout le dossier est synchronisé par OneDrive ; `runs/` et `state/` sont hors Git. Un run venu d'un autre PC s'affiche ici, mais ne s'arrête pas et ne se continue pas : les sessions Claude restent sur la machine qui les a créées.
 
 ## Quand ça ne marche pas
 
@@ -338,13 +349,14 @@ Il n'y a pas de base de données : les fichiers font foi (ADR-0003). Un run s'ap
 | Une action disparaît quelques secondes | Manifeste en cours d'édition | Finir l'édition, la liste se met à jour seule |
 | Code modifié sans effet | Le serveur ne recharge pas son propre code | Redémarrer la tâche |
 | « Continuer indisponible » | Session expirée, autre PC, dossier de travail changé | Rejouer |
+| Pas de toast Windows après un run en échec | Assistant de concentration actif, toasts de « Windows PowerShell » coupés, ou `AGENTICOS_NO_TOAST=1` | Lire `runs/<id>/toast.log` et la ligne « toast Windows » du transcript, puis les réglages de notifications de Windows |
 
 ## Ce qui n'est pas encore là
 
 - La recette des trois skills : `specs-reader`, `refinement-council` et `product-spec` se lancent, mais leur premier run réel a fini en PANNE, INCONNU et PARTIEL. Les trois correctifs sont livrés et n'ont pas été rejoués.
 - Les propositions sur Jira : le mécanisme est livré, aucune action ne déclare encore d'outil proposable.
-- Le lien « CR suivant non lu » depuis le détail d'un run, et les toasts Windows quand le dashboard est fermé (M5).
-- M5, basculer : routines AgentPO passées à `agenticos run`, retrait du journal hérité, prochain passage des tâches planifiées, toasts Windows.
+- Le lien « CR suivant non lu » depuis le détail d'un run (M5).
+- M5, basculer : routines AgentPO passées à `agenticos run`, retrait du journal hérité, prochain passage des tâches planifiées. Les toasts Windows sont livrés, le clic sur un toast réel reste à essayer.
 - Sans jalon : purge des transcripts après 90 jours, scripts Python (le runner n'accepte que `.ps1` et `.exe`).
 
 Le détail est dans `docs/roadmap.md` et `docs/PRD.md` ; les décisions d'architecture dans `docs/adr/`.
