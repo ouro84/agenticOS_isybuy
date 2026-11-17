@@ -1,6 +1,6 @@
 # ADR-0016 — Direction visuelle « la loge », iZy dans le bandeau, fin de run marquée côté navigateur
 
-Statut : Proposée · 17 novembre 2026 · en attente de la relecture d'Arnaud (pull request de la branche `m4-donner-envie`)
+Statut : Acceptée · 17 novembre 2026 · relue par Arnaud, pull request #19 fusionnée dans `main` (`5286cc9`)
 
 Précise ADR-0007 et ADR-0008 sans les remplacer. Direction : `DESIGN.md`. Plan et décisions à confirmer (D1 à D17) : `.paul/phases/05-donner-envie/05-plan-m4.md`.
 

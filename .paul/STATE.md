@@ -11,13 +11,13 @@ about: "agenticOS_isybuy"
 See: .paul/PROJECT.md (updated 2026-10-13)
 
 **Core value:** Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
-**Current focus:** V1 — Phases 3 (M2 Lancer) et 4 (M3 Décider) livrées sur `main`, recettes d'Arnaud en attente ; Phase 5 (M4 Donner envie) livrée sur la branche `m4-donner-envie` (pull request #19, 962 tests, revue de design passée), en attente de la relecture d'Arnaud
+**Current focus:** V1 — Phases 3 (M2 Lancer) et 4 (M3 Décider) livrées sur `main`, recettes d'Arnaud en attente ; Phase 5 (M4 Donner envie) fusionnée dans `main` le 17 novembre après relecture d'Arnaud (pull request #19, commit `5286cc9`) ; prochaine phase : M5 Basculer
 
 ## Current Position
 
 Milestone: V1 (v1.0.0)
-Phase: 5 of 6 (M4 — Donner envie) — livrée sur la branche `m4-donner-envie`, non fusionnée (pull request #19, ADR-0016 « Proposée ») ; phase 4 (M3) livrée le 17 novembre (commits 5a36e2d, a7029f1, voir 04-SUMMARY)
-Plan: 03-05 livré le 17 novembre hors cérémonie PAUL (commit 44ef7b3, voir 03-05-SUMMARY) ; M3 : `.paul/phases/04-decider/04-plan-m3.md` et `04-SUMMARY.md` ; M4 : `.paul/phases/05-donner-envie/05-plan-m4.md` (sur la branche)
+Phase: 5 of 6 (M4 — Donner envie) — fusionnée dans `main` le 17 novembre (pull request #19, ADR-0016 « Acceptée ») ; issue #20 (recherche de `claude`, contrôle dans `/api/health`) livrée le même jour (`8a79122`) ; phase 4 (M3) livrée le 17 novembre (commits 5a36e2d, a7029f1, voir 04-SUMMARY)
+Plan: 03-05 livré le 17 novembre hors cérémonie PAUL (commit 44ef7b3, voir 03-05-SUMMARY) ; M3 : `.paul/phases/04-decider/04-plan-m3.md` et `04-SUMMARY.md` ; M4 : `.paul/phases/05-donner-envie/05-plan-m4.md`
 Status: session autonome du 17 novembre (carte blanche d'Arnaud, sans PLAN/AUDIT formels ; revue indépendante par sous-agent avant chaque commit)
 Last activity: 2026-11-17 — 03-05 poussé, trois runs de fumée réels, M3 et M4 lancés ; état à jour dans `docs/sessions/2026-11-17-etat-des-lieux.md`
 
@@ -78,7 +78,7 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | 2026-11-17 : droits des trois skills validés par Arnaud en séance (liste dans l'issue #15), plus trois ajouts : cartographe du council, `product-impact` et `graphify query` pour product-spec, `curl` vers Atlassian pour specs-reader ; écriture dans AgentPO autorisée (commit et push) | 03-05 | `providers/specs-reader/actions.yaml`, `AgentPO/.agenticos/actions.yaml` |
 | 2026-11-17 : trois runs de fumée réels (0,46 $) : PANNE, INCONNU, PARTIEL ; trois correctifs non rejoués, budget consommé | 03-05 | Recette d'Arnaud : rejouer les trois actions |
 | 2026-11-17 : ADR-0015, propositions bornées par `proposable_tools` du manifeste, accord par numéro (`continue --allow`), décision portée par la suite ; `ask` l'emporte sur `--allowedTools` dans Claude Code | M3 | Les écritures Jira en `ask` chez AgentPO restent refusées tant qu'Arnaud ne les retire pas de `ask` |
-| 2026-11-17 : M4 sur la branche `m4-donner-envie` (worktree `C:\dev\agenticos-m4`), livré en PR non fusionnée ; direction « la loge du concierge » tirée par impeccable sans entretien, décisions D1 à D17 à confirmer | M4 | La fusion de M4 est le geste d'Arnaud |
+| 2026-11-17 : M4 sur la branche `m4-donner-envie` (worktree `C:\dev\agenticos-m4`), livré en pull request #19 ; direction « la loge du concierge » tirée par impeccable sans entretien ; relue et fusionnée par décision d'Arnaud le 17 novembre | M4 | M4 est sur `main` |
 
 ### Deferred Issues
 
