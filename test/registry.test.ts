@@ -204,6 +204,19 @@ describe('legacy_journal', () => {
     assert.deepEqual(registry.actions.map((action) => action.id), ['audit']);
   });
 
+  it('steps : liste de mots en minuscules lue ; mot invalide ou non-liste en erreur', () => {
+    const ok = loadRegistry(manifest([...BLOCK, '  steps: [calcul, extraction]']));
+    assert.deepEqual(ok.errors, []);
+    assert.deepEqual(ok.legacyJournals[0].steps, ['calcul', 'extraction']);
+
+    const bad = loadRegistry(manifest([...BLOCK, '  steps: [calcul, OK]']));
+    errorFor(bad.errors, 'legacy_journal.steps', 'minuscules');
+    assert.deepEqual(bad.legacyJournals, []);
+
+    const scalar = loadRegistry(manifest([...BLOCK, '  steps: calcul']));
+    errorFor(scalar.errors, 'legacy_journal.steps', 'liste');
+  });
+
   it('champs requis absents et types invalides : erreurs', () => {
     const registry = loadRegistry(manifest(['legacy_journal:', '  actions: [a, b]']));
     errorFor(registry.errors, 'legacy_journal.file', 'requis');

@@ -76,7 +76,9 @@ export function fileSignature(file: string, stat: RegistryStat = defaultStat): F
     return code === 'ENOENT' || code === 'ENOTDIR' ? { state: 'absent' } : { state: 'error', code };
   }
 }
-const LEGACY_KEYS = new Set(['provider', 'file', 'format', 'actions', 'statuses']);
+const LEGACY_KEYS = new Set(['provider', 'file', 'format', 'actions', 'statuses', 'steps']);
+/** Mot d'étape du journal hérité : un seul mot, minuscules (les états bruts sont en majuscules). */
+const LEGACY_STEP = /^[a-z][a-z0-9-]*$/;
 const COMMON_KEYS = [
   'id', 'label', 'runner', 'cwd', 'params', 'timeout',
   'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'state_of',
@@ -436,6 +438,20 @@ function readLegacyJournal(node: unknown, manifest: ManifestInfo, ctx: Context, 
     }
   });
 
+  let steps: string[] | undefined;
+  const stepsNode: unknown = node.get('steps', true);
+  if (stepsNode !== undefined && !(isScalar(stepsNode) && stepsNode.value === null)) {
+    if (!isSeq(stepsNode)) {
+      fail('steps', 'doit être une liste de mots', stepsNode);
+    } else {
+      steps = [];
+      for (const item of stepsNode.items) {
+        if (isScalar(item) && typeof item.value === 'string' && LEGACY_STEP.test(item.value)) steps.push(item.value);
+        else fail('steps', 'chaque étape est un mot en minuscules (lettres, chiffres, tirets)', item);
+      }
+    }
+  }
+
   if (errors.length > 0 || !file_ || !formatField) {
     // Les références d'actions d'un bloc rejeté ne sont pas à vérifier.
     ctx.legacyRefs = ctx.legacyRefs.filter((ref) => !(ref.at.file === file && Object.values(actions).includes(ref.id)));
@@ -448,6 +464,7 @@ function readLegacyJournal(node: unknown, manifest: ManifestInfo, ctx: Context, 
     format: formatField.value as LegacyJournal['format'],
     actions,
     statuses,
+    ...(steps !== undefined && { steps }),
     source: { file, line: keyLine },
   });
 }

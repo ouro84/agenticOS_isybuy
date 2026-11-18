@@ -199,6 +199,11 @@ export interface LegacyJournal {
   actions: Record<string, string>;
   /** État brut du journal → statut ADR-0005. */
   statuses: Record<string, string>;
+  /**
+   * Mots d'étape intermédiaire (`<routine> calcul …`, `<routine> extraction …`) : la ligne ne ferme pas le run
+   * ouvert par DEBUT, elle est ignorée. Absent = aucune étape.
+   */
+  steps?: string[];
   source: SourceLocation;
 }
 
