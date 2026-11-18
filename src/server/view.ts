@@ -359,6 +359,8 @@ export interface ActionSummary {
    * son chemin) ; null sinon.
    */
   skill: string | null;
+  /** Fiche d'agent du fournisseur sous laquelle tourne l'action (ADR-0021) ; null sinon. */
+  agent: string | null;
   /** Outils MCP que l'action peut proposer en fin de run (ADR-0015) ; vide hors action claude ou sans déclaration. */
   proposableTools: string[];
   params: { name: string; type: string; required: boolean; default?: string; pattern?: string }[];
@@ -424,6 +426,7 @@ export function actionSummary(action: Action, index: readonly IndexedRun[], regi
     schedule: action.schedule ?? null,
     stateOf: action.stateOf ?? null,
     skill: skillName(action),
+    agent: action.runner === 'claude' ? action.agent ?? null : null,
     proposableTools: action.runner === 'claude' ? [...(action.proposableTools ?? [])] : [],
     params: action.params.map(paramSummary),
     stateRun,

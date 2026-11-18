@@ -146,7 +146,7 @@ describe('buildContinuation', () => {
   });
   it('arguments dans l’ordre fixe, sans option de permission', () => {
     const args = claudeArgs(buildContinuation(parentMeta(), 'x', claudeAction()));
-    assert.deepEqual(args, ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'haiku', '--resume', SID, '--fork-session', '--allowedTools', 'Read', 'Grep']);
+    assert.deepEqual(args, ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'haiku', '--strict-mcp-config', '--resume', SID, '--fork-session', '--allowedTools', 'Read', 'Grep']);
     assert.ok(!args.some((arg) => /permission|dangerously/.test(arg)));
   });
   it('claudeArgs refuse un resume hors motif', () => {
@@ -314,7 +314,7 @@ describe('agenticos continue (CLI)', () => {
     assert.equal(suite.costUsd, 0.2);
     assert.deepEqual(suite.params, parent.params);
     const args = JSON.parse(readFileSync(path.join(cliScratch, 'args.json'), 'utf8')) as string[];
-    assert.deepEqual(args, ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'test-model', '--resume', PARENT_SID, '--fork-session', '--allowedTools', 'Read', 'Grep']);
+    assert.deepEqual(args, ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'test-model', '--strict-mcp-config', '--resume', PARENT_SID, '--fork-session', '--allowedTools', 'Read', 'Grep']);
     assert.ok(!args.some((arg) => /permission|dangerously/i.test(arg)));
     const preamble = readFileSync(path.join(root, 'prompts', '_statut.md'), 'utf8').trimEnd();
     assert.equal(readFileSync(path.join(cliScratch, 'stdin.txt'), 'utf8'), `${preamble}\n\nOutils proposables : aucun\n\n${prompt}`);

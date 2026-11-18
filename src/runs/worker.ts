@@ -459,6 +459,10 @@ export function claudeOutcome(run: Pick<ClaudeRun, 'exitCode' | 'timedOut' | 'st
   if (run.timedOut) return timeoutOutcome(timeoutMs, run.unresponsive);
   const { result } = run;
   if (!result) return lateStop({ status: 'ECHEC', cause: stderrCause(run.exitCode, run.stderrTail ?? []) }, stop);
+  // Limite d'usage (relevé d'AgentPO, Routine-Lib.ps1) : message court sans ligne STATUT. ECHEC dont la cause dit
+  // quand relancer ; aucune reprise programmée (#23, décision d'Arnaud du 18 novembre 2026).
+  const quota = quotaCause(typeof result.result === 'string' ? result.result : '');
+  if (quota !== null) return lateStop({ status: 'ECHEC', cause: quota }, stop);
   if (result.is_error || (result.subtype && result.subtype !== 'success')) {
     // Reprise impossible (relevé du 9 novembre 2026) : result `error_during_execution`, `errors` porte le motif.
     const errors = Array.isArray(result.errors) ? result.errors.filter((item): item is string => typeof item === 'string') : [];
@@ -467,6 +471,28 @@ export function claudeOutcome(run: Pick<ClaudeRun, 'exitCode' | 'timedOut' | 'st
   }
   const declared = parseStatusLine((result.result ?? '').split(/\r?\n/), 1);
   return lateStop(declared ?? { status: 'INCONNU', cause: 'ligne STATUT absente en tête du message final' }, stop);
+}
+
+/** Texte de la limite d'usage de claude : « You've hit your limit · resets 3pm (Europe/Paris) », « usage limit reached|<epoch> ». */
+const QUOTA = /(hit|reached) your .{0,40}limit|usage limit/i;
+const QUOTA_RESET = /resets?\s+[^\n.·|]{1,60}/i;
+const QUOTA_EPOCH = /\|(\d{10})\b/;
+
+/**
+ * Cause d'un run tombé sur la limite d'usage, ou null. Un rapport normal peut citer la phrase : seuls les messages
+ * courts (3 000 caractères au plus) sans ligne STATUT comptent, comme dans l'ancien lanceur d'AgentPO.
+ */
+export function quotaCause(text: string, now = new Date()): string | null {
+  if (text.length === 0 || text.length > 3000 || /^\W*STATUT\s*:/m.test(text) || !QUOTA.test(text)) return null;
+  const epoch = QUOTA_EPOCH.exec(text);
+  if (epoch) {
+    const at = new Date(Number(epoch[1]) * 1000);
+    const sameDay = at.toDateString() === now.toDateString();
+    const time = at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    return `quota Claude atteint, remise à zéro ${sameDay ? `à ${time}` : `le ${at.toLocaleDateString('fr-FR')} à ${time}`} : relancer ensuite`;
+  }
+  const reset = QUOTA_RESET.exec(text);
+  return `quota Claude atteint${reset ? `, ${reset[0].trim().replace(CONTROL_CHARS, ' ')}` : ''} : relancer après la remise à zéro`;
 }
 
 /** Motif d'une reprise impossible : session absente de ce PC (expirée, supprimée). */

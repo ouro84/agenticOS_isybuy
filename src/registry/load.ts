@@ -11,6 +11,7 @@ import { isProposableToolName } from '../runs/proposals.ts';
 import { TECHNICAL_STATES, VERDICTS } from '../runs/status.ts';
 import { DEFAULT_TIMEOUT_MS, parseDuration } from './duration.ts';
 import {
+  AGENT_PATTERN,
   CLI_FLAG_NAMES,
   DEVICE_PATH_PATTERN,
   ID_PATTERN,
@@ -84,7 +85,7 @@ const COMMON_KEYS = [
   'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'state_of',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
-  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'setting_sources'],
+  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'setting_sources', 'agent'],
   script: ['command', 'args'],
   'cloud-trigger': ['trigger_id'],
 };
@@ -693,7 +694,30 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
       else if (new Set(sourcesList).size !== sourcesList.length) fail('setting_sources', 'source en double', sourcesNode);
       else settingSources = sourcesList as SettingSource[];
     }
+    // Fiche d'agent (ADR-0021) : nom au motif, fiche présente dans le cwd de l'action et nommée pareil dans son en-tête.
+    let agent: string | undefined;
+    const agentText = text('agent', false);
+    if (agentText !== undefined) {
+      const agentFile = path.join(cwd, '.claude', 'agents', `${agentText}.md`);
+      if (!AGENT_PATTERN.test(agentText)) {
+        fail('agent', `nom « ${agentText.slice(0, 64)} » invalide : minuscules, chiffres et tirets`, node('agent'));
+      } else {
+        let content: string | undefined;
+        try {
+          content = ctx.read(agentFile);
+        } catch {
+          fail('agent', `fiche introuvable : ${agentFile}`, node('agent'));
+        }
+        if (content !== undefined) {
+          const header = /^﻿?---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1] ?? '';
+          const name = /^name:\s*['"]?([^'"\r\n]+?)['"]?\s*$/m.exec(header)?.[1];
+          if (name !== agentText) fail('agent', `la fiche ${agentFile} se nomme « ${(name ?? '').slice(0, 64)} », pas « ${agentText} »`, node('agent'));
+          else agent = agentText;
+        }
+      }
+    }
     const extras = {
+      ...(agent !== undefined && { agent }),
       ...(skillArgs !== undefined && { skillArgs }),
       ...(addDirs.length > 0 && { addDirs }),
       ...(proposableTools.length > 0 && { proposableTools }),

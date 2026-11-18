@@ -383,6 +383,29 @@ describe('mode skill, add_dirs et pattern (03-05)', () => {
   };
   const claude = (id: string, ...rest: string[]) => [`  - id: ${id}`, `    label: ${id}`, '    runner: claude', ...rest.map((line) => `    ${line}`)];
 
+  it('agent (ADR-0021) : fiche du cwd chargée ; nom invalide, fiche absente ou nommée autrement → erreur avec ligne', () => {
+    const fiche = (name: string) => `---\nname: ${name}\ntools: Read, Skill\nmodel: sonnet\n---\nCorps`;
+    const { registry } = load([
+      'actions:',
+      ...claude('ok', 'skill: product-release', 'agent: product-agent-delivery', 'mcp: claudeai'),
+      ...claude('majuscule', 'prompt: x', 'agent: Product'),
+      ...claude('absente', 'prompt: x', 'agent: product-agent-inconnu'),
+      ...claude('autre-nom', 'prompt: x', 'agent: product-agent-alias'),
+    ], {
+      '.claude/agents/product-agent-delivery.md': fiche('product-agent-delivery'),
+      '.claude/agents/product-agent-alias.md': fiche('product-agent-strategie'),
+    });
+    assert.deepEqual(registry.warnings, []);
+    const ok = registry.actions.find((action) => action.id === 'ok');
+    assert.ok(ok?.runner === 'claude');
+    assert.equal(ok.agent, 'product-agent-delivery');
+    assert.equal(ok.mcp, 'claudeai');
+    assert.equal(errorFor(registry.errors, 'agent', 'invalide').line, 12);
+    errorFor(registry.errors, 'agent', 'introuvable');
+    errorFor(registry.errors, 'agent', 'product-agent-strategie');
+    assert.deepEqual(registry.actions.map((action) => action.id), ['ok']);
+  });
+
   it('skill, skill_file, skill_args, add_dirs et pattern valides : champs chargés, chemins résolus', () => {
     const { registry, dir } = load([
       'actions:',

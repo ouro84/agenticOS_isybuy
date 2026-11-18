@@ -356,6 +356,11 @@ export function ActionFormView({ id }: { id: string }) {
                   Skill : <span className="mono">{action.skill}</span>
                 </span>
               ) : null}
+              {action.agent ? (
+                <span className="chip chip--skill" title="Fiche d'agent du fournisseur : elle plafonne les outils et fixe le modèle">
+                  Agent : <span className="mono">{action.agent}</span>
+                </span>
+              ) : null}
             </div>
             <h1 className="hero__title" id={titleId} ref={screenTitleRef} tabIndex={-1}>
               {action.label}

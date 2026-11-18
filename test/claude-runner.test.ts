@@ -50,11 +50,26 @@ describe('claudeArgs', () => {
     prompt: 'x', source: { file: 'f', line: 1 },
   };
   it('ne passe que le format, le modèle et les outils déclarés', () => {
-    assert.deepEqual(claudeArgs(base), ['-p', '--output-format', 'stream-json', '--verbose']);
+    assert.deepEqual(claudeArgs(base), ['-p', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config']);
     assert.deepEqual(
       claudeArgs({ ...base, allowedTools: ['Read', 'Grep'], model: 'opus' }),
-      ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'opus', '--allowedTools', 'Read', 'Grep'],
+      ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'opus', '--strict-mcp-config', '--allowedTools', 'Read', 'Grep'],
     );
+  });
+
+  it('agent (ADR-0021) : --agent après l’isolement, Agent et Task interdits sauf déclarés ; nom en forme d’option refusé', () => {
+    assert.deepEqual(
+      claudeArgs({ ...base, agent: 'product-agent-delivery', allowedTools: ['Read'] }),
+      ['-p', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--agent', 'product-agent-delivery',
+        '--disallowedTools', 'Agent', 'Task', '--allowedTools', 'Read'],
+    );
+    assert.deepEqual(
+      claudeArgs({ ...base, agent: 'product-agent-refinement', mcp: 'claudeai', allowedTools: ['Task'] }),
+      ['-p', '--output-format', 'stream-json', '--verbose', '--agent', 'product-agent-refinement', '--allowedTools', 'Task'],
+    );
+    for (const agent of ['--dangerously-skip-permissions', '-p', 'Majuscule', '', 'a b', 42]) {
+      assert.throws(() => claudeArgs({ ...base, agent } as unknown as ClaudeAction), LaunchError, String(agent));
+    }
   });
 
   it('instantané trafiqué (allowedTools ou model en forme d’option, de type faux, à contrôle) → LaunchError, claude jamais lancé', () => {
@@ -130,7 +145,7 @@ describe('agenticos run (runner claude)', () => {
   it('AC-3 : arguments exacts, aucun contournement des permissions', () => {
     run(['agent', '--registry', registry, '--ticket', 'X']);
     const args = JSON.parse(readFileSync(path.join(scratch, 'args.json'), 'utf8')) as string[];
-    assert.deepEqual(args, ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'test-model', '--allowedTools', 'Read', 'Grep']);
+    assert.deepEqual(args, ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'test-model', '--strict-mcp-config', '--allowedTools', 'Read', 'Grep']);
     for (const forbidden of ['bypassPermissions', '--dangerously-skip-permissions', '--permission-mode']) {
       assert.ok(!args.includes(forbidden));
     }

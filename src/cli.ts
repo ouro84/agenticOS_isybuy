@@ -9,6 +9,7 @@ import { loadRegistry } from './registry/load.ts';
 import type { ClaudeAction, RegistryIssue } from './registry/schema.ts';
 import { AUTHORIZE_PREFIX, decodeNote, MAX_NOTE_BYTES, parseAllow, prepareAuthorization } from './runs/authorize.ts';
 import { buildContinuation, checkContinuable, claudeConfigDir, decodePrompt, MAX_CONTINUE_PROMPT_BYTES } from './runs/continue.ts';
+import { exportMarks, parseMarkFilter } from './runs/export.ts';
 import { launchRun } from './runs/launch.ts';
 import { resolveParams } from './runs/params.ts';
 import type { ParamValues } from './runs/params.ts';
@@ -55,6 +56,10 @@ Commandes :
   stop <id>   Demande l'arrêt d'un run (en cours ou en file) ; son worker tue le
               process et écrit ARRETE. Codes : 0 demande écrite ou déjà faite,
               1 run déjà terminé, 2 id invalide ou run introuvable
+  marks       Exporte en JSON, une ligne par run, ce qui en a été fait : lu, refusé,
+              autorisé, rejoué, continué (taux d'acceptation du fournisseur)
+              --since <AAAA-MM-JJ> runs créés à partir de ce jour (heure locale)
+              --provider <nom>     un seul fournisseur
   serve       Sert le dashboard sur http://127.0.0.1:4680 (local seulement)
               --port <N>           autre port ; 0 pour un port libre
               --registry <fichier> autre registre
@@ -288,6 +293,14 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
   });
 }
 
+function commandMarks(args: string[]): number {
+  const { values } = parseArgs({ args, options: { since: { type: 'string' }, provider: { type: 'string' } } });
+  const filter = parseMarkFilter(values.since, values.provider);
+  if ('error' in filter) throw new UsageError(filter.error);
+  console.log(JSON.stringify(exportMarks(filter), null, 2));
+  return 0;
+}
+
 function commandShow(args: string[]): number {
   const [id] = args;
   if (!id) throw new UsageError('id manquant : agenticos show <id>');
@@ -381,6 +394,8 @@ async function main(argv: string[]): Promise<number> {
         return commandShow(rest);
       case 'stop':
         return commandStop(rest);
+      case 'marks':
+        return commandMarks(rest);
       case 'serve':
         return await commandServe(rest);
       case '__worker':

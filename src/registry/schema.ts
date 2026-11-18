@@ -85,11 +85,25 @@ export interface ClaudeAction extends ActionBase {
    * Interdite avec `skill` (la commande `/skill` doit rester seule en tête du message).
    */
   prepare?: PrepareStep;
-  /** `none` : `--strict-mcp-config`, aucun serveur MCP (ADR-0019). Liste fermée : MCP_MODES. */
+  /**
+   * Serveurs MCP (ADR-0020). Absent ou `none` : `--strict-mcp-config` et connecteurs claude.ai coupés, aucun serveur.
+   * `claudeai` : les connecteurs claude.ai et les serveurs des réglages, chargés comme dans une session ; les
+   * `allowedTools` nomment les outils de lecture un par un. Liste fermée : MCP_MODES.
+   */
   mcp?: McpMode;
   /** Sources de réglages chargées par claude (`--setting-sources`), dans l'ordre déclaré. Liste fermée : SETTING_SOURCES. */
   settingSources?: SettingSource[];
+  /**
+   * Fiche d'agent du fournisseur (ADR-0021) : `--agent <nom>`, nom d'une fiche de `<cwd>/.claude/agents/`. La fiche
+   * plafonne les outils et fixe le modèle, sauf `model` déclaré. Motif : AGENT_PATTERN.
+   */
+  agent?: string;
 }
+
+/** Nom d'une fiche d'agent : minuscules, chiffres, tirets ; jamais de `-` en tête (ce serait une option de claude). */
+export const AGENT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** Outils qui lancent un sous-agent : un sous-agent ne garde pas le plafond de la fiche (ADR-0021). */
+export const SUBAGENT_TOOLS = ['Agent', 'Task'] as const;
 
 /**
  * Étape de préparation d'une action claude (ADR-0019). Registre et instantané ont la même forme : chemins résolus,
@@ -142,7 +156,7 @@ export function prepareExpectProblem(name: unknown): string | null {
   return null;
 }
 
-export const MCP_MODES = ['none'] as const;
+export const MCP_MODES = ['none', 'claudeai'] as const;
 export type McpMode = (typeof MCP_MODES)[number];
 export const SETTING_SOURCES = ['user', 'project', 'local'] as const;
 export type SettingSource = (typeof SETTING_SOURCES)[number];

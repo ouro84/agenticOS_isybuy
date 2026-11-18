@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { isSkillMode, MCP_MODES, SESSION_ID_PATTERN, SETTING_SOURCES } from '../registry/schema.ts';
+import { AGENT_PATTERN, isSkillMode, MCP_MODES, SESSION_ID_PATTERN, SETTING_SOURCES, SUBAGENT_TOOLS } from '../registry/schema.ts';
 import type { ClaudeSnapshot } from '../registry/schema.ts';
 import { addDirProblem } from '../runs/params.ts';
 import { isProposableToolName } from '../runs/proposals.ts';
@@ -129,7 +129,7 @@ export function claudeCommand(env: NodeJS.ProcessEnv = process.env, exists: (fil
  * Arguments de claude : rien d'autre que le format, le modèle, l'isolement (ADR-0019), la reprise d'une suite, le
  * prompt système du mode skill, les dossiers en plus et les outils déclarés de l'action. Ordre fixe : `-p
  * --output-format stream-json --verbose [--model m] [--strict-mcp-config] [--setting-sources s1,s2]
- * [--resume <sid> --fork-session] [--append-system-prompt-file f] [--add-dir d1 d2 …] [--allowedTools …]`. Jamais d'option de permission (ADR-0006, ADR-0012). `systemPromptFile` : fichier du prompt
+ * [--agent a [--disallowedTools Agent Task]] [--resume <sid> --fork-session] [--append-system-prompt-file f] [--add-dir d1 d2 …] [--allowedTools …]`. Jamais d'option de permission (ADR-0006, ADR-0012). `systemPromptFile` : fichier du prompt
  * système ajouté, requis pour un skill nommé et ignoré sinon (`skill_file` et mode classique).
  */
 export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string): string[] {
@@ -141,12 +141,13 @@ export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string): s
     if (typeof model !== 'string' || !MODEL_PATTERN.test(model)) throw new LaunchError(`modèle invalide : ${JSON.stringify(String(model).slice(0, 80))}`);
     args.push('--model', model);
   }
-  // Isolement (ADR-0019) : valeurs d'une liste fermée, revérifiées ici pour la même raison que le modèle.
+  // Isolement (ADR-0019, ADR-0020) : valeurs d'une liste fermée, revérifiées ici pour la même raison que le modèle.
+  // Sans `mcp: claudeai`, aucun serveur MCP : c'est le défaut, y compris pour un instantané antérieur à ADR-0020.
   const mcp: unknown = action.mcp;
-  if (mcp !== undefined) {
-    if (typeof mcp !== 'string' || !(MCP_MODES as readonly string[]).includes(mcp)) throw new LaunchError(`mode mcp invalide : ${JSON.stringify(String(mcp).slice(0, 40))}`);
-    args.push('--strict-mcp-config');
+  if (mcp !== undefined && (typeof mcp !== 'string' || !(MCP_MODES as readonly string[]).includes(mcp))) {
+    throw new LaunchError(`mode mcp invalide : ${JSON.stringify(String(mcp).slice(0, 40))}`);
   }
+  if (mcp !== 'claudeai') args.push('--strict-mcp-config');
   const sources: unknown = action.settingSources;
   if (sources !== undefined) {
     if (!Array.isArray(sources) || sources.length === 0 || new Set(sources).size !== sources.length
@@ -154,6 +155,15 @@ export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string): s
       throw new LaunchError(`setting_sources invalide : ${JSON.stringify(sources).slice(0, 80)}`);
     }
     args.push('--setting-sources', sources.join(','));
+  }
+  // Fiche d'agent (ADR-0021), revalidée par sa forme : un nom en `-…` deviendrait une option. Sans Agent ni Task dans
+  // les outils déclarés, ils sont interdits : un sous-agent ne garde pas le plafond d'outils de la fiche.
+  const agent: unknown = action.agent;
+  if (agent !== undefined) {
+    if (typeof agent !== 'string' || !AGENT_PATTERN.test(agent)) throw new LaunchError(`agent invalide : ${JSON.stringify(String(agent).slice(0, 80))}`);
+    args.push('--agent', agent);
+    const declared = Array.isArray(action.allowedTools) ? action.allowedTools : [];
+    if (!SUBAGENT_TOOLS.some((tool) => declared.includes(tool))) args.push('--disallowedTools', ...SUBAGENT_TOOLS);
   }
   if (action.resume !== undefined) {
     // L'instantané est relu d'un meta.json synchronisé : un `resume` en `--…` deviendrait une option de claude.
@@ -289,8 +299,9 @@ export async function runClaude(
   },
 ): Promise<ClaudeRun> {
   const env = { ...process.env, ...options.env };
-  // Aucun serveur MCP : ni ceux des fichiers de configuration (--strict-mcp-config), ni les connecteurs claude.ai.
-  if (action.mcp === 'none') env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false';
+  // Aucun serveur MCP sauf `mcp: claudeai` (ADR-0020) : ni ceux des fichiers de configuration (--strict-mcp-config),
+  // ni les connecteurs claude.ai.
+  if (action.mcp !== 'claudeai') env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false';
   const preamble = preamblePath(env);
   if (!existsSync(preamble)) throw new LaunchError(`préambule introuvable : ${preamble}`);
   if (action.prompt === undefined) throw new LaunchError('consigne absente de l’instantané du run');

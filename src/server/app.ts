@@ -21,6 +21,7 @@ import type { ClaudeLookup } from '../runners/claude.ts';
 import type { Registry } from '../registry/schema.ts';
 import type { LiveSnapshot } from '../registry/live.ts';
 import { checkContinuable, claudeConfigDir, MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
+import { exportMarks, parseMarkFilter } from '../runs/export.ts';
 import { resolveParams } from '../runs/params.ts';
 import type { ParamValues } from '../runs/params.ts';
 import { FINGERPRINT_PATTERN, PROPOSALS_CHANGED } from '../runs/proposals.ts';
@@ -935,6 +936,13 @@ export function createApp(options: AppOptions): Hono {
       authorizable: continuable === null ? null : checkAuthorizable(meta, continuable, proposals, entry.decision ?? null, children),
     };
   };
+
+  // Export des marques (#23) : mêmes lignes que `agenticos marks`, relues sur disque à chaque appel.
+  app.get('/api/marks', (c) => {
+    const filter = parseMarkFilter(c.req.query('since'), c.req.query('provider'));
+    if ('error' in filter) return c.json({ error: filter.error.replace(/^--/, '') }, 400);
+    return c.json({ items: exportMarks(filter) });
+  });
 
   app.get('/api/inbox', (c) => c.json(buildInbox(merged(viewOf(c)).candidates.map(({ summary }) => summary))));
 
