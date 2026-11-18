@@ -131,8 +131,9 @@ describe('claudeArgs : isolement', () => {
       [...BASE_ARGS, '--model', 'opus', '--strict-mcp-config', '--setting-sources', 'project,local', '--resume', SID, '--fork-session',
         '--add-dir', prepDir, '--allowedTools', 'Read'],
     );
-    assert.deepEqual(claudeArgs(snapshot()), BASE_ARGS, 'sans les champs : aucun flag ajouté');
-    assert.deepEqual(claudeArgs(snapshot({ settingSources: ['user'] })), [...BASE_ARGS, '--setting-sources', 'user']);
+    assert.deepEqual(claudeArgs(snapshot()), [...BASE_ARGS, '--strict-mcp-config'], 'sans les champs : seul l’isolement par défaut (ADR-0020)');
+    assert.deepEqual(claudeArgs(snapshot({ mcp: 'claudeai' })), BASE_ARGS, 'mcp: claudeai : aucun flag d’isolement');
+    assert.deepEqual(claudeArgs(snapshot({ settingSources: ['user'] })), [...BASE_ARGS, '--strict-mcp-config', '--setting-sources', 'user']);
   });
 
   it('valeurs relues d’un meta.json trafiqué → LaunchError, jamais un flag de plus', () => {
@@ -378,7 +379,7 @@ describe('agenticos run / continue avec préparation (CLI, faux claude)', () => 
     assert.equal(meta.status, 'OK');
     assert.equal(meta.prepare?.exitCode, 2);
     assert.ok(claudeLaunched());
-    assert.deepEqual(args(), [...BASE_ARGS, '--add-dir', path.join(runsDir, result.id!, 'prepare')]);
+    assert.deepEqual(args(), [...BASE_ARGS, '--strict-mcp-config', '--add-dir', path.join(runsDir, result.id!, 'prepare')]);
   });
 
   it('échec : PANNE avec la cause en une ligne, claude non lancé, coût nul, sortie dans le CR', () => {
@@ -470,7 +471,7 @@ describe('agenticos run / continue avec préparation (CLI, faux claude)', () => 
     const text = stdin();
     assert.ok(text.includes(`${preamble}\n\nApplique le skill ci-dessous.`), text.slice(0, 400));
     assert.match(text, new RegExp(`Dossier préparé : ${dir.replace(/[\\.]/g, '\\$&')}\n\n---\n\nRappel : ta sortie finale`));
-    assert.deepEqual(args(), [...BASE_ARGS, '--add-dir', dir]);
+    assert.deepEqual(args(), [...BASE_ARGS, '--strict-mcp-config', '--add-dir', dir]);
   });
 
   it('suite : préparation non rejouée, dossier du parent lisible, isolement du registre', async () => {

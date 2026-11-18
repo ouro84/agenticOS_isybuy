@@ -88,7 +88,9 @@ Une action `claude` déclare exactement une source de consigne (ADR-0014) :
 
 Les droits d'une action tiennent en deux champs : `allowedTools` (règles d'outil) et `add_dirs` (dossiers lisibles en plus du `cwd`). Un paramètre `string` ou `text` peut porter un `pattern` que sa valeur doit respecter.
 
-Une action `claude` peut déclarer une étape de préparation (ADR-0019) : `prepare` lance un script du fournisseur avant claude, dans `runs/<id>/prepare/` (`command`, `args` avec le seul jeton `{{prepare_dir}}`, `preamble_file`, `expect`, `success_codes`, `timeout`). Une préparation en échec finit le run en `PANNE` sans lancer claude. `mcp: none` et `setting_sources` isolent claude (`--strict-mcp-config`, `--setting-sources`). C'est ce qui permet la bascule de R23.
+Une action `claude` peut déclarer une étape de préparation (ADR-0019) : `prepare` lance un script du fournisseur avant claude, dans `runs/<id>/prepare/` (`command`, `args` avec le seul jeton `{{prepare_dir}}`, `preamble_file`, `expect`, `success_codes`, `timeout`). Une préparation en échec finit le run en `PANNE` sans lancer claude. `setting_sources` isole claude des réglages (`--setting-sources`). C'est ce qui permet la bascule de R23.
+
+Un run part sans aucun serveur MCP ; `mcp: claudeai` ouvre les connecteurs claude.ai, et chaque outil de lecture se nomme dans `allowedTools` (ADR-0020). `agent` lance le run sous une fiche d'agent du fournisseur (`--agent`), qui plafonne ses outils et fixe son modèle ; sans `Agent` ni `Task` déclarés, les sous-agents sont interdits (ADR-0021).
 
 ### 6.2 Actions V1
 

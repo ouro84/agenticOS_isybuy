@@ -17,6 +17,8 @@ actions:
   - id: specs-reader-dossier
     label: Préparer le refinement d'un dossier de specs
     runner: claude
+    # Lit Jira par les connecteurs claude.ai : sans ce champ, aucun serveur MCP (ADR-0020).
+    mcp: claudeai
     skill: specs-reader:specs-reader
     skill_args: '"{{dossier}}"'
     add_dirs: ["{{dossier}}"]
@@ -66,6 +68,8 @@ actions:
   - id: specs-reader-ticket
     label: Préparer le refinement d'un ticket Jira
     runner: claude
+    # Lit Jira par les connecteurs claude.ai : sans ce champ, aucun serveur MCP (ADR-0020).
+    mcp: claudeai
     skill: specs-reader:specs-reader
     skill_args: "{{cle}}"
     params:

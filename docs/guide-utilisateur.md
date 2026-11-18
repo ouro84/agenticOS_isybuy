@@ -221,7 +221,11 @@ Une suite ne reprend que les dossiers en plus écrits en dur dans le manifeste. 
 
 Dans l'historique, le champ de recherche cherche dans le libellé, l'id d'action, la cause et le corps du CR, sans accents ni casse. Les filtres action, période et statut se combinent avec le texte, et tout est dans l'URL. Depuis n'importe quel écran, la palette (`Ctrl+K`) retrouve un CR par quelques lettres.
 
-Les routines historiques d'AgentPO apparaissent aussi, avec la puce « hérité » : AgenticOS lit leur journal `_execution.log` sur place, sans jamais le modifier.
+Les routines historiques d'AgentPO apparaissent aussi, avec la puce « hérité » : AgenticOS lit leur journal `_execution.log` sur place, sans jamais le modifier. Les lignes d'étape du lanceur (`calcul …`, `extraction …`, déclarées dans `legacy_journal.steps`) ne ferment pas un run ; `INTERROMPU` et `QUOTA` y comptent comme des échecs.
+
+Pour savoir ce qui a été fait des runs, par exemple pour un taux d'acceptation, `agenticos marks` sort en JSON une ligne par run : statut, coût, minutes gagnées déclarées, lu ou non, refusé ou autorisé, rejoué, continué. `--since 2026-11-01` et `--provider AgentPO` filtrent ; `GET /api/marks?since=…&provider=…` rend les mêmes lignes. Les entrées héritées n'y sont pas.
+
+Un run tombé sur la limite d'usage de Claude finit en échec, avec pour cause « quota Claude atteint » et l'heure de remise à zéro quand Claude la donne. Rien n'est reprogrammé : « Rejouer » après cette heure.
 
 ## Déclarer une action
 
@@ -274,9 +278,10 @@ Les autres champs :
 | `add_dirs` | aucun | Dossiers lisibles en plus du `cwd` : un chemin, ou `{{param}}` d'un paramètre `path` |
 | `proposable_tools` | aucun | Outils MCP que l'agent peut proposer (nom complet, 20 au plus) |
 | `outputs` | aucun | Globs des fichiers produits, sous le `cwd` |
-| `model` | celui de `~\.claude\settings.json` | Passé à `--model` |
+| `model` | celui de la fiche d'agent, sinon de `~\.claude\settings.json` | Passé à `--model` |
 | `prepare` | aucun | Script lancé avant claude (voir plus bas) |
-| `mcp` | tous les serveurs | `none` : aucun serveur MCP (`--strict-mcp-config`, connecteurs claude.ai coupés) |
+| `mcp` | aucun serveur | `claudeai` : connecteurs claude.ai (Notion, Datadog…) et serveurs des réglages ; chaque outil de lecture se nomme dans `allowedTools`. `none` équivaut au défaut (ADR-0020) |
+| `agent` | aucun | Fiche d'agent du fournisseur (`<cwd>/.claude/agents/<nom>.md`) : elle plafonne les outils et fixe le modèle. Sans `Agent` ni `Task` dans `allowedTools`, ces deux outils sont interdits (ADR-0021) |
 | `setting_sources` | toutes | Réglages lus par claude, parmi `user`, `project`, `local` (`--setting-sources`) |
 | `url`, `schedule`, `state_of` | aucun | Pour les cartes de déclencheur de la boîte |
 
@@ -350,12 +355,13 @@ Actions déclarées aujourd'hui :
 
 ## Ce qu'un run a le droit de faire
 
-Un run hérite du `.claude/settings.json` de son dossier de travail. Son action y ajoute ses `allowedTools` et ses `add_dirs` (ADR-0006, ADR-0014). Tout ce qu'une action peut faire en plus se lit donc dans son manifeste. AgenticOS ne passe aucune option de permission : `bypassPermissions` et `--dangerously-skip-permissions` n'existent pas dans le code.
+Un run hérite du `.claude/settings.json` de son dossier de travail. Son action y ajoute ses `allowedTools` et ses `add_dirs` (ADR-0006, ADR-0014). Sans `mcp: claudeai`, il n'a aucun serveur MCP (ADR-0020). Sous une fiche d'agent, il n'a que les outils de la fiche, et `allowedTools` ne peut pas en ajouter (ADR-0021). Tout ce qu'une action peut faire en plus se lit donc dans son manifeste et dans sa fiche. AgenticOS ne passe aucune option de permission : `bypassPermissions` et `--dangerously-skip-permissions` n'existent pas dans le code.
 
-Trois règles de Claude Code à connaître pour écrire un manifeste (vérifiées dans sa documentation et sur des runs réels) :
+Règles de Claude Code à connaître pour écrire un manifeste (vérifiées dans sa documentation et sur des runs réels) :
 
 - une écriture limitée à un dossier s'écrit `Edit(specs/**)`. `Write(specs/**)` est ignorée ;
-- sous Windows, l'agent passe par l'outil `Bash` ou par `PowerShell`, et une règle `Bash(...)` ne couvre pas `PowerShell`. Les règles de commande se déclarent en double ;
+- sous Windows, l'agent passe par l'outil `Bash` ou par `PowerShell`, et une règle `Bash(...)` ne couvre pas `PowerShell` ;
+- une règle de commande couvre une commande seule. Une commande composée (`$d = …; …`, `cd x && …`, `Set-Location …; …`) est découpée, et chaque morceau doit être couvert. Vu le 18 novembre 2026 : `cd "<cwd>" && powershell -NoProfile -File scripts/X.ps1 …` passe dans `Bash` avec la règle `Bash(powershell -NoProfile -File scripts/X.ps1 *)`, alors que l'outil `PowerShell` refuse toujours `powershell -File …` (« Command spawns a nested PowerShell process which cannot be validated »), quelle que soit la règle. La consigne de la skill doit donc donner la forme exacte de la commande, et le manifeste la même forme ;
 - une règle `ask` du `settings.json` passe avant tout accord, et un `ask` sans réponse est refusé en `claude -p`.
 
 Côté serveur : il n'écoute que sur 127.0.0.1, refuse tout autre en-tête `Host`, refuse les écritures venues d'une autre origine, et ne sort aucun chemin absolu par l'API des actions. Les secrets (en-têtes `Authorization`, clés `token`, `password`, `secret`, `api_key`, identifiants dans une URL) sont masqués dans les étapes en direct et dans la cause d'un run. Le transcript brut et le CR ne sont pas masqués.

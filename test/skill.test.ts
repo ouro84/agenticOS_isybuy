@@ -191,12 +191,12 @@ describe('claudeArgs : mode skill et dossiers en plus', () => {
 
   it('ordre fixe : modèle, reprise, prompt système, dossiers, outils ; aucune option de permission', () => {
     assert.deepEqual(claudeArgs(snapshot({ resume: SID }), sys), [
-      ...BASE_ARGS, '--model', 'opus', '--resume', SID, '--fork-session', '--append-system-prompt-file', sys,
+      ...BASE_ARGS, '--model', 'opus', '--strict-mcp-config', '--resume', SID, '--fork-session', '--append-system-prompt-file', sys,
       '--add-dir', docsDir, 'C:\\autre dossier', '--allowedTools', 'Read', 'Grep',
     ]);
-    assert.deepEqual(claudeArgs(snapshot({ addDirs: undefined, allowedTools: [], model: undefined }), sys), [...BASE_ARGS, '--append-system-prompt-file', sys]);
+    assert.deepEqual(claudeArgs(snapshot({ addDirs: undefined, allowedTools: [], model: undefined }), sys), [...BASE_ARGS, '--strict-mcp-config', '--append-system-prompt-file', sys]);
     // skill_file : tout sur stdin, jamais de prompt système, même si un fichier est fourni.
-    assert.deepEqual(claudeArgs(snapshot({ addDirs: [], skillFile: 'C:\\x\\SKILL.md', skill: undefined, allowedTools: [], model: undefined }), sys), [...BASE_ARGS]);
+    assert.deepEqual(claudeArgs(snapshot({ addDirs: [], skillFile: 'C:\\x\\SKILL.md', skill: undefined, allowedTools: [], model: undefined }), sys), [...BASE_ARGS, '--strict-mcp-config']);
     assert.equal(usesSystemPrompt({ skill: 'x' }), true);
     assert.equal(usesSystemPrompt({ skill: undefined }), false);
     assert.ok(!claudeArgs(snapshot({ resume: SID }), sys).some((arg) => /permission|dangerously/i.test(arg)));
@@ -204,7 +204,7 @@ describe('claudeArgs : mode skill et dossiers en plus', () => {
 
   it('hors mode skill : pas de prompt système même si un fichier est fourni ; --add-dir passé', () => {
     const classic = snapshot({ skill: undefined, skillArgs: undefined, prompt: 'x' });
-    assert.deepEqual(claudeArgs(classic, sys), [...BASE_ARGS, '--model', 'opus', '--add-dir', docsDir, 'C:\\autre dossier', '--allowedTools', 'Read', 'Grep']);
+    assert.deepEqual(claudeArgs(classic, sys), [...BASE_ARGS, '--model', 'opus', '--strict-mcp-config', '--add-dir', docsDir, 'C:\\autre dossier', '--allowedTools', 'Read', 'Grep']);
     assert.deepEqual(claudeArgs(classic), claudeArgs(classic, sys));
   });
 
@@ -245,7 +245,7 @@ describe('buildContinuation : suite d’un run en mode skill', () => {
     assert.equal(suite.resume, SID);
     const sys = path.join(scratch, 'system-prompt.md');
     assert.deepEqual(claudeArgs(suite, sys), [
-      ...BASE_ARGS, '--resume', SID, '--fork-session', '--append-system-prompt-file', sys, '--add-dir', docsDir, '--allowedTools', 'Read',
+      ...BASE_ARGS, '--strict-mcp-config', '--resume', SID, '--fork-session', '--append-system-prompt-file', sys, '--add-dir', docsDir, '--allowedTools', 'Read',
     ]);
   });
 
@@ -406,7 +406,7 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
     assert.equal(meta.status, 'OK');
     const systemPromptFile = path.join(runsDir, result.id!, 'system-prompt.md');
     assert.deepEqual(args(), [
-      ...BASE_ARGS, '--model', 'test-model', '--append-system-prompt-file', systemPromptFile,
+      ...BASE_ARGS, '--model', 'test-model', '--strict-mcp-config', '--append-system-prompt-file', systemPromptFile,
       '--add-dir', docsDir, extraDir, '--allowedTools', 'Read', 'Grep',
     ]);
     assert.ok(!args().some((arg) => /permission|dangerously/i.test(arg)));
@@ -423,13 +423,13 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
   it('skill sans argument ni dossier ; skill par fichier : tout sur stdin, aucun prompt système', () => {
     const bare = cliRun(['run', 'skill-nu']);
     assert.equal(bare.code, 0, bare.stderr);
-    assert.deepEqual(args(), [...BASE_ARGS, '--append-system-prompt-file', path.join(runsDir, bare.id!, 'system-prompt.md')]);
+    assert.deepEqual(args(), [...BASE_ARGS, '--strict-mcp-config', '--append-system-prompt-file', path.join(runsDir, bare.id!, 'system-prompt.md')]);
     assert.equal(stdin(), '/specs-reader:specs-reader');
 
     const byFile = cliRun(['run', 'skill-fichier', '--sujet', 'le ticket IDT-7']);
     assert.equal(byFile.code, 0, byFile.stderr);
     const snapshot = readMetaOf(byFile.id!).action as ClaudeSnapshot;
-    assert.deepEqual(args(), [...BASE_ARGS], 'ni --append-system-prompt-file ni option de permission');
+    assert.deepEqual(args(), [...BASE_ARGS, '--strict-mcp-config'], 'ni --append-system-prompt-file ni option de permission');
     assert.equal(existsSync(recorded('sysprompt.md')), false);
     assert.equal(existsSync(path.join(runsDir, byFile.id!, 'system-prompt.md')), false, 'aucun fichier de prompt système dans le dossier du run');
     // Ordre exact : préambule, outils proposables, consigne commune, consigne du run (SKILL.md), rappel final.
@@ -447,7 +447,7 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
     assert.equal(next.code, 0, next.stderr);
     const suite = await waitFinal(next.id!);
     assert.equal(suite.status, 'OK');
-    assert.deepEqual(args(), [...BASE_ARGS, '--resume', SID, '--fork-session']);
+    assert.deepEqual(args(), [...BASE_ARGS, '--strict-mcp-config', '--resume', SID, '--fork-session']);
     assert.equal(existsSync(path.join(runsDir, suite.id, 'system-prompt.md')), false);
     assert.equal(stdin(), `${statut}\n\n${AUCUN}\n\n${skillPreamble}\n\nOption B.\nEt oui pour le reste.\n\n${REMINDER}`);
     assert.equal((suite.action as ClaudeSnapshot).skillFile, path.join(skillDir, 'skills', 'revue', 'SKILL.md'));
@@ -464,7 +464,7 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
   it('non-régression du mode classique : préambule en tête de stdin, aucun prompt système, --add-dir passé', () => {
     const result = cliRun(['run', 'classique']);
     assert.equal(result.code, 0, result.stderr);
-    assert.deepEqual(args(), [...BASE_ARGS, '--add-dir', docsDir]);
+    assert.deepEqual(args(), [...BASE_ARGS, '--strict-mcp-config', '--add-dir', docsDir]);
     assert.equal(stdin(), `${statut}\n\n${AUCUN}\n\nBonjour.`);
     assert.equal(existsSync(recorded('sysprompt.md')), false);
     assert.equal(existsSync(path.join(runsDir, result.id!, 'system-prompt.md')), false);
@@ -518,7 +518,7 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
     assert.equal(suite.status, 'OK');
     assert.equal(suite.parentRunId, parent.id);
     assert.deepEqual(args(), [
-      ...BASE_ARGS, '--model', 'test-model', '--resume', SID, '--fork-session',
+      ...BASE_ARGS, '--model', 'test-model', '--strict-mcp-config', '--resume', SID, '--fork-session',
       '--append-system-prompt-file', path.join(runsDir, suite.id, 'system-prompt.md'),
       '--add-dir', docsDir, '--allowedTools', 'Read', 'Grep',
     ]);
@@ -542,7 +542,7 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
     const forgedSuite = await waitFinal(forgedNext.id!);
     assert.equal(forgedSuite.status, 'OK');
     assert.deepEqual(args(), [
-      ...BASE_ARGS, '--model', 'test-model', '--resume', SID, '--fork-session',
+      ...BASE_ARGS, '--model', 'test-model', '--strict-mcp-config', '--resume', SID, '--fork-session',
       '--append-system-prompt-file', path.join(runsDir, forgedSuite.id, 'system-prompt.md'),
       '--add-dir', docsDir, '--allowedTools', 'Read', 'Grep',
     ]);
@@ -570,7 +570,7 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
     assert.equal(next.code, 0, next.stderr);
     const suite = await waitFinal(next.id!);
     assert.equal(suite.status, 'OK');
-    assert.deepEqual(args(), [...BASE_ARGS, '--resume', SID, '--fork-session', '--add-dir', docsDir]);
+    assert.deepEqual(args(), [...BASE_ARGS, '--strict-mcp-config', '--resume', SID, '--fork-session', '--add-dir', docsDir]);
     assert.equal(stdin(), `${statut}\n\n${AUCUN}\n\nSuite.`);
     assert.equal((suite.action as ClaudeSnapshot).skill, undefined);
   });

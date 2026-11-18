@@ -1,6 +1,8 @@
 # Basculer les routines AgentPO vers `agenticos run`
 
-Procédure du jalon M5 (R23), écrite le 17 novembre 2026. Rien ici n'a été exécuté : chaque étape lance un run claude réel ou modifie une tâche planifiée, c'est donc ton geste. Une routine à la fois, dans l'ordre : `audit-hygiene`, `collecte-reporting`, `fin-de-sprint`.
+Procédure du jalon M5 (R23), écrite le 17 novembre 2026, revue le 18 après la journée carte blanche d'AgentPO (#23). Rien ici n'a été exécuté : chaque étape lance un run claude réel ou modifie une tâche planifiée, c'est donc ton geste. Une routine à la fois, dans l'ordre : `audit-hygiene`, `collecte-reporting`, `fin-de-sprint`, `veille`.
+
+Ce qui a changé le 18 novembre : `collecte-reporting` et `fin-de-sprint` calculent leurs chiffres par script entre l'extraction et claude (`routine_faits.py`, fichier `_faits.json`), et `veille` est devenue une quatrième routine planifiée. `audit-hygiene` passe tel quel.
 
 ## Pourquoi maintenant
 
@@ -33,7 +35,21 @@ Dans `AgentPO/.agenticos/actions.yaml`, remplacer l'action de la routine. Pour `
     outputs: []
 ```
 
-Même bloc pour `collecte-reporting` et `fin-de-sprint`, en changeant l'identifiant, le libellé, la consigne et le premier argument.
+`mcp: none` est désormais le défaut (ADR-0020) ; le garder écrit ne coûte rien. Pas d'`agent` sur une routine : c'est une consigne, pas une skill du périmètre d'une fiche (ADR-0021).
+
+### `collecte-reporting` et `fin-de-sprint` : l'étape de calcul
+
+`prepare` ne lance qu'une commande, `.ps1` ou `.exe`, sans jeton de date (ADR-0019). L'enchaînement extraction puis calcul vit donc côté AgentPO, dans un script enveloppe (décision d'Arnaud du 18 novembre 2026). Il fait, dans l'ordre :
+
+1. `Get-JiraExtract.ps1 -Profil <profil> -Sortie <dossier>`, et garde son code de sortie ;
+2. si ce code vaut 0 ou 2 : `python -I scripts/routine_faits.py --profil <profil> --date <aujourd'hui> --dossier <dossier>`, la date calculée par le script, sortie validée comme JSON et écrite dans `<dossier>\_faits.json`. Un calcul en échec écrit le `_faits.json` d'échec d'`Invoke-Routine.ps1` (`etat: ECHEC`, « aucun chiffre calculé ») sans changer le code ;
+3. sort avec le code de l'extraction.
+
+Le manifeste pointe `command` vers ce script, `args: [<profil>, "{{prepare_dir}}"]`, et le `timeout` de `prepare` compte le calcul (le lanceur lui donnait 60 s). Les deux consignes lisent `_faits.json` dans le dossier préparé, au lieu du chemin que le lanceur ajoutait à la fin de la consigne ; `_extraction.md` dit « Dossier préparé » comme la ligne d'AgenticOS. Le premier run doit prouver que `Read` passe sur le dossier préparé sans règle : lire « Permissions refusées ».
+
+### `veille`
+
+Pas d'extraction, donc pas de `prepare`. L'action existe déjà dans le manifeste, avec la liste fermée de `veille.outils` en `allowedTools`. Seule la tâche planifiée change (étape 3).
 
 Points à vérifier dans AgentPO avant de lancer :
 
@@ -83,8 +99,12 @@ Vérifier le lendemain du premier passage : la carte de l'action montre le proch
 | Code de sortie de la tâche | 0 OK, 2 hors OK | 0 OK, 1 technique, 3 verdict hors OK |
 | Mise à jour automatique de claude | coupée (`DISABLE_AUTOUPDATER=1`) | non coupée |
 | Console | `powershell.exe` nu, tué avec Windows Terminal | `conhost.exe --headless` |
+| Calcul des chiffres | `Invoke-Calcul`, chemin de `_faits.json` ajouté à la consigne | script enveloppe dans `prepare`, `_faits.json` dans le dossier préparé |
+| Limite d'usage | reconnue, une reprise programmée à la remise à zéro | reconnue, `ECHEC` avec l'heure de remise à zéro, pas de reprise : « Rejouer » (décision du 18 novembre 2026) |
+| Processus disparu | ligne `INTERROMPU` au lancement suivant | le run passe en `ECHEC` à la relecture (worker mort) |
+| Toast | à chaque passage, `OK` compris | hors `OK` seulement (ADR-0017) |
 
-## Quand les trois routines sont basculées
+## Quand les quatre routines sont basculées
 
 - Retirer `Invoke-Routine.ps1` d'AgentPO et le champ `legacy_journal` du registre.
 - `rafraichissement-graphe` lance `Update-Graph.ps1` sans claude : même bascule, action `run rafraichissement-graphe`, sans l'étape 1.

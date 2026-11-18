@@ -503,7 +503,7 @@ describe('agenticos continue --allow (CLI)', () => {
     assert.deepEqual({ ...suite.authorization, at: 'x' }, { allowed: [1], refused: [2], tools: [T1], at: 'x' });
     assert.deepEqual((suite.action as ClaudeSnapshot).proposableTools, []);
     assert.deepEqual(suite.action.allowedTools, ['Read', 'Grep', T1]);
-    assert.deepEqual(args(), ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'test-model', '--resume', SID, '--fork-session', '--allowedTools', 'Read', 'Grep', T1]);
+    assert.deepEqual(args(), ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'test-model', '--strict-mcp-config', '--resume', SID, '--fork-session', '--allowedTools', 'Read', 'Grep', T1]);
     const fence = /\n<<<([0-9a-f]{16})\n/.exec(stdin())?.[1];
     assert.ok(fence, 'délimiteur de citation tiré au hasard');
     const expected = [
