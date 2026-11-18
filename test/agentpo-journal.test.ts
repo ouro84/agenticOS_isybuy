@@ -240,6 +240,50 @@ describe('parseJournal sur lignes synthétiques', () => {
     assert.equal(byId(entries, 'legacy:2026-10-15T10:06:00|hygiene|OK').startedAt, local('2026-10-15T10:00:00'));
   });
 
+  it('ligne d\'étape (socle du 18 novembre 2026) : ignorée, le run se ferme sur sa vraie fin', () => {
+    const withSteps = { ...config, steps: ['calcul', 'extraction'] };
+    const text = [
+      '2026-11-18T13:26:13 sprint DEBUT C:\\x\\routines\\sprint-2026-11-18-1326.md',
+      '2026-11-18T13:26:42 sprint calcul faits OK 0s C:\\x\\routines\\extraits\\sprint-2026-11-18-1326\\_faits.json',
+      '2026-11-18T13:28:07 sprint OK 114s C:\\x\\routines\\sprint-2026-11-18-1326.md',
+      '2026-11-18T14:00:00 reporting DEBUT C:\\x\\routines\\reporting-2026-11-18-1400.md',
+      '2026-11-18T14:00:05 reporting extraction reutilisee C:\\x\\routines\\extraits\\reporting-2026-11-18-1245',
+      '2026-11-18T14:00:09 reporting calcul faits ECHEC : python introuvable',
+      '2026-11-18T14:02:00 reporting OK 115s C:\\x\\routines\\reporting-2026-11-18-1400.md',
+      '',
+    ].join('\n');
+    const { entries, skipped } = parseJournal(text, withSteps, NOW);
+    assert.equal(skipped, 0);
+    assert.deepEqual(entries.map((entry) => [entry.routine, entry.status]), [['sprint', 'OK'], ['reporting', 'OK']]);
+    assert.equal(entries[0].startedAt, local('2026-11-18T13:26:13'));
+    assert.equal(entries[0].reportPath, 'C:\\x\\routines\\sprint-2026-11-18-1326.md');
+    // Sans `steps`, l'ancienne lecture : la ligne d'étape ferme le run en INCONNU (le défaut corrigé).
+    assert.equal(parseJournal(text, config, NOW).entries.find((entry) => entry.routine === 'sprint')?.status, 'INCONNU');
+  });
+
+  it('INTERROMPU et QUOTA : états du socle, la cause garde le détail', () => {
+    const withNew = { ...config, statuses: { ...config.statuses, INTERROMPU: 'ECHEC', QUOTA: 'ECHEC' } };
+    const { entries } = parseJournal(
+      [
+        '2026-11-18T09:00:00 hygiene DEBUT C:\\x\\routines\\hygiene-a.md',
+        '2026-11-18T12:00:00 hygiene INTERROMPU processus disparu sans ligne de fin (debut 2026-11-18T09:00:00, constate au lancement suivant) C:\\x\\routines\\hygiene-a.md',
+        '2026-11-18T12:45:00 reporting DEBUT C:\\x\\routines\\reporting-b.md',
+        '2026-11-18T12:47:00 reporting QUOTA reprise=15:05 120s C:\\x\\routines\\reporting-b.md',
+        '',
+      ].join('\n'),
+      withNew,
+      NOW,
+    );
+    const interrupted = byId(entries, 'legacy:2026-11-18T12:00:00|hygiene|INTERROMPU');
+    assert.equal(interrupted.status, 'ECHEC');
+    assert.equal(interrupted.startedAt, local('2026-11-18T09:00:00'));
+    assert.match(interrupted.cause ?? '', /^processus disparu/);
+    const quota = byId(entries, 'legacy:2026-11-18T12:47:00|reporting|QUOTA');
+    assert.equal(quota.status, 'ECHEC');
+    assert.equal(quota.cause, 'reprise=15:05');
+    assert.equal(quota.durationMs, 120_000);
+  });
+
   it('routine et état inconnus de la configuration', () => {
     const { entries } = parse('2026-10-15T10:00:00 inedit BIZARRE 3s\n2026-10-15T10:01:00 graphe 5s : x\n');
     const unknown = byId(entries, 'legacy:2026-10-15T10:00:00|inedit|BIZARRE');

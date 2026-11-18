@@ -72,6 +72,7 @@ export function parseJournal(text: string, config: LegacyJournalConfig, now = Da
   const entries: LegacyEntry[] = [];
   let skipped = 0;
   const open = new Map<string, OpenEntry>();
+  const steps = new Set(config.steps ?? []);
 
   const base = (routine: string) => {
     const mappedAction = Object.hasOwn(config.actions, routine) ? config.actions[routine] : undefined;
@@ -109,6 +110,9 @@ export function parseJournal(text: string, config: LegacyJournalConfig, now = Da
       continue;
     }
     const [, at, routine, rest] = match;
+
+    // Étape intermédiaire (`calcul faits OK 1s …`) : le run reste ouvert, sa fin viendra sur une autre ligne.
+    if (steps.has(rest.split(' ', 1)[0])) continue;
 
     if (rest === OPEN_KEYWORD || rest.startsWith(OPEN_KEYWORD + ' ')) {
       const previous = open.get(routine);
