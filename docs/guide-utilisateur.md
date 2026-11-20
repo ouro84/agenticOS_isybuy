@@ -416,7 +416,7 @@ Quand un run finit autrement que par `OK`, Windows affiche une notification en b
 | `Lancement impossible : dossier introuvable` | Un dossier d'`add_dirs` n'existe pas | Corriger le chemin ou le paramètre |
 | PANNE « préparation : code de sortie 1 » | Le script de préparation a échoué (jeton Jira absent ou expiré, Jira injoignable) | Lire « Erreurs de la préparation » dans le CR et le dossier `prepare/` du run, réparer, Rejouer |
 | PANNE « préparation : délai de 10 min dépassé » | Le script n'a pas fini à temps | Augmenter `prepare.timeout`, ou chercher ce qui bloque |
-| `brief-etat` en PANNE | `ArtifactData` était introuvable en `claude -p` | Rejouer : l'outil est de nouveau visible depuis le 17 novembre (pas encore revérifié) |
+| `brief-etat` en PANNE « ArtifactData introuvable » | En `claude -p`, les outils Artifact sont coupés par défaut | Corrigé le 20 novembre : le runner les allume quand l'action en déclare un dans `allowedTools`. Rejouer |
 | `audit-hygiene` finit PARTIEL | La consigne demande d'écrire dans `journal/routines/` | Attendu jusqu'à la bascule (M5) |
 | CR en style télégraphique | Les hooks de mon profil Claude tournent aussi dans les runs | Réglage de mon profil, pas d'AgenticOS |
 | Process encore vivant après Stop | Process hors de l'arbre du runner | Le tuer à la main |

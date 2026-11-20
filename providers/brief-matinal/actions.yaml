@@ -12,10 +12,15 @@ actions:
     schedule: "lun, mer, ven 6h52 (cloud, heure de Paris)"
 
   # Lit meta/state de la page du brief et en dérive un verdict (un seul ArtifactData get, aucune écriture).
+  # ArtifactData est un outil du compte claude.ai, coupé par défaut en `claude -p` : le runner l'allume
+  # (CLAUDE_CODE_ARTIFACT=1) parce qu'il est déclaré dans allowedTools. `mcp: claudeai` (ADR-0020) fait prendre le
+  # login du poste plutôt que le jeton CLAUDE_CODE_OAUTH_TOKEN (portée user:inference). Le jeton seul n'a pas été
+  # essayé. PANNE « ArtifactData introuvable » du 9 au 20 novembre 2026, OK au run 20261120-110840.
   - id: brief-etat
     label: État du brief matinal
     runner: claude
     model: haiku
+    mcp: claudeai
     allowedTools: [ArtifactData]
     timeout: 2m
     prompt_file: consignes/brief-etat.md

@@ -59,14 +59,24 @@ describe('claudeArgs', () => {
 
   it('environnement (ADR-0020) : sans claudeai, connecteurs coupés ; avec claudeai, jeton longue durée retiré', () => {
     const base = { PATH: 'p', CLAUDE_CODE_OAUTH_TOKEN: 'jeton', ENABLE_CLAUDEAI_MCP_SERVERS: 'true' };
-    const closed = claudeEnv({ mcp: undefined }, base);
+    const closed = claudeEnv({ mcp: undefined, allowedTools: [] }, base);
     assert.equal(closed.ENABLE_CLAUDEAI_MCP_SERVERS, 'false');
     assert.equal(closed.CLAUDE_CODE_OAUTH_TOKEN, 'jeton', 'run sans connecteur : le jeton reste');
-    const open = claudeEnv({ mcp: 'claudeai' }, base);
+    const open = claudeEnv({ mcp: 'claudeai', allowedTools: [] }, base);
     assert.equal(open.CLAUDE_CODE_OAUTH_TOKEN, undefined, 'le jeton de setup-token ne porte pas les connecteurs');
     assert.equal(open.ENABLE_CLAUDEAI_MCP_SERVERS, 'true');
     assert.equal(open.PATH, 'p');
     assert.equal(base.CLAUDE_CODE_OAUTH_TOKEN, 'jeton', 'base intacte');
+  });
+
+  it('environnement : les outils Artifact déclarés sont allumés, coupés par défaut en claude -p', () => {
+    const base = { PATH: 'p' };
+    assert.equal(claudeEnv({ mcp: undefined, allowedTools: ['Read'] }, base).CLAUDE_CODE_ARTIFACT, undefined);
+    assert.equal(claudeEnv({ mcp: 'claudeai', allowedTools: ['ArtifactData'] }, base).CLAUDE_CODE_ARTIFACT, '1');
+    assert.equal(claudeEnv({ mcp: 'claudeai', allowedTools: ['Artifact', 'Read'] }, base).CLAUDE_CODE_ARTIFACT, '1');
+    assert.equal(claudeEnv({ mcp: undefined, allowedTools: ['ArtifactComments'] }, base).CLAUDE_CODE_ARTIFACT, '1');
+    assert.equal(claudeEnv({ mcp: undefined, allowedTools: ['Bash(ArtifactData *)'] }, base).CLAUDE_CODE_ARTIFACT, undefined, 'nom exact seulement');
+    assert.equal(claudeEnv({ mcp: undefined, allowedTools: 'ArtifactData' as unknown as string[] }, base).CLAUDE_CODE_ARTIFACT, undefined, 'instantané invalide : rien');
   });
 
   it('agent (ADR-0021) : --agent après l’isolement, Agent et Task interdits sauf déclarés ; nom en forme d’option refusé', () => {
