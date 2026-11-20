@@ -5,6 +5,7 @@ import type { RunDetail } from '../api.ts';
 import { actionPath, navigate, requestTitleFocus, runPath } from '../routes.ts';
 import { ContinueIcon, ReplayIcon, Spinner } from './Icons.tsx';
 import { Link } from './Link.tsx';
+import { RunLockIcon } from './RunIcons.tsx';
 
 /** Consigne d'une suite : 64 Ko UTF-8 au plus, comme le CLI (ADR-0012). */
 const MAX_PROMPT_BYTES = 64 * 1024;
@@ -64,7 +65,6 @@ export function NextActions({ run, reload }: { run: RunDetail; reload: () => voi
   if (run.status === 'EN_COURS') return null;
   const canReplay = run.runner !== 'cloud-trigger';
   const continuable = run.continuable ?? null;
-  if (!canReplay && continuable === null) return null;
 
   const interrupted = run.status === 'ARRETE' || run.status === 'TIMEOUT';
   const tooLong = new TextEncoder().encode(prompt).length > MAX_PROMPT_BYTES;
@@ -124,40 +124,92 @@ export function NextActions({ run, reload }: { run: RunDetail; reload: () => voi
   };
 
   const blocked = continuable !== null && !continuable.ok ? continuable.reason : null;
+  const trimEnd = (text: string): string => text.replace(/[.\s]+$/u, '');
+  const continueReason = continuable === null ? 'ce run n’a pas de session à reprendre' : blocked ? trimEnd(blocked) : null;
+  // « Autoriser et continuer » mène aux propositions (cocher, puis autoriser) : le geste reste borné à ce qu'elles
+  // proposent, le serveur vérifie les `proposable_tools` du manifeste (ADR-0015).
+  const proposals = run.proposals ?? null;
+  const authorizable = run.authorizable ?? null;
+  const authorizeReason =
+    authorizable?.ok && proposals && proposals.items.length > 0 && proposals.error === null
+      ? null
+      : authorizable && !authorizable.ok
+        ? trimEnd(authorizable.reason)
+        : 'ce run n’a pas de proposition à autoriser';
   const noteId = `${uid}-note`;
   const hintId = `${uid}-hint`;
   const panelId = `${uid}-panel`;
+  const replayNoteId = `${uid}-replay`;
+  const authNoteId = `${uid}-auth`;
 
   return (
     <div className="next">
       <div className="next__bar">
-        {continuable !== null ? (
-          <button
-            ref={continueButton}
-            type="button"
-            className="btn-soft next__btn"
-            aria-expanded={composing}
-            aria-controls={panelId}
-            aria-describedby={blocked ? noteId : undefined}
-            disabled={blocked !== null || busy !== null}
-            onClick={() => (composing ? close() : setComposing(true))}
-          >
-            <ContinueIcon />
-            Continuer
-          </button>
-        ) : null}
-        {canReplay ? (
-          <button type="button" className="btn next__btn" disabled={busy !== null} onClick={() => void replay()}>
-            {busy === 'replay' ? <Spinner /> : <ReplayIcon />}
-            {busy === 'replay' ? 'Relance…' : 'Rejouer'}
-          </button>
-        ) : null}
-        {blocked ? (
-          <p className="next__note" id={noteId}>
-            Continuer indisponible : {blocked}.
-          </p>
-        ) : null}
+        <button
+          type="button"
+          className="btn btn--primary btn--big next__btn"
+          aria-disabled={!canReplay || busy !== null ? 'true' : undefined}
+          aria-busy={busy === 'replay' ? 'true' : undefined}
+          aria-describedby={canReplay ? undefined : replayNoteId}
+          onClick={() => {
+            if (canReplay) void replay();
+          }}
+        >
+          {busy === 'replay' ? <Spinner /> : <ReplayIcon />}
+          {busy === 'replay' ? 'Relance…' : 'Rejouer'}
+        </button>
+        <button
+          ref={continueButton}
+          type="button"
+          className="btn btn--big next__btn"
+          aria-expanded={continuable?.ok ? composing : undefined}
+          aria-controls={continuable?.ok ? panelId : undefined}
+          aria-describedby={continueReason ? noteId : undefined}
+          aria-disabled={continueReason !== null || busy !== null ? 'true' : undefined}
+          onClick={() => {
+            if (continueReason !== null || busy !== null) return;
+            if (composing) close();
+            else setComposing(true);
+          }}
+        >
+          <ContinueIcon />
+          Continuer
+        </button>
+        <button
+          type="button"
+          className="btn btn--big next__btn"
+          aria-disabled={authorizeReason !== null ? 'true' : undefined}
+          aria-describedby={authorizeReason ? authNoteId : undefined}
+          onClick={() => {
+            if (authorizeReason !== null) return;
+            const heading = document.getElementById('proposals-title');
+            heading?.scrollIntoView({ block: 'start' });
+            heading?.focus({ preventScroll: true });
+          }}
+        >
+          <RunLockIcon />
+          Autoriser et continuer
+        </button>
       </div>
+      {!canReplay || continueReason || authorizeReason ? (
+        <div className="next__reasons">
+          {canReplay ? null : (
+            <p className="btn-reason" id={replayNoteId}>
+              Rejouer est indisponible : un déclenchement cloud ne se relance pas d’ici.
+            </p>
+          )}
+          {continueReason ? (
+            <p className="btn-reason" id={noteId}>
+              Continuer est indisponible : {continueReason}.
+            </p>
+          ) : null}
+          {authorizeReason ? (
+            <p className="btn-reason" id={authNoteId}>
+              « Autoriser et continuer » est indisponible : {authorizeReason}.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {composing && continuable?.ok ? (
         <form id={panelId} className="next__panel" noValidate onSubmit={(event) => void submit(event)} onKeyDown={onKeyDown} aria-busy={busy === 'continue'}>
@@ -188,10 +240,10 @@ export function NextActions({ run, reload }: { run: RunDetail; reload: () => voi
                 ? 'Consigne trop longue : 64 Ko au plus.'
                 : 'La suite reprend la session de ce run, avec les mêmes droits, sans un outil de plus. Ctrl+Entrée pour envoyer.'}
             </p>
-            <button type="button" className="btn btn--quiet" disabled={busy === 'continue'} onClick={close}>
+            <button type="button" className="btn btn--ghost" disabled={busy === 'continue'} onClick={close}>
               Annuler
             </button>
-            <button type="submit" className="btn-primary" disabled={busy === 'continue' || empty || tooLong}>
+            <button type="submit" className="btn btn--primary" aria-disabled={busy === 'continue' || empty || tooLong ? 'true' : undefined}>
               {busy === 'continue' ? <Spinner /> : <ContinueIcon />}
               {busy === 'continue' ? 'Envoi…' : 'Lancer la suite'}
             </button>

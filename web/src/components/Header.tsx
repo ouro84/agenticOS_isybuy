@@ -126,7 +126,7 @@ export function Header() {
             />
             <Counter to={homePath()} status="OK" value={unread} label="à relire" aria={`${unread} CR à relire`} />
             <Counter
-              to={historyPath()}
+              to={historyPath('?status=PANNE,ECHEC,TIMEOUT&period=24h')}
               status="PANNE"
               value={failures}
               label="pannes 24 h"

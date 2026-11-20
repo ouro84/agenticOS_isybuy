@@ -1,0 +1,50 @@
+import { useEffect, useState } from 'react';
+import { IZY_STATE_LABELS, IzyFigure } from '../izy/IzyFigure.tsx';
+import type { IzyState } from '../izy/IzyFigure.tsx';
+import { createPersonaPicker, loadPersona } from '../izy/persona.ts';
+import type { PersonaEvent } from '../izy/state.ts';
+import type { RunStatus } from '../api.ts';
+
+/** État d'iZy pour un run : au travail pendant, content sur OK, inquiet sur une panne, calme sinon. */
+export function izyStateForRun(status: RunStatus, queued = false): IzyState {
+  if (status === 'EN_COURS') return queued ? 'calme' : 'travail';
+  if (status === 'OK') return 'content';
+  if (status === 'PANNE' || status === 'ECHEC' || status === 'TIMEOUT') return 'inquiet';
+  return 'calme';
+}
+
+/**
+ * Une réplique de persona.yaml pour un événement de run, tirée une fois par `key` (l'id du run et son statut) ;
+ * null tant qu'elle n'est pas là, ou si persona n'a rien d'utilisable. Jamais de réplique écrite dans le code
+ * (ADR-0008).
+ */
+export function useRunLine(event: PersonaEvent | null, vars: Readonly<Record<string, string | null>>, key: string): string | null {
+  const [line, setLine] = useState<{ key: string; text: string | null } | null>(null);
+  const varsKey = JSON.stringify(vars);
+  useEffect(() => {
+    if (!event) return undefined;
+    const controller = new AbortController();
+    loadPersona(fetch, controller.signal)
+      .then((persona) => {
+        const picker = createPersonaPicker(Math.random, persona);
+        setLine({ key, text: picker.pick(event, JSON.parse(varsKey) as Record<string, string | null>) });
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+    // La réplique est tirée une fois par run et par statut : `key` suffit, les variables suivent.
+  }, [event, key, varsKey]);
+  return line?.key === key ? line.text : null;
+}
+
+/** Carte iZy de la colonne latérale du run en direct (88 px), avec sa réplique quand persona en donne une. */
+export function RunIzyCard({ state, tool, line }: { state: IzyState; tool?: string; line: string | null }) {
+  return (
+    <section className="panel run-izy" aria-label="iZy">
+      <IzyFigure state={state} tool={tool} size="var(--izy-size-run)" label={`iZy, ${IZY_STATE_LABELS[state]}`} />
+      <div className="run-izy__text">
+        <span className="run-izy__name">iZy · {IZY_STATE_LABELS[state]}</span>
+        {line ? <p className="run-izy__line">{line}</p> : null}
+      </div>
+    </section>
+  );
+}

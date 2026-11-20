@@ -1,128 +1,8 @@
 /*
- * Détail d'un run et suivi en direct (M4, lot E, DESIGN.md « la loge du concierge ») : cause, métadonnées, tampon,
- * indicateur d'activité, bande « En cours » en registre, panneau d'étapes, file, arrêt. Uniquement des jetons de
- * tokens.css ; plaques, boutons, fiche et prose sont dans styles.css.
+ * Pièces communes du suivi en direct : indicateur d'activité, bande « En cours » de l'accueil, marque et rang d'un run
+ * en file, bouton Arrêter qui s'arme, état « arrêt demandé », zone d'alerte de l'arrêt. L'écran Run lui-même (barre de
+ * mission, instruments, enregistreur, fin de mission) est dans run.css.
  */
-
-/* ---------- Détail : cause, tampon, métadonnées ---------- */
-
-/* Cause : bandeau à liseré gauche, teinté à la couleur du statut, glyphe en tête (la règle de la forme) ; même
-   largeur que la fiche posée dessous */
-.cause {
-  --cause-fg: var(--color-status-inconnu);
-  --cause-bg: var(--color-status-inconnu-soft);
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
-  max-width: none;
-  margin: 0 0 var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border-left: var(--rule-width) solid var(--cause-fg);
-  border-radius: var(--radius-s);
-  background: var(--cause-bg);
-  color: var(--color-text);
-}
-.cause[data-status='PARTIEL'] {
-  --cause-fg: var(--color-status-partiel);
-  --cause-bg: var(--color-status-partiel-soft);
-}
-.cause[data-status='PANNE'] {
-  --cause-fg: var(--color-status-panne);
-  --cause-bg: var(--color-status-panne-soft);
-}
-.cause[data-status='A_VALIDER'] {
-  --cause-fg: var(--color-status-a-valider);
-  --cause-bg: var(--color-status-a-valider-soft);
-}
-.cause[data-status='ECHEC'] {
-  --cause-fg: var(--color-status-echec);
-  --cause-bg: var(--color-status-echec-soft);
-}
-.cause[data-status='TIMEOUT'] {
-  --cause-fg: var(--color-status-timeout);
-  --cause-bg: var(--color-status-timeout-soft);
-}
-.cause[data-status='ARRETE'] {
-  --cause-fg: var(--color-status-arrete);
-  --cause-bg: var(--color-status-arrete-soft);
-}
-.cause[data-status='OK'] {
-  --cause-fg: var(--color-status-ok);
-  --cause-bg: var(--color-status-ok-soft);
-}
-.cause[data-status='EN_COURS'] {
-  --cause-fg: var(--color-status-en-cours);
-  --cause-bg: var(--color-status-en-cours-soft);
-}
-.cause__glyph {
-  flex: none;
-  color: var(--cause-fg);
-  translate: 0 calc(var(--space-1) / 4);
-}
-.cause__text {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.cause__label {
-  margin-right: var(--space-2);
-  color: var(--cause-fg);
-  font-family: var(--font-plate);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-plate);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-/* Tampon : la plaque finale se pose ; le conteneur ne change pas la mise en page */
-.stamp {
-  display: inline-flex;
-  transform-origin: center;
-}
-
-/* Métadonnées du CR : repliées, rendues comme une fiche */
-.meta {
-  margin: 0 0 var(--space-4);
-}
-.meta__summary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2) var(--space-1) 0;
-  color: var(--color-text-muted);
-  font-family: var(--font-plate);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-plate);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-  list-style: none;
-  cursor: pointer;
-}
-.meta__summary::-webkit-details-marker {
-  display: none;
-}
-/* Chevron tracé en CSS : pointe à droite replié, vers le bas déplié */
-.meta__summary::before {
-  content: '';
-  width: var(--space-2);
-  height: var(--space-2);
-  margin-right: var(--space-1);
-  border-right: calc(var(--border-width) * 2) solid currentColor;
-  border-bottom: calc(var(--border-width) * 2) solid currentColor;
-  rotate: -45deg;
-  transition: rotate var(--motion-fast) var(--ease-out);
-}
-.meta[open] > .meta__summary::before {
-  rotate: 45deg;
-}
-.meta__summary:hover {
-  color: var(--color-text);
-}
-.meta__summary .section__count {
-  letter-spacing: 0;
-}
-.meta__facts {
-  margin: var(--space-2) 0 0;
-}
 
 /* ---------- Indicateur d'activité : l'arc EN_COURS qui tourne, puis le mot ---------- */
 
@@ -247,231 +127,6 @@
   text-decoration: underline;
 }
 
-/* ---------- Panneau « En direct » ---------- */
-
-.live__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  margin-bottom: var(--space-3);
-}
-.live__title {
-  margin: 0;
-}
-.live__tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  margin-left: auto;
-}
-.live__count {
-  color: var(--color-text-muted);
-  font-size: var(--text-s);
-}
-.live__note {
-  margin: 0 0 var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border-left: var(--rule-width) solid var(--color-status-partiel);
-  border-radius: var(--radius-s);
-  background: var(--color-status-partiel-soft);
-  color: var(--color-status-partiel);
-  font-size: var(--text-s);
-}
-.live__frame {
-  position: relative;
-}
-.live__scroll {
-  max-height: var(--live-height);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-m);
-  background: var(--color-surface);
-}
-.live__scroll:focus-visible {
-  outline-offset: calc(var(--focus-width) * -1);
-}
-.live__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.live__empty {
-  margin: 0;
-  padding: var(--space-5) var(--space-4);
-  color: var(--color-text-muted);
-}
-.live__hidden {
-  padding: var(--space-2) var(--space-4);
-  border-bottom: var(--border-width) solid var(--color-border);
-  color: var(--color-text-faint);
-  font-size: var(--text-xs);
-  text-align: center;
-}
-/* Flotte au-dessus du journal : ombre de ce qui flotte, rayon de contrôle */
-.live__more {
-  position: absolute;
-  bottom: var(--space-3);
-  left: 50%;
-  translate: -50% 0;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: var(--control-height-s);
-  padding: 0 var(--space-3);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  font: inherit;
-  font-size: var(--text-s);
-  font-weight: var(--weight-plate);
-  box-shadow: var(--shadow-2);
-  cursor: pointer;
-  transition: background var(--motion-fast) var(--ease-out);
-}
-.live__more:hover {
-  background: var(--color-accent-strong);
-}
-
-/* Une étape : icône, corps, heure ; filets entre les étapes, comme un registre */
-.step {
-  display: grid;
-  grid-template-columns: var(--step-icon) minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
-}
-.step + .step {
-  border-top: var(--border-width) solid var(--color-border);
-}
-.step[data-nested='true'] {
-  padding-inline-start: calc(var(--space-4) + var(--step-indent));
-}
-.step__icon {
-  display: grid;
-  place-items: center;
-  width: var(--step-icon);
-  height: var(--step-icon);
-  border-radius: var(--radius-s);
-  color: var(--color-text-faint);
-}
-.step[data-kind='tool'] .step__icon {
-  background: var(--color-live-tool-soft);
-  color: var(--color-live-tool);
-}
-.step[data-kind='init'] .step__icon,
-.step[data-kind='end'] .step__icon {
-  background: var(--color-live-active-soft);
-  color: var(--color-live-active);
-}
-.step[data-kind='denied'] .step__icon {
-  background: var(--color-live-error-soft);
-  color: var(--color-live-error);
-}
-.step__body {
-  align-self: center;
-  min-width: 0;
-}
-.step__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-  margin: 0;
-}
-.step__title {
-  font-family: var(--font-plate);
-  font-size: var(--text-s);
-  font-weight: var(--weight-plate);
-}
-.step__name {
-  color: var(--color-live-tool);
-  font-size: var(--text-s);
-  font-weight: var(--weight-medium);
-}
-.step__meta,
-.step__wait {
-  color: var(--color-text-faint);
-  font-size: var(--text-xs);
-}
-.step__summary {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
-}
-.step__text {
-  max-width: var(--measure);
-  margin: 0;
-  line-height: var(--leading-body);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.step__line {
-  margin: 0;
-  font-size: var(--text-s);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.step[data-stream='stderr'] .step__line {
-  color: var(--color-danger-text);
-}
-.step[data-stream='system'] .step__line {
-  color: var(--color-text-faint);
-}
-.step__time {
-  min-width: var(--step-time-col);
-  color: var(--color-text-faint);
-  font-size: var(--text-xs);
-  text-align: right;
-}
-.step[data-kind='text'] {
-  padding-block: var(--space-3);
-  background: var(--color-live-narrative);
-}
-.step[data-kind='text'] .step__icon {
-  background: var(--color-surface);
-  box-shadow: inset 0 0 0 var(--border-width) var(--color-border-strong);
-  color: var(--color-text-muted);
-}
-.step[data-kind='denied'] {
-  background: var(--color-danger-bg);
-}
-.step[data-kind='denied'] .step__title {
-  color: var(--color-danger-text);
-}
-
-/* Retour d'un outil : petite plaque ok (coche) ou erreur (croix), avec la taille de la sortie */
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  height: var(--plate-height);
-  padding: 0 var(--space-2) 0 calc(var(--space-1) * 1.5);
-  border-radius: var(--radius-s);
-  background: var(--color-live-ok-soft);
-  color: var(--color-live-ok);
-  font-family: var(--font-plate);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-plate);
-  line-height: 1;
-}
-.pill[data-ok='false'] {
-  background: var(--color-live-error-soft);
-  color: var(--color-live-error);
-}
-.pill__size {
-  font-family: var(--font-sans);
-  font-weight: var(--weight-regular);
-}
-.pill__size::before {
-  content: '·';
-  margin-right: var(--space-1);
-}
-
 /* ---------- File d'attente (03-02) : un run EN_COURS qui n'a pas encore de place ---------- */
 
 .queuemark {
@@ -492,39 +147,6 @@
   display: inline-block;
 }
 
-/* Panneau d'un run en file : une phrase, un rang, aucune étape inventée */
-.live__queue {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-1) var(--space-4);
-  padding: var(--space-5);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-m);
-  background: var(--color-surface);
-}
-.live__queue-ring {
-  grid-row: span 2;
-  width: var(--space-5);
-  height: var(--space-5);
-  color: var(--color-status-queue);
-}
-.live__queue-title {
-  margin: 0;
-  color: var(--color-text);
-  font-family: var(--font-plate);
-  font-size: var(--text-m);
-  font-weight: var(--weight-plate);
-}
-.live__queue-title .rank {
-  color: var(--color-status-queue);
-}
-.live__queue-hint {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-s);
-}
-
 /* ---------- Arrêter : bouton danger qui se confirme lui-même, quatre secondes, sans modale ---------- */
 
 .stopbtn {
@@ -534,19 +156,13 @@
 .stopbtn .icon {
   flex: none;
 }
-/* Second temps : la plaque se remplit, le libellé change (« Confirmer l'arrêt ») ; pas la couleur seule */
-.stopbtn[data-phase='confirm'],
-.stopbtn[data-phase='confirm']:hover:not(:disabled) {
-  border-color: var(--color-stop-border);
-  background: var(--color-stop-fg);
-  color: var(--color-surface);
-  box-shadow: none;
-}
+/* Second temps : armé par `data-armed` (styles.css, .btn--danger) : fond plein PANNE, libellé « Confirmer l'arrêt » */
 /* Le temps qui reste pour confirmer : un filet qui se vide, de la droite vers la gauche */
 .stopbtn__timer {
   position: absolute;
+  z-index: 1;
   inset: auto 0 0;
-  height: var(--rule-width);
+  height: 3px;
   background: var(--color-surface);
   transform-origin: left center;
   animation: stop-timer var(--stop-confirm) linear forwards;
@@ -565,26 +181,29 @@
   }
 }
 
-/* Arrêt demandé : en attente du statut final, puis « le worker ne répond pas » après 30 s */
+/* Arrêt demandé : en attente du statut final, puis « le worker ne répond pas » après 30 s (plaque à coins coupés) */
 .stopstate {
+  --cut: var(--cut-btn);
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  height: var(--control-height);
+  min-height: var(--control-height);
   margin: 0;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-control);
+  padding: 0 var(--space-4);
   background: var(--color-status-arrete-soft);
   color: var(--color-status-arrete);
-  font-family: var(--font-plate);
-  font-size: var(--text-s);
-  font-weight: var(--weight-plate);
+  font-family: var(--font-display);
+  font-size: var(--text-control);
+  font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.stopstate[data-big='true'] {
+  min-height: var(--control-height-l);
 }
 /* Conteneur neutre qui reçoit le focus ; la région role="status" qu'il contient annonce */
 .stopanchor {
   display: inline-flex;
-  border-radius: var(--radius-control);
 }
 .stopanchor:focus-visible {
   outline-offset: var(--space-1);
@@ -599,27 +218,26 @@
 .stopstate__dot {
   width: var(--space-2);
   height: var(--space-2);
-  border-radius: var(--radius-s);
   background: currentColor;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
+/* Zone d'alerte de l'arrêt : bandeau à filet gauche, vide la plupart du temps */
 .stopalert {
   max-width: var(--measure);
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-gap);
   padding: var(--space-3) var(--space-4);
-  border-left: var(--rule-width) solid var(--color-stop-border);
-  border-radius: var(--radius-s);
-  background: var(--color-stop-bg);
-  color: var(--color-stop-fg);
-  font-size: var(--text-s);
+  background: var(--color-status-panne-soft);
+  box-shadow: inset 3px 0 0 var(--color-status-panne);
+  color: var(--color-text);
+  font-size: var(--text-small);
   font-weight: var(--weight-medium);
 }
 .stopalert:empty {
   display: none;
 }
 .stopalert[data-tone='info'] {
-  border-left-color: var(--color-border-strong);
   background: var(--color-surface-hover);
-  color: var(--color-text);
+  box-shadow: inset 3px 0 0 var(--color-border-strong);
 }
 
 /* ---------- Écrans étroits ---------- */
@@ -642,11 +260,5 @@
   .band__main {
     grid-column: 1 / -1;
     grid-row: 2;
-  }
-  .step {
-    grid-template-columns: var(--step-icon) minmax(0, 1fr);
-  }
-  .step__time {
-    display: none;
   }
 }

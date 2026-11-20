@@ -46,14 +46,19 @@ export function Lineage({ run }: { run: RunDetail }) {
   );
 }
 
-/** Suites ou relances d'un run : une ligne par run lié, la plus ancienne d'abord. */
+/** Suites ou relances d'un run : une ligne par run lié (case du statut, libellé, date), la plus ancienne d'abord. */
 export function ChainList({ id, title, items }: { id: string; title: string; items: ChainRef[] | undefined }) {
   if (!items || items.length === 0) return null;
   return (
-    <section className="section" aria-labelledby={id}>
-      <h2 id={id} className="section__title">
-        {title} <span className="section__count num">{items.length}</span>
-      </h2>
+    <section className="panel chain" aria-labelledby={id}>
+      <header className="zone-head">
+        <h2 id={id} className="zone-head__title">
+          {title}
+        </h2>
+        <span className="zone-head__count">
+          <b className="num">{items.length}</b>
+        </span>
+      </header>
       <ol className="chainlist">
         {items.map((item) => (
           <li key={item.id}>
