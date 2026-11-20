@@ -1,52 +1,71 @@
 /*
- * M2 / 03-04 : registre relu à chaud (ADR-0013). Erreurs de manifeste (R4), consignes non déclarées (R3), formulaire
- * d'une action retirée. Jetons de tokens.css seulement ; tout message vient du serveur et s'affiche en texte brut.
- * Direction « la loge » : les erreurs suivent le modèle « Erreur » de DESIGN.md (fond PANNE, liseré, glyphe triangle).
+ * Registre relu à chaud (ADR-0013) : erreurs de manifeste (R4), consignes non déclarées (R3), formulaire d'une action
+ * retirée. Jetons de tokens.css seulement ; tout message vient du serveur et s'affiche en texte brut.
+ * « Le QG d'iZy » : l'erreur est une plaque à coins coupés, bord et angle PANNE, intérieur teinté ; elle sert aussi
+ * aux erreurs du serveur (.health, ServerIssues.tsx).
  */
 
 /* Erreurs du registre : en tête de l'écran des actions */
 .regerr {
+  --cut: var(--cut-l);
+  position: relative;
+  isolation: isolate;
   display: grid;
   gap: var(--space-3);
-  margin-bottom: var(--space-5);
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  border-left: var(--rule-width) solid var(--color-status-panne);
-  border-radius: var(--radius-s);
+  margin-bottom: var(--space-gap);
+  padding: var(--space-4) var(--panel-pad-x);
+  color: var(--color-text);
+}
+.regerr::before,
+.regerr::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.regerr::before {
+  inset: 0;
+  background: var(--color-status-panne);
+}
+.regerr::after {
+  inset: var(--border-width-control);
   background: var(--color-status-panne-soft);
-  color: var(--color-status-panne);
+}
+:root[data-scheme='dark'] .regerr::after {
+  background: color-mix(in srgb, var(--color-status-panne) 16%, var(--color-surface));
 }
 .regerr__title {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   margin: 0;
-  font-size: var(--text-m);
+  color: var(--color-status-panne);
+  font-family: var(--font-display);
+  font-size: var(--text-l);
   font-weight: var(--weight-bold);
-  line-height: var(--leading-small);
+  line-height: 1.2;
 }
 .regerr__title .glyph {
-  --glyph-size: var(--icon-s);
+  --glyph-size: 20px;
 }
 .regerr__lead {
   margin: 0;
   max-width: var(--measure);
-  color: var(--color-text);
-  font-size: var(--text-s);
+  font-size: var(--text-small);
   line-height: var(--leading-small);
 }
 .regerr__lead code,
 .drift__lead code {
   padding: 0 var(--space-1);
-  border-radius: var(--radius-s);
-  background: var(--color-surface);
+  background: var(--color-surface-strong);
+  font-size: 0.92em;
 }
 .regerr__list {
   display: grid;
   margin: 0;
   padding: 0;
-  overflow: hidden;
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-s);
   background: var(--color-surface);
   list-style: none;
 }
@@ -56,8 +75,7 @@
   align-items: baseline;
   gap: var(--space-1) var(--space-4);
   padding: var(--space-2) var(--space-3);
-  color: var(--color-text);
-  font-size: var(--text-s);
+  font-size: var(--text-small);
 }
 .regerr__item + .regerr__item {
   border-top: var(--border-width) solid var(--color-border);
@@ -66,6 +84,7 @@
   overflow-wrap: anywhere;
   color: var(--color-status-panne);
   font-family: var(--font-mono);
+  font-size: var(--text-s);
   font-weight: var(--weight-medium);
 }
 .regerr__message {
@@ -77,44 +96,38 @@
 }
 .regerr__more {
   margin: 0;
-  color: var(--color-text);
-  font-size: var(--text-s);
+  font-size: var(--text-small);
   font-weight: var(--weight-medium);
 }
 
-/* Consignes non déclarées : en pied de l'écran, jamais cliquables ; un registre à filets, dossier en retrait */
+/* Consignes non déclarées : panneau en pied de l'écran, jamais cliquables ; dossier en retrait, fichier en relief */
 .drift {
-  margin-top: var(--space-7);
+  margin-top: var(--space-gap);
 }
 .drift__lead {
   margin: 0 0 var(--space-3);
   max-width: var(--measure);
   color: var(--color-text-muted);
-  font-size: var(--text-s);
-}
-.drift__lead code {
-  background: var(--color-code-bg);
+  font-size: var(--text-small);
 }
 .drift__warn {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
   margin: 0 0 var(--space-3);
   max-width: var(--measure);
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-s);
   background: var(--color-status-partiel-soft);
-  color: var(--color-status-partiel);
-  font-size: var(--text-s);
+  color: var(--color-text);
+  font-size: var(--text-small);
   font-weight: var(--weight-medium);
+}
+.drift__warn .glyph {
+  color: var(--color-status-partiel);
 }
 .drift__list {
   margin: 0;
   padding: 0;
-  overflow: hidden;
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-m);
-  background: var(--color-surface);
   list-style: none;
 }
 .drift__item {
@@ -123,9 +136,10 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-4);
-  padding: var(--space-2) var(--space-4);
+  padding: 9px 10px;
+  border-bottom: var(--border-width) solid var(--color-border);
 }
-.drift__item + .drift__item {
+.drift__item:first-child {
   border-top: var(--border-width) solid var(--color-border);
 }
 .drift__path {
@@ -141,20 +155,20 @@
   color: var(--color-text);
   font-weight: var(--weight-bold);
 }
-/* Plaque d'état : glyphe puis libellé, rayon 4 px, teinte de la famille du statut */
+/* Plaque d'état : pictogramme puis libellé, coins coupés, teinte de la famille du statut */
 .drift__badge {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-2);
   min-height: var(--plate-height);
-  padding: 0 var(--space-2) 0 calc(var(--space-1) * 1.5);
-  border-radius: var(--radius-s);
+  padding: 0 10px 0 7px;
   background: var(--color-status-inconnu-soft);
   color: var(--color-status-inconnu);
-  font-family: var(--font-plate);
-  font-size: var(--text-s);
-  font-weight: var(--weight-plate);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: 600;
+  clip-path: polygon(var(--cut-xs) 0, 100% 0, 100% calc(100% - var(--cut-xs)), calc(100% - var(--cut-xs)) 100%, 0 100%, 0 var(--cut-xs));
 }
 .drift__badge[data-state='invalid'] {
   background: var(--color-status-echec-soft);
@@ -166,35 +180,31 @@
   font-weight: var(--weight-regular);
 }
 
-/* Formulaire d'une action retirée du registre : même modèle « Erreur » */
+/* Formulaire d'une action retirée du registre : plaque PANNE dans l'Ordre de mission */
 .formremoved {
   display: grid;
   gap: var(--space-1);
-  margin-bottom: var(--space-4);
+  margin-top: var(--space-4);
   padding: var(--space-3) var(--space-4);
-  border-left: var(--rule-width) solid var(--color-status-panne);
-  border-radius: var(--radius-s);
   background: var(--color-status-panne-soft);
-  color: var(--color-status-panne);
-  font-size: var(--text-s);
+  box-shadow: inset var(--rule-width) 0 0 var(--color-status-panne);
+  font-size: var(--text-small);
   line-height: var(--leading-small);
 }
 .formremoved__title {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
+  color: var(--color-status-panne);
+  font-family: var(--font-display);
   font-size: var(--text-m);
   font-weight: var(--weight-bold);
 }
 .formremoved__text {
   color: var(--color-text);
 }
-.formremoved a {
-  color: var(--color-accent);
-  font-weight: var(--weight-bold);
-  text-underline-offset: 0.2em;
-}
 .fieldrow__tag[data-kind='retired'] {
+  border-color: var(--color-status-panne);
   background: var(--color-status-panne-soft);
   color: var(--color-status-panne);
 }

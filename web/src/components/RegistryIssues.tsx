@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { ActionsResponse, RegistryError, UndeclaredPrompt } from '../api.ts';
 import { formatDate, plural } from '../format.ts';
+import { Panel, ZoneHeader } from './Hud.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
 /** Chemin relatif d'une consigne : dossier en retrait, nom du fichier en relief (les deux séparateurs de Windows). */
@@ -65,15 +66,13 @@ export function UndeclaredPrompts({ data }: { data: ActionsResponse }) {
   const items: UndeclaredPrompt[] = data.undeclared ?? [];
   if (items.length === 0 && !data.driftIncomplete) return null;
   return (
-    <section className="drift" aria-labelledby={titleId}>
-      <h2 className="actions__title" id={titleId}>
-        Consignes non déclarées
-        <span className="actions__count num">{items.length}</span>
-      </h2>
+    <Panel className="drift" aria-labelledby={titleId}>
+      <ZoneHeader title="Consignes non déclarées" id={titleId} count={items.length} unit={items.length > 1 ? 'consignes' : 'consigne'} />
       {data.driftIncomplete ? (
         <p className="drift__warn">
           <StatusGlyph status="PARTIEL" />
-          Liste à confirmer : un manifeste est en erreur, ses consignes peuvent y figurer à tort.</p>
+          Liste à confirmer : un manifeste est en erreur, ses consignes peuvent y figurer à tort.
+        </p>
       ) : null}
       {items.length > 0 ? (
         <>
@@ -106,6 +105,6 @@ export function UndeclaredPrompts({ data }: { data: ActionsResponse }) {
           </ul>
         </>
       ) : null}
-    </section>
+    </Panel>
   );
 }
