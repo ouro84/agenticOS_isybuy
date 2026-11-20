@@ -126,6 +126,20 @@ export function claudeCommand(env: NodeJS.ProcessEnv = process.env, exists: (fil
 }
 
 /**
+ * Environnement de claude (ADR-0020), copie de `base` :
+ * - sans `mcp: claudeai`, aucun connecteur claude.ai (`ENABLE_CLAUDEAI_MCP_SERVERS=false`, avec `--strict-mcp-config`) ;
+ * - avec `mcp: claudeai`, `CLAUDE_CODE_OAUTH_TOKEN` est retiré. Ce jeton longue durée (`claude setup-token`, posé
+ *   dans les variables utilisateur pour les routines d'AgentPO) ne porte ni les connecteurs ni les plugins du
+ *   compte : vu le 20 novembre 2026, 1 serveur MCP au lieu de 44. Claude prend alors le login de `~\.claude`.
+ */
+export function claudeEnv(action: Pick<ClaudeSnapshot, 'mcp'>, base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env = { ...base };
+  if (action.mcp === 'claudeai') delete env.CLAUDE_CODE_OAUTH_TOKEN;
+  else env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false';
+  return env;
+}
+
+/**
  * Arguments de claude : rien d'autre que le format, le modèle, l'isolement (ADR-0019), la reprise d'une suite, le
  * prompt système du mode skill, les dossiers en plus et les outils déclarés de l'action. Ordre fixe : `-p
  * --output-format stream-json --verbose [--model m] [--strict-mcp-config] [--setting-sources s1,s2]
@@ -298,10 +312,7 @@ export async function runClaude(
     preparedDir?: string;
   },
 ): Promise<ClaudeRun> {
-  const env = { ...process.env, ...options.env };
-  // Aucun serveur MCP sauf `mcp: claudeai` (ADR-0020) : ni ceux des fichiers de configuration (--strict-mcp-config),
-  // ni les connecteurs claude.ai.
-  if (action.mcp !== 'claudeai') env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false';
+  const env = claudeEnv(action, { ...process.env, ...options.env });
   const preamble = preamblePath(env);
   if (!existsSync(preamble)) throw new LaunchError(`préambule introuvable : ${preamble}`);
   if (action.prompt === undefined) throw new LaunchError('consigne absente de l’instantané du run');

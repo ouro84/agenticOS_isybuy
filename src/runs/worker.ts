@@ -467,7 +467,9 @@ export function claudeOutcome(run: Pick<ClaudeRun, 'exitCode' | 'timedOut' | 'st
     // Reprise impossible (relevé du 9 novembre 2026) : result `error_during_execution`, `errors` porte le motif.
     const errors = Array.isArray(result.errors) ? result.errors.filter((item): item is string => typeof item === 'string') : [];
     if (errors.some((line) => SESSION_NOT_FOUND.test(line))) return lateStop({ status: 'ECHEC', cause: 'session introuvable' }, stop);
-    return lateStop({ status: 'ECHEC', cause: result.subtype ?? 'erreur signalée par claude' }, stop);
+    // Le message dit la vraie cause (login expiré, relevé du 20 novembre 2026) ; le sous-type vaut souvent « success ».
+    const said = typeof result.result === 'string' ? errorLine(result.result) : null;
+    return lateStop({ status: 'ECHEC', cause: said ?? result.subtype ?? 'erreur signalée par claude' }, stop);
   }
   const declared = parseStatusLine((result.result ?? '').split(/\r?\n/), 1);
   return lateStop(declared ?? { status: 'INCONNU', cause: 'ligne STATUT absente en tête du message final' }, stop);
@@ -504,6 +506,14 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
  * Cause d'un claude sorti sans result : motif connu d'abord (« session introuvable »), sinon la dernière ligne non
  * vide de stderr, sans caractère de contrôle, secrets masqués, 200 caractères au plus ; sans stderr, la cause générique.
  */
+/** Première ligne non vide d'un message d'erreur de claude, secrets masqués, bornée ; null si vide. */
+function errorLine(text: string): string | null {
+  const first = text.split(/\r?\n/).map((line) => line.replace(CONTROL_CHARS, ' ').trim()).find((line) => line !== '');
+  if (first === undefined) return null;
+  const masked = maskSecrets(first, CAUSE_MAX);
+  return masked.length > CAUSE_MAX ? `${masked.slice(0, CAUSE_MAX - 1)}…` : masked;
+}
+
 export function stderrCause(exitCode: number | null, tail: readonly string[]): string {
   const code = exitCode ?? 'inconnu';
   if (tail.some((line) => SESSION_NOT_FOUND.test(line))) return 'session introuvable';

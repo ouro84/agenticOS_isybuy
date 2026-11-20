@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 import type { ClaudeAction } from '../src/registry/schema.ts';
-import { claudeArgs, claudeCommand, findClaude } from '../src/runners/claude.ts';
+import { claudeArgs, claudeCommand, claudeEnv, findClaude } from '../src/runners/claude.ts';
 import { LaunchError } from '../src/runners/process.ts';
 import type { RunMeta } from '../src/runs/store.ts';
 
@@ -55,6 +55,18 @@ describe('claudeArgs', () => {
       claudeArgs({ ...base, allowedTools: ['Read', 'Grep'], model: 'opus' }),
       ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'opus', '--strict-mcp-config', '--allowedTools', 'Read', 'Grep'],
     );
+  });
+
+  it('environnement (ADR-0020) : sans claudeai, connecteurs coupés ; avec claudeai, jeton longue durée retiré', () => {
+    const base = { PATH: 'p', CLAUDE_CODE_OAUTH_TOKEN: 'jeton', ENABLE_CLAUDEAI_MCP_SERVERS: 'true' };
+    const closed = claudeEnv({ mcp: undefined }, base);
+    assert.equal(closed.ENABLE_CLAUDEAI_MCP_SERVERS, 'false');
+    assert.equal(closed.CLAUDE_CODE_OAUTH_TOKEN, 'jeton', 'run sans connecteur : le jeton reste');
+    const open = claudeEnv({ mcp: 'claudeai' }, base);
+    assert.equal(open.CLAUDE_CODE_OAUTH_TOKEN, undefined, 'le jeton de setup-token ne porte pas les connecteurs');
+    assert.equal(open.ENABLE_CLAUDEAI_MCP_SERVERS, 'true');
+    assert.equal(open.PATH, 'p');
+    assert.equal(base.CLAUDE_CODE_OAUTH_TOKEN, 'jeton', 'base intacte');
   });
 
   it('agent (ADR-0021) : --agent après l’isolement, Agent et Task interdits sauf déclarés ; nom en forme d’option refusé', () => {

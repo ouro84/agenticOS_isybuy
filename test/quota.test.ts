@@ -33,6 +33,15 @@ describe('quotaCause', () => {
   });
 });
 
+describe('claudeOutcome sur une erreur signalée par claude', () => {
+  it('is_error : la cause est la première ligne du message, pas le sous-type « success »', () => {
+    const outcome = claudeOutcome(run('Failed to authenticate: this login reached its time limit and cannot be renewed.\nRun `claude auth login`.'), 60_000);
+    assert.equal(outcome.status, 'ECHEC');
+    assert.equal(outcome.cause, 'Failed to authenticate: this login reached its time limit and cannot be renewed.');
+    assert.equal(claudeOutcome(run(''), 60_000).cause, 'success', 'sans message : le sous-type, comme avant');
+  });
+});
+
 describe('claudeOutcome sur la limite d’usage', () => {
   it('is_error ou non : ECHEC avec la cause du quota, jamais INCONNU', () => {
     assert.deepEqual(claudeOutcome(run('You\'ve hit your limit · resets 3pm'), 60_000), {
