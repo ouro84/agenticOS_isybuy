@@ -1,0 +1,263 @@
+/*
+ * iZy dessiné (IzyFigure.tsx ; DESIGN.md, « iZy ») : boîte 200×210, contour de 4 px dans `--iz-rim` (couleur de
+ * l'état), yeux et boule d'antenne dans `--iz-c` (lueur de l'état), corps en `surface`, visière en `screen`.
+ * L'état se lit à la forme (yeux, bras, accessoires) ; la couleur le double sans jamais le porter seule.
+ * Taille par `--izy-figure-size` (posée par le composant) ; la hauteur suit le rapport 210/200.
+ */
+
+.izy-figure {
+  --iz-c: var(--color-izy-calme);
+  --iz-rim: var(--color-accent);
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--izy-figure-size, var(--izy-size));
+  aspect-ratio: 200 / 210;
+}
+.izy-figure[data-izy='travail'] {
+  --iz-c: var(--color-izy-travail);
+  --iz-rim: var(--color-status-en-cours);
+}
+.izy-figure[data-izy='inquiet'] {
+  --iz-c: var(--color-izy-inquiet);
+  --iz-rim: var(--color-status-panne);
+}
+.izy-figure[data-izy='content'] {
+  --iz-c: var(--color-izy-content);
+  --iz-rim: var(--color-status-ok);
+}
+
+.izy-figure__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.izy-figure .iz-head {
+  fill: var(--color-surface);
+  stroke: var(--iz-rim);
+  stroke-width: 4;
+}
+.izy-figure .iz-ear {
+  fill: var(--color-surface-strong);
+  stroke: var(--iz-rim);
+  stroke-width: 3;
+}
+.izy-figure .iz-visor {
+  fill: var(--color-screen);
+}
+.izy-figure .iz-ant {
+  fill: none;
+  stroke: var(--iz-rim);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.izy-figure .iz-ant-ball {
+  fill: var(--iz-c);
+  stroke: var(--iz-rim);
+  stroke-width: 3;
+}
+.izy-figure .iz-arms path {
+  fill: none;
+  stroke: var(--iz-rim);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.izy-figure .iz-thruster {
+  fill: var(--color-surface-strong);
+  stroke: var(--iz-rim);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.izy-figure .iz-flame {
+  fill: var(--iz-c);
+  opacity: 0.55;
+}
+.izy-figure .iz-shadow {
+  fill: var(--iz-rim);
+  opacity: 0.18;
+}
+.izy-figure .iz-eyes rect,
+.izy-figure .iz-eyes circle {
+  fill: var(--iz-c);
+}
+.izy-figure .iz-eyes path {
+  fill: none;
+  stroke: var(--iz-c);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.izy-figure .iz-eyes .iz-ring {
+  fill: none;
+  stroke: var(--iz-c);
+  stroke-width: 4;
+}
+.izy-figure .iz-tablet rect {
+  fill: var(--color-screen);
+  stroke: var(--iz-rim);
+  stroke-width: 2.5;
+}
+.izy-figure .iz-tablet text {
+  fill: var(--iz-c);
+  font: 600 12px var(--font-mono);
+  text-anchor: middle;
+}
+.izy-figure .iz-sweat path {
+  fill: var(--color-izy-sweat);
+  stroke: var(--iz-rim);
+  stroke-width: 2;
+}
+.izy-figure .iz-alert {
+  fill: var(--color-status-panne);
+}
+.izy-figure .iz-spark path {
+  fill: var(--color-status-ok);
+}
+
+/* Pastille de statut (à valider, panne, échec, inconnu) : disque -soft, pictogramme coloré */
+.izy-figure .iz-mark__plate {
+  fill: var(--badge-bg);
+  stroke: var(--color-surface);
+  stroke-width: 4;
+}
+.izy-figure .iz-mark__glyph {
+  fill: none;
+  stroke: var(--badge-fg);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--badge-fg);
+}
+
+/* ---------- Ce que chaque état montre ---------- */
+
+.izy-figure .iz-eyes,
+.izy-figure .iz-arms,
+.izy-figure .iz-tablet,
+.izy-figure .iz-sweat,
+.izy-figure .iz-alert,
+.izy-figure .iz-spark,
+.izy-figure .iz-ant--bent {
+  display: none;
+}
+.izy-figure[data-izy='calme'] .iz-eyes--calme,
+.izy-figure[data-izy='calme'] .iz-arms--calme,
+.izy-figure[data-izy='travail'] .iz-eyes--travail,
+.izy-figure[data-izy='travail'] .iz-arms--travail,
+.izy-figure[data-izy='travail'] .iz-tablet,
+.izy-figure[data-izy='inquiet'] .iz-eyes--inquiet,
+.izy-figure[data-izy='inquiet'] .iz-arms--inquiet,
+.izy-figure[data-izy='inquiet'] .iz-sweat,
+.izy-figure[data-izy='inquiet'] .iz-alert,
+.izy-figure[data-izy='inquiet'] .iz-ant--bent,
+.izy-figure[data-izy='content'] .iz-eyes--content,
+.izy-figure[data-izy='content'] .iz-arms--content,
+.izy-figure[data-izy='content'] .iz-spark {
+  display: inline;
+}
+.izy-figure[data-izy='inquiet'] .iz-ant--straight {
+  display: none;
+}
+
+/* Pose : le corps pivote ou se soulève vers sa pose en 350 ms */
+.izy-figure .iz-body {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform var(--motion-slow) var(--ease-out);
+}
+.izy-figure[data-izy='travail'] .iz-body {
+  transform: rotate(-4deg);
+}
+.izy-figure[data-izy='inquiet'] .iz-body {
+  transform: rotate(6deg) translateX(4px);
+}
+.izy-figure[data-izy='content'] .iz-body {
+  transform: translateY(-8px);
+}
+
+/* ---------- Gestes joués une fois ---------- */
+
+/* Sursaut : 0,92 → 1,04 → 1 à chaque changement d'état */
+.izy-figure--bump .izy-figure__svg {
+  animation: izy-bump var(--motion-bump) var(--ease-bump) 1;
+}
+@keyframes izy-bump {
+  0% {
+    transform: scale(0.92);
+  }
+  60% {
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Onde : un anneau dans la couleur de l'état s'étend et s'éteint (fin de run OK) */
+.izy-figure__ring {
+  position: absolute;
+  inset: 10%;
+  border: 3px solid var(--iz-rim);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+.izy-figure--burst .izy-figure__ring {
+  animation: izy-ring var(--motion-draw) ease-out 1;
+}
+@keyframes izy-ring {
+  0% {
+    opacity: 0.8;
+    transform: scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+/* Confettis : losanges qui partent du centre (inbox zero) */
+.izy-figure__confetti {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.izy-figure__confetti i {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  background: var(--tone);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  opacity: 0;
+}
+.izy-figure--party .izy-figure__confetti i {
+  animation: izy-confetti var(--motion-confetti) var(--ease-confetti) 1;
+}
+@keyframes izy-confetti {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--x) * var(--izy-figure-size, var(--izy-size))), calc(var(--y) * var(--izy-figure-size, var(--izy-size)))) scale(1)
+      rotate(160deg);
+  }
+}
+
+/* Mouvement réduit : iZy change de pose sans transition ; ni sursaut, ni onde, ni confettis */
+@media (prefers-reduced-motion: reduce) {
+  .izy-figure .iz-body {
+    transition: none;
+  }
+  .izy-figure--bump .izy-figure__svg,
+  .izy-figure--burst .izy-figure__ring,
+  .izy-figure--party .izy-figure__confetti i {
+    animation: none !important;
+  }
+}

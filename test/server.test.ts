@@ -420,6 +420,18 @@ describe('serveur — dashboard statique', () => {
     assert.match(legacy.body, /<div id="root">/);
   });
 
+  it('sert les polices woff2 du build en font/woff2, sans toucher à la CSP font-src self', async () => {
+    // Le build (Vite) copie les polices @fontsource dans dist/assets/ ; la CSP n'autorise que 'self'.
+    writeFileSync(path.join(fixture.site, 'assets', 'oxanium-latin-800-normal-test.woff2'), Buffer.from('wOF2fausse-police'));
+    const font = await send('/assets/oxanium-latin-800-normal-test.woff2');
+    assert.equal(font.status, 200);
+    assert.equal(String(font.headers['content-type']), 'font/woff2');
+    assert.equal(font.headers['x-content-type-options'], 'nosniff');
+    assert.match(CONTENT_SECURITY_POLICY, /font-src 'self'/);
+    const missing = await send('/assets/absente.woff2');
+    assert.equal(missing.status, 404);
+  });
+
   it('ne rend jamais un fichier hors de dist/', async () => {
     for (const target of ['/..%5c..%5cpackage.json', '/%2e%2e/package.json', '/assets/../../package.json', '/..%2f..%2fpackage.json', '/assets/..%5c..%5cpackage.json']) {
       const reply = await send(target);

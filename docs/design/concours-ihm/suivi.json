@@ -1,0 +1,34 @@
+{
+  "agents": [
+    {
+      "nom": "Jury",
+      "dossier": null,
+      "etape": "Terminé",
+      "premiereNote": null,
+      "derniereNote": null
+    },
+    {
+      "nom": "Artiste A — Cockpit",
+      "dossier": "a-cockpit",
+      "etape": "Terminé (structure reprise dans la synthèse)",
+      "premiereNote": 76,
+      "derniereNote": 87.4
+    },
+    {
+      "nom": "Artiste B — Immersif",
+      "dossier": "b-immersif",
+      "etape": "Terminé (non retenu)",
+      "premiereNote": 80.2,
+      "derniereNote": 89.2
+    },
+    {
+      "nom": "Artiste C — Jeu",
+      "dossier": "synthese",
+      "etape": "Synthèse v2 livrée ; à valider par Arnaud",
+      "premiereNote": 79.4,
+      "derniereNote": 86
+    }
+  ],
+  "termine": true,
+  "phase": "Synthèse (monde de C sur la structure de A)"
+}

@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-Écrit le 17 novembre 2026 pendant une session autonome, sans entretien : chaque fait vient du PRD (8 octobre 2026, rédigé avec Arnaud), des ADR ou du code. Ce qui est déduit porte la mention « inféré » ; à confirmer par Arnaud.
+Écrit le 17 novembre 2026 pendant une session autonome, sans entretien : chaque fait vient du PRD (8 octobre 2026, rédigé avec Arnaud), des ADR ou du code. Revu avec Arnaud le 20 novembre 2026 : usage réel, son et accessibilité confirmés ou corrigés. Ce qui reste déduit porte la mention « inféré ».
 
 ## Platform
 
@@ -10,7 +10,7 @@ web
 
 ## Users
 
-Arnaud Solente, Product Owner S2P chez iSYBUY, seul utilisateur, sur son PC Windows 11, en local. Profil TDAH : un outil qui ne donne pas envie d'y revenir est abandonné, quelle que soit sa valeur fonctionnelle (PRD §2). Il ouvre le dashboard entre deux tâches de PO pour voir ce que ses agents ont produit, relire un compte rendu, en lancer un autre.
+Arnaud Solente, Product Owner S2P chez iSYBUY, seul utilisateur, sur son PC Windows 11, en local. Profil TDAH : un outil qui ne donne pas envie d'y revenir est abandonné, quelle que soit sa valeur fonctionnelle (PRD §2). Le dashboard reste ouvert en continu dans un onglet toute la journée (confirmé le 20 novembre 2026) : Arnaud y jette un œil quand un run finit (toast, son) ou entre deux tâches de PO, pour voir ce que ses agents ont produit, relire un compte rendu, en lancer un autre. L'écran se lit donc souvent de loin et par fragments, pas en séance longue.
 
 ## Product Purpose
 
@@ -36,14 +36,14 @@ Une coquille neutre : l'OS porte la plomberie (exécution, statuts, permissions,
 - Stack fixée par ADR-0007 : React, Vite, Motion, cmdk, Radix. Markdown rendu par react-markdown, jamais de HTML brut.
 - Pas de séries (streaks) ni de mécanique qui culpabilise une interruption (PRD §4).
 - Pas de voix pour iZy (ADR-0008).
-- Son de fin de run : une sonnette synthétisée par Web Audio, active par défaut à volume 0,25, qui se coupe depuis le menu d'iZy ou la palette (ADR-0016). Inféré, à confirmer par Arnaud (décision D8 du plan de M4).
+- Son de fin de run : une sonnette synthétisée par Web Audio, volume 0,25, **coupée par défaut** ; Arnaud l'active depuis le menu d'iZy ou la palette (décidé le 20 novembre 2026). ADR-0016 et le code la mettent encore active par défaut : écart à corriger.
 
 ## Brand Commitments
 
 - Nom : AgenticOS. Compagnon : **iZy**, entité animée qui reflète l'état du système et commente les événements dans une bulle (PRD R30).
 - Ton d'iZy : Jarvis par défaut (majordome compétent, flegme, légère ironie) ; une veine GLaDOS perce sur les pannes et les CR non lus depuis longtemps. Répliques scriptées dans `persona.yaml`, au moins 5 variantes par événement (ADR-0008).
 - Interface en français.
-- Inféré : l'identité visuelle actuelle (fond clair lavande, accent bleu-violet, pastilles de statut colorées) est un premier jet technique des jalons M1 et M2, pas un choix de marque arrêté. PRD §6.8 dit que la direction se fixe avec impeccable avant M4.
+- Identité visuelle : le monde « La loge » (DESIGN.md, 17 novembre 2026) a remplacé le premier jet lavande de M1 et M2. Le 20 novembre 2026, Arnaud le juge peu attirant : la direction visuelle est rouverte (grilling, puis maquettes). Aucun choix de marque visuel n'est arrêté à ce jour.
 
 ## Evidence on Hand
 
@@ -60,4 +60,4 @@ Une coquille neutre : l'OS porte la plomberie (exécution, statuts, permissions,
 
 ## Accessibility & Inclusion
 
-Profil TDAH : hiérarchie nette, une chose importante par écran, mouvement utile et bref, rien qui clignote en continu. Inféré : respecter `prefers-reduced-motion` et un contraste AA, clavier complet (la palette est déjà le chemin principal).
+Profil TDAH : hiérarchie nette, une chose importante par écran, mouvement utile et bref, rien qui clignote en continu. Exigences confirmées le 20 novembre 2026 : respecter `prefers-reduced-motion`, contraste AA, tout faisable au clavier (la palette `Ctrl+K` est le chemin principal).

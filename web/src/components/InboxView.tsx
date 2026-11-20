@@ -1,36 +1,38 @@
-import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
-import type { InboxGroup, InboxItem, RunFilters } from '../api.ts';
-import { groupLabel, plural } from '../format.ts';
-import { useRuns } from '../hooks.ts';
+// Accueil (« Le QG d'iZy », DESIGN.md, Layout > Accueil ; maquette `v2.html`, écran `#accueil`). Ordre de lecture
+// imposé : ce qui tourne, ce qui attend, les pannes, ce qui va tourner.
+//
+// 1. Annonciateur : cinq voyants (En mission, À relire, À valider, Pannes 24 h, Prochain passage).
+// 2. Trois colonnes `1.3fr / 1fr / 0.95fr` : En mission (iZy en grand, sa bulle, le run suivi, la frise
+//    « Aujourd'hui ») | À relire (seuil d'urgence, groupes de la boîte, inbox zero) | Pannes, À venir, déclencheurs
+//    cloud. ≤ 1400 px : deux colonnes, la troisième passe dessous ; ≤ 900 px : une colonne (home.css).
+//
+// Tout vient de l'API : la boîte (`useInbox`), les runs EN_COURS, les runs de la semaine (frise, pannes, relances),
+// les actions (passages planifiés, déclencheurs), persona.yaml (seuil d'oubli, répliques). Le composant garde son nom
+// (route `/`, App.tsx) : il est l'ancienne Boîte CR, dont il reprend les comportements (dernière visite, CR arrivés
+// sous les yeux, relecture au retour, inbox zero joué une fois par passage à zéro).
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { InboxItem, RunFilters } from '../api.ts';
+import { useActions, useRuns } from '../hooks.ts';
+import { DAY_MS, arrival, isFailing, localDayKey, passages, startOf, useNow, usePersona } from '../homeData.ts';
 import { useInbox } from '../inbox.tsx';
 import { getInboxVisit, touchInboxVisit } from '../prefs.ts';
 import { screenTitleRef } from '../routes.ts';
-import { Casiers, groupAnchor } from './Casiers.tsx';
 import { ErrorBanner } from './ErrorBanner.tsx';
-import { InboxZero } from './InboxZero.tsx';
-import { RunRow } from './RunRow.tsx';
-import { RunningBand } from './RunningBand.tsx';
+import { HomeAnnunciator } from './HomeAnnunciator.tsx';
+import { HomeInbox } from './HomeInbox.tsx';
+import { HomeMission } from './HomeMission.tsx';
+import { HomeNext } from './HomeNext.tsx';
+import { HomePannes } from './HomePannes.tsx';
 import { TriggerCards } from './TriggerCards.tsx';
+import '../home.css';
 
 const RUNNING: RunFilters = { status: ['EN_COURS'] };
-/** « glisser » : un groupe qui apparaît ou disparaît pousse les autres sans saut. */
-const GLIDE = { type: 'spring', stiffness: 380, damping: 34 } as const;
-
-/** Regroupe en gardant l'ordre du serveur : groupes puis récence, sans table d'ordre côté front. */
-function groupItems(items: InboxItem[]): { group: InboxGroup; items: InboxItem[] }[] {
-  const groups: { group: InboxGroup; items: InboxItem[] }[] = [];
-  for (const item of items) {
-    const last = groups[groups.length - 1];
-    if (last && last.group === item.group) last.items.push(item);
-    else groups.push({ group: item.group, items: [item] });
-  }
-  return groups;
-}
+const HOUR_MS = 3_600_000;
+const NOW_TICK_MS = 30_000;
 
 /**
- * Dernière ouverture de la Boîte (D14) : lue une fois à l'arrivée sur l'écran (c'est elle qui allume les casiers),
- * puis remise à l'heure à l'arrivée, quand l'onglet passe en arrière-plan et au départ de l'écran.
+ * Dernière ouverture de l'accueil (D14) : lue une fois à l'arrivée (c'est elle qui allume la marque « nouveau » des
+ * groupes d'« À relire »), puis remise à l'heure à l'arrivée, quand l'onglet passe en arrière-plan et au départ.
  */
 function useVisit(): number | null {
   const [visit] = useState(() => getInboxVisit());
@@ -48,7 +50,7 @@ function useVisit(): number | null {
   return visit;
 }
 
-/** Ids arrivés pendant que la boîte est affichée (pas ceux du premier chargement) : leur lampe joue « allumer ». */
+/** Ids arrivés pendant que l'accueil est affiché (pas ceux du premier chargement) : leur ligne joue « frais ». */
 function useArrivals(items: InboxItem[] | null): ReadonlySet<string> {
   const known = useRef<Set<string> | null>(null);
   const arrived = useRef(new Set<string>());
@@ -65,84 +67,128 @@ function useArrivals(items: InboxItem[] | null): ReadonlySet<string> {
   return arrived.current;
 }
 
+/**
+ * Toast logé dans la barre haute sur l'accueil large (DESIGN.md, « Toasts », écarts 1 et 2) : la place vient de la
+ * grille de la barre, pas d'une coordonnée. On mesure `.topbar__slot` (entre les onglets et les commandes) et on la
+ * publie sur `<html>` (`data-home-toast`, `--home-toast-x`, `--home-toast-w`) ; toast.css s'en sert à partir de
+ * 1680 px. Rien n'est publié hors de l'accueil.
+ */
+function useToastSlot(): void {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const slot = document.querySelector<HTMLElement>('.topbar__slot');
+    if (!slot) return undefined;
+    const publish = (): void => {
+      const box = slot.getBoundingClientRect();
+      root.style.setProperty('--home-toast-x', `${Math.round(box.left)}px`);
+      root.style.setProperty('--home-toast-w', `${Math.round(box.width)}px`);
+      root.setAttribute('data-home-toast', '');
+    };
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(slot);
+    window.addEventListener('resize', publish);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', publish);
+      root.removeAttribute('data-home-toast');
+      root.style.removeProperty('--home-toast-x');
+      root.style.removeProperty('--home-toast-w');
+    };
+  }, []);
+}
+
 export function InboxView() {
   const { state, refresh, zeroPlayed } = useInbox();
   const { data, error, loading } = state;
-  const running = useRuns(RUNNING).data?.items ?? [];
+  const now = useNow(NOW_TICK_MS);
+  const persona = usePersona();
   const visit = useVisit();
   const arrivals = useArrivals(data?.items ?? null);
+  useToastSlot();
 
-  // Retour à la boîte : lecture immédiate, sans attendre le prochain tick de 5 s.
+  const running = useRuns(RUNNING).data?.items ?? [];
+  // Runs des sept derniers jours : frise du jour, pannes 24 h et 7 jours, relances. La requête change une fois par jour.
+  const weekFrom = localDayKey(now - 7 * DAY_MS);
+  const recentFilters = useMemo<RunFilters>(() => ({ from: weekFrom, limit: 1000 }), [weekFrom]);
+  const recentQuery = useRuns(recentFilters);
+  const recent = useMemo(() => [...(recentQuery.data?.items ?? [])].sort((a, b) => startOf(b) - startOf(a)), [recentQuery.data]);
+  const actions = useActions();
+
+  // Retour à l'accueil : lecture immédiate, sans attendre le prochain tick de 5 s.
   useEffect(() => {
     refresh();
   }, [refresh]);
 
-  const showZero = data !== null && data.total === 0 && error === null;
-  const groups = data ? groupItems(data.items) : [];
+  const oubliJours = persona.reglages.oubli_jours > 0 ? persona.reglages.oubli_jours : 3;
+  const items = data?.items ?? null;
+  const overdue = useMemo(
+    () =>
+      (items ?? [])
+        .filter((item) => item.readAt === null && now - arrival(item) > oubliJours * DAY_MS)
+        .sort((a, b) => arrival(a) - arrival(b)),
+    [items, now, oubliJours],
+  );
+  const fails = recent.filter((run) => isFailing(run.status) && now - startOf(run) < 24 * HOUR_MS);
+  const olderFails = recent.filter((run) => isFailing(run.status) && now - startOf(run) >= 24 * HOUR_MS).length;
+  const planned = useMemo(() => passages(actions.data?.items ?? [], now), [actions.data, now]);
+
+  // Inbox zero : iZy joue ses confettis une fois par passage à zéro (pas à chaque retour sur l'accueil).
+  const [zeroKey, setZeroKey] = useState(0);
+  const zeroArmed = useRef(!zeroPlayed.current);
+  useEffect(() => {
+    if (!data || error) return;
+    if (data.total > 0) zeroArmed.current = true;
+    else if (zeroArmed.current) {
+      zeroArmed.current = false;
+      setZeroKey((key) => key + 1);
+    }
+  }, [data, error]);
 
   return (
-    <main className="page page--inbox">
-      <div className="pagehead">
-        <h1 className="pagehead__title" ref={screenTitleRef} tabIndex={-1}>
-          Boîte CR
-        </h1>
-        {data && data.total > 0 ? (
-          <p className="pagehead__count">
-            <span className="pagehead__number num">{data.total}</span> à relire
-          </p>
-        ) : null}
-      </div>
-
-      {data || running.length > 0 ? <Casiers items={data?.items ?? null} running={running} visit={visit} /> : null}
-
-      <RunningBand />
-
-      <TriggerCards />
+    <main className="page page--home">
+      <h1 className="visually-hidden" ref={screenTitleRef} tabIndex={-1}>
+        Accueil
+      </h1>
 
       {error ? (
         <ErrorBanner
           title="Le serveur AgenticOS ne répond pas."
           detail={
             data
-              ? 'La boîte affichée peut être périmée. Nouvelle tentative toutes les 10 s.'
+              ? 'L’accueil affiché peut être périmé. Nouvelle tentative toutes les 10 s.'
               : 'Nouvelle tentative toutes les 10 s. Vérifier que « agenticos serve » tourne.'
           }
         />
       ) : null}
 
-      {loading && !data ? (
-        <p className="state" role="status">
-          Chargement de la boîte…
-        </p>
-      ) : null}
+      <HomeAnnunciator
+        running={running}
+        inbox={items}
+        overdue={overdue.length}
+        oubliJours={oubliJours}
+        fails={fails}
+        next={planned[0] ?? null}
+        now={now}
+      />
 
-      {showZero ? <InboxZero played={zeroPlayed} /> : null}
-
-      <div className="groups">
-        {groups.map(({ group, items }) => (
-          <motion.section
-            layout="position"
-            transition={{ layout: GLIDE }}
-            className="group"
-            data-group={group}
-            key={group}
-            aria-labelledby={groupAnchor(group)}
-          >
-            <h2 className="group__title" id={groupAnchor(group)} tabIndex={-1}>
-              {groupLabel(group)}
-              <span className="group__count num" aria-label={plural(items.length, 'CR', 'CR')}>
-                {items.length}
-              </span>
-            </h2>
-            <ul className="runs">
-              <AnimatePresence initial={false}>
-                {items.map((run) => (
-                  <RunRow key={run.id} run={run} ignite={arrivals.has(run.id)} />
-                ))}
-              </AnimatePresence>
-            </ul>
-          </motion.section>
-        ))}
+      <div className="home-grid">
+        <HomeMission running={running} recent={recent} persona={persona} inbox={items} overdue={overdue} zeroKey={zeroKey} now={now} />
+        <HomeInbox
+          items={loading && !data ? null : items}
+          overdue={overdue}
+          oubliJours={oubliJours}
+          visit={visit}
+          arrivals={arrivals}
+          zeroPlayed={zeroPlayed}
+          refresh={refresh}
+          now={now}
+        />
+        <div className="home-side">
+          <HomePannes fails={fails} older={olderFails} recent={recent} now={now} />
+          <HomeNext passages={planned} scheduler={actions.data?.scheduler ?? null} now={now} />
+          <TriggerCards />
+        </div>
       </div>
     </main>
   );

@@ -179,10 +179,12 @@ function Authorization({ run }: { run: RunDetail }) {
   const calls = run.grantedCalls ?? [];
   const live = run.status === 'EN_COURS';
   return (
-    <section className="section proposals" aria-labelledby="authorization-title">
-      <h2 id="authorization-title" className="section__title">
-        Autorisation
-      </h2>
+    <section className="panel proposals" data-tick="accent" aria-labelledby="authorization-title">
+      <header className="zone-head">
+        <h2 id="authorization-title" className="zone-head__title">
+          Autorisation
+        </h2>
+      </header>
       <div className="proposals__panel" data-tone="authorized">
         <p className="proposals__line">
           Autorisée le <span className="num">{formatDate(auth.at)}</span>
@@ -397,11 +399,11 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
   return (
     <>
       <Authorization run={run} />
-      <section className="section proposals" aria-labelledby="proposals-title" onKeyDown={onKeyDown}>
+      <section className="panel proposals" data-tick="A_VALIDER" aria-labelledby="proposals-title" onKeyDown={onKeyDown}>
         <div className="proposals__titlebar">
-          <h2 id="proposals-title" className="section__title" ref={heading} tabIndex={-1}>
-            Propositions
-            <span className="section__count">{items.length}</span>
+          <h2 id="proposals-title" className="zone-head__title" ref={heading} tabIndex={-1}>
+            Propositions à valider
+            <span className="proposals__titlecount num">{items.length}</span>
           </h2>
           {interactive && grantableCount > 0 ? (
             <div className="proposals__bulk">
@@ -431,7 +433,7 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
             <p className="proposals__line">
               Refusé le <span className="num">{formatDate(decision.at)}</span>. Aucun droit n’a été accordé.
             </p>
-            <button type="button" className="btn" disabled={working} onClick={() => void cancel()}>
+            <button type="button" className="btn" aria-disabled={working ? 'true' : undefined} onClick={() => void cancel()}>
               {busy === 'cancel' ? <Spinner /> : null}
               Annuler le refus
             </button>
@@ -531,9 +533,10 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
                 className="btn btn--danger proposals__refuse"
                 ref={refuseButton}
                 data-phase={phase}
-                disabled={working}
+                data-armed={phase === 'confirm' ? '' : undefined}
+                aria-disabled={working ? 'true' : undefined}
                 onClick={(event) => {
-                  if (event.detail > 1) return;
+                  if (event.detail > 1 || working) return;
                   if (phase === 'idle') setPhase('confirm');
                   else if (phase === 'confirm') void refuse();
                 }}
@@ -554,8 +557,8 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
               </span>
               <button
                 type="button"
-                className="btn-primary proposals__go"
-                disabled={working || effective.length === 0 || noteTooLong}
+                className="btn btn--primary proposals__go"
+                aria-disabled={working || effective.length === 0 || noteTooLong ? 'true' : undefined}
                 aria-describedby={`${grantedId} ${scopeId}`}
                 onClick={() => void authorize()}
               >

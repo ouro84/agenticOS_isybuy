@@ -1,0 +1,1577 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgenticOS · Cockpit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   AgenticOS — direction A « Cockpit » — v1
+   Principe : cockpit sombre. Un voyant ne s'allume que s'il a
+   quelque chose à dire ; tout le reste se tait.
+   ============================================================ */
+:root{
+  --f-ui:"Archivo", "Segoe UI", sans-serif;
+  --f-mono:"IBM Plex Mono", ui-monospace, monospace;
+  color-scheme: light;
+  /* Jour : peinture de planche de bord gris-bleu, encre marine */
+  --bg: oklch(93.6% 0.009 250);
+  --panel: oklch(98.3% 0.004 250);
+  --panel-2: oklch(95.6% 0.007 250);
+  --sunk: oklch(91.5% 0.01 250);
+  --line: oklch(86.5% 0.012 250);
+  --line-2: oklch(70% 0.02 252);
+  --ink: oklch(21% 0.03 258);
+  --ink-2: oklch(39% 0.028 258);
+  --ink-3: oklch(46% 0.024 258);
+  --acc: oklch(46% 0.1 218);
+  --acc-ink: oklch(98.5% 0.01 215);
+  --acc-soft: oklch(92.5% 0.035 215);
+  --focus: oklch(52% 0.14 218);
+  --lamp-off: oklch(95.4% 0.006 250);
+  --lamp-off-line: oklch(84% 0.012 250);
+  --lamp-off-ink: oklch(46% 0.02 255);
+  --info-fill: oklch(25% 0.035 258);
+  --info-on: oklch(97% 0.006 250);
+  --shadow: 0 1px 0 oklch(100% 0 0 / 0.7) inset, 0 8px 22px -14px oklch(30% 0.04 258 / 0.45);
+  --s-ok: oklch(47% 0.13 150);
+  --s-partiel: oklch(49% 0.105 72);
+  --s-panne: oklch(51% 0.19 28);
+  --s-echec: oklch(48% 0.19 10);
+  --s-timeout: oklch(52% 0.15 48);
+  --s-avalider: oklch(50% 0.22 330);
+  --s-encours: oklch(49% 0.15 260);
+  --s-arrete: oklch(45% 0.04 260);
+  --s-inconnu: oklch(48% 0.01 250);
+  --s-on: oklch(99% 0.003 250);
+  --soft-mix: 11%;
+  --r: 12px;
+  --gut: 28px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ color-scheme: dark;
+  --bg: oklch(16.5% 0.02 256);
+  --panel: oklch(20.5% 0.022 256);
+  --panel-2: oklch(24% 0.024 256);
+  --sunk: oklch(14.5% 0.018 256);
+  --line: oklch(31% 0.024 256);
+  --line-2: oklch(44% 0.026 256);
+  --ink: oklch(95% 0.008 250);
+  --ink-2: oklch(80% 0.016 250);
+  --ink-3: oklch(70% 0.018 252);
+  --acc: oklch(82% 0.11 205);
+  --acc-ink: oklch(18% 0.03 230);
+  --acc-soft: oklch(30% 0.05 215);
+  --focus: oklch(84% 0.12 205);
+  --lamp-off: oklch(18.5% 0.02 256);
+  --lamp-off-line: oklch(33% 0.022 256);
+  --lamp-off-ink: oklch(66% 0.018 252);
+  --info-fill: oklch(93% 0.01 250);
+  --info-on: oklch(18% 0.02 258);
+  --shadow: 0 1px 0 oklch(100% 0 0 / 0.04) inset, 0 8px 24px -12px oklch(0% 0 0 / 0.6);
+  --s-ok: oklch(80% 0.16 150);
+  --s-partiel: oklch(83% 0.13 85);
+  --s-panne: oklch(68% 0.2 27);
+  --s-echec: oklch(70% 0.18 10);
+  --s-timeout: oklch(78% 0.15 55);
+  --s-avalider: oklch(76% 0.19 330);
+  --s-encours: oklch(76% 0.13 258);
+  --s-arrete: oklch(76% 0.035 260);
+  --s-inconnu: oklch(76% 0.008 250);
+  --s-on: oklch(17% 0.02 258);
+  --soft-mix: 16%;
+ }
+}
+:root[data-theme="dark"]{ color-scheme: dark;
+  --bg: oklch(16.5% 0.02 256);
+  --panel: oklch(20.5% 0.022 256);
+  --panel-2: oklch(24% 0.024 256);
+  --sunk: oklch(14.5% 0.018 256);
+  --line: oklch(31% 0.024 256);
+  --line-2: oklch(44% 0.026 256);
+  --ink: oklch(95% 0.008 250);
+  --ink-2: oklch(80% 0.016 250);
+  --ink-3: oklch(70% 0.018 252);
+  --acc: oklch(82% 0.11 205);
+  --acc-ink: oklch(18% 0.03 230);
+  --acc-soft: oklch(30% 0.05 215);
+  --focus: oklch(84% 0.12 205);
+  --lamp-off: oklch(18.5% 0.02 256);
+  --lamp-off-line: oklch(33% 0.022 256);
+  --lamp-off-ink: oklch(66% 0.018 252);
+  --info-fill: oklch(93% 0.01 250);
+  --info-on: oklch(18% 0.02 258);
+  --shadow: 0 1px 0 oklch(100% 0 0 / 0.04) inset, 0 8px 24px -12px oklch(0% 0 0 / 0.6);
+  --s-ok: oklch(80% 0.16 150);
+  --s-partiel: oklch(83% 0.13 85);
+  --s-panne: oklch(68% 0.2 27);
+  --s-echec: oklch(70% 0.18 10);
+  --s-timeout: oklch(78% 0.15 55);
+  --s-avalider: oklch(76% 0.19 330);
+  --s-encours: oklch(76% 0.13 258);
+  --s-arrete: oklch(76% 0.035 260);
+  --s-inconnu: oklch(76% 0.008 250);
+  --s-on: oklch(17% 0.02 258);
+  --soft-mix: 16%;
+ }
+
+*,*::before,*::after{ box-sizing:border-box; }
+html{ -webkit-text-size-adjust:100%; scrollbar-color: var(--line-2) var(--bg); scrollbar-gutter: stable; }
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font: 400 0.9375rem/1.5 var(--f-ui); font-stretch: 100%;
+  font-variant-numeric: tabular-nums; caret-color: var(--acc);
+  -webkit-font-smoothing: antialiased; min-height:100vh;
+}
+::selection{ background: var(--acc); color: var(--acc-ink); }
+::-webkit-scrollbar{ width:12px; height:12px; }
+::-webkit-scrollbar-track{ background: transparent; }
+::-webkit-scrollbar-thumb{ background: var(--line-2); border-radius: 8px; border:3px solid var(--bg); }
+:focus-visible{ outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+a{ color: var(--acc); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+button{ font: inherit; color: inherit; }
+[hidden]{ display:none !important; }
+.sr{ position:absolute!important; width:1px; height:1px; overflow:hidden; clip-path: inset(50%); white-space:nowrap; }
+.ic{ width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.mono{ font-family: var(--f-mono); font-size: .8125rem; font-stretch: 100%; }
+.skip{ position:absolute; left:12px; top:-60px; background:var(--acc); color:var(--acc-ink); padding:8px 14px; border-radius:8px; z-index:50; }
+.skip:focus{ top:10px; }
+
+/* ---------- Statuts : couleur + pictogramme + libellé ---------- */
+.s-OK{ --c: var(--s-ok); } .s-PARTIEL{ --c: var(--s-partiel); } .s-PANNE{ --c: var(--s-panne); }
+.s-ECHEC{ --c: var(--s-echec); } .s-TIMEOUT{ --c: var(--s-timeout); } .s-A_VALIDER{ --c: var(--s-avalider); }
+.s-EN_COURS{ --c: var(--s-encours); } .s-ARRETE{ --c: var(--s-arrete); } .s-INCONNU{ --c: var(--s-inconnu); }
+[class*="s-"]{ --soft: color-mix(in oklch, var(--c) var(--soft-mix), var(--panel)); }
+.chip{
+  display:inline-flex; align-items:center; gap:5px; white-space:nowrap;
+  padding: 2px 8px 2px 5px; border-radius: 6px;
+  font: 700 .75rem/1.35 var(--f-ui); font-stretch: 82%; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--c); background: var(--soft); border: 1px solid color-mix(in oklch, var(--c) 30%, transparent);
+}
+.chip .ic{ width:15px; height:15px; stroke-width:2; }
+
+/* ---------- Barre haute ---------- */
+.top{
+  position: sticky; top:0; z-index: 20;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.top-in{ display:flex; align-items:center; gap: 18px; padding: 10px var(--gut); max-width: 2200px; margin: 0 auto; }
+.brand{ display:flex; align-items:center; gap:10px; text-decoration:none; color: var(--ink); margin-right: 6px; }
+.brand b{ font-weight: 800; font-stretch: 118%; font-size: 1.0625rem; letter-spacing: .01em; }
+.brand svg{ width:26px; height:26px; }
+.tabs{ display:flex; gap:4px; }
+.tab{
+  display:inline-flex; align-items:center; gap:8px; padding: 8px 12px; border-radius: 8px;
+  text-decoration:none; color: var(--ink-2); font-weight: 600; font-stretch: 92%; letter-spacing:.01em;
+}
+.tab:hover{ background: var(--panel-2); color: var(--ink); }
+.tab[aria-current="page"]{ color: var(--ink); background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--acc); border-radius: 8px 8px 4px 4px; }
+.tab .n{ font: 700 .75rem/1 var(--f-ui); background: var(--c, var(--line)); color: var(--s-on); border-radius: 5px; padding: 3px 6px; }
+.top-r{ margin-left:auto; display:flex; align-items:center; gap: 10px; }
+.mini{
+  display:flex; align-items:center; gap:10px; min-width:0; max-width: 460px;
+  padding: 4px 12px 4px 4px; border-radius: 999px; border:1px solid var(--line); background: var(--panel-2);
+  text-decoration:none; color: var(--ink-2);
+}
+.mini svg{ width:34px; height:34px; flex:none; }
+.mini span{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size: .8125rem; }
+.clock{ font: 600 1rem/1 var(--f-ui); font-stretch: 85%; color: var(--ink-2); letter-spacing: .02em; padding: 0 4px; }
+.btn-ic{
+  display:inline-grid; place-items:center; width:38px; height:38px; border-radius: 9px;
+  border:1px solid var(--line); background: var(--panel); cursor:pointer; color: var(--ink-2);
+}
+.btn-ic:hover{ color: var(--ink); border-color: var(--line-2); }
+.kbtn{ display:inline-flex; align-items:center; gap:8px; height:38px; padding: 0 10px 0 12px; border-radius: 9px; border:1px solid var(--line); background: var(--panel); cursor:pointer; color: var(--ink-2); font-weight:600; font-stretch: 92%; }
+.kbtn:hover{ color: var(--ink); border-color: var(--line-2); }
+kbd{ font: 600 .75rem/1 var(--f-ui); padding: 3px 6px; border-radius: 5px; border:1px solid var(--line-2); border-bottom-width: 2px; color: var(--ink-2); background: var(--panel-2); }
+
+/* ---------- Écrans ---------- */
+main{ max-width: 2200px; margin: 0 auto; padding: 22px var(--gut) 56px; }
+.screen[hidden]{ display:none; }
+h1,h2,h3{ margin:0; font-weight: 700; }
+.screen-h{ display:flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 4px 0 18px; flex-wrap: wrap; }
+.screen-h h1{ font-size: 1.75rem; font-stretch: 88%; font-weight: 750; letter-spacing: -.005em; }
+.screen-h p{ margin:0; color: var(--ink-2); }
+
+.panel{ background: var(--panel); border:1px solid var(--line); border-radius: var(--r); padding: 18px 20px; box-shadow: var(--shadow); min-width: 0; }
+.zone-h{ display:flex; align-items:center; justify-content: space-between; gap: 12px; margin: -2px 0 14px; flex-wrap: wrap; }
+.zone-h h2{ font-size: 1.0625rem; font-stretch: 84%; font-weight: 760; letter-spacing: .07em; text-transform: uppercase; display:flex; align-items:center; gap:10px; }
+.zone-h .meta{ color: var(--ink-3); font-size: .8125rem; }
+
+/* ---------- Annonciateur : la signature ---------- */
+.annun{ display:grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 12px; margin-bottom: 18px; }
+.lamp{
+  position:relative; display:grid; grid-template-rows: auto 1fr auto; gap: 4px; text-align:left;
+  min-height: 118px; padding: 12px 16px 12px; border-radius: 11px; cursor: pointer;
+  background: var(--lamp-off); border:1px solid var(--lamp-off-line); color: var(--lamp-off-ink);
+  transition: background-color .35s cubic-bezier(.2,.7,.2,1), color .35s, border-color .35s;
+}
+.lamp:hover{ border-color: var(--line-2); }
+.lamp-l{ display:flex; align-items:center; gap:7px; font: 750 .8125rem/1.2 var(--f-ui); font-stretch: 78%; letter-spacing: .1em; text-transform: uppercase; }
+.lamp-l .ic{ width:17px; height:17px; stroke-width:2; }
+.lamp-v{ font: 720 3.25rem/1 var(--f-ui); font-stretch: 72%; letter-spacing: -.01em; align-self:end; }
+.lamp-v small{ font-size: .45em; font-weight: 600; opacity: .8; margin-left: 2px; letter-spacing: 0; }
+.lamp-s{ font-size: .8125rem; line-height:1.3; white-space: nowrap; overflow:hidden; text-overflow: ellipsis; min-height: 1.3em; }
+.lamp[data-on="1"]{
+  background: var(--c); color: var(--s-on); border-color: transparent;
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / .28), inset 0 -10px 24px -14px oklch(0% 0 0 / .35), 0 8px 20px -14px oklch(0% 0 0 / .5);
+}
+.lamp.info{ --c: var(--info-fill); --s-on: var(--info-on); }
+.lamp.ignite{ animation: ignite .9s cubic-bezier(.2,.7,.2,1) 1; }
+@keyframes ignite{ 0%{ filter: brightness(1.45) saturate(1.2); } 100%{ filter: none; } }
+
+/* ---------- Grille d'accueil ---------- */
+.home{ display:grid; gap: 16px; grid-template-columns: minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,0.95fr); grid-template-areas: "vol att col3"; align-items: start; }
+#z-vol{ grid-area: vol; } #z-att{ grid-area: att; } .col3{ grid-area: col3; display:grid; gap: 16px; min-width:0; }
+
+/* Zone 1 : au travail + iZy */
+.vol-body{ display:grid; grid-template-columns: auto minmax(0,1fr); gap: 22px 26px; align-items: start; }
+.izy-wrap{ width: clamp(170px, 14.5vw, 290px); display:grid; justify-items:center; gap: 8px; grid-row: span 2; }
+.vol-body .vol-main{ grid-column: 2; }
+.izy-wrap svg{ width:100%; height:auto; display:block; }
+.izy-state{ font: 750 .8125rem/1 var(--f-ui); font-stretch: 78%; letter-spacing:.12em; text-transform: uppercase; color: var(--izy-c); display:flex; align-items:center; gap:6px; }
+.bubble{
+  position: relative; background: var(--panel-2); border:1px solid var(--line); border-radius: 14px;
+  padding: 12px 16px; font-size: 1.125rem; line-height: 1.4; color: var(--ink); max-width: 62ch;
+  transition: opacity .25s;
+}
+.bubble::before{ content:""; position:absolute; left:-8px; top: 22px; width:14px; height:14px; background: inherit; border-left:1px solid var(--line); border-bottom:1px solid var(--line); transform: rotate(45deg); }
+.bubble.swap{ opacity: 0; }
+.vol-main{ display:grid; gap: 16px; min-width:0; }
+.flight{ border-top: 1px solid var(--line); padding-top: 16px; display:grid; gap: 12px; }
+.flight + .flight{ margin-top: 4px; }
+.flight-meta{ display:flex; flex-wrap:wrap; align-items:center; gap: 8px 12px; color: var(--ink-3); font-size: .8125rem; }
+.flight h3{ font-size: 1.375rem; line-height: 1.25; font-weight: 680; font-stretch: 92%; }
+.flight h3 .param{ color: var(--ink-2); font-weight: 560; }
+.readouts{ display:flex; flex-wrap: wrap; align-items: baseline; gap: 6px 28px; }
+.ro{ display:flex; align-items: baseline; gap: 8px; }
+.ro-v{ font: 620 3.5rem/1 var(--f-ui); font-stretch: 70%; letter-spacing: -.01em; color: var(--ink); }
+.ro-v.md{ font-size: 2rem; font-stretch: 74%; }
+.ro-u{ color: var(--ink-3); font-size: .875rem; }
+.laststep{ display:grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 10px; align-items:center; background: var(--sunk); border-radius: 9px; padding: 9px 12px; }
+.laststep .tool{ font-weight: 650; color: var(--ink); }
+.laststep .mono{ color: var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow: ellipsis; }
+.laststep .when{ color: var(--ink-3); font-size: .8125rem; white-space:nowrap; }
+.said{ margin:0; color: var(--ink-2); font-size: .9375rem; display:flex; gap: 8px; }
+.said .ic{ margin-top: 3px; color: var(--ink-3); }
+.btns{ display:flex; flex-wrap: wrap; gap: 8px; }
+.btn{
+  display:inline-flex; align-items:center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 9px;
+  border:1px solid var(--line-2); background: var(--panel); color: var(--ink); cursor:pointer;
+  font-weight: 650; font-stretch: 92%; text-decoration:none; white-space: nowrap;
+  transition: background-color .15s, border-color .15s;
+}
+.btn:hover{ background: var(--panel-2); }
+.btn.pri{ background: var(--acc); color: var(--acc-ink); border-color: transparent; }
+.btn.pri:hover{ background: color-mix(in oklch, var(--acc) 88%, var(--ink)); }
+.btn.stop{ color: var(--s-panne); border-color: color-mix(in oklch, var(--s-panne) 55%, var(--line)); }
+.btn.stop.arm{ background: var(--s-panne); color: var(--s-on); border-color: transparent; }
+.btn[disabled], .btn[aria-disabled="true"]{ opacity: .55; cursor: not-allowed; }
+.slots{ display:flex; gap: 5px; align-items:center; }
+.slot{ width: 22px; height: 10px; border-radius: 3px; border:1px solid var(--lamp-off-line); background: var(--lamp-off); }
+.slot.on{ background: var(--s-encours); border-color: transparent; }
+.empty{ display:flex; gap: 12px; align-items:flex-start; padding: 14px; border-radius: 10px; background: var(--panel-2); color: var(--ink-2); }
+.empty .ic{ color: var(--ink-3); margin-top: 2px; }
+.empty b{ color: var(--ink); font-weight: 650; display:block; }
+
+
+/* Bande du jour : enregistreur de vol */
+.today{ margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; }
+.today-h{ display:flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.today-h h3{ font-size: .9375rem; font-stretch: 84%; font-weight: 760; letter-spacing: .07em; text-transform: uppercase; }
+.today-h span{ color: var(--ink-3); font-size: .8125rem; }
+.strip{ position: relative; height: 104px; }
+.strip .axis{ position:absolute; left:0; right:0; bottom: 22px; height: 1px; background: var(--line-2); }
+.strip .tick{ position:absolute; bottom: 0; transform: translateX(-50%); color: var(--ink-3); font-size: .75rem; }
+.strip .tick::before{ content:""; position:absolute; left: 50%; bottom: 18px; width: 1px; height: 6px; background: var(--line-2); }
+.strip .bar{ position:absolute; bottom: 23px; height: 8px; border-radius: 2px; background: var(--c); min-width: 4px; }
+.strip .mk{ position:absolute; transform: translateX(-50%); width: 24px; height: 24px; border-radius: 6px; display:grid; place-items:center; background: var(--soft); color: var(--c); border: 1px solid color-mix(in oklch, var(--c) 35%, transparent); padding:0; cursor: pointer; }
+.strip .mk .ic{ width: 15px; height: 15px; stroke-width: 2.2; }
+.strip .mk::after{ content:""; position:absolute; left: 50%; top: 100%; width: 1px; height: var(--stem, 8px); background: color-mix(in oklch, var(--c) 50%, transparent); }
+.strip .nowl{ position:absolute; top: 0; bottom: 18px; width: 2px; background: var(--acc); border-radius: 1px; }
+.strip .nowl span{ position:absolute; top: -2px; left: 6px; font: 650 .75rem/1 var(--f-ui); color: var(--acc); white-space: nowrap; }
+
+/* Zone 2 : à relire */
+.grp{ margin-top: 12px; }
+.grp:first-of-type{ margin-top: 0; }
+.grp-h{ display:flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 0 4px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; font-weight: 650; font-size: .875rem; }
+.grp-h .n{ font-stretch: 78%; font-size: 1.25rem; font-weight: 650; color: var(--ink-2); }
+.row{
+  display:grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 12px; width:100%; text-align:left;
+  padding: 9px 8px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; align-items: center;
+}
+.row:hover{ background: var(--panel-2); }
+.row .t{ font-weight: 620; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; gap: 8px; align-items:center; min-width:0; }
+.row .t span{ overflow:hidden; text-overflow: ellipsis; }
+.row .c{ grid-column: 1 / -1; color: var(--ink-2); font-size: .8125rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.row .age{ color: var(--ink-3); font-size: .8125rem; white-space: nowrap; display:flex; gap:5px; align-items:center; }
+.row .age.old{ color: var(--s-timeout); font-weight: 650; }
+.row .age .ic{ width:14px; height:14px; }
+.more{ display:inline-flex; align-items:center; gap:6px; margin: 4px 8px 0; font-size: .8125rem; font-weight: 600; background:none; border:0; color: var(--acc); cursor:pointer; padding: 4px 0; }
+.valider{ display:flex; align-items:center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 9px; background: var(--panel-2); margin-bottom: 12px; color: var(--ink-2); }
+.valider b{ font-stretch: 78%; font-size: 1.25rem; color: var(--ink-3); font-weight: 650; }
+
+/* Zone 3 : pannes */
+.prow{ display:grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 2px 12px; padding: 12px 10px; border-radius: 9px; align-items:center; width:100%; text-align:left; background: transparent; border:0; cursor:pointer; }
+.prow:hover{ background: var(--panel-2); }
+.prow + .prow{ border-top: 1px solid var(--line); border-radius: 0; }
+.prow .pic{ width: 34px; height: 34px; border-radius: 8px; display:grid; place-items:center; background: var(--soft); color: var(--c); grid-row: span 2; }
+.prow .pic .ic{ width:20px; height:20px; stroke-width: 2; }
+.prow .t{ font-weight: 650; font-size: 1rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.prow .when{ color: var(--ink-3); font-size: .8125rem; white-space: nowrap; }
+.prow .c{ grid-column: 2 / -1; color: var(--ink-2); font-size: .875rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.prow .fix{ grid-column: 2 / -1; justify-self: start; margin-top: 4px; }
+.prow.arrive{ animation: arrive 1.6s cubic-bezier(.2,.7,.2,1) 1; }
+@keyframes arrive{ 0%{ background: color-mix(in oklch, var(--c) 30%, var(--panel)); transform: translateY(-6px); } 30%{ transform:none; } 100%{ background: transparent; } }
+.calm{ display:flex; align-items:center; gap: 12px; padding: 16px 12px; color: var(--ink-2); }
+.calm .ic{ color: var(--s-ok); width: 26px; height: 26px; }
+.older{ margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.older summary{ cursor:pointer; color: var(--ink-2); font-size: .8125rem; font-weight: 600; padding: 4px; list-style: none; display:flex; align-items:center; gap:6px; }
+.older summary::-webkit-details-marker{ display:none; }
+.older summary .ic{ width:14px; height:14px; transition: transform .2s; }
+.older[open] summary .ic{ transform: rotate(90deg); }
+.orow{ display:grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 10px; padding: 6px 4px; font-size: .8125rem; align-items:center; color: var(--ink-2); }
+.orow .t{ white-space:nowrap; overflow:hidden; text-overflow: ellipsis; }
+
+/* Zone 4 : route des prochains passages */
+.route{ list-style:none; margin:0; padding: 0; display:grid; gap: 14px; position:relative; }
+.route::before{ content:""; position:absolute; left: 9px; top: 12px; bottom: 12px; width: 2px; background: var(--line); }
+.wp{ position:relative; display:grid; grid-template-columns: 20px 3.6em minmax(0,1fr); column-gap: 12px; row-gap: 3px; align-items: baseline; }
+.wp .dot{ width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-2); background: var(--panel); position:relative; display:grid; place-items:center; grid-row: span 2; align-self: start; margin-top: 4px; }
+.wp .when{ grid-column: 2; }
+.wp .lab{ grid-column: 3; }
+.wp .last{ grid-column: 2 / -1; }
+.wp.next .dot{ border-color: var(--acc); }
+.wp.next .dot::after{ content:""; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); }
+.wp .when{ font: 640 1.625rem/1.05 var(--f-ui); font-stretch: 72%; color: var(--ink); }
+.wp.next .when{ color: var(--acc); }
+.wp .day{ color: var(--ink-2); font-weight: 600; }
+.wp .lab{ font-weight: 620; line-height: 1.3; white-space: nowrap; overflow:hidden; text-overflow: ellipsis; }
+.wp .last{ display:flex; gap: 4px 8px; align-items:center; flex-wrap: wrap; color: var(--ink-3); font-size: .8125rem; }
+.flag{ display:inline-flex; align-items:center; gap: 5px; color: var(--s-timeout); font-size: .75rem; font-weight: 700; }
+.flag .ic{ width:14px; height:14px; }
+.caution{ display:flex; align-items:center; gap: 10px; padding: 9px 12px; border-radius: 9px; background: color-mix(in oklch, var(--s-partiel) 12%, var(--panel)); color: var(--ink); font-size: .875rem; margin-bottom: 14px; }
+.caution .ic{ color: var(--s-partiel); }
+.sim{ display:flex; flex-wrap: wrap; align-items:center; gap: 8px 10px; margin-top: 18px; color: var(--ink-3); font-size: .8125rem; }
+.sim .btn{ height: 32px; padding: 0 12px; font-size: .8125rem; }
+
+/* ---------- Écran Run ---------- */
+.seg{ display:inline-flex; padding: 3px; border-radius: 10px; background: var(--sunk); gap: 2px; flex-wrap: wrap; }
+.seg button{ border:0; background: transparent; padding: 7px 12px; border-radius: 8px; cursor:pointer; color: var(--ink-2); font-weight: 620; font-stretch: 92%; display:inline-flex; gap:7px; align-items:center; }
+.seg button[aria-pressed="true"], .seg button[aria-selected="true"]{ background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px oklch(0% 0 0 / .12); }
+.runhead{ display:grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 18px 24px; align-items: center; margin-bottom: 16px; }
+.biglamp{ width: 132px; min-height: 104px; border-radius: 12px; background: var(--c); color: var(--s-on); display:grid; place-items:center; align-content:center; gap: 6px; padding: 10px; text-align:center;
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / .28), inset 0 -10px 24px -14px oklch(0% 0 0 / .35); }
+.biglamp .ic{ width: 30px; height: 30px; stroke-width: 2; }
+.biglamp b{ font: 780 .9375rem/1 var(--f-ui); font-stretch: 76%; letter-spacing: .1em; text-transform: uppercase; }
+.runhead h2{ font-size: 1.625rem; line-height: 1.2; font-stretch: 90%; font-weight: 700; }
+.runhead .sub{ color: var(--ink-2); margin-top: 6px; display:flex; flex-wrap:wrap; gap: 6px 14px; align-items:center; }
+.runhead .timer{ text-align: right; }
+.runhead .timer .ro-v{ font-size: 4.5rem; }
+.runhead .timer .ro-u{ display:block; margin-top: 2px; }
+.rungrid{ display:grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 16px; align-items: start; }
+.now{ display:grid; grid-template-columns: auto minmax(0,1fr); gap: 4px 14px; padding: 14px 16px; border-radius: 10px; background: var(--sunk); margin-bottom: 14px; align-items:center; }
+.now .k{ width: 40px; height: 40px; border-radius: 9px; display:grid; place-items:center; background: var(--panel); color: var(--s-encours); grid-row: span 2; }
+.now .k .ic{ width: 22px; height: 22px; }
+.now .a{ font-weight: 680; font-size: 1.125rem; }
+.now .b{ color: var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tape{ list-style: none; margin: 0; padding: 0; position: relative; }
+.tape li{ display:grid; grid-template-columns: 74px 26px minmax(0,1fr); gap: 10px; padding: 7px 0; align-items: start; position:relative; }
+.tape li::before{ content:""; position:absolute; left: 96px; top: 0; bottom: 0; width: 1px; background: var(--line); }
+.tape li:first-child::before{ top: 16px; }
+.tape li:last-child::before{ bottom: calc(100% - 16px); }
+.tape .ts{ color: var(--ink-3); font-size: .8125rem; padding-top: 2px; text-align: right; }
+.tape .g{ width: 26px; height: 26px; border-radius: 7px; display:grid; place-items:center; background: var(--panel-2); border:1px solid var(--line); color: var(--ink-2); position:relative; z-index:1; }
+.tape .g .ic{ width: 15px; height: 15px; }
+.tape .say .g{ color: var(--s-encours); border-color: color-mix(in oklch, var(--s-encours) 40%, var(--line)); }
+.tape .tn{ font-weight: 640; }
+.tape .tn small{ font-weight: 500; color: var(--ink-3); font-size: .8125rem; margin-left: 6px; }
+.tape .mono{ display:block; color: var(--ink-2); white-space: nowrap; overflow:hidden; text-overflow: ellipsis; }
+.tape .say .txt{ font-size: 1.0625rem; color: var(--ink); max-width: 70ch; }
+.tape li.new{ animation: stepin .5s cubic-bezier(.2,.7,.2,1) 1; }
+@keyframes stepin{ from{ opacity: 0; transform: translateY(-8px); } to{ opacity:1; transform:none; } }
+.facts{ display:grid; grid-template-columns: auto minmax(0,1fr); gap: 8px 14px; margin: 0; font-size: .875rem; }
+.facts dt{ color: var(--ink-3); }
+.facts dd{ margin: 0; color: var(--ink); min-width:0; overflow-wrap: anywhere; }
+.side{ display:grid; gap: 16px; }
+.cr{ max-width: 70ch; font-size: 1rem; line-height: 1.65; }
+.cr h3{ font-size: 1.125rem; margin: 0 0 10px; display:flex; gap: 10px; align-items:center; }
+.cr ol{ margin: 0; padding-left: 1.4em; display:grid; gap: 8px; }
+.cr li::marker{ color: var(--ink-3); font-weight: 650; }
+.cr code{ font-family: var(--f-mono); font-size: .875em; background: var(--sunk); padding: 1px 5px; border-radius: 4px; overflow-wrap:anywhere; }
+.why{ color: var(--ink-3); font-size: .8125rem; margin: 6px 0 0; }
+.speed{ display:flex; align-items:center; gap: 8px; color: var(--ink-3); font-size: .8125rem; }
+
+/* ---------- Écran Actions ---------- */
+.actgrid{ display:grid; grid-template-columns: minmax(0,1.35fr) minmax(320px, 1fr); gap: 16px; align-items: start; margin-bottom: 16px; }
+.prov{ margin-top: 18px; }
+.prov:first-child{ margin-top: 0; }
+.prov-h{ display:flex; align-items:center; gap: 10px; margin-bottom: 8px; }
+.prov-h h3{ font-size: 1rem; font-stretch: 84%; font-weight: 760; letter-spacing: .07em; text-transform: uppercase; }
+.prov-h .cnt{ font: 650 .8125rem/1 var(--f-ui); color: var(--ink-3); }
+.acts{ display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.act{
+  display:grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 10px; text-align:left; width:100%;
+  padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); cursor:pointer;
+}
+.act:hover{ border-color: var(--line-2); }
+.act[aria-pressed="true"]{ border-color: var(--acc); background: var(--acc-soft); box-shadow: inset 0 0 0 1px var(--acc); }
+.act .t{ font-weight: 640; line-height: 1.3; }
+.act .m{ grid-column: 1 / -1; display:flex; flex-wrap: wrap; gap: 4px 10px; color: var(--ink-3); font-size: .75rem; align-items:center; }
+.act .pw{ width: 26px; height: 26px; border-radius: 7px; display:grid; place-items:center; border: 1px solid var(--lamp-off-line); background: var(--lamp-off); color: var(--lamp-off-ink); }
+.act .pw.on{ background: var(--c); border-color: transparent; color: var(--s-on); }
+.act .pw .ic{ width: 16px; height: 16px; stroke-width: 2.1; }
+.launch h2{ font-size: 1.375rem; line-height: 1.25; font-stretch: 90%; margin-bottom: 6px; }
+.launch .desc{ color: var(--ink-2); margin: 0 0 16px; font-size: .875rem; display:flex; flex-wrap: wrap; gap: 4px 14px; }
+.field{ display:grid; gap: 6px; margin-bottom: 14px; }
+.field label{ font-weight: 650; display:flex; gap: 8px; align-items: baseline; }
+.field label small{ color: var(--ink-3); font-weight: 500; }
+.field input, .field textarea, .hsearch input, select{
+  font: inherit; color: var(--ink); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 9px; padding: 10px 12px; width: 100%;
+}
+.field textarea{ min-height: 96px; resize: vertical; }
+.field input:focus-visible, .field textarea:focus-visible, .hsearch input:focus-visible, select:focus-visible{ outline: 2px solid var(--focus); outline-offset: 1px; border-color: transparent; }
+.hint{ font-size: .8125rem; color: var(--ink-3); display:flex; gap: 6px; align-items:center; min-height: 1.3em; }
+.hint.ok{ color: var(--s-ok); } .hint.bad{ color: var(--s-panne); }
+.hint .ic{ width: 15px; height: 15px; }
+.launch-foot{ display:flex; align-items:center; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 4px; }
+.launch-foot .hint{ margin: 0; }
+
+.preflight{ list-style:none; margin: 4px 0 14px; padding: 12px; border-radius: 10px; background: var(--sunk); display:grid; gap: 8px; }
+.preflight li{ display:flex; align-items:center; gap: 10px; font-size: .875rem; color: var(--ink-2); }
+.preflight .pf{ width: 24px; height: 24px; border-radius: 6px; display:grid; place-items:center; border: 1px solid var(--lamp-off-line); background: var(--lamp-off); color: var(--lamp-off-ink); flex: none; }
+.preflight .pf.on{ background: var(--c); color: var(--s-on); border-color: transparent; }
+.preflight .pf .ic{ width: 15px; height: 15px; stroke-width: 2.1; }
+table{ border-collapse: collapse; width: 100%; }
+.sched th{ text-align:left; font: 750 .75rem/1.2 var(--f-ui); font-stretch: 80%; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3); padding: 0 12px 10px; border-bottom: 1px solid var(--line); }
+.sched td{ padding: 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.sched tr:last-child td{ border-bottom: 0; }
+.sched .big{ font: 640 1.375rem/1.1 var(--f-ui); font-stretch: 76%; }
+.sched .rel{ color: var(--ink-3); font-size: .8125rem; }
+.sched .lab{ font-weight: 640; }
+.sched .task{ color: var(--ink-3); }
+
+/* ---------- Écran Historique ---------- */
+.hsearch{ position: relative; margin-bottom: 14px; }
+.hsearch .ic{ position:absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--ink-3); width: 20px; height: 20px; }
+.hsearch input{ padding: 14px 14px 14px 46px; font-size: 1.0625rem; background: var(--panel); }
+.filters{ display:grid; gap: 12px; margin-bottom: 14px; }
+.frow{ display:flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.frow > span{ font: 750 .75rem/1 var(--f-ui); font-stretch: 80%; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3); min-width: 92px; }
+.fchip{ display:inline-flex; align-items:center; gap: 6px; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 5px 10px 5px 7px; cursor:pointer; color: var(--ink-2); font-weight: 620; font-size: .8125rem; }
+.fchip .ic{ width: 15px; height: 15px; color: var(--c); stroke-width: 2; }
+.fchip b{ font-weight: 650; color: var(--ink-3); font-stretch: 80%; }
+.fchip[aria-pressed="true"]{ border-color: var(--c, var(--acc)); background: var(--soft, var(--acc-soft)); color: var(--ink); box-shadow: inset 0 0 0 1px var(--c, var(--acc)); }
+.dist{ display:flex; height: 12px; border-radius: 4px; overflow:hidden; background: var(--sunk); margin: 4px 0 6px; gap: 2px; }
+.dist i{ display:block; background: var(--c); min-width: 3px; }
+.distleg{ display:flex; flex-wrap: wrap; gap: 4px 14px; font-size: .8125rem; color: var(--ink-2); margin-bottom: 14px; }
+.distleg span{ display:inline-flex; gap: 5px; align-items:center; }
+.distleg .ic{ width: 14px; height: 14px; color: var(--c); stroke-width: 2; }
+.hday{ font: 750 .8125rem/1 var(--f-ui); font-stretch: 82%; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); padding: 16px 8px 8px; border-bottom: 1px solid var(--line); }
+.hrow{ display:grid; grid-template-columns: 128px minmax(0,1fr) 120px 64px 100px 70px 16px; gap: 12px; align-items:center; padding: 9px 8px; border-bottom: 1px solid var(--line); width:100%; text-align:left; background: transparent; border-left:0; border-right:0; border-top:0; cursor:pointer; }
+.hrow:hover{ background: var(--panel-2); }
+.hrow .t{ font-weight: 620; white-space: nowrap; overflow:hidden; text-overflow: ellipsis; }
+.hrow .c{ display:block; color: var(--ink-2); font-size: .8125rem; white-space: nowrap; overflow:hidden; text-overflow: ellipsis; font-weight: 400; }
+.hrow .p, .hrow .d, .hrow .h, .hrow .k{ color: var(--ink-2); font-size: .8125rem; white-space: nowrap; }
+.hrow .d, .hrow .k{ text-align: right; }
+.unread{ width: 10px; height: 10px; border-radius: 50%; background: var(--acc); }
+.hrow .unread.no{ background: transparent; border: 1.5px solid var(--line-2); }
+.hexp{ padding: 4px 8px 14px 148px; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: .875rem; display:grid; gap: 8px; }
+.hexp .mono{ color: var(--ink-3); }
+
+/* ---------- Palette Ctrl+K ---------- */
+dialog.pal{ border: 1px solid var(--line-2); border-radius: 14px; padding: 0; width: min(640px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); box-shadow: 0 30px 80px -30px oklch(0% 0 0 / .6); margin-top: 12vh; }
+dialog.pal::backdrop{ background: oklch(15% 0.02 256 / .45); }
+.pal-in{ display:flex; align-items:center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.pal-in input{ border: 0; background: transparent; font: inherit; font-size: 1.125rem; color: var(--ink); width: 100%; outline: none; }
+.pal-list{ list-style:none; margin: 0; padding: 6px; max-height: 52vh; overflow: auto; }
+.pal-list li{ display:flex; align-items:center; gap: 10px; padding: 9px 10px; border-radius: 8px; cursor:pointer; color: var(--ink-2); }
+.pal-list li .grp{ margin: 0 0 0 auto; font-size: .75rem; color: var(--ink-3); }
+.pal-list li[aria-selected="true"]{ background: var(--acc-soft); color: var(--ink); }
+.pal-foot{ display:flex; gap: 14px; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: .75rem; }
+
+/* ---------- Toast ---------- */
+.toasts{ position: fixed; right: 20px; bottom: 20px; z-index: 40; display:grid; gap: 10px; width: min(440px, calc(100vw - 32px)); }
+.toast{ display:grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 4px 12px; align-items: start; padding: 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 18px 40px -18px oklch(0% 0 0 / .55); animation: toastin .28s cubic-bezier(.2,.7,.2,1) 1; }
+.toast.out{ animation: toastout .22s ease-in 1 forwards; }
+@keyframes toastin{ from{ opacity:0; transform: translateY(14px); } to{ opacity:1; transform:none; } }
+@keyframes toastout{ to{ opacity:0; transform: translateY(8px); } }
+.toast .tk{ width: 42px; height: 42px; border-radius: 9px; background: var(--c); color: var(--s-on); display:grid; place-items:center; grid-row: span 2; }
+.toast .tk .ic{ width: 22px; height: 22px; stroke-width: 2; }
+.toast .tt{ font-weight: 700; display:flex; gap: 8px; align-items:center; flex-wrap: wrap; }
+.toast .tl{ grid-column: 2; color: var(--ink-2); font-size: .875rem; }
+.toast .btn-ic{ width: 32px; height: 32px; grid-row: span 2; }
+
+/* ---------- iZy ---------- */
+.izy{ --izy-c: var(--ink-2); }
+.izy .bezel{ fill: var(--panel-2); stroke: var(--line-2); stroke-width: 2; }
+.izy .face{ fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+.izy .tk{ stroke: var(--line); stroke-width: 3; stroke-linecap: round; transition: stroke .4s; }
+.izy .tk.on{ stroke: var(--izy-c); }
+.izy .eye{ opacity: 0; transition: opacity .3s ease-out, transform .5s cubic-bezier(.2,.7,.2,1); transform-origin: 100px 100px; }
+.izy .eye path, .izy .eye circle.lid{ fill: none; stroke: var(--izy-c); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.izy .eye .pupil{ fill: var(--izy-c); transition: transform .6s cubic-bezier(.2,.7,.2,1); }
+.izy .eye .brow{ stroke-width: 6; }
+.izy .name{ fill: var(--ink-3); font: 800 15px var(--f-ui); font-stretch: 110%; letter-spacing: .14em; text-anchor: middle; }
+.izy .warn{ opacity: 0; transition: opacity .3s; fill: none; stroke: var(--izy-c); stroke-width: 8; stroke-linecap: round; }
+.izy[data-state="calme"] .e-calme,
+.izy[data-state="travail"] .e-travail,
+.izy[data-state="inquiet"] .e-inquiet,
+.izy[data-state="content"] .e-content{ opacity: 1; }
+.izy[data-state="inquiet"] .warn{ opacity: 1; }
+.izy[data-state="travail"]{ --izy-c: var(--s-encours); }
+.izy[data-state="inquiet"]{ --izy-c: var(--s-panne); }
+.izy[data-state="content"]{ --izy-c: var(--s-ok); }
+.izy[data-state="calme"]{ --izy-c: var(--ink-3); }
+.izy[data-state="inquiet"] .e-inquiet{ transform: rotate(-4deg); }
+.izy.glance .e-travail .pupil{ transform: translateX(14px); }
+.izy-state .ic{ width: 15px; height: 15px; stroke-width: 2; }
+.izy-wrap{ --izy-c: var(--ink-3); }
+.izy-wrap[data-state="travail"]{ --izy-c: var(--s-encours); }
+.izy-wrap[data-state="inquiet"]{ --izy-c: var(--s-panne); }
+.izy-wrap[data-state="content"]{ --izy-c: var(--s-ok); }
+
+/* ---------- Largeurs ---------- */
+@media (min-width: 1600px){
+  .lamp{ min-height: 132px; }
+  .lamp-v{ font-size: 4rem; }
+  .ro-v{ font-size: 4.25rem; }
+}
+@media (max-width: 1360px){
+  .home{ grid-template-columns: minmax(0,1fr) minmax(0,1fr); grid-template-areas: "vol vol" "att col3"; }
+}
+@media (max-width: 1100px){
+  #mini-line{ display:none; }
+  .mini{ padding: 3px; }
+  .rungrid, .actgrid{ grid-template-columns: minmax(0,1fr); }
+  .hrow{ grid-template-columns: 118px minmax(0,1fr) 92px 60px 16px; }
+  .hrow .p, .hrow .k{ display:none; }
+  .hexp{ padding-left: 8px; }
+}
+@media (max-width: 900px){
+  :root{ --gut: 16px; }
+  .top-in{ flex-wrap: wrap; row-gap: 8px; }
+  .tabs{ order: 3; width: 100%; justify-content: space-between; }
+  .tab{ flex: 1; justify-content:center; padding: 8px 6px; }
+  .clock{ display:none; }
+  .home{ grid-template-columns: minmax(0,1fr); grid-template-areas: "vol" "att" "col3"; }
+  .annun{ gap: 8px; }
+  .lamp{ min-height: 96px; padding: 10px 10px; }
+  .lamp-l{ font-size: .6875rem; letter-spacing: .07em; gap: 5px; }
+  .lamp-l .ic{ width: 14px; height: 14px; }
+  .lamp-v{ font-size: 2.5rem; }
+  .lamp-s{ font-size: .75rem; }
+  .vol-body{ grid-template-columns: 150px minmax(0,1fr); gap: 16px; }
+  .vol-body .vol-main{ grid-column: 1 / -1; }
+  .izy-wrap{ width: 150px; grid-row: auto; }
+  .ro-v{ font-size: 3rem; }
+  .runhead{ grid-template-columns: auto minmax(0,1fr); }
+  .runhead .timer{ grid-column: 1 / -1; text-align: left; display:flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .runhead .timer .ro-v{ font-size: 3.25rem; }
+  .biglamp{ width: 96px; min-height: 88px; }
+  .runhead h2{ font-size: 1.3rem; }
+  .sched thead{ display:none; }
+  .sched tr{ display:grid; grid-template-columns: minmax(0,1fr) 150px; gap: 6px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .sched td{ padding: 0; border: 0; }
+  .sched td.lab{ grid-column: 1 / -1; }
+  .sched td.none{ display:none; }
+  .sched td.task{ grid-column: 1 / -1; }
+  .hrow{ grid-template-columns: auto minmax(0,1fr) auto 16px; gap: 10px; }
+  .hrow .h{ display:none; }
+  .frow > span{ min-width: 100%; }
+}
+@media (max-width: 560px){
+  .annun{ grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+
+/* ---------- Mouvement réduit ---------- */
+@media (prefers-reduced-motion: reduce){
+  *, *::before, *::after{ animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  .toast{ animation: fadein .2s linear 1 !important; animation-duration: .2s !important; }
+  @keyframes fadein{ from{ opacity:0; } to{ opacity:1; } }
+  .izy.glance .e-travail .pupil{ transform: none; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Aller au contenu</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-OK" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8L16.2 9.6"/></symbol>
+    <symbol id="i-PARTIEL" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
+    <symbol id="i-PANNE" viewBox="0 0 24 24"><path d="M12 3.2L21.6 20H2.4z"/><path d="M12 9.5v5M12 17.3v.2"/></symbol>
+    <symbol id="i-ECHEC" viewBox="0 0 24 24"><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/></symbol>
+    <symbol id="i-TIMEOUT" viewBox="0 0 24 24"><path d="M6.5 3h11M6.5 21h11M8 3v3.6L12 12l4-5.4V3M8 21v-3.6L12 12l4 5.4V21"/></symbol>
+    <symbol id="i-A_VALIDER" viewBox="0 0 24 24"><path d="M12 2.6L21.4 12 12 21.4 2.6 12z"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></symbol>
+    <symbol id="i-EN_COURS" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/><path d="M10 8.6l5.2 3.4-5.2 3.4z" fill="currentColor"/></symbol>
+    <symbol id="i-ARRETE" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><rect x="8.8" y="8.8" width="6.4" height="6.4" rx="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-INCONNU" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1.1.9-1.1 1.6v.4M12 16.8v.2"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 16.5a8.5 8.5 0 1 1 17 0"/><path d="M12 16.5l4.2-5.2"/><circle cx="12" cy="16.5" r="1.4" fill="currentColor"/></symbol>
+    <symbol id="i-live" viewBox="0 0 24 24"><path d="M2.5 12h4l2.2-5.5 4.4 11 2.2-5.5h6.2"/></symbol>
+    <symbol id="i-actions" viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="9.5" cy="17" r="2.3"/></symbol>
+    <symbol id="i-hist" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.2l3.2 2"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.6A8 8 0 1 1 9.4 4a6.4 6.4 0 0 0 10.6 10.6z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5h3.4L12 5.6v12.8l-4.6-3.9H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.4L12 5.6v12.8l-4.6-3.9H4z"/><path d="M15.6 9a4 4 0 0 1 0 6M18.2 6.4a7.6 7.6 0 0 1 0 11.2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5.2l11.5 6.8-11.5 6.8z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-replay" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.2v4h4"/></symbol>
+    <symbol id="i-continue" viewBox="0 0 24 24"><path d="M4 12h14.5M13 6.5l5.5 5.5-5.5 5.5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 2.8v6c0 4.4-3.2 7.8-7.5 9.2-4.3-1.4-7.5-4.8-7.5-9.2v-6z"/><path d="M8.7 12.2l2.4 2.4 4.3-4.6"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-tool" viewBox="0 0 24 24"><path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5"/></symbol>
+    <symbol id="i-say" viewBox="0 0 24 24"><path d="M4 5h16v11H10.5L6 19.5V16H4z"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.6 6.6L12 13l8.4-6.4"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10.2 8l4 4-4 4"/></symbol>
+    <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4M5.5 4.5h11l-2.2 4 2.2 4h-11"/></symbol>
+    <symbol id="i-wait" viewBox="0 0 24 24"><path d="M6.5 3h11M6.5 21h11M8 3v3.6L12 12l4-5.4V3M8 21v-3.6L12 12l4 5.4V21"/></symbol>
+    <symbol id="i-calm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M7.5 13.2c1.3 1.6 2.8 2.4 4.5 2.4s3.2-.8 4.5-2.4"/></symbol>
+    <symbol id="i-cmd" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M7 10l2.5 2L7 14M11.5 14.5h5"/></symbol>
+  </defs>
+</svg>
+
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#accueil" aria-label="AgenticOS, accueil">
+      <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="6" fill="var(--info-fill)"/><path d="M6 17a7 7 0 0 1 14 0" fill="none" stroke="var(--info-on)" stroke-width="2" stroke-linecap="round"/><path d="M13 17l3.6-4.4" stroke="var(--acc)" stroke-width="2.2" stroke-linecap="round"/><circle cx="13" cy="17" r="1.6" fill="var(--info-on)"/></svg>
+      <b>AgenticOS</b>
+    </a>
+    <nav class="tabs" aria-label="Écrans">
+      <a class="tab" href="#accueil" data-scr="accueil"><svg class="ic"><use href="#i-home"/></svg>Accueil</a>
+      <a class="tab s-EN_COURS" href="#run" data-scr="run"><svg class="ic"><use href="#i-live"/></svg>Run <span class="n" id="tab-run-n">1</span></a>
+      <a class="tab" href="#actions" data-scr="actions"><svg class="ic"><use href="#i-actions"/></svg>Actions</a>
+      <a class="tab" href="#historique" data-scr="historique"><svg class="ic"><use href="#i-hist"/></svg>Historique</a>
+    </nav>
+    <div class="top-r">
+      <a class="mini" id="mini" href="#accueil" title="iZy">
+        <span class="izy-mini-svg" aria-hidden="true"></span>
+        <span id="mini-line"></span>
+      </a>
+      <span class="clock" id="clock" aria-label="Heure de Paris"></span>
+      <button class="kbtn" id="open-pal" type="button" aria-haspopup="dialog"><svg class="ic"><use href="#i-cmd"/></svg><span>Commandes</span> <kbd>Ctrl K</kbd></button>
+      <button class="btn-ic" id="snd" type="button" aria-pressed="false" title="Son de fin de run : coupé"><svg class="ic"><use href="#i-mute"/></svg><span class="sr">Son de fin de run coupé. Activer</span></button>
+      <button class="btn-ic" id="theme" type="button" title="Basculer clair / sombre"><svg class="ic"><use href="#i-moon"/></svg><span class="sr">Basculer le thème</span></button>
+    </div>
+  </div>
+</header>
+
+<div class="sr" aria-live="polite" id="live"></div>
+
+<main id="main" tabindex="-1">
+
+<!-- ================= ACCUEIL ================= -->
+<section class="screen" id="scr-accueil" data-scr="accueil" aria-labelledby="h-acc">
+  <h1 class="sr" id="h-acc">Accueil</h1>
+  <div class="annun" id="annun" role="group" aria-label="Voyants"></div>
+  <div class="home">
+    <section class="panel" id="z-vol" aria-labelledby="h-vol">
+      <div class="zone-h"><h2 id="h-vol"><svg class="ic"><use href="#i-EN_COURS"/></svg>Au travail</h2>
+        <span class="meta" style="display:flex;gap:10px;align-items:center"><span id="slots-t"></span><span class="slots" id="slots" aria-hidden="true"></span></span></div>
+      <div class="vol-body">
+        <div class="izy-wrap" id="izy-big"></div>
+        <div class="bubble" id="bubble"></div>
+        <div class="vol-main" id="flights"></div>
+      </div>
+      <div class="today" id="today"></div>
+    </section>
+    <section class="panel" id="z-att" aria-labelledby="h-att">
+      <div class="zone-h"><h2 id="h-att"><svg class="ic"><use href="#i-mail"/></svg>À relire</h2><span class="meta" id="att-meta"></span></div>
+      <div id="att"></div>
+    </section>
+    <div class="col3">
+    <section class="panel" id="z-pan" aria-labelledby="h-pan">
+      <div class="zone-h"><h2 id="h-pan"><svg class="ic"><use href="#i-PANNE"/></svg>Pannes</h2><span class="meta">dernières 24 h</span></div>
+      <div id="pan"></div>
+    </section>
+    <section class="panel" id="z-plan" aria-labelledby="h-plan">
+      <div class="zone-h"><h2 id="h-plan"><svg class="ic"><use href="#i-cal"/></svg>Prochains passages</h2><span class="meta" id="plan-meta"></span></div>
+      <div id="plan"></div>
+    </section>
+    </div>
+  </div>
+  <div class="sim" aria-label="Simulation de la maquette">
+    <span>Maquette · rejouer un événement réel du 20 novembre :</span>
+    <button class="btn" type="button" data-sim="panne"><svg class="ic"><use href="#i-PANNE"/></svg>Arrivée d'une panne</button>
+    <button class="btn" type="button" data-sim="ok"><svg class="ic"><use href="#i-OK"/></svg>Fin d'un run OK</button>
+  </div>
+</section>
+
+<!-- ================= RUN ================= -->
+<section class="screen" id="scr-run" data-scr="run" aria-labelledby="h-run" hidden>
+  <div class="screen-h">
+    <h1 id="h-run">Run</h1>
+    <div class="seg" role="tablist" aria-label="Run affiché">
+      <button type="button" role="tab" id="rt-live" aria-selected="true" aria-controls="run-live"><svg class="ic"><use href="#i-EN_COURS"/></svg>En direct</button>
+      <button type="button" role="tab" id="rt-done" aria-selected="false" aria-controls="run-done"><svg class="ic"><use href="#i-OK"/></svg>Terminé, avec son CR</button>
+    </div>
+  </div>
+  <div id="run-live" role="tabpanel" aria-labelledby="rt-live"></div>
+  <div id="run-done" role="tabpanel" aria-labelledby="rt-done" hidden></div>
+</section>
+
+<!-- ================= ACTIONS ================= -->
+<section class="screen" id="scr-actions" data-scr="actions" aria-labelledby="h-act" hidden>
+  <div class="screen-h"><h1 id="h-act">Actions</h1><p id="act-count"></p></div>
+  <div class="actgrid">
+    <section class="panel" aria-labelledby="h-cat">
+      <div class="zone-h"><h2 id="h-cat"><svg class="ic"><use href="#i-actions"/></svg>Catalogue</h2><span class="meta">par fournisseur</span></div>
+      <div id="cat"></div>
+    </section>
+    <section class="panel launch" id="launch" aria-labelledby="h-launch"></section>
+  </div>
+  <section class="panel" aria-labelledby="h-sched">
+    <div class="zone-h"><h2 id="h-sched"><svg class="ic"><use href="#i-cal"/></svg>Planification</h2><span class="meta" id="sched-meta"></span></div>
+    <div id="sched"></div>
+  </section>
+</section>
+
+<!-- ================= HISTORIQUE ================= -->
+<section class="screen" id="scr-historique" data-scr="historique" aria-labelledby="h-hist" hidden>
+  <div class="screen-h"><h1 id="h-hist">Historique</h1><p id="hist-count" aria-live="polite"></p></div>
+  <div class="panel">
+    <div class="hsearch"><svg class="ic"><use href="#i-search"/></svg><label class="sr" for="q">Rechercher un run</label><input id="q" type="search" placeholder="Rechercher : action, cause, identifiant…" autocomplete="off"></div>
+    <div class="filters">
+      <div class="frow" role="group" aria-label="Statut"><span>Statut</span><span id="f-st" style="display:contents"></span></div>
+      <div class="frow" role="group" aria-label="Fournisseur"><span>Fournisseur</span><span id="f-pv" style="display:contents"></span></div>
+      <div class="frow" role="group" aria-label="Période et lecture"><span>Période</span><span id="f-pe" style="display:contents"></span><button type="button" class="fchip" id="f-unread" aria-pressed="false" style="margin-left:auto"><span class="unread" aria-hidden="true"></span>Non lus seulement</button></div>
+    </div>
+    <div class="dist" id="dist" aria-hidden="true"></div>
+    <div class="distleg" id="distleg"></div>
+    <div id="hlist"></div>
+  </div>
+</section>
+</main>
+
+<dialog class="pal" id="pal" aria-label="Palette de commandes">
+  <div class="pal-in"><svg class="ic"><use href="#i-search"/></svg><input id="pal-q" type="text" placeholder="Aller, lancer, basculer…" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" autocomplete="off"></div>
+  <ul class="pal-list" id="pal-list" role="listbox" aria-label="Commandes"></ul>
+  <div class="pal-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> choisir</span><span><kbd>Entrée</kbd> exécuter</span><span><kbd>Échap</kbd> fermer</span></div>
+</dialog>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+"use strict";
+const D = {"runs":[{"id":"20261120-111639-refinement-council-0d68","status":"EN_COURS","label":"Refinement d'un ticket par le conseil produit","provider":"AgentPO","actionId":"refinement-council","createdAt":"2026-11-20T10:16:39.099Z","startedAt":"2026-11-20T10:16:43.419Z","endedAt":null,"durationMs":null,"costUsd":null,"cause":null,"replayOf":"20261117-094837-refinement-council-c84b","legacy":false,"read":false},{"id":"20261120-110840-brief-etat-4266","status":"OK","label":"État du brief matinal","provider":"brief-matinal","actionId":"brief-etat","createdAt":"2026-11-20T10:08:40.213Z","startedAt":"2026-11-20T10:08:41.599Z","endedAt":"2026-11-20T10:09:14.863Z","durationMs":33264,"costUsd":0.016394270000000002,"cause":null,"replayOf":"20261120-110519-brief-etat-ef9a","legacy":false,"read":false},{"id":"20261120-110519-brief-etat-ef9a","status":"PANNE","label":"État du brief matinal","provider":"brief-matinal","actionId":"brief-etat","createdAt":"2026-11-20T10:05:19.658Z","startedAt":"2026-11-20T10:05:21.734Z","endedAt":"2026-11-20T10:05:57.032Z","durationMs":35298,"costUsd":0.01421895,"cause":"lecture : l'outil ArtifactData est introuvable (ToolSearch sans résultat), donc l'état du brief n'a pas pu être lu.","replayOf":"20261118-150559-brief-etat-aa0e","legacy":false,"read":true},{"id":"20261120-105213-product-usage-df3f","status":"OK","label":"Usage d'une fonctionnalité (Datadog)","provider":"AgentPO","actionId":"product-usage","createdAt":"2026-11-20T09:52:13.473Z","startedAt":"2026-11-20T09:52:14.304Z","endedAt":"2026-11-20T09:52:43.461Z","durationMs":29157,"costUsd":0.051496,"cause":null,"replayOf":null,"legacy":false,"read":true},{"id":"20261120-103908-product-usage-3298","status":"OK","label":"Usage d'une fonctionnalité (Datadog)","provider":"AgentPO","actionId":"product-usage","createdAt":"2026-11-20T09:39:08.940Z","startedAt":"2026-11-20T09:39:09.709Z","endedAt":"2026-11-20T09:40:56.123Z","durationMs":106414,"costUsd":0.4179566,"cause":null,"replayOf":null,"legacy":false,"read":true},{"id":"20261120-101333-product-usage-84ee","status":"ECHEC","label":"Usage d'une fonctionnalité (Datadog)","provider":"AgentPO","actionId":"product-usage","createdAt":"2026-11-20T09:13:33.184Z","startedAt":"2026-11-20T09:13:33.974Z","endedAt":"2026-11-20T09:13:48.017Z","durationMs":14043,"costUsd":0,"cause":"success","replayOf":null,"legacy":false,"read":true},{"id":"20261120-095934-product-usage-c604","status":"ARRETE","label":"Usage d'une fonctionnalité (Datadog)","provider":"AgentPO","actionId":"product-usage","createdAt":"2026-11-20T08:59:34.970Z","startedAt":"2026-11-20T08:59:35.717Z","endedAt":"2026-11-20T08:59:44.826Z","durationMs":9109,"costUsd":null,"cause":"arrêté à la demande (dashboard)","replayOf":null,"legacy":false,"read":false},{"id":"legacy:2026-11-20T09:16:22|graphe|OK","status":"OK","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-11-20T08:06:42.000Z","startedAt":"2026-11-20T08:06:42.000Z","endedAt":"2026-11-20T08:16:22.000Z","durationMs":581000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":false},{"id":"20261118-155556-product-usage-832b","status":"ARRETE","label":"Usage d'une fonctionnalité (Datadog)","provider":"AgentPO","actionId":"product-usage","createdAt":"2026-11-18T14:55:56.824Z","startedAt":"2026-11-18T14:55:57.540Z","endedAt":"2026-11-18T14:56:13.309Z","durationMs":15769,"costUsd":null,"cause":"arrêté à la demande (terminal)","replayOf":null,"legacy":false,"read":true},{"id":"20261118-155510-product-usage-4dbf","status":"ARRETE","label":"Usage d'une fonctionnalité (Datadog)","provider":"AgentPO","actionId":"product-usage","createdAt":"2026-11-18T14:55:10.095Z","startedAt":"2026-11-18T14:55:11.120Z","endedAt":"2026-11-18T14:55:29.194Z","durationMs":18074,"costUsd":null,"cause":"arrêté à la demande (dashboard)","replayOf":null,"legacy":false,"read":true},{"id":"20261118-155417-product-usage-15b8","status":"ARRETE","label":"Usage d'une fonctionnalité (Datadog)","provider":"AgentPO","actionId":"product-usage","createdAt":"2026-11-18T14:54:17.907Z","startedAt":"2026-11-18T14:54:18.866Z","endedAt":"2026-11-18T14:54:29.252Z","durationMs":10386,"costUsd":null,"cause":"arrêté à la demande (terminal)","replayOf":null,"legacy":false,"read":true},{"id":"20261118-154333-product-usage-c154","status":"PANNE","label":"Usage d'une fonctionnalité (Datadog)","provider":"AgentPO","actionId":"product-usage","createdAt":"2026-11-18T14:43:33.159Z","startedAt":"2026-11-18T14:43:38.305Z","endedAt":"2026-11-18T14:47:09.156Z","durationMs":210851,"costUsd":0.2669079,"cause":"connecteur Datadog injoignable : `ddsql_run_query` n'est pas exposé dans cette session, donc aucun chiffre d'adoption n'est produit.","replayOf":null,"legacy":false,"read":false},{"id":"20261118-154241-product-release-771b","status":"OK","label":"État, prévision et risques d'une release","provider":"AgentPO","actionId":"product-release","createdAt":"2026-11-18T14:42:41.348Z","startedAt":"2026-11-18T14:42:43.053Z","endedAt":"2026-11-18T14:51:23.842Z","durationMs":520789,"costUsd":0.6892091,"cause":null,"replayOf":null,"legacy":false,"read":false},{"id":"20261118-153451-veille-c05c","status":"PARTIEL","label":"Veille Source to Pay de la semaine","provider":"AgentPO","actionId":"veille","createdAt":"2026-11-18T14:34:51.400Z","startedAt":"2026-11-18T14:34:55.588Z","endedAt":"2026-11-18T14:40:06.545Z","durationMs":310957,"costUsd":0.4402294,"cause":"ce run n'a pas les droits d'écriture : les trois signalements sur `docs/presentation.html` restent ouverts et les accords de veille ne sont pas appliqués.","replayOf":null,"legacy":false,"read":true},{"id":"20261118-150559-brief-etat-aa0e","status":"PANNE","label":"État du brief matinal","provider":"brief-matinal","actionId":"brief-etat","createdAt":"2026-11-18T14:05:59.995Z","startedAt":"2026-11-18T14:09:41.082Z","endedAt":"2026-11-18T14:10:26.487Z","durationMs":45405,"costUsd":0.01066576,"cause":"lecture : l'outil ArtifactData n'est pas disponible dans cette session, ToolSearch ne le trouve pas (deux recherches, pas de schéma).","replayOf":null,"legacy":false,"read":true},{"id":"20261118-150207-veille-be52","status":"PARTIEL","label":"Veille Source to Pay de la semaine","provider":"AgentPO","actionId":"veille","createdAt":"2026-11-18T14:02:07.604Z","startedAt":"2026-11-18T14:07:22.192Z","endedAt":"2026-11-18T14:10:56.514Z","durationMs":214322,"costUsd":1.0671781,"cause":"economie.gouv.fr (deux pages) et le Conseil de l'UE répondent 403, et le filtre de la routine a refusé l'ouverture des pages de l'Assemblée nationale, du BOFiP et de legifiscal : la tolérance de démarrage, les seuils CSRD et le vote du 3 novembre restent non vérifiés à la source officielle.","replayOf":null,"legacy":false,"read":true},{"id":"20261118-150157-product-recette-1c6d","status":"PANNE","label":"Préparation de la recette PO d'un ticket livré","provider":"AgentPO","actionId":"product-recette","createdAt":"2026-11-18T14:01:57.034Z","startedAt":"2026-11-18T14:02:03.823Z","endedAt":"2026-11-18T14:07:21.796Z","durationMs":317973,"costUsd":0.5552938000000001,"cause":"l'extraction Jira de la release R2026.09.00.00 a été refusée par les permissions, et cette session n'a aucun connecteur Jira de repli.","replayOf":null,"legacy":false,"read":true},{"id":"20261118-150150-product-anomalies-c726","status":"OK","label":"Qualification des bogues entrants","provider":"AgentPO","actionId":"product-anomalies","createdAt":"2026-11-18T14:01:50.050Z","startedAt":"2026-11-18T14:01:55.537Z","endedAt":"2026-11-18T14:11:59.074Z","durationMs":603537,"costUsd":1.5175836,"cause":null,"replayOf":null,"legacy":false,"read":true},{"id":"20261118-150141-product-release-97af","status":"PARTIEL","label":"État, prévision et risques d'une release","provider":"AgentPO","actionId":"product-release","createdAt":"2026-11-18T14:01:41.812Z","startedAt":"2026-11-18T14:01:49.108Z","endedAt":"2026-11-18T14:09:40.285Z","durationMs":471177,"costUsd":1.4676884000000001,"cause":"l'état date de l'extraction de 14h27 (je n'ai pas pu relancer les scripts sans approbation), et la liste « sprint ouvert sans fixVersion » ne couvre pas MT ni MA.","replayOf":null,"legacy":false,"read":false},{"id":"legacy:2026-11-18T13:28:07|sprint|OK","status":"OK","label":"Préparation de la fin de sprint","provider":"AgentPO","actionId":"fin-de-sprint","createdAt":"2026-11-18T12:26:13.000Z","startedAt":"2026-11-18T12:26:13.000Z","endedAt":"2026-11-18T12:28:07.000Z","durationMs":114000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":false},{"id":"legacy:2026-11-18T13:16:35|sprint|PARTIEL","status":"PARTIEL","label":"Préparation de la fin de sprint","provider":"AgentPO","actionId":"fin-de-sprint","createdAt":"2026-11-18T12:13:46.000Z","startedAt":"2026-11-18T12:13:46.000Z","endedAt":"2026-11-18T12:16:35.000Z","durationMs":170000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":false},{"id":"legacy:2026-11-18T13:13:31|reporting|OK","status":"OK","label":"Collecte du reporting direction","provider":"AgentPO","actionId":"collecte-reporting","createdAt":"2026-11-18T12:10:57.000Z","startedAt":"2026-11-18T12:10:57.000Z","endedAt":"2026-11-18T12:13:31.000Z","durationMs":155000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":false},{"id":"legacy:2026-11-18T12:50:45|reporting|PARTIEL","status":"PARTIEL","label":"Collecte du reporting direction","provider":"AgentPO","actionId":"collecte-reporting","createdAt":"2026-11-18T11:45:02.000Z","startedAt":"2026-11-18T11:45:02.000Z","endedAt":"2026-11-18T11:50:45.000Z","durationMs":343000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":false},{"id":"legacy:2026-11-18T12:30:55|hygiene|OK","status":"OK","label":"Audit d'hygiène du backlog","provider":"AgentPO","actionId":"audit-hygiene","createdAt":"2026-11-18T11:14:28.000Z","startedAt":"2026-11-18T11:14:28.000Z","endedAt":"2026-11-18T11:30:55.000Z","durationMs":987000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-11-18T12:04:49|hygiene|PARTIEL","status":"PARTIEL","label":"Audit d'hygiène du backlog","provider":"AgentPO","actionId":"audit-hygiene","createdAt":"2026-11-18T10:58:49.000Z","startedAt":"2026-11-18T10:58:49.000Z","endedAt":"2026-11-18T11:04:49.000Z","durationMs":361000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":false},{"id":"legacy:2026-11-18T11:46:19|veille|PARTIEL","status":"PARTIEL","label":"Veille Source to Pay de la semaine","provider":"AgentPO","actionId":"veille","createdAt":"2026-11-18T10:44:16.000Z","startedAt":"2026-11-18T10:44:16.000Z","endedAt":"2026-11-18T10:46:19.000Z","durationMs":124000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":false},{"id":"legacy:2026-11-17T12:45:51|hygiene|ECHEC","status":"ECHEC","label":"Audit d'hygiène du backlog","provider":"AgentPO","actionId":"audit-hygiene","createdAt":"2026-11-17T11:45:01.000Z","startedAt":"2026-11-17T11:45:01.000Z","endedAt":"2026-11-17T11:45:51.000Z","durationMs":50000,"costUsd":null,"cause":"code=1","replayOf":null,"legacy":true,"read":true},{"id":"20261117-094839-product-spec-f08d","status":"PARTIEL","label":"Du besoin à l'US iSYBUY (fumée haiku)","provider":"AgentPO","actionId":"product-spec","createdAt":"2026-11-17T08:48:39.186Z","startedAt":"2026-11-17T08:48:40.341Z","endedAt":"2026-11-17T08:51:34.406Z","durationMs":174065,"costUsd":0.10297297,"cause":"la spec n'est pas écrite : l'écriture dans `specs/` a été refusée par les permissions. Aucun ticket Jira créé ni proposé, aucune écriture Jira.","replayOf":null,"legacy":false,"read":true},{"id":"20261117-094837-refinement-council-c84b","status":"INCONNU","label":"Refinement d'un ticket par le conseil produit (fumée haiku)","provider":"AgentPO","actionId":"refinement-council","createdAt":"2026-11-17T08:48:37.805Z","startedAt":"2026-11-17T08:48:38.865Z","endedAt":"2026-11-17T08:51:23.441Z","durationMs":164576,"costUsd":0.23010250000000002,"cause":"ligne STATUT absente en tête du message final","replayOf":null,"legacy":false,"read":true},{"id":"20261117-094836-specs-reader-ticket-6bb4","status":"PANNE","label":"Préparer le refinement d'un ticket Jira (fumée haiku)","provider":"specsReader","actionId":"specs-reader-ticket","createdAt":"2026-11-17T08:48:36.662Z","startedAt":"2026-11-17T08:48:37.573Z","endedAt":"2026-11-17T08:49:59.497Z","durationMs":81924,"costUsd":0.1294614,"cause":"la commande `node` du skill est refusée par les permissions, donc `config.mjs verifier` n'a pas tourné et le build de la page IDT-15968 ne peut pas démarrer.","replayOf":null,"legacy":false,"read":false},{"id":"legacy:2026-11-12T12:45:32|graphe|A-COMPLETER","status":"PARTIEL","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-11-12T11:45:02.000Z","startedAt":"2026-11-12T11:45:02.000Z","endedAt":"2026-11-12T11:45:32.000Z","durationMs":30000,"costUsd":null,"cause":"2 document(s) modifié(s), graphe à compléter, lancer /graphify --update","replayOf":null,"legacy":true,"read":true},{"id":"20261109-155201-brief-etat-c923","status":"PANNE","label":"État du brief matinal","provider":"brief-matinal","actionId":"brief-etat","createdAt":"2026-11-09T14:52:01.852Z","startedAt":"2026-11-09T14:52:05.751Z","endedAt":"2026-11-09T14:52:24.907Z","durationMs":19156,"costUsd":0.0010151,"cause":"lecture : l'outil ArtifactData est introuvable, ToolSearch n'a renvoyé aucun schéma pour lui (deux recherches).","replayOf":null,"legacy":false,"read":false},{"id":"20261109-155109-brief-etat-43db","status":"PANNE","label":"État du brief matinal","provider":"brief-matinal","actionId":"brief-etat","createdAt":"2026-11-09T14:51:09.536Z","startedAt":"2026-11-09T14:51:11.716Z","endedAt":"2026-11-09T14:51:41.314Z","durationMs":29598,"costUsd":0.01015806,"cause":"lecture : l'outil ArtifactData est introuvable, ToolSearch n'a renvoyé aucun schéma pour lui (deux recherches).","replayOf":null,"legacy":false,"read":true},{"id":"20261109-152715-brief-etat-e810","status":"ECHEC","label":"État du brief matinal","provider":"brief-matinal","actionId":"brief-etat","createdAt":"2026-11-09T14:27:15.968Z","startedAt":"2026-11-09T14:27:18.335Z","endedAt":"2026-11-09T14:27:18.386Z","durationMs":51,"costUsd":null,"cause":"claude introuvable : C:\\Users\\Arnaud\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe","replayOf":null,"legacy":false,"read":true},{"id":"legacy:2026-11-09T09:38:35|graphe|A-COMPLETER","status":"PARTIEL","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-11-09T08:37:18.000Z","startedAt":"2026-11-09T08:37:18.000Z","endedAt":"2026-11-09T08:38:35.000Z","durationMs":77000,"costUsd":null,"cause":"1 document(s) modifié(s), graphe à compléter, lancer /graphify --update","replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-11-04T12:45:11|reporting|ECHEC","status":"ECHEC","label":"Collecte du reporting direction","provider":"AgentPO","actionId":"collecte-reporting","createdAt":"2026-11-04T11:45:11.000Z","startedAt":"2026-11-04T11:45:11.000Z","endedAt":"2026-11-04T11:45:11.000Z","durationMs":null,"costUsd":null,"cause":"claude.cmd introuvable","replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-11-03T16:38:07|hygiene|PARTIEL","status":"PARTIEL","label":"Audit d'hygiène du backlog","provider":"AgentPO","actionId":"audit-hygiene","createdAt":"2026-11-03T15:32:21.000Z","startedAt":"2026-11-03T15:32:21.000Z","endedAt":"2026-11-03T15:38:07.000Z","durationMs":346000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-30T09:05:15|graphe|A-COMPLETER","status":"PARTIEL","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-10-30T08:02:33.000Z","startedAt":"2026-10-30T08:02:33.000Z","endedAt":"2026-10-30T08:05:15.000Z","durationMs":163000,"costUsd":null,"cause":"1 document(s) modifié(s), graphe à compléter, lancer /graphify --update","replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-28T12:48:48|reporting|PARTIEL","status":"PARTIEL","label":"Collecte du reporting direction","provider":"AgentPO","actionId":"collecte-reporting","createdAt":"2026-10-28T11:45:01.000Z","startedAt":"2026-10-28T11:45:01.000Z","endedAt":"2026-10-28T11:48:48.000Z","durationMs":227000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-28T11:13:46|hygiene|PARTIEL","status":"PARTIEL","label":"Audit d'hygiène du backlog","provider":"AgentPO","actionId":"audit-hygiene","createdAt":"2026-10-28T10:04:35.000Z","startedAt":"2026-10-28T10:04:35.000Z","endedAt":"2026-10-28T10:13:46.000Z","durationMs":551000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-28T09:55:27|hygiene|PANNE","status":"PANNE","label":"Audit d'hygiène du backlog","provider":"AgentPO","actionId":"audit-hygiene","createdAt":"2026-10-28T08:54:05.000Z","startedAt":"2026-10-28T08:54:05.000Z","endedAt":"2026-10-28T08:55:27.000Z","durationMs":82000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-23T09:17:11|graphe|A-COMPLETER","status":"PARTIEL","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-10-23T07:15:33.000Z","startedAt":"2026-10-23T07:15:33.000Z","endedAt":"2026-10-23T07:17:11.000Z","durationMs":98000,"costUsd":null,"cause":"1 document(s) modifié(s), graphe à compléter, lancer /graphify --update","replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-21T12:45:23|reporting|ECHEC","status":"ECHEC","label":"Collecte du reporting direction","provider":"AgentPO","actionId":"collecte-reporting","createdAt":"2026-10-21T10:45:06.000Z","startedAt":"2026-10-21T10:45:06.000Z","endedAt":"2026-10-21T10:45:23.000Z","durationMs":17000,"costUsd":null,"cause":"code=1","replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-20T09:53:48|sprint|PANNE","status":"PANNE","label":"Préparation de la fin de sprint","provider":"AgentPO","actionId":"fin-de-sprint","createdAt":"2026-10-20T07:52:27.000Z","startedAt":"2026-10-20T07:52:27.000Z","endedAt":"2026-10-20T07:53:48.000Z","durationMs":81000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-15T12:45:02|graphe|DEBUT","status":"ECHEC","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-10-15T10:45:02.000Z","startedAt":"2026-10-15T10:45:02.000Z","endedAt":null,"durationMs":null,"costUsd":null,"cause":"pas de fin dans le journal","replayOf":null,"legacy":true,"read":true},{"id":"20261015-101422-brief-etat-3ba6","status":"OK","label":"État du brief matinal","provider":"brief-matinal","actionId":"brief-etat","createdAt":"2026-10-15T08:14:22.841Z","startedAt":"2026-10-15T08:14:23.492Z","endedAt":"2026-10-15T08:14:58.158Z","durationMs":34666,"costUsd":0.1653536,"cause":null,"replayOf":null,"legacy":false,"read":true},{"id":"20261015-073636-audit-hygiene-b130","status":"PARTIEL","label":"Audit d'hygiène du backlog","provider":"AgentPO","actionId":"audit-hygiene","createdAt":"2026-10-15T05:36:36.506Z","startedAt":"2026-10-15T05:36:36.804Z","endedAt":"2026-10-15T05:43:39.489Z","durationMs":422685,"costUsd":3.9945334000000003,"cause":"l'écriture de journal/routines/hygiene-2026-10-15-0741.md a été refusée ; le rapport complet suit ici, toutes sources lues.","replayOf":null,"legacy":false,"read":true},{"id":"legacy:2026-10-14T16:50:59|graphe|A-COMPLETER","status":"PARTIEL","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-10-14T14:49:35.000Z","startedAt":"2026-10-14T14:49:35.000Z","endedAt":"2026-10-14T14:50:59.000Z","durationMs":85000,"costUsd":null,"cause":"2 document(s) modifié(s), graphe à compléter, lancer /graphify --update","replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-14T16:47:41|graphe|DEBUT","status":"ECHEC","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-10-14T14:47:41.000Z","startedAt":"2026-10-14T14:47:41.000Z","endedAt":null,"durationMs":null,"costUsd":null,"cause":"pas de fin dans le journal","replayOf":null,"legacy":true,"read":true},{"id":"20261013-161741-rafraichissement-graphe-1681","status":"OK","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-10-13T14:17:41.969Z","startedAt":"2026-10-13T14:17:42.509Z","endedAt":"2026-10-13T14:21:06.707Z","durationMs":204198,"costUsd":null,"cause":null,"replayOf":null,"legacy":false,"read":true},{"id":"legacy:2026-10-13T14:31:13|hygiene|OK","status":"OK","label":"Audit d'hygiène du backlog","provider":"AgentPO","actionId":"audit-hygiene","createdAt":"2026-10-13T12:19:50.000Z","startedAt":"2026-10-13T12:19:50.000Z","endedAt":"2026-10-13T12:31:13.000Z","durationMs":683000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-13T12:45:39|hygiene|PANNE","status":"PANNE","label":"Audit d'hygiène du backlog","provider":"AgentPO","actionId":"audit-hygiene","createdAt":"2026-10-13T10:45:01.000Z","startedAt":"2026-10-13T10:45:01.000Z","endedAt":"2026-10-13T10:45:39.000Z","durationMs":38000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-09T09:44:04|graphe|OK","status":"OK","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-10-09T07:39:18.000Z","startedAt":"2026-10-09T07:39:18.000Z","endedAt":"2026-10-09T07:44:04.000Z","durationMs":287000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-09T09:27:10|graphe|OK","status":"OK","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-10-09T07:23:08.000Z","startedAt":"2026-10-09T07:23:08.000Z","endedAt":"2026-10-09T07:27:10.000Z","durationMs":242000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-09T09:22:54|graphe|DEBUT","status":"ECHEC","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-10-09T07:22:54.000Z","startedAt":"2026-10-09T07:22:54.000Z","endedAt":null,"durationMs":null,"costUsd":null,"cause":"pas de fin dans le journal","replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-09T09:03:39|graphe|OK","status":"OK","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-10-09T07:03:19.000Z","startedAt":"2026-10-09T07:03:19.000Z","endedAt":"2026-10-09T07:03:39.000Z","durationMs":20000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-08T10:36:22|sprint|PARTIEL","status":"PARTIEL","label":"Préparation de la fin de sprint","provider":"AgentPO","actionId":"fin-de-sprint","createdAt":"2026-10-08T08:31:36.000Z","startedAt":"2026-10-08T08:31:36.000Z","endedAt":"2026-10-08T08:36:22.000Z","durationMs":286000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-07T14:16:37|reporting|INCONNU","status":"INCONNU","label":"Collecte du reporting direction","provider":"AgentPO","actionId":"collecte-reporting","createdAt":"2026-10-07T12:16:22.000Z","startedAt":"2026-10-07T12:16:22.000Z","endedAt":"2026-10-07T12:16:37.000Z","durationMs":15000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-07T09:55:00|hygiene|PANNE-MOTCLE","status":"PANNE","label":"Audit d'hygiène du backlog","provider":"AgentPO","actionId":"audit-hygiene","createdAt":"2026-10-07T07:50:35.000Z","startedAt":"2026-10-07T07:50:35.000Z","endedAt":"2026-10-07T07:55:00.000Z","durationMs":265000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-05T12:57:20|sprint|PANNE","status":"PANNE","label":"Préparation de la fin de sprint","provider":"AgentPO","actionId":"fin-de-sprint","createdAt":"2026-10-05T10:56:08.000Z","startedAt":"2026-10-05T10:56:08.000Z","endedAt":"2026-10-05T10:57:20.000Z","durationMs":72000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-02T12:08:35|graphe|OK","status":"OK","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-10-02T10:02:57.000Z","startedAt":"2026-10-02T10:02:57.000Z","endedAt":"2026-10-02T10:08:35.000Z","durationMs":338000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-02T12:02:09|graphe|ECHEC","status":"ECHEC","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-10-02T10:02:05.000Z","startedAt":"2026-10-02T10:02:05.000Z","endedAt":"2026-10-02T10:02:09.000Z","durationMs":4000,"costUsd":null,"cause":"update_graph code=1 : fatal: Authentication failed for 'https://bitbucket.org/ibatsolution/ibatsolution.git/'","replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-10-02T11:24:07|graphe|ECHEC","status":"ECHEC","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","actionId":"rafraichissement-graphe","createdAt":"2026-10-02T09:24:07.000Z","startedAt":"2026-10-02T09:24:07.000Z","endedAt":"2026-10-02T09:24:07.000Z","durationMs":null,"costUsd":null,"cause":"git pull code=1 : fatal: could not read Password for 'https://x-token-auth@bitbucket.org': terminal prompts disabled","replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-09-30T12:46:10|reporting|OK","status":"OK","label":"Collecte du reporting direction","provider":"AgentPO","actionId":"collecte-reporting","createdAt":"2026-09-30T10:45:02.000Z","startedAt":"2026-09-30T10:45:02.000Z","endedAt":"2026-09-30T10:46:10.000Z","durationMs":68000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true},{"id":"legacy:2026-09-30T10:01:03|hygiene|OK","status":"OK","label":"Audit d'hygiène du backlog","provider":"AgentPO","actionId":"audit-hygiene","createdAt":"2026-09-30T08:00:19.000Z","startedAt":"2026-09-30T08:00:19.000Z","endedAt":"2026-09-30T08:01:03.000Z","durationMs":44000,"costUsd":null,"cause":null,"replayOf":null,"legacy":true,"read":true}],"inbox":[{"id":"20261120-095934-product-usage-c604","group":"echecs"},{"id":"20261118-154333-product-usage-c154","group":"echecs"},{"id":"20261117-094836-specs-reader-ticket-6bb4","group":"echecs"},{"id":"20261109-155201-brief-etat-c923","group":"echecs"},{"id":"20261118-150141-product-release-97af","group":"partiels"},{"id":"legacy:2026-11-18T13:16:35|sprint|PARTIEL","group":"partiels"},{"id":"legacy:2026-11-18T12:50:45|reporting|PARTIEL","group":"partiels"},{"id":"legacy:2026-11-18T12:04:49|hygiene|PARTIEL","group":"partiels"},{"id":"legacy:2026-11-18T11:46:19|veille|PARTIEL","group":"partiels"},{"id":"20261120-110840-brief-etat-4266","group":"ok"},{"id":"legacy:2026-11-20T09:16:22|graphe|OK","group":"ok"},{"id":"20261118-154241-product-release-771b","group":"ok"},{"id":"legacy:2026-11-18T13:28:07|sprint|OK","group":"ok"},{"id":"legacy:2026-11-18T13:13:31|reporting|OK","group":"ok"}],"inboxByStatus":{"ARRETE":1,"PANNE":3,"PARTIEL":5,"OK":5},"actions":[{"id":"audit-hygiene","label":"Audit d'hygiène du backlog","provider":"AgentPO","runner":"claude","url":null,"schedule":null,"skill":null,"agent":null,"params":[],"planned":{"task":"\\AgentPO\\audit-hygiene","state":"Ready","nextRunAt":"2026-11-24T11:45:00.000Z","lastTaskRunAt":"2026-11-17T11:45:00.000Z","lastRun":{"id":"legacy:2026-11-18T12:30:55|hygiene|OK","status":"OK","at":"2026-11-18T11:14:28.000Z","legacy":true},"missed":null},"stateRun":null},{"id":"collecte-reporting","label":"Collecte du reporting direction","provider":"AgentPO","runner":"claude","url":null,"schedule":null,"skill":null,"agent":null,"params":[],"planned":{"task":"\\AgentPO\\collecte-reporting","state":"Ready","nextRunAt":"2026-11-25T11:45:00.000Z","lastTaskRunAt":"2026-11-18T11:45:00.000Z","lastRun":{"id":"legacy:2026-11-18T13:13:31|reporting|OK","status":"OK","at":"2026-11-18T12:10:57.000Z","legacy":true},"missed":null},"stateRun":null},{"id":"fin-de-sprint","label":"Préparation de la fin de sprint","provider":"AgentPO","runner":"claude","url":null,"schedule":null,"skill":null,"agent":null,"params":[],"planned":{"task":"\\AgentPO\\fin-de-sprint","state":"Ready","nextRunAt":"2026-11-30T11:45:00.000Z","lastTaskRunAt":"2026-11-16T11:45:00.000Z","lastRun":{"id":"legacy:2026-11-18T13:28:07|sprint|OK","status":"OK","at":"2026-11-18T12:26:13.000Z","legacy":true},"missed":{"at":"2026-11-16T11:45:00.000Z","code":"0xC000013A"}},"stateRun":null},{"id":"rafraichissement-graphe","label":"Rafraîchissement du graphe du code de production","provider":"AgentPO","runner":"script","url":null,"schedule":null,"skill":null,"agent":null,"params":[],"planned":{"task":"\\AgentPO\\rafraichissement-graphe","state":"Ready","nextRunAt":"2026-11-26T11:45:00.000Z","lastTaskRunAt":"2026-11-20T08:06:34.000Z","lastRun":{"id":"legacy:2026-11-20T09:16:22|graphe|OK","status":"OK","at":"2026-11-20T08:06:42.000Z","legacy":true},"missed":null},"stateRun":null},{"id":"product-spec","label":"Du besoin à l'US iSYBUY","provider":"AgentPO","runner":"claude","url":null,"schedule":null,"skill":"product-spec","agent":"product-agent-refinement","params":[{"name":"besoin","type":"text","required":true}],"planned":null,"stateRun":null},{"id":"refinement-council","label":"Refinement d'un ticket par le conseil produit","provider":"AgentPO","runner":"claude","url":null,"schedule":null,"skill":"product-refinement-council","agent":null,"params":[{"name":"cle","type":"string","required":true,"pattern":"[A-Z]+-[0-9]+"}],"planned":null,"stateRun":null},{"id":"product-release","label":"État, prévision et risques d'une release","provider":"AgentPO","runner":"claude","url":null,"schedule":null,"skill":"product-release","agent":"product-agent-delivery","params":[{"name":"demande","type":"text","required":true}],"planned":null,"stateRun":null},{"id":"product-anomalies","label":"Qualification des bogues entrants","provider":"AgentPO","runner":"claude","url":null,"schedule":null,"skill":"product-anomalies","agent":"product-agent-delivery","params":[{"name":"demande","type":"text","required":true}],"planned":null,"stateRun":null},{"id":"product-recette","label":"Préparation de la recette PO d'un ticket livré","provider":"AgentPO","runner":"claude","url":null,"schedule":null,"skill":"product-recette","agent":"product-agent-delivery","params":[{"name":"cible","type":"text","required":true}],"planned":null,"stateRun":null},{"id":"product-reponse","label":"Pré-réponses aux Questions PO d'une release","provider":"AgentPO","runner":"claude","url":null,"schedule":null,"skill":"product-reponse","agent":"product-agent-refinement","params":[{"name":"demande","type":"text","required":true}],"planned":null,"stateRun":null},{"id":"product-roadmap","label":"Vue, thèmes et priorisation de la roadmap","provider":"AgentPO","runner":"claude","url":null,"schedule":null,"skill":"product-roadmap","agent":"product-agent-strategie","params":[{"name":"demande","type":"text","required":true}],"planned":null,"stateRun":null},{"id":"product-usage","label":"Usage d'une fonctionnalité (Datadog)","provider":"AgentPO","runner":"claude","url":null,"schedule":null,"skill":"product-usage","agent":"product-agent-postprod","params":[{"name":"demande","type":"text","required":true}],"planned":null,"stateRun":null},{"id":"veille","label":"Veille Source to Pay de la semaine","provider":"AgentPO","runner":"claude","url":null,"schedule":null,"skill":null,"agent":null,"params":[],"planned":{"task":"\\AgentPO\\veille","state":"Ready","nextRunAt":"2026-11-20T11:45:00.000Z","lastTaskRunAt":null,"lastRun":{"id":"20261118-150207-veille-be52","status":"PARTIEL","at":"2026-11-18T14:07:22.192Z","legacy":false},"missed":null},"stateRun":null},{"id":"brief-matinal","label":"Brief matinal d'Arnaud","provider":"brief-matinal","runner":"cloud-trigger","url":"https://claude.ai/artifact/8s67ApPXszeREDjdRAuTEx","schedule":"lun, mer, ven 6h52 (cloud, heure de Paris)","skill":null,"agent":null,"params":[],"planned":null,"stateRun":{"id":"20261120-110840-brief-etat-4266","status":"OK","cause":null,"createdAt":"2026-11-20T10:08:40.213Z","queued":false}},{"id":"brief-etat","label":"État du brief matinal","provider":"brief-matinal","runner":"claude","url":null,"schedule":null,"skill":null,"agent":null,"params":[],"planned":null,"stateRun":null},{"id":"specs-reader-dossier","label":"Préparer le refinement d'un dossier de specs","provider":"specsReader","runner":"claude","url":null,"schedule":null,"skill":"specs-reader:specs-reader","agent":null,"params":[{"name":"dossier","type":"path","required":true}],"planned":null,"stateRun":null},{"id":"specs-reader-ticket","label":"Préparer le refinement d'un ticket Jira","provider":"specsReader","runner":"claude","url":null,"schedule":null,"skill":"specs-reader:specs-reader","agent":null,"params":[{"name":"cle","type":"string","required":true,"pattern":"IDT-[0-9]+"}],"planned":null,"stateRun":null}],"scheduler":{"readAt":"2026-11-20T10:18:34.969Z","pending":true,"error":"Planificateur de tâches illisible : lecture abandonnée après 30 s"},"steps":[{"a":"2026-11-20T10:18:14.287Z","t":"outil","nom":"ToolSearch","resume":"{\"query\":\"select:mcp__claude_ai_Atlassian_MCP__getJiraIssue,mcp__claude_ai_Atlassian_Rovo__getJiraIssue,mcp__claude_ai_Atlassian_MCP__search"},{"a":"2026-11-20T10:18:33.010Z","t":"outil","nom":"mcp__claude_ai_Atlassian_MCP__getJiraIssue","resume":"{\"cloudId\":\"698260e2-0c95-489d-b8d9-0c89f99b0b3f\",\"issueIdOrKey\":\"IDT-15968\",\"view\":\"full\",\"responseContentFormat\":\"markdown\"}"},{"a":"2026-11-20T10:18:42.773Z","t":"outil","nom":"Bash","resume":"{\"command\":\"\\\"C:/Users/Arnaud/AppData/Local/Programs/Python/Python312/python.exe\\\" -I -c \\\"\\nimport json,sys\\nd=json.load(open(r'C:\\\\Users\\\\"},{"a":"2026-11-20T10:18:49.976Z","t":"outil","nom":"Read","resume":"{\"file_path\":\"C:\\\\Users\\\\Arnaud\\\\.claude\\\\projects\\\\C--Users-Arnaud-OneDrive---iSYBUY-Documents-Claude-Projets-AgentPO\\\\e334fa63-5578-4776-a"},{"a":"2026-11-20T10:19:09.826Z","t":"outil","nom":"mcp__claude_ai_Atlassian_MCP__searchJiraIssuesUsingJql","resume":"{\"cloudId\":\"698260e2-0c95-489d-b8d9-0c89f99b0b3f\",\"jql\":\"key in (IDT-15804, IDT-15967, IDT-16571)\",\"fields\":[\"summary\",\"status\",\"description"},{"a":"2026-11-20T10:19:20.306Z","t":"texte","texte":"Ticket IDT-15968 lu (avec son epic et ses liens). J'écris le brief, puis je lance le cartographe."},{"a":"2026-11-20T10:19:41.635Z","t":"outil","nom":"Write","resume":"{\"file_path\":\"C:\\\\Users\\\\Arnaud\\\\OneDrive - iSYBUY\\\\Documents\\\\Claude\\\\Projets\\\\AgentPO\\\\journal\\\\sorties\\\\product-refinement-council\\\\IDT-1"},{"a":"2026-11-20T10:19:56.319Z","t":"outil","nom":"Glob","resume":"{\"pattern\":\"{scripts/refinement_cartographe.py,graphify-out/graph.json,graphify-out/GRAPH_REPORT.md}\",\"path\":\"C:\\\\dev\\\\code-testci-graphify\""},{"a":"2026-11-20T10:19:57.030Z","t":"outil","nom":"Glob","resume":"{\"pattern\":\"{scripts/refinement_cartographe.py,graphify-out/graph.json}\",\"path\":\"C:\\\\dev\\\\code-prod-graphify\"}"},{"a":"2026-11-20T10:20:57.728Z","t":"outil","nom":"Agent","resume":"{\"description\":\"Carte d'impact IDT-15968\",\"subagent_type\":\"general-purpose\",\"run_in_background\":false,\"prompt\":\"Tu es le cartographe de code"},{"a":"2026-11-20T10:21:04.605Z","t":"outil","nom":"Bash","resume":"{\"command\":\"ls -la --time-style=long-iso \\\"C:/dev/code-testci-graphify/graphify-out/graph.json\\\" \\\"C:/dev/code-prod-graphify/graphify-out/gr"},{"a":"2026-11-20T10:21:05.232Z","t":"outil","nom":"Grep","resume":"{\"pattern\":\"add_argument\",\"path\":\"C:/dev/code-prod-graphify/scripts/refinement_cartographe.py\",\"output_mode\":\"content\"}"},{"a":"2026-11-20T10:21:30.787Z","t":"outil","nom":"Bash","resume":"{\"command\":\"ls -la --time-style=long-iso \\\"C:/dev/code-testci-graphify/graphify-out/graph.json\\\" \\\"C:/dev/code-prod-graphify/graphify-out/gr"},{"a":"2026-11-20T10:21:30.905Z","t":"outil","nom":"Bash","resume":"{\"command\":\"git -C \\\"C:/dev/isybuy/ibatsolution\\\" branch --show-current\",\"description\":\"Show clone current branch\"}"},{"a":"2026-11-20T10:21:30.953Z","t":"outil","nom":"Bash","resume":"{\"command\":\"git -C \\\"C:/dev/isybuy/ibatsolution\\\" log -1 --format=%cd\",\"description\":\"Show clone last commit date\"}"},{"a":"2026-11-20T10:22:30.353Z","t":"outil","nom":"Bash","resume":"{\"command\":\"\\\"C:/Users/Arnaud/AppData/Local/Programs/Python/Python312/python.exe\\\" \\\"C:/dev/code-prod-graphify/scripts/refinement_cartograph"},{"a":"2026-11-20T10:22:46.958Z","t":"outil","nom":"Read","resume":"{\"file_path\":\"C:/dev/isybuy/ibatsolution/.git/HEAD\"}"},{"a":"2026-11-20T10:22:47.687Z","t":"outil","nom":"Grep","resume":"{\"pattern\":\"HomeOption\",\"path\":\"C:/dev/isybuy/ibatsolution\",\"glob\":\"*.{php,twig,js,ts,vue,yaml,yml,sql}\",\"output_mode\":\"content\"}"}],"live":{"id":"20261120-111639-refinement-council-0d68","label":"Refinement d'un ticket par le conseil produit","provider":"AgentPO","runner":"claude","status":"EN_COURS","actionId":"refinement-council","createdAt":"2026-11-20T10:16:39.099Z","startedAt":"2026-11-20T10:16:43.419Z","replayOf":"20261117-094837-refinement-council-c84b","replayOfRef":{"id":"20261117-094837-refinement-council-c84b","label":"Refinement d'un ticket par le conseil produit (fumée haiku)","status":"INCONNU","createdAt":"2026-11-17T08:48:37.805Z","legacy":false},"sessionId":"e334fa63-5578-4776-a8c9-11a3b424ba3e","params":{"cle":"IDT-15968"}},"done":{"id":"20261120-110840-brief-etat-4266","label":"État du brief matinal","provider":"brief-matinal","runner":"claude","status":"OK","actionId":"brief-etat","createdAt":"2026-11-20T10:08:40.213Z","startedAt":"2026-11-20T10:08:41.599Z","endedAt":"2026-11-20T10:09:14.863Z","durationMs":33264,"costUsd":0.016394270000000002,"replayOf":"20261120-110519-brief-etat-ef9a","replayOfRef":{"id":"20261120-110519-brief-etat-ef9a","label":"État du brief matinal","status":"PANNE","createdAt":"2026-11-20T10:05:19.658Z","legacy":false},"continuable":{"ok":true},"authorizable":{"ok":false,"code":"not-a-valider","reason":"seul un run A_VALIDER s’autorise"},"permissionDenials":[],"sessionId":"8a5369b2-623c-4775-803b-510f4ac0db68","report":{"frontmatter":{"action":"brief-etat","params":{},"statut":"OK","cause":null,"debut":"2026-11-20T10:08:41.599Z","duree":33,"cout":0.016394270000000002,"session_id":"8a5369b2-623c-4775-803b-510f4ac0db68","run_parent":null},"body":"STATUT: OK\n1. Dernier run : lastRunAt 2026-11-20T05:52:28Z ; lastBriefId 2026-11-20\n2. Statut : runStatus ok ; runStartedAt 2026-11-20T05:52:28Z ; runFinishedAt 2026-11-20T05:58:41Z\n3. Source : planifié\n4. Erreurs : aucune\n5. Lien : https://claude.ai/artifact/8s67ApPXszeREDjdRAuTEx\n"}},"persona":{"run_lance":{"jarvis":["{action} : c'est parti. Je garde un œil dessus.","C'est lancé. Je vous préviens quand « {action} » rendra sa copie.","« {action} » est en route. Je vous fais signe au retour.","« {action} » vient de démarrer. Je surveille la pendule.","Ordre transmis : « {action} » est au travail.","Un agent de plus à l'ouvrage : « {action} ».","« {action} » a pris son service. Je tiens le registre.","{action} : en cours. Je reste à proximité."]},"run_ok":{"jarvis":["{action} : terminé en {duree}. Tout est en ordre.","Compte rendu de « {action} » déposé. Rien à signaler, ce qui est déjà quelque chose.","« {action} » a fini en {duree}, pour {cout}. Affaire rondement menée.","Mission accomplie pour « {action} ». Le CR est dans son casier.","« {action} » rend une copie propre, en {duree}.","Bonne nouvelle de « {action} ». C'est mon genre de courrier préféré.","{action} : {duree}, {cout}, et pas un pli de travers.","Retour sans encombre de « {action} ». Le CR est sur le comptoir."]},"run_partiel":{"jarvis":["« {action} » a fait une partie du travail. Le CR explique le reste.","Résultat partiel pour « {action} ». Motif invoqué : {cause}","{action} : copie incomplète, mais honnête.","« {action} » a fait la moitié du chemin. Le CR dit où ça coince.","{action} : partiel, en {duree}. Rien de cassé, quelque chose d'inachevé.","Travail en partie fait pour « {action} ». L'agent a laissé ses notes.","« {action} » revient avec une partie du butin. Le reste sera pour une autre fois.","Mi-figue, mi-raisin pour « {action} ». L'agent bute sur ceci : {cause}"]},"run_panne":{"jarvis":["« {action} » est en panne. Cause relevée : {cause}","Petit contretemps : « {action} » n'a pas abouti. Le CR dit pourquoi.","{action} : panne après {duree}. Le détail est en haut de la boîte.","Mauvaise nouvelle de « {action} ». Je l'ai posée en haut de la pile.","« {action} » a calé en route. Dernier mot de l'agent : {cause}","Panne sur « {action} ». J'ai gardé tout ce qu'il faut pour comprendre.","Retour bredouille pour « {action} ». Le transcript est complet, si besoin.","{action} : arrêt sur panne. Rien n'est perdu, tout est consigné."],"glados":["Panne de « {action} ». Je l'aurais parié, mais personne ne m'a demandé.","« {action} » a échoué. Pour la science, je conserve le transcript.","Félicitations à « {action} » : une panne complète, documentée et horodatée.","{action} : panne en {duree}. Un record, dans une catégorie que je tairai.","« {action} » a rencontré un obstacle. L'obstacle a gagné.","« {action} » invoque ceci pour sa défense : {cause}","« {action} » a fait de son mieux. C'est précisément le problème.","Je classe la panne de « {action} » parmi les expériences instructives."]},"run_echec":{"jarvis":["« {action} » n'a pas pu aller au bout. Verdict : {statut_libelle}.","Souci de machinerie sur « {action} ». Ce n'est pas l'agent, c'est la tuyauterie.","{action} : {statut_libelle}. J'ai rangé ce qui pouvait l'être.","{statut_libelle} pour « {action} ». Le transcript est conservé tel quel.","La machine a lâché « {action} » en route. Votre consigne n'y est pour rien.","« {action} » n'a rien pu rendre. {statut_libelle}, selon le registre.","Incident de plomberie sur « {action} ». Le détail technique est consigné.","{action} : la machine a coupé court. Le fond n'est pas en cause."],"glados":["{action} : {statut_libelle}. Les machines ont leurs mauvais jours. Celle-ci les collectionne.","{statut_libelle}. Le processus de « {action} » a choisi la liberté. Je respecte, sans approuver.","« {action} » contre la tuyauterie : la tuyauterie l'emporte aux points.","{statut_libelle} pour « {action} ». Je note, avec un intérêt tout scientifique.","Le processus de « {action} » ne répond plus. Je ne lui en veux pas, j'observe.","Échec de « {action} ». Le serveur, lui, va très bien. Merci de demander.","Je range « {action} » dans mon carnet des curiosités. Motif : {statut_libelle}."]},"run_a_valider":{"jarvis":["« {action} » a {n_propositions} à vous soumettre. Rien ne part sans votre accord.","Un pli à signer : « {action} » attend votre décision.","« {action} » a fini sa part. La suite vous appartient.","{action} : {n_propositions} sur le comptoir, en attente de votre visa.","Votre avis est requis pour « {action} ». Je n'y touche pas.","« {action} » propose, vous disposez. {n_propositions} en attente.","Courrier à signer, de la part de « {action} ».","{action} : travail fait, décision réservée. Elle vous revient."]},"run_inconnu":{"jarvis":["« {action} » a fini sans dire comment. Le CR vous éclairera, peut-être.","{action} : retour sans statut. Je le classe à part.","Fin de « {action} », verdict introuvable. Je n'invente rien.","« {action} » a rendu sa copie sans la signer.","Statut illisible pour « {action} ». Le transcript en dira plus que moi.","{action} : issue inconnue. Je préfère l'avouer que la deviner.","Aucun verdict de « {action} ». Un mystère de plus dans la loge."]},"run_arrete":{"jarvis":["Comme demandé, « {action} » s'arrête ici.","Arrêt confirmé pour « {action} ». Le CR dira où en était le travail.","Bien. « {action} » se repose.","{action} : arrêt pris en compte. Rien d'autre n'a bougé.","C'est fait, « {action} » ne tourne plus.","Entendu. J'ai éteint la lumière derrière « {action} ».","« {action} » a posé ses outils, à votre demande."]},"lot_termine":{"jarvis":["Le courrier est arrivé : {resume}.","Retours à enregistrer : {n}. Bilan : {resume}.","Côté agents, le tableau est le suivant : {resume}.","Bilan de la tournée : {resume}.","Les casiers se remplissent : {resume}.","Nouvelles fraîches des agents : {resume}.","Mise à jour du registre, {n} au total : {resume}.","Récapitulatif des retours : {resume}."]},"inbox_zero":{"jarvis":["Tout est lu. Je n'ai plus rien à vous dire, ce qui est rare.","Boîte vide. Je range le comptoir.","Plus un seul CR en attente. Profitez-en, je surveille.","Tous les casiers sont vides. Spectacle reposant.","Le registre est à jour. Rien ne dépasse.","Zéro pli en souffrance. Je vais pouvoir lire le journal.","Comptoir dégagé, sonnette au repos. C'est ainsi que je l'aime.","Dernier CR relu. La loge retrouve son calme."]},"debut_journee":{"jarvis":["Bonjour. {n_cr} à relire, le plus pressé en haut.","Au programme du jour : {n_cr}, dans l'ordre d'urgence.","{heure}. Le café d'abord, ou {n_cr} d'abord ?","Bonjour Arnaud. Le courrier du jour compte {n_cr}.","Dans les casiers : {n_cr}. Je vous laisse choisir l'ordre.","{heure}, et {n_cr} sur le comptoir. Je vous écoute.","Tri fait. Votre pile du jour : {n_cr}.","Bien le bonjour. {n_cr} en attente de lecture, à votre rythme."]},"debut_journee_vide":{"jarvis":["Bonjour. Rien à relire pour l'instant.","La boîte est vide, les agents attendent vos ordres.","{heure}, boîte vide. Une journée qui commence bien.","Pas un pli en attente. Le comptoir est à vous.","Bien le bonjour. Casiers vides, registre à jour.","{heure}. Aucun courrier en souffrance, la journée reste à écrire.","Bonjour Arnaud. Rien de neuf dans la loge, ce qui est une nouvelle en soi."]},"inactivite":{"jarvis":["Aucun run en cours. Je fais les cent pas dans la loge.","Calme plat. Si une action vous démange, Ctrl+K.","Les agents se reposent. Moi aussi, d'un œil.","Rien ne bouge. J'en profite pour cirer la sonnette.","Silence dans les couloirs. Je reste à mon poste.","Casiers vides, agents au repos. Tout va bien.","Pas un bruit. J'écoute les ventilateurs, faute de mieux.","Heure creuse. Je compte les trombones : toujours 214."]},"cr_oublie":{"jarvis":["Le CR de « {action} » attend toujours. Il est patient, c'est son métier.","Petit rappel : le CR de « {action} » est encore dans son casier.","Le compte rendu de « {action} » tient bon, à J+{jours}. Je l'ai remis sur le dessus.","Un pli de « {action} » dort au fond du casier. Je le signale, sans plus.","Rien ne se périme dans la loge. Le CR de « {action} » est simplement là.","Je retrouve un CR de « {action} », vieux de {jours} j. Toujours lisible.","En rangeant, je retombe sur « {action} ». Son CR n'a pas encore été lu."],"glados":["Découverte archéologique au fond d'un casier : un CR de « {action} », intact.","Le CR de « {action} » vieillit bien. Comme un fromage, l'odeur en moins.","J'ai reclassé le CR de « {action} » en pièce de collection. Il en est flatté.","Toujours là, le CR de « {action} ». Je l'arrose de temps en temps.","À J+{jours}, le CR de « {action} » fait partie du mobilier. Il est assorti aux rideaux.","Je ne presse personne. Le CR de « {action} » a appris la patience, et le macramé.","J+{jours} pour le CR de « {action} ». Il a fêté ça en toute discrétion, sans gâteau."]},"lien_coupe":{"jarvis":["Je n'entends plus le serveur. J'affiche ce que je sais et je réessaie.","Ligne coupée avec le serveur. Les données affichées peuvent dater.","Pas de réponse du serveur. Je reste à l'écoute.","Plus de nouvelles du serveur. Je garde la loge en attendant.","Liaison interrompue. Je retente régulièrement, sans insister lourdement.","Le téléphone de la loge sonne dans le vide. Je rappelle sous peu.","Le serveur s'est absenté. Je prends les messages."],"glados":["Le serveur ne répond plus. Je ne le prends pas personnellement.","Silence radio. Le serveur a dû trouver mieux à faire.","Plus de serveur. Je continue seul, comme toujours.","Le serveur a quitté la conversation. C'est son droit, et ma déception.","Pause du serveur, prise sans préavis. Je m'en souviendrai.","Enfin seul. Je vais pouvoir dire du mal du serveur.","Coupure. Le serveur et moi traversons une phase de communication difficile."]},"lien_retabli":{"jarvis":["Le serveur est de retour. Je remets tout à jour.","Ligne rétablie. Rien de perdu.","Revoilà le serveur. Je reprends le fil.","Liaison retrouvée. Les données sont de nouveau fraîches.","Le serveur répond. Nous reprenons comme si de rien n'était.","Le fil est renoué. J'ai rattrapé ce qui s'est passé.","Tout est revenu en ordre de marche. Je relis le registre."]},"persona_rechargee":{"jarvis":["Répliques chargées : {n}. Je répète en silence.","Texte reçu. Je l'apprends tout de suite.","Nouveau script en main. On verra à l'usage.","Mise à jour de mon répertoire : {n} au total.","J'ai relu mes répliques. Quelques-unes me plaisent beaucoup.","Nouvelles lignes apprises. Je ne promets pas de toutes les placer.","Changement de texte noté. Je m'y fais, en professionnel."]}},"reglages":{"part_glados":0.35,"panne_heures":24,"oubli_jours":3,"inactivite_minutes":45}};
+
+/* ---------------- Horloge de la maquette ----------------
+   Instantané du 20 novembre 2026. L'horloge part de 11:20:00 (Paris)
+   et avance en temps réel ; la vitesse de démo peut l'accélérer. */
+const T0 = Date.parse("2026-11-20T10:20:00Z");
+const clk = { t: T0, base: performance.now(), speed: 1 };
+const now = () => clk.t + (performance.now() - clk.base) * clk.speed;
+function setSpeed(s){ clk.t = now(); clk.base = performance.now(); clk.speed = s; }
+
+const TZ = "Europe/Paris";
+const fHM = new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+const fHMS = new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const fDay = new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" });
+const fDayL = new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" });
+const fDate = new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const dayKey = t => new Intl.DateTimeFormat("fr-CA", { timeZone: TZ }).format(new Date(t));
+
+const ST = {
+  EN_COURS: { lib: "En cours" }, OK: { lib: "OK" }, PARTIEL: { lib: "Partiel" }, PANNE: { lib: "Panne" },
+  ECHEC: { lib: "Échec" }, TIMEOUT: { lib: "Délai dépassé" }, A_VALIDER: { lib: "À valider" },
+  ARRETE: { lib: "Arrêté" }, INCONNU: { lib: "Inconnu" }
+};
+const ORDER = ["EN_COURS","A_VALIDER","PANNE","ECHEC","TIMEOUT","PARTIEL","ARRETE","INCONNU","OK"];
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const ic = (id, cls = "") => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+const chip = st => `<span class="chip s-${st}">${ic(st)}${ST[st].lib}</span>`;
+const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function dur(ms){
+  if (ms == null) return "—";
+  const s = Math.round(ms / 1000);
+  if (s < 60) return s + " s";
+  const m = Math.floor(s / 60), r = s % 60;
+  if (m < 60) return m + " min" + (r ? " " + String(r).padStart(2, "0") + " s" : "");
+  return Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0");
+}
+function chrono(ms){
+  const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(r).padStart(2, "0");
+}
+function cost(usd){
+  if (usd == null) return "—";
+  if (usd === 0) return "0 $";
+  if (usd < 0.005) return "< 0,01 $";
+  return usd.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " $";
+}
+function ago(t){
+  const d = now() - t, m = Math.round(d / 60000);
+  if (m < 1) return "à l'instant";
+  if (m < 60) return "il y a " + m + " min";
+  const h = Math.round(d / 3600000);
+  if (h < 24) return "il y a " + h + " h";
+  return "il y a " + Math.round(d / 86400000) + " j";
+}
+function until(t){
+  const d = t - now(), m = Math.round(d / 60000);
+  if (m < 60) return "dans " + Math.max(m, 0) + " min";
+  const h = Math.floor(m / 60);
+  if (h < 24) return "dans " + h + " h " + String(m % 60).padStart(2, "0");
+  return "dans " + Math.round(d / 86400000) + " j";
+}
+const T = s => Date.parse(s);
+
+/* ---------------- État ---------------- */
+const RUNS = D.runs.slice();
+const byId = Object.fromEntries(RUNS.map(r => [r.id, r]));
+const SIM = { panne: "20261120-110519-brief-etat-ef9a", ok: "20261120-110840-brief-etat-4266" };
+const S = {
+  arrived: { panne: false, ok: false },
+  live: { status: "EN_COURS", endedAt: null },
+  launched: [],          // runs lancés depuis la maquette
+  izy: { state: null, line: "", until: 0 },
+  sound: false,
+  runTab: "live",
+  hist: { q: "", st: new Set(), pv: "tous", pe: "tout", unread: false, open: null },
+  sel: "refinement-council",
+  shownSteps: 0,
+};
+const visible = r => !((r.id === SIM.panne && !S.arrived.panne) || (r.id === SIM.ok && !S.arrived.ok));
+const liveRun = () => byId[D.live.id];
+
+/* ---------------- Répliques d'iZy (persona.json) ---------------- */
+const P = D.persona;
+function say(ev, voice, i, vars){
+  let s = P[ev][voice][i];
+  for (const [k, v] of Object.entries(vars || {})) s = s.split("{" + k + "}").join(v);
+  return s;
+}
+
+/* ---------------- iZy : un instrument à un œil ----------------
+   Calme : paupière baissée. Au travail : œil ouvert, une graduation
+   s'allume par étape. Inquiet : œil rond, sourcils levés, secteur
+   d'alarme. Content : œil en arc. */
+function izySVG(ticks){
+  let t = "";
+  if (ticks){
+    for (let i = 0; i < 60; i++){
+      const a = (i / 60) * Math.PI * 2 - Math.PI / 2, r1 = 86, r2 = i % 5 === 0 ? 79 : 82;
+      t += `<line class="tk" data-i="${i}" x1="${(100 + r1 * Math.cos(a)).toFixed(1)}" y1="${(100 + r1 * Math.sin(a)).toFixed(1)}" x2="${(100 + r2 * Math.cos(a)).toFixed(1)}" y2="${(100 + r2 * Math.sin(a)).toFixed(1)}"/>`;
+    }
+  }
+  return `<svg class="izy" viewBox="0 0 200 200" role="img" aria-label="iZy">
+    <circle class="bezel" cx="100" cy="100" r="96"/>
+    <g>${t}</g>
+    <circle class="face" cx="100" cy="100" r="${ticks ? 72 : 80}"/>
+    <path class="warn" d="M70 40 A70 70 0 0 1 130 40"/>
+    <g class="eye e-calme"><path d="M60 102 Q100 124 140 102"/><path d="M70 92 Q100 100 130 92" style="stroke-width:4;opacity:.5"/></g>
+    <g class="eye e-travail"><path d="M52 100 Q100 58 148 100 Q100 142 52 100Z"/><circle class="pupil" cx="100" cy="100" r="15"/></g>
+    <g class="eye e-inquiet"><circle class="lid" cx="100" cy="104" r="30"/><circle class="pupil" cx="100" cy="104" r="8"/><path class="brow" d="M60 66 Q76 54 94 58"/><path class="brow" d="M140 66 Q124 54 106 58"/></g>
+    <g class="eye e-content"><path d="M56 112 Q100 62 144 112"/></g>
+    ${ticks ? '<text class="name" x="100" y="156">iZy</text>' : ""}
+  </svg>`;
+}
+const IZY_LIB = { calme: ["calm", "Calme"], travail: ["EN_COURS", "Au travail"], inquiet: ["PANNE", "Inquiet"], content: ["OK", "Content"] };
+
+function baseIzy(){
+  const running = runningList();
+  if (running.length){
+    const r = running[0];
+    return { state: "travail", line: say("run_lance", "jarvis", 7, { action: r.label }) };
+  }
+  return { state: "calme", line: say("inactivite", "jarvis", 1, {}) };
+}
+function setIzy(state, line, ms){
+  S.izy = { state, line, until: ms ? now() + ms * clk.speed : 0 };
+  paintIzy(true);
+  $("#live").textContent = "iZy : " + line;
+}
+function paintIzy(changed){
+  if (S.izy.until && now() > S.izy.until) S.izy = { ...baseIzy(), until: 0 };
+  if (!S.izy.state){ S.izy = { ...baseIzy(), until: 0 }; changed = true; }
+  const { state, line } = S.izy;
+  for (const el of document.querySelectorAll(".izy")) el.dataset.state = state;
+  $("#izy-big").dataset.state = state;
+  const lab = $("#izy-lab");
+  if (lab) lab.innerHTML = ic(IZY_LIB[state][0]) + IZY_LIB[state][1];
+  const b = $("#bubble");
+  if (b && b.dataset.line !== line){
+    b.dataset.line = line;
+    if (changed && !reduced()){ b.classList.add("swap"); setTimeout(() => { b.textContent = line; b.classList.remove("swap"); }, 160); }
+    else b.textContent = line;
+  }
+  const m = $("#mini-line");
+  if (m.textContent !== line){ m.textContent = line; $("#mini").title = "iZy : " + line; }
+  // graduations : une par étape vue
+  const n = state === "travail" ? Math.min(S.shownSteps, 60) : state === "content" ? 60 : 0;
+  document.querySelectorAll("#izy-big .tk").forEach((el, i) => el.classList.toggle("on", i < n));
+}
+
+/* ---------------- Runs en cours ---------------- */
+function runningList(){
+  const out = [];
+  const lr = liveRun();
+  if (S.live.status === "EN_COURS") out.push({ ...lr, _live: true });
+  for (const l of S.launched) if (l.status === "EN_COURS") out.push(l);
+  return out;
+}
+const STEPS = D.steps.map(s => ({ ...s, k: s.t, t: T(s.a) }));
+const stepsSeen = () => STEPS.filter(s => s.t <= now());
+function toolName(n){
+  const m = /^mcp__(?:claude_ai_)?([^_]+(?:_[^_]+)*?)__(.+)$/.exec(n || "");
+  if (m) return { main: m[2], via: m[1].replace(/_/g, " ") };
+  return { main: n, via: "" };
+}
+function shortArgs(res){
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
+  let vals = [];
+  try { vals = Object.values(JSON.parse(res)).map(v => typeof v === "string" ? v : JSON.stringify(v)); }
+  catch(e){
+    const re = /"[^"]+":("((?:[^"\\]|\\.)*)"?|[^,}]+)/g; let m;
+    while ((m = re.exec(res || ""))) vals.push(m[2] !== undefined ? m[2].replace(/\\"/g, '"').replace(/\\\\/g, "\\").replace(/\\n/g, " ") : m[1]);
+  }
+  vals = vals.filter(v => v && !uuid.test(v) && v !== "full" && v !== "markdown" && v !== "false");
+  return vals.join(" · ") || (res || "");
+}
+
+/* ---------------- Rendu : accueil ---------------- */
+function inboxItems(){
+  return D.inbox.map(x => ({ ...byId[x.id], group: x.group })).filter(r => r.id && visible(r) && !(r._readNow));
+}
+function pannes(){
+  const lim = now() - 24 * 3600e3, lim7 = now() - 7 * 86400e3;
+  const all = RUNS.filter(r => ["PANNE","ECHEC","TIMEOUT"].includes(r.status) && visible(r)).sort((a, b) => T(b.createdAt) - T(a.createdAt));
+  return { recent: all.filter(r => T(r.createdAt) >= lim), week: all.filter(r => T(r.createdAt) < lim && T(r.createdAt) >= lim7) };
+}
+function planned(){
+  const out = [];
+  for (const a of D.actions){
+    if (a.planned && a.planned.nextRunAt) out.push({ a, t: T(a.planned.nextRunAt), last: a.planned.lastRun, missed: a.planned.missed, task: a.planned.task });
+  }
+  // brief matinal : planifié dans le cloud, « lun, mer, ven 6h52 » : prochain passage déduit = lundi 23 novembre 6:52
+  const bm = D.actions.find(a => a.id === "brief-matinal");
+  if (bm) out.push({ a: bm, t: Date.parse("2026-11-23T05:52:00Z"), last: bm.stateRun ? { status: bm.stateRun.status, at: bm.stateRun.createdAt } : null, missed: null, task: bm.schedule, cloud: true });
+  return out.sort((x, y) => x.t - y.t);
+}
+
+function renderAnnun(){
+  const run = runningList(), inbox = inboxItems(), p = pannes(), nx = planned()[0];
+  const L = [
+    { k: "vol", cls: "s-EN_COURS", ic: "EN_COURS", leg: "Au travail", v: run.length, small: "/3", sub: run.length ? run[0].label : "Aucun agent", on: run.length > 0 },
+    { k: "att", cls: "info", ic: "mail", leg: "À relire", v: inbox.length, sub: inbox.length ? "CR non lus" : "Tout est lu", on: inbox.length > 0 },
+    { k: "val", cls: "s-A_VALIDER", ic: "A_VALIDER", leg: "À valider", v: 0, sub: "Aucune proposition", on: false },
+    { k: "pan", cls: "s-PANNE", ic: "PANNE", leg: "Pannes 24 h", v: p.recent.length, sub: p.recent.length ? p.recent[0].label : "Rien depuis 24 h", on: p.recent.length > 0 },
+    { k: "plan", cls: "", ic: "next", leg: "Prochain passage", v: nx ? fHM.format(nx.t) : "—", sub: nx ? nx.a.label : "", on: false },
+  ];
+  const box = $("#annun");
+  const prev = Object.fromEntries([...box.children].map(c => [c.dataset.k, c.dataset.on + "|" + c.dataset.v]));
+  box.innerHTML = L.map(l => `<button type="button" class="lamp ${l.cls}" data-k="${l.k}" data-v="${esc(l.v)}" data-on="${l.on ? 1 : 0}" aria-label="${esc(l.leg)} : ${esc(l.v)}${l.small && l.on ? " sur 3" : ""}. ${esc(l.sub)}">
+      <span class="lamp-l">${ic(l.ic)}${l.leg}</span>
+      <span class="lamp-v">${esc(l.v)}${l.small ? `<small>${l.small}</small>` : ""}</span>
+      <span class="lamp-s">${esc(l.sub)}</span></button>`).join("");
+  for (const c of box.children){
+    const was = prev[c.dataset.k];
+    if (was && was !== c.dataset.on + "|" + c.dataset.v && c.dataset.on === "1" && !reduced()) c.classList.add("ignite");
+  }
+}
+
+function flightHTML(r){
+  if (r._live){
+    const seen = stepsSeen(), last = seen[seen.length - 1], lastTxt = [...seen].reverse().find(s => s.k === "texte");
+    const tn = last && last.k !== "texte" ? toolName(last.nom) : null;
+    return `<article class="flight s-EN_COURS">
+      <div class="flight-meta">${chip("EN_COURS")}<span>${esc(r.provider)}</span><span>lancé à ${fHM.format(T(r.startedAt))}</span><span>rejoue un run ${ST.INCONNU.lib.toLowerCase()} du 17 nov.</span></div>
+      <h3>${esc(r.label)} <span class="param">· ${esc(D.live.params.cle)}</span></h3>
+      <div class="readouts">
+        <div class="ro"><span class="ro-v" data-timer="${T(r.startedAt)}">${chrono(now() - T(r.startedAt))}</span><span class="ro-u">écoulées</span></div>
+        <div class="ro"><span class="ro-v md">${seen.length}</span><span class="ro-u">étapes</span></div>
+      </div>
+      ${last ? `<div class="laststep">${ic(last.k === "texte" ? "say" : "tool")}<span style="min-width:0;display:flex;gap:8px;align-items:baseline;overflow:hidden">${tn ? `<span class="tool">${esc(tn.main)}</span><span class="mono">${esc(shortArgs(last.resume))}</span>` : `<span class="mono" style="font-family:var(--f-ui);font-size:.875rem">${esc(last.texte)}</span>`}</span><span class="when" data-ago="${last.t}">${ago(last.t)}</span></div>` : ""}
+      ${lastTxt ? `<p class="said">${ic("say")}<span>« ${esc(lastTxt.texte)} »</span></p>` : ""}
+      <div class="btns"><a class="btn pri" href="#run">${ic("live")}Suivre le run</a><button class="btn stop" type="button" data-stop>${ic("stop")}Arrêter</button></div>
+    </article>`;
+  }
+  return `<article class="flight s-EN_COURS">
+      <div class="flight-meta">${chip("EN_COURS")}<span>${esc(r.provider)}</span><span>lancé à ${fHM.format(T(r.startedAt))} depuis la maquette</span></div>
+      <h3>${esc(r.label)}${r.paramTxt ? ` <span class="param">· ${esc(r.paramTxt)}</span>` : ""}</h3>
+      <div class="readouts"><div class="ro"><span class="ro-v md" data-timer="${T(r.startedAt)}">${chrono(now() - T(r.startedAt))}</span><span class="ro-u">écoulées · en attente de la première étape</span></div></div>
+    </article>`;
+}
+function renderVol(){
+  const run = runningList();
+  $("#slots").innerHTML = [0,1,2].map(i => `<span class="slot ${i < run.length ? "on" : ""}"></span>`).join("");
+  $("#slots-t").textContent = run.length + " agent" + (run.length > 1 ? "s" : "") + " sur 3";
+  $("#flights").innerHTML = run.length ? run.map(flightHTML).join("") :
+    `<div class="flight"><div class="empty">${ic("calm")}<div><b>Aucun agent au travail.</b>Le prochain passage planifié est ${planned()[0] ? "« " + esc(planned()[0].a.label) + " » à " + fHM.format(planned()[0].t) : "à définir"}. Pour lancer une action : <kbd>Ctrl K</kbd>.</div></div></div>`;
+  const tn = $("#tab-run-n"); tn.textContent = run.length; tn.hidden = !run.length;
+}
+function renderAtt(){
+  const items = inboxItems();
+  const groups = [["echecs", "Pannes et arrêts"], ["partiels", "Partiels"], ["ok", "OK"]];
+  const oubli = D.reglages.oubli_jours * 86400e3;
+  $("#att-meta").textContent = items.length + " CR non lus · tri par urgence";
+  let h = `<div class="valider s-A_VALIDER"><span style="display:flex;gap:8px;align-items:center">${ic("A_VALIDER")}Propositions à valider</span><b>0</b></div>`;
+  if (!items.length) h += `<div class="calm">${ic("calm")}<span>${esc(say("inbox_zero", "jarvis", 1, {}))}</span></div>`;
+  for (const [g, lib] of groups){
+    const rows = items.filter(r => r.group === g);
+    if (!rows.length) continue;
+    const max = g === "echecs" ? 4 : 2;
+    h += `<div class="grp"><div class="grp-h"><span>${lib}</span><span class="n">${rows.length}</span></div>`;
+    h += rows.slice(0, max).map(r => {
+      const old = now() - T(r.createdAt) > oubli;
+      const j = Math.floor((now() - T(r.createdAt)) / 86400e3);
+      return `<button type="button" class="row s-${r.status}" data-open="${esc(r.id)}">
+        <span class="t">${chip(r.status)}<span>${esc(r.label)}</span></span>
+        <span class="age ${old ? "old" : ""}">${old ? ic("wait") + "J+" + j : ago(T(r.createdAt))}</span>
+        ${r.cause ? `<span class="c">${esc(r.cause)}</span>` : ""}
+      </button>`;
+    }).join("");
+    if (rows.length > max) h += `<button type="button" class="more" data-goto-hist="unread">${ic("chev")}${rows.length - max} de plus</button>`;
+    h += `</div>`;
+  }
+  $("#att").innerHTML = h;
+}
+function renderPan(){
+  const p = pannes();
+  const replayed = id => RUNS.find(x => x.replayOf === id && visible(x));
+  let h = "";
+  if (!p.recent.length) h += `<div class="calm">${ic("calm")}<span><b style="color:var(--ink)">Aucune panne depuis 24 h.</b><br>Les voyants restent éteints.</span></div>`;
+  h += p.recent.map(r => {
+    const rp = replayed(r.id);
+    return `<button type="button" class="prow s-${r.status}" data-open="${esc(r.id)}" data-pid="${esc(r.id)}">
+      <span class="pic">${ic(r.status)}</span>
+      <span class="t">${esc(r.label)}</span><span class="when">${chip(r.status)} ${fHM.format(T(r.createdAt))}</span>
+      <span class="c" title="${esc(r.cause)}">${esc(r.cause || "cause non relevée")}</span>
+      ${rp ? `<span class="fix">${chip(rp.status)} <span style="color:var(--ink-2);font-size:.8125rem">relancé à ${fHM.format(T(rp.createdAt))}</span></span>` : ""}
+    </button>`;
+  }).join("");
+  if (p.week.length){
+    h += `<details class="older"><summary>${ic("chev")}${p.week.length} autres sur 7 jours</summary>` +
+      p.week.map(r => `<div class="orow s-${r.status}">${chip(r.status)}<span class="t" title="${esc(r.cause)}">${esc(r.label)}</span><span>${fDay.format(T(r.createdAt))}</span></div>`).join("") + `</details>`;
+  }
+  $("#pan").innerHTML = h;
+}
+function renderPlan(){
+  const pl = planned();
+  const sc = D.scheduler;
+  $("#plan-meta").textContent = pl.length + " passages à venir";
+  let h = sc && sc.error ? `<div class="caution">${ic("PARTIEL")}<span><b>Planificateur de tâches :</b> ${esc(sc.error.replace(/^Planificateur de tâches illisible : /, "illisible, "))} (relevé à ${fHM.format(T(sc.readAt))}). Les dates ci-dessous sont celles du dernier relevé.</span></div>` : "";
+  h += `<ol class="route">` + pl.map((p, i) => `<li class="wp ${i === 0 ? "next" : ""}">
+      <span class="dot" aria-hidden="true"></span>
+      <span class="when">${fHM.format(p.t)}</span>
+      <span class="lab" title="${esc(p.a.label)}">${esc(p.a.label)}</span>
+      <span class="last"><span class="day">${dayKey(p.t) === dayKey(now()) ? "aujourd'hui" : fDay.format(p.t)}</span><span>${until(p.t)}</span><span>·</span>${p.last ? `<span>dernier</span> ${chip(p.last.status)}` : "<span>jamais passé</span>"}${p.missed ? ` <span class="flag">${ic("flag")}passage manqué le ${fDay.format(T(p.missed.at))}</span>` : ""}</span>
+    </li>`).join("") + `</ol>`;
+  $("#plan").innerHTML = h;
+}
+
+function renderToday(){
+  const n = now();
+  const start = Date.parse("2026-11-20T08:00:00Z"), end = Math.max(Date.parse("2026-11-20T11:00:00Z"), n + 15 * 60e3);
+  const span = end - start, X = t => ((t - start) / span * 100);
+  const runs = RUNS.filter(r => visible(r) && T(r.createdAt) >= start).map(r => r.id === D.live.id ? { ...r, status: S.live.status, _end: S.live.status === "EN_COURS" ? n : S.live.endedAt } : r).concat(S.launched.map(r => ({ ...r, _end: n })));
+  runs.sort((a, b) => T(a.createdAt) - T(b.createdAt));
+  const lanes = [-1e9, -1e9, -1e9];
+  let mk = "", bars = "";
+  for (const r of runs){
+    const t0 = T(r.startedAt || r.createdAt), t1 = r._end || (r.endedAt ? T(r.endedAt) : t0 + (r.durationMs || 0));
+    const x = X(t0);
+    let lane = lanes.findIndex(v => x - v > 2.6); if (lane < 0) lane = 2; lanes[lane] = x;
+    const top = 2 + lane * 26, stem = 104 - 23 - (top + 24);
+    bars += `<i class="bar s-${r.status}" style="left:${x}%;width:${Math.max(X(t1) - x, 0.35)}%"></i>`;
+    mk += `<button type="button" class="mk s-${r.status}" style="left:${x}%;top:${top}px;--stem:${stem}px" data-open="${esc(r.id)}" title="${esc(ST[r.status].lib + " · " + r.label + " · " + fHM.format(t0))}"><span class="sr">${esc(ST[r.status].lib + ", " + r.label + ", " + fHM.format(t0))}</span>${ic(r.status)}</button>`;
+  }
+  let ticks = "";
+  for (let t = start; t <= end; t += 30 * 60e3) ticks += `<span class="tick" style="left:${X(t)}%">${fHM.format(t)}</span>`;
+  $("#today").innerHTML = `<div class="today-h"><h3>Aujourd'hui</h3><span>${runs.length} runs depuis ${fHM.format(start)}</span></div>
+    <div class="strip"><span class="axis"></span>${ticks}${bars}<span class="nowl" style="left:${X(n)}%"><span>${fHM.format(n)}</span></span>${mk}</div>`;
+}
+function renderHome(){ renderAnnun(); renderVol(); renderToday(); renderAtt(); renderPan(); renderPlan(); }
+
+/* ---------------- Rendu : run ---------------- */
+function renderRunLive(){
+  const r = liveRun(), seen = stepsSeen(), stopped = S.live.status !== "EN_COURS";
+  const st = stopped ? "ARRETE" : "EN_COURS";
+  const last = seen[seen.length - 1];
+  const tn = last && last.k !== "texte" ? toolName(last.nom) : null;
+  const endT = stopped ? S.live.endedAt : null;
+  $("#run-live").innerHTML = `
+    <div class="panel runhead s-${st}">
+      <div class="biglamp">${ic(st)}<b>${ST[st].lib}</b></div>
+      <div><h2>${esc(r.label)}</h2>
+        <div class="sub"><span>Ticket <b>${esc(D.live.params.cle)}</b></span><span>${esc(r.provider)} · runner ${esc(D.live.runner)}</span><span>lancé à ${fHMS.format(T(D.live.startedAt))}</span>${stopped ? `<span>${chip("ARRETE")} arrêté à la demande (dashboard)</span>` : ""}</div></div>
+      <div class="timer"><span class="ro-v" ${stopped ? "" : `data-timer="${T(D.live.startedAt)}"`}>${chrono((endT || now()) - T(D.live.startedAt))}</span><span class="ro-u">${stopped ? "durée totale" : "écoulées · coût connu à la fin"}</span>
+        <div class="btns" style="justify-content:flex-end;margin-top:10px">${stopped
+          ? `<button class="btn pri" type="button" data-replay-live>${ic("replay")}Rejouer</button>`
+          : `<button class="btn stop" type="button" data-stop>${ic("stop")}Arrêter</button>`}</div>
+      </div>
+    </div>
+    <div class="rungrid">
+      <section class="panel" aria-labelledby="h-tape">
+        <div class="zone-h"><h2 id="h-tape">${ic("live")}Déroulé</h2>
+          <span class="speed">Vitesse de la démo
+            <span class="seg" role="group" aria-label="Vitesse"><button type="button" data-speed="1" aria-pressed="${clk.speed === 1}">×1</button><button type="button" data-speed="10" aria-pressed="${clk.speed === 10}">×10</button></span></span></div>
+        ${last && !stopped ? `<div class="now"><span class="k">${ic(last.k === "texte" ? "say" : "tool")}</span><span class="a">${tn ? esc(tn.main) : "L'agent écrit"}${tn && tn.via ? ` <small style="color:var(--ink-3);font-weight:500">via ${esc(tn.via)}</small>` : ""}</span><span class="b">${tn ? `<span class="mono">${esc(shortArgs(last.resume))}</span>` : esc(last.texte)}</span></div>` : ""}
+        <ol class="tape" id="tape" aria-live="off">${seen.slice().reverse().map((s, i) => stepHTML(s, i === 0 && S._newStep)).join("")}
+          <li><span class="ts mono">${fHMS.format(T(D.live.startedAt))}</span><span class="g">${ic("play")}</span><span><span class="tn">Démarrage</span><span class="mono">${esc(D.live.id)}</span></span></li>
+        </ol>
+      </section>
+      <aside class="side">
+        <section class="panel" aria-labelledby="h-facts"><div class="zone-h"><h2 id="h-facts">${ic("INCONNU")}Fiche</h2></div>
+          <dl class="facts">
+            <dt>Action</dt><dd>${esc(D.live.actionId)}</dd>
+            <dt>Fournisseur</dt><dd>${esc(D.live.provider)}</dd>
+            <dt>Paramètre</dt><dd>cle = ${esc(D.live.params.cle)}</dd>
+            <dt>Étapes</dt><dd>${seen.length}</dd>
+            <dt>Rejoue</dt><dd>${chip(D.live.replayOfRef.status)}<br>${esc(D.live.replayOfRef.label)}, ${fDate.format(T(D.live.replayOfRef.createdAt))}</dd>
+            <dt>Session</dt><dd class="mono">${esc(D.live.sessionId.slice(0, 8))}…</dd>
+          </dl>
+        </section>
+        <div class="panel" style="display:flex;gap:14px;align-items:center">
+          <div class="izy-side" style="width:64px;flex:none" aria-hidden="true">${izySVG(false)}</div>
+          <p style="margin:0;color:var(--ink-2)" id="side-line"></p>
+        </div>
+      </aside>
+    </div>`;
+  S._newStep = false;
+  paintIzy(false);
+  $("#side-line").textContent = S.izy.line;
+}
+function stepHTML(s, isNew){
+  if (s.k === "texte") return `<li class="say ${isNew ? "new" : ""}"><span class="ts mono">${fHMS.format(s.t)}</span><span class="g">${ic("say")}</span><span class="txt">${esc(s.texte)}</span></li>`;
+  const tn = toolName(s.nom);
+  return `<li class="${isNew ? "new" : ""}"><span class="ts mono">${fHMS.format(s.t)}</span><span class="g">${ic("tool")}</span><span><span class="tn">${esc(tn.main)}${tn.via ? `<small>${esc(tn.via)}</small>` : ""}</span><span class="mono" title="${esc(s.resume)}">${esc(shortArgs(s.resume))}</span></span></li>`;
+}
+function renderRunDone(){
+  const d = D.done, rep = d.report;
+  const lines = rep.body.split("\n").filter(Boolean);
+  const head = lines[0], items = lines.slice(1).map(l => l.replace(/^\d+\.\s*/, ""));
+  const fmt = s => esc(s).replace(/(https:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
+    .replace(/\b(lastRunAt|lastBriefId|runStatus|runStartedAt|runFinishedAt)\b/g, "<code>$1</code>");
+  const auth = d.authorizable || {};
+  $("#run-done").innerHTML = `
+    <div class="panel runhead s-${d.status}">
+      <div class="biglamp">${ic(d.status)}<b>${ST[d.status].lib}</b></div>
+      <div><h2>${esc(d.label)}</h2>
+        <div class="sub"><span>${esc(d.provider)} · runner ${esc(d.runner)}</span><span>fini à ${fHMS.format(T(d.endedAt))}</span><span>rejoue la ${ST.PANNE.lib.toLowerCase()} de ${fHM.format(T(d.replayOfRef.createdAt))}</span></div></div>
+      <div class="timer"><span class="ro-v">${dur(d.durationMs)}</span><span class="ro-u">durée · ${cost(d.costUsd)}</span></div>
+    </div>
+    <div class="rungrid">
+      <section class="panel" aria-labelledby="h-cr">
+        <div class="zone-h"><h2 id="h-cr">${ic("mail")}Compte rendu</h2><span class="meta">permissions refusées : ${d.permissionDenials ? d.permissionDenials.length : 0}</span></div>
+        <div class="cr"><h3>${chip(d.status)} <span>Statut posé par l'agent, ${items.length} points</span></h3><ol>${items.map(i => `<li>${fmt(i)}</li>`).join("")}</ol></div>
+        <div class="launch-foot" style="margin-top:20px">
+          <div class="btns">
+            <button class="btn pri" type="button" data-act="rejouer">${ic("replay")}Rejouer</button>
+            <button class="btn" type="button" data-act="continuer" ${d.continuable && d.continuable.ok ? "" : "disabled"}>${ic("continue")}Continuer</button>
+            <button class="btn" type="button" aria-disabled="true" aria-describedby="why-auth" data-act="autoriser">${ic("shield")}Autoriser et continuer</button>
+          </div>
+        </div>
+        <p class="why" id="why-auth">« Autoriser et continuer » est grisé : ${esc(auth.reason || "")}. Ce run n'a refusé aucune permission.</p>
+      </section>
+      <aside class="side">
+        <section class="panel" aria-labelledby="h-facts2"><div class="zone-h"><h2 id="h-facts2">${ic("INCONNU")}Fiche</h2></div>
+          <dl class="facts">
+            <dt>Action</dt><dd>${esc(d.actionId)}</dd>
+            <dt>Début</dt><dd>${fHMS.format(T(d.startedAt))}</dd>
+            <dt>Durée</dt><dd>${dur(d.durationMs)}</dd>
+            <dt>Coût</dt><dd>${cost(d.costUsd)}</dd>
+            <dt>Rejoue</dt><dd>${chip(d.replayOfRef.status)}<br>${esc(d.replayOfRef.label)}, ${fDate.format(T(d.replayOfRef.createdAt))}</dd>
+            <dt>Session</dt><dd class="mono">${esc(d.sessionId.slice(0, 8))}…</dd>
+          </dl>
+        </section>
+      </aside>
+    </div>`;
+}
+function renderRun(){
+  $("#run-live").hidden = S.runTab !== "live"; $("#run-done").hidden = S.runTab !== "done";
+  $("#rt-live").setAttribute("aria-selected", S.runTab === "live"); $("#rt-done").setAttribute("aria-selected", S.runTab === "done");
+  renderRunLive(); renderRunDone();
+}
+
+/* ---------------- Rendu : actions ---------------- */
+function renderActions(){
+  const provs = [...new Set(D.actions.map(a => a.provider))];
+  $("#act-count").textContent = D.actions.length + " actions, " + provs.length + " fournisseurs";
+  const pl = planned();
+  $("#cat").innerHTML = provs.map(p => {
+    const list = D.actions.filter(a => a.provider === p);
+    return `<div class="prov"><div class="prov-h"><h3>${esc(p)}</h3><span class="cnt">${list.length}</span></div><div class="acts">` +
+      list.map(a => {
+        const plan = pl.find(x => x.a.id === a.id);
+        const last = a.planned && a.planned.lastRun ? a.planned.lastRun.status : a.stateRun ? a.stateRun.status : null;
+        const np = a.params.length;
+        return `<button type="button" class="act" data-sel="${esc(a.id)}" aria-pressed="${S.sel === a.id}">
+          <span class="t">${esc(a.label)}</span>
+          <span class="pw ${last ? "on s-" + last : ""}" title="${last ? "Dernier résultat : " + ST[last].lib : "À la demande, pas de passage planifié"}">${last ? ic(last) + `<span class="sr">Dernier résultat : ${ST[last].lib}</span>` : ic("play")}</span>
+          <span class="m"><span>${esc(a.runner)}</span><span>${np ? np + " paramètre" : "sans paramètre"}</span>${plan ? `<span>${ic("cal")} ${fDay.format(plan.t)} ${fHM.format(plan.t)}</span>` : ""}${a.planned && a.planned.missed ? `<span class="flag">${ic("flag")}manqué</span>` : ""}</span>
+        </button>`;
+      }).join("") + `</div></div>`;
+  }).join("");
+  renderLaunch();
+  renderSched();
+}
+function renderLaunch(){
+  const a = D.actions.find(x => x.id === S.sel);
+  const desc = [a.provider, "runner " + a.runner, a.skill ? "skill " + a.skill : "", a.agent ? "agent " + a.agent : ""].filter(Boolean);
+  const fld = p => {
+    const lab = { cle: "Clé du ticket", besoin: "Besoin", demande: "Demande", cible: "Cible", dossier: "Dossier" }[p.name] || p.name;
+    const id = "p-" + p.name;
+    const ctrl = p.type === "text" ? `<textarea id="${id}" name="${p.name}" ${p.required ? "required" : ""} aria-describedby="${id}-h"></textarea>`
+      : `<input id="${id}" name="${p.name}" type="text" ${p.required ? "required" : ""} ${p.pattern ? `data-pattern="${esc(p.pattern)}"` : ""} spellcheck="false" aria-describedby="${id}-h" autocomplete="off">`;
+    const hint = p.pattern ? "Format attendu : " + p.pattern : p.type === "path" ? "Chemin d'un dossier local" : "Texte libre";
+    return `<div class="field"><label for="${id}">${lab} <small>${p.name} · ${p.type}${p.required ? " · requis" : ""}</small></label>${ctrl}<span class="hint" id="${id}-h" data-base="${esc(hint)}">${esc(hint)}</span></div>`;
+  };
+  $("#launch").innerHTML = `
+    <div class="zone-h"><h2 id="h-launch">${ic("play")}Lancer</h2></div>
+    <h2 style="font-size:1.375rem;letter-spacing:0;text-transform:none">${esc(a.label)}</h2>
+    <p class="desc">${desc.map(esc).map(s => `<span>${s}</span>`).join("")}</p>
+    ${a.url ? `<p class="desc"><a href="${esc(a.url)}" target="_blank" rel="noopener">Ouvrir le brief publié ${ic("ext")}</a></p>` : ""}
+    <form id="lform" novalidate>
+      ${a.params.length ? a.params.map(fld).join("") : `<div class="empty" style="margin-bottom:14px">${ic("INCONNU")}<div><b>Aucun paramètre.</b>L'action part telle que le manifeste la décrit.</div></div>`}
+      <ul class="preflight" id="preflight" aria-label="Vérifications avant lancement"></ul>
+      <div class="launch-foot"><button class="btn pri" type="submit">${ic("play")}Lancer</button><span class="hint"><kbd>Ctrl</kbd> <kbd>Entrée</kbd> depuis un champ</span></div>
+    </form>`;
+  renderPreflight();
+}
+function renderPreflight(){
+  const a = D.actions.find(x => x.id === S.sel), box = $("#preflight"); if (!box) return;
+  const req = a.params.filter(p => p.required);
+  const okP = req.filter(p => { const el = $("#p-" + p.name); const v = el ? el.value.trim() : ""; return v && (!p.pattern || new RegExp("^(?:" + p.pattern + ")$").test(v)); }).length;
+  const run = runningList().length;
+  const pl = planned().find(x => x.a.id === a.id);
+  const L = [
+    { on: okP === req.length, st: okP === req.length ? "OK" : null, t: req.length ? `Paramètres requis : ${okP} sur ${req.length} valides` : "Aucun paramètre à fournir" },
+    { on: run < 3, st: run < 3 ? "OK" : "PANNE", t: `Agents au travail : ${run} sur 3, ${run < 3 ? "un créneau est libre" : "aucun créneau libre"}` },
+    { on: true, st: pl ? "EN_COURS" : null, t: pl ? `Planifiée aussi : prochain passage ${fDay.format(pl.t)} ${fHM.format(pl.t)}` : "À la demande, aucune planification" },
+  ];
+  box.innerHTML = L.map(l => `<li class="${l.st ? "s-" + l.st : ""}"><span class="pf ${l.st ? "on" : ""}">${ic(l.st || "INCONNU")}</span>${esc(l.t)}</li>`).join("");
+}
+function renderSched(){
+  const pl = planned(), sc = D.scheduler;
+  $("#sched-meta").textContent = sc && sc.error ? "relevé du planificateur à " + fHM.format(T(sc.readAt)) + " : lecture en attente" : "";
+  $("#sched").innerHTML = (sc && sc.error ? `<div class="caution">${ic("PARTIEL")}<span>${esc(sc.error)}. Dates issues du dernier relevé.</span></div>` : "") +
+  `<table class="sched"><thead><tr><th scope="col">Action</th><th scope="col">Prochain passage</th><th scope="col">Dernier résultat</th><th scope="col">Passage manqué</th><th scope="col">Tâche</th></tr></thead><tbody>` +
+  pl.map(p => `<tr>
+      <td class="lab">${esc(p.a.label)}</td>
+      <td><span class="big">${fDay.format(p.t)} ${fHM.format(p.t)}</span><br><span class="rel">${until(p.t)}</span></td>
+      <td>${p.last ? chip(p.last.status) + `<br><span class="rel">${fDate.format(T(p.last.at))}</span>` : `<span class="rel">jamais passé</span>`}</td>
+      <td class="${p.missed ? "" : "none"}">${p.missed ? `<span class="flag">${ic("flag")}${fDate.format(T(p.missed.at))}</span><br><span class="rel mono">code ${esc(p.missed.code)}</span>` : `<span class="rel">aucun</span>`}</td>
+      <td class="task mono">${esc(p.task)}</td></tr>`).join("") + `</tbody></table>`;
+}
+
+/* ---------------- Rendu : historique ---------------- */
+function histRuns(){
+  const h = S.hist, q = h.q.trim().toLowerCase();
+  const lim = { tout: 0, "30j": now() - 30 * 86400e3, "7j": now() - 7 * 86400e3, jour: now() - 24 * 3600e3 }[h.pe];
+  const all = RUNS.filter(visible).map(r => r.id === D.live.id ? { ...r, status: S.live.status } : r).concat(S.launched);
+  return all.filter(r =>
+      (!h.st.size || h.st.has(r.status)) &&
+      (h.pv === "tous" || r.provider === h.pv) &&
+      (!lim || T(r.createdAt) >= lim) &&
+      (!q || [r.label, r.cause, r.id, r.actionId, ST[r.status].lib].join(" ").toLowerCase().includes(q)) &&
+      (!h.unread || !r.read))
+    .sort((a, b) => T(b.createdAt) - T(a.createdAt));
+}
+function renderHist(){
+  const base = RUNS.filter(visible);
+  const counts = {}; base.forEach(r => { const s = r.id === D.live.id ? S.live.status : r.status; counts[s] = (counts[s] || 0) + 1; });
+  $("#f-st").innerHTML = ORDER.filter(s => counts[s]).map(s => `<button type="button" class="fchip s-${s}" data-fst="${s}" aria-pressed="${S.hist.st.has(s)}">${ic(s)}${ST[s].lib} <b>${counts[s]}</b></button>`).join("");
+  const provs = ["tous", ...new Set(base.map(r => r.provider))];
+  $("#f-pv").innerHTML = provs.map(p => `<button type="button" class="fchip" data-fpv="${esc(p)}" aria-pressed="${S.hist.pv === p}">${p === "tous" ? "Tous" : esc(p)}</button>`).join("");
+  $("#f-pe").innerHTML = [["jour", "24 h"], ["7j", "7 jours"], ["30j", "30 jours"], ["tout", "Tout"]].map(([k, l]) => `<button type="button" class="fchip" data-fpe="${k}" aria-pressed="${S.hist.pe === k}">${l}</button>`).join("");
+  $("#f-unread").setAttribute("aria-pressed", S.hist.unread);
+  const list = histRuns();
+  const dc = {}; list.forEach(r => dc[r.status] = (dc[r.status] || 0) + 1);
+  $("#dist").innerHTML = ORDER.filter(s => dc[s]).map(s => `<i class="s-${s}" style="flex:${dc[s]}"></i>`).join("");
+  $("#distleg").innerHTML = ORDER.filter(s => dc[s]).map(s => `<span class="s-${s}">${ic(s)}${ST[s].lib} ${dc[s]}</span>`).join("");
+  $("#hist-count").textContent = list.length + " run" + (list.length > 1 ? "s" : "") + " sur " + (base.length + S.launched.length);
+  if (!list.length){
+    $("#hlist").innerHTML = `<div class="empty" style="margin-top:10px">${ic("search")}<div><b>Aucun run ne correspond.</b>Élargissez la période ou retirez un filtre. <button type="button" class="more" data-clear>Effacer les filtres</button></div></div>`;
+    return;
+  }
+  let h = "", day = "";
+  for (const r of list){
+    const dk = dayKey(T(r.createdAt));
+    if (dk !== day){ day = dk; h += `<div class="hday">${fDayL.format(T(r.createdAt))}</div>`; }
+    const open = S.hist.open === r.id;
+    h += `<button type="button" class="hrow s-${r.status}" data-hopen="${esc(r.id)}" aria-expanded="${open}">
+      <span class="chipcell">${chip(r.status)}</span>
+      <span style="min-width:0"><span class="t">${esc(r.label)}</span>${r.cause ? `<span class="c">${esc(r.cause)}</span>` : ""}</span>
+      <span class="p">${esc(r.provider)}</span>
+      <span class="h">${fHM.format(T(r.createdAt))}</span>
+      <span class="d">${r.status === "EN_COURS" ? "en cours" : dur(r.durationMs)}</span>
+      <span class="k">${cost(r.costUsd)}</span>
+      <span class="unread ${r.read ? "no" : ""}" title="${r.read ? "Lu" : "Non lu"}"><span class="sr">${r.read ? "Lu" : "Non lu"}</span></span>
+    </button>`;
+    if (open) h += `<div class="hexp">${r.cause ? `<span><b>Cause :</b> ${esc(r.cause)}</span>` : ""}<span>Durée ${dur(r.durationMs)} · coût ${cost(r.costUsd)} · ${esc(r.provider)}${r.legacy ? " · journal hérité d'AgentPO" : ""}</span><span class="mono">${esc(r.id)}</span>
+      <span class="btns">${r.id === D.done.id ? `<a class="btn" href="#run" data-runtab="done">${ic("mail")}Lire le CR</a>` : r.id === D.live.id ? `<a class="btn" href="#run" data-runtab="live">${ic("live")}Suivre</a>` : ""}<button class="btn" type="button" data-relaunch="${esc(r.actionId)}">${ic("replay")}Rejouer</button></span></div>`;
+  }
+  $("#hlist").innerHTML = h;
+}
+
+/* ---------------- Toasts ---------------- */
+function toast(st, title, line, extra){
+  const el = document.createElement("div");
+  el.className = "toast s-" + st;
+  el.setAttribute("role", st === "PANNE" || st === "ECHEC" ? "alert" : "status");
+  el.innerHTML = `<span class="tk">${ic(st)}</span><span class="tt">${chip(st)}${esc(title)}</span><span class="tl">${esc(line)}${extra ? "<br>" + extra : ""}</span><button class="btn-ic" type="button" aria-label="Fermer la notification">${ic("x")}</button>`;
+  $("#toasts").appendChild(el);
+  let left = 7000, t0 = Date.now(), timer;
+  const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), reduced() ? 10 : 220); };
+  const arm = () => { t0 = Date.now(); timer = setTimeout(close, left); };
+  const pause = () => { clearTimeout(timer); left -= Date.now() - t0; };
+  el.addEventListener("mouseenter", pause); el.addEventListener("mouseleave", arm);
+  el.addEventListener("focusin", pause); el.addEventListener("focusout", arm);
+  el.querySelector("button").addEventListener("click", close);
+  arm();
+}
+function chime(){
+  if (!S.sound) return;
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    [880, 1320].forEach((f, i) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.value = f; o.type = "sine"; g.gain.value = 0;
+      o.connect(g); g.connect(ac.destination);
+      const t = ac.currentTime + i * 0.12;
+      g.gain.linearRampToValueAtTime(0.25, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+      o.start(t); o.stop(t + 0.65);
+    });
+  } catch(e){}
+}
+
+/* ---------------- Événements simulés (runs réels du 20 novembre) ---------------- */
+function simPanne(){
+  const r = byId[SIM.panne];
+  S.arrived.panne = false; renderAll();
+  S.arrived.panne = true;
+  renderAll();
+  const row = document.querySelector(`[data-pid="${SIM.panne}"]`);
+  if (row && !reduced()) row.classList.add("arrive");
+  const line = say("run_panne", "glados", 4, { action: r.label });
+  setIzy("inquiet", line, 9000);
+  toast("PANNE", r.label + " · " + fHM.format(T(r.createdAt)), r.cause, `<span style="color:var(--ink-3)">iZy : ${esc(line)}</span>`);
+  chime();
+}
+function simOk(){
+  const r = byId[SIM.ok];
+  S.arrived.ok = true; renderAll();
+  const line = say("run_ok", "jarvis", 2, { action: r.label, duree: dur(r.durationMs), cout: cost(r.costUsd) });
+  setIzy("content", line, 7000);
+  toast("OK", r.label + " · " + fHM.format(T(r.endedAt)), "Relance de la panne de " + fHM.format(T(byId[SIM.panne].createdAt)) + ". CR déposé dans « À relire ».", `<span style="color:var(--ink-3)">iZy : ${esc(line)}</span>`);
+  chime();
+}
+function stopLive(){
+  if (S.live.status !== "EN_COURS") return;
+  S.live = { status: "ARRETE", endedAt: now() };
+  const line = say("run_arrete", "jarvis", 5, { action: D.live.label });
+  renderAll();
+  setIzy("calme", line, 8000);
+  toast("ARRETE", D.live.label, "Arrêté à la demande (dashboard).", `<span style="color:var(--ink-3)">iZy : ${esc(line)}</span>`);
+}
+function launch(a, params){
+  const paramTxt = Object.values(params).filter(Boolean).join(" · ");
+  const r = { id: "maquette-" + Date.now(), status: "EN_COURS", label: a.label, provider: a.provider, actionId: a.id, createdAt: new Date(now()).toISOString(), startedAt: new Date(now()).toISOString(), durationMs: null, costUsd: null, cause: null, read: false, paramTxt };
+  S.launched.push(r);
+  const line = say("run_lance", "jarvis", 2, { action: a.label });
+  renderAll();
+  setIzy("travail", line, 6000);
+  toast("EN_COURS", a.label, paramTxt ? "Paramètres : " + paramTxt : "Sans paramètre.", `<span style="color:var(--ink-3)">iZy : ${esc(line)}</span>`);
+}
+
+/* ---------------- Navigation ---------------- */
+const SCR = ["accueil", "run", "actions", "historique"];
+const TITLES = { accueil: "Accueil", run: "Run en direct", actions: "Actions", historique: "Historique" };
+let CUR = "accueil";
+function go(scr){
+  CUR = SCR.includes(scr) ? scr : "accueil";
+  try { if (location.hash.slice(1) !== CUR) history.pushState(null, "", "#" + CUR); } catch(e){}
+  route(CUR);
+}
+function route(forced){
+  let h = typeof forced === "string" ? forced : location.hash.slice(1);
+  if (!SCR.includes(h)) h = "accueil";
+  CUR = h;
+  for (const s of SCR){ $("#scr-" + s).hidden = s !== h; }
+  document.querySelectorAll(".tab").forEach(t => t.toggleAttribute("aria-current", false));
+  const cur = document.querySelector(`.tab[data-scr="${h}"]`); if (cur) cur.setAttribute("aria-current", "page");
+  document.title = TITLES[h] + " · AgenticOS";
+  $("#mini").hidden = h === "accueil";
+  window.scrollTo(0, 0);
+}
+function renderAll(){
+  renderHome(); renderRun(); renderHist();
+  paintIzy(false);
+}
+
+/* ---------------- Palette Ctrl+K ---------------- */
+let PAL = [], palSel = 0;
+function palItems(){
+  const it = [
+    { l: "Aller à l'accueil", g: "Écran", ic: "home", f: () => go("accueil") },
+    { l: "Suivre le run en cours", g: "Écran", ic: "live", f: () => { S.runTab = "live"; go("run"); renderRun(); } },
+    { l: "Lire le dernier CR terminé", g: "Écran", ic: "mail", f: () => { S.runTab = "done"; go("run"); renderRun(); } },
+    { l: "Actions et planification", g: "Écran", ic: "actions", f: () => go("actions") },
+    { l: "Historique des runs", g: "Écran", ic: "hist", f: () => go("historique") },
+    { l: "Basculer clair / sombre", g: "Réglage", ic: "moon", f: toggleTheme },
+    { l: S.sound ? "Couper le son de fin de run" : "Activer le son de fin de run", g: "Réglage", ic: S.sound ? "mute" : "sound", f: toggleSound },
+    { l: "Simuler l'arrivée d'une panne", g: "Maquette", ic: "PANNE", f: simPanne },
+    { l: "Simuler la fin d'un run OK", g: "Maquette", ic: "OK", f: simOk },
+  ];
+  for (const a of D.actions) it.push({ l: "Lancer : " + a.label, g: a.provider, ic: "play", f: () => { S.sel = a.id; go("actions"); renderActions(); setTimeout(() => { const f = $("#lform input, #lform textarea, #lform button"); f && f.focus(); }, 30); } });
+  return it;
+}
+function openPal(){
+  const d = $("#pal"); if (d.open) return;
+  PAL = palItems(); palSel = 0; $("#pal-q").value = ""; drawPal(); d.showModal(); $("#pal-q").focus();
+}
+function drawPal(){
+  const q = $("#pal-q").value.trim().toLowerCase();
+  const list = PAL.filter(x => !q || (x.l + " " + x.g).toLowerCase().includes(q));
+  palSel = Math.min(palSel, Math.max(list.length - 1, 0));
+  $("#pal-list").innerHTML = list.length ? list.map((x, i) => `<li role="option" id="po-${i}" aria-selected="${i === palSel}" data-i="${i}">${ic(x.ic)}<span>${esc(x.l)}</span><span class="grp">${esc(x.g)}</span></li>`).join("")
+    : `<li aria-disabled="true">Aucune commande ne correspond.</li>`;
+  $("#pal-q").setAttribute("aria-activedescendant", list.length ? "po-" + palSel : "");
+  drawPal.cur = list;
+  const s = $("#po-" + palSel); s && s.scrollIntoView({ block: "nearest" });
+}
+function runPal(i){ const x = drawPal.cur[i]; if (!x) return; $("#pal").close(); x.f(); }
+
+/* ---------------- Thème, son ---------------- */
+function curTheme(){ return document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
+function toggleTheme(){ document.documentElement.dataset.theme = curTheme() === "dark" ? "light" : "dark"; paintThemeBtn(); }
+function paintThemeBtn(){ const d = curTheme() === "dark"; $("#theme use").setAttribute("href", d ? "#i-sun" : "#i-moon"); $("#theme").title = d ? "Passer en clair" : "Passer en sombre"; $("#theme .sr").textContent = d ? "Passer au thème clair" : "Passer au thème sombre"; }
+function toggleSound(){ S.sound = !S.sound; const b = $("#snd"); b.setAttribute("aria-pressed", S.sound); b.querySelector("use").setAttribute("href", S.sound ? "#i-sound" : "#i-mute"); b.title = "Son de fin de run : " + (S.sound ? "activé" : "coupé"); b.querySelector(".sr").textContent = S.sound ? "Son de fin de run activé. Couper" : "Son de fin de run coupé. Activer"; }
+
+/* ---------------- Interactions ---------------- */
+document.addEventListener("click", e => {
+  const t = e.target.closest("button, a"); if (!t) return;
+  const href = t.getAttribute("href");
+  if (href && /^#(accueil|run|actions|historique)$/.test(href)){ e.preventDefault(); if (t.dataset.runtab){ S.runTab = t.dataset.runtab; renderRun(); } go(href.slice(1)); if (href === "#run" || href === "#accueil") $("#main").focus({ preventScroll: true }); return; }
+  if (t.matches(".lamp")){ const z = { vol: "#z-vol", att: "#z-att", val: "#z-att", pan: "#z-pan", plan: "#z-plan" }[t.dataset.k]; const el = $(z); el.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" }); el.setAttribute("tabindex", "-1"); el.focus({ preventScroll: true }); return; }
+  if (t.dataset.sim === "panne") return simPanne();
+  if (t.dataset.sim === "ok") return simOk();
+  if (t.hasAttribute("data-stop")){
+    if (!t.classList.contains("arm")){ t.classList.add("arm"); t.innerHTML = ic("stop") + "Confirmer l'arrêt"; setTimeout(() => { if (t.isConnected && t.classList.contains("arm")){ t.classList.remove("arm"); t.innerHTML = ic("stop") + "Arrêter"; } }, 4000); return; }
+    return stopLive();
+  }
+  if (t.hasAttribute("data-replay-live")){ launch(D.actions.find(x => x.id === D.live.actionId), { cle: D.live.params.cle }); return; }
+  if (t.dataset.speed){ setSpeed(+t.dataset.speed); renderRun(); return; }
+  if (t.id === "rt-live" || t.id === "rt-done"){ S.runTab = t.id === "rt-live" ? "live" : "done"; renderRun(); return; }
+  if (t.dataset.runtab){ S.runTab = t.dataset.runtab; renderRun(); }
+  if (t.dataset.open){
+    const id = t.dataset.open;
+    if (id === D.done.id){ S.runTab = "done"; go("run"); renderRun(); return; }
+    S.hist = { q: "", st: new Set(), pv: "tous", pe: "tout", unread: false, open: id }; $("#q").value = ""; go("historique"); renderHist();
+    setTimeout(() => { const r = document.querySelector(`[data-hopen="${CSS.escape(id)}"]`); if (r){ r.scrollIntoView({ block: "center" }); r.focus(); } }, 30);
+    return;
+  }
+  if (t.dataset.gotoHist){ S.hist = { q: "", st: new Set(), pv: "tous", pe: "tout", unread: true, open: null }; $("#q").value = ""; go("historique"); renderHist(); return; }
+  if (t.dataset.hopen){ S.hist.open = S.hist.open === t.dataset.hopen ? null : t.dataset.hopen; renderHist(); const r = document.querySelector(`[data-hopen="${CSS.escape(t.dataset.hopen)}"]`); r && r.focus(); return; }
+  if (t.dataset.relaunch){ S.sel = t.dataset.relaunch; go("actions"); renderActions(); return; }
+  if (t.dataset.fst){ const s = t.dataset.fst; S.hist.st.has(s) ? S.hist.st.delete(s) : S.hist.st.add(s); renderHist(); $(`[data-fst="${s}"]`).focus(); return; }
+  if (t.dataset.fpv){ S.hist.pv = t.dataset.fpv; renderHist(); $(`[data-fpv="${CSS.escape(t.dataset.fpv)}"]`).focus(); return; }
+  if (t.dataset.fpe){ S.hist.pe = t.dataset.fpe; renderHist(); $(`[data-fpe="${t.dataset.fpe}"]`).focus(); return; }
+  if (t.id === "f-unread"){ S.hist.unread = !S.hist.unread; renderHist(); $("#f-unread").focus(); return; }
+  if (t.hasAttribute("data-clear")){ S.hist = { q: "", st: new Set(), pv: "tous", pe: "tout", unread: false, open: null }; $("#q").value = ""; renderHist(); $("#q").focus(); return; }
+  if (t.dataset.sel){ S.sel = t.dataset.sel; renderActions(); const b = document.querySelector(`[data-sel="${t.dataset.sel}"]`); b && b.focus(); if (innerWidth < 1100) $("#launch").scrollIntoView({ behavior: reduced() ? "auto" : "smooth" }); return; }
+  if (t.dataset.act === "rejouer"){ const a = D.actions.find(x => x.id === D.done.actionId); launch(a, {}); return; }
+  if (t.dataset.act === "continuer"){ toast("EN_COURS", D.done.label, "La suite reprend la session " + D.done.sessionId.slice(0, 8) + "… (maquette : rien n'est lancé).", ""); return; }
+  if (t.dataset.act === "autoriser"){ e.preventDefault(); return; }
+  if (t.id === "open-pal") return openPal();
+  if (t.id === "theme") return toggleTheme();
+  if (t.id === "snd") return toggleSound();
+});
+document.addEventListener("submit", e => {
+  if (e.target.id !== "lform") return;
+  e.preventDefault();
+  const a = D.actions.find(x => x.id === S.sel), params = {};
+  let ok = true, first = null;
+  for (const p of a.params){
+    const el = $("#p-" + p.name), v = el.value.trim(), h = $("#p-" + p.name + "-h");
+    let bad = "";
+    if (p.required && !v) bad = "Champ requis.";
+    else if (p.pattern && !new RegExp("^(?:" + p.pattern + ")$").test(v)) bad = "Ne respecte pas le format " + p.pattern + ".";
+    h.className = "hint" + (bad ? " bad" : " ok"); h.innerHTML = bad ? ic("PANNE") + esc(bad) : ic("OK") + "Valide";
+    el.setAttribute("aria-invalid", !!bad);
+    if (bad){ ok = false; first = first || el; }
+    params[p.name] = v;
+  }
+  if (!ok){ first.focus(); return; }
+  launch(a, params);
+  renderLaunch();
+});
+document.addEventListener("input", e => {
+  if (e.target.id === "q"){ S.hist.q = e.target.value; S.hist.open = null; renderHist(); return; }
+  if (e.target.id === "pal-q"){ palSel = 0; drawPal(); return; }
+  if (e.target.closest && e.target.closest("#lform")) renderPreflight();
+  const pat = e.target.dataset && e.target.dataset.pattern;
+  if (pat !== undefined){
+    const h = $("#" + e.target.id + "-h"), v = e.target.value.trim();
+    if (!v){ h.className = "hint"; h.textContent = h.dataset.base; return; }
+    const good = new RegExp("^(?:" + pat + ")$").test(v);
+    h.className = "hint " + (good ? "ok" : "bad"); h.innerHTML = good ? ic("OK") + "Format valide" : ic("PANNE") + "Format attendu : " + esc(pat);
+  }
+});
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k"){ e.preventDefault(); $("#pal").open ? $("#pal").close() : openPal(); return; }
+  if ($("#pal").open){
+    if (e.key === "ArrowDown"){ e.preventDefault(); palSel = Math.min(palSel + 1, drawPal.cur.length - 1); drawPal(); }
+    else if (e.key === "ArrowUp"){ e.preventDefault(); palSel = Math.max(palSel - 1, 0); drawPal(); }
+    else if (e.key === "Enter"){ e.preventDefault(); runPal(palSel); }
+    return;
+  }
+  if (e.key === "Escape"){ const t = document.querySelector(".toast:last-child"); if (t){ t.querySelector("button").click(); } }
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && e.target.closest && e.target.closest("#lform")){ e.preventDefault(); $("#lform").requestSubmit(); }
+});
+$("#pal-list").addEventListener("click", e => { const li = e.target.closest("li[data-i]"); if (li) runPal(+li.dataset.i); });
+$("#pal").addEventListener("click", e => { if (e.target.id === "pal") $("#pal").close(); });
+window.addEventListener("hashchange", () => route());
+window.addEventListener("popstate", () => route());
+document.addEventListener("animationend", e => e.target.classList && e.target.classList.remove("ignite", "arrive", "new"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paintThemeBtn);
+
+/* ---------------- Battement : 4 fois par seconde, ne repeint que ce qui change ---------------- */
+function tick(){
+  const n = now();
+  $("#clock").textContent = fHMS.format(n);
+  document.querySelectorAll("[data-timer]").forEach(el => { el.textContent = chrono(n - +el.dataset.timer); });
+  document.querySelectorAll("[data-ago]").forEach(el => { el.textContent = ago(+el.dataset.ago); });
+  const seen = S.live.status === "EN_COURS" ? stepsSeen().length : S.shownSteps;
+  if (seen !== S.shownSteps){
+    const first = S.shownSteps === 0;
+    S.shownSteps = seen;
+    if (!first){
+      S._newStep = true;
+      renderVol(); renderRunLive();
+      const g = document.querySelectorAll(".izy");
+      if (!reduced() && S.izy.state === "travail"){ g.forEach(x => x.classList.add("glance")); setTimeout(() => g.forEach(x => x.classList.remove("glance")), 700); }
+    }
+  }
+  if (!tick.k || n - tick.k > 15000){ tick.k = n; renderToday(); }
+  if (S.izy.until && n > S.izy.until){ S.izy = { ...baseIzy(), until: 0 }; paintIzy(true); const sl = $("#side-line"); if (sl) sl.textContent = S.izy.line; }
+}
+
+/* ---------------- Démarrage ---------------- */
+(function init(){
+  $("#izy-big").innerHTML = izySVG(true) + `<span class="izy-state" id="izy-lab"></span>`;
+  $(".izy-mini-svg").innerHTML = izySVG(false);
+  S.shownSteps = stepsSeen().length;
+  paintThemeBtn();
+  renderAll(); renderActions();
+  route();
+  tick();
+  setInterval(tick, 250);
+  // Un seul événement joué d'office, 4 s après l'ouverture : l'arrivée de la panne de 11:05.
+  setTimeout(simPanne, 4000);
+})();
+</script>
+</body>
+</html>

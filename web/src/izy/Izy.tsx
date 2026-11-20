@@ -1,4 +1,5 @@
-// iZy vivant (M4, lot G) : le logo du bandeau, sa mine, son anneau, sa bulle et son menu.
+// iZy vivant (M4, lot G ; porté dans « Le QG d'iZy » le 20 novembre 2026) : la miniature de la barre haute, son état,
+// sa bulle et son menu.
 //
 // Sources : la boîte (`useInbox`), les runs EN_COURS (`useRuns`, même requête que la bande En cours), l'état du lien
 // (`useLinkState`), les signaux sémantiques (`subscribeSignals`), persona.yaml (`/api/persona`, relu sur l'événement
@@ -10,12 +11,13 @@
 // `InboxProvider` ne connaît pas les signaux et reste inchangé. La réponse de la boîte ne change d'identité que
 // quand son contenu change : un pont par nouvelle donnée, pas un par rendu.
 //
-// Gestes (tous éteints en mouvement réduit : la mine change sans transition, ni clignement ni saut) :
-//   - clignement au repos (D12) : mines neutre et concentre, onglet visible, bulle et menu fermés, une fois toutes
-//     les 12 à 30 s (intervalle aléatoire), yeux à 10 % de hauteur pendant 140 ms ;
-//   - double clignement unique au début d'une réplique ;
-//   - saut unique de 4 px (ressort de « glisser ») au passage à content.
-import { useAnimate, useReducedMotion } from 'motion/react';
+// Gestes : ceux du dessin (`IzyFigure`, izy.css) : la pose change en 350 ms et iZy sursaute une fois à chaque
+// changement d'état ; rien au repos (DESIGN.md, Motion : aucun mouvement continu, plus de clignement périodique).
+//
+// Place (DESIGN.md, « Barre haute ») : miniature de 44 px à droite de la barre, avec « iZy · état » (masqué ≤ 820 px).
+// Un clic ouvre son menu (réglages des bulles et du son, « Ce que j'ai dit ») : la maquette ramenait à l'accueil,
+// mais le menu est le seul endroit des réglages de bulles et du volume (DESIGN.md, écart 17) ; décision de portage.
+// L'état est publié dans `store.ts` pour les écrans qui posent iZy en grand (`useIzyView`).
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { RunFilters, RunStatus } from '../api.ts';
 import { installSoundUnlock } from '../finish/sound.ts';
@@ -28,7 +30,8 @@ import { getPrefs, subscribePrefs } from '../prefs.ts';
 import { formatVars, notifyPersonaReloaded, pushInbox, setSignalSettings, subscribeSignals, summarizeStatuses } from '../signals.ts';
 import type { Signal } from '../signals.ts';
 import { Bubble } from './Bubble.tsx';
-import { IZY_EXPRESSION_LABELS, IzyFace } from './IzyFace.tsx';
+import { IZY_STATE_LABELS, IzyFigure, izyStateOf } from './IzyFigure.tsx';
+import { IZY_EXPRESSION_LABELS } from './IzyFace.tsx';
 import { IzyMenu } from './IzyMenu.tsx';
 import type { SaidLine } from './IzyMenu.tsx';
 import { countLines, createPersonaPicker, emptyPersona, loadPersona } from './persona.ts';
@@ -38,15 +41,12 @@ import {
   silenceQueue,
 } from './state.ts';
 import type { BubbleLine, BubbleQueue, PersonaEvent, RecentFinish } from './state.ts';
+import { publishIzy } from './store.ts';
 import './izy.css';
 
 const RUNNING: RunFilters = { status: ['EN_COURS'] };
 const MENU_ID = 'izy-menu';
 const SAID_MAX = 10;
-const BLINK_MS = 140;
-const BLINK_GAP_MS = 110;
-const BLINK_MIN_MS = 12_000;
-const BLINK_SPAN_MS = 18_000;
 /** `cr_oublie` une fois par jour au plus, même d'un rechargement à l'autre. */
 const FORGOTTEN_KEY = 'agenticos:izy:oubli';
 
@@ -86,7 +86,6 @@ export function Izy() {
   const { data: running } = useRuns(RUNNING);
   const prefs = useSyncExternalStore(subscribePrefs, getPrefs);
   const paletteOpen = usePaletteOpen();
-  const still = useReducedMotion() === true;
 
   const [persona, setPersona] = useState<PersonaPayload>(emptyPersona);
   const picker = useMemo(() => createPersonaPicker(), []);
@@ -94,14 +93,12 @@ export function Izy() {
   const queueRef = useRef(queue);
   const [menuOpen, setMenuOpen] = useState(false);
   const [said, setSaid] = useState<SaidLine[]>([]);
-  const [blink, setBlink] = useState(false);
   const [offlineSince, setOfflineSince] = useState<number | null>(null);
   const [, setClock] = useState(0);
   const finishes = useRef<RecentFinish[]>([]);
   const seq = useRef(0);
   const button = useRef<HTMLButtonElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
-  const [hop, animateHop] = useAnimate<HTMLSpanElement>();
 
   const held = paletteOpen || menuOpen;
   const heldRef = useRef(held);
@@ -265,23 +262,13 @@ export function Izy() {
     [picker, requestFor, updateQueue],
   );
 
-  // Une réplique s'affiche : elle entre dans « Ce que j'ai dit », iZy cligne deux fois.
+  // Une réplique s'affiche : elle entre dans « Ce que j'ai dit ».
   const shown = queue.shown;
   useEffect(() => {
     if (!shown) return undefined;
     setSaid((list) => [...list, { id: shown.id, at: Date.now(), text: shown.text }].slice(-SAID_MAX));
     if (shown.event === 'cr_oublie') writeStorage(FORGOTTEN_KEY, today());
-    if (still) return undefined;
-    const timers = [
-      setTimeout(() => setBlink(true), 0),
-      setTimeout(() => setBlink(false), BLINK_MS),
-      setTimeout(() => setBlink(true), BLINK_MS + BLINK_GAP_MS),
-      setTimeout(() => setBlink(false), BLINK_MS * 2 + BLINK_GAP_MS),
-    ];
-    return () => {
-      for (const t of timers) clearTimeout(t);
-      setBlink(false);
-    };
+    return undefined;
     // Une fois par réplique (par id), pas à chaque rendu.
   }, [shown?.id]);
 
@@ -316,44 +303,6 @@ export function Izy() {
     return () => document.removeEventListener('keydown', onKey);
   }, [shown, menuOpen, paletteOpen, closeBubble]);
 
-  // --- Gestes ------------------------------------------------------------------------------------------------------
-
-  // Clignement au repos (D12) : un seul par intervalle aléatoire de 12 à 30 s, jamais deux de suite.
-  const canBlink = !still && !shown && !menuOpen && (view.expression === 'neutre' || view.expression === 'concentre');
-  useEffect(() => {
-    if (!canBlink) return undefined;
-    let open: ReturnType<typeof setTimeout> | undefined;
-    let next: ReturnType<typeof setTimeout>;
-    const schedule = (): void => {
-      next = setTimeout(() => {
-        if (document.visibilityState === 'visible') {
-          setBlink(true);
-          open = setTimeout(() => setBlink(false), BLINK_MS);
-        }
-        schedule();
-      }, BLINK_MIN_MS + Math.random() * BLINK_SPAN_MS);
-    };
-    schedule();
-    return () => {
-      clearTimeout(next);
-      clearTimeout(open);
-      setBlink(false);
-    };
-  }, [canBlink]);
-
-  // Passage à content : un saut unique de 4 px.
-  const previous = useRef(view.expression);
-  useEffect(() => {
-    const before = previous.current;
-    previous.current = view.expression;
-    if (still || view.expression !== 'content' || before === 'content' || !hop.current) return;
-    const spring = { type: 'spring', stiffness: 380, damping: 34 } as const;
-    void (async () => {
-      await animateHop(hop.current, { y: -4 }, spring);
-      await animateHop(hop.current, { y: 0 }, spring);
-    })();
-  }, [view.expression, still, hop, animateHop]);
-
   // --- Menu --------------------------------------------------------------------------------------------------------
 
   useEffect(() => installSoundUnlock(), []);
@@ -364,15 +313,21 @@ export function Izy() {
   }, []);
 
   const mood = IZY_EXPRESSION_LABELS[view.expression];
+  const robot = izyStateOf(view.expression);
+  const stateName = IZY_STATE_LABELS[robot];
+
+  useEffect(() => {
+    publishIzy({ expression: view.expression, mark: view.mark, activity: view.activity, mood });
+  });
   const personaErrors = persona.erreurs.filter((issue) => issue.level === 'error').length;
 
   return (
-    <div className="izy" data-blink={blink ? '' : undefined} data-expression={view.expression}>
+    <div className="izy" data-expression={view.expression} data-izy={robot}>
       <button
         ref={button}
         type="button"
         className="izy__button"
-        aria-label={`iZy : ${mood}`}
+        aria-label={`iZy, ${stateName} : ${mood}. Ouvrir son menu`}
         aria-haspopup="dialog"
         aria-expanded={menuOpen}
         aria-controls={menuOpen ? MENU_ID : undefined}
@@ -382,8 +337,9 @@ export function Izy() {
           setMenuOpen(!menuOpen);
         }}
       >
-        <span ref={hop} className="izy__hop">
-          <IzyFace expression={view.expression} mark={view.mark} activity={view.activity} tone="shell" />
+        <IzyFigure state={robot} mark={view.mark} />
+        <span className="izy__name" aria-hidden="true">
+          iZy · {stateName}
         </span>
       </button>
       <Bubble ref={bubble} line={shown} onClose={closeBubble} />

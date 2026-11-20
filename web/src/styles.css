@@ -1,7 +1,12 @@
 /*
- * Styles communs du dashboard (M4, « la loge du concierge », DESIGN.md) : base, utilitaires, bandeau, plaques,
- * boutons, champs, panneaux, fiche, compte rendu, états. Uniquement des jetons de tokens.css.
- * Chaque règle de composant n'existe qu'ici : les feuilles d'écran (inbox, history, live, launch…) s'appuient dessus.
+ * Cadre commun du dashboard (« Le QG d'iZy », DESIGN.md) : base, utilitaires, barre haute, panneau à coins coupés,
+ * en-tête de zone, pastille de statut, case d'objet, jauge segmentée, boutons, sélecteur segmenté, champs, états,
+ * compte rendu. Uniquement des jetons de tokens.css. Les feuilles d'écran s'appuient sur ces classes ; le mode
+ * d'emploi pour les écrans est dans docs/design/portage/fondations/socle.md.
+ *
+ * Coins coupés : un polygone coupe l'angle haut gauche et l'angle bas droit à 45°, de `--cut` pixels. Chaque objet
+ * pose son `--cut` (jetons `--cut-*`) ; un bord se dessine par un pseudo-élément plein sous un second pseudo-élément
+ * en retrait (`clip-path` rogne les bordures CSS).
  */
 
 *,
@@ -13,6 +18,8 @@
 html {
   /* Place de la barre de défilement réservée : la page ne glisse pas quand elle apparaît ou disparaît */
   scrollbar-gutter: stable;
+  scrollbar-color: var(--color-border-strong) var(--color-bg);
+  scrollbar-width: thin;
   background: var(--color-bg);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -25,29 +32,50 @@ body {
   font-size: var(--text-m);
   font-weight: var(--weight-regular);
   line-height: var(--leading-body);
+  /* La règle des chiffres : tabulaires partout */
+  font-variant-numeric: tabular-nums;
   color: var(--color-text);
   background-color: var(--color-bg);
+  /* Fond uni, une seule lueur sarcelle en haut de page, fixe ; aucun quadrillage hors des graphes */
+  background-image: radial-gradient(ellipse 90% 40% at 50% -8%, var(--color-bg-glow), transparent 70%);
+  background-attachment: fixed;
   caret-color: var(--color-accent);
   -webkit-font-smoothing: antialiased;
 }
 
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
 ::selection {
-  background: var(--color-selection);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
 }
 
 :focus-visible {
   outline: var(--focus-width) solid var(--color-focus);
   outline-offset: var(--focus-offset);
-  border-radius: var(--radius-s);
 }
 
 a {
-  color: var(--color-accent);
-  text-underline-offset: 0.2em;
+  color: var(--color-accent-strong);
+  text-underline-offset: 3px;
   text-decoration-thickness: var(--border-width);
 }
 a:hover {
-  color: var(--color-accent-strong);
+  color: var(--color-accent);
 }
 
 code,
@@ -56,15 +84,13 @@ kbd,
 .mono {
   font-family: var(--font-mono);
 }
-
-/* Chiffres comparables : tabulaires (la règle des chiffres) */
-.num {
-  font-variant-numeric: tabular-nums;
+.mono {
+  font-size: var(--text-s);
+  font-weight: 400;
 }
 
-/* Barres de défilement aux couleurs de la page */
-* {
-  scrollbar-color: var(--color-border-strong) transparent;
+.num {
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- Utilitaires ---------- */
@@ -81,25 +107,25 @@ kbd,
   border: 0;
 }
 
-/* Étiquette (Label de DESIGN.md) : Bahnschrift en capitales, pour les étiquettes de fiche et les en-têtes de groupe */
+/* Étiquette de fiche ou de groupe : Oxanium en casse normale (la règle des capitales) */
 .label {
-  font-family: var(--font-plate);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-plate);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
   line-height: var(--leading-tight);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+  letter-spacing: var(--tracking-control);
 }
 
-/* Panneau posé : aplat, filet, aucune ombre (la règle du posé) */
-.panel {
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-m);
-  background: var(--color-surface);
+.muted {
+  color: var(--color-text-muted);
+}
+.faint {
+  color: var(--color-text-faint);
 }
 
-/* Icônes tracées (Icons.tsx) : traits arrondis, couleur héritée */
+/* Icônes tracées (Icons.tsx) : trait 2, couleur héritée */
 .icon {
+  flex: none;
   width: var(--icon-s);
   height: var(--icon-s);
   fill: none;
@@ -118,561 +144,886 @@ kbd,
 /* Le titre d'écran reçoit le focus après une navigation : pas de contour sur un titre */
 [data-screen-title]:focus-visible,
 h1[tabindex='-1']:focus-visible,
-.section__title[tabindex='-1']:focus-visible {
+.section__title[tabindex='-1']:focus-visible,
+main:focus,
+main:focus-visible {
   outline: none;
 }
 
 /* ---------- Page ---------- */
 
+/* Contenu : centré, 1840 px au plus, marges `--gutter`, 24 px en haut, 40 px en bas */
 .page {
   max-width: calc(var(--layout-width) + var(--gutter) * 2);
   margin: 0 auto;
-  padding: var(--space-6) var(--gutter) var(--space-8);
+  padding: var(--space-5) var(--gutter) calc(var(--space-7) - var(--space-2));
 }
 
-/* Titre de page (Display) */
+/* Tête d'écran : titre Headline (28 px) et sous-titre */
 .pagehead {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-4);
-  margin-bottom: var(--space-5);
+  margin: var(--space-1) 0 var(--space-gap);
 }
 .pagehead__title {
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--text-2xl);
-  font-stretch: var(--display-stretch);
-  font-weight: var(--weight-plate);
-  line-height: var(--leading-display);
-  letter-spacing: var(--tracking-display);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  letter-spacing: 0;
 }
 .pagehead__count {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: var(--text-s);
+  font-size: var(--text-m);
 }
 .pagehead__number {
   color: var(--color-text);
-  font-family: var(--font-plate);
+  font-family: var(--font-display);
   font-size: var(--text-l);
-  font-weight: var(--weight-plate);
+  font-weight: var(--weight-black);
 }
 
-/* ---------- Bandeau (shell) ---------- */
+/* ---------- Barre haute ---------- */
 
 .topbar {
   position: sticky;
   top: 0;
   z-index: var(--z-header);
-  background: var(--color-shell);
-  color: var(--color-on-shell);
-}
-.topbar :focus-visible {
-  outline-color: var(--color-focus-on-shell);
+  border-bottom: var(--border-width) solid var(--color-border);
+  background: color-mix(in oklch, var(--color-bg) 88%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--color-text);
 }
 .topbar__inner {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  max-width: calc(var(--layout-width) + var(--gutter) * 2);
-  min-height: var(--header-height);
-  margin: 0 auto;
+  gap: 18px;
+  height: var(--header-height);
   padding: 0 var(--gutter);
 }
-.topbar__tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2) var(--space-5);
-}
+
+/* Marque : logo 30 px, « Agentic » + « OS » en sarcelle d'encre */
 .brand {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: var(--space-3);
-  color: var(--color-on-shell);
-  font-family: var(--font-plate);
+  gap: 10px;
+  color: var(--color-text);
+  font-family: var(--font-display);
   font-size: var(--text-brand);
-  font-weight: var(--weight-plate);
-  letter-spacing: 0.01em;
+  font-weight: var(--weight-black);
+  letter-spacing: 0.02em;
   text-decoration: none;
 }
 .brand:hover {
-  color: var(--color-on-shell);
+  color: var(--color-text);
 }
-.brand__izy {
+.brand__logo {
+  width: 30px;
+  height: 30px;
   flex: none;
 }
+.brand__logo-plate {
+  fill: var(--color-accent);
+}
+.brand__logo-mark {
+  fill: none;
+  stroke: var(--color-on-accent);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.brand__name b {
+  color: var(--color-accent-strong);
+  font-weight: var(--weight-black);
+}
 
-/* Onglets */
+/* Onglets : pleine hauteur de la barre, filet bas de 3 px aux bouts biseautés sur l'actif */
 .nav {
   display: flex;
+  align-self: stretch;
   gap: var(--space-1);
+  margin-left: var(--space-2);
 }
 .nav__link {
   position: relative;
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--space-2);
-  height: var(--tab-height);
-  padding: 0 calc(var(--space-3) + var(--space-1) / 2);
-  border-radius: var(--radius-control);
-  color: var(--color-on-shell-muted);
-  font-family: var(--font-plate);
+  padding: 0 14px;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
   font-size: var(--text-tab);
-  font-weight: var(--weight-plate);
-  letter-spacing: 0.01em;
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-control);
   text-decoration: none;
-  transition:
-    background var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
+  white-space: nowrap;
+  transition: color var(--motion-hover) ease-out;
 }
 .nav__link:hover {
-  color: var(--color-on-shell);
+  color: var(--color-text);
 }
 .nav__link[aria-current='page'] {
-  background: var(--color-shell-active);
-  color: var(--color-on-shell);
+  color: var(--color-text);
 }
-/* Filet laiton sous l'onglet actif, posé sur l'arête basse du bandeau */
 .nav__link[aria-current='page']::after {
   content: '';
   position: absolute;
-  inset: auto var(--space-3) calc((var(--header-height) - var(--tab-height)) / -2);
+  right: 10px;
+  bottom: calc(var(--border-width) * -1);
+  left: 10px;
   height: var(--tab-rule);
-  border-radius: var(--tab-rule) var(--tab-rule) 0 0;
-  background: var(--color-laiton);
+  background: var(--color-accent);
+  clip-path: polygon(3px 0, calc(100% - 3px) 0, 100% 100%, 0 100%);
 }
-/* Compteur de la Boîte : pilule laiton, absent à zéro */
-.nav__count {
-  min-width: var(--count-height);
-  height: var(--count-height);
-  padding: 0 calc(var(--space-1) * 1.5);
-  border-radius: var(--radius-pill);
-  background: var(--color-laiton);
-  color: var(--color-shell);
-  font-family: var(--font-plate);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-plate);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--count-height);
-  text-align: center;
+.nav__link[aria-disabled='true'] {
+  color: var(--color-text-faint);
+  cursor: not-allowed;
+}
+.nav__link:focus-visible {
+  outline-offset: calc(var(--focus-width) * -1);
+}
+/* Losange EN_COURS sur l'onglet Run quand un run tourne */
+.nav__live {
+  flex: none;
+  width: var(--lamp-size);
+  height: var(--lamp-size);
+  background: var(--color-status-en-cours);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 
-/* Bouton de la palette, sur le bandeau */
-.palette-trigger {
-  display: inline-flex;
+/* Compteurs biaisés (hors accueil) : en mission, à relire, pannes 24 h */
+.topbar__counters {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.topbar__counter {
+  --c: var(--color-status-inconnu);
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px 0 10px;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-hover);
+  color: var(--color-text-muted);
+  text-decoration: none;
+  transform: skewX(var(--skew-chip));
+  transition: border-color var(--motion-hover) ease-out;
+}
+.topbar__counter-in {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  transform: skewX(calc(var(--skew-chip) * -1));
+}
+.topbar__counter:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+.topbar__counter .glyph {
+  width: 17px;
+  height: 17px;
+  color: var(--c);
+}
+.topbar__counter b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-brand);
+  font-weight: var(--weight-black);
+}
+.topbar__counter-label {
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-control);
+  white-space: nowrap;
+}
+.topbar__counter[data-status='EN_COURS'] {
+  --c: var(--color-status-en-cours);
+}
+.topbar__counter[data-status='OK'] {
+  --c: var(--color-accent);
+}
+.topbar__counter[data-status='PANNE'] {
+  --c: var(--color-status-panne);
+}
+.topbar__counter[data-alarm='true'] {
+  border-color: var(--color-status-panne);
+}
+.topbar__counter[data-alarm='true'] b {
+  color: var(--color-status-panne);
+}
+
+/* Place réservée de la barre : bulle d'iZy (izy.css), toast logé sur l'accueil large (écran Accueil) */
+.topbar__slot {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: stretch;
+}
+
+.topbar__tools {
+  display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
-  height: var(--tab-height);
-  padding: 0 var(--space-2) 0 var(--space-3);
-  border: var(--border-width) solid var(--color-shell-line);
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--color-on-shell-muted);
-  font: inherit;
-  font-size: var(--text-s);
-  font-weight: var(--weight-medium);
-  cursor: pointer;
-  transition:
-    border-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
-}
-.palette-trigger:hover {
-  border-color: var(--color-on-shell-muted);
-  color: var(--color-on-shell);
-}
-.palette-trigger__keys {
-  display: inline-flex;
-}
-.topbar .kbd {
-  border-color: var(--color-shell-line);
-  background: var(--color-shell-active);
-  box-shadow: none;
-  color: var(--color-on-shell);
 }
 
-/* Touche de clavier : plaque à 4 px */
+/* ---------- Touche de clavier ---------- */
+
 .kbd {
   display: inline-grid;
   place-items: center;
-  min-width: calc(var(--space-5) - var(--space-1));
-  height: calc(var(--space-5) - var(--space-1));
-  padding: 0 calc(var(--space-1) * 1.5);
-  border: var(--border-width) solid var(--color-kbd-border);
+  min-width: 1.5em;
+  padding: 1px 6px;
+  border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-s);
   background: var(--color-kbd-bg);
-  box-shadow: var(--shadow-1);
   color: var(--color-text-muted);
-  font-family: var(--font-plate);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-plate);
-  line-height: 1;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0;
+  text-transform: none;
 }
 .kbd + .kbd {
   margin-left: var(--space-1);
 }
 
-/* ---------- Plaques de statut ---------- */
+/* ---------- Panneau à coins coupés ---------- */
+
+/*
+ * <section class="panel" data-tick="EN_COURS"> : bord `border` dessiné sous un clip-path, angle haut gauche dans la
+ * couleur de la zone (`--tick`, posé par `data-tick` ou à la main). `.panel--raised` : ombre « panneau surélevé »
+ * (En mission, barre de mission, Mission terminée, Ordre de mission). `--cut` règle la coupe (14 px par défaut).
+ */
+.panel {
+  --cut: var(--cut-l);
+  --tick: var(--color-border-strong);
+  --panel-edge: var(--color-border);
+  --panel-fill: var(--color-surface);
+  position: relative;
+  isolation: isolate;
+  padding: var(--panel-pad-y) var(--panel-pad-x);
+}
+.panel::before,
+.panel::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.panel::before {
+  inset: 0;
+  background: linear-gradient(135deg, var(--tick) 0 calc(var(--cut) + 9px), var(--panel-edge) calc(var(--cut) + 9px));
+}
+.panel::after {
+  inset: var(--border-width);
+  background: var(--panel-fill);
+}
+.panel--raised {
+  filter: var(--shadow-raised);
+}
+.panel--flush {
+  padding: 0;
+}
+
+/* Couleur d'angle par statut ou par rôle ; vaut pour .panel, .tile, .slot, .gauge… (tout ce qui lit --tick) */
+[data-tick='accent'] {
+  --tick: var(--color-accent);
+}
+[data-tick='OK'] {
+  --tick: var(--color-status-ok);
+}
+[data-tick='PARTIEL'] {
+  --tick: var(--color-status-partiel);
+}
+[data-tick='PANNE'] {
+  --tick: var(--color-status-panne);
+}
+[data-tick='ECHEC'] {
+  --tick: var(--color-status-echec);
+}
+[data-tick='A_VALIDER'] {
+  --tick: var(--color-status-a-valider);
+}
+[data-tick='EN_COURS'] {
+  --tick: var(--color-status-en-cours);
+}
+[data-tick='TIMEOUT'] {
+  --tick: var(--color-status-timeout);
+}
+[data-tick='ARRETE'] {
+  --tick: var(--color-status-arrete);
+}
+[data-tick='INCONNU'] {
+  --tick: var(--color-status-inconnu);
+}
+
+/*
+ * En-tête de zone : chevron de 14 px dans la couleur `--tick`, titre Oxanium 20 px à gauche, compteur et unité à
+ * droite, 16 px au-dessus du contenu.
+ * <header class="zone-head"><h2 class="zone-head__title">À relire</h2>
+ *   <span class="zone-head__count"><b>14</b><span class="zone-head__unit">CR non lus</span></span></header>
+ */
+.zone-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.zone-head__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 auto 0 0;
+  font-family: var(--font-display);
+  font-size: var(--text-l);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+  letter-spacing: var(--tracking-display);
+}
+.zone-head__title::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: var(--tick, var(--color-border-strong));
+  clip-path: polygon(0 0, 55% 0, 100% 50%, 55% 100%, 0 100%, 45% 50%);
+}
+.zone-head__count {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.zone-head__count b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-count);
+  font-weight: var(--weight-black);
+  line-height: 0.9;
+}
+.zone-head__unit {
+  color: var(--color-text-muted);
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+}
+
+/* ---------- Pastille de statut (StatusBadge.tsx) ---------- */
 
 .badge {
+  --cut: var(--cut-xs);
   --badge-fg: var(--color-status-inconnu);
   --badge-bg: var(--color-status-inconnu-soft);
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: calc(var(--space-1) * 1.5);
+  gap: 6px;
   height: var(--plate-height);
-  padding: 0 var(--space-2) 0 calc(var(--space-1) * 1.5);
-  border-radius: var(--radius-s);
+  padding: 0 9px 0 7px;
   background: var(--badge-bg);
   color: var(--badge-fg);
-  font-family: var(--font-plate);
-  font-size: var(--text-s);
-  font-weight: var(--weight-plate);
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
   line-height: 1;
-  letter-spacing: 0.01em;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
   white-space: nowrap;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
 }
-/* Variante glyphe seul, 16 × 16, libellé en aria-label */
+.badge--lg {
+  height: var(--plate-height-l);
+  padding: 0 12px 0 9px;
+  font-size: 14px;
+}
+.badge--lg .glyph {
+  width: var(--glyph-size-l);
+  height: var(--glyph-size-l);
+}
+/* Pictogramme seul, case de 24 px, libellé en aria-label */
 .badge--compact {
   justify-content: center;
-  width: var(--plate-compact);
-  height: var(--plate-compact);
+  width: var(--plate-height);
   padding: 0;
 }
-.badge[data-status='OK'] {
+/* Couleurs de statut : vaut pour toute classe qui lit --badge-fg / --badge-bg ou --c / --c-soft */
+[data-status='OK'] {
   --badge-fg: var(--color-status-ok);
   --badge-bg: var(--color-status-ok-soft);
 }
-.badge[data-status='PARTIEL'] {
+[data-status='PARTIEL'] {
   --badge-fg: var(--color-status-partiel);
   --badge-bg: var(--color-status-partiel-soft);
 }
-.badge[data-status='PANNE'] {
+[data-status='PANNE'] {
   --badge-fg: var(--color-status-panne);
   --badge-bg: var(--color-status-panne-soft);
 }
-.badge[data-status='A_VALIDER'] {
-  --badge-fg: var(--color-status-a-valider);
-  --badge-bg: var(--color-status-a-valider-soft);
-}
-.badge[data-status='INCONNU'] {
-  --badge-fg: var(--color-status-inconnu);
-  --badge-bg: var(--color-status-inconnu-soft);
-}
-.badge[data-status='EN_COURS'] {
-  --badge-fg: var(--color-status-en-cours);
-  --badge-bg: var(--color-status-en-cours-soft);
-}
-.badge[data-status='ECHEC'] {
+[data-status='ECHEC'] {
   --badge-fg: var(--color-status-echec);
   --badge-bg: var(--color-status-echec-soft);
 }
-.badge[data-status='TIMEOUT'] {
+[data-status='A_VALIDER'] {
+  --badge-fg: var(--color-status-a-valider);
+  --badge-bg: var(--color-status-a-valider-soft);
+}
+[data-status='EN_COURS'] {
+  --badge-fg: var(--color-status-en-cours);
+  --badge-bg: var(--color-status-en-cours-soft);
+}
+[data-status='TIMEOUT'] {
   --badge-fg: var(--color-status-timeout);
   --badge-bg: var(--color-status-timeout-soft);
 }
-.badge[data-status='ARRETE'] {
+[data-status='ARRETE'] {
   --badge-fg: var(--color-status-arrete);
   --badge-bg: var(--color-status-arrete-soft);
 }
-/* Run en file : pierre, anneau en pointillés immobile */
-.badge[data-queued='true'] {
+[data-status='INCONNU'] {
+  --badge-fg: var(--color-status-inconnu);
+  --badge-bg: var(--color-status-inconnu-soft);
+}
+[data-queued='true'] {
   --badge-fg: var(--color-status-queue);
   --badge-bg: var(--color-status-queue-soft);
 }
 .badge .rank {
   margin-left: var(--space-1);
-  padding-left: calc(var(--space-1) * 1.5);
+  padding-left: 6px;
   border-left: var(--border-width) solid currentColor;
-  font-weight: var(--weight-plate);
 }
-/* Ancien point de statut (puces de filtre de l'Historique, jusqu'au lot C) : un carré plein, sans animation */
+/* Ancien point de statut (puces de filtre de l'Historique) : un losange plein */
 .badge__dot {
   flex: none;
   width: var(--lamp-size);
   height: var(--lamp-size);
   background: var(--badge-fg);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 
-/* Glyphe de statut (StatusGlyph.tsx), 10 px, couleur du parent */
+/* Pictogramme de statut (StatusGlyph.tsx) : 15 px, trait 2,2, couleur du parent, jamais animé */
 .glyph {
   flex: none;
   width: var(--glyph-size);
   height: var(--glyph-size);
   overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--glyph-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
   color: inherit;
 }
-/* L'arc EN_COURS tourne lentement : la seule boucle des plaques. Figé en mouvement réduit. */
-.glyph--spin {
-  animation: glyph-spin var(--motion-pulse) linear infinite;
-}
-@keyframes glyph-spin {
-  to {
-    rotate: 1turn;
-  }
-}
 
-/* Puce secondaire (« hérité », « 1 suite », runner) : plaque Label à filet */
+/* Puce secondaire (clé de ticket, fournisseur, « hérité ») : mono sur fond enfoncé, casse normale */
 .chip {
   display: inline-flex;
   align-items: center;
-  height: var(--plate-height);
+  gap: 6px;
+  height: 26px;
   margin-left: var(--space-2);
-  padding: 0 calc(var(--space-1) * 1.5);
-  border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-s);
-  color: var(--color-text-muted);
-  font-family: var(--font-plate);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-plate);
-  letter-spacing: var(--tracking-label);
+  padding: 0 10px;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-strong);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-s);
+  font-weight: 400;
   line-height: 1;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
-/* Lampe de non-lu : disque laiton de 8 px */
+/* Marque de non-lu : losange sarcelle de 8 px */
 .lamp {
   display: inline-block;
   flex: none;
   width: var(--lamp-size);
   height: var(--lamp-size);
-  border-radius: var(--radius-pill);
   background: var(--color-unread);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 
-/* ---------- iZy immobile (IzyFace.tsx) ; le lot G ajoute états et gestes dans izy/izy.css ---------- */
+/* ---------- Case d'objet (Slot.tsx) ---------- */
 
-.izy-face {
-  display: block;
+/*
+ * L'unité visuelle du monde : outil, run, passage, CR. Carré à coins coupés (8 px), filet intérieur 1,5 px.
+ * Taille par `--slot-size` (40 px ; 44 à 52 en tête, 26 à 32 en liste). Variantes : `[data-status]` (fond -soft,
+ * pictogramme coloré), `.slot--report` (rapport d'agent : fond sarcelle), `.slot--empty` (jamais lancée).
+ */
+.slot {
+  --cut: var(--cut-slot);
+  --slot-size: 40px;
+  display: inline-grid;
   flex: none;
-  width: var(--izy-face-size, var(--izy-size));
-  height: var(--izy-face-size, var(--izy-size));
-  overflow: visible;
+  place-items: center;
+  width: var(--slot-size);
+  height: var(--slot-size);
+  background: var(--color-surface-hover);
+  box-shadow: inset 0 0 0 var(--border-width-control) var(--color-border-strong);
+  color: var(--color-accent-strong);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
 }
-.izy__body {
-  fill: var(--color-laiton);
+.slot > svg {
+  width: calc(var(--slot-size) * 0.5);
+  height: calc(var(--slot-size) * 0.5);
 }
-.izy__visor {
-  fill: var(--color-shell);
-}
-.izy__eye {
-  fill: var(--color-on-shell);
-}
-.izy__eye--arc {
-  fill: none;
-  stroke: var(--color-on-shell);
-  stroke-width: 3;
-  stroke-linecap: round;
-}
-.izy-face[data-expression='hors_ligne'] .izy__body {
-  fill: var(--color-status-inconnu);
-  stroke: var(--color-border-strong);
-  stroke-width: 1.5;
-  stroke-dasharray: 3 2.5;
-}
-.izy-face[data-tone='shell'][data-expression='hors_ligne'] .izy__body {
-  stroke: var(--color-on-shell-muted);
-}
-.izy__arc {
-  fill: none;
-  stroke: var(--color-status-en-cours);
-  stroke-width: 3;
-  stroke-linecap: round;
-}
-.izy-face[data-tone='shell'] .izy__arc {
-  stroke: var(--color-on-shell);
-}
-.izy__arc--queued {
-  stroke-dasharray: 2 3;
-  stroke-linecap: butt;
-}
-.izy__mark {
-  --badge-fg: var(--color-status-inconnu);
-  --badge-bg: var(--color-status-inconnu-soft);
+.slot[data-status] {
+  background: var(--badge-bg);
+  box-shadow: none;
   color: var(--badge-fg);
 }
-.izy__mark-plate {
-  fill: var(--badge-bg);
+.slot--report {
+  background: var(--color-accent);
+  box-shadow: none;
+  color: var(--color-on-accent);
 }
-.izy__mark[data-status='A_VALIDER'] {
-  --badge-fg: var(--color-status-a-valider);
-  --badge-bg: var(--color-status-a-valider-soft);
+.slot--empty {
+  background: transparent;
+  box-shadow: none;
+  outline: var(--border-width-control) dashed var(--color-border-strong);
+  outline-offset: calc(var(--border-width-control) * -1);
+  color: var(--color-text-faint);
+  clip-path: none;
 }
-.izy__mark[data-status='PANNE'] {
-  --badge-fg: var(--color-status-panne);
-  --badge-bg: var(--color-status-panne-soft);
+
+/* ---------- Jauge segmentée (Gauge.tsx) ---------- */
+
+/*
+ * Cases égales séparées de 3 px, inclinées de -18°, éteintes en `surface-strong`, allumées dans `--gauge-c`
+ * (EN_COURS par défaut ; `data-tone` comme `data-tick`). Hauteur par `--gauge-h` (16 px). Toujours `aria-hidden` :
+ * la valeur et l'échelle sont écrites à côté.
+ */
+.gauge {
+  --gauge-c: var(--color-status-en-cours);
+  --gauge-h: 16px;
+  display: flex;
+  gap: 3px;
+  height: var(--gauge-h);
 }
-.izy__mark[data-status='ECHEC'],
-.izy__mark[data-status='TIMEOUT'] {
-  --badge-fg: var(--color-status-echec);
-  --badge-bg: var(--color-status-echec-soft);
+.gauge > i {
+  flex: 1;
+  background: var(--color-surface-strong);
+  transform: skewX(var(--skew-gauge));
+}
+.gauge > i[data-on] {
+  background: var(--gauge-c);
+}
+.gauge > i[data-now] {
+  background: color-mix(in oklch, var(--gauge-c) 55%, var(--color-surface-strong));
+}
+.gauge[data-tone='accent'] {
+  --gauge-c: var(--color-accent);
+}
+.gauge[data-tone='TIMEOUT'] {
+  --gauge-c: var(--color-status-timeout);
+}
+.gauge[data-tone='PANNE'] {
+  --gauge-c: var(--color-status-panne);
+}
+.gauge[data-tone='OK'] {
+  --gauge-c: var(--color-status-ok);
 }
 
 /* ---------- Boutons ---------- */
 
-/* Doux (par défaut) : surface, filet de champ */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  height: var(--control-height);
-  padding: 0 calc(var(--space-3) + var(--space-1) / 2);
-  border: var(--border-width) solid var(--color-field-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  font-size: var(--text-s);
-  font-weight: var(--weight-medium);
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
-}
-.btn:hover:not(:disabled) {
-  background: var(--color-surface-hover);
-  color: var(--color-text);
-}
-.btn:active:not(:disabled) {
-  translate: 0 1px;
-}
-.btn:disabled {
-  color: var(--color-text-faint);
-  cursor: progress;
-}
-/* Discret : texte accent, ni fond ni filet ; souligné au survol */
-.btn--quiet {
-  border-color: transparent;
-  background: transparent;
-  color: var(--color-accent);
-}
-.btn--quiet:hover:not(:disabled) {
-  background: transparent;
-  color: var(--color-accent-strong);
-  text-decoration: underline;
-}
-/* Danger (Stop, Tout refuser) */
-.btn--danger {
-  border-color: var(--color-status-panne);
-  background: var(--color-status-panne-soft);
-  color: var(--color-status-panne);
-}
-.btn--danger:hover:not(:disabled) {
-  background: var(--color-status-panne-soft);
-  color: var(--color-status-panne);
-  box-shadow: inset 0 0 0 var(--border-width) var(--color-status-panne);
-}
-
-/* Primaire : le geste de l'écran (lien ou bouton) */
+/*
+ * <button class="btn"> ordinaire ; modificateurs `btn--primary`, `btn--danger` (+ `data-armed`), `btn--ghost`,
+ * `btn--sm` (32 px), `btn--big` (52 px), `btn--icon` (carré), `btn--toggle` (+ `aria-pressed`), `is-charged`
+ * (vient d'agir). Indisponible : `aria-disabled="true"` (jamais `disabled`, pour rester focalisable), raison écrite
+ * dessous. Couleurs par `--b-bg`, `--b-edge`, `--b-ink` ; le bord de 1,5 px est dessiné sous le clip-path.
+ */
+.btn,
 .btn-primary,
-.btn-primary:hover {
-  color: var(--color-on-accent);
-}
-.btn-primary {
+.btn-soft {
+  --cut: var(--cut-btn);
+  --b-bg: var(--color-surface-hover);
+  --b-bg-hover: var(--color-surface-strong);
+  --b-edge: var(--color-border-strong);
+  --b-ink: var(--color-text);
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  height: var(--control-height);
+  min-height: var(--control-height);
   padding: 0 var(--space-4);
   border: 0;
-  border-radius: var(--radius-control);
-  background: var(--color-accent);
-  box-shadow: var(--shadow-1);
-  font: inherit;
-  font-size: var(--text-m);
-  font-weight: var(--weight-plate);
+  background: none;
+  color: var(--b-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-control);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  letter-spacing: var(--tracking-control);
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: background var(--motion-fast) var(--ease-out);
+  transition: transform var(--motion-fast) ease-out;
 }
-.btn-primary:hover:not(:disabled) {
-  background: var(--color-accent-strong);
+.btn::before,
+.btn::after,
+.btn-primary::before,
+.btn-primary::after,
+.btn-soft::before,
+.btn-soft::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
 }
-.btn-primary:active:not(:disabled) {
-  translate: 0 1px;
+.btn::before,
+.btn-primary::before,
+.btn-soft::before {
+  inset: 0;
+  background: var(--b-edge);
 }
-.btn-primary:disabled {
+.btn::after,
+.btn-primary::after,
+.btn-soft::after {
+  inset: var(--border-width-control);
+  background: var(--b-bg);
+  transition: background var(--motion-hover) ease-out;
+}
+.btn:hover,
+.btn-primary:hover,
+.btn-soft:hover {
+  color: var(--b-ink);
+}
+.btn:hover::after,
+.btn-primary:hover::after,
+.btn-soft:hover::after {
+  background: var(--b-bg-hover);
+}
+.btn:active,
+.btn-primary:active,
+.btn-soft:active {
+  transform: translateY(1px);
+}
+.btn .icon,
+.btn-primary .icon,
+.btn-soft .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* Primaire : le geste de l'écran */
+.btn--primary,
+.btn-primary {
+  --b-bg: var(--color-accent);
+  --b-bg-hover: var(--color-accent-strong);
+  --b-edge: var(--color-accent);
+  --b-ink: var(--color-on-accent);
+}
+/* Secondaire d'accent (ancien `btn-soft`) : bord sarcelle, texte sarcelle d'encre */
+.btn-soft {
+  --b-edge: var(--color-accent);
+  --b-ink: var(--color-accent-strong);
+  --b-bg-hover: var(--color-accent-soft);
+}
+/* Danger (Arrêter) ; armé : premier clic → « Confirmer l'arrêt », fond plein pendant 4 s */
+.btn--danger {
+  --b-bg: var(--color-status-panne-soft);
+  --b-bg-hover: var(--color-status-panne-soft);
+  --b-edge: var(--color-status-panne);
+  --b-ink: var(--color-status-panne);
+}
+.btn--danger[data-armed],
+.btn--danger.is-armed {
+  --b-bg: var(--color-status-panne);
+  --b-bg-hover: var(--color-status-panne);
+  --b-ink: var(--color-surface);
+}
+/* Discret : ni fond ni bord, `surface-strong` au survol */
+.btn--ghost,
+.btn--quiet {
+  --b-bg: transparent;
+  --b-edge: transparent;
+}
+.btn--quiet {
+  --b-ink: var(--color-accent-strong);
+}
+/* Bascule pressée (« Non lus seulement ») */
+.btn--toggle[aria-pressed='true'] {
+  --b-bg: var(--color-accent-soft);
+  --b-bg-hover: var(--color-accent-soft);
+  --b-edge: var(--color-accent);
+  --b-ink: var(--color-accent-strong);
+}
+.btn--sm {
+  min-height: var(--control-height-s);
+  padding: 0 10px;
+  font-size: var(--text-control-s);
+}
+.btn--big {
+  min-height: var(--control-height-l);
+  padding: 0 26px;
+  font-size: var(--text-control-l);
+}
+.btn--icon {
+  width: var(--control-height);
+  padding: 0;
+}
+.btn--sm.btn--icon {
+  width: var(--control-height-s);
+}
+/* Indisponible : couleurs éteintes, toujours focalisable */
+.btn[aria-disabled='true'],
+.btn:disabled,
+.btn-primary[aria-disabled='true'],
+.btn-primary:disabled,
+.btn-soft[aria-disabled='true'],
+.btn-soft:disabled {
+  --b-bg: var(--color-surface-hover);
+  --b-bg-hover: var(--color-surface-hover);
+  --b-edge: var(--color-border);
+  --b-ink: var(--color-text-faint);
   cursor: not-allowed;
-  opacity: var(--disabled-opacity);
+  transform: none;
 }
-.btn-primary .icon {
-  stroke-width: var(--icon-stroke);
+.btn[aria-busy='true'],
+.btn-primary[aria-busy='true'] {
+  cursor: progress;
+}
+/* Chargé : le fond passe une fois de `accent-soft` à son fond */
+.btn.is-charged::after,
+.btn-primary.is-charged::after {
+  animation: btn-charged var(--motion-bump) ease-out 1;
+}
+@keyframes btn-charged {
+  from {
+    background: var(--color-accent-soft);
+  }
 }
 .btn-primary:hover .icon--nudge,
 .btn-soft:hover .icon--nudge {
   translate: var(--space-1) 0;
 }
+/* Raison d'un bouton indisponible, sous lui */
+.btn-reason {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
 
-/* Secondaire d'accent, pour une liste (Lancer sur une carte, Rejouer, Continuer) : le plein accent reste au geste de l'écran */
-.btn-soft {
+/* Attente : arc immobile (plus aucune rotation continue) */
+.spinner {
+  opacity: 0.7;
+}
+
+/* Bouton « Commandes » de la barre haute */
+.topbar__cmd .kbd {
+  margin-left: 2px;
+}
+
+/* ---------- Sélecteur segmenté ---------- */
+
+/*
+ * <div class="seg" role="group" aria-label="Période"><span class="seg__label">Période</span>
+ *   <button class="seg__item" aria-pressed="true">7 jours</button>…</div>
+ * Actif (`aria-pressed` ou `aria-selected`) : fond `surface`, filet bas 3 px sarcelle.
+ */
+.seg {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 2px;
+  padding: 3px;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-hover);
+}
+.seg__label {
+  padding: 0 10px 0 8px;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: var(--weight-medium);
+}
+.seg__item {
+  display: inline-flex;
+  align-items: center;
   gap: var(--space-2);
-  height: var(--control-height);
-  padding: 0 calc(var(--space-3) + var(--space-1) / 2);
-  border: var(--border-width) solid var(--color-accent);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  color: var(--color-accent);
-  font: inherit;
-  font-size: var(--text-s);
-  font-weight: var(--weight-plate);
-  text-decoration: none;
-  white-space: nowrap;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-control);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-control);
   cursor: pointer;
   transition:
-    background var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
+    background var(--motion-hover) ease-out,
+    color var(--motion-hover) ease-out;
 }
-.btn-soft:hover:not(:disabled) {
-  background: var(--color-accent-soft);
-  color: var(--color-accent-strong);
+.seg__item:hover {
+  background: var(--color-surface-strong);
+  color: var(--color-text);
 }
-.btn-soft:active:not(:disabled) {
-  translate: 0 1px;
-}
-.btn-soft:disabled {
-  border-color: var(--color-border-strong);
-  background: transparent;
-  color: var(--color-text-faint);
-  cursor: not-allowed;
-}
-
-/* Attente : seule rotation avec l'arc EN_COURS */
-.spinner {
-  animation: spin var(--motion-pulse) linear infinite;
-}
-@keyframes spin {
-  to {
-    rotate: 1turn;
-  }
+.seg__item[aria-pressed='true'],
+.seg__item[aria-selected='true'] {
+  background: var(--color-surface);
+  box-shadow: inset 0 calc(var(--rule-width) * -1) 0 var(--color-accent);
+  color: var(--color-text);
 }
 
 /* ---------- Champs ---------- */
 
+/*
+ * <div class="field"><label class="field__label">…</label><input class="input"><p class="field__hint">…</p>
+ *   <p class="field__error">…</p></div> : libellé au-dessus (sarcelle d'encre au focus), aide, erreur.
+ */
+.field {
+  display: grid;
+  gap: 6px;
+}
+.field__label {
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-control);
+}
+.field:focus-within .field__label {
+  color: var(--color-accent-strong);
+}
+.field__hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.field__error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--color-status-panne);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
 .input {
   width: 100%;
-  height: var(--control-height);
-  padding: 0 var(--space-3);
-  border: var(--border-width) solid var(--color-field-border);
+  min-height: var(--field-height);
+  padding: 10px 12px;
+  border: var(--border-width-control) solid var(--color-border-strong);
   border-radius: var(--radius-control);
-  background: var(--color-field-bg);
+  background: var(--color-surface-hover);
   color: var(--color-text);
   font: inherit;
   font-size: var(--text-m);
-  transition: border-color var(--motion-fast) var(--ease-out);
+  transition:
+    border-color var(--motion-hover) ease-out,
+    background var(--motion-hover) ease-out;
 }
 .input::placeholder {
   color: var(--color-text-faint);
@@ -681,11 +1032,12 @@ h1[tabindex='-1']:focus-visible,
   border-color: var(--color-text-muted);
 }
 .input:focus-visible {
-  border-color: var(--color-accent);
-  border-radius: var(--radius-control);
+  border-color: var(--color-focus);
+  background: var(--color-surface);
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
 }
 .input:disabled {
-  background: var(--color-surface-hover);
   color: var(--color-text-faint);
   cursor: progress;
 }
@@ -694,15 +1046,12 @@ h1[tabindex='-1']:focus-visible,
   font-size: var(--text-s);
 }
 .input--area {
-  height: auto;
-  min-height: calc(var(--control-height) * 3);
-  padding: var(--space-2) var(--space-3);
+  min-height: 96px;
   line-height: var(--leading-body);
   resize: vertical;
 }
 .input[aria-invalid='true'] {
   border-color: var(--color-status-panne);
-  box-shadow: inset 0 0 0 var(--border-width) var(--color-status-panne);
 }
 
 /* ---------- États : chargement, vide, erreur ---------- */
@@ -713,19 +1062,34 @@ h1[tabindex='-1']:focus-visible,
 .state--error {
   color: var(--color-danger-text);
 }
-/* Vide : panneau plat à filet plein, titre Headline, une phrase, une action */
+/* Vide : panneau à coins coupés, titre, une phrase, une action */
 .empty {
+  --cut: var(--cut-l);
+  position: relative;
+  isolation: isolate;
   padding: var(--space-7) var(--space-5);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-m);
-  background: var(--color-surface);
   text-align: center;
+}
+.empty::before,
+.empty::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.empty::before {
+  inset: 0;
+  background: var(--color-border);
+}
+.empty::after {
+  inset: var(--border-width);
+  background: var(--color-surface);
 }
 .empty__title {
   margin: 0 0 var(--space-2);
   font-family: var(--font-display);
   font-size: var(--text-l);
-  font-weight: var(--weight-plate);
+  font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
 }
 .empty__text {
@@ -736,8 +1100,7 @@ h1[tabindex='-1']:focus-visible,
 .empty code,
 .prose code {
   padding: 0 var(--space-1);
-  border-radius: var(--radius-s);
-  background: var(--color-code-bg);
+  background: var(--color-surface-strong);
   font-size: 0.92em;
 }
 /* Erreur : fond PANNE, liseré gauche 3 px, détail en Small */
@@ -748,17 +1111,16 @@ h1[tabindex='-1']:focus-visible,
   margin-bottom: var(--space-4);
   padding: var(--space-3) var(--space-4);
   border-left: var(--rule-width) solid var(--color-status-panne);
-  border-radius: var(--radius-s);
   background: var(--color-status-panne-soft);
   color: var(--color-status-panne);
 }
 .banner__detail {
-  font-size: var(--text-s);
+  font-size: var(--text-small);
   line-height: var(--leading-small);
   word-break: break-all;
 }
 
-/* ---------- Détail d'un run : titre, fiche, sections ---------- */
+/* ---------- Détail d'un run : titre, fiche, sections (écran Run pas encore porté) ---------- */
 
 .hero {
   margin-bottom: var(--space-5);
@@ -777,11 +1139,8 @@ h1[tabindex='-1']:focus-visible,
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--text-title);
-  font-stretch: var(--display-stretch);
-  font-weight: var(--weight-plate);
-  line-height: var(--leading-tight);
-  letter-spacing: -0.005em;
-  text-wrap: balance;
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
 }
 .hero__action {
   margin: var(--space-1) 0 0;
@@ -789,25 +1148,22 @@ h1[tabindex='-1']:focus-visible,
   font-family: var(--font-mono);
   font-size: var(--text-s);
 }
-/* Cause : bandeau à liseré ; le lot E le teinte à la couleur du statut */
 .hero__cause {
   max-width: var(--measure);
   margin: var(--space-3) 0 0;
   padding: var(--space-3) var(--space-4);
   border-left: var(--rule-width) solid var(--color-border-strong);
-  border-radius: var(--radius-s);
   background: var(--color-surface-hover);
   font-size: var(--text-m);
 }
 
-/* Fiche : une grille de cellules séparées par des filets (l'ombre de 1 px dessine le filet, le bord du panneau la rogne) */
+/* Fiche : grille de cellules séparées par des filets */
 .facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   margin: 0 0 var(--space-6);
   overflow: hidden;
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-m);
   background: var(--color-surface);
 }
 .fact {
@@ -821,12 +1177,10 @@ h1[tabindex='-1']:focus-visible,
   grid-column: span 2;
 }
 .fact dt {
-  color: var(--color-text-faint);
-  font-family: var(--font-plate);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-plate);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
 }
 .fact dd {
   margin: var(--space-1) 0 0;
@@ -838,39 +1192,34 @@ h1[tabindex='-1']:focus-visible,
 }
 
 .section {
-  margin-top: var(--space-section);
+  margin-top: var(--space-6);
 }
 .section__title {
   margin: 0 0 var(--space-3);
   font-family: var(--font-display);
   font-size: var(--text-l);
-  font-weight: var(--weight-plate);
-  line-height: var(--leading-tight);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
 }
-/* Nombre d'éléments d'une section ou d'un groupe : compteur numérique, donc pilule (une seule règle pour les deux) */
+/* Nombre d'éléments d'une section ou d'un groupe : chiffre Oxanium sur case enfoncée (plus de pilule) */
 .section__count,
 .group__count {
   display: inline-block;
-  min-width: var(--count-height);
-  height: var(--count-height);
+  min-width: 1.5rem;
   margin-left: var(--space-1);
-  padding: 0 calc(var(--space-1) * 1.5);
-  border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
+  padding: 2px 6px;
+  background: var(--color-surface-strong);
   color: var(--color-text);
-  font-family: var(--font-plate);
+  font-family: var(--font-display);
   font-size: var(--text-xs);
-  font-weight: var(--weight-plate);
-  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-black);
   letter-spacing: 0;
-  line-height: calc(var(--count-height) - var(--border-width) * 2);
+  line-height: 1.2;
   text-align: center;
   text-transform: none;
   vertical-align: middle;
 }
 
-/* Métadonnées du CR : plaques neutres (le lot E les replie dans un details) */
 .frontmatter {
   display: flex;
   flex-wrap: wrap;
@@ -882,10 +1231,9 @@ h1[tabindex='-1']:focus-visible,
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-s);
   background: var(--color-surface);
   color: var(--color-text-muted);
-  font-size: var(--text-s);
+  font-size: var(--text-small);
 }
 .frontmatter__item dt {
   color: var(--color-text);
@@ -899,13 +1247,14 @@ h1[tabindex='-1']:focus-visible,
   overflow-wrap: anywhere;
 }
 
-/* ---------- Compte rendu (prose) ---------- */
+/* ---------- Compte rendu (prose) : Barlow 16,5 px, interligne 1,6, 72ch au plus ---------- */
 
 .prose {
   padding: var(--space-5);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-m);
   background: var(--color-surface);
+  font-size: var(--text-report);
+  line-height: var(--leading-report);
   overflow-wrap: anywhere;
 }
 .prose > :first-child {
@@ -921,9 +1270,8 @@ h1[tabindex='-1']:focus-visible,
   max-width: var(--measure);
   margin: var(--space-6) 0 var(--space-2);
   font-family: var(--font-display);
-  font-weight: var(--weight-plate);
+  font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
-  text-wrap: balance;
 }
 .prose h1,
 .prose h2 {
@@ -935,7 +1283,7 @@ h1[tabindex='-1']:focus-visible,
 }
 .prose h3,
 .prose h4 {
-  font-size: var(--text-m);
+  font-size: var(--text-title-sm);
 }
 .prose p,
 .prose ul,
@@ -947,7 +1295,11 @@ h1[tabindex='-1']:focus-visible,
 .prose li + li {
   margin-top: var(--space-1);
 }
-/* Citation : liseré, texte atténué, pas de fond */
+.prose ol > li::marker {
+  color: var(--color-accent-strong);
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+}
 .prose blockquote {
   padding: var(--space-1) var(--space-4);
   border-left: var(--rule-width) solid var(--color-border-strong);
@@ -956,8 +1308,7 @@ h1[tabindex='-1']:focus-visible,
 .prose pre {
   margin: 0 0 var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-s);
-  background: var(--color-code-bg);
+  background: var(--color-surface-strong);
   overflow-x: auto;
   font-size: var(--text-s);
   line-height: var(--leading-body);
@@ -965,6 +1316,9 @@ h1[tabindex='-1']:focus-visible,
 .prose pre code {
   padding: 0;
   background: none;
+}
+.prose a {
+  overflow-wrap: anywhere;
 }
 .prose hr {
   margin: var(--space-5) 0;
@@ -974,19 +1328,17 @@ h1[tabindex='-1']:focus-visible,
 .prose img {
   max-width: 100%;
   height: auto;
-  border-radius: var(--radius-m);
 }
 .md-table {
   margin: 0 0 var(--space-4);
   overflow-x: auto;
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-m);
 }
 .prose table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--text-s);
-  font-variant-numeric: tabular-nums;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
 }
 .prose th,
 .prose td {
@@ -1002,6 +1354,7 @@ h1[tabindex='-1']:focus-visible,
 .prose th {
   background: var(--color-surface-hover);
   color: var(--color-text);
+  font-family: var(--font-display);
   font-weight: var(--weight-bold);
   white-space: nowrap;
 }
@@ -1025,25 +1378,24 @@ h1[tabindex='-1']:focus-visible,
   display: inline-block;
   padding: var(--space-2) var(--space-3);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-control);
   background: var(--color-surface);
   font-family: var(--font-mono);
   font-size: var(--text-s);
   text-decoration: none;
-  transition: background var(--motion-fast) var(--ease-out);
+  transition: border-color var(--motion-hover) ease-out;
 }
 .files__link:hover {
-  background: var(--color-surface-hover);
+  border-color: var(--color-border-strong);
 }
 
 /* Transcript */
 .fold {
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-m);
   background: var(--color-surface);
 }
 .fold__summary {
   padding: var(--space-3) var(--space-4);
+  font-family: var(--font-display);
   font-weight: var(--weight-bold);
   cursor: pointer;
 }
@@ -1054,8 +1406,7 @@ h1[tabindex='-1']:focus-visible,
   max-height: 32rem;
   margin: 0;
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-s);
-  background: var(--color-code-bg);
+  background: var(--color-surface-strong);
   overflow: auto;
   font-size: var(--text-xs);
   line-height: var(--leading-body);
@@ -1063,66 +1414,118 @@ h1[tabindex='-1']:focus-visible,
   overflow-wrap: anywhere;
 }
 
-/* ---------- Mouvement réduit : plus aucune boucle ---------- */
+/* ---------- Gestes partagés : une fois par événement ---------- */
 
-@media (prefers-reduced-motion: reduce) {
-  .glyph--spin,
-  .spinner {
-    animation: none;
+/*
+ * `.is-fresh` : ce qui vient d'arriver passe de la couleur de l'événement (`--fresh`, sarcelle douce par défaut) au
+ * repos, en 1,2 s ; `.is-fresh-alarm` : une panne qui arrive, 2,4 s, en rouge. À reposer (retirer, recalculer,
+ * remettre) pour rejouer. `.vignette` (+ `.is-playing`) : halo rouge intérieur sur toute la page, 1,4 s.
+ */
+.is-fresh {
+  --fresh: var(--color-accent-soft);
+  --fresh-edge: var(--color-accent);
+  animation: fresh var(--motion-fresh) ease-out 1;
+}
+.is-fresh-alarm {
+  --fresh: var(--color-status-panne-soft);
+  --fresh-edge: var(--color-status-panne);
+  animation: fresh var(--motion-fresh-alarm) ease-out 1;
+}
+@keyframes fresh {
+  from {
+    background-color: var(--fresh);
+    box-shadow: inset 0 0 0 var(--border-width-control) var(--fresh-edge);
+  }
+}
+.vignette {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-vignette);
+  box-shadow: inset 0 0 120px 20px var(--color-alarm-vignette);
+  opacity: 0;
+  pointer-events: none;
+}
+.vignette.is-playing {
+  animation: vignette var(--motion-alarm) ease-out 1;
+}
+@keyframes vignette {
+  20% {
+    opacity: 1;
   }
 }
 
-/* ---------- Écrans étroits ---------- */
+/* ---------- Mouvement réduit : plus aucune durée, le fondu de 200 ms reste aux toasts ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .vignette.is-playing {
+    animation: none !important;
+  }
+}
+
+/* ---------- Largeurs ---------- */
 
 @media (min-width: 60rem) {
   .prose {
     padding: var(--space-6);
   }
 }
-
-@media (max-width: 44rem) {
-  .palette-trigger__text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+@media (max-width: 1560px) {
+  .topbar__counter-label {
+    display: none;
   }
-  /* Téléphone : le bandeau tient sur une rangée collante de 56 px. iZy reste à gauche (le nom de marque est masqué
-     visuellement, toujours lu), les onglets se resserrent, la palette garde sa loupe (les touches n'ont pas de sens
-     au pouce). */
+}
+@media (max-width: 1440px) {
+  .nav__long {
+    display: none;
+  }
+}
+@media (max-width: 1120px) {
+  .topbar__counters {
+    display: none;
+  }
+}
+/* ≤ 820 px : marque, onglets et commandes se resserrent (pictogrammes des onglets et nom de marque masqués) */
+@media (max-width: 820px) {
   .topbar__inner {
     gap: var(--space-2);
   }
-  .brand .brand__name:not(:focus-visible) {
+  .brand__name {
     position: absolute;
     width: 1px;
     height: 1px;
-    margin: -1px;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .topbar__tools {
-    flex-wrap: nowrap;
-    gap: var(--space-1);
-    min-width: 0;
-  }
   .nav {
     gap: 0;
+    margin-left: 0;
   }
   .nav__link {
     padding: 0 var(--space-2);
+    font-size: 13px;
   }
-  .palette-trigger {
-    width: var(--tab-height);
-    justify-content: center;
+  .nav__link .icon {
+    display: none;
+  }
+  .topbar__cmd-label,
+  .topbar__cmd .kbd {
+    display: none;
+  }
+  .topbar__cmd {
+    width: var(--control-height-s);
     padding: 0;
   }
-  .palette-trigger__keys {
-    display: none;
+  .topbar__tools {
+    gap: var(--space-1);
   }
   .fact--wide {
     grid-column: auto;

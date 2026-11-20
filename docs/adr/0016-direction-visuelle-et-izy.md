@@ -27,3 +27,7 @@ M4 demande que l'outil donne envie d'être ouvert (PRD 6.8) : une direction visu
 - Un navigateur qui bloque la lecture automatique reste muet jusqu'au premier clic ; le menu d'iZy le dit.
 - Pas de séries, pas de compteur d'absence, aucune animation d'opacité en boucle : ce sont des interdits de `PRODUCT.md`, vérifiables par recherche dans `web/src`.
 - Ce que seul Arnaud peut juger : si l'outil est beau, le charme et la fréquence d'iZy, le ton des répliques, l'agrément du son.
+
+## Note du 20 novembre 2026 : son coupé par défaut
+
+Décision d'Arnaud du 20 novembre 2026, prise avec la nouvelle direction « Le QG d'iZy » (`DESIGN.md`) : le son de fin de run est **coupé par défaut**. La préférence `son.actif` vaut `false` dans `DEFAULT_PREFS` (`web/src/prefs.ts`) ; un navigateur qui a déjà enregistré un choix le garde. Arnaud active le son par le bouton de la barre haute (`aria-pressed`) ou par la palette Ctrl+K. Le reste de la décision ne change pas : synthèse Web Audio, un seul onglet sonne, flux SSE gardé ouvert en arrière-plan seulement quand le son est actif.

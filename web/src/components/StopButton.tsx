@@ -9,11 +9,12 @@ const LABELS: Record<'idle' | 'confirm' | 'sending', string> = {
 };
 
 /**
- * Arrêt d'un run : un bouton qui se confirme lui-même (second appui dans les 4 s, pas de modale), puis
- * l'état « Arrêt demandé… » jusqu'au statut final. Le focus suit la commande : bouton → état, et retour au
- * bouton si l'envoi échoue, pour qu'un clavier ne se retrouve jamais sur rien.
+ * Arrêt d'un run : un bouton danger qui s'arme lui-même (second appui dans les 4 s, pas de modale : fond plein PANNE,
+ * « Confirmer l'arrêt »), puis l'état « Arrêt demandé… » jusqu'au statut final. Le focus suit la commande : bouton →
+ * état, et retour au bouton si l'envoi échoue, pour qu'un clavier ne se retrouve jamais sur rien. Pendant l'envoi, le
+ * bouton reste focalisable (`aria-disabled`), il n'agit plus. `big` : 52 px (barre de mission).
  */
-export function StopButton({ control }: { control: StopControl }) {
+export function StopButton({ control, big = false }: { control: StopControl; big?: boolean }) {
   const { phase } = control;
   const button = useRef<HTMLButtonElement>(null);
   const anchor = useRef<HTMLDivElement>(null);
@@ -32,7 +33,7 @@ export function StopButton({ control }: { control: StopControl }) {
     return (
       // Le focus va sur un conteneur neutre ; c'est la région `role="status"` à l'intérieur qui annonce.
       <div className="stopanchor" ref={anchor} tabIndex={-1}>
-        <p className="stopstate" role="status" data-late={late}>
+        <p className="stopstate" role="status" data-late={late} data-big={big ? 'true' : undefined}>
           {late ? <span className="stopstate__dot" aria-hidden="true" /> : <Spinner className="icon spinner stopstate__spin" />}
           {late ? 'Arrêt demandé, le worker ne répond pas' : 'Arrêt demandé…'}
         </p>
@@ -41,15 +42,19 @@ export function StopButton({ control }: { control: StopControl }) {
   }
 
   const label = LABELS[phase];
+  const sending = phase === 'sending';
   return (
     <>
       <button
         ref={button}
         type="button"
-        className="btn btn--danger stopbtn"
+        className={['btn btn--danger stopbtn', big ? 'btn--big' : null].filter(Boolean).join(' ')}
         data-phase={phase}
-        disabled={phase === 'sending'}
+        data-armed={phase === 'confirm' ? '' : undefined}
+        aria-disabled={sending ? 'true' : undefined}
+        aria-busy={sending ? 'true' : undefined}
         onClick={(event) => {
+          if (sending) return;
           // Double-clic : le second clic n'est pas une confirmation (le délai de garde du hook couvre le reste).
           if (event.detail > 1) return;
           control.press();
@@ -64,7 +69,7 @@ export function StopButton({ control }: { control: StopControl }) {
           }
         }}
       >
-        {phase === 'sending' ? <Spinner /> : <StopIcon />}
+        {sending ? <Spinner /> : <StopIcon />}
         {label}
         {phase === 'confirm' ? <span className="stopbtn__timer" aria-hidden="true" /> : null}
       </button>

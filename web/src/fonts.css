@@ -1,0 +1,18 @@
+/*
+ * Polices hébergées en local (DESIGN.md, « Polices : maquette et production ») : la CSP `font-src 'self'` reste
+ * intacte et l'outil marche hors ligne. Paquets @fontsource en version exacte (devDependencies) ; Vite copie les
+ * woff2 dans dist/assets et le serveur les sert en `font/woff2`.
+ *
+ * Seulement les graisses employées : Oxanium 500 à 800, Barlow 500 à 700 (la 400 n'est pas embarquée),
+ * JetBrains Mono 400 et 500. Sous-ensemble latin seul : il couvre le français (accents, œ, guillemets « », ’, …).
+ * Chaque @font-face est en `font-display: swap`. Licences SIL OFL : web/public/licences/.
+ */
+@import '@fontsource/oxanium/latin-500.css';
+@import '@fontsource/oxanium/latin-600.css';
+@import '@fontsource/oxanium/latin-700.css';
+@import '@fontsource/oxanium/latin-800.css';
+@import '@fontsource/barlow/latin-500.css';
+@import '@fontsource/barlow/latin-600.css';
+@import '@fontsource/barlow/latin-700.css';
+@import '@fontsource/jetbrains-mono/latin-400.css';
+@import '@fontsource/jetbrains-mono/latin-500.css';

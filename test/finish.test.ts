@@ -247,9 +247,9 @@ describe('saisie d’un formulaire de lancement', () => {
 
 describe('titre et favicon', () => {
   it('le titre suit la boîte', () => {
-    assert.equal(titleFor(14), '(14) Boîte CR · AgenticOS');
-    assert.equal(titleFor(0), 'Boîte CR · AgenticOS');
-    assert.equal(titleFor(null), 'Boîte CR · AgenticOS');
+    assert.equal(titleFor(14), '(14) AgenticOS');
+    assert.equal(titleFor(0), 'AgenticOS');
+    assert.equal(titleFor(null), 'AgenticOS');
   });
 
   it('la favicon à lampe est un SVG en data:, sans ressource distante', () => {

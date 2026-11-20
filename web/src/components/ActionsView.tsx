@@ -1,14 +1,43 @@
-import { useEffect, useId, useState } from 'react';
-import type { ActionSummary, PlannedView } from '../api.ts';
-import { formatDate, formatWhen, runnerLabel } from '../format.ts';
-import { useActions } from '../hooks.ts';
-import { actionPath, homePath, runPath, screenTitleRef } from '../routes.ts';
-import { StatusBadge } from './StatusBadge.tsx';
-import { StatusGlyph } from './StatusGlyph.tsx';
+import { useEffect, useId, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
+import type { ActionsResponse, ActionSummary, PlannedView, RunFilters } from '../api.ts';
+import { activityByAction, activityOf, lastResultOf } from '../actionsModel.ts';
+import type { ActionActivity } from '../actionsModel.ts';
+import { formatDate, formatWhen, plural, runnerLabel, statusLabel } from '../format.ts';
+import { useActions, useRuns } from '../hooks.ts';
+import { actionPath, homePath, screenTitleRef } from '../routes.ts';
+import '../actions.css';
+import { CalendarIcon, RunnerIcon } from './ActionsIcons.tsx';
+import { ActionsPassMap } from './ActionsPassMap.tsx';
 import { ErrorBanner } from './ErrorBanner.tsx';
-import { PlayIcon } from './Icons.tsx';
+import { Panel, Slot, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { RegistryErrors, UndeclaredPrompts } from './RegistryIssues.tsx';
+import { StatusGlyph } from './StatusGlyph.tsx';
+
+/** Runs relus pour le dernier résultat et les runs en cours de chaque action (du plus récent au plus ancien). */
+const RECENT_RUNS: RunFilters = { limit: 500 };
+
+/** Heure courante relue chaque minute : « dans 12 min » et la carte des passages restent justes sans requête. */
+export function useMinuteClock(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+/** Ce que l'écran a lu, passé à l'Ordre de mission. */
+export interface ActionsContext {
+  data: ActionsResponse | null;
+  error: Error | null;
+  loading: boolean;
+  activity: Map<string, ActionActivity>;
+  /** Runs EN_COURS démarrés (hors file), toutes actions. */
+  activeCount: number;
+  now: number;
+}
 
 /** Regroupe par fournisseur en gardant l'ordre du registre. */
 function byProvider(actions: ActionSummary[]): { provider: string; items: ActionSummary[] }[] {
@@ -21,38 +50,11 @@ function byProvider(actions: ActionSummary[]): { provider: string; items: Action
   return groups;
 }
 
-/** « Sans paramètre » ou la liste des paramètres, ceux qu'il faut remplir en premier plan. */
-function Params({ action }: { action: ActionSummary }) {
-  if (action.params.length === 0) {
-    return <p className="action__none">Sans paramètre. Lancement direct possible depuis la palette, touches <span className="action__keys"><kbd className="kbd">Ctrl</kbd> <kbd className="kbd">K</kbd></span>.</p>;
-  }
-  return (
-    <ul className="action__params" aria-label="Paramètres">
-      {action.params.map((param) => (
-        <li className="paramtag mono" data-required={param.required} key={param.name}>
-          {param.name}
-          {param.required ? <span className="visually-hidden"> (obligatoire)</span> : null}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Heure courante relue chaque minute : « dans 12 min » reste juste sans requête. */
-function useMinuteClock(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
-
-/** Prochain passage : la date, ou l'état du Planificateur quand il n'y en a pas. */
-function NextRun({ planned, now }: { planned: PlannedView; now: number }) {
-  if (planned.state === 'Disabled') return <span className="planned__quiet">tâche désactivée</span>;
+/** Prochain passage d'une ligne : la date, ou l'état du Planificateur quand il n'y en a pas. */
+export function NextPassage({ planned, now }: { planned: PlannedView; now: number }) {
+  if (planned.state === 'Disabled') return <span className="quiet">tâche désactivée</span>;
   if (planned.state === 'Running') return <span>en cours</span>;
-  if (!planned.nextRunAt) return <span className="planned__quiet">aucun passage prévu</span>;
+  if (!planned.nextRunAt) return <span className="quiet">aucun passage prévu</span>;
   return (
     <time className="num" dateTime={planned.nextRunAt} title={formatDate(planned.nextRunAt)}>
       {formatWhen(planned.nextRunAt, now)}
@@ -60,112 +62,139 @@ function NextRun({ planned, now }: { planned: PlannedView; now: number }) {
   );
 }
 
-/**
- * Action planifiée (R24) : prochain passage lu dans le Planificateur, et statut du dernier run de l'action (journal
- * hérité compris), lien vers son CR. Un lancement raté (code non nul sans run) s'ajoute dessous.
- */
-function Planned({ planned }: { planned: PlannedView }) {
-  const now = useMinuteClock();
-  const { lastRun, missed } = planned;
-  return (
-    <div className="planned">
-      <dl className="planned__facts">
-        <div className="planned__cell">
-          <dt className="planned__label">Prochain passage</dt>
-          <dd className="planned__value">
-            <NextRun planned={planned} now={now} />
-          </dd>
-        </div>
-        <div className="planned__cell">
-          <dt className="planned__label">Dernier résultat</dt>
-          <dd className="planned__value">
-            {lastRun ? (
-              <Link to={runPath(lastRun.id)} className="planned__run">
-                <StatusBadge status={lastRun.status} />
-                <time className="num" dateTime={lastRun.at} title={formatDate(lastRun.at)}>
-                  {formatWhen(lastRun.at, now)}
-                </time>
-                <span className="visually-hidden"> : ouvrir le CR</span>
-              </Link>
-            ) : (
-              <span className="planned__quiet">aucun run connu</span>
-            )}
-          </dd>
-        </div>
-      </dl>
-      {missed ? (
-        <p className="planned__missed">
-          <StatusGlyph status="ECHEC" />
-          <span>
-            Lancement raté {formatWhen(missed.at, now)}, code <span className="mono">{missed.code}</span> : aucun run n’a suivi.
-          </span>
-        </p>
-      ) : null}
-      <p className="planned__task mono" title="Tâche du Planificateur de tâches Windows">
-        {planned.task}
-      </p>
-    </div>
-  );
+interface RowProps {
+  action: ActionSummary;
+  activity: ActionActivity;
+  selected: boolean;
+  /** La liste des runs relue couvre tout l'historique : « jamais lancée » est sûr. */
+  complete: boolean;
+  now: number;
 }
 
-function ActionCard({ action }: { action: ActionSummary }) {
-  const titleId = useId();
+/** Ligne du panneau : voyant du dernier résultat, nom, plaque du runner, paramètres, prochain passage. */
+function CommandRow({ action, activity, selected, complete, now }: RowProps) {
+  const last = lastResultOf(action, activity);
+  const running = activity.running;
+  const lastText = running
+    ? running.queued
+      ? 'en file'
+      : 'en cours'
+    : last
+      ? `${statusLabel(last.status)} ${formatWhen(last.at, now)}`
+      : complete
+        ? 'jamais lancée'
+        : 'aucun run récent';
+  const count = action.params.length;
   return (
-    <li className="action" aria-labelledby={titleId} data-planned={action.planned ? '' : undefined}>
-      <div className="action__head">
-        <div className="action__id">
-          <h3 className="action__title" id={titleId}>
-            {action.label}
-          </h3>
-          <p className="action__slug mono">{action.id}</p>
-        </div>
-        <span className="chip action__runner">{runnerLabel(action.runner)}</span>
-      </div>
-      {action.planned ? <Planned planned={action.planned} /> : null}
-      <Params action={action} />
-      <Link to={actionPath(action.id)} className="btn-primary action__go">
-        <PlayIcon />
-        Lancer
-        <span className="visually-hidden"> {action.label}</span>
+    <li>
+      <Link to={actionPath(action.id)} className="crow" current={selected} data-live={running ? (running.queued ? 'queued' : 'running') : undefined}>
+        <span className="crow__slot" title={`Dernier résultat : ${lastText}`}>
+          {running ? (
+            <Slot size={32} status="EN_COURS">
+              <StatusGlyph status="EN_COURS" queued={running.queued} />
+            </Slot>
+          ) : last ? (
+            <Slot size={32} status={last.status} />
+          ) : (
+            <Slot size={32} empty />
+          )}
+        </span>
+        <span className="crow__name">
+          {action.label}
+          {running ? <span className="crow__live"> · {running.queued ? 'en file' : 'en cours'}</span> : null}
+          {!running && !last ? <span className="crow__never">{lastText}</span> : null}
+          <span className="visually-hidden">, dernier résultat : {lastText}</span>
+        </span>
+        <span className="runplate">
+          <RunnerIcon runner={action.runner} />
+          {action.runner === 'cloud-trigger' ? 'Cloud' : runnerLabel(action.runner)}
+        </span>
+        <span className="crow__params">{count === 0 ? 'sans paramètre' : plural(count, 'paramètre', 'paramètres')}</span>
+        <span className="crow__next">
+          {action.planned ? (
+            <>
+              <CalendarIcon />
+              <b>
+                <NextPassage planned={action.planned} now={now} />
+              </b>
+            </>
+          ) : (
+            'à la demande'
+          )}
+        </span>
       </Link>
     </li>
   );
 }
 
-/** Un fournisseur et ses actions ; l'id du titre vient de `useId` : le nom du fournisseur peut contenir des espaces. */
-function ProviderSection({ provider, items }: { provider: string; items: ActionSummary[] }) {
+/** Une baie par fournisseur : plaque d'en-tête, puis une ligne par action. */
+function Bay({ provider, items, ctx, selectedId, complete }: { provider: string; items: ActionSummary[]; ctx: ActionsContext; selectedId: string | null; complete: boolean }) {
   const titleId = useId();
+  const planned = items.filter((action) => action.planned).length;
   return (
-    <section className="actions" aria-labelledby={titleId}>
-      <h2 className="actions__title" id={titleId}>
-        {provider}
-        <span className="actions__count num">{items.length}</span>
-      </h2>
-      <ul className="actions__list">
+    <section className="bay" aria-labelledby={titleId}>
+      <div className="bay__head">
+        <h3 className="bay__title" id={titleId}>
+          {provider}
+        </h3>
+        <span className="bay__meta">
+          {plural(items.length, 'action', 'actions')}
+          {planned > 0 ? ` · ${plural(planned, 'planifiée', 'planifiées')}` : ''}
+        </span>
+      </div>
+      <ul className="crows">
         {items.map((action) => (
-          <ActionCard key={action.id} action={action} />
+          <CommandRow
+            key={action.id}
+            action={action}
+            activity={activityOf(ctx.activity, action.id)}
+            selected={action.id === selectedId}
+            complete={complete}
+            now={ctx.now}
+          />
         ))}
       </ul>
     </section>
   );
 }
 
-/** `/actions` : les actions du registre qui se lancent, par fournisseur. Les déclencheurs cloud gardent leur carte sur la boîte. */
-export function ActionsView() {
+interface ScreenProps {
+  /** Action choisie (`/actions/:id`) ; null sur `/actions`. */
+  selectedId: string | null;
+  /** Ordre de mission : rendu par l'écran de l'action choisie, ou l'invite de `/actions`. */
+  renderOrder: (ctx: ActionsContext) => ReactNode;
+}
+
+/**
+ * Écran Actions (DESIGN.md, « Actions ») : panneau de commandes | Ordre de mission, puis la carte des passages.
+ * `/actions` et `/actions/:id` le partagent ; seul l'Ordre de mission change. Les déclencheurs cloud gardent leur
+ * carte sur la boîte : ils ne se lancent pas d'ici.
+ */
+export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
   const { data, error, loading } = useActions();
+  const runs = useRuns(RECENT_RUNS).data;
+  const now = useMinuteClock();
+  const panelTitleId = useId();
+
+  const activity = useMemo(() => activityByAction(runs?.items ?? []), [runs]);
+  const activeCount = (runs?.items ?? []).filter((run) => run.status === 'EN_COURS' && !run.queued).length;
+  const complete = runs ? runs.total <= runs.items.length : false;
   const launchable = (data?.items ?? []).filter((action) => action.runner !== 'cloud-trigger');
   const triggers = (data?.items ?? []).length - launchable.length;
   const groups = byProvider(launchable);
+  const plannedActions = launchable.filter((action) => action.planned);
+  const ctx: ActionsContext = { data, error, loading, activity, activeCount, now };
 
   return (
-    <main className="page">
+    <main className="page actions-page">
       <div className="pagehead">
-        <h1 className="pagehead__title" ref={screenTitleRef} tabIndex={-1}>
+        <h1 className="pagehead__title" ref={selectedId === null ? screenTitleRef : undefined} tabIndex={-1}>
           Actions
         </h1>
         {launchable.length > 0 ? (
           <p className="pagehead__count">
-            <span className="pagehead__number num">{launchable.length}</span> à lancer
+            <span className="pagehead__number num">{launchable.length}</span> {launchable.length > 1 ? 'actions' : 'action'},{' '}
+            {plural(groups.length, 'fournisseur', 'fournisseurs')}, {plural(plannedActions.length, 'planifiée', 'planifiées')}
           </p>
         ) : null}
       </div>
@@ -177,37 +206,72 @@ export function ActionsView() {
         />
       ) : null}
 
-      {loading && !data ? (
-        <p className="state" role="status">
-          Chargement des actions…
-        </p>
-      ) : null}
-
       {data ? <RegistryErrors data={data} /> : null}
 
-      {data && launchable.length === 0 ? (
-        <div className="empty">
-          <p className="empty__title">Aucune action à lancer.</p>
-          <p className="empty__text">
-            {(data.registryErrors?.length ?? 0) > 0
-              ? 'Le registre est en erreur : les fichiers ci-dessus sont à corriger.'
-              : <>Le registre <code>actions.yaml</code> ne déclare aucune action script ou Claude.</>}
-          </p>
-        </div>
-      ) : null}
+      <div className="actions-grid" data-selected={selectedId === null ? undefined : ''}>
+        <Panel className="cmdpanel" aria-labelledby={panelTitleId}>
+          <ZoneHeader title="Panneau de commandes" id={panelTitleId} unit="case = dernier résultat" />
+          {loading && !data ? (
+            <p className="state" role="status">
+              Chargement des actions…
+            </p>
+          ) : null}
+          {data && launchable.length === 0 ? (
+            <div className="empty">
+              <p className="empty__title">Aucune action à lancer.</p>
+              <p className="empty__text">
+                {(data.registryErrors?.length ?? 0) > 0 ? (
+                  'Le registre est en erreur : les fichiers ci-dessus sont à corriger.'
+                ) : (
+                  <>
+                    Le registre <code>actions.yaml</code> ne déclare aucune action script ou Claude.
+                  </>
+                )}
+              </p>
+            </div>
+          ) : null}
+          {groups.map(({ provider, items }) => (
+            <Bay key={provider} provider={provider} items={items} ctx={ctx} selectedId={selectedId} complete={complete} />
+          ))}
+          {triggers > 0 ? (
+            <p className="cmdpanel__note">
+              Les déclencheurs cloud ({triggers}) se lisent, ils ne se lancent pas d’ici : leurs cartes sont sur la{' '}
+              <Link to={homePath()}>boîte</Link>.
+            </p>
+          ) : null}
+        </Panel>
+        {renderOrder(ctx)}
+      </div>
 
-      {groups.map(({ provider, items }) => (
-        <ProviderSection key={provider} provider={provider} items={items} />
-      ))}
+      {data && (plannedActions.length > 0 || data.scheduler?.error) ? (
+        <ActionsPassMap actions={plannedActions} scheduler={data.scheduler ?? null} activity={activity} now={now} />
+      ) : null}
 
       {data ? <UndeclaredPrompts data={data} /> : null}
-
-      {triggers > 0 ? (
-        <p className="actions__note">
-          Les déclencheurs cloud ({triggers}) se lisent, ils ne se lancent pas d'ici : leurs cartes sont sur la{' '}
-          <Link to={homePath()}>boîte</Link>.
-        </p>
-      ) : null}
     </main>
+  );
+}
+
+/** `/actions` : le panneau de commandes, l'Ordre de mission attend une action. */
+export function ActionsView() {
+  return (
+    <ActionsScreen
+      selectedId={null}
+      renderOrder={() => (
+        <aside className="panel panel--raised ordre ordre--idle" data-tick="accent" aria-label="Ordre de mission">
+          <div className="ordre__plate">
+            <h2 className="ordre__plate-title">Ordre de mission</h2>
+          </div>
+          <p className="ordre__idle">Choisir une action dans le panneau de commandes : sa fiche, ses paramètres et le pré-vol s’affichent ici.</p>
+          <p className="ordre__hint">
+            Une action sans paramètre se lance aussi depuis la palette, touches{' '}
+            <span className="nowrap">
+              <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">K</kbd>
+            </span>
+            .
+          </p>
+        </aside>
+      )}
+    />
   );
 }

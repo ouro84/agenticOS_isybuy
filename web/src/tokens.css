@@ -1,82 +1,144 @@
 /*
- * Jetons de design AgenticOS : seule source des couleurs, espacements, rayons,
- * polices, ombres, durées et dimensions. Les autres feuilles et les composants n'en définissent aucun.
+ * Jetons de design AgenticOS : seule source des couleurs, espacements, formes, polices, ombres, durées et dimensions.
+ * Les autres feuilles et les composants n'en définissent aucun (hors écarts internes nommés dans la feuille du composant).
  *
- * Direction M4 « la loge du concierge » (DESIGN.md) : bandeau laque pétrole plein écran dans les deux thèmes,
- * fond porcelaine froid, surfaces blanches à filets de 1 px, laiton réservé à ce qui attend Arnaud,
- * une couleur de statut franche accompagnée d'un glyphe. Les valeurs OKLCH viennent de DESIGN.md, sans écart.
- * Tous les noms de M1 à M3 restent définis : les valeurs changent, les noms tiennent.
+ * Direction « Le QG d'iZy » (DESIGN.md, 20 novembre 2026) : HUD de jeu vidéo, panneaux à coins coupés, fond ardoise
+ * uni, sarcelle pour l'interaction, statut = pictogramme + libellé + couleur. Valeurs OKLCH du frontmatter de
+ * DESIGN.md, sans écart. Correspondance avec les anciens noms : DESIGN.md, « Portage : correspondance des jetons ».
+ *
+ * Thèmes : chaque couleur s'écrit `light-dark(clair, sombre)` ; c'est `color-scheme` qui choisit. Par défaut la page
+ * suit le système (`prefers-color-scheme`) ; l'attribut `data-theme="light|dark"` posé sur <html> par `theme.ts`
+ * force un thème. Les quelques jetons qui ne sont pas des couleurs (ombres à géométrie différente) passent par le
+ * même couple « média + attribut » plus bas. Pour une règle de composant propre au sombre, viser
+ * `:root[data-scheme='dark']` : `theme.ts` y écrit toujours le thème effectif.
  */
 
 :root {
   color-scheme: light dark;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
 
-  /* Fond, surfaces, texte (clair) */
-  --color-bg: oklch(96.8% 0.007 195);
-  /* Le halo de M1 à M3 est retiré ; le jeton reste pour ne rien casser */
-  --color-bg-glow: transparent;
-  --color-surface: oklch(100% 0 0);
-  --color-surface-raised: oklch(100% 0 0);
-  --color-surface-hover: oklch(95.6% 0.012 195);
-  --color-border: oklch(89.5% 0.012 195);
-  --color-border-strong: oklch(76% 0.02 195);
-  --color-field-border: oklch(60% 0.02 200);
-  --color-text: oklch(22% 0.025 220);
-  --color-text-muted: oklch(42% 0.022 215);
-  --color-text-faint: oklch(50% 0.02 210);
-  --color-code-bg: var(--color-surface-hover);
-  --color-selection: oklch(46% 0.07 205 / 0.2);
+:root {
+  /* ---------- Neutres ---------- */
+  --color-bg: light-dark(oklch(95.2% 0.013 250), oklch(16.5% 0.03 268));
+  /* Lueur sarcelle à 9 % en haut de page (fond de `body`, fixe) */
+  --color-bg-glow: color-mix(in srgb, var(--color-accent) 9%, transparent);
+  --color-surface: light-dark(oklch(99.3% 0.004 250), oklch(21% 0.035 266));
+  --color-surface-hover: light-dark(oklch(96.4% 0.011 250), oklch(24.5% 0.04 265));
+  --color-surface-strong: light-dark(oklch(93.5% 0.016 250), oklch(28% 0.045 264));
+  --color-border: light-dark(oklch(83% 0.024 255), oklch(35% 0.045 262));
+  --color-border-strong: light-dark(oklch(60% 0.04 258), oklch(56% 0.06 255));
+  --color-text: light-dark(oklch(23% 0.045 268), oklch(94.5% 0.014 250));
+  --color-text-muted: light-dark(oklch(40% 0.04 265), oklch(81% 0.028 252));
+  --color-text-faint: light-dark(oklch(47% 0.035 262), oklch(72% 0.034 255));
+  --color-focus: light-dark(oklch(45% 0.12 200), oklch(86% 0.12 192));
 
-  /* Bandeau (shell) : laque pétrole, identique d'esprit dans les deux thèmes */
-  --color-shell: oklch(27% 0.04 200);
-  --color-on-shell: oklch(96.5% 0.012 195);
-  --color-on-shell-muted: oklch(80% 0.03 195);
-  --color-shell-active: oklch(36% 0.05 200);
-  /* Filet du bouton de palette sur le bandeau : on-shell-muted à 40 % */
-  --color-shell-line: oklch(80% 0.03 195 / 0.4);
-  /* Anneau de focus sur le bandeau : le focus clair ne passe pas 3:1 sur la laque */
-  --color-focus-on-shell: oklch(80% 0.12 230);
+  /* ---------- Sarcelle : « vous pouvez agir ici » ou « c'est le prochain » (jamais décorative) ---------- */
+  --color-accent: light-dark(oklch(47% 0.1 195), oklch(83% 0.12 192));
+  --color-accent-strong: light-dark(oklch(40% 0.09 198), oklch(86% 0.11 192));
+  --color-accent-soft: light-dark(oklch(92.5% 0.045 192), oklch(31% 0.06 200));
+  --color-on-accent: light-dark(oklch(99% 0.005 195), oklch(18% 0.035 265));
 
-  /* Accent pétrole : liens, bouton primaire, sélection, filtre actif */
-  --color-accent: oklch(46% 0.07 205);
-  --color-accent-strong: oklch(38% 0.06 205);
-  --color-accent-soft: oklch(93.5% 0.03 200);
-  --color-on-accent: oklch(98.5% 0.008 195);
-  --color-focus: oklch(50% 0.1 235);
+  /* ---------- Plaques et écran ---------- */
+  /* Plaque nuit : en-têtes de baie, « Ordre de mission » en sombre */
+  --color-plate: light-dark(oklch(28% 0.045 266), oklch(31% 0.05 262));
+  --color-on-plate: light-dark(oklch(96% 0.01 250), oklch(94.5% 0.014 250));
+  /* Visière d'iZy et sa tablette : ne sert à rien d'autre */
+  --color-screen: light-dark(oklch(23% 0.045 266), oklch(14% 0.035 268));
+  /* Quadrillage : seulement dans les graphes temporels (frise, enregistreur, carte des passages, relevé) */
+  --color-grid-line: light-dark(oklch(86% 0.02 250 / 0.55), oklch(30% 0.04 262 / 0.38));
+  /* Halo rouge intérieur joué une fois à l'arrivée d'une panne */
+  --color-alarm-vignette: light-dark(oklch(55% 0.2 28 / 0.28), oklch(60% 0.2 28 / 0.3));
+  --color-scrim: oklch(15% 0.03 265 / 0.55);
 
-  /* Laiton : « ceci vous attend » ou « c'est fait, bravo ». Jamais décoratif. */
-  --color-laiton: oklch(76% 0.13 80);
-  --color-laiton-deep: oklch(50% 0.1 75);
+  /* ---------- Statuts (ADR-0005) : premier plan (texte, pictogramme, bord) et fond « -soft » ---------- */
+  --color-status-ok: light-dark(oklch(43% 0.12 150), oklch(80% 0.15 150));
+  --color-status-ok-soft: light-dark(oklch(93.5% 0.05 150), oklch(30% 0.06 150));
+  --color-status-partiel: light-dark(oklch(47% 0.1 72), oklch(84% 0.12 85));
+  --color-status-partiel-soft: light-dark(oklch(94.5% 0.06 88), oklch(31% 0.055 85));
+  --color-status-panne: light-dark(oklch(49% 0.19 28), oklch(75% 0.16 30));
+  --color-status-panne-soft: light-dark(oklch(94% 0.035 28), oklch(31% 0.075 30));
+  --color-status-echec: light-dark(oklch(47% 0.19 12), oklch(74% 0.16 12));
+  --color-status-echec-soft: light-dark(oklch(94% 0.035 12), oklch(31% 0.075 12));
+  --color-status-a-valider: light-dark(oklch(47% 0.21 330), oklch(77% 0.17 330));
+  --color-status-a-valider-soft: light-dark(oklch(94% 0.045 330), oklch(31% 0.08 330));
+  --color-status-en-cours: light-dark(oklch(47% 0.15 255), oklch(77% 0.13 250));
+  --color-status-en-cours-soft: light-dark(oklch(94% 0.035 255), oklch(31% 0.07 255));
+  --color-status-timeout: light-dark(oklch(50% 0.14 50), oklch(81% 0.13 58));
+  --color-status-timeout-soft: light-dark(oklch(94.5% 0.045 55), oklch(32% 0.06 55));
+  --color-status-arrete: light-dark(oklch(44% 0.04 262), oklch(78% 0.04 262));
+  --color-status-arrete-soft: light-dark(oklch(93% 0.015 262), oklch(31% 0.025 262));
+  --color-status-inconnu: light-dark(oklch(46% 0.008 260), oklch(77% 0.01 260));
+  --color-status-inconnu-soft: light-dark(oklch(93% 0.005 260), oklch(30% 0.008 260));
+  /* Run en file (EN_COURS sans place) : famille pierre, réaccordée (décision de portage, à vérifier au rendu) */
+  --color-status-queue: light-dark(oklch(45% 0.05 95), oklch(82% 0.05 95));
+  --color-status-queue-soft: light-dark(oklch(94% 0.03 95), oklch(31% 0.035 95));
 
-  /* Bandeau d'erreur : alias de la famille PANNE */
-  --color-danger-bg: var(--color-status-panne-soft);
-  --color-danger-border: var(--color-status-panne);
-  --color-danger-text: var(--color-status-panne);
+  /* ---------- iZy : lueur des yeux et de l'antenne, une par état (communes aux deux thèmes) ---------- */
+  --color-izy-calme: oklch(86% 0.13 192);
+  --color-izy-travail: oklch(82% 0.13 250);
+  --color-izy-inquiet: oklch(78% 0.17 32);
+  --color-izy-content: oklch(86% 0.16 150);
+  /* Goutte de sueur de l'état inquiet */
+  --color-izy-sweat: oklch(80% 0.09 230);
 
-  /* Statuts (ADR-0005) : couleur de premier plan (texte, glyphe) et fond (plaque, casier, toast) */
-  --color-status-ok: oklch(42% 0.105 150);
-  --color-status-ok-soft: oklch(93.5% 0.06 150);
-  --color-status-partiel: oklch(46% 0.09 75);
-  --color-status-partiel-soft: oklch(94% 0.07 88);
-  --color-status-panne: oklch(48% 0.17 32);
-  --color-status-panne-soft: oklch(93.5% 0.03 32);
-  --color-status-a-valider: oklch(45% 0.2 320);
-  --color-status-a-valider-soft: oklch(93.5% 0.05 320);
-  --color-status-inconnu: oklch(45% 0.015 210);
-  --color-status-inconnu-soft: oklch(93% 0.008 210);
-  --color-status-en-cours: oklch(45% 0.11 245);
-  --color-status-en-cours-soft: oklch(93.5% 0.03 245);
-  --color-status-echec: oklch(46% 0.17 15);
-  --color-status-echec-soft: oklch(93% 0.035 15);
-  --color-status-timeout: oklch(48% 0.11 55);
-  --color-status-timeout-soft: oklch(93.5% 0.04 60);
-  --color-status-arrete: oklch(42% 0.03 260);
-  --color-status-arrete-soft: oklch(92.5% 0.015 260);
-  /* Run en file (EN_COURS sans démarrage) : pierre, ni bleu ni ambre */
-  --color-status-queue: oklch(44% 0.045 95);
-  --color-status-queue-soft: oklch(94% 0.03 95);
+  /* ---------- Typographie : polices hébergées en local (fonts.css), CSP font-src 'self' ---------- */
+  --font-sans: Barlow, 'Segoe UI Variable Text', system-ui, sans-serif;
+  --font-display: Oxanium, Bahnschrift, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;
 
-  /* Espacements (échelle 4 px) */
+  /* Tailles (DESIGN.md, Hierarchy) */
+  --text-xs: 0.75rem; /* 12 px : pastille de statut */
+  --text-s: 0.8125rem; /* 13 px : mono, small serré */
+  --text-small: 0.84375rem; /* 13,5 px : méta, légendes */
+  --text-m: 0.9375rem; /* 15 px : corps, onglet */
+  --text-control: 0.90625rem; /* 14,5 px : bouton */
+  --text-control-s: 0.84375rem; /* 13,5 px : petit bouton */
+  --text-control-l: 1rem; /* 16 px : grand bouton */
+  --text-tab: 0.9375rem; /* 15 px */
+  --text-title-sm: 1.0625rem; /* 17 px : h3 */
+  --text-bubble: 1.0625rem; /* 17 px : bulle d'iZy */
+  --text-report: 1.03125rem; /* 16,5 px : compte rendu */
+  --text-brand: 1.1875rem; /* 19 px : « AgenticOS » */
+  --text-l: 1.25rem; /* 20 px : titre de zone (h2) */
+  --text-xl: 1.5rem; /* 24 px : heure d'un passage */
+  --text-title: 1.625rem; /* 26 px : titre de run */
+  --text-2xl: 1.75rem; /* 28 px : titre d'écran (h1), valeur de bilan */
+  --text-value: 2.5rem; /* 40 px : valeur d'instrument */
+  --text-count: 2.875rem; /* 46 px : compteur de zone */
+  --text-display: 3.5rem; /* 56 px : chiffre d'un voyant */
+  --text-timer: 4rem; /* 64 px : chrono d'un run */
+  --text-input-l: 1.125rem; /* 18 px : champ de la palette */
+
+  --leading-tight: 1.15;
+  --leading-display: 1;
+  --leading-body: 1.45;
+  --leading-small: 1.4;
+  --leading-report: 1.6;
+
+  /* Barlow n'embarque pas la 400 : le « regular » est la 500 */
+  --weight-regular: 500;
+  --weight-medium: 600;
+  --weight-bold: 700;
+  --weight-plate: 700;
+  --weight-black: 800;
+
+  /* Capitales espacées : pastilles de statut seulement (la règle des capitales) */
+  --tracking-label: 0.07em;
+  --tracking-display: 0.005em;
+  --tracking-control: 0.01em;
+  --tracking-timer: -0.02em;
+
+  --measure: 72ch;
+  --measure-copy: 36ch;
+  --layout-width: 115rem; /* 1840 px */
+
+  /* ---------- Espacements (échelle 4 px) ---------- */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -85,94 +147,175 @@
   --space-6: 2rem;
   --space-7: 3rem;
   --space-8: 4.5rem;
-  /* Écart entre deux sections d'un écran (40 px) */
-  --space-section: 2.5rem;
-  /* Marges latérales du conteneur : 24 px, 16 px sous 44rem */
-  --gutter: var(--space-5);
+  /* Écart entre panneaux, partout (20 px) */
+  --space-gap: 1.25rem;
+  --space-section: var(--space-gap);
+  --panel-pad-y: 1.25rem; /* 20 px */
+  --panel-pad-x: 1.375rem; /* 22 px */
+  /* Marges latérales du contenu et de la barre haute */
+  --gutter: clamp(16px, 2.4vw, 40px);
 
-  /* Rayons : la plaque à coins serrés, la pilule réservée aux compteurs */
-  --radius-s: 4px;
-  --radius-control: 6px;
-  --radius-m: 8px;
-  --radius-l: 12px;
-  --radius-pill: 999px;
+  /* ---------- Formes : coins coupés (haut gauche et bas droit à 45°) ---------- */
+  --cut-xl: 16px; /* palette */
+  --cut-l: 14px; /* panneau, voyant */
+  --cut-m: 12px; /* toast */
+  --cut-s: 10px; /* tuile de statut, en-tête de baie */
+  --cut-btn: 9px; /* bouton */
+  --cut-slot: 8px; /* case d'objet */
+  --cut-xs: 6px; /* pastille de statut, repère de frise */
+  --cut-2xs: 5px; /* case du relevé, repère de l'enregistreur */
+  /* Biais : jauges et barres de durée ; compteurs de la barre haute et pilules de mission */
+  --skew-gauge: -18deg;
+  --skew-chip: -12deg;
+  /* Arrondis : seulement la touche kbd, le champ, la bulle d'iZy (et iZy lui-même) */
+  --radius-s: 3px;
+  --radius-control: 2px;
+  --radius-m: 0;
+  --radius-l: 18px;
+  --radius-bubble-tail: 4px;
 
-  /* Typographie : polices installées sous Windows, aucune police distante (CSP font-src 'self') */
-  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
-  --font-display: Bahnschrift, 'DIN Alternate', 'Segoe UI Variable Display', system-ui, sans-serif;
-  --font-plate: var(--font-display);
-  --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
-  /* Bahnschrift semi-condensée (axe wdth) pour les titres de page et de run */
-  --display-stretch: 87.5%;
-
-  --text-xs: 0.75rem;
-  --text-s: 0.8125rem;
-  --text-m: 0.9375rem;
-  --text-l: 1.25rem;
-  --text-xl: 1.5rem;
-  --text-2xl: 2.5rem;
-  --text-title: 2rem;
-  --text-count: 2.25rem;
-  --text-brand: 1.0625rem;
-  --text-tab: 0.875rem;
-  --text-input-l: 1.0625rem;
-  --leading-tight: 1.15;
-  --leading-display: 1.05;
-  --leading-body: 1.6;
-  --leading-small: 1.45;
-  --weight-regular: 400;
-  --weight-medium: 560;
-  --weight-bold: 650;
-  /* Graisse de Bahnschrift : plaques, titres, compteurs */
-  --weight-plate: 600;
-  --tracking-label: 0.06em;
-  --tracking-display: -0.01em;
-  --measure: 72ch;
-  --layout-width: 76rem;
-  /* Registre des runs : lampe · statut · libellé · date · durée · coût */
-  --col-lamp: 0.75rem;
-  --col-status: 8.5rem;
-  --col-date: 9.5rem;
-  --col-duration: 6.5rem;
-  --col-cost: 4.5rem;
-  --row-height: 3.25rem;
   --border-width: 1px;
-  --focus-width: 3px;
-  --focus-offset: 2px;
-  /* Liseré d'un casier, d'une cause, d'une erreur, d'une sélection */
+  /* Bord des boutons, champs, cases : 1,5 px */
+  --border-width-control: 1.5px;
+  --focus-width: 2px;
+  --focus-offset: 3px;
+  /* Filet d'onglet, de segment, de sélection */
   --rule-width: 3px;
-  /* Liseré d'un toast */
-  --rule-width-toast: 4px;
-  /* Filet laiton sous l'onglet actif du bandeau */
-  --tab-rule: 2px;
+  --rule-width-toast: 2px;
+  --tab-rule: 3px;
 
-  /* Bandeau, plaques, compteurs */
-  --header-height: 3.5rem;
-  --tab-height: 2.25rem;
-  --plate-height: 1.375rem;
-  --plate-compact: 1rem;
-  --glyph-size: 0.625rem;
-  --count-height: 1.25rem;
-  --lamp-size: 0.5rem;
-  --chip-height: 1.75rem;
-  --disabled-opacity: 0.45;
-
-  /* M1 / 02-02 : boîte CR, filtres, marquage */
-  --color-unread: var(--color-laiton-deep);
-  --color-field-bg: var(--color-surface);
-  --color-zero-a: var(--color-laiton);
-  --color-zero-b: var(--color-laiton-deep);
+  /* ---------- Dimensions ---------- */
+  --header-height: 4rem;
+  --plate-height: 1.5rem; /* pastille de statut 24 px */
+  --plate-height-l: 2rem; /* pastille grande 32 px */
+  --glyph-size: 0.9375rem; /* pictogramme de pastille 15 px */
+  --glyph-size-l: 1.1875rem; /* 19 px */
+  --lamp-size: 0.5rem; /* losange de non-lu */
+  --chip-height: 2rem;
+  --control-height: 2.5rem; /* 40 px */
+  --control-height-s: 2rem; /* 32 px */
+  --control-height-l: 3.25rem; /* 52 px */
+  --field-height: 2.75rem; /* 44 px */
   --icon-s: 1.125rem;
-  --icon-stroke: 1.75;
-  --control-height: 2.5rem;
-  --control-height-s: 2.25rem;
-  --text-zero: 7.5rem;
-  --zero-size: 12rem;
-  --zero-stroke: 5;
-  --measure-copy: 36ch;
-  --stale-opacity: 0.55;
+  --icon-stroke: 2;
+  --glyph-stroke: 2.2;
+  /* Opacité d'un CR lu, d'une case hors filtre */
+  --stale-opacity: 0.5;
+  --off-opacity: 0.16;
+  /* Colonnes de l'Historique */
+  --col-status: 118px;
+  --col-provider: 150px;
+  --col-date: 132px;
+  --col-duration: 150px;
+  --col-cost: 76px;
+  --col-read: 72px;
 
-  /* M1 / 02-03 : run en direct (bandeau « En cours », panneau d'étapes) ; alias des jetons de statut et d'accent */
+  --toast-width: 32.5rem; /* 520 px */
+  --palette-width: 40rem;
+  --palette-top: 12vh;
+  --palette-list-height: 52vh;
+  --palette-input-height: 3rem;
+  --palette-item-height: 2.75rem;
+
+  /* iZy : miniature de la barre haute, accueil, carte du run, fin de mission, toast */
+  --izy-size: 2.75rem; /* 44 px */
+  --izy-size-hero: 14.75rem; /* 236 px */
+  --izy-size-run: 5.5rem; /* 88 px */
+  --izy-size-finale: 11.875rem; /* 190 px */
+  --izy-size-toast: 2.5rem; /* 40 px */
+  --izy-menu-width: 23rem;
+
+  /* Durée de la confirmation de l'arrêt : lue aussi par le code ; un délai, pas un mouvement */
+  --stop-confirm: 4000ms;
+
+  /* ---------- Ombres : rares et diffuses, jamais dures ---------- */
+  /* En `filter: drop-shadow()` pour suivre les coins coupés */
+  --shadow-raised: drop-shadow(0 10px 18px oklch(20% 0.05 265 / 0.12));
+  --shadow-toast: drop-shadow(0 14px 22px oklch(10% 0.04 265 / 0.25));
+  /* En `box-shadow` (bulle d'iZy) ; géométrie propre au sombre plus bas */
+  --shadow-bubble: 0 8px 22px -12px oklch(30% 0.06 265 / 0.35);
+  /* Flou du voile de la palette */
+  --blur-scrim: 3px;
+
+  /* ---------- Empilement ---------- */
+  --z-header: 30;
+  --z-vignette: 40;
+  --z-toast: 50;
+  --z-skip: 100;
+
+  /* ---------- Mouvement : une fois par événement, jamais de boucle ---------- */
+  --motion-fast: 120ms; /* appui */
+  --motion-hover: 150ms; /* survol : fond ou bord */
+  --motion-base: 200ms; /* fondu du mouvement réduit */
+  --motion-out: 300ms; /* sortie de toast */
+  --motion-slow: 350ms; /* changement d'état d'iZy, entrée de toast, parole */
+  --motion-step: 450ms; /* nouvelle étape du journal */
+  --motion-stamp: 450ms; /* tampon « Mission terminée » */
+  --motion-bump: 500ms; /* sursaut d'iZy, bouton chargé */
+  --motion-draw: 900ms; /* onde d'iZy */
+  --motion-confetti: 1100ms;
+  --motion-fresh: 1200ms; /* surlignage « frais » */
+  --motion-alarm: 1400ms; /* vignette de panne */
+  --motion-fresh-alarm: 2400ms; /* surlignage d'une panne qui arrive */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-pop: cubic-bezier(0.2, 0.9, 0.3, 1.3);
+  --ease-bump: cubic-bezier(0.2, 0.9, 0.3, 1.4);
+  --ease-confetti: cubic-bezier(0.15, 0.7, 0.3, 1);
+}
+
+/* Ombre de la bulle : géométrie propre au sombre */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --shadow-bubble: 0 12px 30px -14px oklch(5% 0.02 265 / 0.8);
+  }
+}
+:root[data-theme='dark'] {
+  --shadow-bubble: 0 12px 30px -14px oklch(5% 0.02 265 / 0.8);
+}
+
+/* ---------- Mouvement réduit : toutes les durées tombent à 0,01 ms, le fondu reste à 200 ms ---------- */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0.01ms;
+    --motion-hover: 0.01ms;
+    --motion-out: 0.01ms;
+    --motion-slow: 0.01ms;
+    --motion-step: 0.01ms;
+    --motion-stamp: 0.01ms;
+    --motion-bump: 0.01ms;
+    --motion-draw: 0.01ms;
+    --motion-confetti: 0.01ms;
+    --motion-fresh: 0.01ms;
+    --motion-alarm: 0.01ms;
+    --motion-fresh-alarm: 0.01ms;
+  }
+}
+
+/*
+ * ---------- Compatibilité : anciens noms de « La loge » ----------
+ * Alias temporaires pour les écrans pas encore portés (DESIGN.md, « Portage : correspondance des jetons »).
+ * À supprimer quand plus aucune feuille ne les emploie. Ne pas en utiliser dans du code neuf.
+ */
+:root {
+  --color-surface-raised: var(--color-surface);
+  --color-field-border: var(--color-border-strong);
+  --color-field-bg: var(--color-surface-hover);
+  --color-code-bg: var(--color-surface-strong);
+  --color-selection: var(--color-accent-soft);
+  --color-shell: var(--color-bg);
+  --color-on-shell: var(--color-text);
+  --color-on-shell-muted: var(--color-text-muted);
+  --color-shell-active: var(--color-surface-hover);
+  --color-shell-line: var(--color-border);
+  --color-focus-on-shell: var(--color-focus);
+  --color-laiton: var(--color-accent);
+  --color-laiton-deep: var(--color-accent-strong);
+  --color-unread: var(--color-accent);
+  --color-zero-a: var(--color-status-ok);
+  --color-zero-b: var(--color-accent);
+  --color-danger-bg: var(--color-status-panne-soft);
+  --color-danger-border: var(--color-status-panne);
+  --color-danger-text: var(--color-status-panne);
   --color-live-active: var(--color-status-en-cours);
   --color-live-active-soft: var(--color-status-en-cours-soft);
   --color-live-ok: var(--color-status-ok);
@@ -181,144 +324,45 @@
   --color-live-error-soft: var(--color-status-echec-soft);
   --color-live-tool: var(--color-accent-strong);
   --color-live-tool-soft: var(--color-accent-soft);
-  --color-live-narrative: var(--color-surface-hover);
+  --color-live-narrative: var(--color-accent-soft);
+  --color-accent-glow: transparent;
+  --color-kbd-bg: var(--color-surface);
+  --color-kbd-border: var(--color-border-strong);
+  --color-stop-fg: var(--color-status-panne);
+  --color-stop-bg: var(--color-status-panne-soft);
+  --color-stop-border: var(--color-status-panne);
+
+  --font-plate: var(--font-display);
+  --display-stretch: normal;
+  --radius-pill: 0;
+  --tab-height: 2.25rem;
+  --count-height: 1.25rem;
+  --plate-compact: 1rem;
+  --disabled-opacity: 0.45;
+  --text-zero: 7.5rem;
+  --zero-size: 12rem;
+  --zero-stroke: 5;
+  --casier-min: 10rem;
+  --bubble-width: 26rem;
+  --row-height: 3.25rem;
+  --col-lamp: 0.75rem;
+  --col-queue: 9.75rem;
+  --queue-ring: calc(var(--border-width) * 2);
+  --pill-dot: calc(var(--space-1) * 1.5);
   --live-height: min(34rem, 70vh);
   --step-icon: 1.75rem;
   --step-time-col: 4.5rem;
   --step-indent: var(--space-5);
-  --pill-dot: calc(var(--space-1) * 1.5);
-
-  /* M1 / 02-04 : cartes des actions cloud-trigger */
   --trigger-min: 21rem;
-
-  /* M2 / 03-01 : lancer une action (liste, formulaire) et palette Ctrl+K */
   --action-min: 19rem;
   --form-width: 46rem;
-  --palette-width: 41rem;
-  --palette-list-height: min(25rem, 50vh);
-  --palette-top: min(14vh, 8rem);
-  --palette-input-height: 3rem;
-  --palette-item-height: 2.75rem;
-  --color-scrim: oklch(22% 0.03 210 / 0.38);
-  /* Plus de halo coloré sous les boutons */
-  --color-accent-glow: transparent;
-  --color-kbd-bg: var(--color-surface);
-  --color-kbd-border: var(--color-field-border);
-  /* Voile de la palette sans flou : le flou coûte cher et brouille le contexte */
-  --blur-scrim: 0px;
 
-  /* M2 / 03-02 : file d'attente et arrêt d'un run */
-  --col-queue: 9.75rem;
-  --queue-ring: calc(var(--border-width) * 2);
-  --color-stop-fg: var(--color-status-panne);
-  --color-stop-bg: var(--color-status-panne-soft);
-  --color-stop-border: var(--color-status-panne);
-  /* Durée de la confirmation de l'arrêt : lue aussi par le code ; absente du bloc « mouvement réduit », c'est un délai, pas un mouvement */
-  --stop-confirm: 4000ms;
-
-  /* M4 : casiers, toasts, iZy */
-  --casier-min: 10rem;
-  --toast-width: 22rem;
-  --bubble-width: 26rem;
-  --izy-size: 2rem;
-  --izy-size-hero: 10rem;
-  /* Menu d'iZy (réglages, « Ce que j'ai dit ») */
-  --izy-menu-width: 23rem;
-
-  /* Ombres : rien sur ce qui est posé ; une par niveau pour ce qui flotte */
-  --shadow-1: 0 1px 2px oklch(22% 0.03 210 / 0.08);
-  --shadow-2: 0 2px 6px oklch(22% 0.03 210 / 0.1), 0 12px 32px oklch(22% 0.03 210 / 0.16);
-  --shadow-3: 0 4px 10px oklch(22% 0.03 210 / 0.12), 0 24px 64px oklch(22% 0.03 210 / 0.26);
+  --shadow-1: none;
+  --shadow-2: 0 14px 22px oklch(10% 0.04 265 / 0.25);
+  --shadow-3: none;
   --shadow-overlay: var(--shadow-2);
-  --shadow-accent: var(--shadow-1);
-
-  /* Empilement */
-  --z-header: 10;
-  --z-toast: 40;
+  --shadow-accent: none;
   --z-bubble: 45;
-  --z-palette: 50;
-
-  /* Mouvement : cinq gestes nommés (DESIGN.md), une seule courbe CSS */
-  --motion-fast: 120ms;
-  --motion-base: 200ms;
-  --motion-slow: 360ms;
-  --motion-draw: 900ms;
-  --motion-stamp: 280ms;
-  /* Un tour de l'arc EN_COURS, et rien d'autre */
-  --motion-pulse: 1200ms;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg: oklch(17.5% 0.018 210);
-    --color-surface: oklch(21.5% 0.022 210);
-    --color-surface-raised: oklch(25% 0.025 210);
-    --color-surface-hover: oklch(27% 0.028 210);
-    --color-border: oklch(31% 0.025 210);
-    --color-border-strong: oklch(46% 0.03 210);
-    --color-field-border: oklch(56% 0.03 210);
-    --color-text: oklch(94.5% 0.01 195);
-    --color-text-muted: oklch(77% 0.02 200);
-    --color-text-faint: oklch(67% 0.02 205);
-    --color-selection: oklch(78% 0.1 195 / 0.28);
-
-    --color-shell: oklch(24% 0.04 195);
-    --color-on-shell: oklch(95% 0.012 195);
-    --color-on-shell-muted: oklch(78% 0.03 195);
-    --color-shell-active: oklch(32% 0.055 195);
-    --color-shell-line: oklch(78% 0.03 195 / 0.4);
-
-    --color-accent: oklch(78% 0.1 195);
-    --color-accent-strong: oklch(86% 0.08 195);
-    --color-accent-soft: oklch(30% 0.05 200);
-    --color-on-accent: oklch(18% 0.03 210);
-    --color-focus: oklch(80% 0.12 230);
-
-    --color-laiton: oklch(80% 0.13 82);
-    --color-laiton-deep: oklch(84% 0.11 82);
-
-    --color-status-ok: oklch(80% 0.15 150);
-    --color-status-ok-soft: oklch(29% 0.06 150);
-    --color-status-partiel: oklch(84% 0.13 85);
-    --color-status-partiel-soft: oklch(31% 0.06 85);
-    --color-status-panne: oklch(77% 0.13 32);
-    --color-status-panne-soft: oklch(30% 0.08 32);
-    --color-status-a-valider: oklch(80% 0.15 320);
-    --color-status-a-valider-soft: oklch(30% 0.08 320);
-    --color-status-inconnu: oklch(77% 0.015 210);
-    --color-status-inconnu-soft: oklch(29% 0.015 210);
-    --color-status-en-cours: oklch(80% 0.09 245);
-    --color-status-en-cours-soft: oklch(29% 0.06 245);
-    --color-status-echec: oklch(76% 0.13 15);
-    --color-status-echec-soft: oklch(30% 0.09 15);
-    --color-status-timeout: oklch(82% 0.12 58);
-    --color-status-timeout-soft: oklch(31% 0.06 58);
-    --color-status-arrete: oklch(77% 0.035 260);
-    --color-status-arrete-soft: oklch(29% 0.025 260);
-    --color-status-queue: oklch(82% 0.05 95);
-    --color-status-queue-soft: oklch(30% 0.035 95);
-
-    --shadow-1: 0 1px 2px oklch(4% 0.02 210 / 0.5);
-    --shadow-2: 0 2px 6px oklch(4% 0.02 210 / 0.5), 0 12px 32px oklch(4% 0.02 210 / 0.6);
-    --shadow-3: 0 4px 10px oklch(4% 0.02 210 / 0.55), 0 28px 72px oklch(3% 0.02 210 / 0.75);
-    --color-scrim: oklch(8% 0.02 210 / 0.62);
-  }
-}
-
-@media (max-width: 44rem) {
-  :root {
-    --gutter: var(--space-4);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --motion-fast: 0.01ms;
-    --motion-base: 0.01ms;
-    --motion-slow: 0.01ms;
-    --motion-draw: 0.01ms;
-    --motion-stamp: 0.01ms;
-    --motion-pulse: 0.01ms;
-  }
+  --z-palette: 60;
+  --motion-pulse: var(--motion-fresh);
 }

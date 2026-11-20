@@ -1,0 +1,48 @@
+{
+  "phase": "Portage de l'IHM dans web/",
+  "termine": true,
+  "agents": [
+    {
+      "nom": "Fondations",
+      "dossier": "portage/fondations",
+      "etape": "Terminé, commité (f09aad7)",
+      "premiereNote": null,
+      "derniereNote": null
+    },
+    {
+      "nom": "Écran Accueil",
+      "dossier": "portage/accueil",
+      "etape": "Terminé, commité (ebca100)",
+      "premiereNote": null,
+      "derniereNote": null
+    },
+    {
+      "nom": "Écran Run",
+      "dossier": "portage/run",
+      "etape": "Terminé, commité (4544435)",
+      "premiereNote": null,
+      "derniereNote": null
+    },
+    {
+      "nom": "Écran Actions",
+      "dossier": "portage/actions",
+      "etape": "Terminé, commité (d32a9c2)",
+      "premiereNote": null,
+      "derniereNote": null
+    },
+    {
+      "nom": "Écran Historique",
+      "dossier": "portage/historique",
+      "etape": "Terminé, commité (aefadb7)",
+      "premiereNote": null,
+      "derniereNote": null
+    },
+    {
+      "nom": "Guide utilisateur",
+      "dossier": "portage/guide",
+      "etape": "Terminé",
+      "premiereNote": null,
+      "derniereNote": null
+    }
+  ]
+}

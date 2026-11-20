@@ -1,0 +1,116 @@
+import type { ReactNode } from 'react';
+import type { RunDetail } from '../api.ts';
+import { formatDate, formatDuration, runnerLabel } from '../format.ts';
+import type { ReadControl } from '../hooks.ts';
+import { modelOf, paramsOf, timeoutOf } from '../runLive.ts';
+import { Lineage } from './Chain.tsx';
+
+/** Étape de préparation (ADR-0019) en une ligne : issue, durée, code de sortie ; null sans préparation. */
+function prepareFact(meta: Record<string, unknown> | null): string | null {
+  const prepare = meta?.prepare as { status?: unknown; durationMs?: unknown; exitCode?: unknown } | null | undefined;
+  if (!prepare || typeof prepare.status !== 'string') return null;
+  const parts = [prepare.status, formatDuration(typeof prepare.durationMs === 'number' ? prepare.durationMs : null)];
+  if (typeof prepare.exitCode === 'number') parts.push(`code ${prepare.exitCode}`);
+  return parts.join(' · ');
+}
+
+function Row({ k, children, mono = false }: { k: string; children: ReactNode; mono?: boolean }) {
+  return (
+    <>
+      <dt>{k}</dt>
+      <dd className={mono ? 'mono' : undefined}>{children}</dd>
+    </>
+  );
+}
+
+/** État lu / non lu et bouton inverse. Une erreur de marquage reste discrète : le CR se lit quand même. */
+function ReadBar({ control }: { control: ReadControl }) {
+  if (!control.markable) return null;
+  const isRead = control.readAt !== null;
+  return (
+    <div className="run-read" data-read={isRead}>
+      <span className="run-read__state">
+        {isRead ? null : <span className="lamp" aria-hidden="true" />}
+        {isRead ? `Lu le ${formatDate(control.readAt)}` : 'Non lu'}
+      </span>
+      <button
+        type="button"
+        className="btn btn--sm"
+        aria-disabled={control.busy ? 'true' : undefined}
+        onClick={() => {
+          if (!control.busy) (isRead ? control.unread : control.read)();
+        }}
+      >
+        {isRead ? 'Marquer non lu' : 'Marquer lu'}
+      </button>
+      {control.error ? (
+        <span className="run-read__error" role="status">
+          Marquage impossible : {control.error}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** Fiche du run (colonne latérale) : action, fournisseur, paramètres, horaires, délai, session, filiation, lecture. */
+export function RunFiche({ run, read }: { run: RunDetail; read?: ReadControl }) {
+  const params = paramsOf(run.meta);
+  const timeout = timeoutOf(run.meta);
+  const model = modelOf(run.meta);
+  const prepare = prepareFact(run.meta);
+  const final = run.status !== 'EN_COURS';
+  return (
+    <section className="panel run-fiche" aria-labelledby="run-fiche-title">
+      <header className="zone-head">
+        <h2 className="zone-head__title" id="run-fiche-title">
+          Fiche
+        </h2>
+      </header>
+      <dl className="run-kv">
+        <Row k="Action" mono>
+          {run.actionId}
+        </Row>
+        <Row k="Fournisseur">{run.provider}</Row>
+        <Row k="Runner">{runnerLabel(run.runner)}</Row>
+        {params.length > 0 ? (
+          <Row k={params.length > 1 ? 'Paramètres' : 'Paramètre'}>
+            <ul className="run-kv__params">
+              {params.map((param) => (
+                <li key={param.name}>
+                  <span className="mono">{param.name}</span> = <span className="run-kv__value">{param.value}</span>
+                </li>
+              ))}
+            </ul>
+          </Row>
+        ) : null}
+        <Row k={run.queued ? 'En file depuis' : 'Début'}>
+          <span className="num">{formatDate(run.queued ? run.createdAt : (run.startedAt ?? run.createdAt))}</span>
+        </Row>
+        {final ? (
+          <Row k="Durée">
+            <span className="num">{formatDuration(run.durationMs)}</span>
+          </Row>
+        ) : null}
+        {timeout !== null ? (
+          <Row k="Délai accordé">
+            <span className="num">{formatDuration(timeout)}</span>
+          </Row>
+        ) : null}
+        {model ? (
+          <Row k="Modèle" mono>
+            {model}
+          </Row>
+        ) : null}
+        {prepare ? <Row k="Préparation">{prepare}</Row> : null}
+        {run.sessionId ? (
+          <Row k="Session" mono>
+            <span className="run-kv__session">{run.sessionId}</span>
+          </Row>
+        ) : null}
+        {run.legacy ? <Row k="Origine">journal hérité</Row> : null}
+      </dl>
+      <Lineage run={run} />
+      {read ? <ReadBar control={read} /> : null}
+    </section>
+  );
+}

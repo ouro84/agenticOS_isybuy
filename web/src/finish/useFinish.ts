@@ -267,9 +267,9 @@ export function reduceFinish(state: FinishState, signal: Signal, ctx: FinishCont
 // ---------------------------------------------------------------------------------------------------------------
 // Titre et favicon
 
-/** « (14) Boîte CR · AgenticOS » : la vérité de la boîte, sans rien de plus. */
+/** « (14) AgenticOS » : le nombre de CR à relire, valable sur tous les écrans (la Boîte CR est devenue l'accueil). */
 export const titleFor = (total: number | null | undefined): string =>
-  total !== null && total !== undefined && total > 0 ? `(${total}) Boîte CR · AgenticOS` : 'Boîte CR · AgenticOS';
+  total !== null && total !== undefined && total > 0 ? `(${total}) AgenticOS` : 'AgenticOS';
 
 /** iZy (mine neutre, comme `index.html`) avec une lampe laiton allumée en haut à droite, cerclée de laque. */
 export const FAVICON_LAMP_HREF =

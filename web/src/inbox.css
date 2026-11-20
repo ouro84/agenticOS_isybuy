@@ -1,160 +1,19 @@
 /*
- * Boîte CR (02-02, M4 lot B) : tableau des casiers, registre des runs réglé à filets, groupes, inbox zero,
- * lampes, indexation, marquage lu / non lu. Le registre sert aussi à l'Historique (RunRow).
- * Uniquement des jetons de tokens.css, plus ceux de ce lot ci-dessous.
+ * Registre des runs (RunRow : Historique, suites) et briques gardées de l'ancienne Boîte CR : marque de non-lu qui
+ * s'allume, indexation, marquage lu / non lu du détail. L'accueil (« Le QG d'iZy ») a sa propre feuille : home.css.
+ * Uniquement des jetons de tokens.css.
  */
 
-/* Jetons du lot B (absents de DESIGN.md) */
-:root {
-  /* « allumer » : l'anneau de la lampe passe de 8 à 20 px (2,5 fois le disque) */
-  --lamp-ring-scale: 2.5;
-  /* iZy posé sur le « 0 » de l'inbox zero : le haut de la boîte de ligne du chiffre est vide */
-  --zero-perch: -1.75rem;
-}
+/* ---------- Marque de non-lu (styles.css, .lamp) : le geste « allumer », joué une fois ---------- */
 
-/* ---------- Tableau des casiers (la signature de la loge) ---------- */
-
-.casiers {
-  margin-bottom: var(--space-section);
-}
-.casiers__list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--casier-min), 1fr));
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.casier {
-  --casier-fg: var(--color-text-faint);
-  --casier-rule: var(--color-border);
-  position: relative;
-  min-width: 0;
-  overflow: clip;
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-m);
-  background: var(--color-surface);
-}
-/* Liseré supérieur à la couleur du groupe ; un casier vide garde le filet neutre */
-.casier::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: var(--rule-width);
-  background: var(--casier-rule);
-  pointer-events: none;
-}
-.casier[data-group='en-cours'] {
-  --casier-fg: var(--color-status-en-cours);
-}
-.casier[data-group='a-valider'] {
-  --casier-fg: var(--color-status-a-valider);
-}
-.casier[data-group='echecs'] {
-  --casier-fg: var(--color-status-echec);
-}
-.casier[data-group='partiels'] {
-  --casier-fg: var(--color-status-partiel);
-}
-.casier[data-group='ok'] {
-  --casier-fg: var(--color-status-ok);
-}
-.casier:not([data-empty]) {
-  --casier-rule: var(--casier-fg);
-}
-.casier[data-empty] {
-  --casier-fg: var(--color-text-faint);
-}
-
-.casier__link,
-.casier[data-empty] {
-  display: grid;
-  grid-template-rows: auto auto auto;
-  align-content: start;
-  gap: var(--space-2);
-  padding: calc(var(--space-3) + var(--rule-width)) var(--space-4) var(--space-3);
-}
-.casier__link {
-  height: 100%;
-  color: var(--color-text);
-  text-decoration: none;
-  transition: background var(--motion-fast) var(--ease-out);
-}
-.casier__link:hover {
-  background: var(--color-surface-hover);
-  color: var(--color-text);
-}
-.casier__link:focus-visible {
-  outline-offset: calc(var(--focus-width) * -1);
-  border-radius: var(--radius-m);
-}
-.casier__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-height: var(--count-height);
-}
-.casier__label {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(var(--space-1) * 1.5);
-  min-width: 0;
-  color: var(--casier-fg);
-  white-space: nowrap;
-}
-.casier__count {
-  color: var(--color-text);
-  font-family: var(--font-plate);
-  font-size: var(--text-count);
-  font-weight: var(--weight-plate);
-  line-height: 1;
-  letter-spacing: var(--tracking-display);
-}
-.casier[data-empty] .casier__count {
-  color: var(--color-text-faint);
-}
-.casier__latest {
-  min-height: calc(var(--text-s) * var(--leading-small));
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-size: var(--text-s);
-  line-height: var(--leading-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.casier[data-empty] .casier__latest {
-  color: var(--color-text-faint);
-}
-
-/* ---------- Lampe laiton (styles.css) : le geste « allumer » ---------- */
-
+/* Le losange arrive grand et se pose à sa taille (le clip-path de .lamp interdit un anneau qui déborde). */
 .lamp[data-ignite] {
-  position: relative;
-  animation: lamp-on var(--motion-slow) var(--ease-out) var(--motion-base) both;
-}
-.lamp[data-ignite]::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: calc(var(--border-width) * 2) solid var(--color-unread);
-  border-radius: var(--radius-pill);
-  opacity: 0;
-  animation: lamp-ring var(--motion-slow) var(--ease-out) var(--motion-base);
+  animation: lamp-on var(--motion-slow) var(--ease-pop) var(--motion-base) both;
 }
 @keyframes lamp-on {
   from {
     opacity: 0;
-  }
-}
-@keyframes lamp-ring {
-  from {
-    opacity: 1;
-    scale: 1;
-  }
-  to {
-    opacity: 0;
-    scale: var(--lamp-ring-scale);
+    scale: 2.5;
   }
 }
 
@@ -166,7 +25,6 @@
   overflow: clip;
   list-style: none;
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-m);
   background: var(--color-surface);
 }
 .run + .run {
@@ -250,124 +108,6 @@
   background: transparent;
 }
 
-/* ---------- Groupes de la boîte ---------- */
-
-.groups {
-  display: grid;
-  gap: var(--space-section);
-}
-.group {
-  --group-fg: var(--color-text-muted);
-}
-.group[data-group='a-valider'] {
-  --group-fg: var(--color-status-a-valider);
-}
-.group[data-group='echecs'] {
-  --group-fg: var(--color-status-echec);
-}
-.group[data-group='partiels'] {
-  --group-fg: var(--color-status-partiel);
-}
-.group[data-group='ok'] {
-  --group-fg: var(--color-status-ok);
-}
-.group__title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin: 0 0 var(--space-3);
-  color: var(--group-fg);
-  font-family: var(--font-display);
-  font-size: var(--text-l);
-  font-weight: var(--weight-plate);
-  line-height: var(--leading-tight);
-}
-.group__title::after {
-  content: '';
-  flex: 1;
-  height: var(--border-width);
-  background: var(--color-border);
-}
-.group__title:focus-visible {
-  outline-offset: var(--space-1);
-}
-/* Nombre d'éléments du groupe : la pilule commune de styles.css (.section__count, .group__count), après le filet */
-.group__count {
-  order: 1;
-  margin-left: 0;
-}
-
-/* ---------- Inbox zero : iZy en grand, posé sur le « 0 » ---------- */
-
-.zero {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-7);
-  padding: var(--space-6) var(--space-7);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-m);
-  background: var(--color-surface);
-}
-.zero__figure {
-  display: grid;
-  justify-items: center;
-}
-.zero__izy {
-  position: relative;
-  z-index: 1;
-  display: block;
-  line-height: 0;
-}
-.zero__number {
-  margin-top: var(--zero-perch);
-  color: var(--color-text);
-  font-family: var(--font-display);
-  font-size: var(--text-zero);
-  font-weight: var(--weight-plate);
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.zero__copy {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-4);
-}
-.zero__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-2xl);
-  font-stretch: var(--display-stretch);
-  font-weight: var(--weight-plate);
-  line-height: var(--leading-display);
-  letter-spacing: var(--tracking-display);
-}
-.zero__quote {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-}
-.zero__text {
-  max-width: var(--measure-copy);
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-l);
-  line-height: var(--leading-small);
-  text-wrap: balance;
-}
-.zero__text p {
-  margin: 0;
-}
-/* La signature d'iZy : laiton, c'est la célébration de la boîte vide */
-.zero__by {
-  color: var(--color-laiton-deep);
-  text-transform: none;
-}
-.zero__link {
-  margin: 0;
-  font-weight: var(--weight-medium);
-}
-
 /* ---------- Indexation en cours : un point fixe et une phrase, rien ne clignote ---------- */
 
 .indexing {
@@ -424,36 +164,6 @@
   font-size: var(--text-s);
 }
 
-/* ---------- Demi-écran (960 px) : casiers sur deux colonnes, En cours sur toute la largeur ---------- */
-
-@media (max-width: 60rem) {
-  .casiers__list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .casier[data-group='en-cours'] {
-    grid-column: 1 / -1;
-  }
-}
-/* Casier large et bas, à toutes les largeurs sous 60rem : le chiffre à gauche, l'étiquette et le dernier pli à sa
-   droite ; au téléphone, les casiers n'occupent plus l'écran avant la première ligne de la boîte */
-@media (max-width: 60rem) {
-  .casier__link,
-  .casier[data-empty] {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto auto;
-    gap: var(--space-1) var(--space-4);
-    align-items: center;
-  }
-  .casier__count {
-    grid-row: 1 / span 2;
-    min-width: 2ch;
-  }
-  .casier__head,
-  .casier__latest {
-    grid-column: 2;
-  }
-}
-
 /* ---------- Petits écrans : une ligne de run passe sur deux rangs, durée et coût masqués ---------- */
 
 @media (max-width: 44rem) {
@@ -473,18 +183,5 @@
   .run__duration,
   .run__cost {
     display: none;
-  }
-  .casier__count {
-    font-size: var(--text-title);
-  }
-  .zero {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    gap: var(--space-5);
-    padding: var(--space-6) var(--space-5);
-    text-align: center;
-  }
-  .zero__copy {
-    justify-items: center;
   }
 }

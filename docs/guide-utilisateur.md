@@ -1,12 +1,17 @@
 # Guide d'utilisation d'AgenticOS
 
-AgenticOS est le cockpit local d'où je lance mes agents Claude (les routines d'AgentPO, specs-reader, le conseil de refinement, product-spec, l'état du brief matinal), je les regarde travailler et je relis leurs comptes rendus au même endroit. Il tourne sur mon PC Windows, pour un seul utilisateur, et ne contient aucun savoir métier : les consignes restent chez leur fournisseur. Ce guide s'adresse à un collègue à qui je montre l'outil, ou à moi dans trois mois. Il décrit ce qui est livré sur `main` au 17 novembre 2026.
+AgenticOS est le cockpit local d'où je lance mes agents Claude (les routines d'AgentPO, specs-reader, le conseil de refinement, product-spec, l'état du brief matinal), je les regarde travailler et je relis leurs comptes rendus au même endroit. Il tourne sur mon PC Windows, pour un seul utilisateur, et ne contient aucun savoir métier : les consignes restent chez leur fournisseur. Ce guide s'adresse à un collègue à qui je montre l'outil, ou à moi dans trois mois. Il décrit l'état du 20 novembre 2026, avec la refonte de l'interface « Le QG d'iZy ».
 
 ## Sommaire
 
 1. [À quoi ça sert](#à-quoi-ça-sert)
 2. [Démarrer](#démarrer)
 3. [Le tour des écrans](#le-tour-des-écrans)
+   - [La barre haute](#la-barre-haute)
+   - [Accueil](#accueil-)
+   - [Run](#run-runsid)
+   - [Actions](#actions-actions)
+   - [Historique](#historique-historique)
 4. [Lancer une action](#lancer-une-action)
 5. [Suivre un run et l'arrêter](#suivre-un-run-et-larrêter)
 6. [Relire un compte rendu](#relire-un-compte-rendu)
@@ -62,39 +67,106 @@ Le serveur relit seul les manifestes et les consignes. Il ne relit pas son propr
 
 ## Le tour des écrans
 
-Le bandeau est commun à toutes les pages : iZy (un clic ouvre son menu), la marque « AgenticOS » (retour à la boîte), les liens Boîte (avec le nombre de CR à relire), Actions et Historique, et le bouton « Lancer ou chercher » qui ouvre la palette (`Ctrl+K` depuis n'importe où).
+L'interface s'appelle « Le QG d'iZy » (refonte du 20 novembre 2026, `DESIGN.md`). Quatre écrans : Accueil, Run, Actions, Historique, sous une barre haute commune.
 
-Quand le serveur a un problème, un encadré rouge « N problèmes côté serveur » s'affiche juste sous le bandeau, sur tous les écrans. Il reprend la liste `errors` de `/api/health` : source (Claude Code, Planificateur, Journal hérité, iZy · persona.yaml, Index des runs, Lancement, Marques de lecture, Recherche, Flux en direct), message, ancienneté. Quand le serveur connaît la réparation, la commande est écrite à côté avec un bouton « Copier » : c'est le cas de `claude` introuvable (`npm install -g @anthropic-ai/claude-code`). La liste est relue toutes les 20 secondes tant que l'onglet est visible, à chaque reconnexion du flux et par le bouton « Relire ». L'encadré disparaît seul une fois le problème réglé. Au-delà de 4 erreurs, il dit « et N autres » ; le reste est dans `/api/health`.
+### La barre haute
 
-Boîte CR (`/`). C'est l'écran d'accueil : la file des runs finis et non lus, avec le compteur « N à relire ». De haut en bas :
+Elle reste en haut de chaque page. De gauche à droite :
 
-- le tableau des casiers, un par groupe : son compte, le dernier CR arrivé, et une lampe quand quelque chose est arrivé depuis ma dernière visite. Un clic amène au groupe ;
-- les cartes « Déclencheurs cloud », une par action `cloud-trigger` : bouton « Ouvrir », horaire tel qu'écrit dans le manifeste, dernier état lu ;
-- le bandeau « En cours », avec les runs actifs puis ceux en file (« En file · n° 2 ») ;
-- les runs à relire, en quatre groupes dans cet ordre : « À valider », « En échec » (PANNE, ECHEC, TIMEOUT, ARRETE, INCONNU), « Partiels », « OK ».
+- la marque « AgenticOS » (retour à l'accueil) ;
+- les onglets Accueil, Run en direct, Actions et Historique. « Run en direct » mène au run en cours (un losange bleu le marque), sinon au dernier run ; sans aucun run, l'onglet est grisé ;
+- hors de l'accueil, trois compteurs : en mission, CR à relire, pannes depuis 24 h (cadre rouge quand il y en a). Un clic sur celui des pannes ouvre l'Historique filtré sur PANNE, ECHEC et TIMEOUT depuis 24 h. Sur l'accueil, l'annonciateur les remplace ;
+- iZy en miniature avec son état écrit à côté (« iZy · au travail »). Un clic ouvre son menu. Sur l'accueil, la miniature est masquée : iZy y est déjà en grand ;
+- le bouton « Commandes » qui ouvre la palette (`Ctrl+K` depuis n'importe où), le bouton du son de fin de run (coupé par défaut) et celui du thème.
 
-Une lampe laiton marque chaque CR non lu. Un run « À valider » qui porte des propositions reste dans la boîte tant que je n'ai pas décidé, même lu. Quand tout est lu, la boîte affiche un grand « 0 », iZy content, et « Tout est lu. ».
+Quand le serveur a un problème, un encadré rouge « N problèmes côté serveur » s'affiche juste sous la barre haute, sur tous les écrans. Il reprend la liste `errors` de `/api/health` : source (Claude Code, Planificateur, Journal hérité, iZy · persona.yaml, Index des runs, Lancement, Marques de lecture, Recherche, Flux en direct), message, ancienneté. Quand le serveur connaît la réparation, la commande est écrite à côté avec un bouton « Copier » : c'est le cas de `claude` introuvable (`npm install -g @anthropic-ai/claude-code`). La liste est relue toutes les 20 secondes tant que l'onglet est visible, à chaque reconnexion du flux et par le bouton « Relire ». L'encadré disparaît seul une fois le problème réglé. Au-delà de 4 erreurs, il dit « et N autres » ; le reste est dans `/api/health`.
 
-Historique (`/historique`). Tous les runs, avec recherche, filtre par action, par période (« Tout », « 7 jours », « 30 jours », « Dates ») et par statut. Les filtres sont dans l'adresse de la page : une recherche se partage en copiant l'URL. Sans filtre, les suites se rangent sous leur run d'origine (bouton « N suites »). La réponse est limitée à 200 runs.
+L'interface suit le thème clair ou sombre du système. Le bouton lune ou soleil de la barre haute force l'autre thème ; la palette (« thème ») le fait aussi, et propose de revenir au thème du système. C'est le navigateur qui garde ce choix.
 
-Détail d'un run (`/runs/:id`). Statut, cause, lignée, état de lecture, puis début, durée, coût, fournisseur, runner et session. Tant que le run tourne, le panneau « En direct » liste les étapes. Ensuite viennent les propositions (s'il y en a), le CR, les boutons « Continuer » et « Rejouer », les suites et relances, les fichiers produits et le transcript brut (replié). Un run fini est marqué lu après 1,5 seconde d'affichage ; « Marquer non lu » le remet dans la boîte.
+### Accueil (`/`)
 
-Actions (`/actions`). Les actions du registre, regroupées par fournisseur : libellé, id, runner, skill éventuel, paramètres, bouton « Lancer ». Un bandeau liste les erreurs du registre (fichier, ligne, message), et une section « Consignes non déclarées » montre les fichiers de consigne qu'aucune action ne désigne.
+C'est l'ancienne « Boîte CR », élargie. L'ordre de lecture est : ce qui tourne, ce qui attend, les pannes, ce qui va tourner.
 
-Une action planifiée porte en plus une fiche à deux cases, sous son titre :
+**L'annonciateur** : cinq voyants en haut de page. Un voyant est éteint au repos et ne s'allume que s'il a quelque chose à dire. Chacun est un lien.
 
-- « Prochain passage » : lu dans le Planificateur de tâches Windows. Relatif quand c'est proche (« dans 20 min », « aujourd'hui 12 h 45 », « demain 12 h 45 », « jeudi 12 h 45 »), absolu au-delà d'une semaine (« lun. 24 nov. 12 h 45 »). Le survol donne la date complète. « tâche désactivée » ou « en cours » quand le Planificateur le dit ;
-- « Dernier résultat » : le statut du dernier run de l'action, routines héritées d'AgentPO comprises, avec un lien vers son CR. Les suites (Continuer, Autoriser) ne comptent pas.
+| Voyant | S'allume quand | Sous-ligne | Un clic mène à |
+|---|---|---|---|
+| En mission (n/3) | un agent travaille | libellé du run, « N en file » ou « aucun agent au travail » | ce run, sinon la zone « En mission » |
+| À relire | un CR non lu attend depuis plus de 3 jours | « N en attente depuis plus de 3 j » ou « aucun en retard » | la zone « À relire » |
+| À valider | un CR porte des propositions | libellé du premier, ou « aucune proposition » | ce run, sinon « À relire » |
+| Pannes 24 h | une panne, un échec ou un délai dépassé depuis 24 h | libellé de la plus récente, ou « secteur calme » | la zone « Pannes » |
+| Prochain passage | jamais | heure, action et délai du prochain passage planifié | l'écran Actions |
 
-Si la tâche a tourné avec un code non nul et qu'aucun run de l'action n'a commencé entre 2 minutes avant et 10 minutes après, la carte ajoute « Lancement de … raté, code … : aucun run n'a suivi ». Le code vient du Planificateur : `1` est le code de sortie du script, `0xC000013A` un process interrompu (fermeture de session, arrêt du PC). Le chemin de la tâche (`\AgentPO\audit-hygiene`) est écrit en petit sous la fiche.
+Le seuil de 3 jours est `reglages.oubli_jours` de `persona.yaml`.
 
-Le rapprochement se fait par le nom : une tâche est rattachée à l'action dont l'identifiant est son nom, quel que soit son dossier. Le serveur lit `\AgentPO\` et `\AgenticOS\` ; une tâche sans action du même nom est ignorée, c'est le cas de `\AgenticOS\serveur`. Si deux dossiers portent la même tâche (pendant une bascule), la tâche active passe avant la désactivée, puis la plus proche à venir. La lecture est refaite au plus une fois par minute, en arrière-plan ; juste après le démarrage du serveur, les fiches arrivent quelques secondes après la page. Pour lire d'autres dossiers, poser `AGENTICOS_TASK_FOLDERS` (dossiers séparés par `;`, forme `\Nom\`) avant de lancer le serveur ; une valeur vide coupe la lecture.
+Dessous, trois colonnes (deux sous 1400 px, une sous 900 px) :
 
-L'interface suit le thème clair ou sombre du système.
+- **En mission.** iZy en grand, avec sa bulle (un clic passe à la réplique suivante). Quand un agent travaille : le statut et la clé du ticket s'il y en a une dans les paramètres, le titre, le fournisseur et l'heure de lancement, le chrono, la jauge du délai (une case par minute, avec « délai à 12:01 »), la « Dernière action » (outil, argument, âge ; la phrase de l'agent quand il a écrit), les boutons « Suivre le run » et « Arrêter » (deux clics, voir plus bas). Les autres runs actifs et la file (« En file · n° 2 ») viennent dessous. Sans run : « Aucun agent en mission. », le dernier run, et les boutons « Lancer une action » et « Voir le dernier run ». En bas du panneau, la frise **« Aujourd'hui »** : un repère par run du jour, de 09:00 (ou plus tôt si un run a commencé avant) à maintenant, avec le trait « maintenant ».
+- **À relire.** Le compteur « N CR non lus », une rangée de cases, une par CR (couleur du statut, estompée si lu), et la ligne du seuil d'urgence : « N en attente depuis plus de 3 jours, marqués J+ ; le reste suit sans alerte », ou « Aucun CR en attente depuis plus de 3 jours ». La case « Propositions à valider » compte les CR qui en portent. Puis quatre groupes dans cet ordre : « À valider », « En échec » (PANNE, ECHEC, TIMEOUT, ARRETE, INCONNU), « Partiels », « OK ». Dans chaque groupe, les plus anciens d'abord ; 4 lignes pour « À valider » et « En échec », 2 pour les autres, puis « N de plus ». Une ligne en retard porte « J+10 » (nombre de jours d'attente) et un filet orange. Le bouton « Lu » de la ligne apparaît au survol et au focus. Une lampe marque un groupe qui a reçu du nouveau depuis ma dernière visite. Pied : « Tout marquer lu ». Un run « À valider » qui porte des propositions reste dans la liste tant que je n'ai pas décidé, même lu. Quand tout est lu, la zone affiche un grand « 0 », iZy content, et « Tout est lu. ».
+- **Pannes**, puis **À venir**, puis les cartes « Déclencheurs cloud » (une par action `cloud-trigger` : « Ouvrir », horaire du manifeste, dernier état lu).
+  - Pannes : « Alerte pannes » quand il y a au moins une panne, un échec ou un délai dépassé depuis 24 h. Chaque ligne donne le statut, le libellé (lien vers le CR), la cause, l'heure, et « rejoué : OK à 11:08 » quand une relance existe. Pied : « N autres sur 7 jours », qui ouvre l'Historique. Sans panne : « Secteur calme ».
+  - À venir : les six prochains passages planifiés. Par passage : l'heure, le jour et le délai, le libellé (lien vers l'action), « dernier » et son statut, « manqué 16/11 » quand un passage a été manqué, et une jauge de recharge (« recharge 42 % », ou « cloud : recharge non mesurée »). Si le Planificateur est illisible, une note le dit. Le bouton « Carte des passages » mène à l'écran Actions.
+
+### Run (`/runs/:id`)
+
+L'écran dépend du run : en direct tant qu'il tourne, terminé ensuite. Le passage de l'un à l'autre se fait tout seul, sans onglet à choisir.
+
+**En direct.** En haut, la barre de mission : statut, paramètres (deux au plus), titre, fournisseur et heure de lancement, chrono et bouton « Arrêter ». Dessous, la « Dernière action » et la jauge du délai (une case par minute ; les longs délais comptent plusieurs minutes par case, et la légende le dit). Un run en file affiche à la place « En attente d'une place » avec son rang.
+
+Puis quatre instruments :
+
+- « Étapes » : le nombre d'étapes, dont les rapports d'agent ;
+- « Dernier signe » : le temps écoulé depuis la dernière étape, une case par 30 s sur une échelle de 5 min. Au-delà de 5 min, l'instrument passe en orange : « aucun signe depuis plus de 5 min » ;
+- « Outils appelés » : le total, puis une ligne par famille d'outil (Jira, fichiers, recherche…) avec « ×n » ;
+- « Coût » : éteint, « connu à la fin du run ».
+
+L'**Enregistreur** est la pièce centrale : un axe horaire du run, un trait par appel d'outil, une case « rapport » par message de l'agent, la dernière étape plus haute, le trait « maintenant ». Dessous, « Étapes précédentes » : heure, outil et famille, argument, et les messages de l'agent entre guillemets, de la plus récente à la plus ancienne ; la dernière ligne est le démarrage. Le journal garde les 2 000 dernières étapes ; « Nouvelles étapes » ramène en bas si tu as remonté la liste. Si le flux se coupe, le dashboard se reconnecte seul. Pour un script, ce sont les lignes brutes.
+
+Dans la colonne de droite : la **Fiche** (action, fournisseur, runner, paramètres, début, délai accordé, modèle, préparation, session, lignée, état de lecture) et la carte iZy (au travail, avec sa tablette et une réplique).
+
+**Terminé.** En haut, le bandeau « Mission terminée » (« Mission arrêtée » pour un ARRETE) : iZy dans l'état du statut, le tampon du statut, posé une fois, le libellé du run, une réplique d'iZy, la cause quand elle apporte quelque chose, et, pour une relance, « Rejoue un run PANNE de 11:05 → OK à 11:09 ». Dessous, quatre cartes de bilan : verdict de l'agent, durée, coût (avec le modèle), permissions refusées (éteinte quand il n'y en a aucune).
+
+Puis le **Rapport de mission** (le CR, voir « Relire un compte rendu »), avec ses métadonnées repliées et les boutons « Rejouer », « Continuer » et « Autoriser et continuer ». Un bouton indisponible garde sa place et dit pourquoi. Viennent ensuite les propositions (s'il y en a), l'Enregistreur du run (s'il a un transcript), les fichiers produits, les suites et relances, et le transcript brut (replié). La Fiche reste à droite. Un run fini est marqué lu après 1,5 seconde d'affichage ; « Marquer non lu » le remet dans « À relire ».
+
+### Actions (`/actions`)
+
+Deux zones côte à côte, puis la carte des passages.
+
+- Le **Panneau de commandes** : une baie par fournisseur, une ligne par action. Chaque ligne donne le dernier résultat (case au statut, ou « jamais lancée »), le libellé, le runner (Claude, Script), le nombre de paramètres, et le prochain passage ou « à la demande ». Une action en cours porte « · en cours » ou « · en file ». Un clic choisit l'action. Les déclencheurs cloud ne se lancent pas d'ici : leurs cartes sont sur l'accueil.
+- L'**Ordre de mission** (`/actions/:id`) : l'action choisie. Sa fiche donne l'exécutant, le dernier résultat (lien vers le CR) et, pour une action planifiée, le prochain passage et la tâche du Planificateur (« Passage manqué … » quand aucun run n'a suivi un lancement raté). Puis les paramètres, le pré-vol et le bouton de lancement (voir « Lancer une action »).
+- La **Carte des passages**, sous les deux zones : un couloir par action planifiée sur 15 jours. Repères : dernier résultat (lien vers son CR), passage manqué (code au survol), prochain passage, trait « maintenant ». À gauche du couloir : le compte à rebours et la recharge (une case par douzième de l'intervalle entre deux passages).
+
+Les dates viennent du Planificateur de tâches Windows. La fiche à deux infos (prochain passage, dernier résultat) fonctionne ainsi :
+
+- « Prochain passage » est relatif quand c'est proche (« dans 20 min », « aujourd'hui 12 h 45 », « demain 12 h 45 », « jeudi 12 h 45 »), absolu au-delà d'une semaine (« lun. 24 nov. 12 h 45 »). Le survol donne la date complète. « tâche désactivée » ou « en cours » quand le Planificateur le dit ;
+- « Dernier résultat » est le statut du dernier run de l'action, routines héritées d'AgentPO comprises, avec un lien vers son CR. Les suites (Continuer, Autoriser) ne comptent pas.
+
+Si la tâche a tourné avec un code non nul et qu'aucun run de l'action n'a commencé entre 2 minutes avant et 10 minutes après, l'écran ajoute « Lancement de … raté, code … : aucun run n'a suivi ». Le code vient du Planificateur : `1` est le code de sortie du script, `0xC000013A` un process interrompu (fermeture de session, arrêt du PC).
+
+Le rapprochement se fait par le nom : une tâche est rattachée à l'action dont l'identifiant est son nom, quel que soit son dossier. Le serveur lit `\AgentPO\` et `\AgenticOS\` ; une tâche sans action du même nom est ignorée, c'est le cas de `\AgenticOS\serveur`. Si deux dossiers portent la même tâche (pendant une bascule), la tâche active passe avant la désactivée, puis la plus proche à venir. La lecture est refaite au plus une fois par minute, en arrière-plan ; juste après le démarrage du serveur, les dates arrivent quelques secondes après la page. Pour lire d'autres dossiers, poser `AGENTICOS_TASK_FOLDERS` (dossiers séparés par `;`, forme `\Nom\`) avant de lancer le serveur ; une valeur vide coupe la lecture.
+
+Un bandeau liste les erreurs du registre (fichier, ligne, message), et une section « Consignes non déclarées » en bas de page montre les fichiers de consigne qu'aucune action ne désigne.
+
+### Historique (`/historique`)
+
+Tous les runs, du plus récent au plus ancien, groupés par jour (« Aujourd'hui », « Hier » ou la date, avec le nombre de runs et la répartition par statut). L'écran lit jusqu'à 1 000 runs ; au-delà, la ligne de compte dit « les N plus récents lus ».
+
+De haut en bas :
+
+- la **recherche**, sur toute la largeur : libellé, action, cause et corps des CR, sans accents ni casse (`Échap` l'efface) ;
+- les **tuiles de statut**, une par statut présent : un clic filtre (plusieurs possibles), et le compte suit les autres filtres ;
+- les filtres **Fournisseur** (« Tous » ou un fournisseur) et **Période** (« 24 h », « 7 jours », « 30 jours », « Tout », « Dates » avec deux champs Du et au), la bascule **« Non lus seulement »** et la liste **Action** ;
+- le **Relevé** : une colonne par jour d'activité, une case par run (le plus récent en haut), le total en tête de colonne. Les runs hors filtre s'éteignent. Un clic sur une colonne fait défiler la liste jusqu'à ce jour. Sous 900 px, une colonne par semaine ;
+- la ligne de compte : « N runs affichés » (« sur M » quand un filtre est actif) et la répartition par statut, avec le nombre de non lus ;
+- la liste. Chaque ligne : statut, libellé et cause (avec les puces « hérité », « suite », « relance » ou celle des propositions), fournisseur, heure de début, durée avec une barre proportionnelle au run le plus long, coût, « lu » ou « non lu ». Toute la ligne mène au run. Quand l'indexation des CR n'est pas finie, « Indexation en cours » le dit.
+
+Les filtres sont dans l'adresse de la page : une recherche se partage en copiant l'URL. Paramètres : `q`, `action`, `provider`, `status` (statuts séparés par des virgules), `period=24h`, `from` et `to` (AAAA-MM-JJ), `unread=1`. « Réinitialiser les filtres » les efface. Sans filtre, les suites se rangent sous leur run d'origine (bouton « N suites »).
 
 ## Lancer une action
 
-Par le dashboard. Écran Actions, bouton « Lancer », formulaire, « Lancer » (ou `Ctrl+Entrée` depuis un champ). Un paramètre `string` donne une ligne, `text` une zone de six lignes, `path` une ligne à chasse fixe. Quand un paramètre a un motif (une clé `IDT-15968` par exemple), le formulaire l'affiche et refuse une valeur qui ne le respecte pas. Une fois le lancement accepté, le dashboard ouvre le run.
+Par le dashboard. Écran Actions : choisir l'action dans le panneau de commandes ouvre son Ordre de mission. On y remplit les paramètres, on lit le pré-vol, puis « Lancer » (ou `Ctrl+Entrée` depuis un champ). Un paramètre `string` donne une ligne, `text` une zone de cinq lignes, `path` une ligne à chasse fixe ; chaque champ dit s'il est obligatoire ou facultatif. Quand un paramètre a un motif (une clé `IDT-15968` par exemple), l'Ordre de mission l'affiche et refuse une valeur qui ne le respecte pas. Une fois le lancement accepté, le dashboard ouvre le run.
+
+Le **pré-vol** est une liste de quatre vérifications, relue à chaque frappe : paramètres obligatoires remplis, format respecté, doublon (un run de l'action déjà en cours ou en file, un passage planifié dans moins de 2 h, ou, pour une action sans paramètre, un run de moins de 2 h), créneau libre (« Agents au travail : 1 sur 3 »). Il informe sans bloquer : tant qu'un point n'est pas vert, le bouton s'appelle « Lancer » avec la mention « pré-vol : N points à reprendre » ; quand tout est vert, il devient « Prêt : lancer » (« pré-vol vert »). C'est le serveur qui refuse un doublon ou une valeur invalide, quel que soit le pré-vol.
 
 Par la palette. `Ctrl+K`, quelques lettres (la recherche ignore accents et casse, et porte sur le libellé, l'id et le fournisseur), `Entrée` pour lancer. Une action sans paramètre obligatoire part tout de suite ; sinon la palette ouvre son formulaire. `Maj+Entrée` ouvre le formulaire même quand le lancement direct est possible. Le groupe « Ouvrir un CR » liste les 20 derniers runs et cherche côté serveur dès deux caractères.
 
@@ -128,9 +200,9 @@ Les règles de lancement sont les mêmes partout :
 
 ## Suivre un run et l'arrêter
 
-Le panneau « En direct » affiche les étapes au fil de l'eau : démarrage (avec le modèle), appels d'outils (nom, résumé, « ok » ou « erreur »), texte de l'agent, « Permission refusée », fin du run. Pour un script, ce sont les lignes brutes. Le panneau garde les 2 000 dernières étapes ; « Nouvelles étapes » ramène en bas si tu as remonté la liste. Si le flux se coupe, le dashboard se reconnecte seul.
+Un run en cours se suit sur l'écran Run (voir « Le tour des écrans ») : la barre de mission, quatre instruments et l'Enregistreur. L'Enregistreur affiche les étapes au fil de l'eau : démarrage (avec le modèle), appels d'outils (nom, résumé, « ok » ou « erreur »), texte de l'agent, « Permission refusée », fin du run. Il garde les 2 000 dernières étapes. Depuis l'accueil, le panneau « En mission » donne la dernière action du run et les boutons « Suivre le run » et « Arrêter ».
 
-Pour arrêter un run : « Arrêter » puis « Confirmer l'arrêt » dans les 4 secondes (`Échap` annule). Le worker tue l'arbre de processus du run et pose le statut ARRETE. En ligne de commande, `agenticos stop <id>` renvoie 0 (demande écrite ou déjà faite), 1 (run déjà terminé, ou venu d'une autre machine), 2 (id invalide ou introuvable).
+Pour arrêter un run : « Arrêter » puis « Confirmer l'arrêt » dans les 4 secondes (`Échap` annule), depuis le run ou l'accueil. Le worker tue l'arbre de processus du run et pose le statut ARRETE. En ligne de commande, `agenticos stop <id>` renvoie 0 (demande écrite ou déjà faite), 1 (run déjà terminé, ou venu d'une autre machine), 2 (id invalide ou introuvable).
 
 ## Relire un compte rendu
 
@@ -159,28 +231,30 @@ Pour `brief-etat`, le verdict décrit l'état du brief observé, pas la qualité
 
 ### iZy, le son et les toasts
 
-iZy est le petit galet laiton à gauche du bandeau. Sa mine dit l'état de l'outil :
+iZy est le petit robot à visière. Sur l'accueil, il est en grand dans le panneau « En mission » ; ailleurs, il est en miniature à droite de la barre haute. Il apparaît aussi sur l'écran Run (carte iZy en direct, bandeau de fin) et dans les toasts. Il a quatre états, qui se lisent à sa forme, et le nom de l'état est écrit à côté (« iZy · au travail ») :
 
-| Mine | Ce que ça veut dire |
-|---|---|
-| Neutre | Rien à signaler |
-| Concentré, avec un anneau | Des runs tournent (un arc par run) |
-| Grands yeux, losange | Un CR attend ma décision |
-| Fâché | Une panne non lue de moins de 24 h |
-| Content | La boîte est vide |
-| Gris, en pointillés | Le serveur ne répond plus |
+| État | Forme | Ce que ça veut dire |
+|---|---|---|
+| Calme | Yeux en capsules, bras le long du corps | Rien à signaler ; avec un pictogramme de statut accroché, un CR attend ma décision |
+| Au travail | Penché, bras devant lui, une tablette qui affiche le dernier outil | Un run tourne |
+| Inquiet | Yeux ronds, bras levés, goutte de sueur, antenne tordue | Une panne non lue de moins de 24 h, ou le serveur ne répond plus depuis plus de 5 s |
+| Content | Bras au-dessus de la tête, étincelles | « À relire » est vide |
 
-Il commente aussi ce qui se passe dans une bulle : un run lancé, un run fini, la boîte vidée, une coupure. Ses répliques sont dans `persona.yaml`, à la racine du projet : elles se réécrivent à la main, et le serveur les recharge sans redémarrer. Le ton est celui d'un majordome ; sur une panne ou un CR oublié, il devient un peu plus pince-sans-rire.
+Quand plusieurs cas se présentent, le premier de cette liste l'emporte : serveur coupé, panne non lue, CR à valider, « À relire » vide, run en cours. Un run qui tourne alors que « À relire » est vide laisse donc iZy content. Sur l'écran Run, l'état suit le statut du run : au travail pendant, content sur OK, inquiet sur PANNE, ECHEC ou TIMEOUT, calme sinon.
+
+Il commente aussi ce qui se passe dans une bulle : un run lancé, un run fini, « À relire » vidé, une coupure. Sur l'accueil, sa bulle est un bouton : un clic passe à la réplique suivante. Ses répliques sont dans `persona.yaml`, à la racine du projet : elles se réécrivent à la main, et le serveur les recharge sans redémarrer. Le ton est celui d'un majordome ; sur une panne ou un CR oublié, il devient un peu plus pince-sans-rire.
 
 Un clic sur iZy ouvre son menu : ses dernières répliques, le niveau des bulles (toutes, importantes, aucune), le son (actif ou non, volume, « Tester le son »). Les mêmes réglages sont dans la palette (`Ctrl+K`, puis « son » ou « bulles »). C'est le navigateur qui les garde.
 
+Le son de fin de run est **coupé par défaut** (depuis le 20 novembre 2026). Le bouton haut-parleur de la barre haute l'active ou le coupe ; son libellé dit l'état (« Son de fin de run : coupé » ou « activé »).
+
 Quand un run finit :
 
-- un toast apparaît en bas à droite, avec le statut et un lien vers le CR (`Alt+O` ouvre le dernier, `Échap` le ferme) ;
-- une sonnette discrète retentit, un seul onglet sonne même si plusieurs sont ouverts ;
+- un toast apparaît en bas à droite (sur l'accueil d'un écran large, à partir de 1680 px, il se loge dans la barre haute), avec iZy dans l'état de l'événement, le statut, la cause ou la durée, un bouton (« Ouvrir le CR », ou « Décider » pour un CR à valider) et une croix. Il reste de 4 à 12 secondes selon le statut (OK 6 s, ARRETE 4 s, panne 12 s), en pause au survol et au focus ; trois toasts au plus, le plus récent en haut. `Alt+O` ouvre le dernier, `Échap` ferme celui qui a le focus ;
+- si le son est activé, une sonnette discrète retentit, un seul onglet sonne même si plusieurs sont ouverts ;
 - le titre de l'onglet porte le nombre de CR à relire.
 
-Si le détail du run est déjà ouvert, pas de toast : le statut se tamponne sur la page. Si l'onglet était caché, un seul toast de synthèse attend au retour. Le son ne joue qu'après un premier clic dans la page (règle des navigateurs), et le menu d'iZy le dit.
+Si le détail du run est déjà ouvert, pas de toast : le tampon du statut se pose sur le bandeau de fin. Si l'onglet était caché, un seul toast de synthèse attend au retour. Le son ne joue qu'après un premier clic dans la page (règle des navigateurs), et le menu d'iZy le dit.
 
 ## Décider : les propositions d'un agent
 
@@ -213,13 +287,13 @@ Le bouton « Continuer » est grisé, avec sa raison, quand :
 - son dossier de travail a disparu ou changé, ou son action a été retirée ;
 - la session Claude n'existe plus (elle expire au bout de 30 jours).
 
-Dans tous ces cas, Rejouer reste possible. Une seule suite à la fois par run d'origine. Un run qui a une suite sort de la boîte. Le coût affiché pour une suite est le coût rapporté moins celui du parent.
+Dans tous ces cas, Rejouer reste possible. Une seule suite à la fois par run d'origine. Un run qui a une suite sort de « À relire ». Le coût affiché pour une suite est le coût rapporté moins celui du parent.
 
 Une suite ne reprend que les dossiers en plus écrits en dur dans le manifeste. Continuer un `specs-reader-dossier` repart donc sans l'accès direct au dossier choisi au lancement (le CLI l'annonce).
 
 ## Retrouver un compte rendu
 
-Dans l'historique, le champ de recherche cherche dans le libellé, l'id d'action, la cause et le corps du CR, sans accents ni casse. Les filtres action, période et statut se combinent avec le texte, et tout est dans l'URL. Depuis n'importe quel écran, la palette (`Ctrl+K`) retrouve un CR par quelques lettres.
+Dans l'historique, le champ de recherche cherche dans le libellé, l'id d'action, la cause et le corps du CR, sans accents ni casse. Les filtres (tuiles de statut, fournisseur, période, non lus, action) se combinent avec le texte, et tout est dans l'URL. Le Relevé de l'Historique montre l'activité jour par jour et mène à un jour d'un clic. Depuis n'importe quel écran, la palette (`Ctrl+K`) retrouve un CR par quelques lettres.
 
 Les routines historiques d'AgentPO apparaissent aussi, avec la puce « hérité » : AgenticOS lit leur journal `_execution.log` sur place, sans jamais le modifier. Les lignes d'étape du lanceur (`calcul …`, `extraction …`, déclarées dans `legacy_journal.steps`) ne ferment pas un run ; `INTERROMPU` et `QUOTA` y comptent comme des échecs.
 
@@ -283,7 +357,7 @@ Les autres champs :
 | `mcp` | aucun serveur | `claudeai` : connecteurs claude.ai (Notion, Datadog…) et serveurs des réglages ; chaque outil de lecture se nomme dans `allowedTools`. Demande un `claude auth login` valide fait dans un terminal hors de l'app desktop (le jeton de `setup-token` ne porte pas les connecteurs). `none` équivaut au défaut (ADR-0020) |
 | `agent` | aucun | Fiche d'agent du fournisseur (`<cwd>/.claude/agents/<nom>.md`) : elle plafonne les outils et fixe le modèle. Sans `Agent` ni `Task` dans `allowedTools`, ces deux outils sont interdits (ADR-0021) |
 | `setting_sources` | toutes | Réglages lus par claude, parmi `user`, `project`, `local` (`--setting-sources`) |
-| `url`, `schedule`, `state_of` | aucun | Pour les cartes de déclencheur de la boîte |
+| `url`, `schedule`, `state_of` | aucun | Pour les cartes de déclencheur de l'accueil |
 
 Un `pattern` est un motif que la valeur doit respecter en entier (`IDT-[0-9]+`). Un dossier d'`add_dirs` doit exister au lancement et ne peut pas être une racine de disque.
 
@@ -334,7 +408,7 @@ Le délai d'un run préparé vaut `prepare.timeout` plus `timeout` : le dashboar
 
 Avec `setting_sources: [project, local]`, ni les plugins ni les hooks ni les skills de mon profil ne sont chargés. Les skills du projet restent là.
 
-Les deux autres runners : `script` prend `command` (un `.ps1` lancé par Windows PowerShell 5.1, ou un `.exe`) et `args` ; `cloud-trigger` prend `trigger_id`, s'affiche sur la boîte et ne se lance pas.
+Les deux autres runners : `script` prend `command` (un `.ps1` lancé par Windows PowerShell 5.1, ou un `.exe`) et `args` ; `cloud-trigger` prend `trigger_id`, s'affiche sur l'accueil et ne se lance pas.
 
 Un champ inconnu donne un avertissement et est ignoré. Une action invalide est écartée seule, un YAML invalide écarte tout le manifeste.
 
@@ -445,8 +519,14 @@ Le détail est dans `docs/roadmap.md` et `docs/PRD.md` ; les décisions d'archit
 - Fournisseur : le projet qui possède des actions et leurs consignes (AgentPO en premier).
 - Manifeste : fichier YAML qui déclare des actions. Le registre est l'ensemble des manifestes lus.
 - Skill : une procédure Claude Code. Une action peut en lancer un par son nom (`skill`) ou par son fichier (`skill_file`).
-- Boîte CR : la file des runs finis et non lus.
-- iZy : le compagnon du bandeau, qui montre l'état de l'outil et commente les événements.
+- Accueil : l'écran d'arrivée (ancienne « Boîte CR »). Son annonciateur, « En mission », « À relire » (la file des runs finis et non lus), « Pannes » et « À venir » disent ce qui tourne, ce qui attend et ce qui va tourner.
+- Boîte CR : ancien nom de l'Accueil et de sa zone « À relire ».
+- Annonciateur : la rangée de cinq voyants en haut de l'Accueil.
+- Ordre de mission : la fiche d'une action, avec ses paramètres, son pré-vol et son bouton de lancement.
+- Pré-vol : les vérifications affichées avant un lancement ; elles informent, le serveur tranche.
+- Enregistreur : la frise des étapes d'un run, un trait par appel d'outil.
+- Relevé : la grille de l'Historique, une colonne par jour et une case par run.
+- iZy : le petit robot, en grand sur l'accueil et en miniature dans la barre haute, qui montre l'état de l'outil et commente les événements.
 - Proposition : une écriture qu'un agent décrit au lieu de la faire, et que j'accorde ou non.
 - Suite : run créé par « Continuer » ou par « Autoriser et continuer », dans la même session Claude.
 - Relance : run créé par « Rejouer ».

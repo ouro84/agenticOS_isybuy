@@ -1,0 +1,1 @@
+Étape : terminé. Accueil porté (annonciateur, En mission, frise, À relire, Pannes, À venir, déclencheurs, toast dans la barre ≥ 1680 px) ; typecheck vert ; vérifié à 700, 1400 et 1920 px, clair et sombre, clavier.

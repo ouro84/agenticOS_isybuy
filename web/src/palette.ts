@@ -41,7 +41,7 @@ export function shortcutHint(): { keys: string[]; label: string } {
 }
 
 // ---------- Commandes de préférences (M4, lot F) ----------
-// Le groupe « Réglages » de la palette : son et bulles d'iZy. Les libellés reflètent l'état courant des préférences ;
+// Le groupe « Réglages » de la palette : son, thème et bulles d'iZy. Les libellés reflètent l'état courant des préférences ;
 // choisir une commande change `prefs` (setSound, setBubbles), la palette se ferme ensuite comme pour toute commande.
 
 export interface PaletteCommand {
@@ -63,12 +63,52 @@ const BUBBLE_META: Record<BubbleLevel, string> = {
 };
 
 /** Les commandes de préférences pour l'état `prefs` donné (pur : testable sans navigateur). */
-export function buildCommands(prefs: Prefs, actions: { setSound: (actif: boolean) => void; setBubbles: (level: BubbleLevel) => void }): PaletteCommand[] {
+export interface ThemeState {
+  /** Thème forcé, ou null quand la page suit le système. */
+  choice: 'light' | 'dark' | null;
+  /** Thème effectif. */
+  scheme: 'light' | 'dark';
+  setTheme: (choice: 'light' | 'dark' | null) => void;
+}
+
+const SCHEME_NAME = { light: 'clair', dark: 'sombre' } as const;
+
+/** Commandes de thème : basculer vers l'autre thème, et revenir au système quand un thème est forcé. */
+function themeCommands(theme: ThemeState): PaletteCommand[] {
+  const other = theme.scheme === 'dark' ? 'light' : 'dark';
+  const list: PaletteCommand[] = [
+    {
+      id: 'cmd:theme',
+      label: `Passer au thème ${SCHEME_NAME[other]}`,
+      meta: theme.choice ? `Thème choisi : ${SCHEME_NAME[theme.scheme]}` : `Thème du système : ${SCHEME_NAME[theme.scheme]}`,
+      keywords: 'theme clair sombre nuit jour couleurs apparence reglages preferences',
+      current: false,
+      run: () => theme.setTheme(other),
+    },
+  ];
+  if (theme.choice) {
+    list.push({
+      id: 'cmd:theme:systeme',
+      label: 'Thème : suivre le système',
+      meta: 'Clair ou sombre selon Windows',
+      keywords: 'theme systeme windows automatique clair sombre reglages preferences',
+      current: false,
+      run: () => theme.setTheme(null),
+    });
+  }
+  return list;
+}
+
+export function buildCommands(
+  prefs: Prefs,
+  actions: { setSound: (actif: boolean) => void; setBubbles: (level: BubbleLevel) => void },
+  theme?: ThemeState,
+): PaletteCommand[] {
   const sound = prefs.son.actif;
   return [
     {
       id: 'cmd:son',
-      label: sound ? 'Couper le son' : 'Activer le son',
+      label: sound ? 'Couper le son de fin de run' : 'Activer le son de fin de run',
       meta: sound ? 'Le son de fin de run est actif' : 'Le son de fin de run est coupé',
       keywords: 'son sonnerie audio muet silence reglages preferences',
       current: false,
@@ -84,6 +124,7 @@ export function buildCommands(prefs: Prefs, actions: { setSound: (actif: boolean
         run: () => actions.setBubbles(level),
       }),
     ),
+    ...(theme ? themeCommands(theme) : []),
   ];
 }
 

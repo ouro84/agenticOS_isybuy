@@ -39,8 +39,8 @@ class FakeWindow implements StorageEventTarget {
 }
 
 describe('valeurs par défaut du plan', () => {
-  it('son actif, volume 0,25, bulles « toutes »', () => {
-    assert.deepEqual(DEFAULT_PREFS, { son: { actif: true, volume: 0.25 }, bulles: 'toutes' });
+  it('son coupé (décision du 20 novembre 2026), volume 0,25, bulles « toutes »', () => {
+    assert.deepEqual(DEFAULT_PREFS, { son: { actif: false, volume: 0.25 }, bulles: 'toutes' });
     assert.deepEqual(createPrefsStore({ storage: new FakeStorage(), target: null }).get(), DEFAULT_PREFS);
   });
 });
@@ -51,7 +51,7 @@ describe('lecture défensive', () => {
   });
 
   it('chaque champ invalide retombe sur son défaut sans perdre les valides', () => {
-    assert.deepEqual(parsePrefs('{"son":{"actif":"oui","volume":0.6},"bulles":"importantes"}'), { son: { actif: true, volume: 0.6 }, bulles: 'importantes' });
+    assert.deepEqual(parsePrefs('{"son":{"actif":"oui","volume":0.6},"bulles":"importantes"}'), { son: { actif: false, volume: 0.6 }, bulles: 'importantes' });
     assert.deepEqual(parsePrefs('{"son":{"actif":false,"volume":"fort"},"bulles":"bavardes"}'), { son: { actif: false, volume: 0.25 }, bulles: 'toutes' });
     assert.deepEqual(parsePrefs('{"son":5,"bulles":"aucune"}'), { son: DEFAULT_PREFS.son, bulles: 'aucune' });
     assert.deepEqual(parsePrefs('{"autre":1}'), DEFAULT_PREFS);
@@ -73,8 +73,8 @@ describe('lecture défensive', () => {
     broken.failWrites = true;
     const store = createPrefsStore({ storage: broken, target: null });
     assert.deepEqual(store.get(), DEFAULT_PREFS);
-    store.set({ son: { actif: false } });
-    assert.equal(store.get().son.actif, false, 'tenu en mémoire pour la session');
+    store.set({ son: { actif: true } });
+    assert.equal(store.get().son.actif, true, 'tenu en mémoire pour la session');
     const none = createPrefsStore({ storage: null, target: null });
     none.set({ bulles: 'aucune' });
     assert.equal(none.get().bulles, 'aucune');
@@ -96,7 +96,7 @@ describe('écriture et abonnement', () => {
     const before = store.get();
     store.set({ son: { volume: 0.5 } });
     assert.equal(calls, 1);
-    assert.deepEqual(JSON.parse(storage.data.get(PREFS_KEY)!), { son: { actif: true, volume: 0.5 }, bulles: 'toutes' });
+    assert.deepEqual(JSON.parse(storage.data.get(PREFS_KEY)!), { son: { actif: false, volume: 0.5 }, bulles: 'toutes' });
     assert.notEqual(store.get(), before);
 
     const same = store.get();
@@ -114,7 +114,7 @@ describe('écriture et abonnement', () => {
     store.set({ son: { volume: 0.123 } });
     assert.equal(store.get().son.volume, 0.1);
     store.set({ bulles: 'trop' as never, son: { actif: 'non' as never } });
-    assert.deepEqual(store.get(), { son: { actif: true, volume: 0.1 }, bulles: 'toutes' });
+    assert.deepEqual(store.get(), { son: { actif: false, volume: 0.1 }, bulles: 'toutes' });
   });
 
   it('désabonnement ; un abonné qui lève ne bloque pas les autres', () => {
@@ -145,12 +145,12 @@ describe('autre onglet', () => {
     let calls = 0;
     store.subscribe(() => (calls += 1));
 
-    storage.data.set(PREFS_KEY, '{"son":{"actif":false,"volume":0.25},"bulles":"toutes"}');
+    storage.data.set(PREFS_KEY, '{"son":{"actif":true,"volume":0.25},"bulles":"toutes"}');
     win.fire('autre-cle');
     assert.equal(calls, 0);
     win.fire(PREFS_KEY);
     assert.equal(calls, 1);
-    assert.equal(store.get().son.actif, false);
+    assert.equal(store.get().son.actif, true);
     win.fire(PREFS_KEY);
     assert.equal(calls, 1, 'rien n’a changé');
 

@@ -2,7 +2,9 @@
 //
 // C'est un réglage de ce navigateur, pas un état du système : `localStorage`, aucun fichier, aucune route
 // (les fichiers restent la vérité des runs, ADR-0003). Clé `agenticos:prefs:v1` :
-//   { "son": { "actif": true, "volume": 0.25 }, "bulles": "toutes" }
+//   { "son": { "actif": false, "volume": 0.25 }, "bulles": "toutes" }
+// Son coupé par défaut (décision d'Arnaud du 20 novembre 2026, note datée d'ADR-0016) : il s'active par la barre
+// haute ou la palette.
 // La clé `agenticos:boite:ouverture` porte l'horodatage (ms) du dernier passage dans la Boîte (lampe « nouveau
 // depuis votre dernier passage », D14) : hors des préférences, pour ne pas les réécrire à chaque visite.
 //
@@ -45,7 +47,7 @@ export const VOLUME_STEP = 0.05;
 export const BUBBLE_LEVELS: readonly BubbleLevel[] = ['toutes', 'importantes', 'aucune'];
 
 export const DEFAULT_PREFS: Prefs = Object.freeze({
-  son: Object.freeze({ actif: true, volume: 0.25 }),
+  son: Object.freeze({ actif: false, volume: 0.25 }),
   bulles: 'toutes',
 }) as Prefs;
 
