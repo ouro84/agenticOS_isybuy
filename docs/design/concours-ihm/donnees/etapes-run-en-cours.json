@@ -1,0 +1,109 @@
+[
+ {
+  "a": "2026-11-20T10:18:14.287Z",
+  "t": "outil",
+  "nom": "ToolSearch",
+  "resume": "{\"query\":\"select:mcp__claude_ai_Atlassian_MCP__getJiraIssue,mcp__claude_ai_Atlassian_Rovo__getJiraIssue,mcp__claude_ai_Atlassian_MCP__search"
+ },
+ {
+  "a": "2026-11-20T10:18:33.010Z",
+  "t": "outil",
+  "nom": "mcp__claude_ai_Atlassian_MCP__getJiraIssue",
+  "resume": "{\"cloudId\":\"698260e2-0c95-489d-b8d9-0c89f99b0b3f\",\"issueIdOrKey\":\"IDT-15968\",\"view\":\"full\",\"responseContentFormat\":\"markdown\"}"
+ },
+ {
+  "a": "2026-11-20T10:18:42.773Z",
+  "t": "outil",
+  "nom": "Bash",
+  "resume": "{\"command\":\"\\\"C:/Users/Arnaud/AppData/Local/Programs/Python/Python312/python.exe\\\" -I -c \\\"\\nimport json,sys\\nd=json.load(open(r'C:\\\\Users\\\\"
+ },
+ {
+  "a": "2026-11-20T10:18:49.976Z",
+  "t": "outil",
+  "nom": "Read",
+  "resume": "{\"file_path\":\"C:\\\\Users\\\\Arnaud\\\\.claude\\\\projects\\\\C--Users-Arnaud-OneDrive---iSYBUY-Documents-Claude-Projets-AgentPO\\\\e334fa63-5578-4776-a"
+ },
+ {
+  "a": "2026-11-20T10:19:09.826Z",
+  "t": "outil",
+  "nom": "mcp__claude_ai_Atlassian_MCP__searchJiraIssuesUsingJql",
+  "resume": "{\"cloudId\":\"698260e2-0c95-489d-b8d9-0c89f99b0b3f\",\"jql\":\"key in (IDT-15804, IDT-15967, IDT-16571)\",\"fields\":[\"summary\",\"status\",\"description"
+ },
+ {
+  "a": "2026-11-20T10:19:20.306Z",
+  "t": "texte",
+  "texte": "Ticket IDT-15968 lu (avec son epic et ses liens). J'écris le brief, puis je lance le cartographe."
+ },
+ {
+  "a": "2026-11-20T10:19:41.635Z",
+  "t": "outil",
+  "nom": "Write",
+  "resume": "{\"file_path\":\"C:\\\\Users\\\\Arnaud\\\\OneDrive - iSYBUY\\\\Documents\\\\Claude\\\\Projets\\\\AgentPO\\\\journal\\\\sorties\\\\product-refinement-council\\\\IDT-1"
+ },
+ {
+  "a": "2026-11-20T10:19:56.319Z",
+  "t": "outil",
+  "nom": "Glob",
+  "resume": "{\"pattern\":\"{scripts/refinement_cartographe.py,graphify-out/graph.json,graphify-out/GRAPH_REPORT.md}\",\"path\":\"C:\\\\dev\\\\code-testci-graphify\""
+ },
+ {
+  "a": "2026-11-20T10:19:57.030Z",
+  "t": "outil",
+  "nom": "Glob",
+  "resume": "{\"pattern\":\"{scripts/refinement_cartographe.py,graphify-out/graph.json}\",\"path\":\"C:\\\\dev\\\\code-prod-graphify\"}"
+ },
+ {
+  "a": "2026-11-20T10:20:57.728Z",
+  "t": "outil",
+  "nom": "Agent",
+  "resume": "{\"description\":\"Carte d'impact IDT-15968\",\"subagent_type\":\"general-purpose\",\"run_in_background\":false,\"prompt\":\"Tu es le cartographe de code"
+ },
+ {
+  "a": "2026-11-20T10:21:04.605Z",
+  "t": "outil",
+  "nom": "Bash",
+  "resume": "{\"command\":\"ls -la --time-style=long-iso \\\"C:/dev/code-testci-graphify/graphify-out/graph.json\\\" \\\"C:/dev/code-prod-graphify/graphify-out/gr"
+ },
+ {
+  "a": "2026-11-20T10:21:05.232Z",
+  "t": "outil",
+  "nom": "Grep",
+  "resume": "{\"pattern\":\"add_argument\",\"path\":\"C:/dev/code-prod-graphify/scripts/refinement_cartographe.py\",\"output_mode\":\"content\"}"
+ },
+ {
+  "a": "2026-11-20T10:21:30.787Z",
+  "t": "outil",
+  "nom": "Bash",
+  "resume": "{\"command\":\"ls -la --time-style=long-iso \\\"C:/dev/code-testci-graphify/graphify-out/graph.json\\\" \\\"C:/dev/code-prod-graphify/graphify-out/gr"
+ },
+ {
+  "a": "2026-11-20T10:21:30.905Z",
+  "t": "outil",
+  "nom": "Bash",
+  "resume": "{\"command\":\"git -C \\\"C:/dev/isybuy/ibatsolution\\\" branch --show-current\",\"description\":\"Show clone current branch\"}"
+ },
+ {
+  "a": "2026-11-20T10:21:30.953Z",
+  "t": "outil",
+  "nom": "Bash",
+  "resume": "{\"command\":\"git -C \\\"C:/dev/isybuy/ibatsolution\\\" log -1 --format=%cd\",\"description\":\"Show clone last commit date\"}"
+ },
+ {
+  "a": "2026-11-20T10:22:30.353Z",
+  "t": "outil",
+  "nom": "Bash",
+  "resume": "{\"command\":\"\\\"C:/Users/Arnaud/AppData/Local/Programs/Python/Python312/python.exe\\\" \\\"C:/dev/code-prod-graphify/scripts/refinement_cartograph"
+ },
+ {
+  "a": "2026-11-20T10:22:46.958Z",
+  "t": "outil",
+  "nom": "Read",
+  "resume": "{\"file_path\":\"C:/dev/isybuy/ibatsolution/.git/HEAD\"}"
+ },
+ {
+  "a": "2026-11-20T10:22:47.687Z",
+  "t": "outil",
+  "nom": "Grep",
+  "resume": "{\"pattern\":\"HomeOption\",\"path\":\"C:/dev/isybuy/ibatsolution\",\"glob\":\"*.{php,twig,js,ts,vue,yaml,yml,sql}\",\"output_mode\":\"content\"}"
+ }
+]

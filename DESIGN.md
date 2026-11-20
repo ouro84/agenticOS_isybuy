@@ -1,155 +1,192 @@
 ---
 name: AgenticOS
-description: La loge du concierge, d'où Arnaud lance, suit et relit ses agents Claude.
+description: Le QG d'iZy, un HUD de jeu vidéo d'où Arnaud lance, suit et relit ses agents Claude.
 colors:
-  # Thème clair (valeurs normatives en OKLCH, équivalents hex dans le corps)
-  bg: "oklch(96.8% 0.007 195)"
-  surface: "oklch(100% 0 0)"
-  surface-raised: "oklch(100% 0 0)"
-  surface-hover: "oklch(95.6% 0.012 195)"
-  border: "oklch(89.5% 0.012 195)"
-  border-strong: "oklch(76% 0.02 195)"
-  field-border: "oklch(60% 0.02 200)"
-  text: "oklch(22% 0.025 220)"
-  text-muted: "oklch(42% 0.022 215)"
-  text-faint: "oklch(50% 0.02 210)"
-  shell: "oklch(27% 0.04 200)"
-  on-shell: "oklch(96.5% 0.012 195)"
-  on-shell-muted: "oklch(80% 0.03 195)"
-  shell-active: "oklch(36% 0.05 200)"
-  accent: "oklch(46% 0.07 205)"
-  accent-strong: "oklch(38% 0.06 205)"
-  accent-soft: "oklch(93.5% 0.03 200)"
-  on-accent: "oklch(98.5% 0.008 195)"
-  focus: "oklch(50% 0.1 235)"
-  laiton: "oklch(76% 0.13 80)"
-  laiton-deep: "oklch(50% 0.1 75)"
-  status-ok: "oklch(42% 0.105 150)"
-  status-ok-soft: "oklch(93.5% 0.06 150)"
-  status-partiel: "oklch(46% 0.09 75)"
-  status-partiel-soft: "oklch(94% 0.07 88)"
-  status-panne: "oklch(48% 0.17 32)"
-  status-panne-soft: "oklch(93.5% 0.03 32)"
-  status-a-valider: "oklch(45% 0.2 320)"
-  status-a-valider-soft: "oklch(93.5% 0.05 320)"
-  status-inconnu: "oklch(45% 0.015 210)"
-  status-inconnu-soft: "oklch(93% 0.008 210)"
-  status-en-cours: "oklch(45% 0.11 245)"
-  status-en-cours-soft: "oklch(93.5% 0.03 245)"
-  status-echec: "oklch(46% 0.17 15)"
-  status-echec-soft: "oklch(93% 0.035 15)"
-  status-timeout: "oklch(48% 0.11 55)"
-  status-timeout-soft: "oklch(93.5% 0.04 60)"
-  status-arrete: "oklch(42% 0.03 260)"
-  status-arrete-soft: "oklch(92.5% 0.015 260)"
-  status-queue: "oklch(44% 0.045 95)"
+  # Valeurs normatives en OKLCH, relevées dans docs/design/concours-ihm/synthese/v2.html.
+  # Noms : ceux de web/src/tokens.css quand le rôle survit (voir « Portage : correspondance des jetons »).
+  # Thème clair (« QG de jour »)
+  bg: "oklch(95.2% 0.013 250)"
+  surface: "oklch(99.3% 0.004 250)"
+  surface-hover: "oklch(96.4% 0.011 250)"
+  surface-strong: "oklch(93.5% 0.016 250)"
+  border: "oklch(83% 0.024 255)"
+  border-strong: "oklch(60% 0.04 258)"
+  text: "oklch(23% 0.045 268)"
+  text-muted: "oklch(40% 0.04 265)"
+  text-faint: "oklch(47% 0.035 262)"
+  accent: "oklch(47% 0.1 195)"
+  accent-strong: "oklch(40% 0.09 198)"
+  accent-soft: "oklch(92.5% 0.045 192)"
+  on-accent: "oklch(99% 0.005 195)"
+  focus: "oklch(45% 0.12 200)"
+  screen: "oklch(23% 0.045 266)"
+  plate: "oklch(28% 0.045 266)"
+  on-plate: "oklch(96% 0.01 250)"
+  grid-line: "oklch(86% 0.02 250 / 0.55)"
+  alarm-vignette: "oklch(55% 0.2 28 / 0.28)"
+  status-ok: "oklch(43% 0.12 150)"
+  status-ok-soft: "oklch(93.5% 0.05 150)"
+  status-partiel: "oklch(47% 0.1 72)"
+  status-partiel-soft: "oklch(94.5% 0.06 88)"
+  status-panne: "oklch(49% 0.19 28)"
+  status-panne-soft: "oklch(94% 0.035 28)"
+  status-echec: "oklch(47% 0.19 12)"
+  status-echec-soft: "oklch(94% 0.035 12)"
+  status-a-valider: "oklch(47% 0.21 330)"
+  status-a-valider-soft: "oklch(94% 0.045 330)"
+  status-en-cours: "oklch(47% 0.15 255)"
+  status-en-cours-soft: "oklch(94% 0.035 255)"
+  status-timeout: "oklch(50% 0.14 50)"
+  status-timeout-soft: "oklch(94.5% 0.045 55)"
+  status-arrete: "oklch(44% 0.04 262)"
+  status-arrete-soft: "oklch(93% 0.015 262)"
+  status-inconnu: "oklch(46% 0.008 260)"
+  status-inconnu-soft: "oklch(93% 0.005 260)"
+  status-queue: "oklch(45% 0.05 95)"
   status-queue-soft: "oklch(94% 0.03 95)"
-  # Thème sombre
-  bg-dark: "oklch(17.5% 0.018 210)"
-  surface-dark: "oklch(21.5% 0.022 210)"
-  surface-raised-dark: "oklch(25% 0.025 210)"
-  surface-hover-dark: "oklch(27% 0.028 210)"
-  border-dark: "oklch(31% 0.025 210)"
-  border-strong-dark: "oklch(46% 0.03 210)"
-  field-border-dark: "oklch(56% 0.03 210)"
-  text-dark: "oklch(94.5% 0.01 195)"
-  text-muted-dark: "oklch(77% 0.02 200)"
-  text-faint-dark: "oklch(67% 0.02 205)"
-  shell-dark: "oklch(24% 0.04 195)"
-  on-shell-dark: "oklch(95% 0.012 195)"
-  on-shell-muted-dark: "oklch(78% 0.03 195)"
-  shell-active-dark: "oklch(32% 0.055 195)"
-  accent-dark: "oklch(78% 0.1 195)"
-  accent-strong-dark: "oklch(86% 0.08 195)"
-  accent-soft-dark: "oklch(30% 0.05 200)"
-  on-accent-dark: "oklch(18% 0.03 210)"
-  focus-dark: "oklch(80% 0.12 230)"
-  laiton-dark: "oklch(80% 0.13 82)"
-  laiton-deep-dark: "oklch(84% 0.11 82)"
+  # Thème sombre (« QG de nuit »)
+  bg-dark: "oklch(16.5% 0.03 268)"
+  surface-dark: "oklch(21% 0.035 266)"
+  surface-hover-dark: "oklch(24.5% 0.04 265)"
+  surface-strong-dark: "oklch(28% 0.045 264)"
+  border-dark: "oklch(35% 0.045 262)"
+  border-strong-dark: "oklch(56% 0.06 255)"
+  text-dark: "oklch(94.5% 0.014 250)"
+  text-muted-dark: "oklch(81% 0.028 252)"
+  text-faint-dark: "oklch(72% 0.034 255)"
+  accent-dark: "oklch(83% 0.12 192)"
+  accent-strong-dark: "oklch(86% 0.11 192)"
+  accent-soft-dark: "oklch(31% 0.06 200)"
+  on-accent-dark: "oklch(18% 0.035 265)"
+  focus-dark: "oklch(86% 0.12 192)"
+  screen-dark: "oklch(14% 0.035 268)"
+  plate-dark: "oklch(31% 0.05 262)"
+  on-plate-dark: "oklch(94.5% 0.014 250)"
+  grid-line-dark: "oklch(30% 0.04 262 / 0.38)"
+  alarm-vignette-dark: "oklch(60% 0.2 28 / 0.3)"
   status-ok-dark: "oklch(80% 0.15 150)"
-  status-ok-soft-dark: "oklch(29% 0.06 150)"
-  status-partiel-dark: "oklch(84% 0.13 85)"
-  status-partiel-soft-dark: "oklch(31% 0.06 85)"
-  status-panne-dark: "oklch(77% 0.13 32)"
-  status-panne-soft-dark: "oklch(30% 0.08 32)"
-  status-a-valider-dark: "oklch(80% 0.15 320)"
-  status-a-valider-soft-dark: "oklch(30% 0.08 320)"
-  status-inconnu-dark: "oklch(77% 0.015 210)"
-  status-inconnu-soft-dark: "oklch(29% 0.015 210)"
-  status-en-cours-dark: "oklch(80% 0.09 245)"
-  status-en-cours-soft-dark: "oklch(29% 0.06 245)"
-  status-echec-dark: "oklch(76% 0.13 15)"
-  status-echec-soft-dark: "oklch(30% 0.09 15)"
-  status-timeout-dark: "oklch(82% 0.12 58)"
-  status-timeout-soft-dark: "oklch(31% 0.06 58)"
-  status-arrete-dark: "oklch(77% 0.035 260)"
-  status-arrete-soft-dark: "oklch(29% 0.025 260)"
+  status-ok-soft-dark: "oklch(30% 0.06 150)"
+  status-partiel-dark: "oklch(84% 0.12 85)"
+  status-partiel-soft-dark: "oklch(31% 0.055 85)"
+  status-panne-dark: "oklch(75% 0.16 30)"
+  status-panne-soft-dark: "oklch(31% 0.075 30)"
+  status-echec-dark: "oklch(74% 0.16 12)"
+  status-echec-soft-dark: "oklch(31% 0.075 12)"
+  status-a-valider-dark: "oklch(77% 0.17 330)"
+  status-a-valider-soft-dark: "oklch(31% 0.08 330)"
+  status-en-cours-dark: "oklch(77% 0.13 250)"
+  status-en-cours-soft-dark: "oklch(31% 0.07 255)"
+  status-timeout-dark: "oklch(81% 0.13 58)"
+  status-timeout-soft-dark: "oklch(32% 0.06 55)"
+  status-arrete-dark: "oklch(78% 0.04 262)"
+  status-arrete-soft-dark: "oklch(31% 0.025 262)"
+  status-inconnu-dark: "oklch(77% 0.01 260)"
+  status-inconnu-soft-dark: "oklch(30% 0.008 260)"
   status-queue-dark: "oklch(82% 0.05 95)"
-  status-queue-soft-dark: "oklch(30% 0.035 95)"
+  status-queue-soft-dark: "oklch(31% 0.035 95)"
+  # Communs aux deux thèmes
+  izy-glow-calme: "oklch(86% 0.13 192)"
+  izy-glow-travail: "oklch(82% 0.13 250)"
+  izy-glow-inquiet: "oklch(78% 0.17 32)"
+  izy-glow-content: "oklch(86% 0.16 150)"
+  scrim: "oklch(15% 0.03 265 / 0.55)"
 typography:
   display:
-    fontFamily: "Bahnschrift, 'DIN Alternate', 'Segoe UI Variable Display', system-ui, sans-serif"
-    fontSize: "2.5rem"
-    fontWeight: 600
-    lineHeight: 1.05
-    letterSpacing: "-0.01em"
-    fontVariation: "'wdth' 87.5"
-  title-xl:
-    fontFamily: "Bahnschrift, 'DIN Alternate', 'Segoe UI Variable Display', system-ui, sans-serif"
-    fontSize: "2rem"
-    fontWeight: 600
-    lineHeight: 1.1
-    letterSpacing: "-0.005em"
-    fontVariation: "'wdth' 87.5"
+    fontFamily: "Oxanium, Bahnschrift, system-ui, sans-serif"
+    fontSize: "3.5rem"
+    fontWeight: 800
+    lineHeight: 1
+    fontFeature: "'tnum' 1"
   headline:
-    fontFamily: "Bahnschrift, 'DIN Alternate', 'Segoe UI Variable Display', system-ui, sans-serif"
-    fontSize: "1.25rem"
-    fontWeight: 600
-    lineHeight: 1.2
+    fontFamily: "Oxanium, Bahnschrift, system-ui, sans-serif"
+    fontSize: "1.75rem"
+    fontWeight: 700
+    lineHeight: 1.15
   title:
-    fontFamily: "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif"
-    fontSize: "0.9375rem"
-    fontWeight: 650
-    lineHeight: 1.35
-  body:
-    fontFamily: "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif"
-    fontSize: "0.9375rem"
-    fontWeight: 400
-    lineHeight: 1.6
-  small:
-    fontFamily: "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif"
-    fontSize: "0.8125rem"
-    fontWeight: 400
-    lineHeight: 1.45
-  label:
-    fontFamily: "Bahnschrift, 'DIN Alternate', 'Segoe UI Variable Display', system-ui, sans-serif"
-    fontSize: "0.75rem"
-    fontWeight: 600
+    fontFamily: "Oxanium, Bahnschrift, system-ui, sans-serif"
+    fontSize: "1.25rem"
+    fontWeight: 700
     lineHeight: 1.2
-    letterSpacing: "0.06em"
-  plate:
-    fontFamily: "Bahnschrift, 'DIN Alternate', 'Segoe UI Variable Display', system-ui, sans-serif"
-    fontSize: "0.8125rem"
+    letterSpacing: "0.005em"
+  title-sm:
+    fontFamily: "Oxanium, Bahnschrift, system-ui, sans-serif"
+    fontSize: "1.0625rem"
+    fontWeight: 600
+    lineHeight: 1.25
+  count:
+    fontFamily: "Oxanium, Bahnschrift, system-ui, sans-serif"
+    fontSize: "2.875rem"
+    fontWeight: 800
+    lineHeight: 0.9
+    fontFeature: "'tnum' 1"
+  value:
+    fontFamily: "Oxanium, Bahnschrift, system-ui, sans-serif"
+    fontSize: "1.75rem"
+    fontWeight: 800
+    lineHeight: 1.1
+    fontFeature: "'tnum' 1"
+  control:
+    fontFamily: "Oxanium, Bahnschrift, system-ui, sans-serif"
+    fontSize: "0.90625rem"
+    fontWeight: 700
+    lineHeight: 1
+    letterSpacing: "0.01em"
+  tab:
+    fontFamily: "Oxanium, Bahnschrift, system-ui, sans-serif"
+    fontSize: "0.9375rem"
     fontWeight: 600
     lineHeight: 1
     letterSpacing: "0.01em"
-  count:
-    fontFamily: "Bahnschrift, 'DIN Alternate', 'Segoe UI Variable Display', system-ui, sans-serif"
-    fontSize: "2.25rem"
-    fontWeight: 600
+  status:
+    fontFamily: "Oxanium, Bahnschrift, system-ui, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 700
     lineHeight: 1
+    letterSpacing: "0.07em"
+  body:
+    fontFamily: "Barlow, 'Segoe UI Variable Text', system-ui, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 500
+    lineHeight: 1.45
+    fontFeature: "'tnum' 1"
+  body-l:
+    fontFamily: "Barlow, 'Segoe UI Variable Text', system-ui, sans-serif"
+    fontSize: "1.0625rem"
+    fontWeight: 500
+    lineHeight: 1.45
+  report:
+    fontFamily: "Barlow, 'Segoe UI Variable Text', system-ui, sans-serif"
+    fontSize: "1.03125rem"
+    fontWeight: 500
+    lineHeight: 1.6
+  small:
+    fontFamily: "Barlow, 'Segoe UI Variable Text', system-ui, sans-serif"
+    fontSize: "0.84375rem"
+    fontWeight: 500
+    lineHeight: 1.4
+  timer:
+    fontFamily: "'JetBrains Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace"
+    fontSize: "4rem"
+    fontWeight: 500
+    lineHeight: 1
+    letterSpacing: "-0.02em"
     fontFeature: "'tnum' 1"
   mono:
-    fontFamily: "'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace"
+    fontFamily: "'JetBrains Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace"
     fontSize: "0.8125rem"
     fontWeight: 400
-    lineHeight: 1.5
+    lineHeight: 1.45
+  mono-strong:
+    fontFamily: "'JetBrains Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace"
+    fontSize: "0.875rem"
+    fontWeight: 500
+    lineHeight: 1.4
 rounded:
-  s: "4px"
-  control: "6px"
-  m: "8px"
-  l: "12px"
-  pill: "999px"
+  none: "0px"
+  field: "2px"
+  kbd: "3px"
+  bubble-tail: "4px"
+  bubble: "18px"
 spacing:
   "1": "4px"
   "2": "8px"
@@ -159,459 +196,683 @@ spacing:
   "6": "32px"
   "7": "48px"
   "8": "72px"
+  gap: "20px"
+  panel-y: "20px"
+  panel-x: "22px"
 components:
+  button:
+    backgroundColor: "{colors.surface-hover}"
+    textColor: "{colors.text}"
+    typography: "{typography.control}"
+    rounded: "{rounded.none}"
+    padding: "0 16px"
+    height: "40px"
+  button-hover:
+    backgroundColor: "{colors.surface-strong}"
   button-primary:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.on-accent}"
-    rounded: "{rounded.control}"
+    typography: "{typography.control}"
+    rounded: "{rounded.none}"
     padding: "0 16px"
-    height: "2.5rem"
+    height: "40px"
   button-primary-hover:
     backgroundColor: "{colors.accent-strong}"
-    textColor: "{colors.on-accent}"
-  button-soft:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.control}"
-    padding: "0 14px"
-    height: "2.5rem"
-  button-soft-hover:
-    backgroundColor: "{colors.surface-hover}"
   button-danger:
     backgroundColor: "{colors.status-panne-soft}"
     textColor: "{colors.status-panne}"
-    rounded: "{rounded.control}"
-    padding: "0 14px"
-    height: "2.5rem"
-  status-plate:
-    typography: "{typography.plate}"
-    rounded: "{rounded.s}"
-    padding: "0 8px 0 6px"
-    height: "1.375rem"
+    rounded: "{rounded.none}"
+    padding: "0 26px"
+    height: "52px"
+  button-danger-armed:
+    backgroundColor: "{colors.status-panne}"
+    textColor: "{colors.surface}"
+  button-ghost:
+    textColor: "{colors.text}"
+    rounded: "{rounded.none}"
+    padding: "0 10px"
+    height: "32px"
+  button-sm:
+    padding: "0 10px"
+    height: "32px"
+  button-big:
+    padding: "0 26px"
+    height: "52px"
+  status-pill:
+    typography: "{typography.status}"
+    rounded: "{rounded.none}"
+    padding: "0 9px 0 7px"
+    height: "24px"
+  status-pill-lg:
+    rounded: "{rounded.none}"
+    padding: "0 12px 0 9px"
+    height: "32px"
+  panel:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.none}"
+    padding: "20px 22px"
   nav-tab:
-    backgroundColor: "{colors.shell}"
-    textColor: "{colors.on-shell-muted}"
-    rounded: "{rounded.control}"
+    textColor: "{colors.text-muted}"
+    typography: "{typography.tab}"
     padding: "0 14px"
-    height: "2.25rem"
+    height: "64px"
   nav-tab-active:
-    backgroundColor: "{colors.shell-active}"
-    textColor: "{colors.on-shell}"
-  nav-count:
-    backgroundColor: "{colors.laiton}"
-    textColor: "{colors.shell}"
-    rounded: "{rounded.pill}"
-    padding: "0 6px"
-    height: "1.25rem"
-  run-list:
-    backgroundColor: "{colors.surface}"
-    rounded: "{rounded.m}"
-  run-row:
-    backgroundColor: "{colors.surface}"
     textColor: "{colors.text}"
-    padding: "10px 16px"
-    height: "3.25rem"
-  run-row-hover:
-    backgroundColor: "{colors.surface-hover}"
-  casier:
+  annunciator:
     backgroundColor: "{colors.surface}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.m}"
-    padding: "12px 16px"
+    textColor: "{colors.text-muted}"
+    rounded: "{rounded.none}"
+    padding: "14px 18px"
   input:
+    backgroundColor: "{colors.surface-hover}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.field}"
+    padding: "10px 12px"
+    height: "44px"
+  segmented:
+    backgroundColor: "{colors.surface-hover}"
+    textColor: "{colors.text-muted}"
+    padding: "3px"
+    height: "34px"
+  segmented-active:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.text}"
-    rounded: "{rounded.control}"
-    padding: "0 12px"
-    height: "2.5rem"
+  bubble:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
+    typography: "{typography.body-l}"
+    rounded: "{rounded.bubble}"
+    padding: "16px 18px"
   toast:
-    backgroundColor: "{colors.surface-raised}"
+    backgroundColor: "{colors.surface}"
     textColor: "{colors.text}"
-    rounded: "{rounded.m}"
-    padding: "12px 16px"
-    width: "22rem"
-  izy-bubble:
-    backgroundColor: "{colors.surface-raised}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.l}"
-    padding: "12px 16px"
-    width: "26rem"
+    rounded: "{rounded.none}"
+    padding: "10px"
+    width: "520px"
   palette:
-    backgroundColor: "{colors.surface-raised}"
+    backgroundColor: "{colors.surface}"
     textColor: "{colors.text}"
-    rounded: "{rounded.l}"
-    width: "41rem"
+    rounded: "{rounded.none}"
+    padding: "14px"
+    width: "640px"
+  bay-header:
+    backgroundColor: "{colors.plate}"
+    textColor: "{colors.on-plate}"
+    padding: "9px 14px"
+  slot:
+    backgroundColor: "{colors.surface-hover}"
+    textColor: "{colors.accent-strong}"
+    size: "40px"
+  history-row:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
+    padding: "9px 12px"
 ---
 
 # Design System: AgenticOS
 
-Écrit le 17 novembre 2026 par le directeur de design du jalon M4, en session autonome (Arnaud absent, aucune question posée). Ce fichier est une **direction normative écrite avant le build** (mode « seed » d'impeccable) : les lots de M4 l'appliquent, puis le lot de clôture le réécrit en mode « scan » à partir du code livré. Les choix qu'Arnaud doit confirmer sont listés dans `.paul/phases/05-donner-envie/05-plan-m4.md`, section 5.
+Écrit le 20 novembre 2026 d'après la maquette validée par Arnaud ce jour-là : `docs/design/concours-ihm/synthese/v2.html` (fichier autonome, quatre écrans `#accueil`, `#run`, `#actions`, `#historique`, deux thèmes, 700 à 1920 px). C'est une **refonte** : le monde « La loge » (17 novembre 2026) est remplacé, pas complété. Toute valeur ci-dessous a été relevée dans la maquette ; ce qu'elle ne montre pas et qu'il a fallu trancher est signalé par « (décision de portage) ». La maquette est un fichier HTML ; le système se porte dans `web/src/` (React, Vite, Motion, cmdk, Radix), jetons dans `web/src/tokens.css`.
 
 ## Overview
 
-**Creative North Star : « La loge »**
+**Creative North Star : « Le QG d'iZy »**
 
-AgenticOS est la loge d'un concierge d'hôtel. Les agents d'Arnaud sortent faire des courses ; quand ils reviennent, leur compte rendu est rangé dans un casier, une lampe s'allume sur le comptoir, et le concierge (iZy) dit en une phrase ce qui s'est passé. Arnaud passe entre deux tâches, voit d'un coup d'œil quels casiers sont pleins, prend le pli le plus urgent, signe ou renvoie.
+AgenticOS est le quartier général d'un petit robot, iZy, qui suit les agents d'Arnaud partis en mission. L'interface est un HUD de jeu vidéo assumé : panneaux à coins coupés, cases d'objet, jauges segmentées, voyants qui s'allument quand ils ont quelque chose à dire, effets joués une fois quand un événement arrive. Le jeu prête sa langue visuelle ; la structure des pages vient du cockpit (artiste A du concours) : un annonciateur de cinq voyants, des graphes du temps (frise « Aujourd'hui », enregistreur du run, carte des passages, relevé de l'historique).
 
-Le monde de la loge prête à l'interface quatre choses, et seulement celles-là (mode Operate) :
+La décision d'Arnaud (`docs/design/concours-ihm/synthese/brief-synthese.md`) : le monde de l'artiste C « Jeu vidéo » (mascotte, interactions, design global) posé sur l'agencement des pages de l'artiste A « Cockpit », plus trois emprunts de A : le seuil d'urgence de 3 jours sur « À relire », le pré-vol du lancement, le relevé de l'historique. L'artiste B « Immersif » n'est pas retenu.
 
-1. **Une palette** : un bandeau d'en-tête en laque pétrole sombre, un fond porcelaine froid, du **laiton** réservé à ce qui attend Arnaud (lampe de non-lu, compteur, iZy), des couleurs de statut franches.
-2. **Une typographie** : Bahnschrift, la DIN de Windows, pour tout ce qui se lit comme une plaque (titres, compteurs, statuts, étiquettes) ; Segoe UI Variable pour ce qui se lit comme un texte.
-3. **Une densité** : un registre réglé à filets fins, pas une pile de cartes flottantes.
-4. **Un geste signature** : **le tableau des casiers**, en tête de la Boîte CR, et son corollaire, **le tampon** qui frappe le statut final d'un run quand il se termine sous les yeux d'Arnaud.
-
-La navigation, les contrôles et l'organisation des écrans restent ceux d'un outil web standard : barre d'en-tête, onglets, listes, boutons, champs. On ne déguise rien en objet d'hôtel : pas de bois, pas de clé dessinée, pas de papier à en-tête.
-
-En quoi ce cockpit ne ressemble pas à un tableau de bord générique : pas de fond lavande avec halo, pas de cartes à ombre qui se soulèvent au survol, pas de dégradé indigo-magenta en guise de logo, pas de grille de tuiles KPI. À la place, un registre dense et calme, une seule couleur précieuse (le laiton) qui veut dire « pour vous », un compagnon qui parle, et des fins de run qu'on entend et qu'on voit se poser.
+L'onglet reste ouvert toute la journée et se lit de loin, par fragments. Le système est donc calme au repos (fond uni, voyants éteints, aucun mouvement continu) et franc à l'événement (voyant allumé, iZy qui change de forme, toast, un effet bref). Le jury a vérifié la lecture à deux mètres : à l'échelle 0,25, l'annonciateur se lit sans zoom.
 
 **Key Characteristics :**
 
-- Bandeau laque pétrole plein écran, identique en clair et en sombre, avec iZy en guise de logo.
-- Fond porcelaine froid, surfaces blanches, filets de 1 px ; aucune ombre sur ce qui est posé.
-- Laiton = attention d'Arnaud requise ou célébrée. Jamais décoratif.
-- Statut = couleur **et** forme (glyphe) ; aucun statut ne se lit à la seule teinte.
-- Plaques rectangulaires (rayon 4 px) au lieu de pilules ; la pilule ne sert qu'aux compteurs numériques.
-- Mouvement bref, nommé, une fois par événement ; rien ne clignote.
-
-### Ce que l'on garde de l'interface actuelle (M1 à M3)
-
-- **Les noms de jetons** de `web/src/tokens.css`, tous. Les valeurs changent, les noms restent (voir la table de correspondance plus bas). L'écran des propositions de M3 (`--color-status-a-valider`, `--color-status-a-valider-soft`) suit sans réécriture.
-- **Un seul fichier de jetons**, aucune valeur en dur dans les composants.
-- **Les familles de teintes des statuts** (vert OK, ocre PARTIEL, rouge PANNE et ECHEC, magenta A_VALIDER, bleu EN_COURS, orange TIMEOUT, ardoise ARRETE, pierre pour la file) : Arnaud les a apprises pendant trois jalons. Elles sont réaccordées sur le nouveau fond, pas remplacées.
-- **Les piles de polices système**, sans aucune police distante (CSP `font-src 'self'`).
-- **Le principe de l'inbox zero joué une seule fois** (drapeau `zeroPlayed` dans `inbox.tsx`) et sa chorégraphie en trois temps.
-- **La remise à zéro des durées sous `prefers-reduced-motion`** dans les jetons.
-- **La palette Ctrl+K** comme chemin principal, sa structure et ses raccourcis.
-- **Les chiffres tabulaires** partout où un nombre se compare.
-
-### Ce que l'on remplace, et pourquoi
-
-| Actuel | Remplacé par | Raison |
-|---|---|---|
-| Fond lavande + halo radial `--color-bg-glow` | Fond porcelaine plat | Le halo violet est la signature des interfaces générées ; il ne dit rien du produit. |
-| En-tête blanc, logo carré en dégradé indigo→magenta | Bandeau laque pétrole, iZy en logo | Le shell porte la couleur du monde ; le logo devient le compagnon vivant. |
-| Lignes de run en cartes séparées, ombre, soulèvement au survol | Un seul panneau réglé, filets entre les lignes, fond teinté au survol | Densité (plus de runs visibles sans défiler), calme (rien ne bouge au survol). |
-| Pilules partout (badges, nav, chips, faits) | Plaques à 4 px, pilules réservées aux compteurs | Les pilules uniformes aplatissent la hiérarchie ; la plaque est le vocabulaire de la loge. |
-| Pastille de statut qui pulse en continu (`pulse` infini) | Glyphe de forme ; EN_COURS = arc qui tourne lentement | Le clignotement continu est interdit (PRD §4, profil TDAH). |
-| Statut lu à la couleur seule | Couleur + glyphe | Lisible pour un daltonien, et plus rapide à scanner. |
-| Faits du run en cinq cartes | Une fiche unique à colonnes et filets | Moins de bruit, même information. |
-| Titres en Segoe Display | Bahnschrift semi-condensée | Une voix propre, disponible hors ligne sur Windows 11. |
-| En-têtes de tableaux du CR sur accent | En-têtes sur surface-hover, texte normal | L'accent reste rare. |
+- Panneaux à coins coupés (haut gauche, bas droit), dont l'angle haut gauche porte la couleur de la zone.
+- Trois polices : Oxanium pour tout ce qui se lit d'un coup d'œil, Barlow pour les phrases, JetBrains Mono pour les outils, identifiants et chronos.
+- Fond uni bleu ardoise, sarcelle pour l'interaction, familles de statut conservées.
+- Statut = pictogramme + libellé + couleur, jamais la couleur seule.
+- iZy, robot à visière, quatre états lisibles à la forme ; grand sur l'accueil, toujours visible ailleurs.
+- Mouvement : une fois par événement, rien d'infini, un simple fondu sous `prefers-reduced-motion`.
+- Son de fin de run coupé par défaut.
 
 ## Colors
 
-Palette « restreinte engagée » : neutres froids teintés pétrole, un bandeau sombre qui porte le monde, un accent pétrole pour l'interaction, le laiton pour l'attention, et neuf couleurs de statut (dix avec la file). Les valeurs OKLCH sont normatives ; toutes ont été vérifiées dans le gamut sRGB, et les hex sont leurs équivalents exacts.
+Palette restreinte et froide : neutres ardoise teintés vers le bleu (teinte 250 à 268), une seule couleur d'interaction, la sarcelle (teinte 192 à 198), et neuf couleurs de statut aux familles apprises depuis M1. Les valeurs OKLCH du frontmatter sont normatives ; quelques-unes (`surface` clair, `accent`, `status-panne-soft`, `status-en-cours-dark`…) sortent légèrement du gamut sRGB et sont ramenées par le navigateur : c'est le comportement de la maquette, à garder.
 
 ### Primary
 
-- **Laque pétrole** (`--color-shell`, clair `oklch(27% 0.04 200)` #082c2e ; sombre `oklch(24% 0.04 195)` #012525) : le bandeau d'en-tête, plein écran, dans les deux thèmes. Texte dessus : `--color-on-shell` (13,5:1 en clair, 14,1:1 en sombre) et `--color-on-shell-muted` pour les onglets inactifs (8,1:1). Onglet actif : `--color-shell-active` (#164547 / #003b3b).
-- **Pétrole d'action** (`--color-accent`, clair `oklch(46% 0.07 205)` #19636b ; sombre `oklch(78% 0.1 195)` #5ecbcb) : liens, bouton primaire, sélection dans la palette, filtre actif. 6,9:1 sur surface en clair, 9,1:1 en sombre. `--color-accent-strong` au survol ; `--color-accent-soft` (#d3f0f1 / #023538) pour un fond de sélection ; `--color-on-accent` pour le texte d'un bouton plein (6,6:1 / 9,7:1).
+- **Sarcelle de commande** (`accent`) : bouton primaire, onglet actif (filet de 3 px), filtre segmenté actif (filet bas de 3 px), sélection dans la palette, prochain passage, trait « maintenant » des graphes, marque de non-lu. 6,2:1 sur `surface` en clair, 11,0:1 en sombre ; `on-accent` dessus 6,1:1 / 11,7:1.
+- **Sarcelle d'encre** (`accent-strong`) : texte et liens en sarcelle, survol du bouton primaire, numéros du compte rendu (8,4:1 / 12,1:1).
+- **Sarcelle douce** (`accent-soft`) : fond de sélection, bulle « rapport d'agent », bouton bascule actif.
 
 ### Secondary
 
-- **Laiton** (`--color-laiton`, clair `oklch(76% 0.13 80)` #dca744 ; sombre `oklch(80% 0.13 82)` #e7b551) : le corps d'iZy, le compteur de la Boîte dans le bandeau (texte laque dessus, 6,8:1), la célébration de l'inbox zero. Sur fond clair il ne passe pas 3:1 (2,2:1) : jamais seul sur une surface claire, toujours sur le bandeau ou avec un contour.
-- **Laiton profond** (`--color-laiton-deep`, clair `oklch(50% 0.1 75)` #845a0f ; sombre `oklch(84% 0.11 82)` #eec474) : la **lampe de non-lu** sur une ligne de run, un casier qui a reçu du nouveau, tout texte laiton sur surface (6,1:1 en clair, 10,6:1 en sombre).
+- **Plaque nuit** (`plate`, `on-plate`) : en-têtes de baie du panneau de commandes (un par fournisseur), et en sombre l'en-tête « Ordre de mission » (13,0:1 / 11,2:1).
+- **Écran** (`screen`) : la visière d'iZy et sa tablette. Ne sert à rien d'autre.
 
 ### Neutral
 
-| Jeton | Clair | Sombre | Usage |
-|---|---|---|---|
-| `--color-bg` | `oklch(96.8% 0.007 195)` #eff6f6 | `oklch(17.5% 0.018 210)` #071315 | Fond de page, porcelaine froide. |
-| `--color-surface` | `oklch(100% 0 0)` #ffffff | `oklch(21.5% 0.022 210)` #0d1c1f | Panneaux posés : registre des runs, fiche, CR. |
-| `--color-surface-raised` | `oklch(100% 0 0)` #ffffff | `oklch(25% 0.025 210)` #132528 | Ce qui flotte : palette, toast, bulle, menus. Se distingue par l'ombre en clair, par la valeur en sombre. |
-| `--color-surface-hover` | `oklch(95.6% 0.012 195)` #e8f3f3 | `oklch(27% 0.028 210)` #152a2e | Survol d'une ligne, en-têtes de tableau, puces de code. |
-| `--color-border` | `oklch(89.5% 0.012 195)` #d4dfdf | `oklch(31% 0.025 210)` #213437 | Filets entre lignes, contour des panneaux. |
-| `--color-border-strong` | `oklch(76% 0.02 195)` #a3b5b5 | `oklch(46% 0.03 210)` #455d61 | Séparateurs appuyés, barres de défilement. Décoratif (2,1:1). |
-| `--color-field-border` | `oklch(60% 0.02 200)` #738485 | `oklch(56% 0.03 210)` #617a7e | Contour des champs et cases (3,9:1 / 3,8:1, conforme WCAG 1.4.11). Était un alias de `border-strong` : devient une valeur propre. |
-| `--color-text` | `oklch(22% 0.025 220)` #0c1d23 | `oklch(94.5% 0.01 195)` #e6efef | Texte courant (15,7:1 / 16,2:1). |
-| `--color-text-muted` | `oklch(42% 0.022 215)` #405055 | `oklch(77% 0.02 200)` #a6b8b9 | Méta, dates, sous-titres (7,7:1 / 9,2:1). |
-| `--color-text-faint` | `oklch(50% 0.02 210)` #57676a | `oklch(67% 0.02 205)` #88999b | Étiquettes de fiche, zéros (5,4:1 / 6,4:1 sur fond). |
-| `--color-focus` | `oklch(50% 0.1 235)` #136b94 | `oklch(80% 0.12 230)` #60ccfc | Anneau de focus, 3 px (5,4:1 / 10,4:1). |
+| Jeton | Rôle |
+|---|---|
+| `bg` | Fond de page, uni. Une seule lueur sarcelle à 9 % en haut de page (`radial-gradient(ellipse 90% 40% at 50% -8%, color-mix(in srgb, accent 9%, transparent), transparent 70%)`, fixe). |
+| `surface` | Intérieur des panneaux, plaques éteintes, toast, bulle, palette. |
+| `surface-hover` | Lignes dans un panneau, boutons au repos, champs, cases d'objet, survol de plaque. |
+| `surface-strong` | Survol d'un bouton, cases éteintes des jauges, puces, code en ligne. |
+| `border` | Filet des panneaux et des lignes (1,7:1, décoratif). |
+| `border-strong` | Angle neutre d'un panneau, contour des boutons et des champs, axes des graphes (3,9:1 / 3,8:1 : conforme pour un contour de contrôle). |
+| `text` | Texte courant (16,6:1 / 15,1:1). |
+| `text-muted` | Méta, légendes, libellés de plaque (9,0:1 / 9,9:1). |
+| `text-faint` | Heures, en-têtes de colonnes, zéros (6,7:1 / 7,2:1). |
+| `focus` | Anneau de focus (6,5:1 / 12,1:1). |
+| `grid-line` | Quadrillage, **seulement** dans les graphes temporels. |
+| `alarm-vignette` | Halo rouge intérieur joué une fois à l'arrivée d'une panne. |
 
 ### Couleurs de statut (ADR-0005)
 
-Chaque statut a une couleur de premier plan (`--color-status-<x>`, texte et glyphe) et un fond (`--color-status-<x>-soft`, fond de plaque, de casier, de toast). Chaque statut a aussi **un glyphe**, dessiné en SVG 10×10 dans `StatusGlyph.tsx` : c'est la forme qui distingue deux statuts de même famille.
+Familles conservées (brief du concours) : vert OK, ocre PARTIEL, rouge PANNE et ECHEC, magenta A_VALIDER, bleu EN_COURS, orange TIMEOUT, ardoise ARRETE, gris INCONNU. Chaque statut a une couleur de premier plan (`status-<x>`, texte, pictogramme, bord) et un fond (`status-<x>-soft`). Le pictogramme est un SVG 20×20 en trait de 2,2 ; c'est lui qui sépare deux statuts d'une même famille.
 
-| Statut | Libellé | Glyphe | Clair fg / soft | Contraste fg/soft · fg/surface | Sombre fg / soft | Contraste fg/soft · fg/surface |
-|---|---|---|---|---|---|---|
-| `OK` | OK | coche | #135c2c / #cef6d5 | 6,8 · 8,1 | #6ed889 / #11331b | 7,8 · 9,9 |
-| `PARTIEL` | Partiel | disque à moitié plein | #755010 / #ffe9b6 | 6,1 · 7,2 | #f1c45e / #3e2d04 | 8,0 · 10,6 |
-| `PANNE` | Panne | triangle plein | #a8260f / #fde3dd | 5,8 · 7,1 | #fc937f / #4e1b12 | 6,5 · 8,0 |
-| `A_VALIDER` | À valider | losange plein | #821698 / #f9dfff | 6,8 · 8,4 | #e89cf9 / #3f1e46 | 7,1 · 8,8 |
-| `INCONNU` | Inconnu | cercle vide | #4c585a / #e2e9eb | 6,0 | #aab7b9 / #232d2f | 6,8 |
-| `EN_COURS` | En cours | arc de trois quarts | #075a8e / #daecfd | 6,1 · 7,4 | #8cc4f4 / #0c2e47 | 7,6 · 9,4 |
-| `ECHEC` | Échec | croix | #a11738 / #ffdfe0 | 6,3 · 7,8 | #f88d96 / #52151f | 6,2 · 7,7 |
-| `TIMEOUT` | Délai dépassé | sablier | #8c4a11 / #fee4cf | 5,6 · 6,8 | #feb073 / #47280e | 7,5 · 9,7 |
-| `ARRETE` | Arrêté | carré plein | #444e5e / #e0e7f1 | 6,8 | #a7b5cb / #242c38 | 6,8 |
-| file (`EN_COURS` + `queued`) | En file | anneau en pointillés | #5a5235 / #f1ebd5 | 6,5 | #cec4a0 / #332e19 | 7,8 |
+| Statut | Libellé | Pictogramme | fg/soft · fg/surface (clair) | fg/soft · fg/surface (sombre) |
+|---|---|---|---|---|
+| `OK` | OK | coche dans un cercle | 6,4 · 7,5 | 7,5 · 10,1 |
+| `PARTIEL` | Partiel | cercle à moitié plein | 5,9 · 6,8 | 8,0 · 10,8 |
+| `PANNE` | Panne | triangle avec point d'exclamation | 5,7 · 6,8 | 5,6 · 7,3 |
+| `ECHEC` | Échec | octogone barré d'une croix | 6,2 · 7,4 | 5,5 · 7,2 |
+| `A_VALIDER` | À valider | losange avec point d'interrogation | 6,4 · 7,6 | 6,1 · 7,9 |
+| `EN_COURS` | En cours | cercle avec triangle de lecture plein | 5,8 · 6,8 | 6,4 · 8,6 |
+| `TIMEOUT` | Timeout | sablier | 5,3 · 6,2 | 6,9 · 9,5 |
+| `ARRETE` | Arrêté | carré dans un carré | 6,3 · 7,6 | 6,6 · 8,9 |
+| `INCONNU` | Inconnu | cercle en pointillés avec point d'interrogation | 5,8 · 7,0 | 6,6 · 8,6 |
+| file (`EN_COURS` + `queued`) | En file | cercle en pointillés avec triangle de lecture vide (décision de portage) | à mesurer | à mesurer |
 
-Valeurs OKLCH exactes dans le frontmatter (`status-*` et `status-*-dark`). EN_COURS passe de la teinte 220 à 245 pour ne plus se confondre avec l'accent pétrole. PANNE et ECHEC partagent volontairement la famille rouge (le groupe « Échecs » de la boîte les réunit) ; le triangle et la croix les distinguent.
-
-### Table de correspondance des jetons existants
-
-Tous les noms actuels de `tokens.css` restent valides. Les alias gardent leur cible ; ce tableau ne liste que les jetons dont le rôle change.
-
-| Jeton actuel | Devient | Note |
-|---|---|---|
-| `--color-bg-glow` | `transparent` | Le `background-image` du `body` est retiré. Le jeton reste défini pour ne rien casser. |
-| `--color-unread` | `var(--color-laiton-deep)` | La lampe de non-lu passe de l'accent au laiton. |
-| `--color-zero-a` / `--color-zero-b` | `var(--color-laiton)` / `var(--color-laiton-deep)` | L'inbox zero devient iZy en grand. |
-| `--color-field-border` | valeur propre (voir Neutral) | Contraste des champs. |
-| `--color-accent-glow` | `transparent` | Plus de halo coloré sous les boutons. |
-| `--shadow-accent` | `var(--shadow-1)` | Idem. |
-| `--color-live-tool` / `-soft` | inchangés (alias accent) | |
-| `--color-scrim` | clair `oklch(22% 0.03 210 / 0.38)`, sombre `oklch(8% 0.02 210 / 0.62)` | Voile de la palette, teinté pétrole. |
-| `--motion-pulse` | `1200ms` | Ne sert plus qu'à la rotation de l'arc EN_COURS. |
-
-Jetons nouveaux : `--color-shell`, `--color-on-shell`, `--color-on-shell-muted`, `--color-shell-active`, `--color-laiton`, `--color-laiton-deep`, `--font-plate`, `--radius-control`, `--text-title`, `--text-count`, `--motion-stamp`, `--shadow-overlay`, `--z-header`, `--z-toast`, `--z-bubble`, `--z-palette`, `--izy-size`, `--izy-size-hero`, `--toast-width`, `--bubble-width`, `--casier-min`.
+Les teintes bougent de quelques degrés par rapport à « La loge » (A_VALIDER 320 → 330, EN_COURS 245 → 255, PANNE 32 → 28, ECHEC 15 → 12, TIMEOUT 55 → 50, PARTIEL 75 → 72) ; les familles restent. La maquette n'a pas de run en file : `status-queue` garde la famille pierre (teinte 95) réaccordée sur les luminances du nouveau système (décision de portage).
 
 ### Named Rules
 
-**La règle du laiton.** Le laiton veut dire « ceci vous attend » ou « c'est fait, bravo ». Il n'habille rien d'autre : ni bordure décorative, ni titre, ni icône d'outil. Une ligne lue n'a plus de laiton.
+**La règle de la forme.** Aucun statut ne passe par la seule couleur. Pastille, case d'objet, case du relevé, repère de frise, voyant, toast, iZy : le pictogramme ou le libellé accompagne toujours la teinte.
 
-**La règle de la forme.** Aucun statut ne se transmet par la seule couleur. Plaque, casier, toast, ligne, iZy : le glyphe ou le libellé accompagne toujours la teinte.
+**La règle de la sarcelle.** La sarcelle veut dire « vous pouvez agir ici » ou « c'est le prochain ». Elle ne décore aucun titre, aucun fond de section.
 
-**La règle de l'aplat.** Aucun dégradé, nulle part, iZy compris. Les surfaces sont des aplats ; la profondeur vient des filets et, pour ce qui flotte seulement, d'une ombre.
+**La règle de la nuit teintée.** En sombre, aucun aplat de couleur pleine sur une grande surface : une plaque allumée, l'en-tête « Alerte pannes » ou « Ordre de mission » prennent un fond sombre teinté (16 à 22 % de la couleur mélangée à `surface`), et l'alerte passe par le bord, le chiffre et le pictogramme. L'aplat plein reste pour le clair.
 
 ## Typography
 
-**Display Font :** Bahnschrift (police variable de Windows 10 et 11, axes `wght` 300 à 700 et `wdth` 75 à 100), repli `'DIN Alternate'`, `'Segoe UI Variable Display'`, `system-ui`.
-**Body Font :** Segoe UI Variable Text, repli `'Segoe UI'`, `system-ui`.
-**Mono Font :** Cascadia Mono, repli Cascadia Code, Consolas, `ui-monospace`.
+**Display Font :** Oxanium (repli Bahnschrift, `system-ui`). Titres, chiffres, voyants, onglets, boutons, pastilles.
+**Body Font :** Barlow (repli Segoe UI Variable Text, `system-ui`). Phrases, méta, compte rendu, bulle d'iZy.
+**Mono Font :** JetBrains Mono (repli Cascadia Mono, Consolas). Noms d'outils, arguments, identifiants, heures du journal, chronos.
 
-Toutes sont installées sur le poste d'Arnaud (vérifié dans `C:\Windows\Fonts` : `bahnschrift.ttf`, `SegUIVar.ttf`, `consola.ttf`). Rien n'est téléchargé ni embarqué : la CSP `font-src 'self'` reste intacte et l'outil marche hors ligne.
+**Character :** Oxanium, carrée et chanfreinée, a la voix d'un HUD : elle porte les chiffres qu'on lit à deux mètres. Barlow, un peu condensée, tient les phrases sans prendre de place. JetBrains Mono donne aux chronos et aux outils un air d'instrument.
 
-**Character :** Bahnschrift a la voix des plaques émaillées et des numéros de chambre : nette, un peu condensée, faite pour être lue d'un coup d'œil. Segoe porte la lecture longue des CR sans se faire remarquer. Le contraste entre les deux suffit ; aucune troisième famille.
+### Polices : maquette et production
+
+- **Maquette** : Google Fonts, `family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Oxanium:wght@500;600;700;800`.
+- **Graisses réellement utilisées** (relevé de la feuille de style) : **Oxanium 500, 600, 700, 800** ; **Barlow 500, 600, 700** (la 400 est chargée mais aucun élément ne l'emploie) ; **JetBrains Mono 400, 500**.
+- **Production** : hébergées en local, la CSP `font-src 'self'` reste intacte et l'outil marche hors ligne. Fichiers `woff2` sous-ensemble latin et latin étendu (accents français), servis par le serveur local, déclarés en `@font-face` avec `font-display: swap`. Les trois familles sont sous licence SIL OFL : l'embarquement est permis, la licence est copiée à côté des fichiers. Neuf fichiers en tout ; Barlow 400 n'est pas embarquée. Les replis (Bahnschrift, Segoe UI Variable, Cascadia Mono, tous présents sous Windows 11) sont ajoutés à la pile au portage (décision de portage) : la maquette n'en avait pas.
 
 ### Hierarchy
 
-| Rôle | Jeton taille | Famille | Graisse | Taille | Interligne | Usage |
-|---|---|---|---|---|---|---|
-| Display | `--text-2xl` | Bahnschrift, `wdth` 87.5 | 600 | 2.5rem (40 px) | 1.05 | Titre de page : « Boîte CR », « Actions », « Historique ». |
-| Title XL | `--text-title` | Bahnschrift, `wdth` 87.5 | 600 | 2rem (32 px) | 1.1 | Titre d'un run dans son détail. `text-wrap: balance`. |
-| Hero zéro | `--text-zero` | Bahnschrift | 600 | 7.5rem | 1 | Le « 0 » de l'inbox zero, sous iZy. |
-| Headline | `--text-l` | Bahnschrift | 600 | 1.25rem (20 px) | 1.2 | Titres de section, h2 du CR. |
-| Count | `--text-count` | Bahnschrift, tabulaire | 600 | 2.25rem | 1 | Chiffre d'un casier. |
-| Title | `--text-m` | Segoe | 650 | 0.9375rem | 1.35 | Libellé d'un run dans une ligne, nom d'une action. Non lu : 650 ; lu : 500. |
-| Body | `--text-m` | Segoe | 400 | 0.9375rem (15 px) | 1.6 | Texte courant, CR. Mesure 72ch (`--measure`). |
-| Small | `--text-s` | Segoe | 400 | 0.8125rem (13 px) | 1.45 | Méta, dates, durées, aides de champ. |
-| Plate | `--text-s` | Bahnschrift | 600 | 0.8125rem | 1 | Libellé de statut dans une plaque, onglets du bandeau. |
-| Label | `--text-xs` | Bahnschrift, capitales | 600 | 0.75rem (12 px), +0.06em | 1.2 | Étiquettes de fiche, en-têtes de groupe, groupes de la palette. |
-| Mono | `--text-s` | Cascadia Mono | 400 | 0.8125rem | 1.5 | Identifiants d'action, noms d'outils, chemins, transcript. |
-
-Le jeton `--text-2xl` passe de 2.25rem à 2.5rem, `--text-l` de 1.125rem à 1.25rem, `--text-zero` de 6rem à 7.5rem ; `--text-title` (2rem) et `--text-count` (2.25rem) sont ajoutés. Les autres tailles gardent leur valeur. `--weight-regular` passe de 450 à 400 (Segoe Variable est déjà assez dense), `--weight-medium` reste 560, `--weight-bold` passe de 700 à 650 pour Segoe ; Bahnschrift se règle à 600.
+| Rôle | Police | Graisse | Taille | Interligne | Usage |
+|---|---|---|---|---|---|
+| Display | Oxanium | 800 | 56 px (46 ≤ 1500, 40 ≤ 820 large, 30 en rangée compacte) | 1 | Chiffre d'un voyant de l'annonciateur. |
+| Mission terminée | Oxanium | 800 | 44 px (30 ≤ 820) | 1 | « Mission terminée » en tête du run fini. |
+| Count | Oxanium | 800 | 46 px | 0,9 | Compteur d'une zone (« 14 CR non lus »). |
+| Headline (h1) | Oxanium | 700 | 28 px | 1,15 | Titre d'écran : Run, Actions, Historique (l'accueil a un h1 masqué). |
+| Titre de run | Oxanium | 700 | 26 px (h2 du run), 21 px (mission sur l'accueil) | 1,2 | Libellé du run en cours ou fini. |
+| Title (h2) | Oxanium | 700 | 20 px | 1,2 | Titre de zone : En mission, À relire, Pannes, Enregistreur, Relevé. |
+| Title-sm (h3) | Oxanium | 600 | 17 px | 1,25 | Sous-titre : Aujourd'hui, Étapes précédentes, baies. |
+| Value | Oxanium | 800 | 40 px (instruments), 28 px (bilan, tuiles de statut), 24 px (heure d'un passage) | 1 à 1,1 | Valeur d'instrument ou de bilan. |
+| Control | Oxanium | 700 | 14,5 px (13,5 en petit, 16 en grand) | 1 | Boutons, casse normale. |
+| Tab | Oxanium | 600 | 15 px (13 ≤ 820) | 1 | Onglets de la barre haute, en-tête d'instrument. |
+| Status | Oxanium | 700 | 12 px (14 en grand), capitales, +0,07em | 1 | Pastille de statut, **seul** texte en capitales. |
+| Timer | JetBrains Mono | 500 | 64 px (run), 52 px (accueil), 48 ≤ 820 | 1 | Chrono d'un run en cours. |
+| Body | Barlow | 500 | 15 px | 1,45 | Texte courant. Chiffres tabulaires sur tout le `body`. |
+| Body-l | Barlow | 500 | 17 à 18 px | 1,38 à 1,5 | Bulle d'iZy, rapport d'agent dans le journal (max 68 à 70ch). |
+| Report | Barlow | 500 | 16,5 px | 1,6 | Compte rendu, 72ch au plus. |
+| Small | Barlow | 500 à 600 | 13 à 14 px | 1,4 | Méta, légendes, causes, âges. |
+| Mono | JetBrains Mono | 400 | 13 px | 1,45 | Arguments, identifiants, heures du journal. |
+| Mono-strong | JetBrains Mono | 500 | 14 px (22 px pour la dernière action) | 1,4 | Nom d'outil. |
 
 ### Named Rules
 
-**La règle de la plaque.** Tout ce qu'on lit d'un coup d'œil (statut, compteur, étiquette, titre de page) est en Bahnschrift. Tout ce qu'on lit en phrases est en Segoe. Jamais de Bahnschrift pour un paragraphe, jamais de Segoe pour un compteur.
+**La règle des capitales.** Les capitales espacées sont réservées aux pastilles de statut. Titres, onglets, boutons, légendes, en-têtes de colonnes : casse normale. (Correction de la v1, demandée par le jury.)
 
-**La règle des chiffres.** Tout nombre qui se compare d'une ligne à l'autre (durée, coût, compteur, heure) est en chiffres tabulaires et aligné à droite.
+**La règle du coup d'œil.** Ce qui se lit de loin (chiffre, heure, titre, voyant, onglet, bouton) est en Oxanium ; ce qui se lit en phrase est en Barlow ; ce qui vient de la machine (outil, argument, chrono, identifiant) est en JetBrains Mono.
+
+**La règle des chiffres.** Chiffres tabulaires partout (`font-variant-numeric: tabular-nums` sur le `body`) ; durées et coûts alignés à droite dans les listes.
 
 ## Layout
 
-- **Conteneur** : `--layout-width` passe de 68rem à 76rem, centré ; marges latérales 24 px, 16 px sous 44rem. L'écran de travail d'Arnaud est un bureau 1920 px, souvent partagé en deux (fenêtre de 960 px) : les deux largeurs doivent être soignées.
-- **Bandeau** : pleine largeur, hauteur 56 px, contenu aligné sur le conteneur. Collant en haut (`position: sticky`) pour qu'iZy et le compteur restent visibles.
-- **Rythme vertical** : titre de page puis 24 px ; sections séparées de 40 px ; à l'intérieur d'une section, 12 px entre titre et contenu.
-- **Registre des runs** : un panneau, des lignes de 52 px (deux niveaux : libellé, méta). Colonnes : lampe 12 px · statut 8.5rem · libellé souple · date 9.5rem · durée 6.5rem · coût 4.5rem. Sous 44rem, la ligne passe sur deux rangs (statut et date en haut, libellé dessous), durée et coût masqués, comme aujourd'hui.
-- **Tableau des casiers** : grille `repeat(auto-fit, minmax(var(--casier-min), 1fr))` avec `--casier-min: 10rem`, écart 8 px. Quatre à cinq casiers sur une ligne à 1440 px, deux par ligne à 960 px.
-- **Détail d'un run** : colonne unique de 76rem ; fiche en grille `repeat(auto-fit, minmax(10rem, 1fr))` sans écart, cellules séparées par des filets ; corps du CR limité à `--measure` (72ch) à l'intérieur de son panneau.
-- **Actions** : grille de cartes `minmax(19rem, 1fr)` (inchangée), cartes plates à filet.
-- **Échelle d'espacement** : base 4 px, jetons `--space-1` à `--space-8` inchangés (4, 8, 12, 16, 24, 32, 48, 72 px).
-- **Points de rupture** : 44rem (téléphone et fenêtre très étroite), 60rem (moitié d'écran), 76rem (pleine largeur).
+### Cadre commun
+
+- **Barre haute** : collante, 64 px, fond `bg` à 88 % avec flou de 8 px, filet bas `border`. De gauche à droite : marque (logo 30 px, « AgenticOS » Oxanium 800 19 px, « OS » en `accent-strong`), onglets (Accueil, Run en direct, Actions, Historique, chacun avec pictogramme), sur les autres écrans que l'accueil trois compteurs biseautés (en mission, à relire, pannes 24 h), puis iZy en miniature, le bouton « Commandes Ctrl K », le bouton du son, le bouton du thème.
+- **Contenu** : `main` centré, 1840 px au plus, marges latérales `clamp(16px, 2.4vw, 40px)`, 24 px en haut, 40 px en bas. Écart entre panneaux : 20 px partout.
+- **Panneau** : padding 20 px × 22 px ; l'en-tête de zone (`zh`) aligne le titre à gauche et le compteur avec son unité à droite, 16 px au-dessus du contenu.
+- **Points de rupture relevés** : 1680 (toast logé dans la barre haute sur l'accueil), 1560 (libellés des compteurs de la barre masqués), 1500, 1440 (« en direct » masqué dans l'onglet), 1400, 1180, 1120 (compteurs de la barre masqués), 900 (une colonne, relevé par semaine), 820 (forme compacte). Plancher : 700 px sans défilement horizontal.
+
+### Accueil (structure de A)
+
+Ordre de lecture imposé : ce qui tourne, ce qui attend, les pannes, ce qui va tourner.
+
+1. **Annonciateur** : cinq voyants sur une rangée (écart 14 px, 10 px ≤ 1500), dans cet ordre : En mission (n/3), À relire, À valider, Pannes 24 h, Prochain passage. Sur l'accueil il remplace les compteurs de la barre haute. ≤ 1180 : trois colonnes ; ≤ 900 : deux colonnes, le premier sur toute la largeur ; ≤ 820 : de nouveau une rangée de cinq voyants compacts (pictogramme, libellé court, chiffre ; 65 px de haut mesurés).
+2. **Trois colonnes** `1.3fr / 1fr / 0.95fr` : **En mission** (iZy en grand et sa bulle, le run en cours, sa jauge, « Dernière action », puis la frise « Aujourd'hui ») | **À relire** | **Pannes** puis **À venir**. ≤ 1400 : deux colonnes `1.15fr / 1fr`, Pannes et À venir passent dessous côte à côte. ≤ 900 : une colonne.
+
+### Run (structure de A)
+
+Un sélecteur segmenté en tête : « En direct » et « Terminé, avec son CR ».
+
+- **En direct** : barre de mission sur toute la largeur (pastille EN_COURS, clé du ticket, titre, méta | chrono | bouton Arrêter ; dessous « Dernière action », puis la jauge du délai) ; rangée de quatre instruments (deux ≤ 1400) ; puis `1fr / 400px` : **Enregistreur** et étapes précédentes | colonne latérale (Fiche, carte iZy). ≤ 1180 : une colonne.
+- **Terminé** : bandeau « Mission terminée » (iZy content, tampon du statut, réplique, rejeu PANNE → OK) ; rangée de quatre cartes de bilan (deux ≤ 1180) ; puis `1fr / 400px` : **Rapport de mission** et ses trois boutons | Fiche.
+
+### Actions (structure de A)
+
+- `1.35fr / minmax(360px, 1fr)` : **Panneau de commandes** (une baie par fournisseur, une ligne par action) | **Ordre de mission** collant à 84 px du haut (fiche de l'action choisie, paramètres, pré-vol, bouton Lancer). ≤ 1180 : une colonne, l'Ordre de mission passe en premier.
+- Dessous, sur toute la largeur, **Carte des passages** : un couloir par action planifiée sur 15 jours (du 16 au 30 novembre dans la maquette), colonne gauche de 290 px pour le nom, le compte à rebours et la recharge. ≤ 900 : la colonne passe au-dessus du couloir.
+
+### Historique
+
+Recherche sur toute la largeur ; tuiles de statut (sept colonnes, quatre ≤ 1400) ; filtres segmentés Fournisseur et Période, bascule « Non lus seulement » ; **Relevé** ; ligne de compte (« 65 runs affichés » et la répartition) ; en-tête de colonnes collant à 64 px ; liste groupée par jour. Colonnes de ligne : statut 118 px · mission et cause `minmax(0, 2.4fr)` · fournisseur 150 · début 132 · durée 150 · coût 76 · lu 72. ≤ 1400 et ≤ 1180 la colonne « lu » puis d'autres se retirent ; ≤ 820 la ligne passe sur trois rangs.
+
+### Échelle d'espacement
+
+La maquette compte en pixels libres (4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28). Au portage, les jetons `--space-1` à `--space-8` de `tokens.css` restent (4 à 72 px) et trois jetons s'ajoutent pour les valeurs qui structurent la page : `--space-gap` 20 px, `--panel-pad-y` 20 px, `--panel-pad-x` 22 px (décision de portage). Les valeurs intermédiaires (6, 10, 14 px) restent des écarts internes de composant, nommés dans la feuille du composant.
 
 ## Elevation & Depth
 
-Système plat. Ce qui est posé (panneaux, lignes, fiche, cartes d'action, casiers) n'a **aucune ombre** : un filet `--color-border` de 1 px suffit. Seul ce qui flotte au-dessus du contenu a une ombre, et une seule par niveau.
+Système presque plat, à trois tons : `surface` pour le panneau, `surface-hover` pour ce qui est posé dedans, `surface-strong` pour ce qui est enfoncé ou éteint. Le bord d'un panneau n'est pas une `border` CSS mais un fond dessiné sous un `clip-path` (voir Shapes). Les ombres sont rares et diffuses, jamais dures.
 
 ### Shadow Vocabulary
 
-- **`--shadow-1`** (`0 1px 2px oklch(22% 0.03 210 / 0.08)` ; sombre `0 1px 2px oklch(4% 0.02 210 / 0.5)`) : uniquement le bouton primaire et les plaques de touche (`kbd`). Rien d'autre.
-- **`--shadow-2`** (`0 2px 6px oklch(22% 0.03 210 / 0.10), 0 12px 32px oklch(22% 0.03 210 / 0.16)` ; sombre `0 2px 6px oklch(4% 0.02 210 / 0.5), 0 12px 32px oklch(4% 0.02 210 / 0.6)`) : toasts, bulle d'iZy, menu d'iZy.
-- **`--shadow-3`** (`0 4px 10px oklch(22% 0.03 210 / 0.12), 0 24px 64px oklch(22% 0.03 210 / 0.26)` ; sombre `0 4px 10px oklch(4% 0.02 210 / 0.55), 0 28px 72px oklch(3% 0.02 210 / 0.75)`) : palette Ctrl+K, seule.
-- **`--shadow-overlay`** : alias de `--shadow-2`, pour les nouveaux composants flottants.
+- **Panneau surélevé** (`filter: drop-shadow(0 10px 18px oklch(20% 0.05 265 / 0.12))`) : seulement « En mission », la barre de mission du run, « Mission terminée » et « Ordre de mission ». Un `drop-shadow` et pas un `box-shadow`, pour suivre les coins coupés.
+- **Toast** (`filter: drop-shadow(0 14px 22px oklch(10% 0.04 265 / 0.25))`).
+- **Bulle d'iZy** (clair `0 8px 22px -12px oklch(30% 0.06 265 / 0.35)` ; sombre `0 12px 30px -14px oklch(5% 0.02 265 / 0.8)`).
+- **Palette** : pas d'ombre, un voile `scrim` flouté à 3 px.
 
-Ordre d'empilement : `--z-header: 10`, `--z-toast: 40`, `--z-bubble: 45`, `--z-palette: 50`.
+Empilement relevé : barre haute 30, vignette d'alarme 40, toasts 50, lien d'évitement 100 ; la palette est un `dialog` modal natif (couche supérieure).
 
 ### Named Rules
 
-**La règle du posé.** Une chose posée ne se soulève jamais : ni ombre au survol, ni translation. Le survol change le fond (`--color-surface-hover`) et c'est tout.
+**La règle du posé.** Rien ne se soulève au survol : le survol change le fond (`surface-hover` ou `surface-strong`) ou le bord (`border-strong`), jamais la position ni l'ombre. Seul le bouton s'enfonce de 1 px à l'appui.
 
 ## Shapes
 
-- `--radius-s` 4 px : plaques de statut, puces de filtre, `kbd`, code en ligne. Était 6 px.
-- `--radius-control` 6 px (nouveau) : boutons, champs, onglets du bandeau.
-- `--radius-m` 8 px : panneaux (registre, fiche, CR, casiers, cartes d'action), toasts. Était 12 px.
-- `--radius-l` 12 px : palette, bulle d'iZy. Était 18 px.
-- `--radius-pill` : **uniquement** les compteurs numériques (compteur de la Boîte dans le bandeau, nombre d'éléments d'un groupe).
-
-Forme récurrente : le rectangle à coins serrés, comme une plaque. Les seules formes rondes sont iZy, la lampe de non-lu (disque de 8 px) et les compteurs.
+- **Coins coupés** : la forme du monde. Un polygone coupe l'angle haut gauche et l'angle bas droit à 45°. Taille de la coupe par objet : 16 px palette ; 14 px panneau et voyant (9 px en compact) ; 12 px toast ; 10 px tuile de statut et en-tête de baie (haut gauche seulement) ; 9 px bouton ; 8 px case d'objet (`slot`) ; 7 px case du panneau de commandes ; 6 px pastille de statut, repère de frise et de couloir ; 5 px case du relevé et repère de l'enregistreur.
+- **Angle de zone** : le bord d'un panneau est un dégradé dur à 135° : les `coupe + 9 px` premiers pixels dans la couleur de la zone (`--tick` : EN_COURS pour En mission, sarcelle pour À relire, PANNE pour les pannes, TIMEOUT quand « À relire » est en retard, `border-strong` sinon), le reste en `border`.
+- **Biais** : les cases de jauge, les barres de durée et de répartition sont inclinées de -18° ; les compteurs de la barre haute et les pilules de la barre de mission de -12° (le contenu est redressé).
+- **Losange** : marque de non-lu (8 px), point « en direct » de l'onglet Run, étapes de la route « À venir » (16 px), confettis.
+- **Chevron de zone** : 14 px, à gauche de chaque titre de zone, couleur `--tick`.
+- **Arrondis** : seulement iZy, la bulle (18 px, la pointe à 4 px), le champ (2 px) et la touche `kbd` (3 px). Pas de pilule.
 
 ## Components
 
-### Bandeau (shell)
+### Annonciateur (signature, accueil)
 
-Fond `--color-shell` plein écran, 56 px, collant. De gauche à droite : iZy (32 px) et « AgenticOS » en Bahnschrift 600 1.0625rem `--color-on-shell` ; les onglets Boîte, Actions, Historique ; à droite le bouton de la palette.
+Cinq voyants à coins coupés (14 px). Au repos, un voyant est éteint : intérieur `surface`, chiffre en `text-muted`, angle dans la couleur de son rôle. Il ne s'allume que s'il a quelque chose à dire.
 
-- **Onglet** : Bahnschrift 600 0.875rem, `--color-on-shell-muted`, hauteur 36 px, rayon 6 px. Survol : texte `--color-on-shell`. Actif (`aria-current="page"`) : fond `--color-shell-active`, texte `--color-on-shell`, filet laiton de 2 px sous l'onglet.
-- **Compteur de la Boîte** : pilule `--color-laiton`, texte `--color-shell`, Bahnschrift 600 0.75rem tabulaire. Absent à zéro.
-- **Bouton de palette** : fond transparent, filet `--color-on-shell-muted` à 40 %, texte « Lancer ou chercher » et touches `Ctrl` `K` en plaques sombres.
+| Voyant | Couleur | S'allume quand | Sous-ligne |
+|---|---|---|---|
+| En mission | EN_COURS | un agent travaille | libellé du run, ou « aucun agent au travail » |
+| À relire | sarcelle | un CR attend depuis plus de 3 jours (`oubli_jours` de `persona`) | « n en attente depuis plus de 3 j » ou « aucun en retard » |
+| À valider | A_VALIDER | une proposition attend | « aucune proposition » |
+| Pannes 24 h | PANNE | une panne, un échec ou un timeout depuis 24 h | libellé de la plus récente, ou « secteur calme » |
+| Prochain passage | sarcelle | jamais (chiffre toujours en `text`) | action et délai relatif |
 
-### Plaque de statut
+- **Allumé, clair** : aplat plein de la couleur, texte et pictogramme en `surface`.
+- **Allumé, sombre** : intérieur `color-mix(in srgb, <couleur> 16%, surface)` en retrait de 2 px (le bord de 2 px reste dans la couleur), chiffre et pictogramme dans la couleur, libellés en `text`.
+- Chaque voyant est un lien, avec un `aria-label` qui dit le chiffre et le retard (« 14 CR à relire, 2 en retard »). Survol : fond `surface-hover`.
 
-Le composant `StatusBadge` devient une plaque : hauteur 22 px, rayon 4 px, fond `--color-status-<x>-soft`, glyphe 10 px puis libellé en Plate, couleur `--color-status-<x>`. Aucune animation, sauf l'arc EN_COURS (rotation, voir Mouvement). Une variante `compact` (glyphe seul, 16×16, libellé en `aria-label`) sert dans les toasts empilés et dans iZy.
+### En mission et iZy en grand (accueil)
+
+Panneau surélevé, angle EN_COURS. Colonne iZy de 250 px (iZy 236 px) | colonne de droite : bulle d'iZy, puis le run en cours : pastille EN_COURS et clé du ticket en puce mono, titre 21 px, méta (fournisseur, heure de lancement, run rejoué), chrono JetBrains 52 px et « écoulées, n étapes », jauge segmentée (une case par minute, cases passées en EN_COURS, case courante à 55 % de la couleur), légende « 4 min écoulées sur 45 · délai à 12:01 », puis « Dernière action » compacte et les boutons « Suivre le run » et Arrêter. Sans run : « Aucun agent en mission. » avec le dernier run et « Lancer une mission ».
+
+### Dernière action
+
+Bloc à fond `status-en-cours-soft` et filet 1,5 px EN_COURS : case d'objet (52 px, 40 px en compact) avec le pictogramme de la famille d'outil, puis « Dernière action · <famille> », nom de l'outil en JetBrains 22 px (17 compact), argument en mono, et l'âge à droite (« il y a 5 s », Oxanium 18 px). Quand l'agent a écrit, le bloc cite sa phrase entre guillemets. Run arrêté : fond `surface-hover`, filet `border-strong`, « Dernière action avant l'arrêt ». Une nouvelle étape joue le surlignage « frais » (1,2 s, une fois).
+
+### Frise « Aujourd'hui »
+
+Dans « En mission », sous un filet. De 09:00 à maintenant (au moins trois heures, arrondi à la demi-heure). Une case d'objet 26 px par run (fond `-soft`, pictogramme du statut), une tige de 2 px à 55 % d'opacité, une barre de durée de 8 px en biais, et un trait vertical `accent` « maintenant » avec l'heure (rabattue à gauche au-delà de 82 % de la largeur). Deux repères à moins de 4,5 % de distance s'alternent sur deux hauteurs. Graduations toutes les 30 minutes (une sur deux ≤ 820). Seuls les graphes temporels ont le quadrillage `grid-line` (pas de 25 px en hauteur). Le graphe a `role="img"` et un libellé ; chaque repère a son texte masqué (libellé, statut, heure). Titre « Aujourd'hui » et « 8 runs depuis 09:00 ».
+
+### À relire, avec seuil d'urgence
+
+Compteur « 14 CR non lus » ; une rangée de cases inclinées, une par CR (couleur du statut, 18 % d'opacité si lu) ; une ligne d'état : « 2 en attente depuis plus de 3 jours, marqués J+ ; le reste suit sans alerte » (sablier TIMEOUT) ou « Aucun CR en attente depuis plus de 3 jours. » ; la case « Propositions à valider » (bord pointillé) ; puis les groupes Échecs, Partiels, OK (4 lignes pour les échecs, 2 pour les autres, puis « n de plus »). Tri : les plus anciens d'abord. Une ligne en retard porte un filet intérieur 1,5 px TIMEOUT et « J+10 » en Oxanium 800 orange avec le sablier. Le bouton « Lu » de la ligne apparaît au survol et au focus (toujours visible sur écran tactile). Pied : « Tri par urgence, les plus anciens d'abord » et « Tout marquer lu ». Zone vide : « Tous les CR sont lus. » sur fond `status-ok-soft`.
+
+### Pannes
+
+- **Alerte** (au moins une panne, un échec ou un timeout depuis 24 h) : titre « Alerte pannes » avec le triangle, en-tête en plaque `status-panne` pleine et texte `surface` (en sombre : fond teinté à 22 % et filet bas de 2 px PANNE, chiffre et pictogramme en rouge), bande hachurée de 8 px à -45°, intérieur `status-panne-soft`. Chaque panne : pastille, libellé, cause sur une ligne (entière au survol), date, et « rejoué : OK à 11:08 » en vert quand un rejeu a réussi. Pied : « n autres sur 7 jours ».
+- **Calme** : titre « Pannes », angle et chiffre en vert, plaque « Secteur calme / Aucune panne, aucun échec, aucun timeout depuis 24 h. » sur `status-ok-soft`.
+- Une panne qui arrive joue le surlignage rouge « frais » (2,4 s, une fois).
+
+### À venir (route des passages)
+
+Route verticale : un trait de 2 px `border-strong` et une étape en losange de 16 px par passage ; le prochain en losange sarcelle plein et heure en `accent-strong`. Par passage : heure en Oxanium 800 24 px, jour et délai relatif, libellé, « dernier » + pastille, et « manqué 16/11 » en TIMEOUT quand un passage a été manqué. Si le Planificateur est illisible : une note TIMEOUT « Planificateur illisible à <heure> : dates du dernier relevé ».
+
+### Instruments du run
+
+Quatre panneaux, angle sarcelle, en-tête Oxanium 600 15 px avec pictogramme :
+
+- **Étapes** : valeur 40 px, « dont n rapports d'agent », jauge de 24 cases.
+- **Dernier signe** : chrono depuis la dernière étape, jauge de 10 cases (une par 30 s, échelle 5 min). Au-delà de 5 min : angle, valeur et cases en TIMEOUT, « aucun signe depuis plus de 5 min ».
+- **Outils appelés** : total, puis une case d'objet par famille (Jira, fichiers, recherche…) avec « ×n ».
+- **Coût** : éteint (`text-faint`), « connu à la fin du run ».
+
+### Enregistreur (signature, run)
+
+Axe horaire du run, graduation par minute, au moins 4 minutes. Un trait de 2 px `accent-strong` par appel d'outil ; une case 24 px « rapport » (bulle, fond `accent-soft`) par message de l'agent ; la dernière étape en EN_COURS, plus haute ; trait « maintenant » (ou « arrêt ») au-dessus de la piste. Dessous, « Étapes précédentes » : heure mono, case 28 px, nom d'outil et famille, argument ; les messages de l'agent en Barlow 15,5 px entre guillemets ; la dernière ligne est le démarrage. La liste est une région `aria-live="polite"`.
+
+### Fin de mission et bilan
+
+Bandeau surélevé, angle et bord dans la couleur du statut final, intérieur `surface` éclairé à gauche par un dégradé radial de la couleur `-soft`. iZy content 190×200 px, « Mission terminée », tampon (bord 3 px, Oxanium 800 26 px, pictogramme, incliné de -3°), libellé du run, « iZy » + réplique, et le rejeu « PANNE de 11:05 → OK à 11:09 ». Puis quatre cartes de bilan : verdict de l'agent, durée, coût (modèle), permissions refusées (éteinte quand il n'y en a aucune). Le compte rendu est une liste numérotée (numéro en `accent-strong`), liens coupés n'importe où, horodatages en code. Boutons : Rejouer (primaire), Continuer, Autoriser et continuer ; un bouton indisponible garde sa place avec `aria-disabled` et sa raison écrite dessous (« Autoriser et continuer est indisponible : … »).
+
+### Panneau de commandes et Ordre de mission (Actions)
+
+- **Baie** : en-tête en plaque `plate` (coupe 10 px en haut à gauche), nom du fournisseur en Oxanium 16 px, « n missions · n planifiées ». Lignes séparées par un filet : case 32 px au statut du dernier rapport (case en pointillés et « jamais lancée » sinon), nom, plaque du runner (Claude, Script, Cloud, avec pictogramme), nombre de paramètres, prochain passage ou « à la demande ». Ligne choisie : fond `accent-soft`, filet intérieur 1,5 px `accent`. Ligne active : « · en cours » en EN_COURS.
+- **Ordre de mission** : en-tête « Ordre de mission » en plaque sarcelle pleine en clair, en plaque `plate` avec filet bas sarcelle en sombre. Case 52 px du runner et titre 21 px ; fiche « Exécutant », « Dernier rapport » ; « Paramètres de mission » ; champs ; « Pré-vol » ; bouton.
+- **Pré-vol** (emprunt de A) : trois vérifications, chacune avec pictogramme et texte : paramètres valides (« 1 sur 1 valide »), créneau libre (« Agents au travail : 1 sur 3, un créneau est libre »), doublon avec un passage planifié à moins de 2 h (ligne en `status-timeout-soft`). Tant qu'une vérification n'est pas verte, le bouton est un bouton ordinaire « Lancer la mission » avec « pré-vol : n points à reprendre » ; quand tout est vert, il devient primaire « Prêt : lancer la mission » avec « pré-vol vert ».
+
+### Carte des passages (signature, Actions)
+
+Un couloir par action planifiée sur 15 jours : piste de 2 px, quadrillage par jour, aujourd'hui en `accent-strong` gras. Repères 28 px à coins coupés : dernier résultat (couleur du statut), passage manqué (sablier TIMEOUT, code au survol), prochain passage (sarcelle plein, calendrier), trait « maintenant ». Colonne gauche : nom, compte à rebours Oxanium 800 24 px suivi de l'heure du passage, minuteur de recharge (12 cases, « recharge 42 % » ; « cloud : recharge non mesurée » pour un déclenchement cloud). Légende sous la carte.
+
+### Relevé (signature, Historique)
+
+Une colonne par jour d'activité (21 dans la maquette), une case à pictogramme 22 px par run (fond `-soft`, coupe 5 px), empilée du plus ancien en bas au plus récent en haut ; total en tête de colonne, jour (et mois au changement) au pied ; aujourd'hui en sarcelle. Les cases hors filtre passent à 16 % d'opacité. ≤ 900 px : une colonne par semaine (« sem. 16 »), cases de 20 px. Un clic sur une colonne fait défiler la liste jusqu'au jour et le surligne une fois ; une colonne sans run dans le filtre est désactivée.
+
+### Tuiles de statut et filtres (Historique)
+
+Tuile à coins coupés (10 px), angle dans la couleur du statut : pictogramme 26 px, compte Oxanium 800 28 px, libellé. Pressée (`aria-pressed`) : bord dans la couleur, intérieur `-soft` en retrait de 2 px, libellé coloré. Les comptes suivent les autres filtres. Filtres segmentés : groupe `surface-hover` à filet, libellé du groupe, boutons de 34 px ; actif : fond `surface`, filet bas 3 px `accent`. « Non lus seulement » est un bouton bascule (`accent-soft`, bord `accent`). Liste : ligne `surface` à filet `border`, filet `border-strong` au survol ; fournisseur en puce ; durée avec une barre en biais proportionnelle au run le plus long ; « non lu » précédé du losange sarcelle. En-tête de jour : « Aujourd'hui », « Hier » ou la date, nombre de runs, barre de répartition par statut. Aucun résultat : phrase, conseil, « Réinitialiser les filtres ».
+
+### Pastille de statut
+
+Hauteur 24 px (32 px en grand), coupe 6 px, fond `-soft`, pictogramme 15 px (19 en grand) puis libellé Status en capitales, couleur du statut. Jamais animée.
 
 ### Boutons
 
-- **Primaire** : fond `--color-accent`, texte `--color-on-accent`, rayon 6 px, hauteur 40 px (36 px dans une ligne), padding 0 16 px, Segoe 600. Survol : `--color-accent-strong`. Pressé : translation de 1 px vers le bas, rien d'autre. Désactivé : opacité 0,45, curseur `not-allowed`.
-- **Doux** : fond `--color-surface`, filet `--color-field-border`, texte `--color-text`. Survol : `--color-surface-hover`.
-- **Discret** : texte `--color-accent`, pas de fond ni de filet ; souligné au survol.
-- **Danger (Stop, Tout refuser)** : fond `--color-status-panne-soft`, texte et filet `--color-status-panne`. La confirmation en deux temps actuelle (`--stop-confirm`) est conservée.
-- **Focus** (tous) : anneau `--focus-width` 3 px `--color-focus`, décalé de 2 px.
+Coupe 9 px. Bord 1,5 px dessiné sous le `clip-path`. Oxanium 700 14,5 px, casse normale ; 40 px de haut, 32 px en petit (`sm`), 52 px en grand (`big`), 40×40 en icône seule.
 
-### Puces de filtre (Historique)
-
-Plaques à bascule, rayon 4 px, hauteur 28 px, glyphe du statut + libellé. Inactive : fond transparent, filet `--color-field-border`, texte `--color-text-muted`. Active (`aria-pressed="true"`) : fond `--color-status-<x>-soft`, texte et filet `--color-status-<x>`. Le sélecteur de période devient un groupe segmenté à rayon 6 px, segment actif en `--color-accent` plein.
-
-### Registre des runs (Boîte, Historique, Actions récentes)
-
-Un panneau `--color-surface`, filet `--color-border`, rayon 8 px. Les lignes sont séparées par un filet, sans écart. Chaque ligne est un lien plein.
-
-- **Non lu** : lampe `--color-laiton-deep` (disque 8 px) dans la première colonne ; libellé en Title 650.
-- **Lu** : pas de lampe ; libellé en 500. Le reste identique.
-- **Survol** : fond `--color-surface-hover`. **Focus** : anneau de focus intérieur (décalage -3 px) pour ne pas déborder du panneau.
-- **Arrivée en direct** : une ligne qui apparaît parce qu'un run vient de finir glisse à sa place (geste « glisser ») et sa lampe s'allume (geste « allumer »). Elle garde sa lampe tant qu'elle n'est pas lue : c'est l'état non-lu, pas un effet temporaire.
-- **Chips héritées** (« hérité », « 1 suite ») : plaque Label, filet `--color-border-strong`, texte `--color-text-muted`.
-
-### Tableau des casiers (signature)
-
-En tête de la Boîte CR, sous le titre. Un casier par groupe de la boîte, dans l'ordre de R26 : **En cours** (s'il y en a), **À valider**, **Échecs**, **Partiels**, **OK**.
-
-- **Anatomie** : panneau `--color-surface`, rayon 8 px, filet `--color-border`, liseré supérieur de 3 px à la couleur du statut du groupe ; en haut à gauche l'étiquette du groupe (Label, avec glyphe) ; dessous le chiffre en Count ; en haut à droite la lampe laiton si le casier a reçu un CR depuis la dernière ouverture de la Boîte dans ce navigateur.
-- **Vide** : liseré `--color-border`, chiffre « 0 » en `--color-text-faint`, pas de lampe. Le casier reste en place : la loge ne se réorganise pas quand un casier se vide.
-- **Interaction** : chaque casier est un lien d'ancre vers son groupe ; clic ou Entrée fait défiler (doux, ou instantané en mouvement réduit) et place le focus sur le titre du groupe. Survol : fond `--color-surface-hover`.
-- **Chiffre qui change** : le nouveau chiffre remplace l'ancien sans décompte animé ; seul le casier concerné joue « allumer » sur sa lampe.
-- **Formulation** : la lampe dit « nouveau depuis votre dernier passage » en `title` et `aria-label`, jamais une durée d'absence.
-
-### Fiche d'un run
-
-Remplace les cinq cartes de faits. Un panneau, grille de cellules séparées par des filets verticaux et horizontaux. Étiquette en Label `--color-text-faint`, valeur en Body 500 ; identifiants en Mono. La cause (`cause`) est au-dessus de la fiche, dans un bandeau à liseré gauche de 3 px à la couleur du statut, fond `--color-status-<x>-soft`.
-
-### Titre d'un run et tampon
-
-En tête du détail : plaque de statut, puis titre en Title XL, puis l'identifiant de l'action en Mono `--color-text-faint`. Quand le run se termine pendant qu'Arnaud regarde son suivi en direct, la plaque EN_COURS est remplacée par la plaque finale avec le geste « tamponner ». C'est le seul endroit où ce geste existe.
-
-### Compte rendu (prose)
-
-Panneau `--color-surface`, rayon 8 px, padding 24 px (32 px au-delà de 60rem), texte limité à 72ch. h1 et h2 en Headline Bahnschrift ; h2 souligné d'un filet `--color-border`. Tableaux : en-tête fond `--color-surface-hover`, texte `--color-text` 650, cellules à filets, chiffres tabulaires. Citations : liseré gauche 3 px `--color-border-strong`, texte `--color-text-muted`, pas de fond. Code : fond `--color-surface-hover`, rayon 4 px. Le frontmatter du CR passe dans un `details` replié « Métadonnées » rendu comme une fiche, au lieu des pilules accent actuelles.
+- **Ordinaire** : fond `surface-hover`, bord `border-strong`. Survol : `surface-strong`.
+- **Primaire** : fond et bord `accent`, texte `on-accent`. Survol : `accent-strong`.
+- **Danger** (Arrêter) : fond `status-panne-soft`, bord et texte `status-panne`. **Armé** : premier clic → « Confirmer l'arrêt », fond plein PANNE, texte `surface`, pendant 4 s, puis retour. Deuxième clic : arrêt.
+- **Discret** : sans fond ni bord, `surface-strong` au survol.
+- **Indisponible** : `aria-disabled="true"` (jamais `disabled`, pour rester focalisable), fond `surface-hover`, bord `border`, texte `text-faint`.
+- **Chargé** : un bouton qui vient d'agir passe une fois de `accent-soft` à son fond (0,5 s).
+- Appui : translation de 1 px vers le bas (120 ms).
 
 ### Champs
 
-Hauteur 40 px, rayon 6 px, fond `--color-surface`, filet `--color-field-border`. Focus : filet `--color-accent` + anneau de focus. Erreur : filet `--color-status-panne`, message en Small `--color-status-panne` avec le glyphe triangle. Désactivé : fond `--color-surface-hover`, texte `--color-text-faint`. Libellé au-dessus en Small 600 `--color-text`.
+44 px, fond `surface-hover`, filet 1,5 px `border-strong`, rayon 2 px. Libellé au-dessus (passe en `accent-strong` quand le champ a le focus), aide en Small, erreur en Small 600 `status-panne` avec le triangle et `aria-invalid`. Focus : filet `focus` et fond `surface`. Recherche : loupe à gauche, 16 px.
 
-### Toast de fin de run
+### Barre haute
 
-En bas à droite, 16 px des bords, largeur 22rem, trois au plus empilés (le plus récent en bas, écart 8 px). Fond `--color-surface-raised`, rayon 8 px, `--shadow-2`, liseré gauche 4 px à la couleur du statut. Contenu : plaque de statut, libellé du run en Title, une ligne de méta (durée, coût, ou cause pour un échec), lien « Ouvrir le CR », bouton fermer (×, 32 px de cible). Le toast entier ouvre le run au clic. Comportement détaillé dans le plan M4.
+Voir Layout. Onglet : Oxanium 600 15 px, `text-muted`, survol `text` ; actif (`aria-current="page"`) : `text` et filet bas de 3 px `accent` aux bouts biseautés. Un losange EN_COURS sur l'onglet Run quand un run tourne. Compteurs (hors accueil) : rectangles biaisés de 36 px, chiffre Oxanium 800 19 px, pictogramme du statut ; celui des pannes prend le bord et le chiffre PANNE quand il y en a. Marque, onglets et commandes se resserrent ≤ 820 (pictogrammes des onglets et nom de marque masqués).
 
-### iZy et sa bulle
+### Toasts
 
-iZy est le logo vivant du bandeau. Forme, états et règles dans le plan M4 (section 1). Visuellement :
+Un toast par événement de fin (OK, PANNE, ARRETE…). Cadre à coins coupés (12 px), bord de 2 px dans la couleur du statut, intérieur `surface`, ombre Toast. Compact : iZy 40 px dans l'état de l'événement, pastille et titre (une ligne, ellipse), cause ou phrase sur une ligne (deux ≤ 820), bouton d'action (« Voir les pannes », « Lire le CR », « Voir le run ») et fermeture. La réplique complète d'iZy est lue par les lecteurs d'écran.
 
-- **Corps** : galet arrondi 32 px (`--izy-size`) dans le bandeau, 160 px (`--izy-size-hero`) à l'inbox zero ; aplat `--color-laiton`.
-- **Visière** : ovale aplati `--color-shell` sur le haut du corps ; les deux yeux sont des capsules `--color-on-shell`.
-- **Bulle** : sous iZy, alignée à gauche, flèche de 8 px pointant vers lui ; fond `--color-surface-raised`, filet `--color-border`, rayon 12 px, `--shadow-2`, largeur max 26rem ; texte Body ; bouton fermer en haut à droite ; lien d'action éventuel en Discret.
+- **Place** : en bas à droite (`clamp(12px, 2vw, 28px)` des bords), 520 px de large au plus. Sur l'accueil à partir de 1680 px, il se loge dans la barre haute, entre les onglets et les commandes, iZy 36 px, sans couvrir l'annonciateur ni une commande.
+- **Durée** : 7 s, en pause au survol et au focus ; `Échap` ferme ; le focus revient à `main` s'il était dans le toast. Rôle `alert` pour une panne, `status` sinon.
+- **Pile** : le plus récent en haut, écart 10 px ; trois au plus (décision de portage : la maquette n'en montre qu'un).
 
-### Fiche de planification (carte d'action, M5)
+### Bulle d'iZy
 
-Sous le titre d'une action planifiée (R24) : une fiche plate à deux cellules séparées par un filet, rayon 4 px. Étiquettes en Label `--color-text-faint` (« Prochain passage », « Dernier résultat »), valeurs en Small 560. Le dernier résultat est une plaque de statut suivie de sa date, l'ensemble en lien vers le CR. Dates relatives quand c'est proche (« demain 12 h 45 »), absolues sinon, date complète en infobulle. Un lancement raté s'ajoute dessous dans un bandeau ECHEC (fond soft, liseré gauche 3 px, croix). Le chemin de la tâche ferme la fiche en Mono `--text-xs` `--color-text-faint`.
+Bouton pleine largeur de la colonne : fond `surface`, filet 1,5 px `border-strong`, rayon 18 px avec l'angle qui pointe vers iZy à 4 px, pointe triangulaire, ombre Bulle, Barlow 500 17 px. Un clic fait passer à la réplique suivante (« Cliquer : iZy enchaîne », en `text-faint`). Les répliques viennent de `persona` (Jarvis par défaut, GLaDOS pour un CR oublié depuis plus de 3 jours) ; un événement impose sa réplique pendant 9 s, puis la bulle revient à son cycle.
 
 ### Palette Ctrl+K
 
-Fond `--color-surface-raised`, rayon 12 px, `--shadow-3`, voile `--color-scrim` sans flou (`--blur-scrim` passe à 0 : le flou coûte cher et brouille le contexte). Champ de saisie 48 px, Segoe 1.0625rem, sans filet, séparé de la liste par un filet. Groupes en Label. Élément : 44 px ; sélectionné : fond `--color-accent-soft` et liseré gauche 3 px `--color-accent`. Touches en plaques `kbd` (rayon 4 px, filet `--color-field-border`, `--shadow-1`).
+`dialog` modal natif, 640 px, à 12 vh du haut. Cadre 2 px `accent` à coins coupés (16 px), intérieur `surface`, voile `scrim` flouté à 3 px. Champ de 18 px sans filet, touche « Échap » à droite, séparé de la liste par un filet. Éléments de 15 px (padding 10 px), groupe à droite (Écran, Réglage) ; sélectionné : fond `accent-soft` et liseré gauche de 3 px `accent`. Pied : `↑` `↓` choisir, `Entrée` exécuter, `Échap` fermer, en touches `kbd` (JetBrains 500 11,5 px, filet `border-strong`, rayon 3 px). Ouverte par `Ctrl+K` ou le bouton « Commandes », focus dans le champ, focus rendu à l'ouvreur à la fermeture. Elle porte aussi « Activer le son de fin de run » et le changement de thème.
 
-### États vides et erreurs
+### Cases d'objet (`slot`)
 
-- **Vide** (aucun résultat, aucune action) : panneau plat `--color-surface` à filet plein (le pointillé actuel disparaît), titre Headline, une phrase, une action (« Effacer les filtres », « Ouvrir actions.yaml »). Pas d'illustration, sauf l'inbox zero.
-- **Inbox zero** : iZy en grand (160 px), yeux en arcs heureux, le « 0 » en Hero zéro dessous, « Tout est lu. », puis une phrase d'iZy tirée de `persona.yaml`, et le lien vers l'Historique. Joué une fois par passage à zéro (mécanisme actuel).
-- **Erreur** : panneau `--color-status-panne-soft`, liseré gauche 3 px `--color-status-panne`, glyphe triangle, titre en Title, détail en Small, et toujours une action (Réessayer, Ouvrir le fichier). Le bandeau d'erreurs du registre suit ce modèle.
-- **Problèmes côté serveur** (`ServerIssues`, M5) : sous le bandeau laque, sur tous les écrans, aligné sur le conteneur, absent sans erreur. Modèle « Erreur » de `.regerr` : titre « N problèmes côté serveur » avec le triangle, bouton doux « Relire », une phrase, puis un registre à filets (source en Bahnschrift à la place de l'emplacement, message, ancienneté). Une erreur qui porte une commande de réparation l'écrit en Mono dans une puce de code, avec un bouton « Copier ». Quatre lignes au plus, puis « et N autres ». Choisi plutôt que la mine d'iZy : visible sans clic, et cohérent avec les erreurs du registre.
-- **Hors ligne** (flux SSE coupé) : iZy passe à l'état « hors ligne » ; une ligne discrète sous le bandeau, `--color-surface-hover`, « Connexion au serveur perdue. Les données affichées peuvent dater. » Pas de modale.
+Carré à coins coupés (8 px) : 40 px dans le journal, 44 à 52 px en tête, 26 à 32 px en liste ; fond `surface-hover`, filet intérieur 1,5 px `border-strong`, pictogramme `accent-strong`. Variante statut (fond `-soft`, pictogramme coloré) ; variante rapport (fond `accent`, pictogramme `on-accent`). C'est l'unité visuelle du monde : outils, runs, passages, CR.
+
+### Jauges segmentées
+
+Cases égales séparées de 3 px, inclinées de -18°, fond `surface-strong` éteintes, couleur du rôle allumées (EN_COURS pour le délai, sarcelle pour la recharge, TIMEOUT pour un signe en retard). Hauteurs : 20 px (run), 16 px (accueil), 12 à 14 px (instruments), 8 px (recharge). Une jauge dit toujours en clair ce qu'elle compte (« une case par 30 s, échelle 5 min ») et porte `aria-hidden` : sa valeur est écrite à côté.
+
+### iZy
+
+Robot à tête arrondie (galet 120×110 dans une boîte de 200×210), oreilles, visière `screen`, antenne à boule, deux bras, propulseur et sa flamme, ombre au sol. Contour de 4 px dans `--iz-rim` (couleur de l'état), yeux et boule dans `--iz-c` (`izy-glow-*`). Corps en `surface`. Un socle radial à 30 % de la sarcelle sous lui sur l'accueil.
+
+**Quatre états, lisibles à la forme** (la couleur les double, sans jamais les porter seule) :
+
+| État | Quand | Yeux | Bras et corps | Accessoires | Couleur |
+|---|---|---|---|---|---|
+| calme | aucun run | capsules horizontales, petit sourire | le long du corps | antenne droite | sarcelle |
+| au travail | un run EN_COURS | hauts, sourcils droits | qui travaillent devant lui, corps penché de -4° | tablette qui affiche le dernier outil | EN_COURS |
+| inquiet | arrivée d'une panne | ronds cerclés, sourcils froncés, bouche ondulée | levés, corps penché de 6° | goutte de sueur, point d'exclamation, antenne tordue | PANNE |
+| content | fin OK, inbox zero | en arcs heureux, grand sourire | levés au-dessus de la tête, corps soulevé de 8 px | trois étincelles | OK |
+
+Le nom de l'état est écrit sous iZy (« iZy · au travail ») et dans l'`aria-label` de la miniature.
+
+**Tailles et place par écran** :
+
+| Écran | Place | Taille |
+|---|---|---|
+| Accueil | panneau « En mission », à gauche de sa bulle | 236 px (> 1400), 220 px (≤ 1400), 146 px (≤ 820) |
+| Run en direct | carte iZy sous la Fiche, avec une réplique | 88 px |
+| Run terminé | bandeau « Mission terminée », état content | 190×200 px (110 px ≤ 820) |
+| Actions, Historique, Run | miniature dans la barre haute avec « iZy · état » (libellé masqué ≤ 820) ; un clic ramène à l'accueil | 44 px |
+| Toasts | dans l'état de l'événement | 40 px (36 px dans la barre haute de l'accueil) |
+
+Sur l'accueil la miniature est masquée : iZy y est déjà en grand.
 
 ## Motion
 
-Le mouvement sert à dire « quelque chose a changé ici ». Cinq gestes nommés, et seulement eux.
+Le mouvement dit « quelque chose vient de changer ici », une fois. Aucune animation n'a de boucle : aucune règle `infinite` dans la maquette, et le bloc de mouvement réduit force `animation-iteration-count: 1`.
 
 | Geste | Quoi | Durée | Courbe | Où |
 |---|---|---|---|---|
-| **entrer** | opacité 0→1 et translation 8 px→0 | `--motion-base` 200 ms | `--ease-out` `cubic-bezier(0.16, 1, 0.3, 1)` | toasts, bulle, palette, contenu chargé |
-| **sortir** | opacité 1→0 | `--motion-fast` 120 ms | `--ease-out` | idem, à la fermeture |
-| **glisser** | réordonnancement de ligne qui garde son identité (Motion `layout`) | ressort `stiffness: 380, damping: 34` (≈ 360 ms) | ressort | registre des runs, bande En cours, casiers |
-| **allumer** | la lampe laiton passe de 0 à 1 d'opacité avec un anneau qui s'étend de 8 à 20 px et s'éteint, une fois | `--motion-slow` 360 ms | `--ease-out` | lampe d'une ligne ou d'un casier qui reçoit un CR |
-| **tamponner** | la plaque finale arrive à l'échelle 1,18 et -4°, puis se pose à 1 et 0° | `--motion-stamp` 280 ms | ressort `stiffness: 600, damping: 26` | titre du détail d'un run, à sa fin, une fois |
+| changement d'état | le corps d'iZy pivote ou se soulève vers sa pose | 350 ms | `cubic-bezier(.2, .8, .2, 1)` | iZy, à chaque changement d'état |
+| sursaut | iZy 0,92 → 1,04 → 1 | 500 ms | `cubic-bezier(.2, .9, .3, 1.4)` | iZy, changement d'état et panne |
+| onde | un anneau dans la couleur de l'état s'étend et s'éteint | 900 ms | ease-out | iZy, fin de run OK |
+| confettis | losanges qui partent du centre | 1,1 s | `cubic-bezier(.15, .7, .3, 1)` | iZy, inbox zero, une fois par passage à zéro |
+| parole | la bulle monte de 6 px et passe de 0,2 à 1 d'opacité | 350 ms | ease-out | nouvelle réplique imposée |
+| entrée de toast | translation de 24 px vers le haut, opacité 0 → 1 | 350 ms | `cubic-bezier(.2, .8, .2, 1)` | toast |
+| sortie de toast | translation de 24 px, opacité → 0 | 300 ms | ease-in | toast |
+| vignette | halo `alarm-vignette` intérieur 0 → 1 → 0 | 1,4 s | ease-out | arrivée d'une panne |
+| frais | fond et bord passent de la couleur de l'événement au repos | 2,4 s (panne), 1,2 s (dernière action, case d'outil, jour du relevé) | ease-out | élément qui vient d'arriver |
+| étape | nouvelle étape glisse de -10 px | 450 ms | `cubic-bezier(.2, .8, .2, 1)` | journal du run |
+| tampon | le tampon arrive à l'échelle 1,8 et se pose à 1, incliné de -3° | 450 ms | `cubic-bezier(.2, .9, .3, 1.3)` | « Mission terminée », à l'ouverture |
+| chargé | fond du bouton de `accent-soft` à son fond | 500 ms | ease-out | bouton qui vient d'agir |
+| appui | translation de 1 px | 120 ms | ease-out | bouton |
+| survol | fond ou bord | 150 ms | ease-out | lignes, boutons, tuiles |
 
-Durées des jetons : `--motion-fast` 120 ms (était 140), `--motion-base` 200 ms (240), `--motion-slow` 360 ms (420), `--motion-draw` 900 ms (1100, chorégraphie de l'inbox zero), `--motion-stamp` 280 ms (nouveau), `--motion-pulse` 1200 ms. Une seule courbe CSS, `--ease-out`.
+Jetons de portage : `--motion-fast` 120 ms, `--motion-base` 200 ms (fondu du mouvement réduit), `--motion-slow` 350 ms, `--motion-draw` 900 ms, `--motion-stamp` 450 ms, `--motion-fresh` 1200 ms, `--motion-alarm` 1400 ms, `--ease-out` `cubic-bezier(.2, .8, .2, 1)`, `--ease-pop` `cubic-bezier(.2, .9, .3, 1.3)`. Côté React, Motion sous `MotionConfig reducedMotion="user"`.
 
-**Ce qui bouge en continu, et rien d'autre** : l'arc EN_COURS tourne (un tour en `--motion-pulse`, linéaire) dans la bande En cours et dans la plaque du détail d'un run actif ; le spinner d'attente du formulaire de lancement. Aucun changement d'opacité répété, nulle part.
+**Ce qui ne bouge jamais** : le texte d'un CR, les chiffres (pas de décompte animé : un chrono avance seconde par seconde, c'est une donnée), la mise en page au survol, le fond, la barre haute, les pastilles.
 
-**Ce qui ne bouge jamais** : le texte d'un CR, les chiffres (pas de décompte animé), la mise en page au survol, le fond, le bandeau, les titres de page, les colonnes du registre. Pas de parallaxe, pas de défilement automatique sauf le suivi en direct déjà livré.
+**`prefers-reduced-motion: reduce`** : toutes les durées d'animation et de transition tombent à 0,01 ms ; confettis, onde et vignette sont supprimés ; le toast garde un fondu de 200 ms ; iZy change de pose sans transition ; le défilement vers un jour du relevé est instantané. Le jury l'a vérifié : après la panne, la fin de run, la saisie du pré-vol et l'ouverture de « Mission terminée », il ne reste qu'un fondu de 200 ms.
 
-**`prefers-reduced-motion: reduce`** : les durées tombent à 0,01 ms dans les jetons (mécanisme actuel conservé) ; côté Motion, `MotionConfig reducedMotion="user"` à la racine ; « glisser » et « tamponner » deviennent des changements instantanés ; « allumer » devient un simple fondu ; l'arc EN_COURS est statique ; iZy ne cligne plus, ne saute plus, et change d'expression sans transition. Le son n'est pas un mouvement : il suit son propre réglage.
+**Son** : une sonnette synthétisée par Web Audio (sinusoïde 1318 Hz, volume 0,25, extinction en 0,9 s), à la fin d'un run et à l'arrivée d'une panne. **Coupée par défaut** (décision du 20 novembre 2026) ; Arnaud l'active par le bouton de la barre haute (`aria-pressed`, libellé « Son de fin de run : coupé » ou « activé ») ou par la palette. Le son n'est pas un mouvement : il ne dépend pas de `prefers-reduced-motion`.
 
 ## Text and tone
 
-- **Interface** : français, phrases courtes, impersonnel ou infinitif pour les commandes (« Lancer », « Marquer lu », « Ouvrir le CR », « Effacer les filtres »). Plus de tutoiement dans les chaînes nouvelles (l'existant « Tu peux aussi le lancer… » est réécrit quand son écran passe dans un lot).
-- **iZy** : vouvoie Arnaud. Ton Jarvis (majordome compétent, flegme, ironie légère) ; veine GLaDOS sur les pannes et les CR qui attendent depuis longtemps. Ses répliques vivent dans `persona.yaml`, jamais dans le code.
-- **Vocabulaire fixe** (PRD §5) : action, runner, run, CR, statut, fournisseur, proposition, boîte CR, suite, chaîne. Pas de synonymes dans l'interface (« tâche », « job », « rapport » sont exclus).
-- **Erreurs** : ce qui s'est passé, puis ce qu'on peut faire. Jamais « Oups ».
-- **Nombres** : espaces fines insécables avant « $ », « s », « min » ; dates au format actuel de `format.ts`.
-- **Jamais** de phrase qui compte une absence, qui reproche, qui presse (« Vous n'êtes pas venu depuis… », « Ne cassez pas votre série », « Dépêchez-vous »).
+- **Interface** : français, phrases courtes ; verbes à l'infinitif pour les commandes (« Lancer la mission », « Tout marquer lu », « Réinitialiser les filtres », « Voir les pannes »).
+- **Couche de jeu** : le monde prête quelques mots de mission aux titres (« En mission », « Mission terminée », « Ordre de mission », « Secteur calme », « Panneau de commandes »). Les objets gardent leurs noms du vocabulaire fixe (PRD §5) : action, run, CR, statut, fournisseur, proposition (décision de portage : voir les écarts).
+- **Durées et âges** : en clair et datés. « 4 min écoulées sur 45 · délai à 12:01 », « il y a 5 s », « dans 1 h 28 », « J+10 » au-delà du seuil de 3 jours. Heures au format 24 h « 12:45 ».
+- **Ce que dit une jauge** : toujours son échelle en mots (« une case par 30 s, échelle 5 min », « recharge 42 % »).
+- **Indisponible** : un bouton indisponible dit pourquoi, en une phrase, sous lui.
+- **iZy** : vouvoie Arnaud. Jarvis par défaut (majordome compétent, flegme, légère ironie) ; veine GLaDOS sur les pannes et les CR oubliés. Répliques dans `persona`, jamais dans le code, jamais générées par un LLM (ADR-0008). Pas de voix.
+- **Jamais** de phrase qui compte une absence, qui reproche, qui presse ; pas de série, pas de score.
 
 ## Do's and Don'ts
 
 ### Do:
 
-- **Do** utiliser uniquement les jetons de `tokens.css` ; un besoin nouveau = un jeton nouveau, nommé dans ce fichier.
-- **Do** accompagner chaque couleur de statut de son glyphe ou de son libellé.
-- **Do** réserver le laiton à ce qui attend Arnaud ou célèbre une boîte vide.
-- **Do** garder les panneaux posés à plat : filet 1 px `--color-border`, aucun soulèvement.
-- **Do** utiliser Bahnschrift pour les plaques, titres et compteurs ; Segoe pour les phrases.
-- **Do** tester chaque écran à 1440×900 et à 960×1040 (demi-écran), en clair et en sombre, et en mouvement réduit.
-- **Do** aligner les chiffres comparables à droite en tabulaire.
-- **Do** garder un contraste de texte d'au moins 4,5:1 et de contour de contrôle d'au moins 3:1 (valeurs vérifiées ci-dessus ; toute nouvelle couleur est vérifiée de la même façon).
+- **Do** accompagner chaque couleur de statut de son pictogramme ou de son libellé.
+- **Do** couper les coins des panneaux, voyants, cases et boutons, et donner à l'angle haut gauche la couleur de la zone.
+- **Do** n'allumer un voyant de l'annonciateur que s'il a quelque chose à dire ; « À relire » ne s'allume qu'au-delà de 3 jours d'attente.
+- **Do** jouer chaque effet une fois par événement, et laisser un simple fondu de 200 ms sous `prefers-reduced-motion`.
+- **Do** garder iZy visible sur tous les écrans, et rendre ses quatre états lisibles à la forme.
+- **Do** passer en plaques sombres teintées en thème sombre (fond à 16 à 22 % de la couleur, alerte portée par le bord, le chiffre et le pictogramme).
+- **Do** réserver le quadrillage aux graphes temporels (frise, enregistreur, carte des passages).
+- **Do** dire en mots l'échelle d'une jauge et la raison d'un bouton indisponible.
+- **Do** tester chaque écran à 700 et à 1920 px, en clair et en sombre, au clavier et en mouvement réduit.
+- **Do** garder le son de fin de run coupé par défaut.
 
 ### Don't:
 
-- **Don't** remettre de halo, de dégradé ou de lueur colorée (fond, logo, bouton, iZy).
-- **Don't** faire clignoter quoi que ce soit en continu ; pas d'animation d'opacité en boucle.
-- **Don't** soulever une carte ou une ligne au survol (ni ombre, ni translation).
-- **Don't** ajouter de pilule hors compteurs numériques.
-- **Don't** charger une police, une image ou un son depuis le réseau ; pas de fichier audio : le son est synthétisé.
-- **Don't** créer de série (streak), de score, de badge de régularité, ni aucune phrase qui culpabilise une absence.
-- **Don't** donner une voix à iZy, ni lui faire générer ses répliques par un LLM (ADR-0008).
-- **Don't** costumer l'interface en hôtel : pas de bois, de clé, de cloche dessinée, de papier à lettres. La loge prête la palette, la typographie, la densité et le tableau des casiers ; rien d'autre.
-- **Don't** dupliquer une règle de composant dans deux fichiers CSS (aujourd'hui `.badge` et `.section` existent dans `styles.css` et `live.css` : le lot fondations les réunit).
-- **Don't** utiliser la couleur seule pour un statut, un filtre actif ou une erreur.
+- **Don't** mettre de capitales espacées ailleurs que dans une pastille de statut.
+- **Don't** faire tourner, clignoter ou pulser quoi que ce soit en continu, ni animer un chiffre.
+- **Don't** soulever un panneau, une ligne ou une tuile au survol (ni ombre, ni translation).
+- **Don't** poser un aplat de couleur pleine sur une grande surface en thème sombre.
+- **Don't** remettre le quadrillage sur le fond de page.
+- **Don't** arrondir un panneau ou un bouton, ni utiliser de pilule.
+- **Don't** charger une police depuis le réseau en production (CSP `font-src 'self'`).
+- **Don't** placer un toast sur une commande, un compteur ou un graphe.
+- **Don't** créer de série, de score ou de phrase qui culpabilise une absence ; les « récompenses » de fin de mission sont un bilan, pas des points.
+- **Don't** passer un statut à la seule couleur, ni un filtre actif, ni une erreur.
 
-## Jetons ajoutés pendant la construction (17 novembre 2026)
+## Portage : correspondance des jetons
 
-Posés par les lots dans leur propre feuille, faute de pouvoir toucher `tokens.css` en parallèle. À remonter dans `tokens.css` à la prochaine retouche.
+Préfixe `--` omis dans la colonne de gauche. « Garde » : le nom de `tokens.css` reste et prend la nouvelle valeur. « Alias » : le nom reste, pointé vers un nouveau jeton, à supprimer quand plus aucune feuille ne l'emploie. « Retiré » : le rôle disparaît.
 
-| Jeton | Valeur | Feuille | Usage |
-|---|---|---|---|
-| `--color-focus-on-shell` | `oklch(80% 0.12 230)` | `tokens.css` | Focus sur le bandeau laque (le focus clair n'y passe pas 3:1) |
-| `--color-shell-line` | `on-shell-muted` à 40 % | `tokens.css` | Filet du bouton de palette |
-| `--lamp-ring-scale` | `2.5` | `inbox.css` | Anneau du geste « allumer » (8 à 20 px) |
-| `--zero-perch` | `-1.75rem` | `inbox.css` | iZy posé sur le « 0 » de l'inbox zero |
-| `--proposals-bar-clearance` | `5rem` (était `14rem`) | `proposals.css` | Marge de défilement sous la rangée d'action collée des propositions |
-| `--izy-blink` | `60ms` | `izy.css` | Fermeture et réouverture des yeux |
-| `--izy-menu-width` | `23rem` | `tokens.css` | Largeur du menu d'iZy (réglages, « Ce que j'ai dit ») |
+### Couleurs
 
-Écarts assumés : le casier des échecs s'appelle « En échec », comme son groupe ; la rangée d'action des propositions reste collée en bas au-dessus de 44rem de large et 40rem de haut.
+| Jeton actuel (`tokens.css`) | Devient | Valeur ou nouveau jeton (maquette) |
+|---|---|---|
+| `color-bg` | Garde | `bg` (`--ground`) |
+| `color-bg-glow` | Garde, nouveau rôle | la lueur sarcelle à 9 % du haut de page |
+| `color-surface` | Garde | `surface` (`--panel`) |
+| `color-surface-raised` | Alias de `color-surface` | la surélévation passe par l'ombre Panneau surélevé |
+| `color-surface-hover` | Garde | `surface-hover` (`--panel-2`) |
+| `color-border` | Garde | `border` (`--edge`) |
+| `color-border-strong` | Garde | `border-strong` (`--edge-strong`) |
+| `color-field-border` | Alias de `color-border-strong` | 3,9:1, conforme pour un contour |
+| `color-text`, `-muted`, `-faint` | Garde | `text`, `text-muted`, `text-faint` (`--ink`, `--ink-2`, `--ink-3`) |
+| `color-code-bg` | Alias de `color-surface-strong` | |
+| `color-selection` | Alias de `color-accent-soft` | |
+| `color-accent` | Garde | `accent` (`--brand`) |
+| `color-accent-strong` | Garde | `accent-strong` (`--brand-ink`) |
+| `color-accent-soft` | Garde | `accent-soft` (`--brand-soft`) |
+| `color-on-accent` | Garde | `on-accent` (`--on-brand`) |
+| `color-focus` | Garde | `focus` |
+| `color-shell`, `color-on-shell`, `color-on-shell-muted`, `color-shell-active`, `color-shell-line`, `color-focus-on-shell` | Retirés | plus de bandeau laque : la barre haute est sur `bg` translucide ; alias temporaires vers `bg`, `text`, `text-muted`, `surface-hover`, `border`, `focus` |
+| `color-laiton`, `color-laiton-deep` | Retirés | le laiton n'existe plus ; alias temporaires vers `accent` et `accent-strong` |
+| `color-unread` | Alias de `color-accent` | losange de non-lu sarcelle |
+| `color-zero-a`, `color-zero-b` | Alias de `color-status-ok` et `color-accent` | l'inbox zero est iZy content et ses confettis |
+| `color-danger-bg`, `-border`, `-text` | Garde (alias PANNE) | |
+| `color-status-*` et `-soft` (OK, PARTIEL, PANNE, A_VALIDER, INCONNU, EN_COURS, ECHEC, TIMEOUT, ARRETE) | Garde | valeurs du frontmatter (`--s-*`, `--s-*-bg`) |
+| `color-status-queue`, `-soft` | Garde | réaccordé (décision de portage) |
+| `color-live-*` | Garde (alias) | `live-tool` → `accent-strong`, `live-tool-soft` → `accent-soft`, `live-narrative` → `accent-soft` |
+| `color-scrim` | Garde | `scrim`, et `blur-scrim` passe de 0 à 3 px |
+| `color-accent-glow` | Garde | `transparent` |
+| `color-kbd-bg`, `color-kbd-border` | Garde | `surface`, `border-strong` |
+| `color-stop-*` | Garde (alias PANNE) | armé : fond `status-panne`, texte `surface` |
+| — | Nouveau `color-surface-strong` | `--panel-3` |
+| — | Nouveaux `color-plate`, `color-on-plate` | en-têtes de baie, Ordre de mission en sombre |
+| — | Nouveau `color-screen` | visière d'iZy |
+| — | Nouveau `color-grid-line` | quadrillage des graphes |
+| — | Nouveau `color-alarm-vignette` | vignette de panne |
+| — | Nouveaux `color-izy-calme`, `-travail`, `-inquiet`, `-content` | `izy-glow-*` |
 
-### Corrections de la revue de design (17 novembre 2026)
+### Typographie
 
-- **Bulle d'iZy, règle de placement.** Tant que la bulle est ouverte, le nom « AgenticOS » est masqué visuellement (`.brand[data-speaking]`, toujours lu par les lecteurs d'écran, réaffiché s'il prend le focus) ; la bulle part juste à droite d'iZy. Au-dessus de 44rem, elle se loge dans le bandeau dès qu'il reste 16rem libres avant les onglets (19 à 21rem à 960 px) : texte sur trois lignes au plus, lien d'action dessous, et la bulle déborde sous la laque dans la marge haute de la page, sans rien pousser ni atteindre le titre ; au-delà de trois lignes, ellipse, la phrase entière restant en infobulle et dans « Ce que j'ai dit ». La tablette, qui pousse la page, ne sert plus que sous 44rem, ou quand le bandeau n'a pas 16rem libres (fenêtres de 44 à 58rem environ).
-- **Propositions.** Seuls le résumé (« 2 sur 3 retenues ») et les deux boutons restent collés, sur une rangée de 66 px ; la liste exacte des outils accordés, la phrase sur la portée de l'accord et la précision facultative sont dans le flux, juste après la dernière carte.
-- **Bandeau sous 44rem.** Une seule rangée collante de 56 px : iZy, onglets resserrés, loupe de la palette sans les touches ; le nom de marque est masqué visuellement.
-- **Compteurs.** `.section__count` et `.group__count` partagent la pilule des compteurs numériques.
-- **Casiers.** Le chiffre passe à gauche à toutes les largeurs sous 60rem.
-- **« Lancer ».** Une seule icône pour ce verbe, le triangle de lecture, sur les cartes comme dans le formulaire et la palette.
+| Jeton actuel | Devient |
+|---|---|
+| `font-sans` | `Barlow, 'Segoe UI Variable Text', system-ui, sans-serif` |
+| `font-display` | `Oxanium, Bahnschrift, system-ui, sans-serif` |
+| `font-plate` | Alias de `font-display` |
+| `font-mono` | `'JetBrains Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace` |
+| `display-stretch` | Retiré (Oxanium n'a pas d'axe de largeur) |
+| `text-xs` 0.75rem, `text-s` 0.8125rem, `text-m` 0.9375rem | Gardés |
+| `text-l` 1.25rem | Gardé (titre de zone) |
+| `text-xl` 1.5rem | Gardé (heure de passage, 24 px) |
+| `text-2xl` 2.5rem | 1.75rem (h1, 28 px) |
+| `text-title` 2rem | 1.625rem (titre de run, 26 px) |
+| `text-count` 2.25rem | 2.875rem (46 px) |
+| `text-brand` 1.0625rem | 1.1875rem (19 px) |
+| `text-tab` 0.875rem | 0.9375rem (15 px) |
+| `text-input-l` 1.0625rem | 1.125rem (champ de la palette, 18 px) |
+| `text-zero` 7.5rem | Retiré (plus de « 0 » géant) |
+| `leading-*` | `leading-body` 1.6 → 1.45 ; `leading-display` 1.05 → 1 ; `leading-tight` 1.15, `leading-small` 1.45 → 1.4 |
+| `weight-regular` 400 | 500 (Barlow) |
+| `weight-medium` 560 | 600 |
+| `weight-bold` 650 | 700 |
+| `weight-plate` 600 | 700 (pastilles, titres) |
+| `tracking-label` 0.06em | 0.07em, pastilles seulement |
+| `tracking-display` -0.01em | 0.005em |
+| — | Nouveaux `text-display` 3.5rem, `text-timer` 4rem, `text-value` 2.5rem, `text-report` 1.03125rem, `text-bubble` 1.0625rem, `weight-black` 800, `tracking-timer` -0.02em |
+
+### Espace, formes, dimensions
+
+| Jeton actuel | Devient |
+|---|---|
+| `space-1` à `space-8` | Gardés |
+| `space-section` 2.5rem | 1.25rem (20 px, écart entre panneaux) |
+| `gutter` | `clamp(16px, 2.4vw, 40px)` |
+| `layout-width` 76rem | 115rem (1840 px) |
+| `measure` 72ch | Gardé (compte rendu) |
+| `measure-copy` 36ch | Gardé |
+| `radius-s`, `radius-control`, `radius-m`, `radius-l` | 3 px (`kbd`), 2 px (champ), 0, 18 px (bulle) |
+| `radius-pill` | Retiré (aucune pilule) |
+| — | Nouveaux `cut-xl` 16px, `cut-l` 14px, `cut-m` 12px, `cut-s` 10px, `cut-btn` 9px, `cut-slot` 8px, `cut-xs` 6px, `cut-2xs` 5px ; `skew-gauge` -18deg, `skew-chip` -12deg |
+| `border-width` 1px | Gardé ; nouveau `border-width-control` 1.5px |
+| `focus-width` 3px, `focus-offset` 2px | 2px, 3px |
+| `rule-width` 3px | Gardé (filet d'onglet, de segment, de sélection) |
+| `rule-width-toast` 4px | 2px (bord du toast) |
+| `tab-rule` 2px | 3px |
+| `header-height` 3.5rem | 4rem |
+| `tab-height` 2.25rem | Retiré (l'onglet prend la hauteur de la barre) |
+| `plate-height` 1.375rem, `plate-compact` 1rem | 1.5rem, 2rem (pastille grande) |
+| `glyph-size` 0.625rem | 0.9375rem (15 px) |
+| `count-height` 1.25rem | Retiré (plus de pilule de compteur) |
+| `lamp-size` 0.5rem | Gardé (losange de non-lu) |
+| `chip-height` 1.75rem | 2rem |
+| `control-height` 2.5rem | Gardé ; `control-height-s` 2.25rem → 2rem ; nouveau `control-height-l` 3.25rem |
+| `icon-s` 1.125rem | Gardé ; `icon-stroke` 1.75 → 2 (2.2 pour les pictogrammes de statut) |
+| `disabled-opacity` 0.45 | Retiré (l'indisponible passe par les couleurs) |
+| `stale-opacity` 0.55 | 0.5 (CR lu) ; nouveau `off-opacity` 0.16 (case hors filtre) |
+| `row-height`, `col-lamp`, `col-status`, `col-date`, `col-duration`, `col-cost`, `col-queue` | Remplacés par les colonnes de l'Historique : `col-status` 118px, `col-provider` 150px, `col-date` 132px, `col-duration` 150px, `col-cost` 76px, `col-read` 72px |
+| `casier-min` 10rem | Retiré (plus de casiers) |
+| `zero-size`, `zero-stroke` | Retirés |
+| `toast-width` 22rem | 32.5rem (520 px) |
+| `bubble-width` 26rem | Retiré (la bulle prend sa colonne) |
+| `izy-size` 2rem | 2.75rem (miniature 44 px) |
+| `izy-size-hero` 10rem | 14.75rem (236 px) ; nouveaux `izy-size-run` 5.5rem, `izy-size-finale` 11.875rem, `izy-size-toast` 2.5rem |
+| `izy-menu-width` 23rem | Gardé (menu absent de la maquette) |
+| `palette-width` 41rem | 40rem ; `palette-top` → 12vh ; `palette-list-height` → 52vh |
+| `palette-input-height`, `palette-item-height` | Gardés |
+| `form-width`, `trigger-min`, `action-min`, `live-height`, `step-*`, `pill-dot`, `queue-ring` | Gardés tant que leurs écrans ne sont pas portés ; à revoir écran par écran |
+| `stop-confirm` 4000ms | Gardé (la maquette arme aussi 4 s) |
+
+### Ombres, empilement, mouvement
+
+| Jeton actuel | Devient |
+|---|---|
+| `shadow-1` | Retiré (aucun bouton n'a d'ombre) |
+| `shadow-2` | Ombre Toast (en `drop-shadow`) |
+| `shadow-3` | Retiré (la palette n'a qu'un voile) |
+| `shadow-overlay` | Alias de l'ombre Toast |
+| `shadow-accent` | Retiré |
+| — | Nouveaux `shadow-raised`, `shadow-bubble` |
+| `z-header` 10 | 30 |
+| `z-toast` 40 | 50 ; nouveau `z-vignette` 40 |
+| `z-bubble`, `z-palette` | Retirés (bulle dans le flux, palette en `dialog`) |
+| `motion-fast` 120ms | Gardé |
+| `motion-base` 200ms | Gardé |
+| `motion-slow` 360ms | 350ms |
+| `motion-draw` 900ms | Gardé (onde d'iZy) |
+| `motion-stamp` 280ms | 450ms |
+| `motion-pulse` 1200ms | Retiré (plus aucune rotation continue) ; remplacé par `motion-fresh` 1200ms |
+| `ease-out` | `cubic-bezier(.2, .8, .2, 1)` ; nouveau `ease-pop` `cubic-bezier(.2, .9, .3, 1.3)` |
+
+## Écarts connus de la maquette
+
+Ce que la maquette ne montre pas, ou fait mal, et que le portage doit régler.
+
+1. **Toast entre 1400 et 1680 px sur l'accueil.** Il n'est logé dans la barre haute qu'à partir de 1680 px ; en dessous il retombe en bas à droite, où il peut couvrir « À venir », Pannes ou le pied d'« À relire ». Le jury n'a vérifié l'absence de recouvrement qu'à 1920 × 1080. Au portage : réserver dans la barre haute une place nommée pour le toast (grille), et vérifier 1400, 1500 et 1680.
+2. **Position du toast codée en dur.** Dans la barre haute, il est placé à `left: 760px` : la place doit venir de la grille de la barre, pas d'une coordonnée.
+3. **Run terminé ≠ run en cours.** Faute de données, l'onglet « Terminé, avec son CR » montre un autre run (`brief-etat` OK) que celui qui tourne (`refinement-council` sur IDT-15968). Le vrai passage EN_COURS → statut final sur la même page (tampon joué sous les yeux d'Arnaud) n'est pas montré.
+4. **Fin d'un run sous les yeux.** La maquette ne montre ni l'enregistreur figé ni la bascule automatique vers « Terminé » quand le run suivi finit ; seuls l'arrêt manuel et la fin simulée sur l'accueil existent.
+5. **Aucune proposition à valider.** Le voyant « À valider » et la case « Propositions à valider » restent à zéro ; l'écran des propositions (M3) et son voyant allumé ne sont pas dessinés. Ils suivent les règles du voyant et de la pastille A_VALIDER.
+6. **Aucun run en file.** Pas de statut « En file » dans les données : valeurs et pictogramme décidés ici, à vérifier au rendu.
+7. **Plusieurs runs en même temps.** Le voyant dit « 1/3 » mais « En mission » ne montre qu'un run ; la disposition à deux ou trois runs n'est pas dessinée.
+8. **Pile de toasts.** Un seul toast est montré ; la limite de trois et l'ordre de la pile sont des décisions de portage.
+9. **Capitales restantes.** Hors pastilles, des capitales espacées subsistent : « iZy » au-dessus de la bulle et devant la réplique de fin, libellé d'un champ de l'Ordre de mission, étiquette « simulée », groupe d'un élément de la palette. Ce sont des restes de la v1 : la règle des capitales s'applique au portage.
+10. **Focus des champs.** Un champ au focus perd l'anneau (`outline: none`) et ne garde que le changement de filet. Au portage : anneau `focus` de 2 px décalé de 3 px comme partout.
+11. **Bouton « Lu » caché.** Il n'apparaît qu'au survol ou au focus de la ligne ; au clavier il est atteint, mais sa présence ne se devine pas. À garder seulement si le focus de ligne reste visible.
+12. **Règles mortes.** La feuille garde des règles de la v3 de C qui ne s'affichent plus (tuiles d'action qui se soulevaient de 2 px au survol, cartes de recharge, grille d'accueil à scène) : elles ne font pas partie du système.
+13. **Barlow 400** est chargée sans être employée : ne pas l'embarquer.
+14. **Vocabulaire.** La maquette emploie « mission » là où le PRD §5 fixe « action » ou « run » (« Lancer la mission », « n missions, n fournisseurs, n planifiées », « Mission et cause » en tête de colonne). Décision de portage : « mission » reste dans les titres du monde (En mission, Mission terminée, Ordre de mission) ; les libellés d'objets et de commandes reprennent le vocabulaire fixe (« Lancer », « n actions », « Action et cause »). À confirmer par Arnaud.
+15. **Contrastes sous `clip-path`.** Les mesures automatiques échouent sur les fonds dessinés en pseudo-éléments (plaques, boutons pleins) ; le jury les a vérifiés à l'œil. Les rapports de ce fichier sont calculés depuis les jetons ; au portage, les vérifier sur le rendu.
+16. **Parcours clavier.** Le jury a contrôlé les 133 éléments focalisables et la tabulation de l'annonciateur, du toast et de la palette ; le parcours complet de l'Ordre de mission et du relevé n'a pas été refait à la main.
+17. **Menu d'iZy et « Ce que j'ai dit ».** Absents de la maquette (la miniature ramène seulement à l'accueil) ; le réglage du son passe par la barre haute et la palette.

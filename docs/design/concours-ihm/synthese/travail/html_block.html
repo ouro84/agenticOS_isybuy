@@ -1,0 +1,87 @@
+<!-- ======================= ACCUEIL ======================= -->
+  <section class="screen" id="accueil" aria-labelledby="h-acc">
+    <h1 class="sr-only" id="h-acc" tabindex="-1">Accueil</h1>
+    <div class="annun" id="annun" role="list" aria-label="État en un coup d'œil"></div>
+    <div class="home2">
+      <section class="panel raised z-work" aria-labelledby="h-work">
+        <header class="zh"><h2 id="h-work">En mission</h2><span class="count-wrap"><span class="unit" id="workSlots"></span></span></header>
+        <div class="work-top">
+          <div class="izy-col">
+            <div class="izy-wrap izy-big" id="bigWrap" data-izy="travail"></div>
+            <div class="pedestal" aria-hidden="true"></div>
+            <div class="stage-meta" aria-live="polite"><span>iZy</span><span aria-hidden="true">·</span><span class="state-name" id="stateName">au travail</span></div>
+          </div>
+          <div class="work-main">
+            <button class="bubble" id="bubble" type="button" aria-describedby="bubbleHint"><span id="bubbleTxt"></span><span class="more" id="bubbleHint">Cliquer : iZy enchaîne</span></button>
+            <div id="zMission"></div>
+          </div>
+        </div>
+        <div class="today" id="zToday"></div>
+      </section>
+      <section class="panel z-inbox" aria-labelledby="h-inb" id="zInbox"></section>
+      <div class="col3">
+        <section class="panel z-pannes" aria-labelledby="h-pan" id="zPannes"></section>
+        <section class="panel z-next" aria-labelledby="h-nxt" id="zNext"></section>
+      </div>
+    </div>
+    <div class="demo">
+      <span>Maquette, événements simulés sur des runs réels :</span>
+      <button class="btn sm" type="button" data-sim="panne"><svg class="i"><use href="#i-alert"/></svg>Arrivée d'une panne</button>
+      <button class="btn sm" type="button" data-sim="ok"><svg class="i"><use href="#i-check"/></svg>Fin de run OK</button>
+    </div>
+  </section>
+
+  <!-- ======================= RUN ======================= -->
+  <section class="screen" id="run" aria-labelledby="h-run">
+    <div class="screen-head">
+      <h1 id="h-run" tabindex="-1">Run</h1>
+      <div class="seg" role="tablist" aria-label="Run affiché">
+        <button role="tab" id="tabLive" aria-controls="runLive" aria-selected="true" type="button"><svg class="i" style="color:var(--s-encours)"><use href="#s-EN_COURS"/></svg>En direct <span class="seg-sub">IDT-15968</span></button>
+        <button role="tab" id="tabDone" aria-controls="runDone" aria-selected="false" type="button" tabindex="-1"><svg class="i" style="color:var(--s-ok)"><use href="#s-OK"/></svg>Terminé, avec son CR <span class="seg-sub">brief matinal</span></button>
+      </div>
+    </div>
+    <div id="runLive" role="tabpanel" aria-labelledby="tabLive"></div>
+    <div id="runDone" role="tabpanel" aria-labelledby="tabDone" hidden></div>
+  </section>
+
+  <!-- ======================= ACTIONS ======================= -->
+  <section class="screen" id="actions" aria-labelledby="h-act">
+    <div class="screen-head">
+      <h1 id="h-act" tabindex="-1">Actions</h1>
+      <p class="sub" id="actSub"></p>
+    </div>
+    <div class="act-grid">
+      <section class="panel" id="catalog" aria-labelledby="h-cat"></section>
+      <aside class="panel raised launch" id="launch" aria-labelledby="h-launch"></aside>
+    </div>
+    <section class="panel sched" aria-labelledby="h-sched" id="schedPanel"></section>
+  </section>
+
+  <!-- ======================= HISTORIQUE ======================= -->
+  <section class="screen" id="historique" aria-labelledby="h-his">
+    <div class="screen-head">
+      <h1 id="h-his" tabindex="-1">Historique</h1>
+      <p class="sub" id="hisSub"></p>
+    </div>
+    <div class="hist-tools">
+      <div class="search">
+        <svg class="i"><use href="#i-search"/></svg>
+        <label class="sr-only" for="q">Rechercher dans les runs</label>
+        <input class="input" id="q" type="search" placeholder="Rechercher une action, une cause, un ticket…" autocomplete="off">
+      </div>
+      <div class="tiles-st" id="stChips" role="group" aria-label="Filtrer par statut"></div>
+      <div class="filters">
+        <div class="segf" role="group" aria-label="Fournisseur"><span class="segf-k">Fournisseur</span>
+          <button type="button" data-fprov="" aria-pressed="true">Tous</button><button type="button" data-fprov="AgentPO" aria-pressed="false">AgentPO</button><button type="button" data-fprov="brief-matinal" aria-pressed="false">brief-matinal</button><button type="button" data-fprov="specsReader" aria-pressed="false">specsReader</button>
+        </div>
+        <div class="segf" role="group" aria-label="Période"><span class="segf-k">Période</span>
+          <button type="button" data-fper="24h" aria-pressed="false">24 h</button><button type="button" data-fper="7j" aria-pressed="false">7 jours</button><button type="button" data-fper="30j" aria-pressed="false">30 jours</button><button type="button" data-fper="tout" aria-pressed="true">Tout</button>
+        </div>
+        <button class="btn sm toggle" type="button" id="fUnread" aria-pressed="false"><svg class="i"><use href="#i-chat"/></svg>Non lus seulement</button>
+      </div>
+    </div>
+    <section class="panel releve" id="releve" aria-labelledby="h-rel"></section>
+    <div class="hist-count"><span><b id="hCount">65</b> runs affichés</span><span id="hDistLbl"></span></div>
+    <div class="hl-head" aria-hidden="true"><span>Statut</span><span>Mission et cause</span><span>Fournisseur</span><span>Début</span><span class="num">Durée</span><span class="num">Coût</span><span class="rd">Lu</span></div>
+    <ul class="hl" id="hList" aria-label="Runs"></ul>
+  </section>

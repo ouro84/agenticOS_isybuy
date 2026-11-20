@@ -14,3 +14,7 @@ dist/
 /graphify-out/
 # Réglages Claude Code propres à ce poste (hooks graphify, chemins absolus)
 .claude/settings.local.json
+
+# Concours de maquettes : captures de travail
+docs/design/concours-ihm/**/shots/
+docs/design/concours-ihm/**/chr/

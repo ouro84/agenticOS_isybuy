@@ -6,6 +6,12 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["src/cli.ts", "serve"],
       "port": 4680
+    },
+    {
+      "name": "web-dev",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "--config", "web/vite.config.ts", "--port", "5173", "--strictPort"],
+      "port": 5173
     }
   ]
 }

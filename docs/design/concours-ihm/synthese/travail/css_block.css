@@ -1,0 +1,254 @@
+/* ================= Synthèse : monde de C, plan des pages de A ================= */
+:root{--plate: oklch(28% 0.045 266); --on-plate: oklch(96% 0.01 250)}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){--plate: oklch(31% 0.05 262); --on-plate: oklch(94.5% 0.014 250)} }
+:root[data-theme="dark"]{--plate: oklch(31% 0.05 262); --on-plate: oklch(94.5% 0.014 250)}
+
+/* Fond calme sur la journée : la grille quitte le fond et reste dans les graphes */
+body{background-image: radial-gradient(ellipse 90% 40% at 50% -8%, color-mix(in srgb, var(--brand) 9%, transparent), transparent 70%); background-size: auto; background-attachment: fixed}
+/* Capitales réservées aux pastilles de statut */
+h2,.zh h2{text-transform: none; letter-spacing: .005em; font-size: 20px}
+.tab{text-transform: none; letter-spacing: .01em; font-size: 15px}
+.res a span,.stage-meta,.group-h,.la-k,.je .fam,.reward .k,.stat .k,.fiche-sub,.k,.fiche-h h2,.speaker,.now,.tag{text-transform: none; letter-spacing: .01em}
+.stage-meta{font-size: 14px}
+.la-k,.reward .k,.fiche-sub{font-size: 13.5px}
+.fiche-h h2{font-size: 17px}
+
+/* ---- Accueil : annonciateur ---- */
+.annun{display:grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 14px; margin-bottom: 20px}
+.ann{position: relative; isolation: isolate; display:grid; gap: 2px; padding: 14px 18px 14px; text-decoration: none; color: var(--ink); min-width: 0; --cut: 14px}
+.ann::before,.ann::after{content:""; position:absolute; z-index:-1; clip-path: polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut))}
+.ann::before{inset:0; background: linear-gradient(135deg, var(--c) 0 calc(var(--cut) + 9px), var(--edge) calc(var(--cut) + 9px))}
+.ann::after{inset:1px; background: var(--panel)}
+.ann:hover::after{background: var(--panel-2)}
+.ann-k{display:flex; align-items:center; gap: 8px; font-family: var(--f-display); font-weight: 600; font-size: 15px; color: var(--ink-2)}
+.ann-k svg{width: 18px; height: 18px; color: var(--c)}
+.ann-v{font-family: var(--f-display); font-weight: 800; font-size: 56px; line-height: 1; color: var(--ink-2)}
+.ann-v small{font-size: 26px; font-weight: 700; margin-left: 2px}
+.ann-s{font-size: 14px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+.ann:last-child .ann-v{color: var(--ink)}
+.ann.lit::before{background: var(--c)}
+.ann.lit::after{background: var(--c); inset: 0}
+.ann.lit .ann-k,.ann.lit .ann-v,.ann.lit .ann-s,.ann.lit .ann-k svg{color: var(--panel)}
+.ann.lit:hover::after{filter: brightness(1.06)}
+
+/* ---- Accueil : trois colonnes ---- */
+.home2{display:grid; gap: 20px; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) minmax(0,.95fr); align-items: start}
+.col3{display:grid; gap: 20px}
+.z-work{--tick: var(--s-encours)}
+.work-top{display:grid; grid-template-columns: 200px minmax(0,1fr); gap: 8px 22px; align-items: start}
+.work-top .izy-big{width: 190px; aspect-ratio: 200/210; margin: 0 auto}
+.work-top .pedestal{height: 16px; width: 170px; margin: -6px auto 0; background: radial-gradient(closest-side, color-mix(in srgb, var(--brand) 30%, transparent), transparent)}
+.work-top .bubble{margin: 0 0 16px; font-size: 17px; border-radius: 18px 18px 18px 4px}
+.work-top .bubble::after{left: -11px; bottom: 14px; width: 11px; height: 18px; clip-path: polygon(100% 0,100% 100%,0 100%)}
+.m-title{font-size: 21px; margin: 8px 0 4px}
+.quest-meta{font-size: 14px; color: var(--ink-2); margin: 0}
+.m-clock{display:flex; align-items: flex-end; gap: 14px; margin-top: 10px}
+.m-clock .timer{font-size: 52px; text-align: left}
+.m-unit{font-size: 14px; color: var(--ink-2); padding-bottom: 6px}
+.m-unit b{font-family: var(--f-display); font-size: 18px; color: var(--ink)}
+.lastact.compact{margin-top: 12px; padding: 10px 12px; gap: 2px 12px}
+.lastact.compact .slot{width: 40px; height: 40px}
+.lastact.compact .slot svg{width: 20px; height: 20px}
+.lastact.compact .la-tool{font-size: 17px}
+.lastact.compact .la-arg{font-size: 13px}
+.lastact.compact .la-age{font-size: 15px}
+.z-work .quest-actions{margin-top: 14px}
+
+/* ---- Graphes temporels (Aujourd'hui, enregistreur) ---- */
+.today{margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--edge)}
+.today-h{display:flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px}
+.today-h h3{font-size: 17px}
+.today-h .muted{font-size: 14px}
+.tl{position: relative; height: 124px; margin: 0 6px;
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px); background-size: 100% 25px; background-position: 0 -1px}
+.tl-marks{list-style: none; margin: 0; padding: 0; position: absolute; inset: 0 0 24px 0}
+.tm{position: absolute; left: var(--x); width: var(--w); top: 0; bottom: 0}
+.tm-pin{position: absolute; left: 0; top: 0; transform: translateX(-50%); width: 26px; height: 26px; display:grid; place-items:center; background: var(--bg); color: var(--c);
+  clip-path: polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px)}
+.tm[data-row="1"] .tm-pin{top: 32px}
+.tm-pin svg{width: 16px; height: 16px; fill:none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round}
+.tm::before{content:""; position: absolute; left: -1px; top: 26px; bottom: 6px; width: 2px; background: var(--c); opacity: .55}
+.tm[data-row="1"]::before{top: 58px}
+.tm-bar{position: absolute; left: 0; right: 0; bottom: 0; height: 8px; min-width: 4px; background: var(--c); transform: skewX(-18deg)}
+.tl-axis{position: absolute; left: 0; right: 0; bottom: 0; height: 24px; border-top: 1.5px solid var(--edge-strong)}
+.tk{position: absolute; left: var(--x); top: 4px; transform: translateX(-50%); font-size: 12.5px; color: var(--ink-3); white-space: nowrap}
+.tk:first-child{transform: none}
+.tl-now{position: absolute; left: var(--x); top: 0; bottom: 24px; width: 2px; background: var(--brand)}
+.tl-now b{position: absolute; top: -2px; left: 6px; font-family: var(--f-display); font-size: 13px; color: var(--brand-ink); white-space: nowrap}
+.rec{height: 104px; margin-bottom: 18px}
+.rm{position: absolute; left: var(--x); bottom: 0; width: 0}
+.rm-stem{position: absolute; left: -1px; bottom: 0; width: 2px; height: 30px; background: var(--brand-ink); opacity: .8}
+.rm-pin{position: absolute; left: 0; bottom: 34px; transform: translateX(-50%); width: 24px; height: 24px; display:grid; place-items:center; background: var(--brand-soft); color: var(--brand-ink);
+  clip-path: polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px)}
+.rm-pin svg{width: 14px; height: 14px}
+.rm.last .rm-stem{height: 48px; background: var(--s-encours); opacity: 1}
+.rm.last .rm-pin{bottom: 52px; background: var(--s-encours-bg); color: var(--s-encours)}
+.rm.say .rm-stem{height: 30px}
+
+/* ---- Accueil : à relire avec seuil d'urgence ---- */
+.z-inbox.urgent{--tick: var(--s-timeout)}
+.urg-line{display:flex; gap: 10px; align-items: flex-start; font-size: 14.5px; color: var(--ink-2); margin: 0 0 12px}
+.urg-line svg{flex: none; width: 18px; height: 18px; margin-top: 1px}
+.z-inbox.urgent .urg-line{color: var(--ink)}
+.z-inbox.urgent .urg-line svg{color: var(--s-timeout)}
+.props{justify-content: space-between}
+.props span{margin-right: auto}
+.props b{font-family: var(--f-display); font-size: 20px}
+.grp + .grp{margin-top: 10px}
+.group-h{display:flex; justify-content: space-between; font-size: 14.5px; color: var(--ink-2); font-weight: 600; margin: 6px 0 6px; font-family: var(--f-body); letter-spacing: 0}
+.group-h b{font-family: var(--f-display); color: var(--ink)}
+.row.late{background: var(--s-timeout-bg)}
+.jlate{display:inline-flex; align-items: center; gap: 4px; font-family: var(--f-display); font-weight: 800; font-size: 15px; color: var(--s-timeout)}
+.jlate svg{width: 15px; height: 15px}
+.more-btn{display:inline-flex; align-items:center; gap: 6px; margin-top: 6px; padding: 4px 6px; border: 0; background: none; cursor: pointer; font-weight: 600; color: var(--brand-ink)}
+.more-btn svg{width: 16px; height: 16px}
+.more-btn:hover{text-decoration: underline; text-underline-offset: 3px}
+
+/* ---- Accueil : prochains passages en route ---- */
+.sched-note{display:flex; gap: 8px; align-items: flex-start; font-size: 13.5px; color: var(--s-timeout); font-weight: 600; margin: 0 0 10px}
+.sched-note svg{flex: none; width: 16px; height: 16px; margin-top: 1px}
+.route{list-style: none; margin: 0; padding: 0 0 0 26px; position: relative}
+.route::before{content:""; position: absolute; left: 8px; top: 10px; bottom: 10px; width: 2px; background: var(--edge-strong)}
+.route li{position: relative; padding: 8px 0 12px; display:grid; gap: 2px}
+.wp{position: absolute; left: -24px; top: 12px; width: 16px; height: 16px; background: var(--panel); border: 2px solid var(--edge-strong); transform: rotate(45deg)}
+.route li.soon .wp{background: var(--brand); border-color: var(--brand)}
+.r-when{display:flex; align-items: baseline; gap: 10px; flex-wrap: wrap}
+.r-when b{font-family: var(--f-display); font-weight: 800; font-size: 24px}
+.route li.soon .r-when b{color: var(--brand-ink)}
+.r-when span{font-size: 13.5px; color: var(--ink-2)}
+.r-what{font-weight: 600; font-size: 15px}
+.r-last{display:flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; color: var(--ink-2)}
+
+/* ---- Run : instruments et enregistreur ---- */
+.mbar .gauge{grid-row: 3}
+.instrs{display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 14px; margin-bottom: 20px}
+.instr{padding: 16px 18px; --tick: var(--brand)}
+.in-k{display:flex; align-items:center; gap: 8px; font-family: var(--f-display); font-weight: 600; font-size: 15px; color: var(--ink-2); margin: 0 0 6px}
+.in-k svg{width: 17px; height: 17px; color: var(--brand-ink)}
+.in-n{margin-left: auto; font-size: 20px; color: var(--ink)}
+.in-v{display:flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 10px}
+.in-v b{font-family: var(--f-display); font-weight: 800; font-size: 40px; line-height: 1}
+.in-v span{font-size: 14px; color: var(--ink-2)}
+.in-s{display:block; font-size: 13px; color: var(--ink-3); margin-top: 6px}
+.instr .segs{height: 12px}
+.instr .segs.sign i.on{background: var(--s-encours)}
+.instr.stale{--tick: var(--s-timeout)}
+.instr.stale .segs.sign i.on{background: var(--s-timeout)}
+.instr.stale .in-v b{color: var(--s-timeout)}
+.instr.off .in-v b{color: var(--ink-3)}
+.items{display:flex; flex-wrap: wrap; gap: 6px}
+.items .item{display:inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; background: var(--panel-2); border: 1px solid var(--edge); position: static}
+.items .item .slot{width: 26px; height: 26px}
+.items .item .slot svg{width: 14px; height: 14px}
+.items .item .nm{font-family: var(--f-body); font-size: 13px}
+.items .item .qty{position: static; font-size: 14px}
+.ps-h{display:flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--edge); padding-top: 12px; margin-bottom: 4px}
+.ps-h h3{font-size: 16px}
+.ps-h span{font-size: 13.5px; color: var(--ink-2)}
+.psteps{list-style: none; margin: 0; padding: 0}
+.ps{display:grid; grid-template-columns: 52px 30px minmax(150px, 230px) minmax(0,1fr); gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--edge)}
+.ps .t{font-family: var(--f-mono); font-size: 13px; color: var(--ink-3)}
+.ps .slot{width: 28px; height: 28px}
+.ps .slot svg{width: 15px; height: 15px}
+.ps-tool{display:flex; align-items: baseline; gap: 8px; min-width: 0}
+.ps-tool b{font-family: var(--f-mono); font-weight: 500; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+.ps-tool span{font-size: 12.5px; color: var(--ink-3); white-space: nowrap}
+.ps-arg{font-family: var(--f-mono); font-size: 13px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+.ps.say .ps-txt{grid-column: 3 / -1; font-size: 15.5px; color: var(--ink)}
+.ps.say .slot{background: var(--brand-soft); color: var(--brand-ink); box-shadow: none}
+.side-col{display:grid; gap: 20px; align-content: start}
+.izy-card{display:grid; grid-template-columns: 88px minmax(0,1fr); gap: 14px; align-items: center}
+.izy-card .izy-wrap{width: 88px; height: 92px}
+.izy-card p{font-size: 15.5px}
+.rewards .reward{grid-template-columns: auto minmax(0,1fr)}
+.reward .rs{grid-column: 2; font-size: 13.5px; color: var(--ink-2)}
+.reward.off .v{color: var(--ink-3)}
+.fin-grid .fin-acts{display:flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--edge)}
+
+/* ---- Actions : panneau de commandes, pré-vol, carte des passages ---- */
+.act-grid{grid-template-columns: minmax(0,1.35fr) minmax(360px, 1fr); margin-bottom: 20px}
+.bay{margin-top: 14px}
+.bay-h{display:flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 9px 14px; background: var(--plate); color: var(--on-plate);
+  clip-path: polygon(10px 0,100% 0,100% 100%,0 100%,0 10px)}
+.bay-h h3{font-size: 16px; color: var(--on-plate)}
+.bay-h span{font-size: 13.5px}
+.crows{list-style: none; margin: 0; padding: 0}
+.crow{width: 100%; display:grid; grid-template-columns: 34px minmax(0,1fr) auto 112px 150px; gap: 14px; align-items: center; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--edge); background: none; cursor: pointer; text-align: left; color: var(--ink)}
+.crow:hover{background: var(--panel-2)}
+.crow[aria-pressed="true"]{background: var(--brand-soft); box-shadow: inset 0 0 0 1.5px var(--brand)}
+.crow.live .c-name::after{content:" · en cours"; color: var(--s-encours); font-weight: 600}
+.cslot{width: 32px; height: 32px; display:grid; place-items:center; background: var(--bg, var(--panel-3)); color: var(--c, var(--ink-3));
+  clip-path: polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px)}
+.cslot svg{width: 17px; height: 17px; fill:none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round}
+.c-name{font-weight: 600; font-size: 15px; min-width: 0}
+.plate{display:inline-flex; align-items:center; gap: 5px; padding: 2px 8px; border: 1px solid var(--edge-strong); font-family: var(--f-display); font-weight: 600; font-size: 12.5px; color: var(--ink-2)}
+.plate svg{width: 13px; height: 13px}
+.c-par{font-size: 13.5px; color: var(--ink-2)}
+.c-next{display:flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--ink-2); white-space: nowrap}
+.c-next svg{width: 15px; height: 15px}
+.c-next b{color: var(--ink); font-weight: 600}
+.prevol{list-style: none; margin: 8px 0 0; padding: 0; display:grid; gap: 6px}
+.prevol li{display:flex; align-items: flex-start; gap: 10px; padding: 8px 10px; background: var(--panel-2); font-size: 14px}
+.prevol li svg{flex: none; width: 18px; height: 18px; fill:none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round}
+.prevol li.ok svg{color: var(--s-ok)}
+.prevol li.warn{background: var(--s-timeout-bg)}
+.prevol li.warn svg{color: var(--s-timeout)}
+.prevol li.ko svg{color: var(--ink-3)}
+.go:not(.ready){--b-bg: var(--panel-2); --b-edge: var(--edge-strong); --b-ink: var(--ink)}
+.go:not(.ready):hover::after{background: var(--panel-3)}
+.lanes{display:grid}
+.lane{display:grid; grid-template-columns: 290px minmax(0,1fr); gap: 20px; align-items: center; padding: 12px 0; border-top: 1px solid var(--edge)}
+.lane-head{border-top: 0; padding: 0 0 6px}
+.lane-head .ll{font-size: 13.5px; color: var(--ink-3)}
+.lane .ll{display:grid; gap: 4px}
+.lane .ll > b{font-size: 15px}
+.lane .rc-cd b{font-size: 24px}
+.lane.soon .rc-cd b{color: var(--brand-ink)}
+.days{display:grid; grid-template-columns: repeat(15, minmax(0,1fr)); font-size: 12px; color: var(--ink-3); text-align: center}
+.dcol.today{color: var(--brand-ink); font-weight: 800}
+.lt{position: relative; height: 40px;
+  background-image: linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: calc(100% / 15) 100%}
+.track{position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: var(--edge-strong)}
+.lm{position: absolute; left: var(--x); top: 50%; transform: translate(-50%, -50%); width: 28px; height: 28px; display:grid; place-items:center; background: var(--bg, var(--panel-3)); color: var(--c, var(--ink));
+  clip-path: polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px)}
+.lm svg{width: 16px; height: 16px; fill:none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round}
+.lm.miss{background: var(--s-timeout-bg); color: var(--s-timeout)}
+.lm.next{background: var(--brand); color: var(--on-brand)}
+.lnow{position: absolute; left: var(--x); top: -4px; bottom: -4px; width: 2px; background: var(--brand)}
+.lanes-leg{display:flex; flex-wrap: wrap; gap: 6px 18px; margin: 12px 0 0; font-size: 13.5px; color: var(--ink-2)}
+.lanes-leg span{display:inline-flex; align-items:center; gap: 6px}
+.lanes-leg svg{width: 15px; height: 15px; fill:none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round}
+.lnow-k{display:inline-block; width: 2px; height: 14px; background: var(--brand)}
+
+/* ---- Historique : segments, relevé ---- */
+.hist-tools{grid-template-columns: minmax(0,1fr); gap: 14px}
+.hist-tools .search{max-width: none}
+.hist-tools .filters{justify-content: flex-start; gap: 12px 20px}
+.tiles-st{grid-template-columns: repeat(7, minmax(0,1fr))}
+.segf{display:inline-flex; align-items: center; gap: 2px; padding: 3px; background: var(--panel-2); border: 1px solid var(--edge)}
+.segf-k{font-family: var(--f-display); font-weight: 600; font-size: 14px; color: var(--ink-2); padding: 0 10px 0 8px}
+.segf button{border: 0; background: none; cursor: pointer; height: 34px; padding: 0 12px; font-weight: 600; font-size: 14px; color: var(--ink-2)}
+.segf button:hover{color: var(--ink); background: var(--panel-3)}
+.segf button[aria-pressed="true"]{background: var(--panel); color: var(--ink); box-shadow: inset 0 -3px 0 var(--brand)}
+.toggle[aria-pressed="true"]{--b-bg: var(--brand-soft); --b-edge: var(--brand); --b-ink: var(--brand-ink)}
+.releve{margin: 6px 0 18px}
+.rcols{list-style: none; margin: 0; padding: 0; display:flex; align-items: flex-end; gap: 6px; min-height: 180px}
+.rcol{flex: 1 1 0; min-width: 0}
+.rcol-b{width: 100%; display:flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; border: 0; background: none; cursor: pointer; color: var(--ink)}
+.rcol-b:hover{background: var(--panel-2)}
+.rcol-b:disabled{cursor: default}
+.rcol-b:disabled:hover{background: none}
+.rn{font-family: var(--f-display); font-weight: 700; font-size: 15px}
+.cells{display:flex; flex-wrap: wrap-reverse; justify-content: center; gap: 3px; max-width: 75px}
+.cells i{width: 22px; height: 22px; display:grid; place-items:center; background: var(--bg); color: var(--c);
+  clip-path: polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px)}
+.cells i svg{width: 14px; height: 14px; fill:none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round}
+.cells i.off{opacity: .16}
+.rd-l{display:flex; flex-direction: column; align-items: center; font-size: 13px; color: var(--ink-2); padding-top: 4px; border-top: 1.5px solid var(--edge-strong); width: 100%; line-height: 1.2}
+.rd-l small{font-size: 11.5px; color: var(--ink-3)}
+.rcol.today .rd-l{color: var(--brand-ink); font-weight: 800; border-top-color: var(--brand)}
+.day-h{scroll-margin-top: 84px}
+.day-h:focus{outline: none}
+.day-h.flash{animation: fresh-i 1.4s ease-out 1}
+
+/* ============ Largeurs ============ */
