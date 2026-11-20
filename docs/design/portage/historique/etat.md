@@ -1,0 +1,1 @@
+Terminé : relevé, tuiles, filtres fournisseur/période/non lus, tableau par jour ; typecheck propre sur mes fichiers, test/history-filters.test.ts 12/12. Rendu vérifié à 700 et 1920 px, clair et sombre, clavier.
