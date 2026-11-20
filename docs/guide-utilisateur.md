@@ -62,7 +62,7 @@ Le serveur relit seul les manifestes et les consignes. Il ne relit pas son propr
 
 ## Le tour des écrans
 
-Le bandeau est commun à toutes les pages : iZy (un clic ouvre son menu), la marque « AgenticOS » (retour à la boîte), les liens Boîte (avec le nombre de CR à relire), Actions et Historique, et le bouton « Lancer ou chercher » qui ouvre la palette (`Ctrl+K` depuis n'importe où).
+La barre haute est commune à toutes les pages (refonte « Le QG d'iZy » en cours, `DESIGN.md`) : la marque « AgenticOS » (retour à l'accueil), les onglets Accueil, Run en direct (le run en cours, marqué d'un losange bleu, sinon le dernier run), Actions et Historique ; hors de l'accueil, trois compteurs (en mission, CR à relire, pannes depuis 24 h, cadre rouge quand il y en a) ; puis iZy en miniature avec son état écrit à côté (un clic ouvre son menu), le bouton « Commandes » qui ouvre la palette (`Ctrl+K` depuis n'importe où), le bouton du son de fin de run et celui du thème.
 
 Quand le serveur a un problème, un encadré rouge « N problèmes côté serveur » s'affiche juste sous le bandeau, sur tous les écrans. Il reprend la liste `errors` de `/api/health` : source (Claude Code, Planificateur, Journal hérité, iZy · persona.yaml, Index des runs, Lancement, Marques de lecture, Recherche, Flux en direct), message, ancienneté. Quand le serveur connaît la réparation, la commande est écrite à côté avec un bouton « Copier » : c'est le cas de `claude` introuvable (`npm install -g @anthropic-ai/claude-code`). La liste est relue toutes les 20 secondes tant que l'onglet est visible, à chaque reconnexion du flux et par le bouton « Relire ». L'encadré disparaît seul une fois le problème réglé. Au-delà de 4 erreurs, il dit « et N autres » ; le reste est dans `/api/health`.
 
@@ -90,7 +90,7 @@ Si la tâche a tourné avec un code non nul et qu'aucun run de l'action n'a comm
 
 Le rapprochement se fait par le nom : une tâche est rattachée à l'action dont l'identifiant est son nom, quel que soit son dossier. Le serveur lit `\AgentPO\` et `\AgenticOS\` ; une tâche sans action du même nom est ignorée, c'est le cas de `\AgenticOS\serveur`. Si deux dossiers portent la même tâche (pendant une bascule), la tâche active passe avant la désactivée, puis la plus proche à venir. La lecture est refaite au plus une fois par minute, en arrière-plan ; juste après le démarrage du serveur, les fiches arrivent quelques secondes après la page. Pour lire d'autres dossiers, poser `AGENTICOS_TASK_FOLDERS` (dossiers séparés par `;`, forme `\Nom\`) avant de lancer le serveur ; une valeur vide coupe la lecture.
 
-L'interface suit le thème clair ou sombre du système.
+L'interface suit le thème clair ou sombre du système. Le bouton lune ou soleil de la barre haute force l'autre thème ; la palette (« thème ») le fait aussi, et propose de revenir au thème du système. C'est le navigateur qui garde ce choix.
 
 ## Lancer une action
 
@@ -159,25 +159,25 @@ Pour `brief-etat`, le verdict décrit l'état du brief observé, pas la qualité
 
 ### iZy, le son et les toasts
 
-iZy est le petit galet laiton à gauche du bandeau. Sa mine dit l'état de l'outil :
+iZy est le petit robot à visière, à droite de la barre haute. Son état se lit à sa forme, et son nom est écrit à côté (« iZy · au travail ») :
 
-| Mine | Ce que ça veut dire |
-|---|---|
-| Neutre | Rien à signaler |
-| Concentré, avec un anneau | Des runs tournent (un arc par run) |
-| Grands yeux, losange | Un CR attend ma décision |
-| Fâché | Une panne non lue de moins de 24 h |
-| Content | La boîte est vide |
-| Gris, en pointillés | Le serveur ne répond plus |
+| État | Forme | Ce que ça veut dire |
+|---|---|---|
+| Calme | Yeux en capsules, bras le long du corps | Rien à signaler ; avec un losange violet, un CR attend ma décision |
+| Au travail | Penché, bras devant lui, une tablette | Un run tourne |
+| Inquiet | Yeux ronds, bras levés, goutte de sueur, antenne tordue | Une panne non lue de moins de 24 h, ou le serveur ne répond plus |
+| Content | Bras au-dessus de la tête, étincelles | La boîte est vide |
 
 Il commente aussi ce qui se passe dans une bulle : un run lancé, un run fini, la boîte vidée, une coupure. Ses répliques sont dans `persona.yaml`, à la racine du projet : elles se réécrivent à la main, et le serveur les recharge sans redémarrer. Le ton est celui d'un majordome ; sur une panne ou un CR oublié, il devient un peu plus pince-sans-rire.
 
 Un clic sur iZy ouvre son menu : ses dernières répliques, le niveau des bulles (toutes, importantes, aucune), le son (actif ou non, volume, « Tester le son »). Les mêmes réglages sont dans la palette (`Ctrl+K`, puis « son » ou « bulles »). C'est le navigateur qui les garde.
 
+Le son de fin de run est **coupé par défaut** (depuis le 20 novembre 2026). Le bouton haut-parleur de la barre haute l'active ou le coupe ; son libellé dit l'état (« Son de fin de run : coupé » ou « activé »).
+
 Quand un run finit :
 
-- un toast apparaît en bas à droite, avec le statut et un lien vers le CR (`Alt+O` ouvre le dernier, `Échap` le ferme) ;
-- une sonnette discrète retentit, un seul onglet sonne même si plusieurs sont ouverts ;
+- un toast apparaît en bas à droite, avec iZy dans l'état de l'événement, le statut, la cause et un bouton vers le CR (`Alt+O` ouvre le dernier, `Échap` le ferme) ;
+- si le son est activé, une sonnette discrète retentit, un seul onglet sonne même si plusieurs sont ouverts ;
 - le titre de l'onglet porte le nombre de CR à relire.
 
 Si le détail du run est déjà ouvert, pas de toast : le statut se tamponne sur la page. Si l'onglet était caché, un seul toast de synthèse attend au retour. Le son ne joue qu'après un premier clic dans la page (règle des navigateurs), et le menu d'iZy le dit.
@@ -446,7 +446,7 @@ Le détail est dans `docs/roadmap.md` et `docs/PRD.md` ; les décisions d'archit
 - Manifeste : fichier YAML qui déclare des actions. Le registre est l'ensemble des manifestes lus.
 - Skill : une procédure Claude Code. Une action peut en lancer un par son nom (`skill`) ou par son fichier (`skill_file`).
 - Boîte CR : la file des runs finis et non lus.
-- iZy : le compagnon du bandeau, qui montre l'état de l'outil et commente les événements.
+- iZy : le petit robot de la barre haute, qui montre l'état de l'outil et commente les événements.
 - Proposition : une écriture qu'un agent décrit au lieu de la faire, et que j'accorde ou non.
 - Suite : run créé par « Continuer » ou par « Autoriser et continuer », dans la même session Claude.
 - Relance : run créé par « Rejouer ».

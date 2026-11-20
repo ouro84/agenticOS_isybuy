@@ -1,13 +1,14 @@
-/* Toast de fin de run (M4, lot H2) : DESIGN.md, « Toast de fin de run ».
-   Coin bas droit, 22rem, le plus récent en bas. Tout vient des jetons de tokens.css ; la couleur du liseré
-   suit le statut (`data-status`), jamais seule : la plaque porte le glyphe et le libellé. */
+/* Toasts de fin de run (Toasts.tsx ; DESIGN.md, « Toasts ») : un par événement, en bas à droite, 520 px au plus.
+   Cadre à coins coupés (12 px), bord de 2 px dans la couleur du statut (l'angle haut gauche plus marqué), intérieur
+   `surface`, ombre « toast ». La couleur n'est jamais seule : la pastille porte le pictogramme et le libellé, iZy
+   change de forme. Le plus récent en haut : la liste est retournée. */
 
 .toasts {
   position: fixed;
-  right: var(--space-4);
-  bottom: var(--space-4);
+  right: clamp(12px, 2vw, 28px);
+  bottom: clamp(12px, 2vw, 28px);
   z-index: var(--z-toast);
-  width: min(var(--toast-width), calc(100vw - 2 * var(--space-4)));
+  width: min(var(--toast-width), calc(100vw - 24px));
   /* La région ne capte rien : seuls les toasts reçoivent la souris. */
   pointer-events: none;
 }
@@ -15,132 +16,97 @@
 .toasts__list {
   position: relative;
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  flex-direction: column-reverse;
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .toast {
-  --toast-accent: var(--color-border-strong);
+  --cut: var(--cut-m);
+  --c: var(--color-border-strong);
   position: relative;
-  pointer-events: auto;
-  border: var(--border-width) solid var(--color-border);
-  border-left: var(--rule-width-toast) solid var(--toast-accent);
-  border-radius: var(--radius-m);
-  background: var(--color-surface-raised);
-  color: var(--color-text);
-  box-shadow: var(--shadow-2);
-}
-
-.toast[data-status='OK'] {
-  --toast-accent: var(--color-status-ok);
-}
-.toast[data-status='PARTIEL'] {
-  --toast-accent: var(--color-status-partiel);
-}
-.toast[data-status='PANNE'] {
-  --toast-accent: var(--color-status-panne);
-}
-.toast[data-status='A_VALIDER'] {
-  --toast-accent: var(--color-status-a-valider);
-}
-.toast[data-status='INCONNU'] {
-  --toast-accent: var(--color-status-inconnu);
-}
-.toast[data-status='EN_COURS'] {
-  --toast-accent: var(--color-status-en-cours);
-}
-.toast[data-status='ECHEC'] {
-  --toast-accent: var(--color-status-echec);
-}
-.toast[data-status='TIMEOUT'] {
-  --toast-accent: var(--color-status-timeout);
-}
-.toast[data-status='ARRETE'] {
-  --toast-accent: var(--color-status-arrete);
-}
-
-/* Le lien porte tout le toast : un clic n'importe où l'ouvre. */
-.toast__body {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-m);
-  color: inherit;
-  text-decoration: none;
-}
-.toast__body:hover {
-  background: var(--color-surface-hover);
-}
-.toast__body:focus-visible {
-  outline-offset: calc(-1 * var(--focus-width));
-}
-
-.toast__body .badge {
-  margin-bottom: var(--space-1);
-}
-
-.toast__title {
-  max-width: 100%;
-  font-size: var(--text-m);
-  font-weight: var(--weight-bold);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.toast__meta {
-  max-width: 100%;
-  color: var(--color-text-muted);
-  font-size: var(--text-s);
-  line-height: 1.45;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.toast__cta {
-  margin-top: var(--space-1);
-  color: var(--color-accent);
-  font-size: var(--text-s);
-  font-weight: var(--weight-medium);
-}
-.toast__body:hover .toast__cta {
-  color: var(--color-accent-strong);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-/* Cible de 32 px, dans le coin, au-dessus du lien. */
-.toast__close {
-  position: absolute;
-  top: var(--space-1);
-  right: var(--space-1);
+  isolation: isolate;
   display: grid;
-  place-items: center;
-  width: var(--space-6);
-  height: var(--space-6);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-.toast__close:hover {
-  background: var(--color-surface-hover);
+  grid-template-columns: var(--izy-size-toast) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 12px;
+  padding: 10px;
   color: var(--color-text);
+  pointer-events: auto;
+  filter: var(--shadow-toast);
 }
-.toast__close-icon {
-  width: var(--space-3);
-  height: var(--space-3);
+.toast::before,
+.toast::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.toast::before {
+  inset: 0;
+  background: var(--c);
+}
+.toast::after {
+  inset: var(--rule-width-toast);
+  background: var(--color-surface);
+}
+.toast[data-status] {
+  --c: var(--badge-fg);
 }
 
-@media (max-width: 44rem) {
-  .toasts {
-    right: var(--space-3);
-    bottom: var(--space-3);
+.toast__body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.toast__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+}
+.toast__title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-control);
+  font-weight: var(--weight-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.toast__meta {
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toast__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+@media (max-width: 820px) {
+  .toast__meta {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+  }
+}
+@media (max-width: 30rem) {
+  .toast {
+    grid-template-columns: var(--izy-size-toast) minmax(0, 1fr);
+  }
+  .toast__actions {
+    grid-column: 2;
+    margin-top: var(--space-1);
   }
 }

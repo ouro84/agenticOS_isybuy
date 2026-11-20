@@ -1,0 +1,7 @@
+{
+  "phase": "Portage de l'IHM dans web/",
+  "termine": false,
+  "agents": [
+    { "nom": "Fondations", "dossier": "portage/fondations", "etape": "En cours", "premiereNote": null, "derniereNote": null }
+  ]
+}

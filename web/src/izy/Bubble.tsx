@@ -1,15 +1,15 @@
 // Bulle d'iZy (M4, lot G ; plan M4, section 1, « La bulle ») : une phrase en texte brut, un lien d'action facultatif,
 // un bouton fermer.
 //
-// Placement (lot B, revu par la revue de design de M4) : la bulle ne masque jamais un titre ni un contrôle, et ne fait
-// pas sauter la page au-dessus de 44rem. Deux places, choisies avant peinture :
-// - « bandeau » : dans le bandeau laque, juste à droite d'iZy, flèche vers lui, sans empiéter sur les onglets. Tant
-//   que la bulle est ouverte, le nom « AgenticOS » est masqué visuellement (`data-speaking` sur `.brand`, il reste
-//   lu par les lecteurs d'écran) : la place libérée suffit dès 44rem. Une phrase de plus de deux lignes déborde sous
-//   le bandeau, par-dessus la marge haute de la page, sans rien pousser (trois lignes au plus).
-// - « tablette » : sous 44rem seulement, une tablette dans le flux, sous le bandeau et collée à lui, bulle alignée sous
-//   iZy, flèche vers lui. Elle pousse la page au lieu de la recouvrir, puis se replie.
-// La place est remesurée quand le bandeau change de taille.
+// Placement (porté dans « Le QG d'iZy », 20 novembre 2026) : iZy est à droite de la barre haute ; la bulle ne masque
+// jamais un onglet ni une commande, et ne fait pas sauter la page au-dessus de 44rem. Deux places, choisies avant
+// peinture :
+// - « bandeau » : dans la place réservée de la barre (`.topbar__slot`, entre les onglets et les commandes), collée à
+//   gauche d'iZy, pointe vers lui. Une phrase de plus de trois lignes est coupée d'une ellipse (phrase entière en
+//   infobulle et dans « Ce que j'ai dit ») ; une bulle haute déborde sous la barre sans rien pousser.
+// - « tablette » : sous 44rem, ou quand la place réservée est trop étroite : une tablette dans le flux, sous la barre,
+//   pointe vers iZy. Elle pousse la page au lieu de la recouvrir, puis se replie.
+// La place est remesurée quand la barre change de taille.
 //
 // - Durée : `bubbleDuration` (4 s + 60 ms par caractère, entre 5 et 12 s). Survol ou focus dans la bulle : le compte
 //   à rebours s'arrête, et reprend là où il en était. Une nouvelle réplique (nouvel `id`) relance le compte.
@@ -34,13 +34,11 @@ interface BubbleProps {
   ref?: Ref<HTMLDivElement>;
 }
 
-type Placement = { mode: 'band'; left: number; maxWidth: number } | { mode: 'shelf' };
+type Placement = { mode: 'band'; maxWidth: number } | { mode: 'shelf'; tail: number };
 
-const EASE_OUT = [0.16, 1, 0.3, 1] as const;
-/**
- * Largeur libre minimale (en rem) pour loger la bulle dans le bandeau : trois lignes d'une quarantaine de caractères.
- * À 960 px, nom de marque effacé, il reste 19 à 21rem selon le compteur de la Boîte.
- */
+/** `--ease-out` de tokens.css, pour Motion. */
+const EASE_OUT = [0.2, 0.8, 0.2, 1] as const;
+/** Largeur libre minimale (en rem) pour loger la bulle dans la barre : trois lignes d'une quarantaine de caractères. */
 const BAND_MIN_REM = 16;
 /** Sous ce seuil (le point de rupture « téléphone » de DESIGN.md), la bulle passe dans la tablette. */
 const NARROW_QUERY = '(max-width: 44rem)';
@@ -55,19 +53,24 @@ function CloseIcon() {
 
 const remPx = (): number => Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
-/** Place libre dans le bandeau, entre la marque et les onglets ; null hors bandeau. */
-function measureBand(anchor: HTMLElement | null): { left: number; free: number } | null {
+/** Place libre dans la barre, de la place réservée jusqu'à iZy ; null hors barre. */
+function measureBand(anchor: HTMLElement | null): { free: number } | null {
   const izy = anchor?.closest('.izy');
   const inner = anchor?.closest('.topbar__inner');
-  const brand = anchor?.closest('.brand');
-  const tools = inner?.querySelector('.topbar__tools');
-  if (!izy || !inner || !brand || !tools) return null;
+  const slot = inner?.querySelector('.topbar__slot');
+  if (!izy || !inner || !slot) return null;
   const gap = Number.parseFloat(getComputedStyle(inner).columnGap) || remPx();
-  const brandBox = brand.getBoundingClientRect();
-  const toolsBox = tools.getBoundingClientRect();
-  // Onglets passés à la ligne (fenêtre étroite) : plus de place à côté de la marque.
-  if (toolsBox.top >= brandBox.bottom) return { left: 0, free: 0 };
-  return { left: brandBox.right - izy.getBoundingClientRect().left + gap, free: toolsBox.left - brandBox.right - gap * 2 };
+  return { free: izy.getBoundingClientRect().left - slot.getBoundingClientRect().left - gap };
+}
+
+/** Position (px) du centre d'iZy depuis le bord gauche du contenu de la tablette : la pointe de la bulle y va. */
+function measureTail(anchor: HTMLElement | null): number {
+  const izy = anchor?.closest('.izy');
+  const inner = anchor?.closest('.topbar__inner');
+  if (!izy || !inner) return 0;
+  const box = izy.getBoundingClientRect();
+  const start = inner.getBoundingClientRect().left + (Number.parseFloat(getComputedStyle(inner).paddingLeft) || 0);
+  return Math.max(0, box.left + box.width / 2 - start);
 }
 
 export function Bubble({ line, onClose, ref }: BubbleProps) {
@@ -81,7 +84,7 @@ export function Bubble({ line, onClose, ref }: BubbleProps) {
   const anchor = useRef<HTMLSpanElement>(null);
   const textRef = useRef<HTMLParagraphElement>(null);
   const [topbar, setTopbar] = useState<Element | null>(null);
-  const [placement, setPlacement] = useState<Placement>({ mode: 'shelf' });
+  const [placement, setPlacement] = useState<Placement>({ mode: 'shelf', tail: 0 });
   const [resized, setResized] = useState(0);
 
   const lineId = line?.id ?? null;
@@ -107,32 +110,17 @@ export function Bubble({ line, onClose, ref }: BubbleProps) {
     return () => observer.disconnect();
   }, []);
 
-  // Bulle ouverte : le nom de marque cède sa place (masqué visuellement, toujours lu). Posé avant la mesure ; retiré
-  // quand la bulle du bandeau a fini de sortir, pour que le nom ne réapparaisse pas sous elle.
-  const lineIdRef = useRef(lineId);
-  lineIdRef.current = lineId;
-  const releaseName = (): void => {
-    if (lineIdRef.current === null) anchor.current?.closest('.brand')?.removeAttribute('data-speaking');
-  };
-  useLayoutEffect(() => {
-    const brand = anchor.current?.closest('.brand');
-    if (!brand) return;
-    if (lineId !== null) brand.setAttribute('data-speaking', '');
-    else if (placement.mode !== 'band') brand.removeAttribute('data-speaking');
-    // La place courante est lue au moment où la réplique change, pas à chaque remesure.
-  }, [lineId]);
-  useEffect(() => () => anchor.current?.closest('.brand')?.removeAttribute('data-speaking'), []);
-
-  // Premier temps : y a-t-il assez de largeur dans le bandeau ? Sous 44rem, toujours la tablette.
+  // Premier temps : y a-t-il assez de largeur dans la barre ? Sous 44rem, toujours la tablette.
   useLayoutEffect(() => {
     if (lineId === null) return;
+    const shelf = (): void => setPlacement({ mode: 'shelf', tail: measureTail(anchor.current) });
     if (window.matchMedia(NARROW_QUERY).matches) {
-      setPlacement({ mode: 'shelf' });
+      shelf();
       return;
     }
     const geo = measureBand(anchor.current);
-    if (!geo || geo.free < BAND_MIN_REM * remPx()) setPlacement({ mode: 'shelf' });
-    else setPlacement({ mode: 'band', left: geo.left, maxWidth: geo.free });
+    if (!geo || geo.free < BAND_MIN_REM * remPx()) shelf();
+    else setPlacement({ mode: 'band', maxWidth: geo.free });
   }, [lineId, resized]);
 
   // Second temps : la phrase tient-elle sur trois lignes dans le bandeau ? Sinon elle est coupée d'une ellipse, et la
@@ -168,7 +156,8 @@ export function Bubble({ line, onClose, ref }: BubbleProps) {
     if (!container.contains(event.relatedTarget as Node | null)) resume(container);
   };
 
-  const enter = still ? { duration: 0 } : { duration: 0.2, ease: EASE_OUT };
+  // « parole » (DESIGN.md, Motion) : 350 ms.
+  const enter = still ? { duration: 0 } : { duration: 0.35, ease: EASE_OUT };
   const leave = still ? { duration: 0 } : { duration: 0.12, ease: EASE_OUT };
 
   const body = (current: BubbleLine) => (
@@ -206,7 +195,8 @@ export function Bubble({ line, onClose, ref }: BubbleProps) {
   const inBand = line !== null && placement.mode === 'band';
   const onShelf = line !== null && placement.mode === 'shelf';
   const bandStyle =
-    placement.mode === 'band' ? ({ left: placement.left, maxWidth: placement.maxWidth } as CSSProperties) : undefined;
+    placement.mode === 'band' ? ({ maxWidth: placement.maxWidth } as CSSProperties) : undefined;
+  const shelfStyle = placement.mode === 'shelf' ? ({ '--bubble-tail': `${placement.tail}px` } as CSSProperties) : undefined;
 
   const shelf = (
     <AnimatePresence>
@@ -222,6 +212,7 @@ export function Bubble({ line, onClose, ref }: BubbleProps) {
             <motion.div
               className="izy-bubble izy-bubble--shelf"
               data-event={line.event}
+              style={shelfStyle}
               {...handlers}
               initial={{ opacity: 0, y: still ? 0 : -8 }}
               animate={{ opacity: 1, y: 0, transition: enter }}
@@ -238,7 +229,7 @@ export function Bubble({ line, onClose, ref }: BubbleProps) {
   return (
     <>
       <span ref={anchor} className="izy-bubble__anchor" aria-hidden="true" />
-      <AnimatePresence onExitComplete={releaseName}>
+      <AnimatePresence>
         {inBand ? (
           <motion.div
             key="bandeau"
@@ -246,7 +237,7 @@ export function Bubble({ line, onClose, ref }: BubbleProps) {
             data-event={line.event}
             style={bandStyle}
             {...handlers}
-            initial={{ opacity: 0, x: still ? 0 : -8 }}
+            initial={{ opacity: 0, x: still ? 0 : 8 }}
             animate={{ opacity: 1, x: 0, transition: enter }}
             exit={{ opacity: 0, transition: leave }}
           >

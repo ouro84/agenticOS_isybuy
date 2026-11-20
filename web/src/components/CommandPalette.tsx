@@ -9,12 +9,13 @@ import { formatDate, motionSeconds, plural } from '../format.ts';
 import { useActions } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel } from '../launch.ts';
 import type { LaunchFailure } from '../launch.ts';
-import { buildCommands, closePalette, matchCommands, openPalette, restoreOriginFocus, shortcutHint, togglePalette, usePaletteOpen } from '../palette.ts';
+import { buildCommands, closePalette, matchCommands, openPalette, restoreOriginFocus, togglePalette, usePaletteOpen } from '../palette.ts';
 import type { PaletteCommand } from '../palette.ts';
 import { getPrefs, setBubbles, setSound, subscribePrefs } from '../prefs.ts';
 import { actionPath, actionsPath, navigate, requestTitleFocus, runPath } from '../routes.ts';
+import { setTheme, useTheme } from '../theme.ts';
 import { normalizeText } from '../text.ts';
-import { ArrowIcon, PlayIcon, ReportIcon, SearchIcon, Spinner } from './Icons.tsx';
+import { ArrowIcon, MoonIcon, PlayIcon, ReportIcon, SearchIcon, Spinner, SunIcon } from './Icons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 
 /** Frappe → requête : une pause de 150 ms avant d'interroger le serveur. */
@@ -118,7 +119,11 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: Bo
 
   const prefs = useSyncExternalStore(subscribePrefs, getPrefs, getPrefs);
   const shown = useMemo(() => matchActions(actions, query), [actions, query]);
-  const commands = useMemo(() => matchCommands(buildCommands(prefs, { setSound, setBubbles }), query), [prefs, query]);
+  const { choice, scheme } = useTheme();
+  const commands = useMemo(
+    () => matchCommands(buildCommands(prefs, { setSound, setBubbles }, { choice, scheme, setTheme }), query),
+    [prefs, query, choice, scheme],
+  );
   const total = shown.length + commands.length + runs.items.length;
 
   const launch = async (action: ActionSummary): Promise<void> => {
@@ -296,7 +301,21 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: Bo
               <Command.Item key={command.id} value={command.id} className="palette__item" onSelect={() => chooseCommand(command)}>
                 <Cursor active={value === command.id} slide={slide} />
                 <span className="palette__icon">
-                  {command.id === 'cmd:son' ? prefs.son.actif ? <SoundIcon /> : <MutedIcon /> : <BubbleIcon />}
+                  {command.id === 'cmd:son' ? (
+                    prefs.son.actif ? (
+                      <SoundIcon />
+                    ) : (
+                      <MutedIcon />
+                    )
+                  ) : command.id.startsWith('cmd:theme') ? (
+                    scheme === 'dark' ? (
+                      <SunIcon />
+                    ) : (
+                      <MoonIcon />
+                    )
+                  ) : (
+                    <BubbleIcon />
+                  )}
                 </span>
                 <span className="palette__main">
                   <span className="palette__label">{command.label}</span>
@@ -515,24 +534,5 @@ export function CommandPalette() {
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
-  );
-}
-
-/** Bouton de l'en-tête : ouvre la même palette que le raccourci, et l'annonce. */
-export function PaletteButton() {
-  const hint = shortcutHint();
-  return (
-    <button type="button" className="palette-trigger" onClick={openPalette} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
-      <SearchIcon />
-      <span className="palette-trigger__text">Lancer ou chercher</span>
-      <span className="palette-trigger__keys" aria-hidden="true">
-        {hint.keys.map((key) => (
-          <kbd className="kbd" key={key}>
-            {key}
-          </kbd>
-        ))}
-      </span>
-      <span className="visually-hidden">({hint.label})</span>
-    </button>
   );
 }

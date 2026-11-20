@@ -8,60 +8,102 @@ interface GlyphShapeProps {
 }
 
 /**
- * Tracés d'un glyphe dans un repère 10×10, couleur héritée (`currentColor`).
- * Exporté seul pour être posé dans un autre SVG (la marque d'iZy) sans imbriquer de balise `svg`.
+ * Pictogrammes de statut de DESIGN.md (« Couleurs de statut ») : repère 20×20, trait de 2,2 en `currentColor`
+ * (le trait est posé par la classe `.glyph` ou par le SVG parent). C'est la forme qui sépare deux statuts d'une même
+ * famille (PANNE triangle, ECHEC octogone). Exporté seul pour être posé dans un autre SVG (la pastille d'iZy) sans
+ * imbriquer de balise `svg`.
  */
 export function GlyphShape({ kind }: GlyphShapeProps) {
   switch (kind) {
     case 'OK':
-      return <path d="M1.6 5.3 4 7.7l4.4-5.2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />;
+      return (
+        <>
+          <circle cx="10" cy="10" r="7.5" />
+          <path d="M6.5 10.2l2.4 2.4 4.6-5" />
+        </>
+      );
     case 'PARTIEL':
       return (
         <>
-          <circle cx="5" cy="5" r="3.9" fill="none" stroke="currentColor" strokeWidth="1.3" />
-          <path d="M5 1.1a3.9 3.9 0 0 0 0 7.8Z" fill="currentColor" />
+          <circle cx="10" cy="10" r="7.5" />
+          <path d="M10 2.5v15A7.5 7.5 0 0 1 10 2.5z" fill="currentColor" />
         </>
       );
     case 'PANNE':
-      return <path d="M5 0.9 9.4 8.8H0.6Z" fill="currentColor" strokeLinejoin="round" />;
-    case 'A_VALIDER':
-      return <path d="M5 0.4 9.6 5 5 9.6 0.4 5Z" fill="currentColor" />;
-    case 'INCONNU':
-      return <circle cx="5" cy="5" r="3.7" fill="none" stroke="currentColor" strokeWidth="1.5" />;
-    case 'EN_COURS':
-      return <path d="M5 1.3a3.7 3.7 0 1 1-3.7 3.7" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />;
+      return (
+        <>
+          <path d="M10 2.5l8 14.5H2z" />
+          <path d="M10 8v4.2M10 14.6v.1" />
+        </>
+      );
     case 'ECHEC':
-      return <path d="M2 2l6 6M8 2 2 8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />;
+      return (
+        <>
+          <path d="M7 2.5h6L17.5 7v6L13 17.5H7L2.5 13V7z" />
+          <path d="M7.5 7.5l5 5M12.5 7.5l-5 5" />
+        </>
+      );
+    case 'A_VALIDER':
+      return (
+        <>
+          <path d="M10 2l8 8-8 8-8-8z" />
+          <path d="M8 8.2a2 2 0 1 1 2.6 1.9c-.5.2-.6.6-.6 1.1M10 13.6v.1" />
+        </>
+      );
+    case 'EN_COURS':
+      return (
+        <>
+          <circle cx="10" cy="10" r="7.5" />
+          <path d="M8.3 6.8l4.6 3.2-4.6 3.2z" fill="currentColor" />
+        </>
+      );
     case 'TIMEOUT':
-      return <path d="M1.5 0.8h7L5.6 5l2.9 4.2h-7L4.4 5Z" fill="currentColor" strokeLinejoin="round" />;
+      return <path d="M5.5 2.5h9M5.5 17.5h9M6.5 2.5c0 4 7 4.5 7 7.5s-7 3.5-7 7.5M13.5 2.5c0 4-7 4.5-7 7.5" />;
     case 'ARRETE':
-      return <rect x="1.4" y="1.4" width="7.2" height="7.2" rx="0.8" fill="currentColor" />;
+      return (
+        <>
+          <rect x="4" y="4" width="12" height="12" rx="1.5" />
+          <rect x="7.5" y="7.5" width="5" height="5" fill="currentColor" />
+        </>
+      );
     case 'QUEUE':
-      return <circle cx="5" cy="5" r="3.7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="1.7 1.2" />;
+      // En file (décision de portage) : cercle en pointillés, triangle de lecture vide.
+      return (
+        <>
+          <circle cx="10" cy="10" r="7.5" strokeDasharray="3 2.4" />
+          <path d="M8.3 6.8l4.6 3.2-4.6 3.2z" />
+        </>
+      );
+    case 'INCONNU':
     default:
-      return <circle cx="5" cy="5" r="3.7" fill="none" stroke="currentColor" strokeWidth="1.5" />;
+      return (
+        <>
+          <circle cx="10" cy="10" r="7.5" strokeDasharray="3 2.4" />
+          <path d="M8 8.2a2 2 0 1 1 2.6 1.9c-.5.2-.6.6-.6 1.1M10 13.6v.1" />
+        </>
+      );
   }
 }
 
 interface StatusGlyphProps {
   status: RunStatus;
-  /** Run EN_COURS qui attend une place : anneau en pointillés, immobile. */
+  /** Run EN_COURS qui attend une place : cercle en pointillés, triangle vide. */
   queued?: boolean;
-  /** Fige l'arc EN_COURS (sinon il tourne, sauf en mouvement réduit). */
+  /** Ancien drapeau (l'arc EN_COURS tournait) : sans effet, plus rien ne tourne (DESIGN.md, Motion). */
   still?: boolean;
   className?: string;
 }
 
 /**
- * Glyphe de statut (DESIGN.md, « la règle de la forme ») : aucun statut ne se lit à la seule teinte.
- * Décoratif : le libellé ou l'`aria-label` du parent porte le sens. Taille par `--glyph-size` (classe `.glyph`).
+ * Pictogramme de statut (DESIGN.md, « la règle de la forme ») : aucun statut ne se lit à la seule teinte.
+ * Décoratif : le libellé ou l'`aria-label` du parent porte le sens. Taille par `--glyph-size` (classe `.glyph`),
+ * couleur héritée. Jamais animé.
  */
-export function StatusGlyph({ status, queued = false, still = false, className }: StatusGlyphProps) {
+export function StatusGlyph({ status, queued = false, className }: StatusGlyphProps) {
   const kind: GlyphKind = queued && status === 'EN_COURS' ? 'QUEUE' : status;
-  const spin = kind === 'EN_COURS' && !still;
-  const classes = ['glyph', spin ? 'glyph--spin' : null, className].filter(Boolean).join(' ');
+  const classes = ['glyph', className].filter(Boolean).join(' ');
   return (
-    <svg className={classes} viewBox="0 0 10 10" aria-hidden="true" focusable="false" data-glyph={kind}>
+    <svg className={classes} viewBox="0 0 20 20" aria-hidden="true" focusable="false" data-glyph={kind}>
       <GlyphShape kind={kind} />
     </svg>
   );

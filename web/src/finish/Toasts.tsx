@@ -1,32 +1,38 @@
-// Pile de toasts de fin de run (M4, lot H2) : coin bas droit, trois au plus, le plus récent en bas.
-// Anatomie dans DESIGN.md (« Toast de fin de run »), règles dans le plan M4 (section 2) ; décisions dans `useFinish.ts`.
+// Pile de toasts de fin de run (M4, lot H2 ; restylé « Le QG d'iZy », DESIGN.md, « Toasts ») : coin bas droit,
+// 520 px au plus, trois au plus, le plus récent en haut (la pile est retournée en CSS). Règles et décisions dans
+// `useFinish.ts` (durées, regroupement « + n autres »), inchangées.
 //
-// - Le toast entier est un lien vers le run (ou la boîte) ; le bouton de fermeture est séparé, cible de 32 px.
+// - Toast compact : iZy 40 px dans l'état de l'événement, pastille et titre sur une ligne, cause ou méta sur une
+//   ligne, bouton d'action (« Ouvrir le CR », « Décider », « Ouvrir la boîte ») et fermeture (cible de 32 px).
 // - Le survol ou le focus clavier dans la pile suspend la disparition de tous les toasts ; elle reprend là où elle en était.
-// - Région `role="status"` (`aria-live="polite"`), y compris pour une panne : pas d'alerte qui interrompt une lecture.
+// - Région `role="status"` (`aria-live="polite"`), y compris pour une panne : pas d'alerte qui interrompt une lecture
+//   (DESIGN.md demande `alert` pour une panne : décision de M4 gardée, à trancher par Arnaud).
 // - Raccourcis : `Alt+O` ouvre le dernier toast ; `Échap` ferme le toast qui a le focus.
-// - Mouvement : « entrer » (200 ms), « sortir » (120 ms), « glisser » (ressort) ; Motion retire les déplacements
-//   sous `prefers-reduced-motion` (`MotionConfig reducedMotion="user"` dans App.tsx), l'opacité reste.
+// - Mouvement : entrée (24 px vers le haut, 350 ms), sortie (300 ms) ; Motion retire les déplacements sous
+//   `prefers-reduced-motion` (`MotionConfig reducedMotion="user"` dans App.tsx), le fondu reste.
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import type { FocusEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
 import { useInbox } from '../inbox.tsx';
 import { navigate } from '../routes.ts';
+import { CloseIcon } from '../components/Icons.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
+import { IzyFigure } from '../izy/IzyFigure.tsx';
+import type { IzyState } from '../izy/IzyFigure.tsx';
+import type { RunStatus } from '../api.ts';
 import { useFinish } from './useFinish.ts';
 import type { Toast } from './useFinish.ts';
 import './toast.css';
 
-const ENTER = { duration: 0.2, ease: [0.16, 1, 0.3, 1] } as const;
-const EXIT = { duration: 0.12, ease: [0.16, 1, 0.3, 1] } as const;
+const ENTER = { duration: 0.35, ease: [0.2, 0.8, 0.2, 1] } as const;
+const EXIT = { duration: 0.3, ease: 'easeIn' } as const;
 const SLIDE = { type: 'spring', stiffness: 380, damping: 34 } as const;
 
-function CloseIcon() {
-  return (
-    <svg className="toast__close-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-      <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
+/** État d'iZy pour l'événement d'un toast : content pour OK, inquiet pour une panne, calme sinon. */
+function izyFor(status: RunStatus | null): IzyState {
+  if (status === 'OK') return 'content';
+  if (status === 'PANNE' || status === 'ECHEC' || status === 'TIMEOUT') return 'inquiet';
+  return 'calme';
 }
 
 interface ToastItemProps {
@@ -62,20 +68,27 @@ function ToastItem({ toast, paused, onExpire, onClose, onOpen }: ToastItemProps)
       data-kind={toast.kind}
       data-toast={toast.id}
       layout="position"
-      initial={{ opacity: 0, y: 8 }}
+      initial={{ opacity: 0, y: 24 }}
       animate={{ opacity: 1, y: 0, transition: { opacity: ENTER, y: ENTER, layout: SLIDE } }}
-      exit={{ opacity: 0, transition: EXIT }}
+      exit={{ opacity: 0, y: 24, transition: EXIT }}
       transition={{ layout: SLIDE }}
     >
-      <a className="toast__body" href={toast.href} onClick={(event) => onOpen(toast, event)}>
-        {toast.status !== null ? <StatusBadge status={toast.status} still /> : null}
-        <span className="toast__title">{toast.title}</span>
-        {toast.meta !== '' ? <span className="toast__meta">{toast.meta}</span> : null}
-        <span className="toast__cta">{toast.cta}</span>
-      </a>
-      <button type="button" className="toast__close" aria-label={`Fermer : ${toast.title}`} onClick={() => onClose(toast.id)}>
-        <CloseIcon />
-      </button>
+      <IzyFigure state={izyFor(toast.status)} size="var(--izy-size-toast)" />
+      <div className="toast__body">
+        <p className="toast__head">
+          {toast.status !== null ? <StatusBadge status={toast.status} /> : null}
+          <b className="toast__title">{toast.title}</b>
+        </p>
+        {toast.meta !== '' ? <p className="toast__meta">{toast.meta}</p> : null}
+      </div>
+      <div className="toast__actions">
+        <a className="btn btn--sm toast__cta" href={toast.href} onClick={(event) => onOpen(toast, event)}>
+          {toast.cta}
+        </a>
+        <button type="button" className="btn btn--sm btn--ghost btn--icon toast__close" aria-label={`Fermer : ${toast.title}`} onClick={() => onClose(toast.id)}>
+          <CloseIcon />
+        </button>
+      </div>
     </motion.li>
   );
 }
@@ -96,7 +109,7 @@ export function Toasts() {
       const links = Array.from(root.querySelectorAll<HTMLElement>('.toast'));
       const index = links.findIndex((li) => li.contains(document.activeElement));
       const next = links[index + 1] ?? links[index - 1];
-      next?.querySelector<HTMLElement>('.toast__body')?.focus();
+      next?.querySelector<HTMLElement>('.toast__cta')?.focus();
     }
     dismiss(id);
   };
