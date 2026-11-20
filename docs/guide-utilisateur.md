@@ -280,7 +280,7 @@ Les autres champs :
 | `outputs` | aucun | Globs des fichiers produits, sous le `cwd` |
 | `model` | celui de la fiche d'agent, sinon de `~\.claude\settings.json` | Passé à `--model` |
 | `prepare` | aucun | Script lancé avant claude (voir plus bas) |
-| `mcp` | aucun serveur | `claudeai` : connecteurs claude.ai (Notion, Datadog…) et serveurs des réglages ; chaque outil de lecture se nomme dans `allowedTools`. `none` équivaut au défaut (ADR-0020) |
+| `mcp` | aucun serveur | `claudeai` : connecteurs claude.ai (Notion, Datadog…) et serveurs des réglages ; chaque outil de lecture se nomme dans `allowedTools`. Demande un `claude auth login` valide fait dans un terminal hors de l'app desktop (le jeton de `setup-token` ne porte pas les connecteurs). `none` équivaut au défaut (ADR-0020) |
 | `agent` | aucun | Fiche d'agent du fournisseur (`<cwd>/.claude/agents/<nom>.md`) : elle plafonne les outils et fixe le modèle. Sans `Agent` ni `Task` dans `allowedTools`, ces deux outils sont interdits (ADR-0021) |
 | `setting_sources` | toutes | Réglages lus par claude, parmi `user`, `project`, `local` (`--setting-sources`) |
 | `url`, `schedule`, `state_of` | aucun | Pour les cartes de déclencheur de la boîte |
