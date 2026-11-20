@@ -131,13 +131,22 @@ export function claudeCommand(env: NodeJS.ProcessEnv = process.env, exists: (fil
  * - avec `mcp: claudeai`, `CLAUDE_CODE_OAUTH_TOKEN` est retiré. Ce jeton longue durée (`claude setup-token`, posé
  *   dans les variables utilisateur pour les routines d'AgentPO) ne porte ni les connecteurs ni les plugins du
  *   compte : vu le 20 novembre 2026, 1 serveur MCP au lieu de 44. Claude prend alors le login de `~\.claude`.
+ * - un outil Artifact déclaré dans `allowedTools` (nom exact) pose `CLAUDE_CODE_ARTIFACT=1`. En `claude -p`, ces
+ *   outils sont coupés par défaut (« sdk_default_off », vu dans claude 2.1.318 le 20 novembre 2026) :
+ *   `--allowedTools` autorise un outil, il ne l'allume pas. brief-etat en PANNE « ArtifactData introuvable » depuis
+ *   le 9 novembre 2026, alors que le run du 15 octobre (claude 2.1.278) l'avait.
  */
-export function claudeEnv(action: Pick<ClaudeSnapshot, 'mcp'>, base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function claudeEnv(action: Pick<ClaudeSnapshot, 'mcp' | 'allowedTools'>, base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env = { ...base };
   if (action.mcp === 'claudeai') delete env.CLAUDE_CODE_OAUTH_TOKEN;
   else env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false';
+  const declared: unknown = action.allowedTools;
+  if (Array.isArray(declared) && declared.some((tool) => ARTIFACT_TOOLS.includes(tool))) env.CLAUDE_CODE_ARTIFACT = '1';
   return env;
 }
+
+/** Outils du compte claude.ai que claude n'expose en `-p` que sur `CLAUDE_CODE_ARTIFACT=1`. */
+const ARTIFACT_TOOLS: readonly unknown[] = ['Artifact', 'ArtifactData', 'ArtifactComments'];
 
 /**
  * Arguments de claude : rien d'autre que le format, le modèle, l'isolement (ADR-0019), la reprise d'une suite, le
