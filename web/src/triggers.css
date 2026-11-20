@@ -1,31 +1,13 @@
 /*
- * Cartes des actions cloud-trigger (02-04), au-dessus du bandeau « En cours ». Uniquement des jetons de tokens.css.
- * Direction « la loge » : panneaux plats à filet, survol au fond seul, bouton « Ouvrir » en bouton doux.
+ * Déclencheurs cloud (TriggerCards.tsx), dans la colonne de droite de l'accueil, sous « À venir » (« Le QG d'iZy »,
+ * DESIGN.md). Un panneau (.panel), une carte posée par déclencheur : fond `surface-hover`, filet au survol seulement,
+ * rien ne se soulève. La lecture d'état est un encart enfoncé. Uniquement des jetons de tokens.css.
  */
 
-.triggers {
-  margin-bottom: var(--space-section);
-}
-.triggers__title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin: 0 0 var(--space-3);
-  font-family: var(--font-display);
-  font-size: var(--text-l);
-  font-weight: var(--weight-plate);
-  line-height: var(--leading-tight);
-}
-.triggers__title::after {
-  content: '';
-  flex: 1;
-  height: var(--border-width);
-  background: var(--color-border);
-}
 .triggers__list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--trigger-min)), 1fr));
-  gap: var(--space-3);
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -35,14 +17,14 @@
   display: grid;
   align-content: start;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-m);
-  background: var(--color-surface);
-  transition: background var(--motion-fast) var(--ease-out);
-}
-.trigger:hover {
+  padding: 12px;
+  border: var(--border-width) solid transparent;
   background: var(--color-surface-hover);
+  transition: border-color var(--motion-hover) var(--ease-out);
+}
+.trigger:hover,
+.trigger:focus-within {
+  border-color: var(--color-border-strong);
 }
 .trigger__head {
   display: flex;
@@ -56,62 +38,46 @@
 .trigger__title {
   margin: 0;
   color: var(--color-text);
-  font-size: var(--text-m);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-small);
+  font-family: var(--font-display);
+  font-size: var(--text-title-sm);
+  font-weight: var(--weight-medium);
+  line-height: 1.25;
   text-wrap: balance;
 }
 .trigger__provider {
-  margin: var(--space-1) 0 0;
-  color: var(--color-text-faint);
-  font-size: var(--text-s);
-}
-/* Lien vers le déclencheur : bouton doux (surface, filet de champ) */
-.trigger__open {
-  display: inline-flex;
-  flex: none;
+  display: flex;
   align-items: center;
-  gap: var(--space-2);
-  height: var(--control-height-s);
-  padding: 0 calc(var(--space-3) + var(--space-1) / 2);
-  border: var(--border-width) solid var(--color-field-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  color: var(--color-text);
+  gap: 6px;
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
   font-size: var(--text-s);
-  font-weight: var(--weight-medium);
+}
+.trigger__provider .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--color-accent-strong);
+}
+.trigger__open {
+  flex: none;
   text-decoration: none;
-  transition: background var(--motion-fast) var(--ease-out);
-}
-.trigger__open:hover {
-  background: var(--color-surface-hover);
-  color: var(--color-text);
-}
-.trigger:hover .trigger__open:hover {
-  background: var(--color-surface);
 }
 .trigger__icon {
-  stroke-width: var(--icon-stroke);
-  flex: none;
-  width: var(--icon-s);
-  height: var(--icon-s);
+  width: 16px;
+  height: 16px;
 }
 .trigger__schedule {
   margin: 0;
   color: var(--color-text-muted);
+  font-family: var(--font-mono);
   font-size: var(--text-s);
 }
 
-/* Dernière lecture : encart à fond teinté, sans filet ni ombre */
+/* Dernière lecture : encart enfoncé, sans filet ni ombre */
 .trigger__state {
   display: grid;
   gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-s);
-  background: var(--color-surface-hover);
-}
-.trigger:hover .trigger__state {
-  background: var(--color-surface);
+  padding: 10px 12px;
+  background: var(--color-surface-strong);
 }
 .trigger__verdict {
   display: flex;
@@ -143,15 +109,13 @@
 .trigger__previous-title {
   margin: 0;
   color: var(--color-text-faint);
-  font-family: var(--font-plate);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-plate);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+  font-family: var(--font-display);
+  font-size: var(--text-s);
+  font-weight: var(--weight-bold);
 }
 .trigger__more {
   justify-self: start;
-  color: var(--color-accent);
+  color: var(--color-accent-strong);
   font-size: var(--text-s);
   font-weight: var(--weight-medium);
 }

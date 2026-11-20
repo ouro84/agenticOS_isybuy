@@ -1,0 +1,153 @@
+// Annonciateur de l'accueil (DESIGN.md, « Annonciateur », la signature) : cinq voyants à coins coupés, dans l'ordre de
+// lecture imposé (ce qui tourne, ce qui attend, les pannes, ce qui va tourner). Un voyant est éteint au repos et ne
+// s'allume que s'il a quelque chose à dire ; « Prochain passage » ne s'allume jamais. Chaque voyant est un lien avec un
+// `aria-label` qui dit le chiffre et le retard. Sur l'accueil, il remplace les compteurs de la barre haute.
+import type { MouseEvent, ReactNode } from 'react';
+import type { InboxItem, RunStatus, RunSummary } from '../api.ts';
+import { MAX_RUNS, hm, relIn } from '../homeData.ts';
+import type { Passage } from '../homeData.ts';
+import { actionsPath, homePath, runPath } from '../routes.ts';
+import { goToAnchor } from './Casiers.tsx';
+import { CalendarIcon, ChatIcon } from './HomeIcons.tsx';
+import { Link } from './Link.tsx';
+import { StatusGlyph } from './StatusGlyph.tsx';
+
+/** Ancres des zones de l'accueil, visées par les voyants. */
+export const HOME_ANCHORS = { mission: 'home-mission', inbox: 'home-inbox', pannes: 'home-pannes', next: 'home-next' } as const;
+
+interface LampProps {
+  role: 'mission' | 'relire' | 'valider' | 'pannes' | 'prochain';
+  label: string;
+  short: string;
+  icon: ReactNode;
+  value: ReactNode;
+  sub: ReactNode;
+  lit: boolean;
+  aria: string;
+  /** Route de l'application, ou ancre de la page (`#…`). */
+  to: string;
+}
+
+function Annunciator({ role, label, short, icon, value, sub, lit, aria, to }: LampProps) {
+  const body = (
+    <>
+      <span className="ann__k">
+        {icon}
+        <span className="ann__label">{label}</span>
+        <span className="ann__short" aria-hidden="true">
+          {short}
+        </span>
+      </span>
+      <span className="ann__v num">{value}</span>
+      <span className="ann__s">{sub}</span>
+    </>
+  );
+  if (to.startsWith('#')) {
+    const onClick = (event: MouseEvent<HTMLAnchorElement>): void => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (goToAnchor(to.slice(1))) event.preventDefault();
+    };
+    return (
+      <li className="ann" data-role={role} data-lit={lit ? 'true' : undefined}>
+        <a className="ann__link" href={to} onClick={onClick} aria-label={aria}>
+          {body}
+        </a>
+      </li>
+    );
+  }
+  return (
+    <li className="ann" data-role={role} data-lit={lit ? 'true' : undefined}>
+      <Link to={to} className="ann__link" aria-label={aria}>
+        {body}
+      </Link>
+    </li>
+  );
+}
+
+interface HomeAnnunciatorProps {
+  running: RunSummary[];
+  /** CR non lus ; null tant que la boîte n'a pas répondu. */
+  inbox: InboxItem[] | null;
+  overdue: number;
+  oubliJours: number;
+  /** Pannes, échecs et délais dépassés des dernières 24 h, la plus récente d'abord. */
+  fails: RunSummary[];
+  next: Passage | null;
+  now: number;
+}
+
+const glyph = (status: RunStatus) => <StatusGlyph status={status} />;
+
+export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, next, now }: HomeAnnunciatorProps) {
+  const active = running.filter((run) => !run.queued);
+  const queued = running.length - active.length;
+  const live = active[0] ?? null;
+  const unread = inbox?.length ?? 0;
+  const toValidate = (inbox ?? []).filter((item) => item.group === 'a-valider');
+  const fail = fails[0] ?? null;
+
+  return (
+    <ul className="annun" aria-label="État en un coup d’œil">
+      <Annunciator
+        role="mission"
+        label="En mission"
+        short="Mission"
+        icon={glyph('EN_COURS')}
+        value={
+          <>
+            {active.length}
+            <small>/{MAX_RUNS}</small>
+          </>
+        }
+        sub={live ? live.label : queued > 0 ? `${queued} en file` : 'aucun agent au travail'}
+        lit={active.length > 0}
+        aria={`${active.length} agent${active.length > 1 ? 's' : ''} sur ${MAX_RUNS} en mission${queued > 0 ? `, ${queued} en file` : ''}`}
+        to={live ? runPath(live.id) : `#${HOME_ANCHORS.mission}`}
+      />
+      <Annunciator
+        role="relire"
+        label="À relire"
+        short="Relire"
+        icon={<ChatIcon />}
+        value={inbox === null ? '—' : unread}
+        sub={overdue > 0 ? `${overdue} en attente depuis plus de ${oubliJours} j` : 'aucun en retard'}
+        lit={overdue > 0}
+        aria={`${unread} CR à relire, ${overdue} en retard`}
+        to={`#${HOME_ANCHORS.inbox}`}
+      />
+      <Annunciator
+        role="valider"
+        label="À valider"
+        short="Valider"
+        icon={glyph('A_VALIDER')}
+        value={inbox === null ? '—' : toValidate.length}
+        sub={toValidate.length > 0 ? toValidate[0].label : 'aucune proposition'}
+        lit={toValidate.length > 0}
+        aria={toValidate.length > 0 ? `${toValidate.length} CR avec propositions à valider` : 'aucune proposition à valider'}
+        to={toValidate.length > 0 ? runPath(toValidate[0].id) : `#${HOME_ANCHORS.inbox}`}
+      />
+      <Annunciator
+        role="pannes"
+        label="Pannes 24 h"
+        short="Pannes"
+        icon={glyph('PANNE')}
+        value={fails.length}
+        sub={fail ? fail.label : 'secteur calme'}
+        lit={fails.length > 0}
+        aria={`${fails.length} panne${fails.length > 1 ? 's' : ''} depuis 24 h`}
+        to={`#${HOME_ANCHORS.pannes}`}
+      />
+      <Annunciator
+        role="prochain"
+        label="Prochain passage"
+        short="Prochain"
+        icon={<CalendarIcon />}
+        value={next ? hm(next.at) : '—'}
+        sub={next ? `${next.action.label} · ${relIn(next.at, now)}` : 'aucun passage planifié'}
+        lit={false}
+        aria={next ? `prochain passage ${hm(next.at)}, ${next.action.label}, ${relIn(next.at, now)}` : 'aucun passage planifié'}
+        to={next ? actionsPath() : homePath()}
+      />
+    </ul>
+  );
+}

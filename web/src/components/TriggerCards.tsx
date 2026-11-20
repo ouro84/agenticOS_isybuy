@@ -3,6 +3,8 @@ import type { ActionSummary, StateRunRef } from '../api.ts';
 import { formatAgo, formatDate } from '../format.ts';
 import { useActions } from '../hooks.ts';
 import { runPath } from '../routes.ts';
+import { CloudIcon, ExternalIcon } from './HomeIcons.tsx';
+import { Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 
@@ -16,15 +18,6 @@ function useNow(): number {
     return () => clearInterval(timer);
   }, []);
   return now;
-}
-
-function OpenIcon() {
-  return (
-    <svg className="trigger__icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M6.5 3.5h-3v9h9v-3" />
-      <path d="M9 3h4v4M13 3 7.5 8.5" />
-    </svg>
-  );
 }
 
 /** Dernière lecture finie : statut, date de lecture (pas celle de la page suivie), cause hors OK, lien vers le CR. */
@@ -57,12 +50,15 @@ function TriggerCard({ action, now }: { action: ActionSummary; now: number }) {
           <h3 className="trigger__title" id={titleId}>
             {action.label}
           </h3>
-          <p className="trigger__provider">{action.provider}</p>
+          <p className="trigger__provider">
+            <CloudIcon />
+            {action.provider}
+          </p>
         </div>
         {action.url ? (
-          <a className="trigger__open" href={action.url} target="_blank" rel="noopener noreferrer">
+          <a className="btn btn--sm trigger__open" href={action.url} target="_blank" rel="noopener noreferrer">
             Ouvrir
-            <OpenIcon />
+            <ExternalIcon className="icon trigger__icon" />
             <span className="visually-hidden"> (nouvel onglet)</span>
           </a>
         ) : null}
@@ -98,7 +94,10 @@ function TriggerCard({ action, now }: { action: ActionSummary; now: number }) {
   );
 }
 
-/** Une carte par action cloud-trigger du registre, au-dessus du bandeau « En cours ». Rien à afficher sans cloud-trigger. */
+/**
+ * Déclencheurs cloud de l'accueil : un panneau, une carte par action cloud-trigger du registre (fournisseur, horaire,
+ * dernière lecture d'état, lien vers la page du déclencheur). Rien à afficher sans cloud-trigger.
+ */
 export function TriggerCards() {
   const { data } = useActions();
   const now = useNow();
@@ -106,15 +105,13 @@ export function TriggerCards() {
   if (triggers.length === 0) return null;
 
   return (
-    <section className="triggers" aria-labelledby="triggers-title">
-      <h2 className="triggers__title" id="triggers-title">
-        Déclencheurs cloud
-      </h2>
+    <Panel className="triggers" aria-labelledby="triggers-title">
+      <ZoneHeader title="Déclencheurs cloud" id="triggers-title" unit={`${triggers.length} hors du poste`} />
       <ul className="triggers__list">
         {triggers.map((action) => (
           <TriggerCard key={action.id} action={action} now={now} />
         ))}
       </ul>
-    </section>
+    </Panel>
   );
 }

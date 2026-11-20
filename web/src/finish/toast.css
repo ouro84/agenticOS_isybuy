@@ -110,3 +110,22 @@
     margin-top: var(--space-1);
   }
 }
+
+/* Accueil large (≥ 1680 px) : le toast se loge dans la barre haute, entre les onglets et les commandes, sans couvrir
+   l'annonciateur ni une commande (DESIGN.md, « Toasts », écarts 1 et 2). La place vient de la grille de la barre :
+   l'accueil (InboxView.tsx) mesure `.topbar__slot` et publie `--home-toast-x` / `--home-toast-w` avec
+   `data-home-toast` sur <html> ; rien n'est codé en coordonnées. iZy passe à 36 px, la carte se resserre. Le plus
+   récent reste en haut (pile retournée) : les plus anciens descendent sous la barre. */
+@media (min-width: 1680px) {
+  :root[data-home-toast] .toasts {
+    --izy-size-toast: 36px;
+    top: 5px;
+    right: auto;
+    bottom: auto;
+    left: calc(var(--home-toast-x) + var(--space-2));
+    width: min(560px, calc(var(--home-toast-w) - var(--space-4)));
+  }
+  :root[data-home-toast] .toast {
+    padding: 6px 8px;
+  }
+}

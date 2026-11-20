@@ -21,22 +21,23 @@ function ordered(items: RunSummary[]): { active: RunSummary[]; queued: RunSummar
 }
 
 /**
- * Runs en cours, au-dessus de la boîte (qui ne liste que des runs finis), en registre : un panneau, une ligne par run,
- * des filets entre les lignes. Absent quand rien ne tourne.
+ * Les autres runs en cours et la file, dans « En mission » sous le run suivi (`exclude`) : une ligne posée par run,
+ * à plat (le survol change le fond). Absent quand rien d'autre ne tourne ni n'attend. La maquette ne dessine qu'un
+ * run (DESIGN.md, écart 7) : les suivants passent ici, en registre compact.
  */
-export function RunningBand() {
+export function RunningBand({ exclude = null }: { exclude?: string | null }) {
   const { data } = useRuns(RUNNING);
-  const items = data?.items ?? [];
+  const items = (data?.items ?? []).filter((run) => run.id !== exclude);
   if (items.length === 0) return null;
   const { active, queued } = ordered(items);
 
   return (
     <section className="band" aria-labelledby="band-title">
-      <h2 className="band__title" id="band-title">
-        En cours
+      <h3 className="band__title" id="band-title">
+        {exclude ? 'Aussi en mission' : 'En cours'}
         {active.length > 0 ? <span className="band__count num">{active.length}</span> : null}
         {queued.length > 0 ? <span className="band__queue num">{queued.length} en file</span> : null}
-      </h2>
+      </h3>
       <ul className="band__list">
         {[...active, ...queued].map((run) => (
           <motion.li key={run.id} layout="position" transition={GLIDE}>

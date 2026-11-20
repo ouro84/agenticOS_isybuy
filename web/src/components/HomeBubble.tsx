@@ -1,0 +1,111 @@
+// Bulle d'iZy dans la colonne « En mission » de l'accueil (DESIGN.md, « Bulle d'iZy ») : bouton pleine largeur, angle
+// qui pointe vers iZy, Barlow 17 px. Un clic passe à la réplique suivante. Les répliques viennent de persona.yaml
+// (`/api/persona`), jamais du code : la bulle tire dans la banque qui colle à la situation (run en cours, CR oublié,
+// boîte vide, début de journée). Un signal (`run_lance`, `run_fini`) impose sa réplique 9 s, puis le cycle reprend.
+//
+// Sur l'accueil la miniature de la barre (et sa bulle) est masquée : celle-ci la remplace. Elle ne s'annonce pas
+// (`aria-live` coupé) : le toast de fin de run annonce déjà l'événement.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { InboxItem, RunSummary } from '../api.ts';
+import { plural } from '../format.ts';
+import { createPersonaPicker } from '../izy/persona.ts';
+import type { PersonaPayload } from '../izy/persona.ts';
+import { finishEvent } from '../izy/state.ts';
+import type { PersonaEvent } from '../izy/state.ts';
+import { useIzyView } from '../izy/store.ts';
+import { formatVars, subscribeSignals } from '../signals.ts';
+
+/** Durée d'une réplique imposée par un événement (DESIGN.md, « Bulle d'iZy »). */
+const IMPOSED_MS = 9000;
+
+interface HomeBubbleProps {
+  persona: PersonaPayload;
+  live: RunSummary | null;
+  /** CR non lus, les plus anciens d'abord. */
+  inbox: InboxItem[] | null;
+  /** CR en attente au-delà du seuil d'oubli, les plus anciens d'abord. */
+  overdue: InboxItem[];
+}
+
+type Candidate = { event: PersonaEvent; vars: Record<string, string | null>; jours?: number };
+
+export function HomeBubble({ persona, live, inbox, overdue }: HomeBubbleProps) {
+  const izy = useIzyView();
+  const picker = useMemo(() => createPersonaPicker(Math.random), []);
+  picker.setPersona(persona);
+
+  // Répliques d'ambiance qui collent à la situation, dans l'ordre où le clic les fait défiler.
+  const candidates = useMemo<Candidate[]>(() => {
+    const out: Candidate[] = [];
+    if (live) out.push({ event: 'run_lance', vars: { action: live.label } });
+    if (overdue.length > 0) {
+      const oldest = overdue[0];
+      const jours = Math.floor((Date.now() - Date.parse(oldest.endedAt ?? oldest.createdAt)) / 86_400_000);
+      out.push({ event: 'cr_oublie', vars: { action: oldest.label, jours: String(jours) }, jours });
+    }
+    if (inbox !== null && inbox.length === 0) out.push({ event: 'inbox_zero', vars: {} });
+    if (inbox !== null && inbox.length > 0) out.push({ event: 'debut_journee', vars: { n_cr: plural(inbox.length, 'CR', 'CR') } });
+    if (!live) out.push({ event: 'inactivite', vars: {} });
+    return out;
+  }, [live, inbox, overdue]);
+
+  const [turn, setTurn] = useState(0);
+  const [imposed, setImposed] = useState<string | null>(null);
+  const [said, setSaid] = useState(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  // Réplique d'ambiance : tirée une fois par tour (clic) ou quand la situation change.
+  const key = candidates.map((c) => `${c.event}:${Object.values(c.vars).join('|')}`).join(',');
+  const ambient = useMemo(() => {
+    if (candidates.length === 0) return null;
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[(turn + i) % candidates.length];
+      const line = picker.pick(c.event, c.vars, c.jours !== undefined ? { jours: c.jours } : {});
+      if (line) return line;
+    }
+    return null;
+    // `persona.empreinte` : une persona relue retire de nouvelles répliques.
+  }, [key, turn, persona.empreinte, picker]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Un événement impose sa réplique 9 s.
+  useEffect(() => {
+    const unsubscribe = subscribeSignals((signal) => {
+      let event: PersonaEvent | null = null;
+      if (signal.name === 'run_lance') event = 'run_lance';
+      else if (signal.name === 'run_fini' && signal.vars.statut) event = finishEvent(signal.vars.statut);
+      if (!event) return;
+      const line = picker.pick(event, formatVars(signal));
+      if (!line) return;
+      clearTimeout(timer.current);
+      setImposed(line);
+      setSaid((n) => n + 1);
+      timer.current = setTimeout(() => setImposed(null), IMPOSED_MS);
+    });
+    return () => {
+      unsubscribe();
+      clearTimeout(timer.current);
+    };
+  }, [picker]);
+
+  const text = imposed ?? ambient ?? `iZy : ${izy.mood}.`;
+
+  return (
+    <button
+      type="button"
+      className="home-bubble"
+      onClick={() => {
+        setImposed(null);
+        setTurn((n) => n + 1);
+      }}
+      aria-describedby="home-bubble-hint"
+    >
+      {/* Remonté à chaque réplique imposée : le geste « parole » se joue une fois (home.css). */}
+      <span className="home-bubble__text" key={imposed ? `imposed-${said}` : 'cycle'} data-imposed={imposed ? '' : undefined}>
+        {text}
+      </span>
+      <span className="home-bubble__hint" id="home-bubble-hint">
+        Cliquer : iZy enchaîne
+      </span>
+    </button>
+  );
+}
