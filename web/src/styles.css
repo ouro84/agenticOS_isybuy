@@ -1487,13 +1487,25 @@ main:focus-visible {
     display: none;
   }
 }
+/* ≤ 1360 px : « Commandes » et sa touche cèdent la place, le bouton garde son pictogramme (la barre débordait à 1200) */
+@media (max-width: 1360px) {
+  .topbar__cmd-label,
+  .topbar__cmd .kbd {
+    display: none;
+  }
+  .topbar__cmd {
+    width: var(--control-height-s);
+    padding: 0;
+  }
+}
 @media (max-width: 1120px) {
   .topbar__counters {
     display: none;
   }
 }
-/* ≤ 820 px : marque, onglets et commandes se resserrent (pictogrammes des onglets et nom de marque masqués) */
-@media (max-width: 820px) {
+/* ≤ 880 px : marque, onglets et commandes se resserrent (pictogrammes des onglets et nom de marque masqués) ;
+   à 820 px, la barre débordait encore de 14 px entre 821 et 835 px */
+@media (max-width: 880px) {
   .topbar__inner {
     gap: var(--space-2);
   }
