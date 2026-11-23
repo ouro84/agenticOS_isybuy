@@ -279,7 +279,7 @@ Avant de cliquer :
 - une décision par run. Après une suite finie en ECHEC, TIMEOUT ou ARRETE, les cases reviennent, avec l'avertissement qu'elle a pu écrire en partie ;
 - si les propositions ont changé entre l'affichage et le clic (fichier resynchronisé), l'accord est refusé : il faut relire.
 
-Depuis le 23 novembre 2026, `product-spec` d'AgentPO déclare `createJiraIssue` comme proposable : la création des tickets d'une spec validée passe par cet écran. Pour ouvrir un autre outil, il faut deux gestes côté fournisseur : le déclarer dans `proposable_tools`, et le retirer de la liste `ask` de son `.claude/settings.json` (Claude Code fait passer `ask` avant tout accord, donc un outil en `ask` reste refusé en `claude -p`).
+Depuis le 23 novembre 2026, `product-spec` d'AgentPO déclare `createJiraIssue` comme proposable : la création des tickets d'une spec validée passe par cet écran. Pour ouvrir un autre outil, il faut deux gestes côté fournisseur : le déclarer dans `proposable_tools`, et le retirer de la liste `ask` de son `.claude/settings.json` (Claude Code fait passer `ask` avant tout accord, donc un outil en `ask` reste refusé en `claude -p`). La liste `ask` de `~\.claude\settings.json` compte aussi : le 23 novembre 2026, `createJiraIssue` y était encore et la suite autorisée a été refusée (`"source":"config"` dans le transcript).
 
 ## Rejouer et Continuer
 
@@ -512,7 +512,7 @@ Quand un run finit autrement que par `OK`, Windows affiche une notification en b
 ## Ce qui n'est pas encore là
 
 - La recette des trois skills : `specs-reader`, `refinement-council` et `product-spec` se lancent, mais leur premier run réel a fini en PANNE, INCONNU et PARTIEL. Les trois correctifs sont livrés et n'ont pas été rejoués.
-- Les propositions sur Jira : le mécanisme est livré, aucune action ne déclare encore d'outil proposable.
+- Les propositions sur Jira : seul `product-spec` déclare un outil proposable (`createJiraIssue`, prouvé le 23 novembre 2026 : 10 tickets créés sur 12). Les liens entre tickets n'ont pas encore d'outil proposable.
 - AgentQA : `qa-testabilite` est déclarée mais n'a pas encore fait de run réel. `qa-conception` et `qa-jeux-de-donnees` suivront, chacune après la preuve de la précédente (#26). Un run joue le chef pour une étape de la chaîne du lot 1, finit en `OK` et rend ses questions dans une section « À trancher par Arnaud ». J'y réponds par Continuer, qui n'enchaîne pas sur l'étape suivante.
 - Le lien « CR suivant non lu » depuis le détail d'un run (M5).
 - M5, basculer : routines AgentPO passées à `agenticos run`, retrait du journal hérité. Les toasts Windows, le prochain passage et le dernier résultat des tâches planifiées sont livrés ; la bascule elle-même reste à faire.
