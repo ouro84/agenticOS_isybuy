@@ -1,5 +1,5 @@
 {
-  "phase": "Portage de l'IHM dans web/",
+  "phase": "Décisions de portage du 23 novembre",
   "termine": true,
   "agents": [
     {
@@ -40,6 +40,13 @@
     {
       "nom": "Guide utilisateur",
       "dossier": "portage/guide",
+      "etape": "Terminé",
+      "premiereNote": null,
+      "derniereNote": null
+    },
+    {
+      "nom": "Décisions de portage",
+      "dossier": "portage/decisions",
       "etape": "Terminé",
       "premiereNote": null,
       "derniereNote": null

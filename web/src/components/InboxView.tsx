@@ -1,8 +1,8 @@
 // Accueil (« Le QG d'iZy », DESIGN.md, Layout > Accueil ; maquette `v2.html`, écran `#accueil`). Ordre de lecture
 // imposé : ce qui tourne, ce qui attend, les pannes, ce qui va tourner.
 //
-// 1. Annonciateur : cinq voyants (En mission, À relire, À valider, Pannes 24 h, Prochain passage).
-// 2. Trois colonnes `1.3fr / 1fr / 0.95fr` : En mission (iZy en grand, sa bulle, le run suivi, la frise
+// 1. Annonciateur : cinq voyants (En cours, À relire, À valider, Pannes 24 h, Prochain passage).
+// 2. Trois colonnes `1.3fr / 1fr / 0.95fr` : En cours (iZy en grand, sa bulle, le run suivi, la frise
 //    « Aujourd'hui ») | À relire (seuil d'urgence, groupes de la boîte, inbox zero) | Pannes, À venir, déclencheurs
 //    cloud. ≤ 1400 px : deux colonnes, la troisième passe dessous ; ≤ 900 px : une colonne (home.css).
 //

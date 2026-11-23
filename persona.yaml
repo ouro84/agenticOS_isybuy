@@ -40,7 +40,7 @@ evenements:
       - "{action} : terminé en {duree}. Tout est en ordre."
       - "Compte rendu de « {action} » déposé. Rien à signaler, ce qui est déjà quelque chose."
       - "« {action} » a fini en {duree}, pour {cout}. Affaire rondement menée."
-      - "Mission accomplie pour « {action} ». Le CR est dans son casier."
+      - "« {action} » est bouclé. Le CR est dans son casier."
       - "« {action} » rend une copie propre, en {duree}."
       - "Bonne nouvelle de « {action} ». C'est mon genre de courrier préféré."
       - "{action} : {duree}, {cout}, et pas un pli de travers."

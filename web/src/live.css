@@ -1,7 +1,7 @@
 /*
  * Pièces communes du suivi en direct : indicateur d'activité, bande « En cours » de l'accueil, marque et rang d'un run
- * en file, bouton Arrêter qui s'arme, état « arrêt demandé », zone d'alerte de l'arrêt. L'écran Run lui-même (barre de
- * mission, instruments, enregistreur, fin de mission) est dans run.css.
+ * en file, bouton Arrêter qui s'arme, état « arrêt demandé », zone d'alerte de l'arrêt. L'écran Run lui-même (barre du
+ * run, instruments, enregistreur, fin de run) est dans run.css.
  */
 
 /* ---------- Indicateur d'activité : l'arc EN_COURS qui tourne, puis le mot ---------- */

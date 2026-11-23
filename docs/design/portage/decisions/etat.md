@@ -1,0 +1,1 @@
+Fait (23 nov.) : six humeurs + clignement, ordre deriveIzy, « run »/« action » partout ; typecheck, tests (1086/1087, 1 délai isolé repassé), build verts ; rendu vu ; reste : commit par la session principale.

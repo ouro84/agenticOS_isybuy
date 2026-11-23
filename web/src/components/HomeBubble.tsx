@@ -1,4 +1,4 @@
-// Bulle d'iZy dans la colonne « En mission » de l'accueil (DESIGN.md, « Bulle d'iZy ») : bouton pleine largeur, angle
+// Bulle d'iZy dans la colonne « En cours » de l'accueil (DESIGN.md, « Bulle d'iZy ») : bouton pleine largeur, angle
 // qui pointe vers iZy, Barlow 17 px. Un clic passe à la réplique suivante. Les répliques viennent de persona.yaml
 // (`/api/persona`), jamais du code : la bulle tire dans la banque qui colle à la situation (run en cours, CR oublié,
 // boîte vide, début de journée). Un signal (`run_lance`, `run_fini`) impose sa réplique 9 s, puis le cycle reprend.

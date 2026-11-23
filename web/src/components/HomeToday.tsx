@@ -1,4 +1,4 @@
-// Frise « Aujourd'hui » (DESIGN.md) : dans « En mission », sous un filet. De 09:00 (ou plus tôt si un run a commencé
+// Frise « Aujourd'hui » (DESIGN.md) : dans « En cours », sous un filet. De 09:00 (ou plus tôt si un run a commencé
 // avant) à maintenant, au moins trois heures, arrondi à la demi-heure. Une case de 26 px par run (fond `-soft`,
 // pictogramme du statut), une tige, une barre de durée en biais, le trait « maintenant » en sarcelle (son heure
 // rabattue à gauche au-delà de 82 % de la largeur). Deux repères à moins de 4,5 % passent sur deux hauteurs.

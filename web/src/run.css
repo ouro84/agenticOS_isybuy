@@ -1,7 +1,7 @@
 /*
  * Écran Run, « Le QG d'iZy » (DESIGN.md : Layout > Run, Dernière action, Instruments du run, Enregistreur, Fin de
- * mission et bilan). En direct : barre de mission, rangée d'instruments, enregistreur et étapes | fiche et carte iZy.
- * Terminé : bandeau « Mission terminée », bilan, rapport de mission et ses gestes | fiche. Jetons de tokens.css et
+ * run et bilan). En direct : barre du run, rangée d'instruments, enregistreur et étapes | fiche et carte iZy.
+ * Terminé : bandeau « Run terminé », bilan, compte rendu et ses gestes | fiche. Jetons de tokens.css et
  * classes communes de styles.css (.panel, .zone-head, .slot, .gauge, .btn, .badge) seulement. Importée par
  * RunDetailView.tsx.
  */
@@ -18,7 +18,7 @@
   margin-left: 0;
 }
 
-/* ---------- Barre de mission (en direct) ---------- */
+/* ---------- Barre du run (en direct) ---------- */
 
 .run-bar {
   display: grid;
@@ -713,7 +713,7 @@
   font-size: 15.5px;
 }
 
-/* ---------- Mission terminée ---------- */
+/* ---------- Run terminé ---------- */
 
 .run-finale {
   --panel-edge: color-mix(in srgb, var(--badge-fg) 55%, var(--color-border));
@@ -876,7 +876,7 @@
   color: var(--color-text-faint);
 }
 
-/* ---------- Rapport de mission ---------- */
+/* ---------- Compte rendu ---------- */
 
 .run-report__body .prose {
   padding: 0;

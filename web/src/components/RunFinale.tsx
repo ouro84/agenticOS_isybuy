@@ -40,7 +40,7 @@ function lineVars(run: RunDetail): Record<string, string | null> {
 }
 
 /**
- * Bandeau de fin (DESIGN.md, « Fin de mission et bilan ») : iZy dans l'état du statut, « Mission terminée », le
+ * Bandeau de fin (DESIGN.md, « Fin de run et bilan ») : iZy dans l'état du statut, « Run terminé », le
  * tampon du statut posé une fois, le libellé du run, la réplique d'iZy, la cause, et le rejeu « PANNE de 11:05 → OK à
  * 11:09 ». Le titre de l'écran (h1) est le libellé du run.
  */
@@ -54,7 +54,7 @@ export function RunFinale({ run }: { run: RunDetail }) {
   const ended = run.endedAt ?? null;
   const previous = run.replayOfRef ?? null;
   const showCause = run.cause && !causeEchoesStatus(run.cause, run.status);
-  const over = run.status === 'ARRETE' ? 'Mission arrêtée' : 'Mission terminée';
+  const over = run.status === 'ARRETE' ? 'Run arrêté' : 'Run terminé';
 
   const stampBox = (
     <span className="run-finale__stamp" data-status={run.status}>

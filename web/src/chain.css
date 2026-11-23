@@ -1,7 +1,7 @@
 /*
- * Rejouer, Continuer et chaîne de runs (ADR-0012), au dessin du QG d'iZy (DESIGN.md, « Fin de mission et bilan »).
- * Jetons de tokens.css seulement. La lignée se lit dans la fiche ; les trois gestes d'un run fini ferment le rapport
- * de mission, un geste indisponible garde sa place avec sa raison dessous ; la consigne d'une suite se déplie sur
+ * Rejouer, Continuer et chaîne de runs (ADR-0012), au dessin du QG d'iZy (DESIGN.md, « Fin de run et bilan »).
+ * Jetons de tokens.css seulement. La lignée se lit dans la fiche ; les trois gestes d'un run fini ferment le compte
+ * rendu, un geste indisponible garde sa place avec sa raison dessous ; la consigne d'une suite se déplie sur
  * place, sans modale.
  */
 

@@ -44,7 +44,7 @@ export function CalendarIcon({ className = 'icon' }: IconProps) {
   );
 }
 
-/** Lancer : l'éclair de l'Ordre de mission. */
+/** Lancer : l'éclair du panneau Lancement. */
 export function BoltIcon({ className = 'icon' }: IconProps) {
   return (
     <svg className={className} {...hud}>

@@ -71,7 +71,7 @@ interface DoneProps {
 }
 
 /**
- * Run terminé (DESIGN.md, Layout > Run) : quatre cartes de bilan, puis `1fr / 400px` : le rapport de mission et ses
+ * Run terminé (DESIGN.md, Layout > Run) : quatre cartes de bilan, puis `1fr / 400px` : le compte rendu et ses
  * trois gestes, les propositions à valider, le journal du run | la fiche.
  */
 function DoneBody({ run, reload, read, live, digest, stepsActive, crTitle }: DoneProps) {
@@ -89,7 +89,7 @@ function DoneBody({ run, reload, read, live, digest, stepsActive, crTitle }: Don
           <section className="panel run-report" data-tick="accent" aria-labelledby="cr-title">
             <header className="zone-head">
               <h2 id="cr-title" className="zone-head__title" ref={crTitle} tabIndex={-1}>
-                Rapport de mission
+                Compte rendu
               </h2>
               <span className="zone-head__count">
                 <span className="zone-head__unit mono">{run.actionId}</span>
@@ -186,7 +186,7 @@ export function RunDetailView({ id }: { id: string }) {
   const now = useNow(1000, isLive);
   const digest = useMemo(() => digestSteps(live.items, live.hidden), [live.items, live.hidden]);
 
-  // La barre de mission (et son bouton) disparaît au statut final : si le focus est tombé sur <body>, il va au CR.
+  // La barre du run (et son bouton) disparaît au statut final : si le focus est tombé sur <body>, il va au CR.
   useEffect(() => {
     if (!stop.settled) return;
     const focused = document.activeElement;
@@ -205,7 +205,7 @@ export function RunDetailView({ id }: { id: string }) {
         <>
           {isLive ? <LiveBar key="head-live" run={run} digest={digest} now={now} stop={stop} /> : <RunFinale key="head-done" run={run} />}
           {/* Zone d'alerte de l'arrêt, toujours montée au même endroit : un échec d'envoi, ou le 409 « déjà terminé »
-              qui survit à la barre de mission. */}
+              qui survit à la barre du run. */}
           {run.legacy ? null : (
             <div key="stopalert" className="stopalert" role="alert" data-tone={stop.error ? 'error' : 'info'}>
               {stopMessage ? `${stop.error ? 'Arrêt impossible : ' : ''}${stopMessage}` : null}

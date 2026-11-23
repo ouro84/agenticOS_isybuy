@@ -1,10 +1,10 @@
 /*
- * Écran Actions (« Le QG d'iZy », DESIGN.md > Layout > Actions) : panneau de commandes | Ordre de mission, puis la
- * carte des passages. Jetons de tokens.css seulement ; l'Ordre de mission et le formulaire vivent dans launch.css.
+ * Écran Actions (« Le QG d'iZy », DESIGN.md > Layout > Actions) : panneau de commandes | Lancement, puis la
+ * carte des passages. Jetons de tokens.css seulement ; le panneau Lancement et le formulaire vivent dans launch.css.
  */
 
 .actions-page {
-  /* Barre haute (64 px) + écart entre panneaux : l'Ordre de mission colle sous elle */
+  /* Barre haute (64 px) + écart entre panneaux : le panneau Lancement colle sous elle */
   --actions-sticky-top: calc(4rem + var(--space-gap));
   /* Colonnes d'une ligne du panneau : case, nom, plaque, paramètres, prochain passage */
   --crow-cols: 34px minmax(0, 1fr) auto 104px 178px;
@@ -377,7 +377,7 @@ a.mark:focus-visible {
   .actions-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* Une colonne : l'Ordre de mission de l'action choisie passe en premier ; sans action, l'invite s'efface */
+  /* Une colonne : le panneau Lancement de l'action choisie passe en premier ; sans action, l'invite s'efface */
   .actions-grid[data-selected] > .ordre {
     order: -1;
   }

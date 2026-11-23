@@ -89,6 +89,8 @@ colors:
   izy-glow-travail: "oklch(82% 0.13 250)"
   izy-glow-inquiet: "oklch(78% 0.17 32)"
   izy-glow-content: "oklch(86% 0.16 150)"
+  izy-glow-a-valider: "oklch(80% 0.14 330)"
+  izy-glow-hors-ligne: "oklch(66% 0.012 260)"
   scrim: "oklch(15% 0.03 265 / 0.55)"
 typography:
   display:
@@ -318,7 +320,7 @@ components:
 
 **Creative North Star : « Le QG d'iZy »**
 
-AgenticOS est le quartier général d'un petit robot, iZy, qui suit les agents d'Arnaud partis en mission. L'interface est un HUD de jeu vidéo assumé : panneaux à coins coupés, cases d'objet, jauges segmentées, voyants qui s'allument quand ils ont quelque chose à dire, effets joués une fois quand un événement arrive. Le jeu prête sa langue visuelle ; la structure des pages vient du cockpit (artiste A du concours) : un annonciateur de cinq voyants, des graphes du temps (frise « Aujourd'hui », enregistreur du run, carte des passages, relevé de l'historique).
+AgenticOS est le quartier général d'un petit robot, iZy, qui suit les agents d'Arnaud au travail. L'interface est un HUD de jeu vidéo assumé : panneaux à coins coupés, cases d'objet, jauges segmentées, voyants qui s'allument quand ils ont quelque chose à dire, effets joués une fois quand un événement arrive. Le jeu prête sa langue visuelle ; la structure des pages vient du cockpit (artiste A du concours) : un annonciateur de cinq voyants, des graphes du temps (frise « Aujourd'hui », enregistreur du run, carte des passages, relevé de l'historique).
 
 La décision d'Arnaud (`docs/design/concours-ihm/synthese/brief-synthese.md`) : le monde de l'artiste C « Jeu vidéo » (mascotte, interactions, design global) posé sur l'agencement des pages de l'artiste A « Cockpit », plus trois emprunts de A : le seuil d'urgence de 3 jours sur « À relire », le pré-vol du lancement, le relevé de l'historique. L'artiste B « Immersif » n'est pas retenu.
 
@@ -330,7 +332,7 @@ L'onglet reste ouvert toute la journée et se lit de loin, par fragments. Le sys
 - Trois polices : Oxanium pour tout ce qui se lit d'un coup d'œil, Barlow pour les phrases, JetBrains Mono pour les outils, identifiants et chronos.
 - Fond uni bleu ardoise, sarcelle pour l'interaction, familles de statut conservées.
 - Statut = pictogramme + libellé + couleur, jamais la couleur seule.
-- iZy, robot à visière, quatre états lisibles à la forme ; grand sur l'accueil, toujours visible ailleurs.
+- iZy, robot à visière, six états lisibles à la forme ; grand sur l'accueil, toujours visible ailleurs.
 - Mouvement : une fois par événement, rien d'infini, un simple fondu sous `prefers-reduced-motion`.
 - Son de fin de run coupé par défaut.
 
@@ -346,7 +348,7 @@ Palette restreinte et froide : neutres ardoise teintés vers le bleu (teinte 250
 
 ### Secondary
 
-- **Plaque nuit** (`plate`, `on-plate`) : en-têtes de baie du panneau de commandes (un par fournisseur), et en sombre l'en-tête « Ordre de mission » (13,0:1 / 11,2:1).
+- **Plaque nuit** (`plate`, `on-plate`) : en-têtes de baie du panneau de commandes (un par fournisseur), et en sombre l'en-tête « Lancement » (13,0:1 / 11,2:1).
 - **Écran** (`screen`) : la visière d'iZy et sa tablette. Ne sert à rien d'autre.
 
 ### Neutral
@@ -391,7 +393,7 @@ Les teintes bougent de quelques degrés par rapport à « La loge » (A_VALIDER 
 
 **La règle de la sarcelle.** La sarcelle veut dire « vous pouvez agir ici » ou « c'est le prochain ». Elle ne décore aucun titre, aucun fond de section.
 
-**La règle de la nuit teintée.** En sombre, aucun aplat de couleur pleine sur une grande surface : une plaque allumée, l'en-tête « Alerte pannes » ou « Ordre de mission » prennent un fond sombre teinté (16 à 22 % de la couleur mélangée à `surface`), et l'alerte passe par le bord, le chiffre et le pictogramme. L'aplat plein reste pour le clair.
+**La règle de la nuit teintée.** En sombre, aucun aplat de couleur pleine sur une grande surface : une plaque allumée, l'en-tête « Alerte pannes » ou « Lancement » prennent un fond sombre teinté (16 à 22 % de la couleur mélangée à `surface`), et l'alerte passe par le bord, le chiffre et le pictogramme. L'aplat plein reste pour le clair.
 
 ## Typography
 
@@ -412,11 +414,11 @@ Les teintes bougent de quelques degrés par rapport à « La loge » (A_VALIDER 
 | Rôle | Police | Graisse | Taille | Interligne | Usage |
 |---|---|---|---|---|---|
 | Display | Oxanium | 800 | 56 px (46 ≤ 1500, 40 ≤ 820 large, 30 en rangée compacte) | 1 | Chiffre d'un voyant de l'annonciateur. |
-| Mission terminée | Oxanium | 800 | 44 px (30 ≤ 820) | 1 | « Mission terminée » en tête du run fini. |
+| Run terminé | Oxanium | 800 | 44 px (30 ≤ 820) | 1 | « Run terminé » en tête du run fini. |
 | Count | Oxanium | 800 | 46 px | 0,9 | Compteur d'une zone (« 14 CR non lus »). |
 | Headline (h1) | Oxanium | 700 | 28 px | 1,15 | Titre d'écran : Run, Actions, Historique (l'accueil a un h1 masqué). |
-| Titre de run | Oxanium | 700 | 26 px (h2 du run), 21 px (mission sur l'accueil) | 1,2 | Libellé du run en cours ou fini. |
-| Title (h2) | Oxanium | 700 | 20 px | 1,2 | Titre de zone : En mission, À relire, Pannes, Enregistreur, Relevé. |
+| Titre de run | Oxanium | 700 | 26 px (h2 du run), 21 px (run en cours sur l'accueil) | 1,2 | Libellé du run en cours ou fini. |
+| Title (h2) | Oxanium | 700 | 20 px | 1,2 | Titre de zone : En cours, À relire, Pannes, Enregistreur, Relevé. |
 | Title-sm (h3) | Oxanium | 600 | 17 px | 1,25 | Sous-titre : Aujourd'hui, Étapes précédentes, baies. |
 | Value | Oxanium | 800 | 40 px (instruments), 28 px (bilan, tuiles de statut), 24 px (heure d'un passage) | 1 à 1,1 | Valeur d'instrument ou de bilan. |
 | Control | Oxanium | 700 | 14,5 px (13,5 en petit, 16 en grand) | 1 | Boutons, casse normale. |
@@ -442,7 +444,7 @@ Les teintes bougent de quelques degrés par rapport à « La loge » (A_VALIDER 
 
 ### Cadre commun
 
-- **Barre haute** : collante, 64 px, fond `bg` à 88 % avec flou de 8 px, filet bas `border`. De gauche à droite : marque (logo 30 px, « AgenticOS » Oxanium 800 19 px, « OS » en `accent-strong`), onglets (Accueil, Run en direct, Actions, Historique, chacun avec pictogramme), sur les autres écrans que l'accueil trois compteurs biseautés (en mission, à relire, pannes 24 h), puis iZy en miniature, le bouton « Commandes Ctrl K », le bouton du son, le bouton du thème.
+- **Barre haute** : collante, 64 px, fond `bg` à 88 % avec flou de 8 px, filet bas `border`. De gauche à droite : marque (logo 30 px, « AgenticOS » Oxanium 800 19 px, « OS » en `accent-strong`), onglets (Accueil, Run en direct, Actions, Historique, chacun avec pictogramme), sur les autres écrans que l'accueil trois compteurs biseautés (en cours, à relire, pannes 24 h), puis iZy en miniature, le bouton « Commandes Ctrl K », le bouton du son, le bouton du thème.
 - **Contenu** : `main` centré, 1840 px au plus, marges latérales `clamp(16px, 2.4vw, 40px)`, 24 px en haut, 40 px en bas. Écart entre panneaux : 20 px partout.
 - **Panneau** : padding 20 px × 22 px ; l'en-tête de zone (`zh`) aligne le titre à gauche et le compteur avec son unité à droite, 16 px au-dessus du contenu.
 - **Points de rupture relevés** : 1680 (toast logé dans la barre haute sur l'accueil), 1560 (libellés des compteurs de la barre masqués), 1500, 1440 (« en direct » masqué dans l'onglet), 1400, 1180, 1120 (compteurs de la barre masqués), 900 (une colonne, relevé par semaine), 820 (forme compacte). Plancher : 700 px sans défilement horizontal.
@@ -451,24 +453,24 @@ Les teintes bougent de quelques degrés par rapport à « La loge » (A_VALIDER 
 
 Ordre de lecture imposé : ce qui tourne, ce qui attend, les pannes, ce qui va tourner.
 
-1. **Annonciateur** : cinq voyants sur une rangée (écart 14 px, 10 px ≤ 1500), dans cet ordre : En mission (n/3), À relire, À valider, Pannes 24 h, Prochain passage. Sur l'accueil il remplace les compteurs de la barre haute. ≤ 1180 : trois colonnes ; ≤ 900 : deux colonnes, le premier sur toute la largeur ; ≤ 820 : de nouveau une rangée de cinq voyants compacts (pictogramme, libellé court, chiffre ; 65 px de haut mesurés).
-2. **Trois colonnes** `1.3fr / 1fr / 0.95fr` : **En mission** (iZy en grand et sa bulle, le run en cours, sa jauge, « Dernière action », puis la frise « Aujourd'hui ») | **À relire** | **Pannes** puis **À venir**. ≤ 1400 : deux colonnes `1.15fr / 1fr`, Pannes et À venir passent dessous côte à côte. ≤ 900 : une colonne.
+1. **Annonciateur** : cinq voyants sur une rangée (écart 14 px, 10 px ≤ 1500), dans cet ordre : En cours (n/3), À relire, À valider, Pannes 24 h, Prochain passage. Sur l'accueil il remplace les compteurs de la barre haute. ≤ 1180 : trois colonnes ; ≤ 900 : deux colonnes, le premier sur toute la largeur ; ≤ 820 : de nouveau une rangée de cinq voyants compacts (pictogramme, libellé court, chiffre ; 65 px de haut mesurés).
+2. **Trois colonnes** `1.3fr / 1fr / 0.95fr` : **En cours** (iZy en grand et sa bulle, le run en cours, sa jauge, « Dernière action », puis la frise « Aujourd'hui ») | **À relire** | **Pannes** puis **À venir**. ≤ 1400 : deux colonnes `1.15fr / 1fr`, Pannes et À venir passent dessous côte à côte. ≤ 900 : une colonne.
 
 ### Run (structure de A)
 
 Un sélecteur segmenté en tête : « En direct » et « Terminé, avec son CR ».
 
-- **En direct** : barre de mission sur toute la largeur (pastille EN_COURS, clé du ticket, titre, méta | chrono | bouton Arrêter ; dessous « Dernière action », puis la jauge du délai) ; rangée de quatre instruments (deux ≤ 1400) ; puis `1fr / 400px` : **Enregistreur** et étapes précédentes | colonne latérale (Fiche, carte iZy). ≤ 1180 : une colonne.
-- **Terminé** : bandeau « Mission terminée » (iZy content, tampon du statut, réplique, rejeu PANNE → OK) ; rangée de quatre cartes de bilan (deux ≤ 1180) ; puis `1fr / 400px` : **Rapport de mission** et ses trois boutons | Fiche.
+- **En direct** : barre du run sur toute la largeur (pastille EN_COURS, clé du ticket, titre, méta | chrono | bouton Arrêter ; dessous « Dernière action », puis la jauge du délai) ; rangée de quatre instruments (deux ≤ 1400) ; puis `1fr / 400px` : **Enregistreur** et étapes précédentes | colonne latérale (Fiche, carte iZy). ≤ 1180 : une colonne.
+- **Terminé** : bandeau « Run terminé » (iZy dans l'état du statut, tampon du statut, réplique, rejeu PANNE → OK) ; rangée de quatre cartes de bilan (deux ≤ 1180) ; puis `1fr / 400px` : **Compte rendu** et ses trois boutons | Fiche.
 
 ### Actions (structure de A)
 
-- `1.35fr / minmax(360px, 1fr)` : **Panneau de commandes** (une baie par fournisseur, une ligne par action) | **Ordre de mission** collant à 84 px du haut (fiche de l'action choisie, paramètres, pré-vol, bouton Lancer). ≤ 1180 : une colonne, l'Ordre de mission passe en premier.
+- `1.35fr / minmax(360px, 1fr)` : **Panneau de commandes** (une baie par fournisseur, une ligne par action) | **Lancement** collant à 84 px du haut (fiche de l'action choisie, paramètres, pré-vol, bouton Lancer). ≤ 1180 : une colonne, Lancement passe en premier.
 - Dessous, sur toute la largeur, **Carte des passages** : un couloir par action planifiée sur 15 jours (du 16 au 30 novembre dans la maquette), colonne gauche de 290 px pour le nom, le compte à rebours et la recharge. ≤ 900 : la colonne passe au-dessus du couloir.
 
 ### Historique
 
-Recherche sur toute la largeur ; tuiles de statut (sept colonnes, quatre ≤ 1400) ; filtres segmentés Fournisseur et Période, bascule « Non lus seulement » ; **Relevé** ; ligne de compte (« 65 runs affichés » et la répartition) ; en-tête de colonnes collant à 64 px ; liste groupée par jour. Colonnes de ligne : statut 118 px · mission et cause `minmax(0, 2.4fr)` · fournisseur 150 · début 132 · durée 150 · coût 76 · lu 72. ≤ 1400 et ≤ 1180 la colonne « lu » puis d'autres se retirent ; ≤ 820 la ligne passe sur trois rangs.
+Recherche sur toute la largeur ; tuiles de statut (sept colonnes, quatre ≤ 1400) ; filtres segmentés Fournisseur et Période, bascule « Non lus seulement » ; **Relevé** ; ligne de compte (« 65 runs affichés » et la répartition) ; en-tête de colonnes collant à 64 px ; liste groupée par jour. Colonnes de ligne : statut 118 px · action et cause `minmax(0, 2.4fr)` · fournisseur 150 · début 132 · durée 150 · coût 76 · lu 72. ≤ 1400 et ≤ 1180 la colonne « lu » puis d'autres se retirent ; ≤ 820 la ligne passe sur trois rangs.
 
 ### Échelle d'espacement
 
@@ -480,7 +482,7 @@ Système presque plat, à trois tons : `surface` pour le panneau, `surface-hover
 
 ### Shadow Vocabulary
 
-- **Panneau surélevé** (`filter: drop-shadow(0 10px 18px oklch(20% 0.05 265 / 0.12))`) : seulement « En mission », la barre de mission du run, « Mission terminée » et « Ordre de mission ». Un `drop-shadow` et pas un `box-shadow`, pour suivre les coins coupés.
+- **Panneau surélevé** (`filter: drop-shadow(0 10px 18px oklch(20% 0.05 265 / 0.12))`) : seulement « En cours », la barre du run, « Run terminé » et « Lancement ». Un `drop-shadow` et pas un `box-shadow`, pour suivre les coins coupés.
 - **Toast** (`filter: drop-shadow(0 14px 22px oklch(10% 0.04 265 / 0.25))`).
 - **Bulle d'iZy** (clair `0 8px 22px -12px oklch(30% 0.06 265 / 0.35)` ; sombre `0 12px 30px -14px oklch(5% 0.02 265 / 0.8)`).
 - **Palette** : pas d'ombre, un voile `scrim` flouté à 3 px.
@@ -494,8 +496,8 @@ Empilement relevé : barre haute 30, vignette d'alarme 40, toasts 50, lien d'év
 ## Shapes
 
 - **Coins coupés** : la forme du monde. Un polygone coupe l'angle haut gauche et l'angle bas droit à 45°. Taille de la coupe par objet : 16 px palette ; 14 px panneau et voyant (9 px en compact) ; 12 px toast ; 10 px tuile de statut et en-tête de baie (haut gauche seulement) ; 9 px bouton ; 8 px case d'objet (`slot`) ; 7 px case du panneau de commandes ; 6 px pastille de statut, repère de frise et de couloir ; 5 px case du relevé et repère de l'enregistreur.
-- **Angle de zone** : le bord d'un panneau est un dégradé dur à 135° : les `coupe + 9 px` premiers pixels dans la couleur de la zone (`--tick` : EN_COURS pour En mission, sarcelle pour À relire, PANNE pour les pannes, TIMEOUT quand « À relire » est en retard, `border-strong` sinon), le reste en `border`.
-- **Biais** : les cases de jauge, les barres de durée et de répartition sont inclinées de -18° ; les compteurs de la barre haute et les pilules de la barre de mission de -12° (le contenu est redressé).
+- **Angle de zone** : le bord d'un panneau est un dégradé dur à 135° : les `coupe + 9 px` premiers pixels dans la couleur de la zone (`--tick` : EN_COURS pour En cours, sarcelle pour À relire, PANNE pour les pannes, TIMEOUT quand « À relire » est en retard, `border-strong` sinon), le reste en `border`.
+- **Biais** : les cases de jauge, les barres de durée et de répartition sont inclinées de -18° ; les compteurs de la barre haute et les pilules de la barre du run de -12° (le contenu est redressé).
 - **Losange** : marque de non-lu (8 px), point « en direct » de l'onglet Run, étapes de la route « À venir » (16 px), confettis.
 - **Chevron de zone** : 14 px, à gauche de chaque titre de zone, couleur `--tick`.
 - **Arrondis** : seulement iZy, la bulle (18 px, la pointe à 4 px), le champ (2 px) et la touche `kbd` (3 px). Pas de pilule.
@@ -508,7 +510,7 @@ Cinq voyants à coins coupés (14 px). Au repos, un voyant est éteint : intéri
 
 | Voyant | Couleur | S'allume quand | Sous-ligne |
 |---|---|---|---|
-| En mission | EN_COURS | un agent travaille | libellé du run, ou « aucun agent au travail » |
+| En cours | EN_COURS | un agent travaille | libellé du run, ou « aucun agent au travail » |
 | À relire | sarcelle | un CR attend depuis plus de 3 jours (`oubli_jours` de `persona`) | « n en attente depuis plus de 3 j » ou « aucun en retard » |
 | À valider | A_VALIDER | une proposition attend | « aucune proposition » |
 | Pannes 24 h | PANNE | une panne, un échec ou un timeout depuis 24 h | libellé de la plus récente, ou « secteur calme » |
@@ -518,9 +520,9 @@ Cinq voyants à coins coupés (14 px). Au repos, un voyant est éteint : intéri
 - **Allumé, sombre** : intérieur `color-mix(in srgb, <couleur> 16%, surface)` en retrait de 2 px (le bord de 2 px reste dans la couleur), chiffre et pictogramme dans la couleur, libellés en `text`.
 - Chaque voyant est un lien, avec un `aria-label` qui dit le chiffre et le retard (« 14 CR à relire, 2 en retard »). Survol : fond `surface-hover`.
 
-### En mission et iZy en grand (accueil)
+### En cours et iZy en grand (accueil)
 
-Panneau surélevé, angle EN_COURS. Colonne iZy de 250 px (iZy 236 px) | colonne de droite : bulle d'iZy, puis le run en cours : pastille EN_COURS et clé du ticket en puce mono, titre 21 px, méta (fournisseur, heure de lancement, run rejoué), chrono JetBrains 52 px et « écoulées, n étapes », jauge segmentée (une case par minute, cases passées en EN_COURS, case courante à 55 % de la couleur), légende « 4 min écoulées sur 45 · délai à 12:01 », puis « Dernière action » compacte et les boutons « Suivre le run » et Arrêter. Sans run : « Aucun agent en mission. » avec le dernier run et « Lancer une mission ».
+Panneau surélevé, angle EN_COURS. Colonne iZy de 250 px (iZy 236 px) | colonne de droite : bulle d'iZy, puis le run en cours : pastille EN_COURS et clé du ticket en puce mono, titre 21 px, méta (fournisseur, heure de lancement, run rejoué), chrono JetBrains 52 px et « écoulées, n étapes », jauge segmentée (une case par minute, cases passées en EN_COURS, case courante à 55 % de la couleur), légende « 4 min écoulées sur 45 · délai à 12:01 », puis « Dernière action » compacte et les boutons « Suivre le run » et Arrêter. Sans run : « Aucun run en cours. » avec le dernier run et « Lancer une action ».
 
 ### Dernière action
 
@@ -528,7 +530,7 @@ Bloc à fond `status-en-cours-soft` et filet 1,5 px EN_COURS : case d'objet (52 
 
 ### Frise « Aujourd'hui »
 
-Dans « En mission », sous un filet. De 09:00 à maintenant (au moins trois heures, arrondi à la demi-heure). Une case d'objet 26 px par run (fond `-soft`, pictogramme du statut), une tige de 2 px à 55 % d'opacité, une barre de durée de 8 px en biais, et un trait vertical `accent` « maintenant » avec l'heure (rabattue à gauche au-delà de 82 % de la largeur). Deux repères à moins de 4,5 % de distance s'alternent sur deux hauteurs. Graduations toutes les 30 minutes (une sur deux ≤ 820). Seuls les graphes temporels ont le quadrillage `grid-line` (pas de 25 px en hauteur). Le graphe a `role="img"` et un libellé ; chaque repère a son texte masqué (libellé, statut, heure). Titre « Aujourd'hui » et « 8 runs depuis 09:00 ».
+Dans « En cours », sous un filet. De 09:00 à maintenant (au moins trois heures, arrondi à la demi-heure). Une case d'objet 26 px par run (fond `-soft`, pictogramme du statut), une tige de 2 px à 55 % d'opacité, une barre de durée de 8 px en biais, et un trait vertical `accent` « maintenant » avec l'heure (rabattue à gauche au-delà de 82 % de la largeur). Deux repères à moins de 4,5 % de distance s'alternent sur deux hauteurs. Graduations toutes les 30 minutes (une sur deux ≤ 820). Seuls les graphes temporels ont le quadrillage `grid-line` (pas de 25 px en hauteur). Le graphe a `role="img"` et un libellé ; chaque repère a son texte masqué (libellé, statut, heure). Titre « Aujourd'hui » et « 8 runs depuis 09:00 ».
 
 ### À relire, avec seuil d'urgence
 
@@ -557,15 +559,15 @@ Quatre panneaux, angle sarcelle, en-tête Oxanium 600 15 px avec pictogramme :
 
 Axe horaire du run, graduation par minute, au moins 4 minutes. Un trait de 2 px `accent-strong` par appel d'outil ; une case 24 px « rapport » (bulle, fond `accent-soft`) par message de l'agent ; la dernière étape en EN_COURS, plus haute ; trait « maintenant » (ou « arrêt ») au-dessus de la piste. Dessous, « Étapes précédentes » : heure mono, case 28 px, nom d'outil et famille, argument ; les messages de l'agent en Barlow 15,5 px entre guillemets ; la dernière ligne est le démarrage. La liste est une région `aria-live="polite"`.
 
-### Fin de mission et bilan
+### Fin de run et bilan
 
-Bandeau surélevé, angle et bord dans la couleur du statut final, intérieur `surface` éclairé à gauche par un dégradé radial de la couleur `-soft`. iZy content 190×200 px, « Mission terminée », tampon (bord 3 px, Oxanium 800 26 px, pictogramme, incliné de -3°), libellé du run, « iZy » + réplique, et le rejeu « PANNE de 11:05 → OK à 11:09 ». Puis quatre cartes de bilan : verdict de l'agent, durée, coût (modèle), permissions refusées (éteinte quand il n'y en a aucune). Le compte rendu est une liste numérotée (numéro en `accent-strong`), liens coupés n'importe où, horodatages en code. Boutons : Rejouer (primaire), Continuer, Autoriser et continuer ; un bouton indisponible garde sa place avec `aria-disabled` et sa raison écrite dessous (« Autoriser et continuer est indisponible : … »).
+Bandeau surélevé, angle et bord dans la couleur du statut final, intérieur `surface` éclairé à gauche par un dégradé radial de la couleur `-soft`. iZy dans l'état du statut 190×200 px, « Run terminé » (« Run arrêté » pour ARRETE), tampon (bord 3 px, Oxanium 800 26 px, pictogramme, incliné de -3°), libellé du run, « iZy » + réplique, et le rejeu « PANNE de 11:05 → OK à 11:09 ». Puis quatre cartes de bilan : verdict de l'agent, durée, coût (modèle), permissions refusées (éteinte quand il n'y en a aucune). Le compte rendu est une liste numérotée (numéro en `accent-strong`), liens coupés n'importe où, horodatages en code. Boutons : Rejouer (primaire), Continuer, Autoriser et continuer ; un bouton indisponible garde sa place avec `aria-disabled` et sa raison écrite dessous (« Autoriser et continuer est indisponible : … »).
 
-### Panneau de commandes et Ordre de mission (Actions)
+### Panneau de commandes et Lancement (Actions)
 
-- **Baie** : en-tête en plaque `plate` (coupe 10 px en haut à gauche), nom du fournisseur en Oxanium 16 px, « n missions · n planifiées ». Lignes séparées par un filet : case 32 px au statut du dernier rapport (case en pointillés et « jamais lancée » sinon), nom, plaque du runner (Claude, Script, Cloud, avec pictogramme), nombre de paramètres, prochain passage ou « à la demande ». Ligne choisie : fond `accent-soft`, filet intérieur 1,5 px `accent`. Ligne active : « · en cours » en EN_COURS.
-- **Ordre de mission** : en-tête « Ordre de mission » en plaque sarcelle pleine en clair, en plaque `plate` avec filet bas sarcelle en sombre. Case 52 px du runner et titre 21 px ; fiche « Exécutant », « Dernier rapport » ; « Paramètres de mission » ; champs ; « Pré-vol » ; bouton.
-- **Pré-vol** (emprunt de A) : trois vérifications, chacune avec pictogramme et texte : paramètres valides (« 1 sur 1 valide »), créneau libre (« Agents au travail : 1 sur 3, un créneau est libre »), doublon avec un passage planifié à moins de 2 h (ligne en `status-timeout-soft`). Tant qu'une vérification n'est pas verte, le bouton est un bouton ordinaire « Lancer la mission » avec « pré-vol : n points à reprendre » ; quand tout est vert, il devient primaire « Prêt : lancer la mission » avec « pré-vol vert ».
+- **Baie** : en-tête en plaque `plate` (coupe 10 px en haut à gauche), nom du fournisseur en Oxanium 16 px, « n actions · n planifiées ». Lignes séparées par un filet : case 32 px au statut du dernier rapport (case en pointillés et « jamais lancée » sinon), nom, plaque du runner (Claude, Script, Cloud, avec pictogramme), nombre de paramètres, prochain passage ou « à la demande ». Ligne choisie : fond `accent-soft`, filet intérieur 1,5 px `accent`. Ligne active : « · en cours » en EN_COURS.
+- **Lancement** : en-tête « Lancement » en plaque sarcelle pleine en clair, en plaque `plate` avec filet bas sarcelle en sombre. Case 52 px du runner et titre 21 px ; fiche « Exécutant », « Dernier rapport » ; « Paramètres » ; champs ; « Pré-vol » ; bouton.
+- **Pré-vol** (emprunt de A) : trois vérifications, chacune avec pictogramme et texte : paramètres valides (« 1 sur 1 valide »), créneau libre (« Agents au travail : 1 sur 3, un créneau est libre »), doublon avec un passage planifié à moins de 2 h (ligne en `status-timeout-soft`). Tant qu'une vérification n'est pas verte, le bouton est un bouton ordinaire « Lancer » avec « pré-vol : n points à reprendre » ; quand tout est vert, il devient primaire « Prêt : lancer » avec « pré-vol vert ».
 
 ### Carte des passages (signature, Actions)
 
@@ -608,7 +610,8 @@ Voir Layout. Onglet : Oxanium 600 15 px, `text-muted`, survol `text` ; actif (`a
 Un toast par événement de fin (OK, PANNE, ARRETE…). Cadre à coins coupés (12 px), bord de 2 px dans la couleur du statut, intérieur `surface`, ombre Toast. Compact : iZy 40 px dans l'état de l'événement, pastille et titre (une ligne, ellipse), cause ou phrase sur une ligne (deux ≤ 820), bouton d'action (« Voir les pannes », « Lire le CR », « Voir le run ») et fermeture. La réplique complète d'iZy est lue par les lecteurs d'écran.
 
 - **Place** : en bas à droite (`clamp(12px, 2vw, 28px)` des bords), 520 px de large au plus. Sur l'accueil à partir de 1680 px, il se loge dans la barre haute, entre les onglets et les commandes, iZy 36 px, sans couvrir l'annonciateur ni une commande.
-- **Durée** : 7 s, en pause au survol et au focus ; `Échap` ferme ; le focus revient à `main` s'il était dans le toast. Rôle `alert` pour une panne, `status` sinon.
+- **Durée** : 7 s, en pause au survol et au focus ; `Échap` ferme ; le focus revient à `main` s'il était dans le toast.
+- **Annonce** : la pile est une région `role="status"` (`aria-live="polite"`), y compris pour une panne : un toast n'interrompt jamais une lecture en cours (décision d'Arnaud du 23 novembre 2026 ; la maquette demandait `alert` pour une panne).
 - **Pile** : le plus récent en haut, écart 10 px ; trois au plus (décision de portage : la maquette n'en montre qu'un).
 
 ### Bulle d'iZy
@@ -631,24 +634,30 @@ Cases égales séparées de 3 px, inclinées de -18°, fond `surface-strong` ét
 
 Robot à tête arrondie (galet 120×110 dans une boîte de 200×210), oreilles, visière `screen`, antenne à boule, deux bras, propulseur et sa flamme, ombre au sol. Contour de 4 px dans `--iz-rim` (couleur de l'état), yeux et boule dans `--iz-c` (`izy-glow-*`). Corps en `surface`. Un socle radial à 30 % de la sarcelle sous lui sur l'accueil.
 
-**Quatre états, lisibles à la forme** (la couleur les double, sans jamais les porter seule) :
+**Six états, lisibles à la forme** (la couleur les double, sans jamais les porter seule ; décision d'Arnaud du 23 novembre 2026 : un dessin par mine, « à valider » et « hors ligne » compris) :
 
 | État | Quand | Yeux | Bras et corps | Accessoires | Couleur |
 |---|---|---|---|---|---|
-| calme | aucun run | capsules horizontales, petit sourire | le long du corps | antenne droite | sarcelle |
+| calme | rien à signaler | capsules horizontales, petit sourire | le long du corps | antenne droite | sarcelle |
 | au travail | un run EN_COURS | hauts, sourcils droits | qui travaillent devant lui, corps penché de -4° | tablette qui affiche le dernier outil | EN_COURS |
-| inquiet | arrivée d'une panne | ronds cerclés, sourcils froncés, bouche ondulée | levés, corps penché de 6° | goutte de sueur, point d'exclamation, antenne tordue | PANNE |
+| à vous | une proposition à valider | carrés tournés vers la pastille, sourcil gauche levé, bouche droite | main gauche levée vers le losange, l'autre au repos, corps penché de -8° | bulle « … » (à vous), losange A_VALIDER | A_VALIDER |
+| inquiet | panne récente non lue | ronds cerclés, sourcils froncés, bouche ondulée | levés, corps penché de 6° | goutte de sueur, point d'exclamation, antenne tordue | PANNE |
 | content | fin OK, inbox zero | en arcs heureux, grand sourire | levés au-dessus de la tête, corps soulevé de 8 px | trois étincelles | OK |
+| hors ligne | serveur muet depuis 5 s | éteints, deux traits, pas de bouche | pendants, corps affaissé de 6 px | visière ternie, boule d'antenne vide, flamme coupée, prise débranchée ; aucun signe d'inquiétude | INCONNU (gris) |
 
-Le nom de l'état est écrit sous iZy (« iZy · au travail ») et dans l'`aria-label` de la miniature.
+Le nom de l'état est écrit sous iZy (« iZy · au travail », « iZy · à vous », « iZy · hors ligne ») et dans l'`aria-label` de la miniature, qui ajoute la mine en clair (« un compte rendu attend votre décision »). Les noms restent courts : la barre haute est serrée.
+
+**Priorité** (première condition vraie) : hors ligne, panne, à valider, au travail (au moins un run démarré), content (« À relire » vide), calme. Panne et décision passent avant le travail parce qu'elles attendent un geste d'Arnaud ; ensuite, si un run tourne, iZy est au travail, même boîte vide (décision du 23 novembre 2026). Sur l'écran Run et dans les toasts, l'état suit le statut du run (A_VALIDER → à vous).
+
+**Clignement au repos** : en calme et au travail, iZy ramène ses yeux à 10 % de hauteur pendant 140 ms, une fois toutes les 12 à 30 s (intervalle tiré au hasard) ; seulement onglet visible, bulle et menu d'iZy fermés. Au début d'une réplique, il cligne deux fois (tous les états sauf hors ligne). Une seule horloge pour la miniature, le grand iZy de l'accueil et la carte du run : ils clignent ensemble. Jamais sous `prefers-reduced-motion`.
 
 **Tailles et place par écran** :
 
 | Écran | Place | Taille |
 |---|---|---|
-| Accueil | panneau « En mission », à gauche de sa bulle | 236 px (> 1400), 220 px (≤ 1400), 146 px (≤ 820) |
+| Accueil | panneau « En cours », à gauche de sa bulle | 236 px (> 1400), 220 px (≤ 1400), 146 px (≤ 820) |
 | Run en direct | carte iZy sous la Fiche, avec une réplique | 88 px |
-| Run terminé | bandeau « Mission terminée », état content | 190×200 px (110 px ≤ 820) |
+| Run terminé | bandeau « Run terminé », état du statut | 190×200 px (110 px ≤ 820) |
 | Actions, Historique, Run | miniature dans la barre haute avec « iZy · état » (libellé masqué ≤ 820) ; un clic ramène à l'accueil | 44 px |
 | Toasts | dans l'état de l'événement | 40 px (36 px dans la barre haute de l'accueil) |
 
@@ -656,12 +665,13 @@ Sur l'accueil la miniature est masquée : iZy y est déjà en grand.
 
 ## Motion
 
-Le mouvement dit « quelque chose vient de changer ici », une fois. Aucune animation n'a de boucle : aucune règle `infinite` dans la maquette, et le bloc de mouvement réduit force `animation-iteration-count: 1`.
+Le mouvement dit « quelque chose vient de changer ici », une fois. Aucune animation n'a de boucle : aucune règle `infinite` dans la maquette, et le bloc de mouvement réduit force `animation-iteration-count: 1`. Seule exception de vie, le clignement d'iZy : un geste bref joué par un minuteur (toutes les 12 à 30 s), pas une animation CSS en boucle.
 
 | Geste | Quoi | Durée | Courbe | Où |
 |---|---|---|---|---|
 | changement d'état | le corps d'iZy pivote ou se soulève vers sa pose | 350 ms | `cubic-bezier(.2, .8, .2, 1)` | iZy, à chaque changement d'état |
 | sursaut | iZy 0,92 → 1,04 → 1 | 500 ms | `cubic-bezier(.2, .9, .3, 1.4)` | iZy, changement d'état et panne |
+| clignement | yeux d'iZy à 10 % de hauteur, puis rouverts | 140 ms (60 ms pour fermer, 60 ms pour rouvrir) | `--ease-out` | iZy calme ou au travail, toutes les 12 à 30 s ; double au début d'une réplique |
 | onde | un anneau dans la couleur de l'état s'étend et s'éteint | 900 ms | ease-out | iZy, fin de run OK |
 | confettis | losanges qui partent du centre | 1,1 s | `cubic-bezier(.15, .7, .3, 1)` | iZy, inbox zero, une fois par passage à zéro |
 | parole | la bulle monte de 6 px et passe de 0,2 à 1 d'opacité | 350 ms | ease-out | nouvelle réplique imposée |
@@ -670,23 +680,24 @@ Le mouvement dit « quelque chose vient de changer ici », une fois. Aucune anim
 | vignette | halo `alarm-vignette` intérieur 0 → 1 → 0 | 1,4 s | ease-out | arrivée d'une panne |
 | frais | fond et bord passent de la couleur de l'événement au repos | 2,4 s (panne), 1,2 s (dernière action, case d'outil, jour du relevé) | ease-out | élément qui vient d'arriver |
 | étape | nouvelle étape glisse de -10 px | 450 ms | `cubic-bezier(.2, .8, .2, 1)` | journal du run |
-| tampon | le tampon arrive à l'échelle 1,8 et se pose à 1, incliné de -3° | 450 ms | `cubic-bezier(.2, .9, .3, 1.3)` | « Mission terminée », à l'ouverture |
+| tampon | le tampon arrive à l'échelle 1,8 et se pose à 1, incliné de -3° | 450 ms | `cubic-bezier(.2, .9, .3, 1.3)` | « Run terminé », à l'ouverture |
 | chargé | fond du bouton de `accent-soft` à son fond | 500 ms | ease-out | bouton qui vient d'agir |
 | appui | translation de 1 px | 120 ms | ease-out | bouton |
 | survol | fond ou bord | 150 ms | ease-out | lignes, boutons, tuiles |
 
-Jetons de portage : `--motion-fast` 120 ms, `--motion-base` 200 ms (fondu du mouvement réduit), `--motion-slow` 350 ms, `--motion-draw` 900 ms, `--motion-stamp` 450 ms, `--motion-fresh` 1200 ms, `--motion-alarm` 1400 ms, `--ease-out` `cubic-bezier(.2, .8, .2, 1)`, `--ease-pop` `cubic-bezier(.2, .9, .3, 1.3)`. Côté React, Motion sous `MotionConfig reducedMotion="user"`.
+Jetons de portage : `--motion-fast` 120 ms, `--motion-blink` 60 ms, `--motion-base` 200 ms (fondu du mouvement réduit), `--motion-slow` 350 ms, `--motion-draw` 900 ms, `--motion-stamp` 450 ms, `--motion-fresh` 1200 ms, `--motion-alarm` 1400 ms, `--ease-out` `cubic-bezier(.2, .8, .2, 1)`, `--ease-pop` `cubic-bezier(.2, .9, .3, 1.3)`. Côté React, Motion sous `MotionConfig reducedMotion="user"`.
 
 **Ce qui ne bouge jamais** : le texte d'un CR, les chiffres (pas de décompte animé : un chrono avance seconde par seconde, c'est une donnée), la mise en page au survol, le fond, la barre haute, les pastilles.
 
-**`prefers-reduced-motion: reduce`** : toutes les durées d'animation et de transition tombent à 0,01 ms ; confettis, onde et vignette sont supprimés ; le toast garde un fondu de 200 ms ; iZy change de pose sans transition ; le défilement vers un jour du relevé est instantané. Le jury l'a vérifié : après la panne, la fin de run, la saisie du pré-vol et l'ouverture de « Mission terminée », il ne reste qu'un fondu de 200 ms.
+**`prefers-reduced-motion: reduce`** : toutes les durées d'animation et de transition tombent à 0,01 ms ; confettis, onde et vignette sont supprimés ; le toast garde un fondu de 200 ms ; iZy change de pose sans transition et ne cligne pas ; le défilement vers un jour du relevé est instantané. Le jury l'a vérifié : après la panne, la fin de run, la saisie du pré-vol et l'ouverture de « Run terminé », il ne reste qu'un fondu de 200 ms.
 
 **Son** : une sonnette synthétisée par Web Audio (sinusoïde 1318 Hz, volume 0,25, extinction en 0,9 s), à la fin d'un run et à l'arrivée d'une panne. **Coupée par défaut** (décision du 20 novembre 2026) ; Arnaud l'active par le bouton de la barre haute (`aria-pressed`, libellé « Son de fin de run : coupé » ou « activé ») ou par la palette. Le son n'est pas un mouvement : il ne dépend pas de `prefers-reduced-motion`.
 
 ## Text and tone
 
-- **Interface** : français, phrases courtes ; verbes à l'infinitif pour les commandes (« Lancer la mission », « Tout marquer lu », « Réinitialiser les filtres », « Voir les pannes »).
-- **Couche de jeu** : le monde prête quelques mots de mission aux titres (« En mission », « Mission terminée », « Ordre de mission », « Secteur calme », « Panneau de commandes »). Les objets gardent leurs noms du vocabulaire fixe (PRD §5) : action, run, CR, statut, fournisseur, proposition (décision de portage : voir les écarts).
+- **Interface** : français, phrases courtes ; verbes à l'infinitif pour les commandes (« Lancer », « Tout marquer lu », « Réinitialiser les filtres », « Voir les pannes »).
+- **Vocabulaire** : « run » et « action » partout, titres compris ; le mot « mission » sort de l'interface (décision d'Arnaud du 23 novembre 2026). Les titres disent ce qu'ils montrent : « En cours », « Run terminé » (« Run arrêté »), « Lancement », « Compte rendu », « Aucun run en cours ». Les objets gardent leurs noms du vocabulaire fixe (PRD §5) : action, run, CR, statut, fournisseur, proposition.
+- **Couche de jeu** : le monde prête sa langue visuelle (HUD, voyants, cases) et quelques titres qui ne nomment pas d'objet (« Secteur calme », « Panneau de commandes », « Alerte pannes »).
 - **Durées et âges** : en clair et datés. « 4 min écoulées sur 45 · délai à 12:01 », « il y a 5 s », « dans 1 h 28 », « J+10 » au-delà du seuil de 3 jours. Heures au format 24 h « 12:45 ».
 - **Ce que dit une jauge** : toujours son échelle en mots (« une case par 30 s, échelle 5 min », « recharge 42 % »).
 - **Indisponible** : un bouton indisponible dit pourquoi, en une phrase, sous lui.
@@ -701,7 +712,7 @@ Jetons de portage : `--motion-fast` 120 ms, `--motion-base` 200 ms (fondu du mou
 - **Do** couper les coins des panneaux, voyants, cases et boutons, et donner à l'angle haut gauche la couleur de la zone.
 - **Do** n'allumer un voyant de l'annonciateur que s'il a quelque chose à dire ; « À relire » ne s'allume qu'au-delà de 3 jours d'attente.
 - **Do** jouer chaque effet une fois par événement, et laisser un simple fondu de 200 ms sous `prefers-reduced-motion`.
-- **Do** garder iZy visible sur tous les écrans, et rendre ses quatre états lisibles à la forme.
+- **Do** garder iZy visible sur tous les écrans, et rendre ses six états lisibles à la forme.
 - **Do** passer en plaques sombres teintées en thème sombre (fond à 16 à 22 % de la couleur, alerte portée par le bord, le chiffre et le pictogramme).
 - **Do** réserver le quadrillage aux graphes temporels (frise, enregistreur, carte des passages).
 - **Do** dire en mots l'échelle d'une jauge et la raison d'un bouton indisponible.
@@ -711,14 +722,15 @@ Jetons de portage : `--motion-fast` 120 ms, `--motion-base` 200 ms (fondu du mou
 ### Don't:
 
 - **Don't** mettre de capitales espacées ailleurs que dans une pastille de statut.
-- **Don't** faire tourner, clignoter ou pulser quoi que ce soit en continu, ni animer un chiffre.
+- **Don't** faire tourner, clignoter ou pulser quoi que ce soit en continu, ni animer un chiffre (le clignement d'iZy, 140 ms toutes les 12 à 30 s, est un geste, pas une boucle).
 - **Don't** soulever un panneau, une ligne ou une tuile au survol (ni ombre, ni translation).
 - **Don't** poser un aplat de couleur pleine sur une grande surface en thème sombre.
 - **Don't** remettre le quadrillage sur le fond de page.
 - **Don't** arrondir un panneau ou un bouton, ni utiliser de pilule.
 - **Don't** charger une police depuis le réseau en production (CSP `font-src 'self'`).
 - **Don't** placer un toast sur une commande, un compteur ou un graphe.
-- **Don't** créer de série, de score ou de phrase qui culpabilise une absence ; les « récompenses » de fin de mission sont un bilan, pas des points.
+- **Don't** créer de série, de score ou de phrase qui culpabilise une absence ; les « récompenses » de fin de run sont un bilan, pas des points.
+- **Don't** écrire « mission » dans l'interface : un run, une action.
 - **Don't** passer un statut à la seule couleur, ni un filtre actif, ni une erreur.
 
 ## Portage : correspondance des jetons
@@ -758,11 +770,11 @@ Préfixe `--` omis dans la colonne de gauche. « Garde » : le nom de `tokens.cs
 | `color-kbd-bg`, `color-kbd-border` | Garde | `surface`, `border-strong` |
 | `color-stop-*` | Garde (alias PANNE) | armé : fond `status-panne`, texte `surface` |
 | — | Nouveau `color-surface-strong` | `--panel-3` |
-| — | Nouveaux `color-plate`, `color-on-plate` | en-têtes de baie, Ordre de mission en sombre |
+| — | Nouveaux `color-plate`, `color-on-plate` | en-têtes de baie, Lancement en sombre |
 | — | Nouveau `color-screen` | visière d'iZy |
 | — | Nouveau `color-grid-line` | quadrillage des graphes |
 | — | Nouveau `color-alarm-vignette` | vignette de panne |
-| — | Nouveaux `color-izy-calme`, `-travail`, `-inquiet`, `-content` | `izy-glow-*` |
+| — | Nouveaux `color-izy-calme`, `-travail`, `-inquiet`, `-content`, puis `-a-valider` et `-hors-ligne` (23 novembre 2026) | `izy-glow-*` |
 
 ### Typographie
 
@@ -865,14 +877,14 @@ Ce que la maquette ne montre pas, ou fait mal, et que le portage doit régler.
 4. **Fin d'un run sous les yeux.** La maquette ne montre ni l'enregistreur figé ni la bascule automatique vers « Terminé » quand le run suivi finit ; seuls l'arrêt manuel et la fin simulée sur l'accueil existent.
 5. **Aucune proposition à valider.** Le voyant « À valider » et la case « Propositions à valider » restent à zéro ; l'écran des propositions (M3) et son voyant allumé ne sont pas dessinés. Ils suivent les règles du voyant et de la pastille A_VALIDER.
 6. **Aucun run en file.** Pas de statut « En file » dans les données : valeurs et pictogramme décidés ici, à vérifier au rendu.
-7. **Plusieurs runs en même temps.** Le voyant dit « 1/3 » mais « En mission » ne montre qu'un run ; la disposition à deux ou trois runs n'est pas dessinée.
+7. **Plusieurs runs en même temps.** Le voyant dit « 1/3 » mais « En cours » ne montre qu'un run ; la disposition à deux ou trois runs n'est pas dessinée.
 8. **Pile de toasts.** Un seul toast est montré ; la limite de trois et l'ordre de la pile sont des décisions de portage.
-9. **Capitales restantes.** Hors pastilles, des capitales espacées subsistent : « iZy » au-dessus de la bulle et devant la réplique de fin, libellé d'un champ de l'Ordre de mission, étiquette « simulée », groupe d'un élément de la palette. Ce sont des restes de la v1 : la règle des capitales s'applique au portage.
+9. **Capitales restantes.** Hors pastilles, des capitales espacées subsistent : « iZy » au-dessus de la bulle et devant la réplique de fin, libellé d'un champ du panneau Lancement, étiquette « simulée », groupe d'un élément de la palette. Ce sont des restes de la v1 : la règle des capitales s'applique au portage.
 10. **Focus des champs.** Un champ au focus perd l'anneau (`outline: none`) et ne garde que le changement de filet. Au portage : anneau `focus` de 2 px décalé de 3 px comme partout.
 11. **Bouton « Lu » caché.** Il n'apparaît qu'au survol ou au focus de la ligne ; au clavier il est atteint, mais sa présence ne se devine pas. À garder seulement si le focus de ligne reste visible.
 12. **Règles mortes.** La feuille garde des règles de la v3 de C qui ne s'affichent plus (tuiles d'action qui se soulevaient de 2 px au survol, cartes de recharge, grille d'accueil à scène) : elles ne font pas partie du système.
 13. **Barlow 400** est chargée sans être employée : ne pas l'embarquer.
-14. **Vocabulaire.** La maquette emploie « mission » là où le PRD §5 fixe « action » ou « run » (« Lancer la mission », « n missions, n fournisseurs, n planifiées », « Mission et cause » en tête de colonne). Décision de portage : « mission » reste dans les titres du monde (En mission, Mission terminée, Ordre de mission) ; les libellés d'objets et de commandes reprennent le vocabulaire fixe (« Lancer », « n actions », « Action et cause »). À confirmer par Arnaud.
+14. **Vocabulaire.** La maquette emploie « mission » là où le PRD §5 fixe « action » ou « run » (« Lancer la mission », « n missions, n fournisseurs, n planifiées », « Mission et cause » en tête de colonne). Tranché par Arnaud le 23 novembre 2026 : « mission » sort de l'interface, titres compris (« En cours », « Run terminé », « Lancement », « Compte rendu ») ; les libellés d'objets et de commandes reprennent le vocabulaire fixe (« Lancer », « n actions », « Action et cause »).
 15. **Contrastes sous `clip-path`.** Les mesures automatiques échouent sur les fonds dessinés en pseudo-éléments (plaques, boutons pleins) ; le jury les a vérifiés à l'œil. Les rapports de ce fichier sont calculés depuis les jetons ; au portage, les vérifier sur le rendu.
-16. **Parcours clavier.** Le jury a contrôlé les 133 éléments focalisables et la tabulation de l'annonciateur, du toast et de la palette ; le parcours complet de l'Ordre de mission et du relevé n'a pas été refait à la main.
+16. **Parcours clavier.** Le jury a contrôlé les 133 éléments focalisables et la tabulation de l'annonciateur, du toast et de la palette ; le parcours complet du panneau Lancement et du relevé n'a pas été refait à la main.
 17. **Menu d'iZy et « Ce que j'ai dit ».** Absents de la maquette (la miniature ramène seulement à l'accueil) ; le réglage du son passe par la barre haute et la palette.

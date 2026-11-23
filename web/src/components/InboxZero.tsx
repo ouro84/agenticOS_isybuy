@@ -35,7 +35,7 @@ function useZeroLine(): string | null {
 
 /**
  * Inbox zero (DESIGN.md, « À relire », zone vide) : la plaque « Tous les CR sont lus. » sur fond OK, une phrase d'iZy,
- * le lien vers l'Historique. iZy, déjà en grand dans « En mission », joue ses confettis une fois par passage à zéro
+ * le lien vers l'Historique. iZy, déjà en grand dans « En cours », joue ses confettis une fois par passage à zéro
  * (l'accueil le déclenche). Ici, un seul fondu par passage à zéro : `played` est tenu par le fournisseur de la boîte
  * et retombe quand elle se remplit. Mouvement réduit : le fondu seul.
  */

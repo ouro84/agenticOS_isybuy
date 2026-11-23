@@ -297,7 +297,7 @@ main:focus-visible {
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 
-/* Compteurs biaisés (hors accueil) : en mission, à relire, pannes 24 h */
+/* Compteurs biaisés (hors accueil) : en cours, à relire, pannes 24 h */
 .topbar__counters {
   display: flex;
   flex: none;
@@ -402,7 +402,7 @@ main:focus-visible {
 /*
  * <section class="panel" data-tick="EN_COURS"> : bord `border` dessiné sous un clip-path, angle haut gauche dans la
  * couleur de la zone (`--tick`, posé par `data-tick` ou à la main). `.panel--raised` : ombre « panneau surélevé »
- * (En mission, barre de mission, Mission terminée, Ordre de mission). `--cut` règle la coupe (14 px par défaut).
+ * (En cours, barre du run, Run terminé, Lancement). `--cut` règle la coupe (14 px par défaut).
  */
 .panel {
   --cut: var(--cut-l);

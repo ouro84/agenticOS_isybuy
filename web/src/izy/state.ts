@@ -2,7 +2,9 @@
 //
 // Deux parties :
 //   1. La mine et l'anneau (`deriveIzy`) : table « États visuels et déclencheurs » de la section 1 du plan M4.
-//      Première condition vraie, dans l'ordre : hors_ligne, panne, a_valider, content, concentre, neutre.
+//      Première condition vraie, dans l'ordre : hors_ligne, panne, a_valider, concentre, content, neutre.
+//      Panne récente et décision à prendre passent d'abord : elles attendent un geste d'Arnaud. Ensuite, si un run
+//      tourne, iZy est au travail, même boîte vide (décision d'Arnaud du 23 novembre 2026) ; content vient après.
 //      Règle D11 : seule une panne non lue, finie depuis moins de `panne_heures`, met iZy en mine « panne » ;
 //      les vieux échecs hérités restent dans la boîte sans figer sa mine. `nextDeadline` dit quand le temps seul
 //      changera la mine (fin des 5 s de coupure, panne qui vieillit), pour poser un seul minuteur.
@@ -85,9 +87,9 @@ export function deriveIzy(input: IzyInput): IzyView {
     // TIMEOUT prend la croix d'ECHEC (plan M4) ; INCONNU, que la boîte range aussi dans les échecs, garde son cercle.
     if (failure) return view('panne', failure.status === 'TIMEOUT' ? 'ECHEC' : failure.status);
     if (input.inbox.items.some((item) => item.group === 'a-valider')) return view('a_valider', 'A_VALIDER');
-    if (input.inbox.total === 0) return view('content');
   }
   if (activity.active > 0) return view('concentre');
+  if (input.inbox && input.inbox.total === 0) return view('content');
   return view('neutre');
 }
 

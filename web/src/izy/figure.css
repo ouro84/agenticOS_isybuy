@@ -1,7 +1,8 @@
 /*
  * iZy dessiné (IzyFigure.tsx ; DESIGN.md, « iZy ») : boîte 200×210, contour de 4 px dans `--iz-rim` (couleur de
  * l'état), yeux et boule d'antenne dans `--iz-c` (lueur de l'état), corps en `surface`, visière en `screen`.
- * L'état se lit à la forme (yeux, bras, accessoires) ; la couleur le double sans jamais le porter seule.
+ * Six états, un par mine de state.ts ; chacun se lit à la forme (yeux, bras, pose, accessoires) ; la couleur le
+ * double sans jamais le porter seule.
  * Taille par `--izy-figure-size` (posée par le composant) ; la hauteur suit le rapport 210/200.
  */
 
@@ -25,6 +26,14 @@
 .izy-figure[data-izy='content'] {
   --iz-c: var(--color-izy-content);
   --iz-rim: var(--color-status-ok);
+}
+.izy-figure[data-izy='a_valider'] {
+  --iz-c: var(--color-izy-a-valider);
+  --iz-rim: var(--color-status-a-valider);
+}
+.izy-figure[data-izy='hors_ligne'] {
+  --iz-c: var(--color-izy-hors-ligne);
+  --iz-rim: var(--color-status-inconnu);
 }
 
 .izy-figure__svg {
@@ -115,6 +124,28 @@
 .izy-figure .iz-spark path {
   fill: var(--color-status-ok);
 }
+.izy-figure .iz-ask__bubble {
+  fill: var(--color-surface);
+  stroke: var(--iz-rim);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.izy-figure .iz-ask circle {
+  fill: var(--iz-rim);
+}
+.izy-figure .iz-plug__cord,
+.izy-figure .iz-plug__pins {
+  fill: none;
+  stroke: var(--iz-rim);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+.izy-figure .iz-plug__body,
+.izy-figure .iz-plug__socket {
+  fill: var(--color-surface-strong);
+  stroke: var(--iz-rim);
+  stroke-width: 3;
+}
 
 /* Pastille de statut (à valider, panne, échec, inconnu) : disque -soft, pictogramme coloré */
 .izy-figure .iz-mark__plate {
@@ -139,6 +170,8 @@
 .izy-figure .iz-sweat,
 .izy-figure .iz-alert,
 .izy-figure .iz-spark,
+.izy-figure .iz-ask,
+.izy-figure .iz-plug,
 .izy-figure .iz-ant--bent {
   display: none;
 }
@@ -154,10 +187,26 @@
 .izy-figure[data-izy='inquiet'] .iz-ant--bent,
 .izy-figure[data-izy='content'] .iz-eyes--content,
 .izy-figure[data-izy='content'] .iz-arms--content,
-.izy-figure[data-izy='content'] .iz-spark {
+.izy-figure[data-izy='content'] .iz-spark,
+.izy-figure[data-izy='a_valider'] .iz-eyes--a_valider,
+.izy-figure[data-izy='a_valider'] .iz-arms--a_valider,
+.izy-figure[data-izy='a_valider'] .iz-ask,
+.izy-figure[data-izy='hors_ligne'] .iz-eyes--hors_ligne,
+.izy-figure[data-izy='hors_ligne'] .iz-arms--hors_ligne,
+.izy-figure[data-izy='hors_ligne'] .iz-plug {
   display: inline;
 }
 .izy-figure[data-izy='inquiet'] .iz-ant--straight {
+  display: none;
+}
+/* Hors ligne : visière ternie, boule d'antenne vide, propulseur coupé */
+.izy-figure[data-izy='hors_ligne'] .iz-visor {
+  opacity: 0.78;
+}
+.izy-figure[data-izy='hors_ligne'] .iz-ant-ball {
+  fill: var(--color-surface);
+}
+.izy-figure[data-izy='hors_ligne'] .iz-flame {
   display: none;
 }
 
@@ -175,6 +224,22 @@
 }
 .izy-figure[data-izy='content'] .iz-body {
   transform: translateY(-8px);
+}
+.izy-figure[data-izy='a_valider'] .iz-body {
+  transform: rotate(-8deg);
+}
+.izy-figure[data-izy='hors_ligne'] .iz-body {
+  transform: translateY(6px);
+}
+
+/* Clignement (blink.ts) : yeux ramenés à 10 % de hauteur pendant 140 ms, chacun autour de son centre */
+.izy-figure .iz-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform var(--motion-blink) var(--ease-out);
+}
+.izy-figure[data-blink] .iz-eye {
+  transform: scaleY(0.1);
 }
 
 /* ---------- Gestes joués une fois ---------- */
@@ -250,10 +315,14 @@
   }
 }
 
-/* Mouvement réduit : iZy change de pose sans transition ; ni sursaut, ni onde, ni confettis */
+/* Mouvement réduit : iZy change de pose sans transition ; ni clignement, ni sursaut, ni onde, ni confettis */
 @media (prefers-reduced-motion: reduce) {
-  .izy-figure .iz-body {
+  .izy-figure .iz-body,
+  .izy-figure .iz-eye {
     transition: none;
+  }
+  .izy-figure[data-blink] .iz-eye {
+    transform: none;
   }
   .izy-figure--bump .izy-figure__svg,
   .izy-figure--burst .izy-figure__ring,

@@ -10,9 +10,9 @@ import type { IzyState } from './IzyFigure.tsx';
 import type { IzyActivity, IzyExpression } from './state.ts';
 
 export interface IzySnapshot {
-  /** Un des quatre états du robot. */
+  /** Un des six états du robot (un par mine). */
   state: IzyState;
-  /** Mine fine de `state.ts` (six valeurs), pour qui veut nuancer. */
+  /** Mine de `state.ts`, dont l'état du robot est la traduction une pour une. */
   expression: IzyExpression;
   /** Pastille : A_VALIDER, PANNE, ECHEC, INCONNU ; undefined sans pastille. */
   mark: RunStatus | undefined;

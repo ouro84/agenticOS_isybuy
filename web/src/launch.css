@@ -1,5 +1,5 @@
 /*
- * Ordre de mission (DESIGN.md > Components > Panneau de commandes et Ordre de mission) : plaque d'en-tête, case du
+ * Lancement (DESIGN.md > Components > Panneau de commandes et Lancement) : plaque d'en-tête, case du
  * runner et titre, fiche, paramètres, pré-vol, bouton. Jetons de tokens.css seulement ; boutons (.btn), champs
  * (.field, .input) et touches (.kbd) viennent de styles.css. La disposition de l'écran est dans actions.css.
  */

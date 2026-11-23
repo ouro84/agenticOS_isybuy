@@ -5,10 +5,14 @@ import { createPersonaPicker, loadPersona } from '../izy/persona.ts';
 import type { PersonaEvent } from '../izy/state.ts';
 import type { RunStatus } from '../api.ts';
 
-/** État d'iZy pour un run : au travail pendant, content sur OK, inquiet sur une panne, calme sinon. */
+/**
+ * État d'iZy pour un run : au travail pendant, content sur OK, attentif quand une décision attend (A_VALIDER),
+ * inquiet sur une panne, calme sinon.
+ */
 export function izyStateForRun(status: RunStatus, queued = false): IzyState {
   if (status === 'EN_COURS') return queued ? 'calme' : 'travail';
   if (status === 'OK') return 'content';
+  if (status === 'A_VALIDER') return 'a_valider';
   if (status === 'PANNE' || status === 'ECHEC' || status === 'TIMEOUT') return 'inquiet';
   return 'calme';
 }
@@ -40,7 +44,7 @@ export function useRunLine(event: PersonaEvent | null, vars: Readonly<Record<str
 export function RunIzyCard({ state, tool, line }: { state: IzyState; tool?: string; line: string | null }) {
   return (
     <section className="panel run-izy" aria-label="iZy">
-      <IzyFigure state={state} tool={tool} size="var(--izy-size-run)" label={`iZy, ${IZY_STATE_LABELS[state]}`} />
+      <IzyFigure state={state} tool={tool} size="var(--izy-size-run)" label={`iZy, ${IZY_STATE_LABELS[state]}`} blink />
       <div className="run-izy__text">
         <span className="run-izy__name">iZy · {IZY_STATE_LABELS[state]}</span>
         {line ? <p className="run-izy__line">{line}</p> : null}

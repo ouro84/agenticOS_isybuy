@@ -47,10 +47,24 @@ describe('mine d’iZy', () => {
     assert.deepEqual(view.activity, { active: 0, queued: 1 });
   });
 
-  it('content quand la boîte est vide, avant concentre', () => {
+  it('content quand la boîte est vide et que rien ne tourne', () => {
+    assert.equal(deriveIzy(input({ inbox: { total: 0, items: [] } })).expression, 'content');
+    const queued = deriveIzy(input({ inbox: { total: 0, items: [] }, running: [run('q1', { queued: true, queuePosition: 1 })] }));
+    assert.equal(queued.expression, 'content', 'un run en file seul ne met pas iZy au travail');
+  });
+
+  it('boîte vide et un run actif : concentre (si un run tourne, iZy est au travail)', () => {
     const view = deriveIzy(input({ inbox: { total: 0, items: [] }, running: [run('r1'), run('r2')] }));
-    assert.equal(view.expression, 'content');
+    assert.equal(view.expression, 'concentre');
     assert.deepEqual(view.activity, { active: 2, queued: 0 }, 'l’anneau reste visible quelle que soit la mine');
+  });
+
+  it('à valider et panne récente passent avant un run actif', () => {
+    const running = [run('r1')];
+    const pending = deriveIzy(input({ inbox: { total: 1, items: [item('v1', 'A_VALIDER', 'a-valider', T0 - H)] }, running }));
+    assert.equal(pending.expression, 'a_valider');
+    const failed = deriveIzy(input({ inbox: { total: 1, items: [item('p1', 'PANNE', 'echecs', T0 - H)] }, running }));
+    assert.equal(failed.expression, 'panne');
   });
 
   it('a_valider avec sa marque losange', () => {
