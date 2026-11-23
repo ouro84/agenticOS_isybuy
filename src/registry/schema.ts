@@ -177,8 +177,8 @@ export function isSkillMode(action: Pick<ClaudeAction, 'skill' | 'skillFile'>): 
  * dans l'instantané d'un run, jamais dans un manifeste (le chargeur ignore une clé `resume:`).
  */
 /**
- * `chief` (ADR-0023) : suite issue de « Autoriser et continuer », lancée sans fiche d'agent ; posé par le CLI, jamais
- * repris d'un meta.json. Le runner y interdit alors Agent et Task, sauf déclarés.
+ * `chief` (ADR-0023, ADR-0024) : suite issue de « Autoriser et continuer », lancée sous l'agent neutre `general-purpose`
+ * au lieu de la fiche ; posé par le CLI, jamais repris d'un meta.json. Le runner y interdit alors Agent et Task, sauf déclarés.
  */
 export type ClaudeSnapshot = ClaudeAction & { resume?: string; chief?: true };
 

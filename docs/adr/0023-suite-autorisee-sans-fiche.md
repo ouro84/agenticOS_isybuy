@@ -1,6 +1,6 @@
 # ADR-0023 — Une suite autorisée part sans la fiche d'agent
 
-Statut : Acceptée · 23 novembre 2026
+Statut : Remplacée en partie par 0024 · 23 novembre 2026. « Partir sans `--agent` » ne suffit pas : une reprise restaure la fiche de la session. La suite autorisée passe `--agent general-purpose` (ADR-0024) ; le reste de cette ADR tient.
 
 Amende ADR-0021 sur un point : la fiche d'agent d'une suite issue de « Autoriser et continuer ». Le reste d'ADR-0021 et d'ADR-0015 tient. Issue #27.
 

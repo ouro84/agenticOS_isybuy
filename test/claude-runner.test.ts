@@ -94,15 +94,21 @@ describe('claudeArgs', () => {
     }
   });
 
-  it('suite autorisée (ADR-0023) : sans --agent, Agent et Task interdits sauf déclarés', () => {
+  it('suite autorisée (ADR-0024) : --agent general-purpose remplace la fiche que la reprise garderait ; Agent et Task interdits sauf déclarés', () => {
     assert.deepEqual(
       claudeArgs({ ...base, chief: true, mcp: 'claudeai', allowedTools: ['Read', 'mcp__x__createJiraIssue'] }),
-      ['-p', '--output-format', 'stream-json', '--verbose', '--disallowedTools', 'Agent', 'Task',
+      ['-p', '--output-format', 'stream-json', '--verbose', '--agent', 'general-purpose', '--disallowedTools', 'Agent', 'Task',
         '--allowedTools', 'Read', 'mcp__x__createJiraIssue'],
     );
     assert.deepEqual(
       claudeArgs({ ...base, chief: true, allowedTools: ['Agent'] }),
-      ['-p', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--allowedTools', 'Agent'],
+      ['-p', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--agent', 'general-purpose', '--allowedTools', 'Agent'],
+    );
+    // Un `agent` trafiqué dans l'instantané d'une suite chef ne passe pas : elle n'a que l'agent neutre.
+    assert.deepEqual(
+      claudeArgs({ ...base, chief: true, agent: 'product-agent-refinement', allowedTools: ['Read'] }),
+      ['-p', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--agent', 'general-purpose',
+        '--disallowedTools', 'Agent', 'Task', '--allowedTools', 'Read'],
     );
   });
 

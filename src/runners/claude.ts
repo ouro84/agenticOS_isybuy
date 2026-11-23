@@ -187,13 +187,16 @@ export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string): s
   }
   // Fiche d'agent (ADR-0021), revalidée par sa forme : un nom en `-…` deviendrait une option. Sans Agent ni Task dans
   // les outils déclarés, ils sont interdits : un sous-agent ne garde pas le plafond d'outils de la fiche.
-  const agent: unknown = action.agent;
+  // Suite autorisée (ADR-0024) : une reprise restaure la fiche de la session même sans `--agent` (run
+  // 20261123-160759 : outils de la fiche Refinement, Atlassian absent). L'agent intégré `general-purpose` la
+  // remplace ; un `agent` de l'instantané n'y est jamais repris.
+  const agent: unknown = action.chief === true ? CHIEF_AGENT : action.agent;
   if (agent !== undefined) {
     if (typeof agent !== 'string' || !AGENT_PATTERN.test(agent)) throw new LaunchError(`agent invalide : ${JSON.stringify(String(agent).slice(0, 80))}`);
     args.push('--agent', agent);
   }
-  // Suite autorisée (ADR-0023) : sans fiche, mais un sous-agent garderait tous les outils de la session.
-  if (agent !== undefined || action.chief === true) {
+  // Fiche ou suite autorisée : un sous-agent garderait tous les outils de la session.
+  if (agent !== undefined) {
     const declared = Array.isArray(action.allowedTools) ? action.allowedTools : [];
     if (!SUBAGENT_TOOLS.some((tool) => declared.includes(tool))) args.push('--disallowedTools', ...SUBAGENT_TOOLS);
   }
@@ -233,6 +236,12 @@ export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string): s
   if (allowedTools.length > 0) args.push('--allowedTools', ...(allowedTools as string[]));
   return args;
 }
+
+/**
+ * Agent d'une suite autorisée (ADR-0024) : agent intégré de Claude Code, sans plafond d'outils. Vérifié le 23 novembre
+ * 2026 : une reprise sous `--agent general-purpose` sort de la fiche de la session (2 outils avant, 731 après).
+ */
+export const CHIEF_AGENT = 'general-purpose';
 
 /** Modèle passé à `--model` : lettres, chiffres, `.`, `_`, `-`, `:`, `[`, `]`, jamais `-` en tête, 200 caractères au plus. */
 const MODEL_PATTERN = /^[A-Za-z0-9._:[\]][A-Za-z0-9._:[\]-]{0,199}$/;
