@@ -7,6 +7,7 @@ import { looksQueued } from '../runs/queue.ts';
 import { proposalProblem, proposalsFingerprint, readProposals, stripProposalsBlock } from '../runs/proposals.ts';
 import { extractQuestions, questionsFingerprint, readQuestions, stripQuestionsBlock } from '../runs/questions.ts';
 import type { Question } from '../runs/questions.ts';
+import type { Answer, AnswersFile } from '../runs/answers.ts';
 import { isFinal } from '../runs/status.ts';
 import type { RunStatus } from '../runs/status.ts';
 import type { RunAuthorization, RunMarks, RunMeta } from '../runs/store.ts';
@@ -152,6 +153,58 @@ export function questionsView(meta: RunMeta, reportBody: string | null): Questio
   return { items: found.questions, error: null, fingerprint: questionsFingerprint(found.questions), origin: 'report' };
 }
 
+/** Réponses envoyées d'un run ancêtre, reprises dans l'écran du run courant : `from` = run ancêtre, `at` = date d'envoi. */
+export type InheritedAnswer = Answer & { from: string; at: string };
+
+/** Répondre est-il possible ? Mêmes préconditions que Continuer, plus celles des questions (#29). */
+export type AnswerableView = { ok: true } | { ok: false; code: string; reason: string };
+
+/** Ce que le détail ajoute aux questions : envoi possible, brouillon relu (empreinte à jour) et réponses des ancêtres. */
+export interface QuestionsExtras {
+  answerable: AnswerableView | null;
+  draft: AnswersFile | null;
+  inherited: Record<string, InheritedAnswer>;
+}
+
+export type QuestionsDetail = QuestionsView & QuestionsExtras;
+
+/**
+ * Répondre est possible quand Continuer l'est ET que le run porte au moins une question exploitable (sans `issue`),
+ * sans réponses déjà envoyées : le fichier est envoyé (`sentAt`) pour les questions affichées (même empreinte) et sa suite
+ * n'a pas fini en ECHEC, TIMEOUT ou ARRETE. Le CLI refuse un doublon sous le verrou : il fait foi.
+ */
+export function checkAnswerable(
+  meta: RunMeta, continuable: ContinuableView, questions: QuestionsView | null, file: AnswersFile | null, children: readonly IndexedRun[],
+): AnswerableView {
+  const refuse = (code: string, reason: string): AnswerableView => ({ ok: false, code, reason });
+  if (!continuable.ok) return continuable;
+  if (!questions?.items.some((item) => item.issue === null)) return refuse('no-question', 'aucune question exploitable à répondre');
+  if (file?.sentAt && file.fingerprint === questions.fingerprint) {
+    const child = file.childRunId === null ? undefined : children.find((candidate) => candidate.folder === file.childRunId);
+    if (!child || !RETRYABLE.includes(child.meta.status)) return refuse('already-answered', 'ces réponses sont déjà envoyées : une suite est en cours ou terminée');
+  }
+  return { ok: true };
+}
+
+/**
+ * Réponses envoyées des ancêtres du run (`chain` : le plus proche d'abord), par id de question : la plus proche l'emporte.
+ * Seuls les fichiers envoyés (`sentAt`) comptent ; un brouillon n'est jamais repris.
+ */
+export function inheritedAnswers(
+  chain: readonly IndexedRun[], loadAnswers: (id: string) => AnswersFile | null,
+): Record<string, InheritedAnswer> {
+  const result: Record<string, InheritedAnswer> = Object.create(null);
+  for (const ancestor of chain) {
+    const file = loadAnswers(ancestor.folder);
+    if (file === null || file.sentAt === null) continue;
+    for (const id of Object.keys(file.answers)) {
+      if (Object.hasOwn(result, id)) continue;
+      result[id] = { ...file.answers[id]!, from: ancestor.folder, at: file.sentAt };
+    }
+  }
+  return result;
+}
+
 const toolsOf = (action: unknown): string[] => {
   const tools = (action as { proposableTools?: unknown } | null | undefined)?.proposableTools;
   return Array.isArray(tools) ? tools.filter((tool): tool is string => typeof tool === 'string') : [];
@@ -253,7 +306,7 @@ export interface RunDetail extends RunSummary, ChainView {
   /** Propositions du CR (run A_VALIDER) ; null sinon. */
   proposals: ProposalsView | null;
   /** Questions du CR (bloc, motif ou meta.json) ; null sans question. */
-  questions: QuestionsView | null;
+  questions: QuestionsDetail | null;
   /** Suite autorisée : ce qu'Arnaud a accordé ; null hors suite autorisée. */
   authorization: RunAuthorization | null;
   /** Suite autorisée : appels réellement faits avec les outils accordés (lus dans le transcript) ; null hors suite autorisée. */
@@ -264,6 +317,8 @@ export interface RunDetail extends RunSummary, ChainView {
 export interface DetailExtras {
   proposals: ProposalsView | null;
   grantedCalls: GrantedCall[] | null;
+  /** Envoi possible, brouillon et réponses héritées, calculés par la route ; sans eux, `questions` sert des valeurs vides. */
+  questionsExtras?: QuestionsExtras;
 }
 
 export function runSummary(entry: IndexedRun): RunSummary {
@@ -308,6 +363,11 @@ function queueView(entry: IndexedRun): Required<Pick<RunSummary, 'queued' | 'que
   };
 }
 
+function withQuestionsExtras(view: QuestionsView | null, extras: QuestionsExtras | undefined): QuestionsDetail | null {
+  if (view === null) return null;
+  return { ...view, ...(extras ?? { answerable: null, draft: null, inherited: Object.create(null) as Record<string, InheritedAnswer> }) };
+}
+
 export function runDetail(
   entry: IndexedRun, report: ParsedReport | null, chain: ChainView = EMPTY_CHAIN, extras: DetailExtras = { proposals: null, grantedCalls: null },
 ): RunDetail {
@@ -322,7 +382,7 @@ export function runDetail(
     outputs: (entry.meta.outputs ?? []).map((file, n) => ({ n, name: path.basename(file), path: file })),
     permissionDenials: entry.meta.permissionDenials,
     proposals: extras.proposals,
-    questions: questionsView(entry.meta, report?.body ?? null),
+    questions: withQuestionsExtras(questionsView(entry.meta, report?.body ?? null), extras.questionsExtras),
     authorization: entry.meta.authorization ?? null,
     grantedCalls: entry.meta.authorization ? extras.grantedCalls ?? [] : null,
   };

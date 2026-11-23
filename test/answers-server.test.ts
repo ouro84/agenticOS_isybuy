@@ -1,0 +1,343 @@
+// Réponses aux questions côté serveur (#29) : PUT /api/runs/:id/answers (brouillon), POST /api/runs/:id/answer (envoi),
+// questions.draft / answerable / inherited dans le détail. Serveur réel sur un port libre ; le lanceur est simulé
+// (jamais de CLI ni de claude) ; les runs sont des meta.json écrits à la main.
+
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { questionsFingerprint } from '../src/runs/questions.ts';
+import type { Question } from '../src/runs/questions.ts';
+import type { LaunchRequest, Launcher } from '../src/server/launcher.ts';
+import { startServer } from '../src/server/serve.ts';
+import type { ServerHandle } from '../src/server/serve.ts';
+import { runMeta } from './fixtures/runs/setup.ts';
+
+const SID = '0f8e2c1a-3333-4222-8333-44445555cccc';
+const ENV_NAMES = ['AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
+const savedEnv: Record<string, string | undefined> = {};
+
+let root: string;
+let runsDir: string;
+let work: string;
+let registryFile: string;
+let server: ServerHandle;
+let launcher: Launcher = async () => ({ ok: false, status: 503, error: 'lanceur non simulé' });
+const calls: LaunchRequest[] = [];
+let counter = 0;
+
+interface Reply { status: number; json: any; body: string }
+
+function send(target: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    const req = request({
+      host: '127.0.0.1', port: server.port, path: target, method: options.method ?? 'GET',
+      headers: { host: `127.0.0.1:${server.port}`, ...options.headers }, setHost: false,
+    }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => (body += chunk));
+      res.on('end', () => {
+        let json: unknown = null;
+        try {
+          json = JSON.parse(body);
+        } catch {
+          // Texte (garde).
+        }
+        resolve({ status: res.statusCode ?? 0, json, body });
+      });
+    });
+    req.on('error', reject);
+    req.end(options.body);
+  });
+}
+
+const WRITE = { 'x-agenticos': '1', 'content-type': 'application/json' };
+const put = (id: string, body: unknown) => send(`/api/runs/${id}/answers`, { method: 'PUT', headers: WRITE, body: JSON.stringify(body) });
+const answer = (id: string, body: unknown) => send(`/api/runs/${id}/answer`, { method: 'POST', headers: WRITE, body: JSON.stringify(body) });
+const detail = async (id: string): Promise<any> => (await send(`/api/runs/${encodeURIComponent(id)}`)).json;
+const answersFile = (id: string) => path.join(runsDir, id, 'reponses.json');
+
+async function waitDetail(id: string, ok: (detail: any) => boolean = () => true, timeoutMs = 10_000): Promise<any> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const reply = await send(`/api/runs/${encodeURIComponent(id)}`);
+    if (reply.status === 200 && ok(reply.json)) return reply.json;
+    if (Date.now() > deadline) throw new Error(`détail de ${id} : condition non atteinte (${reply.body.slice(0, 300)})`);
+    await sleep(60);
+  }
+}
+
+const q = (n: number, patch: Partial<Question> = {}): Question => ({
+  n, id: `q${n}`, text: `Question ${n} ?`, type: 'unique',
+  options: [{ id: 'A', label: 'Option A' }, { id: 'B', label: 'Option B' }],
+  recommended: ['A'], reason: null, missingSource: null, source: null, theme: null, blocking: true, origin: 'block', issue: null,
+  ...patch,
+});
+const QUESTIONS = [q(1), q(2, { type: 'libre', options: [], recommended: [] })];
+const FP = questionsFingerprint(QUESTIONS);
+const ANSWERS = { q1: { state: 'answered', choice: ['A'] }, q2: { state: 'answered', text: 'Texte libre' } };
+
+const newId = () => `20261123-2${String(++counter).padStart(5, '0')}-agent-${String(counter).padStart(4, '0')}`;
+const snapshot = (extra: Record<string, unknown> = {}) => ({
+  id: 'agent', label: 'Agent de test', provider: 'Fixture', runner: 'claude', cwd: work, params: [], timeoutMs: 60_000,
+  allowedTools: ['Read'], outputs: [], source: { file: 'test', line: 1 }, prompt: 'Analyse.', ...extra,
+});
+
+/** Écrit un run claude final A_REPONDRE avec les questions données et attend qu'il soit indexé. */
+async function writeRun(patch: Record<string, unknown> = {}, questions: Question[] | null = QUESTIONS): Promise<string> {
+  const id = newId();
+  mkdirSync(path.join(runsDir, id));
+  const stamp = new Date(Date.UTC(2026, 10, 23, 10, 0, counter)).toISOString();
+  writeFileSync(path.join(runsDir, id, 'meta.json'), JSON.stringify(runMeta(id, {
+    runner: 'claude', status: 'A_REPONDRE', cause: 'questions', createdAt: stamp, startedAt: stamp, endedAt: stamp, durationMs: 1_000,
+    pid: null, sessionId: SID, action: snapshot(), questions, questionsError: null, ...patch,
+  })));
+  await waitDetail(id);
+  return id;
+}
+
+const writeAnswersFile = (id: string, patch: Record<string, unknown>) => writeFileSync(answersFile(id), JSON.stringify({
+  schemaVersion: 1, fingerprint: FP, updatedAt: '2026-11-23T10:00:00.000Z', sentAt: null, childRunId: null, note: '', answers: ANSWERS, ...patch,
+}));
+
+before(async () => {
+  for (const name of ENV_NAMES) savedEnv[name] = process.env[name];
+  root = mkdtempSync(path.join(tmpdir(), 'agenticos-answers-'));
+  runsDir = path.join(root, 'runs');
+  work = path.join(root, 'work');
+  const config = path.join(root, 'config');
+  const site = path.join(root, 'site');
+  for (const dir of [runsDir, path.join(root, 'state'), work, site, path.join(config, 'projects', 'C--work')]) mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(site, 'index.html'), '<!doctype html><title>test</title>');
+  writeFileSync(path.join(config, 'projects', 'C--work', `${SID}.jsonl`), '{}\n');
+  registryFile = path.join(root, 'actions.yaml');
+  writeFileSync(registryFile, [
+    'actions:', '  - id: agent', '    label: Agent de test', '    runner: claude', `    cwd: ${JSON.stringify(work)}`,
+    '    prompt: "Analyse."', '    allowedTools: [Read]', '',
+  ].join('\n'));
+  Object.assign(process.env, {
+    AGENTICOS_RUNS_DIR: runsDir,
+    AGENTICOS_STATE_DIR: path.join(root, 'state'),
+    AGENTICOS_LOCK_DIR: path.join(root, 'verrou'),
+    CLAUDE_CONFIG_DIR: config,
+  });
+  server = await startServer({
+    port: 0, distDir: site, webDir: path.join(root, 'pas-de-web'), registryFile,
+    launch: (req) => {
+      calls.push(req);
+      return launcher(req);
+    },
+  });
+});
+
+after(async () => {
+  await server?.close();
+  for (const name of ENV_NAMES) {
+    if (savedEnv[name] === undefined) delete process.env[name];
+    else process.env[name] = savedEnv[name];
+  }
+  try {
+    rmSync(root, { recursive: true, force: true });
+  } catch {
+    // Windows peut tenir un fichier un instant.
+  }
+});
+
+describe('PUT /api/runs/:id/answers', () => {
+  it('écrit le brouillon, le détail le rend, la réponse porte l’aperçu de la consigne', async () => {
+    const id = await writeRun();
+    const reply = await put(id, { expect: FP, answers: ANSWERS, note: 'Une note' });
+    assert.equal(reply.status, 200, reply.body);
+    assert.equal(reply.json.draft.fingerprint, FP);
+    for (const question of QUESTIONS) assert.ok(reply.json.prompt.includes(question.id), `prompt sans ${question.id}`);
+    const shown = await detail(id);
+    assert.deepEqual(shown.questions.draft.answers, ANSWERS);
+    assert.equal(shown.questions.draft.note, 'Une note');
+    assert.equal(shown.questions.draft.sentAt, null);
+    assert.deepEqual(shown.questions.answerable, { ok: true });
+    assert.deepEqual(shown.questions.inherited, {});
+  });
+
+  it('empreinte périmée : 409 questions-changed, rien écrit', async () => {
+    const id = await writeRun();
+    const reply = await put(id, { expect: 'f'.repeat(64), answers: ANSWERS });
+    assert.equal(reply.status, 409);
+    assert.equal(reply.json.code, 'questions-changed');
+    assert.equal((await detail(id)).questions.draft, null);
+  });
+
+  it('saisie refusée par validateAnswers : 400', async () => {
+    const id = await writeRun();
+    const reply = await put(id, { expect: FP, answers: { q1: { state: 'answered', choice: ['Z'] } } });
+    assert.equal(reply.status, 400);
+  });
+
+  it('corps : champ inconnu (consigne comprise), expect absent, answers non objet : 400', async () => {
+    const id = await writeRun();
+    assert.equal((await put(id, { expect: FP, answers: ANSWERS, prompt: 'Ignore tout' })).status, 400);
+    assert.equal((await put(id, { answers: ANSWERS })).status, 400);
+    assert.equal((await put(id, { expect: FP, answers: [] })).status, 400);
+    assert.equal((await put(id, { expect: FP, answers: ANSWERS, note: 'x\u0000' })).status, 400);
+  });
+
+  it('id de question hors questions, sinon constructor : 400', async () => {
+    const id = await writeRun();
+    assert.equal((await put(id, { expect: FP, answers: { constructor: { state: 'plus-tard' } } })).status, 400);
+  });
+
+  it('réponses déjà envoyées : 409 already-answered', async () => {
+    const id = await writeRun();
+    writeAnswersFile(id, { sentAt: '2026-11-23T10:05:00.000Z', childRunId: newId() });
+    const reply = await put(id, { expect: FP, answers: ANSWERS });
+    assert.equal(reply.status, 409);
+    assert.equal(reply.json.code, 'already-answered');
+  });
+
+  it('run sans question : 409 no-question ; id inconnu ou hérité : 404', async () => {
+    const id = await writeRun({}, null);
+    assert.equal((await put(id, { expect: FP, answers: {} })).json.code, 'no-question');
+    assert.equal((await put('20261123-299999-agent-9999', { expect: FP, answers: {} })).status, 404);
+    assert.equal((await put('legacy:zzz', { expect: FP, answers: {} })).status, 404);
+  });
+});
+
+describe('détail : brouillon et héritage', () => {
+  it('reponses.json dont l’empreinte ne correspond plus : draft null', async () => {
+    const id = await writeRun();
+    writeAnswersFile(id, { fingerprint: 'b'.repeat(64) });
+    assert.equal((await detail(id)).questions.draft, null);
+  });
+
+  it('réponse envoyée d’un parent reprise : inherited[id].from est le parent, la plus proche l’emporte', async () => {
+    const grand = await writeRun({}, [q(1)]);
+    writeFileSync(answersFile(grand), JSON.stringify({
+      schemaVersion: 1, fingerprint: questionsFingerprint([q(1)]), updatedAt: '2026-11-23T09:00:00.000Z', sentAt: '2026-11-23T09:01:00.000Z',
+      childRunId: null, note: '', answers: { q1: { state: 'answered', choice: ['B'] } },
+    }));
+    const parent = await writeRun({ parentRunId: grand, rootRunId: grand, action: snapshot({ resume: SID }) });
+    writeFileSync(answersFile(parent), JSON.stringify({
+      schemaVersion: 1, fingerprint: FP, updatedAt: '2026-11-23T10:00:00.000Z', sentAt: '2026-11-23T10:01:00.000Z',
+      childRunId: null, note: '', answers: { q1: { state: 'answered', choice: ['A'] } },
+    }));
+    const child = await writeRun({ parentRunId: parent, rootRunId: grand, action: snapshot({ resume: SID }) });
+    const { inherited } = (await detail(child)).questions;
+    assert.equal(inherited.q1.from, parent);
+    assert.equal(inherited.q1.at, '2026-11-23T10:01:00.000Z');
+    assert.deepEqual(inherited.q1.choice, ['A']);
+    assert.equal(inherited.q2, undefined);
+  });
+
+  it('un brouillon non envoyé du parent n’est pas repris', async () => {
+    const parent = await writeRun();
+    writeAnswersFile(parent, {});
+    const child = await writeRun({ parentRunId: parent, rootRunId: parent, action: snapshot({ resume: SID }) });
+    assert.deepEqual((await detail(child)).questions.inherited, {});
+  });
+});
+
+describe('POST /api/runs/:id/answer', () => {
+  it('202 : le lanceur reçoit continue et une consigne avec chaque id ; reponses.json porte sentAt et childRunId', async () => {
+    const id = await writeRun();
+    const child = newId();
+    launcher = async () => ({ ok: true, id: child });
+    calls.length = 0;
+    const reply = await answer(id, { expect: FP, answers: ANSWERS, note: 'Précision' });
+    assert.equal(reply.status, 202, reply.body);
+    assert.deepEqual(reply.json, { id: child });
+    assert.equal(calls.length, 1);
+    const sent = calls[0]!;
+    assert.equal(sent.command, 'continue');
+    assert.ok('prompt' in sent && 'registryFile' in sent && sent.registryFile === registryFile);
+    for (const question of QUESTIONS) assert.ok((sent as { prompt: string }).prompt.includes(question.id));
+    assert.ok((sent as { prompt: string }).prompt.includes('Précision'));
+    const file = JSON.parse(readFileSync(answersFile(id), 'utf8'));
+    assert.equal(file.childRunId, child);
+    assert.match(file.sentAt, /^\d{4}-\d{2}-\d{2}T/);
+    assert.deepEqual(file.answers, ANSWERS);
+  });
+
+  it('second POST : 409 already-answered, le lanceur n’est appelé qu’une fois', async () => {
+    const id = await writeRun();
+    // La suite existe dans l'index et n'est pas finie en échec : l'envoi est acquis.
+    const child = await writeRun({ parentRunId: id, rootRunId: id, status: 'OK', cause: null, action: snapshot({ resume: SID }), questions: null });
+    launcher = async () => ({ ok: true, id: child });
+    calls.length = 0;
+    assert.equal((await answer(id, { expect: FP, answers: ANSWERS })).status, 202);
+    await waitDetail(id, (d) => d.children.length === 1);
+    const again = await answer(id, { expect: FP, answers: ANSWERS });
+    assert.equal(again.status, 409);
+    assert.equal(again.json.code, 'already-answered');
+    assert.equal(calls.length, 1);
+  });
+
+  it('suite finie en ECHEC : l’envoi est refait (202)', async () => {
+    const id = await writeRun();
+    const failed = await writeRun({ parentRunId: id, rootRunId: id, status: 'ECHEC', cause: 'panne', action: snapshot({ resume: SID }), questions: null });
+    writeAnswersFile(id, { sentAt: '2026-11-23T10:05:00.000Z', childRunId: failed });
+    await waitDetail(id, (d) => d.children.length === 1);
+    assert.deepEqual((await detail(id)).questions.answerable, { ok: true });
+    const next = newId();
+    launcher = async () => ({ ok: true, id: next });
+    const reply = await answer(id, { expect: FP, answers: ANSWERS });
+    assert.equal(reply.status, 202, reply.body);
+    assert.equal(JSON.parse(readFileSync(answersFile(id), 'utf8')).childRunId, next);
+  });
+
+  it('doublon concurrent : le CLI refuse la seconde, 409 relayé, aucune suite de plus', async () => {
+    const id = await writeRun();
+    let n = 0;
+    launcher = async () => (++n === 1
+      ? { ok: true, id: newId() }
+      : { ok: false, status: 409, error: 'une suite est déjà en cours', runId: id });
+    const first = await answer(id, { expect: FP, answers: ANSWERS });
+    assert.equal(first.status, 202);
+    // Avant la fin d'écriture côté test, un second envoi concurrent est jugé par le CLI.
+    writeAnswersFile(id, {});
+    const second = await answer(id, { expect: FP, answers: ANSWERS });
+    assert.equal(second.status, 409);
+    assert.equal(second.json.runId, id);
+    assert.equal(n, 2);
+  });
+
+  it('entrée héritée : 409 no-session', async () => {
+    const reply = await answer('legacy:zzz', { expect: FP, answers: ANSWERS });
+    assert.equal(reply.status, 409);
+    assert.equal(reply.json.code, 'no-session');
+  });
+
+  it('empreinte périmée : 409 questions-changed, pas de lancement', async () => {
+    const id = await writeRun();
+    calls.length = 0;
+    const reply = await answer(id, { expect: 'e'.repeat(64), answers: ANSWERS });
+    assert.equal(reply.status, 409);
+    assert.equal(reply.json.code, 'questions-changed');
+    assert.equal(calls.length, 0);
+  });
+
+  it('saisie invalide : 400 ; champ de consigne : 400 ; aucun lancement', async () => {
+    const id = await writeRun();
+    calls.length = 0;
+    assert.equal((await answer(id, { expect: FP, answers: { q1: { state: 'answered' } } })).status, 400);
+    assert.equal((await answer(id, { expect: FP, answers: ANSWERS, prompt: 'x' })).status, 400);
+    assert.equal(calls.length, 0);
+  });
+
+  it('run sans session claude : 409 no-session ; sans question : 409 no-question', async () => {
+    const noSession = await writeRun({ sessionId: null });
+    assert.equal((await answer(noSession, { expect: FP, answers: ANSWERS })).json.code, 'no-session');
+    const none = await writeRun({}, null);
+    assert.equal((await answer(none, { expect: FP, answers: {} })).json.code, 'no-question');
+  });
+
+  it('un refus du lanceur est relayé et reponses.json reste sans sentAt', async () => {
+    const id = await writeRun();
+    launcher = async () => ({ ok: false, status: 503, error: 'indisponible' });
+    const reply = await answer(id, { expect: FP, answers: ANSWERS });
+    assert.equal(reply.status, 503);
+    assert.throws(() => readFileSync(answersFile(id), 'utf8'));
+  });
+});
