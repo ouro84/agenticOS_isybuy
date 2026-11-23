@@ -41,13 +41,17 @@ const INVISIBLE_OR_BREAK = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202a-\u202e
 const OPEN_FENCE = /^(`{3,})([^`]*)$/;
 const CLOSE_FENCE = /^(`{3,})[ \t]*$/;
 
-interface Scan {
-  /** Blocs `propositions` ouverts en colonne 0 : indices de ligne d'ouverture et de clôture (-1 si non fermé). */
+export interface Scan {
+  /** Blocs du nom demandé ouverts en colonne 0 : indices de ligne d'ouverture et de clôture (-1 si non fermé). */
   blocks: Array<{ open: number; close: number }>;
   lines: string[];
 }
 
-function scan(report: string): Scan {
+/**
+ * Balayage ligne à ligne des clôtures d'un compte rendu : repère les blocs ```<name> ouverts en colonne 0 (et
+ * seulement eux), en sautant les blocs de code ordinaires. Partagé avec `questions.ts`.
+ */
+export function scanFencedBlocks(report: string, name: string): Scan {
   const lines = report.split('\n');
   const blocks: Scan['blocks'] = [];
   let other = 0; // longueur de la clôture d'un bloc de code ordinaire en cours (0 : aucun)
@@ -69,7 +73,7 @@ function scan(report: string): Scan {
     }
     const m = OPEN_FENCE.exec(line);
     if (!m) continue;
-    if (m[1].length === 3 && m[2].trim() === 'propositions') {
+    if (m[1].length === 3 && m[2].trim() === name) {
       current = { open: i, close: -1 };
       blocks.push(current);
     } else {
@@ -79,11 +83,11 @@ function scan(report: string): Scan {
   return { blocks, lines };
 }
 
-function sanitize(value: string, keepNewlines: boolean): string {
+export function sanitize(value: string, keepNewlines: boolean): string {
   return value.replace(keepNewlines ? INVISIBLE : INVISIBLE_OR_BREAK, '');
 }
 
-function cut(value: string, max: number): string {
+export function cut(value: string, max: number): string {
   if (value.length <= max) return value;
   const code = value.charCodeAt(max - 1);
   return value.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
@@ -146,7 +150,7 @@ function parseItem(raw: unknown, n: number): Proposal {
 export function parseProposals(report: string): ParsedProposals {
   try {
     if (typeof report !== 'string') return { proposals: null, error: 'Compte rendu illisible.' };
-    const { blocks, lines } = scan(report);
+    const { blocks, lines } = scanFencedBlocks(report, 'propositions');
     if (blocks.length === 0) {
       return { proposals: null, error: 'Aucun bloc ```propositions en colonne 0 dans le compte rendu.' };
     }
@@ -248,7 +252,7 @@ export function proposalsFingerprint(items: readonly Proposal[]): string {
 export function stripProposalsBlock(report: string): string {
   try {
     if (typeof report !== 'string') return '';
-    const { blocks, lines } = scan(report);
+    const { blocks, lines } = scanFencedBlocks(report, 'propositions');
     const drop = blocks.filter((b) => b.close >= 0);
     if (drop.length === 0) return report;
     const out: string[] = [];
