@@ -131,11 +131,15 @@ describe('buildContinuation', () => {
     assert.equal(suite.label, 'Agent');
   });
 
-  it('outils : retiré du registre → absent ; ajouté au registre → absent ; extraTools ajoutés', () => {
+  it('outils (ADR-0022) : ceux du registre au départ de la suite ; retiré → absent ; ajouté → présent ; extraTools ajoutés', () => {
     const suite = buildContinuation(parentMeta(), 'x', claudeAction({ allowedTools: ['Grep', 'Write'] }));
-    assert.deepEqual(suite.allowedTools, ['Grep']);
-    const extra = buildContinuation(parentMeta(), 'x', claudeAction({ allowedTools: ['Grep'] }), ['Bash(git *)']);
+    assert.deepEqual(suite.allowedTools, ['Grep', 'Write']);
+    const extra = buildContinuation(parentMeta(), 'x', claudeAction({ allowedTools: ['Grep'] }), ['Bash(git *)', 'Grep']);
     assert.deepEqual(extra.allowedTools, ['Grep', 'Bash(git *)']);
+  });
+  it('outils : un outil ajouté à la main dans le meta.json du parent ne passe jamais', () => {
+    const forged = parentMeta({ action: claudeAction({ allowedTools: ['Read', 'Grep', 'Bash(*)'] }) });
+    assert.deepEqual(buildContinuation(forged, 'x', claudeAction()).allowedTools, ['Read', 'Grep']);
   });
   it('parent ARRETE ou TIMEOUT → note d’interruption en tête', () => {
     for (const status of ['ARRETE', 'TIMEOUT'] as const) {
