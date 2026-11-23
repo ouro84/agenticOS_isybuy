@@ -23,6 +23,7 @@ import {
   canStart, judgeUnreadable, maxRuns, queueMaxWaitMs, queuePollMs, scanRecentRuns, stopPollMs, UNREADABLE_TURNS_AS_OCCUPIED,
 } from './queue.ts';
 import { parseProposals } from './proposals.ts';
+import { extractQuestions } from './questions.ts';
 import { capReportBody, formatDuration } from './report.ts';
 import { maskSecrets } from './secrets.ts';
 import { notifyRunEnd } from './toast.ts';
@@ -362,10 +363,16 @@ async function runWorkerCore(id: string): Promise<void> {
         // A_VALIDER lu : le bloc `propositions` est analysé sur le message final complet, avant plafonnement du CR. Une
         // erreur d'analyse ne change pas le verdict (il appartient à l'agent, ADR-0005). Autre verdict : champs à null.
         const parsed = outcome.status === 'A_VALIDER' ? parseProposals(run.result?.result ?? '') : { proposals: null, error: null };
+        // Questions (#29) : lues pour tout verdict. Aucune question trouvée n'est pas une erreur : `questionsError` ne dit
+        // que « bloc présent mais inexploitable ».
+        const found = extractQuestions(run.result?.result ?? '');
+        const nothing = found.questions === null && /^Aucun(e)? (bloc|question)/.test(found.error ?? '');
         finishOwn(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs, stop), {
           ...outputs(action),
           proposals: parsed.proposals,
           proposalsError: parsed.error,
+          questions: found.questions,
+          questionsError: nothing ? null : found.error,
           costUsd: cost.costUsd,
           reportedCostUsd: reported,
           ...(run.result?.session_id && { sessionId: run.result.session_id }),

@@ -12,6 +12,7 @@ import type { ClaudeLookup } from '../src/runners/claude.ts';
 import { CONTENT_SECURITY_POLICY, createApp } from '../src/server/app.ts';
 import type { IndexReader } from '../src/server/app.ts';
 import { RunIndex } from '../src/server/index.ts';
+import { extractQuestions } from '../src/runs/questions.ts';
 import { runSummary } from '../src/server/view.ts';
 import { MarksStore } from '../src/server/marks.ts';
 import { SearchIndex } from '../src/server/search.ts';
@@ -1161,5 +1162,63 @@ describe('file dans la vue (AC-6, serveur)', () => {
         writeFileSync(runFile(id, 'meta.json'), JSON.stringify(runMeta(id, { status: 'OK', endedAt: new Date().toISOString() }), null, 2));
       }
     }
+  });
+});
+
+describe('questions dans le détail (#29)', () => {
+  const BLOCK = '```questions\n[{"id":"q1","question":"Quel périmètre ?","type":"unique","options":[{"id":"a","libelle":"Tout"},{"id":"b","libelle":"Rien"}]}]\n```';
+  const items = () => extractQuestions(BLOCK).questions!;
+
+  it('questions de meta.json : items, empreinte de 64 hexadécimaux, CR sans le bloc', async () => {
+    const id = '20261120-100000-questions-2001';
+    await addFinalRun(id, { status: 'A_REPONDRE', questions: items(), questionsError: null }, `Avant\n\n${BLOCK}\n\nAprès\n`);
+    const detail = await detailOf(id);
+    assert.equal(detail.questions.origin, 'meta');
+    assert.equal(detail.questions.items.length, 1);
+    assert.equal(detail.questions.error, null);
+    assert.match(detail.questions.fingerprint, /^[0-9a-f]{64}$/);
+    assert.equal(detail.questionsCount, 1);
+    assert.ok(!detail.report.body.includes('```questions'));
+    assert.match(detail.report.body, /Avant/);
+    assert.match(detail.report.body, /Après/);
+  });
+
+  it('run sans clé questions et motif > **Q1.** dans le CR : origine report', async () => {
+    const id = '20261120-100100-questions-2002';
+    await addFinalRun(id, { status: 'A_REPONDRE' }, '> **Q1.** Quel format ?\n> Options : A. CSV ; B. JSON\n> Recommandation : A\n');
+    const detail = await detailOf(id);
+    assert.equal(detail.questions.origin, 'report');
+    assert.equal(detail.questions.items.length, 1);
+    assert.equal(detail.questionsCount, 0, 'le compte ne lit que meta.json');
+  });
+
+  it('meta.questions réécrit en mauvaise forme : items vides, erreur renseignée', async () => {
+    const id = '20261120-100200-questions-2003';
+    await addFinalRun(id, { status: 'A_REPONDRE', questions: [{ n: 7, id: 3 }] });
+    const detail = await detailOf(id);
+    assert.deepEqual(detail.questions.items, []);
+    assert.match(detail.questions.error, /illisibles/);
+    assert.equal(detail.questions.origin, 'meta');
+    assert.equal(detail.questionsCount, 0);
+  });
+
+  it('questionsError du worker : items vides et cette erreur', async () => {
+    const id = '20261120-100300-questions-2004';
+    await addFinalRun(id, { status: 'A_REPONDRE', questions: null, questionsError: 'Le bloc questions est vide.' });
+    const detail = await detailOf(id);
+    assert.deepEqual(detail.questions.items, []);
+    assert.equal(detail.questions.error, 'Le bloc questions est vide.');
+  });
+
+  it('aucune question (clé à null) ou aucun motif : questions null ; entrée héritée : null', async (t) => {
+    const id = '20261120-100400-questions-2005';
+    await addFinalRun(id, { questions: null, questionsError: null });
+    assert.equal((await detailOf(id)).questions, null);
+    const plain = '20261120-100500-questions-2006';
+    await addFinalRun(plain);
+    assert.equal((await detailOf(plain)).questions, null);
+    const { server } = await startLegacyServer(t);
+    const legacy = (await json('/api/runs', server)).items.find((run: { legacy: boolean }) => run.legacy);
+    assert.equal((await detailOf(legacy.id, server)).questions, null);
   });
 });

@@ -5,6 +5,8 @@ import type { LegacyEntry } from '../providers/agentpo-journal.ts';
 import type { Action, ActionParam } from '../registry/schema.ts';
 import { looksQueued } from '../runs/queue.ts';
 import { proposalProblem, proposalsFingerprint, readProposals, stripProposalsBlock } from '../runs/proposals.ts';
+import { extractQuestions, questionsFingerprint, readQuestions, stripQuestionsBlock } from '../runs/questions.ts';
+import type { Question } from '../runs/questions.ts';
 import { isFinal } from '../runs/status.ts';
 import type { RunStatus } from '../runs/status.ts';
 import type { RunAuthorization, RunMarks, RunMeta } from '../runs/store.ts';
@@ -118,6 +120,38 @@ export interface ProposalsView {
   fingerprint: string;
 }
 
+export interface QuestionsView {
+  items: Question[];
+  error: string | null;
+  /** Empreinte des items servis (`questionsFingerprint`) : lie les réponses à ce qui était affiché. */
+  fingerprint: string;
+  /** `meta` : questions rangées par le worker ; `report` : run antérieur à #29, relues dans le CR. */
+  origin: 'meta' | 'report';
+}
+
+/**
+ * Questions d'un run : `meta.questions` relu champ par champ s'il existe (meta.json = donnee modifiable), sinon le CR
+ * (run antérieur à #29). `null` quand il n'y a aucune question et aucune erreur à montrer.
+ */
+export function questionsView(meta: RunMeta, reportBody: string | null): QuestionsView | null {
+  if (Object.hasOwn(meta, 'questions')) {
+    const stored = meta.questions ?? null;
+    const error = meta.questionsError ?? null;
+    if (stored === null) {
+      return error === null ? null : { items: [], error, fingerprint: questionsFingerprint([]), origin: 'meta' };
+    }
+    const items = readQuestions(stored);
+    if (items === null) {
+      return { items: [], error: 'les questions du meta.json de ce run sont illisibles', fingerprint: questionsFingerprint([]), origin: 'meta' };
+    }
+    return { items, error, fingerprint: questionsFingerprint(items), origin: 'meta' };
+  }
+  if (reportBody === null) return null;
+  const found = extractQuestions(reportBody);
+  if (found.questions === null) return null;
+  return { items: found.questions, error: null, fingerprint: questionsFingerprint(found.questions), origin: 'report' };
+}
+
 const toolsOf = (action: unknown): string[] => {
   const tools = (action as { proposableTools?: unknown } | null | undefined)?.proposableTools;
   return Array.isArray(tools) ? tools.filter((tool): tool is string => typeof tool === 'string') : [];
@@ -218,6 +252,8 @@ export interface RunDetail extends RunSummary, ChainView {
   permissionDenials: unknown[] | null;
   /** Propositions du CR (run A_VALIDER) ; null sinon. */
   proposals: ProposalsView | null;
+  /** Questions du CR (bloc, motif ou meta.json) ; null sans question. */
+  questions: QuestionsView | null;
   /** Suite autorisée : ce qu'Arnaud a accordé ; null hors suite autorisée. */
   authorization: RunAuthorization | null;
   /** Suite autorisée : appels réellement faits avec les outils accordés (lus dans le transcript) ; null hors suite autorisée. */
@@ -255,7 +291,7 @@ export function runSummary(entry: IndexedRun): RunSummary {
     hasTranscript: entry.hasTranscript,
     outputsCount: meta.outputs?.length ?? 0,
     proposalsCount: meta.proposals?.length ?? 0,
-    questionsCount: 0,
+    questionsCount: readQuestions(meta.questions)?.length ?? 0,
     decision: entry.decision ?? null,
     ...queueView(entry),
   };
@@ -281,11 +317,12 @@ export function runDetail(
     meta: entry.meta,
     marks: entry.marks,
     // Le bloc brut `propositions` s'affiche en cartes, pas en Markdown ; report.md sur disque reste intact.
-    report: report === null ? null : { ...report, body: stripProposalsBlock(report.body) },
+    report: report === null ? null : { ...report, body: stripQuestionsBlock(stripProposalsBlock(report.body)) },
     reportError: null,
     outputs: (entry.meta.outputs ?? []).map((file, n) => ({ n, name: path.basename(file), path: file })),
     permissionDenials: entry.meta.permissionDenials,
     proposals: extras.proposals,
+    questions: questionsView(entry.meta, report?.body ?? null),
     authorization: entry.meta.authorization ?? null,
     grantedCalls: entry.meta.authorization ? extras.grantedCalls ?? [] : null,
   };

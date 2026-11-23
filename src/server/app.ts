@@ -1011,7 +1011,7 @@ export function createApp(options: AppOptions): Hono {
       const summary = legacySummary(entry, (actionId) => labels.get(actionId), marks.readAt);
       const base = {
         ...summary, ...EMPTY_CHAIN, replays: (index.replaysOf?.(id) ?? []).map(chainRef),
-        legacy: true, marks, meta: null, outputs: [], permissionDenials: null, proposals: null, authorization: null, grantedCalls: null,
+        legacy: true, marks, meta: null, outputs: [], permissionDenials: null, proposals: null, questions: null, authorization: null, grantedCalls: null,
       };
       // Entrée sans rapport (ligne d'échec, ou sans chemin) : le détail reste lisible.
       if (entry.reportPath === null) return c.json({ ...base, report: null, reportError: null });
