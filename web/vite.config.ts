@@ -14,6 +14,19 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, '../dist'),
     emptyOutDir: true,
+    rolldownOptions: {
+      output: {
+        // Bibliothèques stables dans leurs propres morceaux : React et Motion changent rarement, le cache du navigateur
+        // les garde d'un build à l'autre. Le rendu Markdown du CR n'est pas listé : il se charge à la demande
+        // (import dynamique dans RunDetailView) et forme son morceau tout seul.
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'motion', test: /node_modules[\\/](motion|motion-dom|motion-utils|framer-motion)[\\/]/ },
+          ],
+        },
+      },
+    },
   },
   server: {
     host: '127.0.0.1',

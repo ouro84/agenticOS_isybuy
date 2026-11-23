@@ -1,17 +1,10 @@
 // Briques de la boîte CR gardées du tableau des casiers (« La loge ») : le tableau lui-même est remplacé sur l'accueil
 // par l'annonciateur (HomeAnnunciator.tsx) et les groupes d'« À relire » (HomeInbox.tsx). Restent la marque de non-lu
-// (`Lamp`, aussi employée par RunRow dans l'Historique), les ancres des groupes et le défilement doux vers une ancre.
+// (`Lamp`), les ancres des groupes et le défilement doux vers une ancre.
 import { useState } from 'react';
-import type { InboxGroup, RunSummary } from '../api.ts';
+import type { InboxGroup } from '../api.ts';
 
-/** Ordre des groupes de la boîte (R26). */
-export const CASIER_GROUPS: readonly InboxGroup[] = ['a-valider', 'echecs', 'partiels', 'ok'];
-
-export const RUNNING_ANCHOR = 'band-title';
 export const groupAnchor = (group: InboxGroup): string => `group-${group}`;
-
-/** Instant d'arrivée d'un CR dans la boîte : sa fin, à défaut sa création. */
-export const arrivedAt = (run: RunSummary): number => Date.parse(run.endedAt ?? run.createdAt);
 
 /**
  * Marque de non-lu (losange sarcelle de 8 px, `.lamp` de styles.css). `ignite` est lu au montage seulement : une marque

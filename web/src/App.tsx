@@ -43,6 +43,17 @@ function Screen() {
 export function App() {
   // Le contexte audio naît au premier geste dans l'onglet (politique d'autoplay).
   useEffect(() => installSoundUnlock(), []);
+  // Le rendu Markdown du CR est un morceau à part (RunDetailView) : on le précharge dès que le navigateur souffle,
+  // pour qu'il soit en cache avant la première ouverture d'un CR.
+  useEffect(() => {
+    const preload = (): void => void import('./components/Markdown.tsx');
+    if (typeof requestIdleCallback === 'function') {
+      const handle = requestIdleCallback(preload, { timeout: 5000 });
+      return () => cancelIdleCallback(handle);
+    }
+    const timer = setTimeout(preload, 2000);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     // « user » : sous prefers-reduced-motion, Motion retire déplacements et échelles (glisser, tamponner) ; l'opacité reste.
     <MotionConfig reducedMotion="user">
