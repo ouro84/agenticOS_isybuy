@@ -269,7 +269,7 @@ Si le détail du run est déjà ouvert, pas de toast : le tampon du statut se po
 
 Un agent qui veut faire une écriture qu'il n'a pas le droit de faire seul (un commentaire Jira par exemple) ne la tente pas. Il la décrit à la fin de son CR et finit en `A_VALIDER`. Le détail du run affiche alors une carte par proposition : la cible, le nom exact de l'outil, un aperçu du contenu.
 
-Je coche ce que j'accepte, puis « Autoriser et continuer ». AgenticOS relance la session de l'agent avec les seuls outils cochés et lui ordonne d'exécuter les seules propositions retenues. Cette suite joue le rôle du chef : elle part sans la fiche d'agent de l'action, puisqu'une fiche comme celles d'AgentPO interdit justement les écritures externes, et sans sous-agent (ADR-0023). La suite s'ouvre en direct, et son CR liste les appels réellement faits avec les outils accordés. « Tout refuser » clôt la décision sans rien lancer (et s'annule).
+Je coche ce que j'accepte, puis « Autoriser et continuer ». AgenticOS relance la session de l'agent avec les seuls outils cochés et lui ordonne d'exécuter les seules propositions retenues. Cette suite joue le rôle du chef : elle part sans la fiche d'agent de l'action, puisqu'une fiche comme celles d'AgentPO interdit justement les écritures externes, et sans sous-agent (ADR-0023). Comme une reprise garderait la fiche de la session, la suite prend à sa place l'agent intégré `general-purpose` de Claude Code (ADR-0024). La suite s'ouvre en direct, et son CR liste les appels réellement faits avec les outils accordés. « Tout refuser » clôt la décision sans rien lancer (et s'annule).
 
 Avant de cliquer :
 
