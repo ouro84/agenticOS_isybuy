@@ -258,7 +258,8 @@ Quand un run finit :
 
 - un toast apparaît en bas à droite (sur l'accueil d'un écran large, à partir de 1680 px, il se loge dans la barre haute), avec iZy dans l'état de l'événement, le statut, la cause ou la durée, un bouton (« Ouvrir le CR », ou « Décider » pour un CR à valider) et une croix. Il reste de 4 à 12 secondes selon le statut (OK 6 s, ARRETE 4 s, panne 12 s), en pause au survol et au focus ; trois toasts au plus, le plus récent en haut. `Alt+O` ouvre le dernier, `Échap` ferme celui qui a le focus. Un lecteur d'écran les annonce poliment, sans couper une lecture en cours, même pour une panne ;
 - si le son est activé, une sonnette discrète retentit, un seul onglet sonne même si plusieurs sont ouverts ;
-- le titre de l'onglet porte le nombre de CR à relire.
+- le titre de l'onglet porte le nombre de CR à relire ;
+- si l'onglet était caché, aucun toast ne s'affiche : une lampe sarcelle s'allume sur l'angle de l'icône de l'onglet (le logo AgenticOS, plaque sarcelle et « A »), et s'éteint quand je reviens.
 
 Si le détail du run est déjà ouvert, pas de toast : le tampon du statut se pose sur le bandeau de fin. Si l'onglet était caché, un seul toast de synthèse attend au retour. Le son ne joue qu'après un premier clic dans la page (règle des navigateurs), et le menu d'iZy le dit.
 
