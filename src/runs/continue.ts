@@ -268,6 +268,11 @@ export function buildContinuation(
     parentId?: string;
     /** Lien d'un run relu de son meta.json (tests) ; lecture de `runs/<id>/meta.json` par défaut. */
     readLink?: (id: string) => RunLinkInfo | null;
+    /**
+     * Suite autorisée (ADR-0023) : elle joue le rôle du chef, part sans la fiche d'agent du registre et porte `chief`.
+     * Posé par « Autoriser et continuer » seulement.
+     */
+    chief?: boolean;
   } = {},
 ): ClaudeSnapshot {
   const base = parent.action as ClaudeAction;
@@ -282,8 +287,8 @@ export function buildContinuation(
   const note = interruptionNote(parent.status);
   const {
     promptFile: _unused, skill: _skill, skillFile: _skillFile, skillArgs: _skillArgs, addDirs: _addDirs, model: _model, timeoutMs: _timeoutMs,
-    prepare: _prepare, mcp: _mcp, settingSources: _settingSources, agent: _agent, ...rest
-  } = base;
+    prepare: _prepare, mcp: _mcp, settingSources: _settingSources, agent: _agent, chief: _chief, ...rest
+  } = base as ClaudeSnapshot;
   const skillMode = isSkillMode(base) && isSkillMode(registryAction);
   const addDirs = continuationAddDirs(parent, registryAction, io.isDirectory, io.warn ?? (() => {}));
   // Préparation (ADR-0019) : jamais rejouée ; le dossier préparé du parent (ou de la racine de la chaîne) reste lisible.
@@ -307,8 +312,8 @@ export function buildContinuation(
     // Isolement pris au registre, jamais au meta.json du parent (ADR-0019).
     ...(registryAction.mcp !== undefined && { mcp: registryAction.mcp }),
     ...(registryAction.settingSources !== undefined && { settingSources: [...registryAction.settingSources] }),
-    // Fiche d'agent prise au registre (ADR-0021), comme l'isolement.
-    ...(registryAction.agent !== undefined && { agent: registryAction.agent }),
+    // Fiche d'agent prise au registre (ADR-0021), comme l'isolement ; aucune pour une suite autorisée (ADR-0023).
+    ...(io.chief === true ? { chief: true as const } : registryAction.agent !== undefined && { agent: registryAction.agent }),
     ...(skillMode && registryAction.skill !== undefined && { skill: registryAction.skill }),
     ...(skillMode && registryAction.skill === undefined && { skillFile: registryAction.skillFile }),
     ...(addDirs.length > 0 && { addDirs }),

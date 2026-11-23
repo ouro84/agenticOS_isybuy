@@ -176,7 +176,11 @@ export function isSkillMode(action: Pick<ClaudeAction, 'skill' | 'skillFile'>): 
  * Instantané d'une suite (ADR-0012) : `resume` = session reprise par `--resume <sid> --fork-session`. Il n'existe que
  * dans l'instantané d'un run, jamais dans un manifeste (le chargeur ignore une clé `resume:`).
  */
-export type ClaudeSnapshot = ClaudeAction & { resume?: string };
+/**
+ * `chief` (ADR-0023) : suite issue de « Autoriser et continuer », lancée sans fiche d'agent ; posé par le CLI, jamais
+ * repris d'un meta.json. Le runner y interdit alors Agent et Task, sauf déclarés.
+ */
+export type ClaudeSnapshot = ClaudeAction & { resume?: string; chief?: true };
 
 /** Identifiant de session claude accepté : UUID ou forme proche ; rien qui puisse passer pour une option. */
 export const SESSION_ID_PATTERN = /^[0-9a-f-]{8,64}$/;

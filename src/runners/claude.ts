@@ -185,6 +185,9 @@ export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string): s
   if (agent !== undefined) {
     if (typeof agent !== 'string' || !AGENT_PATTERN.test(agent)) throw new LaunchError(`agent invalide : ${JSON.stringify(String(agent).slice(0, 80))}`);
     args.push('--agent', agent);
+  }
+  // Suite autorisée (ADR-0023) : sans fiche, mais un sous-agent garderait tous les outils de la session.
+  if (agent !== undefined || action.chief === true) {
     const declared = Array.isArray(action.allowedTools) ? action.allowedTools : [];
     if (!SUBAGENT_TOOLS.some((tool) => declared.includes(tool))) args.push('--disallowedTools', ...SUBAGENT_TOOLS);
   }

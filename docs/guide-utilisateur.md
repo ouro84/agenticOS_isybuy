@@ -267,7 +267,7 @@ Si le détail du run est déjà ouvert, pas de toast : le tampon du statut se po
 
 Un agent qui veut faire une écriture qu'il n'a pas le droit de faire seul (un commentaire Jira par exemple) ne la tente pas. Il la décrit à la fin de son CR et finit en `A_VALIDER`. Le détail du run affiche alors une carte par proposition : la cible, le nom exact de l'outil, un aperçu du contenu.
 
-Je coche ce que j'accepte, puis « Autoriser et continuer ». AgenticOS relance la session de l'agent avec les seuls outils cochés et lui ordonne d'exécuter les seules propositions retenues. La suite s'ouvre en direct, et son CR liste les appels réellement faits avec les outils accordés. « Tout refuser » clôt la décision sans rien lancer (et s'annule).
+Je coche ce que j'accepte, puis « Autoriser et continuer ». AgenticOS relance la session de l'agent avec les seuls outils cochés et lui ordonne d'exécuter les seules propositions retenues. Cette suite joue le rôle du chef : elle part sans la fiche d'agent de l'action, puisqu'une fiche comme celles d'AgentPO interdit justement les écritures externes, et sans sous-agent (ADR-0023). La suite s'ouvre en direct, et son CR liste les appels réellement faits avec les outils accordés. « Tout refuser » clôt la décision sans rien lancer (et s'annule).
 
 Avant de cliquer :
 
@@ -277,7 +277,7 @@ Avant de cliquer :
 - une décision par run. Après une suite finie en ECHEC, TIMEOUT ou ARRETE, les cases reviennent, avec l'avertissement qu'elle a pu écrire en partie ;
 - si les propositions ont changé entre l'affichage et le clic (fichier resynchronisé), l'accord est refusé : il faut relire.
 
-Aujourd'hui aucune action ne déclare d'outil proposable, donc aucun agent ne finit en `A_VALIDER`. Pour l'ouvrir sur Jira, il reste deux gestes côté AgentPO : déclarer les outils dans `proposable_tools`, et les retirer de la liste `ask` de son `.claude/settings.json` (Claude Code fait passer `ask` avant tout accord, donc un outil en `ask` reste refusé en `claude -p`).
+Depuis le 23 novembre 2026, `product-spec` d'AgentPO déclare `createJiraIssue` comme proposable : la création des tickets d'une spec validée passe par cet écran. Pour ouvrir un autre outil, il faut deux gestes côté fournisseur : le déclarer dans `proposable_tools`, et le retirer de la liste `ask` de son `.claude/settings.json` (Claude Code fait passer `ask` avant tout accord, donc un outil en `ask` reste refusé en `claude -p`).
 
 ## Rejouer et Continuer
 
@@ -437,7 +437,7 @@ Actions déclarées aujourd'hui :
 
 ## Ce qu'un run a le droit de faire
 
-Un run hérite du `.claude/settings.json` de son dossier de travail. Son action y ajoute ses `allowedTools` et ses `add_dirs` (ADR-0006, ADR-0014). Sans `mcp: claudeai`, il n'a aucun serveur MCP (ADR-0020). Sous une fiche d'agent, il n'a que les outils de la fiche, et `allowedTools` ne peut pas en ajouter (ADR-0021). Tout ce qu'une action peut faire en plus se lit donc dans son manifeste et dans sa fiche. AgenticOS ne passe aucune option de permission : `bypassPermissions` et `--dangerously-skip-permissions` n'existent pas dans le code.
+Un run hérite du `.claude/settings.json` de son dossier de travail. Son action y ajoute ses `allowedTools` et ses `add_dirs` (ADR-0006, ADR-0014). Sans `mcp: claudeai`, il n'a aucun serveur MCP (ADR-0020). Sous une fiche d'agent, il n'a que les outils de la fiche, et `allowedTools` ne peut pas en ajouter (ADR-0021). Une suite autorisée part sans fiche (ADR-0023). Tout ce qu'une action peut faire en plus se lit donc dans son manifeste et dans sa fiche. AgenticOS ne passe aucune option de permission : `bypassPermissions` et `--dangerously-skip-permissions` n'existent pas dans le code.
 
 Règles de Claude Code à connaître pour écrire un manifeste (vérifiées dans sa documentation et sur des runs réels) :
 

@@ -271,6 +271,27 @@ describe('buildContinuation : modèle et délai pris au registre (amende ADR-001
   });
 });
 
+describe('buildContinuation : suite autorisée sans fiche d’agent (ADR-0023)', () => {
+  const parent = (action: Partial<ClaudeAction>) => ({
+    status: 'A_VALIDER' as const, sessionId: SID, action: registryAction(action) as unknown as ClaudeSnapshot,
+  });
+  it('chief : pas d’agent, marquée chief, outils déclarés plus cochés', () => {
+    const declared = registryAction({ agent: 'product-agent-refinement' });
+    const suite = buildContinuation(parent({ agent: 'product-agent-refinement' }), 'x', declared, ['mcp__x__createJiraIssue'], { chief: true });
+    assert.equal(Object.hasOwn(suite, 'agent'), false);
+    assert.equal(suite.chief, true);
+    assert.ok(suite.allowedTools.includes('mcp__x__createJiraIssue'));
+  });
+  it('suite simple : la fiche du registre reste, jamais chief, même si le meta.json du parent le dit', () => {
+    const declared = registryAction({ agent: 'product-agent-refinement' });
+    const forged = parent({ agent: 'product-agent-refinement' });
+    (forged.action as ClaudeSnapshot).chief = true;
+    const suite = buildContinuation(forged, 'x', declared);
+    assert.equal(suite.agent, 'product-agent-refinement');
+    assert.equal(Object.hasOwn(suite, 'chief'), false);
+  });
+});
+
 describe('sweepAuthorizedSuites et suiteBlock', () => {
   let dir: string;
   before(() => {
@@ -503,7 +524,9 @@ describe('agenticos continue --allow (CLI)', () => {
     assert.deepEqual({ ...suite.authorization, at: 'x' }, { allowed: [1], refused: [2], tools: [T1], at: 'x' });
     assert.deepEqual((suite.action as ClaudeSnapshot).proposableTools, []);
     assert.deepEqual(suite.action.allowedTools, ['Read', 'Grep', T1]);
-    assert.deepEqual(args(), ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'test-model', '--strict-mcp-config', '--resume', SID, '--fork-session', '--allowedTools', 'Read', 'Grep', T1]);
+    // Suite autorisée (ADR-0023) : sans fiche, sous-agents interdits.
+    assert.equal((suite.action as ClaudeSnapshot).chief, true);
+    assert.deepEqual(args(), ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'test-model', '--strict-mcp-config', '--disallowedTools', 'Agent', 'Task', '--resume', SID, '--fork-session', '--allowedTools', 'Read', 'Grep', T1]);
     const fence = /\n<<<([0-9a-f]{16})\n/.exec(stdin())?.[1];
     assert.ok(fence, 'délimiteur de citation tiré au hasard');
     const expected = [
