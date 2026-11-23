@@ -19,7 +19,7 @@ Milestone: V1 (v1.0.0)
 Phase: 6 of 6 (M5 — Basculer) — en cours depuis le 17 novembre (issue #22) ; phase 5 (M4 — Donner envie) fusionnée dans `main` le 17 novembre (pull request #19, ADR-0016 « Acceptée ») ; issue #20 (recherche de `claude`, contrôle dans `/api/health`) livrée le même jour (`8a79122`) ; phase 4 (M3) livrée le 17 novembre (commits 5a36e2d, a7029f1, voir 04-SUMMARY)
 Plan: 03-05 livré le 17 novembre hors cérémonie PAUL (commit 44ef7b3, voir 03-05-SUMMARY) ; M3 : `.paul/phases/04-decider/04-plan-m3.md` et `04-SUMMARY.md` ; M4 : `.paul/phases/05-donner-envie/05-plan-m4.md`
 Status: session autonome du 17 novembre (carte blanche d'Arnaud, sans PLAN/AUDIT formels ; revue indépendante par sous-agent avant chaque commit)
-Last activity: 2026-11-17 — M2, M3 et M4 sur `main` et en production (970 tests) ; M5 : trois plans sur quatre livrés et en production (issue #22), reste la bascule ; état à jour dans `docs/sessions/2026-11-17-etat-des-lieux.md`
+Last activity: 2026-11-23 — refonte de l'IHM « Le QG d'iZy » en production (issue #24 fermée, 1 087 tests), puis décisions de portage, barre haute, favicon et bundle allégé ; état à jour dans `docs/sessions/2026-11-23-etat-des-lieux.md`
 
 Progress:
 - Milestone: [████████░░] 83% (5 phases sur 6)
