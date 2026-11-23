@@ -32,6 +32,8 @@ import { AGENTICOS_ROOT, isForeignHost, isRunIdShape, markOrphan, requestStop, r
 import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
 import { loadAnswers, markSent, saveDraft } from './answers.ts';
+import { resolveOpenable } from './open.ts';
+import type { FileOpener } from './open.ts';
 import { createGuard } from './guard.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
 import type { LivePersona } from './persona.ts';
@@ -267,6 +269,8 @@ export interface AppOptions {
   registryFile?: string;
   /** Lanceur du CLI (`launchByCli` en production), injectable pour les tests. */
   launch?: Launcher;
+  /** Ouvreur du fichier source d'une question (`openWithDefaultApp` en production) ; sans lui, la route répond 503. */
+  openFile?: FileOpener;
   /** Recherche de claude pour /api/health : injectable pour les tests ; `ttlMs` : durée du cache (5 s par défaut). */
   claude?: { find?: () => ClaudeLookup; ttlMs?: number; now?: () => number };
   /** Persona d'iZy (ADR-0008), relue à la demande ; sans elle, GET /api/persona répond 404. */
@@ -1242,6 +1246,40 @@ export function createApp(options: AppOptions): Hono {
       'Content-Type': contentTypeOf(file),
       'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(path.basename(file))}`,
     });
+  });
+
+  /**
+   * Ouvrir le fichier source d'une question (#29) : POST sans corps. Le `source` du CR est une donnée non fiable ; il est
+   * résolu contre le `cwd` et les `addDirs` littéraux de l'action du **registre** (jamais ceux du meta.json), liens
+   * résolus, et seuls les documents de la liste blanche s'ouvrent. 202 ouvert ; 403 { reason } hors dossiers ou extension
+   * refusée ; 404 absent, question inconnue ou sans source, run ou action introuvables. La garde Host/Origin/X-AgenticOS
+   * couvre toute écriture : une page tierce ne peut pas déclencher l'ouverture.
+   */
+  app.post('/api/runs/:id/questions/:qid/open', (c) => {
+    const id = c.req.param('id') ?? '';
+    const qid = c.req.param('qid') ?? '';
+    const notFound = (error = 'fichier introuvable') => c.json({ error }, 404);
+    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return notFound('run introuvable');
+    const entry = index.get(id);
+    if (!entry) return notFound('run introuvable');
+    if (!options.openFile) return c.json({ error: 'ouverture indisponible sur ce serveur' }, 503);
+    const action = registryActionOf(viewOf(c), entry.meta);
+    if (!action || typeof action.cwd !== 'string' || action.cwd === '') return notFound();
+    const question = questionsOf(entry, entry.meta)?.items.find((item) => item.id === qid);
+    if (!question || question.source === null || question.source === '') return notFound();
+    const addDirs = 'addDirs' in action ? (action.addDirs ?? []) : [];
+    // Entrées `{{param}}` ignorées : leur valeur ne se lit que dans un meta.json modifiable (comme continuationAddDirs).
+    const literal = addDirs.filter((dir) => path.isAbsolute(dir) && !dir.includes('{{') && !dir.includes('}}'));
+    const resolved = resolveOpenable(question.source, [action.cwd, ...literal]);
+    if (!resolved.ok) {
+      return resolved.reason === 'outside' || resolved.reason === 'extension' ? c.json({ error: 'ouverture refusée', reason: resolved.reason }, 403) : notFound();
+    }
+    try {
+      options.openFile(resolved.file);
+    } catch {
+      return c.json({ error: 'ouverture impossible' }, 500);
+    }
+    return c.json({ opened: true }, 202);
   });
 
   /** Reprise sans flux (AC-4) : étapes projetées depuis l'offset `from`, environ 2 Mo lus et 2 000 étapes au plus par réponse. */
