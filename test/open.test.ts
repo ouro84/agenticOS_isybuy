@@ -86,6 +86,36 @@ describe('resolveOpenable', () => {
     assert.equal(resolveOpenable(file, [path.join(root, 'nulle-part'), cwd, outside]).ok, true);
   });
 
+  it('UNC, appareil, pipe : outside sans aucun appel au système de fichiers', () => {
+    const calls: string[] = [];
+    const spy = {
+      realpath: (file: string) => {
+        calls.push(file);
+        throw new Error('fs touché');
+      },
+      isFile: (file: string) => {
+        calls.push(file);
+        throw new Error('fs touché');
+      },
+    };
+    for (const source of [
+      '\\\\hote.invalide\\partage\\x.md', '//hote.invalide/partage/x.md', '\\\\?\\C:\\Windows\\x.md', '\\\\.\\pipe\\x',
+      '\\\\?\\UNC\\hote.invalide\\p\\x.md', path.join(outside, 'autre.md'),
+    ]) {
+      assert.deepEqual(resolveOpenable(source, [cwd], spy), { ok: false, reason: 'outside' }, source);
+    }
+    assert.deepEqual(calls, []);
+  });
+
+  it('flux de données alterné (x.exe:s.md) : refusé', () => {
+    const calls: string[] = [];
+    const spy = { realpath: (file: string) => (calls.push(file), file), isFile: () => true };
+    assert.deepEqual(resolveOpenable(path.join(cwd, 'x.exe:s.md'), [cwd], spy), { ok: false, reason: 'extension' });
+    assert.deepEqual(resolveOpenable('livrable.md:flux', [cwd], spy), { ok: false, reason: 'extension' });
+    assert.deepEqual(calls, []);
+    assert.deepEqual(resolveOpenable(path.join(cwd, 'x.exe:s.md'), [cwd]), { ok: false, reason: 'extension' });
+  });
+
   it('source vide ou trop longue : missing', () => {
     assert.deepEqual(resolveOpenable('', [cwd]), { ok: false, reason: 'missing' });
     assert.deepEqual(resolveOpenable('#seul', [cwd]), { ok: false, reason: 'missing' });

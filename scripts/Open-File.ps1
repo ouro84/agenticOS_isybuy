@@ -28,6 +28,10 @@ if ($path -notmatch '\A[A-Za-z]:\\[^\x00-\x1f<>"|?*]+\z') {
     [Console]::Error.WriteLine('chemin refuse : absolu local attendu')
     exit 2
 }
+if ($path.IndexOf(':', 2) -ne -1) {
+    [Console]::Error.WriteLine('chemin refuse : flux de donnees alterne')
+    exit 2
+}
 if ($path -notmatch '(?i)\.(md|txt|json|yaml|yml|csv|html|pdf)\z') {
     [Console]::Error.WriteLine('extension refusee')
     exit 2
