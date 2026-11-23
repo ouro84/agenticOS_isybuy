@@ -286,3 +286,14 @@ describe('extractQuestions (absent)', () => {
     assert.equal(r.absent, undefined);
   });
 });
+
+describe('ids réservés', () => {
+  for (const id of ['__proto__', 'constructor', 'prototype']) {
+    it(`un bloc dont l'id est ${id} porte une issue, relue à l'identique`, () => {
+      const r = parseQuestionsBlock(report(block([q({ id })])));
+      assert.match(r.questions![0].issue!, /réservé/);
+      const forged = r.questions!.map((item) => ({ ...item, issue: null }));
+      assert.equal(readQuestions(forged), null);
+    });
+  }
+});

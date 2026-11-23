@@ -10,6 +10,8 @@ import { cut, isRecord, own, sanitize, scanFencedBlocks, stripFencedBlocks } fro
 export const MAX_QUESTIONS = 20;
 export const MAX_QUESTIONS_BLOCK_BYTES = 64 * 1024;
 export const QUESTION_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
+/** Ids refusés pour une question : clés qui touchent le prototype d'un objet. */
+export const RESERVED_QUESTION_IDS: readonly string[] = ['__proto__', 'constructor', 'prototype'];
 
 const MAX_TEXT = 1000;
 const MAX_LABEL = 300;
@@ -80,6 +82,7 @@ function parseItem(raw: unknown, n: number, origin: 'block' | 'markdown'): Quest
   const rawId = own(raw, 'id');
   if (typeof rawId !== 'string') issues.push('id : chaîne attendue');
   else if (!QUESTION_ID_PATTERN.test(rawId)) issues.push('id : lettres, chiffres, - ou _, 40 caractères au plus');
+  else if (RESERVED_QUESTION_IDS.includes(rawId)) issues.push('id : nom réservé');
   else item.id = rawId;
 
   const rawText = own(raw, 'question');

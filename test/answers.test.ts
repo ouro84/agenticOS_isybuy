@@ -20,6 +20,7 @@ const q = (n: number, overrides: Partial<Question> = {}): Question => ({
 const Q1 = q(1);
 const Q2 = q(2, { type: 'multiple' });
 const Q3 = q(3, { type: 'libre', options: [], recommended: [] });
+const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value)); // les maps de réponses n'ont pas de prototype
 const FP = 'a'.repeat(64);
 const FENCE = '0123456789abcdef';
 
@@ -130,7 +131,7 @@ describe('readAnswersFile', () => {
     schemaVersion: 1, fingerprint: FP, updatedAt: '2026-11-23T10:00:00.000Z', sentAt: null, childRunId: null, note: '',
     answers: { q1: { state: 'reco' } },
   };
-  it('relit un fichier valide', () => assert.deepEqual(readAnswersFile(valid), valid));
+  it('relit un fichier valide', () => assert.deepEqual(plain(readAnswersFile(valid)), valid));
   it('refuse un schemaVersion inconnu', () => assert.equal(readAnswersFile({ ...valid, schemaVersion: 2 }), null));
   it('refuse une empreinte, une date, un childRunId, une note, une réponse invalides', () => {
     assert.equal(readAnswersFile({ ...valid, fingerprint: 'zz' }), null);
@@ -144,7 +145,7 @@ describe('readAnswersFile', () => {
   });
   it('accepte envoyé', () => {
     const sent = { ...valid, sentAt: '2026-11-23T11:00:00.000Z', childRunId: '20261123-110000-x-ab' };
-    assert.deepEqual(readAnswersFile(sent), sent);
+    assert.deepEqual(plain(readAnswersFile(sent)), sent);
   });
 });
 
@@ -168,14 +169,14 @@ describe('brouillon reponses.json', () => {
     assert.equal(saved.sentAt, null);
     assert.equal(saved.childRunId, null);
     assert.equal(saved.updatedAt, now.toISOString());
-    assert.deepEqual(loadAnswers('run1'), saved);
+    assert.deepEqual(plain(loadAnswers('run1')), plain(saved));
   });
   it('markSent pose sentAt et childRunId', () => {
     const saved = saveDraft('run1', FP, { q1: { state: 'reco' } }, '');
     const sent = markSent('run1', saved, 'child-1', new Date('2026-11-23T12:00:00Z'));
     assert.equal(sent.sentAt, '2026-11-23T12:00:00.000Z');
     assert.equal(sent.childRunId, 'child-1');
-    assert.deepEqual(loadAnswers('run1'), sent);
+    assert.deepEqual(plain(loadAnswers('run1')), plain(sent));
   });
   it('loadAnswers : absent, illisible ou invalide donne null', () => {
     assert.equal(loadAnswers('run1'), null);
@@ -189,5 +190,22 @@ describe('brouillon reponses.json', () => {
     assert.throws(() => saveDraft('../evil', FP, {}, ''));
     assert.throws(() => loadAnswers('..'));
     assert.equal(existsSync(path.join(dir, '..', 'evil')), false);
+  });
+});
+
+describe('clé __proto__', () => {
+  it('validateAnswers : refuse une clé __proto__ propre, sans polluer le prototype', () => {
+    const parsed = JSON.parse('{"__proto__":{"state":"reco"}}');
+    const r = validateAnswers([Q1], parsed);
+    assert.equal(r.ok, false);
+    const ok = validateAnswers([Q1], { q1: { state: 'reco' } });
+    assert.ok(ok.ok);
+    assert.equal(Object.getPrototypeOf(ok.ok && ok.answers), null);
+    assert.equal(({} as Record<string, unknown>).state, undefined);
+  });
+  it('readAnswersFile : refuse une clé __proto__ dans answers', () => {
+    const file = JSON.parse(`{"schemaVersion":1,"fingerprint":"${FP}","updatedAt":"2026-11-23T10:00:00.000Z","sentAt":null,"childRunId":null,"note":"","answers":{"__proto__":{"state":"reco"}}}`);
+    assert.equal(readAnswersFile(file), null);
+    assert.equal(({} as Record<string, unknown>).state, undefined);
   });
 });

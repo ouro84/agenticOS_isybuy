@@ -6,7 +6,7 @@
 
 import { pickFence } from './authorize.ts';
 import { isRecord, own } from './proposals.ts';
-import { MAX_QUESTIONS, QUESTION_ID_PATTERN } from './questions.ts';
+import { MAX_QUESTIONS, QUESTION_ID_PATTERN, RESERVED_QUESTION_IDS } from './questions.ts';
 import type { Question } from './questions.ts';
 import { isRunIdShape } from './store.ts';
 
@@ -94,7 +94,7 @@ export function validateAnswers(
     if (question === undefined) return fail(`réponse à une question inconnue (${JSON.stringify(key.slice(0, 40))})`);
     if (question.issue !== null) return fail(`la question ${question.n} est invalide : elle ne se répond pas`);
   }
-  const result: Record<string, Answer> = {};
+  const result: Record<string, Answer> = Object.create(null);
   for (const question of questions) {
     if (question.issue !== null) continue;
     const raw = own(answers, question.id);
@@ -146,9 +146,9 @@ export function readAnswersFile(raw: unknown): AnswersFile | null {
   if (!isRecord(rawAnswers)) return null;
   const keys = Object.keys(rawAnswers);
   if (keys.length > MAX_QUESTIONS) return null;
-  const answers: Record<string, Answer> = {};
+  const answers: Record<string, Answer> = Object.create(null);
   for (const key of keys) {
-    if (!QUESTION_ID_PATTERN.test(key)) return null;
+    if (!QUESTION_ID_PATTERN.test(key) || RESERVED_QUESTION_IDS.includes(key)) return null;
     const shaped = shapeAnswer(own(rawAnswers, key), key);
     if (typeof shaped === 'string') return null;
     answers[key] = shaped;
