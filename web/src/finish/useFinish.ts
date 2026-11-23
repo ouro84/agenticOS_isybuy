@@ -271,9 +271,12 @@ export function reduceFinish(state: FinishState, signal: Signal, ctx: FinishCont
 export const titleFor = (total: number | null | undefined): string =>
   total !== null && total !== undefined && total > 0 ? `(${total}) AgenticOS` : 'AgenticOS';
 
-/** iZy (mine neutre, comme `index.html`) avec une lampe laiton allumée en haut à droite, cerclée de laque. */
+/**
+ * Logo de la barre haute (comme `index.html`) avec une lampe allumée sur l'angle haut droit : sarcelle vive
+ * (accent sombre #53e0db), cerclée d'encre (#0f1726) pour se détacher de la plaque. Le non-lu est sarcelle (DESIGN.md).
+ */
 export const FAVICON_LAMP_HREF =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4 2 56 56'%3E%3Crect x='10' y='14' width='44' height='42' rx='20' fill='%23dca744'/%3E%3Crect x='16' y='24' width='32' height='17' rx='8.5' fill='%23082c2e'/%3E%3Crect x='22.5' y='27.5' width='5' height='10' rx='2.5' fill='%23eaf5f5'/%3E%3Crect x='36.5' y='27.5' width='5' height='10' rx='2.5' fill='%23eaf5f5'/%3E%3Ccircle cx='48' cy='13' r='10' fill='%23ffd45e' stroke='%23082c2e' stroke-width='3.5'/%3E%3C/svg%3E";
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 2h20l1 1v20l-7 7H3l-1-1V9z' fill='%23006b6c'/%3E%3Cpath d='M10 22l6-13 6 13M12.6 17h6.8' fill='none' stroke='%23f8fdfd' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='24.5' cy='7.5' r='7.5' fill='%2353e0db' stroke='%230f1726' stroke-width='2.5'/%3E%3C/svg%3E";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Hook
