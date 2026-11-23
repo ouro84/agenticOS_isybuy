@@ -43,7 +43,8 @@
   height: var(--izy-size);
 }
 
-@media (max-width: 820px) {
+/* ≤ 1280 px : le nom de l'humeur (« iZy · calme ») se tait, le robot la montre ; le libellé accessible la garde */
+@media (max-width: 1280px) {
   .izy .izy__name {
     display: none;
   }
