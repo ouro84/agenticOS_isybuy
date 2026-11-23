@@ -1,6 +1,6 @@
 // Statuts d'un run (ADR-0005) et codes de sortie de `agenticos run` (ADR-0009).
 
-export const VERDICTS = ['OK', 'PARTIEL', 'PANNE', 'A_VALIDER', 'INCONNU'] as const;
+export const VERDICTS = ['OK', 'PARTIEL', 'PANNE', 'A_VALIDER', 'A_REPONDRE', 'INCONNU'] as const;
 export const TECHNICAL_STATES = ['EN_COURS', 'ECHEC', 'TIMEOUT', 'ARRETE'] as const;
 export type Verdict = (typeof VERDICTS)[number];
 export type RunStatus = Verdict | (typeof TECHNICAL_STATES)[number];
@@ -22,7 +22,7 @@ export function exitCodeFor(status: RunStatus): number {
   return 3;
 }
 
-const STATUS_LINE = /^\W*STATUT\s*:\s*(OK|PARTIEL|PANNE|A_VALIDER)\b\s*(?:[—–-]+\s*(.*?))?[\s*_]*$/;
+const STATUS_LINE = /^\W*STATUT\s*:\s*(OK|PARTIEL|PANNE|A_VALIDER|A_REPONDRE)\b\s*(?:[—–-]+\s*(.*?))?[\s*_]*$/;
 
 /**
  * Cherche la ligne `STATUT: <verdict> — <cause>` dans les premières lignes non vides :

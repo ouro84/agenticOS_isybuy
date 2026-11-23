@@ -20,7 +20,7 @@ import { AGENTICOS_ROOT, appendTranscript, readMeta, runPath } from './store.ts'
  * Statuts qui déclenchent un toast : tous les finaux sauf `OK` et `ARRETE` (un arrêt est demandé par Arnaud lui-même,
  * il n'a rien à apprendre d'une notification). Le script revalide la même liste.
  */
-export const TOAST_STATUSES: readonly RunStatus[] = ['PARTIEL', 'PANNE', 'A_VALIDER', 'INCONNU', 'ECHEC', 'TIMEOUT'];
+export const TOAST_STATUSES: readonly RunStatus[] = ['PARTIEL', 'PANNE', 'A_VALIDER', 'A_REPONDRE', 'INCONNU', 'ECHEC', 'TIMEOUT'];
 
 /** Forme d'un id de run créé par `newRunId` : AAAAMMJJ-HHmmss-<action>-<4 hex>. Reprise telle quelle par le script. */
 export const TOAST_RUN_ID = /^\d{8}-\d{6}-[a-z0-9-]{1,100}-[0-9a-f]{4}$/;

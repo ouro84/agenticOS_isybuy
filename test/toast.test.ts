@@ -46,6 +46,10 @@ describe('disabledReason', () => {
   });
 });
 
+describe('statuts de toast', () => {
+  it('A_REPONDRE donne un toast', () => assert.ok(TOAST_STATUSES.includes('A_REPONDRE')));
+});
+
 describe('planToast', () => {
   it('OK et ARRETE ne produisent pas de toast ; chaque autre statut final en produit un', () => {
     assert.ok('skip' in planToast({ ...input, status: 'ARRETE' }, { env: forced, platform: 'win32' }));

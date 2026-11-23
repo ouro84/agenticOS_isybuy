@@ -1,6 +1,6 @@
 # ADR-0005 — Contrat de compte rendu et statuts
 
-Statut : Acceptée · 8 octobre 2026
+Statut : Acceptée · 8 octobre 2026 · Complétée par 0025
 
 ## Contexte
 

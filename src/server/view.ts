@@ -35,6 +35,8 @@ export interface RunSummary {
   childrenCount?: number;
   /** Propositions d'un CR A_VALIDER (ADR-0015) : 0 sans proposition, pour tout autre run et pour une entrée héritée. */
   proposalsCount?: number;
+  /** Questions du CR (ADR-0025) : 0 tant que l'analyse n'est pas branchée et pour tout run sans question. */
+  questionsCount?: number;
   /** « Décidé » : refus du run ou suite autorisée ; null sinon (dérivé par l'index). */
   decision?: RunDecision | null;
   readAt: string | null;
@@ -253,6 +255,7 @@ export function runSummary(entry: IndexedRun): RunSummary {
     hasTranscript: entry.hasTranscript,
     outputsCount: meta.outputs?.length ?? 0,
     proposalsCount: meta.proposals?.length ?? 0,
+    questionsCount: 0,
     decision: entry.decision ?? null,
     ...queueView(entry),
   };
@@ -317,6 +320,7 @@ export function legacySummary(entry: LegacyEntry, labelOf: (actionId: string) =>
     hasTranscript: false,
     outputsCount: 0,
     proposalsCount: 0,
+    questionsCount: 0,
     decision: null,
     // Le journal hérité n'a ni file ni Stop.
     queued: false,
@@ -433,10 +437,11 @@ export function actionSummary(action: Action, index: readonly IndexedRun[], regi
   };
 }
 
-export type InboxGroupKey ='a-valider' | 'echecs' | 'partiels' | 'ok';
+export type InboxGroupKey = 'a-repondre' | 'a-valider' | 'echecs' | 'partiels' | 'ok';
 
 /** Groupes de la boîte CR, dans l'ordre d'affichage (AC-3) ; EN_COURS n'appartient à aucun groupe. */
 export const INBOX_ORDER: readonly { key: InboxGroupKey; statuses: readonly RunStatus[] }[] = [
+  { key: 'a-repondre', statuses: ['A_REPONDRE'] },
   { key: 'a-valider', statuses: ['A_VALIDER'] },
   { key: 'echecs', statuses: ['PANNE', 'ECHEC', 'TIMEOUT', 'ARRETE', 'INCONNU'] },
   { key: 'partiels', statuses: ['PARTIEL'] },
@@ -454,6 +459,9 @@ export interface Inbox {
 /** A_VALIDER qui porte des propositions et n'est pas décidé : il reste dans la boîte, lu ou non (ADR-0015). */
 const awaitsDecision = (run: RunSummary): boolean => run.status === 'A_VALIDER' && (run.proposalsCount ?? 0) > 0 && !run.decision;
 
+/** A_REPONDRE sans suite : il reste dans la boîte, lu ou non, tant que les questions n'ont pas reçu de réponse (ADR-0025). */
+const awaitsAnswer = (run: RunSummary): boolean => run.status === 'A_REPONDRE' && !(run.childrenCount ?? 0);
+
 /**
  * Boîte CR : runs finaux non lus de la liste fusionnée et dédoublonnée, par rang de groupe puis du plus récent
  * au plus ancien sur `startedAt ?? createdAt`. Un run qui a une suite en sort (ADR-0012) ; une relance n'y touche pas.
@@ -468,7 +476,7 @@ export function buildInbox(summaries: RunSummary[]): Inbox {
     }
   });
   const items: InboxItem[] = summaries
-    .filter((run) => groupOf.has(run.status) && (awaitsDecision(run) || (run.readAt === null && !(run.childrenCount ?? 0))))
+    .filter((run) => groupOf.has(run.status) && (awaitsDecision(run) || awaitsAnswer(run) || (run.readAt === null && !(run.childrenCount ?? 0))))
     .map((run) => ({ ...run, group: groupOf.get(run.status)! }))
     .sort((a, b) => rank.get(a.status)! - rank.get(b.status)! || byStartDesc(a, b));
   const byStatus: Record<string, number> = {};
