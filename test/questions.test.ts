@@ -189,6 +189,14 @@ describe('extractQuestions (motif markdown)', () => {
   it('ignore le motif dans un bloc de code', () => {
     assert.equal(parseQuestionsMarkdown(`${F}\n> **Q1.** x ?\n${F}`).questions, null);
   });
+  it('ligne de 100 000 espaces : analyse rapide', () => {
+    const sp = ' '.repeat(100_000);
+    for (const text of [`> **Q1.**${sp}\r`, `> **Q1.** x\n> Options :${sp}\n`, `> **Q1.** x\n> Options : A.${sp}\n`, `> **Q1.** x\n> Recommandation : A${sp}.\n`, `> Options${sp}x\n`]) {
+      const start = performance.now();
+      parseQuestionsMarkdown(text);
+      assert.ok(performance.now() - start < 100, text.slice(0, 30));
+    }
+  });
   it('rapport réel : 8 questions', () => {
     const file = path.join(import.meta.dirname, '..', 'runs', '20261123-141932-product-spec-79c2', 'report.md');
     if (!existsSync(file)) return;
@@ -220,6 +228,20 @@ describe('empreinte et relecture', () => {
   it('readQuestions refuse un n décalé', () => {
     const valid = JSON.parse(JSON.stringify(list()))[0];
     assert.equal(readQuestions([{ ...valid, n: 2 }]), null);
+  });
+  it('readQuestions refuse un meta.json falsifié', () => {
+    const [a, b] = JSON.parse(JSON.stringify(list()));
+    assert.equal(readQuestions([{ ...a, id: '../x' }]), null);
+    assert.equal(readQuestions([{ ...a, text: 'x'.repeat(1_000_000) }]), null);
+    assert.equal(readQuestions([a, { ...b, id: a.id }]), null);
+    assert.equal(readQuestions([{ ...a, recommended: ['Z'] }]), null);
+    assert.equal(readQuestions([{ ...a, options: [{ id: 'A', label: 'x' }, { id: 'A', label: 'y' }] }]), null);
+    assert.equal(readQuestions([{ ...a, type: 'libre' }]), null);
+    assert.equal(readQuestions([{ ...a, theme: 'x'.repeat(61) }]), null);
+  });
+  it('readQuestions garde une question déjà signalée invalide', () => {
+    const parsed = extractQuestions(report(block([q({ id: 'a b!' })]))).questions!;
+    assert.deepEqual(readQuestions(JSON.parse(JSON.stringify(parsed))), parsed);
   });
   it('readQuestions refuse vide, trop long, mauvais types', () => {
     const valid = JSON.parse(JSON.stringify(list()))[0];

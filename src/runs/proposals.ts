@@ -93,7 +93,7 @@ export function cut(value: string, max: number): string {
   return value.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
 }
 
-function own(item: object, key: string): unknown {
+export function own(item: object, key: string): unknown {
   return Object.hasOwn(item, key) ? (item as Record<string, unknown>)[key] : undefined;
 }
 
@@ -195,7 +195,7 @@ export function parseProposals(report: string): ParsedProposals {
 const PREVIEW_FORBIDDEN = new RegExp(INVISIBLE.source);
 const TARGET_FORBIDDEN = new RegExp(INVISIBLE_OR_BREAK.source);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -248,11 +248,11 @@ export function proposalsFingerprint(items: readonly Proposal[]): string {
   return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex');
 }
 
-/** Rend le rapport sans les blocs `propositions` fermés (affichage du compte rendu), le reste intact. */
-export function stripProposalsBlock(report: string): string {
+/** Rend le rapport sans les blocs `<name>` fermés (affichage du compte rendu), le reste intact. Partagé avec `questions.ts`. */
+export function stripFencedBlocks(report: string, name: string): string {
   try {
     if (typeof report !== 'string') return '';
-    const { blocks, lines } = scanFencedBlocks(report, 'propositions');
+    const { blocks, lines } = scanFencedBlocks(report, name);
     const drop = blocks.filter((b) => b.close >= 0);
     if (drop.length === 0) return report;
     const out: string[] = [];
@@ -269,4 +269,9 @@ export function stripProposalsBlock(report: string): string {
   } catch {
     return report;
   }
+}
+
+/** Rend le rapport sans les blocs `propositions` fermés (affichage du compte rendu), le reste intact. */
+export function stripProposalsBlock(report: string): string {
+  return stripFencedBlocks(report, 'propositions');
 }

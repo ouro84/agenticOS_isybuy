@@ -5,7 +5,7 @@
 // Les clés JSON de l'agent sont en français ; l'interface `Question` est en anglais.
 
 import { createHash } from 'node:crypto';
-import { cut, sanitize, scanFencedBlocks } from './proposals.ts';
+import { cut, isRecord, own, sanitize, scanFencedBlocks, stripFencedBlocks } from './proposals.ts';
 
 export const MAX_QUESTIONS = 20;
 export const MAX_QUESTIONS_BLOCK_BYTES = 64 * 1024;
@@ -44,14 +44,6 @@ export interface Question {
 export interface ParsedQuestions { questions: Question[] | null; error: string | null }
 
 const TYPES: readonly string[] = ['unique', 'multiple', 'libre'];
-
-function own(item: object, key: string): unknown {
-  return Object.hasOwn(item, key) ? (item as Record<string, unknown>)[key] : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /** Chaîne bornée et nettoyée ; chaque anomalie s'ajoute à `issues`. `null` si absente ou vide. */
 function textField(raw: unknown, name: string, max: number, multiline: boolean, issues: string[]): string | null {
@@ -211,11 +203,13 @@ export function parseQuestionsBlock(report: string): ParsedQuestions {
 
 // --- repli : motif `> **Q1.** …` des rapports AgentPO -------------------------------------------------------------
 
-const QUESTION_HEAD = /^>[ \t]?\*\*Q(\d{1,3})?\.\*\*[ \t]*(.*)$/;
+// Lignes rognées et bornées avant tout motif ; plus de quantificateurs adjacents qui se recouvrent devant `$`.
+const MAX_MD_LINE = 2000;
+const QUESTION_HEAD = /^>[ \t]?\*\*Q(\d{1,3})?\.\*\*(.*)$/;
 const QUOTED = /^>[ \t]?(.*)$/;
-const QUESTION_LABEL = /^(Options|Recommandation|Source manquante)[ \t]*:[ \t]*(.*)$/i;
-const MD_OPTION = /^([A-Z])\.[ \t]*(.+)$/;
-const MD_RECOMMENDATION = /^([A-Z])(?:[.,][ \t]*(.*))?$/;
+const QUESTION_LABEL = /^(Options|Recommandation|Source manquante)[ \t]*:(.*)$/i;
+const MD_OPTION = /^([A-Z])\.(.+)$/;
+const MD_RECOMMENDATION = /^([A-Z])(?:[.,](.*))?$/;
 
 interface MdDraft { number: string | undefined; text: string; options: string | null; recommendation: string | null; missing: string | null }
 
@@ -225,7 +219,9 @@ function mdOptions(value: string | null): QuestionOption[] {
   for (const part of value.split(';')) {
     const m = MD_OPTION.exec(part.trim());
     if (!m) return []; // « Options : la réponse appartient à… » : pas de choix, question libre
-    options.push({ id: m[1], label: m[2].trim() });
+    const label = m[2].trim();
+    if (label === '') return [];
+    options.push({ id: m[1], label });
   }
   return options;
 }
@@ -239,7 +235,7 @@ export function parseQuestionsMarkdown(report: string): ParsedQuestions {
     let inCode = false;
     let labelSeen = false;
     for (const rawLine of report.split('\n')) {
-      const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+      const line = rawLine.slice(0, MAX_MD_LINE).trim();
       if (line.startsWith('```')) {
         inCode = !inCode;
         current = null;
@@ -338,11 +334,28 @@ export function readQuestions(raw: unknown): Question[] | null {
       if (!isRecord(option) || typeof option.id !== 'string' || typeof option.label !== 'string') return null;
       options.push({ id: option.id, label: option.label });
     }
+    // Mêmes contrôles que l'analyse (une seule copie : parseItem). Une question que l'analyse refuserait mais qui
+    // se dit exploitable (`issue: null`) est une liste falsifiée : on la rejette en bloc, comme `readProposals`.
+    if (item.issue === null) {
+      const again = parseItem({
+        id: item.id, question: item.text, type: item.type,
+        options: options.map((option) => ({ id: option.id, libelle: option.label })),
+        recommandation: item.recommended, raison: item.reason, source_manquante: item.missingSource,
+        source: item.source, theme: item.theme, bloquante: item.blocking,
+      }, item.n, item.origin);
+      if (again.issue !== null) return null;
+    }
     items.push({
       n: item.n, id: item.id, text: item.text, type: item.type as QuestionType, options,
       recommended: [...(item.recommended as string[])], reason: item.reason, missingSource: item.missingSource,
       source: item.source, theme: item.theme, blocking: item.blocking, origin: item.origin, issue: item.issue,
     });
+  }
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (item.issue !== null) continue;
+    if (seen.has(item.id)) return null;
+    seen.add(item.id);
   }
   return items;
 }
@@ -362,23 +375,5 @@ export function questionsFingerprint(items: readonly Question[]): string {
 
 /** Rend le rapport sans les blocs `questions` fermés (affichage du compte rendu), le reste intact. */
 export function stripQuestionsBlock(report: string): string {
-  try {
-    if (typeof report !== 'string') return '';
-    const { blocks, lines } = scanFencedBlocks(report, 'questions');
-    const drop = blocks.filter((b) => b.close >= 0);
-    if (drop.length === 0) return report;
-    const out: string[] = [];
-    let b = 0;
-    for (let i = 0; i < lines.length; i++) {
-      if (b < drop.length && i === drop[b].open) {
-        i = drop[b].close;
-        b++;
-        continue;
-      }
-      out.push(lines[i]);
-    }
-    return out.join('\n');
-  } catch {
-    return report;
-  }
+  return stripFencedBlocks(report, 'questions');
 }
