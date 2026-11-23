@@ -10,7 +10,7 @@ import { after, before, describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { loadRegistry } from '../src/registry/load.ts';
 import type { ClaudeAction, ClaudeSnapshot } from '../src/registry/schema.ts';
-import { claudeArgs, usesSystemPrompt } from '../src/runners/claude.ts';
+import { claudeArgs, SUITE_NOTE, usesSystemPrompt } from '../src/runners/claude.ts';
 import { LaunchError } from '../src/runners/process.ts';
 import { buildContinuation } from '../src/runs/continue.ts';
 import { addDirProblem, expandAddDirs, resolveParams, skillBody, snapshotAction } from '../src/runs/params.ts';
@@ -524,7 +524,9 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
       '--add-dir', docsDir, '--allowedTools', 'Read', 'Grep',
     ]);
     assert.ok(next.stderr.includes(`Avertissement : dossier autorisé non reconduit dans la suite : ${extraDir}`), next.stderr);
-    assert.equal(stdin(), prompt, 'ni préambule ni /skill sur stdin');
+    // Une reprise garde le prompt système du parent (run 20261123-153354 : l'agent lisait « aucun ») : la ligne à jour
+    // des outils proposables passe en tête de stdin, sans préambule ni /skill.
+    assert.equal(stdin(), `${AUCUN}\n${SUITE_NOTE}\n\n${prompt}`);
     assert.equal(sysprompt(), `${statut}\n\n${AUCUN}\n\n${skillPreamble}\n`);
     const snapshot = suite.action as ClaudeSnapshot;
     assert.equal(snapshot.skill, 'product-spec');
