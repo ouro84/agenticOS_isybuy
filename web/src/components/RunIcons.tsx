@@ -79,11 +79,6 @@ export const RunReplayIcon = ({ className }: IconProps) => (
     <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" />
   </Svg>
 );
-export const RunContinueIcon = ({ className }: IconProps) => (
-  <Svg className={className}>
-    <path d="M5 12h12M13 7l5 5-5 5" />
-  </Svg>
-);
 export const RunFileIcon = ({ className }: IconProps) => (
   <Svg className={className}>
     <path d="M6 3h8l4 4v14H6z" />

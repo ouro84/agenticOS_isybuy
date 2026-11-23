@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef } from 'react';
 import type { RefObject } from 'react';
 import { ApiError, outputUrl } from '../api.ts';
 import type { RunDetail } from '../api.ts';
@@ -12,7 +12,6 @@ import type { StepsDigest } from '../runLive.ts';
 import { ChainList } from './Chain.tsx';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { LiveBar, LiveBody } from './LivePanel.tsx';
-import { Markdown } from './Markdown.tsx';
 import { NextActions } from './NextActions.tsx';
 import { Proposals } from './Proposals.tsx';
 import { RunFiche } from './RunFiche.tsx';
@@ -22,6 +21,25 @@ import { RunLastAction } from './RunLastAction.tsx';
 import { RunRecorderTrack, RunStepsList } from './RunRecorder.tsx';
 import { Transcript } from './Transcript.tsx';
 import '../run.css';
+
+// Rendu Markdown du CR (react-markdown, remark-gfm : environ 130 Ko) dans son propre morceau, chargé à la demande.
+// App.tsx le précharge quand le navigateur est inactif : en pratique il est déjà là quand on ouvre un CR. En attendant,
+// le texte brut s'affiche tel quel (aucun HTML interprété), pour ne jamais laisser le CR vide.
+const Markdown = lazy(() => import('./Markdown.tsx').then((module) => ({ default: module.Markdown })));
+
+function ReportBody({ source }: { source: string }) {
+  return (
+    <Suspense
+      fallback={
+        <div className="prose">
+          <p style={{ whiteSpace: 'pre-wrap' }}>{source}</p>
+        </div>
+      }
+    >
+      <Markdown source={source} />
+    </Suspense>
+  );
+}
 
 /** Ce qui suit le rapport, en direct comme à la fin : fichiers produits, suites, relances, transcript. */
 function RunExtras({ run }: { run: RunDetail }) {
@@ -114,7 +132,7 @@ function DoneBody({ run, reload, read, live, digest, stepsActive, crTitle }: Don
                   </details>
                 ) : null}
                 <div className="run-report__body">
-                  <Markdown source={head?.body ?? report.body} />
+                  <ReportBody source={head?.body ?? report.body} />
                 </div>
               </>
             ) : run.reportError ? (

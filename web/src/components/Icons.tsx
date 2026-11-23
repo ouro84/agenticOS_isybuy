@@ -33,14 +33,6 @@ export function ArrowIcon({ className = 'icon icon--nudge' }: IconProps) {
   );
 }
 
-export function BackIcon({ className = 'icon' }: IconProps) {
-  return (
-    <svg className={className} {...base}>
-      <path d="M16 10H5M9 5.5 4.5 10 9 14.5" />
-    </svg>
-  );
-}
-
 /** Document : ouvrir un compte rendu. */
 export function ReportIcon({ className = 'icon' }: IconProps) {
   return (
