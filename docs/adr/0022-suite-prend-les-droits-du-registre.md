@@ -16,7 +16,8 @@ L'intersection n'ajoutait pas de sécurité. ADR-0015 pose déjà que les règle
 
 - **Outils d'une suite** : les `allowedTools` de l'action du registre au départ de la suite, dans l'ordre du registre, puis les outils cochés par « Autoriser et continuer ». Ceux du `meta.json` du parent ne comptent plus.
 - **Dossiers en plus d'une suite** : les entrées littérales de `add_dirs` du registre qui passent les contrôles du lancement (absolu, existant, dossier, ni racine de volume ni chemin d'appareil). Une entrée `{{param}}` n'est toujours pas reconduite : sa valeur ne se lit que dans le `meta.json` du parent. Chaque dossier du parent absent de la suite reste signalé sur la sortie d'erreur du CLI.
-- **Inchangé** : un outil accordé par « Autoriser et continuer » ne vit que dans sa suite (une suite de cette suite le perd, sauf s'il est déclaré dans `allowedTools`) ; les outils proposables restent ceux du parent encore déclarés ; le dossier préparé (ADR-0019), le modèle, le délai, l'isolement et la fiche d'agent viennent du registre comme avant.
+- **Outils proposables d'une suite simple** : ceux du registre au départ de la suite, même raisonnement (précision du 23 novembre, recette M3 : `product-spec` a reçu `proposable_tools` après le run à continuer, qui n'en avait aucun). Une suite autorisée n'en a toujours aucun. « Autoriser et continuer » n'accorde qu'un outil proposable à la fois au registre et dans l'instantané du run qui a proposé.
+- **Inchangé** : un outil accordé par « Autoriser et continuer » ne vit que dans sa suite (une suite de cette suite le perd, sauf s'il est déclaré dans `allowedTools`) ; le dossier préparé (ADR-0019), le modèle, le délai, l'isolement et la fiche d'agent viennent du registre comme avant.
 
 ## Conséquences
 

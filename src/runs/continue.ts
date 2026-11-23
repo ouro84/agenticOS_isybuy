@@ -245,7 +245,7 @@ function readRunLink(id: string): RunLinkInfo | null {
  * substituée), modèle et délai pris à l'action du registre (amende ADR-0012, ADR-0015 : un meta.json modifié ne change
  * ni l'un ni l'autre), note d'interruption en tête si besoin, outils = ceux de l'action du registre au départ de la
  * suite (ADR-0022, ordre du registre) puis `extraTools`, `resume` = session du parent. Outils proposables :
- * ceux de l'instantané du parent encore déclarés par l'action du registre (intersection, inchangée par ADR-0022) ; `io.noProposals`
+ * ceux de l'action du registre au départ de la suite (ADR-0022) ; `io.noProposals`
  * les force à vide (une suite autorisée ne propose pas à son tour, ADR-0015).
  * Mode skill : gardé si le parent l'était et que l'action du registre l'est encore, avec le marqueur du registre
  * (`skill` ou `skillFile`) ; le runner met alors le préambule en prompt système et la consigne seule sur stdin, sans
@@ -279,11 +279,8 @@ export function buildContinuation(
   // Outils du registre au départ de la suite (ADR-0022), jamais ceux du meta.json du parent, puis les outils cochés.
   const allowedTools: string[] = [];
   for (const tool of [...registryAction.allowedTools, ...extraTools]) if (!allowedTools.includes(tool)) allowedTools.push(tool);
-  const inheritedProposable: unknown = base.proposableTools;
-  const declaredProposable = new Set(registryAction.proposableTools ?? []);
-  const proposableTools = io.noProposals || !Array.isArray(inheritedProposable)
-    ? []
-    : inheritedProposable.filter((tool): tool is string => typeof tool === 'string' && declaredProposable.has(tool));
+  // Outils proposables du registre au départ de la suite (ADR-0022), comme les outils ; aucun pour une suite autorisée.
+  const proposableTools = io.noProposals ? [] : [...new Set(registryAction.proposableTools ?? [])];
   const note = interruptionNote(parent.status);
   const {
     promptFile: _unused, skill: _skill, skillFile: _skillFile, skillArgs: _skillArgs, addDirs: _addDirs, model: _model, timeoutMs: _timeoutMs,
