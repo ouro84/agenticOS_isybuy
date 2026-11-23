@@ -214,17 +214,17 @@ describe('suite simple : proposableTools', () => {
     action: { ...registryAction(), prompt: 'Bonjour.', ...(proposableTools !== undefined && { proposableTools }) } as ClaudeSnapshot,
   });
 
-  it('intersection du parent et du registre, ordre du parent ; forçable à vide pour une suite autorisée', () => {
+  it('ceux du registre au départ de la suite (ADR-0022), ordre du registre ; forçable à vide pour une suite autorisée', () => {
     const suite = buildContinuation(parent([T2, 'mcp__x__retire', T1]), 'Suite.', registryAction([T1, T2, T3]));
-    assert.deepEqual(suite.proposableTools, [T2, T1]);
-    assert.deepEqual(buildContinuation(parent([T1]), 'Suite.', registryAction([T2])).proposableTools, []);
-    assert.deepEqual(buildContinuation(parent([T1]), 'Suite.', registryAction()).proposableTools, []);
-    assert.deepEqual(buildContinuation(parent(), 'Suite.', registryAction([T1])).proposableTools, [], 'parent sans le champ');
-    assert.deepEqual(buildContinuation(parent('mcp__x__a'), 'Suite.', registryAction([T1])).proposableTools, [], 'parent trafiqué');
+    assert.deepEqual(suite.proposableTools, [T1, T2, T3]);
+    assert.deepEqual(buildContinuation(parent([T1]), 'Suite.', registryAction([T2])).proposableTools, [T2], 'ajouté au registre : gagné');
+    assert.deepEqual(buildContinuation(parent([T1]), 'Suite.', registryAction()).proposableTools, [], 'retiré du registre : perdu');
+    assert.deepEqual(buildContinuation(parent(), 'Suite.', registryAction([T1])).proposableTools, [T1], 'parent sans le champ');
+    assert.deepEqual(buildContinuation(parent([T1, 'mcp__x__forge']), 'Suite.', registryAction([T1])).proposableTools, [T1], 'parent trafiqué');
     assert.deepEqual(buildContinuation(parent([T1, T2]), 'Suite.', registryAction([T1, T2]), [], { noProposals: true }).proposableTools, []);
   });
 
-  it('CLI : la ligne de la suite ne liste que les outils du parent encore déclarés au registre', async () => {
+  it('CLI : la ligne de la suite liste les outils proposables du registre, pas ceux du parent', async () => {
     writeFileSync(path.join(config, 'projects', 'p', `${SID}.jsonl`), '{}\n');
     const first = cliRun(['run', 'propose'], { FAKE_CLAUDE_SESSION_ID: SID });
     const base = readMetaOf(first.id!);
@@ -236,8 +236,8 @@ describe('suite simple : proposableTools', () => {
     const next = cliRun(['continue', id], {}, 'Précision.');
     assert.equal(next.code, 0, next.stderr);
     const suite = await waitFinal(next.id!);
-    assert.deepEqual((suite.action as ClaudeSnapshot).proposableTools, [T2, T1]);
-    assert.equal(stdin(), `${statut}\n\nOutils proposables : ${T2}, ${T1}\n\nPrécision.`);
+    assert.deepEqual((suite.action as ClaudeSnapshot).proposableTools, [T1, T2]);
+    assert.equal(stdin(), `${statut}\n\nOutils proposables : ${T1}, ${T2}\n\nPrécision.`);
   });
 });
 

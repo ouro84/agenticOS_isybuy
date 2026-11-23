@@ -785,7 +785,9 @@ describe('agenticos continue --allow (CLI)', () => {
     assert.equal(next.parentRunId, suite.id);
     assert.equal(next.authorization, null);
     assert.deepEqual(next.action.allowedTools, ['Read', 'Grep']);
-    assert.deepEqual((next.action as ClaudeSnapshot).proposableTools, []);
+    // ADR-0022 : la suite simple reprend les outils proposables du registre ; proposer à nouveau demande une nouvelle décision.
+    const declaredNow = readFileSync(registryFile, 'utf8').match(/proposable_tools: \[(.*)\]/)![1].split(', ');
+    assert.deepEqual((next.action as ClaudeSnapshot).proposableTools, declaredNow);
     const claudeArgsSeen = args();
     assert.deepEqual(claudeArgsSeen.slice(claudeArgsSeen.indexOf('--allowedTools') + 1), ['Read', 'Grep']);
     assert.ok(!claudeArgsSeen.includes(T1));
