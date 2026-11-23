@@ -197,6 +197,19 @@ describe('PUT /api/runs/:id/answers', () => {
     assert.equal(reply.json.code, 'already-answered');
   });
 
+  it('fichier envoyé d’une autre empreinte : PUT et POST 409 already-answered, fichier intact', async () => {
+    const id = await writeRun();
+    writeAnswersFile(id, { fingerprint: 'c'.repeat(64), sentAt: '2026-11-23T10:05:00.000Z', childRunId: newId() });
+    const before = readFileSync(answersFile(id), 'utf8');
+    calls.length = 0;
+    assert.equal((await put(id, { expect: FP, answers: ANSWERS })).json.code, 'already-answered');
+    const posted = await answer(id, { expect: FP, answers: ANSWERS });
+    assert.equal(posted.status, 409);
+    assert.equal(posted.json.code, 'already-answered');
+    assert.equal(calls.length, 0);
+    assert.equal(readFileSync(answersFile(id), 'utf8'), before);
+  });
+
   it('run sans question : 409 no-question ; id inconnu ou hérité : 404', async () => {
     const id = await writeRun({}, null);
     assert.equal((await put(id, { expect: FP, answers: {} })).json.code, 'no-question');

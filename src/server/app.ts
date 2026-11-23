@@ -911,9 +911,15 @@ export function createApp(options: AppOptions): Hono {
       }
       const valid = validateAnswers(questions.items, parsed.answers);
       if (!valid.ok) return c.json({ error: valid.reason }, 400);
+      let prompt: string;
+      try {
+        prompt = answersPrompt(questions.items, valid.answers, parsed.note);
+      } catch {
+        return c.json({ error: 'consigne impossible à composer : aucun délimiteur libre pour citer les textes' }, 503);
+      }
       try {
         const draft = saveDraft(entry.folder, questions.fingerprint, valid.answers, parsed.note);
-        return c.json({ draft, prompt: answersPrompt(questions.items, valid.answers, parsed.note) });
+        return c.json({ draft, prompt });
       } catch (error) {
         return c.json({ error: `brouillon non écrit : ${entry.folder} (${systemCode(error)})` }, 503);
       }

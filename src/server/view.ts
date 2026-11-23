@@ -170,7 +170,7 @@ export type QuestionsDetail = QuestionsView & QuestionsExtras;
 
 /**
  * Répondre est possible quand Continuer l'est ET que le run porte au moins une question exploitable (sans `issue`),
- * sans réponses déjà envoyées : le fichier est envoyé (`sentAt`) pour les questions affichées (même empreinte) et sa suite
+ * sans réponses déjà envoyées : le fichier est envoyé (`sentAt`, quelle que soit son empreinte) et sa suite
  * n'a pas fini en ECHEC, TIMEOUT ou ARRETE. Le CLI refuse un doublon sous le verrou : il fait foi.
  */
 export function checkAnswerable(
@@ -179,7 +179,7 @@ export function checkAnswerable(
   const refuse = (code: string, reason: string): AnswerableView => ({ ok: false, code, reason });
   if (!continuable.ok) return continuable;
   if (!questions?.items.some((item) => item.issue === null)) return refuse('no-question', 'aucune question exploitable à répondre');
-  if (file?.sentAt && file.fingerprint === questions.fingerprint) {
+  if (file?.sentAt) {
     const child = file.childRunId === null ? undefined : children.find((candidate) => candidate.folder === file.childRunId);
     if (!child || !RETRYABLE.includes(child.meta.status)) return refuse('already-answered', 'ces réponses sont déjà envoyées : une suite est en cours ou terminée');
   }
