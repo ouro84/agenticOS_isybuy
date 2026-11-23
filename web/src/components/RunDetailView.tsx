@@ -12,6 +12,7 @@ import type { StepsDigest } from '../runLive.ts';
 import { ChainList } from './Chain.tsx';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { LiveBar, LiveBody } from './LivePanel.tsx';
+import { RunSwitch } from './RunSwitch.tsx';
 import { NextActions } from './NextActions.tsx';
 import { Proposals } from './Proposals.tsx';
 import { RunFiche } from './RunFiche.tsx';
@@ -218,6 +219,7 @@ export function RunDetailView({ id }: { id: string }) {
         <ErrorBanner title="Le serveur AgenticOS ne répond pas." detail="Reconnexion automatique, nouvelle tentative toutes les 10 s." />
       ) : null}
       {loading && !run ? <p className="state">Chargement du run…</p> : null}
+      {run?.legacy ? null : <RunSwitch currentId={id} />}
 
       {run ? (
         <>

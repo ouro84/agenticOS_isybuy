@@ -113,6 +113,8 @@ Dessous, trois colonnes (deux sous 1400 px, une sous 900 px) :
 
 L'écran dépend du run : en direct tant qu'il tourne, terminé ensuite. Le passage de l'un à l'autre se fait tout seul, sans onglet à choisir.
 
+**Plusieurs runs en parallèle.** Dès qu'un autre run tourne ou attend en file, une rangée « En cours » apparaît tout en haut de l'écran : un onglet par run, dans l'ordre de lancement (la file à la fin, avec son rang), le run affiché encadré en bleu. Un clic sur un onglet ouvre ce run. La rangée suit les départs et les fins sans rechargement, et reste là depuis un run terminé tant que d'autres tournent.
+
 **En direct.** En haut, la barre du run : statut, paramètres (deux au plus), titre, fournisseur et heure de lancement, chrono et bouton « Arrêter ». Dessous, la « Dernière action » et la jauge du délai (une case par minute ; les longs délais comptent plusieurs minutes par case, et la légende le dit). Un run en file affiche à la place « En attente d'une place » avec son rang.
 
 Puis quatre instruments :
@@ -202,7 +204,7 @@ Les règles de lancement sont les mêmes partout :
 
 ## Suivre un run et l'arrêter
 
-Un run en cours se suit sur l'écran Run (voir « Le tour des écrans ») : la barre du run, quatre instruments et l'Enregistreur. L'Enregistreur affiche les étapes au fil de l'eau : démarrage (avec le modèle), appels d'outils (nom, résumé, « ok » ou « erreur »), texte de l'agent, « Permission refusée », fin du run. Il garde les 2 000 dernières étapes. Depuis l'accueil, le panneau « En cours » donne la dernière action du run et les boutons « Suivre le run » et « Arrêter ».
+Un run en cours se suit sur l'écran Run (voir « Le tour des écrans ») : la barre du run, quatre instruments et l'Enregistreur. L'Enregistreur affiche les étapes au fil de l'eau : démarrage (avec le modèle), appels d'outils (nom, résumé, « ok » ou « erreur »), texte de l'agent, « Permission refusée », fin du run. Il garde les 2 000 dernières étapes. Depuis l'accueil, le panneau « En cours » donne la dernière action du run et les boutons « Suivre le run » et « Arrêter ». Avec plusieurs runs en parallèle, la rangée d'onglets « En cours » en haut de l'écran Run passe de l'un à l'autre.
 
 Pour arrêter un run : « Arrêter » puis « Confirmer l'arrêt » dans les 4 secondes (`Échap` annule), depuis le run ou l'accueil. Le worker tue l'arbre de processus du run et pose le statut ARRETE. En ligne de commande, `agenticos stop <id>` renvoie 0 (demande écrite ou déjà faite), 1 (run déjà terminé, ou venu d'une autre machine), 2 (id invalide ou introuvable).
 

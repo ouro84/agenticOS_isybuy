@@ -1013,6 +1013,118 @@
   overflow-wrap: anywhere;
 }
 
+/* ---------- Sélecteur de runs (issue #28) : un onglet par run en cours, au-dessus de la barre du run ---------- */
+
+.run-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.run-switch__title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-title-sm);
+  font-weight: var(--weight-plate);
+  line-height: var(--leading-tight);
+}
+.run-switch__queue {
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-s);
+  font-weight: var(--weight-regular);
+}
+/* Les onglets passent à la ligne plutôt que de défiler : aucun run caché hors de l'écran */
+.run-switch__list {
+  display: flex;
+  flex: 1 1 24rem;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.run-switch__list > li {
+  min-width: 0;
+  max-width: 100%;
+}
+/* Onglet : plaque à coin coupé, filet intérieur ; l'onglet du run affiché passe en EN_COURS et porte le filet accent */
+.run-switch__tab {
+  --cut: var(--cut-btn);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 22rem;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3) 0 var(--space-3);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-border);
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-control-s);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  text-decoration: none;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  transition:
+    background var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+.run-switch__tab:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+.run-switch__tab:focus-visible {
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.run-switch__tab[aria-current='page'] {
+  background: var(--color-status-en-cours-soft);
+  box-shadow: inset 0 0 0 var(--border-width-control) var(--color-status-en-cours);
+  color: var(--color-text);
+  font-weight: var(--weight-bold);
+}
+.run-switch__tab[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  right: var(--space-3);
+  bottom: 0;
+  left: var(--space-3);
+  height: var(--tab-rule);
+  background: var(--color-accent);
+  clip-path: polygon(3px 0, calc(100% - 3px) 0, 100% 100%, 0 100%);
+}
+.run-switch__glyph {
+  width: 16px;
+  height: 16px;
+  color: var(--color-status-en-cours);
+}
+.run-switch__tab[data-queued='true'] .run-switch__glyph {
+  color: var(--color-status-queue);
+}
+.run-switch__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-switch__when {
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-s);
+  font-weight: var(--weight-regular);
+  white-space: nowrap;
+}
+.run-switch__stop {
+  color: var(--color-stop-fg);
+  font-weight: var(--weight-medium);
+}
+
 /* ---------- Points de rupture ---------- */
 
 @media (max-width: 1400px) {
