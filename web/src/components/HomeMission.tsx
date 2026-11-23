@@ -1,7 +1,7 @@
-// « En mission » (DESIGN.md, « En mission et iZy en grand ») : panneau surélevé, angle EN_COURS. À gauche iZy en grand
+// « En cours » (DESIGN.md, « En cours et iZy en grand ») : panneau surélevé, angle EN_COURS. À gauche iZy en grand
 // (236 px), son socle radial et « iZy · état » ; à droite sa bulle, puis le run en cours : pastille et clé du ticket,
 // titre, méta, chrono, jauge du délai (une case par minute), « Dernière action », « Suivre le run » et Arrêter. Les
-// autres runs actifs et la file suivent (`RunningBand`). Sans run : « Aucun agent en mission. », le dernier run et
+// autres runs actifs et la file suivent (`RunningBand`). Sans run : « Aucun run en cours. », le dernier run et
 // « Lancer une action ». Dessous, la frise « Aujourd'hui ».
 //
 // iZy : l'état vient de `useIzyView()` (publié par la miniature, masquée ici) ; l'accueil ne recalcule rien.
@@ -99,7 +99,7 @@ function LastAction({ step, fresh, stopped, now }: { step: Step; fresh: boolean;
 }
 
 /** Le run suivi : détail (délai, clé), étapes (dernière action), chrono à la seconde, arrêt. */
-function LiveMission({ run, live }: { run: RunSummary; live: LiveState }) {
+function LiveRun({ run, live }: { run: RunSummary; live: LiveState }) {
   const now = useNow(1000);
   const { data: detail, reload } = useRun(run.id);
   const stop = useStopControl(detail, reload);
@@ -116,15 +116,15 @@ function LiveMission({ run, live }: { run: RunSummary; live: LiveState }) {
   const minutes = Math.floor(elapsed / MINUTE_MS);
 
   return (
-    <div className="mission">
-      <div className="mission__title">
+    <div className="live-run">
+      <div className="live-run__title">
         <StatusBadge status="EN_COURS" />
-        {ticket ? <span className="chip mission__ticket">{ticket}</span> : null}
+        {ticket ? <span className="chip live-run__ticket">{ticket}</span> : null}
       </div>
-      <h3 className="mission__label">
+      <h3 className="live-run__label">
         <Link to={runPath(run.id)}>{run.label}</Link>
       </h3>
-      <p className="mission__meta">
+      <p className="live-run__meta">
         {run.provider} · lancé à <span className="num">{hm(started)}</span>
         {detail?.replayOfRef ? (
           <>
@@ -136,20 +136,20 @@ function LiveMission({ run, live }: { run: RunSummary; live: LiveState }) {
         ) : null}
         {run.parentRunId ? ' · suite' : null}
       </p>
-      <div className="mission__clock">
-        <span className="mission__timer num" role="timer" aria-label={`${minutes} minute${minutes > 1 ? 's' : ''} écoulée${minutes > 1 ? 's' : ''}`}>
+      <div className="live-run__clock">
+        <span className="live-run__timer num" role="timer" aria-label={`${minutes} minute${minutes > 1 ? 's' : ''} écoulée${minutes > 1 ? 's' : ''}`}>
           {chrono(elapsed)}
         </span>
-        <span className="mission__unit">
+        <span className="live-run__unit">
           écoulées
           <br />
           <b className="num">{actions.length}</b> étape{actions.length > 1 ? 's' : ''}
         </span>
       </div>
       {minutesTotal && timeout ? (
-        <div className="mission__gauge">
+        <div className="live-run__gauge">
           <Gauge total={cells} filled={Math.floor(minutes / perCell)} current height={16} />
-          <p className="mission__legend">
+          <p className="live-run__legend">
             <span>
               <span className="num">{minutes}</span> min écoulées sur <span className="num">{minutesTotal}</span> · délai à{' '}
               <span className="num">{hm(started + timeout)}</span>
@@ -159,7 +159,7 @@ function LiveMission({ run, live }: { run: RunSummary; live: LiveState }) {
         </div>
       ) : null}
       {last ? <LastAction key={`${last.step.o}:${last.step.i}`} step={last.step} fresh={last.fresh} stopped={Boolean(run.stopRequestedAt)} now={now} /> : null}
-      <div className="mission__actions">
+      <div className="live-run__actions">
         <Link to={runPath(run.id)} className="btn btn--primary">
           <PulseIcon />
           Suivre le run
@@ -167,12 +167,12 @@ function LiveMission({ run, live }: { run: RunSummary; live: LiveState }) {
         <StopButton control={stop} />
       </div>
       {stop.error ? (
-        <p className="mission__error" role="alert">
+        <p className="live-run__error" role="alert">
           {stop.error}
         </p>
       ) : null}
       {stop.notice ? (
-        <p className="mission__notice" role="status">
+        <p className="live-run__notice" role="status">
           {stop.notice}
         </p>
       ) : null}
@@ -204,14 +204,14 @@ export function HomeMission({ running, recent, persona, inbox, overdue, zeroKey,
   const tool = live && lastTool ? shortTool(lastTool).slice(0, 12) : undefined;
 
   return (
-    <Panel tick="EN_COURS" raised className="home-mission" id={HOME_ANCHORS.mission} aria-labelledby="home-mission-title" tabIndex={-1}>
+    <Panel tick="EN_COURS" raised className="home-running" id={HOME_ANCHORS.running} aria-labelledby="home-running-title" tabIndex={-1}>
       <ZoneHeader
-        title="En mission"
-        id="home-mission-title"
+        title="En cours"
+        id="home-running-title"
         unit={`${active.length} agent${active.length > 1 ? 's' : ''} sur ${MAX_RUNS}${running.length > active.length ? ` · ${running.length - active.length} en file` : ''}`}
       />
-      <div className="mission-top">
-        <div className="mission-top__izy">
+      <div className="running-top">
+        <div className="running-top__izy">
           <IzyFigure
             state={izy.state}
             size="var(--home-izy-size)"
@@ -220,22 +220,23 @@ export function HomeMission({ running, recent, persona, inbox, overdue, zeroKey,
             effect={zeroKey > 0 ? 'party' : null}
             effectKey={zeroKey}
             label={`iZy, ${IZY_STATE_LABELS[izy.state]}`}
+            blink
           />
-          <span className="mission-top__pedestal" aria-hidden="true" />
-          <p className="mission-top__state" aria-hidden="true">
+          <span className="running-top__pedestal" aria-hidden="true" />
+          <p className="running-top__state" aria-hidden="true">
             iZy <span>·</span> <b>{IZY_STATE_LABELS[izy.state]}</b>
           </p>
         </div>
-        <div className="mission-top__main">
+        <div className="running-top__main">
           <HomeBubble persona={persona} live={live} inbox={inbox} overdue={overdue} />
           {live ? (
-            <LiveMission key={live.id} run={live} live={steps} />
+            <LiveRun key={live.id} run={live} live={steps} />
           ) : (
-            <div className="mission mission--idle">
-              <p className="mission__empty">
+            <div className="live-run live-run--idle">
+              <p className="live-run__empty">
                 <ShieldIcon />
                 <span>
-                  <strong>Aucun agent en mission.</strong>
+                  <strong>Aucun run en cours.</strong>
                   {lastFinal ? (
                     <>
                       {' '}
@@ -245,7 +246,7 @@ export function HomeMission({ running, recent, persona, inbox, overdue, zeroKey,
                   ) : null}
                 </span>
               </p>
-              <div className="mission__actions">
+              <div className="live-run__actions">
                 <Link to={actionsPath()} className="btn btn--primary">
                   <BoltIcon />
                   Lancer une action

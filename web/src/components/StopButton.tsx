@@ -12,7 +12,7 @@ const LABELS: Record<'idle' | 'confirm' | 'sending', string> = {
  * Arrêt d'un run : un bouton danger qui s'arme lui-même (second appui dans les 4 s, pas de modale : fond plein PANNE,
  * « Confirmer l'arrêt »), puis l'état « Arrêt demandé… » jusqu'au statut final. Le focus suit la commande : bouton →
  * état, et retour au bouton si l'envoi échoue, pour qu'un clavier ne se retrouve jamais sur rien. Pendant l'envoi, le
- * bouton reste focalisable (`aria-disabled`), il n'agit plus. `big` : 52 px (barre de mission).
+ * bouton reste focalisable (`aria-disabled`), il n'agit plus. `big` : 52 px (barre du run).
  */
 export function StopButton({ control, big = false }: { control: StopControl; big?: boolean }) {
   const { phase } = control;

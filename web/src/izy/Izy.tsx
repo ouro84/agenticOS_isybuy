@@ -11,8 +11,10 @@
 // `InboxProvider` ne connaît pas les signaux et reste inchangé. La réponse de la boîte ne change d'identité que
 // quand son contenu change : un pont par nouvelle donnée, pas un par rendu.
 //
-// Gestes : ceux du dessin (`IzyFigure`, izy.css) : la pose change en 350 ms et iZy sursaute une fois à chaque
-// changement d'état ; rien au repos (DESIGN.md, Motion : aucun mouvement continu, plus de clignement périodique).
+// Gestes : ceux du dessin (`IzyFigure`, figure.css) : la pose change en 350 ms et iZy sursaute une fois à chaque
+// changement d'état. Clignement (`blink.ts`, rétabli le 23 novembre 2026) : ce composant dit à l'horloge commune quand
+// se taire (bulle affichée ou menu ouvert) et lui demande un double clignement au début de chaque réplique ; le grand
+// iZy de l'accueil et la carte du run suivent la même horloge.
 //
 // Place (DESIGN.md, « Barre haute ») : miniature de 44 px à droite de la barre, avec « iZy · état » (masqué ≤ 820 px).
 // Un clic ouvre son menu (réglages des bulles et du son, « Ce que j'ai dit ») : la maquette ramenait à l'accueil,
@@ -29,6 +31,7 @@ import { usePaletteOpen } from '../palette.ts';
 import { getPrefs, subscribePrefs } from '../prefs.ts';
 import { formatVars, notifyPersonaReloaded, pushInbox, setSignalSettings, subscribeSignals, summarizeStatuses } from '../signals.ts';
 import type { Signal } from '../signals.ts';
+import { blinkTwice, setBlinkHeld } from './blink.ts';
 import { Bubble } from './Bubble.tsx';
 import { IZY_STATE_LABELS, IzyFigure, izyStateOf } from './IzyFigure.tsx';
 import { IZY_EXPRESSION_LABELS } from './IzyFace.tsx';
@@ -262,15 +265,23 @@ export function Izy() {
     [picker, requestFor, updateQueue],
   );
 
-  // Une réplique s'affiche : elle entre dans « Ce que j'ai dit ».
+  // Une réplique s'affiche : elle entre dans « Ce que j'ai dit », iZy cligne deux fois.
   const shown = queue.shown;
   useEffect(() => {
     if (!shown) return undefined;
     setSaid((list) => [...list, { id: shown.id, at: Date.now(), text: shown.text }].slice(-SAID_MAX));
     if (shown.event === 'cr_oublie') writeStorage(FORGOTTEN_KEY, today());
+    blinkTwice();
     return undefined;
     // Une fois par réplique (par id), pas à chaque rendu.
   }, [shown?.id]);
+
+  // Bulle affichée ou menu ouvert : pas de clignement de repos.
+  const quiet = shown !== null || menuOpen;
+  useEffect(() => {
+    setBlinkHeld(quiet);
+  }, [quiet]);
+  useEffect(() => () => setBlinkHeld(false), []);
 
   // Bulles réglées sur « aucune » : silence immédiat.
   useEffect(() => {
@@ -337,7 +348,7 @@ export function Izy() {
           setMenuOpen(!menuOpen);
         }}
       >
-        <IzyFigure state={robot} mark={view.mark} />
+        <IzyFigure state={robot} mark={view.mark} blink />
         <span className="izy__name" aria-hidden="true">
           iZy · {stateName}
         </span>

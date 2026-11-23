@@ -21,7 +21,7 @@ function ordered(items: RunSummary[]): { active: RunSummary[]; queued: RunSummar
 }
 
 /**
- * Les autres runs en cours et la file, dans « En mission » sous le run suivi (`exclude`) : une ligne posée par run,
+ * Les autres runs en cours et la file, dans « En cours » sous le run suivi (`exclude`) : une ligne posée par run,
  * à plat (le survol change le fond). Absent quand rien d'autre ne tourne ni n'attend. La maquette ne dessine qu'un
  * run (DESIGN.md, écart 7) : les suivants passent ici, en registre compact.
  */
@@ -34,7 +34,7 @@ export function RunningBand({ exclude = null }: { exclude?: string | null }) {
   return (
     <section className="band" aria-labelledby="band-title">
       <h3 className="band__title" id="band-title">
-        {exclude ? 'Aussi en mission' : 'En cours'}
+        {exclude ? 'Aussi en cours' : 'En cours'}
         {active.length > 0 ? <span className="band__count num">{active.length}</span> : null}
         {queued.length > 0 ? <span className="band__queue num">{queued.length} en file</span> : null}
       </h3>

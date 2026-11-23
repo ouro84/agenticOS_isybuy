@@ -4,7 +4,7 @@
  * ci-dessous, sous `.page--home`.
  */
 
-/* Sur l'accueil, iZy est en grand dans « En mission » : la miniature (et sa bulle) de la barre haute disparaît. */
+/* Sur l'accueil, iZy est en grand dans « En cours » : la miniature (et sa bulle) de la barre haute disparaît. */
 .topbar[data-route='home'] .izy {
   display: none;
 }
@@ -33,7 +33,7 @@
   --c: var(--color-accent);
   min-width: 0;
 }
-.ann[data-role='mission'] {
+.ann[data-role='running'] {
   --c: var(--color-status-en-cours);
 }
 .ann[data-role='valider'] {
@@ -152,7 +152,7 @@
   color: var(--color-text);
 }
 
-/* ---------- Grille : En mission | À relire | Pannes, À venir ---------- */
+/* ---------- Grille : En cours | À relire | Pannes, À venir ---------- */
 
 .home-grid {
   display: grid;
@@ -189,27 +189,27 @@
   font-size: var(--text-small);
 }
 
-/* ---------- En mission : iZy en grand, bulle, run suivi ---------- */
+/* ---------- En cours : iZy en grand, bulle, run suivi ---------- */
 
-.mission-top {
+.running-top {
   display: grid;
   grid-template-columns: var(--home-izy-col) minmax(0, 1fr);
   align-items: start;
   gap: 8px 22px;
 }
-.mission-top__izy {
+.running-top__izy {
   display: grid;
   justify-items: center;
   min-width: 0;
 }
-.mission-top__pedestal {
+.running-top__pedestal {
   display: block;
   width: calc(var(--home-izy-size) * 0.9);
   height: 16px;
   margin-top: -6px;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--color-accent) 30%, transparent), transparent);
 }
-.mission-top__state {
+.running-top__state {
   display: flex;
   gap: var(--space-2);
   margin: 10px 0 0;
@@ -218,10 +218,10 @@
   font-size: var(--text-m);
   font-weight: var(--weight-bold);
 }
-.mission-top__state b {
+.running-top__state b {
   color: var(--color-text);
 }
-.mission-top__main {
+.running-top__main {
   min-width: 0;
 }
 
@@ -279,41 +279,41 @@
 }
 
 /* Le run suivi */
-.mission__title {
+.live-run__title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
 }
-.mission__title .chip {
+.live-run__title .chip {
   margin-left: 0;
 }
-.mission__label {
+.live-run__label {
   margin: 8px 0 4px;
   font-family: var(--font-display);
   font-size: 21px;
   font-weight: var(--weight-bold);
   line-height: 1.2;
 }
-.mission__label a {
+.live-run__label a {
   color: var(--color-text);
   text-decoration: none;
 }
-.mission__label a:hover {
+.live-run__label a:hover {
   color: var(--color-accent-strong);
 }
-.mission__meta {
+.live-run__meta {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-small);
 }
-.mission__clock {
+.live-run__clock {
   display: flex;
   align-items: flex-end;
   gap: 14px;
   margin-top: 10px;
 }
-.mission__timer {
+.live-run__timer {
   color: var(--color-text);
   font-family: var(--font-mono);
   font-size: var(--home-timer);
@@ -321,20 +321,20 @@
   line-height: 1;
   letter-spacing: var(--tracking-timer, -0.02em);
 }
-.mission__unit {
+.live-run__unit {
   padding-bottom: 6px;
   color: var(--color-text-muted);
   font-size: var(--text-small);
 }
-.mission__unit b {
+.live-run__unit b {
   color: var(--color-text);
   font-family: var(--font-display);
   font-size: 18px;
 }
-.mission__gauge {
+.live-run__gauge {
   margin-top: 14px;
 }
-.mission__legend {
+.live-run__legend {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -343,26 +343,26 @@
   color: var(--color-text-muted);
   font-size: var(--text-small);
 }
-.mission__actions {
+.live-run__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin-top: 14px;
 }
-.mission__error,
-.mission__notice {
+.live-run__error,
+.live-run__notice {
   margin: var(--space-2) 0 0;
   font-size: var(--text-small);
 }
-.mission__error {
+.live-run__error {
   color: var(--color-status-panne);
   font-weight: var(--weight-medium);
 }
-.mission__notice {
+.live-run__notice {
   color: var(--color-text-muted);
 }
-.mission__empty {
+.live-run__empty {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -371,12 +371,12 @@
   color: var(--color-text-muted);
   font-size: 15.5px;
 }
-.mission__empty .icon {
+.live-run__empty .icon {
   width: 28px;
   height: 28px;
   color: var(--color-text-faint);
 }
-.mission__empty strong {
+.live-run__empty strong {
   color: var(--color-text);
 }
 
@@ -454,17 +454,17 @@
   white-space: nowrap;
 }
 
-/* Les autres runs en cours et la file (RunningBand), dans « En mission » */
-.home-mission .band {
+/* Les autres runs en cours et la file (RunningBand), dans « En cours » */
+.home-running .band {
   margin: 16px 0 0;
 }
-.home-mission .band__title {
+.home-running .band__title {
   margin: 0 0 var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--text-title-sm);
   font-weight: var(--weight-medium);
 }
-.home-mission .band__count {
+.home-running .band__count {
   min-width: 0;
   height: auto;
   padding: 0;
@@ -474,7 +474,7 @@
   font-size: var(--text-title-sm);
   font-weight: var(--weight-black);
 }
-.home-mission .band__list {
+.home-running .band__list {
   display: grid;
   gap: 6px;
   overflow: visible;
@@ -482,10 +482,10 @@
   border-radius: 0;
   background: none;
 }
-.home-mission .band__list > li + li {
+.home-running .band__list > li + li {
   border-top: 0;
 }
-.home-mission .band__link {
+.home-running .band__link {
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 4px 12px;
   min-height: 0;
@@ -494,14 +494,14 @@
   background: var(--color-surface-hover);
   transition: border-color var(--motion-hover) var(--ease-out);
 }
-.home-mission .band__link:hover {
+.home-running .band__link:hover {
   border-color: var(--color-border-strong);
   background: var(--color-surface-hover);
 }
-.home-mission .band__when {
+.home-running .band__when {
   display: none;
 }
-.home-mission .band__go {
+.home-running .band__go {
   color: var(--color-accent-strong);
   font-family: var(--font-display);
   font-size: var(--text-control-s);
@@ -1281,7 +1281,7 @@ a.props:hover {
 }
 /* Téléphone : iZy passe au-dessus de sa bulle */
 @media (max-width: 34rem) {
-  .mission-top {
+  .running-top {
     grid-template-columns: minmax(0, 1fr);
   }
   .home-bubble::after {

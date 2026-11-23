@@ -45,7 +45,7 @@
   --color-on-accent: light-dark(oklch(99% 0.005 195), oklch(18% 0.035 265));
 
   /* ---------- Plaques et écran ---------- */
-  /* Plaque nuit : en-têtes de baie, « Ordre de mission » en sombre */
+  /* Plaque nuit : en-têtes de baie, « Lancement » en sombre */
   --color-plate: light-dark(oklch(28% 0.045 266), oklch(31% 0.05 262));
   --color-on-plate: light-dark(oklch(96% 0.01 250), oklch(94.5% 0.014 250));
   /* Visière d'iZy et sa tablette : ne sert à rien d'autre */
@@ -84,6 +84,9 @@
   --color-izy-travail: oklch(82% 0.13 250);
   --color-izy-inquiet: oklch(78% 0.17 32);
   --color-izy-content: oklch(86% 0.16 150);
+  --color-izy-a-valider: oklch(80% 0.14 330);
+  /* Hors ligne : yeux et antenne éteints, gris sur la visière ternie */
+  --color-izy-hors-ligne: oklch(66% 0.012 260);
   /* Goutte de sueur de l'état inquiet */
   --color-izy-sweat: oklch(80% 0.09 230);
 
@@ -164,7 +167,7 @@
   --cut-slot: 8px; /* case d'objet */
   --cut-xs: 6px; /* pastille de statut, repère de frise */
   --cut-2xs: 5px; /* case du relevé, repère de l'enregistreur */
-  /* Biais : jauges et barres de durée ; compteurs de la barre haute et pilules de mission */
+  /* Biais : jauges et barres de durée ; compteurs de la barre haute et pilules de run */
   --skew-gauge: -18deg;
   --skew-chip: -12deg;
   /* Arrondis : seulement la touche kbd, le champ, la bulle d'iZy (et iZy lui-même) */
@@ -217,7 +220,7 @@
   --palette-input-height: 3rem;
   --palette-item-height: 2.75rem;
 
-  /* iZy : miniature de la barre haute, accueil, carte du run, fin de mission, toast */
+  /* iZy : miniature de la barre haute, accueil, carte du run, fin de run, toast */
   --izy-size: 2.75rem; /* 44 px */
   --izy-size-hero: 14.75rem; /* 236 px */
   --izy-size-run: 5.5rem; /* 88 px */
@@ -245,12 +248,13 @@
 
   /* ---------- Mouvement : une fois par événement, jamais de boucle ---------- */
   --motion-fast: 120ms; /* appui */
+  --motion-blink: 60ms; /* fermeture et réouverture des yeux d'iZy (clignement de 140 ms) */
   --motion-hover: 150ms; /* survol : fond ou bord */
   --motion-base: 200ms; /* fondu du mouvement réduit */
   --motion-out: 300ms; /* sortie de toast */
   --motion-slow: 350ms; /* changement d'état d'iZy, entrée de toast, parole */
   --motion-step: 450ms; /* nouvelle étape du journal */
-  --motion-stamp: 450ms; /* tampon « Mission terminée » */
+  --motion-stamp: 450ms; /* tampon « Run terminé » */
   --motion-bump: 500ms; /* sursaut d'iZy, bouton chargé */
   --motion-draw: 900ms; /* onde d'iZy */
   --motion-confetti: 1100ms;

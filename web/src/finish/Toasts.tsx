@@ -6,7 +6,7 @@
 //   ligne, bouton d'action (« Ouvrir le CR », « Décider », « Ouvrir la boîte ») et fermeture (cible de 32 px).
 // - Le survol ou le focus clavier dans la pile suspend la disparition de tous les toasts ; elle reprend là où elle en était.
 // - Région `role="status"` (`aria-live="polite"`), y compris pour une panne : pas d'alerte qui interrompt une lecture
-//   (DESIGN.md demande `alert` pour une panne : décision de M4 gardée, à trancher par Arnaud).
+//   (décision d'Arnaud du 23 novembre 2026, DESIGN.md « Toasts »).
 // - Raccourcis : `Alt+O` ouvre le dernier toast ; `Échap` ferme le toast qui a le focus.
 // - Mouvement : entrée (24 px vers le haut, 350 ms), sortie (300 ms) ; Motion retire les déplacements sous
 //   `prefers-reduced-motion` (`MotionConfig reducedMotion="user"` dans App.tsx), le fondu reste.
@@ -28,9 +28,10 @@ const ENTER = { duration: 0.35, ease: [0.2, 0.8, 0.2, 1] } as const;
 const EXIT = { duration: 0.3, ease: 'easeIn' } as const;
 const SLIDE = { type: 'spring', stiffness: 380, damping: 34 } as const;
 
-/** État d'iZy pour l'événement d'un toast : content pour OK, inquiet pour une panne, calme sinon. */
+/** État d'iZy pour l'événement d'un toast : content pour OK, attentif pour A_VALIDER, inquiet pour une panne, calme sinon. */
 function izyFor(status: RunStatus | null): IzyState {
   if (status === 'OK') return 'content';
+  if (status === 'A_VALIDER') return 'a_valider';
   if (status === 'PANNE' || status === 'ECHEC' || status === 'TIMEOUT') return 'inquiet';
   return 'calme';
 }

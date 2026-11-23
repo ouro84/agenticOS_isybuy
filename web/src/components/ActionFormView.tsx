@@ -440,10 +440,10 @@ function Fiche({ action, last, planned, now }: { action: ActionSummary; last: La
 }
 
 /**
- * Ordre de mission (DESIGN.md) : plaque d'en-tête, case du runner et titre, fiche, paramètres, pré-vol, bouton.
+ * Lancement (DESIGN.md) : plaque d'en-tête, case du runner et titre, fiche, paramètres, pré-vol, bouton.
  * La dernière version vue de l'action reste affichée si elle quitte le registre (saisie gardée, Lancer indisponible).
  */
-function MissionOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
+function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
   const { data, error, loading, activity, activeCount, now } = ctx;
   const current = data?.items.find((item) => item.id === id) ?? null;
   const [lastSeen, setLastSeen] = useState<ActionSummary | null>(null);
@@ -477,7 +477,7 @@ function MissionOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
     <section className="panel panel--raised ordre page--form" data-tick="accent" aria-labelledby={plateId}>
       <div className="ordre__plate">
         <h2 className="ordre__plate-title" id={plateId}>
-          Ordre de mission
+          Lancement
         </h2>
         {action ? <span className="ordre__provider">{action.provider}</span> : null}
       </div>
@@ -550,7 +550,7 @@ function MissionOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
   );
 }
 
-/** `/actions/:id` : l'écran Actions, action choisie dans l'Ordre de mission. */
+/** `/actions/:id` : l'écran Actions, action choisie dans le panneau Lancement. */
 export function ActionFormView({ id }: { id: string }) {
-  return <ActionsScreen selectedId={id} renderOrder={(ctx) => <MissionOrder id={id} ctx={ctx} />} />;
+  return <ActionsScreen selectedId={id} renderOrder={(ctx) => <LaunchOrder id={id} ctx={ctx} />} />;
 }

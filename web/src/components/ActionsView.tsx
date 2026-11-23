@@ -28,7 +28,7 @@ export function useMinuteClock(): number {
   return now;
 }
 
-/** Ce que l'écran a lu, passé à l'Ordre de mission. */
+/** Ce que l'écran a lu, passé au panneau Lancement. */
 export interface ActionsContext {
   data: ActionsResponse | null;
   error: Error | null;
@@ -161,13 +161,13 @@ function Bay({ provider, items, ctx, selectedId, complete }: { provider: string;
 interface ScreenProps {
   /** Action choisie (`/actions/:id`) ; null sur `/actions`. */
   selectedId: string | null;
-  /** Ordre de mission : rendu par l'écran de l'action choisie, ou l'invite de `/actions`. */
+  /** Panneau Lancement : rendu par l'écran de l'action choisie, ou l'invite de `/actions`. */
   renderOrder: (ctx: ActionsContext) => ReactNode;
 }
 
 /**
- * Écran Actions (DESIGN.md, « Actions ») : panneau de commandes | Ordre de mission, puis la carte des passages.
- * `/actions` et `/actions/:id` le partagent ; seul l'Ordre de mission change. Les déclencheurs cloud gardent leur
+ * Écran Actions (DESIGN.md, « Actions ») : panneau de commandes | Lancement, puis la carte des passages.
+ * `/actions` et `/actions/:id` le partagent ; seul le panneau Lancement change. Les déclencheurs cloud gardent leur
  * carte sur la boîte : ils ne se lancent pas d'ici.
  */
 export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
@@ -252,15 +252,15 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
   );
 }
 
-/** `/actions` : le panneau de commandes, l'Ordre de mission attend une action. */
+/** `/actions` : le panneau de commandes, le panneau Lancement attend une action. */
 export function ActionsView() {
   return (
     <ActionsScreen
       selectedId={null}
       renderOrder={() => (
-        <aside className="panel panel--raised ordre ordre--idle" data-tick="accent" aria-label="Ordre de mission">
+        <aside className="panel panel--raised ordre ordre--idle" data-tick="accent" aria-label="Lancement">
           <div className="ordre__plate">
-            <h2 className="ordre__plate-title">Ordre de mission</h2>
+            <h2 className="ordre__plate-title">Lancement</h2>
           </div>
           <p className="ordre__idle">Choisir une action dans le panneau de commandes : sa fiche, ses paramètres et le pré-vol s’affichent ici.</p>
           <p className="ordre__hint">

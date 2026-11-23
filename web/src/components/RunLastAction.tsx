@@ -15,7 +15,7 @@ interface RunLastActionProps {
   now: number;
   /** Run arrêté : « Dernière action avant l'arrêt », sur fond éteint. */
   stopped?: boolean;
-  /** Forme compacte (accueil, colonne « En mission »). */
+  /** Forme compacte (accueil, colonne « En cours »). */
   compact?: boolean;
 }
 

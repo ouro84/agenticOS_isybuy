@@ -13,10 +13,10 @@ import { Link } from './Link.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
 /** Ancres des zones de l'accueil, visées par les voyants. */
-export const HOME_ANCHORS = { mission: 'home-mission', inbox: 'home-inbox', pannes: 'home-pannes', next: 'home-next' } as const;
+export const HOME_ANCHORS = { running: 'home-running', inbox: 'home-inbox', pannes: 'home-pannes', next: 'home-next' } as const;
 
 interface LampProps {
-  role: 'mission' | 'relire' | 'valider' | 'pannes' | 'prochain';
+  role: 'running' | 'relire' | 'valider' | 'pannes' | 'prochain';
   label: string;
   short: string;
   icon: ReactNode;
@@ -89,9 +89,9 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
   return (
     <ul className="annun" aria-label="État en un coup d’œil">
       <Annunciator
-        role="mission"
-        label="En mission"
-        short="Mission"
+        role="running"
+        label="En cours"
+        short="En cours"
         icon={glyph('EN_COURS')}
         value={
           <>
@@ -101,8 +101,8 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
         }
         sub={live ? live.label : queued > 0 ? `${queued} en file` : 'aucun agent au travail'}
         lit={active.length > 0}
-        aria={`${active.length} agent${active.length > 1 ? 's' : ''} sur ${MAX_RUNS} en mission${queued > 0 ? `, ${queued} en file` : ''}`}
-        to={live ? runPath(live.id) : `#${HOME_ANCHORS.mission}`}
+        aria={`${active.length} run${active.length > 1 ? 's' : ''} en cours sur ${MAX_RUNS}${queued > 0 ? `, ${queued} en file` : ''}`}
+        to={live ? runPath(live.id) : `#${HOME_ANCHORS.running}`}
       />
       <Annunciator
         role="relire"

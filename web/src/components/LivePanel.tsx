@@ -62,7 +62,7 @@ interface LiveProps {
 }
 
 /**
- * Barre de mission d'un run en direct (DESIGN.md, Layout > Run), sur toute la largeur : pastille, paramètres, titre,
+ * Barre du run en direct (DESIGN.md, Layout > Run), sur toute la largeur : pastille, paramètres, titre,
  * méta | chrono | Arrêter ; dessous la dernière action et la jauge du délai. Elle est commune au run en file et au
  * run actif : le bouton Arrêter garde sa place quand le run démarre, et le focus avec lui.
  */

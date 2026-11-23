@@ -180,7 +180,7 @@
   font-weight: var(--weight-regular);
 }
 
-/* Formulaire d'une action retirée du registre : plaque PANNE dans l'Ordre de mission */
+/* Formulaire d'une action retirée du registre : plaque PANNE dans le panneau Lancement */
 .formremoved {
   display: grid;
   gap: var(--space-1);

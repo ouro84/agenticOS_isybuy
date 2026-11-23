@@ -13,7 +13,7 @@ interface PanelProps {
   as?: ElementType;
   /** Couleur de l'angle haut gauche (sinon `border-strong`). */
   tick?: Tick;
-  /** Ombre « panneau surélevé » : En mission, barre de mission, Mission terminée, Ordre de mission. */
+  /** Ombre « panneau surélevé » : En cours, barre du run, Run terminé, Lancement. */
   raised?: boolean;
   className?: string;
   children: ReactNode;

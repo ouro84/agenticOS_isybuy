@@ -49,7 +49,7 @@ function Counter({ to, status, value, label, aria, alarm = false }: CounterProps
 /**
  * Barre haute (DESIGN.md, « Barre haute » et Layout « Cadre commun ») : collante, 64 px, fond de page translucide.
  * De gauche à droite : marque, onglets (Accueil, Run en direct, Actions, Historique), sur les écrans autres que
- * l'accueil trois compteurs biaisés (en mission, à relire, pannes 24 h), la place réservée `.topbar__slot` (bulle
+ * l'accueil trois compteurs biaisés (en cours, à relire, pannes 24 h), la place réservée `.topbar__slot` (bulle
  * d'iZy aujourd'hui, toast logé sur l'accueil large demain), puis iZy en miniature, « Commandes Ctrl K », le son
  * (`aria-pressed`) et le thème. `data-route` sur la barre : l'écran courant, pour une règle propre à un écran
  * (l'accueil masquera la miniature quand il posera iZy en grand).
@@ -121,8 +121,8 @@ export function Header() {
               to={live ? runPath(live.id) : homePath()}
               status="EN_COURS"
               value={active.length}
-              label="en mission"
-              aria={`${active.length} en mission`}
+              label="en cours"
+              aria={`${active.length} run${active.length > 1 ? 's' : ''} en cours`}
             />
             <Counter to={homePath()} status="OK" value={unread} label="à relire" aria={`${unread} CR à relire`} />
             <Counter

@@ -39,7 +39,7 @@ export const CheckIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** Bouclier (`i-shield`) : secteur calme, aucun agent en mission. */
+/** Bouclier (`i-shield`) : secteur calme, aucun run en cours. */
 export const ShieldIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 3l7.5 3v6c0 4.5-3.2 7.6-7.5 9-4.3-1.4-7.5-4.5-7.5-9V6z" />
