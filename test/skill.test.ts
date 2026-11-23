@@ -266,7 +266,7 @@ describe('buildContinuation : suite d’un run en mode skill', () => {
     assert.deepEqual([fileNow.skill, fileNow.skillFile], [undefined, 'C:\\skills\\revue\\SKILL.md']);
   });
 
-  it('addDirs : seuls les littéraux du registre présents chez le parent sont reconduits, jamais un {{param}}', () => {
+  it('addDirs (ADR-0022) : les littéraux du registre au départ de la suite, jamais un {{param}}', () => {
     const quiet = { warn: () => {} };
     // Dossier ajouté à la main dans meta.json : absent du registre, donc absent de la suite.
     const forged = parent({ addDirs: [docsDir, extraDir, secretDir] });
@@ -274,13 +274,13 @@ describe('buildContinuation : suite d’un run en mode skill', () => {
     // Littéral retiré du registre depuis le run : la suite le perd ; un {{param}} n'est jamais reconduit.
     assert.equal('addDirs' in buildContinuation(parent(), 'x', action({ addDirs: ['{{dossier}}'] }), [], quiet), false);
     assert.equal('addDirs' in buildContinuation(parent(), 'x', action({ addDirs: undefined }), [], quiet), false);
-    // Dossier ajouté au registre depuis le run : la suite ne le gagne pas.
-    assert.deepEqual(buildContinuation(parent({ addDirs: [docsDir] }), 'x', action({ addDirs: [docsDir, secretDir, '{{dossier}}'] })).addDirs, [docsDir]);
+    // Dossier ajouté au registre depuis le run : la suite le gagne (manifeste corrigé puis « Continuer »).
+    assert.deepEqual(buildContinuation(parent({ addDirs: [docsDir] }), 'x', action({ addDirs: [docsDir, secretDir, '{{dossier}}'] })).addDirs, [docsDir, secretDir]);
     // Paramètre du parent vide ou absent : même résultat, le dossier du parent n'est pas reconduit.
     assert.deepEqual(buildContinuation(parent({}, { ticket: 'IDT-1' }), 'x', action(), [], quiet).addDirs, [docsDir]);
-    // Parent sans addDirs : rien, quel que soit le registre.
-    assert.equal('addDirs' in buildContinuation(parent({ addDirs: undefined }), 'x', action()), false);
-    assert.equal('addDirs' in buildContinuation(parent({ addDirs: 'C:\\' as unknown as string[] }), 'x', action()), false);
+    // Parent sans addDirs, ou addDirs illisible : les littéraux du registre.
+    assert.deepEqual(buildContinuation(parent({ addDirs: undefined }), 'x', action()).addDirs, [docsDir]);
+    assert.deepEqual(buildContinuation(parent({ addDirs: 'C:\\' as unknown as string[] }), 'x', action()).addDirs, [docsDir]);
   });
 
   it('addDirs (revue) : params et action.addDirs du meta.json trafiqués vers un dossier quelconque → absents de la suite', () => {
@@ -318,9 +318,10 @@ describe('buildContinuation : suite d’un run en mode skill', () => {
     lines.length = 0;
     buildContinuation(parent({ addDirs: [docsDir] }), 'x', action(), [], { warn, isDirectory: () => null });
     assert.deepEqual(lines, [`Avertissement : dossier autorisé non reconduit dans la suite : ${docsDir}`]);
-    // Rien de perdu, rien de dit.
+    // Rien de perdu, rien de dit ; un dossier gagné (ajouté au registre) n'est pas signalé non plus.
     lines.length = 0;
     buildContinuation(parent({ addDirs: [docsDir] }), 'x', action(), [], { warn });
+    buildContinuation(parent({ addDirs: undefined }), 'x', action(), [], { warn });
     assert.deepEqual(lines, []);
   });
 

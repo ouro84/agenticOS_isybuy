@@ -4,6 +4,8 @@ Statut : Acceptée · 17 novembre 2026
 
 Précise ADR-0005, ADR-0006, ADR-0010 et ADR-0012 sans les remplacer. Plan détaillé : `.paul/phases/04-decider/04-plan-m3.md`.
 
+Amendée par ADR-0022 (23 novembre 2026) : une suite prend les outils et les dossiers littéraux du registre au moment où elle part, plus les outils cochés, et non plus ceux du parent encore déclarés.
+
 ## Contexte
 
 ADR-0006 pose le principe : un agent décrit l'écriture qu'il n'a pas le droit de faire, finit en `A_VALIDER`, et « Autoriser et continuer » relance sa session avec les outils cochés. Elle ne dit pas ce qui borne un outil proposé. Or le compte rendu d'un agent est une donnée non fiable : une page lue, un ticket ou un fichier peut y avoir glissé une proposition. Sans borne, un CR piégé pourrait faire accorder `Bash(*)` sous un aperçu anodin.

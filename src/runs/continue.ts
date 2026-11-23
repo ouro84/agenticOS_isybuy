@@ -155,11 +155,12 @@ export function interruptionNote(status: string): string | null {
 }
 
 /**
- * Dossiers en plus d'une suite : les dossiers littéraux (sans `{{param}}`) déclarés par l'action du registre qui
- * figurent aussi dans l'instantané du parent et passent encore les contrôles du lancement (absolu, existant, dossier,
- * ni racine de volume ni chemin d'appareil). Une entrée `{{param}}` n'est jamais reconduite : sa valeur ne se lit que
- * dans le meta.json du parent, synchronisé donc modifiable, et rien d'autre ne l'atteste. Chaque dossier du parent non
- * reconduit est signalé par `warn`. Le chemin gardé est celui du registre, jamais la graphie du meta.json.
+ * Dossiers en plus d'une suite (ADR-0022) : les dossiers littéraux (sans `{{param}}`) que l'action du registre déclare
+ * au départ de la suite et qui passent encore les contrôles du lancement (absolu, existant, dossier, ni racine de
+ * volume ni chemin d'appareil). Un dossier ajouté au registre depuis le parent est donc gagné. Une entrée `{{param}}`
+ * n'est jamais reconduite : sa valeur ne se lit que dans le meta.json du parent, synchronisé donc modifiable, et rien
+ * d'autre ne l'atteste. Chaque dossier du parent absent de la suite est signalé par `warn`. Le chemin gardé est celui
+ * du registre, jamais la graphie du meta.json.
  */
 function continuationAddDirs(
   parent: Pick<RunMeta, 'action'>,
@@ -167,20 +168,19 @@ function continuationAddDirs(
   isDirectory: ((dir: string) => boolean | null) | undefined,
   warn: (line: string) => void,
 ): string[] {
-  const inherited: unknown = (parent.action as ClaudeAction).addDirs;
-  if (!Array.isArray(inherited) || inherited.length === 0) return [];
-  const literals = (registryAction.addDirs ?? []).filter(
-    (entry) => !entry.includes('{{') && !entry.includes('}}') && addDirProblem(entry, isDirectory) === null,
-  );
   const kept: string[] = [];
-  for (const dir of inherited) {
-    const match = typeof dir === 'string' ? literals.find((candidate) => sameDir(candidate, dir)) : undefined;
-    if (match === undefined) {
-      if (typeof dir === 'string') warn(`Avertissement : dossier autorisé non reconduit dans la suite : ${dir}`);
-      continue;
-    }
-    const resolved = path.resolve(match);
+  for (const entry of registryAction.addDirs ?? []) {
+    if (entry.includes('{{') || entry.includes('}}') || addDirProblem(entry, isDirectory) !== null) continue;
+    const resolved = path.resolve(entry);
     if (!kept.includes(resolved)) kept.push(resolved);
+  }
+  const inherited: unknown = (parent.action as ClaudeAction).addDirs;
+  if (Array.isArray(inherited)) {
+    for (const dir of inherited) {
+      if (typeof dir === 'string' && !kept.some((candidate) => sameDir(candidate, dir))) {
+        warn(`Avertissement : dossier autorisé non reconduit dans la suite : ${dir}`);
+      }
+    }
   }
   return kept;
 }
@@ -243,9 +243,9 @@ function readRunLink(id: string): RunLinkInfo | null {
 /**
  * Instantané de la suite : celui du parent (cwd, stateOf, outputs), consigne remplacée telle quelle (jamais
  * substituée), modèle et délai pris à l'action du registre (amende ADR-0012, ADR-0015 : un meta.json modifié ne change
- * ni l'un ni l'autre), note d'interruption en tête si besoin, outils = ceux du parent encore déclarés par l'action du
- * registre (égalité exacte, ordre du parent) puis `extraTools`, `resume` = session du parent. Outils proposables :
- * ceux de l'instantané du parent encore déclarés par l'action du registre (même intersection) ; `io.noProposals`
+ * ni l'un ni l'autre), note d'interruption en tête si besoin, outils = ceux de l'action du registre au départ de la
+ * suite (ADR-0022, ordre du registre) puis `extraTools`, `resume` = session du parent. Outils proposables :
+ * ceux de l'instantané du parent encore déclarés par l'action du registre (intersection, inchangée par ADR-0022) ; `io.noProposals`
  * les force à vide (une suite autorisée ne propose pas à son tour, ADR-0015).
  * Mode skill : gardé si le parent l'était et que l'action du registre l'est encore, avec le marqueur du registre
  * (`skill` ou `skillFile`) ; le runner met alors le préambule en prompt système et la consigne seule sur stdin, sans
@@ -271,9 +271,9 @@ export function buildContinuation(
   } = {},
 ): ClaudeSnapshot {
   const base = parent.action as ClaudeAction;
-  const declared = new Set(registryAction.allowedTools);
-  const allowedTools = (base.allowedTools ?? []).filter((tool) => declared.has(tool));
-  for (const tool of extraTools) if (!allowedTools.includes(tool)) allowedTools.push(tool);
+  // Outils du registre au départ de la suite (ADR-0022), jamais ceux du meta.json du parent, puis les outils cochés.
+  const allowedTools: string[] = [];
+  for (const tool of [...registryAction.allowedTools, ...extraTools]) if (!allowedTools.includes(tool)) allowedTools.push(tool);
   const inheritedProposable: unknown = base.proposableTools;
   const declaredProposable = new Set(registryAction.proposableTools ?? []);
   const proposableTools = io.noProposals || !Array.isArray(inheritedProposable)

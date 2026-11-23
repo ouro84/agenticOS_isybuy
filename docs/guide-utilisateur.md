@@ -285,7 +285,7 @@ Deux façons de relancer depuis le détail d'un run (ADR-0012).
 
 Rejouer relance l'action avec les mêmes valeurs de paramètres, en lisant le registre tel qu'il est aujourd'hui. Si le manifeste a changé depuis, la consigne peut donc être différente. Le nouveau run porte la puce « relance ».
 
-Continuer envoie une nouvelle consigne dans la même session Claude. On tape la consigne dans « Consigne de la suite » (`Ctrl+Entrée` envoie, `Échap` ferme) puis « Lancer la suite ». La suite garde le dossier de travail et les outils du run d'origine encore déclarés au registre, sans droit en plus. En ligne de commande, la consigne vient de `--prompt-file` ou de l'entrée standard (64 Ko au plus).
+Continuer envoie une nouvelle consigne dans la même session Claude. On tape la consigne dans « Consigne de la suite » (`Ctrl+Entrée` envoie, `Échap` ferme) puis « Lancer la suite ». La suite garde le dossier de travail du run d'origine, mais prend les outils et les dossiers en plus du manifeste tel qu'il est au moment où elle part (ADR-0022). Un droit oublié se corrige donc dans le manifeste, puis « Continuer » le donne à la suite sans perdre la session ; un droit retiré est perdu. En ligne de commande, la consigne vient de `--prompt-file` ou de l'entrée standard (64 Ko au plus).
 
 Le bouton « Continuer » est grisé, avec sa raison, quand :
 
@@ -296,7 +296,7 @@ Le bouton « Continuer » est grisé, avec sa raison, quand :
 
 Dans tous ces cas, Rejouer reste possible. Une seule suite à la fois par run d'origine. Un run qui a une suite sort de « À relire ». Le coût affiché pour une suite est le coût rapporté moins celui du parent.
 
-Une suite ne reprend que les dossiers en plus écrits en dur dans le manifeste. Continuer un `specs-reader-dossier` repart donc sans l'accès direct au dossier choisi au lancement (le CLI l'annonce).
+Une suite ne prend que les dossiers en plus écrits en dur dans le manifeste, jamais un dossier `{{param}}`. Continuer un `specs-reader-dossier` repart donc sans l'accès direct au dossier choisi au lancement (le CLI l'annonce).
 
 ## Retrouver un compte rendu
 

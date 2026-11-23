@@ -4,6 +4,8 @@ Statut : Acceptée · 16 octobre 2026
 
 Précise ADR-0002, ADR-0006, ADR-0009 et ADR-0011 sans les remplacer. Séance de grilling : `.paul/phases/03-lancer/03-grilling-rejouer-continuer.md`.
 
+Amendée par ADR-0015 (modèle et délai pris au registre) et ADR-0022 (outils et dossiers pris au registre au départ de la suite : une suite peut avoir plus de droits que son parent).
+
 ## Contexte
 
 R20 demande de relancer une action avec les mêmes paramètres, R21 de reprendre un run par `--resume` avec une consigne saisie par Arnaud, R22 d'afficher les runs liés comme une chaîne. M3 réutilisera la reprise pour « Autoriser et continuer » avec des outils en plus (ADR-0006). D'après la documentation de Claude Code (2.1.278) : une session se reprend sur la même machine seulement, elle est conservée 30 jours par défaut, `--resume` sans `--fork-session` réutilise le même identifiant (deux reprises simultanées mêlent leurs messages), un `-p --resume` démarre dans le mode de permission d'un nouveau `-p`, et le coût rapporté d'une reprise inclut les runs précédents.
