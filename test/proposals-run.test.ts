@@ -180,6 +180,12 @@ describe('worker : questions d’un CR (#29)', () => {
     assert.equal(meta.questions!.length, 1);
   });
 
+  it('bloc questions présent mais inutilisable : questions null, questionsError renseigné', () => {
+    const meta = readMetaOf(cliRun(['run', 'propose'], { FAKE_CLAUDE_SCENARIO: 'ok-questions-invalides' }).id!);
+    assert.equal(meta.questions, null);
+    assert.match(meta.questionsError!, /JSON/);
+  });
+
   it('CR sans aucune question : questions et questionsError à null', () => {
     const meta = readMetaOf(cliRun(['run', 'propose'], { FAKE_CLAUDE_SCENARIO: 'ok' }).id!);
     assert.equal(meta.questions, null);

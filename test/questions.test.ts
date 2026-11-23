@@ -272,3 +272,17 @@ describe('stripQuestionsBlock', () => {
     assert.equal(stripQuestionsBlock(open), open);
   });
 });
+
+describe('extractQuestions (absent)', () => {
+  it('absent: true pour un CR sans bloc ni motif', () => {
+    const r = extractQuestions(report('Rien à demander.'));
+    assert.equal(r.questions, null);
+    assert.equal(r.absent, true);
+  });
+  it('pas d’absent pour un bloc présent mais inutilisable (JSON invalide)', () => {
+    const r = extractQuestions(report('```questions\n{pas du json\n```'));
+    assert.equal(r.questions, null);
+    assert.notEqual(r.error, null);
+    assert.equal(r.absent, undefined);
+  });
+});

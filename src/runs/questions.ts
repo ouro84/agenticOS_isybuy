@@ -41,7 +41,12 @@ export interface Question {
   /** Raison d'invalidité (français court), `null` si la question est exploitable. */
   issue: string | null;
 }
-export interface ParsedQuestions { questions: Question[] | null; error: string | null }
+export interface ParsedQuestions {
+  questions: Question[] | null;
+  error: string | null;
+  /** `true` quand le compte rendu ne porte ni bloc ni motif de question (absence, pas une erreur d'analyse). */
+  absent?: true;
+}
 
 const TYPES: readonly string[] = ['unique', 'multiple', 'libre'];
 
@@ -169,7 +174,7 @@ export function parseQuestionsBlock(report: string): ParsedQuestions {
   try {
     if (typeof report !== 'string') return { questions: null, error: 'Compte rendu illisible.' };
     const { blocks, lines } = scanFencedBlocks(report, 'questions');
-    if (blocks.length === 0) return { questions: null, error: 'Aucun bloc ```questions en colonne 0 dans le compte rendu.' };
+    if (blocks.length === 0) return { questions: null, error: 'Aucun bloc ```questions en colonne 0 dans le compte rendu.', absent: true };
     if (blocks.length > 1) {
       return { questions: null, error: `${blocks.length} blocs \`\`\`questions trouvés : un seul est accepté, aucune question n'est lue.` };
     }
@@ -267,7 +272,7 @@ export function parseQuestionsMarkdown(report: string): ParsedQuestions {
         current.text = `${current.text} ${content}`.trim();
       }
     }
-    if (drafts.length === 0) return { questions: null, error: 'Aucune question au motif > **Q.** dans le compte rendu.' };
+    if (drafts.length === 0) return { questions: null, error: 'Aucune question au motif > **Q.** dans le compte rendu.', absent: true };
     if (drafts.length > MAX_QUESTIONS) return { questions: null, error: tooMany(drafts.length) };
 
     const items = drafts.map((draft, index) => {

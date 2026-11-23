@@ -366,13 +366,12 @@ async function runWorkerCore(id: string): Promise<void> {
         // Questions (#29) : lues pour tout verdict. Aucune question trouvée n'est pas une erreur : `questionsError` ne dit
         // que « bloc présent mais inexploitable ».
         const found = extractQuestions(run.result?.result ?? '');
-        const nothing = found.questions === null && /^Aucun(e)? (bloc|question)/.test(found.error ?? '');
         finishOwn(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs, stop), {
           ...outputs(action),
           proposals: parsed.proposals,
           proposalsError: parsed.error,
           questions: found.questions,
-          questionsError: nothing ? null : found.error,
+          questionsError: found.absent ? null : found.error,
           costUsd: cost.costUsd,
           reportedCostUsd: reported,
           ...(run.result?.session_id && { sessionId: run.result.session_id }),
