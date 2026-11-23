@@ -1,6 +1,6 @@
 # Guide d'utilisation d'AgenticOS
 
-AgenticOS est le cockpit local d'où je lance mes agents Claude (les routines d'AgentPO, specs-reader, le conseil de refinement, product-spec, l'état du brief matinal), je les regarde travailler et je relis leurs comptes rendus au même endroit. Il tourne sur mon PC Windows, pour un seul utilisateur, et ne contient aucun savoir métier : les consignes restent chez leur fournisseur. Ce guide s'adresse à un collègue à qui je montre l'outil, ou à moi dans trois mois. Il décrit l'état du 20 novembre 2026, avec la refonte de l'interface « Le QG d'iZy ».
+AgenticOS est le cockpit local d'où je lance mes agents Claude (les routines d'AgentPO, specs-reader, le conseil de refinement, product-spec, l'état du brief matinal, la testabilité d'AgentQA), je les regarde travailler et je relis leurs comptes rendus au même endroit. Il tourne sur mon PC Windows, pour un seul utilisateur, et ne contient aucun savoir métier : les consignes restent chez leur fournisseur. Ce guide s'adresse à un collègue à qui je montre l'outil, ou à moi dans trois mois. Il décrit l'état du 20 novembre 2026, avec la refonte de l'interface « Le QG d'iZy ».
 
 ## Sommaire
 
@@ -429,6 +429,7 @@ Actions déclarées aujourd'hui :
 | rafraichissement-graphe | AgentPO | script (30 min) | aucun |
 | product-spec | AgentPO | skill `product-spec` | `besoin` (texte) |
 | refinement-council | AgentPO | skill par fichier (conseil de refinement) | `cle` (clé de ticket) |
+| qa-testabilite | AgentQA | consigne claude : capture Jira, puis agent `testabilite` sur chaque ticket | `campagne` (clé d'epic ou de ticket), `tickets` (liste facultative, séparée par des virgules), `refaire` (`oui` ou `non`) |
 | specs-reader-dossier | specsReader | skill `specs-reader` | `dossier` (chemin) |
 | specs-reader-ticket | specsReader | skill `specs-reader` | `cle` (`IDT-n`) |
 | brief-matinal | brief-matinal | déclencheur cloud, lecture seule | aucun |
@@ -510,6 +511,7 @@ Quand un run finit autrement que par `OK`, Windows affiche une notification en b
 
 - La recette des trois skills : `specs-reader`, `refinement-council` et `product-spec` se lancent, mais leur premier run réel a fini en PANNE, INCONNU et PARTIEL. Les trois correctifs sont livrés et n'ont pas été rejoués.
 - Les propositions sur Jira : le mécanisme est livré, aucune action ne déclare encore d'outil proposable.
+- AgentQA : `qa-testabilite` est déclarée mais n'a pas encore fait de run réel. `qa-conception` et `qa-jeux-de-donnees` suivront, chacune après la preuve de la précédente (#26). Un run joue le chef pour une étape de la chaîne du lot 1, finit en `OK` et rend ses questions dans une section « À trancher par Arnaud ». J'y réponds par Continuer, qui n'enchaîne pas sur l'étape suivante.
 - Le lien « CR suivant non lu » depuis le détail d'un run (M5).
 - M5, basculer : routines AgentPO passées à `agenticos run`, retrait du journal hérité. Les toasts Windows, le prochain passage et le dernier résultat des tâches planifiées sont livrés ; la bascule elle-même reste à faire.
 - Sans jalon : purge des transcripts après 90 jours, scripts Python (le runner n'accepte que `.ps1` et `.exe`).
