@@ -50,6 +50,12 @@ export function proposableToolsLine(action: Pick<ClaudeSnapshot, 'proposableTool
   return tools.length === 0 ? 'Outils proposables : aucun' : `Outils proposables : ${tools.join(', ')}`;
 }
 
+/**
+ * Suite en mode skill : une reprise garde le prompt système du parent (run 20261123-153354, l'agent y lisait encore
+ * « aucun »). La ligne à jour des outils proposables passe donc aussi en tête de stdin, suivie de cette note.
+ */
+export const SUITE_NOTE = 'Cette liste vaut pour cette suite et remplace celle du début de la session.';
+
 /** Ligne finale de la consigne d'un run préparé (ADR-0019) : générique, le fournisseur dit dans son préambule quoi en faire. */
 export function preparedDirLine(dir: string): string {
   return `Dossier préparé : ${dir}`;
@@ -346,7 +352,7 @@ export async function runClaude(
   let stdin: string;
   if (systemPrompt) {
     writeSystemPrompt(options.systemPromptFile!, `${head}\n\n${readSkillPreamble(env)}\n`);
-    stdin = prompt;
+    stdin = action.resume !== undefined ? `${proposableToolsLine(action)}\n${SUITE_NOTE}\n\n${prompt}` : prompt;
   } else if (isSkillMode(action)) {
     stdin = `${head}\n\n${readSkillPreamble(env)}\n\n${prompt.trimEnd()}\n\n${STATUS_REMINDER}`;
   } else {
