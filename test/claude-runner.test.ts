@@ -94,6 +94,18 @@ describe('claudeArgs', () => {
     }
   });
 
+  it('suite autorisée (ADR-0023) : sans --agent, Agent et Task interdits sauf déclarés', () => {
+    assert.deepEqual(
+      claudeArgs({ ...base, chief: true, mcp: 'claudeai', allowedTools: ['Read', 'mcp__x__createJiraIssue'] }),
+      ['-p', '--output-format', 'stream-json', '--verbose', '--disallowedTools', 'Agent', 'Task',
+        '--allowedTools', 'Read', 'mcp__x__createJiraIssue'],
+    );
+    assert.deepEqual(
+      claudeArgs({ ...base, chief: true, allowedTools: ['Agent'] }),
+      ['-p', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--allowedTools', 'Agent'],
+    );
+  });
+
   it('instantané trafiqué (allowedTools ou model en forme d’option, de type faux, à contrôle) → LaunchError, claude jamais lancé', () => {
     const forged: unknown[] = [
       { allowedTools: ['Bash', '--une-option'] },

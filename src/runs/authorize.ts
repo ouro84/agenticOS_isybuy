@@ -362,7 +362,7 @@ export function prepareAuthorization(
     return { ok: false, reason: (error as Error).message };
   }
   const snapshot = buildContinuation(parent, prompt, registryAction, plan.tools, {
-    ...(io.warn && { warn: io.warn }), ...(io.isDirectory && { isDirectory: io.isDirectory }), noProposals: true,
+    ...(io.warn && { warn: io.warn }), ...(io.isDirectory && { isDirectory: io.isDirectory }), noProposals: true, chief: true,
     ...(io.parentId !== undefined && { parentId: io.parentId }),
   });
   const signature = (suites: readonly AuthorizedSuite[]) => suites.map((suite) => `${suite.id}:${suite.status}`).join('|');
