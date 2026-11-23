@@ -50,6 +50,7 @@ describe('durées et contenu', () => {
 
   it('« Décider » pour un A_VALIDER, « Ouvrir le CR » ailleurs', () => {
     assert.equal(ctaFor('A_VALIDER'), 'Décider');
+    assert.equal(ctaFor('A_REPONDRE'), 'Répondre');
     for (const s of ['OK', 'PARTIEL', 'PANNE', 'ECHEC', 'TIMEOUT', 'INCONNU', 'ARRETE'] as const) assert.equal(ctaFor(s), 'Ouvrir le CR');
   });
 

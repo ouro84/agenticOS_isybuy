@@ -24,8 +24,8 @@ import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
-const GROUPS: readonly InboxGroup[] = ['a-valider', 'echecs', 'partiels', 'ok'];
-const FOLDED: Record<InboxGroup, number> = { 'a-valider': 4, echecs: 4, partiels: 2, ok: 2 };
+const GROUPS: readonly InboxGroup[] = ['a-repondre', 'a-valider', 'echecs', 'partiels', 'ok'];
+const FOLDED: Record<InboxGroup, number> = { 'a-repondre': 4, 'a-valider': 4, echecs: 4, partiels: 2, ok: 2 };
 const NEW_SINCE_VISIT = 'Nouveau depuis votre dernier passage';
 
 interface RowProps {

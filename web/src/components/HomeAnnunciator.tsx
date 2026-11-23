@@ -83,7 +83,9 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
   const queued = running.length - active.length;
   const live = active[0] ?? null;
   const unread = inbox?.length ?? 0;
-  const toValidate = (inbox ?? []).filter((item) => item.group === 'a-valider');
+  // « À valider » compte aussi les CR qui posent des questions (A_REPONDRE) : les deux attendent une décision d'Arnaud.
+  const toValidate = (inbox ?? []).filter((item) => item.group === 'a-valider' || item.group === 'a-repondre');
+  const questionsOnly = toValidate.length > 0 && toValidate.every((item) => item.group === 'a-repondre');
   const fail = fails[0] ?? null;
 
   return (
@@ -119,11 +121,11 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
         role="valider"
         label="À valider"
         short="Valider"
-        icon={glyph('A_VALIDER')}
+        icon={glyph(questionsOnly ? 'A_REPONDRE' : 'A_VALIDER')}
         value={inbox === null ? '—' : toValidate.length}
         sub={toValidate.length > 0 ? toValidate[0].label : 'aucune proposition'}
         lit={toValidate.length > 0}
-        aria={toValidate.length > 0 ? `${toValidate.length} CR avec propositions à valider` : 'aucune proposition à valider'}
+        aria={toValidate.length > 0 ? `${toValidate.length} CR avec propositions à valider ou questions à répondre` : 'aucune proposition à valider'}
         to={toValidate.length > 0 ? runPath(toValidate[0].id) : `#${HOME_ANCHORS.inbox}`}
       />
       <Annunciator

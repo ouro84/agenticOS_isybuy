@@ -5,6 +5,7 @@ export type RunStatus =
   | 'PARTIEL'
   | 'PANNE'
   | 'A_VALIDER'
+  | 'A_REPONDRE'
   | 'INCONNU'
   | 'EN_COURS'
   | 'ECHEC'
@@ -35,6 +36,8 @@ export interface RunSummary {
   childrenCount?: number;
   /** Propositions d'un CR A_VALIDER (ADR-0015) ; 0 sinon. Absent d'un ancien serveur. */
   proposalsCount?: number;
+  /** Questions bloquantes d'un CR A_REPONDRE (#29) ; 0 sinon. Absent d'un ancien serveur. */
+  questionsCount?: number;
   /** « Décidé » : refus ou suite autorisée ; null sinon. Absent d'un ancien serveur. */
   decision?: RunDecision | null;
   readAt: string | null;
@@ -83,6 +86,76 @@ export interface Proposals {
   error: string | null;
   /** Empreinte des items affichés : à renvoyer telle quelle dans `authorizeRun` (refus si le run a changé depuis). */
   fingerprint: string;
+}
+
+export type QuestionType = 'unique' | 'multiple' | 'libre';
+
+export interface QuestionOption {
+  id: string;
+  label: string;
+}
+
+/** Une question du CR (#29). Tous les textes sont des données NON FIABLES venues de l'agent : texte brut, jamais interprétées. */
+export interface Question {
+  /** Rang à partir de 1, attribué par l'analyse. */
+  n: number;
+  id: string;
+  text: string;
+  type: QuestionType;
+  /** Vide pour `libre`. */
+  options: QuestionOption[];
+  /** Ids d'options ; [] si aucune. */
+  recommended: string[];
+  reason: string | null;
+  missingSource: string | null;
+  /** Chemin brut, non résolu. */
+  source: string | null;
+  theme: string | null;
+  blocking: boolean;
+  origin: 'block' | 'markdown';
+  /** Raison d'invalidité (français court), null si la question est exploitable. */
+  issue: string | null;
+}
+
+export type AnswerState = 'answered' | 'reco' | 'hypothese' | 'plus-tard';
+
+export interface Answer {
+  state: AnswerState;
+  choice?: string[];
+  other?: string;
+  text?: string;
+  comment?: string;
+}
+
+/** Brouillon ou envoi des réponses (`reponses.json`). `answers` : clé = id de question. */
+export interface AnswersFile {
+  schemaVersion: 1;
+  fingerprint: string;
+  updatedAt: string;
+  sentAt: string | null;
+  childRunId: string | null;
+  note: string;
+  answers: Record<string, Answer>;
+}
+
+/** Réponse envoyée d'un run ancêtre : `from` = run ancêtre, `at` = date d'envoi. */
+export type InheritedAnswer = Answer & { from: string; at: string };
+
+/** Répondre possible (`ok`), ou refus avec un code stable et une raison en français. */
+export type Answerable = { ok: true } | { ok: false; code: string; reason: string };
+
+export interface QuestionsView {
+  items: Question[];
+  error: string | null;
+  /** Empreinte des items servis : lie les réponses à ce qui était affiché. */
+  fingerprint: string;
+  /** `meta` : questions rangées par le worker ; `report` : run antérieur à #29, relues dans le CR. */
+  origin: 'meta' | 'report';
+  answerable: Answerable | null;
+  /** Brouillon relu (empreinte à jour) ; null sans brouillon. */
+  draft: AnswersFile | null;
+  /** Réponses envoyées des ancêtres, par id de question. */
+  inherited: Record<string, InheritedAnswer>;
 }
 
 /** Ce qu'une suite autorisée a accordé (écrit par le CLI dans son meta.json). */
@@ -137,6 +210,8 @@ export interface RunDetail extends RunSummary {
   authorizable?: Authorizable | null;
   /** Propositions du CR d'un run A_VALIDER ; null sinon (ou run antérieur à M3). Le bloc brut est retiré de `report.body`. */
   proposals?: Proposals | null;
+  /** Questions du CR d'un run A_REPONDRE, avec l'état des réponses ; null sans question ni erreur à montrer. */
+  questions?: QuestionsView | null;
   /** Suite autorisée : ce qu'Arnaud a accordé ; null hors suite autorisée. */
   authorization?: RunAuthorization | null;
   /** Suite autorisée : appels réellement faits avec les outils accordés, lus dans le transcript (50 au plus) ; null hors suite autorisée. */
@@ -150,7 +225,7 @@ export interface RunDetail extends RunSummary {
   permissionDenials: unknown[] | null;
 }
 
-export type InboxGroup = 'a-valider' | 'echecs' | 'partiels' | 'ok';
+export type InboxGroup = 'a-repondre' | 'a-valider' | 'echecs' | 'partiels' | 'ok';
 
 export interface InboxItem extends RunSummary {
   group: InboxGroup;

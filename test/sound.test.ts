@@ -178,6 +178,11 @@ describe('table statut → motif (section 2 du plan)', () => {
     assert.equal(DOUBLE_GAP_S, 0.18);
   });
 
+  it('A_REPONDRE : même son que A_VALIDER', () => {
+    assert.deepEqual(patternFor('A_REPONDRE'), patternFor('A_VALIDER'));
+    assert.notEqual(patternFor('A_REPONDRE'), null);
+  });
+
   it('PANNE, ECHEC, TIMEOUT : deux notes sourdes descendantes mi5 puis do5, décroissance 0,6 s', () => {
     for (const status of ['PANNE', 'ECHEC', 'TIMEOUT'] as RunStatus[]) {
       assert.deepEqual(freqs(status), [MI5, DO5], status);
@@ -191,12 +196,12 @@ describe('table statut → motif (section 2 du plan)', () => {
   it('ARRETE et EN_COURS : aucun son ; chaque statut final a une entrée', () => {
     assert.equal(patternFor('ARRETE'), null);
     assert.equal(patternFor('EN_COURS'), null);
-    assert.deepEqual(Object.keys(PATTERNS).sort(), ['ARRETE', 'A_VALIDER', 'ECHEC', 'EN_COURS', 'INCONNU', 'OK', 'PANNE', 'PARTIEL', 'TIMEOUT']);
+    assert.deepEqual(Object.keys(PATTERNS).sort(), ['ARRETE', 'A_REPONDRE', 'A_VALIDER', 'ECHEC', 'EN_COURS', 'INCONNU', 'OK', 'PANNE', 'PARTIEL', 'TIMEOUT']);
     assert.equal(DO6, 1046.5);
   });
 
-  it('statut le plus grave : PANNE > ECHEC > TIMEOUT > A_VALIDER > PARTIEL > INCONNU > OK', () => {
-    assert.deepEqual(FINISH_SEVERITY, ['PANNE', 'ECHEC', 'TIMEOUT', 'A_VALIDER', 'PARTIEL', 'INCONNU', 'OK']);
+  it('statut le plus grave : PANNE > ECHEC > TIMEOUT > A_VALIDER = A_REPONDRE > PARTIEL > INCONNU > OK', () => {
+    assert.deepEqual(FINISH_SEVERITY, ['PANNE', 'ECHEC', 'TIMEOUT', 'A_VALIDER', 'A_REPONDRE', 'PARTIEL', 'INCONNU', 'OK']);
     assert.equal(loudestStatus(['OK', 'INCONNU', 'PARTIEL']), 'PARTIEL');
     assert.equal(loudestStatus(['OK', 'A_VALIDER', 'TIMEOUT']), 'TIMEOUT');
     assert.equal(loudestStatus(['ECHEC', 'PANNE', 'OK']), 'PANNE');

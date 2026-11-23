@@ -68,11 +68,14 @@ const thud = (freq: number, at: number): NoteSpec => ({ freq, at, kind: 'dull', 
 const FAILURE: Pattern = { notes: [thud(MI5, 0), thud(DO5, FALL_GAP_S)] };
 const SHORT: Pattern = { notes: [ding(DO6, 0, BELL_SHORT_DECAY_S)] };
 
+const ATTENTION: Pattern = { notes: [ding(MI6, 0), ding(MI6, DOUBLE_GAP_S)] };
+
 /** Statut final → motif ; null : aucun son (ARRETE est le geste d'Arnaud, EN_COURS n'est pas une fin). */
 export const PATTERNS: Readonly<Record<RunStatus, Pattern | null>> = {
   OK: { notes: [ding(MI6, 0)] },
   PARTIEL: SHORT,
-  A_VALIDER: { notes: [ding(MI6, 0), ding(MI6, DOUBLE_GAP_S)] },
+  A_VALIDER: ATTENTION,
+  A_REPONDRE: ATTENTION,
   INCONNU: SHORT,
   PANNE: FAILURE,
   ECHEC: FAILURE,
@@ -84,7 +87,7 @@ export const PATTERNS: Readonly<Record<RunStatus, Pattern | null>> = {
 export const patternFor = (status: RunStatus): Pattern | null => PATTERNS[status] ?? null;
 
 /** Du plus grave au moins grave : le son d'un lot de fins est celui du premier statut présent. */
-export const FINISH_SEVERITY: readonly RunStatus[] = ['PANNE', 'ECHEC', 'TIMEOUT', 'A_VALIDER', 'PARTIEL', 'INCONNU', 'OK'];
+export const FINISH_SEVERITY: readonly RunStatus[] = ['PANNE', 'ECHEC', 'TIMEOUT', 'A_VALIDER', 'A_REPONDRE', 'PARTIEL', 'INCONNU', 'OK'];
 
 /** Le statut le plus grave parmi ceux qui sonnent ; null si aucun ne sonne (ARRETE seul, liste vide). */
 export function loudestStatus(statuses: readonly RunStatus[]): RunStatus | null {

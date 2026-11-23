@@ -12,7 +12,7 @@ import type { RunStatus } from '../api.ts';
 export function izyStateForRun(status: RunStatus, queued = false): IzyState {
   if (status === 'EN_COURS') return queued ? 'calme' : 'travail';
   if (status === 'OK') return 'content';
-  if (status === 'A_VALIDER') return 'a_valider';
+  if (status === 'A_VALIDER' || status === 'A_REPONDRE') return 'a_valider';
   if (status === 'PANNE' || status === 'ECHEC' || status === 'TIMEOUT') return 'inquiet';
   return 'calme';
 }

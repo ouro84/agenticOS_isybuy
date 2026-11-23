@@ -50,6 +50,14 @@ export function GlyphShape({ kind }: GlyphShapeProps) {
           <path d="M8 8.2a2 2 0 1 1 2.6 1.9c-.5.2-.6.6-.6 1.1M10 13.6v.1" />
         </>
       );
+    case 'A_REPONDRE':
+      // Bulle de dialogue (provisoire, à revoir à la passe visuelle de la tâche 9) : distincte du losange d'A_VALIDER.
+      return (
+        <>
+          <path d="M3.5 3h13a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H9.5L6 17.5V14H3.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
+          <path d="M8.2 7.6a1.8 1.8 0 1 1 2.4 1.7c-.4.2-.6.5-.6 1M10 11.6v.1" />
+        </>
+      );
     case 'EN_COURS':
       return (
         <>

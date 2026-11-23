@@ -452,7 +452,8 @@ main:focus-visible {
 [data-tick='ECHEC'] {
   --tick: var(--color-status-echec);
 }
-[data-tick='A_VALIDER'] {
+[data-tick='A_VALIDER'],
+[data-tick='A_REPONDRE'] {
   --tick: var(--color-status-a-valider);
 }
 [data-tick='EN_COURS'] {
@@ -573,7 +574,8 @@ main:focus-visible {
   --badge-fg: var(--color-status-echec);
   --badge-bg: var(--color-status-echec-soft);
 }
-[data-status='A_VALIDER'] {
+[data-status='A_VALIDER'],
+[data-status='A_REPONDRE'] {
   --badge-fg: var(--color-status-a-valider);
   --badge-bg: var(--color-status-a-valider-soft);
 }

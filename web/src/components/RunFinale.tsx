@@ -18,7 +18,7 @@ const stamped = new Set<string>();
 /** Geste « tampon » (DESIGN.md, Motion) : échelle 1,8 → 1, incliné de -3°, 450 ms. */
 const STAMP = { duration: 0.45, ease: [0.2, 0.9, 0.3, 1.3] } as const;
 
-const STATUS_WORDS: ReadonlySet<string> = new Set(['OK', 'PARTIEL', 'PANNE', 'ECHEC', 'A_VALIDER', 'EN_COURS', 'TIMEOUT', 'ARRETE', 'INCONNU']);
+const STATUS_WORDS: ReadonlySet<string> = new Set(['OK', 'PARTIEL', 'PANNE', 'ECHEC', 'A_VALIDER', 'A_REPONDRE', 'EN_COURS', 'TIMEOUT', 'ARRETE', 'INCONNU']);
 
 /** Deux dates ISO du même jour local. */
 function sameDay(a: string, b: string): boolean {

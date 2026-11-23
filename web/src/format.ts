@@ -47,6 +47,7 @@ export const STATUS_LABELS: Record<RunStatus, string> = {
   PARTIEL: 'Partiel',
   PANNE: 'Panne',
   A_VALIDER: 'À valider',
+  A_REPONDRE: 'À répondre',
   INCONNU: 'Inconnu',
   EN_COURS: 'En cours',
   ECHEC: 'Échec',
@@ -89,6 +90,7 @@ export function tokenMs(token: string, fallback: number): number {
 
 /** Intitulés des groupes de la boîte ; l'ordre et l'appartenance viennent du serveur (champ `group`). */
 export const GROUP_LABELS: Record<InboxGroup, string> = {
+  'a-repondre': 'À répondre',
   'a-valider': 'À valider',
   echecs: 'En échec',
   partiels: 'Partiels',

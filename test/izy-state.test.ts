@@ -67,6 +67,11 @@ describe('mine d’iZy', () => {
     assert.equal(failed.expression, 'panne');
   });
 
+  it('un item du groupe a-repondre rend l’état a_valider', () => {
+    const view = deriveIzy(input({ inbox: { total: 1, items: [item('q1', 'A_REPONDRE', 'a-repondre', T0 - H)] } }));
+    assert.equal(view.expression, 'a_valider');
+  });
+
   it('a_valider avec sa marque losange', () => {
     const view = deriveIzy(input({ inbox: { total: 2, items: [item('v1', 'A_VALIDER', 'a-valider', T0 - 3 * H), item('o', 'OK', 'ok', T0)] } }));
     assert.equal(view.expression, 'a_valider');
@@ -128,7 +133,7 @@ describe('événements des fins de run', () => {
   it('table statut → réplique', () => {
     const table: Array<[RunStatus, PersonaEvent | null]> = [
       ['OK', 'run_ok'], ['PARTIEL', 'run_partiel'], ['PANNE', 'run_panne'], ['ECHEC', 'run_echec'], ['TIMEOUT', 'run_echec'],
-      ['A_VALIDER', 'run_a_valider'], ['INCONNU', 'run_inconnu'], ['ARRETE', 'run_arrete'], ['EN_COURS', null],
+      ['A_VALIDER', 'run_a_valider'], ['A_REPONDRE', 'run_a_valider'], ['INCONNU', 'run_inconnu'], ['ARRETE', 'run_arrete'], ['EN_COURS', null],
     ];
     for (const [status, event] of table) assert.equal(finishEvent(status), event, status);
   });
@@ -141,6 +146,8 @@ describe('événements des fins de run', () => {
     assert.equal(priorityOf('inactivite'), PRIORITY.ambiance);
     assert.equal(priorityOf('lot_termine', ['OK', 'ECHEC']), PRIORITY.failure);
     assert.equal(priorityOf('lot_termine', ['OK', 'A_VALIDER']), PRIORITY.decision);
+    assert.equal(priorityOf('lot_termine', ['A_REPONDRE']), PRIORITY.decision);
+    assert.equal(priorityOf('run_a_valider', ['A_REPONDRE']), PRIORITY.decision);
   });
 
   it('niveau des bulles', () => {
