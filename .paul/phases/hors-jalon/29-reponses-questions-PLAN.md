@@ -38,7 +38,7 @@
 
 ---
 
-### Tâche 1 : contrat et verdict `A_REPONDRE` côté serveur
+### Task 1: contrat et verdict `A_REPONDRE` côté serveur
 
 **Fichiers :**
 - Créer : `docs/adr/0025-questions-et-statut-a-repondre.md`
@@ -98,7 +98,7 @@ Questions pour l'utilisateur, avec n'importe quel statut : termine le rapport pa
 - [ ] **Étape 5 : lancer les tests** (même commande) ; attendu : tous verts.
 - [ ] **Étape 6 : commit** `feat(statut): verdict A_REPONDRE et contrat du bloc questions (#29)`
 
-### Tâche 2 : analyse des questions
+### Task 2: analyse des questions
 
 **Fichiers :**
 - Créer : `src/runs/questions.ts`, `test/questions.test.ts`
@@ -174,7 +174,7 @@ it('stripQuestionsBlock retire le bloc et garde le reste', () => { /* … */ });
 - [ ] **Étape 4 : lancer** `node --test test/questions.test.ts test/proposals.test.ts` ; attendu : tout vert.
 - [ ] **Étape 5 : commit** `feat(questions): analyse du bloc questions et du motif > **Q.** (#29)`
 
-### Tâche 3 : questions dans le run, le résumé et le détail
+### Task 3: questions dans le run, le résumé et le détail
 
 **Fichiers :**
 - Modifier : `src/runs/store.ts:94-97` (champs), `src/runs/worker.ts:362-374`, `src/server/view.ts` (`runSummary`, `runDetail`, nouvelle `questionsView`), `src/server/app.ts:1001-1032` (détail)
@@ -207,7 +207,7 @@ export function questionsView(meta: RunMeta, reportBody: string | null): Questio
 - [ ] **Étape 4 : lancer** les mêmes tests ; attendu : verts.
 - [ ] **Étape 5 : commit** `feat(questions): le worker range les questions, le détail les sert (#29)`
 
-### Tâche 4 : réponses, brouillon et consigne
+### Task 4: réponses, brouillon et consigne
 
 **Fichiers :**
 - Créer : `src/runs/answers.ts` (pur), `src/server/answers.ts` (lecture et écriture de `reponses.json`), `test/answers.test.ts`
@@ -262,7 +262,7 @@ it('readAnswersFile refuse un schemaVersion inconnu', () => assert.equal(readAns
 - [ ] **Étape 4 : lancer** `node --test test/answers.test.ts test/authorize.test.ts` ; attendu : verts.
 - [ ] **Étape 5 : commit** `feat(questions): brouillon reponses.json et consigne générée (#29)`
 
-### Tâche 5 : routes du brouillon et de l'envoi
+### Task 5: routes du brouillon et de l'envoi
 
 **Fichiers :**
 - Modifier : `src/server/app.ts` (deux routes, détail), `src/server/view.ts` (`checkAnswerable`, `inheritedAnswers`)
@@ -301,7 +301,7 @@ Routes :
 - [ ] **Étape 4 : lancer** `node --test test/answers-server.test.ts test/authorize-server.test.ts test/server.test.ts` ; attendu : verts.
 - [ ] **Étape 5 : commit** `feat(questions): routes du brouillon et de l'envoi des réponses (#29)`
 
-### Tâche 6 : ouvrir le fichier source d'une question
+### Task 6: ouvrir le fichier source d'une question
 
 **Fichiers :**
 - Créer : `src/server/open.ts`, `scripts/Open-File.ps1` (ASCII), `test/open.test.ts`
@@ -326,7 +326,7 @@ Le script relit `AGENTICOS_OPEN_PATH`, refuse un chemin non absolu ou une extens
 - [ ] **Étape 4 : lancer** le même test ; attendu : vert.
 - [ ] **Étape 5 : commit** `feat(questions): ouvrir le fichier source d'une question, borné au cwd (#29)`
 
-### Tâche 7 : `A_REPONDRE` dans le front
+### Task 7: `A_REPONDRE` dans le front
 
 **Fichiers :**
 - Modifier : `web/src/api.ts` (union `RunStatus`, `InboxGroup`, types `Question`, `QuestionsView`, `Answer`, champs de `RunDetail`), `web/src/format.ts:49`, `web/src/components/StatusGlyph.tsx`, `web/src/filters.ts`, `web/src/finish/sound.ts`, `web/src/finish/useFinish.ts:60,76`, `web/src/finish/Toasts.tsx`, `web/src/izy/state.ts`, `web/src/signals.ts`, `web/src/runLive.ts:298`, `web/src/components/RunFinale.tsx:21`, `web/src/components/RunIzy.tsx`, `web/src/components/HomeInbox.tsx:27-28`, `web/src/components/HomeAnnunciator.tsx`
@@ -340,7 +340,7 @@ Valeurs : libellé « À répondre » ; CTA du toast et de la fin de run « Rép
 - [ ] **Étape 4 : lancer** les mêmes tests, puis `npm run typecheck` ; attendu : verts.
 - [ ] **Étape 5 : commit** `feat(web): verdict A_REPONDRE dans le dashboard (#29)`
 
-### Tâche 8 : modèle de l'écran de réponse (logique pure)
+### Task 8: modèle de l'écran de réponse (logique pure)
 
 **Fichiers :**
 - Créer : `web/src/questions.ts`, `test/questions-model.test.ts`
@@ -391,7 +391,7 @@ it('openCount compte les non touchées', () => assert.equal(openCount(initialSta
 - [ ] **Étape 4 : lancer** le même test ; attendu : vert.
 - [ ] **Étape 5 : commit** `feat(web): modèle de l'écran de réponse aux questions (#29)`
 
-### Tâche 9 : écran de réponse
+### Task 9: écran de réponse
 
 **Fichiers :**
 - Créer : `web/src/components/QuestionsPanel.tsx`, `web/src/questions.css`
@@ -414,7 +414,7 @@ Comportement : une question à la fois ; en tête « Q3 / 8 » et une pastille p
 - [ ] **Étape 3 : vérifier dans l'app** : `preview_start` (`agenticos`) sur un dossier de runs de test (`AGENTICOS_RUNS_DIR`) qui contient un run `A_REPONDRE` de la fixture et une copie du run `20261123-141932-product-spec-79c2` (motif `> **Q1.**`). Parcourir au clavier (1, 2, Entrée, flèches), « Tout accepter », récap, envoi avec le lanceur de test ; recharger en cours de saisie : le brouillon revient. Captures d'écran clair et sombre, puis 375 px de large.
 - [ ] **Étape 4 : commit** `feat(web): écran de réponse aux questions (#29)`
 
-### Tâche 10 : documentation, AgentPO, vérification finale
+### Task 10: documentation, AgentPO, vérification finale
 
 **Fichiers :**
 - Modifier : `docs/guide-utilisateur.md` (section « Répondre aux questions d'un agent », ligne 232 à reprendre), `CLAUDE.md` (invariant « Contrat de CR » : citer l'ADR-0025), `docs/PRD.md` (statut `A_REPONDRE` dans la liste des statuts)
