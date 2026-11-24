@@ -155,6 +155,44 @@ describe('worker : propositions d’un verdict A_VALIDER', () => {
   });
 });
 
+describe('worker : questions d’un CR (#29)', () => {
+  it('a-repondre : statut A_REPONDRE, une question, pas de propositions', () => {
+    const result = cliRun(['run', 'propose'], { FAKE_CLAUDE_SCENARIO: 'a-repondre' });
+    const meta = readMetaOf(result.id!);
+    assert.equal(meta.status, 'A_REPONDRE');
+    assert.equal(meta.questions!.length, 1);
+    assert.equal(meta.questions![0].id, 'q1');
+    assert.equal(meta.questionsError, null);
+    assert.equal(meta.proposals, null);
+  });
+
+  it('A_REPONDRE avec un bloc propositions : les propositions ne sont jamais lues', () => {
+    const meta = readMetaOf(cliRun(['run', 'propose'], { FAKE_CLAUDE_SCENARIO: 'a-repondre-avec-propositions' }).id!);
+    assert.equal(meta.status, 'A_REPONDRE');
+    assert.equal(meta.questions!.length, 1);
+    assert.equal(meta.proposals, null);
+    assert.equal(meta.proposalsError, null);
+  });
+
+  it('OK avec un bloc questions : questions rangées, statut OK', () => {
+    const meta = readMetaOf(cliRun(['run', 'propose'], { FAKE_CLAUDE_SCENARIO: 'ok-avec-questions' }).id!);
+    assert.equal(meta.status, 'OK');
+    assert.equal(meta.questions!.length, 1);
+  });
+
+  it('bloc questions présent mais inutilisable : questions null, questionsError renseigné', () => {
+    const meta = readMetaOf(cliRun(['run', 'propose'], { FAKE_CLAUDE_SCENARIO: 'ok-questions-invalides' }).id!);
+    assert.equal(meta.questions, null);
+    assert.match(meta.questionsError!, /JSON/);
+  });
+
+  it('CR sans aucune question : questions et questionsError à null', () => {
+    const meta = readMetaOf(cliRun(['run', 'propose'], { FAKE_CLAUDE_SCENARIO: 'ok' }).id!);
+    assert.equal(meta.questions, null);
+    assert.equal(meta.questionsError, null);
+  });
+});
+
 describe('capReportBody', () => {
   it('inchangé s’il tient ; sinon coupé sur une frontière de caractère, note en fin', () => {
     assert.equal(capReportBody('abc', 3), 'abc');

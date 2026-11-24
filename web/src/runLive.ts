@@ -295,7 +295,7 @@ export function paramsOf(meta: Record<string, unknown> | null): { name: string; 
 // ---------------------------------------------------------------------------------------------------------------
 // Compte rendu
 
-const STATUS_WORDS: ReadonlySet<string> = new Set(['OK', 'PARTIEL', 'PANNE', 'ECHEC', 'A_VALIDER', 'EN_COURS', 'TIMEOUT', 'ARRETE', 'INCONNU']);
+const STATUS_WORDS: ReadonlySet<string> = new Set(['OK', 'PARTIEL', 'PANNE', 'ECHEC', 'A_VALIDER', 'A_REPONDRE', 'EN_COURS', 'TIMEOUT', 'ARRETE', 'INCONNU']);
 
 export interface ReportHead {
   /** Statut écrit par l'agent sur la ligne `STATUT:`, null sans ligne lisible. */

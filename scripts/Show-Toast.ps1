@@ -9,7 +9,7 @@ fiables (ADR-0015).
 
 Variables lues :
   AGENTICOS_TOAST_RUN_ID  identifiant du run, forme stricte AAAAMMJJ-HHmmss-action-4hex
-  AGENTICOS_TOAST_STATUS  PARTIEL, PANNE, A_VALIDER, INCONNU, ECHEC ou TIMEOUT (jamais OK ni ARRETE)
+  AGENTICOS_TOAST_STATUS  PARTIEL, PANNE, A_VALIDER, A_REPONDRE, INCONNU, ECHEC ou TIMEOUT (jamais OK ni ARRETE)
   AGENTICOS_TOAST_LABEL   libelle de l'action, 80 caracteres au plus
   AGENTICOS_TOAST_CAUSE   cause, 200 caracteres au plus
   AGENTICOS_TOAST_PORT    port du dashboard, 4680 si absent ou invalide
@@ -43,6 +43,7 @@ $statusLabels = @{
     'PARTIEL'   = 'Partiel'
     'PANNE'     = 'En panne'
     'A_VALIDER' = ([string][char]0x00C0) + ' valider'
+    'A_REPONDRE' = ([string][char]0x00C0) + " r${e}pondre"
     'INCONNU'   = 'Statut inconnu'
     'ECHEC'     = ([string][char]0x00C9) + 'chec'
     'TIMEOUT'   = "D${e}lai d${e}pass${e}"

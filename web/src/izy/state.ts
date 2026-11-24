@@ -86,6 +86,8 @@ export function deriveIzy(input: IzyInput): IzyView {
     const failure = recentFailure(input.inbox.items, input.now, input.panneHeures);
     // TIMEOUT prend la croix d'ECHEC (plan M4) ; INCONNU, que la boîte range aussi dans les échecs, garde son cercle.
     if (failure) return view('panne', failure.status === 'TIMEOUT' ? 'ECHEC' : failure.status);
+    // Questions avant propositions (ordre de la boîte) : la marque reprend la bulle d'A_REPONDRE, sinon le losange.
+    if (input.inbox.items.some((item) => item.group === 'a-repondre')) return view('a_valider', 'A_REPONDRE');
     if (input.inbox.items.some((item) => item.group === 'a-valider')) return view('a_valider', 'A_VALIDER');
   }
   if (activity.active > 0) return view('concentre');
@@ -118,6 +120,7 @@ export type PersonaEvent =
   | 'run_panne'
   | 'run_echec'
   | 'run_a_valider'
+  | 'run_a_repondre'
   | 'run_inconnu'
   | 'run_arrete'
   | 'lot_termine'
@@ -144,6 +147,8 @@ export function finishEvent(status: RunStatus): PersonaEvent | null {
       return 'run_echec';
     case 'A_VALIDER':
       return 'run_a_valider';
+    case 'A_REPONDRE':
+      return 'run_a_repondre';
     case 'INCONNU':
       return 'run_inconnu';
     case 'ARRETE':
@@ -161,12 +166,13 @@ const FAILING: ReadonlySet<RunStatus> = new Set(['PANNE', 'ECHEC', 'TIMEOUT']);
 /** Priorité d'une réplique ; `statuses` : ceux d'une fin ou d'un lot. */
 export function priorityOf(event: PersonaEvent, statuses: readonly RunStatus[] = []): number {
   if (statuses.some((s) => FAILING.has(s))) return PRIORITY.failure;
-  if (statuses.includes('A_VALIDER')) return PRIORITY.decision;
+  if (statuses.includes('A_VALIDER') || statuses.includes('A_REPONDRE')) return PRIORITY.decision;
   switch (event) {
     case 'run_panne':
     case 'run_echec':
       return PRIORITY.failure;
     case 'run_a_valider':
+    case 'run_a_repondre':
       return PRIORITY.decision;
     case 'run_lance':
     case 'run_ok':
@@ -204,6 +210,7 @@ export function isImportant(event: PersonaEvent, statuses: readonly RunStatus[] 
     case 'run_panne':
     case 'run_echec':
     case 'run_a_valider':
+    case 'run_a_repondre':
     case 'run_inconnu':
     case 'cr_oublie':
     case 'lien_coupe':

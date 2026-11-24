@@ -177,7 +177,8 @@ export class MarksStore {
   }
 
   /**
-   * POST (refused = true) ou DELETE (refused = false) sur la décision d'un run A_VALIDER : écrit `decision` dans
+   * POST (refused = true) ou DELETE (refused = false) sur la décision d'un run A_VALIDER (refus) ou A_REPONDRE
+   * (classement sans réponse, #29) : écrit `decision` dans
    * marks.json du parent en gardant ses autres champs. Idempotent : un refus déjà posé (ou déjà absent) n'écrit rien.
    * Les préconditions (décidable, pas déjà autorisé) sont jugées par l'appelant, dans le même tour de boucle.
    */

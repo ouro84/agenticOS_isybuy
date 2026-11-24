@@ -40,6 +40,13 @@ describe('statuts', () => {
     assert.deepEqual(parseStatusLine(['STATUT: A_VALIDER - 2 propositions']), { status: 'A_VALIDER', cause: '2 propositions' });
   });
 
+  it('lit A_REPONDRE et sa cause', () => {
+    assert.deepEqual(parseStatusLine(['STATUT: A_REPONDRE — 3 question(s) bloquante(s)'], 1),
+      { status: 'A_REPONDRE', cause: '3 question(s) bloquante(s)' });
+  });
+
+  it('A_REPONDRE sort en code 3', () => assert.equal(exitCodeFor('A_REPONDRE'), 3));
+
   it('ne cherche que dans les 5 premières lignes non vides', () => {
     assert.equal(parseStatusLine(['a', 'b', 'c', 'd', 'e', 'STATUT: OK']), null);
     assert.equal(parseStatusLine(['STATUT: PEUT-ETRE']), null);

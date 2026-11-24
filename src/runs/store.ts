@@ -12,6 +12,7 @@ import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { PrepareRecord } from '../runners/prepare.ts';
 import type { ParamValues } from './params.ts';
 import type { Proposal } from './proposals.ts';
+import type { Question } from './questions.ts';
 import { LIVENESS_MARGIN_MS, queueMaxWaitMs, runBudgetMs } from './queue.ts';
 import { appendixSections, formatDuration, renderReport } from './report.ts';
 import { TECHNICAL_STATES, VERDICTS, isFinal } from './status.ts';
@@ -95,6 +96,10 @@ export interface RunMeta {
   proposals?: Proposal[] | null;
   /** Raison pour laquelle un CR A_VALIDER n'a pas de propositions exploitables ; null sinon. */
   proposalsError?: string | null;
+  /** Questions du CR (bloc `questions` ou motif `> **Q.**`, #29), écrites par le worker ; null si aucune ; absent = run antérieur à #29. */
+  questions?: Question[] | null;
+  /** Raison pour laquelle un bloc `questions` présent n'est pas exploitable ; null sinon. */
+  questionsError?: string | null;
   /** Suite autorisée : ce que l'utilisateur a accordé, écrit par createRun seul ; null hors suite autorisée et avant M3. */
   authorization?: RunAuthorization | null;
   /** Étape de préparation (ADR-0019) : issue, durée, code de sortie, dossier ; écrit par le worker ; absent sans préparation. */
@@ -293,6 +298,8 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     outputs: Array.isArray(raw.outputs) ? raw.outputs.filter((item): item is string => typeof item === 'string') : null,
     proposals: Array.isArray(raw.proposals) && raw.proposals.every(isProposal) ? raw.proposals : null,
     proposalsError: text(raw.proposalsError),
+    // Clé absente = run antérieur à #29 (le détail relit alors le CR). Valeur reprise telle quelle : `questionsView` la revalide.
+    ...(Object.hasOwn(raw, 'questions') && { questions: raw.questions as Question[] | null, questionsError: text(raw.questionsError) }),
     authorization: readAuthorization(raw.authorization),
     ...(raw.prepare !== undefined && { prepare: readPrepareRecord(raw.prepare) }),
   };
@@ -369,7 +376,7 @@ export function finishRun(
   id: string,
   result: { status: RunStatus; cause: string | null; exitCode?: number | null },
   body: string,
-  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'sessionId' | 'permissionDenials' | 'outputs' | 'proposals' | 'proposalsError'>> = {},
+  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'sessionId' | 'permissionDenials' | 'outputs' | 'proposals' | 'proposalsError' | 'questions' | 'questionsError'>> = {},
   options: { runnerLaunched?: boolean } = {},
 ): RunMeta {
   const current = { ...completeMeta(readMeta(id)), ...extra };

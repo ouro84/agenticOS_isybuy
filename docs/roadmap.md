@@ -75,6 +75,50 @@ Critère de sortie : Arnaud trouve l'outil beau et ouvre le dashboard sans raiso
 
 Critère de sortie : deux semaines d'usage qui valident les critères de succès du PRD (section 3).
 
+## V2 — Industrialiser
+
+Planifiée le 24 novembre 2026, après validation du POC. But : iZy OS fait l'essentiel du métier de PO, l'humain valide ou réfléchit. Chaque jalon est un milestone GitHub (M6 à M10) ; les issues sont dans le projet « AgenticOS — Roadmap ». Ordre : la robustesse d'abord, l'autonomie après la mesure, le partage en dernier. Le jalon V2 démarre quand M5 est fini.
+
+### M6 — Robustesse
+
+- Renommage de l'interface en iZy OS (identifiants techniques inchangés jusqu'à M10).
+- CI GitHub Actions et tests dont les délais ne dépendent plus de la charge de la machine.
+- Rétention des `runs/`, santé étendue (login, connecteurs) et reprise sur panne.
+- Garde-fou : configuration par utilisateur, aucun chemin ni identité en dur.
+
+Critère de sortie : la suite de tests passe en CI sur chaque pull request, et un run orphelin ou un login perdu se voit dans le bandeau.
+
+### M7 — Sujets
+
+- Notion de sujet (PRD, ADR) : un item de la roadmap Notion, ou un sujet créé localement et poussé dans Notion par proposition validée. Les parcours sont déclarés dans le manifeste du fournisseur.
+- To-do Notion lue par un run Haiku, mise en cache, rafraîchie au démarrage et par bouton.
+- Timeline d'un sujet et vue par sujet : étapes, documents produits, prochaines étapes, jalons.
+
+Critère de sortie : Arnaud reprend un sujet depuis iZy OS à l'étape où il l'avait laissé.
+
+### M8 — Décider et apprendre
+
+- Boîte « À décider » unique (propositions, questions, recettes), validation en lot.
+- Mesure de qualité par action (jauges de #8 incluses) et réinjection des corrections côté fournisseur.
+- Échelle d'autonomie : jamais au-delà de « toujours demander » pour une écriture externe sans accord explicite.
+
+Critère de sortie : une action promue passe en automatique après 5 validations propres, et les corrections d'Arnaud se lisent dans le run suivant.
+
+### M9 — Autonomie
+
+- Sonde d'événements Jira (Haiku, toutes les heures en heures ouvrées), garde-fous : 10 runs automatiques par jour, anti-doublon, interrupteur « pause autonome ». #7 et #10 y sont rattachées.
+- Rituels préparés depuis l'agenda Outlook : point release et suivi QA, planning ou revue de sprint, points parties prenantes.
+- Écran « Aujourd'hui ».
+
+Critère de sortie : un ticket entrant ou une réunion à venir produit un brouillon dans la boîte « À décider » sans que personne lance rien.
+
+### M10 — Partage
+
+- Prompt d'installation et prompt de mise à jour dans le README, pour Claude Code ou Cowork. Pas d'installeur script.
+- `runs/` par poste et renommage complet des identifiants techniques, avec migration des tâches planifiées.
+
+Critère de sortie : Laurent installe iZy OS sur son poste avec le seul prompt du README.
+
 ## V1.x
 
 - Spike : déclencher un trigger claude.ai depuis le serveur local, puis bouton « Relancer » pour le brief.

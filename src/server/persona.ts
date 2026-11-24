@@ -31,6 +31,7 @@ export const PERSONA_EVENTS = {
   run_panne: { vars: ['action', 'duree', 'cause'], glados: true },
   run_echec: { vars: ['action', 'statut_libelle'], glados: true },
   run_a_valider: { vars: ['action', 'n_propositions'], glados: false },
+  run_a_repondre: { vars: ['action'], glados: false },
   run_inconnu: { vars: ['action'], glados: false },
   run_arrete: { vars: ['action'], glados: false },
   lot_termine: { vars: ['n', 'resume'], glados: false },

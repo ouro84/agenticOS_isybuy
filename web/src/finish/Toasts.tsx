@@ -31,7 +31,7 @@ const SLIDE = { type: 'spring', stiffness: 380, damping: 34 } as const;
 /** État d'iZy pour l'événement d'un toast : content pour OK, attentif pour A_VALIDER, inquiet pour une panne, calme sinon. */
 function izyFor(status: RunStatus | null): IzyState {
   if (status === 'OK') return 'content';
-  if (status === 'A_VALIDER') return 'a_valider';
+  if (status === 'A_VALIDER' || status === 'A_REPONDRE') return 'a_valider';
   if (status === 'PANNE' || status === 'ECHEC' || status === 'TIMEOUT') return 'inquiet';
   return 'calme';
 }

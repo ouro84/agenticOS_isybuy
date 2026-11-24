@@ -46,6 +46,10 @@ describe('disabledReason', () => {
   });
 });
 
+describe('statuts de toast', () => {
+  it('A_REPONDRE donne un toast', () => assert.ok(TOAST_STATUSES.includes('A_REPONDRE')));
+});
+
 describe('planToast', () => {
   it('OK et ARRETE ne produisent pas de toast ; chaque autre statut final en produit un', () => {
     assert.ok('skip' in planToast({ ...input, status: 'ARRETE' }, { env: forced, platform: 'win32' }));
@@ -208,6 +212,17 @@ describe('scripts/Show-Toast.ps1 en -DryRun', { skip: process.platform !== 'win3
       assert.equal(result.code, 2, JSON.stringify(patch));
       assert.equal(result.out.trim(), '');
     }
+  });
+
+  it('A_REPONDRE : « À répondre » accentué (accent écrit en code, script resté en ASCII)', () => {
+    const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-DryRun'], {
+      env: { ...process.env, ...good, AGENTICOS_TOAST_STATUS: 'A_REPONDRE' }, encoding: 'latin1',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    // Sortie en page OEM : on vérifie qu'un caractère non ASCII sépare « r » de « pondre », pas un « e » nu.
+    assert.match(result.stdout, /<text>[^<]*r[^\x00-\x7f]pondre/);
+    assert.ok(!result.stdout.includes('repondre'));
+    assert.ok([...readFileSync(script)].every((byte) => byte < 0x80), 'Show-Toast.ps1 reste en ASCII');
   });
 
   it('borne le texte et retombe sur le port par défaut si le port est invalide', () => {

@@ -4,6 +4,8 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { after, afterEach, before, describe, it } from 'node:test';
 import { parseReport, RunIndex } from '../src/server/index.ts';
+import { buildInbox } from '../src/server/view.ts';
+import type { RunSummary } from '../src/server/view.ts';
 import { writeJsonAtomic } from '../src/runs/store.ts';
 import { copyRunsFixture, runMeta, waitFor } from './fixtures/runs/setup.ts';
 import type { RunsFixture } from './fixtures/runs/setup.ts';
@@ -385,5 +387,40 @@ describe('RunIndex — état « décidé » dérivé (ADR-0015)', () => {
     rmSync(path.join(fixture.runs, CHILD), { recursive: true });
     idx.rescan();
     assert.deepEqual(idx.get(PARENT)!.decision, { outcome: 'refused', at: '2026-11-17T11:00:00.000Z' });
+  });
+});
+
+describe('boîte CR : A_REPONDRE', () => {
+  const summary = (patch: Partial<RunSummary>): RunSummary => ({
+    id: 'p', legacy: false, actionId: 'audit', label: 'Audit', provider: 'AgentPO', runner: 'claude', status: 'OK',
+    cause: null, createdAt: '2026-11-23T09:00:00Z', startedAt: '2026-11-23T09:00:00Z', endedAt: null, durationMs: null,
+    costUsd: null, sessionId: null, parentRunId: null, readAt: null, hasTranscript: false, outputsCount: 0, ...patch,
+  });
+
+  it('un A_REPONDRE lu et sans suite reste en tête de la boîte', () => {
+    const inbox = buildInbox([summary({ status: 'PANNE' }), summary({ id: 'r', status: 'A_REPONDRE', readAt: '2026-11-23T10:00:00Z', questionsCount: 2 })]);
+    assert.equal(inbox.items[0].id, 'r');
+    assert.equal(inbox.items[0].group, 'a-repondre');
+  });
+
+  it('un A_REPONDRE qui a une suite sort de la boîte', () => {
+    assert.equal(buildInbox([summary({ status: 'A_REPONDRE', childrenCount: 1, questionsCount: 2 })]).total, 0);
+  });
+
+  const READ = '2026-11-23T10:00:00Z';
+
+  it('un A_REPONDRE lu sans question exploitable suit la règle ordinaire : il sort', () => {
+    assert.equal(buildInbox([summary({ status: 'A_REPONDRE', readAt: READ, questionsCount: 0 })]).total, 0);
+    assert.equal(buildInbox([summary({ status: 'A_REPONDRE', readAt: READ })]).total, 0, 'questionsCount absent vaut 0');
+    assert.equal(buildInbox([summary({ status: 'A_REPONDRE', readAt: null, questionsCount: 0 })]).total, 1, 'non lu, il reste');
+  });
+
+  it('un A_REPONDRE lu avec questions et sans décision reste ; classé sans réponse, il sort ; classement annulé, il revient', () => {
+    const open = summary({ status: 'A_REPONDRE', readAt: READ, questionsCount: 3, decision: null });
+    assert.equal(buildInbox([open]).total, 1);
+    const classed = { ...open, decision: { outcome: 'refused' as const, at: '2026-11-23T11:00:00Z' } };
+    assert.equal(buildInbox([classed]).total, 0);
+    assert.equal(buildInbox([{ ...classed, readAt: null }]).total, 1, 'classé mais non lu : règle ordinaire');
+    assert.equal(buildInbox([{ ...classed, decision: null }]).total, 1);
   });
 });

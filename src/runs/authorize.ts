@@ -247,6 +247,18 @@ const FENCE_PATTERN = /^[0-9a-f]{16}$/;
 const FENCE_ATTEMPTS = 8;
 
 /**
+ * Délimiteur de citation absent de tous les textes cités : tirages successifs de `fence` (forme `FENCE_PATTERN`,
+ * `FENCE_ATTEMPTS` au plus) ; Error si aucun ne convient. Partagé avec la consigne des réponses (`answers.ts`).
+ */
+export function pickFence(quoted: readonly string[], fence: () => string = randomFence): string {
+  for (let attempt = 0; attempt < FENCE_ATTEMPTS; attempt++) {
+    const candidate = fence();
+    if (FENCE_PATTERN.test(candidate) && !quoted.some((text) => text.includes(candidate))) return candidate;
+  }
+  throw new Error('aucun délimiteur de citation absent des propositions : consigne non générée');
+}
+
+/**
  * Consigne d'une suite autorisée, générée par le CLI (jamais saisie) : exécuter les seules propositions retenues, telles
  * que décrites, refusées nommées, aucune autre écriture, compte rendu proposition par proposition. `previous` : états
  * techniques des suites autorisées précédentes, d'où l'avertissement « a pu écrire en partie ». `note` : précision
@@ -261,13 +273,7 @@ export function authorizationPrompt(
   selected: readonly Proposal[], refused: readonly number[], note: string, previous: readonly string[] = [],
   fence: () => string = randomFence,
 ): string {
-  const quoted = selected.flatMap((item) => [item.target, item.preview]);
-  let tag: string | null = null;
-  for (let attempt = 0; attempt < FENCE_ATTEMPTS && tag === null; attempt++) {
-    const candidate = fence();
-    if (FENCE_PATTERN.test(candidate) && !quoted.some((text) => text.includes(candidate))) tag = candidate;
-  }
-  if (tag === null) throw new Error('aucun délimiteur de citation absent des propositions : consigne non générée');
+  const tag = pickFence(selected.flatMap((item) => [item.target, item.preview]), fence);
   const open = `<<<${tag}`;
   const close = `>>>${tag}`;
   const quote = (text: string) => `${open}\n${text}\n${close}`;

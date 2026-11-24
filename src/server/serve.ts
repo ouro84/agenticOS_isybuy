@@ -16,6 +16,8 @@ import type { HubClock } from './events.ts';
 import { RunIndex } from './index.ts';
 import { launchByCli } from './launcher.ts';
 import type { Launcher } from './launcher.ts';
+import { openWithDefaultApp } from './open.ts';
+import type { FileOpener } from './open.ts';
 import { MarksStore } from './marks.ts';
 import { defaultPersonaFile, LivePersona, personaProbe } from './persona.ts';
 import { foldersFromEnv, ScheduleReader } from './schedule.ts';
@@ -54,6 +56,8 @@ export interface ServeOptions {
   watch?: boolean;
   /** Lanceur de POST /api/runs ; `launchByCli` sur le CLI d'AgenticOS par défaut (tests : nodePath, cliPath injectés). */
   launch?: Launcher;
+  /** Ouvreur du fichier source d'une question ; `openWithDefaultApp` (Open-File.ps1) par défaut, simulé dans les tests. */
+  openFile?: FileOpener;
   /** Horloge du hub (tests : FakeClock pour le balayage de 5 s). */
   clock?: HubClock;
   /**
@@ -150,7 +154,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   const app = createApp({
     index, marks, search, journal, journalCache, registry: () => live.current(), distDir, getPort: () => actualPort, events: () => hub,
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
-    registryFile, launch: options.launch ?? ((request) => launchByCli(request)), persona, schedule,
+    registryFile, launch: options.launch ?? ((request) => launchByCli(request)), openFile: options.openFile ?? openWithDefaultApp, persona, schedule,
   });
   // requireHostHeader false : la garde répond elle-même 403 à une requête sans Host (Node répondrait 400).
   const server = serve({

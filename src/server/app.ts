@@ -20,6 +20,8 @@ import { describeRoutes, findClaude } from '../runners/claude.ts';
 import type { ClaudeLookup } from '../runners/claude.ts';
 import type { Registry } from '../registry/schema.ts';
 import type { LiveSnapshot } from '../registry/live.ts';
+import { answersPrompt, MAX_ANSWERS_NOTE_BYTES, validateAnswers } from '../runs/answers.ts';
+import type { Answer, AnswersFile } from '../runs/answers.ts';
 import { checkContinuable, claudeConfigDir, MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
 import { exportMarks, parseMarkFilter } from '../runs/export.ts';
 import { resolveParams } from '../runs/params.ts';
@@ -29,6 +31,9 @@ import { isFinal } from '../runs/status.ts';
 import { AGENTICOS_ROOT, isForeignHost, isRunIdShape, markOrphan, requestStop, runPath } from '../runs/store.ts';
 import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
+import { loadAnswers, markSent, saveDraft } from './answers.ts';
+import { resolveOpenable } from './open.ts';
+import type { FileOpener } from './open.ts';
 import { createGuard } from './guard.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
 import type { LivePersona } from './persona.ts';
@@ -43,9 +48,10 @@ import { grantedCalls, projectLine } from './steps.ts';
 import type { Step } from './steps.ts';
 import { readNewLines } from './tail.ts';
 import {
-  actionSummary, buildInbox, byStartDesc, chainRef, checkAuthorizable, checkDecidable, EMPTY_CHAIN, legacySummary, proposalsView, runDetail, runSummary,
+  actionSummary, buildInbox, byStartDesc, chainRef, checkAnswerable, checkAuthorizable, checkDecidable, EMPTY_CHAIN, inheritedAnswers, legacySummary,
+  proposalsView, questionsView, runDetail, runSummary,
 } from './view.ts';
-import type { ChainRef, ChainView, ContinuableView, ProposalsView, RunSummary } from './view.ts';
+import type { ChainRef, ChainView, ContinuableView, ProposalsView, QuestionsExtras, RunSummary } from './view.ts';
 
 /** CSP des pages HTML (AC-9) : aucune ressource hors origine, ce qui ferme l'exfiltration par image d'un CR. */
 export const CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
@@ -86,6 +92,19 @@ const MAX_AUTHORIZE_NOTE_BYTES = 8 * 1024;
 const MAX_AUTHORIZE_ITEMS = 20;
 const MAX_PROPOSAL_NUMBER = 99;
 const AUTHORIZE_FIELDS = new Set(['allow', 'expect', 'note']);
+/** Réponses aux questions (#29) : `{ expect, answers, note? }`, corps de 64 Ko au plus ; note de 8 Ko UTF-8 au plus. */
+const MAX_ANSWERS_BODY = 64 * 1024;
+const ANSWERS_FIELDS = new Set(['expect', 'answers', 'note']);
+const QUESTIONS_CHANGED = 'les questions ont changé depuis l’affichage : recharger l’écran avant de répondre';
+/** Consigne générée au-delà de la borne du CLI (`MAX_CONTINUE_PROMPT_BYTES`) : refusée dès le brouillon, pas à l'envoi. */
+const PROMPT_TOO_LONG = {
+  error: 'consigne trop longue',
+  code: 'prompt-too-long',
+  reason: `la consigne générée dépasse ${MAX_CONTINUE_PROMPT_BYTES / 1024} Ko : raccourcir les réponses, les commentaires ou la note`,
+} as const;
+const promptTooLong = (prompt: string): boolean => Buffer.byteLength(prompt, 'utf8') > MAX_CONTINUE_PROMPT_BYTES;
+/** Chaîne d'ancêtres remontée pour les réponses héritées. */
+const MAX_ANCESTOR_STEPS = 50;
 /** Décision (ADR-0015) : `{ outcome: "refused" }` seul ; corps de 1 Ko au plus. */
 const MAX_DECISION_BODY = 1024;
 const DECISION_FIELDS = new Set(['outcome']);
@@ -169,6 +188,29 @@ function parseAuthorizeBody(body: unknown): { ok: true; allow: number[]; expect:
   return { ok: true, allow: numbers.sort((a, b) => a - b), expect, note: precision };
 }
 
+/**
+ * Corps de PUT /api/runs/:id/answers et POST /api/runs/:id/answer : objet `{ expect, answers, note? }` seul. `expect` :
+ * empreinte des questions affichées (`questions.fingerprint` du détail) ; `answers` : objet, validé ensuite contre les
+ * questions servies ; `note` : facultative, sans NUL, bien formée en UTF-16, 8 Ko UTF-8 au plus (413 au-delà). Aucun champ
+ * de consigne : la consigne se calcule côté serveur.
+ */
+function parseAnswersBody(body: unknown): { ok: true; expect: string; answers: unknown; note: string } | { ok: false; status: 400 | 413; error: string } {
+  if (!isPlainObject(body)) return { ok: false, status: 400, error: 'le corps doit être un objet JSON { expect, answers, note }' };
+  const extra = Object.keys(body).filter((key) => !ANSWERS_FIELDS.has(key));
+  if (extra.length > 0) return { ok: false, status: 400, error: `champ inattendu : ${extra.slice(0, 5).map((key) => (key.length > 64 ? `${key.slice(0, 64)}…` : key)).join(', ')}` };
+  const { expect, answers, note } = body;
+  if (typeof expect !== 'string' || !FINGERPRINT_PATTERN.test(expect)) {
+    return { ok: false, status: 400, error: 'expect : empreinte des questions affichées attendue (64 caractères hexadécimaux minuscules)' };
+  }
+  if (!isPlainObject(answers)) return { ok: false, status: 400, error: 'answers doit être un objet' };
+  if (note !== undefined && typeof note !== 'string') return { ok: false, status: 400, error: 'note doit être une chaîne' };
+  const text = note ?? '';
+  if (text.includes('\u0000')) return { ok: false, status: 400, error: 'note : caractère NUL refusé' };
+  if (!text.isWellFormed()) return { ok: false, status: 400, error: 'note : chaîne UTF-16 mal formée' };
+  if (Buffer.byteLength(text, 'utf8') > MAX_ANSWERS_NOTE_BYTES) return { ok: false, status: 413, error: 'note trop longue (8 Ko au plus)' };
+  return { ok: true, expect, answers, note: text };
+}
+
 /** Corps de POST /api/runs/:id/decision : `{ outcome: "refused" }` et rien d'autre. */
 function parseDecisionBody(body: unknown): { ok: true } | { ok: false; error: string } {
   if (!isPlainObject(body)) return { ok: false, error: 'le corps doit être un objet JSON { outcome }' };
@@ -234,6 +276,8 @@ export interface AppOptions {
   registryFile?: string;
   /** Lanceur du CLI (`launchByCli` en production), injectable pour les tests. */
   launch?: Launcher;
+  /** Ouvreur du fichier source d'une question (`openWithDefaultApp` en production) ; sans lui, la route répond 503. */
+  openFile?: FileOpener;
   /** Recherche de claude pour /api/health : injectable pour les tests ; `ttlMs` : durée du cache (5 s par défaut). */
   claude?: { find?: () => ClaudeLookup; ttlMs?: number; now?: () => number };
   /** Persona d'iZy (ADR-0008), relue à la demande ; sans elle, GET /api/persona répond 404. */
@@ -638,9 +682,9 @@ export function createApp(options: AppOptions): Hono {
    * Lancement par le CLI (ADR-0002) : plafond de 4 lancements en vol (429), sortie du CLI traduite en réponse, run
    * attendu dans l'index avant le 202. Le serveur n'écrit rien dans runs/.
    */
-  const executeLaunch = async (c: Context, request: LaunchRequest) => {
-    if (!options.launch) return c.json({ error: 'lancement indisponible sur ce serveur' }, 503);
-    if (inFlight >= MAX_IN_FLIGHT) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
+  const launchOutcome = async (c: Context, request: LaunchRequest): Promise<{ ok: true; id: string } | { ok: false; response: Response }> => {
+    if (!options.launch) return { ok: false, response: c.json({ error: 'lancement indisponible sur ce serveur' }, 503) };
+    if (inFlight >= MAX_IN_FLIGHT) return { ok: false, response: c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429) };
     // Compté avant le spawn, décompté après l'ingestion du run ou l'échec.
     inFlight++;
     try {
@@ -648,12 +692,15 @@ export function createApp(options: AppOptions): Hono {
       if (!result.ok) {
         // Run créé puis passé en ECHEC, ou run existant d'un doublon : qu'il se voie tout de suite.
         if (result.runId) index.ingest?.(result.runId);
-        return c.json({
-          error: result.error,
-          ...(result.runId !== undefined && { runId: result.runId }),
-          ...(result.code !== undefined && { code: result.code }),
-          ...(result.reason !== undefined && { reason: result.reason }),
-        }, result.status);
+        return {
+          ok: false,
+          response: c.json({
+            error: result.error,
+            ...(result.runId !== undefined && { runId: result.runId }),
+            ...(result.code !== undefined && { code: result.code }),
+            ...(result.reason !== undefined && { reason: result.reason }),
+          }, result.status),
+        };
       }
       if (!(await waitIndexed(result.id))) {
         launchErrors.set(`launch:${result.id}`, {
@@ -661,10 +708,15 @@ export function createApp(options: AppOptions): Hono {
           at: new Date().toISOString(),
         });
       }
-      return c.json({ id: result.id }, 202);
+      return { ok: true, id: result.id };
     } finally {
       inFlight--;
     }
+  };
+
+  const executeLaunch = async (c: Context, request: LaunchRequest) => {
+    const outcome = await launchOutcome(c, request);
+    return outcome.ok ? c.json({ id: outcome.id }, 202) : outcome.response;
   };
 
   /**
@@ -831,9 +883,165 @@ export function createApp(options: AppOptions): Hono {
     },
   );
 
+  /** Questions servies d'un run AgenticOS (meta.json, sinon CR) : source unique des routes de réponses et du détail. */
+  const questionsOf = (entry: IndexedRun, meta: IndexedRun['meta']) => questionsView(meta, index.report(entry.folder)?.body ?? null);
+
+  /**
+   * Brouillon des réponses (#29) : PUT { expect, answers, note } valide la saisie contre les questions servies et écrit
+   * `reponses.json` (seul écrivain : le serveur, ADR-0010). 200 { draft, prompt } où `prompt` est l'aperçu de la consigne
+   * (le délimiteur est tiré à nouveau à l'envoi) ; 409 `questions-changed` si l'empreinte n'est plus celle servie,
+   * 409 `already-answered` si ces réponses sont déjà parties ; 400 si la saisie est refusée ; 413 `prompt-too-long` si la
+   * consigne composée dépasse la borne du CLI (même contrôle à l'envoi).
+   */
+  app.put(
+    '/api/runs/:id/answers',
+    requireJson,
+    bodyLimit({ maxSize: MAX_ANSWERS_BODY, onError: (c) => c.json({ error: 'corps trop long (64 Ko au plus)' }, 413) }),
+    async (c) => {
+      const id = c.req.param('id') ?? '';
+      const notFound = () => c.json({ error: 'run introuvable' }, 404);
+      if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return notFound();
+      const entry = index.get(id);
+      if (!entry) return notFound();
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const parsed = parseAnswersBody(read.value);
+      if (!parsed.ok) return c.json({ error: parsed.error }, parsed.status);
+      const meta = settled(entry);
+      if (meta === null) return notFound();
+      if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+      const questions = questionsOf(entry, meta);
+      if (!questions?.items.some((item) => item.issue === null)) {
+        return c.json({ error: 'réponses impossibles', code: 'no-question', reason: 'aucune question exploitable à répondre' }, 409);
+      }
+      if (questions.fingerprint !== parsed.expect) {
+        return c.json({ error: 'réponses impossibles', code: 'questions-changed', reason: QUESTIONS_CHANGED }, 409);
+      }
+      const verdict = checkAnswerable(meta, { ok: true }, questions, loadAnswers(entry.folder), index.childrenOf?.(entry.folder) ?? []);
+      if (!verdict.ok && verdict.code === 'already-answered') {
+        return c.json({ error: 'réponses impossibles', code: verdict.code, reason: verdict.reason }, 409);
+      }
+      const valid = validateAnswers(questions.items, parsed.answers);
+      if (!valid.ok) return c.json({ error: valid.reason }, 400);
+      let prompt: string;
+      try {
+        prompt = answersPrompt(questions.items, valid.answers, parsed.note);
+      } catch {
+        return c.json({ error: 'consigne impossible à composer : aucun délimiteur libre pour citer les textes' }, 503);
+      }
+      if (promptTooLong(prompt)) return c.json(PROMPT_TOO_LONG, 413);
+      // Le brouillon ne garde que les questions présentes dans la saisie : `validateAnswers` complète les absentes en
+      // `plus-tard`, ce qui les ferait passer pour répondues au rechargement. L'aperçu, lui, porte la carte complète.
+      const submitted = parsed.answers as Record<string, unknown>;
+      const touched: Record<string, Answer> = Object.create(null);
+      for (const key of Object.keys(valid.answers)) if (Object.hasOwn(submitted, key)) touched[key] = valid.answers[key];
+      try {
+        const draft = saveDraft(entry.folder, questions.fingerprint, touched, parsed.note);
+        return c.json({ draft, prompt });
+      } catch (error) {
+        return c.json({ error: `brouillon non écrit : ${entry.folder} (${systemCode(error)})` }, 503);
+      }
+    },
+  );
+
+  /**
+   * Envoi des réponses (#29) : POST { expect, answers, note } contrôle Continuer et les questions (`checkAnswerable`),
+   * l'empreinte, la saisie, puis lance `continue` avec la consigne que le serveur compose lui-même (aucun champ de
+   * consigne dans le corps). Sur 202, `reponses.json` reçoit `sentAt` et la suite. Un doublon concurrent est refusé par
+   * le CLI sous le verrou (409 { error, runId }), un envoi séquentiel par `already-answered`.
+   */
+  app.post(
+    '/api/runs/:id/answer',
+    requireJson,
+    bodyLimit({ maxSize: MAX_ANSWERS_BODY, onError: (c) => c.json({ error: 'corps trop long (64 Ko au plus)' }, 413) }),
+    async (c) => {
+      const id = c.req.param('id') ?? '';
+      const notFound = () => c.json({ error: 'run introuvable' }, 404);
+      if (!acceptableId(id)) return notFound();
+      if (id.startsWith(LEGACY_PREFIX)) {
+        return c.json({ error: 'réponses impossibles', code: 'no-session', reason: 'entrée héritée : aucune session' }, 409);
+      }
+      if (!isRunIdShape(id)) return notFound();
+      const entry = index.get(id);
+      if (!entry) return notFound();
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const parsed = parseAnswersBody(read.value);
+      if (!parsed.ok) return c.json({ error: parsed.error }, parsed.status);
+      const meta = settled(entry);
+      if (meta === null) return notFound();
+      if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+      const questions = questionsOf(entry, meta);
+      const verdict = checkAnswerable(
+        meta, continuability(viewOf(c), meta), questions, loadAnswers(entry.folder), index.childrenOf?.(entry.folder) ?? [],
+        entry.decision ?? null,
+      );
+      if (!verdict.ok) return c.json({ error: 'réponses impossibles', code: verdict.code, reason: verdict.reason }, 409);
+      if (questions === null || questions.fingerprint !== parsed.expect) {
+        return c.json({ error: 'réponses impossibles', code: 'questions-changed', reason: QUESTIONS_CHANGED }, 409);
+      }
+      const valid = validateAnswers(questions.items, parsed.answers);
+      if (!valid.ok) return c.json({ error: valid.reason }, 400);
+      if (!options.registryFile) return c.json({ error: 'lancement indisponible sur ce serveur' }, 503);
+      let prompt: string;
+      try {
+        prompt = answersPrompt(questions.items, valid.answers, parsed.note);
+      } catch {
+        return c.json({ error: 'consigne impossible à composer : aucun délimiteur libre pour citer les textes' }, 503);
+      }
+      if (promptTooLong(prompt)) return c.json(PROMPT_TOO_LONG, 413);
+      const outcome = await launchOutcome(c, { command: 'continue', runId: entry.folder, prompt, registryFile: options.registryFile });
+      if (!outcome.ok) return outcome.response;
+      // La suite est lancée : le fichier n'en est que la trace. Une écriture qui échoue se signale, elle ne défait rien.
+      const sent: AnswersFile = {
+        schemaVersion: 1, fingerprint: questions.fingerprint, updatedAt: new Date().toISOString(), sentAt: null, childRunId: null,
+        note: parsed.note, answers: valid.answers,
+      };
+      try {
+        markSent(entry.folder, sent, outcome.id);
+      } catch (error) {
+        launchErrors.set(`answers:${entry.folder}`, {
+          message: `réponses envoyées mais reponses.json non écrit : ${entry.folder} (${systemCode(error)})`, at: new Date().toISOString(),
+        });
+      }
+      return c.json({ id: outcome.id }, 202);
+    },
+  );
+
+  /** Ancêtres du run (le plus proche d'abord) : s'arrête sur un lien absent, une autre action, un cycle ou 50 pas. */
+  const ancestorsOf = (entry: IndexedRun): IndexedRun[] => {
+    const chain: IndexedRun[] = [];
+    const seen = new Set<string>([entry.folder]);
+    let parentId = entry.meta.parentRunId;
+    while (parentId && chain.length < MAX_ANCESTOR_STEPS && !seen.has(parentId)) {
+      const parent = index.get(parentId);
+      if (!parent || parent.meta.actionId !== entry.meta.actionId) break;
+      seen.add(parentId);
+      chain.push(parent);
+      parentId = parent.meta.parentRunId;
+    }
+    return chain;
+  };
+
+  /** Envoi possible, brouillon à jour et réponses héritées d'un run : lus sur disque à chaque détail. */
+  const questionsExtras = (view: RegistryView, entry: IndexedRun): QuestionsExtras | undefined => {
+    const questions = questionsOf(entry, entry.meta);
+    if (questions === null) return undefined;
+    const file = loadAnswers(entry.folder);
+    const continuable = isFinal(entry.meta.status) && entry.meta.runner === 'claude' ? continuability(view, entry.meta) : null;
+    return {
+      answerable: continuable === null
+        ? null
+        : checkAnswerable(entry.meta, continuable, questions, file, index.childrenOf?.(entry.folder) ?? [], entry.decision ?? null),
+      draft: file !== null && file.fingerprint === questions.fingerprint ? file : null,
+      inherited: inheritedAnswers(ancestorsOf(entry), loadAnswers),
+    };
+  };
+
   /**
    * Décision (ADR-0015) : POST { outcome: "refused" } pose le refus, DELETE l'annule ; marque `decision` du marks.json du
-   * parent par MarksStore (jamais meta.json). 409 si le run n'est pas décidable (pas A_VALIDER, aucune proposition) ou si une
+   * parent par MarksStore (jamais meta.json). Sur un A_REPONDRE, la même marque classe le run sans répondre (#29).
+   * 409 si le run n'est pas décidable (ni A_VALIDER avec proposition, ni A_REPONDRE avec question exploitable) ou si une
    * suite l'a déjà autorisé. Réponse 200 { id, decision }, `decision` à null après annulation.
    */
   const decide = (c: Context, refused: boolean) => {
@@ -845,7 +1053,7 @@ export function createApp(options: AppOptions): Hono {
     const meta = settled(entry);
     if (meta === null) return notFound();
     if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
-    const verdict = checkDecidable(meta, entry.decision ?? null);
+    const verdict = checkDecidable(meta, entry.decision ?? null, meta.status === 'A_REPONDRE' ? questionsOf(entry, meta) : null);
     if (!verdict.ok) return c.json({ error: 'décision impossible', code: verdict.code, reason: verdict.reason }, 409);
     const result = options.marks.decide(entry.folder, refused);
     if (!result.ok) return c.json({ error: result.error }, 503);
@@ -1011,7 +1219,7 @@ export function createApp(options: AppOptions): Hono {
       const summary = legacySummary(entry, (actionId) => labels.get(actionId), marks.readAt);
       const base = {
         ...summary, ...EMPTY_CHAIN, replays: (index.replaysOf?.(id) ?? []).map(chainRef),
-        legacy: true, marks, meta: null, outputs: [], permissionDenials: null, proposals: null, authorization: null, grantedCalls: null,
+        legacy: true, marks, meta: null, outputs: [], permissionDenials: null, proposals: null, questions: null, authorization: null, grantedCalls: null,
       };
       // Entrée sans rapport (ligne d'échec, ou sans chemin) : le détail reste lisible.
       if (entry.reportPath === null) return c.json({ ...base, report: null, reportError: null });
@@ -1028,7 +1236,10 @@ export function createApp(options: AppOptions): Hono {
     const granted = entry.meta.authorization
       ? grantedCalls(runPath(entry.folder, 'transcript.jsonl'), entry.meta.authorization.tools, cwd)
       : null;
-    return c.json(runDetail(entry, index.report(id), chainOf(view, entry, proposals), { proposals, grantedCalls: granted }));
+    const extras = questionsExtras(view, entry);
+    return c.json(runDetail(entry, index.report(id), chainOf(view, entry, proposals), {
+      proposals, grantedCalls: granted, ...(extras && { questionsExtras: extras }),
+    }));
   });
 
   app.get('/api/runs/:id/outputs/:n', (c) => {
@@ -1054,6 +1265,40 @@ export function createApp(options: AppOptions): Hono {
       'Content-Type': contentTypeOf(file),
       'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(path.basename(file))}`,
     });
+  });
+
+  /**
+   * Ouvrir le fichier source d'une question (#29) : POST sans corps. Le `source` du CR est une donnée non fiable ; il est
+   * résolu contre le `cwd` et les `addDirs` littéraux de l'action du **registre** (jamais ceux du meta.json), liens
+   * résolus, et seuls les documents de la liste blanche s'ouvrent. 202 ouvert ; 403 { reason } hors dossiers ou extension
+   * refusée ; 404 absent, question inconnue ou sans source, run ou action introuvables. La garde Host/Origin/X-AgenticOS
+   * couvre toute écriture : une page tierce ne peut pas déclencher l'ouverture.
+   */
+  app.post('/api/runs/:id/questions/:qid/open', (c) => {
+    const id = c.req.param('id') ?? '';
+    const qid = c.req.param('qid') ?? '';
+    const notFound = (error = 'fichier introuvable') => c.json({ error }, 404);
+    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return notFound('run introuvable');
+    const entry = index.get(id);
+    if (!entry) return notFound('run introuvable');
+    if (!options.openFile) return c.json({ error: 'ouverture indisponible sur ce serveur' }, 503);
+    const action = registryActionOf(viewOf(c), entry.meta);
+    if (!action || typeof action.cwd !== 'string' || action.cwd === '') return notFound();
+    const question = questionsOf(entry, entry.meta)?.items.find((item) => item.id === qid);
+    if (!question || question.source === null || question.source === '') return notFound();
+    const addDirs = 'addDirs' in action ? (action.addDirs ?? []) : [];
+    // Entrées `{{param}}` ignorées : leur valeur ne se lit que dans un meta.json modifiable (comme continuationAddDirs).
+    const literal = addDirs.filter((dir) => path.isAbsolute(dir) && !dir.includes('{{') && !dir.includes('}}'));
+    const resolved = resolveOpenable(question.source, [action.cwd, ...literal]);
+    if (!resolved.ok) {
+      return resolved.reason === 'outside' || resolved.reason === 'extension' ? c.json({ error: 'ouverture refusée', reason: resolved.reason }, 403) : notFound();
+    }
+    try {
+      options.openFile(resolved.file);
+    } catch {
+      return c.json({ error: 'ouverture impossible' }, 500);
+    }
+    return c.json({ opened: true }, 202);
   });
 
   /** Reprise sans flux (AC-4) : étapes projetées depuis l'offset `from`, environ 2 Mo lus et 2 000 étapes au plus par réponse. */

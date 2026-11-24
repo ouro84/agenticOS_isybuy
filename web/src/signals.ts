@@ -158,6 +158,7 @@ const RESUME: Array<[RunStatus, string, string]> = [
   ['PARTIEL', 'partiel', 'partiels'],
   ['INCONNU', 'inconnu', 'inconnus'],
   ['A_VALIDER', 'à valider', 'à valider'],
+  ['A_REPONDRE', 'à répondre', 'à répondre'],
   ['ARRETE', 'arrêté', 'arrêtés'],
   ['TIMEOUT', 'délai dépassé', 'délais dépassés'],
   ['ECHEC', 'en échec', 'en échec'],

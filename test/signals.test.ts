@@ -121,7 +121,7 @@ describe('run_fini', () => {
   });
 
   it('chaque statut final donne son signal, ARRETE compris', () => {
-    for (const status of ['OK', 'PARTIEL', 'A_VALIDER', 'INCONNU', 'PANNE', 'ECHEC', 'TIMEOUT', 'ARRETE'] as RunStatus[]) {
+    for (const status of ['OK', 'PARTIEL', 'A_VALIDER', 'A_REPONDRE', 'INCONNU', 'PANNE', 'ECHEC', 'TIMEOUT', 'ARRETE'] as RunStatus[]) {
       const { signals } = play([
         [T0, { type: 'run', run: run('x') }],
         [T0 + 1_000, { type: 'run', run: done('x', status, T0 + 1_000) }],
@@ -393,6 +393,7 @@ describe('formatVars et résumé', () => {
   it('summarizeStatuses : du moins grave au plus grave', () => {
     assert.equal(summarizeStatuses(['PANNE', 'OK', 'OK']), '2 OK, 1 en panne');
     assert.equal(summarizeStatuses(['ECHEC', 'PARTIEL', 'PARTIEL', 'A_VALIDER']), '2 partiels, 1 à valider, 1 en échec');
+    assert.equal(summarizeStatuses(['A_REPONDRE', 'A_REPONDRE', 'OK']), '1 OK, 2 à répondre');
     assert.equal(summarizeStatuses([]), '');
   });
 });

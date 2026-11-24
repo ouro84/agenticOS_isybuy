@@ -58,6 +58,7 @@ export const TOAST_DURATIONS_MS: Readonly<Record<RunStatus, number>> = {
   OK: 6_000,
   PARTIEL: 8_000,
   A_VALIDER: 12_000,
+  A_REPONDRE: 12_000,
   INCONNU: 8_000,
   PANNE: 12_000,
   ECHEC: 12_000,
@@ -72,8 +73,9 @@ export const MAX_TOASTS = 3;
 
 export const toastDuration = (status: RunStatus): number => TOAST_DURATIONS_MS[status] ?? 6_000;
 
-/** « Décider » pour un CR qui attend une décision, « Ouvrir le CR » sinon. */
-export const ctaFor = (status: RunStatus): string => (status === 'A_VALIDER' ? 'Décider' : 'Ouvrir le CR');
+/** « Décider » pour un CR qui attend une décision, « Répondre » pour un CR qui pose des questions, « Ouvrir le CR » sinon. */
+export const ctaFor = (status: RunStatus): string =>
+  status === 'A_VALIDER' ? 'Décider' : status === 'A_REPONDRE' ? 'Répondre' : 'Ouvrir le CR';
 
 const FAILURES: readonly RunStatus[] = ['PANNE', 'ECHEC', 'TIMEOUT'];
 const MAX_CAUSE = 120;

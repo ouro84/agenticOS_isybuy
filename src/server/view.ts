@@ -5,6 +5,9 @@ import type { LegacyEntry } from '../providers/agentpo-journal.ts';
 import type { Action, ActionParam } from '../registry/schema.ts';
 import { looksQueued } from '../runs/queue.ts';
 import { proposalProblem, proposalsFingerprint, readProposals, stripProposalsBlock } from '../runs/proposals.ts';
+import { extractQuestions, questionsFingerprint, readQuestions, stripQuestionsBlock } from '../runs/questions.ts';
+import type { Question } from '../runs/questions.ts';
+import type { Answer, AnswersFile } from '../runs/answers.ts';
 import { isFinal } from '../runs/status.ts';
 import type { RunStatus } from '../runs/status.ts';
 import type { RunAuthorization, RunMarks, RunMeta } from '../runs/store.ts';
@@ -35,7 +38,12 @@ export interface RunSummary {
   childrenCount?: number;
   /** Propositions d'un CR A_VALIDER (ADR-0015) : 0 sans proposition, pour tout autre run et pour une entrée héritée. */
   proposalsCount?: number;
-  /** « Décidé » : refus du run ou suite autorisée ; null sinon (dérivé par l'index). */
+  /**
+   * Questions exploitables (sans `issue`) de `meta.questions` (ADR-0025), quel que soit le verdict : 0 sans question,
+   * pour une entrée héritée et pour un run antérieur à #29 (questions relues dans le CR seulement).
+   */
+  questionsCount?: number;
+  /** « Décidé » : refus du run (A_VALIDER) ou classement sans réponse (A_REPONDRE), suite autorisée ; null sinon (dérivé par l'index). */
   decision?: RunDecision | null;
   readAt: string | null;
   hasTranscript: boolean;
@@ -116,6 +124,100 @@ export interface ProposalsView {
   fingerprint: string;
 }
 
+export interface QuestionsView {
+  items: Question[];
+  error: string | null;
+  /** Empreinte des items servis (`questionsFingerprint`) : lie les réponses à ce qui était affiché. */
+  fingerprint: string;
+  /** `meta` : questions rangées par le worker ; `report` : run antérieur à #29, relues dans le CR. */
+  origin: 'meta' | 'report';
+}
+
+/**
+ * Questions d'un run : `meta.questions` relu champ par champ s'il existe (meta.json = donnee modifiable), sinon le CR
+ * (run antérieur à #29). `null` quand il n'y a aucune question et aucune erreur à montrer.
+ */
+export function questionsView(meta: RunMeta, reportBody: string | null): QuestionsView | null {
+  if (Object.hasOwn(meta, 'questions')) {
+    const stored = meta.questions ?? null;
+    const error = meta.questionsError ?? null;
+    if (stored === null) {
+      return error === null ? null : { items: [], error, fingerprint: questionsFingerprint([]), origin: 'meta' };
+    }
+    const items = readQuestions(stored);
+    if (items === null) {
+      return { items: [], error: 'les questions du meta.json de ce run sont illisibles', fingerprint: questionsFingerprint([]), origin: 'meta' };
+    }
+    return { items, error, fingerprint: questionsFingerprint(items), origin: 'meta' };
+  }
+  if (reportBody === null) return null;
+  const found = extractQuestions(reportBody);
+  if (found.questions === null) return null;
+  return { items: found.questions, error: null, fingerprint: questionsFingerprint(found.questions), origin: 'report' };
+}
+
+/** Réponses envoyées d'un run ancêtre, reprises dans l'écran du run courant : `from` = run ancêtre, `at` = date d'envoi. */
+export type InheritedAnswer = Answer & { from: string; at: string };
+
+/** Répondre est-il possible ? Mêmes préconditions que Continuer, plus celles des questions (#29). */
+export type AnswerableView = { ok: true } | { ok: false; code: string; reason: string };
+
+/** Ce que le détail ajoute aux questions : envoi possible, brouillon relu (empreinte à jour) et réponses des ancêtres. */
+export interface QuestionsExtras {
+  answerable: AnswerableView | null;
+  draft: AnswersFile | null;
+  inherited: Record<string, InheritedAnswer>;
+}
+
+export type QuestionsDetail = QuestionsView & QuestionsExtras;
+
+/** Questions exploitables (sans `issue`) rangées dans `meta.questions` : relues champ par champ, 0 si illisibles. */
+export function answerableQuestions(meta: RunMeta): number {
+  return readQuestions(meta.questions)?.filter((item) => item.issue === null).length ?? 0;
+}
+
+/**
+ * Répondre est possible quand Continuer l'est ET que le run porte au moins une question exploitable (sans `issue`),
+ * sans classement sans réponse posé (`decision` refusée sur un A_REPONDRE seulement), sans réponses déjà envoyées : le fichier est envoyé
+ * (`sentAt`, quelle que soit son empreinte) et sa suite n'a pas fini en ECHEC, TIMEOUT ou ARRETE. Le CLI refuse un
+ * doublon sous le verrou : il fait foi.
+ */
+export function checkAnswerable(
+  meta: RunMeta, continuable: ContinuableView, questions: QuestionsView | null, file: AnswersFile | null, children: readonly IndexedRun[],
+  decision: RunDecision | null = null,
+): AnswerableView {
+  const refuse = (code: string, reason: string): AnswerableView => ({ ok: false, code, reason });
+  if (!continuable.ok) return continuable;
+  if (!questions?.items.some((item) => item.issue === null)) return refuse('no-question', 'aucune question exploitable à répondre');
+  // Le classement sans réponse ne vaut que pour un A_REPONDRE : sur un A_VALIDER, la même marque refuse les
+  // propositions et ne touche pas aux questions non bloquantes.
+  if (meta.status === 'A_REPONDRE' && decision?.outcome === 'refused') return refuse('refused', 'les questions sont classées sans réponse : annuler le classement d’abord');
+  if (file?.sentAt) {
+    const child = file.childRunId === null ? undefined : children.find((candidate) => candidate.folder === file.childRunId);
+    if (!child || !RETRYABLE.includes(child.meta.status)) return refuse('already-answered', 'ces réponses sont déjà envoyées : une suite est en cours ou terminée');
+  }
+  return { ok: true };
+}
+
+/**
+ * Réponses envoyées des ancêtres du run (`chain` : le plus proche d'abord), par id de question : la plus proche l'emporte.
+ * Seuls les fichiers envoyés (`sentAt`) comptent ; un brouillon n'est jamais repris.
+ */
+export function inheritedAnswers(
+  chain: readonly IndexedRun[], loadAnswers: (id: string) => AnswersFile | null,
+): Record<string, InheritedAnswer> {
+  const result: Record<string, InheritedAnswer> = Object.create(null);
+  for (const ancestor of chain) {
+    const file = loadAnswers(ancestor.folder);
+    if (file === null || file.sentAt === null) continue;
+    for (const id of Object.keys(file.answers)) {
+      if (Object.hasOwn(result, id)) continue;
+      result[id] = { ...file.answers[id]!, from: ancestor.folder, at: file.sentAt };
+    }
+  }
+  return result;
+}
+
 const toolsOf = (action: unknown): string[] => {
   const tools = (action as { proposableTools?: unknown } | null | undefined)?.proposableTools;
   return Array.isArray(tools) ? tools.filter((tool): tool is string => typeof tool === 'string') : [];
@@ -187,9 +289,21 @@ export function checkAuthorizable(
   return { ok: true };
 }
 
-/** Décidable : A_VALIDER avec au moins une proposition (accordable ou non), sans suite autorisée ; sinon la raison. */
-export function checkDecidable(meta: RunMeta, decision: RunDecision | null): { ok: true } | { ok: false; code: string; reason: string } {
-  if (meta.status !== 'A_VALIDER') return { ok: false, code: 'not-a-valider', reason: 'seul un run A_VALIDER se décide' };
+/**
+ * Décidable : A_VALIDER avec au moins une proposition (accordable ou non), sans suite autorisée ; ou A_REPONDRE avec au
+ * moins une question exploitable (`questions` : celles que l'écran sert, meta.json ou CR), classé sans réponse par la
+ * même marque `decision` (#29). Sinon la raison.
+ */
+export function checkDecidable(
+  meta: RunMeta, decision: RunDecision | null, questions: QuestionsView | null = null,
+): { ok: true } | { ok: false; code: string; reason: string } {
+  if (meta.status === 'A_REPONDRE') {
+    if (!questions?.items.some((item) => item.issue === null)) {
+      return { ok: false, code: 'no-question', reason: 'ce run ne porte aucune question exploitable' };
+    }
+    return { ok: true };
+  }
+  if (meta.status !== 'A_VALIDER') return { ok: false, code: 'not-a-valider', reason: 'seul un run A_VALIDER ou A_REPONDRE se décide' };
   if ((meta.proposals?.length ?? 0) === 0) return { ok: false, code: 'no-proposal', reason: 'ce run ne porte aucune proposition' };
   if (decision?.outcome === 'authorized') return { ok: false, code: 'already-authorized', reason: 'une suite autorisée existe déjà pour ce run' };
   return { ok: true };
@@ -216,6 +330,8 @@ export interface RunDetail extends RunSummary, ChainView {
   permissionDenials: unknown[] | null;
   /** Propositions du CR (run A_VALIDER) ; null sinon. */
   proposals: ProposalsView | null;
+  /** Questions du CR (bloc, motif ou meta.json) ; null sans question. */
+  questions: QuestionsDetail | null;
   /** Suite autorisée : ce qu'Arnaud a accordé ; null hors suite autorisée. */
   authorization: RunAuthorization | null;
   /** Suite autorisée : appels réellement faits avec les outils accordés (lus dans le transcript) ; null hors suite autorisée. */
@@ -226,6 +342,8 @@ export interface RunDetail extends RunSummary, ChainView {
 export interface DetailExtras {
   proposals: ProposalsView | null;
   grantedCalls: GrantedCall[] | null;
+  /** Envoi possible, brouillon et réponses héritées, calculés par la route ; sans eux, `questions` sert des valeurs vides. */
+  questionsExtras?: QuestionsExtras;
 }
 
 export function runSummary(entry: IndexedRun): RunSummary {
@@ -253,6 +371,7 @@ export function runSummary(entry: IndexedRun): RunSummary {
     hasTranscript: entry.hasTranscript,
     outputsCount: meta.outputs?.length ?? 0,
     proposalsCount: meta.proposals?.length ?? 0,
+    questionsCount: answerableQuestions(meta),
     decision: entry.decision ?? null,
     ...queueView(entry),
   };
@@ -269,6 +388,11 @@ function queueView(entry: IndexedRun): Required<Pick<RunSummary, 'queued' | 'que
   };
 }
 
+function withQuestionsExtras(view: QuestionsView | null, extras: QuestionsExtras | undefined): QuestionsDetail | null {
+  if (view === null) return null;
+  return { ...view, ...(extras ?? { answerable: null, draft: null, inherited: Object.create(null) as Record<string, InheritedAnswer> }) };
+}
+
 export function runDetail(
   entry: IndexedRun, report: ParsedReport | null, chain: ChainView = EMPTY_CHAIN, extras: DetailExtras = { proposals: null, grantedCalls: null },
 ): RunDetail {
@@ -278,11 +402,12 @@ export function runDetail(
     meta: entry.meta,
     marks: entry.marks,
     // Le bloc brut `propositions` s'affiche en cartes, pas en Markdown ; report.md sur disque reste intact.
-    report: report === null ? null : { ...report, body: stripProposalsBlock(report.body) },
+    report: report === null ? null : { ...report, body: stripQuestionsBlock(stripProposalsBlock(report.body)) },
     reportError: null,
     outputs: (entry.meta.outputs ?? []).map((file, n) => ({ n, name: path.basename(file), path: file })),
     permissionDenials: entry.meta.permissionDenials,
     proposals: extras.proposals,
+    questions: withQuestionsExtras(questionsView(entry.meta, report?.body ?? null), extras.questionsExtras),
     authorization: entry.meta.authorization ?? null,
     grantedCalls: entry.meta.authorization ? extras.grantedCalls ?? [] : null,
   };
@@ -317,6 +442,7 @@ export function legacySummary(entry: LegacyEntry, labelOf: (actionId: string) =>
     hasTranscript: false,
     outputsCount: 0,
     proposalsCount: 0,
+    questionsCount: 0,
     decision: null,
     // Le journal hérité n'a ni file ni Stop.
     queued: false,
@@ -433,10 +559,11 @@ export function actionSummary(action: Action, index: readonly IndexedRun[], regi
   };
 }
 
-export type InboxGroupKey ='a-valider' | 'echecs' | 'partiels' | 'ok';
+export type InboxGroupKey = 'a-repondre' | 'a-valider' | 'echecs' | 'partiels' | 'ok';
 
 /** Groupes de la boîte CR, dans l'ordre d'affichage (AC-3) ; EN_COURS n'appartient à aucun groupe. */
 export const INBOX_ORDER: readonly { key: InboxGroupKey; statuses: readonly RunStatus[] }[] = [
+  { key: 'a-repondre', statuses: ['A_REPONDRE'] },
   { key: 'a-valider', statuses: ['A_VALIDER'] },
   { key: 'echecs', statuses: ['PANNE', 'ECHEC', 'TIMEOUT', 'ARRETE', 'INCONNU'] },
   { key: 'partiels', statuses: ['PARTIEL'] },
@@ -455,6 +582,14 @@ export interface Inbox {
 const awaitsDecision = (run: RunSummary): boolean => run.status === 'A_VALIDER' && (run.proposalsCount ?? 0) > 0 && !run.decision;
 
 /**
+ * A_REPONDRE qui porte au moins une question exploitable, sans classement sans réponse ni suite : il reste dans la
+ * boîte, lu ou non, tant que les questions n'ont pas reçu de réponse (ADR-0025). Sans question exploitable, ou classé,
+ * il suit la règle ordinaire (il sort une fois lu).
+ */
+const awaitsAnswer = (run: RunSummary): boolean =>
+  run.status === 'A_REPONDRE' && (run.questionsCount ?? 0) > 0 && !run.decision && !(run.childrenCount ?? 0);
+
+/**
  * Boîte CR : runs finaux non lus de la liste fusionnée et dédoublonnée, par rang de groupe puis du plus récent
  * au plus ancien sur `startedAt ?? createdAt`. Un run qui a une suite en sort (ADR-0012) ; une relance n'y touche pas.
  */
@@ -468,7 +603,7 @@ export function buildInbox(summaries: RunSummary[]): Inbox {
     }
   });
   const items: InboxItem[] = summaries
-    .filter((run) => groupOf.has(run.status) && (awaitsDecision(run) || (run.readAt === null && !(run.childrenCount ?? 0))))
+    .filter((run) => groupOf.has(run.status) && (awaitsDecision(run) || awaitsAnswer(run) || (run.readAt === null && !(run.childrenCount ?? 0))))
     .map((run) => ({ ...run, group: groupOf.get(run.status)! }))
     .sort((a, b) => rank.get(a.status)! - rank.get(b.status)! || byStartDesc(a, b));
   const byStatus: Record<string, number> = {};

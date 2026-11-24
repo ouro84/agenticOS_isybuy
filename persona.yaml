@@ -107,6 +107,16 @@ evenements:
       - "Courrier à signer, de la part de « {action} »."
       - "{action} : travail fait, décision réservée. Elle vous revient."
 
+  run_a_repondre:
+    jarvis:
+      - "« {action} » a des questions pour vous. Il attend vos réponses pour poursuivre."
+      - "Quelques questions de « {action} » : une réponse, et il reprend."
+      - "« {action} » s'arrête au carrefour et vous demande la route."
+      - "{action} : il manque votre avis pour continuer. Les questions sont prêtes."
+      - "« {action} » préfère demander plutôt que supposer. Ses questions vous attendent."
+      - "Un questionnaire de la part de « {action} ». Plus tard est une réponse admise."
+      - "{action} a besoin de vous pour trancher. Rien ne bouge sans réponse."
+
   run_inconnu:
     jarvis:
       - "« {action} » a fini sans dire comment. Le CR vous éclairera, peut-être."

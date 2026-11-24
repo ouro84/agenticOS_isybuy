@@ -8,6 +8,7 @@ import type { RunFilters, RunStatus, RunSummary } from './api.ts';
 /** Ordre d'affichage des tuiles : ce qui demande une action d'abord. */
 export const FILTER_STATUSES: RunStatus[] = [
   'A_VALIDER',
+  'A_REPONDRE',
   'PANNE',
   'ECHEC',
   'TIMEOUT',
