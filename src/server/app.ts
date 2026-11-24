@@ -2,10 +2,11 @@
 // Un id n'est jamais transformé en chemin : il se résout dans l'index ou dans la table des entrées héritées.
 
 import { createReadStream, readFileSync, realpathSync, statSync } from 'node:fs';
+import { createGunzip } from 'node:zlib';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { isInside } from '../paths.ts';
-import { Readable } from 'node:stream';
+import { pipeline, Readable, Transform } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { HttpBindings } from '@hono/node-server';
@@ -48,7 +49,8 @@ import { parseRunQuery } from './search.ts';
 import type { SearchCandidate, SearchIndex } from './search.ts';
 import { grantedCalls, projectLine } from './steps.ts';
 import type { Step } from './steps.ts';
-import { readNewLines } from './tail.ts';
+import { readTranscriptLines } from './tail.ts';
+import { locateTranscript, MAX_TRANSCRIPT_BYTES, TRANSCRIPT_TOO_BIG } from '../runs/transcript.ts';
 import {
   actionSummary, buildInbox, byStartDesc, chainRef, checkAnswerable, checkAuthorizable, checkDecidable, EMPTY_CHAIN, inheritedAnswers, legacySummary,
   proposalsView, questionsView, runDetail, runSummary,
@@ -1268,7 +1270,7 @@ export function createApp(options: AppOptions): Hono {
     // Suite autorisée : les appels réellement faits avec les outils accordés, lus dans le transcript (résumés masqués).
     const cwd = typeof entry.meta.action.cwd === 'string' && entry.meta.action.cwd !== '' ? entry.meta.action.cwd : null;
     const granted = entry.meta.authorization
-      ? grantedCalls(runPath(entry.folder, 'transcript.jsonl'), entry.meta.authorization.tools, cwd)
+      ? grantedCalls((offset, maxBytes) => readTranscriptLines(entry.folder, offset, maxBytes), entry.meta.authorization.tools, cwd)
       : null;
     const extras = questionsExtras(view, entry);
     return c.json(runDetail(entry, index.report(id), chainOf(view, entry, proposals), {
@@ -1346,7 +1348,6 @@ export function createApp(options: AppOptions): Hono {
     const entry = index.get(id);
     if (!entry) return notFound();
     const final = isFinal(entry.meta.status);
-    const file = runPath(entry.folder, 'transcript.jsonl');
     const context = { cwd: typeof entry.meta.action.cwd === 'string' ? entry.meta.action.cwd : null };
     const steps: Step[] = [];
     let offset = from;
@@ -1354,7 +1355,8 @@ export function createApp(options: AppOptions): Hono {
     let more = false;
     let consumed = 0;
     for (let first = true; ; first = false) {
-      const result = readNewLines(file, offset, Math.min(STEPS_WINDOW_BYTES, Math.max(1, STEPS_MAX_BYTES - consumed)));
+      // Original ou copie compressée par la rétention (ADR-0028), mêmes offsets ; purgé : aucune étape, sans erreur.
+      const result = readTranscriptLines(entry.folder, offset, Math.min(STEPS_WINDOW_BYTES, Math.max(1, STEPS_MAX_BYTES - consumed)));
       if (result.missing && first) return c.json({ from: 0, to: 0, steps: [], final, more: false, reset: false });
       if (result.error) {
         if (first) return c.json({ error: `lecture du transcript impossible : ${result.error}` }, 503);
@@ -1392,13 +1394,26 @@ export function createApp(options: AppOptions): Hono {
     if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX)) return notFound();
     const entry = index.get(id);
     if (!entry) return notFound();
-    const file = runPath(entry.folder, 'transcript.jsonl');
-    try {
-      if (!statSync(file).isFile()) return notFound();
-    } catch {
-      return notFound();
+    // Compressé par la rétention (ADR-0028) : servi décompressé, par flux. Purgé : 404, comme un transcript absent.
+    const where = locateTranscript(entry.folder);
+    if (where.kind === 'none') return notFound();
+    if (where.kind === 'gz') {
+      // pipeline : une erreur de lecture détruit aussi le flux décompressé (la réponse se termine au lieu de pendre).
+      // Au-delà de MAX_TRANSCRIPT_BYTES décompressés (bombe ou fichier forgé), le flux est coupé.
+      const gunzip = createGunzip();
+      let served = 0;
+      const capped = new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+          served += chunk.length;
+          if (served > MAX_TRANSCRIPT_BYTES) callback(new Error(TRANSCRIPT_TOO_BIG));
+          else callback(null, chunk);
+        },
+      });
+      pipeline(createReadStream(where.file), gunzip, capped, () => {});
+      const body = Readable.toWeb(capped) as unknown as ReadableStream;
+      return c.body(body, 200, { 'Content-Type': 'text/plain; charset=utf-8' });
     }
-    return streamFile(c, file, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return streamFile(c, where.file, { 'Content-Type': 'text/plain; charset=utf-8' });
   });
 
   // Dashboard : /assets/* strictement (404 si absent), autres fichiers de dist/, sinon repli SPA.

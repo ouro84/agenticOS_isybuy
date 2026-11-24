@@ -2,12 +2,13 @@
 // L'index ne garde rien qu'il ne puisse relire ; sa seule écriture dans runs/ passe par markOrphan (ADR-0010).
 
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, statSync, watch } from 'node:fs';
 import type { FSWatcher } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { hostname } from 'node:os';
 import { looksQueued, queuePosition } from '../runs/queue.ts';
 import { isFinal } from '../runs/status.ts';
+import { locateTranscript, readRetention, RETENTION_FILE, TRANSCRIPT_GZ_FILE } from '../runs/transcript.ts';
 import { stripBom } from '../providers/agentpo-journal.ts';
 import {
   isAlive, isForeignHost, isOrphaned, isRunIdShape, markOrphan, normalizeMeta, parseMarks, readStopRequest, runPath, runsDir, STOP_FILE,
@@ -28,7 +29,7 @@ const TRANSCRIPT_FILE = 'transcript.jsonl';
  * Fichiers d'un run dont un changement doit relancer la lecture ; transcript.jsonl a son propre signal (02-03).
  * stop.request (ADR-0011) : son apparition rafraîchit le run, qui part en `updated` avec `stopRequestedAt`.
  */
-const WATCHED_FILES = new Set(['meta.json', 'marks.json', 'report.md', STOP_FILE]);
+const WATCHED_FILES = new Set(['meta.json', 'marks.json', 'report.md', STOP_FILE, TRANSCRIPT_GZ_FILE, RETENTION_FILE]);
 
 /** Ids d'erreur qui ne désignent pas un dossier de run. */
 const SYSTEM_ERROR_IDS = new Set(['runs', 'watch', 'tick', 'rescan']);
@@ -57,6 +58,8 @@ export interface IndexedRun {
   meta: RunMeta;
   marks: RunMarks;
   hasTranscript: boolean;
+  /** Journal détaillé purgé par la rétention (ADR-0028) : date de `retention.json` ; null tant qu'un transcript existe. */
+  transcriptPurgedAt?: string | null;
   /** Taille de transcript.jsonl vue au dernier signal ou tick (runs EN_COURS) ; null tant qu'elle n'a pas été lue. */
   transcriptSize: number | null;
   metaStat: FileStat;
@@ -563,9 +566,15 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     // Une marque de refus restaurée ou effacée hors du serveur (OneDrive) change la décision ; un nouveau run la calcule dans link().
     if (this.runs.has(folder) && this.syncDecision(entry)) changed = true;
     if (this.refreshStop(entry)) changed = true;
-    const hasTranscript = existsSync(runPath(folder, 'transcript.jsonl'));
+    // Original ou copie compressée par la rétention (ADR-0028) ; aucun des deux après la purge, datée par retention.json.
+    const hasTranscript = locateTranscript(folder).kind !== 'none';
     if (hasTranscript !== entry.hasTranscript) {
       entry.hasTranscript = hasTranscript;
+      changed = true;
+    }
+    const purgedAt = hasTranscript ? null : readRetention(folder)?.purgedAt ?? null;
+    if (purgedAt !== (entry.transcriptPurgedAt ?? null)) {
+      entry.transcriptPurgedAt = purgedAt;
       changed = true;
     }
 
@@ -739,6 +748,8 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     else if (parts[1] === TRANSCRIPT_FILE) {
       const entry = this.runs.get(folder);
       if (entry && !isFinal(entry.meta.status)) this.signalTranscript(folder);
+      // Run fini : l'original disparaît à la compression ou à la purge (ADR-0028), `hasTranscript` est relu.
+      else if (entry) this.debounce(`refresh:${folder}`, folder, () => this.refresh(folder));
     }
   }
 

@@ -75,6 +75,12 @@ function RunExtras({ run }: { run: RunDetail }) {
         <section className="panel run-transcript" aria-label="Transcript">
           <Transcript runId={run.id} />
         </section>
+      ) : run.transcriptPurgedAt ? (
+        <section className="panel run-transcript" aria-label="Transcript">
+          <p className="run-transcript__purged">
+            Journal détaillé purgé le {new Date(run.transcriptPurgedAt).toLocaleDateString('fr-FR')} (rétention des runs) ; le compte rendu reste lisible.
+          </p>
+        </section>
       ) : null}
     </>
   );

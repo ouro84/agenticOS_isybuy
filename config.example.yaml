@@ -38,3 +38,10 @@
 # Nom de la personne qui répond aux questions et autorise les propositions, cité dans les consignes envoyées à
 # claude (« Réponses de… », « Précision de… »). Une ligne, 60 caractères au plus. Défaut : l'utilisateur.
 # operatorName: "l'utilisateur"
+
+# Rétention des runs (ADR-0028), appliquée chaque nuit par l'action prune-runs (« agenticos prune »).
+# Âge compté depuis la fin du run, en jours entiers de 1 à 3650. report.md, meta.json et marks.json sont gardés à vie.
+# Compression (gzip) du transcript et des fichiers du dossier préparé. Défaut : 7.
+# retentionCompressAfterDays: 7
+# Suppression du transcript et du dossier préparé. Défaut : 90.
+# retentionDeleteAfterDays: 90

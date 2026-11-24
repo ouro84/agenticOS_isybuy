@@ -202,6 +202,8 @@ export interface ChainRef {
 export type Continuable = { ok: true } | { ok: false; code: string; reason: string };
 
 export interface RunDetail extends RunSummary {
+  /** Journal détaillé purgé par la rétention (ADR-0028) : date de la purge ; absent ou null sinon. */
+  transcriptPurgedAt?: string | null;
   parent?: ChainRef | null;
   /** `parentRunId` écrit, mais run d'origine absent : « run d'origine introuvable ». */
   parentMissing?: boolean;

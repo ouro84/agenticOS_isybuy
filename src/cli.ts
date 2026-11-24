@@ -16,6 +16,9 @@ import { resolveParams } from './runs/params.ts';
 import type { ParamValues } from './runs/params.ts';
 import { FINGERPRINT_PATTERN } from './runs/proposals.ts';
 import { readPositiveInt } from './runs/queue.ts';
+import {
+  confirmPreparedDir, dryRunLines, executeRetention, isPartial, planRetention, preparedDirsOf, reportLines, restorePreparedDir, scanRetention,
+} from './runs/retention.ts';
 import { isFinal } from './runs/status.ts';
 import { isForeignHost, isLegacyIdShape, isRunIdShape, markOrphan, requestStop, runPath } from './runs/store.ts';
 import { runWorker } from './runs/worker.ts';
@@ -58,6 +61,14 @@ Commandes :
   stop <id>   Demande l'arrêt d'un run (en cours ou en file) ; son worker tue le
               process et écrit ARRETE. Codes : 0 demande écrite ou déjà faite,
               1 run déjà terminé, 2 id invalide ou run introuvable
+  prune       Rétention des runs (ADR-0028) : compresse transcript et dossier préparé
+              des runs finis depuis 7 jours, les supprime après 90 (réglables dans la
+              configuration) ; report.md, meta.json et marks.json sont gardés. Jamais un
+              run en cours. Une seule passe à la fois par dossier de runs. Codes : 0 tout
+              fait, 1 au moins un échec (repris à la passe suivante), une autre passe en
+              cours, ou plus de runs à purger que le plafond (aucune suppression alors)
+              --dry-run            imprime le plan et les octets en jeu, n'écrit rien
+              --max-deletes <N>    plafond de runs purgés par passe (200 par défaut)
   marks       Exporte en JSON, une ligne par run, ce qui en a été fait : lu, refusé,
               autorisé, rejoué, continué (taux d'acceptation du fournisseur)
               --since <AAAA-MM-JJ> runs créés à partir de ce jour (heure locale)
@@ -286,16 +297,79 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
   if (allow && 'numbers' in allow && 'note' in decoded && values.expect !== undefined) {
     const prepared = prepareAuthorization(parent, declared, allow.numbers, decoded.note, values.expect, { warn: (line) => console.error(line), parentId: id });
     if (!prepared.ok) return refuse(prepared.reason);
+    const restored = restoreOutsideLock(prepared.snapshot, [id, parent.rootRunId]);
+    if (restored !== null) return refuse(restored);
     return launchRun(prepared.snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach }, {
-      prebuilt: true, link: prepared.link, guard: prepared.guard,
+      prebuilt: true, link: prepared.link,
+      guard: restoreGuard(prepared.snapshot, [id, parent.rootRunId], (reason) => `${AUTHORIZE_PREFIX}${reason}`, prepared.guard),
     });
   }
   if (!('prompt' in decoded)) return refuse('consigne absente');
   const snapshot = buildContinuation(parent, decoded.prompt, declared, [], { warn: (line) => console.error(line), parentId: id });
+  const restored = restoreOutsideLock(snapshot, [id, parent.rootRunId]);
+  if (restored !== null) return refuse(restored);
   return launchRun(snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach }, {
     prebuilt: true,
     link: { parentRunId: parent.id, rootRunId: parent.rootRunId ?? parent.id },
+    guard: restoreGuard(snapshot, [id, parent.rootRunId], (reason) => `Continuer impossible : ${reason}`),
   });
+}
+
+/**
+ * Restauration du dossier préparé lu par une suite (ADR-0028), HORS du verrou de la file : la rétention a pu le
+ * compresser (run de plus de 7 jours), et décompresser peut être lent (OneDrive). Les droits de la suite ne changent
+ * pas : seuls des fichiers déjà présents redeviennent lisibles. Rend la raison d'un refus, sinon null.
+ */
+function restoreOutsideLock(snapshot: Parameters<typeof preparedDirsOf>[0], ids: Array<string | null | undefined>): string | null {
+  for (const dir of preparedDirsOf(snapshot, ids)) {
+    const reason = restorePreparedDir(path.basename(path.dirname(dir)));
+    if (reason !== null) return reason;
+  }
+  return null;
+}
+
+/**
+ * Sous le verrou de la file, juste avant la création du run : constate que le dossier préparé est lisible (originaux
+ * présents, copies retirées), dans un budget de 2 s ; au-delà, refus propre. Échec : refus clair, aucun run créé.
+ */
+function restoreGuard(snapshot: Parameters<typeof preparedDirsOf>[0], ids: Array<string | null | undefined>, refuse: (reason: string) => string, before?: () => string | null): () => string | null {
+  return () => {
+    const first = before?.() ?? null;
+    if (first !== null) return first;
+    for (const dir of preparedDirsOf(snapshot, ids)) {
+      const reason = confirmPreparedDir(path.basename(path.dirname(dir)));
+      if (reason !== null) return refuse(reason);
+    }
+    return null;
+  };
+}
+
+/** `agenticos prune [--dry-run]` (ADR-0028) : plan pur sur l'inventaire de runs/, puis exécution sauf essai à blanc. */
+async function commandPrune(args: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true, strict: true,
+    options: { 'dry-run': { type: 'boolean', default: false }, 'max-deletes': { type: 'string' } },
+  });
+  if (positionals.length > 0) throw new UsageError(`argument en trop : ${positionals[0]}`);
+  const rawMax = values['max-deletes'];
+  if (rawMax !== undefined && !/^\d{1,6}$/.test(rawMax)) throw new UsageError(`--max-deletes : entier attendu, reçu « ${rawMax} »`);
+  const config = currentConfig().values;
+  // La passe lancée par l'action prune-runs est elle-même un run EN_COURS : ni examinée, ni comptée parmi les écartés.
+  const self = process.env.AGENTICOS_RUN_ID;
+  const plan = planRetention(scanRetention(), {
+    now: Date.now(),
+    policy: { compressAfterDays: config.retentionCompressAfterDays, deleteAfterDays: config.retentionDeleteAfterDays },
+    host: hostname(),
+    selfRunId: self !== undefined && isRunIdShape(self) ? self : null,
+    ...(rawMax !== undefined && { maxDeletes: Number(rawMax) }),
+  });
+  if (values['dry-run']) {
+    for (const line of dryRunLines(plan)) console.log(line);
+    return 0;
+  }
+  const report = await executeRetention(plan);
+  for (const line of reportLines(plan, report)) console.log(line);
+  return isPartial(plan, report) ? 1 : 0;
 }
 
 function commandMarks(args: string[]): number {
@@ -406,6 +480,8 @@ async function main(argv: string[]): Promise<number> {
         return commandStop(rest);
       case 'marks':
         return commandMarks(rest);
+      case 'prune':
+        return await commandPrune(rest);
       case 'serve':
         return await commandServe(rest);
       case '__worker':

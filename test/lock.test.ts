@@ -140,6 +140,25 @@ describe('verrou de la file : named pipe (ADR-0011 amendée)', () => {
 });
 
 describe('verrou de la file : adresse et empreinte', () => {
+  it('verrous nommés : file et passe de rétention distincts, tout autre nom refusé ; message du délai selon le verrou', async () => {
+    const dir = freshDir();
+    assert.notEqual(queueLockPath({}, dir, 'prune'), queueLockPath({}, dir, 'queue'));
+    assert.equal(queueLockPath({}, dir), queueLockPath({}, dir, 'queue'));
+    for (const name of ['autre', 'queue\\..\\x', '', 'prune/x']) {
+      assert.throws(() => queueLockPath({}, dir, name as 'queue'), /nom de verrou inconnu/);
+    }
+    assert.equal(new LockTimeoutError(20_000).message, 'verrou de la file non obtenu en 20 s');
+    assert.equal(new LockTimeoutError(20_000, 'prune').message, 'verrou de la passe de rétention non obtenu en 20 s');
+    const held = await acquireQueueLock({ lockDir: dir, name: 'prune', waitMs: 5_000 });
+    try {
+      await assert.rejects(acquireQueueLock({ lockDir: dir, name: 'prune', waitMs: 0 }), /verrou de la passe de rétention non obtenu/);
+      // Le verrou de la file reste libre : les deux noms ne se gênent pas.
+      (await acquireQueueLock({ lockDir: dir, waitMs: 5_000 })).release();
+    } finally {
+      held.release();
+    }
+  });
+
   it('deux graphies du même dossier (casse, séparateurs, ..) donnent la même empreinte', () => {
     const dir = freshDir();
     const reference = lockFingerprint(dir);

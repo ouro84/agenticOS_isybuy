@@ -14,10 +14,12 @@ import { runsDir } from './store.ts';
 /** Attente maximale du verrou par le CLI ; sous le délai de 30 s du serveur (ADR-0011). */
 export const LOCK_WAIT_MS = 20_000;
 export const PIPE_PREFIX = 'agenticos-queue-';
+/** Verrous nommés : la file (ADR-0011) et la passe de rétention (ADR-0028) ; même empreinte de dossier, noms distincts. */
+export type LockName = 'queue' | 'prune';
 
 export class LockTimeoutError extends Error {
-  constructor(waitMs: number) {
-    super(`verrou de la file non obtenu en ${Math.round(waitMs / 1000)} s`);
+  constructor(waitMs: number, name: LockName = 'queue') {
+    super(`${name === 'queue' ? 'verrou de la file' : 'verrou de la passe de rétention'} non obtenu en ${Math.round(waitMs / 1000)} s`);
     this.name = 'LockTimeoutError';
   }
 }
@@ -32,16 +34,20 @@ export function lockFingerprint(dir: string): string {
 
 /**
  * Adresse du verrou. L'empreinte vient de `dir` (option des tests), sinon de AGENTICOS_LOCK_DIR (tests), sinon du
- * dossier runs/. Windows : `\\.\pipe\agenticos-queue-<empreinte>`, rien n'est écrit sur disque hors du dossier
- * empreinté. Ailleurs : socket `queue.sock` dans ce dossier de test, ou dans `$LOCALAPPDATA|tmpdir/AgenticOS/locks/<empreinte>`.
+ * dossier runs/. Windows : `\\.\pipe\agenticos-<nom>-<empreinte>` (`agenticos-queue-…` pour la file), rien n'est écrit
+ * sur disque hors du dossier empreinté. Ailleurs : socket `<nom>.sock` dans ce dossier de test, ou dans
+ * `$LOCALAPPDATA|tmpdir/AgenticOS/locks/<empreinte>`.
  */
-export function queueLockPath(env: NodeJS.ProcessEnv = process.env, dir?: string): string {
+export function queueLockPath(env: NodeJS.ProcessEnv = process.env, dir?: string, name: LockName = 'queue'): string {
+  // Le nom entre tel quel dans l'adresse du pipe : seuls les deux verrous connus passent.
+  if (name !== 'queue' && name !== 'prune') throw new Error(`nom de verrou inconnu : ${JSON.stringify(name)}`);
   const explicit = dir ?? (env.AGENTICOS_LOCK_DIR ? path.resolve(env.AGENTICOS_LOCK_DIR) : undefined);
   const fingerprint = lockFingerprint(explicit ?? runsDir());
-  if (process.platform === 'win32') return `\\\\.\\pipe\\${PIPE_PREFIX}${fingerprint}`;
+  const prefix = name === 'queue' ? PIPE_PREFIX : `agenticos-${name}-`;
+  if (process.platform === 'win32') return `\\\\.\\pipe\\${prefix}${fingerprint}`;
   const socketDir = explicit ?? path.join(env.LOCALAPPDATA || tmpdir(), 'AgenticOS', 'locks', fingerprint);
   mkdirSync(socketDir, { recursive: true });
-  return path.join(socketDir, 'queue.sock');
+  return path.join(socketDir, `${name}.sock`);
 }
 
 export interface LockOptions {
@@ -49,6 +55,8 @@ export interface LockOptions {
   waitMs?: number;
   /** Dossier dont l'empreinte nomme le verrou (tests) ; défaut AGENTICOS_LOCK_DIR, sinon runs/. */
   lockDir?: string;
+  /** Verrou visé : la file (défaut) ou la passe de rétention. */
+  name?: LockName;
 }
 
 export interface QueueLock {
@@ -108,7 +116,7 @@ const pause = (remainingMs: number) => sleep(Math.max(1, Math.min(remainingMs, 1
 /** Prend le verrou de la file ; attente asynchrone (nouvel essai toutes les 10 à 40 ms), jamais bloquante. */
 export async function acquireQueueLock(options: LockOptions = {}): Promise<QueueLock> {
   const waitMs = options.waitMs ?? LOCK_WAIT_MS;
-  const address = queueLockPath(process.env, options.lockDir);
+  const address = queueLockPath(process.env, options.lockDir, options.name ?? 'queue');
   const deadline = Date.now() + waitMs;
   for (;;) {
     const server = await tryListen(address);
@@ -125,7 +133,7 @@ export async function acquireQueueLock(options: LockOptions = {}): Promise<Queue
     }
     if (process.platform !== 'win32' && (await removeOrphanSocket(address))) continue;
     const remaining = deadline - Date.now();
-    if (remaining <= 0) throw new LockTimeoutError(waitMs);
+    if (remaining <= 0) throw new LockTimeoutError(waitMs, options.name ?? 'queue');
     await pause(remaining);
   }
 }

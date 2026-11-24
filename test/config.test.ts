@@ -90,6 +90,8 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
       claudePath: null,
       taskFolders: ['\\AgenticOS\\'],
       operatorName: 'l\'utilisateur',
+      retentionCompressAfterDays: 7,
+      retentionDeleteAfterDays: 90,
     });
     assert.equal(AGENTICOS_ROOT, path.resolve(import.meta.dirname, '..'));
   });
@@ -102,7 +104,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
     const uncommented = example.split(/\r?\n/).map((line) => line.replace(/^# (?=[a-zA-Z]+: )/, '')).join('\n');
     const parsed = parseConfig(uncommented, { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
-    assert.equal(parsed.fromFile.length, 8);
+    assert.equal(parsed.fromFile.length, 10);
   });
 
   it('configuration d’Arnaud qui garde la production identique : dossiers et nom d’aujourd’hui, le reste par défaut', () => {
@@ -131,6 +133,8 @@ describe('clés valides', () => {
       'claudePath: C:\\Outils\\claude.EXE',
       'taskFolders: [\'\\AgentPO\\\', \'\\AgenticOS\\\']',
       'operatorName: "  Arnaud  "',
+      'retentionCompressAfterDays: 14',
+      'retentionDeleteAfterDays: 365',
     ].join('\n'), { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
     assert.deepEqual(parsed.values, {
@@ -142,8 +146,12 @@ describe('clés valides', () => {
       claudePath: 'C:\\Outils\\claude.EXE',
       taskFolders: ['\\AgentPO\\', '\\AgenticOS\\'],
       operatorName: 'Arnaud',
+      retentionCompressAfterDays: 14,
+      retentionDeleteAfterDays: 365,
     });
-    assert.deepEqual(parsed.fromFile.sort(), ['claudePath', 'operatorName', 'personaFile', 'port', 'registry', 'runsDir', 'stateDir', 'taskFolders']);
+    assert.deepEqual(parsed.fromFile.sort(), [
+      'claudePath', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'stateDir', 'taskFolders',
+    ]);
   });
 
   it('taskFolders vide : aucune lecture ; doublon retiré ; partage réseau accepté pour un dossier', () => {
