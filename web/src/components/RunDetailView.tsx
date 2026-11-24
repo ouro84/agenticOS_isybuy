@@ -10,6 +10,7 @@ import type { LiveState } from '../liveSteps.ts';
 import { digestSteps, readReport, stepKey, useNow } from '../runLive.ts';
 import type { StepsDigest } from '../runLive.ts';
 import { ChainList } from './Chain.tsx';
+import { useScreenError } from '../healthState.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { LiveBar, LiveBody } from './LivePanel.tsx';
 import { RunSwitch } from './RunSwitch.tsx';
@@ -203,6 +204,7 @@ function DoneBody({ run, reload, read, live, digest, stepsActive, crTitle }: Don
 export function RunDetailView({ id }: { id: string }) {
   const { data: run, error, loading, reload } = useRun(id);
   const notFound = error instanceof ApiError && error.status === 404;
+  const screenError = useScreenError(notFound ? null : error, 'Le run n’a pas pu être lu.');
   const readControl = useReadControl(id, run, error !== null);
   const stop = useStopControl(run, reload);
   const stopMessage = stop.error ?? stop.notice;
@@ -225,9 +227,7 @@ export function RunDetailView({ id }: { id: string }) {
   return (
     <main className="page run-page">
       {notFound ? <ErrorBanner title="Run introuvable." detail={id} /> : null}
-      {error && !notFound ? (
-        <ErrorBanner title="Le serveur iZy OS ne répond pas." detail="Reconnexion automatique, nouvelle tentative toutes les 10 s." />
-      ) : null}
+      {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}
       {loading && !run ? <p className="state">Chargement du run…</p> : null}
       {run?.legacy ? null : <RunSwitch currentId={id} />}
 

@@ -17,6 +17,7 @@ import { DAY_MS, arrival, isFailing, localDayKey, passages, startOf, useNow, use
 import { useInbox } from '../inbox.tsx';
 import { getInboxVisit, touchInboxVisit } from '../prefs.ts';
 import { screenTitleRef } from '../routes.ts';
+import { useScreenError } from '../healthState.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { HomeAnnunciator } from './HomeAnnunciator.tsx';
 import { HomeInbox } from './HomeInbox.tsx';
@@ -101,6 +102,7 @@ function useToastSlot(): void {
 export function InboxView() {
   const { state, refresh, zeroPlayed } = useInbox();
   const { data, error, loading } = state;
+  const screenError = useScreenError(error, 'L’accueil n’a pas pu être lu.');
   const now = useNow(NOW_TICK_MS);
   const persona = usePersona();
   const visit = useVisit();
@@ -151,16 +153,7 @@ export function InboxView() {
         Accueil
       </h1>
 
-      {error ? (
-        <ErrorBanner
-          title="Le serveur iZy OS ne répond pas."
-          detail={
-            data
-              ? 'L’accueil affiché peut être périmé. Nouvelle tentative toutes les 10 s.'
-              : 'Nouvelle tentative toutes les 10 s. Vérifier que « agenticos serve » tourne.'
-          }
-        />
-      ) : null}
+      {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}
 
       <HomeAnnunciator
         running={running}

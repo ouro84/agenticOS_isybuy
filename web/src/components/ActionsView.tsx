@@ -10,6 +10,7 @@ import { actionPath, homePath, screenTitleRef } from '../routes.ts';
 import '../actions.css';
 import { CalendarIcon, RunnerIcon } from './ActionsIcons.tsx';
 import { ActionsPassMap } from './ActionsPassMap.tsx';
+import { useScreenError } from '../healthState.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { Panel, Slot, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
@@ -173,6 +174,7 @@ interface ScreenProps {
  */
 export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
   const { data, error, loading } = useActions();
+  const screenError = useScreenError(error, 'Les actions n’ont pas pu être lues.');
   const runs = useRuns(RECENT_RUNS).data;
   const now = useMinuteClock();
   const panelTitleId = useId();
@@ -200,12 +202,7 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
         ) : null}
       </div>
 
-      {error ? (
-        <ErrorBanner
-          title="Le serveur iZy OS ne répond pas."
-          detail="Nouvelle tentative toutes les 10 s. Vérifier que « agenticos serve » tourne."
-        />
-      ) : null}
+      {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}
 
       {data ? <RegistryErrors data={data} /> : null}
 

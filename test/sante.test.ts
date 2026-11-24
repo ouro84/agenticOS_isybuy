@@ -20,7 +20,7 @@ import { copyRunsFixture, runMeta } from './fixtures/runs/setup.ts';
 import type { RunsFixture } from './fixtures/runs/setup.ts';
 import { readRunMeta, waitUntil } from './helpers/wait.ts';
 import {
-  bannerErrors, classifyHealthFailure, fixIsCommand, HEALTH_UNREADABLE_ID, healthMessage, healthSource, isUnreachable, SERVER_TASK_FIX, SERVER_UNREACHABLE_ID,
+  bannerErrors, classifyHealthFailure, coveredByHealthBanner, failuresBeforeBanner, fixIsCommand, HEALTH_FAILURES_BEFORE_BANNER, HEALTH_RECHECK_MS, HEALTH_UNREADABLE_ID, healthMessage, healthSource, isUnreachable, screenErrorMessage, SERVER_TASK_FIX, SERVER_UNREACHABLE_ID,
 } from '../web/src/health.ts';
 
 const BOOT_RUN = '20200101-000000-avant-boot-0000';
@@ -341,7 +341,8 @@ describe('bandeau (web) — sources, réparations, serveur injoignable', () => {
   });
 
   it('classement des échecs : injoignable, santé illisible (500…), ignoré (abandon, 4xx)', () => {
-    assert.equal(classifyHealthFailure(new TypeError('Failed to fetch')), 'down');
+    assert.equal(classifyHealthFailure(Object.assign(new Error('x'), { status: 0 })), 'down', 'fetch rejeté (ApiError 0, api.ts)');
+    assert.equal(classifyHealthFailure(new TypeError('Failed to fetch')), 'ignore', 'un TypeError nu est une erreur de code');
     assert.equal(classifyHealthFailure(Object.assign(new Error('x'), { status: 502 })), 'down');
     assert.equal(classifyHealthFailure(Object.assign(new Error('x'), { status: 500 })), 'unreadable');
     assert.equal(classifyHealthFailure(Object.assign(new Error('x'), { status: 501 })), 'unreadable');
@@ -362,7 +363,8 @@ describe('bandeau (web) — sources, réparations, serveur injoignable', () => {
   });
 
   it('injoignable : erreur réseau ou 502-504, jamais un abandon ni un 4xx ; le bandeau ne montre alors que lui', () => {
-    assert.equal(isUnreachable(new TypeError('Failed to fetch')), true);
+    assert.equal(isUnreachable(Object.assign(new Error('x'), { status: 0 })), true, 'fetch rejeté');
+    assert.equal(isUnreachable(new TypeError('Cannot read properties of undefined')), false, 'erreur de code d’un chargeur');
     assert.equal(isUnreachable(Object.assign(new Error('x'), { status: 503 })), true);
     assert.equal(isUnreachable(Object.assign(new Error('x'), { status: 502 })), true);
     assert.equal(isUnreachable(Object.assign(new Error('x'), { status: 504 })), true);
@@ -381,5 +383,40 @@ describe('bandeau (web) — sources, réparations, serveur injoignable', () => {
     assert.equal(down.at, '2026-11-24T10:00:00.000Z');
     assert.equal(fixIsCommand(down), true);
     assert.doesNotMatch(healthMessage(down), /Pour réparer/);
+  });
+
+  it('un seul message par panne : l’écran ne se tait que si le bandeau est en état injoignable ET l’erreur est réseau (#63)', () => {
+    const net = Object.assign(new Error('x'), { status: 0 });
+    assert.equal(coveredByHealthBanner(net, true), true);
+    assert.equal(coveredByHealthBanner(net, false), false, 'bandeau pas (encore) affiché : l’écran dit son erreur');
+    assert.equal(coveredByHealthBanner(Object.assign(new Error('x'), { status: 503 }), true), true);
+    assert.equal(coveredByHealthBanner(Object.assign(new Error('x'), { status: 500 }), true), false, 'un 500 de la route reste dit par l’écran');
+    assert.equal(coveredByHealthBanner(new TypeError('data.total'), true), false, 'bogue de chargeur : jamais pris pour une panne');
+    assert.equal(coveredByHealthBanner(new DOMException('abandon', 'AbortError'), true), false);
+  });
+
+  it('phrase d’un encart d’écran : point final, nouvelle tentative sauf refus permanent (#63)', () => {
+    assert.equal(screenErrorMessage(new Error('Erreur 500')), 'Erreur 500. Nouvelle tentative toutes les 10 s.');
+    assert.equal(screenErrorMessage(new Error('Trop long.')), 'Trop long. Nouvelle tentative toutes les 10 s.');
+    assert.equal(screenErrorMessage(Object.assign(new Error('Run introuvable'), { status: 404 })), 'Run introuvable.');
+    assert.equal(screenErrorMessage(Object.assign(new Error('Filtre refusé'), { status: 400 })), 'Filtre refusé.');
+  });
+
+  it('serveur tombé : 2 échecs d’affilée comme la santé illisible, le second 1,5 s après le premier (#63)', () => {
+    assert.equal(failuresBeforeBanner('down'), 2);
+    assert.equal(failuresBeforeBanner('unreadable'), HEALTH_FAILURES_BEFORE_BANNER);
+    assert.equal(HEALTH_FAILURES_BEFORE_BANNER, 2);
+    assert.ok(HEALTH_RECHECK_MS > 0 && HEALTH_RECHECK_MS < 10_000, 'relecture rapide, sous le repli de 10 s');
+  });
+
+  it('serveur injoignable : le message dit que l’écran peut être périmé, avec l’heure du dernier contact si elle existe', () => {
+    const since = '2026-11-24T10:00:00.000Z';
+    const [withLast] = bannerErrors([], since, null, '2026-11-24T09:58:30.000Z');
+    assert.match(withLast.message, /écran affiché peut être périmé/);
+    assert.match(withLast.message, /dernier contact avec le serveur à \d{2}:\d{2}:\d{2}/);
+    const [noLast] = bannerErrors([], since);
+    assert.match(noLast.message, /écran affiché peut être périmé/);
+    assert.doesNotMatch(noLast.message, /dernier contact/);
+    assert.doesNotMatch(healthMessage(withLast), /Pour réparer/);
   });
 });

@@ -457,7 +457,14 @@ export const refuseRun = (id: string, signal?: AbortSignal): Promise<DecisionAck
 export const cancelRefusal = (id: string, signal?: AbortSignal): Promise<DecisionAck> => writeDecision('DELETE', id, signal);
 
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
+  let res: Response;
+  try {
+    res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
+  } catch (err) {
+    // Seul l'échec de fetch lui-même dit « serveur injoignable » (status 0) ; un abandon reste un abandon.
+    if (signal?.aborted) throw err;
+    throw new ApiError(0, UNREACHABLE);
+  }
   if (!res.ok) throw await failure(res);
   return (await res.json()) as T;
 }

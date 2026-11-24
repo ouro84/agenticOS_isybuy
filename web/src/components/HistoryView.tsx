@@ -23,6 +23,7 @@ import type { FilterState, Period } from '../filters.ts';
 import { plural, statusLabel } from '../format.ts';
 import { useRuns } from '../hooks.ts';
 import { HISTORY_PATH, runPath, screenTitleRef, useLocationKey } from '../routes.ts';
+import { useScreenError } from '../healthState.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { CloseIcon } from './Icons.tsx';
 import { HistoryReleve, useWeeklyReleve } from './HistoryReleve.tsx';
@@ -174,6 +175,7 @@ export function HistoryView() {
   const active = isActive(applied);
   const error = found.error ?? base.error;
   const invalid = error instanceof ApiError && error.status === 400;
+  const screenError = useScreenError(invalid ? null : error, 'L’historique n’a pas pu être lu.');
 
   const all = baseShown?.items ?? [];
   const foundIds = useMemo(
@@ -299,15 +301,8 @@ export function HistoryView() {
 
       {invalid && error ? (
         <ErrorBanner title="Cette recherche n’est pas valide." detail={error.message} />
-      ) : error ? (
-        <ErrorBanner
-          title="Le serveur iZy OS ne répond pas."
-          detail={
-            baseShown
-              ? 'La liste affichée peut être périmée. Nouvelle tentative toutes les 10 s.'
-              : 'Nouvelle tentative toutes les 10 s. Vérifier que « agenticos serve » tourne.'
-          }
-        />
+      ) : screenError ? (
+        <ErrorBanner title={screenError.title} detail={screenError.detail} />
       ) : null}
 
       {base.loading && !baseShown ? (
