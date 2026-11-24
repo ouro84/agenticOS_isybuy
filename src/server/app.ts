@@ -842,6 +842,9 @@ export function createApp(options: AppOptions): Hono {
     const runs = attachedRuns(snapshot);
     const items = snapshot.listing.subjects.map((subject) => {
       const journey = journeys.find((candidate) => candidate.id === subject.journeyId) ?? null;
+      // Dernier run rattaché (explicite ou déduit), le plus récent par début.
+      const latest = [...(runs.get(subject.id) ?? [])].sort((a, b) => byStartDesc(a.summary, b.summary))[0]?.summary;
+      const lastRun = latest ? { id: latest.id, actionId: latest.actionId, status: latest.status, createdAt: latest.createdAt } : null;
       const prefill: Record<string, { stepId: string; params: Record<string, string> }> = {};
       if (journey) {
         for (const step of journey.steps) {
@@ -854,7 +857,7 @@ export function createApp(options: AppOptions): Hono {
         id: subject.id, title: subject.title, status: subject.status, journeyId: subject.journeyId,
         journey: journey ? { id: journey.id, label: journey.label } : null,
         notion: subject.notion, jira: subject.jira, createdAt: subject.createdAt,
-        runs: runs.get(subject.id)?.length ?? 0, prefill,
+        runs: runs.get(subject.id)?.length ?? 0, lastRun, prefill,
         warnings: [...subject.warnings, ...(journey ? [] : [`parcours inconnu du registre : ${subject.journeyId}`])],
       };
     }).sort(subjectOrder);

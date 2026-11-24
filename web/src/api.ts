@@ -717,6 +717,8 @@ export interface SubjectItem {
   jira: string[];
   createdAt: string | null;
   runs: number;
+  /** Dernier run rattaché (explicite ou déduit) ; null sans run. */
+  lastRun: { id: string; actionId: string; status: RunStatus; createdAt: string } | null;
   /** Une entrée par action résolue du parcours : valeurs de préremplissage de l'étape. */
   prefill: Record<string, SubjectPrefill>;
   warnings: string[];

@@ -214,6 +214,19 @@ describe('GET /api/subjects', () => {
     assert.ok(!JSON.stringify(json).includes(root), 'aucun chemin absolu');
   });
 
+  it('D15 : lastRun = run rattaché le plus récent (explicite ou déduit), null sans run', async () => {
+    runs = [
+      fakeRun('r1', 'spec', {}, { subjectId: 'facturation', startedAt: '2026-11-24T11:00:00.000Z' }),
+      fakeRun('r2', 'spec', { besoin: 'IDT-2' }, { startedAt: '2026-11-24T12:00:00.000Z', status: 'ECHEC' }),
+      fakeRun('r3', 'spec', { besoin: 'IDT-7' }, { startedAt: '2026-11-24T09:00:00.000Z' }),
+    ];
+    const { json } = await getJson(makeApp(), '/api/subjects');
+    const by = (id: string) => json.items.find((item: { id: string }) => item.id === id);
+    assert.deepEqual(by('facturation').lastRun, { id: 'r2', actionId: 'spec', status: 'ECHEC', createdAt: runs[1]!.meta.createdAt });
+    assert.equal(by('autre').lastRun.id, 'r3', 'run déduit');
+    assert.equal(by('ancien').lastRun, null);
+  });
+
   it('503 sans index de sujets', async () => {
     const { status, json } = await getJson(makeApp({ subjects: null }), '/api/subjects');
     assert.equal(status, 503);

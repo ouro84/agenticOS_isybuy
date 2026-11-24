@@ -3,10 +3,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { SubjectAttachment, SubjectItem } from '../web/src/api.ts';
-import { activeSubjects, attachmentTarget, attachmentText, jiraHref, prefillOf } from '../web/src/subjectModel.ts';
+import type { SubjectStep } from '../web/src/api.ts';
+import {
+  activeSubjects, attachmentTarget, attachmentText, groupByJourney, jiraHref, matchSubjects, matchesAllSubjects, nextStep, prefillOf, stepOfAction,
+  stepsWithoutAction, stepsWithoutActionText,
+} from '../web/src/subjectModel.ts';
 
 const item = (id: string, status: 'actif' | 'clos', prefill: SubjectItem['prefill'] = {}): SubjectItem => ({
-  id, title: id, status, journeyId: 'produit', journey: null, notion: null, jira: [], createdAt: null, runs: 0, prefill, warnings: [],
+  id, title: id, status, journeyId: 'produit', journey: null, notion: null, jira: [], createdAt: null, runs: 0, lastRun: null, prefill, warnings: [],
 });
 
 describe('subjectModel', () => {
@@ -48,5 +52,81 @@ describe('subjectModel', () => {
     assert.equal(jiraHref(undefined, 'IDT-12'), null);
     assert.equal(jiraHref('javascript:alert(1)//', 'IDT-12'), null);
     assert.equal(jiraHref('https://x/', 'A B/../'), 'https://x/A%20B%2F..%2F');
+  });
+});
+
+const step = (id: string, kind: 'action' | 'jalon', status?: 'OK' | 'PANNE' | 'A_REPONDRE', declaredAction: string | null = null): SubjectStep => ({
+  id, label: id, kind, action: kind === 'action' ? { id: `act-${id}`, label: id } : null, declaredAction, after: [],
+  runs: status ? 1 : 0, lastRun: status ? { id: `r-${id}`, status, createdAt: '2026-11-24T10:00:00.000Z' } : null,
+});
+
+describe('nextStep (étape suivante du parcours)', () => {
+  it('repère = dernière étape de la liste dont le dernier run est OK ; suivante = première étape à action après lui, jalons sautés', () => {
+    const steps = [step('discovery', 'jalon'), step('spec', 'action', 'A_REPONDRE'), step('refinement', 'action', 'OK'), step('ready', 'jalon'), step('recette', 'action'), step('release', 'action')];
+    const found = nextStep(steps);
+    assert.equal(found.done?.id, 'refinement');
+    assert.deepEqual(found.skipped.map((s) => s.id), ['ready']);
+    assert.equal(found.next?.id, 'recette');
+  });
+
+  it('sans run OK : on part de la tête du parcours, jalons d’entrée sautés', () => {
+    const found = nextStep([step('discovery', 'jalon'), step('spec', 'action', 'PANNE'), step('refinement', 'action')]);
+    assert.equal(found.done, null);
+    assert.deepEqual(found.skipped.map((s) => s.id), ['discovery']);
+    assert.equal(found.next?.id, 'spec', 'un échec ne fait pas avancer : l’étape se relance');
+  });
+
+  it('plusieurs runs OK : le plus loin dans la liste l’emporte, même s’il est plus ancien', () => {
+    const found = nextStep([step('a', 'action', 'OK'), step('b', 'action', 'OK'), step('c', 'action')]);
+    assert.equal(found.done?.id, 'b');
+    assert.equal(found.next?.id, 'c');
+  });
+
+  it('rien à lancer après le repère : next est null (parcours fini, ou jalons seuls)', () => {
+    const finished = nextStep([step('a', 'action', 'OK'), step('livre', 'jalon')]);
+    assert.equal(finished.next, null);
+    assert.deepEqual(finished.skipped.map((s) => s.id), ['livre']);
+    assert.equal(nextStep([]).next, null);
+    assert.equal(nextStep([step('a', 'jalon'), step('b', 'jalon')]).next, null);
+  });
+});
+
+describe('étapes sans action (D17)', () => {
+  const steps = [step('discovery', 'jalon'), step('testabilite', 'jalon', undefined, 'qa-testabilite'), step('spec', 'action')];
+  it('seuls les jalons qui déclaraient une action comptent', () => {
+    assert.deepEqual(stepsWithoutAction(steps).map((s) => s.id), ['testabilite']);
+    assert.equal(stepsWithoutActionText(stepsWithoutAction(steps)), '1 étape sans action : testabilite');
+    assert.equal(stepsWithoutActionText([step('A', 'jalon'), step('B', 'jalon')]), '2 étapes sans action : a, b');
+  });
+  it('stepOfAction : première étape de l’action, sinon null', () => {
+    assert.equal(stepOfAction(steps, 'act-spec')?.id, 'spec');
+    assert.equal(stepOfAction(steps, 'inconnue'), null);
+  });
+});
+
+describe('liste et palette', () => {
+  const subjects = [
+    { ...item('a', 'actif'), title: 'Facturation électronique', jira: ['IDT-1'], journeyId: 'produit', journey: { id: 'produit', label: 'Sujet produit' } },
+    { ...item('b', 'actif'), title: 'Relances', jira: ['IDT-2'], journeyId: 'support', journey: { id: 'support', label: 'Sujet support' } },
+    { ...item('c', 'clos'), title: 'Import PunchOut', jira: ['IDT-3'], journeyId: 'produit', journey: { id: 'produit', label: 'Sujet produit' } },
+    { ...item('d', 'actif'), title: 'Orphelin', journeyId: 'disparu', journey: null },
+  ];
+  it('groupByJourney : ordre d’apparition, id du parcours s’il est inconnu', () => {
+    const groups = groupByJourney(subjects);
+    assert.deepEqual(groups.map((g) => [g.label, g.items.map((s) => s.id)]), [['Sujet produit', ['a', 'c']], ['Sujet support', ['b']], ['disparu', ['d']]]);
+  });
+  it('matchSubjects : sans texte les actifs ; avec du texte aussi les clos, sans accents ni casse, par titre, id, clé ou parcours', () => {
+    assert.deepEqual(matchSubjects(subjects, '').map((s) => s.id), ['a', 'b', 'd']);
+    assert.deepEqual(matchSubjects(subjects, 'FACTU electro').map((s) => s.id), ['a']);
+    assert.deepEqual(matchSubjects(subjects, 'punchout').map((s) => s.id), ['c']);
+    assert.deepEqual(matchSubjects(subjects, 'idt-2').map((s) => s.id), ['b']);
+    assert.deepEqual(matchSubjects(subjects, 'support').map((s) => s.id), ['b']);
+    assert.deepEqual(matchSubjects(subjects, 'zzz'), []);
+  });
+  it('matchesAllSubjects : sans texte ou texte qui vise les sujets', () => {
+    assert.equal(matchesAllSubjects(''), true);
+    assert.equal(matchesAllSubjects('sujet'), true);
+    assert.equal(matchesAllSubjects('tous les'), true);
+    assert.equal(matchesAllSubjects('factu'), false);
   });
 });

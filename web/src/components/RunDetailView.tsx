@@ -21,6 +21,8 @@ import { RunFiche } from './RunFiche.tsx';
 import { RunFinale, RunRewards } from './RunFinale.tsx';
 import { RunFileIcon } from './RunIcons.tsx';
 import { RunLastAction } from './RunLastAction.tsx';
+import { SubjectInherit } from './RunSubject.tsx';
+import { SubjectBadge } from './SubjectBadge.tsx';
 import { RunRecorderTrack, RunStepsList } from './RunRecorder.tsx';
 import { Transcript } from './Transcript.tsx';
 import '../run.css';
@@ -119,6 +121,7 @@ function DoneBody({ run, reload, read, live, digest, stepsActive, crTitle }: Don
                 Compte rendu
               </h2>
               <span className="zone-head__count">
+                {run.subject ? <SubjectBadge attachment={run.subject} /> : null}
                 <span className="zone-head__unit mono">{run.actionId}</span>
               </span>
             </header>
@@ -156,6 +159,7 @@ function DoneBody({ run, reload, read, live, digest, stepsActive, crTitle }: Don
             {/* Questions d'un CR A_REPONDRE (#29) : une zone du compte rendu, juste au-dessus de ses gestes. */}
             {run.questions ? <QuestionsPanel key={run.id} run={run} reload={reload} /> : null}
             <NextActions run={run} reload={reload} />
+            <SubjectInherit attachment={run.subject} />
           </section>
 
           {/* Un run qui pose des questions n'a pas de propositions : seule reste l'autorisation d'une suite autorisée. */}

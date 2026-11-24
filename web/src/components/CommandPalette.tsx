@@ -5,19 +5,21 @@ import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { fetchRuns, launchRun } from '../api.ts';
-import type { ActionSummary, RunSummary } from '../api.ts';
+import type { ActionSummary, RunSummary, SubjectItem } from '../api.ts';
 import { formatDate, motionSeconds, plural } from '../format.ts';
-import { useActions } from '../hooks.ts';
+import { useActions, useSubjects } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel } from '../launch.ts';
 import type { LaunchFailure } from '../launch.ts';
 import { buildCommands, closePalette, matchCommands, openPalette, restoreOriginFocus, togglePalette, usePaletteOpen } from '../palette.ts';
 import type { PaletteCommand } from '../palette.ts';
 import { getPrefs, setBubbles, setSound, subscribePrefs } from '../prefs.ts';
-import { actionPath, actionsPath, navigate, requestTitleFocus, runPath } from '../routes.ts';
+import { actionPath, actionsPath, navigate, requestTitleFocus, runPath, subjectPath, subjectsPath } from '../routes.ts';
+import { matchSubjects, matchesAllSubjects } from '../subjectModel.ts';
 import { setTheme, useTheme } from '../theme.ts';
 import { normalizeText } from '../text.ts';
 import { ArrowIcon, MoonIcon, PlayIcon, ReportIcon, SearchIcon, Spinner, SunIcon } from './Icons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
+import { FolderIcon, SubjectListIcon } from './SubjectIcons.tsx';
 
 /** Frappe → requête : une pause de 150 ms avant d'interroger le serveur. */
 export const PALETTE_DEBOUNCE_MS = 150;
@@ -97,9 +99,11 @@ interface BodyProps {
   go: (path: string) => void;
   /** Aucune action et un registre en erreur : l'état vide renvoie à l'écran des actions. */
   registryBroken?: boolean;
+  /** Sujets (actifs et clos) ; vide tant qu'ils ne sont pas lus ou si leur lecture échoue : le groupe se tait. */
+  subjects: SubjectItem[];
 }
 
-function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: BodyProps) {
+function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subjects }: BodyProps) {
   const [query, setQuery] = useState('');
   const [value, setValue] = useState('');
   const [sendingId, setSendingId] = useState<string | null>(null);
@@ -125,7 +129,11 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: Bo
     () => matchCommands(buildCommands(prefs, { setSound, setBubbles }, { choice, scheme, setTheme }), query),
     [prefs, query, choice, scheme],
   );
-  const total = shown.length + commands.length + runs.items.length;
+  // Sujets : sans texte les actifs, avec du texte tous (les clos ne se trouvent qu'à la recherche), plus « Tous les sujets ».
+  const subjectHits = useMemo(() => matchSubjects(subjects, query), [subjects, query]);
+  const showAllSubjects = subjects.length > 0 && matchesAllSubjects(query);
+  const subjectCount = subjectHits.length + (showAllSubjects ? 1 : 0);
+  const total = shown.length + subjectCount + commands.length + runs.items.length;
 
   const launch = async (action: ActionSummary): Promise<void> => {
     if (inFlight.size > 0) {
@@ -166,6 +174,11 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: Bo
     takeWantForm();
     command.run();
     if (inFlight.size === 0) closePalette();
+  };
+
+  const chooseSubject = (path: string): void => {
+    takeWantForm();
+    go(path);
   };
 
   const chooseRun = (run: RunSummary): void => {
@@ -210,7 +223,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: Bo
     ? `Lancement de ${sendingAction.label}…`
     : runs.loading || actionsLoading
       ? 'Recherche en cours…'
-      : `${plural(shown.length, 'action', 'actions')}, ${plural(commands.length, 'réglage', 'réglages')}, ${plural(runs.items.length, 'compte rendu', 'comptes rendus')}`;
+      : `${plural(shown.length, 'action', 'actions')}, ${plural(subjectHits.length, 'sujet', 'sujets')}, ${plural(commands.length, 'réglage', 'réglages')}, ${plural(runs.items.length, 'compte rendu', 'comptes rendus')}`;
 
   return (
     <Command
@@ -231,8 +244,8 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: Bo
         <SearchIcon className="icon palette__bar-icon" />
         <Command.Input
           className="palette__input"
-          aria-label="Lancer une action ou ouvrir un compte rendu"
-          placeholder="Lancer une action, ouvrir un CR…"
+          aria-label="Lancer une action, ouvrir un sujet ou un compte rendu"
+          placeholder="Lancer une action, ouvrir un sujet ou un CR…"
           value={query}
           maxLength={200}
           autoComplete="off"
@@ -243,7 +256,10 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: Bo
             // Chaque requête repart de la première ligne affichée : la première action qui correspond, sinon cmdk prend la première ligne.
             const first = matchActions(actions, next)[0];
             const firstCommand = matchCommands(buildCommands(prefs, { setSound, setBubbles }), next)[0];
+            const firstSubject = matchSubjects(subjects, next)[0];
             if (first) setValue(`action:${first.id}`);
+            else if (subjects.length > 0 && matchesAllSubjects(next) && next.trim() !== '') setValue('subject:all');
+            else if (firstSubject) setValue(`subject:${firstSubject.id}`);
             else if (firstCommand) setValue(firstCommand.id);
           }}
         />
@@ -289,6 +305,57 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: Bo
                   <span className="palette__tag" data-kind={sending ? 'sending' : instant ? 'instant' : 'form'}>
                     {sending ? 'Envoi…' : instant ? 'Lancer' : 'Formulaire'}
                     {sending ? null : instant ? <PlayIcon /> : <ArrowIcon />}
+                  </span>
+                </Command.Item>
+              );
+            })}
+          </Command.Group>
+        ) : null}
+
+        {subjectCount > 0 ? (
+          <Command.Group heading={<GroupHeading label="Sujets" count={subjectCount} />} className="palette__group">
+            {showAllSubjects ? (
+              <Command.Item value="subject:all" className="palette__item" onSelect={() => chooseSubject(subjectsPath())}>
+                <Cursor active={value === 'subject:all'} slide={slide} />
+                <span className="palette__icon">
+                  <SubjectListIcon />
+                </span>
+                <span className="palette__main">
+                  <span className="palette__label">Tous les sujets</span>
+                  <span className="palette__meta">
+                    {plural(subjects.length, 'sujet', 'sujets')}, dont {plural(subjects.filter((item) => item.status === 'actif').length, 'actif', 'actifs')}
+                  </span>
+                </span>
+                <span className="palette__tag" data-kind="current">
+                  Écran
+                </span>
+              </Command.Item>
+            ) : null}
+            {subjectHits.map((subject) => {
+              const itemValue = `subject:${subject.id}`;
+              return (
+                <Command.Item key={subject.id} value={itemValue} className="palette__item" onSelect={() => chooseSubject(subjectPath(subject.id))}>
+                  <Cursor active={value === itemValue} slide={slide} />
+                  <span className="palette__icon">
+                    <FolderIcon />
+                  </span>
+                  <span className="palette__main">
+                    <span className="palette__label">{subject.title}</span>
+                    <span className="palette__meta">
+                      {subject.journey?.label ?? subject.journeyId}
+                      {subject.jira[0] ? (
+                        <>
+                          {' '}
+                          · <span className="mono">{subject.jira[0]}</span>
+                        </>
+                      ) : null}{' '}
+                      · {plural(subject.runs, 'run', 'runs')}
+                      {subject.status === 'clos' ? ' · clos' : ''}
+                    </span>
+                  </span>
+                  <span className="palette__tag" data-kind="form">
+                    Ouvrir
+                    <ArrowIcon />
                   </span>
                 </Command.Item>
               );
@@ -465,6 +532,9 @@ function Cursor({ active, slide }: { active: boolean; slide: number }) {
 export function CommandPalette() {
   const open = usePaletteOpen();
   const { data, error } = useActions();
+  // Les sujets ne se lisent que palette ouverte : rien ne les attend à l'ouverture, le groupe arrive avec la liste.
+  const subjectsPoll = useSubjects(open);
+  const subjects = useMemo(() => subjectsPoll.data?.items ?? [], [subjectsPoll.data]);
   const actionsLoading = open && data === null && !error;
   const actions = useMemo(() => (data?.items ?? []).filter((action) => action.runner !== 'cloud-trigger'), [data]);
   /** Faux après une navigation : le focus va alors au titre de l'écran atteint, pas à l'élément d'origine. */
@@ -523,7 +593,7 @@ export function CommandPalette() {
         >
           <Dialog.Title className="visually-hidden">Palette de commandes</Dialog.Title>
           <Dialog.Description className="visually-hidden">
-            Saisir pour lancer une action, régler le son ou les bulles, ou ouvrir un compte rendu par son titre ou son identifiant. Flèches pour
+            Saisir pour lancer une action, ouvrir un sujet, régler le son ou les bulles, ou ouvrir un compte rendu par son titre ou son identifiant. Flèches pour
             choisir, Entrée pour valider, Échap pour fermer.
           </Dialog.Description>
           <PaletteBody
@@ -531,6 +601,7 @@ export function CommandPalette() {
             actionsLoading={actionsLoading}
             go={go}
             registryBroken={actions.length === 0 && (data?.registryErrors?.length ?? 0) > 0}
+            subjects={subjects}
           />
         </Dialog.Content>
       </Dialog.Portal>

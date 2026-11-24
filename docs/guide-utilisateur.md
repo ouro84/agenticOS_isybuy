@@ -23,14 +23,16 @@ Le produit s'appelle iZy OS. Son nom technique, `agenticos`, reste dans le CLI (
 8. [Répondre aux questions d'un agent](#répondre-aux-questions-dun-agent)
 9. [Rejouer et Continuer](#rejouer-et-continuer)
 10. [Retrouver un compte rendu](#retrouver-un-compte-rendu)
-11. [Déclarer une action](#déclarer-une-action)
-12. [Ce qu'un run a le droit de faire](#ce-quun-run-a-le-droit-de-faire)
-13. [Où sont les fichiers](#où-sont-les-fichiers)
+11. [Suivre un sujet](#suivre-un-sujet)
+12. [Déclarer une action](#déclarer-une-action)
+   - [Déclarer un parcours](#déclarer-un-parcours)
+13. [Ce qu'un run a le droit de faire](#ce-quun-run-a-le-droit-de-faire)
+14. [Où sont les fichiers](#où-sont-les-fichiers)
    - [Rétention des runs](#rétention-des-runs)
-14. [Configuration par utilisateur](#configuration-par-utilisateur)
-15. [Quand ça ne marche pas](#quand-ça-ne-marche-pas)
-16. [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là)
-17. [Lexique](#lexique)
+15. [Configuration par utilisateur](#configuration-par-utilisateur)
+16. [Quand ça ne marche pas](#quand-ça-ne-marche-pas)
+17. [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là)
+18. [Lexique](#lexique)
 
 ## À quoi ça sert
 
@@ -190,11 +192,13 @@ Par la ligne de commande :
 
 ```powershell
 agenticos actions [--json]
-agenticos run <action> [--<param> <valeur>]... [--detach]
+agenticos run <action> [--<param> <valeur>]... [--sujet <id>] [--detach]
 agenticos continue <id> [--prompt-file <chemin>] [--detach]
 agenticos show <id>
 agenticos stop <id>
 agenticos serve [--port N]
+agenticos sujet new --titre <texte> --parcours <id> [--notion <URL>] [--jira <CLE>]... [--id <slug>]
+agenticos sujet list [--json]
 ```
 
 `run` attend la fin du run, sauf avec `--detach`. Un chemin relatif se résout depuis le dossier courant. `show` affiche `meta.json` puis le CR. Chaque commande accepte `--registry <fichier>` pour pointer un autre registre.
@@ -355,6 +359,88 @@ Pour savoir ce qui a été fait des runs, par exemple pour un taux d'acceptation
 
 Un run tombé sur la limite d'usage de Claude finit en échec, avec pour cause « quota Claude atteint » et l'heure de remise à zéro quand Claude la donne. Rien n'est reprogrammé : « Rejouer » après cette heure.
 
+## Suivre un sujet
+
+Un **sujet** est un travail que je suis dans la durée : une évolution, une demande, un bogue. Il rassemble ses liens (Notion, Jira, documents) et tous les runs qui lui servent. Quand je reviens sur un sujet après une semaine, je n'ai plus à fouiller l'historique : la page du sujet dit où j'en étais et quelle étape vient ensuite.
+
+Un sujet suit un **parcours**, l'enchaînement d'étapes que déclare le fournisseur (pour AgentPO : discovery, spec, testabilité, refinement, ready, recette, release, livré, post-mortem). Une étape qui porte une action se lance depuis le sujet. Une étape sans action est un **jalon** : un point de passage que je franchis moi-même (Ready, Livré).
+
+### Créer un sujet
+
+En ligne de commande, pas encore au dashboard :
+
+```powershell
+agenticos sujet new --titre "Facturation électronique, lot 2" --parcours produit --jira IDT-1234 --jira IDT-1240
+```
+
+`--titre` (une ligne, 120 caractères au plus) et `--parcours` (l'id d'un parcours du registre) sont obligatoires. `--notion` donne l'adresse de l'item Notion, `--jira` se répète ou se sépare par des virgules ; la première clé est la clé principale. L'identifiant du sujet se déduit du titre (`facturation-electronique-lot-2`) ; `--id` en impose un autre. Il ne change plus ensuite : c'est le nom du dossier.
+
+La commande refuse, sans rien écrire (code 2), un parcours inconnu (elle liste les parcours connus), un identifiant déjà pris ou invalide, une adresse ou une clé Jira mal formée. Elle affiche l'identifiant et le chemin du fichier. `agenticos sujet list` liste les sujets, actifs d'abord, et signale sur la sortie d'erreur les fichiers illisibles ; `--json` donne la même chose pour un script.
+
+### Compléter à la main : `sujet.yaml`
+
+Le sujet est le fichier `sujets\<id>\sujet.yaml`. Je le modifie dans un éditeur ; iZy OS ne l'écrit jamais.
+
+```yaml
+# Sujet iZy OS (ADR-0029). Modifiable à la main ; l'identifiant est le nom du dossier.
+titre: Facturation électronique, lot 2
+parcours: produit
+notion: https://www.notion.so/isybuy/Facturation-lot-2-0123456789abcdef
+jira: [IDT-1234, IDT-1240]
+documents:
+  - { titre: Cadrage, url: https://www.notion.so/isybuy/Cadrage-abcdef }
+statut: actif
+createdAt: 2026-11-24T10:12:00.000Z
+```
+
+- `statut` vaut `actif` ou `clos`. Un sujet clos n'accepte plus de nouveau rattachement explicite, mais ses runs restent visibles et on peut encore continuer un travail qui lui est lié.
+- `notion` reste vide (`''`) pour un sujet sans page Notion. Les adresses commencent par `http://` ou `https://`.
+- Un fichier est **illisible** quand `titre`, `parcours` ou `statut` est faux : le sujet apparaît alors dans la liste avec la raison, sans page. Une clé Jira, un document ou une adresse faux sont simplement ignorés, avec un avertissement ; le sujet reste utilisable. Une clé inconnue est ignorée aussi.
+- Le fichier doit être enregistré en UTF-8 (un fichier UTF-16 est refusé, avec ce message) et peser moins de 64 Ko.
+
+### Rattacher un run à un sujet
+
+Trois façons, que la page du sujet et le CR distinguent toujours :
+
+- **À la main au lancement.** Le formulaire de lancement propose un champ « Sujet », facultatif : un menu des sujets actifs, groupés par parcours. En ligne de commande : `agenticos run product-spec --besoin "…" --sujet facturation-electronique-lot-2`. Un sujet introuvable, illisible ou clos refuse le lancement (code 2), aucun run n'est créé. Le lien s'écrit une fois dans `meta.json`.
+- **Par héritage.** « Rejouer » et « Continuer » reprennent le sujet du run d'origine, y compris un sujet clos. Si le sujet a disparu entre-temps, le run part sans rattachement, avec un avertissement. Un `--sujet` explicite l'emporte.
+- **Par déduction.** Un run lancé sans sujet est rattaché quand l'un de ses paramètres est exactement (casse comprise) la clé Jira d'un seul sujet : `--cle IDT-1234` suffit. Rien n'est écrit : ajouter une clé à `sujet.yaml` rattache aussitôt les runs passés qui la portent. Si deux sujets portent la même clé, aucun rattachement : le CR et la liste signalent l'ambiguïté. Une liste de clés dans un seul paramètre (`IDT-1,IDT-2`) ne déduit rien.
+
+Un run sans sujet se lance, se rejoue et se continue comme avant.
+
+### Le champ « Sujet » au lancement
+
+Choisir un sujet préremplit les paramètres de l'action quand elle est une étape de son parcours : le formulaire dit « Prérempli depuis l'étape … », et je peux corriger chaque valeur avant de lancer. Si l'action n'appartient pas au parcours du sujet, le champ dit que rien n'est prérempli, et le run est rattaché quand même. Rien ne part sans « Lancer » : les valeurs tirées du sujet repassent les mêmes contrôles qu'une saisie.
+
+### La page d'un sujet (`/sujets/<id>`)
+
+- **Le bandeau** : titre, statut, parcours, et les liens en plaques : Notion, clés Jira, documents. Une clé Jira est un lien quand `jiraBrowseUrl` est réglée dans la [configuration](#configuration-par-utilisateur), sinon du texte.
+- **Où en est le sujet** : le dernier run (statut, action, quand), l'étape suivante du parcours, et un bouton qui ouvre le lancement de cette étape, prérempli. Rien n'est lancé tant que je n'ai pas cliqué « Lancer ».
+- **Le registre des étapes** : une ligne par étape, avec son action ou la mention « jalon », et sur un rail les runs qui lui sont rattachés. Un run déduit porte la mention « déduit ». Un retour en arrière du parcours est une révision, pas une erreur.
+- **Une étape devenue jalon** : si l'action d'une étape n'existe pas dans le registre (fournisseur non inclus, action de type `cloud-trigger`), l'étape devient un jalon, marquée d'un sablier, et une ligne d'avertissement en tête du parcours le dit. Le parcours reste utilisable.
+
+Si le parcours n'existe plus dans le registre, la page montre le bandeau et les runs, avec l'avertissement. Un sujet inconnu ou illisible affiche l'erreur et son motif.
+
+### La liste (`/sujets`)
+
+Une ligne par sujet actif : titre, parcours, clés Jira, nombre de runs et dernier run. Les sujets clos sont repliés dessous. En tête, un encadré signale les fichiers illisibles et les clés Jira portées par plusieurs sujets.
+
+### Le badge sur un compte rendu
+
+Le CR d'un run (et sa fiche) porte le sujet auquel il est rattaché, avec la nuance écrite en clair :
+
+| Badge | Sens |
+|---|---|
+| le titre du sujet | rattachement explicite ou hérité, lien vers la page |
+| « déduit » | rattaché par une clé Jira de paramètre |
+| « Sujet ambigu (IDT-9) » | plusieurs sujets portent cette clé, pas de lien |
+| « Sujet introuvable » | le `meta.json` nomme un sujet qui n'existe plus |
+| « Sujet illisible » | le `sujet.yaml` est fautif |
+
+### Par la palette
+
+`Ctrl+K` liste chaque sujet actif (il ouvre sa page) et une entrée « Tous les sujets ». Les sujets clos ne se trouvent qu'en les cherchant.
+
 ## Déclarer une action
 
 Une action se déclare dans un manifeste YAML. Le registre est `actions.yaml` à la racine d'iZy OS, qui inclut les manifestes des fournisseurs (`include:`). Le serveur relit le registre seul quand un manifeste, une consigne ou un script change. Un manifeste cassé perd ses actions jusqu'à sa réparation, et ses erreurs s'affichent sur l'écran Actions.
@@ -482,6 +568,33 @@ Actions déclarées aujourd'hui :
 | brief-matinal | brief-matinal | déclencheur cloud, lecture seule | aucun |
 | brief-etat | brief-matinal | consigne claude (haiku, 2 min) | aucun |
 
+### Déclarer un parcours
+
+Un fournisseur déclare ses parcours dans le même manifeste, par un bloc `parcours` de premier niveau, à côté de `actions`. Le parcours est un savoir métier : il vit chez le fournisseur, jamais dans iZy OS. Exemple, d'après celui d'AgentPO :
+
+```yaml
+parcours:
+  - id: produit                      # unique dans tout le registre
+    label: Sujet produit
+    etapes:
+      - { id: discovery, label: Discovery }                   # sans action : jalon ; la première étape est l'entrée
+      - id: spec
+        label: Spécification
+        action: product-spec                                  # l'action à lancer pour cette étape
+        apres: [discovery, refinement]                        # prédécesseurs ; remplace « l'étape d'avant »
+        params: { besoin: "Spécifier le sujet « {{sujet.titre}} » ({{sujet.jira}})" }
+      - { id: refinement, label: Refinement, action: refinement-council, params: { cle: "{{sujet.jira}}" } }
+      - { id: ready, label: Ready }
+      - { id: recette, label: Recette, action: product-recette, params: { cible: "{{sujet.jira}}" } }
+      - { id: livre, label: Livré }
+```
+
+- L'ordre de la liste donne le chemin principal. `apres` est facultatif : absent, le prédécesseur est l'étape précédente de la liste ; présent, il liste tous les prédécesseurs. Les cycles sont permis (un retour est une révision).
+- Une étape sans `action` est un jalon. Une étape dont l'action est introuvable au registre, ou de runner `cloud-trigger`, devient un jalon avec un avertissement : le parcours reste valide.
+- `params` associe un paramètre de l'action à un texte. Seuls deux jetons y sont permis : `{{sujet.titre}}` (le titre) et `{{sujet.jira}}` (la première clé Jira, vide si le sujet n'en a pas). Une valeur qui devient vide n'est pas proposée : le défaut du paramètre reste. Ces valeurs ne font que préremplir le lancement. Un nom de paramètre que l'action ne déclare pas est ignoré, avec un avertissement.
+- `sujet` est un nom réservé : aucune action ne peut déclarer un paramètre `sujet`.
+- Une faute de forme (id d'étape en double, `apres` vers une étape inconnue, jeton non permis, id de parcours déjà pris) écarte ce parcours seul, avec sa ligne, sur l'écran Actions ; les actions et les autres parcours restent chargés. Les avertissements se lisent dans `agenticos actions` et sur la page du sujet. Une étape que l'entrée n'atteint pas est signalée aussi.
+
 ## Ce qu'un run a le droit de faire
 
 Un run hérite du `.claude/settings.json` de son dossier de travail. Son action y ajoute ses `allowedTools` et ses `add_dirs` (ADR-0006, ADR-0014). Sans `mcp: claudeai`, il n'a aucun serveur MCP (ADR-0020). Sous une fiche d'agent, il n'a que les outils de la fiche, et `allowedTools` ne peut pas en ajouter (ADR-0021). Une suite autorisée part sans fiche (ADR-0023). Tout ce qu'une action peut faire en plus se lit donc dans son manifeste et dans sa fiche. iZy OS ne passe aucune option de permission : `bypassPermissions` et `--dangerously-skip-permissions` n'existent pas dans le code.
@@ -506,6 +619,8 @@ AgenticOS/
   prompts/_statut.md        préambule injecté dans chaque consigne
   prompts/_skill.md         consigne commune des skills (aucune question, points à trancher)
   persona.yaml              répliques d'iZy, rechargées à chaud
+  sujets/<id>/
+    sujet.yaml              le sujet : titre, parcours, liens, statut (créé par `agenticos sujet new`, puis modifié à la main)
   runs/<id>/
     meta.json               état du run (écrit par le worker seul)
     report.md               le CR
@@ -520,7 +635,7 @@ AgenticOS/
     serveur.out.log, serveur.err.log, serveur.pid
 ```
 
-Un run s'appelle `AAAAMMJJ-HHmmss-<action>-<4 hex>`, à l'heure locale. Tout le dossier est synchronisé par OneDrive ; `runs/` et `state/` sont hors Git. Un run venu d'un autre PC s'affiche ici, mais ne s'arrête pas et ne se continue pas : les sessions Claude restent sur la machine qui les a créées.
+Un run s'appelle `AAAAMMJJ-HHmmss-<action>-<4 hex>`, à l'heure locale. Tout le dossier est synchronisé par OneDrive ; `runs/`, `sujets/` et `state/` sont hors Git. Un run venu d'un autre PC s'affiche ici, mais ne s'arrête pas et ne se continue pas : les sessions Claude restent sur la machine qui les a créées.
 
 ### Rétention des runs
 
@@ -573,6 +688,8 @@ taskFolders: ['\AgentPO\', '\AgenticOS\']
 | `runsDir`, `stateDir` | dossiers des runs et de l'état du serveur | `runs/`, `state/` de la racine |
 | `registry`, `personaFile` | registre racine, répliques d'iZy | `actions.yaml`, `persona.yaml` de la racine |
 | `port` | port du dashboard (et du lien des toasts), de 1024 à 65535 | 4680 |
+| `subjectsDir` | dossier des [sujets](#suivre-un-sujet) : un sous-dossier par sujet, avec son `sujet.yaml` (chemin absolu ; variable prioritaire `AGENTICOS_SUBJECTS_DIR`). Sans cette clé, chaque copie du code a son propre `sujets\` : un sujet créé depuis une copie n'est pas vu par le serveur d'une autre | `sujets/` de la racine |
+| `jiraBrowseUrl` | préfixe d'adresse d'un ticket Jira, `http` ou `https` (`https://exemple.atlassian.net/browse/`) : la clé `IDT-1234` devient un lien vers ce préfixe suivi de la clé | aucun : les clés s'affichent en texte |
 | `claudePath` | `claude.exe` à essayer avant la recherche habituelle : lettre de lecteur (`C:\…`), fichier nommé `claude.exe`, ni `.cmd`, ni partage réseau ; absent du disque, l'encadré des problèmes le signale | aucun |
 | `taskFolders` | dossiers du Planificateur lus pour « Prochain passage » | `['\AgenticOS\']` |
 | `retentionCompressAfterDays`, `retentionDeleteAfterDays` | [rétention des runs](#rétention-des-runs) : jours après la fin d'un run avant la compression, puis la suppression, du transcript et du dossier préparé (1 à 3650) | 7, 90 |
@@ -638,6 +755,11 @@ Le détail est dans `docs/roadmap.md` et `docs/PRD.md` ; les décisions d'archit
 - Relevé : la grille de l'Historique, une colonne par jour et une case par run.
 - iZy : le petit robot, en grand sur l'accueil et en miniature dans la barre haute, qui montre l'état de l'outil et commente les événements.
 - Proposition : une écriture qu'un agent décrit au lieu de la faire, et que j'accorde ou non.
+- Sujet : un travail suivi dans la durée (une évolution, une demande, un bogue), un dossier `sujets/<id>/` avec son `sujet.yaml`. Il rassemble ses liens et ses runs.
+- Parcours : l'enchaînement d'étapes d'un sujet, déclaré par le fournisseur dans son manifeste (bloc `parcours`).
+- Étape : un maillon du parcours ; elle lance une action ou, sans action, sert de jalon.
+- Jalon : une étape sans action, que je franchis moi-même (Ready, Livré) ; une étape dont l'action est introuvable le devient aussi, avec un avertissement.
+- Rattachement : le lien entre un run et un sujet. Explicite (`--sujet`, champ du lancement), hérité (Rejouer, Continuer) ou déduit (clé Jira d'un paramètre, jamais écrit).
 - Suite : run créé par « Continuer » ou par « Autoriser et continuer », dans la même session Claude.
 - Relance : run créé par « Rejouer ».
 - Entrée héritée : ligne du journal AgentPO, affichée comme un run.

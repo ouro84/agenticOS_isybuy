@@ -64,7 +64,7 @@ export function lastResultOf(action: ActionSummary, activity: ActionActivity): L
 export type CheckState = 'ok' | 'warn' | 'ko';
 
 export interface PreflightCheck {
-  key: 'required' | 'format' | 'duplicate' | 'slot';
+  key: 'required' | 'format' | 'duplicate' | 'slot' | 'subject';
   state: CheckState;
   text: string;
   /** Run en cause (doublon en cours), pour un lien. */
