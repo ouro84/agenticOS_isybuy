@@ -1545,3 +1545,36 @@ main:focus-visible {
     grid-column: auto;
   }
 }
+/* ≤ 560 px : les onglets passent en pictogrammes (cibles de 32 px, nom gardé pour les lecteurs d'écran). À 375 px,
+   la barre en texte demandait 472 px : les commandes (iZy, Commandes, son, thème) débordaient à droite. */
+@media (max-width: 560px) {
+  .topbar__inner {
+    gap: var(--space-1);
+  }
+  .nav__link {
+    justify-content: center;
+    min-width: var(--control-height-s);
+    padding: 0;
+  }
+  .nav__link .icon {
+    display: block;
+  }
+  .nav__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .nav__link[aria-current='page']::after {
+    right: 4px;
+    left: 4px;
+  }
+  /* Losange du run en cours : posé sur le coin du pictogramme, sans élargir l'onglet */
+  .nav__live {
+    position: absolute;
+    top: calc(50% - 12px);
+    right: 2px;
+  }
+}

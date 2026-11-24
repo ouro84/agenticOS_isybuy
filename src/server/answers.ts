@@ -2,7 +2,7 @@
 // est relu à chaque appel, jamais tenu en mémoire (ADR-0003) et revalidé champ par champ (ADR-0015).
 
 import { readFileSync } from 'node:fs';
-import { ANSWERS_FILE, readAnswersFile } from '../runs/answers.ts';
+import { ANSWERS_FILE, carriedSends, readAnswersFile } from '../runs/answers.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
 import { isRunIdShape, runPath, writeJsonAtomic } from '../runs/store.ts';
 
@@ -29,16 +29,29 @@ function write(runId: string, file: AnswersFile): AnswersFile {
   return file;
 }
 
-/** Enregistre le brouillon (non envoyé) ; `answers` et `note` sont supposés validés par l'appelant, la forme est revérifiée. */
+/** Ajoute à `file` les envois antérieurs gardés (champ omis s'il n'y en a aucun). */
+function withSends(file: AnswersFile, sends: AnswersFile['previousSends']): AnswersFile {
+  const { previousSends: _ignored, ...rest } = file;
+  return sends === undefined ? rest : { ...rest, previousSends: sends };
+}
+
+/**
+ * Enregistre le brouillon (non envoyé) ; `answers` et `note` sont supposés validés par l'appelant, la forme est revérifiée.
+ * Un fichier déjà envoyé (suite finie en ECHEC, TIMEOUT ou ARRETE, seul cas où le PUT passe) garde la trace de cet envoi
+ * dans `previousSends` avant que `sentAt` et `childRunId` repassent à null.
+ */
 export function saveDraft(
   runId: string, fingerprint: string, answers: Record<string, Answer>, note: string, now: Date = new Date(),
 ): AnswersFile {
-  return write(runId, {
+  return write(runId, withSends({
     schemaVersion: 1, fingerprint, updatedAt: now.toISOString(), sentAt: null, childRunId: null, note, answers,
-  });
+  }, carriedSends(loadAnswers(runId))));
 }
 
-/** Marque le fichier envoyé : réécrit le même contenu avec `sentAt` et le run enfant. */
+/**
+ * Marque le fichier envoyé : réécrit le contenu avec `sentAt` et le run enfant. Les envois antérieurs viennent du fichier
+ * sur disque (jamais de `file`), avec son envoi courant s'il en porte un (renvoi sans brouillon intermédiaire).
+ */
 export function markSent(runId: string, file: AnswersFile, childRunId: string, now: Date = new Date()): AnswersFile {
-  return write(runId, { ...file, sentAt: now.toISOString(), childRunId });
+  return write(runId, withSends({ ...file, sentAt: now.toISOString(), childRunId }, carriedSends(loadAnswers(runId))));
 }

@@ -136,6 +136,14 @@ export interface AnswersFile {
   childRunId: string | null;
   note: string;
   answers: Record<string, Answer>;
+  /** Envois antérieurs dont la suite a échoué (le plus récent en dernier) ; absent s'il n'y en a aucun. */
+  previousSends?: PreviousSend[];
+}
+
+/** Envoi antérieur : date et suite lancée (null si elle n'a pas été notée). */
+export interface PreviousSend {
+  sentAt: string;
+  childRunId: string | null;
 }
 
 /** Réponse envoyée d'un run ancêtre : `from` = run ancêtre, `at` = date d'envoi. */

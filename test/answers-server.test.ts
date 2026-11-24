@@ -349,7 +349,34 @@ describe('POST /api/runs/:id/answer', () => {
     launcher = async () => ({ ok: true, id: next });
     const reply = await answer(id, { expect: FP, answers: ANSWERS });
     assert.equal(reply.status, 202, reply.body);
-    assert.equal(JSON.parse(readFileSync(answersFile(id), 'utf8')).childRunId, next);
+    const file = JSON.parse(readFileSync(answersFile(id), 'utf8'));
+    assert.equal(file.childRunId, next);
+    // Renvoi sans brouillon intermédiaire : l'envoi vers la suite échouée reste tracé.
+    assert.deepEqual(file.previousSends, [{ sentAt: '2026-11-23T10:05:00.000Z', childRunId: failed }]);
+  });
+
+  it('suite finie en ECHEC : un brouillon garde l’envoi dans previousSends, le nouvel envoi conserve la liste, le détail la rend', async () => {
+    const id = await writeRun();
+    const failed = await writeRun({ parentRunId: id, rootRunId: id, status: 'ECHEC', cause: 'panne', action: snapshot({ resume: SID }), questions: null });
+    writeAnswersFile(id, { sentAt: '2026-11-23T10:05:00.000Z', childRunId: failed });
+    await waitDetail(id, (d) => d.children.length === 1);
+    const trace = [{ sentAt: '2026-11-23T10:05:00.000Z', childRunId: failed }];
+    const saved = await put(id, { expect: FP, answers: ANSWERS, note: 'Reprise' });
+    assert.equal(saved.status, 200, saved.body);
+    assert.equal(saved.json.draft.sentAt, null);
+    assert.equal(saved.json.draft.childRunId, null);
+    assert.deepEqual(saved.json.draft.previousSends, trace);
+    // Un second brouillon ne duplique pas l'entrée.
+    assert.deepEqual((await put(id, { expect: FP, answers: ANSWERS, note: 'Reprise 2' })).json.draft.previousSends, trace);
+    const shown = await detail(id);
+    assert.deepEqual(shown.questions.draft.previousSends, trace);
+    assert.ok(shown.children.some((child: { id: string; status: string }) => child.id === failed && child.status === 'ECHEC'));
+    const next = newId();
+    launcher = async () => ({ ok: true, id: next });
+    assert.equal((await answer(id, { expect: FP, answers: ANSWERS })).status, 202);
+    const file = JSON.parse(readFileSync(answersFile(id), 'utf8'));
+    assert.equal(file.childRunId, next);
+    assert.deepEqual(file.previousSends, trace);
   });
 
   it('doublon concurrent : le CLI refuse la seconde, 409 relayé, aucune suite de plus', async () => {

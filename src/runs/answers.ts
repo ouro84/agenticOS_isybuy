@@ -18,6 +18,10 @@ export const MAX_ANSWERS_NOTE_BYTES = 8 * 1024;
 
 export type AnswerState = 'answered' | 'reco' | 'hypothese' | 'plus-tard';
 export interface Answer { state: AnswerState; choice?: string[]; other?: string; text?: string; comment?: string }
+/** Envoi antérieur dont la suite a fini en ECHEC, TIMEOUT ou ARRETE : gardé quand un nouveau brouillon remet `sentAt` à null. */
+export interface PreviousSend { sentAt: string; childRunId: string | null }
+/** Envois antérieurs gardés : 20 au plus, les plus anciens tombent. */
+export const MAX_PREVIOUS_SENDS = 20;
 export interface AnswersFile {
   schemaVersion: 1;
   fingerprint: string;
@@ -27,11 +31,14 @@ export interface AnswersFile {
   note: string;
   /** Clé = id de question. */
   answers: Record<string, Answer>;
+  /** Facultatif (absent = aucun) : envois antérieurs, le plus récent en dernier. */
+  previousSends?: PreviousSend[];
 }
 
 const STATES: readonly string[] = ['answered', 'reco', 'hypothese', 'plus-tard'];
 const ANSWER_KEYS: readonly string[] = ['state', 'choice', 'other', 'text', 'comment'];
-const FILE_KEYS: readonly string[] = ['schemaVersion', 'fingerprint', 'updatedAt', 'sentAt', 'childRunId', 'note', 'answers'];
+const FILE_KEYS: readonly string[] = ['schemaVersion', 'fingerprint', 'updatedAt', 'sentAt', 'childRunId', 'note', 'answers', 'previousSends'];
+const SEND_KEYS: readonly string[] = ['sentAt', 'childRunId'];
 const FINGERPRINT_PATTERN = /^[0-9a-f]{64}$/;
 const ISO_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/;
 const MAX_CHOICES = 20;
@@ -153,7 +160,40 @@ export function readAnswersFile(raw: unknown): AnswersFile | null {
     if (typeof shaped === 'string') return null;
     answers[key] = shaped;
   }
-  return { schemaVersion: 1, fingerprint, updatedAt, sentAt, childRunId, note, answers };
+  const file: AnswersFile = { schemaVersion: 1, fingerprint, updatedAt, sentAt, childRunId, note, answers };
+  const rawSends = own(raw, 'previousSends');
+  if (rawSends !== undefined) {
+    const sends = readPreviousSends(rawSends);
+    if (sends === null) return null;
+    file.previousSends = sends;
+  }
+  return file;
+}
+
+/** Liste d'envois antérieurs : tableau de 20 entrées au plus, chacune { sentAt ISO, childRunId id de run ou null }. */
+function readPreviousSends(raw: unknown): PreviousSend[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_PREVIOUS_SENDS) return null;
+  const sends: PreviousSend[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) return null;
+    for (const key of Object.keys(item)) if (!SEND_KEYS.includes(key)) return null;
+    const sentAt = own(item, 'sentAt');
+    if (typeof sentAt !== 'string' || !isoOrNull(sentAt)) return null;
+    const childRunId = own(item, 'childRunId');
+    if (childRunId !== null && (typeof childRunId !== 'string' || !isRunIdShape(childRunId))) return null;
+    sends.push({ sentAt, childRunId });
+  }
+  return sends;
+}
+
+/**
+ * Envois antérieurs à garder en réécrivant le fichier : ceux de `existing`, plus son envoi courant s'il en porte un
+ * (`sentAt`), bornés aux 20 plus récents. Rend `undefined` quand il n'y en a aucun (champ omis).
+ */
+export function carriedSends(existing: AnswersFile | null): PreviousSend[] | undefined {
+  const sends = [...(existing?.previousSends ?? [])];
+  if (existing?.sentAt) sends.push({ sentAt: existing.sentAt, childRunId: existing.childRunId });
+  return sends.length === 0 ? undefined : sends.slice(-MAX_PREVIOUS_SENDS);
 }
 
 export const ANSWERS_REMINDER = 'Intègre ces réponses dans ton livrable. S\'il reste une question bloquante, termine en A_REPONDRE avec le bloc questions.';

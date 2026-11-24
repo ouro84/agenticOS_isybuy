@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, afterEach, before, describe, it } from 'node:test';
-import { ANSWERS_FILE, answersPrompt, MAX_ANSWER_TEXT, readAnswersFile, validateAnswers } from '../src/runs/answers.ts';
+import { ANSWERS_FILE, answersPrompt, MAX_ANSWER_TEXT, MAX_PREVIOUS_SENDS, readAnswersFile, validateAnswers } from '../src/runs/answers.ts';
 import type { Answer, AnswersFile } from '../src/runs/answers.ts';
 import type { Question } from '../src/runs/questions.ts';
 import { pickFence } from '../src/runs/authorize.ts';
@@ -147,6 +147,27 @@ describe('readAnswersFile', () => {
     const sent = { ...valid, sentAt: '2026-11-23T11:00:00.000Z', childRunId: '20261123-110000-x-ab' };
     assert.deepEqual(plain(readAnswersFile(sent)), sent);
   });
+  it('previousSends : absent accepté, liste valide relue telle quelle', () => {
+    assert.equal(Object.hasOwn(readAnswersFile(valid) as object, 'previousSends'), false);
+    const file = {
+      ...valid,
+      previousSends: [
+        { sentAt: '2026-11-23T09:00:00.000Z', childRunId: '20261123-090000-x-ab' },
+        { sentAt: '2026-11-23T09:30:00.000Z', childRunId: null },
+      ],
+    };
+    assert.deepEqual(plain(readAnswersFile(file)), file);
+    assert.deepEqual(plain(readAnswersFile({ ...valid, previousSends: [] })), { ...valid, previousSends: [] });
+  });
+  it('previousSends : liste mal formée refusée', () => {
+    const ok = { sentAt: '2026-11-23T09:00:00.000Z', childRunId: null };
+    for (const previousSends of [
+      null, {}, 'x', [null], [5], [{ sentAt: 'hier', childRunId: null }], [{ sentAt: null, childRunId: null }],
+      [{ sentAt: ok.sentAt }], [{ ...ok, childRunId: '../x' }], [{ ...ok, childRunId: 7 }], [{ ...ok, extra: 1 }],
+      Array.from({ length: MAX_PREVIOUS_SENDS + 1 }, () => ok),
+    ]) assert.equal(readAnswersFile({ ...valid, previousSends }), null, JSON.stringify(previousSends).slice(0, 80));
+    assert.notEqual(readAnswersFile({ ...valid, previousSends: Array.from({ length: MAX_PREVIOUS_SENDS }, () => ok) }), null);
+  });
 });
 
 describe('brouillon reponses.json', () => {
@@ -177,6 +198,36 @@ describe('brouillon reponses.json', () => {
     assert.equal(sent.sentAt, '2026-11-23T12:00:00.000Z');
     assert.equal(sent.childRunId, 'child-1');
     assert.deepEqual(plain(loadAnswers('run1')), plain(sent));
+  });
+  it('saveDraft après un envoi : l’envoi passe dans previousSends, sentAt et childRunId repassent à null', () => {
+    const first = markSent('run1', saveDraft('run1', FP, { q1: { state: 'reco' } }, ''), 'child-1', new Date('2026-11-23T12:00:00Z'));
+    assert.equal(first.previousSends, undefined);
+    const draft = saveDraft('run1', FP, { q1: { state: 'hypothese' } }, '');
+    assert.equal(draft.sentAt, null);
+    assert.equal(draft.childRunId, null);
+    assert.deepEqual(draft.previousSends, [{ sentAt: '2026-11-23T12:00:00.000Z', childRunId: 'child-1' }]);
+    // Un second brouillon ne duplique rien ; un nouvel envoi garde la liste.
+    saveDraft('run1', FP, { q1: { state: 'reco' } }, '');
+    const again = markSent('run1', saveDraft('run1', FP, { q1: { state: 'reco' } }, ''), 'child-2', new Date('2026-11-23T13:00:00Z'));
+    assert.deepEqual(again.previousSends, [{ sentAt: '2026-11-23T12:00:00.000Z', childRunId: 'child-1' }]);
+    assert.equal(again.childRunId, 'child-2');
+    assert.deepEqual(plain(loadAnswers('run1')), plain(again));
+  });
+  it('markSent sur un fichier encore envoyé (renvoi sans brouillon) : l’envoi précédent est gardé', () => {
+    const first = markSent('run1', saveDraft('run1', FP, { q1: { state: 'reco' } }, ''), 'child-1', new Date('2026-11-23T12:00:00Z'));
+    const again = markSent('run1', { ...first, sentAt: null, childRunId: null }, 'child-2', new Date('2026-11-23T13:00:00Z'));
+    assert.deepEqual(again.previousSends, [{ sentAt: '2026-11-23T12:00:00.000Z', childRunId: 'child-1' }]);
+  });
+  it('previousSends borné aux 20 plus récents', () => {
+    const old = Array.from({ length: MAX_PREVIOUS_SENDS }, (_, i) => ({ sentAt: new Date(Date.UTC(2026, 10, 1, i)).toISOString(), childRunId: null }));
+    writeFileSync(path.join(dir, 'run1', ANSWERS_FILE), JSON.stringify({
+      schemaVersion: 1, fingerprint: FP, updatedAt: '2026-11-23T10:00:00.000Z', sentAt: '2026-11-23T11:00:00.000Z', childRunId: 'child-9',
+      note: '', answers: {}, previousSends: old,
+    }));
+    const draft = saveDraft('run1', FP, {}, '');
+    assert.equal(draft.previousSends?.length, MAX_PREVIOUS_SENDS);
+    assert.deepEqual(draft.previousSends?.at(-1), { sentAt: '2026-11-23T11:00:00.000Z', childRunId: 'child-9' });
+    assert.deepEqual(draft.previousSends?.[0], old[1]);
   });
   it('loadAnswers : absent, illisible ou invalide donne null', () => {
     assert.equal(loadAnswers('run1'), null);

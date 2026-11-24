@@ -1,7 +1,7 @@
 // Modèle de l'écran de réponse aux questions d'un CR A_REPONDRE (#29) : logique pure, sans React.
 // L'état se reconstruit depuis la vue serveur ; `toPayload` ne produit que ce que `validateAnswers` (serveur) accepte.
 
-import type { Answer, AnswerState, AnswersFile, Question, QuestionType, QuestionsView } from './api.ts';
+import type { Answer, AnswerState, AnswersFile, PreviousSend, Question, QuestionType, QuestionsView } from './api.ts';
 
 export interface Entry extends Answer {
   touched: boolean;
@@ -241,4 +241,55 @@ export function toDraftPayload(state: QuestionsState): { answers: Record<string,
 /** Questions sans réponse explicite ni état choisi. */
 export function openCount(state: QuestionsState): number {
   return state.order.filter((id) => !state.entries[id].touched).length;
+}
+
+/**
+ * Vue du panneau des questions : `shown` est la vue figée que la saisie lit (pas de saut d'écran quand le serveur renvoie
+ * une nouvelle vue), `generation` la clé de la saisie (la changer la remonte), `formOpen` si la saisie est montée.
+ */
+export interface PanelSync {
+  shown: QuestionsView | null;
+  generation: number;
+  formOpen: boolean;
+}
+
+export const EMPTY_PANEL: PanelSync = { shown: null, generation: 0, formOpen: false };
+
+/** Saisie montée : la vue figée a une question exploitable et le serveur dit l'envoi possible. */
+const formOpenOf = (shown: QuestionsView, live: QuestionsView): boolean =>
+  shown.items.some((item) => item.issue === null) && live.answerable?.ok === true;
+
+/**
+ * Accorde la vue figée à la vue fraîche `live` ; rend `prev` (même objet) quand rien ne change. Première vue : elle est
+ * figée. Saisie fermée (classement posé, envoi devenu impossible) puis rouverte (classement annulé) : la saisie a été
+ * démontée et son dernier brouillon enregistré, elle repart donc de la vue fraîche (nouvelle génération), jamais de la
+ * vue figée dont le brouillon date de l'ouverture de la page.
+ */
+export function syncPanel(prev: PanelSync, live: QuestionsView | null): PanelSync {
+  if (live === null) return prev;
+  if (prev.shown === null) return { shown: live, generation: prev.generation, formOpen: formOpenOf(live, live) };
+  const open = formOpenOf(prev.shown, live);
+  if (open === prev.formOpen) return prev;
+  if (!open) return { ...prev, formOpen: false };
+  return { shown: live, generation: prev.generation + 1, formOpen: formOpenOf(live, live) };
+}
+
+/** « Recharger » (questions changées) : la vue fraîche devient la vue figée, la saisie est remontée. */
+export function adoptPanel(prev: PanelSync, live: QuestionsView): PanelSync {
+  return { shown: live, generation: prev.generation + 1, formOpen: formOpenOf(live, live) };
+}
+
+/** Envois antérieurs montrés : 3 au plus. */
+export const SHOWN_PREVIOUS_SENDS = 3;
+
+/**
+ * Envois antérieurs à montrer, le plus récent d'abord (3 au plus) : `previousSends` du fichier, plus son envoi courant
+ * quand la saisie est rouverte (`reopened` : la suite a fini en ECHEC, TIMEOUT ou ARRETE et aucun brouillon ne l'a encore
+ * rangé dans la liste). En lecture seule, l'envoi courant a sa propre ligne « Réponses envoyées ».
+ */
+export function earlierSends(draft: AnswersFile | null, reopened: boolean): PreviousSend[] {
+  if (draft === null) return [];
+  const sends = [...(draft.previousSends ?? [])];
+  if (reopened && draft.sentAt) sends.push({ sentAt: draft.sentAt, childRunId: draft.childRunId });
+  return sends.reverse().slice(0, SHOWN_PREVIOUS_SENDS);
 }

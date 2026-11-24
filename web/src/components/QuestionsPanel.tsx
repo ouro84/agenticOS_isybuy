@@ -7,10 +7,12 @@ import { motion } from 'motion/react';
 import { useEffect, useId, useReducer, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode, RefObject } from 'react';
 import { ApiError, cancelRefusal, openQuestionSource, refuseRun, saveAnswersDraft, sendAnswers } from '../api.ts';
-import type { Answer, Question, QuestionsView, RunDetail } from '../api.ts';
-import { formatClock, formatDate } from '../format.ts';
-import { initialState, keyAction, openCount, reduce, toDraftPayload, toPayload } from '../questions.ts';
-import type { Entry, QuestionsAction, QuestionsState } from '../questions.ts';
+import type { Answer, PreviousSend, Question, QuestionsView, RunDetail } from '../api.ts';
+import { formatClock, formatDate, statusLabel } from '../format.ts';
+import {
+  adoptPanel, EMPTY_PANEL, earlierSends, initialState, keyAction, openCount, reduce, syncPanel, toDraftPayload, toPayload,
+} from '../questions.ts';
+import type { Entry, PanelSync, QuestionsAction, QuestionsState } from '../questions.ts';
 import { navigate, requestTitleFocus, runPath } from '../routes.ts';
 import { plural } from '../text.ts';
 import { Spinner } from './Icons.tsx';
@@ -547,10 +549,12 @@ interface FormProps {
   onStale: () => void;
   onReload: () => void;
   reload: () => void;
+  /** Envois antérieurs, lus dans la vue fraîche (pas la vue figée) : le plus récent d'abord. */
+  sends: PreviousSend[];
 }
 
 /** Saisie : une question à la fois, récap, brouillon enregistré, envoi. */
-function AnswerForm({ run, view, stale, onStale, onReload, reload }: FormProps) {
+function AnswerForm({ run, view, stale, onStale, onReload, reload, sends }: FormProps) {
   const uid = useId();
   const [state, dispatch] = useReducer(reduce, view, (shown) => initialState(shown, shown.draft, shown.inherited));
   const [save, setSave] = useState<SaveState>(() => (view.draft ? { phase: 'saved', at: view.draft.updatedAt } : { phase: 'idle' }));
@@ -743,6 +747,8 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload }: FormProps) 
         </div>
       ) : null}
 
+      <PreviousSends run={run} sends={sends} />
+
       <Track questions={questions} state={state} onGo={(at) => dispatch({ type: 'go', index: at })} onRecap={openRecap} />
 
       {state.recap ? (
@@ -880,6 +886,37 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload }: FormProps) 
   );
 }
 
+/**
+ * Envois antérieurs (suite finie en ECHEC, TIMEOUT ou ARRETE), le plus récent d'abord : date, lien vers la suite et son
+ * statut quand le détail le connaît (`children`), sans statut sinon.
+ */
+function PreviousSends({ run, sends }: { run: RunDetail; sends: PreviousSend[] }) {
+  if (sends.length === 0) return null;
+  return (
+    <ul className="qpanel__previous" aria-label="Envois précédents">
+      {sends.map((send) => {
+        const child = send.childRunId === null ? undefined : run.children?.find((ref) => ref.id === send.childRunId);
+        return (
+          <li key={`${send.sentAt}-${send.childRunId ?? ''}`}>
+            Envoi précédent le <span className="num">{formatDate(send.sentAt)}</span>
+            {send.childRunId ? (
+              <>
+                {' '}
+                :{' '}
+                <Link to={runPath(send.childRunId)} className="qcard__link">
+                  voir la suite
+                </Link>
+                {child ? ` (${statusLabel(child.status)})` : null}
+              </>
+            ) : null}
+            .
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** Questions écartées par l'analyse (`issue`) : listées, jamais répondables. */
 function Ignored({ items }: { items: Question[] }) {
   if (items.length === 0) return null;
@@ -941,6 +978,7 @@ function ReadOnly({ run, view, reload }: { run: RunDetail; view: QuestionsView; 
       ) : reason ? (
         <p className="qpanel__readonly">Lecture seule : {sentence(reason)}.</p>
       ) : null}
+      <PreviousSends run={run} sends={earlierSends(view.draft, false)} />
       {classifiable || classed ? <Classify run={run} reload={reload} /> : null}
       {questions.length > 0 ? <RecapList questions={questions} state={state} onGo={null} /> : null}
       <Ignored items={view.items.filter((item) => item.issue !== null)} />
@@ -951,23 +989,26 @@ function ReadOnly({ run, view, reload }: { run: RunDetail; view: QuestionsView; 
 /**
  * Panneau des questions d'un run A_REPONDRE (#29), sous le compte rendu, au-dessus de ses gestes. Saisie quand l'envoi
  * est possible (`answerable.ok`), lecture seule sinon. Les questions affichées sont figées à l'ouverture : si celles du
- * serveur changent (empreinte), l'envoi se coupe et « Recharger » repart de la nouvelle version.
+ * serveur changent (empreinte), l'envoi se coupe et « Recharger » repart de la nouvelle version. Une saisie fermée puis
+ * rouverte (classement posé puis annulé) repart de la vue fraîche, donc du brouillon réellement enregistré (`syncPanel`).
  */
 export function QuestionsPanel({ run, reload }: { run: RunDetail; reload: () => void }) {
   const live = run.questions ?? null;
-  const [shown, setShown] = useState<QuestionsView | null>(live);
-  const [generation, setGeneration] = useState(0);
+  const [sync, setSync] = useState<PanelSync>(() => syncPanel(EMPTY_PANEL, live));
   const [refused, setRefused] = useState(false);
-  useEffect(() => {
-    if (shown === null && live !== null) setShown(live);
-  }, [shown, live]);
+  // Ajustement pendant le rendu (pas dans un effet) : la saisie rouverte ne se monte jamais sur la vue figée périmée.
+  const next = syncPanel(sync, live);
+  if (next !== sync) {
+    setSync(next);
+    if (next.generation !== sync.generation) setRefused(false);
+  }
+  const { shown, generation } = next;
   if (live === null || shown === null) return null;
 
   const stale = refused || live.fingerprint !== shown.fingerprint;
   const adopt = (): void => {
-    setShown(live);
+    setSync((prev) => adoptPanel(prev, live));
     setRefused(false);
-    setGeneration((value) => value + 1);
     reload();
   };
 
@@ -977,11 +1018,10 @@ export function QuestionsPanel({ run, reload }: { run: RunDetail; reload: () => 
       {run.continuable?.ok ? ', et « Continuer » reste disponible pour répondre à la main' : ''}.
     </p>
   ) : null;
-  const answerable = shown.items.some((item) => item.issue === null) && live.answerable?.ok === true;
   return (
     <>
       {error}
-      {answerable ? (
+      {next.formOpen ? (
         <AnswerForm
           key={generation}
           run={run}
@@ -990,6 +1030,7 @@ export function QuestionsPanel({ run, reload }: { run: RunDetail; reload: () => 
           onStale={() => setRefused(true)}
           onReload={adopt}
           reload={reload}
+          sends={earlierSends(live.draft, true)}
         />
       ) : live.items.length > 0 ? (
         <ReadOnly run={run} view={live} reload={reload} />
