@@ -40,6 +40,11 @@ export default defineConfig({
         // La garde refuse `Origin: http://127.0.0.1:5173` sur les POST/DELETE. On ne réécrit que
         // l'origine du serveur de dev : tout autre Origin passe tel quel et reste refusé.
         configure: (proxy) => {
+          // Serveur arrêté : le proxy répondrait 500 ; 502 dit « injoignable » comme le fera la passerelle en production.
+          proxy.on('error', (_err, _req, res) => {
+            if ('writeHead' in res && !res.headersSent) res.writeHead(502, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Serveur injoignable' }));
+          });
           proxy.on('proxyReq', (proxyReq, req) => {
             const origin = req.headers.origin;
             if (typeof origin === 'string' && DEV_ORIGINS.has(origin)) {

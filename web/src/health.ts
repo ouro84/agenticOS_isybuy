@@ -1,5 +1,6 @@
 // Erreurs de /api/health telles que le bandeau des problèmes du serveur les affiche (issue #21, #34).
 import type { HealthError } from './api.ts';
+import { formatClock } from './format.ts';
 
 /** Entrée affichée quand /api/health ne répond plus (#34, D13). */
 export const SERVER_UNREACHABLE_ID = 'serveur';
@@ -7,6 +8,13 @@ export const SERVER_UNREACHABLE_ID = 'serveur';
 export const HEALTH_UNREADABLE_ID = 'sante';
 /** Échecs consécutifs de /api/health avant d'annoncer quoi que ce soit : un raté isolé (veille, rechargement) ne dit rien. */
 export const HEALTH_FAILURES_BEFORE_BANNER = 2;
+/** Après un premier échec « serveur tombé », relecture rapide (sous le sondage de 10 s) qui tranche entre raté isolé et panne. */
+export const HEALTH_RECHECK_MS = 1500;
+
+/** Échecs consécutifs avant le bandeau : 2 dans les deux cas, la relecture rapide (`HEALTH_RECHECK_MS`) tient l'écart court. */
+export function failuresBeforeBanner(_kind: 'down' | 'unreadable'): number {
+  return HEALTH_FAILURES_BEFORE_BANNER;
+}
 /** Relance du serveur par sa tâche planifiée (scripts/Install-StartupTask.ps1). */
 export const SERVER_TASK_FIX = "Start-ScheduledTask -TaskPath '\\AgenticOS\\' -TaskName serveur";
 
@@ -44,10 +52,16 @@ export function fixIsCommand(error: HealthError): boolean {
   return Boolean(error.fix) && !error.runId && !error.id.startsWith('connecteur');
 }
 
-export function unreachableError(since: string): HealthError {
+/**
+ * Entrée « serveur injoignable ». `lastReadAt` : dernier contact réussi avec le serveur (lecture de /api/health), si la
+ * page en a eu un ; il dit à quel point l'écran affiché peut être périmé. Heure d'horloge, pas un « il y a » : le
+ * message ne se rafraîchit pas.
+ */
+export function unreachableError(since: string, lastReadAt: string | null = null): HealthError {
+  const last = lastReadAt ? ` (dernier contact avec le serveur à ${formatClock(lastReadAt)})` : '';
   return {
     id: SERVER_UNREACHABLE_ID,
-    message: 'le serveur iZy OS ne répond plus : les écrans gardent leur dernière lecture et rien ne se lance. '
+    message: `le serveur iZy OS ne répond plus : l’écran affiché peut être périmé${last}, et rien ne se lance. `
       + `Relancer sa tâche planifiée. Pour réparer : ${SERVER_TASK_FIX}`,
     fix: SERVER_TASK_FIX,
     at: since,
@@ -65,15 +79,15 @@ export function unreadableError(since: string): HealthError {
 }
 
 /**
- * Échec de /api/health qui veut dire « serveur tombé » : erreur réseau (fetch rejeté, `TypeError`) ou 502, 503, 504
- * (passerelle, serveur indisponible). Un abandon, un refus 4xx et un 500 n'en sont pas.
+ * Échec de lecture qui veut dire « serveur tombé » : `status` 0 (fetch rejeté, posé par api.ts) ou 502, 503, 504
+ * (passerelle, serveur indisponible). Un abandon, un refus 4xx, un 500 et une erreur de code (TypeError d'un
+ * chargeur) n'en sont pas.
  */
 export function isUnreachable(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
   if ((error as { name?: unknown }).name === 'AbortError') return false;
   const status = (error as { status?: unknown }).status;
-  if (typeof status === 'number') return status === 502 || status === 503 || status === 504;
-  return error instanceof TypeError;
+  return status === 0 || status === 502 || status === 503 || status === 504;
 }
 
 /** Classe un échec de lecture : `down` (injoignable), `unreadable` (autre erreur 5xx), `ignore` (abandon, refus 4xx, autre). */
@@ -90,8 +104,23 @@ export function classifyHealthFailure(error: unknown): 'down' | 'unreadable' | '
  */
 export function bannerErrors(
   errors: readonly HealthError[], unreachableSince: string | null, unreadableSince: string | null = null,
+  lastReadAt: string | null = null,
 ): HealthError[] {
-  if (unreachableSince !== null) return [unreachableError(unreachableSince)];
+  if (unreachableSince !== null) return [unreachableError(unreachableSince, lastReadAt)];
   if (unreadableSince !== null) return [unreadableError(unreadableSince)];
   return [...errors];
+}
+
+/**
+ * Le bandeau de santé porte-t-il seul cette erreur d'écran ? Oui si elle dit « serveur tombé » ET que le bandeau est en
+ * état injoignable (`bannerUnreachable`) : une seule annonce par panne. Sinon l'écran dit son erreur lui-même.
+ */
+export const coveredByHealthBanner = (error: unknown, bannerUnreachable: boolean): boolean => bannerUnreachable && isUnreachable(error);
+
+/** Phrase d'un encart d'écran : le message d'erreur terminé par un point, et la nouvelle tentative sauf refus permanent (400, 404). */
+export function screenErrorMessage(error: Error): string {
+  const message = error.message.trim();
+  const sentence = /[.!?…»]$/.test(message) ? message : `${message}.`;
+  const status = (error as { status?: unknown }).status;
+  return status === 400 || status === 404 ? sentence : `${sentence} Nouvelle tentative toutes les 10 s.`;
 }

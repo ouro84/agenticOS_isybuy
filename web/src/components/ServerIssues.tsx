@@ -3,7 +3,8 @@ import { fetchHealth } from '../api.ts';
 import type { HealthError } from '../api.ts';
 import { subscribe } from '../events.ts';
 import { formatAgo, plural } from '../format.ts';
-import { bannerErrors, classifyHealthFailure, fixIsCommand, HEALTH_FAILURES_BEFORE_BANNER, healthMessage, healthSource } from '../health.ts';
+import { bannerErrors, classifyHealthFailure, failuresBeforeBanner, fixIsCommand, HEALTH_RECHECK_MS, healthMessage, healthSource } from '../health.ts';
+import { registerHealthReader, setServerUnreachable } from '../healthState.ts';
 import { runPath } from '../routes.ts';
 import { Link } from './Link.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
@@ -15,15 +16,18 @@ const MAX_SHOWN = 4;
 
 /**
  * Erreurs de /api/health : relues toutes les 20 s (onglet visible), à chaque (re)connexion du flux, quand un run du
- * bandeau change (orphelin lu ailleurs) et sur demande. `unreachableSince` : heure du premier échec d'une série d'au
- * moins 2 échecs consécutifs (réseau, 502, 503, 504) ; `unreadableSince` : idem pour les autres erreurs serveur (500…).
+ * bandeau change (orphelin lu ailleurs) et sur demande. `unreachableSince` : heure du premier d'au moins 2 échecs
+ * d'affilée réseau, 502, 503 ou 504 (le second vient 1,5 s après le premier, #63) ; `unreadableSince` : idem pour les
+ * autres erreurs serveur (500…).
  * Remis à null dès qu'une lecture aboutit (#34, D13).
  */
-function useHealthErrors(): { errors: HealthError[]; unreachableSince: string | null; unreadableSince: string | null; reload: () => void } {
+function useHealthErrors(): { errors: HealthError[]; unreachableSince: string | null; unreadableSince: string | null; lastReadAt: string | null; reload: () => void } {
   const [errors, setErrors] = useState<HealthError[]>([]);
   const [unreachableSince, setUnreachableSince] = useState<string | null>(null);
   const [unreadableSince, setUnreadableSince] = useState<string | null>(null);
   const reloadRef = useRef<() => void>(() => undefined);
+  /** Dernière lecture réussie : figée tant que le serveur est tombé, elle date le « écran périmé » du bandeau. */
+  const lastReadRef = useRef<string | null>(null);
   /** Runs cités par le bandeau : un événement sur l'un d'eux (marqué lu) relit /api/health sans attendre le sondage. */
   const runIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -43,6 +47,7 @@ function useHealthErrors(): { errors: HealthError[]; unreachableSince: string | 
         const health = await fetchHealth(mine.signal);
         if (!alive || mine.signal.aborted) return;
         streak = null;
+        lastReadRef.current = new Date().toISOString();
         setUnreachableSince(null);
         setUnreadableSince(null);
         const next = Array.isArray(health.errors) ? health.errors : [];
@@ -52,14 +57,18 @@ function useHealthErrors(): { errors: HealthError[]; unreachableSince: string | 
           setErrors(next);
         }
       } catch (error) {
-        // Serveur tombé (réseau, 502-504) ou santé illisible (500…) : le bandeau le dit après 2 échecs d'affilée, jusqu'à
-        // la prochaine lecture réussie. La liste lue reste en mémoire mais n'est plus montrée. Un abandon ou un refus
-        // 4xx ne change rien.
+        // Serveur tombé (réseau, 502-504) ou santé illisible (500…) : le bandeau le dit après 2 échecs d'affilée (un
+        // raté isolé, retour de veille, ne clignote pas), jusqu'à la prochaine lecture réussie. La liste lue reste en
+        // mémoire mais n'est plus montrée. Un abandon ou un refus 4xx ne change rien.
         if (!alive || mine.signal.aborted) return;
         const kind = classifyHealthFailure(error);
         if (kind === 'ignore') return;
         streak = streak?.kind === kind ? { ...streak, count: streak.count + 1 } : { kind, count: 1, since: new Date().toISOString() };
-        if (streak.count < HEALTH_FAILURES_BEFORE_BANNER) return;
+        if (streak.count < failuresBeforeBanner(kind)) {
+          // Premier raté « serveur tombé » : relecture rapide (sous le sondage de 10 s) pour trancher.
+          if (kind === 'down') setTimeout(() => { if (alive) void load(); }, HEALTH_RECHECK_MS);
+          return;
+        }
         const since = streak.since;
         if (kind === 'down') {
           setUnreadableSince(null);
@@ -71,6 +80,7 @@ function useHealthErrors(): { errors: HealthError[]; unreachableSince: string | 
       }
     };
     reloadRef.current = () => void load();
+    registerHealthReader(reloadRef.current);
     void load();
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') void load();
@@ -86,6 +96,8 @@ function useHealthErrors(): { errors: HealthError[]; unreachableSince: string | 
     });
     return () => {
       alive = false;
+      registerHealthReader(null);
+      setServerUnreachable(false);
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
       unsubscribe();
@@ -93,7 +105,7 @@ function useHealthErrors(): { errors: HealthError[]; unreachableSince: string | 
     };
   }, []);
   const reload = useCallback(() => reloadRef.current(), []);
-  return { errors, unreachableSince, unreadableSince, reload };
+  return { errors, unreachableSince, unreadableSince, lastReadAt: lastReadRef.current, reload };
 }
 
 /** Commande de réparation, avec un bouton pour la copier (le presse-papiers peut être refusé : on le dit). */
@@ -147,11 +159,12 @@ function Fix({ error }: { error: HealthError }) {
  * Les messages viennent du serveur et s'affichent en texte brut.
  */
 export function ServerIssues() {
-  const { errors: read, unreachableSince, unreadableSince, reload } = useHealthErrors();
+  const { errors: read, unreachableSince, unreadableSince, lastReadAt, reload } = useHealthErrors();
   const titleId = useId();
-  const errors = bannerErrors(read, unreachableSince, unreadableSince);
-  if (errors.length === 0) return null;
+  const errors = bannerErrors(read, unreachableSince, unreadableSince, lastReadAt);
   const down = unreachableSince !== null;
+  // Les écrans se taisent sur une panne réseau seulement quand ce bandeau l'annonce (#63).
+  useEffect(() => setServerUnreachable(down), [down]);
   const unreadable = !down && unreadableSince !== null;
   // Niveau le plus haut présent : que des avertissements, le bandeau est un avertissement (ambre, pas rouge).
   const warningOnly = errors.every((error) => error.level === 'warning');
@@ -165,13 +178,19 @@ export function ServerIssues() {
   const shown = errors.slice(0, MAX_SHOWN);
   const more = errors.length - shown.length;
   return (
+    <>
+      {/* Région live toujours montée : une région insérée déjà remplie n'est pas annoncée par les lecteurs d'écran. */}
+      <div className="visually-hidden" role="status">
+        {errors.length === 0 ? '' : title}
+      </div>
+      {errors.length === 0 ? null : (
     <div className="health">
       <section className="regerr health__panel" aria-labelledby={titleId} data-level={warningOnly ? 'warning' : undefined}>
         <div className="health__head">
           <h2 className="regerr__title" id={titleId}>
             <StatusGlyph status={warningOnly ? 'PARTIEL' : 'PANNE'} />
-            {/* Région live limitée au titre : la liste et les boutons ne se relisent pas à chaque sondage. */}
-            <span role="status">{title}</span>
+            {/* Annonce vocale : la région live ci-dessus, limitée au titre. */}
+            <span>{title}</span>
           </h2>
           <button type="button" className="btn health__retry" onClick={reload}>
             Relire
@@ -179,7 +198,7 @@ export function ServerIssues() {
         </div>
         <p className="regerr__lead">
           {down
-            ? 'Le dashboard ne joint plus le serveur. Ce bandeau disparaît de lui-même dès qu’il répond à nouveau.'
+            ? 'Le dashboard ne joint plus le serveur. Il retente seul, et ce bandeau disparaît dès que le serveur répond.'
             : unreadable
               ? 'Le serveur répond, mais la lecture de son état échoue. Ce bandeau disparaît dès qu’elle aboutit.'
               : warningOnly
@@ -203,5 +222,7 @@ export function ServerIssues() {
         {more > 0 ? <p className="regerr__more">et {plural(more, 'autre', 'autres')}, détail dans /api/health</p> : null}
       </section>
     </div>
+      )}
+    </>
   );
 }
