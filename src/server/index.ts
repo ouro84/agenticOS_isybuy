@@ -10,7 +10,7 @@ import { looksQueued, queuePosition } from '../runs/queue.ts';
 import { isFinal } from '../runs/status.ts';
 import { stripBom } from '../providers/agentpo-journal.ts';
 import {
-  isAlive, isRunIdShape, markOrphan, normalizeMeta, parseMarks, readStopRequest, runPath, runsDir, STOP_FILE,
+  isAlive, isForeignHost, isOrphaned, isRunIdShape, markOrphan, normalizeMeta, parseMarks, readStopRequest, runPath, runsDir, STOP_FILE,
 } from '../runs/store.ts';
 import type { RunMarks, RunMeta } from '../runs/store.ts';
 
@@ -117,6 +117,12 @@ export interface RunIndexOptions {
   boot?: number;
   /** false : pas de watcher, le balayage de 2 s suffit (repli testé). */
   watch?: boolean;
+  /**
+   * Appelé une fois quand l'index voit un run passer d'un statut non final à ECHEC orphelin (markOrphan, par ce serveur
+   * ou par le CLI ; #34, D7). Le serveur y branche le toast Windows (`notifyRunEnd`). Un run déjà clos quand l'index le
+   * découvre n'est pas signalé, ni un run fini par son worker (sa cause n'est jamais celle d'un orphelin).
+   */
+  onOrphan?: (id: string) => void;
 }
 
 type IndexEvents = {
@@ -162,6 +168,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
   private readonly clock: IndexClock;
   private readonly boot: number | undefined;
   private readonly watchEnabled: boolean;
+  private readonly onOrphan: ((id: string) => void) | undefined;
   private readonly runs = new Map<string, IndexedRun>();
   private readonly errorMap = new Map<string, { message: string; at: string }>();
   private readonly debounces = new Map<string, unknown>();
@@ -182,6 +189,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     this.startedAt = new Date(this.epoch).toISOString();
     this.boot = options.boot;
     this.watchEnabled = options.watch ?? true;
+    this.onOrphan = options.onOrphan;
   }
 
   start(): void {
@@ -517,6 +525,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     let entry = this.runs.get(folder);
     let changed = false;
     let metaChanged = false;
+    let orphaned = false;
     if (!entry || !sameStat(entry.metaStat, metaStat)) {
       let meta: RunMeta | null;
       try {
@@ -536,6 +545,8 @@ export class RunIndex extends EventEmitter<IndexEvents> {
         return;
       }
       if (entry) {
+        // Passage vu par cet index d'un statut non final à ECHEC orphelin : signalé une fois, après l'événement du run.
+        orphaned = !isFinal(entry.meta.status) && isOrphaned(meta) && !isForeignHost(meta);
         entry.meta = meta;
         entry.metaStat = metaStat;
       } else {
@@ -577,6 +588,10 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     if (created) this.emit('created', folder);
     else if (changed) this.emit('updated', folder);
     if (relinkedParent) this.emit('updated', relinkedParent);
+    if (orphaned && this.onOrphan) {
+      const notify = this.onOrphan;
+      this.safe(`${folder}/orphan`, () => notify(folder));
+    }
 
     if (orphanCheck && !isFinal(entry.meta.status)) {
       const result = markOrphan(folder, this.clock.now(), this.boot);

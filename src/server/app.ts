@@ -35,6 +35,8 @@ import { loadAnswers, markSent, saveDraft } from './answers.ts';
 import { resolveOpenable } from './open.ts';
 import type { FileOpener } from './open.ts';
 import { createGuard } from './guard.ts';
+import { latestFinalRun, orphanHealthErrors } from './health.ts';
+import type { ConnectorsHealth, HealthEntry } from './health.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
 import type { LivePersona } from './persona.ts';
 import { plannedView, taskFor } from './schedule.ts';
@@ -286,6 +288,12 @@ export interface AppOptions {
   schedule?: Pick<ScheduleReader, 'current' | 'healthErrors'>;
   /** Configuration par utilisateur (ADR-0026) : erreurs et avertissements pour /api/health, sans chemin absolu. */
   config?: { healthErrors(): { id: string; message: string; fix?: string; at: string }[] };
+  /** Sonde du login claude.ai (#34, D6) : erreurs du dernier résultat, sans jamais bloquer ; sans elle, rien. */
+  login?: { healthErrors(): HealthEntry[] };
+  /** Sonde des connecteurs claude.ai (#34, D12, lot B) : analyse du dernier CR de son action ; sans elle, rien. */
+  connectors?: ConnectorsHealth;
+  /** Horloge des entrées de santé tirées des runs (orphelins 24 h, connecteurs) ; `Date.now` par défaut (règle #32). */
+  now?: () => number;
 }
 
 interface FileStat {
@@ -529,6 +537,26 @@ export function createApp(options: AppOptions): Hono {
   // Répliques d'iZy : le client les relit à chaque événement SSE `persona` (rechargement à chaud, ADR-0008).
   app.get('/api/persona', (c) => (options.persona ? c.json(options.persona.payload()) : c.json({ error: 'persona indisponible' }, 404)));
 
+  const healthNow = options.now ?? Date.now;
+  /** report.md du dernier run de la sonde des connecteurs, relu seulement s'il change. */
+  const connectorReports = new Map<string, { key: string; text: string | null }>();
+  /** Entrées tirées des runs : orphelins non lus de moins de 24 h, puis connecteurs en panne d'après le dernier CR. */
+  const runHealth = (view: RegistryView): HealthEntry[] => {
+    const now = healthNow();
+    const runs = index.list();
+    const labels = labelsOf(view);
+    const entries = orphanHealthErrors(runs, (actionId) => labels.get(actionId), now);
+    if (options.connectors && (options.connectors.enabled?.() ?? true)) {
+      try {
+        entries.push(...options.connectors.healthErrors(latestFinalRun(runs, options.connectors.actionId, connectorReports), now));
+      } catch (error) {
+        // Un CR inattendu ne fait jamais tomber /api/health : la panne de l'analyse se signale elle-même.
+        entries.push({ id: 'connecteurs', message: `analyse du dernier passage de la sonde des connecteurs impossible : ${messageOf(error)}`, at: new Date(now).toISOString() });
+      }
+    }
+    return entries;
+  };
+
   app.get('/api/health', (c) => {
     const { at: claudeAt, lookup: claude } = claudeLookup();
     const current = legacy();
@@ -547,6 +575,9 @@ export function createApp(options: AppOptions): Hono {
       ...(claude.path === null
         ? [{ id: 'claude', message: `claude introuvable (cherché : ${describeRoutes(claude.tried)}). Pour réparer : ${CLAUDE_FIX}`, fix: CLAUDE_FIX, at: new Date(claudeAt).toISOString() }]
         : []),
+      // claude introuvable : l'erreur `claude` suffit, un résultat de sonde en cache serait périmé.
+      ...(claude.path !== null ? options.login?.healthErrors() ?? [] : []),
+      ...runHealth(view),
       ...(options.persona?.healthErrors() ?? []),
       ...(options.schedule?.healthErrors() ?? []),
       ...(options.config?.healthErrors() ?? []),

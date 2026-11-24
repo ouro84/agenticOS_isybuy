@@ -269,6 +269,33 @@
 .health__copied:empty {
   display: none;
 }
+/* Avertissement (#34 : login qui expire bientôt, sonde des connecteurs ancienne) : la source passe à l'ambre de PARTIEL,
+   la ligne garde sa place dans la liste du bandeau. */
+.health__item[data-level='warning'] .health__source {
+  color: var(--color-status-partiel);
+}
+.health__item[data-level='warning'] .health__source::after {
+  content: ' · à surveiller';
+  font-family: var(--font-sans);
+  font-weight: var(--weight-regular);
+}
+/* Bandeau qui ne porte que des avertissements : filet et fond ambre de PARTIEL au lieu du rouge de PANNE. */
+.health__panel[data-level='warning']::before {
+  background: var(--color-status-partiel);
+}
+.health__panel[data-level='warning']::after {
+  background: var(--color-status-partiel-soft);
+}
+:root[data-scheme='dark'] .health__panel[data-level='warning']::after {
+  background: color-mix(in srgb, var(--color-status-partiel) 16%, var(--color-surface));
+}
+.health__panel[data-level='warning'] .regerr__title {
+  color: var(--color-status-partiel);
+}
+/* Run orphelin : le lien vers le run, à côté de la réparation en phrase. */
+.health__open {
+  height: var(--control-height-s);
+}
 
 /* Palette : registre en erreur sans action */
 .palette__emptylink {
