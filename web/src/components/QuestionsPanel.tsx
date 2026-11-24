@@ -906,7 +906,8 @@ function ReadOnly({ run, view, reload }: { run: RunDetail; view: QuestionsView; 
   const questions = state.order.map((id) => view.items.find((item) => item.id === id) as Question);
   const sent = view.draft?.sentAt ? view.draft : null;
   const answerable = view.answerable;
-  const classed = run.decision?.outcome === 'refused';
+  // Sur un A_VALIDER, la marque `refused` est le refus des propositions, pas un classement des questions.
+  const classed = run.status === 'A_REPONDRE' && run.decision?.outcome === 'refused';
   const reason = classed ? null : answerable === null ? 'ce run n’a pas de session à reprendre' : answerable.ok ? null : answerable.reason;
   const classifiable = !sent && run.status === 'A_REPONDRE' && questions.length > 0 && !(run.childrenCount ?? 0);
   return (
