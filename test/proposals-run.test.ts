@@ -7,7 +7,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import type { ClaudeAction, ClaudeSnapshot } from '../src/registry/schema.ts';
 import { LaunchError } from '../src/runners/process.ts';
 import { proposableToolsLine, runClaude } from '../src/runners/claude.ts';
@@ -15,6 +14,7 @@ import { buildContinuation } from '../src/runs/continue.ts';
 import { capReportBody, MAX_REPORT_BODY_BYTES } from '../src/runs/report.ts';
 import { normalizeMeta } from '../src/runs/store.ts';
 import type { RunMeta } from '../src/runs/store.ts';
+import { waitRunFinal } from './helpers/wait.ts';
 
 const root = path.join(import.meta.dirname, '..');
 const cli = path.join(root, 'src', 'cli.ts');
@@ -82,15 +82,8 @@ const readMetaOf = (id: string) => JSON.parse(readFileSync(path.join(runsDir, id
 const stdin = () => readFileSync(recorded('stdin.txt'), 'utf8');
 const sysprompt = () => readFileSync(recorded('sysprompt.md'), 'utf8');
 
-async function waitFinal(id: string, timeoutMs = 30_000): Promise<RunMeta> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const meta = readMetaOf(id);
-    if (meta.status !== 'EN_COURS') return meta;
-    if (Date.now() > deadline) throw new Error(`run ${id} toujours EN_COURS`);
-    await sleep(100);
-  }
-}
+/** Statut final relu dans meta.json (issue #32 : attente d'un fait, plafond anti-blocage seulement). */
+const waitFinal = (id: string): Promise<RunMeta> => waitRunFinal<RunMeta>(runsDir, id);
 
 describe('worker : propositions d’un verdict A_VALIDER', () => {
   it('a-valider : deux propositions sans issue, pas d’erreur, statut A_VALIDER', () => {

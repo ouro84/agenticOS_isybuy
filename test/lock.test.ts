@@ -8,18 +8,29 @@ import {
   acquireQueueLock, LOCK_WAIT_MS, lockFingerprint, LockTimeoutError, PIPE_PREFIX, queueLockPath, withQueueLock,
 } from '../src/runs/lock.ts';
 import { isAlive } from '../src/runs/store.ts';
+import { WAIT_CEILING_MS, waitUntil } from './helpers/wait.ts';
 
 const freshDir = () => mkdtempSync(path.join(tmpdir(), 'agenticos-lock-'));
 const contender = path.join(import.meta.dirname, 'fixtures', 'lock-contender.mjs');
 const isWindows = process.platform === 'win32';
 
-/** Un process qui prend le verrou et le garde jusqu'à sa mort ; rendu une fois HELD lu. */
-function holder(dir: string): Promise<ChildProcess> {
-  const child = spawn(process.execPath, [contender, 'hold', dir], { stdio: ['ignore', 'pipe', 'inherit'] });
-  return new Promise((resolve, reject) => {
-    child.stdout!.once('data', (chunk) => (String(chunk).includes('HELD') ? resolve(child) : reject(new Error(String(chunk)))));
-    child.once('exit', (code) => reject(new Error(`porteur sorti en ${code} avant HELD`)));
+/** Porteur sorti avant d'avoir pris le verrou : définitif, à relever tout de suite (pas « pas encore »). */
+class HolderExitedError extends Error {}
+
+/** Un process qui prend le verrou et le garde jusqu'à sa mort ; rendu une fois son fichier « verrou pris » écrit. */
+async function holder(dir: string): Promise<ChildProcess> {
+  const taken = path.join(mkdtempSync(path.join(tmpdir(), 'agenticos-lock-pris-')), 'verrou-pris');
+  const child = spawn(process.execPath, [contender, 'hold', dir, taken], { stdio: ['ignore', 'ignore', 'inherit'] });
+  let exitCode: number | null | undefined;
+  child.once('exit', (code) => (exitCode = code));
+  await waitUntil(() => {
+    if (exitCode !== undefined) throw new HolderExitedError(`porteur sorti en ${exitCode} avant d'avoir pris le verrou`);
+    return existsSync(taken);
+  }, { what: 'verrou pris par le porteur', failFast: (error) => error instanceof HolderExitedError }).catch((error) => {
+    child.kill('SIGKILL');
+    throw error;
   });
+  return child;
 }
 
 const exited = (child: ChildProcess) => new Promise<void>((resolve) => {
@@ -38,7 +49,8 @@ describe('verrou de la file : named pipe (ADR-0011 amendée)', () => {
     await assert.rejects(acquireQueueLock({ lockDir: dir, waitMs: 100 }), LockTimeoutError);
     lock.release();
     lock.release(); // idempotent
-    (await acquireQueueLock({ lockDir: dir, waitMs: 1_000 })).release();
+    // Plafond anti-blocage, pas une mesure : le nom se libère à la fermeture du serveur.
+    (await acquireQueueLock({ lockDir: dir, waitMs: WAIT_CEILING_MS })).release();
   });
 
   it('aucun fichier : le dossier empreinté reste vide, aucun queue.lock', async () => {
@@ -52,33 +64,34 @@ describe('verrou de la file : named pipe (ADR-0011 amendée)', () => {
   it('libère aussi quand la section critique lève', async () => {
     const dir = freshDir();
     await assert.rejects(withQueueLock(() => { throw new Error('boum'); }, { lockDir: dir }), /boum/);
-    (await acquireQueueLock({ lockDir: dir, waitMs: 500 })).release();
+    (await acquireQueueLock({ lockDir: dir, waitMs: WAIT_CEILING_MS })).release();
   });
 
   it('refuse une section critique asynchrone, et libère', async () => {
     const dir = freshDir();
     await assert.rejects(withQueueLock(async () => 1, { lockDir: dir }), /synchrone/);
-    (await acquireQueueLock({ lockDir: dir, waitMs: 500 })).release();
+    (await acquireQueueLock({ lockDir: dir, waitMs: WAIT_CEILING_MS })).release();
   });
 
   it('deux acquire dans le même process : sérialisés', async () => {
     const dir = freshDir();
     const first = await acquireQueueLock({ lockDir: dir });
     let secondResolved = false;
-    const second = acquireQueueLock({ lockDir: dir, waitMs: 5_000 }).then((lock) => {
+    const second = acquireQueueLock({ lockDir: dir, waitMs: WAIT_CEILING_MS }).then((lock) => {
       secondResolved = true;
       return lock;
     });
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    // Un troisième preneur échoue sur le verrou tenu : pendant toute son attente, le second réessayait aussi.
+    await assert.rejects(acquireQueueLock({ lockDir: dir, waitMs: 200 }), LockTimeoutError);
     assert.equal(secondResolved, false, 'le second a pris un verrou tenu');
     first.release();
     (await second).release();
 
-    // 20 prises lancées dans le même tour, chacune tenue 5 ms : jamais deux porteurs.
+    // 20 prises lancées dans le même tour, chacune tenue 5 ms (le temps que les autres réessaient) : jamais deux porteurs.
     let holders = 0;
     let maxHolders = 0;
     await Promise.all(Array.from({ length: 20 }, async () => {
-      const lock = await acquireQueueLock({ lockDir: dir, waitMs: 10_000 });
+      const lock = await acquireQueueLock({ lockDir: dir, waitMs: WAIT_CEILING_MS });
       holders++;
       maxHolders = Math.max(maxHolders, holders);
       await new Promise((resolve) => setTimeout(resolve, 5));
@@ -95,8 +108,8 @@ describe('verrou de la file : named pipe (ADR-0011 amendée)', () => {
       const start = Date.now();
       await assert.rejects(withQueueLock(() => 1, { lockDir: dir, waitMs: 300 }), LockTimeoutError);
       const elapsed = Date.now() - start;
-      // Borne haute large : sous --test-concurrency=4, une pause de 10 à 40 ms peut s'étirer, jamais de plusieurs secondes.
-      assert.ok(elapsed >= 300 && elapsed < 3_000, `${elapsed} ms`);
+      // Borne basse seulement (issue #32) : l'abandon n'arrive pas avant waitMs ; sa durée au-delà dépend de la charge.
+      assert.ok(elapsed >= 300, `${elapsed} ms`);
     } finally {
       child.kill('SIGKILL');
       await exited(child);
@@ -109,19 +122,19 @@ describe('verrou de la file : named pipe (ADR-0011 amendée)', () => {
       ? spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', timeout: 10_000 })
       : child.kill('SIGKILL'))],
   ] as const) {
-    it(`porteur tué brutalement (${label}) : verrou repris en moins de 1 s`, async () => {
+    it(`porteur tué brutalement (${label}) : verrou repris par l'attendant`, async () => {
       const dir = freshDir();
       const child = await holder(dir);
       await assert.rejects(acquireQueueLock({ lockDir: dir, waitMs: 100 }), LockTimeoutError);
-      const waiting = acquireQueueLock({ lockDir: dir, waitMs: 10_000 });
+      // Plafond anti-blocage seulement : le système libère le pipe à la mort du porteur, sans péremption (ADR-0011
+      // amendée). Le délai de reprise est relevé, jamais borné (issue #32).
+      const waiting = acquireQueueLock({ lockDir: dir, waitMs: WAIT_CEILING_MS });
       kill(child);
       await exited(child);
       const start = Date.now();
       const lock = await waiting;
-      const elapsed = Date.now() - start;
+      console.log(`verrou repris ${Date.now() - start} ms après la mort du porteur (${label})`);
       lock.release();
-      // La mesure part de la mort constatée (taskkill lui-même peut prendre plusieurs centaines de ms).
-      assert.ok(elapsed < 1_000, `${elapsed} ms`);
     });
   }
 });

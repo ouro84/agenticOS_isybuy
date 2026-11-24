@@ -7,7 +7,6 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { loadRegistry } from '../src/registry/load.ts';
 import type { ClaudeAction, ClaudeSnapshot } from '../src/registry/schema.ts';
 import { claudeArgs, SUITE_NOTE, usesSystemPrompt } from '../src/runners/claude.ts';
@@ -15,6 +14,7 @@ import { LaunchError } from '../src/runners/process.ts';
 import { buildContinuation } from '../src/runs/continue.ts';
 import { addDirProblem, expandAddDirs, resolveParams, skillBody, snapshotAction } from '../src/runs/params.ts';
 import type { RunMeta } from '../src/runs/store.ts';
+import { waitRunFinal } from './helpers/wait.ts';
 import { createApp } from '../src/server/app.ts';
 import type { IndexReader } from '../src/server/app.ts';
 import type { LaunchRequest } from '../src/server/launcher.ts';
@@ -382,15 +382,8 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
   const stdin = () => readFileSync(recorded('stdin.txt'), 'utf8');
   const sysprompt = () => readFileSync(recorded('sysprompt.md'), 'utf8');
 
-  async function waitFinal(id: string, timeoutMs = 30_000): Promise<RunMeta> {
-    const deadline = Date.now() + timeoutMs;
-    for (;;) {
-      const meta = readMetaOf(id);
-      if (meta.status !== 'EN_COURS') return meta;
-      if (Date.now() > deadline) throw new Error(`run ${id} toujours EN_COURS`);
-      await sleep(100);
-    }
-  }
+  /** Statut final relu dans meta.json (issue #32 : attente d'un fait, plafond anti-blocage seulement). */
+  const waitFinal = (id: string): Promise<RunMeta> => waitRunFinal<RunMeta>(runsDir, id);
 
   /** Copie d'un meta.json sous un nouvel id, modifiée : un meta.json trafiqué sans lancer de run. */
   function fabricate(base: RunMeta, overrides: Partial<RunMeta>, suffix: string): string {

@@ -7,8 +7,8 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import type { RunMeta } from '../src/runs/store.ts';
+import { waitRunFinal, waitUntil } from './helpers/wait.ts';
 import { cliArgs, launchByCli, translateCliExit } from '../src/server/launcher.ts';
 import type { LaunchRequest, Launcher } from '../src/server/launcher.ts';
 import { startServer } from '../src/server/serve.ts';
@@ -69,25 +69,19 @@ const post = (target: string, body?: unknown, headers: Record<string, string> = 
   send(target, { method: 'POST', headers, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
 const metaOf = (id: string): RunMeta => JSON.parse(readFileSync(path.join(runsDir, id, 'meta.json'), 'utf8'));
 
-async function waitFinal(id: string, timeoutMs = 30_000): Promise<RunMeta> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const meta = metaOf(id);
-    if (meta.status !== 'EN_COURS') return meta;
-    if (Date.now() > deadline) throw new Error(`run ${id} toujours EN_COURS`);
-    await sleep(100);
-  }
-}
+/** Statut final relu dans meta.json (issue #32 : attente d'un fait, plafond anti-blocage seulement). */
+const waitFinal = (id: string): Promise<RunMeta> => waitRunFinal<RunMeta>(runsDir, id);
 
 /** Attend que GET /api/runs/:id reflète une condition (l'index suit le disque par watcher et tick). */
-async function waitDetail(id: string, ok: (detail: any) => boolean, timeoutMs = 10_000): Promise<any> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
+async function waitDetail(id: string, ok: (detail: any) => boolean): Promise<any> {
+  let last = '';
+  return waitUntil(async () => {
     const reply = await send(`/api/runs/${encodeURIComponent(id)}`);
-    if (reply.status === 200 && ok(reply.json)) return reply.json;
-    if (Date.now() > deadline) throw new Error(`détail de ${id} : condition non atteinte (${reply.body.slice(0, 300)})`);
-    await sleep(100);
-  }
+    last = reply.body.slice(0, 300);
+    return reply.status === 200 && ok(reply.json) ? reply.json : undefined;
+  }, { what: `détail de ${id}`, stepMs: 100 }).catch((error: Error) => {
+    throw new Error(`${error.message} ; dernier détail : ${last}`);
+  });
 }
 
 const addSession = (sid: string) => writeFileSync(path.join(config, 'projects', 'C--work', `${sid}.jsonl`), '{}\n');

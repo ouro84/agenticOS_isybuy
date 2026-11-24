@@ -3,8 +3,9 @@
 //        le compteur, on le supprime ; l'intervalle [entrée, sortie] (process.hrtime.bigint(), horloge QPC commune à
 //        tous les process) est relevé et écrit en fin de course dans <intervalles>.
 //        Usage : node lock-contender.mjs take <dossier du verrou> <témoin> <compteur> <prises> <intervalles>
-// hold : prend le verrou, écrit HELD sur stdout et le garde jusqu'à sa mort.
-//        Usage : node lock-contender.mjs hold <dossier du verrou>
+// hold : prend le verrou, crée le fichier <marqueur> s'il est donné (« verrou pris », issue #32), écrit HELD sur stdout
+//        et le garde jusqu'à sa mort.
+//        Usage : node lock-contender.mjs hold <dossier du verrou> [marqueur]
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { acquireQueueLock, withQueueLock } from '../../src/runs/lock.ts';
 
@@ -12,6 +13,8 @@ const [mode, lockDir, witness, counter, count, intervalsFile] = process.argv.sli
 
 if (mode === 'hold') {
   await acquireQueueLock({ lockDir, waitMs: 10_000 });
+  // En mode hold, le 3e argument est le fichier « verrou pris » (facultatif).
+  if (witness) writeFileSync(witness, String(process.pid));
   process.stdout.write('HELD\n');
   setInterval(() => {}, 1_000);
 } else {

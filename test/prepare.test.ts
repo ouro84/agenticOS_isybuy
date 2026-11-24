@@ -7,7 +7,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { hostname, tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { loadRegistry } from '../src/registry/load.ts';
 import type { ClaudeAction, ClaudeSnapshot, PrepareStep } from '../src/registry/schema.ts';
 import { claudeArgs } from '../src/runners/claude.ts';
@@ -17,7 +16,7 @@ import { buildContinuation } from '../src/runs/continue.ts';
 import { snapshotAction } from '../src/runs/params.ts';
 import { isActive, runBudgetMs } from '../src/runs/queue.ts';
 import { createRun, markOrphan, normalizeMeta, updateMeta } from '../src/runs/store.ts';
-import type { RunMeta } from '../src/runs/store.ts';
+import { waitRunFinal } from './helpers/wait.ts';
 
 const root = path.join(import.meta.dirname, '..');
 const cli = path.join(root, 'src', 'cli.ts');
@@ -341,15 +340,11 @@ describe('agenticos run / continue avec préparation (CLI, faux claude)', () => 
   const stdin = () => readFileSync(recorded('stdin.txt'), 'utf8');
   const transcript = (id: string) => readFileSync(path.join(runsDir, id, 'transcript.jsonl'), 'utf8');
 
-  async function waitFinal(id: string, timeoutMs = 60_000): Promise<RunMeta> {
-    const deadline = Date.now() + timeoutMs;
-    for (;;) {
-      const meta = readMetaOf(id);
-      if (meta.status !== 'EN_COURS') return meta;
-      if (Date.now() > deadline) throw new Error(`run ${id} toujours EN_COURS`);
-      await sleep(100);
-    }
-  }
+  /** Statut final relu dans meta.json (issue #32 : attente d'un fait, plafond anti-blocage seulement). */
+  const waitFinal = async (id: string) => {
+    await waitRunFinal(runsDir, id);
+    return readMetaOf(id);
+  };
 
   it('succès : préambule, consigne, ligne finale ; --add-dir du dossier préparé, isolement ; meta.prepare écrit', () => {
     const result = cliRun(['run', 'prep-ok'], { FAKE_CLAUDE_SESSION_ID: SID });
@@ -453,10 +448,10 @@ describe('agenticos run / continue avec préparation (CLI, faux claude)', () => 
   });
 
   it('délai dépassé : PANNE, script arrêté, claude non lancé', () => {
-    const started = Date.now();
-    const result = cliRun(['run', 'prep-lent']);
+    // Le script dort FIXTURE_MAX_WAIT_MS (60 s ici), bien au-delà du délai de 2 s : timedOut et la cause prouvent qu'il a
+    // été arrêté au délai, sans borne sur le temps écoulé (issue #32). Fini de lui-même, il aurait laissé partir claude.
+    const result = cliRun(['run', 'prep-lent'], { FIXTURE_MAX_WAIT_MS: '60000' });
     assert.equal(result.code, 3, result.stderr);
-    assert.ok(Date.now() - started < 25_000, 'arrêté au délai, pas à la fin du script');
     const meta = readMetaOf(result.id!);
     assert.equal(meta.status, 'PANNE');
     assert.equal(meta.cause, 'préparation : délai de 2 s dépassé');

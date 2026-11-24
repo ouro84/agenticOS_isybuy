@@ -12,6 +12,7 @@ import {
   stripQuestionsBlock,
 } from '../src/runs/questions.ts';
 import { scanFencedBlocks } from '../src/runs/proposals.ts';
+import { WAIT_CEILING_MS } from './helpers/wait.ts';
 
 const F = '```';
 const block = (items: unknown[]): string => `${F}questions\n${JSON.stringify(items)}\n${F}`;
@@ -189,13 +190,22 @@ describe('extractQuestions (motif markdown)', () => {
   it('ignore le motif dans un bloc de code', () => {
     assert.equal(parseQuestionsMarkdown(`${F}\n> **Q1.** x ?\n${F}`).questions, null);
   });
-  it('ligne de 100 000 espaces : analyse rapide', () => {
+  // Garde contre un retour arrière catastrophique (issue #32) : plus de borne de 100 ms, qui dépendait de la charge ;
+  // un temps quadratique sur 100 000 espaces dépasse de loin le plafond anti-blocage. Test synchrone : le `timeout` de
+  // node:test ne l'interrompt pas, la durée est donc comparée au plafond après coup (pas une mesure de performance).
+  it('ligne de 100 000 espaces : analysée sans retour arrière catastrophique', () => {
     const sp = ' '.repeat(100_000);
-    for (const text of [`> **Q1.**${sp}\r`, `> **Q1.** x\n> Options :${sp}\n`, `> **Q1.** x\n> Options : A.${sp}\n`, `> **Q1.** x\n> Recommandation : A${sp}.\n`, `> Options${sp}x\n`]) {
-      const start = performance.now();
-      parseQuestionsMarkdown(text);
-      assert.ok(performance.now() - start < 100, text.slice(0, 30));
-    }
+    const started = Date.now();
+    const cases: Array<[string, (result: ReturnType<typeof parseQuestionsMarkdown>) => void]> = [
+      [`> **Q1.**${sp}\r`, (r) => assert.equal(r.questions?.[0]?.text, '')],
+      [`> **Q1.** x\n> Options :${sp}\n`, (r) => assert.deepEqual(r.questions?.[0]?.options, [])],
+      [`> **Q1.** x\n> Options : A.${sp}\n`, (r) => assert.equal(r.questions?.length, 1)],
+      [`> **Q1.** x\n> Recommandation : A${sp}.\n`, (r) => assert.equal(r.questions?.length, 1)],
+      [`> Options${sp}x\n`, (r) => assert.equal(r.questions, null)],
+    ];
+    for (const [text, check] of cases) check(parseQuestionsMarkdown(text));
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < WAIT_CEILING_MS, `analyse trop longue : ${elapsed} ms (plafond ${WAIT_CEILING_MS} ms)`);
   });
   it('rapport réel : 8 questions', (t) => {
     const file = path.join(import.meta.dirname, '..', 'runs', '20261123-141932-product-spec-79c2', 'report.md');

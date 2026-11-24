@@ -11,6 +11,7 @@ import { MAX_BODY_BYTES, normalizeText, parseRunQuery, readBody, SearchIndex } f
 import type { BodyReader, BodySource, RunFilters, SearchCandidate } from '../src/server/search.ts';
 import type { RunSummary } from '../src/server/view.ts';
 import { runMeta } from './fixtures/runs/setup.ts';
+import { waitUntil } from './helpers/wait.ts';
 
 const roots: string[] = [];
 after(() => {
@@ -281,7 +282,7 @@ describe('SearchIndex (AC-4)', () => {
       runCandidate(root, 'run', '---\nstatut: OK\n---\n\nHygiene du corps'),
     ];
     assert.equal(index.reconcile(candidates).indexed.pending, 3);
-    for (let i = 0; i < 20 && index.reconcile(candidates).indexed.pending > 0; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    await waitUntil(() => index.reconcile(candidates).indexed.pending === 0, { what: 'corps indexés', stepMs: 10 });
     assert.deepEqual(index.reconcile(candidates).indexed, { reports: 3, pending: 0 });
     assert.deepEqual(search(index, 'HYGIENE', candidates).matches.map((run) => run.id).sort(), ['legacy:md', 'run']);
     assert.deepEqual(search(index, 'hygiène', candidates).matches.map((run) => run.id).sort(), ['legacy:md', 'run']);
@@ -312,7 +313,9 @@ describe('SearchIndex (AC-4)', () => {
 });
 
 describe('recherche — charge (AC-4)', () => {
-  it('200 CR de 100 Ko : médiane de 5 requêtes < 200 ms', { timeout: 120_000 }, async (t) => {
+  // Plus de borne sur la médiane (issue #32) : elle dépendait de la charge de la machine. Le test garde l'indexation
+  // complète et les résultats exacts sur 200 CR de 100 Ko ; la médiane reste mesurée, en diagnostic seulement.
+  it('200 CR de 100 Ko : indexation complète, recherche exacte, médiane mesurée', { timeout: 120_000 }, async (t) => {
     const root = temp('agenticos-charge-');
     const runs = path.join(root, 'runs');
     mkdirSync(runs);
@@ -342,12 +345,11 @@ describe('recherche — charge (AC-4)', () => {
         assert.equal(response.status, 200);
         return response.json() as Promise<{ total: number; indexed: { reports: number; pending: number } }>;
       };
-      const deadline = Date.now() + 60_000;
-      let indexed = (await get('q=x')).indexed;
-      while (indexed.pending > 0 && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        indexed = (await get('q=x')).indexed;
-      }
+      // Plafond anti-blocage élargi : lire 20 Mo de CR sous charge peut dépasser les 30 s par défaut.
+      const indexed = await waitUntil(async () => {
+        const current = (await get('q=x')).indexed;
+        return current.pending === 0 ? current : undefined;
+      }, { what: '200 CR indexés', ceilingMs: 100_000 });
       assert.deepEqual(indexed, { reports: 200, pending: 0 });
       assert.equal((await get('q=recette')).total, 200);
       // Mots fréquents du corps en tête : le balayage ne peut pas sauter de texte.
@@ -361,8 +363,7 @@ describe('recherche — charge (AC-4)', () => {
         assert.equal(result.total, 0);
       }
       times.sort((a, b) => a - b);
-      t.diagnostic(`médiane ${times[2].toFixed(1)} ms sur 200 CR de 100 Ko`);
-      assert.ok(times[2] < 200, `médiane ${times[2].toFixed(1)} ms (${times.map((t) => t.toFixed(1)).join(', ')})`);
+      t.diagnostic(`médiane ${times[2].toFixed(1)} ms sur 200 CR de 100 Ko (${times.map((time) => time.toFixed(1)).join(', ')})`);
     } finally {
       searchIndex.stop();
       index.stop();

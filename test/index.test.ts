@@ -1,27 +1,109 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { after, afterEach, before, describe, it } from 'node:test';
-import { parseReport, RunIndex } from '../src/server/index.ts';
+import { parseReport, RunIndex, TICK_MS, TRANSCRIPT_FIRST_MS, TRANSCRIPT_SPACING_MS } from '../src/server/index.ts';
+import type { IndexClock } from '../src/server/index.ts';
 import { buildInbox } from '../src/server/view.ts';
 import type { RunSummary } from '../src/server/view.ts';
 import { writeJsonAtomic } from '../src/runs/store.ts';
-import { copyRunsFixture, runMeta, waitFor } from './fixtures/runs/setup.ts';
+import { copyRunsFixture, runMeta } from './fixtures/runs/setup.ts';
 import type { RunsFixture } from './fixtures/runs/setup.ts';
+import { waitUntil } from './helpers/wait.ts';
 
 const OK_RUN = '20261014-100000-essai-a1b2';
 const M0_RUN = '20261013-161741-ancien-m0a0';
 const BOOT_RUN = '20200101-000000-avant-boot-0000';
 
+/**
+ * Fausse horloge de l'index (issue #32) : le temps n'avance que par `advance` (minuteurs et intervalles dus, dans
+ * l'ordre) ou par `fireTimeouts` (minuteurs ponctuels seuls : debounce, throttle, réarmement ; jamais le tick).
+ * Elle part de l'heure réelle : les runs créés par `runMeta` sont récents pour markOrphan.
+ */
+class FakeClock implements IndexClock {
+  time = Date.now();
+  private seq = 0;
+  private readonly timers = new Map<number, { callback: () => void; every: number | null; next: number }>();
+
+  now(): number {
+    return this.time;
+  }
+
+  setTimeout(callback: () => void, ms: number): unknown {
+    const handle = ++this.seq;
+    this.timers.set(handle, { callback, every: null, next: this.time + ms });
+    return handle;
+  }
+
+  clearTimeout(handle: unknown): void {
+    this.timers.delete(handle as number);
+  }
+
+  setInterval(callback: () => void, ms: number): unknown {
+    const handle = ++this.seq;
+    this.timers.set(handle, { callback, every: ms, next: this.time + ms });
+    return handle;
+  }
+
+  clearInterval(handle: unknown): void {
+    this.timers.delete(handle as number);
+  }
+
+  /** Minuteurs et intervalles en cours. */
+  get count(): number {
+    return this.timers.size;
+  }
+
+  advance(ms: number): void {
+    const end = this.time + ms;
+    for (;;) {
+      let due: [number, { callback: () => void; every: number | null; next: number }] | undefined;
+      for (const entry of this.timers) if (entry[1].next <= end && (!due || entry[1].next < due[1].next)) due = entry;
+      if (!due) break;
+      const [handle, timer] = due;
+      this.time = Math.max(this.time, timer.next);
+      if (timer.every === null) this.timers.delete(handle);
+      else timer.next += timer.every;
+      timer.callback();
+    }
+    this.time = end;
+  }
+
+  /** Déclenche les minuteurs ponctuels en attente (et ceux qu'ils programment), sans faire tourner les intervalles. */
+  fireTimeouts(): void {
+    for (let guard = 0; guard < 1_000; guard += 1) {
+      let due: [number, { callback: () => void; every: number | null; next: number }] | undefined;
+      for (const entry of this.timers) if (entry[1].every === null && (!due || entry[1].next < due[1].next)) due = entry;
+      if (!due) return;
+      const [handle, timer] = due;
+      this.timers.delete(handle);
+      this.time = Math.max(this.time, timer.next);
+      timer.callback();
+    }
+  }
+}
+
 let fixture: RunsFixture;
 let index: RunIndex | null = null;
+let clock: FakeClock;
 
+/** Index sur la fausse horloge par défaut ; `clock: undefined` explicite garde l'horloge réelle. */
 function startIndex(options: ConstructorParameters<typeof RunIndex>[0] = {}): RunIndex {
-  index = new RunIndex(options);
+  clock = new FakeClock();
+  index = new RunIndex({ clock, ...options });
   index.start();
   return index;
 }
+
+/**
+ * Attend qu'un fait soit vrai quand l'événement vient du watcher (réel, asynchrone) : à chaque relecture, les
+ * minuteurs ponctuels (debounce, throttle) sont déclenchés sur la fausse horloge ; le tick, lui, ne tourne pas.
+ */
+const untilWatched = (probe: () => boolean, what: string) => waitUntil(() => {
+  clock.fireTimeouts();
+  return probe();
+}, { what });
 
 const readDisk = (id: string) => JSON.parse(readFileSync(path.join(fixture.runs, id, 'meta.json'), 'utf8'));
 
@@ -131,8 +213,11 @@ describe('RunIndex — CR', () => {
   it('relit report.md quand il change', async () => {
     const idx = startIndex({ watch: false });
     assert.match(idx.report(OK_RUN)!.body, /Compte rendu/);
-    await sleep(20);
-    writeFileSync(path.join(fixture.runs, OK_RUN, 'report.md'), '---\nstatut: OK\n---\n\nNouveau corps plus long\n');
+    const file = path.join(fixture.runs, OK_RUN, 'report.md');
+    const before = statSync(file).mtime;
+    writeFileSync(file, '---\nstatut: OK\n---\n\nNouveau corps plus long\n');
+    // mtime posé explicitement : le changement ne dépend pas de la résolution de l'horloge du disque.
+    utimesSync(file, before, new Date(before.getTime() + 5_000));
     assert.equal(idx.report(OK_RUN)!.body, 'Nouveau corps plus long\n');
   });
 
@@ -144,54 +229,72 @@ describe('RunIndex — CR', () => {
 });
 
 describe('RunIndex — suivi sans redémarrage (AC-3)', () => {
-  for (const watch of [true, false]) {
-    it(`voit un run créé puis terminé en moins de 3 s (watcher ${watch ? 'actif' : 'désactivé'})`, async () => {
-      const idx = startIndex({ watch });
-      const events: string[] = [];
-      idx.on('created', (id) => events.push(`created:${id}`));
-      idx.on('updated', (id) => events.push(`updated:${id}`));
-      const id = `20261015-09000${watch ? 1 : 2}-suivi-0003`;
-      addRun(id);
-      await waitFor(() => idx.get(id)?.meta.status === 'EN_COURS', 3_000, 'run EN_COURS indexé');
-      writeJsonAtomic(path.join(fixture.runs, id, 'meta.json'), runMeta(id, { status: 'OK', endedAt: new Date().toISOString(), durationMs: 10 }));
-      await waitFor(() => idx.get(id)?.meta.status === 'OK', 3_000, 'statut final indexé');
-      assert.ok(events.includes(`created:${id}`), events.join());
-      assert.ok(events.includes(`updated:${id}`), events.join());
-    });
-  }
+  it('voit un run créé puis terminé par le watcher, sans tick', async () => {
+    const idx = startIndex({ watch: true });
+    const events: string[] = [];
+    idx.on('created', (id) => events.push(`created:${id}`));
+    idx.on('updated', (id) => events.push(`updated:${id}`));
+    const id = '20261015-090001-suivi-0003';
+    addRun(id);
+    await untilWatched(() => idx.get(id)?.meta.status === 'EN_COURS', 'run EN_COURS indexé par le watcher');
+    writeJsonAtomic(path.join(fixture.runs, id, 'meta.json'), runMeta(id, { status: 'OK', endedAt: new Date().toISOString(), durationMs: 10 }));
+    await untilWatched(() => idx.get(id)?.meta.status === 'OK', 'statut final indexé par le watcher');
+    assert.ok(events.includes(`created:${id}`), events.join());
+    assert.ok(events.includes(`updated:${id}`), events.join());
+  });
+
+  it('voit un run créé puis terminé au tick de 2 s (watcher désactivé)', () => {
+    const idx = startIndex({ watch: false });
+    const events: string[] = [];
+    idx.on('created', (id) => events.push(`created:${id}`));
+    idx.on('updated', (id) => events.push(`updated:${id}`));
+    const id = '20261015-090002-suivi-0003';
+    addRun(id);
+    clock.advance(TICK_MS - 1);
+    assert.equal(idx.get(id), undefined, 'rien avant le tick');
+    clock.advance(1);
+    assert.equal(idx.get(id)?.meta.status, 'EN_COURS');
+    writeJsonAtomic(path.join(fixture.runs, id, 'meta.json'), runMeta(id, { status: 'OK', endedAt: new Date().toISOString(), durationMs: 10 }));
+    clock.advance(TICK_MS);
+    assert.equal(idx.get(id)?.meta.status, 'OK');
+    assert.deepEqual(events, [`created:${id}`, `updated:${id}`]);
+  });
 
   it('garde la dernière valeur sur une lecture ratée, puis se met à jour', async () => {
     const idx = startIndex({ watch: true });
     const file = path.join(fixture.runs, OK_RUN, 'meta.json');
     const original = readFileSync(file, 'utf8');
     writeFileSync(file, original.slice(0, 40));
-    await waitFor(() => idx.errors().some((error) => error.id === OK_RUN), 3_000, 'erreur de lecture signalée');
+    await untilWatched(() => idx.errors().some((error) => error.id === OK_RUN), 'erreur de lecture signalée');
     assert.equal(idx.get(OK_RUN)!.meta.status, 'OK', 'l’entrée connue reste');
     writeFileSync(file, original.replace('"cause": null', '"cause": "relu"'));
-    await waitFor(() => idx.get(OK_RUN)!.meta.cause === 'relu', 3_000, 'relecture après restauration');
+    await untilWatched(() => idx.get(OK_RUN)!.meta.cause === 'relu', 'relecture après restauration');
     assert.ok(!idx.errors().some((error) => error.id === OK_RUN), 'erreur effacée au succès');
   });
 
-  it('retire un dossier disparu, mais rien quand readdir échoue', async () => {
+  it('retire un dossier disparu, mais rien quand readdir échoue', () => {
     const idx = startIndex({ watch: false });
     const removed: string[] = [];
     idx.on('removed', (id) => removed.push(id));
     rmSync(path.join(fixture.runs, M0_RUN), { recursive: true });
-    await waitFor(() => idx.get(M0_RUN) === undefined, 3_000, 'retrait du dossier');
+    clock.advance(TICK_MS);
+    assert.equal(idx.get(M0_RUN), undefined, 'retrait au tick');
     assert.deepEqual(removed, [M0_RUN]);
 
     const count = idx.list().length;
     process.env.AGENTICOS_RUNS_DIR = path.join(fixture.root, 'absent');
-    await waitFor(() => idx.errors().some((error) => error.id === 'runs'), 3_000, 'erreur de readdir');
+    clock.advance(TICK_MS);
+    assert.ok(idx.errors().some((error) => error.id === 'runs'), 'erreur de readdir');
     assert.equal(idx.list().length, count, 'aucun retrait sur readdir en échec');
   });
 
-  it('une exception dans un callback de timer va dans errors sans tuer le process', async () => {
+  it('une exception dans un callback de timer va dans errors sans tuer le process', () => {
     const idx = startIndex({ watch: false });
     // permissionDenials [null] fait lever le rendu du CR pendant markOrphan (run d'avant le boot).
     const id = '20261015-100000-piege-0004';
     addRun(id, { createdAt: '2020-01-01T00:00:00.000Z', startedAt: '2020-01-01T00:00:00.000Z', permissionDenials: [null] });
-    await waitFor(() => idx.errors().some((error) => error.id === id), 3_000, 'erreur du tick');
+    clock.advance(TICK_MS);
+    assert.ok(idx.errors().some((error) => error.id === id), JSON.stringify(idx.errors()));
     assert.equal(idx.get(id)?.meta.status, 'EN_COURS');
     assert.equal(idx.get(OK_RUN)?.meta.status, 'OK', 'l’index continue');
   });
@@ -204,7 +307,10 @@ describe('RunIndex — suivi sans redémarrage (AC-3)', () => {
     idx.stop();
     const id = '20261015-110000-apres-stop-0005';
     addRun(id);
-    await sleep(1_500);
+    // L'événement `close` du watcher part au tour de boucle suivant : il ne doit rien réarmer.
+    for (let n = 0; n < 5; n += 1) await nextTurn();
+    assert.equal(clock.count, 0, 'aucun minuteur sur l’horloge');
+    clock.advance(10 * TICK_MS);
     assert.deepEqual(idx.activity(), { watcher: false, timers: 0 });
     assert.equal(idx.get(id), undefined);
   });
@@ -213,9 +319,17 @@ describe('RunIndex — suivi sans redémarrage (AC-3)', () => {
 describe('RunIndex — epoch', () => {
   it('fixe epoch à la construction', () => {
     const before = Date.now();
-    const idx = startIndex({ watch: false });
+    const idx = startIndex({ watch: false, clock: undefined });
     assert.ok(idx.epoch >= before && idx.epoch <= Date.now());
     assert.equal(idx.startedAt, new Date(idx.epoch).toISOString());
+  });
+
+  it('lit epoch sur l’horloge injectée', () => {
+    const idx = startIndex({ watch: false });
+    const at = clock.now();
+    clock.advance(TICK_MS);
+    assert.equal(idx.epoch, at);
+    assert.equal(idx.startedAt, new Date(at).toISOString());
   });
 });
 
@@ -249,54 +363,75 @@ describe('RunIndex — marks.json (02-02)', () => {
 });
 
 describe('RunIndex — transcript des runs EN_COURS (02-03)', () => {
-  /** 20 lignes ajoutées toutes les 50 ms ; rend les instants (ms depuis le début) des signaux transcript. */
-  async function appendAndWatch(idx: RunIndex, id: string): Promise<{ during: number; signals: number[]; updated: string[] }> {
-    const signals: number[] = [];
-    const updated: string[] = [];
-    const start = Date.now();
-    idx.on('transcript', (signalled) => {
-      if (signalled === id) signals.push(Date.now() - start);
-    });
-    idx.on('updated', (changed) => updated.push(changed));
-    const file = path.join(fixture.runs, id, 'transcript.jsonl');
-    for (let n = 0; n < 20; n += 1) {
-      appendFileSync(file, JSON.stringify({ t: new Date().toISOString(), stream: 'stdout', line: `ligne ${n}` }) + '\n');
-      await sleep(50);
-    }
-    return { during: Date.now() - start, signals, updated };
-  }
+  const appendLine = (id: string, text: string) =>
+    appendFileSync(path.join(fixture.runs, id, 'transcript.jsonl'), JSON.stringify({ t: new Date().toISOString(), stream: 'stdout', line: text }) + '\n');
 
-  it('20 appends espacés de 50 ms : au moins 3 signaux pendant l’écriture, aucun updated', async () => {
+  it('20 changements espacés de 50 ms : throttle exact (50 ms puis 250 ms), aucun updated', () => {
     const id = '20261015-120000-direct-0006';
     addRun(id);
     writeFileSync(path.join(fixture.runs, id, 'transcript.jsonl'), '');
-    const idx = startIndex({ watch: true });
-    await waitFor(() => idx.get(id)?.hasTranscript === true, 3_000, 'run indexé');
-    await sleep(300);
-    const { during, signals, updated } = await appendAndWatch(idx, id);
-    await sleep(400);
-    const inside = signals.filter((at) => at <= during);
-    assert.ok(inside.length >= 3, `signaux pendant l’écriture : ${signals.join(', ')} (écriture ${during} ms)`);
-    assert.ok(signals[0] < 300, `premier signal à ${signals[0]} ms`);
-    for (let n = 1; n < signals.length; n += 1) assert.ok(signals[n] - signals[n - 1] >= 200, `signaux trop rapprochés : ${signals.join(', ')}`);
+    // Sans watcher : chaque changement est signalé à la main, comme le ferait le watcher, sur la fausse horloge.
+    const idx = startIndex({ watch: false });
+    assert.equal(idx.get(id)?.hasTranscript, true, 'run indexé');
+    const signals: number[] = [];
+    const updated: string[] = [];
+    const start = clock.now();
+    idx.on('transcript', (signalled) => {
+      if (signalled === id) signals.push(clock.now() - start);
+    });
+    idx.on('updated', (changed) => updated.push(changed));
+    const watcher = idx as unknown as { signalTranscript(id: string): void };
+    for (let n = 0; n < 20; n += 1) {
+      appendLine(id, `ligne ${n}`);
+      watcher.signalTranscript(id);
+      clock.advance(50);
+    }
+    const during = clock.now() - start;
+    clock.advance(TRANSCRIPT_SPACING_MS + 150);
+    // Premier signal après TRANSCRIPT_FIRST_MS, puis un par TRANSCRIPT_SPACING_MS tant que l'écriture continue,
+    // et un dernier pour le changement arrivé après le précédent signal.
+    const first = TRANSCRIPT_FIRST_MS;
+    assert.deepEqual(signals, [first, first + 250, first + 500, first + 750, first + 1_000], `signaux : ${signals.join(', ')}`);
+    assert.equal(TRANSCRIPT_SPACING_MS, 250);
+    assert.ok(signals.filter((at) => at <= during).length >= 3, 'au moins 3 signaux pendant l’écriture');
     assert.deepEqual(updated, [], 'une croissance du transcript n’émet jamais updated');
     assert.equal(idx.get(id)!.transcriptSize, statSync(path.join(fixture.runs, id, 'transcript.jsonl')).size, 'taille mémorisée');
   });
 
-  it('sans watcher, le tick de 2 s signale une croissance en moins de 2,5 s', async () => {
+  it('le watcher signale une croissance du transcript, sans updated', async () => {
+    const id = '20261015-120050-watch-0009';
+    addRun(id);
+    writeFileSync(path.join(fixture.runs, id, 'transcript.jsonl'), '');
+    const idx = startIndex({ watch: true });
+    assert.equal(idx.get(id)?.hasTranscript, true, 'run indexé');
+    const signals: string[] = [];
+    const updated: string[] = [];
+    idx.on('transcript', (signalled) => signals.push(signalled));
+    idx.on('updated', (changed) => updated.push(changed));
+    appendLine(id, 'a');
+    await untilWatched(() => signals.includes(id), 'signal transcript par le watcher');
+    assert.deepEqual(updated, []);
+    assert.equal(idx.get(id)!.transcriptSize, statSync(path.join(fixture.runs, id, 'transcript.jsonl')).size, 'taille mémorisée');
+  });
+
+  it('sans watcher, le tick de 2 s signale une croissance', () => {
     const id = '20261015-120100-repli-0007';
     addRun(id);
     writeFileSync(path.join(fixture.runs, id, 'transcript.jsonl'), '');
     const idx = startIndex({ watch: false });
-    // Premier tick : la taille initiale est mémorisée.
-    await waitFor(() => idx.get(id)?.transcriptSize === 0, 3_000, 'taille initiale mémorisée');
+    // Premier tick : la taille initiale est mémorisée (signal après TRANSCRIPT_FIRST_MS).
+    clock.advance(TICK_MS + TRANSCRIPT_FIRST_MS);
+    assert.equal(idx.get(id)?.transcriptSize, 0, 'taille initiale mémorisée');
     const signals: number[] = [];
     const updated: string[] = [];
     idx.on('updated', (changed) => updated.push(changed));
-    const start = Date.now();
-    idx.on('transcript', () => signals.push(Date.now() - start));
-    appendFileSync(path.join(fixture.runs, id, 'transcript.jsonl'), '{"t":"x","stream":"stdout","line":"a"}\n');
-    await waitFor(() => signals.length > 0, 2_500, 'signal transcript par le tick');
+    const start = clock.now();
+    idx.on('transcript', () => signals.push(clock.now() - start));
+    appendLine(id, 'a');
+    clock.advance(TICK_MS - TRANSCRIPT_FIRST_MS - 1);
+    assert.deepEqual(signals, [], 'rien avant le tick');
+    clock.advance(1 + TRANSCRIPT_FIRST_MS);
+    assert.deepEqual(signals, [TICK_MS], 'signal au tick suivant');
     assert.deepEqual(updated, []);
   });
 
@@ -304,19 +439,30 @@ describe('RunIndex — transcript des runs EN_COURS (02-03)', () => {
     const idx = startIndex({ watch: true });
     const signals: string[] = [];
     idx.on('transcript', (id) => signals.push(id));
-    appendFileSync(path.join(fixture.runs, OK_RUN, 'transcript.jsonl'), '{"t":"x","stream":"stdout","line":"a"}\n');
-    await sleep(2_300);
-    assert.deepEqual(signals, [], 'run OK : transcript ignoré');
+    appendLine(OK_RUN, 'a');
+    // Témoin : un run EN_COURS écrit après le run fini ; son signal prouve que le watcher a traité les deux.
+    const witness = '20261015-120150-temoin-0010';
+    addRun(witness);
+    writeFileSync(path.join(fixture.runs, witness, 'transcript.jsonl'), '');
+    await untilWatched(() => idx.get(witness) !== undefined, 'témoin indexé');
+    appendLine(witness, 'a');
+    await untilWatched(() => signals.includes(witness), 'signal du témoin');
+    clock.advance(2 * TICK_MS);
+    assert.deepEqual(signals, [witness], 'run OK : transcript ignoré, par le watcher comme par le tick');
 
     const id = '20261015-120200-arret-0008';
     addRun(id);
     writeFileSync(path.join(fixture.runs, id, 'transcript.jsonl'), '');
-    await waitFor(() => idx.get(id) !== undefined, 3_000, 'run indexé');
-    appendFileSync(path.join(fixture.runs, id, 'transcript.jsonl'), '{"t":"x","stream":"stdout","line":"a"}\n');
+    await untilWatched(() => idx.get(id) !== undefined, 'run indexé');
+    appendLine(id, 'a');
+    // Le signal est programmé (minuteur du throttle en attente) mais pas encore émis.
+    const throttles = (idx as unknown as { throttles: Map<string, { timer: unknown }> }).throttles;
+    await waitUntil(() => (throttles.get(id)?.timer ?? null) !== null, { what: 'signal transcript programmé' });
     idx.stop();
-    await sleep(400);
+    assert.equal(clock.count, 0, 'stop() retire tous les minuteurs');
+    clock.advance(10 * TICK_MS);
     assert.deepEqual(idx.activity(), { watcher: false, timers: 0 });
-    assert.deepEqual(signals, []);
+    assert.deepEqual(signals, [witness]);
   });
 });
 

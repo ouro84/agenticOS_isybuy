@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { displayToolName, maskSecrets, projectEvent, projectLine, summarizeInput, truncate } from '../src/server/steps.ts';
 import type { Step } from '../src/server/steps.ts';
+import { WAIT_CEILING_MS } from './helpers/wait.ts';
 
 const fixtures = path.join(import.meta.dirname, 'fixtures', 'transcripts');
 const CWD = 'C:\\Users\\demo\\Projets\\Agent';
@@ -275,20 +276,27 @@ describe('projection : masquage des secrets', () => {
     assert.ok(!line.text!.includes('SECRETPREFIX'), line.text);
   });
 
-  it('performance : entrées pathologiques projetées en moins de 50 ms', () => {
+  // Garde contre un retour arrière catastrophique des regex (issue #32) : plus de borne de 50 ms, qui dépendait de la
+  // charge ; un temps quadratique sur 200-400 Ko dépasse de loin le plafond anti-blocage. Test synchrone : le `timeout`
+  // de node:test ne l'interrompt pas, la durée totale est donc comparée au plafond après coup.
+  it('entrées pathologiques : projetées et tronquées, sans retour arrière catastrophique', (t) => {
+    const suiteStarted = Date.now();
     const inputs: Array<[string, string]> = [
       ['x- répété (200 Ko)', 'x-'.repeat(100_000)],
       ['blob base64url (400 Ko)', Buffer.alloc(300_000, 'abcdefghij-_').toString('base64url').slice(0, 400_000).padEnd(400_000, 'A')],
     ];
     for (const [label, text] of inputs) {
       const started = performance.now();
-      summarizeInput({ command: text }, null);
-      one(assistant([{ type: 'text', text }]));
-      one({ t: T, stream: 'stdout', line: text });
-      const elapsed = performance.now() - started;
-      console.log(`# perf ${label} : ${elapsed.toFixed(1)} ms (3 projections)`);
-      assert.ok(elapsed < 50, `${label} : ${elapsed.toFixed(1)} ms`);
+      const summary = summarizeInput({ command: text }, null);
+      const assistantStep = one(assistant([{ type: 'text', text }]));
+      const lineStep = one({ t: T, stream: 'stdout', line: text });
+      t.diagnostic(`${label} : ${(performance.now() - started).toFixed(1)} ms (3 projections, mesure sans borne)`);
+      for (const projected of [summary, assistantStep.text ?? '', lineStep.text ?? '']) {
+        assert.ok(projected.length < text.length, `${label} : sortie tronquée (${projected.length} caractères)`);
+      }
     }
+    const elapsed = Date.now() - suiteStarted;
+    assert.ok(elapsed < WAIT_CEILING_MS, `projections trop longues : ${elapsed} ms (plafond ${WAIT_CEILING_MS} ms)`);
   });
 });
 

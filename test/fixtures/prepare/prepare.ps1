@@ -26,7 +26,10 @@ switch ($Mode) {
     }
     'vide' { exit 0 }
     'lent' {
-        Start-Sleep -Seconds 30
+        # Au-dela du delai de 2 s de prep-lent : duree FIXTURE_MAX_WAIT_MS (30 s par defaut, issue #32).
+        $attente = 30000
+        if ($env:FIXTURE_MAX_WAIT_MS -match '^\d{1,9}\z') { $attente = [int]$env:FIXTURE_MAX_WAIT_MS }
+        Start-Sleep -Milliseconds $attente
         exit 0
     }
 }

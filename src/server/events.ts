@@ -10,7 +10,7 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import { isFinal } from '../runs/status.ts';
 import { runPath } from '../runs/store.ts';
-import type { IndexError, IndexedRun, RunIndex } from './index.ts';
+import type { IndexClock, IndexError, IndexedRun, RunIndex } from './index.ts';
 import { projectLine } from './steps.ts';
 import type { Step } from './steps.ts';
 import { readNewLines } from './tail.ts';
@@ -38,11 +38,11 @@ export interface EventSink {
   destroy?(): void;
 }
 
-export interface HubClock {
-  now(): number;
-  setInterval(callback: () => void, ms: number): unknown;
-  clearInterval(handle: unknown): void;
-}
+/**
+ * Horloge du hub : la part de l'horloge de l'index qu'il utilise (le hub n'a pas de `setTimeout` ; ses seuls minuteurs
+ * sont le balayage et les pings). Une même fausse horloge peut servir aux deux dans les tests (issue #32).
+ */
+export type HubClock = Pick<IndexClock, 'now' | 'setInterval' | 'clearInterval'>;
 
 const realClock: HubClock = {
   now: () => Date.now(),

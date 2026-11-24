@@ -7,7 +7,6 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import type { ClaudeAction, ClaudeSnapshot } from '../src/registry/schema.ts';
 import {
   authorizationPrompt, decodeNote, MAX_NOTE_BYTES, parseAllow, prepareAuthorization, PROPOSALS_CHANGED, readProposals, readRefusal, suiteBlock,
@@ -18,6 +17,7 @@ import { buildContinuation } from '../src/runs/continue.ts';
 import { proposalsFingerprint } from '../src/runs/proposals.ts';
 import type { Proposal } from '../src/runs/proposals.ts';
 import type { RunMeta } from '../src/runs/store.ts';
+import { waitRunFinal } from './helpers/wait.ts';
 
 const root = path.join(import.meta.dirname, '..');
 const cli = path.join(root, 'src', 'cli.ts');
@@ -476,15 +476,8 @@ describe('agenticos continue --allow (CLI)', () => {
   const stdin = () => readFileSync(recorded('stdin.txt'), 'utf8');
   const args = () => JSON.parse(readFileSync(recorded('args.json'), 'utf8')) as string[];
 
-  async function waitFinal(id: string, timeoutMs = 30_000): Promise<RunMeta> {
-    const deadline = Date.now() + timeoutMs;
-    for (;;) {
-      const meta = readMetaOf(id);
-      if (meta.status !== 'EN_COURS') return meta;
-      if (Date.now() > deadline) throw new Error(`run ${id} toujours EN_COURS`);
-      await sleep(100);
-    }
-  }
+  /** Statut final relu dans meta.json (issue #32 : attente d'un fait, plafond anti-blocage seulement). */
+  const waitFinal = (id: string): Promise<RunMeta> => waitRunFinal<RunMeta>(runsDir, id);
 
   /** Parent A_VALIDER (faux claude, scénario a-valider ou autre), session SID. */
   function newParent(scenario = 'a-valider'): RunMeta {
@@ -681,7 +674,6 @@ describe('agenticos continue --allow (CLI)', () => {
     const big = path.join(scratch, 'grosse.txt');
     writeFileSync(big, 'y'.repeat(MAX_NOTE_BYTES + 1));
     refusedRun(parent.id, ['--allow', '1', '--prompt-file', big], /précision trop longue/);
-    await sleep(0);
   });
 
   it('modèle et délai pris au registre, jamais au meta.json du parent ; vaut aussi pour une suite sans --allow', async () => {

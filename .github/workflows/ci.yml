@@ -10,7 +10,7 @@ on:
 # Une seule exécution par ref : une nouvelle poussée annule la précédente (budget ~1 000 min Windows/mois).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
