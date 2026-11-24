@@ -1040,7 +1040,7 @@ function readParams(
       continue;
     }
     if ((RESERVED_PARAMS as readonly string[]).includes(name)) {
-      fail('params.name', `« ${name} » est un nom réservé (variable {{${name}}} fournie par AgenticOS)`, nameNode);
+      fail('params.name', `« ${name} » est un nom réservé (variable {{${name}}} fournie par iZy OS)`, nameNode);
       continue;
     }
     if ((CLI_FLAG_NAMES as readonly string[]).includes(name)) {

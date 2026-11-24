@@ -327,7 +327,7 @@ describe('buildContinuation : suite d’un run en mode skill', () => {
 
   it('parent ARRETE : note d’interruption en tête, mode skill gardé', () => {
     const suite = buildContinuation({ ...parent(), status: 'ARRETE' }, 'Reprends.', action());
-    assert.match(suite.prompt!, /^Note d’AgenticOS : .+\n\nReprends\.$/s);
+    assert.match(suite.prompt!, /^Note d’iZy OS : .+\n\nReprends\.$/s);
     assert.equal(suite.skill, 'product-spec');
   });
 });

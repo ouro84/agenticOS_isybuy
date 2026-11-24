@@ -1,3 +1,4 @@
+import { providerLabel } from '../provider.ts';
 import { motion } from 'motion/react';
 import type { RunFilters } from '../api.ts';
 import { QUEUED_LABEL, formatClock } from '../format.ts';
@@ -42,7 +43,7 @@ export function RunSwitch({ currentId }: { currentId: string }) {
                 className="run-switch__tab"
                 current={current}
                 data-queued={run.queued ? 'true' : undefined}
-                title={`${run.label} · ${run.provider} · ${run.actionId}`}
+                title={`${run.label} · ${providerLabel(run.provider)} · ${run.actionId}`}
               >
                 <StatusGlyph status="EN_COURS" queued={run.queued} className="run-switch__glyph" />
                 <span className="run-switch__label">{run.label}</span>

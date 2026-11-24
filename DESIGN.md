@@ -1,5 +1,5 @@
 ---
-name: AgenticOS
+name: iZy OS
 description: Le QG d'iZy, un HUD de jeu vidéo d'où Arnaud lance, suit et relit ses agents Claude.
 colors:
   # Valeurs normatives en OKLCH, relevées dans docs/design/concours-ihm/synthese/v2.html.
@@ -312,7 +312,7 @@ components:
     padding: "9px 12px"
 ---
 
-# Design System: AgenticOS
+# Design System: iZy OS
 
 Écrit le 20 novembre 2026 d'après la maquette validée par Arnaud ce jour-là : `docs/design/concours-ihm/synthese/v2.html` (fichier autonome, quatre écrans `#accueil`, `#run`, `#actions`, `#historique`, deux thèmes, 700 à 1920 px). C'est une **refonte** : le monde « La loge » (17 novembre 2026) est remplacé, pas complété. Toute valeur ci-dessous a été relevée dans la maquette ; ce qu'elle ne montre pas et qu'il a fallu trancher est signalé par « (décision de portage) ». La maquette est un fichier HTML ; le système se porte dans `web/src/` (React, Vite, Motion, cmdk, Radix), jetons dans `web/src/tokens.css`.
 
@@ -320,7 +320,7 @@ components:
 
 **Creative North Star : « Le QG d'iZy »**
 
-AgenticOS est le quartier général d'un petit robot, iZy, qui suit les agents d'Arnaud au travail. L'interface est un HUD de jeu vidéo assumé : panneaux à coins coupés, cases d'objet, jauges segmentées, voyants qui s'allument quand ils ont quelque chose à dire, effets joués une fois quand un événement arrive. Le jeu prête sa langue visuelle ; la structure des pages vient du cockpit (artiste A du concours) : un annonciateur de cinq voyants, des graphes du temps (frise « Aujourd'hui », enregistreur du run, carte des passages, relevé de l'historique).
+iZy OS est le quartier général d'un petit robot, iZy, qui suit les agents d'Arnaud au travail. L'interface est un HUD de jeu vidéo assumé : panneaux à coins coupés, cases d'objet, jauges segmentées, voyants qui s'allument quand ils ont quelque chose à dire, effets joués une fois quand un événement arrive. Le jeu prête sa langue visuelle ; la structure des pages vient du cockpit (artiste A du concours) : un annonciateur de cinq voyants, des graphes du temps (frise « Aujourd'hui », enregistreur du run, carte des passages, relevé de l'historique).
 
 La décision d'Arnaud (`docs/design/concours-ihm/synthese/brief-synthese.md`) : le monde de l'artiste C « Jeu vidéo » (mascotte, interactions, design global) posé sur l'agencement des pages de l'artiste A « Cockpit », plus trois emprunts de A : le seuil d'urgence de 3 jours sur « À relire », le pré-vol du lancement, le relevé de l'historique. L'artiste B « Immersif » n'est pas retenu.
 
@@ -444,7 +444,7 @@ Les teintes bougent de quelques degrés par rapport à « La loge » (A_VALIDER 
 
 ### Cadre commun
 
-- **Barre haute** : collante, 64 px, fond `bg` à 88 % avec flou de 8 px, filet bas `border`. De gauche à droite : marque (logo 30 px, « AgenticOS » Oxanium 800 19 px, « OS » en `accent-strong`), onglets (Accueil, Run en direct, Actions, Historique, chacun avec pictogramme), sur les autres écrans que l'accueil trois compteurs biseautés (en cours, à relire, pannes 24 h), puis iZy en miniature, le bouton « Commandes Ctrl K », le bouton du son, le bouton du thème.
+- **Barre haute** : collante, 64 px, fond `bg` à 88 % avec flou de 8 px, filet bas `border`. De gauche à droite : marque (logo 30 px, « iZy OS » Oxanium 800 19 px, « OS » en `accent-strong`), onglets (Accueil, Run en direct, Actions, Historique, chacun avec pictogramme), sur les autres écrans que l'accueil trois compteurs biseautés (en cours, à relire, pannes 24 h), puis iZy en miniature, le bouton « Commandes Ctrl K », le bouton du son, le bouton du thème.
 - **Contenu** : `main` centré, 1840 px au plus, marges latérales `clamp(16px, 2.4vw, 40px)`, 24 px en haut, 40 px en bas. Écart entre panneaux : 20 px partout.
 - **Panneau** : padding 20 px × 22 px ; l'en-tête de zone (`zh`) aligne le titre à gauche et le compteur avec son unité à droite, 16 px au-dessus du contenu.
 - **Points de rupture relevés** : 1680 (toast logé dans la barre haute sur l'accueil), 1560 (libellés des compteurs de la barre masqués), 1500, 1440 (« en direct » masqué dans l'onglet), 1400, 1180, 1120 (compteurs de la barre masqués), 900 (une colonne, relevé par semaine), 820 (forme compacte). Plancher : 700 px sans défilement horizontal.

@@ -1,3 +1,4 @@
+import { providerLabel } from '../provider.ts';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Command } from 'cmdk';
 import { motion } from 'motion/react';
@@ -44,7 +45,7 @@ function matchActions(actions: ActionSummary[], query: string): ActionSummary[] 
   const terms = normalizeText(query).split(/\s+/).filter(Boolean);
   if (terms.length === 0) return actions;
   return actions.filter((action) => {
-    const haystack = normalizeText(`${action.label} ${action.id} ${action.provider}`);
+    const haystack = normalizeText(`${action.label} ${action.id} ${action.provider} ${providerLabel(action.provider)}`);
     return terms.every((term) => haystack.includes(term));
   });
 }
@@ -282,7 +283,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false }: Bo
                   <span className="palette__main">
                     <span className="palette__label">{action.label}</span>
                     <span className="palette__meta">
-                      {action.provider} · <span className="mono">{action.id}</span>
+                      {providerLabel(action.provider)} · <span className="mono">{action.id}</span>
                     </span>
                   </span>
                   <span className="palette__tag" data-kind={sending ? 'sending' : instant ? 'instant' : 'form'}>

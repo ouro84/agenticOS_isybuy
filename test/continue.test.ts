@@ -144,7 +144,7 @@ describe('buildContinuation', () => {
   it('parent ARRETE ou TIMEOUT → note d’interruption en tête', () => {
     for (const status of ['ARRETE', 'TIMEOUT'] as const) {
       const suite = buildContinuation(parentMeta({ status }), 'Reprends.', claudeAction());
-      assert.match(suite.prompt!, /^Note d’AgenticOS : .+\n\nReprends\.$/s);
+      assert.match(suite.prompt!, /^Note d’iZy OS : .+\n\nReprends\.$/s);
     }
     assert.equal(buildContinuation(parentMeta({ status: 'ECHEC' }), 'Reprends.', claudeAction()).prompt, 'Reprends.');
   });
@@ -358,7 +358,7 @@ describe('agenticos continue (CLI)', () => {
       const id = fabricate(parent, { status }, status.toLowerCase());
       const result = cliRun(['continue', id, '--registry', registry], {}, 'Reprends.');
       assert.equal(result.code, 0, result.stderr);
-      assert.match(readFileSync(path.join(cliScratch, 'stdin.txt'), 'utf8'), /\n\nNote d’AgenticOS : .+\n\nReprends\.$/s);
+      assert.match(readFileSync(path.join(cliScratch, 'stdin.txt'), 'utf8'), /\n\nNote d’iZy OS : .+\n\nReprends\.$/s);
     }
     const now = new Date().toISOString();
     const orphan = fabricate(parent, { status: 'EN_COURS', pid: 999_999, startedAt: now, createdAt: now, endedAt: null, cause: null }, 'orphelin');

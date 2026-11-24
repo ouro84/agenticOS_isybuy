@@ -144,7 +144,7 @@ describe('worker : propositions d’un verdict A_VALIDER', () => {
     assert.ok(report.includes(`${size} octets à l'origine`), 'taille d’origine dans la note');
     assert.ok(!report.includes('```propositions'), 'le bloc tronqué n’est plus dans le CR');
     assert.ok(Buffer.byteLength(report, 'utf8') < MAX_REPORT_BODY_BYTES + 4_000);
-    assert.match(report, /> Compte rendu tronqué par AgenticOS/);
+    assert.match(report, /> Compte rendu tronqué par iZy OS/);
   });
 });
 
@@ -191,7 +191,7 @@ describe('capReportBody', () => {
     assert.equal(capReportBody('abc', 3), 'abc');
     const body = 'é'.repeat(10); // 20 octets
     const cap5 = capReportBody(body, 5); // coupe au milieu du 3e caractère : reculer à 4 octets
-    assert.ok(cap5.startsWith('éé\n\n> Compte rendu tronqué par AgenticOS : 20 octets à l\'origine, 4 conservés.'), cap5);
+    assert.ok(cap5.startsWith('éé\n\n> Compte rendu tronqué par iZy OS : 20 octets à l\'origine, 4 conservés.'), cap5);
     assert.ok(!cap5.includes('�'));
     assert.ok(capReportBody(body, 6).startsWith('ééé\n\n'));
     assert.ok(capReportBody('a'.repeat(9), 4).startsWith('aaaa\n\n> '));

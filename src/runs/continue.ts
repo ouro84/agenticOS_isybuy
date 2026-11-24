@@ -149,8 +149,8 @@ export function checkContinuable(
 
 /** Note placée en tête de la consigne d'une suite dont le parent a été interrompu. */
 export function interruptionNote(status: string): string | null {
-  if (status === 'ARRETE') return 'Note d’AgenticOS : le run précédent a été arrêté à la demande avant sa fin ; son travail a pu être fait en partie.';
-  if (status === 'TIMEOUT') return 'Note d’AgenticOS : le run précédent a dépassé son délai et a été arrêté ; son travail a pu être fait en partie.';
+  if (status === 'ARRETE') return 'Note d’iZy OS : le run précédent a été arrêté à la demande avant sa fin ; son travail a pu être fait en partie.';
+  if (status === 'TIMEOUT') return 'Note d’iZy OS : le run précédent a dépassé son délai et a été arrêté ; son travail a pu être fait en partie.';
   return null;
 }
 

@@ -1,4 +1,4 @@
-<!-- Préambule injecté par AgenticOS en tête de chaque consigne d'agent (ADR-0005). Seule définition du format attendu. -->
+<!-- Préambule injecté par iZy OS en tête de chaque consigne d'agent (ADR-0005). Seule définition du format attendu. -->
 Ta sortie commence par une ligne de statut, seule sur la première ligne, sans mise en forme :
 
 STATUT: OK

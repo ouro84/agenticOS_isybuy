@@ -29,6 +29,7 @@ import { HistoryReleve, useWeeklyReleve } from './HistoryReleve.tsx';
 import { HistoryRow } from './HistoryRow.tsx';
 import { HistoryToolbar } from './HistoryToolbar.tsx';
 import { Link } from './Link.tsx';
+import { providerLabel } from '../provider.ts';
 import '../history.css';
 
 export const SEARCH_DEBOUNCE_MS = 250;
@@ -189,7 +190,7 @@ export function HistoryView() {
   const shownIds = useMemo(() => new Set(shown.map((run) => run.id)), [shown]);
   const counts = useMemo(() => statusCounts(all, applied, matchOptions), [all, applied, foundIds]);
   const present = useMemo(() => new Set(all.map((run) => run.status)), [all]);
-  const providers = useMemo(() => [...new Set(all.map((run) => run.provider))].sort((a, b) => a.localeCompare(b, 'fr')), [all]);
+  const providers = useMemo(() => [...new Set(all.map((run) => run.provider))].sort((a, b) => providerLabel(a).localeCompare(providerLabel(b), 'fr')), [all]);
 
   // Runs arrivés sous les yeux : jouent « frais » une fois (pas au premier chargement).
   const seen = useRef<Set<string> | null>(null);

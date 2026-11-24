@@ -1,3 +1,4 @@
+import { providerLabel } from '../provider.ts';
 import type { ReactNode } from 'react';
 import type { RunDetail } from '../api.ts';
 import { formatClock, formatDate } from '../format.ts';
@@ -91,7 +92,7 @@ export function LiveBar({ run, digest, now, stop }: LiveProps & { stop: StopCont
           {run.label}
         </h1>
         <p className="run-bar__meta">
-          {run.provider} ·{' '}
+          {providerLabel(run.provider)} ·{' '}
           {queued ? (
             <>en file depuis {formatDate(run.createdAt)}</>
           ) : (

@@ -30,7 +30,7 @@ Commandes :
   actions     Liste les actions du registre et ses erreurs
               --json               sortie JSON brute
               --registry <fichier> autre registre que celui de la configuration
-                                   (actions.yaml d'AgenticOS par défaut)
+                                   (actions.yaml d'iZy OS par défaut)
   run <action> [--<paramètre> <valeur>]...
               Lance l'action et attend sa fin ; au-delà de 3 runs simultanés,
               le run attend sa place en file. Codes : 0 OK, 1 échec technique

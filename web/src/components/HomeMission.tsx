@@ -5,6 +5,7 @@
 // « Lancer une action ». Dessous, la frise « Aujourd'hui ».
 //
 // iZy : l'état vient de `useIzyView()` (publié par la miniature, masquée ici) ; l'accueil ne recalcule rien.
+import { providerLabel } from '../provider.ts';
 import type { InboxItem, RunSummary, Step } from '../api.ts';
 import type { LiveState } from '../liveSteps.ts';
 import { statusLabel } from '../format.ts';
@@ -125,7 +126,7 @@ function LiveRun({ run, live }: { run: RunSummary; live: LiveState }) {
         <Link to={runPath(run.id)}>{run.label}</Link>
       </h3>
       <p className="live-run__meta">
-        {run.provider} · lancé à <span className="num">{hm(started)}</span>
+        {providerLabel(run.provider)} · lancé à <span className="num">{hm(started)}</span>
         {detail?.replayOfRef ? (
           <>
             {' '}

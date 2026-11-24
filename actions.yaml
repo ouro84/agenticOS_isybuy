@@ -11,9 +11,10 @@ include:
 
 # Actions de plomberie de l'OS (#34, D12) : sonde quotidienne des connecteurs claude.ai (lecture seule, Haiku).
 # Le serveur lit son dernier CR (src/server/connectors.ts) et montre chaque connecteur KO dans le bandeau.
-# Noms d'outils : Notion et Jira prouvés par des transcripts ; Outlook vu dans les system/init seulement,
-# à prouver par un run réel (permission_denials). Jira : getAccessibleAtlassianResources, qui ne demande aucun
-# identifiant de site (rien en dur, ADR-0026). Tâche planifiée : scripts/Install-RoutineTask.ps1 -TaskName sante-connecteurs.
+# Outils prouvés par un run réel le 24 novembre 2026. Aucun ne ramène de contenu : Notion notion-get-self (compte
+# connecté seul ; la recherche, sémantique, ramenait une page même sur un terme improbable), Jira
+# getAccessibleAtlassianResources (métadonnées du site, aucun identifiant en dur, ADR-0026), Outlook sur un terme
+# improbable. Tâche planifiée : scripts/Install-RoutineTask.ps1 -TaskName sante-connecteurs.
 actions:
   - id: sante-connecteurs
     label: Santé des connecteurs claude.ai
@@ -21,7 +22,7 @@ actions:
     model: haiku
     mcp: claudeai
     allowedTools:
-      - mcp__claude_ai_Notion__notion-search
+      - mcp__claude_ai_Notion__notion-get-self
       - mcp__claude_ai_Atlassian_MCP__getAccessibleAtlassianResources
       - mcp__claude_ai_Microsoft_365__outlook_email_search
     timeout: 5m
