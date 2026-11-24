@@ -123,9 +123,13 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
         short="Valider"
         icon={glyph(questionsOnly ? 'A_REPONDRE' : 'A_VALIDER')}
         value={inbox === null ? '—' : toValidate.length}
-        sub={toValidate.length > 0 ? toValidate[0].label : 'aucune proposition'}
+        sub={toValidate.length > 0 ? toValidate[0].label : 'rien à décider'}
         lit={toValidate.length > 0}
-        aria={toValidate.length > 0 ? `${toValidate.length} CR avec propositions à valider ou questions à répondre` : 'aucune proposition à valider'}
+        aria={
+          toValidate.length > 0
+            ? `${toValidate.length} CR avec propositions à valider ou questions à répondre`
+            : 'aucune proposition à valider ni question à répondre'
+        }
         to={toValidate.length > 0 ? runPath(toValidate[0].id) : `#${HOME_ANCHORS.inbox}`}
       />
       <Annunciator

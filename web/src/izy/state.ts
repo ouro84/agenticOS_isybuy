@@ -86,7 +86,9 @@ export function deriveIzy(input: IzyInput): IzyView {
     const failure = recentFailure(input.inbox.items, input.now, input.panneHeures);
     // TIMEOUT prend la croix d'ECHEC (plan M4) ; INCONNU, que la boîte range aussi dans les échecs, garde son cercle.
     if (failure) return view('panne', failure.status === 'TIMEOUT' ? 'ECHEC' : failure.status);
-    if (input.inbox.items.some((item) => item.group === 'a-valider' || item.group === 'a-repondre')) return view('a_valider', 'A_VALIDER');
+    // Questions avant propositions (ordre de la boîte) : la marque reprend la bulle d'A_REPONDRE, sinon le losange.
+    if (input.inbox.items.some((item) => item.group === 'a-repondre')) return view('a_valider', 'A_REPONDRE');
+    if (input.inbox.items.some((item) => item.group === 'a-valider')) return view('a_valider', 'A_VALIDER');
   }
   if (activity.active > 0) return view('concentre');
   if (input.inbox && input.inbox.total === 0) return view('content');

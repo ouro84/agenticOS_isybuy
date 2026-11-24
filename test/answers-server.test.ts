@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 // Réponses aux questions côté serveur (#29) : PUT /api/runs/:id/answers (brouillon), POST /api/runs/:id/answer (envoi),
 // questions.draft / answerable / inherited dans le détail. Serveur réel sur un port libre ; le lanceur est simulé
 // (jamais de CLI ni de claude) ; les runs sont des meta.json écrits à la main.
@@ -14,6 +15,7 @@ import type { Question } from '../src/runs/questions.ts';
 import type { LaunchRequest, Launcher } from '../src/server/launcher.ts';
 import { startServer } from '../src/server/serve.ts';
 import type { ServerHandle } from '../src/server/serve.ts';
+import { initialState } from '../web/src/questions.ts';
 import { runMeta } from './fixtures/runs/setup.ts';
 
 const SID = '0f8e2c1a-3333-4222-8333-44445555cccc';
@@ -160,6 +162,25 @@ describe('PUT /api/runs/:id/answers', () => {
     assert.equal(shown.questions.draft.sentAt, null);
     assert.deepEqual(shown.questions.answerable, { ok: true });
     assert.deepEqual(shown.questions.inherited, {});
+  });
+
+  it('une seule réponse saisie : reponses.json n’en garde qu’une, les autres restent non touchées au rechargement', async () => {
+    const three = [q(1), q(2, { type: 'libre', options: [], recommended: [] }), q(3)];
+    const id = await writeRun({}, three);
+    const fingerprint = questionsFingerprint(three);
+    const reply = await put(id, { expect: fingerprint, answers: { q3: { state: 'answered', choice: ['B'] } }, note: '' });
+    assert.equal(reply.status, 200, reply.body);
+    // L'aperçu porte toujours la carte complète.
+    for (const question of three) assert.ok(reply.json.prompt.includes(`Question ${question.id}`), `prompt sans ${question.id}`);
+    const file = JSON.parse(readFileSync(answersFile(id), 'utf8'));
+    assert.deepEqual(Object.keys(file.answers), ['q3']);
+    const shown = (await detail(id)).questions;
+    const state = initialState(shown, shown.draft, shown.inherited);
+    assert.equal(state.entries.q1.touched, false);
+    assert.deepEqual(state.entries.q1.choice, ['A']);
+    assert.equal(state.entries.q2.touched, false);
+    assert.equal(state.entries.q3.touched, true);
+    assert.deepEqual(state.entries.q3.choice, ['B']);
   });
 
   it('empreinte périmée : 409 questions-changed, rien écrit', async () => {

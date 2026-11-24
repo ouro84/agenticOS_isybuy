@@ -101,7 +101,8 @@ export function reduce(state: QuestionsState, action: QuestionsAction): Question
       if (spec === undefined || spec.type === 'libre') return state;
       return withEntry(state, action.id, (entry) => {
         const base = action.text === '' ? omit(entry, 'other') : { ...entry, other: action.text };
-        const cleared = spec.type === 'unique' && action.text !== '' ? omit(base, 'choice') : base;
+        // Un « Autre » fait d'espaces ne vaut pas réponse (`payloadOf` l'écarte) : il ne retire pas le choix coché.
+        const cleared = spec.type === 'unique' && action.text.trim() !== '' ? omit(base, 'choice') : base;
         return { ...cleared, state: 'answered', touched: true };
       });
     }
@@ -110,8 +111,12 @@ export function reduce(state: QuestionsState, action: QuestionsAction): Question
       if (spec === undefined || spec.type !== 'libre') return state;
       return withEntry(state, action.id, (entry) => ({ ...entry, state: 'answered', text: action.text, touched: true }));
     }
+    // Écrire un commentaire touche la question : ce qui est affiché (la recommandation présélectionnée comprise) part
+    // tel quel, et le brouillon (`toDraftPayload`, entrées touchées seulement) garde le commentaire.
     case 'comment':
-      return withEntry(state, action.id, (entry) => (action.text === '' ? omit(entry, 'comment') : { ...entry, comment: action.text }));
+      return withEntry(state, action.id, (entry) =>
+        action.text === '' ? omit(entry, 'comment') : { ...entry, comment: action.text, touched: true },
+      );
     case 'state': {
       const spec = Object.hasOwn(state.info, action.id) ? state.info[action.id] : undefined;
       if (spec === undefined) return state;
@@ -188,6 +193,18 @@ function payloadOf(entry: Entry, spec: QuestionInfo): Answer {
 export function toPayload(state: QuestionsState): { answers: Record<string, Answer>; note: string } {
   const answers: Record<string, Answer> = {};
   for (const id of state.order) answers[id] = payloadOf(state.entries[id], state.info[id]);
+  return { answers, note: state.note };
+}
+
+/**
+ * Charge utile du brouillon (PUT) : seulement les questions qu'Arnaud a touchées, mises en forme comme `toPayload`.
+ * Une question absente reste « non touchée » au rechargement : `initialState` lui remet sa recommandation.
+ */
+export function toDraftPayload(state: QuestionsState): { answers: Record<string, Answer>; note: string } {
+  const answers: Record<string, Answer> = {};
+  for (const id of state.order) {
+    if (state.entries[id].touched) answers[id] = payloadOf(state.entries[id], state.info[id]);
+  }
   return { answers, note: state.note };
 }
 

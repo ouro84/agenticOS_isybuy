@@ -67,9 +67,15 @@ describe('mine d’iZy', () => {
     assert.equal(failed.expression, 'panne');
   });
 
-  it('un item du groupe a-repondre rend l’état a_valider', () => {
+  it('un item du groupe a-repondre rend l’état a_valider, marque bulle d’A_REPONDRE', () => {
     const view = deriveIzy(input({ inbox: { total: 1, items: [item('q1', 'A_REPONDRE', 'a-repondre', T0 - H)] } }));
     assert.equal(view.expression, 'a_valider');
+    assert.equal(view.mark, 'A_REPONDRE');
+  });
+
+  it('questions et propositions ensemble : la marque des questions l’emporte', () => {
+    const items = [item('v1', 'A_VALIDER', 'a-valider', T0 - 2 * H), item('q1', 'A_REPONDRE', 'a-repondre', T0 - H)];
+    assert.equal(deriveIzy(input({ inbox: { total: 2, items } })).mark, 'A_REPONDRE');
   });
 
   it('a_valider avec sa marque losange', () => {

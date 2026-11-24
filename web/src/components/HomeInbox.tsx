@@ -1,6 +1,7 @@
 // « À relire », avec seuil d'urgence (DESIGN.md) : compteur « n CR non lus » ; une rangée de cases inclinées, une par
-// CR ; la ligne d'état du seuil (`oubli_jours` de persona.yaml, 3 jours par défaut) ; la case « Propositions à
-// valider » ; puis les groupes de la boîte (À valider, En échec, Partiels, OK), les plus anciens d'abord, 4 lignes pour
+// CR ; la ligne d'état du seuil (`oubli_jours` de persona.yaml, 3 jours par défaut) ; une case par décision qui attend
+// (« CR à répondre », « Propositions à valider »), chacune seulement si elle compte au moins un CR ; puis les groupes de
+// la boîte (À répondre, À valider, En échec, Partiels, OK), les plus anciens d'abord, 4 lignes pour
 // les échecs et 2 pour les autres, puis « n de plus ». Une ligne en retard porte un filet TIMEOUT et « J+n ». Le bouton
 // « Lu » apparaît au survol et au focus (toujours visible sur écran tactile). Pied : tri et « Tout marquer lu ».
 // Zone vide : l'inbox zero (InboxZero.tsx).
@@ -89,6 +90,26 @@ function InboxRow({ item, now, oubliJours, ignite, onRead, busy }: RowProps) {
   );
 }
 
+/** Case d'une décision qui attend Arnaud (questions, propositions) : lien vers son groupe ; absente quand il n'y a rien. */
+function DecisionLine({ group, label, count }: { group: 'a-repondre' | 'a-valider'; label: string; count: number }) {
+  const anchor = groupAnchor(group);
+  return (
+    <a
+      className="props"
+      data-group={group}
+      href={`#${anchor}`}
+      onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (goToAnchor(anchor)) event.preventDefault();
+      }}
+    >
+      <StatusGlyph status={group === 'a-repondre' ? 'A_REPONDRE' : 'A_VALIDER'} />
+      <span>{label}</span>
+      <b className="num">{count}</b>
+    </a>
+  );
+}
+
 interface HomeInboxProps {
   /** CR de la boîte ; null tant qu'elle n'a pas répondu. */
   items: InboxItem[] | null;
@@ -111,6 +132,7 @@ export function HomeInbox({ items, overdue, oubliJours, visit, arrivals, zeroPla
   const list = items ?? [];
   const unread = list.filter((item) => item.readAt === null);
   const toValidate = list.filter((item) => item.group === 'a-valider');
+  const toAnswer = list.filter((item) => item.group === 'a-repondre');
   const urgent = overdue.length > 0;
 
   const mark = async (targets: InboxItem[]): Promise<void> => {
@@ -163,26 +185,8 @@ export function HomeInbox({ items, overdue, oubliJours, visit, arrivals, zeroPla
               </>
             )}
           </p>
-          {toValidate.length > 0 ? (
-            <a
-              className="props"
-              href={`#${groupAnchor('a-valider')}`}
-              onClick={(event) => {
-                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                if (goToAnchor(groupAnchor('a-valider'))) event.preventDefault();
-              }}
-            >
-              <StatusGlyph status="A_VALIDER" />
-              <span>Propositions à valider</span>
-              <b className="num">{toValidate.length}</b>
-            </a>
-          ) : (
-            <div className="props">
-              <StatusGlyph status="A_VALIDER" />
-              <span>Propositions à valider</span>
-              <b className="num">0</b>
-            </div>
-          )}
+          {toAnswer.length > 0 ? <DecisionLine group="a-repondre" label="CR à répondre" count={toAnswer.length} /> : null}
+          {toValidate.length > 0 ? <DecisionLine group="a-valider" label="Propositions à valider" count={toValidate.length} /> : null}
 
           {groups.map(({ group, items: rows }) => {
             const expanded = open[group] === true;

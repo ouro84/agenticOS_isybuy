@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Answer, AnswersFile, Question, QuestionsView } from '../web/src/api.ts';
 import { validateAnswers } from '../src/runs/answers.ts';
-import { initialState, keyAction, openCount, reduce, toPayload } from '../web/src/questions.ts';
+import { initialState, keyAction, openCount, reduce, toDraftPayload, toPayload } from '../web/src/questions.ts';
 import type { QuestionsState } from '../web/src/questions.ts';
 
 function q(n: number, over: Partial<Question> = {}): Question {
@@ -104,6 +104,17 @@ describe('reduce', () => {
     assert.equal(s.entries.q1.other, 'autre chose');
     assert.equal(s.entries.q1.choice, undefined);
     assert.equal(s.entries.q1.state, 'answered');
+  });
+  it('un « Autre » fait d’espaces ne retire pas le choix coché', () => {
+    let s = reduce(start(), { type: 'choose', id: 'q1', option: 'B' });
+    s = reduce(s, { type: 'other', id: 'q1', text: '   ' });
+    assert.deepEqual(s.entries.q1.choice, ['B']);
+    assert.deepEqual(toPayload(s).answers.q1, { state: 'answered', choice: ['B'] });
+  });
+  it('un commentaire touche la question : la recommandation affichée part avec lui', () => {
+    const s = reduce(start(), { type: 'comment', id: 'q1', text: 'vu' });
+    assert.equal(s.entries.q1.touched, true);
+    assert.deepEqual(toPayload(s).answers.q1, { state: 'answered', choice: ['A'], comment: 'vu' });
   });
   it('text et comment s’enregistrent', () => {
     let s = reduce(start(), { type: 'text', id: 'q3', text: 'libre' });
@@ -205,6 +216,24 @@ describe('toPayload et openCount', () => {
       answers: { q1: { state: 'reco', comment: 'ok' }, q2: { state: 'plus-tard' }, q3: { state: 'plus-tard' } },
       note: 'bonne suite',
     });
+  });
+  it('toDraftPayload : seules les questions touchées, mises en forme comme toPayload', () => {
+    assert.deepEqual(toDraftPayload(start()), { answers: {}, note: '' });
+    let s = reduce(start(), { type: 'choose', id: 'q2', option: 'B' });
+    s = reduce(s, { type: 'note', text: 'n' });
+    const draft = toDraftPayload(s);
+    assert.deepEqual(draft, { answers: { q2: { state: 'answered', choice: ['B'] } }, note: 'n' });
+    assert.equal(Object.hasOwn(draft.answers, 'q1'), false);
+    assert.equal(Object.hasOwn(draft.answers, 'q3'), false);
+    assert.equal(validateAnswers(VIEW.items as never, draft.answers).ok, true);
+  });
+  it('brouillon relu : les questions absentes restent non touchées, recommandation affichée', () => {
+    const s = reduce(start(), { type: 'choose', id: 'q2', option: 'B' });
+    const reloaded = initialState(VIEW, draftOf(toDraftPayload(s).answers), {});
+    assert.deepEqual(pick(reloaded.entries.q1), { state: 'answered', choice: ['A'], touched: false });
+    assert.deepEqual(pick(reloaded.entries.q2), { state: 'answered', choice: ['B'], touched: true });
+    assert.equal(reloaded.entries.q3.touched, false);
+    assert.equal(openCount(reloaded), openCount(s));
   });
   it('le serveur accepte toute charge utile produite', () => {
     let s = reduce(start(), { type: 'choose', id: 'q1', option: 'C' });

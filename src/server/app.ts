@@ -21,7 +21,7 @@ import type { ClaudeLookup } from '../runners/claude.ts';
 import type { Registry } from '../registry/schema.ts';
 import type { LiveSnapshot } from '../registry/live.ts';
 import { answersPrompt, MAX_ANSWERS_NOTE_BYTES, validateAnswers } from '../runs/answers.ts';
-import type { AnswersFile } from '../runs/answers.ts';
+import type { Answer, AnswersFile } from '../runs/answers.ts';
 import { checkContinuable, claudeConfigDir, MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
 import { exportMarks, parseMarkFilter } from '../runs/export.ts';
 import { resolveParams } from '../runs/params.ts';
@@ -921,8 +921,13 @@ export function createApp(options: AppOptions): Hono {
       } catch {
         return c.json({ error: 'consigne impossible à composer : aucun délimiteur libre pour citer les textes' }, 503);
       }
+      // Le brouillon ne garde que les questions présentes dans la saisie : `validateAnswers` complète les absentes en
+      // `plus-tard`, ce qui les ferait passer pour répondues au rechargement. L'aperçu, lui, porte la carte complète.
+      const submitted = parsed.answers as Record<string, unknown>;
+      const touched: Record<string, Answer> = Object.create(null);
+      for (const key of Object.keys(valid.answers)) if (Object.hasOwn(submitted, key)) touched[key] = valid.answers[key];
       try {
-        const draft = saveDraft(entry.folder, questions.fingerprint, valid.answers, parsed.note);
+        const draft = saveDraft(entry.folder, questions.fingerprint, touched, parsed.note);
         return c.json({ draft, prompt });
       } catch (error) {
         return c.json({ error: `brouillon non écrit : ${entry.folder} (${systemCode(error)})` }, 503);
