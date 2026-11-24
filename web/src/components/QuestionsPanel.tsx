@@ -9,8 +9,10 @@ import type { KeyboardEvent, ReactNode, RefObject } from 'react';
 import { ApiError, cancelRefusal, openQuestionSource, refuseRun, saveAnswersDraft, sendAnswers } from '../api.ts';
 import type { Answer, PreviousSend, Question, QuestionsView, RunDetail } from '../api.ts';
 import { formatClock, formatDate, statusLabel } from '../format.ts';
-import { earlierSends, initialState, keyAction, openCount, reduce, toDraftPayload, toPayload } from '../questions.ts';
-import type { Entry, QuestionsAction, QuestionsState } from '../questions.ts';
+import {
+  adoptPanel, EMPTY_PANEL, earlierSends, initialState, keyAction, openCount, reduce, syncPanel, toDraftPayload, toPayload,
+} from '../questions.ts';
+import type { Entry, PanelSync, QuestionsAction, QuestionsState } from '../questions.ts';
 import { navigate, requestTitleFocus, runPath } from '../routes.ts';
 import { plural } from '../text.ts';
 import { Spinner } from './Icons.tsx';
@@ -987,23 +989,26 @@ function ReadOnly({ run, view, reload }: { run: RunDetail; view: QuestionsView; 
 /**
  * Panneau des questions d'un run A_REPONDRE (#29), sous le compte rendu, au-dessus de ses gestes. Saisie quand l'envoi
  * est possible (`answerable.ok`), lecture seule sinon. Les questions affichées sont figées à l'ouverture : si celles du
- * serveur changent (empreinte), l'envoi se coupe et « Recharger » repart de la nouvelle version.
+ * serveur changent (empreinte), l'envoi se coupe et « Recharger » repart de la nouvelle version. Une saisie fermée puis
+ * rouverte (classement posé puis annulé) repart de la vue fraîche, donc du brouillon réellement enregistré (`syncPanel`).
  */
 export function QuestionsPanel({ run, reload }: { run: RunDetail; reload: () => void }) {
   const live = run.questions ?? null;
-  const [shown, setShown] = useState<QuestionsView | null>(live);
-  const [generation, setGeneration] = useState(0);
+  const [sync, setSync] = useState<PanelSync>(() => syncPanel(EMPTY_PANEL, live));
   const [refused, setRefused] = useState(false);
-  useEffect(() => {
-    if (shown === null && live !== null) setShown(live);
-  }, [shown, live]);
+  // Ajustement pendant le rendu (pas dans un effet) : la saisie rouverte ne se monte jamais sur la vue figée périmée.
+  const next = syncPanel(sync, live);
+  if (next !== sync) {
+    setSync(next);
+    if (next.generation !== sync.generation) setRefused(false);
+  }
+  const { shown, generation } = next;
   if (live === null || shown === null) return null;
 
   const stale = refused || live.fingerprint !== shown.fingerprint;
   const adopt = (): void => {
-    setShown(live);
+    setSync((prev) => adoptPanel(prev, live));
     setRefused(false);
-    setGeneration((value) => value + 1);
     reload();
   };
 
@@ -1013,11 +1018,10 @@ export function QuestionsPanel({ run, reload }: { run: RunDetail; reload: () => 
       {run.continuable?.ok ? ', et « Continuer » reste disponible pour répondre à la main' : ''}.
     </p>
   ) : null;
-  const answerable = shown.items.some((item) => item.issue === null) && live.answerable?.ok === true;
   return (
     <>
       {error}
-      {answerable ? (
+      {next.formOpen ? (
         <AnswerForm
           key={generation}
           run={run}

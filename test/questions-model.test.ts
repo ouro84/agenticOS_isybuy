@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Answer, AnswersFile, Question, QuestionsView } from '../web/src/api.ts';
 import { validateAnswers } from '../src/runs/answers.ts';
-import { earlierSends, initialState, keyAction, openCount, reduce, SHOWN_PREVIOUS_SENDS, toDraftPayload, toPayload } from '../web/src/questions.ts';
+import {
+  adoptPanel, EMPTY_PANEL, earlierSends, initialState, keyAction, openCount, reduce, SHOWN_PREVIOUS_SENDS, syncPanel, toDraftPayload, toPayload,
+} from '../web/src/questions.ts';
 import type { QuestionsState } from '../web/src/questions.ts';
 
 function q(n: number, over: Partial<Question> = {}): Question {
@@ -332,5 +334,51 @@ describe('earlierSends', () => {
     const file = { ...draftOf({}), sentAt: at(5), childRunId: 'c5', previousSends: [{ sentAt: at(1), childRunId: null }] };
     assert.deepEqual(earlierSends(file, true), [{ sentAt: at(5), childRunId: 'c5' }, { sentAt: at(1), childRunId: null }]);
     assert.deepEqual(earlierSends(file, false), [{ sentAt: at(1), childRunId: null }]);
+  });
+});
+
+describe('syncPanel', () => {
+  const closed = (v: QuestionsView): QuestionsView => ({ ...v, answerable: { ok: false, code: 'refused', reason: 'classé' } });
+  it('première vue figée, saisie ouverte si l’envoi est possible ; même objet rendu sans changement', () => {
+    const first = syncPanel(EMPTY_PANEL, VIEW);
+    assert.equal(first.shown, VIEW);
+    assert.equal(first.formOpen, true);
+    assert.equal(first.generation, 0);
+    assert.equal(syncPanel(first, VIEW), first);
+    assert.equal(syncPanel(first, null), first);
+  });
+  it('nouvelle vue sans changement de décision : la vue figée reste (pas de saut d’écran)', () => {
+    const first = syncPanel(EMPTY_PANEL, VIEW);
+    const fresher = { ...VIEW, draft: draftOf({ q1: { state: 'reco' } }) };
+    assert.equal(syncPanel(first, fresher), first);
+  });
+  it('classer puis annuler : la saisie rouverte repart de la vue fraîche et de son brouillon, nouvelle génération', () => {
+    const first = syncPanel(EMPTY_PANEL, VIEW);
+    const classed = syncPanel(first, closed(VIEW));
+    assert.equal(classed.formOpen, false);
+    assert.equal(classed.shown, VIEW);
+    assert.equal(classed.generation, first.generation);
+    // Le démontage a enregistré la saisie : la vue rechargée après « Annuler » porte ce brouillon.
+    const saved = { ...VIEW, draft: draftOf({ q1: { state: 'hypothese' } }) };
+    const reopened = syncPanel(classed, saved);
+    assert.equal(reopened.formOpen, true);
+    assert.equal(reopened.shown, saved);
+    assert.equal(reopened.generation, first.generation + 1);
+    assert.equal(initialState(reopened.shown!, reopened.shown!.draft, {}).entries.q1.state, 'hypothese');
+    assert.equal(syncPanel(reopened, saved), reopened);
+  });
+  it('vue figée sans question exploitable : la saisie reste fermée', () => {
+    const none = view([Q4]);
+    const first = syncPanel(EMPTY_PANEL, none);
+    assert.equal(first.formOpen, false);
+    assert.equal(syncPanel(first, none), first);
+  });
+  it('adoptPanel (« Recharger ») : la vue fraîche devient figée, nouvelle génération', () => {
+    const first = syncPanel(EMPTY_PANEL, VIEW);
+    const changed = { ...VIEW, fingerprint: 'e'.repeat(64) };
+    const adopted = adoptPanel(first, changed);
+    assert.equal(adopted.shown, changed);
+    assert.equal(adopted.generation, 1);
+    assert.equal(syncPanel(adopted, changed), adopted);
   });
 });
