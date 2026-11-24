@@ -2,8 +2,10 @@
 import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { loadConfig } from '../src/config.ts';
 
-const SERVER_ORIGIN = 'http://127.0.0.1:4680';
+// Port du serveur : `port` de la configuration par utilisateur (ADR-0026), 4680 sans fichier.
+const SERVER_ORIGIN = `http://127.0.0.1:${loadConfig().values.port}`;
 /** Origines du serveur de dev : les seules que le proxy réécrit. */
 const DEV_ORIGINS = new Set(['http://127.0.0.1:5173', 'http://localhost:5173']);
 

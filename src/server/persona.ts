@@ -11,7 +11,7 @@ import type { Pair } from 'yaml';
 import { fileSignature } from '../registry/load.ts';
 import type { RegistryStat } from '../registry/load.ts';
 import type { FileSignature } from '../registry/schema.ts';
-import { AGENTICOS_ROOT } from '../runs/store.ts';
+import { currentConfig } from '../config.ts';
 import type { IndexError } from './index.ts';
 
 export const PERSONA_VERSION = 1;
@@ -109,10 +109,10 @@ const VARIABLE = /\{([^{}]*)\}/g;
 
 const isEventName = (key: string): key is PersonaEventName => Object.hasOwn(PERSONA_EVENTS, key);
 
-/** persona.yaml d'AgenticOS ; `AGENTICOS_PERSONA_FILE` le remplace (tests). */
+/** persona.yaml : `AGENTICOS_PERSONA_FILE` (tests), sinon `personaFile` de la configuration (ADR-0026), sinon `<racine>/persona.yaml`. */
 export function defaultPersonaFile(): string {
   const override = process.env.AGENTICOS_PERSONA_FILE;
-  return override ? path.resolve(override) : path.join(AGENTICOS_ROOT, 'persona.yaml');
+  return override ? path.resolve(override) : currentConfig().values.personaFile;
 }
 
 /** Retire contrôles et bidi, remplace les tabulations ; ne touche pas aux sauts de ligne (refusés avant). */

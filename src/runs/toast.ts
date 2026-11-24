@@ -10,7 +10,7 @@
 import { closeSync, openSync } from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { DEFAULT_PORT } from '../paths.ts';
+import { currentConfig } from '../config.ts';
 import { maskSecrets } from './secrets.ts';
 import { isFinal } from './status.ts';
 import type { RunStatus } from './status.ts';
@@ -68,8 +68,8 @@ export function boundedText(text: string | null | undefined, max: number): strin
   return points.length > max ? `${points.slice(0, max - 1).join('')}…` : cleaned;
 }
 
-/** URL du détail d'un run dans le dashboard : route `/runs/:id` (web/src/routes.ts), port par défaut du serveur. */
-export function runDetailUrl(id: string, port = DEFAULT_PORT): string {
+/** URL du détail d'un run dans le dashboard : route `/runs/:id` (web/src/routes.ts), port de la configuration (ADR-0026). */
+export function runDetailUrl(id: string, port = currentConfig().values.port): string {
   return `http://127.0.0.1:${port}/runs/${encodeURIComponent(id)}`;
 }
 
@@ -97,7 +97,8 @@ export function planToast(input: ToastInput, options: PlanOptions = {}): ToastDe
         AGENTICOS_TOAST_STATUS: input.status,
         AGENTICOS_TOAST_LABEL: boundedText(input.label, TOAST_LABEL_MAX),
         AGENTICOS_TOAST_CAUSE: boundedText(input.cause, TOAST_CAUSE_MAX),
-        AGENTICOS_TOAST_PORT: String(DEFAULT_PORT),
+        // Seule source du port : la configuration (4680 par défaut) ; le script n'a qu'un repli.
+        AGENTICOS_TOAST_PORT: String(currentConfig().values.port),
       },
     },
   };

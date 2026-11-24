@@ -1,0 +1,360 @@
+// Configuration par utilisateur (ADR-0026) : `%USERPROFILE%\.agenticos\config.yaml`, surchargée par `AGENTICOS_CONFIG`.
+//
+// Ordre de priorité, clé par clé : variable `AGENTICOS_*` existante (ou option du CLI) > fichier > défaut. Les défauts
+// sont les emplacements d'aujourd'hui, déduits de la racine du code (ADR-0009) : sans fichier, rien ne bouge.
+// Un fichier invalide ne lève jamais : une clé invalide est ignorée avec un avertissement, un fichier illisible donne
+// tous les défauts avec une erreur. Les messages ne citent jamais un chemin absolu (ils remontent dans /api/health).
+//
+// Lu une fois par process (CLI, worker, serveur), au premier besoin, puis gardé en mémoire. Sous `node --test`, sans
+// `AGENTICOS_CONFIG`, le fichier du poste n'est jamais lu : les tests prennent les défauts.
+
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { parseDocument } from 'yaml';
+import { DEFAULT_PORT } from './paths.ts';
+
+/** Racine d'AgenticOS, déduite de l'emplacement du code (ce fichier est dans `src/`), jamais du dossier courant. */
+export const AGENTICOS_ROOT = path.resolve(import.meta.dirname, '..');
+
+export interface UserConfig {
+  /** Dossier des runs (ADR-0003). */
+  runsDir: string;
+  /** Dossier d'état du serveur. */
+  stateDir: string;
+  /** Registre racine (`actions.yaml`). */
+  registry: string;
+  /** Répliques d'iZy (ADR-0008). */
+  personaFile: string;
+  /** Port du dashboard, sur 127.0.0.1 seulement. */
+  port: number;
+  /** claude.exe à essayer avant la recherche habituelle ; null : recherche habituelle seule. */
+  claudePath: string | null;
+  /** Dossiers du Planificateur lus pour R24 (ADR-0018) ; liste vide : aucune lecture. */
+  taskFolders: string[];
+  /** Nom de la personne qui répond et autorise, dans les consignes envoyées à claude. */
+  operatorName: string;
+}
+
+export type ConfigKey = keyof UserConfig;
+
+export const CONFIG_KEYS: readonly ConfigKey[] = [
+  'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'taskFolders', 'operatorName',
+];
+
+/** Dossiers du Planificateur lus sans configuration : celui d'AgenticOS seul ; un dossier de fournisseur se configure. */
+export const DEFAULT_TASK_FOLDERS: readonly string[] = ['\\AgenticOS\\'];
+/** Nom neutre : aucune identité en dur dans une consigne. */
+export const DEFAULT_OPERATOR_NAME = 'l\'utilisateur';
+export const OPERATOR_NAME_MAX = 60;
+export const MAX_TASK_FOLDERS = 8;
+export const PORT_MIN = 1024;
+export const PORT_MAX = 65_535;
+/** Au-delà, le fichier n'est pas lu : une configuration tient en quelques lignes. */
+export const MAX_CONFIG_BYTES = 64 * 1024;
+const MAX_PATH_LENGTH = 1024;
+const MAX_UNKNOWN_REPORTED = 10;
+
+/** Dossier du Planificateur : `\`, ou `\Nom\` (sous-dossiers permis), sans caractère interdit (ADR-0018). */
+export const TASK_FOLDER_PATTERN = /^\\(?:[^\\/:*?"<>|\r\n\0]{1,100}\\){0,4}$/;
+
+/** Défauts : les emplacements d'aujourd'hui (D11, issue #35). */
+export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
+  return {
+    runsDir: path.join(root, 'runs'),
+    stateDir: path.join(root, 'state'),
+    registry: path.join(root, 'actions.yaml'),
+    personaFile: path.join(root, 'persona.yaml'),
+    port: DEFAULT_PORT,
+    claudePath: null,
+    taskFolders: [...DEFAULT_TASK_FOLDERS],
+    operatorName: DEFAULT_OPERATOR_NAME,
+  };
+}
+
+export interface ConfigIssue {
+  /** `config` (fichier illisible), `config:<clé>` (clé invalide), `config:inconnue:<clé>` (clé inconnue). */
+  id: string;
+  level: 'error' | 'warning';
+  message: string;
+}
+
+export interface LoadedConfig {
+  values: UserConfig;
+  issues: ConfigIssue[];
+  /** `absent` : aucun fichier ; `fichier` : fichier lu (même invalide) ; `test` : sous `node --test`, fichier du poste ignoré. */
+  source: 'absent' | 'fichier' | 'test';
+  /** Fichier visé ; null sous `node --test` sans `AGENTICOS_CONFIG`. Jamais exposé par l'API. */
+  file: string | null;
+  /** Signature `stat` au chargement (`mtime:taille`, `absent`), pour voir une modification après le démarrage. */
+  signature: string | null;
+  /** Clés prises du fichier. */
+  fromFile: ConfigKey[];
+  /** Heure du chargement (ISO). */
+  at: string;
+}
+
+/**
+ * Fichier de configuration : `AGENTICOS_CONFIG` s'il est défini, sinon `%USERPROFILE%\.agenticos\config.yaml`
+ * (`os.homedir()`, pas AppData : virtualisé pour un process lancé depuis l'app desktop MSIX, ADR-0020).
+ * null sous `node --test` sans `AGENTICOS_CONFIG` : un test ne lit jamais la configuration réelle du poste.
+ */
+export function configFile(env: NodeJS.ProcessEnv = process.env, home: () => string = homedir): string | null {
+  if (env.AGENTICOS_CONFIG) return path.resolve(env.AGENTICOS_CONFIG);
+  if (env.NODE_TEST_CONTEXT) return null;
+  return path.join(home(), '.agenticos', 'config.yaml');
+}
+
+/** Nom du fichier tel qu'un message peut le citer : jamais le chemin absolu. */
+export function configLabel(env: NodeJS.ProcessEnv = process.env): string {
+  return env.AGENTICOS_CONFIG ? 'AGENTICOS_CONFIG' : '%USERPROFILE%\\.agenticos\\config.yaml';
+}
+
+/** Commande PowerShell qui ouvre le fichier (champ `fix` de /api/health). */
+export function configFix(env: NodeJS.ProcessEnv = process.env): string {
+  return env.AGENTICOS_CONFIG ? 'notepad $env:AGENTICOS_CONFIG' : 'notepad "$env:USERPROFILE\\.agenticos\\config.yaml"';
+}
+
+const CONTROL = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
+
+/**
+ * Chemin absolu complet : lettre de lecteur ou partage `\\serveur\partage` sous Windows (ni `\dossier` relatif au
+ * lecteur courant, ni `C:dossier`, ni chemin de périphérique `\\?\`), sans caractère de contrôle.
+ */
+export function isFullAbsolutePath(value: string, platform: NodeJS.Platform = process.platform): boolean {
+  if (value.length === 0 || value.length > MAX_PATH_LENGTH || CONTROL.test(value)) return false;
+  if (platform === 'win32') return /^(?:[A-Za-z]:[\\/]|\\\\[^\\/?.][^\\/]*[\\/][^\\/]+)/.test(value);
+  return path.posix.isAbsolute(value);
+}
+
+/**
+ * Nom d'opérateur valide : une ligne, 1 à 60 caractères, sans contrôle, format ni bidi, et de la forme d'un nom
+ * (lettres, marques, apostrophe, espace, point, trait d'union) : il entre dans une consigne envoyée à claude.
+ */
+export function isOperatorName(value: string): boolean {
+  const trimmed = value.trim();
+  const length = Array.from(trimmed).length;
+  return length > 0 && length <= OPERATOR_NAME_MAX && !CONTROL.test(trimmed) && /^[\p{L}\p{M}'’ .-]+$/u.test(trimmed);
+}
+
+/** Chemin de `claude.exe` : lettre de lecteur (ni UNC, ni préfixe d'appareil), fichier nommé `claude.exe`, sans contrôle. */
+export function isClaudeExePath(value: string, platform: NodeJS.Platform = process.platform): boolean {
+  if (value.length === 0 || value.length > MAX_PATH_LENGTH || CONTROL.test(value) || /[\\/]$/.test(value)) return false;
+  if (platform === 'win32') return /^[A-Za-z]:[\\/]/.test(value) && path.win32.basename(value).toLowerCase() === 'claude.exe';
+  return path.posix.isAbsolute(value) && path.posix.basename(value).toLowerCase() === 'claude.exe';
+}
+
+/** Racine de volume (`C:\`, `\\serveur\partage\`) : refusée pour un dossier que l'outil écrit. */
+const isVolumeRoot = (resolved: string) => path.parse(resolved).root === resolved;
+
+/**
+ * « de » + nom, avec élision devant une voyelle ou un h : « d'Arnaud », « de Laurent », « de l'utilisateur ».
+ * `apostrophe` garde la typographie de la phrase (droite dans les réponses, courbe dans l'autorisation).
+ */
+export function ofOperator(name: string, apostrophe = '\''): string {
+  return /^[aeiouyhàâäæéèêëîïôöœùûüÿ]/i.test(name) ? `d${apostrophe}${name}` : `de ${name}`;
+}
+
+type Check = (value: unknown, platform: NodeJS.Platform) => { ok: true; value: UserConfig[ConfigKey] } | { ok: false; reason: string };
+
+const yamlFile = (value: string) => /\.ya?ml$/i.test(value);
+
+const CHECKS: Record<ConfigKey, Check> = {
+  runsDir: (value, platform) => typeof value === 'string' && isFullAbsolutePath(value, platform) && !isVolumeRoot(path.resolve(value))
+    ? { ok: true, value: path.resolve(value) } : { ok: false, reason: 'chemin absolu d\'un dossier attendu, hors racine de volume' },
+  stateDir: (value, platform) => typeof value === 'string' && isFullAbsolutePath(value, platform) && !isVolumeRoot(path.resolve(value))
+    ? { ok: true, value: path.resolve(value) } : { ok: false, reason: 'chemin absolu d\'un dossier attendu, hors racine de volume' },
+  registry: (value, platform) => typeof value === 'string' && isFullAbsolutePath(value, platform) && yamlFile(value)
+    ? { ok: true, value: path.resolve(value) } : { ok: false, reason: 'chemin absolu d\'un fichier .yaml attendu' },
+  personaFile: (value, platform) => typeof value === 'string' && isFullAbsolutePath(value, platform) && yamlFile(value)
+    ? { ok: true, value: path.resolve(value) } : { ok: false, reason: 'chemin absolu d\'un fichier .yaml attendu' },
+  port: (value) => typeof value === 'number' && Number.isInteger(value) && value >= PORT_MIN && value <= PORT_MAX
+    ? { ok: true, value } : { ok: false, reason: `entier de ${PORT_MIN} à ${PORT_MAX} attendu` },
+  // Jamais claude.cmd ni .bat (un batch demande un shell), ni un autre .exe (`cmd.exe` exécuterait la consigne reçue sur
+  // l'entrée standard) : le fichier se nomme claude.exe. Lettre de lecteur seule : un UNC bloquerait /api/health hors
+  // réseau et enverrait NTLM.
+  claudePath: (value, platform) => typeof value === 'string' && isClaudeExePath(value, platform)
+    ? { ok: true, value: path.resolve(value) } : { ok: false, reason: 'chemin de claude.exe attendu, avec lettre de lecteur (ni partage réseau, ni autre programme)' },
+  taskFolders: (value) => Array.isArray(value) && value.length <= MAX_TASK_FOLDERS
+    && value.every((folder) => typeof folder === 'string' && TASK_FOLDER_PATTERN.test(folder))
+    ? { ok: true, value: [...new Set(value as string[])] }
+    : { ok: false, reason: `liste de ${MAX_TASK_FOLDERS} dossiers au plus, de forme \\Nom\\, attendue` },
+  operatorName: (value) => typeof value === 'string' && isOperatorName(value)
+    ? { ok: true, value: value.trim() } : { ok: false, reason: `nom d'une ligne (lettres, apostrophe, espace, point, trait d'union), ${OPERATOR_NAME_MAX} caractères au plus, attendu` },
+};
+
+/** Clé inconnue telle qu'un message peut la citer : nom simple et court, sinon rien. */
+const shownKey = (key: string) => (/^[A-Za-z0-9_.-]{1,40}$/.test(key) ? key : null);
+
+/** Valide un texte de configuration. Pure ; jamais d'exception. */
+export function parseConfig(text: string, options: { root?: string; platform?: NodeJS.Platform } = {}): { values: UserConfig; issues: ConfigIssue[]; fromFile: ConfigKey[] } {
+  const values = defaultConfig(options.root);
+  const platform = options.platform ?? process.platform;
+  const unreadable = (message: string) => ({ values, issues: [{ id: 'config', level: 'error' as const, message }], fromFile: [] });
+  let data: unknown;
+  try {
+    const doc = parseDocument(text, { uniqueKeys: true, prettyErrors: false });
+    if (doc.errors.length > 0) {
+      const line = doc.errors[0].linePos?.[0]?.line;
+      return unreadable(`YAML illisible${line ? ` ligne ${line}` : ''} : valeurs par défaut pour toutes les clés`);
+    }
+    data = doc.toJS({ maxAliasCount: 20 });
+  } catch {
+    return unreadable('YAML illisible : valeurs par défaut pour toutes les clés');
+  }
+  if (data === null || data === undefined) return { values, issues: [], fromFile: [] };
+  if (typeof data !== 'object' || Array.isArray(data)) return unreadable('la racine doit être une table de clés : valeurs par défaut pour toutes les clés');
+
+  const issues: ConfigIssue[] = [];
+  const fromFile: ConfigKey[] = [];
+  const unknown: string[] = [];
+  for (const [key, raw] of Object.entries(data as Record<string, unknown>)) {
+    if (!(CONFIG_KEYS as readonly string[]).includes(key)) {
+      unknown.push(key);
+      continue;
+    }
+    const configKey = key as ConfigKey;
+    // null (clé écrite sans valeur) : défaut, comme une clé absente.
+    if (raw === null) continue;
+    const checked = CHECKS[configKey](raw, platform);
+    if (checked.ok) {
+      (values as unknown as Record<string, unknown>)[configKey] = checked.value;
+      fromFile.push(configKey);
+    } else {
+      issues.push({ id: `config:${configKey}`, level: 'warning', message: `${configKey} ignorée (${checked.reason}) : valeur par défaut` });
+    }
+  }
+  for (const key of unknown.slice(0, MAX_UNKNOWN_REPORTED)) {
+    const shown = shownKey(key);
+    issues.push({ id: `config:inconnue:${shown ?? unknown.indexOf(key)}`, level: 'warning', message: shown ? `clé inconnue « ${shown} » ignorée` : 'clé inconnue ignorée' });
+  }
+  if (unknown.length > MAX_UNKNOWN_REPORTED) {
+    issues.push({ id: 'config:inconnue:autres', level: 'warning', message: `${unknown.length - MAX_UNKNOWN_REPORTED} autre(s) clé(s) inconnue(s) ignorée(s)` });
+  }
+  return { values, issues, fromFile };
+}
+
+/** Signature `stat` d'un fichier : `mtime:taille`, `absent`, ou le code d'erreur. */
+function signatureOf(file: string): string {
+  try {
+    const stats = statSync(file);
+    return `${stats.mtimeMs}:${stats.size}`;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === 'ENOENT' || code === 'ENOTDIR' ? 'absent' : `erreur:${code ?? '?'}`;
+  }
+}
+
+export interface LoadOptions {
+  /** Fichier à lire ; null : aucun (défauts). Par défaut `configFile(env)`. */
+  file?: string | null;
+  env?: NodeJS.ProcessEnv;
+  root?: string;
+  platform?: NodeJS.Platform;
+  now?: () => number;
+}
+
+/** Charge et valide la configuration. Jamais d'exception : un fichier absent donne les défauts, un fichier illisible aussi. */
+export function loadConfig(options: LoadOptions = {}): LoadedConfig {
+  const env = options.env ?? process.env;
+  const file = options.file === undefined ? configFile(env) : options.file;
+  const at = new Date((options.now ?? Date.now)()).toISOString();
+  const base = { values: defaultConfig(options.root), issues: [] as ConfigIssue[], fromFile: [] as ConfigKey[], at };
+  if (file === null) return { ...base, source: 'test', file: null, signature: null };
+  const signature = signatureOf(file);
+  if (signature === 'absent') return { ...base, source: 'absent', file, signature };
+  let text: string;
+  try {
+    const size = statSync(file).size;
+    if (size > MAX_CONFIG_BYTES) {
+      return { ...base, source: 'fichier', file, signature, issues: [{ id: 'config', level: 'error', message: `fichier trop grand (plus de ${MAX_CONFIG_BYTES / 1024} Ko) : valeurs par défaut pour toutes les clés` }] };
+    }
+    const bytes = readFileSync(file);
+    // BOM UTF-16 (Bloc-notes \u00AB Unicode \u00BB) : un YAML lu en UTF-8 serait du bruit ; le dire plut\u00F4t que d'\u00E9chouer en silence.
+    if (bytes.length >= 2 && ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff))) {
+      return { ...base, source: 'fichier', file, signature, issues: [{ id: 'config', level: 'error', message: 'fichier en UTF-16, \u00E0 r\u00E9enregistrer en UTF-8 : valeurs par d\u00E9faut pour toutes les cl\u00E9s' }] };
+    }
+    try {
+      // `fatal` : un octet invalide l\u00E8ve ; le BOM UTF-8 est retir\u00E9 par le d\u00E9codeur.
+      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      return { ...base, source: 'fichier', file, signature, issues: [{ id: 'config', level: 'error', message: 'encodage non UTF-8, \u00E0 r\u00E9enregistrer en UTF-8 : valeurs par d\u00E9faut pour toutes les cl\u00E9s' }] };
+    }
+  } catch (error) {
+    // Le code seul : le message système cite le chemin absolu.
+    const code = (error as NodeJS.ErrnoException).code ?? 'erreur de lecture';
+    return { ...base, source: 'fichier', file, signature, issues: [{ id: 'config', level: 'error', message: `fichier illisible (${code}) : valeurs par défaut pour toutes les clés` }] };
+  }
+  const parsed = parseConfig(text, { ...(options.root !== undefined && { root: options.root }), ...(options.platform !== undefined && { platform: options.platform }) });
+  return { ...parsed, source: 'fichier', file, signature, at };
+}
+
+let cached: { key: string; loaded: LoadedConfig } | null = null;
+
+/**
+ * Configuration du process, chargée au premier appel puis gardée : un CLI ou un worker vit le temps d'un run, le serveur
+ * se redémarre pour prendre une modification (/api/health la signale). Rechargée si `AGENTICOS_CONFIG` change (tests).
+ */
+export function currentConfig(env: NodeJS.ProcessEnv = process.env): LoadedConfig {
+  const file = configFile(env);
+  const key = file ?? '<test>';
+  if (cached?.key !== key) cached = { key, loaded: loadConfig({ env, file }) };
+  return cached.loaded;
+}
+
+/** Oublie la configuration gardée (tests). */
+export function resetConfigCache(): void {
+  cached = null;
+}
+
+/** Le fichier a-t-il changé (créé, modifié, supprimé) depuis le chargement ? Toujours faux sans fichier visé. */
+export function configChanged(loaded: LoadedConfig): boolean {
+  if (loaded.file === null || loaded.signature === null) return false;
+  return signatureOf(loaded.file) !== loaded.signature;
+}
+
+export interface ConfigHealthError {
+  id: string;
+  message: string;
+  fix?: string;
+  at: string;
+}
+
+/**
+ * Erreurs et avertissements de configuration pour /api/health : préfixe `configuration`, fichier nommé par son
+ * emplacement symbolique, jamais par son chemin absolu ; `fix` ouvre le fichier dans le Bloc-notes.
+ */
+export function configHealthErrors(loaded: LoadedConfig, env: NodeJS.ProcessEnv = process.env, now: () => number = Date.now): ConfigHealthError[] {
+  const label = configLabel(env);
+  const fix = configFix(env);
+  const errors: ConfigHealthError[] = loaded.issues.map((issue) => ({
+    id: issue.id,
+    message: `configuration (${label}) : ${issue.message}. Pour réparer : ${fix}`,
+    fix,
+    at: loaded.at,
+  }));
+  // claudePath valide mais absent du disque : la recherche habituelle prend le relais, l'utilisateur doit le savoir.
+  const claude = loaded.values.claudePath;
+  if (claude !== null && loaded.fromFile.includes('claudePath') && !existsSync(claude)) {
+    errors.push({
+      id: 'config:claudePath',
+      message: `configuration (${label}) : claudePath introuvable sur le disque : recherche habituelle de claude.exe. Pour réparer : ${fix}`,
+      fix,
+      at: loaded.at,
+    });
+  }
+  if (configChanged(loaded)) {
+    errors.push({
+      id: 'config:modifiee',
+      message: `configuration (${label}) modifiée depuis le démarrage du serveur : redémarrer le serveur pour l'appliquer`,
+      at: new Date(now()).toISOString(),
+    });
+  }
+  return errors;
+}
+
+/** Lignes d'avertissement pour la console (CLI, serveur au démarrage). */
+export function configConsoleLines(loaded: LoadedConfig, env: NodeJS.ProcessEnv = process.env): string[] {
+  const label = configLabel(env);
+  return loaded.issues.map((issue) => `configuration (${label}) : ${issue.message}`);
+}

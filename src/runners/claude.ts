@@ -6,6 +6,7 @@ import { AGENT_PATTERN, isSkillMode, MCP_MODES, SESSION_ID_PATTERN, SETTING_SOUR
 import type { ClaudeSnapshot } from '../registry/schema.ts';
 import { addDirProblem } from '../runs/params.ts';
 import { isProposableToolName } from '../runs/proposals.ts';
+import { currentConfig } from '../config.ts';
 import { AGENTICOS_ROOT } from '../runs/store.ts';
 import type { TranscriptEvent } from '../runs/store.ts';
 import type { KillResult } from './kill.ts';
@@ -61,8 +62,8 @@ export function preparedDirLine(dir: string): string {
   return `Dossier préparé : ${dir}`;
 }
 
-/** Voie par laquelle claude a été trouvé : surcharge des tests, dossier npm global, installateur natif ou PATH. */
-export type ClaudeRoute = 'env' | 'npm' | 'natif' | 'path';
+/** Voie par laquelle claude a été trouvé : surcharge des tests, configuration, dossier npm global, installateur natif ou PATH. */
+export type ClaudeRoute = 'env' | 'config' | 'npm' | 'natif' | 'path';
 
 /** Résultat de la recherche : `tried` liste les voies essayées, jamais la valeur de PATH. */
 export interface ClaudeLookup {
@@ -73,6 +74,7 @@ export interface ClaudeLookup {
 
 const ROUTE_LABELS: Record<ClaudeRoute, string> = {
   env: 'variable AGENTICOS_CLAUDE',
+  config: 'claudePath de la configuration',
   npm: 'dossier npm global',
   natif: 'installateur natif (.local\\bin)',
   path: 'PATH',
@@ -85,18 +87,26 @@ export function describeRoutes(tried: ClaudeRoute[]): string {
 
 /**
  * Cherche claude.exe, dans l'ordre : AGENTICOS_CLAUDE (surcharge des tests : définie et introuvable, on ne cherche pas
- * ailleurs), dossier npm global, installateur natif (`%USERPROFILE%\.local\bin\claude.exe`, page « Advanced setup » de
+ * ailleurs), `claudePath` de la configuration (ADR-0026 ; absent du disque, on continue), dossier npm global,
+ * installateur natif (`%USERPROFILE%\.local\bin\claude.exe`, page « Advanced setup » de
  * code.claude.com/docs/en/setup), puis chaque dossier de PATH. Jamais claude.cmd ni claude.ps1 : un batch demande un
  * shell et le runner lance le binaire sans shell. Les dossiers WindowsApps (alias d'exécution, inutilisables depuis une
- * tâche planifiée) et les entrées de PATH vides ou relatives sont ignorés. Pure : système de fichiers et environnement
- * injectables.
+ * tâche planifiée) et les entrées de PATH vides ou relatives sont ignorés. Pure : système de fichiers, environnement et
+ * chemin configuré injectables.
  */
-export function findClaude(env: NodeJS.ProcessEnv = process.env, exists: (file: string) => boolean = existsSync): ClaudeLookup {
+export function findClaude(
+  env: NodeJS.ProcessEnv = process.env, exists: (file: string) => boolean = existsSync,
+  configured: string | null = currentConfig().values.claudePath,
+): ClaudeLookup {
   const tried: ClaudeRoute[] = [];
   const found = (file: string, via: ClaudeRoute): ClaudeLookup => ({ path: file, via, tried });
   if (env.AGENTICOS_CLAUDE) {
     tried.push('env');
     return exists(env.AGENTICOS_CLAUDE) ? found(env.AGENTICOS_CLAUDE, 'env') : { path: null, via: null, tried };
+  }
+  if (configured !== null) {
+    tried.push('config');
+    if (exists(configured)) return found(configured, 'config');
   }
   tried.push('npm');
   if (env.APPDATA) {

@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { hostname, uptime } from 'node:os';
 import path from 'node:path';
+import { AGENTICOS_ROOT, currentConfig } from '../config.ts';
 import { ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { PrepareRecord } from '../runners/prepare.ts';
@@ -18,8 +19,8 @@ import { appendixSections, formatDuration, renderReport } from './report.ts';
 import { TECHNICAL_STATES, VERDICTS, isFinal } from './status.ts';
 import type { RunStatus } from './status.ts';
 
-/** Racine d'AgenticOS, déduite de l'emplacement du code et non du dossier courant (ADR-0009). */
-export const AGENTICOS_ROOT = path.resolve(import.meta.dirname, '..', '..');
+/** Racine d'AgenticOS, déduite de l'emplacement du code et non du dossier courant (ADR-0009) ; définie dans config.ts. */
+export { AGENTICOS_ROOT };
 
 /** Délai au-delà duquel un run sans pid de worker est considéré comme jamais démarré. */
 export const WORKER_START_GRACE_MS = 60_000;
@@ -106,15 +107,19 @@ export interface RunMeta {
   prepare?: PrepareRecord | null;
 }
 
+/** Dossier des runs : `AGENTICOS_RUNS_DIR`, sinon `runsDir` de la configuration (ADR-0026), sinon `<racine>/runs`. */
 export function runsDir(): string {
   const override = process.env.AGENTICOS_RUNS_DIR;
-  return override ? path.resolve(override) : path.join(AGENTICOS_ROOT, 'runs');
+  return override ? path.resolve(override) : currentConfig().values.runsDir;
 }
 
-/** Dossier d'état du serveur (marques héritées, premier démarrage) ; lu à chaque appel, jamais mis en cache. */
+/**
+ * Dossier d'état du serveur (marques héritées, premier démarrage) : `AGENTICOS_STATE_DIR`, sinon `stateDir` de la
+ * configuration, sinon `<racine>/state`. La variable est relue à chaque appel ; la configuration, une fois par process.
+ */
 export function stateDir(): string {
   const override = process.env.AGENTICOS_STATE_DIR;
-  return override ? path.resolve(override) : path.join(AGENTICOS_ROOT, 'state');
+  return override ? path.resolve(override) : currentConfig().values.stateDir;
 }
 
 export function runPath(id: string, file?: string): string {

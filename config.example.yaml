@@ -1,0 +1,40 @@
+# Configuration par utilisateur d'AgenticOS (ADR-0026).
+#
+# Copier ce fichier dans %USERPROFILE%\.agenticos\config.yaml, puis décommenter les seules clés à changer.
+# Une clé absente prend son défaut ; sans fichier, tout reste à sa place (défauts ci-dessous).
+# Priorité : variable AGENTICOS_* ou option du CLI > ce fichier > défaut.
+# Une clé invalide est ignorée (défaut + avertissement), un fichier illisible donne tous les défauts (erreur) :
+# les deux se lisent dans le bandeau du dashboard et dans /api/health. Le serveur lit ce fichier à son démarrage :
+# après une modification, redémarrer la tâche du serveur.
+#
+# Chemins : absolus et complets (lettre de lecteur ou \\serveur\partage). Entre apostrophes, une barre oblique
+# inverse reste telle quelle en YAML : 'C:\Donnees\runs'. <racine> = dossier du code d'AgenticOS.
+# Plusieurs copies du code sur le poste lisent ce même fichier : un chemin écrit ici vaut pour toutes.
+
+# Dossier des runs. Défaut : <racine>\runs. Variable prioritaire : AGENTICOS_RUNS_DIR.
+# runsDir: 'C:\Donnees\AgenticOS\runs'
+
+# Dossier d'état du serveur. Défaut : <racine>\state. Variable prioritaire : AGENTICOS_STATE_DIR.
+# stateDir: 'C:\Donnees\AgenticOS\state'
+
+# Registre racine des actions (.yaml ou .yml). Défaut : <racine>\actions.yaml. Option prioritaire : --registry.
+# registry: 'C:\Donnees\AgenticOS\actions.yaml'
+
+# Répliques d'iZy (.yaml ou .yml). Défaut : <racine>\persona.yaml. Variable prioritaire : AGENTICOS_PERSONA_FILE.
+# personaFile: 'C:\Donnees\AgenticOS\persona.yaml'
+
+# Port du dashboard, sur 127.0.0.1 seulement, entier de 1024 à 65535. Défaut : 4680. Option prioritaire : --port.
+# Le lien des toasts Windows suit ce port.
+# port: 4680
+
+# claude.exe à essayer avant la recherche habituelle (dossier npm global, %USERPROFILE%\.local\bin, PATH).
+# Un .exe seulement, jamais claude.cmd ni .bat. Défaut : aucun. Variable prioritaire : AGENTICOS_CLAUDE.
+# claudePath: 'C:\Users\moi\.local\bin\claude.exe'
+
+# Dossiers du Planificateur de tâches Windows lus pour l'écran Actions (forme \Nom\, 8 au plus ; [] : aucun).
+# Défaut : ['\AgenticOS\']. Variable prioritaire : AGENTICOS_TASK_FOLDERS (séparés par ;).
+# taskFolders: ['\AgenticOS\']
+
+# Nom de la personne qui répond aux questions et autorise les propositions, cité dans les consignes envoyées à
+# claude (« Réponses de… », « Précision de… »). Une ligne, 60 caractères au plus. Défaut : l'utilisateur.
+# operatorName: "l'utilisateur"

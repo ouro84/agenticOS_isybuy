@@ -24,9 +24,10 @@ AgenticOS est le cockpit local d'où je lance mes agents Claude (les routines d'
 11. [Déclarer une action](#déclarer-une-action)
 12. [Ce qu'un run a le droit de faire](#ce-quun-run-a-le-droit-de-faire)
 13. [Où sont les fichiers](#où-sont-les-fichiers)
-14. [Quand ça ne marche pas](#quand-ça-ne-marche-pas)
-15. [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là)
-16. [Lexique](#lexique)
+14. [Configuration par utilisateur](#configuration-par-utilisateur)
+15. [Quand ça ne marche pas](#quand-ça-ne-marche-pas)
+16. [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là)
+17. [Lexique](#lexique)
 
 ## À quoi ça sert
 
@@ -489,6 +490,7 @@ Côté serveur : il n'écoute que sur 127.0.0.1, refuse tout autre en-tête `Hos
 ```
 AgenticOS/
   actions.yaml              registre racine
+  config.example.yaml       modèle de configuration par utilisateur (à copier dans %USERPROFILE%\.agenticos\)
   providers/brief-matinal/  manifeste et consigne du brief
   providers/specs-reader/   manifeste de specs-reader
   prompts/_statut.md        préambule injecté dans chaque consigne
@@ -518,8 +520,33 @@ Quand un run finit autrement que par `OK`, Windows affiche une notification en b
 - Le toast s'affiche sous le nom « Windows PowerShell », parce qu'AgenticOS n'a pas d'identité d'application propre. C'est normal.
 - Un toast qui échoue ne change rien au run. La raison est dans `runs/<id>/toast.log` ou dans la ligne « toast Windows » du transcript.
 - Un toast désactivé (`AGENTICOS_NO_TOAST=1`, faux claude, dossier de test) laisse la ligne « toast Windows ignoré : <raison> » dans le transcript. Un run `OK` ou `ARRETE` n'en laisse aucune.
-- Si le serveur écoute sur un autre port que 4680 (`serve --port`), le lien du toast reste sur 4680.
+- Le lien du toast suit `port` de la [configuration](#configuration-par-utilisateur) (4680 par défaut). Un serveur lancé à la main avec `serve --port` sur un autre port n'y est pas : le lien garde le port configuré.
 - Pour tout couper : variable d'environnement `AGENTICOS_NO_TOAST=1`. Les tests et le faux claude n'affichent jamais de toast ; `AGENTICOS_TOAST_FORCE=1` lève cette garde pour une vérification à la main.
+
+## Configuration par utilisateur
+
+Ce qui dépend du poste ou de la personne se règle dans un fichier à soi, `%USERPROFILE%\.agenticos\config.yaml` (ADR-0026), jamais dans le code. Sans ce fichier, tout reste à sa place : runs dans `runs/`, état dans `state/`, registre `actions.yaml`, répliques `persona.yaml`, port 4680, recherche habituelle de claude. Seuls deux réglages ont un défaut neutre : le Planificateur ne lit que `\AgenticOS\`, et les consignes envoyées à claude parlent de « l'utilisateur ».
+
+Pour l'écrire, copier `config.example.yaml` du dépôt à cet emplacement et décommenter les seules clés à changer. Le mien :
+
+```yaml
+operatorName: Arnaud
+taskFolders: ['\AgentPO\', '\AgenticOS\']
+```
+
+| clé | rôle | défaut |
+|---|---|---|
+| `runsDir`, `stateDir` | dossiers des runs et de l'état du serveur | `runs/`, `state/` de la racine |
+| `registry`, `personaFile` | registre racine, répliques d'iZy | `actions.yaml`, `persona.yaml` de la racine |
+| `port` | port du dashboard (et du lien des toasts), de 1024 à 65535 | 4680 |
+| `claudePath` | `claude.exe` à essayer avant la recherche habituelle : lettre de lecteur (`C:\…`), fichier nommé `claude.exe`, ni `.cmd`, ni partage réseau ; absent du disque, l'encadré des problèmes le signale | aucun |
+| `taskFolders` | dossiers du Planificateur lus pour « Prochain passage » | `['\AgenticOS\']` |
+| `operatorName` | nom cité dans les consignes envoyées à claude : « Réponses de… », « un texte de… » et « Note de… » (réponses aux questions), « Autorisation d’AgenticOS : X a examiné » et « Précision de… » (autorisation) ; lettres, apostrophe, espace, point et trait d'union, 60 caractères au plus | `l'utilisateur` |
+
+- Les chemins sont absolus et complets (`'C:\Donnees\runs'`, entre apostrophes). Un chemin écrit ici vaut pour toutes les copies du code du poste ; laissé absent, chaque copie garde sa racine.
+- Une variable `AGENTICOS_*` ou une option du CLI (`--registry`, `--port`) passe avant le fichier.
+- Une clé invalide ou inconnue est ignorée, avec un avertissement ; un fichier illisible donne tous les défauts, avec une erreur. Rien ne bloque un run. Les deux s'affichent dans l'encadré des problèmes du serveur, source « Configuration », avec la commande qui ouvre le fichier, et sur la console du serveur (`agenticos serve`) ; les autres commandes du CLI n'en écrivent pas.
+- Le serveur lit le fichier à son démarrage : après une modification, l'encadré le rappelle, il faut redémarrer la tâche. Un run, lui, prend toujours le fichier du moment. Un fichier enregistré en UTF-16 ou autrement qu'en UTF-8 est refusé : tous les défauts s'appliquent et l'encadré demande de le réenregistrer en UTF-8. Limite : les journaux de `scripts/Start-Server.ps1` restent dans `state\` de la racine, même si `stateDir` est réglé.
 
 ## Quand ça ne marche pas
 
@@ -528,7 +555,7 @@ Quand un run finit autrement que par `OK`, Windows affiche une notification en b
 | Le dashboard ne répond pas | Tâche arrêtée | `Start-ScheduledTask`, puis lire `state\serveur.err.log` |
 | `port 4680 déjà utilisé` | Le serveur de la tâche tient le port | Arrêter la tâche avant de lancer un serveur à la main |
 | Run en ECHEC « claude introuvable » | Claude installé par l'application, invisible des tâches planifiées | Installer Claude Code par `npm install -g @anthropic-ai/claude-code`. Le dashboard le dit avant tout run, dans l'encadré « problèmes côté serveur », avec la commande à copier |
-| Pas de « Prochain passage » sur une action planifiée | Le nom de la tâche n'est pas l'id de l'action, ou la tâche est hors de `\AgentPO\` et `\AgenticOS\` | Renommer la tâche, ou poser `AGENTICOS_TASK_FOLDERS`. Une lecture en échec s'affiche dans l'encadré, source « Planificateur ». Une tâche illisible (accès refusé) est sautée seule ; le détail est dans `state\serveur.err.log` |
+| Pas de « Prochain passage » sur une action planifiée | Le nom de la tâche n'est pas l'id de l'action, ou la tâche est hors des dossiers lus (`taskFolders` de la configuration, `\AgenticOS\` seul par défaut) | Renommer la tâche, ou ajouter son dossier à `taskFolders`. Une lecture en échec s'affiche dans l'encadré, source « Planificateur ». Une tâche illisible (accès refusé) est sautée seule ; le détail est dans `state\serveur.err.log` |
 | « Lancement … raté » sur une carte | La tâche a tourné sans qu'aucun run ne suive (script introuvable, session fermée) | Lire l'historique de la tâche dans le Planificateur, puis lancer l'action à la main |
 | Un skill finit PANNE ou PARTIEL sur un refus | Une règle d'`allowedTools` ne correspond pas à la commande ou au chemin réels | Lire « Permissions refusées » dans le CR, corriger la règle dans le manifeste, Rejouer |
 | Un skill finit INCONNU | La ligne `STATUT:` manque en tête du CR | Lire le CR (il est entier), puis Rejouer |
@@ -541,6 +568,7 @@ Quand un run finit autrement que par `OK`, Windows affiche une notification en b
 | Process encore vivant après Stop | Process hors de l'arbre du runner | Le tuer à la main |
 | Une action disparaît quelques secondes | Manifeste en cours d'édition | Finir l'édition, la liste se met à jour seule |
 | Code modifié sans effet | Le serveur ne recharge pas son propre code | Redémarrer la tâche |
+| Encadré « Configuration » | Clé invalide ou inconnue, fichier illisible, ou fichier modifié depuis le démarrage du serveur | Corriger `config.yaml` (la commande pour l'ouvrir est dans l'encadré), puis redémarrer la tâche |
 | « Continuer indisponible » | Session expirée, autre PC, dossier de travail changé | Rejouer |
 | Pas de toast Windows après un run en échec | Assistant de concentration actif, toasts de « Windows PowerShell » coupés, ou `AGENTICOS_NO_TOAST=1` | Lire `runs/<id>/toast.log` et la ligne « toast Windows » du transcript, puis les réglages de notifications de Windows |
 
