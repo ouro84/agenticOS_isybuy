@@ -53,7 +53,9 @@ Le manifeste pointe `command` vers ce script, `args: [<profil>, "{{prepare_dir}}
 
 Pas d'extraction, donc pas de `prepare`. L'action existe déjà dans le manifeste, avec la liste fermée de `veille.outils` en `allowedTools`. Seule la tâche planifiée change (étape 3).
 
-`veille.md` relit la dernière veille pour ne signaler que le nouveau. Basculée, la routine n'écrit plus dans `journal/routines/`. Décision d'Arnaud du 24 novembre : une étape `prepare`, `scripts/Get-DerniereVeille.ps1` d'AgentPO, copie dans le dossier préparé la plus récente des sorties de veille (CR AgenticOS en `OK` ou `PARTIEL`, `journal/routines/veille-*.md`, `journal/sorties/product-veille/`). La routine la lit sans accès aux autres runs et sans droit d'écriture. Run de recette `20261124-143153-veille-d55c` : préparation OK en 0,6 s, la veille du 20 novembre est relue, statut `PARTIEL` pour les mêmes causes web que le 20 novembre (pages en 403, `senat.fr` hors liste), 2 min 56, 2,23 $.
+`veille.md` relit la dernière veille pour ne signaler que le nouveau. Basculée, la routine n'écrit plus dans `journal/routines/`. Décision d'Arnaud du 24 novembre : une étape `prepare`, `scripts/Get-DerniereVeille.ps1` d'AgentPO, copie dans le dossier préparé la plus récente des sorties de veille (CR AgenticOS en `OK` ou `PARTIEL`, `journal/routines/veille-*.md`, `journal/sorties/product-veille/`). La routine la lit sans accès aux autres runs et sans droit d'écriture. Run de recette `20261124-143153-veille-d55c` : préparation OK en 0,6 s, la veille du 20 novembre est relue, statut `PARTIEL` pour les mêmes causes web que le 20 novembre (pages en 403, `senat.fr` hors liste), 2 min 56, 2,23 $. Tâche basculée le 24 novembre (durée maximale 1 h), premier passage par le Planificateur le 27 novembre.
+
+`rafraichissement-graphe` : run de recette `20261124-143807-rafraichissement-graphe-81c5` en OK (5 min 43, graphe publié), tâche basculée le 24 novembre, premier passage par le Planificateur le 26 novembre. Les cinq tâches de `\AgentPO\` passent toutes par `conhost.exe --headless` et `agenticos run`.
 
 Points à vérifier dans AgentPO avant de lancer :
 
