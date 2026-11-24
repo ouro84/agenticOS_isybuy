@@ -153,7 +153,7 @@ export function InboxView() {
 
       {error ? (
         <ErrorBanner
-          title="Le serveur AgenticOS ne répond pas."
+          title="Le serveur iZy OS ne répond pas."
           detail={
             data
               ? 'L’accueil affiché peut être périmé. Nouvelle tentative toutes les 10 s.'

@@ -1,6 +1,7 @@
-# Guide d'utilisation d'AgenticOS
+# Guide d'utilisation d'iZy OS
 
-AgenticOS est le cockpit local d'où je lance mes agents Claude (les routines d'AgentPO, specs-reader, le conseil de refinement, product-spec, l'état du brief matinal, la testabilité d'AgentQA), je les regarde travailler et je relis leurs comptes rendus au même endroit. Il tourne sur mon PC Windows, pour un seul utilisateur, et ne contient aucun savoir métier : les consignes restent chez leur fournisseur. Ce guide s'adresse à un collègue à qui je montre l'outil, ou à moi dans trois mois. Il décrit l'état du 20 novembre 2026, avec la refonte de l'interface « Le QG d'iZy ».
+iZy OS est le cockpit local d'où je lance mes agents Claude (les routines d'AgentPO, specs-reader, le conseil de refinement, product-spec, l'état du brief matinal, la testabilité d'AgentQA), je les regarde travailler et je relis leurs comptes rendus au même endroit. Il tourne sur mon PC Windows, pour un seul utilisateur, et ne contient aucun savoir métier : les consignes restent chez leur fournisseur. Ce guide s'adresse à un collègue à qui je montre l'outil, ou à moi dans trois mois. Il décrit l'état du 20 novembre 2026, avec la refonte de l'interface « Le QG d'iZy ».
+Le produit s'appelle iZy OS. Son nom technique, `agenticos`, reste dans le CLI (`agenticos run`, `agenticos serve`), dans les tâches planifiées (dossier `\AgenticOS\`), dans les variables `AGENTICOS_*` et dans les noms de dossiers et de fichiers, jusqu'à M10 : quand ce guide cite une commande, une tâche ou un chemin, il garde donc ce nom.
 
 ## Sommaire
 
@@ -31,9 +32,9 @@ AgenticOS est le cockpit local d'où je lance mes agents Claude (les routines d'
 
 ## À quoi ça sert
 
-Avant AgenticOS, chaque agent se lançait à sa façon (session Claude Code, script PowerShell, tâche planifiée, déclencheur claude.ai) et rangeait ses sorties à sa façon. Deux conséquences : personne ne voyait qu'un run avait échoué, et les comptes rendus étaient dispersés sans que rien dise lequel restait à lire.
+Avant iZy OS, chaque agent se lançait à sa façon (session Claude Code, script PowerShell, tâche planifiée, déclencheur claude.ai) et rangeait ses sorties à sa façon. Deux conséquences : personne ne voyait qu'un run avait échoué, et les comptes rendus étaient dispersés sans que rien dise lequel restait à lire.
 
-AgenticOS pose par-dessus un registre des actions, un lanceur, un historique et un dashboard. Tout tient dans une boucle :
+iZy OS pose par-dessus un registre des actions, un lanceur, un historique et un dashboard. Tout tient dans une boucle :
 
 1. lancer une action ;
 2. suivre le run en direct ;
@@ -65,7 +66,7 @@ Start-ScheduledTask -TaskPath '\AgenticOS\' -TaskName serveur
 
 Arrêter le serveur ne tue pas les runs en cours (leurs workers sont détachés). À la main, `agenticos serve [--port N]` fait la même chose, mais un seul serveur peut tenir le port 4680 : arrête d'abord la tâche. Le CLI `agenticos` est sur le PATH grâce à `npm link` ; `node src\cli.ts` est équivalent.
 
-Le serveur relit seul les manifestes et les consignes. Il ne relit pas son propre code : après une mise à jour d'AgenticOS, redémarre la tâche.
+Le serveur relit seul les manifestes et les consignes. Il ne relit pas son propre code : après une mise à jour d'iZy OS, redémarre la tâche.
 
 ## Le tour des écrans
 
@@ -75,7 +76,7 @@ L'interface s'appelle « Le QG d'iZy » (refonte du 20 novembre 2026, `DESIGN.md
 
 Elle reste en haut de chaque page. De gauche à droite :
 
-- la marque « AgenticOS » (retour à l'accueil) ;
+- la marque « iZy OS » (retour à l'accueil) ;
 - les onglets Accueil, Run en direct, Actions et Historique. « Run en direct » mène au run en cours (un losange bleu le marque), sinon au dernier run ; sans aucun run, l'onglet est grisé ;
 - hors de l'accueil, trois compteurs : runs en cours, CR à relire, pannes depuis 24 h (cadre rouge quand il y en a). Un clic sur celui des pannes ouvre l'Historique filtré sur PANNE, ECHEC et TIMEOUT depuis 24 h. Sur l'accueil, l'annonciateur les remplace ;
 - iZy en miniature avec son état écrit à côté (« iZy · au travail »). Un clic ouvre son menu. Sur l'accueil, la miniature est masquée : iZy y est déjà en grand ;
@@ -234,7 +235,7 @@ Le CR est le fichier `report.md` du run : un en-tête (action, paramètres, stat
 | TIMEOUT | Délai dépassé | Délai de l'action dépassé, ou 2 h d'attente en file |
 | ARRETE | Arrêté | Arrêt demandé |
 
-Les six premiers sont des verdicts, rendus par l'agent ; les quatre derniers sont des états techniques posés par AgenticOS. L'agent écrit son verdict sur la première ligne de son message (`STATUT: OK`, `STATUT: PARTIEL — cause`). C'est le préambule `prompts/_statut.md`, injecté par AgenticOS dans chaque consigne, qui le lui demande (ADR-0005).
+Les six premiers sont des verdicts, rendus par l'agent ; les quatre derniers sont des états techniques posés par iZy OS. L'agent écrit son verdict sur la première ligne de son message (`STATUT: OK`, `STATUT: PARTIEL — cause`). C'est le préambule `prompts/_statut.md`, injecté par iZy OS dans chaque consigne, qui le lui demande (ADR-0005).
 
 Deux sections du CR sont à lire en premier :
 
@@ -271,7 +272,7 @@ Quand un run finit :
 - un toast apparaît en bas à droite (sur l'accueil d'un écran large, à partir de 1680 px, il se loge dans la barre haute), avec iZy dans l'état de l'événement, le statut, la cause ou la durée, un bouton (« Ouvrir le CR », ou « Décider » pour un CR à valider) et une croix. Il reste de 4 à 12 secondes selon le statut (OK 6 s, ARRETE 4 s, panne 12 s), en pause au survol et au focus ; trois toasts au plus, le plus récent en haut. `Alt+O` ouvre le dernier, `Échap` ferme celui qui a le focus. Un lecteur d'écran les annonce poliment, sans couper une lecture en cours, même pour une panne ;
 - si le son est activé, une sonnette discrète retentit, un seul onglet sonne même si plusieurs sont ouverts ;
 - le titre de l'onglet porte le nombre de CR à relire ;
-- si l'onglet était caché, aucun toast ne s'affiche : une lampe sarcelle s'allume sur l'angle de l'icône de l'onglet (le logo AgenticOS, plaque sarcelle et « A »), et s'éteint quand je reviens.
+- si l'onglet était caché, aucun toast ne s'affiche : une lampe sarcelle s'allume sur l'angle de l'icône de l'onglet (le logo iZy OS, plaque sarcelle et « A »), et s'éteint quand je reviens.
 
 Si le détail du run est déjà ouvert, pas de toast : le tampon du statut se pose sur le bandeau de fin. Si l'onglet était caché, un seul toast de synthèse attend au retour. Le son ne joue qu'après un premier clic dans la page (règle des navigateurs), et le menu d'iZy le dit.
 
@@ -279,7 +280,7 @@ Si le détail du run est déjà ouvert, pas de toast : le tampon du statut se po
 
 Un agent qui veut faire une écriture qu'il n'a pas le droit de faire seul (un commentaire Jira par exemple) ne la tente pas. Il la décrit à la fin de son CR et finit en `A_VALIDER`. Le détail du run affiche alors une carte par proposition : la cible, le nom exact de l'outil, un aperçu du contenu.
 
-Je coche ce que j'accepte, puis « Autoriser et continuer ». AgenticOS relance la session de l'agent avec les seuls outils cochés et lui ordonne d'exécuter les seules propositions retenues. Cette suite joue le rôle du chef : elle part sans la fiche d'agent de l'action, puisqu'une fiche comme celles d'AgentPO interdit justement les écritures externes, et sans sous-agent (ADR-0023). Comme une reprise garderait la fiche de la session, la suite prend à sa place l'agent intégré `general-purpose` de Claude Code (ADR-0024). La suite s'ouvre en direct, et son CR liste les appels réellement faits avec les outils accordés. « Tout refuser » clôt la décision sans rien lancer (et s'annule).
+Je coche ce que j'accepte, puis « Autoriser et continuer ». iZy OS relance la session de l'agent avec les seuls outils cochés et lui ordonne d'exécuter les seules propositions retenues. Cette suite joue le rôle du chef : elle part sans la fiche d'agent de l'action, puisqu'une fiche comme celles d'AgentPO interdit justement les écritures externes, et sans sous-agent (ADR-0023). Comme une reprise garderait la fiche de la session, la suite prend à sa place l'agent intégré `general-purpose` de Claude Code (ADR-0024). La suite s'ouvre en direct, et son CR liste les appels réellement faits avec les outils accordés. « Tout refuser » clôt la décision sans rien lancer (et s'annule).
 
 Avant de cliquer :
 
@@ -346,7 +347,7 @@ Une suite ne prend que les dossiers en plus écrits en dur dans le manifeste, ja
 
 Dans l'historique, le champ de recherche cherche dans le libellé, l'id d'action, la cause et le corps du CR, sans accents ni casse. Les filtres (tuiles de statut, fournisseur, période, non lus, action) se combinent avec le texte, et tout est dans l'URL. Le Relevé de l'Historique montre l'activité jour par jour et mène à un jour d'un clic. Depuis n'importe quel écran, la palette (`Ctrl+K`) retrouve un CR par quelques lettres.
 
-Les routines historiques d'AgentPO apparaissent aussi, avec la puce « hérité » : AgenticOS lit leur journal `_execution.log` sur place, sans jamais le modifier. Les lignes d'étape du lanceur (`calcul …`, `extraction …`, déclarées dans `legacy_journal.steps`) ne ferment pas un run ; `INTERROMPU` et `QUOTA` y comptent comme des échecs.
+Les routines historiques d'AgentPO apparaissent aussi, avec la puce « hérité » : iZy OS lit leur journal `_execution.log` sur place, sans jamais le modifier. Les lignes d'étape du lanceur (`calcul …`, `extraction …`, déclarées dans `legacy_journal.steps`) ne ferment pas un run ; `INTERROMPU` et `QUOTA` y comptent comme des échecs.
 
 Pour savoir ce qui a été fait des runs, par exemple pour un taux d'acceptation, `agenticos marks` sort en JSON une ligne par run : statut, coût, minutes gagnées déclarées, lu ou non, refusé ou autorisé, rejoué, continué. `--since 2026-11-01` et `--provider AgentPO` filtrent ; `GET /api/marks?since=…&provider=…` rend les mêmes lignes. Les entrées héritées n'y sont pas.
 
@@ -354,7 +355,7 @@ Un run tombé sur la limite d'usage de Claude finit en échec, avec pour cause �
 
 ## Déclarer une action
 
-Une action se déclare dans un manifeste YAML. Le registre est `actions.yaml` à la racine d'AgenticOS, qui inclut les manifestes des fournisseurs (`include:`). Le serveur relit le registre seul quand un manifeste, une consigne ou un script change. Un manifeste cassé perd ses actions jusqu'à sa réparation, et ses erreurs s'affichent sur l'écran Actions.
+Une action se déclare dans un manifeste YAML. Le registre est `actions.yaml` à la racine d'iZy OS, qui inclut les manifestes des fournisseurs (`include:`). Le serveur relit le registre seul quand un manifeste, une consigne ou un script change. Un manifeste cassé perd ses actions jusqu'à sa réparation, et ses erreurs s'affichent sur l'écran Actions.
 
 Un exemple réel, tiré de `AgentPO/.agenticos/actions.yaml` :
 
@@ -435,7 +436,7 @@ Une action `claude` peut lancer un script du fournisseur avant l'agent (ADR-0019
 | Champ de `prepare` | Défaut | Règle |
 |---|---|---|
 | `command` | requis | Un `.ps1` ou un `.exe`, relatif au manifeste, lancé comme le runner `script` |
-| `args` | aucun | Textes fixes. Seul jeton : `{{prepare_dir}}`, le dossier créé par AgenticOS |
+| `args` | aucun | Textes fixes. Seul jeton : `{{prepare_dir}}`, le dossier créé par iZy OS |
 | `preamble_file` | aucun | Texte placé en tête de la consigne |
 | `expect` | aucun | Fichier que le script doit écrire dans le dossier |
 | `success_codes` | `[0]` | Codes de sortie qui valent succès |
@@ -443,7 +444,7 @@ Une action `claude` peut lancer un script du fournisseur avant l'agent (ADR-0019
 
 Ce qui se passe au lancement :
 
-1. AgenticOS crée `runs/<id>/prepare/` et lance le script. Sa sortie va dans le transcript, jetons et mots de passe reconnaissables masqués.
+1. iZy OS crée `runs/<id>/prepare/` et lance le script. Sa sortie va dans le transcript, jetons et mots de passe reconnaissables masqués.
 2. Le script échoue (code hors `success_codes`, délai dépassé, fichier `expect` absent, ou dossier vide sans `expect`) : le run finit en `PANNE`, la cause tient en une ligne, Claude n'est pas lancé et le coût est nul.
 3. Sinon, l'agent reçoit le préambule `_statut.md`, le `preamble_file`, la consigne, puis une dernière ligne `Dossier préparé : <chemin>`. Le dossier est lisible par l'agent (`--add-dir`).
 
@@ -481,7 +482,7 @@ Actions déclarées aujourd'hui :
 
 ## Ce qu'un run a le droit de faire
 
-Un run hérite du `.claude/settings.json` de son dossier de travail. Son action y ajoute ses `allowedTools` et ses `add_dirs` (ADR-0006, ADR-0014). Sans `mcp: claudeai`, il n'a aucun serveur MCP (ADR-0020). Sous une fiche d'agent, il n'a que les outils de la fiche, et `allowedTools` ne peut pas en ajouter (ADR-0021). Une suite autorisée part sans fiche (ADR-0023). Tout ce qu'une action peut faire en plus se lit donc dans son manifeste et dans sa fiche. AgenticOS ne passe aucune option de permission : `bypassPermissions` et `--dangerously-skip-permissions` n'existent pas dans le code.
+Un run hérite du `.claude/settings.json` de son dossier de travail. Son action y ajoute ses `allowedTools` et ses `add_dirs` (ADR-0006, ADR-0014). Sans `mcp: claudeai`, il n'a aucun serveur MCP (ADR-0020). Sous une fiche d'agent, il n'a que les outils de la fiche, et `allowedTools` ne peut pas en ajouter (ADR-0021). Une suite autorisée part sans fiche (ADR-0023). Tout ce qu'une action peut faire en plus se lit donc dans son manifeste et dans sa fiche. iZy OS ne passe aucune option de permission : `bypassPermissions` et `--dangerously-skip-permissions` n'existent pas dans le code.
 
 Règles de Claude Code à connaître pour écrire un manifeste (vérifiées dans sa documentation et sur des runs réels) :
 
@@ -524,7 +525,7 @@ Quand un run finit autrement que par `OK`, Windows affiche une notification en b
 
 - Les statuts `PARTIEL`, `PANNE`, `A_VALIDER`, `INCONNU`, `ECHEC` et `TIMEOUT` en produisent un. Pas `OK`, ni `ARRETE` : un run que tu arrêtes toi-même ne te notifie pas.
 - Les runs planifiés comme les runs manuels : c'est le process qui porte le run qui l'émet, pas le serveur. Exception : un run orphelin (son process est mort sans statut) n'a plus personne pour l'émettre ; le serveur le fait quand il le voit passer en `ECHEC`, une seule fois, y compris pour un orphelin clos à son démarrage.
-- Le toast s'affiche sous le nom « Windows PowerShell », parce qu'AgenticOS n'a pas d'identité d'application propre. C'est normal.
+- Le toast s'affiche sous le nom « Windows PowerShell », parce qu'iZy OS n'a pas d'identité d'application propre. C'est normal.
 - Un toast qui échoue ne change rien au run. La raison est dans `runs/<id>/toast.log` ou dans la ligne « toast Windows » du transcript.
 - Un toast désactivé (`AGENTICOS_NO_TOAST=1`, faux claude, dossier de test) laisse la ligne « toast Windows ignoré : <raison> » dans le transcript. Un run `OK` ou `ARRETE` n'en laisse aucune.
 - Le lien du toast suit `port` de la [configuration](#configuration-par-utilisateur) (4680 par défaut). Un serveur lancé à la main avec `serve --port` sur un autre port n'y est pas : le lien garde le port configuré.
@@ -573,7 +574,7 @@ taskFolders: ['\AgentPO\', '\AgenticOS\']
 | PANNE « préparation : délai de 10 min dépassé » | Le script n'a pas fini à temps | Augmenter `prepare.timeout`, ou chercher ce qui bloque |
 | `brief-etat` en PANNE « ArtifactData introuvable » | En `claude -p`, les outils Artifact sont coupés par défaut | Corrigé le 20 novembre : le runner les allume quand l'action en déclare un dans `allowedTools`. Rejouer |
 | `audit-hygiene` finit PARTIEL | La consigne demande d'écrire dans `journal/routines/` | Attendu jusqu'à la bascule (M5) |
-| CR en style télégraphique | Les hooks de mon profil Claude tournent aussi dans les runs | Réglage de mon profil, pas d'AgenticOS |
+| CR en style télégraphique | Les hooks de mon profil Claude tournent aussi dans les runs | Réglage de mon profil, pas d'iZy OS |
 | Process encore vivant après Stop | Process hors de l'arbre du runner | Le tuer à la main |
 | Une action disparaît quelques secondes | Manifeste en cours d'édition | Finir l'édition, la liste se met à jour seule |
 | Code modifié sans effet | Le serveur ne recharge pas son propre code | Redémarrer la tâche |
@@ -593,7 +594,7 @@ Le détail est dans `docs/roadmap.md` et `docs/PRD.md` ; les décisions d'archit
 
 ## Lexique
 
-- Action : ce qu'AgenticOS sait lancer, déclaré dans un manifeste.
+- Action : ce qu'iZy OS sait lancer, déclaré dans un manifeste.
 - Runner : la manière d'exécuter une action (`claude`, `script`, `cloud-trigger`).
 - Run : une exécution d'une action, rangée dans `runs/<id>/`.
 - CR : compte rendu d'un run, le fichier `report.md`.

@@ -513,7 +513,7 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
                   ? `Précision trop longue : 8 Ko au plus (${Math.ceil(noteBytes / 1024)} Ko).`
                   : noteBytes >= NOTE_COUNTER_FROM
                     ? `${(noteBytes / 1024).toFixed(1)} Ko sur 8 Ko.`
-                    : 'Une consigne en plus de celle qu’AgenticOS génère. 8 Ko au plus.'}
+                    : 'Une consigne en plus de celle qu’iZy OS génère. 8 Ko au plus.'}
               </p>
             </details>
           </div>

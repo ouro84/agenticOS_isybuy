@@ -269,9 +269,9 @@ export function reduceFinish(state: FinishState, signal: Signal, ctx: FinishCont
 // ---------------------------------------------------------------------------------------------------------------
 // Titre et favicon
 
-/** « (14) AgenticOS » : le nombre de CR à relire, valable sur tous les écrans (la Boîte CR est devenue l'accueil). */
+/** « (14) iZy OS » : le nombre de CR à relire, valable sur tous les écrans (la Boîte CR est devenue l'accueil). */
 export const titleFor = (total: number | null | undefined): string =>
-  total !== null && total !== undefined && total > 0 ? `(${total}) AgenticOS` : 'AgenticOS';
+  total !== null && total !== undefined && total > 0 ? `(${total}) iZy OS` : 'iZy OS';
 
 /**
  * Logo de la barre haute (comme `index.html`) avec une lampe allumée sur l'angle haut droit : sarcelle vive

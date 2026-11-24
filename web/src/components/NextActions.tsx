@@ -219,7 +219,7 @@ export function NextActions({ run, reload }: { run: RunDetail; reload: () => voi
           {interrupted ? (
             <p className="next__warn">
               Ce run a été {run.status === 'ARRETE' ? 'arrêté' : 'coupé par son délai'} avant sa fin : son travail a pu être fait en
-              partie. AgenticOS le signale à l’agent en tête de consigne.
+              partie. iZy OS le signale à l’agent en tête de consigne.
             </p>
           ) : null}
           <textarea

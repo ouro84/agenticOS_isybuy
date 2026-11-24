@@ -47,7 +47,7 @@ export function fixIsCommand(error: HealthError): boolean {
 export function unreachableError(since: string): HealthError {
   return {
     id: SERVER_UNREACHABLE_ID,
-    message: 'le serveur AgenticOS ne répond plus : les écrans gardent leur dernière lecture et rien ne se lance. '
+    message: 'le serveur iZy OS ne répond plus : les écrans gardent leur dernière lecture et rien ne se lance. '
       + `Relancer sa tâche planifiée. Pour réparer : ${SERVER_TASK_FIX}`,
     fix: SERVER_TASK_FIX,
     at: since,

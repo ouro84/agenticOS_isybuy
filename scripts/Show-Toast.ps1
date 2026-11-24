@@ -74,7 +74,7 @@ if ($env:AGENTICOS_TOAST_PORT -match '^\d{1,5}\z' -and [int]$env:AGENTICOS_TOAST
 
 $label = Get-Bounded $env:AGENTICOS_TOAST_LABEL $labelMax
 $cause = Get-Bounded $env:AGENTICOS_TOAST_CAUSE $causeMax
-if ($label -eq '') { $label = 'Run AgenticOS' }
+if ($label -eq '') { $label = 'Run iZy OS' }
 
 $title = [System.Security.SecurityElement]::Escape($label)
 $body = [System.Security.SecurityElement]::Escape($statusLabels[$status])

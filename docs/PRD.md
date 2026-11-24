@@ -1,4 +1,4 @@
-# PRD — AgenticOS
+# PRD — iZy OS
 
 Version 1.0 · 8 octobre 2026 · Arnaud Solente (PO S2P, iSYBUY)
 
@@ -51,7 +51,7 @@ Arnaud seul, sur son PC Windows 11, en local. Profil TDAH : un outil qui ne donn
 
 ### 6.1 Registre des actions
 
-- R1. Un fichier central `actions.yaml` à la racine d'AgenticOS déclare les actions et inclut les manifestes des fournisseurs (`include:`).
+- R1. Un fichier central `actions.yaml` à la racine d'iZy OS déclare les actions et inclut les manifestes des fournisseurs (`include:`).
 - R2. Le serveur recharge le registre à chaud quand un manifeste change.
 - R3. Détection de dérive : une consigne présente dans `AgentPO\scripts\consignes\` sans action déclarée apparaît avec un badge « non déclarée ».
 - R4. Un manifeste invalide est signalé dans l'interface avec la ligne fautive ; les actions valides restent utilisables.

@@ -220,7 +220,7 @@ export function RunDetailView({ id }: { id: string }) {
     <main className="page run-page">
       {notFound ? <ErrorBanner title="Run introuvable." detail={id} /> : null}
       {error && !notFound ? (
-        <ErrorBanner title="Le serveur AgenticOS ne répond pas." detail="Reconnexion automatique, nouvelle tentative toutes les 10 s." />
+        <ErrorBanner title="Le serveur iZy OS ne répond pas." detail="Reconnexion automatique, nouvelle tentative toutes les 10 s." />
       ) : null}
       {loading && !run ? <p className="state">Chargement du run…</p> : null}
       {run?.legacy ? null : <RunSwitch currentId={id} />}

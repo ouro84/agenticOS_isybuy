@@ -338,7 +338,7 @@ async function postForId(url: string, body: unknown, signal?: AbortSignal): Prom
     });
   } catch (err) {
     if (signal?.aborted) throw err;
-    throw new ApiError(0, 'Le serveur AgenticOS ne répond pas. Vérifier que « agenticos serve » tourne.');
+    throw new ApiError(0, 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.');
   }
   if (!res.ok) throw await failure(res);
   const parsed: unknown = await res.json().catch(() => null);
@@ -371,7 +371,7 @@ export interface AnswersBody {
   note: string;
 }
 
-const UNREACHABLE = 'Le serveur AgenticOS ne répond pas. Vérifier que « agenticos serve » tourne.';
+const UNREACHABLE = 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.';
 
 /**
  * Brouillon des réponses : PUT, 200 → `{ draft, prompt }` (`prompt` : aperçu de la consigne générée). 409 : `code`
@@ -439,7 +439,7 @@ async function writeDecision(method: 'POST' | 'DELETE', id: string, signal?: Abo
     });
   } catch (err) {
     if (signal?.aborted) throw err;
-    throw new ApiError(0, 'Le serveur AgenticOS ne répond pas. Vérifier que « agenticos serve » tourne.');
+    throw new ApiError(0, 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.');
   }
   if (!res.ok) throw await failure(res);
   return (await res.json()) as DecisionAck;
@@ -675,7 +675,7 @@ export async function launchRun(
     });
   } catch (err) {
     if (signal?.aborted) throw err;
-    throw new ApiError(0, 'Le serveur AgenticOS ne répond pas. Vérifier que « agenticos serve » tourne.');
+    throw new ApiError(0, 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.');
   }
   if (!res.ok) throw await failure(res);
   const body: unknown = await res.json().catch(() => null);
@@ -705,7 +705,7 @@ export async function stopRun(id: string, signal?: AbortSignal): Promise<StopAck
     });
   } catch (err) {
     if (signal?.aborted) throw err;
-    throw new ApiError(0, 'Le serveur AgenticOS ne répond pas. Vérifier que « agenticos serve » tourne.');
+    throw new ApiError(0, 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.');
   }
   if (!res.ok) throw await failure(res);
   const body: unknown = await res.json().catch(() => null);

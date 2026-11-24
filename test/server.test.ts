@@ -172,7 +172,7 @@ describe('serveur — local seulement (AC-1)', () => {
       cwd: tmpdir(), encoding: 'utf8', env: cliEnv(),
     });
     assert.equal(result.status, 1, result.stderr);
-    assert.ok(result.stderr.includes(`port ${handle.port} déjà utilisé : un serveur AgenticOS tourne peut-être déjà`), result.stderr);
+    assert.ok(result.stderr.includes(`port ${handle.port} déjà utilisé : un serveur iZy OS tourne peut-être déjà`), result.stderr);
     assert.ok(!/\n\s+at /.test(result.stderr), result.stderr);
   });
 });
