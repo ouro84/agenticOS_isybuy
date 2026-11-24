@@ -5,7 +5,7 @@
 // `sujet.yaml` est une donnée synchronisée, donc modifiable par un tiers (ADR-0015) : tout est revalidé à la lecture,
 // jamais un chemin absolu dans un message, jamais un lien symbolique ou une jonction suivi.
 
-import { lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { parseDocument, stringify } from 'yaml';
 import { currentConfig } from '../config.ts';
@@ -22,6 +22,8 @@ export const MAX_JIRA_KEYS = 20;
 export const MAX_DOCUMENTS = 50;
 /** Au-delà, les dossiers suivants (ordre alphabétique) sont ignorés avec un problème de liste. */
 export const MAX_SUBJECTS = 500;
+/** Avertissements de lecture par champ (clés Jira, documents) ; le reste tient en une ligne « … et N autres ». */
+export const MAX_WARNINGS_PER_FIELD = 10;
 
 const KNOWN_KEYS = ['titre', 'parcours', 'notion', 'jira', 'documents', 'statut', 'createdAt'];
 const CONTROL = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
@@ -139,9 +141,11 @@ export function parseSubject(id: string, text: string): SubjectRead {
       warnings.push('jira ignorée (liste de clés attendue)');
     } else {
       let dropped = 0;
+      let badKeys = 0;
       for (const key of data.jira) {
         if (typeof key !== 'string' || !JIRA_KEY_PATTERN.test(key)) {
-          warnings.push(`clé Jira ${shownName(String(key))} ignorée (forme PROJET-123 attendue)`);
+          badKeys++;
+          if (badKeys <= MAX_WARNINGS_PER_FIELD) warnings.push(`clé Jira ${shownName(String(key))} ignorée (forme PROJET-123 attendue)`);
         } else if (jira.includes(key)) {
           // doublon retiré sans bruit
         } else if (jira.length >= MAX_JIRA_KEYS) {
@@ -150,6 +154,7 @@ export function parseSubject(id: string, text: string): SubjectRead {
           jira.push(key);
         }
       }
+      if (badKeys > MAX_WARNINGS_PER_FIELD) warnings.push(`… et ${badKeys - MAX_WARNINGS_PER_FIELD} autres clés Jira ignorées`);
       if (dropped > 0) warnings.push(`${dropped} clé(s) Jira au-delà de ${MAX_JIRA_KEYS} ignorée(s)`);
     }
   }
@@ -159,6 +164,7 @@ export function parseSubject(id: string, text: string): SubjectRead {
     if (!Array.isArray(data.documents)) {
       warnings.push('documents ignorés (liste attendue)');
     } else {
+      let badDocs = 0;
       data.documents.forEach((item, index) => {
         if (documents.length >= MAX_DOCUMENTS) {
           if (index === MAX_DOCUMENTS) warnings.push(`documents au-delà de ${MAX_DOCUMENTS} ignorés`);
@@ -173,13 +179,14 @@ export function parseSubject(id: string, text: string): SubjectRead {
           else titleProblem = checked.reason;
         }
         if (url === null || !url.ok) {
-          warnings.push(`document ${index + 1} ignoré (${url === null ? 'table { titre, url } attendue' : url.reason})`);
+          if (++badDocs <= MAX_WARNINGS_PER_FIELD) warnings.push(`document ${index + 1} ignoré (${url === null ? 'table { titre, url } attendue' : url.reason})`);
         } else if (titleProblem !== null) {
-          warnings.push(`document ${index + 1} ignoré (titre : ${titleProblem})`);
+          if (++badDocs <= MAX_WARNINGS_PER_FIELD) warnings.push(`document ${index + 1} ignoré (titre : ${titleProblem})`);
         } else {
           documents.push({ title: docTitle, url: url.value });
         }
       });
+      if (badDocs > MAX_WARNINGS_PER_FIELD) warnings.push(`… et ${badDocs - MAX_WARNINGS_PER_FIELD} autres documents ignorés`);
     }
   }
 
@@ -196,14 +203,14 @@ export function parseSubject(id: string, text: string): SubjectRead {
 }
 
 /** null : dossier ou fichier absent ; sinon lu (illisible compris). Jamais d'exception. */
-export function readSubject(id: string, dir: string = subjectsDir()): SubjectRead | null {
+export function readSubject(id: string, dir: string = subjectsDir(), lstat: typeof lstatSync = lstatSync): SubjectRead | null {
   if (!isSubjectId(id)) return null;
   const folder = path.join(dir, id);
   const unreadable = (error: string): SubjectRead => ({ ok: false, id, error });
   try {
     let stats;
     try {
-      stats = lstatSync(folder);
+      stats = lstat(folder);
     } catch (error) {
       const code = errorCode(error);
       if (code === 'ENOENT' || code === 'ENOTDIR') return null;
@@ -211,9 +218,11 @@ export function readSubject(id: string, dir: string = subjectsDir()): SubjectRea
     }
     if (stats.isSymbolicLink()) return unreadable('lien refusé : le dossier du sujet est un lien symbolique ou une jonction');
     if (!stats.isDirectory()) return null;
+    // NTFS ignore la casse : `abc` ouvrirait le dossier `ABC`, que listSubjects écarte. Le nom réel doit être l'id exact.
+    if (path.basename(realpathSync.native(folder)) !== id) return null;
     const file = path.join(folder, SUBJECT_FILE);
     try {
-      stats = lstatSync(file);
+      stats = lstat(file);
     } catch (error) {
       const code = errorCode(error);
       if (code === 'ENOENT' || code === 'ENOTDIR') return null;
@@ -290,11 +299,18 @@ export function subjectsSignature(dir: string = subjectsDir()): string {
   if (folders === null) return 'absent';
   if (folders.error !== null) return 'erreur';
   const parts: string[] = [];
-  for (const name of folders.names.slice(0, MAX_SUBJECTS + 1)) {
+  let counted = 0;
+  for (const name of folders.names) {
     if (!isSubjectId(name)) {
       parts.push(`${name}:?`);
       continue;
     }
+    // Même plafond que listSubjects : au-delà, un dossier de plus ne change pas la liste.
+    if (counted >= MAX_SUBJECTS) {
+      parts.push('plafond');
+      break;
+    }
+    counted++;
     try {
       // lstat : un lien change de nature (et de signature) sans que la cible compte.
       const folder = lstatSync(path.join(dir, name));

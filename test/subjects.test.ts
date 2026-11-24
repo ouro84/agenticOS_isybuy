@@ -1,7 +1,7 @@
 // Sujets (ADR-0029, issue #36) : lecture et validation de sujet.yaml, liste, signature, création, rattachement.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -108,6 +108,19 @@ describe('parseSubject', () => {
     assert.match(notList.warnings[0], /^jira ignorée/);
   });
 
+  it('avertissements plafonnés à 10 par champ, plus une ligne « … et N autres »', () => {
+    const keys = Array.from({ length: 15 }, (_, i) => `mauvaise${i}`).join(', ');
+    const docs = Array.from({ length: 14 }, () => '  - { titre: X, url: pas-une-url }').join('\n');
+    const subject = ok(`titre: T\nparcours: p\nstatut: actif\njira: [${keys}, IDT-1]\ndocuments:\n${docs}\n`);
+    assert.deepEqual(subject.jira, ['IDT-1']);
+    const jiraLines = subject.warnings.filter((line) => /Jira/.test(line));
+    assert.equal(jiraLines.length, 11);
+    assert.equal(jiraLines[10], '… et 5 autres clés Jira ignorées');
+    const docLines = subject.warnings.filter((line) => /document/.test(line));
+    assert.equal(docLines.length, 11);
+    assert.equal(docLines[10], '… et 4 autres documents ignorés');
+  });
+
   it('documents : élément fautif ignoré, titre facultatif, plafond de 50', () => {
     const subject = ok(`titre: T
 parcours: p
@@ -200,11 +213,35 @@ describe('readSubject', () => {
     try {
       symlinkSync(path.join(real, 'cible', 'sujet.yaml'), path.join(dir, 'fichier', 'sujet.yaml'), 'file');
     } catch {
+      t.skip('lien symbolique de fichier non permis sur ce poste (EPERM) : couvert par le test à lstat injecté');
       return;
     }
     const file = readSubject('fichier', dir);
     assert.ok(file && !file.ok);
     assert.match(file.error, /lien refusé/);
+  });
+
+  it('sujet.yaml en lien symbolique refusé (lstat injecté, sans droit de créer un lien)', () => {
+    const dir = freshDir();
+    put(dir, 'fichier', VALID);
+    const lstat = ((target: string, ...rest: unknown[]) => {
+      const stats = (lstatSync as (...args: unknown[]) => import('node:fs').Stats)(target, ...rest);
+      return path.basename(target) === 'sujet.yaml' ? Object.assign(Object.create(Object.getPrototypeOf(stats)), stats, { isSymbolicLink: () => true }) : stats;
+    }) as typeof lstatSync;
+    const file = readSubject('fichier', dir, lstat);
+    assert.ok(file && !file.ok);
+    assert.match(file.error, /lien refusé : sujet\.yaml est un lien symbolique/);
+    assert.ok(readSubject('fichier', dir)?.ok, 'sans injection, le même sujet se lit');
+  });
+
+  it('casse : un dossier ABC n\'est pas lisible par l\'id abc (NTFS ignore la casse, listSubjects l\'écarte)', () => {
+    const dir = freshDir();
+    put(dir, 'ABC', VALID);
+    assert.equal(readSubject('abc', dir), null);
+    assert.deepEqual(listSubjects(dir).subjects, []);
+    const exact = freshDir();
+    put(exact, 'abc', VALID);
+    assert.ok(readSubject('abc', exact)?.ok);
   });
 });
 
@@ -254,6 +291,23 @@ describe('listSubjects et subjectsSignature', () => {
     const listing = listSubjects(dir);
     assert.equal(listing.subjects.length, MAX_SUBJECTS);
     assert.deepEqual(listing.issues, ['plafond de 500 sujets atteint : 3 dossier(s) ignoré(s)']);
+  });
+
+  it('signature : même plafond que listSubjects, les dossiers au nom hors motif ne le consomment pas', () => {
+    const dir = freshDir();
+    for (let i = 0; i < 5; i++) mkdirSync(path.join(dir, `Hors${i}`));
+    const minimal = 'titre: T\nparcours: p\nstatut: actif\n';
+    for (let i = 0; i < MAX_SUBJECTS; i++) put(dir, `s${String(i).padStart(4, '0')}`, minimal);
+    const base = subjectsSignature(dir);
+    // Le 500e sujet (le dernier listé) change : la signature doit le voir.
+    utimesSync(path.join(dir, `s${String(MAX_SUBJECTS - 1).padStart(4, '0')}`, 'sujet.yaml'), new Date(2020, 0, 1), new Date(2020, 0, 1));
+    assert.notEqual(subjectsSignature(dir), base);
+    // Au-delà du plafond, un dossier de plus ne change pas ce que listSubjects rend (le message de plafond, lui, change une fois).
+    put(dir, 'zzzz1', minimal);
+    const capped = subjectsSignature(dir);
+    assert.ok(capped.endsWith('|plafond'));
+    put(dir, 'zzzz2', minimal);
+    assert.equal(subjectsSignature(dir), capped);
   });
 
   it('la signature change avec un fichier modifié, ajouté ou retiré, et pas autrement', () => {

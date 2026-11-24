@@ -75,7 +75,17 @@ describe('run --sujet', () => {
     assert.equal(result.code, 0, result.stderr);
     const meta = rawMeta(result.id!);
     assert.ok(!Object.hasOwn(meta, 'subjectId'));
-    assert.deepEqual(Object.keys(meta).slice(0, 8), ['schemaVersion', 'id', 'actionId', 'provider', 'runner', 'params', 'action', 'invocation']);
+    // Clés d'un meta.json d'avant #36 (createRun de 290ed44) ; le worker ne fait que remplir ces champs, jamais en ajouter ici.
+    assert.deepEqual(Object.keys(meta), [
+      'schemaVersion', 'id', 'actionId', 'provider', 'runner', 'params', 'action', 'invocation',
+      'status', 'cause', 'createdAt', 'startedAt', 'queuedAt', 'host',
+      'endedAt', 'durationMs', 'exitCode',
+      'pid', 'childPid', 'costUsd', 'reportedCostUsd', 'sessionId',
+      'parentRunId', 'rootRunId', 'resumeSessionId',
+      'replayOf',
+      'permissionDenials', 'outputs',
+      'proposals', 'proposalsError', 'authorization',
+    ]);
     assert.equal(meta.schemaVersion, 1);
     assert.equal(normalizeMeta(meta)?.subjectId, undefined);
   });

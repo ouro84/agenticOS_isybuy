@@ -149,9 +149,10 @@ function truncateUtf8(text: string, maxBytes: number): string {
   return `${text.slice(0, end)}…`;
 }
 
-/** Premier paragraphe de stderr : le message d'usage sans le texte d'aide qui le suit. */
+/** Premier paragraphe de stderr : le message d'usage sans le texte d'aide qui le suit ni les lignes `Avertissement : …` qui le précèdent. */
 export function usageMessage(stderr: string): string {
-  const [first] = stderr.replace(/^﻿/, '').trim().split(/\r?\n[ \t]*\r?\n/, 1);
+  const withoutWarnings = stderr.replace(/^﻿/, '').split(/\r?\n/).filter((line) => !line.trimStart().startsWith('Avertissement :')).join('\n');
+  const [first] = withoutWarnings.trim().split(/\r?\n[ \t]*\r?\n/, 1);
   const message = (first ?? '').trim();
   return truncateUtf8(message === '' ? 'paramètres refusés par le CLI' : message, MAX_ERROR_BYTES);
 }

@@ -71,7 +71,7 @@ export class SubjectIndex {
 }
 
 export type SubjectAttachment =
-  | { kind: 'explicite'; id: string; title: string | null; missing: boolean }
+  | { kind: 'explicite'; id: string; title: string | null; missing: boolean; unreadable?: true }
   | { kind: 'deduit'; id: string; title: string; key: string }
   | { kind: 'ambigu'; keys: string[]; candidates: { id: string; title: string }[] };
 
@@ -84,6 +84,7 @@ export function attachmentOf(meta: Pick<RunMeta, 'params' | 'subjectId'>, snapsh
   const explicit = meta.subjectId;
   if (typeof explicit === 'string' && explicit !== '') {
     const subject = snapshot.byId.get(explicit);
+    if (subject === undefined && snapshot.invalidById.has(explicit)) return { kind: 'explicite', id: explicit, title: null, missing: true, unreadable: true };
     return { kind: 'explicite', id: explicit, title: subject?.title ?? null, missing: subject === undefined };
   }
   const params: unknown = meta.params;

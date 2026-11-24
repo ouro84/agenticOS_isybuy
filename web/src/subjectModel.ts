@@ -5,11 +5,12 @@ import type { SubjectAttachment, SubjectItem, SubjectPrefill } from './api.ts';
 
 /**
  * Texte du badge d'un run : toujours écrit, jamais porté par la seule couleur.
- * Explicite : le titre ; déduit : « titre · déduit » ; ambigu : « Sujet ambigu (IDT-9) » ; introuvable : « Sujet introuvable ».
+ * Explicite : le titre ; déduit : « titre · déduit » ; ambigu : « Sujet ambigu (IDT-9) » ; introuvable : « Sujet introuvable » ; fichier du sujet illisible : « Sujet illisible ».
  */
 export function attachmentText(attachment: SubjectAttachment): string {
   switch (attachment.kind) {
     case 'explicite':
+      if (attachment.unreadable) return 'Sujet illisible';
       return attachment.missing || attachment.title === null ? 'Sujet introuvable' : attachment.title;
     case 'deduit':
       return `${attachment.title} · déduit`;

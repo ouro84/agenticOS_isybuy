@@ -698,7 +698,7 @@ export async function launchRun(
 // --- Sujets (ADR-0029) ---------------------------------------------------------------------
 
 export type SubjectAttachment =
-  | { kind: 'explicite'; id: string; title: string | null; missing: boolean }
+  | { kind: 'explicite'; id: string; title: string | null; missing: boolean; unreadable?: true }
   | { kind: 'deduit'; id: string; title: string; key: string }
   | { kind: 'ambigu'; keys: string[]; candidates: { id: string; title: string }[] };
 

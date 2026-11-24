@@ -14,6 +14,7 @@ describe('subjectModel', () => {
     const explicit: SubjectAttachment = { kind: 'explicite', id: 'a', title: 'Facturation', missing: false };
     assert.equal(attachmentText(explicit), 'Facturation');
     assert.equal(attachmentText({ kind: 'explicite', id: 'a', title: null, missing: true }), 'Sujet introuvable');
+    assert.equal(attachmentText({ kind: 'explicite', id: 'a', title: null, missing: true, unreadable: true }), 'Sujet illisible');
     assert.equal(attachmentText({ kind: 'deduit', id: 'a', title: 'Facturation', key: 'IDT-1' }), 'Facturation · déduit');
     assert.equal(
       attachmentText({ kind: 'ambigu', keys: ['IDT-9'], candidates: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }] }),
@@ -25,6 +26,7 @@ describe('subjectModel', () => {
     assert.equal(attachmentTarget({ kind: 'explicite', id: 'a', title: 'A', missing: false }), 'a');
     assert.equal(attachmentTarget({ kind: 'deduit', id: 'b', title: 'B', key: 'IDT-1' }), 'b');
     assert.equal(attachmentTarget({ kind: 'explicite', id: 'a', title: null, missing: true }), null);
+    assert.equal(attachmentTarget({ kind: 'explicite', id: 'a', title: null, missing: true, unreadable: true }), null);
     assert.equal(attachmentTarget({ kind: 'ambigu', keys: ['IDT-9'], candidates: [] }), null);
   });
 

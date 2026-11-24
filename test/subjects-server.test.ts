@@ -165,6 +165,9 @@ describe('attachmentOf', () => {
     assert.deepEqual(attachmentOf({ params: {}, subjectId: 'facturation' }, snapshot), { kind: 'explicite', id: 'facturation', title: 'Facturation électronique', missing: false });
     assert.deepEqual(attachmentOf({ params: {}, subjectId: 'disparu' }, snapshot), { kind: 'explicite', id: 'disparu', title: null, missing: true });
     assert.equal((attachmentOf({ params: {}, subjectId: 'casse' }, snapshot) as { missing: boolean }).missing, true);
+    // Illisible distingué d'introuvable : champ additionnel, `missing` reste vrai.
+    assert.deepEqual(attachmentOf({ params: {}, subjectId: 'casse' }, snapshot), { kind: 'explicite', id: 'casse', title: null, missing: true, unreadable: true });
+    assert.equal('unreadable' in attachmentOf({ params: {}, subjectId: 'disparu' }, snapshot)!, false);
   });
 
   it('B3 : valeur égale à la clé d’un seul sujet → déduit', () => {

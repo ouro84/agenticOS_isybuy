@@ -540,6 +540,34 @@ describe('agenticos continue --allow (CLI)', () => {
     assert.equal(suite.params && JSON.stringify(suite.params), JSON.stringify(parent.params));
   });
 
+  it('sujet (ADR-0029) : la suite autorisée reprend le sujet du parent ; sujet disparu : non rattachée, avertissement, code 0', async () => {
+    const subjectsDir = path.join(scratch, 'sujets');
+    const cont = { AGENTICOS_SUBJECTS_DIR: subjectsDir, FAKE_CLAUDE_SESSION_ID: SID };
+    const env = { ...cont, FAKE_CLAUDE_SCENARIO: 'a-valider' };
+    for (const id of ['suivi-a', 'suivi-b']) {
+      mkdirSync(path.join(subjectsDir, id), { recursive: true });
+      writeFileSync(path.join(subjectsDir, id, 'sujet.yaml'), `titre: Sujet ${id}\nparcours: produit\nstatut: actif\n`);
+    }
+    const first = cliRun(['run', 'propose', '--sujet', 'suivi-a'], env);
+    assert.ok(first.id, first.stderr);
+    const second = cliRun(['run', 'propose', '--sujet', 'suivi-b'], env);
+    assert.ok(second.id, second.stderr);
+    assert.equal(readMetaOf(first.id!).subjectId, 'suivi-a');
+
+    const suite = cliRun(['continue', first.id!, '--allow', '1'], cont);
+    assert.equal(suite.code, 0, suite.stderr);
+    assert.equal(suite.stderr, '');
+    assert.equal(readMetaOf(suite.id!).subjectId, 'suivi-a');
+    await waitFinal(suite.id!);
+
+    rmSync(path.join(subjectsDir, 'suivi-b'), { recursive: true });
+    const orphan = cliRun(['continue', second.id!, '--allow', '1'], cont);
+    assert.equal(orphan.code, 0, orphan.stderr);
+    assert.match(orphan.stderr, /^Avertissement : sujet suivi-b du run d'origine introuvable : run non rattaché/);
+    assert.ok(!Object.hasOwn(readMetaOf(orphan.id!), 'subjectId'));
+    await waitFinal(orphan.id!);
+  });
+
   it('deux numéros : outils dédoublonnés dans l’ordre, refusés = les autres, items nettoyés cochables (piège)', async () => {
     const parent = newParent('a-valider-piege');
     const result = cliRun(['continue', parent.id, '--allow', '3,1']);
