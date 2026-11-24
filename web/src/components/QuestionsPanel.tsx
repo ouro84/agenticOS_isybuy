@@ -823,7 +823,8 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload }: FormProps) 
           </p>
         ) : null}
         <div className="qpanel__actions">
-          <Classify run={run} reload={reload} />
+          {/* Classer ne vaut que pour un A_REPONDRE : sur un A_VALIDER, la même marque refuserait les propositions. */}
+          {run.status === 'A_REPONDRE' ? <Classify run={run} reload={reload} /> : null}
           <button
             type="button"
             className="btn btn-soft"

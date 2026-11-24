@@ -178,7 +178,7 @@ export function answerableQuestions(meta: RunMeta): number {
 
 /**
  * Répondre est possible quand Continuer l'est ET que le run porte au moins une question exploitable (sans `issue`),
- * sans classement sans réponse posé (`decision` refusée), sans réponses déjà envoyées : le fichier est envoyé
+ * sans classement sans réponse posé (`decision` refusée sur un A_REPONDRE seulement), sans réponses déjà envoyées : le fichier est envoyé
  * (`sentAt`, quelle que soit son empreinte) et sa suite n'a pas fini en ECHEC, TIMEOUT ou ARRETE. Le CLI refuse un
  * doublon sous le verrou : il fait foi.
  */
@@ -189,7 +189,9 @@ export function checkAnswerable(
   const refuse = (code: string, reason: string): AnswerableView => ({ ok: false, code, reason });
   if (!continuable.ok) return continuable;
   if (!questions?.items.some((item) => item.issue === null)) return refuse('no-question', 'aucune question exploitable à répondre');
-  if (decision?.outcome === 'refused') return refuse('refused', 'les questions sont classées sans réponse : annuler le classement d’abord');
+  // Le classement sans réponse ne vaut que pour un A_REPONDRE : sur un A_VALIDER, la même marque refuse les
+  // propositions et ne touche pas aux questions non bloquantes.
+  if (meta.status === 'A_REPONDRE' && decision?.outcome === 'refused') return refuse('refused', 'les questions sont classées sans réponse : annuler le classement d’abord');
   if (file?.sentAt) {
     const child = file.childRunId === null ? undefined : children.find((candidate) => candidate.folder === file.childRunId);
     if (!child || !RETRYABLE.includes(child.meta.status)) return refuse('already-answered', 'ces réponses sont déjà envoyées : une suite est en cours ou terminée');

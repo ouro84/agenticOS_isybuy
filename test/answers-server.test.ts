@@ -477,3 +477,29 @@ describe('classer sans répondre (décision sur A_REPONDRE)', () => {
     assert.ok((await inboxIds()).includes(id));
   });
 });
+
+describe('classement réservé à A_REPONDRE', () => {
+  const decide = (id: string) => send(`/api/runs/${id}/decision`, { method: 'POST', headers: WRITE, body: JSON.stringify({ outcome: 'refused' }) });
+  const PROPOSAL = { n: 1, tool: 'mcp__jira__addComment', target: 'IDT-1', preview: 'aperçu', previewTruncated: false, issue: null };
+
+  it('A_VALIDER avec propositions refusées et questions non bloquantes : les questions restent répondables (202)', async () => {
+    const id = await writeRun({ status: 'A_VALIDER', cause: 'propositions', proposals: [PROPOSAL], proposalsError: null });
+    assert.equal((await decide(id)).status, 200, '« Tout refuser » des propositions');
+    const shown = await waitDetail(id, (d) => d.decision?.outcome === 'refused');
+    assert.deepEqual(shown.questions.answerable, { ok: true });
+    const child = newId();
+    launcher = async () => ({ ok: true, id: child });
+    const reply = await answer(id, { expect: FP, answers: ANSWERS });
+    assert.equal(reply.status, 202, reply.body);
+    assert.deepEqual(reply.json, { id: child });
+  });
+
+  it('run OK avec questions : aucune voie de classement, la décision reste 409 not-a-valider', async () => {
+    const id = await writeRun({ status: 'OK', cause: null });
+    assert.equal((await detail(id)).questions.items.length, 2);
+    const reply = await decide(id);
+    assert.equal(reply.status, 409, reply.body);
+    assert.equal(reply.json.code, 'not-a-valider');
+    assert.throws(() => readFileSync(path.join(runsDir, id, 'marks.json')), { code: 'ENOENT' });
+  });
+});

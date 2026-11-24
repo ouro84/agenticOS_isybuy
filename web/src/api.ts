@@ -367,7 +367,8 @@ const UNREACHABLE = 'Le serveur AgenticOS ne répond pas. Vérifier que « agent
 
 /**
  * Brouillon des réponses : PUT, 200 → `{ draft, prompt }` (`prompt` : aperçu de la consigne générée). 409 : `code`
- * `questions-changed` (recharger), `already-answered`, `no-question` ; 400 saisie refusée ; 413 note trop longue.
+ * `questions-changed` (recharger), `already-answered`, `no-question` ; 400 saisie refusée ; 413 corps trop long, ou
+ * `code` `prompt-too-long` + `reason` quand la consigne générée dépasse 64 Ko.
  */
 export async function saveAnswersDraft(runId: string, body: AnswersBody, signal?: AbortSignal): Promise<{ draft: AnswersFile; prompt: string }> {
   let res: Response;
@@ -392,7 +393,9 @@ export async function saveAnswersDraft(runId: string, body: AnswersBody, signal?
 
 /**
  * Envoi des réponses : POST, 202 → `{ id }` de la suite (comme Continuer). 409 : `code` + `reason` (`questions-changed`,
- * `already-answered`, précondition de Continuer) ou `runId` (une suite tourne déjà) ; 400, 413, 429 et 503 comme un lancement.
+ * `already-answered`, `refused` pour un A_REPONDRE classé sans réponse, précondition de Continuer) ou `runId` (une suite
+ * tourne déjà) ; 413 `prompt-too-long` + `reason` quand la consigne générée dépasse 64 Ko (corps trop long sinon) ;
+ * 400, 429 et 503 comme un lancement.
  */
 export const sendAnswers = (runId: string, body: AnswersBody, signal?: AbortSignal): Promise<{ id: string }> =>
   postForId(`${runUrl(runId)}/answer`, body, signal);
