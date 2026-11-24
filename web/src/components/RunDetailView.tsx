@@ -15,6 +15,7 @@ import { LiveBar, LiveBody } from './LivePanel.tsx';
 import { RunSwitch } from './RunSwitch.tsx';
 import { NextActions } from './NextActions.tsx';
 import { Proposals } from './Proposals.tsx';
+import { QuestionsPanel } from './QuestionsPanel.tsx';
 import { RunFiche } from './RunFiche.tsx';
 import { RunFinale, RunRewards } from './RunFinale.tsx';
 import { RunFileIcon } from './RunIcons.tsx';
@@ -145,9 +146,12 @@ function DoneBody({ run, reload, read, live, digest, stepsActive, crTitle }: Don
             ) : (
               <p className="run-empty">Pas de compte rendu pour ce run.</p>
             )}
+            {/* Questions d'un CR A_REPONDRE (#29) : une zone du compte rendu, juste au-dessus de ses gestes. */}
+            {run.questions ? <QuestionsPanel key={run.id} run={run} reload={reload} /> : null}
             <NextActions run={run} reload={reload} />
           </section>
 
+          {/* Un run qui pose des questions n'a pas de propositions : seule reste l'autorisation d'une suite autorisée. */}
           <Proposals key={run.id} run={run} reload={reload} />
 
           {stepsActive && (live.status !== 'ready' || digest.rows.length > 0) ? (

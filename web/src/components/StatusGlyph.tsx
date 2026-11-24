@@ -51,11 +51,12 @@ export function GlyphShape({ kind }: GlyphShapeProps) {
         </>
       );
     case 'A_REPONDRE':
-      // Bulle de dialogue (provisoire, à revoir à la passe visuelle de la tâche 9) : distincte du losange d'A_VALIDER.
+      // Bulle de dialogue à coins coupés (haut gauche, bas droit, comme les panneaux), pointe en bas à gauche, « ? »
+      // dedans : l'agent attend une réponse. La forme la sépare du losange d'A_VALIDER, même famille magenta.
       return (
         <>
-          <path d="M3.5 3h13a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H9.5L6 17.5V14H3.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
-          <path d="M8.2 7.6a1.8 1.8 0 1 1 2.4 1.7c-.4.2-.6.5-.6 1M10 11.6v.1" />
+          <path d="M5.2 2.8h12.3v9L15.3 14H9.4l-3.9 3.4V14h-3V5.5z" />
+          <path d="M8.3 6.9a1.8 1.8 0 1 1 2.4 1.7c-.4.2-.7.5-.7 1M10 11.4v.1" />
         </>
       );
     case 'EN_COURS':

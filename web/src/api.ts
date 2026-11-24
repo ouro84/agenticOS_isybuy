@@ -356,6 +356,61 @@ export const continueRun = (id: string, prompt: string, signal?: AbortSignal): P
 export const authorizeRun = (id: string, allow: number[], expect: string, note?: string, signal?: AbortSignal): Promise<{ id: string }> =>
   postForId(`${runUrl(id)}/authorize`, note === undefined || note === '' ? { allow, expect } : { allow, expect, note }, signal);
 
+/** Corps des réponses aux questions (#29) : `expect` = `questions.fingerprint` du détail affiché. */
+export interface AnswersBody {
+  expect: string;
+  answers: Record<string, Answer>;
+  note: string;
+}
+
+const UNREACHABLE = 'Le serveur AgenticOS ne répond pas. Vérifier que « agenticos serve » tourne.';
+
+/**
+ * Brouillon des réponses : PUT, 200 → `{ draft, prompt }` (`prompt` : aperçu de la consigne générée). 409 : `code`
+ * `questions-changed` (recharger), `already-answered`, `no-question` ; 400 saisie refusée ; 413 note trop longue.
+ */
+export async function saveAnswersDraft(runId: string, body: AnswersBody, signal?: AbortSignal): Promise<{ draft: AnswersFile; prompt: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`${runUrl(runId)}/answers`, {
+      method: 'PUT',
+      signal,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-AgenticOS': '1' },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    throw new ApiError(0, UNREACHABLE);
+  }
+  if (!res.ok) throw await failure(res);
+  const parsed: unknown = await res.json().catch(() => null);
+  if (parsed && typeof parsed === 'object' && 'draft' in parsed && 'prompt' in parsed && typeof parsed.prompt === 'string') {
+    return { draft: parsed.draft as AnswersFile, prompt: parsed.prompt };
+  }
+  throw new ApiError(res.status, 'Réponse inattendue du serveur : brouillon sans aperçu.');
+}
+
+/**
+ * Envoi des réponses : POST, 202 → `{ id }` de la suite (comme Continuer). 409 : `code` + `reason` (`questions-changed`,
+ * `already-answered`, précondition de Continuer) ou `runId` (une suite tourne déjà) ; 400, 413, 429 et 503 comme un lancement.
+ */
+export const sendAnswers = (runId: string, body: AnswersBody, signal?: AbortSignal): Promise<{ id: string }> =>
+  postForId(`${runUrl(runId)}/answer`, body, signal);
+
+/** Ouvre le fichier source d'une question sur le poste : 202 ; 403 `reason` (hors dossiers, extension refusée) ; 404. */
+export async function openQuestionSource(runId: string, questionId: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`${runUrl(runId)}/questions/${encodeURIComponent(questionId)}/open`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'X-AgenticOS': '1' },
+    });
+  } catch {
+    throw new ApiError(0, UNREACHABLE);
+  }
+  if (!res.ok) throw await failure(res);
+}
+
 /** Réponse de POST/DELETE /api/runs/:id/decision : `decision` vaut `{ outcome: 'refused', at }`, ou null après annulation. */
 export interface DecisionAck {
   id: string;

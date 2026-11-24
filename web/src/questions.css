@@ -1,0 +1,748 @@
+/*
+ * #29 : questions d'un run A_REPONDRE (QuestionsPanel.tsx). Une zone du compte rendu, au-dessus de ses gestes, pas un
+ * panneau dans le panneau : filet haut, titre à chevron magenta (la couleur de la zone d'A_REPONDRE).
+ * Direction (passe impeccable, 23-24 novembre 2026) : la piste des questions est une jauge segmentée (cases éteintes,
+ * allumées dans la couleur de la zone quand la question est répondue) ; la question affichée est cerclée de sarcelle
+ * (« c'est la prochaine ») ; les options sont des cases à coins coupés, le choix d'Arnaud en sarcelle, la
+ * recommandation de l'agent marquée en magenta et en toutes lettres. Jetons de tokens.css seulement.
+ * Le texte venu de l'agent (question, options, raison, chemin) est du texte brut.
+ */
+
+.qpanel {
+  --q-role: var(--color-status-a-valider);
+  --q-role-soft: var(--color-status-a-valider-soft);
+  --q-cut-row: 7px;
+  --q-pip: 2rem;
+  --tick: var(--q-role);
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: var(--border-width) solid var(--color-border);
+}
+.qpanel__head {
+  margin-bottom: 0;
+}
+.qpanel__title:focus {
+  outline: none;
+}
+.qpanel__title:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--space-1);
+}
+.qpanel__pos b {
+  font-size: var(--text-2xl);
+  line-height: 1;
+}
+
+/* ---------- Piste : une case par question, regroupées par thème ---------- */
+
+.qtrack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-4);
+}
+.qtrack__group {
+  display: grid;
+  gap: 6px;
+}
+.qtrack__theme {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+.qtrack__pips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.qpip {
+  --cut: var(--cut-2xs);
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--q-pip);
+  height: var(--q-pip);
+  padding: 0 6px;
+  border: 0;
+  background: var(--color-surface-strong);
+  box-shadow: inset 0 0 0 var(--border-width-control) var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  cursor: pointer;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  transition:
+    background var(--motion-hover) var(--ease-out),
+    color var(--motion-hover) var(--ease-out);
+}
+.qpip:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+/* Ouverte : case éteinte, filet en pointillés (la forme dit l'état, pas seulement la teinte) */
+.qpip[data-state='open'] {
+  background: transparent;
+  box-shadow: none;
+  outline: var(--border-width-control) dashed var(--color-border-strong);
+  outline-offset: calc(var(--border-width-control) * -1);
+  clip-path: none;
+}
+/* Répondue : case allumée dans la couleur de la zone */
+.qpip[data-state='answered'],
+.qpip[data-state='answered']:hover {
+  background: var(--q-role);
+  box-shadow: none;
+  color: var(--color-surface);
+}
+/* Plus tard : à moitié allumée, fond doux de la zone */
+.qpip[data-state='later'],
+.qpip[data-state='later']:hover {
+  background: var(--q-role-soft);
+  box-shadow: inset 0 0 0 var(--border-width-control) var(--q-role);
+  color: var(--q-role);
+}
+/* Affichée : soulignée d'un trait sarcelle de 3 px, comme l'onglet actif */
+.qpip[aria-current='step'] {
+  box-shadow:
+    inset 0 calc(var(--tab-rule) * -1) 0 var(--color-accent),
+    inset 0 0 0 var(--border-width-control) var(--color-accent);
+}
+.qpip[data-state='open'][aria-current='step'] {
+  outline-color: var(--color-accent);
+  outline-style: solid;
+  box-shadow: inset 0 calc(var(--tab-rule) * -1) 0 var(--color-accent);
+}
+.qpip:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: 1px;
+  clip-path: none;
+}
+.qpip--recap {
+  padding: 0 10px;
+  font-weight: var(--weight-medium);
+}
+
+/* ---------- La question affichée ---------- */
+
+.qpanel__stage {
+  display: grid;
+  gap: var(--space-3);
+}
+.qcard {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.qcard__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.qcard__num {
+  --cut: var(--cut-xs);
+  display: inline-flex;
+  align-items: center;
+  height: var(--plate-height);
+  padding: 0 9px;
+  background: var(--q-role-soft);
+  color: var(--q-role);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.qcard__tag {
+  display: inline-flex;
+  align-items: center;
+  height: var(--plate-height);
+  padding: 0 8px;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-strong);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+.qcard__hint {
+  color: var(--color-text-faint);
+  font-size: var(--text-small);
+}
+.qcard__text {
+  max-width: 68ch;
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-bubble);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  text-wrap: pretty;
+}
+.qcard__text:focus {
+  outline: none;
+}
+.qcard__text:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--space-1);
+}
+.qcard__inherited {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.qcard__link {
+  color: var(--color-accent-strong);
+  font-weight: var(--weight-medium);
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+.qcard__state {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* ---------- Options : cases à coins coupés, le choix en sarcelle ---------- */
+
+.qopts {
+  display: grid;
+  gap: 6px;
+  max-width: 68ch;
+}
+.qopt {
+  --cut: var(--q-cut-row);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--field-height);
+  padding: 8px 12px;
+  background: var(--color-surface-hover);
+  box-shadow: inset 0 0 0 var(--border-width-control) var(--color-border-strong);
+  cursor: pointer;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  transition: background var(--motion-hover) var(--ease-out);
+}
+.qopt:hover {
+  background: var(--color-surface-strong);
+}
+.qopt[data-checked='true'],
+.qopt[data-checked='true']:hover {
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 var(--border-width-control) var(--color-accent);
+}
+/* L'entrée native reste focalisable et lue ; la marque dessinée la remplace à l'écran */
+.qopt__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.qopt:has(.qopt__input:focus-visible) {
+  clip-path: none;
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+/* Choix unique : losange ; choix multiple : case coupée. Pleins quand l'option est cochée. */
+.qopt__mark {
+  width: 16px;
+  height: 16px;
+  background: var(--color-border-strong);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  position: relative;
+}
+.qopt__mark::after {
+  content: '';
+  position: absolute;
+  inset: 2.5px;
+  background: var(--color-surface);
+  clip-path: inherit;
+}
+.qopt:has(input[type='checkbox']) .qopt__mark {
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+.qopt[data-checked='true'] .qopt__mark {
+  background: var(--color-accent);
+}
+.qopt[data-checked='true'] .qopt__mark::after {
+  inset: 4px;
+  background: var(--color-accent);
+}
+.qopt__id {
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+}
+.qopt__label {
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-small);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.qopt__reco {
+  --cut: var(--cut-2xs);
+  padding: 3px 8px;
+  background: var(--q-role-soft);
+  color: var(--q-role);
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+  white-space: nowrap;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.qopt__key {
+  grid-column: 5;
+}
+.qopt__reco + .qopt__key {
+  grid-column: auto;
+}
+
+/* ---------- Texte libre, Autre, commentaire ---------- */
+
+.qfield {
+  display: grid;
+  gap: 4px;
+  max-width: 68ch;
+}
+.qfield__area {
+  max-width: 68ch;
+}
+.qfield__count {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.qfield__count[data-full] {
+  color: var(--color-status-timeout);
+  font-weight: var(--weight-medium);
+}
+.qcard__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-5);
+}
+.qcard__more > .qfold[open] {
+  flex-basis: 100%;
+}
+.qfold > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--control-height-s);
+  color: var(--color-accent-strong);
+  font-family: var(--font-display);
+  font-size: var(--text-control-s);
+  font-weight: var(--weight-bold);
+  list-style: none;
+  cursor: pointer;
+}
+.qfold > summary::-webkit-details-marker {
+  display: none;
+}
+/* Chevron de repli : le même tracé que le chevron de zone, tourné quand c'est ouvert */
+.qfold > summary::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  background: currentColor;
+  clip-path: polygon(0 0, 55% 0, 100% 50%, 55% 100%, 0 100%, 45% 50%);
+  transition: transform var(--motion-hover) var(--ease-out);
+}
+.qfold[open] > summary::before {
+  transform: rotate(90deg);
+}
+.qfold > summary:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+.qfold[open] {
+  display: grid;
+  gap: 6px;
+}
+
+/* ---------- Raison, source manquante, fichier source ---------- */
+
+.qcard__facts {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 68ch;
+  margin: 0;
+}
+.qcard__facts dt {
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+}
+.qcard__facts dd {
+  margin: 2px 0 0;
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.qsource {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.qsource__label {
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+}
+.qsource__name {
+  max-width: 32ch;
+  overflow: hidden;
+  font-size: var(--text-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qsource__status {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.qsource__status:empty {
+  display: none;
+}
+.qsource__path {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.qsource__path code {
+  padding: 2px 6px;
+  background: var(--color-code-bg);
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+}
+.qpanel__keys {
+  margin: 0;
+  color: var(--color-text-faint);
+  font-size: var(--text-small);
+}
+
+/* ---------- Récapitulatif : une ligne par question ---------- */
+
+.qpanel__recap {
+  display: grid;
+  gap: var(--space-4);
+}
+.qrecap {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--border-width) solid var(--color-border);
+}
+.qrecap > li {
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+.qrecap__line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 10px 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.qrecap__line {
+  cursor: pointer;
+  transition: background var(--motion-hover) var(--ease-out);
+}
+button.qrecap__line:hover {
+  background: var(--color-surface-hover);
+}
+button.qrecap__line:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: -2px;
+}
+.qrecap__num {
+  min-width: 2.5em;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-body);
+}
+.qrecap__main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.qrecap__question {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+/* Ce qui part : un losange plein (répondue), à moitié (plus tard, hypothèse) ou vide (ouverte) */
+.qrecap__answer {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--color-text);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.qrecap__answer::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--q-role);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  transform: translateY(-1px);
+}
+.qrecap__answer[data-kind='later'],
+.qrecap__answer[data-kind='hypothese'] {
+  color: var(--color-text-muted);
+}
+.qrecap__answer[data-kind='later']::before,
+.qrecap__answer[data-kind='hypothese']::before {
+  background: linear-gradient(90deg, var(--q-role) 50%, var(--color-border-strong) 50%);
+}
+.qrecap__answer[data-kind='open'] {
+  color: var(--color-text-faint);
+}
+.qrecap__answer[data-kind='open']::before {
+  background: var(--color-border-strong);
+}
+.qrecap__comment {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.qrecap__edit {
+  color: var(--color-accent-strong);
+  font-family: var(--font-display);
+  font-size: var(--text-control-s);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-body);
+}
+.qpanel__note {
+  max-width: 68ch;
+}
+.field__hint[data-invalid] {
+  color: var(--color-status-panne);
+  font-weight: var(--weight-medium);
+}
+.qpanel__muted {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.qpanel__prompt {
+  max-height: 24rem;
+  margin: 0;
+  padding: var(--space-3);
+  overflow: auto;
+  background: var(--color-code-bg);
+  font-family: var(--font-mono);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* ---------- Rangée d'action collée en bas de la zone ---------- */
+
+.qpanel__bar {
+  --cut: var(--cut-m);
+  position: sticky;
+  bottom: var(--space-3);
+  z-index: 1;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  filter: var(--shadow-raised);
+}
+.qpanel__bar::before,
+.qpanel__bar::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.qpanel__bar::before {
+  inset: 0;
+  background: linear-gradient(135deg, var(--q-role) 0 calc(var(--cut) + 9px), var(--color-border-strong) calc(var(--cut) + 9px));
+}
+.qpanel__bar::after {
+  inset: var(--border-width);
+  background: var(--color-surface-raised);
+}
+.qpanel__save {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.qpanel__save[data-phase='error'] {
+  color: var(--color-status-panne);
+  font-weight: var(--weight-medium);
+}
+.qpanel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.qpanel__send[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+/* ---------- États : questions changées, échec, lecture seule, bloc illisible ---------- */
+
+.qpanel__stale,
+.qpanel__warn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-status-timeout);
+  background: var(--color-status-timeout-soft);
+  color: var(--color-text);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+.qpanel__stale .glyph {
+  width: 18px;
+  height: 18px;
+  color: var(--color-status-timeout);
+}
+.qpanel__alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-danger-border);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+.qpanel__alert:empty {
+  display: none;
+}
+.qpanel__alert:focus {
+  outline: none;
+}
+.qpanel__alertlink {
+  color: var(--color-danger-text);
+  font-weight: var(--weight-bold);
+  text-underline-offset: 0.2em;
+}
+.qpanel__done,
+.qpanel__readonly {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-m);
+}
+.qpanel__done .glyph {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-status-ok);
+}
+.qignored > summary {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+.qignored ul {
+  display: grid;
+  gap: 4px;
+  margin: var(--space-2) 0 0;
+  padding-left: 1.2em;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Fenêtre étroite ou basse ---------- */
+
+@media (max-width: 44rem), (max-height: 40rem) {
+  .qpanel__bar {
+    position: static;
+    filter: none;
+  }
+}
+
+@media (max-width: 44rem) {
+  .qpanel__keys,
+  .qopt__key {
+    display: none;
+  }
+  .qopt {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    row-gap: 4px;
+  }
+  .qopt__reco {
+    grid-column: 3;
+    justify-self: start;
+  }
+  .qpanel__actions {
+    flex: 1 1 100%;
+  }
+  .qpanel__actions > .btn,
+  .qpanel__actions > .btn-soft {
+    flex: 1 1 calc(50% - var(--space-2));
+  }
+  .qpanel__actions > .btn--primary {
+    flex-basis: 100%;
+  }
+  .qrecap__line {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .qrecap__edit {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qpip,
+  .qopt,
+  .qrecap__line,
+  .qfold > summary::before {
+    transition: none;
+  }
+}
