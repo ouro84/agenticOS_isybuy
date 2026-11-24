@@ -1,3 +1,4 @@
+import { providerLabel } from '../provider.ts';
 import { motion } from 'motion/react';
 import type { RunFilters, RunSummary } from '../api.ts';
 import { formatDate } from '../format.ts';
@@ -46,7 +47,7 @@ export function RunningBand({ exclude = null }: { exclude?: string | null }) {
               <span className="band__main">
                 <span className="band__label">{run.label}</span>
                 <span className="band__meta">
-                  {run.provider} · <span className="mono">{run.actionId}</span>
+                  {providerLabel(run.provider)} · <span className="mono">{run.actionId}</span>
                   {run.stopRequestedAt ? <span className="band__stop"> · arrêt demandé…</span> : null}
                 </span>
               </span>

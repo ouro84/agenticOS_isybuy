@@ -1,3 +1,4 @@
+import { providerLabel } from '../provider.ts';
 import { useEffect, useState } from 'react';
 import type { ActionSummary, StateRunRef } from '../api.ts';
 import { formatAgo, formatDate } from '../format.ts';
@@ -52,7 +53,7 @@ function TriggerCard({ action, now }: { action: ActionSummary; now: number }) {
           </h3>
           <p className="trigger__provider">
             <CloudIcon />
-            {action.provider}
+            {providerLabel(action.provider)}
           </p>
         </div>
         {action.url ? (

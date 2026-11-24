@@ -8,6 +8,7 @@
 //
 // Gardé de la Boîte CR : le lien de chaque ligne vers son CR, la puce des propositions, la lampe « nouveau depuis
 // votre dernier passage » (en tête de groupe) et l'allumage d'un CR arrivé sous les yeux.
+import { providerLabel } from '../provider.ts';
 import { useState } from 'react';
 import type { RefObject } from 'react';
 import { markRead } from '../api.ts';
@@ -46,12 +47,12 @@ function InboxRow({ item, now, oubliJours, ignite, onRead, busy }: RowProps) {
     <li className={`inrow${ignite ? ' is-fresh' : ''}`} data-late={late ? 'true' : undefined} data-read={unread ? undefined : 'true'}>
       <StatusBadge status={item.status} queued={item.queued} />
       <span className="inrow__main">
-        <Link to={runPath(item.id)} className="inrow__label" title={item.cause ?? item.provider}>
+        <Link to={runPath(item.id)} className="inrow__label" title={item.cause ?? providerLabel(item.provider)}>
           {unread ? <span className="visually-hidden">Non lu : </span> : null}
           {item.label}
         </Link>
         <span className="inrow__meta">
-          {item.provider}
+          {providerLabel(item.provider)}
           {item.legacy ? <span className="chip">hérité</span> : null}
           {item.replayOf ? <span className="chip">relance</span> : null}
           {item.proposalsCount ? (

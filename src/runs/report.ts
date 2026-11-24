@@ -26,7 +26,7 @@ export function capReportBody(body: string, maxBytes: number = MAX_REPORT_BODY_B
   // Octet de continuation (10xxxxxx) à la coupe : on recule jusqu'à l'octet de tête du caractère entamé, exclu.
   while (end > 0 && (buffer[end] & 0xc0) === 0x80) end--;
   const kept = buffer.subarray(0, end).toString('utf8').trimEnd();
-  return `${kept}\n\n> Compte rendu tronqué par AgenticOS : ${buffer.length} octets à l'origine, ${end} conservés.`;
+  return `${kept}\n\n> Compte rendu tronqué par iZy OS : ${buffer.length} octets à l'origine, ${end} conservés.`;
 }
 
 /** Sections ajoutées après le corps : permissions refusées, puis fichiers produits. */

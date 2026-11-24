@@ -2,7 +2,7 @@
 
 iZy OS est le cockpit local d'où je lance mes agents Claude (les routines d'AgentPO, specs-reader, le conseil de refinement, product-spec, l'état du brief matinal, la testabilité d'AgentQA), je les regarde travailler et je relis leurs comptes rendus au même endroit. Il tourne sur mon PC Windows, pour un seul utilisateur, et ne contient aucun savoir métier : les consignes restent chez leur fournisseur. Ce guide s'adresse à un collègue à qui je montre l'outil, ou à moi dans trois mois. Il décrit l'état du 20 novembre 2026, avec la refonte de l'interface « Le QG d'iZy ».
 
-Le produit s'appelle iZy OS. Son nom technique, `agenticos`, reste dans le CLI (`agenticos run`, `agenticos serve`), dans les tâches planifiées (dossier `\AgenticOS\`), dans les variables `AGENTICOS_*`, dans le fournisseur des actions de l'OS (`AgenticOS`, affiché dans Actions et Historique) et dans les noms de dossiers et de fichiers, jusqu'à M10 : quand ce guide cite une commande, une tâche ou un chemin, il garde donc ce nom.
+Le produit s'appelle iZy OS. Son nom technique, `agenticos`, reste dans le CLI (`agenticos run`, `agenticos serve`), dans les tâches planifiées (dossier `\AgenticOS\`), dans les variables `AGENTICOS_*` et dans les noms de dossiers et de fichiers, jusqu'à M10 : quand ce guide cite une commande, une tâche ou un chemin, il garde donc ce nom.
 
 ## Sommaire
 
@@ -274,7 +274,7 @@ Quand un run finit :
 - un toast apparaît en bas à droite (sur l'accueil d'un écran large, à partir de 1680 px, il se loge dans la barre haute), avec iZy dans l'état de l'événement, le statut, la cause ou la durée, un bouton (« Ouvrir le CR », ou « Décider » pour un CR à valider) et une croix. Il reste de 4 à 12 secondes selon le statut (OK 6 s, ARRETE 4 s, panne 12 s), en pause au survol et au focus ; trois toasts au plus, le plus récent en haut. `Alt+O` ouvre le dernier, `Échap` ferme celui qui a le focus. Un lecteur d'écran les annonce poliment, sans couper une lecture en cours, même pour une panne ;
 - si le son est activé, une sonnette discrète retentit, un seul onglet sonne même si plusieurs sont ouverts ;
 - le titre de l'onglet porte le nombre de CR à relire ;
-- si l'onglet était caché, aucun toast ne s'affiche : une lampe sarcelle s'allume sur l'angle de l'icône de l'onglet (le logo iZy OS, plaque sarcelle et « A »), et s'éteint quand je reviens.
+- si l'onglet était caché, aucun toast ne s'affiche : une lampe sarcelle s'allume sur l'angle de l'icône de l'onglet (le logo iZy OS, plaque sarcelle et « Z »), et s'éteint quand je reviens.
 
 Si le détail du run est déjà ouvert, pas de toast : le tampon du statut se pose sur le bandeau de fin. Si l'onglet était caché, un seul toast de synthèse attend au retour. Le son ne joue qu'après un premier clic dans la page (règle des navigateurs), et le menu d'iZy le dit.
 
@@ -576,7 +576,7 @@ taskFolders: ['\AgentPO\', '\AgenticOS\']
 | `claudePath` | `claude.exe` à essayer avant la recherche habituelle : lettre de lecteur (`C:\…`), fichier nommé `claude.exe`, ni `.cmd`, ni partage réseau ; absent du disque, l'encadré des problèmes le signale | aucun |
 | `taskFolders` | dossiers du Planificateur lus pour « Prochain passage » | `['\AgenticOS\']` |
 | `retentionCompressAfterDays`, `retentionDeleteAfterDays` | [rétention des runs](#rétention-des-runs) : jours après la fin d'un run avant la compression, puis la suppression, du transcript et du dossier préparé (1 à 3650) | 7, 90 |
-| `operatorName` | nom cité dans les consignes envoyées à claude : « Réponses de… », « un texte de… » et « Note de… » (réponses aux questions), « Autorisation d’AgenticOS : X a examiné » et « Précision de… » (autorisation) ; lettres, apostrophe, espace, point et trait d'union, 60 caractères au plus | `l'utilisateur` |
+| `operatorName` | nom cité dans les consignes envoyées à claude : « Réponses de… », « un texte de… » et « Note de… » (réponses aux questions), « Autorisation d’iZy OS : X a examiné » et « Précision de… » (autorisation) ; lettres, apostrophe, espace, point et trait d'union, 60 caractères au plus | `l'utilisateur` |
 
 - Les chemins sont absolus et complets (`'C:\Donnees\runs'`, entre apostrophes). Un chemin écrit ici vaut pour toutes les copies du code du poste ; laissé absent, chaque copie garde sa racine.
 - Une variable `AGENTICOS_*` ou une option du CLI (`--registry`, `--port`) passe avant le fichier.

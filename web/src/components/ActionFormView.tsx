@@ -1,3 +1,4 @@
+import { providerLabel } from '../provider.ts';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { fetchRun, launchRun } from '../api.ts';
@@ -479,7 +480,7 @@ function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
         <h2 className="ordre__plate-title" id={plateId}>
           Lancement
         </h2>
-        {action ? <span className="ordre__provider">{action.provider}</span> : null}
+        {action ? <span className="ordre__provider">{providerLabel(action.provider)}</span> : null}
       </div>
 
       {loading && !data && !error ? (

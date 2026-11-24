@@ -1,3 +1,4 @@
+import { providerLabel } from '../provider.ts';
 import type { CSSProperties, ReactNode } from 'react';
 import type { RunSummary } from '../api.ts';
 import { isUnread } from '../filters.ts';
@@ -64,7 +65,7 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, c
           ) : null}
         </span>
         <span className="history-row__provider">
-          <span className="history-provider">{run.provider}</span>
+          <span className="history-provider">{providerLabel(run.provider)}</span>
         </span>
         <time className="history-row__date num" dateTime={start} title={formatDate(start)}>
           {Number.isNaN(startDate.getTime()) ? '—' : hour.format(startDate)}

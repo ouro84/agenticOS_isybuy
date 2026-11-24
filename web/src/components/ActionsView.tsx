@@ -1,3 +1,4 @@
+import { providerLabel } from '../provider.ts';
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ActionsResponse, ActionSummary, PlannedView, RunFilters } from '../api.ts';
@@ -135,7 +136,7 @@ function Bay({ provider, items, ctx, selectedId, complete }: { provider: string;
     <section className="bay" aria-labelledby={titleId}>
       <div className="bay__head">
         <h3 className="bay__title" id={titleId}>
-          {provider}
+          {providerLabel(provider)}
         </h3>
         <span className="bay__meta">
           {plural(items.length, 'action', 'actions')}

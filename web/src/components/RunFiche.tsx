@@ -1,3 +1,4 @@
+import { providerLabel } from '../provider.ts';
 import type { ReactNode } from 'react';
 import type { RunDetail } from '../api.ts';
 import { formatDate, formatDuration, runnerLabel } from '../format.ts';
@@ -70,7 +71,7 @@ export function RunFiche({ run, read }: { run: RunDetail; read?: ReadControl }) 
         <Row k="Action" mono>
           {run.actionId}
         </Row>
-        <Row k="Fournisseur">{run.provider}</Row>
+        <Row k="Fournisseur">{providerLabel(run.provider)}</Row>
         <Row k="Runner">{runnerLabel(run.runner)}</Row>
         {params.length > 0 ? (
           <Row k={params.length > 1 ? 'Paramètres' : 'Paramètre'}>

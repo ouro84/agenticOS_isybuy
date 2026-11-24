@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-11-20T18:00:00+01:00",
-  "title": "Design System: AgenticOS",
+  "title": "Design System: iZy OS",
   "source": "docs/design/concours-ihm/synthese/v2.html (maquette validée par Arnaud le 20 novembre 2026)",
   "extensions": {
     "colorMeta": {
@@ -147,7 +147,7 @@
   ],
   "narrative": {
     "northStar": "Le QG d'iZy",
-    "overview": "AgenticOS est le quartier général d'un petit robot, iZy, qui suit les agents d'Arnaud partis en mission. L'interface est un HUD de jeu vidéo assumé : panneaux à coins coupés, cases d'objet, jauges segmentées, voyants qui s'allument quand ils ont quelque chose à dire, effets joués une fois quand un événement arrive. Le jeu prête sa langue visuelle ; la structure des pages vient du cockpit (artiste A du concours) : un annonciateur de cinq voyants, des graphes du temps (frise « Aujourd'hui », enregistreur du run, carte des passages, relevé de l'historique). L'onglet reste ouvert toute la journée et se lit de loin, par fragments. Le système est donc calme au repos et franc à l'événement.",
+    "overview": "iZy OS est le quartier général d'un petit robot, iZy, qui suit les agents d'Arnaud partis en mission. L'interface est un HUD de jeu vidéo assumé : panneaux à coins coupés, cases d'objet, jauges segmentées, voyants qui s'allument quand ils ont quelque chose à dire, effets joués une fois quand un événement arrive. Le jeu prête sa langue visuelle ; la structure des pages vient du cockpit (artiste A du concours) : un annonciateur de cinq voyants, des graphes du temps (frise « Aujourd'hui », enregistreur du run, carte des passages, relevé de l'historique). L'onglet reste ouvert toute la journée et se lit de loin, par fragments. Le système est donc calme au repos et franc à l'événement.",
     "keyCharacteristics": [
       "Panneaux à coins coupés (haut gauche, bas droit), dont l'angle haut gauche porte la couleur de la zone.",
       "Trois polices : Oxanium pour tout ce qui se lit d'un coup d'œil, Barlow pour les phrases, JetBrains Mono pour les outils, identifiants et chronos.",

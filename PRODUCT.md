@@ -14,7 +14,7 @@ Arnaud Solente, Product Owner S2P chez iSYBUY, seul utilisateur, sur son PC Wind
 
 ## Product Purpose
 
-AgenticOS est le cockpit local d'où Arnaud lance, suit et relit ses agents Claude. Le produit tient en une boucle : lancer → suivre en direct → relire le CR → valider ou relancer. Il répond à deux douleurs : personne ne voyait qu'un run avait échoué, et les comptes rendus étaient dispersés sans dire lequel restait à lire (PRD §1).
+iZy OS est le cockpit local d'où Arnaud lance, suit et relit ses agents Claude. Le produit tient en une boucle : lancer → suivre en direct → relire le CR → valider ou relancer. Il répond à deux douleurs : personne ne voyait qu'un run avait échoué, et les comptes rendus étaient dispersés sans dire lequel restait à lire (PRD §1).
 
 Succès (PRD §3) : deux semaines sans ouvrir PowerShell pour lancer un agent ; tout CR des 30 derniers jours retrouvé en moins de 10 secondes ; tout run hors OK signalé dans la minute ; une proposition d'agent validée sans ouvrir Claude Code ; le dashboard ouvert spontanément chaque jour ouvré.
 
@@ -40,14 +40,14 @@ Une coquille neutre : l'OS porte la plomberie (exécution, statuts, permissions,
 
 ## Brand Commitments
 
-- Nom : AgenticOS. Compagnon : **iZy**, entité animée qui reflète l'état du système et commente les événements dans une bulle (PRD R30).
+- Nom : iZy OS (nom technique `agenticos` pour le CLI, `\AgenticOS\` pour les tâches, jusqu'à M10). Compagnon : **iZy**, entité animée qui reflète l'état du système et commente les événements dans une bulle (PRD R30).
 - Ton d'iZy : Jarvis par défaut (majordome compétent, flegme, légère ironie) ; une veine GLaDOS perce sur les pannes et les CR non lus depuis longtemps. Répliques scriptées dans `persona.yaml`, au moins 5 variantes par événement (ADR-0008).
 - Interface en français.
 - Identité visuelle : le monde « La loge » (DESIGN.md, 17 novembre 2026) a remplacé le premier jet lavande de M1 et M2. Le 20 novembre 2026, Arnaud le juge peu attirant : la direction visuelle est rouverte (grilling, puis maquettes). Aucun choix de marque visuel n'est arrêté à ce jour.
 
 ## Evidence on Hand
 
-- Données réelles : `runs/` (runs AgenticOS), journal hérité d'AgentPO depuis le 30 septembre 2026, état du brief matinal.
+- Données réelles : `runs/` (runs d'iZy OS), journal hérité d'AgentPO depuis le 30 septembre 2026, état du brief matinal.
 - Aucun logo, aucune illustration, aucune charte. Ne rien inventer qui se présenterait comme la charte iSYBUY.
 
 ## Product Principles

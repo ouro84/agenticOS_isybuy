@@ -181,12 +181,12 @@ export function CloseIcon({ className = 'icon' }: IconProps) {
   );
 }
 
-/** Logo AgenticOS : plaque à coins coupés, « A » au trait. Couleurs par `.brand__logo` (styles.css). */
+/** Logo iZy OS : plaque à coins coupés, « Z » au trait. Couleurs par `.brand__logo` (styles.css). */
 export function BrandLogo({ className = 'brand__logo' }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
       <path className="brand__logo-plate" d="M9 2h20l1 1v20l-7 7H3l-1-1V9z" />
-      <path className="brand__logo-mark" d="M10 22l6-13 6 13M12.6 17h6.8" />
+      <path className="brand__logo-mark" d="M10.5 10h11l-11 12h11" />
     </svg>
   );
 }

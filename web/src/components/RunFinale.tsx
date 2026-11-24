@@ -1,3 +1,4 @@
+import { providerLabel } from '../provider.ts';
 import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import type { RunDetail, RunStatus } from '../api.ts';
@@ -87,7 +88,7 @@ export function RunFinale({ run }: { run: RunDetail }) {
         {run.label}
         <span className="run-finale__meta">
           {' '}
-          · {run.provider}
+          · {providerLabel(run.provider)}
           {ended ? (
             <>
               {' '}

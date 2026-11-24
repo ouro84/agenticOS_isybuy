@@ -1,3 +1,4 @@
+import { providerLabel } from '../provider.ts';
 import { useId } from 'react';
 import type { ActionRef, RunStatus } from '../api.ts';
 import { FILTER_STATUSES } from '../filters.ts';
@@ -124,7 +125,7 @@ export function HistoryToolbar({ form, actions, providers, counts, present, peri
                 aria-pressed={form.provider === provider}
                 onClick={() => onChange({ provider })}
               >
-                {provider}
+                {providerLabel(provider)}
               </button>
             ))}
           </div>
