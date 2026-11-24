@@ -319,7 +319,11 @@ async function runWorkerCore(id: string): Promise<void> {
 
     switch (action.runner) {
       case 'script': {
-        const result = await runScript(action, { ...common, onLine: (event) => appendTranscript(id, event) });
+        // AGENTICOS_NODE : le node qui fait tourner AgenticOS, pour un script de l'OS qui rappelle le CLI (prune-runs,
+        // ADR-0028) ; une tâche planifiée n'a pas le PATH d'une session interactive.
+        const result = await runScript(action, {
+          ...common, env: { ...common.env, AGENTICOS_NODE: process.execPath }, onLine: (event) => appendTranscript(id, event),
+        });
         watch.dispose();
         if (!result.launched) {
           // Abandon avant le spawn (Stop entre la prise de place et le lancement) : aucun runner n'a tourné.

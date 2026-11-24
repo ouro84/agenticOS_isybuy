@@ -34,12 +34,17 @@ export interface UserConfig {
   taskFolders: string[];
   /** Nom de la personne qui répond et autorise, dans les consignes envoyées à claude. */
   operatorName: string;
+  /** Âge (jours depuis la fin du run) au-delà duquel transcript et `prepare/` sont compressés (ADR-0028). */
+  retentionCompressAfterDays: number;
+  /** Âge (jours depuis la fin du run) au-delà duquel transcript et `prepare/` sont supprimés (ADR-0028). */
+  retentionDeleteAfterDays: number;
 }
 
 export type ConfigKey = keyof UserConfig;
 
 export const CONFIG_KEYS: readonly ConfigKey[] = [
   'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'taskFolders', 'operatorName',
+  'retentionCompressAfterDays', 'retentionDeleteAfterDays',
 ];
 
 /** Dossiers du Planificateur lus sans configuration : celui d'AgenticOS seul ; un dossier de fournisseur se configure. */
@@ -50,6 +55,11 @@ export const OPERATOR_NAME_MAX = 60;
 export const MAX_TASK_FOLDERS = 8;
 export const PORT_MIN = 1024;
 export const PORT_MAX = 65_535;
+/** Rétention des runs (ADR-0028) : défauts et bornes, en jours. */
+export const DEFAULT_RETENTION_COMPRESS_DAYS = 7;
+export const DEFAULT_RETENTION_DELETE_DAYS = 90;
+export const RETENTION_DAYS_MIN = 1;
+export const RETENTION_DAYS_MAX = 3650;
 /** Au-delà, le fichier n'est pas lu : une configuration tient en quelques lignes. */
 export const MAX_CONFIG_BYTES = 64 * 1024;
 const MAX_PATH_LENGTH = 1024;
@@ -69,6 +79,8 @@ export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
     claudePath: null,
     taskFolders: [...DEFAULT_TASK_FOLDERS],
     operatorName: DEFAULT_OPERATOR_NAME,
+    retentionCompressAfterDays: DEFAULT_RETENTION_COMPRESS_DAYS,
+    retentionDeleteAfterDays: DEFAULT_RETENTION_DELETE_DAYS,
   };
 }
 
@@ -159,6 +171,10 @@ type Check = (value: unknown, platform: NodeJS.Platform) => { ok: true; value: U
 
 const yamlFile = (value: string) => /\.ya?ml$/i.test(value);
 
+/** Nombre entier de jours dans les bornes de la rétention (ADR-0028). */
+const retentionDays: Check = (value) => typeof value === 'number' && Number.isInteger(value) && value >= RETENTION_DAYS_MIN && value <= RETENTION_DAYS_MAX
+  ? { ok: true, value } : { ok: false, reason: `nombre entier de jours de ${RETENTION_DAYS_MIN} à ${RETENTION_DAYS_MAX} attendu` };
+
 const CHECKS: Record<ConfigKey, Check> = {
   runsDir: (value, platform) => typeof value === 'string' && isFullAbsolutePath(value, platform) && !isVolumeRoot(path.resolve(value))
     ? { ok: true, value: path.resolve(value) } : { ok: false, reason: 'chemin absolu d\'un dossier attendu, hors racine de volume' },
@@ -181,6 +197,8 @@ const CHECKS: Record<ConfigKey, Check> = {
     : { ok: false, reason: `liste de ${MAX_TASK_FOLDERS} dossiers au plus, de forme \\Nom\\, attendue` },
   operatorName: (value) => typeof value === 'string' && isOperatorName(value)
     ? { ok: true, value: value.trim() } : { ok: false, reason: `nom d'une ligne (lettres, apostrophe, espace, point, trait d'union), ${OPERATOR_NAME_MAX} caractères au plus, attendu` },
+  retentionCompressAfterDays: retentionDays,
+  retentionDeleteAfterDays: retentionDays,
 };
 
 /** Clé inconnue telle qu'un message peut la citer : nom simple et court, sinon rien. */
