@@ -7,6 +7,8 @@ import path from 'node:path';
 import { serve } from '@hono/node-server';
 import { fingerprintProbe, LiveRegistry } from '../registry/live.ts';
 import { loadRegistry } from '../registry/load.ts';
+import { configConsoleLines, configHealthErrors, currentConfig } from '../config.ts';
+import type { LoadedConfig } from '../config.ts';
 import { DEFAULT_PORT } from '../paths.ts';
 import { AGENTICOS_ROOT, isAlive } from '../runs/store.ts';
 import { createApp, JournalCache } from './app.ts';
@@ -45,10 +47,12 @@ export function defaultDistDir(): string {
 }
 
 export interface ServeOptions {
+  /** Port ; `port` de la configuration sinon (ADR-0026), 4680 sans configuration. */
   port?: number;
   distDir?: string;
+  /** Registre ; `registry` de la configuration sinon, `<racine>/actions.yaml` sans configuration. */
   registryFile?: string;
-  /** persona.yaml d'iZy ; `defaultPersonaFile()` sinon (racine d'AgenticOS ou `AGENTICOS_PERSONA_FILE`). */
+  /** persona.yaml d'iZy ; `defaultPersonaFile()` sinon (`AGENTICOS_PERSONA_FILE`, configuration, racine d'AgenticOS). */
   personaFile?: string;
   /** Sources du dashboard, pour l'avertissement de build périmé. */
   webDir?: string;
@@ -62,9 +66,11 @@ export interface ServeOptions {
   clock?: HubClock;
   /**
    * Dossiers du Planificateur lus pour R24 (ADR-0018) ; par défaut `AGENTICOS_TASK_FOLDERS` (séparés par `;`), sinon
-   * `\AgentPO\` et `\AgenticOS\`. Liste vide : aucune lecture.
+   * `taskFolders` de la configuration, sinon `\AgenticOS\`. Liste vide : aucune lecture.
    */
   taskFolders?: string[];
+  /** Configuration chargée (tests) ; `currentConfig()` sinon, lue une fois pour la vie du serveur (ADR-0026). */
+  config?: LoadedConfig;
   /** Lecture des tâches injectée (tests, bac à sable) ; PowerShell sinon. */
   readTasks?: TaskRead;
 }
@@ -113,10 +119,11 @@ export function isDashboardStale(distDir: string, webDir: string): boolean {
 }
 
 export async function startServer(options: ServeOptions = {}): Promise<ServerHandle> {
-  const port = options.port ?? DEFAULT_PORT;
+  const config = options.config ?? currentConfig();
+  const port = options.port ?? config.values.port;
   const distDir = options.distDir ?? defaultDistDir();
   // Absolu : le CLI relit ce fichier depuis AGENTICOS_ROOT, pas depuis le cwd du serveur.
-  const registryFile = path.resolve(options.registryFile ?? path.join(AGENTICOS_ROOT, 'actions.yaml'));
+  const registryFile = path.resolve(options.registryFile ?? config.values.registry);
   const webDir = options.webDir ?? path.join(AGENTICOS_ROOT, 'web');
 
   if (!existsSync(path.join(distDir, 'index.html'))) throw new ServeError('dashboard non construit : npm run build', 2);
@@ -126,7 +133,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   const startup = loadRegistry(registryFile);
   const declared = startup.legacyJournals[0];
   const live = new LiveRegistry(registryFile, { legacyBaseline: declared ?? null });
-  const persona = new LivePersona(options.personaFile ?? defaultPersonaFile());
+  const persona = new LivePersona(options.personaFile ?? (process.env.AGENTICOS_PERSONA_FILE ? defaultPersonaFile() : config.values.personaFile));
   const journal: JournalSource | undefined = declared
     ? { config: declared, dir: path.dirname(declared.file) }
     : undefined;
@@ -145,7 +152,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   let hub: EventHub | null = null;
   // Tâches planifiées (R24) : une liste lue qui change se signale comme un rescan, les écrans relisent /api/actions.
   const schedule = new ScheduleReader({
-    folders: options.taskFolders ?? foldersFromEnv(),
+    folders: options.taskFolders ?? foldersFromEnv(process.env, config.values.taskFolders),
     ...(options.readTasks && { read: options.readTasks }),
     onChange: () => hub?.notifyRescan(),
   });
@@ -155,6 +162,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     index, marks, search, journal, journalCache, registry: () => live.current(), distDir, getPort: () => actualPort, events: () => hub,
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
     registryFile, launch: options.launch ?? ((request) => launchByCli(request)), openFile: options.openFile ?? openWithDefaultApp, persona, schedule,
+    config: { healthErrors: () => configHealthErrors(config) },
   });
   // requireHostHeader false : la garde répond elle-même 403 à une requête sans Host (Node répondrait 400).
   const server = serve({
@@ -199,6 +207,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
 
   console.log(`AgenticOS : http://${HOSTNAME}:${actualPort}`);
   console.log(`${index.size} run(s) indexé(s)${journal ? `, journal hérité : ${declared!.file}` : ''}`);
+  for (const line of configConsoleLines(config)) console.error(line);
   for (const issue of live.current().errors) console.error(`registre : ${issue.file}:${issue.line} — ${issue.message}`);
   for (const error of persona.healthErrors()) console.error(`persona : ${error.message}`);
   for (const error of index.errors()) console.error(`index : ${error.id} — ${error.message}`);

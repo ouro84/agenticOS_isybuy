@@ -1,6 +1,6 @@
 // Aides de chemins partagées (serveur, registre, fournisseurs).
 
-/** Port par défaut du dashboard ; le serveur l'utilise, le toast Windows y renvoie (ADR-0017). */
+/** Port du dashboard sans configuration ; `port` de la configuration le remplace (ADR-0026), serveur et toast le lisent là. */
 export const DEFAULT_PORT = 4680;
 
 import path from 'node:path';

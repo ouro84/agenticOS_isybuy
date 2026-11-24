@@ -284,6 +284,8 @@ export interface AppOptions {
   persona?: Pick<LivePersona, 'payload' | 'healthErrors'>;
   /** Tâches du Planificateur (R24, ADR-0018), lues en arrière-plan ; sans lecteur, `planned` vaut null partout. */
   schedule?: Pick<ScheduleReader, 'current' | 'healthErrors'>;
+  /** Configuration par utilisateur (ADR-0026) : erreurs et avertissements pour /api/health, sans chemin absolu. */
+  config?: { healthErrors(): { id: string; message: string; fix?: string; at: string }[] };
 }
 
 interface FileStat {
@@ -547,6 +549,7 @@ export function createApp(options: AppOptions): Hono {
         : []),
       ...(options.persona?.healthErrors() ?? []),
       ...(options.schedule?.healthErrors() ?? []),
+      ...(options.config?.healthErrors() ?? []),
     ];
     return c.json({
       epoch: index.epoch,

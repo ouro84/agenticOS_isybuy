@@ -16,7 +16,7 @@ qui ignore -WindowStyle Hidden. La fenêtre apparaît à l'ouverture de session,
 au serveur (LastTaskResult 0xC000013A, constaté les 15 et 16 octobre 2026). conhost en mode headless n'affiche rien.
 
 Attention, deux points qui surprennent en développement :
-- Le serveur de la tâche occupe le port 4680. Un autre serveur (pane, dev) ne peut pas écouter en même temps.
+- Le serveur de la tâche occupe le port configuré (4680 par défaut). Un autre serveur (pane, dev) ne peut pas écouter en même temps.
 - Il ne charge le code et le registre qu'une fois. Après une modification (code, actions.yaml, manifeste) :
   Stop-ScheduledTask -TaskPath '\AgenticOS\' -TaskName serveur, puis Start-ScheduledTask -TaskPath '\AgenticOS\' -TaskName serveur.
   Réinstaller n'arrête pas l'instance en cours : le script le signale.
@@ -252,7 +252,7 @@ $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) 
 
 try {
     Register-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal `
-        -Settings $settings -Description 'AgenticOS : démarre le serveur du cockpit (127.0.0.1:4680) à l''ouverture de session.' `
+        -Settings $settings -Description 'AgenticOS : démarre le serveur du cockpit (127.0.0.1, port configuré, 4680 par défaut) à l''ouverture de session.' `
         -Force -ErrorAction Stop | Out-Null
 } catch {
     Fail-OnAccessDenied $_ "l'enregistrement de la tâche $TaskPath$TaskName"

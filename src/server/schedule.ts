@@ -12,16 +12,14 @@
 import { execFile } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import path from 'node:path';
+import { currentConfig, MAX_TASK_FOLDERS, TASK_FOLDER_PATTERN } from '../config.ts';
 import type { IndexError } from './index.ts';
 import type { RunSummary } from './view.ts';
 
-/** Dossiers lus par défaut : les routines d'AgentPO, puis ce qu'AgenticOS déclarera lui-même (ADR-0004). */
-export const DEFAULT_TASK_FOLDERS: readonly string[] = ['\\AgentPO\\', '\\AgenticOS\\'];
 /** Âge au-delà duquel une requête relance la lecture en arrière-plan. */
 export const SCHEDULE_TTL_MS = 60_000;
 /** Une lecture qui dépasse ce délai est abandonnée (premier lancement de PowerShell : 5 s environ). */
 export const SCHEDULE_TIMEOUT_MS = 30_000;
-const MAX_FOLDERS = 8;
 const MAX_TASKS = 200;
 const MAX_OUTPUT = 512 * 1024;
 
@@ -139,24 +137,26 @@ export function powerShellReader(log: (line: string) => void = (line) => console
 
 export const readWithPowerShell: TaskRead = powerShellReader();
 
-/** Dossier du Planificateur valide : `\`, ou `\Nom\` (sous-dossiers permis), sans caractère interdit. */
-const FOLDER = /^\\(?:[^\\/:*?"<>|\r\n\0]{1,100}\\){0,4}$/;
-
+/** Garde les dossiers de forme `\`, ou `\Nom\` (`TASK_FOLDER_PATTERN`, config.ts), 8 au plus ; les autres sont rejetés. */
 export function validFolders(folders: readonly string[]): { folders: string[]; rejected: string[] } {
   const kept: string[] = [];
   const rejected: string[] = [];
   for (const folder of folders) {
     if (kept.includes(folder)) continue;
-    if (FOLDER.test(folder) && kept.length < MAX_FOLDERS) kept.push(folder);
+    if (TASK_FOLDER_PATTERN.test(folder) && kept.length < MAX_TASK_FOLDERS) kept.push(folder);
     else rejected.push(folder);
   }
   return { folders: kept, rejected };
 }
 
-/** Dossiers de `AGENTICOS_TASK_FOLDERS` (séparés par `;`), sinon ceux par défaut. Vide : aucune lecture. */
-export function foldersFromEnv(env = process.env): string[] {
+/**
+ * Dossiers lus : `AGENTICOS_TASK_FOLDERS` (séparés par `;`), sinon `taskFolders` de la configuration (ADR-0026), sinon
+ * `\AgenticOS\` seul ; un dossier de fournisseur (les routines d'AgentPO) se déclare dans la configuration.
+ * Liste vide : aucune lecture.
+ */
+export function foldersFromEnv(env = process.env, configured: readonly string[] = currentConfig().values.taskFolders): string[] {
   const raw = env.AGENTICOS_TASK_FOLDERS;
-  if (raw === undefined) return [...DEFAULT_TASK_FOLDERS];
+  if (raw === undefined) return [...configured];
   return raw.split(';').map((folder) => folder.trim()).filter((folder) => folder !== '');
 }
 
@@ -227,7 +227,7 @@ export class ScheduleReader {
   private lastJson = '[]';
 
   constructor(options: ScheduleReaderOptions = {}) {
-    const { folders, rejected } = validFolders(options.folders ?? DEFAULT_TASK_FOLDERS);
+    const { folders, rejected } = validFolders(options.folders ?? foldersFromEnv());
     this.folders = folders;
     this.rejected = rejected;
     this.read = options.read ?? readWithPowerShell;

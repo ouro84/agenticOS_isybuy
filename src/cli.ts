@@ -5,6 +5,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { configConsoleLines, currentConfig } from './config.ts';
 import { loadRegistry } from './registry/load.ts';
 import type { ClaudeAction, RegistryIssue } from './registry/schema.ts';
 import { AUTHORIZE_PREFIX, decodeNote, MAX_NOTE_BYTES, parseAllow, prepareAuthorization } from './runs/authorize.ts';
@@ -18,14 +19,15 @@ import { readPositiveInt } from './runs/queue.ts';
 import { isFinal } from './runs/status.ts';
 import { isForeignHost, isLegacyIdShape, isRunIdShape, markOrphan, requestStop, runPath } from './runs/store.ts';
 import { runWorker } from './runs/worker.ts';
-import { DEFAULT_PORT, ServeError, startServer, untilSignal } from './server/serve.ts';
+import { ServeError, startServer, untilSignal } from './server/serve.ts';
 
 const USAGE = `Usage : agenticos <commande> [options]
 
 Commandes :
   actions     Liste les actions du registre et ses erreurs
               --json               sortie JSON brute
-              --registry <fichier> autre registre que actions.yaml d'AgenticOS
+              --registry <fichier> autre registre que celui de la configuration
+                                   (actions.yaml d'AgenticOS par défaut)
   run <action> [--<paramètre> <valeur>]...
               Lance l'action et attend sa fin ; au-delà de 3 runs simultanés,
               le run attend sa place en file. Codes : 0 OK, 1 échec technique
@@ -60,15 +62,18 @@ Commandes :
               autorisé, rejoué, continué (taux d'acceptation du fournisseur)
               --since <AAAA-MM-JJ> runs créés à partir de ce jour (heure locale)
               --provider <nom>     un seul fournisseur
-  serve       Sert le dashboard sur http://127.0.0.1:4680 (local seulement)
+  serve       Sert le dashboard sur 127.0.0.1, port configuré (4680 par défaut), local seulement
               --port <N>           autre port ; 0 pour un port libre
               --registry <fichier> autre registre
 
 Options :
   -h, --help  Affiche cette aide`;
 
-/** actions.yaml à la racine d'AgenticOS, déduit de l'emplacement du code et non du dossier courant. */
-const DEFAULT_REGISTRY = path.resolve(import.meta.dirname, '..', 'actions.yaml');
+/**
+ * Registre sans `--registry` : `registry` de la configuration (ADR-0026), sinon actions.yaml à la racine d'AgenticOS,
+ * déduit de l'emplacement du code et non du dossier courant.
+ */
+const defaultRegistry = (): string => currentConfig().values.registry;
 
 function formatIssue(issue: RegistryIssue): string {
   const location = issue.line > 0 ? `${issue.file}:${issue.line}` : issue.file;
@@ -83,7 +88,7 @@ function commandActions(args: string[]): number {
       registry: { type: 'string' },
     },
   });
-  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : DEFAULT_REGISTRY);
+  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
 
   if (values.json) {
     process.stdout.write(JSON.stringify(registry, null, 2) + '\n');
@@ -150,7 +155,7 @@ function parseRunArgs(args: string[]): { actionId: string; params: ParamValues; 
 
 async function commandRun(args: string[], argv: string[]): Promise<number> {
   const { actionId, params, detached, registry: registryFile, replayOf } = parseRunArgs(args);
-  const registry = loadRegistry(registryFile ? path.resolve(registryFile) : DEFAULT_REGISTRY);
+  const registry = loadRegistry(registryFile ? path.resolve(registryFile) : defaultRegistry());
   const action = registry.actions.find((candidate) => candidate.id === actionId);
   if (!action) {
     console.error(`Action inconnue ou invalide : ${actionId}`);
@@ -274,7 +279,7 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
   const decoded = authorizing ? decodeNote(read.bytes) : decodePrompt(read.bytes);
   if ('error' in decoded) return refuse(decoded.error);
 
-  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : DEFAULT_REGISTRY);
+  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
   const verdict = checkContinuable(parent, { actions: registry.actions, host: hostname(), configDir: claudeConfigDir() });
   if (!verdict.ok) return refuse(verdict.reason);
   const declared = registry.actions.find((action) => action.id === parent.actionId) as ClaudeAction;
@@ -357,8 +362,9 @@ async function commandServe(args: string[]): Promise<number> {
       registry: { type: 'string' },
     },
   });
-  const port = values.port === undefined ? DEFAULT_PORT : Number(values.port);
-  if (!/^\d{1,5}$/.test(values.port ?? String(DEFAULT_PORT)) || port > 65_535) {
+  // Sans --port : `port` de la configuration, déjà validé (1024 à 65535), 4680 sans configuration.
+  const port = values.port === undefined ? currentConfig().values.port : Number(values.port);
+  if (values.port !== undefined && (!/^\d{1,5}$/.test(values.port) || port > 65_535)) {
     throw new UsageError(`port invalide : ${values.port}`);
   }
   let handle;
@@ -382,6 +388,10 @@ async function main(argv: string[]): Promise<number> {
     console.log(USAGE);
     return 0;
   }
+  // Configuration invalide (ADR-0026) : signalée, jamais bloquante, sur la console du serveur seule (`serve`). Les autres
+  // commandes restent muettes : le launcher lit le premier paragraphe de leur stderr (usageMessage, translateCliExit), un
+  // avertissement de configuration y remplacerait un refus ; la configuration se lit dans /api/health.
+  if (command === 'serve') for (const line of configConsoleLines(currentConfig())) console.error(line);
   try {
     switch (command) {
       case 'actions':

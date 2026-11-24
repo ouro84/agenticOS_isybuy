@@ -62,7 +62,10 @@ describe('lecture des tâches', () => {
     assert.deepEqual(validFolders(['\\AgentPO\\', '\\A\\B\\', '\\']).rejected, []);
     assert.deepEqual(validFolders(['AgentPO', '\\a"b\\', '\\x\\\n', 'C:\\x\\']).folders, []);
     assert.deepEqual(validFolders(['\\AgentPO\\', '\\AgentPO\\']), { folders: ['\\AgentPO\\'], rejected: [] }, 'doublon ignoré');
-    assert.deepEqual(foldersFromEnv({}), ['\\AgentPO\\', '\\AgenticOS\\']);
+    // Sans variable : taskFolders de la configuration (ADR-0026) ; sans configuration (tests), \AgenticOS\ seul.
+    assert.deepEqual(foldersFromEnv({}), ['\\AgenticOS\\']);
+    assert.deepEqual(foldersFromEnv({}, ['\\AgentPO\\', '\\AgenticOS\\']), ['\\AgentPO\\', '\\AgenticOS\\']);
+    assert.deepEqual(foldersFromEnv({ AGENTICOS_TASK_FOLDERS: '\\X\\' }, ['\\AgentPO\\']), ['\\X\\'], 'la variable l’emporte sur la configuration');
     assert.deepEqual(foldersFromEnv({ AGENTICOS_TASK_FOLDERS: ' \\X\\ ; ;\\Y\\' }), ['\\X\\', '\\Y\\']);
     assert.deepEqual(foldersFromEnv({ AGENTICOS_TASK_FOLDERS: '' }), []);
   });
@@ -230,8 +233,8 @@ describe('dates des passages (dashboard)', () => {
     assert.equal(healthMessage(claude), 'claude introuvable (cherché : x).');
     assert.equal(healthMessage({ id: 'journal', message: 'm', at: '' }), 'm');
     assert.deepEqual(
-      ['claude', 'planificateur', 'persona:12', 'journal', 'launch:x', 'state:server', 'search:sync', 'events:persona', 'runs'].map(healthSource),
-      ['Claude Code', 'Planificateur', 'iZy · persona.yaml', 'Journal hérité', 'Lancement', 'Marques de lecture', 'Recherche', 'Flux en direct', 'Index des runs'],
+      ['claude', 'planificateur', 'persona:12', 'journal', 'launch:x', 'state:server', 'search:sync', 'events:persona', 'config', 'config:port', 'runs'].map(healthSource),
+      ['Claude Code', 'Planificateur', 'iZy · persona.yaml', 'Journal hérité', 'Lancement', 'Marques de lecture', 'Recherche', 'Flux en direct', 'Configuration', 'Configuration', 'Index des runs'],
     );
   });
 });
