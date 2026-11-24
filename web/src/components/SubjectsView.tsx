@@ -56,7 +56,7 @@ function SubjectRow({ subject, shared, now }: { subject: SubjectItem; shared: Se
           {last ? (
             <>
               <StatusBadge status={last.status} compact />
-              <time dateTime={last.createdAt}>{formatWhen(last.createdAt, now)}</time>
+              <time dateTime={last.startedAt ?? last.createdAt}>{formatWhen(last.startedAt ?? last.createdAt, now)}</time>
             </>
           ) : (
             <span className="muted">aucun run</span>

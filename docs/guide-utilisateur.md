@@ -402,7 +402,7 @@ createdAt: 2026-11-24T10:12:00.000Z
 
 Trois façons, que la page du sujet et le CR distinguent toujours :
 
-- **À la main au lancement.** Le formulaire de lancement propose un champ « Sujet », facultatif : un menu des sujets actifs, groupés par parcours. En ligne de commande : `agenticos run product-spec --besoin "…" --sujet facturation-electronique-lot-2`. Un sujet introuvable, illisible ou clos refuse le lancement (code 2), aucun run n'est créé. Le lien s'écrit une fois dans `meta.json`.
+- **À la main au lancement.** Le formulaire de lancement propose un champ « Sujet », facultatif : un menu des sujets actifs, groupés par parcours. Quand aucun sujet n'est actif, le champ est absent du formulaire. En ligne de commande : `agenticos run product-spec --besoin "…" --sujet facturation-electronique-lot-2`. Un sujet introuvable, illisible ou clos refuse le lancement (code 2), aucun run n'est créé. Le lien s'écrit une fois dans `meta.json`.
 - **Par héritage.** « Rejouer » et « Continuer » reprennent le sujet du run d'origine, y compris un sujet clos. Si le sujet a disparu entre-temps, le run part sans rattachement, avec un avertissement. Un `--sujet` explicite l'emporte.
 - **Par déduction.** Un run lancé sans sujet est rattaché quand l'un de ses paramètres est exactement (casse comprise) la clé Jira d'un seul sujet : `--cle IDT-1234` suffit. Rien n'est écrit : ajouter une clé à `sujet.yaml` rattache aussitôt les runs passés qui la portent. Si deux sujets portent la même clé, aucun rattachement : le CR et la liste signalent l'ambiguïté. Une liste de clés dans un seul paramètre (`IDT-1,IDT-2`) ne déduit rien.
 
@@ -410,20 +410,20 @@ Un run sans sujet se lance, se rejoue et se continue comme avant.
 
 ### Le champ « Sujet » au lancement
 
-Choisir un sujet préremplit les paramètres de l'action quand elle est une étape de son parcours : le formulaire dit « Prérempli depuis l'étape … », et je peux corriger chaque valeur avant de lancer. Si l'action n'appartient pas au parcours du sujet, le champ dit que rien n'est prérempli, et le run est rattaché quand même. Rien ne part sans « Lancer » : les valeurs tirées du sujet repassent les mêmes contrôles qu'une saisie.
+Choisir un sujet préremplit les paramètres de l'action quand elle est une étape de son parcours : le formulaire dit « Prérempli depuis l'étape … », et je peux corriger chaque valeur avant de lancer. Si l'action n'appartient pas au parcours du sujet, le champ dit que rien n'est prérempli, et le run est rattaché quand même. Rien ne part sans « Lancer » : les valeurs tirées du sujet repassent les mêmes contrôles qu'une saisie. Si le sujet est modifié à la main pendant que le formulaire est ouvert (titre, clé Jira), les valeurs proposées suivent, sauf celles que j'ai corrigées. Si le sujet choisi est clos ou retiré entre-temps, le champ se vide, une note dit « le sujet … n'est plus actif », et le run part sans rattachement.
 
 ### La page d'un sujet (`/sujets/<id>`)
 
 - **Le bandeau** : titre, statut, parcours, et les liens en plaques : Notion, clés Jira, documents. Une clé Jira est un lien quand `jiraBrowseUrl` est réglée dans la [configuration](#configuration-par-utilisateur), sinon du texte.
-- **Où en est le sujet** : le dernier run (statut, action, quand), l'étape suivante du parcours, et un bouton qui ouvre le lancement de cette étape, prérempli. Rien n'est lancé tant que je n'ai pas cliqué « Lancer ».
+- **Où en est le sujet** : le dernier run (statut, action, quand), l'étape suivante du parcours, et un bouton qui ouvre le lancement de cette étape, prérempli. Rien n'est lancé tant que je n'ai pas cliqué « Lancer ». Règle de l'étape suivante : le dernier run d'une étape la compte comme faite s'il est `OK`, `A_VALIDER` ou `PARTIEL` ; le bloc rappelle alors « propositions à décider » (`A_VALIDER`) ou « partiel » (`PARTIEL`) sur l'étape faite, et propose l'étape d'après. Un dernier run `EN_COURS` : le bloc dit « en cours », avec un lien vers le run, sans proposer de relance. Avec `PANNE`, `A_REPONDRE`, `ECHEC`, `TIMEOUT`, `ARRETE` ou `INCONNU`, l'étape se reprend : elle est proposée. La marque « fait » du registre suit la même règle, et la marque « suivante » n'apparaît pas sur un sujet clos. Si deux étapes portent la même action, les runs de cette action se lisent à la première seulement.
 - **Le registre des étapes** : une ligne par étape, avec son action ou la mention « jalon », et sur un rail les runs qui lui sont rattachés. Un run déduit porte la mention « déduit ». Un retour en arrière du parcours est une révision, pas une erreur.
-- **Une étape devenue jalon** : si l'action d'une étape n'existe pas dans le registre (fournisseur non inclus, action de type `cloud-trigger`), l'étape devient un jalon, marquée d'un sablier, et une ligne d'avertissement en tête du parcours le dit. Le parcours reste utilisable.
+- **Une étape devenue jalon** : si l'action d'une étape n'existe pas dans le registre (fournisseur non inclus), l'étape devient un jalon, marquée d'un sablier, avec la mention « action … introuvable » ; si l'action existe mais est de type `cloud-trigger`, la mention est « action … non lançable depuis iZy OS ». Une ligne d'avertissement en tête du parcours le dit. Le parcours reste utilisable.
 
 Si le parcours n'existe plus dans le registre, la page montre le bandeau et les runs, avec l'avertissement. Un sujet inconnu ou illisible affiche l'erreur et son motif.
 
 ### La liste (`/sujets`)
 
-Une ligne par sujet actif : titre, parcours, clés Jira, nombre de runs et dernier run. Les sujets clos sont repliés dessous. En tête, un encadré signale les fichiers illisibles et les clés Jira portées par plusieurs sujets.
+Une ligne par sujet actif : titre, parcours, clés Jira, nombre de runs et dernier run (avec son heure de début). Les sujets clos sont repliés dessous. En tête, un encadré signale les fichiers illisibles et les clés Jira portées par plusieurs sujets.
 
 ### Le badge sur un compte rendu
 

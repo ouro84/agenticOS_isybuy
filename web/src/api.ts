@@ -718,7 +718,7 @@ export interface SubjectItem {
   createdAt: string | null;
   runs: number;
   /** Dernier run rattaché (explicite ou déduit) ; null sans run. */
-  lastRun: { id: string; actionId: string; status: RunStatus; createdAt: string } | null;
+  lastRun: { id: string; actionId: string; status: RunStatus; createdAt: string; startedAt: string | null } | null;
   /** Une entrée par action résolue du parcours : valeurs de préremplissage de l'étape. */
   prefill: Record<string, SubjectPrefill>;
   warnings: string[];
@@ -737,6 +737,8 @@ export interface SubjectStep {
   kind: 'action' | 'jalon';
   action: { id: string; label: string } | null;
   declaredAction: string | null;
+  /** Pourquoi une étape à action déclarée est un jalon : absente du registre, ou présente mais non lançable (cloud-trigger) ; null sinon. */
+  reason: 'absente' | 'non-lancable' | null;
   after: string[];
   runs: number;
   lastRun: { id: string; status: RunStatus; createdAt: string } | null;

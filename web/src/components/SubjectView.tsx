@@ -6,7 +6,7 @@ import { formatDate, formatDuration, formatWhen, plural } from '../format.ts';
 import { useScreenError } from '../healthState.ts';
 import { useSubject } from '../hooks.ts';
 import { actionPath, runPath, screenTitleRef, subjectsPath } from '../routes.ts';
-import { jiraHref, nextStep, stepOfAction, stepsWithoutAction, stepsWithoutActionText } from '../subjectModel.ts';
+import { isStepDone, jiraHref, nextStep, stepOfAction, stepsWithoutAction, stepsWithoutActionText } from '../subjectModel.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { BoltIcon } from './ActionsIcons.tsx';
 import { Panel, ZoneHeader } from './Hud.tsx';
@@ -113,6 +113,11 @@ function Resume({ data }: { data: SubjectDetail }) {
           <dd>
             {found === null ? (
               <span className="muted">non calculable : le parcours n’est pas au registre</span>
+            ) : found.running ? (
+              <>
+                <span>en cours :</span>
+                <Link to={runPath(found.running.lastRun!.id)}>{found.running.label}</Link>
+              </>
             ) : next ? (
               <>
                 {found.skipped.map((skipped) => (
@@ -131,6 +136,15 @@ function Resume({ data }: { data: SubjectDetail }) {
             )}
           </dd>
         </div>
+        {found?.done && found.doneNote ? (
+          <div className="subj-resume__row">
+            <dt>Étape faite</dt>
+            <dd>
+              <Link to={runPath(found.done.lastRun!.id)}>{found.done.label}</Link>
+              <span className="history-tag">{found.doneNote}</span>
+            </dd>
+          </div>
+        ) : null}
         {unread > 0 ? (
           <div className="subj-resume__row">
             <dt>À relire</dt>
@@ -204,7 +218,7 @@ function StepSub({ step, index, steps }: { step: SubjectStep; index: number; ste
         <span className="jwarn">
           <StatusGlyph status="TIMEOUT" />
           <span>
-            action <span className="mono">{step.declaredAction}</span> introuvable
+            action <span className="mono">{step.declaredAction}</span> {step.reason === 'non-lancable' ? 'non lançable depuis iZy OS' : 'introuvable'}
           </span>
         </span>
       ) : null}
@@ -230,8 +244,8 @@ function Route({ data }: { data: SubjectDetail }) {
     <ol className="jroute">
       {steps.map((step, index) => {
         const runs = runsOf(step);
-        const isNext = next?.id === step.id;
-        const mark = isNext ? 'suivante' : step.kind === 'jalon' ? 'jalon' : runs.length > 0 ? 'fait' : 'vide';
+        const isNext = !closed && next?.id === step.id;
+        const mark = isNext ? 'suivante' : step.kind === 'jalon' ? 'jalon' : isStepDone(step) ? 'fait' : 'vide';
         const diamond = mark === 'jalon' ? 'M13 5l6 6-6 6-6-6z' : 'M13 2l9 9-9 9-9-9z';
         const launch =
           step.action && !closed ? (
@@ -270,7 +284,11 @@ function Route({ data }: { data: SubjectDetail }) {
               </div>
             ) : step.declaredAction ? (
               <div className="jrow__none">
-                <span>L’action déclarée n’est pas au registre : l’étape reste un jalon, sans rien à lancer.</span>
+                <span>
+                  {step.reason === 'non-lancable'
+                    ? 'L’action déclarée ne se lance pas depuis iZy OS (déclenchement cloud) : l’étape reste un jalon, sans rien à lancer.'
+                    : 'L’action déclarée n’est pas au registre : l’étape reste un jalon, sans rien à lancer.'}
+                </span>
               </div>
             ) : null}
           </li>

@@ -128,7 +128,7 @@ export const useActions = (enabled = true): Poll<ActionsResponse> =>
 /**
  * Sujets (ADR-0029) : relus avec la liste des runs (leur nombre et leur dernier run changent avec eux). Un `sujet.yaml`
  * modifié à la main se voit à la relecture suivante (événement, ou repli toutes les 10 s hors connexion).
- * `enabled` à faux : aucune lecture (formulaire de lancement sans sujet, palette fermée).
+ * `enabled` à faux : aucune lecture (palette fermée). Le formulaire de lancement le lit toujours, pour son champ « Sujet ».
  */
 export const useSubjects = (enabled = true): Poll<SubjectsResponse> =>
   useLiveQuery<SubjectsResponse>((signal) => fetchSubjects(signal), 'subjects', listChanged, enabled);

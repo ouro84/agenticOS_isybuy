@@ -5,8 +5,8 @@ import { describe, it } from 'node:test';
 import type { SubjectAttachment, SubjectItem } from '../web/src/api.ts';
 import type { SubjectStep } from '../web/src/api.ts';
 import {
-  activeSubjects, attachmentTarget, attachmentText, groupByJourney, jiraHref, matchSubjects, matchesAllSubjects, nextStep, prefillOf, stepOfAction,
-  stepsWithoutAction, stepsWithoutActionText,
+  activeSubjects, applyProposal, attachmentTarget, attachmentText, groupByJourney, isAllSubjectsQuery, isStepDone, jiraHref, matchSubjects,
+  matchesAllSubjects, nextStep, prefillOf, proposalFor, sameProposal, stepOfAction, stepsWithoutAction, stepsWithoutActionText,
 } from '../web/src/subjectModel.ts';
 
 const item = (id: string, status: 'actif' | 'clos', prefill: SubjectItem['prefill'] = {}): SubjectItem => ({
@@ -55,8 +55,9 @@ describe('subjectModel', () => {
   });
 });
 
-const step = (id: string, kind: 'action' | 'jalon', status?: 'OK' | 'PANNE' | 'A_REPONDRE', declaredAction: string | null = null): SubjectStep => ({
-  id, label: id, kind, action: kind === 'action' ? { id: `act-${id}`, label: id } : null, declaredAction, after: [],
+type Status = NonNullable<SubjectStep['lastRun']>['status'];
+const step = (id: string, kind: 'action' | 'jalon', status?: Status, declaredAction: string | null = null): SubjectStep => ({
+  id, label: id, kind, action: kind === 'action' ? { id: `act-${id}`, label: id } : null, declaredAction, reason: declaredAction ? 'absente' : null, after: [],
   runs: status ? 1 : 0, lastRun: status ? { id: `r-${id}`, status, createdAt: '2026-11-24T10:00:00.000Z' } : null,
 });
 
@@ -88,6 +89,87 @@ describe('nextStep (étape suivante du parcours)', () => {
     assert.deepEqual(finished.skipped.map((s) => s.id), ['livre']);
     assert.equal(nextStep([]).next, null);
     assert.equal(nextStep([step('a', 'jalon'), step('b', 'jalon')]).next, null);
+  });
+});
+
+describe('nextStep : règle D18 (étape faite, en cours, à reprendre)', () => {
+  const three = (status: Status) => [step('a', 'action', 'OK'), step('b', 'action', status), step('c', 'action')];
+  it('OK, A_VALIDER et PARTIEL comptent l’étape comme faite ; les deux derniers laissent un rappel', () => {
+    const ok = nextStep(three('OK'));
+    assert.equal(ok.done?.id, 'b');
+    assert.equal(ok.doneNote, null);
+    assert.equal(ok.next?.id, 'c');
+    const toValidate = nextStep(three('A_VALIDER'));
+    assert.equal(toValidate.done?.id, 'b');
+    assert.equal(toValidate.doneNote, 'propositions à décider');
+    assert.equal(toValidate.next?.id, 'c');
+    const partial = nextStep(three('PARTIEL'));
+    assert.equal(partial.done?.id, 'b');
+    assert.equal(partial.doneNote, 'partiel');
+    assert.equal(partial.next?.id, 'c');
+  });
+  it('EN_COURS : l’étape est « en cours », rien n’est proposé', () => {
+    const found = nextStep(three('EN_COURS'));
+    assert.equal(found.done?.id, 'a');
+    assert.equal(found.running?.id, 'b');
+    assert.equal(found.next, null, 'pas de relance pendant que ça tourne');
+    assert.equal(nextStep([step('a', 'action', 'EN_COURS'), step('b', 'action')]).next, null);
+  });
+  it('PANNE, A_REPONDRE, ECHEC, TIMEOUT, ARRETE, INCONNU : l’étape se reprend, elle est proposée', () => {
+    for (const status of ['PANNE', 'A_REPONDRE', 'ECHEC', 'TIMEOUT', 'ARRETE', 'INCONNU'] as const) {
+      const found = nextStep(three(status));
+      assert.equal(found.done?.id, 'a', status);
+      assert.equal(found.next?.id, 'b', status);
+      assert.equal(found.running, null, status);
+      assert.equal(found.doneNote, null, status);
+    }
+  });
+  it('isStepDone : même règle pour la marque « fait »', () => {
+    assert.equal(isStepDone(step('a', 'action', 'OK')), true);
+    assert.equal(isStepDone(step('a', 'action', 'A_VALIDER')), true);
+    assert.equal(isStepDone(step('a', 'action', 'PARTIEL')), true);
+    assert.equal(isStepDone(step('a', 'action', 'PANNE')), false);
+    assert.equal(isStepDone(step('a', 'action', 'EN_COURS')), false);
+    assert.equal(isStepDone(step('a', 'action')), false);
+    assert.equal(isStepDone(step('j', 'jalon')), false);
+  });
+  it('deux étapes sur la même action : les runs n’arrivent qu’à la première (le serveur ne donne rien à la seconde)', () => {
+    const first = step('spec', 'action', 'OK');
+    const second = { ...step('relecture', 'action'), action: first.action };
+    const found = nextStep([first, second, step('recette', 'action')]);
+    assert.equal(found.done?.id, 'spec');
+    assert.equal(found.next?.id, 'relecture');
+    assert.equal(stepOfAction([first, second], 'act-spec')?.id, 'spec');
+  });
+});
+
+describe('proposition du sujet au formulaire', () => {
+  const subject = item('a', 'actif', { spec: { stepId: 'spec', params: { besoin: 'Spécifier X', extra: 'y' } } });
+  it('proposalFor : noms déclarés par l’action seulement ; null hors parcours', () => {
+    assert.deepEqual(proposalFor(subject, 'spec', ['besoin']), { stepId: 'spec', params: { besoin: 'Spécifier X' } });
+    assert.equal(proposalFor(subject, 'autre', ['besoin']), null);
+  });
+  it('sameProposal : étape et valeurs', () => {
+    assert.equal(sameProposal(null, null), true);
+    assert.equal(sameProposal(null, { stepId: 's', params: {} }), false);
+    assert.equal(sameProposal({ stepId: 's', params: { a: '1' } }, { stepId: 's', params: { a: '1' } }), true);
+    assert.equal(sameProposal({ stepId: 's', params: { a: '1' } }, { stepId: 's', params: { a: '2' } }), false);
+    assert.equal(sameProposal({ stepId: 's', params: { a: '1' } }, { stepId: 't', params: { a: '1' } }), false);
+    assert.equal(sameProposal({ stepId: 's', params: { a: '1' } }, { stepId: 's', params: { a: '1', b: '2' } }), false);
+  });
+  const none = new Set<string>();
+  it('applyProposal, choix d’un sujet : revient au défaut ce que l’ancien avait posé, remplace le reste hors valeurs verrouillées', () => {
+    const out = applyProposal({ besoin: 'ancien', note: 'tapée', lie: 'rejoué' }, { besoin: 'ancien' }, { note: 'nouvelle', lie: 'autre' }, { besoin: 'déf', note: '', lie: '' }, new Set(['lie']), true);
+    assert.deepEqual(out, { besoin: 'déf', note: 'nouvelle', lie: 'rejoué' });
+  });
+  it('applyProposal, relecture d’un sujet modifié : la valeur non touchée suit, celle de l’utilisateur reste', () => {
+    const defaults = { besoin: '', note: '' };
+    const followed = applyProposal({ besoin: 'Spécifier X', note: '' }, { besoin: 'Spécifier X' }, { besoin: 'Spécifier Y', note: 'n' }, defaults, none, false);
+    assert.deepEqual(followed, { besoin: 'Spécifier Y', note: 'n' });
+    const edited = applyProposal({ besoin: 'à moi', note: 'à moi aussi' }, { besoin: 'Spécifier X' }, { besoin: 'Spécifier Y', note: 'n' }, defaults, none, false);
+    assert.deepEqual(edited, { besoin: 'à moi', note: 'à moi aussi' });
+    const dropped = applyProposal({ besoin: 'Spécifier X' }, { besoin: 'Spécifier X' }, {}, { besoin: 'déf' }, none, false);
+    assert.deepEqual(dropped, { besoin: 'déf' }, 'proposition retirée : défaut si non touchée');
   });
 });
 
@@ -123,10 +205,21 @@ describe('liste et palette', () => {
     assert.deepEqual(matchSubjects(subjects, 'support').map((s) => s.id), ['b']);
     assert.deepEqual(matchSubjects(subjects, 'zzz'), []);
   });
-  it('matchesAllSubjects : sans texte ou texte qui vise les sujets', () => {
+  it('matchesAllSubjects : sans texte ou début de mot de « tous les sujets sujet liste parcours », jamais une sous-chaîne', () => {
     assert.equal(matchesAllSubjects(''), true);
     assert.equal(matchesAllSubjects('sujet'), true);
     assert.equal(matchesAllSubjects('tous les'), true);
+    assert.equal(matchesAllSubjects('su'), true);
     assert.equal(matchesAllSubjects('factu'), false);
+    assert.equal(matchesAllSubjects('ets'), false, 'milieu de « sujets »');
+    assert.equal(matchesAllSubjects('ours'), false, 'fin de « parcours »');
+  });
+  it('isAllSubjectsQuery : des mots entiers seulement ; « pa », « l », « su » laissent passer un sujet trouvé', () => {
+    assert.equal(isAllSubjectsQuery('sujet'), true);
+    assert.equal(isAllSubjectsQuery('tous les sujets'), true);
+    assert.equal(isAllSubjectsQuery('liste'), true);
+    assert.equal(isAllSubjectsQuery(''), false);
+    for (const partial of ['pa', 'l', 'su', 'tou']) assert.equal(isAllSubjectsQuery(partial), false, partial);
+    assert.equal(isAllSubjectsQuery('factu'), false);
   });
 });

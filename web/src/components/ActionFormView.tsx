@@ -9,7 +9,7 @@ import { formatDate, formatWhen, plural, runnerLabel } from '../format.ts';
 import { useSubjects } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel, matchesPattern } from '../launch.ts';
 import { actionsPath, homePath, navigate, requestTitleFocus, runPath, screenTitleRef, subjectPath } from '../routes.ts';
-import { activeSubjects, groupByJourney, prefillOf } from '../subjectModel.ts';
+import { activeSubjects, applyProposal, groupByJourney, proposalFor, sameProposal } from '../subjectModel.ts';
 import { humanize } from '../text.ts';
 import { BoltIcon, CrossIcon, RunnerIcon } from './ActionsIcons.tsx';
 import { ActionsScreen, NextPassage } from './ActionsView.tsx';
@@ -283,6 +283,8 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
   const subjects = useSubjects();
   const activeItems = useMemo(() => activeSubjects(subjects.data?.items ?? []), [subjects.data]);
   const [subjectId, setSubjectId] = useState('');
+  /** Sujet choisi, s'il est encore actif : seul son identifiant part avec le lancement. */
+  const chosen = activeItems.find((item) => item.id === subjectId) ?? null;
   /** Valeurs proposées par le sujet choisi (noms déclarés par l'action seulement) ; null sans sujet ou hors parcours. */
   const [proposed, setProposed] = useState<{ stepId: string; params: Record<string, string> } | null>(null);
   /** Étiquette de l'étape proposée, lue sur la page du sujet (l'identifiant en attendant). */
@@ -292,6 +294,10 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
     const asked = new URLSearchParams(location.search).get('sujet');
     return asked && SUBJECT_ID.test(asked) ? asked : null;
   });
+  /** Un sujet a déjà été choisi (adresse, run rejoué ou menu) : le sujet d'un run rejoué qui arrive plus tard n'écrase rien. */
+  const picked = useRef(wanted !== null);
+  /** Sujet choisi devenu clos ou disparu (titre, sinon identifiant) : dit dans une note, le champ est vidé. */
+  const [gone, setGone] = useState<string | null>(null);
   /** Paramètres dont la valeur vient du run rejoué (`?from=`) : le sujet ne les remplace pas, sauf choix explicite. */
   const locked = useRef(new Set<string>());
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -335,7 +341,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
         // Le sujet explicite du run rejoué est présélectionné (sans écraser ce que `?sujet=` a demandé).
         if (source.subject?.kind === 'explicite' && !source.subject.missing) {
           const id = source.subject.id;
-          setWanted((current) => current ?? id);
+          if (!picked.current) setWanted((current) => current ?? id);
         }
       })
       .catch(() => {
@@ -349,44 +355,59 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
     if (failure) alertRef.current?.focus();
   }, [failure]);
 
+  /** Valeurs par défaut du manifeste, par nom de paramètre. */
+  const defaultValues = (): Record<string, string> => Object.fromEntries(params.map((param) => [param.name, param.default ?? '']));
+  const declaredNames = (): string[] => params.map((param) => param.name);
+
   /**
    * Choisit un sujet (ou aucun) : ce que l'ancien sujet avait proposé et que personne n'a touché revient au défaut, puis les
    * valeurs de l'étape du nouveau remplacent celles des paramètres déclarés. `user` : choix explicite dans le menu, il
    * l'emporte aussi sur les valeurs d'un run rejoué.
    */
   const selectSubject = (id: string, user: boolean): void => {
-    if (user) locked.current.clear();
+    if (user) {
+      locked.current.clear();
+      setGone(null);
+    }
+    picked.current = true;
     const item = id === '' ? undefined : activeItems.find((candidate) => candidate.id === id);
-    const step = item ? prefillOf(item, action.id) : null;
-    const next = step
-      ? { stepId: step.stepId, params: Object.fromEntries(Object.entries(step.params).filter(([name]) => params.some((param) => param.name === name))) }
-      : null;
+    const next = item ? proposalFor(item, action.id, declaredNames()) : null;
     setSubjectId(item ? item.id : '');
     setProposed(next);
     setStepLabel(null);
-    setValues((previous) => {
-      const out = { ...previous };
-      if (proposed) {
-        for (const [name, value] of Object.entries(proposed.params)) {
-          if (out[name] === value) out[name] = params.find((param) => param.name === name)?.default ?? '';
-        }
-      }
-      if (next) {
-        for (const [name, value] of Object.entries(next.params)) {
-          if (!locked.current.has(name)) out[name] = value;
-        }
-      }
-      return out;
-    });
+    setValues((previous) => applyProposal(previous, proposed?.params ?? {}, next?.params ?? {}, defaultValues(), locked.current, true));
     if (next) setErrors((previous) => Object.fromEntries(Object.entries(previous).filter(([name]) => !(name in next.params))));
   };
 
-  // Sujet demandé (adresse ou run rejoué) : choisi une fois, dès que la liste des sujets actifs est là.
+  // Sujet demandé (adresse ou run rejoué) : choisi une fois, dès que la liste des sujets est là ; clos ou disparu, une note le dit.
   useEffect(() => {
     if (wanted === null || subjects.data === null) return;
     setWanted(null);
+    picked.current = true;
     if (activeItems.some((item) => item.id === wanted)) selectSubject(wanted, false);
+    else setGone(subjects.data.items.find((item) => item.id === wanted)?.title ?? wanted);
   }, [wanted, subjects.data]);
+
+  // Le sujet choisi n'est plus parmi les actifs (clos à la main, fichier retiré) : le champ est vidé, la note le dit, et
+  // rien n'en est envoyé. Les valeurs qu'il avait proposées et que personne n'a touchées reviennent au défaut.
+  useEffect(() => {
+    if (subjectId === '' || subjects.data === null || activeItems.some((item) => item.id === subjectId)) return;
+    const label = subjects.data.items.find((item) => item.id === subjectId)?.title ?? subjectId;
+    selectSubject('', false);
+    setGone(label);
+  }, [activeItems]);
+
+  // Sujet modifié à la main (titre, clé Jira) pendant que le formulaire est ouvert : les valeurs proposées sont recalculées,
+  // sans jamais remplacer une valeur que l'utilisateur a changée.
+  useEffect(() => {
+    const item = subjectId === '' ? undefined : activeItems.find((candidate) => candidate.id === subjectId);
+    if (!item) return;
+    const next = proposalFor(item, action.id, declaredNames());
+    if (sameProposal(proposed, next)) return;
+    setProposed(next);
+    if (next?.stepId !== proposed?.stepId) setStepLabel(null);
+    setValues((previous) => applyProposal(previous, proposed?.params ?? {}, next?.params ?? {}, defaultValues(), locked.current, false));
+  }, [activeItems]);
 
   // Étiquette de l'étape proposée : une lecture de la page du sujet, sans bruit si elle échoue.
   const proposedStep = proposed?.stepId ?? null;
@@ -442,7 +463,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
     setFailure(null);
     setErrors({});
     try {
-      const { id } = await launchRun(action.id, body, subjectId === '' ? undefined : subjectId);
+      const { id } = await launchRun(action.id, body, chosen?.id);
       if (!mounted.current) return;
       requestTitleFocus();
       navigate(runPath(id));
@@ -464,7 +485,6 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
 
   const checks = preflight({ params, values, running, activeCount, planned: action.planned, last, now });
   const ready = preflightReady(checks);
-  const chosen = activeItems.find((item) => item.id === subjectId) ?? null;
   const toFix = checks.filter((check) => check.state !== 'ok').length;
   const unavailable = busy || removed;
   const note = removed
@@ -477,6 +497,14 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
 
   return (
     <form className="launchform" ref={formRef} noValidate onSubmit={(event) => void submit(event)} onKeyDown={onKeyDown} aria-busy={busy}>
+      {gone !== null ? (
+        <div className="field subj-pick">
+          <p className="subj-pick__note" data-tone="quiet" role="status">
+            <FolderIcon />
+            <span>Le sujet « {gone} » n’est plus actif : le run ne sera rattaché à aucun sujet.</span>
+          </p>
+        </div>
+      ) : null}
       {activeItems.length > 0 ? (
         <SubjectField
           items={activeItems}

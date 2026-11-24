@@ -844,7 +844,7 @@ export function createApp(options: AppOptions): Hono {
       const journey = journeys.find((candidate) => candidate.id === subject.journeyId) ?? null;
       // Dernier run rattaché (explicite ou déduit), le plus récent par début.
       const latest = [...(runs.get(subject.id) ?? [])].sort((a, b) => byStartDesc(a.summary, b.summary))[0]?.summary;
-      const lastRun = latest ? { id: latest.id, actionId: latest.actionId, status: latest.status, createdAt: latest.createdAt } : null;
+      const lastRun = latest ? { id: latest.id, actionId: latest.actionId, status: latest.status, createdAt: latest.createdAt, startedAt: latest.startedAt } : null;
       const prefill: Record<string, { stepId: string; params: Record<string, string> }> = {};
       if (journey) {
         for (const step of journey.steps) {
@@ -883,14 +883,21 @@ export function createApp(options: AppOptions): Hono {
     const journey = (view.registry.journeys ?? []).find((candidate) => candidate.id === subject.journeyId) ?? null;
     const attached = (attachedRuns(snapshot).get(id) ?? []).sort((a, b) => byStartDesc(a.summary, b.summary));
     const actions = new Map(view.registry.actions.map((action) => [action.id, action]));
+    // Les runs d'une action vont à la PREMIÈRE étape qui la porte : deux étapes sur la même action ne les partagent pas.
+    const claimed = new Set<string>();
     const steps = journey?.steps.map((step) => {
       const action = step.action ? actions.get(step.action) : undefined;
-      const own = action ? attached.filter((run) => run.summary.actionId === action.id) : [];
+      const first = action !== undefined && !claimed.has(action.id);
+      if (action) claimed.add(action.id);
+      const own = action && first ? attached.filter((run) => run.summary.actionId === action.id) : [];
       const last = own[0]?.summary;
+      const declared = step.declaredAction ?? null;
+      // Jalon d'une action déclarée : absente du registre, ou présente mais non lançable (cloud-trigger).
+      const reason = !action && declared !== null ? (actions.has(declared) ? 'non-lancable' : 'absente') : null;
       return {
         id: step.id, label: step.label, kind: action ? 'action' : 'jalon',
         action: action ? { id: action.id, label: action.label } : null,
-        declaredAction: step.declaredAction ?? null,
+        declaredAction: declared, reason,
         after: step.after, runs: own.length,
         lastRun: last ? { id: last.id, status: last.status, createdAt: last.createdAt } : null,
       };

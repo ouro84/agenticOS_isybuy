@@ -71,6 +71,10 @@ function makeApp(options: { subjects?: SubjectIndex | null; jiraBrowseUrl?: stri
         params: { besoin: 'Spécifier « {{sujet.titre}} » ({{sujet.jira}})' },
       },
       { id: 'qa', label: 'Testabilité', declaredAction: 'absente', after: ['spec'], params: {}, source: { file: 'x.yaml', line: 4 } },
+      // Même action que « spec » : les runs restent à la première étape qui la porte.
+      { id: 'relecture', label: 'Relecture', action: 'spec', after: ['qa'], params: {}, source: { file: 'x.yaml', line: 5 } },
+      // Action présente au registre mais non lançable (cloud-trigger) : jalon dont la raison diffère de « absente ».
+      { id: 'nuage', label: 'Nuage', declaredAction: 'nuage', after: ['relecture'], params: {}, source: { file: 'x.yaml', line: 6 } },
     ],
   }];
   return createApp({
@@ -99,6 +103,7 @@ before(() => {
   writeFileSync(registryFile, [
     'actions:',
     '  - { id: spec, label: Rédiger une spec, runner: claude, prompt: "{{besoin}}", params: [{ name: besoin, required: false }] }',
+    '  - { id: nuage, label: Routine cloud, runner: cloud-trigger, trigger_id: trig_test }',
   ].join('\n'), 'utf8');
   registry = loadRegistry(registryFile);
   assert.deepEqual(registry.errors, []);
@@ -222,7 +227,8 @@ describe('GET /api/subjects', () => {
     ];
     const { json } = await getJson(makeApp(), '/api/subjects');
     const by = (id: string) => json.items.find((item: { id: string }) => item.id === id);
-    assert.deepEqual(by('facturation').lastRun, { id: 'r2', actionId: 'spec', status: 'ECHEC', createdAt: runs[1]!.meta.createdAt });
+    assert.deepEqual(by('facturation').lastRun, { id: 'r2', actionId: 'spec', status: 'ECHEC', createdAt: runs[1]!.meta.createdAt, startedAt: '2026-11-24T12:00:00.000Z' });
+    assert.equal(by('autre').lastRun.startedAt, '2026-11-24T09:00:00.000Z', 'début du run, pas sa création');
     assert.equal(by('autre').lastRun.id, 'r3', 'run déduit');
     assert.equal(by('ancien').lastRun, null);
   });
@@ -266,7 +272,7 @@ describe('GET /api/subjects/:id', () => {
     assert.deepEqual(json.subject.jira, ['IDT-1', 'IDT-2']);
     assert.equal(json.journeyMissing, false);
     assert.equal(json.jiraBrowseUrl, null);
-    const [discovery, spec, qa] = json.journey.steps;
+    const [discovery, spec, qa, relecture, nuage] = json.journey.steps;
     assert.equal(discovery.kind, 'jalon');
     assert.equal(discovery.action, null);
     assert.equal(spec.kind, 'action');
@@ -276,6 +282,17 @@ describe('GET /api/subjects/:id', () => {
     assert.equal(spec.lastRun.id, 'run-b', 'le plus récent');
     assert.equal(qa.kind, 'jalon');
     assert.equal(qa.declaredAction, 'absente');
+    assert.equal(qa.reason, 'absente', 'action déclarée introuvable au registre');
+    assert.equal(nuage.kind, 'jalon');
+    assert.equal(nuage.declaredAction, 'nuage');
+    assert.equal(nuage.reason, 'non-lancable', 'action présente mais cloud-trigger');
+    assert.equal(discovery.reason, null);
+    assert.equal(spec.reason, null);
+    // Deux étapes sur la même action : les runs vont à la première seulement.
+    assert.equal(relecture.kind, 'action');
+    assert.deepEqual(relecture.action, { id: 'spec', label: 'Rédiger une spec' });
+    assert.equal(relecture.runs, 0);
+    assert.equal(relecture.lastRun, null);
     assert.deepEqual(json.runs.map((run: { id: string; attachment: string }) => [run.id, run.attachment]), [['run-b', 'deduit'], ['run-a', 'explicite']]);
     assert.equal(json.runsTotal, 2, 'IDT-1 ambigu : run-d non rattaché');
   });

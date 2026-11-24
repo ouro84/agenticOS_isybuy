@@ -14,7 +14,7 @@ import { buildCommands, closePalette, matchCommands, openPalette, restoreOriginF
 import type { PaletteCommand } from '../palette.ts';
 import { getPrefs, setBubbles, setSound, subscribePrefs } from '../prefs.ts';
 import { actionPath, actionsPath, navigate, requestTitleFocus, runPath, subjectPath, subjectsPath } from '../routes.ts';
-import { matchSubjects, matchesAllSubjects } from '../subjectModel.ts';
+import { isAllSubjectsQuery, matchSubjects, matchesAllSubjects } from '../subjectModel.ts';
 import { setTheme, useTheme } from '../theme.ts';
 import { normalizeText } from '../text.ts';
 import { ArrowIcon, MoonIcon, PlayIcon, ReportIcon, SearchIcon, Spinner, SunIcon } from './Icons.tsx';
@@ -258,8 +258,9 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
             const firstCommand = matchCommands(buildCommands(prefs, { setSound, setBubbles }), next)[0];
             const firstSubject = matchSubjects(subjects, next)[0];
             if (first) setValue(`action:${first.id}`);
-            else if (subjects.length > 0 && matchesAllSubjects(next) && next.trim() !== '') setValue('subject:all');
+            else if (subjects.length > 0 && isAllSubjectsQuery(next)) setValue('subject:all');
             else if (firstSubject) setValue(`subject:${firstSubject.id}`);
+            else if (subjects.length > 0 && matchesAllSubjects(next) && next.trim() !== '') setValue('subject:all');
             else if (firstCommand) setValue(firstCommand.id);
           }}
         />
