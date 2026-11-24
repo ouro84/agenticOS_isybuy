@@ -14,7 +14,7 @@ Du socle d'exécution sans interface (M0) jusqu'à la bascule complète des rout
 
 **V2** « Industrialiser » (V1 v1.0.0 publiée le 24 novembre, M5 en observation)
 Status: In progress
-Phases: M6 livré le 24 novembre ; M7 à M10 à venir
+Phases: M6 livré le 24 novembre ; M7 en cours (#36 livrée) ; M8 à M10 à venir
 
 ## Phases
 
@@ -27,7 +27,7 @@ Phases: M6 livré le 24 novembre ; M7 à M10 à venir
 | 5 | M4 — Donner envie | 1/1 | ✅ Complete | 2026-11-17 |
 | 6 | M5 — Basculer | 3/4 | In progress | - |
 | 7 | M6 — Robustesse (V2) | 5/5 | ✅ Complete | 2026-11-24 |
-| 8 | M7 — Sujets (V2) | - | Not started | - |
+| 8 | M7 — Sujets (V2) | 1/6 | In progress | - |
 | 9 | M8 — Décider et apprendre (V2) | - | Not started | - |
 | 10 | M9 — Autonomie (V2) | - | Not started | - |
 | 11 | M10 — Partage (V2) | - | Not started | - |
