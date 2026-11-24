@@ -10,7 +10,7 @@
 // Mode skill (03-05) : avec `--append-system-prompt-file <f>`, un fichier absent donne « Append system prompt file not
 // found », code 1, comme le vrai claude ; FAKE_CLAUDE_SYSPROMPT reçoit le contenu du fichier lu au démarrage.
 // M3 : FAKE_CLAUDE_PAD=<n> insère n caractères « é » (2 octets chacun) après la première ligne du message final.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const scenario = process.env.FAKE_CLAUDE_SCENARIO ?? 'ok';
@@ -18,12 +18,29 @@ const scenario = process.env.FAKE_CLAUDE_SCENARIO ?? 'ok';
 const parsedDelay = Number(process.env.FAKE_CLAUDE_DELAY_MS);
 const delayMs = Number.isFinite(parsedDelay) && parsedDelay >= 0 ? parsedDelay : 10;
 const argv = process.argv.slice(2);
-if (process.env.FAKE_CLAUDE_ARGS) writeFileSync(process.env.FAKE_CLAUDE_ARGS, JSON.stringify(argv));
-if (process.env.FAKE_CLAUDE_CWD) writeFileSync(process.env.FAKE_CLAUDE_CWD, process.cwd());
-if (process.env.FAKE_CLAUDE_CONFIG) writeFileSync(process.env.FAKE_CLAUDE_CONFIG, process.env.CLAUDE_CONFIG_DIR ?? '');
+// `auth status --json` (#34, sonde du login du serveur) : avant tout enregistrement, pour ne jamais écraser ceux d'un
+// run en cours de test. Rend FAKE_CLAUDE_AUTH tel quel sur stdout (par défaut un login claude.ai valide jusqu'en 2099,
+// avec des champs d'identité factices), ou ne répond jamais avec FAKE_CLAUDE_AUTH=hang. FAKE_CLAUDE_AUTH_EXIT : code de
+// sortie (0 par défaut). FAKE_CLAUDE_AUTH_LOG : une ligne ajoutée par appel, avec le pid et si CLAUDE_CODE_OAUTH_TOKEN
+// était présent (`pid=<n> token=oui|non args=…`). L'entrée standard n'est pas lue.
+const authStatus = argv[0] === 'auth' && argv[1] === 'status';
+if (authStatus) {
+  if (process.env.FAKE_CLAUDE_AUTH_LOG) {
+    appendFileSync(process.env.FAKE_CLAUDE_AUTH_LOG, `pid=${process.pid} token=${process.env.CLAUDE_CODE_OAUTH_TOKEN ? 'oui' : 'non'} args=${argv.join(' ')}\n`);
+  }
+  const answer = process.env.FAKE_CLAUDE_AUTH ?? JSON.stringify({
+    loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', loginExpiresAt: '2099-01-01T00:00:00.000Z',
+    email: 'personne@example.test', orgId: 'org-factice', orgName: 'Organisation factice', subscriptionType: 'team',
+  }, null, 2);
+  if (answer === 'hang') setInterval(() => {}, 60_000);
+  else process.stdout.write(`${answer}\n`, () => process.exit(Number(process.env.FAKE_CLAUDE_AUTH_EXIT ?? 0)));
+}
+if (!authStatus && process.env.FAKE_CLAUDE_ARGS) writeFileSync(process.env.FAKE_CLAUDE_ARGS, JSON.stringify(argv));
+if (!authStatus && process.env.FAKE_CLAUDE_CWD) writeFileSync(process.env.FAKE_CLAUDE_CWD, process.cwd());
+if (!authStatus && process.env.FAKE_CLAUDE_CONFIG) writeFileSync(process.env.FAKE_CLAUDE_CONFIG, process.env.CLAUDE_CONFIG_DIR ?? '');
 
 const systemPromptAt = argv.indexOf('--append-system-prompt-file');
-if (systemPromptAt >= 0) {
+if (!authStatus && systemPromptAt >= 0) {
   const file = argv[systemPromptAt + 1];
   if (!file || !existsSync(file)) {
     process.stderr.write(`Error: Append system prompt file not found: ${file}\n`);
@@ -41,7 +58,7 @@ function emittedSession() {
   return process.env.FAKE_CLAUDE_SESSION_ID;
 }
 
-if (scenario === 'ferme-tot') {
+if (!authStatus && scenario === 'ferme-tot') {
   // Sort sans lire l'entrée standard : le runner reçoit un EPIPE.
   process.stderr.write('fermé avant lecture\n');
   process.exit(1);
@@ -51,6 +68,7 @@ let stdin = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (chunk) => (stdin += chunk));
 process.stdin.on('end', async () => {
+  if (authStatus) return;
   if (process.env.FAKE_CLAUDE_STDIN) writeFileSync(process.env.FAKE_CLAUDE_STDIN, stdin, 'utf8');
   if (scenario === 'bloque') {
     setTimeout(() => {}, 60_000);

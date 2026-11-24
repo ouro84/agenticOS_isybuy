@@ -602,8 +602,15 @@ export interface HealthError {
   id: string;
   message: string;
   at: string;
-  /** Commande de réparation, quand le serveur en connaît une (claude introuvable). */
+  /**
+   * Réparation, quand le serveur en connaît une : une commande PowerShell (claude introuvable, login), ou un geste en
+   * phrase (connecteurs, run orphelin) ; `fixIsCommand` (health.ts) les distingue.
+   */
   fix?: string;
+  /** Avertissement (login qui expire bientôt, sonde ancienne) ; absent : erreur. */
+  level?: 'error' | 'warning';
+  /** Run à ouvrir depuis le bandeau (run orphelin, #34). */
+  runId?: string;
 }
 
 export interface HealthResponse {

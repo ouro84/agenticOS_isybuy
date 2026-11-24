@@ -1,6 +1,6 @@
 # ADR-0017 — Toast Windows de fin de run, émis par le worker, données par l'environnement
 
-Statut : Acceptée · 17 novembre 2026
+Statut : Acceptée · 17 novembre 2026 · amendée par ADR-0027 (toast d’un run orphelin, émis par le serveur)
 
 Précise ADR-0002 et ADR-0015 sans les remplacer. Réalise l'exigence R25 du PRD.
 

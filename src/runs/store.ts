@@ -35,6 +35,29 @@ export const META_SCHEMA_VERSION = 1;
 /** Marge entre l'heure de boot calculée et le début d'un run (ADR-0010). */
 export const BOOT_MARGIN_MS = 30_000;
 
+/**
+ * Causes qu'écrit markOrphan, et lui seul : le worker n'en écrit jamais aucune. Un run ECHEC qui porte l'une d'elles a
+ * été clos par un lecteur (serveur ou CLI), pas par son worker : c'est un orphelin (#34, D7).
+ */
+export const ORPHAN_CAUSES = {
+  boot: 'worker disparu avant le redémarrage',
+  late: 'worker sans nouvelles au-delà du délai',
+  lateQueued: 'worker sans nouvelles en file au-delà du délai',
+  gone: 'worker disparu sans statut final',
+  neverStarted: 'worker jamais démarré',
+  /** Écrite par launch.ts quand le spawn du worker échoue : préfixe, suivi de « : <message> ». */
+  spawnFailed: "le worker n'a pas pu démarrer",
+} as const;
+
+const ORPHAN_CAUSE_SET: ReadonlySet<string> = new Set(Object.values(ORPHAN_CAUSES));
+
+/** Vrai si le run a été clos par markOrphan : ECHEC avec l'une des causes d'ORPHAN_CAUSES. */
+export function isOrphaned(meta: Pick<RunMeta, 'status' | 'cause'>): boolean {
+  if (meta.status !== 'ECHEC' || typeof meta.cause !== 'string') return false;
+  // spawnFailed porte le message de l'erreur de spawn après le préfixe : comparaison par préfixe pour celle-là seule.
+  return ORPHAN_CAUSE_SET.has(meta.cause) || meta.cause.startsWith(`${ORPHAN_CAUSES.spawnFailed} : `);
+}
+
 export interface RunInvocation {
   argv: string[];
   cwd: string;
@@ -441,7 +464,7 @@ export function markOrphan(
   if (isForeignHost(meta, options.host)) return meta;
   // Règle du boot d'abord : elle couvre les deux branches, pid présent ou absent.
   if (Date.parse(meta.startedAt ?? meta.createdAt) < boot - BOOT_MARGIN_MS) {
-    const cause = 'worker disparu avant le redémarrage';
+    const cause = ORPHAN_CAUSES.boot;
     return finishRun(id, { status: 'ECHEC', cause }, `Run en échec : ${cause}.`);
   }
   // Règles du délai : un worker vivant aurait déjà tué son runner (actif) ou expiré son attente (en file).
@@ -452,13 +475,13 @@ export function markOrphan(
   let lateBody = '';
   if (meta.startedAt && timeoutMs !== null) {
     if (now > Date.parse(meta.startedAt) + timeoutMs + LIVENESS_MARGIN_MS) {
-      lateCause = 'worker sans nouvelles au-delà du délai';
+      lateCause = ORPHAN_CAUSES.late;
       lateBody = `Run en échec : ${lateCause} (délai de ${formatDuration(timeoutMs)} plus 2 min dépassé).`;
     }
   } else if (!meta.startedAt && hasPid) {
     const maxWait = options.queueMaxWaitMs ?? queueMaxWaitMs();
     if (now > Date.parse(meta.createdAt) + maxWait + LIVENESS_MARGIN_MS) {
-      lateCause = 'worker sans nouvelles en file au-delà du délai';
+      lateCause = ORPHAN_CAUSES.lateQueued;
       lateBody = `Run en échec : ${lateCause} (attente maximale de ${formatDuration(maxWait)} plus 2 min dépassée).`;
     }
   }
@@ -473,11 +496,11 @@ export function markOrphan(
     // Le worker a pu écrire son statut final entre les deux lectures.
     const latest = readMeta(id);
     if (isFinal(latest.status)) return latest;
-    const cause = 'worker disparu sans statut final';
+    const cause = ORPHAN_CAUSES.gone;
     return finishRun(id, { status: 'ECHEC', cause }, `Run en échec : ${cause} (pid ${meta.pid}).`);
   }
   if (now - Date.parse(meta.createdAt) > WORKER_START_GRACE_MS) {
-    const cause = 'worker jamais démarré';
+    const cause = ORPHAN_CAUSES.neverStarted;
     return finishRun(id, { status: 'ECHEC', cause }, `Run en échec : ${cause}.`);
   }
   return meta;

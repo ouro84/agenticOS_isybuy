@@ -11,12 +11,15 @@ import { configConsoleLines, configHealthErrors, currentConfig } from '../config
 import type { LoadedConfig } from '../config.ts';
 import { DEFAULT_PORT } from '../paths.ts';
 import { AGENTICOS_ROOT, isAlive } from '../runs/store.ts';
+import { disabledReason, notifyRunEnd } from '../runs/toast.ts';
 import { createApp, JournalCache } from './app.ts';
+import { CONNECTORS_ACTION_ID, connectorHealthErrors } from './connectors.ts';
 import type { JournalSource } from './app.ts';
 import { EventHub } from './events.ts';
 import type { HubClock } from './events.ts';
 import { RunIndex } from './index.ts';
 import { launchByCli } from './launcher.ts';
+import { LoginProbe } from './login.ts';
 import type { Launcher } from './launcher.ts';
 import { openWithDefaultApp } from './open.ts';
 import type { FileOpener } from './open.ts';
@@ -73,6 +76,23 @@ export interface ServeOptions {
   config?: LoadedConfig;
   /** Lecture des tâches injectée (tests, bac à sable) ; PowerShell sinon. */
   readTasks?: TaskRead;
+  /** Sonde du login claude.ai (#34, D6) ; null : aucune. Par défaut `loginProbeDisabled` décide. */
+  login?: LoginProbe | null;
+  /** Signal d'un run clos orphelin sous les yeux de l'index (#34, D7) ; `notifyRunEnd` (toast Windows) par défaut. */
+  notifyOrphan?: (id: string) => void;
+}
+
+/**
+ * Pourquoi la sonde du login ne doit pas tourner, ou null. `AGENTICOS_NO_LOGIN_PROBE=1` la coupe toujours ; un dossier de
+ * runs de test (`AGENTICOS_RUNS_DIR`) ou un process `node --test` (`NODE_TEST_CONTEXT`, même règle que src/config.ts)
+ * sans faux claude (`AGENTICOS_CLAUDE`) aussi : un test n'interroge jamais le vrai login du poste. Avec le faux claude,
+ * la sonde tourne contre lui.
+ */
+export function loginProbeDisabled(env: NodeJS.ProcessEnv = process.env): string | null {
+  if (env.AGENTICOS_NO_LOGIN_PROBE === '1') return 'AGENTICOS_NO_LOGIN_PROBE=1';
+  if (env.AGENTICOS_RUNS_DIR && !env.AGENTICOS_CLAUDE) return 'AGENTICOS_RUNS_DIR défini sans faux claude';
+  if (env.NODE_TEST_CONTEXT && !env.AGENTICOS_CLAUDE) return 'NODE_TEST_CONTEXT sans faux claude';
+  return null;
 }
 
 export interface ServerHandle {
@@ -143,7 +163,13 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   }
 
   // L'index ne démarre qu'une fois le port obtenu : un second serveur ne balaie ni n'écrit rien.
-  const index = new RunIndex({ watch: options.watch ?? true });
+  // Run clos orphelin vu par l'index : toast Windows (#34, D7), par le même chemin que le worker (ADR-0017). Toast coupé
+  // (tests, AGENTICOS_NO_TOAST) : rien du tout, pas même la ligne « toast ignoré » qu'écrirait notifyRunEnd dans le transcript.
+  const notifyOrphan = options.notifyOrphan ?? ((id: string) => {
+    if (disabledReason(process.env, process.platform) === null) notifyRunEnd(id);
+  });
+  const index = new RunIndex({ watch: options.watch ?? true, onOrphan: notifyOrphan });
+  const login = options.login !== undefined ? options.login : loginProbeDisabled() === null ? new LoginProbe() : null;
   const marks = new MarksStore({ index });
   const search = new SearchIndex();
 
@@ -163,6 +189,12 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
     registryFile, launch: options.launch ?? ((request) => launchByCli(request)), openFile: options.openFile ?? openWithDefaultApp, persona, schedule,
     config: { healthErrors: () => configHealthErrors(config) },
+    ...(login && { login }),
+    // Branchée seulement si le registre courant déclare l'action : sans elle, « sonde jamais passée » serait un faux problème.
+    connectors: {
+      actionId: CONNECTORS_ACTION_ID, healthErrors: connectorHealthErrors,
+      enabled: () => live.current().registry.actions.some((action) => action.id === CONNECTORS_ACTION_ID),
+    },
   });
   // requireHostHeader false : la garde répond elle-même 403 à une requête sans Host (Node répondrait 400).
   const server = serve({
@@ -185,6 +217,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     index.stop();
     search.stop();
     schedule.stop();
+    login?.stop();
     server.close();
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
       throw new ServeError(`port ${port} déjà utilisé : un serveur AgenticOS tourne peut-être déjà`, 1);
@@ -192,6 +225,8 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     throw error;
   }
   actualPort = (server.address() as AddressInfo).port;
+  // Première sonde du login dès le démarrage : /api/health a un résultat sans attendre 5 minutes.
+  void login?.refresh();
   index.start();
   // Après l'index : la recréation de state/server.json consulte les marks.json indexés.
   marks.start();
@@ -222,6 +257,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
       index.stop();
       search.stop();
       schedule.stop();
+      login?.stop();
       server.close(() => resolve());
       server.closeAllConnections?.();
     });
