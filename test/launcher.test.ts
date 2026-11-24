@@ -216,6 +216,15 @@ describe('translateCliExit (table de la tâche 1)', () => {
   it('arguments : paramètres en --nom=valeur, puis --detach et --registry en dernier', () => {
     const args = cliArgs({ actionId: 'echo', params: { dossier: '.', mode: '--registry=autre.yaml' }, registryFile: registry }, 'cli.ts');
     assert.deepEqual(args, ['cli.ts', 'run', 'echo', '--dossier=.', '--mode=--registry=autre.yaml', '--detach', '--registry', registry]);
+    // Sujet (ADR-0029) : `--sujet=<id>` après `--replay-of`, avant `--detach` ; sans sujet, la ligne est celle d'avant.
+    assert.deepEqual(
+      cliArgs({ actionId: 'echo', params: { a: 'b' }, registryFile: registry, replayOf: '20261124-x', subjectId: 'facturation-lot-2' }, 'cli.ts'),
+      ['cli.ts', 'run', 'echo', '--a=b', '--replay-of=20261124-x', '--sujet=facturation-lot-2', '--detach', '--registry', registry],
+    );
+    assert.deepEqual(
+      cliArgs({ actionId: 'echo', params: {}, registryFile: registry, subjectId: 's1' }, 'cli.ts'),
+      ['cli.ts', 'run', 'echo', '--sujet=s1', '--detach', '--registry', registry],
+    );
     // Par argument : sa longueur, deux guillemets, l'espace de libuv, et 1 de plus par `"` ou `\`.
     assert.equal(commandLineLength(['a"b', 'c\\']), (3 + 3 + 1) + (2 + 3 + 1));
     assert.equal(commandLineLength(['a', 'b', 'c']), 3 * (1 + 3));

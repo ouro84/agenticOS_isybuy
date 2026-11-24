@@ -16,7 +16,8 @@ import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import { dedupe, legacyReport, loadJournal } from '../providers/agentpo-journal.ts';
 import type { LegacyEntry, LegacyJournalConfig } from '../providers/agentpo-journal.ts';
-import { CLI_FLAG_NAMES } from '../registry/schema.ts';
+import { prefillFor } from '../registry/journeys.ts';
+import { CLI_FLAG_NAMES, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import { describeRoutes, findClaude } from '../runners/claude.ts';
 import type { ClaudeLookup } from '../runners/claude.ts';
 import type { Registry } from '../registry/schema.ts';
@@ -40,6 +41,8 @@ import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
 import type { LivePersona } from './persona.ts';
+import { attachmentOf } from './subjects.ts';
+import type { SubjectIndex, SubjectSnapshot } from './subjects.ts';
 import { plannedView, taskFor } from './schedule.ts';
 import type { ScheduleReader } from './schedule.ts';
 import { cliArgs, commandLineLength, MAX_COMMAND_LINE } from './launcher.ts';
@@ -89,7 +92,9 @@ const RESERVED_PARAMS = new Set<string>(CLI_FLAG_NAMES);
 const MAX_CONTINUE_BODY = 192 * 1024;
 const CONTINUE_FIELDS = new Set(['prompt']);
 const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const LAUNCH_FIELDS = new Set(['actionId', 'params']);
+const LAUNCH_FIELDS = new Set(['actionId', 'params', 'subjectId']);
+/** Runs rattachés listés sur la page d'un sujet (ADR-0029) ; le total réel est rendu à part. */
+const MAX_SUBJECT_RUNS = 200;
 /** Autoriser (ADR-0015) : 1 à 20 numéros de 1 à 99 ; précision de 8 Ko UTF-8 au plus ; corps porté à 64 Ko pour qu'elle passe échappée en JSON. */
 const MAX_AUTHORIZE_BODY = 64 * 1024;
 const MAX_AUTHORIZE_NOTE_BYTES = 8 * 1024;
@@ -127,20 +132,22 @@ const quoteNames = (names: string[]) => names.slice(0, 5).map(quoteName).join(',
  * Forme stricte du corps de POST /api/runs : objet simple, `actionId` chaîne, `params` absent ou objet simple
  * de chaînes (aucune coercition), sans NUL et bien formées en UTF-16. Les noms se lisent par `Object.entries`.
  */
-function parseLaunchBody(body: unknown): { ok: true; actionId: string; params: [string, string][] } | { ok: false; error: string } {
+function parseLaunchBody(body: unknown): { ok: true; actionId: string; params: [string, string][]; subjectId?: string } | { ok: false; error: string } {
   if (!isPlainObject(body)) return { ok: false, error: 'le corps doit être un objet JSON { actionId, params }' };
   const extra = Object.keys(body).filter((key) => !LAUNCH_FIELDS.has(key));
   if (extra.length > 0) return { ok: false, error: `champ inattendu : ${extra.slice(0, 5).map((key) => (key.length > 64 ? `${key.slice(0, 64)}…` : key)).join(', ')}` };
-  const { actionId, params } = body;
+  const { actionId, params, subjectId } = body;
   if (typeof actionId !== 'string' || actionId === '') return { ok: false, error: 'actionId doit être une chaîne non vide' };
   if (params !== undefined && !isPlainObject(params)) return { ok: false, error: 'params doit être un objet { nom: valeur }' };
+  // Le motif est le seul garde-fou avant le CLI : un id de sujet n'est jamais autre chose que [a-z0-9-].
+  if (subjectId !== undefined && (typeof subjectId !== 'string' || !SUBJECT_ID_PATTERN.test(subjectId))) return { ok: false, error: 'subjectId invalide' };
   const entries = Object.entries(params ?? {});
   for (const [name, value] of entries) {
     if (typeof value !== 'string') return { ok: false, error: `${quoteName(name)} : la valeur doit être une chaîne` };
     if (value.includes('\u0000')) return { ok: false, error: `${quoteName(name)} : caractère NUL refusé` };
     if (!value.isWellFormed()) return { ok: false, error: `${quoteName(name)} : chaîne UTF-16 mal formée` };
   }
-  return { ok: true, actionId, params: entries as [string, string][] };
+  return { ok: true, actionId, params: entries as [string, string][], ...(subjectId !== undefined && { subjectId: subjectId as string }) };
 }
 
 /**
@@ -268,7 +275,11 @@ export interface AppOptions {
    * Registre courant (ADR-0013) : accesseur lu une fois par requête (`LiveRegistry.current` en production), ou registre
    * figé pour les tests. Libellés, lancement, Rejouer, Continuer, actions et liste déroulante le lisent tous.
    */
-  registry?: (() => RegistryView) | Pick<Registry, 'actions'>;
+  registry?: (() => RegistryView) | Pick<Registry, 'actions' | 'journeys'>;
+  /** Index des sujets (ADR-0029), relu à la demande ; sans lui, les routes des sujets répondent 503. */
+  subjects?: Pick<SubjectIndex, 'current'>;
+  /** Préfixe des liens Jira (configuration `jiraBrowseUrl`) ; null ou absent : les clés s'affichent en texte. */
+  jiraBrowseUrl?: string | null;
   distDir: string;
   /** Port réellement ouvert, lu à chaque requête (garde Host). */
   getPort: () => number;
@@ -314,12 +325,12 @@ const isApi = (requestPath: string) => requestPath === '/api' || requestPath.sta
 
 /** Ce qu'une requête voit du registre courant. */
 export type RegistryView = Pick<LiveSnapshot, 'version' | 'errors' | 'errorsTruncated' | 'undeclared' | 'driftIncomplete'> & {
-  registry: Pick<Registry, 'actions'>;
+  registry: Pick<Registry, 'actions' | 'journeys'>;
   root?: string;
 };
 
 /** Registre figé (tests, ancien appelant) vu comme un registre courant sans erreur. */
-export function staticRegistry(registry: Pick<Registry, 'actions'>): () => RegistryView {
+export function staticRegistry(registry: Pick<Registry, 'actions' | 'journeys'>): () => RegistryView {
   const view: RegistryView = { registry, version: 1, errors: [], errorsTruncated: 0, undeclared: [], driftIncomplete: false };
   return () => view;
 }
@@ -674,14 +685,28 @@ export function createApp(options: AppOptions): Hono {
     await next();
   };
 
-  type Prepared = { ok: true; request: RunLaunchRequest } | { ok: false; status: 400 | 404 | 413 | 422 | 503; error: string };
+  type Prepared = { ok: true; request: RunLaunchRequest } | { ok: false; status: 400 | 404 | 409 | 413 | 422 | 503; error: string };
+
+  /** Instantané des sujets, ou null sans index (routes en 503). */
+  const subjectsNow = (): SubjectSnapshot | null => options.subjects?.current() ?? null;
+
+  /** Sujet d'un lancement (ADR-0029) : motif déjà vérifié ; présent, lisible et actif. Le CLI refait le contrôle et fait foi. */
+  const checkSubject = (subjectId: string): { ok: true } | { ok: false; status: 404 | 409 | 422 | 503; error: string } => {
+    const snapshot = subjectsNow();
+    if (!snapshot) return { ok: false, status: 503, error: 'sujets indisponibles' };
+    if (snapshot.invalidById.has(subjectId)) return { ok: false, status: 422, error: 'sujet illisible' };
+    const subject = snapshot.byId.get(subjectId);
+    if (!subject) return { ok: false, status: 404, error: 'sujet introuvable' };
+    if (subject.status === 'clos') return { ok: false, status: 409, error: 'sujet clos' };
+    return { ok: true };
+  };
 
   /**
    * Validation partagée par POST /api/runs et Rejouer, avant tout spawn : action du registre du serveur, cloud-trigger
    * refusé, noms réservés (CLI_FLAG_NAMES) et clés de prototype, paramètres déclarés, même résolution que le CLI,
    * longueur de la ligne de commande Windows. Le registre transmis au CLI est toujours celui du serveur.
    */
-  const prepareLaunch = (view: RegistryView, actionId: string, entries: [string, string][], replayOf?: string): Prepared => {
+  const prepareLaunch = (view: RegistryView, actionId: string, entries: [string, string][], replayOf?: string, subjectId?: string): Prepared => {
     // L'action se résout dans le registre courant du serveur ; un 404 n'est jamais déduit du texte du CLI.
     const action = view.registry.actions.find((candidate) => candidate.id === actionId);
     if (!action) return { ok: false, status: 404, error: 'action inconnue' };
@@ -704,9 +729,15 @@ export function createApp(options: AppOptions): Hono {
     const resolved = resolveParams(action, params, AGENTICOS_ROOT);
     if ('error' in resolved) return { ok: false, status: 400, error: resolved.error };
 
+    if (subjectId !== undefined) {
+      const subject = checkSubject(subjectId);
+      if (!subject.ok) return subject;
+    }
+
     if (!options.launch || !options.registryFile) return { ok: false, status: 503, error: 'lancement indisponible sur ce serveur' };
     const request: RunLaunchRequest = {
       actionId: action.id, params: { ...params }, registryFile: options.registryFile, ...(replayOf !== undefined && { replayOf }),
+      ...(subjectId !== undefined && { subjectId }),
     };
     if (commandLineLength([process.execPath, ...cliArgs(request)]) > MAX_COMMAND_LINE) {
       return { ok: false, status: 413, error: 'paramètres trop longs pour la ligne de commande Windows (30 000 caractères au plus)' };
@@ -769,11 +800,110 @@ export function createApp(options: AppOptions): Hono {
       if (!read.ok) return c.json({ error: read.error }, 400);
       const parsed = parseLaunchBody(read.value);
       if (!parsed.ok) return c.json({ error: parsed.error }, 400);
-      const prepared = prepareLaunch(viewOf(c), parsed.actionId, parsed.params);
+      const prepared = prepareLaunch(viewOf(c), parsed.actionId, parsed.params, undefined, parsed.subjectId);
       if (!prepared.ok) return c.json({ error: prepared.error }, prepared.status);
       return executeLaunch(c, prepared.request);
     },
   );
+
+  /** Rattachement d'un run (ADR-0029) ; null sans index de sujets. */
+  const attachmentFor = (meta: IndexedRun['meta'], snapshot: SubjectSnapshot | null) => (snapshot ? attachmentOf(meta, snapshot) : null);
+
+  const jiraBase = () => options.jiraBrowseUrl ?? null;
+  const unavailable = (c: Context) => c.json({ error: 'sujets indisponibles' }, 503);
+
+  /** Tri de la liste : actifs d'abord, puis création décroissante (date illisible en dernier), puis id. */
+  const subjectOrder = (a: { status: string; createdAt: string | null; id: string }, b: { status: string; createdAt: string | null; id: string }) => {
+    if (a.status !== b.status) return a.status === 'actif' ? -1 : 1;
+    const time = (value: string | null) => (value === null ? Number.NEGATIVE_INFINITY : Date.parse(value) || 0);
+    return time(b.createdAt) - time(a.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  };
+
+  /** Runs de l'index rattachés à chaque sujet (explicites et déduits) : id du sujet → résumés + mode. */
+  const attachedRuns = (snapshot: SubjectSnapshot): Map<string, { summary: RunSummary; mode: 'explicite' | 'deduit' }[]> => {
+    const byId = new Map<string, { summary: RunSummary; mode: 'explicite' | 'deduit' }[]>();
+    for (const entry of index.list()) {
+      const attachment = attachmentOf(entry.meta, snapshot);
+      if (!attachment || attachment.kind === 'ambigu') continue;
+      const mode = attachment.kind === 'explicite' ? 'explicite' : 'deduit';
+      const list = byId.get(attachment.id);
+      const item = { summary: runSummary(entry), mode } as const;
+      if (list) list.push(item);
+      else byId.set(attachment.id, [item]);
+    }
+    return byId;
+  };
+
+  app.get('/api/subjects', (c) => {
+    const snapshot = subjectsNow();
+    if (!snapshot) return unavailable(c);
+    const view = viewOf(c);
+    const journeys = view.registry.journeys ?? [];
+    const runs = attachedRuns(snapshot);
+    const items = snapshot.listing.subjects.map((subject) => {
+      const journey = journeys.find((candidate) => candidate.id === subject.journeyId) ?? null;
+      const prefill: Record<string, { stepId: string; params: Record<string, string> }> = {};
+      if (journey) {
+        for (const step of journey.steps) {
+          if (!step.action || Object.hasOwn(prefill, step.action)) continue;
+          const found = prefillFor(journey, step.action, { title: subject.title, jira: subject.jira });
+          if (found) prefill[step.action] = { stepId: found.stepId, params: { ...found.params } };
+        }
+      }
+      return {
+        id: subject.id, title: subject.title, status: subject.status, journeyId: subject.journeyId,
+        journey: journey ? { id: journey.id, label: journey.label } : null,
+        notion: subject.notion, jira: subject.jira, createdAt: subject.createdAt,
+        runs: runs.get(subject.id)?.length ?? 0, prefill,
+        warnings: [...subject.warnings, ...(journey ? [] : [`parcours inconnu du registre : ${subject.journeyId}`])],
+      };
+    }).sort(subjectOrder);
+    const issues = [
+      ...snapshot.listing.issues.map((message) => ({ id: 'sujets', message })),
+      ...[...snapshot.jiraIndex].filter(([, ids]) => ids.length > 1).map(([key, ids]) => ({
+        id: `jira:${key}`, message: `clé ${key} portée par ${ids.length} sujets (${ids.join(', ')}) : aucun run rattaché par déduction`,
+      })),
+    ];
+    return c.json({ items, invalid: snapshot.listing.invalid, issues, jiraBrowseUrl: jiraBase() });
+  });
+
+  app.get('/api/subjects/:id', (c) => {
+    const id = c.req.param('id');
+    const snapshot = subjectsNow();
+    if (!snapshot) return unavailable(c);
+    if (!SUBJECT_ID_PATTERN.test(id)) return c.json({ error: 'sujet introuvable' }, 404);
+    const invalid = snapshot.invalidById.get(id);
+    if (invalid !== undefined) return c.json({ error: `sujet illisible : ${invalid}` }, 422);
+    const subject = snapshot.byId.get(id);
+    if (!subject) return c.json({ error: 'sujet introuvable' }, 404);
+    const view = viewOf(c);
+    const journey = (view.registry.journeys ?? []).find((candidate) => candidate.id === subject.journeyId) ?? null;
+    const attached = (attachedRuns(snapshot).get(id) ?? []).sort((a, b) => byStartDesc(a.summary, b.summary));
+    const actions = new Map(view.registry.actions.map((action) => [action.id, action]));
+    const steps = journey?.steps.map((step) => {
+      const action = step.action ? actions.get(step.action) : undefined;
+      const own = action ? attached.filter((run) => run.summary.actionId === action.id) : [];
+      const last = own[0]?.summary;
+      return {
+        id: step.id, label: step.label, kind: action ? 'action' : 'jalon',
+        action: action ? { id: action.id, label: action.label } : null,
+        declaredAction: step.declaredAction ?? null,
+        after: step.after, runs: own.length,
+        lastRun: last ? { id: last.id, status: last.status, createdAt: last.createdAt } : null,
+      };
+    }) ?? [];
+    return c.json({
+      subject: {
+        id: subject.id, title: subject.title, status: subject.status, journeyId: subject.journeyId, notion: subject.notion,
+        jira: subject.jira, documents: subject.documents, createdAt: subject.createdAt, warnings: subject.warnings,
+      },
+      journey: journey ? { id: journey.id, label: journey.label, provider: journey.provider, steps } : null,
+      journeyMissing: journey === null,
+      runs: attached.slice(0, MAX_SUBJECT_RUNS).map((run) => ({ ...run.summary, attachment: run.mode })),
+      runsTotal: attached.length,
+      jiraBrowseUrl: jiraBase(),
+    });
+  });
 
   /** Continuer est-il possible pour ce meta ? Même fonction que le CLI, registre et machine du serveur. */
   const continuability = (view: RegistryView, meta: IndexedRun['meta']): ContinuableView =>
@@ -1256,6 +1386,7 @@ export function createApp(options: AppOptions): Hono {
       const base = {
         ...summary, ...EMPTY_CHAIN, replays: (index.replaysOf?.(id) ?? []).map(chainRef),
         legacy: true, marks, meta: null, outputs: [], permissionDenials: null, proposals: null, questions: null, authorization: null, grantedCalls: null,
+        subject: null,
       };
       // Entrée sans rapport (ligne d'échec, ou sans chemin) : le détail reste lisible.
       if (entry.reportPath === null) return c.json({ ...base, report: null, reportError: null });
@@ -1273,9 +1404,12 @@ export function createApp(options: AppOptions): Hono {
       ? grantedCalls((offset, maxBytes) => readTranscriptLines(entry.folder, offset, maxBytes), entry.meta.authorization.tools, cwd)
       : null;
     const extras = questionsExtras(view, entry);
-    return c.json(runDetail(entry, index.report(id), chainOf(view, entry, proposals), {
-      proposals, grantedCalls: granted, ...(extras && { questionsExtras: extras }),
-    }));
+    return c.json({
+      ...runDetail(entry, index.report(id), chainOf(view, entry, proposals), {
+        proposals, grantedCalls: granted, ...(extras && { questionsExtras: extras }),
+      }),
+      subject: attachmentFor(entry.meta, subjectsNow()),
+    });
   });
 
   app.get('/api/runs/:id/outputs/:n', (c) => {

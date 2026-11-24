@@ -45,3 +45,11 @@
 # retentionCompressAfterDays: 7
 # Suppression du transcript et du dossier préparé. Défaut : 90.
 # retentionDeleteAfterDays: 90
+
+# Dossier des sujets (ADR-0029) : un sous-dossier par sujet, avec son sujet.yaml. Défaut : <racine>\sujets.
+# Variable prioritaire : AGENTICOS_SUBJECTS_DIR. Deux copies du code ont chacune leur dossier tant que cette clé manque.
+# subjectsDir: 'C:\Donnees\AgenticOS\sujets'
+
+# Préfixe d'adresse d'un ticket Jira, http ou https : le lien d'une clé est ce préfixe suivi de la clé.
+# Défaut : aucun, les clés s'affichent en texte.
+# jiraBrowseUrl: 'https://exemple.atlassian.net/browse/'

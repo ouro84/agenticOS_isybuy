@@ -2,6 +2,8 @@
 /runs/
 # État du serveur : marques des entrées héritées, premier démarrage (ADR-0010)
 /state/
+# Sujets d'iZy OS : titres et liens Notion et Jira, sauvegardés par OneDrive (ADR-0029)
+/sujets/
 
 node_modules/
 dist/

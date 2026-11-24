@@ -13,6 +13,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { parseDocument } from 'yaml';
 import { DEFAULT_PORT } from './paths.ts';
+import { httpUrlProblem } from './registry/schema.ts';
 
 /** Racine d'AgenticOS, déduite de l'emplacement du code (ce fichier est dans `src/`), jamais du dossier courant. */
 export const AGENTICOS_ROOT = path.resolve(import.meta.dirname, '..');
@@ -38,13 +39,17 @@ export interface UserConfig {
   retentionCompressAfterDays: number;
   /** Âge (jours depuis la fin du run) au-delà duquel transcript et `prepare/` sont supprimés (ADR-0028). */
   retentionDeleteAfterDays: number;
+  /** Dossier des sujets (ADR-0029). */
+  subjectsDir: string;
+  /** Préfixe d'adresse d'un ticket Jira (http ou https) : lien = préfixe + clé ; null : clés affichées en texte. */
+  jiraBrowseUrl: string | null;
 }
 
 export type ConfigKey = keyof UserConfig;
 
 export const CONFIG_KEYS: readonly ConfigKey[] = [
   'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'taskFolders', 'operatorName',
-  'retentionCompressAfterDays', 'retentionDeleteAfterDays',
+  'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'subjectsDir', 'jiraBrowseUrl',
 ];
 
 /** Dossiers du Planificateur lus sans configuration : celui d'AgenticOS seul ; un dossier de fournisseur se configure. */
@@ -53,6 +58,7 @@ export const DEFAULT_TASK_FOLDERS: readonly string[] = ['\\AgenticOS\\'];
 export const DEFAULT_OPERATOR_NAME = 'l\'utilisateur';
 export const OPERATOR_NAME_MAX = 60;
 export const MAX_TASK_FOLDERS = 8;
+export const JIRA_BROWSE_URL_MAX = 300;
 export const PORT_MIN = 1024;
 export const PORT_MAX = 65_535;
 /** Rétention des runs (ADR-0028) : défauts et bornes, en jours. */
@@ -81,6 +87,8 @@ export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
     operatorName: DEFAULT_OPERATOR_NAME,
     retentionCompressAfterDays: DEFAULT_RETENTION_COMPRESS_DAYS,
     retentionDeleteAfterDays: DEFAULT_RETENTION_DELETE_DAYS,
+    subjectsDir: path.join(root, 'sujets'),
+    jiraBrowseUrl: null,
   };
 }
 
@@ -199,6 +207,14 @@ const CHECKS: Record<ConfigKey, Check> = {
     ? { ok: true, value: value.trim() } : { ok: false, reason: `nom d'une ligne (lettres, apostrophe, espace, point, trait d'union), ${OPERATOR_NAME_MAX} caractères au plus, attendu` },
   retentionCompressAfterDays: retentionDays,
   retentionDeleteAfterDays: retentionDays,
+  subjectsDir: (value, platform) => typeof value === 'string' && isFullAbsolutePath(value, platform) && !isVolumeRoot(path.resolve(value))
+    ? { ok: true, value: path.resolve(value) } : { ok: false, reason: 'chemin absolu d\'un dossier attendu, hors racine de volume' },
+  jiraBrowseUrl: (value) => {
+    if (typeof value !== 'string') return { ok: false, reason: 'adresse http ou https attendue' };
+    if (value.length > JIRA_BROWSE_URL_MAX) return { ok: false, reason: `adresse de ${JIRA_BROWSE_URL_MAX} caractères au plus attendue` };
+    const problem = httpUrlProblem(value);
+    return problem === null ? { ok: true, value } : { ok: false, reason: problem };
+  },
 };
 
 /** Clé inconnue telle qu'un message peut la citer : nom simple et court, sinon rien. */

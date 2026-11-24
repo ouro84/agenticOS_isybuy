@@ -7,6 +7,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { configConsoleLines, currentConfig } from './config.ts';
 import { loadRegistry } from './registry/load.ts';
+import { SUBJECT_ID_PATTERN } from './registry/schema.ts';
 import type { ClaudeAction, RegistryIssue } from './registry/schema.ts';
 import { AUTHORIZE_PREFIX, decodeNote, MAX_NOTE_BYTES, parseAllow, prepareAuthorization } from './runs/authorize.ts';
 import { buildContinuation, checkContinuable, claudeConfigDir, decodePrompt, MAX_CONTINUE_PROMPT_BYTES } from './runs/continue.ts';
@@ -20,9 +21,10 @@ import {
   confirmPreparedDir, dryRunLines, executeRetention, isPartial, planRetention, preparedDirsOf, reportLines, restorePreparedDir, scanRetention,
 } from './runs/retention.ts';
 import { isFinal } from './runs/status.ts';
-import { isForeignHost, isLegacyIdShape, isRunIdShape, markOrphan, requestStop, runPath } from './runs/store.ts';
+import { isForeignHost, isLegacyIdShape, isRunIdShape, markOrphan, normalizeMeta, requestStop, runPath } from './runs/store.ts';
 import { runWorker } from './runs/worker.ts';
 import { ServeError, startServer, untilSignal } from './server/serve.ts';
+import { attachableSubject, createSubject, inheritedSubject, listSubjects } from './subjects/store.ts';
 
 const USAGE = `Usage : agenticos <commande> [options]
 
@@ -38,7 +40,10 @@ Commandes :
               4 doublon (même action, mêmes paramètres déjà en cours : aucun run créé)
               --detach             rend la main dès le run lancé (0, même en file)
               --registry <fichier> autre registre
-              --replay-of <id>     relance d'un run (Rejouer) : le lien est noté
+              --replay-of <id>     relance d'un run (Rejouer) : le lien est noté ; le sujet du
+                                   run d'origine est repris (sans --sujet)
+              --sujet <id>         rattache le run à un sujet actif (ADR-0029) ; code 2 si le
+                                   sujet est introuvable, illisible ou clos : aucun run créé
   continue <id>
               Continue un run claude fini : reprend sa session (--resume
               --fork-session) avec une nouvelle consigne, sans aucun droit en
@@ -57,6 +62,14 @@ Commandes :
               --expect <empreinte> obligatoire avec --allow : empreinte (sha256, 64 caractères
                                    hexadécimaux) des propositions affichées ; refus si le
                                    meta.json du run porte d'autres propositions.
+  sujet new --titre <texte> --parcours <id> [--notion <URL>] [--jira <CLE>]... [--id <slug>]
+              Crée un sujet : <sujets>/<id>/sujet.yaml (ADR-0029), à compléter à la main.
+              --jira se répète ou se sépare par des virgules ; --id déduit du titre sinon ;
+              --registry <fichier> pour lire les parcours. Codes : 0 créé, 2 refus (parcours
+              inconnu, id pris ou invalide, valeur refusée), 1 écriture impossible
+  sujet list  Liste les sujets (actifs d'abord) ; les fichiers illisibles et les problèmes de
+              dossier vont sur la sortie d'erreur, code 1
+              --json               sortie JSON brute { subjects, invalid, issues }
   show <id>   Affiche l'état et le compte rendu d'un run
   stop <id>   Demande l'arrêt d'un run (en cours ou en file) ; son worker tue le
               process et écrit ARRETE. Codes : 0 demande écrite ou déjà faite,
@@ -131,11 +144,12 @@ class UsageError extends Error {}
  * `run` accepte des paramètres libres : --nom valeur ou --nom=valeur. `--replay-of <id>` (Rejouer, ADR-0012) a sa
  * branche ; `--continue-of` est réservé (la suite passe par `agenticos continue`).
  */
-function parseRunArgs(args: string[]): { actionId: string; params: ParamValues; detached: boolean; registry?: string; replayOf?: string } {
+function parseRunArgs(args: string[]): { actionId: string; params: ParamValues; detached: boolean; registry?: string; replayOf?: string; subject?: string } {
   let actionId: string | undefined;
   let detached = false;
   let registry: string | undefined;
   let replayOf: string | undefined;
+  let subject: string | undefined;
   const params: ParamValues = {};
   for (let index = 0; index < args.length; index++) {
     const token = args[index];
@@ -156,16 +170,19 @@ function parseRunArgs(args: string[]): { actionId: string; params: ParamValues; 
       if (replayOf !== undefined) throw new UsageError('--replay-of donné deux fois');
       if (!isRunIdShape(value) && !isLegacyIdShape(value)) throw new UsageError(`--replay-of : id de run invalide`);
       replayOf = value;
+    } else if (name === 'sujet') {
+      if (subject !== undefined) throw new UsageError('--sujet donné deux fois');
+      subject = value;
     } else if (name === 'continue-of') throw new UsageError('--continue-of est réservé : agenticos continue <id>');
     else if (Object.hasOwn(params, name)) throw new UsageError(`--${name} donné deux fois`);
     else params[name] = value;
   }
   if (actionId === undefined) throw new UsageError('action manquante : agenticos run <action>');
-  return { actionId, params, detached, ...(registry !== undefined && { registry }), ...(replayOf !== undefined && { replayOf }) };
+  return { actionId, params, detached, ...(registry !== undefined && { registry }), ...(replayOf !== undefined && { replayOf }), ...(subject !== undefined && { subject }) };
 }
 
 async function commandRun(args: string[], argv: string[]): Promise<number> {
-  const { actionId, params, detached, registry: registryFile, replayOf } = parseRunArgs(args);
+  const { actionId, params, detached, registry: registryFile, replayOf, subject } = parseRunArgs(args);
   const registry = loadRegistry(registryFile ? path.resolve(registryFile) : defaultRegistry());
   const action = registry.actions.find((candidate) => candidate.id === actionId);
   if (!action) {
@@ -181,7 +198,104 @@ async function commandRun(args: string[], argv: string[]): Promise<number> {
     console.error(resolved.error);
     return 2;
   }
-  return launchRun(action, resolved.values, { argv, cwd: process.cwd(), detached }, { link: { replayOf: replayOf ?? null } });
+  // Rattachement (ADR-0029), après les paramètres et avant tout run : --sujet explicite et vérifié, sinon héritage du run rejoué.
+  let subjectId: string | null = null;
+  if (subject !== undefined) {
+    const attachable = attachableSubject(subject);
+    if (!attachable.ok) {
+      console.error(attachable.error);
+      return 2;
+    }
+    subjectId = attachable.subject.id;
+  } else if (replayOf !== undefined) {
+    subjectId = replayedSubject(replayOf);
+  }
+  return launchRun(action, resolved.values, { argv, cwd: process.cwd(), detached }, { link: { replayOf: replayOf ?? null, ...(subjectId !== null && { subjectId }) } });
+}
+
+/**
+ * Sujet repris par Rejouer : lu dans le meta.json du run d'origine (donnée modifiable), donc revalidé par
+ * `inheritedSubject` ; jamais un refus : sujet disparu ou illisible, run non rattaché avec un avertissement.
+ */
+function replayedSubject(replayOf: string): string | null {
+  if (!isRunIdShape(replayOf)) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(runPath(replayOf, 'meta.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+  const origin = normalizeMeta(raw);
+  if (origin === null) return null;
+  const inherited = inheritedSubject(origin.subjectId);
+  if (inherited.warning !== null) console.error(inherited.warning);
+  return inherited.subjectId;
+}
+
+/** Valeur de --jira : répétable, chaque occurrence peut être une liste séparée par des virgules. */
+const splitJira = (values: string[] | undefined): string[] => (values ?? []).flatMap((value) => value.split(',')).map((key) => key.trim()).filter((key) => key !== '');
+
+/** `agenticos sujet new | list` (ADR-0029). Le serveur ne crée jamais de sujet lui-même. */
+function commandSujet(args: string[]): number {
+  const [sub, ...rest] = args;
+  if (sub === 'new') return commandSujetNew(rest);
+  if (sub === 'list') return commandSujetList(rest);
+  throw new UsageError(sub ? `sous-commande inconnue : sujet ${sub}` : 'sous-commande attendue : sujet new | sujet list');
+}
+
+function commandSujetNew(args: string[]): number {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true, strict: true,
+    options: {
+      titre: { type: 'string' }, parcours: { type: 'string' }, notion: { type: 'string' },
+      jira: { type: 'string', multiple: true }, id: { type: 'string' }, registry: { type: 'string' },
+    },
+  });
+  if (positionals.length > 0) throw new UsageError(`argument en trop : ${positionals[0]}`);
+  if (values.titre === undefined) throw new UsageError('--titre manquant : agenticos sujet new --titre <texte> --parcours <id>');
+  if (values.parcours === undefined) throw new UsageError('--parcours manquant : agenticos sujet new --titre <texte> --parcours <id>');
+  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
+  const known = (registry.journeys ?? []).map((journey) => journey.id);
+  if (!SUBJECT_ID_PATTERN.test(values.parcours) || !known.includes(values.parcours)) {
+    console.error(`parcours inconnu : ${JSON.stringify(values.parcours.slice(0, 80))} (${known.length > 0 ? `connus : ${known.join(', ')}` : 'aucun parcours déclaré'})`);
+    return 2;
+  }
+  const created = createSubject(
+    { title: values.titre, journeyId: values.parcours, notion: values.notion ?? null, jira: splitJira(values.jira), ...(values.id !== undefined && { id: values.id }) },
+    { knownJourney: (id) => known.includes(id) },
+  );
+  if (!created.ok) {
+    console.error(created.error);
+    return created.code === 'io' ? 1 : 2;
+  }
+  console.log(`Sujet ${created.subject.id}`);
+  console.log(created.file);
+  return 0;
+}
+
+function commandSujetList(args: string[]): number {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { json: { type: 'boolean', default: false } } });
+  if (positionals.length > 0) throw new UsageError(`argument en trop : ${positionals[0]}`);
+  const listing = listSubjects();
+  const problems = listing.invalid.length > 0 || listing.issues.length > 0;
+  if (values.json) {
+    process.stdout.write(JSON.stringify({ subjects: listing.subjects, invalid: listing.invalid, issues: listing.issues }, null, 2) + '\n');
+    return problems ? 1 : 0;
+  }
+  // Actifs d'abord, puis par id.
+  const ordered = [...listing.subjects].sort((a, b) => Number(a.status === 'clos') - Number(b.status === 'clos') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const rows = ordered.map((subject) => [subject.id, subject.status, subject.journeyId, subject.jira.join(','), subject.title]);
+  const header = ['ID', 'STATUT', 'PARCOURS', 'JIRA', 'TITRE'];
+  const widths = header.map((title, column) => Math.max(title.length, ...rows.map((row) => row[column].length)));
+  const line = (cells: string[]) => cells.map((cell, column) => cell.padEnd(widths[column])).join('  ').trimEnd();
+  if (rows.length === 0) console.log('(aucun sujet)');
+  else {
+    console.log(line(header));
+    for (const row of rows) console.log(line(row));
+  }
+  for (const invalid of listing.invalid) console.error(`Sujet illisible : ${invalid.id} (${invalid.error})`);
+  for (const issue of listing.issues) console.error(`Problème : ${issue}`);
+  return problems ? 1 : 0;
 }
 
 /** Délai de lecture de la consigne sur l'entrée standard (`AGENTICOS_STDIN_TIMEOUT_MS`, défaut 10 s). */
@@ -297,10 +411,11 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
   if (allow && 'numbers' in allow && 'note' in decoded && values.expect !== undefined) {
     const prepared = prepareAuthorization(parent, declared, allow.numbers, decoded.note, values.expect, { warn: (line) => console.error(line), parentId: id });
     if (!prepared.ok) return refuse(prepared.reason);
+    const inheritedLink = inheritedLinkOf(parent);
     const restored = restoreOutsideLock(prepared.snapshot, [id, parent.rootRunId]);
     if (restored !== null) return refuse(restored);
     return launchRun(prepared.snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach }, {
-      prebuilt: true, link: prepared.link,
+      prebuilt: true, link: { ...prepared.link, ...inheritedLink },
       guard: restoreGuard(prepared.snapshot, [id, parent.rootRunId], (reason) => `${AUTHORIZE_PREFIX}${reason}`, prepared.guard),
     });
   }
@@ -310,9 +425,19 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
   if (restored !== null) return refuse(restored);
   return launchRun(snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach }, {
     prebuilt: true,
-    link: { parentRunId: parent.id, rootRunId: parent.rootRunId ?? parent.id },
+    link: { parentRunId: parent.id, rootRunId: parent.rootRunId ?? parent.id, ...inheritedLinkOf(parent) },
     guard: restoreGuard(snapshot, [id, parent.rootRunId], (reason) => `Continuer impossible : ${reason}`),
   });
+}
+
+/**
+ * Sujet repris par Continuer (ADR-0029) : lu dans le meta.json du parent, revalidé ; un sujet clos s'hérite, un sujet
+ * disparu ou illisible donne un run non rattaché avec un avertissement, jamais un refus.
+ */
+function inheritedLinkOf(parent: { subjectId?: unknown }): { subjectId?: string } {
+  const inherited = inheritedSubject(parent.subjectId);
+  if (inherited.warning !== null) console.error(inherited.warning);
+  return inherited.subjectId === null ? {} : { subjectId: inherited.subjectId };
 }
 
 /**
@@ -474,6 +599,8 @@ async function main(argv: string[]): Promise<number> {
         return await commandRun(rest, argv);
       case 'continue':
         return await commandContinue(rest, argv);
+      case 'sujet':
+        return commandSujet(rest);
       case 'show':
         return commandShow(rest);
       case 'stop':

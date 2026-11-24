@@ -28,6 +28,7 @@ import { defaultPersonaFile, LivePersona, personaProbe } from './persona.ts';
 import { foldersFromEnv, ScheduleReader } from './schedule.ts';
 import type { TaskRead } from './schedule.ts';
 import { SearchIndex } from './search.ts';
+import { SubjectIndex } from './subjects.ts';
 
 export { DEFAULT_PORT };
 /** Invariant réseau : jamais d'écoute hors de la boucle locale, et ce n'est pas un paramètre. */
@@ -185,7 +186,9 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
 
   let actualPort = port;
   const app = createApp({
-    index, marks, search, journal, journalCache, registry: () => live.current(), distDir, getPort: () => actualPort, events: () => hub,
+    index, marks, search, journal, journalCache, registry: () => live.current(),
+    // Sujets (ADR-0029) : dossier relu à chaque requête (AGENTICOS_SUBJECTS_DIR ou `subjectsDir`), lecture seule.
+    subjects: new SubjectIndex(), jiraBrowseUrl: config.values.jiraBrowseUrl, distDir, getPort: () => actualPort, events: () => hub,
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
     registryFile, launch: options.launch ?? ((request) => launchByCli(request)), openFile: options.openFile ?? openWithDefaultApp, persona, schedule,
     config: { healthErrors: () => configHealthErrors(config) },

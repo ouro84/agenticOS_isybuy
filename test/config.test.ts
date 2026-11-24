@@ -18,6 +18,7 @@ import { answersPrompt } from '../src/runs/answers.ts';
 import { authorizationPrompt } from '../src/runs/authorize.ts';
 import type { Question } from '../src/runs/questions.ts';
 import { runsDir, stateDir } from '../src/runs/store.ts';
+import { subjectsDir } from '../src/subjects/store.ts';
 import { planToast, runDetailUrl } from '../src/runs/toast.ts';
 import { createApp } from '../src/server/app.ts';
 import { translateCliExit } from '../src/server/launcher.ts';
@@ -29,7 +30,7 @@ import { foldersFromEnv, ScheduleReader } from '../src/server/schedule.ts';
 import { SearchIndex } from '../src/server/search.ts';
 import { waitUntil } from './helpers/wait.ts';
 
-const ENV_KEYS = ['AGENTICOS_CONFIG', 'AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_PERSONA_FILE', 'AGENTICOS_TASK_FOLDERS', 'AGENTICOS_CLAUDE', 'AGENTICOS_LOCK_DIR'];
+const ENV_KEYS = ['AGENTICOS_CONFIG', 'AGENTICOS_RUNS_DIR', 'AGENTICOS_SUBJECTS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_PERSONA_FILE', 'AGENTICOS_TASK_FOLDERS', 'AGENTICOS_CLAUDE', 'AGENTICOS_LOCK_DIR'];
 const saved = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
 let scratch: string;
 let counter = 0;
@@ -92,6 +93,8 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
       operatorName: 'l\'utilisateur',
       retentionCompressAfterDays: 7,
       retentionDeleteAfterDays: 90,
+      subjectsDir: path.join(AGENTICOS_ROOT, 'sujets'),
+      jiraBrowseUrl: null,
     });
     assert.equal(AGENTICOS_ROOT, path.resolve(import.meta.dirname, '..'));
   });
@@ -104,7 +107,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
     const uncommented = example.split(/\r?\n/).map((line) => line.replace(/^# (?=[a-zA-Z]+: )/, '')).join('\n');
     const parsed = parseConfig(uncommented, { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
-    assert.equal(parsed.fromFile.length, 10);
+    assert.equal(parsed.fromFile.length, 12);
   });
 
   it('configuration d’Arnaud qui garde la production identique : dossiers et nom d’aujourd’hui, le reste par défaut', () => {
@@ -135,6 +138,8 @@ describe('clés valides', () => {
       'operatorName: "  Arnaud  "',
       'retentionCompressAfterDays: 14',
       'retentionDeleteAfterDays: 365',
+      `subjectsDir: ${ABS}\\sujets`,
+      'jiraBrowseUrl: https://exemple.atlassian.net/browse/',
     ].join('\n'), { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
     assert.deepEqual(parsed.values, {
@@ -148,9 +153,11 @@ describe('clés valides', () => {
       operatorName: 'Arnaud',
       retentionCompressAfterDays: 14,
       retentionDeleteAfterDays: 365,
+      subjectsDir: `${ABS}\\sujets`,
+      jiraBrowseUrl: 'https://exemple.atlassian.net/browse/',
     });
     assert.deepEqual(parsed.fromFile.sort(), [
-      'claudePath', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'stateDir', 'taskFolders',
+      'claudePath', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'stateDir', 'subjectsDir', 'taskFolders',
     ]);
   });
 
@@ -193,6 +200,11 @@ describe('clés invalides : défaut et avertissement', () => {
   const cases: [string, string, RegExp][] = [
     ['runsDir', 'runsDir: runs', /chemin absolu/],
     ['runsDir', 'runsDir: 12', /chemin absolu/],
+    ['subjectsDir', 'subjectsDir: sujets', /chemin absolu/],
+    ['subjectsDir', 'subjectsDir: C:\\', /racine de volume/],
+    ['jiraBrowseUrl', 'jiraBrowseUrl: ftp://exemple.fr/browse/', /http ou https/],
+    ['jiraBrowseUrl', 'jiraBrowseUrl: 12', /http ou https/],
+    ['jiraBrowseUrl', 'jiraBrowseUrl: https://moi:mdp@exemple.fr/browse/', /identifiants/],
     ['stateDir', 'stateDir: \\state', /chemin absolu/],
     ['registry', `registry: ${ABS}\\actions.json`, /\.yaml/],
     ['registry', 'registry: actions.yaml', /\.yaml/],
@@ -343,6 +355,16 @@ describe('priorité : variable AGENTICOS_* > fichier > défaut', () => {
     process.env.AGENTICOS_STATE_DIR = path.join(scratch, 'env-state');
     assert.equal(runsDir(), path.join(scratch, 'env-runs'));
     assert.equal(stateDir(), path.join(scratch, 'env-state'));
+  });
+
+  it('subjectsDir : défaut, fichier, variable prioritaire', () => {
+    useConfig('');
+    delete process.env.AGENTICOS_SUBJECTS_DIR;
+    assert.equal(subjectsDir(), path.join(AGENTICOS_ROOT, 'sujets'));
+    useConfig(`subjectsDir: ${scratch}\\cfg-sujets\n`);
+    assert.equal(subjectsDir(), `${scratch}\\cfg-sujets`);
+    process.env.AGENTICOS_SUBJECTS_DIR = path.join(scratch, 'env-sujets');
+    assert.equal(subjectsDir(), path.join(scratch, 'env-sujets'));
   });
 
   it('personaFile', () => {

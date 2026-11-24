@@ -8,7 +8,7 @@ import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, renameSyn
 import { hostname, uptime } from 'node:os';
 import path from 'node:path';
 import { AGENTICOS_ROOT, currentConfig } from '../config.ts';
-import { ID_PATTERN } from '../registry/schema.ts';
+import { ID_PATTERN, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { PrepareRecord } from '../runners/prepare.ts';
 import type { ParamValues } from './params.ts';
@@ -128,6 +128,8 @@ export interface RunMeta {
   authorization?: RunAuthorization | null;
   /** Étape de préparation (ADR-0019) : issue, durée, code de sortie, dossier ; écrit par le worker ; absent sans préparation. */
   prepare?: PrepareRecord | null;
+  /** Sujet rattaché explicitement (ADR-0029), champ de lien écrit par createRun seul ; absent sans sujet. */
+  subjectId?: string | null;
 }
 
 /** Dossier des runs : `AGENTICOS_RUNS_DIR`, sinon `runsDir` de la configuration (ADR-0026), sinon `<racine>/runs`. */
@@ -219,6 +221,8 @@ export interface RunLink {
   rootRunId?: string | null;
   /** Suite autorisée (lot D) : copiée telle quelle dans meta.json. */
   authorization?: RunAuthorization | null;
+  /** Sujet rattaché (ADR-0029) : validé par l'appelant (CLI) ; aucune clé écrite sans sujet. */
+  subjectId?: string | null;
 }
 
 /**
@@ -249,6 +253,7 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       replayOf: link.replayOf ?? null,
       permissionDenials: null, outputs: null,
       proposals: null, proposalsError: null, authorization: link.authorization ?? null,
+      ...(link.subjectId ? { subjectId: link.subjectId } : {}),
     };
     writeJsonAtomic(runPath(id, 'meta.json'), meta);
     // Présent même si le run n'écrit rien : un run a toujours ses trois fichiers (R12).
@@ -330,6 +335,8 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     ...(Object.hasOwn(raw, 'questions') && { questions: raw.questions as Question[] | null, questionsError: text(raw.questionsError) }),
     authorization: readAuthorization(raw.authorization),
     ...(raw.prepare !== undefined && { prepare: readPrepareRecord(raw.prepare) }),
+    // Absent = run sans sujet ; valeur hors motif (donnée synchronisée) = null.
+    ...(Object.hasOwn(raw, 'subjectId') && { subjectId: typeof raw.subjectId === 'string' && SUBJECT_ID_PATTERN.test(raw.subjectId) ? raw.subjectId : null }),
   };
 }
 
