@@ -289,7 +289,7 @@ Un agent qui attend un choix de ma part ne peut pas me le demander en direct (AD
 
 Où je le vois :
 
-- le groupe « À répondre » est en tête de la boîte CR, avant « À valider ». Le run y reste, lu ou non, tant qu'il n'a pas de suite ;
+- le groupe « À répondre » est en tête de la boîte CR, avant « À valider ». Le run y reste, lu ou non, tant qu'il n'a pas de suite et que je ne l'ai pas classé. Un `A_REPONDRE` sans question exploitable (bloc absent ou illisible) suit la règle ordinaire : il sort une fois lu ;
 - un toast Windows le signale à la fin du run ;
 - sur l'écran Run, le panneau « Questions de l'agent » apparaît dans le CR.
 
@@ -305,7 +305,11 @@ Le brouillon s'enregistre dans `runs/<id>/reponses.json` 800 ms après la derni�
 
 « Envoyer » lance la suite par le même chemin que « Continuer » (même session, mêmes droits, ADR-0022), avec une consigne composée par le serveur : les questions et les réponses y sont citées entre délimiteurs, jamais passées comme des ordres. Un seul envoi par run : une fois la suite partie, le panneau se verrouille, sauf si elle a fini en `ECHEC`, `TIMEOUT` ou `ARRETE`, auquel cas il revient.
 
-Une question qui a déjà reçu ma réponse plus haut dans la chaîne de suites arrive préremplie, avec la mention de son origine : la même question n'est pas posée deux fois.
+Une consigne générée de plus de 64 Ko (la borne de « Continuer ») est refusée dès l'enregistrement du brouillon : le panneau affiche « Envoi coupé » avec la raison, et l'envoi revient quand je raccourcis les réponses, les commentaires ou la note.
+
+Une question qui a déjà reçu ma réponse plus haut dans la chaîne de suites arrive préremplie, avec la mention de son origine (« Déjà répondu dans … »). Deux exceptions : une question que j'avais remise à plus tard (ou laissée ouverte, qui part « plus tard ») revient ouverte, recommandation présélectionnée, comptée dans « Envoyer (N ouvertes) » et prise par « Tout accepter » ; une réponse qui ne colle plus à la question reposée (option disparue, type changé, recommandation retirée) revient ouverte elle aussi. Le commentaire, lui, est gardé.
+
+« Classer sans répondre » sort le run de la boîte CR sans envoyer de réponse : quand la session ne peut plus reprendre (session expirée, dossier changé, run lancé sur l'autre poste) ou quand je choisis de ne pas répondre. Le bouton est dans la barre du panneau, et aussi en lecture seule quand l'envoi est impossible. Le run classé sort de la boîte une fois lu, et le panneau affiche « Classé sans réponse le … · Annuler ». Tant que le classement tient, l'envoi est refusé ; « Annuler » le retire et remet le run dans la boîte. Le classement est écrit dans `runs/<id>/marks.json`, comme le refus d'un `A_VALIDER`.
 
 Le lien « Source » d'une question ouvre le fichier cité dans l'application par défaut de Windows, à trois conditions : il existe, il est dans un dossier de l'action, et son extension est `.md`, `.txt`, `.json`, `.yaml`, `.yml`, `.csv`, `.html` ou `.pdf`. Un nom de fichier qui contient `#` ne s'ouvre pas. Un `.html` s'ouvre dans le navigateur.
 

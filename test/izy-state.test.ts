@@ -139,7 +139,7 @@ describe('événements des fins de run', () => {
   it('table statut → réplique', () => {
     const table: Array<[RunStatus, PersonaEvent | null]> = [
       ['OK', 'run_ok'], ['PARTIEL', 'run_partiel'], ['PANNE', 'run_panne'], ['ECHEC', 'run_echec'], ['TIMEOUT', 'run_echec'],
-      ['A_VALIDER', 'run_a_valider'], ['A_REPONDRE', 'run_a_valider'], ['INCONNU', 'run_inconnu'], ['ARRETE', 'run_arrete'], ['EN_COURS', null],
+      ['A_VALIDER', 'run_a_valider'], ['A_REPONDRE', 'run_a_repondre'], ['INCONNU', 'run_inconnu'], ['ARRETE', 'run_arrete'], ['EN_COURS', null],
     ];
     for (const [status, event] of table) assert.equal(finishEvent(status), event, status);
   });
@@ -154,6 +154,8 @@ describe('événements des fins de run', () => {
     assert.equal(priorityOf('lot_termine', ['OK', 'A_VALIDER']), PRIORITY.decision);
     assert.equal(priorityOf('lot_termine', ['A_REPONDRE']), PRIORITY.decision);
     assert.equal(priorityOf('run_a_valider', ['A_REPONDRE']), PRIORITY.decision);
+    assert.equal(priorityOf('run_a_repondre'), PRIORITY.decision);
+    assert.equal(allowedAt('importantes', 'run_a_repondre'), true);
   });
 
   it('niveau des bulles', () => {

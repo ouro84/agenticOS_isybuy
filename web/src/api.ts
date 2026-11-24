@@ -36,9 +36,9 @@ export interface RunSummary {
   childrenCount?: number;
   /** Propositions d'un CR A_VALIDER (ADR-0015) ; 0 sinon. Absent d'un ancien serveur. */
   proposalsCount?: number;
-  /** Questions bloquantes d'un CR A_REPONDRE (#29) ; 0 sinon. Absent d'un ancien serveur. */
+  /** Questions exploitables (sans `issue`) du CR, quel que soit le verdict (#29) ; 0 sans question. Absent d'un ancien serveur. */
   questionsCount?: number;
-  /** « Décidé » : refus ou suite autorisée ; null sinon. Absent d'un ancien serveur. */
+  /** « Décidé » : refus (classement sans réponse pour un A_REPONDRE) ou suite autorisée ; null sinon. Absent d'un ancien serveur. */
   decision?: RunDecision | null;
   readAt: string | null;
   hasTranscript: boolean;
@@ -434,10 +434,13 @@ async function writeDecision(method: 'POST' | 'DELETE', id: string, signal?: Abo
   return (await res.json()) as DecisionAck;
 }
 
-/** Tout refuser : pose le refus sur un run A_VALIDER avec propositions. 409 : `reason` + `code` (non décidable, déjà autorisé). */
+/**
+ * Tout refuser : pose le refus sur un run A_VALIDER avec propositions ; « Classer sans répondre » sur un A_REPONDRE avec
+ * questions (#29). 409 : `reason` + `code` (non décidable, déjà autorisé).
+ */
 export const refuseRun = (id: string, signal?: AbortSignal): Promise<DecisionAck> => writeDecision('POST', id, signal);
 
-/** Annuler le refus : le run revient dans la boîte CR s'il y est attendu. */
+/** Annuler le refus (ou le classement sans réponse) : le run revient dans la boîte CR s'il y est attendu. */
 export const cancelRefusal = (id: string, signal?: AbortSignal): Promise<DecisionAck> => writeDecision('DELETE', id, signal);
 
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {

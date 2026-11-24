@@ -96,6 +96,13 @@ const AUTHORIZE_FIELDS = new Set(['allow', 'expect', 'note']);
 const MAX_ANSWERS_BODY = 64 * 1024;
 const ANSWERS_FIELDS = new Set(['expect', 'answers', 'note']);
 const QUESTIONS_CHANGED = 'les questions ont changé depuis l’affichage : recharger l’écran avant de répondre';
+/** Consigne générée au-delà de la borne du CLI (`MAX_CONTINUE_PROMPT_BYTES`) : refusée dès le brouillon, pas à l'envoi. */
+const PROMPT_TOO_LONG = {
+  error: 'consigne trop longue',
+  code: 'prompt-too-long',
+  reason: `la consigne générée dépasse ${MAX_CONTINUE_PROMPT_BYTES / 1024} Ko : raccourcir les réponses, les commentaires ou la note`,
+} as const;
+const promptTooLong = (prompt: string): boolean => Buffer.byteLength(prompt, 'utf8') > MAX_CONTINUE_PROMPT_BYTES;
 /** Chaîne d'ancêtres remontée pour les réponses héritées. */
 const MAX_ANCESTOR_STEPS = 50;
 /** Décision (ADR-0015) : `{ outcome: "refused" }` seul ; corps de 1 Ko au plus. */
@@ -883,7 +890,8 @@ export function createApp(options: AppOptions): Hono {
    * Brouillon des réponses (#29) : PUT { expect, answers, note } valide la saisie contre les questions servies et écrit
    * `reponses.json` (seul écrivain : le serveur, ADR-0010). 200 { draft, prompt } où `prompt` est l'aperçu de la consigne
    * (le délimiteur est tiré à nouveau à l'envoi) ; 409 `questions-changed` si l'empreinte n'est plus celle servie,
-   * 409 `already-answered` si ces réponses sont déjà parties ; 400 si la saisie est refusée.
+   * 409 `already-answered` si ces réponses sont déjà parties ; 400 si la saisie est refusée ; 413 `prompt-too-long` si la
+   * consigne composée dépasse la borne du CLI (même contrôle à l'envoi).
    */
   app.put(
     '/api/runs/:id/answers',
@@ -921,6 +929,7 @@ export function createApp(options: AppOptions): Hono {
       } catch {
         return c.json({ error: 'consigne impossible à composer : aucun délimiteur libre pour citer les textes' }, 503);
       }
+      if (promptTooLong(prompt)) return c.json(PROMPT_TOO_LONG, 413);
       // Le brouillon ne garde que les questions présentes dans la saisie : `validateAnswers` complète les absentes en
       // `plus-tard`, ce qui les ferait passer pour répondues au rechargement. L'aperçu, lui, porte la carte complète.
       const submitted = parsed.answers as Record<string, unknown>;
@@ -965,6 +974,7 @@ export function createApp(options: AppOptions): Hono {
       const questions = questionsOf(entry, meta);
       const verdict = checkAnswerable(
         meta, continuability(viewOf(c), meta), questions, loadAnswers(entry.folder), index.childrenOf?.(entry.folder) ?? [],
+        entry.decision ?? null,
       );
       if (!verdict.ok) return c.json({ error: 'réponses impossibles', code: verdict.code, reason: verdict.reason }, 409);
       if (questions === null || questions.fingerprint !== parsed.expect) {
@@ -979,6 +989,7 @@ export function createApp(options: AppOptions): Hono {
       } catch {
         return c.json({ error: 'consigne impossible à composer : aucun délimiteur libre pour citer les textes' }, 503);
       }
+      if (promptTooLong(prompt)) return c.json(PROMPT_TOO_LONG, 413);
       const outcome = await launchOutcome(c, { command: 'continue', runId: entry.folder, prompt, registryFile: options.registryFile });
       if (!outcome.ok) return outcome.response;
       // La suite est lancée : le fichier n'en est que la trace. Une écriture qui échoue se signale, elle ne défait rien.
@@ -1019,7 +1030,9 @@ export function createApp(options: AppOptions): Hono {
     const file = loadAnswers(entry.folder);
     const continuable = isFinal(entry.meta.status) && entry.meta.runner === 'claude' ? continuability(view, entry.meta) : null;
     return {
-      answerable: continuable === null ? null : checkAnswerable(entry.meta, continuable, questions, file, index.childrenOf?.(entry.folder) ?? []),
+      answerable: continuable === null
+        ? null
+        : checkAnswerable(entry.meta, continuable, questions, file, index.childrenOf?.(entry.folder) ?? [], entry.decision ?? null),
       draft: file !== null && file.fingerprint === questions.fingerprint ? file : null,
       inherited: inheritedAnswers(ancestorsOf(entry), loadAnswers),
     };
@@ -1027,7 +1040,8 @@ export function createApp(options: AppOptions): Hono {
 
   /**
    * Décision (ADR-0015) : POST { outcome: "refused" } pose le refus, DELETE l'annule ; marque `decision` du marks.json du
-   * parent par MarksStore (jamais meta.json). 409 si le run n'est pas décidable (pas A_VALIDER, aucune proposition) ou si une
+   * parent par MarksStore (jamais meta.json). Sur un A_REPONDRE, la même marque classe le run sans répondre (#29).
+   * 409 si le run n'est pas décidable (ni A_VALIDER avec proposition, ni A_REPONDRE avec question exploitable) ou si une
    * suite l'a déjà autorisé. Réponse 200 { id, decision }, `decision` à null après annulation.
    */
   const decide = (c: Context, refused: boolean) => {
@@ -1039,7 +1053,7 @@ export function createApp(options: AppOptions): Hono {
     const meta = settled(entry);
     if (meta === null) return notFound();
     if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
-    const verdict = checkDecidable(meta, entry.decision ?? null);
+    const verdict = checkDecidable(meta, entry.decision ?? null, meta.status === 'A_REPONDRE' ? questionsOf(entry, meta) : null);
     if (!verdict.ok) return c.json({ error: 'décision impossible', code: verdict.code, reason: verdict.reason }, 409);
     const result = options.marks.decide(entry.folder, refused);
     if (!result.ok) return c.json({ error: result.error }, 503);

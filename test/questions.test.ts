@@ -197,9 +197,12 @@ describe('extractQuestions (motif markdown)', () => {
       assert.ok(performance.now() - start < 100, text.slice(0, 30));
     }
   });
-  it('rapport réel : 8 questions', () => {
+  it('rapport réel : 8 questions', (t) => {
     const file = path.join(import.meta.dirname, '..', 'runs', '20261123-141932-product-spec-79c2', 'report.md');
-    if (!existsSync(file)) return;
+    if (!existsSync(file)) {
+      t.skip('rapport réel absent');
+      return;
+    }
     const r = extractQuestions(readFileSync(file, 'utf8'));
     assert.equal(r.questions!.length, 8);
     assert.equal(r.questions![0].recommended[0], 'A');

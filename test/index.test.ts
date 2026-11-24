@@ -406,4 +406,21 @@ describe('boîte CR : A_REPONDRE', () => {
   it('un A_REPONDRE qui a une suite sort de la boîte', () => {
     assert.equal(buildInbox([summary({ status: 'A_REPONDRE', childrenCount: 1, questionsCount: 2 })]).total, 0);
   });
+
+  const READ = '2026-11-23T10:00:00Z';
+
+  it('un A_REPONDRE lu sans question exploitable suit la règle ordinaire : il sort', () => {
+    assert.equal(buildInbox([summary({ status: 'A_REPONDRE', readAt: READ, questionsCount: 0 })]).total, 0);
+    assert.equal(buildInbox([summary({ status: 'A_REPONDRE', readAt: READ })]).total, 0, 'questionsCount absent vaut 0');
+    assert.equal(buildInbox([summary({ status: 'A_REPONDRE', readAt: null, questionsCount: 0 })]).total, 1, 'non lu, il reste');
+  });
+
+  it('un A_REPONDRE lu avec questions et sans décision reste ; classé sans réponse, il sort ; classement annulé, il revient', () => {
+    const open = summary({ status: 'A_REPONDRE', readAt: READ, questionsCount: 3, decision: null });
+    assert.equal(buildInbox([open]).total, 1);
+    const classed = { ...open, decision: { outcome: 'refused' as const, at: '2026-11-23T11:00:00Z' } };
+    assert.equal(buildInbox([classed]).total, 0);
+    assert.equal(buildInbox([{ ...classed, readAt: null }]).total, 1, 'classé mais non lu : règle ordinaire');
+    assert.equal(buildInbox([{ ...classed, decision: null }]).total, 1);
+  });
 });

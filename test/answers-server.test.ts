@@ -15,7 +15,7 @@ import type { Question } from '../src/runs/questions.ts';
 import type { LaunchRequest, Launcher } from '../src/server/launcher.ts';
 import { startServer } from '../src/server/serve.ts';
 import type { ServerHandle } from '../src/server/serve.ts';
-import { initialState } from '../web/src/questions.ts';
+import { initialState, openCount, reduce } from '../web/src/questions.ts';
 import { runMeta } from './fixtures/runs/setup.ts';
 
 const SID = '0f8e2c1a-3333-4222-8333-44445555cccc';
@@ -277,6 +277,25 @@ describe('détail : brouillon et héritage', () => {
     assert.equal(inherited.q2, undefined);
   });
 
+  it('question non touchée au premier envoi, reposée par la suite avec le même id : ouverte, comptée, prise par « Tout accepter »', async () => {
+    const parent = await writeRun();
+    const child = newId();
+    launcher = async () => ({ ok: true, id: child });
+    // Seule q2 est répondue : le serveur complète q1 en `plus-tard` dans reponses.json.
+    assert.equal((await answer(parent, { expect: FP, answers: { q2: { state: 'answered', text: 'Texte libre' } } })).status, 202);
+    assert.equal(JSON.parse(readFileSync(answersFile(parent), 'utf8')).answers.q1.state, 'plus-tard');
+    const suite = await writeRun({ parentRunId: parent, rootRunId: parent, action: snapshot({ resume: SID }) });
+    const shown = (await detail(suite)).questions;
+    assert.equal(shown.inherited.q1.state, 'plus-tard');
+    const state = initialState(shown, shown.draft, shown.inherited);
+    assert.equal(state.entries.q1.touched, false);
+    assert.equal(state.entries.q1.inherited, null);
+    assert.deepEqual(state.entries.q1.choice, ['A']);
+    assert.equal(state.entries.q2.touched, true, 'la réponse libre reste reprise');
+    assert.equal(openCount(state), 1);
+    assert.equal(reduce(state, { type: 'acceptAll' }).entries.q1.state, 'reco');
+  });
+
   it('un brouillon non envoyé du parent n’est pas repris', async () => {
     const parent = await writeRun();
     writeAnswersFile(parent, {});
@@ -379,11 +398,82 @@ describe('POST /api/runs/:id/answer', () => {
     assert.equal((await answer(none, { expect: FP, answers: {} })).json.code, 'no-question');
   });
 
+  it('consigne générée au-delà de 64 Ko : 413 prompt-too-long au PUT comme au POST, rien écrit ni lancé', async () => {
+    // 14 questions libres de 1 000 caractères, réponses de 4 000 : corps < 64 Ko, consigne > 64 Ko.
+    const long = Array.from({ length: 14 }, (_, rank) => q(rank + 1, { type: 'libre', options: [], recommended: [], text: `${rank} ${'x'.repeat(990)} ?` }));
+    const id = await writeRun({}, long);
+    const fingerprint = questionsFingerprint(long);
+    const answers = Object.fromEntries(long.map((item) => [item.id, { state: 'answered', text: 'y'.repeat(4000) }]));
+    calls.length = 0;
+    for (const reply of [await put(id, { expect: fingerprint, answers }), await answer(id, { expect: fingerprint, answers })]) {
+      assert.equal(reply.status, 413, reply.body);
+      assert.equal(reply.json.code, 'prompt-too-long');
+      assert.match(reply.json.reason, /64 Ko/);
+    }
+    assert.equal(calls.length, 0);
+    assert.throws(() => readFileSync(answersFile(id), 'utf8'));
+  });
+
   it('un refus du lanceur est relayé et reponses.json reste sans sentAt', async () => {
     const id = await writeRun();
     launcher = async () => ({ ok: false, status: 503, error: 'indisponible' });
     const reply = await answer(id, { expect: FP, answers: ANSWERS });
     assert.equal(reply.status, 503);
     assert.throws(() => readFileSync(answersFile(id), 'utf8'));
+  });
+});
+
+describe('classer sans répondre (décision sur A_REPONDRE)', () => {
+  const decide = (id: string) => send(`/api/runs/${id}/decision`, { method: 'POST', headers: WRITE, body: JSON.stringify({ outcome: 'refused' }) });
+  const undo = (id: string) => send(`/api/runs/${id}/decision`, { method: 'DELETE', headers: { 'x-agenticos': '1' } });
+  const markRead = (id: string) => send(`/api/runs/${id}/read`, { method: 'POST', headers: { 'x-agenticos': '1' } });
+  const inboxIds = async (): Promise<string[]> => (await send('/api/inbox')).json.items.map((item: any) => item.id);
+
+  it('A_REPONDRE avec questions : 200, marks.json porte le classement, l’envoi est refusé (409 refused) puis rouvert par Annuler', async () => {
+    const id = await writeRun();
+    const reply = await decide(id);
+    assert.equal(reply.status, 200, reply.body);
+    assert.equal(reply.json.decision.outcome, 'refused');
+    assert.equal(JSON.parse(readFileSync(path.join(runsDir, id, 'marks.json'), 'utf8')).decision.outcome, 'refused');
+    const shown = await waitDetail(id, (d) => d.decision !== null);
+    assert.equal(shown.questions.answerable.code, 'refused');
+    calls.length = 0;
+    const posted = await answer(id, { expect: FP, answers: ANSWERS });
+    assert.equal(posted.status, 409);
+    assert.equal(posted.json.code, 'refused');
+    assert.equal(calls.length, 0);
+    const undone = await undo(id);
+    assert.equal(undone.status, 200, undone.body);
+    assert.equal(undone.json.decision, null);
+    assert.deepEqual((await waitDetail(id, (d) => d.decision === null)).questions.answerable, { ok: true });
+  });
+
+  it('A_REPONDRE sans question exploitable : 409 no-question, rien écrit', async () => {
+    const none = await writeRun({}, null);
+    const invalid = await writeRun({}, [q(1, { issue: 'options : 1 à 8 attendues' })]);
+    for (const id of [none, invalid]) {
+      const reply = await decide(id);
+      assert.equal(reply.status, 409, reply.body);
+      assert.equal(reply.json.code, 'no-question');
+      assert.throws(() => readFileSync(path.join(runsDir, id, 'marks.json')), { code: 'ENOENT' });
+    }
+  });
+
+  it('boîte CR : lu sans question exploitable, il sort ; lu avec questions, il reste ; classé, il sort ; annulé, il revient', async () => {
+    const empty = await writeRun({}, [q(1, { issue: 'options : 1 à 8 attendues' })]);
+    assert.equal((await detail(empty)).questionsCount, 0);
+    await markRead(empty);
+    await waitDetail(empty, (d) => d.readAt !== null);
+    assert.ok(!(await inboxIds()).includes(empty));
+
+    const id = await writeRun();
+    assert.equal((await detail(id)).questionsCount, 2);
+    await markRead(id);
+    await waitDetail(id, (d) => d.readAt !== null);
+    assert.ok((await inboxIds()).includes(id));
+    assert.equal((await decide(id)).status, 200);
+    assert.ok(!(await inboxIds()).includes(id));
+    assert.equal((await undo(id)).status, 200);
+    assert.ok((await inboxIds()).includes(id));
   });
 });

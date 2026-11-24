@@ -120,6 +120,7 @@ export type PersonaEvent =
   | 'run_panne'
   | 'run_echec'
   | 'run_a_valider'
+  | 'run_a_repondre'
   | 'run_inconnu'
   | 'run_arrete'
   | 'lot_termine'
@@ -145,8 +146,9 @@ export function finishEvent(status: RunStatus): PersonaEvent | null {
     case 'TIMEOUT':
       return 'run_echec';
     case 'A_VALIDER':
-    case 'A_REPONDRE':
       return 'run_a_valider';
+    case 'A_REPONDRE':
+      return 'run_a_repondre';
     case 'INCONNU':
       return 'run_inconnu';
     case 'ARRETE':
@@ -170,6 +172,7 @@ export function priorityOf(event: PersonaEvent, statuses: readonly RunStatus[] =
     case 'run_echec':
       return PRIORITY.failure;
     case 'run_a_valider':
+    case 'run_a_repondre':
       return PRIORITY.decision;
     case 'run_lance':
     case 'run_ok':
@@ -207,6 +210,7 @@ export function isImportant(event: PersonaEvent, statuses: readonly RunStatus[] 
     case 'run_panne':
     case 'run_echec':
     case 'run_a_valider':
+    case 'run_a_repondre':
     case 'run_inconnu':
     case 'cr_oublie':
     case 'lien_coupe':

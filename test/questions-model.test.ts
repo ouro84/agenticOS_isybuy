@@ -59,6 +59,50 @@ describe('initialState', () => {
     assert.equal(s.entries.q1.state, 'hypothese');
     assert.equal(s.entries.q1.touched, true);
   });
+
+  const AT = { from: 'run-x', at: '2026-11-22T10:00:00.000Z' };
+
+  it('une réponse héritée « plus tard » repart ouverte : recommandation présélectionnée, comptée, prise par « Tout accepter »', () => {
+    const s = initialState(VIEW, null, { q1: { state: 'plus-tard', ...AT }, q3: { state: 'plus-tard', comment: 'à revoir', ...AT } });
+    assert.deepEqual(pick(s.entries.q1), { state: 'answered', choice: ['A'], touched: false });
+    assert.equal(s.entries.q1.inherited, null);
+    assert.equal(s.entries.q3.touched, false);
+    assert.equal(s.entries.q3.comment, 'à revoir', 'le commentaire hérité est gardé');
+    assert.equal(openCount(s), 3);
+    const accepted = reduce(s, { type: 'acceptAll' });
+    assert.equal(accepted.entries.q1.state, 'reco');
+    assert.equal(accepted.entries.q1.touched, true);
+  });
+
+  it('une réponse héritée qui ne colle plus à la question actuelle repart ouverte', () => {
+    const at = AT;
+    const s = initialState(VIEW, null, {
+      q1: { state: 'answered', choice: ['Z'], ...at },            // option disparue
+      q2: { state: 'answered', text: 'devenue multiple', ...at },  // type changé (libre → multiple)
+      q3: { state: 'answered', choice: ['A'], ...at },            // type changé (unique → libre)
+    });
+    for (const id of ['q1', 'q2', 'q3']) {
+      assert.equal(s.entries[id].touched, false, id);
+      assert.equal(s.entries[id].inherited, null, id);
+    }
+    const noReco = initialState(VIEW, null, { q2: { state: 'reco', comment: 'ok', ...at } });
+    assert.equal(noReco.entries.q2.touched, false, 'reco sans recommandation actuelle');
+    assert.equal(noReco.entries.q2.comment, 'ok');
+    const twoForUnique = initialState(VIEW, null, { q1: { state: 'answered', choice: ['A', 'B'], ...at } });
+    assert.equal(twoForUnique.entries.q1.touched, false, 'deux choix pour une question unique');
+  });
+
+  it('une réponse héritée qui colle reste reprise', () => {
+    const s = initialState(VIEW, null, {
+      q1: { state: 'reco', ...AT },
+      q2: { state: 'answered', choice: ['B', 'C'], other: 'aussi D', ...AT },
+      q3: { state: 'answered', text: 'libre', ...AT },
+    });
+    for (const id of ['q1', 'q2', 'q3']) {
+      assert.equal(s.entries[id].touched, true, id);
+      assert.deepEqual(s.entries[id].inherited, AT, id);
+    }
+  });
 });
 
 describe('reduce', () => {

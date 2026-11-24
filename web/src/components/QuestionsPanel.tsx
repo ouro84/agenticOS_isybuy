@@ -6,7 +6,7 @@
 import { motion } from 'motion/react';
 import { useEffect, useId, useReducer, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode, RefObject } from 'react';
-import { ApiError, openQuestionSource, saveAnswersDraft, sendAnswers } from '../api.ts';
+import { ApiError, cancelRefusal, openQuestionSource, refuseRun, saveAnswersDraft, sendAnswers } from '../api.ts';
 import type { Answer, Question, QuestionsView, RunDetail } from '../api.ts';
 import { formatClock, formatDate } from '../format.ts';
 import { initialState, keyAction, openCount, reduce, toDraftPayload, toPayload } from '../questions.ts';
@@ -45,10 +45,18 @@ function isChanged(err: unknown): boolean {
   return err instanceof ApiError && err.status === 409 && err.code === 'questions-changed';
 }
 
+/** Consigne générée trop longue (413 `prompt-too-long`, PUT ou POST) : la raison du serveur. */
+function tooLongReason(err: unknown): string | null {
+  if (!(err instanceof ApiError) || err.status !== 413 || err.code !== 'prompt-too-long') return null;
+  return err.reason ?? err.message;
+}
+
 function describe(err: unknown): Failure {
   if (!(err instanceof ApiError)) return { message: err instanceof Error ? err.message : String(err), runId: null };
   if (err.status === 409 && err.runId) return { message: 'Une suite de ce run tourne déjà.', runId: err.runId };
   if (err.status === 409 && err.reason) return { message: `Envoi impossible : ${sentence(err.reason)}.`, runId: null };
+  const tooLong = tooLongReason(err);
+  if (tooLong !== null) return { message: `Envoi impossible : ${sentence(tooLong)}.`, runId: null };
   if (err.status === 413) return { message: 'Note trop longue : 8 Ko au plus.', runId: null };
   if (err.status === 429) return { message: `Trop de runs en cours : ${sentence(err.message)}. Réessayer dans un instant.`, runId: null };
   if (err.status === 503) return { message: `Lancement indisponible : ${sentence(err.message)}. Réessayer dans un instant.`, runId: null };
@@ -454,6 +462,80 @@ function RecapList({ questions, state, onGo }: RecapListProps) {
   );
 }
 
+/**
+ * « Classer sans répondre » (#29) : la marque `decision` du run, comme « Tout refuser » d'un A_VALIDER ; le run sort de la
+ * boîte CR une fois lu et l'envoi est refusé tant que le classement tient. Classé : la date et « Annuler ».
+ */
+function Classify({ run, reload }: { run: RunDetail; reload: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [announce, setAnnounce] = useState('');
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const decision = run.decision ?? null;
+  const classed = decision?.outcome === 'refused' ? decision : null;
+
+  const act = async (classify: boolean): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await (classify ? refuseRun(run.id) : cancelRefusal(run.id));
+      if (!mounted.current) return;
+      setAnnounce(classify ? 'Questions classées sans réponse. Le classement peut être annulé.' : 'Classement annulé : les questions sont de nouveau à répondre.');
+      reload();
+    } catch (err) {
+      if (!mounted.current) return;
+      const reason = err instanceof ApiError && err.reason ? err.reason : err instanceof Error ? err.message : String(err);
+      setError(`${classify ? 'Classement' : 'Annulation'} impossible : ${sentence(reason)}.`);
+      if (err instanceof ApiError && err.status === 409) reload();
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  };
+
+  return (
+    <div className="qclassify">
+      {classed ? (
+        <p className="qclassify__line">
+          <span>
+            Classé sans réponse le <span className="num">{formatDate(classed.at)}</span>
+          </span>
+          <span aria-hidden="true"> · </span>
+          <button type="button" className="btn btn--sm btn--ghost" aria-disabled={busy ? 'true' : undefined} onClick={() => void act(false)}>
+            {busy ? <Spinner /> : null}
+            Annuler
+          </button>
+        </p>
+      ) : decision === null ? (
+        <button
+          type="button"
+          className="btn btn--ghost"
+          title="Sortir ce compte rendu de la boîte sans répondre ; réversible"
+          aria-disabled={busy ? 'true' : undefined}
+          onClick={() => void act(true)}
+        >
+          {busy ? <Spinner /> : null}
+          Classer sans répondre
+        </button>
+      ) : null}
+      <span className="visually-hidden" role="status" aria-live="polite">
+        {announce}
+      </span>
+      {error ? (
+        <span className="qclassify__error" role="alert">
+          {error}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 type SaveState = { phase: 'idle' } | { phase: 'saving' } | { phase: 'saved'; at: string } | { phase: 'error'; message: string };
 
 interface FormProps {
@@ -475,6 +557,8 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload }: FormProps) 
   const [prompt, setPrompt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
+  /** Consigne générée trop longue (413 du brouillon ou de l'envoi) : la raison, envoi coupé jusqu'au prochain brouillon accepté. */
+  const [tooLong, setTooLong] = useState<string | null>(null);
   const panelRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -508,9 +592,18 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload }: FormProps) 
       if (!mounted.current || controller.signal.aborted) return;
       saved.current = key;
       setPrompt(reply.prompt);
+      setTooLong(null);
       setSave({ phase: 'saved', at: reply.draft.updatedAt });
     } catch (err) {
       if (!mounted.current || controller.signal.aborted) return;
+      const reason = tooLongReason(err);
+      if (reason !== null) {
+        // Rien n'est écrit : la saisie reste à l'écran, l'aperçu disparaît et l'envoi se coupe.
+        setTooLong(reason);
+        setPrompt(null);
+        setSave({ phase: 'error', message: 'consigne trop longue' });
+        return;
+      }
       if (isChanged(err)) onStale();
       else if (err instanceof ApiError && err.status === 409) reload();
       setSave({ phase: 'error', message: err instanceof ApiError && err.reason ? err.reason : err instanceof Error ? err.message : String(err) });
@@ -566,7 +659,7 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload }: FormProps) 
   }, [failure]);
 
   const send = async (): Promise<void> => {
-    if (busy || stale || noteTooLong) return;
+    if (busy || stale || noteTooLong || tooLong !== null) return;
     setBusy(true);
     setFailure(null);
     pending.current?.abort();
@@ -579,6 +672,8 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload }: FormProps) 
     } catch (err) {
       if (!mounted.current) return;
       setBusy(false);
+      const reason = tooLongReason(err);
+      if (reason !== null) setTooLong(reason);
       if (isChanged(err)) onStale();
       else setFailure(describe(err));
       if (err instanceof ApiError && err.status === 409) reload();
@@ -722,7 +817,13 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload }: FormProps) 
           {save.phase === 'error' ? `Brouillon non enregistré : ${sentence(save.message)}.` : null}
           {save.phase === 'idle' ? 'Brouillon enregistré à chaque saisie.' : null}
         </p>
+        {tooLong !== null ? (
+          <p className="qpanel__toolong" role="alert">
+            Envoi coupé : {sentence(tooLong)}.
+          </p>
+        ) : null}
         <div className="qpanel__actions">
+          <Classify run={run} reload={reload} />
           <button
             type="button"
             className="btn btn-soft"
@@ -739,7 +840,7 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload }: FormProps) 
               <button
                 type="button"
                 className="btn btn--primary qpanel__send"
-                aria-disabled={busy || stale || noteTooLong ? 'true' : undefined}
+                aria-disabled={busy || stale || noteTooLong || tooLong !== null ? 'true' : undefined}
                 onClick={() => void send()}
               >
                 {busy ? <Spinner /> : null}
@@ -795,13 +896,18 @@ function Ignored({ items }: { items: Question[] }) {
   );
 }
 
-/** Lecture seule : réponses déjà envoyées, ou envoi impossible (raison écrite). */
-function ReadOnly({ view }: { view: QuestionsView }) {
+/**
+ * Lecture seule : réponses déjà envoyées, classées sans réponse, ou envoi impossible (raison écrite). Hors réponses
+ * envoyées, un A_REPONDRE avec questions exploitables garde « Classer sans répondre » (session expirée, autre poste…).
+ */
+function ReadOnly({ run, view, reload }: { run: RunDetail; view: QuestionsView; reload: () => void }) {
   const state = initialState(view, view.draft, view.inherited);
   const questions = state.order.map((id) => view.items.find((item) => item.id === id) as Question);
   const sent = view.draft?.sentAt ? view.draft : null;
   const answerable = view.answerable;
-  const reason = answerable === null ? 'ce run n’a pas de session à reprendre' : answerable.ok ? null : answerable.reason;
+  const classed = run.decision?.outcome === 'refused';
+  const reason = classed ? null : answerable === null ? 'ce run n’a pas de session à reprendre' : answerable.ok ? null : answerable.reason;
+  const classifiable = !sent && run.status === 'A_REPONDRE' && questions.length > 0 && !(run.childrenCount ?? 0);
   return (
     <section className="qpanel" data-tick="A_REPONDRE" aria-labelledby="questions-title">
       <header className="zone-head qpanel__head">
@@ -833,6 +939,7 @@ function ReadOnly({ view }: { view: QuestionsView }) {
       ) : reason ? (
         <p className="qpanel__readonly">Lecture seule : {sentence(reason)}.</p>
       ) : null}
+      {classifiable || classed ? <Classify run={run} reload={reload} /> : null}
       {questions.length > 0 ? <RecapList questions={questions} state={state} onGo={null} /> : null}
       <Ignored items={view.items.filter((item) => item.issue !== null)} />
     </section>
@@ -883,7 +990,7 @@ export function QuestionsPanel({ run, reload }: { run: RunDetail; reload: () => 
           reload={reload}
         />
       ) : live.items.length > 0 ? (
-        <ReadOnly view={live} />
+        <ReadOnly run={run} view={live} reload={reload} />
       ) : null}
     </>
   );

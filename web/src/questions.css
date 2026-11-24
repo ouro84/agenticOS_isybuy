@@ -620,6 +620,32 @@ button.qrecap__line:focus-visible {
   justify-content: flex-end;
   gap: var(--space-2);
 }
+/* « Classer sans répondre » (#29) : geste secondaire, et l'état classé avec « Annuler ». */
+.qclassify {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.qclassify__line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-m);
+}
+.qclassify__error {
+  color: var(--color-danger-text);
+  font-size: var(--text-small);
+}
+.qpanel__toolong {
+  margin: 0;
+  flex: 1 1 100%;
+  color: var(--color-danger-text);
+  font-size: var(--text-small);
+}
 .qpanel__send[aria-disabled='true'] {
   cursor: not-allowed;
 }

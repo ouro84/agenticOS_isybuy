@@ -38,9 +38,12 @@ export interface RunSummary {
   childrenCount?: number;
   /** Propositions d'un CR A_VALIDER (ADR-0015) : 0 sans proposition, pour tout autre run et pour une entrée héritée. */
   proposalsCount?: number;
-  /** Questions du CR (ADR-0025) : 0 tant que l'analyse n'est pas branchée et pour tout run sans question. */
+  /**
+   * Questions exploitables (sans `issue`) de `meta.questions` (ADR-0025), quel que soit le verdict : 0 sans question,
+   * pour une entrée héritée et pour un run antérieur à #29 (questions relues dans le CR seulement).
+   */
   questionsCount?: number;
-  /** « Décidé » : refus du run ou suite autorisée ; null sinon (dérivé par l'index). */
+  /** « Décidé » : refus du run (A_VALIDER) ou classement sans réponse (A_REPONDRE), suite autorisée ; null sinon (dérivé par l'index). */
   decision?: RunDecision | null;
   readAt: string | null;
   hasTranscript: boolean;
@@ -168,17 +171,25 @@ export interface QuestionsExtras {
 
 export type QuestionsDetail = QuestionsView & QuestionsExtras;
 
+/** Questions exploitables (sans `issue`) rangées dans `meta.questions` : relues champ par champ, 0 si illisibles. */
+export function answerableQuestions(meta: RunMeta): number {
+  return readQuestions(meta.questions)?.filter((item) => item.issue === null).length ?? 0;
+}
+
 /**
  * Répondre est possible quand Continuer l'est ET que le run porte au moins une question exploitable (sans `issue`),
- * sans réponses déjà envoyées : le fichier est envoyé (`sentAt`, quelle que soit son empreinte) et sa suite
- * n'a pas fini en ECHEC, TIMEOUT ou ARRETE. Le CLI refuse un doublon sous le verrou : il fait foi.
+ * sans classement sans réponse posé (`decision` refusée), sans réponses déjà envoyées : le fichier est envoyé
+ * (`sentAt`, quelle que soit son empreinte) et sa suite n'a pas fini en ECHEC, TIMEOUT ou ARRETE. Le CLI refuse un
+ * doublon sous le verrou : il fait foi.
  */
 export function checkAnswerable(
   meta: RunMeta, continuable: ContinuableView, questions: QuestionsView | null, file: AnswersFile | null, children: readonly IndexedRun[],
+  decision: RunDecision | null = null,
 ): AnswerableView {
   const refuse = (code: string, reason: string): AnswerableView => ({ ok: false, code, reason });
   if (!continuable.ok) return continuable;
   if (!questions?.items.some((item) => item.issue === null)) return refuse('no-question', 'aucune question exploitable à répondre');
+  if (decision?.outcome === 'refused') return refuse('refused', 'les questions sont classées sans réponse : annuler le classement d’abord');
   if (file?.sentAt) {
     const child = file.childRunId === null ? undefined : children.find((candidate) => candidate.folder === file.childRunId);
     if (!child || !RETRYABLE.includes(child.meta.status)) return refuse('already-answered', 'ces réponses sont déjà envoyées : une suite est en cours ou terminée');
@@ -276,9 +287,21 @@ export function checkAuthorizable(
   return { ok: true };
 }
 
-/** Décidable : A_VALIDER avec au moins une proposition (accordable ou non), sans suite autorisée ; sinon la raison. */
-export function checkDecidable(meta: RunMeta, decision: RunDecision | null): { ok: true } | { ok: false; code: string; reason: string } {
-  if (meta.status !== 'A_VALIDER') return { ok: false, code: 'not-a-valider', reason: 'seul un run A_VALIDER se décide' };
+/**
+ * Décidable : A_VALIDER avec au moins une proposition (accordable ou non), sans suite autorisée ; ou A_REPONDRE avec au
+ * moins une question exploitable (`questions` : celles que l'écran sert, meta.json ou CR), classé sans réponse par la
+ * même marque `decision` (#29). Sinon la raison.
+ */
+export function checkDecidable(
+  meta: RunMeta, decision: RunDecision | null, questions: QuestionsView | null = null,
+): { ok: true } | { ok: false; code: string; reason: string } {
+  if (meta.status === 'A_REPONDRE') {
+    if (!questions?.items.some((item) => item.issue === null)) {
+      return { ok: false, code: 'no-question', reason: 'ce run ne porte aucune question exploitable' };
+    }
+    return { ok: true };
+  }
+  if (meta.status !== 'A_VALIDER') return { ok: false, code: 'not-a-valider', reason: 'seul un run A_VALIDER ou A_REPONDRE se décide' };
   if ((meta.proposals?.length ?? 0) === 0) return { ok: false, code: 'no-proposal', reason: 'ce run ne porte aucune proposition' };
   if (decision?.outcome === 'authorized') return { ok: false, code: 'already-authorized', reason: 'une suite autorisée existe déjà pour ce run' };
   return { ok: true };
@@ -346,7 +369,7 @@ export function runSummary(entry: IndexedRun): RunSummary {
     hasTranscript: entry.hasTranscript,
     outputsCount: meta.outputs?.length ?? 0,
     proposalsCount: meta.proposals?.length ?? 0,
-    questionsCount: readQuestions(meta.questions)?.length ?? 0,
+    questionsCount: answerableQuestions(meta),
     decision: entry.decision ?? null,
     ...queueView(entry),
   };
@@ -556,8 +579,13 @@ export interface Inbox {
 /** A_VALIDER qui porte des propositions et n'est pas décidé : il reste dans la boîte, lu ou non (ADR-0015). */
 const awaitsDecision = (run: RunSummary): boolean => run.status === 'A_VALIDER' && (run.proposalsCount ?? 0) > 0 && !run.decision;
 
-/** A_REPONDRE sans suite : il reste dans la boîte, lu ou non, tant que les questions n'ont pas reçu de réponse (ADR-0025). */
-const awaitsAnswer = (run: RunSummary): boolean => run.status === 'A_REPONDRE' && !(run.childrenCount ?? 0);
+/**
+ * A_REPONDRE qui porte au moins une question exploitable, sans classement sans réponse ni suite : il reste dans la
+ * boîte, lu ou non, tant que les questions n'ont pas reçu de réponse (ADR-0025). Sans question exploitable, ou classé,
+ * il suit la règle ordinaire (il sort une fois lu).
+ */
+const awaitsAnswer = (run: RunSummary): boolean =>
+  run.status === 'A_REPONDRE' && (run.questionsCount ?? 0) > 0 && !run.decision && !(run.childrenCount ?? 0);
 
 /**
  * Boîte CR : runs finaux non lus de la liste fusionnée et dédoublonnée, par rang de groupe puis du plus récent

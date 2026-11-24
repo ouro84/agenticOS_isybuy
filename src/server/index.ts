@@ -45,7 +45,7 @@ export interface ParsedReport {
 
 /**
  * État « décidé » d'un run A_VALIDER (ADR-0015), forme unique pour le client : refus (marque `decision` de marks.json,
- * réversible) ou autorisation (fait porté par une suite dont le meta.json a `authorization`, lu sur cette suite).
+ * réversible ; sur un A_REPONDRE, la même marque vaut classement sans réponse, #29) ou autorisation (fait porté par une suite dont le meta.json a `authorization`, lu sur cette suite).
  */
 export type RunDecision =
   | { outcome: 'refused'; at: string }

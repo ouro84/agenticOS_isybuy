@@ -1,7 +1,7 @@
 // Modèle de l'écran de réponse aux questions d'un CR A_REPONDRE (#29) : logique pure, sans React.
 // L'état se reconstruit depuis la vue serveur ; `toPayload` ne produit que ce que `validateAnswers` (serveur) accepte.
 
-import type { Answer, AnswerState, AnswersFile, QuestionType, QuestionsView } from './api.ts';
+import type { Answer, AnswerState, AnswersFile, Question, QuestionType, QuestionsView } from './api.ts';
 
 export interface Entry extends Answer {
   touched: boolean;
@@ -56,6 +56,22 @@ function isCommentOnly(answer: Answer): answer is Answer & { comment: string } {
     && answer.comment !== undefined && answer.comment.trim() !== '';
 }
 
+/**
+ * Réponse héritée reprise telle quelle : pas `plus-tard` (l'agent repose la question, elle repart ouverte) et encore
+ * conforme à la question actuelle (options, type, recommandation). Sinon la question repart ouverte, commentaire gardé.
+ */
+function inheritedFits(answer: Answer, question: Question): boolean {
+  if (answer.state === 'plus-tard') return false;
+  if (answer.state === 'hypothese') return true;
+  if (answer.state === 'reco') return question.recommended.length > 0 && question.type !== 'libre';
+  if (question.type === 'libre') return answer.choice === undefined && answer.other === undefined && filled(answer.text);
+  if (answer.text !== undefined) return false;
+  const choice = answer.choice ?? [];
+  if (!choice.every((id) => question.options.some((option) => option.id === id))) return false;
+  if (question.type === 'unique' && choice.length > 1) return false;
+  return choice.length > 0 || filled(answer.other);
+}
+
 export function initialState(
   view: QuestionsView,
   draft: AnswersFile | null,
@@ -75,7 +91,8 @@ export function initialState(
       : { state: 'plus-tard', touched: false, inherited: null };
     if (saved !== undefined && isCommentOnly(saved)) entries[question.id] = { ...fresh, comment: saved.comment };
     else if (saved !== undefined) entries[question.id] = fromAnswer(saved, null);
-    else if (heir !== undefined) entries[question.id] = fromAnswer(heir, { from: heir.from, at: heir.at });
+    else if (heir !== undefined && inheritedFits(heir, question)) entries[question.id] = fromAnswer(heir, { from: heir.from, at: heir.at });
+    else if (heir !== undefined && filled(heir.comment)) entries[question.id] = { ...fresh, comment: heir.comment };
     else entries[question.id] = fresh;
   }
   return { order, current: 0, recap: false, entries, note: draft?.note ?? '', info };
