@@ -32,16 +32,16 @@ Les décisions sont dans chaque issue (tableau) et dans #53.
 |---|---|---|---|
 | #32 | #54 | CI GitHub Actions ; tests déterministes (horloge injectée, `test/helpers/wait.ts`, fixtures pilotées par marqueur) ; `npm run ci` | — |
 | #35 | #55 | Configuration par utilisateur, rien en dur ; configuration réelle d'Arnaud créée | 0026 |
-| #34 | #56 | Santé : login, connecteurs, orphelins visibles, serveur injoignable ; `Install-RoutineTask.ps1` | 0027 (0017 amendée) |
+| #34 | #56, #59, #60 | Santé : login, connecteurs, orphelins visibles, serveur injoignable ; `Install-RoutineTask.ps1` | 0027 (0017 amendée) |
 | #33 | #57 | Rétention : `agenticos prune`, action `prune-runs`, lecture des `.gz` | 0028 (0003 précisée) |
-| #31 | #58 | Interface renommée iZy OS | — |
+| #31 | #58, #59 | Interface renommée iZy OS, logo « Z » | — |
 
 Chaque PR : CI locale verte, revue de code et de sécurité indépendante (opus) dont les constats ont été corrigés avant fusion, CI GitHub verte. Les fusions de #32 à #33 ont eu l'accord d'Arnaud (D2).
 
 ## 4. Preuves en production
 
 - Tâches planifiées installées : `\AgenticOS\sante-connecteurs` (7 h 30) et `\AgenticOS\prune` (3 h).
-- Sonde des connecteurs, run réel lancé par sa tâche : OK, 0,018 $, Notion, Jira et Outlook répondent, aucun refus de permission. Un seul des deux runs autorisés a servi.
+- Sonde des connecteurs, run réel lancé par sa tâche : OK, 0,018 $, Notion, Jira et Outlook répondent, aucun refus de permission. Second run réel le soir, après le passage de Notion à `notion-get-self` : les trois répondent (0,017 $). Budget de la session : 2 runs, 0,034 $.
 - Prune, premier passage réel par sa tâche : 8 transcripts compressés, 2,7 Mo gagnés ; un run compressé se relit (163 étapes).
 - `/api/health` de production sans erreur après chaque livraison ; les cinq tâches `\AgentPO\` lues avec leur prochain passage.
 
@@ -57,9 +57,9 @@ La suite reste verte sous charge (deux suites en parallèle) : c'était le but d
 
 ## 6. Ce qui reste
 
-- Sonde Notion : la recherche est sémantique et ramène un résultat malgré le terme improbable ; piste `notion-get-self`, à prouver par un run réel.
+- Sonde des connecteurs : Notion passe par `notion-get-self` (PR #59), aucun contenu lu. Le second run réel (0,017 $) a mis la ligne de statut après le texte, donc INCONNU et toast ; consigne corrigée (PR #60), à prouver au passage planifié du 25 novembre à 7 h 30. Un INCONNU avec un bloc tout OK ne s'affiche pas comme incohérent dans le bandeau.
 - Accueil : deux bandeaux « serveur ne répond pas » quand le serveur tombe ; rangée de tuiles qui déborde à 375 px.
-- iZy OS : le logo de l'en-tête garde la lettre « A » ; le fournisseur des actions de l'OS s'affiche `AgenticOS` ; les consignes envoyées à claude disent « AgenticOS » (protocole), comme deux textes du serveur : « Compte rendu tronqué par AgenticOS » (`src/runs/report.ts`) et « fournie par AgenticOS » (erreur de registre, `src/registry/load.ts`). À trancher avec #51.
+- iZy OS : dernières traces visibles retirées et logo « Z » (PR #59). Restent pour #51 les seuls identifiants techniques : CLI `agenticos`, `\AgenticOS\`, `AGENTICOS_*`, `X-AgenticOS`, dossier `LOCALAPPDATA\AgenticOS`, valeur stockée du fournisseur.
 - Actions GitHub épinglées par tag, pas par SHA.
 - M10 : commentaires qui nomment Arnaud, `persona.yaml`, dossier de tâche d'`Install-StartupTask.ps1`, `cloudId` dans d'anciennes maquettes de `docs/design/`.
 - M5 : observation des tâches `\AgentPO\` du 25 au 30 novembre (geste d'Arnaud).
