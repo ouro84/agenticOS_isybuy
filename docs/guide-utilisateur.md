@@ -546,7 +546,6 @@ Quand un run finit autrement que par `OK`, Windows affiche une notification en b
 
 ## Ce qui n'est pas encore là
 
-- La recette des trois skills : `specs-reader`, `refinement-council` et `product-spec` se lancent, mais leur premier run réel a fini en PANNE, INCONNU et PARTIEL. Les trois correctifs sont livrés et n'ont pas été rejoués.
 - Les propositions sur Jira : seul `product-spec` déclare un outil proposable (`createJiraIssue`, prouvé le 23 novembre 2026 : 10 tickets créés sur 12). Les liens entre tickets n'ont pas encore d'outil proposable.
 - AgentQA : `qa-testabilite` a fait ses deux premiers runs réels le 23 novembre 2026 (OK, aucun refus de permission). `qa-conception` et `qa-jeux-de-donnees` suivront, chacune après la preuve de la précédente (#26). Un run joue le chef pour une étape de la chaîne du lot 1, finit en `OK` et rend ses questions dans une section « À trancher par Arnaud ». Je les reprends dans le panneau de réponse ou, pour une relance libre, par Continuer ; ni l'un ni l'autre n'enchaîne sur l'étape suivante.
 - Le lien « CR suivant non lu » depuis le détail d'un run (M5).

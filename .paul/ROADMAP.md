@@ -14,7 +14,7 @@ Du socle d'exécution sans interface (M0) jusqu'à la bascule complète des rout
 
 **V1** (v1.0.0)
 Status: In progress
-Phases: 5 of 6 complete (code livré ; recettes d'Arnaud en attente pour les phases 3 et 4, voir STATE.md)
+Phases: 5 of 6 complete (recettes des phases 3 et 4 validées par Arnaud le 23 novembre ; reste la bascule de M5)
 
 ## Phases
 
@@ -32,7 +32,7 @@ Phases: 5 of 6 complete (code livré ; recettes d'Arnaud en attente pour les pha
 | 10 | M9 — Autonomie (V2) | - | Not started | - |
 | 11 | M10 — Partage (V2) | - | Not started | - |
 
-« Complete » veut dire : code livré sur `main`, testé, relu. Deux recettes restent à Arnaud : rejouer les trois skills (phase 3) et valider une écriture Jira depuis le dashboard (phase 4). La phase 5 a été relue et fusionnée par Arnaud (pull request #19). Les phases 7 à 11 forment le jalon V2, qui démarre quand M5 est fini ; leurs issues (#31 à #51, plus #7, #8, #10, #30) sont dans le projet GitHub.
+« Complete » veut dire : code livré sur `main`, testé, relu. Les recettes des phases 3 et 4 ont été validées par Arnaud le 23 novembre ; milestones et issues #3 et #4 fermés le 24 novembre. La phase 5 a été relue et fusionnée par Arnaud (pull request #19). Les phases 7 à 11 forment le jalon V2, qui démarre quand M5 est fini ; leurs issues (#31 à #51, plus #7, #8, #10, #30) sont dans le projet GitHub.
 
 Livré hors jalon depuis le 18 novembre : suites qui prennent les droits du registre (#25, ADR-0022), suite autorisée sans fiche puis avec l'agent neutre (#27, ADR-0023 et 0024), bascule entre runs parallèles (#28), fournisseur AgentQA et action `qa-testabilite` (#26), écran de réponse aux questions et statut `A_REPONDRE` (#29, ADR-0025, plan `phases/hors-jalon/29-reponses-questions-PLAN.md`).
 

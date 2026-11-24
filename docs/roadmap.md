@@ -6,13 +6,13 @@ Principe de découpage : chaque jalon se termine sur quelque chose qu'Arnaud uti
 
 ## V1
 
-État au 17 novembre 2026 :
+État au 24 novembre 2026 :
 
 | Jalon | État | Reste |
 |---|---|---|
 | M0, M1 | faits | — |
-| M2 — Lancer | code livré sur `main` | recette d'Arnaud : rejouer les trois skills |
-| M3 — Décider | code livré sur `main` | recette d'Arnaud : une écriture Jira validée depuis le dashboard |
+| M2 — Lancer | fait, recette validée le 23 novembre | — |
+| M3 — Décider | fait, recette validée le 23 novembre | — |
 | M4 — Donner envie | fait, relu et fusionné | — |
 | M5 — Basculer | en cours | toasts, tâches planifiées, étape de préparation, puis la bascule des routines |
 
