@@ -2,10 +2,13 @@
 # La suite dépend de Windows (named pipes, PowerShell 5.1, Planificateur) : un seul runner, windows-latest.
 name: CI
 
+# Docs seules (docs/, .paul/, *.md) : pas de CI (règle d'Arnaud du 24 novembre 2026).
 on:
   pull_request:
+    paths-ignore: ['docs/**', '.paul/**', '**/*.md']
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '.paul/**', '**/*.md']
 
 # Une seule exécution par ref : une nouvelle poussée annule la précédente (budget ~1 000 min Windows/mois).
 concurrency:
