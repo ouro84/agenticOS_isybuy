@@ -4,6 +4,8 @@ Procédure du jalon M5 (R23), écrite le 17 novembre 2026, revue le 18 après la
 
 Ce qui a changé le 18 novembre : `collecte-reporting` et `fin-de-sprint` calculent leurs chiffres par script entre l'extraction et claude (`routine_faits.py`, fichier `_faits.json`), et `veille` est devenue une quatrième routine planifiée. `audit-hygiene` passe tel quel.
 
+État au 24 novembre (#52) : l'étape 1 est écrite pour les trois routines Jira, sur la branche `feat/bascule-routines-agenticos` d'AgentPO. Le script enveloppe s'appelle `scripts/Invoke-Preparation.ps1` et sert aux trois (`audit-hygiene` n'a pas de calcul, il ne fait que l'extraction). Il a tourné contre le vrai Jira pour `collecte-reporting` (extraction et `_faits.json` en 15 s) et `audit-hygiene` (20 s). Les consignes marchent avec les deux lanceurs : la bascule peut se faire routine par routine. Aucun run claude réel ni aucune tâche planifiée n'a été touché.
+
 ## Pourquoi maintenant
 
 Deux raisons, en plus de la roadmap :
@@ -25,7 +27,7 @@ Dans `AgentPO/.agenticos/actions.yaml`, remplacer l'action de la routine. Pour `
     mcp: none
     setting_sources: [project, local]
     prepare:
-      command: ../scripts/Get-JiraExtract.ps1
+      command: ../scripts/Invoke-Preparation.ps1
       args: [audit-hygiene, "{{prepare_dir}}"]
       preamble_file: ../scripts/consignes/_extraction.md
       expect: _manifeste.json
@@ -51,11 +53,13 @@ Le manifeste pointe `command` vers ce script, `args: [<profil>, "{{prepare_dir}}
 
 Pas d'extraction, donc pas de `prepare`. L'action existe déjà dans le manifeste, avec la liste fermée de `veille.outils` en `allowedTools`. Seule la tâche planifiée change (étape 3).
 
+Point ouvert : `veille.md` relit la dernière veille dans `journal/routines/veille-*.md` pour ne signaler que le nouveau. Basculée, la routine n'y écrit plus : elle comparera toujours à la dernière veille d'`Invoke-Routine.ps1`. À trancher avant de la basculer : lui ouvrir ses CR passés en lecture (`add_dirs`), ou lui faire écrire sa sortie dans `journal/sorties/product-veille/`.
+
 Points à vérifier dans AgentPO avant de lancer :
 
 - Les arguments de `prepare` arrivent par position. `Get-JiraExtract.ps1` déclare `Profil` puis `Sortie` dans cet ordre (vérifié à la lecture, pas à l'exécution) : ne pas les inverser.
-- `audit-hygiene.md` cite `journal/routines/hygiene-<date>-*.md` pour reprendre un lot. Avec AgenticOS, le CR est dans `runs/<id>/report.md` : la consigne est à adapter.
-- Pour garder la cause précise d'une panne d'extraction, ajouter `[Console]::Error.WriteLine($Cause)` dans `Stop-Panne` de `Get-JiraExtract.ps1`. Sinon le CR dira seulement « préparation : code de sortie 1 ».
+- `audit-hygiene.md` cite le CR AgenticOS (`runs/<date>-*-audit-hygiene-*/report.md`) pour reprendre un lot, et `journal/routines/` en repli (fait le 24 novembre).
+- `Stop-Panne` de `Get-JiraExtract.ps1` écrit sa cause sur la sortie d'erreur : le CR d'une panne d'extraction la garde (fait le 24 novembre).
 
 ## Étape 2 : la recette depuis le dashboard
 
