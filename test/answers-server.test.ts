@@ -9,7 +9,6 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { questionsFingerprint } from '../src/runs/questions.ts';
 import type { Question } from '../src/runs/questions.ts';
 import type { LaunchRequest, Launcher } from '../src/server/launcher.ts';
@@ -17,6 +16,7 @@ import { startServer } from '../src/server/serve.ts';
 import type { ServerHandle } from '../src/server/serve.ts';
 import { initialState, openCount, reduce } from '../web/src/questions.ts';
 import { runMeta } from './fixtures/runs/setup.ts';
+import { waitUntil } from './helpers/wait.ts';
 
 const SID = '0f8e2c1a-3333-4222-8333-44445555cccc';
 const ENV_NAMES = ['AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
@@ -63,13 +63,16 @@ const answer = (id: string, body: unknown) => send(`/api/runs/${id}/answer`, { m
 const detail = async (id: string): Promise<any> => (await send(`/api/runs/${encodeURIComponent(id)}`)).json;
 const answersFile = (id: string) => path.join(runsDir, id, 'reponses.json');
 
-async function waitDetail(id: string, ok: (detail: any) => boolean = () => true, timeoutMs = 10_000): Promise<any> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const reply = await send(`/api/runs/${encodeURIComponent(id)}`);
-    if (reply.status === 200 && ok(reply.json)) return reply.json;
-    if (Date.now() > deadline) throw new Error(`détail de ${id} : condition non atteinte (${reply.body.slice(0, 300)})`);
-    await sleep(60);
+async function waitDetail(id: string, ok: (detail: any) => boolean = () => true): Promise<any> {
+  let last = '';
+  try {
+    return await waitUntil(async () => {
+      const reply = await send(`/api/runs/${encodeURIComponent(id)}`);
+      last = reply.body;
+      return reply.status === 200 && ok(reply.json) ? reply.json : undefined;
+    }, { what: `détail de ${id}` });
+  } catch (error) {
+    throw new Error(`${(error as Error).message} (${last.slice(0, 300)})`);
   }
 }
 

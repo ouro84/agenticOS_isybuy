@@ -180,7 +180,8 @@ describe('invariant : aucun toast réel dans les tests', () => {
     assert.equal(readMeta(id).status, 'ECHEC');
     assert.ok(!existsSync(runPath(id, 'toast.log')));
     assert.ok(!/toast Windows lancé/.test(transcript(id)));
-    assert.match(transcript(id), /toast Windows ignoré : AGENTICOS_RUNS_DIR défini/);
+    // En CI, AGENTICOS_CLAUDE est aussi défini (garde du workflow) et peut être cité en premier : l'un ou l'autre.
+    assert.match(transcript(id), /toast Windows ignoré : AGENTICOS_(RUNS_DIR|CLAUDE) défini/);
   });
 });
 
@@ -219,8 +220,9 @@ describe('scripts/Show-Toast.ps1 en -DryRun', { skip: process.platform !== 'win3
       env: { ...process.env, ...good, AGENTICOS_TOAST_STATUS: 'A_REPONDRE' }, encoding: 'latin1',
     });
     assert.equal(result.status, 0, result.stderr);
-    // Sortie en page OEM : on vérifie qu'un caractère non ASCII sépare « r » de « pondre », pas un « e » nu.
-    assert.match(result.stdout, /<text>[^<]*r[^\x00-\x7f]pondre/);
+    // Sortie lue en latin1 : page OEM sur un poste français (un octet), UTF-8 sur le runner GitHub (deux octets, « Ã© »).
+    // On vérifie qu'un caractère non ASCII sépare « r » de « pondre », pas un « e » nu.
+    assert.match(result.stdout, /<text>[^<]*r[^\x00-\x7f]{1,2}pondre/);
     assert.ok(!result.stdout.includes('repondre'));
     assert.ok([...readFileSync(script)].every((byte) => byte < 0x80), 'Show-Toast.ps1 reste en ASCII');
   });

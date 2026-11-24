@@ -73,7 +73,18 @@ export interface LauncherOptions {
   nodePath?: string;
   cliPath?: string;
   timeoutMs?: number;
+  /**
+   * Arme le délai du CLI et rend sa fonction de désarmement ; `setTimeout` par défaut. Injectable pour que les tests
+   * déclenchent le délai sur un fait observé (id déjà écrit) plutôt qu'au bout d'une durée (issue #32).
+   */
+  setTimer?: (onTimeout: () => void, ms: number) => () => void;
 }
+
+/** Délai réel : `setTimeout`, désarmé par `clearTimeout`. */
+const realTimer = (onTimeout: () => void, ms: number) => {
+  const handle = setTimeout(onTimeout, ms);
+  return () => clearTimeout(handle);
+};
 
 /** Ce que le process du CLI a laissé ; entrée de `translateCliExit`. */
 export interface CliExit {
@@ -237,7 +248,7 @@ export function launchByCli(request: LaunchRequest, options: LauncherOptions = {
     const finish = (exit: Omit<CliExit, 'stdout' | 'stderr' | 'timedOut'>) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      disarmTimer();
       clearTimeout(grace);
       const full: CliExit = { ...exit, stdout: stdout(), stderr: stderr(), timedOut };
       const result = translateCliExit(full, command);
@@ -248,7 +259,7 @@ export function launchByCli(request: LaunchRequest, options: LauncherOptions = {
       }
       resolve(result);
     };
-    const timer = setTimeout(() => {
+    const disarmTimer = (options.setTimer ?? realTimer)(() => {
       timedOut = true;
       child.kill();
       grace = setTimeout(() => finish({ code: null, signal: null, spawnError: null }), KILL_GRACE_MS);

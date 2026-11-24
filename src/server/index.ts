@@ -14,14 +14,14 @@ import {
 } from '../runs/store.ts';
 import type { RunMarks, RunMeta } from '../runs/store.ts';
 
-const TICK_MS = 2_000;
-const RESCAN_MS = 60_000;
-const DEBOUNCE_MS = 150;
-const REARM_MS = 1_000;
+export const TICK_MS = 2_000;
+export const RESCAN_MS = 60_000;
+export const DEBOUNCE_MS = 150;
+export const REARM_MS = 1_000;
 const MAX_ERRORS = 50;
 /** Throttle du signal transcript (02-03) : premier changement sous 100 ms, puis au plus un signal par 250 ms. */
-const TRANSCRIPT_FIRST_MS = 50;
-const TRANSCRIPT_SPACING_MS = 250;
+export const TRANSCRIPT_FIRST_MS = 50;
+export const TRANSCRIPT_SPACING_MS = 250;
 const TRANSCRIPT_FILE = 'transcript.jsonl';
 
 /**
@@ -82,8 +82,37 @@ export interface IndexError {
   at: string;
 }
 
+/**
+ * Horloge de l'index (issue #32) : heure et minuteurs. Par défaut l'horloge réelle, minuteurs en `unref` ; les tests
+ * passent une fausse horloge qu'ils avancent, pour ne jamais attendre le tick, le debounce ou le throttle réels.
+ */
+export interface IndexClock {
+  now(): number;
+  setTimeout(callback: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+  setInterval(callback: () => void, ms: number): unknown;
+  clearInterval(handle: unknown): void;
+}
+
+export const realIndexClock: IndexClock = {
+  now: () => Date.now(),
+  setTimeout: (callback, ms) => {
+    const handle = setTimeout(callback, ms);
+    handle.unref();
+    return handle;
+  },
+  clearTimeout: (handle) => clearTimeout(handle as NodeJS.Timeout),
+  setInterval: (callback, ms) => {
+    const handle = setInterval(callback, ms);
+    handle.unref();
+    return handle;
+  },
+  clearInterval: (handle) => clearInterval(handle as NodeJS.Timeout),
+};
+
 export interface RunIndexOptions {
-  now?: () => number;
+  /** Horloge injectée (tests) ; l'horloge réelle par défaut. Règle aussi `epoch` et l'heure passée à markOrphan. */
+  clock?: IndexClock;
   /** Heure de boot injectée (tests) ; par défaut, celle de markOrphan. */
   boot?: number;
   /** false : pas de watcher, le balayage de 2 s suffit (repli testé). */
@@ -100,7 +129,7 @@ type IndexEvents = {
 };
 
 interface TranscriptThrottle {
-  timer: NodeJS.Timeout | null;
+  timer: unknown;
   last: number;
 }
 
@@ -127,28 +156,30 @@ export function parseReport(text: string): ParsedReport {
 }
 
 export class RunIndex extends EventEmitter<IndexEvents> {
-  readonly epoch = Date.now();
-  readonly startedAt = new Date(this.epoch).toISOString();
+  readonly epoch: number;
+  readonly startedAt: string;
 
-  private readonly now: () => number;
+  private readonly clock: IndexClock;
   private readonly boot: number | undefined;
   private readonly watchEnabled: boolean;
   private readonly runs = new Map<string, IndexedRun>();
   private readonly errorMap = new Map<string, { message: string; at: string }>();
-  private readonly debounces = new Map<string, NodeJS.Timeout>();
+  private readonly debounces = new Map<string, unknown>();
   private readonly throttles = new Map<string, TranscriptThrottle>();
   /** Liens de chaîne (ADR-0012) : parent → suites, original → relances. Les champs de lien ne changent jamais. */
   private readonly childIds = new Map<string, Set<string>>();
   private readonly replayIds = new Map<string, Set<string>>();
   private watcher: FSWatcher | null = null;
-  private rearmTimer: NodeJS.Timeout | null = null;
-  private tickTimer: NodeJS.Timeout | null = null;
-  private rescanTimer: NodeJS.Timeout | null = null;
+  private rearmTimer: unknown = null;
+  private tickTimer: unknown = null;
+  private rescanTimer: unknown = null;
   private stopped = false;
 
   constructor(options: RunIndexOptions = {}) {
     super();
-    this.now = options.now ?? Date.now;
+    this.clock = options.clock ?? realIndexClock;
+    this.epoch = this.clock.now();
+    this.startedAt = new Date(this.epoch).toISOString();
     this.boot = options.boot;
     this.watchEnabled = options.watch ?? true;
   }
@@ -158,22 +189,20 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     this.safe('runs', () => mkdirSync(runsDir(), { recursive: true }));
     this.rescan();
     if (this.watchEnabled) this.arm();
-    this.tickTimer = setInterval(() => this.safe('tick', () => this.tick()), TICK_MS);
-    this.tickTimer.unref();
-    this.rescanTimer = setInterval(() => this.safe('rescan', () => this.rescan()), RESCAN_MS);
-    this.rescanTimer.unref();
+    this.tickTimer = this.clock.setInterval(() => this.safe('tick', () => this.tick()), TICK_MS);
+    this.rescanTimer = this.clock.setInterval(() => this.safe('rescan', () => this.rescan()), RESCAN_MS);
   }
 
   stop(): void {
     this.stopped = true;
-    for (const timer of [this.tickTimer, this.rescanTimer]) if (timer) clearInterval(timer);
+    for (const timer of [this.tickTimer, this.rescanTimer]) if (timer !== null) this.clock.clearInterval(timer);
     this.tickTimer = null;
     this.rescanTimer = null;
-    if (this.rearmTimer) clearTimeout(this.rearmTimer);
+    if (this.rearmTimer !== null) this.clock.clearTimeout(this.rearmTimer);
     this.rearmTimer = null;
-    for (const timer of this.debounces.values()) clearTimeout(timer);
+    for (const timer of this.debounces.values()) this.clock.clearTimeout(timer);
     this.debounces.clear();
-    for (const throttle of this.throttles.values()) if (throttle.timer) clearTimeout(throttle.timer);
+    for (const throttle of this.throttles.values()) if (throttle.timer !== null) this.clock.clearTimeout(throttle.timer);
     this.throttles.clear();
     const watcher = this.watcher;
     this.watcher = null;
@@ -391,7 +420,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     }
     // Filet : la vivacité des workers et l'heure changent les positions sans que meta.json bouge.
     this.safe('tick', () => this.recomputePositions());
-    const now = Date.now();
+    const now = this.clock.now();
     for (const [id, throttle] of this.throttles) {
       // Throttle au repos depuis plus d'une seconde, ou run disparu : plus rien à espacer.
       if (throttle.timer === null && (now - throttle.last > 1_000 || !this.runs.has(id))) this.throttles.delete(id);
@@ -417,12 +446,12 @@ export class RunIndex extends EventEmitter<IndexEvents> {
       throttle = { timer: null, last: -Infinity };
       this.throttles.set(id, throttle);
     }
-    if (throttle.timer) return;
+    if (throttle.timer !== null) return;
     const state = throttle;
-    const delay = Math.max(TRANSCRIPT_FIRST_MS, state.last + TRANSCRIPT_SPACING_MS - Date.now());
-    state.timer = setTimeout(() => {
+    const delay = Math.max(TRANSCRIPT_FIRST_MS, state.last + TRANSCRIPT_SPACING_MS - this.clock.now());
+    state.timer = this.clock.setTimeout(() => {
       state.timer = null;
-      state.last = Date.now();
+      state.last = this.clock.now();
       this.safe(`${id}/transcript`, () => {
         const entry = this.runs.get(id);
         if (!entry || isFinal(entry.meta.status)) return;
@@ -431,7 +460,6 @@ export class RunIndex extends EventEmitter<IndexEvents> {
         this.clearError(`${id}/transcript`);
       });
     }, delay);
-    state.timer.unref();
   }
 
   /**
@@ -551,7 +579,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     if (relinkedParent) this.emit('updated', relinkedParent);
 
     if (orphanCheck && !isFinal(entry.meta.status)) {
-      const result = markOrphan(folder, this.now(), this.boot);
+      const result = markOrphan(folder, this.clock.now(), this.boot);
       // Aboutie : une erreur laissée par une tentative précédente n'a plus lieu d'être.
       this.clearError(folder);
       if (isFinal(result.status)) this.refresh(folder, false);
@@ -628,7 +656,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     if (this.stopped) return;
     const live = [...this.runs.values()].filter((entry) => !isFinal(entry.meta.status));
     const metas = live.map((entry) => entry.meta);
-    const ctx = { now: this.now(), isAlive, host: hostname() };
+    const ctx = { now: this.clock.now(), isAlive, host: hostname() };
     for (const entry of this.runs.values()) {
       const position = !isFinal(entry.meta.status) && looksQueued(entry.meta) ? queuePosition(entry.meta, metas, ctx) : null;
       if ((entry.queuePosition ?? null) === position) continue;
@@ -669,12 +697,11 @@ export class RunIndex extends EventEmitter<IndexEvents> {
   }
 
   private scheduleRearm(): void {
-    if (this.stopped || this.rearmTimer) return;
-    this.rearmTimer = setTimeout(() => {
+    if (this.stopped || this.rearmTimer !== null) return;
+    this.rearmTimer = this.clock.setTimeout(() => {
       this.rearmTimer = null;
       this.safe('watch', () => this.arm());
     }, REARM_MS);
-    this.rearmTimer.unref();
   }
 
   private onWatch(filename: string | Buffer | null): void {
@@ -703,12 +730,11 @@ export class RunIndex extends EventEmitter<IndexEvents> {
   /** `key` distingue les actions en attente ; `errorId` est l'id sous lequel une exception est signalée. */
   private debounce(key: string, errorId: string, action: () => void): void {
     const pending = this.debounces.get(key);
-    if (pending) clearTimeout(pending);
-    const timer = setTimeout(() => {
+    if (pending !== undefined) this.clock.clearTimeout(pending);
+    const timer = this.clock.setTimeout(() => {
       this.debounces.delete(key);
       this.safe(errorId, action);
     }, DEBOUNCE_MS);
-    timer.unref();
     this.debounces.set(key, timer);
   }
 
@@ -725,7 +751,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
 
   private setError(id: string, message: string): void {
     this.errorMap.delete(id);
-    this.errorMap.set(id, { message, at: new Date().toISOString() });
+    this.errorMap.set(id, { message, at: new Date(this.clock.now()).toISOString() });
     if (this.errorMap.size > MAX_ERRORS * 4) {
       // Borne mémoire : les plus anciennes partent d'abord (ordre d'insertion).
       const [oldest] = this.errorMap.keys();

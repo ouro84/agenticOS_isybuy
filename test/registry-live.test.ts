@@ -267,6 +267,11 @@ describe('LiveRegistry', () => {
       'consignes/a.md': 'x',
       'consignes/sous/.garde': '',
     });
+    // L'horloge du test est figée : la règle des 2 s ne joue pas, seul le mtime du dossier signale la création. Sous
+    // Windows, ce mtime a la résolution de l'horloge système : créé dans le même tic que l'écriture, il resterait égal
+    // (#32). On le recule d'une minute pour que l'écriture le change à coup sûr.
+    const past = new Date(Date.now() - 60_000);
+    utimesSync(path.join(dir, 'consignes', 'sous'), past, past);
     const { registry } = live(dir);
     const first = registry.current();
     assert.deepEqual(first.undeclared, []);

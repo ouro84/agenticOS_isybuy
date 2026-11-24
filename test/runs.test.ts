@@ -12,7 +12,7 @@ import {
   WRITE_ATTEMPTS, WRITE_RETRY_MS, writeJsonAtomic, writeMarks, writeTextAtomic,
 } from '../src/runs/store.ts';
 import { runWorker } from '../src/runs/worker.ts';
-import { waitFor } from './fixtures/runs/setup.ts';
+import { waitUntil } from './helpers/wait.ts';
 
 const action: ScriptAction = {
   id: 'essai', label: 'Essai', runner: 'script', provider: 'Test', cwd: tmpdir(),
@@ -120,9 +120,12 @@ describe('paramètres', () => {
   it("{{now}} par défaut : l'instant courant, sans paramètre fourni", () => {
     const before = Date.now();
     const snapshot = snapshotAction({ ...action, args: ['{{now}}'] }, { dossier: 'd' });
+    const after = Date.now();
     const arg = snapshot.runner === 'script' ? snapshot.args[0] : '';
     assert.match(arg, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d \([a-zé]+\)$/);
-    assert.ok(Math.abs(new Date(arg.slice(0, 25)).getTime() - before) < 5000);
+    // Encadré par l'avant et l'après de l'appel (à la seconde, la précision du format), sans tolérance de durée (issue #32).
+    const at = new Date(arg.slice(0, 25)).getTime();
+    assert.ok(at >= Math.floor(before / 1000) * 1000 && at <= after, arg);
   });
 });
 
@@ -423,7 +426,6 @@ describe('ADR-0011 : host, file, règles du délai, premier final gagne', () => 
     await withEnv({ AGENTICOS_MAX_RUNS: '1', AGENTICOS_QUEUE_POLL_MS: '50', AGENTICOS_QUEUE_MAX_WAIT_MS: '300' }, async () => {
       const busy = blocker();
       const meta = createRun(action, {}, invocation);
-      const start = Date.now();
       await runWorker(meta.id);
       const final = readMeta(meta.id);
       assert.equal(final.status, 'TIMEOUT');
@@ -433,7 +435,8 @@ describe('ADR-0011 : host, file, règles du délai, premier final gagne', () => 
       assert.equal(final.childPid, null);
       assert.equal(final.durationMs, null);
       assert.equal(final.pid, process.pid);
-      assert.ok(Date.now() - start < 5_000);
+      // Borne basse seulement (issue #32) : l'expiration ne part pas avant l'attente maximale, comptée depuis createdAt.
+      assert.ok(Date.parse(final.endedAt!) - Date.parse(final.createdAt) >= 300, `${final.createdAt} → ${final.endedAt}`);
       finishRun(busy, { status: 'OK', cause: null }, 'Fin du bloqueur.');
     });
   });
@@ -443,7 +446,7 @@ describe('ADR-0011 : host, file, règles du délai, premier final gagne', () => 
       const busy = blocker();
       const meta = createRun(action, {}, invocation);
       const worker = runWorker(meta.id);
-      await waitFor(() => readMeta(meta.id).queuedAt != null, 5_000, 'queuedAt');
+      await waitUntil(() => readMeta(meta.id).queuedAt != null, { what: 'queuedAt' });
       finishRun(meta.id, { status: 'ECHEC', cause: 'clos par un tiers' }, 'Clos.');
       const metaBefore = rawMeta(meta.id);
       const reportBefore = readFileSync(runPath(meta.id, 'report.md'), 'utf8');
@@ -460,7 +463,7 @@ describe('ADR-0011 : host, file, règles du délai, premier final gagne', () => 
     await withEnv({ AGENTICOS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'attend-go', FAKE_CLAUDE_GO: go }, async () => {
       const meta = createRun(claudeAction(go, 'clos'), {}, invocation);
       const worker = runWorker(meta.id);
-      await waitFor(() => existsSync(path.join(go, 'pid-clos')) && readMeta(meta.id).childPid !== null, 10_000, 'runner lancé');
+      await waitUntil(() => existsSync(path.join(go, 'pid-clos')) && readMeta(meta.id).childPid !== null, { what: 'runner lancé' });
       finishRun(meta.id, { status: 'ECHEC', cause: 'clos par un tiers' }, 'Clos.');
       const metaBefore = rawMeta(meta.id);
       const reportBefore = readFileSync(runPath(meta.id, 'report.md'), 'utf8');
@@ -470,7 +473,7 @@ describe('ADR-0011 : host, file, règles du délai, premier final gagne', () => 
       assert.equal(readFileSync(runPath(meta.id, 'report.md'), 'utf8'), reportBefore);
       assert.match(readFileSync(runPath(meta.id, 'transcript.jsonl'), 'utf8'), /run déjà clos \(ECHEC — clos par un tiers\) : issue du worker non écrite/);
       const childPid = Number(readFileSync(path.join(go, 'pid-clos'), 'utf8'));
-      await waitFor(() => !isAlive(childPid), 5_000, 'faux claude terminé');
+      await waitUntil(() => !isAlive(childPid), { what: 'faux claude terminé' });
     });
   });
 });

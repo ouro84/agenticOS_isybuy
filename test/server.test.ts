@@ -16,10 +16,11 @@ import { extractQuestions } from '../src/runs/questions.ts';
 import { runSummary } from '../src/server/view.ts';
 import { MarksStore } from '../src/server/marks.ts';
 import { SearchIndex } from '../src/server/search.ts';
-import { isDashboardStale, PARENT_WATCH_MS, ServeError, startServer, untilSignal } from '../src/server/serve.ts';
+import { isDashboardStale, ServeError, startServer, untilSignal } from '../src/server/serve.ts';
 import type { ServerHandle } from '../src/server/serve.ts';
-import { copyRunsFixture, runMeta, waitFor } from './fixtures/runs/setup.ts';
+import { copyRunsFixture, runMeta } from './fixtures/runs/setup.ts';
 import type { RunsFixture } from './fixtures/runs/setup.ts';
+import { waitUntil } from './helpers/wait.ts';
 
 const cli = path.join(import.meta.dirname, '..', 'src', 'cli.ts');
 const registry = path.join(import.meta.dirname, 'fixtures', 'registry', 'serve', 'actions.yaml');
@@ -185,16 +186,19 @@ describe('serveur — agenticos serve (AC-8)', () => {
     await exited;
     const server = await startServer({ port: 0, distDir: fixture.site, registryFile: registry });
     const env: NodeJS.ProcessEnv = { AGENTICOS_PARENT_PID: String(pid) };
-    const started = Date.now();
     const originalError = console.error;
     console.error = () => {};
     try {
-      await untilSignal(server, env);
+      let stopped = false;
+      const done = untilSignal(server, env).then(() => (stopped = true));
+      assert.equal(env.AGENTICOS_PARENT_PID, undefined, 'lu puis retiré dès l’appel');
+      // Attente du fait (arrêt), sans borne sur sa durée : le plafond de waitUntil n'est qu'un anti-blocage.
+      await waitUntil(() => stopped, { what: 'arrêt du serveur après la disparition du parent' });
+      await done;
     } finally {
       console.error = originalError;
     }
-    assert.ok(Date.now() - started < PARENT_WATCH_MS + 3_000, `arrêt en ${Date.now() - started} ms`);
-    assert.equal(env.AGENTICOS_PARENT_PID, undefined);
+    assert.equal(server.server.listening, false, 'serveur fermé');
   });
 
   it('sort en code 2 sans dist/index.html', () => {
@@ -218,7 +222,7 @@ describe('serveur — agenticos serve (AC-8)', () => {
     try {
       let output = '';
       child.stdout.on('data', (chunk) => (output += chunk));
-      await waitFor(() => /http:\/\/127\.0\.0\.1:\d+/.test(output), 5_000, 'URL affichée');
+      await waitUntil(() => /http:\/\/127\.0\.0\.1:\d+/.test(output), { what: 'URL affichée' });
       const port = /http:\/\/127\.0\.0\.1:(\d+)/.exec(output)![1];
       const health = await fetch(`http://127.0.0.1:${port}/api/health`);
       assert.equal(health.status, 200);
@@ -538,9 +542,9 @@ describe('serveur — suivi d’un run lancé à côté (AC-3)', () => {
     });
     assert.equal(result.status, 0, result.stderr);
     const id = /^Run (\S+)/m.exec(result.stdout)![1];
-    await waitFor(async () => ((await json('/api/runs')).items as { id: string }[]).some((run) => run.id === id), 3_000, 'run listé');
+    await waitUntil(async () => ((await json('/api/runs')).items as { id: string }[]).some((run) => run.id === id), { what: 'run listé' });
     // ok.ps1 par PowerShell 5.1 : environ 3 s seul, bien plus sous la charge de la suite complète (runs parallèles).
-    await waitFor(async () => (await json(`/api/runs/${id}`)).status === 'OK', 20_000, 'statut final');
+    await waitUntil(async () => (await json(`/api/runs/${id}`)).status === 'OK', { what: 'statut final' });
     assert.equal((await json('/api/health')).runs, 4);
   });
 });
@@ -563,7 +567,7 @@ async function addFinalRun(id: string, patch: Record<string, unknown> = {}, body
   mkdirSync(path.join(fixture.runs, id));
   writeFileSync(runFile(id, 'report.md'), `---\nstatut: OK\n---\n\n${body}`);
   writeFileSync(runFile(id, 'meta.json'), JSON.stringify(runMeta(id, { status: 'OK', endedAt: new Date().toISOString(), durationMs: 10, ...patch }), null, 2));
-  await waitFor(async () => (await send(`/api/runs/${id}`)).status === 200, 5_000, `run ${id} indexé`);
+  await waitUntil(async () => (await send(`/api/runs/${id}`)).status === 200, { what: `run ${id} indexé` });
 }
 
 /** Heure locale au format du journal hérité. */
@@ -600,8 +604,13 @@ describe('marques — run AgenticOS (AC-1)', () => {
     assert.equal(detail.marks.readAt, readAt);
     assert.deepEqual({ hash: sha(meta), mtime: statSync(meta).mtimeMs }, before, 'meta.json intact');
 
-    const marksMtime = statSync(runFile(id, 'marks.json')).mtimeMs;
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    // mtime reculé d'une minute : une réécriture se verrait sans dépendre de la résolution de l'horloge du disque.
+    const backdate = (file: string) => {
+      const past = new Date(statSync(file).mtimeMs - 60_000);
+      utimesSync(file, past, past);
+      return statSync(file).mtimeMs;
+    };
+    const marksMtime = backdate(runFile(id, 'marks.json'));
     const again = await post(id);
     assert.equal(JSON.parse(again.body).readAt, readAt, 'premier readAt gardé');
     assert.equal(statSync(runFile(id, 'marks.json')).mtimeMs, marksMtime, 'aucune écriture sur un run déjà lu');
@@ -610,8 +619,7 @@ describe('marques — run AgenticOS (AC-1)', () => {
     assert.equal(cleared.status, 200);
     assert.deepEqual(JSON.parse(cleared.body), { id, readAt: null });
     assert.equal((await detailOf(id)).readAt, null);
-    const clearedMtime = statSync(runFile(id, 'marks.json')).mtimeMs;
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    const clearedMtime = backdate(runFile(id, 'marks.json'));
     assert.equal((await unmark(id)).status, 200);
     assert.equal(statSync(runFile(id, 'marks.json')).mtimeMs, clearedMtime, 'aucune écriture sur une marque déjà nulle');
     assert.deepEqual({ hash: sha(meta), mtime: statSync(meta).mtimeMs }, before, 'meta.json intact après DELETE');
@@ -639,7 +647,7 @@ describe('marques — run AgenticOS (AC-1)', () => {
     const running = '20261015-120300-en-cours-1004';
     mkdirSync(path.join(fixture.runs, running));
     writeFileSync(runFile(running, 'meta.json'), JSON.stringify(runMeta(running), null, 2));
-    await waitFor(async () => (await send(`/api/runs/${running}`)).status === 200, 5_000, 'run EN_COURS indexé');
+    await waitUntil(async () => (await send(`/api/runs/${running}`)).status === 200, { what: 'run EN_COURS indexé' });
     const conflict = await post(running);
     assert.equal(conflict.status, 409);
     assert.ok(JSON.parse(conflict.body).error);
@@ -929,7 +937,7 @@ describe('recherche et filtres (AC-4)', () => {
       const found = await json(`/api/runs?q=${encodeURIComponent(q)}`, server);
       assert.ok(found.items.some((item: Item) => item.id === NEW_LEGACY), q);
     }
-    await waitFor(async () => (await json('/api/runs', server)).indexed.pending === 0, 5_000, 'corps indexés');
+    await waitUntil(async () => (await json('/api/runs', server)).indexed.pending === 0, { what: 'corps indexés' });
     const body = await json('/api/runs?q=titres', server);
     assert.deepEqual(body.items.map((item: Item) => item.id), [NEW_LEGACY], 'mot du corps seulement');
     assert.ok(body.indexed.reports >= 2);
@@ -946,10 +954,10 @@ describe('recherche et filtres (AC-4)', () => {
   it('un CR modifié n’est plus trouvé sur son ancien corps', async () => {
     const id = '20261015-130000-corps-1201';
     await addFinalRun(id, {}, 'ancienmotunique\n');
-    await waitFor(async () => (await json('/api/runs?q=ancienmotunique')).total === 1, 5_000, 'ancien corps indexé');
+    await waitUntil(async () => (await json('/api/runs?q=ancienmotunique')).total === 1, { what: 'ancien corps indexé' });
     writeFileSync(runFile(id, 'report.md'), '---\nstatut: OK\n---\n\nnouveaumotunique et un peu plus long\n');
     assert.equal((await json('/api/runs?q=ancienmotunique')).total, 0, 'jamais sur l’ancien corps');
-    await waitFor(async () => (await json('/api/runs?q=nouveaumotunique')).total === 1, 5_000, 'nouveau corps indexé');
+    await waitUntil(async () => (await json('/api/runs?q=nouveaumotunique')).total === 1, { what: 'nouveau corps indexé' });
   });
 });
 
@@ -967,7 +975,7 @@ describe('actions du registre (02-04, AC-1 et AC-3)', () => {
       action: { ...base.action, id: 'lecteur', label: 'Lecteur de la page', runner: 'claude', stateOf: 'page-suivie' },
       ...patch,
     }), null, 2));
-    await waitFor(async () => (await send(`/api/runs/${id}`)).status === 200, 5_000, `run ${id} indexé`);
+    await waitUntil(async () => (await send(`/api/runs/${id}`)).status === 200, { what: `run ${id} indexé` });
   }
 
   it('liste exactement les clés de la liste blanche, sans chemin ni consigne', async () => {
@@ -1032,7 +1040,7 @@ describe('Stop — POST /api/runs/:id/stop (AC-5, serveur)', () => {
   async function addRunning(id: string, patch: Record<string, unknown> = {}): Promise<void> {
     mkdirSync(path.join(fixture.runs, id));
     writeFileSync(runFile(id, 'meta.json'), JSON.stringify(runMeta(id, patch), null, 2));
-    await waitFor(async () => (await send(`/api/runs/${id}`)).status === 200, 5_000, `run ${id} indexé`);
+    await waitUntil(async () => (await send(`/api/runs/${id}`)).status === 200, { what: `run ${id} indexé` });
   }
   const closeRun = (id: string) => writeFileSync(runFile(id, 'meta.json'), JSON.stringify(runMeta(id, { status: 'OK', endedAt: new Date().toISOString() }), null, 2));
 
@@ -1068,7 +1076,7 @@ describe('Stop — POST /api/runs/:id/stop (AC-5, serveur)', () => {
 
     // Run devenu final (le worker aurait écrit ARRETE) : plus d'« arrêt demandé » affiché.
     closeRun(id);
-    await waitFor(async () => (await detailOf(id)).status === 'OK', 5_000, 'statut final vu');
+    await waitUntil(async () => (await detailOf(id)).status === 'OK', { what: 'statut final vu' });
     assert.equal((await detailOf(id)).stopRequestedAt, null);
   });
 

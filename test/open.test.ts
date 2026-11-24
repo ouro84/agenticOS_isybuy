@@ -7,12 +7,12 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import type { Question } from '../src/runs/questions.ts';
 import { resolveOpenable } from '../src/server/open.ts';
 import { startServer } from '../src/server/serve.ts';
 import type { ServerHandle } from '../src/server/serve.ts';
 import { runMeta } from './fixtures/runs/setup.ts';
+import { waitUntil } from './helpers/wait.ts';
 
 let root: string;
 let cwd: string;
@@ -173,13 +173,8 @@ describe('POST /api/runs/:id/questions/:qid/open', () => {
       runner: 'claude', status: 'A_REPONDRE', cause: 'questions', createdAt: stamp, startedAt: stamp, endedAt: stamp, durationMs: 1_000,
       pid: null, sessionId: '0f8e2c1a-3333-4222-8333-44445555cccc', action: snapshot(cwdOf), questions, questionsError: null, ...patch,
     })));
-    const deadline = Date.now() + 10_000;
-    for (;;) {
-      const reply = await send(`/api/runs/${id}`, 'GET', {});
-      if (reply.status === 200) return id;
-      if (Date.now() > deadline) throw new Error('run non indexé');
-      await sleep(60);
-    }
+    await waitUntil(async () => (await send(`/api/runs/${id}`, 'GET', {})).status === 200, { what: `run ${id} indexé` });
+    return id;
   }
 
   before(async () => {

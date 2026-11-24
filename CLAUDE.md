@@ -57,6 +57,7 @@ Ces règles viennent des ADR ; elles tiennent tant que l'ADR source n'est pas re
 - Docs, commentaires de haut niveau et messages de commit en français ; identifiants de code en anglais.
 - Stack : Node 24 + TypeScript (types retirés nativement côté serveur), Hono, React + Vite + Motion + cmdk + Radix (ADR-0007). La direction visuelle passe par le skill impeccable.
 - Le style compte autant que la fonction : une interface terne est un défaut produit, pas un détail (voir PRD, section « Expérience »).
+- CI locale avant tout push (règle d'Arnaud du 24 novembre 2026, #32) : `npm run ci` (typecheck, suite complète lancée seule et veille bloquée, build) doit être vert avant chaque `git push`. Les minutes GitHub Actions Windows du repo privé sont comptées double ; une passe rouge évitable les gaspille.
 
 ## graphify
 

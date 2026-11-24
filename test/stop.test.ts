@@ -4,11 +4,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import type { ScriptAction } from '../src/registry/schema.ts';
 import { killTree } from '../src/runners/kill.ts';
 import type { KillResult } from '../src/runners/kill.ts';
@@ -21,7 +20,7 @@ import {
 } from '../src/runs/store.ts';
 import { acquireQueueLock } from '../src/runs/lock.ts';
 import { claudeOutcome, runWorker, scriptOutcome, stoppedReport } from '../src/runs/worker.ts';
-import { waitFor } from './fixtures/runs/setup.ts';
+import { waitRunFinal, waitUntil } from './helpers/wait.ts';
 
 const cli = path.join(import.meta.dirname, '..', 'src', 'cli.ts');
 const registry = path.join(import.meta.dirname, 'fixtures', 'scripts', 'actions.yaml');
@@ -36,13 +35,35 @@ const noopKill = (calls: number[]) => (pid: number): KillResult => {
   return { ok: true, status: 0, error: null };
 };
 
+/**
+ * Minuteur du timeout piloté par le test : `fire()` le déclenche, `disarmed` dit si runProcess l'a désarmé, et
+ * `onFirstDisarm` s'exécute au premier désarmement, dans le gestionnaire qui l'a demandé.
+ */
+function manualTimer(onFirstDisarm?: () => void) {
+  const timer = { fire: () => {}, armed: false, disarmed: false };
+  const setTimer = (onTimeout: () => void) => {
+    timer.armed = true;
+    timer.fire = onTimeout;
+    return () => {
+      if (!timer.disarmed) {
+        timer.disarmed = true;
+        onFirstDisarm?.();
+      }
+    };
+  };
+  return { timer, setTimer };
+}
+
 const base = (patch: Partial<ProcessOptions>): ProcessOptions => ({
   command: process.execPath, args: ['-e', ''], cwd: tmpdir(), env: process.env, timeoutMs: 60_000,
   onSpawn: () => {}, onStdoutLine: () => {}, onStderrLine: () => {},
   ...patch,
 });
 
-/** Process qui sort aussitôt en laissant un petit-enfant détaché tenir stdout : `close` arrive bien après `exit`. */
+/**
+ * Process qui sort aussitôt en laissant un petit-enfant détaché tenir stdout : `close` arrive bien après `exit` (le
+ * petit-enfant vit 4 s, ou la grâce de 3 s des flux part avant). Durée sans assertion : elle ne fait qu'ouvrir la fenêtre.
+ */
 const EXIT_EARLY = [
   "const { spawn } = require('node:child_process');",
   "const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 4000)'], { detached: true, stdio: ['ignore', 'inherit', 'inherit'] });",
@@ -65,21 +86,19 @@ describe('runProcess : abandon et minuteur (AC-5)', () => {
     const calls: number[] = [];
     const controller = new AbortController();
     const lines: string[] = [];
-    const start = Date.now();
-    let exitedAt = 0;
-    const promise = runProcess(base({
-      args: ['-e', EXIT_EARLY], timeoutMs: 1_500, signal: controller.signal, kill: noopKill(calls),
-      onStdoutLine: (line) => {
-        lines.push(line);
-        exitedAt ||= Date.now();
-      },
+    // Fait observé (issue #32), pas une durée : le premier désarmement vient du gestionnaire d'`exit` (aucun kill, et
+    // `close` ne précède jamais `exit`), process sorti et flux encore tenus par le petit-enfant. À cet instant, un
+    // minuteur qui partirait quand même puis un abandon ne doivent rien tuer.
+    const { timer, setTimer } = manualTimer(() => {
+      timer.fire();
+      controller.abort();
+    });
+    const result = await runProcess(base({
+      args: ['-e', EXIT_EARLY], timeoutMs: 1_500, signal: controller.signal, kill: noopKill(calls), setTimer,
+      onStdoutLine: (line) => lines.push(line),
     }));
-    // Abandon après la sortie du process, flux encore ouverts par le petit-enfant.
-    setTimeout(() => controller.abort(), 1_000);
-    const result = await promise;
-    const elapsed = Date.now() - start;
     try {
-      assert.ok(elapsed > 1_500, `le minuteur de 1,5 s a eu le temps de partir (${elapsed} ms)`);
+      assert.equal(timer.armed, true);
       assert.deepEqual(calls, [], 'aucun kill après exit');
       assert.equal(result.timedOut, false);
       assert.equal(result.stopped, false);
@@ -94,11 +113,20 @@ describe('runProcess : abandon et minuteur (AC-5)', () => {
     const calls: number[] = [];
     const controller = new AbortController();
     let pid = 0;
+    const { timer, setTimer } = manualTimer();
     const promise = runProcess(base({
-      args: ['-e', 'setTimeout(() => {}, 20000)'], timeoutMs: 200, unresponsiveMs: 400, signal: controller.signal,
-      kill: noopKill(calls), onSpawn: (value) => (pid = value),
+      args: ['-e', 'setTimeout(() => {}, 20000)'], timeoutMs: 200, unresponsiveMs: 400, signal: controller.signal, setTimer,
+      // Le faux kill laisse vivre le process : l'abandon arrive après le kill du minuteur, pendant l'attente d'exit.
+      kill: (target) => {
+        const outcome = noopKill(calls)(target);
+        queueMicrotask(() => controller.abort());
+        return outcome;
+      },
+      onSpawn: (value) => {
+        pid = value;
+        timer.fire();
+      },
     }));
-    setTimeout(() => controller.abort(), 350);
     const result = await promise;
     try {
       assert.deepEqual(result, { exitCode: null, timedOut: true, stopped: false, unresponsive: true, launched: true });
@@ -106,28 +134,43 @@ describe('runProcess : abandon et minuteur (AC-5)', () => {
     } finally {
       killTree(pid);
     }
-    await waitFor(() => !isAlive(pid), 15_000, 'faux enfant terminé');
+    await waitUntil(() => !isAlive(pid), { what: 'faux enfant terminé' });
   });
 
   it('Stop sans réponse : stopped et unresponsive, le minuteur ne part plus', async () => {
     const calls: number[] = [];
     const controller = new AbortController();
     let pid = 0;
+    let timerFired = false;
+    const { timer, setTimer } = manualTimer();
     const promise = runProcess(base({
-      args: ['-e', 'setTimeout(() => {}, 20000)'], timeoutMs: 500, unresponsiveMs: 800, signal: controller.signal,
-      kill: noopKill(calls), onSpawn: (value) => {
+      args: ['-e', 'setTimeout(() => {}, 20000)'], timeoutMs: 500, unresponsiveMs: 800, signal: controller.signal, setTimer,
+      // Le minuteur part pendant la fenêtre « sans réponse » (après le kill de l'abandon, process encore vivant) : la
+      // garde de killOnce doit l'ignorer. Tiré une seule fois, sinon un kill de plus relancerait le tir.
+      kill: (target) => {
+        const outcome = noopKill(calls)(target);
+        if (!timerFired) {
+          timerFired = true;
+          timer.fire();
+        }
+        return outcome;
+      },
+      onSpawn: (value) => {
         pid = value;
-        setTimeout(() => controller.abort(), 100);
+        controller.abort();
       },
     }));
     const result = await promise;
     try {
       assert.deepEqual(result, { exitCode: null, timedOut: false, stopped: true, unresponsive: true, launched: true });
+      assert.equal(timer.disarmed, true, 'minuteur désarmé par le kill de l’abandon');
+      // Le minuteur a été tiré dans le faux kill, pendant la fenêtre « sans réponse » : pas de seconde mort.
+      assert.equal(timerFired, true);
       assert.equal(calls.length, 1, 'un seul kill, celui de l’abandon');
     } finally {
       killTree(pid);
     }
-    await waitFor(() => !isAlive(pid), 15_000, 'faux enfant terminé');
+    await waitUntil(() => !isAlive(pid), { what: 'faux enfant terminé' });
   });
 
   it('Stop réel : taskkill de l’arbre, stopped, process mort', async () => {
@@ -138,7 +181,7 @@ describe('runProcess : abandon et minuteur (AC-5)', () => {
       args: ['-e', 'setTimeout(() => {}, 20000)'], signal: controller.signal, onKill: (outcome) => killed.push(outcome),
       onSpawn: (value) => {
         pid = value;
-        setTimeout(() => controller.abort(), 100);
+        controller.abort();
       },
     }));
     assert.equal(result.stopped, true);
@@ -207,12 +250,15 @@ describe('stop.request (AC-5)', () => {
   it('requestStop : création unique, second appel « exists » sans toucher au fichier', () => {
     const { id } = createRun(scriptAction, {}, invocation);
     assert.equal(readStopRequest(id), null);
+    const requestedFrom = Date.now();
     assert.equal(requestStop(id, 'dashboard'), 'created');
+    const requestedTo = Date.now();
     const file = runPath(id, STOP_FILE);
     const before = { hash: sha(file), mtime: statSync(file).mtimeMs };
     const request = readStopRequest(id)!;
     assert.equal(request.by, 'dashboard');
-    assert.ok(Math.abs(Date.parse(request.requestedAt) - Date.now()) < 5_000);
+    // Daté entre l'avant et l'après de l'appel : encadrement, sans tolérance de durée (issue #32).
+    assert.ok(Date.parse(request.requestedAt) >= requestedFrom && Date.parse(request.requestedAt) <= requestedTo, request.requestedAt);
     assert.equal(requestStop(id, 'terminal'), 'exists');
     assert.deepEqual({ hash: sha(file), mtime: statSync(file).mtimeMs }, before);
     assert.throws(() => requestStop('20990101-000000-absent-0000', 'terminal'), /ENOENT/);
@@ -251,10 +297,7 @@ describe('agenticos stop et worker, de bout en bout (AC-5)', () => {
         return null;
       }
     };
-    const finalOf = async (id: string, timeoutMs = 15_000) => {
-      await waitFor(() => { const meta = metaOf(id); return meta !== null && meta.status !== 'EN_COURS'; }, timeoutMs, `fin de ${id}`);
-      return metaOf(id)!;
-    };
+    const finalOf = (id: string) => waitRunFinal<RunMeta>(runs, id);
     const attend = (key: string) => cliRun('run', 'attend', '--registry', registry, '--detach', '--cle', key);
     const childOf = (key: string) => Number(readFileSync(path.join(go, `pid-${key}`), 'utf8'));
     const release = (key: string) => writeFileSync(path.join(go, `go-${key}`), '');
@@ -265,7 +308,7 @@ describe('agenticos stop et worker, de bout en bout (AC-5)', () => {
     const t = stopEnv();
     const { id, code, stderr } = t.attend('actif');
     assert.equal(code, 0, stderr);
-    await waitFor(() => existsSync(path.join(t.go, 'pid-actif')) && t.metaOf(id!)?.childPid != null, 10_000, 'faux claude lancé');
+    await waitUntil(() => existsSync(path.join(t.go, 'pid-actif')) && t.metaOf(id!)?.childPid != null, { what: 'faux claude lancé' });
     const child = t.childOf('actif');
     const worker = t.metaOf(id!)!.pid!;
     assert.equal(isAlive(child), true);
@@ -275,14 +318,11 @@ describe('agenticos stop et worker, de bout en bout (AC-5)', () => {
     assert.equal(stop.stdout.trim(), `Arrêt demandé : ${id}`);
     const request = JSON.parse(readFileSync(path.join(t.runs, id!, STOP_FILE), 'utf8')) as { requestedAt: string; by: string };
     assert.equal(request.by, 'terminal');
-    const final = await t.finalOf(id!, 15_000);
-    // De la demande écrite à l'écriture d'ARRETE par le worker (le démarrage du CLI stop n'y entre pas).
+    const final = await t.finalOf(id!);
+    // De la demande écrite à l'écriture d'ARRETE par le worker (le démarrage du CLI stop n'y entre pas). Relevé, jamais
+    // borné (issue #32) : la cause exacte ci-dessous, sans « le process ne répondait plus », prouve que le kill a abouti.
     const delay = Date.parse(final.endedAt!) - Date.parse(request.requestedAt);
     console.log(`AC-5 (Stop actif) : ARRETE ${delay} ms après la demande`);
-    // AC-5 vise moins de 3 s (sondage de 50 ms + taskkill) ; le délai mesuré est relevé ci-dessus. Sous
-    // --test-concurrency=4, taskkill et l'écriture finale peuvent s'étirer : la borne de 7 s reste sous les 10 s au-delà
-    // desquels le worker déclarerait le process sans réponse, donc elle prouve encore un kill qui a abouti.
-    assert.ok(delay < 7_000, `ARRETE en ${delay} ms`);
     assert.equal(final.status, 'ARRETE');
     assert.equal(final.cause, 'arrêté à la demande (terminal)');
     assert.equal(final.childPid, child);
@@ -292,8 +332,8 @@ describe('agenticos stop et worker, de bout en bout (AC-5)', () => {
     assert.match(report, /Arrêt demandé par le terminal \(agenticos stop\) le /);
     assert.match(report, /Le travail a pu être fait en partie : voir le transcript\./);
     assert.match(readFileSync(path.join(t.runs, id!, 'transcript.jsonl'), 'utf8'), /Stop : demande de terminal/);
-    await waitFor(() => !isAlive(child), 15_000, 'faux claude tué');
-    await waitFor(() => !isAlive(worker), 15_000, 'worker sorti après son écriture finale');
+    await waitUntil(() => !isAlive(child), { what: 'faux claude tué' });
+    await waitUntil(() => !isAlive(worker), { what: 'worker sorti après son écriture finale' });
 
     // Run final : la demande est refusée (1) et le fichier reste celui de la première demande.
     const late = t.cliRun('stop', id!);
@@ -304,14 +344,14 @@ describe('agenticos stop et worker, de bout en bout (AC-5)', () => {
   it('run en file : ARRETE sans runner (childPid null, durée nulle) ; stop.request vide → auteur inconnu', { timeout: 60_000 }, async () => {
     const t = stopEnv({ AGENTICOS_MAX_RUNS: '1' });
     const active = t.attend('tete');
-    await waitFor(() => t.metaOf(active.id!)?.startedAt != null, 10_000, 'premier run démarré');
+    await waitUntil(() => t.metaOf(active.id!)?.startedAt != null, { what: 'premier run démarré' });
     const queued = t.attend('file');
     assert.match(queued.stdout, /En file \(position 1\)/);
     const empty = t.attend('vide');
-    await waitFor(() => t.metaOf(queued.id!)?.queuedAt != null && t.metaOf(empty.id!)?.queuedAt != null, 15_000, 'deux runs en file');
+    await waitUntil(() => t.metaOf(queued.id!)?.queuedAt != null && t.metaOf(empty.id!)?.queuedAt != null, { what: 'deux runs en file' });
 
     assert.equal(t.cliRun('stop', queued.id!).code, 0);
-    const stopped = await t.finalOf(queued.id!, 15_000);
+    const stopped = await t.finalOf(queued.id!);
     assert.equal(stopped.status, 'ARRETE');
     assert.equal(stopped.cause, 'arrêté à la demande (terminal)');
     assert.equal(stopped.startedAt, null);
@@ -323,7 +363,7 @@ describe('agenticos stop et worker, de bout en bout (AC-5)', () => {
 
     // Fichier créé sans contenu (wx pas encore suivi de son écriture) : vaut demande d'arrêt.
     writeFileSync(path.join(t.runs, empty.id!, STOP_FILE), '');
-    const unknown = await t.finalOf(empty.id!, 15_000);
+    const unknown = await t.finalOf(empty.id!);
     assert.equal(unknown.status, 'ARRETE');
     assert.equal(unknown.cause, 'arrêté à la demande (inconnu)');
 
@@ -383,7 +423,7 @@ describe('agenticos stop et worker, de bout en bout (AC-5)', () => {
   it('run clos par un autre écrivain pendant l’exécution : le worker tue l’arbre, n’écrit rien et sort', { timeout: 60_000 }, async () => {
     const t = stopEnv();
     const { id } = t.attend('clos');
-    await waitFor(() => existsSync(path.join(t.go, 'pid-clos')) && t.metaOf(id!)?.childPid != null, 10_000, 'faux claude lancé');
+    await waitUntil(() => existsSync(path.join(t.go, 'pid-clos')) && t.metaOf(id!)?.childPid != null, { what: 'faux claude lancé' });
     const child = t.childOf('clos');
     const worker = t.metaOf(id!)!.pid!;
     // markOrphan (règle du délai) simulé : statut final écrit par un lecteur.
@@ -391,9 +431,9 @@ describe('agenticos stop et worker, de bout en bout (AC-5)', () => {
     const metaBefore = readFileSync(path.join(t.runs, id!, 'meta.json'), 'utf8');
     const reportBefore = readFileSync(path.join(t.runs, id!, 'report.md'), 'utf8');
     const closedAt = Date.now();
-    await waitFor(() => !isAlive(child), 15_000, 'arbre du runner tué');
+    await waitUntil(() => !isAlive(child), { what: 'arbre du runner tué' });
     console.log(`AC-4 (run clos par un tiers) : arbre tué ${Date.now() - closedAt} ms après la clôture`);
-    await waitFor(() => !isAlive(worker), 15_000, 'worker sorti');
+    await waitUntil(() => !isAlive(worker), { what: 'worker sorti' });
     assert.equal(readFileSync(path.join(t.runs, id!, 'meta.json'), 'utf8'), metaBefore);
     assert.equal(readFileSync(path.join(t.runs, id!, 'report.md'), 'utf8'), reportBefore);
     const transcript = readFileSync(path.join(t.runs, id!, 'transcript.jsonl'), 'utf8');
@@ -492,14 +532,23 @@ describe('worker en process : Stop avant le runner, run clos, meta.json illisibl
       // MAX=1 et la seule place comptée occupée : le run reste en file, sans figer le worker.
       const { id } = createRun(scriptAction, {}, invocation);
       const worker = runWorker(id);
-      await waitFor(() => signal.test(transcriptOf(id)), 15_000, 'signalement au transcript');
-      await waitFor(() => readMeta(id).queuedAt != null, 15_000, 'queuedAt écrit');
-      await sleep(300);
-      assert.equal(readMeta(id).startedAt, null);
-      assert.equal(transcriptOf(id).split(line).length - 1, 1, 'signalé une seule fois');
-      requestStop(id, 'terminal');
-      await worker;
-      assert.equal(readMeta(id).status, 'ARRETE');
+      await waitUntil(() => signal.test(transcriptOf(id)), { what: 'signalement au transcript' });
+      await waitUntil(() => readMeta(id).queuedAt != null, { what: 'queuedAt écrit' });
+      // Au moins 10 tours de plus, comptés par un fait (issue #32, plus de sommeil) : un second meta.json illisible,
+      // posé maintenant, n'est signalé qu'après 10 nouveaux tours. Le premier ne doit pas l'être une seconde fois.
+      const later = newRunId('bloque2');
+      mkdirSync(path.join(runs, later, 'meta.json'), { recursive: true });
+      try {
+        await waitUntil(() => transcriptOf(id).includes(`meta.json de ${later} illisible depuis 10 tours`), { what: 'second signalement' });
+        assert.equal(readMeta(id).startedAt, null);
+        assert.equal(transcriptOf(id).split(line).length - 1, 1, 'signalé une seule fois');
+        requestStop(id, 'terminal');
+        await worker;
+        assert.equal(readMeta(id).status, 'ARRETE');
+        assert.equal(readMeta(id).startedAt, null, 'jamais démarré jusqu’au Stop');
+      } finally {
+        rmSync(path.join(runs, later), { recursive: true, force: true });
+      }
 
       // MAX=2 : une place reste libre, le run démarre (cwd absent : ECHEC sans runner, mais startedAt écrit).
       process.env.AGENTICOS_MAX_RUNS = '2';

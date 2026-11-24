@@ -8,14 +8,14 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import type { LegacyEntry } from '../src/providers/agentpo-journal.ts';
 import { proposalsFingerprint, readProposals } from '../src/runs/proposals.ts';
 import type { LaunchRequest, LaunchResult, Launcher } from '../src/server/launcher.ts';
 import { startServer } from '../src/server/serve.ts';
 import type { ServerHandle } from '../src/server/serve.ts';
 import { legacySummary, runSummary } from '../src/server/view.ts';
-import { runMeta, waitFor } from './fixtures/runs/setup.ts';
+import { runMeta } from './fixtures/runs/setup.ts';
+import { waitUntil } from './helpers/wait.ts';
 
 const SID = '0f8e2c1a-3333-4222-8333-44445555bbbb';
 const T1 = 'mcp__claude_ai_Atlassian_MCP__editJiraIssue';
@@ -88,13 +88,16 @@ const metaFile = (id: string) => path.join(runsDir, id, 'meta.json');
 const inboxIds = async (): Promise<string[]> => (await send('/api/inbox')).json.items.map((item: any) => item.id);
 
 /** Attend que GET /api/runs/:id reflète une condition (l'index suit le disque par watcher et tick). */
-async function waitDetail(id: string, ok: (detail: any) => boolean = () => true, timeoutMs = 10_000): Promise<any> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const reply = await send(`/api/runs/${encodeURIComponent(id)}`);
-    if (reply.status === 200 && ok(reply.json)) return reply.json;
-    if (Date.now() > deadline) throw new Error(`détail de ${id} : condition non atteinte (${reply.body.slice(0, 300)})`);
-    await sleep(60);
+async function waitDetail(id: string, ok: (detail: any) => boolean = () => true): Promise<any> {
+  let last = '';
+  try {
+    return await waitUntil(async () => {
+      const reply = await send(`/api/runs/${encodeURIComponent(id)}`);
+      last = reply.body;
+      return reply.status === 200 && ok(reply.json) ? reply.json : undefined;
+    }, { what: `détail de ${id}` });
+  } catch (error) {
+    throw new Error(`${(error as Error).message} (${last.slice(0, 300)})`);
   }
 }
 
@@ -243,7 +246,7 @@ describe('POST /api/runs/:id/authorize — lancement', () => {
     const gates: Array<() => void> = [];
     launcher = () => new Promise<LaunchResult>((resolve) => gates.push(() => resolve({ ok: false, status: 503, error: 'fin' })));
     const pending = [1, 2, 3, 4].map(() => authorize(parent, { allow: [1] }));
-    await waitFor(() => gates.length === 4, 5_000, 'quatre lancements en vol');
+    await waitUntil(() => gates.length === 4, { what: 'quatre lancements en vol' });
     const fifth = await authorize(parent, { allow: [1] });
     assert.equal(fifth.status, 429, fifth.body);
     for (const open of gates) open();

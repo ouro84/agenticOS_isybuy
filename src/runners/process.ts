@@ -41,7 +41,18 @@ export interface ProcessOptions {
   kill?: (pid: number) => KillResult;
   /** Délai sans `exit` après le kill avant de déclarer le process sans réponse ; 10 s par défaut (tests). */
   unresponsiveMs?: number;
+  /**
+   * Arme le minuteur du timeout et rend sa fonction de désarmement ; `setTimeout` par défaut. Injectable pour que les
+   * tests du minuteur le déclenchent sur un fait observé plutôt qu'au bout d'une durée (issue #32).
+   */
+  setTimer?: (onTimeout: () => void, ms: number) => () => void;
 }
+
+/** Minuteur réel : `setTimeout`, désarmé par `clearTimeout`. */
+const realTimer = (onTimeout: () => void, ms: number) => {
+  const handle = setTimeout(onTimeout, ms);
+  return () => clearTimeout(handle);
+};
 
 export interface ProcessResult {
   exitCode: number | null;
@@ -69,7 +80,7 @@ export function runProcess(options: ProcessOptions): Promise<ProcessResult> {
     let settled = false;
     let killedBy: KilledBy | null = null;
     let unresponsive = false;
-    let timer: NodeJS.Timeout | undefined;
+    let disarmTimer: (() => void) | undefined;
     let unresponsiveTimer: NodeJS.Timeout | undefined;
 
     const settle = (exitCode: number | null) => {
@@ -82,7 +93,7 @@ export function runProcess(options: ProcessOptions): Promise<ProcessResult> {
       // Process sorti (pid peut-être réattribué), kill déjà parti, ou pas de pid : rien à tuer.
       if (exited || settled || killedBy !== null || child?.pid === undefined) return;
       killedBy = by;
-      clearTimeout(timer);
+      disarmTimer?.();
       signal?.removeEventListener('abort', onAbort);
       const result = kill(child.pid);
       options.onKill?.(result, by);
@@ -98,7 +109,7 @@ export function runProcess(options: ProcessOptions): Promise<ProcessResult> {
       killOnce('stop');
     }
     function cleanup() {
-      clearTimeout(timer);
+      disarmTimer?.();
       clearTimeout(unresponsiveTimer);
       signal?.removeEventListener('abort', onAbort);
     }
@@ -119,7 +130,7 @@ export function runProcess(options: ProcessOptions): Promise<ProcessResult> {
     }
     const spawned = child;
 
-    timer = setTimeout(() => killOnce('timeout'), options.timeoutMs);
+    disarmTimer = (options.setTimer ?? realTimer)(() => killOnce('timeout'), options.timeoutMs);
 
     for (const [stream, onLine] of [[spawned.stdout, options.onStdoutLine], [spawned.stderr, options.onStderrLine]] as const) {
       if (!stream) continue;
@@ -145,7 +156,7 @@ export function runProcess(options: ProcessOptions): Promise<ProcessResult> {
     spawned.once('exit', (code) => {
       // Désarme le minuteur et l'abandon dès la sortie : plus aucun kill ne peut partir vers ce pid.
       exited = true;
-      clearTimeout(timer);
+      disarmTimer?.();
       clearTimeout(unresponsiveTimer);
       signal?.removeEventListener('abort', onAbort);
       setTimeout(() => settle(code), STREAM_GRACE_MS).unref();

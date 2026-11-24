@@ -20,8 +20,9 @@ import type { ServerHandle } from '../src/server/serve.ts';
 import { projectLine } from '../src/server/steps.ts';
 import type { Step } from '../src/server/steps.ts';
 import { readNewLines } from '../src/server/tail.ts';
-import { copyRunsFixture, runMeta, waitFor } from './fixtures/runs/setup.ts';
+import { copyRunsFixture, runMeta } from './fixtures/runs/setup.ts';
 import type { RunsFixture } from './fixtures/runs/setup.ts';
+import { waitUntil } from './helpers/wait.ts';
 
 const cli = path.join(import.meta.dirname, '..', 'src', 'cli.ts');
 const registry = path.join(import.meta.dirname, 'fixtures', 'registry', 'serve', 'actions.yaml');
@@ -489,7 +490,8 @@ interface SseStream {
   comments: string[];
   ended: Promise<void>;
   close(): void;
-  next(event: string, timeoutMs?: number, from?: number): Promise<SseFrame>;
+  /** Attend le premier `event` reçu à partir de la trame `from` (plafond anti-blocage de waitUntil, pas une borne). */
+  next(event: string, from?: number): Promise<SseFrame>;
 }
 
 function openStream(server: ServerHandle, query = '', headers: Record<string, string> = {}): Promise<SseStream> {
@@ -523,11 +525,8 @@ function openStream(server: ServerHandle, query = '', headers: Record<string, st
       res.on('end', endResolve);
       res.on('close', endResolve);
       res.on('error', endResolve);
-      const next = async (event: string, timeoutMs = 5_000, from = 0) => {
-        let found: SseFrame | undefined;
-        await waitFor(() => (found = frames.slice(from).find((frame) => frame.event === event)) !== undefined, timeoutMs, `événement ${event}`);
-        return found!;
-      };
+      const next = (event: string, from = 0) =>
+        waitUntil(() => frames.slice(from).find((frame) => frame.event === event), { what: `événement ${event}` });
       resolve({
         status: res.statusCode ?? 0, headers: res.headers, frames, comments, ended,
         get body() { return body; },
@@ -548,50 +547,84 @@ async function api(server: ServerHandle, target: string): Promise<{ status: numb
 const health = async (server: ServerHandle) => (await api(server, '/api/health')).body;
 
 async function waitIndexed(server: ServerHandle, id: string): Promise<void> {
-  await waitFor(async () => (await fetch(`http://127.0.0.1:${server.port}/api/runs/${id}`)).status === 200, 5_000, `run ${id} indexé`);
+  await waitUntil(async () => (await fetch(`http://127.0.0.1:${server.port}/api/runs/${id}`)).status === 200, { what: `run ${id} indexé` });
 }
 
 async function waitIdle(server: ServerHandle): Promise<void> {
-  await waitFor(async () => {
+  await waitUntil(async () => {
     const { events } = await health(server);
     return events.clients === 0 && events.readers === 0;
-  }, 5_000, 'clients et lecteurs revenus à 0');
+  }, { what: 'clients et lecteurs revenus à 0' });
 }
 
-function launch(actionId: string): string {
+function launch(actionId: string, registryFile = scriptsRegistry): string {
   // Les runs plantés par addRunningRun ont le pid du test : ils occupent des places de la file (ADR-0011).
   const env = {
     ...process.env, AGENTICOS_RUNS_DIR: fixture.runs, AGENTICOS_MAX_RUNS: '100',
     AGENTICOS_LOCK_DIR: path.join(fixture.root, 'verrou'),
   };
-  const result = spawnSync(process.execPath, [cli, 'run', actionId, '--detach', '--registry', scriptsRegistry], {
+  const result = spawnSync(process.execPath, [cli, 'run', actionId, '--detach', '--registry', registryFile], {
     cwd: tmpdir(), encoding: 'utf8', env,
   });
   assert.equal(result.status, 0, result.stderr);
   return /^Run (\S+)/m.exec(result.stdout)![1];
 }
 
-/** Suit un run egrene ; rend le nombre de steps reçus avant end et la latence maximale (réception − at). */
-async function followEgrene(server: ServerHandle): Promise<{ count: number; maxLatency: number; lines: string[] }> {
-  const id = launch('egrene');
+/** Textes des étapes reçues dans des `steps` avant `end`, et nombre de ces messages. */
+function stepsBeforeEnd(stream: SseStream): { count: number; lines: string[] } {
+  const endIndex = stream.frames.findIndex((frame) => frame.event === 'end');
+  const steps = stream.frames.slice(0, endIndex === -1 ? undefined : endIndex).filter((frame) => frame.event === 'steps');
+  const lines = steps.flatMap((frame) => (frame.data as StepsMessage).steps.map((step) => step.text).filter((text): text is string => Boolean(text)));
+  return { count: steps.length, lines };
+}
+
+/**
+ * Script pas à pas (issue #32) : chaque ligne n'est écrite qu'après le marqueur `go-<n-1>` posé par le test, qui ne
+ * le pose qu'une fois la ligne précédente reçue dans le flux. La diffusion au fil de l'eau se prouve ainsi sans
+ * dépendre du rythme de la machine. Plafond d'attente propre au script : 60 s par marqueur, puis il continue.
+ */
+function stepScriptRegistry(): { registryFile: string; dir: string } {
+  const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-pas-a-pas-'));
+  roots.push(dir);
+  const script = [
+    'foreach ($n in 1..5) {',
+    '  $go = Join-Path $PSScriptRoot ("go-" + ($n - 1))',
+    '  for ($i = 0; $i -lt 1200 -and -not (Test-Path $go); $i++) { Start-Sleep -Milliseconds 50 }',
+    '  Write-Output ("étape " + $n + " — é")',
+    '}',
+    '',
+  ].join('\r\n');
+  // BOM : un .ps1 sans BOM est lu en ANSI par PowerShell 5.1.
+  writeFileSync(path.join(dir, 'pas-a-pas.ps1'), '\ufeff' + script, 'utf8');
+  writeFileSync(path.join(dir, 'actions.yaml'), 'actions:\n  - { id: pas-a-pas, label: Pas à pas, runner: script, command: pas-a-pas.ps1, timeout: 10m }\n');
+  return { registryFile: path.join(dir, 'actions.yaml'), dir };
+}
+
+/**
+ * Lance le script pas à pas et le suit dans le flux `?watch=<id>` : la ligne n doit être reçue (événement `steps`)
+ * avant que le test écrive `go-n`, sans `end` avant la fin. Rend le nombre de `steps` avant `end` et leurs textes.
+ * Le `finally` libère toujours le script (go-0 à go-4) avant de fermer le flux : une assertion qui échoue tôt ne laisse
+ * ni worker ni PowerShell vivants jusqu'au plafond de 60 s par marqueur du script.
+ */
+async function driveStepScript(server: ServerHandle): Promise<{ count: number; lines: string[] }> {
+  const { registryFile, dir } = stepScriptRegistry();
+  const id = launch('pas-a-pas', registryFile);
   await waitIndexed(server, id);
   const stream = await openStream(server, `?watch=${id}`);
   try {
     assert.equal(stream.status, 200);
     assert.deepEqual(((await stream.next('hello')).data as { watching: string[] }).watching, [id]);
-    await stream.next('end', 20_000);
-    const endIndex = stream.frames.findIndex((frame) => frame.event === 'end');
-    const steps = stream.frames.slice(0, endIndex).filter((frame) => frame.event === 'steps');
-    let maxLatency = 0;
-    const lines: string[] = [];
-    for (const frame of steps) {
-      for (const step of (frame.data as StepsMessage).steps) {
-        maxLatency = Math.max(maxLatency, frame.at - Date.parse(step.at));
-        if (step.text) lines.push(step.text);
-      }
+    writeFileSync(path.join(dir, 'go-0'), '');
+    for (let n = 1; n <= 4; n += 1) {
+      // La ligne n est reçue alors que le script attend encore go-n : PowerShell ne retient pas sa sortie.
+      await waitUntil(() => stepsBeforeEnd(stream).lines.includes(`étape ${n} — é`), { what: `étape ${n} dans le flux` });
+      assert.equal(stream.frames.some((frame) => frame.event === 'end'), false, `pas de end avant go-${n}`);
+      writeFileSync(path.join(dir, `go-${n}`), '');
     }
-    return { count: steps.length, maxLatency, lines };
+    await stream.next('end');
+    return stepsBeforeEnd(stream);
   } finally {
+    for (let n = 0; n <= 4; n += 1) writeFileSync(path.join(dir, `go-${n}`), '');
     stream.close();
   }
 }
@@ -607,12 +640,10 @@ describe('/api/events — serveur réel (AC-3)', () => {
     await handle.close();
   });
 
-  it('run egrene : au moins 3 steps avant end, latence < 2 s, lecteur libéré', async (t) => {
-    const { count, maxLatency, lines } = await followEgrene(handle);
-    t.diagnostic(`watcher : ${count} steps avant end, latence max ${maxLatency} ms, lignes ${lines.join(' | ')}`);
-    assert.ok(count >= 3, `steps avant end : ${count} (PowerShell retient-il sa sortie ?)`);
-    assert.ok(maxLatency < 2_000, `latence max ${maxLatency} ms`);
-    assert.ok(lines.every((text) => /^étape \d — é$/.test(text)), lines.join(' | '));
+  it('run script pas à pas : chaque ligne arrive dans le flux avant la suivante, puis end, lecteur libéré', async () => {
+    const { count, lines } = await driveStepScript(handle);
+    assert.deepEqual(lines, [1, 2, 3, 4, 5].map((n) => `étape ${n} — é`));
+    assert.ok(count >= 4, `steps avant end : ${count}`);
     await waitIdle(handle);
   });
 
@@ -691,7 +722,7 @@ describe('/api/events — serveur réel (AC-3)', () => {
       await stream.next('hello');
       assert.equal((await health(handle)).events.readers, 1);
       rmSync(path.join(fixture.runs, id), { recursive: true, force: true });
-      const removed = await stream.next('removed', 5_000);
+      const removed = await stream.next('removed');
       assert.deepEqual(removed.data, { id });
       assert.equal((await health(handle)).events.readers, 0);
     } finally {
@@ -708,10 +739,10 @@ describe('/api/events — serveur réel (AC-3)', () => {
     try {
       await stream.next('hello');
       appendFileSync(transcriptOf(id), line('un') + line('deux') + line('trois'));
-      await stream.next('steps', 4_000);
+      await stream.next('steps');
       const mark = stream.frames.length;
       writeFileSync(transcriptOf(id), line('z'));
-      await waitFor(() => stream.frames.slice(mark).some((frame) => frame.event === 'steps' && (frame.data as StepsMessage).reset), 4_000, 'steps reset');
+      await waitUntil(() => stream.frames.slice(mark).some((frame) => frame.event === 'steps' && (frame.data as StepsMessage).reset), { what: 'steps reset' });
       const reset = stream.frames.slice(mark).find((frame) => frame.event === 'steps' && (frame.data as StepsMessage).reset)!.data as StepsMessage;
       assert.equal(reset.from, 0);
       assert.deepEqual(reset.steps.map((step) => step.text), ['z']);
@@ -745,10 +776,11 @@ describe('/api/events — serveur réel (AC-3)', () => {
       for (let n = 0; n < 60; n += 1) {
         appendFileSync(transcriptOf(id), line(`pendant ${n}`, n % 7 === 0 ? 'stderr' : 'stdout'));
         if (n === 20) rest = (await api(handle, `/api/runs/${id}/steps?from=0`)).body;
+        // Espacement des écritures pour varier l'entrelacement flux / reprise ; aucune assertion n'en dépend.
         await sleep(20);
       }
       finishRun(id);
-      await stream.next('end', 5_000);
+      await stream.next('end');
 
       // Client de l'AC-4 : état initial de la reprise, puis les steps du flux dans l'ordre reçu.
       let list = [...rest!.steps];
@@ -840,16 +872,18 @@ describe('/api/runs/:id/steps (AC-4)', () => {
 });
 
 describe('/api/events — repli sans watcher, rescan du journal hérité, arrêt', () => {
-  it('watch: false : steps d’un run egrene en 3 s au plus', async (t) => {
+  // Sans watcher, seul le tick relit le transcript : le script pas à pas prouve que la ligne n est livrée pendant le
+  // run (avant go-n), donc que le repli par le tick diffuse bien au fil de l'eau.
+  it('watch: false : le tick livre chaque ligne du run pendant son exécution, puis end', async (t) => {
     const server = await startServer({ port: 0, distDir: fixture.site, registryFile: registry, watch: false });
     t.after(() => server.close());
-    const { count, maxLatency } = await followEgrene(server);
-    t.diagnostic(`sans watcher : ${count} steps avant end, latence max ${maxLatency} ms`);
-    assert.ok(count >= 1, `steps : ${count}`);
-    assert.ok(maxLatency <= 3_000, `latence max ${maxLatency} ms`);
+    const { count, lines } = await driveStepScript(server);
+    t.diagnostic(`sans watcher : ${count} steps avant end`);
+    assert.deepEqual(lines, [1, 2, 3, 4, 5].map((n) => `étape ${n} — é`));
+    assert.ok(count >= 4, `steps avant end : ${count}`);
   });
 
-  it('journal hérité modifié → rescan en 7 s au plus ; marque héritée posée → rescan', async (t) => {
+  it('journal hérité modifié → rescan au balayage de 5 s ; marque héritée posée → rescan', async (t) => {
     const root = mkdtempSync(path.join(tmpdir(), 'agenticos-legacy-events-'));
     roots.push(root);
     mkdirSync(path.join(root, 'routines'));
@@ -866,22 +900,22 @@ describe('/api/events — repli sans watcher, rescan du journal hérité, arrêt
       '  statuses: { OK: OK, PANNE: PANNE }',
       '',
     ].join('\n'));
-    const server = await startServer({ port: 0, distDir: fixture.site, registryFile: path.join(root, 'actions.yaml') });
+    // Fausse horloge du hub : le balayage de 5 s part quand le test avance le temps, pas au rythme de la machine.
+    const clock = new FakeClock();
+    const server = await startServer({ port: 0, distDir: fixture.site, registryFile: path.join(root, 'actions.yaml'), clock });
     t.after(() => server.close());
     const stream = await openStream(server);
     try {
       await stream.next('hello');
-      await sleep(300);
       appendFileSync(journal, '2026-10-14T09:00:00 hygiene OK 12s\n');
-      const start = Date.now();
-      await stream.next('rescan', 7_000);
-      t.diagnostic(`rescan du journal hérité après ${Date.now() - start} ms`);
+      clock.advance(5_000);
+      await stream.next('rescan');
 
       const mark = stream.frames.length;
       const id = 'legacy:2026-10-13T14:31:13|hygiene|OK';
       const response = await fetch(`http://127.0.0.1:${server.port}/api/runs/${encodeURIComponent(id)}/read`, { method: 'POST', headers: { 'x-agenticos': '1' } });
       assert.equal(response.status, 200, await response.text());
-      await stream.next('rescan', 1_000, mark);
+      await stream.next('rescan', mark);
     } finally {
       stream.close();
     }

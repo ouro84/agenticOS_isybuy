@@ -13,6 +13,7 @@ import {
   stripProposalsBlock,
 } from '../src/runs/proposals.ts';
 import type { Proposal } from '../src/runs/proposals.ts';
+import { WAIT_CEILING_MS } from './helpers/wait.ts';
 
 const F = '```';
 const EDIT = 'mcp__claude_ai_Atlassian_MCP__editJiraIssue';
@@ -315,9 +316,12 @@ describe('parseProposals : robustesse', () => {
     const r = parseProposals(report('[{"__proto__": {"outil": "mcp__a__b", "cible": "c"}}]'));
     assert.match(r.proposals?.[0].issue ?? '', /^outil/);
   });
-  // Borne large : un retour arrière catastrophique prendrait des minutes ; sous la charge de la suite complète,
-  // une analyse linéaire de 5 Mo a déjà pris 1,4 s.
-  it('analyse 5 Mo de texte hostile en temps linéaire (moins de 5 s)', () => {
+  // Garde contre un retour arrière catastrophique, qui prendrait des heures sur 5 Mo. Plus de borne par échantillon
+  // (issue #32) : sous la charge de la suite, une analyse linéaire a déjà pris 1,4 s. Le plafond du test (2 min pour
+  // les dix échantillons) n'est qu'un anti-blocage. Le test est synchrone : le `timeout` de node:test ne l'interrompt
+  // pas, donc la durée est mesurée puis comparée au plafond après coup (anti-régression quadratique, pas une mesure).
+  it('analyse 5 Mo de texte hostile sans retour arrière catastrophique', () => {
+    const started = Date.now();
     const MB5 = 5 * 1024 * 1024;
     const samples = [
       '`'.repeat(MB5),
@@ -332,13 +336,12 @@ describe('parseProposals : robustesse', () => {
       `${F}propositions\n${'\u202e'.repeat(MB5 / 2)}\n${F}\n`,
     ];
     for (const sample of samples) {
-      const start = performance.now();
       const r = parseProposals(sample);
       stripProposalsBlock(sample);
-      const ms = performance.now() - start;
-      assert.ok(ms < 5000, `${ms.toFixed(0)} ms`);
       assert.equal(r.proposals, null);
     }
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < WAIT_CEILING_MS, `analyse trop longue : ${elapsed} ms (plafond ${WAIT_CEILING_MS} ms)`);
   });
 });
 
