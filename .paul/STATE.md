@@ -11,15 +11,15 @@ about: "agenticOS_isybuy"
 See: .paul/PROJECT.md (updated 2026-10-13)
 
 **Core value:** Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
-**Current focus:** V1 — Phases 3 (M2 Lancer) et 4 (M3 Décider) livrées sur `main`, recettes d'Arnaud en attente ; Phase 5 (M4 Donner envie) fusionnée dans `main` le 17 novembre après relecture d'Arnaud (pull request #19, commit `5286cc9`) ; prochaine phase : M5 Basculer
+**Current focus:** V1 — M5 Basculer : reste la bascule des routines (06-04, geste d'Arnaud) ; recettes de M2 et M3 en attente. V2 « Industrialiser » (M6 à M10) planifiée le 24 novembre, démarre après M5. Hors jalon, #29 (écran de réponse aux questions, `A_REPONDRE`) fusionnée le 24 novembre.
 
 ## Current Position
 
 Milestone: V1 (v1.0.0)
 Phase: 6 of 6 (M5 — Basculer) — en cours depuis le 17 novembre (issue #22) ; phase 5 (M4 — Donner envie) fusionnée dans `main` le 17 novembre (pull request #19, ADR-0016 « Acceptée ») ; issue #20 (recherche de `claude`, contrôle dans `/api/health`) livrée le même jour (`8a79122`) ; phase 4 (M3) livrée le 17 novembre (commits 5a36e2d, a7029f1, voir 04-SUMMARY)
 Plan: 03-05 livré le 17 novembre hors cérémonie PAUL (commit 44ef7b3, voir 03-05-SUMMARY) ; M3 : `.paul/phases/04-decider/04-plan-m3.md` et `04-SUMMARY.md` ; M4 : `.paul/phases/05-donner-envie/05-plan-m4.md`
-Status: session autonome du 17 novembre (carte blanche d'Arnaud, sans PLAN/AUDIT formels ; revue indépendante par sous-agent avant chaque commit)
-Last activity: 2026-11-23 — refonte de l'IHM « Le QG d'iZy » en production (issue #24 fermée, 1 087 tests), puis décisions de portage, barre haute, favicon et bundle allégé ; état à jour dans `docs/sessions/2026-11-23-etat-des-lieux.md`
+Status: en attente des gestes d'Arnaud (bascule M5, recettes M2 et M3) ; travail hors jalon par issue, sans PLAN/AUDIT formels sauf #29
+Last activity: 2026-11-24 — #29 fusionnée (`42189ee`, restes `af8f4ce`, 1 302 tests) ; jalons V2 M6 à M10 planifiés (`ebd2fcd`, issues #31 à #51) ; #30 « suites entre actions » conçue en grilling et rangée en M7
 
 Progress:
 - Milestone: [████████░░] 83% (5 phases sur 6)
@@ -27,13 +27,15 @@ Progress:
 - Phase 4: [██████████] 100% (1 plan sur 1, revue de sécurité) ; recette : une écriture Jira validée depuis le dashboard
 - Phase 5: [██████████] 100% (1 plan sur 1) ; relue et fusionnée par Arnaud (pull request #19)
 - Phase 6: [███████░░░] 75% (3 plans sur 4) ; 06-01 toasts, 06-02 tâches planifiées et santé, 06-03 étape de préparation livrés sur `main` (1 033 tests, revue de sécurité : 7 constats corrigés) ; 06-04 bascule : geste d'Arnaud, procédure dans `docs/bascule-routines.md`
+- Phases 7 à 11 (V2) : non commencées
+- Hors jalon : #25, #26, #27, #28, #29 livrées sur `main` (1 302 tests au 24 novembre)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [03-05 bouclé ; M3 et M4 hors boucle PAUL, plans et SUMMARY tenus à la main]
+  ✓        ✓        ✓     [#29 bouclée (plan hors-jalon/29-reponses-questions-PLAN.md) ; aucun plan ouvert]
 ```
 
 ## Accumulated Context
@@ -81,6 +83,10 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | 2026-11-17 : trois runs de fumée réels (0,46 $) : PANNE, INCONNU, PARTIEL ; trois correctifs non rejoués, budget consommé | 03-05 | Recette d'Arnaud : rejouer les trois actions |
 | 2026-11-17 : ADR-0015, propositions bornées par `proposable_tools` du manifeste, accord par numéro (`continue --allow`), décision portée par la suite ; `ask` l'emporte sur `--allowedTools` dans Claude Code | M3 | Les écritures Jira en `ask` chez AgentPO restent refusées tant qu'Arnaud ne les retire pas de `ask` |
 | 2026-11-17 : M4 sur la branche `m4-donner-envie` (worktree `C:\dev\agenticos-m4`), livré en pull request #19 ; direction « la loge du concierge » tirée par impeccable sans entretien ; relue et fusionnée par décision d'Arnaud le 17 novembre | M4 | M4 est sur `main` |
+| 2026-11-18 à 23 : une suite prend les droits du registre (ADR-0022) ; suite autorisée sans fiche puis avec l'agent neutre `general-purpose` (ADR-0023, 0024) | Hors jalon (#25, #27) | Une suite ne gagne aucun droit par la fiche de la session |
+| 2026-11-23 : AgentQA branché comme fournisseur (une ligne `include`), `qa-testabilite` prouvée par deux runs réels OK sans refus de permission | Hors jalon (#26) | Décisions AOS-1 à AOS-19 chez AgentQA ; suite dans ouro84/agentqa#19 |
+| 2026-11-23/24 : statut `A_REPONDRE`, bloc `questions` dans `_statut.md`, écran de réponse, envoi par une suite (ADR-0025) | Hors jalon (#29) | Socle de #30 et de la boîte « À décider » (#41) |
+| 2026-11-24 : V2 « Industrialiser » en cinq jalons M6 à M10 ; #30 « suites entre actions » (la cible déclare un paramètre `questions`, champ `ref`, révision de spec chez AgentPO) rangée en M7 | V2 | `docs/roadmap.md`, milestones GitHub 8 à 12 |
 
 ### Deferred Issues
 
@@ -120,9 +126,9 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 
 ### Git State
 
-Last commit: voir `git log` (M1 : f1a88f5, 9643c4d, 16da358, f39cd6b, puis le commit 02-04)
+Last commit: voir `git log` (au 24 novembre : `af8f4ce`, merge des restes de #29)
 Branch: main
-Feature branches merged: none
+Feature branches merged: feat/reponses-questions, fix/reponses-questions-restes (24 novembre)
 
 ### Blockers/Concerns
 
@@ -130,11 +136,11 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-11-17 (issues #15 M2, #17 M3, #18 M4)
-Stopped at: voir `docs/sessions/2026-11-17-etat-des-lieux.md` (tenu à jour pendant la session)
-Next action: recette d'Arnaud (rejouer les trois skills ; relire la PR de M4 ; décider des outils Jira en `ask`), puis M5
-Resume file: docs/sessions/2026-11-17-etat-des-lieux.md
-Session issue: #17 (M3) et #18 (M4)
+Last session: 2026-11-24 (issues #29 fermée, #30 créée, jalons V2)
+Stopped at: #29 fusionnée et fermée ; V2 planifiée ; aucun plan ouvert
+Next action: bascule des routines (06-04, geste d'Arnaud) ; recettes de M2 (rejouer les trois skills) et M3 (une écriture Jira validée depuis le dashboard) ; puis M6 (#31 à #35)
+Resume file: docs/sessions/2026-11-23-etat-des-lieux.md
+Session issue: aucune en cours (#23 en « Stand by »)
 
 ---
 *STATE.md — Updated after every significant action*

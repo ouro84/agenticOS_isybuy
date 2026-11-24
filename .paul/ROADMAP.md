@@ -8,7 +8,7 @@ about: "agenticOS_isybuy"
 
 ## Overview
 
-Du socle d'exécution sans interface (M0) jusqu'à la bascule complète des routines AgentPO (M5). Le socle passe avant l'interface, l'interface avant le soin visuel, mais le soin visuel fait partie de la V1. Chaque phase correspond à un jalon de `docs/roadmap.md` et à un milestone GitHub ; les exigences R1 à R31 renvoient au PRD.
+Du socle d'exécution sans interface (M0) jusqu'à la bascule complète des routines AgentPO (M5), puis la V2 « Industrialiser » (M6 à M10), planifiée le 24 novembre 2026. Le socle passe avant l'interface, l'interface avant le soin visuel, mais le soin visuel fait partie de la V1. Chaque phase correspond à un jalon de `docs/roadmap.md` et à un milestone GitHub ; les exigences R1 à R31 renvoient au PRD.
 
 ## Current Milestone
 
@@ -26,8 +26,15 @@ Phases: 5 of 6 complete (code livré ; recettes d'Arnaud en attente pour les pha
 | 4 | M3 — Décider | 1/1 | ✅ Complete | 2026-11-17 |
 | 5 | M4 — Donner envie | 1/1 | ✅ Complete | 2026-11-17 |
 | 6 | M5 — Basculer | 3/4 | In progress | - |
+| 7 | M6 — Robustesse (V2) | - | Not started | - |
+| 8 | M7 — Sujets (V2) | - | Not started | - |
+| 9 | M8 — Décider et apprendre (V2) | - | Not started | - |
+| 10 | M9 — Autonomie (V2) | - | Not started | - |
+| 11 | M10 — Partage (V2) | - | Not started | - |
 
-« Complete » veut dire : code livré sur `main`, testé, relu. Deux recettes restent à Arnaud : rejouer les trois skills (phase 3) et valider une écriture Jira depuis le dashboard (phase 4). La phase 5 a été relue et fusionnée par Arnaud (pull request #19).
+« Complete » veut dire : code livré sur `main`, testé, relu. Deux recettes restent à Arnaud : rejouer les trois skills (phase 3) et valider une écriture Jira depuis le dashboard (phase 4). La phase 5 a été relue et fusionnée par Arnaud (pull request #19). Les phases 7 à 11 forment le jalon V2, qui démarre quand M5 est fini ; leurs issues (#31 à #51, plus #7, #8, #10, #30) sont dans le projet GitHub.
+
+Livré hors jalon depuis le 18 novembre : suites qui prennent les droits du registre (#25, ADR-0022), suite autorisée sans fiche puis avec l'agent neutre (#27, ADR-0023 et 0024), bascule entre runs parallèles (#28), fournisseur AgentQA et action `qa-testabilite` (#26), écran de réponse aux questions et statut `A_REPONDRE` (#29, ADR-0025, plan `phases/hors-jalon/29-reponses-questions-PLAN.md`).
 
 ## Phase Details
 
@@ -143,5 +150,18 @@ Phases: 5 of 6 complete (code livré ; recettes d'Arnaud en attente pour les pha
 
 Fait avant ces plans : recherche de `claude` élargie et contrôle dans `/api/health` (issue #20, commit 8a79122).
 
+## Next Milestone
+
+**V2 — Industrialiser** (planifiée le 24 novembre 2026, détail et critères de sortie dans `docs/roadmap.md`)
+Status: Not started (démarre quand M5 est fini)
+
+But : iZy OS fait l'essentiel du métier de PO, l'humain valide ou réfléchit. Ordre : la robustesse d'abord, l'autonomie après la mesure, le partage en dernier.
+
+- Phase 7 : M6 — Robustesse : renommage iZy OS, CI et tests déterministes, rétention des `runs/`, santé et reprise, configuration par utilisateur (#31 à #35).
+- Phase 8 : M7 — Sujets : notion de sujet, to-do Notion, timeline et vue par sujet (#36 à #40), suites entre actions (#30).
+- Phase 9 : M8 — Décider et apprendre : boîte « À décider » unique, mesure de qualité, réinjection des corrections, échelle d'autonomie (#41 à #44, #8).
+- Phase 10 : M9 — Autonomie : sonde Jira, garde-fous, rituels depuis l'agenda, écran « Aujourd'hui » (#45 à #48, #7, #10).
+- Phase 11 : M10 — Partage : prompts d'installation et de mise à jour, `runs/` par poste et renommage des identifiants (#49 à #51).
+
 ---
-*Roadmap created: 2026-10-13 (depuis docs/roadmap.md v1.0)*
+*Roadmap created: 2026-10-13 (depuis docs/roadmap.md v1.0) ; V2 ajoutée le 2026-11-24*
