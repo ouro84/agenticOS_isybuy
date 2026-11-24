@@ -1,0 +1,37 @@
+# Manifeste de fournisseur de test : un parcours valide, un parcours à avertissements, deux parcours en erreur.
+provider: Fournisseur
+
+parcours:
+  - id: produit
+    label: Sujet produit
+    etapes:
+      - { id: discovery, label: Discovery }
+      - id: spec
+        label: Spécification
+        action: simple
+        apres: [discovery, refinement]
+        params:
+          besoin: "Spécifier le sujet « {{sujet.titre}} » ({{sujet.jira}})"
+          cle: "{{ sujet.jira }}"
+      - { id: testabilite, label: Testabilité, action: qa-absente, params: { cle: "{{sujet.jira}}" } }
+      - { id: refinement, label: Refinement, action: ok }
+      - { id: livraison, label: Livraison, action: nuage }
+      - { id: recette, label: Recette, action: simple, params: { cle: "{{sujet.jira}}", inconnu: "x" } }
+      - { id: livre, label: Livré }
+
+  - id: avec-orphelin
+    label: Parcours à étape inatteignable
+    etapes:
+      - { id: debut, label: Début, action: ok }
+      - { id: orphelin, label: Orphelin, apres: [orphelin] }
+
+  - id: en-erreur
+    label: Parcours fautif
+    etapes:
+      - { id: un, label: Un }
+      - { id: deux, label: Deux, apres: [absent] }
+
+  - id: jeton-inconnu
+    label: Parcours à jeton inconnu
+    etapes:
+      - { id: un, label: Un, action: simple, params: { besoin: "{{now}}" } }

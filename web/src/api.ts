@@ -202,6 +202,8 @@ export interface ChainRef {
 export type Continuable = { ok: true } | { ok: false; code: string; reason: string };
 
 export interface RunDetail extends RunSummary {
+  /** Sujet du run (ADR-0029) ; null sans rattachement, pour une entrée héritée ou sans index de sujets. */
+  subject?: SubjectAttachment | null;
   /** Journal détaillé purgé par la rétention (ADR-0028) : date de la purge ; absent ou null sinon. */
   transcriptPurgedAt?: string | null;
   parent?: ChainRef | null;
@@ -672,6 +674,7 @@ export const fetchActions = (signal?: AbortSignal): Promise<ActionsResponse> =>
 export async function launchRun(
   actionId: string,
   params: Record<string, string>,
+  subjectId?: string,
   signal?: AbortSignal,
 ): Promise<{ id: string }> {
   let res: Response;
@@ -680,7 +683,7 @@ export async function launchRun(
       method: 'POST',
       signal,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-AgenticOS': '1' },
-      body: JSON.stringify({ actionId, params }),
+      body: JSON.stringify(subjectId ? { actionId, params, subjectId } : { actionId, params }),
     });
   } catch (err) {
     if (signal?.aborted) throw err;
@@ -691,6 +694,80 @@ export async function launchRun(
   if (body && typeof body === 'object' && 'id' in body && typeof body.id === 'string') return { id: body.id };
   throw new ApiError(res.status, 'Réponse inattendue du serveur : aucun identifiant de run.');
 }
+
+// --- Sujets (ADR-0029) ---------------------------------------------------------------------
+
+export type SubjectAttachment =
+  | { kind: 'explicite'; id: string; title: string | null; missing: boolean; unreadable?: true }
+  | { kind: 'deduit'; id: string; title: string; key: string }
+  | { kind: 'ambigu'; keys: string[]; candidates: { id: string; title: string }[] };
+
+export interface SubjectPrefill {
+  stepId: string;
+  params: Record<string, string>;
+}
+
+export interface SubjectItem {
+  id: string;
+  title: string;
+  status: 'actif' | 'clos';
+  journeyId: string;
+  journey: { id: string; label: string } | null;
+  notion: string | null;
+  jira: string[];
+  createdAt: string | null;
+  runs: number;
+  /** Dernier run rattaché (explicite ou déduit) ; null sans run. */
+  lastRun: { id: string; actionId: string; status: RunStatus; createdAt: string; startedAt: string | null } | null;
+  /** Une entrée par action résolue du parcours : valeurs de préremplissage de l'étape. */
+  prefill: Record<string, SubjectPrefill>;
+  warnings: string[];
+}
+
+export interface SubjectsResponse {
+  items: SubjectItem[];
+  invalid: { id: string; error: string }[];
+  issues: { id: string; message: string }[];
+  jiraBrowseUrl: string | null;
+}
+
+export interface SubjectStep {
+  id: string;
+  label: string;
+  kind: 'action' | 'jalon';
+  action: { id: string; label: string } | null;
+  declaredAction: string | null;
+  /** Pourquoi une étape à action déclarée est un jalon : absente du registre, ou présente mais non lançable (cloud-trigger) ; null sinon. */
+  reason: 'absente' | 'non-lancable' | null;
+  after: string[];
+  runs: number;
+  lastRun: { id: string; status: RunStatus; createdAt: string } | null;
+}
+
+export interface SubjectDetail {
+  subject: {
+    id: string;
+    title: string;
+    status: 'actif' | 'clos';
+    journeyId: string;
+    notion: string | null;
+    jira: string[];
+    documents: { title: string | null; url: string }[];
+    createdAt: string | null;
+    warnings: string[];
+  };
+  journey: { id: string; label: string; provider: string; steps: SubjectStep[] } | null;
+  journeyMissing: boolean;
+  runs: (RunSummary & { attachment: 'explicite' | 'deduit' })[];
+  runsTotal: number;
+  jiraBrowseUrl: string | null;
+}
+
+export const fetchSubjects = (signal?: AbortSignal): Promise<SubjectsResponse> =>
+  getJson<SubjectsResponse>('/api/subjects', signal);
+
+export const fetchSubject = (id: string, signal?: AbortSignal): Promise<SubjectDetail> =>
+  getJson<SubjectDetail>(`/api/subjects/${encodeURIComponent(id)}`, signal);
 
 export interface StopAck {
   id: string;

@@ -993,7 +993,7 @@ describe('actions du registre (02-04, AC-1 et AC-3)', () => {
     assert.deepEqual([cloud.runner, cloud.url, cloud.schedule], ['cloud-trigger', 'https://exemple.invalid/page', 'lun 8h']);
     const reader = items.find((item) => item.id === 'lecteur')!;
     assert.equal(reader.stateOf, 'page-suivie');
-    assert.deepEqual(reader.params, [{ name: 'sujet', type: 'string', required: false, default: 'x' }]);
+    assert.deepEqual(reader.params, [{ name: 'objet', type: 'string', required: false, default: 'x' }]);
     assert.equal(reader.stateRun, null, 'seul un cloud-trigger porte un stateRun');
   });
 

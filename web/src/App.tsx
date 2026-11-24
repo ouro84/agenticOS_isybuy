@@ -10,6 +10,8 @@ import { InboxView } from './components/InboxView.tsx';
 import { Link } from './components/Link.tsx';
 import { RunDetailView } from './components/RunDetailView.tsx';
 import { ServerIssues } from './components/ServerIssues.tsx';
+import { SubjectView } from './components/SubjectView.tsx';
+import { SubjectsView } from './components/SubjectsView.tsx';
 import { Toasts } from './finish/Toasts.tsx';
 import { installSoundUnlock } from './finish/sound.ts';
 import { InboxProvider } from './inbox.tsx';
@@ -28,6 +30,10 @@ function Screen() {
       return <ActionsView />;
     case 'action':
       return <ActionFormView key={route.id} id={route.id} />;
+    case 'subjects':
+      return <SubjectsView />;
+    case 'subject':
+      return <SubjectView key={route.id} id={route.id} />;
     default:
       return (
         <main className="page">

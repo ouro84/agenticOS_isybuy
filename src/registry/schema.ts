@@ -273,6 +273,50 @@ export interface Registry {
   fileErrors?: number;
   /** Le manifeste racine lui-même est introuvable, illisible, en YAML invalide ou n'est pas un objet. */
   rootBroken?: boolean;
+  /** Parcours des fournisseurs (ADR-0029) ; toujours présent après loadRegistry, éventuellement vide. */
+  journeys?: Journey[];
+}
+
+/** Id de sujet, de parcours ou d'étape (ADR-0029) : minuscules, chiffres, tirets, 64 au plus, jamais `-` en tête. */
+export const SUBJECT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** Seuls jetons d'un modèle de `params` d'étape. */
+export const SUBJECT_TOKEN_PATTERN = /\{\{\s*sujet\.(titre|jira)\s*\}\}/g;
+
+export interface JourneyStep {
+  id: string;
+  label: string;
+  /** Action lançable résolue au registre ; absente : jalon. */
+  action?: string;
+  /** Action déclarée mais introuvable ou cloud-trigger : l'étape est un jalon (avertissement au chargement). */
+  declaredAction?: string;
+  /** Prédécesseurs calculés (ADR-0029). */
+  after: string[];
+  /** Modèles de préremplissage par nom de paramètre de l'action ; {} pour un jalon. */
+  params: Record<string, string>;
+  source: SourceLocation;
+}
+
+export interface Journey {
+  id: string;
+  label: string;
+  provider: string;
+  steps: JourneyStep[];
+  source: SourceLocation;
+}
+
+/** Ce qui interdit une URL affichée et ouverte par le dashboard, ou null : http(s), sans identifiants, 2 000 caractères au plus. */
+export function httpUrlProblem(value: string): string | null {
+  if (value.length > 2000) return 'URL de 2 000 caractères au plus attendue';
+  if (CONTROL_OR_SEPARATOR.test(value) || /\s/.test(value)) return 'URL sans espace ni caractère de contrôle attendue';
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return 'URL http ou https attendue';
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return 'URL http ou https attendue';
+  if (url.username !== '' || url.password !== '') return 'URL sans identifiants attendue';
+  return null;
 }
 
 export const ID_PATTERN = /^[a-z0-9-]+$/;
@@ -287,5 +331,5 @@ export const RESERVED_PARAMS = ['now'] as const;
  * `replay-of` et `continue-of` le sont déjà par PARAM_NAME_PATTERN (tiret). Distinct de RESERVED_PARAMS, qui autorise
  * un `{{nom}}` dans une consigne.
  */
-export const CLI_FLAG_NAMES = ['detach', 'registry'] as const;
+export const CLI_FLAG_NAMES = ['detach', 'registry', 'sujet'] as const;
 export const MAX_SCHEDULE_LENGTH = 120;

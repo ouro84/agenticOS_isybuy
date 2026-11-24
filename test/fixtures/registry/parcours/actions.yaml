@@ -1,0 +1,14 @@
+# Registre de test des parcours (ADR-0029) : actions de test et manifeste d'un fournisseur qui déclare des parcours.
+include:
+  - fournisseur.yaml
+
+actions:
+  - { id: ok, label: OK, runner: script, command: ../../scripts/ok.ps1 }
+  - id: simple
+    label: Agent minimal
+    runner: claude
+    prompt: "Bonjour {{besoin}} {{cle}}."
+    params:
+      - { name: besoin, type: text }
+      - { name: cle }
+  - { id: nuage, label: Déclenchement cloud, runner: cloud-trigger, trigger_id: trig_1 }

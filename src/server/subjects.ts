@@ -1,0 +1,112 @@
+// Index des sujets du serveur (ADR-0029) : lecture du dossier des sujets à la demande, sans état qu'on ne puisse
+// reconstruire (ADR-0003). La signature `stat` est recalculée à chaque appel ; la liste n'est relue que si elle change.
+// Le rattachement d'un run à un sujet (explicite ou déduit) est une fonction pure du `meta` et de l'instantané.
+
+import type { RunMeta } from '../runs/store.ts';
+import { listSubjects, subjectsDir, subjectsSignature } from '../subjects/store.ts';
+import type { Subject, SubjectListing } from '../subjects/store.ts';
+
+export interface SubjectSnapshot {
+  signature: string;
+  listing: SubjectListing;
+  byId: Map<string, Subject>;
+  invalidById: Map<string, string>;
+  /** Clé Jira → ids des sujets (actifs et clos) qui la portent. */
+  jiraIndex: Map<string, string[]>;
+}
+
+export interface SubjectIndexOptions {
+  dir?: string;
+  signature?: (dir: string) => string;
+  list?: (dir: string) => SubjectListing;
+}
+
+const EMPTY_LISTING: SubjectListing = { subjects: [], invalid: [], issues: [] };
+
+function snapshotOf(signature: string, listing: SubjectListing): SubjectSnapshot {
+  const byId = new Map<string, Subject>();
+  const jiraIndex = new Map<string, string[]>();
+  for (const subject of listing.subjects) {
+    byId.set(subject.id, subject);
+    for (const key of subject.jira) {
+      const ids = jiraIndex.get(key);
+      if (ids) ids.push(subject.id);
+      else jiraIndex.set(key, [subject.id]);
+    }
+  }
+  return {
+    signature,
+    listing,
+    byId,
+    invalidById: new Map(listing.invalid.map((entry) => [entry.id, entry.error])),
+    jiraIndex,
+  };
+}
+
+export class SubjectIndex {
+  private readonly options: SubjectIndexOptions;
+  private memo: SubjectSnapshot | null = null;
+  private memoKey = '';
+
+  constructor(options: SubjectIndexOptions = {}) {
+    this.options = options;
+  }
+
+  /** Recalcule la signature à chaque appel ; relit la liste seulement si elle a changé. Jamais d'exception. */
+  current(): SubjectSnapshot {
+    try {
+      const dir = this.options.dir ?? subjectsDir();
+      const signature = (this.options.signature ?? subjectsSignature)(dir);
+      const key = `${dir}\n${signature}`;
+      if (this.memo && this.memoKey === key) return this.memo;
+      const listing = (this.options.list ?? listSubjects)(dir);
+      this.memo = snapshotOf(signature, listing);
+      this.memoKey = key;
+      return this.memo;
+    } catch {
+      // Le dossier des sujets ne fait jamais tomber l'API : dernier instantané, sinon rien.
+      return this.memo ?? snapshotOf('', { ...EMPTY_LISTING, issues: ['dossier des sujets illisible'] });
+    }
+  }
+}
+
+export type SubjectAttachment =
+  | { kind: 'explicite'; id: string; title: string | null; missing: boolean; unreadable?: true }
+  | { kind: 'deduit'; id: string; title: string; key: string }
+  | { kind: 'ambigu'; keys: string[]; candidates: { id: string; title: string }[] };
+
+/**
+ * Rattachement d'un run : `subjectId` présent → explicite (`missing` si le sujet est absent ou illisible) ; sinon
+ * déduction par égalité exacte (casse comprise) d'une valeur de paramètre avec une clé Jira : un seul sujet →
+ * déduit, plusieurs → ambigu, aucun → null. Une valeur qui contient une clé (`IDT-1,IDT-2`) ne déduit rien.
+ */
+export function attachmentOf(meta: Pick<RunMeta, 'params' | 'subjectId'>, snapshot: SubjectSnapshot): SubjectAttachment | null {
+  const explicit = meta.subjectId;
+  if (typeof explicit === 'string' && explicit !== '') {
+    const subject = snapshot.byId.get(explicit);
+    if (subject === undefined && snapshot.invalidById.has(explicit)) return { kind: 'explicite', id: explicit, title: null, missing: true, unreadable: true };
+    return { kind: 'explicite', id: explicit, title: subject?.title ?? null, missing: subject === undefined };
+  }
+  const params: unknown = meta.params;
+  if (typeof params !== 'object' || params === null || Array.isArray(params)) return null;
+  const keys: string[] = [];
+  const ids = new Set<string>();
+  for (const value of Object.values(params)) {
+    if (typeof value !== 'string') continue;
+    const owners = snapshot.jiraIndex.get(value);
+    if (!owners) continue;
+    if (!keys.includes(value)) keys.push(value);
+    for (const id of owners) ids.add(id);
+  }
+  if (ids.size === 0) return null;
+  if (ids.size === 1) {
+    const [id] = ids;
+    const subject = snapshot.byId.get(id!)!;
+    return { kind: 'deduit', id: subject.id, title: subject.title, key: keys[0]! };
+  }
+  return {
+    kind: 'ambigu',
+    keys,
+    candidates: [...ids].sort().map((id) => ({ id, title: snapshot.byId.get(id)!.title })),
+  };
+}

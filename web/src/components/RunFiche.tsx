@@ -5,6 +5,7 @@ import { formatDate, formatDuration, runnerLabel } from '../format.ts';
 import type { ReadControl } from '../hooks.ts';
 import { modelOf, paramsOf, timeoutOf } from '../runLive.ts';
 import { Lineage } from './Chain.tsx';
+import { RunSubjectRow } from './RunSubject.tsx';
 
 /** Étape de préparation (ADR-0019) en une ligne : issue, durée, code de sortie ; null sans préparation. */
 function prepareFact(meta: Record<string, unknown> | null): string | null {
@@ -84,6 +85,7 @@ export function RunFiche({ run, read }: { run: RunDetail; read?: ReadControl }) 
             </ul>
           </Row>
         ) : null}
+        {run.subject ? <RunSubjectRow attachment={run.subject} params={params} /> : null}
         <Row k={run.queued ? 'En file depuis' : 'Début'}>
           <span className="num">{formatDate(run.queued ? run.createdAt : (run.startedAt ?? run.createdAt))}</span>
         </Row>

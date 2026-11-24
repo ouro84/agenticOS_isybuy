@@ -420,7 +420,7 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
     assert.deepEqual(args(), [...BASE_ARGS, '--strict-mcp-config', '--append-system-prompt-file', path.join(runsDir, bare.id!, 'system-prompt.md')]);
     assert.equal(stdin(), '/specs-reader:specs-reader');
 
-    const byFile = cliRun(['run', 'skill-fichier', '--sujet', 'le ticket IDT-7']);
+    const byFile = cliRun(['run', 'skill-fichier', '--objet', 'le ticket IDT-7']);
     assert.equal(byFile.code, 0, byFile.stderr);
     const snapshot = readMetaOf(byFile.id!).action as ClaudeSnapshot;
     assert.deepEqual(args(), [...BASE_ARGS, '--strict-mcp-config'], 'ni --append-system-prompt-file ni option de permission');
@@ -435,7 +435,7 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
 
   it('suite d’un run skill_file : même disposition sur stdin (consigne saisie, rappel final), aucun prompt système', async () => {
     addSession(SID);
-    const first = cliRun(['run', 'skill-fichier', '--sujet', 'x'], { FAKE_CLAUDE_SESSION_ID: SID });
+    const first = cliRun(['run', 'skill-fichier', '--objet', 'x'], { FAKE_CLAUDE_SESSION_ID: SID });
     assert.equal(first.code, 0, first.stderr);
     const next = cliRun(['continue', first.id!], {}, 'Option B.\nEt oui pour le reste.');
     assert.equal(next.code, 0, next.stderr);

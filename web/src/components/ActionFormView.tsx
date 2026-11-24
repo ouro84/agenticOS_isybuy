@@ -1,13 +1,15 @@
 import { providerLabel } from '../provider.ts';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
-import { fetchRun, launchRun } from '../api.ts';
-import type { ActionSummary, PlannedView, RunSummary } from '../api.ts';
+import { fetchRun, fetchSubject, launchRun } from '../api.ts';
+import type { ActionSummary, PlannedView, RunSummary, SubjectItem } from '../api.ts';
 import { activityOf, lastResultOf, preflight, preflightReady } from '../actionsModel.ts';
 import type { LastResult, PreflightCheck } from '../actionsModel.ts';
-import { formatDate, formatWhen, runnerLabel } from '../format.ts';
+import { formatDate, formatWhen, plural, runnerLabel } from '../format.ts';
+import { useSubjects } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel, matchesPattern } from '../launch.ts';
-import { actionsPath, homePath, navigate, requestTitleFocus, runPath, screenTitleRef } from '../routes.ts';
+import { actionsPath, homePath, navigate, requestTitleFocus, runPath, screenTitleRef, subjectPath } from '../routes.ts';
+import { activeSubjects, applyProposal, groupByJourney, proposalFor, sameProposal } from '../subjectModel.ts';
 import { humanize } from '../text.ts';
 import { BoltIcon, CrossIcon, RunnerIcon } from './ActionsIcons.tsx';
 import { ActionsScreen, NextPassage } from './ActionsView.tsx';
@@ -18,11 +20,16 @@ import { Spinner } from './Icons.tsx';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
+import { FolderIcon, UndoIcon } from './SubjectIcons.tsx';
+import '../subjects.css';
 
 type Param = ActionSummary['params'][number];
 
 /** Forme d'un id de run AgenticOS (même règle que le serveur) : un nom de dossier seul. */
 const RUN_ID = /^(?!\.)[^\\/:\u0000-\u001f\u007f]{1,200}$/;
+
+/** Forme d'un id de sujet (même règle que le serveur, SUBJECT_ID_PATTERN). */
+const SUBJECT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 const TYPE_LABELS: Record<string, string> = { string: 'texte court', text: 'texte long', path: 'chemin' };
 
@@ -33,16 +40,20 @@ interface FieldProps {
   disabled: boolean;
   /** Paramètre retiré du manifeste depuis l'ouverture : valeur gardée à l'écran, ni validée ni envoyée. */
   retired?: boolean;
+  /** Valeur que le sujet choisi propose pour ce paramètre (D16) ; absent sans sujet ou sans valeur pour lui. */
+  fromSubject?: { value: string; step: string };
   onChange: (value: string) => void;
 }
 
 /** Un champ généré depuis un paramètre du manifeste : string → ligne, text → zone, path → ligne avec aide. */
-function ParamField({ param, value, error, disabled, retired = false, onChange }: FieldProps) {
+function ParamField({ param, value, error, disabled, retired = false, fromSubject, onChange }: FieldProps) {
   const uid = useId();
   const inputId = `${uid}-input`;
   const helpId = `${uid}-help`;
   const patternId = `${uid}-pattern`;
   const errorId = `${uid}-error`;
+  const subjectId = `${uid}-subject`;
+  const edited = fromSubject !== undefined && value !== fromSubject.value;
 
   const help =
     param.type === 'path'
@@ -53,7 +64,7 @@ function ParamField({ param, value, error, disabled, retired = false, onChange }
           ? 'Laissé vide, le paramètre n’est pas transmis.'
           : null;
 
-  const describedBy = [help ? helpId : null, param.pattern ? patternId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
+  const describedBy = [help ? helpId : null, fromSubject ? subjectId : null, param.pattern ? patternId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
   const shared = {
     id: inputId,
     name: param.name,
@@ -75,6 +86,18 @@ function ParamField({ param, value, error, disabled, retired = false, onChange }
         </label>
         <span className="fieldrow__tags">
           {retired ? <span className="fieldrow__tag" data-kind="retired">retiré du manifeste</span> : null}
+          {fromSubject ? (
+            <span className="fieldrow__tag" data-kind={edited ? 'edited' : 'subject'}>
+              {edited ? (
+                'modifié'
+              ) : (
+                <>
+                  <FolderIcon />
+                  du sujet
+                </>
+              )}
+            </span>
+          ) : null}
           <span className="fieldrow__tag" data-kind={param.required ? 'required' : 'optional'}>
             {param.required ? 'obligatoire' : 'facultatif'}
           </span>
@@ -90,6 +113,19 @@ function ParamField({ param, value, error, disabled, retired = false, onChange }
         <p className="field__hint" id={helpId}>
           {help}
         </p>
+      ) : null}
+      {fromSubject ? (
+        <p className="field__hint" id={subjectId}>
+          {edited
+            ? 'Valeur modifiée : c’est elle qui partira. Le sujet n’est pas modifié.'
+            : `Valeur proposée par l’étape « ${fromSubject.step} » du sujet : modifiable, et contrôlée comme une saisie.`}
+        </p>
+      ) : null}
+      {edited ? (
+        <button type="button" className="btn btn--sm btn--ghost subj-restore" disabled={disabled} onClick={() => onChange(fromSubject.value)}>
+          <UndoIcon />
+          Reprendre la valeur du sujet
+        </button>
       ) : null}
       {param.pattern ? (
         <p className="field__hint" id={patternId}>
@@ -138,6 +174,88 @@ interface FormProps {
   now: number;
 }
 
+interface SubjectFieldProps {
+  items: SubjectItem[];
+  value: string;
+  disabled: boolean;
+  onChange: (id: string) => void;
+  chosen: SubjectItem | null;
+  proposed: { stepId: string; params: Record<string, string> } | null;
+  stepLabel: string | null;
+  actionId: string;
+}
+
+/**
+ * Champ « Sujet » (facultatif, ADR-0029) : sujets actifs groupés par parcours, titre seul. Le sujet choisi propose les
+ * valeurs de l'étape de son parcours qui porte cette action ; sinon le run est rattaché sans rien préremplir.
+ */
+function SubjectField({ items, value, disabled, onChange, chosen, proposed, stepLabel, actionId }: SubjectFieldProps) {
+  const uid = useId();
+  const count = proposed ? Object.keys(proposed.params).length : 0;
+  const journey = chosen ? (chosen.journey?.label ?? chosen.journeyId) : '';
+  return (
+    <section className="ordre__section" aria-labelledby={`${uid}-title`}>
+      <h4 className="ordre__sub" id={`${uid}-title`}>
+        Sujet
+      </h4>
+      <div className="field subj-pick">
+        <label className="field__label" htmlFor={`${uid}-select`}>
+          Rattacher le run à un sujet
+        </label>
+        <select
+          className="input"
+          id={`${uid}-select`}
+          value={value}
+          disabled={disabled}
+          aria-describedby={`${uid}-hint ${uid}-note`}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          <option value="">Aucun sujet</option>
+          {groupByJourney(items).map((group) => (
+            <optgroup key={group.journeyId} label={`Parcours ${group.label}`}>
+              {group.items.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        <p className="field__hint" id={`${uid}-hint`}>
+          Facultatif. Seuls les sujets actifs sont proposés.
+        </p>
+        <div id={`${uid}-note`} aria-live="polite">
+          {chosen && proposed && count > 0 ? (
+            <p className="subj-pick__note">
+              <FolderIcon />
+              <span>
+                Prérempli depuis l’étape « {stepLabel ?? proposed.stepId} » du parcours {journey} : {plural(count, 'paramètre', 'paramètres')}.{' '}
+                <Link to={subjectPath(chosen.id)}>Ouvrir le sujet</Link>
+              </span>
+            </p>
+          ) : chosen && proposed ? (
+            <p className="subj-pick__note" data-tone="quiet">
+              <FolderIcon />
+              <span>
+                L’étape « {stepLabel ?? proposed.stepId} » du parcours {journey} ne propose aucune valeur pour <span className="mono">{actionId}</span> (clé Jira absente du sujet ?).
+                Le run sera rattaché au sujet. <Link to={subjectPath(chosen.id)}>Ouvrir le sujet</Link>
+              </span>
+            </p>
+          ) : chosen ? (
+            <p className="subj-pick__note" data-tone="quiet">
+              <FolderIcon />
+              <span>
+                Cette action n’est pas une étape du parcours {journey} : rien n’est prérempli. Le run sera tout de même rattaché au sujet.{' '}
+                <Link to={subjectPath(chosen.id)}>Ouvrir le sujet</Link>
+              </span>
+            </p>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /**
  * Formulaire d'une action : valeurs initiales = défauts du manifeste ; un champ facultatif vidé n'est pas envoyé.
  * Le registre est relu à chaud (ADR-0013) : un paramètre ajouté arrive avec son défaut, un champ retiré garde sa valeur
@@ -161,6 +279,27 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
     });
   }, [params]);
   const isRetired = (name: string): boolean => !params.some((param) => param.name === name);
+  // Sujet (ADR-0029, D16) : champ facultatif ; le sujet choisi propose les valeurs de l'étape de son parcours.
+  const subjects = useSubjects();
+  const activeItems = useMemo(() => activeSubjects(subjects.data?.items ?? []), [subjects.data]);
+  const [subjectId, setSubjectId] = useState('');
+  /** Sujet choisi, s'il est encore actif : seul son identifiant part avec le lancement. */
+  const chosen = activeItems.find((item) => item.id === subjectId) ?? null;
+  /** Valeurs proposées par le sujet choisi (noms déclarés par l'action seulement) ; null sans sujet ou hors parcours. */
+  const [proposed, setProposed] = useState<{ stepId: string; params: Record<string, string> } | null>(null);
+  /** Étiquette de l'étape proposée, lue sur la page du sujet (l'identifiant en attendant). */
+  const [stepLabel, setStepLabel] = useState<string | null>(null);
+  /** Sujet demandé par l'adresse (`?sujet=`) ou par le run rejoué (`?from=`), à choisir dès que la liste est lue. */
+  const [wanted, setWanted] = useState<string | null>(() => {
+    const asked = new URLSearchParams(location.search).get('sujet');
+    return asked && SUBJECT_ID.test(asked) ? asked : null;
+  });
+  /** Un sujet a déjà été choisi (adresse, run rejoué ou menu) : le sujet d'un run rejoué qui arrive plus tard n'écrase rien. */
+  const picked = useRef(wanted !== null);
+  /** Sujet choisi devenu clos ou disparu (titre, sinon identifiant) : dit dans une note, le champ est vidé. */
+  const [gone, setGone] = useState<string | null>(null);
+  /** Paramètres dont la valeur vient du run rejoué (`?from=`) : le sujet ne les remplace pas, sauf choix explicite. */
+  const locked = useRef(new Set<string>());
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<ReturnType<typeof describeLaunchError> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -192,10 +331,18 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
           const next = { ...current };
           for (const param of params) {
             const value = previous[param.name];
-            if (typeof value === 'string') next[param.name] = value;
+            if (typeof value === 'string') {
+              next[param.name] = value;
+              locked.current.add(param.name);
+            }
           }
           return next;
         });
+        // Le sujet explicite du run rejoué est présélectionné (sans écraser ce que `?sujet=` a demandé).
+        if (source.subject?.kind === 'explicite' && !source.subject.missing) {
+          const id = source.subject.id;
+          if (!picked.current) setWanted((current) => current ?? id);
+        }
       })
       .catch(() => {
         // Run introuvable ou serveur muet : formulaire vide, sans bruit.
@@ -207,6 +354,74 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
   useEffect(() => {
     if (failure) alertRef.current?.focus();
   }, [failure]);
+
+  /** Valeurs par défaut du manifeste, par nom de paramètre. */
+  const defaultValues = (): Record<string, string> => Object.fromEntries(params.map((param) => [param.name, param.default ?? '']));
+  const declaredNames = (): string[] => params.map((param) => param.name);
+
+  /**
+   * Choisit un sujet (ou aucun) : ce que l'ancien sujet avait proposé et que personne n'a touché revient au défaut, puis les
+   * valeurs de l'étape du nouveau remplacent celles des paramètres déclarés. `user` : choix explicite dans le menu, il
+   * l'emporte aussi sur les valeurs d'un run rejoué.
+   */
+  const selectSubject = (id: string, user: boolean): void => {
+    if (user) {
+      locked.current.clear();
+      setGone(null);
+    }
+    picked.current = true;
+    const item = id === '' ? undefined : activeItems.find((candidate) => candidate.id === id);
+    const next = item ? proposalFor(item, action.id, declaredNames()) : null;
+    setSubjectId(item ? item.id : '');
+    setProposed(next);
+    setStepLabel(null);
+    setValues((previous) => applyProposal(previous, proposed?.params ?? {}, next?.params ?? {}, defaultValues(), locked.current, true));
+    if (next) setErrors((previous) => Object.fromEntries(Object.entries(previous).filter(([name]) => !(name in next.params))));
+  };
+
+  // Sujet demandé (adresse ou run rejoué) : choisi une fois, dès que la liste des sujets est là ; clos ou disparu, une note le dit.
+  useEffect(() => {
+    if (wanted === null || subjects.data === null) return;
+    setWanted(null);
+    picked.current = true;
+    if (activeItems.some((item) => item.id === wanted)) selectSubject(wanted, false);
+    else setGone(subjects.data.items.find((item) => item.id === wanted)?.title ?? wanted);
+  }, [wanted, subjects.data]);
+
+  // Le sujet choisi n'est plus parmi les actifs (clos à la main, fichier retiré) : le champ est vidé, la note le dit, et
+  // rien n'en est envoyé. Les valeurs qu'il avait proposées et que personne n'a touchées reviennent au défaut.
+  useEffect(() => {
+    if (subjectId === '' || subjects.data === null || activeItems.some((item) => item.id === subjectId)) return;
+    const label = subjects.data.items.find((item) => item.id === subjectId)?.title ?? subjectId;
+    selectSubject('', false);
+    setGone(label);
+  }, [activeItems]);
+
+  // Sujet modifié à la main (titre, clé Jira) pendant que le formulaire est ouvert : les valeurs proposées sont recalculées,
+  // sans jamais remplacer une valeur que l'utilisateur a changée.
+  useEffect(() => {
+    const item = subjectId === '' ? undefined : activeItems.find((candidate) => candidate.id === subjectId);
+    if (!item) return;
+    const next = proposalFor(item, action.id, declaredNames());
+    if (sameProposal(proposed, next)) return;
+    setProposed(next);
+    if (next?.stepId !== proposed?.stepId) setStepLabel(null);
+    setValues((previous) => applyProposal(previous, proposed?.params ?? {}, next?.params ?? {}, defaultValues(), locked.current, false));
+  }, [activeItems]);
+
+  // Étiquette de l'étape proposée : une lecture de la page du sujet, sans bruit si elle échoue.
+  const proposedStep = proposed?.stepId ?? null;
+  useEffect(() => {
+    if (subjectId === '' || proposedStep === null) return undefined;
+    const controller = new AbortController();
+    fetchSubject(subjectId, controller.signal)
+      .then((detail) => {
+        const found = detail.journey?.steps.find((step) => step.id === proposedStep);
+        if (found && !controller.signal.aborted) setStepLabel(found.label);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [subjectId, proposedStep]);
 
   const change = (name: string, value: string): void => {
     setValues((prev) => ({ ...prev, [name]: value }));
@@ -248,7 +463,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
     setFailure(null);
     setErrors({});
     try {
-      const { id } = await launchRun(action.id, body);
+      const { id } = await launchRun(action.id, body, chosen?.id);
       if (!mounted.current) return;
       requestTitleFocus();
       navigate(runPath(id));
@@ -282,6 +497,27 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
 
   return (
     <form className="launchform" ref={formRef} noValidate onSubmit={(event) => void submit(event)} onKeyDown={onKeyDown} aria-busy={busy}>
+      {gone !== null ? (
+        <div className="field subj-pick">
+          <p className="subj-pick__note" data-tone="quiet" role="status">
+            <FolderIcon />
+            <span>Le sujet « {gone} » n’est plus actif : le run ne sera rattaché à aucun sujet.</span>
+          </p>
+        </div>
+      ) : null}
+      {activeItems.length > 0 ? (
+        <SubjectField
+          items={activeItems}
+          value={subjectId}
+          disabled={busy || removed}
+          onChange={(id) => selectSubject(id, true)}
+          chosen={chosen}
+          proposed={proposed}
+          stepLabel={stepLabel}
+          actionId={action.id}
+        />
+      ) : null}
+
       <section className="ordre__section" aria-labelledby={paramsTitleId}>
         <h4 className="ordre__sub" id={paramsTitleId}>
           Paramètres
@@ -304,6 +540,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
                 error={isRetired(param.name) ? null : errors[param.name] || null}
                 disabled={busy || isRetired(param.name)}
                 retired={isRetired(param.name)}
+                fromSubject={proposed && Object.hasOwn(proposed.params, param.name) ? { value: proposed.params[param.name]!, step: stepLabel ?? proposed.stepId } : undefined}
                 onChange={(value) => change(param.name, value)}
               />
             ))}
@@ -319,6 +556,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
           {checks.map((check) => (
             <CheckLine key={check.key} check={check} />
           ))}
+          {chosen ? <CheckLine check={{ key: 'subject', state: 'ok', text: `Sujet actif : le run sera rattaché à « ${chosen.title} »` }} /> : null}
         </ul>
       </section>
 

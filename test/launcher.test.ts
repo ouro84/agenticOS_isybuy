@@ -213,9 +213,41 @@ describe('translateCliExit (table de la tâche 1)', () => {
     assert.ok(long.endsWith('…') && !long.includes('�'));
   });
 
+  it('avertissements de stderr (sujet introuvable, anti-doublon) avant un refus : ignorés par usageMessage, refus bien traduit (ADR-0029)', () => {
+    const subject = 'Avertissement : sujet disparu du run d\'origine introuvable : run non rattaché\n';
+    const busy = 'Avertissement : 2 run(s) récent(s) illisible(s) pour l\'instant ; l\'anti-doublon ne les voit pas.\n';
+    assert.equal(usageMessage(`${subject}Autoriser impossible : une suite autorisée existe déjà\n\nUsage : agenticos\n`), 'Autoriser impossible : une suite autorisée existe déjà');
+    assert.equal(usageMessage(`${subject}${busy}valeur manquante pour --x\r\n`), 'valeur manquante pour --x');
+    assert.equal(usageMessage(subject), 'paramètres refusés par le CLI');
+    // Sujet supprimé puis double « Autoriser et continuer » : 409 et motif du refus, pas 400 ni l'avertissement.
+    assert.deepEqual(
+      translateCliExit(exit({ code: 2, stderr: `${subject}Autoriser impossible : une suite autorisée existe déjà pour ce run\n` }), 'authorize'),
+      { ok: false, status: 409, error: 'autorisation impossible', code: 'cli-refused', reason: 'une suite autorisée existe déjà pour ce run' },
+    );
+    // Continuer : le motif ne commence pas par l'avertissement.
+    assert.deepEqual(
+      translateCliExit(exit({ code: 2, stderr: `${subject}Continuer impossible : session claude introuvable\n` }), 'continue'),
+      { ok: false, status: 409, error: 'continuation impossible', reason: 'session claude introuvable' },
+    );
+    // Run : l'avertissement anti-doublon n'est pas l'erreur d'usage.
+    assert.deepEqual(
+      translateCliExit(exit({ code: 2, stderr: `${busy}Sujet introuvable : x\n` })),
+      { ok: false, status: 400, error: 'Sujet introuvable : x' },
+    );
+  });
+
   it('arguments : paramètres en --nom=valeur, puis --detach et --registry en dernier', () => {
     const args = cliArgs({ actionId: 'echo', params: { dossier: '.', mode: '--registry=autre.yaml' }, registryFile: registry }, 'cli.ts');
     assert.deepEqual(args, ['cli.ts', 'run', 'echo', '--dossier=.', '--mode=--registry=autre.yaml', '--detach', '--registry', registry]);
+    // Sujet (ADR-0029) : `--sujet=<id>` après `--replay-of`, avant `--detach` ; sans sujet, la ligne est celle d'avant.
+    assert.deepEqual(
+      cliArgs({ actionId: 'echo', params: { a: 'b' }, registryFile: registry, replayOf: '20261124-x', subjectId: 'facturation-lot-2' }, 'cli.ts'),
+      ['cli.ts', 'run', 'echo', '--a=b', '--replay-of=20261124-x', '--sujet=facturation-lot-2', '--detach', '--registry', registry],
+    );
+    assert.deepEqual(
+      cliArgs({ actionId: 'echo', params: {}, registryFile: registry, subjectId: 's1' }, 'cli.ts'),
+      ['cli.ts', 'run', 'echo', '--sujet=s1', '--detach', '--registry', registry],
+    );
     // Par argument : sa longueur, deux guillemets, l'espace de libuv, et 1 de plus par `"` ou `\`.
     assert.equal(commandLineLength(['a"b', 'c\\']), (3 + 3 + 1) + (2 + 3 + 1));
     assert.equal(commandLineLength(['a', 'b', 'c']), 3 * (1 + 3));

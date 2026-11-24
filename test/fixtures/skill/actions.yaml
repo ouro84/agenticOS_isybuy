@@ -16,9 +16,9 @@ actions:
     label: Skill par fichier
     runner: claude
     skill_file: skills/revue/SKILL.md
-    skill_args: "{{sujet}}"
+    skill_args: "{{objet}}"
     params:
-      - { name: sujet }
+      - { name: objet }
   - id: skill-nu
     label: Skill sans argument
     runner: claude

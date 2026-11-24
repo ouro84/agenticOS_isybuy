@@ -8,10 +8,13 @@ export type Route =
   | { name: 'run'; id: string }
   | { name: 'actions' }
   | { name: 'action'; id: string }
+  | { name: 'subjects' }
+  | { name: 'subject'; id: string }
   | { name: 'not-found' };
 
 export const HISTORY_PATH = '/historique';
 export const ACTIONS_PATH = '/actions';
+export const SUBJECTS_PATH = '/sujets';
 
 function segment(raw: string): string | null {
   try {
@@ -25,6 +28,7 @@ export function parseRoute(pathname: string): Route {
   if (pathname === '/' || pathname === '') return { name: 'home' };
   if (pathname === HISTORY_PATH || pathname === `${HISTORY_PATH}/`) return { name: 'history' };
   if (pathname === ACTIONS_PATH || pathname === `${ACTIONS_PATH}/`) return { name: 'actions' };
+  if (pathname === SUBJECTS_PATH || pathname === `${SUBJECTS_PATH}/`) return { name: 'subjects' };
   const run = /^\/runs\/([^/]+)\/?$/.exec(pathname);
   if (run?.[1]) {
     const id = segment(run[1]);
@@ -35,6 +39,11 @@ export function parseRoute(pathname: string): Route {
     const id = segment(action[1]);
     return id === null ? { name: 'not-found' } : { name: 'action', id };
   }
+  const subject = /^\/sujets\/([^/]+)\/?$/.exec(pathname);
+  if (subject?.[1]) {
+    const id = segment(subject[1]);
+    return id === null ? { name: 'not-found' } : { name: 'subject', id };
+  }
   return { name: 'not-found' };
 }
 
@@ -43,6 +52,9 @@ export const historyPath = (search = ''): string => `${HISTORY_PATH}${search}`;
 export const runPath = (id: string): string => `/runs/${encodeURIComponent(id)}`;
 export const actionsPath = (): string => ACTIONS_PATH;
 export const actionPath = (id: string): string => `${ACTIONS_PATH}/${encodeURIComponent(id)}`;
+
+export const subjectsPath = (): string => SUBJECTS_PATH;
+export const subjectPath = (id: string): string => `${SUBJECTS_PATH}/${encodeURIComponent(id)}`;
 
 const NAV_EVENT = 'agenticos:navigate';
 

@@ -36,6 +36,8 @@ export interface RunLaunchRequest {
   registryFile: string;
   /** Rejouer : id du run (ou de l'entrée héritée) relancé, transmis en `--replay-of`. */
   replayOf?: string;
+  /** Sujet rattaché explicitement (ADR-0029), transmis en `--sujet` ; validé par le serveur, revalidé par le CLI qui fait foi. */
+  subjectId?: string;
 }
 
 /** Continuer (ADR-0012) : `agenticos continue <id>`, consigne écrite sur l'entrée standard du CLI. */
@@ -98,7 +100,7 @@ export interface CliExit {
 }
 
 /**
- * Arguments du CLI : paramètres en `--nom=valeur` (une valeur qui commence par `-` reste une valeur), `--replay-of`,
+ * Arguments du CLI : paramètres en `--nom=valeur` (une valeur qui commence par `-` reste une valeur), `--replay-of`, `--sujet`,
  * puis `--detach` et `--registry` en dernier, parce que la dernière occurrence l'emporte dans `parseRunArgs`.
  * Une suite : `continue <id> --detach --registry <fichier>`, sans consigne (elle passe par stdin) ; une autorisation y
  * ajoute `--allow <numéros>` (entiers validés par la route, jamais un texte venu d'un CR) et `--expect <empreinte>`.
@@ -115,6 +117,7 @@ export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
     cliPath, 'run', request.actionId,
     ...Object.entries(request.params).map(([name, value]) => `--${name}=${value}`),
     ...(request.replayOf !== undefined ? [`--replay-of=${request.replayOf}`] : []),
+    ...(request.subjectId !== undefined ? [`--sujet=${request.subjectId}`] : []),
     '--detach', '--registry', request.registryFile,
   ];
 }
@@ -146,9 +149,10 @@ function truncateUtf8(text: string, maxBytes: number): string {
   return `${text.slice(0, end)}…`;
 }
 
-/** Premier paragraphe de stderr : le message d'usage sans le texte d'aide qui le suit. */
+/** Premier paragraphe de stderr : le message d'usage sans le texte d'aide qui le suit ni les lignes `Avertissement : …` qui le précèdent. */
 export function usageMessage(stderr: string): string {
-  const [first] = stderr.replace(/^﻿/, '').trim().split(/\r?\n[ \t]*\r?\n/, 1);
+  const withoutWarnings = stderr.replace(/^﻿/, '').split(/\r?\n/).filter((line) => !line.trimStart().startsWith('Avertissement :')).join('\n');
+  const [first] = withoutWarnings.trim().split(/\r?\n[ \t]*\r?\n/, 1);
   const message = (first ?? '').trim();
   return truncateUtf8(message === '' ? 'paramètres refusés par le CLI' : message, MAX_ERROR_BYTES);
 }

@@ -10,6 +10,7 @@ import type { Pair, YAMLMap } from 'yaml';
 import { isProposableToolName } from '../runs/proposals.ts';
 import { TECHNICAL_STATES, VERDICTS } from '../runs/status.ts';
 import { DEFAULT_TIMEOUT_MS, parseDuration } from './duration.ts';
+import { readJourneys, resolveJourneys } from './journeys.ts';
 import {
   AGENT_PATTERN,
   CLI_FLAG_NAMES,
@@ -39,6 +40,7 @@ import type {
   Action,
   ActionParam,
   DriftConfig,
+  Journey,
   FileSignature,
   McpMode,
   PrepareStep,
@@ -53,7 +55,7 @@ import type {
   SourceLocation,
 } from './schema.ts';
 
-const MANIFEST_KEYS = new Set(['provider', 'include', 'actions', 'legacy_journal', 'drift']);
+const MANIFEST_KEYS = new Set(['provider', 'include', 'actions', 'legacy_journal', 'drift', 'parcours']);
 const DRIFT_KEYS = new Set(['dir', 'glob', 'ignore']);
 
 /** Stat d'un fichier, au format bigint (ino exact) ; injectable. */
@@ -97,6 +99,8 @@ const SOLE_PLACEHOLDER = /^\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$/;
 
 interface Context {
   actions: Action[];
+  /** Parcours lus, avant les vérifications croisées (ADR-0029). */
+  journeys: Journey[];
   legacyJournals: LegacyJournal[];
   errors: RegistryIssue[];
   warnings: RegistryIssue[];
@@ -130,7 +134,7 @@ function watch(ctx: Context, file: string): FileSignature {
 export function loadRegistry(rootFile: string, options: LoadOptions = {}): Registry {
   const statAt = (options.now ?? Date.now)();
   const ctx: Context = {
-    actions: [], legacyJournals: [], errors: [], warnings: [], declared: new Map(), legacyRefs: [], stateRefs: [],
+    actions: [], journeys: [], legacyJournals: [], errors: [], warnings: [], declared: new Map(), legacyRefs: [], stateRefs: [],
     files: new Map(), promptRefs: [], drift: [], fileErrors: 0, rootBroken: false,
     stat: options.stat ?? defaultStat, read: options.read ?? ((file) => readFileSync(file, 'utf8')),
   };
@@ -139,8 +143,11 @@ export function loadRegistry(rootFile: string, options: LoadOptions = {}): Regis
     if (!ctx.declared.has(ref.id)) ctx.warnings.push({ ...ref.at, message: `action « ${ref.id} » absente du registre` });
   }
   checkStateRefs(ctx);
+  const resolved = resolveJourneys(ctx.journeys, ctx.actions);
+  ctx.errors.push(...resolved.errors);
+  ctx.warnings.push(...resolved.warnings);
   return {
-    actions: ctx.actions, legacyJournals: ctx.legacyJournals, errors: ctx.errors, warnings: ctx.warnings,
+    actions: ctx.actions, journeys: resolved.journeys, legacyJournals: ctx.legacyJournals, errors: ctx.errors, warnings: ctx.warnings,
     files: [...ctx.files.values()], statAt, promptRefs: ctx.promptRefs, drift: ctx.drift, fileErrors: ctx.fileErrors,
     rootBroken: ctx.rootBroken,
   };
@@ -283,6 +290,11 @@ function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?
         }
       }
     }
+  }
+
+  const journeysNode = root.get('parcours', true);
+  if (journeysNode !== undefined && !(isScalar(journeysNode) && journeysNode.value === null)) {
+    ctx.journeys.push(...readJourneys(journeysNode, { file, provider, lineOf }, ctx));
   }
 
   const actionsNode = root.get('actions', true);

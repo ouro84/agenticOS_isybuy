@@ -45,6 +45,9 @@ Arnaud seul, sur son PC Windows 11, en local. Profil TDAH : un outil qui ne donn
 - **CR** (compte rendu) : `report.md` d'un run : message final de l'agent précédé d'un frontmatter.
 - **Statut** : verdict d'un run (ADR-0005) : `OK`, `PARTIEL`, `PANNE`, `A_VALIDER`, `A_REPONDRE` (ADR-0025), `INCONNU`, plus les états techniques `EN_COURS`, `ECHEC`, `TIMEOUT`, `ARRETE`.
 - **Proposition** : écriture qu'un agent n'a pas le droit de faire seul et qu'il soumet ; un run qui en contient finit en `A_VALIDER`.
+- **Sujet** : un travail suivi dans la durée (une évolution, une demande, un bogue) qui rassemble ses liens (Notion, Jira, documents) et ses runs. Un dossier `sujets/<id>/` avec un `sujet.yaml` (ADR-0029).
+- **Parcours** : l'enchaînement d'étapes que suit un sujet (spec, testabilité, refinement, recette, release…). Déclaré par le fournisseur dans son manifeste : c'est un savoir métier, l'OS ne fait que l'afficher.
+- **Étape** : un maillon d'un parcours. Une étape qui porte une action se lance depuis le sujet ; une étape sans action est un **jalon**, que rien ne lance (Ready, Livré). Une étape dont l'action est introuvable au registre devient un jalon avec un avertissement.
 - **iZy** : le compagnon visuel de l'OS.
 
 ## 6. Exigences
@@ -91,6 +94,25 @@ Les droits d'une action tiennent en deux champs : `allowedTools` (règles d'outi
 Une action `claude` peut déclarer une étape de préparation (ADR-0019) : `prepare` lance un script du fournisseur avant claude, dans `runs/<id>/prepare/` (`command`, `args` avec le seul jeton `{{prepare_dir}}`, `preamble_file`, `expect`, `success_codes`, `timeout`). Une préparation en échec finit le run en `PANNE` sans lancer claude. `setting_sources` isole claude des réglages (`--setting-sources`). C'est ce qui permet la bascule de R23.
 
 Un run part sans aucun serveur MCP ; `mcp: claudeai` ouvre les connecteurs claude.ai, et chaque outil de lecture se nomme dans `allowedTools` (ADR-0020). `agent` lance le run sous une fiche d'agent du fournisseur (`--agent`), qui plafonne ses outils et fixe son modèle ; sans `Agent` ni `Task` déclarés, les sous-agents sont interdits (ADR-0021).
+
+Un fournisseur peut déclarer des parcours (ADR-0029), dans un bloc `parcours` de premier niveau du manifeste :
+
+```yaml
+parcours:
+  - id: produit
+    label: Sujet produit
+    etapes:
+      - { id: discovery, label: Discovery }                  # sans action : jalon, entrée du parcours
+      - id: spec
+        label: Spécification
+        action: product-spec
+        apres: [discovery, refinement]                       # prédécesseurs ; un retour est une révision
+        params: { besoin: "Spécifier « {{sujet.titre}} » ({{sujet.jira}})" }
+      - { id: refinement, label: Refinement, action: refinement-council, params: { cle: "{{sujet.jira}}" } }
+      - { id: ready, label: Ready }
+```
+
+L'ordre de la liste donne le chemin principal ; `apres`, facultatif, liste les prédécesseurs d'une étape. `params` associe un paramètre de l'action à un texte où seuls `{{sujet.titre}}` et `{{sujet.jira}}` (la première clé Jira du sujet) sont permis : ces valeurs préremplissent le lancement, rien ne part sans « Lancer ». Une faute de forme écarte ce parcours seul (R4) ; une action ou un paramètre introuvable ne donne qu'un avertissement.
 
 ### 6.2 Actions V1
 
@@ -155,6 +177,13 @@ L'interface est un produit en soi : un outil terne est un outil abandonné. La d
   - Ton Jarvis par défaut (majordome compétent, flegme, légère ironie) ; une veine GLaDOS perce sur les pannes et sur les CR non lus depuis longtemps.
   - Pas de voix.
 - R31. Recherche plein texte et filtres (action, statut, période) sur l'historique.
+
+### 6.9 Sujets
+
+- R32. **Sujet.** Un sujet est un dossier `<subjectsDir>/<id>/sujet.yaml` : `titre`, `parcours`, `notion` (URL, vide pour un sujet local), `jira` (clés), `documents` (titre et URL), `statut` (`actif` ou `clos`), `createdAt`. L'identifiant est le nom du dossier, figé à la création. `agenticos sujet new --titre … --parcours <id> [--notion URL] [--jira CLE …] [--id slug]` le crée (parcours inconnu, id pris ou valeur refusée : code 2, rien d'écrit) ; `agenticos sujet list` les liste. Le reste de l'édition (statut, documents, clés) se fait à la main dans `sujet.yaml` ; le serveur ne l'écrit jamais. Un fichier fautif sur le titre, le parcours ou le statut rend le sujet illisible et signalé ; les autres fautes sont ignorées avec un avertissement.
+- R33. **Rattachement explicite et hérité.** `agenticos run <action> --sujet <id>` et le champ « Sujet » du lancement rattachent un run à un sujet actif ; le lien (`subjectId`) s'écrit une fois dans `meta.json`. Un sujet absent, illisible ou clos refuse le lancement (code 2, aucun run créé). Rejouer et Continuer reprennent le sujet du run d'origine, même clos ; s'il a disparu, le run n'est pas rattaché et un avertissement le dit. Un run sans sujet se comporte exactement comme avant.
+- R34. **Rattachement déduit.** À la lecture, un run sans lien dont un paramètre vaut exactement la clé Jira d'un seul sujet est rattaché à ce sujet. Le rattachement n'est jamais écrit ni hérité. Si plusieurs sujets portent la clé, aucun rattachement : l'ambiguïté est signalée sur le CR et dans la liste. L'interface distingue toujours explicite et déduit.
+- R35. **Page du sujet, badge et préremplissage.** `/sujets/<id>` montre le bandeau du sujet (statut, parcours, liens Notion, Jira et documents), « Où en est le sujet » (dernier run, étape suivante, bouton qui ouvre le lancement prérempli) et le registre des étapes, chacune avec ses runs ; une étape devenue jalon faute d'action porte un avertissement. `/sujets` liste les sujets avec leur dernier run. Le CR d'un run porte un badge du sujet (explicite, déduit, ambigu, introuvable ou illisible). Le lancement propose un champ « Sujet » (sujets actifs groupés par parcours) qui préremplit les paramètres de l'étape correspondante, modifiables ; la palette `Ctrl+K` ouvre les sujets actifs et « Tous les sujets ». Une clé Jira est un lien quand `jiraBrowseUrl` est configurée, sinon du texte.
 
 ## 7. Contraintes
 

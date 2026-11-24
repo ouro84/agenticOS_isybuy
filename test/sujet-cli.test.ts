@@ -1,0 +1,166 @@
+// CLI `agenticos sujet new | list` (ADR-0029, issue #36) : sorties et codes.
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { readSubject } from '../src/subjects/store.ts';
+
+const cli = path.join(import.meta.dirname, '..', 'src', 'cli.ts');
+const registry = path.join(import.meta.dirname, 'fixtures', 'registry', 'parcours', 'actions.yaml');
+let scratch: string;
+let subjectsDir: string;
+let config: string;
+
+before(() => {
+  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-sujet-cli-'));
+  subjectsDir = path.join(scratch, 'sujets');
+  config = path.join(scratch, 'config.yaml');
+  writeFileSync(config, '');
+});
+after(() => rmSync(scratch, { recursive: true, force: true }));
+
+function sujet(...args: string[]) {
+  const result = spawnSync(process.execPath, [cli, 'sujet', ...args], {
+    cwd: tmpdir(), encoding: 'utf8',
+    env: { ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_SUBJECTS_DIR: subjectsDir },
+  });
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+const withRegistry = (...args: string[]) => sujet(...args, '--registry', registry);
+
+describe('sujet new', () => {
+  it('crée le sujet, code 0, id puis chemin sur stdout (A2)', () => {
+    const result = withRegistry('new', '--titre', 'Facturation électronique, lot 2', '--parcours', 'produit', '--jira', 'IDT-1234');
+    assert.equal(result.code, 0, result.stderr);
+    const [first, second] = result.stdout.trim().split(/\r?\n/);
+    assert.equal(first, 'Sujet facturation-electronique-lot-2');
+    assert.equal(second, path.join(subjectsDir, 'facturation-electronique-lot-2', 'sujet.yaml'));
+    const read = readSubject('facturation-electronique-lot-2', subjectsDir);
+    assert.ok(read?.ok);
+    assert.equal(read.subject.title, 'Facturation électronique, lot 2');
+    assert.deepEqual(read.subject.jira, ['IDT-1234']);
+    assert.equal(read.subject.journeyId, 'produit');
+    assert.equal(read.subject.status, 'actif');
+  });
+
+  it('même commande : code 2 « Sujet déjà existant », fichier inchangé (A3)', () => {
+    const file = path.join(subjectsDir, 'facturation-electronique-lot-2', 'sujet.yaml');
+    const before = readFileSync(file, 'utf8');
+    const result = withRegistry('new', '--titre', 'Facturation électronique, lot 2', '--parcours', 'produit', '--jira', 'IDT-9999');
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /Sujet déjà existant : facturation-electronique-lot-2/);
+    assert.equal(readFileSync(file, 'utf8'), before);
+  });
+
+  it('parcours inconnu : code 2 avec les parcours connus, rien créé (A3) ; parcours en erreur inconnu aussi', () => {
+    const result = withRegistry('new', '--titre', 'Autre', '--parcours', 'inexistant');
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /parcours inconnu : "inexistant" \(connus : produit, avec-orphelin\)/);
+    assert.ok(!existsSync(path.join(subjectsDir, 'autre')));
+    assert.equal(withRegistry('new', '--titre', 'Autre', '--parcours', 'en-erreur').code, 2);
+  });
+
+  it('--jira répétable et séparé par des virgules, --notion, --id', () => {
+    const result = withRegistry(
+      'new', '--titre', 'Multi', '--parcours', 'produit', '--jira', 'IDT-1,IDT-2', '--jira', ' IDT-3 ', '--notion', 'https://www.notion.so/x-1', '--id', 'mon-multi',
+    );
+    assert.equal(result.code, 0, result.stderr);
+    const read = readSubject('mon-multi', subjectsDir);
+    assert.ok(read?.ok);
+    assert.deepEqual(read.subject.jira, ['IDT-1', 'IDT-2', 'IDT-3']);
+    assert.equal(read.subject.notion, 'https://www.notion.so/x-1');
+  });
+
+  it('--notion vide : sujet local', () => {
+    assert.equal(withRegistry('new', '--titre', 'Local', '--parcours', 'produit', '--notion', '').code, 0);
+    const read = readSubject('local', subjectsDir);
+    assert.ok(read?.ok && read.subject.notion === null);
+  });
+
+  const refused: [string, string[], RegExp][] = [
+    ['titre absent', ['--parcours', 'produit'], /--titre manquant/],
+    ['parcours absent', ['--titre', 'T'], /--parcours manquant/],
+    ['URL refusée', ['--titre', 'T1', '--parcours', 'produit', '--notion', 'ftp://x'], /notion/],
+    ['clé Jira refusée', ['--titre', 'T2', '--parcours', 'produit', '--jira', 'idt-1'], /clé Jira refusée/],
+    ['plus de 20 clés', ['--titre', 'T3', '--parcours', 'produit', '--jira', Array.from({ length: 21 }, (_, i) => `IDT-${i + 1}`).join(',')], /20 clés/],
+    ['id invalide', ['--titre', 'T4', '--parcours', 'produit', '--id', 'Pas Bon'], /id de sujet invalide/],
+    ['nom réservé', ['--titre', 'T5', '--parcours', 'produit', '--id', 'con'], /id de sujet invalide/],
+    ['titre sans slug', ['--titre', '!!!', '--parcours', 'produit'], /--id attendu/],
+    ['titre qui donne un nom réservé', ['--titre', 'Nul', '--parcours', 'produit'], /--id attendu/],
+    ['option inconnue', ['--titre', 'T', '--parcours', 'produit', '--couleur', 'x'], /couleur/],
+  ];
+  for (const [label, args, message] of refused) {
+    it(`${label} : code 2`, () => {
+      const result = withRegistry('new', ...args);
+      assert.equal(result.code, 2);
+      assert.match(result.stderr, message);
+    });
+  }
+
+  it('écriture impossible : code 1', () => {
+    const blocked = path.join(scratch, 'fichier');
+    writeFileSync(blocked, 'x');
+    const result = spawnSync(process.execPath, [cli, 'sujet', 'new', '--titre', 'T', '--parcours', 'produit', '--registry', registry], {
+      cwd: tmpdir(), encoding: 'utf8', env: { ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_SUBJECTS_DIR: blocked },
+    });
+    assert.equal(result.status, 1);
+  });
+});
+
+describe('sujet sans sous-commande, sujet list', () => {
+  it('sans sous-commande ou inconnue : usage, code 2', () => {
+    for (const args of [[], ['inconnue']]) {
+      const result = sujet(...args);
+      assert.equal(result.code, 2);
+      assert.match(result.stderr, /Usage : agenticos/);
+    }
+  });
+
+  it('aucun sujet : « (aucun sujet) », code 0', () => {
+    const empty = path.join(scratch, 'vide');
+    const result = spawnSync(process.execPath, [cli, 'sujet', 'list'], {
+      cwd: tmpdir(), encoding: 'utf8', env: { ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_SUBJECTS_DIR: empty },
+    });
+    assert.equal(result.status, 0);
+    assert.equal(result.stdout.trim(), '(aucun sujet)');
+  });
+
+  it('table : actifs d\'abord, puis id ; colonnes ID STATUT PARCOURS JIRA TITRE', () => {
+    mkdirSync(path.join(subjectsDir, 'a-clos'));
+    writeFileSync(path.join(subjectsDir, 'a-clos', 'sujet.yaml'), 'titre: Ancien\nparcours: produit\nstatut: clos\n');
+    const result = sujet('list');
+    assert.equal(result.code, 0, result.stderr);
+    const lines = result.stdout.trim().split(/\r?\n/);
+    assert.match(lines[0], /^ID\s+STATUT\s+PARCOURS\s+JIRA\s+TITRE$/);
+    const ids = lines.slice(1).map((line) => line.split(/\s+/)[0]);
+    assert.deepEqual(ids, ['facturation-electronique-lot-2', 'local', 'mon-multi', 'a-clos']);
+    assert.match(lines[1], /actif\s+produit\s+IDT-1234\s+Facturation électronique, lot 2$/);
+    assert.match(lines[3], /IDT-1,IDT-2,IDT-3/);
+  });
+
+  it('--json : { subjects, invalid, issues }', () => {
+    const result = sujet('list', '--json');
+    assert.equal(result.code, 0);
+    const data = JSON.parse(result.stdout) as { subjects: { id: string }[]; invalid: unknown[]; issues: unknown[] };
+    assert.equal(data.subjects.length, 4);
+    assert.deepEqual(data.invalid, []);
+    assert.deepEqual(data.issues, []);
+  });
+
+  it('un sujet illisible et un problème de dossier : sur stderr, code 1, les valides restent listés', () => {
+    mkdirSync(path.join(subjectsDir, 'casse'));
+    writeFileSync(path.join(subjectsDir, 'casse', 'sujet.yaml'), 'titre: [\n');
+    mkdirSync(path.join(subjectsDir, 'Mauvais-Nom'));
+    const result = sujet('list');
+    assert.equal(result.code, 1);
+    assert.match(result.stdout, /facturation-electronique-lot-2/);
+    assert.match(result.stderr, /Sujet illisible : casse \(YAML illisible/);
+    assert.match(result.stderr, /Problème : dossier ignoré : nom "Mauvais-Nom" invalide/);
+    const json = sujet('list', '--json');
+    assert.equal(json.code, 1);
+    assert.equal((JSON.parse(json.stdout) as { invalid: unknown[] }).invalid.length, 1);
+  });
+});
