@@ -45,6 +45,17 @@ function fromAnswer(answer: Answer, inherited: Entry['inherited']): Entry {
   return entry;
 }
 
+/**
+ * Entrée de brouillon faite d'un commentaire seul (`plus-tard` + commentaire, rien d'autre) : la forme que
+ * `toDraftPayload` donne à une question non touchée qui porte un commentaire. Relue, elle reste non touchée.
+ * Limite connue : un « Plus tard » explicite avec commentaire a la même forme et revient donc ouvert ; ce qui part
+ * est identique (`plus-tard` + commentaire).
+ */
+function isCommentOnly(answer: Answer): answer is Answer & { comment: string } {
+  return answer.state === 'plus-tard' && answer.choice === undefined && answer.other === undefined && answer.text === undefined
+    && answer.comment !== undefined && answer.comment.trim() !== '';
+}
+
 export function initialState(
   view: QuestionsView,
   draft: AnswersFile | null,
@@ -59,11 +70,13 @@ export function initialState(
     info[question.id] = { type: question.type, options: question.options.map((o) => o.id), recommended: [...question.recommended] };
     const saved = draft !== null && Object.hasOwn(draft.answers, question.id) ? draft.answers[question.id] : undefined;
     const heir = Object.hasOwn(inherited, question.id) ? inherited[question.id] : undefined;
-    if (saved !== undefined) entries[question.id] = fromAnswer(saved, null);
+    const fresh: Entry = question.recommended.length > 0 && question.type !== 'libre'
+      ? { state: 'answered', choice: [...question.recommended], touched: false, inherited: null }
+      : { state: 'plus-tard', touched: false, inherited: null };
+    if (saved !== undefined && isCommentOnly(saved)) entries[question.id] = { ...fresh, comment: saved.comment };
+    else if (saved !== undefined) entries[question.id] = fromAnswer(saved, null);
     else if (heir !== undefined) entries[question.id] = fromAnswer(heir, { from: heir.from, at: heir.at });
-    else if (question.recommended.length > 0 && question.type !== 'libre') {
-      entries[question.id] = { state: 'answered', choice: [...question.recommended], touched: false, inherited: null };
-    } else entries[question.id] = { state: 'plus-tard', touched: false, inherited: null };
+    else entries[question.id] = fresh;
   }
   return { order, current: 0, recap: false, entries, note: draft?.note ?? '', info };
 }
@@ -111,12 +124,10 @@ export function reduce(state: QuestionsState, action: QuestionsAction): Question
       if (spec === undefined || spec.type !== 'libre') return state;
       return withEntry(state, action.id, (entry) => ({ ...entry, state: 'answered', text: action.text, touched: true }));
     }
-    // Écrire un commentaire touche la question : ce qui est affiché (la recommandation présélectionnée comprise) part
-    // tel quel, et le brouillon (`toDraftPayload`, entrées touchées seulement) garde le commentaire.
+    // Un commentaire seul ne valide rien : ni l'état ni `touched` ne bougent (une question non touchée part en
+    // `plus-tard` avec son commentaire). `toDraftPayload` le garde quand même dans le brouillon.
     case 'comment':
-      return withEntry(state, action.id, (entry) =>
-        action.text === '' ? omit(entry, 'comment') : { ...entry, comment: action.text, touched: true },
-      );
+      return withEntry(state, action.id, (entry) => (action.text === '' ? omit(entry, 'comment') : { ...entry, comment: action.text }));
     case 'state': {
       const spec = Object.hasOwn(state.info, action.id) ? state.info[action.id] : undefined;
       if (spec === undefined) return state;
@@ -197,13 +208,15 @@ export function toPayload(state: QuestionsState): { answers: Record<string, Answ
 }
 
 /**
- * Charge utile du brouillon (PUT) : seulement les questions qu'Arnaud a touchées, mises en forme comme `toPayload`.
- * Une question absente reste « non touchée » au rechargement : `initialState` lui remet sa recommandation.
+ * Charge utile du brouillon (PUT) : les questions qu'Arnaud a touchées, plus celles qui portent un commentaire, mises
+ * en forme comme `toPayload` (une non touchée commentée : `plus-tard` + commentaire). Une question absente, ou commentée
+ * sans être touchée, reste « non touchée » au rechargement : `initialState` lui remet sa recommandation.
  */
 export function toDraftPayload(state: QuestionsState): { answers: Record<string, Answer>; note: string } {
   const answers: Record<string, Answer> = {};
   for (const id of state.order) {
-    if (state.entries[id].touched) answers[id] = payloadOf(state.entries[id], state.info[id]);
+    const entry = state.entries[id];
+    if (entry.touched || filled(entry.comment)) answers[id] = payloadOf(entry, state.info[id]);
   }
   return { answers, note: state.note };
 }

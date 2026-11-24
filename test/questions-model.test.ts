@@ -111,10 +111,32 @@ describe('reduce', () => {
     assert.deepEqual(s.entries.q1.choice, ['B']);
     assert.deepEqual(toPayload(s).answers.q1, { state: 'answered', choice: ['B'] });
   });
-  it('un commentaire touche la question : la recommandation affichée part avec lui', () => {
+  it('un commentaire seul ne valide pas la recommandation : plus-tard + commentaire', () => {
     const s = reduce(start(), { type: 'comment', id: 'q1', text: 'vu' });
-    assert.equal(s.entries.q1.touched, true);
-    assert.deepEqual(toPayload(s).answers.q1, { state: 'answered', choice: ['A'], comment: 'vu' });
+    assert.deepEqual(pick(s.entries.q1), { state: 'answered', choice: ['A'], touched: false });
+    assert.equal(openCount(s), 3);
+    assert.deepEqual(toPayload(s).answers.q1, { state: 'plus-tard', comment: 'vu' });
+  });
+  it('commentaire seul : gardé par le brouillon, relu non touché, recommandation présélectionnée', () => {
+    const s = reduce(start(), { type: 'comment', id: 'q1', text: 'vu' });
+    const draft = toDraftPayload(s);
+    assert.deepEqual(draft.answers, { q1: { state: 'plus-tard', comment: 'vu' } });
+    const reloaded = initialState(VIEW, draftOf(draft.answers), {});
+    assert.deepEqual(pick(reloaded.entries.q1), { state: 'answered', choice: ['A'], touched: false });
+    assert.equal(reloaded.entries.q1.comment, 'vu');
+    assert.equal(openCount(reloaded), 3);
+    assert.deepEqual(toPayload(reloaded).answers.q1, { state: 'plus-tard', comment: 'vu' });
+  });
+  it('un commentaire fait d’espaces n’entre pas dans le brouillon', () => {
+    const s = reduce(start(), { type: 'comment', id: 'q1', text: '   ' });
+    assert.deepEqual(toDraftPayload(s).answers, {});
+  });
+  it('touchée puis commentée : le brouillon la rend touchée, avec son commentaire', () => {
+    let s = reduce(start(), { type: 'choose', id: 'q1', option: 'B' });
+    s = reduce(s, { type: 'comment', id: 'q1', text: 'vu' });
+    const reloaded = initialState(VIEW, draftOf(toDraftPayload(s).answers), {});
+    assert.deepEqual(pick(reloaded.entries.q1), { state: 'answered', choice: ['B'], touched: true });
+    assert.equal(reloaded.entries.q1.comment, 'vu');
   });
   it('text et comment s’enregistrent', () => {
     let s = reduce(start(), { type: 'text', id: 'q3', text: 'libre' });

@@ -183,6 +183,18 @@ describe('PUT /api/runs/:id/answers', () => {
     assert.deepEqual(state.entries.q3.choice, ['B']);
   });
 
+  it('commentaire seul : écrit en plus-tard + commentaire, relu non touché avec la recommandation', async () => {
+    const id = await writeRun();
+    const reply = await put(id, { expect: FP, answers: { q1: { state: 'plus-tard', comment: 'à voir' } }, note: '' });
+    assert.equal(reply.status, 200, reply.body);
+    assert.deepEqual(JSON.parse(readFileSync(answersFile(id), 'utf8')).answers, { q1: { state: 'plus-tard', comment: 'à voir' } });
+    const shown = (await detail(id)).questions;
+    const state = initialState(shown, shown.draft, shown.inherited);
+    assert.equal(state.entries.q1.touched, false);
+    assert.deepEqual(state.entries.q1.choice, ['A']);
+    assert.equal(state.entries.q1.comment, 'à voir');
+  });
+
   it('empreinte périmée : 409 questions-changed, rien écrit', async () => {
     const id = await writeRun();
     const reply = await put(id, { expect: 'f'.repeat(64), answers: ANSWERS });

@@ -482,6 +482,7 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload }: FormProps) 
   const mounted = useRef(true);
   const pending = useRef<AbortController | null>(null);
   const lastIndex = useRef(state.current);
+  const wasRecap = useRef(state.recap);
   const latest = useRef(state);
   latest.current = state;
 
@@ -548,11 +549,16 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload }: FormProps) 
   // La question affichée change et le focus est tombé avec l'ancienne : il va au texte de la nouvelle.
   useEffect(() => {
     const focused = document.activeElement;
-    if (focused === null || focused === document.body) {
+    const leftRecap = wasRecap.current && !state.recap;
+    if (leftRecap) {
+      // Retour du récap (bouton, ligne de la question courante) : le focus va toujours au texte de la question.
+      headingRef.current?.focus({ preventScroll: true });
+    } else if (focused === null || focused === document.body) {
       if (state.recap) titleRef.current?.focus({ preventScroll: true });
       else if (lastIndex.current !== state.current) headingRef.current?.focus({ preventScroll: true });
     }
     lastIndex.current = state.current;
+    wasRecap.current = state.recap;
   }, [state.current, state.recap]);
 
   useEffect(() => {
@@ -582,6 +588,11 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload }: FormProps) 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return;
     const target = event.target as HTMLElement;
+    // Entrée maintenue : une seule validation, jamais une chaîne de recommandations validées jusqu'au récap.
+    if (event.key === 'Enter' && event.repeat) {
+      if (!target.closest('textarea')) event.preventDefault();
+      return;
+    }
     if (target.closest('textarea, input:not([type="radio"]):not([type="checkbox"]), select, [contenteditable="true"]')) return;
     // Entrée sur un bouton, un lien ou un repli : le geste de l'élément, pas la validation de la question.
     if (event.key === 'Enter' && target.closest('button, a, summary')) return;

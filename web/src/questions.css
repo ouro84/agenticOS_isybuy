@@ -701,8 +701,10 @@ button.qrecap__line:focus-visible {
 /* ---------- Fenêtre étroite ou basse ---------- */
 
 @media (max-width: 44rem), (max-height: 40rem) {
+  /* Dans le flux, mais toujours positionnée : le cadre et le fond (pseudo-éléments absolus) restent bornés à la rangée */
   .qpanel__bar {
-    position: static;
+    position: relative;
+    bottom: auto;
     filter: none;
   }
 }
