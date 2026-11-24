@@ -43,7 +43,7 @@ Arnaud seul, sur son PC Windows 11, en local. Profil TDAH : un outil qui ne donn
 - **Runner** : manière d'exécuter une action. V1 : `claude` (`claude -p --output-format stream-json`), `script` (PowerShell ou Python), `cloud-trigger` (lecture seule).
 - **Run** : une exécution d'une action. Un dossier `runs/<id>/`.
 - **CR** (compte rendu) : `report.md` d'un run : message final de l'agent précédé d'un frontmatter.
-- **Statut** : verdict d'un run (ADR-0005) : `OK`, `PARTIEL`, `PANNE`, `A_VALIDER`, `INCONNU`, plus les états techniques `EN_COURS`, `ECHEC`, `TIMEOUT`, `ARRETE`.
+- **Statut** : verdict d'un run (ADR-0005) : `OK`, `PARTIEL`, `PANNE`, `A_VALIDER`, `A_REPONDRE` (ADR-0025), `INCONNU`, plus les états techniques `EN_COURS`, `ECHEC`, `TIMEOUT`, `ARRETE`.
 - **Proposition** : écriture qu'un agent n'a pas le droit de faire seul et qu'il soumet ; un run qui en contient finit en `A_VALIDER`.
 - **iZy** : le compagnon visuel de l'OS.
 

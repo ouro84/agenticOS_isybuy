@@ -27,3 +27,10 @@ Un agent en `claude -p` n'a pas d'interlocuteur : quand le skill attend un choix
 - Un double envoi se heurte à 409 `already-answered` ou au refus doublon du CLI (ADR-0011) : jamais deux suites.
 - Un CR ancien qui finit en `PARTIEL` avec des « Points à trancher » reste lisible ; seule l'analyse de secours peut en tirer des questions.
 - `RunSummary.questionsCount` expose le nombre de questions ; il vaut 0 tant que l'analyse n'est pas branchée.
+- Limites acceptées, relevées en relecture :
+  - le lien « Ouvrir » vérifie le confinement lexicalement avant tout accès disque (chemins UNC, chemins de périphérique et flux de données alternatifs refusés), puis par `realpath`. Un lien symbolique placé dans le dossier et pointant vers un partage réseau reste suivi : le créer demande un privilège ;
+  - le script d'ouverture ne revérifie pas le confinement (fenêtre TOCTOU acceptée) : le programme ouvrant vient de la liste d'extensions autorisées ;
+  - un `.html` s'ouvre dans le navigateur par défaut (`file://`) ;
+  - un nom de fichier contenant `#` ne s'ouvre pas (le fragment est coupé) ;
+  - un `reponses.json` envoyé bloque tout nouvel envoi, sauf si la suite a fini en `ECHEC`, `TIMEOUT` ou `ARRETE` ;
+  - le brouillon ne garde que les questions touchées ou commentées.

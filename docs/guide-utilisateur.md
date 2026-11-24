@@ -18,14 +18,15 @@ AgenticOS est le cockpit local d'où je lance mes agents Claude (les routines d'
    - [iZy, le son et les toasts](#izy-le-son-et-les-toasts)
    - [Le toast Windows](#le-toast-windows)
 7. [Décider : les propositions d'un agent](#décider--les-propositions-dun-agent)
-8. [Rejouer et Continuer](#rejouer-et-continuer)
-9. [Retrouver un compte rendu](#retrouver-un-compte-rendu)
-10. [Déclarer une action](#déclarer-une-action)
-11. [Ce qu'un run a le droit de faire](#ce-quun-run-a-le-droit-de-faire)
-12. [Où sont les fichiers](#où-sont-les-fichiers)
-13. [Quand ça ne marche pas](#quand-ça-ne-marche-pas)
-14. [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là)
-15. [Lexique](#lexique)
+8. [Répondre aux questions d'un agent](#répondre-aux-questions-dun-agent)
+9. [Rejouer et Continuer](#rejouer-et-continuer)
+10. [Retrouver un compte rendu](#retrouver-un-compte-rendu)
+11. [Déclarer une action](#déclarer-une-action)
+12. [Ce qu'un run a le droit de faire](#ce-quun-run-a-le-droit-de-faire)
+13. [Où sont les fichiers](#où-sont-les-fichiers)
+14. [Quand ça ne marche pas](#quand-ça-ne-marche-pas)
+15. [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là)
+16. [Lexique](#lexique)
 
 ## À quoi ça sert
 
@@ -218,18 +219,19 @@ Le CR est le fichier `report.md` du run : un en-tête (action, paramètres, stat
 | PARTIEL | Partiel | Fait en partie, la cause est donnée |
 | PANNE | Panne | Rien d'exploitable |
 | A_VALIDER | À valider | Travail fait, des écritures attendent mon accord |
+| A_REPONDRE | À répondre | Une question de l'agent l'empêche de finir ; il attend mes réponses |
 | INCONNU | Inconnu | La ligne `STATUT:` manque en tête du message final |
 | EN_COURS | En cours / En file | Run pas fini ; « En file » s'il attend une place |
 | ECHEC | Échec | Process en erreur, worker disparu, session introuvable |
 | TIMEOUT | Délai dépassé | Délai de l'action dépassé, ou 2 h d'attente en file |
 | ARRETE | Arrêté | Arrêt demandé |
 
-Les cinq premiers sont des verdicts, rendus par l'agent ; les quatre derniers sont des états techniques posés par AgenticOS. L'agent écrit son verdict sur la première ligne de son message (`STATUT: OK`, `STATUT: PARTIEL — cause`). C'est le préambule `prompts/_statut.md`, injecté par AgenticOS dans chaque consigne, qui le lui demande (ADR-0005).
+Les six premiers sont des verdicts, rendus par l'agent ; les quatre derniers sont des états techniques posés par AgenticOS. L'agent écrit son verdict sur la première ligne de son message (`STATUT: OK`, `STATUT: PARTIEL — cause`). C'est le préambule `prompts/_statut.md`, injecté par AgenticOS dans chaque consigne, qui le lui demande (ADR-0005).
 
 Deux sections du CR sont à lire en premier :
 
 - « Permissions refusées » liste ce que l'agent a tenté sans en avoir le droit. C'est là qu'on voit qu'une règle du manifeste ne correspond pas ;
-- « Points à trancher », dans le CR d'un skill : un run tourne sans interlocuteur, donc l'agent ne pose aucune question. Il prend l'option la plus prudente et liste ce qu'il attendait de moi. J'y réponds par « Continuer ».
+- « Points à trancher », dans le CR d'un skill : un run tourne sans interlocuteur, donc l'agent ne pose aucune question en direct. Il prend l'option la plus prudente et liste ce qu'il attendait de moi, dans un bloc `questions` que l'écran Run transforme en panneau de réponse (voir « Répondre aux questions d'un agent »). Un CR plus ancien, qui n'a que des questions écrites `> **Q1.**`, est lu lui aussi.
 
 Pour `brief-etat`, le verdict décrit l'état du brief observé, pas la qualité de la lecture.
 
@@ -280,6 +282,34 @@ Avant de cliquer :
 - si les propositions ont changé entre l'affichage et le clic (fichier resynchronisé), l'accord est refusé : il faut relire.
 
 Depuis le 23 novembre 2026, `product-spec` d'AgentPO déclare `createJiraIssue` comme proposable : la création des tickets d'une spec validée passe par cet écran. Pour ouvrir un autre outil, il faut deux gestes côté fournisseur : le déclarer dans `proposable_tools`, et le retirer de la liste `ask` de son `.claude/settings.json` (Claude Code fait passer `ask` avant tout accord, donc un outil en `ask` reste refusé en `claude -p`). La liste `ask` de `~\.claude\settings.json` compte aussi : le 23 novembre 2026, `createJiraIssue` y était encore et la suite autorisée a été refusée (`"source":"config"` dans le transcript).
+
+## Répondre aux questions d'un agent
+
+Un agent qui attend un choix de ma part ne peut pas me le demander en direct (ADR-0025). Il termine son CR par un bloc ` ```questions ` : une question par entrée, avec ses options, sa recommandation et sa raison. Si une question l'empêche de finir, son verdict est `A_REPONDRE` (code de sortie 3) ; des questions non bloquantes accompagnent n'importe quel autre statut. Il n'y a jamais de bloc `propositions` avec `A_REPONDRE` : les écritures se proposent dans la suite, à jour de mes réponses.
+
+Où je le vois :
+
+- le groupe « À répondre » est en tête de la boîte CR, avant « À valider ». Le run y reste, lu ou non, tant qu'il n'a pas de suite ;
+- un toast Windows le signale à la fin du run ;
+- sur l'écran Run, le panneau « Questions de l'agent » apparaît dans le CR.
+
+Le panneau pose une question à la fois :
+
+- une barre de progression en haut, une pastille par question, puis « Récap » ;
+- chaque question affiche son thème, ses options, la recommandation de l'agent (« Pourquoi cette recommandation »), ce qui lui manque s'il le dit (« Ce qui manque à l'agent »), un champ « Autre réponse » et un « Commentaire pour l'agent » ;
+- au clavier : `1` à `9` choisit une option, `Entrée` valide et passe à la suivante, les flèches naviguent d'une question à l'autre ;
+- « Tout accepter » retient la recommandation de l'agent pour toutes les questions qui en ont une ;
+- le récapitulatif liste chaque réponse avec sa note et montre l'aperçu de la consigne qui partira. Un clic sur une ligne rouvre la question.
+
+Le brouillon s'enregistre dans `runs/<id>/reponses.json` 800 ms après la dernière saisie (« Brouillon enregistré à 14:32 »). Il ne garde que les questions que j'ai touchées ou commentées. Je peux fermer l'onglet et revenir. Si les questions ont changé depuis l'affichage (CR réécrit, fichier resynchronisé), le brouillon est ignoré et l'envoi coupé : il faut relire.
+
+« Envoyer » lance la suite par le même chemin que « Continuer » (même session, mêmes droits, ADR-0022), avec une consigne composée par le serveur : les questions et les réponses y sont citées entre délimiteurs, jamais passées comme des ordres. Un seul envoi par run : une fois la suite partie, le panneau se verrouille, sauf si elle a fini en `ECHEC`, `TIMEOUT` ou `ARRETE`, auquel cas il revient.
+
+Une question qui a déjà reçu ma réponse plus haut dans la chaîne de suites arrive préremplie, avec la mention de son origine : la même question n'est pas posée deux fois.
+
+Le lien « Source » d'une question ouvre le fichier cité dans l'application par défaut de Windows, à trois conditions : il existe, il est dans un dossier de l'action, et son extension est `.md`, `.txt`, `.json`, `.yaml`, `.yml`, `.csv`, `.html` ou `.pdf`. Un nom de fichier qui contient `#` ne s'ouvre pas. Un `.html` s'ouvre dans le navigateur.
+
+Pour une relance libre, sans question (une précision, une demande en plus), « Continuer » reste là : voir la section suivante.
 
 ## Rejouer et Continuer
 
@@ -467,6 +497,7 @@ AgenticOS/
     system-prompt.md        prompt système envoyé (action `skill` seulement)
     prepare/                données écrites par le script de préparation (action avec `prepare`)
     marks.json              lecture et refus (écrit par le serveur seul)
+    reponses.json           brouillon et envoi des réponses aux questions (écrit par le serveur seul)
     stop.request            demande d'arrêt
   state/
     serveur.out.log, serveur.err.log, serveur.pid
@@ -513,7 +544,7 @@ Quand un run finit autrement que par `OK`, Windows affiche une notification en b
 
 - La recette des trois skills : `specs-reader`, `refinement-council` et `product-spec` se lancent, mais leur premier run réel a fini en PANNE, INCONNU et PARTIEL. Les trois correctifs sont livrés et n'ont pas été rejoués.
 - Les propositions sur Jira : seul `product-spec` déclare un outil proposable (`createJiraIssue`, prouvé le 23 novembre 2026 : 10 tickets créés sur 12). Les liens entre tickets n'ont pas encore d'outil proposable.
-- AgentQA : `qa-testabilite` est déclarée mais n'a pas encore fait de run réel. `qa-conception` et `qa-jeux-de-donnees` suivront, chacune après la preuve de la précédente (#26). Un run joue le chef pour une étape de la chaîne du lot 1, finit en `OK` et rend ses questions dans une section « À trancher par Arnaud ». J'y réponds par Continuer, qui n'enchaîne pas sur l'étape suivante.
+- AgentQA : `qa-testabilite` est déclarée mais n'a pas encore fait de run réel. `qa-conception` et `qa-jeux-de-donnees` suivront, chacune après la preuve de la précédente (#26). Un run joue le chef pour une étape de la chaîne du lot 1, finit en `OK` et rend ses questions dans une section « À trancher par Arnaud ». Je les reprends dans le panneau de réponse ou, pour une relance libre, par Continuer ; ni l'un ni l'autre n'enchaîne sur l'étape suivante.
 - Le lien « CR suivant non lu » depuis le détail d'un run (M5).
 - M5, basculer : routines AgentPO passées à `agenticos run`, retrait du journal hérité. Les toasts Windows, le prochain passage et le dernier résultat des tâches planifiées sont livrés ; la bascule elle-même reste à faire.
 - Sans jalon : purge des transcripts après 90 jours, scripts Python (le runner n'accepte que `.ps1` et `.exe`).
