@@ -967,6 +967,11 @@
   overflow-wrap: anywhere;
   text-underline-offset: 0.2em;
 }
+/* Journal purgé par la rétention (ADR-0028) : une ligne d'information, pas une erreur. */
+.run-transcript__purged {
+  margin: 0;
+  color: var(--color-text-muted);
+}
 .run-transcript .fold {
   border: 0;
   border-radius: 0;

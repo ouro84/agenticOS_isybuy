@@ -27,6 +27,15 @@ actions:
     timeout: 5m
     prompt_file: prompts/sante-connecteurs.md
 
+  # Rétention des runs (#33, ADR-0028) : agenticos prune par le chemin unique des runs (ADR-0002), un run par jour
+  # dont le CR dit les octets gagnés. Seuils dans la configuration (retentionCompressAfterDays, retentionDeleteAfterDays).
+  # Tâche planifiée : scripts/Install-RoutineTask.ps1 -TaskName prune -Action prune-runs -At 03:00.
+  - id: prune-runs
+    label: Rétention des runs
+    runner: script
+    command: scripts/Invoke-Prune.ps1
+    timeout: 30m
+
 # Dérive (R3, ADR-0013) : consignes d'AgentPO qu'aucune action ne déclare, montrées « non déclarée » au dashboard.
 # Transition, à déplacer dans le manifeste d'AgentPO (ADR-0013).
 drift:

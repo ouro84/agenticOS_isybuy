@@ -336,6 +336,8 @@ export interface RunDetail extends RunSummary, ChainView {
   authorization: RunAuthorization | null;
   /** Suite autorisée : appels réellement faits avec les outils accordés (lus dans le transcript) ; null hors suite autorisée. */
   grantedCalls: GrantedCall[] | null;
+  /** Journal détaillé purgé par la rétention (ADR-0028) : date de la purge ; null sinon (le CR reste lisible). */
+  transcriptPurgedAt?: string | null;
 }
 
 /** Ce que GET /api/runs/:id ajoute au résumé : propositions et appels accordés, calculés par la route. */
@@ -410,6 +412,7 @@ export function runDetail(
     questions: withQuestionsExtras(questionsView(entry.meta, report?.body ?? null), extras.questionsExtras),
     authorization: entry.meta.authorization ?? null,
     grantedCalls: entry.meta.authorization ? extras.grantedCalls ?? [] : null,
+    transcriptPurgedAt: entry.hasTranscript ? null : entry.transcriptPurgedAt ?? null,
   };
 }
 

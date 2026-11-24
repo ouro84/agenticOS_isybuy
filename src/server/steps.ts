@@ -19,6 +19,7 @@
 
 import { maskSecrets } from '../runs/secrets.ts';
 import { readNewLines } from './tail.ts';
+import type { TailResult } from './tail.ts';
 
 // Réexport : le masquage vit dans src/runs/secrets.ts (partagé avec le worker, sans dépendance vers le serveur).
 export { maskSecrets };
@@ -308,7 +309,9 @@ export const MAX_GRANTED_CALLS = 50;
  * refusé (`system/permission_denied` du même `tool_use_id`) n'est pas un appel fait. Transcript absent ou illisible :
  * liste vide, jamais d'exception. Les entrées d'outil restent côté serveur : seul le résumé masqué sort.
  */
-export function grantedCalls(file: string, tools: readonly string[], cwd: string | null): GrantedCall[] {
+export function grantedCalls(source: string | ((offset: number, maxBytes: number) => TailResult), tools: readonly string[], cwd: string | null): GrantedCall[] {
+  // Fichier, ou lecteur de transcript (original ou compressé, ADR-0028).
+  const read = typeof source === 'string' ? (offset: number, maxBytes: number) => readNewLines(source, offset, maxBytes) : source;
   const granted = new Set(tools);
   if (granted.size === 0) return [];
   const calls: Array<GrantedCall & { id: string | undefined }> = [];
@@ -316,7 +319,7 @@ export function grantedCalls(file: string, tools: readonly string[], cwd: string
   let offset = 0;
   let consumed = 0;
   while (consumed < GRANTED_MAX_BYTES) {
-    const result = readNewLines(file, offset, GRANTED_WINDOW_BYTES);
+    const result = read(offset, GRANTED_WINDOW_BYTES);
     if (result.error) break;
     consumed += Math.max(0, result.offset - offset);
     for (const line of result.lines) {
