@@ -1,7 +1,8 @@
 # Guide d'utilisation d'iZy OS
 
 iZy OS est le cockpit local d'où je lance mes agents Claude (les routines d'AgentPO, specs-reader, le conseil de refinement, product-spec, l'état du brief matinal, la testabilité d'AgentQA), je les regarde travailler et je relis leurs comptes rendus au même endroit. Il tourne sur mon PC Windows, pour un seul utilisateur, et ne contient aucun savoir métier : les consignes restent chez leur fournisseur. Ce guide s'adresse à un collègue à qui je montre l'outil, ou à moi dans trois mois. Il décrit l'état du 20 novembre 2026, avec la refonte de l'interface « Le QG d'iZy ».
-Le produit s'appelle iZy OS. Son nom technique, `agenticos`, reste dans le CLI (`agenticos run`, `agenticos serve`), dans les tâches planifiées (dossier `\AgenticOS\`), dans les variables `AGENTICOS_*` et dans les noms de dossiers et de fichiers, jusqu'à M10 : quand ce guide cite une commande, une tâche ou un chemin, il garde donc ce nom.
+
+Le produit s'appelle iZy OS. Son nom technique, `agenticos`, reste dans le CLI (`agenticos run`, `agenticos serve`), dans les tâches planifiées (dossier `\AgenticOS\`), dans les variables `AGENTICOS_*`, dans le fournisseur des actions de l'OS (`AgenticOS`, affiché dans Actions et Historique) et dans les noms de dossiers et de fichiers, jusqu'à M10 : quand ce guide cite une commande, une tâche ou un chemin, il garde donc ce nom.
 
 ## Sommaire
 

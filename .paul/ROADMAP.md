@@ -12,9 +12,9 @@ Du socle d'exécution sans interface (M0) jusqu'à la bascule complète des rout
 
 ## Current Milestone
 
-**V1** (v1.0.0)
+**V2** « Industrialiser » (V1 v1.0.0 publiée le 24 novembre, M5 en observation)
 Status: In progress
-Phases: 5 of 6 complete (recettes des phases 3 et 4 validées par Arnaud le 23 novembre ; reste la bascule de M5)
+Phases: M6 livré le 24 novembre ; M7 à M10 à venir
 
 ## Phases
 

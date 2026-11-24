@@ -34,7 +34,7 @@ Les décisions sont dans chaque issue (tableau) et dans #53.
 | #35 | #55 | Configuration par utilisateur, rien en dur ; configuration réelle d'Arnaud créée | 0026 |
 | #34 | #56 | Santé : login, connecteurs, orphelins visibles, serveur injoignable ; `Install-RoutineTask.ps1` | 0027 (0017 amendée) |
 | #33 | #57 | Rétention : `agenticos prune`, action `prune-runs`, lecture des `.gz` | 0028 (0003 précisée) |
-| #31 | voir l'issue | Interface renommée iZy OS | — |
+| #31 | #58 | Interface renommée iZy OS | — |
 
 Chaque PR : CI locale verte, revue de code et de sécurité indépendante (opus) dont les constats ont été corrigés avant fusion, CI GitHub verte. Les fusions de #32 à #33 ont eu l'accord d'Arnaud (D2).
 
@@ -59,7 +59,7 @@ La suite reste verte sous charge (deux suites en parallèle) : c'était le but d
 
 - Sonde Notion : la recherche est sémantique et ramène un résultat malgré le terme improbable ; piste `notion-get-self`, à prouver par un run réel.
 - Accueil : deux bandeaux « serveur ne répond pas » quand le serveur tombe ; rangée de tuiles qui déborde à 375 px.
-- iZy OS : le logo de l'en-tête garde la lettre « A » ; le fournisseur des actions de l'OS s'affiche `AgenticOS` ; les consignes envoyées à claude disent « AgenticOS » (protocole). À trancher avec #51.
+- iZy OS : le logo de l'en-tête garde la lettre « A » ; le fournisseur des actions de l'OS s'affiche `AgenticOS` ; les consignes envoyées à claude disent « AgenticOS » (protocole), comme deux textes du serveur : « Compte rendu tronqué par AgenticOS » (`src/runs/report.ts`) et « fournie par AgenticOS » (erreur de registre, `src/registry/load.ts`). À trancher avec #51.
 - Actions GitHub épinglées par tag, pas par SHA.
 - M10 : commentaires qui nomment Arnaud, `persona.yaml`, dossier de tâche d'`Install-StartupTask.ps1`, `cloudId` dans d'anciennes maquettes de `docs/design/`.
 - M5 : observation des tâches `\AgentPO\` du 25 au 30 novembre (geste d'Arnaud).

@@ -16,13 +16,13 @@ See: .paul/PROJECT.md (updated 2026-10-13)
 ## Current Position
 
 Milestone: V2 « Industrialiser » (V1 v1.0.0 publiée le 24 novembre)
-Phase: 7 (M6 — Robustesse) livrée le 24 novembre : #32 (PR #54), #35 (PR #55, ADR-0026), #34 (PR #56, ADR-0027), #33 (PR #57, ADR-0028), #31 (iZy OS) ; phase 6 (M5) en observation
+Phase: 7 (M6 — Robustesse) livrée le 24 novembre : #32 (PR #54), #35 (PR #55, ADR-0026), #34 (PR #56, ADR-0027), #33 (PR #57, ADR-0028), #31 (PR #58, iZy OS) ; phase 6 (M5) en observation
 Plan: plans courts par issue dans `.paul/phases/07-robustesse/` (32, 35, 34, 33)
 Status: M6 livré ; M5 en observation (geste d'Arnaud) ; M7 à démarrer par un grilling
 Last activity: 2026-11-24 — M6 livré en une session (grilling D1 à D13, cinq PR, CI GitHub Actions, 1 467 tests) ; tâches `\AgenticOS\sante-connecteurs` et `\AgenticOS\prune` installées et prouvées par un passage réel
 
 Progress:
-- Milestone: [████████░░] 83% (5 phases sur 6)
+- V1 : [████████░░] 83% (5 phases sur 6, M5 en observation) ; V2 : M6 livré (1 jalon sur 5)
 - Phase 3: [██████████] 100% (5 plans sur 5) ; recette validée le 23 novembre
 - Phase 4: [██████████] 100% (1 plan sur 1, revue de sécurité) ; recette validée le 23 novembre
 - Phase 5: [██████████] 100% (1 plan sur 1) ; relue et fusionnée par Arnaud (pull request #19)
@@ -35,7 +35,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [#29 bouclée (plan hors-jalon/29-reponses-questions-PLAN.md) ; aucun plan ouvert]
+  ✓        ✓        ✓     [M6 bouclé (plans 07-robustesse/32, 35, 34, 33) ; aucun plan ouvert]
 ```
 
 ## Accumulated Context
