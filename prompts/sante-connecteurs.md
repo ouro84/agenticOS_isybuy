@@ -19,4 +19,6 @@ Termine le rapport par un seul bloc, sous cette forme exacte (`error` vaut `null
 { "notion": {"ok": true, "error": null}, "jira": {"ok": false, "error": "message technique"}, "outlook": {"ok": true, "error": null} }
 ```
 
-Statut : OK si les trois répondent ; PARTIEL si au moins un est KO ; PANNE si aucun des trois outils n'est disponible. Le rapport tient en quelques lignes : une par connecteur, puis le bloc.
+Statut : OK si les trois répondent ; PARTIEL si au moins un est KO ; PANNE si aucun des trois outils n'est disponible.
+
+Ordre du rapport, sans rien avant : 1) la ligne `STATUT: …` seule sur la toute première ligne, sans titre ni phrase d'introduction ; 2) une ligne par connecteur ; 3) le bloc ` ```connecteurs `. Un rapport qui ne commence pas par `STATUT:` est classé INCONNU.
