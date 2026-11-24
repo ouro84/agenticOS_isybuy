@@ -26,7 +26,7 @@ Phases: 5 of 6 complete (recettes des phases 3 et 4 validées par Arnaud le 23 n
 | 4 | M3 — Décider | 1/1 | ✅ Complete | 2026-11-17 |
 | 5 | M4 — Donner envie | 1/1 | ✅ Complete | 2026-11-17 |
 | 6 | M5 — Basculer | 3/4 | In progress | - |
-| 7 | M6 — Robustesse (V2) | - | Not started | - |
+| 7 | M6 — Robustesse (V2) | 5/5 | ✅ Complete | 2026-11-24 |
 | 8 | M7 — Sujets (V2) | - | Not started | - |
 | 9 | M8 — Décider et apprendre (V2) | - | Not started | - |
 | 10 | M9 — Autonomie (V2) | - | Not started | - |
