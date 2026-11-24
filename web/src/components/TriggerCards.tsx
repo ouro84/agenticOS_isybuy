@@ -68,7 +68,7 @@ function TriggerCard({ action, now }: { action: ActionSummary; now: number }) {
 
       <div className="trigger__state" data-state={read === null ? 'none' : reading ? 'reading' : 'read'}>
         {read === null ? (
-          <p className="trigger__none">non surveillé par AgenticOS</p>
+          <p className="trigger__none">non surveillé par iZy OS</p>
         ) : reading ? (
           <>
             <div className="trigger__verdict">

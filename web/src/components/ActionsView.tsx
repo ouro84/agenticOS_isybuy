@@ -201,7 +201,7 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
 
       {error ? (
         <ErrorBanner
-          title="Le serveur AgenticOS ne répond pas."
+          title="Le serveur iZy OS ne répond pas."
           detail="Nouvelle tentative toutes les 10 s. Vérifier que « agenticos serve » tourne."
         />
       ) : null}

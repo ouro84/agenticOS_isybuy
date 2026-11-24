@@ -773,7 +773,7 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload, sends }: Form
                 ? `Note trop longue : 8 Ko au plus (${Math.ceil(noteBytes / 1024)} Ko).`
                 : noteBytes >= NOTE_COUNTER_FROM
                   ? `${(noteBytes / 1024).toFixed(1)} Ko sur 8 Ko.`
-                  : 'Ajoutée après les réponses, dans la consigne qu’AgenticOS génère. 8 Ko au plus.'}
+                  : 'Ajoutée après les réponses, dans la consigne qu’iZy OS génère. 8 Ko au plus.'}
             </p>
           </div>
           <details className="qfold qpanel__preview">

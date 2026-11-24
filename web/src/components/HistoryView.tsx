@@ -300,7 +300,7 @@ export function HistoryView() {
         <ErrorBanner title="Cette recherche n’est pas valide." detail={error.message} />
       ) : error ? (
         <ErrorBanner
-          title="Le serveur AgenticOS ne répond pas."
+          title="Le serveur iZy OS ne répond pas."
           detail={
             baseShown
               ? 'La liste affichée peut être périmée. Nouvelle tentative toutes les 10 s.'

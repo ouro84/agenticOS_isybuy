@@ -45,7 +45,7 @@ function ParamField({ param, value, error, disabled, retired = false, onChange }
 
   const help =
     param.type === 'path'
-      ? 'Chemin absolu, ou relatif au dossier d’AgenticOS.'
+      ? 'Chemin absolu, ou relatif au dossier d’iZy OS.'
       : !param.required && param.default !== undefined
         ? 'Laissé vide, la valeur par défaut s’applique.'
         : !param.required

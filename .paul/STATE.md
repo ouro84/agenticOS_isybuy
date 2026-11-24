@@ -11,23 +11,23 @@ about: "agenticOS_isybuy"
 See: .paul/PROJECT.md (updated 2026-10-13)
 
 **Core value:** Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
-**Current focus:** V1 — M5 Basculer : reste la bascule des routines (06-04, geste d'Arnaud) ; recettes de M2 et M3 validées le 23 novembre. V2 « Industrialiser » (M6 à M10) planifiée le 24 novembre, démarre après M5. Hors jalon, #29 (écran de réponse aux questions, `A_REPONDRE`) fusionnée le 24 novembre.
+**Current focus:** V2 — M6 Robustesse livré le 24 novembre (#31 à #35, session #53) ; M5 en observation (tâches `\AgentPO\` par `agenticos run`, passages du 25 au 30 novembre). Prochain jalon : M7 Sujets.
 
 ## Current Position
 
-Milestone: V1 (v1.0.0)
-Phase: 6 of 6 (M5 — Basculer) — en cours depuis le 17 novembre (issue #22) ; phase 5 (M4 — Donner envie) fusionnée dans `main` le 17 novembre (pull request #19, ADR-0016 « Acceptée ») ; issue #20 (recherche de `claude`, contrôle dans `/api/health`) livrée le même jour (`8a79122`) ; phase 4 (M3) livrée le 17 novembre (commits 5a36e2d, a7029f1, voir 04-SUMMARY)
-Plan: 03-05 livré le 17 novembre hors cérémonie PAUL (commit 44ef7b3, voir 03-05-SUMMARY) ; M3 : `.paul/phases/04-decider/04-plan-m3.md` et `04-SUMMARY.md` ; M4 : `.paul/phases/05-donner-envie/05-plan-m4.md`
-Status: en attente du geste d'Arnaud (bascule M5) ; travail hors jalon par issue, sans PLAN/AUDIT formels sauf #29
-Last activity: 2026-11-24 — #29 fusionnée (`42189ee`, restes `af8f4ce`, 1 302 tests) ; jalons V2 M6 à M10 planifiés (`ebd2fcd`, issues #31 à #51) ; #30 « suites entre actions » conçue en grilling et rangée en M7
+Milestone: V2 « Industrialiser » (V1 v1.0.0 publiée le 24 novembre)
+Phase: 7 (M6 — Robustesse) livrée le 24 novembre : #32 (PR #54), #35 (PR #55, ADR-0026), #34 (PR #56, ADR-0027), #33 (PR #57, ADR-0028), #31 (PR #58, iZy OS) ; phase 6 (M5) en observation
+Plan: plans courts par issue dans `.paul/phases/07-robustesse/` (32, 35, 34, 33)
+Status: M6 livré ; M5 en observation (geste d'Arnaud) ; M7 à démarrer par un grilling
+Last activity: 2026-11-24 — M6 livré en une session (grilling D1 à D13, cinq PR, CI GitHub Actions, 1 467 tests) ; tâches `\AgenticOS\sante-connecteurs` et `\AgenticOS\prune` installées et prouvées par un passage réel
 
 Progress:
-- Milestone: [████████░░] 83% (5 phases sur 6)
+- V1 : [████████░░] 83% (5 phases sur 6, M5 en observation) ; V2 : M6 livré (1 jalon sur 5)
 - Phase 3: [██████████] 100% (5 plans sur 5) ; recette validée le 23 novembre
 - Phase 4: [██████████] 100% (1 plan sur 1, revue de sécurité) ; recette validée le 23 novembre
 - Phase 5: [██████████] 100% (1 plan sur 1) ; relue et fusionnée par Arnaud (pull request #19)
 - Phase 6: [███████░░░] 75% (3 plans sur 4) ; 06-01 toasts, 06-02 tâches planifiées et santé, 06-03 étape de préparation livrés sur `main` (1 033 tests, revue de sécurité : 7 constats corrigés) ; 06-04 bascule : geste d'Arnaud, procédure dans `docs/bascule-routines.md`
-- Phases 7 à 11 (V2) : non commencées
+- Phase 7 (M6) : [██████████] 100% (5 issues sur 5) ; phases 8 à 11 (M7 à M10) : non commencées
 - Hors jalon : #25, #26, #27, #28, #29 livrées sur `main` (1 302 tests au 24 novembre)
 
 ## Loop Position
@@ -35,7 +35,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [#29 bouclée (plan hors-jalon/29-reponses-questions-PLAN.md) ; aucun plan ouvert]
+  ✓        ✓        ✓     [M6 bouclé (plans 07-robustesse/32, 35, 34, 33) ; aucun plan ouvert]
 ```
 
 ## Accumulated Context
@@ -87,6 +87,7 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | 2026-11-23 : AgentQA branché comme fournisseur (une ligne `include`), `qa-testabilite` prouvée par deux runs réels OK sans refus de permission | Hors jalon (#26) | Décisions AOS-1 à AOS-19 chez AgentQA ; suite dans ouro84/agentqa#19 |
 | 2026-11-23/24 : statut `A_REPONDRE`, bloc `questions` dans `_statut.md`, écran de réponse, envoi par une suite (ADR-0025) | Hors jalon (#29) | Socle de #30 et de la boîte « À décider » (#41) |
 | 2026-11-24 : V2 « Industrialiser » en cinq jalons M6 à M10 ; #30 « suites entre actions » (la cible déclare un paramètre `questions`, champ `ref`, révision de spec chez AgentPO) rangée en M7 | V2 | `docs/roadmap.md`, milestones GitHub 8 à 12 |
+| 2026-11-24 : grilling de M6 (D1 à D13) ; CI GitHub Actions `windows-latest` et CI locale avant tout push ; configuration par utilisateur (ADR-0026) ; santé étendue (ADR-0027) ; rétention des runs (ADR-0028) ; interface iZy OS | M6 | issues #31 à #35, #53 ; `docs/sessions/2026-11-24-etat-des-lieux.md` |
 
 ### Deferred Issues
 
@@ -126,9 +127,9 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 
 ### Git State
 
-Last commit: voir `git log` (au 24 novembre : `af8f4ce`, merge des restes de #29)
+Last commit: voir `git log` (au 24 novembre : fusion de #31 après `a00c0fd`, merge de #33)
 Branch: main
-Feature branches merged: feat/reponses-questions, fix/reponses-questions-restes (24 novembre)
+Feature branches merged: feat/32-ci-tests-deterministes, feat/35-config-utilisateur, feat/34-sante-reprise, feat/33-retention-runs, feat/31-izy-os (24 novembre)
 
 ### Blockers/Concerns
 
@@ -136,11 +137,11 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-11-24 (issues #29 fermée, #30 créée, jalons V2)
-Stopped at: #29 fusionnée et fermée ; V2 planifiée ; aucun plan ouvert
-Next action: bascule des routines (06-04, geste d'Arnaud) ; puis M6 (#31 à #35)
-Resume file: docs/sessions/2026-11-23-etat-des-lieux.md
-Session issue: aucune en cours (#23 en « Stand by »)
+Last session: 2026-11-24 (M6 — Robustesse, issue de session #53)
+Stopped at: M6 livré, issues #31 à #35 fermées ; restes listés dans docs/sessions/2026-11-24-etat-des-lieux.md
+Next action: observation de M5 (25 au 30 novembre) ; grilling de M7 (Sujets)
+Resume file: docs/sessions/2026-11-24-etat-des-lieux.md
+Session issue: #53 (M6), à fermer en fin de session
 
 ---
 *STATE.md — Updated after every significant action*

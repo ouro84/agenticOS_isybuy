@@ -79,10 +79,10 @@ export function Header() {
   return (
     <header className="topbar" data-route={route.name}>
       <div className="topbar__inner">
-        <Link to={homePath()} className="brand" aria-label="AgenticOS, accueil">
+        <Link to={homePath()} className="brand" aria-label="iZy OS, accueil">
           <BrandLogo />
           <span className="brand__name">
-            Agentic<b>OS</b>
+            iZy <b>OS</b>
           </span>
         </Link>
         <nav className="nav" aria-label="Écrans">

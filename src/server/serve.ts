@@ -220,7 +220,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     login?.stop();
     server.close();
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
-      throw new ServeError(`port ${port} déjà utilisé : un serveur AgenticOS tourne peut-être déjà`, 1);
+      throw new ServeError(`port ${port} déjà utilisé : un serveur iZy OS tourne peut-être déjà`, 1);
     }
     throw error;
   }
@@ -240,7 +240,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   events.start();
   hub = events;
 
-  console.log(`AgenticOS : http://${HOSTNAME}:${actualPort}`);
+  console.log(`iZy OS : http://${HOSTNAME}:${actualPort}`);
   console.log(`${index.size} run(s) indexé(s)${journal ? `, journal hérité : ${declared!.file}` : ''}`);
   for (const line of configConsoleLines(config)) console.error(line);
   for (const issue of live.current().errors) console.error(`registre : ${issue.file}:${issue.line} — ${issue.message}`);

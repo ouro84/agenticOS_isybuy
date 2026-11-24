@@ -88,6 +88,8 @@ Planifiée le 24 novembre 2026, après validation du POC. But : iZy OS fait l'es
 
 Critère de sortie : la suite de tests passe en CI sur chaque pull request, et un run orphelin ou un login perdu se voit dans le bandeau.
 
+État : livré le 24 novembre 2026 (#31 à #35, ADR-0026 à 0028). Critère tenu : CI verte sur chaque pull request de M6 ; run orphelin et login qui expire vus dans le bandeau (navigateur intégré). Bilan : `docs/sessions/2026-11-24-etat-des-lieux.md`.
+
 ### M7 — Sujets
 
 - Notion de sujet (PRD, ADR) : un item de la roadmap Notion, ou un sujet créé localement et poussé dans Notion par proposition validée. Les parcours sont déclarés dans le manifeste du fournisseur.

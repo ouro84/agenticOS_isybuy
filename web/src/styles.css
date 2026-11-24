@@ -207,7 +207,7 @@ main:focus-visible {
   padding: 0 var(--gutter);
 }
 
-/* Marque : logo 30 px, « Agentic » + « OS » en sarcelle d'encre */
+/* Marque : logo 30 px, « iZy » + « OS » en sarcelle d’encre */
 .brand {
   display: inline-flex;
   flex: none;
