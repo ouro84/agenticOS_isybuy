@@ -1,7 +1,7 @@
 // Modèle de l'écran de réponse aux questions d'un CR A_REPONDRE (#29) : logique pure, sans React.
 // L'état se reconstruit depuis la vue serveur ; `toPayload` ne produit que ce que `validateAnswers` (serveur) accepte.
 
-import type { Answer, AnswerState, AnswersFile, Question, QuestionType, QuestionsView } from './api.ts';
+import type { Answer, AnswerState, AnswersFile, PreviousSend, Question, QuestionType, QuestionsView } from './api.ts';
 
 export interface Entry extends Answer {
   touched: boolean;
@@ -241,4 +241,19 @@ export function toDraftPayload(state: QuestionsState): { answers: Record<string,
 /** Questions sans réponse explicite ni état choisi. */
 export function openCount(state: QuestionsState): number {
   return state.order.filter((id) => !state.entries[id].touched).length;
+}
+
+/** Envois antérieurs montrés : 3 au plus. */
+export const SHOWN_PREVIOUS_SENDS = 3;
+
+/**
+ * Envois antérieurs à montrer, le plus récent d'abord (3 au plus) : `previousSends` du fichier, plus son envoi courant
+ * quand la saisie est rouverte (`reopened` : la suite a fini en ECHEC, TIMEOUT ou ARRETE et aucun brouillon ne l'a encore
+ * rangé dans la liste). En lecture seule, l'envoi courant a sa propre ligne « Réponses envoyées ».
+ */
+export function earlierSends(draft: AnswersFile | null, reopened: boolean): PreviousSend[] {
+  if (draft === null) return [];
+  const sends = [...(draft.previousSends ?? [])];
+  if (reopened && draft.sentAt) sends.push({ sentAt: draft.sentAt, childRunId: draft.childRunId });
+  return sends.reverse().slice(0, SHOWN_PREVIOUS_SENDS);
 }

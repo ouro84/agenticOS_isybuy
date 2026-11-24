@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Answer, AnswersFile, Question, QuestionsView } from '../web/src/api.ts';
 import { validateAnswers } from '../src/runs/answers.ts';
-import { initialState, keyAction, openCount, reduce, toDraftPayload, toPayload } from '../web/src/questions.ts';
+import { earlierSends, initialState, keyAction, openCount, reduce, SHOWN_PREVIOUS_SENDS, toDraftPayload, toPayload } from '../web/src/questions.ts';
 import type { QuestionsState } from '../web/src/questions.ts';
 
 function q(n: number, over: Partial<Question> = {}): Question {
@@ -313,5 +313,24 @@ describe('toPayload et openCount', () => {
     const answers = toPayload(s).answers;
     assert.deepEqual(answers.q2, { state: 'answered', choice: ['A'], other: 'et aussi' });
     assert.deepEqual(answers.q3, { state: 'answered', text: 'libre' });
+  });
+});
+
+describe('earlierSends', () => {
+  const at = (h: number) => new Date(Date.UTC(2026, 10, 23, h)).toISOString();
+  it('sans fichier ni liste : rien', () => {
+    assert.deepEqual(earlierSends(null, true), []);
+    assert.deepEqual(earlierSends(draftOf({}), true), []);
+  });
+  it('liste du fichier, la plus récente d’abord, 3 au plus', () => {
+    const sends = [1, 2, 3, 4].map((h) => ({ sentAt: at(h), childRunId: `c${h}` }));
+    const shown = earlierSends({ ...draftOf({}), previousSends: sends }, false);
+    assert.deepEqual(shown.map((send) => send.childRunId), ['c4', 'c3', 'c2']);
+    assert.equal(shown.length, SHOWN_PREVIOUS_SENDS);
+  });
+  it('envoi courant compté seulement quand la saisie est rouverte', () => {
+    const file = { ...draftOf({}), sentAt: at(5), childRunId: 'c5', previousSends: [{ sentAt: at(1), childRunId: null }] };
+    assert.deepEqual(earlierSends(file, true), [{ sentAt: at(5), childRunId: 'c5' }, { sentAt: at(1), childRunId: null }]);
+    assert.deepEqual(earlierSends(file, false), [{ sentAt: at(1), childRunId: null }]);
   });
 });

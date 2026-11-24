@@ -703,6 +703,16 @@ button.qrecap__line:focus-visible {
   color: var(--color-text-muted);
   font-size: var(--text-m);
 }
+/* Envois antérieurs (suite échouée) : ligne discrète, sans puce */
+.qpanel__previous {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  list-style: none;
+}
 .qpanel__done .glyph {
   flex: none;
   width: 18px;

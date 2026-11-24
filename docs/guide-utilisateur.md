@@ -303,7 +303,7 @@ Le panneau pose une question à la fois :
 
 Le brouillon s'enregistre dans `runs/<id>/reponses.json` 800 ms après la dernière saisie (« Brouillon enregistré à 14:32 »). Il ne garde que les questions que j'ai touchées ou commentées. Je peux fermer l'onglet et revenir. Si les questions ont changé depuis l'affichage (CR réécrit, fichier resynchronisé), le brouillon est ignoré et l'envoi coupé : il faut relire.
 
-« Envoyer » lance la suite par le même chemin que « Continuer » (même session, mêmes droits, ADR-0022), avec une consigne composée par le serveur : les questions et les réponses y sont citées entre délimiteurs, jamais passées comme des ordres. Un seul envoi par run : une fois la suite partie, le panneau se verrouille, sauf si elle a fini en `ECHEC`, `TIMEOUT` ou `ARRETE`, auquel cas il revient.
+« Envoyer » lance la suite par le même chemin que « Continuer » (même session, mêmes droits, ADR-0022), avec une consigne composée par le serveur : les questions et les réponses y sont citées entre délimiteurs, jamais passées comme des ordres. Un seul envoi par run : une fois la suite partie, le panneau se verrouille, sauf si elle a fini en `ECHEC`, `TIMEOUT` ou `ARRETE`, auquel cas il revient. Le panneau rouvert garde alors la trace de l'envoi raté : une ligne discrète « Envoi précédent le … : voir la suite (Échec). » par envoi, la plus récente d'abord (trois au plus), avec le lien vers la suite et son statut quand le détail le connaît.
 
 Une consigne générée de plus de 64 Ko (la borne de « Continuer ») est refusée dès l'enregistrement du brouillon : le panneau affiche « Envoi coupé » avec la raison, et l'envoi revient quand je raccourcis les réponses, les commentaires ou la note.
 
