@@ -581,8 +581,13 @@ export interface Inbox {
   byStatus: Record<string, number>;
 }
 
-/** A_VALIDER qui porte des propositions et n'est pas décidé : il reste dans la boîte, lu ou non (ADR-0015). */
-const awaitsDecision = (run: RunSummary): boolean => run.status === 'A_VALIDER' && (run.proposalsCount ?? 0) > 0 && !run.decision;
+/**
+ * A_VALIDER qui porte des propositions, n'est pas décidé et n'a pas de suite : il reste dans la boîte, lu ou non
+ * (ADR-0015). Une suite sans autorisation (réponses à ses questions, Continuer avec une précision) le traite aussi :
+ * il en sort comme tout run qui a une suite (ADR-0012), et la décision passe à la suite.
+ */
+const awaitsDecision = (run: RunSummary): boolean =>
+  run.status === 'A_VALIDER' && (run.proposalsCount ?? 0) > 0 && !run.decision && !(run.childrenCount ?? 0);
 
 /**
  * A_REPONDRE qui porte au moins une question exploitable, sans classement sans réponse ni suite : il reste dans la
