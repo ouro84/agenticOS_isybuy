@@ -18,6 +18,11 @@ export function preamblePath(env = process.env): string {
   return env.AGENTICOS_PREAMBLE ? path.resolve(env.AGENTICOS_PREAMBLE) : path.join(AGENTICOS_ROOT, 'prompts', '_statut.md');
 }
 
+/** Format du bloc `todo`, ajouté au préambule pour une action qui fournit la to-do seulement (ADR-0030). */
+export function todoPreamblePath(): string {
+  return path.join(AGENTICOS_ROOT, 'prompts', '_todo.md');
+}
+
 /** Consigne commune du mode skill, ajoutée au prompt système après le préambule (ADR-0014). */
 export function skillPreamblePath(env = process.env): string {
   return env.AGENTICOS_SKILL_PREAMBLE ? path.resolve(env.AGENTICOS_SKILL_PREAMBLE) : path.join(AGENTICOS_ROOT, 'prompts', '_skill.md');
@@ -367,7 +372,14 @@ export async function runClaude(
   // usesSystemPrompt). Mode classique : préambule et outils proposables en tête de stdin.
   const systemPrompt = usesSystemPrompt(action);
   const args = claudeArgs(action, systemPrompt ? options.systemPromptFile : undefined);
-  const head = `${readFileSync(preamble, 'utf8').trimEnd()}\n\n${proposableToolsLine(action)}`;
+  // Fragment du bloc `todo` (ADR-0030) : seulement pour `provides === 'todo'` ; sinon la consigne reste identique à l'octet.
+  let todoPart = '';
+  if (action.provides === 'todo') {
+    const todoFile = todoPreamblePath();
+    if (!existsSync(todoFile)) throw new LaunchError(`fragment de la to-do introuvable : ${todoFile}`);
+    todoPart = `\n\n${readFileSync(todoFile, 'utf8').trimEnd()}`;
+  }
+  const head = `${readFileSync(preamble, 'utf8').trimEnd()}${todoPart}\n\n${proposableToolsLine(action)}`;
   let stdin: string;
   if (systemPrompt) {
     writeSystemPrompt(options.systemPromptFile!, `${head}\n\n${readSkillPreamble(env)}\n`);

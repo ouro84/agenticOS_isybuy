@@ -721,6 +721,10 @@ export interface SubjectItem {
   lastRun: { id: string; actionId: string; status: RunStatus; createdAt: string; startedAt: string | null } | null;
   /** Une entrée par action résolue du parcours : valeurs de préremplissage de l'étape. */
   prefill: Record<string, SubjectPrefill>;
+  /** Étapes du parcours, même forme que la page du sujet (vide si le parcours est inconnu) : l'accueil en tire « Ensuite ». */
+  steps: SubjectStep[];
+  /** CR non lus rattachés au sujet (règle de la boîte CR). */
+  unread: number;
   warnings: string[];
 }
 
@@ -797,4 +801,82 @@ export async function stopRun(id: string, signal?: AbortSignal): Promise<StopAck
   const body: unknown = await res.json().catch(() => null);
   const already = body !== null && typeof body === 'object' && 'status' in body && body.status === 'already';
   return { id, status: already ? 'already' : 'requested' };
+}
+
+// --- To-do Notion (#37, ADR-0030) ----------------------------------------------------------
+
+export type TodoHorizon = 'Now' | 'Next' | 'Later';
+
+/** Une ligne de la roadmap Notion ; `subjectId` : le sujet qui la suit déjà, null sinon. */
+export interface TodoItemView {
+  title: string;
+  url: string;
+  status: string | null;
+  horizon: TodoHorizon | null;
+  jiraUrl: string | null;
+  jiraKey: string | null;
+  subjectId: string | null;
+}
+
+/** Parcours proposé à « Suivre » ; `first` et `last` : première et dernière étape (null sans étape). */
+export interface TodoJourney {
+  id: string;
+  label: string;
+  stepCount: number;
+  first: string | null;
+  last: string | null;
+}
+
+export interface TodoReadyView {
+  available: true;
+  actionId: string;
+  items: TodoItemView[];
+  truncated: boolean;
+  /** Fin du run du cache ; null sans cache. */
+  readAt: string | null;
+  cacheRunId: string | null;
+  runningRunId: string | null;
+  /** Début du run de lecture en cours (ISO) ; null sans lecture en cours. */
+  runningSince: string | null;
+  /** Dernier run final plus récent que le cache (lecture échouée) ; null sinon. */
+  lastFailure: { runId: string; at: string; status: string } | null;
+  journeys: TodoJourney[];
+}
+
+/** `GET /api/todo` : sans action qui fournit la to-do, `{ available: false }` (aucun écran). */
+export type TodoView = { available: false } | TodoReadyView;
+
+export const fetchTodo = (signal?: AbortSignal): Promise<TodoView> => getJson<TodoView>('/api/todo', signal);
+
+/** POST d'écriture (garde `X-AgenticOS`) qui rend le corps JSON et le code HTTP de succès ; status 0 : serveur injoignable. */
+async function postJson(url: string, body: unknown, signal?: AbortSignal): Promise<{ status: number; body: Record<string, unknown> }> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-AgenticOS': '1' },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    throw new ApiError(0, UNREACHABLE);
+  }
+  if (!res.ok) throw await failure(res);
+  const parsed: unknown = await res.json().catch(() => null);
+  return { status: res.status, body: parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {} };
+}
+
+/** « Rafraîchir » : lance une lecture (202) ou rend le run déjà en cours (200) ; `started` dit lequel. */
+export async function refreshTodo(signal?: AbortSignal): Promise<{ runId: string; started: boolean }> {
+  const { status, body } = await postJson('/api/todo/refresh', {}, signal);
+  if (typeof body.runId !== 'string') throw new ApiError(status, 'Réponse inattendue du serveur : aucun identifiant de run.');
+  return { runId: body.runId, started: status === 202 };
+}
+
+/** « Suivre » : crée le sujet d'une ligne du cache courant (201) ou rend celui qui existe déjà (200, `existing`). */
+export async function followTodo(url: string, journeyId?: string, signal?: AbortSignal): Promise<{ subjectId: string; existing: boolean }> {
+  const { status, body } = await postJson('/api/todo/follow', journeyId === undefined ? { url } : { url, journeyId }, signal);
+  if (typeof body.subjectId !== 'string') throw new ApiError(status, 'Réponse inattendue du serveur : aucun identifiant de sujet.');
+  return { subjectId: body.subjectId, existing: body.existing === true };
 }

@@ -7,7 +7,6 @@ import { hostname } from 'node:os';
 import path from 'node:path';
 import { isInside } from '../paths.ts';
 import { pipeline, Readable, Transform } from 'node:stream';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { HttpBindings } from '@hono/node-server';
 import { Hono } from 'hono';
@@ -20,8 +19,10 @@ import { prefillFor } from '../registry/journeys.ts';
 import { CLI_FLAG_NAMES, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import { describeRoutes, findClaude } from '../runners/claude.ts';
 import type { ClaudeLookup } from '../runners/claude.ts';
-import type { Registry } from '../registry/schema.ts';
+import type { Journey, Registry } from '../registry/schema.ts';
 import type { LiveSnapshot } from '../registry/live.ts';
+import type { TodoService } from './todo.ts';
+import { LaunchGate } from './launch-gate.ts';
 import { answersPrompt, MAX_ANSWERS_NOTE_BYTES, validateAnswers } from '../runs/answers.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
 import { checkContinuable, claudeConfigDir, MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
@@ -83,9 +84,7 @@ const OFFSET = /^\d{1,15}$/;
 
 /** Lancement (03-01) : corps de 64 Ko au plus, 4 lancements en vol, run attendu dans l'index 2 s au plus avant le 202. */
 const MAX_LAUNCH_BODY = 64 * 1024;
-const MAX_IN_FLIGHT = 4;
-const INGEST_WAIT_MS = 2_000;
-const INGEST_RETRY_MS = 100;
+const MAX_TODO_FOLLOW_BODY = 8 * 1024;
 /** Noms jamais transmis au CLI, même déclarés : flags qu'il consomme lui-même (CLI_FLAG_NAMES), et clés de prototype. */
 const RESERVED_PARAMS = new Set<string>(CLI_FLAG_NAMES);
 /** Continuer (ADR-0012) : consigne de 64 Ko UTF-8 au plus ; corps porté à 192 Ko pour qu'elle passe échappée en JSON. */
@@ -305,6 +304,10 @@ export interface AppOptions {
   login?: { healthErrors(): HealthEntry[] };
   /** Sonde des connecteurs claude.ai (#34, D12, lot B) : analyse du dernier CR de son action ; sans elle, rien. */
   connectors?: ConnectorsHealth;
+  /** To-do Notion (#37, ADR-0030) ; sans elle, GET /api/todo répond `{ available: false }` et les POST 404. */
+  todo?: Pick<TodoService, 'view' | 'refresh' | 'follow'>;
+  /** Plafond de lancements en vol partagé avec la to-do (#37) ; un plafond propre à l'application par défaut. */
+  gate?: LaunchGate;
   /** Horloge des entrées de santé tirées des runs (orphelins 24 h, connecteurs) ; `Date.now` par défaut (règle #32). */
   now?: () => number;
 }
@@ -498,9 +501,9 @@ export function createApp(options: AppOptions): Hono {
   const legacy = () => journal?.current() ?? { entries: [] as LegacyEntry[], skipped: 0, error: null };
 
   /** Lancements en vol (CLI pas encore sorti) : plafond de 4, au-delà 429. Le doublon, lui, est jugé par le CLI. */
-  let inFlight = 0;
+  const gate = options.gate ?? new LaunchGate();
   /** Runs lancés mais pas encore vus par l'index au moment du 202 : signalés dans health jusqu'à leur ingestion. */
-  const launchErrors = new Map<string, { message: string; at: string }>();
+  const launchErrors = gate.errors;
 
   /**
    * Liste fusionnée et dédoublonnée, triée par début décroissant : source unique de /api/runs, /api/inbox,
@@ -668,16 +671,6 @@ export function createApp(options: AppOptions): Hono {
     });
   });
 
-  /** Attend que le run soit dans l'index, en le relisant toutes les 100 ms ; faux au-delà de 2 s. */
-  const waitIndexed = async (id: string): Promise<boolean> => {
-    const deadline = Date.now() + INGEST_WAIT_MS;
-    for (;;) {
-      if (index.get(id) ?? index.ingest?.(id)) return true;
-      if (Date.now() >= deadline) return false;
-      await sleep(INGEST_RETRY_MS);
-    }
-  };
-
   /** Type MIME JSON seul (paramètres après `;` ignorés) : `application/jsonp` ou `application/json-seq` ne passent pas. */
   const requireJson = async (c: Context, next: () => Promise<void>) => {
     const type = (c.req.header('content-type') ?? '').split(';', 1)[0]!.trim().toLowerCase();
@@ -751,34 +744,21 @@ export function createApp(options: AppOptions): Hono {
    */
   const launchOutcome = async (c: Context, request: LaunchRequest): Promise<{ ok: true; id: string } | { ok: false; response: Response }> => {
     if (!options.launch) return { ok: false, response: c.json({ error: 'lancement indisponible sur ce serveur' }, 503) };
-    if (inFlight >= MAX_IN_FLIGHT) return { ok: false, response: c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429) };
-    // Compté avant le spawn, décompté après l'ingestion du run ou l'échec.
-    inFlight++;
-    try {
-      const result = await options.launch(request);
-      if (!result.ok) {
-        // Run créé puis passé en ECHEC, ou run existant d'un doublon : qu'il se voie tout de suite.
-        if (result.runId) index.ingest?.(result.runId);
-        return {
-          ok: false,
-          response: c.json({
-            error: result.error,
-            ...(result.runId !== undefined && { runId: result.runId }),
-            ...(result.code !== undefined && { code: result.code }),
-            ...(result.reason !== undefined && { reason: result.reason }),
-          }, result.status),
-        };
-      }
-      if (!(await waitIndexed(result.id))) {
-        launchErrors.set(`launch:${result.id}`, {
-          message: `run lancé mais absent de l'index après ${INGEST_WAIT_MS / 1000} s (dossier des runs du CLI différent ?)`,
-          at: new Date().toISOString(),
-        });
-      }
-      return { ok: true, id: result.id };
-    } finally {
-      inFlight--;
+    const gated = await gate.launch(options.launch, request, index);
+    if (gated.busy) return { ok: false, response: c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429) };
+    const result = gated.result;
+    if (!result.ok) {
+      return {
+        ok: false,
+        response: c.json({
+          error: result.error,
+          ...(result.runId !== undefined && { runId: result.runId }),
+          ...(result.code !== undefined && { code: result.code }),
+          ...(result.reason !== undefined && { reason: result.reason }),
+        }, result.status),
+      };
     }
+    return { ok: true, id: result.id };
   };
 
   const executeLaunch = async (c: Context, request: LaunchRequest) => {
@@ -834,6 +814,63 @@ export function createApp(options: AppOptions): Hono {
     return byId;
   };
 
+  // --- To-do Notion (#37, ADR-0030) : lecture du cache, lecture par le launcher, création de sujet par le CLI ---------
+  app.get('/api/todo', (c) => c.json(options.todo ? options.todo.view() : { available: false }));
+
+  app.post('/api/todo/refresh', async (c) => {
+    if (!options.todo) return c.json({ error: 'aucune action ne fournit la to-do' }, 404);
+    const reply = await options.todo.refresh();
+    return c.json(reply.body, reply.status);
+  });
+
+  // Corps : { url, journeyId? }. Seule l'URL désigne l'item ; titre, lien Notion et clé Jira viennent du cache du serveur.
+  app.post(
+    '/api/todo/follow',
+    requireJson,
+    bodyLimit({ maxSize: MAX_TODO_FOLLOW_BODY, onError: (c) => c.json({ error: 'corps trop long (8 Ko au plus)' }, 413) }),
+    async (c) => {
+      if (!options.todo) return c.json({ error: 'aucune action ne fournit la to-do' }, 404);
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const body = read.value as Record<string, unknown> | null;
+      if (typeof body !== 'object' || body === null || Array.isArray(body)) return c.json({ error: 'corps JSON attendu : { url, journeyId? }' }, 400);
+      const unknown = Object.keys(body).filter((key) => key !== 'url' && key !== 'journeyId');
+      if (unknown.length > 0) return c.json({ error: `champ inconnu : ${unknown.slice(0, 3).join(', ').slice(0, 80)}` }, 400);
+      const { url, journeyId } = body;
+      if (typeof url !== 'string' || url === '' || url.length > 2000) return c.json({ error: 'url attendue (texte, 2 000 caractères au plus)' }, 400);
+      if (journeyId !== undefined && (typeof journeyId !== 'string' || !SUBJECT_ID_PATTERN.test(journeyId))) return c.json({ error: 'journeyId invalide' }, 400);
+      const reply = await options.todo.follow(url, journeyId);
+      return c.json(reply.body, reply.status);
+    },
+  );
+
+  /**
+   * Étapes d'un parcours avec leurs runs rattachés (page du sujet et liste : une seule logique, le web en tire l'étape
+   * suivante par `nextStep`). `attached` : runs du sujet, le plus récent d'abord. Les runs d'une action vont à la PREMIÈRE
+   * étape qui la porte : deux étapes sur la même action ne les partagent pas.
+   */
+  const journeyStepsOf = (journey: Journey, registryActions: Registry['actions'], attached: { summary: RunSummary }[]) => {
+    const actions = new Map(registryActions.map((action) => [action.id, action]));
+    const claimed = new Set<string>();
+    return journey.steps.map((step) => {
+      const action = step.action ? actions.get(step.action) : undefined;
+      const first = action !== undefined && !claimed.has(action.id);
+      if (action) claimed.add(action.id);
+      const own = action && first ? attached.filter((run) => run.summary.actionId === action.id) : [];
+      const last = own[0]?.summary;
+      const declared = step.declaredAction ?? null;
+      // Jalon d'une action déclarée : absente du registre, ou présente mais non lançable (cloud-trigger).
+      const reason = !action && declared !== null ? (actions.has(declared) ? 'non-lancable' : 'absente') : null;
+      return {
+        id: step.id, label: step.label, kind: action ? 'action' : 'jalon',
+        action: action ? { id: action.id, label: action.label } : null,
+        declaredAction: declared, reason,
+        after: step.after, runs: own.length,
+        lastRun: last ? { id: last.id, status: last.status, createdAt: last.createdAt } : null,
+      };
+    });
+  };
+
   app.get('/api/subjects', (c) => {
     const snapshot = subjectsNow();
     if (!snapshot) return unavailable(c);
@@ -843,7 +880,8 @@ export function createApp(options: AppOptions): Hono {
     const items = snapshot.listing.subjects.map((subject) => {
       const journey = journeys.find((candidate) => candidate.id === subject.journeyId) ?? null;
       // Dernier run rattaché (explicite ou déduit), le plus récent par début.
-      const latest = [...(runs.get(subject.id) ?? [])].sort((a, b) => byStartDesc(a.summary, b.summary))[0]?.summary;
+      const sorted = [...(runs.get(subject.id) ?? [])].sort((a, b) => byStartDesc(a.summary, b.summary));
+      const latest = sorted[0]?.summary;
       const lastRun = latest ? { id: latest.id, actionId: latest.actionId, status: latest.status, createdAt: latest.createdAt, startedAt: latest.startedAt } : null;
       const prefill: Record<string, { stepId: string; params: Record<string, string> }> = {};
       if (journey) {
@@ -858,6 +896,9 @@ export function createApp(options: AppOptions): Hono {
         journey: journey ? { id: journey.id, label: journey.label } : null,
         notion: subject.notion, jira: subject.jira, createdAt: subject.createdAt,
         runs: runs.get(subject.id)?.length ?? 0, lastRun, prefill,
+        // Étapes (même forme que la page du sujet) et CR non lus : l'accueil en tire « Ensuite » et « N CR à relire ».
+        steps: journey ? journeyStepsOf(journey, view.registry.actions, sorted) : [],
+        unread: buildInbox(sorted.map((run) => run.summary)).total,
         warnings: [...subject.warnings, ...(journey ? [] : [`parcours inconnu du registre : ${subject.journeyId}`])],
       };
     }).sort(subjectOrder);
@@ -882,26 +923,7 @@ export function createApp(options: AppOptions): Hono {
     const view = viewOf(c);
     const journey = (view.registry.journeys ?? []).find((candidate) => candidate.id === subject.journeyId) ?? null;
     const attached = (attachedRuns(snapshot).get(id) ?? []).sort((a, b) => byStartDesc(a.summary, b.summary));
-    const actions = new Map(view.registry.actions.map((action) => [action.id, action]));
-    // Les runs d'une action vont à la PREMIÈRE étape qui la porte : deux étapes sur la même action ne les partagent pas.
-    const claimed = new Set<string>();
-    const steps = journey?.steps.map((step) => {
-      const action = step.action ? actions.get(step.action) : undefined;
-      const first = action !== undefined && !claimed.has(action.id);
-      if (action) claimed.add(action.id);
-      const own = action && first ? attached.filter((run) => run.summary.actionId === action.id) : [];
-      const last = own[0]?.summary;
-      const declared = step.declaredAction ?? null;
-      // Jalon d'une action déclarée : absente du registre, ou présente mais non lançable (cloud-trigger).
-      const reason = !action && declared !== null ? (actions.has(declared) ? 'non-lancable' : 'absente') : null;
-      return {
-        id: step.id, label: step.label, kind: action ? 'action' : 'jalon',
-        action: action ? { id: action.id, label: action.label } : null,
-        declaredAction: declared, reason,
-        after: step.after, runs: own.length,
-        lastRun: last ? { id: last.id, status: last.status, createdAt: last.createdAt } : null,
-      };
-    }) ?? [];
+    const steps = journey ? journeyStepsOf(journey, view.registry.actions, attached) : [];
     return c.json({
       subject: {
         id: subject.id, title: subject.title, status: subject.status, journeyId: subject.journeyId, notion: subject.notion,

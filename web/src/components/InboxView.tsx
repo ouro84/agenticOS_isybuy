@@ -22,6 +22,8 @@ import { ErrorBanner } from './ErrorBanner.tsx';
 import { HomeAnnunciator } from './HomeAnnunciator.tsx';
 import { HomeInbox } from './HomeInbox.tsx';
 import { HomeMission } from './HomeMission.tsx';
+import { HomeSubjects } from './HomeSubjects.tsx';
+import { HomeTodo } from './HomeTodo.tsx';
 import { HomeNext } from './HomeNext.tsx';
 import { HomePannes } from './HomePannes.tsx';
 import { TriggerCards } from './TriggerCards.tsx';
@@ -164,6 +166,9 @@ export function InboxView() {
         next={planned[0] ?? null}
         now={now}
       />
+
+      <HomeTodo />
+      <HomeSubjects />
 
       <div className="home-grid">
         <HomeMission running={running} recent={recent} persona={persona} inbox={items} overdue={overdue} zeroKey={zeroKey} now={now} />

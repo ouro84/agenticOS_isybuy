@@ -146,6 +146,7 @@ export class LiveRegistry {
         schedule: action.schedule ?? null, stateOf: action.stateOf ?? null, params: action.params,
         skill: action.runner === 'claude' ? action.skill ?? action.skillFile ?? null : null,
         proposableTools: action.runner === 'claude' ? action.proposableTools ?? [] : [],
+        provides: action.runner === 'claude' ? action.provides ?? null : null,
       })),
       // Un parcours modifié (étape, action, modèle) change la version : la page d'un sujet se recharge (ADR-0029).
       journeys: (registry.journeys ?? []).map((journey) => ({

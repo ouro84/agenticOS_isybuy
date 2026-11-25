@@ -28,6 +28,7 @@ import {
   PREPARE_MAX_ARGS,
   PREPARE_MAX_SUCCESS_CODES,
   PREPARE_MAX_TIMEOUT_MS,
+  PROVIDES_KINDS,
   RESERVED_PARAMS,
   RUNNERS,
   SETTING_SOURCES,
@@ -44,6 +45,7 @@ import type {
   FileSignature,
   McpMode,
   PrepareStep,
+  ProvidesKind,
   PromptRef,
   SettingSource,
   WatchedFile,
@@ -84,7 +86,7 @@ const LEGACY_KEYS = new Set(['provider', 'file', 'format', 'actions', 'statuses'
 const LEGACY_STEP = /^[a-z][a-z0-9-]*$/;
 const COMMON_KEYS = [
   'id', 'label', 'runner', 'cwd', 'params', 'timeout',
-  'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'state_of',
+  'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'state_of', 'fournit',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
   claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'setting_sources', 'agent'],
@@ -106,6 +108,8 @@ interface Context {
   warnings: RegistryIssue[];
   /** Première déclaration de chaque id, pour signaler les doublons. */
   declared: Map<string, SourceLocation>;
+  /** Action qui fournit chaque rôle (`fournit`, ADR-0030) : une seule par rôle. */
+  providers: Map<string, { id: string; source: SourceLocation }>;
   /** Ids d'action cités par un `legacy_journal`, vérifiés une fois tout le registre chargé. */
   legacyRefs: { id: string; at: RegistryIssue }[];
   /** Cibles de `state_of`, vérifiées une fois tout le registre chargé (la cible peut venir d'un autre manifeste). */
@@ -134,7 +138,7 @@ function watch(ctx: Context, file: string): FileSignature {
 export function loadRegistry(rootFile: string, options: LoadOptions = {}): Registry {
   const statAt = (options.now ?? Date.now)();
   const ctx: Context = {
-    actions: [], journeys: [], legacyJournals: [], errors: [], warnings: [], declared: new Map(), legacyRefs: [], stateRefs: [],
+    actions: [], journeys: [], legacyJournals: [], errors: [], warnings: [], declared: new Map(), providers: new Map(), legacyRefs: [], stateRefs: [],
     files: new Map(), promptRefs: [], drift: [], fileErrors: 0, rootBroken: false,
     stat: options.stat ?? defaultStat, read: options.read ?? ((file) => readFileSync(file, 'utf8')),
   };
@@ -634,6 +638,21 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   if (stateOf !== undefined && !ID_PATTERN.test(stateOf)) fail('state_of', 'id d\'action attendu : minuscules, chiffres et tirets seulement', node('state_of'));
   const stateOfOk = stateOf !== undefined && ID_PATTERN.test(stateOf);
 
+  // fournit (ADR-0030) : rôle fourni à l'OS, action claude seulement, lancée sans paramètre par le serveur.
+  let provides: ProvidesKind | undefined;
+  const providesText = text('fournit', false);
+  if (providesText !== undefined) {
+    if (runner !== undefined && runner !== 'claude') {
+      fail('fournit', 'permis seulement sur une action claude', node('fournit'));
+    } else if (!(PROVIDES_KINDS as readonly string[]).includes(providesText)) {
+      fail('fournit', `valeur « ${providesText.slice(0, 40)} » inconnue (attendu : ${PROVIDES_KINDS.join(', ')})`, node('fournit'));
+    } else {
+      const needy = params.find((param) => param.required && param.default === undefined);
+      if (needy) fail('fournit', `le paramètre « ${needy.name} » est requis sans valeur par défaut : le serveur lance cette action sans paramètre`, node('fournit'));
+      else provides = providesText as ProvidesKind;
+    }
+  }
+
   const paramNames = new Set(params.map((param) => param.name));
   const checkPlaceholders = (field: string, content: string, at: unknown) => {
     for (const match of content.matchAll(PLACEHOLDER_PATTERN)) {
@@ -730,6 +749,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     }
     const extras = {
       ...(agent !== undefined && { agent }),
+      ...(provides !== undefined && { provides }),
       ...(skillArgs !== undefined && { skillArgs }),
       ...(addDirs.length > 0 && { addDirs }),
       ...(proposableTools.length > 0 && { proposableTools }),
@@ -794,6 +814,17 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
       message: `id « ${action.id} » déjà déclaré en ${previous.file}:${previous.line} ; cette déclaration est ignorée`,
     });
     return;
+  }
+  if (action.runner === 'claude' && action.provides !== undefined) {
+    const provider = ctx.providers.get(action.provides);
+    if (provider) {
+      ctx.errors.push({
+        file, line: lineOf(node('fournit'), start), field: 'fournit',
+        message: `rôle « ${action.provides} » déjà fourni par ${provider.id} en ${provider.source.file}:${provider.source.line} ; cette action est ignorée`,
+      });
+      return;
+    }
+    ctx.providers.set(action.provides, { id: action.id, source: action.source });
   }
   ctx.declared.set(action.id, action.source);
   ctx.actions.push(action);

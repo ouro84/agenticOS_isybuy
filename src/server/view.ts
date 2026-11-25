@@ -9,6 +9,7 @@ import { extractQuestions, questionsFingerprint, readQuestions, stripQuestionsBl
 import type { Question } from '../runs/questions.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
 import { isFinal } from '../runs/status.ts';
+import { isQuietTodoRead } from '../runs/todo.ts';
 import type { RunStatus } from '../runs/status.ts';
 import type { RunAuthorization, RunMarks, RunMeta } from '../runs/store.ts';
 import type { IndexedRun, ParsedReport, RunDecision } from './index.ts';
@@ -34,6 +35,8 @@ export interface RunSummary {
   rootRunId?: string | null;
   /** Run ou entrée héritée relancé par Rejouer ; null sinon. */
   replayOf?: string | null;
+  /** Lecture réussie de la to-do Notion (ADR-0030) : hors boîte CR. Présent (à true) pour ces runs seulement. */
+  quietTodo?: true;
   /** Nombre de suites de ce run (tenu par l'index) ; un run qui en a sort de la boîte CR. */
   childrenCount?: number;
   /** Propositions d'un CR A_VALIDER (ADR-0015) : 0 sans proposition, pour tout autre run et pour une entrée héritée. */
@@ -369,6 +372,7 @@ export function runSummary(entry: IndexedRun): RunSummary {
     rootRunId: meta.rootRunId ?? null,
     replayOf: meta.replayOf ?? null,
     childrenCount: entry.childrenCount ?? 0,
+    ...(isQuietTodoRead(meta.action, meta.status) && { quietTodo: true as const }),
     readAt: entry.marks.readAt,
     hasTranscript: entry.hasTranscript,
     outputsCount: meta.outputs?.length ?? 0,
@@ -606,7 +610,7 @@ export function buildInbox(summaries: RunSummary[]): Inbox {
     }
   });
   const items: InboxItem[] = summaries
-    .filter((run) => groupOf.has(run.status) && (awaitsDecision(run) || awaitsAnswer(run) || (run.readAt === null && !(run.childrenCount ?? 0))))
+    .filter((run) => groupOf.has(run.status) && !run.quietTodo && (awaitsDecision(run) || awaitsAnswer(run) || (run.readAt === null && !(run.childrenCount ?? 0))))
     .map((run) => ({ ...run, group: groupOf.get(run.status)! }))
     .sort((a, b) => rank.get(a.status)! - rank.get(b.status)! || byStartDesc(a, b));
   const byStatus: Record<string, number> = {};

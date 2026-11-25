@@ -5,10 +5,11 @@ import { useInbox } from '../inbox.tsx';
 import { Izy } from '../izy/Izy.tsx';
 import { openPalette, shortcutHint } from '../palette.ts';
 import { getPrefs, setSound, subscribePrefs } from '../prefs.ts';
-import { actionsPath, historyPath, homePath, runPath, useRoute } from '../routes.ts';
+import { actionsPath, historyPath, homePath, runPath, subjectsPath, useRoute } from '../routes.ts';
 import { toggleTheme, useTheme } from '../theme.ts';
 import { BrandLogo, CommandIcon, GridIcon, HomeIcon, ListIcon, MoonIcon, PulseIcon, SoundOffIcon, SoundOnIcon, SunIcon } from './Icons.tsx';
 import { Link } from './Link.tsx';
+import { FolderIcon } from './SubjectIcons.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
 const RUNNING: RunFilters = { status: ['EN_COURS'] };
@@ -48,7 +49,7 @@ function Counter({ to, status, value, label, aria, alarm = false }: CounterProps
 
 /**
  * Barre haute (DESIGN.md, « Barre haute » et Layout « Cadre commun ») : collante, 64 px, fond de page translucide.
- * De gauche à droite : marque, onglets (Accueil, Run en direct, Actions, Historique), sur les écrans autres que
+ * De gauche à droite : marque, onglets (Accueil, Run en direct, Actions, Sujets, Historique), sur les écrans autres que
  * l'accueil trois compteurs biaisés (en cours, à relire, pannes 24 h), la place réservée `.topbar__slot` (bulle
  * d'iZy aujourd'hui, toast logé sur l'accueil large demain), puis iZy en miniature, « Commandes Ctrl K », le son
  * (`aria-pressed`) et le thème. `data-route` sur la barre : l'écran courant, pour une règle propre à un écran
@@ -109,6 +110,10 @@ export function Header() {
           <Link to={actionsPath()} className="nav__link" current={route.name === 'actions' || route.name === 'action'}>
             <GridIcon />
             <span className="nav__text">Actions</span>
+          </Link>
+          <Link to={subjectsPath()} className="nav__link" current={route.name === 'subjects' || route.name === 'subject'}>
+            <FolderIcon />
+            <span className="nav__text">Sujets</span>
           </Link>
           <Link to={historyPath()} className="nav__link" current={route.name === 'history'}>
             <ListIcon />

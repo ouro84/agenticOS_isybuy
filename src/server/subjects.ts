@@ -3,6 +3,7 @@
 // Le rattachement d'un run à un sujet (explicite ou déduit) est une fonction pure du `meta` et de l'instantané.
 
 import type { RunMeta } from '../runs/store.ts';
+import { notionPageId } from '../runs/todo.ts';
 import { listSubjects, subjectsDir, subjectsSignature } from '../subjects/store.ts';
 import type { Subject, SubjectListing } from '../subjects/store.ts';
 
@@ -108,5 +109,35 @@ export function attachmentOf(meta: Pick<RunMeta, 'params' | 'subjectId'>, snapsh
     kind: 'ambigu',
     keys,
     candidates: [...ids].sort().map((id) => ({ id, title: snapshot.byId.get(id)!.title })),
+  };
+}
+
+/**
+ * Sujet lisible dont le champ `notion` désigne la même page que `url` (ADR-0030) : même identifiant de page Notion
+ * (`notionPageId`), sinon URL égale telle quelle. Les sujets illisibles ne comptent pas. Pure.
+ */
+export function findByNotion(snapshot: SubjectSnapshot, url: string): Subject | null {
+  return notionLookup(snapshot)(url);
+}
+
+/**
+ * Même recherche, avec les tables (URL exacte, identifiant de page) construites une seule fois pour l'instantané : à
+ * prendre pour une vue qui interroge plusieurs URL. Le premier sujet de la liste qui correspond l'emporte.
+ */
+export function notionLookup(snapshot: SubjectSnapshot): (url: string) => Subject | null {
+  const byUrl = new Map<string, { subject: Subject; rank: number }>();
+  const byPage = new Map<string, { subject: Subject; rank: number }>();
+  snapshot.listing.subjects.forEach((subject, rank) => {
+    if (subject.notion === null) return;
+    if (!byUrl.has(subject.notion)) byUrl.set(subject.notion, { subject, rank });
+    const page = notionPageId(subject.notion);
+    if (page !== null && !byPage.has(page)) byPage.set(page, { subject, rank });
+  });
+  return (url) => {
+    const exact = byUrl.get(url);
+    const page = notionPageId(url);
+    const same = page === null ? undefined : byPage.get(page);
+    if (exact && same) return (exact.rank <= same.rank ? exact : same).subject;
+    return (exact ?? same)?.subject ?? null;
   };
 }

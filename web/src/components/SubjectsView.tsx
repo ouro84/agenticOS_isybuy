@@ -11,6 +11,7 @@ import { Panel, Slot, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
+import { TodoSection } from './TodoSection.tsx';
 import { FolderIcon } from './SubjectIcons.tsx';
 import '../subjects.css';
 
@@ -113,7 +114,7 @@ function Empty() {
 
 /** `/sujets` : actifs d'abord (les plus récents en tête), clos repliés ; chaque sujet montre son dernier run. */
 export function SubjectsView() {
-  const { data, error, loading } = useSubjects();
+  const { data, error, loading, reload } = useSubjects();
   const screenError = useScreenError(error, 'Sujets indisponibles.');
   const activeId = useId();
   const now = Date.now();
@@ -141,6 +142,9 @@ export function SubjectsView() {
           Chargement des sujets…
         </p>
       ) : null}
+
+      {/* La to-do Notion se tait sans action `fournit: todo` ; un sujet créé depuis elle relit la liste ci-dessous. */}
+      <TodoSection onFollowed={reload} />
 
       {data ? <Issues data={data} /> : null}
       {empty ? <Empty /> : null}

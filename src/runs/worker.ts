@@ -24,13 +24,14 @@ import {
 } from './queue.ts';
 import { parseProposals } from './proposals.ts';
 import { extractQuestions } from './questions.ts';
+import { TODO_FILE, extractTodo, todoFileContent } from './todo.ts';
 import { capReportBody, formatDuration } from './report.ts';
 import { maskSecrets } from './secrets.ts';
 import { notifyRunEnd } from './toast.ts';
 import { isFinal, parseStatusLine } from './status.ts';
 import type { RunStatus } from './status.ts';
 import {
-  appendTranscript, finishRun, isAlive, isRunIdShape, normalizeMeta, readMeta, readStopRequest, runPath, STOP_FILE, updateMetaUnlessFinal,
+  appendTranscript, finishRun, isAlive, isRunIdShape, normalizeMeta, readMeta, readStopRequest, runPath, STOP_FILE, updateMetaUnlessFinal, writeJsonAtomic,
 } from './store.ts';
 import type { RunMeta, StopRequest } from './store.ts';
 
@@ -370,6 +371,7 @@ async function runWorkerCore(id: string): Promise<void> {
         // Questions (#29) : lues pour tout verdict. Aucune question trouvée n'est pas une erreur : `questionsError` ne dit
         // que « bloc présent mais inexploitable ».
         const found = extractQuestions(run.result?.result ?? '');
+        if (action.provides === 'todo') writeTodoCache(id, run.result?.result ?? '');
         finishOwn(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs, stop), {
           ...outputs(action),
           proposals: parsed.proposals,
@@ -397,6 +399,28 @@ async function runWorkerCore(id: string): Promise<void> {
     }
   } finally {
     watch?.dispose();
+  }
+}
+
+/**
+ * To-do Notion (ADR-0030) : pour une action qui fournit `todo`, le bloc du message final est analysé et, s'il est
+ * exploitable, écrit dans `todo.json` (écriture atomique, quel que soit le verdict). Sinon une ligne `system` au
+ * transcript. Ne lève jamais et ne touche ni au verdict ni à meta.json.
+ */
+function writeTodoCache(id: string, message: string): void {
+  try {
+    const found = extractTodo(message);
+    if (found.list === null) {
+      appendTranscript(id, { stream: 'system', line: found.absent ? 'to-do : aucun bloc todo dans le compte rendu, todo.json non écrit' : `to-do : bloc inexploitable (${found.error}), todo.json non écrit` });
+      return;
+    }
+    writeJsonAtomic(runPath(id, TODO_FILE), todoFileContent(found.list));
+  } catch (error) {
+    try {
+      appendTranscript(id, { stream: 'system', line: `to-do : todo.json non écrit (${(error as Error).message})` });
+    } catch {
+      // Transcript indisponible : rien de plus à faire.
+    }
   }
 }
 

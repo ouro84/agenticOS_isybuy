@@ -233,6 +233,24 @@ describe('GET /api/subjects', () => {
     assert.equal(by('ancien').lastRun, null);
   });
 
+  it('accueil : steps (même forme que la page du sujet) et unread = CR non lus rattachés', async () => {
+    const read = { ...fakeRun('r2', 'spec', { besoin: 'IDT-2' }, { startedAt: '2026-11-24T12:00:00.000Z' }), marks: { readAt: '2026-11-24T13:00:00.000Z' as string | null } } as unknown as ReturnType<typeof fakeRun>;
+    runs = [
+      fakeRun('r1', 'spec', {}, { subjectId: 'facturation', startedAt: '2026-11-24T11:00:00.000Z' }),
+      read,
+      fakeRun('r3', 'spec', { besoin: 'IDT-7' }, { startedAt: '2026-11-24T09:00:00.000Z', status: 'EN_COURS' }),
+    ];
+    const app = makeApp();
+    const list = (await getJson(app, '/api/subjects')).json;
+    const by = (id: string) => list.items.find((item: { id: string }) => item.id === id);
+    const detail = (await getJson(app, '/api/subjects/facturation')).json;
+    assert.deepEqual(by('facturation').steps, detail.journey.steps, 'même logique que la page du sujet');
+    assert.equal(by('facturation').unread, 1, 'r1 non lu, r2 lu');
+    assert.equal(by('autre').unread, 0, 'run en cours : pas un CR à relire');
+    assert.equal(by('ancien').unread, 0);
+    assert.equal(by('autre').steps[1].lastRun.status, 'EN_COURS');
+  });
+
   it('503 sans index de sujets', async () => {
     const { status, json } = await getJson(makeApp({ subjects: null }), '/api/subjects');
     assert.equal(status, 503);

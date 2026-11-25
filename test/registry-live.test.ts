@@ -282,3 +282,18 @@ describe('LiveRegistry', () => {
     assert.equal(second.version, first.version + 1);
   });
 });
+
+describe('LiveRegistry : fournit (ADR-0030)', () => {
+  it('ajouter puis retirer fournit change la version ; l’action reste la même', () => {
+    const plain = 'actions:\n  - { id: a, label: A, runner: claude, prompt: P }\n';
+    const dir = setup('fournit', { 'actions.yaml': plain });
+    const { registry } = live(dir);
+    const v1 = registry.current().version;
+    write(path.join(dir, 'actions.yaml'), 'actions:\n  - { id: a, label: A, runner: claude, prompt: P, fournit: todo }\n', new Date('2026-02-01T00:00:00Z'));
+    const withTodo = registry.current();
+    assert.ok(withTodo.version > v1, 'fournit ajouté : nouvelle version');
+    assert.equal(withTodo.registry.actions[0].runner === 'claude' && withTodo.registry.actions[0].provides, 'todo');
+    write(path.join(dir, 'actions.yaml'), plain, new Date('2026-03-01T00:00:00Z'));
+    assert.ok(registry.current().version > withTodo.version, 'fournit retiré : nouvelle version');
+  });
+});

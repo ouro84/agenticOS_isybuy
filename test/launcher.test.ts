@@ -769,3 +769,44 @@ describe('Autoriser — arguments du CLI et traduction de ses codes', () => {
     });
   });
 });
+
+describe('Sujet new — arguments du CLI et traduction de ses codes (#37, ADR-0030)', () => {
+  const base = { command: 'subject-new' as const, title: 'Facturation', journeyId: 'produit', notion: 'https://www.notion.so/x-1', jiraKey: 'IDT-12', registryFile: registry };
+
+  it('arguments : chaque valeur collée à son option, --registry en dernier', () => {
+    assert.deepEqual(cliArgs(base, 'cli.ts'), [
+      'cli.ts', 'sujet', 'new', '--titre=Facturation', '--parcours=produit', '--notion=https://www.notion.so/x-1', '--jira=IDT-12', '--registry', registry,
+    ]);
+    assert.deepEqual(cliArgs({ ...base, notion: null, jiraKey: null, id: 'facturation-2' }, 'cli.ts'), [
+      'cli.ts', 'sujet', 'new', '--titre=Facturation', '--parcours=produit', '--id=facturation-2', '--registry', registry,
+    ]);
+  });
+
+  it('un titre qui commence par `-` ou imite une option reste un seul argument collé à --titre', () => {
+    const args = cliArgs({ ...base, title: '-x --registry=y' }, 'cli.ts');
+    assert.ok(args.includes('--titre=-x --registry=y'));
+    assert.equal(args.filter((arg) => arg === '--registry').length, 1);
+  });
+
+  const table: [string, CliExit, LaunchResult][] = [
+    ['code 0 : id sur la ligne Sujet', exit({ stdout: 'Sujet facturation\nC:/x/sujet.yaml\n' }), { ok: true, id: 'facturation' }],
+    ['code 0 sans id', exit({ stdout: 'rien\n' }), { ok: false, status: 503, error: 'le CLI n’a pas rendu d’id' }],
+    [
+      'code 2 : id pris → 409 taken',
+      exit({ code: 2, stderr: 'Sujet déjà existant : facturation\n' }),
+      { ok: false, status: 409, error: 'Sujet déjà existant : facturation', code: 'taken' },
+    ],
+    [
+      'code 2 : autre refus → 422 avec le message, aide retirée',
+      exit({ code: 2, stderr: 'parcours inconnu : "x" (connus : produit)\n\nUsage : agenticos sujet new\n' }),
+      { ok: false, status: 422, error: 'parcours inconnu : "x" (connus : produit)' },
+    ],
+    ['code 1 : panne', exit({ code: 1, stderr: 'écriture impossible\n' }), { ok: false, status: 503, error: 'le CLI a échoué' }],
+    ['erreur de spawn', exit({ code: null, spawnError: new Error('spawn ENOENT') }), { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' }],
+    ['délai dépassé, id lu', exit({ code: null, timedOut: true, stdout: 'Sujet facturation\n' }), { ok: true, id: 'facturation' }],
+    ['délai dépassé, sans id', exit({ code: null, timedOut: true }), { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' }],
+  ];
+  for (const [label, input, expected] of table) {
+    it(label, () => assert.deepEqual(translateCliExit(input, 'subject-new'), expected));
+  }
+});

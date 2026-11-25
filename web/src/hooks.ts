@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ApiError, fetchActions, fetchRun, fetchRuns, fetchSubject, fetchSubjects, markRead, markUnread, stopRun } from './api.ts';
-import type { ActionsResponse, RunDetail, RunFilters, RunsResponse, SubjectDetail, SubjectsResponse } from './api.ts';
+import { ApiError, fetchActions, fetchRun, fetchRuns, fetchSubject, fetchSubjects, fetchTodo, markRead, markUnread, stopRun } from './api.ts';
+import type { ActionsResponse, RunDetail, RunFilters, RunsResponse, SubjectDetail, SubjectsResponse, TodoView } from './api.ts';
 import { getLinkState, subscribe, subscribeLinkState, throttle } from './events.ts';
 import type { BusEvent, LinkState } from './events.ts';
 import { statusLabel, tokenMs } from './format.ts';
@@ -375,3 +375,10 @@ export function useStopControl(run: RunDetail | null, reload: () => void): StopC
     cancel: () => setStep((current) => (current === 'confirm' ? 'idle' : current)),
   };
 }
+
+/**
+ * To-do Notion (#37) : relue avec la liste des runs (fin d'un run de l'action qui la fournit, `rescan`, `hello`) ;
+ * aucun événement nouveau. `enabled` à faux : aucune lecture (palette fermée).
+ */
+export const useTodo = (enabled = true): Poll<TodoView> =>
+  useLiveQuery<TodoView>((signal) => fetchTodo(signal), 'todo', listChanged, enabled);
