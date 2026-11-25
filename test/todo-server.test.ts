@@ -86,7 +86,7 @@ class Harness {
   }
 }
 
-const task = (extra: Record<string, unknown>) => ({ folder: '\\AgentPO\\', name: 'routine', state: 'Ready', nextRunAt: null, lastRunAt: null, lastResult: 0, ...extra });
+const task = (extra: Record<string, unknown>) => ({ folder: '\\AgentPO\\', name: 'autre', state: 'Ready', nextRunAt: null, lastRunAt: null, lastResult: 0, ...extra });
 const asView = (value: TodoView) => {
   assert.ok(value.available);
   return value;
@@ -237,6 +237,14 @@ describe('démarrage', () => {
     h.runs = [fakeRun('run-2', 'EN_COURS', null)];
     await h.service().startupRefresh();
     assert.equal(h.launches.length, 0);
+  });
+
+  it('tâche sans action du même nom (\\AgenticOS\\serveur, toujours en cours) : ignorée, la lecture part tout de suite', async () => {
+    const h = new Harness();
+    h.snapshot = { ...h.snapshot, tasks: [task({ folder: '\\AgenticOS\\', name: 'serveur', state: 'Running' }) as never] };
+    await h.service().startupRefresh();
+    assert.equal(h.timers.length, 0);
+    assert.equal(h.launches.length, 1);
   });
 
   it('tâche en cours : aucun run, un seul report en fin de créneau, puis un seul run', async () => {
