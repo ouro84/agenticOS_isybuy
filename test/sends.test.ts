@@ -197,3 +197,54 @@ test('isLocked : le dernier envoi en cours ou à valider verrouille', () => {
   // Un envoi antérieur à valider ne verrouille pas quand un plus récent est rouvert.
   assert.equal(isLocked([toValidate, failed]).locked, false);
 });
+
+// --- corrections de revue ---
+
+import { paramsForSend } from '../src/runs/sends.ts';
+import { answersPrompt, quotationWarning } from '../src/runs/answers.ts';
+
+test('quotationWarning : la phrase est celle de answersPrompt, reprise par le texte d\'un envoi', () => {
+  const warning = quotationWarning(`<<<${FENCE}`, `>>>${FENCE}`, 'd\'Arnaud');
+  assert.ok(answersPrompt([question(1)], {}, '', () => FENCE, 'Arnaud').includes(warning));
+  assert.ok(composeQuestionsText(input({ ids: ['q1'] }), () => FENCE).includes(warning));
+});
+
+test('paramsForSend : la valeur du paramètre questions est remplacée, les autres gardées', () => {
+  const params = { retours: 'x'.repeat(60 * 1024), ticket: 'IDT-1' };
+  const from = { runId: 'run-origine', fingerprint: 'a'.repeat(64), ids: ['q1', 'q2', 'q3'] };
+  assert.deepEqual(paramsForSend(params, 'retours', from), { retours: '3 question(s) de run-origine', ticket: 'IDT-1' });
+  assert.deepEqual(paramsForSend(params, null, null), params);
+  assert.notEqual(paramsForSend(params, null, null), params);
+  assert.equal(paramsForSend(params, 'retours', null).retours.length < 100, true);
+  const text = composeQuestionsText(input({ origin: { ...origin, params: paramsForSend(params, 'retours', from) }, ids: ['q1'] }), () => FENCE);
+  assert.ok(Buffer.byteLength(text, 'utf8') < MAX_SEND_BYTES);
+  assert.ok(!text.includes('xxxxxxxxxx'));
+  assert.ok(text.includes('3 question(s) de run-origine'));
+});
+
+test('treatedOf : un run à fin illisible est exclu une fois acceptedAt posé', () => {
+  const chain = [run('r', 'OK', 1, 5, [{ id: 'q1', summary: 'bon' }]), { ...run('s', 'OK', 6, 7, [{ id: 'q2', summary: 'flou' }]), finishedAt: 'n\'importe quoi' }];
+  assert.deepEqual([...treatedOf(send('r', chain, { rootDecision: 'accepted', acceptedAt: T(8) })).keys()], ['q1']);
+  assert.deepEqual([...treatedOf(send('r', chain)).keys()].sort(), ['q1', 'q2']);
+});
+
+test('composeQuestionsText : answered sans contenu exploitable retombe sur « pas de réponse »', () => {
+  const unique = question(1, { type: 'unique', options: [{ id: 'A', label: 'Option A' }] });
+  const empty = (answers: AnswersFile['answers'], q: Question) => composeQuestionsText(input({ questions: [q], ids: [q.id], draft: draft(answers) }), () => FENCE);
+  for (const text of [
+    empty({ q1: { state: 'answered' } }, unique),
+    empty({ q1: { state: 'answered', choice: ['Z'] } }, unique),
+    empty({ q1: { state: 'answered', other: '  ' } }, unique),
+    empty({ q1: { state: 'answered', text: '' } }, question(1)),
+  ]) {
+    assert.ok(text.includes('pas de réponse : propose une réponse sourcée'));
+    assert.ok(!text.includes('Option choisie'));
+  }
+  assert.ok(!empty({ q1: { state: 'answered', choice: ['A'] } }, unique).includes('pas de réponse'));
+});
+
+test('sendStateOf : chaîne vide = rouvert, ne verrouille jamais', () => {
+  const empty = send('r', []);
+  assert.equal(sendStateOf(empty), 'reopened');
+  assert.equal(isLocked([empty]).locked, false);
+});

@@ -293,6 +293,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+/** Chaîne coupée à `max` caractères (sans casser une paire de substituts), sinon null : une donnée relue reste bornée. */
+const boundedText = (value: unknown, max: number): string | null => {
+  const result = text(value);
+  if (result === null || result.length <= max) return result;
+  const code = result.charCodeAt(max - 1);
+  return result.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
+};
 /** Proposition de forme valide (champs du type `Proposal`) : la lecture d'un meta.json synchronisé reste défensive. */
 function isProposal(value: unknown): value is Proposal {
   return isRecord(value) && typeof value.n === 'number' && Number.isInteger(value.n) && typeof value.tool === 'string'
@@ -376,7 +383,7 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     // Champs d'un envoi de questions (ADR-0031) : écrits seulement s'ils existent (un run ordinaire garde son meta.json).
     ...(Object.hasOwn(raw, 'questionsFrom') && { questionsFrom: readQuestionsFrom(raw.questionsFrom) }),
     ...(Object.hasOwn(raw, 'treatedQuestions') && { treatedQuestions: readTreated(raw.treatedQuestions) }),
-    ...(Object.hasOwn(raw, 'treatedQuestionsError') && { treatedQuestionsError: text(raw.treatedQuestionsError) }),
+    ...(Object.hasOwn(raw, 'treatedQuestionsError') && { treatedQuestionsError: boundedText(raw.treatedQuestionsError, 300) }),
     ...(raw.prepare !== undefined && { prepare: readPrepareRecord(raw.prepare) }),
     // Absent = run sans sujet ; valeur hors motif (donnée synchronisée) = null.
     ...(Object.hasOwn(raw, 'subjectId') && { subjectId: typeof raw.subjectId === 'string' && SUBJECT_ID_PATTERN.test(raw.subjectId) ? raw.subjectId : null }),

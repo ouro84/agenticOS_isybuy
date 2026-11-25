@@ -350,7 +350,9 @@ export function readQuestions(raw: unknown): Question[] | null {
     // Mêmes contrôles que l'analyse (une seule copie : parseItem). Une question que l'analyse refuserait mais qui
     // se dit exploitable (`issue: null`) est une liste falsifiée : on la rejette en bloc, comme `readProposals`.
     // `ref` absent d'un meta.json antérieur à #30 : null.
-    const ref = Object.hasOwn(item, 'ref') ? (item.ref as string | null) : null;
+    // Un `ref` vide ou fait d'espaces vaut null (comme l'analyse) : l'empreinte d'une question sans `ref` ne bouge pas.
+    const rawRef = Object.hasOwn(item, 'ref') ? (item.ref as string | null) : null;
+    const ref = typeof rawRef === 'string' && rawRef.trim() === '' ? null : rawRef;
     if (item.issue === null) {
       const again = parseItem({
         id: item.id, question: item.text, type: item.type,

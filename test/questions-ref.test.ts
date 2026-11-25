@@ -66,3 +66,13 @@ test('readQuestions : ref relu, absent = null, mauvais type = liste rejetée, fa
   assert.equal(readQuestions([{ ...stored[0], ref: 12 }]), null);
   assert.equal(readQuestions([{ ...stored[0], ref: 'x'.repeat(121) }]), null);
 });
+
+test('readQuestions : ref vide ou d\'espaces normalisé en null (empreinte inchangée)', () => {
+  const questions = parseQuestionsBlock(BEFORE_REPORT).questions as Question[];
+  const stored = JSON.parse(JSON.stringify(questions)) as Array<Record<string, unknown>>;
+  for (const value of ['', '   ']) {
+    const read = readQuestions(stored.map((item) => ({ ...item, ref: value }))) as Question[];
+    assert.equal(read[0].ref, null);
+    assert.equal(questionsFingerprint(read), BEFORE_FINGERPRINT);
+  }
+});

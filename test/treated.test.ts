@@ -137,3 +137,8 @@ test('normalizeMeta : champs d\'envoi relus, mal formés ramenés à null', () =
   assert.equal(bad?.treatedQuestions, null);
   assert.equal(bad?.treatedQuestionsError, 'bloc illisible');
 });
+
+test('normalizeMeta : treatedQuestionsError relu est coupé à 300 caractères', () => {
+  const meta = normalizeMeta(rawMeta({ treatedQuestionsError: 'e'.repeat(500) }));
+  assert.equal(meta?.treatedQuestionsError?.length, 300);
+});
