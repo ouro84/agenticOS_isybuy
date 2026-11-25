@@ -465,7 +465,7 @@ Les lignes sont rangées en trois couloirs : Now, Next, Later. Les lignes sans h
 
 **Ce que la lecture ne fait pas dans la boîte CR.** Une lecture OK ou PARTIEL de la to-do n'entre pas dans la boîte CR et ne déclenche pas de toast : c'est une lecture de routine, la liste se lit sur `/sujets` et sur l'accueil. Une lecture en échec, elle, entre dans la boîte CR et déclenche son toast comme tout run hors OK.
 
-**Quand elle se rafraîchit.** Il n'y a pas de lecture périodique. Au démarrage du serveur, une lecture part si la dernière lecture réussie a plus de 30 minutes, ou s'il n'y en a pas, et si aucun run de l'action ne tourne. Si une tâche planifiée des dossiers lus (`taskFolders` de la configuration, dont `\AgentPO\`) tourne ou part dans les 15 minutes, la lecture attend la fin de ce créneau, une seule fois. Ce report est perdu au redémarrage du serveur. Le bouton « Rafraîchir » et la palette restent toujours disponibles.
+**Quand elle se rafraîchit.** Il n'y a pas de lecture périodique. Au démarrage du serveur, une lecture part si la dernière lecture réussie a plus de 30 minutes, ou s'il n'y en a pas, et si aucun run de l'action ne tourne. Si une tâche planifiée des dossiers lus (`taskFolders` de la configuration, dont `\AgentPO\`), rattachée à une action par son nom, tourne ou part dans les 15 minutes, la lecture attend la fin de ce créneau, une seule fois. Ce report est perdu au redémarrage du serveur. Le bouton « Rafraîchir » et la palette restent toujours disponibles.
 
 **Ce qu'il faut pour que ça marche.**
 

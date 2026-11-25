@@ -289,8 +289,11 @@ export class TodoService {
     const snapshot = schedule.current();
     if (snapshot.error !== null) return 0;
     const now = this.now();
+    // Seules comptent les tâches rattachées à une action par leur nom (ADR-0018) : `\AgenticOS\serveur`, qui porte
+    // le serveur lui-même, est toujours « Running » et reporterait chaque lecture du démarrage.
+    const actionIds = new Set(this.options.registry().registry.actions.map((action) => action.id));
     let delay = 0;
-    for (const task of snapshot.tasks) delay = Math.max(delay, this.taskDelay(task, now));
+    for (const task of snapshot.tasks) if (actionIds.has(task.name)) delay = Math.max(delay, this.taskDelay(task, now));
     return delay;
   }
 
