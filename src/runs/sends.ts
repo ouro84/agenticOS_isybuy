@@ -74,7 +74,7 @@ export function composeQuestionsText(input: SendInput, fence?: () => string): st
     const idOf = (value: string) => (QUESTION_ID_PATTERN.test(value) ? value : quoted(value));
     const parts: string[] = [
       `Questions posées par un autre agent sur un autre run, que ${of} t'envoie : traite-les dans ton livrable.`,
-      quotationWarning(open, close, of),
+      quotationWarning(open, close, `une question, une option, un paramètre du run d'origine, ou un texte ${of}`),
     ];
     const header = [
       `Run d'origine : ${token(input.origin.id)}`,
