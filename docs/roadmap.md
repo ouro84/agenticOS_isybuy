@@ -95,6 +95,8 @@ Critère de sortie : la suite de tests passe en CI sur chaque pull request, et u
 - Notion de sujet (PRD, ADR) : un item de la roadmap Notion, ou un sujet créé localement et poussé dans Notion par proposition validée. Les parcours sont déclarés dans le manifeste du fournisseur.
 - To-do Notion lue par un run Haiku, mise en cache, rafraîchie au démarrage et par bouton.
 - Timeline d'un sujet et vue par sujet : étapes, documents produits, prochaines étapes, jalons.
+- Pièces jointes d'un sujet (liens et fichiers déposés dans `sujets/<id>/pj/`) pour une vue 360°, transmises comme contexte aux runs des actions qui le demandent (#76).
+- Confort d'usage : squelettes de chargement sur tous les écrans (#78), refonte des écrans Actions et Historique après une critique impeccable (#79).
 
 Critère de sortie : Arnaud reprend un sujet depuis iZy OS à l'étape où il l'avait laissé.
 
@@ -102,15 +104,18 @@ Critère de sortie : Arnaud reprend un sujet depuis iZy OS à l'étape où il l'
 
 - Boîte « À décider » unique (propositions, questions, recettes), validation en lot.
 - Mesure de qualité par action (jauges de #8 incluses) et réinjection des corrections côté fournisseur.
+- iZy : résumé d'un CR en une phrase, produit par l'agent dans son message final ; ton modulé selon l'historique (#9).
 - Échelle d'autonomie : jamais au-delà de « toujours demander » pour une écriture externe sans accord explicite.
 
 Critère de sortie : une action promue passe en automatique après 5 validations propres, et les corrections d'Arnaud se lisent dans le run suivant.
 
 ### M9 — Autonomie
 
-- Sonde d'événements Jira (Haiku, toutes les heures en heures ouvrées), garde-fous : 10 runs automatiques par jour, anti-doublon, interrupteur « pause autonome ». #7 et #10 y sont rattachées.
+- Sonde d'événements Jira (Haiku, toutes les heures en heures ouvrées), garde-fous : 10 runs automatiques par jour, anti-doublon, interrupteur « pause autonome ». #7 y est rattachée.
 - Rituels préparés depuis l'agenda Outlook : point release et suivi QA, planning ou revue de sprint, points parties prenantes.
 - Écran « Aujourd'hui ».
+- Planifier une action ou changer sa fréquence depuis l'IHM (#75, remplace #10) : le Planificateur Windows reste la vérité, modèles de fréquence, tâches `\AgenticOS\` seules, actions sans paramètre ou à date (vide = prochaine séance, résolue par le fournisseur).
+- Collecte automatique du contexte d'un sujet (SharePoint, mail, Notion, Teams) par une action du fournisseur, à la demande ou planifiée, liens proposés puis validés avant d'entrer dans le sujet (#77).
 
 Critère de sortie : un ticket entrant ou une réunion à venir produit un brouillon dans la boîte « À décider » sans que personne lance rien.
 
@@ -118,16 +123,13 @@ Critère de sortie : un ticket entrant ou une réunion à venir produit un broui
 
 - Prompt d'installation et prompt de mise à jour dans le README, pour Claude Code ou Cowork. Pas d'installeur script.
 - `runs/` par poste et renommage complet des identifiants techniques, avec migration des tâches planifiées.
+- Fédération générale des manifestes : chaque fournisseur déclare ses actions, pas seulement AgentPO (#11).
 
 Critère de sortie : Laurent installe iZy OS sur son poste avec le seul prompt du README.
 
 ## V1.x
 
-- Spike : déclencher un trigger claude.ai depuis le serveur local, puis bouton « Relancer » pour le brief.
-- Jauges du jour et de la semaine : runs OK, temps gagné estimé, tokens.
-- iZy : résumé d'un CR en une phrase, produit par l'agent dans son message final ; ton modulé selon l'historique.
-- `agenticos schedule sync` : champ `schedule` du manifeste qui crée ou met à jour les tâches sous `\AgenticOS\`.
-- Fédération générale des manifestes : chaque fournisseur déclare ses actions, pas seulement AgentPO.
+Fermée le 25 novembre 2026 : tout est réparti dans les jalons V2. Le spike trigger claude.ai (#7) et `schedule sync` sont en M9 (`schedule sync` remplacé par #75), les jauges (#8) et le résumé iZy (#9) en M8, la fédération des manifestes (#11) en M10.
 
 ## Plus tard, sous condition
 
