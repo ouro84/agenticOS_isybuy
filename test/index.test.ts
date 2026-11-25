@@ -597,3 +597,28 @@ describe('boîte CR : lecture de la to-do Notion (ADR-0030)', () => {
     assert.equal(buildInbox(['OK', 'PARTIEL', 'PANNE', 'ECHEC', 'TIMEOUT'].map((status) => summaryOf(status, undefined))).total, 5);
   });
 });
+
+describe('boîte CR : A_VALIDER', () => {
+  const summary = (patch: Partial<RunSummary>): RunSummary => ({
+    id: 'v', legacy: false, actionId: 'rituel', label: 'Rituel', provider: 'AgentPO', runner: 'claude', status: 'A_VALIDER',
+    cause: null, createdAt: '2026-11-24T21:41:00Z', startedAt: '2026-11-24T21:41:00Z', endedAt: null, durationMs: null,
+    costUsd: null, sessionId: null, parentRunId: null, readAt: '2026-11-24T21:45:00Z', hasTranscript: false, outputsCount: 0,
+    proposalsCount: 1, questionsCount: 4, decision: null, ...patch,
+  });
+
+  it('un A_VALIDER lu avec propositions, sans décision ni suite, reste dans la boîte', () => {
+    const inbox = buildInbox([summary({})]);
+    assert.equal(inbox.total, 1);
+    assert.equal(inbox.items[0].group, 'a-valider');
+  });
+
+  it('un A_VALIDER dont les questions ont reçu réponse (suite sans autorisation) sort de la boîte, lu ou non', () => {
+    // Cas réel du 24 novembre 2026 : rituel-sync-po-61aa, réponses envoyées, suite 8626, propositions jamais décidées.
+    assert.equal(buildInbox([summary({ childrenCount: 1 })]).total, 0);
+    assert.equal(buildInbox([summary({ childrenCount: 1, readAt: null })]).total, 0);
+  });
+
+  it('un A_VALIDER refusé et lu sort de la boîte', () => {
+    assert.equal(buildInbox([summary({ decision: { outcome: 'refused', at: '2026-11-24T22:00:00Z' } })]).total, 0);
+  });
+});
