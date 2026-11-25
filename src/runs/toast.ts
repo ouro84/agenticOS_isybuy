@@ -13,6 +13,7 @@ import { spawn } from 'node:child_process';
 import { currentConfig } from '../config.ts';
 import { maskSecrets } from './secrets.ts';
 import { isFinal } from './status.ts';
+import { isQuietTodoRead } from './todo.ts';
 import type { RunStatus } from './status.ts';
 import { AGENTICOS_ROOT, appendTranscript, readMeta, runPath } from './store.ts';
 
@@ -139,6 +140,8 @@ export function notifyRunEnd(id: string, deps: NotifyDeps = {}): void {
   try {
     const meta = readMeta(id);
     if (!isFinal(meta.status) || meta.status === 'OK') return;
+    // Lecture de la to-do réussie, même partielle : pas de toast (ADR-0030) ; une panne, un échec ou un délai en gardent un.
+    if (isQuietTodoRead(meta.action, meta.status)) return;
     const decision = planToast(
       { id, status: meta.status, cause: meta.cause, label: meta.action.label },
       { env: deps.env, platform: deps.platform },

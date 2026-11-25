@@ -236,3 +236,36 @@ describe('scripts/Show-Toast.ps1 en -DryRun', { skip: process.platform !== 'win3
     assert.equal(count, 199);
   });
 });
+
+describe('notifyRunEnd : lecture de la to-do Notion (ADR-0030)', () => {
+  const todoAction = { ...action, id: 'notion-todo', label: 'To-do', provides: 'todo' } as never;
+  const finishedTodo = (status: Parameters<typeof finishRun>[1]['status']) => {
+    const { id } = createRun(todoAction, {}, invocation);
+    finishRun(id, { status, cause: 'raison' }, 'CR');
+    return id;
+  };
+
+  it('OK et PARTIEL : aucun toast ; PANNE, ECHEC, TIMEOUT : un toast comme pour tout run', () => {
+    for (const status of ['OK', 'PARTIEL'] as const) {
+      const id = finishedTodo(status);
+      const calls: string[] = [];
+      notifyRunEnd(id, { env: forced, platform: 'win32', launch: (_plan, runId) => (calls.push(runId), 1) });
+      assert.deepEqual(calls, [], status);
+      assert.doesNotMatch(transcript(id), /toast Windows/, status);
+    }
+    for (const status of ['PANNE', 'ECHEC', 'TIMEOUT'] as const) {
+      const id = finishedTodo(status);
+      const calls: string[] = [];
+      notifyRunEnd(id, { env: forced, platform: 'win32', launch: (_plan, runId) => (calls.push(runId), 1) });
+      assert.deepEqual(calls, [id], status);
+    }
+  });
+
+  it('une action sans fournit garde son toast PARTIEL', () => {
+    const { id } = createRun(action, {}, invocation);
+    finishRun(id, { status: 'PARTIEL', cause: 'raison' }, 'CR');
+    const calls: string[] = [];
+    notifyRunEnd(id, { env: forced, platform: 'win32', launch: (_plan, runId) => (calls.push(runId), 1) });
+    assert.deepEqual(calls, [id]);
+  });
+});

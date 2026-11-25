@@ -1,0 +1,662 @@
+/*
+ * To-do Notion (#37, ADR-0030), variante B « couloirs » : bandeau d'état instrument, trois couloirs Now / Next / Later
+ * (et « Sans horizon » s'il y a des lignes), menu de parcours, états vide et jamais lue. Tiré de
+ * docs/design/maquettes-37/maquette.css ; jetons de tokens.css et classes de styles.css et subjects.css seulement
+ * (aucune couleur nouvelle). Le statut Notion est une puce neutre, jamais une couleur de statut de run (ADR-0005).
+ */
+
+/* Statut Notion : puce neutre, casse normale, Barlow 600. Pas une pastille de statut. */
+.td-nstat {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  background: var(--color-surface-strong);
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+}
+/* « En attente » : seul statut Notion marqué, deux barres (pause), toujours neutre */
+.td-nstat[data-s='attente']::before {
+  content: '';
+  width: 7px;
+  height: 9px;
+  border-inline: 2.5px solid currentColor;
+}
+
+/* Lien vers l'item Notion : page + flèche sortante */
+.td-nlink {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 6px;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+.td-nlink .icon {
+  width: 16px;
+  height: 16px;
+}
+.td-nlink .td-ext {
+  width: 12px;
+  height: 12px;
+}
+.td-nlink:hover {
+  color: var(--color-accent-strong);
+  text-decoration: underline;
+}
+
+/* Bouton « Suivre » : ordinaire (la sarcelle reste au survol et au focus) ; chevron quand il y a plusieurs parcours */
+.td-follow .td-chev {
+  width: 14px;
+  height: 14px;
+  margin-right: -3px;
+}
+[data-journeys='1'] .td-chev {
+  display: none;
+}
+.td-follow-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Renvoi vers le sujet : le badge de sujet existant (subjects.css), libellé « suivi » */
+.td-followed {
+  flex: none;
+}
+.td-followed .icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* Menu de choix du parcours : coins coupés 10 px, bord dessiné sous le clip-path, ombre « surélevé » */
+.td-menu {
+  --cut: var(--cut-s);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  isolation: isolate;
+  width: min(300px, calc(100vw - 32px));
+  padding: 8px;
+  filter: var(--shadow-raised);
+  text-align: left;
+}
+.td-menu::before,
+.td-menu::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.td-menu::before {
+  inset: 0;
+  background: var(--color-border-strong);
+}
+.td-menu::after {
+  inset: var(--border-width-control);
+  background: var(--color-surface);
+}
+.td-menu__head {
+  margin: 2px 8px 6px;
+  color: var(--color-text-faint);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+}
+.td-menu__item {
+  display: grid;
+  gap: 1px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+.td-menu__item:hover,
+.td-menu__item[data-active] {
+  background: var(--color-accent-soft);
+  box-shadow: inset var(--rule-width) 0 0 var(--color-accent);
+}
+.td-menu__item b {
+  font-family: var(--font-display);
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+}
+.td-menu__item span {
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.td-menu__foot {
+  margin: 6px 8px 2px;
+  padding-top: 6px;
+  border-top: var(--border-width) solid var(--color-border);
+  color: var(--color-text-faint);
+  font-size: var(--text-s);
+}
+
+/* Bouton indisponible : sa raison écrite à côté (DESIGN.md, « Indisponible ») */
+.td-why {
+  color: var(--color-text-faint);
+  font-size: var(--text-s);
+}
+
+/* Note de liste tronquée : formalert TIMEOUT de subjects.css, resserrée */
+.td-trunc {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  background: var(--color-status-timeout-soft);
+  box-shadow: inset var(--rule-width) 0 0 var(--color-status-timeout);
+  color: var(--color-text);
+  font-size: var(--text-small);
+}
+:root[data-scheme='dark'] .td-trunc {
+  background: color-mix(in srgb, var(--color-status-timeout) 16%, var(--color-surface));
+}
+.td-trunc .glyph {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--color-status-timeout);
+}
+
+/* Vide et jamais lue : plaque calme, une phrase, une action */
+.td-void {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 18px 20px;
+  background: var(--color-surface-hover);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-border);
+}
+.td-void__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-title-sm);
+  font-weight: var(--weight-bold);
+}
+.td-void p {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.td-void[data-kind='empty'] {
+  background: var(--color-status-ok-soft);
+  box-shadow: none;
+}
+:root[data-scheme='dark'] .td-void[data-kind='empty'] {
+  background: color-mix(in srgb, var(--color-status-ok) 14%, var(--color-surface));
+}
+
+/* Liste gardée pendant une lecture : rien ne s'estompe (la vérité du fichier reste lisible), seule la mention change */
+.td-kept {
+  margin: 0 0 10px;
+  color: var(--color-text-faint);
+  font-size: var(--text-s);
+}
+
+.td-b {
+  display: grid;
+  gap: var(--space-gap);
+  margin-bottom: var(--space-gap);
+}
+.td-b__band {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px 28px;
+}
+.td-b__band .zone-head {
+  margin: 0;
+}
+.td-b__lede {
+  margin: 4px 0 0 24px;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+/* Répartition Now / Next / Later : barre en biais, une part par couloir, comptes écrits dessous */
+.td-b__split {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.td-b__splitbar {
+  display: flex;
+  gap: 3px;
+  height: 12px;
+}
+.td-b__splitbar i {
+  flex: var(--n) 1 0;
+  background: var(--color-border-strong);
+  transform: skewX(var(--skew-gauge));
+}
+.td-b__splitbar i[data-lane='now'] {
+  background: var(--color-accent);
+}
+.td-b__splitbar i[data-lane='later'] {
+  background: var(--color-surface-strong);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-border-strong);
+}
+.td-b__splitlegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.td-b__splitlegend b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-weight: var(--weight-black);
+}
+/* Relevé de lecture : un instrument (valeur Oxanium 28 px, légende dessous) */
+.td-b__read {
+  display: grid;
+  gap: 2px;
+  min-width: 150px;
+  padding-left: 18px;
+  border-left: var(--border-width) solid var(--color-border);
+}
+.td-b__read-k {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+.td-b__read-k .glyph {
+  width: 15px;
+  height: 15px;
+}
+.td-b__read-v {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-black);
+  line-height: 1.05;
+}
+.td-b__read-s {
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.td-b__read-s a {
+  font-weight: var(--weight-bold);
+}
+.td-b__band[data-tone='run'] .td-b__read-k { color: var(--color-status-en-cours); }
+.td-b__band[data-tone='fail'] .td-b__read-k,
+.td-b__band[data-tone='fail'] .td-b__read-v { color: var(--color-status-echec); }
+.td-b__band[data-tone='stale'] .td-b__read-k,
+.td-b__band[data-tone='stale'] .td-b__read-v,
+.td-b__band[data-tone='warn'] .td-b__read-k { color: var(--color-status-timeout); }
+.td-b__go {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+
+.td-b__lanes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-gap);
+}
+.td-b__lane .zone-head {
+  align-items: center;
+  margin-bottom: 12px;
+}
+.td-b__lane .zone-head__title {
+  font-size: var(--text-title-sm);
+}
+.td-b__lane .zone-head__count b {
+  font-size: var(--text-2xl);
+}
+.td-b__lane[data-lane='later'] {
+  --tick: var(--color-border);
+}
+.td-b__cards {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.td-b__card {
+  --cut: var(--cut-slot);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px 10px;
+}
+.td-b__card::before,
+.td-b__card::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.td-b__card::before {
+  inset: 0;
+  background: var(--color-border);
+}
+.td-b__card::after {
+  inset: var(--border-width);
+  background: var(--color-surface-hover);
+}
+/* Carte (et couloir) dont le menu de parcours est ouvert : passent au-dessus des suivants */
+.td-b__card:has(.td-menu) {
+  z-index: 3;
+}
+.td-b__lane:has(.td-menu) {
+  position: relative;
+  z-index: 4;
+}
+.td-b__card:hover::before {
+  background: var(--color-border-strong);
+}
+.td-b__card[data-followed]::after {
+  background: var(--color-surface);
+}
+.td-b__ctitle {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.td-b__cmeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.td-b__cfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: var(--border-width) dashed var(--color-border);
+}
+.td-b__cfoot .td-nlink {
+  margin-left: -6px;
+}
+.td-b__lanefoot {
+  margin-top: 10px;
+}
+
+
+/* Palette : la ligne « Suivre » */
+.palette__tag[data-kind='follow'] {
+  background: var(--color-accent-soft);
+  box-shadow: none;
+  color: var(--color-accent-strong);
+}
+.palette__item[data-selected='true'] .palette__tag[data-kind='follow'] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+/* Points de rupture */
+@media (max-width: 1400px) {
+  .td-b__band {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .td-b__split {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+@media (max-width: 900px) {
+  .td-b__lanes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 820px) {
+  .td-b__band {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .td-b__band > .td-b__head {
+    grid-column: 1 / -1;
+  }
+  .td-b__read {
+    padding-left: 0;
+    border-left: 0;
+  }
+  /* Étroit : le menu de parcours s'ancre à la carte entière, plus au bouton */
+  .td-follow-wrap {
+    position: static;
+  }
+  .td-menu {
+    top: calc(100% - 4px);
+    right: 8px;
+    left: 8px;
+    width: auto;
+  }
+}
+@media (max-width: 560px) {
+  .td-b__band {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .td-b__go {
+    justify-items: start;
+  }
+}
+
+/* ---------- Accueil : bande to-do Notion (variante B), ligne d'état ---------- */
+
+/* Ligne d'état de la lecture (bandeau) : pictogramme, phrase, détail ; tons par état */
+.td-state {
+  --st: var(--color-text-muted);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.td-state > .glyph,
+.td-state > .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--st);
+}
+.td-state b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+}
+.td-state[data-tone='run'] {
+  --st: var(--color-status-en-cours);
+}
+.td-state[data-tone='fail'] {
+  --st: var(--color-status-echec);
+}
+.td-state[data-tone='fail'] b {
+  color: var(--color-status-echec);
+}
+.td-state[data-tone='stale'] {
+  --st: var(--color-status-timeout);
+}
+.td-state[data-tone='stale'] b {
+  color: var(--color-status-timeout);
+}
+.td-state[data-tone='warn'] {
+  --st: var(--color-status-timeout);
+}
+.td-state a {
+  font-weight: var(--weight-bold);
+}
+
+/* Bande B : une rangée sous l'annonciateur */
+.td-strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 26px;
+  margin-bottom: var(--space-gap);
+  padding-block: 14px;
+}
+.td-strip__head {
+  display: grid;
+  gap: 0;
+}
+.td-strip__head .zone-head {
+  margin: 0;
+}
+.td-strip__head .zone-head__title {
+  font-size: var(--text-title-sm);
+}
+.td-strip__count {
+  margin: 2px 0 0 24px;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.td-strip__count b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-black);
+}
+.td-strip__now {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.td-strip__now li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.td-strip__item {
+  --cut: var(--cut-slot);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 3px;
+  height: 100%;
+  padding: 7px 12px 8px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+.td-strip__item::before,
+.td-strip__item::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.td-strip__item::before {
+  inset: 0;
+  background: linear-gradient(135deg, var(--color-accent) 0 calc(var(--cut) + 6px), var(--color-border) calc(var(--cut) + 6px));
+}
+.td-strip__item::after {
+  inset: var(--border-width);
+  background: var(--color-surface-hover);
+}
+.td-strip__item:hover {
+  color: var(--color-text);
+}
+.td-strip__item:hover::after {
+  background: var(--color-surface-strong);
+}
+.td-strip__item span:first-child {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.td-strip__item .td-nstat {
+  justify-self: start;
+  height: 20px;
+  background: var(--color-surface);
+  font-size: var(--text-xs);
+}
+.td-strip__others {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
+.td-strip__go {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+
+/*
+ * Bande « Sujets récents » (B), sous la to-do Notion. Même gabarit de rangée (tête | contenu | geste) pour que les
+ * deux bandes se lisent comme une paire, mais tout le reste les sépare :
+ *   - to-do Notion : angle sarcelle, cases fines au coin sarcelle, statut Notion en puce neutre (ce qui est à faire) ;
+ *   - sujets récents : angle neutre, tuiles au coin dans la couleur du dernier run, pastille de statut de run, dossier
+ *     du sujet et « Ensuite » (ce sur quoi vous travaillez ici, et le prochain pas).
+ * La sarcelle n'y marque que le prochain pas et le non-lu (règle de la sarcelle).
+ */
+
+.td-strip__now .td-strip__others-li,
+.td-strip__now .td-strip__none {
+  flex: none;
+  align-self: center;
+}
+.td-strip__none {
+  margin: 0;
+  font-size: var(--text-small);
+}
+
+/* Bande to-do : le contenu passe sur une seconde rangée, puis les lignes Now s'empilent, puis tout s'empile */
+@media (max-width: 1180px) {
+  .td-strip {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .td-strip__now {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+@media (max-width: 820px) {
+  .td-strip__now {
+    flex-direction: column;
+  }
+  .td-strip__others {
+    align-self: flex-start;
+  }
+}
+@media (max-width: 560px) {
+  .td-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .td-strip__go {
+    justify-items: start;
+  }
+}

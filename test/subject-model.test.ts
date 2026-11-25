@@ -10,7 +10,7 @@ import {
 } from '../web/src/subjectModel.ts';
 
 const item = (id: string, status: 'actif' | 'clos', prefill: SubjectItem['prefill'] = {}): SubjectItem => ({
-  id, title: id, status, journeyId: 'produit', journey: null, notion: null, jira: [], createdAt: null, runs: 0, lastRun: null, prefill, warnings: [],
+  id, title: id, status, journeyId: 'produit', journey: null, notion: null, jira: [], createdAt: null, runs: 0, lastRun: null, prefill, steps: [], unread: 0, warnings: [],
 });
 
 describe('subjectModel', () => {

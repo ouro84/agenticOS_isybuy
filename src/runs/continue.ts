@@ -284,7 +284,7 @@ export function buildContinuation(
   const note = interruptionNote(parent.status);
   const {
     promptFile: _unused, skill: _skill, skillFile: _skillFile, skillArgs: _skillArgs, addDirs: _addDirs, model: _model, timeoutMs: _timeoutMs,
-    prepare: _prepare, mcp: _mcp, settingSources: _settingSources, agent: _agent, chief: _chief, ...rest
+    prepare: _prepare, mcp: _mcp, settingSources: _settingSources, agent: _agent, chief: _chief, provides: _provides, ...rest
   } = base as ClaudeSnapshot;
   const skillMode = isSkillMode(base) && isSkillMode(registryAction);
   const addDirs = continuationAddDirs(parent, registryAction, io.isDirectory, io.warn ?? (() => {}));

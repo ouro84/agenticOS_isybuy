@@ -1,0 +1,43 @@
+provider: todo
+actions:
+  - id: todo-ok
+    label: To-do fournie
+    runner: claude
+    prompt: Lis la base.
+    fournit: todo
+  - id: todo-deuxieme
+    label: Seconde to-do
+    runner: claude
+    prompt: Lis une autre base.
+    fournit: todo
+  - id: todo-script
+    label: Script qui fournit
+    runner: script
+    command: run.ps1
+    fournit: todo
+  - id: todo-inconnu
+    label: Valeur inconnue
+    runner: claude
+    prompt: x
+    fournit: jira
+  - id: todo-parametre
+    label: Paramètre requis
+    runner: claude
+    prompt: "x {{dossier}}"
+    fournit: todo
+    params:
+      - name: dossier
+        type: string
+        required: true
+  - id: todo-defaut
+    label: Paramètre avec défaut
+    runner: claude
+    prompt: "x {{mode}}"
+    params:
+      - name: mode
+        type: string
+        default: court
+  - id: sans-fournit
+    label: Action ordinaire
+    runner: claude
+    prompt: x

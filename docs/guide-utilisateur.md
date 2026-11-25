@@ -24,6 +24,7 @@ Le produit s'appelle iZy OS. Son nom technique, `agenticos`, reste dans le CLI (
 9. [Rejouer et Continuer](#rejouer-et-continuer)
 10. [Retrouver un compte rendu](#retrouver-un-compte-rendu)
 11. [Suivre un sujet](#suivre-un-sujet)
+    - [To-do Notion](#to-do-notion)
 12. [Déclarer une action](#déclarer-une-action)
    - [Déclarer un parcours](#déclarer-un-parcours)
 13. [Ce qu'un run a le droit de faire](#ce-quun-run-a-le-droit-de-faire)
@@ -74,14 +75,14 @@ Le serveur relit seul les manifestes et les consignes. Il ne relit pas son propr
 
 ## Le tour des écrans
 
-L'interface s'appelle « Le QG d'iZy » (refonte du 20 novembre 2026, `DESIGN.md`). Quatre écrans : Accueil, Run, Actions, Historique, sous une barre haute commune.
+L'interface s'appelle « Le QG d'iZy » (refonte du 20 novembre 2026, `DESIGN.md`). Cinq écrans : Accueil, Run, Actions, Sujets, Historique, sous une barre haute commune.
 
 ### La barre haute
 
 Elle reste en haut de chaque page. De gauche à droite :
 
 - la marque « iZy OS » (retour à l'accueil) ;
-- les onglets Accueil, Run en direct, Actions et Historique. « Run en direct » mène au run en cours (un losange bleu le marque), sinon au dernier run ; sans aucun run, l'onglet est grisé ;
+- les onglets Accueil, Run en direct, Actions, Sujets et Historique. « Run en direct » mène au run en cours (un losange bleu le marque), sinon au dernier run ; sans aucun run, l'onglet est grisé. « Sujets » mène à la liste des [sujets](#suivre-un-sujet), avec la to-do Notion en tête quand elle existe ;
 - hors de l'accueil, trois compteurs : runs en cours, CR à relire, pannes depuis 24 h (cadre rouge quand il y en a). Un clic sur celui des pannes ouvre l'Historique filtré sur PANNE, ECHEC et TIMEOUT depuis 24 h. Sur l'accueil, l'annonciateur les remplace ;
 - iZy en miniature avec son état écrit à côté (« iZy · au travail »). Un clic ouvre son menu. Sur l'accueil, la miniature est masquée : iZy y est déjà en grand ;
 - le bouton « Commandes » qui ouvre la palette (`Ctrl+K` depuis n'importe où), le bouton du son de fin de run (coupé par défaut) et celui du thème.
@@ -441,6 +442,37 @@ Le CR d'un run (et sa fiche) porte le sujet auquel il est rattaché, avec la nua
 
 `Ctrl+K` liste chaque sujet actif (il ouvre sa page) et une entrée « Tous les sujets ». Les sujets clos ne se trouvent qu'en les cherchant.
 
+### To-do Notion
+
+Ma to-do vient de la roadmap Notion « Roadmap Produit 2026 ». Je n'y vois que les lignes dont je suis Owner. Les lignes au statut Done, Annulé ou Doublon sont exclues. La to-do est en tête de `/sujets` et en bande sur l'accueil. Elle ne fait que lire Notion : elle ne modifie rien dans Notion.
+
+**Ce que montre `/sujets`.** Un bandeau en haut de la section est un relevé en trois lignes (légende, valeur, détail), avec « Rafraîchir » à droite :
+
+- « Dernière lecture / HH:MM / il y a N min » : l'heure de la dernière lecture réussie. Au-delà de 30 minutes, la valeur devient « il y a N min », le détail dit « lue à HH:MM » et le bouton « Rafraîchir » est mis en avant.
+- « Lecture en cours depuis / HH:MM / liste de HH:MM gardée · voir le run » : une lecture tourne. La liste reste affichée, et « Rafraîchir » est grisé avec sa raison (« Une lecture tourne déjà. »).
+- « Lecture échouée / HH:MM / liste de HH:MM gardée · voir le CR » : la dernière lecture a échoué (PANNE, TIMEOUT, ARRETE, ou verdict sans bloc exploitable). La liste de la dernière lecture réussie reste affichée, et le lien mène au compte rendu du run en échec. Un échec de « Rafraîchir » lui-même (le run ne part pas) s'écrit dans un encadré d'avertissement sous le bandeau.
+- « Dernière lecture / HH:MM / N lignes, liste tronquée » : la roadmap compte plus de 100 lignes. Seules les 100 premières sont gardées. Pour tout voir, je resserre ma vue dans Notion.
+
+Deux états n'ont pas de liste. Avant toute lecture, « La to-do Notion n'a pas encore été lue » explique ce que fait « Rafraîchir » (le relevé dit « Dernière lecture / — / jamais lue »). Quand la lecture est bonne mais ne contient aucune ligne à mon nom, « Rien à faire dans Notion » donne l'heure de la lecture.
+
+Les lignes sont rangées en trois couloirs : Now, Next, Later. Les lignes sans horizon sont dans un dernier couloir, « Sans horizon ». Later et Sans horizon se replient après deux lignes : « Voir les N autres » déplie le reste, « Replier » le remet. Chaque ligne donne son titre, son statut, un lien vers la page Notion et, s'il y en a une, la clé Jira (un lien vers le ticket quand son adresse est sûre).
+
+**Suivre une ligne.** Un clic sur « Suivre » crée le sujet local de la ligne. Le titre, le lien Notion et la clé Jira sont repris. S'il n'y a qu'un parcours, il est choisi tout seul ; sinon un petit menu me demande lequel (flèches, Début, Fin, Échap pour fermer). Une fois le sujet créé, la ligne porte le badge « suivi · ouvrir » et le focus s'y pose. Une ligne déjà suivie n'est pas recréée : elle mène à son sujet. Si deux lignes ont le même titre, le second sujet prend le suffixe `-2` dans son identifiant (puis `-3`, jusqu'à `-9`). Si le registre ne déclare aucun parcours, « Suivre » est grisé et la section dit pourquoi.
+
+**La bande de l'accueil.** Sous l'annonciateur, une bande pleine largeur montre le nombre de lignes, les trois premières lignes Now (« et N autres » mène à `/sujets`), l'état de la lecture et « Rafraîchir ». L'état se lit en une phrase : « Lu à HH:MM », « Lu il y a N min » (au-delà de 30 minutes), « Lecture en cours lancée à HH:MM · voir le run », « Dernière lecture échouée à HH:MM · liste de HH:MM · voir le CR », « N lignes, liste tronquée », « Jamais lue ». Sans ligne, la bande dit « Rien à faire dans Notion à HH:MM » ou « Jamais lue : Rafraîchir lance une première lecture de la roadmap ». Une seconde bande, « Sujets récents », liste les sujets suivis (actifs) sur lesquels il y a eu un run, du plus récent au plus ancien : quatre au plus, trois sur un écran de 375 px, « Tous les sujets » mène au reste. Pour chacun, elle montre l'étape suivante du parcours (celle de la page du sujet ; « à la fin de ce run » seulement quand le run en cours est une étape du parcours) et le compte rendu à relire.
+
+**La palette.** `Ctrl+K` propose « Rafraîchir la to-do Notion » : elle lance la lecture, ou rejoint celle qui tourne, et ouvre son run. L'action de lecture elle-même n'apparaît pas dans le groupe « Lancer ». La palette propose aussi « Suivre : <titre> » pour chaque ligne qui n'est pas encore suivie, huit au plus ; taper un mot du titre suffit à la trouver, et « notion » ou « todo » montre les lignes par horizon. Choisir « Suivre » crée le sujet et ouvre sa page. Avec plusieurs parcours, la palette demande lequel ; Échap ou Retour arrière revient à la liste sans fermer la palette.
+
+**Ce que la lecture ne fait pas dans la boîte CR.** Une lecture OK ou PARTIEL de la to-do n'entre pas dans la boîte CR et ne déclenche pas de toast : c'est une lecture de routine, la liste se lit sur `/sujets` et sur l'accueil. Une lecture en échec, elle, entre dans la boîte CR et déclenche son toast comme tout run hors OK.
+
+**Quand elle se rafraîchit.** Il n'y a pas de lecture périodique. Au démarrage du serveur, une lecture part si la dernière lecture réussie a plus de 30 minutes, ou s'il n'y en a pas, et si aucun run de l'action ne tourne. Si une tâche planifiée des dossiers lus (`taskFolders` de la configuration, dont `\AgentPO\`) tourne ou part dans les 15 minutes, la lecture attend la fin de ce créneau, une seule fois. Ce report est perdu au redémarrage du serveur. Le bouton « Rafraîchir » et la palette restent toujours disponibles.
+
+**Ce qu'il faut pour que ça marche.**
+
+- AgentPO déclare l'action `notion-todo`, avec `fournit: todo`. Sans cette action au registre, ni la section de `/sujets` ni la bande de l'accueil n'apparaissent.
+- Le connecteur Notion doit être connecté au login de Claude Code du poste : `claude auth login`, à taper dans un terminal Windows ouvert hors de l'application desktop Claude. Cette application a son propre login, que le serveur ne voit pas.
+- Si le connecteur est coupé, la lecture échoue et l'encadré des problèmes côté serveur le signale aussi (source « Connecteurs »).
+
 ## Déclarer une action
 
 Une action se déclare dans un manifeste YAML. Le registre est `actions.yaml` à la racine d'iZy OS, qui inclut les manifestes des fournisseurs (`include:`). Le serveur relit le registre seul quand un manifeste, une consigne ou un script change. Un manifeste cassé perd ses actions jusqu'à sa réparation, et ses erreurs s'affichent sur l'écran Actions.
@@ -498,6 +530,7 @@ Les autres champs :
 | `agent` | aucun | Fiche d'agent du fournisseur (`<cwd>/.claude/agents/<nom>.md`) : elle plafonne les outils et fixe le modèle. Sans `Agent` ni `Task` dans `allowedTools`, ces deux outils sont interdits (ADR-0021) |
 | `setting_sources` | toutes | Réglages lus par claude, parmi `user`, `project`, `local` (`--setting-sources`) |
 | `url`, `schedule`, `state_of` | aucun | Pour les cartes de déclencheur de l'accueil |
+| `fournit` | aucun | Rôle que l'action remplit pour iZy OS. Seule valeur : `todo`, la [to-do Notion](#to-do-notion). Une seule action du registre peut la porter ; une seconde est écartée au chargement, avec la ligne de la première. Une valeur inconnue, ou `fournit` sur une action qui n'est pas `claude`, est une erreur de manifeste (ADR-0030) |
 
 Un `pattern` est un motif que la valeur doit respecter en entier (`IDT-[0-9]+`). Un dossier d'`add_dirs` doit exister au lancement et ne peut pas être une racine de disque.
 
@@ -760,6 +793,7 @@ Le détail est dans `docs/roadmap.md` et `docs/PRD.md` ; les décisions d'archit
 - Étape : un maillon du parcours ; elle lance une action ou, sans action, sert de jalon.
 - Jalon : une étape sans action, que je franchis moi-même (Ready, Livré) ; une étape dont l'action est introuvable le devient aussi, avec un avertissement.
 - Rattachement : le lien entre un run et un sujet. Explicite (`--sujet`, champ du lancement), hérité (Rejouer, Continuer) ou déduit (clé Jira d'un paramètre, jamais écrit).
+- To-do Notion : la liste de mes items de la roadmap Notion, lue par l'action qui porte `fournit: todo`. Gardée en cache dans le dossier du dernier run réussi.
 - Suite : run créé par « Continuer » ou par « Autoriser et continuer », dans la même session Claude.
 - Relance : run créé par « Rejouer ».
 - Entrée héritée : ligne du journal AgentPO, affichée comme un run.

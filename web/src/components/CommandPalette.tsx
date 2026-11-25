@@ -3,11 +3,11 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { Command } from 'cmdk';
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { KeyboardEvent, PointerEvent } from 'react';
-import { fetchRuns, launchRun } from '../api.ts';
-import type { ActionSummary, RunSummary, SubjectItem } from '../api.ts';
-import { formatDate, motionSeconds, plural } from '../format.ts';
-import { useActions, useSubjects } from '../hooks.ts';
+import type { KeyboardEvent, MutableRefObject, PointerEvent } from 'react';
+import { fetchRuns, followTodo, launchRun, refreshTodo } from '../api.ts';
+import type { ActionSummary, RunSummary, SubjectItem, TodoItemView, TodoReadyView } from '../api.ts';
+import { formatAgo, formatDate, motionSeconds, plural } from '../format.ts';
+import { useActions, useSubjects, useTodo } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel } from '../launch.ts';
 import type { LaunchFailure } from '../launch.ts';
 import { buildCommands, closePalette, matchCommands, openPalette, restoreOriginFocus, togglePalette, usePaletteOpen } from '../palette.ts';
@@ -16,6 +16,7 @@ import { getPrefs, setBubbles, setSound, subscribePrefs } from '../prefs.ts';
 import { actionPath, actionsPath, navigate, requestTitleFocus, runPath, subjectPath, subjectsPath } from '../routes.ts';
 import { isAllSubjectsQuery, matchSubjects, matchesAllSubjects } from '../subjectModel.ts';
 import { setTheme, useTheme } from '../theme.ts';
+import { REFRESH_LABEL, matchFollowItems, matchesRefreshCommand } from '../todoModel.ts';
 import { normalizeText } from '../text.ts';
 import { ArrowIcon, MoonIcon, PlayIcon, ReportIcon, SearchIcon, Spinner, SunIcon } from './Icons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
@@ -101,12 +102,20 @@ interface BodyProps {
   registryBroken?: boolean;
   /** Sujets (actifs et clos) ; vide tant qu'ils ne sont pas lus ou si leur lecture échoue : le groupe se tait. */
   subjects: SubjectItem[];
+  /** To-do Notion (#37) ; null sans action qui la fournit ou tant qu'elle n'est pas lue : ni commande ni ligne « Suivre ». */
+  todo: TodoReadyView | null;
+  /** Posé par le corps : « revient à la liste » depuis le choix du parcours ; rend vrai si l'Échap a été consommé (la palette reste ouverte). */
+  backRef: MutableRefObject<(() => boolean) | null>;
 }
 
-function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subjects }: BodyProps) {
+function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subjects, todo, backRef }: BodyProps) {
   const [query, setQuery] = useState('');
   const [value, setValue] = useState('');
   const [sendingId, setSendingId] = useState<string | null>(null);
+  /** Envoi d'une commande de la to-do (lecture ou suivi) : `todo:refresh` ou `todo:follow:<url>`. */
+  const [todoBusy, setTodoBusy] = useState<string | null>(null);
+  /** Ligne à suivre dont on choisit le parcours (plusieurs parcours déclarés). */
+  const [choosing, setChoosing] = useState<TodoItemView | null>(null);
   // Ouverte pendant qu'un envoi d'une ouverture précédente court encore : on le dit, on ne l'ignore pas.
   const [failure, setFailure] = useState<LaunchFailure | null>(() => (inFlight.size > 0 ? ALREADY_SENDING : null));
   const alive = useRef(true);
@@ -123,7 +132,9 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
   }, []);
 
   const prefs = useSyncExternalStore(subscribePrefs, getPrefs, getPrefs);
-  const shown = useMemo(() => matchActions(actions, query), [actions, query]);
+  // L'action qui fournit la to-do passe par « Rafraîchir la to-do Notion » (qui ouvre le run) : pas deux entrées pour la même chose.
+  const launchable = useMemo(() => (todo ? actions.filter((action) => action.id !== todo.actionId) : actions), [actions, todo]);
+  const shown = useMemo(() => matchActions(launchable, query), [launchable, query]);
   const { choice, scheme } = useTheme();
   const commands = useMemo(
     () => matchCommands(buildCommands(prefs, { setSound, setBubbles }, { choice, scheme, setTheme }), query),
@@ -133,7 +144,20 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
   const subjectHits = useMemo(() => matchSubjects(subjects, query), [subjects, query]);
   const showAllSubjects = subjects.length > 0 && matchesAllSubjects(query);
   const subjectCount = subjectHits.length + (showAllSubjects ? 1 : 0);
-  const total = shown.length + subjectCount + commands.length + runs.items.length;
+  // To-do Notion : sans texte, seule la commande de lecture, rangée avec les réglages ; avec du texte, un groupe à elle.
+  const typed = query.trim() !== '';
+  const refreshHit = todo !== null && matchesRefreshCommand(query);
+  // Sans parcours au registre, « Suivre » n'a rien à créer : aucune ligne (la page /sujets en dit la raison).
+  const canFollow = todo !== null && todo.journeys.length > 0;
+  const followHits = useMemo(() => (todo && canFollow ? matchFollowItems(todo.items, query) : []), [todo, canFollow, query]);
+  const todoCount = (refreshHit && typed ? 1 : 0) + followHits.length;
+  const total = shown.length + todoCount + subjectCount + commands.length + (refreshHit && !typed ? 1 : 0) + runs.items.length;
+  const firstTodoValue = (next: string): string | null => {
+    if (!todo) return null;
+    const hits = canFollow ? matchFollowItems(todo.items, next) : [];
+    if (next.trim() !== '' && matchesRefreshCommand(next)) return 'todo:refresh';
+    return hits[0] ? `todo:follow:${hits[0].url}` : null;
+  };
 
   const launch = async (action: ActionSummary): Promise<void> => {
     if (inFlight.size > 0) {
@@ -155,6 +179,78 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
       setFailure(describeLaunchError(err));
     }
   };
+
+  const failTodo = (err: unknown, title?: string): void => {
+    const described = describeLaunchError(err);
+    setFailure(title ? { ...described, title, runId: null } : described);
+  };
+
+  /** « Rafraîchir la to-do Notion » : lance la lecture (ou rejoint celle qui tourne) et ouvre son run. */
+  const refreshNow = async (): Promise<void> => {
+    if (inFlight.size > 0) {
+      if (todoBusy === null && sendingId === null) setFailure(ALREADY_SENDING);
+      return;
+    }
+    inFlight.add('todo:refresh');
+    setTodoBusy('todo:refresh');
+    setFailure(null);
+    try {
+      const { runId } = await refreshTodo();
+      inFlight.delete('todo:refresh');
+      if (alive.current) go(runPath(runId));
+    } catch (err) {
+      inFlight.delete('todo:refresh');
+      if (!alive.current) return;
+      setTodoBusy(null);
+      failTodo(err);
+    }
+  };
+
+  /** « Suivre : titre » : crée le sujet (ou rend celui qui existe) et ouvre sa page. */
+  const followNow = async (item: TodoItemView, journeyId?: string): Promise<void> => {
+    if (inFlight.size > 0) {
+      if (todoBusy === null && sendingId === null) setFailure(ALREADY_SENDING);
+      return;
+    }
+    const key = `todo:follow:${item.url}`;
+    inFlight.add(key);
+    setTodoBusy(key);
+    setChoosing(null);
+    setFailure(null);
+    try {
+      const { subjectId } = await followTodo(item.url, journeyId);
+      inFlight.delete(key);
+      if (alive.current) go(subjectPath(subjectId));
+    } catch (err) {
+      inFlight.delete(key);
+      if (!alive.current) return;
+      setTodoBusy(null);
+      failTodo(err, 'Suivi impossible');
+    }
+  };
+
+  const onRefresh = (): void => {
+    takeWantForm();
+    void refreshNow();
+  };
+
+  const chooseFollow = (item: TodoItemView): void => {
+    takeWantForm();
+    const journeys = todo?.journeys ?? [];
+    if (journeys.length > 1) {
+      setChoosing(item);
+      setValue(`journey:${journeys[0]?.id}`);
+    } else void followNow(item, journeys[0]?.id);
+  };
+
+  /** Échap ou Retour arrière dans le choix du parcours : retour à la liste, la palette reste ouverte. */
+  const backToList = (): boolean => {
+    if (!choosing) return false;
+    setValue(`todo:follow:${choosing.url}`);
+    setChoosing(null);
+    return true;
+  };
+  backRef.current = backToList;
 
   /** Lit puis remet à faux : chaque sélection, d'action ou de CR, consomme le Maj+Entrée. */
   const takeWantForm = (): boolean => {
@@ -208,6 +304,12 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
   };
 
   const onKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === 'Backspace' && choosing && todoBusy === null) {
+      event.preventDefault();
+      event.stopPropagation();
+      backToList();
+      return;
+    }
     if (event.key !== 'Enter') return;
     // Entrée maintenue : un seul lancement. cmdk ne voit pas la répétition.
     if (event.repeat) {
@@ -221,9 +323,21 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
   const sendingAction = sendingId === null ? null : actions.find((action) => action.id === sendingId);
   const status = sendingAction
     ? `Lancement de ${sendingAction.label}…`
-    : runs.loading || actionsLoading
-      ? 'Recherche en cours…'
-      : `${plural(shown.length, 'action', 'actions')}, ${plural(subjectHits.length, 'sujet', 'sujets')}, ${plural(commands.length, 'réglage', 'réglages')}, ${plural(runs.items.length, 'compte rendu', 'comptes rendus')}`;
+    : todoBusy !== null
+      ? todoBusy === 'todo:refresh'
+        ? 'Lancement de la lecture de la to-do Notion…'
+        : 'Création du sujet…'
+      : runs.loading || actionsLoading
+        ? 'Recherche en cours…'
+        : choosing && todo
+          ? `Choisir le parcours pour « ${choosing.title} » : ${plural(todo.journeys.length, 'parcours', 'parcours')}. Échap ou Retour arrière revient à la liste.`
+          : [
+              plural(shown.length, 'action', 'actions'),
+              ...(todo ? [plural(followHits.length, 'ligne à suivre', 'lignes à suivre'), ...(refreshHit ? ['Rafraîchir la to-do Notion'] : [])] : []),
+              plural(subjectHits.length, 'sujet', 'sujets'),
+              plural(commands.length, 'réglage', 'réglages'),
+              plural(runs.items.length, 'compte rendu', 'comptes rendus'),
+            ].join(', ');
 
   return (
     <Command
@@ -252,12 +366,15 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
           spellCheck={false}
           onValueChange={(next) => {
             setQuery(next);
+            setChoosing(null);
             setFailure(null);
             // Chaque requête repart de la première ligne affichée : la première action qui correspond, sinon cmdk prend la première ligne.
-            const first = matchActions(actions, next)[0];
+            const first = matchActions(launchable, next)[0];
             const firstCommand = matchCommands(buildCommands(prefs, { setSound, setBubbles }), next)[0];
             const firstSubject = matchSubjects(subjects, next)[0];
+            const firstTodo = firstTodoValue(next);
             if (first) setValue(`action:${first.id}`);
+            else if (firstTodo) setValue(firstTodo);
             else if (subjects.length > 0 && isAllSubjectsQuery(next)) setValue('subject:all');
             else if (firstSubject) setValue(`subject:${firstSubject.id}`);
             else if (subjects.length > 0 && matchesAllSubjects(next) && next.trim() !== '') setValue('subject:all');
@@ -265,7 +382,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
           }}
         />
         <Dialog.Close asChild>
-          <button type="button" className="kbd palette__esc" disabled={sendingId !== null} aria-label="Fermer la palette">
+          <button type="button" className="kbd palette__esc" disabled={sendingId !== null || todoBusy !== null} aria-label="Fermer la palette">
             Échap
           </button>
         </Dialog.Close>
@@ -281,7 +398,33 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
           ) : null}
         </Command.Empty>
 
-        {shown.length > 0 ? (
+        {choosing && todo ? (
+          <Command.Group heading={<GroupHeading label={`Suivre « ${choosing.title} » avec le parcours`} count={todo.journeys.length} />} className="palette__group">
+            {todo.journeys.map((journey) => {
+              const itemValue = `journey:${journey.id}`;
+              return (
+                <Command.Item key={journey.id} value={itemValue} className="palette__item" onSelect={() => void followNow(choosing, journey.id)}>
+                  <Cursor active={value === itemValue} slide={slide} />
+                  <span className="palette__icon">
+                    <FolderIcon />
+                  </span>
+                  <span className="palette__main">
+                    <span className="palette__label">{journey.label}</span>
+                    <span className="palette__meta">
+                      Crée le sujet local, relié à cette ligne Notion · <span className="mono">{journey.id}</span>
+                    </span>
+                  </span>
+                  <span className="palette__tag" data-kind="follow">
+                    Suivre
+                    <ArrowIcon />
+                  </span>
+                </Command.Item>
+              );
+            })}
+          </Command.Group>
+        ) : null}
+
+        {!choosing && shown.length > 0 ? (
           <Command.Group heading={<GroupHeading label="Lancer" count={shown.length} />} className="palette__group">
             {shown.map((action) => {
               const itemValue = `action:${action.id}`;
@@ -313,7 +456,41 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
           </Command.Group>
         ) : null}
 
-        {subjectCount > 0 ? (
+        {!choosing && todo && todoCount > 0 ? (
+          <Command.Group heading={<GroupHeading label="To-do Notion" count={todoCount} />} className="palette__group">
+            {refreshHit && typed ? (
+              <RefreshItem todo={todo} value={value} slide={slide} busy={todoBusy === 'todo:refresh'} onSelect={onRefresh} />
+            ) : null}
+            {followHits.map((item) => {
+              const itemValue = `todo:follow:${item.url}`;
+              const busy = todoBusy === itemValue;
+              return (
+                <Command.Item key={item.url} value={itemValue} className="palette__item" data-sending={busy} onSelect={() => chooseFollow(item)}>
+                  <Cursor active={value === itemValue} slide={slide} />
+                  <span className="palette__icon">{busy ? <Spinner /> : <PlusIcon />}</span>
+                  <span className="palette__main">
+                    <span className="palette__label">Suivre : {item.title}</span>
+                    <span className="palette__meta">
+                      {item.horizon ?? 'Sans horizon'}
+                      {item.status ? ` · ${item.status}` : ''}
+                      {item.jiraKey ? (
+                        <>
+                          {' '}
+                          · <span className="mono">{item.jiraKey}</span>
+                        </>
+                      ) : null}
+                    </span>
+                  </span>
+                  <span className="palette__tag" data-kind={busy ? 'sending' : 'follow'}>
+                    {busy ? 'Envoi…' : 'Suivre'}
+                  </span>
+                </Command.Item>
+              );
+            })}
+          </Command.Group>
+        ) : null}
+
+        {!choosing && subjectCount > 0 ? (
           <Command.Group heading={<GroupHeading label="Sujets" count={subjectCount} />} className="palette__group">
             {showAllSubjects ? (
               <Command.Item value="subject:all" className="palette__item" onSelect={() => chooseSubject(subjectsPath())}>
@@ -364,8 +541,11 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
           </Command.Group>
         ) : null}
 
-        {commands.length > 0 ? (
-          <Command.Group heading={<GroupHeading label="Réglages" count={commands.length} />} className="palette__group">
+        {!choosing && (commands.length > 0 || (refreshHit && !typed)) ? (
+          <Command.Group heading={<GroupHeading label="Réglages" count={commands.length + (refreshHit && !typed ? 1 : 0)} />} className="palette__group">
+            {todo && refreshHit && !typed ? (
+              <RefreshItem todo={todo} value={value} slide={slide} busy={todoBusy === 'todo:refresh'} onSelect={onRefresh} />
+            ) : null}
             {commands.map((command) => (
               <Command.Item key={command.id} value={command.id} className="palette__item" onSelect={() => chooseCommand(command)}>
                 <Cursor active={value === command.id} slide={slide} />
@@ -401,7 +581,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
           </Command.Group>
         ) : null}
 
-        {runs.items.length > 0 || runs.failed ? (
+        {!choosing && (runs.items.length > 0 || runs.failed) ? (
           <Command.Group
             heading={<GroupHeading label="Ouvrir un CR" count={runs.items.length} />}
             className="palette__group"
@@ -503,6 +683,45 @@ function CheckIcon() {
   );
 }
 
+/** Icône « + » du suivi (repère 20 × 20 de la palette). */
+function PlusIcon() {
+  return (
+    <svg className="icon" {...iconBase}>
+      <path d="M10 4.5v11M4.5 10h11" />
+    </svg>
+  );
+}
+
+function RefreshIcon() {
+  return (
+    <svg className="icon" {...iconBase}>
+      <path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.7h-3.7" />
+    </svg>
+  );
+}
+
+/** Commande « Rafraîchir la to-do Notion » : rangée avec les réglages sans texte, dans le groupe de la to-do avec du texte. */
+function RefreshItem({ todo, value, slide, busy, onSelect }: { todo: TodoReadyView; value: string; slide: number; busy: boolean; onSelect: () => void }) {
+  const reading = todo.runningRunId !== null;
+  const meta = reading
+    ? 'Une lecture tourne déjà · ouvre son run'
+    : `${todo.readAt ? `Lu ${formatAgo(todo.readAt)}` : 'Jamais lue'} · lance une lecture de la roadmap`;
+  return (
+    <Command.Item value="todo:refresh" className="palette__item" data-sending={busy} onSelect={onSelect}>
+      <Cursor active={value === 'todo:refresh'} slide={slide} />
+      <span className="palette__icon">{busy ? <Spinner /> : <RefreshIcon />}</span>
+      <span className="palette__main">
+        <span className="palette__label">{REFRESH_LABEL}</span>
+        <span className="palette__meta">{meta}</span>
+      </span>
+      <span className="palette__tag" data-kind={busy ? 'sending' : 'instant'}>
+        {busy ? 'Envoi…' : reading ? 'Ouvrir' : 'Lancer'}
+        {busy ? null : reading ? <ArrowIcon /> : <PlayIcon />}
+      </span>
+    </Command.Item>
+  );
+}
+
 function GroupHeading({ label, count }: { label: string; count: number }) {
   return (
     <span className="palette__heading">
@@ -536,6 +755,10 @@ export function CommandPalette() {
   // Les sujets ne se lisent que palette ouverte : rien ne les attend à l'ouverture, le groupe arrive avec la liste.
   const subjectsPoll = useSubjects(open);
   const subjects = useMemo(() => subjectsPoll.data?.items ?? [], [subjectsPoll.data]);
+  // Comme les sujets : lue palette ouverte seulement ; `available: false` ou pas encore lue = ni commande ni ligne.
+  const todoPoll = useTodo(open);
+  const todo = todoPoll.data?.available ? todoPoll.data : null;
+  const backRef = useRef<(() => boolean) | null>(null);
   const actionsLoading = open && data === null && !error;
   const actions = useMemo(() => (data?.items ?? []).filter((action) => action.runner !== 'cloud-trigger'), [data]);
   /** Faux après une navigation : le focus va alors au titre de l'écran atteint, pas à l'élément d'origine. */
@@ -581,7 +804,8 @@ export function CommandPalette() {
         <Dialog.Content
           className="palette"
           onEscapeKeyDown={(event) => {
-            if (inFlight.size > 0) event.preventDefault();
+            // Échap dans le choix du parcours revient à la liste ; la palette ne se ferme qu'à l'Échap suivant.
+            if (inFlight.size > 0 || backRef.current?.()) event.preventDefault();
           }}
           onInteractOutside={(event) => {
             if (inFlight.size > 0) event.preventDefault();
@@ -603,6 +827,8 @@ export function CommandPalette() {
             go={go}
             registryBroken={actions.length === 0 && (data?.registryErrors?.length ?? 0) > 0}
             subjects={subjects}
+            todo={todo}
+            backRef={backRef}
           />
         </Dialog.Content>
       </Dialog.Portal>

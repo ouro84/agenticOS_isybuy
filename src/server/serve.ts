@@ -29,6 +29,8 @@ import { foldersFromEnv, ScheduleReader } from './schedule.ts';
 import type { TaskRead } from './schedule.ts';
 import { SearchIndex } from './search.ts';
 import { SubjectIndex } from './subjects.ts';
+import { LaunchGate } from './launch-gate.ts';
+import { TodoService } from './todo.ts';
 
 export { DEFAULT_PORT };
 /** Invariant réseau : jamais d'écoute hors de la boucle locale, et ce n'est pas un paramètre. */
@@ -184,13 +186,21 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     onChange: () => hub?.notifyRescan(),
   });
 
+  // To-do Notion (#37, ADR-0030) : même lanceur et même registre que les routes ; la lecture du démarrage part plus bas.
+  const subjectIndex = new SubjectIndex();
+  const launcher: Launcher = options.launch ?? ((request) => launchByCli(request));
+  const gate = new LaunchGate();
+  const todo = new TodoService({
+    registry: () => live.current(), index, subjects: subjectIndex, launch: launcher, registryFile, schedule, gate,
+  });
+
   let actualPort = port;
   const app = createApp({
     index, marks, search, journal, journalCache, registry: () => live.current(),
     // Sujets (ADR-0029) : dossier relu à chaque requête (AGENTICOS_SUBJECTS_DIR ou `subjectsDir`), lecture seule.
-    subjects: new SubjectIndex(), jiraBrowseUrl: config.values.jiraBrowseUrl, distDir, getPort: () => actualPort, events: () => hub,
+    subjects: subjectIndex, todo, gate, jiraBrowseUrl: config.values.jiraBrowseUrl, distDir, getPort: () => actualPort, events: () => hub,
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
-    registryFile, launch: options.launch ?? ((request) => launchByCli(request)), openFile: options.openFile ?? openWithDefaultApp, persona, schedule,
+    registryFile, launch: launcher, openFile: options.openFile ?? openWithDefaultApp, persona, schedule,
     config: { healthErrors: () => configHealthErrors(config) },
     ...(login && { login }),
     // Branchée seulement si le registre courant déclare l'action : sans elle, « sonde jamais passée » serait un faux problème.
@@ -220,6 +230,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     index.stop();
     search.stop();
     schedule.stop();
+    todo.stop();
     login?.stop();
     server.close();
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
@@ -242,6 +253,8 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   });
   events.start();
   hub = events;
+  // Après le premier scan de l'index : « aucun run en cours » et « âge du cache » se lisent sur des runs indexés.
+  void todo.startupRefresh();
 
   console.log(`iZy OS : http://${HOSTNAME}:${actualPort}`);
   console.log(`${index.size} run(s) indexé(s)${journal ? `, journal hérité : ${declared!.file}` : ''}`);
@@ -260,6 +273,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
       index.stop();
       search.stop();
       schedule.stop();
+      todo.stop();
       login?.stop();
       server.close(() => resolve());
       server.closeAllConnections?.();

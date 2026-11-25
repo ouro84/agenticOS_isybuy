@@ -5,7 +5,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import { after, afterEach, before, describe, it } from 'node:test';
 import { parseReport, RunIndex, TICK_MS, TRANSCRIPT_FIRST_MS, TRANSCRIPT_SPACING_MS } from '../src/server/index.ts';
 import type { IndexClock } from '../src/server/index.ts';
-import { buildInbox } from '../src/server/view.ts';
+import { buildInbox, runSummary } from '../src/server/view.ts';
 import type { RunSummary } from '../src/server/view.ts';
 import { writeJsonAtomic } from '../src/runs/store.ts';
 import { copyRunsFixture, runMeta } from './fixtures/runs/setup.ts';
@@ -568,6 +568,33 @@ describe('boîte CR : A_REPONDRE', () => {
     assert.equal(buildInbox([classed]).total, 0);
     assert.equal(buildInbox([{ ...classed, readAt: null }]).total, 1, 'classé mais non lu : règle ordinaire');
     assert.equal(buildInbox([{ ...classed, decision: null }]).total, 1);
+  });
+});
+
+describe('boîte CR : lecture de la to-do Notion (ADR-0030)', () => {
+  const entry = (status: string, provides: string | undefined) => {
+    const base = runMeta('20261125-100000-notion-todo-ab12', { status, runner: 'claude' });
+    const action = { ...(base.action as object), runner: 'claude', ...(provides !== undefined && { provides }) };
+    return { folder: String(base.id), meta: { ...base, status, action }, marks: { readAt: null }, hasTranscript: false, transcriptSize: null, metaStat: { mtimeMs: 0, size: 0 }, marksStat: null, reportCache: null };
+  };
+  const summaryOf = (status: string, provides: string | undefined) => runSummary(entry(status, provides) as never);
+
+  it('runSummary marque quietTodo pour OK et PARTIEL d’une action fournit: todo seulement, sans clé pour les autres runs', () => {
+    assert.equal(summaryOf('OK', 'todo').quietTodo, true);
+    assert.equal(summaryOf('PARTIEL', 'todo').quietTodo, true);
+    for (const status of ['PANNE', 'ECHEC', 'TIMEOUT', 'ARRETE', 'A_VALIDER', 'A_REPONDRE', 'INCONNU', 'EN_COURS']) {
+      assert.equal(summaryOf(status, 'todo').quietTodo, undefined, status);
+    }
+    assert.equal('quietTodo' in summaryOf('OK', undefined), false, 'une action sans fournit ne change pas');
+    assert.equal('quietTodo' in summaryOf('PARTIEL', 'autre'), false);
+  });
+
+  it('OK et PARTIEL de la to-do n’entrent pas dans la boîte ; PANNE, ECHEC et TIMEOUT y restent', () => {
+    const inbox = buildInbox(['OK', 'PARTIEL', 'PANNE', 'ECHEC', 'TIMEOUT'].map((status) => summaryOf(status, 'todo')));
+    assert.deepEqual(inbox.items.map((item) => item.status).sort(), ['ECHEC', 'PANNE', 'TIMEOUT']);
+    assert.equal(inbox.total, 3);
+    // Les mêmes statuts sans fournit entrent tous dans la boîte (non-régression).
+    assert.equal(buildInbox(['OK', 'PARTIEL', 'PANNE', 'ECHEC', 'TIMEOUT'].map((status) => summaryOf(status, undefined))).total, 5);
   });
 });
 

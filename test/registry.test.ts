@@ -770,3 +770,36 @@ describe('signatures, références et drift (03-04)', () => {
     assert.ok(root.errors.some((issue) => issue.field === 'drift.0.dir'));
   });
 });
+
+describe('champ fournit (ADR-0030)', () => {
+  const registry = loadRegistry(fixture('todo', 'fournit.yaml'));
+  const byId = (id: string) => registry.actions.find((action) => action.id === id);
+
+  it('fournit: todo est porté par l’action claude, rien sur les autres', () => {
+    assert.equal(byId('todo-ok')?.runner === 'claude' && (byId('todo-ok') as { provides?: string }).provides, 'todo');
+    assert.equal('provides' in (byId('sans-fournit') as object), false);
+    assert.equal('provides' in (byId('todo-defaut') as object), false);
+  });
+
+  it('une seconde action fournit: todo est écartée avec « déjà fourni par <id> en fichier:ligne », la première reste', () => {
+    assert.equal(byId('todo-deuxieme'), undefined);
+    const issue = registry.errors.find((item) => item.message.includes('déjà fourni par todo-ok'));
+    assert.ok(issue, 'erreur de doublon');
+    assert.ok(issue.message.includes('fournit.yaml:3'));
+    assert.equal(issue.field, 'fournit');
+    assert.equal(issue.line, 12);
+  });
+
+  it('runner non claude, valeur inconnue et paramètre requis sans défaut sont des erreurs ; l’action est écartée', () => {
+    for (const id of ['todo-script', 'todo-inconnu', 'todo-parametre']) assert.equal(byId(id), undefined, id);
+    const messages = registry.errors.filter((item) => item.field === 'fournit').map((item) => item.message);
+    assert.ok(messages.some((m) => m.includes('action claude')));
+    assert.ok(messages.some((m) => m.includes('« jira » inconnue')));
+    assert.ok(messages.some((m) => m.includes('« dossier » est requis')));
+    assert.equal(messages.length, 4);
+  });
+
+  it('un paramètre avec défaut reste permis', () => {
+    assert.ok(byId('todo-defaut'));
+  });
+});

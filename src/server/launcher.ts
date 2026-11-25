@@ -62,11 +62,27 @@ export interface AuthorizeLaunchRequest {
   registryFile: string;
 }
 
-export type LaunchRequest = RunLaunchRequest | ContinueLaunchRequest | AuthorizeLaunchRequest;
+/**
+ * Création d'un sujet (ADR-0029, ADR-0030) : `agenticos sujet new`, chaque valeur collée à son option (`--titre=…`) pour
+ * qu'un titre qui commence par `-` reste une valeur. Le CLI revalide tout et reste le seul écrivain de `sujets/` ; le
+ * résultat porte l'id du sujet créé (ligne `Sujet <id>` de stdout).
+ */
+export interface SubjectNewLaunchRequest {
+  command: 'subject-new';
+  title: string;
+  journeyId: string;
+  notion: string | null;
+  jiraKey: string | null;
+  /** Id imposé (`--id=`), pour la relance après un slug déjà pris. */
+  id?: string;
+  registryFile: string;
+}
+
+export type LaunchRequest = RunLaunchRequest | ContinueLaunchRequest | AuthorizeLaunchRequest | SubjectNewLaunchRequest;
 
 export type LaunchResult =
   | { ok: true; id: string }
-  | { ok: false; status: 400 | 409 | 500 | 503; error: string; runId?: string | null; reason?: string; code?: string };
+  | { ok: false; status: 400 | 409 | 422 | 500 | 503; error: string; runId?: string | null; reason?: string; code?: string };
 
 export type Launcher = (request: LaunchRequest) => Promise<LaunchResult>;
 
@@ -108,6 +124,15 @@ export interface CliExit {
 export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
   // `--` avant l'id : un nom de dossier qui commence par `-` reste un id, jamais une option (revue 03-03).
   if (request.command === 'continue') return [cliPath, 'continue', '--detach', '--registry', request.registryFile, '--', request.runId];
+  if (request.command === 'subject-new') {
+    return [
+      cliPath, 'sujet', 'new', `--titre=${request.title}`, `--parcours=${request.journeyId}`,
+      ...(request.notion !== null ? [`--notion=${request.notion}`] : []),
+      ...(request.jiraKey !== null ? [`--jira=${request.jiraKey}`] : []),
+      ...(request.id !== undefined ? [`--id=${request.id}`] : []),
+      '--registry', request.registryFile,
+    ];
+  }
   if (request.command === 'authorize') {
     return [
       cliPath, 'continue', '--allow', request.allow.join(','), '--expect', request.expect, '--detach', '--registry', request.registryFile, '--', request.runId,
@@ -123,7 +148,10 @@ export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
 }
 
 /** Désignation d'une requête dans le journal du serveur : jamais la consigne. */
-const describe = (request: LaunchRequest) => (request.command === 'continue' || request.command === 'authorize' ? `la suite de ${request.runId}` : request.actionId);
+const describe = (request: LaunchRequest) => {
+  if (request.command === 'subject-new') return 'la création d’un sujet';
+  return request.command === 'continue' || request.command === 'authorize' ? `la suite de ${request.runId}` : request.actionId;
+};
 
 /** Longueur majorée de la ligne de commande Windows : chaque argument compte 3 de plus (deux guillemets et l'espace que libuv insère), et 1 de plus par `"` et `\`. */
 export function commandLineLength(args: readonly string[]): number {
@@ -162,8 +190,9 @@ export function usageMessage(stderr: string): string {
  * une pile ou tout autre stderr reste dans le journal du serveur. Code 4 : doublon refusé par le CLI, qui fait foi
  * (ADR-0011) → 409 avec l'id du run existant ; code 1 sans id : verrou de la file non obtenu ou CLI en échec → 503.
  */
-export function translateCliExit(exit: CliExit, command: 'run' | 'continue' | 'authorize' = 'run'): LaunchResult {
+export function translateCliExit(exit: CliExit, command: 'run' | 'continue' | 'authorize' | 'subject-new' = 'run'): LaunchResult {
   if (exit.spawnError) return { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' };
+  if (command === 'subject-new') return translateSubjectNew(exit);
   // Le serveur a déjà validé corps et consigne : un code 2 de `continue` est une précondition (run non continuable).
   if (command === 'continue' && exit.code === 2 && !exit.timedOut) {
     return { ok: false, status: 409, error: 'continuation impossible', reason: usageMessage(exit.stderr).replace(/^Continuer impossible : /, '') };
@@ -190,6 +219,23 @@ export function translateCliExit(exit: CliExit, command: 'run' | 'continue' | 'a
     return { ok: false, status: 409, error, runId: exit.stdout.match(DUPLICATE_LINE)?.[1] ?? null };
   }
   if (exit.code === 1) return { ok: false, status: 503, error: 'file d’attente occupée ou CLI en échec, réessayer' };
+  return { ok: false, status: 503, error: 'le CLI a échoué' };
+}
+
+const SUBJECT_LINE = /^Sujet (\S+)/m;
+/** Début du refus du CLI quand le dossier du sujet existe déjà (code 2, stderr). */
+export const SUBJECT_TAKEN = 'Sujet déjà existant';
+
+/** `sujet new` : id sur la ligne `Sujet <id>` ; code 2 = refus motivé (id pris → 409 `taken`, sinon 422) ; le reste est une panne. */
+function translateSubjectNew(exit: CliExit): LaunchResult {
+  const id = exit.stdout.match(SUBJECT_LINE)?.[1];
+  if (exit.timedOut) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
+  if (exit.code === 0) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas rendu d’id' };
+  if (exit.code === 2) {
+    const message = usageMessage(exit.stderr);
+    if (message.startsWith(SUBJECT_TAKEN)) return { ok: false, status: 409, error: message, code: 'taken' };
+    return { ok: false, status: 422, error: message };
+  }
   return { ok: false, status: 503, error: 'le CLI a échoué' };
 }
 
@@ -222,7 +268,7 @@ export function launchByCli(request: LaunchRequest, options: LauncherOptions = {
   const nodePath = options.nodePath ?? process.execPath;
   const timeoutMs = options.timeoutMs ?? LAUNCH_TIMEOUT_MS;
   const args = cliArgs(request, options.cliPath ?? CLI_PATH);
-  const command = request.command === 'continue' || request.command === 'authorize' ? request.command : 'run';
+  const command = request.command === 'continue' || request.command === 'authorize' || request.command === 'subject-new' ? request.command : 'run';
   const stdin = request.command === 'continue' ? request.prompt : request.command === 'authorize' ? request.note : undefined;
   return new Promise((resolve) => {
     let child: ChildProcess;
@@ -257,7 +303,7 @@ export function launchByCli(request: LaunchRequest, options: LauncherOptions = {
       const full: CliExit = { ...exit, stdout: stdout(), stderr: stderr(), timedOut };
       const result = translateCliExit(full, command);
       // Usage refusé (400) et doublon ou précondition (409) sont des réponses normales ; le reste part au journal du serveur.
-      if (!result.ok && result.status !== 400 && result.status !== 409) {
+      if (!result.ok && result.status !== 400 && result.status !== 409 && result.status !== 422) {
         const how = full.spawnError ? `spawn : ${full.spawnError.message}` : timedOut ? 'délai dépassé' : `code ${full.code}${full.signal ? `, signal ${full.signal}` : ''}`;
         console.error(`lancement de ${describe(request)} : ${result.error} (${how})${full.stderr.trim() ? `\n${full.stderr.trim()}` : ''}`);
       }
