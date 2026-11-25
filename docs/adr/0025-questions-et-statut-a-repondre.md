@@ -2,7 +2,7 @@
 
 Statut : Acceptée · 23 novembre 2026
 
-Complète ADR-0005 (contrat de CR et statuts). Issue #29.
+Complète ADR-0005 (contrat de CR et statuts). Issue #29. Précisée le 25 novembre 2026 par ADR-0031 (champ `ref`, issue #30).
 
 ## Contexte
 
@@ -10,7 +10,7 @@ Un agent en `claude -p` n'a pas d'interlocuteur : quand le skill attend un choix
 
 ## Décision
 
-- **Bloc `questions`.** Le CR peut se terminer par un seul bloc ` ```questions ` contenant un tableau JSON. Champs d'une question : `id`, `question`, `type` (`unique`, `multiple` ou `libre`), `options` (`id`, `libelle`), `recommandation` (ids d'options), `raison`, `source_manquante`, `source`, `theme`, `bloquante`. `id` : lettres, chiffres, `-` ou `_`, 40 caractères au plus, stable d'un run à l'autre pour une même question.
+- **Bloc `questions`.** Le CR peut se terminer par un seul bloc ` ```questions ` contenant un tableau JSON. Champs d'une question : `id`, `question`, `type` (`unique`, `multiple` ou `libre`), `options` (`id`, `libelle`), `recommandation` (ids d'options), `raison`, `source_manquante`, `source`, `theme`, `bloquante`, `ref` (facultatif, voir la précision du 25 novembre 2026). `id` : lettres, chiffres, `-` ou `_`, 40 caractères au plus, stable d'un run à l'autre pour une même question.
 - **Plafonds.** 20 questions au plus par bloc ; bloc de 64 Ko au plus.
 - **Analyse de secours.** Le motif `> **Q.**` n'est cherché dans le CR que s'il n'y a aucun bloc `questions`. Un bloc présent l'emporte toujours, même invalide : il donne alors une erreur, et le motif est ignoré.
 - **Verdict `A_REPONDRE`.** Nouveau verdict (`STATUT: A_REPONDRE — <n> question(s) bloquante(s)`), code de sortie 3, toast, groupe `a-repondre` en tête de la boîte CR. Il s'emploie seulement quand une question empêche de finir, jamais avec un bloc `propositions` : les écritures se proposent dans la suite, à jour des réponses. Des questions non bloquantes accompagnent n'importe quel autre statut.
@@ -37,3 +37,9 @@ Un agent en `claude -p` n'a pas d'interlocuteur : quand le skill attend un choix
   - le brouillon ne garde que les questions touchées ou commentées ;
   - une réponse héritée d'un ancêtre est reprise seulement si elle n'est pas « plus tard » et colle encore à la question (options, type, recommandation) ; sinon la question repart ouverte, son commentaire gardé ;
   - la consigne générée est bornée à 64 Ko comme celle de Continuer : au-delà, brouillon et envoi rendent 413 `prompt-too-long`.
+
+## Précision du 25 novembre 2026 (#30)
+
+- **Champ `ref`** : texte neutre d'une ligne qui dit à quoi la question se rapporte (ticket, US, périmètre). Facultatif, 120 caractères au plus, nettoyé et borné comme `theme` (une ligne, caractères invisibles ou de contrôle retirés et signalés). Il sert à la cible d'un envoi pour retrouver le livrable à réviser (ADR-0031).
+- **Analysé dès #30** : l'analyse du bloc, la relecture de `meta.json` et le texte envoyé à une cible le prennent en compte. Une question sans `ref` garde la même empreinte qu'avant : le champ n'entre dans la forme canonique que s'il est présent, et les brouillons de `reponses.json` restent valides.
+- **Documenté plus tard** : `prompts/_statut.md` ne le décrit qu'après la fin de l'observation de M5 (30 novembre 2026), dans une PR à part qui régénère les empreintes de `test/fixtures/m5/`. Changer le préambule maintenant changerait la consigne de tous les runs. D'ici là, seules les consignes de fournisseur qui le demandent elles-mêmes l'émettent (`qa-testabilite`).
