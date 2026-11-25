@@ -19,6 +19,8 @@ const MAX_REASON = 2000;
 const MAX_MISSING_SOURCE = 500;
 const MAX_SOURCE = 500;
 const MAX_THEME = 60;
+/** `ref` (ADR-0025, précision de l'ADR-0031) : à quoi la question se rapporte (ticket, US, périmètre). */
+const MAX_REF = 120;
 const MAX_OPTIONS = 8;
 
 export type QuestionType = 'unique' | 'multiple' | 'libre';
@@ -38,6 +40,8 @@ export interface Question {
   /** Chemin brut, non résolu. */
   source: string | null;
   theme: string | null;
+  /** À quoi la question se rapporte (une ligne, 120 caractères au plus) ; null si absent. Hors empreinte tant qu'il est null. */
+  ref: string | null;
   blocking: boolean;
   origin: 'block' | 'markdown';
   /** Raison d'invalidité (français court), `null` si la question est exploitable. */
@@ -71,7 +75,7 @@ function textField(raw: unknown, name: string, max: number, multiline: boolean, 
 function parseItem(raw: unknown, n: number, origin: 'block' | 'markdown'): Question {
   const item: Question = {
     n, id: '', text: '', type: 'libre', options: [], recommended: [], reason: null, missingSource: null,
-    source: null, theme: null, blocking: false, origin, issue: null,
+    source: null, theme: null, ref: null, blocking: false, origin, issue: null,
   };
   if (!isRecord(raw)) {
     item.issue = 'question illisible : un objet est attendu';
@@ -147,6 +151,7 @@ function parseItem(raw: unknown, n: number, origin: 'block' | 'markdown'): Quest
   item.missingSource = textField(own(raw, 'source_manquante'), 'source_manquante', MAX_MISSING_SOURCE, true, issues);
   item.source = textField(own(raw, 'source'), 'source', MAX_SOURCE, false, issues);
   item.theme = textField(own(raw, 'theme'), 'theme', MAX_THEME, false, issues);
+  item.ref = textField(own(raw, 'ref'), 'ref', MAX_REF, false, issues);
 
   const rawBlocking = own(raw, 'bloquante');
   if (rawBlocking === undefined || rawBlocking === null) item.blocking = false;
@@ -335,7 +340,7 @@ export function readQuestions(raw: unknown): Question[] | null {
       || !Array.isArray(item.options) || item.options.length > MAX_OPTIONS
       || !Array.isArray(item.recommended) || item.recommended.some((value) => typeof value !== 'string')
       || !isStringOrNull(item.reason) || !isStringOrNull(item.missingSource) || !isStringOrNull(item.source)
-      || !isStringOrNull(item.theme) || typeof item.blocking !== 'boolean'
+      || !isStringOrNull(item.theme) || !isStringOrNull(Object.hasOwn(item, 'ref') ? item.ref : null) || typeof item.blocking !== 'boolean'
       || (item.origin !== 'block' && item.origin !== 'markdown') || !isStringOrNull(item.issue)) return null;
     const options: QuestionOption[] = [];
     for (const option of item.options) {
@@ -344,19 +349,21 @@ export function readQuestions(raw: unknown): Question[] | null {
     }
     // Mêmes contrôles que l'analyse (une seule copie : parseItem). Une question que l'analyse refuserait mais qui
     // se dit exploitable (`issue: null`) est une liste falsifiée : on la rejette en bloc, comme `readProposals`.
+    // `ref` absent d'un meta.json antérieur à #30 : null.
+    const ref = Object.hasOwn(item, 'ref') ? (item.ref as string | null) : null;
     if (item.issue === null) {
       const again = parseItem({
         id: item.id, question: item.text, type: item.type,
         options: options.map((option) => ({ id: option.id, libelle: option.label })),
         recommandation: item.recommended, raison: item.reason, source_manquante: item.missingSource,
-        source: item.source, theme: item.theme, bloquante: item.blocking,
+        source: item.source, theme: item.theme, ref, bloquante: item.blocking,
       }, item.n, item.origin);
       if (again.issue !== null) return null;
     }
     items.push({
       n: item.n, id: item.id, text: item.text, type: item.type as QuestionType, options,
       recommended: [...(item.recommended as string[])], reason: item.reason, missingSource: item.missingSource,
-      source: item.source, theme: item.theme, blocking: item.blocking, origin: item.origin, issue: item.issue,
+      source: item.source, theme: item.theme, ref, blocking: item.blocking, origin: item.origin, issue: item.issue,
     });
   }
   const seen = new Set<string>();
@@ -374,10 +381,15 @@ export function readQuestions(raw: unknown): Question[] | null {
  * qui était affiché.
  */
 export function questionsFingerprint(items: readonly Question[]): string {
-  const canonical = items.map((item) => [
-    item.n, item.id, item.text, item.type, item.options.map((option) => [option.id, option.label]), item.recommended,
-    item.reason, item.missingSource, item.source, item.theme, item.blocking, item.origin, item.issue,
-  ]);
+  // `ref` n'entre dans la forme canonique que s'il est non nul : une question sans `ref` garde l'empreinte d'avant #30
+  // (les brouillons de reponses.json existants restent valides).
+  const canonical = items.map((item) => {
+    const base = [
+      item.n, item.id, item.text, item.type, item.options.map((option) => [option.id, option.label]), item.recommended,
+      item.reason, item.missingSource, item.source, item.theme, item.blocking, item.origin, item.issue,
+    ];
+    return item.ref === null || item.ref === undefined ? base : [...base, item.ref];
+  });
   return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex');
 }
 

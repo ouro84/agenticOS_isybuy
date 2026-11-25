@@ -12,12 +12,16 @@ import { ID_PATTERN, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { PrepareRecord } from '../runners/prepare.ts';
 import type { ParamValues } from './params.ts';
+import { FINGERPRINT_PATTERN } from './proposals.ts';
 import type { Proposal } from './proposals.ts';
+import { MAX_QUESTIONS, QUESTION_ID_PATTERN, RESERVED_QUESTION_IDS } from './questions.ts';
 import type { Question } from './questions.ts';
 import { LIVENESS_MARGIN_MS, queueMaxWaitMs, runBudgetMs } from './queue.ts';
 import { appendixSections, formatDuration, renderReport } from './report.ts';
 import { TECHNICAL_STATES, VERDICTS, isFinal } from './status.ts';
 import type { RunStatus } from './status.ts';
+import { readTreated } from './treated.ts';
+import type { TreatedItem } from './treated.ts';
 
 /** Racine d'AgenticOS, déduite de l'emplacement du code et non du dossier courant (ADR-0009) ; définie dans config.ts. */
 export { AGENTICOS_ROOT };
@@ -70,6 +74,16 @@ export interface RunAuthorization {
   refused: number[];
   tools: string[];
   at: string;
+}
+
+/**
+ * Lien d'une cible d'envoi vers le run dont elle traite les questions (ADR-0031), écrit une fois par createRun : run
+ * d'origine, empreinte de ses questions au moment de l'envoi, ids envoyés (1 à 20, uniques).
+ */
+export interface QuestionsFrom {
+  runId: string;
+  fingerprint: string;
+  ids: string[];
 }
 
 export interface RunMeta {
@@ -130,6 +144,12 @@ export interface RunMeta {
   prepare?: PrepareRecord | null;
   /** Sujet rattaché explicitement (ADR-0029), champ de lien écrit par createRun seul ; absent sans sujet. */
   subjectId?: string | null;
+  /** Cible d'un envoi de questions (ADR-0031), champ de lien écrit par createRun seul ; absent hors envoi. Mal formé à la relecture : null. */
+  questionsFrom?: QuestionsFrom | null;
+  /** Ids que le livrable déclare traiter (bloc `traitees`), filtrés aux ids envoyés ; écrit par le worker, pour un run dont l'instantané déclare un paramètre `questions` seulement. */
+  treatedQuestions?: TreatedItem[] | null;
+  /** Raison pour laquelle un bloc `traitees` présent n'est pas exploitable ; null sinon. Même condition d'écriture. */
+  treatedQuestionsError?: string | null;
 }
 
 /** Dossier des runs : `AGENTICOS_RUNS_DIR`, sinon `runsDir` de la configuration (ADR-0026), sinon `<racine>/runs`. */
@@ -288,6 +308,25 @@ function readAuthorization(value: unknown): RunAuthorization | null {
   return { allowed: value.allowed, refused: value.refused, tools: value.tools, at: value.at };
 }
 
+/**
+ * Champ `questionsFrom` d'un meta.json relu (donnée synchronisée, donc modifiable) : `runId` au format d'un id de run,
+ * `fingerprint` de 64 hexadécimaux minuscules, `ids` 1 à 20 ids uniques au motif d'un id de question, hors noms réservés.
+ * `null` si la forme est mauvaise.
+ */
+export function readQuestionsFrom(raw: unknown): QuestionsFrom | null {
+  if (!isRecord(raw)) return null;
+  const { runId, fingerprint, ids } = raw;
+  if (typeof runId !== 'string' || !isRunIdShape(runId)) return null;
+  if (typeof fingerprint !== 'string' || !FINGERPRINT_PATTERN.test(fingerprint)) return null;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_QUESTIONS) return null;
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (typeof id !== 'string' || !QUESTION_ID_PATTERN.test(id) || RESERVED_QUESTION_IDS.includes(id) || seen.has(id)) return null;
+    seen.add(id);
+  }
+  return { runId, fingerprint, ids: [...ids] as string[] };
+}
+
 const finite = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
 /** Complète un meta.json lu tel quel : champs absents à null (ou valeur neutre), champs inconnus non repris. */
@@ -334,6 +373,10 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     // Clé absente = run antérieur à #29 (le détail relit alors le CR). Valeur reprise telle quelle : `questionsView` la revalide.
     ...(Object.hasOwn(raw, 'questions') && { questions: raw.questions as Question[] | null, questionsError: text(raw.questionsError) }),
     authorization: readAuthorization(raw.authorization),
+    // Champs d'un envoi de questions (ADR-0031) : écrits seulement s'ils existent (un run ordinaire garde son meta.json).
+    ...(Object.hasOwn(raw, 'questionsFrom') && { questionsFrom: readQuestionsFrom(raw.questionsFrom) }),
+    ...(Object.hasOwn(raw, 'treatedQuestions') && { treatedQuestions: readTreated(raw.treatedQuestions) }),
+    ...(Object.hasOwn(raw, 'treatedQuestionsError') && { treatedQuestionsError: text(raw.treatedQuestionsError) }),
     ...(raw.prepare !== undefined && { prepare: readPrepareRecord(raw.prepare) }),
     // Absent = run sans sujet ; valeur hors motif (donnée synchronisée) = null.
     ...(Object.hasOwn(raw, 'subjectId') && { subjectId: typeof raw.subjectId === 'string' && SUBJECT_ID_PATTERN.test(raw.subjectId) ? raw.subjectId : null }),

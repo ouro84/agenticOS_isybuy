@@ -653,6 +653,29 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     }
   }
 
+  // Paramètre questions (ADR-0031, R4) : un seul, action claude seulement ; les autres paramètres sont facultatifs ou ont
+  // une valeur par défaut, car l'envoi ne transmet que les questions. Son `{{nom}}` doit figurer dans la consigne en ligne.
+  const questionsParams = params.filter((param) => param.type === 'questions');
+  if (questionsParams.length > 1) {
+    fail('params', `un seul paramètre de type questions par action (trouvés : ${questionsParams.map((param) => param.name).join(', ')})`, node('params'));
+  }
+  if (questionsParams.length > 0) {
+    if (runner !== undefined && runner !== 'claude') {
+      fail('params', `le type questions est permis seulement sur une action claude (runner ${runner})`, node('params'));
+    }
+    const needy = params.find((param) => param.type !== 'questions' && param.required && param.default === undefined);
+    if (needy) {
+      fail('params', `le paramètre « ${needy.name} » est requis sans valeur par défaut : l'envoi ne transmet que les questions`, node('params'));
+    }
+  }
+  const questionsName = questionsParams.length > 0 ? questionsParams[0].name : undefined;
+  /** Avertit quand une consigne en ligne ne porte pas le `{{nom}}` du paramètre questions. */
+  const checkQuestionsPlaceholder = (field: string, content: string, at: unknown) => {
+    if (questionsName === undefined) return;
+    for (const match of content.matchAll(PLACEHOLDER_PATTERN)) if (match[1] === questionsName) return;
+    ctx.warnings.push({ file, line: at === undefined ? start : lineOf(at, start), field, message: `{{${questionsName}}} absent : l'action ne recevra pas les questions envoyées` });
+  };
+
   const paramNames = new Set(params.map((param) => param.name));
   const checkPlaceholders = (field: string, content: string, at: unknown) => {
     for (const match of content.matchAll(PLACEHOLDER_PATTERN)) {
@@ -683,6 +706,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
         if (skillArgs !== undefined) checkPlaceholders('skill_args', skillArgs, node('skill_args'));
       }
     }
+    if (skillMode) checkQuestionsPlaceholder('skill_args', skillArgs ?? '', node('skill_args'));
     const addDirs = readAddDirs(node('add_dirs'), dir, params, fail);
     // proposable_tools : noms MCP complets que l'agent pourra proposer (ADR-0015) ; même grammaire que le bloc de CR.
     const proposableTools = list('proposable_tools');
@@ -763,6 +787,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
       const prompt = text('prompt', true);
       if (prompt !== undefined) {
         checkPlaceholders('prompt', prompt, node('prompt'));
+        checkQuestionsPlaceholder('prompt', prompt, node('prompt'));
         action = { ...base, runner, prompt, ...extras };
       }
     } else if (sources[0] === 'skill') {
@@ -1121,6 +1146,11 @@ function readParams(
     if (required && defaultValue !== undefined) {
       fail('params.default', `« ${name} » est required : un default n'a pas de sens`, defaultNode);
     }
+    // Paramètre questions (ADR-0031) : requis, sans valeur par défaut ni motif ; il ne se saisit pas, l'envoi le compose.
+    if (type === 'questions') {
+      if (!required) fail('params.required', `« ${name} » (type questions) doit être required: true`, requiredNode ?? item);
+      if (defaultNode !== undefined) fail('params.default', `« ${name} » (type questions) n'a pas de default : l'envoi le compose`, defaultNode);
+    }
 
     // pattern : motif de la valeur entière (types string et text) ; un default non vide doit le respecter.
     const patternNode = item.get('pattern', true);
@@ -1128,7 +1158,7 @@ function readParams(
     if (patternNode !== undefined) {
       if (!isScalar(patternNode) || typeof patternNode.value !== 'string' || patternNode.value === '') {
         fail('params.pattern', 'doit être un texte non vide (expression régulière)', patternNode);
-      } else if (type === 'path') {
+      } else if (type === 'path' || type === 'questions') {
         fail('params.pattern', 'permis seulement pour les types string et text', patternNode);
       } else if (patternNode.value.length > MAX_PARAM_PATTERN_LENGTH) {
         fail('params.pattern', `${patternNode.value.length} caractères, ${MAX_PARAM_PATTERN_LENGTH} au plus`, patternNode);

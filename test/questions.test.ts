@@ -148,7 +148,7 @@ describe('extractQuestions (motif markdown)', () => {
     assert.deepEqual(r.questions![0], {
       n: 1, id: 'q1', text: 'Qui peut écrire ?', type: 'unique',
       options: [{ id: 'A', label: 'les droits de l’API' }, { id: 'B', label: 'ceux de l’écran.' }], recommended: ['A'],
-      reason: 'Ces profils écrivent déjà.', missingSource: 'aucune règle.', source: null, theme: null, blocking: false, origin: 'markdown', issue: null,
+      reason: 'Ces profils écrivent déjà.', missingSource: 'aucune règle.', source: null, theme: null, ref: null, blocking: false, origin: 'markdown', issue: null,
     });
   });
   it('> **Q.** sans numéro prend son rang', () => {
