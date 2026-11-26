@@ -110,4 +110,14 @@ Le mécanisme doit rester une plomberie de l'OS (ADR-0001) : une source ne décl
   - envoyer plusieurs runs d'origine vers une même cible n'existe pas (hors périmètre de #30) ;
   - les ids déclarés traités sont la parole de l'agent : la validation d'Arnaud est le seul contrôle, et elle porte sur toute la chaîne ;
   - pour une cible `A_VALIDER`, « Refuser » les propositions et « Classer » la révision sont la même marque : refuser les écritures rouvre l'envoi. Pour garder la révision sans ses écritures, la valider sans autoriser ;
-  - un envoi dont le `questionsFrom` ou l'empreinte ne se relit plus ne verrouille plus l'origine : la protection repose sur des fichiers que seul un tiers ou un conflit de synchronisation réécrit.
+  - un envoi dont le `questionsFrom` ou l'empreinte ne se relit plus ne verrouille plus l'origine : la protection repose sur des fichiers que seul un tiers ou un conflit de synchronisation réécrit ;
+  - course entre « Envoyer à… » et l'envoi des réponses (écran de réponse, ADR-0025) : les deux pré-contrôles du serveur peuvent passer avant que l'autre lancement n'existe, et une suite qui porte les réponses tourne alors en même temps que la cible. Le CLI `continue` ne peut pas la refuser sans interdire aussi Continuer libre (D55) : il ne distingue pas une consigne de réponses d'une consigne libre. Aucun fichier n'est corrompu (écrivains uniques) ; le travail est fait deux fois. La fenêtre se ferme dès que la cible existe ou que `reponses.json` est marqué envoyé ;
+  - une suite d'une cible (Continuer, « Autoriser et continuer ») hérite des paramètres de son parent, donc recopie le texte des questions dans son propre `meta.json` (64 Ko au plus par run de la chaîne) ; le frontmatter de son `report.md` le remplace par « questions d'un autre run ».
+
+## Précisions de la revue (25 et 26 novembre 2026)
+
+- **Contrôle 5 et verrou.** Au contrôle 5, une question « ouverte » exclut seulement celles qu'un envoi validé a traitées. Un dernier envoi en cours ou à valider se juge sous le verrou de la file (contrôle 6) : c'est ce qui donne le code 4 au second envoi d'une course.
+- **Clé d'anti-doublon.** `questions:<origine>` est calculée par `linkDuplicateKey` (`src/runs/queue.ts`), comme `continue:<parent>`, pour un run qui porte `questionsFrom` et dont l'action déclare un paramètre `questions`.
+- **« Classer » pendant qu'une suite tourne.** Le refus d'une racine de chaîne cible dont un run est `EN_COURS` rend 409 `running` : on classe une révision finie, pas une révision en cours.
+- **Envoi écarté.** Une cible dont le `questionsFrom` est rejeté ou dont l'empreinte ne colle plus n'est plus une cible : « Valider la révision » est refusé (409 `not-a-target`) et l'avertissement reste affiché.
+- **Origine non finie.** `POST /api/runs/:id/send` sur une origine encore `EN_COURS` rend 409 `not-final`.
