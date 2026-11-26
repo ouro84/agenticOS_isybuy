@@ -157,7 +157,8 @@ function RevisionBlock({ step, runs, closed }: { step: TimelineStep; runs: Run[]
   const ruling = step.ruling?.kind === 'envoi' ? step.ruling : null;
   const lamp = (id: string): boolean => runs.some((run) => run.id === id && isUnread(run));
   if (!ruling) {
-    return step.origin && !closed ? (
+    if (closed) return <p className="tl-none">Sujet clos : aucun envoi n’est proposé.</p>;
+    return step.origin ? (
       <div className="tl-rv">
         <p className="tl-none">Pas encore d’envoi.</p>
         <ul className="tl-rv__links">
@@ -210,7 +211,7 @@ function RevisionBlock({ step, runs, closed }: { step: TimelineStep; runs: Run[]
           </li>
         ) : null}
       </ul>
-      {note ? (
+      {note && !closed ? (
         <p className="tl-rv__remind">
           <StatusGlyph status="A_VALIDER" />
           <span>
@@ -318,6 +319,9 @@ function Detail({ data, timeline, step, select, reload, shared }: DetailProps) {
           </p>
         ) : null}
         <StepGestureBar key={step.id} subject={data.subject} step={step} closed={closed} reload={reload} shared={shared} emphasize={isNext} />
+        <p className="tl-ge__note" role="status">
+          {shared.message?.zone === 'detail' ? shared.message.text : null}
+        </p>
       </div>
       <div className="tl-fd__walk">
         {prev ? (

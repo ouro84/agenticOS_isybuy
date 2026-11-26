@@ -1,7 +1,7 @@
 // Gestes d'une étape de la frise (#39, ADR-0032) : lancement direct confirmé, formulaire prérempli, Rejouer, Continuer…,
 // marques. Les appels sont ceux des écrans existants (`POST /api/runs`, `POST /api/runs/:id/replay`, routes de marque) ;
 // la décision de ce que dit un refus est dans `subjectModel.ts` (`describeStepFailure`), testée sans DOM.
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { ApiError, launchRun, markStep, replayRun, unmarkStep } from '../api.ts';
 import type { MarkState, NextItem, SubjectDetail, TimelineStep } from '../api.ts';
@@ -114,25 +114,33 @@ interface Failure extends StepFailure {
   actionId: string | null;
 }
 
-/** Ce que partagent tous les gestes d'une page de sujet : un seul geste en vol, et l'annonce de leur issue. */
+/** Zone d'annonce : le bloc « Étape suivante » ou le panneau de détail, selon d'où est parti le geste. */
+export type AnnounceZone = 'nx' | 'detail';
+
+/** Ce que partagent tous les gestes d'une page de sujet : un seul geste en vol (état visible de tous), l'issue des marques. */
 export interface ActsShared {
   lock: { current: boolean };
-  /** Dit l'issue d'une marque dans une zone stable et rend le focus à l'élément `focusId`, que le rechargement ne démonte pas. */
-  announce: (message: string, focusId: string) => void;
+  /** Un geste est en vol : tous les gestes de la page sont désactivés. */
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+  /** Issue de la dernière marque, avec la zone où l'afficher ; null une fois effacée. */
+  message: { zone: AnnounceZone; text: string } | null;
+  /** Dit l'issue d'une marque dans la zone stable du geste et rend le focus à `focusId`, que le rechargement ne démonte pas. */
+  announce: (text: string, zone: AnnounceZone, focusId: string) => void;
+  clear: () => void;
 }
 
-/** Verrou et message partagés, à poser au-dessus des composants qu'un rechargement peut remonter. */
-export function useActsShared(): { shared: ActsShared; message: string | null } {
+/** Verrou, état occupé et message partagés, à poser au-dessus des composants qu'un rechargement peut remonter. */
+export function useActsShared(): { shared: ActsShared } {
   const lock = useRef(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const shared = useRef<ActsShared>({
-    lock,
-    announce: (text, focusId) => {
-      setMessage(text);
-      requestAnimationFrame(() => document.getElementById(focusId)?.focus({ preventScroll: true }));
-    },
-  });
-  return { shared: shared.current, message };
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<ActsShared['message']>(null);
+  const clear = useCallback(() => setMessage(null), []);
+  const announce = useCallback((text: string, zone: AnnounceZone, focusId: string) => {
+    setMessage({ zone, text });
+    requestAnimationFrame(() => document.getElementById(focusId)?.focus({ preventScroll: true }));
+  }, []);
+  return { shared: { lock, busy, setBusy, message, announce, clear } };
 }
 
 /**
@@ -142,6 +150,7 @@ export function useActsShared(): { shared: ActsShared; message: string | null } 
 function useStepActs(subject: Subject, step: TimelineStep | undefined, reload: () => void, shared: ActsShared, focusId: string) {
   const [busy, setBusy] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
+  const zone: AnnounceZone = focusId === 'nx-title' ? 'nx' : 'detail';
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -153,6 +162,8 @@ function useStepActs(subject: Subject, step: TimelineStep | undefined, reload: (
   const guard = async (key: string, context: 'launch' | 'replay' | 'mark', work: () => Promise<void>): Promise<void> => {
     if (shared.lock.current) return;
     shared.lock.current = true;
+    shared.setBusy(true);
+    shared.clear();
     setBusy(key);
     setFailure(null);
     try {
@@ -164,6 +175,7 @@ function useStepActs(subject: Subject, step: TimelineStep | undefined, reload: (
       }
     } finally {
       shared.lock.current = false;
+      shared.setBusy(false);
       if (mounted.current) setBusy(null);
     }
   };
@@ -175,6 +187,8 @@ function useStepActs(subject: Subject, step: TimelineStep | undefined, reload: (
 
   return {
     busy,
+    /** Un geste est en vol sur la page (celui-ci ou un autre) : les boutons sont désactivés. */
+    locked: shared.busy || busy !== null,
     failure,
     clear: () => setFailure(null),
     launch: (params: Record<string, string>) =>
@@ -192,14 +206,14 @@ function useStepActs(subject: Subject, step: TimelineStep | undefined, reload: (
       guard(state, 'mark', async () => {
         if (!step) return;
         await markStep(subject.id, step.id, state);
-        shared.announce(state === 'fait' ? `${step.label} marquée faite.` : `${step.label} marquée sans objet.`, focusId);
+        shared.announce(state === 'fait' ? `${step.label} marquée faite.` : `${step.label} marquée sans objet.`, zone, focusId);
         reload();
       }),
     unmark: () =>
       guard('annuler', 'mark', async () => {
         if (!step) return;
         await unmarkStep(subject.id, step.id);
-        shared.announce(`Marque de ${step.label} retirée.`, focusId);
+        shared.announce(`Marque de ${step.label} retirée.`, zone, focusId);
         reload();
       }),
   };
@@ -260,7 +274,7 @@ export function NextPrimary({ subject, step, item, reload, shared, children }: N
     goRef.current?.focus();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.key === 'Escape' && acts.busy === null) {
+    if (event.key === 'Escape' && !acts.locked) {
       event.stopPropagation();
       cancel();
     }
@@ -278,9 +292,9 @@ export function NextPrimary({ subject, step, item, reload, shared, children }: N
           className="btn btn--primary"
           aria-expanded={confirming}
           aria-controls={confirmId}
-          aria-disabled={acts.busy !== null ? 'true' : undefined}
+          aria-disabled={acts.locked ? 'true' : undefined}
           onClick={() => {
-            if (acts.busy === null) setConfirming(true);
+            if (!acts.locked) setConfirming(true);
           }}
         >
           <Icon name="bolt" />
@@ -317,7 +331,7 @@ export function NextPrimary({ subject, step, item, reload, shared, children }: N
             type="button"
             className="btn btn--primary"
             aria-busy={acts.busy === 'replay' ? 'true' : undefined}
-            aria-disabled={acts.busy !== null ? 'true' : undefined}
+            aria-disabled={acts.locked ? 'true' : undefined}
             onClick={() => void acts.replay(action.replayRunId!)}
           >
             {acts.busy === 'replay' ? <Spinner /> : <Icon name="replay" />}
@@ -338,13 +352,13 @@ export function NextPrimary({ subject, step, item, reload, shared, children }: N
       break;
     case 'mark':
       primary = (
-        <button type="button" className="btn btn--primary" aria-disabled={acts.busy !== null ? 'true' : undefined} onClick={() => void acts.mark('fait')}>
+        <button type="button" className="btn btn--primary" aria-disabled={acts.locked ? 'true' : undefined} onClick={() => void acts.mark('fait')}>
           {acts.busy === 'fait' ? <Spinner /> : <Icon name="check" />}
           Marquer {step.label} fait
         </button>
       );
       secondary = (
-        <button type="button" className="btn btn--quiet" aria-disabled={acts.busy !== null ? 'true' : undefined} onClick={() => void acts.mark('sans-objet')}>
+        <button type="button" className="btn btn--quiet" aria-disabled={acts.locked ? 'true' : undefined} onClick={() => void acts.mark('sans-objet')}>
           <Icon name="slash" />
           Sans objet
         </button>
@@ -381,13 +395,13 @@ export function NextPrimary({ subject, step, item, reload, shared, children }: N
             type="button"
             className="btn btn--primary btn--sm"
             aria-busy={acts.busy === 'launch' ? 'true' : undefined}
-            aria-disabled={acts.busy !== null ? 'true' : undefined}
+            aria-disabled={acts.locked ? 'true' : undefined}
             onClick={() => void acts.launch(action.params)}
           >
             {acts.busy === 'launch' ? <Spinner /> : <Icon name="bolt" />}
             {acts.busy === 'launch' ? 'Lancement…' : 'Lancer'}
           </button>
-          <button type="button" className="btn btn--sm" aria-disabled={acts.busy !== null ? 'true' : undefined} onClick={() => acts.busy === null && cancel()}>
+          <button type="button" className="btn btn--sm" aria-disabled={acts.locked ? 'true' : undefined} onClick={() => !acts.locked && cancel()}>
             Annuler
           </button>
         </div>
@@ -407,6 +421,7 @@ export function NextPrimary({ subject, step, item, reload, shared, children }: N
         {children}
       </div>
       {hint}
+      {acts.locked ? <p className="nx__hint">Un geste est en cours : les autres reprennent à sa fin.</p> : null}
       {acts.failure ? <FailureNote failure={acts.failure} subject={subject} /> : null}
     </>
   );
@@ -470,7 +485,7 @@ export function StepGestureBar({ subject, step, closed, reload, shared, emphasiz
     else if (gesture === 'fait' || gesture === 'sans-objet') void acts.mark(gesture);
     else if (gesture === 'annuler') void acts.unmark();
   };
-  const disabled = acts.busy !== null ? 'true' : undefined;
+  const disabled = acts.locked ? 'true' : undefined;
 
   const button = (gesture: StepGesture, index: number): ReactNode => {
     const text = GESTURE_TEXT[gesture];
@@ -486,7 +501,7 @@ export function StepGestureBar({ subject, step, closed, reload, shared, emphasiz
     }
     const busyHere = acts.busy === gesture || (gesture === 'rejouer' && acts.busy === 'replay');
     return (
-      <button key={gesture} type="button" className={className} aria-disabled={disabled} aria-busy={busyHere ? 'true' : undefined} onClick={() => acts.busy === null && press(gesture)}>
+      <button key={gesture} type="button" className={className} aria-disabled={disabled} aria-busy={busyHere ? 'true' : undefined} onClick={() => !acts.locked && press(gesture)}>
         {busyHere ? <Spinner /> : <Icon name={text.icon} />}
         {text.label}
       </button>
@@ -548,7 +563,7 @@ export function StepGestureBar({ subject, step, closed, reload, shared, emphasiz
                   {inner}
                 </Link>
               ) : (
-                <button key={gesture} type="button" className="tl-menu__item" role="menuitem" tabIndex={-1} onClick={() => acts.busy === null && press(gesture)}>
+                <button key={gesture} type="button" className="tl-menu__item" role="menuitem" tabIndex={-1} aria-disabled={acts.locked ? 'true' : undefined} onClick={() => !acts.locked && press(gesture)}>
                   {inner}
                 </button>
               );
@@ -556,6 +571,7 @@ export function StepGestureBar({ subject, step, closed, reload, shared, emphasiz
           </div>
         </>
       ) : null}
+      {acts.locked ? <p className="tl-ge__note">Un geste est en cours : les autres reprennent à sa fin.</p> : null}
       {acts.failure ? <FailureNote failure={acts.failure} subject={subject} /> : null}
     </div>
   );

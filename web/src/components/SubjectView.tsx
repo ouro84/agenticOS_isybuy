@@ -82,7 +82,7 @@ function Chips({ data }: { data: SubjectDetail }) {
  * son geste (lancement direct confirmé, formulaire, reprise, marque), les autres étapes et les retours en boutons discrets
  * qui choisissent la station, les rappels (à décider, à valider, CR non lus).
  */
-function NextBlock({ data, timeline, pick, reload, shared, status }: { data: SubjectDetail; timeline: Timeline; pick: (id: string) => void; reload: () => void; shared: ActsShared; status: string | null }) {
+function NextBlock({ data, timeline, pick, reload, shared }: { data: SubjectDetail; timeline: Timeline; pick: (id: string) => void; reload: () => void; shared: ActsShared }) {
   const { subject } = data;
   const { steps, next } = timeline;
   const stepOf = (id: string) => steps.find((candidate) => candidate.id === id);
@@ -188,7 +188,7 @@ function NextBlock({ data, timeline, pick, reload, shared, status }: { data: Sub
       )}
       {notesHtml}
       <p className="tl-ge__note" role="status">
-        {status}
+        {shared.message?.zone === 'nx' ? shared.message.text : null}
       </p>
     </section>
   );
@@ -220,12 +220,16 @@ function Body({ data, reload }: { data: SubjectDetail; reload: () => void }) {
   const withRuns = data.runs.length - offRoute.length;
   const deduced = data.runs.filter((run) => run.attachment === 'deduit').length;
   const marks = steps.filter((step) => step.mark !== null).length;
-  const { shared, message } = useActsShared();
+  const { shared } = useActsShared();
   const [chosen, setChosen] = useState<string | null>(null);
   // Sans choix (ou si l'étape choisie a quitté le parcours), la frise s'ouvre sur l'étape suivante, sinon sur le repère.
   const selected = timeline ? (chosen !== null && steps.some((step) => step.id === chosen) ? chosen : defaultStep(steps, timeline.next)) : null;
-  const pick = (id: string): void => {
+  const select = (id: string): void => {
+    shared.clear();
     setChosen(id);
+  };
+  const pick = (id: string): void => {
+    select(id);
     document.getElementById('subj-route')?.scrollIntoView({ block: 'start' });
     document.getElementById(tabIdOf(id))?.focus({ preventScroll: true });
   };
@@ -268,7 +272,7 @@ function Body({ data, reload }: { data: SubjectDetail; reload: () => void }) {
           </p>
           <Chips data={data} />
         </div>
-        {timeline ? <NextBlock data={data} timeline={timeline} pick={pick} reload={reload} shared={shared} status={message} /> : null}
+        {timeline ? <NextBlock data={data} timeline={timeline} pick={pick} reload={reload} shared={shared} /> : null}
       </Panel>
 
       {subject.warnings.length > 0 ? (
@@ -313,7 +317,7 @@ function Body({ data, reload }: { data: SubjectDetail; reload: () => void }) {
           </p>
         ) : null}
         {timeline && selected !== null ? (
-          <SubjectTimeline data={data} timeline={timeline} selected={selected} onSelect={setChosen} reload={reload} shared={shared} />
+          <SubjectTimeline data={data} timeline={timeline} selected={selected} onSelect={select} reload={reload} shared={shared} />
         ) : timeline ? (
           <p className="subj-warnline" role="status">
             <StatusGlyph status="TIMEOUT" />
