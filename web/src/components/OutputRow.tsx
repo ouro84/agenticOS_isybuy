@@ -209,8 +209,11 @@ export function RunOutputs({ run }: { run: RunDetail }) {
   // sinon au titre de la section (le focus ne reste jamais sur un élément retiré).
   useEffect(() => {
     if (previewN === null || previewRow !== null) return;
+    // Le focus ne bouge que s'il était dans l'aperçu (ou sur rien) : un utilisateur ailleurs dans la page garde sa place.
+    const active = document.activeElement;
+    const inPreview = active === null || active === document.body || (active instanceof Element && active.closest('[role="dialog"]') !== null);
     setPreviewN(null);
-    (document.getElementById(runOutputNameId(previewN)) ?? document.getElementById('outputs-title'))?.focus();
+    if (inPreview) (document.getElementById(runOutputNameId(previewN)) ?? document.getElementById('outputs-title'))?.focus();
   }, [previewN, previewRow]);
 
   const close = useCallback((): void => {

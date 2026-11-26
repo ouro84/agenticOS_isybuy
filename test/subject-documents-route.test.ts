@@ -42,7 +42,7 @@ function fakeRun(id: string, outputs: unknown, extra: Record<string, unknown> = 
 interface Calls { opened: string[]; revealed: string[] }
 function makeApp(options: {
   openFile?: ((file: string) => void) | null; revealFile?: ((file: string) => void) | null;
-  previewIo?: { size: (file: string) => number; read: (file: string, max: number) => Buffer };
+  previewIo?: { size: (fd: number) => number; read: (fd: number, max: number) => Buffer };
   registryCwd?: string | null;
 } = {}) {
   const index = {

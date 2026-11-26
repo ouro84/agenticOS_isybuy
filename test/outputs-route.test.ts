@@ -277,6 +277,17 @@ describe('HEAD : aucun descripteur ouvert (#98)', () => {
     assert.equal(opens, 1);
   });
 
+  it('streamFile : le flux est détruit quand la requête est annulée', async () => {
+    const stream = new Readable({ read() {} });
+    const app = new Hono();
+    app.get('/x', (c) => streamFile(c, 'f', { 'Content-Type': 'text/plain' }, () => stream));
+    const controller = new AbortController();
+    await app.request('/x', { signal: controller.signal });
+    assert.equal(stream.destroyed, false);
+    controller.abort();
+    assert.equal(stream.destroyed, true);
+  });
+
   it('streamFile (aussi utilisé par la route transcript) : HEAD n’ouvre aucun flux, GET en ouvre un', async () => {
     let opened = 0;
     const open = () => { opened++; return Readable.from([Buffer.from('abc')]); };
@@ -382,6 +393,38 @@ describe('course entre vérification et lecture (#98)', () => {
     const r = await get(makeApp({ documentsFs: plain }), '/api/runs/run-1/outputs/0');
     assert.equal(r.status, 200);
     assert.equal(r.body, 'stable');
+  });
+
+  it('dernier composant devenu lien vers un autre fichier sous la racine : 404 absent (descripteur = chemin revalidé)', async () => {
+    const target = realpathSync(file('r10.md', 'un'));
+    const other = realpathSync(file('r11.md', 'deux'));
+    runs = [fakeRun('run-1', [target])];
+    let calls = 0;
+    const fs: OpenFs = {
+      realpath: (f) => (f === target && ++calls > 1 ? other : realpathSync(f)),
+      isFile: (f) => statSync(f).isFile(),
+      openRead: () => openSync(other, 'r'),
+    };
+    const r = await get(makeApp({ documentsFs: fs }), '/api/runs/run-1/outputs/0');
+    assert.equal(r.status, 404);
+    assert.equal(r.json.code, 'absent');
+  });
+
+  it('preview : lit dans le descripteur vérifié (taille par fstat, lecture par fd), puis le ferme', async () => {
+    const target = realpathSync(file('r12.md', 'contenu'));
+    runs = [fakeRun('run-1', [target])];
+    const seen: unknown[] = [];
+    const closed: number[] = [];
+    const fs: OpenFs = { ...plain, close: (fd) => { closed.push(fd); closeSync(fd); } };
+    const previewIo: PreviewIo = {
+      size: (fd) => { seen.push(typeof fd); return 7; },
+      read: (fd, max) => { seen.push(typeof fd); return Buffer.from('contenu'.slice(0, max)); },
+    };
+    const r = await get(makeApp({ documentsFs: fs, previewIo }), '/api/runs/run-1/outputs/0/preview');
+    assert.equal(r.status, 200);
+    assert.equal(r.json.content, 'contenu');
+    assert.deepEqual(seen, ['number', 'number']);
+    assert.equal(closed.length, 1);
   });
 
   it('preview : même garde', async () => {

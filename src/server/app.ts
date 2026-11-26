@@ -1,7 +1,7 @@
 // Routes Hono du serveur local : API des runs (AgenticOS et hérités) et dashboard statique (ADR-0007).
 // Un id n'est jamais transformé en chemin : il se résout dans l'index ou dans la table des entrées héritées.
 
-import { closeSync, createReadStream, openSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
+import { createReadStream, fstatSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import { createGunzip } from 'node:zlib';
 import { hostname } from 'node:os';
 import path from 'node:path';
@@ -297,28 +297,23 @@ export interface JournalSource {
   dir: string;
 }
 
-/** Lecture d'un fichier produit pour l'aperçu : `size` d'après `stat`, `read` lit au plus `max` octets du début. */
+/** Lecture d'un fichier produit pour l'aperçu, dans le descripteur déjà vérifié : `size` d'après `fstat`, `read` lit au plus `max` octets du début. */
 export interface PreviewIo {
-  size: (file: string) => number;
-  read: (file: string, max: number) => Buffer;
+  size: (fd: number) => number;
+  read: (fd: number, max: number) => Buffer;
 }
 
 const realPreviewIo: PreviewIo = {
-  size: (file) => statSync(file).size,
-  read: (file, max) => {
-    const handle = openSync(file, 'r');
-    try {
-      const buffer = Buffer.alloc(max);
-      let filled = 0;
-      while (filled < max) {
-        const count = readSync(handle, buffer, filled, max - filled, null);
-        if (count === 0) break;
-        filled += count;
-      }
-      return buffer.subarray(0, filled);
-    } finally {
-      closeSync(handle);
+  size: (fd) => fstatSync(fd).size,
+  read: (fd, max) => {
+    const buffer = Buffer.alloc(max);
+    let filled = 0;
+    while (filled < max) {
+      const count = readSync(fd, buffer, filled, max - filled, null);
+      if (count === 0) break;
+      filled += count;
     }
+    return buffer.subarray(0, filled);
   },
 };
 
@@ -452,7 +447,10 @@ function acceptableId(id: string): boolean {
  */
 export function streamFile(c: Context, file: string, headers: Record<string, string>, open: (file: string) => Readable = (target) => createReadStream(target)) {
   if (c.req.method === 'HEAD') return c.body(null, 200, headers);
-  const body = Readable.toWeb(open(file)) as unknown as ReadableStream;
+  const nodeStream = open(file);
+  // Requête annulée : le flux Node est détruit (sinon le descripteur reste ouvert tant que personne ne lit).
+  c.req.raw.signal.addEventListener('abort', () => nodeStream.destroy(), { once: true });
+  const body = Readable.toWeb(nodeStream) as unknown as ReadableStream;
   return c.body(body, 200, headers);
 }
 
@@ -1911,19 +1909,20 @@ export function createApp(options: AppOptions): Hono {
     if (!resolved.ok) return resolved.response;
     const kind = PREVIEW_KINDS[path.extname(resolved.file).toLowerCase()];
     if (kind === undefined) return c.json({ error: 'aperçu indisponible pour ce type de fichier', code: 'no-preview' }, 415);
-    // Même garde que la route du fichier : le chemin doit désigner, à l'ouverture, le fichier qui vient d'être validé.
+    // Ouverture vérifiée comme la route du fichier (openVerified) ; la taille et les octets viennent de ce descripteur, pas du chemin.
     const guard = openVerified(resolved.file, [resolved.root], options.documentsFs);
     if (guard === null) return c.json({ error: 'fichier introuvable', code: 'absent' }, 404);
-    guard.close();
     const io = options.previewIo ?? realPreviewIo;
     const tooLarge = (size: number) => c.json({ error: 'fichier trop volumineux pour l’aperçu', code: 'too-large', size, max: MAX_PREVIEW_BYTES }, 413);
     let size: number;
     let bytes: Buffer | null = null;
     try {
-      size = io.size(resolved.file);
-      if (size <= MAX_PREVIEW_BYTES) bytes = io.read(resolved.file, MAX_PREVIEW_BYTES + 1);
+      size = io.size(guard.fd);
+      if (size <= MAX_PREVIEW_BYTES) bytes = io.read(guard.fd, MAX_PREVIEW_BYTES + 1);
     } catch {
       return c.json({ error: 'fichier introuvable', code: 'absent' }, 404);
+    } finally {
+      guard.close();
     }
     if (bytes === null) return tooLarge(size);
     // Un fichier qui grossit entre `stat` et la lecture dépasse le plafond d'un octet au moins.

@@ -335,7 +335,10 @@ export function openVerified(
   try {
     const again = io.realpath(file);
     const real = roots.map((root) => realRootOf(root)).filter((root): root is string => root !== null);
-    if (!real.some((root) => isInside(root, again))) {
+    // Le chemin revalidé doit rester le fichier validé : un dernier composant devenu lien vers un autre fichier sous la racine
+    // passerait sinon (le descripteur et `again` désigneraient ensemble ce même autre fichier).
+    const sameFile = process.platform === 'win32' ? again.toLowerCase() === file.toLowerCase() : again === file;
+    if (!sameFile || !real.some((root) => isInside(root, again))) {
       close();
       return null;
     }

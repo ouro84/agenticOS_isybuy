@@ -689,8 +689,8 @@ function displayName(file: unknown): string {
   return safeDisplayName(typeof file === 'string' ? file : '');
 }
 
-/** Ligne de la section « Fichiers produits » écrite par `appendixSections` : `- [nom](file:///…)`. */
-const OUTPUT_APPENDIX_LINE = /^- \[.*\]\(file:\/\/\/.*\)$/;
+/** Ligne de la section « Fichiers produits » écrite par `appendixSections` : `- [nom](file:///…)` (`file://serveur/…` pour un chemin UNC). */
+const OUTPUT_APPENDIX_LINE = /^- \[.*\]\(file:\/\/.*\)$/;
 
 /**
  * Rend le compte rendu sans sa dernière section « Fichiers produits » quand elle suit le format que `src/runs/report.ts`
@@ -698,7 +698,9 @@ const OUTPUT_APPENDIX_LINE = /^- \[.*\]\(file:\/\/\/.*\)$/;
  * les chemins absolus des fichiers (#98) : la page d'un run liste les fichiers par `outputs`, sans chemin. Une section de même
  * titre écrite par l'agent (autre contenu) reste intacte. `report.md` sur disque n'est pas touché ; autres sections gardées.
  */
-export function stripOutputsAppendix(report: string): string {
+export function stripOutputsAppendix(report: string, hasOutputs: boolean): string {
+  // Sans fichier produit déclaré, `report.ts` n'a rien ajouté : une section de ce titre vient de l'agent.
+  if (!hasOutputs) return report;
   const heading = /(^|\n)## Fichiers produits\r?\n\r?\n/g;
   let last: RegExpExecArray | null = null;
   for (let found = heading.exec(report); found !== null; found = heading.exec(report)) last = found;
@@ -718,7 +720,7 @@ export function runDetail(
     meta: withoutOutputs(entry.meta),
     marks: entry.marks,
     // Le bloc brut `propositions` s'affiche en cartes, pas en Markdown ; report.md sur disque reste intact.
-    report: report === null ? null : { ...report, body: stripOutputsAppendix(stripQuestionsBlock(stripProposalsBlock(report.body))) },
+    report: report === null ? null : { ...report, body: stripOutputsAppendix(stripQuestionsBlock(stripProposalsBlock(report.body)), Array.isArray(entry.meta.outputs) && entry.meta.outputs.length > 0) },
     reportError: null,
     outputs: (Array.isArray(entry.meta.outputs) ? entry.meta.outputs : []).map((file: unknown, n) => ({
       n, name: displayName(file), state: extras.outputStates?.[n] ?? 'unknown',

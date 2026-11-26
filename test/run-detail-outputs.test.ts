@@ -154,6 +154,18 @@ describe('GET /api/runs/:id : section « Fichiers produits » du CR (#98)', () =
     assert.equal((await detail(makeApp(undefined, { frontmatter: {}, body: mixed }))).json.report.body, mixed);
   });
 
+  it('sans fichier produit déclaré (meta.outputs vide), une section de même titre au bon format reste intacte', async () => {
+    runs = [fakeRun('run-1', [])];
+    const body = '# CR\n\n## Fichiers produits\n\n- [a.md](file:///C:/x/a.md)\n';
+    assert.equal((await detail(makeApp(undefined, { frontmatter: {}, body }))).json.report.body, body);
+  });
+
+  it('un lien UNC file://serveur/partage/… est retiré aussi', async () => {
+    runs = [fakeRun('run-1', ['\\\\serveur\\partage\\a.md'])];
+    const body = '# CR\n\nTexte.\n\n## Fichiers produits\n\n- [a.md](file://serveur/partage/a.md)\n';
+    assert.equal((await detail(makeApp(undefined, { frontmatter: {}, body }))).json.report.body, '# CR\n\nTexte.');
+  });
+
   it('seule la dernière section est retirée ; un corps sans section est rendu tel quel', async () => {
     const a = file('a.md');
     runs = [fakeRun('run-1', [a])];
