@@ -395,6 +395,22 @@ Les teintes bougent de quelques degrés par rapport à « La loge » (A_VALIDER 
 
 **La règle de la nuit teintée.** En sombre, aucun aplat de couleur pleine sur une grande surface : une plaque allumée, l'en-tête « Alerte pannes » ou « Lancement » prennent un fond sombre teinté (16 à 22 % de la couleur mélangée à `surface`), et l'alerte passe par le bord, le chiffre et le pictogramme. L'aplat plein reste pour le clair.
 
+### Tenue de Noël (#82, ADR-0035)
+
+Décor de décembre : il ne porte jamais de statut, et il n'a pas de couleur d'état. Jetons dans `web/src/tokens.css` (valeurs en clair / en sombre, `light-dark()`) :
+
+| Jeton | Clair | Sombre | Rôle |
+|---|---|---|---|
+| `--color-noel-red` | `oklch(55% 0.2 25)` | `oklch(62% 0.19 25)` | cône du bonnet |
+| `--color-noel-red-off` | `oklch(52% 0.07 25)` | `oklch(48% 0.06 25)` | cône du bonnet hors ligne |
+| `--color-noel-fur` | `oklch(97.5% 0.018 85)` | `oklch(97% 0.014 85)` | liseré et pompon du bonnet |
+| `--color-noel-snow` | `oklch(66% 0.09 236)` | `oklch(96% 0.015 240)` | flocons en étoile |
+| `--color-noel-snow-dot` | `oklch(76% 0.07 232)` | `oklch(90% 0.03 240)` | flocons en point |
+
+Deux jetons de mouvement et d'empilement : `--z-snow` 45 (neige, devant le contenu et la barre, sous les toasts à 50 et la palette à 60) et `--motion-snow` 4000 ms (une chute, documentaire, aligné sur `SNOW_MS`).
+
+Un jeton de hauteur : `--garland-h` (`0px` par défaut dans `tokens.css`, `14px` posé sur `:root` par `Garland.tsx` tant que la guirlande est rendue). Tout élément collé sous la barre haute (en-tête collant de l'Historique, panneau Lancement) ajoute `var(--garland-h)` à son décalage : sans cela, la guirlande passe sur son haut.
+
 ## Typography
 
 **Display Font :** Oxanium (repli Bahnschrift, `system-ui`). Titres, chiffres, voyants, onglets, boutons, pastilles.
@@ -603,7 +619,7 @@ Coupe 9 px. Bord 1,5 px dessiné sous le `clip-path`. Oxanium 700 14,5 px, casse
 
 ### Barre haute
 
-Voir Layout. Onglet : Oxanium 600 15 px, `text-muted`, survol `text` ; actif (`aria-current="page"`) : `text` et filet bas de 3 px `accent` aux bouts biseautés. Un losange EN_COURS sur l'onglet Run quand un run tourne. Compteurs (hors accueil) : rectangles biaisés de 36 px, chiffre Oxanium 800 19 px, pictogramme du statut ; celui des pannes prend le bord et le chiffre PANNE quand il y en a. Marque, onglets et commandes se resserrent ≤ 820 (pictogrammes des onglets et nom de marque masqués).
+Voir Layout. Onglet : Oxanium 600 15 px, `text-muted`, survol `text` ; actif (`aria-current="page"`) : `text` et filet bas de 3 px `accent` aux bouts biseautés. Un losange EN_COURS sur l'onglet Run quand un run tourne. Compteurs (hors accueil) : rectangles biaisés de 36 px, chiffre Oxanium 800 19 px, pictogramme du statut ; celui des pannes prend le bord et le chiffre PANNE quand il y en a. Marque, onglets et commandes se resserrent ≤ 820 (pictogrammes des onglets et nom de marque masqués). En décembre, une guirlande « Ampoules » de 14 px pend sous le filet bas (`season.css`, `z-index: -1` : sous les boutons et leurs anneaux de focus) : cinq festons de 48 px, ampoules aux teintes des statuts existants, sans rouge ; statique, sans clic.
 
 ### Toasts
 
@@ -663,6 +679,8 @@ Le nom de l'état est écrit sous iZy (« iZy · au travail », « iZy · à vou
 
 Sur l'accueil la miniature est masquée : iZy y est déjà en grand.
 
+**Bonnet de Noël** (`IzyHat.tsx`, `hat.ts`, #82, ADR-0035 § 3) : en décembre, quand la tenue est active, un bonnet remplace l'antenne et sa boule dans les six états. Il est le dernier enfant de `iz-body` : il suit la pose du corps, sans mouvement propre, et passe sous les pastilles dessinées après lui. Cône en `--color-noel-red` (`--color-noel-red-off` pour « hors ligne »), liseré et pompon en `--color-noel-fur`, contour en `--iz-rim` comme la tête. Il se pose par une ancre de la boîte 200×210 : `x` 100, `y` 66, angle 4°, échelle 1 pour calme, au travail, à vous, content ; `y` 68 pour inquiet (enfoncé de 2 unités) ; angle 0 pour hors ligne. L'ancre sert à asseoir le bonnet, jamais à fuir une pastille.
+
 ## Motion
 
 Le mouvement dit « quelque chose vient de changer ici », une fois. Aucune animation n'a de boucle : aucune règle `infinite` dans la maquette, et le bloc de mouvement réduit force `animation-iteration-count: 1`. Seule exception de vie, le clignement d'iZy : un geste bref joué par un minuteur (toutes les 12 à 30 s), pas une animation CSS en boucle.
@@ -674,6 +692,7 @@ Le mouvement dit « quelque chose vient de changer ici », une fois. Aucune anim
 | clignement | yeux d'iZy à 10 % de hauteur, puis rouverts | 140 ms (60 ms pour fermer, 60 ms pour rouvrir) | `--ease-out` | iZy calme ou au travail, toutes les 12 à 30 s ; double au début d'une réplique |
 | onde | un anneau dans la couleur de l'état s'étend et s'éteint | 900 ms | ease-out | iZy, fin de run OK |
 | confettis | losanges qui partent du centre | 1,1 s | `cubic-bezier(.15, .7, .3, 1)` | iZy, inbox zero, une fois par passage à zéro |
+| neige | 30 flocons (20 sur 600 px de large ou moins), départs étalés sur 1,1 s, chute de 2,5 à 2,9 s, une fois ; en décembre seulement | 4 s au plus (`--motion-snow`) | `cubic-bezier(0.3, 0.15, 0.55, 1)` | accueil, inbox zero, à chaque affichage vide ; rien sous `prefers-reduced-motion` |
 | parole | la bulle monte de 6 px et passe de 0,2 à 1 d'opacité | 350 ms | ease-out | nouvelle réplique imposée |
 | entrée de toast | translation de 24 px vers le haut, opacité 0 → 1 | 350 ms | `cubic-bezier(.2, .8, .2, 1)` | toast |
 | sortie de toast | translation de 24 px, opacité → 0 | 300 ms | ease-in | toast |
@@ -689,7 +708,7 @@ Jetons de portage : `--motion-fast` 120 ms, `--motion-blink` 60 ms, `--motion-ba
 
 **Ce qui ne bouge jamais** : le texte d'un CR, les chiffres (pas de décompte animé : un chrono avance seconde par seconde, c'est une donnée), la mise en page au survol, le fond, la barre haute, les pastilles.
 
-**`prefers-reduced-motion: reduce`** : toutes les durées d'animation et de transition tombent à 0,01 ms ; confettis, onde et vignette sont supprimés ; le toast garde un fondu de 200 ms ; iZy change de pose sans transition et ne cligne pas ; le défilement vers un jour du relevé est instantané. Le jury l'a vérifié : après la panne, la fin de run, la saisie du pré-vol et l'ouverture de « Run terminé », il ne reste qu'un fondu de 200 ms.
+**`prefers-reduced-motion: reduce`** : toutes les durées d'animation et de transition tombent à 0,01 ms ; confettis, neige, onde et vignette sont supprimés ; le toast garde un fondu de 200 ms ; iZy change de pose sans transition et ne cligne pas ; le défilement vers un jour du relevé est instantané. Le jury l'a vérifié : après la panne, la fin de run, la saisie du pré-vol et l'ouverture de « Run terminé », il ne reste qu'un fondu de 200 ms.
 
 **Son** : une sonnette synthétisée par Web Audio (sinusoïde 1318 Hz, volume 0,25, extinction en 0,9 s), à la fin d'un run et à l'arrivée d'une panne. **Coupée par défaut** (décision du 20 novembre 2026) ; Arnaud l'active par le bouton de la barre haute (`aria-pressed`, libellé « Son de fin de run : coupé » ou « activé ») ou par la palette. Le son n'est pas un mouvement : il ne dépend pas de `prefers-reduced-motion`.
 
