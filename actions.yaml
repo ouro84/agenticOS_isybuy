@@ -8,6 +8,7 @@ include:
   - ../AgentQA/.agenticos/actions.yaml
   - providers/brief-matinal/actions.yaml
   - providers/specs-reader/actions.yaml
+  - providers/notion-sujets/actions.yaml
 
 # Actions de plomberie de l'OS (#34, D12) : sonde quotidienne des connecteurs claude.ai (lecture seule, Haiku).
 # Le serveur lit son dernier CR (src/server/connectors.ts) et montre chaque connecteur KO dans le bandeau.

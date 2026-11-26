@@ -69,12 +69,12 @@ interface ActionBase {
 }
 
 /** Rôles qu'une action peut fournir à l'OS (ADR-0030, clé de manifeste `fournit`) : liste fermée. */
-export const PROVIDES_KINDS = ['todo'] as const;
+export const PROVIDES_KINDS = ['todo', 'proposition-notion'] as const;
 export type ProvidesKind = (typeof PROVIDES_KINDS)[number];
 
 export interface ClaudeAction extends ActionBase {
   runner: 'claude';
-  /** Rôle fourni (`fournit`) : `todo` = la to-do Notion (ADR-0030). Absent pour presque toutes les actions. */
+  /** Rôle fourni (`fournit`) : `todo` = la to-do Notion (ADR-0030) ; `proposition-notion` = proposition de création d'une page Notion pour un sujet local (#38 : paramètres `titre` et `jira`). Absent pour presque toutes les actions. */
   provides?: ProvidesKind;
   prompt?: string;
   promptFile?: string;
