@@ -1,7 +1,7 @@
 // Routes Hono du serveur local : API des runs (AgenticOS et hérités) et dashboard statique (ADR-0007).
 // Un id n'est jamais transformé en chemin : il se résout dans l'index ou dans la table des entrées héritées.
 
-import { createReadStream, readFileSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, createReadStream, openSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import { createGunzip } from 'node:zlib';
 import { hostname } from 'node:os';
 import path from 'node:path';
@@ -29,6 +29,10 @@ import { questionsFingerprint, readQuestions } from '../runs/questions.ts';
 import { composeQuestionsText, isLocked, MAX_SEND_BYTES, openQuestionIds, paramsForSend, questionStates, sendStateOf, stringParams } from '../runs/sends.ts';
 import { readStepMarks } from '../subjects/marks.ts';
 import type { StepMarkState } from '../subjects/marks.ts';
+import { subjectDocuments } from '../subjects/documents.ts';
+import type { DocumentAccess, DocumentProbeResult, DocumentRun, DocumentStep, SubjectDocuments } from '../subjects/documents.ts';
+import { currentStepOf, subjectResume } from '../subjects/resume.ts';
+import type { ResumeRun } from '../subjects/resume.ts';
 import { subjectTimeline } from '../subjects/timeline.ts';
 import type { Timeline, TimelineRun, TimelineSend } from '../subjects/timeline.ts';
 import type { Subject } from '../subjects/store.ts';
@@ -42,7 +46,7 @@ import { AGENTICOS_ROOT, isForeignHost, isRunIdShape, markOrphan, requestStop, r
 import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
 import { answersUnreadable, loadAnswers, markSent, saveDraft } from './answers.ts';
-import { resolveOpenable } from './open.ts';
+import { MAX_PREVIEW_BYTES, PREVIEW_EXTENSIONS, resolveOpenable, resolveRunOutput } from './open.ts';
 import type { FileOpener } from './open.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
@@ -103,6 +107,12 @@ const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const LAUNCH_FIELDS = new Set(['actionId', 'params', 'subjectId']);
 /** Runs rattachés listés sur la page d'un sujet (ADR-0029) ; le total réel est rendu à part. */
 const MAX_SUBJECT_RUNS = 200;
+/** Entrées de `meta.outputs` prises par run pour les documents d'un sujet : le plafond de `collectOutputs` (ADR-0033). */
+const MAX_RUN_OUTPUTS = 50;
+/** Texte de la liste des documents quand leur calcul échoue : la route ne tombe jamais pour cela. */
+const NO_DOCUMENTS: SubjectDocuments = {
+  groups: [], total: 0, runsScanned: 0, runsTotal: 0, partial: false, truncated: false, undeclared: [], warnings: ['documents indisponibles'],
+};
 /** Marque d'étape (ADR-0032) : `{ "state": "fait" }` seul ; corps de 1 Ko au plus. */
 const MAX_MARK_BODY = 1024;
 /** Autoriser (ADR-0015) : 1 à 20 numéros de 1 à 99 ; précision de 8 Ko UTF-8 au plus ; corps porté à 64 Ko pour qu'elle passe échappée en JSON. */
@@ -288,7 +298,32 @@ export interface JournalSource {
   dir: string;
 }
 
-export type MarksAccess = Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'decide' | 'accept' | 'errors' | 'warnings'>;
+/** Lecture d'un fichier produit pour l'aperçu : `size` d'après `stat`, `read` lit au plus `max` octets du début. */
+export interface PreviewIo {
+  size: (file: string) => number;
+  read: (file: string, max: number) => Buffer;
+}
+
+const realPreviewIo: PreviewIo = {
+  size: (file) => statSync(file).size,
+  read: (file, max) => {
+    const handle = openSync(file, 'r');
+    try {
+      const buffer = Buffer.alloc(max);
+      let filled = 0;
+      while (filled < max) {
+        const count = readSync(handle, buffer, filled, max - filled, null);
+        if (count === 0) break;
+        filled += count;
+      }
+      return buffer.subarray(0, filled);
+    } finally {
+      closeSync(handle);
+    }
+  },
+};
+
+export type MarksAccess =Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'decide' | 'accept' | 'errors' | 'warnings'>;
 export type SearchAccess = Pick<SearchIndex, 'setProvider' | 'reconcile' | 'query' | 'errors'>;
 
 export interface AppOptions {
@@ -319,6 +354,10 @@ export interface AppOptions {
   launch?: Launcher;
   /** Ouvreur du fichier source d'une question (`openWithDefaultApp` en production) ; sans lui, la route répond 503. */
   openFile?: FileOpener;
+  /** Afficher un fichier produit dans l'explorateur (`revealInExplorer` en production, ADR-0033) ; sans lui, `…/reveal` répond 503. */
+  revealFile?: FileOpener;
+  /** Lecture de l'aperçu (taille puis tête du fichier), remplaçable en test pour simuler un fichier qui grossit. */
+  previewIo?: PreviewIo;
   /** Recherche de claude pour /api/health : injectable pour les tests ; `ttlMs` : durée du cache (5 s par défaut). */
   claude?: { find?: () => ClaudeLookup; ttlMs?: number; now?: () => number };
   /** Persona d'iZy (ADR-0008), relue à la demande ; sans elle, GET /api/persona répond 404. */
@@ -935,10 +974,49 @@ export function createApp(options: AppOptions): Hono {
     });
   };
 
+  /**
+   * Documents d'un sujet (ADR-0033) : liens de `sujet.yaml` et fichiers produits par les runs rattachés (`attached`, ordre
+   * de l'index), rangés par étape de la frise. Lecture seule : la sonde revalide chaque chemin de `meta.outputs` contre
+   * le `cwd` de l'action du registre (`resolveRunOutput`) et ne lève jamais.
+   */
+  const documentsOf = (subject: Subject, timeline: Timeline | null, view: RegistryView, attached: { summary: RunSummary }[]): SubjectDocuments => {
+    try {
+      const actions = view.registry.actions;
+      const steps: DocumentStep[] = (timeline?.steps ?? []).map((step) => {
+        const actionId = step.action?.id ?? null;
+        const declared = actionId === null ? undefined : actions.find((candidate) => candidate.id === actionId);
+        return { id: step.id, label: step.label, actionId, declaresOutputs: (declared?.outputs.length ?? 0) > 0 };
+      });
+      const runs: DocumentRun[] = attached.map(({ summary }) => {
+        let outputs: unknown[] | null = null;
+        try {
+          const found: unknown = index.get(summary.id)?.meta.outputs;
+          if (Array.isArray(found)) outputs = found.slice(0, MAX_RUN_OUTPUTS);
+        } catch {
+          outputs = null;
+        }
+        return { id: summary.id, actionId: summary.actionId, status: summary.status, createdAt: summary.createdAt, outputs };
+      });
+      const refused = (reason: DocumentAccess['reason']): DocumentProbeResult => ({ access: { preview: false, open: false, reveal: false, reason }, folder: null });
+      const probe = (head: { runId: string; n: number }): DocumentProbeResult => {
+        const entry = index.get(head.runId);
+        if (!entry) return refused('unknown');
+        const resolved = resolveRunOutput(entry.meta, String(head.n), registryActionOf(view, entry.meta));
+        if (!resolved.ok) return refused(resolved.reason);
+        const preview = (PREVIEW_EXTENSIONS as readonly string[]).includes(path.extname(resolved.file).toLowerCase());
+        return { access: { preview, open: true, reveal: true, reason: null }, folder: resolved.folder };
+      };
+      return subjectDocuments({ links: subject.documents, steps, runs, probe });
+    } catch {
+      return NO_DOCUMENTS;
+    }
+  };
+
   app.get('/api/subjects', (c) => {
     const snapshot = subjectsNow();
     if (!snapshot) return unavailable(c);
     const view = viewOf(c);
+    const actionLabels = labelsOf(view);
     const journeys = view.registry.journeys ?? [];
     const runs = attachedRuns(snapshot);
     // Drapeaux d'envoi de la boîte : un seul calcul par requête, pas un par sujet (M6).
@@ -949,6 +1027,12 @@ export function createApp(options: AppOptions): Hono {
       const sorted = [...(runs.get(subject.id) ?? [])].sort((a, b) => byStartDesc(a.summary, b.summary));
       const latest = sorted[0]?.summary;
       const timeline = journey ? timelineOf(subject, journey, view, snapshot, sorted) : null;
+      // « À reprendre » (ADR-0033) : tous les runs rattachés, sans le plafond de 200 ; libellés d'action du registre.
+      const resumeRuns: ResumeRun[] = sorted.map(({ summary }) => ({
+        id: summary.id, actionId: summary.actionId, actionLabel: actionLabels.get(summary.actionId) ?? summary.actionId, status: summary.status,
+        createdAt: summary.createdAt, childrenCount: summary.childrenCount ?? 0, questionsCount: summary.questionsCount ?? 0,
+        proposalsCount: summary.proposalsCount ?? 0, decided: summary.decision != null,
+      }));
       // `stepId`, `stepLabel` : l'étape qui reçoit l'action du dernier run (la première qui la porte), null sinon.
       const receiving = latest ? timeline?.steps.find((step) => step.action?.id === latest.actionId) : undefined;
       const lastRun = latest ? {
@@ -970,6 +1054,8 @@ export function createApp(options: AppOptions): Hono {
         runs: runs.get(subject.id)?.length ?? 0, lastRun, prefill,
         // Étape suivante (calculée par la frise, ADR-0032) et CR non lus : l'accueil en tire « Ensuite » et « N CR à relire ».
         next: timeline?.next ?? null,
+        currentStep: currentStepOf(timeline),
+        toResume: subjectResume({ status: subject.status, runs: resumeRuns, flags, timeline }),
         unread: buildInbox(sorted.map((run) => run.summary), flags).total,
         warnings: [...subject.warnings, ...(journey ? [] : [`parcours inconnu du registre : ${subject.journeyId}`])],
       };
@@ -994,7 +1080,9 @@ export function createApp(options: AppOptions): Hono {
     if (!subject) return c.json({ error: 'sujet introuvable' }, 404);
     const view = viewOf(c);
     const journey = (view.registry.journeys ?? []).find((candidate) => candidate.id === subject.journeyId) ?? null;
-    const attached = (attachedRuns(snapshot).get(id) ?? []).sort((a, b) => byStartDesc(a.summary, b.summary));
+    // Ordre de l'index conservé pour les documents (départage des dates égales), copie triée pour la page.
+    const inIndexOrder = attachedRuns(snapshot).get(id) ?? [];
+    const attached = [...inIndexOrder].sort((a, b) => byStartDesc(a.summary, b.summary));
     const timeline = journey ? timelineOf(subject, journey, view, snapshot, attached) : null;
     return c.json({
       subject: {
@@ -1004,6 +1092,7 @@ export function createApp(options: AppOptions): Hono {
       journey: journey ? { id: journey.id, label: journey.label, provider: journey.provider } : null,
       journeyMissing: journey === null,
       timeline,
+      documents: documentsOf(subject, timeline, view, inIndexOrder),
       runs: attached.slice(0, MAX_SUBJECT_RUNS).map((run) => ({ ...run.summary, attachment: run.mode })),
       runsTotal: attached.length,
       jiraBrowseUrl: jiraBase(),
@@ -1765,6 +1854,87 @@ export function createApp(options: AppOptions): Hono {
       'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(path.basename(file))}`,
     });
   });
+
+  /**
+   * Fichiers produits adressés par run et position (#40, ADR-0033). Contrôles communs, dans l'ordre : id accepté et run
+   * de l'index (sinon 404 `unknown`), fonction d'ouverture configurée pour les POST (sinon 503), puis `resolveRunOutput`
+   * contre le `cwd` de l'action du REGISTRE. Aucune réponse ne cite un chemin : le client ne fournit qu'un id et un `n`.
+   */
+  const resolveOutput = (c: Context, opener?: { configured: boolean; unavailable: string }):
+    { ok: true; file: string; entry: IndexedRun; n: number } | { ok: false; response: Response } => {
+    const id = c.req.param('id') ?? '';
+    const n = c.req.param('n') ?? '';
+    const fail = (response: Response) => ({ ok: false as const, response });
+    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return fail(c.json({ error: 'fichier introuvable', code: 'unknown' }, 404));
+    const entry = index.get(id);
+    if (!entry) return fail(c.json({ error: 'fichier introuvable', code: 'unknown' }, 404));
+    if (opener && !opener.configured) return fail(c.json({ error: opener.unavailable }, 503));
+    const resolved = resolveRunOutput(entry.meta, n, registryActionOf(viewOf(c), entry.meta));
+    if (resolved.ok) return { ok: true, file: resolved.file, entry, n: Number(n) };
+    switch (resolved.reason) {
+      case 'outside':
+      case 'extension':
+        return fail(c.json({ error: 'accès au fichier refusé', reason: resolved.reason }, 403));
+      case 'action-absente':
+        return fail(c.json({ error: 'action introuvable au registre', code: 'action-absente' }, 404));
+      case 'unknown':
+        return fail(c.json({ error: 'fichier introuvable', code: 'unknown' }, 404));
+      default:
+        // `absent` et `not-file` : même réponse, le client n'a pas à distinguer.
+        return fail(c.json({ error: 'fichier introuvable', code: 'absent' }, 404));
+    }
+  };
+
+  const PREVIEW_KINDS: Readonly<Record<string, 'markdown' | 'text' | 'json'>> = { '.md': 'markdown', '.txt': 'text', '.json': 'json' };
+
+  /** Aperçu texte d'un `.md`, `.txt` ou `.json` : 1 Mo au plus, UTF-8 strict, BOM retiré, jamais interprété. */
+  app.get('/api/runs/:id/outputs/:n/preview', (c) => {
+    const resolved = resolveOutput(c);
+    if (!resolved.ok) return resolved.response;
+    const kind = PREVIEW_KINDS[path.extname(resolved.file).toLowerCase()];
+    if (kind === undefined) return c.json({ error: 'aperçu indisponible pour ce type de fichier', code: 'no-preview' }, 415);
+    const io = options.previewIo ?? realPreviewIo;
+    const tooLarge = (size: number) => c.json({ error: 'fichier trop volumineux pour l’aperçu', code: 'too-large', size, max: MAX_PREVIEW_BYTES }, 413);
+    let size: number;
+    let bytes: Buffer | null = null;
+    try {
+      size = io.size(resolved.file);
+      if (size <= MAX_PREVIEW_BYTES) bytes = io.read(resolved.file, MAX_PREVIEW_BYTES + 1);
+    } catch {
+      return c.json({ error: 'fichier introuvable', code: 'absent' }, 404);
+    }
+    if (bytes === null) return tooLarge(size);
+    // Un fichier qui grossit entre `stat` et la lecture dépasse le plafond d'un octet au moins.
+    if (bytes.length > MAX_PREVIEW_BYTES) return tooLarge(Math.max(size, bytes.length));
+    let content: string;
+    try {
+      content = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      return c.json({ error: 'fichier non textuel', code: 'not-text' }, 415);
+    }
+    if (content.includes('\u0000')) return c.json({ error: 'fichier non textuel', code: 'not-text' }, 415);
+    // Nom : base du chemin du meta.json, contrôles et caractères de format remplacés par `?`, 200 caractères au plus.
+    const listed: unknown = resolved.entry.meta.outputs?.[resolved.n];
+    const base = path.win32.basename(typeof listed === 'string' ? listed : resolved.file).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
+    const name = [...(base === '' ? '?' : base)].slice(0, 200).join('');
+    c.header('Cache-Control', 'no-store');
+    c.header('X-Content-Type-Options', 'nosniff');
+    return c.json({ runId: resolved.entry.folder, n: resolved.n, name, kind, size, content });
+  });
+
+  /** Ouvre (ou sélectionne dans l'explorateur) un fichier produit déjà revalidé : POST sans corps, X-AgenticOS exigé par la garde. */
+  const launchOutput = (c: Context, opener: FileOpener | undefined, unavailable: string, failed: string, done: 'opened' | 'revealed') => {
+    const resolved = resolveOutput(c, { configured: opener !== undefined, unavailable });
+    if (!resolved.ok) return resolved.response;
+    try {
+      opener!(resolved.file);
+    } catch {
+      return c.json({ error: failed }, 500);
+    }
+    return c.json({ [done]: true }, 202);
+  };
+  app.post('/api/runs/:id/outputs/:n/open', (c) => launchOutput(c, options.openFile, 'ouverture indisponible sur ce serveur', 'ouverture impossible', 'opened'));
+  app.post('/api/runs/:id/outputs/:n/reveal', (c) => launchOutput(c, options.revealFile, 'affichage dans l’explorateur indisponible sur ce serveur', 'affichage impossible', 'revealed'));
 
   /**
    * Ouvrir le fichier source d'une question (#29) : POST sans corps. Le `source` du CR est une donnée non fiable ; il est
