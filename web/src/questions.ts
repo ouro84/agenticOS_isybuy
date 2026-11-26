@@ -34,7 +34,7 @@ export type QuestionsAction =
   | { type: 'comment'; id: string; text: string }
   | { type: 'state'; id: string; state: AnswerState }
   | { type: 'confirm' }
-  | { type: 'go'; index: number } | { type: 'next' } | { type: 'prev' }
+  | { type: 'go'; index: number } | { type: 'next' } | { type: 'prev' } | { type: 'recap' }
   | { type: 'acceptAll' }
   | { type: 'note'; text: string };
 
@@ -154,7 +154,10 @@ export function reduce(state: QuestionsState, action: QuestionsAction): Question
       const marked = withEntry(state, action.id, (entry) => ({ ...entry, state: action.state, touched: true }));
       return action.state === 'answered' ? marked : advance(marked);
     }
-    case 'confirm': {
+    // Entrée, « Suivante », « Récapitulatif » et → : passer à la suivante valide la recommandation cochée d'une question non
+    // touchée (ce que l'écran montre est ce qui part). Revenir (`prev`), sauter (`go`) ou ouvrir le récap (`recap`) ne valident rien.
+    case 'confirm':
+    case 'next': {
       const id = state.order[state.current];
       if (id === undefined) return { ...state, recap: true };
       const entry = state.entries[id];
@@ -168,8 +171,8 @@ export function reduce(state: QuestionsState, action: QuestionsAction): Question
     case 'go':
       if (!Number.isInteger(action.index) || action.index < 0 || action.index >= state.order.length) return state;
       return { ...state, current: action.index, recap: false };
-    case 'next':
-      return advance(state);
+    case 'recap':
+      return { ...state, recap: true };
     case 'prev':
       if (state.recap) return { ...state, recap: false };
       return { ...state, current: Math.max(0, state.current - 1) };

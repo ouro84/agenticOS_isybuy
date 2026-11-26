@@ -316,7 +316,7 @@ Le panneau pose une question à la fois :
 
 - une barre de progression en haut, une pastille par question, puis « Récap » ;
 - chaque question affiche son thème, ses options, la recommandation de l'agent (« Pourquoi cette recommandation »), ce qui lui manque s'il le dit (« Ce qui manque à l'agent »), un champ « Autre réponse » et un « Commentaire pour l'agent » ;
-- au clavier : `1` à `9` choisit une option, `Entrée` valide et passe à la suivante, les flèches naviguent d'une question à l'autre ;
+- au clavier : `1` à `9` choisit une option, `Entrée` valide et passe à la suivante, les flèches naviguent d'une question à l'autre. Passer à la suivante (`Entrée`, `→`, bouton « Suivante » ou « Récapitulatif ») valide la recommandation présélectionnée d'une question que je n'ai pas touchée ; revenir en arrière, cliquer une pastille ou « Récap » ne valide rien, et « Plus tard » laisse la question ouverte exprès ;
 - « Tout accepter » retient la recommandation de l'agent pour toutes les questions qui en ont une ;
 - le récapitulatif liste chaque réponse avec sa note et montre l'aperçu de la consigne qui partira. Un clic sur une ligne rouvre la question.
 
