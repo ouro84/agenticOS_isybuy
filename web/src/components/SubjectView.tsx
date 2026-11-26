@@ -12,6 +12,7 @@ import { Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
+import { SubjectDocuments } from './SubjectDocuments.tsx';
 import { Icon, NextPrimary, useActsShared } from './StepActions.tsx';
 import type { ActsShared } from './StepActions.tsx';
 import { RunLine, StatePlate, StepGlyph, SubjectTimeline, tabIdOf } from './SubjectTimeline.tsx';
@@ -27,14 +28,17 @@ const ExtMark = () => (
   </>
 );
 
-/** Liens du sujet en plaques : Notion, clés Jira (la première est la principale), documents. */
+/** Liens du sujet en plaques : Notion, clés Jira (la première est la principale). Les `documents` de `sujet.yaml` vont au panneau Documents (D115). */
 function Chips({ data }: { data: SubjectDetail }) {
   const { subject } = data;
+  const bare = !subject.notion && subject.jira.length === 0;
+  // Sans Notion ni Jira, mais avec des documents : le panneau Documents les montre, le bandeau n'a rien à dire.
+  if (bare && subject.documents.length > 0) return null;
   return (
     <ul className="subj-chips" aria-label="Liens du sujet">
       {subject.notion ? (
         <li>
-          <a className="subj-chiplink" href={subject.notion} target="_blank" rel="noopener noreferrer">
+          <a className="btn btn--sm subj-chiplink" href={subject.notion} target="_blank" rel="noopener noreferrer">
             <DocIcon />
             Notion <small>page du sujet</small>
             <ExtMark />
@@ -53,26 +57,17 @@ function Chips({ data }: { data: SubjectDetail }) {
         return (
           <li key={key}>
             {href ? (
-              <a className="subj-chiplink" href={href} target="_blank" rel="noopener noreferrer">
+              <a className="btn btn--sm subj-chiplink" href={href} target="_blank" rel="noopener noreferrer">
                 {inner}
                 <ExtMark />
               </a>
             ) : (
-              <span className="subj-chiplink">{inner}</span>
+              <span className="subj-chiplink subj-chiplink--static">{inner}</span>
             )}
           </li>
         );
       })}
-      {subject.documents.map((doc) => (
-        <li key={doc.url}>
-          <a className="subj-chiplink" href={doc.url} target="_blank" rel="noopener noreferrer">
-            <DocIcon />
-            {doc.title ?? doc.url}
-            <ExtMark />
-          </a>
-        </li>
-      ))}
-      {!subject.notion && subject.jira.length === 0 && subject.documents.length === 0 ? <li className="subj-local">sujet local, sans lien</li> : null}
+      {bare ? <li className="subj-local">sujet local, sans lien</li> : null}
     </ul>
   );
 }
@@ -336,6 +331,9 @@ function Body({ data, reload }: { data: SubjectDetail; reload: () => void }) {
         <OffRoute runs={offRoute} />
         {withRuns === 0 && offRoute.length === 0 ? <p className="state">Aucun run rattaché pour l’instant.</p> : null}
       </Panel>
+
+      {/* Un serveur plus ancien que le front (entre le build et son redémarrage) n'envoie pas `documents` : pas de panneau. */}
+      {data.documents ? <SubjectDocuments data={data} documents={data.documents} /> : null}
     </>
   );
 }

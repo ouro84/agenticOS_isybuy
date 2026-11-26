@@ -21,7 +21,7 @@ import { RunIndex } from './index.ts';
 import { launchByCli } from './launcher.ts';
 import { LoginProbe } from './login.ts';
 import type { Launcher } from './launcher.ts';
-import { openWithDefaultApp } from './open.ts';
+import { openWithDefaultApp, revealInExplorer } from './open.ts';
 import type { FileOpener } from './open.ts';
 import { MarksStore } from './marks.ts';
 import { defaultPersonaFile, LivePersona, personaProbe } from './persona.ts';
@@ -68,6 +68,8 @@ export interface ServeOptions {
   launch?: Launcher;
   /** Ouvreur du fichier source d'une question ; `openWithDefaultApp` (Open-File.ps1) par défaut, simulé dans les tests. */
   openFile?: FileOpener;
+  /** Afficheur du fichier produit dans l'explorateur ; `revealInExplorer` (Show-InExplorer.ps1) par défaut, simulé dans les tests. */
+  revealFile?: FileOpener;
   /** Horloge du hub (tests : FakeClock pour le balayage de 5 s). */
   clock?: HubClock;
   /**
@@ -200,7 +202,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     // Sujets (ADR-0029) : dossier relu à chaque requête (AGENTICOS_SUBJECTS_DIR ou `subjectsDir`), lecture seule.
     subjects: subjectIndex, todo, gate, jiraBrowseUrl: config.values.jiraBrowseUrl, distDir, getPort: () => actualPort, events: () => hub,
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
-    registryFile, launch: launcher, openFile: options.openFile ?? openWithDefaultApp, persona, schedule,
+    registryFile, launch: launcher, openFile: options.openFile ?? openWithDefaultApp, revealFile: options.revealFile ?? revealInExplorer, persona, schedule,
     config: { healthErrors: () => configHealthErrors(config) },
     ...(login && { login }),
     // Branchée seulement si le registre courant déclare l'action : sans elle, « sonde jamais passée » serait un faux problème.

@@ -2,7 +2,7 @@
 // Les sujet.yaml s'écrivent en texte dans un dossier temporaire ; actions chargées d'un manifeste, parcours en mémoire.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -11,11 +11,13 @@ import type { Journey } from '../src/registry/schema.ts';
 import { createApp } from '../src/server/app.ts';
 import type { IndexReader } from '../src/server/app.ts';
 import { cliArgs } from '../src/server/launcher.ts';
+import type { OpenFs } from '../src/server/open.ts';
 import type { LaunchRequest } from '../src/server/launcher.ts';
 import { MarksStore } from '../src/server/marks.ts';
 import { SearchIndex } from '../src/server/search.ts';
 import { attachmentOf, SubjectIndex } from '../src/server/subjects.ts';
 import type { SubjectSnapshot } from '../src/server/subjects.ts';
+import { currentStepOf } from '../src/subjects/resume.ts';
 import { listSubjects, subjectsSignature } from '../src/subjects/store.ts';
 
 let root: string;
@@ -59,7 +61,7 @@ const fakeIndex = (): IndexReader => ({
   list: () => runs, get: (id: string) => runs.find((run) => run.folder === id), report: () => null, errors: () => [], epoch: 1, startedAt: 0,
 } as unknown as IndexReader);
 
-function makeApp(options: { subjects?: SubjectIndex | null; jiraBrowseUrl?: string | null } = {}) {
+function makeApp(options: { subjects?: SubjectIndex | null; jiraBrowseUrl?: string | null; documentsFs?: OpenFs } = {}) {
   const index = fakeIndex();
   const marks = new MarksStore({ index: { ...index, setMarks: () => {} } as never });
   const journeys: Journey[] = [{
@@ -83,6 +85,7 @@ function makeApp(options: { subjects?: SubjectIndex | null; jiraBrowseUrl?: stri
     registryFile, launch: async (request) => { calls.push(request); return { ok: true, id: 'run-lance' }; },
     ...(options.subjects === null ? {} : { subjects: options.subjects ?? new SubjectIndex({ dir: subjectsDir }) }),
     ...(options.jiraBrowseUrl !== undefined && { jiraBrowseUrl: options.jiraBrowseUrl }),
+    ...(options.documentsFs && { documentsFs: options.documentsFs }),
   });
 }
 
@@ -102,7 +105,7 @@ before(() => {
   registryFile = path.join(root, 'actions.yaml');
   writeFileSync(registryFile, [
     'actions:',
-    '  - { id: spec, label: Rédiger une spec, runner: claude, prompt: "{{besoin}}", params: [{ name: besoin, required: false }] }',
+    '  - { id: spec, label: Rédiger une spec, runner: claude, prompt: "{{besoin}}", params: [{ name: besoin, required: false }], outputs: ["docs/*.md"] }',
     '  - { id: nuage, label: Routine cloud, runner: cloud-trigger, trigger_id: trig_test }',
   ].join('\n'), 'utf8');
   registry = loadRegistry(registryFile);
@@ -498,5 +501,165 @@ describe('frise et marques (#39, ADR-0032)', () => {
     assert.equal(marked.state, 'fait');
     assert.equal(marked.ruling.kind, 'marque');
     rmSync(marksFile('facturation'));
+  });
+});
+
+describe('documents, étape courante et « à reprendre » (#40, ADR-0033)', () => {
+  const docFile = (name: string, content = 'x') => {
+    mkdirSync(path.join(root, 'docs'), { recursive: true });
+    const target = path.join(root, 'docs', name);
+    writeFileSync(target, content);
+    return target;
+  };
+  const stepsOf = (json: any) => Object.fromEntries(json.timeline.steps.map((step: { id: string }) => [step.id, step]));
+  const question = { n: 1, id: 'q1', text: 'Question ?', type: 'unique', options: [{ id: 'A', label: 'A' }, { id: 'B', label: 'B' }], recommended: ['A'], reason: null, missingSource: null, source: null, theme: null, ref: null, blocking: true, origin: 'block', issue: null };
+
+  it('le détail rend documents : groupe de l’étape, nom, dossier relatif, accès ; aucun chemin absolu', async () => {
+    const note = docFile('note.md');
+    runs = [fakeRun('run-doc', 'spec', {}, { subjectId: 'facturation', outputs: [note] })];
+    const { status, json } = await getJson(makeApp(), '/api/subjects/facturation');
+    assert.equal(status, 200);
+    const documents = json.documents;
+    assert.equal(documents.total, 1);
+    assert.equal(documents.runsTotal, 1);
+    assert.equal(documents.partial, false);
+    assert.deepEqual(documents.undeclared, []);
+    assert.equal(documents.groups.length, 1);
+    assert.equal(documents.groups[0].key, 'etape:spec');
+    const [doc] = documents.groups[0].documents;
+    assert.equal(doc.name, 'note.md');
+    assert.equal(doc.folder, 'docs');
+    assert.equal(doc.id, 'run:run-doc:0');
+    assert.deepEqual(doc.access, { preview: true, open: true, reveal: true, reason: null });
+    assert.ok(!JSON.stringify(json).includes(root), 'aucun chemin absolu');
+  });
+
+  it('un .html produit par un run reste visible et révélable, mais ni ouvrable ni en aperçu, sans raison de refus (ressource distante possible)', async () => {
+    const page = docFile('rapport.html', '<img src="https://exemple.test/x.png">');
+    const upper = docFile('RAPPORT2.HTML', '<p>x</p>');
+    const doc = docFile('rapport.docx', 'x');
+    runs = [fakeRun('run-doc', 'spec', {}, { subjectId: 'facturation', outputs: [page, upper, doc] })];
+    const { json } = await getJson(makeApp(), '/api/subjects/facturation');
+    const byName = Object.fromEntries(json.documents.groups[0].documents.map((entry: any) => [entry.name, entry.access]));
+    assert.deepEqual(byName['rapport.html'], { preview: false, open: false, reveal: true, reason: null });
+    assert.deepEqual(byName['RAPPORT2.HTML'], { preview: false, open: false, reveal: true, reason: null });
+    assert.deepEqual(byName['rapport.docx'], { preview: false, open: true, reveal: true, reason: null });
+  });
+
+  it('realpath du cwd : un seul appel par cwd distinct et par requête, pas un par fichier ni un second pour le dossier', async () => {
+    const files = [docFile('c1.md'), docFile('c2.md'), docFile('c3.md')];
+    runs = [
+      fakeRun('run-doc-a', 'spec', {}, { subjectId: 'facturation', outputs: [files[0], files[1]] }),
+      fakeRun('run-doc-b', 'spec', {}, { subjectId: 'facturation', outputs: [files[2]], createdAt: '2026-11-24T09:00:00.000Z' }),
+    ];
+    const cwd = registry.actions.find((candidate) => candidate.id === 'spec')!.cwd as string;
+    const seen: string[] = [];
+    const documentsFs = { realpath: (target: string) => { seen.push(target); return realpathSync(target); }, isFile: (target: string) => statSync(target).isFile() };
+    const { json } = await getJson(makeApp({ documentsFs }), '/api/subjects/facturation');
+    assert.equal(json.documents.total, 3);
+    assert.ok(json.documents.groups[0].documents.every((entry: any) => entry.access.open && entry.folder === 'docs'));
+    assert.equal(seen.filter((target) => target === cwd).length, 1, `realpath du cwd : ${seen.length} appels au total`);
+    assert.equal(seen.length, 1 + files.length);
+  });
+
+  it('fichier hors du cwd du registre ou supprimé : la ligne reste, grisée, avec sa raison', async () => {
+    const gone = docFile('disparu.md');
+    rmSync(gone);
+    runs = [fakeRun('run-doc', 'spec', {}, { subjectId: 'facturation', outputs: [gone, path.join(tmpdir(), 'hors-registre.md')] })];
+    const { status, json } = await getJson(makeApp(), '/api/subjects/facturation');
+    assert.equal(status, 200);
+    const reasons = Object.fromEntries(json.documents.groups[0].documents.map((doc: any) => [doc.name, doc.access.reason]));
+    assert.deepEqual(reasons, { 'disparu.md': 'absent', 'hors-registre.md': 'outside' });
+    assert.ok(json.documents.groups[0].documents.every((doc: any) => !doc.access.open && !doc.access.reveal && !doc.access.preview));
+  });
+
+  it('liens de sujet.yaml en tête de groups ; sujet sans run : documents vides', async () => {
+    writeSubject('avec-liens', subjectYaml('Avec liens', ['documents:', '  - titre: Cahier des charges', '    url: https://example.test/cahier']));
+    runs = [];
+    const { json } = await getJson(makeApp(), '/api/subjects/avec-liens');
+    assert.equal(json.documents.groups[0].kind, 'liens');
+    assert.equal(json.documents.groups[0].documents[0].name, 'Cahier des charges');
+    assert.equal(json.documents.total, 1);
+    assert.equal(json.documents.runsTotal, 0);
+    rmSync(path.join(subjectsDir, 'avec-liens'), { recursive: true });
+    const bare = (await getJson(makeApp(), '/api/subjects/autre')).json.documents;
+    assert.deepEqual([bare.groups, bare.total, bare.runsTotal, bare.partial, bare.truncated, bare.undeclared, bare.warnings], [[], 0, 0, false, false, [], []]);
+  });
+
+  it('parcours inconnu : 200, tout est « hors parcours »', async () => {
+    writeSubject('sans-parcours-3', ['titre: Orphelin', 'parcours: inexistant', 'statut: actif']);
+    const note = docFile('orphelin.md');
+    runs = [fakeRun('run-doc', 'spec', {}, { subjectId: 'sans-parcours-3', outputs: [note] })];
+    const { status, json } = await getJson(makeApp(), '/api/subjects/sans-parcours-3');
+    assert.equal(status, 200);
+    assert.deepEqual(json.documents.groups.map((group: any) => group.kind), ['hors-parcours']);
+    assert.deepEqual(json.documents.undeclared, []);
+    rmSync(path.join(subjectsDir, 'sans-parcours-3'), { recursive: true });
+  });
+
+  it('plus de 50 entrées de meta.outputs : seules les 50 premières sont prises, sans erreur', async () => {
+    const many = Array.from({ length: 60 }, (_, i) => docFile(`m${i}.md`));
+    runs = [fakeRun('run-doc', 'spec', {}, { subjectId: 'facturation', outputs: many })];
+    const { status, json } = await getJson(makeApp(), '/api/subjects/facturation');
+    assert.equal(status, 200);
+    assert.equal(json.documents.total, 50);
+    assert.deepEqual(json.documents.warnings, []);
+  });
+
+  it('un run dont la lecture de meta.outputs lève ne fait jamais échouer la route : 200, les autres documents restent', async () => {
+    const fine = docFile('sain.md');
+    const hostile = fakeRun('run-hostile', 'spec', {}, { subjectId: 'facturation', outputs: [fine] });
+    const refuse = (): never => { throw new Error('lecture impossible'); };
+    (hostile.meta as Record<string, unknown>).outputs = new Proxy([fine], { get: (target, key, receiver) => (typeof key === 'string' && /^\d+$/.test(key) ? refuse() : Reflect.get(target, key, receiver)) });
+    runs = [fakeRun('run-sain', 'spec', {}, { subjectId: 'facturation', outputs: [fine], createdAt: '2026-11-24T09:00:00.000Z' }), hostile];
+    const { status, json } = await getJson(makeApp(), '/api/subjects/facturation');
+    assert.equal(status, 200);
+    assert.equal(json.documents.total, 1);
+    assert.equal(json.documents.groups[0].documents[0].head.runId, 'run-sain');
+  });
+
+  it('la liste rend currentStep (même calcul que la page) et toResume par item', async () => {
+    runs = [];
+    const app = makeApp();
+    const list = (await getJson(app, '/api/subjects')).json;
+    for (const id of ['facturation', 'autre', 'ancien']) {
+      const item = list.items.find((entry: { id: string }) => entry.id === id);
+      const detail = (await getJson(app, `/api/subjects/${id}`)).json;
+      assert.deepEqual(item.currentStep, currentStepOf(detail.timeline), id);
+      assert.deepEqual(item.toResume, [], id);
+    }
+    const facturation = list.items.find((entry: { id: string }) => entry.id === 'facturation');
+    assert.equal(typeof facturation.currentStep.stepId, 'string', 'sujet sans run : l’entrée du parcours');
+  });
+
+  it('toResume : échec sans rejeu, et questions ouvertes, avec étape et libellés du registre', async () => {
+    runs = [
+      fakeRun('r-echec', 'spec', {}, { subjectId: 'facturation', status: 'ECHEC', createdAt: '2026-11-24T10:00:00.000Z' }),
+      fakeRun('r-quest', 'spec', {}, { subjectId: 'autre', status: 'A_REPONDRE', questions: [question], createdAt: '2026-11-24T11:00:00.000Z' }),
+    ];
+    const list = (await getJson(makeApp(), '/api/subjects')).json;
+    const by = (id: string) => list.items.find((item: { id: string }) => item.id === id);
+    assert.deepEqual(by('facturation').toResume, [{
+      reason: 'echec', runId: 'r-echec', stepId: 'spec', stepLabel: 'Spécification', actionLabel: 'Rédiger une spec', status: 'ECHEC', count: 1,
+    }]);
+    assert.deepEqual(by('autre').toResume, [{
+      reason: 'questions', runId: 'r-quest', stepId: 'spec', stepLabel: 'Spécification', actionLabel: 'Rédiger une spec', status: 'A_REPONDRE', count: 1,
+    }]);
+    assert.deepEqual(by('ancien').toResume, []);
+    assert.equal(stepsOf((await getJson(makeApp(), '/api/subjects/facturation')).json).spec.state, 'a-reprendre');
+  });
+
+  it('sujet clos : toResume vide même avec un échec ; parcours inconnu : currentStep null, toResume sans étape', async () => {
+    writeSubject('sans-parcours-4', ['titre: Orphelin', 'parcours: inexistant', 'statut: actif']);
+    runs = [
+      fakeRun('r-clos', 'spec', {}, { subjectId: 'ancien', status: 'ECHEC' }),
+      fakeRun('r-orph', 'spec', {}, { subjectId: 'sans-parcours-4', status: 'ECHEC' }),
+    ];
+    const list = (await getJson(makeApp(), '/api/subjects')).json;
+    const by = (id: string) => list.items.find((item: { id: string }) => item.id === id);
+    assert.deepEqual(by('ancien').toResume, []);
+    assert.equal(by('sans-parcours-4').currentStep, null);
+    assert.deepEqual(by('sans-parcours-4').toResume.map((item: any) => [item.reason, item.stepId, item.stepLabel, item.actionLabel]), [['echec', null, null, 'Rédiger une spec']]);
+    rmSync(path.join(subjectsDir, 'sans-parcours-4'), { recursive: true });
   });
 });

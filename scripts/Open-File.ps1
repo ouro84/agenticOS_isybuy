@@ -32,7 +32,7 @@ if ($path.IndexOf(':', 2) -ne -1) {
     [Console]::Error.WriteLine('chemin refuse : flux de donnees alterne')
     exit 2
 }
-if ($path -notmatch '(?i)\.(md|txt|json|yaml|yml|csv|html|pdf)\z') {
+if ($path -notmatch '(?i)\.(md|txt|json|yaml|yml|csv|html|pdf|docx|xlsx|pptx|png|jpg|jpeg)\z') {
     [Console]::Error.WriteLine('extension refusee')
     exit 2
 }

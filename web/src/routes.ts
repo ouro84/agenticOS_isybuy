@@ -53,7 +53,8 @@ export const runPath = (id: string): string => `/runs/${encodeURIComponent(id)}`
 export const actionsPath = (): string => ACTIONS_PATH;
 export const actionPath = (id: string): string => `${ACTIONS_PATH}/${encodeURIComponent(id)}`;
 
-export const subjectsPath = (): string => SUBJECTS_PATH;
+/** `/sujets`, avec la query string des filtres de la liste (`?statut=…`, voir `subjectFilters.ts`) quand on en passe une. */
+export const subjectsPath = (search = ''): string => `${SUBJECTS_PATH}${search}`;
 export const subjectPath = (id: string): string => `${SUBJECTS_PATH}/${encodeURIComponent(id)}`;
 
 const NAV_EVENT = 'agenticos:navigate';
