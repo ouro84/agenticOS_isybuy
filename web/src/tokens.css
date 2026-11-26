@@ -24,6 +24,10 @@
 }
 
 :root {
+  /* Hauteur de la guirlande de Noël pendue sous la barre haute : 0px hors saison, posée par `izy/Garland.tsx` en saison
+     (#82). Les éléments collants sous la barre l'ajoutent à leur décalage. */
+  --garland-h: 0px;
+
   /* ---------- Neutres ---------- */
   --color-bg: light-dark(oklch(95.2% 0.013 250), oklch(16.5% 0.03 268));
   /* Lueur sarcelle à 9 % en haut de page (fond de `body`, fixe) */

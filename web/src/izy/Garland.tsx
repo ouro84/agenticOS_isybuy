@@ -3,7 +3,8 @@
 // Placement (season.css) : pendue 14 px sous le filet bas de la barre, `z-index: -1` dans le contexte d'empilement
 // de `.topbar`, donc sous ses boutons et leurs anneaux de focus.
 
-import { useId } from 'react';
+import { useEffect, useId } from 'react';
+import { GARLAND_VAR, garlandVarValue } from './garlandVar.ts';
 import { useSeason } from './useSeason.ts';
 import './season.css';
 
@@ -17,6 +18,15 @@ const BULBS = ['ok', 'accent', 'partiel', 'en-cours', 'a-valider'] as const;
 export function SeasonGarland() {
   const { active } = useSeason();
   const patternId = `garland-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  // Publie la hauteur sur la racine tant que la guirlande est rendue (`--garland-h`, 0px par défaut dans tokens.css).
+  useEffect(() => {
+    if (!active) return;
+    const root = document.documentElement;
+    root.style.setProperty(GARLAND_VAR, garlandVarValue(HEIGHT));
+    return () => {
+      root.style.removeProperty(GARLAND_VAR);
+    };
+  }, [active]);
   if (!active) return null;
 
   return (
