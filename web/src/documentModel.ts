@@ -1,6 +1,6 @@
 // Modèle d'affichage du panneau Documents et de l'aperçu (ADR-0033, D113, D116) : ordre des groupes, phrases, libellés de
 // refus, réindentation d'un JSON. Pur : le serveur calcule la liste, le web ne fait que la mettre en phrase.
-import type { DocumentAccess, DocumentGroup, DocumentRefusal, RunDocument, SubjectDocuments } from './api.ts';
+import type { DocumentAccess, DocumentGroup, DocumentRefusal, OutputState, RunDocument, SubjectDocuments } from './api.ts';
 
 /** D113 : étapes dans l'ordre de la frise, « Hors parcours », puis les liens de `sujet.yaml` en fin de panneau. Le serveur garde `liens` en tête. */
 export function orderGroupsForDisplay(groups: readonly DocumentGroup[]): DocumentGroup[] {
@@ -175,3 +175,61 @@ export function formatJsonPreview(text: string): string {
   }
   return out.join('');
 }
+
+// ---------- Ligne de fichier produit, partagée par la page d'un run et le panneau d'un sujet (#98, D164 à D166) ----------
+
+const PREVIEW_EXTENSIONS: ReadonlySet<string> = new Set(['.md', '.txt', '.json']);
+
+/**
+ * Accès d'un fichier produit d'un run, déduit de l'état revalidé par le serveur (`outputs[].state`, aucun chemin).
+ * `ok` : aperçu pour `.md .txt .json`, ouverture sauf `.html` (décision de sécurité, D166), explorateur toujours.
+ * Tout autre état : rien n'est permis et `reason` reprend l'état.
+ */
+export function accessOfState(state: OutputState, extension: string): DocumentAccess {
+  if (state !== 'ok') return { preview: false, open: false, reveal: false, reason: state };
+  const ext = extension.toLowerCase();
+  return { preview: PREVIEW_EXTENSIONS.has(ext), open: ext !== '.html', reveal: true, reason: null };
+}
+
+/** Motifs pour lesquels le fichier n'existe plus ou n'est plus retrouvable : nom barré. */
+export const isMissingReason = (reason: DocumentRefusal | null): boolean => reason === 'unknown' || reason === 'action-absente' || reason === 'absent' || reason === 'not-file';
+
+/** Mention d'un fichier `.html` disponible, qui n'a pas de bouton Ouvrir (D166). */
+export const HTML_NO_OPEN_NOTE = 'pas d’ouverture depuis iZy OS';
+
+const KINDS: Record<string, string> = {
+  '.md': 'Markdown',
+  '.txt': 'Texte',
+  '.json': 'JSON',
+  '.yaml': 'YAML',
+  '.yml': 'YAML',
+  '.csv': 'CSV',
+  '.pdf': 'PDF',
+  '.png': 'Image PNG',
+  '.jpg': 'Image JPEG',
+  '.jpeg': 'Image JPEG',
+  '.html': 'Page HTML',
+  '.docx': 'Document Word',
+  '.xlsx': 'Classeur Excel',
+  '.pptx': 'Présentation PowerPoint',
+  '.log': 'Journal',
+  '.svg': 'Image SVG',
+};
+
+/** Type d'un fichier en mots, pour la sous-ligne (« Markdown », « Classeur Excel »). */
+export function fileKindText(extension: string): string {
+  const ext = extension.toLowerCase();
+  return KINDS[ext] ?? (ext === '' ? 'Fichier' : `Fichier ${ext}`);
+}
+
+const EXPLANATIONS: Record<DocumentRefusal, string> = {
+  unknown: 'Ce fichier n’est plus retrouvé dans ce run : iZy OS ne peut ni l’ouvrir ni le montrer dans l’explorateur.',
+  'action-absente': 'L’action de ce run n’est plus au registre : iZy OS ne peut plus situer ses dossiers, donc ni ouvrir ni montrer le fichier.',
+  absent: 'Le fichier n’est plus là où le run l’a écrit : il a été déplacé ou supprimé depuis.',
+  'not-file': 'Ce n’est pas un fichier : iZy OS ne l’ouvre pas.',
+  outside: 'Le run l’a écrit hors des dossiers que l’action déclare : iZy OS ne l’ouvre pas et ne le montre pas dans l’explorateur.',
+  extension: 'iZy OS n’ouvre pas ce type de fichier (liste blanche d’ouverture).',
+};
+
+/** Phrase sous une ligne non disponible : ce qui s'est passé, sans chemin. */
+export const refusalExplanation = (reason: DocumentRefusal): string => EXPLANATIONS[reason];

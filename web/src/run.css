@@ -954,24 +954,6 @@
 
 /* ---------- Fichiers, transcript ---------- */
 
-.run-files__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.run-files__list > li + li {
-  border-top: var(--border-width) solid var(--color-border);
-}
-.run-files__link {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) 0;
-  color: var(--color-accent-strong);
-  font-weight: var(--weight-bold);
-  overflow-wrap: anywhere;
-  text-underline-offset: 0.2em;
-}
 /* Journal purgé par la rétention (ADR-0028) : une ligne d'information, pas une erreur. */
 .run-transcript__purged {
   margin: 0;

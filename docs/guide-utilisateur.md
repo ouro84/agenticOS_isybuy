@@ -148,7 +148,7 @@ Dans la colonne de droite : la **Fiche** (action, fournisseur, runner, paramètr
 
 **Terminé.** En haut, le bandeau « Run terminé » (« Run arrêté » pour un ARRETE) : iZy dans l'état du statut, le tampon du statut, posé une fois, le libellé du run, une réplique d'iZy, la cause quand elle apporte quelque chose, et, pour une relance, « Rejoue un run PANNE de 11:05 → OK à 11:09 ». Dessous, quatre cartes de bilan : verdict de l'agent, durée, coût (avec le modèle), permissions refusées (éteinte quand il n'y en a aucune).
 
-Puis le **Compte rendu** (le CR, voir « Relire un compte rendu »), avec ses métadonnées repliées et les boutons « Rejouer », « Continuer » et « Autoriser et continuer ». Un bouton indisponible garde sa place et dit pourquoi. Viennent ensuite les propositions (s'il y en a), l'Enregistreur du run (s'il a un transcript), les fichiers produits, les suites et relances, et le transcript brut (replié). La Fiche reste à droite. Un run fini est marqué lu après 1,5 seconde d'affichage ; « Marquer non lu » le remet dans « À relire ».
+Puis le **Compte rendu** (le CR, voir « Relire un compte rendu »), avec ses métadonnées repliées et les boutons « Rejouer », « Continuer » et « Autoriser et continuer ». Un bouton indisponible garde sa place et dit pourquoi. Viennent ensuite les propositions (s'il y en a), l'Enregistreur du run (s'il a un transcript), les fichiers produits (voir « Les fichiers produits d'un run »), les suites et relances, et le transcript brut (replié). La Fiche reste à droite. Un run fini est marqué lu après 1,5 seconde d'affichage ; « Marquer non lu » le remet dans « À relire ».
 
 ### Actions (`/actions`)
 
@@ -545,11 +545,13 @@ Un même fichier écrit par plusieurs runs ne prend qu'une ligne, celle de la de
 Chaque ligne a deux gestes :
 
 - **Le nom.** Pour un `.md`, `.txt` ou `.json`, il ouvre l'[aperçu](#laperçu-dun-fichier) dans iZy OS. Pour les autres types, il ouvre le fichier dans l'application Windows par défaut.
-- **Deux pictogrammes à droite**, chacun avec une infobulle et son nom complet : « Ouvrir dans l'application » (le fichier s'ouvre avec son application) et « Afficher dans l'explorateur » (l'explorateur s'ouvre à son dossier, le fichier sélectionné). Sur tactile, ils font 44 px. Un fichier `.html` produit par un agent ne s'ouvre pas depuis iZy OS (il pourrait charger une ressource distante) : le premier pictogramme est grisé avec sa raison, et « Afficher dans l'explorateur » permet de l'ouvrir toi-même par un double-clic.
+- **Deux pictogrammes à droite**, chacun avec une infobulle et son nom complet : « Ouvrir dans l'application » (le fichier s'ouvre avec son application) et « Afficher dans l'explorateur » (l'explorateur s'ouvre à son dossier, le fichier sélectionné). Sur tactile, ils font 44 px. Un fichier `.html` produit par un agent ne s'ouvre pas depuis iZy OS (il pourrait charger une ressource distante) : il n'a pas de bouton « Ouvrir », son nom n'est pas cliquable et la sous-ligne dit « pas d'ouverture depuis iZy OS ». « Afficher dans l'explorateur » reste là : je l'ouvre moi-même par un double-clic.
+
+Sous le nom, une sous-ligne donne le type du fichier en mots (« Markdown », « Classeur Excel », « Page HTML »).
 
 Une note au-dessus du panneau confirme le geste : « Ouverture demandée : … » ou « Explorateur demandé : … ». Elle disparaît seule au bout de six secondes ; une erreur reste jusqu'au geste suivant. Rien ne limite les gestes : un clic répété ouvre plusieurs fenêtres.
 
-Quand un fichier ne peut plus s'ouvrir, sa ligne reste, grisée, avec la raison écrite à côté de son nom. Ses boutons sont désactivés, et la ligne le dit : « Boutons indisponibles : … Le run qui l'a écrit reste lisible. » Le lien vers le run reste actif. Les raisons :
+Quand un fichier ne peut plus s'ouvrir, sa ligne reste, grisée, avec la raison courte écrite à côté du nom et une phrase qui explique ce qui s'est passé. Ses boutons sont retirés : il n'y a rien à tenter. Le lien vers le run reste actif. Les raisons :
 
 - « absent du disque » : le fichier a été supprimé ou déplacé ; son nom est barré ;
 - « fichier non retrouvé dans ce run » : le run ne le référence plus ; nom barré ;
@@ -558,7 +560,7 @@ Quand un fichier ne peut plus s'ouvrir, sa ligne reste, grisée, avec la raison 
 - « hors des dossiers de l'action » : le dossier de l'action a changé depuis le run, ou le fichier est un lien qui sort de ce dossier ;
 - « type de fichier non pris en charge » : l'extension n'est pas dans la liste ci-dessous.
 
-Les types qui s'ouvrent : `.md`, `.txt`, `.json`, `.yaml`, `.yml`, `.csv`, `.html`, `.pdf`, `.docx`, `.xlsx`, `.pptx`, `.png`, `.jpg`, `.jpeg`. Les formats à macros (`.docm`, `.xlsm`, `.pptm`), `.svg`, `.htm`, `.hta`, `.lnk`, `.url`, les scripts et les exécutables restent refusés : leur ligne reste visible, grisée.
+Les types qui s'ouvrent : `.md`, `.txt`, `.json`, `.yaml`, `.yml`, `.csv`, `.html`, `.pdf`, `.docx`, `.xlsx`, `.pptx`, `.png`, `.jpg`, `.jpeg`. Les formats à macros (`.docm`, `.xlsm`, `.pptm`), `.svg`, `.log`, `.htm`, `.hta`, `.lnk`, `.url`, les scripts et les exécutables restent refusés : leur ligne reste visible, grisée.
 
 En bas du panneau, quelques lignes disent ce qui manque à la liste :
 
@@ -568,6 +570,12 @@ En bas du panneau, quelques lignes disent ce qui manque à la liste :
 - « N chemins de fichiers produits ignorés » : une entrée invalide du run (chemin relatif, trop long, avec un caractère de contrôle) est écartée. Le message ne cite aucun chemin.
 
 Le panneau ne voit que ce que le run a relevé pendant son exécution : un fichier écrit à la main hors d'un run n'y figure pas. Un fichier OneDrive « en ligne seulement » est téléchargé par l'application qui l'ouvre, et par l'aperçu. Sans fichier produit ni lien, le panneau dit : « Aucun document pour l'instant. »
+
+### Les fichiers produits d'un run
+
+Sur la page d'un run, la section **Fichiers produits** reprend les mêmes lignes et les mêmes gestes que le panneau Documents d'un sujet : le nom d'un `.md`, `.txt` ou `.json` ouvre l'aperçu, les deux pictogrammes ouvrent l'application ou l'explorateur, un `.html` n'a pas de bouton « Ouvrir ». Il n'y a pas de colonne « run du … » : je suis déjà sur ce run. Le compteur dit combien de fichiers sont indisponibles. L'état de chaque fichier est revalidé à chaque affichage de la page, contre les dossiers que l'action déclare : un fichier supprimé, hors de ces dossiers, d'un type refusé ou d'une action retirée du registre reste listé, grisé, avec son motif, sans boutons. Le lien direct vers le fichier n'existe plus dans l'interface, et aucun chemin complet ne s'affiche.
+
+Un fichier `.log` ou `.svg` écrit par un run est refusé comme les autres types hors liste : il apparaît grisé, « type de fichier non pris en charge ». Le compte rendu du run peut, lui, en contenir.
 
 ### L'aperçu d'un fichier
 

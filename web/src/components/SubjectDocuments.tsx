@@ -3,24 +3,22 @@ import { ApiError, openOutput, revealOutput } from '../api.ts';
 import type { DocumentGroup, DocumentVersion, LinkDocument, RunDocument, SubjectDetail, SubjectDocumentEntry, SubjectDocuments as SubjectDocumentsData, TimelineStep } from '../api.ts';
 import { formatDate } from '../format.ts';
 import {
-  documentKey, documentsUnit, findPreviewDocument, openBlockedText, orderGroupsForDisplay, outputErrorText, partialText, refusalText, undeclaredText, VERSIONS_WARNING, versionsText,
+  documentKey, documentsUnit, findPreviewDocument, orderGroupsForDisplay, outputErrorText, partialText, undeclaredText, VERSIONS_WARNING, versionsText,
 } from '../documentModel.ts';
 import type { PreviewRef } from '../documentModel.ts';
 import { runPath } from '../routes.ts';
 import { stateWord } from '../subjectModel.ts';
-import { ChevronRightIcon, EyeIcon, FileIcon, LinkIcon, MonitorIcon } from './DocumentIcons.tsx';
+import { ChevronRightIcon, LinkIcon } from './DocumentIcons.tsx';
 import { DocumentPreview } from './DocumentPreview.tsx';
 import type { DocumentGesture } from './DocumentPreview.tsx';
 import { Panel, Slot, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
+import { OutputRow } from './OutputRow.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { ExternalIcon, FolderIcon } from './SubjectIcons.tsx';
 import { StepGlyph } from './SubjectTimeline.tsx';
 import '../documents.css';
-
-/** Refus pour lesquels le fichier n'existe plus ou n'est plus retrouvable : ligne barrée, case en pointillés. */
-const MISSING_REASONS: ReadonlySet<string> = new Set(['unknown', 'action-absente', 'absent', 'not-file']);
 
 /**
  * Id du bouton « nom du fichier » : le focus lui revient quand l'aperçu se ferme. Tiré de la clé du fichier (nom et
@@ -87,118 +85,25 @@ interface RunRowProps {
 }
 
 /**
- * Une ligne de fichier produit. Le nom est le geste principal : aperçu pour `.md .txt .json`, application Windows sinon.
- * Deux pictogrammes à infobulle et nom accessible complet. Un fichier absent ou refusé reste visible, grisé, avec sa
- * raison écrite ; ses boutons sont `aria-disabled`, la raison liée, le lien vers le run gardé. Aucun chemin absolu.
+ * Une ligne de fichier produit du panneau : adaptateur de la ligne partagée (`OutputRow`, #98) qui ajoute ce qui est propre
+ * au sujet : pastille « run », dossier, lien vers le run de la tête et versions repliées.
  */
 function RunRow({ doc, busy, previewing, onPreview, onGesture }: RunRowProps) {
-  const uid = useId();
-  const { access } = doc;
-  const reason = access.reason;
-  const whyId = `${uid}-why`;
-  const blockedId = `${uid}-blocked`;
-  const labelId = `${uid}-label`;
-  const nameId = nameDomId(documentKey(doc));
-  const missing = reason !== null && MISSING_REASONS.has(reason);
-  const label = <span id={labelId}>{doc.name}</span>;
-  // `open` refusé sans motif de refus : ouverture désactivée pour ce format (.html) ; le reste de la ligne reste utilisable.
-  const blocked = openBlockedText(access);
-  const describedBy = (enabled: boolean): string => (enabled ? labelId : `${labelId} ${whyId}`);
-  const openDescribedBy = blocked !== null ? `${labelId} ${blockedId}` : describedBy(access.open);
   return (
-    <li
-      className="doc"
-      data-source="run"
-      data-missing={missing ? '' : undefined}
-      data-refused={reason !== null && !missing ? '' : undefined}
-      data-previewing={previewing ? '' : undefined}
-    >
-      <Slot size={32} empty={reason !== null}>
-        <FileIcon extension={doc.extension} />
-      </Slot>
-      <span className="doc__main">
-        {access.preview ? (
-          <button type="button" id={nameId} className="doc__name doc__name--btn mono" aria-haspopup="dialog" title="Aperçu dans iZy OS" onClick={() => onPreview(doc)}>
-            {label}
-            <EyeIcon />
-            <span className="visually-hidden"> : aperçu</span>
-          </button>
-        ) : access.open ? (
-          <button
-            type="button"
-            id={nameId}
-            className="doc__name doc__name--btn mono"
-            title="S’ouvre dans l’application Windows"
-            aria-busy={busy === 'open' ? 'true' : undefined}
-            onClick={() => onGesture(doc, 'open')}
-          >
-            {label}
-            <MonitorIcon />
-            <span className="visually-hidden"> : ouvrir dans l’application</span>
-          </button>
-        ) : (
-          <span className="doc__name mono">{label}</span>
-        )}
-        <span className="doc__sub">
-          <span className="doc-src" data-source="run">
-            run
-          </span>
-          {reason !== null ? (
-            <span className="doc__missing">
-              <StatusGlyph status="TIMEOUT" />
-              {refusalText(reason)}
-            </span>
-          ) : null}
-          {doc.folder !== null ? (
-            <span className="doc__path mono" title={doc.folder === '' ? 'Racine du dossier de l’action' : doc.folder}>
-              {doc.folder === '' ? '.\\' : `${doc.folder}\\`}
-            </span>
-          ) : null}
-        </span>
-      </span>
-      <RunLink version={doc.head} />
-      <span className="doc__actions">
-        <button
-          type="button"
-          className="btn btn--sm doc__act"
-          aria-label="Ouvrir dans l’application"
-          title="Ouvrir dans l’application"
-          aria-disabled={access.open ? undefined : 'true'}
-          aria-describedby={openDescribedBy}
-          aria-busy={busy === 'open' ? 'true' : undefined}
-          onClick={() => {
-            if (access.open) onGesture(doc, 'open');
-          }}
-        >
-          <MonitorIcon />
-        </button>
-        <button
-          type="button"
-          className="btn btn--sm doc__act"
-          aria-label="Afficher dans l’explorateur"
-          title="Afficher dans l’explorateur"
-          aria-disabled={access.reveal ? undefined : 'true'}
-          aria-describedby={describedBy(access.reveal)}
-          aria-busy={busy === 'reveal' ? 'true' : undefined}
-          onClick={() => {
-            if (access.reveal) onGesture(doc, 'reveal');
-          }}
-        >
-          <FolderIcon />
-        </button>
-      </span>
-      {reason !== null ? (
-        <p className="doc__why" id={whyId}>
-          Boutons indisponibles : {refusalText(reason)}. Le run qui l’a écrit reste lisible.
-        </p>
-      ) : null}
-      {blocked !== null ? (
-        <p className="doc__why" id={blockedId}>
-          {blocked}
-        </p>
-      ) : null}
-      <Versions doc={doc} />
-    </li>
+    <OutputRow
+      name={doc.name}
+      extension={doc.extension}
+      access={doc.access}
+      folder={doc.folder}
+      busy={busy}
+      previewing={previewing}
+      nameId={nameDomId(documentKey(doc))}
+      source
+      link={<RunLink version={doc.head} />}
+      extra={<Versions doc={doc} />}
+      onPreview={() => onPreview(doc)}
+      onGesture={(gesture) => onGesture(doc, gesture)}
+    />
   );
 }
 
@@ -313,7 +218,7 @@ interface Note {
 /**
  * Panneau « Documents » de la page d'un sujet (ADR-0033, D113, variante A) : un groupe par étape dans l'ordre de la
  * frise, « Hors parcours », puis les liens de `sujet.yaml` en fin de panneau. Le serveur calcule la liste ; le web la met
- * en phrases. Le nom d'un fichier texte ouvre l'aperçu latéral, les autres s'ouvrent dans l'application Windows.
+ * en phrases. Le nom d'un fichier texte ouvre l'aperçu latéral, les autres s'ouvrent dans l'application Windows (sauf `.html`, sans bouton Ouvrir). Un fichier indisponible perd ses boutons (D165).
  */
 export function SubjectDocuments({ data, documents }: { data: SubjectDetail; documents: SubjectDocumentsData }) {
   const steps = data.timeline?.steps ?? [];
