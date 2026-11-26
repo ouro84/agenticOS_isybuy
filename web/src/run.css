@@ -1195,3 +1195,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Squelette du transcript (#78) : les 40 lignes sont coupées à la hauteur de la boîte, sans barre de défilement */
+.transcript--sk {
+  overflow: hidden;
+}

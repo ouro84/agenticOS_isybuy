@@ -6,9 +6,10 @@ import type { ActionSummary, PlannedView, RunSummary, SubjectItem } from '../api
 import { activityOf, isLaunchable, lastResultOf, preflight, preflightReady } from '../actionsModel.ts';
 import type { LastResult, PreflightCheck } from '../actionsModel.ts';
 import { formatDate, formatWhen, plural, runnerLabel } from '../format.ts';
-import { useSubjects } from '../hooks.ts';
+import { useLinkState, useSubjects } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel, matchesPattern } from '../launch.ts';
 import { actionsPath, homePath, navigate, requestTitleFocus, runPath, screenTitleRef, subjectPath } from '../routes.ts';
+import { isWaiting } from '../skeletonGate.ts';
 import { activeSubjects, applyProposal, groupByJourney, proposalFor, sameProposal } from '../subjectModel.ts';
 import { humanize } from '../text.ts';
 import { BoltIcon, CrossIcon, RunnerIcon } from './ActionsIcons.tsx';
@@ -16,6 +17,8 @@ import { ActionsScreen, NextPassage } from './ActionsView.tsx';
 import type { ActionsContext } from './ActionsView.tsx';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { Slot } from './Hud.tsx';
+import { SkeletonZone } from './Skeleton.tsx';
+import { FormSkeleton } from './skeletons/DetailSkeletons.tsx';
 import { Spinner } from './Icons.tsx';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
@@ -694,6 +697,7 @@ function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
   const unknown = data !== null && action === null;
   const registryBroken = (data?.registryErrors?.length ?? 0) > 0;
   const plateId = useId();
+  const link = useLinkState();
   const titleRef = useRef<HTMLHeadingElement | null>(null);
 
   // Arrivée par une ligne du panneau : le lien cliqué a disparu avec l'écran précédent, le focus est retombé sur la
@@ -721,12 +725,7 @@ function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
         {action ? <span className="ordre__provider">{providerLabel(action.provider)}</span> : null}
       </div>
 
-      {loading && !data && !error ? (
-        <p className="state" role="status">
-          Chargement de l’action…
-        </p>
-      ) : null}
-
+      <SkeletonZone waiting={isWaiting(loading, data, error, link)} label="de l’action" skeleton={<FormSkeleton />}>
       {unknown ? (
         <>
           <ErrorBanner title="Action introuvable." detail={id} />
@@ -795,6 +794,7 @@ function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
           />
         </>
       ) : null}
+      </SkeletonZone>
     </section>
   );
 }

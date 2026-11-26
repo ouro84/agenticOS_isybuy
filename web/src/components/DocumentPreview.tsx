@@ -4,9 +4,12 @@ import { ApiError, fetchOutputPreview } from '../api.ts';
 import type { OutputPreview, RunDocument } from '../api.ts';
 import { formatDate } from '../format.ts';
 import { documentKey, formatJsonPreview, outputErrorText, versionsText } from '../documentModel.ts';
-import { runPath } from '../routes.ts';
+import { runPath, useRoute } from '../routes.ts';
+import { showsRunLink, waitingLocal } from '../skeletons/detailTemplates.ts';
 import { FileIcon, MonitorIcon } from './DocumentIcons.tsx';
 import { Slot } from './Hud.tsx';
+import { SkeletonZone } from './Skeleton.tsx';
+import { PreviewSkeleton } from './skeletons/DetailSkeletons.tsx';
 import { CloseIcon } from './Icons.tsx';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
@@ -54,6 +57,7 @@ function PreviewContent({ preview }: { preview: OutputPreview }) {
 export function DocumentPreview({ doc, stepLabel, busy, onClose, onGesture }: DocumentPreviewProps) {
   const { runId, n } = doc.head;
   const [load, setLoad] = useState<Load>({ phase: 'loading' });
+  const route = useRoute();
   const closeRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
@@ -111,12 +115,15 @@ export function DocumentPreview({ doc, stepLabel, busy, onClose, onGesture }: Do
             {doc.folder !== null ? <span className="mono">{doc.folder === '' ? '.\\' : `${doc.folder}\\`}</span> : null}
           </p>
           <p className="preview__meta">
-            <Link to={runPath(doc.head.runId)} className="doc__run" title={`Ouvrir le run du ${when}`}>
-              <StatusBadge status={doc.head.status} compact />
-              <span>
-                run du <b className="num">{when}</b>
-              </span>
-            </Link>
+            {/* Sur la page de ce run, le lien mènerait à la page courante : masqué (revue de #98). */}
+            {showsRunLink(doc.head.runId, route) ? (
+              <Link to={runPath(doc.head.runId)} className="doc__run" title={`Ouvrir le run du ${when}`}>
+                <StatusBadge status={doc.head.status} compact />
+                <span>
+                  run du <b className="num">{when}</b>
+                </span>
+              </Link>
+            ) : null}
             {stepLabel ? <span>{stepLabel}</span> : null}
             {doc.older.length > 0 ? <span>{versionsText(doc.older.length)}, celle-ci est la dernière</span> : null}
           </p>
@@ -152,17 +159,14 @@ export function DocumentPreview({ doc, stepLabel, busy, onClose, onGesture }: Do
         </button>
       </div>
       <div className="preview__body" ref={bodyRef} role="region" aria-label="Contenu du fichier" aria-busy={load.phase === 'loading' ? 'true' : undefined} tabIndex={0}>
-        {load.phase === 'loading' ? (
-          <p className="state" role="status">
-            Chargement de l’aperçu…
-          </p>
-        ) : null}
-        {load.phase === 'error' ? (
-          <p className="state" role="status">
-            {load.text}
-          </p>
-        ) : null}
-        {load.phase === 'ready' ? <PreviewContent preview={load.preview} /> : null}
+        <SkeletonZone waiting={waitingLocal(load.phase === 'loading')} label="de l’aperçu" skeleton={<PreviewSkeleton />}>
+          {load.phase === 'error' ? (
+            <p className="state" role="status">
+              {load.text}
+            </p>
+          ) : null}
+          {load.phase === 'ready' ? <PreviewContent preview={load.preview} /> : null}
+        </SkeletonZone>
       </div>
       <p className="preview__foot">Aperçu en lecture seule : le fichier sur le disque fait foi.</p>
     </aside>,
