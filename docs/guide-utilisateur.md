@@ -444,7 +444,7 @@ Choisir un sujet préremplit les paramètres de l'action quand elle est une éta
 
 ### La page d'un sujet (`/sujets/<id>`)
 
-- **Le bandeau** : titre, statut, parcours, et les liens en plaques : Notion, clés Jira, documents. Une clé Jira est un lien quand `jiraBrowseUrl` est réglée dans la [configuration](#configuration-par-utilisateur), sinon du texte.
+- **Le bandeau** : titre, statut, parcours, et les liens en plaques : Notion et clés Jira. Les documents du sujet ont leur panneau, sous la frise ([Le panneau Documents](#le-panneau-documents)). Une clé Jira est un lien quand `jiraBrowseUrl` est réglée dans la [configuration](#configuration-par-utilisateur), sinon du texte.
 - **« Étape suivante »** : le bloc du haut dit où je reprends. Il nomme le repère (la dernière étape faite, avec sa date) et l'étape principale à lancer. Les rappels de l'étape s'y lisent : « partiel », « propositions à décider », « questions à répondre », « dernier run en échec ».
 - **La frise** : le parcours en stations, dans l'ordre de la liste. Chaque station porte un losange d'état et un mot, pas la couleur seule. Les branches (une étape qui en ouvre plusieurs) se dessinent au-dessus du rail ; un retour en arrière est un arc annoté (« retour depuis Refinement »), jamais déroulé. La station choisie ouvre son détail dessous : action, runs, rappel, gestes. Au clavier, les flèches, Début et Fin passent d'une station à l'autre. À l'ouverture, la station choisie est la principale, sinon une étape en cours, sinon le repère, sinon la première.
 - **Les runs hors parcours** : les runs du sujet dont l'action n'est portée par aucune étape. Un run déduit porte la mention « déduit ».
@@ -515,9 +515,88 @@ La commande refuse, sans rien écrire, dans cet ordre : une forme fautive, un su
 
 Lancée à la main pendant un run de l'étape, elle marque quand même ; la marque l'emporte si elle est plus récente que la création du run.
 
-### La liste (`/sujets`)
+### Le panneau Documents
 
-Une ligne par sujet actif : titre, parcours, clés Jira, nombre de runs et dernier run (avec son heure de début). Les sujets clos sont repliés dessous. En tête, un encadré signale les fichiers illisibles et les clés Jira portées par plusieurs sujets.
+Sous la frise, le panneau **Documents** liste ce que les runs rattachés au sujet ont produit, et les liens que j'ai déclarés dans `sujet.yaml`. Les fichiers sont rangés par étape, dans l'ordre de la frise ; chaque groupe porte le nom et l'état de son étape. Une étape sans fichier n'apparaît pas : la frise la montre déjà. Viennent ensuite le groupe **Hors parcours** (les fichiers d'un run dont l'action n'est portée par aucune étape du parcours) et, en fin de panneau, les **liens** de `sujet.yaml`, marqués « déclarés dans sujet.yaml ».
+
+Sur chaque fichier, je vois son nom, la mention « run », son dossier relatif à celui de l'action (par exemple `journal\sorties\product-spec\`, ou `.\` à la racine) et le run qui l'a écrit en dernier, avec sa pastille de statut et sa date. Un clic sur la date ouvre ce run. Le chemin complet ne s'affiche jamais.
+
+Un même fichier écrit par plusieurs runs ne prend qu'une ligne, celle de la dernière version. Les autres se replient sous « 3 versions », avec l'avertissement : « Le disque ne garde que la dernière : les versions précédentes ont été écrasées, seul leur run reste lisible. » Je relis donc une ancienne version dans le run qui l'a produite ; je ne peux pas l'ouvrir. Un fichier se reconnaît à son chemin, sans tenir compte des majuscules, comme Windows le fait.
+
+Chaque ligne a deux gestes :
+
+- **Le nom.** Pour un `.md`, `.txt` ou `.json`, il ouvre l'[aperçu](#laperçu-dun-fichier) dans iZy OS. Pour les autres types, il ouvre le fichier dans l'application Windows par défaut.
+- **Deux pictogrammes à droite**, chacun avec une infobulle et son nom complet : « Ouvrir dans l'application » (le fichier s'ouvre avec son application) et « Afficher dans l'explorateur » (l'explorateur s'ouvre à son dossier, le fichier sélectionné). Sur tactile, ils font 44 px.
+
+Une note au-dessus du panneau confirme le geste : « Ouverture demandée : … » ou « Explorateur demandé : … ». Elle disparaît seule au bout de six secondes ; une erreur reste jusqu'au geste suivant. Rien ne limite les gestes : un clic répété ouvre plusieurs fenêtres.
+
+Quand un fichier ne peut plus s'ouvrir, sa ligne reste, grisée, avec la raison écrite à côté de son nom. Ses boutons sont désactivés, et la ligne le dit : « Boutons indisponibles : … Le run qui l'a écrit reste lisible. » Le lien vers le run reste actif. Les raisons :
+
+- « absent du disque » : le fichier a été supprimé ou déplacé ; son nom est barré ;
+- « fichier non retrouvé dans ce run » : le run ne le référence plus ; nom barré ;
+- « action retirée du registre » : l'action n'existe plus dans le manifeste ; nom barré ;
+- « ce n'est pas un fichier » : le chemin désigne un dossier ; nom barré ;
+- « hors des dossiers de l'action » : le dossier de l'action a changé depuis le run, ou le fichier est un lien qui sort de ce dossier ;
+- « type de fichier non pris en charge » : l'extension n'est pas dans la liste ci-dessous.
+
+Les types qui s'ouvrent : `.md`, `.txt`, `.json`, `.yaml`, `.yml`, `.csv`, `.html`, `.pdf`, `.docx`, `.xlsx`, `.pptx`, `.png`, `.jpg`, `.jpeg`. Les formats à macros (`.docm`, `.xlsm`, `.pptm`), `.svg`, `.htm`, `.hta`, `.lnk`, `.url`, les scripts et les exécutables restent refusés : leur ligne reste visible, grisée.
+
+En bas du panneau, quelques lignes disent ce qui manque à la liste :
+
+- « Documents des 200 runs les plus récents sur N » : au-delà de 200 runs rattachés, les plus anciens ne sont pas lus. Un fichier écrit seulement par l'un d'eux n'apparaît pas ; il reste dans la page de son run.
+- « Liste tronquée » : au-delà de 300 fichiers, seuls les plus récents s'affichent.
+- « Refinement, Recette : ces actions ne déclarent aucun fichier produit. » : leur manifeste AgentPO ne déclare pas de `outputs`. C'est là que je complète la liste ; iZy OS ne modifie pas les manifestes.
+- « N chemins de fichiers produits ignorés » : une entrée invalide du run (chemin relatif, trop long, avec un caractère de contrôle) est écartée. Le message ne cite aucun chemin.
+
+Le panneau ne voit que ce que le run a relevé pendant son exécution : un fichier écrit à la main hors d'un run n'y figure pas. Un fichier OneDrive « en ligne seulement » est téléchargé par l'application qui l'ouvre, et par l'aperçu. Sans fichier produit ni lien, le panneau dit : « Aucun document pour l'instant. »
+
+### L'aperçu d'un fichier
+
+Un clic sur le nom d'un `.md`, `.txt` ou `.json` ouvre l'aperçu à droite de la page. C'est un panneau de 680 px qui ne couvre pas la page : je peux continuer à lire ou à cliquer à gauche. Sous 820 px de large, il prend tout l'écran. En haut : le nom, le dossier, le run (statut et date, avec un lien), l'étape, et « 3 versions, celle-ci est la dernière » s'il y en a plusieurs. Les deux mêmes gestes sont juste en dessous.
+
+- **Markdown** : rendu comme un compte rendu, sans HTML brut : une balise écrite dans le fichier ne s'affiche pas. Une image ne se charge jamais ; son texte alternatif apparaît entre crochets, par exemple `[schéma]`. Un lien relatif (`./autre.md`) s'affiche en texte et ne navigue pas dans iZy OS ; un lien `http` ou `https` s'ouvre dans un nouvel onglet ; un lien `javascript:` est neutralisé. Le titre principal est plus grand que les sous-titres, dans l'aperçu seulement.
+- **Texte** : affiché tel quel, en police à chasse fixe.
+- **JSON** : réindenté sur deux espaces s'il est valide ; sinon affiché tel quel. Jamais exécuté.
+
+Échap, ou le bouton « Fermer », referme le panneau et rend le focus au nom du fichier. Le pied de l'aperçu dit : « Aperçu en lecture seule : le fichier sur le disque fait foi. »
+
+L'aperçu ne va pas au-delà de 1 Mo (1 048 576 octets). Au-delà, ou pour un texte qui n'est pas de l'UTF-8 (un octet nul compris), il dit : « Ce fichier n'est pas un texte lisible : l'ouvrir dans l'application. » ; un fichier retiré ou refusé donne sa raison, comme sur la ligne.
+
+### La liste des sujets (`/sujets`)
+
+Une ligne par sujet actif : titre, identifiant, parcours et clés Jira en sous-ligne. Viennent ensuite l'**étape courante** (son nom et son état ; un tiret s'il n'y en a pas), les raisons « à reprendre » s'il y en a, le dernier run (statut et heure de début) et le nombre de runs. L'étape courante est celle où je reprends : l'étape principale proposée sur la page du sujet ; à défaut, l'étape en cours ; à défaut, le repère (la dernière étape faite), pour un sujet clos ou en fin de chemin. Les sujets clos sont repliés dessous. En tête, un encadré signale les fichiers illisibles et les clés Jira portées par plusieurs sujets.
+
+#### Chercher et filtrer
+
+Au-dessus de la liste, une barre :
+
+- **Recherche** : le titre, l'identifiant ou une clé Jira, sans tenir compte des majuscules ni des accents, 100 caractères au plus. Échap vide le champ.
+- **Filtres** : un bouton qui déplie un panneau sous la barre, sans voile sur la page. Quatre réglages :
+  - **Statut** : Actifs, Clos ou Tous, avec le nombre de sujets sur chaque choix ;
+  - **Parcours** : Tous, ou un parcours du registre ;
+  - **Étape courante** : proposée seulement après le choix d'un parcours (« Toutes les étapes » par défaut) ;
+  - **À reprendre** : une bascule qui ne garde que les sujets avec une raison (voir plus bas).
+
+Le chiffre sur le bouton compte les réglages actifs, jamais la recherche. Échap ou « Fermer » referme le panneau.
+
+Les filtres actifs apparaissent en puces sous la barre (« Parcours : … », « Étape : … », « À reprendre »). Un clic sur une puce la retire ; retirer le parcours retire aussi l'étape. « Réinitialiser les filtres » remet tout à zéro. Une ligne compte les résultats : « 3 sujets affichés sur 12 ». Si rien ne correspond, la liste dit : « Aucun sujet ne correspond à « … » avec ces filtres. », avec un bouton pour tout effacer.
+
+L'adresse reflète les filtres : `/sujets?statut=actif&parcours=produit&etape=refinement&q=facturation&reprendre=1`. Les paramètres suivent cet ordre et n'apparaissent que s'ils sont remplis. Recharger la page garde le filtre, et je peux le garder dans un favori. Une valeur mal écrite dans l'adresse est ignorée, puis retirée au changement suivant ; un parcours inconnu garde la liste vide, avec sa puce. Chaque changement remplace l'adresse sans ajouter d'entrée à l'historique du navigateur.
+
+#### « À reprendre »
+
+Un sujet est « à reprendre » quand quelque chose attend une décision de ma part, ou quand un run a échoué sans être relancé. Chaque raison s'écrit sur la ligne du sujet :
+
+| Ce que je lis | Ce que ça veut dire |
+|---|---|
+| « 3 questions à répondre » | un run a posé des questions que je n'ai pas encore classées ni envoyées à une autre action |
+| « 2 propositions à valider » | un run attend mes décisions sur ses propositions |
+| « révision à valider » | une révision de spec, reçue d'un autre run, attend ma validation |
+| « Recette en échec, sans rejeu » | le dernier run de cette étape a échoué ; « en panne » pour une panne, « hors délai » pour un délai dépassé |
+
+La raison disparaît quand je relance l'action (un run plus récent, même en cours, la remplace), quand je décide des propositions, quand je classe les questions ou les envoie à une autre action, ou quand je marque l'étape « fait » ou « sans objet ». Un run déjà continué ne compte plus. Un sujet clos n'a jamais de raison.
+
+Ne sont pas « à reprendre » : un compte rendu que je n'ai pas lu, une étape prête à lancer, un run arrêté, une proposition refusée. La ligne écrit au plus 3 raisons, puis « + N autres » ; le calcul en garde 20 par sujet au plus, les plus récentes d'abord.
 
 ### Le badge sur un compte rendu
 

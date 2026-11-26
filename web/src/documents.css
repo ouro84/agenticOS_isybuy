@@ -8,24 +8,24 @@
 /* ---------- Panneau ---------- */
 .docs-list {
   display: grid;
-  gap: 6px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .docs-group {
-  margin-top: 18px;
+  margin-top: var(--space-4);
 }
 .docs-group:first-of-type {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 .docs-group__head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
-  margin-bottom: 8px;
-  padding-bottom: 8px;
+  gap: var(--space-1) var(--space-3);
+  margin-bottom: var(--space-2);
+  padding-bottom: var(--space-2);
   border-bottom: var(--border-width) solid var(--color-border);
 }
 .docs-group__head .sgl {
@@ -78,7 +78,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--text-small);
 }
@@ -95,12 +95,12 @@
   height: 15px;
 }
 .docs-foot {
-  margin: 16px 0 0;
+  margin: var(--space-4) 0 0;
   color: var(--color-text-faint);
   font-size: var(--text-s);
 }
 .docs-foot + .docs-foot {
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 .docs-foot .glyph {
   width: 14px;
@@ -121,9 +121,9 @@
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) minmax(0, 210px) auto;
   align-items: center;
-  gap: 6px 14px;
+  gap: 6px var(--space-3);
   min-height: 52px;
-  padding: 7px 8px 7px 10px;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
   border: var(--border-width) solid var(--color-border);
   background: var(--color-surface);
   transition: border-color var(--motion-hover) ease-out;
@@ -401,7 +401,8 @@
   top: var(--header-height);
   right: 0;
   bottom: 0;
-  z-index: var(--z-toast);
+  /* Sous les toasts : un toast de fin de run reste lisible par-dessus l'aperçu, jamais caché dessous */
+  z-index: calc(var(--z-toast) - 1);
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   width: min(680px, 100vw);
@@ -444,10 +445,6 @@
 }
 .preview__meta .doc__run {
   min-height: 28px;
-}
-.preview__close {
-  min-width: 44px;
-  min-height: 44px;
 }
 .preview__acts {
   display: flex;
@@ -581,6 +578,13 @@
   .doc__act {
     width: 44px;
     min-height: 44px;
+  }
+  .preview .preview__close {
+    width: var(--touch);
+    min-height: var(--touch);
+  }
+  .preview__meta .doc__run {
+    min-height: var(--touch);
   }
   .doc__name--btn,
   .doc__name--link,

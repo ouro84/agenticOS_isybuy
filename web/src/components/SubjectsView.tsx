@@ -204,13 +204,14 @@ export function SubjectsView() {
 
   return (
     <main className="page subj-page">
-      <div className="pagehead">
+      {/* Même tête que l'Historique : titre puis sous-titre à gauche, en texte. */}
+      <div className="pagehead history-head">
         <h1 className="pagehead__title" ref={screenTitleRef} tabIndex={-1}>
           Sujets
         </h1>
         {data && data.items.length > 0 ? (
-          <p className="pagehead__count">
-            <span className="pagehead__number num">{data.items.length}</span> {data.items.length > 1 ? 'sujets' : 'sujet'}, dont {plural(allActive.length, 'actif', 'actifs')}
+          <p className="history-head__sub">
+            {plural(data.items.length, 'sujet', 'sujets')}, dont {plural(allActive.length, 'actif', 'actifs')}
           </p>
         ) : null}
       </div>

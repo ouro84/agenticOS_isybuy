@@ -233,6 +233,12 @@ a.subj-badge:hover .subj-badge__title {
   display: grid;
   gap: var(--space-gap);
 }
+/* Tête de la liste : celle de l'Historique (titre et sous-titre alignés à gauche) ; l'écart au contenu vient de la grille de la page, pas d'une seconde marge */
+.subj-page > .pagehead {
+  align-items: baseline;
+  justify-content: flex-start;
+  margin-bottom: 0;
+}
 .subj-head__title {
   display: flex;
   flex-wrap: wrap;
@@ -301,45 +307,43 @@ a.subj-badge:hover .subj-badge__title {
   padding: 0;
   list-style: none;
 }
-.subj-chiplink {
-  --cut: var(--cut-xs);
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: var(--control-height-s);
-  padding: 0 11px 0 9px;
-  background: var(--color-surface-hover);
-  box-shadow: inset 0 0 0 var(--border-width) var(--color-border-strong);
-  color: var(--color-text);
-  font-family: var(--font-display);
-  font-size: var(--text-small);
-  font-weight: var(--weight-medium);
-  text-decoration: none;
-  transition: box-shadow var(--motion-hover) ease-out;
-}
-.subj-chiplink:hover {
-  box-shadow: inset 0 0 0 var(--border-width-control) var(--color-accent);
-  color: var(--color-text);
-}
-.subj-chiplink > .icon {
+/* Un lien du sujet est le bouton ordinaire (`btn btn--sm`, coins coupés de 9 px) ; seule la mention « principale » reste en Barlow */
+.subj-chiplink > .icon,
+.subj-chiplink.btn > .icon {
   width: 16px;
   height: 16px;
   color: var(--color-accent-strong);
 }
 .subj-chiplink .mono {
   font-size: var(--text-s);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 .subj-chiplink small {
   color: var(--color-text-muted);
   font-family: var(--font-sans);
   font-size: var(--text-s);
-  font-weight: var(--weight-regular);
+  font-weight: var(--weight-medium);
 }
-.subj-chiplink .subj-ext-mark {
+.subj-chiplink .subj-ext-mark,
+.subj-chiplink.btn .subj-ext-mark {
   width: 12px;
   height: 12px;
   color: var(--color-text-faint);
+}
+/* Clé Jira sans adresse : une plaque d'information, pas un contrôle (ni bord, ni survol) */
+.subj-chiplink--static {
+  --cut: var(--cut-xs);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-s);
+  padding: 0 var(--space-3) 0 10px;
+  background: var(--color-surface-strong);
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-control-s);
+  font-weight: var(--weight-bold);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
 }
 
 /* Runs d'une étape et runs hors parcours */
@@ -1566,6 +1570,11 @@ a.subj-badge:hover .subj-badge__title {
 }
 /* Écran tactile ou étroit : toute cible fait au moins 44 px */
 @media (max-width: 560px), (pointer: coarse) {
+  .crumbs a,
+  .subj-chips a.subj-chiplink,
+  .subj-closed > summary {
+    min-height: var(--touch);
+  }
   .tl .btn,
   .tl-fd .btn,
   .nx .btn {

@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError, fetchOutputPreview } from '../api.ts';
 import type { OutputPreview, RunDocument } from '../api.ts';
@@ -7,6 +6,7 @@ import { formatDate } from '../format.ts';
 import { formatJsonPreview, outputErrorText, versionsText } from '../documentModel.ts';
 import { runPath } from '../routes.ts';
 import { FileIcon, MonitorIcon } from './DocumentIcons.tsx';
+import { Slot } from './Hud.tsx';
 import { CloseIcon } from './Icons.tsx';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
@@ -94,9 +94,9 @@ export function DocumentPreview({ doc, stepLabel, busy, onClose, onGesture }: Do
   return createPortal(
     <aside className="preview" role="dialog" aria-modal="false" aria-labelledby="doc-preview-title">
       <header className="preview__head">
-        <span className="slot" aria-hidden="true" style={{ '--slot-size': '40px' } as CSSProperties}>
+        <Slot size={40}>
           <FileIcon extension={doc.extension} />
-        </span>
+        </Slot>
         <div className="preview__id">
           <h2 className="preview__title mono" id="doc-preview-title">
             {doc.name}

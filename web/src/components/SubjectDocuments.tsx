@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
 import { ApiError, openOutput, revealOutput } from '../api.ts';
 import type { DocumentGroup, DocumentVersion, LinkDocument, RunDocument, SubjectDetail, SubjectDocumentEntry, TimelineStep } from '../api.ts';
 import { formatDate } from '../format.ts';
@@ -9,7 +8,7 @@ import { stateWord } from '../subjectModel.ts';
 import { ChevronRightIcon, EyeIcon, FileIcon, LinkIcon, MonitorIcon } from './DocumentIcons.tsx';
 import { DocumentPreview } from './DocumentPreview.tsx';
 import type { DocumentGesture } from './DocumentPreview.tsx';
-import { ZoneHeader, Panel } from './Hud.tsx';
+import { Panel, Slot, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
@@ -103,9 +102,9 @@ function RunRow({ doc, busy, previewing, onPreview, onGesture }: RunRowProps) {
       data-refused={reason !== null && !missing ? '' : undefined}
       data-previewing={previewing ? '' : undefined}
     >
-      <span className={reason !== null ? 'slot slot--empty' : 'slot'} aria-hidden="true" style={{ '--slot-size': '32px' } as CSSProperties}>
+      <Slot size={32} empty={reason !== null}>
         <FileIcon extension={doc.extension} />
-      </span>
+      </Slot>
       <span className="doc__main">
         {access.preview ? (
           <button type="button" id={nameDomId(doc.id)} className="doc__name doc__name--btn mono" aria-haspopup="dialog" title="Aperçu dans iZy OS" onClick={() => onPreview(doc)}>
@@ -202,9 +201,9 @@ function LinkRow({ doc }: { doc: LinkDocument }) {
   const host = safe ? hostOf(doc.url) : '';
   return (
     <li className="doc" data-source="lien">
-      <span className="slot" aria-hidden="true" style={{ '--slot-size': '32px' } as CSSProperties}>
+      <Slot size={32}>
         <LinkIcon />
-      </span>
+      </Slot>
       <span className="doc__main">
         {safe ? (
           <a className="doc__name doc__name--link" href={doc.url} target="_blank" rel="noopener noreferrer">
@@ -358,7 +357,7 @@ export function SubjectDocuments({ data }: { data: SubjectDetail }) {
         count={total}
         unit={
           total === 0
-            ? 'aucun pour l’instant'
+            ? 'fichier ou lien'
             : `${[files > 0 ? `${files} ${files > 1 ? 'fichiers produits' : 'fichier produit'}` : null, links > 0 ? `${links} ${links > 1 ? 'liens' : 'lien'}` : null].filter(Boolean).join(' et ')}, rangés par étape`
         }
       />

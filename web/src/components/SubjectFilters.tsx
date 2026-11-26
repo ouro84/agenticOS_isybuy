@@ -142,92 +142,81 @@ export function SubjectFilterBar({ items, filters, shown, onChange }: BarProps) 
         </button>
       </div>
 
-      <div ref={panelRef} className="subj-fpanel" id={panelId} role="group" aria-label="Filtres des sujets" hidden={!open}>
-        <div className="subj-fpanel__grid">
-          <div className="subj-fpanel__row">
-            <span className="subj-fpanel__k" id={statutId}>
+      <div ref={panelRef} className="panel subj-fpanel" data-tick="accent" id={panelId} role="group" aria-label="Filtres des sujets" hidden={!open}>
+        {/* Même langage que les filtres de l'Historique : groupes segmentés qui portent leur libellé, bascule en petit bouton. */}
+        <div className="subj-fpanel__grid history-filters">
+          <div className="seg history-seg" role="group" aria-labelledby={statutId}>
+            <span className="seg__label" id={statutId}>
               Statut
             </span>
-            <div className="seg" role="group" aria-labelledby={statutId}>
-              <button type="button" className="seg__item" aria-pressed={filters.statut === 'actif'} onClick={() => onChange({ ...filters, statut: 'actif' })}>
-                Actifs <span className="seg__n num">{countWith({ statut: 'actif' })}</span>
-              </button>
-              <button type="button" className="seg__item" aria-pressed={filters.statut === 'clos'} onClick={() => onChange({ ...filters, statut: 'clos' })}>
-                Clos <span className="seg__n num">{countWith({ statut: 'clos' })}</span>
-              </button>
-              <button type="button" className="seg__item" aria-pressed={filters.statut === null} onClick={() => onChange(clearFilter(filters, 'statut'))}>
-                Tous
-              </button>
-            </div>
+            <button type="button" className="seg__item" aria-pressed={filters.statut === 'actif'} onClick={() => onChange({ ...filters, statut: 'actif' })}>
+              Actifs <span className="seg__n num">{countWith({ statut: 'actif' })}</span>
+            </button>
+            <button type="button" className="seg__item" aria-pressed={filters.statut === 'clos'} onClick={() => onChange({ ...filters, statut: 'clos' })}>
+              Clos <span className="seg__n num">{countWith({ statut: 'clos' })}</span>
+            </button>
+            <button type="button" className="seg__item" aria-pressed={filters.statut === null} onClick={() => onChange(clearFilter(filters, 'statut'))}>
+              Tous
+            </button>
           </div>
 
-          <div className="subj-fpanel__row">
-            <span className="subj-fpanel__k" id={parcoursId}>
+          <div className="seg history-seg" role="group" aria-labelledby={parcoursId}>
+            <span className="seg__label" id={parcoursId}>
               Parcours
             </span>
-            <div className="seg" role="group" aria-labelledby={parcoursId}>
-              <button type="button" className="seg__item" aria-pressed={filters.parcours === null} onClick={() => onChange(clearFilter(filters, 'parcours'))}>
-                Tous
-              </button>
-              {journeys.map((journey) => (
-                <button
-                  key={journey.id}
-                  type="button"
-                  className="seg__item"
-                  aria-pressed={filters.parcours === journey.id}
-                  onClick={() => onChange({ ...filters, parcours: journey.id, etape: filters.parcours === journey.id ? filters.etape : null })}
-                >
-                  {journey.label} <span className="seg__n num">{countWith({ parcours: journey.id, etape: null })}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="subj-fpanel__row">
-            <span className="subj-fpanel__k">Étape courante</span>
-            {filters.parcours !== null || filters.etape !== null ? (
-              <div className="seg subj-stepsel">
-                <label className="visually-hidden" htmlFor={etapeId}>
-                  Étape courante
-                </label>
-                <select
-                  id={etapeId}
-                  className="history-action__select"
-                  value={filters.etape ?? ''}
-                  onChange={(event) => onChange({ ...filters, etape: event.target.value === '' ? null : event.target.value })}
-                >
-                  <option value="">Toutes les étapes</option>
-                  {steps.map((step) => (
-                    <option key={step.id} value={step.id}>
-                      {step.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <span className="subj-fpanel__hint">Choisir un parcours pour filtrer sur l’étape où en sont ses sujets.</span>
-            )}
-          </div>
-
-          <div className="subj-fpanel__row">
-            <span className="subj-fpanel__k" id={reprendreId}>
-              À reprendre
-            </span>
-            <button
-              type="button"
-              className="btn btn--sm btn--toggle subj-todo-toggle"
-              aria-pressed={filters.reprendre}
-              aria-describedby={`${reprendreId}-hint`}
-              onClick={() => onChange({ ...filters, reprendre: !filters.reprendre })}
-            >
-              <span className="lamp" aria-hidden="true" />
-              À reprendre <span className="seg__n num">{countWith({ reprendre: true })}</span>
+            <button type="button" className="seg__item" aria-pressed={filters.parcours === null} onClick={() => onChange(clearFilter(filters, 'parcours'))}>
+              Tous
             </button>
-            <span className="subj-fpanel__hint" id={`${reprendreId}-hint`}>
-              question ou proposition à valider, dernier run en échec, en panne ou hors délai sans rejeu
-            </span>
+            {journeys.map((journey) => (
+              <button
+                key={journey.id}
+                type="button"
+                className="seg__item"
+                aria-pressed={filters.parcours === journey.id}
+                onClick={() => onChange({ ...filters, parcours: journey.id, etape: filters.parcours === journey.id ? filters.etape : null })}
+              >
+                {journey.label} <span className="seg__n num">{countWith({ parcours: journey.id, etape: null })}</span>
+              </button>
+            ))}
           </div>
+
+          {filters.parcours !== null || filters.etape !== null ? (
+            <div className="seg history-seg history-action subj-stepsel">
+              <label className="seg__label" htmlFor={etapeId}>
+                Étape courante
+              </label>
+              <select
+                id={etapeId}
+                className="history-action__select"
+                value={filters.etape ?? ''}
+                onChange={(event) => onChange({ ...filters, etape: event.target.value === '' ? null : event.target.value })}
+              >
+                <option value="">Toutes les étapes</option>
+                {steps.map((step) => (
+                  <option key={step.id} value={step.id}>
+                    {step.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            className="btn btn--sm btn--toggle subj-todo-toggle"
+            aria-pressed={filters.reprendre}
+            aria-describedby={`${reprendreId}-hint`}
+            onClick={() => onChange({ ...filters, reprendre: !filters.reprendre })}
+          >
+            <span className="lamp" aria-hidden="true" />
+            À reprendre <span className="seg__n num">{countWith({ reprendre: true })}</span>
+          </button>
         </div>
+
+        <p className="subj-fpanel__hint" id={`${reprendreId}-hint`}>
+          {filters.parcours === null && filters.etape === null ? 'Choisir un parcours pour filtrer sur l’étape où en sont ses sujets. ' : ''}« À reprendre » : question ou proposition à valider, dernier run
+          en échec, en panne ou hors délai sans rejeu.
+        </p>
 
         <div className="subj-fpanel__foot">
           <span className="subj-fpanel__live num">
@@ -236,7 +225,7 @@ export function SubjectFilterBar({ items, filters, shown, onChange }: BarProps) 
           {active ? (
             <button type="button" className="btn btn--sm btn--ghost" onClick={reset}>
               <CloseIcon />
-              Effacer les filtres
+              Réinitialiser les filtres
             </button>
           ) : null}
           <button type="button" className="btn btn--sm btn--primary" onClick={() => setOpen(false)}>
@@ -245,7 +234,8 @@ export function SubjectFilterBar({ items, filters, shown, onChange }: BarProps) 
         </div>
       </div>
 
-      {active ? (
+      {/* Panneau ouvert : son pied porte déjà « Réinitialiser les filtres », la rangée ne le répète pas. */}
+      {active && (chips.length > 0 || !open) ? (
         <div className="subj-chiprow">
           {chips.length > 0 ? (
             <ul className="subj-chipfilters" aria-label="Filtres actifs">
@@ -259,10 +249,12 @@ export function SubjectFilterBar({ items, filters, shown, onChange }: BarProps) 
               ))}
             </ul>
           ) : null}
-          <button type="button" className="btn btn--sm btn--ghost history-reset" onClick={reset}>
-            <CloseIcon />
-            Effacer les filtres
-          </button>
+          {open ? null : (
+            <button type="button" className="btn btn--sm btn--ghost history-reset" onClick={reset}>
+              <CloseIcon />
+              Réinitialiser les filtres
+            </button>
+          )}
         </div>
       ) : null}
 
@@ -285,7 +277,7 @@ export function SubjectNoResult({ query, onReset }: { query: string; onReset: ()
       <p className="history-noresult__text">Retirer un filtre ou élargir la recherche peut aider.</p>
       <button type="button" className="btn btn--sm" onClick={onReset}>
         <CloseIcon />
-        Effacer les filtres
+        Réinitialiser les filtres
       </button>
     </div>
   );

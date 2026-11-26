@@ -38,7 +38,7 @@ function Chips({ data }: { data: SubjectDetail }) {
     <ul className="subj-chips" aria-label="Liens du sujet">
       {subject.notion ? (
         <li>
-          <a className="subj-chiplink" href={subject.notion} target="_blank" rel="noopener noreferrer">
+          <a className="btn btn--sm subj-chiplink" href={subject.notion} target="_blank" rel="noopener noreferrer">
             <DocIcon />
             Notion <small>page du sujet</small>
             <ExtMark />
@@ -57,12 +57,12 @@ function Chips({ data }: { data: SubjectDetail }) {
         return (
           <li key={key}>
             {href ? (
-              <a className="subj-chiplink" href={href} target="_blank" rel="noopener noreferrer">
+              <a className="btn btn--sm subj-chiplink" href={href} target="_blank" rel="noopener noreferrer">
                 {inner}
                 <ExtMark />
               </a>
             ) : (
-              <span className="subj-chiplink">{inner}</span>
+              <span className="subj-chiplink subj-chiplink--static">{inner}</span>
             )}
           </li>
         );
