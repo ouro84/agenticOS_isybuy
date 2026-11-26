@@ -26,6 +26,8 @@ const RUN_LINE = /^Run (\S+)/m;
 const DUPLICATE_LINE = /^Doublon (\S+)/m;
 /** Préfixe du refus motivé de `continue --allow` (code 2, stderr). */
 export const AUTHORIZE_REFUSAL = 'Autoriser impossible : ';
+/** Préfixe du refus de précondition de `run --questions-from` (code 2, stderr). */
+export const SEND_REFUSAL = 'Envoi impossible : ';
 
 export interface RunLaunchRequest {
   command?: 'run';
@@ -78,7 +80,20 @@ export interface SubjectNewLaunchRequest {
   registryFile: string;
 }
 
-export type LaunchRequest = RunLaunchRequest | ContinueLaunchRequest | AuthorizeLaunchRequest | SubjectNewLaunchRequest;
+/**
+ * Envoyer les questions d'un run à une action compatible (ADR-0031) : `agenticos run <cible> --questions-from=<id>
+ * --expect=<empreinte> --detach`. Seuls l'id de l'action (pris au registre), l'id du run d'origine et l'empreinte (64
+ * hexadécimaux) passent en argument : aucun texte de question ou de réponse (ADR-0015), le CLI compose le texte lui-même.
+ */
+export interface SendQuestionsLaunchRequest {
+  command: 'send-questions';
+  actionId: string;
+  originRunId: string;
+  expect: string;
+  registryFile: string;
+}
+
+export type LaunchRequest = RunLaunchRequest | ContinueLaunchRequest | AuthorizeLaunchRequest | SubjectNewLaunchRequest | SendQuestionsLaunchRequest;
 
 export type LaunchResult =
   | { ok: true; id: string }
@@ -133,6 +148,11 @@ export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
       '--registry', request.registryFile,
     ];
   }
+  if (request.command === 'send-questions') {
+    return [
+      cliPath, 'run', request.actionId, `--questions-from=${request.originRunId}`, `--expect=${request.expect}`, '--detach', '--registry', request.registryFile,
+    ];
+  }
   if (request.command === 'authorize') {
     return [
       cliPath, 'continue', '--allow', request.allow.join(','), '--expect', request.expect, '--detach', '--registry', request.registryFile, '--', request.runId,
@@ -150,6 +170,7 @@ export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
 /** Désignation d'une requête dans le journal du serveur : jamais la consigne. */
 const describe = (request: LaunchRequest) => {
   if (request.command === 'subject-new') return 'la création d’un sujet';
+  if (request.command === 'send-questions') return `l’envoi des questions de ${request.originRunId}`;
   return request.command === 'continue' || request.command === 'authorize' ? `la suite de ${request.runId}` : request.actionId;
 };
 
@@ -190,7 +211,9 @@ export function usageMessage(stderr: string): string {
  * une pile ou tout autre stderr reste dans le journal du serveur. Code 4 : doublon refusé par le CLI, qui fait foi
  * (ADR-0011) → 409 avec l'id du run existant ; code 1 sans id : verrou de la file non obtenu ou CLI en échec → 503.
  */
-export function translateCliExit(exit: CliExit, command: 'run' | 'continue' | 'authorize' | 'subject-new' = 'run'): LaunchResult {
+export function translateCliExit(
+  exit: CliExit, command: 'run' | 'continue' | 'authorize' | 'subject-new' | 'send-questions' = 'run',
+): LaunchResult {
   if (exit.spawnError) return { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' };
   if (command === 'subject-new') return translateSubjectNew(exit);
   // Le serveur a déjà validé corps et consigne : un code 2 de `continue` est une précondition (run non continuable).
@@ -205,6 +228,13 @@ export function translateCliExit(exit: CliExit, command: 'run' | 'continue' | 'a
       return { ok: false, status: 409, error: 'autorisation impossible', code: 'cli-refused', reason: message.slice(AUTHORIZE_REFUSAL.length) };
     }
   }
+  // Envoi : « Envoi impossible : <raison> » (code 2, aucun run créé) est une précondition → 409 ; tout autre code 2 reste un 400.
+  if (command === 'send-questions' && exit.code === 2 && !exit.timedOut) {
+    const message = usageMessage(exit.stderr);
+    if (message.startsWith(SEND_REFUSAL)) {
+      return { ok: false, status: 409, error: 'envoi impossible', code: 'cli-refused', reason: message.slice(SEND_REFUSAL.length) };
+    }
+  }
   const id = exit.stdout.match(RUN_LINE)?.[1];
   if (exit.timedOut) {
     // Id déjà lu : le run existe et son worker tourne, seul le CLI traînait.
@@ -215,7 +245,9 @@ export function translateCliExit(exit: CliExit, command: 'run' | 'continue' | 'a
   if (exit.code === 2) return { ok: false, status: 400, error: usageMessage(exit.stderr) };
   if (exit.code === 1 && id) return { ok: false, status: 500, error: 'le worker n’a pas pu démarrer', runId: id };
   if (exit.code === 4) {
-    const error = command === 'run' ? 'un run identique est déjà en cours' : 'une suite de ce run est déjà en cours';
+    const error = command === 'run'
+      ? 'un run identique est déjà en cours'
+      : command === 'send-questions' ? 'un envoi des questions de ce run est déjà en cours' : 'une suite de ce run est déjà en cours';
     return { ok: false, status: 409, error, runId: exit.stdout.match(DUPLICATE_LINE)?.[1] ?? null };
   }
   if (exit.code === 1) return { ok: false, status: 503, error: 'file d’attente occupée ou CLI en échec, réessayer' };
@@ -268,7 +300,8 @@ export function launchByCli(request: LaunchRequest, options: LauncherOptions = {
   const nodePath = options.nodePath ?? process.execPath;
   const timeoutMs = options.timeoutMs ?? LAUNCH_TIMEOUT_MS;
   const args = cliArgs(request, options.cliPath ?? CLI_PATH);
-  const command = request.command === 'continue' || request.command === 'authorize' || request.command === 'subject-new' ? request.command : 'run';
+  const command = request.command === 'continue' || request.command === 'authorize' || request.command === 'subject-new'
+    || request.command === 'send-questions' ? request.command : 'run';
   const stdin = request.command === 'continue' ? request.prompt : request.command === 'authorize' ? request.note : undefined;
   return new Promise((resolve) => {
     let child: ChildProcess;

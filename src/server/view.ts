@@ -12,6 +12,10 @@ import { isFinal } from '../runs/status.ts';
 import { isQuietTodoRead } from '../runs/todo.ts';
 import type { RunStatus } from '../runs/status.ts';
 import type { RunAuthorization, RunMarks, RunMeta } from '../runs/store.ts';
+import { composeQuestionsText, isLocked, openQuestionIds, paramsForSend, questionStates, sendStateOf, treatedOf } from '../runs/sends.ts';
+import type { QuestionState, SendState, SendView } from '../runs/sends.ts';
+import type { TreatedItem } from '../runs/treated.ts';
+import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import type { IndexedRun, ParsedReport, RunDecision } from './index.ts';
 import type { GrantedCall } from './steps.ts';
 
@@ -187,10 +191,12 @@ export function answerableQuestions(meta: RunMeta): number {
  */
 export function checkAnswerable(
   meta: RunMeta, continuable: ContinuableView, questions: QuestionsView | null, file: AnswersFile | null, children: readonly IndexedRun[],
-  decision: RunDecision | null = null,
+  decision: RunDecision | null = null, lock: { locked: boolean; targetRunId: string | null } | null = null,
 ): AnswerableView {
   const refuse = (code: string, reason: string): AnswerableView => ({ ok: false, code, reason });
   if (!continuable.ok) return continuable;
+  // Origine verrouillée par un envoi en cours ou à valider (ADR-0031) : l'écran de réponse est grisé, Continuer reste permis.
+  if (lock?.locked) return refuse('sent', sentReason(lock.targetRunId));
   if (!questions?.items.some((item) => item.issue === null)) return refuse('no-question', 'aucune question exploitable à répondre');
   // Le classement sans réponse ne vaut que pour un A_REPONDRE : sur un A_VALIDER, la même marque refuse les
   // propositions et ne touche pas aux questions non bloquantes.
@@ -200,6 +206,215 @@ export function checkAnswerable(
     if (!child || !RETRYABLE.includes(child.meta.status)) return refuse('already-answered', 'ces réponses sont déjà envoyées : une suite est en cours ou terminée');
   }
   return { ok: true };
+}
+
+/** Raison du verrou d'une origine (code `sent`). */
+export const sentReason = (targetRunId: string | null): string =>
+  `les questions sont envoyées${targetRunId === null ? '' : ` à ${targetRunId}`} : valider ou classer la révision d’abord`;
+
+// --- envois de questions (#30, ADR-0031) ----------------------------------------------------------------------------
+
+/** Ce que la vue lit de l'index pour les envois ; les liens sont facultatifs (doubles de test) : sans eux, aucun envoi. */
+export interface SendIndex {
+  get(id: string): IndexedRun | undefined;
+  targetsOf?(originId: string): IndexedRun[];
+  chainOf?(rootId: string): IndexedRun[];
+  rootOf?(id: string): string | null;
+}
+
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
+
+/** Marque de la racine relue de marks.json (donnée modifiable) : `accepted` ou `refused` avec une date valide ; null sinon. */
+export function decisionMark(marks: RunMarks): { outcome: 'accepted' | 'refused'; at: string } | null {
+  const mark = marks.decision;
+  if (typeof mark !== 'object' || mark === null) return null;
+  const { outcome, at } = mark as { outcome?: unknown; at?: unknown };
+  if ((outcome !== 'accepted' && outcome !== 'refused') || typeof at !== 'string' || !ISO.test(at) || Number.isNaN(Date.parse(at))) return null;
+  return { outcome, at };
+}
+
+/** Envoi dont `root` est la racine de la cible : chaîne relue dans l'index, marque lue directement dans marks.json de la racine. */
+export function sendViewOf(root: IndexedRun, index: SendIndex): SendView {
+  const mark = decisionMark(root.marks);
+  const chain = (index.chainOf?.(root.folder) ?? [root]).map((run) => ({
+    id: run.folder,
+    status: run.meta.status as string,
+    createdAt: run.meta.createdAt,
+    finishedAt: isFinal(run.meta.status) ? run.meta.endedAt : null,
+    treated: Array.isArray(run.meta.treatedQuestions) ? run.meta.treatedQuestions : null,
+  }));
+  return {
+    rootId: root.folder,
+    sentIds: [...(root.meta.questionsFrom?.ids ?? [])],
+    createdAt: root.meta.createdAt,
+    rootDecision: mark?.outcome ?? null,
+    acceptedAt: mark?.outcome === 'accepted' ? mark.at : null,
+    chain,
+  };
+}
+
+/**
+ * Envois d'une origine : les cibles liées par l'index dont l'empreinte colle encore aux questions du meta.json d'origine.
+ * Une empreinte qui ne colle plus (meta.json d'origine réécrit) écarte l'envoi, avec un avertissement ; jamais d'exception.
+ */
+export function originSends(origin: IndexedRun, index: SendIndex): { sends: SendView[]; warnings: string[] } {
+  const linked = index.targetsOf?.(origin.folder) ?? [];
+  if (linked.length === 0) return { sends: [], warnings: [] };
+  const questions = readQuestions(origin.meta.questions ?? null);
+  const fingerprint = questions === null ? null : questionsFingerprint(questions);
+  const sends: SendView[] = [];
+  const warnings: string[] = [];
+  for (const target of linked) {
+    if (fingerprint === null || target.meta.questionsFrom?.fingerprint !== fingerprint) {
+      warnings.push(`envoi ${target.folder} ignoré : les questions de ce run ont changé depuis l’envoi, il ne verrouille plus rien`);
+      continue;
+    }
+    sends.push(sendViewOf(target, index));
+  }
+  return { sends, warnings };
+}
+
+/** Racine de la chaîne cible à laquelle appartient ce run (lui-même ou son ancêtre) ; null hors chaîne d'envoi. */
+export function targetRootOf(entry: IndexedRun, index: SendIndex): IndexedRun | null {
+  const rootId = entry.meta.parentRunId ? index.rootOf?.(entry.folder) ?? null : entry.folder;
+  const root = rootId === null ? undefined : index.get(rootId);
+  return root && sendOriginOf(root.meta) !== null ? root : null;
+}
+
+export const VALIDATION_REASONS: Record<string, string> = {
+  'not-a-target': 'ce run n’est pas la cible d’un envoi de questions',
+  superseded: 'un envoi plus récent existe pour ces questions : seule la dernière révision se valide',
+  running: 'un run de la chaîne tourne encore',
+  failed: 'le dernier run de la chaîne a échoué : relancer la révision ou la classer',
+  'already-decided': 'la révision est classée : annuler le classement d’abord',
+};
+
+/**
+ * « Valider la révision » est-il possible pour la chaîne dont `root` est la racine ? `true`, ou le code de refus :
+ * `not-a-target`, `superseded`, `running`, `failed`, `already-decided`. Une validation déjà posée est un succès (idempotent).
+ * Lit la marque de la racine, jamais la décision `authorized` que l'index déduit d'une suite (ADR-0031).
+ */
+export function checkValidatable(root: IndexedRun, index: SendIndex): true | string {
+  const origin = sendOriginOf(root.meta);
+  if (origin === null) return 'not-a-target';
+  const send = sendViewOf(root, index);
+  if (send.rootDecision === 'accepted') return true;
+  const later = (index.targetsOf?.(origin) ?? []).some((other) => other.folder !== root.folder && other.meta.createdAt > root.meta.createdAt);
+  if (later) return 'superseded';
+  const state = sendStateOf(send);
+  if (state === 'running') return 'running';
+  if (send.rootDecision === null && state === 'reopened') return 'failed';
+  if (send.rootDecision === 'refused') return 'already-decided';
+  return true;
+}
+
+export interface TargetView {
+  originRunId: string;
+  /** Racine de la chaîne : « Valider la révision » et « Classer » la visent toujours. */
+  rootRunId: string;
+  state: SendState;
+  treated: TreatedItem[];
+  /** `true`, ou le code de refus de `checkValidatable`. */
+  validatable: true | string;
+  warnings: string[];
+}
+
+/** Ce que le détail d'un run de chaîne cible ajoute : lien vers l'origine, état de l'envoi, validation possible. */
+export function targetView(entry: IndexedRun, index: SendIndex): TargetView | null {
+  const root = targetRootOf(entry, index);
+  const originRunId = root === null ? null : sendOriginOf(root.meta);
+  if (root === null || originRunId === null) return null;
+  const send = sendViewOf(root, index);
+  const warnings: string[] = [];
+  const origin = index.get(originRunId);
+  if (origin === undefined) warnings.push(`run d’origine ${originRunId} introuvable`);
+  else if (!originSends(origin, index).sends.some((candidate) => candidate.rootId === root.folder)) {
+    warnings.push(`les questions de ${originRunId} ont changé depuis l’envoi : l’origine n’est plus verrouillée`);
+  }
+  return {
+    originRunId, rootRunId: root.folder, state: sendStateOf(send), treated: [...treatedOf(send).values()],
+    validatable: checkValidatable(root, index), warnings,
+  };
+}
+
+export interface SendDetail {
+  /** Actions du registre qui déclarent un paramètre `questions`, pour « Envoyer à… » ; vide hors run final porteur de questions. */
+  compatible: { id: string; label: string }[];
+  /** Aperçu du texte envoyé : questions ouvertes, dont celles qui portent un brouillon, taille UTF-8 ; null sans rien à envoyer. */
+  preview: { count: number; withDraft: number; bytes: number } | null;
+  lock: { locked: boolean; targetRunId: string | null; state: SendState | null };
+  warnings: string[];
+}
+
+export interface SendExtras {
+  send: SendDetail;
+  questionStates: Record<string, QuestionState>;
+  sends: { rootId: string; state: SendState; createdAt: string; sentIds: string[] }[];
+  target: TargetView | null;
+}
+
+export const EMPTY_SEND: SendExtras = {
+  send: { compatible: [], preview: null, lock: { locked: false, targetRunId: null, state: null }, warnings: [] },
+  questionStates: {},
+  sends: [],
+  target: null,
+};
+
+/**
+ * Envoi des questions d'un run d'origine pour son détail : actions compatibles, aperçu, verrou, état de chaque question et
+ * de chaque envoi, et lien vers l'origine pour une cible. Sources : le meta.json d'origine seulement, jamais le CR.
+ */
+export function sendExtras(
+  entry: IndexedRun, index: SendIndex, actions: readonly Action[], draft: AnswersFile | null, operator?: string,
+): SendExtras {
+  const { sends, warnings } = originSends(entry, index);
+  const questions = readQuestions(entry.meta.questions ?? null);
+  const target = targetView(entry, index);
+  const exploitable = questions?.some((item) => item.issue === null) ?? false;
+  const lock = isLocked(sends);
+  let preview: SendDetail['preview'] = null;
+  if (questions !== null && exploitable && isFinal(entry.meta.status)) {
+    const ids = openQuestionIds(questions, sends);
+    if (ids.length > 0) {
+      const valid = draft !== null && draft.fingerprint === questionsFingerprint(questions) ? draft : null;
+      try {
+        const text = composeQuestionsText({
+          origin: {
+            id: entry.folder, actionId: entry.meta.actionId,
+            actionLabel: typeof entry.meta.action.label === 'string' && entry.meta.action.label !== '' ? entry.meta.action.label : entry.meta.actionId,
+            params: paramsForSend({ ...(entry.meta.params as Record<string, string>) }, questionsParamName(entry.meta.action), entry.meta.questionsFrom ?? null),
+          },
+          questions, draft: valid, ids, ...(operator !== undefined && { operator }),
+        });
+        preview = {
+          count: ids.length,
+          withDraft: ids.filter((id) => valid !== null && Object.hasOwn(valid.answers, id)).length,
+          bytes: Buffer.byteLength(text, 'utf8'),
+        };
+      } catch {
+        // Aucun délimiteur libre : l'envoi se refuse à la composition, l'aperçu est absent.
+        preview = null;
+      }
+    }
+  }
+  const compatible = exploitable && isFinal(entry.meta.status)
+    ? actions.filter((action) => action.runner === 'claude' && action.params.some((param) => param.type === 'questions'))
+      .map((action) => ({ id: action.id, label: action.label }))
+    : [];
+  return {
+    send: { compatible, preview, lock, warnings: [...warnings, ...(target?.warnings ?? [])] },
+    questionStates: questions === null ? {} : questionStates(questions, sends),
+    sends: sends.map((send) => ({ rootId: send.rootId, state: sendStateOf(send), createdAt: send.createdAt, sentIds: send.sentIds })),
+    target,
+  };
+}
+
+/**
+ * Vue des questions sans celles qu'un envoi validé a traitées : base de la saisie, du contrôle `validateAnswers` et de la
+ * consigne de réponse après validation (ADR-0031). L'empreinte reste celle des questions affichées.
+ */
+export function withoutTreated(view: QuestionsView, states: Record<string, QuestionState>): QuestionsView {
+  return { ...view, items: view.items.filter((item) => states[item.id]?.state !== 'treated') };
 }
 
 /**
@@ -341,12 +556,22 @@ export interface RunDetail extends RunSummary, ChainView {
   grantedCalls: GrantedCall[] | null;
   /** Journal détaillé purgé par la rétention (ADR-0028) : date de la purge ; null sinon (le CR reste lisible). */
   transcriptPurgedAt?: string | null;
+  /** Envoi des questions (#30, ADR-0031) : actions compatibles, aperçu, verrou ; valeurs vides hors origine d'un envoi. */
+  send: SendDetail;
+  /** État de chaque question exploitable (`treated`, `sent`, `untreated`, `open`), par id ; vide sans question. */
+  questionStates: Record<string, QuestionState>;
+  /** Envois de ce run d'origine, du plus ancien au plus récent. */
+  sends: SendExtras['sends'];
+  /** Run d'une chaîne cible : lien vers l'origine, état de l'envoi, validation possible ; null sinon. */
+  target: TargetView | null;
 }
 
 /** Ce que GET /api/runs/:id ajoute au résumé : propositions et appels accordés, calculés par la route. */
 export interface DetailExtras {
   proposals: ProposalsView | null;
   grantedCalls: GrantedCall[] | null;
+  /** Envois de questions, calculés par la route ; sans eux, valeurs vides (`EMPTY_SEND`). */
+  sendExtras?: SendExtras;
   /** Envoi possible, brouillon et réponses héritées, calculés par la route ; sans eux, `questions` sert des valeurs vides. */
   questionsExtras?: QuestionsExtras;
 }
@@ -417,6 +642,7 @@ export function runDetail(
     authorization: entry.meta.authorization ?? null,
     grantedCalls: entry.meta.authorization ? extras.grantedCalls ?? [] : null,
     transcriptPurgedAt: entry.hasTranscript ? null : entry.transcriptPurgedAt ?? null,
+    ...(extras.sendExtras ?? EMPTY_SEND),
   };
 }
 
@@ -497,6 +723,11 @@ export interface ActionSummary {
   /** Outils MCP que l'action peut proposer en fin de run (ADR-0015) ; vide hors action claude ou sans déclaration. */
   proposableTools: string[];
   params: { name: string; type: string; required: boolean; default?: string; pattern?: string }[];
+  /**
+   * Action à paramètre `questions` (ADR-0031) : elle ne se lance que par « Envoyer à… », jamais par le formulaire ni la
+   * palette. Présent (à true) pour ces actions seulement.
+   */
+  questionsOnly?: true;
   /** Action cloud-trigger seulement : dernier run des actions qui déclarent `stateOf` vers elle ; null sinon. */
   stateRun: StateRun | null;
 }
@@ -562,6 +793,7 @@ export function actionSummary(action: Action, index: readonly IndexedRun[], regi
     agent: action.runner === 'claude' ? action.agent ?? null : null,
     proposableTools: action.runner === 'claude' ? [...(action.proposableTools ?? [])] : [],
     params: action.params.map(paramSummary),
+    ...(declaresQuestions(action) && { questionsOnly: true as const }),
     stateRun,
   };
 }
@@ -598,14 +830,50 @@ const awaitsDecision = (run: RunSummary): boolean =>
  * boîte, lu ou non, tant que les questions n'ont pas reçu de réponse (ADR-0025). Sans question exploitable, ou classé,
  * il suit la règle ordinaire (il sort une fois lu).
  */
-const awaitsAnswer = (run: RunSummary): boolean =>
-  run.status === 'A_REPONDRE' && (run.questionsCount ?? 0) > 0 && !run.decision && !(run.childrenCount ?? 0);
+const awaitsAnswer = (run: RunSummary, openQuestions: number | undefined): boolean =>
+  run.status === 'A_REPONDRE' && (openQuestions ?? run.questionsCount ?? 0) > 0 && !run.decision && !(run.childrenCount ?? 0);
+
+/**
+ * Ce que les envois de questions changent pour la boîte d'un run (D56, ADR-0031), calculé par la route depuis l'index :
+ * `locked` : origine dont le dernier envoi est en cours ou à valider, hors boîte ; `openQuestions` : questions exploitables
+ * non traitées d'une origine qui a des envois (règle d'ADR-0025 après validation ou réouverture) ; `targetPending` :
+ * dernier run d'une chaîne cible finie dont la racine n'a pas de marque, dans la boîte lu ou non, jusqu'à Valider ou Classer.
+ */
+export interface InboxFlags {
+  locked?: boolean;
+  openQuestions?: number;
+  targetPending?: boolean;
+}
+
+/** Drapeaux d'envoi de la boîte pour les runs de l'index (D56) ; seuls les runs concernés ont une entrée. */
+export function inboxFlagsOf(runs: readonly IndexedRun[], index: SendIndex): Map<string, InboxFlags> {
+  const flags = new Map<string, InboxFlags>();
+  const set = (id: string, patch: InboxFlags) => flags.set(id, { ...flags.get(id), ...patch });
+  for (const run of runs) {
+    if (sendOriginOf(run.meta) !== null) {
+      const send = sendViewOf(run, index);
+      if (send.rootDecision === null && sendStateOf(send) !== 'running') {
+        let latest: (typeof send.chain)[number] | null = null;
+        for (const member of send.chain) if (latest === null || member.createdAt >= latest.createdAt) latest = member;
+        if (latest !== null) set(latest.id, { targetPending: true });
+      }
+    }
+    if ((index.targetsOf?.(run.folder) ?? []).length > 0) {
+      const { sends } = originSends(run, index);
+      if (sends.length === 0) continue;
+      const questions = readQuestions(run.meta.questions ?? null);
+      set(run.folder, { locked: isLocked(sends).locked, openQuestions: questions === null ? 0 : openQuestionIds(questions, sends).length });
+    }
+  }
+  return flags;
+}
 
 /**
  * Boîte CR : runs finaux non lus de la liste fusionnée et dédoublonnée, par rang de groupe puis du plus récent
  * au plus ancien sur `startedAt ?? createdAt`. Un run qui a une suite en sort (ADR-0012) ; une relance n'y touche pas.
+ * `flags` (#30) : sans eux, la règle est celle d'avant les envois.
  */
-export function buildInbox(summaries: RunSummary[]): Inbox {
+export function buildInbox(summaries: RunSummary[], flags: ReadonlyMap<string, InboxFlags> = new Map()): Inbox {
   const rank = new Map<RunStatus, number>();
   const groupOf = new Map<RunStatus, InboxGroupKey>();
   INBOX_ORDER.forEach((group, position) => {
@@ -615,7 +883,14 @@ export function buildInbox(summaries: RunSummary[]): Inbox {
     }
   });
   const items: InboxItem[] = summaries
-    .filter((run) => groupOf.has(run.status) && !run.quietTodo && (awaitsDecision(run) || awaitsAnswer(run) || (run.readAt === null && !(run.childrenCount ?? 0))))
+    .filter((run) => {
+      if (!groupOf.has(run.status) || run.quietTodo) return false;
+      const flag = flags.get(run.id);
+      // Origine verrouillée par un envoi : le travail est chez la cible.
+      if (flag?.locked) return false;
+      return awaitsDecision(run) || awaitsAnswer(run, flag?.openQuestions) || flag?.targetPending === true
+        || (run.readAt === null && !(run.childrenCount ?? 0));
+    })
     .map((run) => ({ ...run, group: groupOf.get(run.status)! }))
     .sort((a, b) => rank.get(a.status)! - rank.get(b.status)! || byStartDesc(a, b));
   const byStatus: Record<string, number> = {};

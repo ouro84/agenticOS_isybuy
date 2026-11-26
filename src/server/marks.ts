@@ -33,7 +33,14 @@ export interface RefusedDecision {
   at: string;
 }
 
+/** Validation de la révision d'une cible d'envoi (ADR-0031) : marque réversible de la racine de la chaîne, jamais lue comme une décision d'autorisation. */
+export interface AcceptedDecision {
+  outcome: 'accepted';
+  at: string;
+}
+
 export type DecideResult = { ok: true; decision: RefusedDecision | null } | { ok: false; error: string };
+export type AcceptResult = { ok: true; decision: AcceptedDecision } | { ok: false; error: string };
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -193,6 +200,10 @@ export class MarksStore {
     const existing = isRecord(current?.decision) && current.decision.outcome === 'refused' && isIso(current.decision.at)
       ? { outcome: 'refused' as const, at: current.decision.at }
       : null;
+    // Une validation de révision posée n'est jamais écrasée par un refus : l'annuler d'abord (ADR-0031).
+    if (refused && isRecord(current?.decision) && current.decision.outcome === 'accepted') {
+      return { ok: false, error: 'la révision est validée : annuler la validation d’abord' };
+    }
     if (refused ? existing !== null : current?.decision === undefined || current.decision === null) {
       this.index.setMarks(id, current ?? { readAt: null });
       return { ok: true, decision: existing };
@@ -204,6 +215,39 @@ export class MarksStore {
     } catch (error) {
       this.setError(`marks:${id}`, `écriture de marks.json impossible : ${messageOf(error)}`);
       return { ok: false, error: `écriture de la décision impossible : ${messageOf(error)}` };
+    }
+    this.clearError(`marks:${id}`);
+    this.index.setMarks(id, next);
+    return { ok: true, decision };
+  }
+
+  /**
+   * « Valider la révision » (ADR-0031) : écrit `decision: { outcome: 'accepted', at }` dans marks.json de la racine d'une
+   * chaîne cible en gardant ses autres champs. Idempotent : une validation déjà posée n'écrit rien ; un refus posé est
+   * refusé (l'annuler d'abord). Les préconditions de la chaîne sont jugées par l'appelant, dans le même tour de boucle.
+   * L'annulation passe par `decide(id, false)`, qui retire toute marque.
+   */
+  accept(id: string): AcceptResult {
+    let current: RunMarks | null;
+    try {
+      current = loadMarks(id);
+    } catch (error) {
+      this.setError(`marks:${id}`, `marks.json illisible : ${messageOf(error)}`);
+      return { ok: false, error: `marks.json illisible : ${messageOf(error)}` };
+    }
+    const mark = current?.decision;
+    if (isRecord(mark) && mark.outcome === 'accepted' && isIso(mark.at)) {
+      this.index.setMarks(id, current ?? { readAt: null });
+      return { ok: true, decision: { outcome: 'accepted', at: mark.at } };
+    }
+    if (isRecord(mark) && mark.outcome === 'refused') return { ok: false, error: 'la révision est classée : annuler le classement d’abord' };
+    const decision: AcceptedDecision = { outcome: 'accepted', at: new Date(this.now()).toISOString() };
+    const next: RunMarks = { ...(current ?? { readAt: null }), decision };
+    try {
+      writeMarks(id, next);
+    } catch (error) {
+      this.setError(`marks:${id}`, `écriture de marks.json impossible : ${messageOf(error)}`);
+      return { ok: false, error: `écriture de la validation impossible : ${messageOf(error)}` };
     }
     this.clearError(`marks:${id}`);
     this.index.setMarks(id, next);

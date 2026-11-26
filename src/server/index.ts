@@ -79,6 +79,29 @@ export interface IndexedRun {
 /** Remontée vers la racine d'une chaîne : bornée, quel que soit le contenu des meta.json. */
 const MAX_CHAIN_STEPS = 1_000;
 
+/** L'instantané d'action déclare-t-il un paramètre `questions` ? Relu avec méfiance : un meta.json est une donnée modifiable. */
+export function declaresQuestions(action: unknown): boolean {
+  const params = (action as { params?: unknown } | null | undefined)?.params;
+  return Array.isArray(params) && params.some((param) => (param as { type?: unknown } | null)?.type === 'questions');
+}
+
+/** Nom du paramètre `questions` d'un instantané d'action ; null sans lui. */
+export function questionsParamName(action: unknown): string | null {
+  const params = (action as { params?: unknown } | null | undefined)?.params;
+  if (!Array.isArray(params)) return null;
+  const found = params.find((param) => (param as { type?: unknown } | null)?.type === 'questions') as { name?: unknown } | undefined;
+  return typeof found?.name === 'string' ? found.name : null;
+}
+
+/**
+ * Run d'origine dont ce run est la cible d'un envoi (ADR-0031) : racine de chaîne, `questionsFrom` bien formé, action qui
+ * déclare un paramètre `questions`. Un run ordinaire dont le meta.json porte un `questionsFrom` ajouté à la main n'est pas une cible.
+ */
+export function sendOriginOf(meta: RunMeta): string | null {
+  if (meta.parentRunId || !meta.questionsFrom || !declaresQuestions(meta.action)) return null;
+  return meta.questionsFrom.runId;
+}
+
 export interface IndexError {
   id: string;
   message: string;
@@ -179,6 +202,8 @@ export class RunIndex extends EventEmitter<IndexEvents> {
   /** Liens de chaîne (ADR-0012) : parent → suites, original → relances. Les champs de lien ne changent jamais. */
   private readonly childIds = new Map<string, Set<string>>();
   private readonly replayIds = new Map<string, Set<string>>();
+  /** Envois de questions (ADR-0031) : run d'origine → racines des cibles. Reconstruit au démarrage comme les suites. */
+  private readonly sendIds = new Map<string, Set<string>>();
   private watcher: FSWatcher | null = null;
   private rearmTimer: unknown = null;
   private tickTimer: unknown = null;
@@ -250,6 +275,42 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     return this.linked(this.replayIds.get(id));
   }
 
+  /** Racines des cibles dont `questionsFrom.runId` désigne ce run d'origine, dans l'ordre de création (ADR-0031). */
+  targetsOf(originId: string): IndexedRun[] {
+    return this.linked(this.sendIds.get(originId));
+  }
+
+  /** Racine et suites d'une chaîne (parcours par `parentRunId`, 1 000 runs au plus), la racine d'abord. */
+  chainOf(rootId: string): IndexedRun[] {
+    const root = this.runs.get(rootId);
+    if (!root) return [];
+    const result: IndexedRun[] = [root];
+    const seen = new Set<string>([rootId]);
+    for (let position = 0; position < result.length && result.length < MAX_CHAIN_STEPS; position++) {
+      for (const child of this.childrenOf(result[position]!.folder)) {
+        if (seen.has(child.folder)) continue;
+        seen.add(child.folder);
+        result.push(child);
+      }
+    }
+    return result;
+  }
+
+  /** Origine à prévenir quand ce run (racine ou suite d'une cible) change : son verrou et ses états en dépendent. */
+  private originOf(folder: string): string | null {
+    const entry = this.runs.get(folder);
+    if (!entry) return null;
+    const rootId = entry.meta.parentRunId ? this.rootOf(folder) : folder;
+    const root = rootId === null ? undefined : this.runs.get(rootId);
+    const origin = root ? sendOriginOf(root.meta) : null;
+    return origin !== null && origin !== folder && this.runs.has(origin) ? origin : null;
+  }
+
+  private notifyOrigin(folder: string): void {
+    const origin = this.originOf(folder);
+    if (origin !== null) this.emit('updated', origin);
+  }
+
   private linked(ids: Set<string> | undefined): IndexedRun[] {
     if (!ids) return [];
     return [...ids]
@@ -285,6 +346,8 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     entry.childrenCount = this.childIds.get(folder)?.size ?? 0;
     this.syncDecision(entry);
     if (meta.replayOf) addTo(this.replayIds, meta.replayOf, folder);
+    const origin = sendOriginOf(meta);
+    if (origin !== null) addTo(this.sendIds, origin, folder);
     if (!meta.parentRunId || meta.parentRunId === folder) return null;
     addTo(this.childIds, meta.parentRunId, folder);
     const parent = this.runs.get(meta.parentRunId);
@@ -327,6 +390,8 @@ export class RunIndex extends EventEmitter<IndexEvents> {
   private unlink(entry: IndexedRun): string | null {
     const { folder, meta } = entry;
     if (meta.replayOf) removeFrom(this.replayIds, meta.replayOf, folder);
+    const origin = sendOriginOf(meta);
+    if (origin !== null) removeFrom(this.sendIds, origin, folder);
     if (!meta.parentRunId) return null;
     removeFrom(this.childIds, meta.parentRunId, folder);
     const parent = this.runs.get(meta.parentRunId);
@@ -355,6 +420,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     this.syncDecision(entry);
     this.clearError(`${entry.folder}/marks`);
     this.emit('updated', id);
+    this.notifyOrigin(id);
   }
 
   /** Erreurs courantes, une par id, la plus récente d'abord, 50 au plus. */
@@ -493,11 +559,14 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     for (const folder of [...this.runs.keys()]) {
       if (!present.has(folder)) {
         const gone = this.runs.get(folder)!;
+        // Origine lue avant le retrait du run (elle suit les liens de l'index).
+        const origin = this.originOf(folder);
         this.runs.delete(folder);
         removed = true;
         this.emit('removed', folder);
         const parent = this.unlink(gone);
         if (parent) this.emit('updated', parent);
+        if (origin !== null && origin !== parent) this.emit('updated', origin);
       }
     }
     if (removed) this.recomputePositions();
@@ -531,8 +600,11 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     let orphaned = false;
     if (!entry || !sameStat(entry.metaStat, metaStat)) {
       let meta: RunMeta | null;
+      let rawLink: unknown;
       try {
-        meta = normalizeMeta(JSON.parse(readFileSync(metaFile, 'utf8')));
+        const raw: unknown = JSON.parse(readFileSync(metaFile, 'utf8'));
+        meta = normalizeMeta(raw);
+        rawLink = (raw as { questionsFrom?: unknown } | null)?.questionsFrom;
       } catch (error) {
         // Lecture transitoire (EBUSY, synchro OneDrive, JSON tronqué) : la dernière valeur reste, stat non mémorisé.
         this.setError(folder, `meta.json illisible : ${messageOf(error)}`);
@@ -547,9 +619,22 @@ export class RunIndex extends EventEmitter<IndexEvents> {
         this.setError(folder, `meta.json porte l'id ${meta.id}, différent de son dossier : ignoré`);
         return;
       }
+      // `questionsFrom` mal formé (ADR-0031) : le run n'est plus vu comme une cible et ne verrouille rien, l'index le signale.
+      if (rawLink !== undefined && rawLink !== null && !meta.questionsFrom) {
+        this.setError(`${folder}/questionsFrom`, 'questionsFrom mal formé : ce run n’est pas vu comme la cible d’un envoi de questions');
+      } else {
+        this.clearError(`${folder}/questionsFrom`);
+      }
       if (entry) {
         // Passage vu par cet index d'un statut non final à ECHEC orphelin : signalé une fois, après l'événement du run.
         orphaned = !isFinal(entry.meta.status) && isOrphaned(meta) && !isForeignHost(meta);
+        // Lien d'envoi réécrit hors du serveur (synchro) : le lien de l'index suit le meta relu.
+        const before = sendOriginOf(entry.meta);
+        const after = sendOriginOf(meta);
+        if (before !== after) {
+          if (before !== null) removeFrom(this.sendIds, before, folder);
+          if (after !== null) addTo(this.sendIds, after, folder);
+        }
         entry.meta = meta;
         entry.metaStat = metaStat;
       } else {
@@ -597,6 +682,11 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     if (created) this.emit('created', folder);
     else if (changed) this.emit('updated', folder);
     if (relinkedParent) this.emit('updated', relinkedParent);
+    // Un run d'une chaîne d'envoi a changé : le verrou et les états du run d'origine suivent.
+    if (created || changed) {
+      const origin = this.originOf(folder);
+      if (origin !== null && origin !== relinkedParent) this.emit('updated', origin);
+    }
     if (orphaned && this.onOrphan) {
       const notify = this.onOrphan;
       this.safe(`${folder}/orphan`, () => notify(folder));
