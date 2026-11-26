@@ -169,6 +169,16 @@ describe('verrou de la file : adresse et empreinte', () => {
     assert.equal(queueLockPath({ AGENTICOS_LOCK_DIR: other }, dir, 'subjects'), queueLockPath({}, dir, 'subjects'));
     if (isWindows) assert.equal(queueLockPath({}, dir, 'subjects'), `\\\\.\\pipe\\agenticos-subjects-${lockFingerprint(dir)}`);
     assert.equal(queueLockPath({}, dir, 'queue'), queueLockPath({}, dir));
+    if (isWindows) assert.equal(queueLockPath({}, dir, 'queue'), `\\\\.\\pipe\\agenticos-queue-${lockFingerprint(dir)}`);
+    // Sans dir : empreinte du dossier des sujets de l'environnement, pas de AGENTICOS_LOCK_DIR ni de runs/.
+    const saved = process.env.AGENTICOS_SUBJECTS_DIR;
+    try {
+      process.env.AGENTICOS_SUBJECTS_DIR = other;
+      assert.equal(queueLockPath({ AGENTICOS_LOCK_DIR: dir }, undefined, 'subjects'), queueLockPath({}, other, 'subjects'));
+    } finally {
+      if (saved === undefined) delete process.env.AGENTICOS_SUBJECTS_DIR;
+      else process.env.AGENTICOS_SUBJECTS_DIR = saved;
+    }
     assert.equal(new LockTimeoutError(5_000, 'subjects').message, 'verrou des sujets non obtenu en 5 s');
     const subjects = await acquireQueueLock({ lockDir: dir, name: 'subjects', waitMs: 5_000 });
     const queue = await acquireQueueLock({ lockDir: dir, waitMs: 5_000 });

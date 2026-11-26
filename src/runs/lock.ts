@@ -36,7 +36,8 @@ export function lockFingerprint(dir: string): string {
 
 /**
  * Adresse du verrou. L'empreinte vient de `dir` (option des tests), sinon de AGENTICOS_LOCK_DIR (tests), sinon du
- * dossier runs/. Windows : `\\.\pipe\agenticos-<nom>-<empreinte>` (`agenticos-queue-…` pour la file), rien n'est écrit
+ * dossier runs/. Exception, le verrou `subjects` : `dir` sinon le dossier des sujets (`subjectsDir()`), jamais
+ * AGENTICOS_LOCK_DIR, et hors Windows sa socket n'est jamais posée dans le dossier des sujets. Windows : `\\.\pipe\agenticos-<nom>-<empreinte>` (`agenticos-queue-…` pour la file), rien n'est écrit
  * sur disque hors du dossier empreinté. Ailleurs : socket `<nom>.sock` dans ce dossier de test, ou dans
  * `$LOCALAPPDATA|tmpdir/AgenticOS/locks/<empreinte>`.
  */
@@ -59,7 +60,7 @@ export interface LockOptions {
   waitMs?: number;
   /** Dossier dont l'empreinte nomme le verrou (tests) ; défaut AGENTICOS_LOCK_DIR, sinon runs/. */
   lockDir?: string;
-  /** Verrou visé : la file (défaut) ou la passe de rétention. */
+  /** Verrou visé : la file (défaut), la passe de rétention ou les sujets (`lockDir` nomme alors le dossier des sujets). */
   name?: LockName;
 }
 

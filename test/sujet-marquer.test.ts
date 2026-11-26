@@ -1,7 +1,7 @@
 // `agenticos sujet marquer` et markStep (ADR-0032, issue #39 lot B) : contrôles, écriture, concurrence, sorties du CLI.
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -226,5 +226,44 @@ describe('sujet marquer (CLI)', () => {
 
   it('l\'aide cite sujet marquer', () => {
     assert.match(sujet().stderr, /sujet marquer \[--annuler\]/);
+  });
+});
+
+describe('sujet marquer (CLI) : registre et concurrence entre process', () => {
+  it('registre sans parcours ou illisible : code 2 « Marquage impossible : registre inutilisable », rien écrit', () => {
+    subject('r');
+    const empty = path.join(scratch, 'vide.yaml');
+    writeFileSync(empty, 'actions: []\n');
+    for (const file of [empty, path.join(scratch, 'absent.yaml')]) {
+      const result = sujet('marquer', '--registry', file, 'r', 'spec', 'fait');
+      assert.equal(result.code, 2, result.stderr);
+      assert.match(result.stderr, /^Marquage impossible : registre inutilisable/);
+    }
+    assert.equal(existsSync(marksFile('r')), false);
+  });
+
+  it('deux process CLI lancés ensemble sur deux étapes du même sujet : les deux marques, JSON valide', async () => {
+    const run = (...args: string[]) => new Promise<{ code: number | null; stderr: string }>((resolve) => {
+      const child = spawn(process.execPath, [cli, 'sujet', ...args], {
+        cwd: tmpdir(), env: { ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_SUBJECTS_DIR: dir }, stdio: ['ignore', 'ignore', 'pipe'],
+      });
+      let stderr = '';
+      child.stderr.on('data', (chunk) => (stderr += chunk));
+      child.on('close', (code) => resolve({ code, stderr }));
+    });
+    for (let round = 0; round < 3; round++) {
+      const id = `p${round}`;
+      subject(id);
+      const results = await Promise.all([
+        run('marquer', '--registry', registry, id, 'spec', 'fait'),
+        run('marquer', '--registry', registry, id, 'refinement', 'sans-objet'),
+      ]);
+      for (const result of results) assert.equal(result.code, 0, result.stderr);
+      const data = JSON.parse(readFileSync(marksFile(id), 'utf8')) as { schemaVersion: number; marks: Record<string, { state: string }> };
+      assert.equal(data.schemaVersion, 1);
+      assert.deepEqual(Object.keys(data.marks), ['refinement', 'spec']);
+      assert.equal(data.marks.spec.state, 'fait');
+      assert.equal(data.marks.refinement.state, 'sans-objet');
+    }
   });
 });

@@ -24,7 +24,7 @@ const CONTROL = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code ?? 'erreur de lecture';
 /** Clé telle qu'un message peut la citer : courte, sans contrôle. */
-const shown = (key: string) => JSON.stringify(Array.from(key.replace(CONTROL, '?')).slice(0, 40).join(''));
+export const shown = (key: string, max = 40) => JSON.stringify(Array.from(key.replace(CONTROL, '?')).slice(0, max).join(''));
 
 /** Pure : valide un texte d'etapes.json. Fichier inutilisable : `ok: false` ; entrée mal formée : ignorée, avertissement. */
 export function parseStepMarks(text: string): StepMarksRead {

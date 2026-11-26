@@ -6,7 +6,7 @@ import path from 'node:path';
 import { SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import { acquireQueueLock, LockTimeoutError } from '../runs/lock.ts';
 import { writeTextAtomic } from '../runs/store.ts';
-import { MAX_STEP_MARKS, readStepMarks, serializeStepMarks, STEP_MARKS_FILE } from './marks.ts';
+import { MAX_STEP_MARKS, readStepMarks, serializeStepMarks, shown as markShown, STEP_MARKS_FILE } from './marks.ts';
 import type { StepMark, StepMarkState } from './marks.ts';
 import { isReservedName, readSubject, subjectsDir } from './store.ts';
 
@@ -28,7 +28,7 @@ export interface MarkStepInput {
 export type MarkStepResult = { ok: true; mark: StepMark | null } | { ok: false; code: 1 | 2; message: string };
 
 const refuse = (message: string): MarkStepResult => ({ ok: false, code: 2, message: `${REFUSAL}${message}` });
-const shown = (value: string) => JSON.stringify(Array.from(value).slice(0, 80).join(''));
+const shown = (value: string) => markShown(value, 80);
 
 export async function markStep(input: MarkStepInput): Promise<MarkStepResult> {
   const dir = input.dir ?? subjectsDir();

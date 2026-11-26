@@ -329,6 +329,8 @@ async function commandSujet(args: string[]): Promise<number> {
   throw new UsageError(sub ? `sous-commande inconnue : sujet ${sub}` : 'sous-commande attendue : sujet new | sujet list | sujet marquer');
 }
 
+class BrokenRegistryError extends Error {}
+
 /** `agenticos sujet marquer [--annuler] [--registry <f>] [--] <id> <etape> [fait|sans-objet]` (ADR-0032) : seul écrivain d'etapes.json. */
 async function commandSujetMarquer(args: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -347,9 +349,17 @@ async function commandSujetMarquer(args: string[]): Promise<number> {
   let registry: ReturnType<typeof loadRegistry> | undefined;
   const journeyHas = (journeyId: string, step: string): boolean => {
     registry ??= loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
+    if (registry.rootBroken || (registry.journeys ?? []).length === 0) throw new BrokenRegistryError();
     return (registry.journeys ?? []).some((journey) => journey.id === journeyId && journey.steps.some((candidate) => candidate.id === step));
   };
-  const result = await markStep({ id, stepId, state: values.annuler ? null : (state as StepMarkState), journeyHas });
+  let result;
+  try {
+    result = await markStep({ id, stepId, state: values.annuler ? null : (state as StepMarkState), journeyHas });
+  } catch (error) {
+    if (!(error instanceof BrokenRegistryError)) throw error;
+    console.error('Marquage impossible : registre inutilisable ou sans parcours (voir agenticos actions), les étapes ne peuvent pas être vérifiées');
+    return 2;
+  }
   if (!result.ok) {
     console.error(result.message);
     return result.code;
