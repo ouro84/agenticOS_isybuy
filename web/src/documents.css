@@ -82,12 +82,11 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 0 var(--space-2);
+  /* Ligne réservée : le message d'un geste ne pousse pas la liste sous le pointeur. */
+  min-height: 20px;
+  margin: 0 0 var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--text-small);
-}
-.docs-note:empty {
-  margin: 0;
 }
 .docs-note[data-tone='error'] {
   color: var(--color-text);
