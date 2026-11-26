@@ -410,6 +410,8 @@ export function sendAvailability(run: Pick<RunDetail, 'questions' | 'send'>): Se
     if (target === null) return { kind: 'off', reason: 'les questions sont envoyées : valider ou classer la révision d’abord', runId: null };
     return { kind: 'off', reason: `les questions sont ${send.lock.state === 'running' ? 'en révision' : 'en attente de validation'} dans`, runId: target };
   }
+  // Origine classée sans réponse ou réponses déjà parties : le serveur rendrait 409, le bouton est grisé avec sa raison.
+  if (send.unavailable) return { kind: 'off', reason: send.unavailable.reason, runId: null };
   if (send.compatible.length === 0) {
     return { kind: 'off', reason: 'aucune action du registre ne reçoit de questions (paramètre de type questions)', runId: null };
   }
@@ -495,6 +497,15 @@ export const VALIDATION_REASONS: Record<string, string> = {
   stale: 'cet envoi ne correspond plus aux questions du run d’origine : le classer',
 };
 
+/**
+ * Avertissement avant d'annuler la validation d'une révision dépassée (M4) : un envoi plus récent existe, la validation
+ * annulée ne pourra plus être reposée. Null si l'annulation ne coûte rien (ou si ce n'est pas une validation).
+ */
+export function cancelAcceptanceWarning(target: Pick<TargetView, 'superseded'>, decision: TargetDecision): string | null {
+  if (decision.kind !== 'accepted' || target.superseded !== true) return null;
+  return 'Cette révision ne pourra plus être validée : un envoi plus récent existe.';
+}
+
 export interface DecisionButtons {
   /** Raison écrite de « Valider la révision » grisé ; null s'il est possible. */
   validateReason: string | null;
@@ -578,6 +589,8 @@ const SEND_REASONS: Record<string, string> = {
   refused: 'les questions sont classées sans réponse : annuler le classement d’abord',
   'already-answered': 'ces réponses sont déjà envoyées : une suite est en cours ou terminée',
   'no-question': 'aucune question ouverte à envoyer',
+  'answers-unreadable': 'reponses.json illisible : le supprimer ou le corriger avant d’envoyer',
+  busy: 'un envoi ou une réponse de ce run est déjà en cours : réessayer dans un instant',
   'cli-refused': 'le lancement a été refusé',
 };
 

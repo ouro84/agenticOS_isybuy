@@ -222,6 +222,8 @@ export interface SendDetail {
   /** Ce qui partirait : questions ouvertes, dont celles qui portent un brouillon, taille UTF-8 ; null sans rien à envoyer. */
   preview: { count: number; withDraft: number; bytes: number } | null;
   lock: { locked: boolean; targetRunId: string | null; state: SendState | null };
+  /** Raison pour laquelle l'envoi serait refusé (origine classée sans réponse, réponses déjà parties) ; null ou absent sinon. */
+  unavailable?: { code: 'refused' | 'already-answered'; reason: string } | null;
   warnings: string[];
 }
 
@@ -248,6 +250,8 @@ export interface TargetView {
   treated: TreatedQuestion[];
   /** `true`, ou le code de refus : `superseded`, `running`, `failed`, `already-decided`, `stale`, `not-a-target`. */
   validatable: true | 'superseded' | 'running' | 'failed' | 'already-decided' | 'stale' | 'not-a-target';
+  /** Un envoi plus récent existe pour la même origine : annuler la validation de celui-ci la rendrait définitive. */
+  superseded?: boolean;
   warnings: string[];
 }
 

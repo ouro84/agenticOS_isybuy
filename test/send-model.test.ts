@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Answer, Question, QuestionState, QuestionsView, RunDetail, SendDetail, SendEntry, TargetView } from '../web/src/api.ts';
 import {
-  closedQuestions, decisionButtons, describeDecisionError, describeSendError, draftLine, openIdsToSend, ranksOf, readDecisionMark, sendAvailability, sendHistory, sentIdsOf,
+  cancelAcceptanceWarning, closedQuestions, decisionButtons, describeDecisionError, describeSendError, draftLine, openIdsToSend, ranksOf, readDecisionMark, sendAvailability, sendHistory, sentIdsOf,
   summarizeQuestionsParam, targetDecision, untreatedTarget, VALIDATION_REASONS, withoutTreated,
 } from '../web/src/questions.ts';
 
@@ -305,5 +305,34 @@ describe('describeDecisionError : validation, classement, annulation', () => {
     assert.equal(describeDecisionError(err(409, { code: 'running', reason: 'ça tourne.' }), 'classify'), 'Classement impossible : ça tourne.');
     assert.equal(describeDecisionError(err(409), 'cancel'), 'Annulation impossible : erreur du serveur.');
     assert.equal(describeDecisionError(new Error('réseau'), 'accept'), 'Validation impossible : réseau.');
+  });
+});
+
+describe('envoi indisponible et annulation d’une validation dépassée (M4, M8, M9)', () => {
+  it('M9 : origine classée ou réponses déjà parties : bouton grisé avec la raison du serveur', () => {
+    const out = sendAvailability({
+      questions: view(),
+      send: { ...SEND, unavailable: { code: 'refused', reason: 'les questions sont classées sans réponse : annuler le classement d’abord' } },
+    });
+    assert.deepEqual(out, { kind: 'off', reason: 'les questions sont classées sans réponse : annuler le classement d’abord', runId: null });
+    const answered = sendAvailability({
+      questions: view(), send: { ...SEND, unavailable: { code: 'already-answered', reason: 'ces réponses sont déjà envoyées' } },
+    });
+    assert.equal(answered.kind, 'off');
+    assert.equal(sendAvailability({ questions: view(), send: { ...SEND, unavailable: null } }).kind, 'ready');
+  });
+
+  it('M4 : avertissement seulement pour une validation dont un envoi plus récent existe', () => {
+    assert.match(cancelAcceptanceWarning({ superseded: true }, { kind: 'accepted', at: null }) ?? '', /ne pourra plus être validée : un envoi plus récent existe/);
+    assert.equal(cancelAcceptanceWarning({ superseded: false }, { kind: 'accepted', at: null }), null);
+    assert.equal(cancelAcceptanceWarning({}, { kind: 'accepted', at: null }), null);
+    assert.equal(cancelAcceptanceWarning({ superseded: true }, { kind: 'refused', at: null }), null, 'annuler un classement ne coûte rien');
+  });
+
+  it('M8 : reponses.json illisible et envoi en cours : raisons en français', () => {
+    const unreadable = describeSendError({ status: 409, message: 'envoi impossible', code: 'answers-unreadable', reason: null, runId: null });
+    assert.match(unreadable.message, /reponses\.json illisible/);
+    const busy = describeSendError({ status: 409, message: 'envoi impossible', code: 'busy', reason: null, runId: null });
+    assert.match(busy.message, /déjà en cours/);
   });
 });

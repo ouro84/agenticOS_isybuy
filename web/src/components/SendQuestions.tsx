@@ -13,7 +13,7 @@ import { formatDate } from '../format.ts';
 import { useRun } from '../hooks.ts';
 import { paramsOf } from '../runLive.ts';
 import {
-  closedQuestions, decisionButtons, describeDecisionError, describeSendError, draftLine, dropQuestionsParam, openIdsToSend, ranksOf, sendHistory,
+  cancelAcceptanceWarning, closedQuestions, decisionButtons, describeDecisionError, describeSendError, draftLine, dropQuestionsParam, openIdsToSend, ranksOf, sendHistory,
   sentIdsOf, targetDecision,
 } from '../questions.ts';
 import type { SendFailure } from '../questions.ts';
@@ -452,6 +452,8 @@ export function TargetPanel({ run, target, reload }: { run: RunDetail; target: T
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
+  // Confirmation en ligne (pas de modale) avant d'annuler la validation d'une révision dépassée.
+  const [confirming, setConfirming] = useState(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -473,6 +475,7 @@ export function TargetPanel({ run, target, reload }: { run: RunDetail; target: T
   const untreated = sentIds === null ? [] : sentIds.filter((id) => !treatedIds.has(id));
   const decision = targetDecision(source ?? run);
   const buttons = decisionButtons(target);
+  const cancelWarning = cancelAcceptanceWarning(target, decision);
   const originLabel = origin?.label ?? target.originRunId;
   const originLink = (
     <Link to={runPath(target.originRunId)} className="qcard__link">
@@ -484,6 +487,7 @@ export function TargetPanel({ run, target, reload }: { run: RunDetail; target: T
     if (busy) return;
     setBusy(kind);
     setError(null);
+    setConfirming(false);
     try {
       if (kind === 'accept') await acceptRevision(target.rootRunId);
       else if (kind === 'classify') await refuseRun(target.rootRunId);
@@ -655,10 +659,20 @@ export function TargetPanel({ run, target, reload }: { run: RunDetail; target: T
               Révision validée{decision.at ? <> le <span className="num">{formatDate(decision.at)}</span></> : null} : {closedWord}{' '}
               {treated.length > 1 ? 'fermées' : 'fermée'} sur {originLink}.
             </span>
-            <button type="button" className="btn btn--sm btn--ghost" aria-disabled={busy !== null ? 'true' : undefined} onClick={() => void act('cancel')}>
-              {busy === 'cancel' ? <Spinner /> : null}
-              Annuler
-            </button>
+            {confirming ? null : (
+              <button
+                type="button"
+                className="btn btn--sm btn--ghost"
+                aria-disabled={busy !== null ? 'true' : undefined}
+                onClick={() => {
+                  if (cancelWarning !== null) setConfirming(true);
+                  else void act('cancel');
+                }}
+              >
+                {busy === 'cancel' ? <Spinner /> : null}
+                Annuler
+              </button>
+            )}
           </p>
         ) : (
           <p className="qdecided" data-tone="refused">
@@ -674,6 +688,21 @@ export function TargetPanel({ run, target, reload }: { run: RunDetail; target: T
           </p>
         )}
       </div>
+
+      {confirming && cancelWarning !== null ? (
+        <div className="qdecide__reasons" role="alert">
+          <p className="btn-reason">{cancelWarning}</p>
+          <div className="qpanel__actions">
+            <button type="button" className="btn btn--sm btn--ghost" onClick={() => setConfirming(false)}>
+              Garder la validation
+            </button>
+            <button type="button" className="btn btn--sm" aria-disabled={busy !== null ? 'true' : undefined} onClick={() => void act('cancel')}>
+              {busy === 'cancel' ? <Spinner /> : null}
+              Annuler quand même
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {decision.kind === 'todo' && (buttons.validateReason !== null || buttons.classifyReason !== null) ? (
         <div className="qdecide__reasons">
