@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import type { RunFilters, RunStatus } from '../api.ts';
 import { useRuns } from '../hooks.ts';
 import { useInbox } from '../inbox.tsx';
+import { SeasonGarland } from '../izy/Garland.tsx';
 import { Izy } from '../izy/Izy.tsx';
 import { openPalette, shortcutHint } from '../palette.ts';
 import { getPrefs, setSound, subscribePrefs } from '../prefs.ts';
@@ -171,6 +172,7 @@ export function Header() {
           </button>
         </div>
       </div>
+      <SeasonGarland />
     </header>
   );
 }
