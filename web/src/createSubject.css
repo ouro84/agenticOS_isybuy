@@ -1,0 +1,506 @@
+/*
+ * Dialogue « Nouveau sujet » (#38, variante A de la maquette, D168) : plaque à coins coupés sarcelle sur un voile flouté,
+ * comme la palette. Jetons de tokens.css seulement ; boutons, champs, touches et pastilles d'erreur (.btn, .field, .input,
+ * .kbd, .formalert, .fieldrow__*) viennent de styles.css et launch.css.
+ */
+
+.sdlg-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-palette);
+  background: var(--color-scrim);
+  backdrop-filter: blur(var(--blur-scrim));
+}
+.sdlg-scrim[data-state='open'] {
+  animation: sdlg-fade-in var(--motion-base) var(--ease-out);
+}
+.sdlg-scrim[data-state='closed'] {
+  animation: sdlg-fade-out var(--motion-fast) var(--ease-out) forwards;
+}
+
+.sdlg {
+  --cut: var(--cut-xl);
+  position: fixed;
+  inset-block-start: 10vh;
+  inset-inline: 0;
+  z-index: var(--z-palette);
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  width: min(680px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px - 10vh);
+  margin-inline: auto;
+  color: var(--color-text);
+}
+.sdlg:focus-visible {
+  outline: none;
+}
+.sdlg[data-state='open'] {
+  animation: sdlg-rise var(--motion-base) var(--ease-out);
+}
+.sdlg[data-state='closed'] {
+  animation: sdlg-fade-out var(--motion-fast) var(--ease-out) forwards;
+}
+.sdlg::before,
+.sdlg::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.sdlg::before {
+  inset: 0;
+  background: var(--color-accent);
+}
+.sdlg::after {
+  inset: 2px;
+  background: var(--color-surface);
+}
+.sdlg .mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-s);
+}
+
+.sdlg__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 16px 18px 12px 22px;
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+.sdlg__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 auto 0 0;
+  font-family: var(--font-display);
+  font-size: var(--text-l);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+}
+.sdlg__title::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: var(--color-accent);
+  clip-path: polygon(0 0, 55% 0, 100% 50%, 55% 100%, 0 100%, 45% 50%);
+}
+.sdlg__close {
+  min-height: var(--control-height-s);
+}
+.sdlg__form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+}
+.sdlg__body {
+  display: grid;
+  gap: 20px;
+  min-height: 0;
+  padding: 18px 22px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sdlg__body > fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sdlg__lede {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.sdlg__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 2px 2px;
+  padding: 14px 20px 16px;
+  border-top: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+}
+.sdlg__bar .btn--primary {
+  min-width: 156px;
+}
+.sdlg__hint {
+  margin-left: auto;
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+}
+.sdlg__hint .kbd {
+  margin-right: 3px;
+}
+.sdlg__alert {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* Résumé des erreurs en tête du corps : une liste de liens vers les champs fautifs */
+.sdlg .formalert {
+  margin-top: 0;
+}
+.sdlg .formalert ul {
+  display: grid;
+  gap: 2px;
+  flex-basis: 100%;
+  margin: 0;
+  padding-left: 1.2em;
+}
+.sdlg .formalert a {
+  color: inherit;
+  font-weight: var(--weight-bold);
+}
+
+/* Titre : compteur de caractères et aperçu de l'identifiant */
+.sdlg__counter {
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+.sdlg__counter[data-over] {
+  color: var(--color-status-panne);
+}
+.slug {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.slug__k {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-text-faint);
+  font-family: var(--font-display);
+  font-weight: var(--weight-medium);
+}
+.slug__k .icon {
+  width: 14px;
+  height: 14px;
+}
+.slug__v {
+  min-width: 0;
+  padding: 1px 6px;
+  background: var(--color-surface-strong);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+}
+.slug__v[data-empty] {
+  padding: 0;
+  background: none;
+  color: var(--color-text-faint);
+  font-family: var(--font-sans);
+}
+.slug__why {
+  flex-basis: 100%;
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+}
+
+/* Parcours : une ligne par choix, aucune cochée d'office quand il y en a plusieurs (D170) */
+.sdlg__legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-control);
+}
+fieldset:focus-within > .sdlg__legend .sdlg__legend-l {
+  color: var(--color-accent-strong);
+}
+.jopts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 6px;
+}
+.jopt {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 2px 10px;
+  min-height: 56px;
+  padding: 10px 12px;
+  background: var(--color-surface-hover);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-border);
+  cursor: pointer;
+  transition: box-shadow var(--motion-hover) ease-out;
+}
+.jopt:hover {
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-border-strong);
+}
+.jopt:has(input:checked) {
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 var(--border-width-control) var(--color-accent);
+}
+.jopt:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+.jopt input {
+  grid-row: 1 / span 2;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--color-accent);
+}
+.jopt input:focus-visible {
+  outline: none;
+}
+.jopt__l {
+  font-family: var(--font-display);
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+}
+.jopt__s {
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+  line-height: 1.35;
+}
+.jopt:has(input:checked) .jopt__s {
+  color: var(--color-text);
+}
+.jfixed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.jfixed:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+.jfixed b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+}
+
+/* Clés Jira en jetons : le contour d'un champ, les jetons dedans, la saisie à la suite */
+.tokens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--field-height);
+  padding: 5px 6px;
+  border: var(--border-width-control) solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-hover);
+  cursor: text;
+  transition:
+    border-color var(--motion-hover) ease-out,
+    background var(--motion-hover) ease-out;
+}
+.tokens:hover {
+  border-color: var(--color-text-muted);
+}
+.tokens:focus-within {
+  border-color: var(--color-focus);
+  background: var(--color-surface);
+}
+.tokens:has(.tokens__input:focus-visible) {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+.tokens[data-invalid] {
+  border-color: var(--color-status-panne);
+}
+.tokens__input {
+  flex: 1 1 120px;
+  min-width: 110px;
+  height: 32px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-s);
+}
+.tokens__input:focus-visible {
+  outline: none;
+}
+.tokens__input::placeholder {
+  color: var(--color-text-faint);
+  font-family: var(--font-sans);
+}
+.token {
+  --cut: var(--cut-xs);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 0 0 9px;
+  background: var(--color-surface-strong);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-s);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.token small {
+  margin-left: 5px;
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+}
+.token__x {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.token__x:hover {
+  background: var(--color-border);
+  color: var(--color-text);
+}
+.token__x:focus-visible {
+  outline-offset: -3px;
+}
+.token__x .icon {
+  width: 14px;
+  height: 14px;
+}
+.token[data-invalid] {
+  background: var(--color-status-panne-soft);
+  color: var(--color-status-panne);
+  box-shadow: inset 0 0 0 var(--border-width-control) var(--color-status-panne);
+}
+
+/* Documents : repliés sous « Ajouter un lien », une ligne par lien (titre, adresse, retrait) */
+.docrows {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.docrow {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) 40px;
+  align-items: start;
+  gap: 6px 8px;
+}
+.docrow .field {
+  gap: 4px;
+}
+.docrow .field__label {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+.docrow__x {
+  margin-top: 21px;
+}
+.docrow .field__error {
+  font-size: var(--text-xs);
+}
+.sdlg__add {
+  justify-self: start;
+}
+.sdlg__addrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+@keyframes sdlg-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sdlg-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sdlg-rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+/* Écran étroit : marges réduites, bouton principal pleine largeur, cibles tactiles de 44 px */
+@media (max-width: 560px) {
+  .sdlg {
+    inset-block-start: 16px;
+    max-height: calc(100dvh - 32px);
+  }
+  .sdlg__head {
+    padding: 12px 12px 10px 16px;
+  }
+  .sdlg__body {
+    padding: 14px 16px 4px;
+  }
+  .sdlg__bar {
+    padding: 12px 14px 14px;
+  }
+  .sdlg__bar .btn--primary {
+    flex: 1 1 auto;
+  }
+  .sdlg__hint {
+    display: none;
+  }
+  .docrow {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+  .docrow > .field:nth-child(2) {
+    grid-column: 1;
+  }
+  .docrow__x {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
+@media (max-width: 560px), (pointer: coarse) {
+  .sdlg .btn--sm,
+  .sdlg__close,
+  .token,
+  .token__x,
+  .tokens__input {
+    min-height: var(--touch);
+  }
+  .token__x {
+    width: var(--touch);
+    height: var(--touch);
+  }
+  .token {
+    height: var(--touch);
+  }
+  .sdlg .btn--icon,
+  .sdlg .btn--sm.btn--icon {
+    width: var(--touch);
+  }
+}
+
+/* Mouvement réduit : plus d'élévation, le fondu reste (les durées de tokens.css tombent déjà à 0,01 ms) */
+@media (prefers-reduced-motion: reduce) {
+  .sdlg[data-state='open'] {
+    animation-name: sdlg-fade-in;
+  }
+}
