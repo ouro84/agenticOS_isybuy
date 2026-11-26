@@ -221,7 +221,37 @@ describe('reduce', () => {
     s = reduce(s, { type: 'prev' });
     assert.equal(s.recap, false);
     assert.equal(s.current, 2);
-    assert.deepEqual(s.entries, start().entries);
+    // Seul le premier `next` a validé quelque chose : la recommandation de q1 ; q2 et q3 n'ont pas de recommandation.
+    assert.deepEqual(pick(s.entries.q1), { state: 'answered', choice: ['A'], touched: true });
+    assert.equal(s.entries.q2.touched, false);
+    assert.equal(s.entries.q3.touched, false);
+  });
+  it('next sur une question non touchée valide sa recommandation, comme Entrée', () => {
+    const s = reduce(start(), { type: 'next' });
+    assert.deepEqual(pick(s.entries.q1), { state: 'answered', choice: ['A'], touched: true });
+    assert.equal(s.current, 1);
+    assert.deepEqual(toPayload(s).answers.q1, { state: 'answered', choice: ['A'] });
+  });
+  it('next sur la dernière question valide sa recommandation et ouvre le récap', () => {
+    const last = view([q(1), q(2, { recommended: ['B'] })]);
+    const s = reduce({ ...initialState(last, null, {}), current: 1 }, { type: 'next' });
+    assert.equal(s.recap, true);
+    assert.deepEqual(pick(s.entries.q2), { state: 'answered', choice: ['B'], touched: true });
+  });
+  it('next garde le choix déjà fait et ne touche pas une question sans recommandation', () => {
+    let s = reduce(start(), { type: 'choose', id: 'q1', option: 'C' });
+    s = reduce(s, { type: 'next' });
+    assert.deepEqual(pick(s.entries.q1), { state: 'answered', choice: ['C'], touched: true });
+    s = reduce(s, { type: 'next' });
+    assert.equal(s.entries.q2.touched, false);
+  });
+  it('prev, go et recap ne valident aucune recommandation', () => {
+    const base = { ...start(), current: 0 };
+    assert.equal(reduce(base, { type: 'prev' }).entries.q1.touched, false);
+    assert.equal(reduce(base, { type: 'go', index: 1 }).entries.q1.touched, false);
+    const recap = reduce(base, { type: 'recap' });
+    assert.equal(recap.recap, true);
+    assert.equal(recap.entries.q1.touched, false);
   });
   it('note', () => {
     assert.equal(reduce(start(), { type: 'note', text: 'x' }).note, 'x');
@@ -231,6 +261,7 @@ describe('reduce', () => {
     const copy = structuredClone(s);
     reduce(s, { type: 'choose', id: 'q2', option: 'A' });
     reduce(s, { type: 'confirm' });
+    reduce(s, { type: 'next' });
     reduce(s, { type: 'acceptAll' });
     assert.deepEqual(s, copy);
   });
