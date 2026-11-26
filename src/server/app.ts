@@ -47,7 +47,7 @@ import { AGENTICOS_ROOT, isForeignHost, isRunIdShape, markOrphan, requestStop, r
 import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
 import { answersUnreadable, loadAnswers, markSent, saveDraft } from './answers.ts';
-import { isOpenBlockedOutput, MAX_PREVIEW_BYTES, PREVIEW_EXTENSIONS, realRootCache, resolveOpenable, resolveRunOutput } from './open.ts';
+import { isOpenBlockedOutput, MAX_PREVIEW_BYTES, PREVIEW_EXTENSIONS, realRootCache, resolveOpenable, resolveRunOutput, servedHeaders } from './open.ts';
 import type { FileOpener, OpenFs } from './open.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
@@ -73,7 +73,7 @@ import {
   EMPTY_SEND, inboxFlagsOf, inheritedAnswers, legacySummary, originSends, proposalsView, questionsView, runDetail, runSummary, sendExtras, sentReason,
   targetRootOf, VALIDATION_REASONS, withoutTreated,
 } from './view.ts';
-import type { ChainRef, ChainView, ContinuableView, ProposalsView, QuestionsExtras, QuestionsView, RunSummary, SendIndex } from './view.ts';
+import type { ChainRef, OutputState, ChainView, ContinuableView, ProposalsView, QuestionsExtras, QuestionsView, RunSummary, SendIndex } from './view.ts';
 
 /** CSP des pages HTML (AC-9) : aucune ressource hors origine, ce qui ferme l'exfiltration par image d'un CR. */
 export const CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
@@ -85,8 +85,6 @@ const JOURNAL_CHECK_MS = 5_000;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 const MAX_ID_LENGTH = 200;
 const LEGACY_PREFIX = 'legacy:';
-const OUTPUT_INDEX = /^\d{1,3}$/;
-const TEXT_EXTENSIONS = new Set(['.md', '.log', '.txt']);
 /**
  * Reprise des étapes (AC-4) : environ 2 Mo de transcript lus par réponse (une ligne prolongée au-delà peut les
  * dépasser), par fenêtres de 256 Ko, et au plus 2 000 étapes par réponse (coupure sur une frontière de ligne).
@@ -446,10 +444,6 @@ function publicRegistry(view: RegistryView) {
 
 function acceptableId(id: string): boolean {
   return id.length > 0 && id.length <= MAX_ID_LENGTH && !CONTROL_CHARS.test(id) && !id.includes('..');
-}
-
-function contentTypeOf(file: string): string {
-  return TEXT_EXTENSIONS.has(path.extname(file).toLowerCase()) ? 'text/plain; charset=utf-8' : 'application/octet-stream';
 }
 
 /** Sert un fichier par flux, jamais lu en entier en mémoire. */
@@ -1272,6 +1266,20 @@ export function createApp(options: AppOptions): Hono {
   );
 
   /** Action du registre courant d'un run (undefined si retirée). */
+  /** État de chaque fichier produit d'un run (#98), un seul `realpath` du cwd par requête ; plafonné comme les documents d'un sujet. */
+  const outputStatesOf = (entry: IndexedRun, view: RegistryView): OutputState[] => {
+    const outputs: unknown = entry.meta.outputs;
+    if (!Array.isArray(outputs)) return [];
+    const realRootOf = realRootCache(options.documentsFs);
+    const registryAction = registryActionOf(view, entry.meta);
+    return outputs.map((_, n): OutputState => {
+      if (n >= MAX_RUN_OUTPUTS) return 'unknown';
+      const resolved = resolveRunOutput(entry.meta, String(n), registryAction, options.documentsFs, realRootOf);
+      if (resolved.ok) return 'ok';
+      return resolved.reason === 'not-file' ? 'absent' : resolved.reason;
+    });
+  };
+
   const registryActionOf = (view: RegistryView, meta: IndexedRun['meta']) => view.registry.actions.find((candidate) => candidate.id === meta.actionId);
 
   /**
@@ -1839,35 +1847,10 @@ export function createApp(options: AppOptions): Hono {
     const extras = questionsExtras(view, entry);
     return c.json({
       ...runDetail(entry, index.report(id), chainOf(view, entry, proposals), {
-        proposals, grantedCalls: granted, ...(extras && { questionsExtras: extras }),
+        proposals, grantedCalls: granted, outputStates: outputStatesOf(entry, view), ...(extras && { questionsExtras: extras }),
         sendExtras: sendExtras(entry, sendIndex, view.registry.actions, loadAnswers(entry.folder), undefined, index.childrenOf?.(entry.folder) ?? []),
       }),
       subject: attachmentFor(entry.meta, subjectsNow()),
-    });
-  });
-
-  app.get('/api/runs/:id/outputs/:n', (c) => {
-    const id = c.req.param('id');
-    const n = c.req.param('n');
-    const notFound = () => c.json({ error: 'fichier introuvable' }, 404);
-    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !OUTPUT_INDEX.test(n)) return notFound();
-    const entry = index.get(id);
-    const outputs = entry?.meta.outputs ?? [];
-    const position = Number(n);
-    if (!entry || position >= outputs.length) return notFound();
-    const cwd = entry.meta.action.cwd;
-    if (typeof cwd !== 'string' || cwd === '') return notFound();
-    let file: string;
-    try {
-      file = realpathSync(outputs[position]);
-      // Le fichier doit rester sous le dossier de travail de l'action, liens résolus.
-      if (!isInside(realpathSync(cwd), file) || !statSync(file).isFile()) return notFound();
-    } catch {
-      return notFound();
-    }
-    return streamFile(c, file, {
-      'Content-Type': contentTypeOf(file),
-      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(path.basename(file))}`,
     });
   });
 
@@ -1885,7 +1868,7 @@ export function createApp(options: AppOptions): Hono {
     const entry = index.get(id);
     if (!entry) return fail(c.json({ error: 'fichier introuvable', code: 'unknown' }, 404));
     if (opener && !opener.configured) return fail(c.json({ error: opener.unavailable }, 503));
-    const resolved = resolveRunOutput(entry.meta, n, registryActionOf(viewOf(c), entry.meta));
+    const resolved = resolveRunOutput(entry.meta, n, registryActionOf(viewOf(c), entry.meta), options.documentsFs);
     if (resolved.ok) return { ok: true, file: resolved.file, entry, n: Number(n) };
     switch (resolved.reason) {
       case 'outside':
@@ -1900,6 +1883,14 @@ export function createApp(options: AppOptions): Hono {
         return fail(c.json({ error: 'fichier introuvable', code: 'absent' }, 404));
     }
   };
+
+  /** Fichier produit servi par flux (#98) : revalidé comme preview, open et reveal ; types sûrs, jamais de chemin en réponse. */
+  app.get('/api/runs/:id/outputs/:n', (c) => {
+    const resolved = resolveOutput(c);
+    if (!resolved.ok) return resolved.response;
+    const listed: unknown = resolved.entry.meta.outputs?.[resolved.n];
+    return streamFile(c, resolved.file, servedHeaders(resolved.file, typeof listed === 'string' ? listed : resolved.file));
+  });
 
   const PREVIEW_KINDS: Readonly<Record<string, 'markdown' | 'text' | 'json'>> = { '.md': 'markdown', '.txt': 'text', '.json': 'json' };
 

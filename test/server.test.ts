@@ -77,7 +77,10 @@ before(async () => {
   tempRoots.push(lock);
   process.env.AGENTICOS_LOCK_DIR = lock;
   fixture = copyRunsFixture();
-  handle = await startServer({ port: 0, distDir: fixture.site, registryFile: registry });
+  // Le registre de l'action `essai` déclare le dossier de travail du run (#98) : la route outputs/:n revalide contre lui.
+  const serveRegistry = path.join(fixture.root, 'actions.yaml');
+  writeFileSync(serveRegistry, readFileSync(registry, 'utf8').replace('runner: claude, prompt: "Bonjour"', `runner: claude, prompt: "Bonjour", cwd: '${fixture.work.replaceAll("'", "''")}'`));
+  handle = await startServer({ port: 0, distDir: fixture.site, registryFile: serveRegistry });
   host = `127.0.0.1:${handle.port}`;
 });
 
@@ -287,7 +290,7 @@ describe('serveur — API des runs (AC-2, AC-4)', () => {
 
     const m0 = await json(`/api/runs/${M0_RUN}`);
     assert.equal(m0.meta.permissionDenials, null);
-    assert.equal(m0.meta.outputs, null);
+    assert.ok(!('outputs' in m0.meta), 'meta sans chemins de fichiers produits (#98)');
     assert.equal(m0.hasTranscript, false);
     assert.deepEqual(m0.report.frontmatter, {});
   });
@@ -321,7 +324,10 @@ describe('serveur — API des runs (AC-2, AC-4)', () => {
   });
 
   it('refuse un fichier hors du dossier de travail et tout n invalide', async () => {
-    for (const n of ['1', '3', '999', '01a', '-1', '1000', '%2e%2e']) {
+    const outside = await send(`/api/runs/${OK_RUN}/outputs/1`);
+    assert.equal(outside.status, 403);
+    assert.equal(JSON.parse(outside.body).reason, 'outside');
+    for (const n of ['3', '999', '01a', '-1', '1000', '%2e%2e']) {
       assert.equal((await send(`/api/runs/${OK_RUN}/outputs/${n}`)).status, 404, n);
     }
     assert.equal((await send(`/api/runs/${M0_RUN}/outputs/0`)).status, 404);

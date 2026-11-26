@@ -350,7 +350,7 @@ describe('POST /api/runs/:id/outputs/:n/open : .html refusé', () => {
 });
 
 describe('GET /api/runs/:id/outputs/:n (route existante)', () => {
-  it('inchangée : sert encore le fichier du meta.json sous son cwd, 404 hors du cwd', async () => {
+  it('sert le fichier du meta.json sous son cwd, 403 outside hors du cwd (#98)', async () => {
     const mine = file('serve.md', 'contenu servi');
     const elsewhere = file('serve-dehors.md', 'non', outside);
     runs = [fakeRun('run-1', [mine, elsewhere])];
@@ -358,6 +358,8 @@ describe('GET /api/runs/:id/outputs/:n (route existante)', () => {
     const served = await get(app, '/api/runs/run-1/outputs/0');
     assert.equal(served.status, 200);
     assert.equal(served.body, 'contenu servi');
-    assert.equal((await get(app, '/api/runs/run-1/outputs/1')).status, 404);
+    const refused = await get(app, '/api/runs/run-1/outputs/1');
+    assert.equal(refused.status, 403);
+    assert.equal(refused.json.reason, 'outside');
   });
 });

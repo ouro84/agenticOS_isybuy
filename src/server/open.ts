@@ -198,3 +198,29 @@ export const openWithDefaultApp: FileOpener = (file) => launchDetached('Open-Fil
 
 /** Révélateur réel : `scripts/Show-InExplorer.ps1` sélectionne le fichier dans l'explorateur, chemin dans `AGENTICOS_REVEAL_PATH`. */
 export const revealInExplorer: FileOpener = (file) => launchDetached('Show-InExplorer.ps1', 'AGENTICOS_REVEAL_PATH', file);
+
+/** Types servis par `GET /api/runs/:id/outputs/:n` : lisibles en ligne (texte brut, PDF, images) ou en téléchargement forcé. */
+const INLINE_TYPES: Readonly<Record<string, string>> = {
+  '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.json': 'text/plain; charset=utf-8',
+  '.yaml': 'text/plain; charset=utf-8', '.yml': 'text/plain; charset=utf-8', '.csv': 'text/plain; charset=utf-8',
+  '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+};
+
+/**
+ * En-têtes d'un fichier produit servi (#98). Jamais de type exécutable par le navigateur : `.html` et les formats Office
+ * sortent en `application/octet-stream` avec `attachment`. `displayName` vient d'un `meta.json` relu : on n'en garde que
+ * la base, contrôles et caractères de format remplacés par `?`, 200 caractères au plus, encodée en `filename*`.
+ * Une extension hors liste blanche n'arrive jamais ici (refusée en 403 par `resolveRunOutput`).
+ */
+export function servedHeaders(file: string, displayName: string): Record<string, string> {
+  const base = path.win32.basename(displayName).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
+  const name = [...(base === '' ? '?' : base)].slice(0, 200).join('');
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+  const inlineType = INLINE_TYPES[path.extname(file).toLowerCase()];
+  return {
+    'Content-Type': inlineType ?? 'application/octet-stream',
+    'Content-Disposition': `${inlineType === undefined ? 'attachment' : 'inline'}; filename*=UTF-8''${encoded}`,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'no-store',
+  };
+}
