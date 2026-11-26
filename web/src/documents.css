@@ -1,0 +1,597 @@
+/*
+ * Panneau « Documents » de la page d'un sujet et aperçu latéral (ADR-0033, D113 à D117). Reprend la maquette #40
+ * (variante A) : classes `docs`, `docs-group`, `doc`, `doc__*`, `preview`. Jetons de tokens.css seulement, aucune
+ * couleur en dur, aucune animation en boucle. Les cibles de 44 px au tactile et sous 560 px se règlent ici : ni
+ * styles.css ni history.css ne changent.
+ */
+
+/* ---------- Panneau ---------- */
+.docs-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.docs-group {
+  margin-top: 18px;
+}
+.docs-group:first-of-type {
+  margin-top: 4px;
+}
+.docs-group__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+.docs-group__head .sgl {
+  width: 22px;
+  height: 22px;
+}
+.docs-group__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--color-accent-strong);
+}
+.docs-group__icon .icon {
+  width: 18px;
+  height: 18px;
+}
+.docs-group__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-title-sm);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.docs-group__state {
+  color: var(--st, var(--color-text-muted));
+  font-family: var(--font-display);
+  font-size: var(--text-s);
+  font-weight: var(--weight-bold);
+}
+.docs-group__head--links .docs-group__state,
+.docs-group__head:not([data-step-state]) .docs-group__state {
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-weight: var(--weight-medium);
+}
+.docs-group__count {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+  white-space: nowrap;
+}
+.docs-group__count b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-m);
+  font-weight: var(--weight-black);
+}
+.docs-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.docs-note:empty {
+  margin: 0;
+}
+.docs-note[data-tone='error'] {
+  color: var(--color-text);
+  font-weight: var(--weight-bold);
+}
+.docs-note .glyph {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.docs-foot {
+  margin: 16px 0 0;
+  color: var(--color-text-faint);
+  font-size: var(--text-s);
+}
+.docs-foot + .docs-foot {
+  margin-top: 6px;
+}
+.docs-foot .glyph {
+  width: 14px;
+  height: 14px;
+  color: var(--color-status-timeout);
+  vertical-align: -2px;
+}
+.docs-empty__text {
+  max-width: 62ch;
+  margin: 4px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+
+/* ---------- Une ligne ---------- */
+.doc {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) minmax(0, 210px) auto;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: 52px;
+  padding: 7px 8px 7px 10px;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+  transition: border-color var(--motion-hover) ease-out;
+}
+.doc:hover {
+  border-color: var(--color-border-strong);
+}
+.doc__main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.doc__name {
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc[data-source='lien'] .doc__name {
+  font-family: var(--font-sans);
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+}
+/* Le nom est le geste principal : aperçu (.md, .txt, .json) ou application Windows */
+.doc__name--btn,
+.doc__name--link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-strong);
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.doc__name--btn > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doc__name--link {
+  font-family: var(--font-sans);
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+}
+.doc__name--btn:hover,
+.doc__name--link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.doc__name--btn .icon,
+.doc__name--link .icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--color-text-faint);
+}
+.doc__name--btn:focus-visible,
+.doc__name--link:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+.doc__name--btn[aria-busy='true'] {
+  cursor: progress;
+}
+.doc__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.doc__path,
+.doc__host {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Pastille de source : le mot porte la source, la couleur ne fait que la doubler */
+.doc-src {
+  --cut: 4px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  background: var(--color-surface-strong);
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.doc-src[data-source='run'] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+.doc__run,
+.doc__origin {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.doc__run > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doc__run:hover {
+  color: var(--color-text);
+}
+.doc__run:hover > span:last-child {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.doc__run b {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+.doc__origin .mono {
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+}
+/* Deux pictogrammes, jamais de libellé visible : infobulle et nom accessible complet (D116) */
+.doc__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.doc__actions--link {
+  min-width: 1px;
+}
+.doc__act {
+  flex: none;
+  width: 40px;
+  min-width: 0;
+  padding: 0;
+  justify-content: center;
+}
+.doc__act .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* Fichier absent ou refusé : case en pointillés, la raison écrite, boutons indisponibles */
+.doc[data-missing],
+.doc[data-refused] {
+  border-style: dashed;
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-hover);
+}
+.doc[data-missing] .doc__name {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.doc[data-refused] .doc__name {
+  color: var(--color-text-muted);
+}
+.doc__missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-status-timeout);
+  font-weight: var(--weight-bold);
+}
+.doc__missing .glyph {
+  width: 15px;
+  height: 15px;
+}
+.doc__why {
+  grid-column: 2 / -1;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+  line-height: var(--leading-small);
+}
+
+/* Versions (D92) : repli sous la ligne, avertissement du disque */
+.doc__versions {
+  grid-column: 2 / -1;
+  margin: -2px 0 2px;
+}
+.doc__versions > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-s);
+  font-weight: var(--weight-bold);
+  list-style: none;
+  cursor: pointer;
+}
+.doc__versions > summary::-webkit-details-marker {
+  display: none;
+}
+.doc__versions > summary:hover {
+  color: var(--color-text);
+}
+.doc__versions > summary:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+.doc__versions > summary .icon {
+  width: 14px;
+  height: 14px;
+  transition: rotate var(--motion-hover) ease-out;
+}
+.doc__versions[open] > summary .icon {
+  rotate: 90deg;
+}
+.doc__versions-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 0 6px;
+  padding: 6px 10px;
+  background: var(--color-status-timeout-soft);
+  color: var(--color-text);
+  font-size: var(--text-s);
+  line-height: var(--leading-small);
+}
+:root[data-scheme='dark'] .doc__versions-warn {
+  background: color-mix(in srgb, var(--color-status-timeout) 16%, var(--color-surface));
+}
+.doc__versions-warn .glyph {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  color: var(--color-status-timeout);
+}
+.doc__versions ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.doc__versions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+}
+.doc__versions .doc__run {
+  min-height: 36px;
+}
+.doc__versions-k {
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+}
+
+/* ---------- Aperçu latéral : non modal, la page reste lisible à gauche ; plein écran sous 820 px ---------- */
+.preview {
+  position: fixed;
+  top: var(--header-height);
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-toast);
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  width: min(680px, 100vw);
+  border-left: var(--border-width-control) solid var(--color-border-strong);
+  background: var(--color-surface);
+  filter: drop-shadow(-12px 0 24px color-mix(in srgb, var(--color-text) 16%, transparent));
+}
+.preview__head {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 16px 18px 10px 20px;
+}
+.preview__id {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.preview__title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+}
+.preview__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.preview__meta .mono {
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.preview__meta .doc__run {
+  min-height: 28px;
+}
+.preview__close {
+  min-width: 44px;
+  min-height: 44px;
+}
+.preview__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 20px 14px;
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+.preview__acts .icon {
+  width: 16px;
+  height: 16px;
+}
+.preview__body {
+  overflow-y: auto;
+  padding: 20px;
+  overscroll-behavior: contain;
+}
+.preview__body:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.preview .prose {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+/* H1 plus grand que H2 dans l'aperçu (la feuille commune les met à la même taille) */
+.prose--document h1 {
+  margin-top: 0;
+  font-size: var(--text-xl);
+}
+/* Une image d'un document n'est jamais chargée : son texte alternatif entre crochets */
+.prose--document .md-image {
+  color: var(--color-text-muted);
+}
+.preview__pre {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-s);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.preview__foot {
+  margin: 0;
+  padding: 10px 20px;
+  border-top: var(--border-width) solid var(--color-border);
+  color: var(--color-text-faint);
+  font-size: var(--text-s);
+}
+
+/* Ligne dont l'aperçu est ouvert */
+.doc[data-previewing] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+/* ---------- Écrans étroits ---------- */
+@media (max-width: 900px) {
+  .doc {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+  }
+  .doc__run,
+  .doc__origin {
+    grid-row: 2;
+    grid-column: 2 / 3;
+    min-height: 32px;
+  }
+  .doc__actions {
+    grid-row: 1 / 3;
+    grid-column: 3;
+  }
+  .doc__why {
+    grid-row: 3;
+  }
+  .doc__versions {
+    grid-row: auto;
+  }
+}
+@media (max-width: 820px) {
+  .preview {
+    width: 100vw;
+    border-left: 0;
+  }
+}
+@media (max-width: 560px) {
+  .doc {
+    padding: 10px;
+  }
+  .doc__main {
+    grid-column: 2 / -1;
+  }
+  .doc__run,
+  .doc__origin {
+    grid-row: 2;
+    grid-column: 1 / 3;
+  }
+  .doc__actions {
+    grid-row: 2;
+    grid-column: 3;
+    justify-content: flex-end;
+  }
+  .doc__run {
+    white-space: normal;
+  }
+  .doc__run > span:last-child {
+    overflow: visible;
+  }
+  .doc__name,
+  .doc__name--btn {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .doc__versions,
+  .doc__why {
+    grid-column: 1 / -1;
+  }
+  .docs-group__count {
+    margin-left: 0;
+  }
+  .preview__head,
+  .preview__acts,
+  .preview__body,
+  .preview__foot {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+}
+/* Cibles tactiles : 44 px au moins sur écran tactile ou étroit */
+@media (max-width: 560px), (pointer: coarse) {
+  .doc__act {
+    width: 44px;
+    min-height: 44px;
+  }
+  .doc__name--btn,
+  .doc__name--link,
+  .doc__versions > summary,
+  .preview__acts .btn {
+    min-height: 44px;
+  }
+  .doc .doc__run {
+    min-height: 44px;
+  }
+  .doc__versions .doc__run {
+    min-height: 44px;
+  }
+}
