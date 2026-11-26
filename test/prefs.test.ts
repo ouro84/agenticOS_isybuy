@@ -39,8 +39,8 @@ class FakeWindow implements StorageEventTarget {
 }
 
 describe('valeurs par défaut du plan', () => {
-  it('son coupé (décision du 20 novembre 2026), volume 0,25, bulles « toutes »', () => {
-    assert.deepEqual(DEFAULT_PREFS, { son: { actif: false, volume: 0.25 }, bulles: 'toutes' });
+  it('son coupé (décision du 20 novembre 2026), volume 0,25, bulles « toutes », tenue de saison active (#82)', () => {
+    assert.deepEqual(DEFAULT_PREFS, { son: { actif: false, volume: 0.25 }, bulles: 'toutes', saison: true });
     assert.deepEqual(createPrefsStore({ storage: new FakeStorage(), target: null }).get(), DEFAULT_PREFS);
   });
 });
@@ -51,10 +51,22 @@ describe('lecture défensive', () => {
   });
 
   it('chaque champ invalide retombe sur son défaut sans perdre les valides', () => {
-    assert.deepEqual(parsePrefs('{"son":{"actif":"oui","volume":0.6},"bulles":"importantes"}'), { son: { actif: false, volume: 0.6 }, bulles: 'importantes' });
-    assert.deepEqual(parsePrefs('{"son":{"actif":false,"volume":"fort"},"bulles":"bavardes"}'), { son: { actif: false, volume: 0.25 }, bulles: 'toutes' });
-    assert.deepEqual(parsePrefs('{"son":5,"bulles":"aucune"}'), { son: DEFAULT_PREFS.son, bulles: 'aucune' });
+    assert.deepEqual(parsePrefs('{"son":{"actif":"oui","volume":0.6},"bulles":"importantes"}'), { son: { actif: false, volume: 0.6 }, bulles: 'importantes', saison: true });
+    assert.deepEqual(parsePrefs('{"son":{"actif":false,"volume":"fort"},"bulles":"bavardes"}'), { son: { actif: false, volume: 0.25 }, bulles: 'toutes', saison: true });
+    assert.deepEqual(parsePrefs('{"son":5,"bulles":"aucune"}'), { son: DEFAULT_PREFS.son, bulles: 'aucune', saison: true });
     assert.deepEqual(parsePrefs('{"autre":1}'), DEFAULT_PREFS);
+  });
+
+  it('saison (#82) : JSON d’avant #82 (sans saison) → true sans perdre son ni bulles', () => {
+    assert.deepEqual(parsePrefs('{"son":{"actif":true,"volume":0.6},"bulles":"importantes"}'), { son: { actif: true, volume: 0.6 }, bulles: 'importantes', saison: true });
+  });
+
+  it('saison (#82) : booléen gardé, autre type → true sans perdre son ni bulles', () => {
+    assert.equal(parsePrefs('{"saison":false}').saison, false);
+    assert.equal(parsePrefs('{"saison":true}').saison, true);
+    for (const bad of ['"non"', '0', '1', 'null', '[]', '{}']) {
+      assert.deepEqual(parsePrefs(`{"son":{"actif":true,"volume":0.6},"bulles":"aucune","saison":${bad}}`), { son: { actif: true, volume: 0.6 }, bulles: 'aucune', saison: true }, bad);
+    }
   });
 
   it('volume borné à 0..1, arrondi au pas de 0,05', () => {
@@ -83,7 +95,7 @@ describe('lecture défensive', () => {
   it('relit ce qu’un autre chargement a écrit', () => {
     const storage = new FakeStorage();
     storage.data.set(PREFS_KEY, '{"son":{"actif":false,"volume":0.8},"bulles":"importantes"}');
-    assert.deepEqual(createPrefsStore({ storage, target: null }).get(), { son: { actif: false, volume: 0.8 }, bulles: 'importantes' });
+    assert.deepEqual(createPrefsStore({ storage, target: null }).get(), { son: { actif: false, volume: 0.8 }, bulles: 'importantes', saison: true });
   });
 });
 
@@ -96,7 +108,7 @@ describe('écriture et abonnement', () => {
     const before = store.get();
     store.set({ son: { volume: 0.5 } });
     assert.equal(calls, 1);
-    assert.deepEqual(JSON.parse(storage.data.get(PREFS_KEY)!), { son: { actif: false, volume: 0.5 }, bulles: 'toutes' });
+    assert.deepEqual(JSON.parse(storage.data.get(PREFS_KEY)!), { son: { actif: false, volume: 0.5 }, bulles: 'toutes', saison: true });
     assert.notEqual(store.get(), before);
 
     const same = store.get();
@@ -113,9 +125,30 @@ describe('écriture et abonnement', () => {
     assert.equal(store.get().son.volume, 1);
     store.set({ son: { volume: 0.123 } });
     assert.equal(store.get().son.volume, 0.1);
-    store.set({ bulles: 'trop' as never, son: { actif: 'non' as never } });
-    assert.deepEqual(store.get(), { son: { actif: false, volume: 0.1 }, bulles: 'toutes' });
+    store.set({ bulles: 'trop' as never, son: { actif: 'non' as never }, saison: 'non' as never });
+    assert.deepEqual(store.get(), { son: { actif: false, volume: 0.1 }, bulles: 'toutes', saison: true });
   });
+
+  it('saison (#82) : set({ saison: false }) écrit le champ, prévient une fois ; valeur identique sans effet', () => {
+    const storage = new FakeStorage();
+    const store = createPrefsStore({ storage, target: null });
+    let calls = 0;
+    store.subscribe(() => (calls += 1));
+    store.set({ saison: false });
+    assert.equal(calls, 1);
+    assert.equal(store.get().saison, false);
+    assert.deepEqual(JSON.parse(storage.data.get(PREFS_KEY)!), { son: { actif: false, volume: 0.25 }, bulles: 'toutes', saison: false });
+    const same = store.get();
+    store.set({ saison: false });
+    assert.equal(calls, 1);
+    assert.equal(storage.writes, 1);
+    assert.equal(store.get(), same, 'instantané stable');
+    store.set({ son: { volume: 0.5 } });
+    assert.equal(store.get().saison, false, 'un autre champ ne touche pas à saison');
+    store.set({ saison: true });
+    assert.equal(store.get().saison, true);
+  });
+
 
   it('désabonnement ; un abonné qui lève ne bloque pas les autres', () => {
     const store = createPrefsStore({ storage: new FakeStorage(), target: null });
@@ -154,9 +187,19 @@ describe('autre onglet', () => {
     win.fire(PREFS_KEY);
     assert.equal(calls, 1, 'rien n’a changé');
 
+    // #82 : un autre onglet qui ne change que `saison` prévient aussi.
+    storage.data.set(PREFS_KEY, '{"son":{"actif":true,"volume":0.25},"bulles":"toutes","saison":false}');
+    win.fire(PREFS_KEY);
+    assert.equal(calls, 2);
+    assert.equal(store.get().saison, false);
+    storage.data.set(PREFS_KEY, '{"son":{"actif":true,"volume":0.25},"bulles":"toutes"}');
+    win.fire(PREFS_KEY);
+    assert.equal(calls, 3, 'saison retombe sur true');
+    assert.equal(store.get().saison, true);
+
     storage.data.delete(PREFS_KEY);
     win.fire(null);
-    assert.equal(calls, 2, 'stockage vidé : retour aux défauts');
+    assert.equal(calls, 4, 'stockage vidé : retour aux défauts');
     assert.deepEqual(store.get(), DEFAULT_PREFS);
   });
 
