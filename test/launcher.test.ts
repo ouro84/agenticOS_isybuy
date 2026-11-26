@@ -810,3 +810,37 @@ describe('Sujet new — arguments du CLI et traduction de ses codes (#37, ADR-00
     it(label, () => assert.deepEqual(translateCliExit(input, 'subject-new'), expected));
   }
 });
+
+describe('Sujet marquer — arguments du CLI et traduction de ses codes (#39, ADR-0032)', () => {
+  const base = { command: 'subject-mark' as const, subjectId: 'facturation', stepId: 'spec', state: 'fait' as const, registryFile: registry };
+
+  it('arguments en tableau : --registry avant `--`, positionnels après, état seulement s’il y en a un', () => {
+    assert.deepEqual(cliArgs(base, 'cli.ts'), ['cli.ts', 'sujet', 'marquer', '--registry', registry, '--', 'facturation', 'spec', 'fait']);
+    assert.deepEqual(cliArgs({ ...base, state: 'sans-objet' as const }, 'cli.ts').slice(-3), ['facturation', 'spec', 'sans-objet']);
+    assert.deepEqual(cliArgs({ ...base, state: null }, 'cli.ts'), ['cli.ts', 'sujet', 'marquer', '--annuler', '--registry', registry, '--', 'facturation', 'spec']);
+  });
+
+  it('aucune valeur collée à une option : seul le `--` précède les positionnels', () => {
+    const args = cliArgs({ ...base, subjectId: '-x', stepId: '--registry' }, 'cli.ts');
+    assert.ok(args.indexOf('--') < args.indexOf('-x'));
+    assert.ok(args.every((arg) => !/^--[a-z-]+=/.test(arg)));
+    assert.equal(args.filter((arg) => arg === '--registry').length, 2, 'l’id d’étape reste un positionnel, après `--`');
+  });
+
+  const table: [string, CliExit, LaunchResult][] = [
+    ['code 0 : ligne Marque', exit({ stdout: 'Marque facturation spec fait\n' }), { ok: true, id: 'facturation' }],
+    ['code 0 sans ligne', exit({ stdout: 'rien\n' }), { ok: false, status: 503, error: 'le CLI n’a pas rendu de confirmation' }],
+    [
+      'code 2 « Marquage impossible : » → 409 cli-refused',
+      exit({ code: 2, stderr: 'Marquage impossible : sujet clos\n\nUsage : agenticos sujet marquer\n' }),
+      { ok: false, status: 409, error: 'marquage impossible', code: 'cli-refused', reason: 'sujet clos' },
+    ],
+    ['autre code 2 → 400', exit({ code: 2, stderr: 'état attendu : fait ou sans-objet\n' }), { ok: false, status: 400, error: 'état attendu : fait ou sans-objet' }],
+    ['code 1 : verrou ou écriture → 503', exit({ code: 1, stderr: 'verrou non obtenu\n' }), { ok: false, status: 503, error: 'le CLI a échoué' }],
+    ['erreur de spawn', exit({ code: null, spawnError: new Error('spawn ENOENT') }), { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' }],
+    ['délai dépassé, sans ligne', exit({ code: null, timedOut: true }), { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' }],
+  ];
+  for (const [label, input, expected] of table) {
+    it(label, () => assert.deepEqual(translateCliExit(input, 'subject-mark'), expected));
+  }
+});
