@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { IZY_STATE_LABELS, IzyFigure } from '../izy/IzyFigure.tsx';
 import type { IzyState } from '../izy/IzyFigure.tsx';
-import { createPersonaPicker, loadPersona } from '../izy/persona.ts';
+import { createPersonaPicker, festiveAllowed, loadPersona } from '../izy/persona.ts';
 import type { PersonaEvent } from '../izy/state.ts';
+import { getIzy } from '../izy/store.ts';
+import { seasonFestive } from '../izy/useSeason.ts';
 import type { RunStatus } from '../api.ts';
 
 /**
@@ -30,8 +32,11 @@ export function useRunLine(event: PersonaEvent | null, vars: Readonly<Record<str
     const controller = new AbortController();
     loadPersona(fetch, controller.signal)
       .then((persona) => {
-        const picker = createPersonaPicker(Math.random, persona);
-        setLine({ key, text: picker.pick(event, JSON.parse(varsKey) as Record<string, string | null>) });
+        const picker = createPersonaPicker(Math.random, persona, { festive: seasonFestive });
+        // Seul `run_ok` a une banque de saison : tout autre événement de fin est un statut autre que OK.
+        const statuses: RunStatus[] = event === 'run_lance' ? [] : [event === 'run_ok' ? 'OK' : 'INCONNU'];
+        const festive = festiveAllowed(getIzy().expression, statuses);
+        setLine({ key, text: picker.pick(event, JSON.parse(varsKey) as Record<string, string | null>, { festive }) });
       })
       .catch(() => undefined);
     return () => controller.abort();

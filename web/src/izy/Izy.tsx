@@ -37,7 +37,7 @@ import { IZY_STATE_LABELS, IzyFigure, izyStateOf } from './IzyFigure.tsx';
 import { IZY_EXPRESSION_LABELS } from './IzyFace.tsx';
 import { IzyMenu } from './IzyMenu.tsx';
 import type { SaidLine } from './IzyMenu.tsx';
-import { countLines, createPersonaPicker, emptyPersona, loadPersona } from './persona.ts';
+import { countLines, createPersonaPicker, emptyPersona, festiveAllowed, loadPersona } from './persona.ts';
 import type { PersonaPayload, PickOptions } from './persona.ts';
 import {
   allowedAt, deriveIzy, dismissLine, emptyQueue, finishEvent, nextDeadline, offerLine, priorityOf, recentFinishes, releaseLine,
@@ -45,6 +45,7 @@ import {
 } from './state.ts';
 import type { BubbleLine, BubbleQueue, PersonaEvent, RecentFinish } from './state.ts';
 import { publishIzy } from './store.ts';
+import { seasonFestive } from './useSeason.ts';
 import './izy.css';
 
 const RUNNING: RunFilters = { status: ['EN_COURS'] };
@@ -91,7 +92,7 @@ export function Izy() {
   const paletteOpen = usePaletteOpen();
 
   const [persona, setPersona] = useState<PersonaPayload>(emptyPersona);
-  const picker = useMemo(() => createPersonaPicker(), []);
+  const picker = useMemo(() => createPersonaPicker(undefined, emptyPersona(), { festive: seasonFestive }), []);
   const [queue, setQueueState] = useState<BubbleQueue>(emptyQueue);
   const queueRef = useRef(queue);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -130,6 +131,8 @@ export function Izy() {
     panneHeures: persona.reglages.panne_heures,
   };
   const view = deriveIzy(input);
+  const expressionRef = useRef(view.expression);
+  expressionRef.current = view.expression;
   const deadline = nextDeadline(input);
 
   // Le temps seul change la mine (fin des 5 s de coupure, panne qui vieillit) : un minuteur sur la prochaine échéance.
@@ -247,7 +250,10 @@ export function Izy() {
         const now = Date.now();
         const request = requestFor(signal, now);
         if (!request || !allowedAt(prefsRef.current.bulles, request.event, request.statuses)) return;
-        const text = picker.pick(request.event, request.vars, request.options);
+        const text = picker.pick(request.event, request.vars, {
+          ...request.options,
+          festive: festiveAllowed(expressionRef.current, request.statuses),
+        });
         if (text === null) return;
         seq.current += 1;
         const line: BubbleLine = {

@@ -2,7 +2,9 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import type { RefObject } from 'react';
 import { motionSeconds } from '../format.ts';
-import { createPersonaPicker, loadPersona } from '../izy/persona.ts';
+import { createPersonaPicker, festiveAllowed, loadPersona } from '../izy/persona.ts';
+import { getIzy } from '../izy/store.ts';
+import { seasonFestive } from '../izy/useSeason.ts';
 import { historyPath } from '../routes.ts';
 import { CheckIcon } from './HomeIcons.tsx';
 import { Link } from './Link.tsx';
@@ -18,13 +20,14 @@ function useZeroLine(): string | null {
     const controller = new AbortController();
     loadPersona(fetch, controller.signal)
       .then((persona) => {
-        const picker = createPersonaPicker(Math.random, persona);
+        const picker = createPersonaPicker(Math.random, persona, { festive: seasonFestive });
+        const options = { festive: festiveAllowed(getIzy().expression) };
         // Écartée : une réplique qui répète le titre (« Tout est lu. ») ou celle que la bulle d'iZy dit au même
         // moment (même banque, tirage indépendant). Trois tirages au plus, sinon la phrase de repli.
         const said = document.querySelector('.home-bubble__text')?.textContent ?? null;
         const unusable = (text: string | null): boolean => text === null || text.startsWith('Tout est lu') || text === said;
-        let pick = picker.pick('inbox_zero', {});
-        for (let i = 0; i < 2 && unusable(pick); i++) pick = picker.pick('inbox_zero', {});
+        let pick = picker.pick('inbox_zero', {}, options);
+        for (let i = 0; i < 2 && unusable(pick); i++) pick = picker.pick('inbox_zero', {}, options);
         setLine(unusable(pick) ? null : pick);
       })
       .catch(() => undefined);
