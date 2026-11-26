@@ -668,7 +668,7 @@ describe('boîte CR et résumés', () => {
     const item = (await send('/api/runs?limit=200')).json.items.find((entry: any) => entry.id === id);
     const expected = [
       'actionId', 'childrenCount', 'cause', 'costUsd', 'createdAt', 'decision', 'durationMs', 'endedAt', 'hasTranscript', 'id', 'label', 'legacy',
-      'outputsCount', 'parentRunId', 'proposalsCount', 'provider', 'queuePosition', 'questionsCount', 'queued', 'readAt', 'replayOf', 'rootRunId', 'runner',
+      'outputsCount', 'paramPreview', 'parentRunId', 'proposalsCount', 'provider', 'queuePosition', 'questionsCount', 'queued', 'readAt', 'replayOf', 'rootRunId', 'runner',
       'sessionId', 'startedAt', 'status', 'stopRequestedAt',
     ].sort();
     assert.deepEqual(Object.keys(item).sort(), expected);

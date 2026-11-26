@@ -34,6 +34,7 @@ import {
   RUNNERS,
   SETTING_SOURCES,
   SKILL_NAME_PATTERN,
+  descriptionProblem,
   paramPatternRegExp,
   prepareArgProblem,
   prepareExpectProblem,
@@ -88,7 +89,7 @@ const LEGACY_KEYS = new Set(['provider', 'file', 'format', 'actions', 'statuses'
 const LEGACY_STEP = /^[a-z][a-z0-9-]*$/;
 const COMMON_KEYS = [
   'id', 'label', 'runner', 'cwd', 'params', 'timeout',
-  'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'state_of', 'fournit',
+  'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'description', 'state_of', 'fournit',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
   claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'hooks', 'setting_sources', 'agent'],
@@ -636,6 +637,18 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   }
   const scheduleOk = schedule !== undefined && !/[\r\n]/.test(schedule) && schedule.length <= MAX_SCHEDULE_LENGTH;
 
+  // description (ADR-0034) : texte brut affiché, jamais interprété. Une description refusée est un diagnostic non bloquant :
+  // l'action se charge sans elle, l'erreur est poussée dans registry.errors une fois l'action acceptée.
+  let description: string | undefined;
+  let descriptionIssue: RegistryIssue | undefined;
+  const descriptionNode = node('description');
+  if (descriptionNode !== undefined && !(isScalar(descriptionNode) && descriptionNode.value === null)) {
+    const value: unknown = isScalar(descriptionNode) ? descriptionNode.value : undefined;
+    const problem = descriptionProblem(value);
+    if (problem !== null) descriptionIssue = { file, line: lineOf(descriptionNode, start), field: 'description', message: problem };
+    else description = (value as string).trim();
+  }
+
   const stateOf = text('state_of', false);
   if (stateOf !== undefined && !ID_PATTERN.test(stateOf)) fail('state_of', 'id d\'action attendu : minuscules, chiffres et tirets seulement', node('state_of'));
   const stateOfOk = stateOf !== undefined && ID_PATTERN.test(stateOf);
@@ -692,6 +705,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     ...(gainMinutes !== undefined && { gainMinutes }),
     ...(url !== undefined && { url }),
     ...(scheduleOk && { schedule }),
+    ...(description !== undefined && { description }),
     ...(stateOfOk && { stateOf }),
     source: { file, line: start },
   };
@@ -863,6 +877,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   }
   ctx.declared.set(action.id, action.source);
   ctx.actions.push(action);
+  if (descriptionIssue !== undefined) ctx.errors.push(descriptionIssue);
   for (const ref of promptRefs) ref.valid = true;
   if (action.stateOf !== undefined) {
     ctx.stateRefs.push({

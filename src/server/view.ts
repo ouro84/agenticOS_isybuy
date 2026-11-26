@@ -3,6 +3,7 @@
 import path from 'node:path';
 import type { LegacyEntry } from '../providers/agentpo-journal.ts';
 import type { Action, ActionParam } from '../registry/schema.ts';
+import { paramPreviewOf } from '../registry/view.ts';
 import { looksQueued } from '../runs/queue.ts';
 import { proposalProblem, proposalsFingerprint, readProposals, stripProposalsBlock } from '../runs/proposals.ts';
 import { extractQuestions, questionsFingerprint, readQuestions, stripQuestionsBlock } from '../runs/questions.ts';
@@ -18,6 +19,23 @@ import type { TreatedItem } from '../runs/treated.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import type { IndexedRun, ParsedReport, RunDecision } from './index.ts';
 import type { GrantedCall } from './steps.ts';
+
+/** Paramètre principal d'un run (ADR-0034 §1) : valeur nettoyée, masquée et bornée ; texte brut, jamais interprété. */
+export interface RunParamPreview {
+  /** Nom du paramètre (PARAM_NAME_PATTERN, 64 au plus). */
+  name: string;
+  /** Valeur nettoyée, masquée, 80 points de code au plus (« … » compris si coupée). */
+  value: string;
+  truncated: boolean;
+  /** Autres paramètres retenus, non affichés. */
+  others: number;
+}
+
+/** Sujet lisible de l'instantané, pour le filtre et la puce de l'Historique (ADR-0034 §1). */
+export interface RunsSubjectRef { id: string; title: string; status: 'actif' | 'clos' }
+
+export interface ActionsJourneyStep { id: string; label: string; actionId: string | null }
+export interface ActionsJourney { id: string; label: string; provider: string; steps: ActionsJourneyStep[] }
 
 export interface RunSummary {
   id: string;
@@ -64,6 +82,12 @@ export interface RunSummary {
   queued?: boolean;
   queuePosition?: number | null;
   stopRequestedAt?: string | null;
+  /** Paramètre principal (ADR-0034 §1) ; null sans paramètre retenu et pour une entrée héritée. Absent d'un ancien serveur. */
+  paramPreview?: RunParamPreview | null;
+  /** Sujet rattaché (explicite ou déduit, ADR-0029) ; null sinon. Posé par GET /api/runs seulement, pas par `runSummary`. */
+  subjectId?: string | null;
+  /** true si le rattachement est déduit d'une clé Jira. Posé avec `subjectId`. */
+  subjectInferred?: boolean;
 }
 
 export interface OutputLink {
@@ -627,6 +651,7 @@ export function runSummary(entry: IndexedRun): RunSummary {
     questionsCount: answerableQuestions(meta),
     decision: entry.decision ?? null,
     ...queueView(entry),
+    paramPreview: paramPreviewOf(meta),
   };
 }
 
@@ -703,6 +728,7 @@ export function legacySummary(entry: LegacyEntry, labelOf: (actionId: string) =>
     queued: false,
     queuePosition: null,
     stopRequestedAt: null,
+    paramPreview: null,
   };
 }
 
@@ -734,6 +760,8 @@ export interface ActionSummary {
   runner: string;
   url: string | null;
   schedule: string | null;
+  /** Description du fournisseur (ADR-0034 §2) : texte brut, jamais interprété ; null sans description. */
+  description: string | null;
   stateOf: string | null;
   /**
    * Action claude en mode skill : nom du skill, ou pour un `skill_file` le nom du dossier qui le contient (jamais
@@ -810,6 +838,7 @@ export function actionSummary(action: Action, index: readonly IndexedRun[], regi
     runner: action.runner,
     url: action.url ?? null,
     schedule: action.schedule ?? null,
+    description: typeof action.description === 'string' && action.description !== '' ? action.description : null,
     stateOf: action.stateOf ?? null,
     skill: skillName(action),
     agent: action.runner === 'claude' ? action.agent ?? null : null,
