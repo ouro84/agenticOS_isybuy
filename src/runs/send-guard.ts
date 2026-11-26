@@ -54,6 +54,14 @@ function readRootDecision(runsDir: string, rootId: string): { decision: 'accepte
   }
 }
 
+/** Jour AAAAMMJJ précédent (sans fuseau) ; le jour reçu inchangé s'il est illisible. */
+function dayBefore(day: string): string {
+  const date = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(4, 6)) - 1, Number(day.slice(6, 8))));
+  if (Number.isNaN(date.getTime())) return day;
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10).replace(/-/g, '');
+}
+
 /**
  * Envois d'une origine, depuis les fichiers : les runs créés après elle dont `questionsFrom.runId` la désigne (action à
  * paramètre `questions` seulement : le champ ajouté à la main sur un run ordinaire n'en fait pas une cible), leurs
@@ -68,8 +76,9 @@ export function readSendViewsFromFiles(runsDir: string, originId: string): SendV
   }
   const origin = readMetaFile(path.join(runsDir, originId, 'meta.json'));
   const originAt = origin === null ? Number.NaN : timeOf(origin.createdAt);
-  // L'id d'un run commence par sa date locale (AAAAMMJJ) : un dossier d'un jour antérieur à l'origine n'est jamais lu.
-  const day = /^\d{8}-/.test(originId) ? originId.slice(0, 8) : null;
+  // L'id d'un run commence par sa date locale (AAAAMMJJ) : un dossier antérieur d'au moins un jour entier à l'origine n'est
+  // jamais lu (marge pour des machines de fuseaux différents ; le tri exact reste le `createdAt`).
+  const day = /^\d{8}-/.test(originId) ? dayBefore(originId.slice(0, 8)) : null;
   const metas: RunMeta[] = [];
   for (const entry of entries) {
     if (!entry.isDirectory() || !isRunIdShape(entry.name)) continue;
@@ -124,6 +133,14 @@ export type SendPreparation = { ok: true; prepared: PreparedSend } | { ok: false
 
 const refuse = (reason: string): SendPreparation => ({ ok: false, reason });
 
+/** Contrôle 1 de l'ADR-0031 : forme de l'id d'origine et de `--expect`. Rend le refus, sinon null. */
+export function checkSendForms(originId: string, expect: string | undefined): string | null {
+  if (!isRunIdShape(originId)) return `${SEND_PREFIX}id de run d'origine invalide : ${JSON.stringify(originId.length > 80 ? `${originId.slice(0, 80)}…` : originId)}`;
+  if (expect === undefined) return `${SEND_PREFIX}--expect <empreinte des questions affichées> est obligatoire avec --questions-from`;
+  if (!FINGERPRINT_PATTERN.test(expect)) return `${SEND_PREFIX}--expect attend l'empreinte des questions (64 caractères hexadécimaux minuscules)`;
+  return null;
+}
+
 /** Valeurs de `params` qui sont des chaînes : un meta.json relu n'a aucune garantie de type. */
 function stringParams(params: unknown): Record<string, string> {
   const result: Record<string, string> = {};
@@ -151,10 +168,9 @@ export function prepareSend(
   io: { runsDir: string },
 ): SendPreparation {
   const { originId, expect, target } = input;
-  // 1. Forme de l'id d'origine et de l'empreinte attendue.
-  if (!isRunIdShape(originId)) return refuse(`${SEND_PREFIX}id de run d'origine invalide : ${JSON.stringify(originId.length > 80 ? `${originId.slice(0, 80)}…` : originId)}`);
-  if (expect === undefined) return refuse(`${SEND_PREFIX}--expect <empreinte des questions affichées> est obligatoire avec --questions-from`);
-  if (!FINGERPRINT_PATTERN.test(expect)) return refuse(`${SEND_PREFIX}--expect attend l'empreinte des questions (64 caractères hexadécimaux minuscules)`);
+  // 1. Forme de l'id d'origine et de l'empreinte attendue (le CLI l'a déjà contrôlée avant de chercher l'action).
+  const form = checkSendForms(originId, expect);
+  if (form !== null) return refuse(form);
   // 2. Run d'origine lisible, passé par markOrphan, fini, avec des questions relues.
   if (!existsSync(path.join(io.runsDir, originId, 'meta.json'))) return refuse(`${SEND_PREFIX}run d'origine introuvable : ${originId}`);
   try {

@@ -4,7 +4,7 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { PREPARE_MAX_TIMEOUT_MS } from '../registry/schema.ts';
+import { PREPARE_MAX_TIMEOUT_MS, questionsParamOf } from '../registry/schema.ts';
 import type { Action } from '../registry/schema.ts';
 import type { ParamValues } from './params.ts';
 import { isFinal } from './status.ts';
@@ -187,6 +187,7 @@ export function duplicateKey(
 
 /** Champs d'un run qui déterminent sa clé de doublon. */
 export type DuplicateKeySource = Pick<RunMeta, 'actionId' | 'params' | 'parentRunId'> & {
+  questionsFrom?: RunMeta['questionsFrom'];
   action?: Pick<Action, 'params'> | null;
   invocation?: Pick<RunMeta['invocation'], 'cwd'> | null;
 };
@@ -197,6 +198,11 @@ export type DuplicateKeySource = Pick<RunMeta, 'actionId' | 'params' | 'parentRu
  */
 export function linkDuplicateKey(meta: DuplicateKeySource, options: Pick<DuplicateKeyOptions, 'platform'> = {}): string {
   if (meta.parentRunId) return `continue:${meta.parentRunId}`;
+  // Cible d'un envoi de questions (ADR-0031) : le texte composé change à chaque envoi, la clé par paramètres ne servirait à
+  // rien. Seule une action à paramètre `questions` est une cible : le champ posé à la main sur un run ordinaire n'y change rien.
+  if (meta.questionsFrom && Array.isArray(meta.action?.params) && questionsParamOf(meta.action as Action) !== null) {
+    return `questions:${meta.questionsFrom.runId}`;
+  }
   return duplicateKey({ id: meta.actionId, params: meta.action?.params ?? [] }, meta.params, {
     platform: options.platform, cwd: meta.invocation?.cwd || undefined,
   });

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { questionsFingerprint, readQuestions } from '../src/runs/questions.ts';
 import { readSendViewsFromFiles } from '../src/runs/send-guard.ts';
+import { linkDuplicateKey } from '../src/runs/queue.ts';
 import { sendStateOf } from '../src/runs/sends.ts';
 import { waitUntil } from './helpers/wait.ts';
 
@@ -162,7 +163,13 @@ describe('run --questions-from : refus (code 2, aucun run créé)', () => {
     const originId = origin();
     const before = runCount();
     refused(send(originId, { target: 'source' }), before, /Envoi impossible : l'action source ne reçoit pas de questions/);
-    refused(send(originId, { target: 'absente' }), before, /Action inconnue/);
+    refused(send(originId, { target: 'absente' }), before, /^Envoi impossible : Action inconnue ou invalide : absente/m);
+  });
+
+  it('contrôle 1 avant la recherche de la cible : forme de l’id et de --expect jugées d’abord', () => {
+    const before = runCount();
+    refused(cliRun(['run', 'absente', '--questions-from=..\\x', `--expect=${SYNTH}`, '--registry', registryFile]), before, /^Envoi impossible : id de run d'origine invalide/m);
+    refused(cliRun(['run', 'absente', '--questions-from=20200101-000000-source-0000', '--expect=XYZ', '--registry', registryFile]), before, /^Envoi impossible : --expect attend/m);
   });
 
   it('origine classée sans réponse (marque refused d’un A_REPONDRE)', () => {
@@ -338,6 +345,26 @@ describe('readSendViewsFromFiles', () => {
     write('20261120-140000-revision-eeee', { createdAt: '2026-11-20T14:00:00.000Z', questionsFrom: { runId: ORIGIN, fingerprint: 'pas-une-empreinte', ids: ['q1'] } });
     write('20261120-090000-revision-ffff', { createdAt: '2026-11-20T09:00:00.000Z', questionsFrom: { runId: ORIGIN, fingerprint: FP, ids: ['q1'] } });
     assert.deepEqual(readSendViewsFromFiles(dir, ORIGIN).map((view) => view.rootId), [TARGET]);
+  });
+
+  it('cible dont l’id porte la veille de l’origine (autre fuseau) mais un createdAt postérieur : vue par la garde', () => {
+    const early = '20261119-233000-revision-9999';
+    write(early, { createdAt: '2026-11-20T10:30:00.000Z', questionsFrom: { runId: ORIGIN, fingerprint: FP, ids: ['q1'] } });
+    assert.ok(readSendViewsFromFiles(dir, ORIGIN).some((view) => view.rootId === early));
+    // Deux jours avant l'origine : dossier jamais lu, même avec un createdAt postérieur.
+    const far = '20261118-233000-revision-8888';
+    write(far, { createdAt: '2026-11-20T10:30:00.000Z', questionsFrom: { runId: ORIGIN, fingerprint: FP, ids: ['q1'] } });
+    assert.equal(readSendViewsFromFiles(dir, ORIGIN).some((view) => view.rootId === far), false);
+  });
+
+  it('clé d’anti-doublon : questions:<origine> pour une cible, inchangée pour un run ordinaire au champ posé à la main', () => {
+    const meta = (action: unknown, extra: Record<string, unknown> = {}) => ({
+      actionId: 'revision', params: { questions: 'texte' }, parentRunId: null, action: action as { params: never[] },
+      questionsFrom: { runId: ORIGIN, fingerprint: FP, ids: ['q1'] }, ...extra,
+    });
+    assert.equal(linkDuplicateKey(meta(targetAction)), `questions:${ORIGIN}`);
+    assert.notEqual(linkDuplicateKey(meta(plainAction)), `questions:${ORIGIN}`);
+    assert.equal(linkDuplicateKey(meta(targetAction, { parentRunId: TARGET })), `continue:${TARGET}`);
   });
 
   it('dossier absent : aucun envoi', () => {

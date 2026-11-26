@@ -17,7 +17,7 @@ import { resolveParams } from './runs/params.ts';
 import type { ParamValues } from './runs/params.ts';
 import { FINGERPRINT_PATTERN } from './runs/proposals.ts';
 import { readPositiveInt } from './runs/queue.ts';
-import { prepareSend, SEND_PREFIX, sendGuard } from './runs/send-guard.ts';
+import { checkSendForms, prepareSend, SEND_PREFIX, sendGuard } from './runs/send-guard.ts';
 import {
   confirmPreparedDir, dryRunLines, executeRetention, isPartial, planRetention, preparedDirsOf, reportLines, restorePreparedDir, scanRetention,
 } from './runs/retention.ts';
@@ -216,10 +216,18 @@ function parseRunArgs(args: string[]): {
 
 async function commandRun(args: string[], argv: string[]): Promise<number> {
   const { actionId, params, detached, registry: registryFile, replayOf, subject, questionsFrom, expect } = parseRunArgs(args);
+  // Envoi (ADR-0031) : contrôle 1 (formes) avant la recherche de la cible ; tout refus porte « Envoi impossible : ».
+  if (questionsFrom !== undefined) {
+    const form = checkSendForms(questionsFrom, expect);
+    if (form !== null) {
+      console.error(form);
+      return 2;
+    }
+  }
   const registry = loadRegistry(registryFile ? path.resolve(registryFile) : defaultRegistry());
   const action = registry.actions.find((candidate) => candidate.id === actionId);
   if (!action) {
-    console.error(`Action inconnue ou invalide : ${actionId}`);
+    console.error(`${questionsFrom !== undefined ? SEND_PREFIX : ''}Action inconnue ou invalide : ${actionId}`);
     if (registry.errors.length > 0) {
       console.error(`\nLe registre contient ${registry.errors.length} erreur(s) :`);
       for (const issue of registry.errors) console.error(`  ${formatIssue(issue)}`);

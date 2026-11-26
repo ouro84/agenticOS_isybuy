@@ -5,14 +5,13 @@ import { spawn } from 'node:child_process';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { questionsParamOf } from '../registry/schema.ts';
 import type { Action } from '../registry/schema.ts';
 import { LOCK_WAIT_MS, LockTimeoutError, withQueueLock } from './lock.ts';
 import type { ParamValues } from './params.ts';
 import { snapshotAction } from './params.ts';
-import { canStart, findDuplicate, linkDuplicateKey, queueOrder, queuePosition, scanRecentRuns } from './queue.ts';
+import { canStart, findDuplicate, linkDuplicateKey, queuePosition, scanRecentRuns } from './queue.ts';
 import { EXIT_DUPLICATE, exitCodeFor, isFinal } from './status.ts';
-import { AGENTICOS_ROOT, createRun, finishRun, isAlive, isForeignHost, markOrphan, runPath } from './store.ts';
+import { AGENTICOS_ROOT, createRun, finishRun, isAlive, markOrphan, runPath } from './store.ts';
 import type { RunInvocation, RunLink, RunMeta } from './store.ts';
 
 const CLI_PATH = path.join(AGENTICOS_ROOT, 'src', 'cli.ts');
@@ -60,19 +59,6 @@ function startWorker(id: string): Promise<number | null> {
 type Admission = { created: RunMeta; position: number | null } | { duplicateOf: string } | { refusal: string };
 
 /**
- * Cible d'envoi non finie, locale, du même run d'origine (clé `questions:<origine>`, ADR-0031) : le lien relu par
- * `normalizeMeta` est déjà revalidé, et seule une action à paramètre `questions` est une cible (un `questionsFrom`
- * ajouté à la main sur un run ordinaire n'en fait pas une).
- */
-function findSendDuplicate(metas: readonly RunMeta[], originId: string, host: string): RunMeta | null {
-  for (const meta of queueOrder(metas)) {
-    if (isFinal(meta.status) || isForeignHost(meta, host) || meta.parentRunId) continue;
-    if (meta.questionsFrom?.runId === originId && Array.isArray(meta.action?.params) && questionsParamOf(meta.action) !== null) return meta;
-  }
-  return null;
-}
-
-/**
  * Sous le verrou de la file : anti-doublon puis création du run (ADR-0011). Un candidat doublon passe d'abord par
  * markOrphan, pour qu'un run au worker mort ne bloque pas un relancement. La position « En file » est une prévision
  * calculée en traitant le nouveau run comme s'il avait déjà son worker. `guard` (suite autorisée) s'exécute après
@@ -85,14 +71,12 @@ function admit(snapshot: Action, params: ParamValues, invocation: RunInvocation,
   if (unreadable.busy > 0) {
     console.error(`Avertissement : ${unreadable.busy} run(s) récent(s) illisible(s) pour l'instant ; l'anti-doublon ne les voit pas.`);
   }
-  // Même définition que pour les runs existants : la clé se déduit du meta à venir (suite : continue:<parent>). Une cible
-  // d'envoi a la clé `questions:<origine>` (ADR-0031) : le texte composé change à chaque envoi, la clé par paramètres
-  // ne servirait à rien.
-  const originId = link.questionsFrom?.runId ?? null;
-  const key = linkDuplicateKey({ actionId: snapshot.id, params, parentRunId: link.parentRunId ?? null, action: snapshot, invocation });
+  // Même définition que pour les runs existants : la clé se déduit du meta à venir (suite : continue:<parent>,
+  // cible d'un envoi : questions:<origine>, ADR-0031).
+  const key = linkDuplicateKey({ actionId: snapshot.id, params, parentRunId: link.parentRunId ?? null, questionsFrom: link.questionsFrom ?? null, action: snapshot, invocation });
   let candidates = metas;
   for (;;) {
-    const duplicate = originId !== null ? findSendDuplicate(candidates, originId, host) : findDuplicate(candidates, key, { host });
+    const duplicate = findDuplicate(candidates, key, { host });
     if (!duplicate) break;
     if (!isFinal(markOrphan(duplicate.id).status)) return { duplicateOf: duplicate.id };
     candidates = candidates.filter((meta) => meta.id !== duplicate.id);
