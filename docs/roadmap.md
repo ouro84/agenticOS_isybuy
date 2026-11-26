@@ -98,6 +98,7 @@ Critère de sortie : la suite de tests passe en CI sur chaque pull request, et u
 - Pièces jointes d'un sujet (liens et fichiers déposés dans `sujets/<id>/pj/`) pour une vue 360°, transmises comme contexte aux runs des actions qui le demandent (#76).
 - Confort d'usage : squelettes de chargement sur tous les écrans (#78), refonte des écrans Actions et Historique après une critique impeccable (#79).
 - Modèle par défaut selon l'action (#81) : clé `defaultModel` (Sonnet), Haiku pour la lecture, Opus réservé au raisonnement lourd, choix du modèle au lancement. Grille déjà posée dans les manifestes d'AgentPO et d'AgentQA le 25 novembre 2026.
+- iZy en tenue de Noël (#82), avant le 15 décembre : bonnet et répliques de saison du 1er au 31 décembre, courte neige à l'inbox zero, interrupteur dans le menu d'iZy.
 
 Critère de sortie : Arnaud reprend un sujet depuis iZy OS à l'étape où il l'avait laissé.
 
@@ -125,6 +126,7 @@ Critère de sortie : un ticket entrant ou une réunion à venir produit un broui
 - Prompt d'installation et prompt de mise à jour dans le README, pour Claude Code ou Cowork. Pas d'installeur script.
 - `runs/` par poste et renommage complet des identifiants techniques, avec migration des tâches planifiées.
 - Fédération générale des manifestes : chaque fournisseur déclare ses actions, pas seulement AgentPO (#11).
+- Avatars d'iZy au choix (#83) : 4 avatars SVG, même grammaire de mines, choix gardé dans les préférences du navigateur.
 
 Critère de sortie : Laurent installe iZy OS sur son poste avec le seul prompt du README.
 
