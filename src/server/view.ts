@@ -820,6 +820,11 @@ export interface ActionSummary {
    * palette. Présent (à true) pour ces actions seulement.
    */
   questionsOnly?: true;
+  /**
+   * Action claude qui fournit la to-do Notion (`fournit: todo`, D174) : le dashboard ne pose un squelette de to-do que
+   * si le registre en contient une. Présent (à true) pour ces actions seulement.
+   */
+  providesTodo?: true;
   /** Action cloud-trigger seulement : dernier run des actions qui déclarent `stateOf` vers elle ; null sinon. */
   stateRun: StateRun | null;
 }
@@ -887,6 +892,7 @@ export function actionSummary(action: Action, index: readonly IndexedRun[], regi
     proposableTools: action.runner === 'claude' ? [...(action.proposableTools ?? [])] : [],
     params: action.params.map(paramSummary),
     ...(declaresQuestions(action) && { questionsOnly: true as const }),
+    ...(action.runner === 'claude' && action.provides === 'todo' && { providesTodo: true as const }),
     stateRun,
   };
 }

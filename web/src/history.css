@@ -1196,3 +1196,23 @@
     justify-content: center;
   }
 }
+
+/* Squelette de chargement (#78, ADR-0036) : la durée se cale à droite de sa case. */
+.hskel-end {
+  margin-left: auto;
+}
+
+/* Premier chargement (#78) : les chiffres des cinq tuiles sont masqués, puis remplacés par une barre (la pulsation
+   vit sur .skeleton seul, ADR-0036 : la barre des tuiles est fixe). */
+[data-counts-loading] .history-tile__count {
+  position: relative;
+  color: transparent;
+  user-select: none;
+}
+[data-counts-loading='bar'] .history-tile__count::after {
+  content: '';
+  position: absolute;
+  inset: 12% auto 12% 0;
+  width: 1.4ch;
+  background: var(--skeleton-bg);
+}

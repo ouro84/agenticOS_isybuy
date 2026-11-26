@@ -1,0 +1,144 @@
+/*
+ * Squelette de chargement (#78, ADR-0036).
+ *
+ * D137  Primitives aux jetons du thème (ligne de texte, bloc, pastille, cercle). Un gabarit par écran les pose dans
+ *       les vraies classes de mise en page : la hauteur d'une ligne vient de la police et de l'interligne de l'élément
+ *       hôte (`.skeleton-line` contient une espace insécable), jamais d'une hauteur codée en dur.
+ * D138  Pulsation douce d'opacité en boucle tant que ça charge : seule boucle de l'interface, réservée à la classe
+ *       `.skeleton` (testée dans test/skeleton-css.test.ts) ; fixe sous prefers-reduced-motion.
+ * D171  Pulsation A : opacité 1 puis 0,55 sur 1,8 s, ease-in-out. D172 : teinte `--color-border`, et l'encre de la
+ *       plaque sur les plaques foncées (tête de baie d'Actions, plaque de lancement en sombre).
+ * D143  Arrivée des données : fondu croisé de 200 ms à la place du squelette ; sec en mouvement réduit.
+ * Forme : coins coupés comme le reste du monde ; aucune pilule, aucun arrondi sauf le cercle (iZy, avatar).
+ * Les jetons (`--skeleton-*`) sont dans tokens.css.
+ */
+
+/* Toutes les primitives pulsent ensemble : elles naissent au même instant, elles restent en phase. */
+.skeleton {
+  animation: skeleton-pulse var(--skeleton-pulse-ms) ease-in-out infinite;
+}
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: var(--skeleton-low);
+  }
+}
+
+/* Plaques foncées : la teinte claire du thème s'y perdrait, on prend l'encre de la plaque, atténuée. */
+.bay__head .skeleton,
+.ordre__plate .skeleton {
+  --skeleton-bg: color-mix(in oklch, var(--color-on-plate) 24%, transparent);
+}
+
+/* Ligne de texte : occupe exactement la boîte de ligne de l'hôte (police, interligne), barre centrée dedans. */
+.skeleton-line {
+  display: block;
+  width: var(--w, 100%);
+  max-width: 100%;
+  background: linear-gradient(var(--skeleton-bg), var(--skeleton-bg)) left center / 100% var(--skeleton-band) no-repeat;
+  color: transparent;
+  user-select: none;
+  pointer-events: none;
+}
+.skeleton-line::before {
+  content: '\00a0';
+}
+/* Dans une ligne de texte (après un libellé fixe, dans une cellule) */
+.skeleton-line--in {
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+/* Ligne qui passe à la ligne comme le vrai texte (colonne étroite, piste de grille à `auto`) : `<span class="skeleton
+   skeleton-line--wrap">` rempli de n espaces insécables ou de caractères transparents ; une barre par ligne. */
+.skeleton-line--wrap {
+  display: inline;
+  color: transparent;
+  background: linear-gradient(var(--skeleton-bg), var(--skeleton-bg)) left center / 100% var(--skeleton-band) no-repeat;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Bloc : case d'objet, jauge, graphe, zone de texte longue. Coupe optionnelle (`--cut`, posée sur le bloc lui-même :
+   la valeur 0 ici coupe l'héritage du `--cut` d'un .panel ou d'un .btn parent). */
+.skeleton-block {
+  --cut: 0px;
+  display: block;
+  flex: none;
+  width: var(--w, 100%);
+  height: var(--h, 1rem);
+  max-width: 100%;
+  background: var(--skeleton-bg);
+  clip-path: polygon(var(--cut, 0px) 0, 100% 0, 100% calc(100% - var(--cut, 0px)), calc(100% - var(--cut, 0px)) 100%, 0 100%, 0 var(--cut, 0px));
+}
+
+/* Pastille : la forme de la pastille de statut (24 px, coupe 6 px), sans libellé. */
+.skeleton-pill {
+  /* Même ligne de base que .badge (inline-flex dont le premier enfant est le pictogramme de 15 px, centré) : une
+     pastille squelette posée dans une ligne de texte donne la même boîte de ligne que la vraie. */
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: var(--w, 5.25rem);
+  height: var(--h, var(--plate-height));
+  vertical-align: baseline;
+  background: var(--skeleton-bg);
+  --cut: var(--cut-xs);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.skeleton-pill::before {
+  content: '';
+  flex: none;
+  width: var(--glyph-size);
+  height: var(--glyph-size);
+}
+
+/* Cercle : seul arrondi permis (iZy en attente, avatar) */
+.skeleton-circle {
+  display: block;
+  flex: none;
+  width: var(--d, 2rem);
+  height: var(--d, 2rem);
+  border-radius: 50%;
+  background: var(--skeleton-bg);
+}
+
+/* Zone : le squelette et le contenu se croisent à la même place. */
+.skeleton-zone {
+  position: relative;
+}
+.skeleton-zone__leaving {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  animation: skeleton-out var(--motion-base) ease-out both;
+}
+.skeleton-fade {
+  animation: skeleton-in var(--motion-base) ease-out both;
+}
+@keyframes skeleton-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes skeleton-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+  .skeleton-fade,
+  .skeleton-zone__leaving {
+    animation: none;
+  }
+}

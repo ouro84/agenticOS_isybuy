@@ -6,10 +6,14 @@ import { formatWhen, plural } from '../format.ts';
 import { useNow } from '../homeData.ts';
 import { HOME_SUBJECTS_SHOWN, bandCase, followedCount, recentSubjects, tileOf } from '../homeSubjects.ts';
 import type { SubjectTile } from '../homeSubjects.ts';
-import { useSubjects } from '../hooks.ts';
+import { useLinkState, useSubjects } from '../hooks.ts';
+import { isWaiting } from '../skeletonGate.ts';
+import type { SubjectsResponse } from '../api.ts';
 import { subjectPath, subjectsPath } from '../routes.ts';
 import { Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
+import { SkeletonZone } from './Skeleton.tsx';
+import { SubjectsBandSkeleton } from './skeletons/HomeSkeletons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { FolderIcon } from './SubjectIcons.tsx';
 import '../home-subjects.css';
@@ -76,13 +80,21 @@ function Tile({ tile, now }: { tile: SubjectTile; now: number }) {
 }
 
 export function HomeSubjects() {
-  const { data } = useSubjects();
+  const { data, error, loading } = useSubjects();
+  const waiting = isWaiting(loading, data, error, useLinkState());
+  return (
+    <SkeletonZone waiting={waiting} label="des sujets récents" skeleton={<SubjectsBandSkeleton />}>
+      {data ? <Band items={data.items} /> : null}
+    </SkeletonZone>
+  );
+}
+
+function Band({ items }: { items: SubjectsResponse['items'] }) {
   const now = useNow(NOW_TICK_MS);
   const titleId = useId();
-  if (!data) return null;
-  const kind = bandCase(data.items);
-  const shown = kind === 'list' ? recentSubjects(data.items, HOME_SUBJECTS_SHOWN) : [];
-  const followed = followedCount(data.items);
+  const kind = bandCase(items);
+  const shown = kind === 'list' ? recentSubjects(items, HOME_SUBJECTS_SHOWN) : [];
+  const followed = followedCount(items);
   return (
     <Panel className="sj-band" aria-labelledby={titleId}>
       <div className="sj-band__head">

@@ -1,5 +1,6 @@
 // Modèle d'affichage du panneau Documents et de l'aperçu (ADR-0033, D113, D116) : ordre des groupes, phrases, libellés de
 // refus, réindentation d'un JSON. Pur : le serveur calcule la liste, le web ne fait que la mettre en phrase.
+import type { Route } from './routes.ts';
 import type { DocumentAccess, DocumentGroup, DocumentRefusal, OutputState, RunDocument, SubjectDocuments } from './api.ts';
 
 /** D113 : étapes dans l'ordre de la frise, « Hors parcours », puis les liens de `sujet.yaml` en fin de panneau. Le serveur garde `liens` en tête. */
@@ -233,3 +234,9 @@ const EXPLANATIONS: Record<DocumentRefusal, string> = {
 
 /** Phrase sous une ligne non disponible : ce qui s'est passé, sans chemin. */
 export const refusalExplanation = (reason: DocumentRefusal): string => EXPLANATIONS[reason];
+
+/**
+ * « Ouvrir le run du … » de l'aperçu d'un fichier : masqué quand l'aperçu est affiché sur la page de ce même run
+ * (le lien mènerait à la page courante). Compare l'id du run du document à la route courante.
+ */
+export const showsRunLink = (docRunId: string, route: Route): boolean => !(route.name === 'run' && route.id === docRunId);

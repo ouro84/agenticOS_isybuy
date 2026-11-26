@@ -184,7 +184,8 @@
 .arows__head + .bay {
   margin-top: 0;
 }
-.cmdpanel .zone-head + .arows__head {
+/* L'en-tête de colonnes est dans la zone de squelette (zone > enveloppe > en-tête) : le sélecteur la traverse. */
+.cmdpanel .zone-head + .skeleton-zone > div > .arows__head {
   margin-top: 0;
 }
 
@@ -961,5 +962,45 @@ a.mark:focus-visible {
   .crow,
   .sched__card {
     transition: none;
+  }
+}
+
+/* Squelette de chargement (#78, ADR-0036) : ajustements des primitives au panneau de commandes. */
+/* Champ inerte : la géométrie de .input (padding, interligne, bord), teinte du squelette, sans filet. */
+.askel-field {
+  display: block;
+  background: var(--skeleton-bg);
+  border-color: transparent;
+  color: transparent;
+}
+/* Puces et bascule : étirées à la hauteur de la rangée comme les vraies (align-items: stretch). */
+.askel-seg,
+.askel-toggle {
+  --h: auto;
+  max-width: none;
+}
+.askel-seg {
+  --w: 355px;
+}
+.askel-toggle {
+  --w: 109px;
+  --cut: var(--cut-btn);
+}
+.askel-btn {
+  --h: var(--control-height-s);
+}
+@media (max-width: 820px) {
+  .askel-seg,
+  .askel-toggle {
+    --h: calc(34px + 6px + 2 * var(--border-width));
+  }
+}
+@media (max-width: 560px), (pointer: coarse) {
+  .askel-seg,
+  .askel-toggle {
+    --h: calc(var(--touch) + 6px + 2 * var(--border-width));
+  }
+  .askel-btn {
+    --h: var(--touch);
   }
 }

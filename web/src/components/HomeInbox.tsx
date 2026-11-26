@@ -15,7 +15,9 @@ import { markRead } from '../api.ts';
 import type { InboxGroup, InboxItem } from '../api.ts';
 import { formatAgo, groupLabel } from '../format.ts';
 import { arrival, waitingDays } from '../homeData.ts';
+import { useLinkState } from '../hooks.ts';
 import { runPath } from '../routes.ts';
+import { isWaiting } from '../skeletonGate.ts';
 import { proposalsChip } from '../text.ts';
 import { Lamp, goToAnchor, groupAnchor } from './Casiers.tsx';
 import { HOME_ANCHORS } from './HomeAnnunciator.tsx';
@@ -23,6 +25,8 @@ import { CheckIcon, MoreIcon } from './HomeIcons.tsx';
 import { Panel, ZoneHeader } from './Hud.tsx';
 import { InboxZero } from './InboxZero.tsx';
 import { Link } from './Link.tsx';
+import { SkeletonZone } from './Skeleton.tsx';
+import { InboxBodySkeleton } from './skeletons/HomeSkeletons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
@@ -114,6 +118,8 @@ function DecisionLine({ group, label, count }: { group: 'a-repondre' | 'a-valide
 interface HomeInboxProps {
   /** CR de la boîte ; null tant qu'elle n'a pas répondu. */
   items: InboxItem[] | null;
+  /** Lecture de la boîte en échec : le squelette cède la place (D140), la bannière de l’écran dit l’erreur. */
+  failed?: boolean;
   overdue: InboxItem[];
   oubliJours: number;
   /** Dernière ouverture de l'accueil avant celle-ci (ms) : allume la lampe des groupes qui ont reçu du nouveau. */
@@ -126,7 +132,7 @@ interface HomeInboxProps {
   now: number;
 }
 
-export function HomeInbox({ items, overdue, oubliJours, visit, arrivals, zeroPlayed, refresh, now }: HomeInboxProps) {
+export function HomeInbox({ items, failed = false, overdue, oubliJours, visit, arrivals, zeroPlayed, refresh, now }: HomeInboxProps) {
   const [open, setOpen] = useState<Partial<Record<InboxGroup, boolean>>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -135,6 +141,8 @@ export function HomeInbox({ items, overdue, oubliJours, visit, arrivals, zeroPla
   const toValidate = list.filter((item) => item.group === 'a-valider');
   const toAnswer = list.filter((item) => item.group === 'a-repondre');
   const urgent = overdue.length > 0;
+  // `items` nul : premier chargement de la boîte (l'écran parent le passe tant qu'aucune réponse n'est arrivée).
+  const waiting = isWaiting(items === null, items, failed ? true : null, useLinkState());
 
   const mark = async (targets: InboxItem[]): Promise<void> => {
     if (busy || targets.length === 0) return;
@@ -159,6 +167,7 @@ export function HomeInbox({ items, overdue, oubliJours, visit, arrivals, zeroPla
     <Panel tick={urgent ? 'TIMEOUT' : 'accent'} className="home-inbox" id={HOME_ANCHORS.inbox} aria-labelledby="home-inbox-title" tabIndex={-1}>
       <ZoneHeader title="À relire" id="home-inbox-title" count={items === null ? '—' : unread.length} unit="CR non lus" />
 
+      <SkeletonZone waiting={waiting} label="de la boîte" skeleton={<InboxBodySkeleton />}>
       {list.length > 0 ? (
         <>
           <div className="loot" aria-hidden="true">
@@ -240,11 +249,8 @@ export function HomeInbox({ items, overdue, oubliJours, visit, arrivals, zeroPla
         </>
       ) : items !== null ? (
         <InboxZero played={zeroPlayed} />
-      ) : (
-        <p className="state" role="status">
-          Chargement de la boîte…
-        </p>
-      )}
+      ) : null}
+      </SkeletonZone>
     </Panel>
   );
 }

@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import type { DocumentGroup, DocumentRefusal, RunDocument } from '../web/src/api.ts';
 import {
   DOCUMENT_REFUSALS, documentKey, documentsUnit, findPreviewDocument, formatJsonPreview, OPEN_BLOCKED_TEXT, orderGroupsForDisplay,
-  outputErrorText, partialText, refusalText, undeclaredText, versionsText, VERSIONS_WARNING,
+  outputErrorText, partialText, refusalText, showsRunLink, undeclaredText, versionsText, VERSIONS_WARNING,
 } from '../web/src/documentModel.ts';
 
 const group = (key: string, kind: DocumentGroup['kind'], stepId: string | null = null): DocumentGroup => ({ key, kind, stepId, label: key, documents: [] });
@@ -259,5 +259,16 @@ describe('documentsUnit', () => {
   it('parcours inconnu (sans frise) : jamais « par étape »', () => {
     assert.equal(documentsUnit(3, 1, false), '3 fichiers produits et 1 lien');
     assert.ok(!documentsUnit(2, 0, false).includes('étape'));
+  });
+});
+
+describe('aperçu d’un fichier : lien « Ouvrir le run du … »', () => {
+  it('masqué sur la page de ce même run', () => {
+    assert.equal(showsRunLink('r1', { name: 'run', id: 'r1' }), false);
+  });
+  it('affiché sur la page d’un autre run, d’un sujet, ou ailleurs', () => {
+    assert.equal(showsRunLink('r1', { name: 'run', id: 'r2' }), true);
+    assert.equal(showsRunLink('r1', { name: 'subject', id: 'r1' }), true);
+    assert.equal(showsRunLink('r1', { name: 'home' }), true);
   });
 });

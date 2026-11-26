@@ -401,6 +401,13 @@ describe('runSummary, legacySummary, actionSummary', () => {
     const hostile = '<script>alert(1)</script> **gras**';
     assert.equal(actionSummary(scriptAction({ description: hostile }), []).description, hostile, 'texte brut : rendu tel quel');
   });
+
+  it('actionSummary : providesTodo vrai (D174) pour une action claude qui fournit la to-do, absent sinon', () => {
+    const claude = (patch: Record<string, unknown> = {}): Action => ({ ...scriptAction(), runner: 'claude', ...patch }) as unknown as Action;
+    assert.equal(actionSummary(claude({ provides: 'todo' }), []).providesTodo, true);
+    assert.ok(!('providesTodo' in actionSummary(claude(), [])), 'sans fournit : pas de champ');
+    assert.ok(!('providesTodo' in actionSummary(scriptAction({ provides: 'todo' }), [])), 'seule une action claude fournit (comme todo.ts)');
+  });
 });
 
 describe('journeysView', () => {

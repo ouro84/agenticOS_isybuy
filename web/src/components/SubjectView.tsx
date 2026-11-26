@@ -4,10 +4,13 @@ import type { SubjectDetail, Timeline } from '../api.ts';
 import { isUnread } from '../filters.ts';
 import { formatDate, formatWhen, plural } from '../format.ts';
 import { useScreenError } from '../healthState.ts';
-import { useSubject } from '../hooks.ts';
+import { useLinkState, useSubject } from '../hooks.ts';
 import { runPath, screenTitleRef, subjectsPath } from '../routes.ts';
+import { isWaiting } from '../skeletonGate.ts';
 import { defaultStep, endText, jiraHref, launchTarget, noteText, offRouteRuns, reminders, stateWord, stepsWithoutAction, stepsWithoutActionText } from '../subjectModel.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
+import { SkeletonZone } from './Skeleton.tsx';
+import { SubjectSkeleton } from './skeletons/DetailSkeletons.tsx';
 import { Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
@@ -343,6 +346,7 @@ export function SubjectView({ id }: { id: string }) {
   const { data, error, loading, reload } = useSubject(id);
   const missing = error instanceof ApiError && (error.status === 404 || error.status === 422);
   const screenError = useScreenError(missing ? null : error, 'Le sujet n’a pas pu être lu.');
+  const link = useLinkState();
   return (
     <main className="page subj-page">
       {missing && error instanceof ApiError ? (
@@ -354,12 +358,9 @@ export function SubjectView({ id }: { id: string }) {
         </>
       ) : null}
       {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}
-      {loading && !data && !error ? (
-        <p className="state" role="status">
-          Chargement du sujet…
-        </p>
-      ) : null}
-      {data && !missing ? <Body data={data} reload={reload} /> : null}
+      <SkeletonZone waiting={isWaiting(loading, data, error, link)} label="du sujet" skeleton={<SubjectSkeleton />} innerClassName="subj-stack">
+        {data && !missing ? <Body data={data} reload={reload} /> : null}
+      </SkeletonZone>
     </main>
   );
 }

@@ -333,7 +333,7 @@ L'onglet reste ouvert toute la journée et se lit de loin, par fragments. Le sys
 - Fond uni bleu ardoise, sarcelle pour l'interaction, familles de statut conservées.
 - Statut = pictogramme + libellé + couleur, jamais la couleur seule.
 - iZy, robot à visière, six états lisibles à la forme ; grand sur l'accueil, toujours visible ailleurs.
-- Mouvement : une fois par événement, rien d'infini, un simple fondu sous `prefers-reduced-motion`.
+- Mouvement : une fois par événement, rien d'infini sauf la pulsation du squelette de chargement (ADR-0036), un simple fondu sous `prefers-reduced-motion`.
 - Son de fin de run coupé par défaut.
 
 ## Colors
@@ -659,6 +659,19 @@ Carré à coins coupés (8 px) : 40 px dans le journal, 44 à 52 px en tête, 26
 
 Cases égales séparées de 3 px, inclinées de -18°, fond `surface-strong` éteintes, couleur du rôle allumées (EN_COURS pour le délai, sarcelle pour la recharge, TIMEOUT pour un signe en retard). Hauteurs : 20 px (run), 16 px (accueil), 12 à 14 px (instruments), 8 px (recharge). Une jauge dit toujours en clair ce qu'elle compte (« une case par 30 s, échelle 5 min ») et porte `aria-hidden` : sa valeur est écrite à côté.
 
+### Squelettes de chargement (#78, ADR-0036)
+
+La page dessinée avant ses données, aux mêmes places, pour que rien ne saute à leur arrivée. `web/src/components/Skeleton.tsx`, feuille `web/src/skeleton.css`.
+
+- **Primitives** (classe `skeleton`, `aria-hidden`) : ligne de texte, bloc, pastille, cercle. La ligne prend la hauteur de ligne de son hôte (police, interligne) et y centre une barre de 0,62 em : aucune hauteur codée en dur. Le bloc sert aux cases d'objet, jauges, graphes et textes longs ; il peut porter une coupe. La pastille a la forme de la pastille de statut (24 px, coupe 6 px), sans libellé. Le cercle est le seul arrondi (iZy en attente, avatar) ; tout le reste a des coins coupés, jamais de pilule.
+- **Gabarits** : un par écran, fait de primitives posées dans les vraies classes de mise en page de l'écran. Titres de zone, libellés fixes et boutons de structure s'affichent tels quels. Écart avec la page chargée : 3 px au plus, à 1440 et à 375 px.
+- **Teinte** : `border` (1,66:1 en clair, 1,57:1 en sombre). Sur une plaque foncée (`plate`), l'encre de la plaque : `--skeleton-bg` y est redéfini en `on-plate` mêlée de transparence (`color-mix`). Aucune couleur en dur.
+- **Pulsation** : opacité 1 → 0,55 → 1 sur 1,8 s, `ease-in-out`, en boucle tant que la zone charge. Toutes les primitives pulsent en phase. C'est la seule boucle du système (voir Motion). Fixe sous `prefers-reduced-motion`.
+- **Jetons** : `--skeleton-bg` (teinte, `var(--color-border)`), `--skeleton-low` (0,55), `--skeleton-pulse-ms` (1800 ms), `--skeleton-band` (0,62 em, barre d'une ligne), dans `web/src/tokens.css`.
+- **Quand** : premier chargement seulement (zone sans donnée), après 150 ms d'attente, puis 300 ms au moins une fois visible. Jamais sur un rechargement, jamais hors ligne. Une erreur remplace le squelette par le message d'erreur de l'écran, dans le même cadre : rien ne pulse sur un échec. La to-do n'a de squelette que si le registre a une action qui la fournit (`providesTodo`, D174) ; déclencheurs, encadrés santé et registre, carte des passages : aucun squelette.
+- **Arrivée** : fondu croisé de 200 ms (`--motion-base`) vers le contenu, à la même place, une fois ; sec en mouvement réduit. iZy ne change pas de pose pendant un chargement.
+- **Accessibilité** : l'enveloppe intérieure de la zone porte `aria-busy="true"`, le texte « Chargement de … » en `visually-hidden` avec `role="status"` est hors d'elle ; le squelette est masqué aux lecteurs d'écran.
+
 ### iZy
 
 Robot à tête arrondie (galet 120×110 dans une boîte de 200×210), oreilles, visière `screen`, antenne à boule, deux bras, propulseur et sa flamme, ombre au sol. Contour de 4 px dans `--iz-rim` (couleur de l'état), yeux et boule dans `--iz-c` (`izy-glow-*`). Corps en `surface`. Un socle radial à 30 % de la sarcelle sous lui sur l'accueil.
@@ -698,6 +711,8 @@ Sur l'accueil la miniature est masquée : iZy y est déjà en grand.
 
 Le mouvement dit « quelque chose vient de changer ici », une fois. Aucune animation n'a de boucle : aucune règle `infinite` dans la maquette, et le bloc de mouvement réduit force `animation-iteration-count: 1`. Seule exception de vie, le clignement d'iZy : un geste bref joué par un minuteur (toutes les 12 à 30 s), pas une animation CSS en boucle.
 
+**Une exception écrite, une seule** (ADR-0036) : la pulsation du squelette de chargement. Elle tourne en boucle tant qu'une zone attend son premier chargement, et s'arrête avec l'attente. Elle vit sur la classe `.skeleton` de `skeleton.css` et nulle part ailleurs ; `test/skeleton-css.test.ts` refuse tout autre `infinite` dans `web/src`. Elle est fixe sous `prefers-reduced-motion`. Voir « Squelettes de chargement » plus bas.
+
 | Geste | Quoi | Durée | Courbe | Où |
 |---|---|---|---|---|
 | changement d'état | le corps d'iZy pivote ou se soulève vers sa pose | 350 ms | `cubic-bezier(.2, .8, .2, 1)` | iZy, à chaque changement d'état |
@@ -716,12 +731,14 @@ Le mouvement dit « quelque chose vient de changer ici », une fois. Aucune anim
 | chargé | fond du bouton de `accent-soft` à son fond | 500 ms | ease-out | bouton qui vient d'agir |
 | appui | translation de 1 px | 120 ms | ease-out | bouton |
 | survol | fond ou bord | 150 ms | ease-out | lignes, boutons, tuiles |
+| pulsation du squelette | opacité 1 → 0,55 → 1, en boucle tant que la zone charge (seule boucle permise, ADR-0036) | 1,8 s par cycle | `ease-in-out` | squelette d'un premier chargement lent ; fixe sous `prefers-reduced-motion` |
+| arrivée des données | fondu croisé du squelette vers le contenu, à la même place | 200 ms (`--motion-base`) | ease-out | zone qui sort d'un squelette, une fois ; sec sous `prefers-reduced-motion` |
 
 Jetons de portage : `--motion-fast` 120 ms, `--motion-blink` 60 ms, `--motion-base` 200 ms (fondu du mouvement réduit), `--motion-slow` 350 ms, `--motion-draw` 900 ms, `--motion-stamp` 450 ms, `--motion-fresh` 1200 ms, `--motion-alarm` 1400 ms, `--ease-out` `cubic-bezier(.2, .8, .2, 1)`, `--ease-pop` `cubic-bezier(.2, .9, .3, 1.3)`. Côté React, Motion sous `MotionConfig reducedMotion="user"`.
 
 **Ce qui ne bouge jamais** : le texte d'un CR, les chiffres (pas de décompte animé : un chrono avance seconde par seconde, c'est une donnée), la mise en page au survol, le fond, la barre haute, les pastilles.
 
-**`prefers-reduced-motion: reduce`** : toutes les durées d'animation et de transition tombent à 0,01 ms ; confettis, neige, onde et vignette sont supprimés ; le toast garde un fondu de 200 ms ; iZy change de pose sans transition et ne cligne pas ; le défilement vers un jour du relevé est instantané. Le jury l'a vérifié : après la panne, la fin de run, la saisie du pré-vol et l'ouverture de « Run terminé », il ne reste qu'un fondu de 200 ms.
+**`prefers-reduced-motion: reduce`** : toutes les durées d'animation et de transition tombent à 0,01 ms ; confettis, neige, onde et vignette sont supprimés ; le toast garde un fondu de 200 ms ; iZy change de pose sans transition et ne cligne pas ; le squelette de chargement ne pulse pas (`animation: none`) et cède sa place au contenu sans fondu ; le défilement vers un jour du relevé est instantané. Le jury l'a vérifié : après la panne, la fin de run, la saisie du pré-vol et l'ouverture de « Run terminé », il ne reste qu'un fondu de 200 ms.
 
 **Son** : une sonnette synthétisée par Web Audio (sinusoïde 1318 Hz, volume 0,25, extinction en 0,9 s), à la fin d'un run et à l'arrivée d'une panne. **Coupée par défaut** (décision du 20 novembre 2026) ; Arnaud l'active par le bouton de la barre haute (`aria-pressed`, libellé « Son de fin de run : coupé » ou « activé ») ou par la palette. Le son n'est pas un mouvement : il ne dépend pas de `prefers-reduced-motion`.
 
@@ -754,7 +771,7 @@ Jetons de portage : `--motion-fast` 120 ms, `--motion-blink` 60 ms, `--motion-ba
 ### Don't:
 
 - **Don't** mettre de capitales espacées ailleurs que dans une pastille de statut.
-- **Don't** faire tourner, clignoter ou pulser quoi que ce soit en continu, ni animer un chiffre (le clignement d'iZy, 140 ms toutes les 12 à 30 s, est un geste, pas une boucle).
+- **Don't** faire tourner, clignoter ou pulser quoi que ce soit en continu, ni animer un chiffre (le clignement d'iZy, 140 ms toutes les 12 à 30 s, est un geste, pas une boucle). Seule exception : la pulsation du squelette pendant un premier chargement lent (ADR-0036), qui s'arrête avec l'attente.
 - **Don't** soulever un panneau, une ligne ou une tuile au survol (ni ombre, ni translation).
 - **Don't** poser un aplat de couleur pleine sur une grande surface en thème sombre.
 - **Don't** remettre le quadrillage sur le fond de page.

@@ -29,7 +29,8 @@ import {
 } from '../filters.ts';
 import type { FilterState, Period } from '../filters.ts';
 import { plural } from '../format.ts';
-import { useRuns } from '../hooks.ts';
+import { useDelayedSkeleton, useLinkState, useRuns } from '../hooks.ts';
+import { isWaiting } from '../skeletonGate.ts';
 import { HISTORY_PATH, runPath, screenTitleRef, useLocationKey } from '../routes.ts';
 import { useScreenError } from '../healthState.ts';
 import { useViewPref } from '../viewPrefs.ts';
@@ -41,6 +42,8 @@ import { HistoryReleve, ReleveBandSummary, useWeeklyReleve } from './HistoryRele
 import { HistoryRow } from './HistoryRow.tsx';
 import { HistoryToolbar } from './HistoryToolbar.tsx';
 import { Link } from './Link.tsx';
+import { SkeletonLine, SkeletonZone } from './Skeleton.tsx';
+import { HistorySkeleton } from './skeletons/ListSkeletons.tsx';
 import { providerLabel } from '../provider.ts';
 import '../history.css';
 
@@ -205,6 +208,9 @@ export function HistoryView() {
   const error = found.error ?? base.error;
   const invalid = error instanceof ApiError && error.status === 400;
   const screenError = useScreenError(invalid ? null : error, 'L’historique n’a pas pu être lu.');
+  // Premier chargement seulement (#78) : la recherche et les rechargements gardent leur vue (`data-stale`).
+  const waiting = isWaiting(base.loading, baseShown, error, useLinkState());
+  const skeletonVisible = useDelayedSkeleton(waiting);
 
   const all = baseShown?.items ?? [];
   const subjects = baseShown?.subjects ?? [];
@@ -385,6 +391,10 @@ export function HistoryView() {
             {plural(baseShown.overall, 'run', 'runs')}
             {all.length > 0 ? ` depuis le ${dayLong.format(new Date(Math.min(...all.map(runTime))))}` : ''}
           </p>
+        ) : skeletonVisible ? (
+          <p className="history-head__sub" aria-hidden="true">
+            <SkeletonLine width="30ch" inline />
+          </p>
         ) : null}
         {pending > 0 ? (
           <p className="indexing" role="status">
@@ -395,7 +405,7 @@ export function HistoryView() {
         ) : null}
       </div>
 
-      <div ref={searchRef}>
+      <div ref={searchRef} data-counts-loading={waiting ? (skeletonVisible ? 'bar' : 'wait') : undefined}>
         <HistoryToolbar
           form={form}
           actions={baseShown?.actions ?? []}
@@ -418,11 +428,7 @@ export function HistoryView() {
         <ErrorBanner title={screenError.title} detail={screenError.detail} />
       ) : null}
 
-      {base.loading && !baseShown ? (
-        <p className="state" role="status">
-          Chargement des runs…
-        </p>
-      ) : null}
+      <SkeletonZone waiting={waiting} label="de l’historique" skeleton={<HistorySkeleton viewSwitch={<ViewSwitch view={view} onChange={setView} />} />}>
 
       {baseShown && all.length > 0 ? (
         <FoldBand
@@ -538,6 +544,7 @@ export function HistoryView() {
           </p>
         </div>
       ) : null}
+      </SkeletonZone>
     </main>
   );
 }

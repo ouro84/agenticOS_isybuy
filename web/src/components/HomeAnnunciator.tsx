@@ -4,12 +4,16 @@
 // `aria-label` qui dit le chiffre et le retard. Sur l'accueil, il remplace les compteurs de la barre haute.
 import type { MouseEvent, ReactNode } from 'react';
 import type { InboxItem, RunStatus, RunSummary } from '../api.ts';
+import { useLinkState, useDelayedSkeleton } from '../hooks.ts';
 import { MAX_RUNS, hm, relIn } from '../homeData.ts';
+import { useInbox } from '../inbox.tsx';
 import type { Passage } from '../homeData.ts';
 import { actionsPath, homePath, runPath } from '../routes.ts';
+import { isWaiting } from '../skeletonGate.ts';
 import { goToAnchor } from './Casiers.tsx';
 import { CalendarIcon, ChatIcon } from './HomeIcons.tsx';
 import { Link } from './Link.tsx';
+import { SkeletonLine } from './Skeleton.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
 /** Ancres des zones de l'accueil, visées par les voyants. */
@@ -24,11 +28,13 @@ interface LampProps {
   sub: ReactNode;
   lit: boolean;
   aria: string;
+  /** Premier chargement : chiffre et sous-titre en barres (#78) ; l'`aria-label` se tait tant qu'il n'y a pas de chiffre. */
+  skeleton?: boolean;
   /** Route de l'application, ou ancre de la page (`#…`). */
   to: string;
 }
 
-function Annunciator({ role, label, short, icon, value, sub, lit, aria, to }: LampProps) {
+function Annunciator({ role, label, short, icon, value, sub, lit, aria, to, skeleton }: LampProps) {
   const body = (
     <>
       <span className="ann__k">
@@ -38,8 +44,8 @@ function Annunciator({ role, label, short, icon, value, sub, lit, aria, to }: La
           {short}
         </span>
       </span>
-      <span className="ann__v num">{value}</span>
-      <span className="ann__s">{sub}</span>
+      <span className="ann__v num">{skeleton ? <SkeletonLine width={role === 'prochain' ? '2.6ch' : '1.4ch'} inline /> : value}</span>
+      <span className="ann__s">{skeleton ? <SkeletonLine width={role === 'relire' ? '88%' : '70%'} /> : sub}</span>
     </>
   );
   if (to.startsWith('#')) {
@@ -49,7 +55,7 @@ function Annunciator({ role, label, short, icon, value, sub, lit, aria, to }: La
     };
     return (
       <li className="ann" data-role={role} data-lit={lit ? 'true' : undefined}>
-        <a className="ann__link" href={to} onClick={onClick} aria-label={aria}>
+        <a className="ann__link" href={to} onClick={onClick} aria-label={skeleton ? undefined : aria}>
           {body}
         </a>
       </li>
@@ -57,7 +63,7 @@ function Annunciator({ role, label, short, icon, value, sub, lit, aria, to }: La
   }
   return (
     <li className="ann" data-role={role} data-lit={lit ? 'true' : undefined}>
-      <Link to={to} className="ann__link" aria-label={aria}>
+      <Link to={to} className="ann__link" aria-label={skeleton ? undefined : aria}>
         {body}
       </Link>
     </li>
@@ -87,6 +93,9 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
   const toValidate = (inbox ?? []).filter((item) => item.group === 'a-valider' || item.group === 'a-repondre');
   const questionsOnly = toValidate.length > 0 && toValidate.every((item) => item.group === 'a-repondre');
   const fail = fails[0] ?? null;
+  // Premier chargement seulement (#78) : la boîte n'a ni répondu ni échoué. Les voyants gardent leur vue ensuite.
+  const { state } = useInbox();
+  const skeleton = useDelayedSkeleton(isWaiting(state.loading, state.data, state.error, useLinkState()));
 
   return (
     <ul className="annun" aria-label="État en un coup d’œil">
@@ -105,6 +114,7 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
         lit={active.length > 0}
         aria={`${active.length} run${active.length > 1 ? 's' : ''} en cours sur ${MAX_RUNS}${queued > 0 ? `, ${queued} en file` : ''}`}
         to={live ? runPath(live.id) : `#${HOME_ANCHORS.running}`}
+        skeleton={skeleton}
       />
       <Annunciator
         role="relire"
@@ -116,6 +126,7 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
         lit={overdue > 0}
         aria={`${unread} CR à relire, ${overdue} en retard`}
         to={`#${HOME_ANCHORS.inbox}`}
+        skeleton={skeleton}
       />
       <Annunciator
         role="valider"
@@ -131,6 +142,7 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
             : 'aucune proposition à valider ni question à répondre'
         }
         to={toValidate.length > 0 ? runPath(toValidate[0].id) : `#${HOME_ANCHORS.inbox}`}
+        skeleton={skeleton}
       />
       <Annunciator
         role="pannes"
@@ -142,6 +154,7 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
         lit={fails.length > 0}
         aria={`${fails.length} panne${fails.length > 1 ? 's' : ''} depuis 24 h`}
         to={`#${HOME_ANCHORS.pannes}`}
+        skeleton={skeleton}
       />
       <Annunciator
         role="prochain"
@@ -153,6 +166,7 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
         lit={false}
         aria={next ? `prochain passage ${hm(next.at)}, ${next.action.label}, ${relIn(next.at, now)}` : 'aucun passage planifié'}
         to={next ? actionsPath() : homePath()}
+        skeleton={skeleton}
       />
     </ul>
   );

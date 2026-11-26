@@ -3,7 +3,7 @@ import type { RefObject } from 'react';
 import { ApiError } from '../api.ts';
 import type { RunDetail } from '../api.ts';
 import { formatValue } from '../format.ts';
-import { useReadControl, useRun, useStopControl } from '../hooks.ts';
+import { useLinkState, useReadControl, useRun, useStopControl } from '../hooks.ts';
 import type { ReadControl } from '../hooks.ts';
 import { useLiveSteps } from '../liveSteps.ts';
 import type { LiveState } from '../liveSteps.ts';
@@ -11,9 +11,12 @@ import { digestSteps, readReport, stepKey, useNow } from '../runLive.ts';
 import type { StepsDigest } from '../runLive.ts';
 import { ChainList } from './Chain.tsx';
 import { useScreenError } from '../healthState.ts';
+import { isWaiting } from '../skeletonGate.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { LiveBar, LiveBody } from './LivePanel.tsx';
 import { RunSwitch } from './RunSwitch.tsx';
+import { SkeletonZone } from './Skeleton.tsx';
+import { RunSkeleton } from './skeletons/RunSkeletons.tsx';
 import { NextActions } from './NextActions.tsx';
 import { Proposals } from './Proposals.tsx';
 import { QuestionsPanel } from './QuestionsPanel.tsx';
@@ -203,6 +206,7 @@ export function RunDetailView({ id }: { id: string }) {
   const stop = useStopControl(run, reload);
   const stopMessage = stop.error ?? stop.notice;
   const crTitle = useRef<HTMLHeadingElement>(null);
+  const link = useLinkState();
 
   const isLive = run !== null && run.status === 'EN_COURS' && !run.legacy;
   // Étapes : en direct dès que le run a une place ; à la fin, relues une fois pour l'enregistreur s'il y a un transcript.
@@ -222,11 +226,11 @@ export function RunDetailView({ id }: { id: string }) {
     <main className="page run-page">
       {notFound ? <ErrorBanner title="Run introuvable." detail={id} /> : null}
       {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}
-      {loading && !run ? <p className="state">Chargement du run…</p> : null}
       {run?.legacy ? null : <RunSwitch currentId={id} />}
 
+      <SkeletonZone waiting={isWaiting(loading, run, error, link)} label="du run" skeleton={<RunSkeleton />}>
       {run ? (
-        <>
+        <div className="run-stack">
           {isLive ? <LiveBar key="head-live" run={run} digest={digest} now={now} stop={stop} /> : <RunFinale key="head-done" run={run} />}
           {/* Zone d'alerte de l'arrêt, toujours montée au même endroit : un échec d'envoi, ou le 409 « déjà terminé »
               qui survit à la barre du run. */}
@@ -243,8 +247,9 @@ export function RunDetailView({ id }: { id: string }) {
           ) : (
             <DoneBody key="body-done" run={run} reload={reload} read={readControl} live={live} digest={digest} stepsActive={stepsActive} crTitle={crTitle} />
           )}
-        </>
+        </div>
       ) : null}
+      </SkeletonZone>
     </main>
   );
 }

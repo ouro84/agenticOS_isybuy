@@ -11,6 +11,7 @@ import './palette.css';
 import './chain.css';
 import './registry.css';
 import './proposals.css';
+import './skeleton.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';

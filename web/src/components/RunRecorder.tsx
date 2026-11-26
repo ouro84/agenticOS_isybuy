@@ -6,7 +6,10 @@ import { useLinkState } from '../hooks.ts';
 import type { LiveItem, LiveState } from '../liveSteps.ts';
 import { axisPct, formatHm, prettyTool, recorderAxis, shortArg, stepKey, timeOf, toolFamily } from '../runLive.ts';
 import type { RecorderAxis, StepsDigest } from '../runLive.ts';
+import { waitingLocal } from '../skeletons/detailTemplates.ts';
 import { Slot } from './Hud.tsx';
+import { SkeletonZone } from './Skeleton.tsx';
+import { StepsSkeleton } from './skeletons/DetailSkeletons.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { StepIcon } from './StepIcon.tsx';
 
@@ -274,9 +277,12 @@ export function RunStepsList({ live, digest, excludeKey, startedAt, runId }: Ste
         <p className="run-empty" role="alert">
           Suivi des étapes indisponible pour ce run{live.error ? ` : ${live.error}` : ''}.
         </p>
-      ) : live.status === 'loading' ? (
-        <p className="run-empty">Chargement des étapes…</p>
       ) : (
+        <SkeletonZone waiting={waitingLocal(live.status === 'loading', link)} label="des étapes" skeleton={<StepsSkeleton />}>
+          {live.status === 'loading' ? (
+            // Hors ligne, pas de squelette (D141) : la phrase seule reste.
+            <p className="run-empty">Chargement des étapes…</p>
+          ) : (
         <div className="run-steps__frame">
           <ol
             ref={scroller}
@@ -330,6 +336,8 @@ export function RunStepsList({ live, digest, excludeKey, startedAt, runId }: Ste
             </button>
           ) : null}
         </div>
+          )}
+        </SkeletonZone>
       )}
     </>
   );

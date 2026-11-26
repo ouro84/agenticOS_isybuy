@@ -682,3 +682,9 @@
     white-space: normal;
   }
 }
+
+/* Squelette de chargement (#78) : le gabarit remplit la hauteur visible du corps, jamais plus (pas de barre de défilement) */
+/* (un seul aria-busy : celui de l'enveloppe de la zone, qui couvre aussi le maintien de 300 ms du squelette) */
+.preview__body:has(> .skeleton-zone > [aria-busy='true']) {
+  overflow: hidden;
+}

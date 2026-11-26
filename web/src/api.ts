@@ -696,6 +696,8 @@ export interface ActionSummary {
   proposableTools?: string[];
   /** Action qui déclare un paramètre `questions` (#30) : elle ne se lance que par « Envoyer à… », jamais d'un formulaire. */
   questionsOnly?: boolean;
+  /** Action qui fournit la to-do Notion (D174) ; absent sans elle, et sur un serveur plus ancien (alors pas de squelette de to-do). */
+  providesTodo?: boolean;
   /** Description du fournisseur (ADR-0034 §2) : texte brut, jamais interprété ; null ou absent sans description (ancien serveur compris). */
   description?: string | null;
   /** `pattern` : motif que la valeur entière doit respecter (source d'expression régulière), vérifié par le serveur. */
