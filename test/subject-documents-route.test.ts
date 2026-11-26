@@ -317,6 +317,38 @@ describe('POST /api/runs/:id/outputs/:n/open et /reveal', () => {
   }
 });
 
+describe('POST /api/runs/:id/outputs/:n/open : .html refusé', () => {
+  it('403 { error: open-blocked, reason: html }, sans chemin ni appel, quelle que soit la casse ; reveal reste accepté', async () => {
+    const page = file('page.html', '<img src="https://exemple.test/x.png">');
+    const upper = file('PAGE2.HTML', '<p>x</p>');
+    const docx = file('doc.docx', 'x');
+    runs = [fakeRun('run-1', [page, upper, docx])];
+    const opened: string[] = [];
+    const revealed: string[] = [];
+    const app = makeApp({ openFile: (f) => opened.push(f), revealFile: (f) => revealed.push(f) });
+    for (const n of [0, 1]) {
+      const refused = await post(app, `/api/runs/run-1/outputs/${n}/open`);
+      assert.equal(refused.status, 403, `n=${n}`);
+      assert.deepEqual(refused.json, { error: 'open-blocked', reason: 'html' });
+      assert.ok(!refused.body.includes(root));
+    }
+    assert.deepEqual(opened, []);
+    assert.equal((await post(app, '/api/runs/run-1/outputs/2/open')).status, 202);
+    assert.equal((await post(app, '/api/runs/run-1/outputs/0/reveal')).status, 202);
+    assert.deepEqual(opened, [realpathSync(docx)]);
+    assert.deepEqual(revealed, [realpathSync(page)]);
+  });
+
+  it('un .html absent reste un 404 absent (le refus ne devance pas la revalidation)', async () => {
+    const gone = file('disparu.html', 'x');
+    runs = [fakeRun('run-1', [gone])];
+    rmSync(gone);
+    const reply = await post(makeApp({ openFile: () => {} }), '/api/runs/run-1/outputs/0/open');
+    assert.equal(reply.status, 404);
+    assert.equal(reply.json.code, 'absent');
+  });
+});
+
 describe('GET /api/runs/:id/outputs/:n (route existante)', () => {
   it('inchangée : sert encore le fichier du meta.json sous son cwd, 404 hors du cwd', async () => {
     const mine = file('serve.md', 'contenu servi');

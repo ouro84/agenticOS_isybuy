@@ -2,15 +2,16 @@
 // route POST /api/runs/:id/questions/:qid/open. L'ouvreur est toujours simulé : aucun fichier n'est ouvert pour de vrai.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { Action } from '../src/registry/schema.ts';
+import type { OpenFs } from '../src/server/open.ts';
 import type { Question } from '../src/runs/questions.ts';
 import {
-  MAX_PREVIEW_BYTES, OPENABLE_EXTENSIONS, PREVIEW_EXTENSIONS, resolveOpenable, resolveRunOutput, resolveUnderRoots,
+  MAX_PREVIEW_BYTES, OPENABLE_EXTENSIONS, PREVIEW_EXTENSIONS, realRootCache, resolveOpenable, resolveRunOutput, resolveUnderRoots,
 } from '../src/server/open.ts';
 import { startServer } from '../src/server/serve.ts';
 import type { ServerHandle } from '../src/server/serve.ts';
@@ -323,6 +324,54 @@ describe('résolution des fichiers produits (#40, ADR-0033)', () => {
       }
       const top = resolveRunOutput(meta(rapport()), '0', stub(work));
       assert.equal(top.ok && top.folder, '');
+    });
+
+    const countingFs = () => {
+      const seen: string[] = [];
+      const fs: OpenFs = { realpath: (file) => { seen.push(file); return realpathSync(file); }, isFile: (file) => statSync(file).isFile() };
+      return { seen, fs };
+    };
+    const ofCwd = (seen: string[], cwdOf: string) => seen.filter((file) => file === cwdOf).length;
+
+    it('un seul realpath du cwd par appel (racines et dossier), puis un seul pour toute une série avec realRootCache', () => {
+      const single = countingFs();
+      const alone = resolveRunOutput(meta(path.join(work, 'sorties', 'spec.md')), '0', stub(work), single.fs);
+      assert.equal(ofCwd(single.seen, work), 1, 'mémo local : le cwd n’est résolu qu’une fois pour les racines et le dossier');
+      assert.equal(single.seen.length, 2);
+
+      const series = countingFs();
+      const cache = realRootCache(series.fs);
+      const first = resolveRunOutput(meta(path.join(work, 'sorties', 'spec.md')), '0', stub(work), series.fs, cache);
+      const second = resolveRunOutput(meta(rapport()), '0', stub(work), series.fs, cache);
+      assert.deepEqual(first, alone);
+      assert.equal(second.ok && second.folder, '');
+      assert.equal(ofCwd(series.seen, work), 1);
+      assert.equal(series.seen.length, 3, 'cwd une fois, plus un realpath par fichier');
+    });
+
+    it('avec realRootCache, les garanties restent (hors racine, absent, extension, racine absente) et un échec de racine est mémorisé', () => {
+      const { seen, fs } = countingFs();
+      const cache = realRootCache(fs);
+      assert.deepEqual(resolveRunOutput(meta(path.join(elsewhere, 'secret.md')), '0', stub(work), fs, cache), { ok: false, reason: 'outside' });
+      assert.deepEqual(resolveRunOutput(meta(path.join(work, 'supprime.md')), '0', stub(work), fs, cache), { ok: false, reason: 'absent' });
+      assert.deepEqual(resolveRunOutput(meta(path.join(work, 'x.ps1')), '0', stub(work), fs, cache), { ok: false, reason: 'extension' });
+      assert.equal(ofCwd(seen, work), 1);
+      const gone = path.join(dir, 'racine-absente');
+      const lost = countingFs();
+      const lostCache = realRootCache(lost.fs);
+      for (let i = 0; i < 3; i++) {
+        assert.deepEqual(resolveRunOutput(meta(path.join(gone, 'x.md')), '0', stub(gone), lost.fs, lostCache), { ok: false, reason: 'absent' });
+      }
+      assert.equal(ofCwd(lost.seen, gone), 1, 'une racine introuvable n’est pas re-résolue');
+    });
+
+    it('un chemin refusé d’avance ne résout pas le cwd, même avec realRootCache', () => {
+      const { seen, fs } = countingFs();
+      const cache = realRootCache(fs);
+      resolveRunOutput(meta(path.join(work, 'x.exe:s.md')), '0', stub(work), fs, cache);
+      resolveRunOutput(meta(path.join(elsewhere, 'secret.md')), '0', stub(work), fs, cache);
+      resolveRunOutput(meta('\\\\hote.invalide\\p\\x.md'), '0', stub(work), fs, cache);
+      assert.deepEqual(seen, []);
     });
 
     it('chaque position désigne son entrée', () => {

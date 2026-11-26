@@ -2,7 +2,7 @@
 // Les sujet.yaml s'écrivent en texte dans un dossier temporaire ; actions chargées d'un manifeste, parcours en mémoire.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -11,6 +11,7 @@ import type { Journey } from '../src/registry/schema.ts';
 import { createApp } from '../src/server/app.ts';
 import type { IndexReader } from '../src/server/app.ts';
 import { cliArgs } from '../src/server/launcher.ts';
+import type { OpenFs } from '../src/server/open.ts';
 import type { LaunchRequest } from '../src/server/launcher.ts';
 import { MarksStore } from '../src/server/marks.ts';
 import { SearchIndex } from '../src/server/search.ts';
@@ -60,7 +61,7 @@ const fakeIndex = (): IndexReader => ({
   list: () => runs, get: (id: string) => runs.find((run) => run.folder === id), report: () => null, errors: () => [], epoch: 1, startedAt: 0,
 } as unknown as IndexReader);
 
-function makeApp(options: { subjects?: SubjectIndex | null; jiraBrowseUrl?: string | null } = {}) {
+function makeApp(options: { subjects?: SubjectIndex | null; jiraBrowseUrl?: string | null; documentsFs?: OpenFs } = {}) {
   const index = fakeIndex();
   const marks = new MarksStore({ index: { ...index, setMarks: () => {} } as never });
   const journeys: Journey[] = [{
@@ -84,6 +85,7 @@ function makeApp(options: { subjects?: SubjectIndex | null; jiraBrowseUrl?: stri
     registryFile, launch: async (request) => { calls.push(request); return { ok: true, id: 'run-lance' }; },
     ...(options.subjects === null ? {} : { subjects: options.subjects ?? new SubjectIndex({ dir: subjectsDir }) }),
     ...(options.jiraBrowseUrl !== undefined && { jiraBrowseUrl: options.jiraBrowseUrl }),
+    ...(options.documentsFs && { documentsFs: options.documentsFs }),
   });
 }
 
@@ -530,6 +532,34 @@ describe('documents, étape courante et « à reprendre » (#40, ADR-0033)', () 
     assert.equal(doc.id, 'run:run-doc:0');
     assert.deepEqual(doc.access, { preview: true, open: true, reveal: true, reason: null });
     assert.ok(!JSON.stringify(json).includes(root), 'aucun chemin absolu');
+  });
+
+  it('un .html produit par un run reste visible et révélable, mais ni ouvrable ni en aperçu, sans raison de refus (ressource distante possible)', async () => {
+    const page = docFile('rapport.html', '<img src="https://exemple.test/x.png">');
+    const upper = docFile('RAPPORT2.HTML', '<p>x</p>');
+    const doc = docFile('rapport.docx', 'x');
+    runs = [fakeRun('run-doc', 'spec', {}, { subjectId: 'facturation', outputs: [page, upper, doc] })];
+    const { json } = await getJson(makeApp(), '/api/subjects/facturation');
+    const byName = Object.fromEntries(json.documents.groups[0].documents.map((entry: any) => [entry.name, entry.access]));
+    assert.deepEqual(byName['rapport.html'], { preview: false, open: false, reveal: true, reason: null });
+    assert.deepEqual(byName['RAPPORT2.HTML'], { preview: false, open: false, reveal: true, reason: null });
+    assert.deepEqual(byName['rapport.docx'], { preview: false, open: true, reveal: true, reason: null });
+  });
+
+  it('realpath du cwd : un seul appel par cwd distinct et par requête, pas un par fichier ni un second pour le dossier', async () => {
+    const files = [docFile('c1.md'), docFile('c2.md'), docFile('c3.md')];
+    runs = [
+      fakeRun('run-doc-a', 'spec', {}, { subjectId: 'facturation', outputs: [files[0], files[1]] }),
+      fakeRun('run-doc-b', 'spec', {}, { subjectId: 'facturation', outputs: [files[2]], createdAt: '2026-11-24T09:00:00.000Z' }),
+    ];
+    const cwd = registry.actions.find((candidate) => candidate.id === 'spec')!.cwd as string;
+    const seen: string[] = [];
+    const documentsFs = { realpath: (target: string) => { seen.push(target); return realpathSync(target); }, isFile: (target: string) => statSync(target).isFile() };
+    const { json } = await getJson(makeApp({ documentsFs }), '/api/subjects/facturation');
+    assert.equal(json.documents.total, 3);
+    assert.ok(json.documents.groups[0].documents.every((entry: any) => entry.access.open && entry.folder === 'docs'));
+    assert.equal(seen.filter((target) => target === cwd).length, 1, `realpath du cwd : ${seen.length} appels au total`);
+    assert.equal(seen.length, 1 + files.length);
   });
 
   it('fichier hors du cwd du registre ou supprimé : la ligne reste, grisée, avec sa raison', async () => {

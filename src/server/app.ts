@@ -46,8 +46,8 @@ import { AGENTICOS_ROOT, isForeignHost, isRunIdShape, markOrphan, requestStop, r
 import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
 import { answersUnreadable, loadAnswers, markSent, saveDraft } from './answers.ts';
-import { MAX_PREVIEW_BYTES, PREVIEW_EXTENSIONS, resolveOpenable, resolveRunOutput } from './open.ts';
-import type { FileOpener } from './open.ts';
+import { isOpenBlockedOutput, MAX_PREVIEW_BYTES, PREVIEW_EXTENSIONS, realRootCache, resolveOpenable, resolveRunOutput } from './open.ts';
+import type { FileOpener, OpenFs } from './open.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
@@ -323,7 +323,7 @@ const realPreviewIo: PreviewIo = {
   },
 };
 
-export type MarksAccess =Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'decide' | 'accept' | 'errors' | 'warnings'>;
+export type MarksAccess = Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'decide' | 'accept' | 'errors' | 'warnings'>;
 export type SearchAccess = Pick<SearchIndex, 'setProvider' | 'reconcile' | 'query' | 'errors'>;
 
 export interface AppOptions {
@@ -358,6 +358,8 @@ export interface AppOptions {
   revealFile?: FileOpener;
   /** Lecture de l'aperçu (taille puis tête du fichier), remplaçable en test pour simuler un fichier qui grossit. */
   previewIo?: PreviewIo;
+  /** Accès disque du calcul des documents d'un sujet (`realpath`, `isFile`), remplaçable en test pour compter les appels. */
+  documentsFs?: OpenFs;
   /** Recherche de claude pour /api/health : injectable pour les tests ; `ttlMs` : durée du cache (5 s par défaut). */
   claude?: { find?: () => ClaudeLookup; ttlMs?: number; now?: () => number };
   /** Persona d'iZy (ADR-0008), relue à la demande ; sans elle, GET /api/persona répond 404. */
@@ -998,13 +1000,16 @@ export function createApp(options: AppOptions): Hono {
         return { id: summary.id, actionId: summary.actionId, status: summary.status, createdAt: summary.createdAt, outputs };
       });
       const refused = (reason: DocumentAccess['reason']): DocumentProbeResult => ({ access: { preview: false, open: false, reveal: false, reason }, folder: null });
+      // Un realpath par `cwd` distinct et par requête (mémo local) : 300 têtes sous le même `cwd` ne le résolvent qu'une fois.
+      const realRootOf = realRootCache(options.documentsFs);
       const probe = (head: { runId: string; n: number }): DocumentProbeResult => {
         const entry = index.get(head.runId);
         if (!entry) return refused('unknown');
-        const resolved = resolveRunOutput(entry.meta, String(head.n), registryActionOf(view, entry.meta));
+        const resolved = resolveRunOutput(entry.meta, String(head.n), registryActionOf(view, entry.meta), options.documentsFs, realRootOf);
         if (!resolved.ok) return refused(resolved.reason);
         const preview = (PREVIEW_EXTENSIONS as readonly string[]).includes(path.extname(resolved.file).toLowerCase());
-        return { access: { preview, open: true, reveal: true, reason: null }, folder: resolved.folder };
+        // `.html` d'un run : visible et révélable, jamais ouvert dans l'application (une page piégée peut charger une ressource distante).
+        return { access: { preview, open: !isOpenBlockedOutput(resolved.file), reveal: true, reason: null }, folder: resolved.folder };
       };
       return subjectDocuments({ links: subject.documents, steps, runs, probe });
     } catch {
@@ -1926,6 +1931,8 @@ export function createApp(options: AppOptions): Hono {
   const launchOutput = (c: Context, opener: FileOpener | undefined, unavailable: string, failed: string, done: 'opened' | 'revealed') => {
     const resolved = resolveOutput(c, { configured: opener !== undefined, unavailable });
     if (!resolved.ok) return resolved.response;
+    // Refus après revalidation (un `.html` absent reste un 404) et pour l'ouverture seule : `reveal` reste permis. Sans chemin.
+    if (done === 'opened' && isOpenBlockedOutput(resolved.file)) return c.json({ error: 'open-blocked', reason: 'html' }, 403);
     try {
       opener!(resolved.file);
     } catch {

@@ -10,6 +10,8 @@ import path from 'node:path';
 import { isInside } from '../paths.ts';
 import type { Action } from '../registry/schema.ts';
 import { AGENTICOS_ROOT, type RunMeta } from '../runs/store.ts';
+// Une seule définition de la forme d'une entrée de `meta.outputs`, partagée avec le calcul des documents (ADR-0033).
+import { isOutputPathShape, MAX_OUTPUT_PATH } from '../subjects/documents.ts';
 
 /**
  * Liste blanche des extensions ouvrables, comparée sans casse. Les scripts `Open-File.ps1` et `Show-InExplorer.ps1`
@@ -23,6 +25,15 @@ export const OPENABLE_EXTENSIONS = [
 /** Extensions dont le texte peut être lu en aperçu : sous-ensemble de la liste blanche. */
 export const PREVIEW_EXTENSIONS = ['.md', '.txt', '.json'] as const;
 
+/**
+ * Un fichier produit par un run en `.html` n'est jamais ouvert dans l'application par défaut (décision d'Arnaud,
+ * sécurité) : un agent piégé peut y mettre une ressource distante que le navigateur irait chercher. Il reste visible et
+ * révélable dans l'explorateur. Ne concerne pas le `source` d'une question (`resolveOpenable`, #29). Casse ignorée.
+ */
+export function isOpenBlockedOutput(file: string): boolean {
+  return path.extname(file).toLowerCase() === '.html';
+}
+
 /** Taille maximale d'un aperçu : 1 Mo. */
 export const MAX_PREVIEW_BYTES = 1_048_576;
 
@@ -30,7 +41,7 @@ export const MAX_PREVIEW_BYTES = 1_048_576;
 const MAX_SOURCE_LENGTH = 500;
 
 /** Longueur maximale d'un chemin de fichier produit (la limite d'`Open-File.ps1`). */
-const MAX_OUTPUT_PATH_LENGTH = 1000;
+const MAX_OUTPUT_PATH_LENGTH = MAX_OUTPUT_PATH;
 
 export type OpenRefusal = 'outside' | 'extension' | 'missing' | 'not-file';
 
@@ -45,6 +56,28 @@ export interface OpenFs {
 
 const realFs: OpenFs = { realpath: (file) => realpathSync(file), isFile: (file) => statSync(file).isFile() };
 
+/** Chemin réel d'une racine, `null` si elle n'existe pas. */
+export type RealRootOf = (root: string) => string | null;
+
+/**
+ * Mémo de `fs.realpath` pour les racines d'une même requête : une série de fichiers sous le même `cwd` ne le résout
+ * qu'une fois (un échec aussi est mémorisé). À créer par requête, jamais conservé : un lien peut changer entre deux requêtes.
+ */
+export function realRootCache(fs: OpenFs = realFs): RealRootOf {
+  const known = new Map<string, string | null>();
+  return (root) => {
+    if (known.has(root)) return known.get(root) as string | null;
+    let real: string | null;
+    try {
+      real = fs.realpath(root);
+    } catch {
+      real = null;
+    }
+    known.set(root, real);
+    return real;
+  };
+}
+
 /**
  * Chemin réel d'un fichier sous les racines, ou le motif du refus. Avant TOUT appel au système de fichiers, le chemin
  * résolu doit être lexicalement sous l'une des racines telles que configurées (sinon `outside`) : un chemin UNC
@@ -53,13 +86,16 @@ const realFs: OpenFs = { realpath: (file) => realpathSync(file), isFile: (file) 
  * realpath (absent : `missing`), fichier ordinaire (`not-file`), sous une racine passée par realpath (`outside`,
  * liens symboliques et jonctions résolus), extension de la liste blanche sans casse (`extension`).
  * Aucun retrait d'ancre `#` : un nom de fichier produit peut en contenir un. `raw` n'est pas rogné non plus.
- * `roots` : dossiers du registre, jamais ceux d'un meta.json. `fs` : tests.
+ * `roots` : dossiers du registre, jamais ceux d'un meta.json. `fs` : tests. `realRootOf` : résolution des racines
+ * mémorisée par l'appelant (`realRootCache`) pour une série de fichiers ; elle n'est appelée qu'après les contrôles
+ * lexicaux, donc jamais pour un chemin refusé d'avance. Absente, chaque racine est résolue ici par `fs.realpath`.
  */
 export function resolveUnderRoots(
   raw: string,
   roots: readonly string[],
   fs: OpenFs = realFs,
   maxLength: number = MAX_SOURCE_LENGTH,
+  realRootOf?: RealRootOf,
 ): { ok: true; file: string } | { ok: false; reason: OpenRefusal } {
   if (raw === '' || raw.length > maxLength || raw.includes('\u0000')) return { ok: false, reason: 'missing' };
   const base = roots[0];
@@ -70,12 +106,11 @@ export function resolveUnderRoots(
   if (!roots.some((root) => isInside(path.resolve(root), candidate))) return { ok: false, reason: 'outside' };
   if (candidate.indexOf(':', 2) !== -1) return { ok: false, reason: 'extension' };
   const real: string[] = [];
+  const realOf = realRootOf ?? realRootCache(fs);
   for (const root of roots) {
-    try {
-      real.push(fs.realpath(root));
-    } catch {
-      // Racine absente : elle ne donne accès à rien.
-    }
+    const resolved = realOf(root);
+    // Racine absente : elle ne donne accès à rien.
+    if (resolved !== null) real.push(resolved);
   }
   let file: string;
   try {
@@ -105,23 +140,14 @@ export function resolveOpenable(
 }
 
 /**
- * Une entrée de `meta.outputs` est gardée si c'est un texte, absolu au sens Windows, de 1 000 caractères au plus, sans
- * caractère de contrôle. Même forme que celle retenue par le calcul des documents (ADR-0033). `path.win32.isAbsolute`
- * accepte `\foo` et `/foo` (racine sans lecteur) : une lettre de lecteur suivie d'un séparateur est exigée en plus.
- * `C:foo` (relatif au dossier courant du lecteur), `\foo`, `/foo`, UNC et appareil sont donc `unknown`, avant tout accès disque.
- */
-function isOutputPathShape(entry: unknown): entry is string {
-  return typeof entry === 'string' && entry.length > 0 && entry.length <= MAX_OUTPUT_PATH_LENGTH
-    && path.win32.isAbsolute(entry) && /^[A-Za-z]:[\\/]/.test(entry) && !/[\u0000-\u001f\u007f]/.test(entry);
-}
-
-/**
  * Fichier produit désigné par un run et une position `n` dans `meta.outputs` (jamais par un chemin du client) :
  *  1. `n` au motif `^\d{1,3}$`, inférieur au nombre d'entrées, entrée de la bonne forme (sinon `unknown`) ;
  *  2. l'action du REGISTRE (absente ou `cwd` vide : `action-absente`) ; seule racine : son `cwd` (`collectOutputs` ne
  *     cherche que là), jamais un dossier du `meta.json` ;
  *  3. `resolveUnderRoots` (UNC, appareil, flux alterné, sortie des racines, liens et jonctions, extension).
  * `folder` : dossier du fichier relatif au `cwd` réel de l'action (`''` à la racine), `null` si hors racine.
+ * `realRootOf` : `realRootCache` d'une requête qui résout une série de fichiers, pour ne passer qu'une fois par `cwd`
+ * (le même appel sert à la vérification des racines et au dossier) ; absent, un mémo local résout le `cwd` une fois.
  * Le chemin absolu ne doit pas quitter le serveur : l'appelant n'en cite jamais dans une réponse.
  */
 export function resolveRunOutput(
@@ -129,6 +155,7 @@ export function resolveRunOutput(
   n: string,
   action: Action | undefined,
   fs: OpenFs = realFs,
+  realRootOf: RealRootOf = realRootCache(fs),
 ): { ok: true; file: string; folder: string | null } | { ok: false; reason: DocumentRefusal } {
   const outputs: readonly unknown[] = Array.isArray(meta.outputs) ? meta.outputs : [];
   if (typeof n !== 'string' || !/^\d{1,3}$/.test(n)) return { ok: false, reason: 'unknown' };
@@ -137,15 +164,13 @@ export function resolveRunOutput(
   const entry = outputs[index];
   if (!isOutputPathShape(entry)) return { ok: false, reason: 'unknown' };
   if (action === undefined || typeof action.cwd !== 'string' || action.cwd === '') return { ok: false, reason: 'action-absente' };
-  const resolved = resolveUnderRoots(entry, [action.cwd], fs, MAX_OUTPUT_PATH_LENGTH);
+  const resolved = resolveUnderRoots(entry, [action.cwd], fs, MAX_OUTPUT_PATH_LENGTH, realRootOf);
   if (!resolved.ok) return { ok: false, reason: resolved.reason === 'missing' ? 'absent' : resolved.reason };
   let folder: string | null = null;
-  try {
-    const realRoot = fs.realpath(action.cwd);
+  const realRoot = realRootOf(action.cwd);
+  if (realRoot !== null) {
     const relative = path.relative(realRoot, path.dirname(resolved.file));
     folder = relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative)) ? relative : null;
-  } catch {
-    folder = null;
   }
   return { ok: true, file: resolved.file, folder };
 }

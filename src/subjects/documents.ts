@@ -110,8 +110,16 @@ const CONTROL = /\p{Cc}/u;
 // Nom affiché : contrôles, caractères de format (marques de direction : U+202E renverse « fdp.exe ») et séparateurs de ligne remplacés.
 const UNSAFE_IN_NAME = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
-function acceptablePath(entry: unknown): entry is string {
-  return typeof entry === 'string' && entry.length <= MAX_OUTPUT_PATH && path.win32.isAbsolute(entry) && !CONTROL.test(entry);
+/**
+ * Forme retenue pour une entrée de `meta.outputs`, partagée avec la route d'ouverture (`resolveRunOutput`) : un texte non
+ * vide de 1 000 caractères au plus, sans caractère de contrôle, absolu au sens Windows ET commençant par une lettre de
+ * lecteur suivie d'un séparateur. `path.win32.isAbsolute` accepte `\foo`, `/foo` et UNC : sans la lettre de lecteur, ces
+ * entrées passeraient pour des documents alors que la route les refuse (`unknown`). `C:foo`, `\foo`, `/foo`, UNC et
+ * appareil sont donc ignorés, avant tout accès disque.
+ */
+export function isOutputPathShape(entry: unknown): entry is string {
+  return typeof entry === 'string' && entry.length > 0 && entry.length <= MAX_OUTPUT_PATH
+    && path.win32.isAbsolute(entry) && /^[A-Za-z]:[\\/]/.test(entry) && !CONTROL.test(entry);
 }
 
 const keyOf = (file: string): string => path.win32.normalize(file).toLowerCase();
@@ -149,7 +157,7 @@ export function subjectDocuments(input: DocumentsInput): SubjectDocuments {
     if (!Array.isArray(run.outputs)) continue;
     const seen = new Set<string>();
     run.outputs.forEach((entry: unknown, n: number) => {
-      if (!acceptablePath(entry)) {
+      if (!isOutputPathShape(entry)) {
         ignored++;
         return;
       }

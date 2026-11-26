@@ -200,6 +200,13 @@ describe('subjectDocuments : chemins relus', () => {
     }
   });
 
+  it('ignore UNC, appareil, racine sans lecteur et lecteur relatif, comme la route (une lettre de lecteur et un séparateur sont exigés)', () => {
+    const forged = ['\\\\hote\\p\\a.md', '//hote/p/a.md', '\\\\?\\C:\\a.md', '\\\\.\\C:\\a.md', '\\foo', '\\x\\a.md', '/x/a.md', 'C:foo', 'C:a.md'];
+    const result = subjectDocuments(input({ runs: [run('r1', 'a', 10, [...forged, 'C:\\w\\bon.md', 'D:/w/autre.md'])] }));
+    assert.deepEqual(runDocs(result).map((doc) => doc.name).sort(), ['autre.md', 'bon.md']);
+    assert.deepEqual(result.warnings, [`${forged.length} chemins de fichiers produits ignorés`]);
+  });
+
   it('accepte un chemin de 1 000 caractères exactement et refuse 1 001', () => {
     const exact = `C:\\${'y'.repeat(MAX_OUTPUT_PATH - 3)}`;
     assert.equal(exact.length, MAX_OUTPUT_PATH);
