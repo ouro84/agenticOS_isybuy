@@ -5,7 +5,7 @@
 
 .actions-page {
   /* Barre haute (64 px) + écart entre panneaux : le panneau Lancement colle sous elle */
-  --actions-sticky-top: calc(4rem + var(--space-gap));
+  --actions-sticky-top: calc(4rem + var(--space-gap) + var(--garland-h));
   /* Colonnes d'une ligne du panneau : case, nom, plaque, paramètres, prochain passage */
   --crow-cols: 34px minmax(0, 1fr) auto 104px 178px;
   /* Colonne gauche d'un couloir de la carte */

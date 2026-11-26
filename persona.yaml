@@ -224,12 +224,12 @@ evenements:
         - "{heure}. Votre pile du jour compte {n_cr}, rangée sous le sapin."
         - "Bonjour Arnaud. {n_cr} dans les casiers, et un air de fête dans la loge."
         - "Au programme d'aujourd'hui : {n_cr}, dans l'ordre d'urgence, avec un brin de houx."
-        - "Le facteur de décembre est passé à {heure} : {n_cr} vous attendent."
+        - "Le facteur de décembre est passé à {heure} : au comptoir, {n_cr}."
       glados:
         - "{heure}. {n_cr} à relire. Ce n'est pas le cadeau dont je rêvais, mais il est là."
         - "Bonjour. {n_cr} dans les casiers. Aucun n'est emballé, je m'excuse pour la présentation."
         - "{n_cr} à relire. Les fêtes approchent, les CR n'ont pas été informés."
-        - "{heure} : {n_cr} vous attendent. Je ne chanterai pas, vous pouvez respirer."
+        - "{heure} : {n_cr} sur la pile. Je ne chanterai pas, vous pouvez respirer."
         - "Voici la pile du jour : {n_cr}. Elle ne rentre dans aucune chaussette."
 
   debut_journee_vide:

@@ -47,7 +47,11 @@ export function Snowfall({ playKey }: { playKey: number }) {
   activeRef.current = active;
 
   useEffect(() => {
-    if (playKey <= 0 || !activeRef.current) return undefined;
+    if (playKey <= 0 || !activeRef.current) {
+      // Le nettoyage de l'effet précédent a annulé son minuteur : sans cette remise à zéro, une chute en cours resterait dans l'état.
+      setFall(null);
+      return undefined;
+    }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setFall(null);
       return undefined;

@@ -13,7 +13,7 @@
   --history-cols: var(--col-status) minmax(0, 2.4fr) var(--col-provider) var(--history-col-date) var(--col-duration)
     var(--col-cost) var(--col-read);
   --history-cell: 22px;
-  --history-head-top: 64px; /* sous la barre haute collante */
+  --history-head-top: calc(64px + var(--garland-h)); /* sous la barre haute collante et sa guirlande de décembre */
 }
 
 /* ---------- En-tête ---------- */
