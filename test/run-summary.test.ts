@@ -260,15 +260,70 @@ describe('paramPreviewOf : valeurs hostiles (point de revue 1)', () => {
   });
 });
 
+/** Params dont chaque accès (énumération, lecture, descripteur) est compté : prouve qu'un second appel ne recalcule rien. */
+function counted(target: Record<string, unknown>): { params: Record<string, unknown>; touches: () => number } {
+  let touches = 0;
+  const params = new Proxy(target, {
+    ownKeys: (object) => (touches++, Reflect.ownKeys(object)),
+    get: (object, key) => (touches++, Reflect.get(object, key)),
+    has: (object, key) => (touches++, Reflect.has(object, key)),
+    getOwnPropertyDescriptor: (object, key) => (touches++, Reflect.getOwnPropertyDescriptor(object, key)),
+  });
+  return { params, touches: () => touches };
+}
+
+describe('paramPreviewOf : mémo par objet meta (revue finale de #79)', () => {
+  it('deux appels sur le même objet meta : un seul calcul, mêmes résultats', () => {
+    const { params, touches } = counted({ ticket: 'IDT-1', cadre: 'x', n: 'y' });
+    const meta = metaOf(params);
+    const first = paramPreviewOf(meta);
+    const afterFirst = touches();
+    assert.ok(afterFirst > 0);
+    const second = paramPreviewOf(meta);
+    assert.equal(touches(), afterFirst, 'le second appel ne touche plus aux paramètres');
+    assert.deepEqual(second, first);
+    assert.deepEqual(first, { name: 'ticket', value: 'IDT-1', truncated: false, others: 2 });
+  });
+
+  it('un objet meta différent recalcule, même avec les mêmes valeurs', () => {
+    const { params, touches } = counted({ ticket: 'IDT-1' });
+    paramPreviewOf(metaOf(params));
+    const afterFirst = touches();
+    paramPreviewOf(metaOf(params));
+    assert.ok(touches() > afterFirst);
+  });
+
+  it('même résultat qu’un calcul à froid, y compris null ; l’appelant peut modifier sa copie sans fausser la suivante', () => {
+    const meta = metaOf({ a: 'x', b: 'y' }, [decl('a'), decl('b', { required: true })]);
+    const cold = paramPreviewOf(metaOf({ a: 'x', b: 'y' }, [decl('a'), decl('b', { required: true })]));
+    const first = paramPreviewOf(meta);
+    assert.deepEqual(first, cold);
+    (first as { value: string }).value = 'modifié';
+    assert.deepEqual(paramPreviewOf(meta), cold);
+    const empty = metaOf({});
+    assert.equal(paramPreviewOf(empty), null);
+    assert.equal(paramPreviewOf(empty), null);
+    assert.equal(paramPreviewOf(null as never), null, 'meta absent : rien, sans lever');
+  });
+});
+
 describe('paramPreviewOf : meta.json modifié (point de revue 2)', () => {
-  it('10 000 clés dans meta.params : jamais d’exception, coût borné, aperçu partiel', () => {
-    const params: Record<string, string> = {};
-    for (let n = 0; n < 10_000; n++) params[`p${n}`] = `valeur ${n} ${'x'.repeat(200)}`;
-    const started = Date.now();
+  it('10 000 clés dans meta.params : jamais d’exception, au plus MAX_SCANNED valeurs lues, aperçu partiel', () => {
+    const target: Record<string, string> = {};
+    for (let n = 0; n < 10_000; n++) target[`p${n}`] = `valeur ${n} ${'x'.repeat(200)}`;
+    // Preuve de borne sans horloge : on compte les valeurs réellement lues (le coût se mesure en lectures, pas en secondes).
+    let valueReads = 0;
+    const params = new Proxy(target, {
+      get(object, key) {
+        if (typeof key === 'string' && key.startsWith('p')) valueReads++;
+        return Reflect.get(object, key);
+      },
+    });
     const preview = paramPreviewOf(metaOf(params));
-    assert.ok(Date.now() - started < 2_000, 'borné');
+    assert.ok(valueReads > 0 && valueReads <= 200, `valeurs lues : ${valueReads}`);
     assert.equal(preview?.name, 'p0');
     assert.ok(preview.others >= 1 && preview.others < 10_000, `others borné : ${preview.others}`);
+    assert.ok(preview.others <= 199, `others plafonné par MAX_SCANNED : ${preview.others}`);
   });
 
   it('10 000 entrées dans meta.action.params : jamais d’exception', () => {
@@ -450,6 +505,34 @@ describe('subjectFieldsOf et subjectRefsOf', () => {
     assert.deepEqual(subjectRefsOf(null), []);
     assert.deepEqual(subjectRefsOf(snapshotOf([])), []);
     assert.ok(!subjectRefsOf(snapshot).some((ref) => ref.id === 'abime'));
+  });
+
+  it('mémo par objet meta et par instantané : un calcul pour deux appels, recalcul si l’instantané change', () => {
+    const { params, touches } = counted({ ticket: 'IDT-1' });
+    const meta = { params } as never;
+    const first = subjectFieldsOf(meta, snapshot);
+    const afterFirst = touches();
+    assert.ok(afterFirst > 0);
+    assert.deepEqual(first, { subjectId: 'un', subjectInferred: true });
+    assert.deepEqual(subjectFieldsOf(meta, snapshot), first);
+    assert.equal(touches(), afterFirst, 'même objet, même instantané : aucun recalcul');
+    // Autre instantané (un sujet a changé de clé Jira) : le résultat en dépend, on recalcule.
+    const other = snapshotOf([subject('un', 'Un', 'actif', ['IDT-9']), subject('trois', 'Trois', 'actif', ['IDT-1'])]);
+    assert.deepEqual(subjectFieldsOf(meta, other), { subjectId: 'trois', subjectInferred: true });
+    assert.ok(touches() > afterFirst);
+    // De retour sur le premier instantané : résultat juste, jamais celui de l'autre.
+    assert.deepEqual(subjectFieldsOf(meta, snapshot), { subjectId: 'un', subjectInferred: true });
+  });
+
+  it('mémo : instantané absent sans lecture ; mêmes résultats qu’à froid ; copie rendue', () => {
+    const { params, touches } = counted({ ticket: 'IDT-2' });
+    const meta = { params } as never;
+    assert.deepEqual(subjectFieldsOf(meta, null), { subjectId: null, subjectInferred: false });
+    assert.equal(touches(), 0);
+    const first = subjectFieldsOf(meta, snapshot);
+    assert.deepEqual(first, fieldsOf({ ticket: 'IDT-2' }));
+    (first as { subjectId: string | null }).subjectId = 'modifié';
+    assert.deepEqual(subjectFieldsOf(meta, snapshot), fieldsOf({ ticket: 'IDT-2' }));
   });
 
   it('subjectRefsOf ne modifie pas l’instantané', () => {

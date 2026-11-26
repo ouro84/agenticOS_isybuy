@@ -6,7 +6,7 @@ import type { ActionsJourney, ActionSummary, PlannedView, RunSummary } from '../
 import {
   actionBlocks, activityByAction, countdown, EMPTY_ACTION_FILTERS, isLaunchable, lastPassageText, lastResultOf, MAP_DAYS, mapPosition, mapWindow,
   matchesActionFilters, MAX_SLOTS, parseActionFilters, passMapSummary, preflight, preflightReady, recentDefect, RECENT_DEFECT_MS, recharge,
-  toActionSearch,
+  toActionSearch, actionFiltersFromUrl, mergeActionSearch, nextActionUrlSearch,
 } from '../web/src/actionsModel.ts';
 import type { ActionActivity, LastResult } from '../web/src/actionsModel.ts';
 
@@ -391,6 +391,54 @@ describe('filtres de l’écran Actions (#79)', () => {
     assert.equal(matchesActionFilters(sample, { ...EMPTY_ACTION_FILTERS, provider: 'Agent' }), false);
     assert.equal(matchesActionFilters(sample, { ...EMPTY_ACTION_FILTERS, planned: true }), false);
     assert.equal(matchesActionFilters(view({ planned: planned() }), { ...EMPTY_ACTION_FILTERS, planned: true }), true);
+  });
+});
+
+describe('URL de l’écran Actions : fusion avec les autres clés (#79, revue finale)', () => {
+  const none = EMPTY_ACTION_FILTERS;
+
+  it('?sujet= et ?from= survivent au montage (aucun filtre posé : rien à écrire)', () => {
+    assert.equal(nextActionUrlSearch('?sujet=x', none), null);
+    assert.equal(nextActionUrlSearch('?from=y', none), null);
+    assert.equal(nextActionUrlSearch('?sujet=x&from=y', none), null);
+    assert.equal(mergeActionSearch('?sujet=x&from=y', none), 'sujet=x&from=y');
+  });
+
+  it('un changement de filtre garde les autres clés', () => {
+    assert.equal(nextActionUrlSearch('?sujet=x', { ...none, q: 'audit' }), '?sujet=x&q=audit');
+    assert.equal(nextActionUrlSearch('?from=y', { q: 'a', provider: 'AgentPO', planned: true }), '?from=y&q=a&provider=AgentPO&planned=1');
+    assert.equal(nextActionUrlSearch('?q=a&sujet=x', { ...none, q: 'ab' }), '?sujet=x&q=ab');
+  });
+
+  it('filtre vidé : ses clés partent, les autres restent', () => {
+    assert.equal(nextActionUrlSearch('?q=a&sujet=x', none), '?sujet=x');
+    assert.equal(nextActionUrlSearch('?q=a&provider=P&planned=1&from=y', none), '?from=y');
+    assert.equal(nextActionUrlSearch('?q=a', none), '');
+    assert.equal(nextActionUrlSearch('?planned=1', none), '');
+  });
+
+  it('rien d’écrit quand la chaîne obtenue est celle de l’URL (même sous un autre encodage)', () => {
+    assert.equal(nextActionUrlSearch('?q=a&sujet=x', { ...none, q: 'a' }), null);
+    assert.equal(nextActionUrlSearch('?sujet=x&q=a%20b', { ...none, q: 'a b' }), null);
+    assert.equal(nextActionUrlSearch('', none), null);
+  });
+
+  it('une clé répétée ou une clé d’action vide ne sont pas perdues, les clés de filtre sont dédoublonnées', () => {
+    assert.equal(mergeActionSearch('?q=a&q=b&sujet=x', { ...none, q: 'c' }), 'sujet=x&q=c');
+    assert.equal(mergeActionSearch('?sujet=', none), 'sujet=');
+  });
+
+  it('URL → filtres : un lien interne vers /actions sans paramètre vide le filtre', () => {
+    const filtered = { ...none, q: 'audit' };
+    assert.deepEqual(actionFiltersFromUrl('', filtered), none);
+    assert.deepEqual(actionFiltersFromUrl('?q=revue&planned=1', none), { q: 'revue', provider: '', planned: true });
+    assert.deepEqual(actionFiltersFromUrl('?sujet=x', filtered), none, 'seules les clés de filtre comptent');
+  });
+
+  it('URL → filtres : rien à relire quand l’URL dit déjà ce que l’écran montre (espaces du champ comprises)', () => {
+    assert.equal(actionFiltersFromUrl('?q=audit&sujet=x', { ...none, q: 'audit' }), null);
+    assert.equal(actionFiltersFromUrl('?q=audit', { ...none, q: 'audit  ' }), null, 'le champ garde ses espaces, l’URL non');
+    assert.equal(actionFiltersFromUrl('', none), null);
   });
 });
 

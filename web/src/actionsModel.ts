@@ -286,6 +286,41 @@ export function toActionSearch(filters: ActionFilters): string {
   return params.toString();
 }
 
+/** Clés de query string qui portent les filtres de l'écran ; toutes les autres sont à des écrans voisins. */
+const FILTER_KEYS = ['q', 'provider', 'planned'] as const;
+
+/**
+ * Query string (sans « ? ») de l'URL courante avec les filtres posés, toutes les autres clés conservées : `?sujet=<id>`
+ * (« Lancer l'étape ») et `?from=<runId>` (« Ouvrir le formulaire ») sont lues plus tard par le formulaire de lancement
+ * et ne doivent jamais être effacées par l'écran des filtres. Les clés de filtre sont retirées puis réécrites à la suite.
+ */
+export function mergeActionSearch(currentSearch: string, filters: ActionFilters): string {
+  const params = new URLSearchParams(currentSearch);
+  for (const key of FILTER_KEYS) params.delete(key);
+  for (const [key, value] of new URLSearchParams(toActionSearch(filters))) params.set(key, value);
+  return params.toString();
+}
+
+/**
+ * Query string à écrire (avec « ? », ou chaîne vide pour « aucune »), ou `null` quand l'URL dit déjà ces filtres : on
+ * n'appelle `replaceState` que sur une vraie différence, et jamais pour réencoder une clé étrangère.
+ */
+export function nextActionUrlSearch(currentSearch: string, filters: ActionFilters): string | null {
+  if (toActionSearch(parseActionFilters(currentSearch)) === toActionSearch(filters)) return null;
+  const merged = mergeActionSearch(currentSearch, filters);
+  return merged ? `?${merged}` : '';
+}
+
+/**
+ * URL → écran : les filtres que l'URL impose à l'écran, ou `null` quand elle dit déjà ce que l'écran montre (le champ de
+ * recherche garde ses espaces de bord, l'URL non). Sert aux liens internes et à précédent/suivant, qui changent l'URL
+ * sans passer par l'écran.
+ */
+export function actionFiltersFromUrl(search: string, current: ActionFilters): ActionFilters | null {
+  const parsed = parseActionFilters(search);
+  return toActionSearch(parsed) === toActionSearch({ ...current, q: current.q.trim() }) ? null : parsed;
+}
+
 /** Même règle que la palette : chaque mot tapé se trouve dans le texte de l'action, sans accents ni casse. */
 export function matchesActionFilters(action: ActionSummary, filters: ActionFilters): boolean {
   if (filters.provider && action.provider !== filters.provider) return false;

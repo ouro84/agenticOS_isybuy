@@ -1,12 +1,14 @@
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import type { ActionsJourney, ActionsResponse, ActionSummary, PlannedView, RunFilters } from '../api.ts';
 import {
   actionBlocks,
+  actionFiltersFromUrl,
   activityByAction,
   EMPTY_ACTION_FILTERS,
   isLaunchable,
   matchesActionFilters,
+  nextActionUrlSearch,
   parseActionFilters,
   passMapSummary,
   toActionSearch,
@@ -35,6 +37,26 @@ const RECENT_RUNS: RunFilters = { limit: 500 };
 const OPEN_OR_FOLDED = ['ouvert', 'replie'] as const;
 const NO_ITEMS: ActionSummary[] = [];
 const NO_JOURNEYS: ActionsJourney[] = [];
+
+/**
+ * Query string de l'URL, relue à chaque navigation interne (`agenticos:navigate`, événement de `navigate` dans routes.ts) et à
+ * précédent/suivant. `useLocationKey` ne porte la query string que sur l'Historique : sur `/actions`, un clic sur
+ * « Actions » depuis `/actions?q=audit` ne change donc pas sa clé.
+ */
+function useUrlSearch(): string {
+  return useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener('popstate', onChange);
+      window.addEventListener('agenticos:navigate', onChange);
+      return () => {
+        window.removeEventListener('popstate', onChange);
+        window.removeEventListener('agenticos:navigate', onChange);
+      };
+    },
+    () => location.search,
+    () => '',
+  );
+}
 
 /** Heure courante relue chaque minute : « dans 12 min » et la carte des passages restent justes sans requête. */
 export function useMinuteClock(): number {
@@ -236,15 +258,23 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
   const [mapPref, setMapPref] = useViewPref('agenticos:actions:carte:v1', OPEN_OR_FOLDED, 'replie');
   const [lookPref, setLookPref] = useViewPref('agenticos:actions:regarder:v1', OPEN_OR_FOLDED, 'ouvert');
 
-  // Filtres : lus de l'URL au montage (le lien vers une action garde la query string), réécrits par replaceState.
+  // Filtres : lus de l'URL au montage (le lien vers une action garde la query string), réécrits par replaceState. Seules
+  // les clés `q`, `provider` et `planned` sont à nous : `?sujet=` et `?from=` passent au formulaire de lancement.
   const [filters, setFilters] = useState<ActionFilters>(() => parseActionFilters(location.search));
   const effective = useMemo<ActionFilters>(() => ({ ...filters, q: filters.q.trim() }), [filters]);
   const search = toActionSearch(effective);
   useEffect(() => {
     if (!location.pathname.startsWith(ACTIONS_PATH)) return;
-    const next = search ? `?${search}` : '';
-    if (location.search !== next) history.replaceState(null, '', `${location.pathname}${next}`);
-  }, [search]);
+    const next = nextActionUrlSearch(location.search, effective);
+    if (next !== null) history.replaceState(null, '', `${location.pathname}${next}`);
+  }, [effective]);
+  // URL → filtres : lien interne vers /actions (non filtré), précédent/suivant ; sans effet quand l'URL dit déjà l'écran.
+  const urlSearch = useUrlSearch();
+  useEffect(() => {
+    if (!location.pathname.startsWith(ACTIONS_PATH)) return;
+    const next = actionFiltersFromUrl(location.search, filters);
+    if (next !== null) setFilters(next);
+  }, [urlSearch]);
   const filtering = effective.q !== '' || effective.provider !== '' || effective.planned;
   const query = search ? `?${search}` : '';
 

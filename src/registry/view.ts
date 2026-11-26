@@ -112,6 +112,19 @@ function previewValue(candidate: Candidate): { value: string; truncated: boolean
  * `meta.params`) : le premier `required`, sinon le premier dont la valeur diffère de son défaut, sinon le premier.
  */
 export function paramPreviewOf(meta: Pick<RunMeta, 'params' | 'action'>): RunParamPreview | null {
+  // Mémo par objet meta : l'index remplace l'objet à chaque relecture du meta.json, une valeur ne devient donc jamais
+  // périmée ; sans lui, un meta forgé (10 000 clés) repaierait son énumération à chaque requête de /api/runs.
+  if (typeof meta !== 'object' || meta === null) return computeParamPreview(meta);
+  if (PREVIEW_MEMO.has(meta)) return copyPreview(PREVIEW_MEMO.get(meta) ?? null);
+  const preview = computeParamPreview(meta);
+  PREVIEW_MEMO.set(meta, preview);
+  return copyPreview(preview);
+}
+
+const PREVIEW_MEMO = new WeakMap<object, RunParamPreview | null>();
+const copyPreview = (preview: RunParamPreview | null): RunParamPreview | null => (preview === null ? null : { ...preview });
+
+function computeParamPreview(meta: Pick<RunMeta, 'params' | 'action'>): RunParamPreview | null {
   const params: unknown = (meta as { params?: unknown } | null | undefined)?.params;
   if (!isRecord(params)) return null;
   const declared = declaredParams((meta as { action?: unknown }).action);
@@ -164,6 +177,23 @@ export function subjectFieldsOf(
   snapshot: SubjectSnapshot | null,
 ): { subjectId: string | null; subjectInferred: boolean } {
   if (snapshot === null) return { subjectId: null, subjectInferred: false };
+  // Mémo par objet meta ET par instantané (le résultat dépend des deux) : un nouvel instantané recalcule et remplace.
+  if (typeof meta !== 'object' || meta === null) return computeSubjectFields(meta, snapshot);
+  const memo = FIELDS_MEMO.get(meta);
+  if (memo !== undefined && memo.snapshot === snapshot) return { ...memo.fields };
+  const fields = computeSubjectFields(meta, snapshot);
+  FIELDS_MEMO.set(meta, { snapshot, fields });
+  return { ...fields };
+}
+
+interface SubjectFields {
+  subjectId: string | null;
+  subjectInferred: boolean;
+}
+
+const FIELDS_MEMO = new WeakMap<object, { snapshot: SubjectSnapshot; fields: SubjectFields }>();
+
+function computeSubjectFields(meta: Pick<RunMeta, 'params' | 'subjectId'>, snapshot: SubjectSnapshot): SubjectFields {
   const attachment = attachmentOf(meta, snapshot);
   if (attachment === null || attachment.kind === 'ambigu') return { subjectId: null, subjectInferred: false };
   return { subjectId: attachment.id, subjectInferred: attachment.kind === 'deduit' };
