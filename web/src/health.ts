@@ -22,6 +22,7 @@ export const SERVER_TASK_FIX = "Start-ScheduledTask -TaskPath '\\AgenticOS\\' -T
 export function healthSource(id: string): string {
   if (id === 'claude') return 'Claude Code';
   if (id === 'login') return 'Claude Code · login';
+  if (id === 'claude-lent') return 'Claude Code · démarrage';
   if (id === SERVER_UNREACHABLE_ID) return 'Serveur';
   if (id === HEALTH_UNREADABLE_ID) return 'Santé du serveur';
   if (id.startsWith('connecteur')) return 'Connecteurs';
