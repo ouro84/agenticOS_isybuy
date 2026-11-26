@@ -25,6 +25,8 @@ import { isFinal } from './runs/status.ts';
 import { isForeignHost, isLegacyIdShape, isRunIdShape, markOrphan, normalizeMeta, requestStop, runPath, runsDir } from './runs/store.ts';
 import { runWorker } from './runs/worker.ts';
 import { ServeError, startServer, untilSignal } from './server/serve.ts';
+import type { StepMarkState } from './subjects/marks.ts';
+import { markStep } from './subjects/mark-step.ts';
 import { attachableSubject, createSubject, inheritedSubject, listSubjects } from './subjects/store.ts';
 
 const USAGE = `Usage : agenticos <commande> [options]
@@ -81,6 +83,13 @@ Commandes :
   sujet list  Liste les sujets (actifs d'abord) ; les fichiers illisibles et les problèmes de
               dossier vont sur la sortie d'erreur, code 1
               --json               sortie JSON brute { subjects, invalid, issues }
+  sujet marquer [--annuler] [--registry <fichier>] [--] <id> <etape> [fait|sans-objet]
+              Marque une étape du parcours d'un sujet actif (ADR-0032) : <sujets>/<id>/etapes.json,
+              écrit par cette seule commande. Marquer à nouveau rafraîchit la date ; --annuler
+              retire la marque (sans état, rien d'écrit si elle n'existe pas). Codes : 0 marque
+              écrite ou déjà absente, 2 refus « Marquage impossible : <raison> » (sujet introuvable,
+              illisible ou clos, étape hors parcours, etapes.json inutilisable, 100 marques) ou
+              erreur d'usage, 1 verrou non obtenu ou écriture impossible
   show <id>   Affiche l'état et le compte rendu d'un run
   stop <id>   Demande l'arrêt d'un run (en cours ou en file) ; son worker tue le
               process et écrit ARRETE. Codes : 0 demande écrite ou déjà faite,
@@ -311,12 +320,42 @@ function replayedSubject(replayOf: string): string | null {
 /** Valeur de --jira : répétable, chaque occurrence peut être une liste séparée par des virgules. */
 const splitJira = (values: string[] | undefined): string[] => (values ?? []).flatMap((value) => value.split(',')).map((key) => key.trim()).filter((key) => key !== '');
 
-/** `agenticos sujet new | list` (ADR-0029). Le serveur ne crée jamais de sujet lui-même. */
-function commandSujet(args: string[]): number {
+/** `agenticos sujet new | list | marquer` (ADR-0029, ADR-0032). Le serveur ne crée jamais de sujet lui-même. */
+async function commandSujet(args: string[]): Promise<number> {
   const [sub, ...rest] = args;
   if (sub === 'new') return commandSujetNew(rest);
   if (sub === 'list') return commandSujetList(rest);
-  throw new UsageError(sub ? `sous-commande inconnue : sujet ${sub}` : 'sous-commande attendue : sujet new | sujet list');
+  if (sub === 'marquer') return await commandSujetMarquer(rest);
+  throw new UsageError(sub ? `sous-commande inconnue : sujet ${sub}` : 'sous-commande attendue : sujet new | sujet list | sujet marquer');
+}
+
+/** `agenticos sujet marquer [--annuler] [--registry <f>] [--] <id> <etape> [fait|sans-objet]` (ADR-0032) : seul écrivain d'etapes.json. */
+async function commandSujetMarquer(args: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true, strict: true,
+    options: { annuler: { type: 'boolean', default: false }, registry: { type: 'string' } },
+  });
+  const form = 'agenticos sujet marquer [--annuler] <id> <etape> [fait|sans-objet]';
+  const expected = values.annuler ? 2 : 3;
+  if (positionals.length < expected) throw new UsageError(values.annuler ? `argument manquant : ${form}` : `argument manquant (id, étape et état fait ou sans-objet) : ${form}`);
+  if (positionals.length > expected) throw new UsageError(`argument en trop : ${positionals[expected]}`);
+  const [id, stepId, state] = positionals;
+  if (!SUBJECT_ID_PATTERN.test(id)) throw new UsageError(`id de sujet invalide : ${JSON.stringify(id.slice(0, 80))}`);
+  if (!SUBJECT_ID_PATTERN.test(stepId)) throw new UsageError(`id d'étape invalide : ${JSON.stringify(stepId.slice(0, 80))}`);
+  if (!values.annuler && state !== 'fait' && state !== 'sans-objet') throw new UsageError(`état attendu : fait ou sans-objet (reçu ${JSON.stringify(String(state).slice(0, 40))})`);
+  // Le registre n'est chargé qu'au contrôle 4 : un sujet introuvable ou clos est refusé avant.
+  let registry: ReturnType<typeof loadRegistry> | undefined;
+  const journeyHas = (journeyId: string, step: string): boolean => {
+    registry ??= loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
+    return (registry.journeys ?? []).some((journey) => journey.id === journeyId && journey.steps.some((candidate) => candidate.id === step));
+  };
+  const result = await markStep({ id, stepId, state: values.annuler ? null : (state as StepMarkState), journeyHas });
+  if (!result.ok) {
+    console.error(result.message);
+    return result.code;
+  }
+  console.log(`Marque ${id} ${stepId} ${result.mark === null ? 'annulée' : result.mark.state}`);
+  return 0;
 }
 
 function commandSujetNew(args: string[]): number {
@@ -676,7 +715,7 @@ async function main(argv: string[]): Promise<number> {
       case 'continue':
         return await commandContinue(rest, argv);
       case 'sujet':
-        return commandSujet(rest);
+        return await commandSujet(rest);
       case 'show':
         return commandShow(rest);
       case 'stop':

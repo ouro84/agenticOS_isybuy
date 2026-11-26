@@ -159,6 +159,28 @@ describe('verrou de la file : adresse et empreinte', () => {
     }
   });
 
+  it('verrou des sujets : nom distinct de la file, empreinte du dossier des sujets, tenus en même temps', async () => {
+    const dir = freshDir();
+    const other = freshDir();
+    assert.notEqual(queueLockPath({}, dir, 'subjects'), queueLockPath({}, dir, 'queue'));
+    assert.notEqual(queueLockPath({}, dir, 'subjects'), queueLockPath({}, dir, 'prune'));
+    assert.notEqual(queueLockPath({}, dir, 'subjects'), queueLockPath({}, other, 'subjects'));
+    // AGENTICOS_LOCK_DIR nomme la file, jamais le verrou des sujets.
+    assert.equal(queueLockPath({ AGENTICOS_LOCK_DIR: other }, dir, 'subjects'), queueLockPath({}, dir, 'subjects'));
+    if (isWindows) assert.equal(queueLockPath({}, dir, 'subjects'), `\\\\.\\pipe\\agenticos-subjects-${lockFingerprint(dir)}`);
+    assert.equal(queueLockPath({}, dir, 'queue'), queueLockPath({}, dir));
+    assert.equal(new LockTimeoutError(5_000, 'subjects').message, 'verrou des sujets non obtenu en 5 s');
+    const subjects = await acquireQueueLock({ lockDir: dir, name: 'subjects', waitMs: 5_000 });
+    const queue = await acquireQueueLock({ lockDir: dir, waitMs: 5_000 });
+    try {
+      await assert.rejects(acquireQueueLock({ lockDir: dir, name: 'subjects', waitMs: 100 }), /verrou des sujets non obtenu/);
+      await assert.rejects(acquireQueueLock({ lockDir: dir, waitMs: 100 }), LockTimeoutError);
+    } finally {
+      subjects.release();
+      queue.release();
+    }
+  });
+
   it('deux graphies du même dossier (casse, séparateurs, ..) donnent la même empreinte', () => {
     const dir = freshDir();
     const reference = lockFingerprint(dir);
