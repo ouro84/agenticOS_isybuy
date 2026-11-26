@@ -164,3 +164,53 @@ describe('sujet sans sous-commande, sujet list', () => {
     assert.equal((JSON.parse(json.stdout) as { invalid: unknown[] }).invalid.length, 1);
   });
 });
+
+describe('sujet new --document (#38, lot C)', () => {
+  const create = (id: string, ...documents: string[]) =>
+    withRegistry('new', `--titre=Doc ${id}`, '--parcours=produit', `--id=${id}`, ...documents.map((value) => `--document=${value}`));
+  const docs = (id: string) => {
+    const read = readSubject(id, subjectsDir);
+    assert.ok(read?.ok);
+    return read.subject.documents;
+  };
+
+  it('URL seule : { titre: null, url }', () => {
+    assert.equal(create('doc-a', 'https://x.test/d').code, 0);
+    assert.deepEqual(docs('doc-a'), [{ title: null, url: 'https://x.test/d' }]);
+  });
+
+  it('titre puis URL, ordre gardé, titre contenant `|` (tout ce qui précède le dernier `|`)', () => {
+    assert.equal(create('doc-b', 'Cadrage|https://x.test/1', 'A|B|https://x.test/2', 'https://x.test/3').code, 0);
+    assert.deepEqual(docs('doc-b'), [
+      { title: 'Cadrage', url: 'https://x.test/1' }, { title: 'A|B', url: 'https://x.test/2' }, { title: null, url: 'https://x.test/3' },
+    ]);
+  });
+
+  it('titre qui commence par `-` accepté', () => {
+    assert.equal(create('doc-c', '-x|https://x.test/d').code, 0);
+    assert.deepEqual(docs('doc-c'), [{ title: '-x', url: 'https://x.test/d' }]);
+  });
+
+  const refused: [string, string[]][] = [
+    ['ftp://', ['ftp://x.test/d']],
+    ['URL avec identifiants', ['https://u:p@x.test/d']],
+    ['titre multi-ligne', ['a\nb|https://x.test/d']],
+    ['titre vide devant le `|`', ['|https://x.test/d']],
+    ['URL contenant `|`', ['T|https://x.test/a|b']],
+    ['titre de plus de 120 caractères', [`${'t'.repeat(121)}|https://x.test/d`]],
+    ['51 documents', Array.from({ length: 51 }, (_, i) => `https://x.test/${i}`)],
+  ];
+  for (const [label, documents] of refused) {
+    it(`${label} : code 2, aucun dossier créé`, () => {
+      const result = create('doc-refus', ...documents);
+      assert.equal(result.code, 2, result.stderr);
+      assert.match(result.stderr, /document/);
+      assert.equal(existsSync(path.join(subjectsDir, 'doc-refus')), false);
+    });
+  }
+
+  it('50 documents acceptés', () => {
+    assert.equal(create('doc-max', ...Array.from({ length: 50 }, (_, i) => `https://x.test/${i}`)).code, 0);
+    assert.equal(docs('doc-max').length, 50);
+  });
+});

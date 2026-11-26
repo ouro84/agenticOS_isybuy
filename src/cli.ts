@@ -26,8 +26,10 @@ import { isForeignHost, isLegacyIdShape, isRunIdShape, markOrphan, normalizeMeta
 import { runWorker } from './runs/worker.ts';
 import { ServeError, startServer, untilSignal } from './server/serve.ts';
 import type { StepMarkState } from './subjects/marks.ts';
+import { linkNotion } from './subjects/link-notion.ts';
 import { markStep } from './subjects/mark-step.ts';
-import { attachableSubject, createSubject, inheritedSubject, listSubjects } from './subjects/store.ts';
+import { attachableSubject, createSubject, inheritedSubject, listSubjects, parseDocumentOption } from './subjects/store.ts';
+import type { SubjectDocument } from './subjects/store.ts';
 
 const USAGE = `Usage : agenticos <commande> [options]
 
@@ -75,9 +77,11 @@ Commandes :
               --expect <empreinte> obligatoire avec --allow : empreinte (sha256, 64 caractères
                                    hexadécimaux) des propositions affichées ; refus si le
                                    meta.json du run porte d'autres propositions.
-  sujet new --titre <texte> --parcours <id> [--notion <URL>] [--jira <CLE>]... [--id <slug>]
+  sujet new --titre <texte> --parcours <id> [--notion <URL>] [--jira <CLE>]... [--document <[titre|]URL>]... [--id <slug>]
               Crée un sujet : <sujets>/<id>/sujet.yaml (ADR-0029), à compléter à la main.
               --jira se répète ou se sépare par des virgules ; --id déduit du titre sinon ;
+              --document se répète (50 au plus) : <URL> ou <titre>|<URL>, le titre est tout ce
+              qui précède le dernier | (l'URL n'en contient pas, %7C sinon), http(s) sans identifiants ;
               --registry <fichier> pour lire les parcours. Codes : 0 créé, 2 refus (parcours
               inconnu, id pris ou invalide, valeur refusée), 1 écriture impossible
   sujet list  Liste les sujets (actifs d'abord) ; les fichiers illisibles et les problèmes de
@@ -90,6 +94,14 @@ Commandes :
               écrite ou déjà absente, 2 refus « Marquage impossible : <raison> » (sujet introuvable,
               illisible ou clos, étape hors parcours, etapes.json inutilisable, 100 marques) ou
               erreur d'usage, 1 verrou non obtenu ou écriture impossible
+  sujet lier --notion <URL> [--] <id>
+              Rattache un sujet actif à une page Notion (#38, ADR-0037) : remplace ou ajoute la seule
+              ligne notion: de sujet.yaml (commentaires et ordre gardés), sans jamais écraser une
+              valeur déjà là. URL https d'un hôte Notion (notion.so, www.notion.so, *.notion.site),
+              sans identifiants. Sortie « Sujet <id> lié ». Codes : 0 lié, 2 refus
+              « Rattachement impossible : <raison> » (sujet introuvable, illisible, clos ou lien
+              symbolique, notion déjà rempli, fichier changé entre la lecture et l'écriture, URL
+              refusée) ou erreur d'usage, 1 verrou non obtenu ou écriture impossible
   show <id>   Affiche l'état et le compte rendu d'un run
   stop <id>   Demande l'arrêt d'un run (en cours ou en file) ; son worker tue le
               process et écrit ARRETE. Codes : 0 demande écrite ou déjà faite,
@@ -326,10 +338,31 @@ async function commandSujet(args: string[]): Promise<number> {
   if (sub === 'new') return commandSujetNew(rest);
   if (sub === 'list') return commandSujetList(rest);
   if (sub === 'marquer') return await commandSujetMarquer(rest);
-  throw new UsageError(sub ? `sous-commande inconnue : sujet ${sub}` : 'sous-commande attendue : sujet new | sujet list | sujet marquer');
+  if (sub === 'lier') return await commandSujetLier(rest);
+  throw new UsageError(sub ? `sous-commande inconnue : sujet ${sub}` : 'sous-commande attendue : sujet new | sujet list | sujet marquer | sujet lier');
 }
 
 class BrokenRegistryError extends Error {}
+
+/**
+ * `agenticos sujet lier --notion=<url> [--] <id>` (#38, D150, ADR-0037) : seul écrivain de la ligne `notion` de sujet.yaml.
+ * Sortie stable : `Sujet <id> lié` (code 0) ; refus motivé `Rattachement impossible : <raison>` sur stderr (code 2) ; verrou
+ * non obtenu ou écriture impossible (code 1).
+ */
+async function commandSujetLier(args: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { notion: { type: 'string' } } });
+  const form = 'agenticos sujet lier --notion=<url> [--] <id>';
+  if (values.notion === undefined) throw new UsageError(`--notion manquant : ${form}`);
+  if (positionals.length < 1) throw new UsageError(`id de sujet manquant : ${form}`);
+  if (positionals.length > 1) throw new UsageError(`argument en trop : ${positionals[1]}`);
+  const result = await linkNotion({ id: positionals[0], url: values.notion });
+  if (!result.ok) {
+    console.error(result.message);
+    return result.code;
+  }
+  console.log(`Sujet ${positionals[0]} lié`);
+  return 0;
+}
 
 /** `agenticos sujet marquer [--annuler] [--registry <f>] [--] <id> <etape> [fait|sans-objet]` (ADR-0032) : seul écrivain d'etapes.json. */
 async function commandSujetMarquer(args: string[]): Promise<number> {
@@ -373,7 +406,7 @@ function commandSujetNew(args: string[]): number {
     args, allowPositionals: true, strict: true,
     options: {
       titre: { type: 'string' }, parcours: { type: 'string' }, notion: { type: 'string' },
-      jira: { type: 'string', multiple: true }, id: { type: 'string' }, registry: { type: 'string' },
+      jira: { type: 'string', multiple: true }, document: { type: 'string', multiple: true }, id: { type: 'string' }, registry: { type: 'string' },
     },
   });
   if (positionals.length > 0) throw new UsageError(`argument en trop : ${positionals[0]}`);
@@ -385,8 +418,17 @@ function commandSujetNew(args: string[]): number {
     console.error(`parcours inconnu : ${JSON.stringify(values.parcours.slice(0, 80))} (${known.length > 0 ? `connus : ${known.join(', ')}` : 'aucun parcours déclaré'})`);
     return 2;
   }
+  const documents: SubjectDocument[] = [];
+  for (const [index, raw] of (values.document ?? []).entries()) {
+    const parsed = parseDocumentOption(raw);
+    if ('error' in parsed) {
+      console.error(`document ${index + 1} : ${parsed.error}`);
+      return 2;
+    }
+    documents.push(parsed);
+  }
   const created = createSubject(
-    { title: values.titre, journeyId: values.parcours, notion: values.notion ?? null, jira: splitJira(values.jira), ...(values.id !== undefined && { id: values.id }) },
+    { title: values.titre, journeyId: values.parcours, notion: values.notion ?? null, jira: splitJira(values.jira), documents, ...(values.id !== undefined && { id: values.id }) },
     { knownJourney: (id) => known.includes(id) },
   );
   if (!created.ok) {

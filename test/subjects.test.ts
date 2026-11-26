@@ -424,6 +424,9 @@ describe('createSubject et serializeSubject', () => {
     ['plus de 20 clés', { title: 'T', journeyId: 'produit', jira: Array.from({ length: 21 }, (_, i) => `IDT-${i + 1}`) }, /20 clés Jira au plus/],
     ['id invalide', { title: 'T', journeyId: 'produit', id: 'Pas Bon' }, /id de sujet invalide/],
     ['id réservé', { title: 'T', journeyId: 'produit', id: 'con' }, /id de sujet invalide/],
+    ['document : URL ftp', { title: 'T', journeyId: 'produit', documents: [{ title: null, url: 'ftp://x' }] }, /^document 1 : /],
+    ['document : titre multi-ligne', { title: 'T', journeyId: 'produit', documents: [{ title: 'a\nb', url: 'https://x.test' }] }, /^document 1 : titre : /],
+    ['plus de 50 documents', { title: 'T', journeyId: 'produit', documents: Array.from({ length: 51 }, (_, i) => ({ title: null, url: `https://x.test/${i}` })) }, /50 documents au plus/],
     ['titre sans slug', { title: '!!!', journeyId: 'produit' }, /--id attendu/],
     ['titre qui donne un nom réservé', { title: 'NUL', journeyId: 'produit' }, /--id attendu/],
   ];
@@ -436,6 +439,18 @@ describe('createSubject et serializeSubject', () => {
       assert.deepEqual(listSubjects(dir), { subjects: [], invalid: [], issues: [] });
     });
   }
+
+  it('documents : écrits dans sujet.yaml, relus à l\'identique (titre contenant `|`, `"`, `\\`)', () => {
+    const dir = freshDir();
+    const documents = [{ title: 'A|B "c" \\d', url: 'https://x.test/1' }, { title: null, url: 'https://x.test/2' }];
+    const created = createSubject({ title: 'Local', journeyId: 'produit', documents }, { knownJourney: known, dir, now });
+    assert.ok(created.ok);
+    assert.deepEqual(created.subject.documents, documents);
+    const read = readSubject('local', dir);
+    assert.ok(read?.ok);
+    assert.deepEqual(read.subject.documents, documents);
+    assert.deepEqual(parseSubject('local', serializeSubject(created.subject)), { ok: true, subject: created.subject });
+  });
 
   it('id explicite : accepté ; doublons de clés retirés', () => {
     const dir = freshDir();

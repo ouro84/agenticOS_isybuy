@@ -75,6 +75,8 @@ export interface SubjectNewLaunchRequest {
   journeyId: string;
   notion: string | null;
   jiraKey: string | null;
+  /** Documents (`--document=[titre|]url`, 50 au plus) ; le CLI revalide tout. */
+  documents?: { title: string | null; url: string }[];
   /** Id imposé (`--id=`), pour la relance après un slug déjà pris. */
   id?: string;
   registryFile: string;
@@ -106,8 +108,20 @@ export interface SubjectMarkLaunchRequest {
   registryFile: string;
 }
 
+/**
+ * Rattachement d'un sujet à une page Notion (#38, D150, ADR-0037) : `agenticos sujet lier --notion=<url> -- <id>`. Seul
+ * l'id du sujet et l'URL (revalidée par le CLI : https, hôte Notion) passent en argument, la valeur collée à son option.
+ * Le CLI reste le seul écrivain de la ligne `notion` de sujet.yaml ; il n'a pas besoin du registre.
+ */
+export interface SubjectLinkLaunchRequest {
+  command: 'subject-link';
+  subjectId: string;
+  notion: string;
+  registryFile?: never;
+}
+
 export type LaunchRequest = RunLaunchRequest | ContinueLaunchRequest | AuthorizeLaunchRequest | SubjectNewLaunchRequest | SendQuestionsLaunchRequest
-  | SubjectMarkLaunchRequest;
+  | SubjectMarkLaunchRequest | SubjectLinkLaunchRequest;
 
 export type LaunchResult =
   | { ok: true; id: string }
@@ -158,10 +172,12 @@ export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
       cliPath, 'sujet', 'new', `--titre=${request.title}`, `--parcours=${request.journeyId}`,
       ...(request.notion !== null ? [`--notion=${request.notion}`] : []),
       ...(request.jiraKey !== null ? [`--jira=${request.jiraKey}`] : []),
+      ...(request.documents ?? []).map((doc) => `--document=${doc.title === null ? '' : `${doc.title}|`}${doc.url}`),
       ...(request.id !== undefined ? [`--id=${request.id}`] : []),
       '--registry', request.registryFile,
     ];
   }
+  if (request.command === 'subject-link') return [cliPath, 'sujet', 'lier', `--notion=${request.notion}`, '--', request.subjectId];
   if (request.command === 'subject-mark') {
     // `--` avant les positionnels : un id ne peut jamais passer pour une option.
     return [
@@ -191,6 +207,7 @@ export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
 /** Désignation d'une requête dans le journal du serveur : jamais la consigne. */
 const describe = (request: LaunchRequest) => {
   if (request.command === 'subject-new') return 'la création d’un sujet';
+  if (request.command === 'subject-link') return `le rattachement Notion de ${request.subjectId}`;
   if (request.command === 'subject-mark') return `le marquage de ${request.subjectId}/${request.stepId}`;
   if (request.command === 'send-questions') return `l’envoi des questions de ${request.originRunId}`;
   return request.command === 'continue' || request.command === 'authorize' ? `la suite de ${request.runId}` : request.actionId;
@@ -234,11 +251,12 @@ export function usageMessage(stderr: string): string {
  * (ADR-0011) → 409 avec l'id du run existant ; code 1 sans id : verrou de la file non obtenu ou CLI en échec → 503.
  */
 export function translateCliExit(
-  exit: CliExit, command: 'run' | 'continue' | 'authorize' | 'subject-new' | 'send-questions' | 'subject-mark' = 'run',
+  exit: CliExit, command: 'run' | 'continue' | 'authorize' | 'subject-new' | 'send-questions' | 'subject-mark' | 'subject-link' = 'run',
 ): LaunchResult {
   if (exit.spawnError) return { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' };
   if (command === 'subject-new') return translateSubjectNew(exit);
   if (command === 'subject-mark') return translateSubjectMark(exit);
+  if (command === 'subject-link') return translateSubjectLink(exit);
   // Le serveur a déjà validé corps et consigne : un code 2 de `continue` est une précondition (run non continuable).
   if (command === 'continue' && exit.code === 2 && !exit.timedOut) {
     return { ok: false, status: 409, error: 'continuation impossible', reason: usageMessage(exit.stderr).replace(/^Continuer impossible : /, '') };
@@ -317,6 +335,29 @@ function translateSubjectMark(exit: CliExit): LaunchResult {
   return { ok: false, status: 503, error: 'le CLI a échoué' };
 }
 
+const LINK_LINE = /^Sujet (\S+) lié\r?$/m;
+/** Début du refus motivé de `sujet lier` (code 2, stderr). */
+export const LINK_REFUSAL = 'Rattachement impossible : ';
+
+/**
+ * `sujet lier` : ligne `Sujet <id> lié` sur stdout ; code 2 « Rattachement impossible : … » = refus motivé → 422
+ * `cli-refused` avec la raison, tout autre code 2 = usage refusé (400) ; code 1 (verrou non obtenu, écriture impossible),
+ * délai dépassé sans ligne et le reste → 503. Le serveur relit sujet.yaml après la sortie : seul le succès compte ici.
+ */
+function translateSubjectLink(exit: CliExit): LaunchResult {
+  const id = exit.stdout.match(LINK_LINE)?.[1];
+  if (exit.timedOut) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
+  if (exit.code === 0) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas rendu de confirmation' };
+  if (exit.code === 2) {
+    const message = usageMessage(exit.stderr);
+    if (message.startsWith(LINK_REFUSAL)) {
+      return { ok: false, status: 422, error: 'rattachement impossible', code: 'cli-refused', reason: message.slice(LINK_REFUSAL.length) };
+    }
+    return { ok: false, status: 400, error: message };
+  }
+  return { ok: false, status: 503, error: 'le CLI a échoué' };
+}
+
 /** Lecture bornée d'un flux, décodée en UTF-8 à la fin. */
 function collect(stream: Readable | null): () => string {
   const chunks: Buffer[] = [];
@@ -347,7 +388,7 @@ export function launchByCli(request: LaunchRequest, options: LauncherOptions = {
   const timeoutMs = options.timeoutMs ?? LAUNCH_TIMEOUT_MS;
   const args = cliArgs(request, options.cliPath ?? CLI_PATH);
   const command = request.command === 'continue' || request.command === 'authorize' || request.command === 'subject-new'
-    || request.command === 'send-questions' || request.command === 'subject-mark' ? request.command : 'run';
+    || request.command === 'send-questions' || request.command === 'subject-mark' || request.command === 'subject-link' ? request.command : 'run';
   const stdin = request.command === 'continue' ? request.prompt : request.command === 'authorize' ? request.note : undefined;
   return new Promise((resolve) => {
     let child: ChildProcess;

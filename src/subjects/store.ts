@@ -348,7 +348,21 @@ export function slugify(title: string): string | null {
   return slug === '' || isReservedName(slug) ? null : slug;
 }
 
-export interface NewSubject { title: string; journeyId: string; notion?: string | null; jira?: string[]; id?: string }
+export interface NewSubject { title: string; journeyId: string; notion?: string | null; jira?: string[]; documents?: SubjectDocument[]; id?: string }
+
+/**
+ * Valeur de `--document` : `<url>` ou `<titre>|<url>`. Le titre est tout ce qui précède le DERNIER `|` (il peut donc en
+ * contenir) ; l'URL n'en contient jamais (un `|` d'URL s'écrit `%7C`). Forme non ambiguë, sans échappement.
+ */
+export function parseDocumentOption(raw: string): SubjectDocument | { error: string } {
+  const cut = raw.lastIndexOf('|');
+  const url = urlOf(cut < 0 ? raw : raw.slice(cut + 1));
+  if (!url.ok) return { error: url.reason };
+  if (cut < 0) return { title: null, url: url.value };
+  const title = oneLine(raw.slice(0, cut), MAX_SUBJECT_TITLE);
+  if (!title.ok) return { error: `titre : ${title.reason}` };
+  return { title: title.value, url: url.value };
+}
 export type CreateSubjectResult =
   | { ok: true; subject: Subject; file: string }
   | { ok: false; code: 'invalid' | 'taken' | 'io'; error: string };
@@ -394,6 +408,20 @@ export function createSubject(input: NewSubject, options: { knownJourney: (id: s
     if (!jira.includes(key)) jira.push(key);
   }
   if (jira.length > MAX_JIRA_KEYS) return invalid(`${MAX_JIRA_KEYS} clés Jira au plus`);
+  const documents: SubjectDocument[] = [];
+  const given = input.documents ?? [];
+  if (given.length > MAX_DOCUMENTS) return invalid(`${MAX_DOCUMENTS} documents au plus`);
+  for (const [index, doc] of given.entries()) {
+    const url = urlOf(doc?.url);
+    if (!url.ok) return invalid(`document ${index + 1} : ${url.reason}`);
+    let docTitle: string | null = null;
+    if (doc.title !== null && doc.title !== undefined) {
+      const checked = oneLine(doc.title, MAX_SUBJECT_TITLE);
+      if (!checked.ok) return invalid(`document ${index + 1} : titre : ${checked.reason}`);
+      docTitle = checked.value;
+    }
+    documents.push({ title: docTitle, url: url.value });
+  }
   let id: string;
   if (input.id !== undefined) {
     if (!isSubjectId(input.id)) return invalid('id de sujet invalide (minuscules, chiffres et tirets, 64 au plus, pas un nom réservé)');
@@ -404,7 +432,7 @@ export function createSubject(input: NewSubject, options: { knownJourney: (id: s
     id = slug;
   }
   const subject: Subject = {
-    id, title: title.value, journeyId: input.journeyId, notion, jira, documents: [], status: 'actif',
+    id, title: title.value, journeyId: input.journeyId, notion, jira, documents, status: 'actif',
     createdAt: (options.now ?? (() => new Date()))().toISOString(), warnings: [],
   };
   const folder = path.join(dir, id);
