@@ -4,12 +4,16 @@ import { ApiError, followTodo } from '../api.ts';
 import type { TodoItemView, TodoReadyView } from '../api.ts';
 import { formatClock, plural } from '../format.ts';
 import { useNow } from '../homeData.ts';
-import { useTodo } from '../hooks.ts';
+import { useLinkState, useTodo } from '../hooks.ts';
+import { isWaiting } from '../skeletonGate.ts';
+import { rememberZone, zoneWasPresent } from '../skeletons/homeTemplates.ts';
 import { subjectPath, runPath } from '../routes.ts';
 import { COLLAPSED_LANE_SHOWN, REFRESH_WHY, bandState, groupTodo, hasList, journeySummary, readoutOf, refreshIsPrimary, safeHref, BAND_TONES } from '../todoModel.ts';
 import type { TodoLane } from '../todoModel.ts';
 import { Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
+import { SkeletonZone } from './Skeleton.tsx';
+import { TodoBandSkeleton } from './skeletons/HomeSkeletons.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { DocIcon, ExternalIcon, FolderIcon } from './SubjectIcons.tsx';
 import { NOW_TICK_MS, RefreshIcon, TICKS, TodoProblem, errorText, useTodoRefresh } from './TodoShared.tsx';
@@ -450,7 +454,16 @@ function TodoReady({ view, reload, onFollowed }: { view: TodoReadyView; reload: 
  * de l'API. La liste reste affichée pendant une lecture et après un échec. `onFollowed` : un sujet vient d'être créé.
  */
 export function TodoSection({ onFollowed }: { onFollowed?: () => void }) {
-  const { data, reload } = useTodo();
-  if (!data || !data.available) return null;
-  return <TodoReady view={data} reload={reload} onFollowed={onFollowed} />;
+  const { data, error, loading, reload } = useTodo();
+  const link = useLinkState();
+  // Zone facultative (D173) : squelette seulement si la lecture précédente de la session l'a montrée.
+  const waiting = zoneWasPresent('todo') && isWaiting(loading, data, error, link);
+  useEffect(() => {
+    if (data) rememberZone('todo', data.available);
+  }, [data]);
+  return (
+    <SkeletonZone waiting={waiting} label="de la to-do Notion" skeleton={<TodoBandSkeleton />}>
+      {data && data.available ? <TodoReady view={data} reload={reload} onFollowed={onFollowed} /> : null}
+    </SkeletonZone>
+  );
 }

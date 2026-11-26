@@ -2,15 +2,19 @@
 // l'annonciateur. Nombre de lignes, trois premières lignes Now, âge de la lecture, Rafraîchir. Rien sans une action qui
 // fournit la to-do (`available: false`) ni avant la première réponse de l'API. Les données de `todo.json` sont modifiables
 // (ADR-0015) : un lien externe ne s'ouvre que pour une adresse http(s), le reste renvoie à `/sujets`.
-import { useId } from 'react';
+import { useEffect, useId } from 'react';
 import type { TodoItemView, TodoReadyView } from '../api.ts';
 import { formatClock, plural } from '../format.ts';
 import { useNow } from '../homeData.ts';
-import { useTodo } from '../hooks.ts';
+import { useLinkState, useTodo } from '../hooks.ts';
+import { isWaiting } from '../skeletonGate.ts';
+import { rememberZone, zoneWasPresent } from '../skeletons/homeTemplates.ts';
 import { runPath, subjectPath, subjectsPath } from '../routes.ts';
 import { REFRESH_WHY, STRIP_NOW_SHOWN, bandState, groupTodo, hasList, refreshIsPrimary, safeHref, stripLineOf } from '../todoModel.ts';
 import { Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
+import { SkeletonZone } from './Skeleton.tsx';
+import { TodoStripSkeleton } from './skeletons/HomeSkeletons.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { NOW_TICK_MS, RefreshIcon, TICKS, TodoProblem, useTodoRefresh } from './TodoShared.tsx';
 import '../todo.css';
@@ -134,7 +138,16 @@ function Strip({ view, reload }: { view: TodoReadyView; reload: () => void }) {
 }
 
 export function HomeTodo() {
-  const { data, reload } = useTodo();
-  if (!data || !data.available) return null;
-  return <Strip view={data} reload={reload} />;
+  const { data, error, loading, reload } = useTodo();
+  const link = useLinkState();
+  // Zone facultative (D173) : squelette seulement si la lecture précédente de la session l'a montrée.
+  const waiting = zoneWasPresent('todo') && isWaiting(loading, data, error, link);
+  useEffect(() => {
+    if (data) rememberZone('todo', data.available);
+  }, [data]);
+  return (
+    <SkeletonZone waiting={waiting} label="de la to-do Notion" skeleton={<TodoStripSkeleton />}>
+      {data && data.available ? <Strip view={data} reload={reload} /> : null}
+    </SkeletonZone>
+  );
 }
