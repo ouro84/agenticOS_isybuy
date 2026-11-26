@@ -13,6 +13,13 @@
   --lane-info: 290px;
 }
 
+/* Tête de page : la même que l'Historique (history.css), dont le sous-titre se pose à gauche */
+.actions-page .history-head {
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: var(--space-1) var(--space-4);
+}
+
 .actions-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(360px, 1fr);
@@ -30,7 +37,7 @@
 .afbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: stretch;
   gap: 10px 14px;
   margin-bottom: 14px;
 }
@@ -45,6 +52,7 @@
   padding-right: 48px;
   padding-left: 42px;
   font-size: var(--text-control-l);
+  text-overflow: ellipsis;
 }
 .afbar__input::-webkit-search-cancel-button {
   display: none;
@@ -94,7 +102,7 @@
 }
 .afbar__chips {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 10px;
 }
 .afbar__toggle .icon {
@@ -102,6 +110,7 @@
   height: 16px;
 }
 .afbar__count {
+  align-self: center;
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-small);

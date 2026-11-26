@@ -27,7 +27,9 @@ import {
   toApiFilters,
   toSearch,
   weekKey,
+  WINDOW_LIFTED,
   windowApplies,
+  windowExtra,
   windowStart,
 } from '../web/src/filters.ts';
 
@@ -373,6 +375,26 @@ describe('Fenêtre de 14 jours', () => {
     assert.equal(inWindow(run('b', { startedAt: '2026-11-06T23:59:59.000Z' }), start), false);
     assert.equal(inWindow(run('c', { startedAt: null, createdAt: '2026-11-10T00:00:00.000Z' }), start), true);
     assert.equal(inWindow(run('d', { startedAt: 'pas une date', createdAt: 'non plus' }), start), true);
+  });
+});
+
+describe('Fenêtre levée par « Tout »', () => {
+  it('windowStart : une fenêtre levée n’a pas de borne et ne cache aucun run', () => {
+    const now = new Date(2026, 10, 20, 15, 30).getTime();
+    assert.equal(windowStart(now, WINDOW_LIFTED), Number.NEGATIVE_INFINITY);
+    assert.equal(inWindow(run('vieux', { startedAt: '2019-01-01T00:00:00.000Z' }), windowStart(now, WINDOW_LIFTED)), true);
+  });
+
+  it('windowExtra : le recul vaut pour la query string où il a été posé, 0 ailleurs', () => {
+    assert.equal(windowExtra({ search: '', extra: 2 }, '', false), 2);
+    assert.equal(windowExtra({ search: 'unread=1', extra: 1 }, 'unread=1', false), 1);
+    assert.equal(windowExtra({ search: '', extra: 2 }, 'q=jira', false), 0);
+    assert.equal(windowExtra({ search: 'from=2026-11-01', extra: 1 }, '', false), 0);
+  });
+
+  it('windowExtra : « Tout » lève la fenêtre pour tous les filtres suivants, quel que soit le recul posé', () => {
+    assert.equal(windowExtra({ search: '', extra: 0 }, '', true), WINDOW_LIFTED);
+    assert.equal(windowExtra({ search: '', extra: 3 }, 'unread=1&group=pannes', true), WINDOW_LIFTED);
   });
 });
 

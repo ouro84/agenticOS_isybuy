@@ -23,6 +23,7 @@ import {
   toSearch,
   weekKey,
   windowApplies,
+  windowExtra,
   windowStart,
 } from '../filters.ts';
 import type { FilterState, Period } from '../filters.ts';
@@ -150,8 +151,12 @@ export function HistoryView() {
   const weekly = useWeeklyReleve();
   const [view, setView] = useViewPref('agenticos:historique:vue:v1', VIEWS, 'jour');
   const [releveState, setReleveState] = useViewPref('agenticos:historique:releve:v1', FOLD_STATES, 'replie');
-  /** Reculs de la fenêtre de 14 jours (« Afficher 14 jours de plus ») : en mémoire, remis à zéro à chaque changement de filtre. */
-  const [extra, setExtra] = useState(0);
+  /**
+   * Recul de la fenêtre de 14 jours (« Afficher 14 jours de plus », ou levée par « Tout ») : en mémoire, lié à la query
+   * string où il a été posé, donc remis à zéro à chaque changement de filtre ; une navigation vers /historique sans
+   * paramètre rouvre la fenêtre de 14 jours.
+   */
+  const [win, setWin] = useState({ search: '', extra: 0 });
   const moreNoteId = useId();
 
   // Débounce de la recherche : le champ réagit tout de suite, la requête 250 ms après la dernière frappe.
@@ -170,6 +175,7 @@ export function HistoryView() {
     const next = parseFilters(location.search);
     setForm(next);
     setAppliedQ(next.q);
+    setLifted(false);
   }, [locationKey]);
 
   // État → URL : replaceState, sans entrée d'historique par frappe ou par clic de filtre.
@@ -180,8 +186,9 @@ export function HistoryView() {
     if (location.search !== next) history.replaceState(null, '', `${location.pathname}${next}`);
   }, [search]);
 
-  // La fenêtre revient à 14 jours à chaque changement de filtre.
-  useEffect(() => setExtra(0), [search]);
+  const [lifted, setLifted] = useState(false);
+  const extra = windowExtra(win, search, lifted);
+  const setExtra = (value: number): void => setWin({ search, extra: value });
 
   // Deux lectures : tout l'historique (relevé, filtres locaux), et la recherche plein texte du serveur quand il y en a une.
   const base = useRuns(ALL_RUNS);
@@ -243,11 +250,14 @@ export function HistoryView() {
   const choosePeriod = (period: Period): void => {
     setCustomMode(period === 'custom');
     patch(periodPatch(period));
+    // « Tout » montre tous les jours, quels que soient les filtres posés ensuite ; « Dates » garde l'état de la fenêtre.
+    if (period !== 'custom') setLifted(period === 'all');
   };
 
   const searchRef = useRef<HTMLDivElement>(null);
   const reset = (): void => {
     setCustomMode(false);
+    setLifted(false);
     setForm(EMPTY_FILTERS);
     setAppliedQ('');
     searchRef.current?.querySelector('input')?.focus();
@@ -509,7 +519,7 @@ export function HistoryView() {
             );
           })}
           {visible.length === 0 ? (
-            <p className="state">Aucun run sur les {windowDays} derniers jours dans ce filtre.</p>
+            <p className="state">{!Number.isFinite(extra) ? 'Aucun run dans ce filtre.' : `Aucun run sur les ${windowDays} derniers jours dans ce filtre.`}</p>
           ) : null}
         </div>
       ) : null}

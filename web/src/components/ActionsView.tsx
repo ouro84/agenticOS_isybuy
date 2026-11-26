@@ -302,14 +302,15 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
 
   return (
     <main className="page actions-page">
-      <div className="pagehead">
+      {/* Même tête que l'Historique et les Sujets : titre puis sous-titre à gauche, en texte. */}
+      <div className="pagehead history-head">
         <h1 className="pagehead__title" ref={selectedId === null ? screenTitleRef : undefined} tabIndex={-1}>
           Actions
         </h1>
         {launchable.length > 0 ? (
-          <p className="pagehead__count">
-            <span className="pagehead__number num">{launchable.length}</span> {launchable.length > 1 ? 'actions' : 'action'},{' '}
-            {plural(new Set(launchable.map((action) => action.provider)).size, 'fournisseur', 'fournisseurs')}, {plural(plannedActions.length, 'planifiée', 'planifiées')}
+          <p className="history-head__sub">
+            {plural(launchable.length, 'action', 'actions')}, {plural(new Set(launchable.map((action) => action.provider)).size, 'fournisseur', 'fournisseurs')},{' '}
+            {plural(plannedActions.length, 'planifiée', 'planifiées')}
           </p>
         ) : null}
       </div>

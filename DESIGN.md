@@ -481,12 +481,13 @@ Un sélecteur segmenté en tête : « En direct » et « Terminé, avec son CR �
 
 ### Actions (structure de A)
 
-- `1.35fr / minmax(360px, 1fr)` : **Panneau de commandes** (une baie par fournisseur, une ligne par action) | **Lancement** collant à 84 px du haut (fiche de l'action choisie, paramètres, pré-vol, bouton Lancer). ≤ 1180 : une colonne, Lancement passe en premier.
-- Dessous, sur toute la largeur, **Carte des passages** : un couloir par action planifiée sur 15 jours (du 16 au 30 novembre dans la maquette), colonne gauche de 290 px pour le nom, le compte à rebours et la recharge. ≤ 900 : la colonne passe au-dessus du couloir.
+- Au-dessus du panneau, **barre de filtres** : champ « Filtrer les actions » (touche `/`), puces fournisseur, bascule « Planifiées », et une ligne de compte (« 5 sur 21 actions · Réinitialiser »).
+- `1.35fr / minmax(360px, 1fr)` : **Panneau de commandes** (blocs « À regarder », « Planifiées », un bloc par parcours, « À la demande » ; une ligne par action) | **Lancement** collant à 84 px du haut (fiche de l'action choisie, paramètres, pré-vol, bouton Lancer). ≤ 1180 : une colonne, Lancement passe en premier.
+- Dessous, sur toute la largeur, **Carte des passages**, repliée en bandeau (voir « Bandeau replié ») : un couloir par action planifiée sur 15 jours (du 16 au 30 novembre dans la maquette), colonne gauche de 290 px pour le nom, le compte à rebours et la recharge. ≤ 900 : la colonne passe au-dessus du couloir.
 
 ### Historique
 
-Recherche sur toute la largeur ; tuiles de statut (sept colonnes, quatre ≤ 1400) ; filtres segmentés Fournisseur et Période, bascule « Non lus seulement » ; **Relevé** ; ligne de compte (« 65 runs affichés » et la répartition) ; en-tête de colonnes collant à 64 px ; liste groupée par jour. Colonnes de ligne : statut 118 px · action et cause `minmax(0, 2.4fr)` · fournisseur 150 · début 132 · durée 150 · coût 76 · lu 72. ≤ 1400 et ≤ 1180 la colonne « lu » puis d'autres se retirent ; ≤ 820 la ligne passe sur trois rangs.
+Recherche sur toute la largeur ; une ligne d'outils (période, sujet, « Non lus », « Plus de filtres » qui range fournisseur et action) ; une rangée de cinq tuiles de groupe ; **Relevé** en bandeau replié ; ligne de compte, avec la bascule « Par jour / Par action » ; liste groupée par jour ou par action. Colonnes de ligne : statut · action, paramètre et cause `minmax(0, 1fr)` · sujet · début · durée ; ≤ 1180 px, la colonne sujet passe à 130 px et la durée à 120 px ; ≤ 820 px, la ligne passe sur trois rangs : statut, sujet et heure ; libellé ; durée.
 
 ### Échelle d'espacement
 
@@ -581,21 +582,33 @@ Bandeau surélevé, angle et bord dans la couleur du statut final, intérieur `s
 
 ### Panneau de commandes et Lancement (Actions)
 
-- **Baie** : en-tête en plaque `plate` (coupe 10 px en haut à gauche), nom du fournisseur en Oxanium 16 px, « n actions · n planifiées ». Lignes séparées par un filet : case 32 px au statut du dernier rapport (case en pointillés et « jamais lancée » sinon), nom, plaque du runner (Claude, Script, Cloud, avec pictogramme), nombre de paramètres, prochain passage ou « à la demande ». Ligne choisie : fond `accent-soft`, filet intérieur 1,5 px `accent`. Ligne active : « · en cours » en EN_COURS.
+- **Bloc** (« À regarder », « Planifiées », un par parcours, « À la demande ») : titre et compte ; pour un parcours, le fournisseur et « sur n étapes ». Lignes séparées par un filet : case 32 px au statut du dernier rapport (case en pointillés et « jamais lancée » sinon), libellé, description sous le libellé (deux lignes au plus, texte entier au survol), fournisseur en puce, dernier passage écrit, prochain passage avec compte à rebours ou « à la demande ». Les parcours ont une route verticale entre les étapes ; une étape sans action lançable est en filigrane. Ligne choisie : fond `accent-soft`, filet intérieur 1,5 px `accent`. Ligne active : « · en cours » en EN_COURS.
 - **Lancement** : en-tête « Lancement » en plaque sarcelle pleine en clair, en plaque `plate` avec filet bas sarcelle en sombre. Case 52 px du runner et titre 21 px ; fiche « Exécutant », « Dernier rapport » ; « Paramètres » ; champs ; « Pré-vol » ; bouton.
 - **Pré-vol** (emprunt de A) : trois vérifications, chacune avec pictogramme et texte : paramètres valides (« 1 sur 1 valide »), créneau libre (« Agents au travail : 1 sur 3, un créneau est libre »), doublon avec un passage planifié à moins de 2 h (ligne en `status-timeout-soft`). Tant qu'une vérification n'est pas verte, le bouton est un bouton ordinaire « Lancer » avec « pré-vol : n points à reprendre » ; quand tout est vert, il devient primaire « Prêt : lancer » avec « pré-vol vert ».
 
 ### Carte des passages (signature, Actions)
 
-Un couloir par action planifiée sur 15 jours : piste de 2 px, quadrillage par jour, aujourd'hui en `accent-strong` gras. Repères 28 px à coins coupés : dernier résultat (couleur du statut), passage manqué (sablier TIMEOUT, code au survol), prochain passage (sarcelle plein, calendrier), trait « maintenant ». Colonne gauche : nom, compte à rebours Oxanium 800 24 px suivi de l'heure du passage, minuteur de recharge (12 cases, « recharge 42 % » ; « cloud : recharge non mesurée » pour un déclenchement cloud). Légende sous la carte.
+Repliée par défaut en bandeau d'une ligne (« Carte des passages · 3 planifiées, prochain passage dans 12 min ») avec une pastille par action planifiée, de la couleur de son dernier statut. Un couloir par action planifiée sur 15 jours : piste de 2 px, quadrillage par jour, aujourd'hui en `accent-strong` gras. Repères 28 px à coins coupés : dernier résultat (couleur du statut), passage manqué (sablier TIMEOUT, code au survol), prochain passage (sarcelle plein, calendrier), trait « maintenant ». Colonne gauche : nom, compte à rebours Oxanium 800 24 px suivi de l'heure du passage, minuteur de recharge (12 cases, « recharge 42 % » ; « cloud : recharge non mesurée » pour un déclenchement cloud). Légende sous la carte.
 
 ### Relevé (signature, Historique)
 
-Une colonne par jour d'activité (21 dans la maquette), une case à pictogramme 22 px par run (fond `-soft`, coupe 5 px), empilée du plus ancien en bas au plus récent en haut ; total en tête de colonne, jour (et mois au changement) au pied ; aujourd'hui en sarcelle. Les cases hors filtre passent à 16 % d'opacité. ≤ 900 px : une colonne par semaine (« sem. 16 »), cases de 20 px. Un clic sur une colonne fait défiler la liste jusqu'au jour et le surligne une fois ; une colonne sans run dans le filtre est désactivée.
+Replié par défaut en bandeau d'une ligne (« Relevé · 42 runs sur 30 jours, 6 pannes », une barre par jour) ; ouvert, il pousse la liste. Une colonne par jour d'activité (21 dans la maquette), une case à pictogramme 22 px par run (fond `-soft`, coupe 5 px), empilée du plus ancien en bas au plus récent en haut ; total en tête de colonne, jour (et mois au changement) au pied ; aujourd'hui en sarcelle. Les cases hors filtre passent à 16 % d'opacité. ≤ 900 px : une colonne par semaine (« sem. 16 »), cases de 20 px. Un clic sur une colonne fait défiler la liste jusqu'au jour et le surligne une fois ; une colonne sans run dans le filtre est désactivée.
 
 ### Tuiles de statut et filtres (Historique)
 
-Tuile à coins coupés (10 px), angle dans la couleur du statut : pictogramme 26 px, compte Oxanium 800 28 px, libellé. Pressée (`aria-pressed`) : bord dans la couleur, intérieur `-soft` en retrait de 2 px, libellé coloré. Les comptes suivent les autres filtres. Filtres segmentés : groupe `surface-hover` à filet, libellé du groupe, boutons de 34 px ; actif : fond `surface`, filet bas 3 px `accent`. « Non lus seulement » est un bouton bascule (`accent-soft`, bord `accent`). Liste : ligne `surface` à filet `border`, filet `border-strong` au survol ; fournisseur en puce ; durée avec une barre en biais proportionnelle au run le plus long ; « non lu » précédé du losange sarcelle. En-tête de jour : « Aujourd'hui », « Hier » ou la date, nombre de runs, barre de répartition par statut. Aucun résultat : phrase, conseil, « Réinitialiser les filtres ».
+Tuile à coins coupés (10 px), angle dans la couleur du statut : pictogramme 26 px, compte Oxanium 800 28 px, libellé. Pressée (`aria-pressed`) : bord dans la couleur, intérieur `-soft` en retrait de 2 px, libellé coloré. Les comptes suivent les autres filtres. Cinq tuiles sur une rangée de cinq colonnes égales ; sous 820 px, la rangée défile horizontalement sans troncature de libellé. Le menu « Détail par statut » ouvre un panneau de cases à cocher groupées par groupe, avec le compte de chaque statut. Filtres segmentés : groupe `surface-hover` à filet, libellé du groupe, boutons de 34 px ; actif : fond `surface`, filet bas 3 px `accent`. « Non lus » est un bouton bascule (`accent-soft`, bord `accent`). Liste : ligne `surface` à filet `border`, filet `border-strong` au survol ; fournisseur en puce ; durée avec une barre en biais proportionnelle au run le plus long ; « non lu » précédé du losange sarcelle. En-tête de jour : « Aujourd'hui », « Hier » ou la date, nombre de runs, barre de répartition par statut. Aucun résultat : phrase, conseil, « Réinitialiser les filtres ».
+
+### Carte de routine (Actions)
+
+Carte d'une action planifiée, dans le bloc « Planifiées » : grille `repeat(auto-fill, minmax(210px, 1fr))`, écart de 10 px, une colonne sous 820 px. Compte à rebours en tête, en chiffres ; en mot quand la tâche est désactivée, en cours ou sans passage prévu. Puis la date du prochain passage avec pictogramme calendrier, le libellé, et la pastille du dernier passage avec son texte. La carte la plus proche (`data-soon`) est mise en avant. Pas de description sur la carte : la ligne du parcours ou de « À la demande » la porte.
+
+### Bandeau replié (FoldBand)
+
+Bandeau d'une ligne d'au moins 48 px, pleine largeur, fond `surface` et filet intérieur : chevron, résumé écrit (titre, aperçu, phrase), puis « Ouvrir » ou « Replier ». Fermé par défaut sur la carte des passages et le relevé. Le corps ouvert s'insère sous le bandeau et pousse la liste. Le bouton porte `aria-expanded` et `aria-controls` ; le corps n'est rendu qu'ouvert.
+
+### Ligne d'Historique
+
+Pastille de statut, puis libellé de l'action et paramètre principal entre « » (suffixe « +n » s'il y en a d'autres), puces et cause ; fournisseur ; sujet en lien (titre, sinon identifiant brut ; « déduit » en texte masqué et en infobulle) ; heure de début ; durée avec barre en biais. Un run non lu porte un voyant (`lamp`) devant son libellé, avec le texte masqué « Non lu ». Pas de coût ni de mot « lu » sur la ligne. Toute la ligne est un lien vers le run ; le lien du sujet est posé au-dessus. Sous 820 px, sujet et heure sont sur le premier rang, le libellé au second, la durée au troisième. En vue par action, la même ligne se range dans un bloc par action (titre, fournisseur, résumé, bande de 14 pastilles au plus).
 
 ### Pastille de statut
 
@@ -636,7 +649,7 @@ Bouton pleine largeur de la colonne : fond `surface`, filet 1,5 px `border-stron
 
 ### Palette Ctrl+K
 
-`dialog` modal natif, 640 px, à 12 vh du haut. Cadre 2 px `accent` à coins coupés (16 px), intérieur `surface`, voile `scrim` flouté à 3 px. Champ de 18 px sans filet, touche « Échap » à droite, séparé de la liste par un filet. Éléments de 15 px (padding 10 px), groupe à droite (Écran, Réglage) ; sélectionné : fond `accent-soft` et liseré gauche de 3 px `accent`. Pied : `↑` `↓` choisir, `Entrée` exécuter, `Échap` fermer, en touches `kbd` (JetBrains 500 11,5 px, filet `border-strong`, rayon 3 px). Ouverte par `Ctrl+K` ou le bouton « Commandes », focus dans le champ, focus rendu à l'ouvreur à la fermeture. Elle porte aussi « Activer le son de fin de run » et le changement de thème.
+`dialog` modal natif, 640 px, à 12 vh du haut. Cadre 2 px `accent` à coins coupés (16 px), intérieur `surface`, voile `scrim` flouté à 3 px. Champ de 18 px sans filet, touche « Échap » à droite, séparé de la liste par un filet. Éléments de 15 px (padding 10 px), groupe à droite (Écran, Réglage) ; sélectionné : fond `accent-soft` et liseré gauche de 3 px `accent`. Pied : `↑` `↓` choisir, `Entrée` exécuter, `Échap` fermer, en touches `kbd` (JetBrains 500 11,5 px, filet `border-strong`, rayon 3 px). Ouverte par `Ctrl+K` ou le bouton « Commandes », focus dans le champ, focus rendu à l'ouvreur à la fermeture. Elle porte aussi « Activer le son de fin de run » et le changement de thème. Groupe « Lancer » : la description de l'action remplace « fournisseur · id » sur la seconde ligne. Groupe « Historique » : quatre raccourcis (À traiter, Pannes des 7 derniers jours, CR non lus, En cours), chacun avec une seconde ligne de texte, pictogramme liste et « Ouvrir ».
 
 ### Cases d'objet (`slot`)
 

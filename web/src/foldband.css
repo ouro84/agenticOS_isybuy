@@ -141,7 +141,9 @@
     flex: 1 1 100%;
     order: 4;
   }
-  .foldband__act {
+  /* Le résumé passe sur sa propre ligne : « Ouvrir » reste au bord droit de la première, comme en bureau */
+  .foldband__act,
+  .foldband__sum + .foldband__act {
     margin-left: auto;
   }
 }

@@ -24,6 +24,7 @@
 .history .history-head {
   align-items: baseline;
   justify-content: flex-start;
+  gap: var(--space-1) var(--space-4);
 }
 .history-head__sub {
   margin: 0 auto 0 0;
@@ -42,10 +43,11 @@
 .hbar__line > * {
   min-width: 0;
 }
+/* Étirées : champ, segments et boutons d'une ligne ont la même hauteur (comme la ligne d'outils des Sujets) */
 .hbar__line {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: stretch;
   gap: 10px;
 }
 .hbar__search {
@@ -71,6 +73,7 @@
   padding-right: 48px;
   padding-left: 42px;
   font-size: var(--text-control-l);
+  text-overflow: ellipsis;
 }
 .history-search__input::-webkit-search-cancel-button {
   display: none;
@@ -375,15 +378,17 @@
   width: 16px;
   height: 16px;
 }
+/* Même pastille que le bouton « Filtres » des Sujets (subject-filters.css) */
 .hbar__badge {
   display: inline-grid;
   place-items: center;
-  min-width: 20px;
-  height: 20px;
+  min-width: 22px;
+  height: 22px;
   padding: 0 5px;
   background: var(--color-accent);
   color: var(--color-on-accent);
-  font-size: var(--text-s);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-black);
 }
 .hbar__morepanel {
   display: flex;
@@ -572,7 +577,7 @@
 .history-count__total b {
   color: var(--color-text);
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: var(--text-l);
   font-weight: var(--weight-black);
 }
 .history-count__of {
@@ -739,6 +744,14 @@
 /* Sujet déduit d'une clé Jira : trait en tirets, en plus du mot masqué et du `title` (jamais la couleur seule) */
 .hrow__subject[data-inferred='true'] {
   border-style: dashed;
+}
+/* Écran tactile ou étroit : la puce de 22 px garde sa taille, sa zone de toucher monte à 44 px (invisible, sous le lien étiré) */
+@media (max-width: 820px), (pointer: coarse) {
+  .hrow__subject::before {
+    content: '';
+    position: absolute;
+    inset: calc((var(--touch) - 22px) / -2) -4px;
+  }
 }
 .hrow__stext {
   overflow: hidden;

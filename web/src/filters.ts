@@ -261,13 +261,25 @@ export function groupCounts(runs: readonly RunSummary[], filters: FilterState, o
 
 export const HISTORY_WINDOW_DAYS = 14;
 
+/** Recul d'une fenêtre levée (clic sur « Tout ») : tous les jours, sans borne ni bouton « jours de plus ». */
+export const WINDOW_LIFTED = Number.POSITIVE_INFINITY;
+
 /** Minuit local du premier jour montré : aujourd'hui − 13 jours − 14 × `extra`. Calcul en jours civils (bascule d'heure comprise). */
 export function windowStart(now: number, extra: number): number {
+  if (!Number.isFinite(extra)) return Number.NEGATIVE_INFINITY;
   const date = new Date(now);
   date.setDate(date.getDate() - (HISTORY_WINDOW_DAYS - 1) - HISTORY_WINDOW_DAYS * extra);
   date.setHours(0, 0, 0, 0);
   return date.getTime();
 }
+
+/**
+ * Recul de la fenêtre en mémoire : « jours de plus » est lié à la query string où il a été posé (`search`) et retombe à
+ * 0 dès que les filtres changent. `lifted` (clic sur « Tout ») le remplace par `WINDOW_LIFTED`, sans retomber tant que
+ * l'écran reste ouvert : la fenêtre de 14 jours revient à la navigation suivante vers /historique.
+ */
+export const windowExtra = (state: { search: string; extra: number }, search: string, lifted: boolean): number =>
+  lifted ? WINDOW_LIFTED : state.search === search ? state.extra : 0;
 
 /** La fenêtre s'applique : ni période, ni dates, ni recherche. */
 export const windowApplies = (filters: FilterState): boolean => !filters.last24h && !filters.from && !filters.to && filters.q === '';
