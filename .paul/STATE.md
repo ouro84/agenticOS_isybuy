@@ -11,16 +11,16 @@ about: "agenticOS_isybuy"
 See: .paul/PROJECT.md (updated 2026-10-13)
 
 **Core value:** Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
-**Current focus:** V2 — M7 Sujets : #36 livrée le 24 novembre (session #64), #37 to-do Notion livrée le 25 novembre (session #68) ; M5 en observation (tâches `\AgentPO\` par `agenticos run`, passages du 25 au 30 novembre). Suite de M7 : #39, #30, #40, #38.
+**Current focus:** V2 — M7 Sujets : #36 livrée le 24 novembre (session #64), #37 to-do Notion livrée le 25 novembre (session #68), #30 suites entre actions livrée le 26 novembre (session #74) ; M5 en observation (tâches `\AgentPO\` par `agenticos run`, passages du 25 au 30 novembre). Suite de M7 : #39, #40, #38 et les ajouts #76, #78, #79, #81, #82.
 
 ## Current Position
 
 Milestone: V2 « Industrialiser » (V1 v1.0.0 publiée le 24 novembre)
-Phase: 8 (M7 — Sujets) en cours : #36 (PR #66, ADR-0029) livrée le 24 novembre, #37 (PR #71 et #72, ADR-0030) livrée le 25 novembre ; phase 7 (M6) livrée ; phase 6 (M5) en observation
-Plan: plans courts par issue dans `.paul/phases/08-sujets/` (36, 37)
-Status: M7 en cours (2 issues sur 6) ; M5 en observation (geste d'Arnaud)
-Last activity: 2026-11-25 — #37 livrée : grilling D19 à D33, maquettes B validées (D37 à D39), to-do Notion lue par l'action `notion-todo` d'AgentPO (Haiku), cache `todo.json`, « Suivre », bandes de l'accueil, entrée « Sujets » ; 2 runs Haiku réels (0,15 $), 1 767 tests ; correctif du report au démarrage vu en production (#72)
-Previous: 2026-11-24 (soir) — grilling de M7 (D1 à D18), #36 livrée (sujets, parcours, rattachement des runs, page du sujet), parcours « produit » écrit dans AgentPO, 1 642 tests
+Phase: 8 (M7 — Sujets) en cours : #36 (PR #66, ADR-0029) livrée le 24 novembre, #37 (PR #71 et #72, ADR-0030) livrée le 25 novembre, #30 (PR #84, ADR-0031) livrée le 26 novembre ; phase 7 (M6) livrée ; phase 6 (M5) en observation
+Plan: plans courts par issue dans `.paul/phases/08-sujets/` (36, 37, 30)
+Status: M7 en cours (#36, #37, #30 livrées) ; M5 en observation (geste d'Arnaud)
+Last activity: 2026-11-26 — #30 livrée : grilling D41 à D52, maquettes D57 à D60, ADR-0031 ; « Envoyer à… », `run --questions-from`, bloc `traitees`, « Valider la révision » ; 1 940 tests ; revue finale opus (0 critique) ; action `revision-spec` chez AgentPO, bloc `questions` avec `ref` chez AgentQA ; preuve réelle QA → révision (3,98 $), révision en attente de la validation d'Arnaud
+Previous: 2026-11-25 — #37 livrée : to-do Notion (D19 à D40), ADR-0030, 2 runs Haiku réels (0,15 $), 1 767 tests
 
 Progress:
 - V1 : [████████░░] 83% (5 phases sur 6, M5 en observation) ; V2 : M6 livré (1 jalon sur 5)
@@ -29,7 +29,7 @@ Progress:
 - Phase 5: [██████████] 100% (1 plan sur 1) ; relue et fusionnée par Arnaud (pull request #19)
 - Phase 6: [███████░░░] 75% (3 plans sur 4) ; 06-01 toasts, 06-02 tâches planifiées et santé, 06-03 étape de préparation livrés sur `main` (1 033 tests, revue de sécurité : 7 constats corrigés) ; 06-04 bascule : geste d'Arnaud, procédure dans `docs/bascule-routines.md`
 - Phase 7 (M6) : [██████████] 100% (5 issues sur 5)
-- Phase 8 (M7) : [███░░░░░░░] 33% (2 issues sur 6 : #36, #37) ; phases 9 à 11 (M8 à M10) : non commencées
+- Phase 8 (M7) : [█████░░░░░] 50% (3 issues du périmètre initial sur 6 : #36, #37, #30 ; ajouts #76, #78, #79, #81, #82) ; phases 9 à 11 (M8 à M10) : non commencées
 - Hors jalon : #25, #26, #27, #28, #29 livrées sur `main` (1 302 tests au 24 novembre)
 
 ## Loop Position
@@ -91,6 +91,7 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | 2026-11-24 : V2 « Industrialiser » en cinq jalons M6 à M10 ; #30 « suites entre actions » (la cible déclare un paramètre `questions`, champ `ref`, révision de spec chez AgentPO) rangée en M7 | V2 | `docs/roadmap.md`, milestones GitHub 8 à 12 |
 | 2026-11-24 soir : grilling de M7 (D1 à D18) ; ADR-0029 sujets et parcours (graphe à cycles permis, rattachement explicite écrit par createRun et déduit par clé Jira à la lecture) ; maquettes HTML jetables validées avant tout écran neuf (variante B) | M7 | #36, PR #66 ; `docs/sessions/2026-11-24-etat-des-lieux-m7.md` |
 | 2026-11-25 : #37 to-do Notion (D19 à D40) ; ADR-0030 : action trouvée par `fournit: todo`, format du bloc dans le préambule de l'OS, cache = `todo.json` du dernier run réussi écrit par le worker, lecture au démarrage hors créneaux, « Suivre » par `sujet new` ; une lecture réussie sort de la boîte CR et des toasts | M7 | #37, PR #71 et #72 ; `docs/sessions/2026-11-25-etat-des-lieux-m7-todo.md` |
+| 2026-11-25/26 : #30 suites entre actions (D41 à D60) ; ADR-0031 : paramètre `type: questions`, composition par le CLI (`--questions-from`, rien de non fiable en ligne de commande), lien `questionsFrom`, bloc `traitees` rangé par le worker, marque `accepted` posée par le serveur, verrou de l'origine calculé à la lecture ; `ref` analysé, documenté dans `_statut.md` après le 30 novembre | M7 | #30, PR #84 ; `docs/sessions/2026-11-26-etat-des-lieux-m7-suites.md` |
 | 2026-11-24 : grilling de M6 (D1 à D13) ; CI GitHub Actions `windows-latest` et CI locale avant tout push ; configuration par utilisateur (ADR-0026) ; santé étendue (ADR-0027) ; rétention des runs (ADR-0028) ; interface iZy OS | M6 | issues #31 à #35, #53 ; `docs/sessions/2026-11-24-etat-des-lieux.md` |
 
 ### Deferred Issues
@@ -133,7 +134,7 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 
 Last commit: voir `git log` (au 24 novembre : fusion de #31 après `a00c0fd`, merge de #33)
 Branch: main
-Feature branches merged: feat/32-ci-tests-deterministes, feat/35-config-utilisateur, feat/34-sante-reprise, feat/33-retention-runs, feat/31-izy-os, feat/36-sujets (24 novembre) ; feat/37-todo-notion, fix/37-creneau-serveur (25 novembre)
+Feature branches merged: feat/32-ci-tests-deterministes, feat/35-config-utilisateur, feat/34-sante-reprise, feat/33-retention-runs, feat/31-izy-os, feat/36-sujets (24 novembre) ; feat/37-todo-notion, fix/37-creneau-serveur (25 novembre) ; feat/30-suites-entre-actions (26 novembre)
 
 ### Blockers/Concerns
 
@@ -141,11 +142,11 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-11-25 (M7 — #37 to-do Notion, issue de session #68)
-Stopped at: #37 livrée et fermée (PR #71, #72) ; restes listés dans docs/sessions/2026-11-25-etat-des-lieux-m7-todo.md
-Next action: observation de M5 (jusqu'au 30 novembre) ; #39 timeline d'un sujet
-Resume file: docs/sessions/2026-11-25-etat-des-lieux-m7-todo.md
-Session issue: #68 (M7)
+Last session: 2026-11-25/26 (M7 — #30 suites entre actions, issue de session #74)
+Stopped at: #30 livrée et fermée (PR #84) ; révision réelle `20261126-110112-revision-spec-9b8b` en attente de la validation d'Arnaud ; restes dans docs/sessions/2026-11-26-etat-des-lieux-m7-suites.md
+Next action: validation de la révision réelle par Arnaud ; observation de M5 (jusqu'au 30 novembre), puis `ref` dans `_statut.md` ; #39 timeline d'un sujet
+Resume file: docs/sessions/2026-11-26-etat-des-lieux-m7-suites.md
+Session issue: #74 (M7)
 
 ---
 *STATE.md — Updated after every significant action*
