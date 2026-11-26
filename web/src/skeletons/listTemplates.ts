@@ -19,9 +19,6 @@ export const LIST_TEMPLATES = {
   actionsBar: {
     classes: ['afbar', 'afbar__search', 'afbar__input', 'afbar__chips', 'afbar__count', 'input', 'askel-field', 'askel-seg', 'askel-toggle'],
   },
-  actionsMap: {
-    classes: ['foldband', 'foldband__bar', 'foldband__chev', 'foldband__title', 'foldband__spark', 'foldband__spark--lanes', 'foldband__sum', 'foldband__act'],
-  },
   history: {
     classes: [
       'foldband__spark', 'history-count', 'hcount', 'history-count__total', 'history-table', 'history-table__head', 

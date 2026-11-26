@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { SKELETON_DELAY_MS, SKELETON_MIN_MS, createSkeletonGate, isWaiting } from '../web/src/skeletonGate.ts';
+import { SKELETON_DELAY_MS, SKELETON_MIN_MS, createSkeletonGate, fadesOnExit, isWaiting } from '../web/src/skeletonGate.ts';
 import type { GateTimers } from '../web/src/skeletonGate.ts';
 
 /** Horloge manuelle : `advance(ms)` déclenche les minuteurs échus, dans l'ordre. */
@@ -163,4 +163,14 @@ describe('isWaiting (D139, D140, D141)', () => {
   it('plus de chargement : pas de squelette', () => {
     assert.equal(isWaiting(false, null, null, 'open'), false);
   });
+});
+
+describe('fadesOnExit : le fondu du contenu', () => {
+  it('un squelette qui part : fondu', () => assert.equal(fadesOnExit(true, false, false), true));
+  it('jamais de squelette visible (réponse rapide, erreur, hors ligne) : pas de fondu', () => assert.equal(fadesOnExit(false, false, false), false));
+  it('squelette qui paraît ou qui reste : pas de fondu', () => {
+    assert.equal(fadesOnExit(false, true, false), false);
+    assert.equal(fadesOnExit(true, true, false), false);
+  });
+  it('mouvement réduit : sec', () => assert.equal(fadesOnExit(true, false, true), false));
 });

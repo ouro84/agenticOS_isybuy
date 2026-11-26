@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { DETAIL_TEMPLATES, TRANSCRIPT_LINES, UNSTYLED_CLASSES, showsRunLink, transcriptWidth, waitingLocal } from '../web/src/skeletons/detailTemplates.ts';
+import { DETAIL_TEMPLATES, TRANSCRIPT_LINES, UNSTYLED_CLASSES, transcriptWidth, waitingLocal } from '../web/src/skeletons/detailTemplates.ts';
 import type { DetailTemplateId } from '../web/src/skeletons/detailTemplates.ts';
 
 const WEB = join(import.meta.dirname, '..', 'web', 'src');
@@ -45,7 +45,7 @@ describe('gabarits de détail : classes de la vraie page (ADR-0036)', () => {
 
   it('le transcript et l’aperçu squelettes ne dépassent pas la hauteur visible (overflow masqué)', () => {
     assert.match(css, /\.transcript--sk\s*\{[^}]*overflow:\s*hidden/);
-    assert.match(css, /\.preview__body\[aria-busy=['"]true['"]\]\s*\{[^}]*overflow:\s*hidden/);
+    assert.match(css, /\.preview__body:has\(> \.skeleton-zone > \[aria-busy='true'\]\) \{[^}]*overflow:\s*hidden/);
   });
 
   it('largeurs du transcript : 40 lignes, la quatrième de chaque série plus longue', () => {
@@ -64,16 +64,5 @@ describe('états locaux (aperçu, transcript, étapes) : waiting = chargement en
   it('hors ligne : pas de squelette (D141)', () => {
     assert.equal(waitingLocal(true, 'offline'), false);
     assert.equal(waitingLocal(true, 'connecting'), true);
-  });
-});
-
-describe('aperçu d’un fichier : lien « Ouvrir le run du … »', () => {
-  it('masqué sur la page de ce même run', () => {
-    assert.equal(showsRunLink('r1', { name: 'run', id: 'r1' }), false);
-  });
-  it('affiché sur la page d’un autre run, d’un sujet, ou ailleurs', () => {
-    assert.equal(showsRunLink('r1', { name: 'run', id: 'r2' }), true);
-    assert.equal(showsRunLink('r1', { name: 'subject', id: 'r1' }), true);
-    assert.equal(showsRunLink('r1', { name: 'home' }), true);
   });
 });

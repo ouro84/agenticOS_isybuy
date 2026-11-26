@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom';
 import { ApiError, fetchOutputPreview } from '../api.ts';
 import type { OutputPreview, RunDocument } from '../api.ts';
 import { formatDate } from '../format.ts';
-import { documentKey, formatJsonPreview, outputErrorText, versionsText } from '../documentModel.ts';
+import { documentKey, formatJsonPreview, outputErrorText, showsRunLink, versionsText } from '../documentModel.ts';
 import { runPath, useRoute } from '../routes.ts';
-import { showsRunLink, waitingLocal } from '../skeletons/detailTemplates.ts';
+import { waitingLocal } from '../skeletons/detailTemplates.ts';
 import { FileIcon, MonitorIcon } from './DocumentIcons.tsx';
 import { Slot } from './Hud.tsx';
 import { SkeletonZone } from './Skeleton.tsx';
@@ -158,7 +158,7 @@ export function DocumentPreview({ doc, stepLabel, busy, onClose, onGesture }: Do
           Afficher dans l’explorateur
         </button>
       </div>
-      <div className="preview__body" ref={bodyRef} role="region" aria-label="Contenu du fichier" aria-busy={load.phase === 'loading' ? 'true' : undefined} tabIndex={0}>
+      <div className="preview__body" ref={bodyRef} role="region" aria-label="Contenu du fichier" tabIndex={0}>
         <SkeletonZone waiting={waitingLocal(load.phase === 'loading')} label="de l’aperçu" skeleton={<PreviewSkeleton />}>
           {load.phase === 'error' ? (
             <p className="state" role="status">

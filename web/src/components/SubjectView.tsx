@@ -358,7 +358,7 @@ export function SubjectView({ id }: { id: string }) {
         </>
       ) : null}
       {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}
-      <SkeletonZone waiting={isWaiting(loading, data, error, link)} label="du sujet" skeleton={<SubjectSkeleton />}>
+      <SkeletonZone waiting={isWaiting(loading, data, error, link)} label="du sujet" skeleton={<SubjectSkeleton />} innerClassName="subj-stack">
         {data && !missing ? <Body data={data} reload={reload} /> : null}
       </SkeletonZone>
     </main>

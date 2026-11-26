@@ -8,7 +8,7 @@ import { fetchRuns, followTodo, launchRun, refreshTodo } from '../api.ts';
 import type { ActionSummary, RunSummary, SubjectItem, TodoItemView, TodoReadyView } from '../api.ts';
 import { isLaunchable } from '../actionsModel.ts';
 import { formatAgo, formatDate, motionSeconds, plural } from '../format.ts';
-import { useActions, useDelayedSkeleton, useSubjects, useTodo } from '../hooks.ts';
+import { useActions, useDelayedSkeleton, useLinkState, useSubjects, useTodo } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel } from '../launch.ts';
 import type { LaunchFailure } from '../launch.ts';
 import {
@@ -134,7 +134,9 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
     if (!runs.loading) runsRanOnce.current = true;
   }, [runs.loading]);
   const runsFirstLoad = runs.loading && !runsRanOnce.current;
-  const skeletonVisible = useDelayedSkeleton(actionsLoading || runsFirstLoad || subjectsLoading);
+  // Hors ligne : pas de squelette, l'état hors ligne suffit (D141).
+  const offline = useLinkState() === 'offline';
+  const skeletonVisible = useDelayedSkeleton((actionsLoading || runsFirstLoad || subjectsLoading) && !offline);
   const slide = useMemo(() => motionSeconds('--motion-fast'), []);
 
   useEffect(() => {

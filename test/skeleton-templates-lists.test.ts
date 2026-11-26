@@ -17,7 +17,7 @@ const templates = read('components/skeletons/ListSkeletons.tsx');
 
 describe('gabarits de liste (#78, lot 3)', () => {
   it('les gabarits attendus sont enregistrés', () => {
-    for (const id of ['actions', 'actionsBar', 'actionsMap', 'history', 'subjects', 'palette']) {
+    for (const id of ['actions', 'actionsBar', 'history', 'subjects', 'palette']) {
       assert.ok(id in LIST_TEMPLATES, `gabarit « ${id} » absent`);
       assert.ok(LIST_TEMPLATES[id as keyof typeof LIST_TEMPLATES].classes.length > 0, `gabarit « ${id} » sans classe`);
     }

@@ -83,3 +83,9 @@ export function createSkeletonGate(onChange: (visible: boolean) => void, timers:
  */
 export const isWaiting = (loading: boolean, data: unknown, error: unknown, link: LinkState): boolean =>
   loading && !data && !error && link !== 'offline';
+
+/**
+ * Le contenu arrive en fondu seulement quand un squelette était visible et vient de partir, hors mouvement réduit.
+ * Décidé pendant le rendu qui monte le contenu (jamais après coup : le contenu serait monté deux fois).
+ */
+export const fadesOnExit = (wasVisible: boolean, visible: boolean, reducedMotion: boolean): boolean => wasVisible && !visible && !reducedMotion;

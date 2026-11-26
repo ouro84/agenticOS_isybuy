@@ -30,7 +30,7 @@ import { FoldBand } from './FoldBand.tsx';
 import { Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { SkeletonZone } from './Skeleton.tsx';
-import { ActionsBarSkeleton, ActionsMapSkeleton, ActionsSkeleton, ActionsSubtitleSkeleton } from './skeletons/ListSkeletons.tsx';
+import { ActionsBarSkeleton, ActionsSkeleton, ActionsSubtitleSkeleton } from './skeletons/ListSkeletons.tsx';
 import { RegistryErrors, UndeclaredPrompts } from './RegistryIssues.tsx';
 import { RoutineCard } from './RoutineCard.tsx';
 
@@ -357,8 +357,8 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
 
       {view ? <RegistryErrors data={view} /> : null}
 
-      {skeleton ? <ActionsBarSkeleton /> : null}
-      {skeleton ? <ActionsMapSkeleton /> : null}
+      {/* Pas de squelette de la carte des passages : on ne sait pas, avant la réponse, si une action est planifiée (D173 : pas de zone qui paraît puis disparaît). */}
+      {skeleton && !view ? <ActionsBarSkeleton /> : null}
 
       {view && launchable.length > 0 ? (
         <ActionsFilters filters={filters} providers={providers} shown={shown} total={launchable.length} inputRef={searchRef} onChange={change} onReset={reset} />

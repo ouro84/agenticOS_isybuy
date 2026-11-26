@@ -456,9 +456,13 @@ function TodoReady({ view, reload, onFollowed }: { view: TodoReadyView; reload: 
 export function TodoSection({ onFollowed }: { onFollowed?: () => void }) {
   const { data, error, loading, reload } = useTodo();
   const link = useLinkState();
-  // Zone facultative (D174) : squelette seulement si une action du registre fournit la to-do.
-  const actions = useActions();
-  const waiting = hasTodoProvider(actions.data?.items) && isWaiting(loading, data, error, link);
+  // Zone facultative (D174) : squelette seulement si une action du registre fournit la to-do. Le registre n'est lu
+  // que pendant l'attente de la to-do (aucune requête de plus une fois la liste arrivée).
+  const firstLoad = isWaiting(loading, data, error, link);
+  const actions = useActions(firstLoad);
+  const waiting = firstLoad && hasTodoProvider(actions.data?.items);
+  // Rien sans attente ni to-do disponible : ni boîte vide, ni case de grille de plus sous la tête de la page.
+  if (!waiting && !(data && data.available)) return null;
   return (
     <SkeletonZone waiting={waiting} label="de la to-do Notion" skeleton={<TodoBandSkeleton />}>
       {data && data.available ? <TodoReady view={data} reload={reload} onFollowed={onFollowed} /> : null}

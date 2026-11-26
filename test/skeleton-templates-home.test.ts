@@ -57,10 +57,23 @@ describe('écrans du lot : le texte « Chargement » devient un squelette', () =
 
   it('la to-do ne pose un squelette que si le registre a une action qui la fournit (D174)', () => {
     for (const file of ['components/HomeTodo.tsx', 'components/TodoSection.tsx']) {
-      const source = read(file);
-      assert.match(source, /useActions\(\)/);
-      assert.match(source, /hasTodoProvider\(/);
-      assert.ok(!/zoneWasPresent|rememberZone|sessionStorage/.test(source), `${file} garde la mémoire de session`);
+      assert.ok(!/zoneWasPresent|rememberZone|sessionStorage/.test(read(file)), `${file} garde la mémoire de session`);
+    }
+  });
+
+  it('aucune requête /api/actions de plus : l’accueil passe le registre en prop, /sujets ne le lit que pendant l’attente', () => {
+    const home = read('components/HomeTodo.tsx');
+    assert.ok(!home.includes('useActions'), 'HomeTodo relit les actions');
+    assert.ok(home.includes('{ provided }: { provided: boolean }'));
+    assert.ok(read('components/InboxView.tsx').includes('<HomeTodo provided={hasTodoProvider(actions.data?.items)} />'));
+    const section = read('components/TodoSection.tsx');
+    assert.ok(section.includes('useActions(firstLoad)'));
+    assert.ok(section.includes('hasTodoProvider('));
+  });
+
+  it('sans attente ni to-do disponible, la zone ne rend rien (ni boîte vide, ni case de grille)', () => {
+    for (const file of ['components/HomeTodo.tsx', 'components/TodoSection.tsx']) {
+      assert.ok(read(file).includes('if (!waiting && !(data && data.available)) return null;'), file);
     }
   });
 });
@@ -72,7 +85,7 @@ describe('polish #78 : échec de la boîte et libellé lecteur d’écran', () =
   });
 
   it('la zone dit « Chargement » + libellé : le libellé porte son « de » (pas de « de de »)', () => {
-    assert.match(read('components/Skeleton.tsx'), /Chargement \{label\}/);
-    assert.ok(!read('components/Skeleton.tsx').includes('Chargement de {label}'));
+    assert.ok(read('components/Skeleton.tsx').includes('Chargement ${label}'));
+    assert.ok(!read('components/Skeleton.tsx').includes('Chargement de ${label}'));
   });
 });

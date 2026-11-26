@@ -4,7 +4,6 @@
 // Fonctions pures : aucun React, aucun DOM.
 
 import type { LinkState } from '../events.ts';
-import type { Route } from '../routes.ts';
 import { isWaiting } from '../skeletonGate.ts';
 
 export type DetailTemplateId = 'subject' | 'form' | 'preview' | 'steps' | 'transcript';
@@ -47,9 +46,3 @@ export const transcriptWidth = (index: number): number => (index % 4 === 3 ? 92 
  * ni d'erreur à ce stade, c'est la même règle que `isWaiting`. `link` : seulement là où le lien compte (étapes d'un run).
  */
 export const waitingLocal = (loading: boolean, link: LinkState = 'open'): boolean => isWaiting(loading, null, null, link);
-
-/**
- * « Ouvrir le run du … » de l'aperçu d'un fichier : masqué quand l'aperçu est affiché sur la page de ce même run
- * (le lien mènerait à la page courante). Compare l'id du run du document à la route courante.
- */
-export const showsRunLink = (docRunId: string, route: Route): boolean => !(route.name === 'run' && route.id === docRunId);

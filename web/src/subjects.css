@@ -233,6 +233,11 @@ a.subj-badge:hover .subj-badge__title {
   display: grid;
   gap: var(--space-gap);
 }
+/* Pile des panneaux sous la tête : l'écart de la page, que la zone de squelette (une seule case de la grille) ne transmet pas. */
+.subj-stack {
+  display: grid;
+  gap: var(--space-gap);
+}
 /* Tête de la liste : celle de l'Historique (titre et sous-titre alignés à gauche) ; l'écart au contenu vient de la grille de la page, pas d'une seconde marge */
 .subj-page > .pagehead {
   align-items: baseline;

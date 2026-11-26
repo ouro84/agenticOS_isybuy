@@ -668,9 +668,9 @@ La page dessinée avant ses données, aux mêmes places, pour que rien ne saute 
 - **Teinte** : `border` (1,66:1 en clair, 1,57:1 en sombre). Sur une plaque foncée (`plate`), l'encre de la plaque : `--skeleton-bg` y est redéfini en `on-plate` mêlée de transparence (`color-mix`). Aucune couleur en dur.
 - **Pulsation** : opacité 1 → 0,55 → 1 sur 1,8 s, `ease-in-out`, en boucle tant que la zone charge. Toutes les primitives pulsent en phase. C'est la seule boucle du système (voir Motion). Fixe sous `prefers-reduced-motion`.
 - **Jetons** : `--skeleton-bg` (teinte, `var(--color-border)`), `--skeleton-low` (0,55), `--skeleton-pulse-ms` (1800 ms), `--skeleton-band` (0,62 em, barre d'une ligne), dans `web/src/tokens.css`.
-- **Quand** : premier chargement seulement (zone sans donnée), après 150 ms d'attente, puis 300 ms au moins une fois visible. Jamais sur un rechargement, jamais hors ligne. Une erreur remplace le squelette par le message d'erreur de l'écran, dans le même cadre : rien ne pulse sur un échec. To-do, sujets récents, déclencheurs, encadrés santé et registre n'ont de squelette que si la zone existe au registre.
+- **Quand** : premier chargement seulement (zone sans donnée), après 150 ms d'attente, puis 300 ms au moins une fois visible. Jamais sur un rechargement, jamais hors ligne. Une erreur remplace le squelette par le message d'erreur de l'écran, dans le même cadre : rien ne pulse sur un échec. La to-do n'a de squelette que si le registre a une action qui la fournit (`providesTodo`, D174) ; déclencheurs, encadrés santé et registre, carte des passages : aucun squelette.
 - **Arrivée** : fondu croisé de 200 ms (`--motion-base`) vers le contenu, à la même place, une fois ; sec en mouvement réduit. iZy ne change pas de pose pendant un chargement.
-- **Accessibilité** : la zone porte `aria-busy="true"` et un texte « Chargement de … » en `visually-hidden` ; le squelette est masqué aux lecteurs d'écran.
+- **Accessibilité** : l'enveloppe intérieure de la zone porte `aria-busy="true"`, le texte « Chargement de … » en `visually-hidden` avec `role="status"` est hors d'elle ; le squelette est masqué aux lecteurs d'écran.
 
 ### iZy
 

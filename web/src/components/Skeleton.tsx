@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useDelayedSkeleton } from '../hooks.ts';
+import { fadesOnExit } from '../skeletonGate.ts';
 import { wrapText } from '../skeletons/wrapText.ts';
 
 const cls = (...parts: Array<string | undefined | false>): string => parts.filter(Boolean).join(' ');
@@ -56,28 +57,38 @@ export interface SkeletonZoneProps {
   /** Contenu réel (données, ou message d'erreur de l'écran). */
   children: ReactNode;
   className?: string;
+  /** Classe de mise en page de l’enveloppe intérieure (squelette comme contenu), ex. une pile à écart entre panneaux. */
+  innerClassName?: string;
 }
 
 /**
  * Rien pendant les 150 premières ms d'attente, le gabarit ensuite, puis le contenu avec un fondu croisé de 200 ms
  * à la place exacte du squelette (sec en mouvement réduit). Une zone qui n'a jamais montré de squelette (réponse
  * rapide, erreur, hors ligne) affiche le contenu sans fondu.
+ *
+ * L'enveloppe du contenu est toujours le même élément : seule sa classe change (`skeleton-fade`), jamais le type de
+ * l'élément autour de `children`, sinon le contenu serait monté deux fois (éclair net, effets rejoués, focus perdu).
+ * Le passage « squelette visible » vers « contenu » se décide pendant le rendu, avant le premier cadre du contenu.
+ * L'annonce « Chargement … » (`role="status"`) est hors de l'enveloppe `aria-busy`.
+ * `innerClassName` : classe de mise en page posée sur l'enveloppe (ex. pile à écart entre panneaux).
  */
-export function SkeletonZone({ waiting, label, skeleton, children, className }: SkeletonZoneProps) {
+export function SkeletonZone({ waiting, label, skeleton, children, className, innerClassName }: SkeletonZoneProps) {
   const visible = useDelayedSkeleton(waiting);
   const [leaving, setLeaving] = useState<ReactNode>(null);
   const [faded, setFaded] = useState(false);
+  const [wasVisible, setWasVisible] = useState(false);
   const last = useRef<ReactNode>(skeleton);
-  const wasVisible = useRef(false);
   if (visible) last.current = skeleton;
 
-  useEffect(() => {
-    if (wasVisible.current && !visible && !reducedMotion()) {
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) {
+      setFaded(false);
+    } else if (fadesOnExit(wasVisible, visible, reducedMotion())) {
       setLeaving(last.current);
       setFaded(true);
     }
-    wasVisible.current = visible;
-  }, [visible]);
+  }
 
   // Le fondu dure `--motion-base` (200 ms) ; le minuteur retire le calque même si l'onglet est masqué.
   useEffect(() => {
@@ -86,14 +97,15 @@ export function SkeletonZone({ waiting, label, skeleton, children, className }: 
     return () => clearTimeout(timer);
   }, [leaving]);
 
-  let body: ReactNode = null;
-  if (visible) body = <div aria-hidden="true">{skeleton}</div>;
-  else if (!waiting) body = faded ? <div className="skeleton-fade">{children}</div> : children;
-
+  const busy = waiting || visible;
   return (
-    <div className={cls('skeleton-zone', className)} aria-busy={waiting || visible ? 'true' : undefined}>
-      {waiting || visible ? <span className="visually-hidden">Chargement {label}</span> : null}
-      {body}
+    <div className={cls('skeleton-zone', className)}>
+      <span className="visually-hidden" role="status">
+        {busy ? `Chargement ${label}` : null}
+      </span>
+      <div className={cls(innerClassName, faded && 'skeleton-fade')} aria-busy={busy ? 'true' : undefined} aria-hidden={visible ? 'true' : undefined}>
+        {visible ? skeleton : waiting ? null : children}
+      </div>
       {leaving !== null ? (
         <div className="skeleton-zone__leaving" aria-hidden="true" onAnimationEnd={() => setLeaving(null)}>
           {leaving}

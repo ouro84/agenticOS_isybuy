@@ -230,7 +230,7 @@ export function SubjectsView() {
       {/* La to-do Notion se tait sans action `fournit: todo` ; un sujet créé depuis elle relit la liste ci-dessous. */}
       <TodoSection onFollowed={reload} />
 
-      <SkeletonZone waiting={waiting} label="des sujets" skeleton={<SubjectsSkeleton />}>
+      <SkeletonZone waiting={waiting} label="des sujets" skeleton={<SubjectsSkeleton />} innerClassName="subj-stack">
       {data ? <Issues data={data} /> : null}
       {empty ? <Empty /> : null}
 

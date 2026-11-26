@@ -25,6 +25,7 @@ import { HomeAnnunciator } from './HomeAnnunciator.tsx';
 import { HomeInbox } from './HomeInbox.tsx';
 import { HomeMission } from './HomeMission.tsx';
 import { HomeSubjects } from './HomeSubjects.tsx';
+import { hasTodoProvider } from '../skeletons/homeTemplates.ts';
 import { HomeTodo } from './HomeTodo.tsx';
 import { HomeNext } from './HomeNext.tsx';
 import { HomePannes } from './HomePannes.tsx';
@@ -181,7 +182,7 @@ export function InboxView() {
         now={now}
       />
 
-      <HomeTodo />
+      <HomeTodo provided={hasTodoProvider(actions.data?.items)} />
       <HomeSubjects />
 
       <div className="home-grid">

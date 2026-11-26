@@ -184,7 +184,8 @@
 .arows__head + .bay {
   margin-top: 0;
 }
-.cmdpanel .zone-head + .arows__head {
+/* L'en-tête de colonnes est dans la zone de squelette (zone > enveloppe > en-tête) : le sélecteur la traverse. */
+.cmdpanel .zone-head + .skeleton-zone > div > .arows__head {
   margin-top: 0;
 }
 

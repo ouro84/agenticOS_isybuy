@@ -45,27 +45,6 @@ export function ActionsBarSkeleton() {
   );
 }
 
-/** Bandeau « Carte des passages » replié. */
-export function ActionsMapSkeleton() {
-  return (
-    <section className="foldband" data-open="false" aria-hidden="true">
-      <div className="foldband__bar">
-        <Chevron className="icon foldband__chev" />
-        <span className="foldband__title">Carte des passages</span>
-        <span className="foldband__spark foldband__spark--lanes">
-          {[0, 1, 2].map((i) => (
-            <SkeletonBlock key={i} width="10px" height="18px" />
-          ))}
-        </span>
-        <span className="foldband__sum">
-          <SkeletonLine width="min(34ch, 100%)" />
-        </span>
-        <span className="foldband__act">Ouvrir</span>
-      </div>
-    </section>
-  );
-}
-
 function ActionRowSkeleton({ title, desc }: { title: number; desc: string }) {
   return (
     <li>
@@ -355,7 +334,7 @@ const SUBJECT_ROWS: Array<{ title: string; sub: string; step: string; extra: str
 /** Liste des sujets : outils inertes, compte, panneau « Actifs » de cinq lignes, « Clos ». La to-do Notion n'en fait pas partie (lot 4). */
 export function SubjectsSkeleton() {
   return (
-    <div aria-hidden="true" {...{ inert: true }}>
+    <div className="subj-stack" aria-hidden="true" {...{ inert: true }}>
       <div className="subj-tools">
         <div className="history-search">
           <svg className="icon history-search__icon" viewBox="0 0 20 20" aria-hidden="true">
@@ -468,7 +447,7 @@ export function PaletteSkeletonGroup({ label, kind, rows, tag = '6rem' }: Palett
       </div>
       <div>
         {rows.map(([title, meta], i) => (
-          <div key={i} className="palette__item" cmdk-item="">
+          <div key={i} className="palette__item">
             {kind === 'action' ? (
               <SkeletonBlock width="var(--space-6)" height="var(--space-6)" cut="6px" />
             ) : (

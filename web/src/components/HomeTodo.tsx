@@ -6,9 +6,8 @@ import { useId } from 'react';
 import type { TodoItemView, TodoReadyView } from '../api.ts';
 import { formatClock, plural } from '../format.ts';
 import { useNow } from '../homeData.ts';
-import { useActions, useLinkState, useTodo } from '../hooks.ts';
+import { useLinkState, useTodo } from '../hooks.ts';
 import { isWaiting } from '../skeletonGate.ts';
-import { hasTodoProvider } from '../skeletons/homeTemplates.ts';
 import { runPath, subjectPath, subjectsPath } from '../routes.ts';
 import { REFRESH_WHY, STRIP_NOW_SHOWN, bandState, groupTodo, hasList, refreshIsPrimary, safeHref, stripLineOf } from '../todoModel.ts';
 import { Panel, ZoneHeader } from './Hud.tsx';
@@ -137,12 +136,13 @@ function Strip({ view, reload }: { view: TodoReadyView; reload: () => void }) {
   );
 }
 
-export function HomeTodo() {
+/** `provided` : une action du registre fournit la to-do (lu par l’accueil, qui a déjà les actions : pas de requête de plus). */
+export function HomeTodo({ provided }: { provided: boolean }) {
   const { data, error, loading, reload } = useTodo();
   const link = useLinkState();
   // Zone facultative (D174) : squelette seulement si une action du registre fournit la to-do.
-  const actions = useActions();
-  const waiting = hasTodoProvider(actions.data?.items) && isWaiting(loading, data, error, link);
+  const waiting = provided && isWaiting(loading, data, error, link);
+  if (!waiting && !(data && data.available)) return null;
   return (
     <SkeletonZone waiting={waiting} label="de la to-do Notion" skeleton={<TodoStripSkeleton />}>
       {data && data.available ? <Strip view={data} reload={reload} /> : null}

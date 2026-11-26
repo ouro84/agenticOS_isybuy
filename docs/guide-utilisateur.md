@@ -210,7 +210,7 @@ Quand un écran s'ouvre et que le serveur met du temps à répondre, la page se 
 - **Après 150 ms.** Une réponse plus rapide s'affiche d'un coup, sans squelette ni clignotement. Une fois affiché, le squelette reste 300 ms au moins, pour ne pas faire un éclair.
 - **Il pulse doucement** tant que les données ne sont pas là, puis laisse place au contenu par un fondu de 200 ms, à la même place. Avec « Réduire les animations » activé dans Windows (mouvement réduit), il reste fixe et le contenu le remplace sans fondu.
 - **Rien hors ligne, rien sur une erreur.** Serveur injoignable : l'état hors ligne habituel s'affiche, sans squelette. Lecture en échec : le message d'erreur de l'écran prend la place du squelette, rien ne pulse sur un échec.
-- **To-do, sujets récents, déclencheurs, encadrés de santé et de registre** n'ont de squelette que si la zone existe dans le registre : sans elle, rien n'apparaît puis ne disparaît.
+- **La to-do Notion** n'a de squelette que si le registre a une action qui la fournit : sans elle, rien n'apparaît puis ne disparaît. Les **déclencheurs planifiés** et les **encadrés de santé et de registre** n'ont **aucun** squelette : ils s'affichent d'un coup, quand ils existent. La carte des passages d'Actions non plus.
 - Un lecteur d'écran annonce « Chargement des actions » (ou de la page concernée) ; le squelette lui est masqué.
 
 ## Lancer une action
