@@ -11,6 +11,7 @@ import { describeLaunchError, failureRunLabel, matchesPattern } from '../launch.
 import { actionsPath, homePath, navigate, requestTitleFocus, runPath, screenTitleRef, subjectPath } from '../routes.ts';
 import { activeSubjects, applyProposal, groupByJourney, proposalFor, sameProposal } from '../subjectModel.ts';
 import { humanize } from '../text.ts';
+import type { ActionView } from '../viewTypes.ts';
 import { BoltIcon, CrossIcon, RunnerIcon } from './ActionsIcons.tsx';
 import { ActionsScreen, NextPassage } from './ActionsView.tsx';
 import type { ActionsContext } from './ActionsView.tsx';
@@ -685,7 +686,7 @@ function Fiche({ action, last, planned, now }: { action: ActionSummary; last: La
 function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
   const { data, error, loading, activity, activeCount, now } = ctx;
   const current = data?.items.find((item) => item.id === id) ?? null;
-  const [lastSeen, setLastSeen] = useState<ActionSummary | null>(null);
+  const [lastSeen, setLastSeen] = useState<ActionView | null>(null);
   useEffect(() => {
     if (current) setLastSeen(current);
   }, [current]);
@@ -749,6 +750,9 @@ function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
           </div>
         </header>
       ) : null}
+
+      {/* Description du fournisseur (ADR-0034, D106) : texte brut, en entier, jamais interprété. */}
+      {action?.description ? <p className="ordre__desc">{action.description}</p> : null}
 
       {action && action.runner === 'cloud-trigger' ? (
         <div className="empty ordre__cloud">

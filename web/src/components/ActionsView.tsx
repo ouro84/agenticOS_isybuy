@@ -1,24 +1,41 @@
-import { providerLabel } from '../provider.ts';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { ActionsResponse, ActionSummary, PlannedView, RunFilters } from '../api.ts';
-import { activityByAction, activityOf, isLaunchable, lastResultOf } from '../actionsModel.ts';
-import type { ActionActivity } from '../actionsModel.ts';
-import { formatDate, formatWhen, plural, runnerLabel, statusLabel } from '../format.ts';
+import type { PlannedView, RunFilters } from '../api.ts';
+import {
+  actionBlocks,
+  activityByAction,
+  EMPTY_ACTION_FILTERS,
+  isLaunchable,
+  matchesActionFilters,
+  parseActionFilters,
+  passMapSummary,
+  toActionSearch,
+} from '../actionsModel.ts';
+import type { ActionActivity, ActionBlock, ActionFilters, ActionRouteStop } from '../actionsModel.ts';
+import { formatDate, formatWhen, plural } from '../format.ts';
 import { useActions, useRuns } from '../hooks.ts';
-import { actionPath, homePath, screenTitleRef } from '../routes.ts';
+import { providerLabel } from '../provider.ts';
+import { ACTIONS_PATH, historyPath, homePath, screenTitleRef } from '../routes.ts';
+import type { ActionsJourney, ActionsResponseView, ActionView } from '../viewTypes.ts';
+import { useViewPref } from '../viewPrefs.ts';
 import '../actions.css';
-import { CalendarIcon, RunnerIcon } from './ActionsIcons.tsx';
+import { ActionRow, LookBand } from './ActionRow.tsx';
+import { ActionsFilters } from './ActionsFilters.tsx';
 import { ActionsPassMap } from './ActionsPassMap.tsx';
 import { useScreenError } from '../healthState.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
-import { Panel, Slot, ZoneHeader } from './Hud.tsx';
+import { FoldBand } from './FoldBand.tsx';
+import { Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { RegistryErrors, UndeclaredPrompts } from './RegistryIssues.tsx';
-import { StatusGlyph } from './StatusGlyph.tsx';
+import { RoutineCard } from './RoutineCard.tsx';
 
 /** Runs relus pour le dernier résultat et les runs en cours de chaque action (du plus récent au plus ancien). */
 const RECENT_RUNS: RunFilters = { limit: 500 };
+
+const OPEN_OR_FOLDED = ['ouvert', 'replie'] as const;
+const NO_ITEMS: ActionView[] = [];
+const NO_JOURNEYS: ActionsJourney[] = [];
 
 /** Heure courante relue chaque minute : « dans 12 min » et la carte des passages restent justes sans requête. */
 export function useMinuteClock(): number {
@@ -32,24 +49,13 @@ export function useMinuteClock(): number {
 
 /** Ce que l'écran a lu, passé au panneau Lancement. */
 export interface ActionsContext {
-  data: ActionsResponse | null;
+  data: ActionsResponseView | null;
   error: Error | null;
   loading: boolean;
   activity: Map<string, ActionActivity>;
   /** Runs EN_COURS démarrés (hors file), toutes actions. */
   activeCount: number;
   now: number;
-}
-
-/** Regroupe par fournisseur en gardant l'ordre du registre. */
-function byProvider(actions: ActionSummary[]): { provider: string; items: ActionSummary[] }[] {
-  const groups: { provider: string; items: ActionSummary[] }[] = [];
-  for (const action of actions) {
-    const group = groups.find((g) => g.provider === action.provider);
-    if (group) group.items.push(action);
-    else groups.push({ provider: action.provider, items: [action] });
-  }
-  return groups;
 }
 
 /** Prochain passage d'une ligne : la date, ou l'état du Planificateur quand il n'y en a pas. */
@@ -64,96 +70,144 @@ export function NextPassage({ planned, now }: { planned: PlannedView; now: numbe
   );
 }
 
-interface RowProps {
-  action: ActionSummary;
-  activity: ActionActivity;
-  selected: boolean;
-  /** La liste des runs relue couvre tout l'historique : « jamais lancée » est sûr. */
+/** Ce que les blocs ont en commun : données lues, sélection, query string des filtres. */
+interface BlockContext {
+  items: readonly ActionView[];
+  journeys: readonly ActionsJourney[];
+  activity: Map<string, ActionActivity>;
+  selectedId: string | null;
+  /** `<bloc>:<étape>` de la première place de l'action choisie : seule à porter `aria-current`. */
+  currentAt: string | null;
   complete: boolean;
   now: number;
+  search: string;
 }
 
-/** Ligne du panneau : voyant du dernier résultat, nom, plaque du runner, paramètres, prochain passage. */
-function CommandRow({ action, activity, selected, complete, now }: RowProps) {
-  const last = lastResultOf(action, activity);
-  const running = activity.running;
-  const lastText = running
-    ? running.queued
-      ? 'en file'
-      : 'en cours'
-    : last
-      ? `${statusLabel(last.status)} ${formatWhen(last.at, now)}`
-      : complete
-        ? 'jamais lancée'
-        : 'aucun run récent';
-  const count = action.params.length;
+const placeKey = (block: ActionBlock, stepId: string | null | undefined): string => `${block.key}:${stepId ?? ''}`;
+
+/** Pourquoi une étape ne donne pas de ligne : à écrire en filigrane sur la route. */
+function offRouteText(action: ActionView | undefined): string {
+  if (!action) return 'étape marquée sur le sujet, sans action';
+  if (action.questionsOnly === true) return 'se lance depuis un CR (« Envoyer à… »)';
+  return 'déclencheur cloud : se lit sur la boîte';
+}
+
+/** Étape de parcours : repère sur la route, puis la ou les lignes d'action ; un jalon se réduit à un filigrane. */
+function Stage({ block, stop, ctx, action }: { block: ActionBlock; stop: ActionRouteStop; ctx: BlockContext; action: ActionView | undefined }) {
+  if (stop.kind !== 'action') {
+    return (
+      <li className="stage stage--mile">
+        <span className="stage__head">
+          <span className="stage__mark" aria-hidden="true" />
+          <span className="stage__label">{stop.step.label}</span>
+          <span className="stage__why">{offRouteText(stop.kind === 'jalon' ? undefined : action)}</span>
+        </span>
+      </li>
+    );
+  }
   return (
-    <li>
-      <Link to={actionPath(action.id)} className="crow" current={selected} data-live={running ? (running.queued ? 'queued' : 'running') : undefined}>
-        <span className="crow__slot" title={`Dernier résultat : ${lastText}`}>
-          {running ? (
-            <Slot size={32} status="EN_COURS">
-              <StatusGlyph status="EN_COURS" queued={running.queued} />
-            </Slot>
-          ) : last ? (
-            <Slot size={32} status={last.status} />
-          ) : (
-            <Slot size={32} empty />
-          )}
-        </span>
-        <span className="crow__name">
-          {action.label}
-          {running ? <span className="crow__live"> · {running.queued ? 'en file' : 'en cours'}</span> : null}
-          {!running && !last ? <span className="crow__never">{lastText}</span> : null}
-          <span className="visually-hidden">, dernier résultat : {lastText}</span>
-        </span>
-        <span className="runplate">
-          <RunnerIcon runner={action.runner} />
-          {action.runner === 'cloud-trigger' ? 'Cloud' : runnerLabel(action.runner)}
-        </span>
-        <span className="crow__params">{count === 0 ? 'sans paramètre' : plural(count, 'paramètre', 'paramètres')}</span>
-        <span className="crow__next">
-          {action.planned ? (
-            <>
-              <CalendarIcon />
-              <b>
-                <NextPassage planned={action.planned} now={now} />
-              </b>
-            </>
-          ) : (
-            'à la demande'
-          )}
-        </span>
-      </Link>
+    <li className="stage">
+      <span className="stage__head">
+        <span className="stage__mark" aria-hidden="true" />
+        <span className="stage__label">{stop.step.label}</span>
+      </span>
+      <ul className="crows stage__rows">
+        {stop.entries.map((entry) => (
+          <ActionRow
+            key={entry.action.id}
+            entry={entry}
+            activity={ctx.activity.get(entry.action.id) ?? { last: null, running: null }}
+            selected={entry.action.id === ctx.selectedId}
+            current={placeKey(block, entry.step?.id) === ctx.currentAt && entry.action.id === ctx.selectedId}
+            complete={ctx.complete}
+            now={ctx.now}
+            search={ctx.search}
+          />
+        ))}
+      </ul>
     </li>
   );
 }
 
-/** Une baie par fournisseur : plaque d'en-tête, puis une ligne par action. */
-function Bay({ provider, items, ctx, selectedId, complete }: { provider: string; items: ActionSummary[]; ctx: ActionsContext; selectedId: string | null; complete: boolean }) {
-  const titleId = useId();
-  const planned = items.filter((action) => action.planned).length;
+function BayHead({ id, title, meta }: { id: string; title: string; meta: string }) {
+  return (
+    <div className="bay__head">
+      <h3 className="bay__title" id={id}>
+        {title}
+      </h3>
+      <span className="bay__meta">{meta}</span>
+    </div>
+  );
+}
+
+/** Un bloc de l'écran, selon son genre : routines en cartes, parcours sur une route, autres en lignes. */
+function BlockView({ block, ctx, ids, lookOpen, onLookToggle }: { block: ActionBlock; ctx: BlockContext; ids: string; lookOpen: boolean; onLookToggle: (open: boolean) => void }) {
+  const titleId = `${ids}-title`;
+  const rowProps = (entry: ActionBlock['entries'][number]) => ({
+    entry,
+    activity: ctx.activity.get(entry.action.id) ?? { last: null, running: null },
+    selected: entry.action.id === ctx.selectedId,
+    current: entry.action.id === ctx.selectedId && placeKey(block, entry.step?.id) === ctx.currentAt,
+    complete: ctx.complete,
+    now: ctx.now,
+    search: ctx.search,
+  });
+
+  if (block.kind === 'a-regarder') {
+    return <LookBand id={ids} entries={block.entries} activity={ctx.activity} open={lookOpen} onToggle={onLookToggle} now={ctx.now} search={ctx.search} />;
+  }
+
+  if (block.kind === 'planifiees') {
+    // Le plus proche en tête : le premier passage daté d'une tâche qui n'est pas désactivée.
+    const soonId = block.entries.find(({ action }) => {
+      const planned = action.planned;
+      return planned !== null && planned !== undefined && planned.state !== 'Disabled' && Number.isFinite(Date.parse(planned.nextRunAt ?? ''));
+    })?.action.id;
+    return (
+      <section className="bay bay--sched" aria-labelledby={titleId}>
+        <BayHead id={titleId} title={block.label} meta={`${plural(block.entries.length, 'action', 'actions')} · la plus proche en tête`} />
+        <ol className="sched">
+          {block.entries.map((entry) => (
+            <RoutineCard key={entry.action.id} {...rowProps(entry)} soon={entry.action.id === soonId} />
+          ))}
+        </ol>
+      </section>
+    );
+  }
+
+  if (block.kind === 'parcours') {
+    const journey = ctx.journeys.find((candidate) => `parcours:${candidate.id}` === block.key);
+    const routed = block.route !== undefined && block.route.length > 0;
+    // Sous filtre, la route est vide : une étape par entrée, sans jalon.
+    const stops: ActionRouteStop[] = routed
+      ? (block.route as ActionRouteStop[])
+      : block.entries.map((entry) => ({ step: entry.step ?? { id: entry.action.id, label: entry.action.label }, kind: 'action', entries: [entry] }));
+    const meta = [
+      journey ? providerLabel(journey.provider) : null,
+      `${plural(block.entries.length, 'action', 'actions')} ${routed ? `sur ${plural(stops.length, 'étape', 'étapes')}` : 'sur les étapes filtrées'}`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    return (
+      <section className="bay" aria-labelledby={titleId}>
+        <BayHead id={titleId} title={block.label} meta={meta} />
+        <ol className="stages">
+          {stops.map((stop) => {
+            const stepActionId = journey?.steps.find((step) => step.id === stop.step.id)?.actionId ?? null;
+            const action = stepActionId ? ctx.items.find((item) => item.id === stepActionId) : undefined;
+            return <Stage key={stop.step.id} block={block} stop={stop} ctx={ctx} action={action} />;
+          })}
+        </ol>
+      </section>
+    );
+  }
+
   return (
     <section className="bay" aria-labelledby={titleId}>
-      <div className="bay__head">
-        <h3 className="bay__title" id={titleId}>
-          {providerLabel(provider)}
-        </h3>
-        <span className="bay__meta">
-          {plural(items.length, 'action', 'actions')}
-          {planned > 0 ? ` · ${plural(planned, 'planifiée', 'planifiées')}` : ''}
-        </span>
-      </div>
+      <BayHead id={titleId} title={block.label} meta={plural(block.entries.length, 'action', 'actions')} />
       <ul className="crows">
-        {items.map((action) => (
-          <CommandRow
-            key={action.id}
-            action={action}
-            activity={activityOf(ctx.activity, action.id)}
-            selected={action.id === selectedId}
-            complete={complete}
-            now={ctx.now}
-          />
+        {block.entries.map((entry) => (
+          <ActionRow key={entry.action.id} {...rowProps(entry)} />
         ))}
       </ul>
     </section>
@@ -168,9 +222,9 @@ interface ScreenProps {
 }
 
 /**
- * Écran Actions (DESIGN.md, « Actions ») : panneau de commandes | Lancement, puis la carte des passages.
- * `/actions` et `/actions/:id` le partagent ; seul le panneau Lancement change. Les déclencheurs cloud gardent leur
- * carte sur la boîte : ils ne se lancent pas d'ici.
+ * Écran Actions (DESIGN.md, « Actions ; ADR-0034 ») : filtres, carte des passages repliée, puis panneau de commandes |
+ * Lancement. `/actions` et `/actions/:id` le partagent ; seul le panneau Lancement change. Les déclencheurs cloud
+ * gardent leur carte sur la boîte : ils ne se lancent pas d'ici.
  */
 export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
   const { data, error, loading } = useActions();
@@ -178,16 +232,74 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
   const runs = useRuns(RECENT_RUNS).data;
   const now = useMinuteClock();
   const panelTitleId = useId();
+  const blocksId = useId();
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const [mapPref, setMapPref] = useViewPref('agenticos:actions:carte:v1', OPEN_OR_FOLDED, 'replie');
+  const [lookPref, setLookPref] = useViewPref('agenticos:actions:regarder:v1', OPEN_OR_FOLDED, 'ouvert');
 
+  // Filtres : lus de l'URL au montage (le lien vers une action garde la query string), réécrits par replaceState.
+  const [filters, setFilters] = useState<ActionFilters>(() => parseActionFilters(location.search));
+  const effective = useMemo<ActionFilters>(() => ({ ...filters, q: filters.q.trim() }), [filters]);
+  const search = toActionSearch(effective);
+  useEffect(() => {
+    if (!location.pathname.startsWith(ACTIONS_PATH)) return;
+    const next = search ? `?${search}` : '';
+    if (location.search !== next) history.replaceState(null, '', `${location.pathname}${next}`);
+  }, [search]);
+  const filtering = effective.q !== '' || effective.provider !== '' || effective.planned;
+  const query = search ? `?${search}` : '';
+
+  // « / » hors champ de saisie : le focus va au filtre.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== '/' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (!searchRef.current) return;
+      event.preventDefault();
+      searchRef.current.focus();
+      searchRef.current.select();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
+  const view: ActionsResponseView | null = data;
+  const items = view?.items ?? NO_ITEMS;
+  const journeys = view?.journeys ?? NO_JOURNEYS;
   const activity = useMemo(() => activityByAction(runs?.items ?? []), [runs]);
   const activeCount = (runs?.items ?? []).filter((run) => run.status === 'EN_COURS' && !run.queued).length;
   const complete = runs ? runs.total <= runs.items.length : false;
   // Ni déclencheur cloud ni action qui reçoit des questions (#30) : la seconde ne part que par « Envoyer à… ».
-  const launchable = (data?.items ?? []).filter(isLaunchable);
-  const triggers = (data?.items ?? []).filter((action) => action.runner === 'cloud-trigger').length;
-  const groups = byProvider(launchable);
+  const launchable = useMemo(() => items.filter(isLaunchable), [items]);
+  const triggers = items.filter((action) => action.runner === 'cloud-trigger').length;
   const plannedActions = launchable.filter((action) => action.planned);
-  const ctx: ActionsContext = { data, error, loading, activity, activeCount, now };
+  const providers = useMemo(() => {
+    const list = [...new Set(launchable.map((action) => action.provider))];
+    return effective.provider !== '' && !list.includes(effective.provider) ? [...list, effective.provider] : list;
+  }, [launchable, effective.provider]);
+
+  const filtered = useMemo(() => items.filter((action) => matchesActionFilters(action, effective)), [items, effective]);
+  const shown = filtered.filter(isLaunchable).length;
+  const blocks = useMemo(
+    () => actionBlocks({ actions: filtered, journeys, activity, now, filtering }),
+    [filtered, journeys, activity, now, filtering],
+  );
+  const currentAt = useMemo(() => {
+    if (selectedId === null) return null;
+    for (const block of blocks) {
+      if (block.kind === 'a-regarder') continue;
+      const hit = block.entries.find((entry) => entry.action.id === selectedId);
+      if (hit) return placeKey(block, hit.step?.id);
+    }
+    return null;
+  }, [blocks, selectedId]);
+
+  const ctx: ActionsContext = { data: view, error, loading, activity, activeCount, now };
+  const blockCtx: BlockContext = { items, journeys, activity, selectedId, currentAt, complete, now, search: query };
+  const change = (patch: Partial<ActionFilters>): void => setFilters((current) => ({ ...current, ...patch }));
+  const reset = (): void => setFilters(EMPTY_ACTION_FILTERS);
+  const firstLineBlock = blocks.find((block) => block.kind === 'parcours' || block.kind === 'a-la-demande')?.key;
 
   return (
     <main className="page actions-page">
@@ -198,28 +310,56 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
         {launchable.length > 0 ? (
           <p className="pagehead__count">
             <span className="pagehead__number num">{launchable.length}</span> {launchable.length > 1 ? 'actions' : 'action'},{' '}
-            {plural(groups.length, 'fournisseur', 'fournisseurs')}, {plural(plannedActions.length, 'planifiée', 'planifiées')}
+            {plural(new Set(launchable.map((action) => action.provider)).size, 'fournisseur', 'fournisseurs')}, {plural(plannedActions.length, 'planifiée', 'planifiées')}
           </p>
         ) : null}
       </div>
 
       {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}
 
-      {data ? <RegistryErrors data={data} /> : null}
+      {view ? <RegistryErrors data={view} /> : null}
+
+      {view && launchable.length > 0 ? (
+        <ActionsFilters filters={filters} providers={providers} shown={shown} total={launchable.length} inputRef={searchRef} onChange={change} onReset={reset} />
+      ) : null}
+
+      {view && (plannedActions.length > 0 || view.scheduler?.error) ? (
+        <FoldBand
+          id="actions-passmap"
+          open={mapPref === 'ouvert'}
+          onToggle={(open) => setMapPref(open ? 'ouvert' : 'replie')}
+          summary={
+            <>
+              <span className="foldband__title">Carte des passages</span>
+              <span className="foldband__spark foldband__spark--lanes" aria-hidden="true">
+                {plannedActions.map((action) => (
+                  <i key={action.id} data-status={activity.get(action.id)?.last?.status ?? action.planned?.lastRun?.status ?? 'INCONNU'} title={action.label} />
+                ))}
+              </span>
+              <span className="foldband__sum">
+                {passMapSummary(plannedActions, now).replace(/^Carte des passages · /, '')}
+                {view.scheduler?.error ? ' · lecture du Planificateur en échec' : ''}
+              </span>
+            </>
+          }
+        >
+          <ActionsPassMap actions={plannedActions} scheduler={view.scheduler ?? null} activity={activity} now={now} />
+        </FoldBand>
+      ) : null}
 
       <div className="actions-grid" data-selected={selectedId === null ? undefined : ''}>
         <Panel className="cmdpanel" aria-labelledby={panelTitleId}>
-          <ZoneHeader title="Panneau de commandes" id={panelTitleId} unit="case = dernier résultat" />
-          {loading && !data ? (
+          <ZoneHeader title="Panneau de commandes" id={panelTitleId} unit="par étape de parcours, fournisseur en puce" />
+          {loading && !view ? (
             <p className="state" role="status">
               Chargement des actions…
             </p>
           ) : null}
-          {data && launchable.length === 0 ? (
+          {view && launchable.length === 0 ? (
             <div className="empty">
               <p className="empty__title">Aucune action à lancer.</p>
               <p className="empty__text">
-                {(data.registryErrors?.length ?? 0) > 0 ? (
+                {(view.registryErrors?.length ?? 0) > 0 ? (
                   'Le registre est en erreur : les fichiers ci-dessus sont à corriger.'
                 ) : (
                   <>
@@ -229,8 +369,46 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
               </p>
             </div>
           ) : null}
-          {groups.map(({ provider, items }) => (
-            <Bay key={provider} provider={provider} items={items} ctx={ctx} selectedId={selectedId} complete={complete} />
+          {view && launchable.length > 0 && blocks.length === 0 ? (
+            <div className="empty anores" role="status">
+              <p className="empty__title">Aucune action ne correspond au filtre.</p>
+              <p className="empty__text">
+                {effective.q !== '' ? `Recherche : « ${effective.q} ». ` : ''}
+                {effective.provider !== '' ? `Fournisseur : ${providerLabel(effective.provider)}. ` : ''}
+                {effective.planned ? 'Planifiées seulement. ' : ''}
+                Le filtre cherche dans le nom, la description, l’identifiant et le fournisseur.
+              </p>
+              <div className="anores__btns">
+                <button type="button" className="btn btn--sm" onClick={reset}>
+                  Réinitialiser
+                </button>
+                {effective.q !== '' ? (
+                  <Link to={historyPath(`?${new URLSearchParams({ q: effective.q }).toString()}`)} className="btn btn--sm btn--ghost">
+                    Chercher dans l’Historique
+                  </Link>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          {blocks.map((block, index) => (
+            <Fragment key={block.key}>
+              {block.key === firstLineBlock ? (
+                <div className="arows__head" aria-hidden="true">
+                  <span />
+                  <span>Action</span>
+                  <span>Fournisseur</span>
+                  <span>Dernier passage</span>
+                  <span>Prochain passage</span>
+                </div>
+              ) : null}
+              <BlockView
+                block={block}
+                ctx={blockCtx}
+                ids={`${blocksId}-${index}`}
+                lookOpen={lookPref === 'ouvert'}
+                onLookToggle={(open) => setLookPref(open ? 'ouvert' : 'replie')}
+              />
+            </Fragment>
           ))}
           {triggers > 0 ? (
             <p className="cmdpanel__note">
@@ -242,16 +420,12 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
         {renderOrder(ctx)}
       </div>
 
-      {data && (plannedActions.length > 0 || data.scheduler?.error) ? (
-        <ActionsPassMap actions={plannedActions} scheduler={data.scheduler ?? null} activity={activity} now={now} />
-      ) : null}
-
-      {data ? <UndeclaredPrompts data={data} /> : null}
+      {view ? <UndeclaredPrompts data={view} /> : null}
     </main>
   );
 }
 
-/** `/actions` : le panneau de commandes, le panneau Lancement attend une action. */
+/** `/actions` : le panneau de commandes, le panneau Lancement (réduit) attend une action. */
 export function ActionsView() {
   return (
     <ActionsScreen
@@ -261,9 +435,9 @@ export function ActionsView() {
           <div className="ordre__plate">
             <h2 className="ordre__plate-title">Lancement</h2>
           </div>
-          <p className="ordre__idle">Choisir une action dans le panneau de commandes : sa fiche, ses paramètres et le pré-vol s’affichent ici.</p>
+          <p className="ordre__idle">Choisir une action : sa fiche, ses paramètres et le pré-vol s’affichent ici.</p>
           <p className="ordre__hint">
-            Une action sans paramètre se lance aussi depuis la palette, touches{' '}
+            Filtrer la liste : touche <kbd className="kbd">/</kbd>. Lancer sans quitter le clavier :{' '}
             <span className="nowrap">
               <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">K</kbd>
             </span>
