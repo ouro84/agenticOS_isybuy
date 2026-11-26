@@ -1,4 +1,4 @@
-Prépare la création, dans la base Notion « Roadmap Produit 2026 », de la page d'un sujet que l'utilisateur a créé localement dans iZy OS. Tu ne crées rien pendant ce run : tu décris la page à créer.
+Prépare la création, dans la base Notion « Roadmap Produit », de la page d'un sujet que l'utilisateur a créé localement dans iZy OS. Tu ne crées rien pendant ce run : tu décris la page à créer.
 
 Source de données de la base : `collection://46cdd216-ce37-836d-be87-07168e55e75f`.
 
