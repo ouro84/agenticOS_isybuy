@@ -118,6 +118,8 @@ function DecisionLine({ group, label, count }: { group: 'a-repondre' | 'a-valide
 interface HomeInboxProps {
   /** CR de la boîte ; null tant qu'elle n'a pas répondu. */
   items: InboxItem[] | null;
+  /** Lecture de la boîte en échec : le squelette cède la place (D140), la bannière de l’écran dit l’erreur. */
+  failed?: boolean;
   overdue: InboxItem[];
   oubliJours: number;
   /** Dernière ouverture de l'accueil avant celle-ci (ms) : allume la lampe des groupes qui ont reçu du nouveau. */
@@ -130,7 +132,7 @@ interface HomeInboxProps {
   now: number;
 }
 
-export function HomeInbox({ items, overdue, oubliJours, visit, arrivals, zeroPlayed, refresh, now }: HomeInboxProps) {
+export function HomeInbox({ items, failed = false, overdue, oubliJours, visit, arrivals, zeroPlayed, refresh, now }: HomeInboxProps) {
   const [open, setOpen] = useState<Partial<Record<InboxGroup, boolean>>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -140,7 +142,7 @@ export function HomeInbox({ items, overdue, oubliJours, visit, arrivals, zeroPla
   const toAnswer = list.filter((item) => item.group === 'a-repondre');
   const urgent = overdue.length > 0;
   // `items` nul : premier chargement de la boîte (l'écran parent le passe tant qu'aucune réponse n'est arrivée).
-  const waiting = isWaiting(items === null, items, null, useLinkState());
+  const waiting = isWaiting(items === null, items, failed ? true : null, useLinkState());
 
   const mark = async (targets: InboxItem[]): Promise<void> => {
     if (busy || targets.length === 0) return;

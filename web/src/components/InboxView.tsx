@@ -188,6 +188,7 @@ export function InboxView() {
         <HomeMission running={running} recent={recent} persona={persona} inbox={items} overdue={overdue} zeroKey={zeroKey} now={now} />
         <HomeInbox
           items={loading && !data ? null : items}
+          failed={error !== null}
           overdue={overdue}
           oubliJours={oubliJours}
           visit={visit}

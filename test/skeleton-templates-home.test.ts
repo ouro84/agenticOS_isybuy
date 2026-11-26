@@ -64,3 +64,15 @@ describe('écrans du lot : le texte « Chargement » devient un squelette', () =
     }
   });
 });
+
+describe('polish #78 : échec de la boîte et libellé lecteur d’écran', () => {
+  it('la boîte de l’accueil en échec n’affiche pas de squelette (D140)', () => {
+    assert.match(read('components/HomeInbox.tsx'), /isWaiting\(items === null, items, failed \? true : null/);
+    assert.match(read('components/InboxView.tsx'), /failed=\{error !== null\}/);
+  });
+
+  it('la zone dit « Chargement » + libellé : le libellé porte son « de » (pas de « de de »)', () => {
+    assert.match(read('components/Skeleton.tsx'), /Chargement \{label\}/);
+    assert.ok(!read('components/Skeleton.tsx').includes('Chargement de {label}'));
+  });
+});

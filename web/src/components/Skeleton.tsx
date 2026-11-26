@@ -49,7 +49,7 @@ const reducedMotion = (): boolean =>
 export interface SkeletonZoneProps {
   /** Vrai au premier chargement sans donnée ni erreur (`isWaiting`). */
   waiting: boolean;
-  /** Complète « Chargement de … » pour les lecteurs d'écran. */
+  /** Complète « Chargement … » (le libellé porte son « de », « du », « des ») pour les lecteurs d'écran. */
   label: string;
   /** Gabarit : les vraies classes de mise en page, avec des primitives. Rendu `aria-hidden`. */
   skeleton: ReactNode;
@@ -92,7 +92,7 @@ export function SkeletonZone({ waiting, label, skeleton, children, className }: 
 
   return (
     <div className={cls('skeleton-zone', className)} aria-busy={waiting || visible ? 'true' : undefined}>
-      {waiting || visible ? <span className="visually-hidden">Chargement de {label}</span> : null}
+      {waiting || visible ? <span className="visually-hidden">Chargement {label}</span> : null}
       {body}
       {leaving !== null ? (
         <div className="skeleton-zone__leaving" aria-hidden="true" onAnimationEnd={() => setLeaving(null)}>
