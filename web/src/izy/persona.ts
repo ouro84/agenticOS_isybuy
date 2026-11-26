@@ -9,20 +9,35 @@
 //   - tirage sans répétition immédiate : un sac par couple (événement, banque), permutation aléatoire ; chaque tirage
 //     prend la première réplique utilisable ; sac épuisé → nouvelle permutation dont la première réplique diffère
 //     de la dernière tirée ; les sacs sont remis à zéro quand persona.yaml change (empreinte différente).
+//   - saison de Noël (ADR-0035) : si l'événement a une banque `noel`, que `festive()` (la saison est active, préférence
+//     comprise) est vrai et que l'appelant ne l'interdit pas (`PickOptions.festive`), un tirage `random() < part_noel`
+//     décide de piocher dans `noel` : glados de `noel` avec la probabilité `reglages.part_glados`, sinon jarvis de
+//     `noel` ; sans réplique utilisable dans `noel`, on retombe sur le tirage ordinaire. Sacs propres à `noel`
+//     (`<événement>:noel_jarvis`, `<événement>:noel_glados`). Sans banque `noel`, hors saison ou interdit : aucun
+//     aléa consommé, les suites de tirages d'avant #82 ne bougent pas.
 // L'aléa est injectable (`random`) : `test/izy-persona.test.ts` tourne sans DOM ni réseau.
-import type { PersonaEvent } from './state.ts';
+import type { RunStatus } from '../api.ts';
+import type { IzyExpression, PersonaEvent } from './state.ts';
 
 export interface PersonaSettings {
   part_glados: number;
+  /** En saison de Noël, part des tirages pris dans la banque `noel` de l'événement (0 à 1). */
+  part_noel: number;
   panne_heures: number;
   oubli_jours: number;
   inactivite_minutes: number;
+}
+
+export interface PersonaNoelBanks {
+  jarvis: string[];
+  glados?: string[];
 }
 
 export interface PersonaEventBanks {
   jarvis: string[];
   glados?: string[];
   part_glados?: number;
+  noel?: PersonaNoelBanks;
 }
 
 export interface PersonaIssue {
@@ -43,7 +58,7 @@ export interface PersonaPayload {
   empreinte: string;
 }
 
-export const DEFAULT_PERSONA_SETTINGS: PersonaSettings = { part_glados: 0.35, panne_heures: 24, oubli_jours: 3, inactivite_minutes: 45 };
+export const DEFAULT_PERSONA_SETTINGS: PersonaSettings = { part_glados: 0.35, part_noel: 0.4, panne_heures: 24, oubli_jours: 3, inactivite_minutes: 45 };
 /** Au-delà de ce nombre de jours, `cr_oublie` tire toujours dans glados (D10). */
 export const GLADOS_ALWAYS_AFTER_DAYS = 7;
 
@@ -77,6 +92,8 @@ export function countLines(persona: PersonaPayload): number {
     if (!banks) continue;
     n += banks.jarvis?.length ?? 0;
     n += banks.glados?.length ?? 0;
+    n += banks.noel?.jarvis?.length ?? 0;
+    n += banks.noel?.glados?.length ?? 0;
   }
   return n;
 }
@@ -110,6 +127,21 @@ export function shuffle<T>(items: readonly T[], random: () => number): T[] {
 export interface PickOptions {
   /** `cr_oublie` : nombre de jours du CR (au-delà de 7, glados d'office). */
   jours?: number;
+  /** `false` : pas de réplique de saison pour ce tirage (panne, hors ligne, lot avec un échec : voir `festiveAllowed`). */
+  festive?: boolean;
+}
+
+export interface PersonaPickerOptions {
+  /** La saison de Noël est active, préférence comprise (`seasonFestive` en production). Défaut : jamais. */
+  festive?: () => boolean;
+}
+
+/**
+ * Une réplique de fête est permise pour cette mine d'iZy et ces statuts : jamais en `panne` ni `hors_ligne`, jamais
+ * quand un statut autre que `OK` est en jeu (un lot mêlé d'un échec ou d'un partiel, un à valider).
+ */
+export function festiveAllowed(expression: IzyExpression, statuses: readonly RunStatus[] = []): boolean {
+  return expression !== 'panne' && expression !== 'hors_ligne' && statuses.every((status) => status === 'OK');
 }
 
 export interface PersonaPicker {
@@ -120,9 +152,20 @@ export interface PersonaPicker {
   pick(event: PersonaEvent, vars: Readonly<Record<string, string | null>>, options?: PickOptions): string | null;
 }
 
-type Bank = 'jarvis' | 'glados';
+/** Banque d'un sac : les deux de l'événement, et les deux de sa saison (sacs propres, clés `<événement>:noel_*`). */
+type Bank = 'jarvis' | 'glados' | 'noel_jarvis' | 'noel_glados';
 
-export function createPersonaPicker(random: () => number = Math.random, initial: PersonaPayload = emptyPersona()): PersonaPicker {
+/** Une part de 0 à 1 ; une valeur illisible (NaN, texte) vaut `fallback`. */
+function clampShare(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
+}
+
+export function createPersonaPicker(
+  random: () => number = Math.random,
+  initial: PersonaPayload = emptyPersona(),
+  pickerOptions: PersonaPickerOptions = {},
+): PersonaPicker {
+  const festive = pickerOptions.festive ?? (() => false);
   let current = initial;
   /** Sac : indices des répliques de la banque, dans l'ordre de tirage. */
   const bags = new Map<string, number[]>();
@@ -171,6 +214,20 @@ export function createPersonaPicker(random: () => number = Math.random, initial:
     pick(event, vars, options = {}) {
       const banks = current.evenements[event];
       if (!banks) return null;
+      const noel = banks.noel;
+      const noelJarvis = noel?.jarvis ?? [];
+      const noelGlados = noel?.glados ?? [];
+      // Aucun aléa consommé sans banque noel, hors saison ou quand l'appelant l'interdit (ordre : banque, option, saison).
+      if ((noelJarvis.length > 0 || noelGlados.length > 0) && options.festive !== false && festive()) {
+        if (random() < clampShare(current.reglages.part_noel, DEFAULT_PERSONA_SETTINGS.part_noel)) {
+          if (noelGlados.length > 0 && random() < clampShare(current.reglages.part_glados, DEFAULT_PERSONA_SETTINGS.part_glados)) {
+            const line = draw(event, 'noel_glados', noelGlados, vars);
+            if (line !== null) return line;
+          }
+          const line = draw(event, 'noel_jarvis', noelJarvis, vars);
+          if (line !== null) return line;
+        }
+      }
       const glados = banks.glados && banks.glados.length > 0 ? banks.glados : null;
       if (glados && random() < gladosShare(event, banks, options)) {
         const line = draw(event, 'glados', glados, vars);

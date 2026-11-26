@@ -13,13 +13,14 @@ import { describeLaunchError, failureRunLabel } from '../launch.ts';
 import type { LaunchFailure } from '../launch.ts';
 import { buildCommands, closePalette, matchCommands, openPalette, restoreOriginFocus, togglePalette, usePaletteOpen } from '../palette.ts';
 import type { PaletteCommand } from '../palette.ts';
-import { getPrefs, setBubbles, setSound, subscribePrefs } from '../prefs.ts';
+import { useSeason } from '../izy/useSeason.ts';
+import { getPrefs, setBubbles, setSeason, setSound, subscribePrefs } from '../prefs.ts';
 import { actionPath, actionsPath, navigate, requestTitleFocus, runPath, subjectPath, subjectsPath } from '../routes.ts';
 import { isAllSubjectsQuery, matchSubjects, matchesAllSubjects } from '../subjectModel.ts';
 import { setTheme, useTheme } from '../theme.ts';
 import { REFRESH_LABEL, matchFollowItems, matchesRefreshCommand } from '../todoModel.ts';
 import { normalizeText } from '../text.ts';
-import { ArrowIcon, MoonIcon, PlayIcon, ReportIcon, SearchIcon, Spinner, SunIcon } from './Icons.tsx';
+import { ArrowIcon, HatIcon, MoonIcon, PlayIcon, ReportIcon, SearchIcon, Spinner, SunIcon } from './Icons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { FolderIcon, SubjectListIcon } from './SubjectIcons.tsx';
 
@@ -137,9 +138,10 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
   const launchable = useMemo(() => (todo ? actions.filter((action) => action.id !== todo.actionId) : actions), [actions, todo]);
   const shown = useMemo(() => matchActions(launchable, query), [launchable, query]);
   const { choice, scheme } = useTheme();
+  const { inSeason } = useSeason();
   const commands = useMemo(
-    () => matchCommands(buildCommands(prefs, { setSound, setBubbles }, { choice, scheme, setTheme }), query),
-    [prefs, query, choice, scheme],
+    () => matchCommands(buildCommands(prefs, { setSound, setBubbles, setSeason }, { choice, scheme, setTheme }, inSeason), query),
+    [prefs, query, choice, scheme, inSeason],
   );
   // Sujets : sans texte les actifs, avec du texte tous (les clos ne se trouvent qu'à la recherche), plus « Tous les sujets ».
   const subjectHits = useMemo(() => matchSubjects(subjects, query), [subjects, query]);
@@ -371,7 +373,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
             setFailure(null);
             // Chaque requête repart de la première ligne affichée : la première action qui correspond, sinon cmdk prend la première ligne.
             const first = matchActions(launchable, next)[0];
-            const firstCommand = matchCommands(buildCommands(prefs, { setSound, setBubbles }), next)[0];
+            const firstCommand = matchCommands(buildCommands(prefs, { setSound, setBubbles, setSeason }, undefined, inSeason), next)[0];
             const firstSubject = matchSubjects(subjects, next)[0];
             const firstTodo = firstTodoValue(next);
             if (first) setValue(`action:${first.id}`);
@@ -557,6 +559,8 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
                     ) : (
                       <MutedIcon />
                     )
+                  ) : command.id === 'cmd:saison' ? (
+                    <HatIcon />
                   ) : command.id.startsWith('cmd:theme') ? (
                     scheme === 'dark' ? (
                       <SunIcon />

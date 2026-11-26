@@ -24,6 +24,10 @@
 }
 
 :root {
+  /* Hauteur de la guirlande de Noël pendue sous la barre haute : 0px hors saison, posée par `izy/Garland.tsx` en saison
+     (#82). Les éléments collants sous la barre l'ajoutent à leur décalage. */
+  --garland-h: 0px;
+
   /* ---------- Neutres ---------- */
   --color-bg: light-dark(oklch(95.2% 0.013 250), oklch(16.5% 0.03 268));
   /* Lueur sarcelle à 9 % en haut de page (fond de `body`, fixe) */
@@ -89,6 +93,15 @@
   --color-izy-hors-ligne: oklch(66% 0.012 260);
   /* Goutte de sueur de l'état inquiet */
   --color-izy-sweat: oklch(80% 0.09 230);
+
+  /* ---------- Tenue de Noël (#82, ADR-0035) : décor de décembre, il ne porte jamais de statut ---------- */
+  /* Bonnet d'iZy : rouge (teinte 25, voisine de la panne : l'état se lit au contour, aux yeux et à la pose) et crème */
+  --color-noel-red: light-dark(oklch(55% 0.2 25), oklch(62% 0.19 25));
+  --color-noel-red-off: light-dark(oklch(52% 0.07 25), oklch(48% 0.06 25)); /* rouge éteint de « hors ligne » */
+  --color-noel-fur: light-dark(oklch(97.5% 0.018 85), oklch(97% 0.014 85)); /* crème : en clair la tête est déjà blanche */
+  /* Neige : bleu glace en clair (une neige blanche disparaîtrait sur le fond) */
+  --color-noel-snow: light-dark(oklch(66% 0.09 236), oklch(96% 0.015 240));
+  --color-noel-snow-dot: light-dark(oklch(76% 0.07 232), oklch(90% 0.03 240));
 
   /* ---------- Typographie : polices hébergées en local (fonts.css), CSP font-src 'self' ---------- */
   --font-sans: Barlow, 'Segoe UI Variable Text', system-ui, sans-serif;
@@ -244,6 +257,7 @@
   /* ---------- Empilement ---------- */
   --z-header: 30;
   --z-vignette: 40;
+  --z-snow: 45; /* neige de Noël : devant le contenu et la barre, sous les toasts (50) et la palette (60) */
   --z-toast: 50;
   --z-skip: 100;
 
@@ -262,6 +276,7 @@
   --motion-fresh: 1200ms; /* surlignage « frais » */
   --motion-alarm: 1400ms; /* vignette de panne */
   --motion-fresh-alarm: 2400ms; /* surlignage d'une panne qui arrive */
+  --motion-snow: 4000ms; /* neige de Noël, une chute ; documentaire, aligné sur SNOW_MS (season.ts), rien monté en mouvement réduit */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-pop: cubic-bezier(0.2, 0.9, 0.3, 1.3);
   --ease-bump: cubic-bezier(0.2, 0.9, 0.3, 1.4);

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { LineCounter, isMap, isScalar, isSeq, parseDocument } from 'yaml';
-import type { Pair } from 'yaml';
+import type { Pair, YAMLMap } from 'yaml';
 import { fileSignature } from '../registry/load.ts';
 import type { RegistryStat } from '../registry/load.ts';
 import type { FileSignature } from '../registry/schema.ts';
@@ -23,27 +23,31 @@ export const MIN_BANK_LINES = 5;
 /** Un fichier modifié il y a moins de 2 s est relu à chaque appel (horloge de fichiers grossière, OneDrive). */
 export const FRESH_MTIME_MS = 2_000;
 
-/** Événements connus, leurs variables et la présence d'une banque glados (plan M4, section 1). */
+/**
+ * Événements connus, leurs variables, la présence d'une banque glados (plan M4, section 1) et d'une banque de saison
+ * `noel` (ADR-0035). `noel` n'est permise que sur les cinq événements joyeux : le schéma tient la règle de ton (aucun
+ * ton festif sur panne, échec, à valider, à répondre, lien coupé ou CR oublié).
+ */
 export const PERSONA_EVENTS = {
-  run_lance: { vars: ['action'], glados: false },
-  run_ok: { vars: ['action', 'duree', 'cout'], glados: false },
-  run_partiel: { vars: ['action', 'duree', 'cause'], glados: false },
-  run_panne: { vars: ['action', 'duree', 'cause'], glados: true },
-  run_echec: { vars: ['action', 'statut_libelle'], glados: true },
-  run_a_valider: { vars: ['action', 'n_propositions'], glados: false },
-  run_a_repondre: { vars: ['action'], glados: false },
-  run_inconnu: { vars: ['action'], glados: false },
-  run_arrete: { vars: ['action'], glados: false },
-  lot_termine: { vars: ['n', 'resume'], glados: false },
-  inbox_zero: { vars: [], glados: false },
-  debut_journee: { vars: ['heure', 'n_cr'], glados: false },
-  debut_journee_vide: { vars: ['heure'], glados: false },
-  inactivite: { vars: [], glados: false },
-  cr_oublie: { vars: ['action', 'jours'], glados: true },
-  lien_coupe: { vars: [], glados: true },
-  lien_retabli: { vars: [], glados: false },
-  persona_rechargee: { vars: ['n'], glados: false },
-} as const satisfies Record<string, { vars: readonly string[]; glados: boolean }>;
+  run_lance: { vars: ['action'], glados: false, noel: false },
+  run_ok: { vars: ['action', 'duree', 'cout'], glados: false, noel: true },
+  run_partiel: { vars: ['action', 'duree', 'cause'], glados: false, noel: false },
+  run_panne: { vars: ['action', 'duree', 'cause'], glados: true, noel: false },
+  run_echec: { vars: ['action', 'statut_libelle'], glados: true, noel: false },
+  run_a_valider: { vars: ['action', 'n_propositions'], glados: false, noel: false },
+  run_a_repondre: { vars: ['action'], glados: false, noel: false },
+  run_inconnu: { vars: ['action'], glados: false, noel: false },
+  run_arrete: { vars: ['action'], glados: false, noel: false },
+  lot_termine: { vars: ['n', 'resume'], glados: false, noel: true },
+  inbox_zero: { vars: [], glados: false, noel: true },
+  debut_journee: { vars: ['heure', 'n_cr'], glados: false, noel: true },
+  debut_journee_vide: { vars: ['heure'], glados: false, noel: true },
+  inactivite: { vars: [], glados: false, noel: false },
+  cr_oublie: { vars: ['action', 'jours'], glados: true, noel: false },
+  lien_coupe: { vars: [], glados: true, noel: false },
+  lien_retabli: { vars: [], glados: false, noel: false },
+  persona_rechargee: { vars: ['n'], glados: false, noel: false },
+} as const satisfies Record<string, { vars: readonly string[]; glados: boolean; noel: boolean }>;
 
 export type PersonaEventName = keyof typeof PERSONA_EVENTS;
 export const PERSONA_BANKS = ['jarvis', 'glados'] as const;
@@ -52,21 +56,31 @@ export type PersonaBank = (typeof PERSONA_BANKS)[number];
 export interface PersonaSettings {
   /** Probabilité de tirer dans la banque glados quand l'événement en a une (0 à 1). */
   part_glados: number;
+  /** En saison de Noël, part des tirages pris dans la banque `noel` de l'événement (0 à 1). Le serveur ne connaît pas la saison. */
+  part_noel: number;
   panne_heures: number;
   oubli_jours: number;
   inactivite_minutes: number;
 }
 
-export const DEFAULT_SETTINGS: Readonly<PersonaSettings> = { part_glados: 0.35, panne_heures: 24, oubli_jours: 3, inactivite_minutes: 45 };
+export const DEFAULT_SETTINGS: Readonly<PersonaSettings> = { part_glados: 0.35, part_noel: 0.4, panne_heures: 24, oubli_jours: 3, inactivite_minutes: 45 };
 const SETTING_RANGES: Record<keyof PersonaSettings, readonly [number, number]> = {
-  part_glados: [0, 1], panne_heures: [1, 24 * 30], oubli_jours: [1, 365], inactivite_minutes: [1, 24 * 60],
+  part_glados: [0, 1], part_noel: [0, 1], panne_heures: [1, 24 * 30], oubli_jours: [1, 365], inactivite_minutes: [1, 24 * 60],
 };
+
+/** Banque de saison d'un événement : glados est permise même quand l'événement n'a pas de glados ordinaire. */
+export interface PersonaNoelBanks {
+  jarvis: string[];
+  glados?: string[];
+}
 
 export interface PersonaEventBanks {
   jarvis: string[];
   glados?: string[];
   /** Remplace reglages.part_glados pour cet événement. */
   part_glados?: number;
+  /** Répliques de saison (ADR-0035), seulement sur run_ok, lot_termine, inbox_zero, debut_journee, debut_journee_vide. */
+  noel?: PersonaNoelBanks;
 }
 
 export interface PersonaData {
@@ -99,7 +113,8 @@ export interface ParsedPersona {
 
 const EMPTY_PERSONA: PersonaData = { version: PERSONA_VERSION, nom: 'iZy', reglages: { ...DEFAULT_SETTINGS }, evenements: {} };
 const TOP_KEYS = new Set(['version', 'nom', 'reglages', 'evenements']);
-const EVENT_KEYS = new Set(['jarvis', 'glados', 'part_glados']);
+const EVENT_KEYS = new Set(['jarvis', 'glados', 'part_glados', 'noel']);
+const NOEL_KEYS = new Set(['jarvis', 'glados']);
 /** Contrôles C0 (hors tabulation et sauts de ligne, traités à part), DEL et C1. */
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
 /** Marques et isolats bidirectionnels : invisibles, ils retourneraient l'affichage de la bulle. */
@@ -241,12 +256,13 @@ export function parsePersona(text: string, file: string): ParsedPersona {
       if (!EVENT_KEYS.has(key)) warn(lineOf(entry.key), 'champ inconnu, ignoré', `${field}.${key}`);
     }
 
-    const readBank = (bank: PersonaBank): string[] | null => {
-      const node = eventNode.get(bank, true);
-      const bankField = `${field}.${bank}`;
+    /** Lit la banque `bank` d'un objet (l'événement, ou son bloc `noel`) ; mêmes règles pour les deux, mêmes variables. */
+    const readBank = (parent: YAMLMap, bank: PersonaBank, parentField: string, parentLine: number): string[] | null => {
+      const node = parent.get(bank, true);
+      const bankField = `${parentField}.${bank}`;
       if (node === undefined) return null;
       if (!isSeq(node)) {
-        error(lineOf(node, keyLine), 'doit être une liste de répliques', bankField);
+        error(lineOf(node, parentLine), 'doit être une liste de répliques', bankField);
         return null;
       }
       const lines: string[] = [];
@@ -281,10 +297,10 @@ export function parsePersona(text: string, file: string): ParsedPersona {
       return lines;
     };
 
-    const jarvis = readBank('jarvis');
+    const jarvis = readBank(eventNode, 'jarvis', field, keyLine);
     let glados: string[] | null = null;
     if (spec.glados) {
-      glados = readBank('glados');
+      glados = readBank(eventNode, 'glados', field, keyLine);
     } else if (eventNode.has('glados')) {
       error(lineOf(eventNode.get('glados', true), keyLine), 'pas de banque glados pour cet événement, ignorée', `${field}.glados`);
     }
@@ -302,6 +318,30 @@ export function parsePersona(text: string, file: string): ParsedPersona {
       else if (typeof value === 'number' && value >= 0 && value <= 1) banks.part_glados = value;
       else error(lineOf(shareNode), 'nombre de 0 à 1 attendu, ignoré', `${field}.part_glados`);
     }
+
+    if (eventNode.has('noel')) {
+      const noelNode: unknown = eventNode.get('noel', true);
+      const noelField = `${field}.noel`;
+      const noelLine = lineOf(noelNode, keyLine);
+      if (!spec.noel) {
+        error(noelLine, 'pas de banque noel pour cet événement, ignorée', noelField);
+      } else if (!isMap(noelNode)) {
+        error(noelLine, 'doit être un objet avec une banque jarvis', noelField);
+      } else {
+        for (const entry of noelNode.items) {
+          const key = keyOf(entry);
+          if (!NOEL_KEYS.has(key)) warn(lineOf(entry.key), 'champ inconnu, ignoré', `${noelField}.${key}`);
+        }
+        const noelJarvis = readBank(noelNode, 'jarvis', noelField, noelLine);
+        const noelGlados = readBank(noelNode, 'glados', noelField, noelLine);
+        if (!noelJarvis || noelJarvis.length === 0) {
+          error(noelLine, 'aucune réplique jarvis valide : banque noel ignorée', `${noelField}.jarvis`);
+        } else {
+          banks.noel = { jarvis: noelJarvis };
+          if (noelGlados && noelGlados.length > 0) banks.noel.glados = noelGlados;
+        }
+      }
+    }
     data.evenements[name] = banks;
   }
   return { data, issues };
@@ -310,7 +350,9 @@ export function parsePersona(text: string, file: string): ParsedPersona {
 /** Nombre de répliques chargées, toutes banques confondues (variable {n} de persona_rechargee). */
 export function countLines(data: PersonaData): number {
   let total = 0;
-  for (const banks of Object.values(data.evenements)) if (banks) total += banks.jarvis.length + (banks.glados?.length ?? 0);
+  for (const banks of Object.values(data.evenements)) {
+    if (banks) total += banks.jarvis.length + (banks.glados?.length ?? 0) + (banks.noel?.jarvis.length ?? 0) + (banks.noel?.glados?.length ?? 0);
+  }
   return total;
 }
 

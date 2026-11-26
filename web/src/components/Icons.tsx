@@ -16,6 +16,17 @@ export function SearchIcon({ className = 'icon' }: IconProps) {
   );
 }
 
+/** Bonnet de Noël : commande « Tenue de Noël » de la palette (#82). */
+export function HatIcon({ className = 'icon' }: IconProps) {
+  return (
+    <svg className={className} {...base}>
+      <path d="M4 14c0-5 3-9 7-9 2 0 4 1 5 3" />
+      <rect x="2.5" y="13" width="15" height="4" rx="2" />
+      <circle cx="16.5" cy="7.5" r="1.8" />
+    </svg>
+  );
+}
+
 /** Triangle de lecture : « lancer ». */
 export function PlayIcon({ className = 'icon icon--solid' }: IconProps) {
   return (

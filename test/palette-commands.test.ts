@@ -1,0 +1,92 @@
+/// <reference lib="dom" />
+// Ces tests importent du code de web/src, écrit pour le navigateur : la directive donne au `tsc` racine (sans lib DOM) les types qu’il attend.
+// Commandes de préférences de la palette (#82, ADR-0035) : « Tenue de Noël » n’existe qu’en saison, son libellé suit la préférence.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { buildCommands, matchCommands } from '../web/src/palette.ts';
+import type { PaletteCommand, ThemeState } from '../web/src/palette.ts';
+import { DEFAULT_PREFS } from '../web/src/prefs.ts';
+import type { BubbleLevel, Prefs } from '../web/src/prefs.ts';
+
+function recorder() {
+  const calls: Array<['sound', boolean] | ['bubbles', BubbleLevel] | ['season', boolean]> = [];
+  return {
+    calls,
+    actions: {
+      setSound: (actif: boolean) => calls.push(['sound', actif]),
+      setBubbles: (level: BubbleLevel) => calls.push(['bubbles', level]),
+      setSeason: (saison: boolean) => calls.push(['season', saison]),
+    },
+  };
+}
+
+const prefs = (saison: boolean): Prefs => ({ ...DEFAULT_PREFS, saison });
+const theme: ThemeState = { choice: 'dark', scheme: 'dark', setTheme: () => undefined };
+const find = (list: PaletteCommand[]): PaletteCommand | undefined => list.find((command) => command.id === 'cmd:saison');
+
+describe('cmd:saison (#82)', () => {
+  it('hors saison : aucune commande, que `inSeason` soit absent ou faux, quelle que soit la préférence', () => {
+    const { actions } = recorder();
+    for (const saison of [true, false]) {
+      assert.equal(find(buildCommands(prefs(saison), actions)), undefined);
+      assert.equal(find(buildCommands(prefs(saison), actions, theme)), undefined);
+      assert.equal(find(buildCommands(prefs(saison), actions, theme, false)), undefined);
+    }
+  });
+
+  it('en saison, tenue active : « Ranger la tenue de Noël », méta, mots-clés, pas « actuel »', () => {
+    const { actions } = recorder();
+    const command = find(buildCommands(prefs(true), actions, undefined, true));
+    assert.ok(command);
+    assert.equal(command.label, 'Ranger la tenue de Noël');
+    assert.equal(command.meta, 'iZy porte sa tenue de Noël · jusqu’au 31 décembre');
+    assert.equal(command.keywords, 'noel bonnet neige saison tenue fetes');
+    assert.equal(command.current, false);
+  });
+
+  it('en saison, tenue rangée : « Mettre la tenue de Noël » et sa méta', () => {
+    const { actions } = recorder();
+    const command = find(buildCommands(prefs(false), actions, undefined, true));
+    assert.ok(command);
+    assert.equal(command.label, 'Mettre la tenue de Noël');
+    assert.equal(command.meta, 'La tenue de Noël est rangée');
+    assert.equal(command.current, false);
+  });
+
+  it('`run` appelle setSeason avec l’inverse de la préférence, et rien d’autre', () => {
+    const active = recorder();
+    find(buildCommands(prefs(true), active.actions, undefined, true))?.run();
+    assert.deepEqual(active.calls, [['season', false]]);
+    const rangee = recorder();
+    find(buildCommands(prefs(false), rangee.actions, undefined, true))?.run();
+    assert.deepEqual(rangee.calls, [['season', true]]);
+  });
+
+  it('se place après cmd:son, avant les bulles ; les commandes existantes gardent leur ordre', () => {
+    const { actions } = recorder();
+    const sans = buildCommands(prefs(true), actions, theme).map((command) => command.id);
+    const avec = buildCommands(prefs(true), actions, theme, true).map((command) => command.id);
+    assert.equal(avec[0], 'cmd:son');
+    assert.equal(avec[1], 'cmd:saison');
+    assert.deepEqual(avec.filter((id) => id !== 'cmd:saison'), sans);
+  });
+
+  it('la recherche la retrouve par « noel », « bonnet », « neige », « fêtes » et « saison »', () => {
+    const { actions } = recorder();
+    const list = buildCommands(prefs(true), actions, theme, true);
+    for (const query of ['noel', 'Noël', 'bonnet', 'neige', 'fêtes', 'saison', 'tenue noel']) {
+      assert.ok(
+        matchCommands(list, query).some((command) => command.id === 'cmd:saison'),
+        `« ${query} » devrait retrouver cmd:saison`,
+      );
+    }
+    assert.deepEqual(matchCommands(list, 'noel').map((command) => command.id), ['cmd:saison']);
+  });
+
+  it('la recherche ne la retrouve pas hors saison', () => {
+    const { actions } = recorder();
+    const list = buildCommands(prefs(true), actions, theme, false);
+    assert.deepEqual(matchCommands(list, 'noel'), []);
+  });
+});

@@ -15,6 +15,8 @@ import type { InboxItem, RunFilters } from '../api.ts';
 import { useActions, useRuns } from '../hooks.ts';
 import { DAY_MS, arrival, isFailing, localDayKey, passages, startOf, useNow, usePersona } from '../homeData.ts';
 import { useInbox } from '../inbox.tsx';
+import { Snowfall } from '../izy/Snowfall.tsx';
+import { snowKeyAfter } from '../izy/snowModel.ts';
 import { getInboxVisit, touchInboxVisit } from '../prefs.ts';
 import { screenTitleRef } from '../routes.ts';
 import { useScreenError } from '../healthState.ts';
@@ -149,6 +151,18 @@ export function InboxView() {
     }
   }, [data, error]);
 
+  // Neige (#82) : retombe chaque fois que la boîte passe à l'affichage de l'inbox zero (page montée avec une boîte lue
+  // et vide, ou passage de non vide à vide), pas à chaque relecture tant qu'elle reste vide.
+  const [snowKey, setSnowKey] = useState(0);
+  const previousEmpty = useRef<boolean | null>(null);
+  const emptyNow = !data || error ? null : data.total === 0;
+  useEffect(() => {
+    if (emptyNow === null) return;
+    const before = previousEmpty.current;
+    previousEmpty.current = emptyNow;
+    setSnowKey((key) => snowKeyAfter(before, emptyNow, key));
+  }, [emptyNow]);
+
   return (
     <main className="page page--home">
       <h1 className="visually-hidden" ref={screenTitleRef} tabIndex={-1}>
@@ -188,6 +202,7 @@ export function InboxView() {
           <TriggerCards />
         </div>
       </div>
+      <Snowfall playKey={snowKey} />
     </main>
   );
 }

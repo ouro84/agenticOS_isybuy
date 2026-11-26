@@ -21,12 +21,17 @@
 // ou les confettis (« party », inbox zero), relancés à chaque nouvelle valeur de `effectKey`. Avec `blink`, le dessin
 // suit l'horloge de clignement commune (`blink.ts`) : yeux à 10 % de hauteur pendant 140 ms, au repos (calme et au
 // travail seulement) et en double au début d'une réplique (sauf hors ligne).
+//
+// Bonnet de Noël (#82, ADR-0035) : en décembre, quand la préférence est active, `IzyHat` coiffe le dessin (dernier enfant
+// de `iz-body`) et l'antenne disparaît (`data-hat`). La prop `hat` force l'un ou l'autre ; absente, `useSeason().active`.
 import { useEffect, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import type { RunStatus } from '../api.ts';
 import { GlyphShape } from '../components/StatusGlyph.tsx';
 import { useBlink } from './blink.ts';
+import { HAT_ANCHORS, IzyHat } from './IzyHat.tsx';
 import type { IzyExpression } from './state.ts';
+import { useSeason } from './useSeason.ts';
 import './figure.css';
 
 export type IzyState = 'calme' | 'travail' | 'a_valider' | 'inquiet' | 'content' | 'hors_ligne';
@@ -81,6 +86,8 @@ export interface IzyFigureProps {
   className?: string;
   /** Suit l'horloge de clignement commune (`blink.ts`) ; coupé par défaut (toasts, fin de run). */
   blink?: boolean;
+  /** Bonnet de Noël (#82). Absente : `useSeason().active` (décembre et préférence active). `true` ou `false` : forcé. */
+  hat?: boolean;
 }
 
 /** Confettis : douze losanges, direction (en px pour un iZy de 200 px de large) et couleur fixes, aucun hasard. */
@@ -111,11 +118,13 @@ function replay(element: HTMLElement | null, className: string): void {
 }
 
 export function IzyFigure({
-  state, size = 'var(--izy-size)', tool, mark, effect = null, effectKey, label, className, blink = false,
+  state, size = 'var(--izy-size)', tool, mark, effect = null, effectKey, label, className, blink = false, hat,
 }: IzyFigureProps) {
   const root = useRef<HTMLSpanElement>(null);
   const previous = useRef(state);
   const closed = useBlink(blink);
+  const season = useSeason();
+  const hatOn = hat ?? season.active;
   const blinking = closed === 'double' ? state !== 'hors_ligne' : closed === 'idle' && IDLE_BLINK.has(state);
 
   // Sursaut à chaque changement d'état (pas au premier rendu).
@@ -139,6 +148,7 @@ export function IzyFigure({
       className={classes}
       style={style}
       data-izy={state}
+      data-hat={hatOn ? '' : undefined}
       data-blink={blinking ? '' : undefined}
       role={label ? 'img' : undefined}
       aria-label={label}
@@ -223,6 +233,8 @@ export function IzyFigure({
               {tool ?? ''}
             </text>
           </g>
+          {/* Bonnet de Noël : dernier enfant du corps, il suit sa pose et passe sous les pastilles dessinées après. */}
+          {hatOn ? <IzyHat anchor={HAT_ANCHORS[state]} /> : null}
         </g>
         <g className="iz-sweat">
           <path d="M168 58q9 13 0 19q-9-6 0-19z" />

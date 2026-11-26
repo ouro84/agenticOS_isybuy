@@ -51,6 +51,7 @@ Arnaud seul, sur son PC Windows 11, en local. Profil TDAH : un outil qui ne donn
 - **État d'une étape** : `a-faire`, `en-cours`, `fait`, `a-reprendre` ou `sans-objet`. Calculé par le serveur depuis le run qui fait foi pour l'étape (ou le dernier envoi, pour une révision) et sa marque (ADR-0032).
 - **Marque d'étape** : « fait » ou « sans objet » posée à la main sur une étape, datée, écrite dans `sujets/<id>/etapes.json` par `agenticos sujet marquer` seul. Entre une marque et un run de l'étape, le plus récent l'emporte.
 - **iZy** : le compagnon visuel de l'OS.
+- **Tenue de saison** : le décor de décembre d'iZy (bonnet, guirlande sous la barre haute, neige à l'inbox zero, répliques de saison). Active du 1er au 31 décembre, coupée par une préférence du navigateur ; hors décembre, rien ne s'affiche (R81).
 
 ## 6. Exigences
 
@@ -182,6 +183,7 @@ L'interface est un produit en soi : un outil terne est un outil abandonné. La d
   - Répliques scriptées par événement dans `persona.yaml`, avec variables (action, durée, nombre d'éléments) et tirage aléatoire (ADR-0008).
   - Ton Jarvis par défaut (majordome compétent, flegme, légère ironie) ; une veine GLaDOS perce sur les pannes et sur les CR non lus depuis longtemps.
   - Pas de voix.
+- R81. **Tenue de saison.** En décembre (du 1er au 31, heure locale du navigateur), iZy porte un bonnet à la place de son antenne, une guirlande sous la barre haute, une neige brève à l'inbox zero et des répliques de saison (banque `noel` de `persona.yaml`, cinq événements). Une seule préférence du navigateur, « Tenue de Noël », active par défaut, la coupe ; elle est réglable dans le menu d'iZy et dans la palette, visibles en décembre seulement. Jamais de réplique de fête sur une panne, quand iZy est hors ligne ou quand un statut autre que OK est en jeu. La neige ne tombe pas en mouvement réduit.
 - R31. Recherche plein texte et filtres (action, statut, période) sur l'historique.
 
 ### 6.9 Sujets

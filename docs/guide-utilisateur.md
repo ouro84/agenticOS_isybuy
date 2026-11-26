@@ -287,6 +287,15 @@ Quand un run finit :
 
 Si le détail du run est déjà ouvert, pas de toast : le tampon du statut se pose sur le bandeau de fin. Si l'onglet était caché, un seul toast de synthèse attend au retour. Le son ne joue qu'après un premier clic dans la page (règle des navigateurs), et le menu d'iZy le dit.
 
+**En décembre, iZy porte sa tenue de Noël.** Du 1er au 31 décembre, à l'heure du navigateur, la tenue est active par défaut. Hors décembre, rien de ce qui suit n'apparaît, et la case du menu d'iZy n'existe pas. Elle tient en quatre gestes :
+
+- **Le bonnet.** Un bonnet rouge à pompon crème remplace l'antenne d'iZy, dans ses six états. Il suit sa pose et ne bouge pas tout seul. Hors ligne, le rouge s'éteint ; l'état se lit toujours à la forme, pas à la couleur.
+- **La guirlande.** Une guirlande d'ampoules pend sous la barre haute, sur tous les écrans : cinq festons, des ampoules aux couleurs des statuts (sans rouge). Elle est statique, sans clic, et ne s'affiche qu'en décembre.
+- **La neige à l'inbox zero.** Quand la boîte des CR s'affiche vide (ouverture de l'accueil, ou passage de non vide à vide), une chute de flocons tombe une fois, pendant 4 secondes au plus : 30 flocons, ou 20 sur une fenêtre de 600 px de large ou moins. Elle ne revient pas tant que la boîte reste vide au fil des relectures, ne capte aucun clic, et passe sous les toasts et la palette. Rien ne tombe quand le système demande de réduire les animations.
+- **Les répliques de saison.** Cinq événements (un run OK, un lot terminé, l'inbox zero, le début de journée avec ou sans CR) mêlent des répliques de fête à leurs répliques habituelles : environ quatre tirages sur dix (0,4 par défaut, réglable dans `persona.yaml`). Jamais sur une panne, jamais quand iZy est hors ligne, et pas non plus quand un lot mêle un statut autre que OK. Elles se réécrivent dans `persona.yaml` comme les autres, rechargées à chaud.
+
+Pour tout couper, une seule préférence, « Tenue de Noël ». Dans le menu d'iZy (un clic sur iZy), elle se règle par « Activée » ou « Coupée » ; la même commande est dans la palette (`Ctrl+K`, « Mettre la tenue de Noël » ou « Ranger la tenue de Noël », à chercher par « noel », « bonnet » ou « neige »). « Coupée » retire le bonnet, la guirlande, la neige et les répliques de saison, et rien d'autre ne change. Le réglage reste dans le navigateur : il revient tel quel l'année suivante.
+
 ## Décider : les propositions d'un agent
 
 Un agent qui veut faire une écriture qu'il n'a pas le droit de faire seul (un commentaire Jira par exemple) ne la tente pas. Il la décrit à la fin de son CR et finit en `A_VALIDER`. Le détail du run affiche alors une carte par proposition : la cible, le nom exact de l'outil, un aperçu du contenu.

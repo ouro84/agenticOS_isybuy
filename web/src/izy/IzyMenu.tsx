@@ -1,6 +1,7 @@
 // Menu d'iZy (M4, lot G ; plan M4, section 1, « La faire taire » et section 2, « Le son ») : panneau non modal
-// ouvert au clic sur iZy, sous lui. Réglage des bulles, son (activé / coupé, volume, test), et « Ce que j'ai dit »
-// (les 10 dernières répliques, effacées au rechargement).
+// ouvert au clic sur iZy, sous lui. Réglage des bulles, son (activé / coupé, volume, test), « Tenue de Noël »
+// (activée / coupée, seulement en décembre : #82, ADR-0035), et « Ce que j'ai dit » (les 10 dernières répliques,
+// effacées au rechargement).
 //
 // Clavier : à l'ouverture, le focus va sur le réglage des bulles (geste d'Arnaud, pas un vol) ; Échap ferme et rend
 // le focus à iZy ; sortir du panneau au Tab ou cliquer ailleurs le ferme. Les réglages sont des groupes de boutons
@@ -8,9 +9,10 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, RefObject } from 'react';
 import { isSoundUnlocked, subscribeSoundUnlocked, testSound } from '../finish/sound.ts';
-import { BUBBLE_LEVELS, getPrefs, setBubbles, setSound, setVolume, subscribePrefs, VOLUME_STEP } from '../prefs.ts';
+import { BUBBLE_LEVELS, getPrefs, setBubbles, setSeason, setSound, setVolume, subscribePrefs, VOLUME_STEP } from '../prefs.ts';
 import type { BubbleLevel } from '../prefs.ts';
 import { clockLabel } from '../signals.ts';
+import { useSeason } from './useSeason.ts';
 
 export interface SaidLine {
   id: number;
@@ -36,6 +38,7 @@ const BUBBLE_TEXT: Record<BubbleLevel, string> = { toutes: 'Toutes', importantes
 
 export function IzyMenu({ id, mood, said, personaErrors, silent, anchor, onClose }: IzyMenuProps) {
   const prefs = useSyncExternalStore(subscribePrefs, getPrefs);
+  const { inSeason } = useSeason();
   const unlocked = useSyncExternalStore(subscribeSoundUnlocked, isSoundUnlocked, () => false);
   const panel = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLInputElement>(null);
@@ -158,6 +161,25 @@ export function IzyMenu({ id, mood, said, personaErrors, silent, anchor, onClose
           {testFailed ? <span className="izy-menu__hint">Son indisponible dans ce navigateur.</span> : null}
         </div>
       </fieldset>
+
+      {inSeason ? (
+        <fieldset className="izy-menu__group">
+          <legend className="izy-menu__label">Tenue de Noël</legend>
+          <div className="izy-seg">
+            {[true, false].map((on) => (
+              <label key={String(on)} className="izy-seg__item">
+                <input type="radio" name={`${name}-saison`} checked={prefs.saison === on} onChange={() => setSeason(on)} />
+                <span>{on ? 'Activée' : 'Coupée'}</span>
+              </label>
+            ))}
+          </div>
+          <p className="izy-menu__hint">
+            {prefs.saison
+              ? 'Bonnet, guirlande, neige à l’inbox zero et répliques de saison, jusqu’au 31 décembre.'
+              : 'iZy reprend sa tenue habituelle. Rien d’autre ne change.'}
+          </p>
+        </fieldset>
+      ) : null}
 
       <section className="izy-menu__group" aria-labelledby={`${name}-said`}>
         <h3 className="izy-menu__label" id={`${name}-said`}>

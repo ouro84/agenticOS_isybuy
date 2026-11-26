@@ -8,11 +8,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { InboxItem, RunSummary } from '../api.ts';
 import { plural } from '../format.ts';
-import { createPersonaPicker } from '../izy/persona.ts';
+import { createPersonaPicker, festiveAllowed } from '../izy/persona.ts';
 import type { PersonaPayload } from '../izy/persona.ts';
 import { finishEvent } from '../izy/state.ts';
 import type { PersonaEvent } from '../izy/state.ts';
-import { useIzyView } from '../izy/store.ts';
+import { getIzy, useIzyView } from '../izy/store.ts';
+import { seasonFestive } from '../izy/useSeason.ts';
 import { formatVars, subscribeSignals } from '../signals.ts';
 
 /** Durée d'une réplique imposée par un événement (DESIGN.md, « Bulle d'iZy »). */
@@ -31,8 +32,11 @@ type Candidate = { event: PersonaEvent; vars: Record<string, string | null>; jou
 
 export function HomeBubble({ persona, live, inbox, overdue }: HomeBubbleProps) {
   const izy = useIzyView();
-  const picker = useMemo(() => createPersonaPicker(Math.random), []);
+  const picker = useMemo(() => createPersonaPicker(Math.random, undefined, { festive: seasonFestive }), []);
   picker.setPersona(persona);
+  // La mine d'iZy se lit au rendu : à l'ouverture de l'accueil le magasin dit d'abord « neutre » puis « panne » ; la
+  // réplique d'ambiance est retirée quand l'autorisation de fête bascule (jamais de fête pendant une panne).
+  const festiveOk = festiveAllowed(izy.expression);
 
   // Répliques d'ambiance qui collent à la situation, dans l'ordre où le clic les fait défiler.
   const candidates = useMemo<Candidate[]>(() => {
@@ -60,12 +64,13 @@ export function HomeBubble({ persona, live, inbox, overdue }: HomeBubbleProps) {
     if (candidates.length === 0) return null;
     for (let i = 0; i < candidates.length; i++) {
       const c = candidates[(turn + i) % candidates.length];
-      const line = picker.pick(c.event, c.vars, c.jours !== undefined ? { jours: c.jours } : {});
+      const festive = festiveOk;
+      const line = picker.pick(c.event, c.vars, c.jours !== undefined ? { jours: c.jours, festive } : { festive });
       if (line) return line;
     }
     return null;
     // `persona.empreinte` : une persona relue retire de nouvelles répliques.
-  }, [key, turn, persona.empreinte, picker]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, turn, persona.empreinte, picker, festiveOk]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Un événement impose sa réplique 9 s.
   useEffect(() => {
@@ -74,7 +79,7 @@ export function HomeBubble({ persona, live, inbox, overdue }: HomeBubbleProps) {
       if (signal.name === 'run_lance') event = 'run_lance';
       else if (signal.name === 'run_fini' && signal.vars.statut) event = finishEvent(signal.vars.statut);
       if (!event) return;
-      const line = picker.pick(event, formatVars(signal));
+      const line = picker.pick(event, formatVars(signal), { festive: festiveAllowed(getIzy().expression) });
       if (!line) return;
       clearTimeout(timer.current);
       setImposed(line);
