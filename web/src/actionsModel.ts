@@ -49,6 +49,13 @@ export function activityByAction(runs: readonly RunSummary[]): Map<string, Actio
 
 export const activityOf = (map: Map<string, ActionActivity>, id: string): ActionActivity => map.get(id) ?? EMPTY;
 
+/**
+ * Action qu'on lance d'un formulaire ou de la palette : ni déclencheur cloud (il se lit, il ne se lance pas), ni action qui
+ * reçoit des questions (#30, `questionsOnly` : elle ne part que par « Envoyer à… » depuis le CR d'un autre run).
+ */
+export const isLaunchable = (action: Pick<ActionSummary, 'runner' | 'questionsOnly'>): boolean =>
+  action.runner !== 'cloud-trigger' && action.questionsOnly !== true;
+
 /** Dernier résultat connu : le plus récent du Planificateur (journal hérité compris) et de la liste des runs. */
 export function lastResultOf(action: ActionSummary, activity: ActionActivity): LastResult | null {
   const planned = action.planned?.lastRun ?? null;

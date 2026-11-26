@@ -4,19 +4,22 @@
 // options, raison, chemin) est une donnée non fiable : texte brut, jamais interprété.
 
 import { motion } from 'motion/react';
-import { useEffect, useId, useReducer, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode, RefObject } from 'react';
 import { ApiError, cancelRefusal, openQuestionSource, refuseRun, saveAnswersDraft, sendAnswers } from '../api.ts';
 import type { Answer, PreviousSend, Question, QuestionsView, RunDetail } from '../api.ts';
 import { formatClock, formatDate, statusLabel } from '../format.ts';
 import {
-  adoptPanel, EMPTY_PANEL, earlierSends, initialState, keyAction, openCount, reduce, syncPanel, toDraftPayload, toPayload,
+  adoptPanel, EMPTY_PANEL, earlierSends, initialState, keyAction, openCount, ranksOf, reduce, syncPanel, toDraftPayload, toPayload,
+  untreatedTarget, withoutTreated,
 } from '../questions.ts';
 import type { Entry, PanelSync, QuestionsAction, QuestionsState } from '../questions.ts';
 import { navigate, requestTitleFocus, runPath } from '../routes.ts';
 import { plural } from '../text.ts';
 import { Spinner } from './Icons.tsx';
 import { Link } from './Link.tsx';
+import { RunLockIcon } from './RunIcons.tsx';
+import { ClosedQuestions, DraftRecap, LockBand, SendHistory, SendWarnings, SentMarker } from './SendQuestions.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import '../questions.css';
 
@@ -175,12 +178,14 @@ const PIP_WORDS: Record<PipState, string> = { answered: 'répondue', later: 'rem
 interface TrackProps {
   questions: Question[];
   state: QuestionsState;
+  /** Rang d'affichage par id dans la liste complète (#30) : « Q4 » reste « Q4 » quand une révision a fermé les trois premières. */
+  ranks: Record<string, number>;
   onGo: (index: number) => void;
   onRecap: () => void;
 }
 
 /** Une case par question (répondue, plus tard, ouverte ; en cours cerclée), regroupées par thème s'il y en a ; puis le récap. */
-function Track({ questions, state, onGo, onRecap }: TrackProps) {
+function Track({ questions, state, ranks, onGo, onRecap }: TrackProps) {
   const themed = questions.some((question) => question.theme !== null);
   const groups: { theme: string | null; items: { question: Question; index: number }[] }[] = [];
   questions.forEach((question, index) => {
@@ -206,10 +211,10 @@ function Track({ questions, state, onGo, onRecap }: TrackProps) {
                     className="qpip num"
                     data-state={kind}
                     aria-current={current ? 'step' : undefined}
-                    aria-label={`Question ${index + 1} : ${PIP_WORDS[kind]}${current ? ', affichée' : ''}`}
+                    aria-label={`Question ${ranks[question.id] ?? index + 1} : ${PIP_WORDS[kind]}${current ? ', affichée' : ''}`}
                     onClick={() => onGo(index)}
                   >
-                    {index + 1}
+                    {ranks[question.id] ?? index + 1}
                   </button>
                 </li>
               );
@@ -230,6 +235,8 @@ interface CardProps {
   position: number;
   total: number;
   entry: Entry;
+  /** Cible qui n'a pas traité cette question (#30) ; null sinon. */
+  untreatedBy: string | null;
   dispatch: (action: QuestionsAction) => void;
   headingRef: RefObject<HTMLHeadingElement | null>;
 }
@@ -257,7 +264,7 @@ function stateLine(question: Question, entry: Entry): ReactNode {
   return null;
 }
 
-function QuestionCard({ runId, question, position, total, entry, dispatch, headingRef }: CardProps) {
+function QuestionCard({ runId, question, position, total, entry, untreatedBy, dispatch, headingRef }: CardProps) {
   const uid = useId();
   const headingId = `${uid}-q`;
   const textId = `${uid}-text`;
@@ -283,6 +290,7 @@ function QuestionCard({ runId, question, position, total, entry, dispatch, headi
         {question.theme ? <span className="qcard__tag">{question.theme}</span> : null}
         {question.blocking ? null : <span className="qcard__tag">non bloquante</span>}
         {multiple ? <span className="qcard__hint">plusieurs choix possibles</span> : null}
+        {untreatedBy !== null ? <SentMarker targetId={untreatedBy} /> : null}
       </div>
       <h4 className="qcard__text" id={headingId} ref={headingRef} tabIndex={-1}>
         {question.text}
@@ -422,10 +430,12 @@ interface RecapListProps {
   state: QuestionsState;
   /** null : lecture seule, lignes non cliquables. */
   onGo: ((index: number) => void) | null;
+  /** Rang d'affichage par id dans la liste complète (#30) ; la position sinon. */
+  ranks?: Record<string, number>;
 }
 
 /** Une ligne par question : son rang, son texte, ce qui part. */
-function RecapList({ questions, state, onGo }: RecapListProps) {
+function RecapList({ questions, state, onGo, ranks }: RecapListProps) {
   const sent = toPayload(state).answers;
   return (
     <ol className="qrecap">
@@ -435,7 +445,7 @@ function RecapList({ questions, state, onGo }: RecapListProps) {
         const comment = sent[question.id].comment;
         const body = (
           <>
-            <span className="qrecap__num num">Q{index + 1}</span>
+            <span className="qrecap__num num">Q{ranks?.[question.id] ?? index + 1}</span>
             <span className="qrecap__main">
               <span className="qrecap__question">{question.text}</span>
               <span className="qrecap__answer" data-kind={summary.kind}>
@@ -448,7 +458,7 @@ function RecapList({ questions, state, onGo }: RecapListProps) {
         return (
           <li key={question.id} data-kind={summary.kind}>
             {onGo ? (
-              <button type="button" className="qrecap__line" onClick={() => onGo(index)} aria-label={`Modifier la question ${index + 1}`}>
+              <button type="button" className="qrecap__line" onClick={() => onGo(index)} aria-label={`Modifier la question ${ranks?.[question.id] ?? index + 1}`}>
                 {body}
                 <span className="qrecap__edit" aria-hidden="true">
                   Modifier
@@ -551,10 +561,13 @@ interface FormProps {
   reload: () => void;
   /** Envois antérieurs, lus dans la vue fraîche (pas la vue figée) : le plus récent d'abord. */
   sends: PreviousSend[];
+  /** Rang d'affichage de chaque question dans la liste complète, et son effectif (#30) : les questions fermées gardent leur rang. */
+  ranks: Record<string, number>;
+  totalQuestions: number;
 }
 
 /** Saisie : une question à la fois, récap, brouillon enregistré, envoi. */
-function AnswerForm({ run, view, stale, onStale, onReload, reload, sends }: FormProps) {
+function AnswerForm({ run, view, stale, onStale, onReload, reload, sends, ranks, totalQuestions }: FormProps) {
   const uid = useId();
   const [state, dispatch] = useReducer(reduce, view, (shown) => initialState(shown, shown.draft, shown.inherited));
   const [save, setSave] = useState<SaveState>(() => (view.draft ? { phase: 'saved', at: view.draft.updatedAt } : { phase: 'idle' }));
@@ -728,6 +741,11 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload, sends }: Form
                 {open > 1 ? 'ouvertes' : 'ouverte'} sur {questions.length}
               </span>
             </>
+          ) : totalQuestions > questions.length ? (
+            <>
+              <b className="num">{questions.length}</b>
+              <span className="zone-head__unit">à répondre sur {totalQuestions}</span>
+            </>
           ) : (
             <>
               <b className="num">Q{index + 1}</b>
@@ -747,13 +765,15 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload, sends }: Form
         </div>
       ) : null}
 
+      <SendWarnings warnings={run.send?.warnings ?? []} />
       <PreviousSends run={run} sends={sends} />
+      <SendHistory run={run} />
 
-      <Track questions={questions} state={state} onGo={(at) => dispatch({ type: 'go', index: at })} onRecap={openRecap} />
+      <Track questions={questions} state={state} ranks={ranks} onGo={(at) => dispatch({ type: 'go', index: at })} onRecap={openRecap} />
 
       {state.recap ? (
         <div className="qpanel__recap">
-          <RecapList questions={questions} state={state} onGo={(at) => dispatch({ type: 'go', index: at })} />
+          <RecapList questions={questions} state={state} ranks={ranks} onGo={(at) => dispatch({ type: 'go', index: at })} />
           <div className="field qpanel__note">
             <label className="field__label" htmlFor={noteId}>
               Note pour l’agent (facultative)
@@ -796,9 +816,10 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload, sends }: Form
           <QuestionCard
             runId={run.id}
             question={question}
-            position={index + 1}
-            total={questions.length}
+            position={ranks[question.id] ?? index + 1}
+            total={totalQuestions}
             entry={state.entries[question.id]}
+            untreatedBy={untreatedTarget(run, question.id)}
             dispatch={dispatch}
             headingRef={headingRef}
           />
@@ -809,6 +830,8 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload, sends }: Form
           </p>
         </motion.div>
       ) : null}
+
+      <ClosedQuestions run={run} />
 
       <Ignored items={view.items.filter((item) => item.issue !== null)} />
 
@@ -937,18 +960,20 @@ function Ignored({ items }: { items: Question[] }) {
 /**
  * Lecture seule : réponses déjà envoyées, classées sans réponse, ou envoi impossible (raison écrite). Hors réponses
  * envoyées, un A_REPONDRE avec questions exploitables garde « Classer sans répondre » (session expirée, autre poste…).
+ * Origine verrouillée par un envoi à une autre action (#30) : le récapitulatif des brouillons, grisé, sans rien de cliquable.
  */
-function ReadOnly({ run, view, reload }: { run: RunDetail; view: QuestionsView; reload: () => void }) {
+function ReadOnly({ run, view, reload, ranks }: { run: RunDetail; view: QuestionsView; reload: () => void; ranks: Record<string, number> }) {
   const state = initialState(view, view.draft, view.inherited);
   const questions = state.order.map((id) => view.items.find((item) => item.id === id) as Question);
   const sent = view.draft?.sentAt ? view.draft : null;
   const answerable = view.answerable;
   // Sur un A_VALIDER, la marque `refused` est le refus des propositions, pas un classement des questions.
   const classed = run.status === 'A_REPONDRE' && run.decision?.outcome === 'refused';
-  const reason = classed ? null : answerable === null ? 'ce run n’a pas de session à reprendre' : answerable.ok ? null : answerable.reason;
-  const classifiable = !sent && run.status === 'A_REPONDRE' && questions.length > 0 && !(run.childrenCount ?? 0);
+  const locked = run.send?.lock.locked === true;
+  const reason = classed || locked ? null : answerable === null ? 'ce run n’a pas de session à reprendre' : answerable.ok ? null : answerable.reason;
+  const classifiable = !sent && !locked && run.status === 'A_REPONDRE' && questions.length > 0 && !(run.childrenCount ?? 0);
   return (
-    <section className="qpanel" data-tick="A_REPONDRE" aria-labelledby="questions-title">
+    <section className="qpanel" data-tick="A_REPONDRE" data-locked={locked ? 'true' : undefined} aria-labelledby="questions-title">
       <header className="zone-head qpanel__head">
         <h3 className="zone-head__title" id="questions-title">
           Questions de l’agent
@@ -958,7 +983,15 @@ function ReadOnly({ run, view, reload }: { run: RunDetail; view: QuestionsView; 
           <span className="zone-head__unit">{questions.length > 1 ? 'questions' : 'question'}</span>
         </span>
       </header>
-      {sent ? (
+      {locked ? (
+        <p className="qpanel__locked">
+          <RunLockIcon />
+          <span>
+            Lecture seule : {run.send?.lock.state === 'running' ? 'les questions sont en révision' : 'la révision attend sa validation'}. Brouillons
+            gardés tels qu’envoyés.
+          </span>
+        </p>
+      ) : sent ? (
         <p className="qpanel__done">
           <StatusGlyph status="OK" />
           <span>
@@ -978,9 +1011,18 @@ function ReadOnly({ run, view, reload }: { run: RunDetail; view: QuestionsView; 
       ) : reason ? (
         <p className="qpanel__readonly">Lecture seule : {sentence(reason)}.</p>
       ) : null}
+      <SendWarnings warnings={run.send?.warnings ?? []} />
       <PreviousSends run={run} sends={earlierSends(view.draft, false)} />
+      <SendHistory run={run} />
       {classifiable || classed ? <Classify run={run} reload={reload} /> : null}
-      {questions.length > 0 ? <RecapList questions={questions} state={state} onGo={null} /> : null}
+      {questions.length > 0 ? (
+        locked ? (
+          <DraftRecap questions={questions} answers={view.draft?.answers ?? null} ranks={ranks} />
+        ) : (
+          <RecapList questions={questions} state={state} onGo={null} ranks={ranks} />
+        )
+      ) : null}
+      <ClosedQuestions run={run} />
       <Ignored items={view.items.filter((item) => item.issue !== null)} />
     </section>
   );
@@ -993,7 +1035,11 @@ function ReadOnly({ run, view, reload }: { run: RunDetail; view: QuestionsView; 
  * rouverte (classement posé puis annulé) repart de la vue fraîche, donc du brouillon réellement enregistré (`syncPanel`).
  */
 export function QuestionsPanel({ run, reload }: { run: RunDetail; reload: () => void }) {
-  const live = run.questions ?? null;
+  const full = run.questions ?? null;
+  // Questions qu'une révision validée a fermées (#30) : hors de la saisie, du récapitulatif et de la charge utile ; l'empreinte reste celle servie.
+  const live = useMemo(() => (full === null ? null : withoutTreated(full, run.questionStates)), [full, run.questionStates]);
+  const { ranks, total } = useMemo(() => (full === null ? { ranks: {}, total: 0 } : ranksOf(full)), [full]);
+  const lockTarget = run.send?.lock.locked ? (run.send.lock.targetRunId ?? null) : null;
   const [sync, setSync] = useState<PanelSync>(() => syncPanel(EMPTY_PANEL, live));
   const [refused, setRefused] = useState(false);
   // Ajustement pendant le rendu (pas dans un effet) : la saisie rouverte ne se monte jamais sur la vue figée périmée.
@@ -1021,6 +1067,7 @@ export function QuestionsPanel({ run, reload }: { run: RunDetail; reload: () => 
   return (
     <>
       {error}
+      {lockTarget !== null ? <LockBand run={run} targetId={lockTarget} /> : null}
       {next.formOpen ? (
         <AnswerForm
           key={generation}
@@ -1031,9 +1078,11 @@ export function QuestionsPanel({ run, reload }: { run: RunDetail; reload: () => 
           onReload={adopt}
           reload={reload}
           sends={earlierSends(live.draft, true)}
+          ranks={ranks}
+          totalQuestions={total}
         />
-      ) : live.items.length > 0 ? (
-        <ReadOnly run={run} view={live} reload={reload} />
+      ) : live.items.length > 0 || (full !== null && full.items.length > 0) ? (
+        <ReadOnly run={run} view={live} reload={reload} ranks={ranks} />
       ) : null}
     </>
   );

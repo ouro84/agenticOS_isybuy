@@ -1,7 +1,9 @@
 // Modèle de l'écran de réponse aux questions d'un CR A_REPONDRE (#29) : logique pure, sans React.
 // L'état se reconstruit depuis la vue serveur ; `toPayload` ne produit que ce que `validateAnswers` (serveur) accepte.
 
-import type { Answer, AnswerState, AnswersFile, PreviousSend, Question, QuestionType, QuestionsView } from './api.ts';
+import type {
+  Answer, AnswerState, AnswersFile, PreviousSend, Question, QuestionState, QuestionType, QuestionsView, RunDetail, TargetView,
+} from './api.ts';
 
 export interface Entry extends Answer {
   touched: boolean;
@@ -292,4 +294,252 @@ export function earlierSends(draft: AnswersFile | null, reopened: boolean): Prev
   const sends = [...(draft.previousSends ?? [])];
   if (reopened && draft.sentAt) sends.push({ sentAt: draft.sentAt, childRunId: draft.childRunId });
   return sends.reverse().slice(0, SHOWN_PREVIOUS_SENDS);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Envoi des questions à une autre action (#30, ADR-0031) : logique pure des écrans « Envoyer à… », du verrou de
+// l'origine, des questions traitées et de « Valider la révision ». Le serveur fait foi ; ces fonctions ne font que lire
+// le détail d'un run (données non fiables : texte brut, jamais interprété).
+
+const sentenceOf = (text: string): string => text.replace(/[.\s]+$/u, '');
+
+/**
+ * Vue sans les questions qu'une révision validée a traitées (`questionStates`) : la saisie, le récapitulatif et la
+ * charge utile ne portent que ce qui reste à répondre, comme `withoutTreated` du serveur. L'empreinte reste celle des
+ * questions affichées : elle lie les réponses à ce que le serveur a servi.
+ */
+export function withoutTreated(view: QuestionsView, states: Record<string, QuestionState> | undefined): QuestionsView {
+  if (states === undefined) return view;
+  const items = view.items.filter((item) => !(Object.hasOwn(states, item.id) && states[item.id].state === 'treated'));
+  return items.length === view.items.length ? view : { ...view, items };
+}
+
+/**
+ * Rang d'affichage de chaque question exploitable dans la liste complète : une question reste « Q4 » quand les trois
+ * premières sont fermées par une révision. `total` : leur nombre. Sans question fermée, le rang est la position.
+ */
+export function ranksOf(view: QuestionsView): { ranks: Record<string, number>; total: number } {
+  const ranks: Record<string, number> = {};
+  let total = 0;
+  for (const item of view.items) {
+    if (item.issue !== null) continue;
+    total += 1;
+    ranks[item.id] = total;
+  }
+  return { ranks, total };
+}
+
+export interface ClosedQuestion {
+  id: string;
+  /** Rang dans la liste complète. */
+  rank: number;
+  text: string;
+  summary: string;
+  targetRunId: string | null;
+}
+
+/** Questions fermées par une révision validée, dans l'ordre du compte rendu : texte, résumé du livrable, run qui les a traitées. */
+export function closedQuestions(run: Pick<RunDetail, 'questions' | 'questionStates'>): ClosedQuestion[] {
+  const states = run.questionStates ?? {};
+  const view = run.questions;
+  if (!view) return [];
+  const { ranks } = ranksOf(view);
+  const result: ClosedQuestion[] = [];
+  for (const item of view.items) {
+    const state = Object.hasOwn(states, item.id) ? states[item.id] : undefined;
+    if (item.issue !== null || state === undefined || state.state !== 'treated') continue;
+    result.push({ id: item.id, rank: ranks[item.id], text: item.text, summary: state.summary ?? '', targetRunId: state.targetRunId ?? null });
+  }
+  return result;
+}
+
+/** Id de la cible qui n'a pas traité cette question (repère « Envoyée à …, non traitée »), sinon null. */
+export function untreatedTarget(run: Pick<RunDetail, 'questionStates'>, id: string): string | null {
+  const states = run.questionStates;
+  if (!states || !Object.hasOwn(states, id)) return null;
+  const state = states[id];
+  return state.state === 'untreated' ? (state.targetRunId ?? null) : null;
+}
+
+export interface SendHistoryLine {
+  rootId: string;
+  createdAt: string;
+  state: 'validated' | 'reopened';
+  /** Questions de l'envoi que la révision a fermées. */
+  closed: number;
+  /** Questions de l'envoi revenues à répondre. */
+  back: number;
+}
+
+/**
+ * Envois finis de l'origine (validés ou rouverts), du plus récent au plus ancien, 3 au plus : l'histoire d'après
+ * validation tient en une ligne (motif des envois précédents de #29). Un envoi en cours ou à valider a son bandeau.
+ */
+export function sendHistory(run: Pick<RunDetail, 'sends' | 'questionStates'>): SendHistoryLine[] {
+  const states = run.questionStates ?? {};
+  const lines: SendHistoryLine[] = [];
+  for (const send of run.sends ?? []) {
+    if (send.state !== 'validated' && send.state !== 'reopened') continue;
+    const closed = send.state === 'validated'
+      ? send.sentIds.filter((id) => Object.hasOwn(states, id) && states[id].state === 'treated' && states[id].targetRunId === send.rootId).length
+      : 0;
+    lines.push({ rootId: send.rootId, createdAt: send.createdAt, state: send.state, closed, back: send.sentIds.length - closed });
+  }
+  return lines.reverse().slice(0, SHOWN_PREVIOUS_SENDS);
+}
+
+export type SendAvailability =
+  | { kind: 'hidden' }
+  /** Bouton grisé : la raison s'écrit après « est indisponible : » ; `runId` (verrou) la termine par un lien vers la cible. */
+  | { kind: 'off'; reason: string; runId: string | null }
+  | { kind: 'ready'; compatible: { id: string; label: string }[]; count: number; withDraft: number; total: number; label: string };
+
+/**
+ * « Envoyer à… » sur un run final (D58) : absent sans question exploitable lue dans le meta.json (les anciens runs, dont les
+ * questions viennent du CR, ne s'envoient pas) ; grisé avec sa raison écrite quand une condition manque (verrou, aucune
+ * action compatible, rien d'ouvert) ; prêt sinon, avec le nombre de questions ouvertes quand une révision en a déjà fermé.
+ */
+export function sendAvailability(run: Pick<RunDetail, 'questions' | 'send'>): SendAvailability {
+  const view = run.questions;
+  const send = run.send;
+  if (!view || view.origin !== 'meta' || send === undefined) return { kind: 'hidden' };
+  const total = view.items.filter((item) => item.issue === null).length;
+  if (total === 0) return { kind: 'hidden' };
+  if (send.lock.locked) {
+    const target = send.lock.targetRunId;
+    if (target === null) return { kind: 'off', reason: 'les questions sont envoyées : valider ou classer la révision d’abord', runId: null };
+    return { kind: 'off', reason: `les questions sont ${send.lock.state === 'running' ? 'en révision' : 'en attente de validation'} dans`, runId: target };
+  }
+  if (send.compatible.length === 0) {
+    return { kind: 'off', reason: 'aucune action du registre ne reçoit de questions (paramètre de type questions)', runId: null };
+  }
+  if (send.preview === null) return { kind: 'off', reason: 'aucune question ouverte à envoyer', runId: null };
+  const { count, withDraft } = send.preview;
+  const label = count < total ? `Envoyer à… (${count} ${count > 1 ? 'ouvertes' : 'ouverte'})` : 'Envoyer à…';
+  return { kind: 'ready', compatible: send.compatible, count, withDraft, total, label };
+}
+
+/** Ids des questions qui partiraient (ouvertes ou non traitées), dans l'ordre du compte rendu. */
+export function openIdsToSend(run: Pick<RunDetail, 'questions' | 'questionStates'>): string[] {
+  const states = run.questionStates ?? {};
+  return (run.questions?.items ?? [])
+    .filter((item) => {
+      if (item.issue !== null) return false;
+      const kind = Object.hasOwn(states, item.id) ? states[item.id].state : 'open';
+      return kind === 'open' || kind === 'untreated';
+    })
+    .map((item) => item.id);
+}
+
+export interface DraftLine {
+  kind: 'answered' | 'open';
+  text: string;
+  comment: string | null;
+}
+
+/**
+ * Ce qui part pour une question, lu dans le brouillon enregistré : « Brouillon : … », ou « Sans réponse : l'agent proposera une
+ * réponse sourcée » (une réponse sans contenu exploitable ou remise à plus tard vaut absence de réponse, comme dans le texte composé).
+ */
+export function draftLine(question: Question, answer: Answer | null): DraftLine {
+  const comment = answer !== null && filled(answer.comment) ? answer.comment : null;
+  const open: DraftLine = { kind: 'open', text: 'Sans réponse : l’agent proposera une réponse sourcée', comment };
+  if (answer === null || answer.state === 'plus-tard') return open;
+  const labelOf = (id: string): string => {
+    const option = question.options.find((item) => item.id === id);
+    return option ? `${option.id}. ${option.label}` : id;
+  };
+  const done = (text: string): DraftLine => ({ kind: 'answered', text: `Brouillon : ${text}`, comment });
+  if (answer.state === 'hypothese') return done('l’agent avance avec une hypothèse');
+  if (answer.state === 'reco') return question.recommended.length > 0 ? done(`recommandation reprise (${question.recommended.map(labelOf).join(' ; ')})`) : open;
+  if (question.type === 'libre') return filled(answer.text) ? done(answer.text) : open;
+  const parts = (answer.choice ?? []).filter((id) => question.options.some((option) => option.id === id)).map(labelOf);
+  if (filled(answer.other)) parts.push(`Autre : ${answer.other}`);
+  return parts.length > 0 ? done(parts.join(' ; ')) : open;
+}
+
+export type TargetDecision =
+  | { kind: 'todo' }
+  | { kind: 'accepted'; at: string | null }
+  | { kind: 'refused'; at: string | null };
+
+/** Marque de décision relue de `marks.json` (modifiable) : `accepted` ou `refused` avec une date lisible ; null sinon. */
+export function readDecisionMark(marks: RunDetail['marks'] | undefined): { outcome: 'accepted' | 'refused'; at: string } | null {
+  const mark = marks?.decision;
+  if (typeof mark !== 'object' || mark === null) return null;
+  const { outcome, at } = mark as { outcome?: unknown; at?: unknown };
+  if ((outcome !== 'accepted' && outcome !== 'refused') || typeof at !== 'string' || Number.isNaN(Date.parse(at))) return null;
+  return { outcome, at };
+}
+
+/**
+ * Décision prise sur la révision : validée (état de l'envoi), ou classée (marque, ou refus que le serveur signale). La
+ * date vient de la marque de la racine : sur une suite de la chaîne, la décision se lit sans date.
+ */
+export function targetDecision(run: Pick<RunDetail, 'id' | 'target' | 'marks'>): TargetDecision {
+  const target = run.target;
+  if (!target) return { kind: 'todo' };
+  const mark = target.rootRunId === run.id ? readDecisionMark(run.marks) : null;
+  if (target.state === 'validated' || mark?.outcome === 'accepted') return { kind: 'accepted', at: mark?.outcome === 'accepted' ? mark.at : null };
+  if (mark?.outcome === 'refused' || target.validatable === 'already-decided') return { kind: 'refused', at: mark?.outcome === 'refused' ? mark.at : null };
+  return { kind: 'todo' };
+}
+
+/** Raisons d'un refus de validation, en français (celles de `VALIDATION_REASONS` du serveur, qui ne les sert pas dans le détail). */
+export const VALIDATION_REASONS: Record<string, string> = {
+  'not-a-target': 'ce run n’est pas la cible d’un envoi de questions',
+  superseded: 'un envoi plus récent existe pour ces questions : seule la dernière révision se valide',
+  running: 'un run de la chaîne tourne encore',
+  failed: 'le dernier run de la chaîne a échoué : relancer la révision ou la classer',
+  'already-decided': 'la révision est classée : annuler le classement d’abord',
+};
+
+export interface DecisionButtons {
+  /** Raison écrite de « Valider la révision » grisé ; null s'il est possible. */
+  validateReason: string | null;
+  /** Raison écrite de « Classer » grisé ; null s'il est possible. */
+  classifyReason: string | null;
+}
+
+/** Disponibilité de « Valider la révision » et de « Classer » pour une décision encore à prendre. */
+export function decisionButtons(target: TargetView): DecisionButtons {
+  const code = target.validatable;
+  const validateReason = code === true ? null : sentenceOf(Object.hasOwn(VALIDATION_REASONS, code) ? VALIDATION_REASONS[code] : code);
+  // Classer n'est refusé que par une chaîne qui tourne ; une révision remplacée ou en échec peut toujours se classer.
+  const classifyReason = code === 'running' ? sentenceOf(VALIDATION_REASONS.running) : null;
+  return { validateReason, classifyReason };
+}
+
+/**
+ * Questions envoyées par la racine de la cible, lues dans son `questionsFrom` (meta.json, donnée modifiable : revalidée) ;
+ * null sur une suite de la chaîne, qui n'a pas le lien.
+ */
+export function sentIdsOf(meta: Record<string, unknown> | null): string[] | null {
+  const from = meta?.questionsFrom;
+  if (typeof from !== 'object' || from === null) return null;
+  const { ids } = from as { ids?: unknown };
+  if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) return null;
+  return [...new Set(ids as string[])];
+}
+
+/**
+ * Valeur du paramètre `questions` d'une cible (jusqu'à 64 Ko de texte composé) résumée pour la fiche : « 6 questions de
+ * <run d'origine> (5,8 Ko) », jamais le texte entier. Les autres paramètres, et un run sans paramètre de ce type, restent tels quels.
+ */
+export function summarizeQuestionsParam(
+  meta: Record<string, unknown> | null, params: { name: string; value: string }[],
+): { name: string; value: string }[] {
+  const list = (meta?.action as { params?: unknown } | null | undefined)?.params;
+  const declared = Array.isArray(list) ? list.find((param) => (param as { type?: unknown } | null)?.type === 'questions') : undefined;
+  const name = (declared as { name?: unknown } | undefined)?.name;
+  if (typeof name !== 'string') return params;
+  const ids = sentIdsOf(meta);
+  const from = meta?.questionsFrom as { runId?: unknown } | null | undefined;
+  const runId = typeof from?.runId === 'string' ? from.runId : null;
+  return params.map((param) => {
+    if (param.name !== name) return param;
+    const kb = `${(new TextEncoder().encode(param.value).length / 1024).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Ko`;
+    const what = ids !== null && runId !== null ? `${ids.length} ${ids.length > 1 ? 'questions' : 'question'} de ${runId}` : 'questions d’un autre run';
+    return { name: param.name, value: `${what} (${kb})` };
+  });
 }

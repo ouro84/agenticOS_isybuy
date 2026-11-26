@@ -1,0 +1,431 @@
+/*
+ * #30 : « Envoyer à… », verrou de l'origine, questions traitées et « Valider la révision » (SendQuestions.tsx, et leurs
+ * pendants dans QuestionsPanel.tsx, NextActions.tsx, Chain.tsx). Composants des maquettes validées (D57 à D60), jetons de
+ * tokens.css seulement ; le reste vient de questions.css (zone d'A_REPONDRE) et de chain.css (gestes du CR).
+ * Le texte venu d'un autre run (question, résumé de livrable) est du texte brut.
+ */
+
+/* ---------- « Envoyer à… » : panneau déplié sous les gestes, comme la consigne de Continuer ---------- */
+
+.sendform {
+  --q-role: var(--color-status-a-valider);
+  --q-role-soft: var(--color-status-a-valider-soft);
+  display: grid;
+  gap: var(--space-4);
+}
+.sendform .next__label {
+  margin: 0;
+}
+.sendsec {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.sendsec__k {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+}
+
+/* Actions compatibles : cases à coins coupés, comme les options d'une question ; le choix en sarcelle */
+.sendopts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sendopt {
+  --cut: 7px;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 4px var(--space-3);
+  padding: 10px 14px;
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 var(--border-width-control) var(--color-border-strong);
+  cursor: pointer;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  transition: background var(--motion-hover) var(--ease-out);
+}
+.sendopt:hover {
+  background: var(--color-surface-strong);
+}
+.sendopt:has(input:checked),
+.sendopt:has(input:checked):hover {
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 var(--border-width-control) var(--color-accent);
+}
+.sendopt:has(input:focus-visible) {
+  clip-path: none;
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+.sendopt input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.sendopt__mark {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  background: var(--color-border-strong);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.sendopt__mark::after {
+  content: '';
+  position: absolute;
+  inset: 2.5px;
+  background: var(--color-surface);
+  clip-path: inherit;
+}
+.sendopt:has(input:checked) .sendopt__mark,
+.sendopt:has(input:checked) .sendopt__mark::after {
+  background: var(--color-accent);
+}
+.sendopt:has(input:checked) .sendopt__mark::after {
+  inset: 4px;
+}
+.sendopt__main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.sendopt__title {
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+.sendopt__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.sendopt__meta .mono {
+  font-size: var(--text-s);
+}
+
+/* Ce qui part : trois compteurs, puis le détail repliable */
+.sendsum {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sendsum > li {
+  --cut: var(--cut-slot);
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-border);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.sendsum__v {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-black);
+  line-height: 1;
+}
+.sendsum__k {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+.sendsum__subj {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--text-2xl);
+}
+.sendfacts {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.sendfacts .mono {
+  color: var(--color-text);
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+}
+
+/* Avertissement du verrou : neutre, cadenas de la couleur d'A_VALIDER */
+.sendlock {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-left: var(--rule-width) solid var(--color-status-a-valider);
+  background: var(--color-surface);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+.sendlock .icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-status-a-valider);
+}
+.sendlock b {
+  font-weight: var(--weight-bold);
+}
+.sendform__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+.sendform__actions .next__hint {
+  margin-right: auto;
+}
+
+/* Bouton « Envoyer à… » indisponible : la raison écrite porte un lien vers la cible */
+.btn-reason a {
+  color: var(--color-accent-strong);
+  font-weight: var(--weight-bold);
+  text-underline-offset: 0.2em;
+}
+
+/* ---------- Verrou sur le run d'origine ---------- */
+
+.qlock {
+  --lock-fg: var(--color-status-en-cours);
+  --lock-soft: var(--color-status-en-cours-soft);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-5);
+  padding: var(--space-4);
+  border: var(--border-width) solid color-mix(in oklch, var(--lock-fg) 45%, var(--color-border));
+  border-left: var(--rule-width) solid var(--lock-fg);
+  background: color-mix(in oklch, var(--lock-soft) 60%, var(--color-surface));
+}
+.qlock[data-state='wait'] {
+  --lock-fg: var(--color-status-a-valider);
+  --lock-soft: var(--color-status-a-valider-soft);
+}
+.qlock > .slot {
+  --slot-size: 44px;
+  background: var(--lock-soft);
+  box-shadow: none;
+  color: var(--lock-fg);
+}
+.qlock__text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.qlock__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-title-sm);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.qlock__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-2);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.qlock__link {
+  color: var(--color-accent-strong);
+  font-weight: var(--weight-bold);
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+.qlock__why {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+
+/* Écran de réponse grisé : lisible, rien de cliquable */
+.qpanel[data-locked] .qrecap,
+.qpanel[data-locked] .qpanel__previous {
+  opacity: var(--disabled-opacity);
+}
+.qpanel__locked {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-m);
+}
+.qpanel__locked .icon {
+  flex: none;
+  color: var(--color-status-a-valider);
+}
+
+/* ---------- Run cible : questions traitées et décision ---------- */
+
+.qrecap__id {
+  color: var(--color-text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.qrecap__answer[data-kind='treated'],
+.qrecap__answer[data-kind='closed'] {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+.qrecap__answer[data-kind='treated']::before,
+.qrecap__answer[data-kind='closed']::before {
+  background: var(--color-status-ok);
+}
+.qrecap__answer[data-kind='untreated'] {
+  color: var(--color-text-muted);
+}
+.qrecap__answer[data-kind='untreated']::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--color-border-strong);
+  clip-path: none;
+  transform: translateY(-1px) rotate(45deg) scale(0.78);
+}
+li[data-kind='closed'] .qrecap__question {
+  color: var(--color-text-muted);
+}
+a.qrecap__edit {
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}
+.qrevise__sub {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+}
+.qdecide__hint {
+  margin: 0;
+  max-width: 52ch;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+.qdecide__hint b {
+  color: var(--color-text);
+}
+.qdecided {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-m);
+}
+.qdecided .glyph {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.qdecided[data-tone='ok'] .glyph {
+  color: var(--color-status-ok);
+}
+.qdecided[data-tone='refused'] .glyph {
+  color: var(--color-status-arrete);
+}
+.qdecide__reasons {
+  display: grid;
+  gap: 2px;
+}
+.qdecide__reasons .btn-reason {
+  margin: 0;
+}
+
+/* ---------- Retour : questions fermées, repère « envoyée, non traitée » ---------- */
+
+.qcard__sent {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-height: var(--plate-height);
+  padding: 2px 8px;
+  border: var(--border-width) dashed var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+.qcard__sent .icon {
+  width: 15px;
+  height: 15px;
+  color: var(--color-accent-strong);
+}
+.qcard__sent a {
+  color: var(--color-accent-strong);
+  font-weight: var(--weight-bold);
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+.qclosed {
+  display: grid;
+  gap: var(--space-2);
+}
+.qclosed > summary {
+  color: var(--color-text-muted);
+}
+
+/* ---------- Étroit ---------- */
+
+@media (max-width: 44rem) {
+  .sendsum {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sendsum > li:last-child {
+    grid-column: 1 / -1;
+  }
+  .sendform__actions > .btn {
+    flex: 1 1 auto;
+  }
+  .sendform__actions .next__hint {
+    flex-basis: 100%;
+  }
+  .qlock {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .qlock > .btn {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .qrecap__line {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  a.qrecap__edit {
+    display: inline;
+    grid-column: 2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sendopt {
+    transition: none;
+  }
+}
