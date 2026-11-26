@@ -57,6 +57,14 @@ describe('claudeArgs', () => {
     );
   });
 
+  it('journal de débogage (#85) : --debug-file juste après --verbose ; chemin relatif ou en forme d’option refusé', () => {
+    const file = path.join(tmpdir(), 'un-run', 'claude-debug.log');
+    assert.deepEqual(claudeArgs(base, undefined, file), ['-p', '--output-format', 'stream-json', '--verbose', '--debug-file', file, '--strict-mcp-config']);
+    for (const bad of ['claude-debug.log', '-x', '--dangerously-skip-permissions', `${file}\n--x`]) {
+      assert.throws(() => claudeArgs(base, undefined, bad), LaunchError, JSON.stringify(bad));
+    }
+  });
+
   it('environnement (ADR-0020) : sans claudeai, connecteurs coupés ; avec claudeai, jeton longue durée retiré', () => {
     const base = { PATH: 'p', CLAUDE_CODE_OAUTH_TOKEN: 'jeton', ENABLE_CLAUDEAI_MCP_SERVERS: 'true' };
     const closed = claudeEnv({ mcp: undefined, allowedTools: [] }, base);
@@ -189,6 +197,16 @@ describe('agenticos run (runner claude)', () => {
     for (const forbidden of ['bypassPermissions', '--dangerously-skip-permissions', '--permission-mode']) {
       assert.ok(!args.includes(forbidden));
     }
+  });
+
+  it('journal de débogage (#85) : claudeDebugLog vrai → --debug-file vers claude-debug.log du dossier du run', () => {
+    const config = path.join(scratch, 'config-debug.yaml');
+    writeFileSync(config, 'claudeDebugLog: true\n');
+    const { meta } = run(['agent', '--registry', registry, '--ticket', 'X'], { AGENTICOS_CONFIG: config });
+    const args = JSON.parse(readFileSync(path.join(scratch, 'args.json'), 'utf8')) as string[];
+    const debugFile = path.join(runsDir, meta.id, 'claude-debug.log');
+    assert.deepEqual(args.slice(0, 6), ['-p', '--output-format', 'stream-json', '--verbose', '--debug-file', debugFile]);
+    assert.match(readFileSync(debugFile, 'utf8'), /\[DEBUG\] faux claude/);
   });
 
   it('AC-4 : sans ligne STATUT en tête → INCONNU, code 3', () => {

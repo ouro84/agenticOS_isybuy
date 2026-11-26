@@ -95,6 +95,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
       retentionDeleteAfterDays: 90,
       subjectsDir: path.join(AGENTICOS_ROOT, 'sujets'),
       jiraBrowseUrl: null,
+      claudeDebugLog: false,
     });
     assert.equal(AGENTICOS_ROOT, path.resolve(import.meta.dirname, '..'));
   });
@@ -107,7 +108,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
     const uncommented = example.split(/\r?\n/).map((line) => line.replace(/^# (?=[a-zA-Z]+: )/, '')).join('\n');
     const parsed = parseConfig(uncommented, { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
-    assert.equal(parsed.fromFile.length, 12);
+    assert.equal(parsed.fromFile.length, 13);
   });
 
   it('configuration d’Arnaud qui garde la production identique : dossiers et nom d’aujourd’hui, le reste par défaut', () => {
@@ -140,6 +141,7 @@ describe('clés valides', () => {
       'retentionDeleteAfterDays: 365',
       `subjectsDir: ${ABS}\\sujets`,
       'jiraBrowseUrl: https://exemple.atlassian.net/browse/',
+      'claudeDebugLog: true',
     ].join('\n'), { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
     assert.deepEqual(parsed.values, {
@@ -155,9 +157,10 @@ describe('clés valides', () => {
       retentionDeleteAfterDays: 365,
       subjectsDir: `${ABS}\\sujets`,
       jiraBrowseUrl: 'https://exemple.atlassian.net/browse/',
+      claudeDebugLog: true,
     });
     assert.deepEqual(parsed.fromFile.sort(), [
-      'claudePath', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'stateDir', 'subjectsDir', 'taskFolders',
+      'claudeDebugLog', 'claudePath', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'stateDir', 'subjectsDir', 'taskFolders',
     ]);
   });
 
@@ -213,6 +216,8 @@ describe('clés invalides : défaut et avertissement', () => {
     ['port', 'port: 70000', /1024 à 65535/],
     ['port', 'port: "4680"', /entier/],
     ['port', 'port: 4680.5', /entier/],
+    ['claudeDebugLog', 'claudeDebugLog: "oui"', /true ou false/],
+    ['claudeDebugLog', 'claudeDebugLog: 1', /true ou false/],
     ['claudePath', 'claudePath: C:\\npm\\claude.cmd', /claude\.exe attendu/],
     ['claudePath', 'claudePath: C:\\npm\\claude.bat', /claude\.exe attendu/],
     ['claudePath', 'claudePath: claude.exe', /claude\.exe attendu/],

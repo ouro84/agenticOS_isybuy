@@ -17,7 +17,12 @@ const scenario = process.env.FAKE_CLAUDE_SCENARIO ?? 'ok';
 // Délai entre deux lignes rejouées (ms) : 10 par défaut, plus long pour suivre un run en direct.
 const parsedDelay = Number(process.env.FAKE_CLAUDE_DELAY_MS);
 const delayMs = Number.isFinite(parsedDelay) && parsedDelay >= 0 ? parsedDelay : 10;
-const argv = process.argv.slice(2);
+// Journal de débogage (#85) : avec `--debug-file <f>`, une ligne horodatée ajoutée à <f>, comme le vrai claude. Placé
+// en tête (forme de la sonde du login), il est retiré avant de reconnaître `auth status`.
+const rawArgv = process.argv.slice(2);
+const debugAt = rawArgv.indexOf('--debug-file');
+if (debugAt >= 0 && rawArgv[debugAt + 1]) appendFileSync(rawArgv[debugAt + 1], `${new Date().toISOString()} [DEBUG] faux claude ${process.pid}\n`);
+const argv = debugAt === 0 ? rawArgv.slice(2) : rawArgv;
 // `auth status --json` (#34, sonde du login du serveur) : avant tout enregistrement, pour ne jamais écraser ceux d'un
 // run en cours de test. Rend FAKE_CLAUDE_AUTH tel quel sur stdout (par défaut un login claude.ai valide jusqu'en 2099,
 // avec des champs d'identité factices), ou ne répond jamais avec FAKE_CLAUDE_AUTH=hang. FAKE_CLAUDE_AUTH_EXIT : code de
@@ -26,7 +31,7 @@ const argv = process.argv.slice(2);
 const authStatus = argv[0] === 'auth' && argv[1] === 'status';
 if (authStatus) {
   if (process.env.FAKE_CLAUDE_AUTH_LOG) {
-    appendFileSync(process.env.FAKE_CLAUDE_AUTH_LOG, `pid=${process.pid} token=${process.env.CLAUDE_CODE_OAUTH_TOKEN ? 'oui' : 'non'} args=${argv.join(' ')}\n`);
+    appendFileSync(process.env.FAKE_CLAUDE_AUTH_LOG, `pid=${process.pid} token=${process.env.CLAUDE_CODE_OAUTH_TOKEN ? 'oui' : 'non'} args=${rawArgv.join(' ')}\n`);
   }
   const answer = process.env.FAKE_CLAUDE_AUTH ?? JSON.stringify({
     loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', loginExpiresAt: '2099-01-01T00:00:00.000Z',

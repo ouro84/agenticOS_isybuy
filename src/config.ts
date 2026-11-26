@@ -43,13 +43,18 @@ export interface UserConfig {
   subjectsDir: string;
   /** Préfixe d'adresse d'un ticket Jira (http ou https) : lien = préfixe + clé ; null : clés affichées en texte. */
   jiraBrowseUrl: string | null;
+  /**
+   * Journal de débogage de claude (#85) : `--debug-file` vers `claude-debug.log` du dossier du run, et vers
+   * `claude-auth-debug.log` du dossier d'état pour la sonde du login. Diagnostic à couper après mesure.
+   */
+  claudeDebugLog: boolean;
 }
 
 export type ConfigKey = keyof UserConfig;
 
 export const CONFIG_KEYS: readonly ConfigKey[] = [
   'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'taskFolders', 'operatorName',
-  'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'subjectsDir', 'jiraBrowseUrl',
+  'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'subjectsDir', 'jiraBrowseUrl', 'claudeDebugLog',
 ];
 
 /** Dossiers du Planificateur lus sans configuration : celui d'AgenticOS seul ; un dossier de fournisseur se configure. */
@@ -89,6 +94,7 @@ export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
     retentionDeleteAfterDays: DEFAULT_RETENTION_DELETE_DAYS,
     subjectsDir: path.join(root, 'sujets'),
     jiraBrowseUrl: null,
+    claudeDebugLog: false,
   };
 }
 
@@ -215,6 +221,7 @@ const CHECKS: Record<ConfigKey, Check> = {
     const problem = httpUrlProblem(value);
     return problem === null ? { ok: true, value } : { ok: false, reason: problem };
   },
+  claudeDebugLog: (value) => typeof value === 'boolean' ? { ok: true, value } : { ok: false, reason: 'true ou false attendu' },
 };
 
 /** Clé inconnue telle qu'un message peut la citer : nom simple et court, sinon rien. */

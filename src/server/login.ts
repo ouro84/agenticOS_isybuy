@@ -7,8 +7,12 @@
 // `loginExpiresAt` sont gardés : ni email, ni organisation ne sortent par l'API.
 
 import { spawn } from 'node:child_process';
-import { claudeCommand } from '../runners/claude.ts';
+import { renameSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { currentConfig } from '../config.ts';
+import { claudeCommand, isDebugFileArg } from '../runners/claude.ts';
 import { LaunchError } from '../runners/process.ts';
+import { stateDir } from '../runs/store.ts';
 
 /** Durée de validité d'un résultat. */
 export const LOGIN_TTL_MS = 5 * 60_000;
@@ -16,6 +20,10 @@ export const LOGIN_TTL_MS = 5 * 60_000;
 export const LOGIN_TIMEOUT_MS = 15_000;
 /** Avertissement quand le login expire dans moins de 3 jours. */
 export const LOGIN_WARN_MS = 3 * 24 * 60 * 60_000;
+/** Journal de débogage de la sonde (#85, `claudeDebugLog`), dans le dossier d'état ; claude y ajoute chaque sonde. */
+export const LOGIN_DEBUG_FILE = 'claude-auth-debug.log';
+/** Au-delà, le journal de la sonde passe en `.old` (remplacé) avant la sonde suivante : deux fichiers au plus. */
+export const LOGIN_DEBUG_MAX_BYTES = 1024 * 1024;
 /** Sortie lue au plus : la réponse attendue tient en quelques centaines d'octets. */
 const MAX_OUTPUT_BYTES = 64 * 1024;
 
@@ -112,6 +120,22 @@ export interface AuthStatusOptions {
   timeoutMs?: number;
   /** Abandon (arrêt du serveur) : le process est tué, la sonde rend `failed`. */
   signal?: AbortSignal;
+  /** Journal de débogage de claude (#85) : `--debug-file`, placé avant `auth` (la sous-commande ne l'accepte pas). */
+  debugFile?: string;
+}
+
+/** Fait passer un journal de la sonde trop gros en `.old`. Jamais d'exception : un échec laisse le journal grossir. */
+function rotateDebugFile(file: string): void {
+  try {
+    if (statSync(file).size > LOGIN_DEBUG_MAX_BYTES) renameSync(file, `${file}.old`);
+  } catch {
+    // Absent, ou tenu par OneDrive ou l'antivirus : la sonde part quand même.
+  }
+}
+
+/** Options de la sonde par défaut : journal de débogage dans le dossier d'état si la configuration le demande. */
+function defaultDebugFile(): Pick<AuthStatusOptions, 'debugFile'> {
+  return currentConfig().values.claudeDebugLog ? { debugFile: path.join(stateDir(), LOGIN_DEBUG_FILE) } : {};
 }
 
 /**
@@ -131,6 +155,12 @@ export function runAuthStatus(options: AuthStatusOptions = {}): Promise<LoginOut
     return Promise.resolve({ kind: 'failed', reason: 'recherche de claude impossible' });
   }
   if (options.signal?.aborted) return Promise.resolve({ kind: 'failed', reason: 'sonde abandonnée' });
+  const debug: string[] = [];
+  if (options.debugFile !== undefined) {
+    if (!isDebugFileArg(options.debugFile)) return Promise.resolve({ kind: 'failed', reason: 'journal de débogage invalide' });
+    rotateDebugFile(options.debugFile);
+    debug.push('--debug-file', options.debugFile);
+  }
   return new Promise((resolve) => {
     let settled = false;
     const settle = (outcome: LoginOutcome) => {
@@ -147,7 +177,7 @@ export function runAuthStatus(options: AuthStatusOptions = {}): Promise<LoginOut
     let child: ReturnType<typeof spawn> | undefined;
     let timer: NodeJS.Timeout | undefined;
     try {
-      child = spawn(command.command, [...command.prefix, 'auth', 'status', '--json'], {
+      child = spawn(command.command, [...command.prefix, ...debug, 'auth', 'status', '--json'], {
         env, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
       });
     } catch (error) {
@@ -199,7 +229,7 @@ export class LoginProbe {
   private stopped = false;
 
   constructor(options: LoginProbeOptions = {}) {
-    this.run = options.run ?? ((signal) => runAuthStatus({ signal }));
+    this.run = options.run ?? ((signal) => runAuthStatus({ signal, ...defaultDebugFile() }));
     this.now = options.now ?? Date.now;
     this.ttlMs = options.ttlMs ?? LOGIN_TTL_MS;
   }
