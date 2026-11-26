@@ -1047,8 +1047,8 @@ export function createApp(options: AppOptions): Hono {
     const step = timelineOf(subject, journey, view, snapshot, attached).steps.find((candidate) => candidate.id === stepId);
     if (step?.state === 'en-cours') return c.json({ error: 'étape en cours : attendre la fin du run avant de la marquer', code: 'running' }, 409);
 
-    // Index vide : le résultat du CLI est un id de sujet, jamais attendu dans l'index des runs.
-    const gated = await gate.launch(options.launch, { command: 'subject-mark', subjectId: id, stepId, state, registryFile: options.registryFile }, {});
+    // La porte n'attend pas le résultat dans l'index des runs (comme subject-new) : c'est un id de sujet.
+    const gated = await gate.launch(options.launch, { command: 'subject-mark', subjectId: id, stepId, state, registryFile: options.registryFile }, index);
     if (gated.busy) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
     const result = gated.result;
     if (!result.ok) {
@@ -1073,7 +1073,7 @@ export function createApp(options: AppOptions): Hono {
   );
   app.delete('/api/subjects/:id/steps/:step/mark', (c) => markStep(c, null));
 
-  /** Continuer est-il possible pour ce meta ?Même fonction que le CLI, registre et machine du serveur. */
+  /** Continuer est-il possible pour ce meta ? Même fonction que le CLI, registre et machine du serveur. */
   const continuability = (view: RegistryView, meta: IndexedRun['meta']): ContinuableView =>
     checkContinuable(meta, { actions: view.registry.actions, host: hostname(), configDir: claudeConfigDir() });
 

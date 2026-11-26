@@ -281,9 +281,8 @@ describe('DELETE /api/subjects/:id/steps/:step/mark', () => {
 });
 
 describe('bout en bout par le vrai CLI (#39)', () => {
-  // Dépend de la commande `sujet marquer` du lot B : en attendant, le test échoue faute de commande.
-  const cliSource = readFileSync(path.join(import.meta.dirname, '..', 'src', 'cli.ts'), 'utf8');
-  it('POST puis DELETE : mark puis null', { todo: cliSource.includes('marquer') ? false : 'attend le lot B' }, async () => {
+  // Passe par le vrai CLI (`sujet marquer`) ; les variables d'environnement posées sont restaurées en `finally`.
+  it('POST puis DELETE : mark puis null', async () => {
     const saved = { subjects: process.env.AGENTICOS_SUBJECTS_DIR, config: process.env.AGENTICOS_CONFIG };
     const e2eDir = mkdtempSync(path.join(tmpdir(), 'agenticos-mark-e2e-'));
     try {
@@ -323,5 +322,134 @@ describe('bout en bout par le vrai CLI (#39)', () => {
       if (saved.config === undefined) delete process.env.AGENTICOS_CONFIG; else process.env.AGENTICOS_CONFIG = saved.config;
       rmSync(e2eDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('envois de questions dans la frise (#39, D68)', () => {
+  const question = { n: 1, id: 'q1', text: 'Quel périmètre ?', type: 'libre', options: [], recommended: [], reason: null, missingSource: null, source: null, theme: null, blocking: false, origin: 'block', issue: null };
+  const REV_PARAMS = [{ name: 'retours', type: 'questions', required: true }];
+  const sendJourney: Journey[] = [{
+    id: 'produit', label: 'Sujet produit', provider: 'AgentPO', source: { file: 'x.yaml', line: 1 },
+    steps: [
+      { id: 'spec', label: 'Spécification', action: 'spec', after: [], params: {}, source: { file: 'x.yaml', line: 2 } },
+      { id: 'revision', label: 'Révision', action: 'rev', after: ['spec'], params: {}, source: { file: 'x.yaml', line: 3 } },
+      { id: 'livre', label: 'Livré', after: ['revision'], params: {}, source: { file: 'x.yaml', line: 4 } },
+    ],
+  }];
+  let sendRegistry: ReturnType<typeof loadRegistry>;
+  let fingerprint: string;
+  before(async () => {
+    const file = path.join(root, 'envois.yaml');
+    writeFileSync(file, [
+      'actions:',
+      '  - { id: spec, label: Rédiger une spec, runner: claude, prompt: "{{besoin}}", params: [{ name: besoin, required: false }] }',
+      '  - { id: rev, label: Réviser, runner: claude, skill: product-spec, skill_args: "révise : {{retours}}", params: [{ name: retours, type: questions, required: true }] }',
+    ].join('\n'), 'utf8');
+    sendRegistry = loadRegistry(file);
+    assert.deepEqual(sendRegistry.errors, []);
+    const { questionsFingerprint, readQuestions } = await import('../src/runs/questions.ts');
+    fingerprint = questionsFingerprint(readQuestions([question])!);
+  });
+
+  type Over = { meta?: Record<string, unknown>; marks?: Record<string, unknown> };
+  const run = (id: string, actionId: string, over: Over = {}) => {
+    const base = fakeRun(id, actionId, 'facturation');
+    return { ...base, marks: { readAt: null, ...over.marks }, meta: { ...base.meta, ...over.meta } };
+  };
+  const origin = () => run('orig', 'spec', { meta: { status: 'A_REPONDRE', createdAt: '2026-11-24T10:00:00.000Z', endedAt: '2026-11-24T10:10:00.000Z', questions: [question] } });
+  const target = (over: Over = {}, from: string = fingerprint) => run('root1', 'rev', {
+    ...over,
+    meta: {
+      createdAt: '2026-11-24T11:00:00.000Z', endedAt: '2026-11-24T11:10:00.000Z', action: { label: 'rev', params: REV_PARAMS },
+      questionsFrom: { runId: 'orig', ids: ['q1'], fingerprint: from }, ...over.meta,
+    },
+  });
+  const child = (status = 'OK') => run('child1', 'rev', {
+    meta: { status, parentRunId: 'root1', createdAt: '2026-11-24T12:00:00.000Z', endedAt: status === 'EN_COURS' ? null : '2026-11-24T12:20:00.000Z', action: { label: 'rev', params: REV_PARAMS } },
+  });
+
+  const appWith = (list: ReturnType<typeof run>[]) => {
+    const find = (id: string) => list.find((item) => item.folder === id);
+    const index = {
+      list: () => list, get: find, report: () => null, errors: () => [], epoch: 1, startedAt: 0,
+      targetsOf: (id: string) => list.filter((item) => (item.meta as { questionsFrom?: { runId: string } }).questionsFrom?.runId === id && !item.meta.parentRunId),
+      chainOf: (id: string) => list.filter((item) => item.folder === id || item.meta.parentRunId === id),
+      rootOf: (id: string) => (find(id)?.meta.parentRunId as string | null) ?? id,
+    } as unknown as IndexReader;
+    return createApp({
+      index, marks: new MarksStore({ index: { ...index, setMarks: () => {} } as never }), search: new SearchIndex(), distDir: root, getPort: () => 1,
+      registry: { actions: sendRegistry.actions, journeys: sendJourney }, registryFile,
+      launch: async (request) => { calls.push(request); return fakeMarkCli(request); }, subjects: new SubjectIndex({ dir: subjectsDir }),
+    });
+  };
+  const stepsOf = async (app: ReturnType<typeof appWith>) => {
+    const json = await (await app.request('/api/subjects/facturation', { headers: HOST })).json() as any;
+    return Object.fromEntries(json.timeline.steps.map((step: { id: string }) => [step.id, step])) as Record<string, any>;
+  };
+
+  it('envoi à valider : étape de révision fait, rappel revision-a-valider, run d’origine et plus récent de la chaîne', async () => {
+    const steps = await stepsOf(appWith([origin(), target(), child()]));
+    assert.equal(steps.revision.state, 'fait');
+    assert.equal(steps.revision.note, 'revision-a-valider');
+    assert.deepEqual(steps.revision.origin, { runId: 'orig' });
+    assert.equal(steps.revision.ruling.kind, 'envoi');
+    assert.equal(steps.revision.ruling.targetRunId, 'root1');
+    assert.equal(steps.revision.ruling.latestRunId, 'child1');
+    assert.equal(steps.revision.ruling.sendState, 'to-validate');
+    assert.equal(steps.revision.doneAt, '2026-11-24T12:20:00.000Z', 'fin du run le plus récent de la chaîne');
+  });
+
+  it('envoi rouvert (racine refusée) : étape à reprendre, revision-rouverte', async () => {
+    const steps = await stepsOf(appWith([origin(), target({ marks: { decision: { outcome: 'refused', at: '2026-11-24T13:00:00.000Z' } } })]));
+    assert.equal(steps.revision.state, 'a-reprendre');
+    assert.equal(steps.revision.note, 'revision-rouverte');
+    assert.equal(steps.revision.ruling.sendState, 'reopened');
+  });
+
+  it('envoi validé (racine acceptée) : étape faite sans rappel', async () => {
+    const steps = await stepsOf(appWith([origin(), target({ marks: { decision: { outcome: 'accepted', at: '2026-11-24T13:00:00.000Z' } } })]));
+    assert.equal(steps.revision.state, 'fait');
+    assert.equal(steps.revision.note, null);
+  });
+
+  it('empreinte qui ne colle plus : envoi ignoré, étape à faire, origine = run porteur de questions', async () => {
+    const steps = await stepsOf(appWith([origin(), target({}, 'f'.repeat(64))]));
+    assert.equal(steps.revision.state, 'a-faire');
+    assert.equal(steps.revision.ruling, null);
+    assert.deepEqual(steps.revision.origin, { runId: 'orig' });
+  });
+
+  it('envoi en cours : étape en cours et POST de marque refusé en 409 running', async () => {
+    const app = appWith([origin(), target(), child('EN_COURS')]);
+    assert.equal((await stepsOf(app)).revision.state, 'en-cours');
+    const refused = await send(app as unknown as TestApp, 'POST', 'facturation', 'revision', { state: 'fait' });
+    assert.equal(refused.status, 409);
+    assert.equal(refused.json.code, 'running');
+    assert.deepEqual(calls, []);
+  });
+});
+
+describe('ordre des runs et porte de lancement (#39)', () => {
+  it('le run qui fait foi est le plus récent par createdAt, pas par début', async () => {
+    const ancien = fakeRun('run-ancien', 'spec', 'facturation', 'ECHEC');
+    const recent = fakeRun('run-recent', 'spec', 'facturation', 'OK');
+    Object.assign(ancien.meta, { createdAt: '2026-11-24T10:01:00.000Z', startedAt: '2026-11-24T12:00:00.000Z' });
+    Object.assign(recent.meta, { createdAt: '2026-11-24T10:09:00.000Z', startedAt: '2026-11-24T09:00:00.000Z' });
+    runs = [ancien, recent];
+    const json = await (await makeApp().request('/api/subjects/facturation', { headers: HOST })).json() as any;
+    const spec = json.timeline.steps.find((step: { id: string }) => step.id === 'spec');
+    assert.equal(spec.ruling.runId, 'run-recent');
+    assert.equal(spec.state, 'fait');
+  });
+
+  it('LaunchGate : subject-mark n’attend jamais le résultat dans l’index', async () => {
+    let looked = 0;
+    const gate = new LaunchGate();
+    const outcome = await gate.launch(async () => ({ ok: true, id: 'facturation' }), { command: 'subject-mark', subjectId: 'facturation', stepId: 'spec', state: 'fait', registryFile }, {
+      get: () => { looked++; return undefined; }, ingest: () => { looked++; return undefined; },
+    });
+    assert.equal(outcome.busy, false);
+    assert.equal(looked, 0);
+    assert.equal(gate.errors.size, 0);
   });
 });
