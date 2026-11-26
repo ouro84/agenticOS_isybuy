@@ -400,6 +400,8 @@ describe('champ description (#79, ADR-0034)', () => {
       { id: 'saut-echappe', yaml: '    description: "une\\ndeux"' },
       { id: 'tabulation', yaml: '    description: "une\\tdeux"' },
       { id: 'separateur', yaml: '    description: "une\\u2028deux"' },
+      { id: 'direction-rlo', yaml: '    description: "une\\u202edeux"' },
+      { id: 'direction-alm', yaml: '    description: "une\\u061cdeux"' },
       { id: 'nombre', yaml: '    description: 42' },
       { id: 'liste', yaml: '    description: [a, b]' },
       { id: 'objet', yaml: '    description: { a: b }' },
@@ -457,6 +459,13 @@ describe('champ description (#79, ADR-0034)', () => {
 
   it('descriptionProblem : texte d’une ligne de 240 points de code au plus, null si valide', () => {
     assert.equal(descriptionProblem('Une phrase.'), null);
+    // Caractères de direction du texte : refusés, au milieu comme aux bords (trim ne les retire pas). Écrits par code de point.
+    for (const code of [0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
+      const mark = String.fromCodePoint(code);
+      for (const text of [`a${mark}b`, `${mark}abc`, `abc${mark}`]) {
+        assert.ok(descriptionProblem(text)?.includes('direction'), `U+${code.toString(16)} dans ${text.length} caractères`);
+      }
+    }
     assert.equal(descriptionProblem('a'.repeat(240)), null);
     assert.equal(descriptionProblem(`  ${'a'.repeat(240)}  `), null, 'les bords ne comptent pas');
     assert.equal(descriptionProblem('😀'.repeat(240)), null);

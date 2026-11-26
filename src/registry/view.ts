@@ -26,10 +26,11 @@ const SENSITIVE_NAME = /token|password|passwd|pwd|secret|api[_-]?key|credential/
 /** Un seul mot de 32 caractères ou plus ; masqué s'il mêle lettres et chiffres (jeton probable). */
 const LONG_WORD = /^[A-Za-z0-9_-]{32,}$/;
 /**
- * Contrôles C0, DEL, C1, séparateurs de ligne et de paragraphe, et caractères de direction du texte (U+200E, U+200F,
- * U+202A à U+202E, U+2066 à U+2069) : chacun devient une espace, pour qu'une valeur hostile n'inverse pas l'affichage voisin.
+ * Contrôles C0, DEL, C1, séparateurs de ligne et de paragraphe, espace de largeur nulle (U+200B) et caractères de direction du
+ * texte (U+061C, U+200E, U+200F, U+202A à U+202E, U+2066 à U+2069) : chacun devient une espace, pour qu'une valeur hostile
+ * n'inverse pas l'affichage voisin ni ne se cache dans le texte.
  */
-const CONTROL_OR_BIDI = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const CONTROL_OR_BIDI = new RegExp('[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]', 'g');
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const validName = (name: unknown): name is string => typeof name === 'string' && name.length <= MAX_NAME_LENGTH && PARAM_NAME_PATTERN.test(name);

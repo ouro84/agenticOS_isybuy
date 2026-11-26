@@ -115,11 +115,21 @@ describe('paramPreviewOf : nettoyage, longueur, secrets', () => {
     assert.equal(valueOf('abc\u202edef')?.value, 'abc def');
     assert.equal(valueOf('abc\u2066def\u2069ghi')?.value, 'abc def ghi');
     assert.equal(valueOf('abc\u200fdef\u200eghi')?.value, 'abc def ghi');
-    for (const code of [0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
+    for (const code of [0x061c, 0x200b, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
       const value = valueOf(`x${String.fromCodePoint(code)}y`)?.value;
       assert.equal(value, 'x y', `U+${code.toString(16)}`);
     }
     assert.equal(valueOf('\u202e\u202e')?.value, undefined, 'que des caractères de direction : rien à afficher');
+  });
+
+  it('espace de largeur nulle (U+200B) et marque de lettre arabe (U+061C) retirées comme les caractères de direction', () => {
+    const zwsp = String.fromCodePoint(0x200b);
+    const alm = String.fromCodePoint(0x061c);
+    assert.equal(valueOf(`IDT${zwsp}-${zwsp}4521`)?.value, 'IDT - 4521', 'une valeur ne se cache pas derrière des espaces invisibles');
+    assert.equal(valueOf(`abc${alm}def`)?.value, 'abc def');
+    assert.equal(valueOf(`${zwsp}${alm}${zwsp}`)?.value, undefined, 'que des invisibles : rien à afficher');
+    assert.equal(paramPreviewOf(metaOf({ a: `${zwsp}${alm}`, b: 'ok' }))?.name, 'b', 'valeur vide après nettoyage : ignorée');
+    assert.equal(paramPreviewOf(metaOf({ a: 'un', b: zwsp }))?.others, 0, 'une valeur faite d’invisibles ne compte pas dans others');
   });
 
   it('80 points de code : une valeur de 80 passe entière, 81 est coupée avec « … » et truncated', () => {
