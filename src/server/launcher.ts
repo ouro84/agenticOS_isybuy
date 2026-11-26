@@ -75,6 +75,8 @@ export interface SubjectNewLaunchRequest {
   journeyId: string;
   notion: string | null;
   jiraKey: string | null;
+  /** Clés Jira de la création locale (une option `--jira=` chacune, 20 au plus) ; le CLI revalide tout. */
+  jiraKeys?: string[];
   /** Documents (`--document=[titre|]url`, 50 au plus) ; le CLI revalide tout. */
   documents?: { title: string | null; url: string }[];
   /** Id imposé (`--id=`), pour la relance après un slug déjà pris. */
@@ -172,6 +174,7 @@ export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
       cliPath, 'sujet', 'new', `--titre=${request.title}`, `--parcours=${request.journeyId}`,
       ...(request.notion !== null ? [`--notion=${request.notion}`] : []),
       ...(request.jiraKey !== null ? [`--jira=${request.jiraKey}`] : []),
+      ...(request.jiraKeys ?? []).map((key) => `--jira=${key}`),
       ...(request.documents ?? []).map((doc) => `--document=${doc.title === null ? '' : `${doc.title}|`}${doc.url}`),
       ...(request.id !== undefined ? [`--id=${request.id}`] : []),
       '--registry', request.registryFile,

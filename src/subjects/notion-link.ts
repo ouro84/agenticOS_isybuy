@@ -62,7 +62,7 @@ export interface ProposalRunView {
 export type NotionLinkState =
   | { kind: 'indisponible' }
   | { kind: 'lie'; url: string }
-  | { kind: 'proposable'; refusedAt: string | null; failedRunId: string | null }
+  | { kind: 'proposable'; refusedAt: string | null; failedRunId: string | null; candidate?: { url: string } }
   | { kind: 'en-cours'; runId: string }
   | { kind: 'a-decider'; runId: string }
   | { kind: 'a-rattacher'; runId: string; candidate: { url: string } | null };
@@ -100,7 +100,9 @@ export function notionLinkState(input: {
   if (follow !== undefined) {
     if (follow.status === 'OK') return { kind: 'a-rattacher', runId: follow.id, candidate: candidateOf(input.reportOf, follow.id) };
     if (follow.status === 'EN_COURS') return { kind: 'en-cours', runId: follow.id };
-    return { kind: 'proposable', refusedAt: null, failedRunId: follow.id };
+    // D163 : la suite a pu créer la page avant d'échouer ; une seule URL Notion valide dans son CR devient une candidate.
+    const candidate = candidateOf(input.reportOf, follow.id);
+    return { kind: 'proposable', refusedAt: null, failedRunId: follow.id, ...(candidate !== null && { candidate }) };
   }
   if (root.status === 'EN_COURS') return { kind: 'en-cours', runId: root.id };
   if (root.status === 'A_VALIDER') {

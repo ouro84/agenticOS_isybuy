@@ -782,6 +782,16 @@ describe('Sujet new — arguments du CLI et traduction de ses codes (#37, ADR-00
     ]);
   });
 
+  it('création locale : une option --jira= par clé de jiraKeys, documents et id imposé, --registry en dernier', () => {
+    const args = cliArgs({
+      ...base, notion: null, jiraKey: null, jiraKeys: ['IDT-1', 'MT-2'], documents: [{ title: 'A|B', url: 'https://x.test/d' }, { title: null, url: 'https://y.test/e' }], id: 'sujet-20261127',
+    }, 'cli.ts');
+    assert.deepEqual(args, [
+      'cli.ts', 'sujet', 'new', '--titre=Facturation', '--parcours=produit', '--jira=IDT-1', '--jira=MT-2',
+      '--document=A|B|https://x.test/d', '--document=https://y.test/e', '--id=sujet-20261127', '--registry', registry,
+    ]);
+  });
+
   it('un titre qui commence par `-` ou imite une option reste un seul argument collé à --titre', () => {
     const args = cliArgs({ ...base, title: '-x --registry=y' }, 'cli.ts');
     assert.ok(args.includes('--titre=-x --registry=y'));

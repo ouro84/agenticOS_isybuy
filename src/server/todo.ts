@@ -17,6 +17,7 @@ import type { RunIndex } from './index.ts';
 import type { ScheduledTask, ScheduleReader } from './schedule.ts';
 import { notionLookup } from './subjects.ts';
 import type { SubjectIndex } from './subjects.ts';
+import { pendingNotionPages } from './subject-service.ts';
 import { slugify } from '../subjects/store.ts';
 
 /** Âge du cache au-delà duquel le démarrage du serveur relance une lecture. */
@@ -58,7 +59,8 @@ export type TodoView =
 export interface TodoOptions {
   /** Registre courant (`LiveRegistry.current` en production) : l'action est retrouvée par son rôle, jamais par son id. */
   registry: () => { registry: Pick<Registry, 'actions' | 'journeys'> };
-  index: Pick<RunIndex, 'list'> & Partial<Pick<RunIndex, 'get' | 'ingest'>>;
+  /** `report` : CR d'un run final, pour la page Notion créée mais pas encore rattachée à un sujet (D162). */
+  index: Pick<RunIndex, 'list'> & Partial<Pick<RunIndex, 'get' | 'ingest' | 'report'>>;
   subjects: Pick<SubjectIndex, 'current'>;
   launch: Launcher;
   /** Plafond de lancements en vol partagé avec les routes (MAX_IN_FLIGHT, 429) ; un plafond propre par défaut. */
@@ -178,17 +180,33 @@ export class TodoService {
     return { runId: last.folder, at: new Date(timeOf(last)).toISOString(), status: last.meta.status };
   }
 
+  /**
+   * Sujet qui suit une page : par le champ `notion` (ADR-0030), sinon (D162) par la page Notion qu'un sujet à l'état
+   * `a-rattacher` attend : « Suivre » mène alors à ce sujet et ne crée rien.
+   */
+  private subjectLookup(): (url: string) => string | null {
+    const snapshot = this.options.subjects.current();
+    const byNotion = notionLookup(snapshot);
+    const pending = pendingNotionPages(this.options.registry().registry.actions, { index: this.options.index, subjects: this.options.subjects });
+    return (url) => {
+      const found = byNotion(url)?.id;
+      if (found !== undefined) return found;
+      const page = notionPageId(url);
+      return page === null ? null : pending.get(page) ?? null;
+    };
+  }
+
   /** Ce que GET /api/todo rend ; jamais d'exception. */
   view(): TodoView {
     const action = this.action();
     if (!action) return { available: false };
     const cache = this.cache(action.id);
-    const subjectOf = notionLookup(this.options.subjects.current());
+    const subjectOf = this.subjectLookup();
     const running = this.running(action.id);
     return {
       available: true,
       actionId: action.id,
-      items: (cache?.items ?? []).map((item) => ({ ...item, subjectId: subjectOf(item.url)?.id ?? null })),
+      items: (cache?.items ?? []).map((item) => ({ ...item, subjectId: subjectOf(item.url) })),
       truncated: cache?.truncated ?? false,
       readAt: cache ? new Date(timeOf(cache.entry)).toISOString() : null,
       cacheRunId: cache?.entry.folder ?? null,
@@ -324,8 +342,8 @@ export class TodoService {
     if (!action) return { status: 404, body: { error: 'aucune action ne fournit la to-do' } };
     const item = this.cache(action.id)?.items.find((candidate) => candidate.url === url);
     if (!item) return { status: 404, body: { error: 'item absent de la to-do courante' } };
-    const existing = notionLookup(this.options.subjects.current())(item.url);
-    if (existing) return { status: 200, body: { subjectId: existing.id, existing: true } };
+    const existing = this.subjectLookup()(item.url);
+    if (existing !== null) return { status: 200, body: { subjectId: existing, existing: true } };
 
     const journeys = this.options.registry().registry.journeys ?? [];
     if (journeys.length === 0) return { status: 409, body: { error: 'aucun parcours déclaré au registre : un sujet ne peut pas être créé' } };

@@ -45,7 +45,7 @@ export class LaunchGate {
 
   /**
    * Lance par le CLI sous le plafond. Compté avant le spawn, décompté après l'ingestion du run ou l'échec. Un run créé
-   * puis passé en ECHEC, ou le run existant d'un doublon, est ingéré tout de suite. `subject-new` et `subject-mark` rendent un id de
+   * puis passé en ECHEC, ou le run existant d'un doublon, est ingéré tout de suite. `subject-new`, `subject-mark` et `subject-link` rendent un id de
    * sujet, jamais attendu dans l'index.
    */
   async launch(launcher: Launcher, request: LaunchRequest, index: GateIndex): Promise<GatedLaunch> {
@@ -57,7 +57,7 @@ export class LaunchGate {
         if (result.runId) index.ingest?.(result.runId);
         return { busy: false, result };
       }
-      if (request.command !== 'subject-new' && request.command !== 'subject-mark') {
+      if (request.command !== 'subject-new' && request.command !== 'subject-mark' && request.command !== 'subject-link') {
         if (index.get === undefined) index.ingest?.(result.id);
         else if (!(await this.waitIndexed(index, result.id))) {
           this.errors.set(`launch:${result.id}`, {
