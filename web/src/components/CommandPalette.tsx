@@ -8,7 +8,7 @@ import { fetchRuns, followTodo, launchRun, refreshTodo } from '../api.ts';
 import type { ActionSummary, RunSummary, SubjectItem, TodoItemView, TodoReadyView } from '../api.ts';
 import { isLaunchable } from '../actionsModel.ts';
 import { formatAgo, formatDate, motionSeconds, plural } from '../format.ts';
-import { useActions, useSubjects, useTodo } from '../hooks.ts';
+import { useActions, useDelayedSkeleton, useSubjects, useTodo } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel } from '../launch.ts';
 import type { LaunchFailure } from '../launch.ts';
 import {
@@ -31,6 +31,7 @@ import { isAllSubjectsQuery, matchSubjects, matchesAllSubjects } from '../subjec
 import { setTheme, useTheme } from '../theme.ts';
 import { REFRESH_LABEL, matchFollowItems, matchesRefreshCommand } from '../todoModel.ts';
 import { ArrowIcon, HatIcon, ListIcon, MoonIcon, PlayIcon, ReportIcon, SearchIcon, Spinner, SunIcon } from './Icons.tsx';
+import { PALETTE_SKELETON_ROWS, PaletteSkeletonGroup } from './skeletons/ListSkeletons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { FolderIcon, SubjectListIcon } from './SubjectIcons.tsx';
 
@@ -104,13 +105,15 @@ interface BodyProps {
   registryBroken?: boolean;
   /** Sujets (actifs et clos) ; vide tant qu'ils ne sont pas lus ou si leur lecture échoue : le groupe se tait. */
   subjects: SubjectItem[];
+  /** Les sujets ne sont pas encore lus (palette ouverte, ni donnée ni erreur) : le groupe paraît en squelette (#78, D142). */
+  subjectsLoading?: boolean;
   /** To-do Notion (#37) ; null sans action qui la fournit ou tant qu'elle n'est pas lue : ni commande ni ligne « Suivre ». */
   todo: TodoReadyView | null;
   /** Posé par le corps : « revient à la liste » depuis le choix du parcours ; rend vrai si l'Échap a été consommé (la palette reste ouverte). */
   backRef: MutableRefObject<(() => boolean) | null>;
 }
 
-function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subjects, todo, backRef }: BodyProps) {
+function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subjects, subjectsLoading = false, todo, backRef }: BodyProps) {
   const [query, setQuery] = useState('');
   const [value, setValue] = useState('');
   const [sendingId, setSendingId] = useState<string | null>(null);
@@ -124,6 +127,14 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
   /** Maj+Entrée ouvre le formulaire au lieu de lancer ; lu par `onSelect`, posé au `keydown`. */
   const wantForm = useRef(false);
   const runs = useRunResults(query);
+  // Squelette (#78, D142) : premier chargement seulement, jamais pendant une frappe. Le texte « Recherche en cours… » reste
+  // pour les lecteurs d'écran ; il n'est plus visible quand les lignes en squelette paraissent.
+  const runsRanOnce = useRef(false);
+  useEffect(() => {
+    if (!runs.loading) runsRanOnce.current = true;
+  }, [runs.loading]);
+  const runsFirstLoad = runs.loading && !runsRanOnce.current;
+  const skeletonVisible = useDelayedSkeleton(actionsLoading || runsFirstLoad || subjectsLoading);
   const slide = useMemo(() => motionSeconds('--motion-fast'), []);
 
   useEffect(() => {
@@ -404,7 +415,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
       </div>
 
       <Command.List className="palette__list" aria-busy={runs.loading} onPointerMove={onListPointerMove}>
-        <Command.Empty className="palette__empty">
+        <Command.Empty className={skeletonVisible ? 'visually-hidden' : 'palette__empty'}>
           {runs.loading || actionsLoading ? 'Recherche en cours…' : query.trim() ? `Rien ne correspond à « ${query.trim()} ».` : 'Aucune action, aucun compte rendu.'}
           {registryBroken && !actionsLoading ? (
             <button type="button" className="palette__emptylink" onClick={() => go(actionsPath())}>
@@ -437,6 +448,10 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
               );
             })}
           </Command.Group>
+        ) : null}
+
+        {!choosing && skeletonVisible && actionsLoading ? (
+          <PaletteSkeletonGroup label="Lancer" kind="action" rows={PALETTE_SKELETON_ROWS.actions} />
         ) : null}
 
         {!choosing && shown.length > 0 ? (
@@ -536,6 +551,10 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
           </Command.Group>
         ) : null}
 
+        {!choosing && skeletonVisible && subjectsLoading ? (
+          <PaletteSkeletonGroup label="Sujets" kind="action" rows={PALETTE_SKELETON_ROWS.subjects} tag="4.5rem" />
+        ) : null}
+
         {!choosing && subjectCount > 0 ? (
           <Command.Group heading={<GroupHeading label="Sujets" count={subjectCount} />} className="palette__group">
             {showAllSubjects ? (
@@ -627,6 +646,10 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
               </Command.Item>
             ))}
           </Command.Group>
+        ) : null}
+
+        {!choosing && skeletonVisible && runsFirstLoad ? (
+          <PaletteSkeletonGroup label="Ouvrir un CR" kind="run" rows={PALETTE_SKELETON_ROWS.runs} />
         ) : null}
 
         {!choosing && (runs.items.length > 0 || runs.failed) ? (
@@ -876,6 +899,7 @@ export function CommandPalette() {
             go={go}
             registryBroken={actions.length === 0 && (data?.registryErrors?.length ?? 0) > 0}
             subjects={subjects}
+            subjectsLoading={open && subjectsPoll.data === null && !subjectsPoll.error}
             todo={todo}
             backRef={backRef}
           />

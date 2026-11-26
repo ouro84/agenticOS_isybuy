@@ -2,7 +2,8 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import type { ResumeItem, SubjectItem, SubjectsResponse } from '../api.ts';
 import { useScreenError } from '../healthState.ts';
 import { formatWhen, plural } from '../format.ts';
-import { useSubjects } from '../hooks.ts';
+import { useLinkState, useSubjects } from '../hooks.ts';
+import { isWaiting } from '../skeletonGate.ts';
 import { IzyFigure } from '../izy/IzyFigure.tsx';
 import { parseRoute, subjectPath, screenTitleRef } from '../routes.ts';
 import { EMPTY_SUBJECT_FILTERS, applySubjectFilters, parseSubjectFilters, resumeText } from '../subjectFilters.ts';
@@ -11,6 +12,8 @@ import { activeSubjects, stateWord } from '../subjectModel.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { Panel, Slot, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
+import { SkeletonZone } from './Skeleton.tsx';
+import { SubjectsSkeleton } from './skeletons/ListSkeletons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { TodoSection } from './TodoSection.tsx';
@@ -201,6 +204,7 @@ export function SubjectsView() {
   const active = activeSubjects(filtered);
   const closed = filtered.filter((item) => item.status === 'clos');
   const shared = data ? sharedKeys(data) : new Set<string>();
+  const waiting = isWaiting(loading, data, error, useLinkState());
   const empty = data !== null && data.items.length === 0 && data.invalid.length === 0 && data.issues.length === 0;
 
   return (
@@ -218,15 +222,10 @@ export function SubjectsView() {
       </div>
 
       {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}
-      {loading && !data && !error ? (
-        <p className="state" role="status">
-          Chargement des sujets…
-        </p>
-      ) : null}
-
       {/* La to-do Notion se tait sans action `fournit: todo` ; un sujet créé depuis elle relit la liste ci-dessous. */}
       <TodoSection onFollowed={reload} />
 
+      <SkeletonZone waiting={waiting} label="des sujets" skeleton={<SubjectsSkeleton />}>
       {data ? <Issues data={data} /> : null}
       {empty ? <Empty /> : null}
 
@@ -276,6 +275,7 @@ export function SubjectsView() {
           ) : null}
         </Panel>
       ) : null}
+      </SkeletonZone>
     </main>
   );
 }

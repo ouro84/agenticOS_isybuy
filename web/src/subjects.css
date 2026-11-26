@@ -1598,3 +1598,20 @@ a.subj-badge:hover .subj-badge__title {
     scroll-behavior: smooth;
   }
 }
+
+/* Squelette de chargement (#78, ADR-0036). */
+/* Sous-ligne en grille : une barre par ligne que le vrai texte prend (identifiant mono, clés Jira). */
+.subj-skel__sub {
+  display: grid;
+  row-gap: 1px;
+}
+/* Gabarit étroit : sous 560 px, le titre d'un sujet passe sur deux lignes et sa sous-ligne sur trois. */
+@media (min-width: 561px) {
+  .skeleton-nw {
+    display: none;
+  }
+}
+/* Primitive posée dans un hôte dont la règle vise « span » (.subj-row__runs span) : elle garde la police de son parent. */
+.subj-row__runs b > .skeleton-line {
+  font-size: inherit;
+}

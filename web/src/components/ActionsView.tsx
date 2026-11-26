@@ -15,7 +15,8 @@ import {
 } from '../actionsModel.ts';
 import type { ActionActivity, ActionBlock, ActionFilters, ActionRouteStop } from '../actionsModel.ts';
 import { formatDate, formatWhen, plural } from '../format.ts';
-import { useActions, useRuns } from '../hooks.ts';
+import { useActions, useDelayedSkeleton, useLinkState, useRuns } from '../hooks.ts';
+import { isWaiting } from '../skeletonGate.ts';
 import { providerLabel } from '../provider.ts';
 import { ACTIONS_PATH, historyPath, homePath, screenTitleRef } from '../routes.ts';
 import { useViewPref } from '../viewPrefs.ts';
@@ -28,6 +29,8 @@ import { ErrorBanner } from './ErrorBanner.tsx';
 import { FoldBand } from './FoldBand.tsx';
 import { Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
+import { SkeletonZone } from './Skeleton.tsx';
+import { ActionsBarSkeleton, ActionsMapSkeleton, ActionsSkeleton, ActionsSubtitleSkeleton } from './skeletons/ListSkeletons.tsx';
 import { RegistryErrors, UndeclaredPrompts } from './RegistryIssues.tsx';
 import { RoutineCard } from './RoutineCard.tsx';
 
@@ -250,6 +253,9 @@ interface ScreenProps {
 export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
   const { data, error, loading } = useActions();
   const screenError = useScreenError(error, 'Les actions n’ont pas pu être lues.');
+  // Premier chargement : le squelette (#78) couvre le sous-titre, les filtres, la carte des passages et le panneau.
+  const waiting = isWaiting(loading, data, error, useLinkState());
+  const skeleton = useDelayedSkeleton(waiting);
   const runs = useRuns(RECENT_RUNS).data;
   const now = useMinuteClock();
   const panelTitleId = useId();
@@ -342,12 +348,17 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
             {plural(launchable.length, 'action', 'actions')}, {plural(new Set(launchable.map((action) => action.provider)).size, 'fournisseur', 'fournisseurs')},{' '}
             {plural(plannedActions.length, 'planifiée', 'planifiées')}
           </p>
+        ) : skeleton ? (
+          <ActionsSubtitleSkeleton />
         ) : null}
       </div>
 
       {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}
 
       {view ? <RegistryErrors data={view} /> : null}
+
+      {skeleton ? <ActionsBarSkeleton /> : null}
+      {skeleton ? <ActionsMapSkeleton /> : null}
 
       {view && launchable.length > 0 ? (
         <ActionsFilters filters={filters} providers={providers} shown={shown} total={launchable.length} inputRef={searchRef} onChange={change} onReset={reset} />
@@ -380,11 +391,7 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
       <div className="actions-grid" data-selected={selectedId === null ? undefined : ''}>
         <Panel className="cmdpanel" aria-labelledby={panelTitleId}>
           <ZoneHeader title="Panneau de commandes" id={panelTitleId} unit="par étape de parcours, fournisseur en puce" />
-          {loading && !view ? (
-            <p className="state" role="status">
-              Chargement des actions…
-            </p>
-          ) : null}
+          <SkeletonZone waiting={waiting} label="des actions" skeleton={<ActionsSkeleton />}>
           {view && launchable.length === 0 ? (
             <div className="empty">
               <p className="empty__title">Aucune action à lancer.</p>
@@ -446,6 +453,7 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
               <Link to={homePath()}>boîte</Link>.
             </p>
           ) : null}
+          </SkeletonZone>
         </Panel>
         {renderOrder(ctx)}
       </div>
@@ -478,3 +486,4 @@ export function ActionsView() {
     />
   );
 }
+

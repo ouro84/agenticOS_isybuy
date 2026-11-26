@@ -1196,3 +1196,8 @@
     justify-content: center;
   }
 }
+
+/* Squelette de chargement (#78, ADR-0036) : la durée se cale à droite de sa case. */
+.hskel-end {
+  margin-left: auto;
+}
