@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { DocumentGroup, DocumentRefusal, RunDocument } from '../web/src/api.ts';
 import {
-  DOCUMENT_REFUSALS, documentKey, documentsUnit, findPreviewDocument, formatJsonPreview, openBlockedText, OPEN_BLOCKED_TEXT, orderGroupsForDisplay,
+  DOCUMENT_REFUSALS, documentKey, documentsUnit, findPreviewDocument, formatJsonPreview, OPEN_BLOCKED_TEXT, orderGroupsForDisplay,
   outputErrorText, partialText, refusalText, undeclaredText, versionsText, VERSIONS_WARNING,
 } from '../web/src/documentModel.ts';
 
@@ -169,20 +169,12 @@ describe('formatJsonPreview', () => {
 });
 
 describe('ouverture désactivée pour un format (.html)', () => {
-  it('open faux sans raison de refus : une raison écrite, courte, qui renvoie à l’explorateur', () => {
-    const text = openBlockedText({ open: false, reason: null });
-    assert.equal(text, OPEN_BLOCKED_TEXT);
-    assert.ok(text !== null && text.length < 200);
+  it('OPEN_BLOCKED_TEXT : courte, renvoie à l’explorateur, sans chemin', () => {
+    assert.ok(OPEN_BLOCKED_TEXT.length < 200);
     assert.match(OPEN_BLOCKED_TEXT, /désactivée/);
     assert.match(OPEN_BLOCKED_TEXT, /ressources distantes/);
     assert.match(OPEN_BLOCKED_TEXT, /Afficher dans l’explorateur/);
     assert.ok(!/[\\/]/.test(OPEN_BLOCKED_TEXT), 'aucun chemin');
-  });
-
-  it('ouverture permise, ou fichier refusé pour un motif connu : pas ce texte', () => {
-    assert.equal(openBlockedText({ open: true, reason: null }), null);
-    assert.equal(openBlockedText({ open: false, reason: 'absent' }), null);
-    assert.equal(openBlockedText({ open: false, reason: 'extension' }), null);
   });
 
   it('403 « open-blocked » (reason html) : la même phrase que sur la ligne', () => {

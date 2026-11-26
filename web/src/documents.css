@@ -82,12 +82,11 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 0 var(--space-2);
+  /* Ligne réservée : le message d'un geste ne pousse pas la liste sous le pointeur. */
+  min-height: 20px;
+  margin: 0 0 var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--text-small);
-}
-.docs-note:empty {
-  margin: 0;
 }
 .docs-note[data-tone='error'] {
   color: var(--color-text);
@@ -601,5 +600,85 @@
   }
   .doc__versions .doc__run {
     min-height: 44px;
+  }
+}
+
+/* ---------- Page d'un run : section « Fichiers produits » (#98, maquette validée) ---------- */
+
+/* Pas de colonne « run du … » : on est sur ce run. Trois colonnes : case, nom et sous-ligne, gestes. */
+.run-files .doc {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+}
+.run-files .doc__actions {
+  grid-row: 1;
+  grid-column: 3;
+}
+.run-files .doc__why {
+  grid-row: auto;
+  grid-column: 2 / -1;
+}
+/* Type du fichier dans la sous-ligne, en mots (« Markdown », « Classeur Excel ») */
+.doc__kind {
+  color: var(--color-text-muted);
+}
+.doc__note {
+  color: var(--color-text-faint);
+}
+.run-files .doc__name--btn > span:first-child,
+.run-files span.doc__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Nom en texte (fichier indisponible ou .html sans geste) : encre du texte, pas de sarcelle, il ne fait rien */
+.run-files span.doc__name {
+  color: var(--color-text);
+}
+.run-files .doc[data-missing] span.doc__name,
+.run-files .doc[data-refused] span.doc__name {
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 560px) {
+  /* Le nom prend toute la largeur ; la sous-ligne (type, motif) et les gestes partagent le second rang. */
+  .run-files .doc {
+    align-items: start;
+  }
+  .run-files .doc > .slot {
+    grid-row: 1;
+    align-self: center;
+  }
+  .run-files .doc__main {
+    display: contents;
+  }
+  .run-files .doc__main > .doc__name {
+    grid-row: 1;
+    grid-column: 2 / -1;
+  }
+  .run-files .doc__sub {
+    grid-row: 2;
+    grid-column: 2;
+    align-self: center;
+  }
+  .run-files .doc__actions {
+    grid-row: 2;
+    grid-column: 3;
+    justify-content: flex-end;
+  }
+  .run-files .doc__why {
+    grid-column: 1 / -1;
+  }
+  /* Nom long : deux lignes au plus, coupées n'importe où, puis une ellipse. Le nom entier reste dans l'infobulle,
+     dans le nom accessible et dans le titre de l'aperçu. (Le panneau d'un sujet, lui, déroule le nom entier.) */
+  .run-files .doc__name--btn > span:first-child,
+  .run-files span.doc__name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .run-files .doc__name--btn {
+    white-space: normal;
   }
 }

@@ -565,3 +565,73 @@ describe('POST /api/runs/:id/questions/:qid/open', () => {
     assert.equal(opened.length, before);
   });
 });
+
+describe('liens symboliques vers un partage réseau (#98)', () => {
+  const R = 'C:\\racine';
+  const enoent = () => Object.assign(new Error('absent'), { code: 'ENOENT' });
+  /** Faux fs : `links` associe un chemin à la cible lue par readlink ; tout autre chemin n'est pas un lien. Note realpath. */
+  const fsWithLinks = (links: Record<string, string>) => {
+    const realpaths: string[] = [];
+    const fs: OpenFs = {
+      realpath: (file) => (realpaths.push(file), file),
+      isFile: () => true,
+      lstat: (file) => {
+        if (file === R || file in links || file.startsWith(`${R}\\`)) return { isSymbolicLink: () => file in links };
+        throw enoent();
+      },
+      readlink: (file) => {
+        const target = links[file];
+        if (target === undefined) throw enoent();
+        return target;
+      },
+    };
+    return { fs, realpaths };
+  };
+
+  for (const target of ['\\\\srv\\partage\\d', '//srv/partage/d', '\\\\?\\UNC\\srv\\partage\\d', '\\\\.\\pipe\\x', '\\\\?\\C:\\Windows', '\\??\\UNC\\srv\\p']) {
+    it(`lien vers ${target} : outside, sans suivre le lien`, () => {
+      const { fs, realpaths } = fsWithLinks({ [`${R}\\lien`]: target });
+      assert.deepEqual(resolveUnderRoots(`${R}\\lien\\a.md`, [R], fs), { ok: false, reason: 'outside' });
+      assert.deepEqual(realpaths.filter((p) => p.startsWith(`${R}\\lien`)), [], 'aucun realpath sur le chemin du lien');
+    });
+  }
+
+  it('lien en milieu de chemin et lien final vers un partage : outside', () => {
+    const a = fsWithLinks({ [`${R}\\d\\lien`]: '\\\\srv\\p' });
+    assert.deepEqual(resolveUnderRoots(`${R}\\d\\lien\\sous\\a.md`, [R], a.fs), { ok: false, reason: 'outside' });
+    const b = fsWithLinks({ [`${R}\\a.md`]: '\\\\srv\\p\\a.md' });
+    assert.deepEqual(resolveUnderRoots(`${R}\\a.md`, [R], b.fs), { ok: false, reason: 'outside' });
+  });
+
+  it('chaîne : un lien local qui mène à un lien vers un partage est refusé aussi', () => {
+    const { fs, realpaths } = fsWithLinks({ [`${R}\\l1`]: `${R}\\l2`, [`${R}\\l2`]: '\\\\srv\\p' });
+    assert.deepEqual(resolveUnderRoots(`${R}\\l1\\a.md`, [R], fs), { ok: false, reason: 'outside' });
+    assert.deepEqual(realpaths.filter((p) => p.includes('l1') || p.includes('l2')), []);
+  });
+
+  it('lien vers un dossier local : le parcours le laisse passer (realpath tranche ensuite)', () => {
+    const { fs } = fsWithLinks({ [`${R}\\lien`]: `${R}\\vrai` });
+    assert.deepEqual(resolveUnderRoots(`${R}\\lien\\a.md`, [R], fs), { ok: true, file: `${R}\\lien\\a.md` });
+  });
+
+  it('boucle de liens : refusée, pas de blocage', () => {
+    const { fs } = fsWithLinks({ [`${R}\\a`]: `${R}\\b`, [`${R}\\b`]: `${R}\\a` });
+    assert.deepEqual(resolveUnderRoots(`${R}\\a\\x.md`, [R], fs), { ok: false, reason: 'outside' });
+  });
+
+  it('le refus vaut aussi pour le source d’une question (#29)', () => {
+    const { fs } = fsWithLinks({ [`${R}\\lien`]: '\\\\srv\\p' });
+    assert.deepEqual(resolveOpenable(`${R}\\lien\\a.md#L3`, [R], fs), { ok: false, reason: 'outside' });
+  });
+
+  it('avec le vrai système de fichiers : un fichier ordinaire passe, un composant absent laisse missing', () => {
+    const base = mkdtempSync(path.join(tmpdir(), 'agenticos-liens-'));
+    try {
+      const present = touch(path.join(base, 'reel', 'ok.md'));
+      assert.equal(resolveUnderRoots(present, [base]).ok, true);
+      assert.deepEqual(resolveUnderRoots(path.join(base, 'nulle', 'part.md'), [base]), { ok: false, reason: 'missing' });
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+});

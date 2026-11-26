@@ -189,10 +189,14 @@ export interface GrantedCall {
 /** Autoriser possible (`ok`), ou refus avec un code stable et une raison en français. */
 export type Authorizable = { ok: true } | { ok: false; code: string; reason: string };
 
+/** Copie de `OutputState` de `src/server/view.ts` (#98). */
+export type OutputState = 'ok' | 'absent' | 'outside' | 'extension' | 'action-absente' | 'unknown';
+
+/** Fichier produit d'un run (copie de `OutputLink` de `src/server/view.ts`) : jamais de chemin, l'IHM adresse `outputs/:n`. */
 export interface RunOutput {
   n: number;
   name: string;
-  path: string;
+  state: OutputState;
 }
 
 /** Run lié affiché dans le détail : parent, suite, relance, original d'une relance. */

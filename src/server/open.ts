@@ -5,7 +5,7 @@
 // l'ouverture : seule une liste blanche passe.
 
 import { spawn } from 'node:child_process';
-import { realpathSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, lstatSync, openSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { isInside } from '../paths.ts';
 import type { Action } from '../registry/schema.ts';
@@ -48,13 +48,41 @@ export type OpenRefusal = 'outside' | 'extension' | 'missing' | 'not-file';
 /** Motifs de refus d'un fichier produit (ADR-0033) : `missing` de `OpenRefusal` y devient `absent`. */
 export type DocumentRefusal = 'unknown' | 'action-absente' | 'absent' | 'not-file' | 'outside' | 'extension';
 
-/** Accès au système de fichiers de `resolveUnderRoots`, remplaçable en test (preuve qu'un refus n'y touche pas). */
+/** Identité d'un fichier sur le disque (volume et numéro) : deux chemins qui la partagent désignent le même fichier. */
+export interface FileId {
+  dev: number | bigint;
+  ino: number | bigint;
+}
+
+/**
+ * Accès au système de fichiers de `resolveUnderRoots` et de l'ouverture vérifiée, remplaçable en test (preuve qu'un refus
+ * n'y touche pas). Les membres facultatifs servent le parcours des liens (`lstat`, `readlink`) et l'ouverture vérifiée
+ * (`openRead`, `fstat`, `stat`, `close`) ; un faux système de fichiers qui les omet reçoit ceux du vrai (`withRealDefaults`).
+ */
 export interface OpenFs {
   realpath: (file: string) => string;
   isFile: (file: string) => boolean;
+  lstat?: (file: string) => { isSymbolicLink: () => boolean };
+  readlink?: (file: string) => string;
+  openRead?: (file: string) => number;
+  fstat?: (fd: number) => FileId;
+  stat?: (file: string) => FileId;
+  close?: (fd: number) => void;
 }
 
-const realFs: OpenFs = { realpath: (file) => realpathSync(file), isFile: (file) => statSync(file).isFile() };
+const realFs: Required<OpenFs> = {
+  realpath: (file) => realpathSync(file),
+  isFile: (file) => statSync(file).isFile(),
+  lstat: (file) => lstatSync(file),
+  readlink: (file) => readlinkSync(file),
+  openRead: (file) => openSync(file, 'r'),
+  fstat: (fd) => fstatSync(fd, { bigint: true }),
+  stat: (file) => statSync(file, { bigint: true }),
+  close: (fd) => closeSync(fd),
+};
+
+/** Les membres du faux système de fichiers, complétés par ceux du vrai. */
+const withRealDefaults = (fs: OpenFs): Required<OpenFs> => ({ ...realFs, ...fs });
 
 /** Chemin réel d'une racine, `null` si elle n'existe pas. */
 export type RealRootOf = (root: string) => string | null;
@@ -78,11 +106,56 @@ export function realRootCache(fs: OpenFs = realFs): RealRootOf {
   };
 }
 
+/** Cible de lien qui mène à un hôte réseau ou à un appareil (UNC, `\\?\`, `\\.\`, `\??\`) : on ne la suit jamais. */
+const isNetworkOrDeviceTarget = (target: string) => /^[\\/]{2}/.test(target) || /^\\\?\?\\/.test(target);
+
+/** Liens suivis au plus, tous parcours confondus : au-delà (boucle, chaîne démesurée), le chemin est refusé. */
+const MAX_LINK_HOPS = 16;
+
 /**
- * Chemin réel d'un fichier sous les racines, ou le motif du refus. Avant TOUT appel au système de fichiers, le chemin
- * résolu doit être lexicalement sous l'une des racines telles que configurées (sinon `outside`) : un chemin UNC
- * (deux barres obliques ou inverses, puis hôte) ou d'appareil (préfixe `\\?\` ou `\\.\`) ferait contacter un hôte réseau (NTLM) dès le stat.
- * Un `:` après la lettre de lecteur (flux de données alterné `x.exe:s.md`) est refusé en `extension`. Ensuite :
+ * Vrai si un composant du chemin, sous la racine puis le long des liens rencontrés, est un lien symbolique ou une
+ * jonction dont la cible est un hôte réseau ou un appareil. Chaque composant passe par `lstat` (qui ne suit pas le lien),
+ * jamais par `realpath` ni `stat` : suivre le lien ferait déjà contacter l'hôte (NTLM). Un lien local est suivi à son
+ * tour, composant par composant. Un composant absent arrête le parcours (le `realpath` suivant dira `missing`).
+ * Trop de liens (boucle) : refusé.
+ */
+function leadsToNetwork(candidate: string, root: string, fs: Required<OpenFs>): boolean {
+  let hops = 0;
+  const walk = (target: string, from: string): boolean => {
+    const parts = path.relative(from, target).split(path.sep).filter((part) => part !== '');
+    let current = from;
+    for (const part of parts) {
+      current = path.join(current, part);
+      let isLink: boolean;
+      try {
+        isLink = fs.lstat(current).isSymbolicLink();
+      } catch {
+        return false;
+      }
+      if (!isLink) continue;
+      if (++hops > MAX_LINK_HOPS) return true;
+      let link: string;
+      try {
+        link = fs.readlink(current);
+      } catch {
+        return false;
+      }
+      if (isNetworkOrDeviceTarget(link)) return true;
+      const next = path.resolve(path.dirname(current), link);
+      if (walk(next, path.parse(next).root)) return true;
+    }
+    return false;
+  };
+  return walk(candidate, root);
+}
+
+/**
+ * Chemin réel d'un fichier sous les racines, ou le motif du refus. Avant le moindre appel au système de fichiers sur le
+ * fichier, le chemin résolu doit être lexicalement sous l'une des racines telles que configurées (sinon `outside`) : un
+ * chemin UNC (deux barres obliques ou inverses, puis hôte) ou d'appareil (préfixe `\\?\` ou `\\.\`) ferait contacter un hôte réseau (NTLM) dès le stat.
+ * Un `:` après la lettre de lecteur (flux de données alterné `x.exe:s.md`) est refusé en `extension`. Puis, avant tout
+ * realpath, les composants sous la racine sont parcourus par `lstat` et `readlink` : un lien symbolique ou une jonction
+ * qui mène à un UNC ou à un appareil est refusé (`outside`) sans être suivi (`leadsToNetwork`). Ensuite :
  * realpath (absent : `missing`), fichier ordinaire (`not-file`), sous une racine passée par realpath (`outside`,
  * liens symboliques et jonctions résolus), extension de la liste blanche sans casse (`extension`).
  * Aucun retrait d'ancre `#` : un nom de fichier produit peut en contenir un. `raw` n'est pas rogné non plus.
@@ -105,6 +178,8 @@ export function resolveUnderRoots(
   const candidate = path.resolve(base, raw);
   if (!roots.some((root) => isInside(path.resolve(root), candidate))) return { ok: false, reason: 'outside' };
   if (candidate.indexOf(':', 2) !== -1) return { ok: false, reason: 'extension' };
+  const home = roots.map((root) => path.resolve(root)).find((root) => isInside(root, candidate));
+  if (home !== undefined && leadsToNetwork(candidate, home, withRealDefaults(fs))) return { ok: false, reason: 'outside' };
   const real: string[] = [];
   const realOf = realRootOf ?? realRootCache(fs);
   for (const root of roots) {
@@ -198,3 +273,84 @@ export const openWithDefaultApp: FileOpener = (file) => launchDetached('Open-Fil
 
 /** Révélateur réel : `scripts/Show-InExplorer.ps1` sélectionne le fichier dans l'explorateur, chemin dans `AGENTICOS_REVEAL_PATH`. */
 export const revealInExplorer: FileOpener = (file) => launchDetached('Show-InExplorer.ps1', 'AGENTICOS_REVEAL_PATH', file);
+
+/** Types servis par `GET /api/runs/:id/outputs/:n` : lisibles en ligne (texte brut, PDF, images) ou en téléchargement forcé. */
+const INLINE_TYPES: Readonly<Record<string, string>> = {
+  '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.json': 'text/plain; charset=utf-8',
+  '.yaml': 'text/plain; charset=utf-8', '.yml': 'text/plain; charset=utf-8', '.csv': 'text/plain; charset=utf-8',
+  '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+};
+
+/**
+ * En-têtes d'un fichier produit servi (#98). Jamais de type exécutable par le navigateur : `.html` et les formats Office
+ * sortent en `application/octet-stream` avec `attachment`. `displayName` vient d'un `meta.json` relu : on n'en garde que
+ * la base, contrôles et caractères de format remplacés par `?`, 200 caractères au plus, encodée en `filename*`.
+ * Une extension hors liste blanche n'arrive jamais ici (refusée en 403 par `resolveRunOutput`).
+ */
+export function safeDisplayName(displayName: string): string {
+  const base = path.win32.basename(displayName).replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, '?');
+  return [...(base === '' ? '?' : base)].slice(0, 200).join('');
+}
+
+export function servedHeaders(file: string, displayName: string): Record<string, string> {
+  const name = safeDisplayName(displayName);
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+  const inlineType = INLINE_TYPES[path.extname(file).toLowerCase()];
+  return {
+    'Content-Type': inlineType ?? 'application/octet-stream',
+    'Content-Disposition': `${inlineType === undefined ? 'attachment' : 'inline'}; filename*=UTF-8''${encoded}`,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'no-store',
+    // En profondeur : jamais embarqué ni chargé depuis une autre origine ; un texte ou une image ne s'exécute pas s'il est ouvert seul.
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'X-Frame-Options': 'DENY',
+    ...(inlineType !== undefined && inlineType !== 'application/pdf' && { 'Content-Security-Policy': "default-src 'none'; sandbox" }),
+  };
+}
+
+/**
+ * Descripteur ouvert en lecture sur un fichier produit déjà validé par `resolveRunOutput`, ou `null` (404 absent). Ferme la
+ * course entre la vérification et la lecture : on ouvre d'abord, puis on refait `realpath` du fichier, on exige qu'il reste
+ * sous une racine réelle et que le descripteur ouvert (`fstat`) désigne le même fichier (volume et numéro) que le chemin
+ * revalidé (`stat`). Un lien ou un dossier échangé entre-temps donne un autre fichier : le descripteur est alors fermé.
+ * L'appelant lit ensuite dans ce descripteur, jamais par le chemin. `roots` : dossiers du registre, résolus par `realRootOf`.
+ */
+export function openVerified(
+  file: string, roots: readonly string[], fs: OpenFs = realFs, realRootOf: RealRootOf = realRootCache(fs),
+): { fd: number; close: () => void } | null {
+  const io = withRealDefaults(fs);
+  let fd: number;
+  try {
+    fd = io.openRead(file);
+  } catch {
+    return null;
+  }
+  const close = () => {
+    try {
+      io.close(fd);
+    } catch {
+      // déjà fermé
+    }
+  };
+  try {
+    const again = io.realpath(file);
+    const real = roots.map((root) => realRootOf(root)).filter((root): root is string => root !== null);
+    // Le chemin revalidé doit rester le fichier validé : un dernier composant devenu lien vers un autre fichier sous la racine
+    // passerait sinon (le descripteur et `again` désigneraient ensemble ce même autre fichier).
+    const sameFile = process.platform === 'win32' ? again.toLowerCase() === file.toLowerCase() : again === file;
+    if (!sameFile || !real.some((root) => isInside(root, again))) {
+      close();
+      return null;
+    }
+    const opened = io.fstat(fd);
+    const named = io.stat(again);
+    if (BigInt(opened.dev) !== BigInt(named.dev) || BigInt(opened.ino) !== BigInt(named.ino)) {
+      close();
+      return null;
+    }
+  } catch {
+    close();
+    return null;
+  }
+  return { fd, close };
+}

@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef } from 'react';
 import type { RefObject } from 'react';
-import { ApiError, outputUrl } from '../api.ts';
+import { ApiError } from '../api.ts';
 import type { RunDetail } from '../api.ts';
 import { formatValue } from '../format.ts';
 import { useReadControl, useRun, useStopControl } from '../hooks.ts';
@@ -20,7 +20,7 @@ import { QuestionsPanel } from './QuestionsPanel.tsx';
 import { RunFiche } from './RunFiche.tsx';
 import { RunFinale, RunRewards } from './RunFinale.tsx';
 import { TargetPanel } from './SendQuestions.tsx';
-import { RunFileIcon } from './RunIcons.tsx';
+import { RunOutputs } from './OutputRow.tsx';
 import { RunLastAction } from './RunLastAction.tsx';
 import { SubjectInherit } from './RunSubject.tsx';
 import { SubjectBadge } from './SubjectBadge.tsx';
@@ -51,28 +51,7 @@ function ReportBody({ source }: { source: string }) {
 function RunExtras({ run }: { run: RunDetail }) {
   return (
     <>
-      {run.outputs.length > 0 ? (
-        <section className="panel run-files" aria-labelledby="outputs-title">
-          <header className="zone-head">
-            <h2 id="outputs-title" className="zone-head__title">
-              Fichiers produits
-            </h2>
-            <span className="zone-head__count">
-              <b className="num">{run.outputs.length}</b>
-            </span>
-          </header>
-          <ul className="run-files__list">
-            {run.outputs.map((output) => (
-              <li key={output.n}>
-                <a className="run-files__link" href={outputUrl(run.id, output.n)} target="_blank" rel="noopener noreferrer">
-                  <RunFileIcon />
-                  {output.name}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      {run.outputs.length > 0 ? <RunOutputs run={run} /> : null}
       <ChainList id="children-title" title="Suites" items={run.children} />
       <ChainList id="replays-title" title="Relances" items={run.replays} />
       {run.hasTranscript ? (

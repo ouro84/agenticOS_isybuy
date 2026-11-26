@@ -17,6 +17,7 @@ import { composeQuestionsText, decisionMarkOf, isLocked, openQuestionIds, params
 import type { QuestionState, SendState, SendView } from '../runs/sends.ts';
 import type { TreatedItem } from '../runs/treated.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
+import { safeDisplayName } from './open.ts';
 import type { IndexedRun, ParsedReport, RunDecision } from './index.ts';
 import type { GrantedCall } from './steps.ts';
 
@@ -90,10 +91,14 @@ export interface RunSummary {
   subjectInferred?: boolean;
 }
 
+/** État d'un fichier produit dans le détail d'un run (#98) : `ok` ou le motif de refus de `resolveRunOutput` (`not-file` y devient `absent`). */
+export type OutputState = 'ok' | 'absent' | 'outside' | 'extension' | 'action-absente' | 'unknown';
+
+/** Fichier produit d'un run : jamais de chemin absolu (ADR-0015), l'IHM adresse `outputs/:n`. */
 export interface OutputLink {
   n: number;
   name: string;
-  path: string;
+  state: OutputState;
 }
 
 /** Run lié affiché dans le détail (parent, suite, relance, original). */
@@ -620,6 +625,8 @@ export interface DetailExtras {
   sendExtras?: SendExtras;
   /** Envoi possible, brouillon et réponses héritées, calculés par la route ; sans eux, `questions` sert des valeurs vides. */
   questionsExtras?: QuestionsExtras;
+  /** État de chaque fichier produit (même ordre que `meta.outputs`), calculé par la route ; sans lui, `unknown`. */
+  outputStates?: readonly OutputState[];
 }
 
 export function runSummary(entry: IndexedRun): RunSummary {
@@ -671,18 +678,53 @@ function withQuestionsExtras(view: QuestionsView | null, extras: QuestionsExtras
   return { ...view, ...(extras ?? { answerable: null, draft: null, inherited: Object.create(null) as Record<string, InheritedAnswer> }) };
 }
 
+/** `meta` sans `outputs` (copie : l'entrée indexée n'est jamais modifiée). */
+function withoutOutputs(meta: RunMeta): RunMeta {
+  const { outputs: _outputs, ...rest } = meta;
+  return rest as RunMeta;
+}
+
+/** Nom affiché d'un fichier produit : base du chemin, contrôles, caractères de format et substituts isolés remplacés par `?`, 200 caractères au plus. */
+function displayName(file: unknown): string {
+  return safeDisplayName(typeof file === 'string' ? file : '');
+}
+
+/** Ligne de la section « Fichiers produits » écrite par `appendixSections` : `- [nom](file:///…)` (`file://serveur/…` pour un chemin UNC). */
+const OUTPUT_APPENDIX_LINE = /^- \[.*\]\(file:\/\/.*\)$/;
+
+/**
+ * Rend le compte rendu sans sa dernière section « Fichiers produits » quand elle suit le format que `src/runs/report.ts`
+ * (`appendixSections`) ajoute après le corps : un titre, puis uniquement des lignes `- [nom](file:///…)`. Ces liens portent
+ * les chemins absolus des fichiers (#98) : la page d'un run liste les fichiers par `outputs`, sans chemin. Une section de même
+ * titre écrite par l'agent (autre contenu) reste intacte. `report.md` sur disque n'est pas touché ; autres sections gardées.
+ */
+export function stripOutputsAppendix(report: string, hasOutputs: boolean): string {
+  // Sans fichier produit déclaré, `report.ts` n'a rien ajouté : une section de ce titre vient de l'agent.
+  if (!hasOutputs) return report;
+  const heading = /(^|\n)## Fichiers produits\r?\n\r?\n/g;
+  let last: RegExpExecArray | null = null;
+  for (let found = heading.exec(report); found !== null; found = heading.exec(report)) last = found;
+  if (last === null) return report;
+  const lines = report.slice(last.index + last[0].length).trimEnd().split(/\r?\n/);
+  if (lines.length === 0 || !lines.every((line) => OUTPUT_APPENDIX_LINE.test(line))) return report;
+  return report.slice(0, last.index).trimEnd();
+}
+
 export function runDetail(
   entry: IndexedRun, report: ParsedReport | null, chain: ChainView = EMPTY_CHAIN, extras: DetailExtras = { proposals: null, grantedCalls: null },
 ): RunDetail {
   return {
     ...runSummary(entry),
     ...chain,
-    meta: entry.meta,
+    // Copie sans `outputs` : les chemins absolus des fichiers produits ne quittent pas le serveur (#98).
+    meta: withoutOutputs(entry.meta),
     marks: entry.marks,
     // Le bloc brut `propositions` s'affiche en cartes, pas en Markdown ; report.md sur disque reste intact.
-    report: report === null ? null : { ...report, body: stripQuestionsBlock(stripProposalsBlock(report.body)) },
+    report: report === null ? null : { ...report, body: stripOutputsAppendix(stripQuestionsBlock(stripProposalsBlock(report.body)), Array.isArray(entry.meta.outputs) && entry.meta.outputs.length > 0) },
     reportError: null,
-    outputs: (entry.meta.outputs ?? []).map((file, n) => ({ n, name: path.basename(file), path: file })),
+    outputs: (Array.isArray(entry.meta.outputs) ? entry.meta.outputs : []).map((file: unknown, n) => ({
+      n, name: displayName(file), state: extras.outputStates?.[n] ?? 'unknown',
+    })),
     permissionDenials: entry.meta.permissionDenials,
     proposals: extras.proposals,
     questions: withQuestionsExtras(questionsView(entry.meta, report?.body ?? null), extras.questionsExtras),
