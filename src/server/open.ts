@@ -106,11 +106,13 @@ export function resolveOpenable(
 
 /**
  * Une entrée de `meta.outputs` est gardée si c'est un texte, absolu au sens Windows, de 1 000 caractères au plus, sans
- * caractère de contrôle. Même forme que celle retenue par le calcul des documents (ADR-0033).
+ * caractère de contrôle. Même forme que celle retenue par le calcul des documents (ADR-0033). `path.win32.isAbsolute`
+ * accepte `\foo` et `/foo` (racine sans lecteur) : une lettre de lecteur suivie d'un séparateur est exigée en plus.
+ * `C:foo` (relatif au dossier courant du lecteur), `\foo`, `/foo`, UNC et appareil sont donc `unknown`, avant tout accès disque.
  */
 function isOutputPathShape(entry: unknown): entry is string {
   return typeof entry === 'string' && entry.length > 0 && entry.length <= MAX_OUTPUT_PATH_LENGTH
-    && path.win32.isAbsolute(entry) && !/[\u0000-\u001f\u007f]/.test(entry);
+    && path.win32.isAbsolute(entry) && /^[A-Za-z]:[\\/]/.test(entry) && !/[\u0000-\u001f\u007f]/.test(entry);
 }
 
 /**

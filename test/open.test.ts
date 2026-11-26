@@ -282,10 +282,19 @@ describe('résolution des fichiers produits (#40, ADR-0033)', () => {
       assert.deepEqual(resolveRunOutput(meta(path.join(link, 'secret.md')), '0', stub(work)), { ok: false, reason: 'outside' });
     });
 
+    it('racine sans lecteur ou lecteur sans séparateur (\\foo, /foo, C:foo) : unknown, sans toucher au disque', () => {
+      const { calls, fs } = spyFs();
+      for (const entry of ['\\foo', '/foo', '\\foo\\x.md', '/foo/x.md', 'C:foo', 'C:foo.md', 'c:x.md', ':\\x.md', '1:\\x.md']) {
+        assert.deepEqual(resolveRunOutput(meta(entry), '0', stub(work), fs), { ok: false, reason: 'unknown' }, entry);
+      }
+      assert.deepEqual(calls, []);
+      assert.equal(resolveRunOutput(meta(rapport().replaceAll('\\', '/')), '0', stub(work)).ok, true);
+    });
+
     it('UNC, appareil et flux alterné forgés dans meta.outputs : refusés sans appel au système de fichiers', () => {
       const { calls, fs } = spyFs();
       for (const entry of ['\\\\hote.invalide\\p\\x.md', '//hote.invalide/p/x.md', '\\\\?\\C:\\Windows\\x.md', '\\\\.\\pipe\\x', '\\\\?\\UNC\\hote.invalide\\p\\x.md']) {
-        assert.deepEqual(resolveRunOutput(meta(entry), '0', stub(work), fs), { ok: false, reason: 'outside' }, entry);
+        assert.deepEqual(resolveRunOutput(meta(entry), '0', stub(work), fs), { ok: false, reason: 'unknown' }, entry);
       }
       assert.deepEqual(resolveRunOutput(meta(path.join(work, 'x.exe:s.md')), '0', stub(work), fs), { ok: false, reason: 'extension' });
       assert.deepEqual(calls, []);
