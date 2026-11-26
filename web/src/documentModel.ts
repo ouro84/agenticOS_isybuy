@@ -1,0 +1,132 @@
+// Modèle d'affichage du panneau Documents et de l'aperçu (ADR-0033, D113, D116) : ordre des groupes, phrases, libellés de
+// refus, réindentation d'un JSON. Pur : le serveur calcule la liste, le web ne fait que la mettre en phrase.
+import type { DocumentGroup, DocumentRefusal, SubjectDocuments } from './api.ts';
+
+/** D113 : étapes dans l'ordre de la frise, « Hors parcours », puis les liens de `sujet.yaml` en fin de panneau. Le serveur garde `liens` en tête. */
+export function orderGroupsForDisplay(groups: readonly DocumentGroup[]): DocumentGroup[] {
+  return [
+    ...groups.filter((group) => group.kind === 'etape'),
+    ...groups.filter((group) => group.kind === 'hors-parcours'),
+    ...groups.filter((group) => group.kind === 'liens'),
+  ];
+}
+
+/** Ligne de pied quand le serveur n'a lu que les runs les plus récents (`partial`). */
+export function partialText(runsScanned: number, runsTotal: number): string {
+  return `Documents des ${runsScanned} runs les plus récents sur ${runsTotal}`;
+}
+
+/** Ligne de pied : les étapes dont l'action ne déclare aucun fichier produit (D95) ; chaîne vide s'il n'y en a pas. */
+export function undeclaredText(undeclared: SubjectDocuments['undeclared']): string {
+  const labels = [...new Set(undeclared.map((entry) => entry.label))];
+  if (labels.length === 0) return '';
+  return `${labels.join(', ')} : ${labels.length > 1 ? 'ces actions ne déclarent' : 'cette action ne déclare'} aucun fichier produit`;
+}
+
+/** « 3 versions » : la tête et ses `older` anciennes versions. */
+export const versionsText = (olderCount: number): string => `${olderCount + 1} versions`;
+
+/** À montrer sous « n versions » : les anciennes ne s'ouvrent pas, elles renvoient à leur run. */
+export const VERSIONS_WARNING = 'Le disque ne garde que la dernière : les versions précédentes ont été écrasées, seul leur run reste lisible.';
+
+/** Tous les motifs de refus d'un fichier produit (`DocumentRefusal`). */
+export const DOCUMENT_REFUSALS: readonly DocumentRefusal[] = ['unknown', 'action-absente', 'absent', 'not-file', 'outside', 'extension'];
+
+const REFUSALS: Record<DocumentRefusal, string> = {
+  unknown: 'fichier non retrouvé dans ce run',
+  'action-absente': 'action retirée du registre',
+  absent: 'absent du disque',
+  'not-file': 'ce n\'est pas un fichier',
+  outside: 'hors des dossiers de l\'action',
+  extension: 'type de fichier non pris en charge',
+};
+
+/** Pourquoi une ligne est grisée : le libellé écrit à côté du nom, sans jamais citer de chemin. */
+export const refusalText = (reason: DocumentRefusal): string => REFUSALS[reason];
+
+const isRefusal = (value: string | null): value is DocumentRefusal => value !== null && (DOCUMENT_REFUSALS as readonly string[]).includes(value);
+
+/**
+ * Phrase d'une erreur d'aperçu, d'ouverture ou de sélection (`ApiError` : `status`, `code`, `reason`). Seuls des codes connus
+ * produisent un texte précis ; tout le reste donne une phrase générique, jamais le texte reçu (qui pourrait citer un chemin).
+ */
+export function outputErrorText(error: { status: number; code: string | null; reason: string | null }): string {
+  switch (error.status) {
+    case 0:
+      return 'Le serveur iZy OS ne répond pas.';
+    case 403:
+      return `Fichier refusé : ${isRefusal(error.reason) ? refusalText(error.reason) : 'accès non autorisé'}.`;
+    case 404:
+      return `Fichier indisponible : ${error.code === 'absent' || error.code === 'action-absente' || error.code === 'unknown' ? refusalText(error.code) : 'introuvable'}.`;
+    case 413:
+      return 'Fichier trop volumineux pour l\'aperçu (1 Mo au plus) : l\'ouvrir dans l\'application.';
+    case 415:
+      return error.code === 'not-text'
+        ? 'Ce fichier n\'est pas un texte lisible : l\'ouvrir dans l\'application.'
+        : 'Pas d\'aperçu pour ce type de fichier : l\'ouvrir dans l\'application.';
+    case 503:
+      return 'Ouverture indisponible sur ce poste.';
+    default:
+      return 'Le fichier n\'a pas pu être ouvert.';
+  }
+}
+
+const INDENT = '  ';
+
+/**
+ * Réindente un JSON valide sur deux espaces, sans l'évaluer ni le reconstruire : `JSON.parse` ne sert qu'à valider, le texte
+ * est réindenté lexicalement, donc l'ordre des clés, les doublons, les grands nombres (`12345678901234567890`) et les
+ * échappements restent ceux du fichier. Un JSON invalide (ou trop imbriqué pour `JSON.parse`) est rendu tel quel.
+ */
+export function formatJsonPreview(text: string): string {
+  try {
+    JSON.parse(text);
+  } catch {
+    return text;
+  }
+  const out: string[] = [];
+  let depth = 0;
+  let i = 0;
+  const newline = (): void => {
+    out.push('\n', INDENT.repeat(depth));
+  };
+  while (i < text.length) {
+    const ch = text.charAt(i);
+    if (ch === '"') {
+      let end = i + 1;
+      while (text.charAt(end) !== '"') end += text.charAt(end) === '\\' ? 2 : 1;
+      out.push(text.slice(i, end + 1));
+      i = end + 1;
+    } else if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
+      i += 1;
+    } else if (ch === '{' || ch === '[') {
+      let next = i + 1;
+      while (' \t\n\r'.includes(text.charAt(next)) && next < text.length) next += 1;
+      if (text.charAt(next) === (ch === '{' ? '}' : ']')) {
+        out.push(ch, text.charAt(next));
+        i = next + 1;
+      } else {
+        out.push(ch);
+        depth += 1;
+        newline();
+        i += 1;
+      }
+    } else if (ch === '}' || ch === ']') {
+      depth -= 1;
+      newline();
+      out.push(ch);
+      i += 1;
+    } else if (ch === ',') {
+      out.push(ch);
+      newline();
+      i += 1;
+    } else if (ch === ':') {
+      out.push(': ');
+      i += 1;
+    } else {
+      out.push(ch);
+      i += 1;
+    }
+  }
+  return out.join('');
+}

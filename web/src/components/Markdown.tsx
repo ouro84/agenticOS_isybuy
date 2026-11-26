@@ -1,11 +1,13 @@
 import type { ComponentProps } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { documentImageText, documentUrlTransform, isExternalHref } from '../documentMarkdown.ts';
 
 const isExternal = (href: string | undefined): boolean => !!href && /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(href);
 
 type AnchorProps = ComponentProps<'a'> & { node?: unknown };
 type TableProps = ComponentProps<'table'> & { node?: unknown };
+type ImageProps = ComponentProps<'img'> & { node?: unknown };
 
 function Anchor({ node: _node, href, children, ...rest }: AnchorProps) {
   if (isExternal(href)) {
@@ -22,6 +24,23 @@ function Anchor({ node: _node, href, children, ...rest }: AnchorProps) {
   );
 }
 
+/** Lien d'un document : externe (http, https) dans un nouvel onglet, tout autre lien en texte (un `./autre.md` ne navigue pas dans l'app). */
+function DocumentAnchor({ node: _node, href, children, ...rest }: AnchorProps) {
+  if (isExternalHref(href)) {
+    return (
+      <a {...rest} href={href} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    );
+  }
+  return <span>{children}</span>;
+}
+
+/** Image d'un document : jamais chargée (aucune requête vers un hôte tiers ni vers le serveur), son texte alternatif entre crochets. */
+function DocumentImage({ node: _node, alt }: ImageProps) {
+  return <span className="md-image">{documentImageText(alt)}</span>;
+}
+
 function Table({ node: _node, children, ...rest }: TableProps) {
   return (
     <div className="md-table">
@@ -30,14 +49,30 @@ function Table({ node: _node, children, ...rest }: TableProps) {
   );
 }
 
+const REPORT_COMPONENTS = { a: Anchor, table: Table };
+const DOCUMENT_COMPONENTS = { a: DocumentAnchor, img: DocumentImage, table: Table };
+
 /**
- * Rendu du CR. `skipHtml` : le HTML brut n'est jamais interprété. Pas de `rehype-raw`,
- * pas de `urlTransform` : le défaut de react-markdown neutralise `javascript:`.
+ * Rendu du CR (`variant` par défaut : `'report'`). `skipHtml` : le HTML brut n'est jamais interprété. Pas de `rehype-raw`,
+ * pas de `urlTransform` pour le CR : le défaut de react-markdown neutralise `javascript:`.
+ *
+ * `'document'` (aperçu d'un fichier produit, ADR-0033) : même base, plus strict. Une image n'est jamais chargée, un lien
+ * non externe est rendu en texte, un lien externe s'ouvre dans un nouvel onglet. Le wrapper porte `prose--document` : la
+ * feuille de l'aperçu y rend le H1 plus grand que le H2 (la feuille commune les met à la même taille).
  */
-export function Markdown({ source }: { source: string }) {
+export function Markdown({ source, variant = 'report' }: { source: string; variant?: 'report' | 'document' }) {
+  if (variant === 'document') {
+    return (
+      <div className="prose prose--document">
+        <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml urlTransform={documentUrlTransform} components={DOCUMENT_COMPONENTS}>
+          {source}
+        </ReactMarkdown>
+      </div>
+    );
+  }
   return (
     <div className="prose">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ a: Anchor, table: Table }}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={REPORT_COMPONENTS}>
         {source}
       </ReactMarkdown>
     </div>

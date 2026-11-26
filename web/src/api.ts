@@ -812,6 +812,10 @@ export interface SubjectItem {
   /** CR non lus rattachés au sujet (règle de la boîte CR). */
   unread: number;
   warnings: string[];
+  /** Où en est le sujet (ADR-0033) ; null sans frise (parcours inconnu) ou sans étape à citer. */
+  currentStep: CurrentStep | null;
+  /** Ce qui attend Arnaud sur ce sujet : 20 éléments au plus, le plus récent d'abord ; vide si le sujet est clos. */
+  toResume: ResumeItem[];
 }
 
 export interface SubjectsResponse {
@@ -907,6 +911,138 @@ export interface SubjectDetail {
   runs: (RunSummary & { attachment: 'explicite' | 'deduit' })[];
   runsTotal: number;
   jiraBrowseUrl: string | null;
+  /** Documents du sujet : liens de `sujet.yaml` et fichiers produits par ses runs, rangés par étape (ADR-0033). */
+  documents: SubjectDocuments;
+}
+
+// --- Documents d'un sujet (ADR-0033) : copie à l'identique des types de `src/subjects/documents.ts` ---------------------
+
+export type DocumentSource = 'lien' | 'run'; // #76 ajoutera 'pj'
+export type DocumentRefusal = 'unknown' | 'action-absente' | 'absent' | 'not-file' | 'outside' | 'extension';
+
+export interface DocumentAccess {
+  /** `reason` nul et extension .md, .txt ou .json. */
+  preview: boolean;
+  /** `reason` nul. */
+  open: boolean;
+  /** `reason` nul. */
+  reveal: boolean;
+  reason: DocumentRefusal | null;
+}
+
+export interface DocumentVersion {
+  runId: string;
+  /** Position dans `meta.outputs` de ce run. */
+  n: number;
+  actionId: string;
+  status: RunStatus;
+  createdAt: string;
+  /** Étape qui reçoit l'action du run, null hors parcours. */
+  stepId: string | null;
+}
+
+export interface LinkDocument {
+  source: 'lien';
+  /** `lien:<position dans sujet.yaml>` */
+  id: string;
+  /** Titre, sinon l'URL. */
+  name: string;
+  /** http ou https, validée par ADR-0029. */
+  url: string;
+}
+
+export interface RunDocument {
+  source: 'run';
+  /** `run:<runId de la tête>:<n>` */
+  id: string;
+  /** Base du chemin, contrôles remplacés par « ? », 200 caractères au plus. */
+  name: string;
+  /** En minuscules avec le point, chaîne vide sans extension. */
+  extension: string;
+  /** Dossier relatif au `cwd` réel de l'action, null hors racine. */
+  folder: string | null;
+  /** Étape de la tête. */
+  stepId: string | null;
+  /** Version du run le plus récent. */
+  head: DocumentVersion;
+  /** Plus récente d'abord ; ne s'ouvrent pas. */
+  older: DocumentVersion[];
+  /** Calculé pour la tête seulement. */
+  access: DocumentAccess;
+}
+
+export type SubjectDocumentEntry = LinkDocument | RunDocument;
+
+export interface DocumentGroup {
+  /** `liens` | `etape:<stepId>` | `hors-parcours` */
+  key: string;
+  kind: 'liens' | 'etape' | 'hors-parcours';
+  stepId: string | null;
+  /** « Liens du sujet », libellé de l'étape, « Hors parcours ». */
+  label: string;
+  documents: SubjectDocumentEntry[];
+}
+
+export interface SubjectDocuments {
+  groups: DocumentGroup[];
+  /** Documents rendus, liens compris. */
+  total: number;
+  /** min(runsTotal, 200) */
+  runsScanned: number;
+  /** Runs rattachés (explicites et déduits). */
+  runsTotal: number;
+  /** runsTotal > 200 */
+  partial: boolean;
+  /** Plus de 300 documents run. */
+  truncated: boolean;
+  undeclared: { stepId: string; label: string; actionId: string }[];
+  warnings: string[];
+}
+
+// --- Aperçu d'un fichier produit (GET /api/runs/:id/outputs/:n/preview) ---
+
+export interface OutputPreview {
+  runId: string;
+  n: number;
+  name: string;
+  /** .md, .txt, .json */
+  kind: 'markdown' | 'text' | 'json';
+  /** Octets sur le disque. */
+  size: number;
+  /** UTF-8 décodé, BOM retiré. */
+  content: string;
+}
+
+/** Corps d'erreur des routes de fichiers produits (404 `code`, 403 `reason`, 413 et 415 `code`). */
+export type OutputRefusal =
+  | { error: string; code: 'unknown' | 'absent' | 'action-absente' } // 404
+  | { error: string; reason: 'outside' | 'extension' } // 403
+  | { error: string; code: 'too-large'; size: number; max: number } // 413
+  | { error: string; code: 'no-preview' | 'not-text' }; // 415
+
+// --- Filtres de la liste des sujets (ADR-0033) : copie de `src/subjects/resume.ts` ---
+
+export interface CurrentStep {
+  stepId: string;
+  label: string;
+  state: StepState;
+  via: 'principal' | 'en-cours' | 'repere';
+}
+
+export type ResumeReason = 'questions' | 'propositions' | 'revision' | 'echec';
+
+export interface ResumeItem {
+  reason: ResumeReason;
+  runId: string;
+  stepId: string | null;
+  /** Libellé de l'étape de la frise, null hors parcours. */
+  stepLabel: string | null;
+  /** Libellé de l'action du run (repli quand `stepLabel` est null). */
+  actionLabel: string;
+  /** Statut du run (distingue ECHEC, PANNE, TIMEOUT). */
+  status: RunStatus;
+  /** Questions ouvertes, propositions ; 1 pour `revision` et `echec`. */
+  count: number;
 }
 
 /** Réponse des routes de marque : la marque relue après le CLI, null après une annulation. */
@@ -921,6 +1057,33 @@ export const fetchSubjects = (signal?: AbortSignal): Promise<SubjectsResponse> =
 
 export const fetchSubject = (id: string, signal?: AbortSignal): Promise<SubjectDetail> =>
   getJson<SubjectDetail>(`/api/subjects/${encodeURIComponent(id)}`, signal);
+
+/**
+ * Aperçu d'un fichier produit (ADR-0033), adressé par run et position dans `meta.outputs`, jamais par un chemin.
+ * Erreurs en `ApiError` : 404 `code` (`unknown`, `absent`, `action-absente`), 403 `reason` (`outside`, `extension`),
+ * 413 `too-large`, 415 `no-preview` ou `not-text` ; status 0 : serveur injoignable.
+ */
+export const fetchOutputPreview = (runId: string, n: number, signal?: AbortSignal): Promise<OutputPreview> =>
+  getJson<OutputPreview>(`${outputUrl(runId, n)}/preview`, signal);
+
+async function postOutputAction(runId: string, n: number, action: 'open' | 'reveal'): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`${outputUrl(runId, n)}/${action}`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'X-AgenticOS': '1' },
+    });
+  } catch {
+    throw new ApiError(0, UNREACHABLE);
+  }
+  if (!res.ok) throw await failure(res);
+}
+
+/** Ouvre un fichier produit avec l'application Windows par défaut : 202 ; 403 `reason`, 404 `code`, 503 sans ouvreur, 500. */
+export const openOutput = (runId: string, n: number): Promise<void> => postOutputAction(runId, n, 'open');
+
+/** Affiche un fichier produit dans l'explorateur, fichier sélectionné : 202 ; mêmes erreurs que `openOutput`. */
+export const revealOutput = (runId: string, n: number): Promise<void> => postOutputAction(runId, n, 'reveal');
 
 const markUrl = (subjectId: string, stepId: string): string =>
   `/api/subjects/${encodeURIComponent(subjectId)}/steps/${encodeURIComponent(stepId)}/mark`;

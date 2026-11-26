@@ -9,7 +9,7 @@ import type { SubjectWithRun } from '../web/src/homeSubjects.ts';
 
 const subject = (id: string, over: Partial<SubjectItem> = {}): SubjectItem => ({
   id, title: `Sujet ${id}`, status: 'actif', journeyId: 'produit', journey: null, notion: null, jira: [], createdAt: null, runs: 1, lastRun: null,
-  prefill: {}, next: null, unread: 0, warnings: [], ...over,
+  prefill: {}, next: null, unread: 0, warnings: [], currentStep: null, toResume: [], ...over,
 });
 const run = (actionId: string, status: RunStatus, startedAt: string | null, createdAt = '2026-11-25T08:00:00.000Z', stepId: string | null = null, stepLabel: string | null = null) => ({
   id: 'r', actionId, stepId, stepLabel, status, createdAt, startedAt,
