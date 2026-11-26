@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Answer, Question, QuestionState, QuestionsView, RunDetail, SendDetail, SendEntry, TargetView } from '../web/src/api.ts';
 import {
-  closedQuestions, decisionButtons, draftLine, openIdsToSend, ranksOf, readDecisionMark, sendAvailability, sendHistory, sentIdsOf,
+  closedQuestions, decisionButtons, describeDecisionError, describeSendError, draftLine, openIdsToSend, ranksOf, readDecisionMark, sendAvailability, sendHistory, sentIdsOf,
   summarizeQuestionsParam, targetDecision, untreatedTarget, VALIDATION_REASONS, withoutTreated,
 } from '../web/src/questions.ts';
 
@@ -222,12 +222,12 @@ describe('décision sur la cible', () => {
     const running = decisionButtons(target({ validatable: 'running' }));
     assert.equal(running.validateReason, 'un run de la chaîne tourne encore');
     assert.equal(running.classifyReason, 'un run de la chaîne tourne encore');
-    for (const code of ['superseded', 'failed']) {
+    for (const code of ['superseded', 'failed', 'stale'] as const) {
       const out = decisionButtons(target({ validatable: code }));
       assert.equal(out.validateReason, VALIDATION_REASONS[code]);
       assert.equal(out.classifyReason, null);
     }
-    assert.equal(decisionButtons(target({ validatable: 'code-inconnu' })).validateReason, 'code-inconnu');
+    assert.equal(decisionButtons(target({ validatable: 'code-inconnu' as 'stale' })).validateReason, 'code-inconnu');
     assert.ok(Object.values(VALIDATION_REASONS).every((text) => !/\.$/.test(text)));
   });
 });
@@ -261,5 +261,49 @@ describe('paramètre questions résumé dans la fiche', () => {
     assert.equal(sentIdsOf({ questionsFrom: { ids: ['a', 2] } }), null);
     assert.equal(sentIdsOf({}), null);
     assert.equal(sentIdsOf(null), null);
+  });
+});
+
+const err = (status: number, over: Partial<{ code: string; reason: string; runId: string; message: string }> = {}) => ({
+  status, message: over.message ?? 'erreur du serveur', code: over.code ?? null, reason: over.reason ?? null, runId: over.runId ?? null,
+});
+
+describe('describeSendError : un message français par code', () => {
+  it('codes 409 de l’envoi : la raison du serveur, sinon celle du code', () => {
+    for (const code of ['locked', 'sent', 'not-final', 'refused', 'already-answered', 'no-question', 'cli-refused']) {
+      const withReason = describeSendError(err(409, { code, reason: 'raison du serveur.' }));
+      assert.equal(withReason.message, 'Envoi impossible : raison du serveur.');
+      const fallback = describeSendError(err(409, { code }));
+      assert.match(fallback.message, /^Envoi impossible : [^.]+.$/);
+      assert.ok(!fallback.message.includes('erreur du serveur'), code);
+      assert.equal(fallback.runId, null);
+    }
+  });
+
+  it('questions-changed, doublon, 413, 429, 503, code inconnu, autre erreur', () => {
+    assert.match(describeSendError(err(409, { code: 'questions-changed' })).message, /ont changé/);
+    assert.deepEqual(describeSendError(err(409, { runId: 'r1' })), { message: 'Un envoi identique tourne déjà.', runId: 'r1' });
+    assert.equal(describeSendError(err(413, { code: 'prompt-too-long', reason: 'texte de 70 Ko, 64 Ko au plus.' })).message, 'Envoi impossible : texte de 70 Ko, 64 Ko au plus.');
+    assert.match(describeSendError(err(413)).message, /trop long/);
+    assert.match(describeSendError(err(429, { message: 'trois runs tournent' })).message, /^Trop de runs en cours : trois runs tournent. Réessayer/);
+    assert.match(describeSendError(err(503, { message: 'indisponible' })).message, /^Lancement indisponible/);
+    assert.equal(describeSendError(err(409, { code: 'inconnu' })).message, 'Envoi impossible : erreur du serveur.');
+    assert.equal(describeSendError(err(500, { message: 'panne' })).message, 'panne');
+    assert.equal(describeSendError(new Error('réseau')).message, 'réseau');
+  });
+});
+
+describe('describeDecisionError : validation, classement, annulation', () => {
+  it('un code de validation donne sa raison française', () => {
+    for (const code of ['not-a-target', 'superseded', 'running', 'failed', 'already-decided', 'stale']) {
+      const out = describeDecisionError(err(409, { code }), 'accept');
+      assert.equal(out, `Validation impossible : ${VALIDATION_REASONS[code]}.`);
+    }
+  });
+
+  it('verbe selon le geste ; la raison du serveur prime ; code inconnu : le message', () => {
+    assert.equal(describeDecisionError(err(409, { code: 'running', reason: 'ça tourne.' }), 'classify'), 'Classement impossible : ça tourne.');
+    assert.equal(describeDecisionError(err(409), 'cancel'), 'Annulation impossible : erreur du serveur.');
+    assert.equal(describeDecisionError(new Error('réseau'), 'accept'), 'Validation impossible : réseau.');
   });
 });

@@ -246,8 +246,8 @@ export interface TargetView {
   rootRunId: string;
   state: SendState;
   treated: TreatedQuestion[];
-  /** `true`, ou le code de refus : `superseded`, `running`, `failed`, `already-decided`, `not-a-target`. */
-  validatable: true | string;
+  /** `true`, ou le code de refus : `superseded`, `running`, `failed`, `already-decided`, `stale`, `not-a-target`. */
+  validatable: true | 'superseded' | 'running' | 'failed' | 'already-decided' | 'stale' | 'not-a-target';
   warnings: string[];
 }
 

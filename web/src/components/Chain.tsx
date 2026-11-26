@@ -3,6 +3,7 @@ import { formatDate } from '../format.ts';
 import { runPath } from '../routes.ts';
 import { LineageIcon, ReplayIcon } from './Icons.tsx';
 import { Link } from './Link.tsx';
+import { RunLabel } from './SendQuestions.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 
 /** Run lié dans une phrase : libellé en lien, date, statut. */
@@ -58,7 +59,7 @@ export function Lineage({ run }: { run: RunDetail }) {
           <LineageIcon className="icon lineage__icon" />
           <span className="lineage__kind">Questions de</span>
           <Link to={runPath(target.originRunId)} className="lineage__link">
-            {target.originRunId}
+            <RunLabel id={target.originRunId} />
           </Link>
         </p>
       ) : null}
@@ -67,7 +68,7 @@ export function Lineage({ run }: { run: RunDetail }) {
           <LineageIcon className="icon lineage__icon" />
           <span className="lineage__kind">Questions envoyées à</span>
           <Link to={runPath(send.rootId)} className="lineage__link">
-            {send.rootId}
+            <RunLabel id={send.rootId} />
           </Link>
           <span className="lineage__date num">{formatDate(send.createdAt)}</span>
           <span className="lineage__date">{SEND_WORDS[send.state]}</span>

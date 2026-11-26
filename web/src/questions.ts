@@ -492,6 +492,7 @@ export const VALIDATION_REASONS: Record<string, string> = {
   running: 'un run de la chaîne tourne encore',
   failed: 'le dernier run de la chaîne a échoué : relancer la révision ou la classer',
   'already-decided': 'la révision est classée : annuler le classement d’abord',
+  stale: 'cet envoi ne correspond plus aux questions du run d’origine : le classer',
 };
 
 export interface DecisionButtons {
@@ -526,13 +527,26 @@ export function sentIdsOf(meta: Record<string, unknown> | null): string[] | null
  * Valeur du paramètre `questions` d'une cible (jusqu'à 64 Ko de texte composé) résumée pour la fiche : « 6 questions de
  * <run d'origine> (5,8 Ko) », jamais le texte entier. Les autres paramètres, et un run sans paramètre de ce type, restent tels quels.
  */
-export function summarizeQuestionsParam(
+export function dropQuestionsParam(
   meta: Record<string, unknown> | null, params: { name: string; value: string }[],
 ): { name: string; value: string }[] {
+  const name = questionsParamName(meta);
+  return name === null ? params : params.filter((param) => param.name !== name);
+}
+
+/** Nom du paramètre de type `questions` déclaré par l'instantané d'action du run ; null sans. */
+function questionsParamName(meta: Record<string, unknown> | null): string | null {
   const list = (meta?.action as { params?: unknown } | null | undefined)?.params;
   const declared = Array.isArray(list) ? list.find((param) => (param as { type?: unknown } | null)?.type === 'questions') : undefined;
   const name = (declared as { name?: unknown } | undefined)?.name;
-  if (typeof name !== 'string') return params;
+  return typeof name === 'string' ? name : null;
+}
+
+export function summarizeQuestionsParam(
+  meta: Record<string, unknown> | null, params: { name: string; value: string }[],
+): { name: string; value: string }[] {
+  const name = questionsParamName(meta);
+  if (name === null) return params;
   const ids = sentIdsOf(meta);
   const from = meta?.questionsFrom as { runId?: unknown } | null | undefined;
   const runId = typeof from?.runId === 'string' ? from.runId : null;
@@ -542,4 +556,61 @@ export function summarizeQuestionsParam(
     const what = ids !== null && runId !== null ? `${ids.length} ${ids.length > 1 ? 'questions' : 'question'} de ${runId}` : 'questions d’un autre run';
     return { name: param.name, value: `${what} (${kb})` };
   });
+}
+
+/** Erreur de l'API vue de loin : `ApiError` convient, un objet de test aussi. */
+export interface ErrorLike {
+  status: number;
+  message: string;
+  code: string | null;
+  reason: string | null;
+  runId: string | null;
+}
+
+const isErrorLike = (err: unknown): err is ErrorLike =>
+  typeof err === 'object' && err !== null && typeof (err as { status?: unknown }).status === 'number' && typeof (err as { message?: unknown }).message === 'string';
+
+/** Raisons par code des refus 409 de l'envoi, quand le serveur n'en donne pas. */
+const SEND_REASONS: Record<string, string> = {
+  locked: 'ces questions sont déjà envoyées à une révision : la valider ou la classer d’abord',
+  sent: 'ces questions sont déjà envoyées à une révision : la valider ou la classer d’abord',
+  'not-final': 'ce run n’est pas fini',
+  refused: 'les questions sont classées sans réponse : annuler le classement d’abord',
+  'already-answered': 'ces réponses sont déjà envoyées : une suite est en cours ou terminée',
+  'no-question': 'aucune question ouverte à envoyer',
+  'cli-refused': 'le lancement a été refusé',
+};
+
+export interface SendFailure {
+  message: string;
+  /** Envoi identique déjà en cours : lien vers lui. */
+  runId: string | null;
+}
+
+/** Message d'un envoi refusé (« Envoyer à… »), en français, pour chaque code et statut de l'API. */
+export function describeSendError(err: unknown): SendFailure {
+  if (!isErrorLike(err)) return { message: err instanceof Error ? err.message : String(err), runId: null };
+  const { status, code, reason } = err;
+  if (status === 409 && err.runId) return { message: 'Un envoi identique tourne déjà.', runId: err.runId };
+  if (status === 409 && code === 'questions-changed') {
+    return { message: 'Les questions de ce run ont changé depuis leur affichage : le détail est relu, vérifier puis renvoyer.', runId: null };
+  }
+  if (status === 409) {
+    const why = reason ?? (code !== null && Object.hasOwn(SEND_REASONS, code) ? SEND_REASONS[code] : err.message);
+    return { message: `Envoi impossible : ${sentenceOf(why)}.`, runId: null };
+  }
+  if (status === 413) return { message: `Envoi impossible : ${sentenceOf(reason ?? 'le texte à envoyer est trop long')}.`, runId: null };
+  if (status === 429) return { message: `Trop de runs en cours : ${sentenceOf(err.message)}. Réessayer dans un instant.`, runId: null };
+  if (status === 503) return { message: `Lancement indisponible : ${sentenceOf(err.message)}. Réessayer dans un instant.`, runId: null };
+  return { message: err.message, runId: null };
+}
+
+/** Message d'un refus de « Valider la révision », « Classer » ou « Annuler », en français. */
+export function describeDecisionError(err: unknown, kind: 'accept' | 'classify' | 'cancel'): string {
+  const verb = kind === 'accept' ? 'Validation' : kind === 'classify' ? 'Classement' : 'Annulation';
+  if (!isErrorLike(err)) return `${verb} impossible : ${sentenceOf(err instanceof Error ? err.message : String(err))}.`;
+  const { code } = err;
+  const known = code !== null && Object.hasOwn(VALIDATION_REASONS, code) ? VALIDATION_REASONS[code] : null;
+  const why = err.reason ?? known ?? err.message;
+  return `${verb} impossible : ${sentenceOf(why)}.`;
 }

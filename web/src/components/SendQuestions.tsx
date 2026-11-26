@@ -8,12 +8,15 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { ApiError, acceptRevision, cancelRefusal, refuseRun, sendQuestions } from '../api.ts';
 import type { Answer, Question, RunDetail, RunStatus, TargetView } from '../api.ts';
+import { flushDraft } from '../draftFlush.ts';
 import { formatDate } from '../format.ts';
 import { useRun } from '../hooks.ts';
 import { paramsOf } from '../runLive.ts';
 import {
-  closedQuestions, decisionButtons, draftLine, openIdsToSend, ranksOf, sendHistory, sentIdsOf, targetDecision,
+  closedQuestions, decisionButtons, describeDecisionError, describeSendError, draftLine, dropQuestionsParam, openIdsToSend, ranksOf, sendHistory,
+  sentIdsOf, targetDecision,
 } from '../questions.ts';
+import type { SendFailure } from '../questions.ts';
 import type { SendAvailability } from '../questions.ts';
 import { navigate, requestTitleFocus, runPath } from '../routes.ts';
 import { plural } from '../text.ts';
@@ -27,6 +30,12 @@ import '../send.css';
 
 const sentence = (text: string): string => text.replace(/[.\s]+$/u, '');
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/** Libellé de l'action d'un run lié, lu sur le run ; son id en repli tant qu'il charge ou s'il est introuvable. */
+export function RunLabel({ id }: { id: string }) {
+  const { data } = useRun(id);
+  return <>{data?.label ?? id}</>;
+}
 
 /** Flèche qui entre dans un dossier ouvert : « Envoyer à… » (repère 24×24, trait de `Icons.tsx`). */
 export function SendIcon({ className = 'icon' }: { className?: string }) {
@@ -86,25 +95,6 @@ export function DraftRecap({ questions, answers, ranks }: DraftRecapProps) {
 // ---------------------------------------------------------------------------------------------------------------
 // « Envoyer à… » : panneau déplié
 
-interface Failure {
-  message: string;
-  /** Envoi identique déjà en cours : lien vers lui. */
-  runId: string | null;
-}
-
-function describeSend(err: unknown): Failure {
-  if (!(err instanceof ApiError)) return { message: err instanceof Error ? err.message : String(err), runId: null };
-  if (err.status === 409 && err.runId) return { message: 'Un envoi identique tourne déjà.', runId: err.runId };
-  if (err.status === 409 && err.code === 'questions-changed') {
-    return { message: 'Les questions de ce run ont changé depuis son affichage : le détail est relu, vérifier puis renvoyer.', runId: null };
-  }
-  if (err.status === 409 && err.reason) return { message: `Envoi impossible : ${sentence(err.reason)}.`, runId: null };
-  if (err.status === 413) return { message: `Envoi impossible : ${sentence(err.reason ?? err.message)}.`, runId: null };
-  if (err.status === 429) return { message: `Trop de runs en cours : ${sentence(err.message)}. Réessayer dans un instant.`, runId: null };
-  if (err.status === 503) return { message: `Lancement indisponible : ${sentence(err.message)}. Réessayer dans un instant.`, runId: null };
-  return { message: err.message, runId: null };
-}
-
 interface SendPanelProps {
   run: RunDetail;
   availability: Extract<SendAvailability, { kind: 'ready' }>;
@@ -122,7 +112,7 @@ export function SendPanel({ run, availability, panelId, onClose, reload }: SendP
   const uid = useId();
   const [target, setTarget] = useState(availability.compatible[0]?.id ?? '');
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<SendFailure | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
@@ -145,7 +135,8 @@ export function SendPanel({ run, availability, panelId, onClose, reload }: SendP
   const ids = new Set(openIdsToSend(run));
   const questions = (view?.items ?? []).filter((item) => ids.has(item.id));
   const { ranks } = view ? ranksOf(view) : { ranks: {} };
-  const params = paramsOf(run.meta);
+  // Le paramètre de type `questions` de l'origine ne part pas (le serveur le retire) : jamais listé.
+  const params = dropQuestionsParam(run.meta, paramsOf(run.meta));
   const all = availability.count === availability.total;
   const drafts = availability.withDraft;
 
@@ -155,6 +146,14 @@ export function SendPanel({ run, availability, panelId, onClose, reload }: SendP
     setBusy(true);
     setFailure(null);
     try {
+      // L'envoi part avec le brouillon réellement enregistré : on l'écrit d'abord, sinon l'envoi est suspendu.
+      if (!(await flushDraft(run.id))) {
+        if (!mounted.current) return;
+        setBusy(false);
+        setFailure({ message: 'Le brouillon n’a pas pu être enregistré : l’envoi est suspendu.', runId: null });
+        reload();
+        return;
+      }
       const { id } = await sendQuestions(run.id, chosen, view.fingerprint);
       if (!mounted.current) return;
       requestTitleFocus();
@@ -162,7 +161,7 @@ export function SendPanel({ run, availability, panelId, onClose, reload }: SendP
     } catch (err) {
       if (!mounted.current) return;
       setBusy(false);
-      setFailure(describeSend(err));
+      setFailure(describeSendError(err));
       // Précondition refusée (verrou, questions changées, déjà envoyé…) : le détail se relit.
       if (err instanceof ApiError && err.status === 409 && !err.runId) reload();
     }
@@ -310,12 +309,12 @@ export function LockBand({ run, targetId }: { run: RunDetail; targetId: string }
   const counts =
     sent === null ? null : `${plural(sent.sentIds.length, 'question', 'questions')}${drafts > 0 ? `, ${plural(drafts, 'brouillon', 'brouillons')}` : ''}`;
   return (
-    <div className="qlock" data-state={running ? 'run' : 'wait'} role="status">
+    <div className="qlock" data-state={running ? 'run' : 'wait'}>
       <span className="slot" aria-hidden="true">
         <RunLockIcon />
       </span>
       <div className="qlock__text">
-        <p className="qlock__title">{running ? 'Questions en révision' : 'Révision finie, à valider'}</p>
+        <p className="qlock__title" role="status">{running ? 'Questions en révision' : 'Révision finie, à valider'}</p>
         <p className="qlock__line">
           <Link to={runPath(targetId)} className="qlock__link">
             {target?.label ?? targetId}
@@ -356,7 +355,11 @@ export function SentMarker({ targetId }: { targetId: string }) {
     <span className="qcard__sent">
       <LineageIcon />
       <span>
-        Envoyée à <Link to={runPath(targetId)}>{targetId}</Link>, non traitée
+        Envoyée à{' '}
+        <Link to={runPath(targetId)}>
+          <RunLabel id={targetId} />
+        </Link>
+        , non traitée
       </span>
     </span>
   );
@@ -403,7 +406,7 @@ export function SendHistory({ run }: { run: RunDetail }) {
         <li key={line.rootId}>
           Envoyée le <span className="num">{formatDate(line.createdAt)}</span> à{' '}
           <Link to={runPath(line.rootId)} className="qcard__link">
-            {line.rootId}
+            <RunLabel id={line.rootId} />
           </Link>{' '}
           {line.state === 'validated' ? (
             <>
@@ -461,11 +464,14 @@ export function TargetPanel({ run, target, reload }: { run: RunDetail; target: T
   const originRanks = originView ? ranksOf(originView).ranks : {};
   const texts = new Map((originView?.items ?? []).map((item) => [item.id, item.text]));
   const isRoot = target.rootRunId === run.id;
-  const sentIds = isRoot ? sentIdsOf(run.meta) : null;
+  // Sur une suite de la chaîne, la date de décision et les questions envoyées se lisent sur la racine.
+  const rootPoll = useRun(target.rootRunId).data;
+  const source = isRoot ? run : rootPoll;
+  const sentIds = source ? sentIdsOf(source.meta) : null;
   const treatedIds = new Set(target.treated.map((item) => item.id));
   const treated = [...target.treated].sort((a, b) => (originRanks[a.id] ?? Number.MAX_SAFE_INTEGER) - (originRanks[b.id] ?? Number.MAX_SAFE_INTEGER));
   const untreated = sentIds === null ? [] : sentIds.filter((id) => !treatedIds.has(id));
-  const decision = targetDecision(run);
+  const decision = targetDecision(source ?? run);
   const buttons = decisionButtons(target);
   const originLabel = origin?.label ?? target.originRunId;
   const originLink = (
@@ -493,9 +499,7 @@ export function TargetPanel({ run, target, reload }: { run: RunDetail; target: T
       reload();
     } catch (err) {
       if (!mounted.current) return;
-      const reason = err instanceof ApiError && err.reason ? err.reason : err instanceof Error ? err.message : String(err);
-      const verb = kind === 'accept' ? 'Validation' : kind === 'classify' ? 'Classement' : 'Annulation';
-      setError(`${verb} impossible : ${sentence(reason)}.`);
+      setError(describeDecisionError(err, kind));
       if (err instanceof ApiError && err.status === 409) reload();
     } finally {
       if (mounted.current) setBusy(null);
@@ -540,10 +544,10 @@ export function TargetPanel({ run, target, reload }: { run: RunDetail; target: T
         <Link to={runPath(target.originRunId)} className="qcard__link">
           {originLabel}
         </Link>
-        {isRoot ? (
+        {source ? (
           <>
             {' '}
-            le <span className="num">{formatDate(run.createdAt)}</span>
+            le <span className="num">{formatDate((source ?? run).createdAt)}</span>
           </>
         ) : null}
         , lues dans le bloc <span className="mono">traitees</span> du compte rendu.

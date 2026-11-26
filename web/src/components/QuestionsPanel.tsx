@@ -14,6 +14,7 @@ import {
   untreatedTarget, withoutTreated,
 } from '../questions.ts';
 import type { Entry, PanelSync, QuestionsAction, QuestionsState } from '../questions.ts';
+import { registerDraftFlush } from '../draftFlush.ts';
 import { navigate, requestTitleFocus, runPath } from '../routes.ts';
 import { plural } from '../text.ts';
 import { Spinner } from './Icons.tsx';
@@ -595,10 +596,10 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload, sends, ranks,
   const noteTooLong = noteBytes > MAX_NOTE_BYTES;
   const open = openCount(state);
 
-  /** PUT du brouillon (entrées touchées seulement) ; rend l'aperçu de la consigne. */
-  const flush = async (): Promise<void> => {
+  /** PUT du brouillon (entrées touchées seulement) ; rend l'aperçu de la consigne. Vrai si le brouillon est enregistré. */
+  const flush = async (): Promise<boolean> => {
     const body = toDraftPayload(latest.current);
-    if (bytesOf(body.note) > MAX_NOTE_BYTES) return;
+    if (bytesOf(body.note) > MAX_NOTE_BYTES) return false;
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
@@ -606,30 +607,46 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload, sends, ranks,
     setSave({ phase: 'saving' });
     try {
       const reply = await saveAnswersDraft(run.id, { expect: view.fingerprint, ...body }, controller.signal);
-      if (!mounted.current || controller.signal.aborted) return;
+      if (!mounted.current || controller.signal.aborted) return false;
       saved.current = key;
       setPrompt(reply.prompt);
       setTooLong(null);
       setSave({ phase: 'saved', at: reply.draft.updatedAt });
+      return true;
     } catch (err) {
-      if (!mounted.current || controller.signal.aborted) return;
+      if (!mounted.current || controller.signal.aborted) return false;
       const reason = tooLongReason(err);
       if (reason !== null) {
         // Rien n'est écrit : la saisie reste à l'écran, l'aperçu disparaît et l'envoi se coupe.
         setTooLong(reason);
         setPrompt(null);
         setSave({ phase: 'error', message: 'consigne trop longue' });
-        return;
+        return false;
       }
       if (isChanged(err)) onStale();
       else if (err instanceof ApiError && err.status === 409) reload();
       setSave({ phase: 'error', message: err instanceof ApiError && err.reason ? err.reason : err instanceof Error ? err.message : String(err) });
+      return false;
     } finally {
       if (pending.current === controller) pending.current = null;
     }
   };
   const flushRef = useRef(flush);
   flushRef.current = flush;
+  const staleRef = useRef(stale);
+  staleRef.current = stale;
+
+  // « Envoyer à… » (#30) part avec le brouillon enregistré : vrai s'il l'est déjà ; sinon on écrit tout de suite (le PUT en vol
+  // est remplacé par celui-ci) et on rend faux sur questions changées, consigne trop longue ou erreur.
+  useEffect(
+    () =>
+      registerDraftFlush(run.id, async () => {
+        if (JSON.stringify(toDraftPayload(latest.current)) === saved.current && pending.current === null) return true;
+        if (staleRef.current) return false;
+        return flushRef.current();
+      }),
+    [run.id],
+  );
 
   useEffect(() => {
     mounted.current = true;
@@ -646,7 +663,10 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload, sends, ranks,
   // Brouillon : 800 ms après la dernière saisie (la navigation seule n'écrit rien).
   useEffect(() => {
     if (stale || busy || draftKey === saved.current) return;
-    const timer = window.setTimeout(() => void flushRef.current(), SAVE_DELAY_MS);
+    const timer = window.setTimeout(() => {
+      // Déjà écrit entre-temps (envoi, récap) : rien à refaire.
+      if (JSON.stringify(toDraftPayload(latest.current)) !== saved.current) void flushRef.current();
+    }, SAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [draftKey, stale, busy]);
 

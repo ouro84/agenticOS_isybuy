@@ -26,7 +26,7 @@ function describe(err: unknown, context: 'replay' | 'continue', run: RunDetail):
     const message = context === 'continue' ? 'Une suite de ce run tourne déjà.' : 'Un run identique tourne déjà.';
     return { message, runId: err.runId, formFor: null };
   }
-  if (err.status === 409 && err.reason) return { message: `Continuer impossible : ${err.reason}.`, runId: null, formFor: null };
+  if (err.status === 409 && err.reason) return { message: `${context === 'continue' ? 'Continuer' : 'Rejouer'} impossible : ${err.reason}.`, runId: null, formFor: null };
   if (context === 'replay' && err.status === 400 && !run.legacy) {
     return { message: `Paramètres refusés : ${err.message}`, runId: null, formFor: run.actionId };
   }
@@ -75,7 +75,7 @@ export function NextActions({ run, reload }: { run: RunDetail; reload: () => voi
 
   if (run.status === 'EN_COURS') return null;
   // Une cible d'envoi de questions (#30) se relance par « Envoyer à… » depuis son run d'origine, pas par Rejouer.
-  const isTarget = run.target != null && run.target.rootRunId === run.id;
+  const isTarget = run.target != null;
   const canReplay = run.runner !== 'cloud-trigger' && !isTarget;
   const continuable = run.continuable ?? null;
 
