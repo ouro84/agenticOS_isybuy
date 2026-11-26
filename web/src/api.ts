@@ -1133,14 +1133,14 @@ export type { CreateSubjectPayload } from './createSubjectModel.ts';
 /**
  * État du panneau Notion d'un sujet, calculé par le serveur (`notionLinkState`, src/subjects/notion-link.ts) :
  * `indisponible` : aucune action du rôle, ou sujet clos ; `lie` : `notion` rempli ; `proposable` : bouton « Proposer dans Notion »
- * (`refusedAt` : proposition refusée ; `failedRunId` : run en échec, à vérifier dans Notion avant de reproposer ; `candidate` :
+ * (`refusedAt` : proposition refusée ; `failedRunId` : run en échec, à vérifier dans Notion avant de reproposer, `failedIsContinuation` : vrai quand c'est une suite autorisée, la seule à avoir pu écrire ; `candidate` :
  * page que la suite en échec a peut-être créée, D163) ; `en-cours` : un run tourne ; `a-decider` : proposition à valider sur le CR ;
  * `a-rattacher` : page créée, `candidate` est l'unique URL Notion valide du CR (null : champ de saisie).
  */
 export type NotionLinkState =
   | { kind: 'indisponible' }
   | { kind: 'lie'; url: string }
-  | { kind: 'proposable'; refusedAt: string | null; failedRunId: string | null; candidate?: { url: string } | null }
+  | { kind: 'proposable'; refusedAt: string | null; failedRunId: string | null; failedIsContinuation?: boolean; candidate?: { url: string } | null }
   | { kind: 'en-cours'; runId: string }
   | { kind: 'a-decider'; runId: string }
   | { kind: 'a-rattacher'; runId: string; candidate: { url: string } | null };

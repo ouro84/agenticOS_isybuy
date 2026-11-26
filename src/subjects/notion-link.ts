@@ -62,7 +62,7 @@ export interface ProposalRunView {
 export type NotionLinkState =
   | { kind: 'indisponible' }
   | { kind: 'lie'; url: string }
-  | { kind: 'proposable'; refusedAt: string | null; failedRunId: string | null; candidate?: { url: string } }
+  | { kind: 'proposable'; refusedAt: string | null; failedRunId: string | null; failedIsContinuation?: boolean; candidate?: { url: string } }
   | { kind: 'en-cours'; runId: string }
   | { kind: 'a-decider'; runId: string }
   | { kind: 'a-rattacher'; runId: string; candidate: { url: string } | null };
@@ -102,7 +102,7 @@ export function notionLinkState(input: {
     if (follow.status === 'EN_COURS') return { kind: 'en-cours', runId: follow.id };
     // D163 : la suite a pu créer la page avant d'échouer ; une seule URL Notion valide dans son CR devient une candidate.
     const candidate = candidateOf(input.reportOf, follow.id);
-    return { kind: 'proposable', refusedAt: null, failedRunId: follow.id, ...(candidate !== null && { candidate }) };
+    return { kind: 'proposable', refusedAt: null, failedRunId: follow.id, failedIsContinuation: true, ...(candidate !== null && { candidate }) };
   }
   if (root.status === 'EN_COURS') return { kind: 'en-cours', runId: root.id };
   if (root.status === 'A_VALIDER') {
@@ -111,7 +111,9 @@ export function notionLinkState(input: {
       : { kind: 'proposable', refusedAt: root.refusedAt, failedRunId: null };
   }
   // OK sans suite : rien n'a été créé, on peut proposer de nouveau. Les autres issues sont des échecs relançables.
-  return { kind: 'proposable', refusedAt: null, failedRunId: root.status === 'OK' ? null : root.id };
+  if (root.status === 'OK') return { kind: 'proposable', refusedAt: null, failedRunId: null };
+  // Un run racine en échec est en lecture seule : il n'a rien écrit dans Notion, pas d'avertissement D163.
+  return { kind: 'proposable', refusedAt: null, failedRunId: root.id, failedIsContinuation: false };
 }
 
 /** Item de la to-do qui désigne la même page (identifiant de page, quelle que soit la forme de l'URL), sinon URL égale. */

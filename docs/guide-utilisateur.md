@@ -232,9 +232,10 @@ agenticos continue <id> [--prompt-file <chemin>] [--detach]
 agenticos show <id>
 agenticos stop <id>
 agenticos serve [--port N]
-agenticos sujet new --titre <texte> --parcours <id> [--notion <URL>] [--jira <CLE>]... [--id <slug>]
+agenticos sujet new --titre <texte> --parcours <id> [--notion <URL>] [--jira <CLE>]... [--document <[titre|]URL>]... [--id <slug>]
 agenticos sujet list [--json]
 agenticos sujet marquer [--annuler] <id> <etape> [fait|sans-objet]
+agenticos sujet lier --notion <URL> <id>
 ```
 
 `run` attend la fin du run, sauf avec `--detach`. Un chemin relatif se résout depuis le dossier courant. `show` affiche `meta.json` puis le CR. Chaque commande accepte `--registry <fichier>` pour pointer un autre registre.
@@ -443,9 +444,19 @@ En ligne de commande, la même création reste possible :
 agenticos sujet new --titre "Facturation électronique, lot 2" --parcours produit --jira IDT-1234 --jira IDT-1240
 ```
 
-`--titre` (une ligne, 120 caractères au plus) et `--parcours` (l'id d'un parcours du registre) sont obligatoires. `--notion` donne l'adresse de l'item Notion, `--jira` se répète ou se sépare par des virgules ; la première clé est la clé principale. L'identifiant du sujet se déduit du titre (`facturation-electronique-lot-2`) ; `--id` en impose un autre. Il ne change plus ensuite : c'est le nom du dossier.
+`--titre` (une ligne, 120 caractères au plus) et `--parcours` (l'id d'un parcours du registre) sont obligatoires. `--notion` donne l'adresse de l'item Notion, `--jira` se répète ou se sépare par des virgules ; la première clé est la clé principale. `--document` se répète aussi (50 au plus) : `<URL>` seule, ou `<titre>|<URL>` (le titre est tout ce qui précède le dernier `|`), en http ou https, sans identifiants. L'identifiant du sujet se déduit du titre (`facturation-electronique-lot-2`) ; `--id` en impose un autre. Il ne change plus ensuite : c'est le nom du dossier.
 
-La commande refuse, sans rien écrire (code 2), un parcours inconnu (elle liste les parcours connus), un identifiant déjà pris ou invalide, une adresse ou une clé Jira mal formée. Elle affiche l'identifiant et le chemin du fichier. `agenticos sujet list` liste les sujets, actifs d'abord, et signale sur la sortie d'erreur les fichiers illisibles ; `--json` donne la même chose pour un script.
+La commande refuse, sans rien écrire (code 2), un parcours inconnu (elle liste les parcours connus), un identifiant déjà pris ou invalide, une adresse ou une clé Jira mal formée. Elle affiche l'identifiant et le chemin du fichier.
+
+Pour poser le lien Notion plus tard, sans ouvrir le fichier :
+
+```powershell
+agenticos sujet lier --notion "https://www.notion.so/Mon-item-0123456789abcdef0123456789abcdef" facturation-electronique-lot-2
+```
+
+`sujet lier` ne change que la ligne `notion` de `sujet.yaml` (commentaires et ordre des clés gardés), sur un sujet actif, une seule fois : il refuse un lien déjà posé, une adresse qui n'est pas en https sur `notion.so`, `www.notion.so` ou `*.notion.site`, ou un fichier qui a changé entre la lecture et l'écriture. Il affiche `Sujet <id> lié` (code 0) ; un refus dit pourquoi (« Rattachement impossible : … », code 2). C'est la commande que lance le bouton « Rattacher à ».
+
+`agenticos sujet list` liste les sujets, actifs d'abord, et signale sur la sortie d'erreur les fichiers illisibles ; `--json` donne la même chose pour un script.
 
 ### Compléter à la main : `sujet.yaml`
 
@@ -504,13 +515,13 @@ Un sujet local passe dans la roadmap Notion sur mon accord, en trois temps. La l
 
    Le rattachement écrit la seule ligne `notion` de `sujet.yaml`, une fois. Il refuse si un lien Notion est déjà posé, ou si le fichier a changé pendant l'opération (je l'ai édité à la main, OneDrive l'a remplacé) : la ligne le dit, rien n'est écrit, et je recommence.
 
-**Une suite qui échoue.** Si la suite autorisée finit en échec, la page a peut-être été créée avant. La ligne repasse à « Proposer dans Notion » avec l'avertissement « La suite a échoué : vérifie dans Notion qu'aucune page n'a été créée avant de reproposer », un lien vers le CR en échec et, si ce CR cite une seule adresse Notion, « Rattacher à ». Je regarde dans Notion avant de reproposer : iZy OS ne vérifie rien lui-même, et reproposer sans regarder peut créer un second item.
+**Une suite qui échoue.** Si la suite autorisée finit en échec, la page a peut-être été créée avant. La ligne repasse à « Proposer dans Notion » avec l'avertissement « La suite a échoué : vérifiez dans Notion qu'aucune page n'a été créée avant de reproposer », un lien vers le CR en échec et, si ce CR cite une seule adresse Notion, « Rattacher à ». Je regarde dans Notion avant de reproposer : iZy OS ne vérifie rien lui-même, et reproposer sans regarder peut créer un second item.
 
 **Une fois rattaché.** La ligne s'efface. La plaque **Notion** du bandeau porte le statut Notion de l'item (« En cours », « Now »…), et une légende dit son titre. Titre et statut sont lus dans la dernière lecture de la to-do : lecture seule, jamais Notion en direct. Si l'item n'est plus dans la to-do (statut terminé, autre Owner, lecture ancienne), la plaque dit « statut inconnu » et garde le lien. La to-do reconnaît l'item comme **déjà suivi** : « Suivre » sur sa ligne mène à ce sujet au lieu d'en créer un second.
 
 Erreurs, en clair sous la ligne : « l'état du sujet a changé » (la page est relue), « un run tourne déjà » (avec un lien vers lui), « saisie refusée » (le message du CLI), « trop de lancements en cours » (réessayer), « écriture impossible » (réessayer), « le serveur ne répond pas » (voir le bandeau de santé).
 
-Ce qui reste à la main : changer ou retirer le lien Notion d'un sujet (`sujet.yaml`, le rattachement refuse un lien déjà posé), lier un sujet à un item créé hors iZy OS, archiver l'item dans Notion, mettre à jour le titre local quand celui de Notion change.
+Ce qui reste à la main : changer ou retirer le lien Notion d'un sujet (`sujet.yaml`, le rattachement refuse un lien déjà posé), lier un sujet à un item créé hors iZy OS (`agenticos sujet lier`), archiver l'item dans Notion, mettre à jour le titre local quand celui de Notion change.
 
 ### Les cinq états d'une étape
 

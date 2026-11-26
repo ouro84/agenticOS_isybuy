@@ -169,7 +169,7 @@
 .slug {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 2px 8px;
   margin: 0;
   color: var(--color-text-muted);
@@ -478,6 +478,7 @@ fieldset:focus-within > .sdlg__legend .sdlg__legend-l {
   }
 }
 @media (max-width: 560px), (pointer: coarse) {
+  .sdlg .btn,
   .sdlg .btn--sm,
   .sdlg__close,
   .token,

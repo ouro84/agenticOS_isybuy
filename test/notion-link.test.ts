@@ -118,7 +118,7 @@ describe('notionLinkState', () => {
   for (const status of ['ECHEC', 'TIMEOUT', 'ARRETE', 'PANNE', 'PARTIEL', 'INCONNU'] as const) {
     it(`racine ${status} : proposable avec failedRunId`, () => {
       const r = run({ status });
-      assert.deepEqual(state([r]), { kind: 'proposable', refusedAt: null, failedRunId: r.id });
+      assert.deepEqual(state([r]), { kind: 'proposable', refusedAt: null, failedRunId: r.id, failedIsContinuation: false });
     });
   }
   it('suite autorisée en cours : en-cours sur la suite', () => {
@@ -129,7 +129,7 @@ describe('notionLinkState', () => {
   it('suite autorisée en échec : proposable avec failedRunId de la suite', () => {
     const root = run({ status: 'A_VALIDER' });
     const next = run({ status: 'ECHEC', parentRunId: root.id, authorized: true });
-    assert.deepEqual(state([root, next]), { kind: 'proposable', refusedAt: null, failedRunId: next.id });
+    assert.deepEqual(state([root, next]), { kind: 'proposable', refusedAt: null, failedRunId: next.id, failedIsContinuation: true });
   });
   it('suite autorisée OK avec une seule URL : a-rattacher et candidat', () => {
     const root = run({ status: 'A_VALIDER' });

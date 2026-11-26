@@ -196,9 +196,9 @@ describe('GET /api/subjects/:id : notionLink et notionItem', () => {
     writeSubject('actif');
     addRun('r1', 'actif', 'A_VALIDER');
     addRun('r2', 'actif', 'ECHEC', { parent: 'r1', authorized: true });
-    assert.deepEqual((await detail(makeApp().app, 'actif')).json.notionLink, { kind: 'proposable', refusedAt: null, failedRunId: 'r2' });
+    assert.deepEqual((await detail(makeApp().app, 'actif')).json.notionLink, { kind: 'proposable', refusedAt: null, failedRunId: 'r2', failedIsContinuation: true });
     reports.r2 = `Créée avant l'échec : ${PAGE_A}`;
-    assert.deepEqual((await detail(makeApp().app, 'actif')).json.notionLink, { kind: 'proposable', refusedAt: null, failedRunId: 'r2', candidate: { url: PAGE_A } });
+    assert.deepEqual((await detail(makeApp().app, 'actif')).json.notionLink, { kind: 'proposable', refusedAt: null, failedRunId: 'r2', failedIsContinuation: true, candidate: { url: PAGE_A } });
   });
 
   it('notion rempli : lie, et notionItem lu dans le cache de la to-do (même page, autre forme d’URL)', async () => {

@@ -9,7 +9,7 @@ import {
 import { matchCommands, subjectCommands } from '../web/src/palette.ts';
 
 const fmt = (iso: string): string => `le ${iso.slice(0, 10)}`;
-const view = (link: NotionLinkState | undefined | null, failedIsContinuation = true) => notionLineView(link, { formatDate: fmt, failedIsContinuation });
+const view = (link: NotionLinkState | undefined | null) => notionLineView(link, { formatDate: fmt });
 const URL_A = 'https://www.notion.so/Item-0123456789abcdef0123456789abcdef';
 
 describe('notionLineView : un état, une ligne', () => {
@@ -61,19 +61,19 @@ describe('notionLineView : un état, une ligne', () => {
   });
 
   it('D163 : suite en échec, avertissement, Proposer, candidate si le CR en porte une', () => {
-    const line = view({ kind: 'proposable', refusedAt: null, failedRunId: 'r4', candidate: { url: URL_A } });
+    const line = view({ kind: 'proposable', refusedAt: null, failedRunId: 'r4', failedIsContinuation: true, candidate: { url: URL_A } });
     assert.equal(line?.warning, FAILED_CONTINUATION_WARNING);
-    assert.match(FAILED_CONTINUATION_WARNING, /^La suite a échoué : vérifie dans Notion qu’aucune page n’a été créée avant de reproposer/);
+    assert.match(FAILED_CONTINUATION_WARNING, /^La suite a échoué : vérifiez dans Notion qu’aucune page n’a été créée avant de reproposer/);
     assert.equal(line?.propose, true);
     assert.equal(line?.runId, 'r4');
     assert.equal(line?.candidateUrl, URL_A);
-    const without = view({ kind: 'proposable', refusedAt: null, failedRunId: 'r4' });
+    const without = view({ kind: 'proposable', refusedAt: null, failedRunId: 'r4', failedIsContinuation: true });
     assert.equal(without?.candidateUrl, null);
     assert.equal(without?.warning, FAILED_CONTINUATION_WARNING);
   });
 
   it('run racine en échec : ni avertissement ni candidate, Proposer reste offert', () => {
-    const line = view({ kind: 'proposable', refusedAt: null, failedRunId: 'r5', candidate: { url: URL_A } }, false);
+    const line = view({ kind: 'proposable', refusedAt: null, failedRunId: 'r5', failedIsContinuation: false, candidate: { url: URL_A } });
     assert.equal(line?.warning, null);
     assert.equal(line?.candidateUrl, null);
     assert.equal(line?.propose, true);
@@ -86,8 +86,9 @@ describe('libellés', () => {
 
   it('attachUrlProblem : vide, hors http, identifiants, valide', () => {
     assert.match(attachUrlProblem('  ') ?? '', /attendue/);
-    assert.match(attachUrlProblem('notion.so/x') ?? '', /http:\/\/ ou https:\/\//);
-    assert.match(attachUrlProblem('https://u:p@www.notion.so/x') ?? '', /http:\/\/ ou https:\/\//);
+    assert.match(attachUrlProblem('notion.so/x') ?? '', /en https:\/\//);
+    assert.equal(attachUrlProblem('https://u:p@www.notion.so/x'), 'URL sans identifiants attendue.');
+    assert.equal(attachUrlProblem('pas une adresse'), 'URL sans espace ni caractère de contrôle attendue.');
     assert.equal(attachUrlProblem(' https://www.notion.so/x '), null);
   });
 
@@ -121,6 +122,12 @@ describe('describeNotionError', () => {
     const out = describeNotionError(err(422, 'Rattachement impossible : hôte non Notion.'), 'link');
     assert.deepEqual([out.kind, out.stale, out.message], ['refus', false, 'Rattachement impossible : hôte non Notion.']);
     assert.match(out.title, /^Rattachement impossible/);
+  });
+
+  it('422 du rattachement : la raison du refus (reason), pas le titre générique du serveur', () => {
+    const out = describeNotionError(Object.assign(new Error('rattachement impossible'), { status: 422, reason: 'URL d’une page Notion attendue (notion.so ou notion.site)' }), 'link');
+    assert.equal(out.message, 'URL d’une page Notion attendue (notion.so ou notion.site).');
+    assert.equal(out.runId, null);
   });
 
   it('429, 503, 0 : réessayer', () => {

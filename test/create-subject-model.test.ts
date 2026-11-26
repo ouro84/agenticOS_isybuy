@@ -210,6 +210,10 @@ describe('validateCreateSubject : charge finale', () => {
     const errors = failed(form({ title: '', journeyId: null, jira: ['X'], documents: [{ title: '', url: 'ftp://a' }] }));
     assert.deepEqual(errorOrder(errors).map((e) => e.field), ['title', 'journeyId', 'jira', 'documents.0.url']);
   });
+  it('errorOrder : le résumé nomme la ligne de document fautive (le message seul ne dit pas où)', () => {
+    const errors = failed(form({ title: 'T', journeyId: 'produit', documents: [{ title: 'ok', url: 'https://x.test' }, { title: '', url: '' }, { title: 'a	b', url: 'https://y.test' }] }));
+    assert.deepEqual(errorOrder(errors).map((e) => e.message), ['Lien 3, titre : une seule ligne, sans caractère de contrôle.']);
+  });
 });
 
 describe('describeCreateError', () => {

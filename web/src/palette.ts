@@ -242,10 +242,24 @@ export function historyShortcuts(now: Date): HistoryShortcut[] {
 let createOpened = false;
 const createListeners = new Set<() => void>();
 
+/** Élément à qui rendre le focus à la fermeture : le bouton de `/sujets`, ou l'origine de la palette quand elle a ouvert le dialogue. */
+let createOpener: HTMLElement | null = null;
+
 function setCreate(next: boolean): void {
   if (createOpened === next) return;
+  if (next) {
+    const active = document.activeElement;
+    createOpener = origin?.isConnected ? origin : active instanceof HTMLElement && active !== document.body ? active : null;
+    origin = null;
+  }
   createOpened = next;
   for (const listener of createListeners) listener();
+}
+
+/** Fermeture sans création : le focus revient à l'élément qui a ouvert le dialogue, s'il est toujours dans la page (Radix n'a pas de déclencheur). */
+export function restoreCreateOpener(): void {
+  if (createOpener?.isConnected) createOpener.focus({ preventScroll: true });
+  createOpener = null;
 }
 
 export const openCreateSubject = (): void => setCreate(true);

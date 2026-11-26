@@ -10,6 +10,7 @@ import {
   MAX_DOCUMENTS, MAX_JIRA_KEYS, MAX_TITLE, JIRA_KEY_PATTERN, addJiraKeys, describeCreateError, errorOrder, previewId, validateCreateSubject,
 } from '../createSubjectModel.ts';
 import type { CreateErrorView } from '../createSubjectModel.ts';
+import { restoreCreateOpener } from '../palette.ts';
 import { CloseIcon, Spinner } from './Icons.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import '../createSubject.css';
@@ -82,8 +83,10 @@ export function CreateSubject({ open, onOpenChange, journeys, onCreated, onJourn
             document.getElementById('csd-title')?.focus();
           }}
           onCloseAutoFocus={(event) => {
-            // Sujet créé : l'écran ouvrant déplace le focus lui-même (titre de la page du sujet).
-            if (guard.current.created) event.preventDefault();
+            // Sujet créé : l'écran ouvrant déplace le focus lui-même (titre de la page du sujet). Sinon, sans déclencheur Radix
+            // laisserait le focus sur le corps de la page : on le rend à l'élément qui a ouvert le dialogue.
+            event.preventDefault();
+            if (!guard.current.created) restoreCreateOpener();
           }}
           onInteractOutside={(event) => {
             // Un clic à côté ne doit pas perdre une saisie.

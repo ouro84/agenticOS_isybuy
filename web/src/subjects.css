@@ -565,6 +565,7 @@ a.subj-badge:hover .subj-badge__title {
   .subj-page > .pagehead .subj-new {
     flex: 1 1 100%;
     margin-left: 0;
+    min-height: var(--touch);
   }
 }
 

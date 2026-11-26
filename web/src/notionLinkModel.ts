@@ -5,7 +5,7 @@ import { urlProblem } from './createSubjectModel.ts';
 import type { NotionItemView, NotionLinkState } from './api.ts';
 
 /** Avertissement de D163 : une suite autorisée en échec a pu créer la page. */
-export const FAILED_CONTINUATION_WARNING = 'La suite a échoué : vérifie dans Notion qu’aucune page n’a été créée avant de reproposer.';
+export const FAILED_CONTINUATION_WARNING = 'La suite a échoué : vérifiez dans Notion qu’aucune page n’a été créée avant de reproposer.';
 
 export const PROPOSE_LABEL = 'Proposer dans Notion';
 
@@ -36,21 +36,17 @@ export interface NotionLineView {
 export interface NotionLineOptions {
   /** Date lisible d'un ISO ; injectée pour garder le module pur. */
   formatDate: (iso: string) => string;
-  /**
-   * Le run en échec est une suite autorisée (il a parent) : lui seul a pu créer la page (D163). Un run racine en échec
-   * est en lecture seule, sans avertissement. Faux seulement quand la page sait que c'est une racine ; vrai par prudence si on ne sait pas.
-   */
-  failedIsContinuation: boolean;
 }
 
 export function notionLineView(link: NotionLinkState | undefined | null, options: NotionLineOptions): NotionLineView | null {
-  const { formatDate, failedIsContinuation } = options;
+  const { formatDate } = options;
   if (!link || link.kind === 'indisponible' || link.kind === 'lie') return null;
   const base = { warning: null, propose: false, runId: null, runLabel: null, candidateUrl: null, askUrl: false, text: null };
   switch (link.kind) {
     case 'proposable': {
       const failed = link.failedRunId !== null;
-      const warn = failed && failedIsContinuation;
+      // D163 : seule une suite autorisée a pu créer la page ; le serveur le dit (`failedIsContinuation`), vrai par prudence s'il se tait.
+      const warn = failed && link.failedIsContinuation !== false;
       const candidate = link.candidate?.url ?? null;
       const refused = link.refusedAt !== null;
       return {
@@ -101,7 +97,9 @@ export function attachUrlProblem(raw: string): string | null {
   const value = raw.trim();
   if (value === '') return 'Adresse de l’item Notion attendue.';
   const problem = urlProblem(value);
-  return problem === null ? null : `Adresse complète attendue, en http:// ou https://. (${problem})`;
+  if (problem === null) return null;
+  // Un texte qui n'est pas une adresse : on dit où la prendre. Les autres refus se disent tels quels.
+  return problem === 'URL http ou https attendue' ? 'Adresse complète attendue, en https:// (⋯ de la page Notion, puis « Copier le lien »).' : `${problem}.`;
 }
 
 /** Statut Notion de la plaque : lu dans la to-do, ou « statut inconnu » quand l'item n'y est plus (D152). */
@@ -138,13 +136,15 @@ export function describeNotionError(error: unknown, action: 'propose' | 'link'):
   const message =
     error instanceof Error ? error.message : typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string' ? error.message : String(error);
   const runId = typeof error === 'object' && error !== null && 'runId' in error && typeof error.runId === 'string' ? error.runId : null;
+  const reason = typeof error === 'object' && error !== null && 'reason' in error && typeof error.reason === 'string' && error.reason !== '' ? error.reason : null;
   const verb = action === 'propose' ? 'Proposition non lancée' : 'Rattachement impossible';
   if (status === 409) {
     return runId
       ? { kind: 'occupe', title: `${verb} : un run tourne déjà`, message: 'Une proposition est déjà en cours pour ce sujet.', runId, stale: true }
       : { kind: 'etat', title: `${verb} : l’état du sujet a changé`, message: `${message} La page est relue.`, runId: null, stale: true };
   }
-  if (status === 422) return { kind: 'refus', title: `${verb} : saisie refusée`, message, runId: null, stale: false };
+  // Le serveur met le motif dans `reason` (le CLI ou la vérification d'hôte) ; `error` n'est que le titre générique.
+  if (status === 422) return { kind: 'refus', title: `${verb} : saisie refusée`, message: reason === null ? message : `${reason.replace(/[.]*$/, '')}.`, runId: null, stale: false };
   if (status === 429) {
     return { kind: 'occupe', title: `${verb} : trop de lancements en cours`, message: 'Rien n’a été écrit. Réessayez dans un instant.', runId: null, stale: false };
   }

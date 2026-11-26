@@ -7,7 +7,7 @@
 .nt-line {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   gap: 8px 12px;
   margin-top: var(--space-3);
   padding: 10px 12px;
@@ -56,6 +56,9 @@
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
+  margin-top: var(--space-1);
+  padding: 6px 10px;
+  background: var(--color-status-timeout-soft);
   color: var(--color-text);
   font-size: var(--text-small);
   font-weight: var(--weight-bold);
@@ -95,6 +98,12 @@
   grid-column: 1 / -1;
   margin-top: 0;
 }
+/* Le titre d'une alerte ne se rétrécit pas par défaut (launch.css) : étroit, il déborderait de la ligne */
+.nt-line__error .formalert__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .btn--wrap {
   min-height: var(--control-height-s);
   padding-block: 6px;
@@ -119,6 +128,7 @@
 .nt-attach .field__hint {
   grid-column: 1 / -1;
   margin: 0;
+  text-wrap: pretty;
 }
 
 /* Rattaché : la légende sous les liens (titre lu dans la to-do, lecture seule) */

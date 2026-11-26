@@ -58,11 +58,7 @@ export function NotionLink({ data, reload }: { data: SubjectDetail; reload: () =
     ) : null;
   }
 
-  // Le sujet porte ce run pour la ligne « suite en échec » : seule une suite autorisée (qui a un parent) a pu écrire dans Notion.
-  const failedRunId = link?.kind === 'proposable' ? link.failedRunId : null;
-  const failedRun = failedRunId ? data.runs.find((run) => run.id === failedRunId) : undefined;
-  const failedIsContinuation = failedRun ? failedRun.parentRunId !== null : true;
-  const line = notionLineView(link, { formatDate, failedIsContinuation });
+  const line = notionLineView(link, { formatDate });
   if (!line) return null;
 
   const done = (): void => {
@@ -129,7 +125,7 @@ export function NotionLink({ data, reload }: { data: SubjectDetail; reload: () =
         {line.text ? <span className="nt-line__s">{line.text}</span> : null}
         {line.warning ? (
           <span className="nt-line__warn" role="status">
-            <StatusGlyph status="TIMEOUT" />
+            <StatusGlyph status="PANNE" />
             <span>{line.warning}</span>
           </span>
         ) : null}

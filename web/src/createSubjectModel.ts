@@ -202,7 +202,15 @@ export function errorOrder(errors: Record<string, string>): OrderedError[] {
   const order: string[] = ['title', 'journeyId', 'jira'];
   if (rowKeys.length === 0) order.push('documents');
   else order.push(...rowKeys);
-  return order.filter((field) => errors[field] !== undefined).map((field) => ({ field, message: errors[field] ?? '' }));
+  return order.filter((field) => errors[field] !== undefined).map((field) => ({ field, message: summaryMessage(field, errors[field] ?? '') }));
+}
+
+/** Dans le résumé, une erreur de ligne de document dit de quelle ligne et de quel champ il s'agit ; l'erreur en ligne, elle, est à sa place. */
+function summaryMessage(field: string, message: string): string {
+  if (!field.startsWith('documents.')) return message;
+  const [index, kind] = rowOf(field);
+  const text = `${message[0]?.toLowerCase() ?? ''}${message.slice(1)}`;
+  return `Lien ${index + 1}, ${kind === 'title' ? 'titre' : 'adresse'} : ${text}`;
 }
 
 function rowOf(key: string): [number, string] {
