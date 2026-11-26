@@ -440,7 +440,7 @@ describe('routes sans rapport', () => {
   it('un run sans envoi garde ses champs, avec les valeurs vides des nouveaux', async () => {
     const plain = await writeOrigin({}, null);
     const shown = await waitDetail(plain);
-    assert.deepEqual(shown.send, { compatible: [], preview: null, lock: { locked: false, targetRunId: null, state: null }, warnings: [] });
+    assert.deepEqual(shown.send, { compatible: [], preview: null, lock: { locked: false, targetRunId: null, state: null }, unavailable: null, warnings: [] });
     assert.deepEqual(shown.questionStates, {});
     assert.deepEqual(shown.sends, []);
     assert.equal(shown.target, null);
@@ -475,5 +475,84 @@ describe('boîte CR (D56)', () => {
     ids = await inbox();
     assert.ok(!ids.includes(target), 'validée et lue : sortie');
     assert.ok(ids.includes(origin), 'questions non traitées : l’origine revient (ADR-0025)');
+  });
+});
+
+describe('vague de corrections finale (#30)', () => {
+  const inbox = async () => (await send('/api/inbox')).json.items.map((item: any) => item.id) as string[];
+
+  it('I2 : envoi A TIMEOUT puis envoi B validé : A sort de la boîte une fois lu', async () => {
+    const origin = await writeOrigin();
+    const first = await writeTarget(origin, { status: 'TIMEOUT', cause: 'délai' });
+    const second = await writeTarget(origin);
+    await waitDetail(first, (d) => d.target?.validatable === 'superseded');
+    assert.equal((await post(`/api/runs/${first}/read`, {})).status, 200);
+    assert.ok(!(await inbox()).includes(first), 'envoi dépassé lu : règle ordinaire, hors boîte');
+    assert.ok((await inbox()).includes(second), 'le dernier envoi attend sa validation');
+    assert.equal((await decide(second, 'accepted')).status, 200);
+  });
+
+  it('M3 : DELETE decision retire une marque accepted sans passer par checkDecidable', async () => {
+    const run = await writeRunMeta(newId('agent'), { status: 'OK' });
+    writeMarks(run, { decision: { outcome: 'accepted', at: '2026-11-23T11:00:00.000Z' } });
+    await waitDetail(run, (d) => d.marks.decision?.outcome === 'accepted');
+    const reply = await undecide(run);
+    assert.equal(reply.status, 200, reply.body);
+    assert.equal(marksOf(run).decision ?? null, null);
+  });
+
+  it('M8 : reponses.json illisible : 409 answers-unreadable, aucun lancement', async () => {
+    const origin = await writeOrigin();
+    writeFileSync(path.join(runsDir, origin, 'reponses.json'), '{ cassé');
+    calls.length = 0;
+    const reply = await sendQuestions(origin, { target: 'revise', expect: FP });
+    assert.equal(reply.status, 409);
+    assert.equal(reply.json.code, 'answers-unreadable');
+    assert.equal(calls.length, 0);
+  });
+
+  it('M9 : origine classée ou réponses déjà parties : le détail porte la raison, rien ne l’annonce prête', async () => {
+    const refused = await writeOrigin();
+    writeMarks(refused, { decision: { outcome: 'refused', at: '2026-11-23T11:00:00.000Z' } });
+    const shownRefused = await waitDetail(refused, (d) => d.decision?.outcome === 'refused');
+    assert.equal(shownRefused.send.unavailable.code, 'refused');
+    assert.match(shownRefused.send.unavailable.reason, /classées sans réponse/);
+    const answered = await writeOrigin();
+    writeFileSync(path.join(runsDir, answered, 'reponses.json'), JSON.stringify({
+      schemaVersion: 1, fingerprint: FP, updatedAt: '2026-11-23T11:00:00.000Z', sentAt: '2026-11-23T11:01:00.000Z', childRunId: null, note: '', answers: {},
+    }));
+    const shownAnswered = await waitDetail(answered, (d) => d.send?.unavailable?.code === 'already-answered');
+    assert.equal(shownAnswered.send.unavailable.code, 'already-answered');
+    const free = await waitDetail(await writeOrigin(), (d) => d.send !== undefined);
+    assert.equal(free.send.unavailable, null);
+  });
+
+  it('M2 : meta.params non textuel : ni 503 ni aperçu null', async () => {
+    const origin = await writeOrigin({ params: { objet: 5, texte: 'ok' } });
+    const shown = await waitDetail(origin, (d) => d.send?.compatible?.length > 0);
+    assert.notEqual(shown.send.preview, null, 'aperçu présent');
+    launcher = async () => ({ ok: true, id: origin });
+    assert.equal((await sendQuestions(origin, { target: 'revise', expect: FP })).status, 202);
+  });
+
+  it('ruling 17 : un envoi en vol verrouille l’origine : le second envoi et la réponse reçoivent 409 busy, puis le verrou tombe', async () => {
+    const origin = await writeOrigin();
+    let release: (() => void) | undefined;
+    launcher = () => new Promise((resolve) => {
+      release = () => resolve({ ok: true, id: origin });
+    });
+    calls.length = 0;
+    const first = sendQuestions(origin, { target: 'revise', expect: FP });
+    await waitUntil(() => calls.length === 1 || undefined, { what: 'premier lancement en vol' });
+    const second = await sendQuestions(origin, { target: 'revise', expect: FP });
+    assert.equal(second.status, 409);
+    assert.equal(second.json.code, 'busy');
+    const answer = await post(`/api/runs/${origin}/answer`, { expect: FP, answers: { q1: { state: 'answered', choice: ['A'] } }, note: '' });
+    assert.equal(answer.status, 409);
+    assert.equal(answer.json.code, 'busy');
+    release?.();
+    assert.equal((await first).status, 202);
+    launcher = async () => ({ ok: true, id: origin });
+    assert.notEqual((await sendQuestions(origin, { target: 'revise', expect: FP })).json?.code, 'busy', 'verrou libéré');
   });
 });

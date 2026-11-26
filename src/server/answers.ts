@@ -1,7 +1,7 @@
 // Lecture et écriture de `reponses.json` d'un run (issue #29). Le serveur en est le seul écrivain (ADR-0010) ; le fichier
 // est relu à chaque appel, jamais tenu en mémoire (ADR-0003) et revalidé champ par champ (ADR-0015).
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { ANSWERS_FILE, carriedSends, readAnswersFile } from '../runs/answers.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
 import { isRunIdShape, runPath, writeJsonAtomic } from '../runs/store.ts';
@@ -20,6 +20,11 @@ export function loadAnswers(runId: string): AnswersFile | null {
   } catch {
     return null;
   }
+}
+
+/** `reponses.json` existe sans être lisible ni valide (M8) : l'envoi vers une autre action est refusé, comme par le CLI. */
+export function answersUnreadable(runId: string): boolean {
+  return existsSync(checkedPath(runId)) && loadAnswers(runId) === null;
 }
 
 function write(runId: string, file: AnswersFile): AnswersFile {

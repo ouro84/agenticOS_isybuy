@@ -12,7 +12,7 @@ import { isFinal } from '../runs/status.ts';
 import { isQuietTodoRead } from '../runs/todo.ts';
 import type { RunStatus } from '../runs/status.ts';
 import type { RunAuthorization, RunMarks, RunMeta } from '../runs/store.ts';
-import { composeQuestionsText, isLocked, openQuestionIds, paramsForSend, questionStates, sendStateOf, treatedOf } from '../runs/sends.ts';
+import { composeQuestionsText, decisionMarkOf, isLocked, openQuestionIds, paramsForSend, questionStates, sendStateOf, stringParams, treatedOf } from '../runs/sends.ts';
 import type { QuestionState, SendState, SendView } from '../runs/sends.ts';
 import type { TreatedItem } from '../runs/treated.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
@@ -222,15 +222,9 @@ export interface SendIndex {
   rootOf?(id: string): string | null;
 }
 
-const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
-
 /** Marque de la racine relue de marks.json (donnée modifiable) : `accepted` ou `refused` avec une date valide ; null sinon. */
 export function decisionMark(marks: RunMarks): { outcome: 'accepted' | 'refused'; at: string } | null {
-  const mark = marks.decision;
-  if (typeof mark !== 'object' || mark === null) return null;
-  const { outcome, at } = mark as { outcome?: unknown; at?: unknown };
-  if ((outcome !== 'accepted' && outcome !== 'refused') || typeof at !== 'string' || !ISO.test(at) || Number.isNaN(Date.parse(at))) return null;
-  return { outcome, at };
+  return decisionMarkOf(marks.decision);
 }
 
 /** Envoi dont `root` est la racine de la cible : chaîne relue dans l'index, marque lue directement dans marks.json de la racine. */
@@ -289,6 +283,13 @@ export const VALIDATION_REASONS: Record<string, string> = {
   'already-decided': 'la révision est classée : annuler le classement d’abord',
 };
 
+/** Un envoi plus récent que `sends[position]` existe : date lue (`Date.parse`), puis ordre de l'index à date égale. */
+function isSuperseded(sends: readonly SendView[], position: number): boolean {
+  const send = sends[position]!;
+  return sends.some((other, at) => at !== position
+    && (timeOf(other.createdAt) > timeOf(send.createdAt) || (timeOf(other.createdAt) === timeOf(send.createdAt) && at > position)));
+}
+
 /**
  * « Valider la révision » est-il possible pour la chaîne dont `root` est la racine ? `true`, ou le code de refus :
  * `not-a-target`, `superseded`, `running`, `failed`, `already-decided`. Une validation déjà posée est un succès (idempotent).
@@ -306,9 +307,7 @@ export function checkValidatable(root: IndexedRun, index: SendIndex): true | str
   const send = sends[position]!;
   if (send.rootDecision === 'accepted') return true;
   // Plus récent : date lue (`Date.parse`), puis ordre de l'index à date égale ; les envois écartés ne comptent pas.
-  const time = (iso: string) => (Number.isNaN(Date.parse(iso)) ? Number.NEGATIVE_INFINITY : Date.parse(iso));
-  const later = sends.some((other, at) => at !== position
-    && (time(other.createdAt) > time(send.createdAt) || (time(other.createdAt) === time(send.createdAt) && at > position)));
+  const later = isSuperseded(sends, position);
   if (later) return 'superseded';
   const state = sendStateOf(send);
   if (state === 'running') return 'running';
@@ -325,6 +324,8 @@ export interface TargetView {
   treated: TreatedItem[];
   /** `true`, ou le code de refus de `checkValidatable`. */
   validatable: true | string;
+  /** Un envoi plus récent existe pour la même origine : annuler la validation de celui-ci la rendrait définitive (M4). */
+  superseded: boolean;
   warnings: string[];
 }
 
@@ -340,9 +341,12 @@ export function targetView(entry: IndexedRun, index: SendIndex): TargetView | nu
   else if (!originSends(origin, index).sends.some((candidate) => candidate.rootId === root.folder)) {
     warnings.push(`les questions de ${originRunId} ont changé depuis l’envoi : l’origine n’est plus verrouillée`);
   }
+  const siblings = origin === undefined ? [] : originSends(origin, index).sends;
+  const position = siblings.findIndex((candidate) => candidate.rootId === root.folder);
   return {
     originRunId, rootRunId: root.folder, state: sendStateOf(send), treated: [...treatedOf(send).values()],
-    validatable: warnings.length > 0 ? 'stale' : checkValidatable(root, index), warnings,
+    validatable: warnings.length > 0 ? 'stale' : checkValidatable(root, index),
+    superseded: position >= 0 && isSuperseded(siblings, position), warnings,
   };
 }
 
@@ -352,6 +356,8 @@ export interface SendDetail {
   /** Aperçu du texte envoyé : questions ouvertes, dont celles qui portent un brouillon, taille UTF-8 ; null sans rien à envoyer. */
   preview: { count: number; withDraft: number; bytes: number } | null;
   lock: { locked: boolean; targetRunId: string | null; state: SendState | null };
+  /** Raison pour laquelle « Envoyer à… » rendrait 409 (origine classée sans réponse, réponses déjà parties) ; null sinon (M9). */
+  unavailable: { code: 'refused' | 'already-answered'; reason: string } | null;
   warnings: string[];
 }
 
@@ -363,7 +369,7 @@ export interface SendExtras {
 }
 
 export const EMPTY_SEND: SendExtras = {
-  send: { compatible: [], preview: null, lock: { locked: false, targetRunId: null, state: null }, warnings: [] },
+  send: { compatible: [], preview: null, lock: { locked: false, targetRunId: null, state: null }, unavailable: null, warnings: [] },
   questionStates: {},
   sends: [],
   target: null,
@@ -375,6 +381,7 @@ export const EMPTY_SEND: SendExtras = {
  */
 export function sendExtras(
   entry: IndexedRun, index: SendIndex, actions: readonly Action[], draft: AnswersFile | null, operator?: string,
+  children: readonly IndexedRun[] = [],
 ): SendExtras {
   const { sends, warnings } = originSends(entry, index);
   const questions = readQuestions(entry.meta.questions ?? null);
@@ -391,7 +398,7 @@ export function sendExtras(
           origin: {
             id: entry.folder, actionId: entry.meta.actionId,
             actionLabel: typeof entry.meta.action.label === 'string' && entry.meta.action.label !== '' ? entry.meta.action.label : entry.meta.actionId,
-            params: paramsForSend({ ...(entry.meta.params as Record<string, string>) }, questionsParamName(entry.meta.action), entry.meta.questionsFrom ?? null),
+            params: paramsForSend(stringParams(entry.meta.params), questionsParamName(entry.meta.action), entry.meta.questionsFrom ?? null),
           },
           questions, draft: valid, ids, ...(operator !== undefined && { operator }),
         });
@@ -410,8 +417,14 @@ export function sendExtras(
     ? actions.filter((action) => action.runner === 'claude' && action.params.some((param) => param.type === 'questions'))
       .map((action) => ({ id: action.id, label: action.label }))
     : [];
+  // Mêmes refus que la route d'envoi (`refused`, `already-answered`) : l'écran grise le bouton avec la raison, sans 409 à l'essai.
+  let unavailable: SendDetail['unavailable'] = null;
+  if (exploitable && isFinal(entry.meta.status) && !lock.locked) {
+    const verdict = checkAnswerable(entry.meta, { ok: true }, questionsView(entry.meta, null), draft, children, entry.decision ?? null);
+    if (!verdict.ok && (verdict.code === 'refused' || verdict.code === 'already-answered')) unavailable = { code: verdict.code, reason: verdict.reason };
+  }
   return {
-    send: { compatible, preview, lock, warnings: [...warnings, ...(target?.warnings ?? [])] },
+    send: { compatible, preview, lock, unavailable, warnings: [...warnings, ...(target?.warnings ?? [])] },
     questionStates: questions === null ? {} : questionStates(questions, sends),
     sends: sends.map((send) => ({ rootId: send.rootId, state: sendStateOf(send), createdAt: send.createdAt, sentIds: send.sentIds })),
     target,
@@ -854,18 +867,25 @@ export interface InboxFlags {
   targetPending?: boolean;
 }
 
+/** Date en millisecondes ; -Infinity si illisible (jamais NaN : les comparaisons restent ordonnées). */
+const timeOf = (iso: string): number => (Number.isNaN(Date.parse(iso)) ? Number.NEGATIVE_INFINITY : Date.parse(iso));
+
 /** Drapeaux d'envoi de la boîte pour les runs de l'index (D56) ; seuls les runs concernés ont une entrée. */
 export function inboxFlagsOf(runs: readonly IndexedRun[], index: SendIndex): Map<string, InboxFlags> {
   const flags = new Map<string, InboxFlags>();
   const set = (id: string, patch: InboxFlags) => flags.set(id, { ...flags.get(id), ...patch });
   for (const run of runs) {
-    // Une cible dont l'envoi est écarté n'est pas dans la boîte au titre de D56.
-    if (sendOriginOf(run.meta) !== null && checkValidatable(run, index) !== 'not-a-target') {
-      const send = sendViewOf(run, index);
-      if (send.rootDecision === null && sendStateOf(send) !== 'running') {
-        let latest: (typeof send.chain)[number] | null = null;
-        for (const member of send.chain) if (latest === null || member.createdAt >= latest.createdAt) latest = member;
-        if (latest !== null) set(latest.id, { targetPending: true });
+    // Une cible dont l'envoi est écarté n'est pas dans la boîte au titre de D56 ; un envoi dépassé (`superseded`) non plus :
+    // il suit la règle ordinaire (il sort une fois lu). Seule une racine validable, ou refusée pour échec, attend Valider ou Classer.
+    if (sendOriginOf(run.meta) !== null) {
+      const verdict = checkValidatable(run, index);
+      if (verdict === true || verdict === 'failed') {
+        const send = sendViewOf(run, index);
+        if (send.rootDecision === null && sendStateOf(send) !== 'running') {
+          let latest: (typeof send.chain)[number] | null = null;
+          for (const member of send.chain) if (latest === null || timeOf(member.createdAt) >= timeOf(latest.createdAt)) latest = member;
+          if (latest !== null) set(latest.id, { targetPending: true });
+        }
       }
     }
     if ((index.targetsOf?.(run.folder) ?? []).length > 0) {

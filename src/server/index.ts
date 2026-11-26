@@ -276,9 +276,11 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     return this.linked(this.replayIds.get(id));
   }
 
-  /** Racines des cibles dont `questionsFrom.runId` désigne ce run d'origine, dans l'ordre de création (ADR-0031). */
+  /** Racines des cibles créées après ce run d'origine et dont `questionsFrom.runId` le désigne, dans l'ordre de création (ADR-0031). */
   targetsOf(originId: string): IndexedRun[] {
-    return this.linked(this.sendIds.get(originId));
+    // Une cible créée avant son origine (ou à la même date) n'en est pas une : même règle que le CLI (`readSendViewsFromFiles`).
+    const originAt = Date.parse(this.runs.get(originId)?.meta.createdAt ?? '');
+    return this.linked(this.sendIds.get(originId)).filter((target) => Number.isNaN(originAt) || Date.parse(target.meta.createdAt) > originAt);
   }
 
   /** Racine et suites d'une chaîne (parcours par `parentRunId`, 1 000 runs au plus), la racine d'abord. */

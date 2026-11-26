@@ -50,6 +50,14 @@ describe('liens d’envoi', () => {
     assert.deepEqual(start().targetsOf(ORIGIN).map((run) => run.folder), [TARGET]);
   });
 
+  it('M2 : une cible créée avant son origine n’en est pas une (même règle que le CLI)', () => {
+    write(ORIGIN, { createdAt: '2026-11-23T10:00:00.000Z' }, false);
+    write(TARGET, { createdAt: '2026-11-23T09:00:00.000Z', questionsFrom: { runId: ORIGIN, fingerprint: FP, ids: ['q1'] } });
+    const later = '20261123-200004-revise-0004';
+    write(later, { createdAt: '2026-11-23T11:00:00.000Z', questionsFrom: { runId: ORIGIN, fingerprint: FP, ids: ['q1'] } });
+    assert.deepEqual(start().targetsOf(ORIGIN).map((run) => run.folder), [later]);
+  });
+
   it('une action sans paramètre questions ou une suite n’est pas une cible', () => {
     write(ORIGIN, {}, false);
     write(TARGET, { questionsFrom: { runId: ORIGIN, fingerprint: FP, ids: ['q1'] } }, false);

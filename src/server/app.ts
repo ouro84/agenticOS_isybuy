@@ -26,7 +26,7 @@ import { LaunchGate } from './launch-gate.ts';
 import { answersPrompt, MAX_ANSWERS_NOTE_BYTES, validateAnswers } from '../runs/answers.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
 import { questionsFingerprint, readQuestions } from '../runs/questions.ts';
-import { composeQuestionsText, isLocked, MAX_SEND_BYTES, openQuestionIds, paramsForSend, questionStates } from '../runs/sends.ts';
+import { composeQuestionsText, isLocked, MAX_SEND_BYTES, openQuestionIds, paramsForSend, questionStates, stringParams } from '../runs/sends.ts';
 import { checkContinuable, claudeConfigDir, MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
 import { exportMarks, parseMarkFilter } from '../runs/export.ts';
 import { resolveParams } from '../runs/params.ts';
@@ -36,7 +36,7 @@ import { isFinal } from '../runs/status.ts';
 import { AGENTICOS_ROOT, isForeignHost, isRunIdShape, markOrphan, requestStop, runPath } from '../runs/store.ts';
 import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
-import { loadAnswers, markSent, saveDraft } from './answers.ts';
+import { answersUnreadable, loadAnswers, markSent, saveDraft } from './answers.ts';
 import { resolveOpenable } from './open.ts';
 import type { FileOpener } from './open.ts';
 import { createGuard } from './guard.ts';
@@ -899,6 +899,8 @@ export function createApp(options: AppOptions): Hono {
     const view = viewOf(c);
     const journeys = view.registry.journeys ?? [];
     const runs = attachedRuns(snapshot);
+    // Drapeaux d'envoi de la boîte : un seul calcul par requête, pas un par sujet (M6).
+    const flags = inboxFlagsOf(index.list(), sendIndex);
     const items = snapshot.listing.subjects.map((subject) => {
       const journey = journeys.find((candidate) => candidate.id === subject.journeyId) ?? null;
       // Dernier run rattaché (explicite ou déduit), le plus récent par début.
@@ -920,7 +922,7 @@ export function createApp(options: AppOptions): Hono {
         runs: runs.get(subject.id)?.length ?? 0, lastRun, prefill,
         // Étapes (même forme que la page du sujet) et CR non lus : l'accueil en tire « Ensuite » et « N CR à relire ».
         steps: journey ? journeyStepsOf(journey, view.registry.actions, sorted) : [],
-        unread: buildInbox(sorted.map((run) => run.summary), inboxFlagsOf(index.list(), sendIndex)).total,
+        unread: buildInbox(sorted.map((run) => run.summary), flags).total,
         warnings: [...subject.warnings, ...(journey ? [] : [`parcours inconnu du registre : ${subject.journeyId}`])],
       };
     }).sort(subjectOrder);
@@ -1129,6 +1131,29 @@ export function createApp(options: AppOptions): Hono {
   };
 
   /**
+   * Verrou en mémoire par origine (ruling 17) : `POST /api/runs/:id/send` et `POST /api/runs/:id/answer` ne se croisent pas
+   * entre leur pré-contrôle et le lancement du CLI ; le second reçoit 409 `busy`. Ne protège que ce serveur : entre deux
+   * processus, la limite d'ADR-0031 reste vraie. Libéré en fin de requête, quelle qu'en soit l'issue.
+   */
+  const busyOrigins = new Set<string>();
+  const originGuard = (error: string) => async (c: Context, next: () => Promise<void>) => {
+    const id = c.req.param('id') ?? '';
+    if (!isRunIdShape(id)) {
+      await next();
+      return;
+    }
+    if (busyOrigins.has(id)) {
+      return c.json({ error, code: 'busy', reason: 'un envoi ou une réponse de ce run est déjà en cours : réessayer dans un instant' }, 409);
+    }
+    busyOrigins.add(id);
+    try {
+      await next();
+    } finally {
+      busyOrigins.delete(id);
+    }
+  };
+
+  /**
    * Envoyer les questions d'un run à une action compatible (ADR-0031) : POST { target, expect } et rien d'autre. Pré-contrôles
    * rapides depuis l'index (le CLI fait foi) : questions du meta.json seulement, empreinte, verrou, classement, réponses déjà
    * parties, taille du texte ; puis `run <cible> --questions-from=<id> --expect=<empreinte> --detach` par le launcher.
@@ -1137,6 +1162,7 @@ export function createApp(options: AppOptions): Hono {
   app.post(
     '/api/runs/:id/send',
     requireJson,
+    originGuard('envoi impossible'),
     bodyLimit({ maxSize: MAX_SEND_BODY, onError: (c) => c.json({ error: 'corps trop long (4 Ko au plus)' }, 413) }),
     async (c) => {
       const id = c.req.param('id') ?? '';
@@ -1167,6 +1193,7 @@ export function createApp(options: AppOptions): Hono {
       const file = loadAnswers(entry.folder);
       const verdict = checkAnswerable(meta, { ok: true }, questionsView(meta, null), file, index.childrenOf?.(entry.folder) ?? [], entry.decision ?? null);
       if (!verdict.ok && (verdict.code === 'refused' || verdict.code === 'already-answered')) return refuse(verdict.code, verdict.reason);
+      if (answersUnreadable(entry.folder)) return refuse('answers-unreadable', 'reponses.json illisible : le supprimer ou le corriger avant d’envoyer');
       const ids = openQuestionIds(items, sends);
       if (ids.length === 0) return refuse('no-question', 'aucune question ouverte à envoyer');
       const draft = file !== null && file.fingerprint === fingerprint ? file : null;
@@ -1176,7 +1203,7 @@ export function createApp(options: AppOptions): Hono {
           origin: {
             id: entry.folder, actionId: meta.actionId,
             actionLabel: typeof meta.action.label === 'string' && meta.action.label !== '' ? meta.action.label : meta.actionId,
-            params: paramsForSend({ ...(meta.params as Record<string, string>) }, questionsParamName(meta.action), meta.questionsFrom ?? null),
+            params: paramsForSend(stringParams(meta.params), questionsParamName(meta.action), meta.questionsFrom ?? null),
           },
           questions: items, draft, ids,
         });
@@ -1263,6 +1290,7 @@ export function createApp(options: AppOptions): Hono {
   app.post(
     '/api/runs/:id/answer',
     requireJson,
+    originGuard('réponses impossibles'),
     bodyLimit({ maxSize: MAX_ANSWERS_BODY, onError: (c) => c.json({ error: 'corps trop long (64 Ko au plus)' }, 413) }),
     async (c) => {
       const id = c.req.param('id') ?? '';
@@ -1380,7 +1408,8 @@ export function createApp(options: AppOptions): Hono {
           return c.json({ error: 'décision impossible', code: 'running', reason: VALIDATION_REASONS.running }, 409);
         }
       }
-    } else {
+    } else if (refused || decisionMark(entry.marks)?.outcome !== 'accepted') {
+      // Annuler une validation (marque `accepted`) ne passe jamais par `checkDecidable` : elle ne doit pas rester collée (M3).
       const verdict = checkDecidable(meta, entry.decision ?? null, meta.status === 'A_REPONDRE' ? questionsOf(entry, meta) : null);
       if (!verdict.ok) return c.json({ error: 'décision impossible', code: verdict.code, reason: verdict.reason }, 409);
     }
@@ -1594,7 +1623,7 @@ export function createApp(options: AppOptions): Hono {
     return c.json({
       ...runDetail(entry, index.report(id), chainOf(view, entry, proposals), {
         proposals, grantedCalls: granted, ...(extras && { questionsExtras: extras }),
-        sendExtras: sendExtras(entry, sendIndex, view.registry.actions, loadAnswers(entry.folder)),
+        sendExtras: sendExtras(entry, sendIndex, view.registry.actions, loadAnswers(entry.folder), undefined, index.childrenOf?.(entry.folder) ?? []),
       }),
       subject: attachmentFor(entry.meta, subjectsNow()),
     });
