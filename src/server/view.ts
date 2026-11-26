@@ -297,9 +297,18 @@ export const VALIDATION_REASONS: Record<string, string> = {
 export function checkValidatable(root: IndexedRun, index: SendIndex): true | string {
   const origin = sendOriginOf(root.meta);
   if (origin === null) return 'not-a-target';
-  const send = sendViewOf(root, index);
+  // Envoi écarté (origine introuvable, empreinte qui ne colle plus) : plus vu comme une cible (ADR-0031, « Relecture »).
+  const originEntry = index.get(origin);
+  if (originEntry === undefined) return 'not-a-target';
+  const { sends } = originSends(originEntry, index);
+  const position = sends.findIndex((candidate) => candidate.rootId === root.folder);
+  if (position < 0) return 'not-a-target';
+  const send = sends[position]!;
   if (send.rootDecision === 'accepted') return true;
-  const later = (index.targetsOf?.(origin) ?? []).some((other) => other.folder !== root.folder && other.meta.createdAt > root.meta.createdAt);
+  // Plus récent : date lue (`Date.parse`), puis ordre de l'index à date égale ; les envois écartés ne comptent pas.
+  const time = (iso: string) => (Number.isNaN(Date.parse(iso)) ? Number.NEGATIVE_INFINITY : Date.parse(iso));
+  const later = sends.some((other, at) => at !== position
+    && (time(other.createdAt) > time(send.createdAt) || (time(other.createdAt) === time(send.createdAt) && at > position)));
   if (later) return 'superseded';
   const state = sendStateOf(send);
   if (state === 'running') return 'running';
@@ -333,7 +342,7 @@ export function targetView(entry: IndexedRun, index: SendIndex): TargetView | nu
   }
   return {
     originRunId, rootRunId: root.folder, state: sendStateOf(send), treated: [...treatedOf(send).values()],
-    validatable: checkValidatable(root, index), warnings,
+    validatable: warnings.length > 0 ? 'stale' : checkValidatable(root, index), warnings,
   };
 }
 
@@ -850,7 +859,8 @@ export function inboxFlagsOf(runs: readonly IndexedRun[], index: SendIndex): Map
   const flags = new Map<string, InboxFlags>();
   const set = (id: string, patch: InboxFlags) => flags.set(id, { ...flags.get(id), ...patch });
   for (const run of runs) {
-    if (sendOriginOf(run.meta) !== null) {
+    // Une cible dont l'envoi est écarté n'est pas dans la boîte au titre de D56.
+    if (sendOriginOf(run.meta) !== null && checkValidatable(run, index) !== 'not-a-target') {
       const send = sendViewOf(run, index);
       if (send.rootDecision === null && sendStateOf(send) !== 'running') {
         let latest: (typeof send.chain)[number] | null = null;

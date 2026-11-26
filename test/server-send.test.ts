@@ -19,7 +19,7 @@ import { runMeta } from './fixtures/runs/setup.ts';
 import { waitUntil } from './helpers/wait.ts';
 
 const SID = '0f8e2c1a-3333-4222-8333-44445555dddd';
-const ENV_NAMES = ['AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
+const ENV_NAMES = ['AGENTICOS_SUBJECTS_DIR', 'AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
 const savedEnv: Record<string, string | undefined> = {};
 
 let root: string;
@@ -140,7 +140,12 @@ before(async () => {
     '    prompt: "Révise : {{retours}}"', '    allowedTools: [Read]', '    params:',
     '      - { name: retours, type: questions, required: true }', '',
   ].join('\n'));
+  mkdirSync(path.join(root, 'sujets', 'sx'), { recursive: true });
+  writeFileSync(path.join(root, 'sujets', 'sx', 'sujet.yaml'), [
+    'titre: Sujet', 'parcours: produit', 'statut: actif', 'createdAt: 2026-11-24T10:00:00.000Z', '',
+  ].join('\n'));
   Object.assign(process.env, {
+    AGENTICOS_SUBJECTS_DIR: path.join(root, 'sujets'),
     AGENTICOS_RUNS_DIR: runsDir,
     AGENTICOS_STATE_DIR: path.join(root, 'state'),
     AGENTICOS_LOCK_DIR: path.join(root, 'verrou'),
@@ -272,6 +277,16 @@ describe('verrou de l’origine', () => {
     assert.equal((await detail(bad)).target, null);
     const health = (await send('/api/health')).json;
     assert.ok(health.errors.some((error: any) => error.id === `${bad}/questionsFrom`), JSON.stringify(health.errors));
+    assert.equal((await decide(bad, 'accepted')).json.code, 'not-a-target');
+  });
+
+  it('questionsFrom qui désigne le run lui-même : ignoré avec une erreur d’index', async () => {
+    const id = newId('revise');
+    await writeRunMeta(id, { action: reviseSnapshot(), actionId: 'revise', questionsFrom: { runId: id, fingerprint: FP, ids: ['q1'] } });
+    assert.equal((await detail(id)).target, null);
+    assert.equal((await decide(id, 'accepted')).json.code, 'not-a-target');
+    const health = (await send('/api/health')).json;
+    assert.ok(health.errors.some((error: any) => error.id === `${id}/questionsFrom`));
   });
 
   it('empreinte qui ne colle plus : origine non verrouillée, avertissement sur les deux CR', async () => {
@@ -282,6 +297,8 @@ describe('verrou de l’origine', () => {
     assert.ok(shown.send.warnings[0].includes(target));
     const targetShown = await waitDetail(target, (d) => d.target !== null && d.target.warnings.length > 0);
     assert.ok(targetShown.target.warnings[0].includes(origin));
+    assert.equal(targetShown.target.validatable, 'stale');
+    assert.equal((await decide(target, 'accepted')).json.code, 'not-a-target');
   });
 });
 
@@ -371,6 +388,40 @@ describe('validation de la révision', () => {
   });
 });
 
+describe('corrections de revue', () => {
+  it('superseded : comparaison par date lue, envois écartés ignorés', async () => {
+    const origin = await writeOrigin();
+    // Chaîne de caractères plus grande, instant plus ancien : le décalage horaire ne trompe pas la comparaison.
+    const first = await writeTarget(origin, { createdAt: '2026-11-23T12:00:00.000+01:00' });
+    const second = await writeTarget(origin, { createdAt: '2026-11-23T11:30:00.000Z' });
+    await waitDetail(first, (d) => d.target?.validatable === 'superseded');
+    assert.equal((await decide(first, 'accepted')).json.code, 'superseded');
+    assert.equal((await decide(second, 'accepted')).status, 200);
+    const origin2 = await writeOrigin();
+    const kept = await writeTarget(origin2);
+    await writeTarget(origin2, {}, ['q1'], 'f'.repeat(64));
+    await waitDetail(origin2, (d) => d.send.warnings.length > 0);
+    assert.equal((await decide(kept, 'accepted')).status, 200, 'l’envoi écarté ne supplante rien');
+  });
+
+  it('marque accepted sur un run non racine : refus → 409 already-decided, pas 503', async () => {
+    const origin = await writeOrigin();
+    writeMarks(origin, { decision: { outcome: 'accepted', at: '2026-11-23T11:00:00.000Z' } });
+    await waitDetail(origin, (d) => d.marks.decision?.outcome === 'accepted');
+    const reply = await decide(origin, 'refused');
+    assert.equal(reply.status, 409);
+    assert.equal(reply.json.code, 'already-decided');
+  });
+
+  it('page sujet : unread passe les mêmes drapeaux d’envoi que la boîte', async () => {
+    const origin = await writeOrigin({ subjectId: 'sx' });
+    await writeTarget(origin, { subjectId: 'sx' });
+    await lockOf(origin, true);
+    const subjects = (await send('/api/subjects')).json.items as { id: string; unread: number }[];
+    assert.equal(subjects.find((item) => item.id === 'sx')!.unread, 1, 'origine verrouillée exclue, cible à valider comptée');
+  });
+});
+
 describe('routes sans rapport', () => {
   it('Rejouer une cible → not-replayable ; POST /api/runs → questions-only ; /api/actions marque l’action', async () => {
     const origin = await writeOrigin();
@@ -380,6 +431,7 @@ describe('routes sans rapport', () => {
     assert.equal(replay.json.code, 'not-replayable');
     const launch = await post('/api/runs', { actionId: 'revise', params: { retours: 'x' } });
     assert.equal(launch.status, 409);
+    assert.equal(launch.json.code, 'questions-only');
     const actions = (await send('/api/actions')).json.items;
     assert.equal(actions.find((a: any) => a.id === 'revise').questionsOnly, true);
     assert.equal('questionsOnly' in actions.find((a: any) => a.id === 'agent'), false);

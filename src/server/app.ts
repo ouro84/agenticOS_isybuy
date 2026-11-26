@@ -698,7 +698,7 @@ export function createApp(options: AppOptions): Hono {
     await next();
   };
 
-  type Prepared = { ok: true; request: RunLaunchRequest } | { ok: false; status: 400 | 404 | 409 | 413 | 422 | 503; error: string };
+  type Prepared = { ok: true; request: RunLaunchRequest } | { ok: false; status: 400 | 404 | 409 | 413 | 422 | 503; error: string; code?: string };
 
   /** Instantané des sujets, ou null sans index (routes en 503). */
   const subjectsNow = (): SubjectSnapshot | null => options.subjects?.current() ?? null;
@@ -725,7 +725,7 @@ export function createApp(options: AppOptions): Hono {
     if (!action) return { ok: false, status: 404, error: 'action inconnue' };
     if (action.runner === 'cloud-trigger') return { ok: false, status: 422, error: 'cette action se lit, elle ne se lance pas' };
     // Action à paramètre `questions` : réservée à « Envoyer à… » (ADR-0031).
-    if (declaresQuestions(action)) return { ok: false, status: 409, error: 'cette action ne se lance que par « Envoyer à… » (questions-only)' };
+    if (declaresQuestions(action)) return { ok: false, status: 409, error: 'cette action ne se lance que par « Envoyer à… »', code: 'questions-only' };
 
     const declared = new Map(action.params.map((param) => [param.name, param]));
     const names = entries.map(([name]) => name);
@@ -803,7 +803,7 @@ export function createApp(options: AppOptions): Hono {
       const parsed = parseLaunchBody(read.value);
       if (!parsed.ok) return c.json({ error: parsed.error }, 400);
       const prepared = prepareLaunch(viewOf(c), parsed.actionId, parsed.params, undefined, parsed.subjectId);
-      if (!prepared.ok) return c.json({ error: prepared.error }, prepared.status);
+      if (!prepared.ok) return c.json({ error: prepared.error, ...(prepared.code !== undefined && { code: prepared.code }) }, prepared.status);
       return executeLaunch(c, prepared.request);
     },
   );
@@ -920,7 +920,7 @@ export function createApp(options: AppOptions): Hono {
         runs: runs.get(subject.id)?.length ?? 0, lastRun, prefill,
         // Étapes (même forme que la page du sujet) et CR non lus : l'accueil en tire « Ensuite » et « N CR à relire ».
         steps: journey ? journeyStepsOf(journey, view.registry.actions, sorted) : [],
-        unread: buildInbox(sorted.map((run) => run.summary)).total,
+        unread: buildInbox(sorted.map((run) => run.summary), inboxFlagsOf(index.list(), sendIndex)).total,
         warnings: [...subject.warnings, ...(journey ? [] : [`parcours inconnu du registre : ${subject.journeyId}`])],
       };
     }).sort(subjectOrder);
@@ -1015,7 +1015,7 @@ export function createApp(options: AppOptions): Hono {
       return c.json({ error: 'routine en cours dans le journal du fournisseur' }, 409);
     }
     const prepared = prepareLaunch(view, actionId, entries, id);
-    if (!prepared.ok) return c.json({ error: prepared.error }, prepared.status);
+    if (!prepared.ok) return c.json({ error: prepared.error, ...(prepared.code !== undefined && { code: prepared.code }) }, prepared.status);
     return executeLaunch(c, prepared.request);
   });
 
@@ -1366,12 +1366,13 @@ export function createApp(options: AppOptions): Hono {
     if (meta === null) return notFound();
     if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
     // Racine d'une chaîne cible (ADR-0031) : « Classer » = le refus quel que soit le verdict ; l'annulation retire toute marque.
+    // Une validation posée (même sur un run qui n'est pas une racine cible : meta modifié à la main) ne s'écrase pas par un refus.
+    if (refused && decisionMark(entry.marks)?.outcome === 'accepted') {
+      return c.json({ error: 'décision impossible', code: 'already-decided', reason: 'la révision est validée : annuler la validation d’abord' }, 409);
+    }
     const isTargetRoot = sendOriginOf(meta) !== null;
     if (isTargetRoot) {
       if (refused) {
-        if (decisionMark(entry.marks)?.outcome === 'accepted') {
-          return c.json({ error: 'décision impossible', code: 'already-decided', reason: 'la révision est validée : annuler la validation d’abord' }, 409);
-        }
         if (entry.decision?.outcome === 'authorized') {
           return c.json({ error: 'décision impossible', code: 'already-authorized', reason: 'une suite autorisée existe déjà pour ce run' }, 409);
         }

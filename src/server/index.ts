@@ -98,7 +98,8 @@ export function questionsParamName(action: unknown): string | null {
  * déclare un paramètre `questions`. Un run ordinaire dont le meta.json porte un `questionsFrom` ajouté à la main n'est pas une cible.
  */
 export function sendOriginOf(meta: RunMeta): string | null {
-  if (meta.parentRunId || !meta.questionsFrom || !declaresQuestions(meta.action)) return null;
+  // Un envoi qui désigne le run lui-même est une donnée incohérente : ignoré.
+  if (meta.parentRunId || !meta.questionsFrom || meta.questionsFrom.runId === meta.id || !declaresQuestions(meta.action)) return null;
   return meta.questionsFrom.runId;
 }
 
@@ -620,8 +621,8 @@ export class RunIndex extends EventEmitter<IndexEvents> {
         return;
       }
       // `questionsFrom` mal formé (ADR-0031) : le run n'est plus vu comme une cible et ne verrouille rien, l'index le signale.
-      if (rawLink !== undefined && rawLink !== null && !meta.questionsFrom) {
-        this.setError(`${folder}/questionsFrom`, 'questionsFrom mal formé : ce run n’est pas vu comme la cible d’un envoi de questions');
+      if (rawLink !== undefined && rawLink !== null && (!meta.questionsFrom || meta.questionsFrom.runId === meta.id)) {
+        this.setError(`${folder}/questionsFrom`, (meta.questionsFrom ? 'questionsFrom désigne le run lui-même' : 'questionsFrom mal formé') + ' : ce run n’est pas vu comme la cible d’un envoi de questions');
       } else {
         this.clearError(`${folder}/questionsFrom`);
       }
