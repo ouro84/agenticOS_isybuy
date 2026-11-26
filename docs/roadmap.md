@@ -94,7 +94,7 @@ Critère de sortie : la suite de tests passe en CI sur chaque pull request, et u
 
 - Notion de sujet (PRD, ADR) : un item de la roadmap Notion, ou un sujet créé localement et poussé dans Notion par proposition validée. Les parcours sont déclarés dans le manifeste du fournisseur.
 - To-do Notion lue par un run Haiku, mise en cache, rafraîchie au démarrage et par bouton.
-- Timeline d'un sujet et vue par sujet : étapes, documents produits, prochaines étapes, jalons.
+- Timeline d'un sujet et vue par sujet : étapes, documents produits, prochaines étapes, jalons. #39 livrée (ADR-0032) : frise de la page du sujet, cinq états d'étape calculés par le serveur, marques d'étape (`agenticos sujet marquer`), repère et étape suivante, lancement direct confirmé, « Ensuite » de l'accueil.
 - Pièces jointes d'un sujet (liens et fichiers déposés dans `sujets/<id>/pj/`) pour une vue 360°, transmises comme contexte aux runs des actions qui le demandent (#76).
 - Confort d'usage : squelettes de chargement sur tous les écrans (#78), refonte des écrans Actions et Historique après une critique impeccable (#79).
 - Modèle par défaut selon l'action (#81) : clé `defaultModel` (Sonnet), Haiku pour la lecture, Opus réservé au raisonnement lourd, choix du modèle au lancement. Grille déjà posée dans les manifestes d'AgentPO et d'AgentQA le 25 novembre 2026.
