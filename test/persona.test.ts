@@ -57,6 +57,23 @@ ${bank('Panne de {action}, quelle surprise.')}
 const errors = (issues: PersonaIssue[]) => issues.filter((issue) => issue.level === 'error');
 const warnings = (issues: PersonaIssue[]) => issues.filter((issue) => issue.level === 'warning');
 
+/** Banque de `n` répliques numérotées, indentée de `indent` espaces (sous `noel.jarvis:` : 8). */
+const bankAt = (text: string, n: number, indent: number) => Array.from({ length: n }, (_, k) => `${' '.repeat(indent)}- "${text} ${k + 1}"`).join('\n');
+
+/** `run_ok` avec sa banque `noel` (jarvis et glados) ; `extra` s'ajoute dans le bloc `noel`. */
+const withNoel = (noelBody: string, event = 'run_ok', jarvis = bank('{action} : terminé en {duree}.')) => `version: 1
+evenements:
+  ${event}:
+    jarvis:
+${jarvis}
+    noel:
+${noelBody}
+`;
+const NOEL_BANKS = `      jarvis:
+${bankAt('{action} : terminé, et la maison sent bon', 5, 8)}
+      glados:
+${bankAt('{action} est fini, vos guirlandes peuvent attendre', 5, 8)}`;
+
 describe('parsePersona — fichier valide', () => {
   it('charge événements, banques, réglages et part_glados, sans aucune remarque', () => {
     const { data, issues } = parsePersona(VALID, 'persona.yaml');
@@ -156,6 +173,152 @@ ${bank('Silence')}
       'evenements.inbox_zero.glados', 'evenements.lien_coupe.jarvis', 'evenements.run_explose', 'reglages.part_glados',
     ]);
     assert.deepEqual(fields(warnings(issues)), ['couleur', 'evenements.inbox_zero.ton', 'reglages.humeur']);
+  });
+});
+
+const NOEL_EVENTS = ['run_ok', 'lot_termine', 'inbox_zero', 'debut_journee', 'debut_journee_vide'];
+
+describe('parsePersona — banque noel et part_noel (ADR-0035)', () => {
+  it('le schéma n’accepte noel que sur les cinq événements joyeux', () => {
+    const accepted = Object.entries(PERSONA_EVENTS).filter(([, spec]) => spec.noel).map(([name]) => name);
+    assert.deepEqual(accepted.sort(), [...NOEL_EVENTS].sort());
+  });
+
+  it('noel valide : jarvis et glados chargés, aucune remarque, comptées par countLines', () => {
+    const { data, issues } = parsePersona(withNoel(NOEL_BANKS), 'p.yaml');
+    assert.deepEqual(issues, []);
+    const banks = data?.evenements.run_ok;
+    assert.equal(banks?.jarvis.length, 5);
+    assert.equal(banks?.noel?.jarvis.length, 5);
+    assert.equal(banks?.noel?.glados?.length, 5);
+    assert.equal(banks?.noel?.jarvis[0], '{action} : terminé, et la maison sent bon 1');
+    assert.equal(countLines(data!), 15);
+  });
+
+  it('noel avec jarvis seule : glados absente, sans remarque', () => {
+    const { data, issues } = parsePersona(withNoel(`      jarvis:\n${bankAt('Lu', 5, 8)}`, 'inbox_zero', bank('Vide')), 'p.yaml');
+    assert.deepEqual(issues, []);
+    assert.equal(data?.evenements.inbox_zero?.noel?.glados, undefined);
+    assert.equal(data?.evenements.inbox_zero?.noel?.jarvis.length, 5);
+  });
+
+  it('noel sur un événement qui n’en a pas : erreur, l’événement garde ses banques', () => {
+    const text = `version: 1
+evenements:
+  run_panne:
+    jarvis:
+${bank('{action} en panne : {cause}')}
+    glados:
+${bank('Panne de {action}.')}
+    noel:
+${NOEL_BANKS}
+`;
+    const { data, issues } = parsePersona(text, 'p.yaml');
+    assert.deepEqual(errors(issues).map((issue) => issue.field), ['evenements.run_panne.noel']);
+    assert.match(errors(issues)[0]!.message, /pas de banque noel pour cet événement, ignorée/);
+    assert.equal(data?.evenements.run_panne?.jarvis.length, 5);
+    assert.equal(data?.evenements.run_panne?.glados?.length, 5);
+    assert.equal(data?.evenements.run_panne?.noel, undefined);
+  });
+
+  it('noel refusé sur chacun des treize événements qui ne le prévoient pas', () => {
+    for (const [name, spec] of Object.entries(PERSONA_EVENTS)) {
+      if (spec.noel) continue;
+      const vars = spec.vars.length > 0 ? spec.vars.map((v) => `{${v}}`).join(' ') : 'Rien';
+      const text = withNoel(`      jarvis:\n${bankAt(vars, 5, 8)}`, name, bank(vars));
+      const { data, issues } = parsePersona(text, 'p.yaml');
+      assert.equal(data?.evenements[name as PersonaEventName]?.noel, undefined, name);
+      assert.ok(errors(issues).some((issue) => issue.field === `evenements.${name}.noel`), name);
+    }
+  });
+
+  it('noel qui n’est pas un objet : erreur, ignoré, le reste de l’événement est gardé', () => {
+    for (const body of ['    noel: oui', '    noel:\n      - "Joyeux"', '    noel: ~']) {
+      const text = `version: 1\nevenements:\n  run_ok:\n    jarvis:\n${bank('{action} : fini.')}\n${body}\n`;
+      const { data, issues } = parsePersona(text, 'p.yaml');
+      assert.equal(data?.evenements.run_ok?.jarvis.length, 5, body);
+      assert.equal(data?.evenements.run_ok?.noel, undefined, body);
+      const [issue] = errors(issues);
+      assert.equal(issue?.field, 'evenements.run_ok.noel', body);
+      assert.match(issue!.message, /doit être un objet avec une banque jarvis/, body);
+    }
+  });
+
+  it('noel sans jarvis ou sans réplique valide : erreur, banque noel ignorée, glados aussi', () => {
+    for (const body of [`      glados:\n${bankAt('Sec', 5, 8)}`, `      jarvis: []\n      glados:\n${bankAt('Sec', 5, 8)}`, `      jarvis:\n        - "{inconnue}"\n      glados:\n${bankAt('Sec', 5, 8)}`]) {
+      const { data, issues } = parsePersona(withNoel(body), 'p.yaml');
+      assert.equal(data?.evenements.run_ok?.jarvis.length, 5, body);
+      assert.equal(data?.evenements.run_ok?.noel, undefined, body);
+      assert.ok(errors(issues).some((issue) => issue.field === 'evenements.run_ok.noel.jarvis' && /aucune réplique jarvis valide : banque noel ignorée/.test(issue.message)), body);
+    }
+  });
+
+  it('clé inconnue dans noel : avertissement, banques gardées', () => {
+    const { data, issues } = parsePersona(withNoel(`${NOEL_BANKS}\n      part_glados: 0.5`), 'p.yaml');
+    assert.deepEqual(errors(issues), []);
+    assert.deepEqual(warnings(issues).map((issue) => [issue.field, issue.message]), [['evenements.run_ok.noel.part_glados', 'champ inconnu, ignoré']]);
+    assert.equal(data?.evenements.run_ok?.noel?.jarvis.length, 5);
+  });
+
+  it('variable hors de l’événement dans noel : réplique écartée à sa ligne, les autres restent', () => {
+    const text = withNoel(`      jarvis:\n        - "{action} fini"\n${bankAt('Lu', 5, 8)}\n      glados:\n        - "{n} reste"\n${bankAt('Sec', 5, 8)}`, 'inbox_zero', bank('Vide'));
+    const { data, issues } = parsePersona(text, 'p.yaml');
+    assert.equal(data?.evenements.inbox_zero?.noel?.jarvis.length, 5);
+    assert.equal(data?.evenements.inbox_zero?.noel?.glados?.length, 5);
+    assert.deepEqual(errors(issues).map((issue) => issue.field), ['evenements.inbox_zero.noel.jarvis', 'evenements.inbox_zero.noel.glados']);
+    assert.match(errors(issues)[0]!.message, /variable inconnue \{action\} \(connues : aucune\)/);
+    assert.equal(errors(issues)[0]!.line, 12);
+  });
+
+  it('variables de l’événement permises dans noel (run_ok : action, duree, cout)', () => {
+    const body = `      jarvis:\n        - "{action} en {duree}, pour {cout}"\n${bankAt('Lu', 4, 8)}`;
+    const { data, issues } = parsePersona(withNoel(body), 'p.yaml');
+    assert.deepEqual(issues, []);
+    assert.equal(data?.evenements.run_ok?.noel?.jarvis[0], '{action} en {duree}, pour {cout}');
+  });
+
+  it('doublon dans noel : écarté avec un avertissement ; banque trop courte : avertissement', () => {
+    const body = `      jarvis:\n        - "Vide."\n        - "vide."\n        - "Lu."\n      glados:\n${bankAt('Sec', 5, 8)}`;
+    const { data, issues } = parsePersona(withNoel(body, 'inbox_zero', bank('Vide')), 'p.yaml');
+    assert.deepEqual(data?.evenements.inbox_zero?.noel?.jarvis, ['Vide.', 'Lu.']);
+    assert.deepEqual(errors(issues), []);
+    const fields = warnings(issues).map((issue) => issue.field);
+    assert.deepEqual(fields, ['evenements.inbox_zero.noel.jarvis', 'evenements.inbox_zero.noel.jarvis']);
+    assert.match(warnings(issues)[0]!.message, /en double/);
+    assert.match(warnings(issues)[1]!.message, new RegExp(`${MIN_BANK_LINES} au moins`));
+  });
+
+  it('noel.glados qui n’est pas une liste : erreur, jarvis de noel gardée', () => {
+    const { data, issues } = parsePersona(withNoel(`      jarvis:\n${bankAt('Lu', 5, 8)}\n      glados: sec`), 'p.yaml');
+    assert.deepEqual(errors(issues).map((issue) => issue.field), ['evenements.run_ok.noel.glados']);
+    assert.equal(data?.evenements.run_ok?.noel?.jarvis.length, 5);
+    assert.equal(data?.evenements.run_ok?.noel?.glados, undefined);
+  });
+
+  it('même texte dans la banque ordinaire et dans noel : pas un doublon du schéma (chaque banque a sa liste)', () => {
+    const same = bank('{action} : terminé.');
+    const noel = `      jarvis:
+${bankAt('{action} : terminé.', 5, 8)}`;
+    assert.deepEqual(parsePersona(withNoel(noel, 'run_ok', same), 'p.yaml').issues, []);
+  });
+
+  it('part_noel : 0,4, 0 et 1 chargés ; 1,5, -0,1 et texte refusés (0,4 par défaut)', () => {
+    assert.equal(DEFAULT_SETTINGS.part_noel, 0.4);
+    const read = (value: string) => parsePersona(`version: 1\nreglages:\n  part_noel: ${value}\nevenements:\n  inbox_zero:\n    jarvis:\n${bank('Vide')}\n`, 'p.yaml');
+    for (const value of ['0.4', '0', '1']) {
+      const { data, issues } = read(value);
+      assert.deepEqual(issues, [], value);
+      assert.equal(data?.reglages.part_noel, Number(value));
+    }
+    for (const value of ['1.5', '-0.1', '"beaucoup"']) {
+      const { data, issues } = read(value);
+      assert.equal(data?.reglages.part_noel, 0.4, value);
+      assert.deepEqual(errors(issues).map((issue) => issue.field), ['reglages.part_noel'], value);
+    }
+  });
+
+  it('sans part_noel : 0,4 par défaut', () => {
+    assert.equal(parsePersona(VALID, 'p.yaml').data?.reglages.part_noel, 0.4);
   });
 });
 
@@ -307,13 +470,44 @@ describe('persona.yaml du dépôt', () => {
     }
   });
 
-  it('sans doublon, au moins 5 répliques par banque sans variable facultative', () => {
+  /** Toutes les banques de répliques d'un événement, noel comprises : [nom, lignes]. */
+  const banksOf = (name: string, banks: NonNullable<typeof data>['evenements'][PersonaEventName] & object): [string, string[]][] => [
+    [`${name}.jarvis`, banks.jarvis],
+    [`${name}.glados`, banks.glados ?? []],
+    [`${name}.noel.jarvis`, banks.noel?.jarvis ?? []],
+    [`${name}.noel.glados`, banks.noel?.glados ?? []],
+  ];
+
+  it('noel : exactement sur les cinq événements joyeux, jarvis et glados de 5 répliques au moins, part_noel à 0,4', () => {
+    assert.equal(data!.reglages.part_noel, 0.4);
+    const withNoelBank = Object.entries(data!.evenements).filter(([, banks]) => banks!.noel).map(([name]) => name);
+    assert.deepEqual(withNoelBank.sort(), [...NOEL_EVENTS].sort());
+    for (const name of NOEL_EVENTS) {
+      const noel = data!.evenements[name as PersonaEventName]!.noel!;
+      assert.ok(noel.jarvis.length >= MIN_BANK_LINES, `${name}.noel.jarvis : ${noel.jarvis.length}`);
+      assert.ok((noel.glados?.length ?? 0) >= MIN_BANK_LINES, `${name}.noel.glados : ${noel.glados?.length ?? 0}`);
+    }
+  });
+
+  it('noel : aucune {cout} ni {cause} (répliques toujours tirables), 50 répliques au total', () => {
+    let total = 0;
+    for (const name of NOEL_EVENTS) {
+      const noel = data!.evenements[name as PersonaEventName]!.noel!;
+      for (const line of [...noel.jarvis, ...(noel.glados ?? [])]) {
+        total += 1;
+        for (const variable of OPTIONAL_VARS) assert.ok(!line.includes(variable), `${name} : ${line}`);
+      }
+    }
+    assert.equal(total, 50);
+  });
+
+  it('sans doublon (noel comprise), au moins 5 répliques par banque sans variable facultative', () => {
     const all = new Set<string>();
     for (const [name, banks] of Object.entries(data!.evenements)) {
-      for (const [bankName, lines] of Object.entries({ jarvis: banks!.jarvis, glados: banks!.glados ?? [] })) {
+      for (const [label, lines] of banksOf(name, banks!)) {
         if (lines.length === 0) continue;
         const robust = lines.filter((line) => !OPTIONAL_VARS.some((variable) => line.includes(variable)));
-        assert.ok(robust.length >= MIN_BANK_LINES, `${name}.${bankName} : ${robust.length} répliques sans {cout} ni {cause}`);
+        assert.ok(robust.length >= MIN_BANK_LINES, `${label} : ${robust.length} répliques sans {cout} ni {cause}`);
         for (const line of lines) {
           const key = line.toLocaleLowerCase('fr');
           assert.ok(!all.has(key), `doublon : ${line}`);
@@ -323,14 +517,16 @@ describe('persona.yaml du dépôt', () => {
     }
   });
 
-  it('règles d’écriture : 18 mots au plus, ni point d’exclamation, ni tiret cadratin, ni émoji', () => {
-    for (const banks of Object.values(data!.evenements)) {
-      for (const line of [...banks!.jarvis, ...(banks!.glados ?? [])]) {
-        const words = line.replace(/[«»:,.?;]/g, ' ').split(/\s+/).filter(Boolean).length;
-        assert.ok(words <= 18, `${words} mots : ${line}`);
-        assert.doesNotMatch(line, /[!—]/u, line);
-        assert.doesNotMatch(line, /\p{Extended_Pictographic}/u, line);
-        assert.doesNotMatch(line, /\b(IA|intelligence artificielle|modèle de langage|je suis là pour vous aider)\b/iu, line);
+  it('règles d’écriture (noel comprise) : 18 mots au plus, ni point d’exclamation, ni tiret cadratin, ni émoji', () => {
+    for (const [name, banks] of Object.entries(data!.evenements)) {
+      for (const [label, lines] of banksOf(name, banks!)) {
+        for (const line of lines) {
+          const words = line.replace(/[«»:,.?;]/g, ' ').split(/\s+/).filter(Boolean).length;
+          assert.ok(words <= 18, `${label} : ${words} mots : ${line}`);
+          assert.doesNotMatch(line, /[!—]/u, line);
+          assert.doesNotMatch(line, /\p{Extended_Pictographic}/u, line);
+          assert.doesNotMatch(line, /\b(IA|intelligence artificielle|modèle de langage|je suis là pour vous aider)\b/iu, line);
+        }
       }
     }
   });

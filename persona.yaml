@@ -12,12 +12,22 @@
 #
 # Banque glados : facultative, au moins 5 répliques si présente. Tirée avec la probabilité part_glados.
 # cr_oublie : le client tire toujours dans glados au-delà de 7 jours (décision D10), selon part_glados en deçà.
+#
+# Banque noel (ADR-0035) : répliques de saison, mêlées aux autres en décembre seulement (heure locale du navigateur,
+# préférence « Tenue de Noël » active). Sous-bloc `noel` d'un événement, avec `jarvis` et, facultative, `glados` (permise
+# même là où l'événement n'a pas de banque glados ordinaire ; tirée avec part_glados). Permise sur cinq événements
+# seulement : run_ok, lot_termine, inbox_zero, debut_journee, debut_journee_vide. Jamais de ton festif sur une panne,
+# un échec, un à valider, un à répondre, un lien coupé ou un CR oublié : le schéma refuse `noel` ailleurs. 5 répliques
+# au moins par voix, mêmes règles d'écriture que le reste, sans {cout} ni {cause} (elles restent tirables quand la
+# variable manque). jarvis reste sobre et courtois, glados sec et cynique, même en décembre.
+# part_noel : en saison, part des tirages pris dans la banque noel de l'événement (0 à 1, 0,4 par défaut).
 
 version: 1
 nom: iZy
 
 reglages:
   part_glados: 0.35        # probabilité de tirer dans la banque glados quand l'événement en a une (0 à 1)
+  part_noel: 0.4           # en décembre, part des tirages pris dans la banque noel de l'événement (0 à 1)
   panne_heures: 24         # une panne plus récente que ça met iZy en mine « panne »
   oubli_jours: 3           # un CR non lu depuis ce nombre de jours déclenche cr_oublie
   inactivite_minutes: 45   # calme plat avant une réplique d'ambiance
@@ -45,6 +55,19 @@ evenements:
       - "Bonne nouvelle de « {action} ». C'est mon genre de courrier préféré."
       - "{action} : {duree}, {cout}, et pas un pli de travers."
       - "Retour sans encombre de « {action} ». Le CR est sur le comptoir."
+    noel:
+      jarvis:
+        - "« {action} » est terminé en {duree}. Le sapin peut attendre, le CR est prêt."
+        - "Joli travail de « {action} » : {duree}, et le CR est au pied du sapin."
+        - "« {action} » rend sa copie en {duree}. Décembre se passe bien, côté agents."
+        - "Le CR de « {action} » est déposé près de la cheminée. Terminé en {duree}."
+        - "{action} : fini en {duree}. Je vous souhaite de belles fêtes, et un registre propre."
+      glados:
+        - "« {action} » a réussi en {duree}. Les fêtes n'y sont pour rien, croyez-moi."
+        - "{action} : terminé en {duree}. Un miracle de saison, sans neige ni cantique."
+        - "« {action} » a fini sans incident. En décembre, je prends tout ce qui ressemble à un cadeau."
+        - "Succès de « {action} » en {duree}. Je note la date, personne ne le croira."
+        - "« {action} » a livré en {duree}. Les machines aussi ont droit à leur trêve des confiseurs."
 
   run_partiel:
     jarvis:
@@ -147,6 +170,19 @@ evenements:
       - "Nouvelles fraîches des agents : {resume}."
       - "Mise à jour du registre, {n} au total : {resume}."
       - "Récapitulatif des retours : {resume}."
+    noel:
+      jarvis:
+        - "Le courrier de fin d'année est arrivé : {resume}."
+        - "Retours enregistrés, {n} au total : {resume}. Tout est classé, jusqu'au dernier ruban."
+        - "La tournée est terminée : {resume}. Les casiers sentent le pain d'épices."
+        - "Bilan de la tournée, avec mes compliments : {resume}."
+        - "Les agents ont bien travaillé : {resume}. Il y a de quoi trinquer, sobrement."
+      glados:
+        - "{resume}. Les agents ont tout fait avant les fêtes. Ils ne connaissent pas le repos."
+        - "Bilan : {resume}. Ni cadeau ni charbon, juste des CR."
+        - "{n} retours, {resume}. Le père Noël n'aurait pas fait mieux, avec moins de traîneau."
+        - "Tournée finie : {resume}. J'ai connu des réveillons plus agités."
+        - "{resume}. Je ne vois aucune guirlande dans ces chiffres, mais ils se tiennent bien."
 
   inbox_zero:
     jarvis:
@@ -158,6 +194,19 @@ evenements:
       - "Zéro pli en souffrance. Je vais pouvoir lire le journal."
       - "Comptoir dégagé, sonnette au repos. C'est ainsi que je l'aime."
       - "Dernier CR relu. La loge retrouve son calme."
+    noel:
+      jarvis:
+        - "Boîte vide. La loge est calme comme une veille de Noël."
+        - "Tous les CR sont lus. Je laisse une lanterne allumée au comptoir."
+        - "Plus un pli en attente. Le registre est à jour, les guirlandes aussi."
+        - "Casiers vides. Un vrai silence de neige sur le comptoir."
+        - "Tout est lu. Je vous offre ce moment de calme, sans ruban."
+      glados:
+        - "Boîte vide. C'est le seul cadeau que je sache faire."
+        - "Zéro CR en attente. Même le père Noël n'obtient pas ce score."
+        - "Tout est lu. Je range ma liste de cadeaux, elle était vide aussi."
+        - "Que la neige tombe ou non, ici il ne se passe rien. C'est parfait."
+        - "Boîte à zéro. Les agents font la sieste, comme des elfes en congé."
 
   debut_journee:
     jarvis:
@@ -169,6 +218,19 @@ evenements:
       - "{heure}, et {n_cr} sur le comptoir. Je vous écoute."
       - "Tri fait. Votre pile du jour : {n_cr}."
       - "Bien le bonjour. {n_cr} en attente de lecture, à votre rythme."
+    noel:
+      jarvis:
+        - "Bonjour. {n_cr} à relire, et un café au coin du feu, si vous le souhaitez."
+        - "{heure}. Votre pile du jour compte {n_cr}, rangée sous le sapin."
+        - "Bonjour Arnaud. {n_cr} dans les casiers, et un air de fête dans la loge."
+        - "Au programme d'aujourd'hui : {n_cr}, dans l'ordre d'urgence, avec un brin de houx."
+        - "Le facteur de décembre est passé à {heure} : {n_cr} vous attendent."
+      glados:
+        - "{heure}. {n_cr} à relire. Ce n'est pas le cadeau dont je rêvais, mais il est là."
+        - "Bonjour. {n_cr} dans les casiers. Aucun n'est emballé, je m'excuse pour la présentation."
+        - "{n_cr} à relire. Les fêtes approchent, les CR n'ont pas été informés."
+        - "{heure} : {n_cr} vous attendent. Je ne chanterai pas, vous pouvez respirer."
+        - "Voici la pile du jour : {n_cr}. Elle ne rentre dans aucune chaussette."
 
   debut_journee_vide:
     jarvis:
@@ -179,6 +241,19 @@ evenements:
       - "Bien le bonjour. Casiers vides, registre à jour."
       - "{heure}. Aucun courrier en souffrance, la journée reste à écrire."
       - "Bonjour Arnaud. Rien de neuf dans la loge, ce qui est une nouvelle en soi."
+    noel:
+      jarvis:
+        - "Bonjour. Rien à relire, et la loge sent le pain d'épices."
+        - "{heure}, boîte vide. Une journée de fête commence tranquillement."
+        - "Bonjour Arnaud. Pas un pli en attente, la neige peut tomber en paix."
+        - "{heure}. Casiers vides, guirlandes allumées, registre à jour."
+        - "Bien le bonjour. Rien au comptoir, sinon un brin de houx."
+      glados:
+        - "Bonjour. Boîte vide : c'est mon cadeau, et il ne coûte rien."
+        - "{heure}. Rien à relire. Les fêtes, c'est donc ça : le calme avant la reprise."
+        - "Casiers vides. Même les agents se sont mis en congé, par solidarité."
+        - "Bonjour. Aucun courrier. Je vais compter les guirlandes, il n'y a que ça à faire."
+        - "{heure}, boîte vide. Je ne fais pas de vœux, je constate."
 
   inactivite:
     jarvis:
