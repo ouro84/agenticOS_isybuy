@@ -53,6 +53,13 @@ describe('parseStepMarks', () => {
     assert.equal(read.warnings.length, 5);
   });
 
+  it('at doit être une date ISO complète : "2026" et une date en toutes lettres sont ignorées', () => {
+    const read = parseStepMarks(doc({ a: { state: 'fait', at: '2026' }, b: { state: 'fait', at: 'Nov 5 2026' }, c: { state: 'fait', at: '2026-11-26' }, d: { state: 'fait', at: '2026-11-26T10:00:00+01:00' } }));
+    assert.ok(read.ok);
+    assert.deepEqual(Object.keys(read.marks), ['d']);
+    assert.equal(read.warnings.length, 3);
+  });
+
   it('101 entrées : ok false ; 100 : ok', () => {
     const many = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`e${i}`, { state: 'fait', at: AT }]));
     assert.equal(parseStepMarks(doc(many(MAX_STEP_MARKS + 1))).ok, false);

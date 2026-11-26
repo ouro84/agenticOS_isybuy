@@ -409,3 +409,47 @@ describe('lancement et reprise', () => {
     assert.equal(step(timeline, 'jalon').state, 'a-faire');
   });
 });
+
+// --- compléments de revue ------------------------------------------------------------------------------------
+
+describe('compléments', () => {
+  it('returns exclut une étape sans-objet', () => {
+    const timeline = agentpoTimeline({ marks: { discovery: mark('fait', 0), spec: mark('sans-objet', 1) }, runs: [run('r', 'refinement-council', 'OK', 5)] });
+    assert.equal(timeline.next.anchor?.stepId, 'refinement');
+    assert.deepEqual(timeline.next.returns, []);
+  });
+
+  it('marque contre révision : comparée à la createdAt du dernier run de la chaîne', () => {
+    const sends = [send('c', 'revision-spec', 'to-validate', 10, { latestCreatedAt: t(12), latestEndedAt: t(14) })];
+    const newer = step(agentpoTimeline({ sends, marks: { 'revision-spec': mark('sans-objet', 13) } }), 'revision-spec');
+    assert.equal(newer.state, 'sans-objet');
+    assert.equal(newer.ruling?.kind, 'marque');
+    const equal = step(agentpoTimeline({ sends, marks: { 'revision-spec': mark('sans-objet', 12) } }), 'revision-spec');
+    assert.equal(equal.state, 'fait');
+    assert.equal(equal.ruling?.kind, 'envoi');
+    assert.deepEqual(equal.mark, mark('sans-objet', 12));
+  });
+
+  it('étape qui se cite elle-même dans after : retour, parcours en avant fini', () => {
+    const journey = simpleJourney();
+    journey.steps[1] = { ...journey.steps[1], after: ['travail', 'jalon'] };
+    const timeline = subjectTimeline({ journey, actions: [fakeAction('travail')], subject: { title: 'T', jira: [], status: 'actif' }, runs: [run('r', 'travail', 'OK', 1)], sends: [], marks: { jalon: mark('fait', 5) } });
+    assert.equal(timeline.next.anchor?.stepId, 'jalon');
+    assert.deepEqual(timeline.next.returns.map((item) => item.stepId), ['jalon']);
+    assert.equal(timeline.next.principal, null);
+    assert.equal(timeline.next.end, 'complete');
+  });
+
+  it('étape dont l id est un nom du prototype (constructor) : aucune marque ni préremplissage hérités', () => {
+    const journey: Journey = {
+      id: 'p', label: 'P', provider: 'P', source: { file: 'f', line: 1 },
+      steps: [{ id: 'constructor', label: 'C', action: 'travail', after: [], params: {}, source: { file: 'f', line: 2 } }],
+    };
+    const action = fakeAction('travail', [{ name: 'constructor', type: 'string', required: true }]);
+    const timeline = subjectTimeline({ journey, actions: [action], subject: { title: 'T', jira: [], status: 'actif' }, runs: [], sends: [], marks: {} });
+    const found = step(timeline, 'constructor');
+    assert.equal(found.mark, null);
+    assert.equal(found.state, 'a-faire');
+    assert.deepEqual(found.launch, { mode: 'form', params: {}, missing: ['constructor'] });
+  });
+});

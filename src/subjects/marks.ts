@@ -18,6 +18,8 @@ export type StepMarksRead =
   | { ok: false; error: string };
 
 const STATES: readonly string[] = ['fait', 'sans-objet'];
+/** Date ISO 8601 complète (jour, heure, fuseau) : la forme que le CLI écrit. */
+const ISO_DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.][0-9]+)?)?(?:Z|[+-][0-9]{2}:[0-9]{2})$/;
 const CONTROL = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code ?? 'erreur de lecture';
@@ -46,7 +48,7 @@ export function parseStepMarks(text: string): StepMarksRead {
     if (!SUBJECT_ID_PATTERN.test(key)) warnings.push(`marque ${shown(key)} ignorée (identifiant d'étape invalide)`);
     else if (!isRecord(entry)) warnings.push(`marque ${shown(key)} ignorée (objet { state, at } attendu)`);
     else if (typeof entry.state !== 'string' || !STATES.includes(entry.state)) warnings.push(`marque ${shown(key)} ignorée (état fait ou sans-objet attendu)`);
-    else if (typeof entry.at !== 'string' || Number.isNaN(Date.parse(entry.at))) warnings.push(`marque ${shown(key)} ignorée (date ISO attendue)`);
+    else if (typeof entry.at !== 'string' || !ISO_DATE.test(entry.at) || Number.isNaN(Date.parse(entry.at))) warnings.push(`marque ${shown(key)} ignorée (date ISO attendue)`);
     else marks[key] = { state: entry.state as StepMarkState, at: entry.at };
   }
   return { ok: true, marks, warnings };

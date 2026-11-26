@@ -51,7 +51,7 @@ Cinq états : `a-faire`, `en-cours`, `fait`, `a-reprendre`, `sans-objet`. Pour u
 
 ### Marque contre run (D65)
 
-- **Comparaison** : la date `at` de la marque contre la `createdAt` du run qui fait foi (pour une étape de révision, la `createdAt` la plus récente de la chaîne du dernier envoi). Un run créé strictement après la marque l'emporte ; sinon la marque. Un run créé après une marque, c'est un travail relancé après la déclaration : il dit l'état réel.
+- **Comparaison** : la date `at` de la marque contre la `createdAt` du run qui fait foi (pour une étape de révision, la `createdAt` la plus récente de la chaîne du dernier envoi). Un run créé après la marque, ou à la même date, l'emporte ; sinon la marque. Un run créé après une marque, c'est un travail relancé après la déclaration : il dit l'état réel.
 - **Toute étape** se marque, jalon ou étape à action. `fait` donne l'état `fait` sans rappel ; `sans-objet` donne `sans-objet`. « Annuler » retire la marque : l'état revient au run, ou à `a-faire`.
 - **La marque reste visible** même quand un run plus récent l'emporte, pour qu'on puisse l'annuler.
 

@@ -199,16 +199,17 @@ export function subjectTimeline(input: TimelineInput): Timeline {
     }
   }
 
-  // Marque contre run : un run créé strictement après la marque l'emporte (D65).
+  // Marque contre run (D65) : la marque l'emporte seulement si `at` est strictement postérieur à la `createdAt` de ce
+  // qui fait foi ; à date égale, le run.
   const timelineSteps: TimelineStep[] = steps.map((step) => {
     const action = actionOf.get(step.id) ?? null;
     const questionsOnly = isRevision(step);
-    let verdict = verdicts.get(step.id) ?? NO_VERDICT;
-    const mark = input.marks[step.id] ?? null;
-    if (mark !== null && (verdict.ruling === null || timeOf(mark.at) > verdict.rulingAt)) {
+    let verdict: Omit<Verdict, 'rulingAt'> = verdicts.get(step.id) ?? NO_VERDICT;
+    const mark = Object.hasOwn(input.marks, step.id) ? input.marks[step.id] : null;
+    if (mark !== null && (verdict.ruling === null || timeOf(mark.at) > (verdicts.get(step.id) ?? NO_VERDICT).rulingAt)) {
       verdict = {
         state: mark.state, note: null, ruling: { kind: 'marque', state: mark.state, at: mark.at },
-        rulingAt: timeOf(mark.at), doneAt: mark.state === 'fait' ? mark.at : null,
+        doneAt: mark.state === 'fait' ? mark.at : null,
       };
     }
     const run = latestRun.get(step.id) ?? null;
@@ -216,7 +217,7 @@ export function subjectTimeline(input: TimelineInput): Timeline {
     let launch: TimelineStep['launch'] = null;
     if (prefill !== null && action !== null && !closed) {
       const missing = action.params
-        .filter((param) => param.required && param.default === undefined && (prefill[param.name] ?? '').trim() === '')
+        .filter((param) => param.required && param.default === undefined && (Object.hasOwn(prefill, param.name) ? prefill[param.name] : '').trim() === '')
         .map((param) => param.name);
       launch = missing.length > 0 ? { mode: 'form', params: prefill, missing } : { mode: 'direct', params: prefill };
     }
@@ -263,7 +264,7 @@ function computeNext(steps: readonly TimelineStep[], closed: boolean): TimelineN
   });
 
   const running = steps.filter((step) => step.state === 'en-cours').map((step) => step.id);
-  const anchorOut = anchor === -1 ? null : { stepId: steps[anchor].id, at: steps[anchor].doneAt ?? '' };
+  const anchorOut = anchor === -1 ? null : { stepId: steps[anchor].id, at: steps[anchor].doneAt as string };
   if (closed) return { anchor: anchorOut, principal: null, secondary: [], returns: [], running, end: 'closed' };
 
   // Parcours en avant : candidats dans l'ordre de la liste, jamais en arrière, donc fini même avec des cycles.
