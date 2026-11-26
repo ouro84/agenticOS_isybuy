@@ -233,6 +233,18 @@
   text-align: left;
   filter: var(--shadow-toast);
 }
+/* Téléphone et petite tablette (seuil de `NARROW_QUERY`, Bubble.tsx) : le menu s'accroche à la barre et non plus à la
+   miniature, trop loin du bord droit pour le contenir (à 375 px il sortait de 77 px par la gauche et masquait
+   « Bulles », « Son » et « Tenue de Noël »). La bulle en bandeau, seule autre pièce posée sur `.izy`, n'existe pas à
+   cette largeur (la tablette passe sous la barre). */
+@media (max-width: 44rem) {
+  .izy {
+    position: static;
+  }
+  .izy .izy-menu {
+    right: var(--gutter);
+  }
+}
 .izy .izy-menu__head {
   display: grid;
   gap: var(--space-1);
@@ -300,11 +312,13 @@
 .izy .izy-seg__item span {
   display: inline-flex;
   align-items: center;
-  height: 30px;
+  height: var(--control-height-s);
   padding: 0 var(--space-3);
   color: var(--color-text-muted);
   font-family: var(--font-display);
+  font-size: var(--text-control-s);
   font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-control);
   white-space: nowrap;
   transition:
     background var(--motion-hover) ease-out,
@@ -343,8 +357,9 @@
   accent-color: var(--color-accent);
   cursor: pointer;
 }
+/* Indisponible par les couleurs, jamais par l'opacité (DESIGN.md, `disabled-opacity` retiré) */
 .izy .izy-menu__range:disabled {
-  opacity: 0.45;
+  accent-color: var(--color-text-faint);
   cursor: not-allowed;
 }
 .izy .izy-menu__volume-value {
