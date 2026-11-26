@@ -46,13 +46,13 @@ ADR : 0033 (documents d'un sujet), 0034 (regroupements, filtres et description d
 
 ## 5. Ce qui reste
 
-- **Globs `outputs` à ajouter chez AgentPO**, par Arnaud (liste dans le bilan de #40) : `product-maquette` (clé absente), rituels (globs trop larges), `product-spec` et `revision-spec` (livrable hors du `cwd`), `rafraichissement-graphe` (`.log` et `.err` refusés).
+- **Globs `outputs` chez AgentPO** : `product-maquette` et les trois rituels appliqués à la demande d'Arnaud (AgentPO #93, commit `5386362`, registre de production sans erreur). Restent à décider : `product-spec` et `revision-spec` (livrable hors du `cwd`, invisible), `rafraichissement-graphe` (`.log` et `.err` refusés : faire écrire un résumé `.md` ou `.txt` à `Update-Graph.ps1`).
 - **20 descriptions d'actions** à appliquer par Arnaud dans le manifeste d'AgentPO : `docs/sessions/2026-11-26-descriptions-actions-agentpo.md`.
 - **Run réel Sonnet de #40 non lancé** (action avec `outputs` et sujet à choisir avec Arnaud).
 - **Ouverture et explorateur à contrôler en production** : aucune fenêtre n'est apparue depuis le serveur de démo lancé dans la session du bureau de Claude ; si le même effet apparaît en production, retirer `detached` de `launchDetached` (`src/server/open.ts`).
 - **50 répliques de saison** à relire (`.paul/phases/08-sujets/82-noel-repliques.md`).
 - **#98** : aligner `GET /api/runs/:id/outputs/:n` sur la garde du registre (ADR-0015).
-- **Pour #78** : cadre du menu d'iZy, libellé du voyant « Prochain passage » coupé à 375 px, gouttière de 1 px de la barre, cibles tactiles du bandeau (30 à 32 px) et de l'encadré de santé (40 px), libellés de semaine du relevé qui se chevauchent à 375 px, défilement perdu au retour arrière dans l'Historique, hauteur de 34 px des segments sans jeton.
+- **Retouches visuelles héritées, rassemblées dans #101** (et non dans #78, qui ne traite que les squelettes de chargement) : cadre du menu d'iZy, libellé du voyant « Prochain passage » coupé à 375 px, gouttière de 1 px de la barre, cibles tactiles du bandeau (30 à 32 px) et de l'encadré de santé (40 px), libellés de semaine du relevé qui se chevauchent à 375 px, défilement perdu au retour arrière dans l'Historique, hauteur de 34 px des segments sans jeton.
 - **Réglage d'Arnaud** : fixer ou non `part_noel` ; `agenticos:izy:date` reste active en production (ADR-0035).
-- **Observation de M5** jusqu'au 30 novembre, puis `ref` dans `_statut.md` ; suite de M7 : #38, #76, #78, #81.
+- **Observation de M5** jusqu'au 30 novembre, puis `ref` dans `_statut.md` ; suite de M7 : #78 (squelettes de chargement), #101 (retouches visuelles), #38, #76, #81.
 - Pas de `hideSubject` appelant dans `HistoryRow` (la page d'un sujet passe par `RunLine`) : prop conservée.

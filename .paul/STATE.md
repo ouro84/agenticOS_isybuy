@@ -30,7 +30,7 @@ Progress:
 - Phase 5: [██████████] 100% (1 plan sur 1) ; relue et fusionnée par Arnaud (pull request #19)
 - Phase 6: [███████░░░] 75% (3 plans sur 4) ; 06-01 toasts, 06-02 tâches planifiées et santé, 06-03 étape de préparation livrés sur `main` (1 033 tests, revue de sécurité : 7 constats corrigés) ; 06-04 bascule : geste d'Arnaud, procédure dans `docs/bascule-routines.md`
 - Phase 7 (M6) : [██████████] 100% (5 issues sur 5)
-- Phase 8 (M7) : [█████████░] 83% (5 issues du périmètre initial sur 6 : #36, #37, #30, #39, #40 ; ajouts livrés #79, #82 ; restent #38 et les ajouts #76, #78, #81) ; phases 9 à 11 (M8 à M10) : non commencées
+- Phase 8 (M7) : [█████████░] 83% (5 issues du périmètre initial sur 6 : #36, #37, #30, #39, #40 ; ajouts livrés #79, #82 ; restent #38 et les ajouts #76, #78, #81, #101) ; phases 9 à 11 (M8 à M10) : non commencées
 - Hors jalon : #25, #26, #27, #28, #29 livrées sur `main` (1 302 tests au 24 novembre)
 
 ## Loop Position
@@ -147,7 +147,7 @@ None yet.
 
 Last session: 2026-11-26 soir (M7 — #40, #79 et #82 en parallèle, issue de session #93)
 Stopped at: #82 (PR #96), #40 (PR #97) et #79 (PR #99) livrées, fermées et en production ; restes (globs `outputs` et 20 descriptions à appliquer chez AgentPO, run réel Sonnet de #40, contrôle de l'ouverture des fichiers, relecture des 50 répliques, #98) dans docs/sessions/2026-11-26-etat-des-lieux-m7-vue-actions-noel.md
-Next action: observation de M5 (jusqu'au 30 novembre), puis `ref` dans `_statut.md` ; suite de M7 : #78 (tous les écrans, après celles-ci), #38, #76 et #81 (runner et `run` : pas avant la fin de M5 et l'accord d'Arnaud) ; #85 en cours dans `C:\dev\agenticos-boot`
+Next action: observation de M5 (jusqu'au 30 novembre), puis `ref` dans `_statut.md` ; suite de M7 : #78 (squelettes de chargement sur tous les écrans, après celles-ci), #101 (retouches visuelles héritées), #38, #76 et #81 (runner et `run` : pas avant la fin de M5 et l'accord d'Arnaud) ; #85 en cours dans `C:\dev\agenticos-boot`
 Resume file: docs/sessions/2026-11-26-etat-des-lieux-m7-vue-actions-noel.md
 Session issue: #93 (M7)
 
