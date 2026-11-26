@@ -310,6 +310,37 @@ describe('SearchIndex (AC-4)', () => {
     assert.deepEqual(ids({ to: Date.parse('2026-10-12T23:59:59.999Z') }), ['d'], 'createdAt quand startedAt manque');
     assert.deepEqual(ids({ action: 'inconnue' }), []);
   });
+
+  it('paramètre principal (#79) : un run en cours, sans CR, se trouve par la valeur de son paramètre, sans casse ni accents', () => {
+    const index = new SearchIndex({ reader: async () => '' });
+    const preview = (value: string, name = 'ticket') => ({ name, value, truncated: false, others: 0 });
+    const candidates: SearchCandidate[] = [
+      { summary: summary('a', { status: 'EN_COURS', paramPreview: preview('IDT-4521') }), source: null },
+      { summary: summary('b', { status: 'EN_COURS', paramPreview: preview('Évolution très « spéciale »', 'texte') }), source: null },
+      { summary: summary('c', { status: 'EN_COURS' }), source: null },
+      { summary: summary('d', { status: 'EN_COURS', paramPreview: null }), source: null },
+    ];
+    const ids = (q: string) => search(index, q, candidates).matches.map((run) => run.id);
+    assert.deepEqual(ids('idt-4521'), ['a']);
+    assert.deepEqual(ids('IDT-45'), ['a']);
+    assert.deepEqual(ids('evolution tres'), ['b']);
+    assert.deepEqual(ids('ÉVOLUTION'), ['b']);
+    assert.deepEqual(ids('ticket'), [], 'le nom du paramètre ne se cherche pas, seulement sa valeur');
+    assert.deepEqual(ids('IDT-9999'), []);
+  });
+
+  it('sans paramPreview (absent ou null), la recherche se comporte comme avant : label, actionId, cause, corps', () => {
+    const index = new SearchIndex({ reader: async () => '' });
+    const candidates: SearchCandidate[] = [
+      { summary: summary('a', { label: 'Audit hygiène', actionId: 'audit-hygiene', cause: 'Mot clé absent' }), source: null },
+      { summary: summary('b', { paramPreview: null }), source: null },
+    ];
+    const ids = (q: string) => search(index, q, candidates).matches.map((run) => run.id);
+    assert.deepEqual(ids('hygiene'), ['a']);
+    assert.deepEqual(ids('mot cle'), ['a']);
+    assert.deepEqual(ids('essai'), ['b']);
+    assert.deepEqual(ids('introuvable'), []);
+  });
 });
 
 describe('recherche — charge (AC-4)', () => {

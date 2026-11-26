@@ -750,6 +750,9 @@ function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
         </header>
       ) : null}
 
+      {/* Description du fournisseur (ADR-0034, D106) : texte brut, en entier, jamais interprété. */}
+      {action?.description ? <p className="ordre__desc">{action.description}</p> : null}
+
       {action && action.runner === 'cloud-trigger' ? (
         <div className="empty ordre__cloud">
           <p className="empty__title">Cette action se lit, elle ne se lance pas.</p>

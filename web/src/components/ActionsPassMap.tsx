@@ -4,8 +4,9 @@ import type { ActionSummary, PlannedView, SchedulerState } from '../api.ts';
 import { activityOf, countdown, lastResultOf, mapPosition, mapWindow, RECHARGE_CELLS, recharge } from '../actionsModel.ts';
 import type { ActionActivity, MapWindow } from '../actionsModel.ts';
 import { formatWhen, plural, statusLabel } from '../format.ts';
-import { actionPath, runPath } from '../routes.ts';
+import { runPath } from '../routes.ts';
 import { CalendarIcon } from './ActionsIcons.tsx';
+import { actionHref } from './ActionRow.tsx';
 import { Gauge, Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
@@ -46,10 +47,12 @@ interface LaneProps {
   frame: MapWindow;
   now: number;
   soon: boolean;
+  /** Query string des filtres, gardée dans le lien (comme les lignes et les cartes de routine). */
+  search: string;
 }
 
 /** Couloir d'une action planifiée : nom, compte à rebours et recharge | piste sur 15 jours. */
-function Lane({ action, activity, frame, now, soon }: LaneProps) {
+function Lane({ action, activity, frame, now, soon, search }: LaneProps) {
   const { planned } = action;
   const share = recharge(planned, now);
   const last = lastResultOf(action, activity);
@@ -60,7 +63,7 @@ function Lane({ action, activity, frame, now, soon }: LaneProps) {
   return (
     <li className="lane" data-soon={soon ? '' : undefined}>
       <div className="lane__info">
-        <Link to={actionPath(action.id)} className="lane__name">
+        <Link to={actionHref(action.id, search)} className="lane__name">
           {action.label}
         </Link>
         <Countdown planned={planned} now={now} />
@@ -121,6 +124,8 @@ interface MapProps {
   scheduler: SchedulerState | null;
   activity: Map<string, ActionActivity>;
   now: number;
+  /** Query string des filtres de l'écran (« ?q=… » ou vide), gardée dans les liens vers une fiche d'action. */
+  search: string;
 }
 
 /**
@@ -128,7 +133,7 @@ interface MapProps {
  * dernier résultat, passage manqué, prochain passage et trait « maintenant » ; colonne gauche : compte à rebours et
  * minuteur de recharge. Les dates viennent du Planificateur (R24, ADR-0018), lues par le serveur.
  */
-export function ActionsPassMap({ actions, scheduler, activity, now }: MapProps) {
+export function ActionsPassMap({ actions, scheduler, activity, now, search }: MapProps) {
   const titleId = useId();
   const frame = mapWindow(now);
   const planned = actions.filter((action): action is ActionSummary & { planned: PlannedView } => Boolean(action.planned));
@@ -173,7 +178,7 @@ export function ActionsPassMap({ actions, scheduler, activity, now }: MapProps) 
           </div>
           <ol className="lanes">
             {sorted.map((action) => (
-              <Lane key={action.id} action={action} activity={activityOf(activity, action.id)} frame={frame} now={now} soon={action.id === soonId} />
+              <Lane key={action.id} action={action} activity={activityOf(activity, action.id)} frame={frame} now={now} soon={action.id === soonId} search={search} />
             ))}
           </ol>
           <p className="passmap__legend">

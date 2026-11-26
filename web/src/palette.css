@@ -249,6 +249,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Description d'une action (seconde ligne de « Lancer ») : finit par « … » au lieu d'être coupée net */
+.palette__desc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .palette__meta-icon {
   flex: none;
   width: var(--text-m);

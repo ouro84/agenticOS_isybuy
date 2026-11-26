@@ -17,6 +17,7 @@ import { dedupe, legacyReport, loadJournal } from '../providers/agentpo-journal.
 import type { LegacyEntry, LegacyJournalConfig } from '../providers/agentpo-journal.ts';
 import { prefillFor } from '../registry/journeys.ts';
 import { CLI_FLAG_NAMES, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
+import { journeysView, subjectFieldsOf, subjectRefsOf } from '../registry/view.ts';
 import { describeRoutes, findClaude } from '../runners/claude.ts';
 import type { ClaudeLookup } from '../runners/claude.ts';
 import type { Journey, Registry } from '../registry/schema.ts';
@@ -730,12 +731,21 @@ export function createApp(options: AppOptions): Hono {
     // Liste déroulante : actions du registre courant et de tout l'historique, jamais réduite par les filtres.
     const actions = new Map<string, string>(labelsOf(view));
     for (const { summary } of candidates) if (!actions.has(summary.actionId)) actions.set(summary.actionId, summary.label);
+    // Rattachement au sujet (ADR-0034 §1) : posé sur des copies, jamais sur les résumés partagés avec la recherche.
+    // Une entrée héritée n'a pas de meta.json : pas de sujet. Les routes d'un seul run ne posent pas ces champs.
+    const snapshot = options.subjects?.current() ?? null;
+    const items = matches.slice(0, limit).map((summary) => {
+      const entry = summary.legacy ? undefined : index.get(summary.id);
+      const fields = entry ? subjectFieldsOf(entry.meta, snapshot) : { subjectId: null, subjectInferred: false };
+      return { ...summary, ...fields };
+    });
     return c.json({
-      items: matches.slice(0, limit),
+      items,
       total: matches.length,
       overall: candidates.length,
       indexed,
       actions: [...actions].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label, 'fr')),
+      subjects: subjectRefsOf(snapshot),
     });
   });
 
@@ -1763,6 +1773,7 @@ export function createApp(options: AppOptions): Hono {
       items: actions.map((action) => ({ ...actionSummary(action, runs, actions), planned: plannedOf(action) })),
       ...publicRegistry(view),
       scheduler: snapshot ? { readAt: snapshot.readAt, pending: snapshot.pending, error: snapshot.error?.message ?? null } : null,
+      journeys: journeysView(view.registry.journeys ?? []),
     });
   });
 

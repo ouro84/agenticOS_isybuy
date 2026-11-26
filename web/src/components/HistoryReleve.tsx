@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
 import type { RunSummary } from '../api.ts';
-import { dayKey, keyDate, releveColumns, weekKey } from '../filters.ts';
+import { FAILURE_STATUSES, dayKey, keyDate, releveColumns, runTime, weekKey } from '../filters.ts';
 import { plural } from '../format.ts';
+import { releveSummary } from '../historyRow.ts';
 import { ZoneHeader } from './Hud.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
@@ -123,5 +124,65 @@ export function HistoryReleve({ runs, shown, weekly, onPick }: Props) {
         </ol>
       )}
     </section>
+  );
+}
+
+const SPARK_DAYS = 30;
+
+interface SummaryProps {
+  runs: readonly RunSummary[];
+  /** Ids des runs qui passent les filtres : les barres hors filtre s'éteignent. */
+  shown: ReadonlySet<string>;
+  /** Un filtre est posé : la légende le dit. */
+  filtered: boolean;
+  now: number;
+}
+
+/**
+ * Contenu de la ligne du bandeau replié du Relevé (`FoldBand`, ADR-0034 D81) : titre, une barre par jour des 30
+ * derniers jours (hauteur = runs du jour, éteinte hors filtre, rouge = part de pannes, aujourd'hui en sarcelle) et le
+ * texte de `releveSummary`. Un fragment : le bouton du bandeau reçoit ces éléments comme enfants directs.
+ */
+export function ReleveBandSummary({ runs, shown, filtered, now }: SummaryProps) {
+  const days: string[] = [];
+  for (let back = SPARK_DAYS - 1; back >= 0; back -= 1) {
+    const date = new Date(now);
+    date.setDate(date.getDate() - back);
+    days.push(dayKey(date));
+  }
+  const tally = new Map(days.map((key) => [key, { total: 0, inFilter: 0, bad: 0 }]));
+  for (const run of runs) {
+    const time = runTime(run);
+    const cell = Number.isNaN(time) ? undefined : tally.get(dayKey(time));
+    if (!cell) continue;
+    cell.total += 1;
+    if (shown.has(run.id)) {
+      cell.inFilter += 1;
+      if (FAILURE_STATUSES.includes(run.status)) cell.bad += 1;
+    }
+  }
+  const tallest = Math.max(1, ...[...tally.values()].map((cell) => cell.total));
+  const [title, ...rest] = releveSummary(runs, now).split(' · ');
+  const today = days.at(-1);
+
+  return (
+    <>
+      <span className="foldband__title">{title}</span>
+      <span className="foldband__spark" aria-hidden="true">
+        {days.map((key) => {
+          const cell = tally.get(key) ?? { total: 0, inFilter: 0, bad: 0 };
+          const style = {
+            '--h': (cell.total / tallest).toFixed(3),
+            '--in': cell.total > 0 ? (cell.inFilter / cell.total).toFixed(3) : '0',
+            '--bad': cell.total > 0 ? (cell.bad / cell.total).toFixed(3) : '0',
+          } as CSSProperties;
+          return <i key={key} style={style} data-today={key === today ? '' : undefined} />;
+        })}
+      </span>
+      <span className="foldband__sum">
+        {rest.join(' · ')}
+        <span className="foldband__more"> · une barre par jour, rouge = pannes{filtered ? ' · éteint hors filtre' : ''}</span>
+      </span>
+    </>
   );
 }

@@ -342,11 +342,16 @@ export class SearchIndex {
     return { matches, indexed };
   }
 
-  /** Label, actionId et cause normalisés au moment de la requête ; corps seulement s'il est à la version courante. */
+  /**
+   * Label, actionId, cause et valeur du paramètre principal (ADR-0034 : un run en cours se retrouve par son ticket)
+   * normalisés au moment de la requête ; corps seulement s'il est à la version courante.
+   */
   private matches(summary: RunSummary, needle: string, version: string | undefined): boolean {
     if (normalizeText(summary.label).includes(needle)) return true;
     if (normalizeText(summary.actionId).includes(needle)) return true;
     if (summary.cause !== null && normalizeText(summary.cause).includes(needle)) return true;
+    const param = summary.paramPreview?.value;
+    if (typeof param === 'string' && normalizeText(param).includes(needle)) return true;
     const body = this.bodies.get(summary.id);
     return body !== undefined && body.haystack !== null && version !== undefined && body.version === version && body.haystack.includes(needle);
   }

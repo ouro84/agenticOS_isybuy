@@ -61,6 +61,8 @@ interface ActionBase {
   url?: string;
   /** Horaire déclaré, texte libre sur une ligne : affiché, jamais interprété. */
   schedule?: string;
+  /** Texte brut d'une à deux phrases, 240 caractères au plus, sur une ligne : affiché, jamais interprété ni passé à claude (ADR-0034). */
+  description?: string;
   /** Id de l'action cloud-trigger dont cette action lit l'état. */
   stateOf?: string;
   source: SourceLocation;
@@ -155,6 +157,33 @@ export const PREPARE_MAX_SUCCESS_CODES = 20;
 
 /** Caractère de contrôle (C0, DEL, C1) ou séparateur de ligne. */
 const CONTROL_OR_SEPARATOR = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+
+/**
+ * Caractères de direction du texte (U+061C, U+200E, U+200F, U+202A à U+202E, U+2066 à U+2069) : ils pourraient inverser
+ * l'affichage voisin d'un texte du manifeste. Construits par code de point, pour que le fichier reste lisible et en ASCII.
+ */
+const TEXT_DIRECTION = new RegExp(
+  `[${String.fromCodePoint(0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069)}]`,
+);
+
+/** Longueur maximale d'une `description` d'action, en points de code (ADR-0034). */
+export const MAX_DESCRIPTION_LENGTH = 240;
+
+/**
+ * Ce qui interdit une description d'action, ou null : texte (ni nombre, ni liste, ni objet), non vide une fois les bords
+ * retirés, 240 points de code au plus, sur une ligne, sans caractère de contrôle ni de direction du texte. « Une phrase, deux au plus » est une
+ * consigne de rédaction, pas un contrôle.
+ */
+export function descriptionProblem(value: unknown): string | null {
+  if (typeof value !== 'string') return 'texte sur une ligne attendu';
+  const text = value.trim();
+  if (text === '') return 'texte non vide attendu';
+  if (CONTROL_OR_SEPARATOR.test(text)) return 'texte sur une ligne attendu (ni saut de ligne, ni caractère de contrôle)';
+  if (TEXT_DIRECTION.test(text)) return 'caractère de direction du texte refusé';
+  const count = Array.from(text).length;
+  if (count > MAX_DESCRIPTION_LENGTH) return `${count} caractères, ${MAX_DESCRIPTION_LENGTH} au plus`;
+  return null;
+}
 
 /** Ce qui interdit un argument de préparation, ou null : texte borné, sans contrôle, `{{prepare_dir}}` seul jeton. */
 export function prepareArgProblem(arg: unknown): string | null {

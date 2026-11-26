@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../api.ts';
-import type { RunFilters, RunStatus, RunSummary, RunsResponse } from '../api.ts';
+import type { RunFilters, RunsResponse, RunStatus, RunSummary } from '../api.ts';
 import {
   EMPTY_FILTERS,
   FILTER_STATUSES,
   HISTORY_LIMIT,
+  HISTORY_WINDOW_DAYS,
   dayKey,
+  groupByAction,
+  groupCounts,
+  inWindow,
   isActive,
   isUnread,
   keyDate,
@@ -13,20 +17,27 @@ import {
   parseFilters,
   periodOf,
   periodPatch,
+  pressedPeriod,
   runTime,
   statusCounts,
   toApiFilters,
   toSearch,
   weekKey,
+  windowApplies,
+  windowExtra,
+  windowStart,
 } from '../filters.ts';
 import type { FilterState, Period } from '../filters.ts';
-import { plural, statusLabel } from '../format.ts';
+import { plural } from '../format.ts';
 import { useRuns } from '../hooks.ts';
 import { HISTORY_PATH, runPath, screenTitleRef, useLocationKey } from '../routes.ts';
 import { useScreenError } from '../healthState.ts';
+import { useViewPref } from '../viewPrefs.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
+import { FoldBand } from './FoldBand.tsx';
 import { CloseIcon } from './Icons.tsx';
-import { HistoryReleve, useWeeklyReleve } from './HistoryReleve.tsx';
+import { HistoryByAction } from './HistoryByAction.tsx';
+import { HistoryReleve, ReleveBandSummary, useWeeklyReleve } from './HistoryReleve.tsx';
 import { HistoryRow } from './HistoryRow.tsx';
 import { HistoryToolbar } from './HistoryToolbar.tsx';
 import { Link } from './Link.tsx';
@@ -38,7 +49,11 @@ export const SEARCH_DEBOUNCE_MS = 250;
 /** Tout l'historique (jusqu'au plafond du serveur) : le relevé et les filtres travaillent dessus. */
 const ALL_RUNS: RunFilters = { limit: HISTORY_LIMIT };
 
-interface RunGroup {
+/** Vues de la liste et états du relevé : valeurs de `viewPrefs.ts` (ADR-0034 §4). */
+const VIEWS = ['jour', 'action'] as const;
+const FOLD_STATES = ['ouvert', 'replie'] as const;
+
+export interface RunGroup {
   run: RunSummary;
   /** Suites de cette racine présentes dans la page, de la plus ancienne à la plus récente. */
   suites: RunSummary[];
@@ -135,6 +150,15 @@ export function HistoryView() {
   /** Dernière query string connue de l'URL, écrite par nous ou lue : évite la boucle URL ↔ état. */
   const written = useRef(location.search);
   const weekly = useWeeklyReleve();
+  const [view, setView] = useViewPref('agenticos:historique:vue:v1', VIEWS, 'jour');
+  const [releveState, setReleveState] = useViewPref('agenticos:historique:releve:v1', FOLD_STATES, 'replie');
+  /**
+   * Recul de la fenêtre de 14 jours (« Afficher 14 jours de plus », ou levée par « Tout ») : en mémoire, lié à la query
+   * string où il a été posé, donc remis à zéro à chaque changement de filtre ; une navigation vers /historique sans
+   * paramètre rouvre la fenêtre de 14 jours.
+   */
+  const [win, setWin] = useState({ search: '', extra: 0 });
+  const moreNoteId = useId();
 
   // Débounce de la recherche : le champ réagit tout de suite, la requête 250 ms après la dernière frappe.
   useEffect(() => {
@@ -152,6 +176,7 @@ export function HistoryView() {
     const next = parseFilters(location.search);
     setForm(next);
     setAppliedQ(next.q);
+    setLifted(false);
   }, [locationKey]);
 
   // État → URL : replaceState, sans entrée d'historique par frappe ou par clic de filtre.
@@ -161,6 +186,10 @@ export function HistoryView() {
     written.current = next;
     if (location.search !== next) history.replaceState(null, '', `${location.pathname}${next}`);
   }, [search]);
+
+  const [lifted, setLifted] = useState(false);
+  const extra = windowExtra(win, search, lifted);
+  const setExtra = (value: number): void => setWin({ search, extra: value });
 
   // Deux lectures : tout l'historique (relevé, filtres locaux), et la recherche plein texte du serveur quand il y en a une.
   const base = useRuns(ALL_RUNS);
@@ -178,6 +207,7 @@ export function HistoryView() {
   const screenError = useScreenError(invalid ? null : error, 'L’historique n’a pas pu être lu.');
 
   const all = baseShown?.items ?? [];
+  const subjects = baseShown?.subjects ?? [];
   const foundIds = useMemo(
     () => (searching ? new Set((foundShown?.items ?? []).map((run) => run.id)) : null),
     [searching, foundShown],
@@ -190,9 +220,15 @@ export function HistoryView() {
     [all, applied, foundIds],
   );
   const shownIds = useMemo(() => new Set(shown.map((run) => run.id)), [shown]);
-  const counts = useMemo(() => statusCounts(all, applied, matchOptions), [all, applied, foundIds]);
-  const present = useMemo(() => new Set(all.map((run) => run.status)), [all]);
+  const tileCounts = useMemo(() => groupCounts(all, applied, matchOptions), [all, applied, foundIds]);
+  const detailCounts = useMemo(() => statusCounts(all, applied, matchOptions), [all, applied, foundIds]);
   const providers = useMemo(() => [...new Set(all.map((run) => run.provider))].sort((a, b) => providerLabel(a).localeCompare(providerLabel(b), 'fr')), [all]);
+
+  // Fenêtre de 14 jours (D100) : vue par jour, sans période ni recherche seulement. Les compteurs portent sur tout le filtre.
+  const windowOn = view === 'jour' && windowApplies(applied);
+  const start = windowStart(now, extra);
+  const visible = useMemo(() => (windowOn ? shown.filter((run) => inWindow(run, start)) : shown), [shown, windowOn, start]);
+  const older = shown.length - visible.length;
 
   // Runs arrivés sous les yeux : jouent « frais » une fois (pas au premier chargement).
   const seen = useRef<Set<string> | null>(null);
@@ -215,11 +251,14 @@ export function HistoryView() {
   const choosePeriod = (period: Period): void => {
     setCustomMode(period === 'custom');
     patch(periodPatch(period));
+    // « Tout » montre tous les jours, quels que soient les filtres posés ensuite ; « Dates » garde l'état de la fenêtre.
+    if (period !== 'custom') setLifted(period === 'all');
   };
 
   const searchRef = useRef<HTMLDivElement>(null);
   const reset = (): void => {
     setCustomMode(false);
+    setLifted(false);
     setForm(EMPTY_FILTERS);
     setAppliedQ('');
     searchRef.current?.querySelector('input')?.focus();
@@ -237,22 +276,24 @@ export function HistoryView() {
 
   const derived = periodOf(form);
   const period: Period = customMode || derived === 'custom' ? 'custom' : derived;
+  // « Tout » ne se presse qu'une fois la fenêtre de 14 jours levée ; avant, aucun segment n'est pressé.
+  const pressed = pressedPeriod(period, { windowOn, extra });
 
-  const days = byDay(groupRuns(shown, !active));
-  const longest = Math.max(0, ...shown.map((run) => (run.status === 'EN_COURS' ? 0 : (run.durationMs ?? 0))));
+  const days = useMemo(() => (view === 'jour' ? byDay(groupRuns(visible, !active)) : []), [view, visible, active]);
+  const actionBlocks = useMemo(
+    () => (view === 'action' ? groupByAction(shown).map((group) => ({ group, rows: groupRuns(group.runs, !active) })) : []),
+    [view, shown, active],
+  );
+  const longest = Math.max(0, ...visible.map((run) => (run.status === 'EN_COURS' ? 0 : (run.durationMs ?? 0))));
   const unreadCount = shown.filter(isUnread).length;
-  const spread = distribution(shown);
   const pending = (foundShown ?? baseShown)?.indexed.pending ?? 0;
   const truncated = baseShown !== null && baseShown.items.length < baseShown.total;
 
-  /** Clic sur une colonne du relevé : la liste défile jusqu'au jour, le prend en focus et le surligne une fois. */
-  const pick = (key: string): void => {
-    const target = weekly
-      ? days.find((day) => weekKey(keyDate(day.key)) === key)
-      : days.find((day) => day.key === key);
-    if (!target) return;
-    const heading = document.getElementById(dayId(target.key));
-    if (!heading) return;
+  /** Défile jusqu'à l'en-tête du jour (ou du premier jour de la semaine), le prend en focus et le surligne une fois. */
+  const scrollToDay = (key: string): boolean => {
+    const target = weekly ? days.find((day) => weekKey(keyDate(day.key)) === key) : days.find((day) => day.key === key);
+    const heading = target ? document.getElementById(dayId(target.key)) : null;
+    if (!heading) return false;
     const reduce = reducedMotion();
     heading.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
     heading.focus({ preventScroll: true });
@@ -261,6 +302,76 @@ export function HistoryView() {
       void heading.offsetWidth;
       heading.classList.add('is-fresh');
     }
+    return true;
+  };
+
+  /** Colonne du relevé choisie, en attente que la liste ait les jours à l'écran (vue par jour, fenêtre assez reculée). */
+  const pendingPick = useRef<{ key: string; extra: number } | null>(null);
+  useEffect(() => {
+    const wanted = pendingPick.current;
+    if (!wanted || view !== 'jour' || extra < wanted.extra) return;
+    pendingPick.current = null;
+    scrollToDay(wanted.key);
+  });
+
+  /** Clic sur une colonne du relevé : la liste défile jusqu'au jour, quitte à reculer la fenêtre ou à passer en vue par jour. */
+  const pick = (key: string): void => {
+    let needed = extra;
+    if (windowApplies(applied)) {
+      // Dernier jour couvert par la colonne : le jour lui-même, ou le dimanche de la semaine.
+      const last = keyDate(key);
+      if (weekly) last.setDate(last.getDate() + 6);
+      last.setHours(0, 0, 0, 0);
+      while (windowStart(now, needed) > last.getTime() && needed < 200) needed += 1;
+    }
+    pendingPick.current = { key, extra: needed };
+    if (view !== 'jour') setView('jour');
+    if (needed !== extra) setExtra(needed);
+    else if (view === 'jour' && scrollToDay(key)) pendingPick.current = null;
+  };
+
+  const windowDays = HISTORY_WINDOW_DAYS * (extra + 1);
+
+  /** Une ligne et ses suites : la même pour la vue par jour et la vue par action. */
+  const renderRow = ({ run, suites, orphanSuite }: RunGroup) => {
+    const count = Math.max(run.childrenCount ?? 0, suites.length);
+    const open = expanded.has(run.id);
+    return (
+      <HistoryRow key={run.id} run={run} longest={longest} orphanSuite={orphanSuite} fresh={fresh.has(run.id)} subjects={subjects}>
+        {count > 0 && suites.length > 0 ? (
+          <>
+            <button
+              type="button"
+              className="history-suites__toggle"
+              aria-expanded={open}
+              aria-controls={`suites-${run.id}`}
+              onClick={() => toggle(run.id)}
+            >
+              <svg className="icon history-suites__chevron" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                <path d="m7.5 5 5 5-5 5" />
+              </svg>
+              {plural(count, 'suite', 'suites')}
+              <span className="visually-hidden"> de {run.label}</span>
+            </button>
+            {open ? (
+              <ul className="history-list history-suites" id={`suites-${run.id}`}>
+                {suites.map((suite) => (
+                  <HistoryRow key={suite.id} run={suite} longest={longest} fresh={fresh.has(suite.id)} subjects={subjects} />
+                ))}
+              </ul>
+            ) : null}
+          </>
+        ) : count > 0 ? (
+          <p className="history-suites__count">
+            {plural(count, 'suite', 'suites')} hors de cette liste ·{' '}
+            <Link to={runPath(run.id)} className="history-suites__link">
+              {count > 1 ? 'Voir les suites' : 'Voir la suite'}
+              <span className="visually-hidden"> de {run.label}</span>
+            </Link>
+          </p>
+        ) : null}
+      </HistoryRow>
+    );
   };
 
   return (
@@ -289,9 +400,11 @@ export function HistoryView() {
           form={form}
           actions={baseShown?.actions ?? []}
           providers={providers}
-          counts={counts}
-          present={present}
+          subjects={subjects}
+          groupCounts={tileCounts}
+          statusCounts={detailCounts}
           period={period}
+          pressed={pressed}
           active={active || form.q !== ''}
           onChange={patch}
           onPeriod={choosePeriod}
@@ -311,29 +424,45 @@ export function HistoryView() {
         </p>
       ) : null}
 
-      {baseShown && all.length > 0 ? <HistoryReleve runs={all} shown={shownIds} weekly={weekly} onPick={pick} /> : null}
+      {baseShown && all.length > 0 ? (
+        <FoldBand
+          id="history-releve-body"
+          open={releveState === 'ouvert'}
+          onToggle={(open) => setReleveState(open ? 'ouvert' : 'replie')}
+          summary={<ReleveBandSummary runs={all} shown={shownIds} filtered={active || form.q !== ''} now={now} />}
+        >
+          <HistoryReleve runs={all} shown={shownIds} weekly={weekly} onPick={pick} />
+        </FoldBand>
+      ) : null}
 
       {baseShown && all.length > 0 ? (
-        <div className="history-count" aria-live="polite">
+        <div className="history-count hcount" aria-live="polite">
           <p className="history-count__total">
             {searchPending ? (
               'Recherche en cours…'
             ) : (
               <>
-                <b className="num">{shown.length}</b> {shown.length > 1 ? 'runs affichés' : 'run affiché'}
-                {active ? <span className="history-count__of"> sur {baseShown.overall}</span> : null}
-                {truncated ? (
-                  <span className="history-count__of"> · les {all.length} plus récents lus</span>
+                <b className="num">{visible.length}</b> {visible.length > 1 ? 'runs affichés' : 'run affiché'}
+                {windowOn && older > 0 ? (
+                  <span className="history-count__of">
+                    {' '}
+                    ({windowDays} derniers jours) · {shown.length} dans le filtre{active ? ` sur ${baseShown.overall}` : ''}
+                  </span>
+                ) : active ? (
+                  <span className="history-count__of"> sur {baseShown.overall}</span>
                 ) : null}
+                {view === 'action' ? <span className="history-count__of"> · {plural(actionBlocks.length, 'action', 'actions')}</span> : null}
+                {unreadCount > 0 ? (
+                  <span className="history-count__of">
+                    {' '}
+                    · {unreadCount} non {unreadCount > 1 ? 'lus' : 'lu'}
+                  </span>
+                ) : null}
+                {truncated ? <span className="history-count__of"> · les {all.length} plus récents lus</span> : null}
               </>
             )}
           </p>
-          {!searchPending && shown.length > 0 ? (
-            <p className="history-count__spread num">
-              {spread.map(([status, n]) => `${statusLabel(status)} ${n}`).join(' · ')}
-              {unreadCount > 0 ? ` · ${unreadCount} non ${unreadCount > 1 ? 'lus' : 'lu'}` : ''}
-            </p>
-          ) : null}
+          <ViewSwitch view={view} onChange={setView} />
         </div>
       ) : null}
 
@@ -349,7 +478,7 @@ export function HistoryView() {
       {baseShown && all.length > 0 && shown.length === 0 && !searchPending ? (
         <div className="history-noresult">
           <p className="history-noresult__title">Aucun run ne correspond à ces filtres.</p>
-          <p className="history-noresult__text">Élargir la période, retirer un statut ou changer de fournisseur peut aider.</p>
+          <p className="history-noresult__text">Élargir la période, retirer un groupe de statut ou changer de sujet peut aider.</p>
           <button type="button" className="btn btn--sm" onClick={reset}>
             <CloseIcon />
             Réinitialiser les filtres
@@ -357,17 +486,23 @@ export function HistoryView() {
         </div>
       ) : null}
 
-      {shown.length > 0 ? (
+      {view === 'action' && shown.length > 0 ? (
+        <div data-stale={stale ? 'true' : undefined} aria-busy={stale} className="history-stale">
+          <HistoryByAction blocks={actionBlocks} now={now} renderRow={renderRow} />
+        </div>
+      ) : null}
+
+      {view === 'jour' && shown.length > 0 ? (
         <div className="history-table" data-stale={stale ? 'true' : undefined} aria-busy={stale}>
-          <div className="history-table__head" aria-hidden="true">
-            <span>Statut</span>
-            <span>Action et cause</span>
-            <span className="history-col--provider">Fournisseur</span>
-            <span className="history-col--date">Début</span>
-            <span className="history-col--duration">Durée</span>
-            <span className="history-col--cost">Coût</span>
-            <span className="history-col--read">Lu</span>
-          </div>
+          {days.length > 0 ? (
+            <div className="history-table__head" aria-hidden="true">
+              <span>Statut</span>
+              <span>Action, paramètre et cause</span>
+              <span>Sujet</span>
+              <span className="history-col--date">Début</span>
+              <span className="history-col--duration">Durée</span>
+            </div>
+          ) : null}
           {days.map((day) => {
             const dayRuns = distribution(day.runs);
             return (
@@ -383,53 +518,49 @@ export function HistoryView() {
                     ))}
                   </span>
                 </header>
-                <ul className="history-list">
-                  {day.groups.map(({ run, suites, orphanSuite }) => {
-                    const count = Math.max(run.childrenCount ?? 0, suites.length);
-                    const open = expanded.has(run.id);
-                    return (
-                      <HistoryRow key={run.id} run={run} longest={longest} orphanSuite={orphanSuite} fresh={fresh.has(run.id)}>
-                        {count > 0 && suites.length > 0 ? (
-                          <>
-                            <button
-                              type="button"
-                              className="history-suites__toggle"
-                              aria-expanded={open}
-                              aria-controls={`suites-${run.id}`}
-                              onClick={() => toggle(run.id)}
-                            >
-                              <svg className="icon history-suites__chevron" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                                <path d="m7.5 5 5 5-5 5" />
-                              </svg>
-                              {plural(count, 'suite', 'suites')}
-                              <span className="visually-hidden"> de {run.label}</span>
-                            </button>
-                            {open ? (
-                              <ul className="history-list history-suites" id={`suites-${run.id}`}>
-                                {suites.map((suite) => (
-                                  <HistoryRow key={suite.id} run={suite} longest={longest} fresh={fresh.has(suite.id)} />
-                                ))}
-                              </ul>
-                            ) : null}
-                          </>
-                        ) : count > 0 ? (
-                          <p className="history-suites__count">
-                            {plural(count, 'suite', 'suites')} hors de cette liste ·{' '}
-                            <Link to={runPath(run.id)} className="history-suites__link">
-                              {count > 1 ? 'Voir les suites' : 'Voir la suite'}
-                              <span className="visually-hidden"> de {run.label}</span>
-                            </Link>
-                          </p>
-                        ) : null}
-                      </HistoryRow>
-                    );
-                  })}
-                </ul>
+                <ul className="history-list">{day.groups.map((group) => renderRow(group))}</ul>
               </section>
             );
           })}
+          {visible.length === 0 ? (
+            <p className="state">{!Number.isFinite(extra) ? 'Aucun run dans ce filtre.' : `Aucun run sur les ${windowDays} derniers jours dans ce filtre.`}</p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {windowOn && older > 0 && !searchPending ? (
+        <div className="hmore">
+          <button type="button" className="btn hmore__btn" aria-describedby={moreNoteId} onClick={() => setExtra(extra + 1)}>
+            Afficher {HISTORY_WINDOW_DAYS} jours de plus
+          </button>
+          <p className="hmore__note" id={moreNoteId}>
+            {plural(older, 'run plus ancien', 'runs plus anciens')} dans ce filtre · affichés depuis le {dayLong.format(new Date(start))}
+          </p>
         </div>
       ) : null}
     </main>
+  );
+}
+
+interface SwitchProps {
+  view: (typeof VIEWS)[number];
+  onChange: (view: (typeof VIEWS)[number]) => void;
+}
+
+/** Bascule « Par jour / Par action » (D80), mémorisée par `viewPrefs`. */
+function ViewSwitch({ view, onChange }: SwitchProps) {
+  const labelId = useId();
+  return (
+    <div className="seg history-seg hgroup" role="group" aria-labelledby={labelId}>
+      <span className="seg__label" id={labelId}>
+        Regrouper
+      </span>
+      <button type="button" className="seg__item" aria-pressed={view === 'jour'} onClick={() => onChange('jour')}>
+        Par jour
+      </button>
+      <button type="button" className="seg__item" aria-pressed={view === 'action'} onClick={() => onChange('action')}>
+        Par action
+      </button>
+    </div>
   );
 }

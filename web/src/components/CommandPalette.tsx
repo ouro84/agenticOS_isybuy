@@ -11,16 +11,26 @@ import { formatAgo, formatDate, motionSeconds, plural } from '../format.ts';
 import { useActions, useSubjects, useTodo } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel } from '../launch.ts';
 import type { LaunchFailure } from '../launch.ts';
-import { buildCommands, closePalette, matchCommands, openPalette, restoreOriginFocus, togglePalette, usePaletteOpen } from '../palette.ts';
-import type { PaletteCommand } from '../palette.ts';
+import {
+  actionDescription,
+  buildCommands,
+  closePalette,
+  historyShortcuts,
+  matchActions,
+  matchCommands,
+  openPalette,
+  restoreOriginFocus,
+  togglePalette,
+  usePaletteOpen,
+} from '../palette.ts';
+import type { HistoryShortcut, PaletteCommand } from '../palette.ts';
 import { useSeason } from '../izy/useSeason.ts';
 import { getPrefs, setBubbles, setSeason, setSound, subscribePrefs } from '../prefs.ts';
-import { actionPath, actionsPath, navigate, requestTitleFocus, runPath, subjectPath, subjectsPath } from '../routes.ts';
+import { actionPath, actionsPath, historyPath, navigate, requestTitleFocus, runPath, subjectPath, subjectsPath } from '../routes.ts';
 import { isAllSubjectsQuery, matchSubjects, matchesAllSubjects } from '../subjectModel.ts';
 import { setTheme, useTheme } from '../theme.ts';
 import { REFRESH_LABEL, matchFollowItems, matchesRefreshCommand } from '../todoModel.ts';
-import { normalizeText } from '../text.ts';
-import { ArrowIcon, HatIcon, MoonIcon, PlayIcon, ReportIcon, SearchIcon, Spinner, SunIcon } from './Icons.tsx';
+import { ArrowIcon, HatIcon, ListIcon, MoonIcon, PlayIcon, ReportIcon, SearchIcon, Spinner, SunIcon } from './Icons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { FolderIcon, SubjectListIcon } from './SubjectIcons.tsx';
 
@@ -44,16 +54,6 @@ const ALREADY_SENDING: LaunchFailure = {
 };
 
 const needsForm = (action: ActionSummary): boolean => action.params.some((param) => param.required);
-
-/** Le groupe « Lancer » se filtre ici : chaque mot tapé doit se trouver dans le libellé, l'id ou le fournisseur, sans accents ni casse. */
-function matchActions(actions: ActionSummary[], query: string): ActionSummary[] {
-  const terms = normalizeText(query).split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return actions;
-  return actions.filter((action) => {
-    const haystack = normalizeText(`${action.label} ${action.id} ${action.provider} ${providerLabel(action.provider)}`);
-    return terms.every((term) => haystack.includes(term));
-  });
-}
 
 interface RunResults {
   items: RunSummary[];
@@ -143,6 +143,9 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
     () => matchCommands(buildCommands(prefs, { setSound, setBubbles, setSeason }, { choice, scheme, setTheme }, inSeason), query),
     [prefs, query, choice, scheme, inSeason],
   );
+  // Raccourcis « Historique » (#79) : la borne de « 7 derniers jours » est calculée à l'ouverture (ce corps est monté à l'ouverture).
+  const allHistory = useMemo(() => historyShortcuts(new Date()), []);
+  const historyHits = useMemo(() => matchCommands(allHistory, query), [allHistory, query]);
   // Sujets : sans texte les actifs, avec du texte tous (les clos ne se trouvent qu'à la recherche), plus « Tous les sujets ».
   const subjectHits = useMemo(() => matchSubjects(subjects, query), [subjects, query]);
   const showAllSubjects = subjects.length > 0 && matchesAllSubjects(query);
@@ -154,7 +157,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
   const canFollow = todo !== null && todo.journeys.length > 0;
   const followHits = useMemo(() => (todo && canFollow ? matchFollowItems(todo.items, query) : []), [todo, canFollow, query]);
   const todoCount = (refreshHit && typed ? 1 : 0) + followHits.length;
-  const total = shown.length + todoCount + subjectCount + commands.length + (refreshHit && !typed ? 1 : 0) + runs.items.length;
+  const total = shown.length + historyHits.length + todoCount + subjectCount + commands.length + (refreshHit && !typed ? 1 : 0) + runs.items.length;
   const firstTodoValue = (next: string): string | null => {
     if (!todo) return null;
     const hits = canFollow ? matchFollowItems(todo.items, next) : [];
@@ -280,6 +283,12 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
     go(path);
   };
 
+  /** Raccourci « Historique » : ouvre `/historique` déjà filtré (même `toSearch` que la page). */
+  const chooseHistory = (shortcut: HistoryShortcut): void => {
+    takeWantForm();
+    go(historyPath(shortcut.search ? `?${shortcut.search}` : ''));
+  };
+
   const chooseRun = (run: RunSummary): void => {
     takeWantForm();
     go(runPath(run.id));
@@ -336,6 +345,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
           ? `Choisir le parcours pour « ${choosing.title} » : ${plural(todo.journeys.length, 'parcours', 'parcours')}. Échap ou Retour arrière revient à la liste.`
           : [
               plural(shown.length, 'action', 'actions'),
+              plural(historyHits.length, 'raccourci Historique', 'raccourcis Historique'),
               ...(todo ? [plural(followHits.length, 'ligne à suivre', 'lignes à suivre'), ...(refreshHit ? ['Rafraîchir la to-do Notion'] : [])] : []),
               plural(subjectHits.length, 'sujet', 'sujets'),
               plural(commands.length, 'réglage', 'réglages'),
@@ -373,10 +383,12 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
             setFailure(null);
             // Chaque requête repart de la première ligne affichée : la première action qui correspond, sinon cmdk prend la première ligne.
             const first = matchActions(launchable, next)[0];
+            const firstHistory = matchCommands(allHistory, next)[0];
             const firstCommand = matchCommands(buildCommands(prefs, { setSound, setBubbles, setSeason }, undefined, inSeason), next)[0];
             const firstSubject = matchSubjects(subjects, next)[0];
             const firstTodo = firstTodoValue(next);
             if (first) setValue(`action:${first.id}`);
+            else if (firstHistory && next.trim() !== '') setValue(firstHistory.id);
             else if (firstTodo) setValue(firstTodo);
             else if (subjects.length > 0 && isAllSubjectsQuery(next)) setValue('subject:all');
             else if (firstSubject) setValue(`subject:${firstSubject.id}`);
@@ -433,6 +445,8 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
               const itemValue = `action:${action.id}`;
               const instant = !needsForm(action);
               const sending = sendingId === action.id;
+              // Description du manifeste (#79) à la place de « fournisseur · id » ; texte brut, jamais interprété.
+              const description = actionDescription(action);
               return (
                 <Command.Item
                   key={action.id}
@@ -446,7 +460,15 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
                   <span className="palette__main">
                     <span className="palette__label">{action.label}</span>
                     <span className="palette__meta">
-                      {providerLabel(action.provider)} · <span className="mono">{action.id}</span>
+                      {description ? (
+                        <span className="palette__desc" title={description}>
+                          {description}
+                        </span>
+                      ) : (
+                        <>
+                          {providerLabel(action.provider)} · <span className="mono">{action.id}</span>
+                        </>
+                      )}
                     </span>
                   </span>
                   <span className="palette__tag" data-kind={sending ? 'sending' : instant ? 'instant' : 'form'}>
@@ -456,6 +478,27 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
                 </Command.Item>
               );
             })}
+          </Command.Group>
+        ) : null}
+
+        {!choosing && historyHits.length > 0 ? (
+          <Command.Group heading={<GroupHeading label="Historique" count={historyHits.length} />} className="palette__group">
+            {historyHits.map((shortcut) => (
+              <Command.Item key={shortcut.id} value={shortcut.id} className="palette__item" onSelect={() => chooseHistory(shortcut)}>
+                <Cursor active={value === shortcut.id} slide={slide} />
+                <span className="palette__icon">
+                  <ListIcon />
+                </span>
+                <span className="palette__main">
+                  <span className="palette__label">{shortcut.label}</span>
+                  <span className="palette__meta">{shortcut.meta}</span>
+                </span>
+                <span className="palette__tag" data-kind="form">
+                  Ouvrir
+                  <ArrowIcon />
+                </span>
+              </Command.Item>
+            ))}
           </Command.Group>
         ) : null}
 

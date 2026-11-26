@@ -1,6 +1,7 @@
 /*
  * Historique (« Le QG d'iZy », DESIGN.md : Layout > Historique, Relevé, Tuiles de statut et filtres).
- * Ordre de la page : recherche, tuiles de statut, filtres segmentés, relevé, ligne de compte, tableau groupé par jour.
+ * Ordre de la page (ADR-0034, barre B) : une ligne d'outils, cinq tuiles de groupe de statut, bandeau du relevé replié
+ * (foldband.css), ligne de compte et bascule jour / action, liste par jour ou par action, « jours de plus ».
  * Tout est rangé sous `.history` (ou un préfixe `history-`) : cette feuille est chargée sur toutes les pages et ne doit
  * rien changer aux autres écrans. Jetons de tokens.css seulement ; les valeurs propres à l'écran sont nommées ici.
  * En dev, cette feuille est injectée avant styles.css (import du composant) : une règle qui reprend une classe commune
@@ -10,8 +11,12 @@
 .history {
   --history-gap: 14px;
   --history-col-date: 72px; /* heure seule : la date est dans l'en-tête du jour */
-  --history-cols: var(--col-status) minmax(0, 2.4fr) var(--col-provider) var(--history-col-date) var(--col-duration)
-    var(--col-cost) var(--col-read);
+  --history-col-subject: 160px;
+  /* « DÉLAI DÉPASSÉ » (≈ 137 px) est la pastille la plus large : sans cette marge elle touche le libellé */
+  --history-col-status: calc(var(--col-status) + var(--space-5));
+  /* Statut, action (paramètre, fournisseur, cause), sujet, heure, durée. Sans sujet (`hideSubject`) : `--history-cols-bare`. */
+  --history-cols: var(--history-col-status) minmax(0, 1fr) var(--history-col-subject) var(--history-col-date) var(--col-duration);
+  --history-cols-bare: var(--history-col-status) minmax(0, 1fr) var(--history-col-date) var(--col-duration);
   --history-cell: 22px;
   --history-head-top: calc(64px + var(--garland-h)); /* sous la barre haute collante et sa guirlande de décembre */
 }
@@ -21,6 +26,7 @@
 .history .history-head {
   align-items: baseline;
   justify-content: flex-start;
+  gap: var(--space-1) var(--space-4);
 }
 .history-head__sub {
   margin: 0 auto 0 0;
@@ -28,12 +34,28 @@
   font-size: var(--text-m);
 }
 
-/* ---------- Outils : recherche, tuiles, filtres ---------- */
+/* ---------- Outils : une ligne (recherche, période, sujet, non lus, plus de filtres), puis cinq tuiles ---------- */
 
-.history-tools {
+.hbar {
   display: grid;
-  gap: var(--history-gap);
+  gap: 10px;
   margin-bottom: var(--space-gap);
+}
+.hbar > *,
+.hbar__line > * {
+  min-width: 0;
+}
+/* Étirées : champ, segments et boutons d'une ligne ont la même hauteur (comme la ligne d'outils des Sujets) */
+.hbar__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 10px;
+}
+.hbar__search {
+  flex: 1 1 340px;
+  min-width: min(100%, 320px);
+  margin: 0;
 }
 
 .history-search {
@@ -53,6 +75,7 @@
   padding-right: 48px;
   padding-left: 42px;
   font-size: var(--text-control-l);
+  text-overflow: ellipsis;
 }
 .history-search__input::-webkit-search-cancel-button {
   display: none;
@@ -84,11 +107,17 @@
   height: 18px;
 }
 
-/* Tuiles de statut : coins coupés 10 px, angle dans la couleur du statut ; pressée = bord coloré, intérieur -soft. */
-.history-tiles {
+/* Tuiles de groupe de statut : coins coupés 10 px, angle dans la couleur du statut ; pressée = bord coloré, intérieur -soft. */
+.hbar__line--tiles {
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+.gtiles {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  flex: 1;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
+  min-width: 0;
 }
 .history-tile {
   --cut: var(--cut-s);
@@ -163,15 +192,34 @@
   color: var(--badge-fg);
 }
 
-/* Filtres segmentés (classes .seg de styles.css), bascule, action, dates */
-.history-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 20px;
+.history-tile:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-width) * -1);
 }
+
+/* Filtres segmentés (classes .seg de styles.css), sujet, bascule, action, dates */
 .history-seg {
   flex-wrap: wrap;
+}
+.hsel {
+  position: relative;
+}
+.hsel .history-action__select {
+  max-width: 240px;
+}
+/* Filtre posé : filet bas sarcelle, le même que le segment actif */
+.hsel--on {
+  border-color: var(--color-accent);
+  box-shadow: inset 0 calc(var(--rule-width) * -1) 0 var(--color-accent);
+}
+.hsel__icon {
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  color: var(--color-text-muted);
+}
+.hsel .seg__label {
+  padding-left: 6px;
 }
 .history-action__select {
   height: 34px;
@@ -217,10 +265,205 @@
   margin-left: auto;
 }
 
+/* Filtre Sujet : un bouton qui ouvre une liste avec saisie (SubjectFilter) */
+.sfilter__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  max-width: 220px;
+  padding: 0 6px 0 4px;
+  border: 0;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+.sfilter__btn:hover {
+  background: var(--color-surface-strong);
+}
+.sfilter__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sfilter__chev {
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-muted);
+}
+.sfilter__btn[aria-expanded='true'] .sfilter__chev {
+  rotate: 180deg;
+}
+.sfilter__pop,
+.stmenu__pop {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  padding: 8px 10px 10px;
+  border: var(--border-width-control) solid var(--color-border-strong);
+  background: var(--color-surface);
+  filter: var(--shadow-raised);
+}
+.sfilter__pop {
+  display: grid;
+  gap: 8px;
+  width: 300px;
+  max-width: calc(100vw - 2 * var(--space-4));
+}
+.history .sfilter__input {
+  min-height: var(--control-height-s);
+  padding: 0 10px;
+  font-size: var(--text-small);
+}
+.sfilter__list {
+  display: grid;
+  max-height: 280px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.sfilter__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-small);
+  text-align: left;
+  cursor: pointer;
+}
+.sfilter__item:hover {
+  background: var(--color-surface-hover);
+}
+.sfilter__item[aria-pressed='true'] {
+  background: var(--color-accent-soft);
+  box-shadow: inset var(--rule-width) 0 0 var(--color-accent);
+  font-weight: var(--weight-bold);
+}
+.sfilter__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sfilter__note {
+  flex: none;
+  color: var(--color-text-faint);
+  font-size: var(--text-s);
+}
+.sfilter__sep {
+  margin-top: var(--space-2);
+  padding: var(--space-1) 8px 0;
+  border-top: var(--border-width) solid var(--color-border);
+  color: var(--color-text-faint);
+  font-family: var(--font-display);
+  font-size: var(--text-s);
+  font-weight: var(--weight-bold);
+}
+.sfilter__none {
+  padding: 8px;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* « Plus de filtres » : bouton, badge du nombre de filtres actifs, panneau Fournisseur et Action */
+.hbar__more .icon {
+  width: 16px;
+  height: 16px;
+}
+/* Même pastille que le bouton « Filtres » des Sujets (subject-filters.css) */
+.hbar__badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-black);
+}
+.hbar__morepanel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-hover);
+}
+
+/* Détail par statut : menu à cases, à droite des tuiles */
+.stmenu {
+  position: relative;
+  flex: none;
+  align-self: center;
+}
+.stmenu__btn .icon {
+  width: 16px;
+  height: 16px;
+}
+.stmenu__btn[aria-expanded='true'] .stmenu__chev {
+  rotate: 180deg;
+}
+.stmenu__pop {
+  right: 0;
+  left: auto;
+  width: 290px;
+  max-width: calc(100vw - 2 * var(--space-4));
+}
+.stmenu__grp {
+  margin: 8px 0 2px;
+  color: var(--color-text-faint);
+  font-family: var(--font-display);
+  font-size: var(--text-s);
+  font-weight: var(--weight-bold);
+}
+.stmenu__block:first-child .stmenu__grp {
+  margin-top: 0;
+}
+.stmenu__item {
+  display: grid;
+  grid-template-columns: 18px 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 4px;
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+.stmenu__item:hover {
+  background: var(--color-surface-hover);
+}
+.stmenu__item input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+.stmenu__item .stmenu__glyph.glyph {
+  width: 16px;
+  height: 16px;
+  color: var(--badge-fg);
+}
+.stmenu__item b {
+  color: var(--color-text-muted);
+}
+
 /* ---------- Relevé : une colonne par jour d'activité, une case par run ---------- */
 
+/* Dans le bandeau replié (FoldBand) : c'est lui qui espace la suite */
 .history-releve {
-  margin-bottom: var(--space-gap);
+  margin-bottom: 0;
 }
 .history-releve__cols {
   display: flex;
@@ -336,11 +579,17 @@
 .history-count__total b {
   color: var(--color-text);
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: var(--text-l);
   font-weight: var(--weight-black);
 }
-.history-count__spread {
+.history-count__of {
   font-size: var(--text-small);
+}
+.hcount {
+  align-items: center;
+}
+.hgroup .seg__item {
+  height: 34px;
 }
 
 /* ---------- Aucun résultat ---------- */
@@ -364,7 +613,8 @@
 
 /* ---------- Tableau : en-tête collant, jours, lignes ---------- */
 
-.history-table[data-stale='true'] {
+.history-table[data-stale='true'],
+.history-stale[data-stale='true'] {
   opacity: var(--stale-opacity);
   transition: opacity var(--motion-base) ease-out;
 }
@@ -382,8 +632,7 @@
   font-size: var(--text-s);
   font-weight: var(--weight-bold);
 }
-.history-col--duration,
-.history-col--cost {
+.history-col--duration {
   text-align: right;
 }
 
@@ -443,13 +692,73 @@
   color: var(--color-text);
   text-decoration: none;
   transition: border-color var(--motion-hover) ease-out;
+  position: relative;
+}
+.history-row[data-subject='hidden'] {
+  grid-template-columns: var(--history-cols-bare);
 }
 .history-row:hover {
   border-color: var(--color-border-strong);
   color: var(--color-text);
 }
-.history-row:focus-visible {
+/* Lien étiré : le lien de la première ligne couvre toute la ligne ; la puce du sujet (second lien) et le paramètre
+   (son `title`) passent au-dessus. Le focus du lien se dessine sur la ligne entière. */
+.history-row__link {
+  color: inherit;
+  text-decoration: none;
+}
+.history-row__link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.history-row__link:hover {
+  color: inherit;
+}
+.history-row__link:focus-visible {
+  outline: none;
+}
+.history-row:has(.history-row__link:focus-visible) {
+  outline: var(--focus-width) solid var(--color-focus);
   outline-offset: calc(var(--focus-width) * -1);
+}
+.history-row__subject {
+  min-width: 0;
+}
+.hrow__subject {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 6px;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-strong);
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+  text-decoration: none;
+}
+.hrow__subject:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+/* Sujet déduit d'une clé Jira : trait en tirets, en plus du mot masqué et du `title` (jamais la couleur seule) */
+.hrow__subject[data-inferred='true'] {
+  border-style: dashed;
+}
+/* Écran tactile ou étroit : la puce de 22 px garde sa taille, sa zone de toucher monte à 44 px (invisible, sous le lien étiré) */
+@media (max-width: 820px), (pointer: coarse) {
+  .hrow__subject::before {
+    content: '';
+    position: absolute;
+    inset: calc((var(--touch) - 22px) / -2) -4px;
+  }
+}
+.hrow__stext {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .history-row__status {
   justify-self: start;
@@ -496,9 +805,6 @@
 .history-tag--accent {
   color: var(--color-accent-strong);
 }
-.history-row__provider {
-  min-width: 0;
-}
 .history-provider {
   display: inline-flex;
   align-items: center;
@@ -541,11 +847,6 @@
   height: 100%;
   background: var(--badge-fg);
 }
-.history-row__cost {
-  font-size: var(--text-small);
-  text-align: right;
-  white-space: nowrap;
-}
 .history-unread {
   display: inline-flex;
   align-items: center;
@@ -555,9 +856,138 @@
   font-weight: var(--weight-bold);
   white-space: nowrap;
 }
-.history-read {
+
+/* Ligne (D83) : libellé, paramètre principal, losange « non lu » ; le fournisseur est du texte sur la ligne de cause */
+.hrow__line1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.hrow__line1 .history-row__label {
+  flex: 0 1 auto;
+}
+.hrow__lamp {
+  flex: none;
+}
+.hrow__param {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--color-text);
+  /* Au-dessus du lien étiré, pour que son `title` (nom du paramètre) s'affiche ; un clic passe au lien qui le contient */
+  position: relative;
+  z-index: 1;
+}
+/* Clé de ticket : puce mono, comme les autres étiquettes de la ligne */
+/*
+ * Une valeur sans espace (long identifiant, liste de clés séparées par des virgules) : la puce garde sa taille tant qu'elle
+ * tient dans 14 rem, puis se coupe en « … » ; le libellé de l'action ne se fait plus écraser. Une clé de ticket (≈ 78 px)
+ * reste entière, comme avant. Sous 820 px la puce passe sur sa ligne et peut prendre toute la largeur.
+ */
+.hrow__param:not([data-quoted]) {
+  flex: none;
+  max-width: 100%;
+}
+.hrow__param:not([data-quoted]) .hrow__ptext {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 14rem;
+  overflow: hidden;
+  height: 22px;
+  padding: 0 6px;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-strong);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: calc(22px - 2 * var(--border-width));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Colonne étroite (tableau entre 821 et 1200 px) : la puce cède plus tôt, le libellé garde de la place */
+@media (min-width: 821px) and (max-width: 1200px) {
+  .hrow__param:not([data-quoted]) .hrow__ptext {
+    max-width: 9rem;
+  }
+}
+/* Texte libre cité : atténué, coupé proprement */
+.hrow__param[data-quoted] .hrow__ptext {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hrow__more {
+  flex: none;
   color: var(--color-text-faint);
   font-size: var(--text-s);
+}
+.hrow__prov {
+  flex: none;
+  color: var(--color-text-faint);
+  font-size: var(--text-s);
+}
+.hrow__prov:not(:last-child)::after {
+  content: ' ·';
+}
+
+/* « Afficher 14 jours de plus » (D100) */
+.hmore {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 24px 0 8px;
+}
+.hmore__btn {
+  min-height: var(--control-height);
+}
+.hmore__note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* Vue par action : un bloc par action, dernier run visible, précédents repliés */
+.agroup {
+  margin-top: var(--space-4);
+}
+.agroup__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 6px;
+  padding: 0 2px;
+}
+.agroup__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+}
+.agroup__sum {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.agroup__strip {
+  display: flex;
+  gap: 3px;
+  margin-left: auto;
+}
+.agroup__strip .history-cell {
+  --history-cell: 18px;
+}
+.agroup__toggle {
+  margin-top: var(--space-1);
+  margin-left: 0;
+}
+.agroup__more {
+  margin-top: var(--space-1);
+  margin-left: var(--space-3);
 }
 
 /* Suites regroupées sous leur racine (ADR-0012) */
@@ -565,7 +995,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  margin: var(--space-1) 0 0 calc(var(--col-status) + 12px + var(--history-gap));
+  margin: var(--space-1) 0 0 calc(var(--history-col-status) + 12px + var(--history-gap));
   padding: 2px var(--space-2);
   border: 0;
   background: transparent;
@@ -593,7 +1023,7 @@
   border-left: var(--border-width-control) solid var(--color-border-strong);
 }
 .history-suites__count {
-  margin: var(--space-1) 0 0 calc(var(--col-status) + 12px + var(--history-gap));
+  margin: var(--space-1) 0 0 calc(var(--history-col-status) + 12px + var(--history-gap));
   color: var(--color-text-muted);
   font-size: var(--text-s);
 }
@@ -604,33 +1034,14 @@
 
 /* ---------- Largeurs ---------- */
 
-@media (max-width: 1400px) {
-  .history-tiles {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  /* La colonne « lu » se retire : le losange passe devant l'heure. */
-  .history {
-    --history-cols: var(--col-status) minmax(0, 2.4fr) var(--col-provider) var(--history-col-date) var(--col-duration)
-      var(--col-cost);
-  }
-  .history-col--read,
-  .history-row__read {
-    display: none;
-  }
-  .history-item[data-unread='true'] .history-row__date::before {
-    content: '';
-    display: inline-block;
-    width: var(--lamp-size);
-    height: var(--lamp-size);
-    margin-right: 6px;
-    background: var(--color-unread);
-    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-  }
-}
-
 @media (max-width: 1180px) {
   .history {
-    --history-cols: var(--col-status) minmax(0, 2fr) minmax(0, 0.8fr) var(--history-col-date) 120px 70px;
+    --history-col-subject: 130px;
+    --history-cols: var(--history-col-status) minmax(0, 1fr) var(--history-col-subject) var(--history-col-date) 120px;
+    --history-cols-bare: var(--history-col-status) minmax(0, 1fr) var(--history-col-date) 120px;
+  }
+  .hbar__line--tiles {
+    flex-wrap: wrap;
   }
 }
 
@@ -646,37 +1057,102 @@
   }
 }
 
-/* Forme compacte : la ligne passe sur trois rangs */
+/* Forme compacte : la ligne passe sur trois rangs ; les puces de groupe défilent, sans troncature (D82) */
 @media (max-width: 820px) {
   .history-table__head {
     display: none;
   }
-  .history-row {
+  /* Le sujet prend le milieu du premier rang (statut · sujet · heure) : sans sujet, la case vide ne coûte aucun rang */
+  .history-row,
+  .history-row[data-subject='hidden'] {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'status provider date'
+      'status subject date'
       'main main main'
-      'duration duration cost';
+      'duration duration duration';
   }
   .history-row__status {
     grid-area: status;
   }
+  .history-row__subject {
+    grid-area: subject;
+    justify-self: start;
+    max-width: 100%;
+  }
   .history-row__main {
     grid-area: main;
   }
-  .history-row__provider {
-    grid-area: provider;
-  }
   .history-row__date {
     grid-area: date;
+    justify-self: end;
   }
   .history-row__duration {
     grid-area: duration;
     grid-template-columns: minmax(0, 200px) auto;
     justify-content: start;
   }
-  .history-row__cost {
-    grid-area: cost;
+  .hrow__line1 {
+    flex-wrap: wrap;
+  }
+  .hrow__line1 .history-row__label {
+    white-space: normal;
+  }
+  .hrow__param[data-quoted] .hrow__ptext {
+    white-space: normal;
+  }
+  .hrow__param:not([data-quoted]) .hrow__ptext {
+    max-width: 100%;
+  }
+  .hbar__search {
+    flex: 1 1 100%;
+  }
+  /* La période tient sur une ligne (défile au besoin) au lieu de passer sur deux */
+  .hbar .seg[aria-labelledby] {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .hbar .seg[aria-labelledby] .seg__item {
+    flex: none;
+    padding: 0 10px;
+  }
+  .hsel {
+    display: flex;
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+  .hsel .history-action__select {
+    flex: 1;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+  .sfilter__btn {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    justify-content: space-between;
+  }
+  .gtiles {
+    display: flex;
+    flex: 1 1 100%;
+    padding: 0 var(--space-4) var(--space-1) 0;
+    margin-right: calc(var(--space-4) * -1);
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .gtile {
+    flex: none;
+    min-width: 118px;
+  }
+  .gtile .history-tile__label {
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .agroup__strip {
+    flex-basis: 100%;
+    margin-left: 0;
   }
   .history-suites__toggle,
   .history-suites__count {
@@ -684,5 +1160,39 @@
   }
   .history-suites {
     margin-left: var(--space-3);
+  }
+}
+
+/* Écran tactile ou étroit : toute commande neuve fait au moins 44 px (34 px en bureau, comme le reste de l'application) */
+@media (max-width: 820px), (pointer: coarse) {
+  .hbar .seg__item,
+  .hbar .btn--sm,
+  .hbar .history-action__select,
+  .hbar .sfilter__btn,
+  .hbar .gtile,
+  .hbar .stmenu__item,
+  .hbar .sfilter__item,
+  .hgroup .seg__item,
+  .hmore__btn {
+    min-height: var(--touch);
+  }
+  /* Largeur aussi : « 7 j » (36 px), la colonne de relevé (34 px) et la croix de la recherche (32 px) montent à 44 px */
+  .hbar .seg__item,
+  .hgroup .seg__item {
+    min-width: var(--touch);
+    justify-content: center;
+  }
+  .history-releve__col {
+    flex-basis: var(--touch);
+    min-width: var(--touch);
+  }
+  .history-search__clear {
+    right: 0;
+    width: var(--touch);
+    height: var(--touch);
+  }
+  .hrow__subject {
+    min-width: calc(var(--touch) - 8px);
+    justify-content: center;
   }
 }

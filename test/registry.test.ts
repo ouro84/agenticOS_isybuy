@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { parseDuration } from '../src/registry/duration.ts';
 import { loadRegistry } from '../src/registry/load.ts';
-import { paramPatternRegExp } from '../src/registry/schema.ts';
+import { descriptionProblem, MAX_DESCRIPTION_LENGTH, paramPatternRegExp } from '../src/registry/schema.ts';
 import type { ClaudeSnapshot, RegistryIssue } from '../src/registry/schema.ts';
 import { resolveParams, snapshotAction } from '../src/runs/params.ts';
 
@@ -314,6 +314,184 @@ describe('champs url, schedule et state_of', () => {
       const registry = loadRegistry(fixture('champs', name));
       assert.ok(!registry.warnings.some((issue) => issue.message.includes('champ inconnu')), name);
     }
+  });
+});
+
+describe('champ description (#79, ADR-0034)', () => {
+  type Case = { id: string; yaml: string | null };
+  /** Manifeste de n actions cloud-trigger ; `yaml` = lignes brutes de la description (null : champ omis). */
+  function loadDescriptions(cases: Case[]) {
+    const lines = ['provider: desc', 'actions:'];
+    const descriptionLine: Record<string, number> = {};
+    for (const { id, yaml } of cases) {
+      lines.push(`  - id: ${id}`, '    label: L', '    runner: cloud-trigger', `    trigger_id: t-${id}`);
+      if (yaml !== null) {
+        descriptionLine[id] = lines.length + 1;
+        lines.push(...yaml.split('\n'));
+      }
+    }
+    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-desc-'));
+    const file = path.join(dir, 'actions.yaml');
+    writeFileSync(file, lines.join('\n') + '\n', 'utf8');
+    const registry = loadRegistry(file);
+    const action = (id: string) => registry.actions.find((entry) => entry.id === id);
+    const issues = (field = 'description') => registry.errors.filter((issue) => issue.field === field);
+    return { registry, file, action, descriptionLine, issues };
+  }
+
+  it('description valide chargée telle quelle, bords retirés, texte inerte conservé', () => {
+    const loaded = loadDescriptions([
+      { id: 'simple', yaml: '    description: "Prépare le CR de l\'epic, une phrase."' },
+      { id: 'bords', yaml: '    description: "   avec bords   "' },
+      { id: 'inerte', yaml: '    description: "<script>alert(1)</script> **gras** [lien](javascript:x)"' },
+      { id: 'sans', yaml: null },
+    ]);
+    assert.deepEqual(loaded.registry.errors, []);
+    assert.deepEqual(loaded.registry.warnings, [], 'description est une clé connue');
+    assert.equal(loaded.action('simple')?.description, "Prépare le CR de l'epic, une phrase.");
+    assert.equal(loaded.action('bords')?.description, 'avec bords');
+    assert.equal(loaded.action('inerte')?.description, '<script>alert(1)</script> **gras** [lien](javascript:x)');
+  });
+
+  it('description absente : propriété undefined, pas de clé', () => {
+    const loaded = loadDescriptions([{ id: 'sans', yaml: null }, { id: 'nulle', yaml: '    description:' }]);
+    assert.deepEqual(loaded.registry.errors, []);
+    for (const id of ['sans', 'nulle']) {
+      const action = loaded.action(id);
+      assert.ok(action, id);
+      assert.equal(action.description, undefined, id);
+      assert.ok(!('description' in action), id);
+    }
+  });
+
+  it('240 caractères exacts acceptés, 241 refusés avec fichier, ligne et décompte', () => {
+    const loaded = loadDescriptions([
+      { id: 'limite', yaml: `    description: "${'a'.repeat(240)}"` },
+      { id: 'trop-long', yaml: `    description: "${'b'.repeat(241)}"` },
+    ]);
+    assert.equal(loaded.action('limite')?.description?.length, 240);
+    const [issue, ...rest] = loaded.issues();
+    assert.deepEqual(rest, []);
+    assert.equal(issue.file, loaded.file);
+    assert.equal(issue.line, loaded.descriptionLine['trop-long']);
+    assert.ok(issue.message.includes('241') && issue.message.includes('240'), issue.message);
+    // Non bloquant : l'action est chargée, sans description.
+    const action = loaded.action('trop-long');
+    assert.ok(action);
+    assert.equal(action.description, undefined);
+    assert.ok(!('description' in action));
+    assert.equal(loaded.registry.errors.length, 1);
+  });
+
+  it('la longueur se compte en points de code, pas en unités UTF-16', () => {
+    const loaded = loadDescriptions([
+      { id: 'emojis-240', yaml: `    description: "${'😀'.repeat(240)}"` },
+      { id: 'emojis-241', yaml: `    description: "${'😀'.repeat(241)}"` },
+    ]);
+    assert.equal(Array.from(loaded.action('emojis-240')?.description ?? '').length, 240);
+    assert.equal(loaded.action('emojis-241')?.description, undefined);
+    assert.equal(loaded.issues().length, 1);
+    assert.ok(loaded.issues()[0].message.includes('241'));
+  });
+
+  it('saut de ligne, tabulation, nombre, liste, objet, chaîne vide ou blanche : erreur de champ, action chargée sans description', () => {
+    const cases: Case[] = [
+      { id: 'multiligne', yaml: '    description: |\n      une\n      deux' },
+      { id: 'saut-echappe', yaml: '    description: "une\\ndeux"' },
+      { id: 'tabulation', yaml: '    description: "une\\tdeux"' },
+      { id: 'separateur', yaml: '    description: "une\\u2028deux"' },
+      { id: 'direction-rlo', yaml: '    description: "une\\u202edeux"' },
+      { id: 'direction-alm', yaml: '    description: "une\\u061cdeux"' },
+      { id: 'nombre', yaml: '    description: 42' },
+      { id: 'liste', yaml: '    description: [a, b]' },
+      { id: 'objet', yaml: '    description: { a: b }' },
+      { id: 'vide', yaml: '    description: ""' },
+      { id: 'blanche', yaml: '    description: "   "' },
+    ];
+    const loaded = loadDescriptions(cases);
+    assert.deepEqual(loaded.registry.actions.map((action) => action.id), cases.map((entry) => entry.id), 'toutes les actions restent chargées');
+    for (const { id } of cases) {
+      const action = loaded.action(id);
+      assert.equal(action?.description, undefined, id);
+      const issue = loaded.issues().find((candidate) => candidate.line === loaded.descriptionLine[id]);
+      assert.ok(issue, `erreur attendue pour ${id} à la ligne ${loaded.descriptionLine[id]}`);
+      assert.equal(issue.file, loaded.file, id);
+      assert.notEqual(issue.message, '', id);
+    }
+    assert.equal(loaded.issues().length, cases.length);
+    assert.equal(loaded.registry.errors.length, cases.length, 'aucune autre erreur');
+    const multiline = loaded.issues().find((issue) => issue.line === loaded.descriptionLine.multiligne);
+    assert.ok(multiline?.message.includes('une ligne'), multiline?.message);
+  });
+
+  it('une action rejetée pour une autre raison ne laisse pas de diagnostic de description orphelin ; la description d’une action valide vit avec son runner', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-desc-'));
+    writeFileSync(path.join(dir, 'run.ps1'), '# x\n', 'utf8');
+    writeFileSync(
+      path.join(dir, 'actions.yaml'),
+      [
+        'provider: desc',
+        'actions:',
+        '  - id: claude-a',
+        '    label: A',
+        '    runner: claude',
+        '    prompt: bonjour',
+        '    description: "Décrit une action claude."',
+        '  - id: script-a',
+        '    label: S',
+        '    runner: script',
+        '    command: run.ps1',
+        '    description: "Décrit une action script."',
+        '  - id: rejetee',
+        '    label: R',
+        '    runner: docker',
+        '    description: "x"',
+      ].join('\n') + '\n',
+      'utf8',
+    );
+    const registry = loadRegistry(path.join(dir, 'actions.yaml'));
+    assert.deepEqual(registry.actions.map((action) => [action.id, action.description]), [
+      ['claude-a', 'Décrit une action claude.'],
+      ['script-a', 'Décrit une action script.'],
+    ]);
+    assert.equal(registry.errors.filter((issue) => issue.field === 'description').length, 0);
+  });
+
+  it('descriptionProblem : texte d’une ligne de 240 points de code au plus, null si valide', () => {
+    assert.equal(descriptionProblem('Une phrase.'), null);
+    // Caractères de direction du texte : refusés, au milieu comme aux bords (trim ne les retire pas). Écrits par code de point.
+    for (const code of [0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
+      const mark = String.fromCodePoint(code);
+      for (const text of [`a${mark}b`, `${mark}abc`, `abc${mark}`]) {
+        assert.ok(descriptionProblem(text)?.includes('direction'), `U+${code.toString(16)} dans ${text.length} caractères`);
+      }
+    }
+    assert.equal(descriptionProblem('a'.repeat(240)), null);
+    assert.equal(descriptionProblem(`  ${'a'.repeat(240)}  `), null, 'les bords ne comptent pas');
+    assert.equal(descriptionProblem('😀'.repeat(240)), null);
+    assert.ok(descriptionProblem('a'.repeat(241))?.includes('241 caractères, 240 au plus'));
+    assert.ok(descriptionProblem('😀'.repeat(241))?.includes('241'));
+    for (const bad of ['', '   ', 'a\nb', 'a\r\nb', 'a\tb', 'a\u0000b', 'a\u007fb', 'a\u0085b', 'a\u2028b', 'a\u2029b']) {
+      assert.ok(descriptionProblem(bad), JSON.stringify(bad));
+    }
+    for (const bad of [42, null, undefined, ['a'], { a: 'b' }, true]) assert.ok(descriptionProblem(bad), String(bad));
+    assert.equal(MAX_DESCRIPTION_LENGTH, 240);
+  });
+
+  it('garde M5 : snapshotAction recopie description telle quelle, sans code de run modifié', () => {
+    const loaded = loadDescriptions([{ id: 'decrite', yaml: '    description: "Phrase du fournisseur."' }]);
+    const action = loaded.action('decrite');
+    assert.ok(action);
+    assert.equal(snapshotAction(action, {}).description, 'Phrase du fournisseur.');
+    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-desc-'));
+    writeFileSync(path.join(dir, 'run.ps1'), '# x\n', 'utf8');
+    writeFileSync(
+      path.join(dir, 'actions.yaml'),
+      'provider: d\nactions:\n  - id: c\n    label: C\n    runner: claude\n    prompt: x\n    description: "claude"\n  - id: s\n    label: S\n    runner: script\n    command: run.ps1\n    description: "script"\n',
+      'utf8',
+    );
+    const registry = loadRegistry(path.join(dir, 'actions.yaml'));
+    assert.deepEqual(registry.actions.map((entry) => snapshotAction(entry, {}).description), ['claude', 'script']);
   });
 });
 

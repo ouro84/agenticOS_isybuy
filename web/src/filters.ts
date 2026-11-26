@@ -19,6 +19,42 @@ export const FILTER_STATUSES: RunStatus[] = [
   'EN_COURS',
 ];
 
+/** Groupes de statut de l'Historique (ADR-0034 §4) : une partition des 10 statuts. */
+export type StatusGroup = 'a-traiter' | 'pannes' | 'partiel' | 'ok' | 'en-cours';
+
+/** Ordre des tuiles de groupe, et ordre canonique de `group=` dans l'URL. */
+export const STATUS_GROUPS: readonly { key: StatusGroup; label: string }[] = [
+  { key: 'a-traiter', label: 'À traiter' },
+  { key: 'pannes', label: 'Pannes' },
+  { key: 'partiel', label: 'Partiel' },
+  { key: 'ok', label: 'OK' },
+  { key: 'en-cours', label: 'En cours' },
+];
+
+/** Statuts du groupe « Pannes ». */
+export const FAILURE_STATUSES: readonly RunStatus[] = ['PANNE', 'ECHEC', 'TIMEOUT', 'ARRETE', 'INCONNU'];
+
+/**
+ * Groupe d'un run. « À traiter » : `A_VALIDER` sans décision (une entrée héritée n'en a pas) et tout `A_REPONDRE`, même
+ * classé (comme il reste `a-reprendre` dans la frise, ADR-0032). « OK » : `OK` et `A_VALIDER` décidé (refusé ou autorisé).
+ */
+export function statusGroupOf(run: Pick<RunSummary, 'status' | 'decision'>): StatusGroup {
+  switch (run.status) {
+    case 'A_REPONDRE':
+      return 'a-traiter';
+    case 'A_VALIDER':
+      return run.decision ? 'ok' : 'a-traiter';
+    case 'PARTIEL':
+      return 'partiel';
+    case 'OK':
+      return 'ok';
+    case 'EN_COURS':
+      return 'en-cours';
+    default:
+      return 'pannes';
+  }
+}
+
 export interface FilterState {
   q: string;
   action: string;
@@ -32,6 +68,10 @@ export interface FilterState {
   last24h: boolean;
   /** « Non lus seulement » (`unread=1`). */
   unread: boolean;
+  /** Sujet (`subject=`, motif d'un identifiant de sujet), ou chaîne vide. */
+  subject: string;
+  /** Groupes de statut (`group=`), dans l'ordre de STATUS_GROUPS. */
+  groups: StatusGroup[];
 }
 
 export const EMPTY_FILTERS: FilterState = {
@@ -43,6 +83,8 @@ export const EMPTY_FILTERS: FilterState = {
   to: '',
   last24h: false,
   unread: false,
+  subject: '',
+  groups: [],
 };
 
 export type Period = 'all' | '24h' | '7d' | '30d' | 'custom';
@@ -53,6 +95,9 @@ export const HISTORY_LIMIT = 1000;
 const DAY_MS = 86_400_000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const STATUS_SET = new Set<string>(FILTER_STATUSES);
+const GROUP_SET = new Set<string>(STATUS_GROUPS.map((group) => group.key));
+/** Même motif que `SUBJECT_ID_PATTERN` du serveur (src/registry/schema.ts) : le web n'importe rien de `src/`. */
+const SUBJECT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 const cleanDate = (value: string | null): string => {
   const trimmed = (value ?? '').trim();
@@ -68,6 +113,14 @@ export function parseFilters(search: string): FilterState {
       .map((value) => value.trim())
       .filter((value) => STATUS_SET.has(value)),
   );
+  const wantedGroups = new Set(
+    params
+      .getAll('group')
+      .flatMap((value) => value.split(','))
+      .map((value) => value.trim())
+      .filter((value) => GROUP_SET.has(value)),
+  );
+  const subject = (params.get('subject') ?? '').trim();
   const last24h = params.get('period') === '24h';
   return {
     q: (params.get('q') ?? '').slice(0, 200),
@@ -79,6 +132,8 @@ export function parseFilters(search: string): FilterState {
     to: last24h ? '' : cleanDate(params.get('to')),
     last24h,
     unread: params.get('unread') === '1',
+    subject: SUBJECT_ID.test(subject) ? subject : '',
+    groups: STATUS_GROUPS.map((group) => group.key).filter((key) => wantedGroups.has(key)),
   };
 }
 
@@ -93,6 +148,8 @@ export function toSearch(filters: FilterState): string {
   if (filters.from) params.set('from', filters.from);
   if (filters.to) params.set('to', filters.to);
   if (filters.unread) params.set('unread', '1');
+  if (filters.subject) params.set('subject', filters.subject);
+  if (filters.groups.length > 0) params.set('group', filters.groups.join(','));
   return params.toString().replaceAll('%2C', ',');
 }
 
@@ -156,14 +213,18 @@ function localMidnight(day: string): number {
 export interface MatchOptions {
   /** Ids trouvés par la recherche du serveur ; null quand il n'y a pas de recherche. */
   found: ReadonlySet<string> | null;
-  /** Ne pas tenir compte du statut : les comptes des tuiles suivent les autres filtres. */
+  /** Ne pas tenir compte du statut ni du groupe : les comptes des tuiles suivent les autres filtres. */
   ignoreStatus?: boolean;
   now?: number;
 }
 
 /** Vrai si le run passe tous les filtres. Bornes de dates inclusives, jour entier, en heure locale (comme le serveur). */
 export function matchesFilters(run: RunSummary, filters: FilterState, { found, ignoreStatus = false, now = Date.now() }: MatchOptions): boolean {
-  if (!ignoreStatus && filters.status.length > 0 && !filters.status.includes(run.status)) return false;
+  // Statut et groupe : sans l'un ni l'autre tout passe ; sinon union (le groupe du run, ou son statut, est choisi).
+  if (!ignoreStatus && (filters.status.length > 0 || filters.groups.length > 0)) {
+    if (!filters.status.includes(run.status) && !filters.groups.includes(statusGroupOf(run))) return false;
+  }
+  if (filters.subject && (run.subjectId ?? null) !== filters.subject) return false;
   if (filters.action && run.actionId !== filters.action) return false;
   if (filters.provider && run.provider !== filters.provider) return false;
   if (filters.unread && !isUnread(run)) return false;
@@ -183,6 +244,96 @@ export function statusCounts(runs: readonly RunSummary[], filters: FilterState, 
     counts.set(run.status, (counts.get(run.status) ?? 0) + 1);
   }
   return counts;
+}
+
+/** Nombre de runs par groupe parmi ceux qui passent les autres filtres : statut, groupe et fenêtre de 14 jours ignorés. */
+export function groupCounts(runs: readonly RunSummary[], filters: FilterState, options: MatchOptions): Map<StatusGroup, number> {
+  const counts = new Map<StatusGroup, number>();
+  for (const run of runs) {
+    if (!matchesFilters(run, filters, { ...options, ignoreStatus: true })) continue;
+    const group = statusGroupOf(run);
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/* ---------- Fenêtre de 14 jours ---------- */
+
+export const HISTORY_WINDOW_DAYS = 14;
+
+/** Recul d'une fenêtre levée (clic sur « Tout ») : tous les jours, sans borne ni bouton « jours de plus ». */
+export const WINDOW_LIFTED = Number.POSITIVE_INFINITY;
+
+/** Minuit local du premier jour montré : aujourd'hui − 13 jours − 14 × `extra`. Calcul en jours civils (bascule d'heure comprise). */
+export function windowStart(now: number, extra: number): number {
+  if (!Number.isFinite(extra)) return Number.NEGATIVE_INFINITY;
+  const date = new Date(now);
+  date.setDate(date.getDate() - (HISTORY_WINDOW_DAYS - 1) - HISTORY_WINDOW_DAYS * extra);
+  date.setHours(0, 0, 0, 0);
+  return date.getTime();
+}
+
+/**
+ * Recul de la fenêtre en mémoire : « jours de plus » est lié à la query string où il a été posé (`search`) et retombe à
+ * 0 dès que les filtres changent. `lifted` (clic sur « Tout ») le remplace par `WINDOW_LIFTED`, sans retomber tant que
+ * l'écran reste ouvert : la fenêtre de 14 jours revient à la navigation suivante vers /historique.
+ */
+export const windowExtra = (state: { search: string; extra: number }, search: string, lifted: boolean): number =>
+  lifted ? WINDOW_LIFTED : state.search === search ? state.extra : 0;
+
+/**
+ * Segment de période à marquer pressé. Sans borne de dates, `periodOf` dit « all », mais tant que la fenêtre de 14 jours
+ * borne la liste (`windowOn`) et n'est pas levée (`extra` fini), « Tout » ne dit pas vrai : aucun segment n'est pressé, la
+ * ligne de compte écrit la fenêtre. « Tout » se presse au clic (fenêtre levée) ou quand aucune fenêtre ne s'applique.
+ */
+export function pressedPeriod(period: Period, { windowOn, extra }: { windowOn: boolean; extra: number }): Period | null {
+  return period === 'all' && windowOn && Number.isFinite(extra) ? null : period;
+}
+
+/** La fenêtre s'applique : ni période, ni dates, ni recherche. */
+export const windowApplies = (filters: FilterState): boolean => !filters.last24h && !filters.from && !filters.to && filters.q === '';
+
+/** Dans la fenêtre depuis `start` ; un run sans date lisible n'est jamais caché. */
+export function inWindow(run: RunSummary, start: number): boolean {
+  const time = runTime(run);
+  return Number.isNaN(time) || time >= start;
+}
+
+/* ---------- Vue par action ---------- */
+
+export interface ActionRunGroup<R extends RunSummary = RunSummary> {
+  actionId: string;
+  label: string;
+  provider: string;
+  /** Tous les runs du groupe, du plus récent au plus ancien. */
+  runs: R[];
+  /** Run fini le plus récent hors suites (même règle qu'`activityByAction`) ; null s'il n'y en a pas. */
+  last: { id: string; status: RunStatus; at: string } | null;
+}
+
+/**
+ * Un groupe par action, sur tout ce qui passe le filtre (sans la fenêtre de 14 jours, D122), triés par run le plus
+ * récent. Les suites restent dans le groupe de leur action : l'écran les range sous leur racine (`groupRuns`).
+ */
+export function groupByAction<R extends RunSummary>(runs: readonly R[]): ActionRunGroup<R>[] {
+  const key = (run: R): number => {
+    const time = runTime(run);
+    return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time;
+  };
+  const ordered = [...runs].sort((a, b) => (key(a) > key(b) ? -1 : key(a) < key(b) ? 1 : 0));
+  const groups = new Map<string, ActionRunGroup<R>>();
+  for (const run of ordered) {
+    let group = groups.get(run.actionId);
+    if (!group) {
+      group = { actionId: run.actionId, label: run.label, provider: run.provider, runs: [], last: null };
+      groups.set(run.actionId, group);
+    }
+    group.runs.push(run);
+    if (!group.last && run.status !== 'EN_COURS' && !run.parentRunId) {
+      group.last = { id: run.id, status: run.status, at: run.endedAt ?? run.createdAt };
+    }
+  }
+  return [...groups.values()];
 }
 
 /* ---------- Jours et semaines (relevé, en-têtes de jour) ---------- */

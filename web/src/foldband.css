@@ -1,0 +1,162 @@
+/*
+ * Bandeau replié d'une ligne (FoldBand) : carte des passages de /actions, relevé de /historique (ADR-0034, D81, D120).
+ * Jetons de tokens.css seulement. Les classes `foldband__title`, `__spark`, `__sum`, `__more` et `__cd` servent au
+ * contenu que les écrans passent dans `summary` ; `.foldband__spark i` lit `--h`, `--in` et `--bad` (0 à 1) posés
+ * par l'écran, `.foldband__spark--lanes i` lit `--badge-fg`.
+ */
+.foldband {
+  margin-bottom: 14px;
+}
+.foldband__bar {
+  --cut: var(--cut-s);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 16px;
+  border: 0;
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-border);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  transition: background var(--motion-hover) ease-out;
+}
+.foldband__bar:hover {
+  background: var(--color-surface-hover);
+}
+/* Le contour est rentré : le clip-path des coins coupés le rognerait au-dehors */
+.foldband__bar:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.foldband__chev {
+  width: 16px;
+  height: 16px;
+  margin-right: -6px;
+  color: var(--color-accent-strong);
+  transition: transform var(--motion-hover) ease-out;
+}
+.foldband__bar[aria-expanded='true'] .foldband__chev {
+  transform: rotate(90deg);
+}
+.foldband__title {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-size: var(--text-title-sm);
+  font-weight: var(--weight-bold);
+}
+.foldband__spark {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 2px;
+  width: 210px;
+  height: 28px;
+}
+.foldband__spark i {
+  position: relative;
+  flex: 1;
+  height: max(2px, calc(var(--h) * 100%));
+  background: linear-gradient(to top, var(--color-status-panne) 0 calc(var(--bad) * 100%), var(--color-text-faint) calc(var(--bad) * 100%));
+  opacity: calc(0.28 + var(--in) * 0.72);
+  transform: skewX(var(--skew-gauge));
+}
+.foldband__spark i[data-today] {
+  background: linear-gradient(to top, var(--color-status-panne) 0 calc(var(--bad) * 100%), var(--color-accent) calc(var(--bad) * 100%));
+}
+.foldband__spark--lanes {
+  width: auto;
+  gap: 4px;
+  align-items: center;
+}
+.foldband__spark--lanes i {
+  flex: none;
+  width: 10px;
+  height: 18px;
+  background: var(--badge-fg);
+  opacity: 1;
+}
+.foldband__sum {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.foldband__sum b {
+  color: var(--color-text);
+  font-weight: var(--weight-bold);
+}
+.foldband__cd {
+  margin-left: 4px;
+  color: var(--color-accent-strong);
+  font-weight: var(--weight-bold);
+}
+.foldband__act {
+  flex: none;
+  margin-left: auto;
+  color: var(--color-accent-strong);
+  font-family: var(--font-display);
+  font-size: var(--text-control-s);
+  font-weight: var(--weight-bold);
+}
+.foldband__sum + .foldband__act {
+  margin-left: 0;
+}
+.foldband__body[hidden] {
+  display: none;
+}
+.foldband__body {
+  margin-top: 8px;
+}
+
+@media (max-width: 900px) {
+  .foldband__spark {
+    width: 120px;
+  }
+  .foldband__more {
+    display: none;
+  }
+}
+@media (max-width: 820px) {
+  .foldband__bar {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 8px 12px;
+  }
+  .foldband__spark {
+    order: 3;
+    width: 100%;
+  }
+  .foldband__spark--lanes {
+    width: auto;
+  }
+  .foldband__sum {
+    flex: 1 1 100%;
+    order: 4;
+  }
+  /* Le résumé passe sur sa propre ligne : « Ouvrir » reste au bord droit de la première, comme en bureau */
+  .foldband__act,
+  .foldband__sum + .foldband__act {
+    margin-left: auto;
+  }
+}
+/* Écran tactile ou étroit : la cible fait au moins 44 px (la ligne, à 48 px, les dépasse déjà en bureau) */
+@media (max-width: 560px), (pointer: coarse) {
+  .foldband__bar {
+    min-height: var(--touch);
+  }
+}
+/* Mouvement réduit : le chevron et le fond changent d'état sans transition */
+@media (prefers-reduced-motion: reduce) {
+  .foldband__bar,
+  .foldband__chev {
+    transition: none;
+  }
+}
