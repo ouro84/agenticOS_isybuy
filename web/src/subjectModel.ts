@@ -309,8 +309,9 @@ export const launchQuestion = (label: string, subject: { jira: readonly string[]
 export function launchParamLines(params: Record<string, string>, maxLines = 4, maxValue = 80): string[] {
   const entries = Object.entries(params);
   const lines = entries.slice(0, maxLines).map(([name, value]) => {
-    const flat = value.replace(/\s+/gu, ' ').trim();
-    return `${name} = ${flat.length > maxValue ? `${flat.slice(0, maxValue - 1)}…` : flat}`;
+    // Aperçu sur une ligne : espaces et sauts aplatis ; coupe par caractère, jamais au milieu d'une paire de substitution.
+    const chars = Array.from(value.replace(/\s+/gu, ' ').trim());
+    return `${name} = ${chars.length > maxValue ? `${chars.slice(0, maxValue - 1).join('')}…` : chars.join('')}`;
   });
   if (entries.length > maxLines) lines.push(`… et ${entries.length - maxLines} autre${entries.length - maxLines > 1 ? 's' : ''}`);
   return lines;
@@ -333,7 +334,7 @@ export interface FailureLike {
 }
 
 /**
- * Décide de l'issue d'un refus (point de revue 5). Lancement direct ou Rejouer : un 400 ouvre le formulaire prérempli, un
+ * Décide de l'issue d'un refus (point de revue 5). Lancement direct ou Rejouer : un 400 affiche l'erreur et un lien vers le formulaire prérempli, un
  * 409 de doublon mène au run en cours, un 409 de précondition en dit la raison. Une marque : le message du serveur tel quel.
  */
 export function describeStepFailure(err: FailureLike, context: 'launch' | 'replay' | 'mark'): StepFailure {
