@@ -232,6 +232,49 @@
   transform: translateY(6px);
 }
 
+/* ---------- Bonnet de Noël (IzyHat.tsx, hat.ts ; ADR-0035 § 3) ----------
+ * Posé dans `iz-body` : il suit la pose du corps (rotation, soulèvement, sursaut) et passe sous les pastilles dessinées
+ * après lui. Contour dans `--iz-rim` comme la tête : le bonnet prend la couleur de l'état sans la porter. Pose par les
+ * variables que le composant écrit (ancre de `HAT_ANCHORS`), avec la même transition que le corps. */
+.izy-figure[data-hat] {
+  --hat-red: var(--color-noel-red);
+}
+/* Hors ligne : rouge éteint, comme la visière ternie */
+.izy-figure[data-hat][data-izy='hors_ligne'] {
+  --hat-red: var(--color-noel-red-off);
+}
+.izy-figure .iz-hat {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  transform: translate(var(--hat-x), var(--hat-y)) rotate(var(--hat-a)) scale(var(--hat-s, 1));
+  transition: transform var(--motion-slow) var(--ease-out);
+}
+.izy-figure .iz-hat__cone,
+.izy-figure .iz-hat__brim,
+.izy-figure .iz-hat__pompom {
+  stroke: var(--iz-rim);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.izy-figure .iz-hat__cone {
+  fill: var(--hat-red);
+}
+.izy-figure .iz-hat__brim,
+.izy-figure .iz-hat__pompom {
+  fill: var(--color-noel-fur);
+}
+/* Le bonnet remplace l'antenne et sa boule, droites ou tordues (le sélecteur d'état passe devant les règles d'état) */
+.izy-figure[data-hat][data-izy] .iz-ant,
+.izy-figure[data-hat][data-izy] .iz-ant-ball {
+  display: none;
+}
+/* Le « ! » passe sur le cône rouge : un filet de surface le détache en clair comme en sombre */
+.izy-figure[data-hat] .iz-alert {
+  stroke: var(--color-surface);
+  stroke-width: 3;
+  paint-order: stroke;
+}
+
 /* Clignement (blink.ts) : yeux ramenés à 10 % de hauteur pendant 140 ms, chacun autour de son centre */
 .izy-figure .iz-eye {
   transform-box: fill-box;
@@ -318,6 +361,7 @@
 /* Mouvement réduit : iZy change de pose sans transition ; ni clignement, ni sursaut, ni onde, ni confettis */
 @media (prefers-reduced-motion: reduce) {
   .izy-figure .iz-body,
+  .izy-figure .iz-hat,
   .izy-figure .iz-eye {
     transition: none;
   }
