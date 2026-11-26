@@ -1,9 +1,12 @@
 // État d'ouverture de la palette Ctrl+K : un petit magasin de module, pour que le bouton de l'en-tête
 // et le raccourci clavier pilotent la même palette sans passer par un contexte.
 import { useSyncExternalStore } from 'react';
+import { EMPTY_FILTERS, periodPatch, toSearch } from './filters.ts';
 import { BUBBLE_LEVELS } from './prefs.ts';
 import type { BubbleLevel, Prefs } from './prefs.ts';
+import { providerLabel } from './provider.ts';
 import { normalizeText } from './text.ts';
+import type { ActionView } from './viewTypes.ts';
 
 let opened = false;
 /** Élément qui avait le focus à l'ouverture : Radix n'a pas de déclencheur à qui le rendre, on le garde ici. */
@@ -145,11 +148,89 @@ export function buildCommands(
 }
 
 /** Même règle que le groupe « Lancer » : chaque mot tapé doit se trouver dans le libellé ou les mots-clés, sans accents ni casse. */
-export function matchCommands(commands: PaletteCommand[], query: string): PaletteCommand[] {
+export function matchCommands<T extends { label: string; keywords: string }>(commands: T[], query: string): T[] {
   const terms = normalizeText(query).split(/\s+/).filter(Boolean);
   if (terms.length === 0) return commands;
   return commands.filter((command) => {
     const haystack = normalizeText(`${command.label} ${command.keywords}`);
     return terms.every((term) => haystack.includes(term));
   });
+}
+
+// ---------- Groupe « Lancer » : description des actions (#79, ADR-0034 §2 et §5) ----------
+
+/**
+ * Description d'une action, en texte brut, ou null : absente d'un ancien serveur, nulle, vide ou non textuelle.
+ * Jamais interprétée (ni Markdown, ni HTML, ni lien) : la palette l'écrit comme nœud texte.
+ */
+export function actionDescription(action: ActionView): string | null {
+  const text = typeof action.description === 'string' ? action.description.trim() : '';
+  return text === '' ? null : text;
+}
+
+/**
+ * Le groupe « Lancer » se filtre ici : chaque mot tapé doit se trouver dans le libellé, l'id, le fournisseur
+ * ou la description, sans accents ni casse.
+ */
+export function matchActions<A extends ActionView>(actions: readonly A[], query: string): A[] {
+  const terms = normalizeText(query).split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return [...actions];
+  return actions.filter((action) => {
+    const haystack = normalizeText(
+      `${action.label} ${action.id} ${action.provider} ${providerLabel(action.provider)} ${actionDescription(action) ?? ''}`,
+    );
+    return terms.every((term) => haystack.includes(term));
+  });
+}
+
+// ---------- Groupe « Historique » : raccourcis vers l'Historique déjà filtré (#79, ADR-0034 §5) ----------
+
+export interface HistoryShortcut {
+  /** Valeur cmdk de la ligne, `history:…` : ne heurte aucune autre ligne de la palette. */
+  id: string;
+  label: string;
+  /** Texte de la deuxième ligne. */
+  meta: string;
+  /** Mots qui retrouvent le raccourci à la recherche, en plus de son libellé. */
+  keywords: string;
+  /** Query string de `/historique` (sans « ? »), écrite par `toSearch` : la page la relit par `parseFilters`. */
+  search: string;
+}
+
+/**
+ * Les raccourcis de l'Historique. `now` fixe la borne de « 7 derniers jours » : la palette le lit à son ouverture
+ * (le contenu est monté à l'ouverture seulement), le test le passe en paramètre.
+ */
+export function historyShortcuts(now: Date): HistoryShortcut[] {
+  const word = 'historique runs comptes rendus filtre';
+  return [
+    {
+      id: 'history:a-traiter',
+      label: 'À traiter',
+      meta: 'Historique · à valider ou à répondre',
+      keywords: `${word} traiter valider repondre decision attente`,
+      search: toSearch({ ...EMPTY_FILTERS, groups: ['a-traiter'] }),
+    },
+    {
+      id: 'history:pannes-7j',
+      label: 'Pannes des 7 derniers jours',
+      meta: 'Historique · échecs, délais dépassés, arrêts, pannes',
+      keywords: `${word} pannes panne echec echecs erreur erreurs timeout arret semaine 7 jours`,
+      search: toSearch({ ...EMPTY_FILTERS, groups: ['pannes'], ...periodPatch('7d', now) }),
+    },
+    {
+      id: 'history:non-lus',
+      label: 'CR non lus',
+      meta: 'Historique · comptes rendus pas encore ouverts',
+      keywords: `${word} non lus lu ouverts nouveaux`,
+      search: toSearch({ ...EMPTY_FILTERS, unread: true }),
+    },
+    {
+      id: 'history:en-cours',
+      label: 'En cours',
+      meta: 'Historique · runs en cours ou en file',
+      keywords: `${word} en cours file attente actifs`,
+      search: toSearch({ ...EMPTY_FILTERS, groups: ['en-cours'] }),
+    },
+  ];
 }
