@@ -539,7 +539,7 @@ export function TargetPanel({ run, target, reload }: { run: RunDetail; target: T
           <span className="zone-head__unit">{sentIds === null ? (treated.length > 1 ? 'traitées' : 'traitée') : `sur ${sentIds.length} envoyées`}</span>
         </span>
       </header>
-      <p className="qpanel__previous">
+      <p className="qrevise__from">
         Reçues de{' '}
         <Link to={runPath(target.originRunId)} className="qcard__link">
           {originLabel}

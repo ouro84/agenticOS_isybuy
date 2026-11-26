@@ -433,10 +433,12 @@ interface RecapListProps {
   onGo: ((index: number) => void) | null;
   /** Rang d'affichage par id dans la liste complète (#30) ; la position sinon. */
   ranks?: Record<string, number>;
+  /** Cible qui n'a pas traité la question (#30) : repère « Envoyée à …, non traitée » ; null sinon. */
+  untreatedBy?: (id: string) => string | null;
 }
 
 /** Une ligne par question : son rang, son texte, ce qui part. */
-function RecapList({ questions, state, onGo, ranks }: RecapListProps) {
+function RecapList({ questions, state, onGo, ranks, untreatedBy }: RecapListProps) {
   const sent = toPayload(state).answers;
   return (
     <ol className="qrecap">
@@ -453,6 +455,7 @@ function RecapList({ questions, state, onGo, ranks }: RecapListProps) {
                 {summary.text}
               </span>
               {comment ? <span className="qrecap__comment">Commentaire : {comment}</span> : null}
+              {untreatedBy?.(question.id) ? <SentMarker targetId={untreatedBy(question.id) as string} /> : null}
             </span>
           </>
         );
@@ -793,7 +796,7 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload, sends, ranks,
 
       {state.recap ? (
         <div className="qpanel__recap">
-          <RecapList questions={questions} state={state} ranks={ranks} onGo={(at) => dispatch({ type: 'go', index: at })} />
+          <RecapList questions={questions} state={state} ranks={ranks} untreatedBy={(id) => untreatedTarget(run, id)} onGo={(at) => dispatch({ type: 'go', index: at })} />
           <div className="field qpanel__note">
             <label className="field__label" htmlFor={noteId}>
               Note pour l’agent (facultative)
@@ -1039,7 +1042,7 @@ function ReadOnly({ run, view, reload, ranks }: { run: RunDetail; view: Question
         locked ? (
           <DraftRecap questions={questions} answers={view.draft?.answers ?? null} ranks={ranks} />
         ) : (
-          <RecapList questions={questions} state={state} onGo={null} ranks={ranks} />
+          <RecapList questions={questions} state={state} onGo={null} ranks={ranks} untreatedBy={(id) => untreatedTarget(run, id)} />
         )
       ) : null}
       <ClosedQuestions run={run} />

@@ -157,9 +157,8 @@
   min-height: var(--text-2xl);
 }
 .sendfacts {
-  display: grid;
-  gap: 4px;
   margin: 0;
+  line-height: var(--leading-small);
   color: var(--color-text-muted);
   font-size: var(--text-small);
 }
@@ -285,6 +284,14 @@
 }
 
 /* ---------- Run cible : questions traitées et décision ---------- */
+
+/* Ligne de provenance : texte continu qui se replie (`.qpanel__previous` est une grille faite pour une liste) */
+.qrevise__from {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
 
 .qrecap__id {
   color: var(--color-text-faint);
@@ -428,4 +435,7 @@ a.qrecap__edit {
   .sendopt {
     transition: none;
   }
+}
+.qrecap__main > .qcard__sent {
+  justify-self: start;
 }
