@@ -21,12 +21,14 @@ Le produit s'appelle iZy OS. Son nom technique, `agenticos`, reste dans le CLI (
    - [Le toast Windows](#le-toast-windows)
 7. [Décider : les propositions d'un agent](#décider--les-propositions-dun-agent)
 8. [Répondre aux questions d'un agent](#répondre-aux-questions-dun-agent)
+   - [Envoyer les questions à une autre action](#envoyer-les-questions-à-une-autre-action)
 9. [Rejouer et Continuer](#rejouer-et-continuer)
 10. [Retrouver un compte rendu](#retrouver-un-compte-rendu)
 11. [Suivre un sujet](#suivre-un-sujet)
     - [To-do Notion](#to-do-notion)
 12. [Déclarer une action](#déclarer-une-action)
    - [Déclarer un parcours](#déclarer-un-parcours)
+   - [Recevoir les questions d'un autre run](#recevoir-les-questions-dun-autre-run)
 13. [Ce qu'un run a le droit de faire](#ce-quun-run-a-le-droit-de-faire)
 14. [Où sont les fichiers](#où-sont-les-fichiers)
    - [Rétention des runs](#rétention-des-runs)
@@ -331,6 +333,22 @@ Le lien « Source » d'une question ouvre le fichier cité dans l'application pa
 
 Pour une relance libre, sans question (une précision, une demande en plus), « Continuer » reste là : voir la section suivante.
 
+### Envoyer les questions à une autre action
+
+Quand les questions d'un agent portent sur un autre livrable que le sien (la spec d'un ticket, par exemple), je les envoie à l'action qui peut y répondre. Sur le compte rendu du run qui pose les questions, le bouton « Envoyer à… » vient après « Rejouer », « Continuer » et « Autoriser et continuer ». Il ouvre un panneau sur place, comme la consigne de « Continuer ». Le run qui envoie reste l'origine ; le run qui reçoit s'appelle la cible.
+
+**Quand le bouton apparaît.** Il apparaît quand le run porte au moins une question exploitable. Quand aucune action ne peut recevoir les questions, il reste visible mais grisé, avec sa raison écrite. Un run sans question exploitable ne le montre jamais.
+
+**Ce qui part.** Le panneau compte les questions, les brouillons et le sujet hérité, puis liste les questions repliées avec mes réponses. Il n'affiche pas le texte qui partira : je le lis ensuite dans la fiche de la cible. J'envoie toutes les questions encore ouvertes, sans en choisir, avec leurs réponses, leurs commentaires et la note du brouillon. Une question déjà traitée par un envoi validé ne repart pas. La cible reprend le sujet du run d'origine ; le panneau ne me demande aucun sujet. Le texte fait 64 Ko au plus. Au-delà, l'envoi est refusé et le dit.
+
+**Le verrou.** Tant que l'envoi est en cours ou attend ma validation, « Envoyer à… » et l'écran de réponse du run d'origine sont grisés, avec un lien vers la cible. « Continuer » reste libre. Le verrou tombe quand je valide la révision, quand je la classe, ou quand la cible finit en `ECHEC`, `TIMEOUT` ou `ARRETE` : l'envoi se rouvre alors.
+
+**Valider ou classer la révision, sur la cible.** La cible affiche « Valider la révision » et « Classer », puis « Annuler » dès que l'un des deux est posé. « Valider la révision » ferme les questions que la cible déclare traitées, pour toute sa chaîne. Il n'est possible que si la chaîne est finie sans échec et si l'envoi est le dernier de son origine. « Classer » refuse la révision et rouvre l'envoi, sans rien fermer ; il attend qu'aucun run de la chaîne ne tourne. « Annuler » retire ma décision. Les boutons sont sur chaque run de la chaîne, mais ils agissent toujours sur sa racine. Une cible finie sans décision reste dans la boîte CR jusqu'à l'un des deux boutons. « Rejouer » est grisé sur une cible, avec sa raison ; « Continuer » reste permis.
+
+**Ce qui revient sur le run d'origine.** Après validation, les questions traitées vont dans le repli « Questions traitées », avec le résumé de la cible et « Voir la révision ». Les autres redeviennent répondables, avec le repère « envoyée à <run>, non traitée ». Mon brouillon est gardé. Si le run d'origine est `A_REPONDRE` et qu'il reste des questions, il revient dans la boîte CR. Après un classement, les questions restent ouvertes, et « Envoyer à… » repart.
+
+**La limite.** Une réponse envoyée depuis l'écran de réponse et un « Envoyer à… » lancés au même moment peuvent partir tous les deux. La cible et la suite font alors le même travail deux fois. Aucun fichier n'est abîmé. Un brouillon modifié après l'envoi n'est pas renvoyé : il part au prochain envoi.
+
 ## Rejouer et Continuer
 
 Deux façons de relancer depuis le détail d'un run (ADR-0012).
@@ -518,7 +536,7 @@ Les autres champs :
 |---|---|---|
 | `id`, `label`, `runner` | requis | `runner` vaut `claude`, `script` ou `cloud-trigger` |
 | `cwd` | dossier du manifeste | Relatif au manifeste |
-| `params` | aucun | `name`, `type` (`string`, `text`, `path`), `required`, `default`, `pattern` |
+| `params` | aucun | `name`, `type` (`string`, `text`, `path`, `questions`), `required`, `default`, `pattern` ; le type `questions` est décrit plus bas |
 | `timeout` | `15m` | `90s`, `15m`, `1h` |
 | `allowedTools` | aucun | Règles d'outil accordées en plus des réglages du dossier |
 | `add_dirs` | aucun | Dossiers lisibles en plus du `cwd` : un chemin, ou `{{param}}` d'un paramètre `path` |
@@ -627,6 +645,33 @@ parcours:
 - `params` associe un paramètre de l'action à un texte. Seuls deux jetons y sont permis : `{{sujet.titre}}` (le titre) et `{{sujet.jira}}` (la première clé Jira, vide si le sujet n'en a pas). Une valeur qui devient vide n'est pas proposée : le défaut du paramètre reste. Ces valeurs ne font que préremplir le lancement. Un nom de paramètre que l'action ne déclare pas est ignoré, avec un avertissement.
 - `sujet` est un nom réservé : aucune action ne peut déclarer un paramètre `sujet`.
 - Une faute de forme (id d'étape en double, `apres` vers une étape inconnue, jeton non permis, id de parcours déjà pris) écarte ce parcours seul, avec sa ligne, sur l'écran Actions ; les actions et les autres parcours restent chargés. Les avertissements se lisent dans `agenticos actions` et sur la page du sujet. Une étape que l'entrée n'atteint pas est signalée aussi.
+
+### Recevoir les questions d'un autre run
+
+Une action peut recevoir les questions d'un autre run et y répondre. Elle le déclare par un paramètre de type `questions` :
+
+```yaml
+params:
+  - { name: questions, type: questions, required: true }
+```
+
+Les règles :
+
+- un seul paramètre `questions` par action ; il est toujours `required: true`, sans `default` ni `pattern` ;
+- l'action est de runner `claude` ;
+- ses autres paramètres ont une valeur par défaut ou sont facultatifs : l'envoi ne transmet que les questions ;
+- `{{questions}}` se met dans la consigne (`prompt`, `prompt_file`, `skill_args`), jamais dans `add_dirs`. Un `{{questions}}` absent de la consigne donne un avertissement au chargement ;
+- l'action ne se lance que par « Envoyer à… ». Le formulaire et la palette ne la proposent pas, et `agenticos run` la refuse sans `--questions-from` ; l'inverse est refusé aussi : `--questions-from` vers une action sans ce paramètre.
+
+Exemple : l'action de révision de spec d'AgentPO, qui révise une spec à partir des questions reçues (le skill `product-spec` en mode révision), porte ce paramètre. Une faute de règle écarte l'action seule, avec sa ligne, comme les autres fautes de manifeste.
+
+**Ce que la cible rend.** En fin de CR, la cible écrit un bloc ` ```traitees ` : un tableau JSON, un objet par question qu'elle a traitée.
+
+```json
+[{ "id": "q1", "resume": "La spec précise le délai de relance : 48 h." }]
+```
+
+`id` reprend l'id reçu, à l'identique. `resume` tient sur une ligne, 300 caractères au plus, et dit ce que le livrable répond : c'est ce résumé que je vois sur le run d'origine. Le bloc compte 20 objets au plus et 16 Ko au plus. Un id qui ne fait pas partie de l'envoi est ignoré, avec un avertissement ; un id en double garde sa première occurrence ; un bloc mal formé, non fermé ou présent deux fois ne traite aucune question. Le fragment qui décrit ce bloc n'est ajouté qu'aux actions qui ont un paramètre `questions` : les autres runs gardent leur consigne à l'identique. Le verdict de l'agent n'est jamais modifié, et le bloc ne ferme rien : c'est ma validation qui ferme les questions.
 
 ## Ce qu'un run a le droit de faire
 
