@@ -4,9 +4,9 @@ import { ApiError, followTodo } from '../api.ts';
 import type { TodoItemView, TodoReadyView } from '../api.ts';
 import { formatClock, plural } from '../format.ts';
 import { useNow } from '../homeData.ts';
-import { useLinkState, useTodo } from '../hooks.ts';
+import { useActions, useLinkState, useTodo } from '../hooks.ts';
 import { isWaiting } from '../skeletonGate.ts';
-import { rememberZone, zoneWasPresent } from '../skeletons/homeTemplates.ts';
+import { hasTodoProvider } from '../skeletons/homeTemplates.ts';
 import { subjectPath, runPath } from '../routes.ts';
 import { COLLAPSED_LANE_SHOWN, REFRESH_WHY, bandState, groupTodo, hasList, journeySummary, readoutOf, refreshIsPrimary, safeHref, BAND_TONES } from '../todoModel.ts';
 import type { TodoLane } from '../todoModel.ts';
@@ -456,11 +456,9 @@ function TodoReady({ view, reload, onFollowed }: { view: TodoReadyView; reload: 
 export function TodoSection({ onFollowed }: { onFollowed?: () => void }) {
   const { data, error, loading, reload } = useTodo();
   const link = useLinkState();
-  // Zone facultative (D173) : squelette seulement si la lecture précédente de la session l'a montrée.
-  const waiting = zoneWasPresent('todo') && isWaiting(loading, data, error, link);
-  useEffect(() => {
-    if (data) rememberZone('todo', data.available);
-  }, [data]);
+  // Zone facultative (D174) : squelette seulement si une action du registre fournit la to-do.
+  const actions = useActions();
+  const waiting = hasTodoProvider(actions.data?.items) && isWaiting(loading, data, error, link);
   return (
     <SkeletonZone waiting={waiting} label="de la to-do Notion" skeleton={<TodoBandSkeleton />}>
       {data && data.available ? <TodoReady view={data} reload={reload} onFollowed={onFollowed} /> : null}

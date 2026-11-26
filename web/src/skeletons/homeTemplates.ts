@@ -50,35 +50,8 @@ export const HOME_TEMPLATES = {
   },
 } satisfies Record<string, HomeTemplate>;
 
-// Zone facultative (D173) : la to-do n'existe que si une action du registre la fournit, et le client ne le sait qu'à la
-// première réponse. Un squelette posé à chaque premier chargement apparaîtrait puis disparaîtrait quand la zone est
-// absente. On retient donc, pour la session de l'onglet, ce que la dernière lecture a montré : squelette seulement si
-// la zone était là, sinon rien (elle arrive d'un coup).
+// Zone facultative (D173, D174) : la to-do n'existe que si une action du registre la fournit (`fournit: todo`). Le
+// serveur l'annonce par `providesTodo` dans /api/actions : sans ce champ (registre pas encore lu, aucune action, ancien
+// serveur), pas de squelette, la zone arrive d'un coup quand elle existe.
 
-const ZONE_PREFIX = 'agenticos.zone.';
-type ZoneStore = Pick<Storage, 'getItem' | 'setItem'>;
-
-function sessionStore(): ZoneStore | null {
-  try {
-    return typeof sessionStorage === 'undefined' ? null : sessionStorage;
-  } catch {
-    return null;
-  }
-}
-
-/** Vrai si la dernière lecture de cette session a montré la zone. Inconnu ou stockage bloqué : faux. */
-export function zoneWasPresent(zone: string, store: ZoneStore | null = sessionStore()): boolean {
-  try {
-    return store?.getItem(ZONE_PREFIX + zone) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function rememberZone(zone: string, present: boolean, store: ZoneStore | null = sessionStore()): void {
-  try {
-    store?.setItem(ZONE_PREFIX + zone, present ? '1' : '0');
-  } catch {
-    // Stockage bloqué (fenêtre privée, données effacées) : l'écran marche sans mémoire.
-  }
-}
+export const hasTodoProvider = (actions: ReadonlyArray<{ providesTodo?: boolean }> | undefined): boolean => actions?.some((action) => action.providesTodo === true) ?? false;

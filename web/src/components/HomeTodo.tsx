@@ -2,13 +2,13 @@
 // l'annonciateur. Nombre de lignes, trois premières lignes Now, âge de la lecture, Rafraîchir. Rien sans une action qui
 // fournit la to-do (`available: false`) ni avant la première réponse de l'API. Les données de `todo.json` sont modifiables
 // (ADR-0015) : un lien externe ne s'ouvre que pour une adresse http(s), le reste renvoie à `/sujets`.
-import { useEffect, useId } from 'react';
+import { useId } from 'react';
 import type { TodoItemView, TodoReadyView } from '../api.ts';
 import { formatClock, plural } from '../format.ts';
 import { useNow } from '../homeData.ts';
-import { useLinkState, useTodo } from '../hooks.ts';
+import { useActions, useLinkState, useTodo } from '../hooks.ts';
 import { isWaiting } from '../skeletonGate.ts';
-import { rememberZone, zoneWasPresent } from '../skeletons/homeTemplates.ts';
+import { hasTodoProvider } from '../skeletons/homeTemplates.ts';
 import { runPath, subjectPath, subjectsPath } from '../routes.ts';
 import { REFRESH_WHY, STRIP_NOW_SHOWN, bandState, groupTodo, hasList, refreshIsPrimary, safeHref, stripLineOf } from '../todoModel.ts';
 import { Panel, ZoneHeader } from './Hud.tsx';
@@ -140,11 +140,9 @@ function Strip({ view, reload }: { view: TodoReadyView; reload: () => void }) {
 export function HomeTodo() {
   const { data, error, loading, reload } = useTodo();
   const link = useLinkState();
-  // Zone facultative (D173) : squelette seulement si la lecture précédente de la session l'a montrée.
-  const waiting = zoneWasPresent('todo') && isWaiting(loading, data, error, link);
-  useEffect(() => {
-    if (data) rememberZone('todo', data.available);
-  }, [data]);
+  // Zone facultative (D174) : squelette seulement si une action du registre fournit la to-do.
+  const actions = useActions();
+  const waiting = hasTodoProvider(actions.data?.items) && isWaiting(loading, data, error, link);
   return (
     <SkeletonZone waiting={waiting} label="de la to-do Notion" skeleton={<TodoStripSkeleton />}>
       {data && data.available ? <Strip view={data} reload={reload} /> : null}

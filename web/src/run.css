@@ -11,7 +11,12 @@
   display: grid;
   gap: var(--space-gap);
 }
-.run-page > .stopalert {
+.run-stack {
+  display: grid;
+  gap: var(--space-gap);
+}
+.run-page > .stopalert,
+.run-stack > .stopalert {
   margin: 0;
 }
 .run-page .chip {
@@ -852,7 +857,8 @@
   gap: 2px 14px;
   padding: 16px 18px;
 }
-.run-reward > .slot {
+.run-reward > .slot,
+.run-reward > .skeleton-block {
   grid-row: span 3;
 }
 .run-reward__k {

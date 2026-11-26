@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { HOME_TEMPLATES, rememberZone, zoneWasPresent } from '../web/src/skeletons/homeTemplates.ts';
+import { HOME_TEMPLATES, hasTodoProvider } from '../web/src/skeletons/homeTemplates.ts';
 
 const WEB = join(import.meta.dirname, '..', 'web', 'src');
 const read = (rel: string): string => readFileSync(join(WEB, rel), 'utf8');
@@ -32,36 +32,11 @@ describe("gabarits de l'accueil : classes de mise en page", () => {
   });
 });
 
-describe('zone facultative : mémoire de session (D173)', () => {
-  const memory = (): Pick<Storage, 'getItem' | 'setItem'> => {
-    const map = new Map<string, string>();
-    return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v) };
-  };
-
-  it('inconnue : pas de squelette', () => assert.equal(zoneWasPresent('todo', memory()), false));
-  it('présente à la lecture précédente : squelette', () => {
-    const store = memory();
-    rememberZone('todo', true, store);
-    assert.equal(zoneWasPresent('todo', store), true);
-  });
-  it('absente à la dernière lecture : plus de squelette', () => {
-    const store = memory();
-    rememberZone('todo', true, store);
-    rememberZone('todo', false, store);
-    assert.equal(zoneWasPresent('todo', store), false);
-  });
-  it('un stockage qui lève ne casse rien', () => {
-    const broken = {
-      getItem: (): string | null => {
-        throw new Error('bloqué');
-      },
-      setItem: (): void => {
-        throw new Error('bloqué');
-      },
-    };
-    assert.doesNotThrow(() => rememberZone('todo', true, broken));
-    assert.equal(zoneWasPresent('todo', broken), false);
-  });
+describe('zone facultative : la to-do suit le registre (D173, D174)', () => {
+  it('registre pas encore lu : pas de squelette', () => assert.equal(hasTodoProvider(undefined), false));
+  it('aucune action ne fournit la to-do : pas de squelette', () => assert.equal(hasTodoProvider([{}, { providesTodo: false }]), false));
+  it('une action la fournit : squelette', () => assert.equal(hasTodoProvider([{}, { providesTodo: true }]), true));
+  it('un ancien serveur sans le champ : pas de squelette', () => assert.equal(hasTodoProvider([{}, { providesTodo: undefined }]), false));
 });
 
 describe('écrans du lot : le texte « Chargement » devient un squelette', () => {
@@ -80,11 +55,12 @@ describe('écrans du lot : le texte « Chargement » devient un squelette', () =
     });
   }
 
-  it('les zones facultatives (to-do) ne posent un squelette que si la zone est connue', () => {
+  it('la to-do ne pose un squelette que si le registre a une action qui la fournit (D174)', () => {
     for (const file of ['components/HomeTodo.tsx', 'components/TodoSection.tsx']) {
       const source = read(file);
-      assert.match(source, /zoneWasPresent\('todo'\)/);
-      assert.match(source, /rememberZone\('todo'/);
+      assert.match(source, /useActions\(\)/);
+      assert.match(source, /hasTodoProvider\(/);
+      assert.ok(!/zoneWasPresent|rememberZone|sessionStorage/.test(source), `${file} garde la mémoire de session`);
     }
   });
 });
