@@ -294,7 +294,9 @@ export function NextPrimary({ subject, step, item, reload, shared, children }: N
           aria-controls={confirmId}
           aria-disabled={acts.locked ? 'true' : undefined}
           onClick={() => {
-            if (!acts.locked) setConfirming(true);
+            if (acts.locked) return;
+            shared.clear();
+            setConfirming(true);
           }}
         >
           <Icon name="bolt" />

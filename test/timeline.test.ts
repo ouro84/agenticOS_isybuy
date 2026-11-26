@@ -413,6 +413,15 @@ describe('lancement et reprise', () => {
 // --- compléments de revue ------------------------------------------------------------------------------------
 
 describe('compléments', () => {
+  it('declaredAction : nul si action résolue ou vrai jalon, id déclaré si action absente', () => {
+    const ok = simple([]);
+    assert.deepEqual([step(ok, 'travail').declaredAction, step(ok, 'travail').reason], [null, null]);
+    assert.deepEqual([step(ok, 'jalon').declaredAction, step(ok, 'jalon').reason], [null, null]);
+    const journey = simpleJourney();
+    const absent = subjectTimeline({ journey, actions: [], subject: { title: 'T', jira: [], status: 'actif' }, runs: [], sends: [], marks: {} });
+    assert.deepEqual([step(absent, 'travail').kind, step(absent, 'travail').declaredAction, step(absent, 'travail').reason], ['jalon', 'travail', 'absente']);
+  });
+
   it('returns exclut une étape sans-objet', () => {
     const timeline = agentpoTimeline({ marks: { discovery: mark('fait', 0), spec: mark('sans-objet', 1) }, runs: [run('r', 'refinement-council', 'OK', 5)] });
     assert.equal(timeline.next.anchor?.stepId, 'refinement');

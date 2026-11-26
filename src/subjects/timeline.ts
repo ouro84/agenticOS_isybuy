@@ -226,7 +226,8 @@ export function subjectTimeline(input: TimelineInput): Timeline {
       id: step.id, label: step.label, after: [...step.after],
       kind: action === null ? 'jalon' : 'action',
       action: action === null ? null : { id: action.id, label: action.label, questionsOnly },
-      declaredAction: step.declaredAction ?? step.action ?? null,
+      // Non nul seulement pour un jalon issu d'une action déclarée absente ou non lançable (sens de #36).
+      declaredAction: reasonOf.has(step.id) ? (step.declaredAction ?? step.action ?? null) : null,
       reason: reasonOf.get(step.id) ?? null,
       state: verdict.state, note: verdict.note, ruling: verdict.ruling,
       mark: mark === null ? null : { state: mark.state, at: mark.at },
