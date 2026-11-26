@@ -681,6 +681,8 @@
   .run-files .doc__name--btn {
     white-space: normal;
   }
+}
+
 /* Squelette de chargement (#78) : le gabarit remplit la hauteur visible du corps, jamais plus (pas de barre de défilement) */
 .preview__body[aria-busy='true'] {
   overflow: hidden;
