@@ -6,6 +6,10 @@
  */
 
 /* ---------- Panneau ---------- */
+/* Le panneau reçoit le focus (tabindex -1) quand l'aperçu se ferme parce que son fichier n'est plus listé : pas de cadre. */
+.docs:focus {
+  outline: none;
+}
 .docs-list {
   display: grid;
   gap: var(--space-1);

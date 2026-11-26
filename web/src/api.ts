@@ -812,10 +812,16 @@ export interface SubjectItem {
   /** CR non lus rattachés au sujet (règle de la boîte CR). */
   unread: number;
   warnings: string[];
-  /** Où en est le sujet (ADR-0033) ; null sans frise (parcours inconnu) ou sans étape à citer. */
-  currentStep: CurrentStep | null;
-  /** Ce qui attend Arnaud sur ce sujet : 20 éléments au plus, le plus récent d'abord ; vide si le sujet est clos. */
-  toResume: ResumeItem[];
+  /**
+   * Où en est le sujet (ADR-0033) ; null sans frise (parcours inconnu) ou sans étape à citer. Absent quand un serveur plus
+   * ancien que le front répond (entre le build et son redémarrage) : le web lit `currentStep ?? null`.
+   */
+  currentStep?: CurrentStep | null;
+  /**
+   * Ce qui attend Arnaud sur ce sujet : 20 éléments au plus, le plus récent d'abord ; vide si le sujet est clos. Absent
+   * d'un serveur plus ancien que le front : le web lit `toResume ?? []`.
+   */
+  toResume?: ResumeItem[];
 }
 
 export interface SubjectsResponse {
@@ -911,8 +917,11 @@ export interface SubjectDetail {
   runs: (RunSummary & { attachment: 'explicite' | 'deduit' })[];
   runsTotal: number;
   jiraBrowseUrl: string | null;
-  /** Documents du sujet : liens de `sujet.yaml` et fichiers produits par ses runs, rangés par étape (ADR-0033). */
-  documents: SubjectDocuments;
+  /**
+   * Documents du sujet : liens de `sujet.yaml` et fichiers produits par ses runs, rangés par étape (ADR-0033). Absent
+   * d'un serveur plus ancien que le front : le panneau Documents ne se rend alors pas.
+   */
+  documents?: SubjectDocuments;
 }
 
 // --- Documents d'un sujet (ADR-0033) : copie à l'identique des types de `src/subjects/documents.ts` ---------------------
@@ -923,7 +932,10 @@ export type DocumentRefusal = 'unknown' | 'action-absente' | 'absent' | 'not-fil
 export interface DocumentAccess {
   /** `reason` nul et extension .md, .txt ou .json. */
   preview: boolean;
-  /** `reason` nul. */
+  /**
+   * `reason` nul, sauf pour un fichier `.html` : l'ouverture y est désactivée (un fichier produit par un agent peut charger
+   * des ressources distantes), donc `open` est faux alors que `reason` reste nul. `reveal` reste permis.
+   */
   open: boolean;
   /** `reason` nul. */
   reveal: boolean;
@@ -1017,6 +1029,7 @@ export interface OutputPreview {
 export type OutputRefusal =
   | { error: string; code: 'unknown' | 'absent' | 'action-absente' } // 404
   | { error: string; reason: 'outside' | 'extension' } // 403
+  | { error: 'open-blocked'; reason: 'html' } // 403 de `open` seulement : ouverture désactivée pour ce format
   | { error: string; code: 'too-large'; size: number; max: number } // 413
   | { error: string; code: 'no-preview' | 'not-text' }; // 415
 

@@ -250,8 +250,15 @@
   .subj-noresult .btn {
     min-height: 44px;
   }
+  /*
+   * Un libellé qui passe sur deux lignes reste à gauche, comme les autres (le bouton centre son texte par défaut) ; les
+   * segments se partagent la ligne et leur compte reste collé au bord droit, qu'ils tiennent sur une ou deux lignes.
+   */
   .subj-fpanel .seg__item {
+    flex: 1 1 auto;
     height: auto;
+    justify-content: space-between;
+    text-align: left;
   }
   .subj-tools .history-search__clear {
     width: 44px;

@@ -332,7 +332,8 @@ function Body({ data, reload }: { data: SubjectDetail; reload: () => void }) {
         {withRuns === 0 && offRoute.length === 0 ? <p className="state">Aucun run rattaché pour l’instant.</p> : null}
       </Panel>
 
-      <SubjectDocuments data={data} />
+      {/* Un serveur plus ancien que le front (entre le build et son redémarrage) n'envoie pas `documents` : pas de panneau. */}
+      {data.documents ? <SubjectDocuments data={data} documents={data.documents} /> : null}
     </>
   );
 }

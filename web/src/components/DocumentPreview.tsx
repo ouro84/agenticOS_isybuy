@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ApiError, fetchOutputPreview } from '../api.ts';
 import type { OutputPreview, RunDocument } from '../api.ts';
 import { formatDate } from '../format.ts';
-import { formatJsonPreview, outputErrorText, versionsText } from '../documentModel.ts';
+import { documentKey, formatJsonPreview, outputErrorText, versionsText } from '../documentModel.ts';
 import { runPath } from '../routes.ts';
 import { FileIcon, MonitorIcon } from './DocumentIcons.tsx';
 import { Slot } from './Hud.tsx';
@@ -57,9 +57,12 @@ export function DocumentPreview({ doc, stepLabel, busy, onClose, onGesture }: Do
   const closeRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
+  // Le focus entre à l'ouverture et quand on passe à un autre fichier ; pas quand un nouveau run réécrit le même fichier
+  // (sa tête et son id changent, la clé nom et dossier reste).
+  const fileKey = documentKey(doc);
   useEffect(() => {
     closeRef.current?.focus();
-  }, [doc.id]);
+  }, [fileKey]);
 
   useEffect(() => {
     const controller = new AbortController();

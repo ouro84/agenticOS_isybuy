@@ -1,6 +1,6 @@
 // Modèle d'affichage du panneau Documents et de l'aperçu (ADR-0033, D113, D116) : ordre des groupes, phrases, libellés de
 // refus, réindentation d'un JSON. Pur : le serveur calcule la liste, le web ne fait que la mettre en phrase.
-import type { DocumentGroup, DocumentRefusal, SubjectDocuments } from './api.ts';
+import type { DocumentAccess, DocumentGroup, DocumentRefusal, RunDocument, SubjectDocuments } from './api.ts';
 
 /** D113 : étapes dans l'ordre de la frise, « Hors parcours », puis les liens de `sujet.yaml` en fin de panneau. Le serveur garde `liens` en tête. */
 export function orderGroupsForDisplay(groups: readonly DocumentGroup[]): DocumentGroup[] {
@@ -9,6 +9,40 @@ export function orderGroupsForDisplay(groups: readonly DocumentGroup[]): Documen
     ...groups.filter((group) => group.kind === 'hors-parcours'),
     ...groups.filter((group) => group.kind === 'liens'),
   ];
+}
+
+/**
+ * Unité du compteur du panneau : « 3 fichiers produits et 1 lien, rangés par étape ». « Rangés par étape » seulement quand
+ * la frise existe (`byStep`) : sur un parcours inconnu, tout tombe dans « Hors parcours » et rien n'est rangé par étape.
+ */
+export function documentsUnit(files: number, links: number, byStep: boolean): string {
+  if (files + links === 0) return 'fichier ou lien';
+  const parts = [files > 0 ? `${files} ${files > 1 ? 'fichiers produits' : 'fichier produit'}` : null, links > 0 ? `${links} ${links > 1 ? 'liens' : 'lien'}` : null];
+  return `${parts.filter(Boolean).join(' et ')}${byStep ? ', rangés par étape' : ''}`;
+}
+
+const isRunDocument = (entry: DocumentGroup['documents'][number]): entry is RunDocument => entry.source === 'run';
+
+/**
+ * Clé d'un fichier produit : nom et dossier. L'id d'un document (`run:<runId de la tête>:<n>`) change dès qu'un nouveau run
+ * réécrit le fichier ; cette clé, elle, désigne toujours le même fichier. Dossier vide (racine) et nul (hors racine) diffèrent.
+ */
+export const documentKey = (doc: Pick<RunDocument, 'name' | 'folder'>): string => `${doc.folder === null ? '~' : `d:${doc.folder}`}|${doc.name}`;
+
+/** Aperçu ouvert : l'id de tête au moment du clic, et la clé du fichier. */
+export interface PreviewRef {
+  id: string;
+  key: string;
+}
+
+/**
+ * Document de l'aperçu ouvert dans la liste reçue : par id de tête, sinon par clé de fichier (un nouveau run a réécrit le
+ * fichier, sa tête a changé). Null si le fichier n'est plus listé : l'appelant ferme l'aperçu.
+ */
+export function findPreviewDocument(groups: readonly DocumentGroup[], ref: PreviewRef | null): RunDocument | null {
+  if (ref === null) return null;
+  const files = groups.flatMap((group) => group.documents).filter(isRunDocument);
+  return files.find((doc) => doc.id === ref.id) ?? files.find((doc) => documentKey(doc) === ref.key) ?? null;
 }
 
 /** Ligne de pied quand le serveur n'a lu que les runs les plus récents (`partial`). */
@@ -47,6 +81,16 @@ export const refusalText = (reason: DocumentRefusal): string => REFUSALS[reason]
 const isRefusal = (value: string | null): value is DocumentRefusal => value !== null && (DOCUMENT_REFUSALS as readonly string[]).includes(value);
 
 /**
+ * Pourquoi « Ouvrir dans l'application » est désactivé pour un fichier `.html` (décision de sécurité) : un fichier produit par
+ * un agent peut charger des ressources distantes. Le serveur envoie alors `open: false` avec `reason: null`, et répond 403
+ * `{ error: 'open-blocked', reason: 'html' }` si on force l'appel.
+ */
+export const OPEN_BLOCKED_TEXT = 'Ouverture désactivée pour ce format : un fichier produit par un agent peut charger des ressources distantes. Utiliser « Afficher dans l’explorateur ».';
+
+/** La raison écrite sous un fichier dont seul `open` est refusé (`open` faux, `reason` nul) ; null dans tous les autres cas. */
+export const openBlockedText = (access: Pick<DocumentAccess, 'open' | 'reason'>): string | null => (!access.open && access.reason === null ? OPEN_BLOCKED_TEXT : null);
+
+/**
  * Phrase d'une erreur d'aperçu, d'ouverture ou de sélection (`ApiError` : `status`, `code`, `reason`). Seuls des codes connus
  * produisent un texte précis ; tout le reste donne une phrase générique, jamais le texte reçu (qui pourrait citer un chemin).
  */
@@ -55,6 +99,7 @@ export function outputErrorText(error: { status: number; code: string | null; re
     case 0:
       return 'Le serveur iZy OS ne répond pas.';
     case 403:
+      if (error.reason === 'html') return OPEN_BLOCKED_TEXT;
       return `Fichier refusé : ${isRefusal(error.reason) ? refusalText(error.reason) : 'accès non autorisé'}.`;
     case 404:
       return `Fichier indisponible : ${error.code === 'absent' || error.code === 'action-absente' || error.code === 'unknown' ? refusalText(error.code) : 'introuvable'}.`;

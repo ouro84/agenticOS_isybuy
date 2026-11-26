@@ -57,7 +57,8 @@ export function applySubjectFilters(items: readonly SubjectItem[], filters: Subj
     if (filters.statut !== null && item.status !== filters.statut) return false;
     if (filters.parcours !== null && item.journeyId !== filters.parcours) return false;
     if (filters.etape !== null && item.currentStep?.stepId !== filters.etape) return false;
-    if (filters.reprendre && item.toResume.length === 0) return false;
+    // Un serveur plus ancien que le front ne renvoie pas encore `toResume` ni `currentStep` : lecture défensive.
+    if (filters.reprendre && (item.toResume ?? []).length === 0) return false;
     if (wanted === '') return true;
     return [item.title, item.id, ...item.jira].some((field) => searchKey(field).includes(wanted));
   });
@@ -89,14 +90,20 @@ export function journeyOptions(items: readonly SubjectItem[]): { id: string; lab
   return [...seen].map(([id, label]) => ({ id, label }));
 }
 
-/** Étapes proposées après le choix d'un parcours : celles où en sont ses sujets, sans doublon, dans l'ordre d'apparition. */
-export function stepOptions(items: readonly SubjectItem[], journeyId: string): { id: string; label: string }[] {
+/**
+ * Étapes proposées après le choix d'un parcours : celles où en sont ses sujets, sans doublon, réduites par le filtre
+ * « Statut » (avec `clos`, seulement les étapes de sujets clos). Triées par libellé (`localeCompare('fr')`, id en
+ * départage) : l'ordre du parcours n'est pas dans `SubjectItem`, et l'ordre d'apparition suivrait la récence des sujets.
+ */
+export function stepOptions(items: readonly SubjectItem[], journeyId: string, statut: SubjectFilters['statut'] = null): { id: string; label: string }[] {
   const seen = new Map<string, string>();
   for (const item of items) {
-    if (item.journeyId !== journeyId || item.currentStep === null) continue;
-    if (!seen.has(item.currentStep.stepId)) seen.set(item.currentStep.stepId, item.currentStep.label);
+    const step = item.currentStep ?? null;
+    if (item.journeyId !== journeyId || step === null) continue;
+    if (statut !== null && item.status !== statut) continue;
+    if (!seen.has(step.stepId)) seen.set(step.stepId, step.label);
   }
-  return [...seen].map(([id, label]) => ({ id, label }));
+  return [...seen].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label, 'fr') || a.id.localeCompare(b.id));
 }
 
 const NBSP = ' ';

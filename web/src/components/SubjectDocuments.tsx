@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ApiError, openOutput, revealOutput } from '../api.ts';
-import type { DocumentGroup, DocumentVersion, LinkDocument, RunDocument, SubjectDetail, SubjectDocumentEntry, TimelineStep } from '../api.ts';
+import type { DocumentGroup, DocumentVersion, LinkDocument, RunDocument, SubjectDetail, SubjectDocumentEntry, SubjectDocuments as SubjectDocumentsData, TimelineStep } from '../api.ts';
 import { formatDate } from '../format.ts';
-import { orderGroupsForDisplay, outputErrorText, partialText, refusalText, undeclaredText, VERSIONS_WARNING, versionsText } from '../documentModel.ts';
+import {
+  documentKey, documentsUnit, findPreviewDocument, openBlockedText, orderGroupsForDisplay, outputErrorText, partialText, refusalText, undeclaredText, VERSIONS_WARNING, versionsText,
+} from '../documentModel.ts';
+import type { PreviewRef } from '../documentModel.ts';
 import { runPath } from '../routes.ts';
 import { stateWord } from '../subjectModel.ts';
 import { ChevronRightIcon, EyeIcon, FileIcon, LinkIcon, MonitorIcon } from './DocumentIcons.tsx';
@@ -19,8 +22,11 @@ import '../documents.css';
 /** Refus pour lesquels le fichier n'existe plus ou n'est plus retrouvable : ligne barrée, case en pointillés. */
 const MISSING_REASONS: ReadonlySet<string> = new Set(['unknown', 'action-absente', 'absent', 'not-file']);
 
-/** Id du bouton « nom du fichier » : le focus lui revient quand l'aperçu se ferme. */
-const nameDomId = (docId: string): string => `docs-name-${docId}`;
+/**
+ * Id du bouton « nom du fichier » : le focus lui revient quand l'aperçu se ferme. Tiré de la clé du fichier (nom et
+ * dossier), pas de l'id de tête, qui change à chaque nouveau run.
+ */
+const nameDomId = (key: string): string => `docs-name-${key}`;
 
 const isRun = (entry: SubjectDocumentEntry): entry is RunDocument => entry.source === 'run';
 const isLink = (entry: SubjectDocumentEntry): entry is LinkDocument => entry.source === 'lien';
@@ -90,10 +96,15 @@ function RunRow({ doc, busy, previewing, onPreview, onGesture }: RunRowProps) {
   const { access } = doc;
   const reason = access.reason;
   const whyId = `${uid}-why`;
+  const blockedId = `${uid}-blocked`;
   const labelId = `${uid}-label`;
+  const nameId = nameDomId(documentKey(doc));
   const missing = reason !== null && MISSING_REASONS.has(reason);
   const label = <span id={labelId}>{doc.name}</span>;
+  // `open` refusé sans motif de refus : ouverture désactivée pour ce format (.html) ; le reste de la ligne reste utilisable.
+  const blocked = openBlockedText(access);
   const describedBy = (enabled: boolean): string => (enabled ? labelId : `${labelId} ${whyId}`);
+  const openDescribedBy = blocked !== null ? `${labelId} ${blockedId}` : describedBy(access.open);
   return (
     <li
       className="doc"
@@ -107,7 +118,7 @@ function RunRow({ doc, busy, previewing, onPreview, onGesture }: RunRowProps) {
       </Slot>
       <span className="doc__main">
         {access.preview ? (
-          <button type="button" id={nameDomId(doc.id)} className="doc__name doc__name--btn mono" aria-haspopup="dialog" title="Aperçu dans iZy OS" onClick={() => onPreview(doc)}>
+          <button type="button" id={nameId} className="doc__name doc__name--btn mono" aria-haspopup="dialog" title="Aperçu dans iZy OS" onClick={() => onPreview(doc)}>
             {label}
             <EyeIcon />
             <span className="visually-hidden"> : aperçu</span>
@@ -115,7 +126,7 @@ function RunRow({ doc, busy, previewing, onPreview, onGesture }: RunRowProps) {
         ) : access.open ? (
           <button
             type="button"
-            id={nameDomId(doc.id)}
+            id={nameId}
             className="doc__name doc__name--btn mono"
             title="S’ouvre dans l’application Windows"
             aria-busy={busy === 'open' ? 'true' : undefined}
@@ -153,7 +164,7 @@ function RunRow({ doc, busy, previewing, onPreview, onGesture }: RunRowProps) {
           aria-label="Ouvrir dans l’application"
           title="Ouvrir dans l’application"
           aria-disabled={access.open ? undefined : 'true'}
-          aria-describedby={describedBy(access.open)}
+          aria-describedby={openDescribedBy}
           aria-busy={busy === 'open' ? 'true' : undefined}
           onClick={() => {
             if (access.open) onGesture(doc, 'open');
@@ -179,6 +190,11 @@ function RunRow({ doc, busy, previewing, onPreview, onGesture }: RunRowProps) {
       {reason !== null ? (
         <p className="doc__why" id={whyId}>
           Boutons indisponibles : {refusalText(reason)}. Le run qui l’a écrit reste lisible.
+        </p>
+      ) : null}
+      {blocked !== null ? (
+        <p className="doc__why" id={blockedId}>
+          {blocked}
         </p>
       ) : null}
       <Versions doc={doc} />
@@ -299,8 +315,7 @@ interface Note {
  * frise, « Hors parcours », puis les liens de `sujet.yaml` en fin de panneau. Le serveur calcule la liste ; le web la met
  * en phrases. Le nom d'un fichier texte ouvre l'aperçu latéral, les autres s'ouvrent dans l'application Windows.
  */
-export function SubjectDocuments({ data }: { data: SubjectDetail }) {
-  const { documents } = data;
+export function SubjectDocuments({ data, documents }: { data: SubjectDetail; documents: SubjectDocumentsData }) {
   const steps = data.timeline?.steps ?? [];
   const baseId = useId();
   const groups = orderGroupsForDisplay(documents.groups);
@@ -308,13 +323,15 @@ export function SubjectDocuments({ data }: { data: SubjectDetail }) {
   const links = documents.groups.reduce((sum, group) => sum + group.documents.filter(isLink).length, 0);
   const total = files + links;
 
-  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [previewRef, setPreviewRef] = useState<PreviewRef | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const busyRef = useRef(false);
 
-  const previewDoc = previewId === null ? null : (documents.groups.flatMap((group) => group.documents).find((entry): entry is RunDocument => isRun(entry) && entry.id === previewId) ?? null);
+  // Un nouveau run qui réécrit le fichier change l'id de sa tête : l'aperçu suit alors le fichier par nom et dossier.
+  const previewDoc = findPreviewDocument(documents.groups, previewRef);
   const previewStep = previewDoc?.stepId ? (steps.find((step) => step.id === previewDoc.stepId)?.label ?? null) : null;
+  const previewKey = previewRef?.key ?? null;
 
   // Un succès s'efface seul ; une erreur reste jusqu'au geste suivant.
   useEffect(() => {
@@ -323,10 +340,18 @@ export function SubjectDocuments({ data }: { data: SubjectDetail }) {
     return () => window.clearTimeout(timer);
   }, [note]);
 
+  // Le fichier de l'aperçu n'est plus listé : l'aperçu se ferme. Le nom du fichier n'existe plus, le focus revient au panneau.
+  useEffect(() => {
+    if (previewKey === null || previewDoc !== null) return;
+    setPreviewRef(null);
+    setNote({ tone: 'ok', text: 'Aperçu fermé : ce fichier n’est plus dans la liste.' });
+    (document.getElementById(nameDomId(previewKey)) ?? document.getElementById('subj-docs'))?.focus();
+  }, [previewKey, previewDoc]);
+
   const close = useCallback((): void => {
-    if (previewId !== null) document.getElementById(nameDomId(previewId))?.focus();
-    setPreviewId(null);
-  }, [previewId]);
+    if (previewKey !== null) document.getElementById(nameDomId(previewKey))?.focus();
+    setPreviewRef(null);
+  }, [previewKey]);
 
   const gesture = useCallback(async (doc: RunDocument, kind: DocumentGesture): Promise<void> => {
     if (busyRef.current) return;
@@ -345,21 +370,17 @@ export function SubjectDocuments({ data }: { data: SubjectDetail }) {
 
   const preview = useCallback((doc: RunDocument): void => {
     setNote(null);
-    setPreviewId(doc.id);
+    setPreviewRef({ id: doc.id, key: documentKey(doc) });
   }, []);
 
   const undeclared = undeclaredText(documents.undeclared);
   return (
-    <Panel tick="accent" className="docs" id="subj-docs" aria-labelledby="subj-docs-title">
+    <Panel tick="accent" className="docs" id="subj-docs" aria-labelledby="subj-docs-title" tabIndex={-1}>
       <ZoneHeader
         title="Documents"
         id="subj-docs-title"
         count={total}
-        unit={
-          total === 0
-            ? 'fichier ou lien'
-            : `${[files > 0 ? `${files} ${files > 1 ? 'fichiers produits' : 'fichier produit'}` : null, links > 0 ? `${links} ${links > 1 ? 'liens' : 'lien'}` : null].filter(Boolean).join(' et ')}, rangés par étape`
-        }
+        unit={documentsUnit(files, links, data.timeline !== null)}
       />
       <p className="docs-note" role="status" data-tone={note?.tone}>
         {note?.tone === 'error' ? <StatusGlyph status="ECHEC" /> : null}
@@ -380,7 +401,7 @@ export function SubjectDocuments({ data }: { data: SubjectDetail }) {
             headingId={`${baseId}-g${index}`}
             step={group.stepId ? steps.find((candidate) => candidate.id === group.stepId) : undefined}
             busyKey={busyKey}
-            previewId={previewId}
+            previewId={previewDoc?.id ?? null}
             onPreview={preview}
             onGesture={gesture}
           />
@@ -394,7 +415,11 @@ export function SubjectDocuments({ data }: { data: SubjectDetail }) {
           <StatusGlyph status="TIMEOUT" /> {warning}
         </p>
       ))}
-      {total > 0 ? <p className="docs-foot">Les fichiers s’ouvrent là où le run les a écrits, sans copie. Les étapes sans fichier ne sont pas listées : la frise les montre.</p> : null}
+      {total > 0 ? (
+        <p className="docs-foot">
+          Les fichiers s’ouvrent là où le run les a écrits, sans copie.{data.timeline !== null ? ' Les étapes sans fichier ne sont pas listées : la frise les montre.' : ''}
+        </p>
+      ) : null}
       {previewDoc ? (
         <DocumentPreview
           doc={previewDoc}

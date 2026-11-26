@@ -65,7 +65,7 @@ export function SubjectFilterBar({ items, filters, shown, onChange }: BarProps) 
   // Un parcours ou une étape de l'URL absents des sujets restent proposés : le filtre ne ment pas.
   const journeys = journeyOptions(items);
   if (filters.parcours !== null && !journeys.some((journey) => journey.id === filters.parcours)) journeys.push({ id: filters.parcours, label: filters.parcours });
-  const steps = filters.parcours !== null ? stepOptions(items, filters.parcours) : [];
+  const steps = filters.parcours !== null ? stepOptions(items, filters.parcours, filters.statut) : [];
   if (filters.etape !== null && !steps.some((step) => step.id === filters.etape)) {
     const known = items.find((item) => item.currentStep?.stepId === filters.etape)?.currentStep?.label;
     steps.push({ id: filters.etape, label: known ?? filters.etape });

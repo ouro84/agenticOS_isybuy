@@ -227,13 +227,70 @@ describe('journeyOptions et stepOptions', () => {
   });
 
   it('étapes : celles où en sont les sujets d\'un parcours, sans doublon', () => {
-    assert.deepEqual(stepOptions(items, 'produit'), [
-      { id: 'spec', label: 'Spécification' },
-      { id: 'recette', label: 'Recette' },
-    ]);
+    assert.deepEqual(stepOptions(items, 'produit').map((option) => option.id).sort(), ['recette', 'spec']);
     assert.deepEqual(stepOptions(items, 'design'), [{ id: 'maquette', label: 'Maquette' }]);
     assert.deepEqual(stepOptions(items, 'disparu'), []);
     assert.deepEqual(stepOptions(items, 'inconnu'), []);
+  });
+
+  it('étapes : triées par libellé (français), pas par récence des sujets', () => {
+    const recent = [
+      item('a', { currentStep: step('z-fin', 'Zèbre') }),
+      item('b', { currentStep: step('e-eclair', 'Éclair') }),
+      item('c', { currentStep: step('a-debut', 'Début') }),
+      item('d', { currentStep: step('e-ete', 'Été') }),
+    ];
+    assert.deepEqual(stepOptions(recent, 'produit').map((option) => option.label), ['Début', 'Éclair', 'Été', 'Zèbre']);
+  });
+
+  it('étapes : même libellé, départage par id (ordre stable)', () => {
+    const same = [item('a', { currentStep: step('b-id', 'Recette') }), item('b', { currentStep: step('a-id', 'Recette') })];
+    assert.deepEqual(stepOptions(same, 'produit').map((option) => option.id), ['a-id', 'b-id']);
+  });
+
+  it('étapes : réduites par le filtre « Statut »', () => {
+    const mixed = [
+      item('actif-spec', { status: 'actif', currentStep: step('spec', 'Spécification') }),
+      item('clos-recette', { status: 'clos', currentStep: step('recette', 'Recette') }),
+      item('clos-spec', { status: 'clos', currentStep: step('spec', 'Spécification') }),
+    ];
+    assert.deepEqual(stepOptions(mixed, 'produit', 'clos').map((option) => option.id), ['recette', 'spec']);
+    assert.deepEqual(stepOptions(mixed, 'produit', 'actif').map((option) => option.id), ['spec']);
+    assert.deepEqual(stepOptions(mixed, 'produit', null).map((option) => option.id), ['recette', 'spec']);
+    assert.deepEqual(stepOptions(mixed, 'produit').map((option) => option.id), ['recette', 'spec']);
+  });
+
+  it('étapes : ne modifie pas la liste reçue', () => {
+    const before = items.map((entry) => entry.id);
+    stepOptions(items, 'produit', 'actif');
+    assert.deepEqual(items.map((entry) => entry.id), before);
+  });
+});
+
+describe('ancien serveur : sujets sans `toResume` ni `currentStep`', () => {
+  // Entre `npm run build` et le redémarrage du serveur, /api/subjects ne porte pas encore ces champs.
+  const legacy = (id: string): SubjectItem => {
+    const old = item(id);
+    delete old.toResume;
+    delete old.currentStep;
+    return old;
+  };
+  const items = [legacy('ancien-a'), legacy('ancien-b')];
+
+  it('aucun filtre ne plante et la liste reste intacte', () => {
+    assert.equal(applySubjectFilters(items, EMPTY_SUBJECT_FILTERS).length, 2);
+    assert.equal(applySubjectFilters(items, filters({ q: 'ancien' })).length, 2);
+    assert.equal(applySubjectFilters(items, filters({ statut: 'actif', parcours: 'produit' })).length, 2);
+  });
+
+  it('« à reprendre » et « étape » ne retiennent rien', () => {
+    assert.deepEqual(applySubjectFilters(items, filters({ reprendre: true })), []);
+    assert.deepEqual(applySubjectFilters(items, filters({ etape: 'spec' })), []);
+  });
+
+  it('les options d\'étape sont vides', () => {
+    assert.deepEqual(stepOptions(items, 'produit'), []);
+    assert.deepEqual(stepOptions(items, 'produit', 'actif'), []);
   });
 });
 

@@ -526,7 +526,7 @@ Un même fichier écrit par plusieurs runs ne prend qu'une ligne, celle de la de
 Chaque ligne a deux gestes :
 
 - **Le nom.** Pour un `.md`, `.txt` ou `.json`, il ouvre l'[aperçu](#laperçu-dun-fichier) dans iZy OS. Pour les autres types, il ouvre le fichier dans l'application Windows par défaut.
-- **Deux pictogrammes à droite**, chacun avec une infobulle et son nom complet : « Ouvrir dans l'application » (le fichier s'ouvre avec son application) et « Afficher dans l'explorateur » (l'explorateur s'ouvre à son dossier, le fichier sélectionné). Sur tactile, ils font 44 px.
+- **Deux pictogrammes à droite**, chacun avec une infobulle et son nom complet : « Ouvrir dans l'application » (le fichier s'ouvre avec son application) et « Afficher dans l'explorateur » (l'explorateur s'ouvre à son dossier, le fichier sélectionné). Sur tactile, ils font 44 px. Un fichier `.html` produit par un agent ne s'ouvre pas depuis iZy OS (il pourrait charger une ressource distante) : le premier pictogramme est grisé avec sa raison, et « Afficher dans l'explorateur » permet de l'ouvrir toi-même par un double-clic.
 
 Une note au-dessus du panneau confirme le geste : « Ouverture demandée : … » ou « Explorateur demandé : … ». Elle disparaît seule au bout de six secondes ; une erreur reste jusqu'au geste suivant. Rien ne limite les gestes : un clic répété ouvre plusieurs fenêtres.
 

@@ -35,8 +35,9 @@ const resumeStatus = (item: ResumeItem): ResumeItem['status'] =>
 /** Une ligne de la liste : titre, identifiant, parcours et clés Jira, raison « à reprendre », étape courante, dernier run, nombre de runs. */
 function SubjectRow({ subject, shared, now }: { subject: SubjectItem; shared: Set<string>; now: number }) {
   const last = subject.lastRun;
-  const step = subject.currentStep;
-  const resume = subject.toResume;
+  // Lecture défensive : un serveur plus ancien que le front (entre le build et son redémarrage) n'envoie pas ces champs.
+  const step = subject.currentStep ?? null;
+  const resume = subject.toResume ?? [];
   return (
     <li>
       <Link to={subjectPath(subject.id)} className="subj-row subj-row--x" data-state={subject.status}>

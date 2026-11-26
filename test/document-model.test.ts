@@ -3,9 +3,10 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { DocumentGroup, DocumentRefusal } from '../web/src/api.ts';
+import type { DocumentGroup, DocumentRefusal, RunDocument } from '../web/src/api.ts';
 import {
-  DOCUMENT_REFUSALS, formatJsonPreview, orderGroupsForDisplay, outputErrorText, partialText, refusalText, undeclaredText, versionsText, VERSIONS_WARNING,
+  DOCUMENT_REFUSALS, documentKey, documentsUnit, findPreviewDocument, formatJsonPreview, openBlockedText, OPEN_BLOCKED_TEXT, orderGroupsForDisplay,
+  outputErrorText, partialText, refusalText, undeclaredText, versionsText, VERSIONS_WARNING,
 } from '../web/src/documentModel.ts';
 
 const group = (key: string, kind: DocumentGroup['kind'], stepId: string | null = null): DocumentGroup => ({ key, kind, stepId, label: key, documents: [] });
@@ -164,5 +165,107 @@ describe('formatJsonPreview', () => {
   it('un JSON très imbriqué ne plante pas', () => {
     const deep = '['.repeat(5000) + ']'.repeat(5000);
     assert.equal(typeof formatJsonPreview(deep), 'string');
+  });
+});
+
+describe('ouverture désactivée pour un format (.html)', () => {
+  it('open faux sans raison de refus : une raison écrite, courte, qui renvoie à l’explorateur', () => {
+    const text = openBlockedText({ open: false, reason: null });
+    assert.equal(text, OPEN_BLOCKED_TEXT);
+    assert.ok(text !== null && text.length < 200);
+    assert.match(OPEN_BLOCKED_TEXT, /désactivée/);
+    assert.match(OPEN_BLOCKED_TEXT, /ressources distantes/);
+    assert.match(OPEN_BLOCKED_TEXT, /Afficher dans l’explorateur/);
+    assert.ok(!/[\\/]/.test(OPEN_BLOCKED_TEXT), 'aucun chemin');
+  });
+
+  it('ouverture permise, ou fichier refusé pour un motif connu : pas ce texte', () => {
+    assert.equal(openBlockedText({ open: true, reason: null }), null);
+    assert.equal(openBlockedText({ open: false, reason: 'absent' }), null);
+    assert.equal(openBlockedText({ open: false, reason: 'extension' }), null);
+  });
+
+  it('403 « open-blocked » (reason html) : la même phrase que sur la ligne', () => {
+    assert.equal(outputErrorText({ status: 403, code: null, reason: 'html' }), OPEN_BLOCKED_TEXT);
+  });
+
+  it('un 403 d’un autre motif garde sa phrase', () => {
+    assert.ok(outputErrorText({ status: 403, code: null, reason: 'outside' }).includes(refusalText('outside')));
+    assert.equal(outputErrorText({ status: 403, code: null, reason: 'autre' }), 'Fichier refusé : accès non autorisé.');
+    assert.notEqual(outputErrorText({ status: 404, code: null, reason: 'html' }), OPEN_BLOCKED_TEXT);
+  });
+});
+
+const runDoc = (id: string, name: string, folder: string | null, runId = 'r1'): RunDocument => ({
+  source: 'run', id, name, extension: '.md', folder, stepId: null,
+  head: { runId, n: 0, actionId: 'a', status: 'OK', createdAt: '2026-11-26T10:00:00.000Z', stepId: null },
+  older: [], access: { preview: true, open: true, reveal: true, reason: null },
+});
+const inGroup = (...documents: DocumentGroup['documents']): DocumentGroup => ({ key: 'etape:spec', kind: 'etape', stepId: 'spec', label: 'Spec', documents });
+
+describe('documentKey', () => {
+  it('nom et dossier : la clé d’un fichier ne change pas quand un nouveau run le réécrit', () => {
+    assert.equal(documentKey(runDoc('run:r1:0', 'spec.md', 'sortie')), documentKey(runDoc('run:r2:3', 'spec.md', 'sortie', 'r2')));
+  });
+
+  it('un autre nom ou un autre dossier donne une autre clé', () => {
+    const base = documentKey(runDoc('run:r1:0', 'spec.md', 'sortie'));
+    assert.notEqual(base, documentKey(runDoc('run:r1:0', 'autre.md', 'sortie')));
+    assert.notEqual(base, documentKey(runDoc('run:r1:0', 'spec.md', 'autre')));
+  });
+
+  it('racine du dossier (chaîne vide) et hors racine (null) restent distincts', () => {
+    assert.notEqual(documentKey(runDoc('a', 'x.md', '')), documentKey(runDoc('a', 'x.md', null)));
+  });
+});
+
+describe('findPreviewDocument', () => {
+  const same = runDoc('run:r1:0', 'spec.md', 'sortie');
+  const other = runDoc('run:r1:1', 'notes.md', 'sortie');
+
+  it('aucun aperçu demandé : rien', () => {
+    assert.equal(findPreviewDocument([inGroup(same)], null), null);
+  });
+
+  it('retrouve le document par son id de tête', () => {
+    assert.equal(findPreviewDocument([inGroup(same, other)], { id: 'run:r1:1', key: documentKey(other) }), other);
+  });
+
+  it('la tête a changé (nouveau run, nouvel id) : retrouve le fichier par nom et dossier', () => {
+    const rewritten = runDoc('run:r2:0', 'spec.md', 'sortie', 'r2');
+    assert.equal(findPreviewDocument([inGroup(rewritten, other)], { id: 'run:r1:0', key: documentKey(same) }), rewritten);
+  });
+
+  it('le fichier a changé d’étape de groupe : toujours retrouvé', () => {
+    const elsewhere: DocumentGroup = { key: 'hors-parcours', kind: 'hors-parcours', stepId: null, label: 'Hors parcours', documents: [runDoc('run:r2:0', 'spec.md', 'sortie', 'r2')] };
+    assert.equal(findPreviewDocument([inGroup(other), elsewhere], { id: 'run:r1:0', key: documentKey(same) })?.id, 'run:r2:0');
+  });
+
+  it('le fichier a disparu : null (le parent ferme l’aperçu)', () => {
+    assert.equal(findPreviewDocument([inGroup(other)], { id: 'run:r1:0', key: documentKey(same) }), null);
+    assert.equal(findPreviewDocument([], { id: 'run:r1:0', key: documentKey(same) }), null);
+  });
+
+  it('un lien (source lien) n’est jamais pris pour un fichier', () => {
+    const link = { source: 'lien' as const, id: 'run:r1:0', name: 'spec.md', url: 'https://exemple.fr' };
+    assert.equal(findPreviewDocument([inGroup(link)], { id: 'run:r1:0', key: documentKey(same) }), null);
+  });
+});
+
+describe('documentsUnit', () => {
+  it('aucun document : fichier ou lien', () => {
+    assert.equal(documentsUnit(0, 0, true), 'fichier ou lien');
+    assert.equal(documentsUnit(0, 0, false), 'fichier ou lien');
+  });
+
+  it('parcours connu : rangés par étape', () => {
+    assert.equal(documentsUnit(3, 1, true), '3 fichiers produits et 1 lien, rangés par étape');
+    assert.equal(documentsUnit(1, 0, true), '1 fichier produit, rangés par étape');
+    assert.equal(documentsUnit(0, 2, true), '2 liens, rangés par étape');
+  });
+
+  it('parcours inconnu (sans frise) : jamais « par étape »', () => {
+    assert.equal(documentsUnit(3, 1, false), '3 fichiers produits et 1 lien');
+    assert.ok(!documentsUnit(2, 0, false).includes('étape'));
   });
 });
