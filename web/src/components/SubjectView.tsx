@@ -6,6 +6,7 @@ import { formatDate, formatWhen, plural } from '../format.ts';
 import { useScreenError } from '../healthState.ts';
 import { useLinkState, useSubject } from '../hooks.ts';
 import { runPath, screenTitleRef, subjectsPath } from '../routes.ts';
+import { notionChipStatus } from '../notionLinkModel.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { defaultStep, endText, jiraHref, launchTarget, noteText, offRouteRuns, reminders, stateWord, stepsWithoutAction, stepsWithoutActionText } from '../subjectModel.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
@@ -13,6 +14,7 @@ import { SkeletonZone } from './Skeleton.tsx';
 import { SubjectSkeleton } from './skeletons/DetailSkeletons.tsx';
 import { Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
+import { NotionLink } from './NotionLink.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { SubjectDocuments } from './SubjectDocuments.tsx';
@@ -21,6 +23,7 @@ import type { ActsShared } from './StepActions.tsx';
 import { RunLine, StatePlate, StepGlyph, SubjectTimeline, tabIdOf } from './SubjectTimeline.tsx';
 import { ChevronLeftIcon, DocIcon, ExternalIcon, TicketIcon } from './SubjectIcons.tsx';
 import '../subjects.css';
+import '../todo.css';
 
 type Run = SubjectDetail['runs'][number];
 
@@ -43,7 +46,15 @@ function Chips({ data }: { data: SubjectDetail }) {
         <li>
           <a className="btn btn--sm subj-chiplink" href={subject.notion} target="_blank" rel="noopener noreferrer">
             <DocIcon />
-            Notion <small>page du sujet</small>
+            Notion
+            {data.notionItem !== undefined ? (
+              <span className="td-nstat">
+                <span className="visually-hidden">Statut Notion : </span>
+                {notionChipStatus(data.notionItem)}
+              </span>
+            ) : (
+              <small>page du sujet</small>
+            )}
             <ExtMark />
           </a>
         </li>
@@ -70,7 +81,8 @@ function Chips({ data }: { data: SubjectDetail }) {
           </li>
         );
       })}
-      {bare ? <li className="subj-local">sujet local, sans lien</li> : null}
+      {/* Sujet local : la ligne Notion (NotionLink) parle déjà ; sans elle (aucune action du rôle), la mention reste. */}
+      {bare && (!data.notionLink || data.notionLink.kind === 'indisponible') ? <li className="subj-local">sujet local, sans lien</li> : null}
     </ul>
   );
 }
@@ -269,6 +281,7 @@ function Body({ data, reload }: { data: SubjectDetail; reload: () => void }) {
             <span className="mono">{subject.id}</span>
           </p>
           <Chips data={data} />
+          <NotionLink data={data} reload={reload} />
         </div>
         {timeline ? <NextBlock data={data} timeline={timeline} pick={pick} reload={reload} shared={shared} /> : null}
       </Panel>

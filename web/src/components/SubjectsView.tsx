@@ -5,6 +5,7 @@ import { formatWhen, plural } from '../format.ts';
 import { useDelayedSkeleton, useLinkState, useSubjects } from '../hooks.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { IzyFigure } from '../izy/IzyFigure.tsx';
+import { openCreateSubject } from '../palette.ts';
 import { parseRoute, subjectPath, screenTitleRef } from '../routes.ts';
 import { EMPTY_SUBJECT_FILTERS, applySubjectFilters, parseSubjectFilters, resumeText } from '../subjectFilters.ts';
 import type { SubjectFilters } from '../subjectFilters.ts';
@@ -22,6 +23,14 @@ import { SubjectFilterBar, SubjectNoResult, filtersActive, filtersSearch } from 
 import { StepGlyph } from './SubjectTimeline.tsx';
 import '../subjects.css';
 import '../subject-filters.css';
+
+function PlusIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
 
 /** Clés Jira portées par plusieurs sujets : l'API les annonce dans `issues` (`jira:<clé>`). */
 function sharedKeys(data: SubjectsResponse): Set<string> {
@@ -148,10 +157,15 @@ function Empty() {
         Aucun sujet pour l’instant.
       </h2>
       <p className="empty__text">
-        Un sujet relie les runs d’un même travail : sa page, ses liens Notion et Jira, les étapes de son parcours. Il se crée en ligne de commande, puis se modifie à la main dans son{' '}
-        <code>sujet.yaml</code>.
+        Un sujet relie les runs d’un même travail : sa page, ses liens Jira et ses documents, les étapes de son parcours. Il reste local ; il passe dans Notion si vous le proposez, depuis sa page.
       </p>
-      <code className="mono">agenticos sujet new --titre "Facturation électronique, lot 2" --parcours produit --jira IDT-1234</code>
+      <button type="button" className="btn btn--primary" onClick={openCreateSubject}>
+        <PlusIcon />
+        Créer un sujet
+      </button>
+      <p className="empty__text subj-empty__cli">
+        Ou en ligne de commande : <code className="mono">agenticos sujet new --titre "Facturation électronique, lot 2" --parcours produit --jira IDT-1234</code>
+      </p>
     </section>
   );
 }
@@ -224,6 +238,10 @@ export function SubjectsView() {
             <SkeletonLine width="22ch" inline />
           </p>
         ) : null}
+        <button type="button" className="btn btn--primary subj-new" onClick={openCreateSubject}>
+          <PlusIcon />
+          Nouveau sujet
+        </button>
       </div>
 
       {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}

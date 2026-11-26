@@ -428,7 +428,16 @@ Un sujet suit un **parcours**, l'enchaînement d'étapes que déclare le fournis
 
 ### Créer un sujet
 
-En ligne de commande, pas encore au dashboard :
+Depuis le dashboard : le bouton **« Nouveau sujet »** en tête de `/sujets` (ou « Créer un sujet » sur l'écran vide), ou `Ctrl+K` puis « Créer un sujet ». Un dialogue s'ouvre :
+
+- **Titre** (obligatoire, 120 caractères au plus). L'identifiant du sujet s'affiche dessous, en aperçu : il se déduit du titre, ne se modifie pas et ne change plus ensuite. Si cet identifiant est déjà pris, le serveur ajoute `-2`, puis `-3`, jusqu'à `-9`.
+- **Parcours** : choisi d'office quand le registre n'en compte qu'un, à choisir sinon.
+- **Clés Jira** (facultatif, 20 au plus) : coller ou taper une ou plusieurs clés ; la première est la principale.
+- **Documents** (facultatif, 50 au plus) : un titre et une adresse http ou https.
+
+Il n'y a pas de champ Notion : un sujet créé ici est **local**. Son lien Notion viendra du rattachement (voir plus bas). Une fois créé, le dashboard ouvre la page du sujet. Échap, « Annuler » ou un clic à côté ferme le dialogue ; si j'ai déjà saisi quelque chose, un clic à côté ne le ferme pas. Si le serveur refuse (parcours disparu du registre, saisie refusée), le dialogue le dit et garde mes saisies.
+
+En ligne de commande, la même création reste possible :
 
 ```powershell
 agenticos sujet new --titre "Facturation électronique, lot 2" --parcours produit --jira IDT-1234 --jira IDT-1240
@@ -475,13 +484,33 @@ Choisir un sujet préremplit les paramètres de l'action quand elle est une éta
 
 ### La page d'un sujet (`/sujets/<id>`)
 
-- **Le bandeau** : titre, statut, parcours, et les liens en plaques : Notion et clés Jira. Les documents du sujet ont leur panneau, sous la frise ([Le panneau Documents](#le-panneau-documents)). Une clé Jira est un lien quand `jiraBrowseUrl` est réglée dans la [configuration](#configuration-par-utilisateur), sinon du texte.
+- **Le bandeau** : titre, statut, parcours, et les liens en plaques : Notion et clés Jira. Sous les liens, une ligne **Notion** suit le cycle d'un sujet local (voir [Proposer un sujet dans Notion](#proposer-un-sujet-dans-notion)). Les documents du sujet ont leur panneau, sous la frise ([Le panneau Documents](#le-panneau-documents)). Une clé Jira est un lien quand `jiraBrowseUrl` est réglée dans la [configuration](#configuration-par-utilisateur), sinon du texte.
 - **« Étape suivante »** : le bloc du haut dit où je reprends. Il nomme le repère (la dernière étape faite, avec sa date) et l'étape principale à lancer. Les rappels de l'étape s'y lisent : « partiel », « propositions à décider », « questions à répondre », « dernier run en échec ».
 - **La frise** : le parcours en stations, dans l'ordre de la liste. Chaque station porte un losange d'état et un mot, pas la couleur seule. Les branches (une étape qui en ouvre plusieurs) se dessinent au-dessus du rail ; un retour en arrière est un arc annoté (« retour depuis Refinement »), jamais déroulé. La station choisie ouvre son détail dessous : action, runs, rappel, gestes. Au clavier, les flèches, Début et Fin passent d'une station à l'autre. À l'ouverture, la station choisie est la principale, sinon une étape en cours, sinon le repère, sinon la première.
 - **Les runs hors parcours** : les runs du sujet dont l'action n'est portée par aucune étape. Un run déduit porte la mention « déduit ».
 - **Une étape devenue jalon** : si l'action d'une étape n'existe pas dans le registre (fournisseur non inclus), l'étape devient un jalon, marquée d'un sablier, avec la mention « action … introuvable » ; si l'action existe mais est de type `cloud-trigger`, la mention est « action … non lançable depuis iZy OS ». Une ligne d'avertissement en tête du parcours le dit. Le parcours reste utilisable. Une action portée par deux étapes d'un parcours donne ses runs à la première seulement, et le chargement du registre le signale par un avertissement.
 
 Si le parcours n'existe plus dans le registre, la page montre le bandeau et les runs, avec l'avertissement. Un sujet inconnu ou illisible affiche l'erreur et son motif.
+
+### Proposer un sujet dans Notion
+
+Un sujet local passe dans la roadmap Notion sur mon accord, en trois temps. La ligne **Notion**, sous les liens du bandeau, dit où j'en suis ; elle n'existe que si le registre déclare l'action qui sait proposer un item, et pas pour un sujet clos.
+
+1. **Proposer.** Le bouton **« Proposer dans Notion »** de la ligne (ou `Ctrl+K` puis « Proposer dans Notion : <titre> », sur la page du sujet) lance un run en lecture seule. Rien n'est écrit dans Notion pendant ce run. Pendant qu'il tourne, la ligne dit « Proposition en cours » et mène au run (« Suivre le run ») ; un second clic ne relance rien.
+2. **Décider.** Le run finit en « À valider » avec l'item à créer. La ligne dit « Proposition à valider » et mène au CR (« Décider dans le CR ») : j'y coche et j'utilise « Autoriser et continuer » ([Décider](#décider--les-propositions-dun-agent)). Si je refuse, la ligne dit « Proposition refusée le … » et le bouton « Proposer dans Notion » revient : le sujet reste local, et une nouvelle proposition remplace la décision précédente.
+3. **Rattacher.** La suite autorisée crée la page dans Notion. La ligne dit « Item créé dans Notion » :
+   - si le CR de la suite cite **une seule** adresse Notion, le bouton **« Rattacher à « <titre> » »** la propose (l'adresse s'affiche dessous) : un clic de ma part, jamais fait à ma place ;
+   - sinon, un **champ** « Adresse de l'item Notion » : je colle l'adresse (⋯ de la page Notion, puis « Copier le lien ») et je clique « Rattacher ». Une adresse sans http ou https, avec identifiants, ou qui n'est pas une page Notion est refusée, avec la raison.
+
+   Le rattachement écrit la seule ligne `notion` de `sujet.yaml`, une fois. Il refuse si un lien Notion est déjà posé, ou si le fichier a changé pendant l'opération (je l'ai édité à la main, OneDrive l'a remplacé) : la ligne le dit, rien n'est écrit, et je recommence.
+
+**Une suite qui échoue.** Si la suite autorisée finit en échec, la page a peut-être été créée avant. La ligne repasse à « Proposer dans Notion » avec l'avertissement « La suite a échoué : vérifie dans Notion qu'aucune page n'a été créée avant de reproposer », un lien vers le CR en échec et, si ce CR cite une seule adresse Notion, « Rattacher à ». Je regarde dans Notion avant de reproposer : iZy OS ne vérifie rien lui-même, et reproposer sans regarder peut créer un second item.
+
+**Une fois rattaché.** La ligne s'efface. La plaque **Notion** du bandeau porte le statut Notion de l'item (« En cours », « Now »…), et une légende dit son titre. Titre et statut sont lus dans la dernière lecture de la to-do : lecture seule, jamais Notion en direct. Si l'item n'est plus dans la to-do (statut terminé, autre Owner, lecture ancienne), la plaque dit « statut inconnu » et garde le lien. La to-do reconnaît l'item comme **déjà suivi** : « Suivre » sur sa ligne mène à ce sujet au lieu d'en créer un second.
+
+Erreurs, en clair sous la ligne : « l'état du sujet a changé » (la page est relue), « un run tourne déjà » (avec un lien vers lui), « saisie refusée » (le message du CLI), « trop de lancements en cours » (réessayer), « écriture impossible » (réessayer), « le serveur ne répond pas » (voir le bandeau de santé).
+
+Ce qui reste à la main : changer ou retirer le lien Notion d'un sujet (`sujet.yaml`, le rattachement refuse un lien déjà posé), lier un sujet à un item créé hors iZy OS, archiver l'item dans Notion, mettre à jour le titre local quand celui de Notion change.
 
 ### Les cinq états d'une étape
 
@@ -603,7 +632,7 @@ L'aperçu ne va pas au-delà de 1 Mo (1 048 576 octets). Au-delà, ou pour un te
 
 ### La liste des sujets (`/sujets`)
 
-Une ligne par sujet actif : titre, identifiant, parcours et clés Jira en sous-ligne. Viennent ensuite l'**étape courante** (son nom et son état ; un tiret s'il n'y en a pas), les raisons « à reprendre » s'il y en a, le dernier run (statut et heure de début) et le nombre de runs. L'étape courante est celle où je reprends : l'étape principale proposée sur la page du sujet ; à défaut, l'étape en cours ; à défaut, le repère (la dernière étape faite), pour un sujet clos ou en fin de chemin. Les sujets clos sont repliés dessous. En tête, un encadré signale les fichiers illisibles et les clés Jira portées par plusieurs sujets.
+En tête, à droite du titre, le bouton **« Nouveau sujet »** ([Créer un sujet](#créer-un-sujet)). Une ligne par sujet actif : titre, identifiant, parcours et clés Jira en sous-ligne. Viennent ensuite l'**étape courante** (son nom et son état ; un tiret s'il n'y en a pas), les raisons « à reprendre » s'il y en a, le dernier run (statut et heure de début) et le nombre de runs. L'étape courante est celle où je reprends : l'étape principale proposée sur la page du sujet ; à défaut, l'étape en cours ; à défaut, le repère (la dernière étape faite), pour un sujet clos ou en fin de chemin. Les sujets clos sont repliés dessous. En tête, un encadré signale les fichiers illisibles et les clés Jira portées par plusieurs sujets.
 
 #### Chercher et filtrer
 
@@ -651,7 +680,7 @@ Le CR d'un run (et sa fiche) porte le sujet auquel il est rattaché, avec la nua
 
 ### Par la palette
 
-`Ctrl+K` liste chaque sujet actif (il ouvre sa page) et une entrée « Tous les sujets ». Les sujets clos ne se trouvent qu'en les cherchant.
+`Ctrl+K` liste chaque sujet actif (il ouvre sa page) et une entrée « Tous les sujets ». Les sujets clos ne se trouvent qu'en les cherchant. Le groupe « Créer » porte **« Créer un sujet »** (il ouvre le dialogue de création) et, sur la page d'un sujet que l'on peut proposer, **« Proposer dans Notion : <titre> »** (il lance la proposition et ouvre son run).
 
 ### To-do Notion
 
