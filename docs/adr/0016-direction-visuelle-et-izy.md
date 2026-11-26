@@ -2,6 +2,8 @@
 
 Statut : Acceptée · 17 novembre 2026 · relue par Arnaud, pull request #19 fusionnée dans `main` (`5286cc9`)
 
+Précisée par ADR-0036 (26 novembre 2026) : la pulsation du squelette de chargement est la seule animation en boucle permise ; le reste de cette ADR est inchangé.
+
 Précise ADR-0007 et ADR-0008 sans les remplacer. Direction : `DESIGN.md`. Plan et décisions à confirmer (D1 à D17) : `.paul/phases/05-donner-envie/05-plan-m4.md`.
 
 ## Contexte

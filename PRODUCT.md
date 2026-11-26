@@ -60,4 +60,4 @@ Une coquille neutre : l'OS porte la plomberie (exécution, statuts, permissions,
 
 ## Accessibility & Inclusion
 
-Profil TDAH : hiérarchie nette, une chose importante par écran, mouvement utile et bref, rien qui clignote en continu. Exigences confirmées le 20 novembre 2026 : respecter `prefers-reduced-motion`, contraste AA, tout faisable au clavier (la palette `Ctrl+K` est le chemin principal).
+Profil TDAH : hiérarchie nette, une chose importante par écran, mouvement utile et bref, rien qui clignote en continu. Une seule exception : le squelette d'un premier chargement lent pulse doucement tant que les données n'arrivent pas, pour qu'un écran qui attend ne se lise pas comme un écran figé ; la pulsation s'arrête avec l'attente et reste fixe sous `prefers-reduced-motion` (ADR-0036). Exigences confirmées le 20 novembre 2026 : respecter `prefers-reduced-motion`, contraste AA, tout faisable au clavier (la palette `Ctrl+K` est le chemin principal).
