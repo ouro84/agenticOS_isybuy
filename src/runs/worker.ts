@@ -7,7 +7,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { runClaude } from '../runners/claude.ts';
+import { currentConfig } from '../config.ts';
+import { CLAUDE_DEBUG_FILE, runClaude } from '../runners/claude.ts';
 import type { ClaudeRun } from '../runners/claude.ts';
 import type { KillResult } from '../runners/kill.ts';
 import { collectOutputs } from '../runners/outputs.ts';
@@ -356,6 +357,8 @@ async function runWorkerCore(id: string): Promise<void> {
           // Skill nommé : le runner y écrit le préambule, les outils proposables et la consigne commune (prompt système ajouté).
           systemPromptFile: runPath(id, 'system-prompt.md'),
           ...(preparedDir !== undefined && { preparedDir }),
+          // Journal de débogage (#85) : sur demande de la configuration, dans le dossier du run (jamais lu du meta.json).
+          ...(currentConfig().values.claudeDebugLog && { debugFile: runPath(id, CLAUDE_DEBUG_FILE) }),
         });
         watch.dispose();
         if (!run.launched) {

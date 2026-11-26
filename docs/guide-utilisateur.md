@@ -705,6 +705,7 @@ AgenticOS/
     report.md               le CR
     transcript.jsonl        flux brut horodaté (transcript.jsonl.gz après 7 jours, supprimé après 90)
     system-prompt.md        prompt système envoyé (action `skill` seulement)
+    claude-debug.log        journal de débogage de claude (seulement avec `claudeDebugLog: true` ; hors rétention)
     prepare/                données écrites par le script de préparation (action avec `prepare`) ; .gz après 7 jours
     retention.json          ce que la rétention a compressé ou purgé (écrit par agenticos prune seul)
     marks.json              lecture et refus (écrit par le serveur seul)
@@ -712,6 +713,7 @@ AgenticOS/
     stop.request            demande d'arrêt
   state/
     serveur.out.log, serveur.err.log, serveur.pid
+    claude-auth-debug.log   journal de débogage de la sonde du login (seulement avec `claudeDebugLog: true` ; .old au-delà de 1 Mo)
 ```
 
 Un run s'appelle `AAAAMMJJ-HHmmss-<action>-<4 hex>`, à l'heure locale. Tout le dossier est synchronisé par OneDrive ; `runs/`, `sujets/` et `state/` sont hors Git. Un run venu d'un autre PC s'affiche ici, mais ne s'arrête pas et ne se continue pas : les sessions Claude restent sur la machine qui les a créées.
@@ -772,6 +774,7 @@ taskFolders: ['\AgentPO\', '\AgenticOS\']
 | `claudePath` | `claude.exe` à essayer avant la recherche habituelle : lettre de lecteur (`C:\…`), fichier nommé `claude.exe`, ni `.cmd`, ni partage réseau ; absent du disque, l'encadré des problèmes le signale | aucun |
 | `taskFolders` | dossiers du Planificateur lus pour « Prochain passage » | `['\AgenticOS\']` |
 | `retentionCompressAfterDays`, `retentionDeleteAfterDays` | [rétention des runs](#rétention-des-runs) : jours après la fin d'un run avant la compression, puis la suppression, du transcript et du dossier préparé (1 à 3650) | 7, 90 |
+| `claudeDebugLog` | `true` : `claude` écrit son journal de débogage, horodaté à la milliseconde, dans `claude-debug.log` du dossier de chaque run et dans `claude-auth-debug.log` du dossier d'état pour la sonde du login (voir [Quand ça ne marche pas](#quand-ça-ne-marche-pas)). Pris par le run suivant tout de suite, par la sonde au redémarrage du serveur. Plusieurs Mo par run, hors rétention : à couper après la mesure | `false` |
 | `operatorName` | nom cité dans les consignes envoyées à claude : « Réponses de… », « un texte de… » et « Note de… » (réponses aux questions), « Autorisation d’iZy OS : X a examiné » et « Précision de… » (autorisation) ; lettres, apostrophe, espace, point et trait d'union, 60 caractères au plus | `l'utilisateur` |
 
 - Les chemins sont absolus et complets (`'C:\Donnees\runs'`, entre apostrophes). Un chemin écrit ici vaut pour toutes les copies du code du poste ; laissé absent, chaque copie garde sa racine.
@@ -785,6 +788,8 @@ taskFolders: ['\AgentPO\', '\AgenticOS\']
 |---|---|---|
 | Le dashboard ne répond pas, ou encadré « Serveur injoignable » | Tâche arrêtée | `Start-ScheduledTask -TaskPath '\AgenticOS\' -TaskName serveur`, puis lire `state\serveur.err.log` |
 | Encadré « Claude Code · login » | claude déconnecté de claude.ai, login expiré ou par une autre méthode | `claude auth login` dans un terminal Windows ouvert hors de l'app desktop Claude ; l'encadré se met à jour en 5 minutes au plus |
+| Encadré « Claude Code · login » avec « pas de réponse en 15 s », alors que `claude auth status` dit connecté | `claude` met plus de 15 s à démarrer depuis le serveur (machine chargée, plugins et hooks du profil ; issue #85) | Ce n'est pas le login. Pour mesurer : `claudeDebugLog: true` dans la [configuration](#configuration-par-utilisateur), redémarrer la tâche, puis lire `state\claude-auth-debug.log` |
+| Le chrono d'un run tourne sans aucun événement pendant des minutes | `claude` démarre : chargement des plugins, serveurs MCP et hooks SessionStart du profil, plus lent sur une machine chargée (jusqu'à 7 min mesurées le 26 novembre 2026 ; issue #85) | Attendre, ou mesurer : `claudeDebugLog: true`, relancer, puis lire `runs\<id>\claude-debug.log` (les plus longs silences entre deux lignes disent quelle phase bloque) |
 | Encadré « Run orphelin » | Le process d'un run est mort sans statut (veille, extinction, process tué) | « Ouvrir le run », lire la cause, Rejouer |
 | `port 4680 déjà utilisé` | Le serveur de la tâche tient le port | Arrêter la tâche avant de lancer un serveur à la main |
 | Run en ECHEC « claude introuvable » | Claude installé par l'application, invisible des tâches planifiées | Installer Claude Code par `npm install -g @anthropic-ai/claude-code`. Le dashboard le dit avant tout run, dans l'encadré « problèmes côté serveur », avec la commande à copier |

@@ -2,13 +2,14 @@
 // faux claude (états, délai, jeton retiré), cache de 5 minutes sur horloge injectée, une seule sonde en vol, et
 // branchement dans /api/health sans aucune donnée d'identité.
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 import { createApp } from '../src/server/app.ts';
 import type { IndexReader } from '../src/server/app.ts';
-import { LOGIN_FIX, LOGIN_TTL_MS, LoginProbe, loginHealthErrors, parseAuthStatus, runAuthStatus } from '../src/server/login.ts';
+import { resetConfigCache } from '../src/config.ts';
+import { LOGIN_DEBUG_MAX_BYTES, LOGIN_FIX, LOGIN_TTL_MS, LoginProbe, loginHealthErrors, parseAuthStatus, runAuthStatus } from '../src/server/login.ts';
 import type { LoginOutcome } from '../src/server/login.ts';
 import { MarksStore } from '../src/server/marks.ts';
 import { SearchIndex } from '../src/server/search.ts';
@@ -113,6 +114,41 @@ describe('login — process réel contre le faux claude', () => {
     assert.deepEqual(await pending, { kind: 'failed', reason: 'sonde abandonnée' });
     const pid = Number(/pid=(\d+)/.exec(readFileSync(log, 'utf8'))![1]);
     await waitUntil(() => !isAlive(pid), { what: `faux claude ${pid} arrêté` });
+  });
+
+  it('journal de débogage (#85) : --debug-file avant auth status ; au-delà de 1 Mo, l’ancien journal passe en .old', async () => {
+    const { log } = sandbox();
+    const debugFile = path.join(path.dirname(log), 'claude-auth-debug.log');
+    const first = await runAuthStatus({ env: env({ FAKE_CLAUDE_AUTH_LOG: log }), debugFile });
+    assert.equal(first.kind, 'status');
+    assert.ok(readFileSync(log, 'utf8').includes(`args=--debug-file ${debugFile} auth status --json`));
+    await runAuthStatus({ env: env({}), debugFile });
+    assert.equal(readFileSync(debugFile, 'utf8').match(/\[DEBUG\] faux claude/g)?.length, 2, 'les sondes s’ajoutent au journal');
+    writeFileSync(debugFile, 'x'.repeat(LOGIN_DEBUG_MAX_BYTES + 1));
+    await runAuthStatus({ env: env({}), debugFile });
+    assert.equal(statSync(`${debugFile}.old`).size, LOGIN_DEBUG_MAX_BYTES + 1);
+    assert.match(readFileSync(debugFile, 'utf8'), /^\S+ \[DEBUG\] faux claude/);
+    assert.deepEqual(await runAuthStatus({ env: env({}), debugFile: 'relatif.log' }), { kind: 'failed', reason: 'journal de débogage invalide' });
+  });
+
+  it('sonde par défaut : journal dans le dossier d’état quand claudeDebugLog est vrai', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-login-config-'));
+    roots.push(dir);
+    const config = path.join(dir, 'config.yaml');
+    writeFileSync(config, 'claudeDebugLog: true\n');
+    const saved = { AGENTICOS_CONFIG: process.env.AGENTICOS_CONFIG, AGENTICOS_STATE_DIR: process.env.AGENTICOS_STATE_DIR, AGENTICOS_CLAUDE: process.env.AGENTICOS_CLAUDE };
+    Object.assign(process.env, { AGENTICOS_CONFIG: config, AGENTICOS_STATE_DIR: dir, AGENTICOS_CLAUDE: FAKE });
+    resetConfigCache();
+    try {
+      await new LoginProbe().refresh();
+      assert.match(readFileSync(path.join(dir, 'claude-auth-debug.log'), 'utf8'), /\[DEBUG\] faux claude/);
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      resetConfigCache();
+    }
   });
 
   it('claude introuvable : missing, aucun process', async () => {

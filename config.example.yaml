@@ -53,3 +53,10 @@
 # Préfixe d'adresse d'un ticket Jira, http ou https : le lien d'une clé est ce préfixe suivi de la clé.
 # Défaut : aucun, les clés s'affichent en texte.
 # jiraBrowseUrl: 'https://exemple.atlassian.net/browse/'
+
+# Journal de débogage de claude (#85), pour mesurer pourquoi un run ou la sonde du login tarde à démarrer.
+# true : chaque run écrit claude-debug.log dans son dossier (quelques centaines de Ko à plusieurs Mo, hors rétention),
+# et la sonde du login écrit claude-auth-debug.log dans le dossier d'état (passé en .old au-delà de 1 Mo).
+# Pris par chaque nouveau run tout de suite, par la sonde au redémarrage du serveur. À couper après la mesure.
+# Défaut : false.
+# claudeDebugLog: true

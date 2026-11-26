@@ -171,18 +171,34 @@ export function claudeEnv(action: Pick<ClaudeSnapshot, 'mcp' | 'allowedTools'>, 
   return env;
 }
 
+/** Journal de débogage de claude dans le dossier d'un run (#85, `claudeDebugLog`). */
+export const CLAUDE_DEBUG_FILE = 'claude-debug.log';
+
+/**
+ * Journal de débogage passé à `--debug-file` (#85) : chemin absolu, qui ne commence pas par `-` (ce serait une option)
+ * et sans caractère de contrôle. Le runner comme la sonde du login le vérifient avant tout lancement.
+ */
+export function isDebugFileArg(file: string): boolean {
+  return path.isAbsolute(file) && !file.startsWith('-') && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(file);
+}
+
 /** Outils du compte claude.ai que claude n'expose en `-p` que sur `CLAUDE_CODE_ARTIFACT=1`. */
 const ARTIFACT_TOOLS: readonly unknown[] = ['Artifact', 'ArtifactData', 'ArtifactComments'];
 
 /**
  * Arguments de claude : rien d'autre que le format, le modèle, l'isolement (ADR-0019), la reprise d'une suite, le
  * prompt système du mode skill, les dossiers en plus et les outils déclarés de l'action. Ordre fixe : `-p
- * --output-format stream-json --verbose [--model m] [--strict-mcp-config] [--setting-sources s1,s2]
+ * --output-format stream-json --verbose [--debug-file f] [--model m] [--strict-mcp-config] [--setting-sources s1,s2]
  * [--agent a [--disallowedTools Agent Task]] [--resume <sid> --fork-session] [--append-system-prompt-file f] [--add-dir d1 d2 …] [--allowedTools …]`. Jamais d'option de permission (ADR-0006, ADR-0012). `systemPromptFile` : fichier du prompt
- * système ajouté, requis pour un skill nommé et ignoré sinon (`skill_file` et mode classique).
+ * système ajouté, requis pour un skill nommé et ignoré sinon (`skill_file` et mode classique). `debugFile` : journal de
+ * débogage de claude (#85), calculé par le worker depuis l'identifiant du run, jamais lu dans l'instantané.
  */
-export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string): string[] {
+export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string, debugFile?: string): string[] {
   const args = ['-p', '--output-format', 'stream-json', '--verbose'];
+  if (debugFile !== undefined) {
+    if (!isDebugFileArg(debugFile)) throw new LaunchError(`journal de débogage invalide : ${JSON.stringify(debugFile.slice(0, 200))}`);
+    args.push('--debug-file', debugFile);
+  }
   // L'instantané est relu d'un meta.json synchronisé : un modèle ou une règle d'outil en `-…` deviendrait une option
   // de claude. Chaque valeur est revérifiée ici, avant tout lancement.
   const model: unknown = action.model;
@@ -357,6 +373,8 @@ export async function runClaude(
      * par une ligne finale de la consigne. Jamais lu dans l'instantané.
      */
     preparedDir?: string;
+    /** Journal de débogage de claude (#85), dans le dossier du run ; absent : pas de `--debug-file`. */
+    debugFile?: string;
   },
 ): Promise<ClaudeRun> {
   const env = claudeEnv(action, { ...process.env, ...options.env });
@@ -376,7 +394,7 @@ export async function runClaude(
   // proposables, consigne commune, SKILL.md, rappel final) ; un préambule en prompt système n'y tenait pas (voir
   // usesSystemPrompt). Mode classique : préambule et outils proposables en tête de stdin.
   const systemPrompt = usesSystemPrompt(action);
-  const args = claudeArgs(action, systemPrompt ? options.systemPromptFile : undefined);
+  const args = claudeArgs(action, systemPrompt ? options.systemPromptFile : undefined, options.debugFile);
   // Fragment du bloc `todo` (ADR-0030) : seulement pour `provides === 'todo'` ; sinon la consigne reste identique à l'octet.
   let todoPart = '';
   if (action.provides === 'todo') {
