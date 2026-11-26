@@ -6,13 +6,14 @@ import { formatDate, formatWhen, plural } from '../format.ts';
 import { useScreenError } from '../healthState.ts';
 import { useSubject } from '../hooks.ts';
 import { runPath, screenTitleRef, subjectsPath } from '../routes.ts';
-import { defaultStep, endText, jiraHref, noteText, offRouteRuns, reminders, stateWord, stepsWithoutAction, stepsWithoutActionText } from '../subjectModel.ts';
+import { defaultStep, endText, jiraHref, launchTarget, noteText, offRouteRuns, reminders, stateWord, stepsWithoutAction, stepsWithoutActionText } from '../subjectModel.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
-import { Icon, NextPrimary } from './StepActions.tsx';
+import { Icon, NextPrimary, useActsShared } from './StepActions.tsx';
+import type { ActsShared } from './StepActions.tsx';
 import { RunLine, StatePlate, StepGlyph, SubjectTimeline, tabIdOf } from './SubjectTimeline.tsx';
 import { ChevronLeftIcon, DocIcon, ExternalIcon, TicketIcon } from './SubjectIcons.tsx';
 import '../subjects.css';
@@ -81,7 +82,7 @@ function Chips({ data }: { data: SubjectDetail }) {
  * son geste (lancement direct confirmé, formulaire, reprise, marque), les autres étapes et les retours en boutons discrets
  * qui choisissent la station, les rappels (à décider, à valider, CR non lus).
  */
-function NextBlock({ data, timeline, pick, reload }: { data: SubjectDetail; timeline: Timeline; pick: (id: string) => void; reload: () => void }) {
+function NextBlock({ data, timeline, pick, reload, shared, status }: { data: SubjectDetail; timeline: Timeline; pick: (id: string) => void; reload: () => void; shared: ActsShared; status: string | null }) {
   const { subject } = data;
   const { steps, next } = timeline;
   const stepOf = (id: string) => steps.find((candidate) => candidate.id === id);
@@ -152,7 +153,7 @@ function NextBlock({ data, timeline, pick, reload }: { data: SubjectDetail; time
 
   return (
     <section className="nx" data-mode={waiting ? 'running' : undefined} aria-labelledby="nx-title">
-      <h2 className="nx__title" id="nx-title">
+      <h2 className="nx__title" id="nx-title" tabIndex={-1}>
         {waiting ? 'En cours' : 'Étape suivante'}
       </h2>
       {principal && principalStep ? (
@@ -165,7 +166,7 @@ function NextBlock({ data, timeline, pick, reload }: { data: SubjectDetail; time
           <p className="nx__why">
             {waiting ? (
               <>
-                {ruling ? <>Lancé {formatWhen(ruling.createdAt)} sur <span className="mono">{subject.jira[0] ?? subject.title}</span>. </> : null}
+                {ruling ? <>Lancé {formatWhen(ruling.createdAt)} sur <span className="mono">{launchTarget(subject)}</span>. </> : null}
                 {anchor} L’étape suivante se calculera à la fin du run.
               </>
             ) : (
@@ -175,7 +176,7 @@ function NextBlock({ data, timeline, pick, reload }: { data: SubjectDetail; time
               </>
             )}
           </p>
-          <NextPrimary key={principalStep.id} subject={subject} step={principalStep} item={principal} reload={reload}>
+          <NextPrimary key={principalStep.id} subject={subject} step={principalStep} item={principal} reload={reload} shared={shared}>
             {jumps}
           </NextPrimary>
         </>
@@ -186,6 +187,9 @@ function NextBlock({ data, timeline, pick, reload }: { data: SubjectDetail; time
         </>
       )}
       {notesHtml}
+      <p className="tl-ge__note" role="status">
+        {status}
+      </p>
     </section>
   );
 }
@@ -216,6 +220,7 @@ function Body({ data, reload }: { data: SubjectDetail; reload: () => void }) {
   const withRuns = data.runs.length - offRoute.length;
   const deduced = data.runs.filter((run) => run.attachment === 'deduit').length;
   const marks = steps.filter((step) => step.mark !== null).length;
+  const { shared, message } = useActsShared();
   const [chosen, setChosen] = useState<string | null>(null);
   // Sans choix (ou si l'étape choisie a quitté le parcours), la frise s'ouvre sur l'étape suivante, sinon sur le repère.
   const selected = timeline ? (chosen !== null && steps.some((step) => step.id === chosen) ? chosen : defaultStep(steps, timeline.next)) : null;
@@ -263,7 +268,7 @@ function Body({ data, reload }: { data: SubjectDetail; reload: () => void }) {
           </p>
           <Chips data={data} />
         </div>
-        {timeline ? <NextBlock data={data} timeline={timeline} pick={pick} reload={reload} /> : null}
+        {timeline ? <NextBlock data={data} timeline={timeline} pick={pick} reload={reload} shared={shared} status={message} /> : null}
       </Panel>
 
       {subject.warnings.length > 0 ? (
@@ -308,7 +313,14 @@ function Body({ data, reload }: { data: SubjectDetail; reload: () => void }) {
           </p>
         ) : null}
         {timeline && selected !== null ? (
-          <SubjectTimeline data={data} timeline={timeline} selected={selected} onSelect={setChosen} reload={reload} />
+          <SubjectTimeline data={data} timeline={timeline} selected={selected} onSelect={setChosen} reload={reload} shared={shared} />
+        ) : timeline ? (
+          <p className="subj-warnline" role="status">
+            <StatusGlyph status="TIMEOUT" />
+            <span>
+              Le parcours <span className="mono">{subject.journeyId}</span> ne compte aucune étape : rien à afficher.
+            </span>
+          </p>
         ) : (
           <p className="subj-warnline" role="status">
             <StatusGlyph status="TIMEOUT" />

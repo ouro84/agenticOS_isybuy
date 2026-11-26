@@ -113,12 +113,6 @@ export function nextTextOf(next: TimelineNext | null): NextText {
   return null;
 }
 
-/** Libellé d'une étape lu dans les propositions de `next`, sinon son identifiant ; utile quand la liste des étapes n'est pas là (accueil). */
-export function stepLabelIn(next: TimelineNext | null, stepId: string): string {
-  const found = [next?.principal ?? null, ...(next?.secondary ?? []), ...(next?.returns ?? [])].find((entry) => entry?.stepId === stepId);
-  return found?.label ?? stepId;
-}
-
 /** Étapes dont l'action est inconnue ou non lançable : testabilité du parcours (D17). */
 export function stepsWithoutAction<S extends Pick<TimelineStep, 'kind' | 'declaredAction'>>(steps: readonly S[]): S[] {
   return steps.filter((step) => step.kind === 'jalon' && step.declaredAction !== null);

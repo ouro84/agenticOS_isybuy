@@ -1181,7 +1181,7 @@ a.subj-badge:hover .subj-badge__title {
   grid-template-columns: 22px minmax(0, 1fr);
   align-items: center;
   gap: 2px 10px;
-  min-height: 44px;
+  min-height: var(--touch);
   padding: 6px 12px;
   border: var(--border-width) solid var(--color-border);
   background: var(--color-surface);
@@ -1254,6 +1254,7 @@ a.subj-badge:hover .subj-badge__title {
   --st-min: 112px;
   --top: 40px; /* place des branches */
   --bottom: 48px; /* place du retour */
+  --tl-fade: 36px; /* largeur du fondu de bord */
   display: grid;
   gap: 6px;
   margin: 0 calc(var(--panel-pad-x) * -1);
@@ -1284,13 +1285,13 @@ a.subj-badge:hover .subj-badge__title {
 }
 /* Fondu au bord quand il reste des étapes à voir de ce côté */
 .tl__scroll[data-more~='left'] {
-  mask-image: linear-gradient(to right, transparent 0, #000 36px);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--tl-fade));
 }
 .tl__scroll[data-more~='right'] {
-  mask-image: linear-gradient(to left, transparent 0, #000 36px);
+  mask-image: linear-gradient(to left, transparent 0, #000 var(--tl-fade));
 }
 .tl__scroll[data-more~='left'][data-more~='right'] {
-  mask-image: linear-gradient(to right, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--tl-fade), #000 calc(100% - var(--tl-fade)), transparent 100%);
 }
 .tl__track {
   position: relative;
@@ -1333,11 +1334,13 @@ a.subj-badge:hover .subj-badge__title {
 .tl__loop-label {
   fill: var(--color-text);
   font-family: var(--font-display);
-  font-size: 12px;
-  font-weight: 600;
-}
-.tl__loop-pad {
-  fill: var(--color-surface);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  /* Halo de la couleur du fond : l'étiquette coupe le tracé sans rectangle à dimensionner */
+  paint-order: stroke;
+  stroke: var(--color-surface);
+  stroke-width: 6px;
+  stroke-linejoin: round;
 }
 
 .tl__stations {
@@ -1352,7 +1355,7 @@ a.subj-badge:hover .subj-badge__title {
   align-content: start;
   gap: 4px;
   min-width: var(--st-min);
-  min-height: 44px;
+  min-height: var(--touch);
   padding: 0 6px 10px;
   border: 0;
   background: none;
@@ -1377,7 +1380,7 @@ a.subj-badge:hover .subj-badge__title {
 }
 .tl-st__label {
   font-family: var(--font-display);
-  font-size: 0.875rem;
+  font-size: var(--text-small);
   font-weight: var(--weight-bold);
   line-height: 1.15;
 }
@@ -1514,7 +1517,7 @@ a.subj-badge:hover .subj-badge__title {
 @media (max-width: 820px) {
   .nx__notes a,
   .nx__link {
-    min-height: 44px;
+    min-height: var(--touch);
   }
 }
 @media (max-width: 560px) {
@@ -1524,7 +1527,7 @@ a.subj-badge:hover .subj-badge__title {
     --bottom: 46px;
   }
   .tl-st__label {
-    font-size: 0.8125rem;
+    font-size: var(--text-s);
   }
   .tl-fd__head > .sgl {
     width: 34px;
@@ -1556,11 +1559,11 @@ a.subj-badge:hover .subj-badge__title {
   .tl .btn,
   .tl-fd .btn,
   .nx .btn {
-    min-height: 44px;
+    min-height: var(--touch);
   }
   .tl .btn--icon,
   .tl-fd .btn--icon {
-    width: 44px;
+    width: var(--touch);
   }
   .tl-older > summary,
   .tl-menu__item,
@@ -1568,7 +1571,7 @@ a.subj-badge:hover .subj-badge__title {
   .jrun,
   .nx__notes a,
   .nx__link {
-    min-height: 44px;
+    min-height: var(--touch);
   }
 }
 @media (prefers-reduced-motion: no-preference) {

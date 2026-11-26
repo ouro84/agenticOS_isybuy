@@ -12,6 +12,7 @@ import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { Icon, StepGestureBar, continuePath } from './StepActions.tsx';
+import type { ActsShared } from './StepActions.tsx';
 
 type Run = SubjectDetail['runs'][number];
 
@@ -152,11 +153,11 @@ const SEND_WORDS: Record<'running' | 'to-validate' | 'validated' | 'reopened', s
 };
 
 /** Étape de révision : l'état de l'envoi, ses deux liens (run d'origine, cible), le rappel. Jamais lancée par la frise. */
-function RevisionBlock({ step, runs }: { step: TimelineStep; runs: Run[] }) {
+function RevisionBlock({ step, runs, closed }: { step: TimelineStep; runs: Run[]; closed: boolean }) {
   const ruling = step.ruling?.kind === 'envoi' ? step.ruling : null;
   const lamp = (id: string): boolean => runs.some((run) => run.id === id && isUnread(run));
   if (!ruling) {
-    return step.origin ? (
+    return step.origin && !closed ? (
       <div className="tl-rv">
         <p className="tl-none">Pas encore d’envoi.</p>
         <ul className="tl-rv__links">
@@ -230,9 +231,10 @@ interface DetailProps {
   step: TimelineStep;
   select: (id: string) => void;
   reload: () => void;
+  shared: ActsShared;
 }
 
-function Detail({ data, timeline, step, select, reload }: DetailProps) {
+function Detail({ data, timeline, step, select, reload, shared }: DetailProps) {
   const { steps, next } = timeline;
   const index = steps.indexOf(step);
   const prev = steps[index - 1];
@@ -284,7 +286,7 @@ function Detail({ data, timeline, step, select, reload }: DetailProps) {
       </div>
       <div className="tl-fd__body">
         {questionsOnly ? (
-          <RevisionBlock step={step} runs={data.runs} />
+          <RevisionBlock step={step} runs={data.runs} closed={closed} />
         ) : (
           <>
             {mark ? (
@@ -310,12 +312,12 @@ function Detail({ data, timeline, step, select, reload }: DetailProps) {
             ) : null}
           </>
         )}
-        {step.ruling?.kind === 'run' && step.note === 'questions-a-repondre' ? (
+        {!closed && step.ruling?.kind === 'run' && step.note === 'questions-a-repondre' ? (
           <p className="tl-none">
             Ce run porte des questions : répondre depuis son compte rendu, ou <Link to={continuePath(step.ruling.runId)}>continuer</Link> à la main.
           </p>
         ) : null}
-        <StepGestureBar key={step.id} subject={data.subject} step={step} closed={closed} reload={reload} emphasize={isNext} />
+        <StepGestureBar key={step.id} subject={data.subject} step={step} closed={closed} reload={reload} shared={shared} emphasize={isNext} />
       </div>
       <div className="tl-fd__walk">
         {prev ? (
@@ -344,7 +346,7 @@ interface Wires {
   height: number;
   rails: { x1: number; y1: number; x2: number; y2: number; to: StepState }[];
   branches: { d: string; arrow: string }[];
-  loops: { d: string; arrow: string; label: string; cx: number; low: number; w: number }[];
+  loops: { d: string; arrow: string; label: string; cx: number; low: number }[];
 }
 
 function measure(track: HTMLElement, buttons: Record<string, HTMLElement | null>, steps: TimelineStep[]): Wires | null {
@@ -393,7 +395,6 @@ function measure(track: HTMLElement, buttons: Record<string, HTMLElement | null>
       label,
       cx: (a.x + b.x) / 2,
       low,
-      w: label.length * 6.6 + 14,
     });
   }
   return wires;
@@ -407,9 +408,10 @@ interface TimelineProps {
   selected: string;
   onSelect: (id: string) => void;
   reload: () => void;
+  shared: ActsShared;
 }
 
-export function SubjectTimeline({ data, timeline, selected, onSelect, reload }: TimelineProps) {
+export function SubjectTimeline({ data, timeline, selected, onSelect, reload, shared }: TimelineProps) {
   const { steps, next } = timeline;
   const closed = data.subject.status === 'clos';
   const scroller = useRef<HTMLDivElement>(null);
@@ -445,8 +447,14 @@ export function SubjectTimeline({ data, timeline, selected, onSelect, reload }: 
     const observer = new ResizeObserver(() => wire());
     if (track.current) observer.observe(track.current);
     if (scroller.current) observer.observe(scroller.current);
-    void document.fonts?.ready.then(wire);
-    return () => observer.disconnect();
+    let cancelled = false;
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) wire();
+    });
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
   }, [wire]);
 
   // L'étape choisie vient au centre de la frise (sans déplacer la page).
@@ -507,7 +515,6 @@ export function SubjectTimeline({ data, timeline, selected, onSelect, reload }: 
                 <g key={`loop-${i}`}>
                   <path className="tl__loop" d={loop.d} />
                   <path className="tl__arrow tl__arrow--loop" d={loop.arrow} />
-                  <rect className="tl__loop-pad" x={loop.cx - loop.w / 2} y={loop.low - 9} width={loop.w} height={18} />
                   <text className="tl__loop-label" x={loop.cx} y={loop.low + 4} textAnchor="middle">
                     {loop.label}
                   </text>
@@ -570,7 +577,7 @@ export function SubjectTimeline({ data, timeline, selected, onSelect, reload }: 
           </div>
         </div>
       </div>
-      <Detail data={data} timeline={timeline} step={step} select={onSelect} reload={reload} />
+      <Detail data={data} timeline={timeline} step={step} select={onSelect} reload={reload} shared={shared} />
     </>
   );
 }

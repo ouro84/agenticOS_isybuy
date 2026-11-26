@@ -114,15 +114,34 @@ interface Failure extends StepFailure {
   actionId: string | null;
 }
 
+/** Ce que partagent tous les gestes d'une page de sujet : un seul geste en vol, et l'annonce de leur issue. */
+export interface ActsShared {
+  lock: { current: boolean };
+  /** Dit l'issue d'une marque dans une zone stable et rend le focus à l'élément `focusId`, que le rechargement ne démonte pas. */
+  announce: (message: string, focusId: string) => void;
+}
+
+/** Verrou et message partagés, à poser au-dessus des composants qu'un rechargement peut remonter. */
+export function useActsShared(): { shared: ActsShared; message: string | null } {
+  const lock = useRef(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const shared = useRef<ActsShared>({
+    lock,
+    announce: (text, focusId) => {
+      setMessage(text);
+      requestAnimationFrame(() => document.getElementById(focusId)?.focus({ preventScroll: true }));
+    },
+  });
+  return { shared: shared.current, message };
+}
+
 /**
  * Les gestes qui écrivent ou lancent : un seul à la fois, refus gardé pour l'affichage. Un lancement ou un Rejouer réussi
  * ouvre le nouveau run ; une marque relit la page.
  */
-function useStepActs(subject: Subject, step: TimelineStep | undefined, reload: () => void) {
+function useStepActs(subject: Subject, step: TimelineStep | undefined, reload: () => void, shared: ActsShared, focusId: string) {
   const [busy, setBusy] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const [done, setDone] = useState<string | null>(null);
-  const busyRef = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -132,11 +151,10 @@ function useStepActs(subject: Subject, step: TimelineStep | undefined, reload: (
   }, []);
 
   const guard = async (key: string, context: 'launch' | 'replay' | 'mark', work: () => Promise<void>): Promise<void> => {
-    if (busyRef.current) return;
-    busyRef.current = true;
+    if (shared.lock.current) return;
+    shared.lock.current = true;
     setBusy(key);
     setFailure(null);
-    setDone(null);
     try {
       await work();
     } catch (err) {
@@ -145,7 +163,7 @@ function useStepActs(subject: Subject, step: TimelineStep | undefined, reload: (
         setFailure({ ...describeStepFailure(like, context), actionId: step?.action?.id ?? null });
       }
     } finally {
-      busyRef.current = false;
+      shared.lock.current = false;
       if (mounted.current) setBusy(null);
     }
   };
@@ -158,7 +176,6 @@ function useStepActs(subject: Subject, step: TimelineStep | undefined, reload: (
   return {
     busy,
     failure,
-    done,
     clear: () => setFailure(null),
     launch: (params: Record<string, string>) =>
       guard('launch', 'launch', async () => {
@@ -175,14 +192,14 @@ function useStepActs(subject: Subject, step: TimelineStep | undefined, reload: (
       guard(state, 'mark', async () => {
         if (!step) return;
         await markStep(subject.id, step.id, state);
-        if (mounted.current) setDone(state === 'fait' ? `${step.label} marquée faite.` : `${step.label} marquée sans objet.`);
+        shared.announce(state === 'fait' ? `${step.label} marquée faite.` : `${step.label} marquée sans objet.`, focusId);
         reload();
       }),
     unmark: () =>
       guard('annuler', 'mark', async () => {
         if (!step) return;
         await unmarkStep(subject.id, step.id);
-        if (mounted.current) setDone(`Marque de ${step.label} retirée.`);
+        shared.announce(`Marque de ${step.label} retirée.`, focusId);
         reload();
       }),
   };
@@ -214,6 +231,7 @@ interface NextPrimaryProps {
   step: TimelineStep;
   item: NextItem;
   reload: () => void;
+  shared: ActsShared;
   /** Propositions secondaires (autres étapes, retours) : à la suite des gestes, masquées pendant la confirmation. */
   children?: ReactNode;
 }
@@ -223,9 +241,9 @@ interface NextPrimaryProps {
  * (« Lancer <étape> sur <clé> ? », Lancer / Annuler) avant d'appeler `POST /api/runs`, « Lancer… avec le formulaire »
  * restant à côté. Le serveur et le CLI refont tous les contrôles.
  */
-export function NextPrimary({ subject, step, item, reload, children }: NextPrimaryProps) {
+export function NextPrimary({ subject, step, item, reload, shared, children }: NextPrimaryProps) {
   const uid = useId();
-  const acts = useStepActs(subject, step, reload);
+  const acts = useStepActs(subject, step, reload, shared, 'nx-title');
   const [confirming, setConfirming] = useState(false);
   const goRef = useRef<HTMLButtonElement>(null);
   const yesRef = useRef<HTMLButtonElement>(null);
@@ -390,11 +408,6 @@ export function NextPrimary({ subject, step, item, reload, children }: NextPrima
       </div>
       {hint}
       {acts.failure ? <FailureNote failure={acts.failure} subject={subject} /> : null}
-      {acts.done ? (
-        <p className="tl-ge__note" role="status">
-          {acts.done}
-        </p>
-      ) : null}
     </>
   );
 }
@@ -416,13 +429,14 @@ interface GestureBarProps {
   step: TimelineStep;
   closed: boolean;
   reload: () => void;
+  shared: ActsShared;
   /** Le premier geste visible prend l'accent (l'étape est la suivante). */
   emphasize?: boolean;
 }
 
-export function StepGestureBar({ subject, step, closed, reload, emphasize = false }: GestureBarProps) {
+export function StepGestureBar({ subject, step, closed, reload, shared, emphasize = false }: GestureBarProps) {
   const uid = useId();
-  const acts = useStepActs(subject, step, reload);
+  const acts = useStepActs(subject, step, reload, shared, 'subj-detail');
   const { shown, menu } = stepGestures(step, closed);
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -451,6 +465,7 @@ export function StepGestureBar({ subject, step, closed, reload, emphasize = fals
   };
   const press = (gesture: StepGesture): void => {
     setOpen(false);
+    toggle.current?.focus({ preventScroll: true });
     if (gesture === 'rejouer' && step.replay) void acts.replay(step.replay.runId);
     else if (gesture === 'fait' || gesture === 'sans-objet') void acts.mark(gesture);
     else if (gesture === 'annuler') void acts.unmark();
@@ -494,7 +509,13 @@ export function StepGestureBar({ subject, step, closed, reload, emphasize = fals
   };
 
   return (
-    <div className="tl-ge" ref={wrap}>
+    <div
+      className="tl-ge"
+      ref={wrap}
+      onBlur={(event) => {
+        if (open && !(event.relatedTarget instanceof Node && wrap.current?.contains(event.relatedTarget))) setOpen(false);
+      }}
+    >
       {shown.map(button)}
       {menu.length > 0 ? (
         <>
@@ -536,11 +557,6 @@ export function StepGestureBar({ subject, step, closed, reload, emphasize = fals
         </>
       ) : null}
       {acts.failure ? <FailureNote failure={acts.failure} subject={subject} /> : null}
-      {acts.done ? (
-        <p className="tl-ge__note" role="status">
-          {acts.done}
-        </p>
-      ) : null}
     </div>
   );
 }
