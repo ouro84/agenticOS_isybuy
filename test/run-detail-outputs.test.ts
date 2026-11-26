@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { ScriptAction } from '../src/registry/schema.ts';
+import { pathToFileURL } from 'node:url';
+import { appendixSections } from '../src/runs/report.ts';
 import { createApp } from '../src/server/app.ts';
 import type { IndexReader } from '../src/server/app.ts';
 import { MarksStore } from '../src/server/marks.ts';
@@ -37,9 +39,9 @@ function fakeRun(id: string, outputs: unknown, actionId = 'spec') {
   };
 }
 
-function makeApp(documentsFs?: OpenFs) {
+function makeApp(documentsFs?: OpenFs, report: { frontmatter: Record<string, unknown>; body: string } | null = null) {
   const index = {
-    list: () => runs, get: (id: string) => runs.find((run) => run.folder === id), report: () => null, errors: () => [], epoch: 1, startedAt: 0,
+    list: () => runs, get: (id: string) => runs.find((run) => run.folder === id), report: () => report, errors: () => [], epoch: 1, startedAt: 0,
   } as unknown as IndexReader;
   const marks = new MarksStore({ index: { ...index, setMarks: () => {} } as never });
   return createApp({
@@ -75,7 +77,10 @@ describe('GET /api/runs/:id : fichiers produits', () => {
     assert.equal(status, 200, body);
     assert.deepEqual(json.outputs, [{ n: 0, name: 'a.md', state: 'ok' }]);
     assert.ok(!('outputs' in json.meta), 'meta sans outputs');
-    assert.ok(!JSON.stringify(json.outputs).includes('work'), 'aucun chemin dans outputs');
+    const outputsText = JSON.stringify(json.outputs);
+    for (const forbidden of [root, JSON.stringify(root).slice(1, -1), root.replaceAll(path.sep, '/'), path.basename(root)]) {
+      assert.ok(!outputsText.includes(forbidden), `aucun chemin dans outputs : ${forbidden}`);
+    }
     assert.ok(!body.includes(JSON.stringify(path.join(work, 'a.md')).slice(1, -1)), 'le fichier produit n’apparaît nulle part dans la réponse');
   });
 
@@ -116,5 +121,53 @@ describe('GET /api/runs/:id : fichiers produits', () => {
     const { json } = await detail(makeApp(fs));
     assert.equal(json.outputs.length, 50);
     assert.equal(seen.filter((f) => f === work).length, 1);
+  });
+});
+
+describe('GET /api/runs/:id : section « Fichiers produits » du CR (#98)', () => {
+  it('la section écrite par report.ts disparaît de l’affichage : ni file:/// ni dossier racine dans toute la réponse', async () => {
+    const a = file('a.md');
+    const b = file('b.md');
+    const appendix = appendixSections({ permissionDenials: [{ tool_name: 'Bash', tool_input: { command: 'ls' } }], outputs: [a, b] });
+    assert.match(appendix, /file:\/\/\//, 'le fixture porte bien la section');
+    const run = fakeRun('run-1', [a, b]);
+    // Le cwd de l'action reste dans meta.action : on le retire du fixture pour juger tout le corps de la réponse.
+    (run.meta as { action: unknown }).action = { label: 'Spec' };
+    runs = [run];
+    const body = `# Compte rendu\n\nTout est dit.\n\n${appendix}`;
+    const { json, body: text } = await detail(makeApp(undefined, { frontmatter: {}, body }));
+    assert.match(json.report.body, /Tout est dit\./);
+    assert.match(json.report.body, /## Permissions refusées/, 'l’autre section reste');
+    assert.ok(!json.report.body.includes('Fichiers produits'));
+    for (const forbidden of [
+      'file:///', root, JSON.stringify(root).slice(1, -1), root.replaceAll(path.sep, '/'), path.basename(root), pathToFileURL(root).href,
+    ]) {
+      assert.ok(!text.includes(forbidden), `réponse sans : ${forbidden}`);
+    }
+  });
+
+  it('une section de même titre qui ne suit pas le format du rapport reste intacte', async () => {
+    runs = [fakeRun('run-1', [file('a.md')])];
+    const body = '# CR\n\n## Fichiers produits\n\nVoir le dossier livrable, tout est prêt.\n';
+    assert.equal((await detail(makeApp(undefined, { frontmatter: {}, body }))).json.report.body, body);
+    const mixed = `# CR\n\n## Fichiers produits\n\n- [a.md](file:///C:/x/a.md)\n- et une phrase de l’agent\n`;
+    assert.equal((await detail(makeApp(undefined, { frontmatter: {}, body: mixed }))).json.report.body, mixed);
+  });
+
+  it('seule la dernière section est retirée ; un corps sans section est rendu tel quel', async () => {
+    const a = file('a.md');
+    runs = [fakeRun('run-1', [a])];
+    const earlier = '## Fichiers produits\n\nMes notes.\n\n## Suite\n\nTexte.';
+    const withAppendix = `${earlier}\n\n${appendixSections({ permissionDenials: null, outputs: [a] })}`;
+    const shown = (await detail(makeApp(undefined, { frontmatter: {}, body: withAppendix }))).json.report.body;
+    assert.equal(shown, earlier);
+    assert.equal((await detail(makeApp(undefined, { frontmatter: {}, body: 'Rien.' }))).json.report.body, 'Rien.');
+  });
+
+  it('nom d’un fichier avec substitut isolé : pas de 500, remplacé par ?', async () => {
+    runs = [fakeRun('run-1', ['C:\\w\\a\ud800b.md'])];
+    const { status, json } = await detail(makeApp());
+    assert.equal(status, 200);
+    assert.equal(json.outputs[0].name, 'a?b.md');
   });
 });

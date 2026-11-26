@@ -2,16 +2,18 @@
 // open et reveal, servi avec un type sûr et des en-têtes durcis. Application Hono sans réseau, dossiers temporaires.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { after, before, describe, it } from 'node:test';
+import { Hono } from 'hono';
 import type { ScriptAction } from '../src/registry/schema.ts';
-import { createApp } from '../src/server/app.ts';
-import type { IndexReader } from '../src/server/app.ts';
+import { createApp, streamFile } from '../src/server/app.ts';
+import type { IndexReader, PreviewIo } from '../src/server/app.ts';
 import { MarksStore } from '../src/server/marks.ts';
-import type { OpenFs } from '../src/server/open.ts';
-import { servedHeaders } from '../src/server/open.ts';
+import type { FileOpener, OpenFs } from '../src/server/open.ts';
+import { safeDisplayName, servedHeaders } from '../src/server/open.ts';
 import { SearchIndex } from '../src/server/search.ts';
 
 const HOST = { host: '127.0.0.1:1' };
@@ -38,7 +40,7 @@ function fakeRun(id: string, outputs: unknown, metaCwd: string = work) {
   };
 }
 
-function makeApp(options: { registryCwd?: string | null; documentsFs?: OpenFs } = {}) {
+function makeApp(options: { registryCwd?: string | null; documentsFs?: OpenFs; openFile?: FileOpener; revealFile?: FileOpener; previewIo?: PreviewIo } = {}) {
   const index = {
     list: () => runs, get: (id: string) => runs.find((run) => run.folder === id), report: () => null, errors: () => [], epoch: 1, startedAt: 0,
   } as unknown as IndexReader;
@@ -47,6 +49,9 @@ function makeApp(options: { registryCwd?: string | null; documentsFs?: OpenFs } 
   return createApp({
     index, marks, search: new SearchIndex(), distDir: root, getPort: () => 1, registry: { actions, journeys: [] },
     ...(options.documentsFs && { documentsFs: options.documentsFs }),
+    ...(options.openFile && { openFile: options.openFile }),
+    ...(options.revealFile && { revealFile: options.revealFile }),
+    ...(options.previewIo && { previewIo: options.previewIo }),
   });
 }
 
@@ -155,8 +160,8 @@ describe('GET /api/runs/:id/outputs/:n', () => {
     const app = makeApp({ documentsFs: fs });
     for (let n = 0; n < 4; n++) {
       const r = await get(app, `/api/runs/run-1/outputs/${n}`);
-      assert.ok([403, 404].includes(r.status), String(n));
-      assert.notEqual(r.status, 200);
+      assert.equal(r.status, 404, String(n));
+      assert.equal(r.json.code, 'unknown', String(n));
     }
     assert.deepEqual(seen, []);
   });
@@ -234,5 +239,160 @@ describe('GET /api/runs/:id/outputs/:n', () => {
       const r = await get(app, `/api/runs/run-1/outputs/${n}`);
       assert.ok(!r.body.includes(root), String(n));
     }
+  });
+});
+
+describe('plafond de 50 entrées (#98)', () => {
+  it('n >= 50 : 404 unknown sur GET, preview, open et reveal, comme la liste ; 49 reste servi', async () => {
+    const entries = Array.from({ length: 51 }, (_, i) => file(`p${i}.md`));
+    runs = [fakeRun('run-1', entries)];
+    const opened: string[] = [];
+    const app = makeApp({ openFile: (f) => opened.push(f), revealFile: (f) => opened.push(f) });
+    assert.equal((await get(app, '/api/runs/run-1/outputs/49')).status, 200);
+    for (const suffix of ['', '/preview']) {
+      const r = await get(app, `/api/runs/run-1/outputs/50${suffix}`);
+      assert.equal(r.status, 404, suffix);
+      assert.equal(r.json.code, 'unknown', suffix);
+    }
+    for (const action of ['open', 'reveal']) {
+      const res = await app.request(`/api/runs/run-1/outputs/50/${action}`, { method: 'POST', headers: { ...HOST, 'x-agenticos': '1' } });
+      assert.equal(res.status, 404, action);
+      assert.equal((await res.json()).code, 'unknown', action);
+    }
+    assert.deepEqual(opened, []);
+  });
+});
+
+describe('HEAD : aucun descripteur ouvert (#98)', () => {
+  it('la route outputs ne rouvre rien pour un HEAD, un seul descripteur pour un GET', async () => {
+    runs = [fakeRun('run-1', [file('h.md', 'contenu')])];
+    let opens = 0;
+    const fs: OpenFs = { realpath: (f) => realpathSync(f), isFile: (f) => statSync(f).isFile(), openRead: (f) => { opens++; return openSync(f, 'r'); } };
+    const app = makeApp({ documentsFs: fs });
+    const head = await app.request('/api/runs/run-1/outputs/0', { method: 'HEAD', headers: HOST });
+    assert.equal(head.status, 200);
+    assert.equal(opens, 0, 'HEAD sans descripteur');
+    const res = await get(app, '/api/runs/run-1/outputs/0');
+    assert.equal(res.body, 'contenu');
+    assert.equal(opens, 1);
+  });
+
+  it('streamFile (aussi utilisé par la route transcript) : HEAD n’ouvre aucun flux, GET en ouvre un', async () => {
+    let opened = 0;
+    const open = () => { opened++; return Readable.from([Buffer.from('abc')]); };
+    const app = new Hono();
+    app.get('/x', (c) => streamFile(c, 'f', { 'Content-Type': 'text/plain' }, open));
+    assert.equal((await app.request('/x', { method: 'HEAD' })).status, 200);
+    assert.equal(opened, 0);
+    assert.equal(await (await app.request('/x')).text(), 'abc');
+    assert.equal(opened, 1);
+  });
+});
+
+describe('nom servi et en-têtes en profondeur (#98)', () => {
+  it('filename* vient du fichier réel validé, pas du nom listé (.exe listé, .docx réel)', async () => {
+    const real = file('vrai.docx');
+    const listed = path.join(work, 'faux.exe');
+    const fs: OpenFs = { realpath: (f) => (f === listed ? real : realpathSync(f)), isFile: (f) => statSync(f).isFile() };
+    runs = [fakeRun('run-1', [listed])];
+    const res = await makeApp({ documentsFs: fs }).request('/api/runs/run-1/outputs/0', { headers: HOST });
+    assert.equal(res.status, 200);
+    const disposition = String(res.headers.get('content-disposition'));
+    assert.match(disposition, /vrai\.docx$/);
+    assert.ok(!disposition.includes('exe'));
+  });
+
+  it('substitut isolé : jamais de 500, remplacé par ?', () => {
+    const name = 'a\ud800b.md';
+    assert.equal(safeDisplayName(name), 'a?b.md');
+    assert.doesNotThrow(() => servedHeaders('C:\\x\\a.md', name));
+    assert.equal(servedHeaders('C:\\x\\a.md', name)['Content-Disposition'], "inline; filename*=UTF-8''a%3Fb.md");
+    assert.equal(safeDisplayName('e\u0301 😀.md'), 'e\u0301 😀.md', 'une paire valide est gardée');
+  });
+
+  it('CORP same-origin, X-Frame-Options DENY ; CSP sandbox pour texte et image, pas pour le PDF', () => {
+    for (const name of ['a.md', 'a.txt', 'a.csv', 'a.png', 'a.jpg', 'a.jpeg']) {
+      const h = servedHeaders(`C:\\x\\${name}`, name);
+      assert.equal(h['Cross-Origin-Resource-Policy'], 'same-origin', name);
+      assert.equal(h['X-Frame-Options'], 'DENY', name);
+      assert.equal(h['Content-Security-Policy'], "default-src 'none'; sandbox", name);
+    }
+    const pdf = servedHeaders('C:\\x\\a.pdf', 'a.pdf');
+    assert.equal(pdf['Cross-Origin-Resource-Policy'], 'same-origin');
+    assert.equal(pdf['X-Frame-Options'], 'DENY');
+    assert.equal(pdf['Content-Security-Policy'], undefined);
+  });
+
+  it('la route porte ces en-têtes', async () => {
+    runs = [fakeRun('run-1', [file('e.md')])];
+    const res = await makeApp().request('/api/runs/run-1/outputs/0', { headers: HOST });
+    assert.equal(res.headers.get('cross-origin-resource-policy'), 'same-origin');
+    assert.equal(res.headers.get('x-frame-options'), 'DENY');
+    assert.equal(res.headers.get('content-security-policy'), "default-src 'none'; sandbox");
+  });
+});
+
+describe('course entre vérification et lecture (#98)', () => {
+  /** Faux système de fichiers : le premier realpath du fichier est vrai, les suivants passent par `later`. */
+  const racing = (target: string, later: () => string) => {
+    let calls = 0;
+    const closed: number[] = [];
+    const fs: OpenFs = {
+      realpath: (f) => (f === target && ++calls > 1 ? later() : realpathSync(f)),
+      isFile: (f) => statSync(f).isFile(),
+      close: (fd) => { closed.push(fd); closeSync(fd); },
+    };
+    return { fs, closed };
+  };
+  const plain: OpenFs = { realpath: (f) => realpathSync(f), isFile: (f) => statSync(f).isFile() };
+
+  it('chemin qui change de fichier après l’ouverture : 404 absent, descripteur fermé', async () => {
+    const target = realpathSync(file('r1.md', 'un'));
+    const other = realpathSync(file('r2.md', 'deux'));
+    runs = [fakeRun('run-1', [target])];
+    const { fs, closed } = racing(target, () => other);
+    const r = await get(makeApp({ documentsFs: fs }), '/api/runs/run-1/outputs/0');
+    assert.equal(r.status, 404);
+    assert.equal(r.json.code, 'absent');
+    assert.equal(closed.length, 1);
+  });
+
+  it('chemin qui sort de la racine après l’ouverture : 404 absent', async () => {
+    const target = realpathSync(file('r3.md', 'un'));
+    const out = realpathSync(file('r4.md', 'dehors', outside));
+    runs = [fakeRun('run-1', [target])];
+    const r = await get(makeApp({ documentsFs: racing(target, () => out).fs }), '/api/runs/run-1/outputs/0');
+    assert.equal(r.status, 404);
+    assert.equal(r.json.code, 'absent');
+  });
+
+  it('descripteur ouvert sur un autre fichier que le chemin (échange avant l’ouverture) : 404 absent', async () => {
+    const target = realpathSync(file('r5.md', 'un'));
+    const other = realpathSync(file('r6.md', 'deux'));
+    runs = [fakeRun('run-1', [target])];
+    const fs: OpenFs = { ...plain, openRead: () => openSync(other, 'r') };
+    const r = await get(makeApp({ documentsFs: fs }), '/api/runs/run-1/outputs/0');
+    assert.equal(r.status, 404);
+    assert.equal(r.json.code, 'absent');
+  });
+
+  it('sans course : 200 et contenu servi depuis le descripteur vérifié', async () => {
+    const target = file('r7.md', 'stable');
+    runs = [fakeRun('run-1', [target])];
+    const r = await get(makeApp({ documentsFs: plain }), '/api/runs/run-1/outputs/0');
+    assert.equal(r.status, 200);
+    assert.equal(r.body, 'stable');
+  });
+
+  it('preview : même garde', async () => {
+    const target = realpathSync(file('r8.md', 'un'));
+    const other = realpathSync(file('r9.md', 'deux'));
+    runs = [fakeRun('run-1', [target])];
+    const r = await get(makeApp({ documentsFs: racing(target, () => other).fs }), '/api/runs/run-1/outputs/0/preview');
+    assert.equal(r.status, 404);
+    assert.equal(r.json.code, 'absent');
+    const ok = await get(makeApp({ documentsFs: plain }), '/api/runs/run-1/outputs/0/preview');
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json.content, 'un');
   });
 });

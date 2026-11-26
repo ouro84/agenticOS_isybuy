@@ -74,7 +74,8 @@ export function OutputRow({ name, extension, access, folder = null, busy, previe
             <span className="visually-hidden"> : ouvrir dans l’application</span>
           </button>
         ) : (
-          <span className="doc__name mono" id={nameId} title={name}>
+          // Nom non cliquable : focalisable par programme (le focus d'un aperçu fermé seul y revient) et relié à sa raison.
+          <span className="doc__name mono" id={nameId} title={name} tabIndex={nameId === undefined ? undefined : -1} aria-describedby={reason !== null ? whyId : undefined}>
             {label}
           </span>
         )}
@@ -204,9 +205,12 @@ export function RunOutputs({ run }: { run: RunDetail }) {
   });
   const previewRow = previewN === null ? null : (rows.find((row) => row.output.n === previewN && row.access.preview) ?? null);
 
-  // Le fichier de l'aperçu n'est plus disponible : l'aperçu se ferme.
+  // Le fichier de l'aperçu n'est plus disponible : l'aperçu se ferme et le focus va au nom de la ligne si elle existe encore,
+  // sinon au titre de la section (le focus ne reste jamais sur un élément retiré).
   useEffect(() => {
-    if (previewN !== null && previewRow === null) setPreviewN(null);
+    if (previewN === null || previewRow !== null) return;
+    setPreviewN(null);
+    (document.getElementById(runOutputNameId(previewN)) ?? document.getElementById('outputs-title'))?.focus();
   }, [previewN, previewRow]);
 
   const close = useCallback((): void => {
@@ -236,7 +240,7 @@ export function RunOutputs({ run }: { run: RunDetail }) {
   return (
     <section className="panel run-files docs" aria-labelledby="outputs-title">
       <header className="zone-head">
-        <h2 id="outputs-title" className="zone-head__title">
+        <h2 id="outputs-title" className="zone-head__title" tabIndex={-1}>
           Fichiers produits
         </h2>
         <span className="zone-head__count">

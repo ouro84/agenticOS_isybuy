@@ -47,7 +47,7 @@ import { AGENTICOS_ROOT, isForeignHost, isRunIdShape, markOrphan, requestStop, r
 import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
 import { answersUnreadable, loadAnswers, markSent, saveDraft } from './answers.ts';
-import { isOpenBlockedOutput, MAX_PREVIEW_BYTES, PREVIEW_EXTENSIONS, realRootCache, resolveOpenable, resolveRunOutput, servedHeaders } from './open.ts';
+import { isOpenBlockedOutput, MAX_PREVIEW_BYTES, openVerified, PREVIEW_EXTENSIONS, realRootCache, resolveOpenable, resolveRunOutput, safeDisplayName, servedHeaders } from './open.ts';
 import type { FileOpener, OpenFs } from './open.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
@@ -446,9 +446,13 @@ function acceptableId(id: string): boolean {
   return id.length > 0 && id.length <= MAX_ID_LENGTH && !CONTROL_CHARS.test(id) && !id.includes('..');
 }
 
-/** Sert un fichier par flux, jamais lu en entier en mémoire. */
-function streamFile(c: Context, file: string, headers: Record<string, string>) {
-  const body = Readable.toWeb(createReadStream(file)) as unknown as ReadableStream;
+/**
+ * Sert un fichier par flux, jamais lu en entier en mémoire. Un HEAD n'ouvre aucun flux : le corps serait jeté, et un flux
+ * jamais lu garderait son descripteur ouvert. `open` crée le flux au moment de la réponse (injectable en test).
+ */
+export function streamFile(c: Context, file: string, headers: Record<string, string>, open: (file: string) => Readable = (target) => createReadStream(target)) {
+  if (c.req.method === 'HEAD') return c.body(null, 200, headers);
+  const body = Readable.toWeb(open(file)) as unknown as ReadableStream;
   return c.body(body, 200, headers);
 }
 
@@ -1265,7 +1269,6 @@ export function createApp(options: AppOptions): Hono {
     },
   );
 
-  /** Action du registre courant d'un run (undefined si retirée). */
   /** État de chaque fichier produit d'un run (#98), un seul `realpath` du cwd par requête ; plafonné comme les documents d'un sujet. */
   const outputStatesOf = (entry: IndexedRun, view: RegistryView): OutputState[] => {
     const outputs: unknown = entry.meta.outputs;
@@ -1280,6 +1283,7 @@ export function createApp(options: AppOptions): Hono {
     });
   };
 
+  /** Action du registre courant d'un run (undefined si retirée). */
   const registryActionOf = (view: RegistryView, meta: IndexedRun['meta']) => view.registry.actions.find((candidate) => candidate.id === meta.actionId);
 
   /**
@@ -1860,7 +1864,7 @@ export function createApp(options: AppOptions): Hono {
    * contre le `cwd` de l'action du REGISTRE. Aucune réponse ne cite un chemin : le client ne fournit qu'un id et un `n`.
    */
   const resolveOutput = (c: Context, opener?: { configured: boolean; unavailable: string }):
-    { ok: true; file: string; entry: IndexedRun; n: number } | { ok: false; response: Response } => {
+    { ok: true; file: string; entry: IndexedRun; n: number; root: string } | { ok: false; response: Response } => {
     const id = c.req.param('id') ?? '';
     const n = c.req.param('n') ?? '';
     const fail = (response: Response) => ({ ok: false as const, response });
@@ -1868,8 +1872,10 @@ export function createApp(options: AppOptions): Hono {
     const entry = index.get(id);
     if (!entry) return fail(c.json({ error: 'fichier introuvable', code: 'unknown' }, 404));
     if (opener && !opener.configured) return fail(c.json({ error: opener.unavailable }, 503));
+    // Même plafond que la liste : une position au-delà des 50 premières entrées n'existe pas pour le client.
+    if (Number(n) >= MAX_RUN_OUTPUTS) return fail(c.json({ error: 'fichier introuvable', code: 'unknown' }, 404));
     const resolved = resolveRunOutput(entry.meta, n, registryActionOf(viewOf(c), entry.meta), options.documentsFs);
-    if (resolved.ok) return { ok: true, file: resolved.file, entry, n: Number(n) };
+    if (resolved.ok) return { ok: true, file: resolved.file, entry, n: Number(n), root: registryActionOf(viewOf(c), entry.meta)?.cwd ?? '' };
     switch (resolved.reason) {
       case 'outside':
       case 'extension':
@@ -1888,8 +1894,13 @@ export function createApp(options: AppOptions): Hono {
   app.get('/api/runs/:id/outputs/:n', (c) => {
     const resolved = resolveOutput(c);
     if (!resolved.ok) return resolved.response;
-    const listed: unknown = resolved.entry.meta.outputs?.[resolved.n];
-    return streamFile(c, resolved.file, servedHeaders(resolved.file, typeof listed === 'string' ? listed : resolved.file));
+    // Le nom servi vient du fichier réel validé, pas du nom listé dans meta.json (une entrée `.exe` vers un `.docx` réel).
+    const headers = servedHeaders(resolved.file, resolved.file);
+    if (c.req.method === 'HEAD') return streamFile(c, resolved.file, headers);
+    // Ouvrir d'abord, revérifier ensuite (course entre la vérification et la lecture), puis lire dans ce descripteur seul.
+    const opened = openVerified(resolved.file, [resolved.root], options.documentsFs);
+    if (opened === null) return c.json({ error: 'fichier introuvable', code: 'absent' }, 404);
+    return streamFile(c, resolved.file, headers, (target) => createReadStream(target, { fd: opened.fd }));
   });
 
   const PREVIEW_KINDS: Readonly<Record<string, 'markdown' | 'text' | 'json'>> = { '.md': 'markdown', '.txt': 'text', '.json': 'json' };
@@ -1900,6 +1911,10 @@ export function createApp(options: AppOptions): Hono {
     if (!resolved.ok) return resolved.response;
     const kind = PREVIEW_KINDS[path.extname(resolved.file).toLowerCase()];
     if (kind === undefined) return c.json({ error: 'aperçu indisponible pour ce type de fichier', code: 'no-preview' }, 415);
+    // Même garde que la route du fichier : le chemin doit désigner, à l'ouverture, le fichier qui vient d'être validé.
+    const guard = openVerified(resolved.file, [resolved.root], options.documentsFs);
+    if (guard === null) return c.json({ error: 'fichier introuvable', code: 'absent' }, 404);
+    guard.close();
     const io = options.previewIo ?? realPreviewIo;
     const tooLarge = (size: number) => c.json({ error: 'fichier trop volumineux pour l’aperçu', code: 'too-large', size, max: MAX_PREVIEW_BYTES }, 413);
     let size: number;
@@ -1920,10 +1935,8 @@ export function createApp(options: AppOptions): Hono {
       return c.json({ error: 'fichier non textuel', code: 'not-text' }, 415);
     }
     if (content.includes('\u0000')) return c.json({ error: 'fichier non textuel', code: 'not-text' }, 415);
-    // Nom : base du chemin du meta.json, contrôles et caractères de format remplacés par `?`, 200 caractères au plus.
-    const listed: unknown = resolved.entry.meta.outputs?.[resolved.n];
-    const base = path.win32.basename(typeof listed === 'string' ? listed : resolved.file).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
-    const name = [...(base === '' ? '?' : base)].slice(0, 200).join('');
+    // Nom : base du fichier réel validé, contrôles, caractères de format et substituts isolés remplacés par `?`, 200 caractères au plus.
+    const name = safeDisplayName(resolved.file);
     c.header('Cache-Control', 'no-store');
     c.header('X-Content-Type-Options', 'nosniff');
     return c.json({ runId: resolved.entry.folder, n: resolved.n, name, kind, size, content });

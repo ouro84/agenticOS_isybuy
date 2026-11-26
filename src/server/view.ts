@@ -17,6 +17,7 @@ import { composeQuestionsText, decisionMarkOf, isLocked, openQuestionIds, params
 import type { QuestionState, SendState, SendView } from '../runs/sends.ts';
 import type { TreatedItem } from '../runs/treated.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
+import { safeDisplayName } from './open.ts';
 import type { IndexedRun, ParsedReport, RunDecision } from './index.ts';
 import type { GrantedCall } from './steps.ts';
 
@@ -683,10 +684,28 @@ function withoutOutputs(meta: RunMeta): RunMeta {
   return rest as RunMeta;
 }
 
-/** Nom affiché d'un fichier produit : base du chemin, contrôles et caractères de format remplacés par `?`, 200 caractères au plus. */
+/** Nom affiché d'un fichier produit : base du chemin, contrôles, caractères de format et substituts isolés remplacés par `?`, 200 caractères au plus. */
 function displayName(file: unknown): string {
-  const base = typeof file === 'string' ? path.win32.basename(file).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?') : '';
-  return [...(base === '' ? '?' : base)].slice(0, 200).join('');
+  return safeDisplayName(typeof file === 'string' ? file : '');
+}
+
+/** Ligne de la section « Fichiers produits » écrite par `appendixSections` : `- [nom](file:///…)`. */
+const OUTPUT_APPENDIX_LINE = /^- \[.*\]\(file:\/\/\/.*\)$/;
+
+/**
+ * Rend le compte rendu sans sa dernière section « Fichiers produits » quand elle suit le format que `src/runs/report.ts`
+ * (`appendixSections`) ajoute après le corps : un titre, puis uniquement des lignes `- [nom](file:///…)`. Ces liens portent
+ * les chemins absolus des fichiers (#98) : la page d'un run liste les fichiers par `outputs`, sans chemin. Une section de même
+ * titre écrite par l'agent (autre contenu) reste intacte. `report.md` sur disque n'est pas touché ; autres sections gardées.
+ */
+export function stripOutputsAppendix(report: string): string {
+  const heading = /(^|\n)## Fichiers produits\r?\n\r?\n/g;
+  let last: RegExpExecArray | null = null;
+  for (let found = heading.exec(report); found !== null; found = heading.exec(report)) last = found;
+  if (last === null) return report;
+  const lines = report.slice(last.index + last[0].length).trimEnd().split(/\r?\n/);
+  if (lines.length === 0 || !lines.every((line) => OUTPUT_APPENDIX_LINE.test(line))) return report;
+  return report.slice(0, last.index).trimEnd();
 }
 
 export function runDetail(
@@ -699,7 +718,7 @@ export function runDetail(
     meta: withoutOutputs(entry.meta),
     marks: entry.marks,
     // Le bloc brut `propositions` s'affiche en cartes, pas en Markdown ; report.md sur disque reste intact.
-    report: report === null ? null : { ...report, body: stripQuestionsBlock(stripProposalsBlock(report.body)) },
+    report: report === null ? null : { ...report, body: stripOutputsAppendix(stripQuestionsBlock(stripProposalsBlock(report.body))) },
     reportError: null,
     outputs: (Array.isArray(entry.meta.outputs) ? entry.meta.outputs : []).map((file: unknown, n) => ({
       n, name: displayName(file), state: extras.outputStates?.[n] ?? 'unknown',

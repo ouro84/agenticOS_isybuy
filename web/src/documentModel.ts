@@ -87,9 +87,6 @@ const isRefusal = (value: string | null): value is DocumentRefusal => value !== 
  */
 export const OPEN_BLOCKED_TEXT = 'Ouverture désactivée pour ce format : un fichier produit par un agent peut charger des ressources distantes. Utiliser « Afficher dans l’explorateur ».';
 
-/** La raison écrite sous un fichier dont seul `open` est refusé (`open` faux, `reason` nul) ; null dans tous les autres cas. */
-export const openBlockedText = (access: Pick<DocumentAccess, 'open' | 'reason'>): string | null => (!access.open && access.reason === null ? OPEN_BLOCKED_TEXT : null);
-
 /**
  * Phrase d'une erreur d'aperçu, d'ouverture ou de sélection (`ApiError` : `status`, `code`, `reason`). Seuls des codes connus
  * produisent un texte précis ; tout le reste donne une phrase générique, jamais le texte reçu (qui pourrait citer un chemin).
@@ -180,13 +177,16 @@ export function formatJsonPreview(text: string): string {
 
 const PREVIEW_EXTENSIONS: ReadonlySet<string> = new Set(['.md', '.txt', '.json']);
 
+const REFUSED_STATES: ReadonlySet<string> = new Set(['absent', 'outside', 'extension', 'action-absente', 'unknown']);
+
 /**
  * Accès d'un fichier produit d'un run, déduit de l'état revalidé par le serveur (`outputs[].state`, aucun chemin).
  * `ok` : aperçu pour `.md .txt .json`, ouverture sauf `.html` (décision de sécurité, D166), explorateur toujours.
- * Tout autre état : rien n'est permis et `reason` reprend l'état.
+ * Tout autre état : rien n'est permis et `reason` reprend l'état. Un état absent ou hors de la liste (ancien serveur,
+ * nouveau front : D128) vaut `unknown`, jamais un accès ouvert.
  */
 export function accessOfState(state: OutputState, extension: string): DocumentAccess {
-  if (state !== 'ok') return { preview: false, open: false, reveal: false, reason: state };
+  if (state !== 'ok') return { preview: false, open: false, reveal: false, reason: REFUSED_STATES.has(state) ? state : 'unknown' };
   const ext = extension.toLowerCase();
   return { preview: PREVIEW_EXTENSIONS.has(ext), open: ext !== '.html', reveal: true, reason: null };
 }

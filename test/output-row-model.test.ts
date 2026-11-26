@@ -28,6 +28,13 @@ describe('accessOfState', () => {
     assert.equal(accessOfState('ok', '.HTML').open, false);
   });
 
+  it('état absent ou hors liste (ancien serveur, D128) : traité comme unknown', () => {
+    const unknown = { preview: false, open: false, reveal: false, reason: 'unknown' };
+    assert.deepEqual(accessOfState(undefined as unknown as OutputState, '.md'), unknown);
+    assert.deepEqual(accessOfState('inconnu-du-front' as unknown as OutputState, '.md'), unknown);
+    assert.deepEqual(accessOfState(null as unknown as OutputState, '.md'), unknown);
+  });
+
   for (const state of REFUSED) {
     it(`état ${state} : tout faux, motif égal à l'état`, () => {
       assert.deepEqual(accessOfState(state, '.md'), { preview: false, open: false, reveal: false, reason: state });
