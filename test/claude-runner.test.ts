@@ -50,16 +50,26 @@ describe('claudeArgs', () => {
     prompt: 'x', source: { file: 'f', line: 1 },
   };
   it('ne passe que le format, le modèle et les outils déclarés', () => {
-    assert.deepEqual(claudeArgs(base), ['-p', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config']);
+    assert.deepEqual(claudeArgs(base), ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config']);
     assert.deepEqual(
       claudeArgs({ ...base, allowedTools: ['Read', 'Grep'], model: 'opus' }),
-      ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'opus', '--strict-mcp-config', '--allowedTools', 'Read', 'Grep'],
+      ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--model', 'opus', '--strict-mcp-config', '--allowedTools', 'Read', 'Grep'],
     );
+  });
+
+  it('hooks (ADR-0033) : coupés par défaut et pour `none`, gardés pour `keep` ; valeur relue invalide → LaunchError', () => {
+    const noHooks = ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config'];
+    assert.deepEqual(claudeArgs(base), noHooks);
+    assert.deepEqual(claudeArgs({ ...base, hooks: 'none' }), noHooks);
+    assert.deepEqual(claudeArgs({ ...base, hooks: 'keep' }), ['-p', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config']);
+    for (const hooks of ['tout', '--x', 42, null]) {
+      assert.throws(() => claudeArgs({ ...base, hooks } as unknown as ClaudeAction), LaunchError, String(hooks));
+    }
   });
 
   it('journal de débogage (#85) : --debug-file juste après --verbose ; chemin relatif ou en forme d’option refusé', () => {
     const file = path.join(tmpdir(), 'un-run', 'claude-debug.log');
-    assert.deepEqual(claudeArgs(base, undefined, file), ['-p', '--output-format', 'stream-json', '--verbose', '--debug-file', file, '--strict-mcp-config']);
+    assert.deepEqual(claudeArgs(base, undefined, file), ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--debug-file', file, '--strict-mcp-config']);
     for (const bad of ['claude-debug.log', '-x', '--dangerously-skip-permissions', `${file}\n--x`]) {
       assert.throws(() => claudeArgs(base, undefined, bad), LaunchError, JSON.stringify(bad));
     }
@@ -90,12 +100,12 @@ describe('claudeArgs', () => {
   it('agent (ADR-0021) : --agent après l’isolement, Agent et Task interdits sauf déclarés ; nom en forme d’option refusé', () => {
     assert.deepEqual(
       claudeArgs({ ...base, agent: 'product-agent-delivery', allowedTools: ['Read'] }),
-      ['-p', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--agent', 'product-agent-delivery',
+      ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config', '--agent', 'product-agent-delivery',
         '--disallowedTools', 'Agent', 'Task', '--allowedTools', 'Read'],
     );
     assert.deepEqual(
       claudeArgs({ ...base, agent: 'product-agent-refinement', mcp: 'claudeai', allowedTools: ['Task'] }),
-      ['-p', '--output-format', 'stream-json', '--verbose', '--agent', 'product-agent-refinement', '--allowedTools', 'Task'],
+      ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--agent', 'product-agent-refinement', '--allowedTools', 'Task'],
     );
     for (const agent of ['--dangerously-skip-permissions', '-p', 'Majuscule', '', 'a b', 42]) {
       assert.throws(() => claudeArgs({ ...base, agent } as unknown as ClaudeAction), LaunchError, String(agent));
@@ -105,17 +115,17 @@ describe('claudeArgs', () => {
   it('suite autorisée (ADR-0024) : --agent general-purpose remplace la fiche que la reprise garderait ; Agent et Task interdits sauf déclarés', () => {
     assert.deepEqual(
       claudeArgs({ ...base, chief: true, mcp: 'claudeai', allowedTools: ['Read', 'mcp__x__createJiraIssue'] }),
-      ['-p', '--output-format', 'stream-json', '--verbose', '--agent', 'general-purpose', '--disallowedTools', 'Agent', 'Task',
+      ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--agent', 'general-purpose', '--disallowedTools', 'Agent', 'Task',
         '--allowedTools', 'Read', 'mcp__x__createJiraIssue'],
     );
     assert.deepEqual(
       claudeArgs({ ...base, chief: true, allowedTools: ['Agent'] }),
-      ['-p', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--agent', 'general-purpose', '--allowedTools', 'Agent'],
+      ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config', '--agent', 'general-purpose', '--allowedTools', 'Agent'],
     );
     // Un `agent` trafiqué dans l'instantané d'une suite chef ne passe pas : elle n'a que l'agent neutre.
     assert.deepEqual(
       claudeArgs({ ...base, chief: true, agent: 'product-agent-refinement', allowedTools: ['Read'] }),
-      ['-p', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--agent', 'general-purpose',
+      ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config', '--agent', 'general-purpose',
         '--disallowedTools', 'Agent', 'Task', '--allowedTools', 'Read'],
     );
   });
@@ -154,7 +164,7 @@ describe('claudeArgs', () => {
     ];
     assert.deepEqual(claudeArgs({ ...base, allowedTools: rules }).slice(-rules.length - 1), ['--allowedTools', ...rules]);
     for (const model of ['opus', 'sonnet', 'claude-opus-5-5', 'claude-sonnet-4-5-20250929', 'opus[1m]', 'us.anthropic.claude:1', 'm_1']) {
-      assert.deepEqual(claudeArgs({ ...base, model }).slice(4, 6), ['--model', model], model);
+      assert.deepEqual(claudeArgs({ ...base, model }).slice(6, 8), ['--model', model], model);
     }
   });
 });
@@ -169,6 +179,7 @@ describe('agenticos run (runner claude)', () => {
     assert.equal(meta.costUsd, 0.4321);
     assert.equal(meta.exitCode, 0);
     assert.ok(meta.childPid);
+    assert.ok(typeof meta.bootMs === 'number' && meta.bootMs >= 0 && meta.bootMs < 60_000, `bootMs (ADR-0033) : ${meta.bootMs}`);
     const events = transcript.trim().split('\n').map((line) => JSON.parse(line));
     assert.deepEqual(events.map((event) => event.event?.type), ['system', 'assistant', 'result']);
     assert.ok(events.every((event) => event.stream === 'claude' && !Number.isNaN(Date.parse(event.t))));
@@ -193,7 +204,7 @@ describe('agenticos run (runner claude)', () => {
   it('AC-3 : arguments exacts, aucun contournement des permissions', () => {
     run(['agent', '--registry', registry, '--ticket', 'X']);
     const args = JSON.parse(readFileSync(path.join(scratch, 'args.json'), 'utf8')) as string[];
-    assert.deepEqual(args, ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'test-model', '--strict-mcp-config', '--allowedTools', 'Read', 'Grep']);
+    assert.deepEqual(args, ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--model', 'test-model', '--strict-mcp-config', '--allowedTools', 'Read', 'Grep']);
     for (const forbidden of ['bypassPermissions', '--dangerously-skip-permissions', '--permission-mode']) {
       assert.ok(!args.includes(forbidden));
     }
@@ -205,7 +216,7 @@ describe('agenticos run (runner claude)', () => {
     const { meta } = run(['agent', '--registry', registry, '--ticket', 'X'], { AGENTICOS_CONFIG: config });
     const args = JSON.parse(readFileSync(path.join(scratch, 'args.json'), 'utf8')) as string[];
     const debugFile = path.join(runsDir, meta.id, 'claude-debug.log');
-    assert.deepEqual(args.slice(0, 6), ['-p', '--output-format', 'stream-json', '--verbose', '--debug-file', debugFile]);
+    assert.deepEqual(args.slice(0, 8), ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--debug-file', debugFile]);
     assert.match(readFileSync(debugFile, 'utf8'), /\[DEBUG\] faux claude/);
   });
 

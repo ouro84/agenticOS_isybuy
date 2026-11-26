@@ -284,7 +284,7 @@ export function buildContinuation(
   const note = interruptionNote(parent.status);
   const {
     promptFile: _unused, skill: _skill, skillFile: _skillFile, skillArgs: _skillArgs, addDirs: _addDirs, model: _model, timeoutMs: _timeoutMs,
-    prepare: _prepare, mcp: _mcp, settingSources: _settingSources, agent: _agent, chief: _chief, provides: _provides, ...rest
+    prepare: _prepare, mcp: _mcp, hooks: _hooks, settingSources: _settingSources, agent: _agent, chief: _chief, provides: _provides, ...rest
   } = base as ClaudeSnapshot;
   const skillMode = isSkillMode(base) && isSkillMode(registryAction);
   const addDirs = continuationAddDirs(parent, registryAction, io.isDirectory, io.warn ?? (() => {}));
@@ -308,6 +308,8 @@ export function buildContinuation(
     proposableTools,
     // Isolement pris au registre, jamais au meta.json du parent (ADR-0019).
     ...(registryAction.mcp !== undefined && { mcp: registryAction.mcp }),
+    // Hooks pris au registre (ADR-0033), comme l'isolement.
+    ...(registryAction.hooks !== undefined && { hooks: registryAction.hooks }),
     ...(registryAction.settingSources !== undefined && { settingSources: [...registryAction.settingSources] }),
     // Fiche d'agent prise au registre (ADR-0021), comme l'isolement ; aucune pour une suite autorisée (ADR-0023).
     ...(io.chief === true ? { chief: true as const } : registryAction.agent !== undefined && { agent: registryAction.agent }),

@@ -171,6 +171,11 @@
   box-shadow: inset 0 0 0 2px var(--color-border-strong);
   color: var(--color-text-muted);
 }
+/* Démarrage de claude plus long que d'habitude (ADR-0033) : l'ambre de PARTIEL, comme un avertissement du bandeau. */
+.run-last[data-slow='true'] .run-last__k,
+.run-last[data-slow='true'] .run-last__ret {
+  color: var(--color-status-partiel);
+}
 .run-last[data-compact='true'] {
   gap: 2px var(--space-3);
   padding: 10px 12px;

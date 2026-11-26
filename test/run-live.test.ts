@@ -22,10 +22,31 @@ import {
   tickStep,
   timeoutOf,
   toolFamily,
+  BOOT_SLOW_MS,
+  bootOf,
+  bootPending,
+  formatBoot,
 } from '../web/src/runLive.ts';
 
 const at = (s: number): string => new Date(Date.UTC(2026, 10, 20, 10, 0, s)).toISOString();
 const item = (step: Partial<Step> & Pick<Step, 'kind'>, o: number): LiveItem => ({ step: { o, i: 0, at: at(o), ...step } as Step, fresh: false });
+
+describe('démarrage de claude (ADR-0033)', () => {
+  it('en cours tant qu’aucune étape n’est arrivée, ni init ni action ; jamais pour un run en file', () => {
+    assert.equal(bootPending(digestSteps([]), false), true);
+    assert.equal(bootPending(digestSteps([]), true), false, 'en file : la file le dit déjà');
+    assert.equal(bootPending(digestSteps([item({ kind: 'init' }, 0)]), false), false);
+    assert.equal(bootPending(digestSteps([item({ kind: 'line', text: 'préparation' }, 0)]), false), false, 'préparation en cours : elle a ses lignes');
+  });
+
+  it('durée lue dans meta.bootMs, en secondes ou minutes ; seuil de lenteur à 30 s', () => {
+    assert.equal(bootOf({ bootMs: 4_200 }), 4_200);
+    for (const bad of [null, {}, { bootMs: -1 }, { bootMs: 'vite' }, { bootMs: Number.NaN }]) assert.equal(bootOf(bad as Record<string, unknown> | null), null);
+    assert.equal(formatBoot(4_200), `4,2${' '}s`);
+    assert.equal(formatBoot(431_000), `7${' '}min${' '}11${' '}s`);
+    assert.equal(BOOT_SLOW_MS, 30_000);
+  });
+});
 
 describe('familles et noms d’outils', () => {
   it('range les outils par famille', () => {

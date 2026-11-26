@@ -406,6 +406,28 @@ describe('mode skill, add_dirs et pattern (03-05)', () => {
     assert.deepEqual(registry.actions.map((action) => action.id), ['ok']);
   });
 
+  it('hooks (ADR-0033) : keep ou none ; absent : non renseigné ; autre valeur → erreur avec ligne', () => {
+    const { registry } = load([
+      'actions:',
+      ...claude('garde', 'prompt: x', 'hooks: keep'),
+      ...claude('coupe', 'prompt: x', 'hooks: none'),
+      ...claude('defaut', 'prompt: x'),
+      ...claude('faux', 'prompt: x', 'hooks: tout'),
+    ]);
+    const byId = (id: string) => registry.actions.find((action) => action.id === id);
+    const garde = byId('garde');
+    assert.ok(garde?.runner === 'claude');
+    assert.equal(garde.hooks, 'keep');
+    const coupe = byId('coupe');
+    assert.ok(coupe?.runner === 'claude');
+    assert.equal(coupe.hooks, 'none');
+    const defaut = byId('defaut');
+    assert.ok(defaut?.runner === 'claude');
+    assert.equal(defaut.hooks, undefined);
+    errorFor(registry.errors, 'hooks', 'tout');
+    assert.equal(byId('faux'), undefined);
+  });
+
   it('skill, skill_file, skill_args, add_dirs et pattern valides : champs chargés, chemins résolus', () => {
     const { registry, dir } = load([
       'actions:',

@@ -27,7 +27,7 @@ const registryFile = path.join(prepDir, 'actions.yaml');
 const script = path.join(prepDir, 'prepare.ps1');
 const preambleFile = path.join(prepDir, 'preambule.md');
 const SID = '0f8e2c1a-1111-4222-8333-44445555cccc';
-const BASE_ARGS = ['-p', '--output-format', 'stream-json', '--verbose'];
+const BASE_ARGS = ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}'];
 
 let scratch: string;
 before(() => {

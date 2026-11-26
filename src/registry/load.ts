@@ -20,6 +20,7 @@ import {
   MAX_PARAM_PATTERN_LENGTH,
   MAX_PROPOSABLE_TOOLS,
   MAX_SCHEDULE_LENGTH,
+  HOOK_MODES,
   MCP_MODES,
   PARAM_NAME_PATTERN,
   PARAM_TYPES,
@@ -43,6 +44,7 @@ import type {
   DriftConfig,
   Journey,
   FileSignature,
+  HookMode,
   McpMode,
   PrepareStep,
   ProvidesKind,
@@ -89,7 +91,7 @@ const COMMON_KEYS = [
   'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'state_of', 'fournit',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
-  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'setting_sources', 'agent'],
+  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'hooks', 'setting_sources', 'agent'],
   script: ['command', 'args'],
   'cloud-trigger': ['trigger_id'],
 };
@@ -739,6 +741,13 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
       if ((MCP_MODES as readonly string[]).includes(mcpText)) mcp = mcpText as McpMode;
       else fail('mcp', `valeur « ${mcpText} » inconnue (attendu : ${MCP_MODES.join(', ')})`, node('mcp'));
     }
+    // Hooks (ADR-0033) : coupés par défaut ; `keep` les rend à l'action.
+    let hooks: HookMode | undefined;
+    const hooksText = text('hooks', false);
+    if (hooksText !== undefined) {
+      if ((HOOK_MODES as readonly string[]).includes(hooksText)) hooks = hooksText as HookMode;
+      else fail('hooks', `valeur « ${hooksText.slice(0, 40)} » inconnue (attendu : ${HOOK_MODES.join(', ')})`, node('hooks'));
+    }
     let settingSources: SettingSource[] | undefined;
     const sourcesNode = node('setting_sources');
     if (sourcesNode !== undefined && !(isScalar(sourcesNode) && sourcesNode.value === null)) {
@@ -779,6 +788,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
       ...(proposableTools.length > 0 && { proposableTools }),
       ...(prepare !== undefined && { prepare }),
       ...(mcp !== undefined && { mcp }),
+      ...(hooks !== undefined && { hooks }),
       ...(settingSources !== undefined && { settingSources }),
     };
     if (sources.length !== 1) {

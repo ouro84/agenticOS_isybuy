@@ -118,6 +118,8 @@ export interface RunMeta {
   /** Coût total rapporté par claude (`total_cost_usd`), cumulé sur la session reprise ; absent avant 03-03. */
   reportedCostUsd?: number | null;
   sessionId: string | null;
+  /** Durée de démarrage de claude, du lancement à `system/init` (ADR-0033) ; absent avant, ou sans init. */
+  bootMs?: number | null;
   /** Champs de lien (ADR-0012) : écrits par createRun seul, jamais modifiés ensuite. */
   parentRunId: string | null;
   /** Racine de la chaîne de suites : `parent.rootRunId ?? parent.id` ; null pour un run sans parent. */
@@ -388,6 +390,8 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     ...(Object.hasOwn(raw, 'treatedQuestions') && { treatedQuestions: readTreated(raw.treatedQuestions) }),
     ...(Object.hasOwn(raw, 'treatedQuestionsError') && { treatedQuestionsError: boundedText(raw.treatedQuestionsError, 300) }),
     ...(raw.prepare !== undefined && { prepare: readPrepareRecord(raw.prepare) }),
+    // Démarrage de claude (ADR-0033) : écrit au premier `system/init`, absent sinon ; valeur hors forme = null.
+    ...(Object.hasOwn(raw, 'bootMs') && { bootMs: finite(raw.bootMs) !== null && (raw.bootMs as number) >= 0 ? raw.bootMs as number : null }),
     // Absent = run sans sujet ; valeur hors motif (donnée synchronisée) = null.
     ...(Object.hasOwn(raw, 'subjectId') && { subjectId: typeof raw.subjectId === 'string' && SUBJECT_ID_PATTERN.test(raw.subjectId) ? raw.subjectId : null }),
   };

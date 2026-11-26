@@ -1,7 +1,7 @@
 // Faux claude pour les tests : enregistre stdin et arguments, puis rejoue un scénario stream-json.
 // Scénario « attend-go » : lit `GO=<clé>` dans la consigne, écrit son pid dans `pid-<clé>`, attend le fichier
 // `go-<clé>` (sondé toutes les 20 ms) puis rejoue ok.jsonl. Les deux fichiers sont dans FAKE_CLAUDE_GO (dossier) s'il
-// est défini, sinon dans le dossier courant. Sans go au bout de FAKE_CLAUDE_MAX_WAIT_MS (30 s), sortie en 1.
+// est défini, sinon dans le dossier courant. Sans go au bout de FAKE_CLAUDE_MAX_WAIT_MS (120 s), sortie en 1.
 // Enregistrements facultatifs : FAKE_CLAUDE_ARGS (argv), FAKE_CLAUDE_STDIN (consigne), FAKE_CLAUDE_CWD (dossier
 // courant), FAKE_CLAUDE_CONFIG (CLAUDE_CONFIG_DIR reçu).
 // Session et coût (03-03) : FAKE_CLAUDE_SESSION_ID remplace l'id des événements rejoués ; avec `--resume <sid>`, l'id
@@ -100,7 +100,9 @@ process.stdin.on('end', async () => {
     const dir = process.env.FAKE_CLAUDE_GO ? path.resolve(process.env.FAKE_CLAUDE_GO) : process.cwd();
     writeFileSync(path.join(dir, `pid-${key}`), String(process.pid));
     const parsedWait = Number(process.env.FAKE_CLAUDE_MAX_WAIT_MS);
-    const maxWait = Number.isFinite(parsedWait) && parsedWait > 0 ? parsedWait : 30_000;
+    // 120 s et non 30 : sur un poste chargé (26 novembre 2026), les lancements de CLI d'un test dépassaient 30 s avant
+    // le go, et le faux claude sortait en 1 (run-cli AC-3, continue AC-1). Aucun test ne compte sur cette sortie.
+    const maxWait = Number.isFinite(parsedWait) && parsedWait > 0 ? parsedWait : 120_000;
     const deadline = Date.now() + maxWait;
     while (!existsSync(path.join(dir, `go-${key}`))) {
       if (Date.now() > deadline) {
