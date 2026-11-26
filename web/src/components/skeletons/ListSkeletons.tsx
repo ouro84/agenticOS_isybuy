@@ -4,23 +4,7 @@
 // La liste des classes reprises est dans web/src/skeletons/listTemplates.ts, comparée aux feuilles de style par test.
 
 import type { ReactNode } from 'react';
-import { SkeletonBlock, SkeletonLine, SkeletonPill } from '../Skeleton.tsx';
-
-/**
- * Texte qui passe à la ligne comme le vrai (colonne étroite) : `chars` caractères transparents en mots de longueurs
- * variées, une barre par ligne (box-decoration-break: clone). Local : la primitive SkeletonWrap de Skeleton.tsx
- * remplit d'espaces, qui se replient ; mots de `x` ici.
- */
-function Words({ chars }: { chars: number }) {
-  const sizes = [5, 3, 7, 4, 6, 2, 8];
-  let text = '';
-  for (let i = 0; text.length < chars; i += 1) text += `${text ? ' ' : ''}${'x'.repeat(sizes[i % sizes.length] ?? 4)}`;
-  return (
-    <span className="skeleton skeleton-line--wrap" aria-hidden="true">
-      {text.slice(0, chars)}
-    </span>
-  );
-}
+import { SkeletonBlock, SkeletonLine, SkeletonPill, SkeletonWrap } from '../Skeleton.tsx';
 
 const Chevron = ({ className }: { className: string }) => (
   <svg className={className} viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -91,7 +75,7 @@ function ActionRowSkeleton({ title, desc }: { title: number; desc: string }) {
         </span>
         <span className="crow__name">
           <span className="arow__title">
-            <Words chars={title} />
+            <SkeletonWrap chars={title} />
           </span>
           <span className="arow__desc">
             <SkeletonLine width="92%" />
@@ -134,7 +118,7 @@ export function ActionsSkeleton() {
               <Chevron className="icon look__chev" />À regarder
             </span>
             <span className="look__meta">
-              <Words chars={9} />, dernier passage hors OK ou manqué depuis moins de 14 jours
+              <SkeletonWrap chars={9} />, dernier passage hors OK ou manqué depuis moins de 14 jours
             </span>
           </div>
         </div>
@@ -148,7 +132,7 @@ export function ActionsSkeleton() {
                     <SkeletonLine width={w} />
                   </b>
                   <span className="look__why">
-                    <Words chars={i ? 42 : 17} />
+                    <SkeletonWrap chars={i ? 42 : 17} />
                   </span>
                 </span>
               </span>
@@ -161,7 +145,7 @@ export function ActionsSkeleton() {
         <div className="bay__head">
           <h3 className="bay__title">Planifiées</h3>
           <span className="bay__meta">
-            <Words chars={9} /> · la plus proche en tête
+            <SkeletonWrap chars={9} /> · la plus proche en tête
           </span>
         </div>
         <ol className="sched">
@@ -204,10 +188,10 @@ export function ActionsSkeleton() {
       <section className="bay">
         <div className="bay__head">
           <h3 className="bay__title">
-            <Words chars={22} />
+            <SkeletonWrap chars={22} />
           </h3>
           <span className="bay__meta">
-            <Words chars={32} />
+            <SkeletonWrap chars={32} />
           </span>
         </div>
         <ol className="stages">
@@ -216,7 +200,7 @@ export function ActionsSkeleton() {
               <span className="stage__head">
                 <span className="stage__mark" aria-hidden="true" />
                 <span className="stage__label">
-                  <Words chars={21} />
+                  <SkeletonWrap chars={21} />
                 </span>
               </span>
               <ul className="crows stage__rows">
@@ -228,10 +212,10 @@ export function ActionsSkeleton() {
             <span className="stage__head">
               <span className="stage__mark" aria-hidden="true" />
               <span className="stage__label">
-                <Words chars={16} />
+                <SkeletonWrap chars={16} />
               </span>
               <span className="stage__why">
-                <Words chars={39} />
+                <SkeletonWrap chars={39} />
               </span>
             </span>
           </li>
@@ -241,7 +225,7 @@ export function ActionsSkeleton() {
         <div className="bay__head">
           <h3 className="bay__title">À la demande</h3>
           <span className="bay__meta">
-            <Words chars={9} />
+            <SkeletonWrap chars={9} />
           </span>
         </div>
         <ul className="crows">

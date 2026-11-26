@@ -261,7 +261,7 @@
   --z-toast: 50;
   --z-skip: 100;
 
-  /* ---------- Mouvement : une fois par événement, jamais de boucle ---------- */
+  /* ---------- Mouvement : une fois par événement, jamais de boucle (seule exception : la pulsation du squelette, ADR-0036) ---------- */
   --motion-fast: 120ms; /* appui */
   --motion-blink: 60ms; /* fermeture et réouverture des yeux d'iZy (clignement de 140 ms) */
   --motion-hover: 150ms; /* survol : fond ou bord */

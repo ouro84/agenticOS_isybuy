@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useDelayedSkeleton } from '../hooks.ts';
+import { wrapText } from '../skeletons/wrapText.ts';
 
 const cls = (...parts: Array<string | undefined | false>): string => parts.filter(Boolean).join(' ');
 const vars = (values: Record<string, string | undefined>): CSSProperties => {
@@ -18,11 +19,11 @@ export function SkeletonLine({ width, inline, className }: { width?: string; inl
   return <span className={cls('skeleton', 'skeleton-line', inline && 'skeleton-line--in', className)} style={vars({ '--w': width })} aria-hidden="true" />;
 }
 
-/** Ligne qui passe à la ligne comme le vrai texte : `chars` caractères transparents, une barre par ligne. */
+/** Ligne qui passe à la ligne comme le vrai texte : `chars` caractères transparents en mots de longueurs variées, une barre par ligne. */
 export function SkeletonWrap({ chars = 60, className }: { chars?: number; className?: string }) {
   return (
     <span className={cls('skeleton', 'skeleton-line--wrap', className)} aria-hidden="true">
-      {' '.repeat(chars)}
+      {wrapText(chars)}
     </span>
   );
 }
