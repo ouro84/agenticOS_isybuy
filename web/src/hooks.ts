@@ -5,6 +5,7 @@ import { getLinkState, subscribe, subscribeLinkState, throttle } from './events.
 import type { BusEvent, LinkState } from './events.ts';
 import { statusLabel, tokenMs } from './format.ts';
 import { useInbox } from './inbox.tsx';
+import { createSkeletonGate } from './skeletonGate.ts';
 
 /** Durée d'affichage d'un CR avant qu'il soit marqué lu. */
 export const MARK_DELAY_MS = 1500;
@@ -382,3 +383,28 @@ export function useStopControl(run: RunDetail | null, reload: () => void): StopC
  */
 export const useTodo = (enabled = true): Poll<TodoView> =>
   useLiveQuery<TodoView>((signal) => fetchTodo(signal), 'todo', listChanged, enabled);
+
+/**
+ * Visibilité du squelette de chargement (#78, D139) : faux pendant les 150 premières ms d'attente, vrai ensuite, et
+ * gardé 300 ms au moins une fois visible. `waiting` vient de `isWaiting` (premier chargement sans donnée ni erreur).
+ */
+export function useDelayedSkeleton(waiting: boolean): boolean {
+  const [visible, setVisible] = useState(false);
+  const gate = useRef<ReturnType<typeof createSkeletonGate> | null>(null);
+  useEffect(() => {
+    const created = createSkeletonGate(setVisible, {
+      now: () => performance.now(),
+      setTimeout: (fn, ms) => setTimeout(fn, ms),
+      clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
+    });
+    gate.current = created;
+    return () => {
+      created.dispose();
+      gate.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    gate.current?.update(waiting);
+  }, [waiting]);
+  return visible;
+}

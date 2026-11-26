@@ -277,6 +277,11 @@
   --motion-alarm: 1400ms; /* vignette de panne */
   --motion-fresh-alarm: 2400ms; /* surlignage d'une panne qui arrive */
   --motion-snow: 4000ms; /* neige de Noël, une chute ; documentaire, aligné sur SNOW_MS (season.ts), rien monté en mouvement réduit */
+  /* Squelette de chargement (#78, ADR-0036) : seule boucle de l'interface, fixe en mouvement réduit */
+  --skeleton-bg: var(--color-border); /* teinte T2 (D172) */
+  --skeleton-pulse-ms: 1800ms; /* pulsation A (D171) */
+  --skeleton-low: 0.55; /* opacité du creux : 1 puis 0,55 */
+  --skeleton-band: 0.62em; /* épaisseur de la barre d'une ligne, en proportion de la police de l'hôte */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-pop: cubic-bezier(0.2, 0.9, 0.3, 1.3);
   --ease-bump: cubic-bezier(0.2, 0.9, 0.3, 1.4);
