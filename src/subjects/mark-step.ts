@@ -60,10 +60,10 @@ export async function markStep(input: MarkStepInput): Promise<MarkStepResult> {
     if (!current.ok) return refuse(`${STEP_MARKS_FILE} inutilisable (${current.error}), à corriger ou supprimer à la main`);
     const marks = { ...current.marks };
     if (state === null) {
-      if (!(stepId in marks)) return { ok: true, mark: null };
+      if (!Object.hasOwn(marks, stepId)) return { ok: true, mark: null };
       delete marks[stepId];
     } else {
-      if (!(stepId in marks) && Object.keys(marks).length >= MAX_STEP_MARKS) return refuse(`${MAX_STEP_MARKS} marques au plus par sujet`);
+      if (!Object.hasOwn(marks, stepId) && Object.keys(marks).length >= MAX_STEP_MARKS) return refuse(`${MAX_STEP_MARKS} marques au plus par sujet`);
       marks[stepId] = { state, at: (input.now ?? (() => new Date()))().toISOString() };
     }
     try {

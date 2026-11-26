@@ -156,6 +156,15 @@ describe('POST /api/subjects/:id/steps/:step/mark', () => {
     assert.deepEqual(calls, []);
   });
 
+  it('limite acceptée : un run en cours masqué par une marque plus récente (posée par le CLI direct) ne bloque pas le marquage', async () => {
+    runs = [fakeRun('run-1', 'spec', 'facturation', 'EN_COURS')];
+    writeMarksFile('facturation', { spec: { state: 'fait', at: '2026-11-25T10:00:00.000Z' } });
+    const { status, json } = await send(makeApp(), 'POST', 'facturation', 'spec', { state: 'sans-objet' });
+    assert.equal(status, 200);
+    assert.equal(json.mark.state, 'sans-objet');
+    assert.equal(calls.length, 1);
+  });
+
   it('étape terminée : se marque', async () => {
     runs = [fakeRun('run-1', 'spec', 'facturation', 'ECHEC')];
     assert.equal((await send(makeApp(), 'POST', 'facturation', 'spec', { state: 'fait' })).status, 200);

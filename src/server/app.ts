@@ -1059,7 +1059,7 @@ export function createApp(options: AppOptions): Hono {
     // etapes.json relu sur le disque, hors du cache de l'instantané.
     const read = readStepMarks(id, snapshot.dir);
     if (!read.ok) return c.json({ error: `etapes.json illisible après le marquage : ${read.error}` }, 503);
-    return c.json({ id, step: stepId, mark: read.marks[stepId] ?? null });
+    return c.json({ id, step: stepId, mark: Object.hasOwn(read.marks, stepId) ? read.marks[stepId] : null });
   };
 
   app.post(

@@ -91,6 +91,19 @@ describe('markStep', () => {
     assert.equal(existsSync(marksFile('d')), false);
   });
 
+  it('étape « constructor » : le plafond de marques tient (pas de clé héritée du prototype)', async () => {
+    subject('p');
+    const full = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`s${i}`, { state: 'fait', at: '2026-11-01T10:00:00.000Z' }]));
+    writeFileSync(marksFile('p'), `${JSON.stringify({ schemaVersion: 1, marks: full })}
+`);
+    const refused = await mark('p', 'constructor', 'fait', { journeyHas: () => true });
+    assert.ok(!refused.ok && refused.code === 2 && /100 marques au plus/.test(refused.message));
+    const unmarked = await mark('p', 'constructor', null, { journeyHas: () => true });
+    assert.deepEqual(unmarked, { ok: true, mark: null });
+    const read = readStepMarks('p', dir);
+    assert.ok(read.ok && Object.keys(read.marks).length === 100);
+  });
+
   it('formes invalides : 2', async () => {
     subject('e');
     for (const result of [await mark('E!', 'spec', 'fait'), await mark('e', 'Spec', 'fait'), await mark('e', 'spec', 'termine' as 'fait')]) {

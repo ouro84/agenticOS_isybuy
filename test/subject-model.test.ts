@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Gesture, SubjectAttachment, SubjectItem, StepState, TimelineNext, TimelineStep } from '../web/src/api.ts';
 import {
-  activeSubjects, applyProposal, attachmentTarget, attachmentText, defaultStep, describeStepFailure, endText, groupByJourney, isAllSubjectsQuery,
+  activeSubjects, applyProposal, attachmentTarget, attachmentText, defaultStep, describeStepFailure, endText, launchParamLines, groupByJourney, isAllSubjectsQuery,
   jiraHref, launchQuestion, launchTarget, matchSubjects, matchesAllSubjects, nextTextOf, noteText, noteTone, offRouteRuns, orderRuns, prefillOf,
   primaryAction, proposalFor, reminders, rulingRunId, runsOfStep, sameProposal, stateWord, stepGestures, stepLinks, stepOfAction, stepsWithoutAction,
   stepsWithoutActionText, timelineArcs,
@@ -203,6 +203,10 @@ describe('gestes d’une étape (au plus deux visibles, le reste dans « Autres 
     const marked = tstep('a', { state: 'fait', ruling: markRuling('fait'), mark: { state: 'fait', at: 'x' } });
     assert.deepEqual(stepGestures(marked, false), { shown: ['annuler'], menu: ['lancer', 'sans-objet'] });
   });
+  it('marque qui l’emporte sur un run fini : Rejouer et Continuer… restent au menu', () => {
+    const marked = tstep('a', { state: 'fait', ruling: markRuling('fait'), mark: { state: 'fait', at: 'x' }, replay: { runId: 'r1' }, runs: 1 });
+    assert.deepEqual(stepGestures(marked, false), { shown: ['annuler'], menu: ['rejouer', 'continuer', 'lancer', 'sans-objet'] });
+  });
   it('marque dépassée par un run plus récent : l’annulation reste offerte, au menu', () => {
     const beaten = tstep('a', { state: 'a-reprendre', ruling: ranRuling('r1'), mark: { state: 'fait', at: 'x' }, replay: { runId: 'r1' }, runs: 1 });
     assert.deepEqual(stepGestures(beaten, false), { shown: ['rejouer', 'continuer'], menu: ['lancer', 'fait', 'sans-objet', 'annuler'] });
@@ -256,6 +260,12 @@ describe('confirmation du lancement direct et refus (point de revue 5)', () => {
     assert.equal(launchQuestion('Refinement', { jira: ['IDT-15798'], title: 'T' }), 'Lancer Refinement sur IDT-15798 ?');
     assert.equal(launchQuestion('Spec', { jira: [], title: 'Notifications' }), 'Lancer Spec sur Notifications ?');
   });
+  it('launchParamLines : nom = valeur, tronqué, plafonné', () => {
+    assert.deepEqual(launchParamLines({ besoin: 'Spécifier  « X »\n(IDT-1)' }), ['besoin = Spécifier « X » (IDT-1)']);
+    assert.equal(launchParamLines({ a: 'x'.repeat(200) })[0], `a = ${'x'.repeat(79)}…`);
+    assert.deepEqual(launchParamLines({ a: '1', b: '2', c: '3' }, 2), ['a = 1', 'b = 2', '… et 1 autre']);
+    assert.deepEqual(launchParamLines({}), []);
+  });
   it('400 au lancement direct : le formulaire s’ouvre, avec l’erreur du serveur', () => {
     assert.deepEqual(describeStepFailure({ status: 400, message: 'besoin : valeur hors du motif' }, 'launch'), {
       message: 'Paramètres refusés : besoin : valeur hors du motif', runId: null, form: true,
@@ -275,6 +285,12 @@ describe('confirmation du lancement direct et refus (point de revue 5)', () => {
     assert.deepEqual(describeStepFailure({ status: 409, message: 'Sujet clos.', code: 'closed' }, 'mark'), { message: 'Sujet clos.', runId: null, form: false });
     assert.deepEqual(describeStepFailure({ status: 409, message: 'Un run tourne.', code: 'running', runId: 'r3' }, 'mark'), { message: 'Un run tourne.', runId: 'r3', form: false });
     assert.equal(describeStepFailure({ status: 400, message: 'corps invalide' }, 'mark').form, false);
+  });
+  it('refus du CLI sur une marque : le motif, sans point doublé', () => {
+    assert.deepEqual(
+      describeStepFailure({ status: 409, message: 'marquage impossible', code: 'cli-refused', reason: '100 marques au plus par sujet' }, 'mark'),
+      { message: 'Marquage impossible : 100 marques au plus par sujet.', runId: null, form: false },
+    );
   });
   it('serveur injoignable ou autre erreur : le message tel quel', () => {
     assert.deepEqual(describeStepFailure({ status: 0, message: 'Le serveur ne répond pas.' }, 'launch'), { message: 'Le serveur ne répond pas.', runId: null, form: false });

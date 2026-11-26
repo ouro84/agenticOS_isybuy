@@ -230,7 +230,11 @@ export function stepGestures(step: TimelineStep, closed: boolean): StepGestures 
   if (step.kind === 'jalon') {
     return step.mark !== null ? { shown: ['annuler'], menu: marks } : { shown: ['fait'], menu: ['sans-objet'] };
   }
-  if (rulingMark) return { shown: ['annuler'], menu: [...lancer, ...marks] };
+  if (rulingMark) {
+    // Une marque plus récente l'emporte, mais le dernier run reste rejouable et continuable (D71).
+    const resumeAfterMark: StepGesture[] = step.replay !== null ? ['rejouer', 'continuer'] : [];
+    return { shown: ['annuler'], menu: [...resumeAfterMark, ...lancer, ...marks] };
+  }
   const resume: StepGesture[] = [];
   if (step.ruling?.kind === 'run') {
     if (step.replay !== null) resume.push('rejouer');
@@ -301,6 +305,17 @@ export const launchTarget = (subject: { jira: readonly string[]; title: string }
 /** Confirmation d'une ligne du lancement direct (D70). */
 export const launchQuestion = (label: string, subject: { jira: readonly string[]; title: string }): string => `Lancer ${label} sur ${launchTarget(subject)} ?`;
 
+/** Valeurs envoyées par le lancement direct, une ligne `nom = valeur` chacune : au plus 4 lignes, valeur tronquée à 80 caractères. */
+export function launchParamLines(params: Record<string, string>, maxLines = 4, maxValue = 80): string[] {
+  const entries = Object.entries(params);
+  const lines = entries.slice(0, maxLines).map(([name, value]) => {
+    const flat = value.replace(/\s+/gu, ' ').trim();
+    return `${name} = ${flat.length > maxValue ? `${flat.slice(0, maxValue - 1)}…` : flat}`;
+  });
+  if (entries.length > maxLines) lines.push(`… et ${entries.length - maxLines} autre${entries.length - maxLines > 1 ? 's' : ''}`);
+  return lines;
+}
+
 /** Ce qu'un refus du serveur dit à l'écran : le texte, le run en cours à ouvrir (doublon), le formulaire prérempli à ouvrir (400). */
 export interface StepFailure {
   message: string;
@@ -329,6 +344,9 @@ export function describeStepFailure(err: FailureLike, context: 'launch' | 'repla
       return { message: `${context === 'launch' ? 'Lancement' : 'Rejouer'} impossible : ${err.reason.replace(/[.\s]+$/u, '')}.`, runId: null, form: false };
     }
     if (err.status === 400) return { message: `Paramètres refusés : ${err.message}`, runId: null, form: true };
+  }
+  if (context === 'mark' && err.code === 'cli-refused' && err.reason) {
+    return { message: `Marquage impossible : ${err.reason.replace(/[.\s]+$/u, '')}.`, runId: null, form: false };
   }
   return { message: err.message, runId: err.status === 409 ? runId : null, form: false };
 }

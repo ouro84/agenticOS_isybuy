@@ -235,6 +235,18 @@ describe('GET /api/subjects', () => {
     assert.equal(by('ancien').lastRun, null);
   });
 
+  it('lastRun : action portée par deux étapes → la première ; par aucune → stepId et stepLabel null', async () => {
+    runs = [fakeRun('r1', 'spec', {}, { subjectId: 'facturation' })];
+    let by = (json: any, id: string) => json.items.find((item: { id: string }) => item.id === id);
+    let { json } = await getJson(makeApp(), '/api/subjects');
+    assert.equal(by(json, 'facturation').lastRun.stepId, 'spec', 'la première étape qui porte l’action, pas « relecture »');
+    runs = [fakeRun('r2', 'action-hors-parcours', {}, { subjectId: 'facturation' })];
+    ({ json } = await getJson(makeApp(), '/api/subjects'));
+    assert.equal(by(json, 'facturation').lastRun.actionId, 'action-hors-parcours');
+    assert.equal(by(json, 'facturation').lastRun.stepId, null);
+    assert.equal(by(json, 'facturation').lastRun.stepLabel, null);
+  });
+
   it('accueil : next (même calcul que la page du sujet), plus de steps, et unread = CR non lus rattachés', async () => {
     const read = { ...fakeRun('r2', 'spec', { besoin: 'IDT-2' }, { startedAt: '2026-11-24T12:00:00.000Z' }), marks: { readAt: '2026-11-24T13:00:00.000Z' as string | null } } as unknown as ReturnType<typeof fakeRun>;
     runs = [

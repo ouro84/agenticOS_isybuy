@@ -6,7 +6,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { ApiError, launchRun, markStep, replayRun, unmarkStep } from '../api.ts';
 import type { MarkState, NextItem, SubjectDetail, TimelineStep } from '../api.ts';
 import { actionPath, navigate, requestTitleFocus, runPath } from '../routes.ts';
-import { describeStepFailure, launchQuestion, primaryAction, rulingRunId, stepGestures } from '../subjectModel.ts';
+import { describeStepFailure, launchParamLines, launchQuestion, primaryAction, rulingRunId, stepGestures } from '../subjectModel.ts';
 import type { StepFailure, StepGesture } from '../subjectModel.ts';
 import { Spinner } from './Icons.tsx';
 import { Link } from './Link.tsx';
@@ -265,13 +265,19 @@ export function NextPrimary({ subject, step, item, reload, shared, children }: N
   const formHref = step.action ? launchPath(step.action.id, subject.id) : null;
   const confirmId = `${uid}-confirm`;
 
+  // Le bouton principal n'est pas monté pendant la confirmation : le focus lui revient après le rendu qui le remonte.
+  const backToGo = useRef(false);
   useEffect(() => {
     if (confirming) yesRef.current?.focus();
+    else if (backToGo.current) {
+      backToGo.current = false;
+      goRef.current?.focus();
+    }
   }, [confirming]);
 
   const cancel = (): void => {
+    backToGo.current = true;
     setConfirming(false);
-    goRef.current?.focus();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 'Escape' && !acts.locked) {
@@ -354,14 +360,26 @@ export function NextPrimary({ subject, step, item, reload, shared, children }: N
       break;
     case 'mark':
       primary = (
-        <button type="button" className="btn btn--primary" aria-disabled={acts.locked ? 'true' : undefined} onClick={() => void acts.mark('fait')}>
+        <button
+          type="button"
+          className="btn btn--primary"
+          aria-busy={acts.busy === 'fait' ? 'true' : undefined}
+          aria-disabled={acts.locked ? 'true' : undefined}
+          onClick={() => void acts.mark('fait')}
+        >
           {acts.busy === 'fait' ? <Spinner /> : <Icon name="check" />}
           Marquer {step.label} fait
         </button>
       );
       secondary = (
-        <button type="button" className="btn btn--quiet" aria-disabled={acts.locked ? 'true' : undefined} onClick={() => void acts.mark('sans-objet')}>
-          <Icon name="slash" />
+        <button
+          type="button"
+          className="btn btn--quiet"
+          aria-busy={acts.busy === 'sans-objet' ? 'true' : undefined}
+          aria-disabled={acts.locked ? 'true' : undefined}
+          onClick={() => void acts.mark('sans-objet')}
+        >
+          {acts.busy === 'sans-objet' ? <Spinner /> : <Icon name="slash" />}
           Sans objet
         </button>
       );
@@ -407,6 +425,11 @@ export function NextPrimary({ subject, step, item, reload, shared, children }: N
             Annuler
           </button>
         </div>
+        <ul className="nx__params mono" aria-label="Valeurs envoyées">
+          {launchParamLines(action.params).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
         <p className="nx__hint">
           Action <span className="mono">{step.action?.id}</span>, valeurs du sujet : revalidées comme une saisie par le serveur.
         </p>
@@ -476,7 +499,10 @@ export function StepGestureBar({ subject, step, closed, reload, shared, emphasiz
   const rulingId = rulingRunId(step);
   const href = (gesture: StepGesture): string | null => {
     if (gesture === 'lancer') return step.action ? launchPath(step.action.id, subject.id) : null;
-    if (gesture === 'continuer') return rulingId ? continuePath(rulingId) : null;
+    if (gesture === 'continuer') {
+      const runId = rulingId ?? step.replay?.runId ?? null;
+      return runId ? continuePath(runId) : null;
+    }
     if (gesture === 'suivre') return rulingId ? runPath(rulingId) : null;
     return null;
   };

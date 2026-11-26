@@ -938,6 +938,16 @@ a.subj-badge:hover .subj-badge__title {
     background: var(--color-accent-soft);
   }
 }
+.nx__params {
+  display: grid;
+  gap: 2px;
+  margin: -4px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
 .nx__hint {
   margin: -4px 0 0;
   color: var(--color-text-muted);
