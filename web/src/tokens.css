@@ -198,6 +198,7 @@
   --control-height: 2.5rem; /* 40 px */
   --control-height-s: 2rem; /* 32 px */
   --control-height-l: 3.25rem; /* 52 px */
+  --touch: 2.75rem; /* 44 px : cible tactile minimale */
   --field-height: 2.75rem; /* 44 px */
   --icon-s: 1.125rem;
   --icon-stroke: 2;

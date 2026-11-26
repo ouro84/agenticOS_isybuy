@@ -1,25 +1,24 @@
-import { Fragment } from 'react';
+import { useState } from 'react';
 import { ApiError } from '../api.ts';
-import type { SubjectDetail, SubjectStep } from '../api.ts';
+import type { SubjectDetail, Timeline } from '../api.ts';
 import { isUnread } from '../filters.ts';
-import { formatDate, formatDuration, formatWhen, plural } from '../format.ts';
+import { formatDate, formatWhen, plural } from '../format.ts';
 import { useScreenError } from '../healthState.ts';
 import { useSubject } from '../hooks.ts';
-import { actionPath, runPath, screenTitleRef, subjectsPath } from '../routes.ts';
-import { isStepDone, jiraHref, nextStep, stepOfAction, stepsWithoutAction, stepsWithoutActionText } from '../subjectModel.ts';
+import { runPath, screenTitleRef, subjectsPath } from '../routes.ts';
+import { defaultStep, endText, jiraHref, launchTarget, noteText, offRouteRuns, reminders, stateWord, stepsWithoutAction, stepsWithoutActionText } from '../subjectModel.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
-import { BoltIcon } from './ActionsIcons.tsx';
 import { Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
-import { ChevronLeftIcon, DocIcon, ExternalIcon, LoopIcon, TicketIcon } from './SubjectIcons.tsx';
+import { Icon, NextPrimary, useActsShared } from './StepActions.tsx';
+import type { ActsShared } from './StepActions.tsx';
+import { RunLine, StatePlate, StepGlyph, SubjectTimeline, tabIdOf } from './SubjectTimeline.tsx';
+import { ChevronLeftIcon, DocIcon, ExternalIcon, TicketIcon } from './SubjectIcons.tsx';
 import '../subjects.css';
 
 type Run = SubjectDetail['runs'][number];
-
-/** Ouvre le formulaire de l'action, sujet présélectionné : les paramètres arrivent préremplis, rien ne part sans « Lancer ». */
-const launchPath = (actionId: string, subjectId: string): string => `${actionPath(actionId)}?sujet=${encodeURIComponent(subjectId)}`;
 
 const ExtMark = () => (
   <>
@@ -78,223 +77,120 @@ function Chips({ data }: { data: SubjectDetail }) {
   );
 }
 
-/** « Où en est le sujet » : dernier run, étape suivante du parcours, CR à relire, et le geste qui ouvre le formulaire prérempli. */
-function Resume({ data }: { data: SubjectDetail }) {
-  const { subject, journey } = data;
-  const steps = journey?.steps ?? [];
-  const last = data.runs[0] ?? null;
+/**
+ * « Étape suivante » (remplace « Où en est le sujet ») : le bloc `next` du serveur mis en gestes. L'étape principale avec
+ * son geste (lancement direct confirmé, formulaire, reprise, marque), les autres étapes et les retours en boutons discrets
+ * qui choisissent la station, les rappels (à décider, à valider, CR non lus).
+ */
+function NextBlock({ data, timeline, pick, reload, shared }: { data: SubjectDetail; timeline: Timeline; pick: (id: string) => void; reload: () => void; shared: ActsShared }) {
+  const { subject } = data;
+  const { steps, next } = timeline;
+  const stepOf = (id: string) => steps.find((candidate) => candidate.id === id);
+  const principal = next.principal;
+  const principalStep = principal ? stepOf(principal.stepId) : undefined;
+  const waiting = principal?.gesture === 'attendre' && principalStep !== undefined;
+  const anchorStep = next.anchor ? stepOf(next.anchor.stepId) : undefined;
+  const notes = reminders(steps);
   const unread = data.runs.filter(isUnread).length;
-  const found = journey ? nextStep(steps) : null;
-  const next = found?.next ?? null;
-  const lastStep = last ? stepOfAction(steps, last.actionId) : null;
-  const closed = subject.status === 'clos';
-  return (
-    <section className="subj-resume" aria-labelledby="subj-resume-title">
-      <h2 className="subj-resume__title" id="subj-resume-title">
-        Où en est le sujet
-      </h2>
-      <dl className="subj-resume__list">
-        <div className="subj-resume__row">
-          <dt>Dernier run</dt>
-          <dd>
-            {last ? (
-              <>
-                <StatusBadge status={last.status} />
-                <Link to={runPath(last.id)}>{lastStep?.label ?? last.label}</Link>
-                <span className="muted">{formatWhen(last.startedAt ?? last.createdAt)}</span>
-              </>
-            ) : (
-              <span className="muted">aucun run rattaché</span>
-            )}
-          </dd>
-        </div>
-        <div className="subj-resume__row">
-          <dt>Ensuite</dt>
-          <dd>
-            {found === null ? (
-              <span className="muted">non calculable : le parcours n’est pas au registre</span>
-            ) : found.running ? (
-              <>
-                <span>en cours :</span>
-                <Link to={runPath(found.running.lastRun!.id)}>{found.running.label}</Link>
-              </>
-            ) : next ? (
-              <>
-                {found.skipped.map((skipped) => (
-                  <Fragment key={skipped.id}>
-                    <span>{skipped.label}</span>
-                    <span className="jtag" data-kind="jalon">
-                      jalon
-                    </span>
-                    <span>puis</span>
-                  </Fragment>
-                ))}
-                <b>{next.label}</b>
-              </>
-            ) : (
-              <span className="muted">rien à lancer : le parcours n’a plus d’étape avec action</span>
-            )}
-          </dd>
-        </div>
-        {found?.done && found.doneNote ? (
-          <div className="subj-resume__row">
-            <dt>Étape faite</dt>
-            <dd>
-              <Link to={runPath(found.done.lastRun!.id)}>{found.done.label}</Link>
-              <span className="history-tag">{found.doneNote}</span>
-            </dd>
-          </div>
-        ) : null}
-        {unread > 0 ? (
-          <div className="subj-resume__row">
-            <dt>À relire</dt>
-            <dd>
-              <span className="lamp" aria-hidden="true" />
-              <span>{unread > 1 ? `${unread} CR non lus sur ce sujet` : '1 CR non lu sur ce sujet'}</span>
-            </dd>
-          </div>
-        ) : null}
-      </dl>
-      {next?.action && !closed ? (
-        <>
-          <Link to={launchPath(next.action.id, subject.id)} className="btn btn--primary">
-            <BoltIcon />
-            Lancer « {next.label} »…
-          </Link>
-          <p className="btn-reason">
-            Ouvre le formulaire de <span className="mono">{next.action.id}</span>, prérempli depuis le sujet ; rien ne part sans « Lancer ».
-          </p>
-        </>
-      ) : closed ? (
-        <p className="btn-reason">Sujet clos : plus de lancement rattaché. Repasser son statut à « actif » dans son sujet.yaml pour le rouvrir.</p>
-      ) : null}
-    </section>
-  );
-}
+  const others = next.running.filter((id) => id !== principal?.stepId).map(stepOf);
+  const anchor =
+    anchorStep && next.anchor ? (
+      <>
+        Après <b>{anchorStep.label}</b>, faite {formatWhen(next.anchor.at)} (repère).
+      </>
+    ) : null;
+  const ruling = principalStep?.ruling?.kind === 'run' ? principalStep.ruling : null;
 
-/** Une ligne de run sous son étape. */
-function RunLine({ run }: { run: Run }) {
-  const unread = isUnread(run);
-  const when = run.startedAt ?? run.createdAt;
-  return (
-    <li>
-      <Link to={runPath(run.id)} className="jrun" data-unread={unread ? '' : undefined}>
-        <StatusBadge status={run.status} queued={run.queued} />
-        <span className="jrun__main">
-          <span className="jrun__label">
-            {unread ? <span className="visually-hidden">Non lu : </span> : null}
-            {run.cause ?? run.label}
-          </span>
-          <span className="jrun__cause">
-            {unread ? <span className="lamp" aria-hidden="true" /> : null}
-            {run.replayOf ? <span className="history-tag">relance</span> : null}
-            {run.attachment === 'deduit' ? <span className="history-tag subj-deduced">déduit</span> : null}
-            <span className="mono">{run.label}</span>
-          </span>
-        </span>
-        <span className="jrun__when">
-          <b className="num">{formatDate(when)}</b>
-          <span className="num">{run.status === 'EN_COURS' ? 'en cours' : formatDuration(run.durationMs)}</span>
-        </span>
-      </Link>
-    </li>
+  const jumps = (
+    <>
+      {next.secondary.map((item) => (
+        <button key={item.stepId} type="button" className="btn btn--quiet" onClick={() => pick(item.stepId)}>
+          {item.label}
+          <small className="nx__state">{stateWord(item.state)}</small>
+        </button>
+      ))}
+      {next.returns.map((item) => (
+        <button key={item.stepId} type="button" className="btn btn--quiet" onClick={() => pick(item.stepId)}>
+          <Icon name="loop" />
+          Revenir à {item.label}
+          <small className="nx__state">{stateWord(item.state)}</small>
+        </button>
+      ))}
+    </>
   );
-}
-
-/** Sous-ligne d'une étape : action ou jalon, action introuvable (sablier), entrée du parcours, retours possibles. */
-function StepSub({ step, index, steps }: { step: SubjectStep; index: number; steps: SubjectStep[] }) {
-  const labelOf = (id: string): string => steps.find((candidate) => candidate.id === id)?.label ?? id;
-  const loops = step.after.filter((id) => steps.findIndex((candidate) => candidate.id === id) > index);
-  return (
-    <span className="jstep__sub">
-      {step.action ? (
-        <span className="mono">{step.action.id}</span>
-      ) : (
-        <span className="jtag" data-kind="jalon">
-          jalon
-        </span>
-      )}
-      {step.declaredAction ? (
-        <span className="jwarn">
-          <StatusGlyph status="TIMEOUT" />
-          <span>
-            action <span className="mono">{step.declaredAction}</span> {step.reason === 'non-lancable' ? 'non lançable depuis iZy OS' : 'introuvable'}
-          </span>
-        </span>
-      ) : null}
-      {index === 0 ? <span>entrée du parcours</span> : null}
-      {loops.length > 0 ? (
-        <span className="jstep__loop" title={`Le parcours peut revenir ici depuis ${loops.map(labelOf).join(', ')}`}>
-          <LoopIcon />
-          retour depuis {loops.map(labelOf).join(', ')}
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-/** Registre : une ligne par étape, ses runs à droite ; un run se lit à l'étape de son action. */
-function Route({ data }: { data: SubjectDetail }) {
-  const steps = data.journey?.steps ?? [];
-  const { next } = nextStep(steps);
-  const closed = data.subject.status === 'clos';
-  // Un run va à la première étape qui porte son action : jamais montré deux fois.
-  const runsOf = (step: SubjectStep): Run[] => (step.action ? data.runs.filter((run) => stepOfAction(steps, run.actionId)?.id === step.id) : []);
-  return (
-    <ol className="jroute">
-      {steps.map((step, index) => {
-        const runs = runsOf(step);
-        const isNext = !closed && next?.id === step.id;
-        const mark = isNext ? 'suivante' : step.kind === 'jalon' ? 'jalon' : isStepDone(step) ? 'fait' : 'vide';
-        const diamond = mark === 'jalon' ? 'M13 5l6 6-6 6-6-6z' : 'M13 2l9 9-9 9-9-9z';
-        const launch =
-          step.action && !closed ? (
-            <Link
-              to={launchPath(step.action.id, data.subject.id)}
-              className={['btn', 'btn--sm', isNext ? 'btn-soft' : null].filter(Boolean).join(' ')}
-              aria-label={`Lancer l’étape ${step.label} : formulaire prérempli depuis le sujet`}
-            >
-              <BoltIcon />
-              Lancer…
-            </Link>
-          ) : null;
-        return (
-          <li key={step.id} className="jrow" data-kind={step.kind} data-mark={mark}>
-            <svg className="jrow__mark" viewBox="0 0 26 22" aria-hidden="true" focusable="false">
-              <path d={diamond} />
-            </svg>
-            <div className="jrow__step">
-              <h3 className="jrow__label">
-                {step.label}
-                {isNext ? <span className="jrow__next">suivante</span> : null}
-              </h3>
-              <StepSub step={step} index={index} steps={steps} />
-            </div>
-            {runs.length > 0 ? (
-              <ul className="jrow__runs">
-                {runs.map((run) => (
-                  <RunLine key={run.id} run={run} />
-                ))}
-                {launch ? <li>{launch}</li> : null}
-              </ul>
-            ) : step.action ? (
-              <div className="jrow__none">
-                <span>Aucun run pour cette étape.</span>
-                {launch}
-              </div>
-            ) : step.declaredAction ? (
-              <div className="jrow__none">
-                <span>
-                  {step.reason === 'non-lancable'
-                    ? 'L’action déclarée ne se lance pas depuis iZy OS (déclenchement cloud) : l’étape reste un jalon, sans rien à lancer.'
-                    : 'L’action déclarée n’est pas au registre : l’étape reste un jalon, sans rien à lancer.'}
-                </span>
-              </div>
-            ) : null}
+  const hasJumps = next.secondary.length > 0 || next.returns.length > 0;
+  const lines = (
+    <>
+      {others.map((other) =>
+        other ? (
+          <li key={other.id}>
+            <StatusGlyph status="EN_COURS" />
+            <span>En cours : {other.label}</span>
+            <button type="button" className="nx__link" onClick={() => pick(other.id)}>
+              Voir l’étape
+            </button>
           </li>
-        );
-      })}
-    </ol>
+        ) : null,
+      )}
+      {notes.map(({ step, runId }) => (
+        <li key={step.id}>
+          <StatusGlyph status="A_VALIDER" />
+          <span>
+            {step.label} : {noteText(step.note)}
+          </span>
+          <Link to={runPath(runId)}>{step.action?.questionsOnly ? 'Ouvrir la révision' : 'Ouvrir le compte rendu'}</Link>
+        </li>
+      ))}
+      {unread > 0 ? (
+        <li>
+          <span className="lamp" aria-hidden="true" />
+          <span>{unread > 1 ? `${unread} CR non lus sur ce sujet` : '1 CR non lu sur ce sujet'}</span>
+        </li>
+      ) : null}
+    </>
+  );
+  const notesHtml = others.length > 0 || notes.length > 0 || unread > 0 ? <ul className="nx__notes" aria-label="Rappels">{lines}</ul> : null;
+
+  return (
+    <section className="nx" data-mode={waiting ? 'running' : undefined} aria-labelledby="nx-title">
+      <h2 className="nx__title" id="nx-title" tabIndex={-1}>
+        {waiting ? 'En cours' : 'Étape suivante'}
+      </h2>
+      {principal && principalStep ? (
+        <>
+          <p className="nx__step" data-step-state={principalStep.state} data-kind={principalStep.kind} data-next="">
+            <StepGlyph state={principalStep.state} kind={principalStep.kind} />
+            <span className="nx__name">{principalStep.label}</span>
+            {waiting && ruling ? <StatusBadge status={ruling.status} queued={ruling.queued} /> : <StatePlate step={principalStep} />}
+          </p>
+          <p className="nx__why">
+            {waiting ? (
+              <>
+                {ruling ? <>Lancé {formatWhen(ruling.createdAt)} sur <span className="mono">{launchTarget(subject)}</span>. </> : null}
+                {anchor} L’étape suivante se calculera à la fin du run.
+              </>
+            ) : (
+              <>
+                {anchor}
+                {principalStep.note ? <> Dernier run : {noteText(principalStep.note)}.</> : null}
+              </>
+            )}
+          </p>
+          <NextPrimary key={principalStep.id} subject={subject} step={principalStep} item={principal} reload={reload} shared={shared}>
+            {jumps}
+          </NextPrimary>
+        </>
+      ) : (
+        <>
+          <p className="nx__why">{next.end ? endText(next.end) : 'Rien à proposer : le parcours ne compte aucune étape.'}</p>
+          {hasJumps ? <div className="nx__acts">{jumps}</div> : null}
+        </>
+      )}
+      {notesHtml}
+      <p className="tl-ge__note" role="status">
+        {shared.message?.zone === 'nx' ? shared.message.text : null}
+      </p>
+    </section>
   );
 }
 
@@ -307,7 +203,7 @@ function OffRoute({ runs }: { runs: Run[] }) {
         Hors parcours <span className="num">{runs.length}</span>
       </h3>
       <p className="subj-offroute__text">Runs rattachés au sujet dont l’action n’est une étape d’aucun parcours.</p>
-      <ul className="jrow__runs">
+      <ul className="subj-runs">
         {runs.map((run) => (
           <RunLine key={run.id} run={run} />
         ))}
@@ -316,13 +212,27 @@ function OffRoute({ runs }: { runs: Run[] }) {
   );
 }
 
-function Body({ data }: { data: SubjectDetail }) {
-  const { subject, journey } = data;
-  const steps = journey?.steps ?? [];
+function Body({ data, reload }: { data: SubjectDetail; reload: () => void }) {
+  const { subject, journey, timeline } = data;
+  const steps = timeline?.steps ?? [];
   const blind = stepsWithoutAction(steps);
-  const offRoute = data.runs.filter((run) => stepOfAction(steps, run.actionId) === null);
+  const offRoute = offRouteRuns(data.runs, steps);
   const withRuns = data.runs.length - offRoute.length;
   const deduced = data.runs.filter((run) => run.attachment === 'deduit').length;
+  const marks = steps.filter((step) => step.mark !== null).length;
+  const { shared } = useActsShared();
+  const [chosen, setChosen] = useState<string | null>(null);
+  // Sans choix (ou si l'étape choisie a quitté le parcours), la frise s'ouvre sur l'étape suivante, sinon sur le repère.
+  const selected = timeline ? (chosen !== null && steps.some((step) => step.id === chosen) ? chosen : defaultStep(steps, timeline.next)) : null;
+  const select = (id: string): void => {
+    shared.clear();
+    setChosen(id);
+  };
+  const pick = (id: string): void => {
+    select(id);
+    document.getElementById('subj-route')?.scrollIntoView({ block: 'start' });
+    document.getElementById(tabIdOf(id))?.focus({ preventScroll: true });
+  };
   return (
     <>
       <Panel raised tick="accent" className="subj-band" aria-labelledby="subj-title">
@@ -362,7 +272,7 @@ function Body({ data }: { data: SubjectDetail }) {
           </p>
           <Chips data={data} />
         </div>
-        <Resume data={data} />
+        {timeline ? <NextBlock data={data} timeline={timeline} pick={pick} reload={reload} shared={shared} /> : null}
       </Panel>
 
       {subject.warnings.length > 0 ? (
@@ -379,12 +289,26 @@ function Body({ data }: { data: SubjectDetail }) {
         </div>
       ) : null}
 
-      <Panel tick="accent" aria-labelledby="subj-route-title">
+      {timeline && timeline.warnings.length > 0 ? (
+        <div className="formalert" data-status="warn" role="status">
+          <strong className="formalert__title">
+            <StatusGlyph status="TIMEOUT" />
+            {plural(timeline.warnings.length, 'point à vérifier', 'points à vérifier')} sur le parcours et les marques
+          </strong>
+          <ul>
+            {timeline.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <Panel tick="accent" id="subj-route" aria-labelledby="subj-route-title">
         <ZoneHeader
           title="Parcours"
           id="subj-route-title"
           count={data.runsTotal}
-          unit={`${data.runsTotal > 1 ? 'runs' : 'run'} sur ${plural(steps.length, 'étape', 'étapes')}${deduced > 0 ? `, dont ${deduced} déduit${deduced > 1 ? 's' : ''}` : ''}`}
+          unit={`${data.runsTotal > 1 ? 'runs' : 'run'} sur ${plural(steps.length, 'étape', 'étapes')}${marks > 0 ? `, ${plural(marks, 'marque', 'marques')}` : ''}${deduced > 0 ? `, dont ${deduced} déduit${deduced > 1 ? 's' : ''}` : ''}`}
         />
         {blind.length > 0 ? (
           <p className="subj-warnline" role="status">
@@ -392,8 +316,15 @@ function Body({ data }: { data: SubjectDetail }) {
             <span>{stepsWithoutActionText(blind)}. {blind.length > 1 ? 'Elles se passent' : 'Elle se passe'} à la main.</span>
           </p>
         ) : null}
-        {journey ? (
-          <Route data={data} />
+        {timeline && selected !== null ? (
+          <SubjectTimeline data={data} timeline={timeline} selected={selected} onSelect={select} reload={reload} shared={shared} />
+        ) : timeline ? (
+          <p className="subj-warnline" role="status">
+            <StatusGlyph status="TIMEOUT" />
+            <span>
+              Le parcours <span className="mono">{subject.journeyId}</span> ne compte aucune étape : rien à afficher.
+            </span>
+          </p>
         ) : (
           <p className="subj-warnline" role="status">
             <StatusGlyph status="TIMEOUT" />
@@ -409,9 +340,9 @@ function Body({ data }: { data: SubjectDetail }) {
   );
 }
 
-/** `/sujets/:id` (variante B « registre par étape ») : bandeau avec liens et reprise, puis le parcours où chaque étape porte ses runs. */
+/** `/sujets/:id` (#39, frise variante B) : bandeau avec liens et étape suivante, puis la frise du parcours et le détail de l'étape choisie. */
 export function SubjectView({ id }: { id: string }) {
-  const { data, error, loading } = useSubject(id);
+  const { data, error, loading, reload } = useSubject(id);
   const missing = error instanceof ApiError && (error.status === 404 || error.status === 422);
   const screenError = useScreenError(missing ? null : error, 'Le sujet n’a pas pu être lu.');
   return (
@@ -430,7 +361,7 @@ export function SubjectView({ id }: { id: string }) {
           Chargement du sujet…
         </p>
       ) : null}
-      {data && !missing ? <Body data={data} /> : null}
+      {data && !missing ? <Body data={data} reload={reload} /> : null}
     </main>
   );
 }

@@ -227,13 +227,27 @@ describe('GET /api/subjects', () => {
     ];
     const { json } = await getJson(makeApp(), '/api/subjects');
     const by = (id: string) => json.items.find((item: { id: string }) => item.id === id);
-    assert.deepEqual(by('facturation').lastRun, { id: 'r2', actionId: 'spec', status: 'ECHEC', createdAt: runs[1]!.meta.createdAt, startedAt: '2026-11-24T12:00:00.000Z' });
+    assert.deepEqual(by('facturation').lastRun, { id: 'r2', actionId: 'spec', status: 'ECHEC', createdAt: runs[1]!.meta.createdAt, startedAt: '2026-11-24T12:00:00.000Z', stepId: 'spec', stepLabel: 'Spécification' });
     assert.equal(by('autre').lastRun.startedAt, '2026-11-24T09:00:00.000Z', 'début du run, pas sa création');
     assert.equal(by('autre').lastRun.id, 'r3', 'run déduit');
+    assert.equal(by('autre').lastRun.stepId, 'spec');
+    assert.equal(by('autre').lastRun.stepLabel, 'Spécification');
     assert.equal(by('ancien').lastRun, null);
   });
 
-  it('accueil : steps (même forme que la page du sujet) et unread = CR non lus rattachés', async () => {
+  it('lastRun : action portée par deux étapes → la première ; par aucune → stepId et stepLabel null', async () => {
+    runs = [fakeRun('r1', 'spec', {}, { subjectId: 'facturation' })];
+    let by = (json: any, id: string) => json.items.find((item: { id: string }) => item.id === id);
+    let { json } = await getJson(makeApp(), '/api/subjects');
+    assert.equal(by(json, 'facturation').lastRun.stepId, 'spec', 'la première étape qui porte l’action, pas « relecture »');
+    runs = [fakeRun('r2', 'action-hors-parcours', {}, { subjectId: 'facturation' })];
+    ({ json } = await getJson(makeApp(), '/api/subjects'));
+    assert.equal(by(json, 'facturation').lastRun.actionId, 'action-hors-parcours');
+    assert.equal(by(json, 'facturation').lastRun.stepId, null);
+    assert.equal(by(json, 'facturation').lastRun.stepLabel, null);
+  });
+
+  it('accueil : next (même calcul que la page du sujet), plus de steps, et unread = CR non lus rattachés', async () => {
     const read = { ...fakeRun('r2', 'spec', { besoin: 'IDT-2' }, { startedAt: '2026-11-24T12:00:00.000Z' }), marks: { readAt: '2026-11-24T13:00:00.000Z' as string | null } } as unknown as ReturnType<typeof fakeRun>;
     runs = [
       fakeRun('r1', 'spec', {}, { subjectId: 'facturation', startedAt: '2026-11-24T11:00:00.000Z' }),
@@ -244,11 +258,13 @@ describe('GET /api/subjects', () => {
     const list = (await getJson(app, '/api/subjects')).json;
     const by = (id: string) => list.items.find((item: { id: string }) => item.id === id);
     const detail = (await getJson(app, '/api/subjects/facturation')).json;
-    assert.deepEqual(by('facturation').steps, detail.journey.steps, 'même logique que la page du sujet');
+    assert.deepEqual(by('facturation').next, detail.timeline.next, 'même calcul que la page du sujet');
+    assert.ok(!('steps' in by('facturation')), 'steps retiré de la liste');
     assert.equal(by('facturation').unread, 1, 'r1 non lu, r2 lu');
     assert.equal(by('autre').unread, 0, 'run en cours : pas un CR à relire');
     assert.equal(by('ancien').unread, 0);
-    assert.equal(by('autre').steps[1].lastRun.status, 'EN_COURS');
+    assert.deepEqual(by('autre').next.running, ['spec'], 'run en cours : étape en cours');
+    assert.equal(by('ancien').next.end, 'closed');
   });
 
   it('503 sans index de sujets', async () => {
@@ -290,14 +306,17 @@ describe('GET /api/subjects/:id', () => {
     assert.deepEqual(json.subject.jira, ['IDT-1', 'IDT-2']);
     assert.equal(json.journeyMissing, false);
     assert.equal(json.jiraBrowseUrl, null);
-    const [discovery, spec, qa, relecture, nuage] = json.journey.steps;
+    const [discovery, spec, qa, relecture, nuage] = json.timeline.steps;
+    assert.ok(!('steps' in json.journey), 'journey.steps retiré : la frise est dans timeline');
+    assert.deepEqual(json.journey, { id: 'produit', label: 'Sujet produit', provider: 'AgentPO' });
     assert.equal(discovery.kind, 'jalon');
     assert.equal(discovery.action, null);
     assert.equal(spec.kind, 'action');
-    assert.deepEqual(spec.action, { id: 'spec', label: 'Rédiger une spec' });
+    assert.deepEqual(spec.action, { id: 'spec', label: 'Rédiger une spec', questionsOnly: false });
     assert.deepEqual(spec.after, ['discovery']);
     assert.equal(spec.runs, 2);
-    assert.equal(spec.lastRun.id, 'run-b', 'le plus récent');
+    assert.equal(spec.ruling.runId, 'run-b', 'le plus récent par ordre de l’index à date égale');
+    assert.equal(spec.state, 'fait');
     assert.equal(qa.kind, 'jalon');
     assert.equal(qa.declaredAction, 'absente');
     assert.equal(qa.reason, 'absente', 'action déclarée introuvable au registre');
@@ -308,9 +327,10 @@ describe('GET /api/subjects/:id', () => {
     assert.equal(spec.reason, null);
     // Deux étapes sur la même action : les runs vont à la première seulement.
     assert.equal(relecture.kind, 'action');
-    assert.deepEqual(relecture.action, { id: 'spec', label: 'Rédiger une spec' });
+    assert.deepEqual(relecture.action, { id: 'spec', label: 'Rédiger une spec', questionsOnly: false });
     assert.equal(relecture.runs, 0);
-    assert.equal(relecture.lastRun, null);
+    assert.equal(relecture.ruling, null);
+    assert.deepEqual(json.timeline.warnings, []);
     assert.deepEqual(json.runs.map((run: { id: string; attachment: string }) => [run.id, run.attachment]), [['run-b', 'deduit'], ['run-a', 'explicite']]);
     assert.equal(json.runsTotal, 2, 'IDT-1 ambigu : run-d non rattaché');
   });
@@ -382,5 +402,101 @@ describe('POST /api/runs — subjectId', () => {
     const res = await post(makeApp(), { actionId: 'spec', params: {}, sujet: 'facturation' });
     assert.equal(res.status, 400);
     assert.match(res.json.error, /champ inattendu/);
+  });
+});
+
+describe('frise et marques (#39, ADR-0032)', () => {
+  const marksFile = (id: string) => path.join(subjectsDir, id, 'etapes.json');
+  const writeMarks = (id: string, text: string, second: number) => {
+    writeFileSync(marksFile(id), text, 'utf8');
+    const at = new Date(Date.parse('2026-02-01T00:00:00Z') + second * 1_000);
+    utimesSync(marksFile(id), at, at);
+  };
+  const stepsOf = (json: any) => Object.fromEntries(json.timeline.steps.map((step: { id: string }) => [step.id, step]));
+
+  it('une marque posée sur le disque est visible au GET suivant (la signature inclut etapes.json)', async () => {
+    runs = [];
+    const app = makeApp();
+    const before = (await getJson(app, '/api/subjects/facturation')).json;
+    assert.equal(stepsOf(before).discovery.mark, null);
+    assert.equal(stepsOf(before).discovery.state, 'a-faire');
+    writeMarks('facturation', JSON.stringify({ schemaVersion: 1, marks: { discovery: { state: 'fait', at: '2026-11-24T12:00:00.000Z' } } }), 1);
+    const after = (await getJson(app, '/api/subjects/facturation')).json;
+    assert.deepEqual(stepsOf(after).discovery.mark, { state: 'fait', at: '2026-11-24T12:00:00.000Z' });
+    assert.equal(stepsOf(after).discovery.state, 'fait');
+    assert.equal(after.timeline.next.anchor.stepId, 'discovery');
+    // Marque retirée : le GET suivant la voit disparaître.
+    rmSync(marksFile('facturation'));
+    assert.equal(stepsOf((await getJson(app, '/api/subjects/facturation')).json).discovery.mark, null);
+  });
+
+  it('la signature change avec etapes.json (création, modification, retrait)', () => {
+    const none = subjectsSignature(subjectsDir);
+    writeMarks('autre', JSON.stringify({ schemaVersion: 1, marks: {} }), 2);
+    const created = subjectsSignature(subjectsDir);
+    assert.notEqual(created, none);
+    writeMarks('autre', JSON.stringify({ schemaVersion: 1, marks: { qa: { state: 'sans-objet', at: '2026-11-24T12:00:00.000Z' } } }), 3);
+    assert.notEqual(subjectsSignature(subjectsDir), created);
+    rmSync(marksFile('autre'));
+    assert.equal(subjectsSignature(subjectsDir), none);
+  });
+
+  it('etapes.json illisible : 200, aucune marque, avertissement dans timeline.warnings', async () => {
+    runs = [];
+    writeMarks('facturation', '{ pas du json', 4);
+    const app = makeApp();
+    const { status, json } = await getJson(app, '/api/subjects/facturation');
+    assert.equal(status, 200);
+    assert.ok(json.timeline.steps.every((step: { mark: unknown }) => step.mark === null));
+    assert.equal(json.timeline.warnings.length, 1);
+    assert.match(json.timeline.warnings[0], /etapes\.json/);
+    assert.ok(!JSON.stringify(json).includes(root), 'aucun chemin absolu');
+    assert.equal((await getJson(app, '/api/subjects')).status, 200, 'la liste ne tombe pas non plus');
+    rmSync(marksFile('facturation'));
+  });
+
+  it('schemaVersion 2 : aucune marque, avertissement ; marque d’étape inconnue : ignorée avec avertissement', async () => {
+    runs = [];
+    writeMarks('facturation', JSON.stringify({ schemaVersion: 2, marks: { discovery: { state: 'fait', at: '2026-11-24T12:00:00.000Z' } } }), 5);
+    const app = makeApp();
+    const v2 = (await getJson(app, '/api/subjects/facturation')).json;
+    assert.equal(stepsOf(v2).discovery.mark, null);
+    assert.equal(v2.timeline.warnings.length, 1);
+    writeMarks('facturation', JSON.stringify({ schemaVersion: 1, marks: { fantome: { state: 'fait', at: '2026-11-24T12:00:00.000Z' } } }), 6);
+    const unknown = (await getJson(app, '/api/subjects/facturation')).json;
+    assert.equal(unknown.timeline.warnings.length, 1);
+    assert.match(unknown.timeline.warnings[0], /fantome/);
+    rmSync(marksFile('facturation'));
+  });
+
+  it('sujet clos : frise en lecture seule (end closed, ni principale ni lancement)', async () => {
+    runs = [];
+    const { json } = await getJson(makeApp(), '/api/subjects/ancien');
+    assert.equal(json.timeline.next.end, 'closed');
+    assert.equal(json.timeline.next.principal, null);
+    assert.ok(json.timeline.steps.every((step: { launch: unknown; replay: unknown }) => step.launch === null && step.replay === null));
+  });
+
+  it('parcours inconnu : timeline null, et next null dans la liste', async () => {
+    writeSubject('sans-parcours-2', ['titre: Orphelin', 'parcours: inexistant', 'statut: actif']);
+    const app = makeApp();
+    assert.equal((await getJson(app, '/api/subjects/sans-parcours-2')).json.timeline, null);
+    const item = (await getJson(app, '/api/subjects')).json.items.find((entry: { id: string }) => entry.id === 'sans-parcours-2');
+    assert.equal(item.next, null);
+    rmSync(path.join(subjectsDir, 'sans-parcours-2'), { recursive: true });
+  });
+
+  it('refus d’un A_VALIDER lu de l’index : l’étape est à reprendre ; marque plus récente qu’un run : fait', async () => {
+    runs = [fakeRun('run-v', 'spec', {}, { subjectId: 'facturation', status: 'A_VALIDER', endedAt: '2026-11-24T10:30:00.000Z' })];
+    (runs[0] as unknown as { decision: unknown }).decision = { outcome: 'refused', at: '2026-11-24T10:40:00.000Z' };
+    const app = makeApp();
+    assert.equal(stepsOf((await getJson(app, '/api/subjects/facturation')).json).spec.state, 'a-reprendre');
+    runs = [fakeRun('run-v', 'spec', {}, { subjectId: 'facturation', status: 'ECHEC' })];
+    assert.equal(stepsOf((await getJson(app, '/api/subjects/facturation')).json).spec.state, 'a-reprendre');
+    writeMarks('facturation', JSON.stringify({ schemaVersion: 1, marks: { spec: { state: 'fait', at: '2026-11-25T00:00:00.000Z' } } }), 7);
+    const marked = stepsOf((await getJson(app, '/api/subjects/facturation')).json).spec;
+    assert.equal(marked.state, 'fait');
+    assert.equal(marked.ruling.kind, 'marque');
+    rmSync(marksFile('facturation'));
   });
 });

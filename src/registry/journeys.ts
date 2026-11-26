@@ -241,6 +241,14 @@ export function resolveJourneys(raw: Journey[], actions: readonly Action[]): { j
     }
     declared.set(journey.id, journey);
     const steps = journey.steps.map((step): JourneyStep => resolveStep(journey, step, byId, warnings));
+    // Une action portée par deux étapes : ses runs vont à la première (D63, ADR-0032).
+    const carriers = new Map<string, string>();
+    for (const step of steps) {
+      if (step.action === undefined) continue;
+      const first = carriers.get(step.action);
+      if (first === undefined) carriers.set(step.action, step.id);
+      else warnings.push({ ...step.source, field: `parcours.${journey.id}.${step.id}`, message: `étape « ${step.id} » du parcours « ${journey.id} » : action « ${step.action} » déjà portée par l'étape « ${first} », ses runs vont à « ${first} »` });
+    }
     for (const id of unreachable(steps)) {
       const step = steps.find((candidate) => candidate.id === id)!;
       warnings.push({ ...step.source, field: `parcours.${journey.id}.${id}`, message: `étape « ${id} » du parcours « ${journey.id} » : inatteignable depuis l'entrée « ${steps[0].id} »` });

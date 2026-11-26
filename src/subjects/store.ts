@@ -11,6 +11,7 @@ import { parseDocument, stringify } from 'yaml';
 import { currentConfig } from '../config.ts';
 import { SUBJECT_ID_PATTERN, httpUrlProblem } from '../registry/schema.ts';
 import { writeTextAtomic } from '../runs/store.ts';
+import { STEP_MARKS_FILE } from './marks.ts';
 
 export const SUBJECT_FILE = 'sujet.yaml';
 export const JIRA_KEY_PATTERN = /^[A-Z][A-Z0-9_]{0,19}-[1-9][0-9]{0,8}$/;
@@ -293,7 +294,18 @@ export function listSubjects(dir: string = subjectsDir()): SubjectListing {
   return listing;
 }
 
-/** Signature du dossier (noms des sous-dossiers, mtime et taille de chaque sujet.yaml) pour le cache du serveur. */
+/** Marques d'étape (ADR-0032) : mtime et taille d'etapes.json ; fichier absent : suffixe vide, autre erreur : son code. */
+function marksSignature(folder: string): string {
+  try {
+    const stats = lstatSync(path.join(folder, STEP_MARKS_FILE));
+    return `|${stats.isSymbolicLink() ? 'L' : ''}${stats.mtimeMs}:${stats.size}`;
+  } catch (error) {
+    const code = errorCode(error);
+    return code === 'ENOENT' || code === 'ENOTDIR' ? '' : `|-${code}`;
+  }
+}
+
+/** Signature du dossier (noms des sous-dossiers, mtime et taille de chaque sujet.yaml et de chaque etapes.json) pour le cache du serveur. */
 export function subjectsSignature(dir: string = subjectsDir()): string {
   const folders = listFolders(dir);
   if (folders === null) return 'absent';
@@ -315,7 +327,7 @@ export function subjectsSignature(dir: string = subjectsDir()): string {
       // lstat : un lien change de nature (et de signature) sans que la cible compte.
       const folder = lstatSync(path.join(dir, name));
       const stats = lstatSync(path.join(dir, name, SUBJECT_FILE));
-      parts.push(`${name}:${folder.isSymbolicLink() ? 'L' : ''}${stats.isSymbolicLink() ? 'L' : ''}${stats.mtimeMs}:${stats.size}`);
+      parts.push(`${name}:${folder.isSymbolicLink() ? 'L' : ''}${stats.isSymbolicLink() ? 'L' : ''}${stats.mtimeMs}:${stats.size}${marksSignature(path.join(dir, name))}`);
     } catch (error) {
       parts.push(`${name}:-${errorCode(error)}`);
     }

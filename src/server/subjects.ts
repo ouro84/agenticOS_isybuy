@@ -4,6 +4,8 @@
 
 import type { RunMeta } from '../runs/store.ts';
 import { notionPageId } from '../runs/todo.ts';
+import { readStepMarks } from '../subjects/marks.ts';
+import type { StepMarksRead } from '../subjects/marks.ts';
 import { listSubjects, subjectsDir, subjectsSignature } from '../subjects/store.ts';
 import type { Subject, SubjectListing } from '../subjects/store.ts';
 
@@ -14,6 +16,10 @@ export interface SubjectSnapshot {
   invalidById: Map<string, string>;
   /** Clé Jira → ids des sujets (actifs et clos) qui la portent. */
   jiraIndex: Map<string, string[]>;
+  /** Dossier des sujets lu : le serveur y relit etapes.json après le CLI de marquage, hors du cache. */
+  dir: string;
+  /** Marques d'étape d'un sujet (etapes.json, ADR-0032), lues à la demande et gardées avec l'instantané, qui change avec la signature. */
+  marksOf(id: string): StepMarksRead;
 }
 
 export interface SubjectIndexOptions {
@@ -24,7 +30,8 @@ export interface SubjectIndexOptions {
 
 const EMPTY_LISTING: SubjectListing = { subjects: [], invalid: [], issues: [] };
 
-function snapshotOf(signature: string, listing: SubjectListing): SubjectSnapshot {
+function snapshotOf(signature: string, listing: SubjectListing, dir: string): SubjectSnapshot {
+  const marks = new Map<string, StepMarksRead>();
   const byId = new Map<string, Subject>();
   const jiraIndex = new Map<string, string[]>();
   for (const subject of listing.subjects) {
@@ -41,6 +48,15 @@ function snapshotOf(signature: string, listing: SubjectListing): SubjectSnapshot
     byId,
     invalidById: new Map(listing.invalid.map((entry) => [entry.id, entry.error])),
     jiraIndex,
+    dir,
+    marksOf: (id) => {
+      let read = marks.get(id);
+      if (read === undefined) {
+        read = readStepMarks(id, dir);
+        marks.set(id, read);
+      }
+      return read;
+    },
   };
 }
 
@@ -61,12 +77,12 @@ export class SubjectIndex {
       const key = `${dir}\n${signature}`;
       if (this.memo && this.memoKey === key) return this.memo;
       const listing = (this.options.list ?? listSubjects)(dir);
-      this.memo = snapshotOf(signature, listing);
+      this.memo = snapshotOf(signature, listing, dir);
       this.memoKey = key;
       return this.memo;
     } catch {
       // Le dossier des sujets ne fait jamais tomber l'API : dernier instantané, sinon rien.
-      return this.memo ?? snapshotOf('', { ...EMPTY_LISTING, issues: ['dossier des sujets illisible'] });
+      return this.memo ?? snapshotOf('', { ...EMPTY_LISTING, issues: ['dossier des sujets illisible'] }, '');
     }
   }
 }

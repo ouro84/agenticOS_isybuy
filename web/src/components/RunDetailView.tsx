@@ -105,6 +105,12 @@ interface DoneProps {
  * trois gestes, les propositions à valider, le journal du run | la fiche.
  */
 function DoneBody({ run, reload, read, live, digest, stepsActive, crTitle }: DoneProps) {
+  // `#continuer` (lien « Continuer… » de la frise d'un sujet, #39) : la zone Continuer s'ouvre d'emblée (prop de NextActions).
+  const continueZone = useRef<HTMLDivElement>(null);
+  const wantsContinue = location.hash === '#continuer';
+  useEffect(() => {
+    if (wantsContinue) continueZone.current?.scrollIntoView({ block: 'center' });
+  }, [run.id, wantsContinue]);
   const report = run.report;
   const head = report ? readReport(report.body) : null;
   const frontmatter = report ? Object.entries(report.frontmatter) : [];
@@ -161,7 +167,9 @@ function DoneBody({ run, reload, read, live, digest, stepsActive, crTitle }: Don
             {run.target ? <TargetPanel key={`target-${run.id}`} run={run} target={run.target} reload={reload} /> : null}
             {/* Questions d'un CR A_REPONDRE (#29) : une zone du compte rendu, juste au-dessus de ses gestes. */}
             {run.questions ? <QuestionsPanel key={run.id} run={run} reload={reload} /> : null}
-            <NextActions run={run} reload={reload} />
+            <div id="continuer" ref={continueZone}>
+              <NextActions run={run} reload={reload} defaultComposing={wantsContinue} />
+            </div>
             <SubjectInherit attachment={run.subject} />
           </section>
 

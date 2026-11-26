@@ -202,6 +202,7 @@ agenticos stop <id>
 agenticos serve [--port N]
 agenticos sujet new --titre <texte> --parcours <id> [--notion <URL>] [--jira <CLE>]... [--id <slug>]
 agenticos sujet list [--json]
+agenticos sujet marquer [--annuler] <id> <etape> [fait|sans-objet]
 ```
 
 `run` attend la fin du run, sauf avec `--detach`. Un chemin relatif se résout depuis le dossier courant. `show` affiche `meta.json` puis le CR. Chaque commande accepte `--registry <fichier>` pour pointer un autre registre.
@@ -412,7 +413,7 @@ statut: actif
 createdAt: 2026-11-24T10:12:00.000Z
 ```
 
-- `statut` vaut `actif` ou `clos`. Un sujet clos n'accepte plus de nouveau rattachement explicite, mais ses runs restent visibles et on peut encore continuer un travail qui lui est lié.
+- `statut` vaut `actif` ou `clos`. Un sujet clos n'accepte plus de nouveau rattachement explicite, mais ses runs restent visibles et on peut encore continuer un travail qui lui est lié. Il refuse le marquage des étapes.
 - `notion` reste vide (`''`) pour un sujet sans page Notion. Les adresses commencent par `http://` ou `https://`.
 - Un fichier est **illisible** quand `titre`, `parcours` ou `statut` est faux : le sujet apparaît alors dans la liste avec la raison, sans page. Une clé Jira, un document ou une adresse faux sont simplement ignorés, avec un avertissement ; le sujet reste utilisable. Une clé inconnue est ignorée aussi.
 - Le fichier doit être enregistré en UTF-8 (un fichier UTF-16 est refusé, avec ce message) et peser moins de 64 Ko.
@@ -434,11 +435,75 @@ Choisir un sujet préremplit les paramètres de l'action quand elle est une éta
 ### La page d'un sujet (`/sujets/<id>`)
 
 - **Le bandeau** : titre, statut, parcours, et les liens en plaques : Notion, clés Jira, documents. Une clé Jira est un lien quand `jiraBrowseUrl` est réglée dans la [configuration](#configuration-par-utilisateur), sinon du texte.
-- **Où en est le sujet** : le dernier run (statut, action, quand), l'étape suivante du parcours, et un bouton qui ouvre le lancement de cette étape, prérempli. Rien n'est lancé tant que je n'ai pas cliqué « Lancer ». Règle de l'étape suivante : le dernier run d'une étape la compte comme faite s'il est `OK`, `A_VALIDER` ou `PARTIEL` ; le bloc rappelle alors « propositions à décider » (`A_VALIDER`) ou « partiel » (`PARTIEL`) sur l'étape faite, et propose l'étape d'après. Un dernier run `EN_COURS` : le bloc dit « en cours », avec un lien vers le run, sans proposer de relance. Avec `PANNE`, `A_REPONDRE`, `ECHEC`, `TIMEOUT`, `ARRETE` ou `INCONNU`, l'étape se reprend : elle est proposée. La marque « fait » du registre suit la même règle, et la marque « suivante » n'apparaît pas sur un sujet clos. Si deux étapes portent la même action, les runs de cette action se lisent à la première seulement.
-- **Le registre des étapes** : une ligne par étape, avec son action ou la mention « jalon », et sur un rail les runs qui lui sont rattachés. Un run déduit porte la mention « déduit ». Un retour en arrière du parcours est une révision, pas une erreur.
-- **Une étape devenue jalon** : si l'action d'une étape n'existe pas dans le registre (fournisseur non inclus), l'étape devient un jalon, marquée d'un sablier, avec la mention « action … introuvable » ; si l'action existe mais est de type `cloud-trigger`, la mention est « action … non lançable depuis iZy OS ». Une ligne d'avertissement en tête du parcours le dit. Le parcours reste utilisable.
+- **« Étape suivante »** : le bloc du haut dit où je reprends. Il nomme le repère (la dernière étape faite, avec sa date) et l'étape principale à lancer. Les rappels de l'étape s'y lisent : « partiel », « propositions à décider », « questions à répondre », « dernier run en échec ».
+- **La frise** : le parcours en stations, dans l'ordre de la liste. Chaque station porte un losange d'état et un mot, pas la couleur seule. Les branches (une étape qui en ouvre plusieurs) se dessinent au-dessus du rail ; un retour en arrière est un arc annoté (« retour depuis Refinement »), jamais déroulé. La station choisie ouvre son détail dessous : action, runs, rappel, gestes. Au clavier, les flèches, Début et Fin passent d'une station à l'autre. À l'ouverture, la station choisie est la principale, sinon une étape en cours, sinon le repère, sinon la première.
+- **Les runs hors parcours** : les runs du sujet dont l'action n'est portée par aucune étape. Un run déduit porte la mention « déduit ».
+- **Une étape devenue jalon** : si l'action d'une étape n'existe pas dans le registre (fournisseur non inclus), l'étape devient un jalon, marquée d'un sablier, avec la mention « action … introuvable » ; si l'action existe mais est de type `cloud-trigger`, la mention est « action … non lançable depuis iZy OS ». Une ligne d'avertissement en tête du parcours le dit. Le parcours reste utilisable. Une action portée par deux étapes d'un parcours donne ses runs à la première seulement, et le chargement du registre le signale par un avertissement.
 
 Si le parcours n'existe plus dans le registre, la page montre le bandeau et les runs, avec l'avertissement. Un sujet inconnu ou illisible affiche l'erreur et son motif.
+
+### Les cinq états d'une étape
+
+Le serveur calcule l'état de chaque étape ; le dernier run de l'action de l'étape fait foi (les runs du sujet, explicites et déduits ; les ambigus ne comptent pas). Un run de suite plus récent prend la place du précédent : un `OK` après un `A_VALIDER` rend l'étape faite.
+
+| État | Quand | Rappel |
+|---|---|---|
+| à faire | ni run ni marque | |
+| en cours | le dernier run est `EN_COURS`, file comprise | |
+| fait | `OK` ; `PARTIEL` ; `A_VALIDER` dont les propositions ne sont pas refusées | « partiel », « propositions à décider » |
+| à reprendre | `ECHEC`, `TIMEOUT`, `ARRETE`, `PANNE`, `INCONNU` ; `A_REPONDRE` ; `A_VALIDER` dont les propositions sont refusées ; révision rouverte | « dernier run en échec », « questions à répondre », « propositions refusées », « révision rouverte » |
+| sans objet | marque « Sans objet » | |
+
+Un jalon est « à faire » tant qu'il n'est pas marqué. Un `A_REPONDRE` classé reste « à reprendre » : si le travail est clos, je marque l'étape « fait ».
+
+### Le repère et l'étape suivante
+
+- **Le repère** est l'étape « fait » dont l'événement est le plus récent : la fin de son run, ou la date de sa marque. Une étape en cours, à reprendre ou sans objet n'est jamais repère.
+- **L'étape suivante** se cherche parmi les successeurs en avant du repère (les étapes qui le citent dans `apres`, plus bas dans la liste). Sans repère, c'est l'entrée du parcours. On parcourt les candidats dans l'ordre de la liste : une étape faite, sans objet, ou une révision sans questions à réviser est traversée (ses propres successeurs deviennent candidats) ; une étape à faire, à reprendre ou en cours est proposée.
+- **Principale** : la première étape proposée, en bouton principal. **Secondaires** : les autres, en boutons discrets qui choisissent la station dans la frise. **Retours** : les étapes que le repère rouvre en arrière, avec leur état ; une étape faite s'y relance.
+- **Les étapes en cours** sont dites à part, qu'elles soient suivantes ou non, et ne déplacent pas le repère.
+- **Fin de chemin.** Sans étape suivante, le bloc dit « Parcours terminé » (toutes les étapes faites ou sans objet) ou « Fin du chemin » (des étapes restent à faire hors du chemin, la frise les montre). Les retours restent proposés.
+- **Sujet clos.** La frise reste lisible, états et repère compris, mais en lecture seule : ni principale, ni secondaires, ni retours, ni lancement, ni Rejouer, ni marque. Le bloc dit « Sujet clos ». Pour rouvrir, je repasse `statut` à `actif` dans `sujet.yaml`.
+
+### Lancer, reprendre et marquer depuis la frise
+
+- **Lancement direct.** Le bouton principal d'une étape à action, « Lancer <étape> », demande une confirmation d'une ligne (« Lancer Refinement sur IDT-1234 ? »), puis lance le run sur le sujet, avec les paramètres préremplis depuis lui. Les valeurs repassent les mêmes contrôles qu'une saisie. Si un paramètre requis n'a ni valeur ni défaut, le bouton ouvre le formulaire prérempli à la place. Si le lancement est refusé (paramètres refusés), un lien ouvre le formulaire prérempli ; un doublon renvoie au run en cours.
+- **« Lancer… »** ouvre le formulaire de lancement prérempli pour n'importe quelle étape à action ; rien ne part sans « Lancer ».
+- **« Rejouer »** relance le dernier run de l'étape, sujet hérité. Il est offert quand ce run est fini et sans paramètre de questions ; un refus est affiché tel quel.
+- **« Continuer… »** mène au compte rendu du dernier run, zone Continuer déjà ouverte (`#continuer`). La page du run dit si la suite est possible.
+- **« Suivre le run »** remplace ces gestes pour une étape en cours.
+- **« Autres gestes »** : une station affiche deux gestes, les autres sont dans ce menu.
+
+### Marquer une étape
+
+Une marque déclare à la main qu'une étape est faite hors d'iZy OS, ou qu'elle ne sert à rien. Toute étape se marque, jalon ou étape à action.
+
+- **« Marquer fait »** donne l'état « fait » ; **« Sans objet »** donne « sans objet » ; **« Annuler la marque »** la retire (l'état revient au run, ou à « à faire »). Une étape en cours ne se marque pas (refus `running`) : la marque cacherait l'issue du run.
+- **Marque contre run.** La marque et le dernier run se comparent par leur date de création : le plus récent l'emporte. Un run lancé après la marque dit l'état réel (cycles, travail repris). La marque reste visible, pour pouvoir l'annuler. Marquer à nouveau pose une nouvelle date.
+- Un jalon proposé comme étape suivante offre « Marquer fait » et « Sans objet » à la place d'un lancement.
+- Les marques s'écrivent dans `sujets\<id>\etapes.json`, par la commande `agenticos sujet marquer` seule ; le serveur n'écrit rien dans `sujets\`. Je ne modifie pas ce fichier à la main. Une marque d'une étape qui sort du parcours est ignorée avec un avertissement, sans être retirée du fichier : elle revient avec l'étape.
+- Un sujet clos refuse le marquage.
+
+### L'étape « Révision de la spec »
+
+Cette étape reçoit les questions d'un autre run par « Envoyer à… » (voir [Envoyer les questions à une autre action](#envoyer-les-questions-à-une-autre-action)). La frise ne la lance jamais ; elle traduit l'état de l'envoi : en cours, fait avec le rappel « révision à valider » (cible finie, décision à prendre), fait (validée), à reprendre (rouverte). Le détail renvoie au run qui porte les questions (« Envoyer à… ») et à la cible (« Valider la révision »). Sans envoi ni run d'origine avec questions, l'étape est traversée : rien à réviser. Je peux aussi la marquer.
+
+### Marquer en ligne de commande
+
+```powershell
+agenticos sujet marquer [--registry <fichier>] <id> <etape> fait|sans-objet
+agenticos sujet marquer --annuler [--registry <fichier>] <id> <etape>
+```
+
+La commande refuse, sans rien écrire, dans cet ordre : une forme fautive, un sujet illisible, un sujet clos (`--annuler` compris), un parcours inconnu ou une étape absente du parcours, un `etapes.json` illisible ou d'une autre version, le plafond de 100 marques. Elle écrit sous un verrou, de façon atomique. `--annuler` sur une étape sans marque n'écrit rien.
+
+| Code | Sens |
+|---|---|
+| 0 | Marque écrite ou déjà absente ; la sortie porte `Marque <id> <etape> fait`, `sans-objet` ou `annulée` |
+| 1 | Verrou non obtenu ou écriture impossible |
+| 2 | Erreur d'usage, ou précondition non remplie (message « Marquage impossible : … ») |
+
+Lancée à la main pendant un run de l'étape, elle marque quand même ; la marque l'emporte si elle est plus récente que la création du run.
 
 ### La liste (`/sujets`)
 
@@ -477,7 +542,7 @@ Les lignes sont rangées en trois couloirs : Now, Next, Later. Les lignes sans h
 
 **Suivre une ligne.** Un clic sur « Suivre » crée le sujet local de la ligne. Le titre, le lien Notion et la clé Jira sont repris. S'il n'y a qu'un parcours, il est choisi tout seul ; sinon un petit menu me demande lequel (flèches, Début, Fin, Échap pour fermer). Une fois le sujet créé, la ligne porte le badge « suivi · ouvrir » et le focus s'y pose. Une ligne déjà suivie n'est pas recréée : elle mène à son sujet. Si deux lignes ont le même titre, le second sujet prend le suffixe `-2` dans son identifiant (puis `-3`, jusqu'à `-9`). Si le registre ne déclare aucun parcours, « Suivre » est grisé et la section dit pourquoi.
 
-**La bande de l'accueil.** Sous l'annonciateur, une bande pleine largeur montre le nombre de lignes, les trois premières lignes Now (« et N autres » mène à `/sujets`), l'état de la lecture et « Rafraîchir ». L'état se lit en une phrase : « Lu à HH:MM », « Lu il y a N min » (au-delà de 30 minutes), « Lecture en cours lancée à HH:MM · voir le run », « Dernière lecture échouée à HH:MM · liste de HH:MM · voir le CR », « N lignes, liste tronquée », « Jamais lue ». Sans ligne, la bande dit « Rien à faire dans Notion à HH:MM » ou « Jamais lue : Rafraîchir lance une première lecture de la roadmap ». Une seconde bande, « Sujets récents », liste les sujets suivis (actifs) sur lesquels il y a eu un run, du plus récent au plus ancien : quatre au plus, trois sur un écran de 375 px, « Tous les sujets » mène au reste. Pour chacun, elle montre l'étape suivante du parcours (celle de la page du sujet ; « à la fin de ce run » seulement quand le run en cours est une étape du parcours) et le compte rendu à relire.
+**La bande de l'accueil.** Sous l'annonciateur, une bande pleine largeur montre le nombre de lignes, les trois premières lignes Now (« et N autres » mène à `/sujets`), l'état de la lecture et « Rafraîchir ». L'état se lit en une phrase : « Lu à HH:MM », « Lu il y a N min » (au-delà de 30 minutes), « Lecture en cours lancée à HH:MM · voir le run », « Dernière lecture échouée à HH:MM · liste de HH:MM · voir le CR », « N lignes, liste tronquée », « Jamais lue ». Sans ligne, la bande dit « Rien à faire dans Notion à HH:MM » ou « Jamais lue : Rafraîchir lance une première lecture de la roadmap ». Une seconde bande, « Sujets récents », liste les sujets suivis (actifs) sur lesquels il y a eu un run, du plus récent au plus ancien : quatre au plus, trois sur un écran de 375 px, « Tous les sujets » mène au reste. Pour chacun, elle montre « Ensuite » : l'étape principale que calcule le serveur pour la page du sujet (« en cours » quand une étape tourne, « parcours terminé », « fin du chemin » ou « sujet clos » sans étape suivante), et le compte rendu à relire.
 
 **La palette.** `Ctrl+K` propose « Rafraîchir la to-do Notion » : elle lance la lecture, ou rejoint celle qui tourne, et ouvre son run. L'action de lecture elle-même n'apparaît pas dans le groupe « Lancer ». La palette propose aussi « Suivre : <titre> » pour chaque ligne qui n'est pas encore suivie, huit au plus ; taper un mot du titre suffit à la trouver, et « notion » ou « todo » montre les lignes par horizon. Choisir « Suivre » crée le sujet et ouvre sa page. Avec plusieurs parcours, la palette demande lequel ; Échap ou Retour arrière revient à la liste sans fermer la palette.
 
@@ -700,6 +765,7 @@ AgenticOS/
   persona.yaml              répliques d'iZy, rechargées à chaud
   sujets/<id>/
     sujet.yaml              le sujet : titre, parcours, liens, statut (créé par `agenticos sujet new`, puis modifié à la main)
+    etapes.json             les marques d'étape (écrit par `agenticos sujet marquer` seul, jamais à la main)
   runs/<id>/
     meta.json               état du run (écrit par le worker seul)
     report.md               le CR
@@ -843,6 +909,9 @@ Le détail est dans `docs/roadmap.md` et `docs/PRD.md` ; les décisions d'archit
 - Parcours : l'enchaînement d'étapes d'un sujet, déclaré par le fournisseur dans son manifeste (bloc `parcours`).
 - Étape : un maillon du parcours ; elle lance une action ou, sans action, sert de jalon.
 - Jalon : une étape sans action, que je franchis moi-même (Ready, Livré) ; une étape dont l'action est introuvable le devient aussi, avec un avertissement.
+- État d'une étape : à faire, en cours, fait, à reprendre ou sans objet, calculé par le serveur depuis le dernier run de l'étape et sa marque.
+- Marque d'étape : « fait » ou « sans objet » posée à la main sur une étape, écrite par `agenticos sujet marquer` dans `etapes.json`. Entre une marque et un run, le plus récent l'emporte.
+- Repère : l'étape « fait » dont l'événement est le plus récent ; l'étape suivante se cherche à partir d'elle.
 - Rattachement : le lien entre un run et un sujet. Explicite (`--sujet`, champ du lancement), hérité (Rejouer, Continuer) ou déduit (clé Jira d'un paramètre, jamais écrit).
 - To-do Notion : la liste de mes items de la roadmap Notion, lue par l'action qui porte `fournit: todo`. Gardée en cache dans le dossier du dernier run réussi.
 - Suite : run créé par « Continuer » ou par « Autoriser et continuer », dans la même session Claude.

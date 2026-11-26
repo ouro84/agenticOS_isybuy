@@ -26,7 +26,12 @@ import { LaunchGate } from './launch-gate.ts';
 import { answersPrompt, MAX_ANSWERS_NOTE_BYTES, validateAnswers } from '../runs/answers.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
 import { questionsFingerprint, readQuestions } from '../runs/questions.ts';
-import { composeQuestionsText, isLocked, MAX_SEND_BYTES, openQuestionIds, paramsForSend, questionStates, stringParams } from '../runs/sends.ts';
+import { composeQuestionsText, isLocked, MAX_SEND_BYTES, openQuestionIds, paramsForSend, questionStates, sendStateOf, stringParams } from '../runs/sends.ts';
+import { readStepMarks } from '../subjects/marks.ts';
+import type { StepMarkState } from '../subjects/marks.ts';
+import { subjectTimeline } from '../subjects/timeline.ts';
+import type { Timeline, TimelineRun, TimelineSend } from '../subjects/timeline.ts';
+import type { Subject } from '../subjects/store.ts';
 import { checkContinuable, claudeConfigDir, MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
 import { exportMarks, parseMarkFilter } from '../runs/export.ts';
 import { resolveParams } from '../runs/params.ts';
@@ -98,6 +103,8 @@ const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const LAUNCH_FIELDS = new Set(['actionId', 'params', 'subjectId']);
 /** Runs rattachés listés sur la page d'un sujet (ADR-0029) ; le total réel est rendu à part. */
 const MAX_SUBJECT_RUNS = 200;
+/** Marque d'étape (ADR-0032) : `{ "state": "fait" }` seul ; corps de 1 Ko au plus. */
+const MAX_MARK_BODY = 1024;
 /** Autoriser (ADR-0015) : 1 à 20 numéros de 1 à 99 ; précision de 8 Ko UTF-8 au plus ; corps porté à 64 Ko pour qu'elle passe échappée en JSON. */
 const MAX_AUTHORIZE_BODY = 64 * 1024;
 const MAX_AUTHORIZE_NOTE_BYTES = 8 * 1024;
@@ -866,30 +873,65 @@ export function createApp(options: AppOptions): Hono {
     },
   );
 
+  const timeMs = (value: string): number => {
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
+  };
+
   /**
-   * Étapes d'un parcours avec leurs runs rattachés (page du sujet et liste : une seule logique, le web en tire l'étape
-   * suivante par `nextStep`). `attached` : runs du sujet, le plus récent d'abord. Les runs d'une action vont à la PREMIÈRE
-   * étape qui la porte : deux étapes sur la même action ne les partagent pas.
+   * Envois (ADR-0031) dont la racine est un run rattaché au sujet : cibles liées à leur origine par l'index, empreinte
+   * encore collée (`originSends` écarte les autres). Une chaîne vide (aucun run lisible) ne donne que sa racine.
    */
-  const journeyStepsOf = (journey: Journey, registryActions: Registry['actions'], attached: { summary: RunSummary }[]) => {
-    const actions = new Map(registryActions.map((action) => [action.id, action]));
-    const claimed = new Set<string>();
-    return journey.steps.map((step) => {
-      const action = step.action ? actions.get(step.action) : undefined;
-      const first = action !== undefined && !claimed.has(action.id);
-      if (action) claimed.add(action.id);
-      const own = action && first ? attached.filter((run) => run.summary.actionId === action.id) : [];
-      const last = own[0]?.summary;
-      const declared = step.declaredAction ?? null;
-      // Jalon d'une action déclarée : absente du registre, ou présente mais non lançable (cloud-trigger).
-      const reason = !action && declared !== null ? (actions.has(declared) ? 'non-lancable' : 'absente') : null;
-      return {
-        id: step.id, label: step.label, kind: action ? 'action' : 'jalon',
-        action: action ? { id: action.id, label: action.label } : null,
-        declaredAction: declared, reason,
-        after: step.after, runs: own.length,
-        lastRun: last ? { id: last.id, status: last.status, createdAt: last.createdAt } : null,
-      };
+  const sendsOfSubject = (attached: { summary: RunSummary }[]): TimelineSend[] => {
+    const perOrigin = new Map<string, ReturnType<typeof originSends>['sends']>();
+    const result: TimelineSend[] = [];
+    for (const { summary } of attached) {
+      if (summary.parentRunId) continue;
+      const root = index.get(summary.id);
+      const originId = root ? sendOriginOf(root.meta) : null;
+      const origin = originId === null ? undefined : index.get(originId);
+      if (!root || !origin) continue;
+      let sends = perOrigin.get(origin.folder);
+      if (sends === undefined) {
+        sends = originSends(origin, sendIndex).sends;
+        perOrigin.set(origin.folder, sends);
+      }
+      const send = sends.find((candidate) => candidate.rootId === root.folder);
+      if (!send) continue;
+      let latest = send.chain[0];
+      for (const run of send.chain) if (latest === undefined || timeMs(run.createdAt) >= timeMs(latest.createdAt)) latest = run;
+      result.push({
+        rootId: send.rootId, originRunId: origin.folder, actionId: root.meta.actionId, createdAt: send.createdAt,
+        latestRunId: latest?.id ?? send.rootId, latestCreatedAt: latest?.createdAt ?? send.createdAt, latestEndedAt: latest?.finishedAt ?? null,
+        state: sendStateOf(send),
+      });
+    }
+    return result;
+  };
+
+  /**
+   * Frise d'un sujet (ADR-0032) : un seul calcul, `subjectTimeline`, pour la page du sujet et les tuiles de l'accueil.
+   * Runs rattachés triés du plus récent au plus ancien par `createdAt` (le premier l'emporte à date égale) ; marques
+   * relues d'etapes.json ; un fichier illisible n'est jamais une erreur de la route : aucune marque, un avertissement.
+   */
+  const timelineOf = (subject: Subject, journey: Journey, view: RegistryView, snapshot: SubjectSnapshot, attached: { summary: RunSummary }[]): Timeline => {
+    const ordered = [...attached].sort((a, b) => {
+      const left = timeMs(a.summary.createdAt);
+      const right = timeMs(b.summary.createdAt);
+      return left < right ? 1 : left > right ? -1 : 0;
+    });
+    const runs: TimelineRun[] = ordered.map(({ summary }) => ({
+      id: summary.id, actionId: summary.actionId, status: summary.status, createdAt: summary.createdAt, endedAt: summary.endedAt,
+      queued: summary.queued ?? false, refused: summary.status === 'A_VALIDER' && summary.decision?.outcome === 'refused',
+      questionsCount: summary.questionsCount ?? 0,
+    }));
+    const marks = snapshot.marksOf(subject.id);
+    return subjectTimeline({
+      journey, actions: view.registry.actions,
+      subject: { title: subject.title, jira: subject.jira, status: subject.status },
+      runs, sends: sendsOfSubject(ordered),
+      marks: marks.ok ? marks.marks : {},
+      marksWarnings: marks.ok ? marks.warnings : [`etapes.json ignoré : ${marks.error}`],
     });
   };
 
@@ -906,7 +948,13 @@ export function createApp(options: AppOptions): Hono {
       // Dernier run rattaché (explicite ou déduit), le plus récent par début.
       const sorted = [...(runs.get(subject.id) ?? [])].sort((a, b) => byStartDesc(a.summary, b.summary));
       const latest = sorted[0]?.summary;
-      const lastRun = latest ? { id: latest.id, actionId: latest.actionId, status: latest.status, createdAt: latest.createdAt, startedAt: latest.startedAt } : null;
+      const timeline = journey ? timelineOf(subject, journey, view, snapshot, sorted) : null;
+      // `stepId`, `stepLabel` : l'étape qui reçoit l'action du dernier run (la première qui la porte), null sinon.
+      const receiving = latest ? timeline?.steps.find((step) => step.action?.id === latest.actionId) : undefined;
+      const lastRun = latest ? {
+        id: latest.id, actionId: latest.actionId, status: latest.status, createdAt: latest.createdAt, startedAt: latest.startedAt,
+        stepId: receiving?.id ?? null, stepLabel: receiving?.label ?? null,
+      } : null;
       const prefill: Record<string, { stepId: string; params: Record<string, string> }> = {};
       if (journey) {
         for (const step of journey.steps) {
@@ -920,8 +968,8 @@ export function createApp(options: AppOptions): Hono {
         journey: journey ? { id: journey.id, label: journey.label } : null,
         notion: subject.notion, jira: subject.jira, createdAt: subject.createdAt,
         runs: runs.get(subject.id)?.length ?? 0, lastRun, prefill,
-        // Étapes (même forme que la page du sujet) et CR non lus : l'accueil en tire « Ensuite » et « N CR à relire ».
-        steps: journey ? journeyStepsOf(journey, view.registry.actions, sorted) : [],
+        // Étape suivante (calculée par la frise, ADR-0032) et CR non lus : l'accueil en tire « Ensuite » et « N CR à relire ».
+        next: timeline?.next ?? null,
         unread: buildInbox(sorted.map((run) => run.summary), flags).total,
         warnings: [...subject.warnings, ...(journey ? [] : [`parcours inconnu du registre : ${subject.journeyId}`])],
       };
@@ -947,19 +995,83 @@ export function createApp(options: AppOptions): Hono {
     const view = viewOf(c);
     const journey = (view.registry.journeys ?? []).find((candidate) => candidate.id === subject.journeyId) ?? null;
     const attached = (attachedRuns(snapshot).get(id) ?? []).sort((a, b) => byStartDesc(a.summary, b.summary));
-    const steps = journey ? journeyStepsOf(journey, view.registry.actions, attached) : [];
+    const timeline = journey ? timelineOf(subject, journey, view, snapshot, attached) : null;
     return c.json({
       subject: {
         id: subject.id, title: subject.title, status: subject.status, journeyId: subject.journeyId, notion: subject.notion,
         jira: subject.jira, documents: subject.documents, createdAt: subject.createdAt, warnings: subject.warnings,
       },
-      journey: journey ? { id: journey.id, label: journey.label, provider: journey.provider, steps } : null,
+      journey: journey ? { id: journey.id, label: journey.label, provider: journey.provider } : null,
       journeyMissing: journey === null,
+      timeline,
       runs: attached.slice(0, MAX_SUBJECT_RUNS).map((run) => ({ ...run.summary, attachment: run.mode })),
       runsTotal: attached.length,
       jiraBrowseUrl: jiraBase(),
     });
   });
+
+  /**
+   * Marque d'étape (ADR-0032) : `POST { state }` ou `DELETE` sur `/api/subjects/:id/steps/:step/mark`. Pré-contrôles dans
+   * l'ordre de l'ADR (le CLI refait les siens et fait foi), puis `sujet marquer` par le launcher, sous le plafond de
+   * lancements en vol. Le serveur n'écrit rien dans sujets/ : il relit etapes.json après la sortie du CLI. `body` : null
+   * pour DELETE ; sinon le corps lu, validé après les contrôles de sujet et d'étape.
+   */
+  const markStep = async (c: Context, body: { value: unknown } | { error: string } | null) => {
+    const id = c.req.param('id') ?? '';
+    const stepId = c.req.param('step') ?? '';
+    const snapshot = subjectsNow();
+    if (!snapshot || !options.launch || !options.registryFile) return c.json({ error: 'marquage indisponible sur ce serveur' }, 503);
+    if (!SUBJECT_ID_PATTERN.test(id)) return c.json({ error: 'sujet introuvable' }, 404);
+    if (!SUBJECT_ID_PATTERN.test(stepId)) return c.json({ error: 'étape inconnue du parcours', code: 'unknown-step' }, 404);
+    const invalid = snapshot.invalidById.get(id);
+    if (invalid !== undefined) return c.json({ error: `sujet illisible : ${invalid}` }, 422);
+    const subject = snapshot.byId.get(id);
+    if (!subject) return c.json({ error: 'sujet introuvable' }, 404);
+    if (subject.status === 'clos') return c.json({ error: 'sujet clos : ses étapes ne se marquent plus', code: 'closed' }, 409);
+    const view = viewOf(c);
+    const journey = (view.registry.journeys ?? []).find((candidate) => candidate.id === subject.journeyId) ?? null;
+    if (journey === null || !journey.steps.some((step) => step.id === stepId)) {
+      return c.json({ error: 'étape inconnue du parcours', code: 'unknown-step' }, 404);
+    }
+    let state: StepMarkState | null = null;
+    if (body !== null) {
+      if ('error' in body) return c.json({ error: body.error }, 400);
+      const value = body.value;
+      if (!isPlainObject(value) || Object.keys(value).some((key) => key !== 'state') || (value.state !== 'fait' && value.state !== 'sans-objet')) {
+        return c.json({ error: 'le corps doit être { "state": "fait" | "sans-objet" }' }, 400);
+      }
+      state = value.state;
+    }
+    // Une marque posée pendant un run cacherait son issue : l'étape en cours (run ou envoi) ne se marque pas.
+    const attached = attachedRuns(snapshot).get(id) ?? [];
+    const step = timelineOf(subject, journey, view, snapshot, attached).steps.find((candidate) => candidate.id === stepId);
+    if (step?.state === 'en-cours') return c.json({ error: 'étape en cours : attendre la fin du run avant de la marquer', code: 'running' }, 409);
+
+    // La porte n'attend pas le résultat dans l'index des runs (comme subject-new) : c'est un id de sujet.
+    const gated = await gate.launch(options.launch, { command: 'subject-mark', subjectId: id, stepId, state, registryFile: options.registryFile }, index);
+    if (gated.busy) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
+    const result = gated.result;
+    if (!result.ok) {
+      return c.json({
+        error: result.error, ...(result.code !== undefined && { code: result.code }), ...(result.reason !== undefined && { reason: result.reason }),
+      }, result.status);
+    }
+    // etapes.json relu sur le disque, hors du cache de l'instantané.
+    const read = readStepMarks(id, snapshot.dir);
+    if (!read.ok) return c.json({ error: `etapes.json illisible après le marquage : ${read.error}` }, 503);
+    return c.json({ id, step: stepId, mark: Object.hasOwn(read.marks, stepId) ? read.marks[stepId] : null });
+  };
+
+  app.post(
+    '/api/subjects/:id/steps/:step/mark',
+    requireJson,
+    bodyLimit({ maxSize: MAX_MARK_BODY, onError: (c) => c.json({ error: 'corps trop long (1 Ko au plus)' }, 413) }),
+    async (c) => {
+      const read = await readJsonBody(c);
+      return markStep(c, read.ok ? { value: read.value } : { error: read.error });
+    },
+  );
+  app.delete('/api/subjects/:id/steps/:step/mark', (c) => markStep(c, null));
 
   /** Continuer est-il possible pour ce meta ? Même fonction que le CLI, registre et machine du serveur. */
   const continuability = (view: RegistryView, meta: IndexedRun['meta']): ContinuableView =>

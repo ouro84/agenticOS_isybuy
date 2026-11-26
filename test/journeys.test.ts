@@ -58,12 +58,13 @@ describe('fixtures parcours/', () => {
     assert.match(registry.errors[1].message, /seuls jetons permis/);
   });
 
-  it('avertissements : action introuvable, cloud-trigger, paramètre non déclaré, étape inatteignable', () => {
+  it('avertissements : action introuvable, cloud-trigger, paramètre non déclaré, action en double, étape inatteignable', () => {
     const texts = issueTexts(registry.warnings);
-    assert.equal(texts.length, 4);
+    assert.equal(texts.length, 5);
     assert.ok(texts.some((text) => /action « qa-absente » introuvable au registre, l'étape est un jalon/.test(text)));
     assert.ok(texts.some((text) => /cloud-trigger/.test(text) && /jalon/.test(text)));
     assert.ok(texts.some((text) => /ne déclare pas le paramètre « inconnu »/.test(text)));
+    assert.ok(texts.some((text) => /étape « recette » .* action « simple » déjà portée par l'étape « spec »/.test(text)));
     assert.ok(texts.some((text) => /« orphelin » .* inatteignable depuis l'entrée « debut »/.test(text)));
   });
 
@@ -93,7 +94,7 @@ describe('fixtures parcours/', () => {
     const result = spawnSync(process.execPath, [cli, 'actions', '--registry', fixtures], { encoding: 'utf8' });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /2 erreur\(s\)/);
-    assert.match(result.stderr, /4 avertissement\(s\)/);
+    assert.match(result.stderr, /5 avertissement\(s\)/);
     assert.match(result.stderr, /qa-absente/);
   });
 });
@@ -199,6 +200,25 @@ describe('resolveJourneys (pure)', () => {
     assert.equal(resolved.errors.length, 2);
     assert.match(resolved.errors[0].message, /déjà déclaré/);
     assert.match(resolved.errors[1].message, /plus de 50 parcours/);
+  });
+});
+
+describe('action portée par deux étapes (D63, ADR-0032)', () => {
+  const step = (id: string, after: string[], action?: string) => ({ id, label: id, after, params: {}, ...(action && { action }), source: { file: 'f', line: 1 } });
+  const make = (steps: Journey['steps']): Journey => ({ id: 'p', label: 'P', provider: 'F', source: { file: 'f', line: 1 }, steps });
+  const actions = [{ id: 'x', label: 'X', runner: 'script', params: [] }] as never;
+
+  it('un avertissement par doublon, le parcours est gardé', () => {
+    const { journeys, errors, warnings } = resolveJourneys([make([step('a', [], 'x'), step('b', ['a'], 'x')])], actions);
+    assert.equal(errors.length, 0);
+    assert.equal(journeys.length, 1);
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0].message, 'étape « b » du parcours « p » : action « x » déjà portée par l\'étape « a », ses runs vont à « a »');
+  });
+
+  it('une action par étape : aucun avertissement', () => {
+    const two = [{ id: 'x', label: 'X', runner: 'script', params: [] }, { id: 'y', label: 'Y', runner: 'script', params: [] }] as never;
+    assert.deepEqual(resolveJourneys([make([step('a', [], 'x'), step('b', ['a'], 'y')])], two).warnings, []);
   });
 });
 

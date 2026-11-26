@@ -1,7 +1,8 @@
-// Modèle pur des sujets (ADR-0029) : textes de rattachement, filtrage, préremplissage, lien Jira.
+// Modèle pur des sujets (ADR-0029, ADR-0032) : textes de rattachement, filtrage, préremplissage, lien Jira, frise (libellés,
+// gestes, arcs, refus).
 // Aucune dépendance au DOM : testé par node --test.
 
-import type { SubjectAttachment, SubjectItem, SubjectPrefill, SubjectStep } from './api.ts';
+import type { Gesture, StepNote, StepState, SubjectAttachment, SubjectItem, SubjectPrefill, TimelineNext, TimelineStep } from './api.ts';
 
 /**
  * Texte du badge d'un run : toujours écrit, jamais porté par la seule couleur.
@@ -45,69 +46,310 @@ export function jiraHref(base: string | null | undefined, key: string): string |
   return `${base}${encodeURIComponent(key)}`;
 }
 
-// ---------- Parcours : étape suivante, étapes sans action ----------
+// ---------- Frise d'un sujet (ADR-0032) : le serveur calcule, le web met en phrase et en gestes ----------
 
-type StepLike = Pick<SubjectStep, 'id' | 'kind' | 'lastRun' | 'declaredAction'>;
+/** Un mot par état d'étape : la couleur ne porte jamais seule. */
+const STATE_WORDS: Record<StepState, string> = {
+  'a-faire': 'à faire',
+  'en-cours': 'en cours',
+  fait: 'fait',
+  'a-reprendre': 'à reprendre',
+  'sans-objet': 'sans objet',
+};
 
-/** Statuts qui comptent une étape comme faite (D18) : le dernier run a livré, même à décider ou incomplet. */
-const DONE_STATUSES: readonly string[] = ['OK', 'A_VALIDER', 'PARTIEL'];
+export const stateWord = (state: StepState): string => STATE_WORDS[state];
 
-/** L'étape est faite (D18) : le dernier run de son action est OK, A_VALIDER ou PARTIEL. */
-export function isStepDone(step: Pick<SubjectStep, 'kind' | 'lastRun'>): boolean {
-  return step.kind === 'action' && step.lastRun !== null && DONE_STATUSES.includes(step.lastRun.status);
+/** Les cinq états, dans l'ordre de la légende. */
+export const STEP_STATES: readonly StepState[] = ['a-faire', 'en-cours', 'fait', 'a-reprendre', 'sans-objet'];
+
+const NOTE_WORDS: Record<NonNullable<StepNote>, string> = {
+  partiel: 'partiel',
+  'propositions-a-decider': 'propositions à décider',
+  'revision-a-valider': 'révision à valider',
+  'propositions-refusees': 'propositions refusées',
+  'questions-a-repondre': 'questions à répondre',
+  'revision-rouverte': 'révision rouverte',
+  echec: 'dernier run en échec',
+};
+
+/** Rappel d'une étape, en mots ; null sans rappel. */
+export const noteText = (note: StepNote): string | null => (note === null ? null : NOTE_WORDS[note]);
+
+/** Les rappels « à valider » et « partiel » gardent la couleur de leur statut de run (D18) ; les autres suivent l'état. */
+export function noteTone(note: StepNote): 'a-valider' | 'partiel' | null {
+  if (note === 'propositions-a-decider' || note === 'revision-a-valider') return 'a-valider';
+  return note === 'partiel' ? 'partiel' : null;
 }
 
-/** Où en est un sujet dans son parcours (voir `nextStep`). */
-export interface NextStep<S extends StepLike> {
-  /** Étape qui sert de repère : la dernière de la liste dont le dernier run la compte pour faite ; null si aucune. */
-  done: S | null;
-  /** Rappel sur l'étape faite : « propositions à décider » (A_VALIDER), « partiel » (PARTIEL) ; null pour OK ou sans repère. */
-  doneNote: 'propositions à décider' | 'partiel' | null;
-  /** Étape dont le dernier run est en cours, après le repère : le bloc dit « en cours », sans relance. Alors `next` est null. */
-  running: S | null;
-  /** Jalons sautés entre le repère et l'étape suivante (rien à lancer : ils se passent à la main). */
-  skipped: S[];
-  /** Première étape à action après le repère ; null si le parcours n'a plus d'action à lancer, ou si une étape est en cours. */
-  next: S | null;
+/** Fin de chemin dite en une phrase (bloc « Étape suivante »). */
+export function endText(end: NonNullable<TimelineNext['end']>): string {
+  switch (end) {
+    case 'complete':
+      return 'Parcours terminé : toutes les étapes sont faites ou sans objet.';
+    case 'end-of-path':
+      return 'Fin du chemin : des étapes restent à faire hors du chemin, la frise les montre.';
+    case 'closed':
+      return 'Sujet clos : la frise est en lecture seule. Repasser son statut à « actif » dans son sujet.yaml pour le rouvrir.';
+  }
 }
 
-/**
- * Étape suivante d'un sujet, calculée dans l'ordre de la liste du parcours (le chemin principal : les arcs `apres`, retours
- * et cycles, ne servent pas ici). Règle D18 : le dernier run d'une étape la compte comme faite s'il est OK, A_VALIDER ou
- * PARTIEL ; le repère est la DERNIÈRE étape de la liste dans ce cas, et `doneNote` rappelle « propositions à décider » ou
- * « partiel ». L'étape suivante est la première étape portant une action qui vient après le repère, les jalons du milieu
- * étant sautés. Sans repère, on part de la tête du parcours. Un dernier run EN_COURS après le repère est `running` :
- * rien n'est proposé (`next` est null). PANNE, A_REPONDRE, ECHEC, TIMEOUT, ARRETE, INCONNU ne font pas avancer : l'étape
- * se reprend, elle est proposée. Rien après le repère : `next` est null.
- */
-export function nextStep<S extends StepLike>(steps: readonly S[]): NextStep<S> {
-  let doneIndex = -1;
-  steps.forEach((step, index) => {
-    if (isStepDone(step)) doneIndex = index;
-  });
-  const after = steps.slice(doneIndex + 1);
-  const done = doneIndex >= 0 ? steps[doneIndex]! : null;
-  const status = done?.lastRun?.status;
-  const doneNote = status === 'A_VALIDER' ? 'propositions à décider' : status === 'PARTIEL' ? 'partiel' : null;
-  const running = after.find((step) => step.kind === 'action' && step.lastRun?.status === 'EN_COURS') ?? null;
-  const nextIndex = running ? after.indexOf(running) : after.findIndex((step) => step.kind === 'action');
-  const skipped = nextIndex >= 0 ? after.slice(0, nextIndex).filter((step) => step.kind === 'jalon') : after.filter((step) => step.kind === 'jalon');
-  return { done, doneNote, running, skipped, next: running || nextIndex < 0 ? null : after[nextIndex]! };
+/** « Ensuite » d'une tuile : une étape, « en cours », « parcours terminé », fin du chemin, sujet clos ; null si le parcours est inconnu. */
+export type NextText =
+  | { kind: 'step'; label: string }
+  | { kind: 'running' }
+  | { kind: 'done' }
+  | { kind: 'end' }
+  | { kind: 'closed' }
+  | null;
+
+/** Met en phrase le bloc `next` reçu du serveur : une étape en cours d'abord, puis l'étape principale, puis la fin du chemin. */
+export function nextTextOf(next: TimelineNext | null): NextText {
+  if (next === null) return null;
+  if (next.running.length > 0) return { kind: 'running' };
+  if (next.end === 'closed') return { kind: 'closed' };
+  if (next.principal) return { kind: 'step', label: next.principal.label };
+  if (next.end === 'complete') return { kind: 'done' };
+  if (next.end === 'end-of-path') return { kind: 'end' };
+  return null;
 }
 
-/** Étapes devenues jalons faute d'action au registre (action déclarée mais introuvable) : testabilité du parcours (D17). */
-export function stepsWithoutAction<S extends StepLike>(steps: readonly S[]): S[] {
+/** Étapes dont l'action est inconnue ou non lançable : testabilité du parcours (D17). */
+export function stepsWithoutAction<S extends Pick<TimelineStep, 'kind' | 'declaredAction'>>(steps: readonly S[]): S[] {
   return steps.filter((step) => step.kind === 'jalon' && step.declaredAction !== null);
 }
 
-/** Étape d'une action : la première de la liste qui la porte ; null si aucune. */
-export function stepOfAction<S extends Pick<SubjectStep, 'action'>>(steps: readonly S[], actionId: string): S | null {
+/** Étape d'une action : la première de la liste qui la porte ; null si aucune (règle de #36, D63). */
+export function stepOfAction<S extends Pick<TimelineStep, 'action'>>(steps: readonly S[], actionId: string): S | null {
   return steps.find((step) => step.action?.id === actionId) ?? null;
 }
 
 /** « 1 étape sans action : testabilité », « 2 étapes sans action : testabilité, recette ». */
-export function stepsWithoutActionText(steps: readonly Pick<SubjectStep, 'label'>[]): string {
+export function stepsWithoutActionText(steps: readonly Pick<TimelineStep, 'label'>[]): string {
   return `${steps.length} ${steps.length > 1 ? 'étapes' : 'étape'} sans action : ${steps.map((step) => step.label.toLowerCase()).join(', ')}`;
+}
+
+/** Runs d'une étape : ceux dont l'étape de l'action est elle (jamais montrés deux fois). */
+export function runsOfStep<R extends { actionId: string }>(runs: readonly R[], steps: readonly TimelineStep[], step: TimelineStep): R[] {
+  return step.action ? runs.filter((run) => stepOfAction(steps, run.actionId)?.id === step.id) : [];
+}
+
+/** Runs rattachés dont l'action n'est une étape d'aucun parcours : jamais perdus de vue. */
+export function offRouteRuns<R extends { actionId: string }>(runs: readonly R[], steps: readonly TimelineStep[]): R[] {
+  return runs.filter((run) => stepOfAction(steps, run.actionId) === null);
+}
+
+/** Le run qui fait foi d'abord, les autres dans l'ordre reçu. */
+export function orderRuns<R extends { id: string }>(runs: readonly R[], rulingRunId: string | null): R[] {
+  const ruling = rulingRunId === null ? undefined : runs.find((run) => run.id === rulingRunId);
+  return ruling ? [ruling, ...runs.filter((run) => run !== ruling)] : [...runs];
+}
+
+/** Étape choisie à l'ouverture : la principale, sinon une étape en cours, sinon le repère, sinon la première ; null sans étape. */
+export function defaultStep(steps: readonly Pick<TimelineStep, 'id'>[], next: TimelineNext): string | null {
+  const known = (id: string | undefined): string | null => (id !== undefined && steps.some((step) => step.id === id) ? id : null);
+  return known(next.principal?.stepId) ?? known(next.running[0]) ?? known(next.anchor?.stepId) ?? steps[0]?.id ?? null;
+}
+
+/** Un arc de la frise : de l'étape `from` à l'étape `to` (rangs `fromIndex`, `toIndex`), à la hauteur `lane` (0 = la plus proche du rail). */
+export interface Arc {
+  from: string;
+  to: string;
+  fromIndex: number;
+  toIndex: number;
+  lane: number;
+}
+
+/**
+ * Arcs de la frise, d'après `after` : une étape citée par une étape plus loin, non contiguë, donne une branche (au-dessus
+ * du rail) ; une étape citée par une étape plus haut donne un retour (sous les noms). L'étape précédente, c'est le rail ;
+ * une étape qui se cite elle-même ou un id inconnu ne dessine rien. Deux arcs qui se chevauchent prennent deux hauteurs.
+ */
+export function timelineArcs(steps: readonly Pick<TimelineStep, 'id' | 'after'>[]): { branches: Arc[]; returns: Arc[] } {
+  const ids = steps.map((step) => step.id);
+  const branches: Arc[] = [];
+  const returns: Arc[] = [];
+  const place = (list: Arc[], from: string, to: string, i: number, j: number): void => {
+    const lo = Math.min(i, j);
+    const hi = Math.max(i, j);
+    let lane = 0;
+    while (list.some((used) => used.lane === lane && !(hi <= Math.min(used.fromIndex, used.toIndex) || lo >= Math.max(used.fromIndex, used.toIndex)))) lane += 1;
+    list.push({ from, to, fromIndex: i, toIndex: j, lane });
+  };
+  steps.forEach((step, j) => {
+    for (const from of step.after) {
+      const i = ids.indexOf(from);
+      if (i < 0 || i === j || i === j - 1) continue;
+      if (i < j) place(branches, from, step.id, i, j);
+      else place(returns, from, step.id, i, j);
+    }
+  });
+  return { branches, returns };
+}
+
+/** Ce qui relie une étape aux autres, en mots (les arcs dessinés sont décoratifs). */
+export function stepLinks(
+  steps: readonly Pick<TimelineStep, 'id' | 'label' | 'after'>[],
+  step: Pick<TimelineStep, 'id' | 'label' | 'after'>,
+): { returnFrom: string[]; afterAny: string[]; leadsTo: string[] } {
+  const index = steps.findIndex((candidate) => candidate.id === step.id);
+  const label = (id: string): string => steps.find((candidate) => candidate.id === id)?.label ?? id;
+  const earlier = step.after.filter((id) => steps.findIndex((candidate) => candidate.id === id) < index);
+  const leadsTo = steps.filter((candidate, j) => j > index && candidate.after.includes(step.id)).map((candidate) => candidate.label);
+  return {
+    returnFrom: steps.filter((candidate, j) => j > index && step.after.includes(candidate.id)).map((candidate) => candidate.label),
+    afterAny: earlier.length > 1 ? earlier.map(label) : [],
+    leadsTo: leadsTo.length > 1 ? leadsTo : [],
+  };
+}
+
+// ---------- Gestes ----------
+
+/** Geste d'une étape dans le détail. `lancer` ouvre le formulaire prérempli ; `continuer` ouvre le CR du run, zone Continuer ouverte. */
+export type StepGesture = 'rejouer' | 'continuer' | 'lancer' | 'fait' | 'sans-objet' | 'annuler' | 'suivre';
+
+export interface StepGestures {
+  /** Au plus deux, visibles. */
+  shown: StepGesture[];
+  /** « Autres gestes ». */
+  menu: StepGesture[];
+}
+
+/**
+ * Gestes du détail d'une étape (D69 à D71). Sujet clos : aucun. En cours : suivre le run, rien d'autre (une marque posée
+ * pendant un run est refusée par le serveur). Une étape de révision ne se lance jamais de la frise : seulement les marques.
+ * Une marque qui fait foi s'annule ; une marque dépassée par un run reste annulable, au menu.
+ */
+export function stepGestures(step: TimelineStep, closed: boolean): StepGestures {
+  if (closed) return { shown: [], menu: [] };
+  if (step.state === 'en-cours') return { shown: ['suivre'], menu: [] };
+  const marks: StepGesture[] = [];
+  if (step.state !== 'fait') marks.push('fait');
+  if (step.state !== 'sans-objet') marks.push('sans-objet');
+  const rulingMark = step.ruling?.kind === 'marque';
+  const lancer: StepGesture[] = step.launch !== null && step.kind === 'action' && !step.action?.questionsOnly ? ['lancer'] : [];
+  if (step.kind === 'jalon') {
+    return step.mark !== null ? { shown: ['annuler'], menu: marks } : { shown: ['fait'], menu: ['sans-objet'] };
+  }
+  if (rulingMark) {
+    // Une marque plus récente l'emporte, mais le dernier run reste rejouable et continuable (D71).
+    const resumeAfterMark: StepGesture[] = step.replay !== null ? ['rejouer', 'continuer'] : [];
+    return { shown: ['annuler'], menu: [...resumeAfterMark, ...lancer, ...marks] };
+  }
+  const resume: StepGesture[] = [];
+  if (step.ruling?.kind === 'run') {
+    if (step.replay !== null) resume.push('rejouer');
+    resume.push('continuer');
+  }
+  const cancel: StepGesture[] = step.mark !== null ? ['annuler'] : [];
+  if (resume.length === 0) return { shown: lancer, menu: [...marks, ...cancel] };
+  return { shown: resume, menu: [...lancer, ...marks, ...cancel] };
+}
+
+/** Geste principal d'une étape proposée par `next` : ce que le bloc « Étape suivante » met en avant (D70). */
+export type PrimaryAction =
+  | { kind: 'launch'; params: Record<string, string> }
+  | { kind: 'form'; missing: string[] }
+  | { kind: 'resume'; replayRunId: string | null; continueRunId: string | null }
+  | { kind: 'mark' }
+  | { kind: 'origin'; runId: string }
+  | { kind: 'wait'; runId: string }
+  | { kind: 'none' };
+
+export function primaryAction(step: TimelineStep | undefined, gesture: Gesture): PrimaryAction {
+  if (!step) return { kind: 'none' };
+  const ruling = step.ruling;
+  switch (gesture) {
+    case 'lancer':
+      if (step.launch?.mode === 'direct') return { kind: 'launch', params: step.launch.params };
+      return step.launch !== null ? { kind: 'form', missing: step.launch.missing } : { kind: 'none' };
+    case 'formulaire':
+      return step.launch !== null ? { kind: 'form', missing: step.launch.mode === 'form' ? step.launch.missing : [] } : { kind: 'none' };
+    case 'reprendre':
+      return { kind: 'resume', replayRunId: step.replay?.runId ?? null, continueRunId: ruling?.kind === 'run' ? ruling.runId : null };
+    case 'marquer':
+      return { kind: 'mark' };
+    case 'envoyer': {
+      const runId = step.origin?.runId ?? (ruling?.kind === 'envoi' ? ruling.originRunId : null);
+      return runId === null ? { kind: 'none' } : { kind: 'origin', runId };
+    }
+    case 'attendre': {
+      const runId = rulingRunId(step);
+      return runId === null ? { kind: 'none' } : { kind: 'wait', runId };
+    }
+  }
+}
+
+/** Run à ouvrir pour suivre ou reprendre une étape : le run qui fait foi, ou la dernière suite de l'envoi d'une révision ; null sans run. */
+export function rulingRunId(step: Pick<TimelineStep, 'ruling'>): string | null {
+  const ruling = step.ruling;
+  if (ruling?.kind === 'run') return ruling.runId;
+  return ruling?.kind === 'envoi' ? ruling.latestRunId : null;
+}
+
+/** Rappels du bloc « Étape suivante » : étapes faites dont il reste une décision, avec le run à ouvrir (la dernière suite pour une révision). */
+export function reminders(steps: readonly TimelineStep[]): { step: TimelineStep; runId: string }[] {
+  const out: { step: TimelineStep; runId: string }[] = [];
+  for (const step of steps) {
+    if (noteTone(step.note) !== 'a-valider') continue;
+    const runId = rulingRunId(step);
+    if (runId !== null) out.push({ step, runId });
+  }
+  return out;
+}
+
+// ---------- Lancement direct confirmé, refus ----------
+
+/** Cible du lancement dans la confirmation : la clé Jira principale du sujet, sinon son titre. */
+export const launchTarget = (subject: { jira: readonly string[]; title: string }): string => subject.jira[0] ?? subject.title;
+
+/** Confirmation d'une ligne du lancement direct (D70). */
+export const launchQuestion = (label: string, subject: { jira: readonly string[]; title: string }): string => `Lancer ${label} sur ${launchTarget(subject)} ?`;
+
+/** Valeurs envoyées par le lancement direct, une ligne `nom = valeur` chacune : au plus 4 lignes, valeur tronquée à 80 caractères. */
+export function launchParamLines(params: Record<string, string>, maxLines = 4, maxValue = 80): string[] {
+  const entries = Object.entries(params);
+  const lines = entries.slice(0, maxLines).map(([name, value]) => {
+    // Aperçu sur une ligne : espaces et sauts aplatis ; coupe par caractère, jamais au milieu d'une paire de substitution.
+    const chars = Array.from(value.replace(/\s+/gu, ' ').trim());
+    return `${name} = ${chars.length > maxValue ? `${chars.slice(0, maxValue - 1).join('')}…` : chars.join('')}`;
+  });
+  if (entries.length > maxLines) lines.push(`… et ${entries.length - maxLines} autre${entries.length - maxLines > 1 ? 's' : ''}`);
+  return lines;
+}
+
+/** Ce qu'un refus du serveur dit à l'écran : le texte, le run en cours à ouvrir (doublon), le formulaire prérempli à ouvrir (400). */
+export interface StepFailure {
+  message: string;
+  runId: string | null;
+  form: boolean;
+}
+
+/** Forme minimale d'une `ApiError` (le modèle reste sans dépendance au DOM ni à la classe). */
+export interface FailureLike {
+  status: number;
+  message: string;
+  runId?: string | null;
+  reason?: string | null;
+  code?: string | null;
+}
+
+/**
+ * Décide de l'issue d'un refus (point de revue 5). Lancement direct ou Rejouer : un 400 affiche l'erreur et un lien vers le formulaire prérempli, un
+ * 409 de doublon mène au run en cours, un 409 de précondition en dit la raison. Une marque : le message du serveur tel quel.
+ */
+export function describeStepFailure(err: FailureLike, context: 'launch' | 'replay' | 'mark'): StepFailure {
+  const runId = err.runId ?? null;
+  if (context !== 'mark') {
+    if (err.status === 409 && runId !== null) return { message: 'Un run identique tourne déjà.', runId, form: false };
+    if (err.status === 409 && err.reason) {
+      return { message: `${context === 'launch' ? 'Lancement' : 'Rejouer'} impossible : ${err.reason.replace(/[.\s]+$/u, '')}.`, runId: null, form: false };
+    }
+    if (err.status === 400) return { message: `Paramètres refusés : ${err.message}`, runId: null, form: true };
+  }
+  if (context === 'mark' && err.code === 'cli-refused' && err.reason) {
+    return { message: `Marquage impossible : ${err.reason.replace(/[.\s]+$/u, '')}.`, runId: null, form: false };
+  }
+  return { message: err.message, runId: err.status === 409 ? runId : null, form: false };
 }
 
 // ---------- Liste, lancement, palette ----------
