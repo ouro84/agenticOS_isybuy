@@ -8,7 +8,7 @@ import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, renameSyn
 import { hostname, uptime } from 'node:os';
 import path from 'node:path';
 import { AGENTICOS_ROOT, currentConfig } from '../config.ts';
-import { ID_PATTERN, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
+import { ID_PATTERN, questionsParamOf, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { PrepareRecord } from '../runners/prepare.ts';
 import type { ParamValues } from './params.ts';
@@ -243,6 +243,8 @@ export interface RunLink {
   authorization?: RunAuthorization | null;
   /** Sujet rattaché (ADR-0029) : validé par l'appelant (CLI) ; aucune clé écrite sans sujet. */
   subjectId?: string | null;
+  /** Cible d'un envoi de questions (ADR-0031) : composé par le CLI ; aucune clé écrite hors envoi. */
+  questionsFrom?: QuestionsFrom | null;
 }
 
 /**
@@ -274,6 +276,7 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       permissionDenials: null, outputs: null,
       proposals: null, proposalsError: null, authorization: link.authorization ?? null,
       ...(link.subjectId ? { subjectId: link.subjectId } : {}),
+      ...(link.questionsFrom ? { questionsFrom: link.questionsFrom } : {}),
     };
     writeJsonAtomic(runPath(id, 'meta.json'), meta);
     // Présent même si le run n'écrit rien : un run a toujours ses trois fichiers (R12).
@@ -454,6 +457,18 @@ export function appendTranscript(id: string, event: TranscriptEvent): void {
 }
 
 /**
+ * Paramètres écrits au frontmatter de report.md (ADR-0031) : la valeur du paramètre `questions` d'une cible (jusqu'à
+ * 64 Ko, déjà dans meta.json et dans la consigne) devient « <n> question(s) de <id d'origine> » ; une suite, qui n'a
+ * pas le lien, « questions d'un autre run ». Tout autre run : `params` inchangé, le CR reste identique à l'octet.
+ */
+function reportParams(meta: Pick<RunMeta, 'params' | 'action' | 'questionsFrom'>): ParamValues {
+  const declared = Array.isArray(meta.action?.params) ? questionsParamOf(meta.action) : null;
+  if (declared === null || !Object.hasOwn(meta.params, declared.name)) return meta.params;
+  const from = readQuestionsFrom(meta.questionsFrom);
+  return { ...meta.params, [declared.name]: from === null ? 'questions d\'un autre run' : `${from.ids.length} question(s) de ${from.runId}` };
+}
+
+/**
  * Termine un run : report.md d'abord, puis le statut final dans meta.json (un lecteur qui voit le statut trouve le CR).
  * `extra` complète meta.json (coût, session, refus, fichiers produits) ; les sections annexes du CR en découlent.
  */
@@ -461,7 +476,7 @@ export function finishRun(
   id: string,
   result: { status: RunStatus; cause: string | null; exitCode?: number | null },
   body: string,
-  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'sessionId' | 'permissionDenials' | 'outputs' | 'proposals' | 'proposalsError' | 'questions' | 'questionsError'>> = {},
+  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'sessionId' | 'permissionDenials' | 'outputs' | 'proposals' | 'proposalsError' | 'questions' | 'questionsError' | 'treatedQuestions' | 'treatedQuestionsError'>> = {},
   options: { runnerLaunched?: boolean } = {},
 ): RunMeta {
   const current = { ...completeMeta(readMeta(id)), ...extra };
@@ -478,7 +493,7 @@ export function finishRun(
     durationMs: Number.isNaN(start) ? null : endedAt.getTime() - start,
   };
   const appendix = appendixSections(final);
-  writeTextAtomic(runPath(id, 'report.md'), renderReport(final, appendix ? `${body.trimEnd()}\n\n${appendix}` : body));
+  writeTextAtomic(runPath(id, 'report.md'), renderReport({ ...final, params: reportParams(final) }, appendix ? `${body.trimEnd()}\n\n${appendix}` : body));
   writeJsonAtomic(runPath(id, 'meta.json'), final);
   return final;
 }
