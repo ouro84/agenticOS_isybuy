@@ -13,7 +13,7 @@ import type { AnswersFile } from './answers.ts';
 import { FINGERPRINT_PATTERN } from './proposals.ts';
 import { questionsFingerprint, readQuestions } from './questions.ts';
 import type { Question } from './questions.ts';
-import { isLocked, MAX_SEND_BYTES, composeQuestionsText, openQuestionIds, paramsForSend, sendStateOf } from './sends.ts';
+import { isLocked, MAX_SEND_BYTES, composeQuestionsText, decisionMarkOf, openQuestionIds, paramsForSend, sendStateOf, stringParams } from './sends.ts';
 import type { ChainRun, SendView } from './sends.ts';
 import { isFinal } from './status.ts';
 import { isRunIdShape, markOrphan, normalizeMeta, readQuestionsFrom } from './store.ts';
@@ -46,9 +46,8 @@ const timeOf = (value: string | null): number => (value === null ? Number.NaN : 
 function readRootDecision(runsDir: string, rootId: string): { decision: 'accepted' | 'refused' | null; at: string | null } {
   try {
     const raw: unknown = JSON.parse(readFileSync(path.join(runsDir, rootId, 'marks.json'), 'utf8').replace(/^﻿/, ''));
-    const decision = isRecord(raw) ? raw.decision : null;
-    if (!isRecord(decision) || (decision.outcome !== 'accepted' && decision.outcome !== 'refused')) return { decision: null, at: null };
-    return { decision: decision.outcome, at: typeof decision.at === 'string' ? decision.at : null };
+    const mark = decisionMarkOf(isRecord(raw) ? raw.decision : null);
+    return mark === null ? { decision: null, at: null } : { decision: mark.outcome, at: mark.at };
   } catch {
     return { decision: null, at: null };
   }
@@ -67,7 +66,7 @@ function dayBefore(day: string): string {
  * paramètre `questions` seulement : le champ ajouté à la main sur un run ordinaire n'en fait pas une cible), leurs
  * chaînes par `rootRunId`, le marks.json de chaque racine (en lecture). Un lien mal formé est ignoré par `normalizeMeta`.
  */
-export function readSendViewsFromFiles(runsDir: string, originId: string): SendView[] {
+export function readSendViewsFromFiles(runsDir: string, originId: string, options: { knownRoots?: readonly string[]; now?: number } = {}): SendView[] {
   let entries;
   try {
     entries = readdirSync(runsDir, { withFileTypes: true });
@@ -78,7 +77,21 @@ export function readSendViewsFromFiles(runsDir: string, originId: string): SendV
   const originAt = origin === null ? Number.NaN : timeOf(origin.createdAt);
   // L'id d'un run commence par sa date locale (AAAAMMJJ) : un dossier antérieur d'au moins un jour entier à l'origine n'est
   // jamais lu (marge pour des machines de fuseaux différents ; le tri exact reste le `createdAt`).
-  const day = /^\d{8}-/.test(originId) ? dayBefore(originId.slice(0, 8)) : null;
+  let day = /^\d{8}-/.test(originId) ? dayBefore(originId.slice(0, 8)) : null;
+  // Sous le verrou de la file (M5) : seules les racines trouvées à la préparation et les dossiers récents (ceux des deux
+  // derniers jours d'id, soit les dernières 24 h) sont relus ; une chaîne plus ancienne se lit depuis son plus vieux jour.
+  if (options.knownRoots !== undefined) {
+    const now = new Date(options.now ?? Date.now());
+    const today = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    let lower = dayBefore(today);
+    for (const known of options.knownRoots) {
+      if (/^\d{8}-/.test(known)) {
+        const before = dayBefore(known.slice(0, 8));
+        if (before < lower) lower = before;
+      }
+    }
+    if (day === null || lower > day) day = lower;
+  }
   const metas: RunMeta[] = [];
   for (const entry of entries) {
     if (!entry.isDirectory() || !isRunIdShape(entry.name)) continue;
@@ -90,11 +103,14 @@ export function readSendViewsFromFiles(runsDir: string, originId: string): SendV
   const chainRun = (meta: RunMeta): ChainRun => ({
     id: meta.id, status: meta.status, createdAt: meta.createdAt, finishedAt: meta.endedAt, treated: meta.treatedQuestions ?? null,
   });
+  // Comme `originSends` du serveur : une empreinte qui ne colle plus aux questions relues de l'origine écarte l'envoi.
+  const originQuestions = origin === null ? null : readQuestions(origin.questions);
+  const fingerprint = originQuestions === null ? null : questionsFingerprint(originQuestions);
   const views: SendView[] = [];
   for (const root of metas) {
     if (root.parentRunId || root.id === originId) continue;
     const from = readQuestionsFrom(root.questionsFrom);
-    if (from === null || from.runId !== originId) continue;
+    if (from === null || from.runId !== originId || fingerprint === null || from.fingerprint !== fingerprint) continue;
     if (!Array.isArray(root.action?.params) || questionsParamOf(root.action) === null) continue;
     if (!Number.isNaN(originAt) && !(timeOf(root.createdAt) > originAt)) continue;
     const { decision, at } = readRootDecision(runsDir, root.id);
@@ -127,6 +143,8 @@ export interface PreparedSend {
   paramName: string;
   /** Sujet du run d'origine, à hériter (ADR-0029) ; la validation est celle de `inheritedSubject`. */
   originSubject: unknown;
+  /** Racines d'envoi vues à la préparation : la garde sous le verrou ne relit que celles-là et les dossiers récents (M5). */
+  knownRoots: string[];
 }
 
 export type SendPreparation = { ok: true; prepared: PreparedSend } | { ok: false; reason: string };
@@ -141,20 +159,18 @@ export function checkSendForms(originId: string, expect: string | undefined): st
   return null;
 }
 
-/** Valeurs de `params` qui sont des chaînes : un meta.json relu n'a aucune garantie de type. */
-function stringParams(params: unknown): Record<string, string> {
-  const result: Record<string, string> = {};
-  if (!isRecord(params)) return result;
-  for (const [name, value] of Object.entries(params)) if (typeof value === 'string') result[name] = value;
-  return result;
-}
-
-/** Brouillon de reponses.json de l'origine, relu strictement ; null si absent ou invalide. */
-function readDraft(runsDir: string, originId: string): AnswersFile | null {
+/**
+ * Brouillon de reponses.json de l'origine, relu strictement : `{ file: null }` s'il est absent, `{ unreadable: true }` s'il
+ * existe sans être lisible ou valide (M8 : l'envoi est alors refusé, il ne compte pas comme absent).
+ */
+function readDraft(runsDir: string, originId: string): { file: AnswersFile | null; unreadable: boolean } {
+  const file = path.join(runsDir, originId, ANSWERS_FILE);
+  if (!existsSync(file)) return { file: null, unreadable: false };
   try {
-    return readAnswersFile(JSON.parse(readFileSync(path.join(runsDir, originId, ANSWERS_FILE), 'utf8').replace(/^﻿/, '')));
+    const draft = readAnswersFile(JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, '')));
+    return draft === null ? { file: null, unreadable: true } : { file: draft, unreadable: false };
   } catch {
-    return null;
+    return { file: null, unreadable: true };
   }
 }
 
@@ -165,7 +181,7 @@ function readDraft(runsDir: string, originId: string): AnswersFile | null {
  */
 export function prepareSend(
   input: { originId: string; expect: string | undefined; target: Action },
-  io: { runsDir: string },
+  io: { runsDir: string; fence?: () => string },
 ): SendPreparation {
   const { originId, expect, target } = input;
   // 1. Forme de l'id d'origine et de l'empreinte attendue (le CLI l'a déjà contrôlée avant de chercher l'action).
@@ -191,12 +207,14 @@ export function prepareSend(
   if (fingerprint !== expect) return refuse(`${SEND_PREFIX}les questions du run d'origine ont changé depuis leur affichage`);
   // 5. Questions exploitables et ouvertes, origine non classée, réponses non déjà parties, texte de 64 Ko au plus.
   if (!questions.some((question) => question.issue === null)) return refuse(`${SEND_PREFIX}aucune question exploitable dans le run d'origine`);
-  const ids = openQuestionIds(questions, settledSends(readSendViewsFromFiles(io.runsDir, originId)));
+  const allSends = readSendViewsFromFiles(io.runsDir, originId);
+  const ids = openQuestionIds(questions, settledSends(allSends));
   if (ids.length === 0) return refuse(`${SEND_PREFIX}toutes les questions du run d'origine sont déjà traitées`);
   if (origin.status === 'A_REPONDRE' && readRootDecision(io.runsDir, originId).decision === 'refused') {
     return refuse(`${SEND_PREFIX}les questions du run d'origine sont classées sans réponse : annuler le classement d'abord`);
   }
-  const draftFile = readDraft(io.runsDir, originId);
+  const { file: draftFile, unreadable } = readDraft(io.runsDir, originId);
+  if (unreadable) return refuse(`${SEND_PREFIX}reponses.json illisible`);
   if (draftFile !== null && draftFile.sentAt !== null) {
     const child = draftFile.childRunId === null ? null : readMetaFile(path.join(io.runsDir, draftFile.childRunId, 'meta.json'));
     if (child === null || !RETRYABLE.includes(child.status)) {
@@ -206,29 +224,41 @@ export function prepareSend(
   // Un brouillon d'empreinte différente est ignoré, comme à l'écran de réponse.
   const draft = draftFile !== null && draftFile.fingerprint === fingerprint ? draftFile : null;
   const originParam = Array.isArray(origin.action?.params) ? questionsParamOf(origin.action) : null;
-  const text = composeQuestionsText({
-    origin: {
-      id: originId, actionId: origin.actionId,
-      actionLabel: typeof origin.action?.label === 'string' ? origin.action.label : origin.actionId,
-      params: paramsForSend(stringParams(origin.params), originParam?.name ?? null, readQuestionsFrom(origin.questionsFrom)),
-    },
-    questions, draft, ids,
-  });
+  let text: string;
+  try {
+    text = composeQuestionsText({
+      origin: {
+        id: originId, actionId: origin.actionId,
+        actionLabel: typeof origin.action?.label === 'string' ? origin.action.label : origin.actionId,
+        params: paramsForSend(stringParams(origin.params), originParam?.name ?? null, readQuestionsFrom(origin.questionsFrom)),
+      },
+      questions, draft, ids,
+    }, io.fence);
+  } catch (error) {
+    // Aucun délimiteur de citation libre : refus de précondition, jamais une trace de pile (M10).
+    return refuse(`${SEND_PREFIX}${error instanceof Error ? error.message : 'composition du texte impossible'}`);
+  }
   if (Buffer.byteLength(text, 'utf8') > MAX_SEND_BYTES) return refuse(`${SEND_PREFIX}texte des questions au-delà de 64 Ko`);
-  return { ok: true, prepared: { link: { runId: originId, fingerprint, ids }, text, paramName: param.name, originSubject: origin.subjectId } };
+  return {
+    ok: true,
+    prepared: {
+      link: { runId: originId, fingerprint, ids }, text, paramName: param.name, originSubject: origin.subjectId,
+      knownRoots: allSends.map((send) => send.rootId),
+    },
+  };
 }
 
 /**
  * Garde sous le verrou de la file (contrôle 6), après l'anti-doublon : recalcule l'état depuis les fichiers et refuse un
  * dernier envoi en cours ou à valider, ou des questions ouvertes qui ne sont plus celles composées. Rend le refus, sinon null.
  */
-export function sendGuard(link: QuestionsFrom, io: { runsDir: string }): string | null {
+export function sendGuard(link: QuestionsFrom, io: { runsDir: string; knownRoots?: readonly string[] }): string | null {
   const origin = readMetaFile(path.join(io.runsDir, link.runId, 'meta.json'));
   const questions = origin === null ? null : readQuestions(origin.questions);
   if (questions === null || questionsFingerprint(questions) !== link.fingerprint) {
     return `${SEND_PREFIX}les questions du run d'origine ont changé depuis leur affichage`;
   }
-  const sends = readSendViewsFromFiles(io.runsDir, link.runId);
+  const sends = readSendViewsFromFiles(io.runsDir, link.runId, io.knownRoots === undefined ? {} : { knownRoots: io.knownRoots });
   const lock = isLocked(sends);
   if (lock.locked) return `${SEND_PREFIX}les questions de ${link.runId} sont déjà envoyées (run ${lock.targetRunId}, ${lock.state === 'running' ? 'en cours' : 'à valider'}) : le valider ou le classer d'abord`;
   const open = openQuestionIds(questions, sends);

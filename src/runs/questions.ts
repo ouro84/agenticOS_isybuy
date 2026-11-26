@@ -52,6 +52,8 @@ export interface ParsedQuestions {
   error: string | null;
   /** `true` quand le compte rendu ne porte ni bloc ni motif de question (absence, pas une erreur d'analyse). */
   absent?: true;
+  /** Anomalies sans gravité (ex. `ref` ignoré) : la question reste exploitable. */
+  warnings?: string[];
 }
 
 const TYPES: readonly string[] = ['unique', 'multiple', 'libre'];
@@ -72,7 +74,28 @@ function textField(raw: unknown, name: string, max: number, multiline: boolean, 
   return value.trim() === '' ? null : value;
 }
 
-function parseItem(raw: unknown, n: number, origin: 'block' | 'markdown'): Question {
+/**
+ * `ref` facultatif (ajouté par #30) : un `ref` fautif (non textuel, invisibles, trop long) est IGNORÉ (null) avec un
+ * avertissement, jamais une issue : une question qu'un agent émettait déjà avant #30 reste exploitable.
+ */
+function refField(raw: unknown, warnings: string[]): string | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'string') {
+    warnings.push('ref : chaîne attendue, ignoré');
+    return null;
+  }
+  if (sanitize(raw, false) !== raw) {
+    warnings.push('ref : caractères invisibles ou de contrôle, ignoré');
+    return null;
+  }
+  if (raw.length > MAX_REF) {
+    warnings.push(`ref : ${MAX_REF} caractères au plus, ignoré`);
+    return null;
+  }
+  return raw.trim() === '' ? null : raw;
+}
+
+function parseItem(raw: unknown, n: number, origin: 'block' | 'markdown', warnings: string[] = []): Question {
   const item: Question = {
     n, id: '', text: '', type: 'libre', options: [], recommended: [], reason: null, missingSource: null,
     source: null, theme: null, ref: null, blocking: false, origin, issue: null,
@@ -151,7 +174,7 @@ function parseItem(raw: unknown, n: number, origin: 'block' | 'markdown'): Quest
   item.missingSource = textField(own(raw, 'source_manquante'), 'source_manquante', MAX_MISSING_SOURCE, true, issues);
   item.source = textField(own(raw, 'source'), 'source', MAX_SOURCE, false, issues);
   item.theme = textField(own(raw, 'theme'), 'theme', MAX_THEME, false, issues);
-  item.ref = textField(own(raw, 'ref'), 'ref', MAX_REF, false, issues);
+  item.ref = refField(own(raw, 'ref'), warnings);
 
   const rawBlocking = own(raw, 'bloquante');
   if (rawBlocking === undefined || rawBlocking === null) item.blocking = false;
@@ -208,7 +231,9 @@ export function parseQuestionsBlock(report: string): ParsedQuestions {
     if (!Array.isArray(data)) return { questions: null, error: 'Le bloc questions doit être un tableau JSON.' };
     if (data.length === 0) return { questions: null, error: 'Le bloc questions est vide.' };
     if (data.length > MAX_QUESTIONS) return { questions: null, error: tooMany(data.length) };
-    return { questions: flagDuplicates(data.map((raw, i) => parseItem(raw, i + 1, 'block'))), error: null };
+    const warnings: string[] = [];
+    const questions = flagDuplicates(data.map((raw, i) => parseItem(raw, i + 1, 'block', warnings)));
+    return { questions, error: null, ...(warnings.length > 0 && { warnings }) };
   } catch {
     return { questions: null, error: 'Analyse du bloc questions impossible.' };
   }
@@ -340,7 +365,7 @@ export function readQuestions(raw: unknown): Question[] | null {
       || !Array.isArray(item.options) || item.options.length > MAX_OPTIONS
       || !Array.isArray(item.recommended) || item.recommended.some((value) => typeof value !== 'string')
       || !isStringOrNull(item.reason) || !isStringOrNull(item.missingSource) || !isStringOrNull(item.source)
-      || !isStringOrNull(item.theme) || !isStringOrNull(Object.hasOwn(item, 'ref') ? item.ref : null) || typeof item.blocking !== 'boolean'
+      || !isStringOrNull(item.theme) || typeof item.blocking !== 'boolean'
       || (item.origin !== 'block' && item.origin !== 'markdown') || !isStringOrNull(item.issue)) return null;
     const options: QuestionOption[] = [];
     for (const option of item.options) {
@@ -350,9 +375,9 @@ export function readQuestions(raw: unknown): Question[] | null {
     // Mêmes contrôles que l'analyse (une seule copie : parseItem). Une question que l'analyse refuserait mais qui
     // se dit exploitable (`issue: null`) est une liste falsifiée : on la rejette en bloc, comme `readProposals`.
     // `ref` absent d'un meta.json antérieur à #30 : null.
-    // Un `ref` vide ou fait d'espaces vaut null (comme l'analyse) : l'empreinte d'une question sans `ref` ne bouge pas.
-    const rawRef = Object.hasOwn(item, 'ref') ? (item.ref as string | null) : null;
-    const ref = typeof rawRef === 'string' && rawRef.trim() === '' ? null : rawRef;
+    // Un `ref` vide, fait d'espaces ou fautif vaut null (comme l'analyse, `refField`) : l'empreinte d'une question sans
+    // `ref` ne bouge pas.
+    const ref = refField(Object.hasOwn(item, 'ref') ? item.ref : null, []);
     if (item.issue === null) {
       const again = parseItem({
         id: item.id, question: item.text, type: item.type,
@@ -393,6 +418,16 @@ export function questionsFingerprint(items: readonly Question[]): string {
     return item.ref === null || item.ref === undefined ? base : [...base, item.ref];
   });
   return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex');
+}
+
+/**
+ * Questions telles qu'écrites dans meta.json : la clé `ref` n'y figure que si elle est non nulle, pour qu'un run sans
+ * `ref` garde un meta.json identique à l'octet à celui d'avant #30 (non-régression M5).
+ */
+export function storedQuestions(items: readonly Question[] | null): Question[] | null {
+  if (items === null) return null;
+  // Typé `Question[]` (le lecteur, `readQuestions`, traite l'absence de `ref` comme null).
+  return items.map(({ ref, ...rest }) => (ref === null || ref === undefined ? rest : { ...rest, ref })) as unknown as Question[];
 }
 
 /** Rend le rapport sans les blocs `questions` fermés (affichage du compte rendu), le reste intact. */

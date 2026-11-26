@@ -129,3 +129,11 @@ describe('type questions', () => {
     assert.deepEqual(registry.actions, []);
   });
 });
+
+describe('questionsParamOf robuste (M11)', () => {
+  it('un instantané dont params contient null ou un élément non objet ne lève pas', () => {
+    const base = { id: 'x', label: 'x', runner: 'claude' } as never;
+    assert.equal(questionsParamOf({ ...(base as object), params: [null] } as never), null);
+    assert.equal(questionsParamOf({ ...(base as object), params: [3, 'a', null, { name: 'q', type: 'questions' }] } as never)?.name, 'q');
+  });
+});

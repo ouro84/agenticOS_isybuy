@@ -274,7 +274,7 @@ async function commandSend(
     console.error(prepared.reason);
     return 2;
   }
-  const { link, text, paramName, originSubject } = prepared.prepared;
+  const { link, text, paramName, originSubject, knownRoots } = prepared.prepared;
   const resolved = resolveParams(action, { [paramName]: text }, process.cwd());
   if ('error' in resolved) {
     console.error(`${SEND_PREFIX}${resolved.error}`);
@@ -285,7 +285,7 @@ async function commandSend(
   if (inherited.warning !== null) console.error(inherited.warning);
   return launchRun(action, resolved.values, { argv: run.argv, cwd: process.cwd(), detached: run.detached }, {
     link: { questionsFrom: link, ...(inherited.subjectId !== null && { subjectId: inherited.subjectId }) },
-    guard: () => sendGuard(link, { runsDir: runsDir() }),
+    guard: () => sendGuard(link, { runsDir: runsDir(), knownRoots }),
   });
 }
 

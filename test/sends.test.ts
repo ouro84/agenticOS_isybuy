@@ -254,3 +254,14 @@ test('sendStateOf : chaîne vide = rouvert, ne verrouille jamais', () => {
   assert.equal(sendStateOf(empty), 'reopened');
   assert.equal(isLocked([empty]).locked, false);
 });
+
+test('decisionMarkOf et stringParams : relecture partagée du CLI et du serveur (M1, M2)', async () => {
+  const { decisionMarkOf, stringParams } = await import('../src/runs/sends.ts');
+  assert.deepEqual(decisionMarkOf({ outcome: 'accepted', at: '2026-11-20T13:00:00.000Z' }), { outcome: 'accepted', at: '2026-11-20T13:00:00.000Z' });
+  assert.equal(decisionMarkOf({ outcome: 'accepted', at: 'hier' }), null);
+  assert.equal(decisionMarkOf({ outcome: 'authorized', at: '2026-11-20T13:00:00.000Z' }), null);
+  assert.equal(decisionMarkOf(null), null);
+  assert.deepEqual(stringParams({ a: 'x', b: 5, c: null }), { a: 'x' });
+  assert.deepEqual(stringParams([1]), {});
+  assert.deepEqual(stringParams(undefined), {});
+});

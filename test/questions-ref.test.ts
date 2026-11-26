@@ -1,7 +1,7 @@
 // Champ `ref` des questions (ADR-0025, précision de l'ADR-0031, issue #30, lot A).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseQuestionsBlock, questionsFingerprint, readQuestions } from '../src/runs/questions.ts';
+import { parseQuestionsBlock, questionsFingerprint, readQuestions, storedQuestions } from '../src/runs/questions.ts';
 import type { Question } from '../src/runs/questions.ts';
 
 const block = (items: unknown[]) => `Texte\n\n\`\`\`questions\n${JSON.stringify(items)}\n\`\`\`\n`;
@@ -16,19 +16,29 @@ test('ref : lu, nettoyé sur une ligne, absent = null', () => {
   assert.equal(parsed.questions?.[1].ref, null);
 });
 
-test('ref de 120 caractères accepté, de 121 : question inexploitable (issue)', () => {
+test('ref de 120 caractères accepté, de 121 : ignoré (null) avec avertissement, question exploitable', () => {
   const ok = parseQuestionsBlock(block([libre({ ref: 'x'.repeat(120) })])).questions?.[0];
   assert.equal(ok?.issue, null);
-  const long = parseQuestionsBlock(block([libre({ ref: 'x'.repeat(121) })])).questions?.[0];
-  assert.match(long?.issue ?? '', /ref : 120 caractères au plus/);
-  assert.equal(long?.ref?.length, 120);
+  assert.equal(ok?.ref?.length, 120);
+  const parsed = parseQuestionsBlock(block([libre({ ref: 'x'.repeat(121) })]));
+  assert.equal(parsed.questions?.[0].issue, null);
+  assert.equal(parsed.questions?.[0].ref, null);
+  assert.match(parsed.warnings?.[0] ?? '', /ref : 120 caractères au plus/);
 });
 
-test('ref : type erroné ou caractères invisibles signalés', () => {
-  assert.match(parseQuestionsBlock(block([libre({ ref: 3 })])).questions?.[0].issue ?? '', /ref : chaîne attendue/);
-  const hidden = parseQuestionsBlock(block([libre({ ref: 'US​-1' })])).questions?.[0];
-  assert.match(hidden?.issue ?? '', /ref : caractères invisibles/);
-  assert.equal(hidden?.ref, 'US-1');
+test('ref : type erroné ou caractères invisibles ignorés avec avertissement, question exploitable', () => {
+  const typed = parseQuestionsBlock(block([libre({ ref: 3 })]));
+  assert.equal(typed.questions?.[0].issue, null);
+  assert.equal(typed.questions?.[0].ref, null);
+  assert.match(typed.warnings?.[0] ?? '', /ref : chaîne attendue/);
+  const hidden = parseQuestionsBlock(block([libre({ ref: 'US​-1' })]));
+  assert.equal(hidden.questions?.[0].issue, null);
+  assert.equal(hidden.questions?.[0].ref, null);
+  assert.match(hidden.warnings?.[0] ?? '', /ref : caractères invisibles/);
+});
+
+test('ref sain : aucun avertissement', () => {
+  assert.equal(parseQuestionsBlock(block([libre({ ref: 'US-1' })])).warnings, undefined);
 });
 
 // Valeur calculée par le code d'origin/main (avant #30) sur ces deux questions.
@@ -63,8 +73,8 @@ test('readQuestions : ref relu, absent = null, mauvais type = liste rejetée, fa
   const questions = parseQuestionsBlock(block([libre({ ref: 'US-9' })])).questions as Question[];
   const stored = JSON.parse(JSON.stringify(questions)) as Array<Record<string, unknown>>;
   assert.equal(readQuestions(stored)?.[0].ref, 'US-9');
-  assert.equal(readQuestions([{ ...stored[0], ref: 12 }]), null);
-  assert.equal(readQuestions([{ ...stored[0], ref: 'x'.repeat(121) }]), null);
+  assert.equal(readQuestions([{ ...stored[0], ref: 12 }])?.[0].ref, null);
+  assert.equal(readQuestions([{ ...stored[0], ref: 'x'.repeat(121) }])?.[0].ref, null);
 });
 
 test('readQuestions : ref vide ou d\'espaces normalisé en null (empreinte inchangée)', () => {
@@ -75,4 +85,16 @@ test('readQuestions : ref vide ou d\'espaces normalisé en null (empreinte incha
     assert.equal(read[0].ref, null);
     assert.equal(questionsFingerprint(read), BEFORE_FINGERPRINT);
   }
+});
+
+// Sérialisation de meta.json calculée par le code d'origin/main (avant #30) sur BEFORE_REPORT.
+const BEFORE_META_QUESTIONS = '[{"n":1,"id":"q1","text":"Quel périmètre ?","type":"unique","options":[{"id":"a","label":"Un"},{"id":"b","label":"Deux"}],"recommended":["a"],"reason":"Parce que","missingSource":"spec","source":"docs/x.md","theme":"T","blocking":true,"origin":"block","issue":null},{"n":2,"id":"q2","text":"Libre ?","type":"libre","options":[],"recommended":[],"reason":null,"missingSource":null,"source":null,"theme":null,"blocking":false,"origin":"block","issue":null}]';
+
+test("M5 : meta.json d'un run sans ref identique à l'octet à celui d'origin/main ; clé ref seulement si non nulle", () => {
+  const questions = parseQuestionsBlock(BEFORE_REPORT).questions as Question[];
+  assert.equal(JSON.stringify(storedQuestions(questions)), BEFORE_META_QUESTIONS);
+  const withRef = storedQuestions(questions.map((question, index) => (index === 0 ? { ...question, ref: 'US-1' } : question)));
+  assert.equal((withRef as unknown as Array<Record<string, unknown>>)[0].ref, 'US-1');
+  assert.equal(Object.hasOwn((withRef as unknown as Array<Record<string, unknown>>)[1], 'ref'), false);
+  assert.equal(storedQuestions(null), null);
 });

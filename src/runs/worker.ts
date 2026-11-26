@@ -24,7 +24,7 @@ import {
   canStart, judgeUnreadable, maxRuns, queueMaxWaitMs, queuePollMs, scanRecentRuns, stopPollMs, UNREADABLE_TURNS_AS_OCCUPIED,
 } from './queue.ts';
 import { parseProposals } from './proposals.ts';
-import { extractQuestions } from './questions.ts';
+import { extractQuestions, storedQuestions } from './questions.ts';
 import { TODO_FILE, extractTodo, todoFileContent } from './todo.ts';
 import { filterTreated, parseTreated } from './treated.ts';
 import { capReportBody, formatDuration } from './report.ts';
@@ -373,13 +373,14 @@ async function runWorkerCore(id: string): Promise<void> {
         // Questions (#29) : lues pour tout verdict. Aucune question trouvée n'est pas une erreur : `questionsError` ne dit
         // que « bloc présent mais inexploitable ».
         const found = extractQuestions(run.result?.result ?? '');
+        for (const warning of found.warnings ?? []) appendTranscript(id, { stream: 'system', line: `questions : ${warning}` });
         if (action.provides === 'todo') writeTodoCache(id, run.result?.result ?? '');
         finishOwn(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs, stop), {
           ...treatedFields(id, meta, run.result?.result ?? ''),
           ...outputs(action),
           proposals: parsed.proposals,
           proposalsError: parsed.error,
-          questions: found.questions,
+          questions: storedQuestions(found.questions),
           questionsError: found.absent ? null : found.error,
           costUsd: cost.costUsd,
           reportedCostUsd: reported,

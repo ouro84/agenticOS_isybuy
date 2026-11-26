@@ -8,8 +8,9 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { questionsFingerprint, readQuestions } from '../src/runs/questions.ts';
-import { readSendViewsFromFiles } from '../src/runs/send-guard.ts';
+import { parseQuestionsBlock, questionsFingerprint, readQuestions, storedQuestions } from '../src/runs/questions.ts';
+import type { Question } from '../src/runs/questions.ts';
+import { prepareSend, readSendViewsFromFiles, sendGuard } from '../src/runs/send-guard.ts';
 import { linkDuplicateKey } from '../src/runs/queue.ts';
 import { sendStateOf } from '../src/runs/sends.ts';
 import { waitUntil } from './helpers/wait.ts';
@@ -293,7 +294,8 @@ describe('readSendViewsFromFiles', () => {
   let dir: string;
   const ORIGIN = '20261120-100000-source-aaaa';
   const TARGET = '20261120-110000-revision-bbbb';
-  const FP = 'a'.repeat(64);
+  const QUESTIONS = storedQuestions(parseQuestionsBlock('```questions\n[{"id":"q1","question":"Un ?","type":"libre"},{"id":"q2","question":"Deux ?","type":"libre"}]\n```\n').questions) as Question[];
+  const FP = questionsFingerprint(QUESTIONS);
   const targetAction = { id: 'revision', label: 'Révision', runner: 'claude', provider: 'P', cwd: '.', timeoutMs: 1, allowedTools: [], outputs: [], params: [{ name: 'questions', type: 'questions', required: true }] };
   const plainAction = { ...targetAction, id: 'ordinaire', params: [] };
 
@@ -308,7 +310,7 @@ describe('readSendViewsFromFiles', () => {
   before(() => {
     dir = path.join(scratch, 'unit-runs');
     mkdirSync(dir, { recursive: true });
-    write(ORIGIN, { actionId: 'source', action: plainAction, createdAt: '2026-11-20T10:00:00.000Z' });
+    write(ORIGIN, { actionId: 'source', action: plainAction, createdAt: '2026-11-20T10:00:00.000Z', questions: QUESTIONS });
   });
 
   it('cible + suite de sa chaîne, marque de la racine lue', () => {
@@ -334,6 +336,17 @@ describe('readSendViewsFromFiles', () => {
     assert.equal(sendStateOf(views[0]), 'to-validate');
   });
 
+  it('M1 : marque à date non ISO (accepted ou refused) : sans marque, comme côté serveur', () => {
+    for (const outcome of ['accepted', 'refused']) {
+      writeFileSync(path.join(dir, TARGET, 'marks.json'), JSON.stringify({ readAt: null, decision: { outcome, at: 'hier' } }));
+      const view = readSendViewsFromFiles(dir, ORIGIN)[0];
+      assert.equal(view.rootDecision, null, outcome);
+      assert.equal(view.acceptedAt, null);
+    }
+    writeFileSync(path.join(dir, TARGET, 'marks.json'), JSON.stringify({ readAt: null, decision: { outcome: 'accepted', at: '2026-11-20T13:00:00.000Z' } }));
+    assert.equal(readSendViewsFromFiles(dir, ORIGIN)[0].rootDecision, 'accepted');
+  });
+
   it('un run ordinaire dont le meta.json porte un questionsFrom ajouté à la main n’est pas une cible', () => {
     write('20261120-130000-ordinaire-dddd', {
       actionId: 'ordinaire', action: plainAction, createdAt: '2026-11-20T13:00:00.000Z', questionsFrom: { runId: ORIGIN, fingerprint: FP, ids: ['q1'] },
@@ -355,6 +368,35 @@ describe('readSendViewsFromFiles', () => {
     const far = '20261118-233000-revision-8888';
     write(far, { createdAt: '2026-11-20T10:30:00.000Z', questionsFrom: { runId: ORIGIN, fingerprint: FP, ids: ['q1'] } });
     assert.equal(readSendViewsFromFiles(dir, ORIGIN).some((view) => view.rootId === far), false);
+  });
+
+  it('I1 : origine dont le meta est réécrit (empreinte changée) : l’ancienne cible n’est plus vue, l’envoi passe', () => {
+    const changed = QUESTIONS.map((question, index) => (index === 0 ? { ...question, text: 'Un autre texte ?' } : question));
+    write(ORIGIN, { actionId: 'source', action: plainAction, createdAt: '2026-11-20T10:00:00.000Z', questions: changed });
+    try {
+      assert.deepEqual(readSendViewsFromFiles(dir, ORIGIN), [], 'plus aucune cible vue (verrou et questions fermées levés)');
+      const link = { runId: ORIGIN, fingerprint: questionsFingerprint(changed), ids: ['q1', 'q2'] };
+      assert.equal(sendGuard(link, { runsDir: dir }), null, 'la garde ne voit plus l’ancien envoi');
+    } finally {
+      write(ORIGIN, { actionId: 'source', action: plainAction, createdAt: '2026-11-20T10:00:00.000Z', questions: QUESTIONS });
+    }
+  });
+
+  it('M5 : sous le verrou, seuls les dossiers connus et récents sont relus (une racine inconnue ancienne est ignorée)', () => {
+    const now = Date.parse('2026-11-26T12:00:00');
+    // Racine ancienne mais connue : relue. Racine ancienne inconnue : ignorée. Racine récente inconnue (course) : relue.
+    const recent = '20261126-100000-revision-7777';
+    write(recent, { createdAt: '2026-11-26T10:00:00.000Z', questionsFrom: { runId: ORIGIN, fingerprint: FP, ids: ['q1'] } });
+    try {
+      const views = readSendViewsFromFiles(dir, ORIGIN, { knownRoots: [TARGET], now }).map((view) => view.rootId);
+      assert.ok(views.includes(TARGET), 'racine connue relue');
+      assert.ok(views.includes(recent), 'dossier récent relu');
+      const without = readSendViewsFromFiles(dir, ORIGIN, { knownRoots: [], now }).map((view) => view.rootId);
+      assert.deepEqual(without, [recent], 'racines anciennes inconnues non relues');
+      assert.ok(readSendViewsFromFiles(dir, ORIGIN, { now }).some((view) => view.rootId === TARGET), 'sans option : tout depuis l’origine');
+    } finally {
+      rmSync(path.join(dir, recent), { recursive: true, force: true });
+    }
   });
 
   it('clé d’anti-doublon : questions:<origine> pour une cible, inchangée pour un run ordinaire au champ posé à la main', () => {
@@ -379,5 +421,52 @@ describe('non-régression M5 : action sans paramètre questions', () => {
     const meta = metaOf(result.id);
     for (const key of ['questionsFrom', 'treatedQuestions', 'treatedQuestionsError']) assert.equal(key in meta, false, key);
     assert.match(reportOf(result.id), /^params: \{\}$/m);
+  });
+});
+
+describe('prepareSend : reponses.json illisible (M8) et délimiteur (M10)', () => {
+  const ORIGIN = '20261120-100000-source-aaaa';
+  let dir: string;
+  const target = { id: 'revision', label: 'Révision', runner: 'claude', provider: 'P', cwd: '.', timeoutMs: 1, allowedTools: [], outputs: [], prompt: 'x', params: [{ name: 'questions', type: 'questions', required: true }] } as never;
+  const questions = storedQuestions(parseQuestionsBlock('```questions\n[{"id":"q1","question":"Un ?","type":"libre"}]\n```\n').questions) as Question[];
+  const prior = process.env.AGENTICOS_RUNS_DIR;
+
+  before(() => {
+    dir = path.join(scratch, 'prepare-runs');
+    mkdirSync(path.join(dir, ORIGIN), { recursive: true });
+    writeFileSync(path.join(dir, ORIGIN, 'meta.json'), JSON.stringify({
+      schemaVersion: 1, id: ORIGIN, actionId: 'source', status: 'A_REPONDRE', createdAt: '2026-11-20T10:00:00.000Z', endedAt: '2026-11-20T10:05:00.000Z',
+      action: { id: 'source', label: 'Source', runner: 'claude', provider: 'P', cwd: '.', timeoutMs: 1, allowedTools: [], outputs: [], params: [] }, params: {}, questions,
+    }));
+    process.env.AGENTICOS_RUNS_DIR = dir;
+  });
+  after(() => {
+    if (prior === undefined) delete process.env.AGENTICOS_RUNS_DIR;
+    else process.env.AGENTICOS_RUNS_DIR = prior;
+  });
+
+  const prepare = (fence?: () => string) => prepareSend(
+    { originId: ORIGIN, expect: questionsFingerprint(questions), target }, { runsDir: dir, ...(fence && { fence }) },
+  );
+
+  it('sans reponses.json : préparation réussie, racines connues listées', () => {
+    const result = prepare();
+    assert.equal(result.ok, true, JSON.stringify(result));
+    if (result.ok) assert.deepEqual(result.prepared.knownRoots, []);
+  });
+
+  it('M8 : reponses.json présent mais illisible : « Envoi impossible : reponses.json illisible »', () => {
+    writeFileSync(path.join(dir, ORIGIN, 'reponses.json'), '{ cassé');
+    const result = prepare();
+    assert.deepEqual(result, { ok: false, reason: 'Envoi impossible : reponses.json illisible' });
+    writeFileSync(path.join(dir, ORIGIN, 'reponses.json'), JSON.stringify({ forme: 'inconnue' }));
+    assert.equal(prepare().ok, false, 'forme invalide : refusé aussi');
+    rmSync(path.join(dir, ORIGIN, 'reponses.json'));
+  });
+
+  it('M10 : aucun délimiteur libre : refus « Envoi impossible : … », jamais une exception', () => {
+    const result = prepare(() => 'x');
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.reason, /^Envoi impossible : .*délimiteur/);
   });
 });

@@ -21,7 +21,7 @@ export interface ActionParam {
 
 /** Le paramètre `questions` d'une action (le chargeur en accepte un seul), ou null : l'action n'est pas une cible d'envoi. */
 export function questionsParamOf(action: Action): ActionParam | null {
-  return action.params.find((param) => param.type === 'questions') ?? null;
+  return action.params.find((param) => param?.type === 'questions') ?? null;
 }
 
 /** Longueur maximale d'un `pattern` de paramètre. */
