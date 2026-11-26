@@ -1,6 +1,6 @@
 // Bande « Sujets récents » de l'accueil (#37, maquette accueil-b), sous la bande to-do Notion : les sujets suivis qui ont
 // un run rattaché, par dernier run, quatre au plus (trois à 375 px). La tuile entière mène à la page du sujet. L'étape
-// suivante est celle de la page du sujet (règle D18, `nextStep`). Rien tant que la liste des sujets n'a pas répondu.
+// suivante est celle de la page du sujet, calculée par le serveur (ADR-0032). Rien tant que la liste des sujets n'a pas répondu.
 import { useId } from 'react';
 import { formatWhen, plural } from '../format.ts';
 import { useNow } from '../homeData.ts';
@@ -15,6 +15,9 @@ import { FolderIcon } from './SubjectIcons.tsx';
 import '../home-subjects.css';
 
 const NOW_TICK_MS = 30_000;
+
+/** « Ensuite » sans étape à nommer : une étape tourne, parcours fini, fin du chemin, sujet clos. */
+const QUIET_TEXT = { running: 'un run tourne', done: 'parcours terminé', end: 'fin du chemin', closed: 'sujet clos' } as const;
 
 const ArrowIcon = () => (
   <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -62,8 +65,8 @@ function Tile({ tile, now }: { tile: SubjectTile; now: number }) {
           </span>
         ) : (
           <span className="sj-tile__next" data-quiet="">
-            <span className="sj-tile__k">Ensuite</span>
-            <span>{tile.next.kind === 'running' ? 'à la fin de ce run' : 'parcours terminé'}</span>
+            <span className="sj-tile__k">{tile.next.kind === 'running' ? 'En cours' : 'Ensuite'}</span>
+            <span>{QUIET_TEXT[tile.next.kind]}</span>
             {unread}
           </span>
         )}

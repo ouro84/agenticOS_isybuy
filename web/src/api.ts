@@ -803,12 +803,12 @@ export interface SubjectItem {
   jira: string[];
   createdAt: string | null;
   runs: number;
-  /** Dernier run rattaché (explicite ou déduit) ; null sans run. */
-  lastRun: { id: string; actionId: string; status: RunStatus; createdAt: string; startedAt: string | null } | null;
+  /** Dernier run rattaché (explicite ou déduit) ; null sans run. `stepId` et `stepLabel` : étape qui reçoit l'action du run, null sinon. */
+  lastRun: { id: string; actionId: string; stepId: string | null; stepLabel: string | null; status: RunStatus; createdAt: string; startedAt: string | null } | null;
   /** Une entrée par action résolue du parcours : valeurs de préremplissage de l'étape. */
   prefill: Record<string, SubjectPrefill>;
-  /** Étapes du parcours, même forme que la page du sujet (vide si le parcours est inconnu) : l'accueil en tire « Ensuite ». */
-  steps: SubjectStep[];
+  /** Étape suivante calculée par le serveur (ADR-0032) : l'accueil en tire « Ensuite ». Null si le parcours est inconnu. */
+  next: TimelineNext | null;
   /** CR non lus rattachés au sujet (règle de la boîte CR). */
   unread: number;
   warnings: string[];
@@ -821,17 +821,71 @@ export interface SubjectsResponse {
   jiraBrowseUrl: string | null;
 }
 
-export interface SubjectStep {
+// --- Frise d'un sujet (ADR-0032) : tout est calculé par le serveur, le web ne fait que dessiner et mettre en phrase.
+
+export type StepState = 'a-faire' | 'en-cours' | 'fait' | 'a-reprendre' | 'sans-objet';
+export type StepNote =
+  | 'partiel'
+  | 'propositions-a-decider'
+  | 'revision-a-valider'
+  | 'propositions-refusees'
+  | 'questions-a-repondre'
+  | 'revision-rouverte'
+  | 'echec'
+  | null;
+export type Gesture = 'lancer' | 'formulaire' | 'reprendre' | 'marquer' | 'envoyer' | 'attendre';
+export type MarkState = 'fait' | 'sans-objet';
+
+export interface TimelineStep {
   id: string;
   label: string;
-  kind: 'action' | 'jalon';
-  action: { id: string; label: string } | null;
-  declaredAction: string | null;
-  /** Pourquoi une étape à action déclarée est un jalon : absente du registre, ou présente mais non lançable (cloud-trigger) ; null sinon. */
-  reason: 'absente' | 'non-lancable' | null;
   after: string[];
+  kind: 'action' | 'jalon';
+  action: { id: string; label: string; questionsOnly: boolean } | null;
+  declaredAction: string | null;
+  /** Pourquoi une étape à action déclarée est un jalon : absente du registre, ou non lançable (cloud-trigger) ; null sinon. */
+  reason: 'absente' | 'non-lancable' | null;
+  state: StepState;
+  note: StepNote;
+  /** Ce qui fait foi pour l'état : un run, un envoi (étape de révision), une marque ; null sans rien. */
+  ruling:
+    | { kind: 'run'; runId: string; status: RunStatus; createdAt: string; endedAt: string | null; queued: boolean }
+    | { kind: 'envoi'; originRunId: string; targetRunId: string; latestRunId: string; sendState: SendState }
+    | { kind: 'marque'; state: MarkState; at: string }
+    | null;
+  /** Marque posée à la main, même si un run plus récent l'emporte. */
+  mark: { state: MarkState; at: string } | null;
+  /** Date de l'événement « fait ». */
+  doneAt: string | null;
   runs: number;
-  lastRun: { id: string; status: RunStatus; createdAt: string } | null;
+  launch: { mode: 'direct'; params: Record<string, string> } | { mode: 'form'; params: Record<string, string>; missing: string[] } | null;
+  replay: { runId: string } | null;
+  /** Étape de révision : run qui porte les questions. */
+  origin: { runId: string } | null;
+}
+
+export interface NextItem {
+  stepId: string;
+  label: string;
+  state: StepState;
+  gesture: Gesture;
+}
+
+export interface TimelineNext {
+  /** Repère : l'étape à l'état « fait » dont l'événement est le plus récent. */
+  anchor: { stepId: string; at: string } | null;
+  principal: NextItem | null;
+  secondary: NextItem[];
+  returns: NextItem[];
+  /** Ids des étapes dont un run tourne. */
+  running: string[];
+  end: 'complete' | 'end-of-path' | 'closed' | null;
+}
+
+export interface Timeline {
+  steps: TimelineStep[];
+  next: TimelineNext;
+  warnings: string[];
 }
 
 export interface SubjectDetail {
@@ -846,11 +900,20 @@ export interface SubjectDetail {
     createdAt: string | null;
     warnings: string[];
   };
-  journey: { id: string; label: string; provider: string; steps: SubjectStep[] } | null;
+  journey: { id: string; label: string; provider: string } | null;
   journeyMissing: boolean;
+  /** Frise du parcours ; null si le parcours est inconnu du registre. */
+  timeline: Timeline | null;
   runs: (RunSummary & { attachment: 'explicite' | 'deduit' })[];
   runsTotal: number;
   jiraBrowseUrl: string | null;
+}
+
+/** Réponse des routes de marque : la marque relue après le CLI, null après une annulation. */
+export interface StepMarkAck {
+  id: string;
+  step: string;
+  mark: { state: MarkState; at: string } | null;
 }
 
 export const fetchSubjects = (signal?: AbortSignal): Promise<SubjectsResponse> =>
@@ -858,6 +921,39 @@ export const fetchSubjects = (signal?: AbortSignal): Promise<SubjectsResponse> =
 
 export const fetchSubject = (id: string, signal?: AbortSignal): Promise<SubjectDetail> =>
   getJson<SubjectDetail>(`/api/subjects/${encodeURIComponent(id)}`, signal);
+
+const markUrl = (subjectId: string, stepId: string): string =>
+  `/api/subjects/${encodeURIComponent(subjectId)}/steps/${encodeURIComponent(stepId)}/mark`;
+
+async function writeMark(method: 'POST' | 'DELETE', subjectId: string, stepId: string, state: MarkState | null, signal?: AbortSignal): Promise<StepMarkAck> {
+  let res: Response;
+  try {
+    res = await fetch(markUrl(subjectId, stepId), {
+      method,
+      signal,
+      headers: { Accept: 'application/json', 'X-AgenticOS': '1', ...(method === 'POST' && { 'Content-Type': 'application/json' }) },
+      ...(method === 'POST' && { body: JSON.stringify({ state }) }),
+    });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    throw new ApiError(0, UNREACHABLE);
+  }
+  if (!res.ok) throw await failure(res);
+  const body: unknown = await res.json().catch(() => null);
+  if (body && typeof body === 'object' && 'step' in body) return body as StepMarkAck;
+  throw new ApiError(res.status, 'Réponse inattendue du serveur : aucune marque.');
+}
+
+/**
+ * « Marquer fait » ou « Sans objet » (ADR-0032) : le serveur lance `agenticos sujet marquer`. 200 → `{ id, step, mark }`.
+ * 409 : `code` `closed` (sujet clos), `running` (un run tourne sur l'étape) ou `cli-refused` ; 404 `unknown-step` ; 400, 422, 429, 503.
+ */
+export const markStep = (subjectId: string, stepId: string, state: MarkState, signal?: AbortSignal): Promise<StepMarkAck> =>
+  writeMark('POST', subjectId, stepId, state, signal);
+
+/** « Annuler la marque » : l'état de l'étape revient aux runs. Mêmes refus que `markStep`. */
+export const unmarkStep = (subjectId: string, stepId: string, signal?: AbortSignal): Promise<StepMarkAck> =>
+  writeMark('DELETE', subjectId, stepId, null, signal);
 
 export interface StopAck {
   id: string;

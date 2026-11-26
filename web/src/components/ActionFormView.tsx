@@ -416,7 +416,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
     const controller = new AbortController();
     fetchSubject(subjectId, controller.signal)
       .then((detail) => {
-        const found = detail.journey?.steps.find((step) => step.id === proposedStep);
+        const found = detail.timeline?.steps.find((step) => step.id === proposedStep);
         if (found && !controller.signal.aborted) setStepLabel(found.label);
       })
       .catch(() => undefined);

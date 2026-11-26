@@ -262,50 +262,8 @@ a.subj-badge:hover .subj-badge__title {
   content: '·';
 }
 
-/* ---------- Variante A : fiche | parcours, puis runs ---------- */
+/* ---------- Étape à action introuvable ---------- */
 
-/* Parcours en liste : case (action pleine, jalon en pointillés), étape, runs de l'étape, geste */
-.jstep__sub {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
-  color: var(--color-text-muted);
-  font-size: var(--text-small);
-}
-.jstep__sub .mono {
-  color: var(--color-text);
-}
-.jtag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 7px;
-  border: var(--border-width) solid var(--color-border-strong);
-  color: var(--color-text-muted);
-  font-family: var(--font-display);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  line-height: 1.4;
-  white-space: nowrap;
-}
-.jtag[data-kind='jalon'] {
-  border-style: dashed;
-}
-.jtag .icon {
-  width: 12px;
-  height: 12px;
-}
-/* Retour possible (cycle) : flèche qui revient, en mots */
-.jstep__loop {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.jstep__loop .icon {
-  width: 13px;
-  height: 13px;
-}
 /* « jalon : action introuvable » : avertissement, sablier TIMEOUT, sans alarme */
 .jwarn {
   display: inline-flex;
@@ -384,149 +342,14 @@ a.subj-badge:hover .subj-badge__title {
   color: var(--color-text-faint);
 }
 
-/* Reprise : dernier run, étape suivante du chemin principal, geste */
-.subj-resume {
-  display: grid;
-  gap: 10px;
-  padding: 16px 18px;
-  background: var(--color-surface-hover);
-  box-shadow: inset 0 0 0 var(--border-width) var(--color-border);
-}
-.subj-resume__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-title-sm);
-  font-weight: var(--weight-bold);
-}
-.subj-resume__list {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-}
-.subj-resume__row {
-  display: grid;
-  grid-template-columns: 104px minmax(0, 1fr);
-  align-items: baseline;
-  gap: 2px 12px;
-  margin: 0;
-  font-size: var(--text-small);
-}
-.subj-resume__row > dt {
-  color: var(--color-text-muted);
-  font-family: var(--font-display);
-  font-weight: var(--weight-medium);
-}
-.subj-resume__row > dd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  margin: 0;
-}
-.subj-resume .btn {
-  justify-self: start;
-  margin-top: 4px;
-}
-
-/* Registre : rail vertical à losanges (route « À venir »), étape à gauche, ses runs à droite */
-.jroute {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.jrow {
-  position: relative;
-  display: grid;
-  grid-template-columns: 26px minmax(200px, 300px) minmax(0, 1fr);
-  align-items: start;
-  gap: 8px 18px;
-  padding: 14px 0;
-  border-top: var(--border-width) solid var(--color-border);
-}
-.jrow::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 12px;
-  width: 2px;
-  background: var(--color-border-strong);
-}
-.jrow:first-child {
-  border-top: 0;
-}
-.jrow:first-child::before {
-  top: 24px;
-}
-.jrow:last-child::before {
-  bottom: auto;
-  height: 24px;
-}
-.jrow__mark {
-  position: relative;
-  z-index: 1;
-  width: 26px;
-  height: 22px;
-  margin-top: 2px;
-}
-.jrow__mark path {
-  fill: var(--color-surface);
-  stroke: var(--color-border-strong);
-  stroke-width: 2;
-}
-/* Étape travaillée : losange plein encre ; jalon : petit losange vide ; suivante : sarcelle (« c'est le prochain ») */
-.jrow[data-mark='fait'] .jrow__mark path {
-  fill: var(--color-text-muted);
-  stroke: var(--color-text-muted);
-}
-.jrow[data-mark='jalon'] .jrow__mark path {
-  stroke-dasharray: 3 2.4;
-}
-.jrow[data-mark='suivante'] .jrow__mark path {
-  fill: var(--color-accent);
-  stroke: var(--color-accent);
-}
-.jrow__step {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.jrow__label {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-title-sm);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-tight);
-}
-.jrow[data-kind='jalon'] .jrow__label {
-  color: var(--color-text-muted);
-  font-weight: var(--weight-medium);
-}
-.jrow__next {
-  color: var(--color-accent-strong);
-  font-size: var(--text-s);
-  font-weight: var(--weight-bold);
-}
-.jrow__runs {
+/* Runs d'une étape et runs hors parcours */
+.subj-runs {
   display: grid;
   gap: 6px;
   min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-.jrow__none {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  min-height: 34px;
-  color: var(--color-text-faint);
-  font-size: var(--text-small);
 }
 .jrun {
   display: grid;
@@ -784,13 +607,6 @@ a.subj-badge:hover .subj-badge__title {
   }
 }
 @media (max-width: 820px) {
-  .jrow {
-    grid-template-columns: 26px minmax(0, 1fr);
-  }
-  .jrow__runs,
-  .jrow__none {
-    grid-column: 2;
-  }
   .jrun {
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;
@@ -815,9 +631,6 @@ a.subj-badge:hover .subj-badge__title {
   }
 }
 @media (max-width: 560px) {
-  .subj-resume__row {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .jrun .badge {
     padding: 0 7px 0 6px;
   }
@@ -863,4 +676,903 @@ a.subj-badge:hover .subj-badge__title {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-small);
+}
+
+/* ==========================================================================
+   Frise d'un sujet, variante B (#39, ADR-0032) : étape suivante, stations, détail de l'étape choisie.
+   Jetons de tokens.css seulement. Chaque état se lit sans la couleur : forme du losange + mot.
+   ========================================================================== */
+
+/*
+ * Cinq états (D62) : à faire, en cours, fait, à reprendre, sans objet. Chaque état a une forme de losange propre
+ * (vide, lecture, coche, flèche de reprise, barré en pointillés) ; la couleur la double.
+ */
+[data-step-state='a-faire'] {
+  --st: var(--color-text-muted);
+  --st-soft: var(--color-surface-hover);
+}
+[data-step-state='en-cours'] {
+  --st: var(--color-status-en-cours);
+  --st-soft: var(--color-status-en-cours-soft);
+}
+[data-step-state='fait'] {
+  --st: var(--color-status-ok);
+  --st-soft: var(--color-status-ok-soft);
+}
+[data-step-state='a-reprendre'] {
+  --st: var(--color-status-echec);
+  --st-soft: var(--color-status-echec-soft);
+}
+[data-step-state='sans-objet'] {
+  --st: var(--color-text-faint);
+  --st-soft: transparent;
+}
+.sgl {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  overflow: visible;
+}
+.sgl .sgl__body {
+  fill: var(--color-surface);
+  stroke: var(--st);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.sgl .sgl__mark {
+  fill: none;
+  stroke: var(--st);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sgl .sgl__fill {
+  fill: var(--st);
+  stroke: none;
+}
+[data-step-state='fait'] .sgl .sgl__body {
+  fill: var(--st);
+}
+[data-step-state='fait'] .sgl .sgl__mark {
+  stroke: var(--color-surface);
+  stroke-width: 2.4;
+}
+[data-step-state='sans-objet'] .sgl .sgl__body,
+[data-kind='jalon'][data-step-state='a-faire'] .sgl .sgl__body {
+  stroke-dasharray: 3 2.6;
+}
+/* Anneau « suivante » : la sarcelle veut dire « c'est le prochain » */
+.sgl .sgl__ring {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+  opacity: 0;
+}
+[data-next] .sgl .sgl__ring {
+  opacity: 1;
+}
+
+.tl-plate {
+  --cut: var(--cut-xs);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px 0 6px;
+  background: var(--st-soft);
+  box-shadow: inset 0 0 0 var(--border-width) color-mix(in oklch, var(--st) 45%, transparent);
+  color: var(--st);
+  font-family: var(--font-display);
+  font-size: var(--text-s);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  white-space: nowrap;
+}
+.tl-plate .sgl {
+  width: 16px;
+  height: 16px;
+}
+.tl-plate[data-step-state='a-faire'] {
+  color: var(--color-text-muted);
+}
+.tl-plate__extra {
+  padding-left: 6px;
+  border-left: var(--border-width) solid currentColor;
+  font-family: var(--font-sans);
+  font-weight: var(--weight-bold);
+}
+/* Rappel d'un fait (D18) : « à valider », « partiel » ; dans la couleur de son statut, pas de l'état */
+.tl-plate__extra[data-tone='a-valider'] {
+  color: var(--color-status-a-valider);
+}
+.tl-plate__extra[data-tone='partiel'] {
+  color: var(--color-status-partiel);
+}
+
+/* Repère et suivante : petites étiquettes à côté du nom de l'étape */
+.tl-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  border: var(--border-width) solid var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  white-space: nowrap;
+}
+.tl-tag .icon {
+  width: 13px;
+  height: 13px;
+}
+.tl-tag--next {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+.tl-tag--dashed {
+  border-style: dashed;
+}
+
+/* Légende des états */
+.tl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.tl-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tl-legend .sgl {
+  width: 18px;
+  height: 18px;
+}
+.tl-legend .icon {
+  width: 16px;
+  height: 16px;
+}
+.tl-legend__sep {
+  width: 1px;
+  align-self: stretch;
+  background: var(--color-border);
+}
+
+/* ---------- Étape suivante (remplace « Où en est le sujet ») ---------- */
+
+.nx {
+  --cut: var(--cut-s);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px 18px;
+}
+.nx::before,
+.nx::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--cut));
+}
+.nx::before {
+  inset: 0;
+  background: linear-gradient(135deg, var(--color-accent) 0 calc(var(--cut) + 9px), var(--color-border) calc(var(--cut) + 9px));
+}
+.nx::after {
+  inset: var(--border-width);
+  background: var(--color-surface-hover);
+}
+.nx[data-mode='running']::before {
+  background: linear-gradient(135deg, var(--color-status-en-cours) 0 calc(var(--cut) + 9px), var(--color-border) calc(var(--cut) + 9px));
+}
+.nx__title {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+}
+.nx__step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+}
+.nx__name {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: 1.1;
+}
+.nx__why {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+.nx__why b {
+  color: var(--color-text);
+  font-weight: var(--weight-bold);
+}
+.nx__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.nx__state {
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+/* Confirmation d'une ligne (D70) : la question et ses deux réponses à la place du bouton */
+.nx__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 8px 8px 8px 12px;
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 var(--border-width-control) var(--color-accent);
+  animation: nx-in var(--motion-slow) var(--ease-out) 1;
+}
+.nx__q {
+  margin: 0 auto 0 0;
+  font-family: var(--font-display);
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+}
+@keyframes nx-in {
+  from {
+    background: var(--color-accent-soft);
+  }
+}
+.nx__hint {
+  margin: -4px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.nx__notes {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 0 0;
+  border-top: var(--border-width) solid var(--color-border);
+  list-style: none;
+  font-size: var(--text-small);
+}
+.nx__notes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.nx__notes .glyph {
+  width: 16px;
+  height: 16px;
+  color: var(--color-status-a-valider);
+}
+.nx__notes a,
+.nx__link {
+  font-weight: var(--weight-bold);
+}
+.nx__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-strong);
+  font: inherit;
+  font-weight: var(--weight-bold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ---------- Runs d'une étape ---------- */
+
+.tl-runs {
+  display: grid;
+  gap: 6px;
+}
+.tl-faith {
+  color: var(--color-text-faint);
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+/* Anciens runs repliés : le plus récent fait foi */
+.tl-older > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  list-style: none;
+  cursor: pointer;
+}
+.tl-older > summary::-webkit-details-marker {
+  display: none;
+}
+.tl-older > summary:hover {
+  color: var(--color-text);
+}
+.tl-older > summary .icon {
+  width: 14px;
+  height: 14px;
+  transition: rotate var(--motion-hover) ease-out;
+}
+.tl-older[open] > summary .icon {
+  rotate: 90deg;
+}
+.tl-older .subj-runs {
+  padding-left: 12px;
+  border-left: 2px solid var(--color-border);
+}
+.tl-older .jrun {
+  background: var(--color-surface-hover);
+}
+
+/* Marque d'étape : datée, posée à la main */
+.tl-mark {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 8px 12px;
+  border: var(--border-width) dashed var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.tl-mark b {
+  color: var(--color-text);
+  font-weight: var(--weight-bold);
+}
+.tl-mark .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-muted);
+}
+.tl-none {
+  margin: 0;
+  color: var(--color-text-faint);
+  font-size: var(--text-small);
+}
+
+/* ---------- Gestes d'une étape : deux visibles, le reste dans « Autres gestes » ---------- */
+
+.tl-ge {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.tl-ge__note {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.nx > .tl-ge__note {
+  margin: 0;
+}
+/* Refus : le texte du serveur, avec le run en cours ou le formulaire prérempli à ouvrir */
+.tl-fail {
+  flex-basis: 100%;
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  background: var(--color-status-echec-soft);
+  box-shadow: inset 3px 0 0 var(--color-status-echec);
+  color: var(--color-text);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+.tl-fail p {
+  margin: 0;
+}
+.tl-fail__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-weight: var(--weight-bold);
+}
+.tl-menu {
+  --cut: var(--cut-slot);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 248px;
+  padding: 6px;
+  filter: var(--shadow-raised);
+  isolation: isolate;
+}
+.tl-menu::before,
+.tl-menu::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.tl-menu::before {
+  inset: 0;
+  background: var(--color-border-strong);
+}
+.tl-menu::after {
+  inset: var(--border-width);
+  background: var(--color-surface);
+}
+.tl-menu[hidden] {
+  display: none;
+}
+.tl-menu__item {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.tl-menu__item:hover,
+.tl-menu__item:focus-visible {
+  background: var(--color-accent-soft);
+  outline: none;
+  box-shadow: inset 3px 0 0 var(--color-accent);
+  color: var(--color-text);
+}
+.tl-menu__item .icon {
+  color: var(--color-accent-strong);
+}
+.tl-menu__item small {
+  grid-column: 2;
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-s);
+  font-weight: var(--weight-regular);
+}
+
+/* ---------- Révision de la spec : l'envoi, ses liens, le rappel ---------- */
+
+.tl-rv {
+  display: grid;
+  gap: 8px;
+}
+.tl-rv__state {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+}
+.tl-rv__links {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tl-rv__link {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+  transition: border-color var(--motion-hover) ease-out;
+}
+.tl-rv__link:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+.tl-rv__link .icon {
+  color: var(--color-accent-strong);
+}
+.tl-rv__link b {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+}
+.tl-rv__link small {
+  grid-column: 2;
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.tl-rv__remind {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--color-status-a-valider-soft);
+  color: var(--color-text);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+.tl-rv__remind .glyph {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--color-status-a-valider);
+}
+.tl-rv__note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* Liens d'une étape aux autres, en mots */
+.tl-edge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+}
+.tl-edge .icon {
+  width: 13px;
+  height: 13px;
+}
+.tl-edge--loop {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+/* ---------- Frise horizontale : stations en tête, détail dessous ---------- */
+
+.tl {
+  --st-min: 112px;
+  --top: 40px; /* place des branches */
+  --bottom: 48px; /* place du retour */
+  display: grid;
+  gap: 6px;
+  margin: 0 calc(var(--panel-pad-x) * -1);
+}
+.tl__bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0 var(--panel-pad-x);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.tl__bar[hidden] {
+  display: none;
+}
+.tl__bar span {
+  margin-right: auto;
+}
+.tl__scroll {
+  position: relative;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--panel-pad-x);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+/* Fondu au bord quand il reste des étapes à voir de ce côté */
+.tl__scroll[data-more~='left'] {
+  mask-image: linear-gradient(to right, transparent 0, #000 36px);
+}
+.tl__scroll[data-more~='right'] {
+  mask-image: linear-gradient(to left, transparent 0, #000 36px);
+}
+.tl__scroll[data-more~='left'][data-more~='right'] {
+  mask-image: linear-gradient(to right, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%);
+}
+.tl__track {
+  position: relative;
+  min-width: calc(var(--n) * var(--st-min) + var(--panel-pad-x) * 2);
+  padding: var(--top) var(--panel-pad-x) var(--bottom);
+}
+.tl__wires {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.tl__rail {
+  stroke: var(--color-border-strong);
+  stroke-width: 2;
+}
+.tl__rail[data-to='sans-objet'] {
+  stroke-dasharray: 4 4;
+}
+.tl__branch {
+  stroke: var(--color-border-strong);
+  stroke-width: 1.5;
+  fill: none;
+}
+.tl__loop {
+  stroke: var(--color-text-muted);
+  stroke-width: 1.75;
+  stroke-dasharray: 5 4;
+  fill: none;
+}
+.tl__arrow {
+  fill: var(--color-border-strong);
+}
+.tl__arrow--loop {
+  fill: var(--color-text-muted);
+}
+.tl__loop-label {
+  fill: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+}
+.tl__loop-pad {
+  fill: var(--color-surface);
+}
+
+.tl__stations {
+  position: relative;
+  display: flex;
+}
+.tl-st {
+  position: relative;
+  display: grid;
+  flex: 1 1 0;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  min-width: var(--st-min);
+  min-height: 44px;
+  padding: 0 6px 10px;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  text-align: center;
+  cursor: pointer;
+  scroll-snap-align: center;
+}
+.tl-st:focus-visible {
+  outline-offset: -2px;
+}
+.tl-st__mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: var(--color-surface);
+}
+.tl-st__mark .sgl {
+  width: 32px;
+  height: 32px;
+}
+.tl-st__label {
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  font-weight: var(--weight-bold);
+  line-height: 1.15;
+}
+.tl-st[data-kind='jalon'] .tl-st__label {
+  font-weight: var(--weight-medium);
+}
+.tl-st[data-step-state='sans-objet'] .tl-st__label {
+  color: var(--color-text-muted);
+}
+.tl-st__state {
+  color: var(--st);
+  font-size: var(--text-s);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+}
+.tl-st[data-step-state='a-faire'] .tl-st__state {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-medium);
+}
+.tl-st__extra {
+  display: block;
+  color: var(--color-status-a-valider);
+  font-weight: var(--weight-bold);
+}
+.tl-st__extra[data-tone='partiel'] {
+  color: var(--color-status-partiel);
+}
+.tl-st__flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 2px;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+}
+.tl-st__flag .icon {
+  width: 12px;
+  height: 12px;
+}
+.tl-st__flag--next {
+  padding: 1px 6px;
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+  color: var(--color-accent-strong);
+}
+.tl-st:hover .tl-st__label {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Étape choisie : case enfoncée et filet bas de 3 px, comme un onglet actif */
+.tl-st[aria-selected='true'] {
+  background: var(--color-surface-hover);
+}
+.tl-st[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 3px;
+  background: var(--color-accent);
+  clip-path: polygon(3px 0, calc(100% - 3px) 0, 100% 100%, 0 100%);
+}
+
+/* ---------- Détail de l'étape choisie ---------- */
+
+.tl-fd {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+  gap: 16px 28px;
+  margin-top: 4px;
+  padding: 18px 0 2px;
+  border-top: var(--border-width) solid var(--color-border);
+}
+.tl-fd:focus-visible {
+  outline-offset: 4px;
+}
+.tl-fd__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 4px 12px;
+}
+.tl-fd__head > .sgl {
+  width: 40px;
+  height: 40px;
+  grid-row: span 3;
+}
+.tl-fd__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 2px 0 0;
+  font-size: var(--text-l);
+  font-weight: var(--weight-bold);
+  line-height: 1.15;
+}
+.tl-fd__plate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tl-fd__sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.tl-fd__sub .mono {
+  color: var(--color-text);
+}
+.tl-fd__body {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.tl-fd__walk {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .tl-fd {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 820px) {
+  .nx__notes a,
+  .nx__link {
+    min-height: 44px;
+  }
+}
+@media (max-width: 560px) {
+  .tl {
+    --st-min: 92px;
+    --top: 36px;
+    --bottom: 46px;
+  }
+  .tl-st__label {
+    font-size: 0.8125rem;
+  }
+  .tl-fd__head > .sgl {
+    width: 34px;
+    height: 34px;
+  }
+  .tl-menu {
+    right: auto;
+    left: 0;
+    min-width: min(280px, calc(100vw - 60px));
+  }
+  .nx {
+    padding: 14px;
+  }
+  .nx__confirm {
+    padding: 10px;
+  }
+  .nx__q {
+    flex-basis: 100%;
+  }
+  .tl-legend {
+    gap: 6px 12px;
+  }
+  .tl-legend__sep {
+    display: none;
+  }
+}
+/* Écran tactile ou étroit : toute cible fait au moins 44 px */
+@media (max-width: 560px), (pointer: coarse) {
+  .tl .btn,
+  .tl-fd .btn,
+  .nx .btn {
+    min-height: 44px;
+  }
+  .tl .btn--icon,
+  .tl-fd .btn--icon {
+    width: 44px;
+  }
+  .tl-older > summary,
+  .tl-menu__item,
+  .tl-rv__link,
+  .jrun,
+  .nx__notes a,
+  .nx__link {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tl__scroll {
+    scroll-behavior: smooth;
+  }
 }

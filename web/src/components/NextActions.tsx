@@ -36,11 +36,12 @@ function describe(err: unknown, context: 'replay' | 'continue', run: RunDetail):
 /**
  * Gestes d'un run fini (ADR-0012) : « Rejouer » (même action, mêmes valeurs, registre actuel) et « Continuer »
  * (reprend la session claude du run avec une consigne). Continuer déplie une zone de consigne sur place, sans modale ;
- * grisé, il dit pourquoi. Un 202 ouvre le nouveau run en direct.
+ * grisé, il dit pourquoi. Un 202 ouvre le nouveau run en direct. `defaultComposing` : zone Continuer ouverte d'emblée
+ * si Continuer est disponible (lien `#continuer` de la frise d'un sujet).
  */
-export function NextActions({ run, reload }: { run: RunDetail; reload: () => void }) {
+export function NextActions({ run, reload, defaultComposing = false }: { run: RunDetail; reload: () => void; defaultComposing?: boolean }) {
   const uid = useId();
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposing] = useState(defaultComposing && run.continuable?.ok === true);
   const [sending, setSending] = useState(false);
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState<'replay' | 'continue' | null>(null);
