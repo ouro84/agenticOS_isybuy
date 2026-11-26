@@ -157,7 +157,7 @@ describe('POST /api/runs/:id/questions/:qid/open', () => {
 
   const q = (n: number, source: string | null): Question => ({
     n, id: `q${n}`, text: `Question ${n} ?`, type: 'libre', options: [], recommended: [], reason: null, missingSource: null, source,
-    theme: null, blocking: true, origin: 'block', issue: null,
+    theme: null, ref: null, blocking: true, origin: 'block', issue: null,
   });
 
   const snapshot = (cwdOf: string) => ({

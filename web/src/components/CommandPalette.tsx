@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { KeyboardEvent, MutableRefObject, PointerEvent } from 'react';
 import { fetchRuns, followTodo, launchRun, refreshTodo } from '../api.ts';
 import type { ActionSummary, RunSummary, SubjectItem, TodoItemView, TodoReadyView } from '../api.ts';
+import { isLaunchable } from '../actionsModel.ts';
 import { formatAgo, formatDate, motionSeconds, plural } from '../format.ts';
 import { useActions, useSubjects, useTodo } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel } from '../launch.ts';
@@ -760,7 +761,8 @@ export function CommandPalette() {
   const todo = todoPoll.data?.available ? todoPoll.data : null;
   const backRef = useRef<(() => boolean) | null>(null);
   const actionsLoading = open && data === null && !error;
-  const actions = useMemo(() => (data?.items ?? []).filter((action) => action.runner !== 'cloud-trigger'), [data]);
+  // Ni déclencheur cloud ni action qui reçoit des questions (#30) : celle-ci ne part que par « Envoyer à… ».
+  const actions = useMemo(() => (data?.items ?? []).filter(isLaunchable), [data]);
   /** Faux après une navigation : le focus va alors au titre de l'écran atteint, pas à l'élément d'origine. */
   const restoreFocus = useRef(true);
 

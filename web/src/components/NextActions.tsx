@@ -2,10 +2,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { ApiError, continueRun, replayRun } from '../api.ts';
 import type { RunDetail } from '../api.ts';
+import { sendAvailability } from '../questions.ts';
 import { actionPath, navigate, requestTitleFocus, runPath } from '../routes.ts';
 import { ContinueIcon, ReplayIcon, Spinner } from './Icons.tsx';
 import { Link } from './Link.tsx';
 import { RunLockIcon } from './RunIcons.tsx';
+import { SendIcon, SendPanel } from './SendQuestions.tsx';
 
 /** Consigne d'une suite : 64 Ko UTF-8 au plus, comme le CLI (ADR-0012). */
 const MAX_PROMPT_BYTES = 64 * 1024;
@@ -24,7 +26,7 @@ function describe(err: unknown, context: 'replay' | 'continue', run: RunDetail):
     const message = context === 'continue' ? 'Une suite de ce run tourne déjà.' : 'Un run identique tourne déjà.';
     return { message, runId: err.runId, formFor: null };
   }
-  if (err.status === 409 && err.reason) return { message: `Continuer impossible : ${err.reason}.`, runId: null, formFor: null };
+  if (err.status === 409 && err.reason) return { message: `${context === 'continue' ? 'Continuer' : 'Rejouer'} impossible : ${err.reason}.`, runId: null, formFor: null };
   if (context === 'replay' && err.status === 400 && !run.legacy) {
     return { message: `Paramètres refusés : ${err.message}`, runId: null, formFor: run.actionId };
   }
@@ -39,10 +41,12 @@ function describe(err: unknown, context: 'replay' | 'continue', run: RunDetail):
 export function NextActions({ run, reload }: { run: RunDetail; reload: () => void }) {
   const uid = useId();
   const [composing, setComposing] = useState(false);
+  const [sending, setSending] = useState(false);
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState<'replay' | 'continue' | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const continueButton = useRef<HTMLButtonElement>(null);
+  const sendButton = useRef<HTMLButtonElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
@@ -62,8 +66,17 @@ export function NextActions({ run, reload }: { run: RunDetail; reload: () => voi
     if (failure) alertRef.current?.focus();
   }, [failure]);
 
+  const send = sendAvailability(run);
+  const sendKind = send.kind;
+  // L'envoi devenu indisponible (verrou posé, questions traitées) ferme son panneau : il ne rouvre pas tout seul au retour.
+  useEffect(() => {
+    if (sendKind !== 'ready') setSending(false);
+  }, [sendKind]);
+
   if (run.status === 'EN_COURS') return null;
-  const canReplay = run.runner !== 'cloud-trigger';
+  // Une cible d'envoi de questions (#30) se relance par « Envoyer à… » depuis son run d'origine, pas par Rejouer.
+  const isTarget = run.target != null;
+  const canReplay = run.runner !== 'cloud-trigger' && !isTarget;
   const continuable = run.continuable ?? null;
 
   const interrupted = run.status === 'ARRETE' || run.status === 'TIMEOUT';
@@ -113,6 +126,11 @@ export function NextActions({ run, reload }: { run: RunDetail; reload: () => voi
     continueButton.current?.focus();
   };
 
+  const closeSend = (): void => {
+    setSending(false);
+    sendButton.current?.focus();
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>): void => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
       event.preventDefault();
@@ -141,6 +159,9 @@ export function NextActions({ run, reload }: { run: RunDetail; reload: () => voi
   const panelId = `${uid}-panel`;
   const replayNoteId = `${uid}-replay`;
   const authNoteId = `${uid}-auth`;
+  const sendNoteId = `${uid}-send`;
+  const sendPanelId = `${uid}-sendpanel`;
+  const sendReady = send.kind === 'ready';
 
   return (
     <div className="next">
@@ -169,7 +190,10 @@ export function NextActions({ run, reload }: { run: RunDetail; reload: () => voi
           onClick={() => {
             if (continueReason !== null || busy !== null) return;
             if (composing) close();
-            else setComposing(true);
+            else {
+              setSending(false);
+              setComposing(true);
+            }
           }}
         >
           <ContinueIcon />
@@ -190,12 +214,35 @@ export function NextActions({ run, reload }: { run: RunDetail; reload: () => voi
           <RunLockIcon />
           Autoriser et continuer
         </button>
+        {send.kind === 'hidden' ? null : (
+          <button
+            ref={sendButton}
+            type="button"
+            className="btn btn--big next__btn"
+            aria-expanded={sendReady ? sending : undefined}
+            aria-controls={sendReady ? sendPanelId : undefined}
+            aria-describedby={send.kind === 'off' ? sendNoteId : undefined}
+            aria-disabled={send.kind === 'off' || busy !== null ? 'true' : undefined}
+            onClick={() => {
+              if (send.kind !== 'ready' || busy !== null) return;
+              if (sending) closeSend();
+              else {
+                setComposing(false);
+                setSending(true);
+              }
+            }}
+          >
+            <SendIcon />
+            {send.kind === 'ready' ? send.label : 'Envoyer à…'}
+          </button>
+        )}
       </div>
-      {!canReplay || continueReason || authorizeReason ? (
+      {!canReplay || continueReason || authorizeReason || send.kind === 'off' ? (
         <div className="next__reasons">
           {canReplay ? null : (
             <p className="btn-reason" id={replayNoteId}>
-              Rejouer est indisponible : un déclenchement cloud ne se relance pas d’ici.
+              Rejouer est indisponible :{' '}
+              {isTarget ? 'une révision se relance par « Envoyer à… » depuis son run d’origine' : 'un déclenchement cloud ne se relance pas d’ici'}.
             </p>
           )}
           {continueReason ? (
@@ -208,7 +255,23 @@ export function NextActions({ run, reload }: { run: RunDetail; reload: () => voi
               « Autoriser et continuer » est indisponible : {authorizeReason}.
             </p>
           ) : null}
+          {send.kind === 'off' ? (
+            <p className="btn-reason" id={sendNoteId}>
+              « Envoyer à… » est indisponible : {send.reason}
+              {send.runId ? (
+                <>
+                  {' '}
+                  <Link to={runPath(send.runId)}>{send.runId}</Link>
+                </>
+              ) : null}
+              .
+            </p>
+          ) : null}
         </div>
+      ) : null}
+
+      {sending && send.kind === 'ready' ? (
+        <SendPanel run={run} availability={send} panelId={sendPanelId} onClose={closeSend} reload={reload} />
       ) : null}
 
       {composing && continuable?.ok ? (

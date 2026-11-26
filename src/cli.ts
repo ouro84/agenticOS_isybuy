@@ -7,7 +7,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { configConsoleLines, currentConfig } from './config.ts';
 import { loadRegistry } from './registry/load.ts';
-import { SUBJECT_ID_PATTERN } from './registry/schema.ts';
+import { questionsParamOf, SUBJECT_ID_PATTERN } from './registry/schema.ts';
 import type { ClaudeAction, RegistryIssue } from './registry/schema.ts';
 import { AUTHORIZE_PREFIX, decodeNote, MAX_NOTE_BYTES, parseAllow, prepareAuthorization } from './runs/authorize.ts';
 import { buildContinuation, checkContinuable, claudeConfigDir, decodePrompt, MAX_CONTINUE_PROMPT_BYTES } from './runs/continue.ts';
@@ -17,11 +17,12 @@ import { resolveParams } from './runs/params.ts';
 import type { ParamValues } from './runs/params.ts';
 import { FINGERPRINT_PATTERN } from './runs/proposals.ts';
 import { readPositiveInt } from './runs/queue.ts';
+import { checkSendForms, prepareSend, SEND_PREFIX, sendGuard } from './runs/send-guard.ts';
 import {
   confirmPreparedDir, dryRunLines, executeRetention, isPartial, planRetention, preparedDirsOf, reportLines, restorePreparedDir, scanRetention,
 } from './runs/retention.ts';
 import { isFinal } from './runs/status.ts';
-import { isForeignHost, isLegacyIdShape, isRunIdShape, markOrphan, normalizeMeta, requestStop, runPath } from './runs/store.ts';
+import { isForeignHost, isLegacyIdShape, isRunIdShape, markOrphan, normalizeMeta, requestStop, runPath, runsDir } from './runs/store.ts';
 import { runWorker } from './runs/worker.ts';
 import { ServeError, startServer, untilSignal } from './server/serve.ts';
 import { attachableSubject, createSubject, inheritedSubject, listSubjects } from './subjects/store.ts';
@@ -44,6 +45,16 @@ Commandes :
                                    run d'origine est repris (sans --sujet)
               --sujet <id>         rattache le run à un sujet actif (ADR-0029) ; code 2 si le
                                    sujet est introuvable, illisible ou clos : aucun run créé
+              --questions-from <id> --expect <empreinte>
+                                   envoie les questions du run <id> à l'action <cible> (ADR-0031),
+                                   qui doit déclarer un paramètre de type questions : le texte est
+                                   composé par le CLI, jamais passé en argument. --expect est
+                                   l'empreinte (sha256, 64 hexadécimaux) des questions affichées.
+                                   Exclut --replay-of, --sujet et tout paramètre ; le sujet du run
+                                   d'origine est repris. Code 2 « Envoi impossible : <raison> » et
+                                   aucun run créé si une précondition manque ; 4 si une cible des
+                                   mêmes questions est en cours. Une action à paramètre questions ne
+                                   se lance pas autrement.
   continue <id>
               Continue un run claude fini : reprend sa session (--resume
               --fork-session) avec une nouvelle consigne, sans aucun droit en
@@ -144,12 +155,16 @@ class UsageError extends Error {}
  * `run` accepte des paramètres libres : --nom valeur ou --nom=valeur. `--replay-of <id>` (Rejouer, ADR-0012) a sa
  * branche ; `--continue-of` est réservé (la suite passe par `agenticos continue`).
  */
-function parseRunArgs(args: string[]): { actionId: string; params: ParamValues; detached: boolean; registry?: string; replayOf?: string; subject?: string } {
+function parseRunArgs(args: string[]): {
+  actionId: string; params: ParamValues; detached: boolean; registry?: string; replayOf?: string; subject?: string; questionsFrom?: string; expect?: string;
+} {
   let actionId: string | undefined;
   let detached = false;
   let registry: string | undefined;
   let replayOf: string | undefined;
   let subject: string | undefined;
+  let questionsFrom: string | undefined;
+  let expect: string | undefined;
   const params: ParamValues = {};
   for (let index = 0; index < args.length; index++) {
     const token = args[index];
@@ -173,24 +188,56 @@ function parseRunArgs(args: string[]): { actionId: string; params: ParamValues; 
     } else if (name === 'sujet') {
       if (subject !== undefined) throw new UsageError('--sujet donné deux fois');
       subject = value;
+    } else if (name === 'questions-from') {
+      if (questionsFrom !== undefined) throw new UsageError('--questions-from donné deux fois');
+      questionsFrom = value;
+    } else if (name === 'expect') {
+      if (expect !== undefined) throw new UsageError('--expect donné deux fois');
+      expect = value;
     } else if (name === 'continue-of') throw new UsageError('--continue-of est réservé : agenticos continue <id>');
     else if (Object.hasOwn(params, name)) throw new UsageError(`--${name} donné deux fois`);
     else params[name] = value;
   }
   if (actionId === undefined) throw new UsageError('action manquante : agenticos run <action>');
-  return { actionId, params, detached, ...(registry !== undefined && { registry }), ...(replayOf !== undefined && { replayOf }), ...(subject !== undefined && { subject }) };
+  // Envoi des questions d'un run (ADR-0031) : rien d'autre que l'action, l'origine et l'empreinte (--detach et --registry
+  // restent permis) ; --expect ne s'emploie qu'avec --questions-from.
+  if (questionsFrom === undefined && expect !== undefined) throw new UsageError('--expect ne s’emploie qu’avec --questions-from (run) ou --allow (continue)');
+  if (questionsFrom !== undefined) {
+    if (replayOf !== undefined) throw new UsageError('--questions-from exclut --replay-of');
+    if (subject !== undefined) throw new UsageError('--questions-from exclut --sujet : la cible reprend le sujet du run d’origine');
+    const given = Object.keys(params);
+    if (given.length > 0) throw new UsageError(`--questions-from exclut tout paramètre : ${given.map((name) => `--${name}`).join(', ')}`);
+  }
+  return {
+    actionId, params, detached, ...(registry !== undefined && { registry }), ...(replayOf !== undefined && { replayOf }),
+    ...(subject !== undefined && { subject }), ...(questionsFrom !== undefined && { questionsFrom }), ...(expect !== undefined && { expect }),
+  };
 }
 
 async function commandRun(args: string[], argv: string[]): Promise<number> {
-  const { actionId, params, detached, registry: registryFile, replayOf, subject } = parseRunArgs(args);
+  const { actionId, params, detached, registry: registryFile, replayOf, subject, questionsFrom, expect } = parseRunArgs(args);
+  // Envoi (ADR-0031) : contrôle 1 (formes) avant la recherche de la cible ; tout refus porte « Envoi impossible : ».
+  if (questionsFrom !== undefined) {
+    const form = checkSendForms(questionsFrom, expect);
+    if (form !== null) {
+      console.error(form);
+      return 2;
+    }
+  }
   const registry = loadRegistry(registryFile ? path.resolve(registryFile) : defaultRegistry());
   const action = registry.actions.find((candidate) => candidate.id === actionId);
   if (!action) {
-    console.error(`Action inconnue ou invalide : ${actionId}`);
+    console.error(`${questionsFrom !== undefined ? SEND_PREFIX : ''}Action inconnue ou invalide : ${actionId}`);
     if (registry.errors.length > 0) {
       console.error(`\nLe registre contient ${registry.errors.length} erreur(s) :`);
       for (const issue of registry.errors) console.error(`  ${formatIssue(issue)}`);
     }
+    return 2;
+  }
+  if (questionsFrom !== undefined) return commandSend(action, questionsFrom, expect, { argv, detached });
+  // Une action à paramètre `questions` ne se lance que par « Envoyer à… » (ADR-0031) : ni à la main, ni planifiée, ni rejouée.
+  if (questionsParamOf(action) !== null) {
+    console.error(`L'action ${action.id} reçoit les questions d'un autre run : elle ne se lance que par --questions-from <id> --expect <empreinte> (« Envoyer à… »)`);
     return 2;
   }
   const resolved = resolveParams(action, params, process.cwd());
@@ -211,6 +258,35 @@ async function commandRun(args: string[], argv: string[]): Promise<number> {
     subjectId = replayedSubject(replayOf);
   }
   return launchRun(action, resolved.values, { argv, cwd: process.cwd(), detached }, { link: { replayOf: replayOf ?? null, ...(subjectId !== null && { subjectId }) } });
+}
+
+/**
+ * `agenticos run <cible> --questions-from <id> --expect <empreinte>` (ADR-0031) : les questions du run d'origine sont
+ * composées ici, jamais passées en argument. Contrôles 1 à 5 par `prepareSend`, sujet hérité du run d'origine (ADR-0029),
+ * puis, sous le verrou de la file : anti-doublon `questions:<origine>` (code 4), garde de l'envoi (code 2), création.
+ * Tout refus de précondition commence par « Envoi impossible : » ; aucun run n'est créé.
+ */
+async function commandSend(
+  action: Parameters<typeof prepareSend>[0]['target'], origin: string, expect: string | undefined, run: { argv: string[]; detached: boolean },
+): Promise<number> {
+  const prepared = prepareSend({ originId: origin, expect, target: action }, { runsDir: runsDir() });
+  if (!prepared.ok) {
+    console.error(prepared.reason);
+    return 2;
+  }
+  const { link, text, paramName, originSubject, knownRoots } = prepared.prepared;
+  const resolved = resolveParams(action, { [paramName]: text }, process.cwd());
+  if ('error' in resolved) {
+    console.error(`${SEND_PREFIX}${resolved.error}`);
+    return 2;
+  }
+  // Sujet du run d'origine, revalidé ; jamais un refus (sujet disparu ou illisible : run non rattaché, avertissement).
+  const inherited = inheritedSubject(originSubject);
+  if (inherited.warning !== null) console.error(inherited.warning);
+  return launchRun(action, resolved.values, { argv: run.argv, cwd: process.cwd(), detached: run.detached }, {
+    link: { questionsFrom: link, ...(inherited.subjectId !== null && { subjectId: inherited.subjectId }) },
+    guard: () => sendGuard(link, { runsDir: runsDir(), knownRoots }),
+  });
 }
 
 /**

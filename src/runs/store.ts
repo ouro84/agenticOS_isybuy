@@ -8,16 +8,20 @@ import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, renameSyn
 import { hostname, uptime } from 'node:os';
 import path from 'node:path';
 import { AGENTICOS_ROOT, currentConfig } from '../config.ts';
-import { ID_PATTERN, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
+import { ID_PATTERN, questionsParamOf, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { PrepareRecord } from '../runners/prepare.ts';
 import type { ParamValues } from './params.ts';
+import { FINGERPRINT_PATTERN } from './proposals.ts';
 import type { Proposal } from './proposals.ts';
+import { MAX_QUESTIONS, QUESTION_ID_PATTERN, RESERVED_QUESTION_IDS } from './questions.ts';
 import type { Question } from './questions.ts';
 import { LIVENESS_MARGIN_MS, queueMaxWaitMs, runBudgetMs } from './queue.ts';
 import { appendixSections, formatDuration, renderReport } from './report.ts';
 import { TECHNICAL_STATES, VERDICTS, isFinal } from './status.ts';
 import type { RunStatus } from './status.ts';
+import { readTreated } from './treated.ts';
+import type { TreatedItem } from './treated.ts';
 
 /** Racine d'AgenticOS, déduite de l'emplacement du code et non du dossier courant (ADR-0009) ; définie dans config.ts. */
 export { AGENTICOS_ROOT };
@@ -70,6 +74,16 @@ export interface RunAuthorization {
   refused: number[];
   tools: string[];
   at: string;
+}
+
+/**
+ * Lien d'une cible d'envoi vers le run dont elle traite les questions (ADR-0031), écrit une fois par createRun : run
+ * d'origine, empreinte de ses questions au moment de l'envoi, ids envoyés (1 à 20, uniques).
+ */
+export interface QuestionsFrom {
+  runId: string;
+  fingerprint: string;
+  ids: string[];
 }
 
 export interface RunMeta {
@@ -130,6 +144,12 @@ export interface RunMeta {
   prepare?: PrepareRecord | null;
   /** Sujet rattaché explicitement (ADR-0029), champ de lien écrit par createRun seul ; absent sans sujet. */
   subjectId?: string | null;
+  /** Cible d'un envoi de questions (ADR-0031), champ de lien écrit par createRun seul ; absent hors envoi. Mal formé à la relecture : null. */
+  questionsFrom?: QuestionsFrom | null;
+  /** Ids que le livrable déclare traiter (bloc `traitees`), filtrés aux ids envoyés ; écrit par le worker, pour un run dont l'instantané déclare un paramètre `questions` seulement. */
+  treatedQuestions?: TreatedItem[] | null;
+  /** Raison pour laquelle un bloc `traitees` présent n'est pas exploitable ; null sinon. Même condition d'écriture. */
+  treatedQuestionsError?: string | null;
 }
 
 /** Dossier des runs : `AGENTICOS_RUNS_DIR`, sinon `runsDir` de la configuration (ADR-0026), sinon `<racine>/runs`. */
@@ -223,6 +243,8 @@ export interface RunLink {
   authorization?: RunAuthorization | null;
   /** Sujet rattaché (ADR-0029) : validé par l'appelant (CLI) ; aucune clé écrite sans sujet. */
   subjectId?: string | null;
+  /** Cible d'un envoi de questions (ADR-0031) : composé par le CLI ; aucune clé écrite hors envoi. */
+  questionsFrom?: QuestionsFrom | null;
 }
 
 /**
@@ -254,6 +276,7 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       permissionDenials: null, outputs: null,
       proposals: null, proposalsError: null, authorization: link.authorization ?? null,
       ...(link.subjectId ? { subjectId: link.subjectId } : {}),
+      ...(link.questionsFrom ? { questionsFrom: link.questionsFrom } : {}),
     };
     writeJsonAtomic(runPath(id, 'meta.json'), meta);
     // Présent même si le run n'écrit rien : un run a toujours ses trois fichiers (R12).
@@ -273,6 +296,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+/** Chaîne coupée à `max` caractères (sans casser une paire de substituts), sinon null : une donnée relue reste bornée. */
+const boundedText = (value: unknown, max: number): string | null => {
+  const result = text(value);
+  if (result === null || result.length <= max) return result;
+  const code = result.charCodeAt(max - 1);
+  return result.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
+};
 /** Proposition de forme valide (champs du type `Proposal`) : la lecture d'un meta.json synchronisé reste défensive. */
 function isProposal(value: unknown): value is Proposal {
   return isRecord(value) && typeof value.n === 'number' && Number.isInteger(value.n) && typeof value.tool === 'string'
@@ -286,6 +316,25 @@ const stringList = (value: unknown): value is string[] => Array.isArray(value) &
 function readAuthorization(value: unknown): RunAuthorization | null {
   if (!isRecord(value) || !numberList(value.allowed) || !numberList(value.refused) || !stringList(value.tools) || typeof value.at !== 'string') return null;
   return { allowed: value.allowed, refused: value.refused, tools: value.tools, at: value.at };
+}
+
+/**
+ * Champ `questionsFrom` d'un meta.json relu (donnée synchronisée, donc modifiable) : `runId` au format d'un id de run,
+ * `fingerprint` de 64 hexadécimaux minuscules, `ids` 1 à 20 ids uniques au motif d'un id de question, hors noms réservés.
+ * `null` si la forme est mauvaise.
+ */
+export function readQuestionsFrom(raw: unknown): QuestionsFrom | null {
+  if (!isRecord(raw)) return null;
+  const { runId, fingerprint, ids } = raw;
+  if (typeof runId !== 'string' || !isRunIdShape(runId)) return null;
+  if (typeof fingerprint !== 'string' || !FINGERPRINT_PATTERN.test(fingerprint)) return null;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_QUESTIONS) return null;
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (typeof id !== 'string' || !QUESTION_ID_PATTERN.test(id) || RESERVED_QUESTION_IDS.includes(id) || seen.has(id)) return null;
+    seen.add(id);
+  }
+  return { runId, fingerprint, ids: [...ids] as string[] };
 }
 
 const finite = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
@@ -334,6 +383,10 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     // Clé absente = run antérieur à #29 (le détail relit alors le CR). Valeur reprise telle quelle : `questionsView` la revalide.
     ...(Object.hasOwn(raw, 'questions') && { questions: raw.questions as Question[] | null, questionsError: text(raw.questionsError) }),
     authorization: readAuthorization(raw.authorization),
+    // Champs d'un envoi de questions (ADR-0031) : écrits seulement s'ils existent (un run ordinaire garde son meta.json).
+    ...(Object.hasOwn(raw, 'questionsFrom') && { questionsFrom: readQuestionsFrom(raw.questionsFrom) }),
+    ...(Object.hasOwn(raw, 'treatedQuestions') && { treatedQuestions: readTreated(raw.treatedQuestions) }),
+    ...(Object.hasOwn(raw, 'treatedQuestionsError') && { treatedQuestionsError: boundedText(raw.treatedQuestionsError, 300) }),
     ...(raw.prepare !== undefined && { prepare: readPrepareRecord(raw.prepare) }),
     // Absent = run sans sujet ; valeur hors motif (donnée synchronisée) = null.
     ...(Object.hasOwn(raw, 'subjectId') && { subjectId: typeof raw.subjectId === 'string' && SUBJECT_ID_PATTERN.test(raw.subjectId) ? raw.subjectId : null }),
@@ -404,6 +457,18 @@ export function appendTranscript(id: string, event: TranscriptEvent): void {
 }
 
 /**
+ * Paramètres écrits au frontmatter de report.md (ADR-0031) : la valeur du paramètre `questions` d'une cible (jusqu'à
+ * 64 Ko, déjà dans meta.json et dans la consigne) devient « <n> question(s) de <id d'origine> » ; une suite, qui n'a
+ * pas le lien, « questions d'un autre run ». Tout autre run : `params` inchangé, le CR reste identique à l'octet.
+ */
+function reportParams(meta: Pick<RunMeta, 'params' | 'action' | 'questionsFrom'>): ParamValues {
+  const declared = Array.isArray(meta.action?.params) ? questionsParamOf(meta.action) : null;
+  if (declared === null || !Object.hasOwn(meta.params, declared.name)) return meta.params;
+  const from = readQuestionsFrom(meta.questionsFrom);
+  return { ...meta.params, [declared.name]: from === null ? 'questions d\'un autre run' : `${from.ids.length} question(s) de ${from.runId}` };
+}
+
+/**
  * Termine un run : report.md d'abord, puis le statut final dans meta.json (un lecteur qui voit le statut trouve le CR).
  * `extra` complète meta.json (coût, session, refus, fichiers produits) ; les sections annexes du CR en découlent.
  */
@@ -411,7 +476,7 @@ export function finishRun(
   id: string,
   result: { status: RunStatus; cause: string | null; exitCode?: number | null },
   body: string,
-  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'sessionId' | 'permissionDenials' | 'outputs' | 'proposals' | 'proposalsError' | 'questions' | 'questionsError'>> = {},
+  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'sessionId' | 'permissionDenials' | 'outputs' | 'proposals' | 'proposalsError' | 'questions' | 'questionsError' | 'treatedQuestions' | 'treatedQuestionsError'>> = {},
   options: { runnerLaunched?: boolean } = {},
 ): RunMeta {
   const current = { ...completeMeta(readMeta(id)), ...extra };
@@ -428,7 +493,7 @@ export function finishRun(
     durationMs: Number.isNaN(start) ? null : endedAt.getTime() - start,
   };
   const appendix = appendixSections(final);
-  writeTextAtomic(runPath(id, 'report.md'), renderReport(final, appendix ? `${body.trimEnd()}\n\n${appendix}` : body));
+  writeTextAtomic(runPath(id, 'report.md'), renderReport({ ...final, params: reportParams(final) }, appendix ? `${body.trimEnd()}\n\n${appendix}` : body));
   writeJsonAtomic(runPath(id, 'meta.json'), final);
   return final;
 }

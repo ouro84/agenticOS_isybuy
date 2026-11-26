@@ -413,7 +413,7 @@ describe('priorité : variable AGENTICOS_* > fichier > défaut', () => {
 describe('operatorName dans les consignes', () => {
   const question: Question = {
     n: 1, id: 'q1', text: 'Quel périmètre ?', type: 'unique', options: [{ id: 'A', label: 'Option A' }], recommended: ['A'],
-    reason: null, missingSource: null, source: null, theme: null, blocking: true, origin: 'block', issue: null,
+    reason: null, missingSource: null, source: null, theme: null, ref: null, blocking: true, origin: 'block', issue: null,
   };
 
   it('élision : d’Arnaud, d’Élodie, de Laurent, de l’utilisateur', () => {

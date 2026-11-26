@@ -19,6 +19,7 @@ import { Proposals } from './Proposals.tsx';
 import { QuestionsPanel } from './QuestionsPanel.tsx';
 import { RunFiche } from './RunFiche.tsx';
 import { RunFinale, RunRewards } from './RunFinale.tsx';
+import { TargetPanel } from './SendQuestions.tsx';
 import { RunFileIcon } from './RunIcons.tsx';
 import { RunLastAction } from './RunLastAction.tsx';
 import { SubjectInherit } from './RunSubject.tsx';
@@ -156,6 +157,8 @@ function DoneBody({ run, reload, read, live, digest, stepsActive, crTitle }: Don
             ) : (
               <p className="run-empty">Pas de compte rendu pour ce run.</p>
             )}
+            {/* Run d'une chaîne cible (#30) : les questions qu'il déclare traitées, et « Valider la révision » / « Classer ». */}
+            {run.target ? <TargetPanel key={`target-${run.id}`} run={run} target={run.target} reload={reload} /> : null}
             {/* Questions d'un CR A_REPONDRE (#29) : une zone du compte rendu, juste au-dessus de ses gestes. */}
             {run.questions ? <QuestionsPanel key={run.id} run={run} reload={reload} /> : null}
             <NextActions run={run} reload={reload} />

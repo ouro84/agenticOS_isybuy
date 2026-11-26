@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import type { RunStatus, Step } from './api.ts';
 import type { LiveItem } from './liveSteps.ts';
+import { summarizeQuestionsParam } from './questions.ts';
 
 const NBSP = ' ';
 
@@ -283,13 +284,14 @@ export function modelOf(meta: Record<string, unknown> | null): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value : null;
 }
 
-/** Paramètres du run, en texte. */
+/** Paramètres du run, en texte ; le paramètre `questions` d'une cible (#30) est résumé, jamais montré en entier. */
 export function paramsOf(meta: Record<string, unknown> | null): { name: string; value: string }[] {
   const params = record(meta?.params);
   if (!params) return [];
-  return Object.entries(params)
+  const entries = Object.entries(params)
     .filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== '')
     .map(([name, value]) => ({ name, value: typeof value === 'string' ? value : JSON.stringify(value) }));
+  return summarizeQuestionsParam(meta, entries);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

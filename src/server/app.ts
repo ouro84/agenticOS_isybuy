@@ -25,6 +25,8 @@ import type { TodoService } from './todo.ts';
 import { LaunchGate } from './launch-gate.ts';
 import { answersPrompt, MAX_ANSWERS_NOTE_BYTES, validateAnswers } from '../runs/answers.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
+import { questionsFingerprint, readQuestions } from '../runs/questions.ts';
+import { composeQuestionsText, isLocked, MAX_SEND_BYTES, openQuestionIds, paramsForSend, questionStates, stringParams } from '../runs/sends.ts';
 import { checkContinuable, claudeConfigDir, MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
 import { exportMarks, parseMarkFilter } from '../runs/export.ts';
 import { resolveParams } from '../runs/params.ts';
@@ -34,12 +36,13 @@ import { isFinal } from '../runs/status.ts';
 import { AGENTICOS_ROOT, isForeignHost, isRunIdShape, markOrphan, requestStop, runPath } from '../runs/store.ts';
 import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
-import { loadAnswers, markSent, saveDraft } from './answers.ts';
+import { answersUnreadable, loadAnswers, markSent, saveDraft } from './answers.ts';
 import { resolveOpenable } from './open.ts';
 import type { FileOpener } from './open.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
+import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
 import type { LivePersona } from './persona.ts';
 import { attachmentOf } from './subjects.ts';
@@ -56,10 +59,11 @@ import type { Step } from './steps.ts';
 import { readTranscriptLines } from './tail.ts';
 import { locateTranscript, MAX_TRANSCRIPT_BYTES, TRANSCRIPT_TOO_BIG } from '../runs/transcript.ts';
 import {
-  actionSummary, buildInbox, byStartDesc, chainRef, checkAnswerable, checkAuthorizable, checkDecidable, EMPTY_CHAIN, inheritedAnswers, legacySummary,
-  proposalsView, questionsView, runDetail, runSummary,
+  actionSummary, buildInbox, byStartDesc, chainRef, checkAnswerable, checkAuthorizable, checkDecidable, checkValidatable, decisionMark, EMPTY_CHAIN,
+  EMPTY_SEND, inboxFlagsOf, inheritedAnswers, legacySummary, originSends, proposalsView, questionsView, runDetail, runSummary, sendExtras, sentReason,
+  targetRootOf, VALIDATION_REASONS, withoutTreated,
 } from './view.ts';
-import type { ChainRef, ChainView, ContinuableView, ProposalsView, QuestionsExtras, RunSummary } from './view.ts';
+import type { ChainRef, ChainView, ContinuableView, ProposalsView, QuestionsExtras, QuestionsView, RunSummary, SendIndex } from './view.ts';
 
 /** CSP des pages HTML (AC-9) : aucune ressource hors origine, ce qui ferme l'exfiltration par image d'un CR. */
 export const CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
@@ -221,13 +225,29 @@ function parseAnswersBody(body: unknown): { ok: true; expect: string; answers: u
   return { ok: true, expect, answers, note: text };
 }
 
-/** Corps de POST /api/runs/:id/decision : `{ outcome: "refused" }` et rien d'autre. */
-function parseDecisionBody(body: unknown): { ok: true } | { ok: false; error: string } {
+/** Corps de POST /api/runs/:id/decision : `{ outcome: "refused" }` ou `{ outcome: "accepted" }` (validation de la révision, ADR-0031), et rien d'autre. */
+function parseDecisionBody(body: unknown): { ok: true; outcome: 'refused' | 'accepted' } | { ok: false; error: string } {
   if (!isPlainObject(body)) return { ok: false, error: 'le corps doit être un objet JSON { outcome }' };
   const extra = Object.keys(body).filter((key) => !DECISION_FIELDS.has(key));
   if (extra.length > 0) return { ok: false, error: `champ inattendu : ${extra.slice(0, 5).map((key) => (key.length > 64 ? `${key.slice(0, 64)}…` : key)).join(', ')}` };
-  if (body.outcome !== 'refused') return { ok: false, error: 'outcome doit valoir "refused"' };
-  return { ok: true };
+  if (body.outcome !== 'refused' && body.outcome !== 'accepted') return { ok: false, error: 'outcome doit valoir "refused" ou "accepted"' };
+  return { ok: true, outcome: body.outcome };
+}
+
+/** Corps de POST /api/runs/:id/send : `{ target, expect }` et rien d'autre ; la consigne est composée par le CLI. */
+const SEND_FIELDS = new Set(['target', 'expect']);
+const MAX_SEND_BODY = 4 * 1024;
+function parseSendBody(body: unknown): { ok: true; target: string; expect: string } | { ok: false; error: string } {
+  if (!isPlainObject(body)) return { ok: false, error: 'le corps doit être un objet JSON { target, expect }' };
+  const extra = Object.keys(body).filter((key) => !SEND_FIELDS.has(key));
+  if (extra.length > 0) return { ok: false, error: `champ inattendu : ${extra.slice(0, 5).map((key) => (key.length > 64 ? `${key.slice(0, 64)}…` : key)).join(', ')}` };
+  if (typeof body.target !== 'string' || body.target === '' || body.target.length > MAX_ID_LENGTH || CONTROL_CHARS.test(body.target)) {
+    return { ok: false, error: 'target : id de l’action cible attendu' };
+  }
+  if (typeof body.expect !== 'string' || !FINGERPRINT_PATTERN.test(body.expect)) {
+    return { ok: false, error: 'expect : empreinte des questions affichées attendue (64 caractères hexadécimaux minuscules)' };
+  }
+  return { ok: true, target: body.target, expect: body.expect };
 }
 
 /**
@@ -253,7 +273,7 @@ async function readJsonBody(c: Context): Promise<{ ok: true; value: unknown } | 
  * (`childrenOf`, `replaysOf`, `rootOf`) aussi : sans eux, le détail n'affiche aucune suite.
  */
 export type IndexReader = Pick<RunIndex, 'list' | 'get' | 'report' | 'errors' | 'epoch' | 'startedAt'>
-  & Partial<Pick<RunIndex, 'ingest' | 'childrenOf' | 'replaysOf' | 'rootOf'>>;
+  & Partial<Pick<RunIndex, 'ingest' | 'childrenOf' | 'replaysOf' | 'rootOf' | 'targetsOf' | 'chainOf'>>;
 
 export interface JournalSource {
   config: LegacyJournalConfig;
@@ -261,7 +281,7 @@ export interface JournalSource {
   dir: string;
 }
 
-export type MarksAccess = Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'decide' | 'errors' | 'warnings'>;
+export type MarksAccess = Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'decide' | 'accept' | 'errors' | 'warnings'>;
 export type SearchAccess = Pick<SearchIndex, 'setProvider' | 'reconcile' | 'query' | 'errors'>;
 
 export interface AppOptions {
@@ -678,7 +698,7 @@ export function createApp(options: AppOptions): Hono {
     await next();
   };
 
-  type Prepared = { ok: true; request: RunLaunchRequest } | { ok: false; status: 400 | 404 | 409 | 413 | 422 | 503; error: string };
+  type Prepared = { ok: true; request: RunLaunchRequest } | { ok: false; status: 400 | 404 | 409 | 413 | 422 | 503; error: string; code?: string };
 
   /** Instantané des sujets, ou null sans index (routes en 503). */
   const subjectsNow = (): SubjectSnapshot | null => options.subjects?.current() ?? null;
@@ -704,6 +724,8 @@ export function createApp(options: AppOptions): Hono {
     const action = view.registry.actions.find((candidate) => candidate.id === actionId);
     if (!action) return { ok: false, status: 404, error: 'action inconnue' };
     if (action.runner === 'cloud-trigger') return { ok: false, status: 422, error: 'cette action se lit, elle ne se lance pas' };
+    // Action à paramètre `questions` : réservée à « Envoyer à… » (ADR-0031).
+    if (declaresQuestions(action)) return { ok: false, status: 409, error: 'cette action ne se lance que par « Envoyer à… »', code: 'questions-only' };
 
     const declared = new Map(action.params.map((param) => [param.name, param]));
     const names = entries.map(([name]) => name);
@@ -781,7 +803,7 @@ export function createApp(options: AppOptions): Hono {
       const parsed = parseLaunchBody(read.value);
       if (!parsed.ok) return c.json({ error: parsed.error }, 400);
       const prepared = prepareLaunch(viewOf(c), parsed.actionId, parsed.params, undefined, parsed.subjectId);
-      if (!prepared.ok) return c.json({ error: prepared.error }, prepared.status);
+      if (!prepared.ok) return c.json({ error: prepared.error, ...(prepared.code !== undefined && { code: prepared.code }) }, prepared.status);
       return executeLaunch(c, prepared.request);
     },
   );
@@ -877,6 +899,8 @@ export function createApp(options: AppOptions): Hono {
     const view = viewOf(c);
     const journeys = view.registry.journeys ?? [];
     const runs = attachedRuns(snapshot);
+    // Drapeaux d'envoi de la boîte : un seul calcul par requête, pas un par sujet (M6).
+    const flags = inboxFlagsOf(index.list(), sendIndex);
     const items = snapshot.listing.subjects.map((subject) => {
       const journey = journeys.find((candidate) => candidate.id === subject.journeyId) ?? null;
       // Dernier run rattaché (explicite ou déduit), le plus récent par début.
@@ -898,7 +922,7 @@ export function createApp(options: AppOptions): Hono {
         runs: runs.get(subject.id)?.length ?? 0, lastRun, prefill,
         // Étapes (même forme que la page du sujet) et CR non lus : l'accueil en tire « Ensuite » et « N CR à relire ».
         steps: journey ? journeyStepsOf(journey, view.registry.actions, sorted) : [],
-        unread: buildInbox(sorted.map((run) => run.summary)).total,
+        unread: buildInbox(sorted.map((run) => run.summary), flags).total,
         warnings: [...subject.warnings, ...(journey ? [] : [`parcours inconnu du registre : ${subject.journeyId}`])],
       };
     }).sort(subjectOrder);
@@ -979,6 +1003,10 @@ export function createApp(options: AppOptions): Hono {
       if (meta === null) return notFound();
       if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
       if (!isFinal(meta.status)) return c.json({ error: 'run en cours' }, 409);
+      // Une cible d'envoi ne se rejoue pas : le texte des questions viendrait d'ailleurs (ADR-0031).
+      if (declaresQuestions(meta.action)) {
+        return c.json({ error: 'rejouer impossible', code: 'not-replayable', reason: 'cette action reçoit des questions d’un autre run : renvoyer les questions depuis le run d’origine' }, 409);
+      }
       actionId = meta.actionId;
       entries = Object.entries(meta.params);
     }
@@ -989,7 +1017,7 @@ export function createApp(options: AppOptions): Hono {
       return c.json({ error: 'routine en cours dans le journal du fournisseur' }, 409);
     }
     const prepared = prepareLaunch(view, actionId, entries, id);
-    if (!prepared.ok) return c.json({ error: prepared.error }, prepared.status);
+    if (!prepared.ok) return c.json({ error: prepared.error, ...(prepared.code !== undefined && { code: prepared.code }) }, prepared.status);
     return executeLaunch(c, prepared.request);
   });
 
@@ -1084,6 +1112,114 @@ export function createApp(options: AppOptions): Hono {
   /** Questions servies d'un run AgenticOS (meta.json, sinon CR) : source unique des routes de réponses et du détail. */
   const questionsOf = (entry: IndexedRun, meta: IndexedRun['meta']) => questionsView(meta, index.report(entry.folder)?.body ?? null);
 
+  /** Liens d'envoi de l'index (ADR-0031) vus par la vue ; sans eux (doubles de test), aucun envoi. */
+  const sendIndex: SendIndex = {
+    get: (id) => index.get(id),
+    ...(index.targetsOf && { targetsOf: (id: string) => index.targetsOf!(id) }),
+    ...(index.chainOf && { chainOf: (id: string) => index.chainOf!(id) }),
+    ...(index.rootOf && { rootOf: (id: string) => index.rootOf!(id) }),
+  };
+  /** Verrou d'une origine : dernier envoi en cours ou à valider. */
+  const lockOf = (entry: IndexedRun) => isLocked(originSends(entry, sendIndex).sends);
+  /** Questions servies sans celles qu'un envoi validé a traitées (saisie, `validateAnswers`, consigne de réponse). */
+  const answerableOf = (entry: IndexedRun, questions: QuestionsView | null): QuestionsView | null => {
+    if (questions === null) return null;
+    const own = readQuestions(entry.meta.questions ?? null);
+    if (own === null) return questions;
+    const states = questionStates(own, originSends(entry, sendIndex).sends);
+    return withoutTreated(questions, states);
+  };
+
+  /**
+   * Verrou en mémoire par origine (ruling 17) : `POST /api/runs/:id/send` et `POST /api/runs/:id/answer` ne se croisent pas
+   * entre leur pré-contrôle et le lancement du CLI ; le second reçoit 409 `busy`. Ne protège que ce serveur : entre deux
+   * processus, la limite d'ADR-0031 reste vraie. Libéré en fin de requête, quelle qu'en soit l'issue.
+   */
+  const busyOrigins = new Set<string>();
+  const originGuard = (error: string) => async (c: Context, next: () => Promise<void>) => {
+    const id = c.req.param('id') ?? '';
+    if (!isRunIdShape(id)) {
+      await next();
+      return;
+    }
+    if (busyOrigins.has(id)) {
+      return c.json({ error, code: 'busy', reason: 'un envoi ou une réponse de ce run est déjà en cours : réessayer dans un instant' }, 409);
+    }
+    busyOrigins.add(id);
+    try {
+      await next();
+    } finally {
+      busyOrigins.delete(id);
+    }
+  };
+
+  /**
+   * Envoyer les questions d'un run à une action compatible (ADR-0031) : POST { target, expect } et rien d'autre. Pré-contrôles
+   * rapides depuis l'index (le CLI fait foi) : questions du meta.json seulement, empreinte, verrou, classement, réponses déjà
+   * parties, taille du texte ; puis `run <cible> --questions-from=<id> --expect=<empreinte> --detach` par le launcher.
+   * Aucun texte de question ne passe en argument. 202 { id }.
+   */
+  app.post(
+    '/api/runs/:id/send',
+    requireJson,
+    originGuard('envoi impossible'),
+    bodyLimit({ maxSize: MAX_SEND_BODY, onError: (c) => c.json({ error: 'corps trop long (4 Ko au plus)' }, 413) }),
+    async (c) => {
+      const id = c.req.param('id') ?? '';
+      const notFound = () => c.json({ error: 'run introuvable' }, 404);
+      if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return notFound();
+      const entry = index.get(id);
+      if (!entry) return notFound();
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const parsed = parseSendBody(read.value);
+      if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+      const view = viewOf(c);
+      const target = view.registry.actions.find((candidate) => candidate.id === parsed.target);
+      if (!target || target.runner !== 'claude' || !declaresQuestions(target)) return c.json({ error: 'action cible inconnue ou sans paramètre questions' }, 404);
+      const meta = settled(entry);
+      if (meta === null) return notFound();
+      if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+      const refuse = (code: string, reason: string, extra: Record<string, unknown> = {}) => c.json({ error: 'envoi impossible', code, reason, ...extra }, 409);
+      if (!isFinal(meta.status)) return refuse('not-final', 'le run n’est pas terminé');
+      // Les questions d'un envoi viennent du meta.json, jamais du CR : un run antérieur à #29 ne s'envoie pas.
+      const items = readQuestions(meta.questions ?? null);
+      if (items === null || !items.some((item) => item.issue === null)) return refuse('no-question', 'aucune question exploitable à envoyer');
+      const fingerprint = questionsFingerprint(items);
+      if (fingerprint !== parsed.expect) return refuse('questions-changed', QUESTIONS_CHANGED);
+      const { sends } = originSends(entry, sendIndex);
+      const lock = isLocked(sends);
+      if (lock.locked) return refuse('locked', sentReason(lock.targetRunId), { targetRunId: lock.targetRunId });
+      const file = loadAnswers(entry.folder);
+      const verdict = checkAnswerable(meta, { ok: true }, questionsView(meta, null), file, index.childrenOf?.(entry.folder) ?? [], entry.decision ?? null);
+      if (!verdict.ok && (verdict.code === 'refused' || verdict.code === 'already-answered')) return refuse(verdict.code, verdict.reason);
+      if (answersUnreadable(entry.folder)) return refuse('answers-unreadable', 'reponses.json illisible : le supprimer ou le corriger avant d’envoyer');
+      const ids = openQuestionIds(items, sends);
+      if (ids.length === 0) return refuse('no-question', 'aucune question ouverte à envoyer');
+      const draft = file !== null && file.fingerprint === fingerprint ? file : null;
+      let text: string;
+      try {
+        text = composeQuestionsText({
+          origin: {
+            id: entry.folder, actionId: meta.actionId,
+            actionLabel: typeof meta.action.label === 'string' && meta.action.label !== '' ? meta.action.label : meta.actionId,
+            params: paramsForSend(stringParams(meta.params), questionsParamName(meta.action), meta.questionsFrom ?? null),
+          },
+          questions: items, draft, ids,
+        });
+      } catch {
+        return c.json({ error: 'consigne impossible à composer : aucun délimiteur libre pour citer les textes' }, 503);
+      }
+      if (Buffer.byteLength(text, 'utf8') > MAX_SEND_BYTES) {
+        return c.json({ error: 'texte trop long', code: 'prompt-too-long', reason: `le texte des questions dépasse ${MAX_SEND_BYTES / 1024} Ko` }, 413);
+      }
+      if (!options.registryFile) return c.json({ error: 'lancement indisponible sur ce serveur' }, 503);
+      return executeLaunch(c, {
+        command: 'send-questions', actionId: target.id, originRunId: entry.folder, expect: parsed.expect, registryFile: options.registryFile,
+      });
+    },
+  );
+
   /**
    * Brouillon des réponses (#29) : PUT { expect, answers, note } valide la saisie contre les questions servies et écrit
    * `reponses.json` (seul écrivain : le serveur, ADR-0010). 200 { draft, prompt } où `prompt` est l'aperçu de la consigne
@@ -1108,7 +1244,10 @@ export function createApp(options: AppOptions): Hono {
       const meta = settled(entry);
       if (meta === null) return notFound();
       if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
-      const questions = questionsOf(entry, meta);
+      // Origine verrouillée par un envoi (ADR-0031) : la saisie est refusée, le brouillon gardé tel quel.
+      const lock = lockOf(entry);
+      if (lock.locked) return c.json({ error: 'réponses impossibles', code: 'sent', reason: sentReason(lock.targetRunId) }, 409);
+      const questions = answerableOf(entry, questionsOf(entry, meta));
       if (!questions?.items.some((item) => item.issue === null)) {
         return c.json({ error: 'réponses impossibles', code: 'no-question', reason: 'aucune question exploitable à répondre' }, 409);
       }
@@ -1151,6 +1290,7 @@ export function createApp(options: AppOptions): Hono {
   app.post(
     '/api/runs/:id/answer',
     requireJson,
+    originGuard('réponses impossibles'),
     bodyLimit({ maxSize: MAX_ANSWERS_BODY, onError: (c) => c.json({ error: 'corps trop long (64 Ko au plus)' }, 413) }),
     async (c) => {
       const id = c.req.param('id') ?? '';
@@ -1169,10 +1309,10 @@ export function createApp(options: AppOptions): Hono {
       const meta = settled(entry);
       if (meta === null) return notFound();
       if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
-      const questions = questionsOf(entry, meta);
+      const questions = answerableOf(entry, questionsOf(entry, meta));
       const verdict = checkAnswerable(
         meta, continuability(viewOf(c), meta), questions, loadAnswers(entry.folder), index.childrenOf?.(entry.folder) ?? [],
-        entry.decision ?? null,
+        entry.decision ?? null, lockOf(entry),
       );
       if (!verdict.ok) return c.json({ error: 'réponses impossibles', code: verdict.code, reason: verdict.reason }, 409);
       if (questions === null || questions.fingerprint !== parsed.expect) {
@@ -1230,7 +1370,9 @@ export function createApp(options: AppOptions): Hono {
     return {
       answerable: continuable === null
         ? null
-        : checkAnswerable(entry.meta, continuable, questions, file, index.childrenOf?.(entry.folder) ?? [], entry.decision ?? null),
+        : checkAnswerable(
+          entry.meta, continuable, answerableOf(entry, questions), file, index.childrenOf?.(entry.folder) ?? [], entry.decision ?? null, lockOf(entry),
+        ),
       draft: file !== null && file.fingerprint === questions.fingerprint ? file : null,
       inherited: inheritedAnswers(ancestorsOf(entry), loadAnswers),
     };
@@ -1251,9 +1393,48 @@ export function createApp(options: AppOptions): Hono {
     const meta = settled(entry);
     if (meta === null) return notFound();
     if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
-    const verdict = checkDecidable(meta, entry.decision ?? null, meta.status === 'A_REPONDRE' ? questionsOf(entry, meta) : null);
-    if (!verdict.ok) return c.json({ error: 'décision impossible', code: verdict.code, reason: verdict.reason }, 409);
+    // Racine d'une chaîne cible (ADR-0031) : « Classer » = le refus quel que soit le verdict ; l'annulation retire toute marque.
+    // Une validation posée (même sur un run qui n'est pas une racine cible : meta modifié à la main) ne s'écrase pas par un refus.
+    if (refused && decisionMark(entry.marks)?.outcome === 'accepted') {
+      return c.json({ error: 'décision impossible', code: 'already-decided', reason: 'la révision est validée : annuler la validation d’abord' }, 409);
+    }
+    const isTargetRoot = sendOriginOf(meta) !== null;
+    if (isTargetRoot) {
+      if (refused) {
+        if (entry.decision?.outcome === 'authorized') {
+          return c.json({ error: 'décision impossible', code: 'already-authorized', reason: 'une suite autorisée existe déjà pour ce run' }, 409);
+        }
+        if ((index.chainOf?.(entry.folder) ?? [entry]).some((run) => run.meta.status === 'EN_COURS')) {
+          return c.json({ error: 'décision impossible', code: 'running', reason: VALIDATION_REASONS.running }, 409);
+        }
+      }
+    } else if (refused || decisionMark(entry.marks)?.outcome !== 'accepted') {
+      // Annuler une validation (marque `accepted`) ne passe jamais par `checkDecidable` : elle ne doit pas rester collée (M3).
+      const verdict = checkDecidable(meta, entry.decision ?? null, meta.status === 'A_REPONDRE' ? questionsOf(entry, meta) : null);
+      if (!verdict.ok) return c.json({ error: 'décision impossible', code: verdict.code, reason: verdict.reason }, 409);
+    }
     const result = options.marks.decide(entry.folder, refused);
+    if (!result.ok) return c.json({ error: result.error }, 503);
+    return c.json({ id: entry.folder, decision: result.decision });
+  };
+  /**
+   * « Valider la révision » (ADR-0031) : POST { outcome: "accepted" } sur la racine d'une chaîne cible. 409 avec un code :
+   * `not-a-target`, `superseded`, `running`, `failed`, `already-decided`. Marque `accepted` de marks.json par MarksStore ;
+   * la décision `authorized` d'une suite n'entre pas en jeu (la marque est lue directement). 200 { id, decision }.
+   */
+  const accept = (c: Context) => {
+    const id = c.req.param('id') ?? '';
+    const notFound = () => c.json({ error: 'run introuvable' }, 404);
+    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return notFound();
+    const entry = index.get(id);
+    if (!entry) return notFound();
+    const meta = settled(entry);
+    if (meta === null) return notFound();
+    if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+    const root = targetRootOf(entry, sendIndex);
+    const verdict = root !== null && root.folder === entry.folder ? checkValidatable(entry, sendIndex) : 'not-a-target';
+    if (verdict !== true) return c.json({ error: 'validation impossible', code: verdict, reason: VALIDATION_REASONS[verdict] ?? verdict }, 409);
+    const result = options.marks.accept(entry.folder);
     if (!result.ok) return c.json({ error: result.error }, 503);
     return c.json({ id: entry.folder, decision: result.decision });
   };
@@ -1266,7 +1447,7 @@ export function createApp(options: AppOptions): Hono {
       if (!read.ok) return c.json({ error: read.error }, 400);
       const parsed = parseDecisionBody(read.value);
       if (!parsed.ok) return c.json({ error: parsed.error }, 400);
-      return decide(c, true);
+      return parsed.outcome === 'accepted' ? accept(c) : decide(c, true);
     },
   );
   app.delete('/api/runs/:id/decision', (c) => decide(c, false));
@@ -1350,7 +1531,10 @@ export function createApp(options: AppOptions): Hono {
     return c.json({ items: exportMarks(filter) });
   });
 
-  app.get('/api/inbox', (c) => c.json(buildInbox(merged(viewOf(c)).candidates.map(({ summary }) => summary))));
+  app.get('/api/inbox', (c) => c.json(buildInbox(
+    merged(viewOf(c)).candidates.map(({ summary }) => summary),
+    inboxFlagsOf(index.list(), sendIndex),
+  )));
 
   /**
    * Actions du registre courant (projection sur liste blanche) avec, pour un cloud-trigger, l'état lu par ses actions
@@ -1418,7 +1602,7 @@ export function createApp(options: AppOptions): Hono {
       const base = {
         ...summary, ...EMPTY_CHAIN, replays: (index.replaysOf?.(id) ?? []).map(chainRef),
         legacy: true, marks, meta: null, outputs: [], permissionDenials: null, proposals: null, questions: null, authorization: null, grantedCalls: null,
-        subject: null,
+        subject: null, ...EMPTY_SEND,
       };
       // Entrée sans rapport (ligne d'échec, ou sans chemin) : le détail reste lisible.
       if (entry.reportPath === null) return c.json({ ...base, report: null, reportError: null });
@@ -1439,6 +1623,7 @@ export function createApp(options: AppOptions): Hono {
     return c.json({
       ...runDetail(entry, index.report(id), chainOf(view, entry, proposals), {
         proposals, grantedCalls: granted, ...(extras && { questionsExtras: extras }),
+        sendExtras: sendExtras(entry, sendIndex, view.registry.actions, loadAnswers(entry.folder), undefined, index.childrenOf?.(entry.folder) ?? []),
       }),
       subject: attachmentFor(entry.meta, subjectsNow()),
     });

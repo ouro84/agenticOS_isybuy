@@ -201,6 +201,60 @@ export interface ChainRef {
 /** Continuer possible (`ok`), ou refus avec un code stable et une raison en français. */
 export type Continuable = { ok: true } | { ok: false; code: string; reason: string };
 
+// --- Envoi des questions à une autre action (#30, ADR-0031) --------------------------------------------------
+
+/** État d'un envoi : en cours, fini à valider, validé, ou rouvert (classé, ou fini en échec technique). */
+export type SendState = 'validated' | 'reopened' | 'running' | 'to-validate';
+
+/** État d'une question de l'origine : traitée par une révision validée, envoyée (verrou), non traitée, ou ouverte. */
+export interface QuestionState {
+  state: 'treated' | 'sent' | 'untreated' | 'open';
+  /** Racine de la cible concernée ; absent pour `open`. */
+  targetRunId?: string;
+  /** Résumé du livrable de la cible : texte brut non fiable (`treated`). */
+  summary?: string;
+}
+
+/** Ce que « Envoyer à… » lit du détail d'un run (valeurs vides hors envoi). */
+export interface SendDetail {
+  /** Actions du registre qui reçoivent des questions ; vide hors run final porteur de questions exploitables. */
+  compatible: { id: string; label: string }[];
+  /** Ce qui partirait : questions ouvertes, dont celles qui portent un brouillon, taille UTF-8 ; null sans rien à envoyer. */
+  preview: { count: number; withDraft: number; bytes: number } | null;
+  lock: { locked: boolean; targetRunId: string | null; state: SendState | null };
+  /** Raison pour laquelle l'envoi serait refusé (origine classée sans réponse, réponses déjà parties) ; null ou absent sinon. */
+  unavailable?: { code: 'refused' | 'already-answered'; reason: string } | null;
+  warnings: string[];
+}
+
+/** Un envoi de ce run d'origine, du plus ancien au plus récent. */
+export interface SendEntry {
+  rootId: string;
+  state: SendState;
+  createdAt: string;
+  sentIds: string[];
+}
+
+/** Question que la cible déclare traitée : `summary` est un texte brut non fiable. */
+export interface TreatedQuestion {
+  id: string;
+  summary: string;
+}
+
+/** Run d'une chaîne cible (racine ou suite) : lien vers l'origine, état de l'envoi, validation possible. */
+export interface TargetView {
+  originRunId: string;
+  /** Racine de la chaîne : « Valider la révision » et « Classer » la visent toujours. */
+  rootRunId: string;
+  state: SendState;
+  treated: TreatedQuestion[];
+  /** `true`, ou le code de refus : `superseded`, `running`, `failed`, `already-decided`, `stale`, `not-a-target`. */
+  validatable: true | 'superseded' | 'running' | 'failed' | 'already-decided' | 'stale' | 'not-a-target';
+  /** Un envoi plus récent existe pour la même origine : annuler la validation de celui-ci la rendrait définitive. */
+  superseded?: boolean;
+  warnings: string[];
+}
+
 export interface RunDetail extends RunSummary {
   /** Sujet du run (ADR-0029) ; null sans rattachement, pour une entrée héritée ou sans index de sujets. */
   subject?: SubjectAttachment | null;
@@ -228,8 +282,17 @@ export interface RunDetail extends RunSummary {
   authorization?: RunAuthorization | null;
   /** Suite autorisée : appels réellement faits avec les outils accordés, lus dans le transcript (50 au plus) ; null hors suite autorisée. */
   grantedCalls?: GrantedCall[] | null;
+  /** Envoi des questions (#30) ; absent d'un ancien serveur. */
+  send?: SendDetail;
+  /** État de chaque question exploitable, par id ; vide sans question. */
+  questionStates?: Record<string, QuestionState>;
+  /** Envois de ce run d'origine, du plus ancien au plus récent. */
+  sends?: SendEntry[];
+  /** Run d'une chaîne cible ; null sinon. */
+  target?: TargetView | null;
   meta: Record<string, unknown> | null;
-  marks: { readAt: string | null };
+  /** `decision` : marque brute de marks.json (donnée modifiable) ; à relire avec `readDecisionMark`. */
+  marks: { readAt: string | null; decision?: unknown };
   report: { frontmatter: Record<string, unknown>; body: string } | null;
   /** Entrée héritée dont le rapport n'a pas pu être lu ; null sinon. */
   reportError: 'absent' | 'hors du dossier du journal' | null;
@@ -426,20 +489,23 @@ export async function openQuestionSource(runId: string, questionId: string): Pro
   if (!res.ok) throw await failure(res);
 }
 
-/** Réponse de POST/DELETE /api/runs/:id/decision : `decision` vaut `{ outcome: 'refused', at }`, ou null après annulation. */
+/**
+ * Réponse de POST/DELETE /api/runs/:id/decision : `decision` vaut `{ outcome, at }` (`refused`, ou `accepted` pour la
+ * validation d'une révision, #30), ou null après annulation.
+ */
 export interface DecisionAck {
   id: string;
-  decision: { outcome: 'refused'; at: string } | null;
+  decision: { outcome: 'refused' | 'accepted'; at: string } | null;
 }
 
-async function writeDecision(method: 'POST' | 'DELETE', id: string, signal?: AbortSignal): Promise<DecisionAck> {
+async function writeDecision(method: 'POST' | 'DELETE', id: string, signal?: AbortSignal, outcome: 'refused' | 'accepted' = 'refused'): Promise<DecisionAck> {
   let res: Response;
   try {
     res = await fetch(`${runUrl(id)}/decision`, {
       method,
       signal,
       headers: { Accept: 'application/json', 'X-AgenticOS': '1', ...(method === 'POST' && { 'Content-Type': 'application/json' }) },
-      ...(method === 'POST' && { body: JSON.stringify({ outcome: 'refused' }) }),
+      ...(method === 'POST' && { body: JSON.stringify({ outcome }) }),
     });
   } catch (err) {
     if (signal?.aborted) throw err;
@@ -455,8 +521,26 @@ async function writeDecision(method: 'POST' | 'DELETE', id: string, signal?: Abo
  */
 export const refuseRun = (id: string, signal?: AbortSignal): Promise<DecisionAck> => writeDecision('POST', id, signal);
 
-/** Annuler le refus (ou le classement sans réponse) : le run revient dans la boîte CR s'il y est attendu. */
+/**
+ * Annuler le refus (ou le classement sans réponse) : le run revient dans la boîte CR s'il y est attendu. Sur la racine
+ * d'une révision (#30), retire aussi la validation.
+ */
 export const cancelRefusal = (id: string, signal?: AbortSignal): Promise<DecisionAck> => writeDecision('DELETE', id, signal);
+
+/**
+ * « Valider la révision » (#30) : pose `accepted` sur la racine `rootId` de la cible ; les questions traitées se ferment sur
+ * l'origine. Idempotent. 409 : `code` parmi `not-a-target`, `superseded`, `running`, `failed`, `already-decided` + `reason`.
+ */
+export const acceptRevision = (rootId: string, signal?: AbortSignal): Promise<DecisionAck> => writeDecision('POST', rootId, signal, 'accepted');
+
+/**
+ * « Envoyer à… » (#30) : envoie les questions ouvertes du run d'origine à l'action `target`. `expect` = `questions.fingerprint`
+ * du détail affiché. 202 → `{ id }` du run lancé. 409 : `code` + `reason` (`questions-changed`, `no-question`, `locked`,
+ * `refused`, `already-answered`, `not-final`, `cli-refused`) ou `runId` (doublon) ; 413 `prompt-too-long` ; 400, 404, 429, 503.
+ * Aucun texte de question ne part : le serveur lit les questions du run d'origine.
+ */
+export const sendQuestions = (originId: string, target: string, expect: string, signal?: AbortSignal): Promise<{ id: string }> =>
+  postForId(`${runUrl(originId)}/send`, { target, expect }, signal);
 
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   let res: Response;
@@ -580,6 +664,8 @@ export interface ActionSummary {
   agent?: string | null;
   /** Outils MCP que l'action peut proposer en fin de run (ADR-0015) ; vide si aucun. */
   proposableTools?: string[];
+  /** Action qui déclare un paramètre `questions` (#30) : elle ne se lance que par « Envoyer à… », jamais d'un formulaire. */
+  questionsOnly?: boolean;
   /** `pattern` : motif que la valeur entière doit respecter (source d'expression régulière), vérifié par le serveur. */
   params: { name: string; type: string; required: boolean; default?: string; pattern?: string }[];
   stateRun: StateRun | null;

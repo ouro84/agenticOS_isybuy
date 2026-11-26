@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { fetchRun, fetchSubject, launchRun } from '../api.ts';
 import type { ActionSummary, PlannedView, RunSummary, SubjectItem } from '../api.ts';
-import { activityOf, lastResultOf, preflight, preflightReady } from '../actionsModel.ts';
+import { activityOf, isLaunchable, lastResultOf, preflight, preflightReady } from '../actionsModel.ts';
 import type { LastResult, PreflightCheck } from '../actionsModel.ts';
 import { formatDate, formatWhen, plural, runnerLabel } from '../format.ts';
 import { useSubjects } from '../hooks.ts';
@@ -759,7 +759,14 @@ function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
         </div>
       ) : null}
 
-      {action && action.runner !== 'cloud-trigger' ? (
+      {action && action.runner !== 'cloud-trigger' && action.questionsOnly === true ? (
+        <div className="empty ordre__cloud">
+          <p className="empty__title">Cette action reçoit des questions, elle ne se lance pas d’ici.</p>
+          <p className="empty__text">Elle part par « Envoyer à… », depuis le compte rendu d’un run qui a posé des questions.</p>
+        </div>
+      ) : null}
+
+      {action && isLaunchable(action) ? (
         <>
           <Fiche action={action} last={last} planned={action.planned} now={now} />
           {removed ? (

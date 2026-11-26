@@ -2,7 +2,7 @@ import { providerLabel } from '../provider.ts';
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ActionsResponse, ActionSummary, PlannedView, RunFilters } from '../api.ts';
-import { activityByAction, activityOf, lastResultOf } from '../actionsModel.ts';
+import { activityByAction, activityOf, isLaunchable, lastResultOf } from '../actionsModel.ts';
 import type { ActionActivity } from '../actionsModel.ts';
 import { formatDate, formatWhen, plural, runnerLabel, statusLabel } from '../format.ts';
 import { useActions, useRuns } from '../hooks.ts';
@@ -182,8 +182,9 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
   const activity = useMemo(() => activityByAction(runs?.items ?? []), [runs]);
   const activeCount = (runs?.items ?? []).filter((run) => run.status === 'EN_COURS' && !run.queued).length;
   const complete = runs ? runs.total <= runs.items.length : false;
-  const launchable = (data?.items ?? []).filter((action) => action.runner !== 'cloud-trigger');
-  const triggers = (data?.items ?? []).length - launchable.length;
+  // Ni déclencheur cloud ni action qui reçoit des questions (#30) : la seconde ne part que par « Envoyer à… ».
+  const launchable = (data?.items ?? []).filter(isLaunchable);
+  const triggers = (data?.items ?? []).filter((action) => action.runner === 'cloud-trigger').length;
   const groups = byProvider(launchable);
   const plannedActions = launchable.filter((action) => action.planned);
   const ctx: ActionsContext = { data, error, loading, activity, activeCount, now };

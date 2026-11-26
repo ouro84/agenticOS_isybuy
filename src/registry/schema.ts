@@ -3,7 +3,11 @@
 export const RUNNERS = ['claude', 'script', 'cloud-trigger'] as const;
 export type RunnerKind = (typeof RUNNERS)[number];
 
-export const PARAM_TYPES = ['string', 'path', 'text'] as const;
+/**
+ * `questions` (ADR-0031) : les questions d'un autre run, composées par le CLI et reçues par « Envoyer à… » seulement ;
+ * jamais saisies ni données en ligne de commande. Une action qui le déclare est une cible compatible.
+ */
+export const PARAM_TYPES = ['string', 'path', 'text', 'questions'] as const;
 export type ParamType = (typeof PARAM_TYPES)[number];
 
 export interface ActionParam {
@@ -13,6 +17,11 @@ export interface ActionParam {
   default?: string;
   /** Motif d'une valeur (types string et text) : source d'expression régulière, appliquée à la valeur entière. */
   pattern?: string;
+}
+
+/** Le paramètre `questions` d'une action (le chargeur en accepte un seul), ou null : l'action n'est pas une cible d'envoi. */
+export function questionsParamOf(action: Action): ActionParam | null {
+  return action.params.find((param) => param?.type === 'questions') ?? null;
 }
 
 /** Longueur maximale d'un `pattern` de paramètre. */
@@ -334,8 +343,9 @@ export const RESERVED_PARAMS = ['now'] as const;
 
 /**
  * Flags consommés par `agenticos run` lui-même : refusés comme noms de paramètre (au chargement et par le serveur).
- * `replay-of` et `continue-of` le sont déjà par PARAM_NAME_PATTERN (tiret). Distinct de RESERVED_PARAMS, qui autorise
+ * `replay-of`, `continue-of` et `questions-from` le sont déjà par PARAM_NAME_PATTERN (tiret). `expect` (empreinte des
+ * propositions ou des questions, ADR-0015 et ADR-0031) l'est depuis #30. Distinct de RESERVED_PARAMS, qui autorise
  * un `{{nom}}` dans une consigne.
  */
-export const CLI_FLAG_NAMES = ['detach', 'registry', 'sujet'] as const;
+export const CLI_FLAG_NAMES = ['detach', 'registry', 'sujet', 'expect'] as const;
 export const MAX_SCHEDULE_LENGTH = 120;

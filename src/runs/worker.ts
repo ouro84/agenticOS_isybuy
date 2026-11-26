@@ -16,6 +16,7 @@ import type { KilledBy } from '../runners/process.ts';
 import { PREPARE_DIR_NAME, runPrepare } from '../runners/prepare.ts';
 import { runScript } from '../runners/script.ts';
 import type { ScriptResult } from '../runners/script.ts';
+import { questionsParamOf } from '../registry/schema.ts';
 import type { Action, ClaudeAction, PrepareStep } from '../registry/schema.ts';
 import { differentialCost, referenceCost } from './continue.ts';
 import { LockTimeoutError, withQueueLock } from './lock.ts';
@@ -23,15 +24,16 @@ import {
   canStart, judgeUnreadable, maxRuns, queueMaxWaitMs, queuePollMs, scanRecentRuns, stopPollMs, UNREADABLE_TURNS_AS_OCCUPIED,
 } from './queue.ts';
 import { parseProposals } from './proposals.ts';
-import { extractQuestions } from './questions.ts';
+import { extractQuestions, storedQuestions } from './questions.ts';
 import { TODO_FILE, extractTodo, todoFileContent } from './todo.ts';
+import { filterTreated, parseTreated } from './treated.ts';
 import { capReportBody, formatDuration } from './report.ts';
 import { maskSecrets } from './secrets.ts';
 import { notifyRunEnd } from './toast.ts';
 import { isFinal, parseStatusLine } from './status.ts';
 import type { RunStatus } from './status.ts';
 import {
-  appendTranscript, finishRun, isAlive, isRunIdShape, normalizeMeta, readMeta, readStopRequest, runPath, STOP_FILE, updateMetaUnlessFinal, writeJsonAtomic,
+  appendTranscript, finishRun, isAlive, isRunIdShape, normalizeMeta, readMeta, readQuestionsFrom, readStopRequest, runPath, STOP_FILE, updateMetaUnlessFinal, writeJsonAtomic,
 } from './store.ts';
 import type { RunMeta, StopRequest } from './store.ts';
 
@@ -371,12 +373,14 @@ async function runWorkerCore(id: string): Promise<void> {
         // Questions (#29) : lues pour tout verdict. Aucune question trouvée n'est pas une erreur : `questionsError` ne dit
         // que « bloc présent mais inexploitable ».
         const found = extractQuestions(run.result?.result ?? '');
+        for (const warning of found.warnings ?? []) appendTranscript(id, { stream: 'system', line: `questions : ${warning}` });
         if (action.provides === 'todo') writeTodoCache(id, run.result?.result ?? '');
         finishOwn(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs, stop), {
+          ...treatedFields(id, meta, run.result?.result ?? ''),
           ...outputs(action),
           proposals: parsed.proposals,
           proposalsError: parsed.error,
-          questions: found.questions,
+          questions: storedQuestions(found.questions),
           questionsError: found.absent ? null : found.error,
           costUsd: cost.costUsd,
           reportedCostUsd: reported,
@@ -399,6 +403,49 @@ async function runWorkerCore(id: string): Promise<void> {
     }
   } finally {
     watch?.dispose();
+  }
+}
+
+/**
+ * Ids envoyés d'une cible (ADR-0031) : le `questionsFrom` du run pour la cible, celui de sa racine pour une suite, relu
+ * dans le meta.json de la racine et revalidé (donnée synchronisée, donc modifiable). Illisible ou absent : aucun id.
+ */
+function sentIdsOf(meta: RunMeta): string[] {
+  if (!meta.parentRunId) return readQuestionsFrom(meta.questionsFrom)?.ids ?? [];
+  const rootId = meta.rootRunId;
+  if (typeof rootId !== 'string' || !isRunIdShape(rootId)) return [];
+  try {
+    const root = normalizeMeta(JSON.parse(readFileSync(runPath(rootId, 'meta.json'), 'utf8').replace(/^﻿/, '')));
+    return readQuestionsFrom(root?.questionsFrom)?.ids ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Bloc `traitees` du message final (ADR-0031), pour un run dont l'instantané déclare un paramètre `questions` seulement :
+ * `treatedQuestions` (filtré aux ids envoyés, null sans bloc exploitable) et `treatedQuestionsError`. Une ligne `system`
+ * au transcript par avertissement et par id ignoré. Ne lève jamais, ne touche jamais au verdict. Tout autre run : {}.
+ */
+function treatedFields(id: string, meta: RunMeta, message: string): Pick<RunMeta, 'treatedQuestions' | 'treatedQuestionsError'> {
+  if (!Array.isArray(meta.action.params) || questionsParamOf(meta.action) === null) return {};
+  const note = (line: string) => {
+    try {
+      appendTranscript(id, { stream: 'system', line });
+    } catch {
+      // Transcript indisponible : rien de plus à faire.
+    }
+  };
+  try {
+    const parsed = parseTreated(message);
+    for (const warning of parsed.warnings) note(`traitées : ${warning}`);
+    if (parsed.items === null) return { treatedQuestions: null, treatedQuestionsError: parsed.error };
+    const { kept, ignored } = filterTreated(parsed.items, sentIdsOf(meta));
+    for (const ignoredId of ignored) note(`traitées : id ${ignoredId} absent des questions envoyées, ignoré`);
+    return { treatedQuestions: kept, treatedQuestionsError: parsed.error };
+  } catch (error) {
+    note(`traitées : bloc non lu (${(error as Error).message})`);
+    return { treatedQuestions: null, treatedQuestionsError: 'bloc traitees non lu' };
   }
 }
 

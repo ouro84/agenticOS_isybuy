@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { AGENT_PATTERN, isSkillMode, MCP_MODES, SESSION_ID_PATTERN, SETTING_SOURCES, SUBAGENT_TOOLS } from '../registry/schema.ts';
+import { AGENT_PATTERN, isSkillMode, MCP_MODES, questionsParamOf, SESSION_ID_PATTERN, SETTING_SOURCES, SUBAGENT_TOOLS } from '../registry/schema.ts';
 import type { ClaudeSnapshot } from '../registry/schema.ts';
 import { addDirProblem } from '../runs/params.ts';
 import { isProposableToolName } from '../runs/proposals.ts';
@@ -21,6 +21,11 @@ export function preamblePath(env = process.env): string {
 /** Format du bloc `todo`, ajouté au préambule pour une action qui fournit la to-do seulement (ADR-0030). */
 export function todoPreamblePath(): string {
   return path.join(AGENTICOS_ROOT, 'prompts', '_todo.md');
+}
+
+/** Fragment du bloc `traitees`, ajouté au préambule pour une action à paramètre `questions` et pour ses suites (ADR-0031). */
+export function treatedPreamblePath(): string {
+  return path.join(AGENTICOS_ROOT, 'prompts', '_traitees.md');
 }
 
 /** Consigne commune du mode skill, ajoutée au prompt système après le préambule (ADR-0014). */
@@ -379,7 +384,15 @@ export async function runClaude(
     if (!existsSync(todoFile)) throw new LaunchError(`fragment de la to-do introuvable : ${todoFile}`);
     todoPart = `\n\n${readFileSync(todoFile, 'utf8').trimEnd()}`;
   }
-  const head = `${readFileSync(preamble, 'utf8').trimEnd()}${todoPart}\n\n${proposableToolsLine(action)}`;
+  // Fragment du bloc `traitees` (ADR-0031) : l'instantané déclare un paramètre `questions` (la cible, et sa suite, qui
+  // garde les déclarations) ; sinon la consigne et le prompt système restent identiques à l'octet.
+  let treatedPart = '';
+  if (Array.isArray(action.params) && questionsParamOf(action) !== null) {
+    const treatedFile = treatedPreamblePath();
+    if (!existsSync(treatedFile)) throw new LaunchError(`fragment des questions traitées introuvable : ${treatedFile}`);
+    treatedPart = `\n\n${readFileSync(treatedFile, 'utf8').trimEnd()}`;
+  }
+  const head = `${readFileSync(preamble, 'utf8').trimEnd()}${todoPart}${treatedPart}\n\n${proposableToolsLine(action)}`;
   let stdin: string;
   if (systemPrompt) {
     writeSystemPrompt(options.systemPromptFile!, `${head}\n\n${readSkillPreamble(env)}\n`);

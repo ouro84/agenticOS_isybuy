@@ -1,8 +1,9 @@
-import type { ChainRef, RunDetail } from '../api.ts';
+import type { ChainRef, RunDetail, SendState } from '../api.ts';
 import { formatDate } from '../format.ts';
 import { runPath } from '../routes.ts';
 import { LineageIcon, ReplayIcon } from './Icons.tsx';
 import { Link } from './Link.tsx';
+import { RunLabel } from './SendQuestions.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 
 /** Run lié dans une phrase : libellé en lien, date, statut. */
@@ -18,14 +19,25 @@ function RefInline({ item }: { item: ChainRef }) {
   );
 }
 
+/** État d'un envoi de questions, en mots, pour la ligne de filiation. */
+const SEND_WORDS: Record<SendState, string> = {
+  running: 'en cours',
+  'to-validate': 'à valider',
+  validated: 'révision validée',
+  reopened: 'envoi rouvert',
+};
+
 /**
  * D'où vient ce run (ADR-0012) : « Suite de … » pour une suite, « Relance de … » pour une relance. Un parent ou un
- * original disparu s'annonce sans lien mort.
+ * original disparu s'annonce sans lien mort. Envoi de questions (#30) : « Questions envoyées à » sur l'origine (une ligne par
+ * envoi, avec son état), « Questions de » sur la cible ; le libellé est l'identifiant du run, seul connu de ce détail.
  */
 export function Lineage({ run }: { run: RunDetail }) {
   const isSuite = Boolean(run.parentRunId);
   const isReplay = Boolean(run.replayOf);
-  if (!isSuite && !isReplay) return null;
+  const sends = run.sends ?? [];
+  const target = run.target ?? null;
+  if (!isSuite && !isReplay && sends.length === 0 && target === null) return null;
   return (
     <div className="lineage">
       {isSuite ? (
@@ -42,6 +54,26 @@ export function Lineage({ run }: { run: RunDetail }) {
           {run.replayOfRef ? <RefInline item={run.replayOfRef} /> : <span className="lineage__missing">run d’origine introuvable</span>}
         </p>
       ) : null}
+      {target ? (
+        <p className="lineage__row">
+          <LineageIcon className="icon lineage__icon" />
+          <span className="lineage__kind">Questions de</span>
+          <Link to={runPath(target.originRunId)} className="lineage__link">
+            <RunLabel id={target.originRunId} />
+          </Link>
+        </p>
+      ) : null}
+      {sends.map((send) => (
+        <p className="lineage__row" key={send.rootId}>
+          <LineageIcon className="icon lineage__icon" />
+          <span className="lineage__kind">Questions envoyées à</span>
+          <Link to={runPath(send.rootId)} className="lineage__link">
+            <RunLabel id={send.rootId} />
+          </Link>
+          <span className="lineage__date num">{formatDate(send.createdAt)}</span>
+          <span className="lineage__date">{SEND_WORDS[send.state]}</span>
+        </p>
+      ))}
     </div>
   );
 }

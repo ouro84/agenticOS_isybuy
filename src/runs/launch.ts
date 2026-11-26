@@ -71,8 +71,9 @@ function admit(snapshot: Action, params: ParamValues, invocation: RunInvocation,
   if (unreadable.busy > 0) {
     console.error(`Avertissement : ${unreadable.busy} run(s) récent(s) illisible(s) pour l'instant ; l'anti-doublon ne les voit pas.`);
   }
-  // Même définition que pour les runs existants : la clé se déduit du meta à venir (suite : continue:<parent>).
-  const key = linkDuplicateKey({ actionId: snapshot.id, params, parentRunId: link.parentRunId ?? null, action: snapshot, invocation });
+  // Même définition que pour les runs existants : la clé se déduit du meta à venir (suite : continue:<parent>,
+  // cible d'un envoi : questions:<origine>, ADR-0031).
+  const key = linkDuplicateKey({ actionId: snapshot.id, params, parentRunId: link.parentRunId ?? null, questionsFrom: link.questionsFrom ?? null, action: snapshot, invocation });
   let candidates = metas;
   for (;;) {
     const duplicate = findDuplicate(candidates, key, { host });
@@ -131,7 +132,9 @@ export async function launchRun(
   if ('duplicateOf' in admission) {
     console.log(`Doublon ${admission.duplicateOf}`);
     console.error(
-      link.parentRunId
+      link.questionsFrom
+        ? `Doublon : une cible des questions de ${link.questionsFrom.runId} tourne déjà (run ${admission.duplicateOf}) ; aucun run créé.`
+        : link.parentRunId
         ? `Doublon : une suite de ${link.parentRunId} tourne déjà (run ${admission.duplicateOf}) ; aucun run créé.`
         : `Doublon : ${action.id} tourne déjà avec les mêmes paramètres (run ${admission.duplicateOf}) ; aucun run créé.`,
     );

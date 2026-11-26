@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ActionSummary, PlannedView, RunSummary } from '../web/src/api.ts';
 import {
-  activityByAction, countdown, lastResultOf, MAP_DAYS, mapPosition, mapWindow, MAX_SLOTS, preflight, preflightReady, recharge,
+  activityByAction, countdown, isLaunchable, lastResultOf, MAP_DAYS, mapPosition, mapWindow, MAX_SLOTS, preflight, preflightReady, recharge,
 } from '../web/src/actionsModel.ts';
 
 const NOW = Date.parse('2026-11-20T13:00:00.000Z');
@@ -101,5 +101,14 @@ describe('action planifiée', () => {
     const x = mapPosition(frame, NOW);
     assert.ok(x !== null && x > 26 && x < 34);
     assert.equal(mapPosition(frame, frame.end + 1), null);
+  });
+});
+
+describe('isLaunchable (#30)', () => {
+  it('une action qui reçoit des questions et un déclencheur cloud ne se lancent pas d’un formulaire', () => {
+    assert.equal(isLaunchable({ runner: 'claude' }), true);
+    assert.equal(isLaunchable({ runner: 'script', questionsOnly: false }), true);
+    assert.equal(isLaunchable({ runner: 'claude', questionsOnly: true }), false);
+    assert.equal(isLaunchable({ runner: 'cloud-trigger' }), false);
   });
 });

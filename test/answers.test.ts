@@ -14,7 +14,7 @@ import { loadAnswers, markSent, saveDraft } from '../src/server/answers.ts';
 const q = (n: number, overrides: Partial<Question> = {}): Question => ({
   n, id: `q${n}`, text: `Question ${n} ?`, type: 'unique',
   options: [{ id: 'A', label: 'Option A' }, { id: 'B', label: 'Option B' }],
-  recommended: ['A'], reason: null, missingSource: null, source: null, theme: null, blocking: true, origin: 'block', issue: null,
+  recommended: ['A'], reason: null, missingSource: null, source: null, theme: null, ref: null, blocking: true, origin: 'block', issue: null,
   ...overrides,
 });
 const Q1 = q(1);
