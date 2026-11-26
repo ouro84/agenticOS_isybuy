@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { parseFilters, periodOf } from '../web/src/filters.ts';
 import { actionDescription, historyShortcuts, matchActions, matchCommands } from '../web/src/palette.ts';
-import type { ActionView } from '../web/src/viewTypes.ts';
+import type { ActionSummary as ActionView } from '../web/src/api.ts';
 
 const action = (id: string, label: string, extra: Partial<ActionView> = {}): ActionView => ({
   id,

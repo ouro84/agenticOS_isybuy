@@ -11,8 +11,10 @@
 .history {
   --history-gap: 14px;
   --history-col-date: 72px; /* heure seule : la date est dans l'en-tête du jour */
-  /* Statut, action (paramètre, fournisseur, cause), heure, durée. La puce du sujet ajoutera sa colonne (lot C1). */
-  --history-cols: var(--col-status) minmax(0, 1fr) var(--history-col-date) var(--col-duration);
+  --history-col-subject: 160px;
+  /* Statut, action (paramètre, fournisseur, cause), sujet, heure, durée. Sans sujet (`hideSubject`) : `--history-cols-bare`. */
+  --history-cols: var(--col-status) minmax(0, 1fr) var(--history-col-subject) var(--history-col-date) var(--col-duration);
+  --history-cols-bare: var(--col-status) minmax(0, 1fr) var(--history-col-date) var(--col-duration);
   --history-cell: 22px;
   --history-head-top: calc(64px + var(--garland-h)); /* sous la barre haute collante et sa guirlande de décembre */
 }
@@ -683,13 +685,65 @@
   color: var(--color-text);
   text-decoration: none;
   transition: border-color var(--motion-hover) ease-out;
+  position: relative;
+}
+.history-row[data-subject='hidden'] {
+  grid-template-columns: var(--history-cols-bare);
 }
 .history-row:hover {
   border-color: var(--color-border-strong);
   color: var(--color-text);
 }
-.history-row:focus-visible {
+/* Lien étiré : le lien de la première ligne couvre toute la ligne ; la puce du sujet (second lien) et le paramètre
+   (son `title`) passent au-dessus. Le focus du lien se dessine sur la ligne entière. */
+.history-row__link {
+  color: inherit;
+  text-decoration: none;
+}
+.history-row__link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.history-row__link:hover {
+  color: inherit;
+}
+.history-row__link:focus-visible {
+  outline: none;
+}
+.history-row:has(.history-row__link:focus-visible) {
+  outline: var(--focus-width) solid var(--color-focus);
   outline-offset: calc(var(--focus-width) * -1);
+}
+.history-row__subject {
+  min-width: 0;
+}
+.hrow__subject {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 6px;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-strong);
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+  text-decoration: none;
+}
+.hrow__subject:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+/* Sujet déduit d'une clé Jira : trait en tirets, en plus du mot masqué et du `title` (jamais la couleur seule) */
+.hrow__subject[data-inferred='true'] {
+  border-style: dashed;
+}
+.hrow__stext {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .history-row__status {
   justify-self: start;
@@ -808,6 +862,9 @@
   gap: 6px;
   min-width: 0;
   color: var(--color-text);
+  /* Au-dessus du lien étiré, pour que son `title` (nom du paramètre) s'affiche ; un clic passe au lien qui le contient */
+  position: relative;
+  z-index: 1;
 }
 /* Clé de ticket : puce mono, comme les autres étiquettes de la ligne */
 .hrow__param:not([data-quoted]) .hrow__ptext {
@@ -946,7 +1003,9 @@
 
 @media (max-width: 1180px) {
   .history {
-    --history-cols: var(--col-status) minmax(0, 1fr) var(--history-col-date) 120px;
+    --history-col-subject: 130px;
+    --history-cols: var(--col-status) minmax(0, 1fr) var(--history-col-subject) var(--history-col-date) 120px;
+    --history-cols-bare: var(--col-status) minmax(0, 1fr) var(--history-col-date) 120px;
   }
   .hbar__line--tiles {
     flex-wrap: wrap;
@@ -970,15 +1029,22 @@
   .history-table__head {
     display: none;
   }
-  .history-row {
-    grid-template-columns: minmax(0, 1fr) auto;
+  /* Le sujet prend le milieu du premier rang (statut · sujet · heure) : sans sujet, la case vide ne coûte aucun rang */
+  .history-row,
+  .history-row[data-subject='hidden'] {
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'status date'
-      'main main'
-      'duration duration';
+      'status subject date'
+      'main main main'
+      'duration duration duration';
   }
   .history-row__status {
     grid-area: status;
+  }
+  .history-row__subject {
+    grid-area: subject;
+    justify-self: start;
+    max-width: 100%;
   }
   .history-row__main {
     grid-area: main;

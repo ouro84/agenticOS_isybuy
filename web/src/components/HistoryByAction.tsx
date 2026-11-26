@@ -3,13 +3,13 @@ import type { ReactNode } from 'react';
 import type { ActionRunGroup } from '../filters.ts';
 import { formatAgo, plural, statusLabel } from '../format.ts';
 import { providerLabel } from '../provider.ts';
-import type { RunView } from '../viewTypes.ts';
+import type { RunSummary } from '../api.ts';
 import type { RunGroup } from './HistoryView.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
 /** Un groupe d'action et ses lignes : les runs du groupe, suites rangées sous leur racine (`groupRuns`, ADR-0012). */
 export interface ActionBlockData {
-  group: ActionRunGroup<RunView>;
+  group: ActionRunGroup<RunSummary>;
   rows: RunGroup[];
 }
 
@@ -24,7 +24,7 @@ interface Props {
 const STRIP = 14;
 
 /** « 12 runs, dernier échec il y a 3 j » : `n` compte tous les runs du groupe, « dernier » est le run fini le plus récent hors suites. */
-function actionSummary(group: ActionRunGroup<RunView>, now: number): string {
+function actionSummary(group: ActionRunGroup<RunSummary>, now: number): string {
   const count = plural(group.runs.length, 'run', 'runs');
   if (!group.last) return `${count}, aucun run fini`;
   const word = group.last.status === 'OK' ? 'OK' : statusLabel(group.last.status).toLowerCase();

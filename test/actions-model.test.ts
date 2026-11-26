@@ -2,14 +2,13 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { ActionSummary, PlannedView, RunSummary } from '../web/src/api.ts';
+import type { ActionsJourney, ActionSummary, PlannedView, RunSummary } from '../web/src/api.ts';
 import {
   actionBlocks, activityByAction, countdown, EMPTY_ACTION_FILTERS, isLaunchable, lastPassageText, lastResultOf, MAP_DAYS, mapPosition, mapWindow,
   matchesActionFilters, MAX_SLOTS, parseActionFilters, passMapSummary, preflight, preflightReady, recentDefect, RECENT_DEFECT_MS, recharge,
   toActionSearch,
 } from '../web/src/actionsModel.ts';
 import type { ActionActivity, LastResult } from '../web/src/actionsModel.ts';
-import type { ActionsJourney, ActionView } from '../web/src/viewTypes.ts';
 
 const NOW = Date.parse('2026-11-20T13:00:00.000Z');
 
@@ -124,7 +123,7 @@ const NB = ' ';
 const ago = (days: number): string => new Date(NOW - days * DAY).toISOString();
 const ahead = (days: number): string => new Date(NOW + days * DAY).toISOString();
 
-const view = (patch: Partial<ActionView> = {}): ActionView => ({ ...action(), ...patch });
+const view = (patch: Partial<ActionSummary> = {}): ActionSummary => ({ ...action(), ...patch });
 const result = (status: LastResult['status'], days: number, id = 'r1'): LastResult => ({ id, status, at: ago(days) });
 const idle = (last: LastResult | null = null): ActionActivity => ({ last, running: null });
 const stepOf = (id: string, label: string, actionId: string | null) => ({ id, label, actionId });

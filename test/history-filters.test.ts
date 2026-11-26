@@ -5,7 +5,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { RunDecision, RunStatus, RunSummary } from '../web/src/api.ts';
-import type { RunView } from '../web/src/viewTypes.ts';
 import {
   EMPTY_FILTERS,
   FAILURE_STATUSES,
@@ -32,7 +31,7 @@ import {
   windowStart,
 } from '../web/src/filters.ts';
 
-function run(id: string, overrides: Partial<RunView> = {}): RunView {
+function run(id: string, overrides: Partial<RunSummary> = {}): RunSummary {
   return {
     id,
     legacy: false,

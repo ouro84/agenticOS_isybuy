@@ -2,7 +2,7 @@
 // (paramètre, sujet) s'affiche en texte brut : ces fonctions ne produisent que des chaînes, jamais du balisage.
 import { FAILURE_STATUSES, runTime } from './filters.ts';
 import { plural } from './format.ts';
-import type { RunParamPreview, RunView, RunsSubjectRef } from './viewTypes.ts';
+import type { RunParamPreview, RunsSubjectRef, RunSummary } from './api.ts';
 
 const NBSP = ' ';
 
@@ -16,7 +16,7 @@ export function paramText(preview: RunParamPreview): { text: string; more: strin
 }
 
 /** Puce du sujet rattaché : titre, sinon id brut (sujet supprimé ou illisible) ; null sans sujet. */
-export function subjectChip(run: RunView, subjects: readonly RunsSubjectRef[]): { id: string; label: string; inferred: boolean } | null {
+export function subjectChip(run: RunSummary, subjects: readonly RunsSubjectRef[]): { id: string; label: string; inferred: boolean } | null {
   const id = run.subjectId;
   if (!id) return null;
   const title = subjects.find((subject) => subject.id === id)?.title ?? '';
@@ -26,7 +26,7 @@ export function subjectChip(run: RunView, subjects: readonly RunsSubjectRef[]): 
 const DAYS_SHOWN = 30;
 
 /** « Relevé · n runs sur 30 jours, x pannes » : les 30 derniers jours civils (aujourd'hui compris), runs sans date écartés. */
-export function releveSummary(runs: readonly RunView[], now: number): string {
+export function releveSummary(runs: readonly RunSummary[], now: number): string {
   const since = new Date(now);
   since.setDate(since.getDate() - (DAYS_SHOWN - 1));
   since.setHours(0, 0, 0, 0);

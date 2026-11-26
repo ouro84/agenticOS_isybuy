@@ -4,13 +4,12 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { RunSummary } from '../web/src/api.ts';
+import type { RunsSubjectRef, RunSummary } from '../web/src/api.ts';
 import { paramText, releveSummary, subjectChip } from '../web/src/historyRow.ts';
-import type { RunsSubjectRef, RunView } from '../web/src/viewTypes.ts';
 
 const NBSP = ' ';
 
-function run(id: string, overrides: Partial<RunView> = {}): RunView {
+function run(id: string, overrides: Partial<RunSummary> = {}): RunSummary {
   return {
     id,
     legacy: false,
@@ -32,7 +31,7 @@ function run(id: string, overrides: Partial<RunView> = {}): RunView {
     outputsCount: 0,
     queued: false,
     ...overrides,
-  } as RunSummary as RunView;
+  } as RunSummary as RunSummary;
 }
 
 describe('paramText', () => {

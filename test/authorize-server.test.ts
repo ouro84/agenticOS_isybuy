@@ -671,7 +671,8 @@ describe('boîte CR et résumés', () => {
       'outputsCount', 'paramPreview', 'parentRunId', 'proposalsCount', 'provider', 'queuePosition', 'questionsCount', 'queued', 'readAt', 'replayOf', 'rootRunId', 'runner',
       'sessionId', 'startedAt', 'status', 'stopRequestedAt',
     ].sort();
-    assert.deepEqual(Object.keys(item).sort(), expected);
+    // La liste (GET /api/runs) ajoute le rattachement au sujet (ADR-0034) ; le résumé lui-même ne le porte pas.
+    assert.deepEqual(Object.keys(item).sort(), [...expected, 'subjectId', 'subjectInferred'].sort());
     const legacy: LegacyEntry = {
       id: 'legacy:2026-10-13T14:31:13|hygiene|OK', legacy: true, provider: 'AgentPO', routine: 'hygiene', rawStatus: 'OK', actionId: 'audit-hygiene',
       actionKnown: true, status: 'OK', cause: null, startedAt: '2026-10-13T14:31:13.000Z', endedAt: '2026-10-13T14:31:20.000Z', durationMs: null, reportPath: null,

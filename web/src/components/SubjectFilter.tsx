@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { normalizeText } from '../text.ts';
-import type { RunsSubjectRef } from '../viewTypes.ts';
+import type { RunsSubjectRef } from '../api.ts';
 import { FolderIcon } from './SubjectIcons.tsx';
 
 interface Props {

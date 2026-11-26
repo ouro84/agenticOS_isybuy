@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { PlannedView, RunFilters } from '../api.ts';
+import type { ActionsJourney, ActionsResponse, ActionSummary, PlannedView, RunFilters } from '../api.ts';
 import {
   actionBlocks,
   activityByAction,
@@ -16,7 +16,6 @@ import { formatDate, formatWhen, plural } from '../format.ts';
 import { useActions, useRuns } from '../hooks.ts';
 import { providerLabel } from '../provider.ts';
 import { ACTIONS_PATH, historyPath, homePath, screenTitleRef } from '../routes.ts';
-import type { ActionsJourney, ActionsResponseView, ActionView } from '../viewTypes.ts';
 import { useViewPref } from '../viewPrefs.ts';
 import '../actions.css';
 import { ActionRow, LookBand } from './ActionRow.tsx';
@@ -34,7 +33,7 @@ import { RoutineCard } from './RoutineCard.tsx';
 const RECENT_RUNS: RunFilters = { limit: 500 };
 
 const OPEN_OR_FOLDED = ['ouvert', 'replie'] as const;
-const NO_ITEMS: ActionView[] = [];
+const NO_ITEMS: ActionSummary[] = [];
 const NO_JOURNEYS: ActionsJourney[] = [];
 
 /** Heure courante relue chaque minute : « dans 12 min » et la carte des passages restent justes sans requête. */
@@ -49,7 +48,7 @@ export function useMinuteClock(): number {
 
 /** Ce que l'écran a lu, passé au panneau Lancement. */
 export interface ActionsContext {
-  data: ActionsResponseView | null;
+  data: ActionsResponse | null;
   error: Error | null;
   loading: boolean;
   activity: Map<string, ActionActivity>;
@@ -72,7 +71,7 @@ export function NextPassage({ planned, now }: { planned: PlannedView; now: numbe
 
 /** Ce que les blocs ont en commun : données lues, sélection, query string des filtres. */
 interface BlockContext {
-  items: readonly ActionView[];
+  items: readonly ActionSummary[];
   journeys: readonly ActionsJourney[];
   activity: Map<string, ActionActivity>;
   selectedId: string | null;
@@ -86,14 +85,14 @@ interface BlockContext {
 const placeKey = (block: ActionBlock, stepId: string | null | undefined): string => `${block.key}:${stepId ?? ''}`;
 
 /** Pourquoi une étape ne donne pas de ligne : à écrire en filigrane sur la route. */
-function offRouteText(action: ActionView | undefined): string {
+function offRouteText(action: ActionSummary | undefined): string {
   if (!action) return 'étape marquée sur le sujet, sans action';
   if (action.questionsOnly === true) return 'se lance depuis un CR (« Envoyer à… »)';
   return 'déclencheur cloud : se lit sur la boîte';
 }
 
 /** Étape de parcours : repère sur la route, puis la ou les lignes d'action ; un jalon se réduit à un filigrane. */
-function Stage({ block, stop, ctx, action }: { block: ActionBlock; stop: ActionRouteStop; ctx: BlockContext; action: ActionView | undefined }) {
+function Stage({ block, stop, ctx, action }: { block: ActionBlock; stop: ActionRouteStop; ctx: BlockContext; action: ActionSummary | undefined }) {
   if (stop.kind !== 'action') {
     return (
       <li className="stage stage--mile">
@@ -264,7 +263,7 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  const view: ActionsResponseView | null = data;
+  const view: ActionsResponse | null = data;
   const items = view?.items ?? NO_ITEMS;
   const journeys = view?.journeys ?? NO_JOURNEYS;
   const activity = useMemo(() => activityByAction(runs?.items ?? []), [runs]);

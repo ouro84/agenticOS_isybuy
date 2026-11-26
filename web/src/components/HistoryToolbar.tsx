@@ -1,7 +1,6 @@
 import { useEffect, useId, useState } from 'react';
-import type { ActionRef, RunStatus } from '../api.ts';
+import type { ActionRef, RunsSubjectRef, RunStatus } from '../api.ts';
 import type { FilterState, Period, StatusGroup } from '../filters.ts';
-import type { RunsSubjectRef } from '../viewTypes.ts';
 import { HistoryTiles } from './HistoryTiles.tsx';
 import { MoreFiltersButton, MoreFiltersPanel, moreFiltersCount } from './HistoryMoreFilters.tsx';
 import { CloseIcon, SearchIcon } from './Icons.tsx';

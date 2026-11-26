@@ -1,11 +1,10 @@
 // Écran Actions (« Le QG d'iZy ») : calculs sans React ni DOM. Dernier résultat et run en cours par action, pré-vol
 // du lancement, recharge et compte à rebours d'une action planifiée, fenêtre de la carte des passages.
-import type { ActionSummary, PlannedView, RunStatus, RunSummary } from './api.ts';
+import type { ActionsJourney, ActionSummary, PlannedView, RunStatus, RunSummary } from './api.ts';
 import { formatAgo, formatWhen, plural, statusLabel } from './format.ts';
 import { matchesPattern } from './launch.ts';
 import { providerLabel } from './provider.ts';
 import { humanize, normalizeText } from './text.ts';
-import type { ActionsJourney, ActionView } from './viewTypes.ts';
 
 const NBSP = ' ';
 
@@ -288,7 +287,7 @@ export function toActionSearch(filters: ActionFilters): string {
 }
 
 /** Même règle que la palette : chaque mot tapé se trouve dans le texte de l'action, sans accents ni casse. */
-export function matchesActionFilters(action: ActionView, filters: ActionFilters): boolean {
+export function matchesActionFilters(action: ActionSummary, filters: ActionFilters): boolean {
   if (filters.provider && action.provider !== filters.provider) return false;
   if (filters.planned && !action.planned) return false;
   const terms = normalizeText(filters.q).split(/\s+/).filter(Boolean);
@@ -304,7 +303,7 @@ export function matchesActionFilters(action: ActionView, filters: ActionFilters)
 export type ActionBlockKind = 'a-regarder' | 'planifiees' | 'parcours' | 'a-la-demande';
 
 export interface ActionBlockEntry {
-  action: ActionView;
+  action: ActionSummary;
   /** Étape qui porte l'action dans ce bloc (bloc parcours seulement). */
   step: { id: string; label: string } | null;
   /** Autres étapes qui portent l'action, au libellé « Étape, parcours X ». */
@@ -339,7 +338,7 @@ export interface ActionBlock {
 
 export interface ActionBlocksInput {
   /** Actions déjà filtrées ; les non lançables sont écartées par la fonction. */
-  actions: readonly ActionView[];
+  actions: readonly ActionSummary[];
   journeys: readonly ActionsJourney[];
   activity: Map<string, ActionActivity>;
   now: number;
@@ -371,13 +370,13 @@ export function actionBlocks({ actions, journeys, activity, now, filtering }: Ac
     }
   }
 
-  const plain = (action: ActionView): ActionBlockEntry => ({ action, step: null, alsoIn: [], defect: null });
+  const plain = (action: ActionSummary): ActionBlockEntry => ({ action, step: null, alsoIn: [], defect: null });
   const blocks: ActionBlock[] = [];
 
   if (!filtering) {
     const watched = launchable
       .map((action) => ({ action, defect: recentDefect(action, activityOf(activity, action.id), now) }))
-      .filter((item): item is { action: ActionView; defect: Defect } => item.defect !== null)
+      .filter((item): item is { action: ActionSummary; defect: Defect } => item.defect !== null)
       .sort((a, b) => Date.parse(b.defect.at) - Date.parse(a.defect.at));
     if (watched.length > 0) {
       blocks.push({
@@ -431,7 +430,7 @@ export function lastPassageText(result: LastResult | null, now: number): string 
 }
 
 /** Bandeau replié de la carte des passages : « Carte des passages · 3 planifiées, prochain passage dans 12 min ». */
-export function passMapSummary(actions: readonly ActionView[], now: number): string {
+export function passMapSummary(actions: readonly ActionSummary[], now: number): string {
   const scheduled = actions.filter((action) => action.planned);
   if (scheduled.length === 0) return 'Carte des passages · aucune planifiée';
   let next: string | null = null;

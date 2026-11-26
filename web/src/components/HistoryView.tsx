@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../api.ts';
-import type { RunFilters, RunStatus, RunSummary } from '../api.ts';
+import type { RunFilters, RunsResponse, RunStatus, RunSummary } from '../api.ts';
 import {
   EMPTY_FILTERS,
   FILTER_STATUSES,
@@ -31,7 +31,6 @@ import { useRuns } from '../hooks.ts';
 import { HISTORY_PATH, runPath, screenTitleRef, useLocationKey } from '../routes.ts';
 import { useScreenError } from '../healthState.ts';
 import { useViewPref } from '../viewPrefs.ts';
-import type { RunsResponseView } from '../viewTypes.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { FoldBand } from './FoldBand.tsx';
 import { CloseIcon } from './Icons.tsx';
@@ -130,8 +129,8 @@ function distribution(runs: readonly RunSummary[]): [RunStatus, number][] {
 }
 
 /** Garde la dernière réponse pendant qu'une autre charge : la liste ne clignote pas. */
-function useLast(data: RunsResponseView | null, keep: boolean): RunsResponseView | null {
-  const [last, setLast] = useState<RunsResponseView | null>(null);
+function useLast(data: RunsResponse | null, keep: boolean): RunsResponse | null {
+  const [last, setLast] = useState<RunsResponse | null>(null);
   useEffect(() => {
     if (data) setLast(data);
     else if (!keep) setLast(null);
@@ -325,7 +324,7 @@ export function HistoryView() {
     const count = Math.max(run.childrenCount ?? 0, suites.length);
     const open = expanded.has(run.id);
     return (
-      <HistoryRow key={run.id} run={run} longest={longest} orphanSuite={orphanSuite} fresh={fresh.has(run.id)}>
+      <HistoryRow key={run.id} run={run} longest={longest} orphanSuite={orphanSuite} fresh={fresh.has(run.id)} subjects={subjects}>
         {count > 0 && suites.length > 0 ? (
           <>
             <button
@@ -344,7 +343,7 @@ export function HistoryView() {
             {open ? (
               <ul className="history-list history-suites" id={`suites-${run.id}`}>
                 {suites.map((suite) => (
-                  <HistoryRow key={suite.id} run={suite} longest={longest} fresh={fresh.has(suite.id)} />
+                  <HistoryRow key={suite.id} run={suite} longest={longest} fresh={fresh.has(suite.id)} subjects={subjects} />
                 ))}
               </ul>
             ) : null}
@@ -485,6 +484,7 @@ export function HistoryView() {
             <div className="history-table__head" aria-hidden="true">
               <span>Statut</span>
               <span>Action, paramètre et cause</span>
+              <span>Sujet</span>
               <span className="history-col--date">Début</span>
               <span className="history-col--duration">Durée</span>
             </div>

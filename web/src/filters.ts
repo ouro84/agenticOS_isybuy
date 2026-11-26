@@ -4,7 +4,6 @@
 // les cases hors filtre s'éteignent au lieu de disparaître. Seule la recherche plein texte reste au serveur (elle lit les
 // CR) ; statut, action, fournisseur, période et « non lus » se filtrent ici, avec les mêmes bornes que le serveur.
 import type { RunFilters, RunStatus, RunSummary } from './api.ts';
-import type { RunView } from './viewTypes.ts';
 
 /** Ordre d'affichage des tuiles : ce qui demande une action d'abord. */
 export const FILTER_STATUSES: RunStatus[] = [
@@ -220,7 +219,7 @@ export interface MatchOptions {
 }
 
 /** Vrai si le run passe tous les filtres. Bornes de dates inclusives, jour entier, en heure locale (comme le serveur). */
-export function matchesFilters(run: RunView, filters: FilterState, { found, ignoreStatus = false, now = Date.now() }: MatchOptions): boolean {
+export function matchesFilters(run: RunSummary, filters: FilterState, { found, ignoreStatus = false, now = Date.now() }: MatchOptions): boolean {
   // Statut et groupe : sans l'un ni l'autre tout passe ; sinon union (le groupe du run, ou son statut, est choisi).
   if (!ignoreStatus && (filters.status.length > 0 || filters.groups.length > 0)) {
     if (!filters.status.includes(run.status) && !filters.groups.includes(statusGroupOf(run))) return false;
@@ -248,7 +247,7 @@ export function statusCounts(runs: readonly RunSummary[], filters: FilterState, 
 }
 
 /** Nombre de runs par groupe parmi ceux qui passent les autres filtres : statut, groupe et fenêtre de 14 jours ignorés. */
-export function groupCounts(runs: readonly RunView[], filters: FilterState, options: MatchOptions): Map<StatusGroup, number> {
+export function groupCounts(runs: readonly RunSummary[], filters: FilterState, options: MatchOptions): Map<StatusGroup, number> {
   const counts = new Map<StatusGroup, number>();
   for (const run of runs) {
     if (!matchesFilters(run, filters, { ...options, ignoreStatus: true })) continue;

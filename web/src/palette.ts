@@ -6,7 +6,7 @@ import { BUBBLE_LEVELS } from './prefs.ts';
 import type { BubbleLevel, Prefs } from './prefs.ts';
 import { providerLabel } from './provider.ts';
 import { normalizeText } from './text.ts';
-import type { ActionView } from './viewTypes.ts';
+import type { ActionSummary as ActionView } from './api.ts';
 
 let opened = false;
 /** Élément qui avait le focus à l'ouverture : Radix n'a pas de déclencheur à qui le rendre, on le garde ici. */

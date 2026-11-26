@@ -49,6 +49,12 @@ export interface RunSummary {
   queuePosition: number | null;
   /** Arrêt demandé (stop.request) sur un run non final ; toujours null pour un run final. */
   stopRequestedAt: string | null;
+  /** Paramètre principal (ADR-0034 §1) ; null sans paramètre retenu et pour une entrée héritée. Absent d'un ancien serveur : lu comme null. */
+  paramPreview?: RunParamPreview | null;
+  /** Sujet rattaché (explicite ou déduit, ADR-0029) ; null sinon. Posé par GET /api/runs seulement, absent d'un ancien serveur. */
+  subjectId?: string | null;
+  /** Vrai si le rattachement est déduit d'une clé Jira. Posé avec `subjectId`. */
+  subjectInferred?: boolean;
 }
 
 /**
@@ -326,6 +332,26 @@ export interface RunsResponse {
   indexed: { reports: number; pending: number };
   /** Toutes les actions de l'historique, sans filtre. */
   actions: ActionRef[];
+  /** Sujets lisibles (actifs puis clos, par titre) pour le filtre Sujet (ADR-0034 §1). Absent d'un ancien serveur : lu comme `[]`. */
+  subjects?: RunsSubjectRef[];
+}
+
+/** Paramètre principal d'un run, nettoyé et masqué côté serveur (ADR-0034 §1) : texte brut, jamais interprété ni renvoyé au serveur. */
+export interface RunParamPreview {
+  /** Nom du paramètre. */
+  name: string;
+  /** Valeur nettoyée, masquée, 80 points de code au plus (« … » compris si coupée). */
+  value: string;
+  truncated: boolean;
+  /** Autres paramètres retenus, non affichés. */
+  others: number;
+}
+
+/** Sujet de la liste `RunsResponse.subjects` : de quoi nommer le filtre et la puce d'une ligne d'Historique. */
+export interface RunsSubjectRef {
+  id: string;
+  title: string;
+  status: 'actif' | 'clos';
 }
 
 export interface RunFilters {
@@ -666,6 +692,8 @@ export interface ActionSummary {
   proposableTools?: string[];
   /** Action qui déclare un paramètre `questions` (#30) : elle ne se lance que par « Envoyer à… », jamais d'un formulaire. */
   questionsOnly?: boolean;
+  /** Description du fournisseur (ADR-0034 §2) : texte brut, jamais interprété ; null ou absent sans description (ancien serveur compris). */
+  description?: string | null;
   /** `pattern` : motif que la valeur entière doit respecter (source d'expression régulière), vérifié par le serveur. */
   params: { name: string; type: string; required: boolean; default?: string; pattern?: string }[];
   stateRun: StateRun | null;
@@ -747,6 +775,22 @@ export interface ActionsResponse {
   /** Un manifeste est en erreur de fichier : la liste des consignes non déclarées est à confirmer. */
   driftIncomplete?: boolean;
   scheduler?: SchedulerState | null;
+  /** Parcours du registre, étapes dans l'ordre (ADR-0034 §3). Absent d'un ancien serveur : lu comme `[]`. */
+  journeys?: ActionsJourney[];
+}
+
+export interface ActionsJourneyStep {
+  id: string;
+  label: string;
+  /** Nul pour un jalon (étape sans action, ou dont l'action a quitté le registre). */
+  actionId: string | null;
+}
+
+export interface ActionsJourney {
+  id: string;
+  label: string;
+  provider: string;
+  steps: ActionsJourneyStep[];
 }
 
 export const fetchActions = (signal?: AbortSignal): Promise<ActionsResponse> =>

@@ -2,22 +2,26 @@ import { providerLabel } from '../provider.ts';
 import type { CSSProperties, ReactNode } from 'react';
 import { isUnread } from '../filters.ts';
 import { causeEchoesStatus, formatDate, formatDuration } from '../format.ts';
-import { paramText } from '../historyRow.ts';
-import { runPath } from '../routes.ts';
+import { paramText, subjectChip } from '../historyRow.ts';
+import { runPath, subjectPath } from '../routes.ts';
 import { proposalsChip } from '../text.ts';
-import type { RunView } from '../viewTypes.ts';
+import type { RunsSubjectRef, RunSummary } from '../api.ts';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 
 interface Props {
-  /** `RunView` accepte un `RunSummary` d'un ancien serveur : `paramPreview` et `subjectId` y sont facultatifs. */
-  run: RunView;
+  /** Résumé d'un run ; `paramPreview` et `subjectId` sont facultatifs (un ancien serveur ne les envoie pas). */
+  run: RunSummary;
   /** Durée du run le plus long de la liste affichée : la barre de durée s'y rapporte. */
   longest: number;
   /** Suite d'un run absent de la liste affichée : mention « suite » (ADR-0012). */
   orphanSuite?: boolean;
   /** Run arrivé sous les yeux : la ligne joue « frais » une fois. */
   fresh?: boolean;
+  /** Sujets de `RunsResponse.subjects` : donnent son titre à la puce ; sans eux (ancien serveur), la puce porte l'id brut. */
+  subjects?: readonly RunsSubjectRef[];
+  /** Pas de colonne ni de puce du sujet : la ligne se lit déjà dans le contexte d'un sujet (ADR-0034 §4, D83). */
+  hideSubject?: boolean;
   /** Sous la ligne, dans le même élément de liste : bascule et suites regroupées sous leur racine. */
   children?: ReactNode;
 }
@@ -28,10 +32,14 @@ const hour = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digi
  * Une ligne du tableau de l'Historique (DESIGN.md, « Tuiles de statut et filtres » ; ADR-0034 §4, D83) : statut ·
  * libellé de l'action, paramètre principal (`paramText`), losange « non lu » · fournisseur, puces et cause · heure de
  * début · durée avec sa barre en biais. Ni coût ni mot « lu » : ils restent dans la fiche du run. Le statut se lit sans
- * la couleur (pictogramme et libellé de la pastille). Toute la ligne mène au run. Le paramètre vient d'un `meta.json`
- * relu : nœud texte React, jamais Markdown ni lien.
+ * la couleur (pictogramme et libellé de la pastille). Le paramètre vient d'un `meta.json` relu : nœud texte React,
+ * jamais Markdown ni lien.
+ *
+ * Toute la ligne mène au run par un lien étiré (le lien de la première ligne, dont `::after` couvre la ligne) : la puce
+ * du sujet est un second lien, voisin et non imbriqué, posé au-dessus. Le sujet (titre, sinon id brut) vient du `meta.json`
+ * ou de l'index des sujets : nœud texte, « déduit » dit en texte masqué et en `title`.
  */
-export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, children }: Props) {
+export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, subjects = [], hideSubject = false, children }: Props) {
   const unread = isUnread(run);
   const live = run.status === 'EN_COURS';
   const start = run.startedAt ?? run.createdAt;
@@ -39,6 +47,7 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, c
   const cause = run.cause && !causeEchoesStatus(run.cause, run.status) ? run.cause : null;
   const share = !live && run.durationMs !== null && longest > 0 ? Math.max(0.02, Math.min(1, run.durationMs / longest)) : 0;
   const param = run.paramPreview ? { preview: run.paramPreview, ...paramText(run.paramPreview) } : null;
+  const subject = hideSubject ? null : subjectChip(run, subjects);
   const chips = [
     run.legacy ? <span key="legacy" className="history-tag">hérité</span> : null,
     orphanSuite ? <span key="suite" className="history-tag history-tag--accent">suite</span> : null,
@@ -52,12 +61,16 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, c
 
   return (
     <li className="history-item" data-unread={unread ? 'true' : undefined}>
-      <Link to={runPath(run.id)} className={['history-row', 'hrow', fresh ? 'is-fresh' : null].filter(Boolean).join(' ')} data-status={run.status}>
+      <div
+        className={['history-row', 'hrow', fresh ? 'is-fresh' : null].filter(Boolean).join(' ')}
+        data-status={run.status}
+        data-subject={hideSubject ? 'hidden' : undefined}
+      >
         <span className="history-row__status">
           <StatusBadge status={run.status} queued={run.queued} />
         </span>
         <span className="history-row__main">
-          <span className="hrow__line1">
+          <Link to={runPath(run.id)} className="hrow__line1 history-row__link">
             {unread ? (
               <>
                 <span className="lamp hrow__lamp" aria-hidden="true" />
@@ -72,13 +85,29 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, c
                 {param.more ? <span className="hrow__more">{param.more}</span> : null}
               </span>
             ) : null}
-          </span>
+          </Link>
           <span className="history-row__cause">
             <span className="hrow__prov">{providerLabel(run.provider)}</span>
             {chips}
             {cause ? <span className="history-row__cause-text">{cause}</span> : null}
           </span>
         </span>
+        {hideSubject ? null : (
+          <span className="history-row__subject">
+            {subject ? (
+              <Link
+                to={subjectPath(subject.id)}
+                className="hrow__subject"
+                data-inferred={subject.inferred ? 'true' : undefined}
+                title={subject.inferred ? `${subject.label} (sujet déduit de la clé Jira du run)` : subject.label}
+              >
+                <span className="hrow__stext">{subject.label}</span>
+                {subject.inferred ? <span className="visually-hidden"> (déduit)</span> : null}
+                <span className="visually-hidden"> : ouvrir le sujet</span>
+              </Link>
+            ) : null}
+          </span>
+        )}
         <time className="history-row__date num" dateTime={start} title={formatDate(start)}>
           {Number.isNaN(startDate.getTime()) ? '—' : hour.format(startDate)}
         </time>
@@ -88,7 +117,7 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, c
           </span>
           <span>{live ? 'en cours' : formatDuration(run.durationMs)}</span>
         </span>
-      </Link>
+      </div>
       {children}
     </li>
   );
