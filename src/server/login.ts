@@ -3,8 +3,12 @@
 // Les runs `mcp: claudeai` (connecteurs Notion, Jira, Outlook) prennent le login de `~\.claude`, jamais le jeton
 // `CLAUDE_CODE_OAUTH_TOKEN` (ADR-0020) : la sonde le retire aussi, pour lire le même login qu'eux. La route
 // /api/health ne bloque jamais : elle lit le dernier résultat et relance la sonde en arrière-plan s'il a vieilli
-// (process asynchrone, délai de 15 s, une seule sonde en vol). De la réponse, seuls `loggedIn`, `authMethod` et
+// (process asynchrone, délai de 60 s, une seule sonde en vol). De la réponse, seuls `loggedIn`, `authMethod` et
 // `loginExpiresAt` sont gardés : ni email, ni organisation ne sortent par l'API.
+//
+// Claude lent (#85) : `claude auth status` réécrit `~\.claude.json` sous un verrou partagé par toutes les instances de
+// claude ; sur un poste chargé, il dépasse 15 s sans que le login soit en cause (journaux du 26 novembre 2026). Un délai
+// dépassé, ou une réponse lue après plus de 15 s, donne l'avertissement `claude-lent`, jamais une erreur de login.
 
 import { spawn } from 'node:child_process';
 import { renameSync, statSync } from 'node:fs';
@@ -16,8 +20,15 @@ import { stateDir } from '../runs/store.ts';
 
 /** Durée de validité d'un résultat. */
 export const LOGIN_TTL_MS = 5 * 60_000;
-/** Au-delà, la sonde est tuée et compte comme en échec. */
-export const LOGIN_TIMEOUT_MS = 15_000;
+/**
+ * Au-delà, la sonde est tuée : avertissement « claude lent ». 60 s et non 15 : tuée en pleine écriture de
+ * `~\.claude.json`, elle laisse un temporaire `.claude.json.tmp.*` dans le dossier de l'utilisateur.
+ */
+export const LOGIN_TIMEOUT_MS = 60_000;
+/** Réponse lue mais au-delà de cette durée : avertissement « claude lent » (une sonde normale prend 0,1 à 2 s). */
+export const LOGIN_SLOW_MS = 15_000;
+/** Identifiant de l'avertissement « claude lent » dans /api/health. */
+export const CLAUDE_SLOW_ID = 'claude-lent';
 /** Avertissement quand le login expire dans moins de 3 jours. */
 export const LOGIN_WARN_MS = 3 * 24 * 60 * 60_000;
 /** Journal de débogage de la sonde (#85, `claudeDebugLog`), dans le dossier d'état ; claude y ajoute chaque sonde. */
@@ -40,15 +51,18 @@ export interface AuthStatus {
 }
 
 export type LoginOutcome =
-  | { kind: 'status'; status: AuthStatus }
+  /** `durationMs` : du lancement à la réponse lue ; absent pour un résultat injecté. */
+  | { kind: 'status'; status: AuthStatus; durationMs?: number }
   /** claude introuvable : l'erreur `claude` de /api/health le dit déjà, la sonde n'ajoute rien. */
   | { kind: 'missing' }
-  | { kind: 'failed'; reason: string };
+  /** `timedOut` : claude n'a pas répondu dans le délai (lenteur, pas login) ; sinon échec technique. */
+  | { kind: 'failed'; reason: string; timedOut?: boolean };
 
 export interface LoginHealthError {
   id: string;
   message: string;
-  fix: string;
+  /** Commande de réparation ; absente pour « claude lent », qui n'en a pas. */
+  fix?: string;
   at: string;
   level?: 'warning';
 }
@@ -82,17 +96,39 @@ export function parseAuthStatus(stdout: string): AuthStatus | null {
 const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
 const when = (iso: string) => DATE_FORMAT.format(new Date(iso));
 
+const SLOW_CAUSE = 'il démarre lentement (poste chargé, ou autres instances de claude qui tiennent ~\\.claude.json)';
+
 /**
- * Erreurs de santé d'un résultat de sonde, à l'heure `now`. Pure. `failures` : nombre d'échecs techniques d'affilée
- * (délai dépassé, sortie illisible) ; le premier ne donne qu'un avertissement, le deuxième une erreur. Un résultat
- * explicite (non connecté, expiré) reste une erreur tout de suite.
+ * Erreurs de santé d'un résultat de sonde, à l'heure `now`. Pure. Un délai dépassé, ou une réponse lue après plus de
+ * `LOGIN_SLOW_MS`, donne l'avertissement `claude-lent`, sans commande de réparation et sans escalade. `failures` : nombre
+ * d'échecs techniques d'affilée hors délai (sortie illisible, lancement impossible) ; le premier ne donne qu'un
+ * avertissement, le deuxième une erreur. Un résultat explicite (non connecté, expiré) reste une erreur tout de suite.
  */
 export function loginHealthErrors(outcome: LoginOutcome, checkedAt: number, now: number, failures = 1): LoginHealthError[] {
   const at = new Date(checkedAt).toISOString();
+  const slow = (message: string): LoginHealthError => ({ id: CLAUDE_SLOW_ID, message, at, level: 'warning' });
+  if (outcome.kind === 'missing') return [];
+  if (outcome.kind === 'failed' && outcome.timedOut) {
+    return [slow(
+      `claude n’a pas répondu à « claude auth status » en ${Math.round(LOGIN_TIMEOUT_MS / 1000)} s : ${SLOW_CAUSE}. L’état du login `
+        + 'n’a pas pu être lu, mais ce n’est pas le signe d’un login perdu ; les runs démarrent sans doute lentement eux aussi.',
+    )];
+  }
+  const login = loginErrors(outcome, at, now, failures);
+  if (outcome.kind === 'status' && outcome.durationMs !== undefined && outcome.durationMs > LOGIN_SLOW_MS) {
+    login.push(slow(
+      `claude a mis ${Math.round(outcome.durationMs / 1000)} s à répondre à « claude auth status » (plus de `
+        + `${Math.round(LOGIN_SLOW_MS / 1000)} s) : ${SLOW_CAUSE} ; les runs démarrent sans doute lentement eux aussi.`,
+    ));
+  }
+  return login;
+}
+
+/** Verdict du login seul (erreur `login`), pour un résultat lu ou un échec technique hors délai. */
+function loginErrors(outcome: Exclude<LoginOutcome, { kind: 'missing' }>, at: string, now: number, failures: number): LoginHealthError[] {
   const error = (message: string, level?: 'warning'): LoginHealthError[] => [{
     id: 'login', message: `${message} ${OUTSIDE_APP} Pour réparer : ${LOGIN_FIX}`, fix: LOGIN_FIX, at, ...(level && { level }),
   }];
-  if (outcome.kind === 'missing') return [];
   if (outcome.kind === 'failed') {
     return error(
       `sonde du login claude.ai en échec (${outcome.reason}) : l’état du login est inconnu, à vérifier par claude auth status.`,
@@ -184,10 +220,11 @@ export function runAuthStatus(options: AuthStatusOptions = {}): Promise<LoginOut
       settle({ kind: 'failed', reason: `lancement impossible (${(error as NodeJS.ErrnoException).code ?? 'erreur'})` });
       return;
     }
+    const startedAt = performance.now();
     options.signal?.addEventListener('abort', onAbort, { once: true });
     timer = setTimeout(() => {
       child?.kill();
-      settle({ kind: 'failed', reason: `pas de réponse en ${Math.round(timeoutMs / 1000)} s` });
+      settle({ kind: 'failed', reason: `pas de réponse en ${Math.round(timeoutMs / 1000)} s`, timedOut: true });
     }, timeoutMs);
     timer.unref();
     const chunks: Buffer[] = [];
@@ -201,7 +238,8 @@ export function runAuthStatus(options: AuthStatusOptions = {}): Promise<LoginOut
     child.once('close', (code) => {
       // Le code de sortie ne suffit pas : déconnecté, claude peut sortir en erreur avec une réponse lisible.
       const status = parseAuthStatus(Buffer.concat(chunks).subarray(0, MAX_OUTPUT_BYTES).toString('utf8').trim());
-      settle(status ? { kind: 'status', status } : { kind: 'failed', reason: `réponse illisible, code ${code ?? 'inconnu'}` });
+      const durationMs = Math.round(performance.now() - startedAt);
+      settle(status ? { kind: 'status', status, durationMs } : { kind: 'failed', reason: `réponse illisible, code ${code ?? 'inconnu'}` });
     });
   });
 }
@@ -223,7 +261,7 @@ export class LoginProbe {
   private readonly ttlMs: number;
   private last: { at: number; outcome: LoginOutcome } | null = null;
   private inFlight: Promise<void> | null = null;
-  /** Échecs techniques d'affilée (remis à zéro par tout résultat explicite). */
+  /** Échecs techniques d'affilée hors délai dépassé (remis à zéro par tout résultat explicite, inchangés par un délai dépassé). */
   private failures = 0;
   private readonly abort = new AbortController();
   private stopped = false;
@@ -246,7 +284,8 @@ export class LoginProbe {
       }
       if (!this.stopped) {
         this.last = { at: this.now(), outcome };
-        this.failures = outcome.kind === 'failed' ? this.failures + 1 : 0;
+        if (outcome.kind !== 'failed') this.failures = 0;
+        else if (!outcome.timedOut) this.failures += 1;
       }
     })().finally(() => {
       this.inFlight = null;

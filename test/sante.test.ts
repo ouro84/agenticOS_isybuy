@@ -328,8 +328,8 @@ describe('orphelins — worker qui n’a pas pu démarrer', () => {
 describe('bandeau (web) — sources, réparations, serveur injoignable', () => {
   it('libellés de source : login, connecteurs, run orphelin, serveur', () => {
     assert.deepEqual(
-      ['login', 'connecteur:jira', 'connecteurs:jamais', 'connecteurs', `orphelin:${BOOT_RUN}`, SERVER_UNREACHABLE_ID, 'claude'].map(healthSource),
-      ['Claude Code · login', 'Connecteurs', 'Connecteurs', 'Connecteurs', 'Run orphelin', 'Serveur', 'Claude Code'],
+      ['login', 'claude-lent', 'connecteur:jira', 'connecteurs:jamais', 'connecteurs', `orphelin:${BOOT_RUN}`, SERVER_UNREACHABLE_ID, 'claude'].map(healthSource),
+      ['Claude Code · login', 'Claude Code · démarrage', 'Connecteurs', 'Connecteurs', 'Connecteurs', 'Run orphelin', 'Serveur', 'Claude Code'],
     );
   });
 

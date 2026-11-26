@@ -9,7 +9,9 @@ import { after, describe, it } from 'node:test';
 import { createApp } from '../src/server/app.ts';
 import type { IndexReader } from '../src/server/app.ts';
 import { resetConfigCache } from '../src/config.ts';
-import { LOGIN_DEBUG_MAX_BYTES, LOGIN_FIX, LOGIN_TTL_MS, LoginProbe, loginHealthErrors, parseAuthStatus, runAuthStatus } from '../src/server/login.ts';
+import {
+  LOGIN_DEBUG_MAX_BYTES, LOGIN_FIX, LOGIN_SLOW_MS, LOGIN_TIMEOUT_MS, LOGIN_TTL_MS, LoginProbe, loginHealthErrors, parseAuthStatus, runAuthStatus,
+} from '../src/server/login.ts';
 import type { LoginOutcome } from '../src/server/login.ts';
 import { MarksStore } from '../src/server/marks.ts';
 import { SearchIndex } from '../src/server/search.ts';
@@ -54,7 +56,7 @@ describe('login — lecture de claude auth status --json', () => {
       ['autre méthode', status({ authMethod: 'oauth_token' }), /« oauth_token » et non par claude\.ai/, undefined],
       ['expiré', status({ loginExpiresAt: new Date(NOW - 1).toISOString() }), /expiré depuis le/, undefined],
       ['expire bientôt', status({ loginExpiresAt: new Date(NOW + 2 * DAY).toISOString() }), /expirant le/, 'warning'],
-      ['sonde en échec', { kind: 'failed', reason: 'pas de réponse en 15 s' }, /sonde du login claude\.ai en échec \(pas de réponse en 15 s\)/, 'warning'],
+      ['sonde en échec', { kind: 'failed', reason: 'réponse illisible, code 2' }, /sonde du login claude\.ai en échec \(réponse illisible, code 2\)/, 'warning'],
     ];
     for (const [name, outcome, pattern, level] of cases) {
       const errors = loginHealthErrors(outcome, NOW - 1_000, NOW);
@@ -72,6 +74,50 @@ describe('login — lecture de claude auth status --json', () => {
   });
 });
 
+describe('login — claude lent (#85)', () => {
+  const slowCheck = (errors: ReturnType<typeof loginHealthErrors>, pattern: RegExp) => {
+    const slow = errors.find((error) => error.id === 'claude-lent');
+    assert.ok(slow, 'avertissement claude-lent attendu');
+    assert.equal(slow.level, 'warning');
+    assert.equal(slow.fix, undefined, 'aucune commande de réparation : ce n’est pas le login');
+    assert.match(slow.message, pattern);
+    assert.match(slow.message, /\.claude\.json/);
+    assert.doesNotMatch(slow.message, /claude auth login/);
+    return slow;
+  };
+
+  it('délai dépassé : avertissement claude-lent, jamais une erreur de login, même après plusieurs échecs d’affilée', () => {
+    const timedOut: LoginOutcome = { kind: 'failed', reason: 'pas de réponse en 60 s', timedOut: true };
+    for (const failures of [1, 2, 5]) {
+      const errors = loginHealthErrors(timedOut, NOW - 1_000, NOW, failures);
+      assert.equal(errors.length, 1);
+      const slow = slowCheck(errors, /n’a pas répondu à « claude auth status » en 60 s/);
+      assert.match(slow.message, /pas le signe d’un login perdu/);
+      assert.equal(slow.at, new Date(NOW - 1_000).toISOString());
+    }
+  });
+
+  it('réponse lue mais lente : avertissement claude-lent en plus du verdict du login ; rapide : rien', () => {
+    const timed = (patch: Record<string, unknown>, durationMs: number): LoginOutcome => ({ kind: 'status', status: parseAuthStatus(JSON.stringify({ ...REAL, ...patch }))!, durationMs });
+    assert.deepEqual(loginHealthErrors(timed({}, LOGIN_SLOW_MS), NOW, NOW), [], '15 s pile : rien');
+    const healthy = loginHealthErrors(timed({}, 21_400), NOW, NOW);
+    assert.equal(healthy.length, 1);
+    slowCheck(healthy, /a mis 21 s à répondre à « claude auth status »/);
+    const loggedOut = loginHealthErrors(timed({ loggedIn: false }, 21_400), NOW, NOW);
+    assert.deepEqual(loggedOut.map((error) => error.id).sort(), ['claude-lent', 'login']);
+  });
+
+  it('la sonde : délais dépassés d’affilée restent des avertissements ; un autre échec garde l’escalade', async () => {
+    const timedOut: LoginOutcome = { kind: 'failed', reason: 'pas de réponse en 60 s', timedOut: true };
+    const outcomes: LoginOutcome[] = [timedOut, timedOut, timedOut];
+    const probe = new LoginProbe({ run: async () => outcomes.shift()!, now: () => NOW });
+    for (let i = 0; i < 3; i += 1) {
+      await probe.refresh();
+      assert.deepEqual(probe.healthErrors().map((error) => `${error.id}:${error.level}`), ['claude-lent:warning']);
+    }
+  });
+});
+
 describe('login — process réel contre le faux claude', () => {
   const sandbox = () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-login-'));
@@ -83,26 +129,35 @@ describe('login — process réel contre le faux claude', () => {
   it('lit le login du faux claude, sans CLAUDE_CODE_OAUTH_TOKEN, avec auth status --json', async () => {
     const { log } = sandbox();
     const outcome = await runAuthStatus({ env: env({ FAKE_CLAUDE_AUTH_LOG: log }) });
-    assert.deepEqual(outcome, { kind: 'status', status: { loggedIn: true, authMethod: 'claude.ai', loginExpiresAt: '2099-01-01T00:00:00.000Z' } });
+    assert.equal(outcome.kind, 'status');
+    const { durationMs, ...rest } = outcome as Extract<LoginOutcome, { kind: 'status' }>;
+    assert.deepEqual(rest, { kind: 'status', status: { loggedIn: true, authMethod: 'claude.ai', loginExpiresAt: '2099-01-01T00:00:00.000Z' } });
+    assert.ok(typeof durationMs === 'number' && durationMs >= 0 && durationMs < LOGIN_TIMEOUT_MS, `durée mesurée : ${durationMs}`);
     assert.match(readFileSync(log, 'utf8'), /^pid=\d+ token=non args=auth status --json$/m);
   });
 
   it('rend chacun des états : déconnecté (code 1), autre méthode, réponse illisible', async () => {
     const logged = await runAuthStatus({ env: env({ FAKE_CLAUDE_AUTH: '{"loggedIn":false,"authMethod":"none"}', FAKE_CLAUDE_AUTH_EXIT: '1' }) });
-    assert.deepEqual(logged, { kind: 'status', status: { loggedIn: false, authMethod: 'none', loginExpiresAt: null } });
+    assert.deepEqual(logged.kind === 'status' && logged.status, { loggedIn: false, authMethod: 'none', loginExpiresAt: null });
     const apiKey = await runAuthStatus({ env: env({ FAKE_CLAUDE_AUTH: '{"loggedIn":true,"authMethod":"api_key"}' }) });
     assert.equal(apiKey.kind === 'status' && apiKey.status.authMethod, 'api_key');
     const garbage = await runAuthStatus({ env: env({ FAKE_CLAUDE_AUTH: 'Error: boum', FAKE_CLAUDE_AUTH_EXIT: '2' }) });
     assert.deepEqual(garbage, { kind: 'failed', reason: 'réponse illisible, code 2' });
   });
 
-  it('délai dépassé : process tué, sonde en échec', async () => {
+  it('délai dépassé : process tué, sonde en échec marquée « délai » ; 60 s par défaut', async () => {
+    assert.equal(LOGIN_TIMEOUT_MS, 60_000);
     const { log } = sandbox();
-    const outcome = await runAuthStatus({ env: env({ FAKE_CLAUDE_AUTH: 'hang', FAKE_CLAUDE_AUTH_LOG: log }), timeoutMs: 300 });
+    // 3 s et non 300 ms : sur un poste chargé (suite de 18 min le 26 novembre), le faux claude était tué avant d'avoir
+    // écrit son journal. S'il l'est encore, le pid manque : l'arrêt du process est alors vérifié par le test d'abandon.
+    const outcome = await runAuthStatus({ env: env({ FAKE_CLAUDE_AUTH: 'hang', FAKE_CLAUDE_AUTH_LOG: log }), timeoutMs: 3_000 });
     assert.equal(outcome.kind, 'failed');
     assert.match((outcome as { reason: string }).reason, /pas de réponse/);
-    const pid = Number(/pid=(\d+)/.exec(readFileSync(log, 'utf8'))![1]);
-    await waitUntil(() => !isAlive(pid), { what: `faux claude ${pid} arrêté` });
+    assert.equal((outcome as { timedOut?: boolean }).timedOut, true);
+    if (existsSync(log)) {
+      const pid = Number(/pid=(\d+)/.exec(readFileSync(log, 'utf8'))![1]);
+      await waitUntil(() => !isAlive(pid), { what: `faux claude ${pid} arrêté` });
+    }
   });
 
   it('abandon (arrêt du serveur) : process tué', async () => {
