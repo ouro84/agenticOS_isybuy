@@ -11,16 +11,16 @@ about: "agenticOS_isybuy"
 See: .paul/PROJECT.md (updated 2026-10-13)
 
 **Core value:** Arnaud voit chaque échec d'agent dans la minute et retrouve n'importe quel CR en moins de 10 secondes, sans ouvrir PowerShell.
-**Current focus:** V2 — M7 Sujets : #36 livrée le 24 novembre (session #64), #37 to-do Notion livrée le 25 novembre (session #68), #30 suites entre actions livrée le 26 novembre (session #74) ; M5 en observation (tâches `\AgentPO\` par `agenticos run`, passages du 25 au 30 novembre). Suite de M7 : #39, #40, #38 et les ajouts #76, #78, #79, #81, #82.
+**Current focus:** V2 — M7 Sujets : #36 livrée le 24 novembre (session #64), #37 to-do Notion livrée le 25 novembre (session #68), #30 suites entre actions livrée le 26 novembre (session #74), #39 timeline d'un sujet livrée le 26 novembre (session #88) ; M5 en observation (tâches `\AgentPO\` par `agenticos run`, passages du 25 au 30 novembre). Suite de M7 : #40, #38 et les ajouts #76, #78, #79, #81, #82.
 
 ## Current Position
 
 Milestone: V2 « Industrialiser » (V1 v1.0.0 publiée le 24 novembre)
-Phase: 8 (M7 — Sujets) en cours : #36 (PR #66, ADR-0029) livrée le 24 novembre, #37 (PR #71 et #72, ADR-0030) livrée le 25 novembre, #30 (PR #84, ADR-0031) livrée le 26 novembre ; phase 7 (M6) livrée ; phase 6 (M5) en observation
-Plan: plans courts par issue dans `.paul/phases/08-sujets/` (36, 37, 30)
-Status: M7 en cours (#36, #37, #30 livrées) ; M5 en observation (geste d'Arnaud)
-Last activity: 2026-11-26 — #30 livrée : grilling D41 à D52, maquettes D57 à D60, ADR-0031 ; « Envoyer à… », `run --questions-from`, bloc `traitees`, « Valider la révision » ; 1 940 tests ; revue finale opus (0 critique) ; action `revision-spec` chez AgentPO, bloc `questions` avec `ref` chez AgentQA ; preuve réelle QA → révision (3,98 $), révision en attente de la validation d'Arnaud
-Previous: 2026-11-25 — #37 livrée : to-do Notion (D19 à D40), ADR-0030, 2 runs Haiku réels (0,15 $), 1 767 tests
+Phase: 8 (M7 — Sujets) en cours : #36 (PR #66, ADR-0029) livrée le 24 novembre, #37 (PR #71 et #72, ADR-0030) livrée le 25 novembre, #30 (PR #84, ADR-0031) et #39 (PR #91, ADR-0032) livrées le 26 novembre ; phase 7 (M6) livrée ; phase 6 (M5) en observation
+Plan: plans courts par issue dans `.paul/phases/08-sujets/` (36, 37, 30, 39)
+Status: M7 en cours (#36, #37, #30, #39 livrées) ; M5 en observation (geste d'Arnaud)
+Last activity: 2026-11-26 — #39 livrée : grilling D61 à D73, maquettes (variante B, D74), ADR-0032 ; frise de la page du sujet, cinq états d'étape calculés par le serveur, marques `agenticos sujet marquer` (`etapes.json`), repère et étape suivante, lancement direct confirmé, Rejouer et Continuer ; 2 122 tests ; revue finale opus (0 critique, 2 importants corrigés) ; run Sonnet réel en production (retour vers la spec d'IDT-19696)
+Previous: 2026-11-26 — #30 livrée : grilling D41 à D52, maquettes D57 à D60, ADR-0031 ; « Envoyer à… », `run --questions-from`, bloc `traitees`, « Valider la révision » ; 1 940 tests ; revue finale opus (0 critique) ; action `revision-spec` chez AgentPO, bloc `questions` avec `ref` chez AgentQA ; preuve réelle QA → révision (3,98 $), révision en attente de la validation d'Arnaud
 
 Progress:
 - V1 : [████████░░] 83% (5 phases sur 6, M5 en observation) ; V2 : M6 livré (1 jalon sur 5)
@@ -29,7 +29,7 @@ Progress:
 - Phase 5: [██████████] 100% (1 plan sur 1) ; relue et fusionnée par Arnaud (pull request #19)
 - Phase 6: [███████░░░] 75% (3 plans sur 4) ; 06-01 toasts, 06-02 tâches planifiées et santé, 06-03 étape de préparation livrés sur `main` (1 033 tests, revue de sécurité : 7 constats corrigés) ; 06-04 bascule : geste d'Arnaud, procédure dans `docs/bascule-routines.md`
 - Phase 7 (M6) : [██████████] 100% (5 issues sur 5)
-- Phase 8 (M7) : [█████░░░░░] 50% (3 issues du périmètre initial sur 6 : #36, #37, #30 ; ajouts #76, #78, #79, #81, #82) ; phases 9 à 11 (M8 à M10) : non commencées
+- Phase 8 (M7) : [███████░░░] 67% (4 issues du périmètre initial sur 6 : #36, #37, #30, #39 ; ajouts #76, #78, #79, #81, #82) ; phases 9 à 11 (M8 à M10) : non commencées
 - Hors jalon : #25, #26, #27, #28, #29 livrées sur `main` (1 302 tests au 24 novembre)
 
 ## Loop Position
@@ -92,6 +92,7 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 | 2026-11-24 soir : grilling de M7 (D1 à D18) ; ADR-0029 sujets et parcours (graphe à cycles permis, rattachement explicite écrit par createRun et déduit par clé Jira à la lecture) ; maquettes HTML jetables validées avant tout écran neuf (variante B) | M7 | #36, PR #66 ; `docs/sessions/2026-11-24-etat-des-lieux-m7.md` |
 | 2026-11-25 : #37 to-do Notion (D19 à D40) ; ADR-0030 : action trouvée par `fournit: todo`, format du bloc dans le préambule de l'OS, cache = `todo.json` du dernier run réussi écrit par le worker, lecture au démarrage hors créneaux, « Suivre » par `sujet new` ; une lecture réussie sort de la boîte CR et des toasts | M7 | #37, PR #71 et #72 ; `docs/sessions/2026-11-25-etat-des-lieux-m7-todo.md` |
 | 2026-11-25/26 : #30 suites entre actions (D41 à D60) ; ADR-0031 : paramètre `type: questions`, composition par le CLI (`--questions-from`, rien de non fiable en ligne de commande), lien `questionsFrom`, bloc `traitees` rangé par le worker, marque `accepted` posée par le serveur, verrou de l'origine calculé à la lecture ; `ref` analysé, documenté dans `_statut.md` après le 30 novembre | M7 | #30, PR #84 ; `docs/sessions/2026-11-26-etat-des-lieux-m7-suites.md` |
+| 2026-11-26 : #39 timeline d'un sujet (D61 à D74) ; ADR-0032 : état d'étape calculé par le serveur (`subjectTimeline`), marques dans `sujets/<id>/etapes.json` écrites seulement par `agenticos sujet marquer` (verrou `subjects`), à date égale le run l'emporte sur la marque, repère chronologique et étape suivante par le graphe, lancement direct par `POST /api/runs`, variante B (stations horizontales) | M7 | #39, PR #91 ; `docs/sessions/2026-11-26-etat-des-lieux-m7-timeline.md` |
 | 2026-11-24 : grilling de M6 (D1 à D13) ; CI GitHub Actions `windows-latest` et CI locale avant tout push ; configuration par utilisateur (ADR-0026) ; santé étendue (ADR-0027) ; rétention des runs (ADR-0028) ; interface iZy OS | M6 | issues #31 à #35, #53 ; `docs/sessions/2026-11-24-etat-des-lieux.md` |
 
 ### Deferred Issues
@@ -134,7 +135,7 @@ Journal complet dans PROJECT.md (Key Decisions). Récentes :
 
 Last commit: voir `git log` (au 24 novembre : fusion de #31 après `a00c0fd`, merge de #33)
 Branch: main
-Feature branches merged: feat/32-ci-tests-deterministes, feat/35-config-utilisateur, feat/34-sante-reprise, feat/33-retention-runs, feat/31-izy-os, feat/36-sujets (24 novembre) ; feat/37-todo-notion, fix/37-creneau-serveur (25 novembre) ; feat/30-suites-entre-actions (26 novembre)
+Feature branches merged: feat/32-ci-tests-deterministes, feat/35-config-utilisateur, feat/34-sante-reprise, feat/33-retention-runs, feat/31-izy-os, feat/36-sujets (24 novembre) ; feat/37-todo-notion, fix/37-creneau-serveur (25 novembre) ; feat/30-suites-entre-actions, feat/39-timeline (26 novembre)
 
 ### Blockers/Concerns
 
@@ -142,11 +143,11 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-11-25/26 (M7 — #30 suites entre actions, issue de session #74)
-Stopped at: #30 livrée et fermée (PR #84) ; révision réelle `20261126-110112-revision-spec-9b8b` en attente de la validation d'Arnaud ; restes dans docs/sessions/2026-11-26-etat-des-lieux-m7-suites.md
-Next action: validation de la révision réelle par Arnaud ; observation de M5 (jusqu'au 30 novembre), puis `ref` dans `_statut.md` ; #39 timeline d'un sujet
-Resume file: docs/sessions/2026-11-26-etat-des-lieux-m7-suites.md
-Session issue: #74 (M7)
+Last session: 2026-11-26 (M7 — #39 timeline d'un sujet, issue de session #88)
+Stopped at: #39 livrée et fermée (PR #91) ; run réel `20261126-135310-product-spec-a872` (retour vers la spec d'IDT-19696) ; restes dans docs/sessions/2026-11-26-etat-des-lieux-m7-timeline.md
+Next action: observation de M5 (jusqu'au 30 novembre), puis `ref` dans `_statut.md` ; suite de M7 : #40, #38, #76, #78, #79, #81, #82
+Resume file: docs/sessions/2026-11-26-etat-des-lieux-m7-timeline.md
+Session issue: #88 (M7)
 
 ---
 *STATE.md — Updated after every significant action*
