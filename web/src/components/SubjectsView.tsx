@@ -1,11 +1,13 @@
-import { useId } from 'react';
-import type { SubjectItem, SubjectsResponse } from '../api.ts';
+import { useEffect, useId, useMemo, useState } from 'react';
+import type { ResumeItem, SubjectItem, SubjectsResponse } from '../api.ts';
 import { useScreenError } from '../healthState.ts';
 import { formatWhen, plural } from '../format.ts';
 import { useSubjects } from '../hooks.ts';
 import { IzyFigure } from '../izy/IzyFigure.tsx';
-import { subjectPath, screenTitleRef } from '../routes.ts';
-import { activeSubjects } from '../subjectModel.ts';
+import { parseRoute, subjectPath, screenTitleRef } from '../routes.ts';
+import { EMPTY_SUBJECT_FILTERS, applySubjectFilters, parseSubjectFilters, resumeText } from '../subjectFilters.ts';
+import type { SubjectFilters } from '../subjectFilters.ts';
+import { activeSubjects, stateWord } from '../subjectModel.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { Panel, Slot, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
@@ -13,19 +15,31 @@ import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { TodoSection } from './TodoSection.tsx';
 import { FolderIcon } from './SubjectIcons.tsx';
+import { SubjectFilterBar, SubjectNoResult, filtersActive, filtersSearch } from './SubjectFilters.tsx';
+import { StepGlyph } from './SubjectTimeline.tsx';
 import '../subjects.css';
+import '../subject-filters.css';
 
 /** Clés Jira portées par plusieurs sujets : l'API les annonce dans `issues` (`jira:<clé>`). */
 function sharedKeys(data: SubjectsResponse): Set<string> {
   return new Set(data.issues.filter((issue) => issue.id.startsWith('jira:')).map((issue) => issue.id.slice('jira:'.length)));
 }
 
-/** Une ligne de la liste : titre, identifiant et parcours, clés Jira, dernier run, nombre de runs. */
+/** Raisons « à reprendre » écrites sur une ligne : au-delà, le nombre des autres (la page du sujet les détaille). */
+const MAX_RESUME_SHOWN = 3;
+
+/** Statut dont le pictogramme et la teinte accompagnent une raison (la forme porte le sens, jamais la seule couleur). */
+const resumeStatus = (item: ResumeItem): ResumeItem['status'] =>
+  item.reason === 'questions' ? 'A_REPONDRE' : item.reason === 'echec' ? item.status : 'A_VALIDER';
+
+/** Une ligne de la liste : titre, identifiant, parcours et clés Jira, raison « à reprendre », étape courante, dernier run, nombre de runs. */
 function SubjectRow({ subject, shared, now }: { subject: SubjectItem; shared: Set<string>; now: number }) {
   const last = subject.lastRun;
+  const step = subject.currentStep;
+  const resume = subject.toResume;
   return (
     <li>
-      <Link to={subjectPath(subject.id)} className="subj-row" data-state={subject.status}>
+      <Link to={subjectPath(subject.id)} className="subj-row subj-row--x" data-state={subject.status}>
         <Slot size={40} empty={subject.status === 'clos'}>
           <FolderIcon />
         </Slot>
@@ -35,24 +49,50 @@ function SubjectRow({ subject, shared, now }: { subject: SubjectItem; shared: Se
             <span className="mono">{subject.id}</span>
             <span className="subj-dot" aria-hidden="true" />
             <span>{subject.journey?.label ?? subject.journeyId}</span>
+            {subject.jira.map((key) =>
+              shared.has(key) ? (
+                <span key={key} className="history-tag" data-warn="" title="Clé portée par plusieurs sujets">
+                  <StatusGlyph status="TIMEOUT" />
+                  {key}
+                  <span className="visually-hidden"> (portée par plusieurs sujets)</span>
+                </span>
+              ) : (
+                <span key={key} className="history-tag">
+                  {key}
+                </span>
+              ),
+            )}
             {subject.notion ? null : <span className="subj-local">local, sans Notion</span>}
           </span>
+          {resume.length > 0 ? (
+            <span className="subj-row__todo">
+              <span className="visually-hidden">À reprendre : </span>
+              {resume.slice(0, MAX_RESUME_SHOWN).map((item) => {
+                const status = resumeStatus(item);
+                return (
+                  <span key={`${item.reason}:${item.runId}`} className="subj-todo" data-status={status}>
+                    <StatusGlyph status={status} />
+                    {resumeText(item)}
+                  </span>
+                );
+              })}
+              {resume.length > MAX_RESUME_SHOWN ? <span className="subj-todo subj-todo--more">+ {resume.length - MAX_RESUME_SHOWN} autres</span> : null}
+            </span>
+          ) : null}
         </span>
-        <span className="subj-row__keys">
-          {subject.jira.map((key) =>
-            shared.has(key) ? (
-              <span key={key} className="history-tag" data-warn="" title="Clé portée par plusieurs sujets">
-                <StatusGlyph status="TIMEOUT" />
-                {key}
-                <span className="visually-hidden"> (portée par plusieurs sujets)</span>
-              </span>
-            ) : (
-              <span key={key} className="history-tag">
-                {key}
-              </span>
-            ),
-          )}
-        </span>
+        {step ? (
+          <span className="subj-row__step" data-step-state={step.state} data-kind="action">
+            <span className="subj-row__step-k">Étape courante</span>
+            <StepGlyph state={step.state} kind="action" />
+            <span className="subj-row__step-l">{step.label}</span>
+            <small>{stateWord(step.state)}</small>
+          </span>
+        ) : (
+          <span className="subj-row__step subj-row__step--none">
+            <span aria-hidden="true">—</span>
+            <span className="visually-hidden">Pas d’étape courante</span>
+          </span>
+        )}
         <span className="subj-row__last" title="Dernier run rattaché">
           {last ? (
             <>
@@ -112,14 +152,53 @@ function Empty() {
   );
 }
 
-/** `/sujets` : actifs d'abord (les plus récents en tête), clos repliés ; chaque sujet montre son dernier run. */
+/** Évènement que `navigate()` (routes.ts) émet après un `pushState` : un lien vers `/sujets` sans filtre doit les effacer. */
+const NAV_EVENT = 'agenticos:navigate';
+
+const NO_ITEMS: readonly SubjectItem[] = [];
+
+/**
+ * `/sujets` : recherche et filtres (D114) dans l'URL (`?statut=&parcours=&etape=&q=&reprendre=1`, relue au montage,
+ * réécrite par `replaceState`, jamais une entrée d'historique par frappe). Sans filtre : actifs d'abord (les plus
+ * récents en tête), clos repliés. Avec un filtre : seuls les sujets retenus, les clos dépliés, et un bouton qui efface tout.
+ */
 export function SubjectsView() {
   const { data, error, loading, reload } = useSubjects();
   const screenError = useScreenError(error, 'Sujets indisponibles.');
   const activeId = useId();
   const now = Date.now();
-  const active = data ? activeSubjects(data.items) : [];
-  const closed = data ? data.items.filter((item) => item.status === 'clos') : [];
+  const [filters, setFilters] = useState<SubjectFilters>(() => parseSubjectFilters(location.search));
+
+  // État → URL : valeurs hors forme et paramètres inconnus disparaissent à la première écriture.
+  useEffect(() => {
+    if (parseRoute(location.pathname).name !== 'subjects') return;
+    const next = filtersSearch(filters);
+    if (location.search !== next) history.replaceState(null, '', `${location.pathname}${next}`);
+  }, [filters]);
+
+  // URL → état : précédent/suivant, ou lien interne vers `/sujets` (la query string vit hors de `useRoute`).
+  useEffect(() => {
+    const sync = (): void => {
+      if (parseRoute(location.pathname).name !== 'subjects') return;
+      const fromUrl = parseSubjectFilters(location.search);
+      setFilters((previous) => (filtersSearch(previous) === filtersSearch(fromUrl) ? previous : fromUrl));
+    };
+    window.addEventListener('popstate', sync);
+    window.addEventListener(NAV_EVENT, sync);
+    return () => {
+      window.removeEventListener('popstate', sync);
+      window.removeEventListener(NAV_EVENT, sync);
+    };
+  }, []);
+
+  const items = data?.items ?? NO_ITEMS;
+  const filtered = useMemo(() => applySubjectFilters(items, filters), [items, filters]);
+  const filtering = filtersActive(filters);
+  const showActive = filters.statut !== 'clos';
+  const showClosed = filters.statut !== 'actif';
+  const allActive = data ? activeSubjects(data.items) : [];
+  const active = activeSubjects(filtered);
+  const closed = filtered.filter((item) => item.status === 'clos');
   const shared = data ? sharedKeys(data) : new Set<string>();
   const empty = data !== null && data.items.length === 0 && data.invalid.length === 0 && data.issues.length === 0;
 
@@ -131,7 +210,7 @@ export function SubjectsView() {
         </h1>
         {data && data.items.length > 0 ? (
           <p className="pagehead__count">
-            <span className="pagehead__number num">{data.items.length}</span> {data.items.length > 1 ? 'sujets' : 'sujet'}, dont {plural(active.length, 'actif', 'actifs')}
+            <span className="pagehead__number num">{data.items.length}</span> {data.items.length > 1 ? 'sujets' : 'sujet'}, dont {plural(allActive.length, 'actif', 'actifs')}
           </p>
         ) : null}
       </div>
@@ -149,29 +228,49 @@ export function SubjectsView() {
       {data ? <Issues data={data} /> : null}
       {empty ? <Empty /> : null}
 
-      {data && data.items.length > 0 ? (
+      {data && data.items.length > 0 ? <SubjectFilterBar items={data.items} filters={filters} shown={filtered.length} onChange={setFilters} /> : null}
+
+      {data && data.items.length > 0 && filtering && filtered.length === 0 ? (
+        <SubjectNoResult query={filters.q} onReset={() => setFilters(EMPTY_SUBJECT_FILTERS)} />
+      ) : null}
+
+      {data && data.items.length > 0 && filtered.length > 0 ? (
         <Panel tick="accent" aria-labelledby={activeId}>
-          <ZoneHeader title="Actifs" id={activeId} count={active.length} unit="les plus récents d’abord" />
-          {active.length > 0 ? (
-            <ul className="subj-rows">
-              {active.map((subject) => (
-                <SubjectRow key={subject.id} subject={subject} shared={shared} now={now} />
-              ))}
-            </ul>
+          {showActive ? (
+            <>
+              <ZoneHeader title="Actifs" id={activeId} count={active.length} unit="les plus récents d’abord" />
+              {active.length > 0 ? (
+                <ul className="subj-rows">
+                  {active.map((subject) => (
+                    <SubjectRow key={subject.id} subject={subject} shared={shared} now={now} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="state">{filtering ? 'Aucun sujet actif ne correspond.' : 'Aucun sujet actif.'}</p>
+              )}
+            </>
           ) : (
-            <p className="state">Aucun sujet actif.</p>
+            <ZoneHeader title="Clos" id={activeId} count={closed.length} unit="les plus récents d’abord" />
           )}
-          {closed.length > 0 ? (
-            <details className="meta subj-closed">
-              <summary className="meta__summary">
-                Clos <span className="meta__count num">{closed.length}</span>
-              </summary>
+          {showClosed && closed.length > 0 ? (
+            showActive ? (
+              <details key={filtering ? 'filtre' : 'liste'} className="meta subj-closed" open={filtering}>
+                <summary className="meta__summary">
+                  Clos <span className="meta__count num">{closed.length}</span>
+                </summary>
+                <ul className="subj-rows">
+                  {closed.map((subject) => (
+                    <SubjectRow key={subject.id} subject={subject} shared={shared} now={now} />
+                  ))}
+                </ul>
+              </details>
+            ) : (
               <ul className="subj-rows">
                 {closed.map((subject) => (
                   <SubjectRow key={subject.id} subject={subject} shared={shared} now={now} />
                 ))}
               </ul>
-            </details>
+            )
           ) : null}
         </Panel>
       ) : null}
