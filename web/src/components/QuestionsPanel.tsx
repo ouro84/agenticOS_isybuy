@@ -253,7 +253,8 @@ function stateLine(question: Question, entry: Entry): ReactNode {
   if (!entry.touched) {
     return question.recommended.length > 0 && question.type !== 'libre' ? (
       <>
-        Recommandation présélectionnée : <kbd className="kbd">Entrée</kbd> pour la valider.
+        Recommandation présélectionnée : elle est validée en passant à la suivante (<kbd className="kbd">Entrée</kbd>, « Suivante » ou{' '}
+        <kbd className="kbd">→</kbd>).
       </>
     ) : (
       'Sans réponse, elle partira « plus tard ».'
@@ -742,10 +743,8 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload, sends, ranks,
   const direction = index >= lastIndex.current ? 1 : -1;
   const nextLabel = index === questions.length - 1 ? 'Récapitulatif' : 'Suivante';
 
-  const openRecap = (): void => {
-    dispatch({ type: 'go', index: questions.length - 1 });
-    dispatch({ type: 'next' });
-  };
+  // La pastille « Récap » ouvre le récapitulatif sans rien valider (contrairement à « Suivante » sur la dernière question).
+  const openRecap = (): void => dispatch({ type: 'recap' });
   const noteId = `${uid}-note`;
   const noteHintId = `${uid}-notehint`;
   const titleId = `${uid}-title`;
