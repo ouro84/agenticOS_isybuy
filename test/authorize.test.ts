@@ -522,7 +522,7 @@ describe('agenticos continue --allow (CLI)', () => {
     assert.deepEqual(suite.action.allowedTools, ['Read', 'Grep', T1]);
     // Suite autorisée (ADR-0023, ADR-0024) : agent neutre à la place de la fiche que la reprise garderait, sous-agents interdits.
     assert.equal((suite.action as ClaudeSnapshot).chief, true);
-    assert.deepEqual(args(), ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'test-model', '--strict-mcp-config', '--agent', 'general-purpose', '--disallowedTools', 'Agent', 'Task', '--resume', SID, '--fork-session', '--allowedTools', 'Read', 'Grep', T1]);
+    assert.deepEqual(args(), ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--model', 'test-model', '--strict-mcp-config', '--agent', 'general-purpose', '--disallowedTools', 'Agent', 'Task', '--resume', SID, '--fork-session', '--allowedTools', 'Read', 'Grep', T1]);
     const fence = /\n<<<([0-9a-f]{16})\n/.exec(stdin())?.[1];
     assert.ok(fence, 'délimiteur de citation tiré au hasard');
     const expected = [

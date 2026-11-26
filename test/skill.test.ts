@@ -29,7 +29,7 @@ const skillDir = path.join(fixtures, 'skill');
 const registryFile = path.join(skillDir, 'actions.yaml');
 const docsDir = path.join(skillDir, 'docs');
 const SID = '0f8e2c1a-1111-4222-8333-44445555bbbb';
-const BASE_ARGS = ['-p', '--output-format', 'stream-json', '--verbose'];
+const BASE_ARGS = ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}'];
 
 let scratch: string;
 let extraDir: string;

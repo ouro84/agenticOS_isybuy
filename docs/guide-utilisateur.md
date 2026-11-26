@@ -133,7 +133,7 @@ L'écran dépend du run : en direct tant qu'il tourne, terminé ensuite. Le pass
 
 **Plusieurs runs en parallèle.** Dès qu'un autre run tourne ou attend en file, une rangée « En cours » apparaît tout en haut de l'écran : un onglet par run, dans l'ordre de lancement (la file à la fin, avec son rang), le run affiché encadré en bleu. Un clic sur un onglet ouvre ce run. La rangée suit les départs et les fins sans rechargement, et reste là depuis un run terminé tant que d'autres tournent.
 
-**En direct.** En haut, la barre du run : statut, paramètres (deux au plus), titre, fournisseur et heure de lancement, chrono et bouton « Arrêter ». Dessous, la « Dernière action » et la jauge du délai (une case par minute ; les longs délais comptent plusieurs minutes par case, et la légende le dit). Un run en file affiche à la place « En attente d'une place » avec son rang.
+**En direct.** En haut, la barre du run : statut, paramètres (deux au plus), titre, fournisseur et heure de lancement, chrono et bouton « Arrêter ». Dessous, la « Dernière action » et la jauge du délai (une case par minute ; les longs délais comptent plusieurs minutes par case, et la légende le dit). Tant que claude n'a envoyé aucun événement, la « Dernière action » laisse place à « Démarrage · claude démarre », avec le temps écoulé : chargement des plugins et des serveurs MCP, 3 à 15 s sur un poste calme. Au-delà de 30 s, la ligne passe en ambre, « plus long que d'habitude : poste chargé, ou autres sessions de claude ouvertes ». La durée de démarrage s'inscrit ensuite dans la fiche du run (« Démarrage », suivi de « lent » au-delà de 30 s). Un run en file affiche à la place « En attente d'une place » avec son rang.
 
 Puis quatre instruments :
 
@@ -611,6 +611,7 @@ Les autres champs :
 | `model` | celui de la fiche d'agent, sinon de `~\.claude\settings.json` | Passé à `--model` |
 | `prepare` | aucun | Script lancé avant claude (voir plus bas) |
 | `mcp` | aucun serveur | `claudeai` : connecteurs claude.ai (Notion, Datadog…) et serveurs des réglages ; chaque outil de lecture se nomme dans `allowedTools`. Demande un `claude auth login` valide fait dans un terminal hors de l'app desktop (le jeton de `setup-token` ne porte pas les connecteurs). `none` équivaut au défaut (ADR-0020) |
+| `hooks` | aucun hook | `keep` : les hooks du profil, des plugins et du projet tournent comme dans une session. Par défaut (ou `none`), le run part avec `disableAllHooks` : démarrage deux fois plus court, et rien de la session interactive (caveman, superpowers, résumé de session) ne s'injecte dans le run (ADR-0033) |
 | `agent` | aucun | Fiche d'agent du fournisseur (`<cwd>/.claude/agents/<nom>.md`) : elle plafonne les outils et fixe le modèle. Sans `Agent` ni `Task` dans `allowedTools`, ces deux outils sont interdits (ADR-0021) |
 | `setting_sources` | toutes | Réglages lus par claude, parmi `user`, `project`, `local` (`--setting-sources`) |
 | `url`, `schedule`, `state_of` | aucun | Pour les cartes de déclencheur de l'accueil |
@@ -742,7 +743,7 @@ Exemple : l'action de révision de spec d'AgentPO, qui révise une spec à parti
 
 ## Ce qu'un run a le droit de faire
 
-Un run hérite du `.claude/settings.json` de son dossier de travail. Son action y ajoute ses `allowedTools` et ses `add_dirs` (ADR-0006, ADR-0014). Sans `mcp: claudeai`, il n'a aucun serveur MCP (ADR-0020). Sous une fiche d'agent, il n'a que les outils de la fiche, et `allowedTools` ne peut pas en ajouter (ADR-0021). Une suite autorisée part sans fiche (ADR-0023). Tout ce qu'une action peut faire en plus se lit donc dans son manifeste et dans sa fiche. iZy OS ne passe aucune option de permission : `bypassPermissions` et `--dangerously-skip-permissions` n'existent pas dans le code.
+Un run hérite du `.claude/settings.json` de son dossier de travail. Son action y ajoute ses `allowedTools` et ses `add_dirs` (ADR-0006, ADR-0014). Sans `mcp: claudeai`, il n'a aucun serveur MCP (ADR-0020). Sans `hooks: keep`, aucun hook ne tourne, ceux du projet compris (ADR-0033). Sous une fiche d'agent, il n'a que les outils de la fiche, et `allowedTools` ne peut pas en ajouter (ADR-0021). Une suite autorisée part sans fiche (ADR-0023). Tout ce qu'une action peut faire en plus se lit donc dans son manifeste et dans sa fiche. iZy OS ne passe aucune option de permission : `bypassPermissions` et `--dangerously-skip-permissions` n'existent pas dans le code.
 
 Règles de Claude Code à connaître pour écrire un manifeste (vérifiées dans sa documentation et sur des runs réels) :
 
@@ -869,7 +870,8 @@ taskFolders: ['\AgentPO\', '\AgenticOS\']
 | PANNE « préparation : délai de 10 min dépassé » | Le script n'a pas fini à temps | Augmenter `prepare.timeout`, ou chercher ce qui bloque |
 | `brief-etat` en PANNE « ArtifactData introuvable » | En `claude -p`, les outils Artifact sont coupés par défaut | Corrigé le 20 novembre : le runner les allume quand l'action en déclare un dans `allowedTools`. Rejouer |
 | `audit-hygiene` finit PARTIEL | La consigne demande d'écrire dans `journal/routines/` | Attendu jusqu'à la bascule (M5) |
-| CR en style télégraphique | Les hooks de mon profil Claude tournent aussi dans les runs | Réglage de mon profil, pas d'iZy OS |
+| CR en style télégraphique | Run antérieur au 26 novembre 2026, ou action en `hooks: keep` : les hooks de mon profil (caveman) tournent dans le run | Depuis ADR-0033, un run part sans hooks. Un style de CR se demande dans les consignes du fournisseur |
+| Run lancé avant le 26 novembre 2026 : le chrono tourne longtemps sans aucune étape | claude démarrait avec les hooks du profil sur un poste chargé (jusqu'à 7 min mesurées ; issue #85) | Depuis ADR-0033, l'écran dit « claude démarre » et les hooks sont coupés. Si c'est encore lent : `claudeDebugLog: true` et lire `runs\<id>\claude-debug.log` |
 | Process encore vivant après Stop | Process hors de l'arbre du runner | Le tuer à la main |
 | Une action disparaît quelques secondes | Manifeste en cours d'édition | Finir l'édition, la liste se met à jour seule |
 | Code modifié sans effet | Le serveur ne recharge pas son propre code | Redémarrer la tâche |

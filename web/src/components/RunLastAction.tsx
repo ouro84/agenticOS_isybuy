@@ -1,6 +1,6 @@
 import type { Step } from '../api.ts';
 import type { LiveItem } from '../liveSteps.ts';
-import { formatAge, prettyTool, shortArg, stepKey, timeOf, toolFamily } from '../runLive.ts';
+import { BOOT_SLOW_MS, formatAge, formatBoot, prettyTool, shortArg, stepKey, timeOf, toolFamily } from '../runLive.ts';
 import { Slot } from './Hud.tsx';
 import { StepIcon } from './StepIcon.tsx';
 
@@ -31,6 +31,32 @@ function familyLabel(step: Step): string {
     default:
       return 'sortie du script';
   }
+}
+
+/**
+ * Démarrage de claude (ADR-0033), à la place de la dernière action tant qu'aucune étape n'est arrivée : le chrono ne
+ * tourne plus dans le vide. Au-delà de `BOOT_SLOW_MS`, il dit que c'est plus long que d'habitude, et pourquoi le plus
+ * souvent.
+ */
+export function RunBoot({ elapsed }: { elapsed: number }) {
+  const slow = elapsed >= BOOT_SLOW_MS;
+  return (
+    <div className="run-last" data-kind="init" data-slow={slow ? 'true' : undefined} role="status">
+      <Slot size={52} className="run-last__slot">
+        <StepIcon kind="init" />
+      </Slot>
+      <div className="run-last__body">
+        <span className="run-last__k">Démarrage · claude</span>
+        <span className="run-last__tool">claude démarre</span>
+        <span className="run-last__ret">
+          {slow
+            ? 'plus long que d’habitude : poste chargé, ou autres sessions de claude ouvertes'
+            : 'chargement des plugins et des serveurs MCP'}
+        </span>
+      </div>
+      <span className="run-last__age num">{formatBoot(elapsed)}</span>
+    </div>
+  );
 }
 
 /**

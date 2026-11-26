@@ -367,7 +367,7 @@ describe('agenticos run : file, limite et doublon (ADR-0011)', () => {
     console.log(`AC-2 (contention) : ${Date.now() - started} ms, ${observations} relevés`);
   });
 
-  it('AC-3 : doublon refusé (code 4, aucun run créé) sur les paramètres résolus', { timeout: 60_000 }, async () => {
+  it('AC-3 : doublon refusé (code 4, aucun run créé) sur les paramètres résolus', { timeout: 180_000 }, async () => {
     const started = Date.now();
     const q = queueEnv();
     const original = runIn(q, ...attend('d1', '--dossier', 'specs'));

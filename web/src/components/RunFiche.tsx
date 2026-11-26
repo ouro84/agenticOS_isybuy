@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { RunDetail } from '../api.ts';
 import { formatDate, formatDuration, runnerLabel } from '../format.ts';
 import type { ReadControl } from '../hooks.ts';
-import { modelOf, paramsOf, timeoutOf } from '../runLive.ts';
+import { BOOT_SLOW_MS, bootOf, formatBoot, modelOf, paramsOf, timeoutOf } from '../runLive.ts';
 import { Lineage } from './Chain.tsx';
 import { RunSubjectRow } from './RunSubject.tsx';
 
@@ -60,6 +60,7 @@ export function RunFiche({ run, read }: { run: RunDetail; read?: ReadControl }) 
   const timeout = timeoutOf(run.meta);
   const model = modelOf(run.meta);
   const prepare = prepareFact(run.meta);
+  const boot = bootOf(run.meta);
   const final = run.status !== 'EN_COURS';
   return (
     <section className="panel run-fiche" aria-labelledby="run-fiche-title">
@@ -105,6 +106,12 @@ export function RunFiche({ run, read }: { run: RunDetail; read?: ReadControl }) 
           </Row>
         ) : null}
         {prepare ? <Row k="Préparation">{prepare}</Row> : null}
+        {boot !== null ? (
+          <Row k="Démarrage">
+            <span className="num" title="Du lancement de claude à son premier événement (system/init)">{formatBoot(boot)}</span>
+            {boot >= BOOT_SLOW_MS ? ' · lent' : null}
+          </Row>
+        ) : null}
         {run.sessionId ? (
           <Row k="Session" mono>
             <span className="run-kv__session">{run.sessionId}</span>

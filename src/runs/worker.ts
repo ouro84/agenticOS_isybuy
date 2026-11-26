@@ -350,10 +350,21 @@ async function runWorkerCore(id: string): Promise<void> {
           if (prepared === null) return;
           preparedDir = prepared;
         }
+        let spawnedAt: number | null = null;
+        let bootWritten = false;
         const run = await runClaude(action, {
           ...common,
+          onSpawn: (pid: number) => {
+            spawnedAt ??= performance.now();
+            common.onSpawn(pid);
+          },
           onEvent: (event) => appendTranscript(id, event),
-          onSession: (sessionId) => updateOwn(id, { sessionId }),
+          // Démarrage de claude (ADR-0033) : durée du lancement au premier `system/init`, écrite une fois.
+          onSession: (sessionId) => {
+            const bootMs = spawnedAt !== null && !bootWritten ? Math.round(performance.now() - spawnedAt) : undefined;
+            bootWritten = true;
+            updateOwn(id, { sessionId, ...(bootMs !== undefined && { bootMs }) });
+          },
           // Skill nommé : le runner y écrit le préambule, les outils proposables et la consigne commune (prompt système ajouté).
           systemPromptFile: runPath(id, 'system-prompt.md'),
           ...(preparedDir !== undefined && { preparedDir }),

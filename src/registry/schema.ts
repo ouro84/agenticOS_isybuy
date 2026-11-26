@@ -106,6 +106,11 @@ export interface ClaudeAction extends ActionBase {
    * `allowedTools` nomment les outils de lecture un par un. Liste fermée : MCP_MODES.
    */
   mcp?: McpMode;
+  /**
+   * Hooks (ADR-0033). Absent ou `none` : `--settings {"disableAllHooks":true}`, aucun hook du profil, des plugins ni du
+   * projet. `keep` : les hooks chargés comme dans une session. Liste fermée : HOOK_MODES.
+   */
+  hooks?: HookMode;
   /** Sources de réglages chargées par claude (`--setting-sources`), dans l'ordre déclaré. Liste fermée : SETTING_SOURCES. */
   settingSources?: SettingSource[];
   /**
@@ -173,6 +178,8 @@ export function prepareExpectProblem(name: unknown): string | null {
 
 export const MCP_MODES = ['none', 'claudeai'] as const;
 export type McpMode = (typeof MCP_MODES)[number];
+export const HOOK_MODES = ['none', 'keep'] as const;
+export type HookMode = (typeof HOOK_MODES)[number];
 export const SETTING_SOURCES = ['user', 'project', 'local'] as const;
 export type SettingSource = (typeof SETTING_SOURCES)[number];
 

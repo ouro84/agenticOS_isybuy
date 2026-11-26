@@ -278,6 +278,27 @@ export function timeoutOf(meta: Record<string, unknown> | null): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
 }
 
+/** Au-delà, le démarrage de claude est dit plus long que d'habitude (ADR-0033 : 3 à 15 s sur un poste calme). */
+export const BOOT_SLOW_MS = 30_000;
+
+/** Durée de démarrage de claude (`meta.bootMs`, ADR-0033), null si absente ou hors forme. */
+export function bootOf(meta: Record<string, unknown> | null): number | null {
+  const value = meta?.bootMs;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/** claude démarre encore : run actif sans aucune étape (ni init, ni action, ni ligne de préparation). */
+export function bootPending(digest: StepsDigest, queued: boolean): boolean {
+  return !queued && digest.start === null && digest.last === null && digest.rows.length === 0;
+}
+
+/** « 4,2 s » sous la minute, « 7 min 11 s » au-delà. */
+export function formatBoot(ms: number): string {
+  if (ms < 60_000) return `${(Math.round(ms / 100) / 10).toLocaleString('fr-FR')}${NBSP}s`;
+  const s = Math.round(ms / 1000);
+  return `${Math.floor(s / 60)}${NBSP}min${NBSP}${s % 60}${NBSP}s`;
+}
+
 /** Modèle demandé par l'action (`meta.action.model`), null s'il est absent. */
 export function modelOf(meta: Record<string, unknown> | null): string | null {
   const value = record(meta?.action)?.model;

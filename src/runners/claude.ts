@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { AGENT_PATTERN, isSkillMode, MCP_MODES, questionsParamOf, SESSION_ID_PATTERN, SETTING_SOURCES, SUBAGENT_TOOLS } from '../registry/schema.ts';
+import { AGENT_PATTERN, HOOK_MODES, isSkillMode, MCP_MODES, questionsParamOf, SESSION_ID_PATTERN, SETTING_SOURCES, SUBAGENT_TOOLS } from '../registry/schema.ts';
 import type { ClaudeSnapshot } from '../registry/schema.ts';
 import { addDirProblem } from '../runs/params.ts';
 import { isProposableToolName } from '../runs/proposals.ts';
@@ -171,6 +171,9 @@ export function claudeEnv(action: Pick<ClaudeSnapshot, 'mcp' | 'allowedTools'>, 
   return env;
 }
 
+/** Réglages ajoutés d'un run sans hooks (ADR-0033). */
+export const NO_HOOKS_SETTINGS = '{"disableAllHooks":true}';
+
 /** Journal de débogage de claude dans le dossier d'un run (#85, `claudeDebugLog`). */
 export const CLAUDE_DEBUG_FILE = 'claude-debug.log';
 
@@ -188,13 +191,20 @@ const ARTIFACT_TOOLS: readonly unknown[] = ['Artifact', 'ArtifactData', 'Artifac
 /**
  * Arguments de claude : rien d'autre que le format, le modèle, l'isolement (ADR-0019), la reprise d'une suite, le
  * prompt système du mode skill, les dossiers en plus et les outils déclarés de l'action. Ordre fixe : `-p
- * --output-format stream-json --verbose [--debug-file f] [--model m] [--strict-mcp-config] [--setting-sources s1,s2]
+ * --output-format stream-json --verbose [--settings {"disableAllHooks":true}] [--debug-file f] [--model m] [--strict-mcp-config] [--setting-sources s1,s2]
  * [--agent a [--disallowedTools Agent Task]] [--resume <sid> --fork-session] [--append-system-prompt-file f] [--add-dir d1 d2 …] [--allowedTools …]`. Jamais d'option de permission (ADR-0006, ADR-0012). `systemPromptFile` : fichier du prompt
  * système ajouté, requis pour un skill nommé et ignoré sinon (`skill_file` et mode classique). `debugFile` : journal de
  * débogage de claude (#85), calculé par le worker depuis l'identifiant du run, jamais lu dans l'instantané.
  */
 export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string, debugFile?: string): string[] {
   const args = ['-p', '--output-format', 'stream-json', '--verbose'];
+  // Hooks (ADR-0033) : coupés sauf `hooks: keep`, y compris pour un instantané antérieur. Liste fermée revérifiée ici ;
+  // la chaîne passée à `--settings` est une constante du code, jamais une valeur relue.
+  const hooks: unknown = action.hooks;
+  if (hooks !== undefined && (typeof hooks !== 'string' || !(HOOK_MODES as readonly string[]).includes(hooks))) {
+    throw new LaunchError(`mode hooks invalide : ${JSON.stringify(String(hooks).slice(0, 40))}`);
+  }
+  if (hooks !== 'keep') args.push('--settings', NO_HOOKS_SETTINGS);
   if (debugFile !== undefined) {
     if (!isDebugFileArg(debugFile)) throw new LaunchError(`journal de débogage invalide : ${JSON.stringify(debugFile.slice(0, 200))}`);
     args.push('--debug-file', debugFile);

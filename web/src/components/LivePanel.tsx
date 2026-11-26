@@ -5,14 +5,14 @@ import { formatClock, formatDate } from '../format.ts';
 import type { StopControl } from '../hooks.ts';
 import type { LiveState } from '../liveSteps.ts';
 import { screenTitleRef } from '../routes.ts';
-import { deadlineScale, formatChrono, formatHm, paramsOf, prettyTool, stepKey, timeOf, timeoutOf } from '../runLive.ts';
+import { bootPending, deadlineScale, formatChrono, formatHm, paramsOf, prettyTool, stepKey, timeOf, timeoutOf } from '../runLive.ts';
 import type { StepsDigest } from '../runLive.ts';
 import { Gauge } from './Hud.tsx';
 import { RankNumber } from './Queue.tsx';
 import { RunFiche } from './RunFiche.tsx';
 import { RunInstruments } from './RunInstruments.tsx';
 import { RunIzyCard, izyStateForRun, useRunLine } from './RunIzy.tsx';
-import { RunLastAction } from './RunLastAction.tsx';
+import { RunBoot, RunLastAction } from './RunLastAction.tsx';
 import { RunRecorderTrack, RunStepsList } from './RunRecorder.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
@@ -111,7 +111,9 @@ export function LiveBar({ run, digest, now, stop }: LiveProps & { stop: StopCont
       <div className="run-bar__stop">
         <StopButton control={stop} big />
       </div>
-      {queued ? null : (
+      {queued ? null : bootPending(digest, queued) ? (
+        <RunBoot elapsed={elapsed} />
+      ) : (
         <RunLastAction item={last} result={lastResult} waiting={last ? stepKey(last.step) === digest.waitingKey : false} now={now} />
       )}
       {!queued && timeout !== null && Number.isFinite(start) ? <Deadline elapsed={elapsed} timeout={timeout} start={start} /> : null}
