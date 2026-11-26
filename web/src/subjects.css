@@ -548,6 +548,27 @@ a.subj-badge:hover .subj-badge__title {
   text-align: left;
 }
 
+/* Vide : l'invite devient un geste, la ligne de commande reste en aide */
+.subj-empty .btn {
+  margin-top: var(--space-4);
+}
+.subj-empty .subj-empty__cli {
+  margin-top: var(--space-4);
+}
+
+/* Bouton de tête de /sujets (#38) : seul geste propre à l'écran, à droite du titre ; sous 560 px il passe sous le titre */
+.subj-page > .pagehead .subj-new {
+  margin-left: auto;
+  align-self: center;
+}
+@media (max-width: 560px) {
+  .subj-page > .pagehead .subj-new {
+    flex: 1 1 100%;
+    margin-left: 0;
+    min-height: var(--touch);
+  }
+}
+
 /* ---------- Lancement : champ « Sujet » ---------- */
 
 .subj-pick {

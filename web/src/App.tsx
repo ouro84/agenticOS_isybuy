@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { ActionFormView } from './components/ActionFormView.tsx';
 import { ActionsView } from './components/ActionsView.tsx';
 import { CommandPalette } from './components/CommandPalette.tsx';
+import { CreateSubject } from './components/CreateSubject.tsx';
 import { ErrorBanner } from './components/ErrorBanner.tsx';
 import { Header } from './components/Header.tsx';
 import { HistoryView } from './components/HistoryView.tsx';
@@ -14,8 +15,10 @@ import { SubjectView } from './components/SubjectView.tsx';
 import { SubjectsView } from './components/SubjectsView.tsx';
 import { Toasts } from './finish/Toasts.tsx';
 import { installSoundUnlock } from './finish/sound.ts';
+import { useActions } from './hooks.ts';
 import { InboxProvider } from './inbox.tsx';
-import { homePath, useRoute } from './routes.ts';
+import { setCreateSubjectOpen, useCreateSubjectOpen } from './palette.ts';
+import { homePath, navigate, requestTitleFocus, subjectPath, useRoute } from './routes.ts';
 
 function Screen() {
   const route = useRoute();
@@ -46,6 +49,27 @@ function Screen() {
   }
 }
 
+/**
+ * Dialogue « Nouveau sujet » (#38), monté une fois : le bouton de `/sujets` et la palette l'ouvrent par le magasin de palette.ts.
+ * Le sujet créé s'ouvre, et le focus passe au titre de sa page.
+ */
+function CreateSubjectHost() {
+  const open = useCreateSubjectOpen();
+  const { data, reload } = useActions();
+  return (
+    <CreateSubject
+      open={open}
+      onOpenChange={setCreateSubjectOpen}
+      journeys={data ? (data.journeys ?? []) : null}
+      onJourneysStale={reload}
+      onCreated={(id) => {
+        requestTitleFocus();
+        navigate(subjectPath(id));
+      }}
+    />
+  );
+}
+
 export function App() {
   // Le contexte audio naît au premier geste dans l'onglet (politique d'autoplay).
   useEffect(() => installSoundUnlock(), []);
@@ -68,6 +92,7 @@ export function App() {
         <ServerIssues />
         <Screen />
         <CommandPalette />
+        <CreateSubjectHost />
         <Toasts />
       </InboxProvider>
     </MotionConfig>

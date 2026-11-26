@@ -825,6 +825,8 @@ export interface ActionSummary {
    * si le registre en contient une. Présent (à true) pour ces actions seulement.
    */
   providesTodo?: true;
+  /** Rôle proposition-notion (#38) : lancée depuis la page d'un sujet seulement, absente du catalogue des actions à lancer. */
+  providesProposal?: true;
   /** Action cloud-trigger seulement : dernier run des actions qui déclarent `stateOf` vers elle ; null sinon. */
   stateRun: StateRun | null;
 }
@@ -893,6 +895,7 @@ export function actionSummary(action: Action, index: readonly IndexedRun[], regi
     params: action.params.map(paramSummary),
     ...(declaresQuestions(action) && { questionsOnly: true as const }),
     ...(action.runner === 'claude' && action.provides === 'todo' && { providesTodo: true as const }),
+    ...(action.runner === 'claude' && action.provides === 'proposition-notion' && { providesProposal: true as const }),
     stateRun,
   };
 }

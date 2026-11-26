@@ -55,6 +55,7 @@ import type { ConnectorsHealth, HealthEntry } from './health.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
 import type { LivePersona } from './persona.ts';
+import { parseCreateBody, PROPOSAL_ROLE, proposalActionOf, SubjectService } from './subject-service.ts';
 import { attachmentOf } from './subjects.ts';
 import type { SubjectIndex, SubjectSnapshot } from './subjects.ts';
 import { plannedView, taskFor } from './schedule.ts';
@@ -97,6 +98,11 @@ const OFFSET = /^\d{1,15}$/;
 /** Lancement (03-01) : corps de 64 Ko au plus, 4 lancements en vol, run attendu dans l'index 2 s au plus avant le 202. */
 const MAX_LAUNCH_BODY = 64 * 1024;
 const MAX_TODO_FOLLOW_BODY = 8 * 1024;
+/** Création d'un sujet (#38, ADR-0037) : 8 Ko au plus. Rattachement : `{ url }`, 8 Ko. Proposition : aucun corps utile, 1 Ko. */
+// 50 documents au plus, chacun avec une URL de 2 000 caractères et un titre de 120 : environ 126 Ko, d'où 128 Ko.
+const MAX_SUBJECT_CREATE_BODY = 128 * 1024;
+const MAX_NOTION_BODY = 8 * 1024;
+const MAX_PROPOSE_BODY = 1024;
 /** Noms jamais transmis au CLI, même déclarés : flags qu'il consomme lui-même (CLI_FLAG_NAMES), et clés de prototype. */
 const RESERVED_PARAMS = new Set<string>(CLI_FLAG_NAMES);
 /** Continuer (ADR-0012) : consigne de 64 Ko UTF-8 au plus ; corps porté à 192 Ko pour qu'elle passe échappée en JSON. */
@@ -856,7 +862,13 @@ export function createApp(options: AppOptions): Hono {
       if (!read.ok) return c.json({ error: read.error }, 400);
       const parsed = parseLaunchBody(read.value);
       if (!parsed.ok) return c.json({ error: parsed.error }, 400);
-      const prepared = prepareLaunch(viewOf(c), parsed.actionId, parsed.params, undefined, parsed.subjectId);
+      const view = viewOf(c);
+      // Rôle proposition-notion : titre et clé Jira viennent de sujet.yaml, jamais d'un formulaire ; le lancement passe par la page du sujet.
+      const requested = view.registry.actions.find((action) => action.id === parsed.actionId);
+      if (requested && requested.runner === 'claude' && requested.provides === PROPOSAL_ROLE) {
+        return c.json({ error: 'cette action se lance depuis la page d’un sujet (« Proposer dans Notion »)', code: 'subject-only' }, 400);
+      }
+      const prepared = prepareLaunch(view, parsed.actionId, parsed.params, undefined, parsed.subjectId);
       if (!prepared.ok) return c.json({ error: prepared.error, ...(prepared.code !== undefined && { code: prepared.code }) }, prepared.status);
       return executeLaunch(c, prepared.request);
     },
@@ -1080,6 +1092,107 @@ export function createApp(options: AppOptions): Hono {
     return c.json({ items, invalid: snapshot.listing.invalid, issues, jiraBrowseUrl: jiraBase() });
   });
 
+  // --- Sujet local et cycle Notion (#38, ADR-0037) : le CLI écrit `sujets/`, le serveur lance et relit ----------------
+  const subjectService = new SubjectService({
+    registry: readRegistry, index,
+    launch: options.launch ?? (async () => ({ ok: false, status: 503, error: 'lancement indisponible sur ce serveur' })),
+    gate, registryFile: options.registryFile ?? '',
+    todoItems: () => {
+      const todoView = options.todo?.view();
+      return todoView && todoView.available ? todoView.items : null;
+    },
+    ...(options.now !== undefined && { now: options.now }),
+  });
+  const writable = () => Boolean(options.launch && options.registryFile && subjectsNow());
+  const replyJson = (c: Context, reply: { status: number; body: Record<string, unknown> }) => c.json(reply.body, reply.status as 200);
+
+  // Corps : { title, journeyId, jira?, documents? } ; champ inconnu refusé. Réponse 201 { id }.
+  app.post(
+    '/api/subjects',
+    requireJson,
+    bodyLimit({ maxSize: MAX_SUBJECT_CREATE_BODY, onError: (c) => c.json({ error: 'corps trop long (128 Ko au plus)' }, 413) }),
+    async (c) => {
+      if (!writable()) return c.json({ error: 'création indisponible sur ce serveur' }, 503);
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const parsed = parseCreateBody(read.value);
+      if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+      return replyJson(c, await subjectService.create(parsed.payload));
+    },
+  );
+
+  /** Sujet lisible et son dossier, ou la réponse d'erreur à rendre. */
+  const subjectOr = (c: Context): { subject: Subject; dir: string } | { response: Response } => {
+    const id = c.req.param('id') ?? '';
+    const snapshot = subjectsNow();
+    if (!snapshot) return { response: unavailable(c) };
+    if (!SUBJECT_ID_PATTERN.test(id)) return { response: c.json({ error: 'sujet introuvable' }, 404) };
+    const invalid = snapshot.invalidById.get(id);
+    if (invalid !== undefined) return { response: c.json({ error: `sujet illisible : ${invalid}` }, 422) };
+    const subject = snapshot.byId.get(id);
+    if (!subject) return { response: c.json({ error: 'sujet introuvable' }, 404) };
+    return { subject, dir: snapshot.dir };
+  };
+
+  /**
+   * « Proposer dans Notion » : lance l'action du rôle `proposition-notion` sur ce sujet. Titre et clé Jira sont relus de
+   * sujet.yaml (jamais du corps) et passent par `prepareLaunch` et `executeLaunch` comme un lancement ordinaire (validation,
+   * `--sujet`, anti-doublon du CLI). Le corps n'a pas de sens ici : il est ignoré.
+   */
+  app.post(
+    '/api/subjects/:id/notion/propose',
+    requireJson,
+    bodyLimit({ maxSize: MAX_PROPOSE_BODY, onError: (c) => c.json({ error: 'corps trop long (1 Ko au plus)' }, 413) }),
+    async (c) => {
+      if (!writable()) return c.json({ error: 'lancement indisponible sur ce serveur' }, 503);
+      const found = subjectOr(c);
+      if ('response' in found) return found.response;
+      const { subject } = found;
+      const view = viewOf(c);
+      const action = proposalActionOf(view.registry.actions);
+      if (action === null) return c.json({ error: 'aucune action ne fournit la proposition Notion', code: 'no-action' }, 404);
+      const { notionLink } = subjectService.notionFields(subject, view.registry.actions);
+      if (notionLink.kind !== 'proposable') {
+        return c.json({
+          error: 'ce sujet ne peut pas être proposé dans Notion dans son état actuel', code: 'wrong-state', kind: notionLink.kind,
+          ...((notionLink.kind === 'en-cours' || notionLink.kind === 'a-decider') && { runId: notionLink.runId }),
+        }, 409);
+      }
+      const unlock = subjectService.lockProposal(subject.id);
+      if (unlock === null) return c.json({ error: 'une proposition est déjà en cours de lancement pour ce sujet', code: 'in-progress' }, 409);
+      try {
+        const key = subject.jira[0];
+        const base = jiraBase();
+        const entries: [string, string][] = [['titre', subject.title]];
+        // `jira` n'est envoyé que si l'action le déclare : un paramètre inconnu ferait refuser le lancement.
+        if (key !== undefined && action.params.some((param) => param.name === 'jira')) entries.push(['jira', base === null ? key : `${base}${key}`]);
+        const prepared = prepareLaunch(view, action.id, entries, undefined, subject.id);
+        if (!prepared.ok) return c.json({ error: prepared.error, ...(prepared.code !== undefined && { code: prepared.code }) }, prepared.status);
+        return await executeLaunch(c, prepared.request);
+      } finally {
+        unlock();
+      }
+    },
+  );
+
+  // Corps : { url }. Réponse 200 { subjectId, notion }, sujet.yaml relu après le CLI.
+  app.post(
+    '/api/subjects/:id/notion/link',
+    requireJson,
+    bodyLimit({ maxSize: MAX_NOTION_BODY, onError: (c) => c.json({ error: 'corps trop long (8 Ko au plus)' }, 413) }),
+    async (c) => {
+      if (!writable()) return c.json({ error: 'rattachement indisponible sur ce serveur' }, 503);
+      const found = subjectOr(c);
+      if ('response' in found) return found.response;
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const body = read.value;
+      if (!isPlainObject(body) || Object.keys(body).some((key) => key !== 'url')) return c.json({ error: 'corps JSON attendu : { url }' }, 400);
+      if (typeof body.url !== 'string' || body.url === '' || body.url.length > 2000) return c.json({ error: 'url attendue (texte, 2 000 caractères au plus)' }, 400);
+      return replyJson(c, await subjectService.link(found.subject, body.url, viewOf(c).registry.actions, found.dir));
+    },
+  );
+
   app.get('/api/subjects/:id', (c) => {
     const id = c.req.param('id');
     const snapshot = subjectsNow();
@@ -1102,6 +1215,7 @@ export function createApp(options: AppOptions): Hono {
       },
       journey: journey ? { id: journey.id, label: journey.label, provider: journey.provider } : null,
       journeyMissing: journey === null,
+      ...subjectService.notionFields(subject, view.registry.actions),
       timeline,
       documents: documentsOf(subject, timeline, view, inIndexOrder),
       runs: attached.slice(0, MAX_SUBJECT_RUNS).map((run) => ({ ...run.summary, attachment: run.mode })),

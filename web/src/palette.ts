@@ -234,3 +234,83 @@ export function historyShortcuts(now: Date): HistoryShortcut[] {
     },
   ];
 }
+
+// ---------- Création d'un sujet (#38, ADR-0037) ----------
+// Le dialogue « Nouveau sujet » est monté une fois (App) ; le bouton de `/sujets` et la palette l'ouvrent par ce magasin,
+// comme la palette elle-même.
+
+let createOpened = false;
+const createListeners = new Set<() => void>();
+
+/** Élément à qui rendre le focus à la fermeture : le bouton de `/sujets`, ou l'origine de la palette quand elle a ouvert le dialogue. */
+let createOpener: HTMLElement | null = null;
+
+function setCreate(next: boolean): void {
+  if (createOpened === next) return;
+  if (next) {
+    const active = document.activeElement;
+    createOpener = origin?.isConnected ? origin : active instanceof HTMLElement && active !== document.body ? active : null;
+    origin = null;
+  }
+  createOpened = next;
+  for (const listener of createListeners) listener();
+}
+
+/** Fermeture sans création : le focus revient à l'élément qui a ouvert le dialogue, s'il est toujours dans la page (Radix n'a pas de déclencheur). */
+export function restoreCreateOpener(): void {
+  if (createOpener?.isConnected) createOpener.focus({ preventScroll: true });
+  createOpener = null;
+}
+
+export const openCreateSubject = (): void => setCreate(true);
+export const setCreateSubjectOpen = (open: boolean): void => setCreate(open);
+
+function subscribeCreate(listener: () => void): () => void {
+  createListeners.add(listener);
+  return () => createListeners.delete(listener);
+}
+
+export const useCreateSubjectOpen = (): boolean => useSyncExternalStore(subscribeCreate, () => createOpened, () => false);
+
+export interface SubjectCommand {
+  id: 'cmd:subject:create' | 'cmd:subject:propose';
+  kind: 'create' | 'propose';
+  label: string;
+  /** Texte de la deuxième ligne. */
+  meta: string;
+  keywords: string;
+}
+
+/** Le sujet dont la page est ouverte, tel que la palette le connaît : son titre et l'état de son panneau Notion. */
+export interface PaletteSubject {
+  id: string;
+  title: string;
+  /** `notionLink.kind` du serveur ; absent d'un serveur plus ancien que le front. */
+  linkKind: string | undefined;
+}
+
+/**
+ * Commandes de sujet : « Créer un sujet » partout, « Proposer dans Notion : <titre> » sur la page d'un sujet proposable
+ * (état `proposable` : actif, sans lien Notion, aucun run en cours ni proposition à décider).
+ */
+export function subjectCommands(subject: PaletteSubject | null): SubjectCommand[] {
+  const commands: SubjectCommand[] = [
+    {
+      id: 'cmd:subject:create',
+      kind: 'create',
+      label: 'Créer un sujet',
+      meta: 'Un titre, un parcours ; il reste local tant qu’il n’est pas proposé dans Notion',
+      keywords: 'creer nouveau nouvelle sujet ajouter dossier travail',
+    },
+  ];
+  if (subject && subject.linkKind === 'proposable') {
+    commands.push({
+      id: 'cmd:subject:propose',
+      kind: 'propose',
+      label: `Proposer dans Notion : ${subject.title}`,
+      meta: 'Lance un run en lecture seule ; rien n’est écrit avant votre décision',
+      keywords: 'proposer notion roadmap item pousser sujet creer todo',
+    });
+  }
+  return commands;
+}

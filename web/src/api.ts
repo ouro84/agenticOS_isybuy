@@ -1,4 +1,5 @@
 // Client de l'API du serveur. Types recopiés du contrat : le front n'importe rien de src/.
+import type { CreateSubjectPayload } from './createSubjectModel.ts';
 
 export type RunStatus =
   | 'OK'
@@ -383,9 +384,11 @@ export class ApiError extends Error {
   readonly reason: string | null;
   /** Code stable d'un refus 409 (`authorizable.code`, ou `cli-refused` quand c'est le CLI qui refuse) ; null sinon. */
   readonly code: string | null;
+  /** État du panneau Notion donné par un 409 `wrong-state` des routes propose et link (`en-cours`, `a-decider`…) ; null sinon. */
+  readonly kind: string | null;
   constructor(
     status: number, message: string, runId: string | null = null, runStatus: string | null = null, reason: string | null = null,
-    code: string | null = null,
+    code: string | null = null, kind: string | null = null,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -394,6 +397,7 @@ export class ApiError extends Error {
     this.runStatus = runStatus;
     this.reason = reason;
     this.code = code;
+    this.kind = kind;
   }
 }
 
@@ -408,6 +412,7 @@ async function failure(res: Response): Promise<ApiError> {
   let runStatus: string | null = null;
   let reason: string | null = null;
   let code: string | null = null;
+  let kind: string | null = null;
   try {
     const body: unknown = await res.json();
     if (body && typeof body === 'object') {
@@ -416,11 +421,12 @@ async function failure(res: Response): Promise<ApiError> {
       if ('status' in body && typeof body.status === 'string') runStatus = body.status;
       if ('reason' in body && typeof body.reason === 'string') reason = body.reason;
       if ('code' in body && typeof body.code === 'string') code = body.code;
+      if ('kind' in body && typeof body.kind === 'string') kind = body.kind;
     }
   } catch {
     // corps non JSON : on garde le code HTTP
   }
-  return new ApiError(res.status, message, runId, runStatus, reason, code);
+  return new ApiError(res.status, message, runId, runStatus, reason, code, kind);
 }
 
 /** POST d'écriture (garde : `X-AgenticOS: 1`) qui rend `{ id }` sur 202 ; status 0 : serveur injoignable. */
@@ -698,6 +704,8 @@ export interface ActionSummary {
   questionsOnly?: boolean;
   /** Action qui fournit la to-do Notion (D174) ; absent sans elle, et sur un serveur plus ancien (alors pas de squelette de to-do). */
   providesTodo?: boolean;
+  /** Rôle proposition-notion (#38) : se lance depuis la page d'un sujet, pas d'un formulaire ni de la palette. */
+  providesProposal?: boolean;
   /** Description du fournisseur (ADR-0034 §2) : texte brut, jamais interprété ; null ou absent sans description (ancien serveur compris). */
   description?: string | null;
   /** `pattern` : motif que la valeur entière doit respecter (source d'expression régulière), vérifié par le serveur. */
@@ -972,6 +980,10 @@ export interface SubjectDetail {
    * d'un serveur plus ancien que le front : le panneau Documents ne se rend alors pas.
    */
   documents?: SubjectDocuments;
+  /** État du panneau Notion (#38, ADR-0037). Absent d'un serveur plus ancien que le front : le panneau ne se rend alors pas. */
+  notionLink?: NotionLinkState;
+  /** Titre, statut et horizon de l'item Notion lié, lus dans le cache de la to-do ; null si absent du cache ou sujet non lié. */
+  notionItem?: NotionItemView | null;
 }
 
 // --- Documents d'un sujet (ADR-0033) : copie à l'identique des types de `src/subjects/documents.ts` ---------------------
@@ -1120,6 +1132,53 @@ export const fetchSubjects = (signal?: AbortSignal): Promise<SubjectsResponse> =
 
 export const fetchSubject = (id: string, signal?: AbortSignal): Promise<SubjectDetail> =>
   getJson<SubjectDetail>(`/api/subjects/${encodeURIComponent(id)}`, signal);
+
+// --- Sujet créé localement, proposé dans Notion (#38, ADR-0037) -------------------------------------------------------
+
+export type { CreateSubjectPayload } from './createSubjectModel.ts';
+
+/**
+ * État du panneau Notion d'un sujet, calculé par le serveur (`notionLinkState`, src/subjects/notion-link.ts) :
+ * `indisponible` : aucune action du rôle, sujet clos, ou valeur `notion` illisible (alors `reason` le dit, sans proposition) ; `lie` : `notion` rempli ; `proposable` : bouton « Proposer dans Notion »
+ * (`refusedAt` : proposition refusée ; `failedRunId` : run en échec, à vérifier dans Notion avant de reproposer, `failedIsContinuation` : vrai quand c'est une suite autorisée, la seule à avoir pu écrire ; `candidate` :
+ * page que la suite en échec a peut-être créée, D163) ; `en-cours` : un run tourne ; `a-decider` : proposition à valider sur le CR ;
+ * `a-rattacher` : page créée, `candidate` est l'unique URL Notion valide du CR (null : champ de saisie).
+ */
+export type NotionLinkState =
+  | { kind: 'indisponible'; reason?: string }
+  | { kind: 'lie'; url: string }
+  | { kind: 'proposable'; refusedAt: string | null; failedRunId: string | null; failedIsContinuation?: boolean; candidate?: { url: string } | null }
+  | { kind: 'en-cours'; runId: string }
+  | { kind: 'a-decider'; runId: string }
+  | { kind: 'a-rattacher'; runId: string; candidate: { url: string } | null };
+
+export interface NotionItemView {
+  title: string;
+  status: string | null;
+  horizon: string | null;
+}
+
+/**
+ * Crée un sujet (`POST /api/subjects`, 201 `{ id }`). Le serveur lance `agenticos sujet new`, relance en -2 à -9 si l'id est pris.
+ * Erreurs en `ApiError` : 422 refus du CLI (saisie, parcours inconnu), 409 (ids pris ou aucun parcours), 429 porte pleine,
+ * 503 CLI en panne, 0 serveur injoignable.
+ */
+export async function createSubject(payload: CreateSubjectPayload, signal?: AbortSignal): Promise<{ id: string }> {
+  const { status, body } = await postJson('/api/subjects', payload, signal);
+  if (typeof body.id !== 'string') throw new ApiError(status, 'Réponse inattendue du serveur : aucun identifiant de sujet.');
+  return { id: body.id };
+}
+
+/** « Proposer dans Notion » : lance l'action du rôle `proposition-notion` sur ce sujet (202 `{ id }` du run). 409 : état autre que `proposable`, ou run déjà en cours (`runId`). */
+export const proposeInNotion = (subjectId: string, signal?: AbortSignal): Promise<{ id: string }> =>
+  postForId(`/api/subjects/${encodeURIComponent(subjectId)}/notion/propose`, {}, signal);
+
+/** « Rattacher à » : écrit la ligne `notion` de `sujet.yaml` par `sujet lier` (200). 422 : URL refusée par le CLI ; 409 : état autre que `a-rattacher`. */
+export async function linkNotion(subjectId: string, url: string, signal?: AbortSignal): Promise<{ subjectId: string; notion: string }> {
+  const { status, body } = await postJson(`/api/subjects/${encodeURIComponent(subjectId)}/notion/link`, { url }, signal);
+  if (typeof body.subjectId !== 'string' || typeof body.notion !== 'string') throw new ApiError(status, 'Réponse inattendue du serveur : sujet non rattaché.');
+  return { subjectId: body.subjectId, notion: body.notion };
+}
 
 /**
  * Aperçu d'un fichier produit (ADR-0033), adressé par run et position dans `meta.outputs`, jamais par un chemin.

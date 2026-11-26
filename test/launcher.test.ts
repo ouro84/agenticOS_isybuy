@@ -782,6 +782,16 @@ describe('Sujet new — arguments du CLI et traduction de ses codes (#37, ADR-00
     ]);
   });
 
+  it('création locale : une option --jira= par clé de jiraKeys, documents et id imposé, --registry en dernier', () => {
+    const args = cliArgs({
+      ...base, notion: null, jiraKey: null, jiraKeys: ['IDT-1', 'MT-2'], documents: [{ title: 'A|B', url: 'https://x.test/d' }, { title: null, url: 'https://y.test/e' }], id: 'sujet-20261127',
+    }, 'cli.ts');
+    assert.deepEqual(args, [
+      'cli.ts', 'sujet', 'new', '--titre=Facturation', '--parcours=produit', '--jira=IDT-1', '--jira=MT-2',
+      '--document=A|B|https://x.test/d', '--document=https://y.test/e', '--id=sujet-20261127', '--registry', registry,
+    ]);
+  });
+
   it('un titre qui commence par `-` ou imite une option reste un seul argument collé à --titre', () => {
     const args = cliArgs({ ...base, title: '-x --registry=y' }, 'cli.ts');
     assert.ok(args.includes('--titre=-x --registry=y'));
@@ -842,5 +852,50 @@ describe('Sujet marquer — arguments du CLI et traduction de ses codes (#39, AD
   ];
   for (const [label, input, expected] of table) {
     it(label, () => assert.deepEqual(translateCliExit(input, 'subject-mark'), expected));
+  }
+});
+
+describe('Sujet new --document et sujet lier — arguments du CLI et traduction de ses codes (#38)', () => {
+  const newBase = { command: 'subject-new' as const, title: 'Facturation', journeyId: 'produit', notion: null, jiraKey: null, registryFile: registry };
+
+  it('subject-new : un --document collé par document, avec ou sans titre, dans l\'ordre, avant --registry', () => {
+    const documents = [{ title: 'A|B', url: 'https://x.test/1' }, { title: null, url: 'https://x.test/2' }];
+    assert.deepEqual(cliArgs({ ...newBase, documents }, 'cli.ts'), [
+      'cli.ts', 'sujet', 'new', '--titre=Facturation', '--parcours=produit',
+      '--document=A|B|https://x.test/1', '--document=https://x.test/2', '--registry', registry,
+    ]);
+    assert.deepEqual(cliArgs({ ...newBase, documents: [] }, 'cli.ts'), cliArgs(newBase, 'cli.ts'));
+  });
+
+  it('subject-new : un titre de document qui commence par `-` reste collé à --document', () => {
+    const args = cliArgs({ ...newBase, documents: [{ title: '--registry=x', url: 'https://x.test/1' }] }, 'cli.ts');
+    assert.ok(args.includes('--document=--registry=x|https://x.test/1'));
+    assert.equal(args.filter((arg) => arg === '--registry').length, 1);
+  });
+
+  const link = { command: 'subject-link' as const, subjectId: 'facturation', notion: 'https://www.notion.so/x-0123456789abcdef0123456789abcdef' };
+
+  it('subject-link : --notion collé, id derrière `--`, aucun --registry', () => {
+    assert.deepEqual(cliArgs(link, 'cli.ts'), ['cli.ts', 'sujet', 'lier', `--notion=${link.notion}`, '--', 'facturation']);
+    const odd = cliArgs({ ...link, subjectId: '-x' }, 'cli.ts');
+    assert.ok(odd.indexOf('--') < odd.indexOf('-x'));
+  });
+
+  const table: [string, CliExit, LaunchResult][] = [
+    ['code 0 : ligne « Sujet <id> lié »', exit({ stdout: 'Sujet facturation lié\n' }), { ok: true, id: 'facturation' }],
+    ['code 0 sans ligne', exit({ stdout: 'Sujet facturation\n' }), { ok: false, status: 503, error: 'le CLI n’a pas rendu de confirmation' }],
+    [
+      'code 2 « Rattachement impossible : » → 422 cli-refused avec la raison',
+      exit({ code: 2, stderr: 'Rattachement impossible : notion déjà rempli\n\nUsage : agenticos sujet lier\n' }),
+      { ok: false, status: 422, error: 'rattachement impossible', code: 'cli-refused', reason: 'notion déjà rempli' },
+    ],
+    ['autre code 2 → 400', exit({ code: 2, stderr: '--notion manquant\n' }), { ok: false, status: 400, error: '--notion manquant' }],
+    ['code 1 : verrou ou écriture → 503', exit({ code: 1, stderr: 'Rattachement impossible : verrou des sujets non obtenu en 5 s\n' }), { ok: false, status: 503, error: 'le CLI a échoué' }],
+    ['erreur de spawn', exit({ code: null, spawnError: new Error('spawn ENOENT') }), { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' }],
+    ['délai dépassé, sans ligne', exit({ code: null, timedOut: true }), { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' }],
+    ['délai dépassé, ligne lue', exit({ code: null, timedOut: true, stdout: 'Sujet facturation lié\n' }), { ok: true, id: 'facturation' }],
+  ];
+  for (const [label, input, expected] of table) {
+    it(label, () => assert.deepEqual(translateCliExit(input, 'subject-link'), expected));
   }
 });

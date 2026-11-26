@@ -1,0 +1,158 @@
+/*
+ * Bloc Notion d'un sujet (#38, maquette « cycle Notion », placement 1) : une ligne sous les liens de l'en-tête, teintée par
+ * le statut du cycle (data-status : EN_COURS, A_VALIDER, OK). Boutons, champs et pastilles d'erreur viennent de styles.css
+ * et launch.css ; jetons de tokens.css seulement.
+ */
+
+.nt-line {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 12px;
+  margin-top: var(--space-3);
+  padding: 10px 12px;
+  background: var(--color-surface-hover);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-border);
+}
+.nt-line[data-status] {
+  box-shadow: inset 0 0 0 var(--border-width-control) var(--badge-fg);
+}
+.nt-line:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+.nt-line > .slot {
+  --slot-size: 32px;
+}
+.nt-line__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.nt-line__k {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-family: var(--font-display);
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+  line-height: 1.25;
+}
+.nt-line__label {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.nt-line__s {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  overflow-wrap: anywhere;
+}
+.nt-line__warn {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  padding: 6px 10px;
+  background: var(--color-status-timeout-soft);
+  color: var(--color-text);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-small);
+}
+.nt-line__warn > .icon {
+  flex: none;
+  color: var(--color-status-timeout);
+  transform: translateY(2px);
+}
+.nt-line__acts {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.nt-line__acts:empty {
+  display: none;
+}
+.nt-line__run {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-accent-strong);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+}
+.nt-line__url {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.nt-line__error {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+/* Le titre d'une alerte ne se rétrécit pas par défaut (launch.css) : étroit, il déborderait de la ligne */
+.nt-line__error .formalert__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.btn--wrap {
+  min-height: var(--control-height-s);
+  padding-block: 6px;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.25;
+}
+
+/* Champ d'adresse du rattachement : champ et bouton sur une ligne, aide ou erreur dessous */
+.nt-attach {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px 8px;
+  width: 100%;
+}
+.nt-attach .field {
+  gap: 4px;
+}
+.nt-attach .field__error,
+.nt-attach .field__hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+/* Rattaché : la légende sous les liens (titre lu dans la to-do, lecture seule) */
+.nt-note {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .nt-attach {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Écran tactile ou étroit : toute cible fait au moins 44 px */
+@media (max-width: 560px), (pointer: coarse) {
+  .nt-line .btn--sm,
+  .nt-line__run {
+    min-height: var(--touch);
+  }
+  .nt-line__run {
+    display: inline-flex;
+    align-items: center;
+  }
+}

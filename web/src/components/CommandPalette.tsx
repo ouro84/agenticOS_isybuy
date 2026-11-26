@@ -4,7 +4,7 @@ import { Command } from 'cmdk';
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, MutableRefObject, PointerEvent } from 'react';
-import { fetchRuns, followTodo, launchRun, refreshTodo } from '../api.ts';
+import { fetchRuns, fetchSubject, followTodo, launchRun, proposeInNotion, refreshTodo } from '../api.ts';
 import type { ActionSummary, RunSummary, SubjectItem, TodoItemView, TodoReadyView } from '../api.ts';
 import { isLaunchable } from '../actionsModel.ts';
 import { formatAgo, formatDate, motionSeconds, plural } from '../format.ts';
@@ -18,15 +18,18 @@ import {
   historyShortcuts,
   matchActions,
   matchCommands,
+  openCreateSubject,
   openPalette,
   restoreOriginFocus,
+  subjectCommands,
   togglePalette,
   usePaletteOpen,
 } from '../palette.ts';
-import type { HistoryShortcut, PaletteCommand } from '../palette.ts';
+import type { HistoryShortcut, PaletteCommand, PaletteSubject, SubjectCommand } from '../palette.ts';
+import { describeNotionError } from '../notionLinkModel.ts';
 import { useSeason } from '../izy/useSeason.ts';
 import { getPrefs, setBubbles, setSeason, setSound, subscribePrefs } from '../prefs.ts';
-import { actionPath, actionsPath, historyPath, navigate, requestTitleFocus, runPath, subjectPath, subjectsPath } from '../routes.ts';
+import { actionPath, actionsPath, historyPath, navigate, requestTitleFocus, runPath, subjectPath, subjectsPath, useRoute } from '../routes.ts';
 import { isAllSubjectsQuery, matchSubjects, matchesAllSubjects } from '../subjectModel.ts';
 import { setTheme, useTheme } from '../theme.ts';
 import { REFRESH_LABEL, matchFollowItems, matchesRefreshCommand } from '../todoModel.ts';
@@ -95,6 +98,30 @@ function useRunResults(query: string): RunResults {
   return state;
 }
 
+/**
+ * Sujet dont la page est ouverte, lu une fois à l'ouverture de la palette : son titre et l'état de son panneau Notion
+ * décident de « Proposer dans Notion ». Lecture qui échoue : pas de commande, la palette ne se plaint pas.
+ */
+function usePaletteSubject(open: boolean, id: string | null): PaletteSubject | null {
+  const [subject, setSubject] = useState<PaletteSubject | null>(null);
+  useEffect(() => {
+    if (!open || id === null) {
+      setSubject(null);
+      return;
+    }
+    const controller = new AbortController();
+    fetchSubject(id, controller.signal)
+      .then((detail) => {
+        if (!controller.signal.aborted) setSubject({ id, title: detail.subject.title, linkKind: detail.notionLink?.kind });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSubject(null);
+      });
+    return () => controller.abort();
+  }, [open, id]);
+  return subject;
+}
+
 interface BodyProps {
   actions: ActionSummary[];
   /** Les actions ne sont pas encore lues : ni « Aucune action » ni liste vide trompeuse en attendant. */
@@ -111,9 +138,13 @@ interface BodyProps {
   todo: TodoReadyView | null;
   /** Posé par le corps : « revient à la liste » depuis le choix du parcours ; rend vrai si l'Échap a été consommé (la palette reste ouverte). */
   backRef: MutableRefObject<(() => boolean) | null>;
+  /** Sujet de la page ouverte (état du panneau Notion compris) ; null hors page de sujet. */
+  currentSubject: PaletteSubject | null;
+  /** Ferme la palette sans rendre le focus à l'élément d'origine, puis ouvre le dialogue « Nouveau sujet ». */
+  onCreateSubject: () => void;
 }
 
-function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subjects, subjectsLoading = false, todo, backRef }: BodyProps) {
+function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subjects, subjectsLoading = false, todo, backRef, currentSubject, onCreateSubject }: BodyProps) {
   const [query, setQuery] = useState('');
   const [value, setValue] = useState('');
   const [sendingId, setSendingId] = useState<string | null>(null);
@@ -163,6 +194,8 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
   const subjectHits = useMemo(() => matchSubjects(subjects, query), [subjects, query]);
   const showAllSubjects = subjects.length > 0 && matchesAllSubjects(query);
   const subjectCount = subjectHits.length + (showAllSubjects ? 1 : 0);
+  // Commandes de sujet (#38) : « Créer un sujet », et « Proposer dans Notion : <titre> » sur la page d'un sujet proposable.
+  const subjectCmdHits = useMemo(() => matchCommands(subjectCommands(currentSubject), query), [currentSubject, query]);
   // To-do Notion : sans texte, seule la commande de lecture, rangée avec les réglages ; avec du texte, un groupe à elle.
   const typed = query.trim() !== '';
   const refreshHit = todo !== null && matchesRefreshCommand(query);
@@ -170,7 +203,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
   const canFollow = todo !== null && todo.journeys.length > 0;
   const followHits = useMemo(() => (todo && canFollow ? matchFollowItems(todo.items, query) : []), [todo, canFollow, query]);
   const todoCount = (refreshHit && typed ? 1 : 0) + followHits.length;
-  const total = shown.length + historyHits.length + todoCount + subjectCount + commands.length + (refreshHit && !typed ? 1 : 0) + runs.items.length;
+  const total = shown.length + historyHits.length + todoCount + subjectCmdHits.length + subjectCount + commands.length + (refreshHit && !typed ? 1 : 0) + runs.items.length;
   const firstTodoValue = (next: string): string | null => {
     if (!todo) return null;
     const hits = canFollow ? matchFollowItems(todo.items, next) : [];
@@ -246,6 +279,36 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
       setTodoBusy(null);
       failTodo(err, 'Suivi impossible');
     }
+  };
+
+  /** « Proposer dans Notion : titre » : lance l'action du rôle sur ce sujet et ouvre le run. */
+  const proposeNow = async (subject: PaletteSubject): Promise<void> => {
+    if (inFlight.size > 0) {
+      if (todoBusy === null && sendingId === null) setFailure(ALREADY_SENDING);
+      return;
+    }
+    const key = 'subject:propose';
+    inFlight.add(key);
+    setTodoBusy(key);
+    setFailure(null);
+    try {
+      const { id } = await proposeInNotion(subject.id);
+      inFlight.delete(key);
+      if (alive.current) go(runPath(id));
+    } catch (err) {
+      inFlight.delete(key);
+      if (!alive.current) return;
+      setTodoBusy(null);
+      const view = describeNotionError(err, 'propose');
+      const status = typeof err === 'object' && err !== null && 'status' in err && typeof err.status === 'number' ? err.status : 0;
+      setFailure({ status, title: view.title, message: view.message, runId: view.runId });
+    }
+  };
+
+  const chooseSubjectCommand = (command: SubjectCommand): void => {
+    takeWantForm();
+    if (command.kind === 'create') onCreateSubject();
+    else if (currentSubject) void proposeNow(currentSubject);
   };
 
   const onRefresh = (): void => {
@@ -351,7 +414,9 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
     : todoBusy !== null
       ? todoBusy === 'todo:refresh'
         ? 'Lancement de la lecture de la to-do Notion…'
-        : 'Création du sujet…'
+        : todoBusy === 'subject:propose'
+          ? 'Lancement de la proposition dans Notion…'
+          : 'Création du sujet…'
       : runs.loading || actionsLoading
         ? 'Recherche en cours…'
         : choosing && todo
@@ -360,6 +425,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
               plural(shown.length, 'action', 'actions'),
               plural(historyHits.length, 'raccourci Historique', 'raccourcis Historique'),
               ...(todo ? [plural(followHits.length, 'ligne à suivre', 'lignes à suivre'), ...(refreshHit ? ['Rafraîchir la to-do Notion'] : [])] : []),
+              plural(subjectCmdHits.length, 'commande de sujet', 'commandes de sujet'),
               plural(subjectHits.length, 'sujet', 'sujets'),
               plural(commands.length, 'réglage', 'réglages'),
               plural(runs.items.length, 'compte rendu', 'comptes rendus'),
@@ -400,9 +466,11 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
             const firstCommand = matchCommands(buildCommands(prefs, { setSound, setBubbles, setSeason }, undefined, inSeason), next)[0];
             const firstSubject = matchSubjects(subjects, next)[0];
             const firstTodo = firstTodoValue(next);
+            const firstSubjectCmd = matchCommands(subjectCommands(currentSubject), next)[0];
             if (first) setValue(`action:${first.id}`);
             else if (firstHistory && next.trim() !== '') setValue(firstHistory.id);
             else if (firstTodo) setValue(firstTodo);
+            else if (firstSubjectCmd && next.trim() !== '') setValue(firstSubjectCmd.id);
             else if (subjects.length > 0 && isAllSubjectsQuery(next)) setValue('subject:all');
             else if (firstSubject) setValue(`subject:${firstSubject.id}`);
             else if (subjects.length > 0 && matchesAllSubjects(next) && next.trim() !== '') setValue('subject:all');
@@ -546,6 +614,28 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
                   </span>
                   <span className="palette__tag" data-kind={busy ? 'sending' : 'follow'}>
                     {busy ? 'Envoi…' : 'Suivre'}
+                  </span>
+                </Command.Item>
+              );
+            })}
+          </Command.Group>
+        ) : null}
+
+        {!choosing && subjectCmdHits.length > 0 ? (
+          <Command.Group heading={<GroupHeading label="Créer" count={subjectCmdHits.length} />} className="palette__group">
+            {subjectCmdHits.map((command) => {
+              const busy = command.kind === 'propose' && todoBusy === 'subject:propose';
+              return (
+                <Command.Item key={command.id} value={command.id} className="palette__item" data-sending={busy} onSelect={() => chooseSubjectCommand(command)}>
+                  <Cursor active={value === command.id} slide={slide} />
+                  <span className="palette__icon">{busy ? <Spinner /> : command.kind === 'create' ? <PlusIcon /> : <PlayIcon />}</span>
+                  <span className="palette__main">
+                    <span className="palette__label">{command.label}</span>
+                    <span className="palette__meta">{command.meta}</span>
+                  </span>
+                  <span className="palette__tag" data-kind={busy ? 'sending' : command.kind === 'create' ? 'form' : 'instant'}>
+                    {busy ? 'Envoi…' : command.kind === 'create' ? 'Ouvrir' : 'Proposer'}
+                    {busy ? null : command.kind === 'create' ? <ArrowIcon /> : <PlayIcon />}
                   </span>
                 </Command.Item>
               );
@@ -832,6 +922,8 @@ export function CommandPalette() {
   const todoPoll = useTodo(open);
   const todo = todoPoll.data?.available ? todoPoll.data : null;
   const backRef = useRef<(() => boolean) | null>(null);
+  const route = useRoute();
+  const currentSubject = usePaletteSubject(open, route.name === 'subject' ? route.id : null);
   const actionsLoading = open && data === null && !error;
   // Ni déclencheur cloud ni action qui reçoit des questions (#30) : celle-ci ne part que par « Envoyer à… ».
   const actions = useMemo(() => (data?.items ?? []).filter(isLaunchable), [data]);
@@ -904,6 +996,13 @@ export function CommandPalette() {
             subjectsLoading={open && subjectsPoll.data === null && !subjectsPoll.error}
             todo={todo}
             backRef={backRef}
+            currentSubject={currentSubject}
+            onCreateSubject={() => {
+              // Le dialogue prend le focus à son ouverture : la palette ne le rend pas à l'élément d'origine.
+              restoreFocus.current = false;
+              closePalette();
+              openCreateSubject();
+            }}
           />
         </Dialog.Content>
       </Dialog.Portal>

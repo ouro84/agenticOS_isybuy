@@ -52,10 +52,11 @@ export const activityOf = (map: Map<string, ActionActivity>, id: string): Action
 
 /**
  * Action qu'on lance d'un formulaire ou de la palette : ni déclencheur cloud (il se lit, il ne se lance pas), ni action qui
- * reçoit des questions (#30, `questionsOnly` : elle ne part que par « Envoyer à… » depuis le CR d'un autre run).
+ * reçoit des questions (#30, `questionsOnly` : elle ne part que par « Envoyer à… » depuis le CR d'un autre run), ni action du
+ * rôle proposition-notion (#38 : titre et Jira viennent du sujet, le lancement passe par sa page).
  */
-export const isLaunchable = (action: Pick<ActionSummary, 'runner' | 'questionsOnly'>): boolean =>
-  action.runner !== 'cloud-trigger' && action.questionsOnly !== true;
+export const isLaunchable = (action: Pick<ActionSummary, 'runner' | 'questionsOnly' | 'providesProposal'>): boolean =>
+  action.runner !== 'cloud-trigger' && action.questionsOnly !== true && action.providesProposal !== true;
 
 /** Dernier résultat connu : le plus récent du Planificateur (journal hérité compris) et de la liste des runs. */
 export function lastResultOf(action: ActionSummary, activity: ActionActivity): LastResult | null {

@@ -114,6 +114,10 @@ describe('isLaunchable (#30)', () => {
     assert.equal(isLaunchable({ runner: 'claude', questionsOnly: true }), false);
     assert.equal(isLaunchable({ runner: 'cloud-trigger' }), false);
   });
+  it('l’action du rôle proposition-notion se lance depuis la page d’un sujet seulement (#38)', () => {
+    assert.equal(isLaunchable({ runner: 'claude', providesProposal: true }), false);
+    assert.equal(isLaunchable({ runner: 'claude', providesProposal: false }), true);
+  });
 });
 
 // ---------- #79 : blocs par étape de parcours, filtres, textes écrits ----------
