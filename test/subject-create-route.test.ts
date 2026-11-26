@@ -231,9 +231,16 @@ describe('POST /api/subjects : corps', () => {
     await bad({ ...valid, documents: [{ title: 'a\nb', url: 'https://x.test/' }] });
     await bad({ ...valid, documents: Array.from({ length: 51 }, (_, n) => ({ url: `https://x.test/${n}` })) });
   });
-  it('corps de plus de 8 Ko : 413', async () => {
-    const reply = await post(makeApp(), { ...valid, documents: Array.from({ length: 50 }, (_, n) => ({ title: 'T'.repeat(100), url: `https://x.test/${'a'.repeat(100)}${n}` })) });
+  it('50 documents de 2 000 caractères (titre de 120) passent la limite du corps (C3)', async () => {
+    const documents = Array.from({ length: 50 }, (_, n) => ({ title: 'T'.repeat(120), url: `https://x.test/${'a'.repeat(1900)}${String(n).padStart(2, '0')}` }));
+    assert.ok(documents.every((doc) => doc.url.length <= 2000));
+    const reply = await post(makeApp(), { ...valid, documents });
+    assert.equal(reply.status, 201, JSON.stringify(reply.json));
+  });
+  it('corps de plus de 128 Ko : 413 avec le plafond dans le message', async () => {
+    const reply = await post(makeApp(), { ...valid, documents: Array.from({ length: 50 }, (_, n) => ({ title: 'é'.repeat(120), url: `https://x.test/${'a'.repeat(2400)}${n}` })) });
     assert.equal(reply.status, 413);
+    assert.match(reply.json.error, /128 Ko/);
     assert.equal(calls.length, 0);
   });
   it('sans application/json : 415 ; sans X-AgenticOS ou avec un Origin étranger : refusé par la garde', async () => {

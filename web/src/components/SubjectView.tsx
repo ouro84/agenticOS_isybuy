@@ -44,7 +44,7 @@ function Chips({ data }: { data: SubjectDetail }) {
     <ul className="subj-chips" aria-label="Liens du sujet">
       {subject.notion ? (
         <li>
-          <a className="btn btn--sm subj-chiplink" href={subject.notion} target="_blank" rel="noopener noreferrer">
+          <a className="btn btn--sm subj-chiplink" href={subject.notion} target="_blank" rel="noopener noreferrer" data-notion-chip>
             <DocIcon />
             Notion
             {data.notionItem !== undefined ? (

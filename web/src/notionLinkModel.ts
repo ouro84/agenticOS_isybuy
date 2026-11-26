@@ -9,7 +9,7 @@ export const FAILED_CONTINUATION_WARNING = 'La suite a échoué : vérifiez dans
 
 export const PROPOSE_LABEL = 'Proposer dans Notion';
 
-export type NotionLineKind = 'proposable' | 'en-cours' | 'a-decider' | 'a-rattacher';
+export type NotionLineKind = 'proposable' | 'en-cours' | 'a-decider' | 'a-rattacher' | 'indisponible';
 
 /** Ce que la ligne affiche : jamais calculé dans le composant. `null` : aucune ligne (rien à proposer, ou déjà rattaché). */
 export interface NotionLineView {
@@ -40,9 +40,13 @@ export interface NotionLineOptions {
 
 export function notionLineView(link: NotionLinkState | undefined | null, options: NotionLineOptions): NotionLineView | null {
   const { formatDate } = options;
-  if (!link || link.kind === 'indisponible' || link.kind === 'lie') return null;
+  if (!link || link.kind === 'lie') return null;
+  if (link.kind === 'indisponible' && !link.reason) return null;
   const base = { warning: null, propose: false, runId: null, runLabel: null, candidateUrl: null, askUrl: false, text: null };
   switch (link.kind) {
+    case 'indisponible':
+      // Valeur `notion` illisible : proposer risquerait un doublon, le motif dit quoi corriger.
+      return { ...base, kind: 'indisponible', status: null, title: 'Proposition impossible', text: link.reason ?? null };
     case 'proposable': {
       const failed = link.failedRunId !== null;
       // D163 : seule une suite autorisée a pu créer la page ; le serveur le dit (`failedIsContinuation`), vrai par prudence s'il se tait.
@@ -120,8 +124,10 @@ export interface NotionErrorView {
   kind: NotionErrorKind;
   title: string;
   message: string;
-  /** Run en cours qui bloque (409 de la proposition) ; null sinon. */
+  /** Run vers lequel pointe l'erreur (run en cours, ou CR à valider) ; null sinon. */
   runId: string | null;
+  /** Libellé du lien vers `runId`. */
+  runLabel: string | null;
   /** L'état du sujet a changé : relire la page. */
   stale: boolean;
 }
@@ -137,25 +143,40 @@ export function describeNotionError(error: unknown, action: 'propose' | 'link'):
     error instanceof Error ? error.message : typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string' ? error.message : String(error);
   const runId = typeof error === 'object' && error !== null && 'runId' in error && typeof error.runId === 'string' ? error.runId : null;
   const reason = typeof error === 'object' && error !== null && 'reason' in error && typeof error.reason === 'string' && error.reason !== '' ? error.reason : null;
+  const kind = typeof error === 'object' && error !== null && 'kind' in error && typeof error.kind === 'string' ? error.kind : null;
   const verb = action === 'propose' ? 'Proposition non lancée' : 'Rattachement impossible';
   if (status === 409) {
-    return runId
-      ? { kind: 'occupe', title: `${verb} : un run tourne déjà`, message: 'Une proposition est déjà en cours pour ce sujet.', runId, stale: true }
-      : { kind: 'etat', title: `${verb} : l’état du sujet a changé`, message: `${message} La page est relue.`, runId: null, stale: true };
+    const changed = `${verb} : l’état du sujet a changé`;
+    // Le run n'est cité que pour une proposition en cours (ou son CR à décider) : un autre état n'a pas de run qui bloque.
+    if (kind === 'en-cours' || (kind === null && runId !== null)) {
+      return { kind: 'occupe', title: `${verb} : un run tourne déjà`, message: 'Une proposition est déjà en cours pour ce sujet.', runId, runLabel: runId ? 'Ouvrir le run en cours' : null, stale: true };
+    }
+    const by: Record<string, string> = {
+      'a-decider': 'Une proposition attend votre décision dans son compte rendu. La page est relue.',
+      'a-rattacher': 'La page Notion est créée : il reste à la rattacher. La page est relue.',
+      lie: 'Ce sujet est déjà rattaché à une page Notion. La page est relue.',
+      indisponible: 'Notion n’est pas disponible pour ce sujet (sujet clos, action absente ou valeur notion illisible). La page est relue.',
+      proposable: 'Il n’y a aucune page à rattacher : aucune proposition n’a abouti. La page est relue.',
+    };
+    return {
+      kind: 'etat', title: changed, message: (kind !== null ? by[kind] : undefined) ?? `${message} La page est relue.`,
+      runId: kind === 'a-decider' ? runId : null, runLabel: kind === 'a-decider' && runId ? 'Décider dans le CR' : null, stale: true,
+    };
   }
   // Le serveur met le motif dans `reason` (le CLI ou la vérification d'hôte) ; `error` n'est que le titre générique.
-  if (status === 422) return { kind: 'refus', title: `${verb} : saisie refusée`, message: reason === null ? message : `${reason.replace(/[.]*$/, '')}.`, runId: null, stale: false };
+  if (status === 422) return { kind: 'refus', title: `${verb} : saisie refusée`, message: reason === null ? message : `${reason.replace(/[.]*$/, '')}.`, runId: null, runLabel: null, stale: false };
   if (status === 429) {
-    return { kind: 'occupe', title: `${verb} : trop de lancements en cours`, message: 'Rien n’a été écrit. Réessayez dans un instant.', runId: null, stale: false };
+    return { kind: 'occupe', title: `${verb} : trop de lancements en cours`, message: 'Rien n’a été écrit. Réessayez dans un instant.', runId: null, runLabel: null, stale: false };
   }
   if (status === 503) {
-    return { kind: 'panne', title: `${verb} : écriture impossible`, message: `${message} Rien n’a été changé ; réessayez dans un instant.`, runId: null, stale: false };
+    return { kind: 'panne', title: `${verb} : écriture impossible`, message: `${message} Rien n’a été changé ; réessayez dans un instant.`, runId: null, runLabel: null, stale: false };
   }
   return {
     kind: 'panne',
     title: `${verb} : le serveur ne répond pas`,
     message: 'Rien n’a été écrit. Réessayez quand le serveur est revenu (bandeau de santé).',
     runId: null,
+    runLabel: null,
     stale: false,
   };
 }

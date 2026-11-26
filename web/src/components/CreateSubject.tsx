@@ -65,6 +65,10 @@ const stepsText = (journey: ActionsJourney): string => `${journey.steps.length} 
 
 export function CreateSubject({ open, onOpenChange, journeys, onCreated, onJourneysStale, initialTitle }: CreateSubjectProps) {
   const guard = useRef<Guard>({ busy: false, dirty: false, created: false });
+  // Le composant reste monté entre deux ouvertures : « créé » d'une ouverture ne doit pas faire croire à la suivante qu'un sujet est créé.
+  useEffect(() => {
+    if (open) guard.current.created = false;
+  }, [open]);
 
   return (
     <Dialog.Root

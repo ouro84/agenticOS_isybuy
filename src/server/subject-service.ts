@@ -15,6 +15,7 @@ import type { Subject } from '../subjects/store.ts';
 import type { IndexedRun, RunIndex } from './index.ts';
 import type { LaunchGate } from './launch-gate.ts';
 import type { Launcher } from './launcher.ts';
+import { createdPagesOfRun } from './notion-created.ts';
 import type { SubjectIndex } from './subjects.ts';
 
 /** Rôle de l'action qui prépare la proposition de création d'un sujet dans Notion (ADR-0037) : trouvée par ce rôle, jamais par son id. */
@@ -41,6 +42,8 @@ export interface SubjectServiceOptions {
   registryFile: string;
   /** Items du cache de la to-do (titre, statut, horizon) ; null sans to-do. Jamais de lecture Notion. */
   todoItems?: () => { url: string; title: string; status: string | null; horizon: string | null }[] | null;
+  /** Pages créées par un run, lues dans son transcript (S1) ; le transcript du run par défaut. */
+  createdPages?: (runId: string) => string[] | null;
   now?: () => number;
 }
 
@@ -53,17 +56,34 @@ export function proposalActionOf(actions: readonly Action[]): ClaudeAction | nul
 }
 
 /**
- * Runs de l'action du rôle rattachés à un sujet : racines portant `subjectId` (explicite) et leurs suites (même action,
- * `parentRunId` = une racine). Une seule passe sur l'index.
+ * Runs de l'action du rôle rattachés à un sujet : racines portant `subjectId` (explicite) et toutes leurs suites (même
+ * action), à tous les niveaux d'une chaîne « Continuer » : la racine se déduit des `parentRunId`, à défaut de `rootRunId`.
+ * Une seule passe sur l'index.
  */
 export function groupProposalRuns(entries: readonly IndexedRun[], actionId: string): Map<string, ProposalRunView[]> {
   const ofAction = entries.filter((entry) => entry.meta.actionId === actionId);
+  const byFolder = new Map(ofAction.map((entry) => [entry.folder, entry]));
   const rootSubject = new Map<string, string>();
   const groups = new Map<string, ProposalRunView[]>();
-  const add = (subjectId: string, entry: IndexedRun) => {
+  const rootOf = (entry: IndexedRun): string | null => {
+    let current = entry;
+    for (let hops = 0; hops < 100; hops++) {
+      const parent = current.meta.parentRunId;
+      if (!parent) return current.folder;
+      const next = byFolder.get(parent);
+      if (next === undefined) {
+        const declared = entry.meta.rootRunId;
+        return typeof declared === 'string' && rootSubject.has(declared) ? declared : null;
+      }
+      current = next;
+    }
+    return null;
+  };
+  const add = (subjectId: string, entry: IndexedRun, rootRunId: string | null) => {
     const view: ProposalRunView = {
       id: entry.folder,
       parentRunId: entry.meta.parentRunId ?? null,
+      rootRunId,
       status: entry.meta.status,
       createdAt: entry.meta.createdAt,
       refusedAt: entry.decision?.outcome === 'refused' ? entry.decision.at : null,
@@ -77,25 +97,49 @@ export function groupProposalRuns(entries: readonly IndexedRun[], actionId: stri
     const subjectId = entry.meta.subjectId;
     if (entry.meta.parentRunId || typeof subjectId !== 'string' || subjectId === '') continue;
     rootSubject.set(entry.folder, subjectId);
-    add(subjectId, entry);
+    add(subjectId, entry, null);
   }
   for (const entry of ofAction) {
-    const parent = entry.meta.parentRunId;
-    if (!parent) continue;
-    const subjectId = rootSubject.get(parent);
-    if (subjectId !== undefined) add(subjectId, entry);
+    if (!entry.meta.parentRunId) continue;
+    const root = rootOf(entry);
+    const subjectId = root === null ? undefined : rootSubject.get(root);
+    if (subjectId !== undefined && root !== null) add(subjectId, entry, root);
   }
   return groups;
 }
 
 interface StateDeps {
   index: Pick<RunIndex, 'list'> & Partial<Pick<RunIndex, 'report'>>;
+  /** Pages créées par un run (transcript, S1) ; le transcript du run par défaut. */
+  createdPages?: (runId: string) => string[] | null;
+  /** Items du cache de la to-do : une page qui y figure n'est pas une page tout juste créée (S1). */
+  todoItems?: () => { url: string }[] | null;
 }
 
+/** Sujet dont `notion` est illisible (avertissement « notion ignorée ») : proposer risquerait un doublon. */
+const NOTION_IGNORED = /^notion ignorée/;
+
 function stateOf(subject: Subject, action: ClaudeAction | null, runs: ProposalRunView[], deps: StateDeps): NotionLinkState {
+  const unreadable = subject.warnings.find((warning) => NOTION_IGNORED.test(warning));
+  if (unreadable !== undefined && subject.notion === null) {
+    return { kind: 'indisponible', reason: `la valeur notion de sujet.yaml est illisible (${unreadable}) : corrigez-la avant de proposer` };
+  }
+  let known: Set<string> | null = null;
+  const knownPages = (): Set<string> => {
+    if (known === null) {
+      known = new Set();
+      for (const item of deps.todoItems?.() ?? []) {
+        const page = notionPageId(item.url);
+        if (page !== null) known.add(page);
+      }
+    }
+    return known;
+  };
   return notionLinkState({
     status: subject.status, notion: subject.notion, hasAction: action !== null, runs,
     reportOf: (runId) => deps.index.report?.(runId)?.body ?? null,
+    createdPagesOf: deps.createdPages ?? createdPagesOfRun,
+    isKnownPage: (page) => knownPages().has(page),
   });
 }
 
@@ -111,8 +155,9 @@ export function notionLinkOf(subject: Subject, actions: readonly Action[], deps:
 }
 
 /**
- * D162 : pages Notion (identifiant de page) dont la création est faite mais pas encore rattachée, avec le sujet à l'état
- * `a-rattacher` qui les attend. Seules comptent les candidates uniques ; la to-do les traite comme suivies par ce sujet.
+ * D162 : pages Notion (identifiant de page) dont la création est faite mais pas encore rattachée, avec le sujet qui les
+ * attend : état `a-rattacher`, ou `proposable` avec la candidate d'une suite en échec (D163). Seules comptent les
+ * candidates uniques ; la to-do les traite comme suivies par ce sujet.
  */
 export function pendingNotionPages(actions: readonly Action[], deps: StateDeps & { subjects: Pick<SubjectIndex, 'current'> }): Map<string, string> {
   const pending = new Map<string, string>();
@@ -125,8 +170,9 @@ export function pendingNotionPages(actions: readonly Action[], deps: StateDeps &
       const runs = groups.get(subject.id);
       if (runs === undefined || subject.notion !== null || subject.status === 'clos') continue;
       const state = stateOf(subject, action, runs, deps);
-      if (state.kind !== 'a-rattacher' || state.candidate === null) continue;
-      const page = notionPageId(state.candidate.url);
+      const candidate = state.kind === 'a-rattacher' ? state.candidate : state.kind === 'proposable' ? state.candidate ?? null : null;
+      if (candidate === null) continue;
+      const page = notionPageId(candidate.url);
       if (page !== null && !pending.has(page)) pending.set(page, subject.id);
     }
   } catch {
@@ -222,12 +268,14 @@ export class SubjectService {
   }
 
   /** État du panneau Notion et item lié (titre, statut, horizon lus dans le cache de la to-do), pour le détail d'un sujet. */
-  notionFields(subject: Subject, actions: readonly Action[]): { notionLink: NotionLinkState; notionItem: NotionItemView | null } {
+  notionFields(subject: Subject, actions: readonly Action[]): { notionLink: NotionLinkState; notionItem?: NotionItemView | null } {
     const notionLink = notionLinkOf(subject, actions, this.options);
     let notionItem: NotionItemView | null = null;
     if (subject.notion !== null) {
       try {
-        const found = notionItemOf(this.options.todoItems?.() ?? [], subject.notion);
+        const items = this.options.todoItems?.();
+        if (items === null || items === undefined) return { notionLink };
+        const found = notionItemOf(items, subject.notion);
         if (found !== null) notionItem = { title: found.title, status: found.status, horizon: found.horizon };
       } catch {
         notionItem = null;

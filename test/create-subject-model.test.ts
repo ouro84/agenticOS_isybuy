@@ -191,6 +191,12 @@ describe('validateCreateSubject : documents', () => {
     assert.ok(urlProblem('https://x.test/' + 'a'.repeat(2000)));
     assert.ok(urlProblem('https://x.test/\u0007'));
   });
+  it('« | » refusé dans une adresse de document, comme par la route (C3)', () => {
+    assert.match(urlProblem('https://x.test/a|b') ?? '', /\|/);
+    assert.match(failed(form({ documents: [{ title: '', url: 'https://x.test/a|b' }] }))['documents.0.url'], /\|/);
+    // Le « | » d'un titre reste permis.
+    assert.equal(validateCreateSubject(form({ documents: [{ title: 'A|B', url: 'https://x.test/d' }] })).ok, true);
+  });
 });
 
 describe('validateCreateSubject : charge finale', () => {
@@ -229,6 +235,15 @@ describe('describeCreateError', () => {
   });
   it('409 : conflit (identifiants pris ou aucun parcours)', () => {
     assert.equal(describeCreateError({ status: 409, message: 'Identifiants pris' }).kind, 'conflit');
+  });
+  it('400 et 413 : saisie refusée avec le message du serveur, sans « Réessayer » (C3)', () => {
+    for (const status of [400, 413]) {
+      const out = describeCreateError({ status, message: 'corps trop long (128 Ko au plus)' });
+      assert.equal(out.kind, 'refus');
+      assert.equal(out.retry, false);
+      assert.match(out.title, /saisie refusée/);
+      assert.match(out.message, /128 Ko/);
+    }
   });
   it('429 : trop de lancements, réessayer', () => {
     assert.equal(describeCreateError({ status: 429, message: 'x' }).kind, 'panne');

@@ -84,6 +84,17 @@ describe('fournit: proposition-notion', () => {
     assert.deepEqual(registry.errors, []);
   });
 
+  it('refuse un titre ou un jira d’un autre type que string ou text (C2)', () => {
+    for (const [name, type] of [['titre', 'path'], ['jira', 'path'], ['jira', 'questions']] as const) {
+      const params = name === 'titre'
+        ? [`  - { name: titre, type: ${type}, required: true }`]
+        : ['  - { name: titre, type: text, required: true }', `  - { name: jira, type: ${type} }`];
+      const registry = load(['actions:', ...action('proposer', 'claude', 'prompt: Bonjour {{titre}}', 'fournit: proposition-notion', 'params:', ...params)]);
+      errorFor(registry.errors, `« ${name} »`, 'fournit');
+      assert.equal(registry.actions.length, 0, `${name} ${type}`);
+    }
+  });
+
   it('refuse sur une action script', () => {
     const registry = load([
       'actions:',

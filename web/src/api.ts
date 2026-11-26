@@ -384,9 +384,11 @@ export class ApiError extends Error {
   readonly reason: string | null;
   /** Code stable d'un refus 409 (`authorizable.code`, ou `cli-refused` quand c'est le CLI qui refuse) ; null sinon. */
   readonly code: string | null;
+  /** État du panneau Notion donné par un 409 `wrong-state` des routes propose et link (`en-cours`, `a-decider`…) ; null sinon. */
+  readonly kind: string | null;
   constructor(
     status: number, message: string, runId: string | null = null, runStatus: string | null = null, reason: string | null = null,
-    code: string | null = null,
+    code: string | null = null, kind: string | null = null,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -395,6 +397,7 @@ export class ApiError extends Error {
     this.runStatus = runStatus;
     this.reason = reason;
     this.code = code;
+    this.kind = kind;
   }
 }
 
@@ -409,6 +412,7 @@ async function failure(res: Response): Promise<ApiError> {
   let runStatus: string | null = null;
   let reason: string | null = null;
   let code: string | null = null;
+  let kind: string | null = null;
   try {
     const body: unknown = await res.json();
     if (body && typeof body === 'object') {
@@ -417,11 +421,12 @@ async function failure(res: Response): Promise<ApiError> {
       if ('status' in body && typeof body.status === 'string') runStatus = body.status;
       if ('reason' in body && typeof body.reason === 'string') reason = body.reason;
       if ('code' in body && typeof body.code === 'string') code = body.code;
+      if ('kind' in body && typeof body.kind === 'string') kind = body.kind;
     }
   } catch {
     // corps non JSON : on garde le code HTTP
   }
-  return new ApiError(res.status, message, runId, runStatus, reason, code);
+  return new ApiError(res.status, message, runId, runStatus, reason, code, kind);
 }
 
 /** POST d'écriture (garde : `X-AgenticOS: 1`) qui rend `{ id }` sur 202 ; status 0 : serveur injoignable. */
@@ -699,6 +704,8 @@ export interface ActionSummary {
   questionsOnly?: boolean;
   /** Action qui fournit la to-do Notion (D174) ; absent sans elle, et sur un serveur plus ancien (alors pas de squelette de to-do). */
   providesTodo?: boolean;
+  /** Rôle proposition-notion (#38) : se lance depuis la page d'un sujet, pas d'un formulaire ni de la palette. */
+  providesProposal?: boolean;
   /** Description du fournisseur (ADR-0034 §2) : texte brut, jamais interprété ; null ou absent sans description (ancien serveur compris). */
   description?: string | null;
   /** `pattern` : motif que la valeur entière doit respecter (source d'expression régulière), vérifié par le serveur. */
@@ -1132,13 +1139,13 @@ export type { CreateSubjectPayload } from './createSubjectModel.ts';
 
 /**
  * État du panneau Notion d'un sujet, calculé par le serveur (`notionLinkState`, src/subjects/notion-link.ts) :
- * `indisponible` : aucune action du rôle, ou sujet clos ; `lie` : `notion` rempli ; `proposable` : bouton « Proposer dans Notion »
+ * `indisponible` : aucune action du rôle, sujet clos, ou valeur `notion` illisible (alors `reason` le dit, sans proposition) ; `lie` : `notion` rempli ; `proposable` : bouton « Proposer dans Notion »
  * (`refusedAt` : proposition refusée ; `failedRunId` : run en échec, à vérifier dans Notion avant de reproposer, `failedIsContinuation` : vrai quand c'est une suite autorisée, la seule à avoir pu écrire ; `candidate` :
  * page que la suite en échec a peut-être créée, D163) ; `en-cours` : un run tourne ; `a-decider` : proposition à valider sur le CR ;
  * `a-rattacher` : page créée, `candidate` est l'unique URL Notion valide du CR (null : champ de saisie).
  */
 export type NotionLinkState =
-  | { kind: 'indisponible' }
+  | { kind: 'indisponible'; reason?: string }
   | { kind: 'lie'; url: string }
   | { kind: 'proposable'; refusedAt: string | null; failedRunId: string | null; failedIsContinuation?: boolean; candidate?: { url: string } | null }
   | { kind: 'en-cours'; runId: string }

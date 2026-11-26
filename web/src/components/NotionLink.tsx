@@ -1,7 +1,7 @@
 // Bloc Notion d'un sujet (#38, ADR-0037), placement « dans l'en-tête » (D169) : une ligne sous les liens du sujet, qui change
 // avec l'état calculé par le serveur (`notionLink`). Toute la logique (libellés, états, lecture des refus) est dans notionLinkModel.ts.
 // Une fois rattaché, la ligne s'efface : la plaque Notion des liens porte le statut, et une légende dit d'où viennent titre et statut.
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { linkNotion, proposeInNotion } from '../api.ts';
 import type { SubjectDetail } from '../api.ts';
@@ -46,6 +46,15 @@ export function NotionLink({ data, reload }: { data: SubjectDetail; reload: () =
   const [error, setError] = useState<NotionErrorView | null>(null);
   const [url, setUrl] = useState('');
   const [urlError, setUrlError] = useState<string | null>(null);
+  // Rattachement fait ici : la ligne s'efface au rechargement, le focus passe à la plaque Notion des liens (ou, à défaut, au titre).
+  const attachedHere = useRef(false);
+  const isLinked = link?.kind === 'lie';
+  useEffect(() => {
+    if (!isLinked || !attachedHere.current) return;
+    attachedHere.current = false;
+    const target = document.querySelector<HTMLElement>('[data-notion-chip]') ?? document.getElementById('subj-title');
+    target?.focus({ preventScroll: true });
+  }, [isLinked]);
 
   // Rattaché : une légende, jamais de ligne. Titre et statut viennent de la to-do (lecture seule), pas de Notion en direct.
   if (link?.kind === 'lie') {
@@ -93,6 +102,7 @@ export function NotionLink({ data, reload }: { data: SubjectDetail; reload: () =
     try {
       await linkNotion(subject.id, target.trim());
       setUrl('');
+      attachedHere.current = true;
       done();
     } catch (err) {
       fail(err, 'link');
@@ -203,7 +213,7 @@ export function NotionLink({ data, reload }: { data: SubjectDetail; reload: () =
           <span>{error.message}</span>
           {error.runId ? (
             <Link to={runPath(error.runId)} className="nt-line__run">
-              Ouvrir le run en cours
+              {error.runLabel ?? 'Ouvrir le run en cours'}
               <ArrowIcon />
             </Link>
           ) : null}

@@ -29,6 +29,20 @@ let reports: Record<string, string>;
 let todoItems: { title: string; url: string; status: string | null; horizon: string | null; jiraUrl: null; jiraKey: null }[];
 let launcher: Launcher;
 let withAction: boolean;
+let runsRoot: string;
+const savedRunsDir = process.env.AGENTICOS_RUNS_DIR;
+let noJiraRegistry: ReturnType<typeof loadRegistry>;
+let useNoJira: boolean;
+
+/** Transcript fabriqué d'un run : une création de page dont le résultat cite `urls`. */
+function writeCreatedPages(runId: string, ...urls: string[]): void {
+  mkdirSync(path.join(runsRoot, runId), { recursive: true });
+  const lines = [
+    { stream: 'claude', event: { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu1', name: 'mcp__claude_ai_Notion__notion-create-pages', input: {} }] } } },
+    { stream: 'claude', event: { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: JSON.stringify({ pages: urls.map((url) => ({ url })) }) }] } } },
+  ];
+  writeFileSync(path.join(runsRoot, runId, 'transcript.jsonl'), lines.map((line) => JSON.stringify(line)).join('\n') + '\n');
+}
 
 const HOST = { host: '127.0.0.1:1' };
 const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-agenticos': '1' };
@@ -81,7 +95,7 @@ function makeApp(options: { gate?: LaunchGate; todo?: TodoService } = {}) {
     errors: () => [], epoch: 1, startedAt: 0,
   } as unknown as IndexReader;
   const marks = new MarksStore({ index: { ...index, setMarks: () => {} } as never });
-  const actions = withAction ? registry.actions : [];
+  const actions = withAction ? (useNoJira ? noJiraRegistry : registry).actions : [];
   const todo = options.todo ?? {
     view: () => ({ available: true, items: todoItems.map((item) => ({ ...item, subjectId: null })) }),
     refresh: async () => ({ status: 200, body: {} }), follow: async () => ({ status: 200, body: {} }),
@@ -130,9 +144,33 @@ before(() => {
   ].join('\n'), 'utf8');
   registry = loadRegistry(registryFile);
   assert.deepEqual(registry.errors, []);
+  // Transcripts fabriqués (S1) : lus par run, sous AGENTICOS_RUNS_DIR.
+  runsRoot = path.join(root, 'runs');
+  mkdirSync(runsRoot);
+  process.env.AGENTICOS_RUNS_DIR = runsRoot;
+  const noJiraFile = path.join(root, 'sans-jira.yaml');
+  writeFileSync(noJiraFile, [
+    'actions:',
+    '  - id: proposer',
+    '    label: Proposer dans Notion',
+    '    runner: claude',
+    '    fournit: proposition-notion',
+    '    prompt: "{{titre}}"',
+    '    params:',
+    '      - { name: titre, type: text, required: true }',
+  ].join('\n'), 'utf8');
+  noJiraRegistry = loadRegistry(noJiraFile);
+  assert.deepEqual(noJiraRegistry.errors, []);
 });
-after(() => rmSync(root, { recursive: true, force: true }));
+after(() => {
+  if (savedRunsDir === undefined) delete process.env.AGENTICOS_RUNS_DIR;
+  else process.env.AGENTICOS_RUNS_DIR = savedRunsDir;
+  rmSync(root, { recursive: true, force: true });
+});
 beforeEach(() => {
+  rmSync(runsRoot, { recursive: true, force: true });
+  mkdirSync(runsRoot);
+  useNoJira = false;
   for (const name of ['actif', 'clos', 'lie', 'jira', 'cr', 'echec', 'dd']) rmSync(path.join(subjectsDir, name), { recursive: true, force: true });
   calls = [];
   runs = [];
@@ -507,5 +545,162 @@ describe('D162 : l’item à rattacher est vu comme suivi par la to-do', () => {
     todoItems = [{ title: 'Facturation', url: PAGE_A, status: 'Idée', horizon: null, jiraUrl: null, jiraKey: null }];
     reports.r1 = PAGE_A;
     assert.equal(todoView(harness().todo).items[0]!.subjectId, null);
+  });
+});
+
+describe('S1 : candidate lue dans le transcript, pages connues écartées', () => {
+  const OTHER = 'https://www.notion.so/Modele-dddddddddddddddddddddddddddddddd';
+  const ready = () => {
+    writeSubject('actif');
+    addRun('r1', 'actif', 'A_VALIDER');
+    addRun('r2', 'actif', 'OK', { parent: 'r1', authorized: true });
+  };
+
+  it('le résultat de notion-create-pages l’emporte sur une URL (modèle lu) citée dans le CR', async () => {
+    ready();
+    reports.r2 = `Modèle lu : ${OTHER}`;
+    writeCreatedPages('r2', PAGE_A);
+    assert.deepEqual((await detail(makeApp().app, 'actif')).json.notionLink, { kind: 'a-rattacher', runId: 'r2', candidate: { url: PAGE_A } });
+  });
+
+  it('sans résultat d’outil, le CR ne donne une candidate que sur notion.so ou www.notion.so', async () => {
+    ready();
+    reports.r2 = `Page : https://equipe.notion.site/Facture-${'c'.repeat(32)}`;
+    assert.deepEqual((await detail(makeApp().app, 'actif')).json.notionLink, { kind: 'a-rattacher', runId: 'r2', candidate: null });
+    reports.r2 = `Page : ${PAGE_A}`;
+    assert.deepEqual((await detail(makeApp().app, 'actif')).json.notionLink, { kind: 'a-rattacher', runId: 'r2', candidate: { url: PAGE_A } });
+  });
+
+  it('une candidate déjà dans le cache de la to-do est écartée (saisie manuelle possible)', async () => {
+    ready();
+    reports.r2 = `Page : ${PAGE_A}`;
+    todoItems = [{ title: 'Facturation', url: PAGE_A, status: 'Idée', horizon: null, jiraUrl: null, jiraKey: null }];
+    const { json } = await detail(makeApp().app, 'actif');
+    assert.deepEqual(json.notionLink, { kind: 'a-rattacher', runId: 'r2', candidate: null });
+    assert.equal((await link(makeApp().app, 'actif', PAGE_B)).status, 200);
+  });
+});
+
+describe('C1 : chaînes « Continuer »', () => {
+  it('A : racine, continuation, suite autorisée OK : a-rattacher sur le dernier maillon', async () => {
+    writeSubject('actif');
+    addRun('r1', 'actif', 'A_VALIDER');
+    addRun('r2', 'actif', 'A_VALIDER', { parent: 'r1' });
+    addRun('r3', 'actif', 'OK', { parent: 'r2', authorized: true });
+    reports.r3 = `Créée : ${PAGE_A}`;
+    assert.deepEqual((await detail(makeApp().app, 'actif')).json.notionLink, { kind: 'a-rattacher', runId: 'r3', candidate: { url: PAGE_A } });
+  });
+
+  it('A : continuation en cours : en-cours ; à valider : a-decider sur la continuation', async () => {
+    writeSubject('actif');
+    addRun('r1', 'actif', 'A_VALIDER');
+    addRun('r2', 'actif', 'EN_COURS', { parent: 'r1' });
+    assert.deepEqual((await detail(makeApp().app, 'actif')).json.notionLink, { kind: 'en-cours', runId: 'r2' });
+    runs = [];
+    addRun('r1', 'actif', 'A_VALIDER');
+    addRun('r2', 'actif', 'A_VALIDER', { parent: 'r1' });
+    assert.deepEqual((await detail(makeApp().app, 'actif')).json.notionLink, { kind: 'a-decider', runId: 'r2' });
+  });
+
+  it('B : suite autorisée finie en A_VALIDER : a-decider, pas un échec ; la proposition est refusée (409)', async () => {
+    writeSubject('actif');
+    addRun('r1', 'actif', 'A_VALIDER');
+    addRun('r2', 'actif', 'A_VALIDER', { parent: 'r1', authorized: true });
+    assert.deepEqual((await detail(makeApp().app, 'actif')).json.notionLink, { kind: 'a-decider', runId: 'r2' });
+    const proposed = await propose(makeApp().app, 'actif');
+    assert.equal(proposed.status, 409);
+    assert.equal(proposed.json.kind, 'a-decider');
+    assert.equal(calls.length, 0);
+  });
+
+  it('B : suite autorisée OK puis continuation à valider : a-decider sur la continuation', async () => {
+    writeSubject('actif');
+    addRun('r1', 'actif', 'A_VALIDER');
+    addRun('r2', 'actif', 'OK', { parent: 'r1', authorized: true });
+    addRun('r3', 'actif', 'A_VALIDER', { parent: 'r2' });
+    assert.deepEqual((await detail(makeApp().app, 'actif')).json.notionLink, { kind: 'a-decider', runId: 'r3' });
+  });
+
+  it('un maillon profond est rattaché au sujet de la racine même sans subjectId propre', async () => {
+    writeSubject('actif');
+    addRun('r1', 'actif', 'A_VALIDER');
+    addRun('r2', null, 'A_VALIDER', { parent: 'r1' });
+    addRun('r3', null, 'EN_COURS', { parent: 'r2', authorized: true });
+    assert.deepEqual((await detail(makeApp().app, 'actif')).json.notionLink, { kind: 'en-cours', runId: 'r3' });
+  });
+});
+
+describe('C2 : contrat du rôle à l’envoi', () => {
+  it('jira n’est envoyé que si l’action le déclare', async () => {
+    writeSubject('jira', ['jira:', '  - IDT-12']);
+    launcher = async (request) => { calls.push(request); return { ok: true, id: 'run-1' }; };
+    useNoJira = true;
+    assert.equal((await propose(makeApp().app, 'jira')).status, 202);
+    assert.deepEqual((calls[0] as { params: object }).params, { titre: 'Sujet jira' });
+  });
+});
+
+describe('C5 : états et refus', () => {
+  it('notion illisible dans sujet.yaml (« notion ignorée ») : indisponible avec motif, aucune proposition', async () => {
+    writeSubject('cr', ['notion: ftp://x']);
+    const { json } = await detail(makeApp().app, 'cr');
+    assert.equal(json.notionLink.kind, 'indisponible');
+    assert.match(json.notionLink.reason, /notion/);
+    const proposed = await propose(makeApp().app, 'cr');
+    assert.equal(proposed.status, 409);
+    assert.equal(proposed.json.kind, 'indisponible');
+    assert.equal(calls.length, 0);
+  });
+
+  it('to-do indisponible : notionItem absent du détail (la page du sujet, pas un statut inconnu)', async () => {
+    writeSubject('lie', [`notion: ${PAGE_A}`]);
+    const todo = { view: () => ({ available: false }), refresh: async () => ({ status: 200, body: {} }), follow: async () => ({ status: 200, body: {} }) };
+    const { json } = await detail(makeApp({ todo: todo as never }).app, 'lie');
+    assert.equal('notionItem' in json, false);
+    const known = await detail(makeApp().app, 'lie');
+    assert.equal(known.json.notionItem, null);
+  });
+
+  it('409 wrong-state : pas de runId pour une page à rattacher', async () => {
+    writeSubject('actif');
+    addRun('r1', 'actif', 'A_VALIDER');
+    addRun('r2', 'actif', 'OK', { parent: 'r1', authorized: true });
+    const rattacher = await propose(makeApp().app, 'actif');
+    assert.equal(rattacher.status, 409);
+    assert.equal(rattacher.json.kind, 'a-rattacher');
+    assert.equal('runId' in rattacher.json, false);
+  });
+
+  it('D162 étendu : la candidate d’une suite en échec (D163) fait voir l’item comme suivi', async () => {
+    writeSubject('actif');
+    addRun('todo-1', null, 'OK', { actionId: 'notion-todo', at: '2026-11-26T09:00:00.000Z' });
+    addRun('r1', 'actif', 'A_VALIDER');
+    addRun('r2', 'actif', 'ECHEC', { parent: 'r1', authorized: true });
+    writeCreatedPages('r2', PAGE_A);
+    todoItems = [{ title: 'Facturation', url: PAGE_A, status: 'Idée', horizon: null, jiraUrl: null, jiraKey: null }];
+    const created = makeApp();
+    const todo = new TodoService({
+      registry: () => ({ registry: { actions: [todoAction, ...registry.actions], journeys } as never }),
+      index: created.index as never, subjects: new SubjectIndex({ dir: subjectsDir }), launch: (request) => launcher(request), registryFile,
+      readTodo: () => ({ sig: 'x', raw: { schemaVersion: 1, truncated: false, items: todoItems } }), log: () => undefined,
+    });
+    const view = todo.view();
+    assert.ok(view.available);
+    assert.equal(view.items[0]!.subjectId, 'actif');
+  });
+});
+
+describe('C5 : l’action du rôle ne se lance pas depuis POST /api/runs ni le catalogue', () => {
+  it('POST /api/runs sur l’action du rôle : 400, rien de lancé', async () => {
+    const { status, json } = await post(makeApp().app, '/api/runs', { actionId: 'proposer', params: { titre: 'x' } });
+    assert.equal(status, 400);
+    assert.match(json.error, /page d’un sujet/);
+    assert.equal(calls.length, 0);
+  });
+
+  it('l’action est marquée providesProposal dans le catalogue', async () => {
+    const res = await makeApp().app.request('/api/actions', { headers: HOST });
+    const body = (await res.json()) as { items: { id: string; providesProposal?: boolean }[] };
+    assert.equal(body.items.find((item) => item.id === 'proposer')?.providesProposal, true);
   });
 });

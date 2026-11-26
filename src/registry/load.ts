@@ -665,7 +665,9 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
       if (providesText === 'proposition-notion') {
         // Contrat du rôle (#38) : le serveur passe `titre` (et `jira` s'il existe) ; aucun autre paramètre requis sans défaut.
         const needy = params.find((param) => param.name !== 'titre' && param.required && param.default === undefined);
+        const typed = params.find((param) => (param.name === 'titre' || param.name === 'jira') && param.type !== 'string' && param.type !== 'text');
         if (!params.some((param) => param.name === 'titre')) fail('fournit', 'le rôle proposition-notion veut un paramètre « titre »', node('fournit'));
+        else if (typed) fail('fournit', `le paramètre « ${typed.name} » du rôle proposition-notion doit être de type string ou text (trouvé : ${typed.type})`, node('fournit'));
         else if (needy) fail('fournit', `le paramètre « ${needy.name} » est requis sans valeur par défaut : le serveur ne transmet que « titre » et « jira »`, node('fournit'));
         else provides = providesText;
       } else {

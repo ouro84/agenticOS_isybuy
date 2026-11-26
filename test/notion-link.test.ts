@@ -149,11 +149,15 @@ describe('notionLinkState', () => {
     const throwing = notionLinkState({ status: 'actif', notion: null, hasAction: true, runs: [root, next], reportOf: () => { throw new Error('boom'); } });
     assert.deepEqual(throwing, { kind: 'a-rattacher', runId: next.id, candidate: null });
   });
-  it('suite non autorisée ou d\'une autre racine : ignorée', () => {
+  it('suite d\'une autre chaîne (parent inconnu) : ignorée', () => {
+    const root = run({ status: 'A_VALIDER' });
+    const foreign = run({ status: 'OK', parentRunId: 'autre', authorized: true });
+    assert.deepEqual(state([root, foreign]), { kind: 'a-decider', runId: root.id });
+  });
+  it('suite non autorisée terminée en OK sans page créée : proposable (le plus récent de la chaîne décide)', () => {
     const root = run({ status: 'A_VALIDER' });
     const stray = run({ status: 'OK', parentRunId: root.id, authorized: false });
-    const foreign = run({ status: 'OK', parentRunId: 'autre', authorized: true });
-    assert.deepEqual(state([root, stray, foreign]), { kind: 'a-decider', runId: root.id });
+    assert.deepEqual(state([root, stray]), { kind: 'proposable', refusedAt: null, failedRunId: null });
   });
   it('la suite autorisée OK la plus récente l\'emporte', () => {
     const root = run({ status: 'A_VALIDER' });
@@ -174,5 +178,117 @@ describe('notionItemOf', () => {
   });
   it('rien : null', () => {
     assert.equal(notionItemOf(items, PAGE_B), null);
+  });
+});
+
+describe('notionLinkState : chaînes « Continuer » (C1)', () => {
+  // Scénario A : racine A_VALIDER, « Continuer » (non autorisée), puis « Autoriser et continuer » sur ce maillon.
+  it('A : racine, continuation, suite autorisée OK : a-rattacher sur le dernier maillon', () => {
+    const root = run({ status: 'A_VALIDER' });
+    const cont = run({ status: 'A_VALIDER', parentRunId: root.id });
+    const last = run({ status: 'OK', parentRunId: cont.id, authorized: true, rootRunId: root.id });
+    assert.deepEqual(state([root, cont, last], { reports: { [last.id]: PAGE_A } }), { kind: 'a-rattacher', runId: last.id, candidate: { url: PAGE_A } });
+  });
+  it('A : même chaîne, dernier maillon en cours : en-cours', () => {
+    const root = run({ status: 'A_VALIDER' });
+    const cont = run({ status: 'A_VALIDER', parentRunId: root.id });
+    const last = run({ status: 'EN_COURS', parentRunId: cont.id, authorized: true });
+    assert.deepEqual(state([root, cont, last]), { kind: 'en-cours', runId: last.id });
+  });
+  it('A : continuation en A_VALIDER (non refusée) : a-decider sur la continuation, pas sur la racine', () => {
+    const root = run({ status: 'A_VALIDER' });
+    const cont = run({ status: 'A_VALIDER', parentRunId: root.id });
+    assert.deepEqual(state([root, cont]), { kind: 'a-decider', runId: cont.id });
+  });
+  it('A : continuation A_REPONDRE : a-decider', () => {
+    const root = run({ status: 'A_VALIDER' });
+    const cont = run({ status: 'A_REPONDRE', parentRunId: root.id });
+    assert.deepEqual(state([root, cont]), { kind: 'a-decider', runId: cont.id });
+  });
+  // Scénario B : suite autorisée, puis « Continuer » dessus.
+  it('B : suite autorisée OK puis continuation non autorisée en A_VALIDER : a-decider (pas un échec)', () => {
+    const root = run({ status: 'A_VALIDER' });
+    const auth = run({ status: 'OK', parentRunId: root.id, authorized: true });
+    const cont = run({ status: 'A_VALIDER', parentRunId: auth.id });
+    assert.deepEqual(state([root, auth, cont]), { kind: 'a-decider', runId: cont.id });
+  });
+  it('B : suite autorisée finie en A_VALIDER ou A_REPONDRE : a-decider, pas proposable en échec', () => {
+    for (const status of ['A_VALIDER', 'A_REPONDRE'] as const) {
+      const root = run({ status: 'A_VALIDER' });
+      const auth = run({ status, parentRunId: root.id, authorized: true });
+      assert.deepEqual(state([root, auth]), { kind: 'a-decider', runId: auth.id }, status);
+    }
+  });
+  it('B : suite autorisée OK puis continuation non autorisée OK : toujours a-rattacher sur la suite autorisée', () => {
+    const root = run({ status: 'A_VALIDER' });
+    const auth = run({ status: 'OK', parentRunId: root.id, authorized: true });
+    const cont = run({ status: 'OK', parentRunId: auth.id });
+    assert.deepEqual(state([root, auth, cont], { reports: { [auth.id]: PAGE_A } }), { kind: 'a-rattacher', runId: auth.id, candidate: { url: PAGE_A } });
+  });
+  it('B : suite autorisée OK puis continuation en échec : proposable avec la candidate de la suite autorisée (D163)', () => {
+    const root = run({ status: 'A_VALIDER' });
+    const auth = run({ status: 'OK', parentRunId: root.id, authorized: true });
+    const cont = run({ status: 'ECHEC', parentRunId: auth.id });
+    assert.deepEqual(state([root, auth, cont], { reports: { [auth.id]: PAGE_A } }), {
+      kind: 'proposable', refusedAt: null, failedRunId: cont.id, failedIsContinuation: true, candidate: { url: PAGE_A },
+    });
+  });
+  it('rootRunId seul relie un maillon dont le parent n\'est plus dans la liste', () => {
+    const root = run({ status: 'A_VALIDER' });
+    const last = run({ status: 'EN_COURS', parentRunId: 'absent', rootRunId: root.id, authorized: true });
+    assert.deepEqual(state([root, last]), { kind: 'en-cours', runId: last.id });
+  });
+  it('continuation refusée : proposable avec refusedAt', () => {
+    const root = run({ status: 'A_VALIDER' });
+    const cont = run({ status: 'A_VALIDER', parentRunId: root.id, refusedAt: '2026-11-26T12:00:00Z' });
+    assert.deepEqual(state([root, cont]), { kind: 'proposable', refusedAt: '2026-11-26T12:00:00Z', failedRunId: null });
+  });
+});
+
+describe('candidate : transcript d\'abord, notion.so seulement dans le CR, pages connues écartées (S1)', () => {
+  const OTHER = 'https://www.notion.so/Modele-' + 'd'.repeat(32);
+  const done = () => {
+    const root = run({ status: 'A_VALIDER' });
+    return { root, next: run({ status: 'OK', parentRunId: root.id, authorized: true }) };
+  };
+  it('le résultat de l\'outil l\'emporte sur une URL du CR', () => {
+    const { root, next } = done();
+    const out = notionLinkState({
+      status: 'actif', notion: null, hasAction: true, runs: [root, next], reportOf: () => `Créé : ${OTHER}`, createdPagesOf: () => [PAGE_A],
+    });
+    assert.deepEqual(out, { kind: 'a-rattacher', runId: next.id, candidate: { url: PAGE_A } });
+  });
+  it('deux pages créées dans le transcript : pas de candidate (saisie), le CR n\'est pas consulté', () => {
+    const { root, next } = done();
+    const out = notionLinkState({ status: 'actif', notion: null, hasAction: true, runs: [root, next], reportOf: () => OTHER, createdPagesOf: () => [PAGE_A, PAGE_B] });
+    assert.deepEqual(out, { kind: 'a-rattacher', runId: next.id, candidate: null });
+  });
+  it('sans résultat d\'outil : repli sur le CR, notion.so et www.notion.so seulement', () => {
+    const { root, next } = done();
+    const base = { status: 'actif' as const, notion: null, hasAction: true, runs: [root, next], createdPagesOf: () => [] as string[] };
+    assert.deepEqual(notionLinkState({ ...base, reportOf: () => PAGE_A }), { kind: 'a-rattacher', runId: next.id, candidate: { url: PAGE_A } });
+    assert.deepEqual(notionLinkState({ ...base, reportOf: () => 'https://equipe.notion.site/x-' + 'c'.repeat(32) }), { kind: 'a-rattacher', runId: next.id, candidate: null });
+    const apex = 'https://notion.so/x-' + 'c'.repeat(32);
+    assert.deepEqual(notionLinkState({ ...base, reportOf: () => apex }), { kind: 'a-rattacher', runId: next.id, candidate: { url: apex } });
+  });
+  it('notionCandidates strict refuse notion.site, le mode par défaut l\'accepte', () => {
+    const site = 'https://equipe.notion.site/x-' + 'c'.repeat(32);
+    assert.deepEqual(notionCandidates(site, { strict: true }), []);
+    assert.deepEqual(notionCandidates(site), [{ url: site }]);
+  });
+  it('une page déjà dans le cache de la to-do n\'est pas une candidate', () => {
+    const { root, next } = done();
+    const known = (page: string) => page === 'a'.repeat(32);
+    const fromTranscript = notionLinkState({ status: 'actif', notion: null, hasAction: true, runs: [root, next], reportOf: () => null, createdPagesOf: () => [PAGE_A], isKnownPage: known });
+    assert.deepEqual(fromTranscript, { kind: 'a-rattacher', runId: next.id, candidate: null });
+    const fromReport = notionLinkState({ status: 'actif', notion: null, hasAction: true, runs: [root, next], reportOf: () => PAGE_A, isKnownPage: known });
+    assert.deepEqual(fromReport, { kind: 'a-rattacher', runId: next.id, candidate: null });
+    const fresh = notionLinkState({ status: 'actif', notion: null, hasAction: true, runs: [root, next], reportOf: () => PAGE_B, isKnownPage: known });
+    assert.deepEqual(fresh, { kind: 'a-rattacher', runId: next.id, candidate: { url: PAGE_B } });
+  });
+  it('transcript illisible (exception) : repli sur le CR, jamais d\'exception', () => {
+    const { root, next } = done();
+    const out = notionLinkState({ status: 'actif', notion: null, hasAction: true, runs: [root, next], reportOf: () => PAGE_A, createdPagesOf: () => { throw new Error('boom'); } });
+    assert.deepEqual(out, { kind: 'a-rattacher', runId: next.id, candidate: { url: PAGE_A } });
   });
 });

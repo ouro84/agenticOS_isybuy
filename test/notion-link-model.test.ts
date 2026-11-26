@@ -12,6 +12,45 @@ const fmt = (iso: string): string => `le ${iso.slice(0, 10)}`;
 const view = (link: NotionLinkState | undefined | null) => notionLineView(link, { formatDate: fmt });
 const URL_A = 'https://www.notion.so/Item-0123456789abcdef0123456789abcdef';
 
+describe('indisponible avec motif (C5)', () => {
+  it('une ligne sans bouton ni lien, qui dit le motif ; sans motif, aucune ligne', () => {
+    const line = view({ kind: 'indisponible', reason: 'la valeur notion de sujet.yaml est illisible' });
+    assert.equal(line?.kind, 'indisponible');
+    assert.equal(line?.propose, false);
+    assert.equal(line?.runId, null);
+    assert.match(line?.text ?? '', /illisible/);
+    assert.equal(view({ kind: 'indisponible' }), null);
+  });
+});
+
+describe('describeNotionError : 409 selon l’état (C5)', () => {
+  const conflict = (kind: string | null, runId: string | null = null) => ({ status: 409, message: 'état', kind, runId });
+  it('en-cours : run qui tourne, avec le lien', () => {
+    const out = describeNotionError(conflict('en-cours', 'r1'), 'propose');
+    assert.deepEqual([out.kind, out.runId, out.runLabel], ['occupe', 'r1', 'Ouvrir le run en cours']);
+  });
+  it('a-decider : message propre, lien vers le CR à décider, pas « un run tourne »', () => {
+    const out = describeNotionError(conflict('a-decider', 'r2'), 'propose');
+    assert.equal(out.kind, 'etat');
+    assert.match(out.message, /décision/);
+    assert.deepEqual([out.runId, out.runLabel], ['r2', 'Décider dans le CR']);
+  });
+  it('autres états : message par état, jamais de runId', () => {
+    for (const kind of ['a-rattacher', 'lie', 'indisponible', 'proposable']) {
+      const out = describeNotionError(conflict(kind, 'r9'), 'propose');
+      assert.equal(out.kind, 'etat', kind);
+      assert.equal(out.runId, null, kind);
+      assert.equal(out.stale, true, kind);
+    }
+    assert.match(describeNotionError(conflict('a-rattacher'), 'propose').message, /rattacher/);
+    assert.match(describeNotionError(conflict('lie'), 'link').message, /déjà rattaché/);
+  });
+  it('serveur plus ancien (sans kind) : runId = run qui tourne, sinon message du serveur', () => {
+    assert.equal(describeNotionError(conflict(null, 'r1'), 'propose').kind, 'occupe');
+    assert.match(describeNotionError(conflict(null), 'propose').message, /état/);
+  });
+});
+
 describe('notionLineView : un état, une ligne', () => {
   it('aucune ligne sans état, indisponible ou lié', () => {
     assert.equal(view(undefined), null);

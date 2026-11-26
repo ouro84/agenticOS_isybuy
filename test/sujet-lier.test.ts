@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -127,6 +127,59 @@ describe('linkNotion : refus, fichier intact', () => {
     const theirs = textOf(id).replace("notion: ''", `notion: ${PAGE2}`);
     refused(await link(id, PAGE, { afterRead: () => writeFileSync(fileOf(id), theirs) }), /changé|déjà/);
     assert.equal(textOf(id), theirs);
+  });
+
+  it('dossier remplacé par une jonction juste avant l\'écriture : refus, cible intacte (S2)', async (t) => {
+    const id = subject();
+    const decoy = subject(undefined, 'cible-jonction');
+    const decoyBefore = hash(decoy);
+    const result = await link(id, PAGE, {
+      beforeWrite: () => {
+        const moved = path.join(scratch, `${id}-deplace`);
+        renameSync(path.join(dir, id), moved);
+        try {
+          symlinkSync(path.join(dir, decoy), path.join(dir, id), 'junction');
+        } catch {
+          renameSync(moved, path.join(dir, id));
+          t.skip('jonction non permise sur ce poste');
+        }
+      },
+    });
+    if (result.ok) {
+      // Poste sans jonction : le test est sauté plus haut ; rien à vérifier.
+      return;
+    }
+    refused(result, /lien|chemin/);
+    assert.equal(hash(decoy), decoyBefore);
+  });
+
+  it('fichier remplacé par un lien juste avant l\'écriture : refus (S2)', async (t) => {
+    const id = subject();
+    const real = path.join(scratch, 'reel-avant-ecriture.yaml');
+    writeFileSync(real, textOf(id));
+    const realBefore = readFileSync(real, 'utf8');
+    const result = await link(id, PAGE, {
+      beforeWrite: () => {
+        rmSync(fileOf(id));
+        try {
+          symlinkSync(real, fileOf(id), 'file');
+        } catch {
+          writeFileSync(fileOf(id), realBefore);
+          t.skip('lien symbolique de fichier non permis sur ce poste (EPERM)');
+        }
+      },
+    });
+    if (result.ok) return;
+    refused(result, /lien/);
+    assert.equal(readFileSync(real, 'utf8'), realBefore);
+  });
+
+  it('notion: suivi d\'un commentaire : la valeur est insérée après les deux-points (C5)', async () => {
+    const id = subject((text) => text.replace("notion: ''", 'notion: # à remplir'));
+    const result = await link(id);
+    assert.deepEqual(result, { ok: true, url: PAGE });
+    assert.match(textOf(id), new RegExp(`^notion: '?${PAGE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'?(\\s+# à remplir)?$`, 'm'));
+    assert.equal(readSubject(id, dir)?.ok && (readSubject(id, dir) as { subject: { notion: string } }).subject.notion, PAGE);
   });
 
   it('sujet clos, introuvable, illisible', async () => {

@@ -59,7 +59,10 @@ export function previewId(title: string, today: Date): string | null {
 
 // --- URL -----------------------------------------------------------------------------------------------------------------
 
-/** Copie de `httpUrlProblem` (src/registry/schema.ts) : null si l'URL est acceptable. */
+/**
+ * Copie de `httpUrlProblem` (src/registry/schema.ts), plus la règle du dialogue : pas de « | » (le CLI coupe `titre|url` au
+ * dernier « | », le serveur le refuse aussi). Null si l'URL est acceptable.
+ */
 export function urlProblem(value: string): string | null {
   if (value.length > 2000) return 'URL de 2 000 caractères au plus attendue';
   if (CONTROL_OR_SEPARATOR.test(value) || /\s/.test(value)) return 'URL sans espace ni caractère de contrôle attendue';
@@ -71,6 +74,7 @@ export function urlProblem(value: string): string | null {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return 'URL http ou https attendue';
   if (url.username !== '' || url.password !== '') return 'URL sans identifiants attendue';
+  if (value.includes('|')) return 'URL sans « | » attendue (écrire %7C)';
   return null;
 }
 
@@ -231,12 +235,14 @@ export interface CreateErrorView {
 }
 
 /**
- * Lit l'erreur de `POST /api/subjects` (structure d'ApiError : `status`, `message`). 422 : le CLI refuse une saisie ;
+ * Lit l'erreur de `POST /api/subjects` (structure d'ApiError : `status`, `message`). 400 (corps refusé par le serveur) et 413
+ * (corps trop long) : saisie refusée, le message du serveur est repris, jamais de « Réessayer » ; 422 : le CLI refuse une saisie ;
  * 409 : id pris au-delà de -9, ou aucun parcours au registre ; 503 : CLI en panne ; 0 : serveur injoignable ; 429 : porte pleine.
  */
 export function describeCreateError(error: unknown): CreateErrorView {
   const status = typeof error === 'object' && error !== null && 'status' in error && typeof error.status === 'number' ? error.status : -1;
   const message = error instanceof Error ? error.message : typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string' ? error.message : String(error);
+  if (status === 400 || status === 413) return { kind: 'refus', title: 'Sujet non créé : saisie refusée', message, retry: false };
   if (status === 422) {
     if (/parcours/i.test(message)) {
       return {

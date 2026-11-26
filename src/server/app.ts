@@ -55,7 +55,7 @@ import type { ConnectorsHealth, HealthEntry } from './health.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
 import type { LivePersona } from './persona.ts';
-import { parseCreateBody, proposalActionOf, SubjectService } from './subject-service.ts';
+import { parseCreateBody, PROPOSAL_ROLE, proposalActionOf, SubjectService } from './subject-service.ts';
 import { attachmentOf } from './subjects.ts';
 import type { SubjectIndex, SubjectSnapshot } from './subjects.ts';
 import { plannedView, taskFor } from './schedule.ts';
@@ -99,7 +99,8 @@ const OFFSET = /^\d{1,15}$/;
 const MAX_LAUNCH_BODY = 64 * 1024;
 const MAX_TODO_FOLLOW_BODY = 8 * 1024;
 /** Création d'un sujet (#38, ADR-0037) : 8 Ko au plus. Rattachement : `{ url }`, 8 Ko. Proposition : aucun corps utile, 1 Ko. */
-const MAX_SUBJECT_CREATE_BODY = 8 * 1024;
+// 50 documents au plus, chacun avec une URL de 2 000 caractères et un titre de 120 : environ 126 Ko, d'où 128 Ko.
+const MAX_SUBJECT_CREATE_BODY = 128 * 1024;
 const MAX_NOTION_BODY = 8 * 1024;
 const MAX_PROPOSE_BODY = 1024;
 /** Noms jamais transmis au CLI, même déclarés : flags qu'il consomme lui-même (CLI_FLAG_NAMES), et clés de prototype. */
@@ -861,7 +862,13 @@ export function createApp(options: AppOptions): Hono {
       if (!read.ok) return c.json({ error: read.error }, 400);
       const parsed = parseLaunchBody(read.value);
       if (!parsed.ok) return c.json({ error: parsed.error }, 400);
-      const prepared = prepareLaunch(viewOf(c), parsed.actionId, parsed.params, undefined, parsed.subjectId);
+      const view = viewOf(c);
+      // Rôle proposition-notion : titre et clé Jira viennent de sujet.yaml, jamais d'un formulaire ; le lancement passe par la page du sujet.
+      const requested = view.registry.actions.find((action) => action.id === parsed.actionId);
+      if (requested && requested.runner === 'claude' && requested.provides === PROPOSAL_ROLE) {
+        return c.json({ error: 'cette action se lance depuis la page d’un sujet (« Proposer dans Notion »)', code: 'subject-only' }, 400);
+      }
+      const prepared = prepareLaunch(view, parsed.actionId, parsed.params, undefined, parsed.subjectId);
       if (!prepared.ok) return c.json({ error: prepared.error, ...(prepared.code !== undefined && { code: prepared.code }) }, prepared.status);
       return executeLaunch(c, prepared.request);
     },
@@ -1103,7 +1110,7 @@ export function createApp(options: AppOptions): Hono {
   app.post(
     '/api/subjects',
     requireJson,
-    bodyLimit({ maxSize: MAX_SUBJECT_CREATE_BODY, onError: (c) => c.json({ error: 'corps trop long (8 Ko au plus)' }, 413) }),
+    bodyLimit({ maxSize: MAX_SUBJECT_CREATE_BODY, onError: (c) => c.json({ error: 'corps trop long (128 Ko au plus)' }, 413) }),
     async (c) => {
       if (!writable()) return c.json({ error: 'création indisponible sur ce serveur' }, 503);
       const read = await readJsonBody(c);
@@ -1148,7 +1155,7 @@ export function createApp(options: AppOptions): Hono {
       if (notionLink.kind !== 'proposable') {
         return c.json({
           error: 'ce sujet ne peut pas être proposé dans Notion dans son état actuel', code: 'wrong-state', kind: notionLink.kind,
-          ...('runId' in notionLink && { runId: notionLink.runId }),
+          ...((notionLink.kind === 'en-cours' || notionLink.kind === 'a-decider') && { runId: notionLink.runId }),
         }, 409);
       }
       const unlock = subjectService.lockProposal(subject.id);
@@ -1157,7 +1164,8 @@ export function createApp(options: AppOptions): Hono {
         const key = subject.jira[0];
         const base = jiraBase();
         const entries: [string, string][] = [['titre', subject.title]];
-        if (key !== undefined) entries.push(['jira', base === null ? key : `${base}${key}`]);
+        // `jira` n'est envoyé que si l'action le déclare : un paramètre inconnu ferait refuser le lancement.
+        if (key !== undefined && action.params.some((param) => param.name === 'jira')) entries.push(['jira', base === null ? key : `${base}${key}`]);
         const prepared = prepareLaunch(view, action.id, entries, undefined, subject.id);
         if (!prepared.ok) return c.json({ error: prepared.error, ...(prepared.code !== undefined && { code: prepared.code }) }, prepared.status);
         return await executeLaunch(c, prepared.request);

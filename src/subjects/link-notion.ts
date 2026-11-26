@@ -4,7 +4,8 @@
 // reste du fichier restent identiques octet pour octet. Rien n'est écrit au premier refus ; la section critique
 // (relecture, comparaison, écriture atomique) tient le verrou nommé `subjects`.
 
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import path from 'node:path';
 import { isMap, isScalar, parseDocument, stringify } from 'yaml';
 import { SUBJECT_ID_PATTERN, httpUrlProblem } from '../registry/schema.ts';
 import { acquireQueueLock, LockTimeoutError } from '../runs/lock.ts';
@@ -42,6 +43,8 @@ export interface LinkNotionInput {
   lockWaitMs?: number;
   /** Point d'injection des tests : appelé après la première lecture, avant la prise du verrou. */
   afterRead?: () => void;
+  /** Point d'injection des tests : appelé sous le verrou, juste avant le dernier contrôle des liens et l'écriture. */
+  beforeWrite?: () => void;
 }
 export type LinkNotionResult = { ok: true; url: string } | { ok: false; code: 1 | 2; message: string };
 
@@ -69,8 +72,28 @@ function withNotion(text: string, url: string): { ok: true; text: string } | { o
   const range = node.range;
   if (!range) return { ok: false, reason: `clé notion sans position dans ${SUBJECT_FILE}` };
   const [start, end] = range;
-  // Valeur absente (`notion:` seul) : la plage est vide, juste après les deux-points.
-  return { ok: true, text: `${text.slice(0, start)}${start === end ? ' ' : ''}${value}${text.slice(end)}` };
+  if (start === end) {
+    // Valeur absente (`notion:` seul, ou suivi d'un commentaire) : la valeur s'insère juste après les deux-points, avant
+    // les espaces et le commentaire éventuels (`notion: # à remplir` devient `notion: 'url' # à remplir`).
+    const keyEnd = isScalar(pair.key) && pair.key.range ? pair.key.range[1] : -1;
+    const colon = keyEnd < 0 ? -1 : text.indexOf(':', keyEnd);
+    if (colon < 0 || colon >= start) return { ok: false, reason: `clé notion sans position dans ${SUBJECT_FILE}` };
+    return { ok: true, text: `${text.slice(0, colon + 1)} ${value}${text.slice(colon + 1)}` };
+  }
+  return { ok: true, text: `${text.slice(0, start)}${value}${text.slice(end)}` };
+}
+
+/** Raison pour laquelle l'écriture serait détournée (lien, jonction, chemin réel inattendu), ou null. */
+function linkProblem(dir: string, id: string, file: string): string | null {
+  try {
+    const folder = path.dirname(file);
+    if (lstatSync(folder).isSymbolicLink()) return 'lien refusé : le dossier du sujet est un lien symbolique ou une jonction';
+    if (lstatSync(file).isSymbolicLink()) return `lien refusé : ${SUBJECT_FILE} est un lien symbolique`;
+    if (realpathSync.native(folder) !== path.join(realpathSync.native(dir), id)) return 'chemin du sujet inattendu : le dossier ne se trouve pas sous celui des sujets';
+    return null;
+  } catch (error) {
+    return `sujet illisible : ${id} (${(error as NodeJS.ErrnoException).code ?? 'erreur de lecture'})`;
+  }
 }
 
 export async function linkNotion(input: LinkNotionInput): Promise<LinkNotionResult> {
@@ -125,6 +148,11 @@ export async function linkNotion(input: LinkNotionInput): Promise<LinkNotionResu
     // Garde : le résultat doit se relire en sujet valide portant exactement cette URL.
     const check = parseSubject(id, newText);
     if (!check.ok || check.subject.notion !== url) return refuse(`${SUBJECT_FILE} ne peut pas recevoir cette URL sans devenir illisible, rien n’est écrit`);
+    // S2 : dernier contrôle juste avant l'écriture. Ni le dossier ni le fichier ne sont un lien (symbolique ou jonction), et
+    // le dossier réel est bien celui attendu sous le dossier des sujets : un remplacement après la lecture ne détourne pas l'écriture.
+    input.beforeWrite?.();
+    const swapped = linkProblem(dir, id, file);
+    if (swapped !== null) return refuse(swapped);
     try {
       writeTextAtomic(file, newText);
     } catch (error) {
