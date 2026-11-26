@@ -99,10 +99,25 @@ function themeCommands(theme: ThemeState): PaletteCommand[] {
   return list;
 }
 
+/** « Tenue de Noël » (#82, ADR-0035) : une seule commande pour le bonnet, la guirlande, la neige et les répliques de saison. */
+function seasonCommand(prefs: Prefs, setSeason: (saison: boolean) => void): PaletteCommand {
+  const active = prefs.saison;
+  return {
+    id: 'cmd:saison',
+    label: active ? 'Ranger la tenue de Noël' : 'Mettre la tenue de Noël',
+    meta: active ? 'iZy porte sa tenue de Noël · jusqu’au 31 décembre' : 'La tenue de Noël est rangée',
+    keywords: 'noel bonnet neige saison tenue fetes',
+    current: false,
+    run: () => setSeason(!active),
+  };
+}
+
+/** `inSeason` (défaut faux) : la commande « Tenue de Noël » n'existe qu'en décembre, date simulée comprise. */
 export function buildCommands(
   prefs: Prefs,
-  actions: { setSound: (actif: boolean) => void; setBubbles: (level: BubbleLevel) => void },
+  actions: { setSound: (actif: boolean) => void; setBubbles: (level: BubbleLevel) => void; setSeason: (saison: boolean) => void },
   theme?: ThemeState,
+  inSeason = false,
 ): PaletteCommand[] {
   const sound = prefs.son.actif;
   return [
@@ -114,6 +129,7 @@ export function buildCommands(
       current: false,
       run: () => actions.setSound(!sound),
     },
+    ...(inSeason ? [seasonCommand(prefs, actions.setSeason)] : []),
     ...BUBBLE_LEVELS.map(
       (level): PaletteCommand => ({
         id: `cmd:bulles:${level}`,
