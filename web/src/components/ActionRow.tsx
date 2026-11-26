@@ -137,7 +137,11 @@ export function ActionRow({ entry, activity, selected, current, complete, now, s
         </span>
         <span className="crow__name">
           <span className="arow__title">{action.label}</span>
-          {alsoIn.length > 0 ? <span className="atag arow__also">aussi dans {alsoIn.join(' ; ')}</span> : null}
+          {alsoIn.length > 0 ? (
+            <span className="atag arow__also" title={`aussi dans ${alsoIn.join(' ; ')}`}>
+              aussi dans {alsoIn.join(' ; ')}
+            </span>
+          ) : null}
           {description ? (
             <span className="arow__desc" title={description}>
               {description}

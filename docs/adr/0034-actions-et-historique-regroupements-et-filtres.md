@@ -138,7 +138,7 @@ Deux champs s'ajoutent à `RunSummary`, facultatifs dans le type (un ancien serv
 
 ### 8. Ordre de fusion avec #82 et #40 (D96)
 
-#82 (iZy de saison : `prefs.ts`, menu d'iZy, palette) fusionne d'abord, puis #40 (vue par sujet : `api.ts`, `app.ts`, `CommandPalette.tsx`), puis #79. La branche de #79 se remet à jour de `main` après chaque fusion et avant sa revue finale. Pour réduire les conflits : préférences d'affichage dans `viewPrefs.ts` (pas dans `prefs.ts`), types nouveaux en fin de section dans `api.ts`, logique de palette dans `palette.ts` ; dans `CommandPalette.tsx`, seulement l'appel de `matchActions` déplacé, la seconde ligne de « Lancer » et le groupe « Historique ». Si #40 ajoute un résumé de sujet aux runs, `subjectId` de cette ADR s'aligne sur sa règle (ADR-0029) et ne crée pas de second calcul. La prop `hideSubject` de `HistoryRow`, que `SubjectView.tsx` utilise aussi, est posée dans le lot C1, après la fusion de #40.
+#82 (iZy de saison : `prefs.ts`, menu d'iZy, palette) fusionne d'abord, puis #40 (vue par sujet : `api.ts`, `app.ts`, `CommandPalette.tsx`), puis #79. La branche de #79 se remet à jour de `main` après chaque fusion et avant sa revue finale. Pour réduire les conflits : préférences d'affichage dans `viewPrefs.ts` (pas dans `prefs.ts`), types nouveaux en fin de section dans `api.ts`, logique de palette dans `palette.ts` ; dans `CommandPalette.tsx`, seulement l'appel de `matchActions` déplacé, la seconde ligne de « Lancer » et le groupe « Historique ». Si #40 ajoute un résumé de sujet aux runs, `subjectId` de cette ADR s'aligne sur sa règle (ADR-0029) et ne crée pas de second calcul. La prop `hideSubject` de `HistoryRow` est posée dans le lot C1, après la fusion de #40 ; la page d'un sujet passe par `RunLine` (`SubjectTimeline.tsx`) et non par `HistoryRow`, donc la prop n'a aucun appelant aujourd'hui (réservée à une liste de runs d'un sujet qui reprendrait la ligne de l'Historique).
 
 ## Contrat d'implémentation
 
@@ -299,7 +299,7 @@ export function subjectChip(run: RunView, subjects: readonly RunsSubjectRef[]): 
 /** « Relevé · n runs sur 30 jours, x pannes ». */
 export function releveSummary(runs: readonly RunView[], now: number): string;
 
-// ---- web/src/components/HistoryRow.tsx : prop `hideSubject?: boolean` (défaut false), posée au lot C1 pour SubjectView
+// ---- web/src/components/HistoryRow.tsx : prop `hideSubject?: boolean` (défaut false), posée au lot C1 ; aucun appelant aujourd'hui (SubjectView passe par `RunLine`)
 ```
 
 ## Conséquences
@@ -330,12 +330,19 @@ Corrections de la revue finale :
 - **URL d'Actions par fusion** : l'écran ne réécrit plus toute la query string. `mergeActionSearch(search, filters)` part de l'URL courante, retire `q`, `provider`, `planned`, pose ceux des filtres, garde le reste ; `nextActionUrlSearch` rend `null` quand l'URL dit déjà les filtres (aucun `replaceState`, donc `?sujet=` et `?from=` survivent au montage) ; `actionFiltersFromUrl` rend les filtres à relire quand l'URL change hors de nos écritures. `useLocationKey` ne porte la query string que sur l'Historique : l'écran s'abonne lui-même à `popstate` et `agenticos:navigate`.
 - **Coût d'un `meta.json` forgé** : `paramPreviewOf` et `subjectFieldsOf` sont mémoïsés par objet `meta` (`WeakMap`), le second aussi par instantané des sujets (un nouvel instantané recalcule). L'index remplace l'objet `meta` à chaque relecture : le mémo ne périme jamais. Les résultats rendus sont des copies.
 
+Corrections de la vérification à l'écran (2e vague) :
+
+- **Valeur de paramètre sans espace** : la puce mono d'une valeur sans espace (long identifiant, liste de clés séparées par des virgules) se coupe en « … » au-delà de 14 rem (9 rem entre 821 et 1 200 px, pleine largeur sous 820 px où elle passe sur sa ligne) au lieu de déborder de la ligne (page de 618 px à 375 px) et d'écraser le libellé. Une clé de ticket reste entière.
+- **« Tout » pressé à tort** : sans paramètre, la fenêtre de 14 jours borne la liste ; `pressedPeriod` (`filters.ts`) ne presse « Tout » qu'une fois la fenêtre levée (ou quand aucune fenêtre ne s'applique : vue par action, recherche), aucun segment sinon. Pas de segment « 14 j » : la ligne de compte écrit déjà la fenêtre, et un segment de plus changerait la barre.
+- **Cibles tactiles** : sous 820 px ou au tactile, « 7 j », la colonne du relevé et la croix de la recherche montent à 44 px de large (ou de haut) ; la zone de toucher de la puce du sujet (22 px de haut, `::before` de 44 px) a été vérifiée au `elementFromPoint`.
+- **Colonne de statut** : « DÉLAI DÉPASSÉ » (≈ 137 px) touchait le libellé dans la colonne de 118 px ; l'Historique a sa propre colonne (`--history-col-status`, 118 px + 24 px).
+
 Décisions du chef sur le plan d'implémentation :
 
 - **Direction du texte** : le nettoyage de `paramPreview` remplace aussi par une espace les caractères de direction Unicode (U+200E, U+200F, U+202A à U+202E, U+2066 à U+2069), pour qu'un paramètre hostile n'inverse pas l'affichage voisin. Test : `paramPreviewOf` avec U+202E.
 - **Guillemets** : règle d'affichage du web (`paramText`), aucun champ de plus dans `RunParamPreview`.
 - **Descriptions d'AgentPO** : fichier livré dans `docs/sessions/` du dépôt AgenticOS, document à remettre à Arnaud ; le manifeste d'AgentPO n'est pas modifié par ce lot (§2 corrigé : « hors du dépôt » est retiré).
 - **Fonctions pures de vue** : `journeysView`, `subjectFieldsOf`, `subjectRefsOf` et `paramPreviewOf` vivent dans `src/registry/view.ts`, pas dans `app.ts` ; la route et `runSummary` ne font que les appeler, ce qui réduit le conflit de fusion avec #40.
-- **`hideSubject`** : la prop de `HistoryRow` (aussi utilisée par `SubjectView`) est posée au lot C1, après #40 (§8).
+- **`hideSubject`** : la prop de `HistoryRow` est posée au lot C1, après #40 (§8). Correction : `SubjectView` ne l'utilise pas (la page d'un sujet rend ses runs par `RunLine`, `SubjectTimeline.tsx`) ; la prop reste en place, sans appelant, documentée comme telle.
 
 **Contrat mis à jour** : `RECENT_DEFECT_MS`, `ActionRouteStop`, `ActionBlock.route`, `ActionBlocksInput.filtering`, `lastPassageText`, `passMapSummary`, `ViewPrefKey` (quatre clés), bloc `src/registry/view.ts`, bloc `web/src/historyRow.ts` (`paramText`, `subjectChip`, `releveSummary`), prop `hideSubject`. Tests : `test/history-row.test.ts` ajouté ; `actions-model`, `history-filters`, `view-prefs` et `run-summary` mis à jour (section « Tests attendus »).

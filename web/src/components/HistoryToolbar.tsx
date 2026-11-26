@@ -18,6 +18,8 @@ interface Props {
   /** Runs par statut selon les autres filtres (menu « Détail »). */
   statusCounts: ReadonlyMap<RunStatus, number>;
   period: Period;
+  /** Segment de période pressé : `period`, sauf « Tout » tant que la fenêtre de 14 jours borne la liste (aucun). */
+  pressed: Period | null;
   active: boolean;
   onChange: (patch: Partial<FilterState>) => void;
   onPeriod: (period: Period) => void;
@@ -45,6 +47,7 @@ export function HistoryToolbar({
   groupCounts,
   statusCounts,
   period,
+  pressed,
   active,
   onChange,
   onPeriod,
@@ -103,7 +106,7 @@ export function HistoryToolbar({
               key={value}
               type="button"
               className="seg__item"
-              aria-pressed={period === value}
+              aria-pressed={pressed === value}
               aria-label={name === label ? undefined : name}
               onClick={() => onPeriod(value)}
             >

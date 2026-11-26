@@ -373,7 +373,7 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
             </>
           }
         >
-          <ActionsPassMap actions={plannedActions} scheduler={view.scheduler ?? null} activity={activity} now={now} />
+          <ActionsPassMap actions={plannedActions} scheduler={view.scheduler ?? null} activity={activity} now={now} search={query} />
         </FoldBand>
       ) : null}
 

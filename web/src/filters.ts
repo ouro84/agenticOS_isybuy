@@ -281,6 +281,15 @@ export function windowStart(now: number, extra: number): number {
 export const windowExtra = (state: { search: string; extra: number }, search: string, lifted: boolean): number =>
   lifted ? WINDOW_LIFTED : state.search === search ? state.extra : 0;
 
+/**
+ * Segment de période à marquer pressé. Sans borne de dates, `periodOf` dit « all », mais tant que la fenêtre de 14 jours
+ * borne la liste (`windowOn`) et n'est pas levée (`extra` fini), « Tout » ne dit pas vrai : aucun segment n'est pressé, la
+ * ligne de compte écrit la fenêtre. « Tout » se presse au clic (fenêtre levée) ou quand aucune fenêtre ne s'applique.
+ */
+export function pressedPeriod(period: Period, { windowOn, extra }: { windowOn: boolean; extra: number }): Period | null {
+  return period === 'all' && windowOn && Number.isFinite(extra) ? null : period;
+}
+
 /** La fenêtre s'applique : ni période, ni dates, ni recherche. */
 export const windowApplies = (filters: FilterState): boolean => !filters.last24h && !filters.from && !filters.to && filters.q === '';
 

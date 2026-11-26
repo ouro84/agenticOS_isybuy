@@ -20,7 +20,10 @@ interface Props {
   fresh?: boolean;
   /** Sujets de `RunsResponse.subjects` : donnent son titre à la puce ; sans eux (ancien serveur), la puce porte l'id brut. */
   subjects?: readonly RunsSubjectRef[];
-  /** Pas de colonne ni de puce du sujet : la ligne se lit déjà dans le contexte d'un sujet (ADR-0034 §4, D83). */
+  /**
+   * Pas de colonne ni de puce du sujet : la ligne se lirait déjà dans le contexte d'un sujet (ADR-0034 §4, D83). Aucun
+   * appelant aujourd'hui : la page d'un sujet rend ses runs par `RunLine` (`SubjectTimeline.tsx`).
+   */
   hideSubject?: boolean;
   /** Sous la ligne, dans le même élément de liste : bascule et suites regroupées sous leur racine. */
   children?: ReactNode;

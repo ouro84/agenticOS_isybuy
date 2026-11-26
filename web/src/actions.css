@@ -249,13 +249,19 @@
 .arow__title {
   font-weight: var(--weight-bold);
 }
-.arow__also {
+/* Une seule ligne : le texte entier est dans `title` et dans le DOM, la puce se coupe en « … » au lieu de prendre 2 à 4 lignes. `.atag.` pour passer devant la police mono de `.atag`, déclarée plus bas : c'est de la prose */
+.atag.arow__also {
+  display: block;
   justify-self: start;
   max-width: 100%;
   min-height: 20px;
   margin: 2px 0 1px;
+  overflow: hidden;
   font-family: var(--font-sans);
   font-weight: var(--weight-medium);
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* Description du fournisseur (D121) : deux lignes au plus, texte entier dans `title` */
 .arow__desc {

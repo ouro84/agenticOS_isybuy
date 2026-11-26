@@ -17,6 +17,7 @@ import {
   parseFilters,
   periodOf,
   periodPatch,
+  pressedPeriod,
   runTime,
   statusCounts,
   toApiFilters,
@@ -275,6 +276,8 @@ export function HistoryView() {
 
   const derived = periodOf(form);
   const period: Period = customMode || derived === 'custom' ? 'custom' : derived;
+  // « Tout » ne se presse qu'une fois la fenêtre de 14 jours levée ; avant, aucun segment n'est pressé.
+  const pressed = pressedPeriod(period, { windowOn, extra });
 
   const days = useMemo(() => (view === 'jour' ? byDay(groupRuns(visible, !active)) : []), [view, visible, active]);
   const actionBlocks = useMemo(
@@ -401,6 +404,7 @@ export function HistoryView() {
           groupCounts={tileCounts}
           statusCounts={detailCounts}
           period={period}
+          pressed={pressed}
           active={active || form.q !== ''}
           onChange={patch}
           onPeriod={choosePeriod}

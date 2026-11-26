@@ -21,6 +21,7 @@ import {
   parseFilters,
   periodOf,
   periodPatch,
+  pressedPeriod,
   releveColumns,
   statusCounts,
   statusGroupOf,
@@ -395,6 +396,25 @@ describe('Fenêtre levée par « Tout »', () => {
   it('windowExtra : « Tout » lève la fenêtre pour tous les filtres suivants, quel que soit le recul posé', () => {
     assert.equal(windowExtra({ search: '', extra: 0 }, '', true), WINDOW_LIFTED);
     assert.equal(windowExtra({ search: '', extra: 3 }, 'unread=1&group=pannes', true), WINDOW_LIFTED);
+  });
+
+  it('pressedPeriod : tant que la fenêtre de 14 jours borne la liste, aucun segment n’est pressé (pas « Tout »)', () => {
+    assert.equal(pressedPeriod('all', { windowOn: true, extra: 0 }), null);
+    // « Afficher 14 jours de plus » recule la fenêtre sans la lever
+    assert.equal(pressedPeriod('all', { windowOn: true, extra: 2 }), null);
+  });
+
+  it('pressedPeriod : « Tout » n’est pressé qu’une fois la fenêtre levée, ou quand elle ne s’applique pas', () => {
+    assert.equal(pressedPeriod('all', { windowOn: true, extra: WINDOW_LIFTED }), 'all');
+    // vue par action, recherche ou période : pas de fenêtre, la liste montre tout le filtre
+    assert.equal(pressedPeriod('all', { windowOn: false, extra: 0 }), 'all');
+  });
+
+  it('pressedPeriod : les autres périodes se pressent telles quelles', () => {
+    for (const period of ['24h', '7d', '30d', 'custom'] as const) {
+      assert.equal(pressedPeriod(period, { windowOn: false, extra: 0 }), period);
+      assert.equal(pressedPeriod(period, { windowOn: true, extra: 0 }), period);
+    }
   });
 });
 

@@ -12,9 +12,11 @@
   --history-gap: 14px;
   --history-col-date: 72px; /* heure seule : la date est dans l'en-tête du jour */
   --history-col-subject: 160px;
+  /* « DÉLAI DÉPASSÉ » (≈ 137 px) est la pastille la plus large : sans cette marge elle touche le libellé */
+  --history-col-status: calc(var(--col-status) + var(--space-5));
   /* Statut, action (paramètre, fournisseur, cause), sujet, heure, durée. Sans sujet (`hideSubject`) : `--history-cols-bare`. */
-  --history-cols: var(--col-status) minmax(0, 1fr) var(--history-col-subject) var(--history-col-date) var(--col-duration);
-  --history-cols-bare: var(--col-status) minmax(0, 1fr) var(--history-col-date) var(--col-duration);
+  --history-cols: var(--history-col-status) minmax(0, 1fr) var(--history-col-subject) var(--history-col-date) var(--col-duration);
+  --history-cols-bare: var(--history-col-status) minmax(0, 1fr) var(--history-col-date) var(--col-duration);
   --history-cell: 22px;
   --history-head-top: calc(64px + var(--garland-h)); /* sous la barre haute collante et sa guirlande de décembre */
 }
@@ -880,17 +882,35 @@
   z-index: 1;
 }
 /* Clé de ticket : puce mono, comme les autres étiquettes de la ligne */
-.hrow__param:not([data-quoted]) .hrow__ptext {
+/*
+ * Une valeur sans espace (long identifiant, liste de clés séparées par des virgules) : la puce garde sa taille tant qu'elle
+ * tient dans 14 rem, puis se coupe en « … » ; le libellé de l'action ne se fait plus écraser. Une clé de ticket (≈ 78 px)
+ * reste entière, comme avant. Sous 820 px la puce passe sur sa ligne et peut prendre toute la largeur.
+ */
+.hrow__param:not([data-quoted]) {
   flex: none;
-  display: inline-flex;
-  align-items: center;
+  max-width: 100%;
+}
+.hrow__param:not([data-quoted]) .hrow__ptext {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 14rem;
+  overflow: hidden;
   height: 22px;
   padding: 0 6px;
   border: var(--border-width) solid var(--color-border);
   background: var(--color-surface-strong);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
+  line-height: calc(22px - 2 * var(--border-width));
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Colonne étroite (tableau entre 821 et 1200 px) : la puce cède plus tôt, le libellé garde de la place */
+@media (min-width: 821px) and (max-width: 1200px) {
+  .hrow__param:not([data-quoted]) .hrow__ptext {
+    max-width: 9rem;
+  }
 }
 /* Texte libre cité : atténué, coupé proprement */
 .hrow__param[data-quoted] .hrow__ptext {
@@ -975,7 +995,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  margin: var(--space-1) 0 0 calc(var(--col-status) + 12px + var(--history-gap));
+  margin: var(--space-1) 0 0 calc(var(--history-col-status) + 12px + var(--history-gap));
   padding: 2px var(--space-2);
   border: 0;
   background: transparent;
@@ -1003,7 +1023,7 @@
   border-left: var(--border-width-control) solid var(--color-border-strong);
 }
 .history-suites__count {
-  margin: var(--space-1) 0 0 calc(var(--col-status) + 12px + var(--history-gap));
+  margin: var(--space-1) 0 0 calc(var(--history-col-status) + 12px + var(--history-gap));
   color: var(--color-text-muted);
   font-size: var(--text-s);
 }
@@ -1017,8 +1037,8 @@
 @media (max-width: 1180px) {
   .history {
     --history-col-subject: 130px;
-    --history-cols: var(--col-status) minmax(0, 1fr) var(--history-col-subject) var(--history-col-date) 120px;
-    --history-cols-bare: var(--col-status) minmax(0, 1fr) var(--history-col-date) 120px;
+    --history-cols: var(--history-col-status) minmax(0, 1fr) var(--history-col-subject) var(--history-col-date) 120px;
+    --history-cols-bare: var(--history-col-status) minmax(0, 1fr) var(--history-col-date) 120px;
   }
   .hbar__line--tiles {
     flex-wrap: wrap;
@@ -1079,6 +1099,9 @@
   }
   .hrow__param[data-quoted] .hrow__ptext {
     white-space: normal;
+  }
+  .hrow__param:not([data-quoted]) .hrow__ptext {
+    max-width: 100%;
   }
   .hbar__search {
     flex: 1 1 100%;
@@ -1152,5 +1175,24 @@
   .hgroup .seg__item,
   .hmore__btn {
     min-height: var(--touch);
+  }
+  /* Largeur aussi : « 7 j » (36 px), la colonne de relevé (34 px) et la croix de la recherche (32 px) montent à 44 px */
+  .hbar .seg__item,
+  .hgroup .seg__item {
+    min-width: var(--touch);
+    justify-content: center;
+  }
+  .history-releve__col {
+    flex-basis: var(--touch);
+    min-width: var(--touch);
+  }
+  .history-search__clear {
+    right: 0;
+    width: var(--touch);
+    height: var(--touch);
+  }
+  .hrow__subject {
+    min-width: calc(var(--touch) - 8px);
+    justify-content: center;
   }
 }
