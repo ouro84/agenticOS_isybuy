@@ -469,7 +469,7 @@ Un jeton de hauteur : `--garland-h` (`0px` par défaut dans `tokens.css`, `14px`
 
 Ordre de lecture imposé : ce qui tourne, ce qui attend, les pannes, ce qui va tourner.
 
-1. **Annonciateur** : cinq voyants sur une rangée (écart 14 px, 10 px ≤ 1500), dans cet ordre : En cours (n/3), À relire, À valider, Pannes 24 h, Prochain passage. Sur l'accueil il remplace les compteurs de la barre haute. ≤ 1180 : trois colonnes ; ≤ 900 : deux colonnes, le premier sur toute la largeur ; ≤ 820 : de nouveau une rangée de cinq voyants compacts (pictogramme, libellé court, chiffre ; 65 px de haut mesurés).
+1. **Annonciateur** : cinq voyants sur une rangée (écart 14 px, 10 px ≤ 1500), dans cet ordre : En cours (n/3), À relire, À valider, Pannes 24 h, Prochain passage. Sur l'accueil il remplace les compteurs de la barre haute. ≤ 1180 : trois colonnes ; ≤ 900 : deux colonnes, le premier sur toute la largeur ; ≤ 820 (#101, D205) : quatre voyants compacts sur une rangée (chiffre en tête, libellé court dessous : En cours, Relire, Valider, Pannes), puis « Prochain passage » en bandeau pleine largeur sous eux (heure, action, délai). « Une rangée de cinq » ne vaut plus qu'au-delà de 820 px.
 2. **Trois colonnes** `1.3fr / 1fr / 0.95fr` : **En cours** (iZy en grand et sa bulle, le run en cours, sa jauge, « Dernière action », puis la frise « Aujourd'hui ») | **À relire** | **Pannes** puis **À venir**. ≤ 1400 : deux colonnes `1.15fr / 1fr`, Pannes et À venir passent dessous côte à côte. ≤ 900 : une colonne.
 
 ### Run (structure de A)
@@ -487,7 +487,7 @@ Un sélecteur segmenté en tête : « En direct » et « Terminé, avec son CR �
 
 ### Historique
 
-Recherche sur toute la largeur ; une ligne d'outils (période, sujet, « Non lus », « Plus de filtres » qui range fournisseur et action) ; une rangée de cinq tuiles de groupe ; **Relevé** en bandeau replié ; ligne de compte, avec la bascule « Par jour / Par action » ; liste groupée par jour ou par action. Colonnes de ligne : statut · action, paramètre et cause `minmax(0, 1fr)` · sujet · début · durée ; ≤ 1180 px, la colonne sujet passe à 130 px et la durée à 120 px ; ≤ 820 px, la ligne passe sur trois rangs : statut, sujet et heure ; libellé ; durée.
+Recherche sur toute la largeur ; une ligne d'outils (période, sujet, « Non lus », « Plus de filtres » qui range fournisseur et action ; ≤ 820 px, la recherche et un bouton « Filtres (n) » qui ouvre un panneau à coins coupés posé sur `--z-menu`, avec les puces des filtres actifs dessous : #101, D204) ; une rangée de cinq tuiles de groupe ; **Relevé** en bandeau replié ; ligne de compte, avec la bascule « Par jour / Par action » ; liste groupée par jour ou par action. Colonnes de ligne : statut · action, paramètre et cause `minmax(0, 1fr)` · sujet · début · durée ; ≤ 1180 px, la colonne sujet passe à 130 px et la durée à 120 px ; ≤ 820 px, la ligne passe sur trois rangs : statut, sujet et heure ; libellé ; durée.
 
 ### Échelle d'espacement
 
@@ -592,7 +592,7 @@ Repliée par défaut en bandeau d'une ligne (« Carte des passages · 3 planifi�
 
 ### Relevé (signature, Historique)
 
-Replié par défaut en bandeau d'une ligne (« Relevé · 42 runs sur 30 jours, 6 pannes », une barre par jour) ; ouvert, il pousse la liste. Une colonne par jour d'activité (21 dans la maquette), une case à pictogramme 22 px par run (fond `-soft`, coupe 5 px), empilée du plus ancien en bas au plus récent en haut ; total en tête de colonne, jour (et mois au changement) au pied ; aujourd'hui en sarcelle. Les cases hors filtre passent à 16 % d'opacité. ≤ 900 px : une colonne par semaine (« sem. 16 »), cases de 20 px. Un clic sur une colonne fait défiler la liste jusqu'au jour et le surligne une fois ; une colonne sans run dans le filtre est désactivée.
+Replié par défaut en bandeau d'une ligne (« Relevé · 42 runs sur 30 jours, 6 pannes », une barre par jour) ; ouvert, il pousse la liste. Une colonne par jour d'activité (21 dans la maquette), une case à pictogramme 22 px par run (fond `-soft`, coupe 5 px), empilée du plus ancien en bas au plus récent en haut ; total en tête de colonne, jour (et mois au changement) au pied ; aujourd'hui en sarcelle. Les cases hors filtre passent à 16 % d'opacité. ≤ 900 px : une colonne par semaine, six au plus, datée de son lundi (jour, puis mois dessous ; D203, forme R2 à 375 px), cases de 20 px, colonne de 44 px (`--touch`). Un clic sur une colonne fait défiler la liste jusqu'au jour et le surligne une fois ; une colonne sans run dans le filtre est désactivée.
 
 ### Tuiles de statut et filtres (Historique)
 
@@ -600,7 +600,7 @@ Tuile à coins coupés (10 px), angle dans la couleur du statut : pictogramme 26
 
 ### Carte de routine (Actions)
 
-Carte d'une action planifiée, dans le bloc « Planifiées » : grille `repeat(auto-fill, minmax(210px, 1fr))`, écart de 10 px, une colonne sous 820 px. Compte à rebours en tête, en chiffres ; en mot quand la tâche est désactivée, en cours ou sans passage prévu. Puis la date du prochain passage avec pictogramme calendrier, le libellé, et la pastille du dernier passage avec son texte. La carte la plus proche (`data-soon`) est mise en avant. Pas de description sur la carte : la ligne du parcours ou de « À la demande » la porte.
+Carte d'une action planifiée, dans le bloc « Planifiées » : grille `repeat(auto-fill, minmax(210px, 1fr))`, écart de 10 px, une colonne sous 820 px. Compte à rebours en tête, en chiffres ; en mot quand la tâche est désactivée, en cours ou sans passage prévu. À droite de cette tête, le voyant de la carte (#101, D179) : un losange de 8 px et un mot, « Prochain » (`accent`) sur la plus proche, « En cours » (`status-en-cours`) quand un run de l'action tourne ; il reste à droite même seul dans la tête. La bande d'accent de 3 px qui bordait la carte est retirée. Puis la date du prochain passage avec pictogramme calendrier, le libellé, et la pastille du dernier passage avec son texte. La carte la plus proche (`data-soon`) est mise en avant par son voyant et la couleur de son compte à rebours, plus par une bande. Pas de description sur la carte : la ligne du parcours ou de « À la demande » la porte.
 
 ### Bandeau replié (FoldBand)
 
@@ -632,7 +632,7 @@ Coupe 9 px. Bord 1,5 px dessiné sous le `clip-path`. Oxanium 700 14,5 px, casse
 
 ### Barre haute
 
-Voir Layout. Onglet : Oxanium 600 15 px, `text-muted`, survol `text` ; actif (`aria-current="page"`) : `text` et filet bas de 3 px `accent` aux bouts biseautés. Un losange EN_COURS sur l'onglet Run quand un run tourne. Compteurs (hors accueil) : rectangles biaisés de 36 px, chiffre Oxanium 800 19 px, pictogramme du statut ; celui des pannes prend le bord et le chiffre PANNE quand il y en a. Marque, onglets et commandes se resserrent ≤ 820 (pictogrammes des onglets et nom de marque masqués). En décembre, une guirlande « Ampoules » de 14 px pend sous le filet bas (`season.css`, `z-index: -1` : sous les boutons et leurs anneaux de focus) : cinq festons de 48 px, ampoules aux teintes des statuts existants, sans rouge ; statique, sans clic.
+Voir Layout. Onglet : Oxanium 600 15 px, `text-muted`, survol `text` ; actif (`aria-current="page"`) : `text` et filet bas de 3 px `accent` aux bouts biseautés. Un losange EN_COURS sur l'onglet Run quand un run tourne. Compteurs (hors accueil) : rectangles biaisés de 36 px, chiffre Oxanium 800 19 px, pictogramme du statut ; celui des pannes prend le bord et le chiffre PANNE quand il y en a. Marque, onglets et commandes se resserrent ≤ 820 (pictogrammes des onglets et nom de marque masqués). Sous 560 px, le bouton du son sort de la barre (il reste dans le menu d'iZy et la palette) et la gouttière droite de 16 px est rendue (#101, D206). Cibles de 44 px (`--touch`) sous 820 px ou au pointeur grossier (D180). En décembre, une guirlande « Ampoules » de 14 px pend sous le filet bas (`season.css`, `z-index: -1` : sous les boutons et leurs anneaux de focus) : cinq festons de 48 px, ampoules aux teintes des statuts existants, sans rouge ; statique, sans clic.
 
 ### Toasts
 
@@ -879,6 +879,8 @@ Préfixe `--` omis dans la colonne de gauche. « Garde » : le nom de `tokens.cs
 | `lamp-size` 0.5rem | Gardé (losange de non-lu) |
 | `chip-height` 1.75rem | 2rem |
 | `control-height` 2.5rem | Gardé ; `control-height-s` 2.25rem → 2rem ; nouveau `control-height-l` 3.25rem |
+| `control-height-seg` 2.125rem (34 px) | Nouveau (#101, D177) : segment, sélecteur, item de menu ; tous les 34 px passent par lui |
+| `z-menu` 20 | Nouveau (#101, D177) : menu déroulant, panneau de filtres et menu d'iZy, sous l'en-tête (30) |
 | `icon-s` 1.125rem | Gardé ; `icon-stroke` 1.75 → 2 (2.2 pour les pictogrammes de statut) |
 | `disabled-opacity` 0.45 | Retiré (l'indisponible passe par les couleurs) |
 | `stale-opacity` 0.55 | 0.5 (CR lu) ; nouveau `off-opacity` 0.16 (case hors filtre) |
@@ -936,4 +938,4 @@ Ce que la maquette ne montre pas, ou fait mal, et que le portage doit régler.
 14. **Vocabulaire.** La maquette emploie « mission » là où le PRD §5 fixe « action » ou « run » (« Lancer la mission », « n missions, n fournisseurs, n planifiées », « Mission et cause » en tête de colonne). Tranché par Arnaud le 23 novembre 2026 : « mission » sort de l'interface, titres compris (« En cours », « Run terminé », « Lancement », « Compte rendu ») ; les libellés d'objets et de commandes reprennent le vocabulaire fixe (« Lancer », « n actions », « Action et cause »).
 15. **Contrastes sous `clip-path`.** Les mesures automatiques échouent sur les fonds dessinés en pseudo-éléments (plaques, boutons pleins) ; le jury les a vérifiés à l'œil. Les rapports de ce fichier sont calculés depuis les jetons ; au portage, les vérifier sur le rendu.
 16. **Parcours clavier.** Le jury a contrôlé les 133 éléments focalisables et la tabulation de l'annonciateur, du toast et de la palette ; le parcours complet du panneau Lancement et du relevé n'a pas été refait à la main.
-17. **Menu d'iZy et « Ce que j'ai dit ».** Absents de la maquette (la miniature ramène seulement à l'accueil) ; le réglage du son passe par la barre haute et la palette.
+17. **Menu d'iZy et « Ce que j'ai dit ».** Absents de la maquette (la miniature ramène seulement à l'accueil) ; le réglage du son passe par la barre haute et la palette. Depuis #101 (D175, D206), le menu est un panneau à coins coupés de 12 px (même découpe que les toasts, cadre sans `overflow`, bord et fond dessinés en pseudo-éléments), sur `--z-menu` : l'en-tête reste fixe, seule la zone des réglages défile (région nommée, atteignable au clavier), et sous 560 px il s'accroche à la barre, marge de 16 px de chaque côté. Le son y reste réglable quand son bouton quitte la barre.
