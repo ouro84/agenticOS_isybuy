@@ -80,6 +80,10 @@ describe('planRestore', () => {
     assert.equal(planRestore(1200, short, 100, true), 'giveup');
   });
 
+  it('userMoved prime sur une page assez haute', () => {
+    assert.equal(planRestore(1200, tall, 0, true), 'giveup');
+  });
+
   it('une page assez haute l\'emporte sur le délai', () => {
     assert.equal(planRestore(1200, tall, 5000, false), 'apply');
   });

@@ -63,8 +63,12 @@ const NAV_EVENT = 'agenticos:navigate';
 /** Rend vrai quand l'URL a changé (faux : déjà sur cette page, rien ne s'est passé). */
 export function navigate(path: string): boolean {
   if (path === location.pathname + location.search) return false;
+  const wasRestoring = restoring;
   cancelRestore();
-  saveScrollNow(); // la position de la page quittée reste dans son entrée, pour le retour arrière
+  // La position de la page quittée reste dans son entrée, pour le retour arrière ; pas pendant une
+  // restauration inachevée : la position partielle (souvent 0) écraserait la cible.
+  if (wasRestoring) clearTimeout(saveTimer);
+  else saveScrollNow();
   history.pushState(null, '', path);
   window.dispatchEvent(new Event(NAV_EVENT));
   window.scrollTo(0, 0);
@@ -80,6 +84,7 @@ const SCROLL_SAVE_DEBOUNCE_MS = 150;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let restoreFrame = 0;
 let restoring = false;
+let removeUser: (() => void) | undefined;
 
 function saveScrollNow(): void {
   clearTimeout(saveTimer);
@@ -92,6 +97,8 @@ function cancelRestore(): void {
   if (restoreFrame !== 0) cancelAnimationFrame(restoreFrame);
   restoreFrame = 0;
   restoring = false;
+  removeUser?.();
+  removeUser = undefined;
 }
 
 function jumpTo(y: number): void {
@@ -111,6 +118,9 @@ function restoreFromState(): void {
   };
   const events = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
   for (const name of events) window.addEventListener(name, onUser, { passive: true });
+  removeUser = () => {
+    for (const name of events) window.removeEventListener(name, onUser);
+  };
   const startedAt = performance.now();
   const step = (): void => {
     const doc = document.documentElement;
@@ -119,9 +129,10 @@ function restoreFromState(): void {
       restoreFrame = requestAnimationFrame(step);
       return;
     }
-    for (const name of events) window.removeEventListener(name, onUser);
     restoreFrame = 0;
     restoring = false;
+    removeUser?.();
+    removeUser = undefined;
     if (plan === 'apply') jumpTo(target);
     else if (!userMoved) jumpTo(Math.max(0, doc.scrollHeight - window.innerHeight)); // délai écoulé : le maximum possible
   };
@@ -141,6 +152,7 @@ if (typeof window !== 'undefined' && typeof history !== 'undefined') {
     { passive: true },
   );
   window.addEventListener('popstate', restoreFromState);
+  restoreFromState(); // rechargement : avec 'manual', le navigateur ne restaure plus rien lui-même
 }
 
 // --- focus du titre de l'écran atteint -------------------------------------------------------
