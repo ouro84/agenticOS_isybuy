@@ -25,7 +25,8 @@ export function trendOf(recent: number | null, usual: number | null, sense: Tren
     return { word: 'pas-assez-de-recul', recent, usual, delta: null, reason: lacking ?? 'aucune donnée d’habitude' };
   }
   const delta = recent - usual;
-  const rel = usual !== 0 ? Math.abs(delta) / usual : delta !== 0 ? 1 : 0;
+  // Arrondi à 1e-9 : en flottant 0,88 contre 0,8 donne 0,0999… et ne doit pas rester « comme d'habitude ».
+  const rel = Math.round((usual !== 0 ? Math.abs(delta) / Math.abs(usual) : delta !== 0 ? 1 : 0) * 1e9) / 1e9;
   const base = { recent, usual, delta, reason: null };
   if (rel < TREND_THRESHOLD) return { word: 'comme-d-habitude', ...base };
   if (sense === 'neutral') return { word: delta > 0 ? 'plus' : 'moins', ...base };

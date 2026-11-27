@@ -16,11 +16,25 @@ describe('trendOf', () => {
     assert.equal(trendOf(9.1, 10, 'lower-better', null).word, 'comme-d-habitude');
   });
 
-  it('10 % : mieux ou moins bien selon le sens', () => {
+  it('20 % d’écart : mieux ou moins bien selon le sens', () => {
     assert.equal(trendOf(88, 80, 'higher-better', null).word, 'mieux');
     assert.equal(trendOf(72, 80, 'higher-better', null).word, 'moins-bien');
     assert.equal(trendOf(8, 10, 'lower-better', null).word, 'mieux');
     assert.equal(trendOf(12, 10, 'lower-better', null).word, 'moins-bien');
+  });
+
+  it('borne exacte à 10 % en flottants : bascule', () => {
+    assert.equal(trendOf(0.88, 0.8, 'higher-better', null).word, 'mieux');
+    assert.equal(trendOf(0.72, 0.8, 'higher-better', null).word, 'moins-bien');
+    assert.equal(trendOf(0.88, 0.8, 'lower-better', null).word, 'moins-bien');
+    assert.equal(trendOf(0.72, 0.8, 'lower-better', null).word, 'mieux');
+    assert.equal(trendOf(11, 10, 'lower-better', null).word, 'moins-bien');
+    assert.equal(trendOf(9, 10, 'lower-better', null).word, 'mieux');
+  });
+
+  it('usual négatif : écart relatif sur la valeur absolue', () => {
+    assert.equal(trendOf(-8, -10, 'neutral', null).word, 'plus');
+    assert.equal(trendOf(-10.5, -10, 'neutral', null).word, 'comme-d-habitude');
   });
 
   it('coût en hausse : moins-bien', () => {
