@@ -13,8 +13,8 @@ import { notionPageId } from '../runs/todo.ts';
 import { writeTextAtomic } from '../runs/store.ts';
 import { isReservedName, parseSubject, readSubject, subjectPath, subjectsDir, SUBJECT_FILE } from './store.ts';
 
-/** Hôtes Notion acceptés : ces deux noms exacts et tout sous-domaine de `notion.site`. Seule exception de coquille neutre (ADR-0001). */
-export const NOTION_HOSTS: readonly string[] = ['notion.so', 'www.notion.so'];
+/** Hôtes Notion acceptés : ces trois noms exacts (app.notion.com : URL que rend Notion à la création, preuve du 27 novembre 2026) et tout sous-domaine de `notion.site`. Seule exception de coquille neutre (ADR-0001). */
+export const NOTION_HOSTS: readonly string[] = ['notion.so', 'www.notion.so', 'app.notion.com'];
 export const NOTION_SITE_SUFFIX = '.notion.site';
 /** Attente du verrou des sujets : l'écriture dure quelques millisecondes (comme `sujet marquer`). */
 export const SUBJECTS_LOCK_WAIT_MS = 5_000;
@@ -30,7 +30,7 @@ export function notionUrlProblem(url: string): string | null {
   if (parsed.port !== '') return 'URL sans port attendue';
   const host = parsed.hostname.toLowerCase();
   if (!NOTION_HOSTS.includes(host) && !(host.endsWith(NOTION_SITE_SUFFIX) && host.length > NOTION_SITE_SUFFIX.length)) {
-    return 'URL d’une page Notion attendue (notion.so ou notion.site)';
+    return 'URL d’une page Notion attendue (notion.so, app.notion.com ou notion.site)';
   }
   if (notionPageId(url) === null) return 'URL d’une page Notion attendue (identifiant de page absent)';
   return null;

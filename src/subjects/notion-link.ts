@@ -12,12 +12,12 @@ const URL_IN_TEXT = /https?:\/\/[^\s<>"'`()[\]{}\\]+/gi;
 const TRAILING_PUNCTUATION = /[.,;:!?*_~|]+$/;
 
 export interface CandidateOptions {
-  /** Texte d'un CR (non fiable) : seuls notion.so et www.notion.so passent ; notion.site reste réservé à la saisie manuelle (S1). */
+  /** Texte d'un CR (non fiable) : seuls notion.so, www.notion.so et app.notion.com passent ; notion.site reste réservé à la saisie manuelle (S1). */
   strict?: boolean;
 }
 
 function isNotionHost(host: string, strict: boolean): boolean {
-  return host === 'notion.so' || host === 'www.notion.so' || (!strict && host.endsWith('.notion.site'));
+  return host === 'notion.so' || host === 'www.notion.so' || host === 'app.notion.com' || (!strict && host.endsWith('.notion.site'));
 }
 
 /** URL de page Notion exploitable : https, hôte Notion, sans identifiants, identifiant de page présent. */
