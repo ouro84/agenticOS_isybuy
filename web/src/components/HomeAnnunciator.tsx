@@ -157,7 +157,7 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
       <Annunciator
         role="pannes"
         label="Pannes 24 h"
-        short="Pannes 24 h"
+        short="Pannes"
         icon={glyph('PANNE')}
         value={fails.length}
         sub={fail ? fail.label : 'secteur calme'}

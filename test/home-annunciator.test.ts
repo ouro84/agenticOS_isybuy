@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { relIn } from '../web/src/homeData.ts';
 import { nextPassLabel } from '../web/src/components/nextPassLabel.ts';
 
 const WEB = join(import.meta.dirname, '..', 'web', 'src');
@@ -36,19 +37,20 @@ describe('nextPassLabel', () => {
   it('rend null sans routine', () => {
     assert.equal(nextPassLabel(null), null);
   });
-  it('délai en minutes sous une heure', () => {
+  it('structure : heure, action, délai', () => {
     assert.deepEqual(nextPassLabel({ time: '14:30', actionLabel: 'Brief matinal', inMinutes: 20 }), {
       time: '14:30',
       action: 'Brief matinal',
-      delay: 'dans 20 min',
+      delay: relIn(20 * 60_000, 0),
     });
   });
-  it('délai en heures, minutes seulement si non nulles', () => {
-    assert.equal(nextPassLabel({ time: '16:00', actionLabel: 'x', inMinutes: 120 })?.delay, 'dans 2 h');
-    assert.equal(nextPassLabel({ time: '16:00', actionLabel: 'x', inMinutes: 88 })?.delay, 'dans 1 h 28');
-  });
-  it('délai en jours au-delà de 24 h', () => {
-    assert.equal(nextPassLabel({ time: '08:00', actionLabel: 'x', inMinutes: 3 * 24 * 60 })?.delay, 'dans 3 j');
+  it('le délai est exactement celui de relIn (insécables, « passé », « 2 h 00 », jours)', () => {
+    for (const inMinutes of [-5, 0, 20, 59, 60, 88, 120, 600, 3 * 24 * 60]) {
+      const now = 1_000_000_000_000;
+      assert.equal(nextPassLabel({ time: 'x', actionLabel: 'x', inMinutes })?.delay, relIn(now + inMinutes * 60_000, now), `${inMinutes} min`);
+    }
+    assert.equal(nextPassLabel({ time: 'x', actionLabel: 'x', inMinutes: -5 })?.delay, 'passé');
+    assert.match(nextPassLabel({ time: 'x', actionLabel: 'x', inMinutes: 120 })?.delay ?? '', /^dans\s2\sh\s00$/);
   });
 });
 
@@ -81,7 +83,11 @@ describe('annonciateur sous 820 px (D205)', () => {
     assert.match(tsx, /data-empty/);
   });
   it('libellés courts présents dans la source', () => {
-    for (const short of ['En cours', 'Relire', 'Valider', 'Pannes 24 h']) assert.ok(tsx.includes(`short="${short}"`), short);
+    for (const short of ['En cours', 'Relire', 'Valider', 'Pannes']) assert.ok(tsx.includes(`short="${short}"`), short);
+  });
+  it('libellé court « Pannes » (« Pannes 24 h » ne tient pas à 375 px) ; l’aria garde les 24 h', () => {
+    assert.ok(!tsx.includes('short="Pannes 24 h"'));
+    assert.match(tsx, /depuis 24 h/);
   });
   it('« Prochain passage » reste le libellé réel dans le DOM', () => {
     assert.ok(tsx.includes('label="Prochain passage"'));
