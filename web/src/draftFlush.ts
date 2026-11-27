@@ -12,6 +12,17 @@ export function registerDraftFlush(runId: string, fn: () => Promise<boolean>): (
   };
 }
 
+/**
+ * Écrit le brouillon du run puis relit le détail du run. L'enregistrement du brouillon n'émet aucun événement : sans relecture,
+ * l'aperçu « avec brouillon » et le récapitulatif de « Envoyer à… » restent ceux du dernier chargement de la page. La relecture
+ * a lieu même si l'écriture échoue (le détail dit alors ce qui est réellement enregistré). Rend le résultat de l'écriture.
+ */
+export async function flushThenReload(runId: string, reload: () => void): Promise<boolean> {
+  const ok = await flushDraft(runId);
+  reload();
+  return ok;
+}
+
 /** Enregistre le brouillon du run : true s'il est à jour (ou sans saisie enregistrée), false si l'enregistrement a échoué. */
 export async function flushDraft(runId: string): Promise<boolean> {
   const fn = entries.get(runId);

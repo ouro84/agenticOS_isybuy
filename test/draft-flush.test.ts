@@ -2,7 +2,34 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { flushDraft, registerDraftFlush } from '../web/src/draftFlush.ts';
+import { flushDraft, flushThenReload, registerDraftFlush } from '../web/src/draftFlush.ts';
+
+describe('flushThenReload', () => {
+  it('écrit le brouillon, puis relit le run (dans cet ordre)', async () => {
+    const order: string[] = [];
+    const off = registerDraftFlush('rr1', async () => {
+      order.push('flush');
+      return true;
+    });
+    assert.equal(await flushThenReload('rr1', () => order.push('reload')), true);
+    assert.deepEqual(order, ['flush', 'reload']);
+    off();
+  });
+
+  it('relit le run même si l’écriture échoue, et rend faux', async () => {
+    let reloads = 0;
+    const off = registerDraftFlush('rr2', async () => false);
+    assert.equal(await flushThenReload('rr2', () => (reloads += 1)), false);
+    assert.equal(reloads, 1);
+    off();
+  });
+
+  it('relit le run sans saisie enregistrée', async () => {
+    let reloads = 0;
+    assert.equal(await flushThenReload('rr-absent', () => (reloads += 1)), true);
+    assert.equal(reloads, 1);
+  });
+});
 
 describe('draftFlush', () => {
   it('vrai sans entrée enregistrée', async () => {
