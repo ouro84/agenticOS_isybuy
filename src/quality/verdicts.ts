@@ -2,7 +2,7 @@
 // Pur : aucune lecture de disque. « Tel quel » = Arnaud a suivi la proposition sans y toucher.
 
 import type { Answer } from '../runs/answers.ts';
-import { clipText } from './mark.ts';
+import { clipText, inList, REFUSAL_MOTIFS } from './mark.ts';
 import type { QualityGesture, QualityMark, RefusalMotif } from './mark.ts';
 
 /** Forme minimale d'une question (compatible avec `Question` de `src/runs/questions.ts`). */
@@ -33,7 +33,8 @@ export function answersMark(
   const judged = i.questions.filter((question) => !question.issue && question.recommended.length > 0);
   if (judged.length === 0) return null;
   const texte = clipText(i.note);
-  const all = judged.every((question) => onRecommendation(Object.hasOwn(i.answers, question.id) ? i.answers[question.id] : undefined, question.recommended));
+  const commented = Object.values(i.answers).some((answer) => !blank(answer.comment));
+  const all = !commented && judged.every((question) => onRecommendation(Object.hasOwn(i.answers, question.id) ? i.answers[question.id] : undefined, question.recommended));
   if (all && texte === undefined) return { verdict: 'tel-quel', geste: 'repondre', at };
   return texte === undefined ? { verdict: 'retouche', geste: 'repondre', at } : { verdict: 'retouche', geste: 'repondre', texte, at };
 }
@@ -42,8 +43,9 @@ export function answersMark(
 export function refusalMark(i: { status: string; targetRoot: boolean; motif?: RefusalMotif; texte?: string }, at: string): QualityMark | null {
   if (i.status === 'A_REPONDRE' && !i.targetRoot) return null;
   const mark: QualityMark = { verdict: 'rejete', geste: 'refuser', at };
-  if (i.motif !== undefined) mark.motif = i.motif;
-  if (i.texte !== undefined) mark.texte = i.texte;
+  if (inList(REFUSAL_MOTIFS, i.motif)) mark.motif = i.motif;
+  const texte = i.texte === undefined ? undefined : clipText(i.texte);
+  if (texte !== undefined) mark.texte = texte;
   return mark;
 }
 

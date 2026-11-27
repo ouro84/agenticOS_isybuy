@@ -138,3 +138,43 @@ describe('clearsOnUndo', () => {
     assert.equal(clearsOnUndo(null, ['refuser']), false);
   });
 });
+
+describe('correction 1 : bornes et cohérence', () => {
+  it('refusalMark coupe le texte et écarte un motif hors liste', () => {
+    const m = refusalMark({ status: 'A_VALIDER', targetRoot: false, motif: 'bidon' as never, texte: 'a'.repeat(3000) }, AT);
+    assert.equal(m?.motif, undefined);
+    assert.equal(m?.texte, 'a'.repeat(MAX_QUALITY_TEXT) + '…');
+    assert.notEqual(parseQualityMark(m, NOW), null);
+  });
+  it('refusalMark : texte vide absent', () => {
+    assert.equal(refusalMark({ status: 'A_VALIDER', targetRoot: false, texte: '  ' }, AT)?.texte, undefined);
+  });
+  it('parse rejette geste et verdict incohérents, motif hors rejete', () => {
+    const bad: unknown[] = [
+      { verdict: 'tel-quel', geste: 'refuser', at: AT },
+      { verdict: 'retouche', geste: 'refuser', at: AT },
+      { verdict: 'rejete', geste: 'autoriser', at: AT },
+      { verdict: 'rejete', geste: 'recette', at: AT },
+      { verdict: 'retouche', geste: 'valider-revision', at: AT },
+      { verdict: 'retouche', geste: 'recette', at: AT },
+      { verdict: 'tel-quel', geste: 'autoriser', motif: 'inexact', at: AT },
+    ];
+    for (const raw of bad) assert.equal(parseQualityMark(raw, NOW), null, JSON.stringify(raw));
+    assert.notEqual(parseQualityMark({ verdict: 'retouche', geste: 'repondre', at: AT }, NOW), null);
+  });
+  it('parse court-circuite un texte énorme, nettoie contrôles et bords, texte vide absent', () => {
+    const base = { verdict: 'retouche', geste: 'autoriser', at: AT };
+    assert.equal(parseQualityMark({ ...base, texte: 'a'.repeat(5000) }, NOW), null);
+    assert.equal(parseQualityMark({ ...base, texte: ' \u0007a\nb\u0000 ' }, NOW)?.texte, 'a\nb');
+    assert.equal(parseQualityMark({ ...base, texte: ' \u0001 ' }, NOW)?.texte, undefined);
+  });
+  it('clipText retire les contrôles', () => {
+    assert.equal(authorizeMark({ allow: [], grantable: [0], note: 'x\u0000y' }, AT).texte, 'xy');
+  });
+  it('commentaire sur une question non jugée : retouche dès qu une question est recommandée', () => {
+    const m = answersMark({ questions: [q('q1'), q('q2', [])], answers: { q1: { state: 'reco' }, q2: { state: 'answered', text: 't', comment: 'hm' } }, note: '' }, AT);
+    assert.equal(m?.verdict, 'retouche');
+    const n = answersMark({ questions: [q('q1', ['A'], { n: 1 })], answers: { q1: { state: 'reco', comment: 'hm' } }, note: '' }, AT);
+    assert.equal(n, null);
+  });
+});
