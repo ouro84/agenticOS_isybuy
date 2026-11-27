@@ -1551,6 +1551,11 @@ main:focus-visible {
   .topbar__inner {
     gap: var(--space-1);
   }
+  /* #101, D206 : la barre demandait 354 px pour 343 utiles et le bouton thème mordait sur la gouttière droite (16 px).
+     Le son reste dans le menu d'iZy et la palette (`cmd:son`). */
+  .topbar__sound {
+    display: none;
+  }
   .nav__link {
     justify-content: center;
     min-width: var(--control-height-s);

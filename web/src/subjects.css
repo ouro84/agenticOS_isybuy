@@ -1594,10 +1594,15 @@ a.subj-badge:hover .subj-badge__title {
     display: none;
   }
 }
+/* Bandeau d'un sujet (#101, D180) : liens à 44 px sous 820 px ou au pointeur grossier, comme l'Historique */
+@media (max-width: 820px), (pointer: coarse) {
+  .subj-chips a.subj-chiplink {
+    min-height: var(--touch);
+  }
+}
 /* Écran tactile ou étroit : toute cible fait au moins 44 px */
 @media (max-width: 560px), (pointer: coarse) {
   .crumbs a,
-  .subj-chips a.subj-chiplink,
   .subj-closed > summary {
     min-height: var(--touch);
   }
