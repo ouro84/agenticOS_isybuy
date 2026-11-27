@@ -394,14 +394,18 @@ export function DecideView() {
                 aria-labelledby={openItem ? paneTitle : undefined}
                 aria-label={openItem ? undefined : 'Élément ouvert'}
               >
-                {openItem ? (
-                  <>
-                    <DecidePaneHead item={openItem} late={lateDays(openItem, now, oubliJours)} titleId={paneTitle} />
-                    {renderBody(openItem)}
-                  </>
-                ) : (
-                  <p className="pane__empty">Choisir un élément dans la liste.</p>
-                )}
+                {/* Le défilement vit dans ce conteneur interne : le fond et le cadre du .panel sont des pseudo-éléments
+                    absolus qui défileraient avec le contenu si le panel défilait lui-même. */}
+                <div className="decide__scroll">
+                  {openItem ? (
+                    <>
+                      <DecidePaneHead item={openItem} late={lateDays(openItem, now, oubliJours)} titleId={paneTitle} />
+                      {renderBody(openItem)}
+                    </>
+                  ) : (
+                    <p className="pane__empty">Choisir un élément dans la liste.</p>
+                  )}
+                </div>
               </section>
             ) : null}
           </div>
