@@ -53,7 +53,7 @@ import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
 import { buildDecideQueue, decideKindOf, isRecettePending, isRecetteRun } from './decide.ts';
-import type { DecideItem } from './decide.ts';
+import type { DecideItem, DecideQueue } from './decide.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
 import type { LivePersona } from './persona.ts';
@@ -65,6 +65,10 @@ import type { ScheduleReader } from './schedule.ts';
 import { cliArgs, commandLineLength, MAX_COMMAND_LINE } from './launcher.ts';
 import type { LaunchRequest, Launcher, RunLaunchRequest } from './launcher.ts';
 import { recetteMarkOf } from './marks.ts';
+import { inList, MAX_QUALITY_TEXT, parseQualityMark, REFUSAL_MOTIFS } from '../quality/mark.ts';
+import { buildQualityReport, parseDays } from '../quality/report.ts';
+import type { QualityRun } from '../quality/aggregate.ts';
+import { qualityMiddlewares } from '../quality/record.ts';
 import type { MarkResult, MarksStore } from './marks.ts';
 import { parseRunQuery } from './search.ts';
 import type { SearchCandidate, SearchIndex } from './search.ts';
@@ -142,9 +146,11 @@ const PROMPT_TOO_LONG = {
 const promptTooLong = (prompt: string): boolean => Buffer.byteLength(prompt, 'utf8') > MAX_CONTINUE_PROMPT_BYTES;
 /** Chaîne d'ancêtres remontée pour les réponses héritées. */
 const MAX_ANCESTOR_STEPS = 50;
-/** Décision (ADR-0015) : `{ outcome: "refused" }` seul ; corps de 1 Ko au plus. */
-const MAX_DECISION_BODY = 1024;
-const DECISION_FIELDS = new Set(['outcome']);
+/** Décision (ADR-0015, ADR-0039) : `{ outcome, motif?, texte? }` ; corps de 12 Ko au plus (le texte libre compte jusqu'à 2 000 points de code). */
+const MAX_DECISION_BODY = 12 * 1024;
+const DECISION_FIELDS = new Set(['outcome', 'motif', 'texte']);
+/** Recette (ADR-0038) : `{ outcome }` seul ; corps de 1 Ko au plus. */
+const MAX_RECETTE_BODY = 1024;
 const RECETTE_FIELDS = new Set(['outcome']);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -257,6 +263,18 @@ function parseDecisionBody(body: unknown): { ok: true; outcome: 'refused' | 'acc
   const extra = Object.keys(body).filter((key) => !DECISION_FIELDS.has(key));
   if (extra.length > 0) return { ok: false, error: `champ inattendu : ${extra.slice(0, 5).map((key) => (key.length > 64 ? `${key.slice(0, 64)}…` : key)).join(', ')}` };
   if (body.outcome !== 'refused' && body.outcome !== 'accepted') return { ok: false, error: 'outcome doit valoir "refused" ou "accepted"' };
+  // Motif et texte (ADR-0039) : facultatifs, réservés à un refus ; la route ne les écrit pas, le middleware de qualité les relit.
+  const { motif, texte } = body;
+  if (motif !== undefined || texte !== undefined) {
+    if (body.outcome !== 'refused') return { ok: false, error: 'motif et texte ne vont qu’avec un refus' };
+    if (motif !== undefined && !inList(REFUSAL_MOTIFS, motif)) return { ok: false, error: `motif doit valoir l’un de : ${REFUSAL_MOTIFS.join(', ')}` };
+    if (texte !== undefined) {
+      if (typeof texte !== 'string') return { ok: false, error: 'texte doit être une chaîne' };
+      if (texte.includes('\u0000')) return { ok: false, error: 'texte : caractère NUL refusé' };
+      if (!texte.isWellFormed()) return { ok: false, error: 'texte : chaîne UTF-16 mal formée' };
+      if (Array.from(texte).length > MAX_QUALITY_TEXT) return { ok: false, error: `texte : ${MAX_QUALITY_TEXT} points de code au plus` };
+    }
+  }
   return { ok: true, outcome: body.outcome };
 }
 
@@ -336,7 +354,8 @@ const realPreviewIo: PreviewIo = {
   },
 };
 
-export type MarksAccess = Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'decide' | 'accept' | 'recette' | 'errors' | 'warnings'>;
+export type MarksAccess = Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'decide' | 'accept' | 'recette' | 'errors' | 'warnings'>
+  & Partial<Pick<MarksStore, 'recordQuality' | 'clearQuality'>>;
 export type SearchAccess = Pick<SearchIndex, 'setProvider' | 'reconcile' | 'query' | 'errors'>;
 
 export interface AppOptions {
@@ -1417,6 +1436,36 @@ export function createApp(options: AppOptions): Hono {
    * standard. Précondition non remplie → 409 { error, code, reason } sans spawn (le CLI fait foi : son refus motivé
    * devient aussi 409, un doublon 409 { error, runId }). Le serveur n'écrit rien dans meta.json.
    */
+  // Mesure de qualité (ADR-0039, D220) : chaque middleware est posé AVANT la route qu'il enveloppe et agit après elle.
+  const quality = options.marks.recordQuality && options.marks.clearQuality
+    ? qualityMiddlewares({
+      // Appels tardifs : ce que le magasin fait au moment du geste, pas à la création de l'application.
+      marks: {
+        recordQuality: (id, mark) => options.marks.recordQuality?.(id, mark) ?? { ok: true, quality: mark },
+        clearQuality: (id, undone) => options.marks.clearQuality?.(id, undone) ?? { ok: true, quality: null },
+      },
+      runOf: (id) => {
+        const entry = isRunIdShape(id) ? index.get(id) : undefined;
+        return entry ? { folder: entry.folder, status: entry.meta.status } : null;
+      },
+      proposalsOf: (id) => {
+        const entry = index.get(id);
+        const view = entry ? proposalsView(entry.meta, registryActionOf(readRegistry(), entry.meta)) : null;
+        return view ? { fingerprint: view.fingerprint, grantable: view.items.filter((item) => item.grantable).map((item) => item.n) } : null;
+      },
+      questionsOf: (id) => {
+        const entry = index.get(id);
+        return entry ? answerableOf(entry, questionsOf(entry, entry.meta))?.items ?? null : null;
+      },
+      isTargetRoot: (id) => {
+        const entry = index.get(id);
+        return entry ? sendOriginOf(entry.meta) !== null : false;
+      },
+      now: options.now ?? Date.now,
+      log: (message) => console.error(message),
+    })
+    : null;
+  if (quality) app.use('/api/runs/:id/authorize', quality.authorize);
   app.post(
     '/api/runs/:id/authorize',
     requireJson,
@@ -1640,6 +1689,7 @@ export function createApp(options: AppOptions): Hono {
    * consigne dans le corps). Sur 202, `reponses.json` reçoit `sentAt` et la suite. Un doublon concurrent est refusé par
    * le CLI sous le verrou (409 { error, runId }), un envoi séquentiel par `already-answered`.
    */
+  if (quality) app.use('/api/runs/:id/answer', quality.answer);
   app.post(
     '/api/runs/:id/answer',
     requireJson,
@@ -1791,10 +1841,11 @@ export function createApp(options: AppOptions): Hono {
     if (!result.ok) return c.json({ error: result.error }, 503);
     return c.json({ id: entry.folder, decision: result.decision });
   };
+  if (quality) app.use('/api/runs/:id/decision', quality.decision, quality.decisionUndo);
   app.post(
     '/api/runs/:id/decision',
     requireJson,
-    bodyLimit({ maxSize: MAX_DECISION_BODY, onError: (c) => c.json({ error: 'corps trop long (1 Ko au plus)' }, 413) }),
+    bodyLimit({ maxSize: MAX_DECISION_BODY, onError: (c) => c.json({ error: 'corps trop long (12 Ko au plus)' }, 413) }),
     async (c) => {
       const read = await readJsonBody(c);
       if (!read.ok) return c.json({ error: read.error }, 400);
@@ -1830,10 +1881,11 @@ export function createApp(options: AppOptions): Hono {
     if (!result.ok) return c.json({ error: result.error }, 503);
     return c.json({ id: entry.folder, recette: result.recette });
   };
+  if (quality) app.use('/api/runs/:id/recette', quality.recette, quality.recetteUndo);
   app.post(
     '/api/runs/:id/recette',
     requireJson,
-    bodyLimit({ maxSize: MAX_DECISION_BODY, onError: (c) => c.json({ error: 'corps trop long (1 Ko au plus)' }, 413) }),
+    bodyLimit({ maxSize: MAX_RECETTE_BODY, onError: (c) => c.json({ error: 'corps trop long (1 Ko au plus)' }, 413) }),
     async (c) => {
       const read = await readJsonBody(c);
       if (!read.ok) return c.json({ error: read.error }, 400);
@@ -1933,8 +1985,7 @@ export function createApp(options: AppOptions): Hono {
    * proposition, révision, recette), plus ancien d'abord. Calculée à chaque lecture, rien n'est écrit : ni marque, ni
    * fichier d'un sujet. /api/inbox ne change pas (D192).
    */
-  app.get('/api/decide', (c) => {
-    const view = viewOf(c);
+  const decideQueueOf = (view: RegistryView): DecideQueue => {
     const flags = inboxFlagsOf(index.list(), sendIndex);
     const snapshot = subjectsNow();
     const journeys = view.registry.journeys ?? [];
@@ -1999,7 +2050,50 @@ export function createApp(options: AppOptions): Hono {
       }
       items.push(item);
     }
-    return c.json(buildDecideQueue(items));
+    return buildDecideQueue(items);
+  };
+  app.get('/api/decide', (c) => c.json(decideQueueOf(viewOf(c))));
+
+  /**
+   * Qualité par action (#42, ADR-0039) : GET /api/quality?days=1|7|30 (absent : 30 ; toute autre valeur ou tout autre
+   * paramètre : 400). Lecture seule : l'index en mémoire (runs AgenticOS, jamais les entrées héritées), les marques déjà
+   * chargées, aucune lecture de fichier ni écriture. Une marque `qualite` relue est revalidée par `parseQualityMark`.
+   */
+  app.get('/api/quality', (c) => {
+    const params = new URL(c.req.url).searchParams;
+    const extra = [...params.keys()].filter((key) => key !== 'days');
+    const days = extra.length > 0 || params.getAll('days').length > 1 ? null : parseDays(params.get('days') ?? undefined);
+    if (days === null) return c.json({ error: 'days doit valoir 1, 7 ou 30, sans autre paramètre' }, 400);
+    const view = viewOf(c);
+    const labels = labelsOf(view);
+    const now = (options.now ?? Date.now)();
+    const runs: QualityRun[] = [];
+    for (const entry of index.list()) {
+      if (!isFinal(entry.meta.status)) continue;
+      const quality = parseQualityMark(entry.marks.qualite, now);
+      let decidedEndAt = entry.meta.endedAt;
+      if (quality !== null && sendOriginOf(entry.meta) !== null && index.chainOf) {
+        // Révision : le temps se mesure depuis la fin du dernier run de la chaîne qui précède le geste.
+        const before = Date.parse(quality.at);
+        let latest: number | null = null;
+        for (const run of index.chainOf(entry.folder)) {
+          const ended = run.meta.endedAt === null ? Number.NaN : Date.parse(run.meta.endedAt);
+          if (!Number.isNaN(ended) && ended <= before && (latest === null || ended > latest)) latest = ended;
+        }
+        if (latest !== null) decidedEndAt = new Date(latest).toISOString();
+      }
+      runs.push({
+        id: entry.folder, actionId: entry.meta.actionId, providerId: entry.meta.provider ?? null, status: entry.meta.status,
+        endedAt: entry.meta.endedAt, durationMs: entry.meta.durationMs, costUsd: entry.meta.costUsd, quality, decidedEndAt,
+      });
+    }
+    // File « À décider » calculée une seule fois, et seulement si une ligne d'action en a besoin.
+    let waiting: Set<string> | null = null;
+    const pendingOf = (runId: string): boolean => {
+      waiting ??= new Set(decideQueueOf(view).items.map((item: DecideItem) => item.run.id));
+      return waiting.has(runId);
+    };
+    return c.json(buildQualityReport({ runs, now, days, labelOf: (actionId) => labels.get(actionId) ?? null, pendingOf }));
   });
 
   /**

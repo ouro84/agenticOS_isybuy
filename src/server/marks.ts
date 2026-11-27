@@ -9,6 +9,8 @@ import { stripBom } from '../providers/agentpo-journal.ts';
 import type { LegacyEntry } from '../providers/agentpo-journal.ts';
 import { loadMarks, stateDir, writeJsonAtomic, writeMarks } from '../runs/store.ts';
 import type { RunMarks } from '../runs/store.ts';
+import { clearsOnUndo } from '../quality/verdicts.ts';
+import type { QualityGesture, QualityMark } from '../quality/mark.ts';
 import type { IndexError, RunIndex } from './index.ts';
 
 const LEGACY_PREFIX = 'legacy:';
@@ -46,6 +48,9 @@ export type AcceptResult = { ok: true; decision: AcceptedDecision } | { ok: fals
 export type RecetteMark = { doneAt: string } | { classedAt: string };
 export type RecetteResult = { ok: true; recette: RecetteMark | null } | { ok: false; error: string };
 
+/** Marque `qualite` (ADR-0039) : la mesure du dernier geste d'Arnaud sur le run, posée par le serveur seul. */
+export type QualityResult = { ok: true; quality: QualityMark | null } | { ok: false; error: string };
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 /** Code système d'une erreur (ENOENT, EPERM…), « contenu invalide » sinon : seul ce qui sort d'une route, jamais le message qui porte un chemin. */
 const systemCode = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code ?? 'contenu invalide';
@@ -65,6 +70,13 @@ export function recetteMarkOf(value: unknown): RecetteMark | null {
   if (keys[0] === 'doneAt' && isIso(value.doneAt)) return { doneAt: value.doneAt };
   if (keys[0] === 'classedAt' && isIso(value.classedAt)) return { classedAt: value.classedAt };
   return null;
+}
+
+const QUALITY_KEYS = ['verdict', 'geste', 'motif', 'texte', 'at'] as const;
+
+/** Marque déjà posée identique (verdict, geste, motif, texte, at) : aucune écriture. */
+function sameQuality(existing: Record<string, unknown>, mark: QualityMark): boolean {
+  return QUALITY_KEYS.every((key) => existing[key] === (mark as unknown as Record<string, unknown>)[key]) && Object.keys(existing).every((key) => (QUALITY_KEYS as readonly string[]).includes(key));
 }
 
 /** Clé stable d'une entrée héritée : son id privé de `legacy:` (ADR-0010). */
@@ -122,6 +134,7 @@ export class MarksStore {
     for (const id of [...this.errorMap.keys()]) {
       // Erreur d'un run disparu : plus courante.
       if (id.startsWith('marks:') && !this.index.get(id.slice('marks:'.length))) this.errorMap.delete(id);
+      if (id.startsWith('qualite:') && !this.index.get(id.slice('qualite:'.length))) this.errorMap.delete(id);
     }
     return [...this.errorMap.entries()].map(([id, error]) => ({ id, ...error }));
   }
@@ -303,6 +316,69 @@ export class MarksStore {
     this.clearError(`marks:${id}`);
     this.index.setMarks(id, next);
     return { ok: true, recette };
+  }
+
+  /**
+   * Marque `qualite` (ADR-0039) : remplace la marque du run en gardant les autres champs. Idempotent : marque identique,
+   * aucune écriture. marks.json illisible : aucune écriture, erreur `qualite:<id>`.
+   */
+  recordQuality(id: string, mark: QualityMark): QualityResult {
+    let current: RunMarks | null;
+    try {
+      current = loadMarks(id);
+    } catch (error) {
+      return this.qualityUnreadable(id, error);
+    }
+    const existing = current?.qualite;
+    if (isRecord(existing) && sameQuality(existing, mark)) {
+      this.index.setMarks(id, current ?? { readAt: null });
+      this.clearError(`qualite:${id}`);
+      return { ok: true, quality: mark };
+    }
+    const next: RunMarks = { ...(current ?? { readAt: null }), qualite: mark };
+    try {
+      writeMarks(id, next);
+    } catch (error) {
+      this.setError(`qualite:${id}`, `écriture de marks.json impossible : ${messageOf(error)}`);
+      return { ok: false, error: `écriture de la marque qualite impossible : ${messageOf(error)}` };
+    }
+    this.clearError(`qualite:${id}`);
+    this.index.setMarks(id, next);
+    return { ok: true, quality: mark };
+  }
+
+  /** Retire la marque `qualite` seulement si elle vient d'un des gestes défaits (`clearsOnUndo`) ; sinon ne touche à rien. */
+  clearQuality(id: string, undone: readonly QualityGesture[]): QualityResult {
+    let current: RunMarks | null;
+    try {
+      current = loadMarks(id);
+    } catch (error) {
+      return this.qualityUnreadable(id, error);
+    }
+    const raw = current?.qualite;
+    const geste = isRecord(raw) ? raw.geste : undefined;
+    const known = isRecord(raw) && typeof geste === 'string' ? ({ ...raw } as unknown as QualityMark) : null;
+    if (current === null || raw === undefined || !clearsOnUndo(known, undone)) {
+      this.index.setMarks(id, current ?? { readAt: null });
+      this.clearError(`qualite:${id}`);
+      return { ok: true, quality: known };
+    }
+    const { qualite: _old, ...rest } = current;
+    const next = rest as RunMarks;
+    try {
+      writeMarks(id, next);
+    } catch (error) {
+      this.setError(`qualite:${id}`, `écriture de marks.json impossible : ${messageOf(error)}`);
+      return { ok: false, error: `retrait de la marque qualite impossible : ${messageOf(error)}` };
+    }
+    this.clearError(`qualite:${id}`);
+    this.index.setMarks(id, next);
+    return { ok: true, quality: null };
+  }
+
+  private qualityUnreadable(id: string, error: unknown): QualityResult {
+    this.setError(`qualite:${id}`, `marks.json illisible : ${messageOf(error)}`);
+    return { ok: false, error: `marks.json illisible : ${messageOf(error)}` };
   }
 
   // --- fichiers d'état ---
