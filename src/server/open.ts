@@ -254,25 +254,30 @@ export function resolveRunOutput(
 export type FileOpener = (file: string) => void;
 
 /**
- * Lance un script fixe de `scripts/` en process détaché, sans fenêtre, le chemin dans la variable d'environnement
- * `variable` (jamais en argument, ADR-0015). Une erreur de lancement asynchrone n'a nulle part où remonter : elle est ignorée.
+ * Lance un script fixe de `scripts/` sans fenêtre, le chemin dans la variable d'environnement `variable` (jamais en
+ * argument, ADR-0015). Une erreur de lancement asynchrone n'a nulle part où remonter : elle est ignorée.
+ *
+ * Jamais `detached: true` (vérifié le 27 novembre 2026) : le serveur tourne sous la tâche planifiée, derrière
+ * `conhost.exe --headless`. Un powershell détaché n'y a pas de console, sort aussitôt avec le code 0 sans exécuter le
+ * script, et la route répond 202 : les boutons Ouvrir et Afficher dans l'explorateur ne faisaient rien. Sans `detached`,
+ * le script tourne ; `unref()` suffit à ne pas retenir le serveur. `spawnFn` : tests.
  */
-function launchDetached(script: string, variable: string, file: string): void {
+export function launchScript(script: string, variable: string, file: string, spawnFn: typeof spawn = spawn): void {
   const system = process.env.SystemRoot || process.env.SYSTEMROOT || 'C:\\Windows';
-  const child = spawn(
+  const child = spawnFn(
     path.win32.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.win32.join(AGENTICOS_ROOT, 'scripts', script)],
-    { env: { ...process.env, [variable]: file }, detached: true, windowsHide: true, stdio: 'ignore' },
+    { env: { ...process.env, [variable]: file }, windowsHide: true, stdio: 'ignore' },
   );
   child.on('error', () => {});
   child.unref();
 }
 
 /** Ouvreur réel : `scripts/Open-File.ps1`, le chemin dans `AGENTICOS_OPEN_PATH`. */
-export const openWithDefaultApp: FileOpener = (file) => launchDetached('Open-File.ps1', 'AGENTICOS_OPEN_PATH', file);
+export const openWithDefaultApp: FileOpener = (file) => launchScript('Open-File.ps1', 'AGENTICOS_OPEN_PATH', file);
 
 /** Révélateur réel : `scripts/Show-InExplorer.ps1` sélectionne le fichier dans l'explorateur, chemin dans `AGENTICOS_REVEAL_PATH`. */
-export const revealInExplorer: FileOpener = (file) => launchDetached('Show-InExplorer.ps1', 'AGENTICOS_REVEAL_PATH', file);
+export const revealInExplorer: FileOpener = (file) => launchScript('Show-InExplorer.ps1', 'AGENTICOS_REVEAL_PATH', file);
 
 /** Types servis par `GET /api/runs/:id/outputs/:n` : lisibles en ligne (texte brut, PDF, images) ou en téléchargement forcé. */
 const INLINE_TYPES: Readonly<Record<string, string>> = {
