@@ -18,7 +18,10 @@ const SID = '0f8e2c1a-3333-4222-8333-44445555eeee';
 const ENV_NAMES = ['AGENTICOS_SUBJECTS_DIR', 'AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
 const savedEnv: Record<string, string | undefined> = {};
 const fixtureRegistry = readFileSync(path.join(import.meta.dirname, 'fixtures', 'decide', 'actions.yaml'), 'utf8');
-/** Réponse de /api/inbox de `main` sur le jeu de ce fichier (copie figée ; GENERATE_INBOX=1 la réécrit depuis le serveur courant). */
+/**
+ * Forme de /api/inbox sur le jeu de ce fichier, figée contre les régressions (D192). Générée par le code courant, elle ne
+ * prouve pas l'égalité avec `main`. Régénérer : supprimer la fixture puis `GENERATE_INBOX=1 node --test test/decide-route.test.ts`.
+ */
 const FROZEN_INBOX = path.join(import.meta.dirname, 'fixtures', 'decide', 'inbox-main.json');
 
 let root: string;
@@ -92,6 +95,12 @@ before(async () => {
   writeFileSync(path.join(subjectsDir, 'sx', 'sujet.yaml'), [
     'titre: Sujet de test', 'parcours: parcours-test', 'statut: actif', 'createdAt: 2026-11-24T10:00:00.000Z', 'jira: [IDT-1]', '',
   ].join('\n'));
+  // Sujets des cas limites : deux sujets pour une même clé (ambigu), un sujet à etapes.json illisible.
+  for (const [id, jira] of [['sa', 'IDT-7'], ['sb', 'IDT-7'], ['sz', 'IDT-8']] as const) {
+    mkdirSync(path.join(subjectsDir, id), { recursive: true });
+    writeFileSync(path.join(subjectsDir, id, 'sujet.yaml'), [`titre: Sujet ${id}`, 'parcours: parcours-test', 'statut: actif', 'createdAt: 2026-11-24T10:00:00.000Z', `jira: [${jira}]`, ''].join('\n'));
+  }
+  writeFileSync(path.join(subjectsDir, 'sz', 'etapes.json'), '{ pas du json');
   const registryFile = path.join(root, 'actions.yaml');
   // `cwd` du registre = celui des instantanés : sinon Autoriser est refusé (cwd-changed).
   const withCwd = fixtureRegistry.replaceAll('    runner: claude', `    runner: claude\n    cwd: ${JSON.stringify(work)}`);
@@ -207,6 +216,23 @@ describe('GET /api/decide', () => {
   });
 });
 
+describe('cas limites du rattachement au sujet', () => {
+  it('sujet ambigu ou introuvable : subject null, la recette reste dans la file', async () => {
+    const ambiguous = await writeRun('recette-test', 61, { params: { ticket: 'IDT-7' } }, { provides: 'recette' });
+    const missing = await writeRun('recette-test', 62, { subjectId: 'inconnu' }, { provides: 'recette' });
+    const list = await until(queue, (value) => find(value, ambiguous) !== undefined && find(value, missing) !== undefined, 'recettes sans sujet');
+    assert.equal(find(list, ambiguous).subject, null);
+    assert.equal(find(list, missing).subject, null);
+  });
+
+  it('etapes.json illisible : la recette reste, avec son sujet', async () => {
+    const run = await writeRun('recette-test', 63, { params: { ticket: 'IDT-8' } }, { provides: 'recette' });
+    const list = await until(queue, (value) => find(value, run) !== undefined, 'recette du sujet à etapes.json illisible');
+    assert.equal(find(list, run).kind, 'recette');
+    assert.deepEqual(find(list, run).subject, { id: 'sz', title: 'Sujet sz', inferred: true });
+  });
+});
+
 describe('lecture seule et /api/inbox (D192)', () => {
   const files = (dir: string): string[] => readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
@@ -225,7 +251,7 @@ describe('lecture seule et /api/inbox (D192)', () => {
     assert.deepEqual(files(root), before);
   });
 
-  it('GET /api/inbox identique à l’octet à la réponse de main sur le même jeu', async () => {
+  it('forme de GET /api/inbox figée contre les régressions, octet pour octet', async () => {
     const reply = await get('/api/inbox');
     assert.equal(reply.status, 200);
     if (process.env.GENERATE_INBOX === '1' && !existsSync(FROZEN_INBOX)) writeFileSync(FROZEN_INBOX, reply.body);

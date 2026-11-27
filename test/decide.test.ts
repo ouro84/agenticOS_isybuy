@@ -42,6 +42,12 @@ describe('decideKindOf', () => {
     assert.equal(decideKindOf(run(), { targetPending: true }, true), 'revision');
   });
 
+  it('entrée héritée OK : jamais recette ni révision (pas d’entrée d’index, rien ne la désigne)', () => {
+    const legacy = run({ id: 'legacy:x', legacy: true, status: 'OK' });
+    assert.equal(decideKindOf(legacy, undefined, isRecettePending({ status: 'OK', legacy: true, recette: true, childrenCount: 0, mark: null, createdAt: legacy.createdAt, stepMarkedAt: [] })), null);
+    assert.equal(decideKindOf(legacy, undefined, false), null);
+  });
+
   it('questions toutes traitées (openQuestions 0) : plus de question', () => {
     assert.equal(decideKindOf(waiting(), { openQuestions: 0 }, false), null);
   });

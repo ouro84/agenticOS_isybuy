@@ -1942,27 +1942,36 @@ export function createApp(options: AppOptions): Hono {
     for (const { summary } of merged(view).candidates) {
       const entry = summary.legacy ? undefined : index.get(summary.id);
       const flag = flags.get(summary.id);
-      const attachment = entry && snapshot ? attachmentOf(entry.meta, snapshot) : null;
-      const attached = attachment && attachment.kind !== 'ambigu' && !('missing' in attachment && attachment.missing) ? attachment : null;
+      // Rattachement au sujet : calculé une fois, et seulement pour un run qui entre dans la file (ou une recette candidate).
+      let attachedCache: ReturnType<typeof attachmentOf> | undefined;
+      const attachedOf = () => {
+        if (attachedCache === undefined) attachedCache = entry && snapshot ? attachmentOf(entry.meta, snapshot) : null;
+        const found = attachedCache;
+        return found && found.kind !== 'ambigu' && !('missing' in found && found.missing) ? found : null;
+      };
       let recettePending = false;
       if (entry && (summary.status === 'OK' || summary.status === 'PARTIEL')) {
-        const stepMarkedAt: string[] = [];
+        const input = {
+          status: summary.status, legacy: summary.legacy, recette: isRecetteRun(entry, index), childrenCount: summary.childrenCount ?? 0,
+          mark: recetteMarkOf(entry.marks.recette), createdAt: summary.createdAt, stepMarkedAt: [] as string[],
+        };
+        // Sans marque d'étape d'abord : seule une recette encore candidate paie la lecture des étapes du sujet.
+        recettePending = isRecettePending(input);
+        const attached = recettePending ? attachedOf() : null;
         if (attached && snapshot) {
           const journey = journeys.find((candidate) => candidate.id === snapshot.byId.get(attached.id)?.journeyId);
           const marks = snapshot.marksOf(attached.id);
           if (journey && marks.ok) {
             for (const step of journey.steps) {
-              if (step.action === summary.actionId && marks.marks[step.id]) stepMarkedAt.push(marks.marks[step.id]!.at);
+              if (step.action === summary.actionId && marks.marks[step.id]) input.stepMarkedAt.push(marks.marks[step.id]!.at);
             }
+            recettePending = isRecettePending(input);
           }
         }
-        recettePending = isRecettePending({
-          status: summary.status, legacy: summary.legacy, recette: isRecetteRun(entry, index), childrenCount: summary.childrenCount ?? 0,
-          mark: recetteMarkOf(entry.marks.recette), createdAt: summary.createdAt, stepMarkedAt,
-        });
       }
       const kind = decideKindOf(summary, flag, recettePending);
       if (kind === null) continue;
+      const attached = attachedOf();
       const item: DecideItem = {
         kind, run: summary, decideOn: summary.id, waitingSince: summary.endedAt ?? summary.createdAt,
         subject: attached && attached.title !== null ? { id: attached.id, title: attached.title, inferred: attached.kind === 'deduit' } : null,
