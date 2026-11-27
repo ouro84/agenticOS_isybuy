@@ -96,3 +96,27 @@ describe('rien d\'autre ne gagne 44 px (la ligne d\'Historique garde sa hauteur)
     }
   });
 });
+
+describe('barre haute : seuils des onglets en pictogrammes (#41, mesures au navigateur)', () => {
+  const css = bare(read('styles.css'));
+  const iconOnly = (body: string): boolean => /\.nav__text\s*\{[^}]*clip-path:\s*inset\(50%\)/.test(body);
+
+  it('pictogrammes seuls de 881 à 1429 px (1000 px débordait en texte)', () => {
+    const bodies = mediaBodies(css, '(min-width: 881px) and (max-width: 1429px)');
+    assert.equal(bodies.length, 1);
+    assert.ok(iconOnly(bodies[0]));
+    assert.deepEqual(mediaBodies(css, '(min-width: 1121px) and (max-width: 1429px)'), []);
+  });
+  it('pictogrammes seuls de 561 à 700 px, pictogramme affiché malgré la règle ≤ 880 px', () => {
+    const bodies = mediaBodies(css, '(min-width: 561px) and (max-width: 700px)');
+    assert.equal(bodies.length, 1);
+    assert.ok(iconOnly(bodies[0]));
+    assert.match(bodies[0], /\.nav__link \.icon\s*\{[^}]*display:\s*block/);
+    assert.ok(css.indexOf('(min-width: 561px) and (max-width: 700px)') > css.indexOf('@media (max-width: 880px)'), 'doit suivre la règle ≤ 880 px');
+  });
+  it('compteurs masqués à 1120 px et moins seulement', () => {
+    const bodies = mediaBodies(css, '(max-width: 1120px)');
+    assert.ok(bodies.some((b) => /\.topbar__counters\s*\{[^}]*display:\s*none/.test(b)));
+    assert.deepEqual(mediaBodies(css, '(max-width: 1429px)'), []);
+  });
+});

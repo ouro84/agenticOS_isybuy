@@ -1494,8 +1494,9 @@ main:focus-visible {
 /* Seuils de la barre haute après l'ajout de l'onglet et du compteur « Décider » (#41). Les quatre compteurs (dont l'alarme
    pannes) restent visibles hors accueil jusqu'à 1 121 px, comme avant la branche. Largeur mini de chaque état, onglets en
    texte, gouttière fluide `--gutter` entière (à 20 px près) : libellés des compteurs 1940, « en direct » 1670, « Commandes » 1600,
-   compteurs seuls 1430. Sous 1430 px les onglets passent en pictogrammes seuls (881 à 1429 px, bloc ci-dessous), ce qui libère
-   environ 470 px : compteurs et onglets tiennent alors jusqu'à 1121 px. */
+   compteurs seuls 1430. De 881 à 1429 px les onglets passent en pictogrammes seuls (mesuré : 23 px de débordement à 1000 px en texte, la barre
+   porte d'autres éléments au-dessus de 880 px), ce qui libère environ 470 px. De 701 à 880 px : onglets en texte, comme avant
+   la branche. De 561 à 700 px : pictogrammes seuls (mesuré : débordement de 6 px à 600 px en texte, juste à 680). */
 @media (max-width: 1939px) {
   .topbar__counter-label {
     display: none;
@@ -1517,9 +1518,9 @@ main:focus-visible {
     padding: 0;
   }
 }
-/* 881 à 1429 px : les quatre compteurs ne tiennent pas à côté des onglets en texte (mesuré avant : débordement de 175 px à 1130,
-   68 px à 1321). Les onglets passent en pictogrammes seuls (motif des ≤ 560 px : cibles de 32 px, nom gardé pour les lecteurs
-   d'écran et en infobulle `title`) et les compteurs restent. Sous 881 px, le bloc ≤ 880 px reprend la main. */
+/* 881 à 1429 px : les onglets en texte ne tiennent pas, avec les compteurs (mesuré avant : débordement de 175 px à 1130,
+   68 px à 1321) comme sans eux (23 px à 1000). Les onglets passent en pictogrammes seuls (motif des ≤ 560 px : cibles de 32 px, nom gardé pour les lecteurs
+   d'écran et en infobulle `title`) et les compteurs restent. Les compteurs restent affichés jusqu'à 1121 px. */
 @media (min-width: 881px) and (max-width: 1429px) {
   .nav__link {
     justify-content: center;
@@ -1590,6 +1591,35 @@ main:focus-visible {
   }
   .fact--wide {
     grid-column: auto;
+  }
+}
+/* 561 à 700 px : le texte déborde (6 px à 600 px, gouttière à 0) ; mêmes pictogrammes seuls que sous 560 px */
+@media (min-width: 561px) and (max-width: 700px) {
+  .nav__link {
+    justify-content: center;
+    min-width: var(--control-height-s);
+    padding: 0;
+  }
+  .nav__link .icon {
+    display: block;
+  }
+  .nav__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .nav__link[aria-current='page']::after {
+    right: 4px;
+    left: 4px;
+  }
+  .nav__live,
+  .nav__decide {
+    position: absolute;
+    top: calc(50% - 12px);
+    right: 2px;
   }
 }
 /* ≤ 560 px : les onglets passent en pictogrammes (cibles de 32 px, nom gardé pour les lecteurs d'écran). À 375 px,
