@@ -2,7 +2,8 @@
 // et dernier passage écrit. Pas de description sur la carte : la ligne du parcours ou de « À la demande » la porte.
 import type { ActionActivity, ActionBlockEntry } from '../actionsModel.ts';
 import { countdown, lastResultOf } from '../actionsModel.ts';
-import { formatDate, formatWhen } from '../format.ts';
+import { formatAgo, formatDate, formatWhen } from '../format.ts';
+import { routineMarker } from '../routineMarker.ts';
 import { CalendarIcon } from './ActionsIcons.tsx';
 import { actionHref, LastPassage, RowSlot } from './ActionRow.tsx';
 import { Link } from './Link.tsx';
@@ -20,11 +21,11 @@ interface Props {
 }
 
 /** Valeur de tête : compte à rebours, ou l'état du Planificateur quand il n'y a pas de date. */
-function Head({ entry, now }: { entry: ActionBlockEntry; now: number }) {
+function Head({ entry, now, flagged }: { entry: ActionBlockEntry; now: number; flagged: boolean }) {
   const planned = entry.action.planned;
   if (!planned) return null;
   if (planned.state === 'Disabled') return <span className="sched__cd sched__cd--quiet">Désactivée</span>;
-  if (planned.state === 'Running') return <span className="sched__cd sched__cd--quiet">En cours</span>;
+  if (planned.state === 'Running') return flagged ? null : <span className="sched__cd sched__cd--quiet">En cours</span>;
   if (!planned.nextRunAt) return <span className="sched__cd sched__cd--quiet">Aucun passage prévu</span>;
   return <span className="sched__cd num">{countdown(planned.nextRunAt, now)}</span>;
 }
@@ -34,6 +35,9 @@ export function RoutineCard({ entry, activity, soon, selected, current, complete
   const planned = action.planned;
   const last = lastResultOf(action, activity);
   const running = activity.running;
+  // « En cours » vit dans le voyant : la ligne du dernier passage ne le répète pas (D179).
+  const live = running !== null && running !== undefined && !running.queued ? running : null;
+  const marker = routineMarker({ soon, running: live !== null });
   const next = planned?.nextRunAt && planned.state !== 'Disabled' ? planned.nextRunAt : null;
   return (
     <li>
@@ -45,7 +49,14 @@ export function RoutineCard({ entry, activity, soon, selected, current, complete
         data-selected={selected ? '' : undefined}
         data-live={running ? (running.queued ? 'queued' : 'running') : undefined}
       >
-        <Head entry={entry} now={now} />
+        {marker ? (
+          <span className="sched__head">
+            <Head entry={entry} now={now} flagged={live !== null} />
+            <span className={`sched__flag sched__flag--${marker.tone}`}>{marker.word}</span>
+          </span>
+        ) : (
+          <Head entry={entry} now={now} flagged={live !== null} />
+        )}
         <span className="sched__when">
           <CalendarIcon />
           {next ? (
@@ -60,7 +71,11 @@ export function RoutineCard({ entry, activity, soon, selected, current, complete
         <span className="sched__last">
           <RowSlot last={last} running={running} size={24} />
           <span className="arow__last">
-            <LastPassage last={last} running={running} complete={complete} now={now} />
+            {live ? (
+              <span className="arow__date">démarré {formatAgo(live.startedAt ?? live.createdAt, now)}</span>
+            ) : (
+              <LastPassage last={last} running={running} complete={complete} now={now} />
+            )}
           </span>
         </span>
       </Link>
