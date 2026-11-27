@@ -58,7 +58,7 @@ describe('parsePreview', () => {
     assert.equal(r.recognized, 0);
   });
   it('texte vide : aucune ligne', () => {
-    assert.deepEqual(parsePreview(''), { lines: [], recognized: 0 });
+    assert.deepEqual(parsePreview(''), { lines: [], recognized: 0, hidden: 0 });
   });
   it('« + » ou « ajouter » sans contenu, « +33 » : bruts', () => {
     const r = parsePreview('+\najouter\n+33 1 23\n-5 degrés');
@@ -66,9 +66,23 @@ describe('parsePreview', () => {
     assert.equal(r.lines.length, 4);
   });
   it('les caractères de contrôle restent du texte, rien n\'est interprété', () => {
-    const r = parsePreview('<b>x</b>\u0007 : a\u001b[31m → \u0000b');
-    assert.deepEqual(r.lines, [{ kind: 'change', field: '<b>x</b>\u0007', before: 'a\u001b[31m', after: '\u0000b' }]);
+    const r = parsePreview('<b>x\u0007 : a\u001b[31m → \u0000b');
+    assert.deepEqual(r.lines, [{ kind: 'change', field: '<b>x\u0007', before: 'a\u001b[31m', after: '\u0000b' }]);
     const raw = parsePreview('\u0007\u001b[2J');
     assert.deepEqual(raw.lines, [{ kind: 'raw', text: '\u0007\u001b[2J' }]);
+  });
+  it('une URL ou une heure avant la flèche ne donne pas un champ', () => {
+    for (const l of ['https://x.fr/a -> https://x.fr/b', 'Rendez-vous 12:30 → 13:00', 'http://a/b : c → d', '12 : 30 → 40']) {
+      assert.equal(parsePreview(l).recognized, 0, l);
+    }
+  });
+  it('borne le nombre de lignes rendues et compte le reste', () => {
+    const text = Array.from({ length: 205 }, (_, i) => `+ ligne ${i}`).join('\n');
+    const r = parsePreview(text);
+    assert.equal(r.lines.length, 200);
+    assert.equal(r.hidden, 5);
+    assert.equal(r.recognized, 205);
+    assert.equal(parsePreview('+ a\n+ b', 1).hidden, 1);
+    assert.equal(parsePreview('+ a').hidden, 0);
   });
 });

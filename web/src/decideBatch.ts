@@ -16,7 +16,12 @@ export interface BatchStep {
   expect?: string;
 }
 
-export type BatchOutcome = 'started' | 'done' | 'refused' | 'classified' | 'validated' | 'error';
+export type BatchOutcome = 'started' | 'done' | 'refused' | 'classified' | 'validated' | 'error' | 'not-launched';
+
+export interface SkippedItem {
+  id: string;
+  reason: 'unreadable' | 'nothing-grantable';
+}
 
 export interface BatchLine {
   /** Run affiché de la ligne. */
@@ -24,7 +29,7 @@ export interface BatchLine {
   outcome: BatchOutcome;
   /** Suite lancée par une autorisation. */
   childRunId?: string;
-  /** Raison d'une erreur, telle que le serveur la donne. */
+  /** Raison d'une erreur, telle que le serveur la donne (`not-launched` : celle du 429 pour la ligne en cause). */
   message?: string;
 }
 
@@ -37,16 +42,17 @@ function serverOf(tool: string): string {
 /**
  * Récapitulatif (D190) : relit le détail de chaque proposition à autoriser (`fetchRun`) pour en tirer `allow` (tous les
  * accordables) et `expect` (l'empreinte lue). `tools` : noms complets accordés, par serveur MCP. `unopened` : propositions
- * du lot dont l'aperçu n'est pas dans `opened` (ids de run). `outside` : éléments cochés que ce geste ne touche pas, ou
- * dont la relecture a échoué ou n'offre plus rien d'accordable ; ils ne partent pas.
+ * du lot dont l'aperçu n'est pas dans `opened` (ids de run). `outside` : éléments cochés que ce geste ne touche pas
+ * ; `skipped` : propositions écartées avec leur raison (relecture impossible, plus rien d'accordable) ; elles ne partent pas.
  */
 export async function planBatch(
   items: readonly DecideItem[],
   gesture: Gesture,
   fetchRun: (id: string) => Promise<RunDetail>,
   opened: ReadonlySet<string> = new Set(),
-): Promise<{ steps: BatchStep[]; tools: Map<string, string[]>; unopened: number; outside: DecideItem[] }> {
+): Promise<{ steps: BatchStep[]; tools: Map<string, string[]>; unopened: number; outside: DecideItem[]; skipped: SkippedItem[] }> {
   const steps: BatchStep[] = [];
+  const skipped: SkippedItem[] = [];
   const grouped = new Map<string, Set<string>>();
   for (const item of gestureTargets(items, gesture)) {
     if (!(gesture === 'authorize' && item.kind === 'proposition')) {
@@ -57,10 +63,14 @@ export async function planBatch(
     try {
       detail = await fetchRun(item.decideOn);
     } catch {
+      skipped.push({ id: item.run.id, reason: 'unreadable' });
       continue;
     }
     const granted = detail.proposals?.items.filter((p) => p.grantable) ?? [];
-    if (granted.length === 0 || !detail.proposals) continue;
+    if (granted.length === 0 || !detail.proposals) {
+      skipped.push({ id: item.run.id, reason: 'nothing-grantable' });
+      continue;
+    }
     steps.push({ item, gesture, allow: granted.map((p) => p.n), expect: detail.proposals.fingerprint });
     for (const p of granted) {
       const server = serverOf(p.tool);
@@ -69,9 +79,9 @@ export async function planBatch(
   }
   const tools = new Map<string, string[]>();
   for (const [server, names] of [...grouped].sort(([a], [b]) => a.localeCompare(b))) tools.set(server, [...names].sort());
-  const sent = new Set(steps.map((s) => s.item));
+  const sent = new Set([...steps.map((s) => s.item.run.id), ...skipped.map((s) => s.id)]);
   const unopened = steps.filter((s) => s.item.kind === 'proposition' && !opened.has(s.item.run.id)).length;
-  return { steps, tools, unopened: gesture === 'authorize' ? unopened : 0, outside: items.filter((it) => !sent.has(it)) };
+  return { steps, tools, unopened: gesture === 'authorize' ? unopened : 0, outside: items.filter((it) => !sent.has(it.run.id)), skipped };
 }
 
 const messageOf = (err: unknown): string =>
@@ -111,13 +121,28 @@ async function runStep(step: BatchStep, api: BatchApi): Promise<BatchLine> {
   return { runId, outcome: 'error', message: 'Ce geste ne s\'applique pas à ce type d\'élément.' };
 }
 
-/** Envoi en série, un appel par run, jamais deux en vol ; une erreur devient une ligne `error` et les suivantes partent. */
-export async function runBatch(steps: readonly BatchStep[], api: BatchApi): Promise<BatchLine[]> {
+/**
+ * Envoi en série, un appel par run, jamais deux en vol ; une erreur devient une ligne `error` et les suivantes partent.
+ * Exception : au premier 429 (`LaunchGate` pleine) le lot s'arrête, la ligne en cause et les suivantes passent à
+ * `not-launched` (« non lancée, réessayer »), comme à l'abandon de `signal`.
+ */
+export async function runBatch(steps: readonly BatchStep[], api: BatchApi, signal?: AbortSignal): Promise<BatchLine[]> {
   const lines: BatchLine[] = [];
+  let stopped = false;
   for (const step of steps) {
+    if (stopped || signal?.aborted) {
+      stopped = true;
+      lines.push({ runId: step.item.run.id, outcome: 'not-launched' });
+      continue;
+    }
     try {
       lines.push(await runStep(step, api));
     } catch (err) {
+      if (err instanceof ApiError && err.status === 429) {
+        stopped = true;
+        lines.push({ runId: step.item.run.id, outcome: 'not-launched', message: messageOf(err) });
+        continue;
+      }
       lines.push({ runId: step.item.run.id, outcome: 'error', message: messageOf(err) });
     }
   }

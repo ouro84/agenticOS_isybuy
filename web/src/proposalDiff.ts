@@ -18,21 +18,27 @@ function parseLine(line: string): DiffLine {
   if (add?.[1]) return { kind: 'add', text: add[1].trim() };
   const remove = REMOVE.exec(trimmed);
   if (remove?.[1]) return { kind: 'remove', text: remove[1].trim() };
-  // `champ : avant → après` : le premier deux-points nomme le champ, la première flèche qui le suit sépare avant et après.
-  const colon = trimmed.indexOf(':');
-  if (colon > 0) {
-    const rest = trimmed.slice(colon + 1);
+  // `champ : avant → après` : le premier « : » suivi d'un blanc nomme le champ (ni URL `https://`, ni heure `12:30`), la
+  // première flèche qui le suit sépare avant et après. Un champ ne contient ni `/` ni flèche et n'est pas un nombre.
+  const sep = /:\s/.exec(trimmed);
+  if (sep && sep.index > 0) {
+    const field = trimmed.slice(0, sep.index).trim();
+    const rest = trimmed.slice(sep.index + 1);
     const arrow = ARROW.exec(rest);
-    const field = trimmed.slice(0, colon).trim();
-    if (arrow && field !== '' && !ARROW.test(field)) {
+    if (arrow && field !== '' && !field.includes('/') && !ARROW.test(field) && !/^\d+$/.test(field)) {
       return { kind: 'change', field, before: rest.slice(0, arrow.index).trim(), after: rest.slice(arrow.index + arrow[0].length).trim() };
     }
   }
   return { kind: 'raw', text: line };
 }
 
-/** Lignes repérées (`recognized` = celles qui ne sont pas brutes) ; les lignes vides sont ignorées, le brut garde le texte tel quel. */
-export function parsePreview(text: string): { lines: DiffLine[]; recognized: number } {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '').map(parseLine);
-  return { lines, recognized: lines.filter((l) => l.kind !== 'raw').length };
+export const MAX_DIFF_LINES = 200;
+
+/**
+ * Lignes repérées (`recognized` = celles qui ne sont pas brutes, sur tout le texte). Au plus `max` lignes sont rendues,
+ * `hidden` compte le reste (« … n lignes de plus »). Les lignes vides sont ignorées, le brut garde le texte tel quel.
+ */
+export function parsePreview(text: string, max: number = MAX_DIFF_LINES): { lines: DiffLine[]; recognized: number; hidden: number } {
+  const all = text.split(/\r?\n/).filter((l) => l.trim() !== '').map(parseLine);
+  return { lines: all.slice(0, max), recognized: all.filter((l) => l.kind !== 'raw').length, hidden: Math.max(0, all.length - max) };
 }

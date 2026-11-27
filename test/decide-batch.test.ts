@@ -96,7 +96,8 @@ describe('planBatch', () => {
     };
     const plan = await planBatch([prop('p1'), prop('p2'), prop('p3')], 'authorize', fetchRun);
     assert.deepEqual(plan.steps.map((s) => s.item.run.id), ['p3']);
-    assert.deepEqual(plan.outside.map((i) => i.run.id), ['p1', 'p2']);
+    assert.deepEqual(plan.outside, []);
+    assert.deepEqual(plan.skipped, [{ id: 'p1', reason: 'unreadable' }, { id: 'p2', reason: 'nothing-grantable' }]);
     assert.equal(plan.unopened, 1);
   });
   it('relit le run affiché d\'une proposition (decideOn = run.id)', async () => {
@@ -192,15 +193,36 @@ describe('runBatch', () => {
     assert.equal(lines[0]?.message, 'Les propositions ont changé depuis l\'affichage.');
     assert.equal(lines[1]?.outcome, 'started');
   });
-  it('429 : error avec le message du serveur, le lot continue', async () => {
-    const f = fakeApi({ p1: new ApiError(429, 'Trop de lancements en cours (4). Réessayer dans un instant.') });
+  it('429 : le lot stoppe, la ligne en cause et les suivantes passent à not-launched', async () => {
+    const f = fakeApi({ p2: new ApiError(429, 'Trop de lancements en cours (4). Réessayer dans un instant.') });
     const lines = await runBatch([
-      { item: prop('p1'), gesture: 'authorize', allow: [1], expect: 'e' },
+      { item: item('recette', 'r0'), gesture: 'authorize' },
+      { item: prop('p2'), gesture: 'authorize', allow: [1], expect: 'e' },
       { item: item('recette', 'r1'), gesture: 'authorize' },
+      { item: item('question', 'q1'), gesture: 'classify' },
     ], f.api);
-    assert.equal(lines[0]?.outcome, 'error');
-    assert.equal(lines[0]?.message, 'Trop de lancements en cours (4). Réessayer dans un instant.');
-    assert.equal(lines[1]?.outcome, 'done');
+    assert.equal(f.calls.length, 2);
+    assert.deepEqual(lines.map((l) => l.outcome), ['done', 'not-launched', 'not-launched', 'not-launched']);
+    assert.equal(lines[1]?.message, 'Trop de lancements en cours (4). Réessayer dans un instant.');
+    assert.deepEqual(lines.map((l) => l.runId), ['r0', 'p2', 'r1', 'q1']);
+  });
+  it('abandon : les lignes non lancées passent à not-launched', async () => {
+    const f = fakeApi();
+    const ctl = new AbortController();
+    const api: BatchApi = { ...f.api, recette: async (id, o) => { const r = await f.api.recette(id, o); ctl.abort(); return r; } };
+    const lines = await runBatch([
+      { item: item('recette', 'r0'), gesture: 'authorize' },
+      { item: item('recette', 'r1'), gesture: 'authorize' },
+      { item: item('question', 'q1'), gesture: 'classify' },
+    ], api, ctl.signal);
+    assert.equal(f.calls.length, 1);
+    assert.deepEqual(lines.map((l) => l.outcome), ['done', 'not-launched', 'not-launched']);
+  });
+  it('signal déjà abandonné : rien ne part', async () => {
+    const f = fakeApi();
+    const lines = await runBatch([{ item: item('recette', 'r0'), gesture: 'authorize' }], f.api, AbortSignal.abort());
+    assert.equal(f.calls.length, 0);
+    assert.deepEqual(lines.map((l) => l.outcome), ['not-launched']);
   });
   it('une erreur quelconque (non ApiError) devient une ligne error', async () => {
     const f = fakeApi({ q1: new Error('boum') });
