@@ -361,7 +361,7 @@
       },
       {
         "name": "header-labels",
-        "value": "1560px"
+        "value": "1940px"
       },
       {
         "name": "wide",
@@ -369,7 +369,7 @@
       },
       {
         "name": "tab-long",
-        "value": "1440px"
+        "value": "1670px"
       },
       {
         "name": "two-col",
@@ -381,7 +381,8 @@
       },
       {
         "name": "header-counters",
-        "value": "1120px"
+        "value": "1430px",
+        "purpose": "max-width : compteurs de la barre masqués (quatre compteurs et sept onglets ne tiennent plus ; #41)."
       },
       {
         "name": "one-col",
@@ -402,6 +403,16 @@
         "name": "floor",
         "value": "700px",
         "purpose": "Plancher, sans défilement horizontal."
+      },
+      {
+        "name": "header-cmd",
+        "value": "1600px",
+        "purpose": "max-width : libellé de « Commandes » masqué (#41)."
+      },
+      {
+        "name": "tab-run-hidden",
+        "value": "560px",
+        "purpose": "max-width : l'onglet « Run en direct » sort de la barre (D225) ; la palette garde « Run en direct »."
       }
     ]
   },
@@ -458,7 +469,7 @@
       "name": "Onglet de la barre haute",
       "kind": "nav",
       "refersTo": "nav-tab",
-      "description": "Onglet en casse normale ; actif = filet sarcelle de 3px aux bouts biseautés.",
+      "description": "Onglet en casse normale ; actif = filet sarcelle de 3px aux bouts biseautés. L'onglet « Décider » porte un losange magenta (8 px, décoratif) tant que la file n'est pas vide.",
       "html": "<nav class=\"ds-tabs\"><a class=\"ds-tab\" href=\"#\" aria-current=\"page\">Accueil</a><a class=\"ds-tab\" href=\"#\">Actions</a></nav>",
       "css": ".ds-tabs{display:flex;gap:4px;height:64px}.ds-tab{position:relative;display:flex;align-items:center;padding:0 14px;text-decoration:none;font:600 15px/1 Oxanium,sans-serif;letter-spacing:.01em;color:var(--color-text-muted)}.ds-tab:hover,.ds-tab[aria-current=page]{color:var(--color-text)}.ds-tab[aria-current=page]::after{content:\"\";position:absolute;left:10px;right:10px;bottom:-1px;height:3px;background:var(--color-accent);clip-path:polygon(3px 0,calc(100% - 3px) 0,100% 100%,0 100%)}.ds-tab:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}"
     },
@@ -493,6 +504,14 @@
       "description": "Sous 820px : recherche visible et bouton de 44px qui ouvre le panneau des filtres ; le chiffre dit combien sont posés, les puces des filtres actifs restent visibles dessous (D204). Échap ferme le panneau et rend le focus au bouton.",
       "html": "<button class=\"ds-filters-toggle\" aria-expanded=\"false\">Filtres <b>2</b></button>",
       "css": ".ds-filters-toggle{position:relative;isolation:isolate;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;background:none;cursor:pointer;font:700 14.5px/1 Oxanium,sans-serif;color:var(--color-text)}.ds-filters-toggle::before,.ds-filters-toggle::after{content:\"\";position:absolute;z-index:-1;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}.ds-filters-toggle::before{inset:0;background:var(--color-border-strong)}.ds-filters-toggle::after{inset:1.5px;background:var(--color-surface-hover)}.ds-filters-toggle[aria-expanded=true]::before{background:var(--color-accent)}.ds-filters-toggle[aria-expanded=true]::after{background:var(--color-accent-soft)}.ds-filters-toggle b{min-width:20px;padding:2px 6px;background:var(--color-accent-strong);color:var(--color-on-accent);font:800 13px/1 Oxanium,sans-serif;text-align:center}.ds-filters-toggle:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}"
+    },
+    {
+      "name": "Ligne de la file « Décider »",
+      "kind": "list-row",
+      "refersTo": "decide-row",
+      "description": "Pastille de statut, âge ou retard (sablier `timeout`, filet orange), titre et puces ; l'élément ouvert prend `accent-soft` et un filet `accent` de 2 px ; repli en 200 ms sans rebond. Diff des propositions en Barlow : avant barré en `panne`, après en `ok`.",
+      "html": "<div class=\"ds-drow\" data-open><span class=\"ds-chip\">À valider</span><b>ecriture-test</b><span class=\"ds-pill\">2 propositions</span></div>",
+      "css": ".ds-drow{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--color-accent-soft);box-shadow:inset 0 0 0 2px var(--color-accent);font:500 14px Barlow,sans-serif}.ds-drow b{font-family:Oxanium,Bahnschrift,sans-serif}.ds-pill{border:1px solid var(--color-status-a-valider);padding:1px 6px;font-size:12px}"
     }
   ],
   "narrative": {

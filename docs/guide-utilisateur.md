@@ -20,23 +20,24 @@ Le produit s'appelle iZy OS. Son nom technique, `agenticos`, reste dans le CLI (
 6. [Relire un compte rendu](#relire-un-compte-rendu)
    - [iZy, le son et les toasts](#izy-le-son-et-les-toasts)
    - [Le toast Windows](#le-toast-windows)
-7. [Décider : les propositions d'un agent](#décider--les-propositions-dun-agent)
-8. [Répondre aux questions d'un agent](#répondre-aux-questions-dun-agent)
+7. [Décider : tout ce qui attend mon geste](#décider--tout-ce-qui-attend-mon-geste)
+8. [Décider : les propositions d'un agent](#décider--les-propositions-dun-agent)
+9. [Répondre aux questions d'un agent](#répondre-aux-questions-dun-agent)
    - [Envoyer les questions à une autre action](#envoyer-les-questions-à-une-autre-action)
-9. [Rejouer et Continuer](#rejouer-et-continuer)
-10. [Retrouver un compte rendu](#retrouver-un-compte-rendu)
-11. [Suivre un sujet](#suivre-un-sujet)
+10. [Rejouer et Continuer](#rejouer-et-continuer)
+11. [Retrouver un compte rendu](#retrouver-un-compte-rendu)
+12. [Suivre un sujet](#suivre-un-sujet)
     - [To-do Notion](#to-do-notion)
-12. [Déclarer une action](#déclarer-une-action)
+13. [Déclarer une action](#déclarer-une-action)
    - [Déclarer un parcours](#déclarer-un-parcours)
    - [Recevoir les questions d'un autre run](#recevoir-les-questions-dun-autre-run)
-13. [Ce qu'un run a le droit de faire](#ce-quun-run-a-le-droit-de-faire)
-14. [Où sont les fichiers](#où-sont-les-fichiers)
+14. [Ce qu'un run a le droit de faire](#ce-quun-run-a-le-droit-de-faire)
+15. [Où sont les fichiers](#où-sont-les-fichiers)
    - [Rétention des runs](#rétention-des-runs)
-15. [Configuration par utilisateur](#configuration-par-utilisateur)
-16. [Quand ça ne marche pas](#quand-ça-ne-marche-pas)
-17. [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là)
-18. [Lexique](#lexique)
+16. [Configuration par utilisateur](#configuration-par-utilisateur)
+17. [Quand ça ne marche pas](#quand-ça-ne-marche-pas)
+18. [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là)
+19. [Lexique](#lexique)
 
 ## À quoi ça sert
 
@@ -85,8 +86,8 @@ L'interface s'appelle « Le QG d'iZy » (refonte du 20 novembre 2026, `DESIGN.md
 Elle reste en haut de chaque page. De gauche à droite :
 
 - la marque « iZy OS » (retour à l'accueil) ;
-- les onglets Accueil, Run en direct, Actions, Sujets et Historique. « Run en direct » mène au run en cours (un losange bleu le marque), sinon au dernier run ; sans aucun run, l'onglet est grisé. « Sujets » mène à la liste des [sujets](#suivre-un-sujet), avec la to-do Notion en tête quand elle existe ;
-- hors de l'accueil, trois compteurs : runs en cours, CR à relire, pannes depuis 24 h (cadre rouge quand il y en a). Un clic sur celui des pannes ouvre l'Historique filtré sur PANNE, ECHEC et TIMEOUT depuis 24 h. Sur l'accueil, l'annonciateur les remplace ;
+- les onglets Accueil, Décider, Run en direct, Actions, Sujets et Historique. « Décider » mène à la [file des décisions](#décider--tout-ce-qui-attend-mon-geste) ; un losange magenta le marque tant qu'elle n'est pas vide. « Run en direct » mène au run en cours (un losange bleu le marque), sinon au dernier run ; sans aucun run, l'onglet est grisé. Sous 560 px (téléphone), cet onglet sort de la barre : la palette (`Ctrl+K`, « Run en direct ») ouvre le run en cours, ou dit qu'aucun ne tourne. « Sujets » mène à la liste des [sujets](#suivre-un-sujet), avec la to-do Notion en tête quand elle existe ;
+- hors de l'accueil, quatre compteurs : runs en cours, éléments à décider (un clic ouvre « Décider »), CR à relire, pannes depuis 24 h (cadre rouge quand il y en a). « À relire » ne compte que les CR qui ne sont pas déjà dans la file « à décider » : un élément n'est compté qu'une fois. Sous 1 430 px les compteurs s'effacent faute de place. Un clic sur celui des pannes ouvre l'Historique filtré sur PANNE, ECHEC et TIMEOUT depuis 24 h. Sur l'accueil, l'annonciateur les remplace ;
 - iZy en miniature avec son état écrit à côté (« iZy · au travail »). Un clic ouvre son menu. Sur l'accueil, la miniature est masquée : iZy y est déjà en grand ;
 - le bouton « Commandes » qui ouvre la palette (`Ctrl+K` depuis n'importe où), le bouton du son de fin de run (coupé par défaut) et celui du thème.
 
@@ -125,7 +126,7 @@ Sous 820 px (téléphone, petite fenêtre), l'annonciateur passe à **quatre voy
 Dessous, trois colonnes (deux sous 1400 px, une sous 900 px) :
 
 - **En cours.** iZy en grand, avec sa bulle (un clic passe à la réplique suivante). Quand un agent travaille : le statut et la clé du ticket s'il y en a une dans les paramètres, le titre, le fournisseur et l'heure de lancement, le chrono, la jauge du délai (une case par minute, avec « délai à 12:01 »), la « Dernière action » (outil, argument, âge ; la phrase de l'agent quand il a écrit), les boutons « Suivre le run » et « Arrêter » (deux clics, voir plus bas). Les autres runs actifs et la file (« En file · n° 2 ») viennent dessous. Sans run : « Aucun run en cours. », le dernier run, et les boutons « Lancer une action » et « Voir le dernier run ». En bas du panneau, la frise **« Aujourd'hui »** : un repère par run du jour, de 09:00 (ou plus tôt si un run a commencé avant) à maintenant, avec le trait « maintenant ».
-- **À relire.** Le compteur « N CR non lus », une rangée de cases, une par CR (couleur du statut, estompée si lu), et la ligne du seuil d'urgence : « N en attente depuis plus de 3 jours, marqués J+ ; le reste suit sans alerte », ou « Aucun CR en attente depuis plus de 3 jours ». La case « Propositions à valider » compte les CR qui en portent. Puis quatre groupes dans cet ordre : « À valider », « En échec » (PANNE, ECHEC, TIMEOUT, ARRETE, INCONNU), « Partiels », « OK ». Dans chaque groupe, les plus anciens d'abord ; 4 lignes pour « À valider » et « En échec », 2 pour les autres, puis « N de plus ». Une ligne en retard porte « J+10 » (nombre de jours d'attente) et un filet orange. Le bouton « Lu » de la ligne apparaît au survol et au focus. Une lampe marque un groupe qui a reçu du nouveau depuis ma dernière visite. Pied : « Tout marquer lu ». Un run « À valider » qui porte des propositions reste dans la liste tant que je n'ai pas décidé, même lu ; il en sort dès qu'il a une suite (réponses à ses questions, Continuer avec une précision), la décision passant alors à la suite. Quand tout est lu, la zone affiche un grand « 0 », iZy content, et « Tout est lu. ».
+- **À relire.** Le compteur « N CR non lus », une rangée de cases, une par CR (couleur du statut, estompée si lu), et la ligne du seuil d'urgence : « N en attente depuis plus de 3 jours, marqués J+ ; le reste suit sans alerte », ou « Aucun CR en attente depuis plus de 3 jours ». Les décisions (questions, propositions, révisions, recettes) ne sont plus listées ici : une ligne « n à décider → » mène à l'écran [Décider](#décider--tout-ce-qui-attend-mon-geste). Puis quatre groupes dans cet ordre : « À valider », « En échec » (PANNE, ECHEC, TIMEOUT, ARRETE, INCONNU), « Partiels », « OK ». Dans chaque groupe, les plus anciens d'abord ; 4 lignes pour « À valider » et « En échec », 2 pour les autres, puis « N de plus ». Une ligne en retard porte « J+10 » (nombre de jours d'attente) et un filet orange. Le bouton « Lu » de la ligne apparaît au survol et au focus. Une lampe marque un groupe qui a reçu du nouveau depuis ma dernière visite. Pied : « Tout marquer lu ». Un run « À valider » qui porte des propositions reste dans la liste tant que je n'ai pas décidé, même lu ; il en sort dès qu'il a une suite (réponses à ses questions, Continuer avec une précision), la décision passant alors à la suite. Quand tout est lu, la zone affiche un grand « 0 », iZy content, et « Tout est lu. ».
 - **Pannes**, puis **À venir**, puis les cartes « Déclencheurs cloud » (une par action `cloud-trigger` : « Ouvrir », horaire du manifeste, dernier état lu).
   - Pannes : « Alerte pannes » quand il y a au moins une panne, un échec ou un délai dépassé depuis 24 h. Chaque ligne donne le statut, le libellé (lien vers le CR), la cause, l'heure, et « rejoué : OK à 11:08 » quand une relance existe. Pied : « N autres sur 7 jours », qui ouvre l'Historique. Sans panne : « Secteur calme ».
   - À venir : les six prochains passages planifiés. Par passage : l'heure, le jour et le délai, le libellé (lien vers l'action), « dernier » et son statut, « manqué 16/11 » quand un passage a été manqué, et une jauge de recharge (« recharge 42 % », ou « cloud : recharge non mesurée »). Si le Planificateur est illisible, une note le dit. Le bouton « Carte des passages » mène à l'écran Actions.
@@ -330,6 +331,22 @@ Si le détail du run est déjà ouvert, pas de toast : le tampon du statut se po
 
 Pour tout couper, une seule préférence, « Tenue de Noël ». Dans le menu d'iZy (un clic sur iZy), elle se règle par « Activée » ou « Coupée » ; la même commande est dans la palette (`Ctrl+K`, « Mettre la tenue de Noël » ou « Ranger la tenue de Noël », à chercher par « noel », « bonnet » ou « neige »). « Coupée » retire le bonnet, la guirlande, la neige et les répliques de saison, et rien d'autre ne change. Le réglage reste dans le navigateur : il revient tel quel l'année suivante.
 
+## Décider : tout ce qui attend mon geste
+
+L'écran **Décider** (`/decider`) réunit en une file ce qui attend un geste de ma part, au lieu de l'aller chercher CR par CR. Le voyant « À décider » de l'accueil, le compteur de la barre et l'onglet y mènent ; l'onglet porte un losange magenta tant que la file n'est pas vide.
+
+**Les quatre types, dans cet ordre.** Questions (un run `A_REPONDRE`), Propositions (un run `A_VALIDER`), Révisions à valider (la chaîne d'un envoi de réponses) et Recettes (une action qui déclare `fournit: recette` : son run fini OK ou PARTIEL attend que je dise « recette faite »). Dans chaque groupe, le plus ancien d'abord ; un élément qui attend depuis plus que le seuil d'oubli porte « en retard depuis N jours ». Le sujet rattaché s'affiche en puce.
+
+**Décider sur place.** À partir de 820 px, la liste est à gauche et l'élément ouvert à droite ; `J` et `K` passent à l'élément suivant ou précédent. Dessous, c'est une liste unique où l'élément se déplie sur place (un seul à la fois). Ce que je vois est ce que montre la page du run : les questions avec leurs réponses, les propositions avec leur aperçu en « avant → après » (l'avant barré en rouge, l'après en vert, `+` et `−` pour ajouter et retirer ; une ligne sans forme reste en police machine, et « Texte brut de l'agent » montre l'original), et pour une révision ou une recette le résumé du CR avec « Ouvrir le run ». « Ouvrir la fiche » ouvre le fichier produit d'une recette.
+
+Les gestes sont ceux des pages existantes : répondre ou « Classer sans répondre », « Autoriser et continuer » ou « Tout refuser » (un premier clic arme le refus, un second le confirme ; un motif est facultatif), « Valider la révision » ou « Classer », « Recette faite » ou « Classer ». Après un geste, l'élément se replie, les autres remontent et l'élément suivant s'ouvre. Une ligne de trace reste en tête : « Refusée à 12:31 : … », avec « Annuler » qui remet l'élément dans la file (un refus et une recette faite s'annulent ; une suite déjà lancée ne s'annule pas) et « Fermer » qui la retire.
+
+**Valider en lot.** Je coche des éléments (la case d'un groupe les coche tous) ; une barre apparaît en bas avec « Classer », « Refuser » et « Autoriser », chacun suivi du nombre d'éléments qu'il touche. « Classer » ne touche pas les propositions : pour elles, classer revient à refuser. « Autoriser » ouvre d'abord un récapitulatif : nombre de suites lancées, outils accordés, aperçus non ouverts (« Les ouvrir avant d'envoyer »). Il reste ouvert jusqu'à « Confirmer » ; `Échap` le ferme et garde la sélection. Les gestes partent un par un, chacun avec son contrôle habituel ; une erreur n'arrête pas le lot, sauf quand le plafond de lancements simultanés est atteint (les lignes restantes disent « Non lancée »). Le résultat dit ligne par ligne « Partie », « Faite », « Refusée » ou « Erreur », avec « Annuler » ou « Voir la suite ».
+
+**Un lien direct.** `/decider?run=<id>` ouvre la file avec cet élément déplié. C'est ce que fait le lien « Décider » du bloc Notion d'un sujet.
+
+**Au téléphone** (375 px), la barre de sélection est collée en bas avec des libellés courts, et l'onglet « Run en direct » est absent de la barre (voir « La barre haute »).
+
 ## Décider : les propositions d'un agent
 
 Un agent qui veut faire une écriture qu'il n'a pas le droit de faire seul (un commentaire Jira par exemple) ne la tente pas. Il la décrit à la fin de son CR et finit en `A_VALIDER`. Le détail du run affiche alors une carte par proposition : la cible, le nom exact de l'outil, un aperçu du contenu.
@@ -510,7 +527,7 @@ Si le parcours n'existe plus dans le registre, la page montre le bandeau et les 
 Un sujet local passe dans la roadmap Notion sur mon accord, en trois temps. La ligne **Notion**, sous les liens du bandeau, dit où j'en suis ; elle n'existe que si le registre déclare l'action qui sait proposer un item, et pas pour un sujet clos.
 
 1. **Proposer.** Le bouton **« Proposer dans Notion »** de la ligne (ou `Ctrl+K` puis « Proposer dans Notion : <titre> », sur la page du sujet) lance un run en lecture seule. Rien n'est écrit dans Notion pendant ce run. Pendant qu'il tourne, la ligne dit « Proposition en cours » et mène au run (« Suivre le run ») ; un second clic ne relance rien.
-2. **Décider.** Le run finit en « À valider » avec l'item à créer. La ligne dit « Proposition à valider » et mène au CR (« Décider dans le CR ») : j'y coche et j'utilise « Autoriser et continuer » ([Décider](#décider--les-propositions-dun-agent)). Si je refuse, la ligne dit « Proposition refusée le … » et le bouton « Proposer dans Notion » revient : le sujet reste local, et une nouvelle proposition remplace la décision précédente.
+2. **Décider.** Le run finit en « À valider » avec l'item à créer. La ligne dit « Proposition à valider » et mène à l'écran [Décider](#décider--tout-ce-qui-attend-mon-geste), l'élément déjà ouvert (« Décider ») : j'y coche et j'utilise « Autoriser et continuer » ([Décider](#décider--les-propositions-dun-agent)). Si je refuse, la ligne dit « Proposition refusée le … » et le bouton « Proposer dans Notion » revient : le sujet reste local, et une nouvelle proposition remplace la décision précédente.
 3. **Rattacher.** La suite autorisée crée la page dans Notion. La ligne dit « Item créé dans Notion » :
    - si la suite a créé **une seule** page (adresse lue dans le résultat de l'outil de création du journal du run, à défaut dans le CR, et absente de la to-do), le bouton **« Rattacher à « <titre> » »** la propose (l'adresse s'affiche dessous) : un clic de ma part, jamais fait à ma place ;
    - sinon, un **champ** « Adresse de l'item Notion » : je colle l'adresse (⋯ de la page Notion, puis « Copier le lien ») et je clique « Rattacher ». Une adresse sans http ou https, avec identifiants, ou qui n'est pas une page Notion est refusée, avec la raison.
