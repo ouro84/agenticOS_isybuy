@@ -3,28 +3,10 @@
 // « Moins bien » en ocre (famille PARTIEL), « mieux » en famille OK, le reste sans verdict, « pas assez de recul » sans flèche.
 
 import type { Trend } from '../qualityApi.ts';
-import { toneOf, trendGap, trendLabel } from '../qualityModel.ts';
+import { trendGap, trendLabel } from '../qualityModel.ts';
+import { directionOf, trendTone } from '../qualityTrendModel.ts';
 import type { GapUnit } from '../qualityModel.ts';
 import { TrendArrow } from './QualityIcons.tsx';
-
-type Direction = 'up' | 'down' | 'flat';
-
-/** Sens de la valeur : le signe de l'écart ; sans écart, « plus » monte, « moins » descend. Jamais de flèche sans recul. */
-function directionOf(trend: Trend): Direction | null {
-  if (trend.word === 'pas-assez-de-recul') return null;
-  if (trend.word === 'comme-d-habitude') return 'flat';
-  if (trend.delta !== null && trend.delta !== 0) return trend.delta > 0 ? 'up' : 'down';
-  if (trend.word === 'plus') return 'up';
-  if (trend.word === 'moins') return 'down';
-  return 'flat';
-}
-
-/** Valeur de `data-trend` (styles de quality.css). */
-export function trendTone(trend: Trend): 'good' | 'bad' | 'neutral' | 'none' {
-  if (trend.word === 'pas-assez-de-recul') return 'none';
-  const tone = toneOf(trend.word);
-  return tone === 'warn' ? 'bad' : tone === 'good' ? 'good' : 'neutral';
-}
 
 export interface TrendLineProps {
   trend: Trend;
@@ -49,6 +31,8 @@ export function TrendLine({ trend, unit, reference, cell = false, title }: Trend
       </span>
       {gap ? <span className="qtrend__gap num">{gap}</span> : null}
       {!cell && (reference ?? hint) ? <span className="qtrend__ref">{reference ?? hint}</span> : null}
+      {/* En cellule la référence est aussi dite au lecteur d'écran : l'infobulle seule ne se lit ni au clavier ni au toucher. */}
+      {cell && hint ? <span className="visually-hidden"> ({hint})</span> : null}
     </p>
   );
 }

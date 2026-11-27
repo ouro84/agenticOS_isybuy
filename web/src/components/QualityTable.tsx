@@ -13,7 +13,7 @@ import { actionPath, runPath } from '../routes.ts';
 import { Link } from './Link.tsx';
 import { ChevronIcon, SortArrow } from './QualityIcons.tsx';
 import { TrendLine } from './QualityTrend.tsx';
-import { REFUSAL_MOTIFS, motifLabel } from './RefusalReasons.tsx';
+import { REFUSAL_MOTIFS, motifLabel } from '../refusalModel.ts';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import '../quality.css';
 
@@ -96,10 +96,10 @@ function Detail({ row, days, now, id }: { row: ActionQuality; days: QualityDays;
               <p className="qlog__empty">Aucun rejet ni retouche récent : tout est passé tel quel.</p>
             ) : (
               <ol className="qlog">
-                {log.map((entry) => {
+                {log.map((entry, index) => {
                   const view = VERDICT_VIEW[entry.verdict];
                   return (
-                    <li key={`${entry.runId}-${entry.at}`}>
+                    <li key={`${entry.runId}-${entry.at}-${index}`}>
                       <time dateTime={entry.at}>{whenLabel(entry.at, now)}</time>
                       <span className="qlog__what" data-status={view.status}>
                         <StatusGlyph status={view.status} />
@@ -243,12 +243,7 @@ export function QualityTable({ report, onDays, now = Date.now() }: QualityTableP
             <SortHeader label="Action" sortKey="action" active={sort.key} dir={sort.dir} onSort={onSort} />
             <SortHeader label="Décisions" sortKey="decisions" active={sort.key} dir={sort.dir} onSort={onSort} />
             <SortHeader label="Tel quel" sortKey="telQuel" active={sort.key} dir={sort.dir} onSort={onSort} status="OK" numeric />
-            <th scope="col" className="is-num">
-              <span className="qt__sort" data-status="PARTIEL">
-                <StatusGlyph status="PARTIEL" />
-                Retouché
-              </span>
-            </th>
+            <SortHeader label="Retouché" sortKey="retouche" active={sort.key} dir={sort.dir} onSort={onSort} status="PARTIEL" numeric />
             <SortHeader label="Rejeté" sortKey="rejete" active={sort.key} dir={sort.dir} onSort={onSort} status="ECHEC" numeric />
             <th scope="col" className="qt__h-mot">
               Motifs de rejet

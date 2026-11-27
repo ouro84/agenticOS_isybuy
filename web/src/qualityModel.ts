@@ -89,7 +89,7 @@ export function barScale(bars: readonly Bar[], metric: BarMetric): { max: number
   return { max, ratios: values.map((v) => (max === 0 ? 0 : v / max)) };
 }
 
-export type SortKey = 'action' | 'runs' | 'decisions' | 'telQuel' | 'rejete' | 'streak' | 'lastRun';
+export type SortKey = 'action' | 'runs' | 'decisions' | 'telQuel' | 'retouche' | 'rejete' | 'streak' | 'lastRun';
 export type SortDir = 'asc' | 'desc';
 
 const rate = (part: number, row: ActionQuality): number | null => (row.decisions === 0 ? null : part / row.decisions);
@@ -111,6 +111,7 @@ export function sortRows(rows: readonly ActionQuality[], key: SortKey, dir: Sort
     : key === 'decisions' ? row.decisions
     : key === 'streak' ? row.streak
     : key === 'telQuel' ? rate(row.telQuel, row)
+    : key === 'retouche' ? rate(row.retouche, row)
     : key === 'rejete' ? rate(row.rejete, row)
     : endedAtMs(row);
   return [...rows].sort((a, b) => {

@@ -131,7 +131,13 @@ export async function fetchQuality(days: QualityDays, signal?: AbortSignal): Pro
     }
     throw new ApiError(res.status, message);
   }
-  const body: unknown = await res.json();
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    throw new ApiError(502, 'Réponse de /api/quality illisible : le serveur n’a pas rendu du JSON.');
+  }
   if (!isQualityReport(body)) throw new ApiError(502, 'Réponse de /api/quality inattendue : version du serveur différente de l’interface ?');
   return body;
 }

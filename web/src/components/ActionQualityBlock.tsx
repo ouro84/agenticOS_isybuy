@@ -8,7 +8,7 @@ import type { QualityReport } from '../qualityApi.ts';
 import { formatRate } from '../qualityModel.ts';
 import { plural } from '../format.ts';
 import { Link } from './Link.tsx';
-import { REFUSAL_MOTIFS, motifLabel } from './RefusalReasons.tsx';
+import { REFUSAL_MOTIFS, motifLabel } from '../refusalModel.ts';
 import { QUALITY_PATH } from './QualityView.tsx';
 import { TrendLine } from './QualityTrend.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';

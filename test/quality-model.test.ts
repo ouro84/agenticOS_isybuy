@@ -140,6 +140,17 @@ describe('sortRows', () => {
     assert.deepEqual(ids('rejete', 'desc'), ['a', 'b', 'c']);
     assert.deepEqual(ids('rejete', 'asc'), ['b', 'a', 'c']);
   });
+  it('taux retouché : sans décision toujours en dernier', () => {
+    const mixed = [
+      row('b', { decisions: 4, retouche: 1 }),
+      row('a', { decisions: 10, retouche: 5 }),
+      row('c', { decisions: 0 }),
+      row('d', { decisions: 5, retouche: 0 }),
+    ];
+    const order = (dir: 'asc' | 'desc') => sortRows(mixed, 'retouche', dir).map((r) => r.actionId);
+    assert.deepEqual(order('desc'), ['a', 'b', 'd', 'c']);
+    assert.deepEqual(order('asc'), ['d', 'b', 'a', 'c']);
+  });
   it('série', () => {
     assert.deepEqual(ids('streak', 'desc'), ['b', 'a', 'c']);
   });
