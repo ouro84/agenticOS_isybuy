@@ -1204,7 +1204,8 @@ a.props:hover {
     grid-column: 1 / -1;
   }
 }
-/* Forme compacte : une rangée de cinq voyants (pictogramme, libellé court, chiffre) */
+/* Forme compacte (D205) : quatre voyants (pictogramme et chiffre en tête, libellé court dessous), puis « Prochain passage »
+   en bandeau pleine largeur (libellé réel, action et délai, heure à droite). Sans routine, le bandeau n'existe pas. */
 @media (max-width: 820px) {
   .page--home {
     --home-izy-size: 146px;
@@ -1212,7 +1213,7 @@ a.props:hover {
     --home-timer: 46px;
   }
   .annun {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
   }
   .annun .ann:first-child {
@@ -1222,30 +1223,79 @@ a.props:hover {
     --cut: 9px;
   }
   .ann__link {
-    gap: 0;
-    padding: 8px 8px 9px;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'i v'
+      'k k';
+    align-items: center;
+    gap: 3px 6px;
+    padding: 8px 9px 9px;
   }
+  /* Le conteneur s'efface : pictogramme et libellé deviennent des cases de la grille du lien. */
   .ann__k {
-    gap: 5px;
+    display: contents;
     font-size: 12.5px;
   }
   .ann__k .glyph,
   .ann__k .icon {
-    width: 14px;
-    height: 14px;
+    grid-area: i;
+    width: 16px;
+    height: 16px;
   }
   .ann__label,
   .ann__s {
     display: none;
   }
   .ann__short {
-    display: inline;
+    display: block;
+    grid-area: k;
+    min-width: 0;
+    overflow: hidden;
+    font-family: var(--font-display);
+    font-size: 12.5px;
+    font-weight: var(--weight-medium);
+    line-height: 1.15;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .ann__v {
-    font-size: 30px;
+    grid-area: v;
+    font-size: 28px;
   }
   .ann__v small {
     font-size: 15px;
+  }
+  .annunciator__next {
+    grid-column: 1 / -1;
+  }
+  .annunciator__next[data-empty] {
+    display: none;
+  }
+  .annunciator__next .ann__link {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'i k v'
+      's s v';
+    gap: 2px 8px;
+    padding: 8px 12px 9px;
+  }
+  .annunciator__next .ann__label {
+    display: block;
+    grid-area: k;
+    min-width: 0;
+    overflow: hidden;
+    font-family: var(--font-display);
+    font-size: 13.5px;
+    font-weight: var(--weight-medium);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .annunciator__next .ann__short {
+    display: none;
+  }
+  .annunciator__next .ann__s {
+    display: block;
+    grid-area: s;
   }
   .timeline {
     height: 132px;
