@@ -42,7 +42,13 @@ export interface AcceptedDecision {
 export type DecideResult = { ok: true; decision: RefusedDecision | null } | { ok: false; error: string };
 export type AcceptResult = { ok: true; decision: AcceptedDecision } | { ok: false; error: string };
 
+/** Marque `recette` (ADR-0038, D191, D216) : « Recette faite » (`doneAt`) ou « Classer » (`classedAt`), jamais un refus. */
+export type RecetteMark = { doneAt: string } | { classedAt: string };
+export type RecetteResult = { ok: true; recette: RecetteMark | null } | { ok: false; error: string };
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+/** Code système d'une erreur (ENOENT, EPERM…), « contenu invalide » sinon : seul ce qui sort d'une route, jamais le message qui porte un chemin. */
+const systemCode = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code ?? 'contenu invalide';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -50,6 +56,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const isIso = (value: unknown): value is string =>
   typeof value === 'string' && ISO_INSTANT.test(value) && !Number.isNaN(Date.parse(value));
+
+/** Marque `recette` relue (donnée modifiable) : exactement une des deux clés, date ISO valide ; null sinon (la recette reste dans la file). */
+export function recetteMarkOf(value: unknown): RecetteMark | null {
+  if (!isRecord(value)) return null;
+  const keys = Object.keys(value);
+  if (keys.length !== 1) return null;
+  if (keys[0] === 'doneAt' && isIso(value.doneAt)) return { doneAt: value.doneAt };
+  if (keys[0] === 'classedAt' && isIso(value.classedAt)) return { classedAt: value.classedAt };
+  return null;
+}
 
 /** Clé stable d'une entrée héritée : son id privé de `legacy:` (ADR-0010). */
 export function legacyKey(entry: Pick<LegacyEntry, 'id'>): string {
@@ -252,6 +268,41 @@ export class MarksStore {
     this.clearError(`marks:${id}`);
     this.index.setMarks(id, next);
     return { ok: true, decision };
+  }
+
+  /**
+   * Marque `recette` (ADR-0038) : pose `recette: { doneAt }` (`done`) ou `{ classedAt }` (`classed`), ou retire la clé (`null`),
+   * en gardant les autres champs. Une issue posée remplace l'autre. Idempotent : même issue déjà posée, ou rien à retirer,
+   * n'écrit rien. marks.json illisible : aucune écriture. Les préconditions du run sont jugées par l'appelant.
+   */
+  recette(id: string, outcome: 'done' | 'classed' | null): RecetteResult {
+    let current: RunMarks | null;
+    try {
+      current = loadMarks(id);
+    } catch (error) {
+      this.setError(`marks:${id}`, `marks.json illisible : ${messageOf(error)}`);
+      return { ok: false, error: `marks.json illisible (${systemCode(error)})` };
+    }
+    const existing = recetteMarkOf(current?.recette);
+    const key = outcome === 'done' ? 'doneAt' : 'classedAt';
+    if (outcome === null ? current?.recette === undefined : existing !== null && key in existing) {
+      this.index.setMarks(id, current ?? { readAt: null });
+      return { ok: true, recette: outcome === null ? null : existing };
+    }
+    const recette: RecetteMark | null = outcome === null ? null : outcome === 'done'
+      ? { doneAt: new Date(this.now()).toISOString() }
+      : { classedAt: new Date(this.now()).toISOString() };
+    const { recette: _old, ...rest } = current ?? { readAt: null };
+    const next: RunMarks = recette === null ? (rest as RunMarks) : { ...(rest as RunMarks), recette };
+    try {
+      writeMarks(id, next);
+    } catch (error) {
+      this.setError(`marks:${id}`, `écriture de marks.json impossible : ${messageOf(error)}`);
+      return { ok: false, error: `écriture de la marque recette impossible (${systemCode(error)})` };
+    }
+    this.clearError(`marks:${id}`);
+    this.index.setMarks(id, next);
+    return { ok: true, recette };
   }
 
   // --- fichiers d'état ---

@@ -75,6 +75,13 @@ describe('barre haute à 375 px (D206)', () => {
     const body = mediaBodies(css, '(max-width: 560px)').join('\n');
     assert.ok(!/\.topbar__inner\s*\{[^}]*padding/.test(body), 'rien ne rogne la gouttière sous 560 px');
   });
+  it('sous 560 px, l\'onglet « Run en direct » sort de la barre (D225) : six onglets débordaient de 11 px', () => {
+    const body = mediaBodies(css, '(max-width: 560px)').join('\n');
+    const hidden = /\.nav__run\s*\{[^}]*display:\s*none/;
+    assert.match(body, hidden);
+    assert.match(read('components/Header.tsx'), /className="nav__link nav__run"/);
+    assert.ok(!hidden.test(css.replace(body, '')), 'masqué sous 560 px seulement');
+  });
   it('le son reste atteignable par le menu d\'iZy et la palette', () => {
     assert.match(read('izy/IzyMenu.tsx'), /setSound\(/);
     assert.match(read('palette.ts'), /cmd:son/);
@@ -87,5 +94,29 @@ describe('rien d\'autre ne gagne 44 px (la ligne d\'Historique garde sa hauteur)
     for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       if (/min-height:\s*var\(--touch\)/.test(m[2])) assert.ok(!/history-row(?!__)\s*$|history-row__main/.test(m[1].trim()), m[1].trim());
     }
+  });
+});
+
+describe('barre haute : seuils des onglets en pictogrammes (#41, mesures au navigateur)', () => {
+  const css = bare(read('styles.css'));
+  const iconOnly = (body: string): boolean => /\.nav__text\s*\{[^}]*clip-path:\s*inset\(50%\)/.test(body);
+
+  it('pictogrammes seuls de 881 à 1429 px (1000 px débordait en texte)', () => {
+    const bodies = mediaBodies(css, '(min-width: 881px) and (max-width: 1429px)');
+    assert.equal(bodies.length, 1);
+    assert.ok(iconOnly(bodies[0]));
+    assert.deepEqual(mediaBodies(css, '(min-width: 1121px) and (max-width: 1429px)'), []);
+  });
+  it('pictogrammes seuls de 561 à 700 px, pictogramme affiché malgré la règle ≤ 880 px', () => {
+    const bodies = mediaBodies(css, '(min-width: 561px) and (max-width: 700px)');
+    assert.equal(bodies.length, 1);
+    assert.ok(iconOnly(bodies[0]));
+    assert.match(bodies[0], /\.nav__link \.icon\s*\{[^}]*display:\s*block/);
+    assert.ok(css.indexOf('(min-width: 561px) and (max-width: 700px)') > css.indexOf('@media (max-width: 880px)'), 'doit suivre la règle ≤ 880 px');
+  });
+  it('compteurs masqués à 1120 px et moins seulement', () => {
+    const bodies = mediaBodies(css, '(max-width: 1120px)');
+    assert.ok(bodies.some((b) => /\.topbar__counters\s*\{[^}]*display:\s*none/.test(b)));
+    assert.deepEqual(mediaBodies(css, '(max-width: 1429px)'), []);
   });
 });

@@ -670,6 +670,9 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
         else if (typed) fail('fournit', `le paramètre « ${typed.name} » du rôle proposition-notion doit être de type string ou text (trouvé : ${typed.type})`, node('fournit'));
         else if (needy) fail('fournit', `le paramètre « ${needy.name} » est requis sans valeur par défaut : le serveur ne transmet que « titre » et « jira »`, node('fournit'));
         else provides = providesText;
+      } else if (providesText === 'recette') {
+        // Contrat du rôle (#41, ADR-0038) : Arnaud la lance du catalogue, le serveur ne la lance jamais : aucune contrainte de paramètres.
+        provides = providesText;
       } else {
         const needy = params.find((param) => param.required && param.default === undefined);
         if (needy) fail('fournit', `le paramètre « ${needy.name} » est requis sans valeur par défaut : le serveur lance cette action sans paramètre`, node('fournit'));

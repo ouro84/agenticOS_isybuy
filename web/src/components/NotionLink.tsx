@@ -161,7 +161,7 @@ export function NotionLink({ data, reload }: { data: SubjectDetail; reload: () =
           </button>
         ) : null}
         {line.runId && line.runLabel ? (
-          <Link to={runPath(line.runId)} className="nt-line__run">
+          <Link to={line.runTo ?? runPath(line.runId)} className="nt-line__run">
             {line.runLabel}
             <ArrowIcon />
           </Link>
@@ -212,7 +212,7 @@ export function NotionLink({ data, reload }: { data: SubjectDetail; reload: () =
           <strong className="formalert__title">{error.title}</strong>
           <span>{error.message}</span>
           {error.runId ? (
-            <Link to={runPath(error.runId)} className="nt-line__run">
+            <Link to={error.runTo ?? runPath(error.runId)} className="nt-line__run">
               {error.runLabel ?? 'Ouvrir le run en cours'}
               <ArrowIcon />
             </Link>

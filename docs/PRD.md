@@ -293,6 +293,16 @@ Un sujet peut naître dans iZy OS avant d'exister dans la roadmap Notion, puis y
 - R113. **Rattaché.** Le lien Notion devient une plaque du bandeau avec le statut Notion de l'item, et une légende donne son titre. Titre et statut sont lus dans le cache de la to-do (lecture seule) ; un item absent du cache n'affiche que le lien (« statut inconnu »). La to-do reconnaît l'item comme déjà suivi (R48).
 - R114. **Erreurs lisibles.** Chaque action du bloc dit pourquoi elle échoue : état changé (la page est relue), run déjà en cours (lien vers lui), adresse refusée (message du CLI), trop de lancements en cours, écriture impossible, serveur injoignable.
 
+### 6.15 La boîte « À décider » (M8)
+
+Ce qui attend un geste d'Arnaud tient dans une seule file, au lieu de rester dispersé dans la boîte des CR (ADR-0038, issue #41).
+
+- R115. **File unique.** L'écran `/decider` (onglet « Décider », juste après Accueil) liste quatre types : questions d'un agent, propositions à autoriser, révisions à valider, recettes à faire. Dans chaque groupe, le plus ancien d'abord, avec le seuil d'oubli de `persona.yaml` ; le sujet rattaché en puce. La file est calculée par le serveur à la lecture (`GET /api/decide`), sans fichier d'état.
+- R116. **Recette.** Une action qui déclare `fournit: recette` (ADR-0030) fait entrer ses runs finis OK ou PARTIEL dans la file. « Recette faite » et « Classer » posent une marque dans `marks.json`, annulable ; une étape du sujet marquée faite ou sans objet la fait sortir.
+- R117. **Décider sur place.** L'élément s'ouvre avec les composants existants (questions, propositions avec diff « avant → après », résumé du CR) ; chaque geste appelle la route existante. Deux volets à partir de 820 px (J et K pour passer d'un élément à l'autre), liste unique dessous. Après un geste, une trace d'une ligne avec « Annuler » reste en tête.
+- R118. **Lot.** Tout élément est cochable. « Autoriser », « Refuser » et « Classer » affichent combien d'éléments ils touchent ; les trois gestes passent par un récapitulatif (ce qui part, outils accordés pour « Autoriser », aperçus non ouverts) et un second clic. Les gestes partent un par un ; le résultat se lit ligne par ligne.
+- R119. **Compteurs.** La barre haute gagne un compteur « à décider » (taille de la file) et un losange sur l'onglet ; « à relire » ne compte plus que les CR hors file. À l'accueil, le voyant « À décider » remplace « À valider », et « À relire » n'a plus qu'une ligne « n à décider → ». Sous 560 px, l'onglet « Run en direct » sort de la barre ; la palette garde « Run en direct ».
+
 ## 7. Contraintes
 
 - Windows 11, PowerShell 5.1 pour les tâches planifiées, Node 24, Claude Code ≥ 2.1.

@@ -460,10 +460,10 @@ Un jeton de hauteur : `--garland-h` (`0px` par défaut dans `tokens.css`, `14px`
 
 ### Cadre commun
 
-- **Barre haute** : collante, 64 px, fond `bg` à 88 % avec flou de 8 px, filet bas `border`. De gauche à droite : marque (logo 30 px, « iZy OS » Oxanium 800 19 px, « OS » en `accent-strong`), onglets (Accueil, Run en direct, Actions, Historique, chacun avec pictogramme), sur les autres écrans que l'accueil trois compteurs biseautés (en cours, à relire, pannes 24 h), puis iZy en miniature, le bouton « Commandes Ctrl K », le bouton du son, le bouton du thème.
+- **Barre haute** : collante, 64 px, fond `bg` à 88 % avec flou de 8 px, filet bas `border`. De gauche à droite : marque (logo 30 px, « iZy OS » Oxanium 800 19 px, « OS » en `accent-strong`), onglets (Accueil, Décider avec son losange magenta tant que la file n'est pas vide, Run en direct, Actions, Sujets, Historique, chacun avec pictogramme ; de 881 à 1429 px, pictogramme seul, nom en infobulle et pour les lecteurs d'écran), sur les autres écrans que l'accueil quatre compteurs biseautés (en cours, à décider, à relire, pannes 24 h), puis iZy en miniature, le bouton « Commandes Ctrl K », le bouton du son, le bouton du thème.
 - **Contenu** : `main` centré, 1840 px au plus, marges latérales `clamp(16px, 2.4vw, 40px)`, 24 px en haut, 40 px en bas. Écart entre panneaux : 20 px partout.
 - **Panneau** : padding 20 px × 22 px ; l'en-tête de zone (`zh`) aligne le titre à gauche et le compteur avec son unité à droite, 16 px au-dessus du contenu.
-- **Points de rupture relevés** : 1680 (toast logé dans la barre haute sur l'accueil), 1560 (libellés des compteurs de la barre masqués), 1500, 1440 (« en direct » masqué dans l'onglet), 1400, 1180, 1120 (compteurs de la barre masqués), 900 (une colonne, relevé par semaine), 820 (forme compacte). Plancher : 700 px sans défilement horizontal.
+- **Points de rupture relevés** : 1680 (toast logé dans la barre haute sur l'accueil), 1940 (libellés des compteurs de la barre masqués), 1670 (« en direct » masqué dans l'onglet), 1600 (libellé de « Commandes » masqué), 1500, 1430 (onglets de la barre en pictogrammes seuls jusqu'à 881), 1400, 1180, 1120 (compteurs de la barre masqués), 900 (une colonne, relevé par semaine), 820 (forme compacte). Plancher : 700 px sans défilement horizontal.
 
 ### Accueil (structure de A)
 
@@ -488,6 +488,15 @@ Un sélecteur segmenté en tête : « En direct » et « Terminé, avec son CR �
 ### Historique
 
 Recherche sur toute la largeur ; une ligne d'outils (période, sujet, « Non lus », « Plus de filtres » qui range fournisseur et action ; ≤ 820 px, la recherche et un bouton « Filtres (n) » qui ouvre un panneau à coins coupés posé sur `--z-menu`, avec les puces des filtres actifs dessous : #101, D204) ; une rangée de cinq tuiles de groupe ; **Relevé** en bandeau replié ; ligne de compte, avec la bascule « Par jour / Par action » ; liste groupée par jour ou par action. Colonnes de ligne : statut · action, paramètre et cause `minmax(0, 1fr)` · sujet · début · durée ; ≤ 1180 px, la colonne sujet passe à 130 px et la durée à 120 px ; ≤ 820 px, la ligne passe sur trois rangs : statut, sujet et heure ; libellé ; durée.
+
+### Décider (`/decider`, #41, ADR-0038)
+
+Écran de travail, en mode Operate. Au-dessus de 820 px, deux volets : à gauche la file groupée (Questions, Propositions, Révisions à valider, Recettes ; entête de groupe avec case, titre Oxanium et compteur), à droite l'élément ouvert dans son panneau à coins coupés. Dessous, liste unique où l'élément se déplie sur place, un seul à la fois. Une ligne : pastille de statut, âge (ou « en retard depuis N jours » en `timeout`, filet orange sur la ligne), titre, puces (sujet, nombre de questions ou de propositions). L'élément ouvert prend `accent-soft` et un filet `accent` de 1,5 px (`--border-width-control`). Le volet de droite colle sous la barre haute (`top` = 4 rem + `--space-gap` + `--garland-h`), défile à l'intérieur de sa hauteur et les lignes gardent une marge de défilement sous la barre. Un élément décidé se replie en 200 ms (hauteur et opacité, ease-out, sans rebond), instantané en mouvement réduit.
+
+- **Trace** : une ligne pleine largeur au-dessus de la file, après un geste (« Refusée à 12:31 : … », Annuler, Fermer), liens soulignés en `accent`.
+- **Barre de sélection** : collante en bas de la colonne de liste, `Classer`, `Refuser`, `Autoriser` avec leur compte ; le récapitulatif de l'autorisation s'ouvre au-dessus d'elle en `accent-soft` et reste jusqu'à Confirmer ou Échap. À 375 px elle est collée au bas de l'écran, libellés courts, cibles de 44 px.
+- **Résultat du lot** : une ligne par élément (pastille Partie, Faite, Refusée, Erreur ou Non lancée, libellé, action).
+- **Diff de proposition** : sur fond `surface-hover`, en Barlow ; l'avant barré en `panne`, l'après en `ok`, `+` et `−` pour ajouter et retirer ; les lignes sans forme en JetBrains Mono ; « Texte brut de l'agent » montre l'original.
 
 ### Échelle d'espacement
 
@@ -632,7 +641,7 @@ Coupe 9 px. Bord 1,5 px dessiné sous le `clip-path`. Oxanium 700 14,5 px, casse
 
 ### Barre haute
 
-Voir Layout. Onglet : Oxanium 600 15 px, `text-muted`, survol `text` ; actif (`aria-current="page"`) : `text` et filet bas de 3 px `accent` aux bouts biseautés. Un losange EN_COURS sur l'onglet Run quand un run tourne. Compteurs (hors accueil) : rectangles biaisés de 36 px, chiffre Oxanium 800 19 px, pictogramme du statut ; celui des pannes prend le bord et le chiffre PANNE quand il y en a. Marque, onglets et commandes se resserrent ≤ 820 (pictogrammes des onglets et nom de marque masqués). Sous 560 px, le bouton du son sort de la barre (il reste dans le menu d'iZy et la palette) et la gouttière droite de 16 px est rendue (#101, D206). Cibles de 44 px (`--touch`) sous 820 px ou au pointeur grossier (D180). En décembre, une guirlande « Ampoules » de 14 px pend sous le filet bas (`season.css`, `z-index: -1` : sous les boutons et leurs anneaux de focus) : cinq festons de 48 px, ampoules aux teintes des statuts existants, sans rouge ; statique, sans clic.
+Voir Layout. Onglet : Oxanium 600 15 px, `text-muted`, survol `text` ; actif (`aria-current="page"`) : `text` et filet bas de 3 px `accent` aux bouts biseautés. Un losange EN_COURS sur l'onglet Run quand un run tourne, un losange `a-valider` (magenta, 8 px, décoratif : le lien porte le compte dans son nom accessible) sur l'onglet Décider quand la file n'est pas vide. Sous 560 px l'onglet Run sort de la barre (D225). Compteurs (hors accueil) : rectangles biaisés de 36 px, chiffre Oxanium 800 19 px, pictogramme du statut ; celui des pannes prend le bord et le chiffre PANNE quand il y en a. Marque, onglets et commandes se resserrent ≤ 820 (pictogrammes des onglets et nom de marque masqués). Sous 560 px, le bouton du son sort de la barre (il reste dans le menu d'iZy et la palette) et la gouttière droite de 16 px est rendue (#101, D206). Cibles de 44 px (`--touch`) sous 820 px ou au pointeur grossier (D180). En décembre, une guirlande « Ampoules » de 14 px pend sous le filet bas (`season.css`, `z-index: -1` : sous les boutons et leurs anneaux de focus) : cinq festons de 48 px, ampoules aux teintes des statuts existants, sans rouge ; statique, sans clic.
 
 ### Toasts
 

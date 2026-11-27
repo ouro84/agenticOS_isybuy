@@ -5,16 +5,18 @@ import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, MutableRefObject, PointerEvent } from 'react';
 import { fetchRuns, fetchSubject, followTodo, launchRun, proposeInNotion, refreshTodo } from '../api.ts';
-import type { ActionSummary, RunSummary, SubjectItem, TodoItemView, TodoReadyView } from '../api.ts';
+import type { ActionSummary, RunFilters, RunSummary, SubjectItem, TodoItemView, TodoReadyView } from '../api.ts';
 import { isLaunchable } from '../actionsModel.ts';
 import { formatAgo, formatDate, motionSeconds, plural } from '../format.ts';
-import { useActions, useDelayedSkeleton, useLinkState, useSubjects, useTodo } from '../hooks.ts';
+import { useActions, useDelayedSkeleton, useRuns, useLinkState, useSubjects, useTodo } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel } from '../launch.ts';
 import type { LaunchFailure } from '../launch.ts';
 import {
   actionDescription,
   buildCommands,
   closePalette,
+  decideCommand,
+  liveCommand,
   historyShortcuts,
   matchActions,
   matchCommands,
@@ -26,6 +28,7 @@ import {
   usePaletteOpen,
 } from '../palette.ts';
 import type { HistoryShortcut, PaletteCommand, PaletteSubject, SubjectCommand } from '../palette.ts';
+import { useDecide } from '../decide.tsx';
 import { describeNotionError } from '../notionLinkModel.ts';
 import { useSeason } from '../izy/useSeason.ts';
 import { getPrefs, setBubbles, setSeason, setSound, subscribePrefs } from '../prefs.ts';
@@ -33,7 +36,7 @@ import { actionPath, actionsPath, historyPath, navigate, requestTitleFocus, runP
 import { isAllSubjectsQuery, matchSubjects, matchesAllSubjects } from '../subjectModel.ts';
 import { setTheme, useTheme } from '../theme.ts';
 import { REFRESH_LABEL, matchFollowItems, matchesRefreshCommand } from '../todoModel.ts';
-import { ArrowIcon, HatIcon, ListIcon, MoonIcon, PlayIcon, ReportIcon, SearchIcon, Spinner, SunIcon } from './Icons.tsx';
+import { ArrowIcon, DecideIcon, HatIcon, ListIcon, MoonIcon, PlayIcon, PulseIcon, ReportIcon, SearchIcon, Spinner, SunIcon } from './Icons.tsx';
 import { PALETTE_SKELETON_ROWS, PaletteSkeletonGroup } from './skeletons/ListSkeletons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { FolderIcon, SubjectListIcon } from './SubjectIcons.tsx';
@@ -41,6 +44,7 @@ import { FolderIcon, SubjectListIcon } from './SubjectIcons.tsx';
 /** Frappe → requête : une pause de 150 ms avant d'interroger le serveur. */
 export const PALETTE_DEBOUNCE_MS = 150;
 const MIN_QUERY = 2;
+const RUNNING_NOW: RunFilters = { status: ['EN_COURS'] };
 const RUN_LIMIT = 20;
 
 /**
@@ -188,6 +192,11 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
     [prefs, query, choice, scheme, inSeason],
   );
   // Raccourcis « Historique » (#79) : la borne de « 7 derniers jours » est calculée à l'ouverture (ce corps est monté à l'ouverture).
+  // Entrée « Décider » : une ligne, avec le compte de la file ; elle se filtre comme les commandes.
+  const decideTotal = useDecide().state.data?.total ?? null;
+  const liveRun = useRuns(RUNNING_NOW).data?.items.find((run) => !run.queued) ?? null;
+  const liveId = liveRun?.id ?? null;
+  const decideHits = useMemo(() => matchCommands([decideCommand(decideTotal), liveCommand(liveId)], query), [decideTotal, liveId, query]);
   const allHistory = useMemo(() => historyShortcuts(new Date()), []);
   const historyHits = useMemo(() => matchCommands(allHistory, query), [allHistory, query]);
   // Sujets : sans texte les actifs, avec du texte tous (les clos ne se trouvent qu'à la recherche), plus « Tous les sujets ».
@@ -203,7 +212,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
   const canFollow = todo !== null && todo.journeys.length > 0;
   const followHits = useMemo(() => (todo && canFollow ? matchFollowItems(todo.items, query) : []), [todo, canFollow, query]);
   const todoCount = (refreshHit && typed ? 1 : 0) + followHits.length;
-  const total = shown.length + historyHits.length + todoCount + subjectCmdHits.length + subjectCount + commands.length + (refreshHit && !typed ? 1 : 0) + runs.items.length;
+  const total = shown.length + decideHits.length + historyHits.length + todoCount + subjectCmdHits.length + subjectCount + commands.length + (refreshHit && !typed ? 1 : 0) + runs.items.length;
   const firstTodoValue = (next: string): string | null => {
     if (!todo) return null;
     const hits = canFollow ? matchFollowItems(todo.items, next) : [];
@@ -363,6 +372,11 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
   const chooseHistory = (shortcut: HistoryShortcut): void => {
     takeWantForm();
     go(historyPath(shortcut.search ? `?${shortcut.search}` : ''));
+  };
+
+  const chooseDecide = (path: string): void => {
+    takeWantForm();
+    go(path);
   };
 
   const chooseRun = (run: RunSummary): void => {
@@ -563,6 +577,27 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
                 </Command.Item>
               );
             })}
+          </Command.Group>
+        ) : null}
+
+        {!choosing && decideHits.length > 0 ? (
+          <Command.Group heading={<GroupHeading label="Écran" count={decideHits.length} />} className="palette__group">
+            {decideHits.map((command) => (
+              <Command.Item key={command.id} value={command.id} className="palette__item" onSelect={() => (command.path ? chooseDecide(command.path) : undefined)}>
+                <Cursor active={value === command.id} slide={slide} />
+                <span className="palette__icon">{command.id === 'cmd:live' ? <PulseIcon /> : <DecideIcon />}</span>
+                <span className="palette__main">
+                  <span className="palette__label">{command.label}</span>
+                  <span className="palette__meta">{command.meta}</span>
+                </span>
+                {command.path ? (
+                  <span className="palette__tag" data-kind="form">
+                    Ouvrir
+                    <ArrowIcon />
+                  </span>
+                ) : null}
+              </Command.Item>
+            ))}
           </Command.Group>
         ) : null}
 

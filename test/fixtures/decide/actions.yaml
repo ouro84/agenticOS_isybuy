@@ -1,0 +1,28 @@
+# Registre de test de la boîte À décider (#41) : une action fournit: recette, une action avec un outil proposable,
+# une action ordinaire, et un parcours dont l'étape recette pointe la première.
+provider: decide-test
+
+actions:
+  - id: recette-test
+    label: Recette de test
+    runner: claude
+    prompt: "Prépare la recette de {{ticket}}."
+    fournit: recette
+    params:
+      - { name: ticket, type: string, required: true }
+  - id: ecriture-test
+    label: Écriture de test
+    runner: claude
+    prompt: Propose une écriture.
+    proposable_tools: [mcp__test__ecrire]
+  - id: questions-test
+    label: Questions de test
+    runner: claude
+    prompt: Pose des questions.
+
+parcours:
+  - id: parcours-test
+    label: Parcours de test
+    etapes:
+      - { id: recette, label: Recette, action: recette-test, params: { ticket: "{{sujet.jira}}" } }
+      - { id: livre, label: Livré }

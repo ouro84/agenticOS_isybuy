@@ -297,7 +297,16 @@ main:focus-visible {
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 
-/* Compteurs biaisés (hors accueil) : en cours, à relire, pannes 24 h */
+/* Losange magenta sur l'onglet Décider tant que la file n'est pas vide : même forme que celui du run, la couleur d'A_VALIDER */
+.nav__decide {
+  flex: none;
+  width: var(--lamp-size);
+  height: var(--lamp-size);
+  background: var(--color-status-a-valider);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+/* Compteurs biaisés (hors accueil) : en cours, à décider, à relire, pannes 24 h */
 .topbar__counters {
   display: flex;
   flex: none;
@@ -347,6 +356,9 @@ main:focus-visible {
 }
 .topbar__counter[data-status='EN_COURS'] {
   --c: var(--color-status-en-cours);
+}
+.topbar__counter[data-status='A_VALIDER'] {
+  --c: var(--color-status-a-valider);
 }
 .topbar__counter[data-status='OK'] {
   --c: var(--color-accent);
@@ -1479,18 +1491,24 @@ main:focus-visible {
     padding: var(--space-6);
   }
 }
-@media (max-width: 1560px) {
+/* Seuils de la barre haute après l'ajout de l'onglet et du compteur « Décider » (#41). Les quatre compteurs (dont l'alarme
+   pannes) restent visibles hors accueil jusqu'à 1 121 px, comme avant la branche. Largeur mini de chaque état, onglets en
+   texte, gouttière fluide `--gutter` entière (à 20 px près) : libellés des compteurs 1940, « en direct » 1670, « Commandes » 1600,
+   compteurs seuls 1430. De 881 à 1429 px les onglets passent en pictogrammes seuls (mesuré : 23 px de débordement à 1000 px en texte, la barre
+   porte d'autres éléments au-dessus de 880 px), ce qui libère environ 470 px. De 701 à 880 px : onglets en texte, comme avant
+   la branche. De 561 à 700 px : pictogrammes seuls (mesuré : débordement de 6 px à 600 px en texte, juste à 680). */
+@media (max-width: 1939px) {
   .topbar__counter-label {
     display: none;
   }
 }
-@media (max-width: 1440px) {
+@media (max-width: 1669px) {
   .nav__long {
     display: none;
   }
 }
-/* ≤ 1360 px : « Commandes » et sa touche cèdent la place, le bouton garde son pictogramme (la barre débordait à 1200) */
-@media (max-width: 1360px) {
+/* ≤ 1599 px : « Commandes » et sa touche cèdent la place, le bouton garde son pictogramme (la barre débordait à 1200) */
+@media (max-width: 1599px) {
   .topbar__cmd-label,
   .topbar__cmd .kbd {
     display: none;
@@ -1500,6 +1518,36 @@ main:focus-visible {
     padding: 0;
   }
 }
+/* 881 à 1429 px : les onglets en texte ne tiennent pas, avec les compteurs (mesuré avant : débordement de 175 px à 1130,
+   68 px à 1321) comme sans eux (23 px à 1000). Les onglets passent en pictogrammes seuls (motif des ≤ 560 px : cibles de 32 px, nom gardé pour les lecteurs
+   d'écran et en infobulle `title`) et les compteurs restent. Les compteurs restent affichés jusqu'à 1121 px. */
+@media (min-width: 881px) and (max-width: 1429px) {
+  .nav__link {
+    justify-content: center;
+    min-width: var(--control-height-s);
+    padding: 0;
+  }
+  .nav__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .nav__link[aria-current='page']::after {
+    right: 4px;
+    left: 4px;
+  }
+  /* Losanges du run en cours et de la file : posés sur le coin du pictogramme, sans élargir l'onglet */
+  .nav__live,
+  .nav__decide {
+    position: absolute;
+    top: calc(50% - 12px);
+    right: 2px;
+  }
+}
+/* ≤ 1120 px : plus de place pour les compteurs (valeur d'avant la branche) */
 @media (max-width: 1120px) {
   .topbar__counters {
     display: none;
@@ -1545,6 +1593,35 @@ main:focus-visible {
     grid-column: auto;
   }
 }
+/* 561 à 700 px : le texte déborde (6 px à 600 px, gouttière à 0) ; mêmes pictogrammes seuls que sous 560 px */
+@media (min-width: 561px) and (max-width: 700px) {
+  .nav__link {
+    justify-content: center;
+    min-width: var(--control-height-s);
+    padding: 0;
+  }
+  .nav__link .icon {
+    display: block;
+  }
+  .nav__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .nav__link[aria-current='page']::after {
+    right: 4px;
+    left: 4px;
+  }
+  .nav__live,
+  .nav__decide {
+    position: absolute;
+    top: calc(50% - 12px);
+    right: 2px;
+  }
+}
 /* ≤ 560 px : les onglets passent en pictogrammes (cibles de 32 px, nom gardé pour les lecteurs d'écran). À 375 px,
    la barre en texte demandait 472 px : les commandes (iZy, Commandes, son, thème) débordaient à droite. */
 @media (max-width: 560px) {
@@ -1554,6 +1631,11 @@ main:focus-visible {
   /* #101, D206 : la barre demandait 354 px pour 343 utiles et le bouton thème mordait sur la gouttière droite (16 px).
      Le son reste dans le menu d'iZy et la palette (`cmd:son`). */
   .topbar__sound {
+    display: none;
+  }
+  /* D225 : six onglets débordaient de 11 px à 375 px. « Run en direct » sort de la barre : on y va par le voyant « En cours »
+     de l'accueil et par la palette (« Ouvrir un CR »). */
+  .nav__run {
     display: none;
   }
   .nav__link {
@@ -1577,7 +1659,8 @@ main:focus-visible {
     left: 4px;
   }
   /* Losange du run en cours : posé sur le coin du pictogramme, sans élargir l'onglet */
-  .nav__live {
+  .nav__live,
+  .nav__decide {
     position: absolute;
     top: calc(50% - 12px);
     right: 2px;

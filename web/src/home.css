@@ -36,7 +36,7 @@
 .ann[data-role='running'] {
   --c: var(--color-status-en-cours);
 }
-.ann[data-role='valider'] {
+.ann[data-role='decider'] {
   --c: var(--color-status-a-valider);
 }
 .ann[data-role='pannes'] {
@@ -699,9 +699,19 @@
   font-size: var(--text-control);
   text-decoration: none;
 }
+/* Ligne « n à décider → » : teintée du magenta de la file (losange de l'onglet, voyant), pas d'un gris neutre. */
+a.props[data-group='a-decider'] {
+  border-color: color-mix(in oklab, var(--color-status-a-valider) 45%, transparent);
+  background: var(--color-status-a-valider-soft);
+  color: var(--color-text);
+}
 a.props:hover {
   border-color: var(--color-status-a-valider);
   color: var(--color-text);
+}
+a.props:focus-visible {
+  outline: 2px solid var(--color-status-a-valider);
+  outline-offset: 2px;
 }
 .props .glyph {
   width: 18px;

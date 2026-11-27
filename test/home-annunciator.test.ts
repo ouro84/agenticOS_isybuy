@@ -83,7 +83,7 @@ describe('annonciateur sous 820 px (D205)', () => {
     assert.match(tsx, /data-empty/);
   });
   it('libellés courts présents dans la source', () => {
-    for (const short of ['En cours', 'Relire', 'Valider', 'Pannes']) assert.ok(tsx.includes(`short="${short}"`), short);
+    for (const short of ['En cours', 'Relire', 'Décider', 'Pannes']) assert.ok(tsx.includes(`short="${short}"`), short);
   });
   it('libellé court « Pannes » (« Pannes 24 h » ne tient pas à 375 px) ; l’aria garde les 24 h', () => {
     assert.ok(!tsx.includes('short="Pannes 24 h"'));

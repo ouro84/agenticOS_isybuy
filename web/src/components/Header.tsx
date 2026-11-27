@@ -1,6 +1,8 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import type { RunFilters, RunStatus } from '../api.ts';
 import { useRuns } from '../hooks.ts';
+import { useDecide } from '../decide.tsx';
+import { decidePath, rereadOutsideQueue } from '../decideModel.ts';
 import { useInbox } from '../inbox.tsx';
 import { SeasonGarland } from '../izy/Garland.tsx';
 import { Izy } from '../izy/Izy.tsx';
@@ -8,7 +10,7 @@ import { openPalette, shortcutHint } from '../palette.ts';
 import { getPrefs, setSound, subscribePrefs } from '../prefs.ts';
 import { actionsPath, historyPath, homePath, runPath, subjectsPath, useRoute } from '../routes.ts';
 import { toggleTheme, useTheme } from '../theme.ts';
-import { BrandLogo, CommandIcon, GridIcon, HomeIcon, ListIcon, MoonIcon, PulseIcon, SoundOffIcon, SoundOnIcon, SunIcon } from './Icons.tsx';
+import { BrandLogo, CommandIcon, DecideIcon, GridIcon, HomeIcon, ListIcon, MoonIcon, PulseIcon, SoundOffIcon, SoundOnIcon, SunIcon } from './Icons.tsx';
 import { Link } from './Link.tsx';
 import { FolderIcon } from './SubjectIcons.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
@@ -50,11 +52,14 @@ function Counter({ to, status, value, label, aria, alarm = false }: CounterProps
 
 /**
  * Barre haute (DESIGN.md, « Barre haute » et Layout « Cadre commun ») : collante, 64 px, fond de page translucide.
- * De gauche à droite : marque, onglets (Accueil, Run en direct, Actions, Sujets, Historique), sur les écrans autres que
- * l'accueil trois compteurs biaisés (en cours, à relire, pannes 24 h), la place réservée `.topbar__slot` (bulle
+ * De gauche à droite : marque, onglets (Accueil, Décider, Run en direct, Actions, Sujets, Historique), sur les écrans autres que
+ * l'accueil quatre compteurs biaisés (en cours, à décider, à relire, pannes 24 h), la place réservée `.topbar__slot` (bulle
  * d'iZy aujourd'hui, toast logé sur l'accueil large demain), puis iZy en miniature, « Commandes Ctrl K », le son
  * (`aria-pressed`) et le thème. `data-route` sur la barre : l'écran courant, pour une règle propre à un écran
  * (l'accueil masquera la miniature quand il posera iZy en grand).
+ *
+ * L'onglet « Décider » porte un losange magenta tant que la file des décisions (ADR-0038) n'est pas vide. « À relire » ne
+ * compte que les CR non lus hors de cette file (D188).
  *
  * L'onglet « Run en direct » mène au run en cours (losange EN_COURS sur l'onglet), sinon au dernier run ; sans aucun
  * run il reste visible mais indisponible.
@@ -62,6 +67,7 @@ function Counter({ to, status, value, label, aria, alarm = false }: CounterProps
 export function Header() {
   const route = useRoute();
   const { state } = useInbox();
+  const queue = useDecide().state.data;
   const prefs = useSyncExternalStore(subscribePrefs, getPrefs, getPrefs);
   const { scheme } = useTheme();
   const running = useRuns(RUNNING).data?.items ?? [];
@@ -70,7 +76,9 @@ export function Header() {
   const failingFilters = useMemo<RunFilters>(() => ({ status: FAILING, from, limit: 1 }), [from]);
   const failures = useRuns(failingFilters).data?.total ?? 0;
 
-  const unread = state.data?.total ?? 0;
+  const toDecide = queue?.total ?? 0;
+  // Tant que la file n'a pas répondu, « à relire » garde le total de la boîte (le compteur ne saute pas à la réponse).
+  const unread = state.data ? (queue ? rereadOutsideQueue(state.data.items, queue) : state.data.total) : 0;
   const active = running.filter((run) => !run.queued);
   const live = active[0] ?? running[0] ?? null;
   const runTarget = live ?? latest;
@@ -88,12 +96,23 @@ export function Header() {
           </span>
         </Link>
         <nav className="nav" aria-label="Écrans">
-          <Link to={homePath()} className="nav__link" current={inHome}>
+          <Link to={homePath()} className="nav__link" title="Accueil" current={inHome}>
             <HomeIcon />
             <span className="nav__text">Accueil</span>
           </Link>
+          <Link
+            to={decidePath()}
+            className="nav__link"
+            title="Décider"
+            current={route.name === 'decide'}
+            aria-label={toDecide > 0 ? `Décider, ${toDecide} à décider` : undefined}
+          >
+            <DecideIcon />
+            <span className="nav__text">Décider</span>
+            {toDecide > 0 ? <span className="nav__decide" aria-hidden="true" /> : null}
+          </Link>
           {runTarget ? (
-            <Link to={runPath(runTarget.id)} className="nav__link" current={route.name === 'run'} data-live={live ? 'true' : undefined}>
+            <Link to={runPath(runTarget.id)} className="nav__link nav__run" title="Run en direct" current={route.name === 'run'} data-live={live ? 'true' : undefined}>
               <PulseIcon />
               <span className="nav__text">
                 Run<span className="nav__long">&nbsp;en direct</span>
@@ -101,22 +120,22 @@ export function Header() {
               {live ? <span className="nav__live" aria-label="un run est en cours" role="img" /> : null}
             </Link>
           ) : (
-            <span className="nav__link" aria-disabled="true" title="Aucun run pour l’instant">
+            <span className="nav__link nav__run" aria-disabled="true" title="Aucun run pour l’instant">
               <PulseIcon />
               <span className="nav__text">
                 Run<span className="nav__long">&nbsp;en direct</span>
               </span>
             </span>
           )}
-          <Link to={actionsPath()} className="nav__link" current={route.name === 'actions' || route.name === 'action'}>
+          <Link to={actionsPath()} className="nav__link" title="Actions" current={route.name === 'actions' || route.name === 'action'}>
             <GridIcon />
             <span className="nav__text">Actions</span>
           </Link>
-          <Link to={subjectsPath()} className="nav__link" current={route.name === 'subjects' || route.name === 'subject'}>
+          <Link to={subjectsPath()} className="nav__link" title="Sujets" current={route.name === 'subjects' || route.name === 'subject'}>
             <FolderIcon />
             <span className="nav__text">Sujets</span>
           </Link>
-          <Link to={historyPath()} className="nav__link" current={route.name === 'history'}>
+          <Link to={historyPath()} className="nav__link" title="Historique" current={route.name === 'history'}>
             <ListIcon />
             <span className="nav__text">Historique</span>
           </Link>
@@ -129,6 +148,13 @@ export function Header() {
               value={active.length}
               label="en cours"
               aria={`${active.length} run${active.length > 1 ? 's' : ''} en cours`}
+            />
+            <Counter
+              to={decidePath()}
+              status="A_VALIDER"
+              value={toDecide}
+              label="à décider"
+              aria={`${toDecide} élément${toDecide > 1 ? 's' : ''} à décider`}
             />
             <Counter to={homePath()} status="OK" value={unread} label="à relire" aria={`${unread} CR à relire`} />
             <Counter

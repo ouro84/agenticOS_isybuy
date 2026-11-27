@@ -52,6 +52,8 @@ import type { FileOpener, OpenFs } from './open.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
+import { buildDecideQueue, decideKindOf, isRecettePending, isRecetteRun } from './decide.ts';
+import type { DecideItem } from './decide.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
 import type { LivePersona } from './persona.ts';
@@ -62,6 +64,7 @@ import { plannedView, taskFor } from './schedule.ts';
 import type { ScheduleReader } from './schedule.ts';
 import { cliArgs, commandLineLength, MAX_COMMAND_LINE } from './launcher.ts';
 import type { LaunchRequest, Launcher, RunLaunchRequest } from './launcher.ts';
+import { recetteMarkOf } from './marks.ts';
 import type { MarkResult, MarksStore } from './marks.ts';
 import { parseRunQuery } from './search.ts';
 import type { SearchCandidate, SearchIndex } from './search.ts';
@@ -142,6 +145,7 @@ const MAX_ANCESTOR_STEPS = 50;
 /** Décision (ADR-0015) : `{ outcome: "refused" }` seul ; corps de 1 Ko au plus. */
 const MAX_DECISION_BODY = 1024;
 const DECISION_FIELDS = new Set(['outcome']);
+const RECETTE_FIELDS = new Set(['outcome']);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
@@ -256,6 +260,15 @@ function parseDecisionBody(body: unknown): { ok: true; outcome: 'refused' | 'acc
   return { ok: true, outcome: body.outcome };
 }
 
+/** Corps de POST /api/runs/:id/recette : `{ outcome: "done" | "classed" }` et rien d'autre (ADR-0038). */
+function parseRecetteBody(body: unknown): { ok: true; outcome: 'done' | 'classed' } | { ok: false; error: string } {
+  if (!isPlainObject(body)) return { ok: false, error: 'le corps doit être un objet JSON { outcome }' };
+  const extra = Object.keys(body).filter((key) => !RECETTE_FIELDS.has(key));
+  if (extra.length > 0) return { ok: false, error: `champ inattendu : ${extra.slice(0, 5).map((key) => (key.length > 64 ? `${key.slice(0, 64)}…` : key)).join(', ')}` };
+  if (body.outcome !== 'done' && body.outcome !== 'classed') return { ok: false, error: 'outcome doit valoir "done" ou "classed"' };
+  return { ok: true, outcome: body.outcome };
+}
+
 /** Corps de POST /api/runs/:id/send : `{ target, expect }` et rien d'autre ; la consigne est composée par le CLI. */
 const SEND_FIELDS = new Set(['target', 'expect']);
 const MAX_SEND_BODY = 4 * 1024;
@@ -323,7 +336,7 @@ const realPreviewIo: PreviewIo = {
   },
 };
 
-export type MarksAccess = Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'decide' | 'accept' | 'errors' | 'warnings'>;
+export type MarksAccess = Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'decide' | 'accept' | 'recette' | 'errors' | 'warnings'>;
 export type SearchAccess = Pick<SearchIndex, 'setProvider' | 'reconcile' | 'query' | 'errors'>;
 
 export interface AppOptions {
@@ -1793,6 +1806,45 @@ export function createApp(options: AppOptions): Hono {
   app.delete('/api/runs/:id/decision', (c) => decide(c, false));
 
   /**
+   * Marque `recette` (ADR-0038, D191, D216) : POST { outcome: "done" | "classed" } pose « Recette faite » ou « Classer »,
+   * DELETE l'annule. 404 : id hors forme, hérité ou absent. 409 avec un code : `not-a-recette` (ni l'instantané du run ni
+   * celui de la racine de sa chaîne, même action, ne porte `provides: recette`), `not-final` (POST seul : ni OK ni PARTIEL).
+   * Écrit la seule marque `recette` de marks.json par MarksStore ; rien d'autre. 200 { id, recette }.
+   */
+  const recette = (c: Context, outcome: 'done' | 'classed' | null) => {
+    const id = c.req.param('id') ?? '';
+    const notFound = () => c.json({ error: 'run introuvable' }, 404);
+    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return notFound();
+    const entry = index.get(id);
+    if (!entry) return notFound();
+    const meta = settled(entry);
+    if (meta === null) return notFound();
+    if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+    if (!isRecetteRun({ ...entry, meta }, index)) {
+      return c.json({ error: 'recette impossible', code: 'not-a-recette', reason: 'ce run n’est pas une recette (action sans rôle recette)' }, 409);
+    }
+    if (outcome !== null && meta.status !== 'OK' && meta.status !== 'PARTIEL') {
+      return c.json({ error: 'recette impossible', code: 'not-final', reason: 'la recette ne se marque qu’une fois le run terminé en OK ou PARTIEL' }, 409);
+    }
+    const result = options.marks.recette(entry.folder, outcome);
+    if (!result.ok) return c.json({ error: result.error }, 503);
+    return c.json({ id: entry.folder, recette: result.recette });
+  };
+  app.post(
+    '/api/runs/:id/recette',
+    requireJson,
+    bodyLimit({ maxSize: MAX_DECISION_BODY, onError: (c) => c.json({ error: 'corps trop long (1 Ko au plus)' }, 413) }),
+    async (c) => {
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const parsed = parseRecetteBody(read.value);
+      if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+      return recette(c, parsed.outcome);
+    },
+  );
+  app.delete('/api/runs/:id/recette', (c) => recette(c, null));
+
+  /**
    * Stop (ADR-0011) : le serveur n'exécute ni ne tue rien et n'écrit jamais meta.json ; il crée stop.request par
    * `requestStop`, que le worker lit pour tuer son runner et écrire ARRETE. Seul un run AgenticOS de l'index se
    * stoppe : une entrée héritée ou un id inconnu → 404, aucun fichier. Un worker mort passe d'abord par markOrphan.
@@ -1875,6 +1927,80 @@ export function createApp(options: AppOptions): Hono {
     merged(viewOf(c)).candidates.map(({ summary }) => summary),
     inboxFlagsOf(index.list(), sendIndex),
   )));
+
+  /**
+   * File « À décider » (ADR-0038, D187) : les mêmes candidats et drapeaux que /api/inbox, classés par geste (question,
+   * proposition, révision, recette), plus ancien d'abord. Calculée à chaque lecture, rien n'est écrit : ni marque, ni
+   * fichier d'un sujet. /api/inbox ne change pas (D192).
+   */
+  app.get('/api/decide', (c) => {
+    const view = viewOf(c);
+    const flags = inboxFlagsOf(index.list(), sendIndex);
+    const snapshot = subjectsNow();
+    const journeys = view.registry.journeys ?? [];
+    const items: DecideItem[] = [];
+    for (const { summary } of merged(view).candidates) {
+      const entry = summary.legacy ? undefined : index.get(summary.id);
+      const flag = flags.get(summary.id);
+      // Rattachement au sujet : calculé une fois, et seulement pour un run qui entre dans la file (ou une recette candidate).
+      let attachedCache: ReturnType<typeof attachmentOf> | undefined;
+      const attachedOf = () => {
+        if (attachedCache === undefined) attachedCache = entry && snapshot ? attachmentOf(entry.meta, snapshot) : null;
+        const found = attachedCache;
+        return found && found.kind !== 'ambigu' && !('missing' in found && found.missing) ? found : null;
+      };
+      let recettePending = false;
+      if (entry && (summary.status === 'OK' || summary.status === 'PARTIEL')) {
+        const input = {
+          status: summary.status, legacy: summary.legacy, recette: isRecetteRun(entry, index), childrenCount: summary.childrenCount ?? 0,
+          mark: recetteMarkOf(entry.marks.recette), createdAt: summary.createdAt, stepMarkedAt: [] as string[],
+        };
+        // Sans marque d'étape d'abord : seule une recette encore candidate paie la lecture des étapes du sujet.
+        recettePending = isRecettePending(input);
+        const attached = recettePending ? attachedOf() : null;
+        if (attached && snapshot) {
+          const journey = journeys.find((candidate) => candidate.id === snapshot.byId.get(attached.id)?.journeyId);
+          const marks = snapshot.marksOf(attached.id);
+          if (journey && marks.ok) {
+            for (const step of journey.steps) {
+              if (step.action === summary.actionId && marks.marks[step.id]) input.stepMarkedAt.push(marks.marks[step.id]!.at);
+            }
+            recettePending = isRecettePending(input);
+          }
+        }
+      }
+      const kind = decideKindOf(summary, flag, recettePending);
+      if (kind === null) continue;
+      const attached = attachedOf();
+      const item: DecideItem = {
+        kind, run: summary, decideOn: summary.id, waitingSince: summary.endedAt ?? summary.createdAt,
+        subject: attached && attached.title !== null ? { id: attached.id, title: attached.title, inferred: attached.kind === 'deduit' } : null,
+      };
+      if (kind === 'question') {
+        const open = entry ? answerableOf(entry, questionsOf(entry, entry.meta))?.items.filter((question) => question.issue === null) ?? [] : [];
+        item.questions = {
+          total: open.length > 0 ? open.length : flag?.openQuestions ?? summary.questionsCount ?? 0,
+          blocking: open.filter((question) => question.blocking).length,
+        };
+      } else if (kind === 'proposition') {
+        const proposals = entry ? proposalsView(entry.meta, registryActionOf(view, entry.meta)) : null;
+        const grantable = proposals?.items.filter((proposal) => proposal.grantable) ?? [];
+        const verdict = entry && proposals
+          ? checkAuthorizable(entry.meta, continuability(view, entry.meta), proposals, entry.decision ?? null, index.childrenOf?.(entry.folder) ?? [])
+          : null;
+        item.proposals = {
+          total: proposals?.items.length ?? summary.proposalsCount ?? 0, grantable: grantable.length,
+          authorizable: verdict?.ok === true, tools: grantable.map((proposal) => proposal.tool),
+        };
+      } else if (kind === 'revision') {
+        const root = entry ? targetRootOf(entry, sendIndex) : null;
+        if (root) item.decideOn = root.folder;
+        item.validatable = root !== null && checkValidatable(root, sendIndex) === true;
+      }
+      items.push(item);
+    }
+    return c.json(buildDecideQueue(items));
+  });
 
   /**
    * Actions du registre courant (projection sur liste blanche) avec, pour un cloud-trigger, l'état lu par ses actions

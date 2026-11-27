@@ -2,6 +2,7 @@
 // la ligne qui change avec l'état, ses libellés, la plaque Notion rattachée, la lecture des refus des routes `propose` et `link`.
 // Aucun accès au DOM ni au réseau : tout se teste sans navigateur.
 import { urlProblem } from './createSubjectModel.ts';
+import { decidePath } from './decideModel.ts';
 import type { NotionItemView, NotionLinkState } from './api.ts';
 
 /** Avertissement de D163 : une suite autorisée en échec a pu créer la page. */
@@ -27,6 +28,8 @@ export interface NotionLineView {
   /** Run vers lequel pointe le lien de la ligne (suivre, décider, voir le CR en échec) ; null sans lien. */
   runId: string | null;
   runLabel: string | null;
+  /** Chemin du lien quand il ne mène pas à la page du run (D193 : `/decider?run=<id>`) ; null : lien vers le run. */
+  runTo: string | null;
   /** Unique URL candidate du CR : bouton « Rattacher à ». */
   candidateUrl: string | null;
   /** Champ de saisie de l'URL (aucune candidate, ou plusieurs). */
@@ -42,7 +45,7 @@ export function notionLineView(link: NotionLinkState | undefined | null, options
   const { formatDate } = options;
   if (!link || link.kind === 'lie') return null;
   if (link.kind === 'indisponible' && !link.reason) return null;
-  const base = { warning: null, propose: false, runId: null, runLabel: null, candidateUrl: null, askUrl: false, text: null };
+  const base = { warning: null, propose: false, runId: null, runLabel: null, runTo: null, candidateUrl: null, askUrl: false, text: null };
   switch (link.kind) {
     case 'indisponible':
       // Valeur `notion` illisible : proposer risquerait un doublon, le motif dit quoi corriger.
@@ -75,7 +78,7 @@ export function notionLineView(link: NotionLinkState | undefined | null, options
     case 'en-cours':
       return { ...base, kind: 'en-cours', status: 'EN_COURS', title: 'Proposition en cours', text: 'Rien n’est écrit dans Notion pendant ce run.', runId: link.runId, runLabel: 'Suivre le run' };
     case 'a-decider':
-      return { ...base, kind: 'a-decider', status: 'A_VALIDER', title: 'Proposition à valider', text: 'Rien n’est écrit dans Notion avant votre décision.', runId: link.runId, runLabel: 'Décider dans le CR' };
+      return { ...base, kind: 'a-decider', status: 'A_VALIDER', title: 'Proposition à valider', text: 'Rien n’est écrit dans Notion avant votre décision.', runId: link.runId, runLabel: 'Décider', runTo: decidePath(link.runId) };
     case 'a-rattacher':
       return {
         ...base,
@@ -128,6 +131,8 @@ export interface NotionErrorView {
   runId: string | null;
   /** Libellé du lien vers `runId`. */
   runLabel: string | null;
+  /** Chemin du lien quand il ne mène pas à la page du run (D193) ; absent ou null : lien vers le run. */
+  runTo?: string | null;
   /** L'état du sujet a changé : relire la page. */
   stale: boolean;
 }
@@ -160,7 +165,8 @@ export function describeNotionError(error: unknown, action: 'propose' | 'link'):
     };
     return {
       kind: 'etat', title: changed, message: (kind !== null ? by[kind] : undefined) ?? `${message} La page est relue.`,
-      runId: kind === 'a-decider' ? runId : null, runLabel: kind === 'a-decider' && runId ? 'Décider dans le CR' : null, stale: true,
+      runId: kind === 'a-decider' ? runId : null, runLabel: kind === 'a-decider' && runId ? 'Décider' : null,
+      runTo: kind === 'a-decider' && runId ? decidePath(runId) : null, stale: true,
     };
   }
   // Le serveur met le motif dans `reason` (le CLI ou la vérification d'hôte) ; `error` n'est que le titre générique.

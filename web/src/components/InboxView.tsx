@@ -15,6 +15,8 @@ import type { InboxItem, RunFilters } from '../api.ts';
 import { useActions, useRuns } from '../hooks.ts';
 import { DAY_MS, arrival, isFailing, localDayKey, passages, startOf, useNow, usePersona } from '../homeData.ts';
 import { useInbox } from '../inbox.tsx';
+import { useDecide } from '../decide.tsx';
+import { outsideQueue } from '../decideModel.ts';
 import { Snowfall } from '../izy/Snowfall.tsx';
 import { snowKeyAfter } from '../izy/snowModel.ts';
 import { getInboxVisit, touchInboxVisit } from '../prefs.ts';
@@ -128,7 +130,9 @@ export function InboxView() {
   }, [refresh]);
 
   const oubliJours = persona.reglages.oubli_jours > 0 ? persona.reglages.oubli_jours : 3;
-  const items = data?.items ?? null;
+  // « À relire » ne garde que le reste (D188) : un élément de la file « À décider » n'est compté qu'une fois, dans la file.
+  const queue = useDecide().state.data;
+  const items = useMemo(() => (data ? outsideQueue(data.items, queue) : null), [data, queue]);
   const overdue = useMemo(
     () =>
       (items ?? [])

@@ -1,0 +1,61 @@
+// Modèle de la file « À décider » (#41, ADR-0038) : logique pure, sans React. Ce que chaque geste touche (D208), le retard,
+// le compteur « à relire », l'élément qui s'ouvre après une décision.
+
+import type { DecideItem, DecideQueue } from './decideApi.ts';
+
+export const DECIDE_PATH = '/decider';
+
+/** Lien profond `/decider?run=<id>` ; sans id, l'écran seul. */
+export const decidePath = (runId?: string): string => (runId ? `${DECIDE_PATH}?run=${encodeURIComponent(runId)}` : DECIDE_PATH);
+
+export type Gesture = 'authorize' | 'refuse' | 'classify';
+
+/**
+ * Éléments qu'un geste touche (D208), dans l'ordre reçu. `authorize` : propositions autorisables avec au moins une
+ * proposition accordable, révisions validables, recettes. `refuse` : propositions. `classify` : questions, révisions,
+ * recettes ; une proposition ne se classe pas (pour elle, classer est refuser).
+ */
+export function gestureTargets(items: readonly DecideItem[], gesture: Gesture): DecideItem[] {
+  return items.filter((it) => {
+    switch (gesture) {
+      case 'authorize':
+        if (it.kind === 'proposition') return it.proposals?.authorizable === true && it.proposals.grantable > 0;
+        if (it.kind === 'revision') return it.validatable === true;
+        return it.kind === 'recette';
+      case 'refuse':
+        return it.kind === 'proposition';
+      case 'classify':
+        return it.kind !== 'proposition';
+    }
+  });
+}
+
+const DAY_MS = 86_400_000;
+
+/** En attente depuis plus de `oubliJours` jours (seuil de `persona.yaml`) ; au seuil exact, pas encore. Date illisible : non. */
+export function isOverdue(item: DecideItem, now: number, oubliJours: number): boolean {
+  const since = Date.parse(item.waitingSince);
+  return Number.isFinite(since) && now - since > oubliJours * DAY_MS;
+}
+
+/** Éléments de la boîte CR qui ne sont pas dans la file (D188), par id de run (le run affiché, pas `decideOn`). Sans file lue : toute la boîte. */
+export function outsideQueue<T extends { id: string }>(inbox: readonly T[], queue: DecideQueue | null): T[] {
+  if (!queue) return [...inbox];
+  const queued = new Set(queue.items.map((it) => it.run.id));
+  return inbox.filter((it) => !queued.has(it.id));
+}
+
+/** « À relire » = boîte CR moins la file (D188). */
+export function rereadOutsideQueue(inbox: readonly { id: string }[], queue: DecideQueue): number {
+  return outsideQueue(inbox, queue).length;
+}
+
+/**
+ * Élément à ouvrir après une décision : le suivant dans la liste, sinon le précédent, sinon null. `decidedId` est l'id du
+ * run affiché ou celui qui reçoit le geste (`decideOn`, la racine d'une révision) ; rend l'id du run affiché du voisin.
+ */
+export function nextOpen(items: readonly DecideItem[], decidedId: string): string | null {
+  const i = items.findIndex((it) => it.run.id === decidedId || it.decideOn === decidedId);
+  if (i < 0) return null;
+  return (items[i + 1] ?? items[i - 1])?.run.id ?? null;
+}

@@ -1,0 +1,292 @@
+// Un élément de la file « À décider » (#41, ADR-0038) : sa ligne (case, pastille, titre, sujet, âge) et son corps
+// (panneau de questions, propositions, révision, recette). Le corps est le même composant à deux endroits : sous la
+// ligne sous 820 px, dans le volet de droite au-dessus. L'écran n'en monte jamais qu'un.
+
+import { lazy, Suspense, useState } from 'react';
+import type { ReactNode } from 'react';
+import { ApiError, openOutput } from '../api.ts';
+import type { RunDetail } from '../api.ts';
+import { acceptRevision, refuseRun, setRecette } from '../decideApi.ts';
+import type { DecideItem } from '../decideApi.ts';
+import { decidedInfo, itemTitle, kindChip, lateLabel } from '../decideView.ts';
+import type { DecidedInfo } from '../decideView.ts';
+import { formatAgo } from '../format.ts';
+import { useLinkState, useRun } from '../hooks.ts';
+import { readReport } from '../runLive.ts';
+import { isWaiting } from '../skeletonGate.ts';
+import { runPath, subjectPath } from '../routes.ts';
+import { Link } from './Link.tsx';
+import { Proposals } from './Proposals.tsx';
+import { QuestionsPanel } from './QuestionsPanel.tsx';
+import { SkeletonLine, SkeletonZone } from './Skeleton.tsx';
+import { StatusBadge } from './StatusBadge.tsx';
+import { StatusGlyph } from './StatusGlyph.tsx';
+import { FolderIcon } from './SubjectIcons.tsx';
+
+// Le rendu Markdown du CR pèse environ 130 Ko : morceau à part, comme sur la page d'un run.
+const Markdown = lazy(() => import('./Markdown.tsx').then((module) => ({ default: module.Markdown })));
+
+export type OnDecided = (item: DecideItem, info: DecidedInfo) => void;
+
+const reasonOf = (err: unknown): string =>
+  err instanceof ApiError ? (err.reason ?? err.message) : err instanceof Error ? err.message : String(err);
+
+const Chevron = () => (
+  <svg className="icon drow__chev" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+    <path d="m5 7.5 5 5 5-5" />
+  </svg>
+);
+
+/** Puce de sujet : clé en mono, titre court. Lien dans le volet, simple repère dans une ligne (déjà un bouton). */
+export function SubjectChip({ item, link = false }: { item: DecideItem; link?: boolean }) {
+  if (!item.subject) return null;
+  const inner = (
+    <>
+      <FolderIcon />
+      <b>{item.subject.id}</b>
+      {item.subject.title ? <span>{item.subject.title}</span> : null}
+    </>
+  );
+  return link ? (
+    <Link to={subjectPath(item.subject.id)} className="dsubj">
+      {inner}
+    </Link>
+  ) : (
+    <span className="dsubj">{inner}</span>
+  );
+}
+
+interface RowProps {
+  item: DecideItem;
+  checked: boolean;
+  onCheck: (checked: boolean) => void;
+  /** Ouvert : déplié sur place (liste unique) ou affiché dans le volet de droite. */
+  open: boolean;
+  onToggle: () => void;
+  /** Id de la région que la ligne ouvre (`aria-controls`). */
+  controls: string | undefined;
+  late: number | null;
+  now: number;
+}
+
+/** Contenu de la ligne : la case, puis le bouton qui ouvre l'élément. Posé dans le `li` du groupe. */
+export function DecideRow({ item, checked, onCheck, open, onToggle, controls, late, now }: RowProps) {
+  const { title, action } = itemTitle(item);
+  const chip = kindChip(item);
+  return (
+    <div className="drow">
+      <label className="dbox__wrap">
+        <input type="checkbox" className="dbox" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Sélectionner : ${title}`} />
+      </label>
+      <button type="button" className="drow__head" aria-expanded={open} aria-controls={controls} data-run={item.run.id} onClick={onToggle}>
+        <StatusBadge status={item.run.status} />
+        <span className="drow__main">
+          <span className="drow__label">
+            {title}
+            {action ? <span className="mono"> · {action}</span> : null}
+          </span>
+          <span className="drow__meta">
+            <SubjectChip item={item} />
+            {chip ? <span className="dkind" data-tone="A_VALIDER">{chip}</span> : null}
+          </span>
+        </span>
+        <span className="drow__age">
+          {late !== null ? (
+            <span className="drow__late">
+              <StatusGlyph status="TIMEOUT" />
+              {lateLabel(late)}
+            </span>
+          ) : (
+            formatAgo(item.waitingSince, now)
+          )}
+        </span>
+        <Chevron />
+      </button>
+    </div>
+  );
+}
+
+/** En-tête du volet de droite : statut, sujet, retard, aide J et K, lien vers le run, titre. */
+export function DecidePaneHead({ item, late, titleId }: { item: DecideItem; late: number | null; titleId: string }) {
+  const { title, action } = itemTitle(item);
+  return (
+    <header className="pane__head">
+      <div className="pane__top">
+        <StatusBadge status={item.run.status} />
+        <SubjectChip item={item} link />
+        {late !== null ? (
+          <span className="drow__late">
+            <StatusGlyph status="TIMEOUT" />
+            {lateLabel(late)}
+          </span>
+        ) : null}
+        <span className="pane__nav">
+          <span>
+            <kbd className="kbd">J</kbd>
+            <kbd className="kbd">K</kbd> élément suivant ou précédent
+          </span>
+          <Link to={runPath(item.run.id)}>Ouvrir le run</Link>
+        </span>
+      </div>
+      <h2 className="pane__title" id={titleId}>
+        {title}
+        {action ? <span className="mono"> · {action}</span> : null}
+      </h2>
+    </header>
+  );
+}
+
+function ReportExcerpt({ run }: { run: RunDetail }) {
+  if (!run.report) return <p className="dnote">Le compte rendu n’a pas pu être lu : ouvrir le run.</p>;
+  const source = readReport(run.report.body).body;
+  return (
+    <div className="dsummary" tabIndex={0} role="region" aria-label="Compte rendu">
+      <Suspense fallback={<p style={{ whiteSpace: 'pre-wrap' }}>{source}</p>}>
+        <Markdown source={source} />
+      </Suspense>
+    </div>
+  );
+}
+
+interface ActionsProps {
+  item: DecideItem;
+  onDecided: OnDecided;
+}
+
+/** Révision : « Classer » et « Valider la révision ». Recette : « Classer » et « Recette faite ». Rien n'est écrit hors d'iZy OS. */
+function GestureBar({ item, onDecided }: ActionsProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const revision = item.kind === 'revision';
+  const blocked = revision && item.validatable !== true;
+
+  const go = async (call: () => Promise<unknown>, info: DecidedInfo): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      await call();
+      onDecided(item, info);
+    } catch (err) {
+      setError(reasonOf(err));
+      setBusy(false);
+    }
+  };
+
+  const classify = (): Promise<void> =>
+    revision
+      ? go(() => refuseRun(item.decideOn), decidedInfo('revision-classified'))
+      : go(() => setRecette(item.decideOn, 'classed'), decidedInfo('recette-classified'));
+  const confirm = (): Promise<void> =>
+    revision
+      ? go(() => acceptRevision(item.decideOn), decidedInfo('revision-validated'))
+      : go(() => setRecette(item.decideOn, 'done'), decidedInfo('recette-done'));
+
+  return (
+    <>
+      {blocked ? <p className="dnote"><StatusGlyph status="PARTIEL" /><span>Cette révision ne peut pas être validée en l’état : la classer, ou ouvrir le run.</span></p> : null}
+      {error ? <p className="dnote" role="alert"><StatusGlyph status="PANNE" /><span>{error}</span></p> : null}
+      <div className="pbar">
+        <p className="pbar__count">{revision ? 'Valider la révision ?' : 'Recette faite ?'}</p>
+        <div className="pbar__actions">
+          <button type="button" className="btn" onClick={() => void classify()} disabled={busy}>
+            Classer
+          </button>
+          <button type="button" className="btn btn--primary" onClick={() => void confirm()} disabled={busy || blocked}>
+            {revision ? 'Valider la révision' : 'Recette faite'}
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Fichier produit à ouvrir pour une recette : le premier lisible (ADR-0033). */
+const firstReadable = (run: RunDetail): number | null => run.outputs.find((o) => o.state === 'ok')?.n ?? null;
+
+function FicheButton({ run }: { run: RunDetail }) {
+  const [error, setError] = useState<string | null>(null);
+  const n = firstReadable(run);
+  if (n === null) return <span className="dctx">Aucun fichier produit à ouvrir.</span>;
+  return (
+    <>
+      <button
+        type="button"
+        className="btn btn--sm"
+        onClick={() => {
+          setError(null);
+          openOutput(run.id, n).catch((err: unknown) => setError(reasonOf(err)));
+        }}
+      >
+        Ouvrir la fiche
+      </button>
+      {error ? <span className="decide__late" role="alert">{error}</span> : null}
+    </>
+  );
+}
+
+function BodySkeleton() {
+  return (
+    <div aria-hidden="true">
+      <SkeletonLine width="80%" />
+      <SkeletonLine width="60%" />
+      <SkeletonLine width="70%" />
+    </div>
+  );
+}
+
+interface BodyProps {
+  item: DecideItem;
+  onDecided: OnDecided;
+}
+
+/** Corps d'un élément : relit le détail du run affiché et rend le composant du type. */
+export function DecideBody({ item, onDecided }: BodyProps) {
+  const { data: run, error, loading, reload } = useRun(item.run.id);
+  const link = useLinkState();
+  const waiting = isWaiting(loading, run, error, link);
+  let body: ReactNode;
+  if (!run) {
+    body = error ? (
+      <p className="dnote" role="alert">
+        <StatusGlyph status="PANNE" />
+        <span>
+          Le détail n’a pas pu être lu : {error.message} <Link to={runPath(item.run.id)}>Ouvrir le run</Link>
+        </span>
+      </p>
+    ) : null;
+  } else if (item.kind === 'question') {
+    body = (
+      <QuestionsPanel
+        run={run}
+        reload={reload}
+        onSent={() => onDecided(item, decidedInfo('questions-sent'))}
+        onClassified={() => onDecided(item, decidedInfo('questions-classified'))}
+      />
+    );
+  } else if (item.kind === 'proposition') {
+    body = (
+      <Proposals
+        run={run}
+        reload={reload}
+        onDecided={(kind) => onDecided(item, decidedInfo(kind === 'authorized' ? 'authorized' : 'refused'))}
+      />
+    );
+  } else {
+    body = (
+      <>
+        <p className="dctx">
+          <span>{item.kind === 'revision' ? 'Révision à relire' : 'Fiche de recette prête'}</span>
+          <Link to={runPath(item.run.id)}>Ouvrir le run</Link>
+          {item.kind === 'recette' ? <FicheButton run={run} /> : null}
+        </p>
+        <ReportExcerpt run={run} />
+        <GestureBar item={item} onDecided={onDecided} />
+      </>
+    );
+  }
+  return (
+    <SkeletonZone waiting={waiting} label="du détail" skeleton={<BodySkeleton />} innerClassName="dbody__inner">
+      {body}
+    </SkeletonZone>
+  );
+}
