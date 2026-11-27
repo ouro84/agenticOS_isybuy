@@ -31,6 +31,11 @@ describe('providers/notion-sujets', () => {
     for (const tool of found.allowedTools) assert.doesNotMatch(tool, /create|update|delete|move/);
   });
 
+  it('allowedTools porte notion-get-self (Owner = me, preuve réelle du 27 novembre)', () => {
+    assert.ok(found);
+    assert.ok(found.allowedTools.includes('mcp__claude_ai_Notion__notion-get-self'));
+  });
+
   it('paramètres titre (requis) et jira (facultatif)', () => {
     assert.ok(found);
     assert.deepEqual(found.params.map((p) => [p.name, p.required]), [['titre', true], ['jira', false]]);

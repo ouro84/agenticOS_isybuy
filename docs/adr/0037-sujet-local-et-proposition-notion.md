@@ -132,3 +132,7 @@ Ce qui manque : un formulaire de création, une action qui sait créer un item d
   - archiver ou clore l'item dans Notion, clore le sujet ;
   - mettre à jour le titre local quand celui de Notion change.
 - Ce qui change dans le code : `PROVIDES_KINDS` gagne une valeur et `load.ts` un contrat par rôle (`titre` et `jira` en `string` ou `text`) ; `src/server/notion-created.ts` lit le transcript ; `sujet new` gagne `--document` ; `sujet` gagne `lier` ; le launcher gagne `subject-link` ; le serveur gagne les routes de création, de proposition et de rattachement, et deux champs dans le détail d'un sujet ; le web gagne le dialogue « Nouveau sujet », le panneau Notion et deux entrées de palette. Le guide utilisateur, le PRD et l'invariant de `CLAUDE.md` sur `sujets/` sont mis à jour dans le même lot.
+
+## Complément du 27 novembre 2026 (preuve réelle)
+
+La première suite autorisée (run 20261127-085745-proposer-sujet-notion-81c4) a fini en PARTIEL sans rien créer : remplir Owner = me demande l'identifiant de l'utilisateur connecté, lu par mcp__claude_ai_Notion__notion-get-self, absent des allowedTools (permission_denials). L'agent a refusé de créer la page sans Owner et de deviner l'utilisateur. L'action porte désormais cet outil de lecture ; aucun outil d'écriture n'est ajouté, proposable_tools reste notion-create-pages seul.

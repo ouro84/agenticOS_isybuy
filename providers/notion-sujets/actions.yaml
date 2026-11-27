@@ -21,6 +21,9 @@ actions:
       - mcp__claude_ai_Notion__notion-fetch
       - mcp__claude_ai_Notion__notion-search
       - mcp__claude_ai_Notion__notion-query-data-sources
+      # Owner = me : l'identifiant de l'utilisateur connecté vient de get-self (lecture seule). Sans lui, la suite
+      # autorisée refuse de créer la page (preuve réelle du 27 novembre 2026, permission_denials).
+      - mcp__claude_ai_Notion__notion-get-self
     proposable_tools:
       - mcp__claude_ai_Notion__notion-create-pages
     outputs: []
