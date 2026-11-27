@@ -3,11 +3,11 @@
 // Chaque marque suit lire → décider → écrire → mémoriser dans un seul tour de boucle : aucune opération
 // asynchrone ici, deux requêtes concurrentes sont sérialisées par la boucle d'événements.
 
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { stripBom } from '../providers/agentpo-journal.ts';
 import type { LegacyEntry } from '../providers/agentpo-journal.ts';
-import { loadMarks, stateDir, writeJsonAtomic, writeMarks } from '../runs/store.ts';
+import { loadMarks, runPath, stateDir, writeJsonAtomic, writeMarks } from '../runs/store.ts';
 import type { RunMarks } from '../runs/store.ts';
 import { clearsOnUndo } from '../quality/verdicts.ts';
 import type { QualityGesture, QualityMark } from '../quality/mark.ts';
@@ -50,6 +50,22 @@ export type RecetteResult = { ok: true; recette: RecetteMark | null } | { ok: fa
 
 /** Marque `qualite` (ADR-0039) : la mesure du dernier geste d'Arnaud sur le run, posée par le serveur seul. */
 export type QualityResult = { ok: true; quality: QualityMark | null } | { ok: false; error: string };
+
+/**
+ * Écriture de marks.json en UNE tentative, sans attente : la mesure de qualité s'écrit après la réponse du geste (ADR-0039,
+ * D220), jamais en bloquant la boucle d'événements sur les nouvelles tentatives d'OneDrive (EPERM, EBUSY). Un échec se signale.
+ */
+function writeMarksOnce(id: string, marks: RunMarks): void {
+  const file = runPath(id, 'marks.json');
+  const temp = `${file}.${process.pid}.qualite.tmp`;
+  try {
+    writeFileSync(temp, JSON.stringify(marks, null, 2) + '\n', 'utf8');
+    renameSync(temp, file);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
+  }
+}
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 /** Code système d'une erreur (ENOENT, EPERM…), « contenu invalide » sinon : seul ce qui sort d'une route, jamais le message qui porte un chemin. */
@@ -337,7 +353,7 @@ export class MarksStore {
     }
     const next: RunMarks = { ...(current ?? { readAt: null }), qualite: mark };
     try {
-      writeMarks(id, next);
+      writeMarksOnce(id, next);
     } catch (error) {
       this.setError(`qualite:${id}`, `écriture de marks.json impossible : ${messageOf(error)}`);
       return { ok: false, error: `écriture de la marque qualite impossible : ${messageOf(error)}` };
@@ -366,7 +382,7 @@ export class MarksStore {
     const { qualite: _old, ...rest } = current;
     const next = rest as RunMarks;
     try {
-      writeMarks(id, next);
+      writeMarksOnce(id, next);
     } catch (error) {
       this.setError(`qualite:${id}`, `écriture de marks.json impossible : ${messageOf(error)}`);
       return { ok: false, error: `retrait de la marque qualite impossible : ${messageOf(error)}` };
@@ -374,6 +390,11 @@ export class MarksStore {
     this.clearError(`qualite:${id}`);
     this.index.setMarks(id, next);
     return { ok: true, quality: null };
+  }
+
+  /** Une mesure perdue avant l'écriture (calcul impossible, corps relu invalide) : signalée dans /api/health, effacée à la prochaine marque écrite. */
+  reportQualityError(id: string, message: string): void {
+    this.setError(`qualite:${id}`, message);
   }
 
   private qualityUnreadable(id: string, error: unknown): QualityResult {

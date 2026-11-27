@@ -355,7 +355,7 @@ const realPreviewIo: PreviewIo = {
 };
 
 export type MarksAccess = Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'decide' | 'accept' | 'recette' | 'errors' | 'warnings'>
-  & Partial<Pick<MarksStore, 'recordQuality' | 'clearQuality'>>;
+  & Partial<Pick<MarksStore, 'recordQuality' | 'clearQuality' | 'reportQualityError'>>;
 export type SearchAccess = Pick<SearchIndex, 'setProvider' | 'reconcile' | 'query' | 'errors'>;
 
 export interface AppOptions {
@@ -1462,6 +1462,7 @@ export function createApp(options: AppOptions): Hono {
         return entry ? sendOriginOf(entry.meta) !== null : false;
       },
       now: options.now ?? Date.now,
+      report: (id, message) => options.marks.reportQualityError?.(id, message),
       log: (message) => console.error(message),
     })
     : null;

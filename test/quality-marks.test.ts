@@ -121,3 +121,12 @@ describe('MarksStore.clearQuality', () => {
     assert.ok(marks.errors().some((e) => e.id === `qualite:${RUN}`));
   });
 });
+
+describe('MarksStore.reportQualityError', () => {
+  it('signale une mesure perdue dans errors() ; la marque écrite ensuite l’efface', () => {
+    marks.reportQualityError(RUN, 'mesure de qualité non enregistrée : essai');
+    assert.ok(marks.errors().some((e) => e.id === `qualite:${RUN}` && e.message.includes('essai')));
+    assert.equal(marks.recordQuality(RUN, telQuel).ok, true);
+    assert.equal(marks.errors().some((e) => e.id === `qualite:${RUN}`), false);
+  });
+});

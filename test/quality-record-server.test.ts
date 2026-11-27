@@ -5,13 +5,17 @@
 // meta.json, appels du lanceur) doivent rester identiques. Serveur réel sur un port libre ; le lanceur est simulé.
 
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { after, afterEach, before, describe, it, mock } from 'node:test';
+import { LiveRegistry } from '../src/registry/live.ts';
 import { questionsFingerprint } from '../src/runs/questions.ts';
 import type { Question } from '../src/runs/questions.ts';
+import { createApp } from '../src/server/app.ts';
 import type { LaunchRequest, Launcher } from '../src/server/launcher.ts';
 import { startServer } from '../src/server/serve.ts';
 import type { ServerHandle } from '../src/server/serve.ts';
@@ -23,12 +27,14 @@ const T1 = 'mcp__claude_ai_Atlassian_MCP__editJiraIssue';
 const T2 = 'mcp__claude_ai_Atlassian_MCP__addOrEditJiraIssueComment';
 const ENV_NAMES = ['AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
 const savedEnv: Record<string, string | undefined> = {};
+const execFileAsync = promisify(execFile);
 const WRITE = { 'x-agenticos': '1', 'content-type': 'application/json' };
 
 let root: string;
 let runsDir: string;
 let work: string;
 let registryFile: string;
+let siteDir: string;
 let server: ServerHandle;
 let launcher: Launcher = async () => ({ ok: false, status: 503, error: 'lanceur non simulé' });
 const calls: LaunchRequest[] = [];
@@ -37,7 +43,7 @@ let counter = 0;
 interface Reply { status: number; json: any; body: string; headers: Record<string, string> }
 
 function send(target: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<Reply> {
-  return new Promise((resolve, reject) => {
+  return new Promise<Reply>((resolve, reject) => {
     const req = request({
       host: '127.0.0.1', port: server.port, path: target, method: options.method ?? 'GET',
       headers: { host: `127.0.0.1:${server.port}`, ...options.headers }, setHost: false,
@@ -55,6 +61,9 @@ function send(target: string, options: { method?: string; headers?: Record<strin
     });
     req.on('error', reject);
     req.end(options.body);
+  }).then(async (reply) => {
+    if ((options.method ?? 'GET') !== 'GET') await new Promise((resolve) => setTimeout(resolve, 60));
+    return reply;
   });
 }
 
@@ -95,9 +104,10 @@ const proposal = (n: number, tool: string, patch: Record<string, unknown> = {}) 
   n, tool, target: `IDT-${n}`, preview: `aperçu ${n}`, previewTruncated: false, issue: null, ...patch,
 });
 
-async function writeRun(patch: Record<string, unknown> = {}, action = 'agent'): Promise<string> {
+async function writeRun(patch: Record<string, unknown> = {}, action = 'agent', marks?: Record<string, unknown>): Promise<string> {
   const id = newId(action);
   mkdirSync(path.join(runsDir, id));
+  if (marks) writeFileSync(path.join(runsDir, id, 'marks.json'), JSON.stringify({ readAt: null, ...marks }));
   const at = new Date(Date.UTC(2026, 10, 27, 10, 0, counter)).toISOString();
   writeFileSync(path.join(runsDir, id, 'meta.json'), JSON.stringify(runMeta(id, {
     runner: 'claude', status: 'A_VALIDER', cause: 'à valider', createdAt: at, startedAt: at, endedAt: at, durationMs: 1_000,
@@ -184,6 +194,7 @@ before(async () => {
   work = path.join(root, 'work');
   const config = path.join(root, 'config');
   const site = path.join(root, 'site');
+  siteDir = site;
   for (const dir of [runsDir, path.join(root, 'state'), work, site, path.join(config, 'projects', 'C--work')]) mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(site, 'index.html'), '<!doctype html><title>test</title>');
   writeFileSync(path.join(config, 'projects', 'C--work', `${SID}.jsonl`), '{}\n');
@@ -425,10 +436,15 @@ describe('Recette faite', () => {
     assert.equal(qualiteOf(id), null);
   });
 
-  it('Classer : aucune marque ; annuler le classement ne retire pas une autre marque', async () => {
+  it('Classer : aucune marque ; Classer après Recette faite (sans Annuler) retire la marque tel-quel ; une autre marque reste', async () => {
     const id = await writeRecette();
     assert.equal((await post(`/api/runs/${id}/recette`, { outcome: 'classed' })).status, 200);
     assert.equal(qualiteOf(id), null);
+    const done = await writeRecette();
+    assert.equal((await post(`/api/runs/${done}/recette`, { outcome: 'done' })).status, 200);
+    assert.notEqual(qualiteOf(done), null);
+    assert.equal((await post(`/api/runs/${done}/recette`, { outcome: 'classed' })).status, 200);
+    assert.equal(qualiteOf(done), null);
     launcher = async () => ({ ok: true, id: '20990101-000000-suite-0001' });
     const proposals = await writeProposalRun();
     await authorize(proposals, { allow: [1, 2] });
@@ -448,5 +464,155 @@ describe('Recette faite', () => {
     assert.equal((await post(`/api/runs/${failed}/recette`, { outcome: 'done' })).status, 409);
     assert.equal((await post(`/api/runs/${failed}/recette`, { outcome: 'autre' })).status, 400);
     assert.equal(marksOf(failed), null);
+  });
+});
+
+describe('écriture après la réponse (D220)', () => {
+  it('la réponse ne dépend pas de la durée de l’écriture : un magasin qui bloque 400 ms répond en moins de 300 ms', async () => {
+    const id = await writeProposalRun();
+    // La suite existe déjà dans l'index : la route ne l'attend pas (sinon son délai d'ingestion fausserait la mesure).
+    const child = await writeRun({ parentRunId: id, rootRunId: id, status: 'OK', cause: null, proposals: null });
+    launcher = async () => ({ ok: true, id: child });
+    const fingerprint = (await detail(id)).proposals.fingerprint;
+    const started: number[] = [];
+    store().recordQuality = (runId: string, mark: unknown) => {
+      started.push(Date.now());
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
+      return { ok: true, quality: mark, runId };
+    };
+    const script = [
+      "const http = require('http');",
+      'const [port, id, fp] = process.argv.slice(1);',
+      'const t = Date.now();',
+      "const body = JSON.stringify({ allow: [1, 2], expect: fp, note: '' });",
+      "const req = http.request({ host: '127.0.0.1', port, path: '/api/runs/' + id + '/authorize', method: 'POST',",
+      "  headers: { host: '127.0.0.1:' + port, 'x-agenticos': '1', 'content-type': 'application/json' } }, (res) => {",
+      "  res.resume(); res.on('end', () => console.log(JSON.stringify({ status: res.statusCode, ms: Date.now() - t })));",
+      '});',
+      'req.end(body);',
+    ].join('\n');
+    const { stdout } = await execFileAsync(process.execPath, ['-e', script, String(server.port), id, fingerprint]);
+    const seen = JSON.parse(stdout);
+    assert.equal(seen.status, 202);
+    assert.ok(seen.ms < 300, `réponse reçue en ${seen.ms} ms : l’écriture lente ne doit pas la retenir`);
+    await waitUntil(() => (started.length === 1 ? true : undefined), { what: 'écriture lancée après la réponse' });
+  });
+
+  it('une écriture qui lève : la réponse reste 202 et /api/health porte qualite:<id>', async () => {
+    launcher = async () => ({ ok: true, id: '20990101-000000-suite-0001' });
+    mock.method(console, 'error', () => undefined);
+    setVariant('leve');
+    const id = await writeProposalRun();
+    assert.equal((await authorize(id, { allow: [1, 2] })).status, 202);
+    await waitUntil(async () => ((await send('/api/health')).json.errors.some((e: any) => e.id === `qualite:${id}`) ? true : undefined), { what: `qualite:${id}` });
+  });
+
+  it('mesure perdue (empreinte changée) : journalisée ET signalée dans /api/health', async () => {
+    const id = await writeProposalRun();
+    const journal = mock.method(console, 'error', () => undefined);
+    launcher = async () => {
+      const file = path.join(runsDir, id, 'meta.json');
+      const meta = JSON.parse(readFileSync(file, 'utf8'));
+      meta.proposals = [proposal(1, T1), proposal(2, T2, { preview: 'autre aperçu' })];
+      writeFileSync(file, JSON.stringify(meta));
+      const before = (await detail(id)).proposals.fingerprint;
+      await waitUntil(async () => ((await detail(id)).proposals.fingerprint !== before ? true : undefined), { what: 'empreinte modifiée' });
+      return { ok: true, id: '20990101-000000-suite-0001' };
+    };
+    assert.equal((await authorize(id, { allow: [1, 2] })).status, 202);
+    assert.equal(marksOf(id), null);
+    assert.equal(journal.mock.calls.filter((call) => String(call.arguments[0]).includes('mesure de qualité non enregistrée')).length, 1);
+    assert.ok((await send('/api/health')).json.errors.some((e: any) => e.id === `qualite:${id}`));
+  });
+});
+
+describe('application montée sans recordQuality dans MarksAccess', () => {
+  const bare = () => {
+    const m = server.marks;
+    const marks = {
+      markRun: m.markRun.bind(m), markLegacy: m.markLegacy.bind(m), legacyMarks: m.legacyMarks.bind(m), legacyReadAt: m.legacyReadAt.bind(m),
+      decide: m.decide.bind(m), accept: m.accept.bind(m), recette: m.recette.bind(m), errors: m.errors.bind(m), warnings: m.warnings.bind(m),
+    };
+    const live = new LiveRegistry(registryFile);
+    return createApp({
+      index: server.index, marks, search: server.search, registry: () => live.current(), registryFile, distDir: siteDir,
+      getPort: () => server.port, launch: (req) => { calls.push(req); return launcher(req); },
+    });
+  };
+  const viaBare = async (app: ReturnType<typeof bare>, method: string, target: string, body?: unknown): Promise<Reply> => {
+    const response = await app.request(`http://127.0.0.1:${server.port}${target}`, {
+      method, headers: { host: `127.0.0.1:${server.port}`, 'x-agenticos': '1', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const headers: Record<string, string> = {};
+    response.headers.forEach((value, name) => { if (name !== 'date') headers[name] = value; });
+    const text = await response.text();
+    let json: unknown = null;
+    try { json = JSON.parse(text); } catch { /* texte */ }
+    return { status: response.status, json, body: text, headers };
+  };
+  const compare = async (make: () => Promise<string[]>, gesture: (id: string, transport: 'http' | 'bare') => Promise<Reply>, setup?: () => void) => {
+    const app = bare();
+    setup?.();
+    const [withIds] = [await make()];
+    calls.length = 0;
+    const withReply = await gesture(withIds[0]!, 'http');
+    delete withReply.headers['content-length']; // l'application nue n'a pas de serveur HTTP devant elle
+    const withSnap = snapshotOf(withReply, withIds);
+    const withoutIds = await make();
+    calls.length = 0;
+    const withoutReply = await gesture(withoutIds[0]!, 'bare');
+    delete withoutReply.headers['content-length'];
+    const withoutSnap = snapshotOf(withoutReply, withoutIds);
+    // Les ids de chaque jumeau sont normalisés par leur rang : les deux instantanés doivent être égaux.
+    assert.deepEqual(withoutSnap, withSnap);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return { app, withIds, withoutIds };
+  };
+
+  it('Autoriser et Refuser : mêmes réponse, effets et lanceur ; la marque n’existe qu’avec le middleware', async () => {
+    launcher = async () => ({ ok: true, id: '20990101-000000-suite-0001' });
+    let app!: ReturnType<typeof bare>;
+    const authorizeVia = async (id: string, transport: 'http' | 'bare') => {
+      const expect = (await detail(id)).proposals.fingerprint;
+      return transport === 'http' ? post(`/api/runs/${id}/authorize`, { allow: [1, 2], expect, note: '' }) : viaBare(app, 'POST', `/api/runs/${id}/authorize`, { allow: [1, 2], expect, note: '' });
+    };
+    app = bare();
+    const result = await compare(async () => [await writeProposalRun()], authorizeVia);
+    assert.notEqual(qualiteOf(result.withIds[0]!), null);
+    assert.equal(qualiteOf(result.withoutIds[0]!), null);
+    const refuseVia = (id: string, transport: 'http' | 'bare') => (transport === 'http' ? decide(id, { outcome: 'refused', motif: 'inexact' }) : viaBare(app, 'POST', `/api/runs/${id}/decision`, { outcome: 'refused', motif: 'inexact' }));
+    const refused = await compare(async () => [await writeProposalRun()], refuseVia);
+    assert.notEqual(qualiteOf(refused.withIds[0]!), null);
+    assert.equal(qualiteOf(refused.withoutIds[0]!), null);
+  });
+
+  it('Répondre, Valider la révision et Recette faite : mêmes réponse et effets sans le middleware', async () => {
+    launcher = async () => ({ ok: true, id: '20990101-000000-suite-0002' });
+    const app = bare();
+    const answerVia = (id: string, transport: 'http' | 'bare') => (transport === 'http' ? answer(id, { expect: FP, answers: TEL_QUEL, note: '' }) : viaBare(app, 'POST', `/api/runs/${id}/answer`, { expect: FP, answers: TEL_QUEL, note: '' }));
+    const answered = await compare(async () => [await writeQuestionRun()], answerVia);
+    assert.notEqual(qualiteOf(answered.withIds[0]!), null);
+    assert.equal(qualiteOf(answered.withoutIds[0]!), null);
+    const acceptVia = (id: string, transport: 'http' | 'bare') => (transport === 'http' ? decide(id, { outcome: 'accepted' }) : viaBare(app, 'POST', `/api/runs/${id}/decision`, { outcome: 'accepted' }));
+    const accepted = await compare(async () => { const { target, origin } = await writeTarget(); return [target, origin]; }, acceptVia);
+    assert.notEqual(qualiteOf(accepted.withIds[0]!), null);
+    assert.equal(qualiteOf(accepted.withoutIds[0]!), null);
+    const recetteVia = (id: string, transport: 'http' | 'bare') => (transport === 'http' ? post(`/api/runs/${id}/recette`, { outcome: 'done' }) : viaBare(app, 'POST', `/api/runs/${id}/recette`, { outcome: 'done' }));
+    const done = await compare(async () => [await writeRecette()], recetteVia);
+    assert.notEqual(qualiteOf(done.withIds[0]!), null);
+    assert.equal(qualiteOf(done.withoutIds[0]!), null);
+  });
+});
+
+describe('détail du run', () => {
+  it('GET /api/runs/:id ne sert pas la marque qualite brute', async () => {
+    const id = await writeRun({}, 'agent', { qualite: { verdict: 'tel-quel', geste: 'autoriser', at: '2026-11-27T10:00:00.000Z', forge: '<script>' } });
+    assert.equal(marksOf(id).qualite.forge, '<script>');
+    const shown = await waitUntil(async () => {
+      const reply = await send(`/api/runs/${id}`);
+      return reply.status === 200 && reply.json.marks ? reply.json : undefined;
+    }, { what: 'détail' });
+    assert.equal('qualite' in shown.marks, false);
   });
 });

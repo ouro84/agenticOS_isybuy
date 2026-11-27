@@ -710,6 +710,11 @@ export function stripOutputsAppendix(report: string, hasOutputs: boolean): strin
   return report.slice(0, last.index).trimEnd();
 }
 
+const withoutQuality = (marks: IndexedRun['marks']): IndexedRun['marks'] => {
+  const { qualite: _qualite, ...rest } = marks;
+  return rest as IndexedRun['marks'];
+};
+
 export function runDetail(
   entry: IndexedRun, report: ParsedReport | null, chain: ChainView = EMPTY_CHAIN, extras: DetailExtras = { proposals: null, grantedCalls: null },
 ): RunDetail {
@@ -718,7 +723,8 @@ export function runDetail(
     ...chain,
     // Copie sans `outputs` : les chemins absolus des fichiers produits ne quittent pas le serveur (#98).
     meta: withoutOutputs(entry.meta),
-    marks: entry.marks,
+    // La marque `qualite` (ADR-0039) est une donnée relue du disque que rien n'affiche dans le détail : elle ne sort pas du serveur.
+    marks: withoutQuality(entry.marks),
     // Le bloc brut `propositions` s'affiche en cartes, pas en Markdown ; report.md sur disque reste intact.
     report: report === null ? null : { ...report, body: stripOutputsAppendix(stripQuestionsBlock(stripProposalsBlock(report.body)), Array.isArray(entry.meta.outputs) && entry.meta.outputs.length > 0) },
     reportError: null,

@@ -21,6 +21,8 @@ export interface QualityRecorderDeps {
   isTargetRoot: (id: string) => boolean;
   now: () => number;
   log: (message: string) => void;
+  /** Mesure perdue avant l'écriture : signalée dans /api/health (`qualite:<id>`). Facultatif (doubles de test). */
+  report?: (id: string, message: string) => void;
 }
 
 export type QualityMiddlewareName = 'authorize' | 'answer' | 'decision' | 'decisionUndo' | 'recette' | 'recetteUndo';
@@ -43,8 +45,7 @@ const GESTURES: Record<QualityMiddlewareName, Gesture> = {
     act: ({ id, body, deps }) => {
       const proposals = deps.proposalsOf(id);
       if (proposals === null || body.expect !== proposals.fingerprint) {
-        deps.log(`mesure de qualité non enregistrée : propositions changées depuis l’autorisation (${id})`);
-        return null;
+        throw new Error(`propositions changées depuis l’autorisation (${id})`);
       }
       const allow = Array.isArray(body.allow) ? body.allow.filter((n): n is number => typeof n === 'number') : [];
       return authorizeMark({ allow, grantable: proposals.grantable, note: typeof body.note === 'string' ? body.note : '' }, iso(deps));
@@ -54,9 +55,9 @@ const GESTURES: Record<QualityMiddlewareName, Gesture> = {
     method: 'POST', status: 202,
     act: ({ id, body, deps }) => {
       const questions = deps.questionsOf(id);
-      if (questions === null) return null;
+      if (questions === null) throw new Error(`questions servies introuvables (${id})`);
       const valid = validateAnswers(questions, body.answers);
-      if (!valid.ok) return null;
+      if (!valid.ok) throw new Error(`réponses relues invalides (${valid.reason})`);
       return answersMark({ questions, answers: valid.answers, note: typeof body.note === 'string' ? body.note : '' }, iso(deps));
     },
   },
@@ -83,7 +84,10 @@ const GESTURES: Record<QualityMiddlewareName, Gesture> = {
     method: 'POST', status: 200,
     act: ({ reply }) => {
       const recette = reply.recette;
-      return isRecord(recette) && typeof recette.doneAt === 'string' ? recetteMark(recette.doneAt) : null;
+      if (!isRecord(recette)) return null;
+      if (typeof recette.doneAt === 'string') return recetteMark(recette.doneAt);
+      // « Classer » après « Recette faite », sans Annuler : la marque tel-quel de la recette ne dit plus rien.
+      return typeof recette.classedAt === 'string' ? ['recette'] : null;
     },
   },
   recetteUndo: {
@@ -94,11 +98,21 @@ const GESTURES: Record<QualityMiddlewareName, Gesture> = {
 
 function middlewareOf(name: QualityMiddlewareName, deps: QualityRecorderDeps): MiddlewareHandler {
   const gesture = GESTURES[name];
+  const lost = (id: string, error: unknown) => {
+    const message = `mesure de qualité non enregistrée : ${messageOf(error)}`;
+    try {
+      deps.log(message);
+      deps.report?.(id, message);
+    } catch {
+      // Un journal qui lève ne change rien à la réponse.
+    }
+  };
   return async (c, next) => {
     await next(); // la route répond, inchangée
+    const id = c.req.param('id') ?? '';
+    let write: (() => void) | null = null;
     try {
       if (c.req.method !== gesture.method || c.res.status !== gesture.status) return;
-      const id = c.req.param('id') ?? '';
       const run = deps.runOf(id);
       if (run === null) return;
       let body: Record<string, unknown> = {};
@@ -111,16 +125,26 @@ function middlewareOf(name: QualityMiddlewareName, deps: QualityRecorderDeps): M
       if (!isRecord(replied)) return;
       const outcome = gesture.act({ id, folder: run.folder, body, reply: replied, deps });
       if (outcome === null) return;
-      const result = Array.isArray(outcome)
-        ? deps.marks.clearQuality(run.folder, outcome as readonly QualityGesture[])
-        : deps.marks.recordQuality(run.folder, outcome as QualityMark);
-      if (!result.ok) deps.log(`mesure de qualité non enregistrée : ${result.error}`);
+      write = () => {
+        const result = Array.isArray(outcome)
+          ? deps.marks.clearQuality(run.folder, outcome as readonly QualityGesture[])
+          : deps.marks.recordQuality(run.folder, outcome as QualityMark);
+        if (!result.ok) deps.log(`mesure de qualité non enregistrée : ${result.error}`);
+      };
     } catch (error) {
-      try {
-        deps.log(`mesure de qualité non enregistrée : ${messageOf(error)}`);
-      } catch {
-        // Un journal qui lève ne change rien à la réponse.
-      }
+      lost(id, error);
+      return;
+    }
+    // La marque est calculée ; l'écriture part APRÈS la réponse (une tentative, jamais d'attente dans la requête).
+    const pending = write;
+    if (pending !== null) {
+      setImmediate(() => {
+        try {
+          pending();
+        } catch (error) {
+          lost(id, error);
+        }
+      });
     }
   };
 }
