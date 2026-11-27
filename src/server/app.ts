@@ -52,6 +52,7 @@ import type { FileOpener, OpenFs } from './open.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
+import { isRecetteRun } from './decide.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
 import type { LivePersona } from './persona.ts';
@@ -142,6 +143,7 @@ const MAX_ANCESTOR_STEPS = 50;
 /** Décision (ADR-0015) : `{ outcome: "refused" }` seul ; corps de 1 Ko au plus. */
 const MAX_DECISION_BODY = 1024;
 const DECISION_FIELDS = new Set(['outcome']);
+const RECETTE_FIELDS = new Set(['outcome']);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
@@ -256,6 +258,15 @@ function parseDecisionBody(body: unknown): { ok: true; outcome: 'refused' | 'acc
   return { ok: true, outcome: body.outcome };
 }
 
+/** Corps de POST /api/runs/:id/recette : `{ outcome: "done" | "classed" }` et rien d'autre (ADR-0038). */
+function parseRecetteBody(body: unknown): { ok: true; outcome: 'done' | 'classed' } | { ok: false; error: string } {
+  if (!isPlainObject(body)) return { ok: false, error: 'le corps doit être un objet JSON { outcome }' };
+  const extra = Object.keys(body).filter((key) => !RECETTE_FIELDS.has(key));
+  if (extra.length > 0) return { ok: false, error: `champ inattendu : ${extra.slice(0, 5).map((key) => (key.length > 64 ? `${key.slice(0, 64)}…` : key)).join(', ')}` };
+  if (body.outcome !== 'done' && body.outcome !== 'classed') return { ok: false, error: 'outcome doit valoir "done" ou "classed"' };
+  return { ok: true, outcome: body.outcome };
+}
+
 /** Corps de POST /api/runs/:id/send : `{ target, expect }` et rien d'autre ; la consigne est composée par le CLI. */
 const SEND_FIELDS = new Set(['target', 'expect']);
 const MAX_SEND_BODY = 4 * 1024;
@@ -323,7 +334,7 @@ const realPreviewIo: PreviewIo = {
   },
 };
 
-export type MarksAccess = Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'decide' | 'accept' | 'errors' | 'warnings'>;
+export type MarksAccess = Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'decide' | 'accept' | 'recette' | 'errors' | 'warnings'>;
 export type SearchAccess = Pick<SearchIndex, 'setProvider' | 'reconcile' | 'query' | 'errors'>;
 
 export interface AppOptions {
@@ -1791,6 +1802,45 @@ export function createApp(options: AppOptions): Hono {
     },
   );
   app.delete('/api/runs/:id/decision', (c) => decide(c, false));
+
+  /**
+   * Marque `recette` (ADR-0038, D191, D216) : POST { outcome: "done" | "classed" } pose « Recette faite » ou « Classer »,
+   * DELETE l'annule. 404 : id hors forme, hérité ou absent. 409 avec un code : `not-a-recette` (ni l'instantané du run ni
+   * celui de la racine de sa chaîne, même action, ne porte `provides: recette`), `not-final` (POST seul : ni OK ni PARTIEL).
+   * Écrit la seule marque `recette` de marks.json par MarksStore ; rien d'autre. 200 { id, recette }.
+   */
+  const recette = (c: Context, outcome: 'done' | 'classed' | null) => {
+    const id = c.req.param('id') ?? '';
+    const notFound = () => c.json({ error: 'run introuvable' }, 404);
+    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return notFound();
+    const entry = index.get(id);
+    if (!entry) return notFound();
+    const meta = settled(entry);
+    if (meta === null) return notFound();
+    if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+    if (!index.rootOf || !isRecetteRun({ ...entry, meta }, { get: (rootId) => index.get(rootId), rootOf: (runId) => index.rootOf!(runId) })) {
+      return c.json({ error: 'recette impossible', code: 'not-a-recette', reason: 'ce run n’est pas une recette (action sans rôle recette)' }, 409);
+    }
+    if (outcome !== null && meta.status !== 'OK' && meta.status !== 'PARTIEL') {
+      return c.json({ error: 'recette impossible', code: 'not-final', reason: 'la recette ne se marque qu’une fois le run terminé en OK ou PARTIEL' }, 409);
+    }
+    const result = options.marks.recette(entry.folder, outcome);
+    if (!result.ok) return c.json({ error: result.error }, 503);
+    return c.json({ id: entry.folder, recette: result.recette });
+  };
+  app.post(
+    '/api/runs/:id/recette',
+    requireJson,
+    bodyLimit({ maxSize: MAX_DECISION_BODY, onError: (c) => c.json({ error: 'corps trop long (1 Ko au plus)' }, 413) }),
+    async (c) => {
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const parsed = parseRecetteBody(read.value);
+      if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+      return recette(c, parsed.outcome);
+    },
+  );
+  app.delete('/api/runs/:id/recette', (c) => recette(c, null));
 
   /**
    * Stop (ADR-0011) : le serveur n'exécute ni ne tue rien et n'écrit jamais meta.json ; il crée stop.request par
