@@ -44,3 +44,13 @@ export function buildRefusal(motif: RefusalMotif | null, rawText: string): Refus
 /** Clic sur une puce : la même puce se retire, une autre remplace ; le texte est gardé. */
 export const clickMotif = (draft: RefusalDraft, motif: RefusalMotif): RefusalDraft =>
   buildRefusal(toggleMotif(draft.motif ?? null, motif), draft.texte ?? '');
+
+/**
+ * Corps de `POST /api/runs/:id/decision` (D220) : `motif` et `texte` seulement pour un refus et seulement s'ils sont posés ;
+ * sans eux le corps reste exactement `{ outcome }`.
+ */
+export function decisionBody(outcome: 'refused' | 'accepted', draft: RefusalDraft = {}): { outcome: 'refused' | 'accepted'; motif?: RefusalMotif; texte?: string } {
+  if (outcome !== 'refused') return { outcome };
+  const { motif, texte } = buildRefusal(draft.motif ?? null, draft.texte ?? '');
+  return { outcome, ...(motif !== undefined && { motif }), ...(texte !== undefined && { texte }) };
+}
