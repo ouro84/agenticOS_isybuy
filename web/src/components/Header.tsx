@@ -8,7 +8,7 @@ import { SeasonGarland } from '../izy/Garland.tsx';
 import { Izy } from '../izy/Izy.tsx';
 import { openPalette, shortcutHint } from '../palette.ts';
 import { getPrefs, setSound, subscribePrefs } from '../prefs.ts';
-import { actionsPath, historyPath, homePath, runPath, subjectsPath, useRoute } from '../routes.ts';
+import { actionsPath, historyPath, homePath, isActionsTab, runPath, subjectsPath, useRoute } from '../routes.ts';
 import { toggleTheme, useTheme } from '../theme.ts';
 import { BrandLogo, CommandIcon, DecideIcon, GridIcon, HomeIcon, ListIcon, MoonIcon, PulseIcon, SoundOffIcon, SoundOnIcon, SunIcon } from './Icons.tsx';
 import { Link } from './Link.tsx';
@@ -127,7 +127,7 @@ export function Header() {
               </span>
             </span>
           )}
-          <Link to={actionsPath()} className="nav__link" title="Actions" current={route.name === 'actions' || route.name === 'action'}>
+          <Link to={actionsPath()} className="nav__link" title="Actions" current={isActionsTab(route)}>
             <GridIcon />
             <span className="nav__text">Actions</span>
           </Link>

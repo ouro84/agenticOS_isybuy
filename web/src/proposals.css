@@ -521,6 +521,18 @@
     flex: 1 1 100%;
     justify-content: center;
   }
+  /* Le rappel « Ctrl+Entrée » n'a pas de sens sans clavier, et sa largeur force la colonne au-delà de l'écran (#42 : le
+     bouton garde alors le libellé « Autoriser et continuer » et le motif de refus choisi ne fait plus déborder la page) */
+  .proposals__kbd {
+    display: none;
+  }
+}
+
+/* Cibles tactiles de 44 px : les deux boutons de décision */
+@media (max-width: 820px) {
+  .proposals__actions > .btn {
+    min-height: var(--touch);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

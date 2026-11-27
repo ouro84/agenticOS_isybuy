@@ -5,6 +5,7 @@ import { acceptRevision, ApiError, authorizeRun, cancelRefusal, fetchRun, refuse
 import type { RunSummary } from './api.ts';
 
 export { acceptRevision, authorizeRun, cancelRefusal, fetchRun, refuseRun };
+export { decisionBody } from './refusalModel.ts';
 
 export type DecideKind = 'question' | 'proposition' | 'revision' | 'recette';
 

@@ -10,6 +10,8 @@ import { navigate, requestTitleFocus, runPath } from '../routes.ts';
 import { numbersLabel, plural } from '../text.ts';
 import { Spinner } from './Icons.tsx';
 import { Link } from './Link.tsx';
+import { RefusalReasons } from './RefusalReasons.tsx';
+import type { RefusalDraft } from '../refusalModel.ts';
 import { StatusBadge } from './StatusBadge.tsx';
 
 /** Précision facultative : 8 Ko UTF-8 au plus, comme la route (ADR-0015). */
@@ -334,6 +336,8 @@ export function Proposals({ run, reload, onDecided, refusalSlot }: ProposalsProp
   const [phase, setPhase] = useState<Phase>('idle');
   // Le créneau de refus reste ouvert après le premier clic, même quand la confirmation retombe.
   const [refusing, setRefusing] = useState(false);
+  // Motif et précision du refus (D196) : posés dans RefusalReasons, envoyés seulement s'ils existent.
+  const [reason, setReason] = useState<RefusalDraft>({});
   const [failure, setFailure] = useState<Failure | null>(null);
   const [announce, setAnnounce] = useState('');
   const mounted = useRef(true);
@@ -351,6 +355,7 @@ export function Proposals({ run, reload, onDecided, refusalSlot }: ProposalsProp
     shownFingerprint.current = fingerprint;
     setChosen(new Set());
     setRefusing(false);
+    setReason({});
     if (hadList && fingerprint !== null) {
       setFailure({ message: 'Les propositions ont changé pendant l’affichage : les cases ont été décochées. Les relire avant de recocher.', runId: null });
     }
@@ -439,10 +444,11 @@ export function Proposals({ run, reload, onDecided, refusalSlot }: ProposalsProp
     setBusy('refuse');
     setFailure(null);
     try {
-      await refuseRun(run.id);
+      await refuseRun(run.id, undefined, reason);
       if (!mounted.current) return;
       acted.current = true;
       setRefusing(false);
+      setReason({});
       setAnnounce('Propositions refusées. Le refus peut être annulé.');
       onDecided?.('refused');
       if (afterDecision(onDecided !== undefined, 'reload') === 'reload') reload();
@@ -613,7 +619,9 @@ export function Proposals({ run, reload, onDecided, refusalSlot }: ProposalsProp
           </div>
         ) : null}
 
-        {interactive && refusing && refusalSlot ? <div className="proposals__refusal">{refusalSlot}</div> : null}
+        {interactive && refusing ? (
+          <div className="proposals__refusal">{refusalSlot ?? <RefusalReasons value={reason} onChange={setReason} disabled={working} />}</div>
+        ) : null}
 
         {interactive ? (
           // Rangée collée : le résumé et les deux boutons, rien d'autre.

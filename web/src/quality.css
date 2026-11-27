@@ -1,0 +1,1085 @@
+/*
+ * Écran Qualité (#42, ADR-0039) : `/qualite`, bloc de la fiche d'une action, puces de motif de refus, squelette.
+ * Jetons de tokens.css seulement (test/skeleton-templates-quality.test.ts : aucune couleur en dur), classes communes de
+ * styles.css (.panel, .zone-head, .seg, .gauge, .btn, .glyph) et de run.css (.run-instr*) reprises telles quelles.
+ *
+ * D210  Variante B : gros chiffre du jour, semaine à côté, sept barres des derniers jours (biais -18° des jauges).
+ * D211  Coût et temps en encre neutre : la couleur reste aux statuts. Aujourd'hui en sarcelle.
+ * D213  Tendance du tableau : toujours 7 jours, même mot et mêmes couleurs que les jauges.
+ * D214  Un mot, une flèche (le sens de la valeur, jamais le verdict), l'écart chiffré.
+ * D215  « Moins bien » en ocre (famille PARTIEL) : le rouge reste aux pannes. Aucun trait « d'habitude » sur les
+ *       barres : la référence est dans la ligne de texte.
+ * Largeurs : tableau dense dès 1400 px, motifs repliés dans le dépli sous 1400 px, une carte par action sous 1100 px.
+ * Cibles de 44 px sous 820 px. Mouvement réduit : plus aucune transition.
+ */
+
+.qual-page {
+  --q-col-dec: 150px;
+  --q-col-rate: 140px;
+  --q-col-run: 150px;
+  --q-col-btn: 52px;
+}
+
+/* ---------- Tête d'écran ---------- */
+.qhead {
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: var(--space-1) var(--space-4);
+}
+.qhead__sub {
+  margin: 0 auto 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-m);
+}
+.qhead__back .icon {
+  rotate: 180deg;
+}
+
+/* Pile des deux zones (contenu et squelette : même écart, rien ne saute) */
+.qual-stack,
+.qsk {
+  display: grid;
+  gap: var(--space-gap);
+}
+
+/* ---------- En tête : le jour et la semaine ---------- */
+.qtop .zone-head {
+  margin-bottom: 12px;
+}
+.qtop .zone-head__unit {
+  font-size: var(--text-small);
+}
+.qtop .run-instrs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.qins {
+  display: flex;
+  flex-direction: column;
+}
+.qins .run-instr__k .glyph {
+  width: 17px;
+  height: 17px;
+  color: var(--color-accent-strong);
+}
+.qins .run-instr__s {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.qb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 4px 0 12px;
+}
+.qb__day,
+.qb__week {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.qb__day b {
+  font-family: var(--font-display);
+  font-size: var(--text-value);
+  font-weight: var(--weight-black);
+  line-height: 1;
+}
+.qb__day span,
+.qb__week span {
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.qb__week {
+  justify-items: end;
+  text-align: right;
+}
+.qb__week b {
+  font-family: var(--font-display);
+  font-size: var(--text-l);
+  font-weight: var(--weight-black);
+  line-height: 1;
+}
+.qb__per {
+  font-family: var(--font-display);
+  font-weight: var(--weight-medium);
+}
+
+/* Barres : le vocabulaire du bandeau replié, biais -18°, encre faible, aujourd'hui en sarcelle ; part de pannes en pied
+   pour « Runs OK » seulement. Un jour sans valeur : trait plat. */
+.qspark {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 46px;
+  padding: 0 4px;
+  border-bottom: var(--border-width) solid var(--color-border-strong);
+}
+.qspark i {
+  flex: 1;
+  height: max(2px, calc(var(--h) * 100%));
+  background: linear-gradient(to top, var(--color-status-panne) 0 calc(var(--bad, 0) * 100%), var(--color-text-faint) calc(var(--bad, 0) * 100%));
+  transform: skewX(var(--skew-gauge));
+}
+.qspark i[data-today] {
+  background: linear-gradient(to top, var(--color-status-panne) 0 calc(var(--bad, 0) * 100%), var(--color-accent) calc(var(--bad, 0) * 100%));
+}
+.qspark i[data-none] {
+  height: 2px;
+  background: var(--color-border);
+}
+.qspark__axis {
+  display: grid;
+  /* Une colonne par barre, qu'il y en ait sept ou moins : l'axe suit toujours les barres. */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 4px 0 8px;
+  padding: 0 4px;
+  color: var(--color-text-faint);
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  text-align: center;
+}
+.qspark__axis .is-today {
+  color: var(--color-accent-strong);
+}
+
+/* Tendance : un mot qui porte le verdict, l'écart chiffré, la référence. La flèche dit la direction de la valeur,
+   jamais le verdict ; la couleur double le mot sans le remplacer. */
+.qtrend {
+  --trend-c: var(--color-text);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0 0 10px;
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+  line-height: 1.3;
+}
+.qtrend[data-trend='good'] {
+  --trend-c: var(--color-status-ok);
+}
+.qtrend[data-trend='bad'] {
+  --trend-c: var(--color-status-partiel);
+}
+.qtrend[data-trend='none'] {
+  --trend-c: var(--color-text-faint);
+}
+.qtrend__word {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--trend-c);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+}
+.qtrend[data-trend='none'] .qtrend__word {
+  font-weight: var(--weight-medium);
+}
+.qtrend__word svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.qtrend__gap {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
+.qtrend__ref {
+  flex-basis: 100%;
+  color: var(--color-text-faint);
+}
+/* Dans une cellule ou une ligne de taux : sous le chiffre, aligné comme lui */
+.qtrend--cell {
+  justify-content: flex-end;
+  gap: 0 6px;
+  margin: 4px 0 0;
+}
+.qt .qtrend__word,
+.qt .qtrend__gap {
+  font-size: var(--text-s);
+}
+/* « comme d'habitude » et « pas assez de recul » tiennent sur une ligne : la colonne est calibrée pour eux (en carte,
+   sous 1100 px, la cellule est plus étroite et le mot passe à la ligne) */
+@media (min-width: 1101px) {
+  .qt .qtrend__word {
+    white-space: nowrap;
+  }
+}
+/* Un mot qui passe à la ligne (cartes étroites) garde sa flèche sur la première ligne */
+.qtrend--cell .qtrend__word {
+  align-items: flex-start;
+}
+.qtrend--cell .qtrend__word svg {
+  margin-top: 1px;
+}
+.qfiche__rates .qtrend--cell {
+  grid-column: 2 / -1;
+  justify-content: flex-start;
+}
+
+/* ---------- Tableau par action ---------- */
+.qtab__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  margin-bottom: var(--space-3);
+}
+.qlegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.qlegend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.qlegend__mark {
+  width: 12px;
+  height: 8px;
+  background: var(--badge-fg);
+  transform: skewX(var(--skew-gauge));
+}
+
+.qt {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.qt th,
+.qt td {
+  padding: 10px;
+  text-align: left;
+  vertical-align: top;
+}
+.qt th:first-child,
+.qt td:first-child {
+  padding-left: 4px;
+}
+.qt thead th {
+  padding-top: 4px;
+  padding-bottom: 8px;
+  border-bottom: var(--border-width) solid var(--color-border-strong);
+  color: var(--color-text-faint);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+.qt col.c-dec {
+  width: var(--q-col-dec);
+}
+.qt col.c-rate {
+  width: var(--q-col-rate);
+}
+.qt col.c-mot {
+  width: 20%;
+}
+.qt col.c-run {
+  width: var(--q-col-run);
+}
+.qt col.c-btn {
+  width: var(--q-col-btn);
+}
+.qt .is-num {
+  text-align: right;
+}
+.qt thead .is-num .qt__sort {
+  justify-content: flex-end;
+}
+.qt__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+span.qt__sort {
+  cursor: default;
+}
+button.qt__sort:hover {
+  color: var(--color-text);
+}
+.qt__sort .glyph {
+  width: 13px;
+  height: 13px;
+  color: var(--badge-fg);
+}
+.qt__arrow {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+.qt th[aria-sort] .qt__sort {
+  color: var(--color-text);
+}
+.qt th[aria-sort] .qt__arrow {
+  opacity: 1;
+}
+.qt th[aria-sort='ascending'] .qt__arrow {
+  rotate: 180deg;
+}
+.qt__row > td {
+  border-top: var(--border-width) solid var(--color-border);
+  transition: background var(--motion-hover) ease-out;
+}
+.qt tbody .qt__row:first-child > td {
+  border-top: 0;
+}
+.qt__row:hover > td,
+.qt__row.is-open > td {
+  background: var(--color-surface-hover);
+}
+.qt__act a {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+  text-decoration: none;
+}
+.qt__act a:hover {
+  color: var(--color-accent-strong);
+  text-decoration: underline;
+}
+.qt__id {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--color-text-faint);
+  font-size: var(--text-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qt__dec b,
+.qt__rate b,
+.qt__run b {
+  font-family: var(--font-display);
+  font-size: var(--text-l);
+  font-weight: var(--weight-black);
+  line-height: 1;
+}
+.qt__dec span,
+.qt__rate > span {
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.qt__dec span {
+  margin-left: 6px;
+}
+.qt__rate > span {
+  display: block;
+  margin-top: 3px;
+}
+.qt__rate[data-zero] b {
+  color: var(--color-text-faint);
+}
+.qt__mot {
+  color: var(--color-text);
+  font-size: var(--text-small);
+}
+.qt__mot .faint {
+  font-size: var(--text-small);
+}
+.qt__none {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.qt__none b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+}
+
+/* Barre de répartition : tel quel, retouché, rejeté ; coupure de 2 px, biais des barres du système */
+.qbar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin-top: 8px;
+}
+.qbar i {
+  flex: var(--n) 1 0;
+  min-width: 0;
+  background: var(--badge-fg);
+  transform: skewX(var(--skew-gauge));
+}
+.qbar i[data-n='0'] {
+  display: none;
+}
+
+/* D'affilée : cinq cases, le nombre écrit à côté (le sixième et au-delà ne tiennent que dans le nombre) */
+.qrun {
+  display: grid;
+  grid-template-columns: 76px auto;
+  align-items: center;
+  gap: 4px 10px;
+}
+.qrun .gauge {
+  --gauge-h: 12px;
+}
+.qrun b {
+  font-family: var(--font-display);
+  font-size: var(--text-l);
+  font-weight: var(--weight-black);
+  line-height: 1;
+}
+.qrun__cand {
+  display: inline-flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-text);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+  line-height: 1.25;
+}
+.qrun__cand .glyph {
+  width: 14px;
+  height: 14px;
+  color: var(--color-status-ok);
+}
+
+.qt__btn .btn .icon {
+  transition: rotate var(--motion-hover) ease-out;
+}
+.qt__btn .btn[aria-expanded='true'] .icon {
+  rotate: 90deg;
+}
+
+/* Dépli : motifs comptés | derniers motifs et précisions */
+.qt__more > td {
+  padding: 0 10px 18px 4px;
+  background: var(--color-surface-hover);
+}
+.qmore {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  gap: 16px 32px;
+  padding-top: 6px;
+}
+.qmore__h {
+  margin: 0 0 8px;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+}
+.qmot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin: 0;
+}
+.qmot > div {
+  display: contents;
+}
+.qmot dt,
+.qmot dd {
+  margin: 0;
+  padding: 5px 0;
+  border-top: var(--border-width) solid var(--color-border);
+  font-size: var(--text-small);
+}
+.qmot dd {
+  font-family: var(--font-display);
+  font-weight: var(--weight-black);
+  text-align: right;
+}
+.qmot [data-zero] {
+  color: var(--color-text-faint);
+}
+.qlog {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.qlog li {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 14px;
+  padding: 8px 0;
+  border-top: var(--border-width) solid var(--color-border);
+}
+.qlog time {
+  color: var(--color-text-faint);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+.qlog__what {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+}
+.qlog__what .glyph {
+  color: var(--badge-fg);
+}
+.qlog__what span {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-medium);
+}
+.qlog q {
+  grid-column: 2;
+  max-width: 70ch;
+  font-size: var(--text-m);
+  quotes: '« ' ' »';
+  overflow-wrap: anywhere;
+}
+.qlog__bare {
+  grid-column: 2;
+  color: var(--color-text-faint);
+  font-size: var(--text-small);
+}
+.qlog a {
+  grid-column: 3;
+  grid-row: 1;
+  font-size: var(--text-s);
+}
+.qlog__empty {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* Comment on compte */
+.qdef {
+  margin-top: var(--space-4);
+  padding-top: 12px;
+  border-top: var(--border-width) solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.qdef summary {
+  width: fit-content;
+  color: var(--color-accent-strong);
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+.qdef dl {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 72ch);
+  gap: 6px 14px;
+  margin: 10px 0 0;
+}
+.qdef dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+}
+.qdef dt .glyph {
+  color: var(--badge-fg);
+}
+.qdef dd {
+  margin: 0;
+}
+
+/* ---------- Bloc qualité dans la fiche d'une action ---------- */
+.qfiche__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.qfiche__all {
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+}
+.qfiche__n {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.qfiche__n b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-l);
+  font-weight: var(--weight-black);
+}
+.qfiche__rates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.qfiche__rates li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 6px;
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.qfiche__rates .glyph {
+  grid-row: span 2;
+  width: 18px;
+  height: 18px;
+  color: var(--badge-fg);
+}
+.qfiche__rates b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-l);
+  font-weight: var(--weight-black);
+  line-height: 1;
+}
+.qfiche .ordre__fiche {
+  margin-top: 12px;
+}
+.qfiche .ordre__fiche q {
+  quotes: '« ' ' »';
+  overflow-wrap: anywhere;
+}
+.qfiche__none {
+  margin: 0;
+  font-size: var(--text-small);
+}
+.qfiche__none b {
+  font-family: var(--font-display);
+}
+
+/* ---------- Puces de motif de refus (RefusalReasons) ---------- */
+.qreasons {
+  display: grid;
+  gap: var(--space-3);
+}
+.qreasons__legend {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+}
+.qreasons__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.qchip {
+  --cut: var(--cut-xs);
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-control-s);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-control);
+  cursor: pointer;
+  transition: color var(--motion-hover) ease-out;
+}
+.qchip::before,
+.qchip::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.qchip::before {
+  inset: 0;
+  background: var(--color-border-strong);
+}
+.qchip::after {
+  inset: var(--border-width-control);
+  background: var(--color-surface-hover);
+  transition: background var(--motion-hover) ease-out;
+}
+.qchip:hover {
+  color: var(--color-text);
+}
+.qchip:hover::after {
+  background: var(--color-surface-strong);
+}
+.qchip[aria-pressed='true'] {
+  color: var(--color-text);
+  font-weight: var(--weight-bold);
+}
+.qchip[aria-pressed='true']::before {
+  background: var(--color-accent);
+}
+.qchip[aria-pressed='true']::after {
+  background: var(--color-accent-soft);
+}
+.qchip:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+.qchip:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+.qreasons__count {
+  justify-self: end;
+  color: var(--color-text-faint);
+  font-size: var(--text-s);
+}
+.qreasons__count[data-near='true'] {
+  color: var(--color-status-partiel);
+}
+
+/* ---------- Squelette (ADR-0036) ---------- */
+.qsk .qb__day b .skeleton-line,
+.qsk .qb__week b .skeleton-line {
+  font-size: inherit;
+  line-height: 1;
+}
+.qsk .qt__dec,
+.qsk .qt__rate {
+  font-family: var(--font-display);
+  font-size: var(--text-l);
+}
+.qsk .qt__rate .skeleton-line {
+  margin-left: auto;
+}
+.qsk .seg {
+  pointer-events: none;
+}
+.qsk__bar {
+  margin-top: 8px;
+}
+.qsk__axis-line {
+  grid-column: 1 / -1;
+}
+
+/* ---------- Largeurs ---------- */
+@media (max-width: 1100px) {
+  .qtop .run-instrs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .qtop .run-instrs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Sous 1400 px : la colonne des motifs se replie à zéro (cellules gardées, pour ne pas décaler les colonnes) ; les motifs
+   restent dans le dépli. */
+@media (max-width: 1400px) {
+  .qt col.c-mot {
+    width: 0;
+  }
+  .qt .qt__mot,
+  .qt thead .qt__h-mot {
+    padding: 0;
+    overflow: hidden;
+    font-size: 0;
+    visibility: hidden;
+  }
+}
+/* Sous 1100 px : une carte à coins coupés par action ; le panneau perd son cadre (pas de carte dans une carte) */
+@media (max-width: 1100px) {
+  .qtab.panel {
+    padding: 0;
+  }
+  .qtab.panel::before,
+  .qtab.panel::after {
+    display: none;
+  }
+  .qtab .zone-head,
+  .qtab .qtab__bar,
+  .qtab .qdef {
+    margin-right: var(--space-1);
+    margin-left: var(--space-1);
+  }
+  .qt,
+  .qt tbody {
+    display: block;
+  }
+  .qt colgroup,
+  .qt thead {
+    display: none;
+  }
+  .qt tbody {
+    display: grid;
+    gap: 10px;
+  }
+  .qt__row {
+    --cut: var(--cut-s);
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) repeat(3, minmax(0, 0.75fr)) auto;
+    grid-template-areas:
+      'act dec tq ret rej btn'
+      'mot mot mot run run run';
+    gap: 12px 14px;
+    padding: 14px 14px 16px;
+  }
+  .qt__row::before,
+  .qt__row::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  }
+  .qt__row::before {
+    inset: 0;
+    background: linear-gradient(135deg, var(--color-border-strong) 0 calc(var(--cut) + 7px), var(--color-border) calc(var(--cut) + 7px));
+  }
+  .qt__row::after {
+    inset: var(--border-width);
+    background: var(--color-surface);
+  }
+  .qt__row.is-open::before,
+  .qt__row.is-open::after {
+    clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--cut));
+  }
+  .qt__row.is-open::after {
+    inset: var(--border-width) var(--border-width) 0;
+  }
+  .qt__row > td,
+  .qt__row:hover > td,
+  .qt__row.is-open > td {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+  }
+  /* `.qt .is-num` (colonne du tableau, alignée à droite) l'emporterait sur la ligne ci-dessus : en carte, l'étiquette
+     et son chiffre s'alignent à gauche. */
+  .qt__row > td.is-num {
+    text-align: left;
+  }
+  .qt__act {
+    grid-area: act;
+  }
+  .qt__btn {
+    grid-area: btn;
+  }
+  .qt__dec {
+    grid-area: dec;
+  }
+  .qt__rate[data-k='tq'] {
+    grid-area: tq;
+  }
+  .qt__rate[data-k='ret'] {
+    grid-area: ret;
+  }
+  .qt__rate[data-k='rej'] {
+    grid-area: rej;
+  }
+  .qt .qt__mot {
+    grid-area: mot;
+    display: block;
+    overflow: visible;
+    font-size: var(--text-small);
+    visibility: visible;
+  }
+  .qt__run {
+    grid-area: run;
+  }
+  .qt__nodec {
+    grid-area: dec / dec / rej / rej;
+    align-self: center;
+  }
+  .qt__dec::before,
+  .qt__rate::before,
+  .qt__mot::before,
+  .qt__run::before {
+    content: attr(data-label);
+    display: flex;
+    align-items: center;
+    margin-bottom: 4px;
+    color: var(--color-text-faint);
+    font-family: var(--font-display);
+    font-size: var(--text-s);
+    font-weight: var(--weight-medium);
+  }
+  .qt__rate > span {
+    display: inline;
+    margin: 0 0 0 4px;
+  }
+  .qt__rate .qtrend--cell {
+    justify-content: flex-start;
+  }
+  .qt__mot,
+  .qt__run {
+    padding-top: 10px !important;
+    border-top: var(--border-width) solid var(--color-border) !important;
+  }
+  .qrun {
+    grid-template-columns: 96px auto minmax(0, 1fr);
+  }
+  .qrun__cand {
+    grid-column: auto;
+  }
+  .qt__more {
+    --cut: var(--cut-s);
+    position: relative;
+    isolation: isolate;
+    display: block;
+    margin-top: -10px;
+    padding: 0 14px 16px;
+  }
+  .qt__more::before,
+  .qt__more::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
+  }
+  .qt__more::before {
+    inset: 0;
+    background: var(--color-border);
+  }
+  .qt__more::after {
+    inset: 0 var(--border-width) var(--border-width);
+    background: var(--color-surface);
+  }
+  /* « .qt td:first-child » (4 px à gauche) l'emporterait : le dépli s'aligne sur le contenu de la carte */
+  .qt .qt__more > td {
+    display: block;
+    padding: 0;
+    background: none;
+  }
+  .qmore {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 12px;
+    border-top: var(--border-width) solid var(--color-border);
+  }
+  .qlog li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .qlog q,
+  .qlog__bare,
+  .qlog__what {
+    grid-column: 1 / -1;
+  }
+  .qlog time {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .qlog a {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .qdef dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .qdef dd {
+    margin-bottom: 8px;
+  }
+  .qsk .qt__rate .skeleton-line {
+    margin-left: 0;
+  }
+}
+@media (max-width: 820px) {
+  /* Cibles de 44 px au toucher */
+  .qt__sort,
+  .qt__act a,
+  .qlog a,
+  .qfiche__all,
+  .qhead__back {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch);
+  }
+  .qtab__bar .seg__item,
+  .qchip,
+  .qt__btn .btn {
+    min-height: var(--touch);
+  }
+  .qtab__bar .seg__item {
+    min-width: var(--touch);
+  }
+  .qt__btn .btn {
+    min-width: var(--touch);
+  }
+  .qdef summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch);
+  }
+}
+@media (max-width: 560px) {
+  .qhead__back {
+    display: none;
+  }
+  .qtab__bar .seg {
+    width: 100%;
+  }
+  .qtab__bar .seg__item {
+    flex: 1;
+    justify-content: center;
+  }
+  /* Téléphone : la carte s'empile (action, décisions, trois taux, motifs, d'affilée) */
+  .qt__row {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    grid-template-areas:
+      'act act act btn'
+      'dec dec dec dec'
+      'tq ret rej rej'
+      'mot mot mot mot'
+      'run run run run';
+    gap: 12px 10px;
+  }
+  .qt__nodec {
+    grid-area: dec;
+  }
+  .qfiche__rates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .qfiche__rates li {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .qfiche__rates .glyph {
+    grid-row: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qt__btn .btn .icon,
+  .qt__row > td,
+  .qchip,
+  .qchip::after {
+    transition: none;
+  }
+}

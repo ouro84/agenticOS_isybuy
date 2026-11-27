@@ -5,7 +5,10 @@ import type { KeyboardEvent, RefObject } from 'react';
 import type { ActionFilters } from '../actionsModel.ts';
 import { providerLabel } from '../provider.ts';
 import { CalendarIcon } from './ActionsIcons.tsx';
+import { qualityPath } from '../routes.ts';
 import { CloseIcon, SearchIcon } from './Icons.tsx';
+import { Link } from './Link.tsx';
+import { QualityIcon } from './QualityIcons.tsx';
 
 interface Props {
   filters: ActionFilters;
@@ -106,6 +109,11 @@ export function ActionsFilters({ filters, providers, shown, total, inputRef, onC
           </>
         )}
       </p>
+      {/* Outil, pas filtre : il ouvre l'écran Qualité (D211), hors des puces qui défilent pour rester toujours visible. */}
+      <Link to={qualityPath()} className="btn btn--sm afbar__tool" title="Qualité des décisions par action">
+        <QualityIcon />
+        Qualité
+      </Link>
     </div>
   );
 }

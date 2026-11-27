@@ -6,7 +6,7 @@ import type { ActionSummary, PlannedView, RunSummary, SubjectItem } from '../api
 import { activityOf, isLaunchable, lastResultOf, preflight, preflightReady } from '../actionsModel.ts';
 import type { LastResult, PreflightCheck } from '../actionsModel.ts';
 import { formatDate, formatWhen, plural, runnerLabel } from '../format.ts';
-import { useLinkState, useSubjects } from '../hooks.ts';
+import { useLinkState, useQualityReport, useSubjects } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel, matchesPattern } from '../launch.ts';
 import { actionsPath, homePath, navigate, requestTitleFocus, runPath, screenTitleRef, subjectPath } from '../routes.ts';
 import { isWaiting } from '../skeletonGate.ts';
@@ -16,9 +16,11 @@ import { BoltIcon, CrossIcon, RunnerIcon } from './ActionsIcons.tsx';
 import { ActionsScreen, NextPassage } from './ActionsView.tsx';
 import type { ActionsContext } from './ActionsView.tsx';
 import { ErrorBanner } from './ErrorBanner.tsx';
+import { ActionQualityBlock } from './ActionQualityBlock.tsx';
 import { Slot } from './Hud.tsx';
 import { SkeletonZone } from './Skeleton.tsx';
 import { FormSkeleton } from './skeletons/DetailSkeletons.tsx';
+import { QualityBlockSkeleton } from './skeletons/QualitySkeletons.tsx';
 import { Spinner } from './Icons.tsx';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
@@ -268,6 +270,11 @@ function SubjectField({ items, value, disabled, onChange, chosen, proposed, step
 function LaunchForm({ action, removed = false, running, activeCount, last, now }: FormProps) {
   const { params } = action;
   const paramsTitleId = useId();
+  // Bloc qualité (#42) : secondaire. Un squelette tient sa place le temps de la première lecture ; une erreur de lecture le
+  // tait (l'écran Qualité la dit). Les relectures suivantes gardent la mesure affichée.
+  const qualityPoll = useQualityReport(30);
+  const quality = qualityPoll.data;
+  const qualityLink = useLinkState();
   const prevolTitleId = useId();
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(params.map((param) => [param.name, param.default ?? ''])),
@@ -520,6 +527,10 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
           actionId={action.id}
         />
       ) : null}
+
+      <SkeletonZone waiting={isWaiting(qualityPoll.loading, quality, qualityPoll.error, qualityLink)} label="de la qualité" skeleton={<QualityBlockSkeleton />}>
+        {quality ? <ActionQualityBlock actionId={action.id} report={quality} /> : null}
+      </SkeletonZone>
 
       <section className="ordre__section" aria-labelledby={paramsTitleId}>
         <h4 className="ordre__sub" id={paramsTitleId}>

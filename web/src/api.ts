@@ -1,5 +1,7 @@
 // Client de l'API du serveur. Types recopiés du contrat : le front n'importe rien de src/.
 import type { CreateSubjectPayload } from './createSubjectModel.ts';
+import { decisionBody } from './refusalModel.ts';
+import type { RefusalDraft } from './refusalModel.ts';
 
 export type RunStatus =
   | 'OK'
@@ -534,14 +536,20 @@ export interface DecisionAck {
   decision: { outcome: 'refused' | 'accepted'; at: string } | null;
 }
 
-async function writeDecision(method: 'POST' | 'DELETE', id: string, signal?: AbortSignal, outcome: 'refused' | 'accepted' = 'refused'): Promise<DecisionAck> {
+async function writeDecision(
+  method: 'POST' | 'DELETE',
+  id: string,
+  signal?: AbortSignal,
+  outcome: 'refused' | 'accepted' = 'refused',
+  reason?: RefusalDraft,
+): Promise<DecisionAck> {
   let res: Response;
   try {
     res = await fetch(`${runUrl(id)}/decision`, {
       method,
       signal,
       headers: { Accept: 'application/json', 'X-AgenticOS': '1', ...(method === 'POST' && { 'Content-Type': 'application/json' }) },
-      ...(method === 'POST' && { body: JSON.stringify({ outcome }) }),
+      ...(method === 'POST' && { body: JSON.stringify(decisionBody(outcome, reason)) }),
     });
   } catch (err) {
     if (signal?.aborted) throw err;
@@ -555,7 +563,8 @@ async function writeDecision(method: 'POST' | 'DELETE', id: string, signal?: Abo
  * Tout refuser : pose le refus sur un run A_VALIDER avec propositions ; « Classer sans répondre » sur un A_REPONDRE avec
  * questions (#29). 409 : `reason` + `code` (non décidable, déjà autorisé).
  */
-export const refuseRun = (id: string, signal?: AbortSignal): Promise<DecisionAck> => writeDecision('POST', id, signal);
+export const refuseRun = (id: string, signal?: AbortSignal, reason?: RefusalDraft): Promise<DecisionAck> =>
+  writeDecision('POST', id, signal, 'refused', reason);
 
 /**
  * Annuler le refus (ou le classement sans réponse) : le run revient dans la boîte CR s'il y est attendu. Sur la racine

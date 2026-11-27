@@ -24,20 +24,22 @@ Le produit s'appelle iZy OS. Son nom technique, `agenticos`, reste dans le CLI (
 8. [Décider : les propositions d'un agent](#décider--les-propositions-dun-agent)
 9. [Répondre aux questions d'un agent](#répondre-aux-questions-dun-agent)
    - [Envoyer les questions à une autre action](#envoyer-les-questions-à-une-autre-action)
-10. [Rejouer et Continuer](#rejouer-et-continuer)
-11. [Retrouver un compte rendu](#retrouver-un-compte-rendu)
-12. [Suivre un sujet](#suivre-un-sujet)
+10. [Voir la qualité de mes agents](#voir-la-qualité-de-mes-agents)
+    - [Le motif d'un refus](#le-motif-dun-refus)
+11. [Rejouer et Continuer](#rejouer-et-continuer)
+12. [Retrouver un compte rendu](#retrouver-un-compte-rendu)
+13. [Suivre un sujet](#suivre-un-sujet)
     - [To-do Notion](#to-do-notion)
-13. [Déclarer une action](#déclarer-une-action)
+14. [Déclarer une action](#déclarer-une-action)
    - [Déclarer un parcours](#déclarer-un-parcours)
    - [Recevoir les questions d'un autre run](#recevoir-les-questions-dun-autre-run)
-14. [Ce qu'un run a le droit de faire](#ce-quun-run-a-le-droit-de-faire)
-15. [Où sont les fichiers](#où-sont-les-fichiers)
+15. [Ce qu'un run a le droit de faire](#ce-quun-run-a-le-droit-de-faire)
+16. [Où sont les fichiers](#où-sont-les-fichiers)
    - [Rétention des runs](#rétention-des-runs)
-16. [Configuration par utilisateur](#configuration-par-utilisateur)
-17. [Quand ça ne marche pas](#quand-ça-ne-marche-pas)
-18. [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là)
-19. [Lexique](#lexique)
+17. [Configuration par utilisateur](#configuration-par-utilisateur)
+18. [Quand ça ne marche pas](#quand-ça-ne-marche-pas)
+19. [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là)
+20. [Lexique](#lexique)
 
 ## À quoi ça sert
 
@@ -158,7 +160,7 @@ Puis le **Compte rendu** (le CR, voir « Relire un compte rendu »), avec ses m�
 
 Trois parties : la barre de filtres, la carte des passages repliée, puis deux colonnes : le **Panneau de commandes** à gauche et le panneau **Lancement** à droite.
 
-- La **barre de filtres** : un champ « Filtrer les actions : nom, description, fournisseur », des puces **Tous** et une puce par fournisseur, la bascule **Planifiées** (seules les actions dont une tâche du Planificateur porte un passage). Chaque mot tapé doit se trouver dans le libellé, l'identifiant, le fournisseur ou la description, sans accents ni casse. La touche `/` place le curseur dans le champ depuis l'écran (hors d'un champ de saisie), `Échap` efface la recherche. Le compte dit « 5 sur 21 actions » ; « Réinitialiser » remet les filtres à zéro. Le filtre est dans l'adresse (`q`, `provider`, `planned=1`) : il survit au rechargement et suit le lien vers une action.
+- La **barre de filtres** : un champ « Filtrer les actions : nom, description, fournisseur », des puces **Tous** et une puce par fournisseur, la bascule **Planifiées** (seules les actions dont une tâche du Planificateur porte un passage), puis le bouton **Qualité**, qui ouvre l'écran des décisions mesurées (`/qualite`, voir « Voir la qualité de mes agents »). Chaque mot tapé doit se trouver dans le libellé, l'identifiant, le fournisseur ou la description, sans accents ni casse. La touche `/` place le curseur dans le champ depuis l'écran (hors d'un champ de saisie), `Échap` efface la recherche. Le compte dit « 5 sur 21 actions » ; « Réinitialiser » remet les filtres à zéro. Le filtre est dans l'adresse (`q`, `provider`, `planned=1`) : il survit au rechargement et suit le lien vers une action.
 - Le **Panneau de commandes** range les actions en blocs, dans cet ordre. Un bloc vide disparaît.
   - **À regarder** : les actions dont le dernier passage est un défaut depuis moins de 14 jours (échec, panne, délai dépassé, arrêt, résultat inconnu), ou un passage manqué (la tâche planifiée n'a pas abouti, aucun run n'a suivi). Le plus récent d'abord ; une action en échec porte « Ouvrir le CR ». Un résultat plus récent qui n'est pas un défaut efface le défaut. Un CR à valider, à répondre ou partiel n'est pas un défaut : il relève de la boîte CR. Le bloc se replie et garde son état sur ce poste ; il disparaît tant qu'un filtre est posé.
   - **Planifiées** : une carte par action planifiée, la plus proche en tête et mise en avant. Chaque carte donne le compte à rebours (« 12 min », « 5 h 08 »), la date du prochain passage, le libellé, le statut et le dernier passage écrit. Le voyant et le mot se lisent en tête de carte, à droite du compte à rebours : « Prochain » (losange sarcelle) pour la plus proche, « En cours » (losange bleu) quand un run de l'action tourne ; plus aucune bande de couleur ne borde la carte. Une tâche désactivée ou sans date se lit en mot, sans compte à rebours.
@@ -168,7 +170,7 @@ Trois parties : la barre de filtres, la carte des passages repliée, puis deux c
 Une ligne d'action donne le voyant du dernier résultat, le libellé, la description sous le libellé (deux lignes au plus, texte entier au survol), les noms des paramètres (trois au plus), le fournisseur, le dernier passage (« Échec · il y a 3 j », « En cours », « Jamais lancée ») et le prochain passage avec son compte à rebours, ou « à la demande ». Sans description, la ligne n'affiche rien de plus.
 
 - La **Carte des passages** est repliée en bandeau d'une ligne (« Carte des passages · 3 planifiées, prochain passage dans 12 min ») sous la barre de filtres ; « Ouvrir » la déplie. Elle n'apparaît que s'il y a une action planifiée ou si le Planificateur est en erreur. Ouverte, elle montre un couloir par action planifiée sur 15 jours. Repères : dernier résultat (lien vers son CR), passage manqué (code au survol), prochain passage, trait « maintenant ». À gauche du couloir : le compte à rebours et la recharge (une case par douzième de l'intervalle entre deux passages).
-- Le panneau **Lancement** (`/actions/:id`) : l'action choisie. Sa fiche donne l'exécutant, le dernier résultat (lien vers le CR) et, pour une action planifiée, le prochain passage et la tâche du Planificateur (« Passage manqué … » quand aucun run n'a suivi un lancement raté). Puis les paramètres, le pré-vol et le bouton de lancement (voir « Lancer une action »). Sans action choisie, `/actions` ne montre qu'une invite, avec le rappel de `/` et de `Ctrl+K`.
+- Le panneau **Lancement** (`/actions/:id`) : l'action choisie. Sa fiche donne l'exécutant, le dernier résultat (lien vers le CR) et, pour une action planifiée, le prochain passage et la tâche du Planificateur (« Passage manqué … » quand aucun run n'a suivi un lancement raté). Puis le **bloc Qualité** de l'action (voir « Voir la qualité de mes agents »), les paramètres, le pré-vol et le bouton de lancement (voir « Lancer une action »). Sans action choisie, `/actions` ne montre qu'une invite, avec le rappel de `/` et de `Ctrl+K`.
 - Les déclencheurs cloud ne se lancent pas d'ici : une note au bas du panneau compte les déclencheurs et renvoie à la boîte.
 - Si aucune action ne correspond au filtre, l'écran le dit et propose « Réinitialiser » et, quand il y a une recherche, « Chercher dans l'Historique ».
 
@@ -207,7 +209,7 @@ Ce que l'écran retient sur ce poste (préférence du navigateur, jamais dans l'
 
 ### Pendant le chargement
 
-Quand un écran s'ouvre et que le serveur met du temps à répondre, la page se dessine d'abord à vide : des barres grises aux places du texte, des cases grises aux places des pastilles et des jauges, les titres et les boutons fixes restant lisibles. C'est un **squelette** : il dit « la page arrive » et en montre la forme. Il touche l'Accueil (boîte, sujets récents, to-do), Actions, Historique, Sujets, la page d'un sujet, la page d'un run (étapes en direct et transcript compris), l'aperçu d'un fichier, le formulaire de lancement et la palette `Ctrl+K`.
+Quand un écran s'ouvre et que le serveur met du temps à répondre, la page se dessine d'abord à vide : des barres grises aux places du texte, des cases grises aux places des pastilles et des jauges, les titres et les boutons fixes restant lisibles. C'est un **squelette** : il dit « la page arrive » et en montre la forme. Il touche l'Accueil (boîte, sujets récents, to-do), Actions, Historique, Sujets, la page d'un sujet, la page d'un run (étapes en direct et transcript compris), l'aperçu d'un fichier, le formulaire de lancement, l'écran Qualité (et le bloc Qualité de la fiche d'une action) et la palette `Ctrl+K`.
 
 - **Seulement au premier chargement.** Un écran qui a déjà ses données ne repasse jamais en squelette : une mise à jour en direct ou un rechargement garde la vue précédente.
 - **Après 150 ms.** Une réponse plus rapide s'affiche d'un coup, sans squelette ni clignotement. Une fois affiché, le squelette reste 300 ms au moins, pour ne pas faire un éclair.
@@ -339,9 +341,9 @@ L'écran **Décider** (`/decider`) réunit en une file ce qui attend un geste de
 
 **Décider sur place.** À partir de 820 px, la liste est à gauche et l'élément ouvert à droite ; `J` et `K` passent à l'élément suivant ou précédent. Dessous, c'est une liste unique où l'élément se déplie sur place (un seul à la fois). Ce que je vois est ce que montre la page du run : les questions avec leurs réponses, les propositions avec leur aperçu en « avant → après » (l'avant barré en rouge, l'après en vert, `+` et `−` pour ajouter et retirer ; une ligne sans forme reste en police machine, et « Texte brut de l'agent » montre l'original), et pour une révision ou une recette le résumé du CR avec « Ouvrir le run ». « Ouvrir la fiche » ouvre le fichier produit d'une recette.
 
-Les gestes sont ceux des pages existantes : répondre ou « Classer sans répondre », « Autoriser et continuer » ou « Tout refuser » (un premier clic arme le refus, un second le confirme ; aucun motif n’est demandé), « Valider la révision » ou « Classer », « Recette faite » ou « Classer ». Après un geste, l'élément se replie, les autres remontent et l'élément suivant s'ouvre. Une ligne de trace reste en tête : « Refusée à 12:31 : … », avec « Annuler » qui remet l'élément dans la file (un refus et une recette faite s'annulent ; une suite déjà lancée ne s'annule pas) et « Fermer » qui la retire.
+Les gestes sont ceux des pages existantes : répondre ou « Classer sans répondre », « Autoriser et continuer » ou « Tout refuser » (un premier clic arme le refus et ouvre les puces du motif et la précision, un second le confirme ; le motif et la précision sont facultatifs, voir « Le motif d'un refus »), « Valider la révision » ou « Classer », « Recette faite » ou « Classer ». Après un geste, l'élément se replie, les autres remontent et l'élément suivant s'ouvre. Une ligne de trace reste en tête : « Refusée à 12:31 : … », avec « Annuler » qui remet l'élément dans la file (un refus et une recette faite s'annulent ; une suite déjà lancée ne s'annule pas) et « Fermer » qui la retire.
 
-**Valider en lot.** Je coche des éléments (la case d'un groupe les coche tous) ; une barre apparaît en bas avec « Classer », « Refuser » et « Autoriser », chacun suivi du nombre d'éléments qu'il touche. « Classer » ne touche pas les propositions : pour elles, classer revient à refuser. Les trois gestes ouvrent d'abord un récapitulatif : ce qui part (suites lancées, révisions validées, recettes marquées faites, éléments classés ou refusés), pour « Autoriser » les outils accordés, et les aperçus non ouverts (« Les ouvrir avant d'envoyer »). Il reste ouvert jusqu'à « Confirmer » ; « Annuler » et `Échap` le ferment, gardent la sélection et rendent le focus au bouton du geste. Les gestes partent un par un, chacun avec son contrôle habituel ; une erreur n'arrête pas le lot, sauf quand le plafond de lancements simultanés est atteint (les lignes restantes disent « Non lancée »). Le résultat dit ligne par ligne « Partie », « Faite », « Refusée » ou « Erreur », avec « Annuler » ou « Voir la suite ».
+**Valider en lot.** Je coche des éléments (la case d'un groupe les coche tous) ; une barre apparaît en bas avec « Classer », « Refuser » et « Autoriser », chacun suivi du nombre d'éléments qu'il touche. « Classer » ne touche pas les propositions : pour elles, classer revient à refuser. Sur des révisions, un « Classer » en lot compte comme un rejet sans motif ; sur des CR à répondre, il ne compte pas. Les trois gestes ouvrent d'abord un récapitulatif (un refus en lot ne demande pas de motif : il compte « sans motif ») : ce qui part (suites lancées, révisions validées, recettes marquées faites, éléments classés ou refusés), pour « Autoriser » les outils accordés, et les aperçus non ouverts (« Les ouvrir avant d'envoyer »). Il reste ouvert jusqu'à « Confirmer » ; « Annuler » et `Échap` le ferment, gardent la sélection et rendent le focus au bouton du geste. Les gestes partent un par un, chacun avec son contrôle habituel ; une erreur n'arrête pas le lot, sauf quand le plafond de lancements simultanés est atteint (les lignes restantes disent « Non lancée »). Le résultat dit ligne par ligne « Partie », « Faite », « Refusée » ou « Erreur », avec « Annuler » ou « Voir la suite ».
 
 **Un lien direct.** `/decider?run=<id>` ouvre la file avec cet élément déplié (l'id est celui du run affiché ou de la racine d'une révision) ; une fois ouvert, `?run=` quitte l'adresse. Un CR qui n'est pas dans la file (ceux de « À relire ») s'ouvre sur la page de son run. C'est ce que fait le lien « Décider » du bloc Notion d'un sujet.
 
@@ -351,7 +353,7 @@ Les gestes sont ceux des pages existantes : répondre ou « Classer sans répond
 
 Un agent qui veut faire une écriture qu'il n'a pas le droit de faire seul (un commentaire Jira par exemple) ne la tente pas. Il la décrit à la fin de son CR et finit en `A_VALIDER`. Le détail du run affiche alors une carte par proposition : la cible, le nom exact de l'outil, un aperçu du contenu.
 
-Je coche ce que j'accepte, puis « Autoriser et continuer ». iZy OS relance la session de l'agent avec les seuls outils cochés et lui ordonne d'exécuter les seules propositions retenues. Cette suite joue le rôle du chef : elle part sans la fiche d'agent de l'action, puisqu'une fiche comme celles d'AgentPO interdit justement les écritures externes, et sans sous-agent (ADR-0023). Comme une reprise garderait la fiche de la session, la suite prend à sa place l'agent intégré `general-purpose` de Claude Code (ADR-0024). La suite s'ouvre en direct, et son CR liste les appels réellement faits avec les outils accordés. « Tout refuser » clôt la décision sans rien lancer (et s'annule).
+Je coche ce que j'accepte, puis « Autoriser et continuer ». iZy OS relance la session de l'agent avec les seuls outils cochés et lui ordonne d'exécuter les seules propositions retenues. Cette suite joue le rôle du chef : elle part sans la fiche d'agent de l'action, puisqu'une fiche comme celles d'AgentPO interdit justement les écritures externes, et sans sous-agent (ADR-0023). Comme une reprise garderait la fiche de la session, la suite prend à sa place l'agent intégré `general-purpose` de Claude Code (ADR-0024). La suite s'ouvre en direct, et son CR liste les appels réellement faits avec les outils accordés. « Tout refuser » clôt la décision sans rien lancer (et s'annule) ; il me laisse dire pourquoi (voir « Le motif d'un refus »).
 
 Avant de cliquer :
 
@@ -410,6 +412,58 @@ Quand les questions d'un agent portent sur un autre livrable que le sien (la spe
 **Ce qui revient sur le run d'origine.** Après validation, les questions traitées vont dans le repli « Questions traitées », avec le résumé de la cible et « Voir la révision ». Les autres redeviennent répondables, avec le repère « envoyée à <run>, non traitée ». Mon brouillon est gardé. Si le run d'origine est `A_REPONDRE` et qu'il reste des questions, il revient dans la boîte CR. Après un classement, les questions restent ouvertes, et « Envoyer à… » repart.
 
 **La limite.** Une réponse envoyée depuis l'écran de réponse et un « Envoyer à… » lancés au même moment peuvent partir tous les deux. La cible et la suite font alors le même travail deux fois. Aucun fichier n'est abîmé. Un brouillon modifié après l'envoi n'est pas renvoyé : il part au prochain envoi.
+
+## Voir la qualité de mes agents
+
+L'écran **Qualité** (`/qualite`) dit, action par action, ce que je prends tel quel, ce que je retouche, ce que je rejette, et si ça s'améliore. Je l'ouvre :
+
+- par le bouton **Qualité** au bout de la barre de filtres d'Actions (l'onglet Actions reste allumé) ;
+- par le lien **Toute la qualité** du bloc Qualité de la fiche d'une action : l'écran s'ouvre sur cette action, dépliée ;
+- par la palette (`Ctrl+K`, « qualité ») ; « qualité » suivi d'un mot du nom ou du fournisseur d'une action propose « Qualité · <action> », qui ouvre l'écran sur elle ;
+- par l'adresse : `/qualite?action=<id>` déplie l'action.
+
+**Ce qui est mesuré.** Un geste de ma part sur le travail d'un agent. Trois verdicts :
+
+- **Tel quel** : toutes les propositions accordables autorisées sans précision, révision acceptée, réponses toutes sur la recommandation de l'agent, recette faite.
+- **Retouché** : autorisation partielle ou avec une précision, réponse qui s'écarte de la recommandation.
+- **Rejeté** : « Tout refuser », avec ou sans motif, ou « Classer » une révision (un classement de révision vaut un rejet sans motif).
+
+Ne comptent pas : « Classer » un CR à répondre sans répondre, un run OK ou PARTIEL que je n'ai fait que lire (la lecture automatique ne vaut pas validation), une recette classée sans être faite, les entrées héritées du journal d'AgentPO. Le serveur note le verdict dans le `marks.json` du run décidé, juste après le geste, sans rien changer à ce que le geste fait ; « Annuler » un refus, une validation de révision ou une recette faite retire la mesure (une autorisation ne s'annule pas). L'historique commence au jour du déploiement.
+
+**Les jauges du jour et de la semaine.** Quatre instruments en tête : **Runs OK** (part des runs du jour qui finissent OK ; à valider et à répondre comptent OK, arrêté se compte à part), **Coût**, **Temps machine** (somme des durées des runs) et **Temps de décision** (médiane du temps entre la fin d'un run et ma décision). Chacun donne le chiffre d'aujourd'hui en gros, la semaine à côté (du lundi au dimanche), la tendance, et sept barres, une par jour : aujourd'hui en sarcelle, un jour sans valeur en trait plat, et pour Runs OK le pied rouge qui dit la part des pannes. Survoler une barre donne le jour et sa valeur ; un lecteur d'écran lit les sept valeurs.
+
+**La tendance.** Les 7 derniers jours (aujourd'hui compris) sont comparés à « d'habitude », la moyenne des 4 semaines d'avant (jours 8 à 35). Un mot porte le verdict :
+
+- **mieux** (vert) et **moins bien** (ocre : le rouge reste aux pannes) ; un rejet, un coût ou un temps de décision en hausse est « moins bien » ;
+- **comme d'habitude** : moins de 10 % d'écart relatif ;
+- **pas assez de recul** : moins de 5 décisions sur 7 jours, ou moins de 2 semaines d'historique ; ni flèche ni couleur. Les premières semaines suivant le déploiement le disent presque partout ;
+- **plus** ou **moins** pour le temps machine, sans couleur : ni bien ni mal.
+
+La flèche dit seulement le sens de la valeur (elle monte, elle baisse), jamais le verdict. Sous le mot : l'écart chiffré, puis « 7 j : x ; d'habitude : y ». Il n'y a pas de trait « d'habitude » sur les barres.
+
+**Le tableau par action.** Au-dessous, une ligne par action, sur la période que je choisis (**1 j**, **7 j**, **30 j** ; 30 j au départ). Un clic sur un en-tête de colonne trie, un second inverse ; l'ordre de départ est le nombre de décisions, décroissant, les actions sans décision en bas (« Pas encore de décision : n runs sur 30 jours », jamais 0 %). Les colonnes :
+
+- **Décisions** : le nombre sur le nombre de runs, et une barre tel quel, retouché, rejeté ;
+- **Tel quel**, **Retouché**, **Rejeté** : taux et nombre. La tendance de « tel quel » et de « rejeté » est toujours calculée sur 7 jours, quelle que soit la période du tableau ;
+- **Motifs de rejet** : les motifs comptés (sous 1 400 px, ils passent dans le dépli) ;
+- **D'affilée** : le nombre de « tel quel » de suite jusqu'à la dernière décision, sur toute l'histoire, quelle que soit la période, en cinq cases. À 5, l'action est « **candidate à l'automatique** » : c'est une information, sans bouton et sans effet ; rien ne passe en automatique tout seul.
+
+Le chevron au bout de la ligne la déplie : les six comptes de motifs (les cinq puces et « sans motif ») et les derniers motifs et précisions, datés, avec le texte que j'ai écrit et un lien vers le run. Sous 1 100 px, chaque action devient une carte, sans tri possible : l'ordre reste celui du dernier tri choisi en bureau (par défaut, le plus de décisions d'abord). Au pied du tableau, **Comment on compte** (replié) redonne ces définitions, avec celle de la tendance.
+
+**Le bloc de la fiche d'une action.** Sous la fiche du panneau Lancement, avant « Paramètres » : « Qualité · 30 jours », avec le nombre de décisions sur les runs, la barre, les trois taux (et la tendance de tel quel et de rejet), les motifs de rejet, « D'affilée » et le dernier motif avec son texte. Une action sans décision dit « Pas encore de décision » et le nombre de runs ; si son dernier run attend ma décision, elle le dit. « Toute la qualité » ouvre l'écran sur cette action. Le bloc a son squelette au premier chargement ; si la lecture échoue, il disparaît sans bruit (l'écran Qualité, lui, affiche l'erreur).
+
+**Au fil de la journée.** L'écran se relit tout seul toutes les minutes tant que l'onglet est visible, sans repasser en squelette ; le changement de période garde la vue précédente le temps de la réponse. Les trois verdicts ont chacun leur forme (coche, demi-disque, croix), pas seulement leur couleur.
+
+### Le motif d'un refus
+
+Quand je refuse les propositions d'un agent (page d'un run ou file « Décider »), un premier clic sur « Tout refuser » arme le refus et ouvre, sous les propositions :
+
+- cinq puces, une seule active à la fois (un second clic la retire) : **Inexact**, **Incomplet**, **Mauvaise cible**, **Déjà fait**, **Pas maintenant** ;
+- une **Précision**, texte libre de 2 000 caractères au plus : « ce qu'il fallait faire autrement ».
+
+Les deux sont facultatifs : refuser sans motif reste possible. Le bouton devient « Confirmer le refus » ; un second clic envoie. Le motif et le texte sont gardés avec la mesure, comptés par action dans l'écran Qualité et cités dans le dépli. Dans la file « Décider », un refus **en lot** ne propose pas de motif : il compte « sans motif ». Le texte de la précision d'une autorisation partielle ou de la note d'une réponse est aussi gardé, comme précision du « retouché ».
+
+Le motif et la précision d'un refus ne partent vers aucun agent ni fournisseur : ils restent dans `marks.json` et ne servent qu'à la mesure (apprendre des refus, puis promouvoir une action, sont des chantiers à part).
 
 ## Rejouer et Continuer
 
@@ -965,7 +1019,7 @@ AgenticOS/
     claude-debug.log        journal de débogage de claude (seulement avec `claudeDebugLog: true` ; hors rétention)
     prepare/                données écrites par le script de préparation (action avec `prepare`) ; .gz après 7 jours
     retention.json          ce que la rétention a compressé ou purgé (écrit par agenticos prune seul)
-    marks.json              lecture et refus (écrit par le serveur seul)
+    marks.json              lecture, refus et mesure de qualité `qualite` (écrit par le serveur seul)
     reponses.json           brouillon et envoi des réponses aux questions (écrit par le serveur seul)
     stop.request            demande d'arrêt
   state/
@@ -1073,6 +1127,7 @@ taskFolders: ['\AgentPO\', '\AgenticOS\']
 - Les propositions sur Jira : seul `product-spec` déclare un outil proposable (`createJiraIssue`, prouvé le 23 novembre 2026 : 10 tickets créés sur 12). Les liens entre tickets n'ont pas encore d'outil proposable.
 - AgentQA : `qa-testabilite` a fait ses deux premiers runs réels le 23 novembre 2026 (OK, aucun refus de permission). `qa-conception` et `qa-jeux-de-donnees` suivront, chacune après la preuve de la précédente (#26). Un run joue le chef pour une étape de la chaîne du lot 1, finit en `OK` et rend ses questions dans une section « À trancher par Arnaud ». Je les reprends dans le panneau de réponse ou, pour une relance libre, par Continuer ; ni l'un ni l'autre n'enchaîne sur l'étape suivante.
 - Le lien « CR suivant non lu » depuis le détail d'un run (M5).
+- La qualité : la commande `agenticos marks` n'exporte pas encore la marque `qualite` (issue à ouvrir après le 30 novembre 2026, `src/runs/` étant gelé pendant l'observation de M5) ; en attendant, `GET /api/quality` donne les mêmes chiffres. « Candidate à l'automatique » n'est qu'un repère : la promotion d'une action en automatique et la réinjection des motifs côté fournisseur restent à faire (M8).
 - M5, basculer : routines AgentPO passées à `agenticos run`, retrait du journal hérité. Les toasts Windows, le prochain passage et le dernier résultat des tâches planifiées sont livrés ; la bascule elle-même reste à faire.
 - Sans jalon : purge des transcripts après 90 jours, scripts Python (le runner n'accepte que `.ps1` et `.exe`).
 
@@ -1097,6 +1152,9 @@ Le détail est dans `docs/roadmap.md` et `docs/PRD.md` ; les décisions d'archit
 - Relevé : la grille de l'Historique, une colonne par jour et une case par run.
 - iZy : le petit robot, en grand sur l'accueil et en miniature dans la barre haute, qui montre l'état de l'outil et commente les événements.
 - Proposition : une écriture qu'un agent décrit au lieu de la faire, et que j'accorde ou non.
+- Mesure de qualité : le verdict de mon geste sur le travail d'un agent (tel quel, retouché, rejeté), noté dans le `marks.json` du run décidé. Les jauges et le tableau de l'écran Qualité se calculent à la lecture depuis ces marques.
+- Tel quel, retouché, rejeté : les trois verdicts d'une décision. Tel quel : accepté sans rien changer ; retouché : accepté avec une précision ou en partie ; rejeté : refusé.
+- D'affilée : le nombre de décisions « tel quel » de suite d'une action ; à 5, elle est « candidate à l'automatique » (un repère, sans effet).
 - Sujet : un travail suivi dans la durée (une évolution, une demande, un bogue), un dossier `sujets/<id>/` avec son `sujet.yaml`. Il rassemble ses liens et ses runs.
 - Parcours : l'enchaînement d'étapes d'un sujet, déclaré par le fournisseur dans son manifeste (bloc `parcours`).
 - Étape : un maillon du parcours ; elle lance une action ou, sans action, sert de jalon.

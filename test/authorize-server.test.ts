@@ -489,7 +489,9 @@ describe('/api/runs/:id/decision — refuser, annuler', () => {
     assert.equal((await send(url, { method: 'POST', headers: { 'x-agenticos': '1', 'content-type': 'text/plain' }, body })).status, 415);
     assert.equal((await send(url, { method: 'DELETE' })).status, 403);
     assert.equal((await send(url, { method: 'DELETE', headers: { 'x-agenticos': '1', origin: 'http://evil.example' } })).status, 403);
-    assert.equal((await post(url, 'x'.repeat(2_000))).status, 413);
+    assert.equal((await post(url, 'x'.repeat(2_000))).status, 400, 'JSON invalide sous la limite de 12 Ko');
+    assert.equal((await post(url, JSON.stringify({ outcome: 'refused', inconnu: 'x'.repeat(2_000) }))).status, 400, 'champ inconnu');
+    assert.equal((await post(url, 'x'.repeat(13 * 1024))).status, 413);
     assert.equal((await detail(parent)).decision, null, 'rien n’a été posé');
   });
 

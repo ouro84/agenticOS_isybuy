@@ -5,7 +5,7 @@ import { EMPTY_FILTERS, periodPatch, toSearch } from './filters.ts';
 import { BUBBLE_LEVELS } from './prefs.ts';
 import type { BubbleLevel, Prefs } from './prefs.ts';
 import { decidePath } from './decideModel.ts';
-import { runPath } from './routes.ts';
+import { qualityPath, runPath } from './routes.ts';
 import { providerLabel } from './provider.ts';
 import { normalizeText } from './text.ts';
 import type { ActionSummary as ActionView } from './api.ts';
@@ -358,4 +358,49 @@ export function liveCommand(runId: string | null): DecideCommand {
     keywords: 'run direct en cours live suivre agent',
     path: runId === null ? null : runPath(runId),
   };
+}
+
+// ---------- Écran « Qualité » (#42, lot 10) ----------
+
+export interface QualityCommand {
+  id: string;
+  label: string;
+  meta: string;
+  keywords: string;
+  path: string;
+}
+
+/** Entrée « Qualité » du groupe Écran : l'écran des décisions mesurées par action. */
+export function qualityCommand(): QualityCommand {
+  return {
+    id: 'cmd:quality',
+    label: 'Qualité',
+    meta: 'Vos décisions par action : tel quel, retouché, rejeté, et si ça s’améliore',
+    keywords: 'qualite mesure actions decisions tel quel retouche rejete taux tendance jauges',
+    path: qualityPath(),
+  };
+}
+
+/**
+ * « Qualité · <action> » : proposée quand la saisie porte un mot qui commence « qualité » (au moins « qua ») et au moins un
+ * autre mot, tous les autres mots se trouvant dans le libellé, l'id ou le fournisseur de l'action. Ouvre l'écran avec l'action dépliée.
+ */
+export function qualityActionCommands(actions: readonly ActionView[], query: string): QualityCommand[] {
+  const terms = normalizeText(query).split(/\s+/).filter(Boolean);
+  const at = terms.findIndex((term) => term.length >= 3 && 'qualite'.startsWith(term));
+  if (at < 0) return [];
+  const rest = terms.filter((_, i) => i !== at);
+  if (rest.length === 0) return [];
+  return actions
+    .filter((action) => {
+      const haystack = normalizeText(`${action.label} ${action.id} ${providerLabel(action.provider)}`);
+      return rest.every((term) => haystack.includes(term));
+    })
+    .map((action) => ({
+      id: `cmd:quality:${action.id}`,
+      label: `Qualité · ${action.label}`,
+      meta: 'Ouvre l’écran Qualité sur cette action, dépliée',
+      keywords: `qualite ${action.id}`,
+      path: qualityPath(action.id),
+    }));
 }
