@@ -543,3 +543,69 @@
 .proposals__calls li .proposals__tool {
   justify-self: start;
 }
+
+/* Aperçu en diff (#41, D209) : texte lu, jamais interprété. Barlow pour le diff, mono pour ce qui n'a aucune forme. */
+.proposals__recognized {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+.proposals__diff {
+  width: 100%;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  list-style: none;
+  display: grid;
+  gap: var(--space-1);
+  border-radius: var(--radius-s);
+  background: var(--color-code-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+  /* Huit lignes de texte repliées ; « Tout afficher » lève la borne. */
+  max-height: calc(8 * 1lh + 2 * var(--space-2) + 7 * var(--space-1));
+  overflow: hidden;
+}
+.proposals__diff[data-expanded='true'] {
+  max-height: none;
+}
+.proposals__diffline {
+  white-space: pre-wrap;
+}
+.proposals__diffline--raw {
+  font-family: var(--font-mono);
+}
+.proposals__field {
+  font-weight: var(--weight-medium);
+}
+.proposals__before {
+  color: var(--color-status-echec);
+  text-decoration: line-through;
+}
+.proposals__after {
+  color: var(--color-status-ok);
+  text-decoration: none;
+}
+.proposals__mark {
+  display: inline-block;
+  width: 1.25ch;
+  margin-right: var(--space-1);
+  font-weight: var(--weight-medium);
+}
+.proposals__diffline[data-kind='add'] .proposals__mark {
+  color: var(--color-status-ok);
+}
+.proposals__diffline[data-kind='remove'] .proposals__mark {
+  color: var(--color-status-echec);
+}
+.proposals__previewtools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+.proposals__refusal {
+  margin: 0 0 var(--space-3);
+  padding: 0 var(--space-5);
+}

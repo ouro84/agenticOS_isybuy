@@ -86,3 +86,27 @@ describe('parsePreview', () => {
     assert.equal(parsePreview('+ a').hidden, 0);
   });
 });
+
+describe('parsePreview, aperçus réels', () => {
+  /** Rendu sans perte : les lignes brutes gardent le texte, les autres redonnent leurs champs (blancs normalisés). */
+  const rebuilt = (lines: ReturnType<typeof parsePreview>['lines']): string =>
+    lines
+      .map((l) => (l.kind === 'raw' ? l.text : l.kind === 'change' ? `${l.field} : ${l.before} → ${l.after}` : `${l.kind === 'add' ? '+' : '−'} ${l.text}`))
+      .join('\n');
+
+  it('aperçu d\'une proposition Notion du run de preuve de #38 : une ligne brute, rien perdu', () => {
+    const text = 'titre : [test iZy OS] Sujet local de preuve ; Statut : Idée ; Owner : me ; Jira : vide ; corps vide';
+    const r = parsePreview(text);
+    assert.equal(r.lines.length, 1);
+    assert.equal(r.recognized, 0);
+    assert.equal(r.hidden, 0);
+    assert.deepEqual(r.lines, [{ kind: 'raw', text }]);
+    assert.equal(rebuilt(r.lines), text);
+  });
+  it('même aperçu écrit en lignes avec un changement : tout le texte se retrouve', () => {
+    const text = 'titre : [test iZy OS] Sujet local de preuve\nStatut : Idée → À lancer\nOwner : me\n+ corps : section Notes';
+    const r = parsePreview(text);
+    assert.equal(r.recognized, 2);
+    assert.equal(rebuilt(r.lines).replace(/\s+/g, ' '), text.replace(/\s+/g, ' '));
+  });
+});

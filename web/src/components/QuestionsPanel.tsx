@@ -483,7 +483,7 @@ function RecapList({ questions, state, onGo, ranks, untreatedBy }: RecapListProp
  * « Classer sans répondre » (#29) : la marque `decision` du run, comme « Tout refuser » d'un A_VALIDER ; le run sort de la
  * boîte CR une fois lu et l'envoi est refusé tant que le classement tient. Classé : la date et « Annuler ».
  */
-function Classify({ run, reload }: { run: RunDetail; reload: () => void }) {
+function Classify({ run, reload, onSent }: { run: RunDetail; reload: () => void; onSent?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
@@ -505,6 +505,7 @@ function Classify({ run, reload }: { run: RunDetail; reload: () => void }) {
       await (classify ? refuseRun(run.id) : cancelRefusal(run.id));
       if (!mounted.current) return;
       setAnnounce(classify ? 'Questions classées sans réponse. Le classement peut être annulé.' : 'Classement annulé : les questions sont de nouveau à répondre.');
+      if (classify) onSent?.();
       reload();
     } catch (err) {
       if (!mounted.current) return;
@@ -569,10 +570,12 @@ interface FormProps {
   /** Rang d'affichage de chaque question dans la liste complète, et son effectif (#30) : les questions fermées gardent leur rang. */
   ranks: Record<string, number>;
   totalQuestions: number;
+  /** Appelé après l'envoi des réponses, avant la navigation vers la suite (file « À décider », #41). */
+  onSent?: () => void;
 }
 
 /** Saisie : une question à la fois, récap, brouillon enregistré, envoi. */
-function AnswerForm({ run, view, stale, onStale, onReload, reload, sends, ranks, totalQuestions }: FormProps) {
+function AnswerForm({ run, view, stale, onStale, onReload, reload, sends, ranks, totalQuestions, onSent }: FormProps) {
   const uid = useId();
   const [state, dispatch] = useReducer(reduce, view, (shown) => initialState(shown, shown.draft, shown.inherited));
   const [save, setSave] = useState<SaveState>(() => (view.draft ? { phase: 'saved', at: view.draft.updatedAt } : { phase: 'idle' }));
@@ -708,6 +711,7 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload, sends, ranks,
       const { id } = await sendAnswers(run.id, { expect: view.fingerprint, ...toPayload(latest.current) });
       if (!mounted.current) return;
       saved.current = JSON.stringify(toDraftPayload(latest.current));
+      onSent?.();
       requestTitleFocus();
       navigate(runPath(id));
     } catch (err) {
@@ -875,7 +879,7 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload, sends, ranks,
         ) : null}
         <div className="qpanel__actions">
           {/* Classer ne vaut que pour un A_REPONDRE : sur un A_VALIDER, la même marque refuserait les propositions. */}
-          {run.status === 'A_REPONDRE' ? <Classify run={run} reload={reload} /> : null}
+          {run.status === 'A_REPONDRE' ? <Classify run={run} reload={reload} onSent={onSent} /> : null}
           <button
             type="button"
             className="btn btn-soft"
@@ -984,7 +988,7 @@ function Ignored({ items }: { items: Question[] }) {
  * envoyées, un A_REPONDRE avec questions exploitables garde « Classer sans répondre » (session expirée, autre poste…).
  * Origine verrouillée par un envoi à une autre action (#30) : le récapitulatif des brouillons, grisé, sans rien de cliquable.
  */
-function ReadOnly({ run, view, reload, ranks }: { run: RunDetail; view: QuestionsView; reload: () => void; ranks: Record<string, number> }) {
+function ReadOnly({ run, view, reload, ranks, onSent }: { run: RunDetail; view: QuestionsView; reload: () => void; ranks: Record<string, number>; onSent?: () => void }) {
   const state = initialState(view, view.draft, view.inherited);
   const questions = state.order.map((id) => view.items.find((item) => item.id === id) as Question);
   const sent = view.draft?.sentAt ? view.draft : null;
@@ -1036,7 +1040,7 @@ function ReadOnly({ run, view, reload, ranks }: { run: RunDetail; view: Question
       <SendWarnings warnings={run.send?.warnings ?? []} />
       <PreviousSends run={run} sends={earlierSends(view.draft, false)} />
       <SendHistory run={run} />
-      {classifiable || classed ? <Classify run={run} reload={reload} /> : null}
+      {classifiable || classed ? <Classify run={run} reload={reload} onSent={onSent} /> : null}
       {questions.length > 0 ? (
         locked ? (
           <DraftRecap questions={questions} answers={view.draft?.answers ?? null} ranks={ranks} />
@@ -1056,7 +1060,7 @@ function ReadOnly({ run, view, reload, ranks }: { run: RunDetail; view: Question
  * serveur changent (empreinte), l'envoi se coupe et « Recharger » repart de la nouvelle version. Une saisie fermée puis
  * rouverte (classement posé puis annulé) repart de la vue fraîche, donc du brouillon réellement enregistré (`syncPanel`).
  */
-export function QuestionsPanel({ run, reload }: { run: RunDetail; reload: () => void }) {
+export function QuestionsPanel({ run, reload, onSent }: { run: RunDetail; reload: () => void; onSent?: () => void }) {
   const full = run.questions ?? null;
   // Questions qu'une révision validée a fermées (#30) : hors de la saisie, du récapitulatif et de la charge utile ; l'empreinte reste celle servie.
   const live = useMemo(() => (full === null ? null : withoutTreated(full, run.questionStates)), [full, run.questionStates]);
@@ -1102,9 +1106,10 @@ export function QuestionsPanel({ run, reload }: { run: RunDetail; reload: () => 
           sends={earlierSends(live.draft, true)}
           ranks={ranks}
           totalQuestions={total}
+          onSent={onSent}
         />
       ) : live.items.length > 0 || (full !== null && full.items.length > 0) ? (
-        <ReadOnly run={run} view={live} reload={reload} ranks={ranks} />
+        <ReadOnly run={run} view={live} reload={reload} ranks={ranks} onSent={onSent} />
       ) : null}
     </>
   );

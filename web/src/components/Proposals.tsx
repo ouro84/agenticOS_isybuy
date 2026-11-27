@@ -1,8 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { ApiError, authorizeRun, cancelRefusal, refuseRun } from '../api.ts';
 import type { ChainRef, Proposal, RunDetail } from '../api.ts';
 import { formatDate } from '../format.ts';
+import { parsePreview } from '../proposalDiff.ts';
+import type { DiffLine } from '../proposalDiff.ts';
 import { navigate, requestTitleFocus, runPath } from '../routes.ts';
 import { numbersLabel, plural } from '../text.ts';
 import { Spinner } from './Icons.tsx';
@@ -55,12 +57,58 @@ function describe(err: unknown): Failure {
   return { message: err.message, runId: null };
 }
 
-/** Aperçu d'une proposition : texte brut, replié à 8 lignes, « Tout afficher » seulement s'il y a quelque chose à déplier. */
+/** Une ligne repérée de l'aperçu : toujours du texte, jamais du HTML ni du Markdown (ADR-0015). */
+function DiffRow({ line }: { line: DiffLine }) {
+  switch (line.kind) {
+    case 'change':
+      return (
+        <li className="proposals__diffline" data-kind="change">
+          <span className="proposals__field">{line.field}</span>
+          <span className="proposals__sep" aria-hidden="true">
+            {' : '}
+          </span>
+          <del className="proposals__before">{line.before === '' ? '(vide)' : line.before}</del>
+          <span className="proposals__arrow" aria-hidden="true">
+            {' → '}
+          </span>
+          <span className="visually-hidden"> devient </span>
+          <ins className="proposals__after">{line.after === '' ? '(vide)' : line.after}</ins>
+        </li>
+      );
+    case 'add':
+    case 'remove':
+      return (
+        <li className="proposals__diffline" data-kind={line.kind}>
+          <span className="proposals__mark" aria-hidden="true">
+            {line.kind === 'add' ? '+' : '−'}
+          </span>
+          <span className="visually-hidden">{line.kind === 'add' ? 'Ajout : ' : 'Retrait : '}</span>
+          <span className={line.kind === 'add' ? 'proposals__after' : 'proposals__before'}>{line.text}</span>
+        </li>
+      );
+    case 'raw':
+      return (
+        <li className="proposals__diffline proposals__diffline--raw mono" data-kind="raw">
+          {line.text}
+        </li>
+      );
+  }
+}
+
+/**
+ * Aperçu d'une proposition (D209) : lu en diff par `parsePreview` (avant barré en rouge, après en vert, `+` et `−`, lignes sans
+ * forme en mono), replié à 8 lignes, « Tout afficher » seulement s'il y a quelque chose à déplier. « Texte brut de l'agent »
+ * rend le texte d'origine, tel quel.
+ */
 function Preview({ text, truncated }: { text: string; truncated: boolean }) {
-  const ref = useRef<HTMLPreElement>(null);
+  const ref = useRef<HTMLUListElement>(null);
   const [expanded, setExpanded] = useState(false);
+  const [rawOpen, setRawOpen] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   const id = useId();
+  const rawId = `${id}-raw`;
+  const parsed = useMemo(() => parsePreview(text), [text]);
+  const total = parsed.lines.length + parsed.hidden;
 
   useLayoutEffect(() => {
     const node = ref.current;
@@ -70,22 +118,49 @@ function Preview({ text, truncated }: { text: string; truncated: boolean }) {
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [text, expanded]);
+  }, [parsed, expanded]);
 
   return (
     <div className="proposals__preview">
       {text === '' ? (
         <p className="proposals__nopreview">Aucun aperçu fourni par l’agent.</p>
       ) : (
-        <pre ref={ref} id={id} className="proposals__previewtext" data-expanded={expanded}>
-          {text}
-        </pre>
+        <>
+          {parsed.recognized > 0 ? (
+            <p className="proposals__recognized">
+              <span className="num">{parsed.recognized}</span> {parsed.recognized > 1 ? 'lignes repérées' : 'ligne repérée'} sur{' '}
+              <span className="num">{total}</span>
+            </p>
+          ) : null}
+          <ul ref={ref} id={id} className="proposals__diff" aria-label="Aperçu de la proposition" data-expanded={expanded}>
+            {parsed.lines.map((line, index) => (
+              <DiffRow key={index} line={line} />
+            ))}
+          </ul>
+          {parsed.hidden > 0 ? (
+            <p className="proposals__truncated">
+              … <span className="num">{parsed.hidden}</span> {parsed.hidden > 1 ? 'lignes' : 'ligne'} de plus : voir le texte brut.
+            </p>
+          ) : null}
+        </>
       )}
       {truncated ? <p className="proposals__truncated">Aperçu tronqué par l’analyse du compte rendu.</p> : null}
-      {overflowing || expanded ? (
-        <button type="button" className="proposals__more" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
-          {expanded ? 'Replier' : 'Tout afficher'}
-        </button>
+      <div className="proposals__previewtools">
+        {overflowing || expanded ? (
+          <button type="button" className="proposals__more" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
+            {expanded ? 'Replier' : 'Tout afficher'}
+          </button>
+        ) : null}
+        {text !== '' ? (
+          <button type="button" className="proposals__more" aria-expanded={rawOpen} aria-controls={rawId} onClick={() => setRawOpen(!rawOpen)}>
+            Texte brut de l’agent
+          </button>
+        ) : null}
+      </div>
+      {rawOpen ? (
+        <pre id={rawId} className="proposals__previewtext">
+          {text}
+        </pre>
       ) : null}
     </div>
   );
@@ -237,7 +312,16 @@ function Authorization({ run }: { run: RunDetail }) {
 type Phase = 'idle' | 'confirm' | 'sending';
 
 /** Propositions d'un run A_VALIDER (ADR-0015) : cocher, « Autoriser et continuer », ou « Tout refuser ». */
-export function Proposals({ run, reload }: { run: RunDetail; reload: () => void }) {
+export interface ProposalsProps {
+  run: RunDetail;
+  reload: () => void;
+  /** Appelé après une décision réussie (autorisation lancée, refus enregistré) : la file « À décider » passe à la suite. */
+  onDecided?: (kind: 'authorized' | 'refused') => void;
+  /** Rendu au premier clic sur « Tout refuser » (motifs de refus, #42) ; vide, il n'ajoute rien et aucun champ de plus n'est envoyé. */
+  refusalSlot?: ReactNode;
+}
+
+export function Proposals({ run, reload, onDecided, refusalSlot }: ProposalsProps) {
   const uid = useId();
   const proposals = run.proposals ?? null;
   const decision = run.decision ?? null;
@@ -246,6 +330,8 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<'authorize' | 'refuse' | 'cancel' | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
+  // Le créneau de refus reste ouvert après le premier clic, même quand la confirmation retombe.
+  const [refusing, setRefusing] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [announce, setAnnounce] = useState('');
   const mounted = useRef(true);
@@ -329,6 +415,7 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
     try {
       const { id } = await authorizeRun(run.id, effective.map((item) => item.n), proposals.fingerprint, note);
       if (!mounted.current) return;
+      onDecided?.('authorized');
       requestTitleFocus();
       navigate(runPath(id));
     } catch (err) {
@@ -350,7 +437,9 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
       await refuseRun(run.id);
       if (!mounted.current) return;
       acted.current = true;
+      setRefusing(false);
       setAnnounce('Propositions refusées. Le refus peut être annulé.');
+      onDecided?.('refused');
       reload();
     } catch (err) {
       if (!mounted.current) return;
@@ -519,6 +608,8 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
           </div>
         ) : null}
 
+        {interactive && refusing && refusalSlot ? <div className="proposals__refusal">{refusalSlot}</div> : null}
+
         {interactive ? (
           // Rangée collée : le résumé et les deux boutons, rien d'autre.
           <div className="proposals__bar" aria-busy={busy === 'authorize'}>
@@ -537,7 +628,10 @@ export function Proposals({ run, reload }: { run: RunDetail; reload: () => void 
                 aria-disabled={working ? 'true' : undefined}
                 onClick={(event) => {
                   if (event.detail > 1 || working) return;
-                  if (phase === 'idle') setPhase('confirm');
+                  if (phase === 'idle') {
+                    setPhase('confirm');
+                    setRefusing(true);
+                  }
                   else if (phase === 'confirm') void refuse();
                 }}
                 onKeyDown={(event) => {
