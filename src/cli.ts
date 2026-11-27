@@ -97,7 +97,7 @@ Commandes :
   sujet lier --notion <URL> [--] <id>
               Rattache un sujet actif à une page Notion (#38, ADR-0037) : remplace ou ajoute la seule
               ligne notion: de sujet.yaml (commentaires et ordre gardés), sans jamais écraser une
-              valeur déjà là. URL https d'un hôte Notion (notion.so, www.notion.so, *.notion.site),
+              valeur déjà là. URL https d'un hôte Notion (notion.so, www.notion.so, app.notion.com, *.notion.site),
               sans identifiants. Sortie « Sujet <id> lié ». Codes : 0 lié, 2 refus
               « Rattachement impossible : <raison> » (sujet introuvable, illisible, clos ou lien
               symbolique, notion déjà rempli, fichier changé entre la lecture et l'écriture, URL

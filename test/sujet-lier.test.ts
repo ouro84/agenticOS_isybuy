@@ -280,9 +280,9 @@ describe('notionUrlProblem', () => {
     }
     assert.equal(notionUrlProblem('https://www.notion.so/0123456789abcdef0123456789abcdef'), null);
   });
-  it('refuse notion.site nu et les autres hôtes', () => {
+  it('refuse notion.site nu et les autres hôtes (app.notion.com est accepté, voir notion-app-host)', () => {
     assert.notEqual(notionUrlProblem('https://notion.site/Page-0123456789abcdef0123456789abcdef'), null);
-    assert.notEqual(notionUrlProblem('https://app.notion.com/Page-0123456789abcdef0123456789abcdef'), null);
+    assert.notEqual(notionUrlProblem('https://notion.com/Page-0123456789abcdef0123456789abcdef'), null);
   });
 });
 
