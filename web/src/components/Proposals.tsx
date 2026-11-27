@@ -3,6 +3,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { ApiError, authorizeRun, cancelRefusal, refuseRun } from '../api.ts';
 import type { ChainRef, Proposal, RunDetail } from '../api.ts';
 import { formatDate } from '../format.ts';
+import { afterDecision } from '../decisionFollowUp.ts';
 import { parsePreview } from '../proposalDiff.ts';
 import type { DiffLine } from '../proposalDiff.ts';
 import { navigate, requestTitleFocus, runPath } from '../routes.ts';
@@ -67,11 +68,12 @@ function DiffRow({ line }: { line: DiffLine }) {
           <span className="proposals__sep" aria-hidden="true">
             {' : '}
           </span>
+          <span className="visually-hidden">Avant : </span>
           <del className="proposals__before">{line.before === '' ? '(vide)' : line.before}</del>
           <span className="proposals__arrow" aria-hidden="true">
             {' → '}
           </span>
-          <span className="visually-hidden"> devient </span>
+          <span className="visually-hidden">Après : </span>
           <ins className="proposals__after">{line.after === '' ? '(vide)' : line.after}</ins>
         </li>
       );
@@ -348,6 +350,7 @@ export function Proposals({ run, reload, onDecided, refusalSlot }: ProposalsProp
     const hadList = shownFingerprint.current !== null;
     shownFingerprint.current = fingerprint;
     setChosen(new Set());
+    setRefusing(false);
     if (hadList && fingerprint !== null) {
       setFailure({ message: 'Les propositions ont changé pendant l’affichage : les cases ont été décochées. Les relire avant de recocher.', runId: null });
     }
@@ -416,8 +419,10 @@ export function Proposals({ run, reload, onDecided, refusalSlot }: ProposalsProp
       const { id } = await authorizeRun(run.id, effective.map((item) => item.n), proposals.fingerprint, note);
       if (!mounted.current) return;
       onDecided?.('authorized');
-      requestTitleFocus();
-      navigate(runPath(id));
+      if (afterDecision(onDecided !== undefined, 'navigate') === 'navigate') {
+        requestTitleFocus();
+        navigate(runPath(id));
+      }
     } catch (err) {
       if (!mounted.current) return;
       setBusy(null);
@@ -440,7 +445,7 @@ export function Proposals({ run, reload, onDecided, refusalSlot }: ProposalsProp
       setRefusing(false);
       setAnnounce('Propositions refusées. Le refus peut être annulé.');
       onDecided?.('refused');
-      reload();
+      if (afterDecision(onDecided !== undefined, 'reload') === 'reload') reload();
     } catch (err) {
       if (!mounted.current) return;
       const next = describe(err);

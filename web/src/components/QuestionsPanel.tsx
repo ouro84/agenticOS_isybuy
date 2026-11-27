@@ -14,6 +14,7 @@ import {
   untreatedTarget, withoutTreated,
 } from '../questions.ts';
 import type { Entry, PanelSync, QuestionsAction, QuestionsState } from '../questions.ts';
+import { afterDecision } from '../decisionFollowUp.ts';
 import { registerDraftFlush } from '../draftFlush.ts';
 import { navigate, requestTitleFocus, runPath } from '../routes.ts';
 import { plural } from '../text.ts';
@@ -506,7 +507,8 @@ function Classify({ run, reload, onSent }: { run: RunDetail; reload: () => void;
       if (!mounted.current) return;
       setAnnounce(classify ? 'Questions classées sans réponse. Le classement peut être annulé.' : 'Classement annulé : les questions sont de nouveau à répondre.');
       if (classify) onSent?.();
-      reload();
+      // Classement avec rappel du parent : c'est lui qui décide de la suite. Annulation : toujours relue.
+      if (!classify || afterDecision(onSent !== undefined, 'reload') === 'reload') reload();
     } catch (err) {
       if (!mounted.current) return;
       const reason = err instanceof ApiError && err.reason ? err.reason : err instanceof Error ? err.message : String(err);
@@ -712,8 +714,10 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload, sends, ranks,
       if (!mounted.current) return;
       saved.current = JSON.stringify(toDraftPayload(latest.current));
       onSent?.();
-      requestTitleFocus();
-      navigate(runPath(id));
+      if (afterDecision(onSent !== undefined, 'navigate') === 'navigate') {
+        requestTitleFocus();
+        navigate(runPath(id));
+      }
     } catch (err) {
       if (!mounted.current) return;
       setBusy(false);
