@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { ApiError, acceptRevision, cancelRefusal, refuseRun, sendQuestions } from '../api.ts';
 import type { Answer, Question, RunDetail, RunStatus, TargetView } from '../api.ts';
-import { flushDraft } from '../draftFlush.ts';
+import { flushDraft, flushThenReload } from '../draftFlush.ts';
 import { formatDate } from '../format.ts';
 import { useRun } from '../hooks.ts';
 import { paramsOf } from '../runLive.ts';
@@ -121,6 +121,9 @@ export function SendPanel({ run, availability, panelId, onClose, reload }: SendP
   useEffect(() => {
     mounted.current = true;
     formRef.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus();
+    // Le brouillon s'écrit 800 ms après la frappe et n'émet aucun événement : à l'ouverture on l'écrit et on relit le run,
+    // pour que les compteurs et le récapitulatif montrent les réponses saisies (sinon il fallait recharger la page).
+    void flushThenReload(run.id, reload);
     return () => {
       mounted.current = false;
     };
