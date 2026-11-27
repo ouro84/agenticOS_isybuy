@@ -20,11 +20,6 @@ interface Props {
   fresh?: boolean;
   /** Sujets de `RunsResponse.subjects` : donnent son titre à la puce ; sans eux (ancien serveur), la puce porte l'id brut. */
   subjects?: readonly RunsSubjectRef[];
-  /**
-   * Pas de colonne ni de puce du sujet : la ligne se lirait déjà dans le contexte d'un sujet (ADR-0034 §4, D83). Aucun
-   * appelant aujourd'hui : la page d'un sujet rend ses runs par `RunLine` (`SubjectTimeline.tsx`).
-   */
-  hideSubject?: boolean;
   /** Sous la ligne, dans le même élément de liste : bascule et suites regroupées sous leur racine. */
   children?: ReactNode;
 }
@@ -42,7 +37,7 @@ const hour = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digi
  * du sujet est un second lien, voisin et non imbriqué, posé au-dessus. Le sujet (titre, sinon id brut) vient du `meta.json`
  * ou de l'index des sujets : nœud texte, « déduit » dit en texte masqué et en `title`.
  */
-export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, subjects = [], hideSubject = false, children }: Props) {
+export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, subjects = [], children }: Props) {
   const unread = isUnread(run);
   const live = run.status === 'EN_COURS';
   const start = run.startedAt ?? run.createdAt;
@@ -50,7 +45,7 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, s
   const cause = run.cause && !causeEchoesStatus(run.cause, run.status) ? run.cause : null;
   const share = !live && run.durationMs !== null && longest > 0 ? Math.max(0.02, Math.min(1, run.durationMs / longest)) : 0;
   const param = run.paramPreview ? { preview: run.paramPreview, ...paramText(run.paramPreview) } : null;
-  const subject = hideSubject ? null : subjectChip(run, subjects);
+  const subject = subjectChip(run, subjects);
   const chips = [
     run.legacy ? <span key="legacy" className="history-tag">hérité</span> : null,
     orphanSuite ? <span key="suite" className="history-tag history-tag--accent">suite</span> : null,
@@ -64,11 +59,7 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, s
 
   return (
     <li className="history-item" data-unread={unread ? 'true' : undefined}>
-      <div
-        className={['history-row', 'hrow', fresh ? 'is-fresh' : null].filter(Boolean).join(' ')}
-        data-status={run.status}
-        data-subject={hideSubject ? 'hidden' : undefined}
-      >
+      <div className={['history-row', 'hrow', fresh ? 'is-fresh' : null].filter(Boolean).join(' ')} data-status={run.status}>
         <span className="history-row__status">
           <StatusBadge status={run.status} queued={run.queued} />
         </span>
@@ -95,22 +86,20 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, s
             {cause ? <span className="history-row__cause-text">{cause}</span> : null}
           </span>
         </span>
-        {hideSubject ? null : (
-          <span className="history-row__subject">
-            {subject ? (
-              <Link
-                to={subjectPath(subject.id)}
-                className="hrow__subject"
-                data-inferred={subject.inferred ? 'true' : undefined}
-                title={subject.inferred ? `${subject.label} (sujet déduit de la clé Jira du run)` : subject.label}
-              >
-                <span className="hrow__stext">{subject.label}</span>
-                {subject.inferred ? <span className="visually-hidden"> (déduit)</span> : null}
-                <span className="visually-hidden"> : ouvrir le sujet</span>
-              </Link>
-            ) : null}
-          </span>
-        )}
+        <span className="history-row__subject">
+          {subject ? (
+            <Link
+              to={subjectPath(subject.id)}
+              className="hrow__subject"
+              data-inferred={subject.inferred ? 'true' : undefined}
+              title={subject.inferred ? `${subject.label} (sujet déduit de la clé Jira du run)` : subject.label}
+            >
+              <span className="hrow__stext">{subject.label}</span>
+              {subject.inferred ? <span className="visually-hidden"> (déduit)</span> : null}
+              <span className="visually-hidden"> : ouvrir le sujet</span>
+            </Link>
+          ) : null}
+        </span>
         <time className="history-row__date num" dateTime={start} title={formatDate(start)}>
           {Number.isNaN(startDate.getTime()) ? '—' : hour.format(startDate)}
         </time>

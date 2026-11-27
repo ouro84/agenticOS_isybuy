@@ -40,3 +40,21 @@ export function releveSummary(runs: readonly RunSummary[], now: number): string 
   }
   return `Relevé · ${plural(total, 'run', 'runs')} sur ${DAYS_SHOWN} jours, ${plural(failures, 'panne', 'pannes')}`;
 }
+
+const monthShortUtc = new Intl.DateTimeFormat('fr-FR', { month: 'short', timeZone: 'UTC' });
+
+/**
+ * Pied d'une colonne par semaine (#101, D203, forme R2) : jour et mois courts du lundi, l'un sous l'autre. Le mois se
+ * répète sous chaque colonne : elle se lit seule, sans chercher le changement de mois plus à gauche. Lu en UTC : la clé
+ * est une date civile, le fuseau du poste ne la décale pas.
+ */
+export function weekAxisLabel(mondayIso: string): { day: string; month: string } {
+  const [year, month, day] = mondayIso.split('-').map(Number) as [number, number, number];
+  return { day: String(day), month: monthShortUtc.format(new Date(Date.UTC(year, month - 1, day))) };
+}
+
+/** Légende du relevé : la datation par lundi ne se dit qu'une fois, ici, pas dans chaque colonne. */
+export function releveUnit(count: number, weekly: boolean): string {
+  const span = `${plural(count, weekly ? 'semaine' : 'jour', weekly ? 'semaines' : 'jours')} d’activité`;
+  return `${span}${weekly ? ', chaque semaine est datée de son lundi' : ''} · une case par run · cases éteintes hors filtre`;
+}

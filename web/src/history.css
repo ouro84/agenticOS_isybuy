@@ -14,9 +14,8 @@
   --history-col-subject: 160px;
   /* « DÉLAI DÉPASSÉ » (≈ 137 px) est la pastille la plus large : sans cette marge elle touche le libellé */
   --history-col-status: calc(var(--col-status) + var(--space-5));
-  /* Statut, action (paramètre, fournisseur, cause), sujet, heure, durée. Sans sujet (`hideSubject`) : `--history-cols-bare`. */
+  /* Statut, action (paramètre, fournisseur, cause), sujet, heure, durée. */
   --history-cols: var(--history-col-status) minmax(0, 1fr) var(--history-col-subject) var(--history-col-date) var(--col-duration);
-  --history-cols-bare: var(--history-col-status) minmax(0, 1fr) var(--history-col-date) var(--col-duration);
   --history-cell: 22px;
   --history-head-top: calc(64px + var(--garland-h)); /* sous la barre haute collante et sa guirlande de décembre */
 }
@@ -551,6 +550,13 @@
   line-height: 1.2;
   white-space: nowrap;
 }
+/* Jour du pied de colonne (D203, R2) : le chiffre pèse plus que le mois, qui reste dessous sans jamais se couper */
+.history-releve__dnum {
+  font-family: var(--font-display);
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+  line-height: 1.1;
+}
 .history-releve__day small {
   color: var(--color-text-faint);
   font-size: var(--text-xs);
@@ -693,9 +699,6 @@
   text-decoration: none;
   transition: border-color var(--motion-hover) ease-out;
   position: relative;
-}
-.history-row[data-subject='hidden'] {
-  grid-template-columns: var(--history-cols-bare);
 }
 .history-row:hover {
   border-color: var(--color-border-strong);
@@ -1038,7 +1041,6 @@
   .history {
     --history-col-subject: 130px;
     --history-cols: var(--history-col-status) minmax(0, 1fr) var(--history-col-subject) var(--history-col-date) 120px;
-    --history-cols-bare: var(--history-col-status) minmax(0, 1fr) var(--history-col-date) 120px;
   }
   .hbar__line--tiles {
     flex-wrap: wrap;
@@ -1063,8 +1065,7 @@
     display: none;
   }
   /* Le sujet prend le milieu du premier rang (statut · sujet · heure) : sans sujet, la case vide ne coûte aucun rang */
-  .history-row,
-  .history-row[data-subject='hidden'] {
+  .history-row {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
       'status subject date'
@@ -1160,6 +1161,135 @@
   }
   .history-suites {
     margin-left: var(--space-3);
+  }
+}
+
+/*
+ * Barre compacte (#101, D204, variante A de la maquette) : sous 820 px la barre rend `CompactToolbar` (HistoryToolbar.tsx),
+ * qui ne partage que ses classes de segment et de bascule avec la barre de bureau. Tout est dans ce bloc : au-delà de
+ * 820 px aucune de ces règles ne s'applique. Panneau à coins coupés, sans voile : il pousse les tuiles et la liste ; sa
+ * couche (`--z-menu`) garde au-dessus de lui le menu du filtre Sujet. Le motif est celui de l'écran Sujets.
+ */
+@media (max-width: 820px) {
+  .history-tools-compact {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .history-tools-compact .history-search {
+    min-width: 0;
+  }
+  .history-tools-compact .history-search__input {
+    padding-right: 48px;
+    padding-left: 42px;
+    font-size: var(--text-control-l);
+  }
+  .history-filters-toggle {
+    min-height: var(--touch);
+  }
+  .history-filters-toggle[aria-expanded='true'] {
+    --b-bg: var(--color-accent-soft);
+    --b-edge: var(--color-accent);
+    --b-ink: var(--color-accent-strong);
+  }
+
+  .history-filters-panel {
+    position: relative;
+    z-index: var(--z-menu);
+    margin: 0;
+  }
+  .history-filters-panel[hidden] {
+    display: none;
+  }
+  .history-filters-panel__grid {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .history-filters-panel__grid > * {
+    min-width: 0;
+  }
+  /* Le libellé du segment passe sur sa propre rangée, les choix se partagent la largeur (plus de défilement caché) */
+  .hbar .history-filters-panel .seg[aria-labelledby] {
+    flex-wrap: wrap;
+    width: 100%;
+    overflow-x: visible;
+  }
+  .history-filters-panel .seg__label {
+    flex: 1 0 100%;
+  }
+  .hbar .history-filters-panel .seg[aria-labelledby] .seg__item {
+    flex: 1 1 0;
+    padding: 0 4px;
+  }
+  .history-filters-panel .history-dates {
+    flex-wrap: wrap;
+  }
+  /* Fournisseur et Action : sortis de leur cadre de bureau, ils suivent la grille du panneau */
+  .history-filters-panel .hbar__morepanel {
+    display: grid;
+    gap: var(--space-4);
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .history-filters-panel .history-unread {
+    justify-self: start;
+  }
+  .history-filters-panel__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-4);
+    padding-top: var(--space-3);
+    border-top: var(--border-width) solid var(--color-border);
+  }
+  .history-filters-panel__live {
+    margin-right: auto;
+    color: var(--color-text-muted);
+  }
+  .history-filters-panel__foot .btn {
+    min-height: var(--touch);
+  }
+
+  /* Filtres actifs : toujours visibles sous la recherche, panneau ouvert ou non */
+  .history-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .history-chip {
+    --cut: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--touch);
+    padding: 0 10px 0 12px;
+    border: 0;
+    background: var(--color-accent-soft);
+    color: var(--color-accent-strong);
+    font-family: var(--font-display);
+    font-size: var(--text-control-s);
+    font-weight: var(--weight-bold);
+    cursor: pointer;
+    clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+    transition: background var(--motion-hover) ease-out;
+  }
+  .history-chip:hover {
+    background: color-mix(in srgb, var(--color-accent) 24%, var(--color-surface));
+  }
+  .history-chip:focus-visible {
+    outline: var(--focus-width) solid var(--color-focus);
+    outline-offset: 2px;
+    clip-path: none;
+  }
+  .history-chip .icon {
+    width: 14px;
+    height: 14px;
   }
 }
 
