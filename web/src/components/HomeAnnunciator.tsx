@@ -7,7 +7,7 @@ import type { MouseEvent, ReactNode } from 'react';
 import type { InboxItem, RunStatus, RunSummary } from '../api.ts';
 import { useLinkState, useDelayedSkeleton } from '../hooks.ts';
 import { MAX_RUNS, hm, relIn } from '../homeData.ts';
-import { nextPassLabel } from './nextPassLabel.ts';
+import { nextBandEmpty, nextPassLabel } from './nextPassLabel.ts';
 import { useInbox } from '../inbox.tsx';
 import type { Passage } from '../homeData.ts';
 import { actionsPath, homePath, runPath } from '../routes.ts';
@@ -88,12 +88,14 @@ interface HomeAnnunciatorProps {
   /** Pannes, échecs et délais dépassés des dernières 24 h, la plus récente d'abord. */
   fails: RunSummary[];
   next: Passage | null;
+  /** Les routines ne sont pas encore lues : la place du bandeau « Prochain passage » est réservée (pas de saut de page). */
+  nextPending?: boolean;
   now: number;
 }
 
 const glyph = (status: RunStatus) => <StatusGlyph status={status} />;
 
-export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, next, now }: HomeAnnunciatorProps) {
+export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, next, nextPending = false, now }: HomeAnnunciatorProps) {
   const active = running.filter((run) => !run.queued);
   const queued = running.length - active.length;
   const live = active[0] ?? null;
@@ -176,8 +178,8 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
         lit={false}
         aria={next ? `prochain passage ${hm(next.at)}, ${next.action.label}, ${relIn(next.at, now)}` : 'aucun passage planifié'}
         to={next ? actionsPath() : homePath()}
-        skeleton={skeleton}
-        empty={!next}
+        skeleton={skeleton || nextPending}
+        empty={nextBandEmpty(next, nextPending)}
       />
     </ul>
   );

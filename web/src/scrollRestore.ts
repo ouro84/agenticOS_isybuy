@@ -38,3 +38,8 @@ export function planRestore(
   if (elapsedMs > RESTORE_TIMEOUT_MS) return 'giveup';
   return 'wait';
 }
+
+/** Une molette compte comme un geste de l'utilisateur sauf un balayage horizontal (« Précédent » du pavé tactile). */
+export function isUserScroll(event: { deltaX: number; deltaY: number }): boolean {
+  return Math.abs(event.deltaX) <= Math.abs(event.deltaY);
+}

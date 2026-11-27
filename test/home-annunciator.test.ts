@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { relIn } from '../web/src/homeData.ts';
-import { nextPassLabel } from '../web/src/components/nextPassLabel.ts';
+import { nextBandEmpty, nextPassLabel } from '../web/src/components/nextPassLabel.ts';
 
 const WEB = join(import.meta.dirname, '..', 'web', 'src');
 const bare = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -102,5 +102,18 @@ describe('annonciateur au-delà de 820 px : inchangé', () => {
   });
   it('aucune règle du bandeau hors du bloc compact', () => {
     assert.doesNotMatch(wide, /annunciator__next/);
+  });
+});
+
+describe('bandeau « Prochain passage » pendant le chargement (revue finale #101, point 6)', () => {
+  it('vide seulement quand les données disent qu’il n’y a pas de routine', () => {
+    assert.equal(nextBandEmpty(null, true), false);
+    assert.equal(nextBandEmpty(null, false), true);
+    assert.equal(nextBandEmpty({ at: 1 }, false), false);
+    assert.equal(nextBandEmpty({ at: 1 }, true), false);
+  });
+  it('l’annonciateur reçoit l’état de chargement des routines', () => {
+    assert.match(tsx, /nextBandEmpty\(/);
+    assert.match(tsx, /nextPending/);
   });
 });

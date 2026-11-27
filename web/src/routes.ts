@@ -1,7 +1,7 @@
 // Routage minimal sans dépendance : `/` (boîte), `/historique` (avec query string), `/runs/:id`,
 // `/actions` (liste des actions lançables) et `/actions/:id` (formulaire de lancement).
 import { useSyncExternalStore } from 'react';
-import { planRestore, readScrollY, withScrollY } from './scrollRestore.ts';
+import { isUserScroll, planRestore, readScrollY, withScrollY } from './scrollRestore.ts';
 
 export type Route =
   | { name: 'home' }
@@ -113,7 +113,8 @@ function restoreFromState(): void {
   if (target === null) return;
   restoring = true;
   let userMoved = false;
-  const onUser = (): void => {
+  const onUser = (event: Event): void => {
+    if (event.type === 'wheel' && !isUserScroll(event as WheelEvent)) return; // balayage « Précédent » du pavé tactile
     userMoved = true;
   };
   const events = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;

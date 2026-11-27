@@ -21,3 +21,8 @@ export function nextPassLabel(next: NextPassInput | null): NextPassText | null {
   if (!next) return null;
   return { time: next.time, action: next.actionLabel, delay: relIn(next.inMinutes * 60_000, 0) };
 }
+
+/** Le bandeau « Prochain passage » n'est vide que si les routines sont lues et qu'aucune n'est planifiée : pendant le chargement sa place est réservée. */
+export function nextBandEmpty(next: unknown, pending: boolean): boolean {
+  return !next && !pending;
+}

@@ -66,3 +66,13 @@ describe('jetons de contrôle (D177)', () => {
     }
   });
 });
+
+describe('couches (revue finale #101, point 7)', () => {
+  it('--z-menu reste sous --z-header', () => {
+    const t = text('tokens.css');
+    const menu = Number(/--z-menu:\s*(\d+)\s*;/.exec(t)?.[1]);
+    const header = Number(/--z-header:\s*(\d+)\s*;/.exec(t)?.[1]);
+    assert.ok(Number.isFinite(menu) && Number.isFinite(header), 'jetons illisibles');
+    assert.ok(menu < header, `--z-menu (${menu}) doit être sous --z-header (${header})`);
+  });
+});

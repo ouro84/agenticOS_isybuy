@@ -550,13 +550,6 @@
   line-height: 1.2;
   white-space: nowrap;
 }
-/* Jour du pied de colonne (D203, R2) : le chiffre pèse plus que le mois, qui reste dessous sans jamais se couper */
-.history-releve__dnum {
-  font-family: var(--font-display);
-  font-size: var(--text-m);
-  font-weight: var(--weight-bold);
-  line-height: 1.1;
-}
 .history-releve__day small {
   color: var(--color-text-faint);
   font-size: var(--text-xs);
@@ -1050,6 +1043,17 @@
 @media (max-width: 900px) {
   .history {
     --history-cell: 20px;
+  }
+  /* Jour du pied de colonne (D203, R2), relevé par semaine : le chiffre pèse plus que le mois, qui reste dessous sans jamais se couper.
+     Au-delà de 900 px (relevé par jour, seuil de WEEKLY_QUERY) le pied garde son rendu d'origine. */
+  .history-releve__dnum {
+    font-family: var(--font-display);
+    font-size: var(--text-m);
+    font-weight: var(--weight-bold);
+    line-height: 1.1;
+  }
+  .history-releve__col[data-today='true'] .history-releve__dnum {
+    font-weight: var(--weight-black);
   }
   .history-releve__cols {
     gap: var(--space-1);

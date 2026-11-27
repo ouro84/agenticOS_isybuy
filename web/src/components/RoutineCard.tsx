@@ -3,7 +3,7 @@
 import type { ActionActivity, ActionBlockEntry } from '../actionsModel.ts';
 import { countdown, lastResultOf } from '../actionsModel.ts';
 import { formatAgo, formatDate, formatWhen } from '../format.ts';
-import { routineMarker } from '../routineMarker.ts';
+import { routineMarker, runningNow } from '../routineMarker.ts';
 import { CalendarIcon } from './ActionsIcons.tsx';
 import { actionHref, LastPassage, RowSlot } from './ActionRow.tsx';
 import { Link } from './Link.tsx';
@@ -37,7 +37,8 @@ export function RoutineCard({ entry, activity, soon, selected, current, complete
   const running = activity.running;
   // « En cours » vit dans le voyant : la ligne du dernier passage ne le répète pas (D179).
   const live = running !== null && running !== undefined && !running.queued ? running : null;
-  const marker = routineMarker({ soon, running: live !== null });
+  const runningLive = runningNow(live !== null, planned?.state);
+  const marker = routineMarker({ soon, running: runningLive });
   const next = planned?.nextRunAt && planned.state !== 'Disabled' ? planned.nextRunAt : null;
   return (
     <li>
@@ -51,11 +52,11 @@ export function RoutineCard({ entry, activity, soon, selected, current, complete
       >
         {marker ? (
           <span className="sched__head">
-            <Head entry={entry} now={now} flagged={live !== null} />
+            <Head entry={entry} now={now} flagged={runningLive} />
             <span className={`sched__flag sched__flag--${marker.tone}`}>{marker.word}</span>
           </span>
         ) : (
-          <Head entry={entry} now={now} flagged={live !== null} />
+          <Head entry={entry} now={now} flagged={runningLive} />
         )}
         <span className="sched__when">
           <CalendarIcon />

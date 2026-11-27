@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { planRestore, readScrollY, withScrollY } from '../web/src/scrollRestore.ts';
+import { isUserScroll, planRestore, readScrollY, withScrollY } from '../web/src/scrollRestore.ts';
 
 describe('withScrollY', () => {
   it('crée un objet quand il n\'y a pas d\'état', () => {
@@ -86,5 +86,16 @@ describe('planRestore', () => {
 
   it('une page assez haute l\'emporte sur le délai', () => {
     assert.equal(planRestore(1200, tall, 5000, false), 'apply');
+  });
+});
+
+describe('isUserScroll (revue finale #101, point 4)', () => {
+  it('une molette verticale est un geste de l’utilisateur', () => {
+    assert.equal(isUserScroll({ deltaX: 0, deltaY: 40 }), true);
+    assert.equal(isUserScroll({ deltaX: 5, deltaY: -40 }), true);
+  });
+  it('un balayage horizontal (« Précédent » du pavé tactile) n’abandonne pas la restauration', () => {
+    assert.equal(isUserScroll({ deltaX: 60, deltaY: 3 }), false);
+    assert.equal(isUserScroll({ deltaX: -60, deltaY: 0 }), false);
   });
 });

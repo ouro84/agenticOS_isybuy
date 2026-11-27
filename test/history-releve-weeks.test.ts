@@ -80,3 +80,27 @@ describe('HistoryRow sans hideSubject (D176)', () => {
     }
   });
 });
+
+describe('relevé au-delà de 900 px (revue finale #101, point 1)', () => {
+  it('le chiffre du jour (.history-releve__dnum) ne vit que sous 900 px : le relevé par jour garde son rendu d’origine', () => {
+    const css = bare(read('history.css'));
+    const start = css.indexOf('@media (max-width: 900px)');
+    assert.ok(start >= 0, 'bloc @media (max-width: 900px) absent');
+    const open = css.indexOf('{', start);
+    let depth = 0;
+    let end = -1;
+    for (let i = open; i < css.length; i++) {
+      if (css[i] === '{') depth++;
+      else if (css[i] === '}' && --depth === 0) {
+        end = i;
+        break;
+      }
+    }
+    assert.ok(end > open, 'accolades non équilibrées');
+    const outside = css.slice(0, start) + css.slice(end + 1);
+    assert.doesNotMatch(outside, /history-releve__dnum/, 'règle du chiffre du jour hors de la media query');
+    const inside = css.slice(open + 1, end);
+    assert.match(inside, /\.history-releve__dnum\s*\{/);
+    assert.match(inside, /\.history-releve__col\[data-today='true'\] \.history-releve__dnum\s*\{[^}]*--weight-black/);
+  });
+});

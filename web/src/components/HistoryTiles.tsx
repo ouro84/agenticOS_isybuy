@@ -55,6 +55,7 @@ export function HistoryTiles({ groups, status, groupCounts, statusCounts, onChan
     };
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
+      event.preventDefault(); // un seul Échap : le panneau « Filtres » ne se ferme pas avec le menu
       setOpen(false);
       buttonRef.current?.focus();
     };

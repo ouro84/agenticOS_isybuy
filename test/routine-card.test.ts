@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { routineMarker } from '../web/src/routineMarker.ts';
+import { routineMarker, runningNow } from '../web/src/routineMarker.ts';
 
 const WEB = join(import.meta.dirname, '..', 'web', 'src');
 const bare = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -62,5 +62,23 @@ describe('RoutineCard', () => {
   it('rend le voyant par routineMarker', () => {
     assert.match(tsx, /routineMarker\(/);
     assert.match(tsx, /sched__flag/);
+  });
+});
+
+describe('runningNow (revue finale #101, point 2)', () => {
+  it('une tâche du Planificateur en cours sans run AgenticOS compte comme en cours', () => {
+    assert.equal(runningNow(false, 'Running'), true);
+  });
+  it('un run en cours compte, quel que soit l’état planifié', () => {
+    assert.equal(runningNow(true, 'Ready'), true);
+    assert.equal(runningNow(true, undefined), true);
+  });
+  it('ni run ni tâche en cours : faux', () => {
+    assert.equal(runningNow(false, 'Ready'), false);
+    assert.equal(runningNow(false, undefined), false);
+  });
+  it('la carte passe cette valeur au voyant et à la tête', () => {
+    assert.match(tsx, /runningNow\(/);
+    assert.doesNotMatch(tsx, /routineMarker\(\{ soon, running: live !== null \}\)/);
   });
 });
