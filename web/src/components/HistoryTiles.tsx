@@ -3,6 +3,7 @@ import type { RunStatus } from '../api.ts';
 import { FAILURE_STATUSES, FILTER_STATUSES, STATUS_GROUPS } from '../filters.ts';
 import type { FilterState, StatusGroup } from '../filters.ts';
 import { statusLabel } from '../format.ts';
+import { menuTakesEscape } from '../historyToolbar.ts';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
 interface Props {
@@ -53,17 +54,9 @@ export function HistoryTiles({ groups, status, groupCounts, statusCounts, onChan
     const onDown = (event: PointerEvent): void => {
       if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
     };
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault(); // un seul Échap : le panneau « Filtres » ne se ferme pas avec le menu
-      setOpen(false);
-      buttonRef.current?.focus();
-    };
     document.addEventListener('pointerdown', onDown);
-    document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('pointerdown', onDown);
-      document.removeEventListener('keydown', onKey);
     };
   }, [open]);
 
@@ -106,6 +99,14 @@ export function HistoryTiles({ groups, status, groupCounts, statusCounts, onChan
         ref={menuRef}
         onBlur={(event) => {
           if (open && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+        }}
+        onKeyDown={(event) => {
+          // Le menu capte son Échap avant le panneau « Filtres » (HistoryToolbar) : il se ferme seul, le panneau reste ouvert.
+          if (!menuTakesEscape(event.key, open)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+          buttonRef.current?.focus();
         }}
       >
         <button

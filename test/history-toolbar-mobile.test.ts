@@ -167,3 +167,12 @@ describe('Échap et le filtre Sujet (correction 1)', () => {
     assert.match(read('components/SubjectFilter.tsx'), /menuTakesEscape\(event\.key, open\)/);
   });
 });
+
+describe('Échap dans le menu « Détail » (re-revue #101, point 5)', () => {
+  it('HistoryTiles écoute l’Échap sur le menu, avec preventDefault et stopPropagation (avant le panneau)', () => {
+    const src = readFileSync(join(import.meta.dirname, '..', 'web', 'src', 'components', 'HistoryTiles.tsx'), 'utf8');
+    assert.match(src, /menuTakesEscape\(event\.key, open\)/);
+    assert.match(src, /event\.preventDefault\(\);\s*event\.stopPropagation\(\)/);
+    assert.doesNotMatch(src, /addEventListener\('keydown'/);
+  });
+});
