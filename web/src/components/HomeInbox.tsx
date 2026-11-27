@@ -53,7 +53,8 @@ function InboxRow({ item, now, oubliJours, ignite, onRead, busy }: RowProps) {
     <li className={`inrow${ignite ? ' is-fresh' : ''}`} data-late={late ? 'true' : undefined} data-read={unread ? undefined : 'true'}>
       <StatusBadge status={item.status} queued={item.queued} />
       <span className="inrow__main">
-        <Link to={item.group === 'a-repondre' || item.group === 'a-valider' ? decidePath(item.id) : runPath(item.id)} className="inrow__label" title={item.cause ?? providerLabel(item.provider)}>
+        {/* « À relire » est hors de la file (D188) : même un CR de ces deux groupes s'y ouvre par son run, jamais par /decider, qui ne l'y trouverait pas. */}
+        <Link to={runPath(item.id)} className="inrow__label" title={item.cause ?? providerLabel(item.provider)}>
           {unread ? <span className="visually-hidden">Non lu : </span> : null}
           {item.label}
         </Link>

@@ -7,6 +7,11 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { createApp } from '../src/server/app.ts';
+import type { IndexReader } from '../src/server/app.ts';
+import { RunIndex } from '../src/server/index.ts';
+import { MarksStore } from '../src/server/marks.ts';
+import { SearchIndex } from '../src/server/search.ts';
 import { startServer } from '../src/server/serve.ts';
 import type { ServerHandle } from '../src/server/serve.ts';
 import { runMeta } from './fixtures/runs/setup.ts';
@@ -212,5 +217,22 @@ describe('GET /api/inbox', () => {
     assert.equal((await send('/api/inbox')).body, before);
     await del(id);
     assert.equal((await send('/api/inbox')).body, before);
+  });
+});
+
+describe('index sans rootOf (#41, revue finale)', () => {
+  it('un run qui porte provides: recette se marque quand même (plus de 409 not-a-recette)', async () => {
+    const id = await writeRun('recette', {}, 'recette');
+    const real = new RunIndex({ watch: false });
+    real.start();
+    try {
+      // Même index, sans `rootOf` : la garde ne doit refuser que ce qui n'est pas une recette.
+      const index = new Proxy(real, { get: (target, key) => (key === 'rootOf' ? undefined : (target as any)[key]?.bind?.(target) ?? (target as any)[key]) }) as unknown as IndexReader;
+      const app = createApp({ index, marks: new MarksStore({ index: real, dir: path.join(root, 'state') }), search: new SearchIndex(), distDir: root, getPort: () => 1 });
+      const reply = await app.request(`/api/runs/${id}/recette`, { method: 'POST', headers: { host: '127.0.0.1:1', 'x-agenticos': '1', 'content-type': 'application/json' }, body: '{"outcome":"done"}' });
+      assert.equal(reply.status, 200);
+    } finally {
+      real.stop();
+    }
   });
 });

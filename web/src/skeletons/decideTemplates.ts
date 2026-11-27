@@ -8,7 +8,7 @@ export interface DecideTemplate {
 
 export const DECIDE_TEMPLATES = {
   page: {
-    classes: ['pagehead', 'pagehead__title', 'pagehead__count', 'pagehead__number', 'panel', 'dq'],
+    classes: ['pagehead', 'pagehead__title', 'pagehead__count', 'pagehead__number', 'panel', 'dq', 'decide__grid', 'decide__pane'],
   },
   group: {
     classes: ['dgroup', 'dgroup__head', 'dgroup__title', 'dgroup__count', 'dgroup__rows'],

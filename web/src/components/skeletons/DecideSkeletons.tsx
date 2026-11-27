@@ -62,7 +62,9 @@ export function DecideSkeleton() {
           à décider
         </p>
       </header>
-      <section className="panel dq" data-tick="A_VALIDER" aria-hidden="true">
+      {/* Même grille que l'écran : à partir de 820 px la liste tient sa colonne gauche et le volet factice la droite, elle ne saute pas en deux colonnes quand les données arrivent. */}
+      <div className="decide__grid" aria-hidden="true">
+      <section className="panel dq" data-tick="A_VALIDER">
         {TITLES.map((title, index) => (
           <section className="dgroup" key={title} data-tick={index < 2 ? 'A_VALIDER' : 'accent'}>
             <h3 className="dgroup__head">
@@ -80,6 +82,13 @@ export function DecideSkeleton() {
           </section>
         ))}
       </section>
+      <section className="panel panel--raised decide__pane" data-tick="accent">
+        <SkeletonLine width="55%" />
+        <SkeletonLine width="85%" />
+        <SkeletonLine width="70%" />
+        <SkeletonLine width="78%" />
+      </section>
+      </div>
     </>
   );
 }

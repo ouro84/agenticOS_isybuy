@@ -14,7 +14,7 @@ const css = readdirSync(WEB)
   .filter((name) => name.endsWith('.css'))
   .map((name) => bare(read(name)))
   .join('\n');
-const hasSelector = (cls: string): boolean => new RegExp(`\.${cls}(?![\w-])`).test(css);
+const hasSelector = (cls: string): boolean => new RegExp(String.raw`\.${cls}(?![\w-])`).test(css);
 const template = read('components/skeletons/DecideSkeletons.tsx');
 const decideCss = bare(read('decide.css'));
 
@@ -31,7 +31,7 @@ describe('gabarit de la file à décider (#41)', () => {
 
   it('les classes propres à la file viennent de decide.css', () => {
     for (const cls of ['dq', 'dgroup', 'dgroup__head', 'ditem', 'drow', 'drow__head', 'dbox__wrap']) {
-      assert.match(decideCss, new RegExp(`\.${cls}(?![\w-])`), `.${cls} absente de decide.css`);
+      assert.match(decideCss, new RegExp(String.raw`\.${cls}(?![\w-])`), `.${cls} absente de decide.css`);
     }
   });
 
@@ -52,6 +52,15 @@ describe('gabarit de la file à décider (#41)', () => {
   });
 });
 
+describe('squelette à deux volets (#41, revue finale)', () => {
+  it('le gabarit reprend la grille et le volet factice : la liste ne saute pas en deux colonnes à l’arrivée des données', () => {
+    assert.match(template, /decide__grid/);
+    assert.match(template, /decide__pane/);
+    assert.ok(DECIDE_TEMPLATES.page.classes.includes('decide__grid'));
+    assert.ok(DECIDE_TEMPLATES.page.classes.includes('decide__pane'));
+  });
+});
+
 describe('decide.css (#41)', () => {
   it('aucune couleur en dur : les jetons de tokens.css seulement', () => {
     assert.ok(!/#[0-9a-f]{3,8}\b/i.test(decideCss), 'couleur hexadécimale');
@@ -69,6 +78,7 @@ describe('decide.css (#41)', () => {
   });
 
   it('cibles de 44 px sous 820 px', () => {
-    assert.match(decideCss, /@media \(max-width: 819\.98px\)[\s\S]*44px/);
+    // 44 px = le jeton --touch (tokens.css), pas un littéral.
+    assert.match(decideCss, /@media \(max-width: 819\.98px\)[\s\S]*var\(--touch\)/);
   });
 });

@@ -96,13 +96,14 @@ export function Header() {
           </span>
         </Link>
         <nav className="nav" aria-label="Écrans">
-          <Link to={homePath()} className="nav__link" current={inHome}>
+          <Link to={homePath()} className="nav__link" title="Accueil" current={inHome}>
             <HomeIcon />
             <span className="nav__text">Accueil</span>
           </Link>
           <Link
             to={decidePath()}
             className="nav__link"
+            title="Décider"
             current={route.name === 'decide'}
             aria-label={toDecide > 0 ? `Décider, ${toDecide} à décider` : undefined}
           >
@@ -111,7 +112,7 @@ export function Header() {
             {toDecide > 0 ? <span className="nav__decide" aria-hidden="true" /> : null}
           </Link>
           {runTarget ? (
-            <Link to={runPath(runTarget.id)} className="nav__link nav__run" current={route.name === 'run'} data-live={live ? 'true' : undefined}>
+            <Link to={runPath(runTarget.id)} className="nav__link nav__run" title="Run en direct" current={route.name === 'run'} data-live={live ? 'true' : undefined}>
               <PulseIcon />
               <span className="nav__text">
                 Run<span className="nav__long">&nbsp;en direct</span>
@@ -126,15 +127,15 @@ export function Header() {
               </span>
             </span>
           )}
-          <Link to={actionsPath()} className="nav__link" current={route.name === 'actions' || route.name === 'action'}>
+          <Link to={actionsPath()} className="nav__link" title="Actions" current={route.name === 'actions' || route.name === 'action'}>
             <GridIcon />
             <span className="nav__text">Actions</span>
           </Link>
-          <Link to={subjectsPath()} className="nav__link" current={route.name === 'subjects' || route.name === 'subject'}>
+          <Link to={subjectsPath()} className="nav__link" title="Sujets" current={route.name === 'subjects' || route.name === 'subject'}>
             <FolderIcon />
             <span className="nav__text">Sujets</span>
           </Link>
-          <Link to={historyPath()} className="nav__link" current={route.name === 'history'}>
+          <Link to={historyPath()} className="nav__link" title="Historique" current={route.name === 'history'}>
             <ListIcon />
             <span className="nav__text">Historique</span>
           </Link>

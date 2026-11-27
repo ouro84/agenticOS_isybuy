@@ -1491,9 +1491,11 @@ main:focus-visible {
     padding: var(--space-6);
   }
 }
-/* Seuils de la barre haute après l'ajout de l'onglet et du compteur « Décider » (#41) : chaque état se mesure à 20 px près
-   (largeur mini avec la gouttière fluide `--gutter` entière) : libellés des compteurs 1940, « en direct » 1670, « Commandes » 1600,
-   compteurs seuls 1430. */
+/* Seuils de la barre haute après l'ajout de l'onglet et du compteur « Décider » (#41). Les quatre compteurs (dont l'alarme
+   pannes) restent visibles hors accueil jusqu'à 1 121 px, comme avant la branche. Largeur mini de chaque état, onglets en
+   texte, gouttière fluide `--gutter` entière (à 20 px près) : libellés des compteurs 1940, « en direct » 1670, « Commandes » 1600,
+   compteurs seuls 1430. Sous 1430 px les onglets passent en pictogrammes seuls (881 à 1429 px, bloc ci-dessous), ce qui libère
+   environ 470 px : compteurs et onglets tiennent alors jusqu'à 1121 px. */
 @media (max-width: 1939px) {
   .topbar__counter-label {
     display: none;
@@ -1504,7 +1506,7 @@ main:focus-visible {
     display: none;
   }
 }
-/* ≤ 1569 px : « Commandes » et sa touche cèdent la place, le bouton garde son pictogramme (la barre débordait à 1200) */
+/* ≤ 1599 px : « Commandes » et sa touche cèdent la place, le bouton garde son pictogramme (la barre débordait à 1200) */
 @media (max-width: 1599px) {
   .topbar__cmd-label,
   .topbar__cmd .kbd {
@@ -1515,8 +1517,37 @@ main:focus-visible {
     padding: 0;
   }
 }
-/* ≤ 1409 px : les quatre compteurs ne tiennent plus à côté des sept onglets (mesuré avant : débordement de 175 px à 1130, 68 px à 1321) */
-@media (max-width: 1429px) {
+/* 881 à 1429 px : les quatre compteurs ne tiennent pas à côté des onglets en texte (mesuré avant : débordement de 175 px à 1130,
+   68 px à 1321). Les onglets passent en pictogrammes seuls (motif des ≤ 560 px : cibles de 32 px, nom gardé pour les lecteurs
+   d'écran et en infobulle `title`) et les compteurs restent. Sous 881 px, le bloc ≤ 880 px reprend la main. */
+@media (min-width: 881px) and (max-width: 1429px) {
+  .nav__link {
+    justify-content: center;
+    min-width: var(--control-height-s);
+    padding: 0;
+  }
+  .nav__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .nav__link[aria-current='page']::after {
+    right: 4px;
+    left: 4px;
+  }
+  /* Losanges du run en cours et de la file : posés sur le coin du pictogramme, sans élargir l'onglet */
+  .nav__live,
+  .nav__decide {
+    position: absolute;
+    top: calc(50% - 12px);
+    right: 2px;
+  }
+}
+/* ≤ 1120 px : plus de place pour les compteurs (valeur d'avant la branche) */
+@media (max-width: 1120px) {
   .topbar__counters {
     display: none;
   }

@@ -293,6 +293,7 @@ export function DecideBatchBar(props: BarProps) {
             <button
               key={gesture}
               type="button"
+              data-gesture={gesture}
               className={`btn btn--sm${gesture === 'refuse' ? ' btn--danger' : gesture === 'authorize' ? ' btn--primary' : ''}`}
               onClick={() => onGesture(gesture)}
               disabled={counts[gesture] === 0}

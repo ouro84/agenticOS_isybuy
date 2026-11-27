@@ -1820,7 +1820,7 @@ export function createApp(options: AppOptions): Hono {
     const meta = settled(entry);
     if (meta === null) return notFound();
     if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
-    if (!index.rootOf || !isRecetteRun({ ...entry, meta }, { get: (rootId) => index.get(rootId), rootOf: (runId) => index.rootOf!(runId) })) {
+    if (!isRecetteRun({ ...entry, meta }, index)) {
       return c.json({ error: 'recette impossible', code: 'not-a-recette', reason: 'ce run n’est pas une recette (action sans rôle recette)' }, 409);
     }
     if (outcome !== null && meta.status !== 'OK' && meta.status !== 'PARTIEL') {

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { DecideItem, DecideKind } from '../web/src/decideApi.ts';
-import { nextAfter, typingTarget, viewedAfterOpen, checkState, flatten, groupQueue, headCounts, itemTitle, kindChip, lateDays, lateLabel, neighbour, toggleGroup } from '../web/src/decideView.ts';
+import { decidedInfo, findWanted, gestureButtonSelector, nextAfter, typingTarget, viewedAfterOpen, checkState, flatten, groupQueue, headCounts, itemTitle, kindChip, lateDays, lateLabel, neighbour, toggleGroup } from '../web/src/decideView.ts';
 
 const NOW = Date.parse('2026-11-27T12:00:00Z');
 const DAY = 86_400_000;
@@ -105,5 +105,33 @@ describe('correction 1 : focus, vu, saisie', () => {
     assert.equal(typingTarget({ tag: 'select', type: null, editable: false }), true);
     assert.equal(typingTarget({ tag: 'div', type: null, editable: true }), true);
     assert.equal(typingTarget({ tag: 'button', type: null, editable: false }), false);
+  });
+});
+
+describe('revue finale : trace par geste, lien profond, focus du récapitulatif', () => {
+  it('decidedInfo : classer sans répondre se trace « Questions classées », annulable, sans « Voir la suite » (point 1)', () => {
+    assert.deepEqual(decidedInfo('questions-classified'), { verb: 'Questions classées', cancel: 'decision', follow: false });
+    assert.deepEqual(decidedInfo('questions-sent'), { verb: 'Questions traitées', cancel: null, follow: true });
+  });
+  it('decidedInfo : les autres gestes gardent leur trace', () => {
+    assert.deepEqual(decidedInfo('authorized'), { verb: 'Autorisée', cancel: null, follow: true });
+    assert.deepEqual(decidedInfo('refused'), { verb: 'Refusée', cancel: 'decision', follow: false });
+    assert.deepEqual(decidedInfo('revision-classified'), { verb: 'Révision classée', cancel: 'decision', follow: false });
+    assert.deepEqual(decidedInfo('revision-validated'), { verb: 'Révision validée', cancel: 'decision', follow: false });
+    assert.deepEqual(decidedInfo('recette-classified'), { verb: 'Recette classée', cancel: 'recette', follow: false });
+    assert.deepEqual(decidedInfo('recette-done'), { verb: 'Recette faite', cancel: 'recette', follow: false });
+  });
+  it('findWanted : l’id du run affiché ou celui qui reçoit le geste (decideOn) ouvre la ligne (point 3)', () => {
+    const rev = { ...item('shown', 'revision', 1), decideOn: 'root' };
+    const items = [item('a', 'question', 1), rev];
+    assert.equal(findWanted(items, 'a'), 'a');
+    assert.equal(findWanted(items, 'shown'), 'shown');
+    assert.equal(findWanted(items, 'root'), 'shown');
+    assert.equal(findWanted(items, 'absent'), null);
+  });
+  it('gestureButtonSelector : retrouve le bouton de geste qui a armé le récapitulatif (point 4)', () => {
+    assert.equal(gestureButtonSelector('authorize'), '[data-gesture="authorize"]');
+    assert.equal(gestureButtonSelector('classify'), '[data-gesture="classify"]');
+    assert.equal(gestureButtonSelector('refuse'), '[data-gesture="refuse"]');
   });
 });

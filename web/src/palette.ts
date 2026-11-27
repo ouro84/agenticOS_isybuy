@@ -333,7 +333,7 @@ export interface DecideCommand {
 export function decideCommand(total: number | null): DecideCommand {
   const meta =
     total === null
-      ? 'La file des décisions qui t’attendent'
+      ? 'La file des éléments qui attendent votre décision'
       : total === 0
         ? 'Rien à décider, la file est vide'
         : `${total} élément${total > 1 ? 's' : ''} dans la file · questions, propositions, révisions, recettes`;

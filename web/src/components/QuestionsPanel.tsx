@@ -484,7 +484,7 @@ function RecapList({ questions, state, onGo, ranks, untreatedBy }: RecapListProp
  * « Classer sans répondre » (#29) : la marque `decision` du run, comme « Tout refuser » d'un A_VALIDER ; le run sort de la
  * boîte CR une fois lu et l'envoi est refusé tant que le classement tient. Classé : la date et « Annuler ».
  */
-function Classify({ run, reload, onSent }: { run: RunDetail; reload: () => void; onSent?: () => void }) {
+function Classify({ run, reload, onClassified }: { run: RunDetail; reload: () => void; onClassified?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
@@ -506,9 +506,9 @@ function Classify({ run, reload, onSent }: { run: RunDetail; reload: () => void;
       await (classify ? refuseRun(run.id) : cancelRefusal(run.id));
       if (!mounted.current) return;
       setAnnounce(classify ? 'Questions classées sans réponse. Le classement peut être annulé.' : 'Classement annulé : les questions sont de nouveau à répondre.');
-      if (classify) onSent?.();
+      if (classify) onClassified?.();
       // Classement avec rappel du parent : c'est lui qui décide de la suite. Annulation : toujours relue.
-      if (!classify || afterDecision(onSent !== undefined, 'reload') === 'reload') reload();
+      if (!classify || afterDecision(onClassified !== undefined, 'reload') === 'reload') reload();
     } catch (err) {
       if (!mounted.current) return;
       const reason = err instanceof ApiError && err.reason ? err.reason : err instanceof Error ? err.message : String(err);
@@ -574,10 +574,12 @@ interface FormProps {
   totalQuestions: number;
   /** Appelé après l'envoi des réponses, avant la navigation vers la suite (file « À décider », #41). */
   onSent?: () => void;
+  /** Appelé après « Classer sans répondre » : un geste qui s'annule et ne lance pas de suite, donc pas un envoi. */
+  onClassified?: () => void;
 }
 
 /** Saisie : une question à la fois, récap, brouillon enregistré, envoi. */
-function AnswerForm({ run, view, stale, onStale, onReload, reload, sends, ranks, totalQuestions, onSent }: FormProps) {
+function AnswerForm({ run, view, stale, onStale, onReload, reload, sends, ranks, totalQuestions, onSent, onClassified }: FormProps) {
   const uid = useId();
   const [state, dispatch] = useReducer(reduce, view, (shown) => initialState(shown, shown.draft, shown.inherited));
   const [save, setSave] = useState<SaveState>(() => (view.draft ? { phase: 'saved', at: view.draft.updatedAt } : { phase: 'idle' }));
@@ -883,7 +885,7 @@ function AnswerForm({ run, view, stale, onStale, onReload, reload, sends, ranks,
         ) : null}
         <div className="qpanel__actions">
           {/* Classer ne vaut que pour un A_REPONDRE : sur un A_VALIDER, la même marque refuserait les propositions. */}
-          {run.status === 'A_REPONDRE' ? <Classify run={run} reload={reload} onSent={onSent} /> : null}
+          {run.status === 'A_REPONDRE' ? <Classify run={run} reload={reload} onClassified={onClassified} /> : null}
           <button
             type="button"
             className="btn btn-soft"
@@ -992,7 +994,7 @@ function Ignored({ items }: { items: Question[] }) {
  * envoyées, un A_REPONDRE avec questions exploitables garde « Classer sans répondre » (session expirée, autre poste…).
  * Origine verrouillée par un envoi à une autre action (#30) : le récapitulatif des brouillons, grisé, sans rien de cliquable.
  */
-function ReadOnly({ run, view, reload, ranks, onSent }: { run: RunDetail; view: QuestionsView; reload: () => void; ranks: Record<string, number>; onSent?: () => void }) {
+function ReadOnly({ run, view, reload, ranks, onClassified }: { run: RunDetail; view: QuestionsView; reload: () => void; ranks: Record<string, number>; onClassified?: () => void }) {
   const state = initialState(view, view.draft, view.inherited);
   const questions = state.order.map((id) => view.items.find((item) => item.id === id) as Question);
   const sent = view.draft?.sentAt ? view.draft : null;
@@ -1044,7 +1046,7 @@ function ReadOnly({ run, view, reload, ranks, onSent }: { run: RunDetail; view: 
       <SendWarnings warnings={run.send?.warnings ?? []} />
       <PreviousSends run={run} sends={earlierSends(view.draft, false)} />
       <SendHistory run={run} />
-      {classifiable || classed ? <Classify run={run} reload={reload} onSent={onSent} /> : null}
+      {classifiable || classed ? <Classify run={run} reload={reload} onClassified={onClassified} /> : null}
       {questions.length > 0 ? (
         locked ? (
           <DraftRecap questions={questions} answers={view.draft?.answers ?? null} ranks={ranks} />
@@ -1064,7 +1066,7 @@ function ReadOnly({ run, view, reload, ranks, onSent }: { run: RunDetail; view: 
  * serveur changent (empreinte), l'envoi se coupe et « Recharger » repart de la nouvelle version. Une saisie fermée puis
  * rouverte (classement posé puis annulé) repart de la vue fraîche, donc du brouillon réellement enregistré (`syncPanel`).
  */
-export function QuestionsPanel({ run, reload, onSent }: { run: RunDetail; reload: () => void; onSent?: () => void }) {
+export function QuestionsPanel({ run, reload, onSent, onClassified }: { run: RunDetail; reload: () => void; onSent?: () => void; onClassified?: () => void }) {
   const full = run.questions ?? null;
   // Questions qu'une révision validée a fermées (#30) : hors de la saisie, du récapitulatif et de la charge utile ; l'empreinte reste celle servie.
   const live = useMemo(() => (full === null ? null : withoutTreated(full, run.questionStates)), [full, run.questionStates]);
@@ -1111,9 +1113,10 @@ export function QuestionsPanel({ run, reload, onSent }: { run: RunDetail; reload
           ranks={ranks}
           totalQuestions={total}
           onSent={onSent}
+          onClassified={onClassified}
         />
       ) : live.items.length > 0 || (full !== null && full.items.length > 0) ? (
-        <ReadOnly run={run} view={live} reload={reload} ranks={ranks} onSent={onSent} />
+        <ReadOnly run={run} view={live} reload={reload} ranks={ranks} onClassified={onClassified} />
       ) : null}
     </>
   );

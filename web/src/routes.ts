@@ -99,6 +99,13 @@ export function navigate(path: string): boolean {
   return true;
 }
 
+/** Remplace l'adresse sans nouvelle entrée d'historique (un lien profond traité) ; l'écran relit la route. */
+export function replaceRoute(path: string): void {
+  if (path === location.pathname + location.search) return;
+  history.replaceState(history.state, '', path);
+  window.dispatchEvent(new Event(NAV_EVENT));
+}
+
 // --- défilement rendu au retour arrière (#101, D178) ---------------------------------------------
 // `scrollY` est écrit dans `history.state` de l'entrée courante (état existant conservé) ; au `popstate`,
 // on le rend une fois la page assez haute (contenu chargé après le squelette), abandon au bout de 2 s ou

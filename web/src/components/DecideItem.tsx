@@ -8,7 +8,8 @@ import { ApiError, openOutput } from '../api.ts';
 import type { RunDetail } from '../api.ts';
 import { acceptRevision, refuseRun, setRecette } from '../decideApi.ts';
 import type { DecideItem } from '../decideApi.ts';
-import { itemTitle, kindChip, lateLabel } from '../decideView.ts';
+import { decidedInfo, itemTitle, kindChip, lateLabel } from '../decideView.ts';
+import type { DecidedInfo } from '../decideView.ts';
 import { formatAgo } from '../format.ts';
 import { useLinkState, useRun } from '../hooks.ts';
 import { readReport } from '../runLive.ts';
@@ -24,15 +25,6 @@ import { FolderIcon } from './SubjectIcons.tsx';
 
 // Le rendu Markdown du CR pèse environ 130 Ko : morceau à part, comme sur la page d'un run.
 const Markdown = lazy(() => import('./Markdown.tsx').then((module) => ({ default: module.Markdown })));
-
-/** Ce que l'écran retient d'une décision prise sur place : le texte de la trace et son annulation. */
-export interface DecidedInfo {
-  verb: string;
-  /** Route de l'annulation : DELETE `decision` ou `recette` ; null quand le geste ne s'annule pas. */
-  cancel: 'decision' | 'recette' | null;
-  /** Une suite a été lancée : « Voir la suite ». */
-  follow: boolean;
-}
 
 export type OnDecided = (item: DecideItem, info: DecidedInfo) => void;
 
@@ -182,12 +174,12 @@ function GestureBar({ item, onDecided }: ActionsProps) {
 
   const classify = (): Promise<void> =>
     revision
-      ? go(() => refuseRun(item.decideOn), { verb: 'Révision classée', cancel: 'decision', follow: false })
-      : go(() => setRecette(item.decideOn, 'classed'), { verb: 'Recette classée', cancel: 'recette', follow: false });
+      ? go(() => refuseRun(item.decideOn), decidedInfo('revision-classified'))
+      : go(() => setRecette(item.decideOn, 'classed'), decidedInfo('recette-classified'));
   const confirm = (): Promise<void> =>
     revision
-      ? go(() => acceptRevision(item.decideOn), { verb: 'Révision validée', cancel: 'decision', follow: false })
-      : go(() => setRecette(item.decideOn, 'done'), { verb: 'Recette faite', cancel: 'recette', follow: false });
+      ? go(() => acceptRevision(item.decideOn), decidedInfo('revision-validated'))
+      : go(() => setRecette(item.decideOn, 'done'), decidedInfo('recette-done'));
 
   return (
     <>
@@ -263,18 +255,20 @@ export function DecideBody({ item, onDecided }: BodyProps) {
       </p>
     ) : null;
   } else if (item.kind === 'question') {
-    body = <QuestionsPanel run={run} reload={reload} onSent={() => onDecided(item, { verb: 'Questions traitées', cancel: null, follow: true })} />;
+    body = (
+      <QuestionsPanel
+        run={run}
+        reload={reload}
+        onSent={() => onDecided(item, decidedInfo('questions-sent'))}
+        onClassified={() => onDecided(item, decidedInfo('questions-classified'))}
+      />
+    );
   } else if (item.kind === 'proposition') {
     body = (
       <Proposals
         run={run}
         reload={reload}
-        onDecided={(kind) =>
-          onDecided(
-            item,
-            kind === 'authorized' ? { verb: 'Autorisée', cancel: null, follow: true } : { verb: 'Refusée', cancel: 'decision', follow: false },
-          )
-        }
+        onDecided={(kind) => onDecided(item, decidedInfo(kind === 'authorized' ? 'authorized' : 'refused'))}
       />
     );
   } else {

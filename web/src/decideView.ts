@@ -4,6 +4,7 @@
 import { DECIDE_ORDER } from './decideApi.ts';
 import type { DecideItem, DecideKind } from './decideApi.ts';
 import { isOverdue } from './decideModel.ts';
+import type { Gesture } from './decideModel.ts';
 
 export const GROUP_TITLES: Record<DecideKind, string> = {
   question: 'Questions',
@@ -115,3 +116,48 @@ export function typingTarget(el: { tag: string; type: string | null; editable: b
   if (el.tag === 'input') return !['checkbox', 'radio', 'button', 'submit', 'reset'].includes((el.type ?? 'text').toLowerCase());
   return false;
 }
+
+/** Ce que l'écran retient d'une décision prise sur place : le texte de la trace et son annulation. */
+export interface DecidedInfo {
+  verb: string;
+  /** Route de l'annulation : DELETE `decision` ou `recette` ; null quand le geste ne s'annule pas. */
+  cancel: 'decision' | 'recette' | null;
+  /** Une suite a été lancée : « Voir la suite ». */
+  follow: boolean;
+}
+
+/** Gestes d'un élément, chacun avec sa trace : un envoi de réponses lance une suite, un classement s'annule et n'en lance pas. */
+export type DecideEvent =
+  | 'questions-sent'
+  | 'questions-classified'
+  | 'authorized'
+  | 'refused'
+  | 'revision-classified'
+  | 'revision-validated'
+  | 'recette-classified'
+  | 'recette-done';
+
+const DECIDED: Record<DecideEvent, DecidedInfo> = {
+  'questions-sent': { verb: 'Questions traitées', cancel: null, follow: true },
+  'questions-classified': { verb: 'Questions classées', cancel: 'decision', follow: false },
+  authorized: { verb: 'Autorisée', cancel: null, follow: true },
+  refused: { verb: 'Refusée', cancel: 'decision', follow: false },
+  'revision-classified': { verb: 'Révision classée', cancel: 'decision', follow: false },
+  'revision-validated': { verb: 'Révision validée', cancel: 'decision', follow: false },
+  'recette-classified': { verb: 'Recette classée', cancel: 'recette', follow: false },
+  'recette-done': { verb: 'Recette faite', cancel: 'recette', follow: false },
+};
+
+/** Trace et annulation d'un geste pris sur place (revue finale de #41 : le classement de questions ne passe plus pour un envoi). */
+export const decidedInfo = (event: DecideEvent): DecidedInfo => ({ ...DECIDED[event] });
+
+/**
+ * Élément visé par un lien profond `/decider?run=<id>` : l'id du run affiché, ou celui qui reçoit le geste (`decideOn`,
+ * la racine d'une révision). Rend l'id du run affiché, ou null quand rien dans la file ne correspond.
+ */
+export function findWanted(items: readonly DecideItem[], id: string): string | null {
+  return (items.find((it) => it.run.id === id) ?? items.find((it) => it.decideOn === id))?.run.id ?? null;
+}
+
+/** Bouton de geste de la barre de sélection qui arme le récapitulatif : le focus lui revient à la fermeture. */
+export const gestureButtonSelector = (gesture: Gesture): string => `[data-gesture="${gesture}"]`;

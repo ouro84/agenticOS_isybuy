@@ -105,6 +105,8 @@ describe('entrée « Décider » (#41, ADR-0038)', () => {
     assert.match(decideCommand(1).meta, /1 élément(?!s)/);
     assert.match(decideCommand(0).meta, /rien/i);
     assert.match(decideCommand(null).meta, /file/i);
+    assert.match(decideCommand(null).meta, /attendent votre décision/);
+    assert.ok(!/t’attendent/.test(decideCommand(null).meta));
   });
 });
 

@@ -47,6 +47,8 @@ export type RecetteMark = { doneAt: string } | { classedAt: string };
 export type RecetteResult = { ok: true; recette: RecetteMark | null } | { ok: false; error: string };
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+/** Code système d'une erreur (ENOENT, EPERM…), « contenu invalide » sinon : seul ce qui sort d'une route, jamais le message qui porte un chemin. */
+const systemCode = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code ?? 'contenu invalide';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -279,7 +281,7 @@ export class MarksStore {
       current = loadMarks(id);
     } catch (error) {
       this.setError(`marks:${id}`, `marks.json illisible : ${messageOf(error)}`);
-      return { ok: false, error: `marks.json illisible : ${messageOf(error)}` };
+      return { ok: false, error: `marks.json illisible (${systemCode(error)})` };
     }
     const existing = recetteMarkOf(current?.recette);
     const key = outcome === 'done' ? 'doneAt' : 'classedAt';
@@ -296,7 +298,7 @@ export class MarksStore {
       writeMarks(id, next);
     } catch (error) {
       this.setError(`marks:${id}`, `écriture de marks.json impossible : ${messageOf(error)}`);
-      return { ok: false, error: `écriture de la marque recette impossible : ${messageOf(error)}` };
+      return { ok: false, error: `écriture de la marque recette impossible (${systemCode(error)})` };
     }
     this.clearError(`marks:${id}`);
     this.index.setMarks(id, next);

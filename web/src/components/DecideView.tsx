@@ -13,13 +13,13 @@ import { cancelRefusal, clearRecette } from '../decideApi.ts';
 import type { DecideItem } from '../decideApi.ts';
 import { planBatch } from '../decideBatch.ts';
 import { useDecide } from '../decide.tsx';
-import { nextOpen } from '../decideModel.ts';
+import { decidePath, nextOpen } from '../decideModel.ts';
 import type { Gesture } from '../decideModel.ts';
-import { flatten, groupQueue, headCounts, itemTitle, lateDays, neighbour, nextAfter, selectedItems, toggleGroup, typingTarget, viewedAfterOpen } from '../decideView.ts';
+import { findWanted, flatten, groupQueue, headCounts, gestureButtonSelector, itemTitle, lateDays, neighbour, nextAfter, selectedItems, toggleGroup, typingTarget, viewedAfterOpen } from '../decideView.ts';
 import { usePersona, useNow } from '../homeData.ts';
 import { useScreenError } from '../healthState.ts';
 import { useLinkState } from '../hooks.ts';
-import { screenTitleRef, useRoute } from '../routes.ts';
+import { replaceRoute, screenTitleRef, useRoute } from '../routes.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { DecideBatchBar } from './DecideBatchBar.tsx';
 import type { ConfirmState } from './DecideBatchBar.tsx';
@@ -90,6 +90,8 @@ export function DecideView() {
   /** Prochain focus à poser : id d'un élément, ou `title` ; honoré dès que la ligne visée existe. */
   const focusNext = useRef<string | 'title' | null>(null);
   const scrollNext = useRef<string | null>(null);
+  /** Geste dont le récapitulatif vient de se fermer : son bouton reprend le focus. */
+  const gestureFocus = useRef<Gesture | null>(null);
 
   const groups = useMemo(() => groupQueue(data?.items ?? [], hidden), [data, hidden]);
   const flat = useMemo(() => flatten(groups), [groups]);
@@ -116,6 +118,12 @@ export function DecideView() {
         el.focus({ preventScroll: false });
       } else if (target === 'title' && titleEl.current === null) focusNext.current = null;
     }
+    const back = gestureFocus.current;
+    if (back !== null && confirm === null) {
+      gestureFocus.current = null;
+      const button = document.querySelector<HTMLButtonElement>(gestureButtonSelector(back));
+      if (button && !button.disabled) button.focus();
+    }
     const id = scrollNext.current;
     if (id && openId === id) {
       scrollNext.current = null;
@@ -133,20 +141,27 @@ export function DecideView() {
     });
   }, [data]);
 
-  // Lien profond `?run=<id>` : ouvre et fait défiler l'élément ; absent de la file, une trace le dit.
+  // Lien profond `?run=<id>` : ouvre et fait défiler l'élément ; absent de la file, une trace le dit. Une fois traité,
+  // `?run=` quitte l'adresse (sinon un rechargement le rejouerait) et `handled` se réarme pour le lien suivant.
   const route = useRoute();
   const wanted = route.name === 'decide' ? route.run : null;
   const handled = useRef<string | null>(null);
   useEffect(() => {
-    if (!wanted || !data) return;
+    if (!wanted) {
+      handled.current = null;
+      return;
+    }
+    if (!data) return;
     if (handled.current === wanted) return;
     handled.current = wanted;
-    if (data.items.some((it) => it.run.id === wanted)) {
-      open(wanted, true);
+    const target = findWanted(data.items, wanted);
+    if (target !== null) {
+      open(target, true);
     } else {
       traceKey.current += 1;
       setTrace({ key: traceKey.current, tone: 'absent', verb: 'Ce run n’attend plus de décision', at: Date.now(), followRunId: wanted, followLabel: 'Ouvrir le run' });
     }
+    replaceRoute(decidePath());
   }, [wanted, data, open]);
 
   const onDecided: OnDecided = (item, info) => {
@@ -226,6 +241,7 @@ export function DecideView() {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        gestureFocus.current = confirm.gesture;
         setConfirm(null);
       }
     };
@@ -358,7 +374,10 @@ export function DecideView() {
                 confirm={confirm}
                 onGesture={(g) => void onGesture(g)}
                 onConfirm={onConfirm}
-                onDismissConfirm={() => setConfirm(null)}
+                onDismissConfirm={() => {
+                  if (confirm) gestureFocus.current = confirm.gesture;
+                  setConfirm(null);
+                }}
                 onReview={onReview}
                 batch={batch}
                 onCloseBatch={dismissBatch}
