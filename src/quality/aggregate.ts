@@ -21,8 +21,10 @@ export interface QualityRun {
 
 export interface RunCounts { total: number; ok: number; partial: number; failed: number; stopped: number }
 
+/** `okRate` : pourcentage 0 à 100, une décimale ; null sans run. */
 export interface DayFigures {
   runs: RunCounts;
+  okRate: number | null;
   costUsd: number;
   machineMs: number;
   decisions: number;
@@ -90,7 +92,8 @@ export function decisionTimes(decisions: readonly Decision[]): number[] {
   return times;
 }
 
-export const sumCost = (runs: readonly QualityRun[]): number => runs.reduce((sum, run) => sum + (run.costUsd ?? 0), 0);
+/** Un coût négatif (suite moins chère que son parent) compte pour 0. */
+export const sumCost = (runs: readonly QualityRun[]): number => runs.reduce((sum, run) => sum + Math.max(0, run.costUsd ?? 0), 0);
 export const sumMachine = (runs: readonly QualityRun[]): number => runs.reduce((sum, run) => sum + (run.durationMs ?? 0), 0);
 
 /** Chiffres d'une fenêtre : runs par fin, décisions par `quality.at`. */
@@ -99,6 +102,7 @@ export function figuresIn(runs: readonly QualityRun[], range: Range): DayFigures
   const decisions = decisionsIn(runs, range);
   return {
     runs: countRuns(ended),
+    okRate: okRateOf(countRuns(ended)),
     costUsd: sumCost(ended),
     machineMs: sumMachine(ended),
     decisions: decisions.length,
@@ -106,5 +110,8 @@ export function figuresIn(runs: readonly QualityRun[], range: Range): DayFigures
   };
 }
 
-/** Taux OK en rapport 0..1 ; null sans run. */
-export const okRateOf = (counts: RunCounts): number | null => (counts.total === 0 ? null : counts.ok / counts.total);
+/** Arrondi à une décimale (frontière du contrat). */
+export const round1 = (x: number): number => Math.round(x * 10) / 10;
+
+/** Taux OK en pourcentage 0 à 100, une décimale ; null sans run. */
+export const okRateOf = (counts: RunCounts): number | null => (counts.total === 0 ? null : round1((counts.ok / counts.total) * 100));

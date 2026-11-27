@@ -158,7 +158,7 @@ describe('buildQualityReport : actions', () => {
     assert.deepEqual(t7, t30);
     assert.equal(t7.telQuel.word, 'mieux');
     assert.equal(t7.telQuel.recent, 100);
-    assert.equal(t7.telQuel.usual, (4 / 12) * 100);
+    assert.equal(t7.telQuel.usual, 33.3);
     assert.equal(t7.rejete.recent, 0);
   });
   it('moins de 5 décisions sur 7 jours : pas assez de recul', () => {
@@ -205,7 +205,7 @@ describe('buildQualityReport : habitude et recul', () => {
     const runs = [run({ end: at(13, 9) }), run({ end: at(0, 8) })];
     const r = report(runs);
     assert.notEqual(r.trend.okRate.word, 'pas-assez-de-recul');
-    assert.equal(r.usual.okRate, 1);
+    assert.equal(r.usual.okRate, 100);
     assert.equal(r.usual.costPerDay, 0.5 / 28);
     assert.equal(r.trend.costPerDay.recent, 0.5 / 7);
   });
@@ -214,5 +214,53 @@ describe('buildQualityReport : habitude et recul', () => {
     const t = report(runs).trend;
     assert.equal(t.decisionMedian.word, 'pas-assez-de-recul');
     assert.notEqual(t.okRate.word, 'pas-assez-de-recul');
+  });
+});
+
+describe('buildQualityReport : correction 1 du lot 3', () => {
+  it('taux en pourcentage 0-100, une décimale (habitude et barres)', () => {
+    const runs = [run({ end: at(20, 9) }), run({ end: at(21, 9), status: 'ECHEC' }), run({ end: at(22, 9), status: 'ECHEC' }), run({ end: at(0, 8) }), run({ end: at(0, 9), status: 'ECHEC' })];
+    const r = report(runs);
+    assert.equal(r.usual.okRate, 33.3);
+    assert.equal(r.bars[6]!.okRate, 50);
+    assert.equal(r.bars[5]!.okRate, null);
+    assert.equal(r.trend.okRate.recent, 50);
+    assert.equal(r.trend.okRate.usual, 33.3);
+  });
+  it('aucun run sur 7 jours avec une habitude : raison dédiée', () => {
+    const runs = [run({ end: at(20, 9) }), run({ end: at(15, 9) })];
+    const t = report(runs).trend.okRate;
+    assert.equal(t.word, 'pas-assez-de-recul');
+    assert.equal(t.reason, 'aucun run sur 7 jours');
+  });
+  it('coût négatif compté pour 0', () => {
+    const r = report([run({ end: at(0, 8), costUsd: -2 }), run({ end: at(0, 9), costUsd: 1 })]);
+    assert.equal(r.today.costUsd, 1);
+  });
+  it('d’affilée déterministe : même at, départagé par id de run', () => {
+    const same = at(1, 9);
+    const runs = [
+      run({ id: 'b', end: at(1, 8), quality: mark('tel-quel', same) }),
+      run({ id: 'a', end: at(1, 8), quality: mark('retouche', same) }),
+    ];
+    const rev = [...runs].reverse();
+    assert.equal(report(runs).actions[0]!.streak, 1);
+    assert.equal(report(rev).actions[0]!.streak, 1);
+  });
+  it('D211 : action sans run dans la période mais décision récente : ligne en bas, compteurs vides', () => {
+    const runs = [
+      run({ actionId: 'z', end: at(10, 8), quality: mark('tel-quel', at(10, 9)) }),
+      run({ actionId: 'y', end: at(20, 8) }),
+      run({ actionId: 'a', end: at(0, 8) }),
+    ];
+    const rows = report(runs, 7).actions;
+    assert.deepEqual(rows.map((a) => a.actionId), ['a', 'z']);
+    assert.equal(rows[1]!.runs, 0);
+    assert.equal(rows[1]!.decisions, 0);
+    assert.equal(rows[1]!.streak, 1);
+  });
+  it('D211 : décision vieille de plus de 35 jours et série nulle : pas de ligne', () => {
+    const runs = [run({ actionId: 'z', end: at(50, 8), quality: mark('rejete', at(50, 9)) }), run({ actionId: 'a', end: at(0, 8) })];
+    assert.deepEqual(report(runs, 7).actions.map((a) => a.actionId), ['a']);
   });
 });

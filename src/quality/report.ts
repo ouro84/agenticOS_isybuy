@@ -1,9 +1,9 @@
 // Rapport de qualité servi par `GET /api/quality` (issue #42, ADR-0039). Pur : l'horloge et les accès à l'index sont injectés.
-// Les taux des tendances sont en points de pourcentage (0 à 100) ; `usual.okRate` est un rapport (0 à 1).
+// Tous les taux du contrat sont en pourcentage (0 à 100), arrondis à une décimale ; les écarts de taux sont en points.
 
 import { dayKey, dayStart, windowsAt } from './calendar.ts';
 import type { Windows } from './calendar.ts';
-import { countRuns, decisionTimes, decisionsIn, endedMs, figuresIn, median, okRateOf, runsEndedIn, sumCost, sumMachine } from './aggregate.ts';
+import { countRuns, decisionTimes, decisionsIn, endedMs, figuresIn, median, okRateOf, round1, runsEndedIn, sumCost, sumMachine } from './aggregate.ts';
 import type { DayFigures, Decision, QualityRun } from './aggregate.ts';
 import type { QualityVerdict, RefusalMotif } from './mark.ts';
 import { MIN_DECISIONS, MIN_HISTORY_DAYS, trendOf } from './trend.ts';
@@ -23,6 +23,7 @@ export interface ActionQuality {
   streak: number;
   candidate: boolean;
   recent: Array<{ runId: string; at: string; verdict: QualityVerdict; motif: RefusalMotif | null; texte: string | null }>;
+  /** Taux en pourcentage 0 à 100 (une décimale), écart en points. */
   trend: { telQuel: Trend; rejete: Trend };
   lastRun: { id: string; status: string; endedAt: string | null; pending: boolean } | null;
 }
@@ -33,7 +34,9 @@ export interface QualityReport {
   today: DayFigures & { date: string };
   week: DayFigures & { from: string; to: string };
   bars: Array<DayFigures & { date: string }>;
+  /** `okRate` : pourcentage 0 à 100, une décimale. */
   usual: { okRate: number | null; costPerDay: number | null; machinePerDay: number | null; decisionMedianMs: number | null };
+  /** `okRate` : taux en pourcentage 0 à 100, écart en points. */
   trend: { okRate: Trend; costPerDay: Trend; machinePerDay: Trend; decisionMedian: Trend };
   actions: ActionQuality[];
   measuredDecisions: number;
@@ -65,7 +68,7 @@ function oldestEnd(runs: readonly QualityRun[]): number | null {
   return oldest;
 }
 
-const percent = (part: number, whole: number): number | null => (whole === 0 ? null : (part / whole) * 100);
+const percent = (part: number, whole: number): number | null => (whole === 0 ? null : round1((part / whole) * 100));
 const decisionsLacking = (n: number): string | null => (n < MIN_DECISIONS ? `${n} décision${n > 1 ? 's' : ''} sur 7 jours` : null);
 const historyLacking = (days: number): string | null =>
   days < MIN_HISTORY_DAYS ? `${days} jour${days > 1 ? 's' : ''} d’historique` : null;
@@ -92,7 +95,7 @@ function actionQuality(
   labelOf: (actionId: string) => string | null,
   pendingOf: (runId: string) => boolean,
 ): ActionQuality {
-  const all = decisionsIn(runs, { from: -Infinity, to: Infinity }).sort((a, b) => a.at - b.at);
+  const all = decisionsIn(runs, { from: -Infinity, to: Infinity }).sort((a, b) => a.at - b.at || (a.run.id < b.run.id ? -1 : a.run.id > b.run.id ? 1 : 0));
   const inPeriod = all.filter((d) => inRange(d, w.period));
   const last7 = all.filter((d) => inRange(d, w.last7));
   const usual = all.filter((d) => inRange(d, w.usual));
@@ -165,7 +168,7 @@ export function buildQualityReport(input: {
   const history = historyLacking(historyDays(oldestEnd(runs), now));
   const recentOk = okRateOf(countRuns(last7Runs));
   const trend = {
-    okRate: trendOf(recentOk === null ? null : recentOk * 100, usual.okRate === null ? null : usual.okRate * 100, 'higher-better', history),
+    okRate: trendOf(recentOk, usual.okRate, 'higher-better', history ?? (recentOk === null && usual.okRate !== null ? 'aucun run sur 7 jours' : null)),
     costPerDay: trendOf(sumCost(last7Runs) / 7, usual.costPerDay, 'lower-better', history),
     machinePerDay: trendOf(sumMachine(last7Runs) / 7, usual.machinePerDay, 'neutral', history),
     decisionMedian: trendOf(
@@ -177,9 +180,14 @@ export function buildQualityReport(input: {
   };
 
   const byAction = groupBy(runs);
-  const actions = [...groupBy(runsEndedIn(runs, w.period)).entries()]
-    .map(([actionId, inPeriod]) => actionQuality(actionId, byAction.get(actionId)!, inPeriod.length, w, now, input.labelOf, input.pendingOf))
-    .sort((a, b) => b.decisions - a.decisions || b.runs - a.runs || (a.actionId < b.actionId ? -1 : a.actionId > b.actionId ? 1 : 0));
+  // D211 : une action sans run fini dans la période garde sa ligne (en bas) si elle a une série ou une décision sur 35 jours.
+  const periodByAction = groupBy(runsEndedIn(runs, w.period));
+  const recentWindow = { from: w.usual.from, to: now };
+  const actions = [...byAction.entries()]
+    .map(([actionId, all]) => ({ all, row: actionQuality(actionId, all, periodByAction.get(actionId)?.length ?? 0, w, now, input.labelOf, input.pendingOf) }))
+    .filter(({ all, row }) => row.runs > 0 || row.streak > 0 || decisionsIn(all, recentWindow).length > 0)
+    .map(({ row }) => row)
+    .sort((a, b) => Number(a.runs === 0) - Number(b.runs === 0) || b.decisions - a.decisions || b.runs - a.runs || (a.actionId < b.actionId ? -1 : a.actionId > b.actionId ? 1 : 0));
 
   return {
     generatedAt: new Date(now).toISOString(),
