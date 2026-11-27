@@ -1,4 +1,4 @@
-// Gabarit de squelette de l'écran Qualité (#42, ADR-0036) : jauges du jour et tableau par action.
+// Gabarit de squelette de l'écran Qualité (#42, ADR-0036) : jauges du jour et tableau par action, et bloc de la fiche d'une action.
 // Les titres, les libellés d'instrument, la bascule de période et les en-têtes de colonnes restent écrits ; les valeurs, les
 // barres, les tendances et les lignes pulsent (fixes en mouvement réduit, skeleton.css). Mêmes classes que l'écran vrai :
 // rien ne saute à l'arrivée des données. Liste des classes : web/src/skeletons/qualityTemplates.ts, comparée aux CSS par test.
@@ -181,5 +181,44 @@ export function QualitySkeleton({ days = 30 }: { days?: QualityDays }) {
         </table>
       </section>
     </div>
+  );
+}
+
+/**
+ * Gabarit du bloc qualité de la fiche d'une action (« Qualité · 30 jours », trois taux, la fiche) : même enveloppe et mêmes
+ * classes que `ActionQualityBlock`, pour que « Paramètres » ne descende pas quand la mesure arrive.
+ */
+export function QualityBlockSkeleton() {
+  return (
+    <section className="ordre__section qfiche" aria-hidden="true">
+      <h4 className="ordre__sub qfiche__sub">
+        <span>Qualité · 30 jours</span>
+      </h4>
+      <p className="qfiche__n">
+        <SkeletonLine width="9rem" inline />
+      </p>
+      <div className="qbar">
+        <SkeletonBlock height="8px" width="100%" />
+      </div>
+      <ul className="qfiche__rates">
+        {['Tel quel', 'Retouché', 'Rejeté'].map((label) => (
+          <li key={label}>
+            <SkeletonLine width="5rem" />
+            <SkeletonLine width="3.5rem" />
+            <SkeletonLine width="6rem" />
+          </li>
+        ))}
+      </ul>
+      <dl className="ordre__fiche">
+        {['Motifs de rejet', 'D’affilée', 'Dernier motif'].map((label) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              <SkeletonLine width="60%" />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }

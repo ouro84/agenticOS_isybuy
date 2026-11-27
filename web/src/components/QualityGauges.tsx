@@ -189,7 +189,7 @@ export function QualityGauges({ report }: QualityGaugesProps) {
               titles={bars.map((b, i) => `${dayName(i)} · ${b.runs.total === 0 ? 'aucun run' : `${b.runs.ok} OK sur ${b.runs.total}, ${formatRate(b.okRate)}`}`)}
             />
           }
-          note="hauteur : part de runs OK du jour ; trait plat : aucun run"
+          note="hauteur : part de runs OK du jour ; pied rouge : pannes ; trait plat : aucun run"
         />
         <Instrument
           icon={<CoinIcon />}

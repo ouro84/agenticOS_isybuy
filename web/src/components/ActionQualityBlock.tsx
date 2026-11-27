@@ -9,7 +9,7 @@ import { formatRate } from '../qualityModel.ts';
 import { plural } from '../format.ts';
 import { Link } from './Link.tsx';
 import { REFUSAL_MOTIFS, motifLabel } from '../refusalModel.ts';
-import { QUALITY_PATH } from '../routes.ts';
+import { qualityPath } from '../routes.ts';
 import { TrendLine } from './QualityTrend.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { whenLabel } from './QualityTable.tsx';
@@ -33,7 +33,7 @@ export function ActionQualityBlock({ actionId, report, now = Date.now() }: Actio
   const head = (
     <h4 className="ordre__sub qfiche__sub" id={titleId}>
       <span>Qualité · 30 jours</span>
-      <Link to={QUALITY_PATH} className="qfiche__all">
+      <Link to={qualityPath(actionId)} className="qfiche__all">
         Toute la qualité
       </Link>
     </h4>

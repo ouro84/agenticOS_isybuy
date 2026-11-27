@@ -15,6 +15,7 @@ export const QUALITY_TEMPLATES = {
       'qt__h-mot', 'c-dec', 'c-rate', 'c-mot', 'c-run', 'c-btn', 'is-num',
       'zone-head', 'zone-head__title', 'zone-head__count', 'zone-head__unit', 'run-instrs', 'run-instr', 'run-instr__k', 'run-instr__s',
       'seg', 'seg__label', 'seg__item', 'panel',
+      'qfiche', 'qfiche__sub', 'qfiche__n', 'qfiche__rates', 'qbar',
     ],
   },
 } satisfies Record<string, QualityTemplate>;

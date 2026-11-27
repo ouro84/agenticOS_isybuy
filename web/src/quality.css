@@ -15,7 +15,7 @@
 
 .qual-page {
   --q-col-dec: 150px;
-  --q-col-rate: 116px;
+  --q-col-rate: 140px;
   --q-col-run: 150px;
   --q-col-btn: 52px;
 }
@@ -132,7 +132,9 @@
 }
 .qspark__axis {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  /* Une colonne par barre, qu'il y en ait sept ou moins : l'axe suit toujours les barres. */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 6px;
   margin: 4px 0 8px;
   padding: 0 4px;
@@ -210,6 +212,20 @@
 .qt .qtrend__word,
 .qt .qtrend__gap {
   font-size: var(--text-s);
+}
+/* « comme d'habitude » et « pas assez de recul » tiennent sur une ligne : la colonne est calibrée pour eux (en carte,
+   sous 1100 px, la cellule est plus étroite et le mot passe à la ligne) */
+@media (min-width: 1101px) {
+  .qt .qtrend__word {
+    white-space: nowrap;
+  }
+}
+/* Un mot qui passe à la ligne (cartes étroites) garde sa flèche sur la première ligne */
+.qtrend--cell .qtrend__word {
+  align-items: flex-start;
+}
+.qtrend--cell .qtrend__word svg {
+  margin-top: 1px;
 }
 .qfiche__rates .qtrend--cell {
   grid-column: 2 / -1;
@@ -867,6 +883,11 @@ button.qt__sort:hover {
     background: none;
     text-align: left;
   }
+  /* `.qt .is-num` (colonne du tableau, alignée à droite) l'emporterait sur la ligne ci-dessus : en carte, l'étiquette
+     et son chiffre s'alignent à gauche. */
+  .qt__row > td.is-num {
+    text-align: left;
+  }
   .qt__act {
     grid-area: act;
   }
@@ -953,7 +974,8 @@ button.qt__sort:hover {
     inset: 0 var(--border-width) var(--border-width);
     background: var(--color-surface);
   }
-  .qt__more > td {
+  /* « .qt td:first-child » (4 px à gauche) l'emporterait : le dépli s'aligne sur le contenu de la carte */
+  .qt .qt__more > td {
     display: block;
     padding: 0;
     background: none;
@@ -1005,6 +1027,9 @@ button.qt__sort:hover {
   .qchip,
   .qt__btn .btn {
     min-height: var(--touch);
+  }
+  .qtab__bar .seg__item {
+    min-width: var(--touch);
   }
   .qt__btn .btn {
     min-width: var(--touch);
