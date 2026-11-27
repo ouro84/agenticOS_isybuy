@@ -65,6 +65,7 @@ describe('menu d’iZy : structure', () => {
   it('la zone défilante est atteignable au clavier et nommée', () => {
     assert.match(tsx, /className="izy-menu__scroll"[^>]*tabIndex=\{0\}/);
     assert.match(tsx, /className="izy-menu__scroll"[^>]*aria-label="Réglages d’iZy"/);
+    assert.match(tsx, /className="izy-menu__scroll"[^>]*role="region"/);
   });
   it('le bouton son et l’historique restent dans la zone défilante', () => {
     const from = tsx.indexOf('className="izy-menu__scroll"');

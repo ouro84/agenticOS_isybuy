@@ -93,7 +93,7 @@ export function IzyMenu({ id, mood, said, personaErrors, silent, anchor, onClose
         <p className="izy-menu__mood">{mood.charAt(0).toUpperCase() + mood.slice(1)}.</p>
       </header>
 
-      <div className="izy-menu__scroll" tabIndex={0} aria-label="Réglages d’iZy">
+      <div className="izy-menu__scroll" tabIndex={0} aria-label="Réglages d’iZy" role="region">
         <fieldset className="izy-menu__group">
           <legend className="izy-menu__label">Bulles</legend>
           <div className="izy-seg">

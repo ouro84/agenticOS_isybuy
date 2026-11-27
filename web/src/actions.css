@@ -593,6 +593,8 @@
 .sched__flag {
   display: inline-flex;
   flex: none;
+  /* Seul dans la tête (carte en cours : pas de compte à rebours), le voyant reste à droite */
+  margin-left: auto;
   align-items: center;
   gap: 6px;
   color: var(--flag-c);

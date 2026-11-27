@@ -50,6 +50,9 @@ describe('cartes de routines : CSS (D179)', () => {
   it('« En cours » lit --color-status-en-cours', () => {
     assert.match(rule('.sched__flag--running'), /--color-status-en-cours/);
   });
+  it('le voyant reste à droite même seul dans la tête (carte en cours, sans compte à rebours)', () => {
+    assert.match(rule('.sched__flag'), /margin-left:\s*auto/);
+  });
   it('« Prochain » est sarcelle', () => {
     assert.match(rule('.sched__flag--teal'), /--color-accent-strong/);
   });

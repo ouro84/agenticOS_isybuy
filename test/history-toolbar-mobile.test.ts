@@ -130,6 +130,12 @@ describe('barre d’outils sous 820 px (D204)', () => {
     assert.match(block, /\.history-filters-panel\[hidden\]\s*\{[^}]*display:\s*none/);
   });
 
+  it('CSS : le dossier du filtre Sujet partage sa rangée avec son libellé dans le panneau', () => {
+    const block = compact();
+    assert.match(block, /\.history-filters-panel \.sfilter \.seg__label\s*\{[^}]*flex:\s*1 1 0/);
+    assert.match(block, /\.history-filters-panel \.sfilter \.sfilter__btn\s*\{[^}]*flex:\s*1 0 100%/);
+  });
+
   it('CSS : cibles de 44 px pour le bouton, les puces et le pied', () => {
     const block = compact();
     assert.match(block, /\.history-filters-toggle\s*\{[^}]*min-height:\s*var\(--touch\)/);

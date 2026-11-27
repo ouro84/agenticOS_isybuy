@@ -1217,6 +1217,14 @@
   .history-filters-panel .seg__label {
     flex: 1 0 100%;
   }
+  /* Sujet : le dossier et son libellé partagent la première rangée, le bouton prend la suivante */
+  .history-filters-panel .sfilter .seg__label {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .history-filters-panel .sfilter .sfilter__btn {
+    flex: 1 0 100%;
+  }
   .hbar .history-filters-panel .seg[aria-labelledby] .seg__item {
     flex: 1 1 0;
     padding: 0 4px;
