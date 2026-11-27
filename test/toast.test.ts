@@ -3,14 +3,15 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import type { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import type { ScriptAction } from '../src/registry/schema.ts';
 import { DEFAULT_PORT } from '../src/paths.ts';
 import { createRun, finishRun, readMeta, runPath } from '../src/runs/store.ts';
-import { boundedText, disabledReason, notifyRunEnd, planToast, runDetailUrl, TOAST_STATUSES } from '../src/runs/toast.ts';
+import { awaitToasts, boundedText, disabledReason, launchToast, notifyRunEnd, planToast, runDetailUrl, TOAST_STATUSES } from '../src/runs/toast.ts';
 import type { ToastPlan } from '../src/runs/toast.ts';
 import { runWorker } from '../src/runs/worker.ts';
 
@@ -29,6 +30,74 @@ const action: ScriptAction = {
 const invocation = { argv: ['run', 'essai'], cwd: tmpdir(), detached: true };
 
 const transcript = (id: string) => (existsSync(runPath(id, 'transcript.jsonl')) ? readFileSync(runPath(id, 'transcript.jsonl'), 'utf8') : '');
+
+describe('launchToast', () => {
+  // Le serveur et les workers tournent sous la tâche planifiée (conhost --headless) : un powershell `detached` y sort avec 0
+  // sans exécuter le script (constaté le 27 novembre 2026), alors que le transcript annonce « toast Windows lancé ».
+  it('ne détache pas le processus ; stdout et stderr vont dans toast.log, le chemin jamais en argument', () => {
+    mkdirSync(path.dirname(runPath(ID, 'toast.log')), { recursive: true });
+    const calls: { options: Record<string, unknown> }[] = [];
+    let unref = 0;
+    const fake = ((_exe: string, _args: readonly string[], options: Record<string, unknown>) => {
+      calls.push({ options });
+      // Le faux enfant finit aussitôt : rien ne reste « en cours » pour les autres tests du fichier.
+      return { pid: 4242, on: (event: string, handler: () => void) => { if (event === 'exit') handler(); }, unref: () => { unref += 1; } };
+    }) as unknown as typeof spawn;
+    const decision = planToast(input, { env: forced, platform: 'win32', root: 'C:\\dev\\agenticos' });
+    assert.ok('plan' in decision);
+
+    const pid = launchToast(decision.plan, ID, fake);
+
+    assert.equal(pid, 4242);
+    assert.equal(calls.length, 1);
+    const { options } = calls[0]!;
+    assert.ok(options.detached !== true, '`detached: true` empêche le script de tourner sous conhost --headless');
+    assert.equal(options.windowsHide, true);
+    assert.equal((options.stdio as unknown[])[0], 'ignore');
+    assert.equal(typeof (options.stdio as unknown[])[1], 'number');
+    assert.equal((options.env as NodeJS.ProcessEnv).AGENTICOS_TOAST_RUN_ID, ID);
+    assert.equal(unref, 0, 'l\'enfant reste référencé : le worker en attend la fin (awaitToasts) et sa boucle doit rester vivante');
+  });
+});
+
+describe('awaitToasts', () => {
+  // Sans `detached`, le toast meurt avec le worker (objet job de Node) : cli.ts sort aussitôt après runWorker, donc le
+  // worker doit attendre la fin du powershell, plafonnée.
+  const fakeChild = () => {
+    const handlers: Record<string, () => void> = {};
+    return {
+      child: { pid: 7, on: (event: string, handler: () => void) => { handlers[event] = handler; }, unref: () => undefined },
+      end: () => handlers.exit?.(),
+    };
+  };
+  const launchWith = (child: unknown) => {
+    mkdirSync(path.dirname(runPath(ID, 'toast.log')), { recursive: true });
+    const decision = planToast(input, { env: forced, platform: 'win32' });
+    assert.ok('plan' in decision);
+    launchToast(decision.plan, ID, (() => child) as unknown as typeof spawn);
+  };
+  const settled = async (promise: Promise<void>, ms: number) => Promise.race([promise.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), ms))]);
+
+  it('rien en cours : rend aussitôt', async () => {
+    assert.equal(await settled(awaitToasts(5_000), 200), true);
+  });
+
+  it('attend la fin du processus du toast, puis rend', async () => {
+    const { child, end } = fakeChild();
+    launchWith(child);
+    const waiting = awaitToasts(5_000);
+    assert.equal(await settled(waiting, 150), false, 'le worker ne doit pas sortir avant la fin du toast');
+    end();
+    assert.equal(await settled(waiting, 1_000), true);
+  });
+
+  it('un toast qui ne finit pas ne retient pas le worker au-delà du plafond', async () => {
+    const { child, end } = fakeChild();
+    launchWith(child);
+    assert.equal(await settled(awaitToasts(100), 1_000), true);
+    end(); // ne rien laisser en cours : les tests de worker suivants n'attendraient pas rien
+  });
+});
 
 describe('disabledReason', () => {
   it('actif sous Windows sans variable', () => assert.equal(disabledReason({}, 'win32'), null));

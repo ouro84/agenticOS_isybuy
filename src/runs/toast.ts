@@ -5,7 +5,7 @@
 // Rien de non fiable dans une ligne de commande (ADR-0015) : le libellé d'action, la cause et l'identifiant du run
 // passent au script fixe `scripts/Show-Toast.ps1` par l'environnement du process, jamais en argument. Le script les
 // revalide. La décision (`planToast`) est pure ; le lancement (`notifyRunEnd`) est injectable. Le toast ne fait jamais
-// échouer, ni ne ralentit un run : process détaché, aucune attente, toute erreur avalée et tracée.
+// échouer, ni ne ralentit un run : toute erreur avalée et tracée ; le worker n'attend que la fin du toast (`awaitToasts`).
 
 import { closeSync, openSync } from 'node:fs';
 import path from 'node:path';
@@ -105,26 +105,62 @@ export function planToast(input: ToastInput, options: PlanOptions = {}): ToastDe
   };
 }
 
-/** Lance le script détaché, stdout et stderr dans `runs/<id>/toast.log` ; rend le pid ou lève. Remplaçable en test. */
+/** Lance le script, stdout et stderr dans `runs/<id>/toast.log` ; rend le pid ou lève. Remplaçable en test. */
 export type ToastLauncher = (plan: ToastPlan, id: string) => number | undefined;
 
-export const launchDetached: ToastLauncher = (plan, id) => {
+/** Fins de toast en cours : `awaitToasts` les attend avant que le worker ne sorte. */
+const pending = new Set<Promise<void>>();
+
+/** Attente maximale de la fin d'un toast avant que le worker ne sorte : Show-Toast.ps1 dure environ une seconde. */
+export const TOAST_WAIT_MS = 15_000;
+
+/**
+ * Attend la fin des toasts lancés, 15 s au plus (jamais d'erreur). À appeler par le worker avant `process.exit` : sans
+ * `detached`, Node range l'enfant dans un objet job que Windows ferme avec le parent, et un worker qui sort aussitôt
+ * tuerait le toast avant son affichage (vérifié le 27 novembre 2026).
+ */
+export async function awaitToasts(timeoutMs: number = TOAST_WAIT_MS): Promise<void> {
+  if (pending.size === 0) return;
+  let timer: NodeJS.Timeout | undefined;
+  // Ni le minuteur ni l'enfant ne sont en `unref` : l'attente doit garder la boucle d'événements vivante, sinon Node sort
+  // (attente en suspens) et le toast meurt avec le worker.
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, timeoutMs);
+  });
+  try {
+    await Promise.race([Promise.all([...pending]).then(() => undefined), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Jamais `detached: true` (vérifié le 27 novembre 2026) : le serveur et ses workers tournent sous la tâche planifiée,
+ * derrière `conhost.exe --headless`. Un powershell détaché n'y a pas de console, sort aussitôt avec le code 0 sans
+ * exécuter le script, et le transcript annonçait quand même « toast Windows lancé » : aucun toast n'était affiché.
+ * Sans `detached`, le script tourne, mais meurt avec son parent : le worker attend sa fin par `awaitToasts`.
+ * `spawnFn` : tests.
+ */
+export function launchToast(plan: ToastPlan, id: string, spawnFn: typeof spawn = spawn): number | undefined {
   const log = openSync(runPath(id, 'toast.log'), 'a');
   try {
-    const child = spawn(plan.command, plan.args, {
+    const child = spawnFn(plan.command, plan.args, {
       env: { ...process.env, ...plan.env },
-      detached: true,
       windowsHide: true,
       stdio: ['ignore', log, log],
     });
-    // Une erreur asynchrone (powershell.exe introuvable) ne doit jamais remonter au worker.
-    child.on('error', () => {});
-    child.unref();
+    const ended = new Promise<void>((resolve) => {
+      // Une erreur asynchrone (powershell.exe introuvable) ne doit jamais remonter au worker.
+      child.on('error', () => resolve());
+      child.on('exit', () => resolve());
+    });
+    pending.add(ended);
+    void ended.then(() => pending.delete(ended));
     return child.pid;
   } finally {
     closeSync(log);
   }
-};
+}
 
 export interface NotifyDeps {
   env?: NodeJS.ProcessEnv;
@@ -152,7 +188,7 @@ export function notifyRunEnd(id: string, deps: NotifyDeps = {}): void {
       appendTranscript(id, { stream: 'system', line: `toast Windows ignoré : ${decision.skip}` });
       return;
     }
-    const pid = (deps.launch ?? launchDetached)(decision.plan, id);
+    const pid = (deps.launch ?? launchToast)(decision.plan, id);
     appendTranscript(id, { stream: 'system', line: `toast Windows lancé${pid ? ` (pid ${pid})` : ''}` });
   } catch (error) {
     try {
