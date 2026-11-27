@@ -91,12 +91,6 @@ export function neighbour(items: readonly DecideItem[], currentId: string | null
   return items[Math.min(items.length - 1, Math.max(0, i + delta))]?.run.id ?? null;
 }
 
-/** Id du run demandé par `?run=<id>` ; null sans paramètre. */
-export function runParam(search: string): string | null {
-  const id = new URLSearchParams(search).get('run');
-  return id !== null && id !== '' ? id : null;
-}
-
 /**
  * Élément voisin après le retrait de `removed` (ids de run) : le premier non retiré après le premier retiré, sinon le
  * dernier non retiré avant lui, sinon null. Sert au focus et à l'élément ouvert après une décision ou un lot.

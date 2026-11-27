@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { RunSummary } from '../web/src/api.ts';
 import type { DecideItem, DecideKind, DecideQueue } from '../web/src/decideApi.ts';
-import { DECIDE_PATH, decidePath, gestureTargets, isOverdue, nextOpen, rereadOutsideQueue } from '../web/src/decideModel.ts';
+import { DECIDE_PATH, decidePath, gestureTargets, isOverdue, nextOpen, outsideQueue, rereadOutsideQueue } from '../web/src/decideModel.ts';
 
 function run(id: string): RunSummary {
   return {
@@ -94,6 +94,21 @@ describe('rereadOutsideQueue', () => {
   });
   it('boîte vide, file vide', () => {
     assert.equal(rereadOutsideQueue([], queue()), 0);
+  });
+});
+
+describe('outsideQueue', () => {
+  const queue = (...runs: DecideItem[]): DecideQueue => ({
+    items: runs, total: runs.length, byKind: { question: 0, proposition: 0, revision: 0, recette: 0 },
+  });
+  it('garde les éléments de la boîte hors file, dans l’ordre', () => {
+    assert.deepEqual(outsideQueue([{ id: 'a' }, { id: 'b' }, { id: 'c' }], queue(prop('b'))).map((i) => i.id), ['a', 'c']);
+  });
+  it('file inconnue (null) : la boîte entière', () => {
+    assert.equal(outsideQueue([{ id: 'a' }, { id: 'b' }], null).length, 2);
+  });
+  it('rereadOutsideQueue en est la longueur', () => {
+    assert.equal(rereadOutsideQueue([{ id: 'a' }, { id: 'b' }], queue(prop('a'))), outsideQueue([{ id: 'a' }, { id: 'b' }], queue(prop('a'))).length);
   });
 });
 

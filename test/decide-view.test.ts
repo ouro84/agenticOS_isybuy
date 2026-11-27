@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { DecideItem, DecideKind } from '../web/src/decideApi.ts';
-import { nextAfter, typingTarget, viewedAfterOpen, checkState, flatten, groupQueue, headCounts, itemTitle, kindChip, lateDays, lateLabel, neighbour, runParam, toggleGroup } from '../web/src/decideView.ts';
+import { nextAfter, typingTarget, viewedAfterOpen, checkState, flatten, groupQueue, headCounts, itemTitle, kindChip, lateDays, lateLabel, neighbour, toggleGroup } from '../web/src/decideView.ts';
 
 const NOW = Date.parse('2026-11-27T12:00:00Z');
 const DAY = 86_400_000;
@@ -79,11 +79,6 @@ describe('J et K, lien profond', () => {
     assert.equal(neighbour(items, null, 1), 'a');
     assert.equal(neighbour(items, null, -1), 'c');
     assert.equal(neighbour([], null, 1), null);
-  });
-  it('lit ?run=', () => {
-    assert.equal(runParam('?run=abc'), 'abc');
-    assert.equal(runParam('?run='), null);
-    assert.equal(runParam(''), null);
   });
 });
 

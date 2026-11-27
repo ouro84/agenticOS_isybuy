@@ -38,10 +38,16 @@ export function isOverdue(item: DecideItem, now: number, oubliJours: number): bo
   return Number.isFinite(since) && now - since > oubliJours * DAY_MS;
 }
 
-/** « À relire » = boîte CR moins la file (D188), par id de run (le run affiché, pas `decideOn`). */
-export function rereadOutsideQueue(inbox: readonly { id: string }[], queue: DecideQueue): number {
+/** Éléments de la boîte CR qui ne sont pas dans la file (D188), par id de run (le run affiché, pas `decideOn`). Sans file lue : toute la boîte. */
+export function outsideQueue<T extends { id: string }>(inbox: readonly T[], queue: DecideQueue | null): T[] {
+  if (!queue) return [...inbox];
   const queued = new Set(queue.items.map((it) => it.run.id));
-  return inbox.reduce((n, it) => (queued.has(it.id) ? n : n + 1), 0);
+  return inbox.filter((it) => !queued.has(it.id));
+}
+
+/** « À relire » = boîte CR moins la file (D188). */
+export function rereadOutsideQueue(inbox: readonly { id: string }[], queue: DecideQueue): number {
+  return outsideQueue(inbox, queue).length;
 }
 
 /**

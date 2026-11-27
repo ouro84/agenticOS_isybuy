@@ -1491,18 +1491,21 @@ main:focus-visible {
     padding: var(--space-6);
   }
 }
-@media (max-width: 1560px) {
+/* Seuils de la barre haute après l'ajout de l'onglet et du compteur « Décider » (#41) : chaque état se mesure à 20 px près
+   (largeur mini avec la gouttière fluide `--gutter` entière) : libellés des compteurs 1940, « en direct » 1670, « Commandes » 1600,
+   compteurs seuls 1430. */
+@media (max-width: 1939px) {
   .topbar__counter-label {
     display: none;
   }
 }
-@media (max-width: 1440px) {
+@media (max-width: 1669px) {
   .nav__long {
     display: none;
   }
 }
-/* ≤ 1360 px : « Commandes » et sa touche cèdent la place, le bouton garde son pictogramme (la barre débordait à 1200) */
-@media (max-width: 1360px) {
+/* ≤ 1569 px : « Commandes » et sa touche cèdent la place, le bouton garde son pictogramme (la barre débordait à 1200) */
+@media (max-width: 1599px) {
   .topbar__cmd-label,
   .topbar__cmd .kbd {
     display: none;
@@ -1512,7 +1515,8 @@ main:focus-visible {
     padding: 0;
   }
 }
-@media (max-width: 1120px) {
+/* ≤ 1409 px : les quatre compteurs ne tiennent plus à côté des sept onglets (mesuré avant : débordement de 175 px à 1130, 68 px à 1321) */
+@media (max-width: 1429px) {
   .topbar__counters {
     display: none;
   }

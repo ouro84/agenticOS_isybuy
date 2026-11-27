@@ -100,10 +100,15 @@ export function Header() {
             <HomeIcon />
             <span className="nav__text">Accueil</span>
           </Link>
-          <Link to={decidePath()} className="nav__link" current={route.name === 'decide'}>
+          <Link
+            to={decidePath()}
+            className="nav__link"
+            current={route.name === 'decide'}
+            aria-label={toDecide > 0 ? `Décider, ${toDecide} à décider` : undefined}
+          >
             <DecideIcon />
             <span className="nav__text">Décider</span>
-            {toDecide > 0 ? <span className="nav__decide" role="img" aria-label={`${toDecide} à décider`} /> : null}
+            {toDecide > 0 ? <span className="nav__decide" aria-hidden="true" /> : null}
           </Link>
           {runTarget ? (
             <Link to={runPath(runTarget.id)} className="nav__link nav__run" current={route.name === 'run'} data-live={live ? 'true' : undefined}>

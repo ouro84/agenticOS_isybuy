@@ -115,7 +115,6 @@ export function HomeIcon({ className = 'icon' }: IconProps) {
   );
 }
 
-/** Onglet Run en direct : un tracé d'enregistreur. */
 /** Bac à décisions : l'onglet « Décider ». */
 export function DecideIcon({ className = 'icon' }: IconProps) {
   return (
@@ -127,6 +126,7 @@ export function DecideIcon({ className = 'icon' }: IconProps) {
   );
 }
 
+/** Onglet Run en direct : un tracé d'enregistreur. */
 export function PulseIcon({ className = 'icon' }: IconProps) {
   return (
     <svg className={className} {...hud}>

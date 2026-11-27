@@ -48,13 +48,19 @@ function GroupCheckbox({ group, checked, onToggle }: { group: DecideGroup; check
   );
 }
 
-/** Rendu dans la ligne : dès que l'élément sort (décidé, masqué), la ligne devient inerte pendant son repli. */
-function InertWhenLeaving() {
+/**
+ * Rendu dans la ligne : dès que l'élément sort (décidé, masqué), la ligne devient inerte pendant son repli. Si la ligne revient
+ * avant la fin du repli (la file relue la contient encore), l'attribut posé ici est retiré, sauf si la ligne est busy (lot en cours).
+ */
+function InertWhenLeaving({ busy }: { busy: boolean }) {
   const present = useIsPresent();
   const anchor = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (!present) anchor.current?.closest('li')?.setAttribute('inert', '');
-  }, [present]);
+    const row = anchor.current?.closest('li');
+    if (!row) return;
+    if (!present) row.setAttribute('inert', '');
+    else row.toggleAttribute('inert', busy);
+  }, [present, busy]);
   return <span ref={anchor} hidden />;
 }
 
@@ -93,7 +99,7 @@ export function DecideList({ groups, checked, onCheckItem, onToggleGroup, openId
                       transition={fold}
                       inert={busy.has(id)}
                     >
-                      <InertWhenLeaving />
+                      <InertWhenLeaving busy={busy.has(id)} />
                       <DecideRow
                         item={item}
                         checked={checked.has(id)}

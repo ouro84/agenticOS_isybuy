@@ -241,7 +241,10 @@ export function HomeInbox({ items, failed = false, overdue, oubliJours, visit, a
           </div>
         </>
       ) : items !== null ? (
-        <InboxZero played={zeroPlayed} />
+        <>
+          {toDecide > 0 ? <DecisionLine total={toDecide} /> : null}
+          <InboxZero played={zeroPlayed} />
+        </>
       ) : null}
       </SkeletonZone>
     </Panel>

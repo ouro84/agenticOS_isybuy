@@ -84,7 +84,7 @@ function Annunciator({ role, label, short, icon, value, sub, lit, aria, to, skel
 
 interface HomeAnnunciatorProps {
   running: RunSummary[];
-  /** CR non lus ; null tant que la boîte n'a pas répondu. */
+  /** CR non lus hors de la file « À décider » (D188, déjà retirés par l'écran) ; null tant que la boîte n'a pas répondu. */
   inbox: InboxItem[] | null;
   overdue: number;
   oubliJours: number;
@@ -104,7 +104,8 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
   const live = active[0] ?? null;
   const unread = inbox?.length ?? 0;
   // « À décider » compte la file unique (ADR-0038) : questions, propositions, révisions et recettes, pas seulement la boîte CR.
-  const queue = useDecide().state.data;
+  const decide = useDecide().state;
+  const queue = decide.data;
   const toDecide = queue?.total ?? null;
   const lateToDecide = queue ? headCounts(queue.items, now, oubliJours).late : 0;
   const questionsOnly = queue !== null && queue.total > 0 && queue.byKind.question === queue.total;
@@ -112,7 +113,10 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
   const pass = nextPassLabel(next ? { time: hm(next.at), actionLabel: next.action.label, inMinutes: (next.at - now) / 60_000 } : null);
   // Premier chargement seulement (#78) : la boîte n'a ni répondu ni échoué. Les voyants gardent leur vue ensuite.
   const { state } = useInbox();
-  const skeleton = useDelayedSkeleton(isWaiting(state.loading, state.data, state.error, useLinkState()));
+  const link = useLinkState();
+  const skeleton = useDelayedSkeleton(isWaiting(state.loading, state.data, state.error, link));
+  // Le voyant « À décider » suit la file, pas la boîte : son squelette et son état viennent de `useDecide` (D188).
+  const decideSkeleton = useDelayedSkeleton(isWaiting(decide.loading, decide.data, decide.error, link));
 
   return (
     <ul className="annun" aria-label="État en un coup d’œil">
@@ -159,7 +163,7 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
             : 'rien à décider'
         }
         to={decidePath()}
-        skeleton={skeleton}
+        skeleton={decideSkeleton}
       />
       <Annunciator
         role="pannes"

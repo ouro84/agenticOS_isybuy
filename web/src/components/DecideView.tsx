@@ -107,7 +107,9 @@ export function DecideView() {
   }, []);
   useEffect(() => {
     const target = focusNext.current;
-    if (target !== null) {
+    // Cible d'un lot en cours d'envoi : on ne la guette pas jusqu'à la fin du lot, le focus aurait quitté l'endroit où l'utilisateur est allé.
+    if (target !== null && target !== 'title' && batch?.phase === 'running' && target in batch.meta) focusNext.current = null;
+    else if (target !== null) {
       const el = target === 'title' ? titleEl.current : document.querySelector<HTMLElement>(`[data-run="${CSS.escape(target)}"]`);
       if (el && !el.closest('[inert]')) {
         focusNext.current = null;

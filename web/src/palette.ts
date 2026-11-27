@@ -5,6 +5,7 @@ import { EMPTY_FILTERS, periodPatch, toSearch } from './filters.ts';
 import { BUBBLE_LEVELS } from './prefs.ts';
 import type { BubbleLevel, Prefs } from './prefs.ts';
 import { decidePath } from './decideModel.ts';
+import { runPath } from './routes.ts';
 import { providerLabel } from './provider.ts';
 import { normalizeText } from './text.ts';
 import type { ActionSummary as ActionView } from './api.ts';
@@ -319,13 +320,13 @@ export function subjectCommands(subject: PaletteSubject | null): SubjectCommand[
 // ---------- Écran « Décider » (#41, ADR-0038) ----------
 
 export interface DecideCommand {
-  id: 'cmd:decide';
+  id: 'cmd:decide' | 'cmd:live';
   label: string;
   /** Texte de la deuxième ligne : le compte de la file. */
   meta: string;
   keywords: string;
-  /** Route de l'écran. */
-  path: string;
+  /** Route de l'écran ; nulle quand il n'y a rien à ouvrir (aucun run en cours). */
+  path: string | null;
 }
 
 /** Entrée « Décider » : ouvre la file des décisions. `total` nul tant que la file n'a pas répondu. */
@@ -342,5 +343,19 @@ export function decideCommand(total: number | null): DecideCommand {
     meta,
     keywords: 'a decider file decision decisions attente questions propositions revisions recettes valider repondre',
     path: decidePath(),
+  };
+}
+
+/**
+ * Entrée « Run en direct » : l'onglet de la barre se cache sous 560 px (D225), la palette garde le chemin du run en cours.
+ * `runId` nul : aucun run ne tourne, la ligne le dit et n'ouvre rien.
+ */
+export function liveCommand(runId: string | null): DecideCommand {
+  return {
+    id: 'cmd:live',
+    label: 'Run en direct',
+    meta: runId === null ? 'Aucun run ne tourne pour l’instant' : 'Ouvre le run en cours, étape par étape',
+    keywords: 'run direct en cours live suivre agent',
+    path: runId === null ? null : runPath(runId),
   };
 }
