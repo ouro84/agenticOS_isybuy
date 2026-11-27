@@ -8,6 +8,9 @@ import type { InboxItem, RunStatus, RunSummary } from '../api.ts';
 import { useLinkState, useDelayedSkeleton } from '../hooks.ts';
 import { MAX_RUNS, hm, relIn } from '../homeData.ts';
 import { nextBandEmpty, nextPassLabel } from './nextPassLabel.ts';
+import { useDecide } from '../decide.tsx';
+import { decidePath } from '../decideModel.ts';
+import { headCounts } from '../decideView.ts';
 import { useInbox } from '../inbox.tsx';
 import type { Passage } from '../homeData.ts';
 import { actionsPath, homePath, runPath } from '../routes.ts';
@@ -24,7 +27,7 @@ export { nextPassLabel } from './nextPassLabel.ts';
 export const HOME_ANCHORS = { running: 'home-running', inbox: 'home-inbox', pannes: 'home-pannes', next: 'home-next' } as const;
 
 interface LampProps {
-  role: 'running' | 'relire' | 'valider' | 'pannes' | 'prochain';
+  role: 'running' | 'relire' | 'decider' | 'pannes' | 'prochain';
   label: string;
   short: string;
   icon: ReactNode;
@@ -100,9 +103,11 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
   const queued = running.length - active.length;
   const live = active[0] ?? null;
   const unread = inbox?.length ?? 0;
-  // « À valider » compte aussi les CR qui posent des questions (A_REPONDRE) : les deux attendent une décision d'Arnaud.
-  const toValidate = (inbox ?? []).filter((item) => item.group === 'a-valider' || item.group === 'a-repondre');
-  const questionsOnly = toValidate.length > 0 && toValidate.every((item) => item.group === 'a-repondre');
+  // « À décider » compte la file unique (ADR-0038) : questions, propositions, révisions et recettes, pas seulement la boîte CR.
+  const queue = useDecide().state.data;
+  const toDecide = queue?.total ?? null;
+  const lateToDecide = queue ? headCounts(queue.items, now, oubliJours).late : 0;
+  const questionsOnly = queue !== null && queue.total > 0 && queue.byKind.question === queue.total;
   const fail = fails[0] ?? null;
   const pass = nextPassLabel(next ? { time: hm(next.at), actionLabel: next.action.label, inMinutes: (next.at - now) / 60_000 } : null);
   // Premier chargement seulement (#78) : la boîte n'a ni répondu ni échoué. Les voyants gardent leur vue ensuite.
@@ -141,19 +146,19 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
         skeleton={skeleton}
       />
       <Annunciator
-        role="valider"
-        label="À valider"
-        short="Valider"
+        role="decider"
+        label="À décider"
+        short="Décider"
         icon={glyph(questionsOnly ? 'A_REPONDRE' : 'A_VALIDER')}
-        value={inbox === null ? '—' : toValidate.length}
-        sub={toValidate.length > 0 ? toValidate[0].label : 'rien à décider'}
-        lit={toValidate.length > 0}
+        value={toDecide === null ? '—' : toDecide}
+        sub={lateToDecide > 0 ? `${lateToDecide} en retard` : toDecide ? 'à décider' : 'rien à décider'}
+        lit={(toDecide ?? 0) > 0}
         aria={
-          toValidate.length > 0
-            ? `${toValidate.length} CR avec propositions à valider ou questions à répondre`
-            : 'aucune proposition à valider ni question à répondre'
+          toDecide
+            ? `${toDecide} élément${toDecide > 1 ? 's' : ''} à décider${lateToDecide > 0 ? `, ${lateToDecide} en retard` : ''}`
+            : 'rien à décider'
         }
-        to={toValidate.length > 0 ? runPath(toValidate[0].id) : `#${HOME_ANCHORS.inbox}`}
+        to={decidePath()}
         skeleton={skeleton}
       />
       <Annunciator

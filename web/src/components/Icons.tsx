@@ -116,6 +116,17 @@ export function HomeIcon({ className = 'icon' }: IconProps) {
 }
 
 /** Onglet Run en direct : un tracé d'enregistreur. */
+/** Bac à décisions : l'onglet « Décider ». */
+export function DecideIcon({ className = 'icon' }: IconProps) {
+  return (
+    <svg className={className} {...base}>
+      <path d="M3 11.5 5.2 4.6a1 1 0 0 1 .95-.7h7.7a1 1 0 0 1 .95.7L17 11.5v3.9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" />
+      <path d="M3 11.5h4l.9 1.8h4.2l.9-1.8h4" />
+      <path d="m7.8 7.6 1.6 1.6 3-3.2" />
+    </svg>
+  );
+}
+
 export function PulseIcon({ className = 'icon' }: IconProps) {
   return (
     <svg className={className} {...hud}>

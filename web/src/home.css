@@ -36,7 +36,7 @@
 .ann[data-role='running'] {
   --c: var(--color-status-en-cours);
 }
-.ann[data-role='valider'] {
+.ann[data-role='decider'] {
   --c: var(--color-status-a-valider);
 }
 .ann[data-role='pannes'] {

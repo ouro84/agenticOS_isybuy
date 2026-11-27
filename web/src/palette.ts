@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { EMPTY_FILTERS, periodPatch, toSearch } from './filters.ts';
 import { BUBBLE_LEVELS } from './prefs.ts';
 import type { BubbleLevel, Prefs } from './prefs.ts';
+import { decidePath } from './decideModel.ts';
 import { providerLabel } from './provider.ts';
 import { normalizeText } from './text.ts';
 import type { ActionSummary as ActionView } from './api.ts';
@@ -313,4 +314,33 @@ export function subjectCommands(subject: PaletteSubject | null): SubjectCommand[
     });
   }
   return commands;
+}
+
+// ---------- Écran « Décider » (#41, ADR-0038) ----------
+
+export interface DecideCommand {
+  id: 'cmd:decide';
+  label: string;
+  /** Texte de la deuxième ligne : le compte de la file. */
+  meta: string;
+  keywords: string;
+  /** Route de l'écran. */
+  path: string;
+}
+
+/** Entrée « Décider » : ouvre la file des décisions. `total` nul tant que la file n'a pas répondu. */
+export function decideCommand(total: number | null): DecideCommand {
+  const meta =
+    total === null
+      ? 'La file des décisions qui t’attendent'
+      : total === 0
+        ? 'Rien à décider, la file est vide'
+        : `${total} élément${total > 1 ? 's' : ''} dans la file · questions, propositions, révisions, recettes`;
+  return {
+    id: 'cmd:decide',
+    label: 'Décider',
+    meta,
+    keywords: 'a decider file decision decisions attente questions propositions revisions recettes valider repondre',
+    path: decidePath(),
+  };
 }

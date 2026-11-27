@@ -15,11 +15,11 @@ import { planBatch } from '../decideBatch.ts';
 import { useDecide } from '../decide.tsx';
 import { nextOpen } from '../decideModel.ts';
 import type { Gesture } from '../decideModel.ts';
-import { flatten, groupQueue, headCounts, itemTitle, lateDays, neighbour, nextAfter, runParam, selectedItems, toggleGroup, typingTarget, viewedAfterOpen } from '../decideView.ts';
+import { flatten, groupQueue, headCounts, itemTitle, lateDays, neighbour, nextAfter, selectedItems, toggleGroup, typingTarget, viewedAfterOpen } from '../decideView.ts';
 import { usePersona, useNow } from '../homeData.ts';
 import { useScreenError } from '../healthState.ts';
 import { useLinkState } from '../hooks.ts';
-import { screenTitleRef } from '../routes.ts';
+import { screenTitleRef, useRoute } from '../routes.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { DecideBatchBar } from './DecideBatchBar.tsx';
 import type { ConfirmState } from './DecideBatchBar.tsx';
@@ -38,8 +38,6 @@ const WIDE_QUERY = '(min-width: 820px)';
 const NOW_TICK_MS = 30_000;
 /** Seuil d'oubli par défaut quand persona.yaml n'a pas encore répondu (celui de l'accueil). */
 const DEFAULT_OUBLI_JOURS = 3;
-// Évènement de navigation de routes.ts (non exporté) : la query string change sans que le chemin change.
-const NAV_EVENT = 'agenticos:navigate';
 
 function useWide(): boolean {
   return useSyncExternalStore(
@@ -50,21 +48,6 @@ function useWide(): boolean {
     },
     () => window.matchMedia(WIDE_QUERY).matches,
     () => false,
-  );
-}
-
-function useSearch(): string {
-  return useSyncExternalStore(
-    (onChange) => {
-      window.addEventListener('popstate', onChange);
-      window.addEventListener(NAV_EVENT, onChange);
-      return () => {
-        window.removeEventListener('popstate', onChange);
-        window.removeEventListener(NAV_EVENT, onChange);
-      };
-    },
-    () => location.search,
-    () => '',
   );
 }
 
@@ -149,8 +132,8 @@ export function DecideView() {
   }, [data]);
 
   // Lien profond `?run=<id>` : ouvre et fait défiler l'élément ; absent de la file, une trace le dit.
-  const search = useSearch();
-  const wanted = runParam(search);
+  const route = useRoute();
+  const wanted = route.name === 'decide' ? route.run : null;
   const handled = useRef<string | null>(null);
   useEffect(() => {
     if (!wanted || !data) return;

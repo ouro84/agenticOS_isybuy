@@ -1,6 +1,5 @@
 /* File « À décider » (#41, ADR-0038) : classes de web/src/components/Decide*.tsx. Reprend la variante B de la maquette
    validée (D207). Jetons de tokens.css seulement : aucune couleur en dur, aucune boucle (ADR-0016, ADR-0036). */
-   ====================================================================== */
 .dq{container:dlist / inline-size}
 .dgroup{--tick:var(--color-border-strong)}
 .dgroup + .dgroup{margin-top:var(--space-5)}

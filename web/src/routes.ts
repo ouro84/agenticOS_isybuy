@@ -11,9 +11,11 @@ export type Route =
   | { name: 'action'; id: string }
   | { name: 'subjects' }
   | { name: 'subject'; id: string }
+  | { name: 'decide'; run: string | null }
   | { name: 'not-found' };
 
 export const HISTORY_PATH = '/historique';
+const DECIDE_ROUTE_PATH = '/decider'; // même valeur que DECIDE_PATH de decideModel.ts (testé par routes-decide.test.ts)
 export const ACTIONS_PATH = '/actions';
 export const SUBJECTS_PATH = '/sujets';
 
@@ -25,7 +27,29 @@ function segment(raw: string): string | null {
   }
 }
 
-export function parseRoute(pathname: string): Route {
+/** Id du run de `?run=<id>` ; null sans paramètre, vide ou mal encodé (l'écran s'ouvre alors sans élément visé). */
+export function runFromSearch(search: string): string | null {
+  const query = search.startsWith('?') ? search.slice(1) : search;
+  for (const pair of query.split('&')) {
+    const eq = pair.indexOf('=');
+    if ((eq < 0 ? pair : pair.slice(0, eq)) !== 'run') continue;
+    const id = eq < 0 ? '' : segment(pair.slice(eq + 1).replace(/\+/g, ' '));
+    return id === null || id === '' ? null : id;
+  }
+  return null;
+}
+
+/**
+ * `pathname` peut porter sa query string (`/decider?run=x`, la clé de `useLocationKey`) ou la recevoir à part (`search`).
+ * Seule la route `decide` la lit.
+ */
+export function parseRoute(pathname: string, search = ''): Route {
+  const cut = pathname.indexOf('?');
+  if (cut >= 0) {
+    search = search || pathname.slice(cut);
+    pathname = pathname.slice(0, cut);
+  }
+  if (pathname === DECIDE_ROUTE_PATH || pathname === `${DECIDE_ROUTE_PATH}/`) return { name: 'decide', run: runFromSearch(search) };
   if (pathname === '/' || pathname === '') return { name: 'home' };
   if (pathname === HISTORY_PATH || pathname === `${HISTORY_PATH}/`) return { name: 'history' };
   if (pathname === ACTIONS_PATH || pathname === `${ACTIONS_PATH}/`) return { name: 'actions' };
@@ -192,8 +216,10 @@ function subscribe(onChange: () => void): () => void {
  * Instantané de la route : le chemin, plus la query string sur l'historique, pour qu'un
  * changement de filtres par lien interne ou par précédent/suivant redéclenche le rendu.
  */
-const snapshot = (): string =>
-  parseRoute(location.pathname).name === 'history' ? location.pathname + location.search : location.pathname;
+const snapshot = (): string => {
+  const name = parseRoute(location.pathname).name;
+  return name === 'history' || name === 'decide' ? location.pathname + location.search : location.pathname;
+};
 
 export function useLocationKey(): string {
   return useSyncExternalStore(subscribe, snapshot, () => '/');
@@ -201,5 +227,5 @@ export function useLocationKey(): string {
 
 export function useRoute(): Route {
   const key = useLocationKey();
-  return parseRoute(key.split('?')[0] ?? '/');
+  return parseRoute(key);
 }

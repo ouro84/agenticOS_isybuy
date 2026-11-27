@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildCommands, matchCommands } from '../web/src/palette.ts';
+import { buildCommands, decideCommand, matchCommands } from '../web/src/palette.ts';
 import type { PaletteCommand, ThemeState } from '../web/src/palette.ts';
 import { DEFAULT_PREFS } from '../web/src/prefs.ts';
 import type { BubbleLevel, Prefs } from '../web/src/prefs.ts';
@@ -88,5 +88,22 @@ describe('cmd:saison (#82)', () => {
     const { actions } = recorder();
     const list = buildCommands(prefs(true), actions, theme, false);
     assert.deepEqual(matchCommands(list, 'noel'), []);
+  });
+});
+
+describe('entrée « Décider » (#41, ADR-0038)', () => {
+  it('existe, mène à /decider et se trouve par « décider », « à décider » ou « file »', () => {
+    const command = decideCommand(3);
+    assert.equal(command.id, 'cmd:decide');
+    assert.equal(command.label, 'Décider');
+    assert.equal(command.path, '/decider');
+    for (const query of ['décider', 'decider', 'à décider', 'file']) assert.equal(matchCommands([command], query).length, 1, query);
+  });
+
+  it('la deuxième ligne dit le compte de la file, au singulier comme au pluriel, ou qu\'elle est vide', () => {
+    assert.match(decideCommand(3).meta, /3 éléments/);
+    assert.match(decideCommand(1).meta, /1 élément(?!s)/);
+    assert.match(decideCommand(0).meta, /rien/i);
+    assert.match(decideCommand(null).meta, /file/i);
   });
 });

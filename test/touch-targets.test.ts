@@ -75,6 +75,13 @@ describe('barre haute à 375 px (D206)', () => {
     const body = mediaBodies(css, '(max-width: 560px)').join('\n');
     assert.ok(!/\.topbar__inner\s*\{[^}]*padding/.test(body), 'rien ne rogne la gouttière sous 560 px');
   });
+  it('sous 560 px, l\'onglet « Run en direct » sort de la barre (D225) : six onglets débordaient de 11 px', () => {
+    const body = mediaBodies(css, '(max-width: 560px)').join('\n');
+    const hidden = /\.nav__run\s*\{[^}]*display:\s*none/;
+    assert.match(body, hidden);
+    assert.match(read('components/Header.tsx'), /className="nav__link nav__run"/);
+    assert.ok(!hidden.test(css.replace(body, '')), 'masqué sous 560 px seulement');
+  });
   it('le son reste atteignable par le menu d\'iZy et la palette', () => {
     assert.match(read('izy/IzyMenu.tsx'), /setSound\(/);
     assert.match(read('palette.ts'), /cmd:son/);

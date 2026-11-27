@@ -297,7 +297,16 @@ main:focus-visible {
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 
-/* Compteurs biaisés (hors accueil) : en cours, à relire, pannes 24 h */
+/* Losange magenta sur l'onglet Décider tant que la file n'est pas vide : même forme que celui du run, la couleur d'A_VALIDER */
+.nav__decide {
+  flex: none;
+  width: var(--lamp-size);
+  height: var(--lamp-size);
+  background: var(--color-status-a-valider);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+/* Compteurs biaisés (hors accueil) : en cours, à décider, à relire, pannes 24 h */
 .topbar__counters {
   display: flex;
   flex: none;
@@ -347,6 +356,9 @@ main:focus-visible {
 }
 .topbar__counter[data-status='EN_COURS'] {
   --c: var(--color-status-en-cours);
+}
+.topbar__counter[data-status='A_VALIDER'] {
+  --c: var(--color-status-a-valider);
 }
 .topbar__counter[data-status='OK'] {
   --c: var(--color-accent);
@@ -1556,6 +1568,11 @@ main:focus-visible {
   .topbar__sound {
     display: none;
   }
+  /* D225 : six onglets débordaient de 11 px à 375 px. « Run en direct » sort de la barre : on y va par le voyant « En cours »
+     de l'accueil et par la palette (« Ouvrir un CR »). */
+  .nav__run {
+    display: none;
+  }
   .nav__link {
     justify-content: center;
     min-width: var(--control-height-s);
@@ -1577,7 +1594,8 @@ main:focus-visible {
     left: 4px;
   }
   /* Losange du run en cours : posé sur le coin du pictogramme, sans élargir l'onglet */
-  .nav__live {
+  .nav__live,
+  .nav__decide {
     position: absolute;
     top: calc(50% - 12px);
     right: 2px;

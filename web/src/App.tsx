@@ -4,6 +4,7 @@ import { ActionFormView } from './components/ActionFormView.tsx';
 import { ActionsView } from './components/ActionsView.tsx';
 import { CommandPalette } from './components/CommandPalette.tsx';
 import { CreateSubject } from './components/CreateSubject.tsx';
+import { DecideView } from './components/DecideView.tsx';
 import { ErrorBanner } from './components/ErrorBanner.tsx';
 import { Header } from './components/Header.tsx';
 import { HistoryView } from './components/HistoryView.tsx';
@@ -16,6 +17,7 @@ import { SubjectsView } from './components/SubjectsView.tsx';
 import { Toasts } from './finish/Toasts.tsx';
 import { installSoundUnlock } from './finish/sound.ts';
 import { useActions } from './hooks.ts';
+import { DecideProvider } from './decide.tsx';
 import { InboxProvider } from './inbox.tsx';
 import { setCreateSubjectOpen, useCreateSubjectOpen } from './palette.ts';
 import { homePath, navigate, requestTitleFocus, subjectPath, useRoute } from './routes.ts';
@@ -25,6 +27,8 @@ function Screen() {
   switch (route.name) {
     case 'home':
       return <InboxView />;
+    case 'decide':
+      return <DecideView />;
     case 'history':
       return <HistoryView />;
     case 'run':
@@ -88,12 +92,14 @@ export function App() {
     // « user » : sous prefers-reduced-motion, Motion retire déplacements et échelles (glisser, tamponner) ; l'opacité reste.
     <MotionConfig reducedMotion="user">
       <InboxProvider>
-        <Header />
-        <ServerIssues />
-        <Screen />
-        <CommandPalette />
-        <CreateSubjectHost />
-        <Toasts />
+        <DecideProvider>
+          <Header />
+          <ServerIssues />
+          <Screen />
+          <CommandPalette />
+          <CreateSubjectHost />
+          <Toasts />
+        </DecideProvider>
       </InboxProvider>
     </MotionConfig>
   );

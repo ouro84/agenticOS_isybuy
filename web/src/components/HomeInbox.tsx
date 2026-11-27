@@ -1,6 +1,6 @@
 // « À relire », avec seuil d'urgence (DESIGN.md) : compteur « n CR non lus » ; une rangée de cases inclinées, une par
-// CR ; la ligne d'état du seuil (`oubli_jours` de persona.yaml, 3 jours par défaut) ; une case par décision qui attend
-// (« CR à répondre », « Propositions à valider »), chacune seulement si elle compte au moins un CR ; puis les groupes de
+// CR ; la ligne d'état du seuil (`oubli_jours` de persona.yaml, 3 jours par défaut) ; une ligne « n à décider → » vers
+// l'écran Décider quand la file n'est pas vide ; puis les groupes de
 // la boîte (À répondre, À valider, En échec, Partiels, OK), les plus anciens d'abord, 4 lignes pour
 // les échecs et 2 pour les autres, puis « n de plus ». Une ligne en retard porte un filet TIMEOUT et « J+n ». Le bouton
 // « Lu » apparaît au survol et au focus (toujours visible sur écran tactile). Pied : tri et « Tout marquer lu ».
@@ -13,13 +13,15 @@ import { useState } from 'react';
 import type { RefObject } from 'react';
 import { markRead } from '../api.ts';
 import type { InboxGroup, InboxItem } from '../api.ts';
+import { useDecide } from '../decide.tsx';
+import { decidePath } from '../decideModel.ts';
 import { formatAgo, groupLabel } from '../format.ts';
 import { arrival, waitingDays } from '../homeData.ts';
 import { useLinkState } from '../hooks.ts';
 import { runPath } from '../routes.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { proposalsChip } from '../text.ts';
-import { Lamp, goToAnchor, groupAnchor } from './Casiers.tsx';
+import { Lamp, groupAnchor } from './Casiers.tsx';
 import { HOME_ANCHORS } from './HomeAnnunciator.tsx';
 import { CheckIcon, MoreIcon } from './HomeIcons.tsx';
 import { Panel, ZoneHeader } from './Hud.tsx';
@@ -51,7 +53,7 @@ function InboxRow({ item, now, oubliJours, ignite, onRead, busy }: RowProps) {
     <li className={`inrow${ignite ? ' is-fresh' : ''}`} data-late={late ? 'true' : undefined} data-read={unread ? undefined : 'true'}>
       <StatusBadge status={item.status} queued={item.queued} />
       <span className="inrow__main">
-        <Link to={runPath(item.id)} className="inrow__label" title={item.cause ?? providerLabel(item.provider)}>
+        <Link to={item.group === 'a-repondre' || item.group === 'a-valider' ? decidePath(item.id) : runPath(item.id)} className="inrow__label" title={item.cause ?? providerLabel(item.provider)}>
           {unread ? <span className="visually-hidden">Non lu : </span> : null}
           {item.label}
         </Link>
@@ -95,23 +97,16 @@ function InboxRow({ item, now, oubliJours, ignite, onRead, busy }: RowProps) {
   );
 }
 
-/** Case d'une décision qui attend Arnaud (questions, propositions) : lien vers son groupe ; absente quand il n'y a rien. */
-function DecisionLine({ group, label, count }: { group: 'a-repondre' | 'a-valider'; label: string; count: number }) {
-  const anchor = groupAnchor(group);
+/** Une ligne pour tout ce qui attend une décision (la file « À décider », ADR-0038) : lien vers l'écran ; absente quand la file est vide. */
+function DecisionLine({ total }: { total: number }) {
   return (
-    <a
-      className="props"
-      data-group={group}
-      href={`#${anchor}`}
-      onClick={(event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        if (goToAnchor(anchor)) event.preventDefault();
-      }}
-    >
-      <StatusGlyph status={group === 'a-repondre' ? 'A_REPONDRE' : 'A_VALIDER'} />
-      <span>{label}</span>
-      <b className="num">{count}</b>
-    </a>
+    <Link to={decidePath()} className="props" data-group="a-decider">
+      <StatusGlyph status="A_VALIDER" />
+      <span>{total} à décider</span>
+      <b className="num" aria-hidden="true">
+        →
+      </b>
+    </Link>
   );
 }
 
@@ -138,8 +133,7 @@ export function HomeInbox({ items, failed = false, overdue, oubliJours, visit, a
   const [error, setError] = useState<string | null>(null);
   const list = items ?? [];
   const unread = list.filter((item) => item.readAt === null);
-  const toValidate = list.filter((item) => item.group === 'a-valider');
-  const toAnswer = list.filter((item) => item.group === 'a-repondre');
+  const toDecide = useDecide().state.data?.total ?? 0;
   const urgent = overdue.length > 0;
   // `items` nul : premier chargement de la boîte (l'écran parent le passe tant qu'aucune réponse n'est arrivée).
   const waiting = isWaiting(items === null, items, failed ? true : null, useLinkState());
@@ -195,8 +189,7 @@ export function HomeInbox({ items, failed = false, overdue, oubliJours, visit, a
               </>
             )}
           </p>
-          {toAnswer.length > 0 ? <DecisionLine group="a-repondre" label="CR à répondre" count={toAnswer.length} /> : null}
-          {toValidate.length > 0 ? <DecisionLine group="a-valider" label="Propositions à valider" count={toValidate.length} /> : null}
+          {toDecide > 0 ? <DecisionLine total={toDecide} /> : null}
 
           {groups.map(({ group, items: rows }) => {
             const expanded = open[group] === true;
