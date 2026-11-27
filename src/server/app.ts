@@ -52,7 +52,8 @@ import type { FileOpener, OpenFs } from './open.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
-import { isRecetteRun } from './decide.ts';
+import { buildDecideQueue, decideKindOf, isRecettePending, isRecetteRun } from './decide.ts';
+import type { DecideItem } from './decide.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import type { IndexError, IndexedRun, RunIndex } from './index.ts';
 import type { LivePersona } from './persona.ts';
@@ -63,6 +64,7 @@ import { plannedView, taskFor } from './schedule.ts';
 import type { ScheduleReader } from './schedule.ts';
 import { cliArgs, commandLineLength, MAX_COMMAND_LINE } from './launcher.ts';
 import type { LaunchRequest, Launcher, RunLaunchRequest } from './launcher.ts';
+import { recetteMarkOf } from './marks.ts';
 import type { MarkResult, MarksStore } from './marks.ts';
 import { parseRunQuery } from './search.ts';
 import type { SearchCandidate, SearchIndex } from './search.ts';
@@ -1925,6 +1927,71 @@ export function createApp(options: AppOptions): Hono {
     merged(viewOf(c)).candidates.map(({ summary }) => summary),
     inboxFlagsOf(index.list(), sendIndex),
   )));
+
+  /**
+   * File « À décider » (ADR-0038, D187) : les mêmes candidats et drapeaux que /api/inbox, classés par geste (question,
+   * proposition, révision, recette), plus ancien d'abord. Calculée à chaque lecture, rien n'est écrit : ni marque, ni
+   * fichier d'un sujet. /api/inbox ne change pas (D192).
+   */
+  app.get('/api/decide', (c) => {
+    const view = viewOf(c);
+    const flags = inboxFlagsOf(index.list(), sendIndex);
+    const snapshot = subjectsNow();
+    const journeys = view.registry.journeys ?? [];
+    const items: DecideItem[] = [];
+    for (const { summary } of merged(view).candidates) {
+      const entry = summary.legacy ? undefined : index.get(summary.id);
+      const flag = flags.get(summary.id);
+      const attachment = entry && snapshot ? attachmentOf(entry.meta, snapshot) : null;
+      const attached = attachment && attachment.kind !== 'ambigu' && !('missing' in attachment && attachment.missing) ? attachment : null;
+      let recettePending = false;
+      if (entry && (summary.status === 'OK' || summary.status === 'PARTIEL')) {
+        const stepMarkedAt: string[] = [];
+        if (attached && snapshot) {
+          const journey = journeys.find((candidate) => candidate.id === snapshot.byId.get(attached.id)?.journeyId);
+          const marks = snapshot.marksOf(attached.id);
+          if (journey && marks.ok) {
+            for (const step of journey.steps) {
+              if (step.action === summary.actionId && marks.marks[step.id]) stepMarkedAt.push(marks.marks[step.id]!.at);
+            }
+          }
+        }
+        recettePending = isRecettePending({
+          status: summary.status, legacy: summary.legacy, recette: isRecetteRun(entry, index), childrenCount: summary.childrenCount ?? 0,
+          mark: recetteMarkOf(entry.marks.recette), createdAt: summary.createdAt, stepMarkedAt,
+        });
+      }
+      const kind = decideKindOf(summary, flag, recettePending);
+      if (kind === null) continue;
+      const item: DecideItem = {
+        kind, run: summary, decideOn: summary.id, waitingSince: summary.endedAt ?? summary.createdAt,
+        subject: attached && attached.title !== null ? { id: attached.id, title: attached.title, inferred: attached.kind === 'deduit' } : null,
+      };
+      if (kind === 'question') {
+        const open = entry ? answerableOf(entry, questionsOf(entry, entry.meta))?.items.filter((question) => question.issue === null) ?? [] : [];
+        item.questions = {
+          total: open.length > 0 ? open.length : flag?.openQuestions ?? summary.questionsCount ?? 0,
+          blocking: open.filter((question) => question.blocking).length,
+        };
+      } else if (kind === 'proposition') {
+        const proposals = entry ? proposalsView(entry.meta, registryActionOf(view, entry.meta)) : null;
+        const grantable = proposals?.items.filter((proposal) => proposal.grantable) ?? [];
+        const verdict = entry && proposals
+          ? checkAuthorizable(entry.meta, continuability(view, entry.meta), proposals, entry.decision ?? null, index.childrenOf?.(entry.folder) ?? [])
+          : null;
+        item.proposals = {
+          total: proposals?.items.length ?? summary.proposalsCount ?? 0, grantable: grantable.length,
+          authorizable: verdict?.ok === true, tools: grantable.map((proposal) => proposal.tool),
+        };
+      } else if (kind === 'revision') {
+        const root = entry ? targetRootOf(entry, sendIndex) : null;
+        if (root) item.decideOn = root.folder;
+        item.validatable = root !== null && checkValidatable(root, sendIndex) === true;
+      }
+      items.push(item);
+    }
+    return c.json(buildDecideQueue(items));
+  });
 
   /**
    * Actions du registre courant (projection sur liste blanche) avec, pour un cloud-trigger, l'état lu par ses actions

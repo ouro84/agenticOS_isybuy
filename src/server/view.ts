@@ -924,7 +924,7 @@ export interface Inbox {
  * (ADR-0015). Une suite sans autorisation (réponses à ses questions, Continuer avec une précision) le traite aussi :
  * il en sort comme tout run qui a une suite (ADR-0012), et la décision passe à la suite.
  */
-const awaitsDecision = (run: RunSummary): boolean =>
+export const awaitsDecision = (run: RunSummary): boolean =>
   run.status === 'A_VALIDER' && (run.proposalsCount ?? 0) > 0 && !run.decision && !(run.childrenCount ?? 0);
 
 /**
@@ -932,7 +932,7 @@ const awaitsDecision = (run: RunSummary): boolean =>
  * boîte, lu ou non, tant que les questions n'ont pas reçu de réponse (ADR-0025). Sans question exploitable, ou classé,
  * il suit la règle ordinaire (il sort une fois lu).
  */
-const awaitsAnswer = (run: RunSummary, openQuestions: number | undefined): boolean =>
+export const awaitsAnswer = (run: RunSummary, openQuestions: number | undefined): boolean =>
   run.status === 'A_REPONDRE' && (openQuestions ?? run.questionsCount ?? 0) > 0 && !run.decision && !(run.childrenCount ?? 0);
 
 /**
