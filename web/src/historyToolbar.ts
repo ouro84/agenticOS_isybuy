@@ -73,3 +73,6 @@ export function clearFilterPatch(key: ToolbarFilterKey): Partial<FilterState> {
       return { unread: false };
   }
 }
+
+/** Le menu du filtre Sujet ne prend Échap que ouvert : fermé, la touche remonte au panneau de la barre compacte, qui se referme. */
+export const menuTakesEscape = (key: string, open: boolean): boolean => key === 'Escape' && open;

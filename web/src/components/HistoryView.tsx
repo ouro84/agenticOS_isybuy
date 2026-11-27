@@ -187,7 +187,7 @@ export function HistoryView() {
     if (location.pathname !== HISTORY_PATH) return;
     const next = search ? `?${search}` : '';
     written.current = next;
-    if (location.search !== next) history.replaceState(history.state, '',`${location.pathname}${next}`);
+    if (location.search !== next) history.replaceState(history.state, '', `${location.pathname}${next}`);
   }, [search]);
 
   const [lifted, setLifted] = useState(false);

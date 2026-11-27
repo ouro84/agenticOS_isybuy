@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { ActionRef, RunsSubjectRef } from '../web/src/api.ts';
 import { EMPTY_FILTERS, parseFilters, periodPatch } from '../web/src/filters.ts';
-import { activeFilterChips, activeFilterCount, clearFilterPatch } from '../web/src/historyToolbar.ts';
+import { activeFilterChips, activeFilterCount, clearFilterPatch, menuTakesEscape } from '../web/src/historyToolbar.ts';
 
 const WEB = join(import.meta.dirname, '..', 'web', 'src');
 const read = (name: string): string => readFileSync(join(WEB, name), 'utf8');
@@ -147,5 +147,17 @@ describe('barre d’outils sous 820 px (D204)', () => {
     const view = read('components/HistoryView.tsx');
     assert.match(view, /history\.replaceState\(history\.state,/);
     assert.doesNotMatch(view, /history\.replaceState\(null,/);
+  });
+});
+
+describe('Échap et le filtre Sujet (correction 1)', () => {
+  it('menu ouvert : le menu prend Échap ; fermé : la touche remonte au panneau', () => {
+    assert.equal(menuTakesEscape('Escape', true), true);
+    assert.equal(menuTakesEscape('Escape', false), false);
+    assert.equal(menuTakesEscape('ArrowDown', true), false);
+  });
+
+  it('SubjectFilter passe par menuTakesEscape', () => {
+    assert.match(read('components/SubjectFilter.tsx'), /menuTakesEscape\(event\.key, open\)/);
   });
 });

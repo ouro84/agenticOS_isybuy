@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { menuTakesEscape } from '../historyToolbar.ts';
 import { normalizeText } from '../text.ts';
 import type { RunsSubjectRef } from '../api.ts';
 import { FolderIcon } from './SubjectIcons.tsx';
@@ -63,7 +64,7 @@ export function SubjectFilter({ value, subjects, onChange }: Props) {
 
   const items = (): HTMLButtonElement[] => Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? []);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.key === 'Escape') {
+    if (menuTakesEscape(event.key, open)) {
       event.preventDefault();
       close(true);
       return;
