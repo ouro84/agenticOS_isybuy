@@ -121,16 +121,17 @@ describe('sortRows', () => {
     row('c', { label: null, runs: 2, decisions: 0 }),
   ];
   const ids = (key: Parameters<typeof sortRows>[1], dir: 'asc' | 'desc') => sortRows(rows, key, dir).map((r) => r.actionId);
-  it('action : libellé ou identifiant, ordre français', () => {
-    assert.deepEqual(ids('action', 'asc'), ['a', 'c', 'b']);
-    assert.deepEqual(ids('action', 'desc'), ['b', 'c', 'a']);
+  it('action : libellé ou identifiant, ordre français ; sans décision en bas (D211)', () => {
+    assert.deepEqual(ids('action', 'asc'), ['a', 'b', 'c']);
+    assert.deepEqual(ids('action', 'desc'), ['b', 'a', 'c']);
   });
   it('runs', () => {
     assert.deepEqual(ids('runs', 'desc'), ['a', 'b', 'c']);
-    assert.deepEqual(ids('runs', 'asc'), ['c', 'b', 'a']);
+    assert.deepEqual(ids('runs', 'asc'), ['b', 'a', 'c']);
   });
-  it('decisions', () => {
+  it('decisions : une action sans décision reste en bas dans les deux sens (D211)', () => {
     assert.deepEqual(ids('decisions', 'desc'), ['a', 'b', 'c']);
+    assert.deepEqual(ids('decisions', 'asc'), ['b', 'a', 'c']);
   });
   it('taux tel quel : sans décision toujours en dernier', () => {
     assert.deepEqual(ids('telQuel', 'desc'), ['b', 'a', 'c']);

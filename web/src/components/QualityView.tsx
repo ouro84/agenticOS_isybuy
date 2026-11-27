@@ -97,7 +97,7 @@ export function QualityView({ openAction = null }: { openAction?: string | null 
         {data ? (
           <>
             <QualityGauges report={data} />
-            <QualityTable report={data} onDays={setDays} openAction={openAction} />
+            <QualityTable report={data} onDays={setDays} openAction={openAction} requestedDays={days} loading={loading} />
           </>
         ) : null}
       </SkeletonZone>

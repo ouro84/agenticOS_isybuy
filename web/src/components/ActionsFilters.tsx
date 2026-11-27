@@ -93,11 +93,6 @@ export function ActionsFilters({ filters, providers, shown, total, inputRef, onC
           <CalendarIcon />
           Planifiées
         </button>
-        {/* Outil, pas filtre : il ouvre l'écran Qualité (D211), au bout de la barre et à l'écart des filtres par un filet. */}
-        <Link to={qualityPath()} className="btn btn--sm afbar__tool" title="Qualité des décisions par action">
-          <QualityIcon />
-          Qualité
-        </Link>
       </div>
       <p className="afbar__count" id={countId} aria-live="polite">
         {active ? (
@@ -114,6 +109,11 @@ export function ActionsFilters({ filters, providers, shown, total, inputRef, onC
           </>
         )}
       </p>
+      {/* Outil, pas filtre : il ouvre l'écran Qualité (D211), hors des puces qui défilent pour rester toujours visible. */}
+      <Link to={qualityPath()} className="btn btn--sm afbar__tool" title="Qualité des décisions par action">
+        <QualityIcon />
+        Qualité
+      </Link>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 // MarksStore.recordQuality / clearQuality (#42, ADR-0039) : marque `qualite` du marks.json d'un run, posée par le serveur seul.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, afterEach, beforeEach, describe, it } from 'node:test';
@@ -119,6 +119,23 @@ describe('MarksStore.clearQuality', () => {
     assert.equal(marks.clearQuality(RUN, ['refuser']).ok, false);
     assert.equal(readFileSync(marksFile(), 'utf8'), '{ pas du json');
     assert.ok(marks.errors().some((e) => e.id === `qualite:${RUN}`));
+  });
+});
+
+describe('MarksStore : aucun chemin dans les erreurs de qualité (/api/health)', () => {
+  it('écriture impossible (EISDIR) : message et erreur ne portent que le code système', () => {
+    writeFileSync(marksFile(), JSON.stringify({ readAt: null, qualite: { verdict: 'rejete', geste: 'refuser', at: AT } }));
+    mkdirSync(`${marksFile()}.${process.pid}.qualite.tmp`);
+    for (const result of [marks.recordQuality(RUN, telQuel), marks.clearQuality(RUN, ['refuser'])]) {
+      assert.equal(result.ok, false);
+      if (!result.ok) {
+        assert.ok(!result.error.includes(fixture.runs), result.error);
+        assert.match(result.error, /EISDIR|EPERM|EACCES/);
+      }
+    }
+    const messages = marks.errors().filter((e) => e.id === `qualite:${RUN}`).map((e) => e.message);
+    assert.ok(messages.length > 0);
+    for (const message of messages) assert.ok(!message.includes(fixture.runs), message);
   });
 });
 

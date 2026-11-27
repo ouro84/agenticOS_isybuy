@@ -41,9 +41,20 @@ export function buildRefusal(motif: RefusalMotif | null, rawText: string): Refus
   return next;
 }
 
-/** Clic sur une puce : la même puce se retire, une autre remplace ; le texte est gardé. */
+/** Brouillon en cours de saisie : le texte reste brut (espaces, contrôles), seul un texte vide disparaît ; le nettoyage se fait à l'envoi (decisionBody). */
+export function typeRefusal(motif: RefusalMotif | null, rawText: string): RefusalDraft {
+  const next: RefusalDraft = {};
+  if (motif !== null) next.motif = motif;
+  if (rawText !== '') next.texte = rawText;
+  return next;
+}
+
+/** Clic sur une puce : la même puce se retire, une autre remplace ; le texte brut est gardé. */
 export const clickMotif = (draft: RefusalDraft, motif: RefusalMotif): RefusalDraft =>
-  buildRefusal(toggleMotif(draft.motif ?? null, motif), draft.texte ?? '');
+  typeRefusal(toggleMotif(draft.motif ?? null, motif), draft.texte ?? '');
+
+/** Le compteur n'est annoncé aux lecteurs d'écran qu'à l'approche de la limite (200 caractères avant). */
+export const counterLive = (used: number): boolean => used >= MAX_REFUSAL_TEXT - 200;
 
 /**
  * Corps de `POST /api/runs/:id/decision` (D220) : `motif` et `texte` seulement pour un refus et seulement s'ils sont posés ;

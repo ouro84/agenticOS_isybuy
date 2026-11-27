@@ -98,7 +98,7 @@ const endedAtMs = (row: ActionQuality): number | null => {
   return Number.isNaN(t) ? null : t;
 };
 
-/** Lignes triées par colonne, sans toucher à l'entrée. Une valeur absente (taux sans décision, action sans run fini) reste en dernier dans les deux sens ; égalité : identifiant. */
+/** Lignes triées par colonne, sans toucher à l'entrée. Une valeur absente (taux sans décision, action sans run fini) reste en dernier dans les deux sens ; égalité : identifiant. D211 : une action sans décision reste en bas, quel que soit le tri et son sens. */
 export function sortRows(rows: readonly ActionQuality[], key: SortKey, dir: SortDir): ActionQuality[] {
   const sign = dir === 'asc' ? 1 : -1;
   const byId = (a: ActionQuality, b: ActionQuality): number => (a.actionId < b.actionId ? -1 : a.actionId > b.actionId ? 1 : 0);
@@ -114,13 +114,14 @@ export function sortRows(rows: readonly ActionQuality[], key: SortKey, dir: Sort
     : key === 'retouche' ? rate(row.retouche, row)
     : key === 'rejete' ? rate(row.rejete, row)
     : endedAtMs(row);
-  return [...rows].sort((a, b) => {
+  const sorted = [...rows].sort((a, b) => {
     const primary =
       key === 'action'
         ? (a.label ?? a.actionId).localeCompare(b.label ?? b.actionId, 'fr') * sign
         : compareNullable(value(a), value(b));
     return primary || byId(a, b);
   });
+  return [...sorted.filter((r) => r.decisions > 0), ...sorted.filter((r) => r.decisions === 0)];
 }
 
 /** D209 : un seul motif de refus à la fois ; un clic sur le motif choisi le retire. */

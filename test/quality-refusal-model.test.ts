@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { MAX_QUALITY_TEXT, MOTIF_LABELS as SERVER_LABELS, REFUSAL_MOTIFS as SERVER_MOTIFS } from '../src/quality/mark.ts';
-import { MAX_REFUSAL_TEXT, MOTIF_LABELS, REFUSAL_MOTIFS, buildRefusal, cleanRefusalText, clickMotif, motifLabel } from '../web/src/refusalModel.ts';
+import { MAX_REFUSAL_TEXT, MOTIF_LABELS, REFUSAL_MOTIFS, buildRefusal, cleanRefusalText, clickMotif, motifLabel, typeRefusal, counterLive } from '../web/src/refusalModel.ts';
 
 describe('alignement front et serveur', () => {
   it('mêmes motifs, même ordre, mêmes libellés, même limite', () => {
@@ -39,6 +39,17 @@ describe('buildRefusal et clickMotif', () => {
     assert.deepEqual(d, { motif: 'deja-fait', texte: 'note' });
     d = clickMotif(d, 'deja-fait');
     assert.deepEqual(d, { texte: 'note' });
+  });
+  it('saisie : le texte brut reste dans le brouillon, nettoyé seulement à l’envoi (décisionBody)', () => {
+    assert.deepEqual(typeRefusal('inexact', ' '), { motif: 'inexact', texte: ' ' });
+    assert.deepEqual(typeRefusal(null, 'a\u0007b '), { texte: 'a\u0007b ' });
+    assert.deepEqual(typeRefusal(null, ''), {});
+    assert.deepEqual(clickMotif({ texte: '  ' }, 'inexact'), { motif: 'inexact', texte: '  ' });
+  });
+  it('compteur annoncé seulement à l’approche de la limite (1 800)', () => {
+    assert.equal(counterLive(1799), false);
+    assert.equal(counterLive(1800), true);
+    assert.equal(counterLive(2000), true);
   });
   it('libellés', () => {
     assert.equal(motifLabel('sans-motif'), 'Sans motif');

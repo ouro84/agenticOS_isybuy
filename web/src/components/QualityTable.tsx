@@ -4,7 +4,7 @@
 // Sous 1 400 px les motifs passent dans le dépli, sous 1 100 px une carte par action (quality.css). Les textes cités sont affichés
 // par React, jamais interprétés.
 
-import { Fragment, useId, useMemo, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useState } from 'react';
 import type { ActionQuality, QualityDays, QualityReport, RefusalMotif } from '../qualityApi.ts';
 import { formatRate, sortRows } from '../qualityModel.ts';
 import type { SortDir, SortKey } from '../qualityModel.ts';
@@ -77,7 +77,7 @@ function Detail({ row, days, now, id }: { row: ActionQuality; days: QualityDays;
       <td colSpan={COLUMNS}>
         <div className="qmore">
           <div>
-            <h4 className="qmore__h">Motifs de rejet {periodWords(days)}</h4>
+            <h3 className="qmore__h">Motifs de rejet {periodWords(days)}</h3>
             <dl className="qmot">
               {keys.map((key) => {
                 const n = row.motifs[key] ?? 0;
@@ -91,7 +91,7 @@ function Detail({ row, days, now, id }: { row: ActionQuality; days: QualityDays;
             </dl>
           </div>
           <div>
-            <h4 className="qmore__h">Derniers motifs et précisions</h4>
+            <h3 className="qmore__h">Derniers motifs et précisions</h3>
             {log.length === 0 ? (
               <p className="qlog__empty">Aucun rejet ni retouche récent : tout est passé tel quel.</p>
             ) : (
@@ -168,19 +168,27 @@ export interface QualityTableProps {
   openAction?: string | null;
   /** Instant de référence des dates relatives (injectable pour les captures). */
   now?: number;
+  /** Période demandée (remontée du parent) : `aria-pressed` la suit même pendant la lecture. Défaut : celle du rapport. */
+  requestedDays?: QualityDays;
+  /** Lecture en cours après un changement de période. */
+  loading?: boolean;
 }
 
-export function QualityTable({ report, onDays, openAction = null, now = Date.now() }: QualityTableProps) {
+export function QualityTable({ report, onDays, openAction = null, now = Date.now(), requestedDays, loading = false }: QualityTableProps) {
   const titleId = useId();
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'decisions', dir: 'desc' });
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(openAction !== null && report.actions.some((row) => row.actionId === openAction) ? [openAction] : []));
   const days = report.days;
+  const pressedDays = requestedDays ?? days;
 
-  const rows = useMemo(() => {
-    const sorted = sortRows(report.actions, sort.key, sort.dir);
-    // Une action sans décision reste en bas, quel que soit le sens du tri.
-    return [...sorted.filter((r) => r.decisions > 0), ...sorted.filter((r) => r.decisions === 0)];
-  }, [report.actions, sort]);
+  // `?action=` : la ligne dépliée à l'ouverture défile dans la vue.
+  useEffect(() => {
+    if (openAction === null) return;
+    document.getElementById(`qmore-${openAction}`)?.scrollIntoView({ block: 'nearest' });
+  }, [openAction]);
+
+  // sortRows garde les actions sans décision en bas (D211).
+  const rows = useMemo(() => sortRows(report.actions, sort.key, sort.dir), [report.actions, sort]);
 
   const onSort = (key: SortKey): void => setSort((cur) => (cur.key === key ? { key, dir: cur.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: key === 'action' ? 'asc' : 'desc' }));
   const toggle = (actionId: string): void =>
@@ -191,7 +199,7 @@ export function QualityTable({ report, onDays, openAction = null, now = Date.now
     });
 
   return (
-    <section className="panel qtab" aria-labelledby={titleId}>
+    <section className="panel qtab" aria-labelledby={titleId} aria-busy={loading || undefined}>
       <header className="zone-head">
         <h2 className="zone-head__title" id={titleId}>
           Par action
@@ -209,7 +217,7 @@ export function QualityTable({ report, onDays, openAction = null, now = Date.now
             Période
           </span>
           {PERIODS.map((period) => (
-            <button key={period} type="button" className="seg__item" aria-pressed={days === period} onClick={() => onDays(period)}>
+            <button key={period} type="button" className="seg__item" aria-pressed={pressedDays === period} onClick={() => onDays(period)}>
               {period} j
             </button>
           ))}
@@ -306,7 +314,7 @@ export function QualityTable({ report, onDays, openAction = null, now = Date.now
                     <Streak row={row} />
                   </td>
                   <td className="qt__btn">
-                    <button type="button" className="btn btn--sm btn--ghost btn--icon" aria-expanded={isOpen} aria-controls={id} onClick={() => toggle(row.actionId)}>
+                    <button type="button" className="btn btn--sm btn--ghost btn--icon" aria-expanded={isOpen} aria-controls={isOpen ? id : undefined} onClick={() => toggle(row.actionId)}>
                       <ChevronIcon />
                       <span className="visually-hidden">Motifs et précisions : {name}</span>
                     </button>
@@ -335,7 +343,7 @@ export function QualityTable({ report, onDays, openAction = null, now = Date.now
             <StatusGlyph status="ECHEC" />
             Rejeté
           </dt>
-          <dd>Refuser, avec ou sans motif. Un simple classement ne compte pas.</dd>
+          <dd>Refuser, ou classer une révision. Classer un CR à répondre ne compte pas.</dd>
           <dt>D’affilée</dt>
           <dd>décisions « tel quel » de suite, jusqu’à la dernière, quelle que soit la période. À partir de 5, l’action est candidate à l’automatique (rien ne change sans vous).</dd>
           <dt>Tendance</dt>

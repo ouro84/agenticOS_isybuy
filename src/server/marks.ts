@@ -359,8 +359,8 @@ export class MarksStore {
     try {
       writeMarksOnce(id, next);
     } catch (error) {
-      this.setError(`qualite:${id}`, `écriture de marks.json impossible : ${messageOf(error)}`);
-      return { ok: false, error: `écriture de la marque qualite impossible : ${messageOf(error)}` };
+      this.setError(`qualite:${id}`, `écriture de marks.json impossible (${systemCode(error)})`);
+      return { ok: false, error: `écriture de la marque qualite impossible (${systemCode(error)})` };
     }
     this.clearError(`qualite:${id}`);
     this.index.setMarks(id, next);
@@ -388,8 +388,8 @@ export class MarksStore {
     try {
       writeMarksOnce(id, next);
     } catch (error) {
-      this.setError(`qualite:${id}`, `écriture de marks.json impossible : ${messageOf(error)}`);
-      return { ok: false, error: `retrait de la marque qualite impossible : ${messageOf(error)}` };
+      this.setError(`qualite:${id}`, `écriture de marks.json impossible (${systemCode(error)})`);
+      return { ok: false, error: `retrait de la marque qualite impossible (${systemCode(error)})` };
     }
     this.clearError(`qualite:${id}`);
     this.index.setMarks(id, next);
@@ -402,8 +402,8 @@ export class MarksStore {
   }
 
   private qualityUnreadable(id: string, error: unknown): QualityResult {
-    this.setError(`qualite:${id}`, `marks.json illisible : ${messageOf(error)}`);
-    return { ok: false, error: `marks.json illisible : ${messageOf(error)}` };
+    this.setError(`qualite:${id}`, `marks.json illisible (${systemCode(error)})`);
+    return { ok: false, error: `marks.json illisible (${systemCode(error)})` };
   }
 
   // --- fichiers d'état ---

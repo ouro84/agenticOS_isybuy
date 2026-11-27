@@ -3,7 +3,7 @@
 // parent (corps de POST /api/runs/:id/decision) ; il n'envoie rien lui-même. Le texte n'est qu'affiché, jamais interprété.
 
 import { useId } from 'react';
-import { MAX_REFUSAL_TEXT, MOTIF_LABELS, REFUSAL_MOTIFS, buildRefusal, cleanRefusalText, clickMotif } from '../refusalModel.ts';
+import { MAX_REFUSAL_TEXT, MOTIF_LABELS, REFUSAL_MOTIFS, cleanRefusalText, clickMotif, counterLive, typeRefusal } from '../refusalModel.ts';
 import type { RefusalDraft } from '../refusalModel.ts';
 import '../quality.css';
 
@@ -51,9 +51,9 @@ export function RefusalReasons({ value, onChange, disabled = false }: RefusalRea
           disabled={disabled}
           rows={3}
           placeholder="Ce qu’il fallait faire autrement (facultatif)"
-          onChange={(event) => onChange(buildRefusal(value.motif ?? null, event.target.value))}
+          onChange={(event) => onChange(typeRefusal(value.motif ?? null, event.target.value))}
         />
-        <p className="qreasons__count num" data-near={used >= MAX_REFUSAL_TEXT - 100 ? 'true' : undefined} aria-live="polite">
+        <p className="qreasons__count num" data-near={used >= MAX_REFUSAL_TEXT - 100 ? 'true' : undefined} aria-live={counterLive(used) ? 'polite' : 'off'}>
           {used}/{MAX_REFUSAL_TEXT}
         </p>
       </div>

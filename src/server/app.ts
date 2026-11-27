@@ -2058,8 +2058,8 @@ export function createApp(options: AppOptions): Hono {
 
   /**
    * Qualité par action (#42, ADR-0039) : GET /api/quality?days=1|7|30 (absent : 30 ; toute autre valeur ou tout autre
-   * paramètre : 400). Lecture seule : l'index en mémoire (runs AgenticOS, jamais les entrées héritées), les marques déjà
-   * chargées, aucune lecture de fichier ni écriture. Une marque `qualite` relue est revalidée par `parseQualityMark`.
+   * paramètre : 400). Sans écriture : l'index en mémoire (runs AgenticOS, jamais les entrées héritées) et les marques chargées,
+   * plus, si une ligne d'action en a besoin, la file « À décider » calculée une fois (lecture de fichiers, même coût que /api/decide). Une marque `qualite` relue est revalidée par `parseQualityMark`.
    */
   app.get('/api/quality', (c) => {
     const params = new URL(c.req.url).searchParams;

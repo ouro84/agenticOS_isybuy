@@ -110,11 +110,9 @@
   width: 16px;
   height: 16px;
 }
-/* Outil au bout de la barre : un filet le sépare des filtres, il ne s'allume jamais (ce n'est pas un filtre). */
+/* Outil au bout de la barre, hors du conteneur qui défile (toujours visible) ; il ne s'allume jamais (ce n'est pas un filtre). */
 .afbar__tool {
   margin-left: auto;
-  padding-left: 14px;
-  border-left: 1px solid var(--color-border);
   text-decoration: none;
 }
 .afbar__count {
@@ -920,7 +918,8 @@ a.mark:focus-visible {
 
   /* Filtres : puces défilantes, sans troncature de libellé */
   .afbar__chips {
-    flex: 1 1 100%;
+    flex: 1 1 0;
+    min-width: 0;
     overflow-x: auto;
     padding-bottom: 4px;
     scrollbar-width: thin;
@@ -929,6 +928,13 @@ a.mark:focus-visible {
   .afbar__toggle,
   .afbar__tool {
     flex: none;
+  }
+  /* Qualité reste sur la rangée des puces ; le compteur passe dessous. */
+  .afbar__tool {
+    order: 1;
+  }
+  .afbar__count {
+    order: 2;
   }
 
   /* Ligne sur trois rangs : nom et fournisseur, dernier passage, prochain passage */
