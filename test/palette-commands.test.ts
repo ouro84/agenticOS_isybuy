@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildCommands, decideCommand, liveCommand, matchCommands } from '../web/src/palette.ts';
+import { buildCommands, decideCommand, liveCommand, matchCommands, qualityActionCommands, qualityCommand } from '../web/src/palette.ts';
 import type { PaletteCommand, ThemeState } from '../web/src/palette.ts';
 import { DEFAULT_PREFS } from '../web/src/prefs.ts';
 import type { BubbleLevel, Prefs } from '../web/src/prefs.ts';
@@ -123,5 +123,34 @@ describe('entrée « Run en direct » (#41, D225)', () => {
     const command = liveCommand(null);
     assert.equal(command.path, null);
     assert.match(command.meta, /aucun run/i);
+  });
+});
+
+describe('entrées vers la qualité (#42, lot 10)', () => {
+  const actions = [
+    { id: 'digest', label: 'Digest du jour', provider: 'agentpo', params: [] },
+    { id: 'recette', label: 'Préparer une recette', provider: 'agentpo', params: [] },
+  ] as unknown as Parameters<typeof qualityActionCommands>[0];
+
+  it('« Qualité » : commande de l’écran, route /qualite', () => {
+    const command = qualityCommand();
+    assert.equal(command.id, 'cmd:quality');
+    assert.equal(command.label, 'Qualité');
+    assert.equal(command.path, '/qualite');
+    assert.deepEqual(matchCommands([command], 'qual').map((c) => c.id), ['cmd:quality']);
+    assert.deepEqual(matchCommands([command], 'qualité').map((c) => c.id), ['cmd:quality']);
+  });
+
+  it('« qual » + un nom d’action propose la qualité de cette action', () => {
+    const hits = qualityActionCommands(actions, 'qual digest');
+    assert.deepEqual(hits.map((c) => [c.id, c.label, c.path]), [['cmd:quality:digest', 'Qualité · Digest du jour', '/qualite?action=digest']]);
+    assert.equal(qualityActionCommands(actions, 'qualité recette')[0]?.path, '/qualite?action=recette');
+  });
+
+  it('rien sans « qual », ni avec « qual » seul', () => {
+    assert.deepEqual(qualityActionCommands(actions, 'digest'), []);
+    assert.deepEqual(qualityActionCommands(actions, 'qual'), []);
+    assert.deepEqual(qualityActionCommands(actions, ''), []);
+    assert.deepEqual(qualityActionCommands(actions, 'qual inconnue'), []);
   });
 });

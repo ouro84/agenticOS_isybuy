@@ -1,7 +1,7 @@
 // Bloc qualité de la fiche d'une action (#42) : trois lignes sous la fiche, avant les paramètres. Mêmes chiffres que l'écran
 // Qualité pour cette action seule, sur 30 jours (rapport passé par le parent) ; la tendance compare les 7 derniers jours à
 // d'habitude. Sans décision : « Pas encore de décision », les runs sur 30 jours, et « le dernier attend votre décision ».
-// Non branché ici : la fiche (ActionFormView) le monte au lot 10.
+// Monté par la fiche (ActionFormView).
 
 import { useId } from 'react';
 import type { QualityReport } from '../qualityApi.ts';
@@ -9,7 +9,7 @@ import { formatRate } from '../qualityModel.ts';
 import { plural } from '../format.ts';
 import { Link } from './Link.tsx';
 import { REFUSAL_MOTIFS, motifLabel } from '../refusalModel.ts';
-import { QUALITY_PATH } from './QualityView.tsx';
+import { QUALITY_PATH } from '../routes.ts';
 import { TrendLine } from './QualityTrend.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { whenLabel } from './QualityTable.tsx';

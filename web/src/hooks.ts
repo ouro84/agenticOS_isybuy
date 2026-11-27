@@ -5,6 +5,8 @@ import { getLinkState, subscribe, subscribeLinkState, throttle } from './events.
 import type { BusEvent, LinkState } from './events.ts';
 import { statusLabel, tokenMs } from './format.ts';
 import { useInbox } from './inbox.tsx';
+import { fetchQuality } from './qualityApi.ts';
+import type { QualityDays, QualityReport } from './qualityApi.ts';
 import { createSkeletonGate } from './skeletonGate.ts';
 
 /** Durée d'affichage d'un CR avant qu'il soit marqué lu. */
@@ -408,3 +410,7 @@ export function useDelayedSkeleton(waiting: boolean): boolean {
   }, [waiting]);
   return visible;
 }
+
+/** Rapport de qualité (#42) relu avec la liste des runs : une décision se pose sur un run, la marque suit son événement. */
+export const useQualityReport = (days: QualityDays, enabled = true): Poll<QualityReport> =>
+  useLiveQuery<QualityReport>((signal) => fetchQuality(days, signal), `quality:${days}`, listChanged, enabled);

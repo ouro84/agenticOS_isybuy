@@ -10,6 +10,7 @@ import { Header } from './components/Header.tsx';
 import { HistoryView } from './components/HistoryView.tsx';
 import { InboxView } from './components/InboxView.tsx';
 import { Link } from './components/Link.tsx';
+import { QualityView } from './components/QualityView.tsx';
 import { RunDetailView } from './components/RunDetailView.tsx';
 import { ServerIssues } from './components/ServerIssues.tsx';
 import { SubjectView } from './components/SubjectView.tsx';
@@ -29,6 +30,8 @@ function Screen() {
       return <InboxView />;
     case 'decide':
       return <DecideView />;
+    case 'quality':
+      return <QualityView key={route.action ?? ''} openAction={route.action} />;
     case 'history':
       return <HistoryView />;
     case 'run':

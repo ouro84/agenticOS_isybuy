@@ -105,9 +105,17 @@
   align-items: stretch;
   gap: 10px;
 }
-.afbar__toggle .icon {
+.afbar__toggle .icon,
+.afbar__tool .icon {
   width: 16px;
   height: 16px;
+}
+/* Outil au bout de la barre : un filet le sépare des filtres, il ne s'allume jamais (ce n'est pas un filtre). */
+.afbar__tool {
+  margin-left: auto;
+  padding-left: 14px;
+  border-left: 1px solid var(--color-border);
+  text-decoration: none;
 }
 .afbar__count {
   align-self: center;
@@ -918,7 +926,8 @@ a.mark:focus-visible {
     scrollbar-width: thin;
   }
   .afbar__seg,
-  .afbar__toggle {
+  .afbar__toggle,
+  .afbar__tool {
     flex: none;
   }
 
@@ -976,6 +985,7 @@ a.mark:focus-visible {
 @media (max-width: 560px), (pointer: coarse) {
   .afbar .seg__item,
   .afbar__toggle,
+  .afbar__tool,
   .look__btn,
   .anores__btns .btn {
     min-height: var(--touch);

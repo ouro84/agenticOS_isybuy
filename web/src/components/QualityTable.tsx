@@ -164,14 +164,16 @@ export interface QualityTableProps {
   report: QualityReport;
   /** Change la période : le parent refait l'appel. */
   onDays: (days: QualityDays) => void;
+  /** Action dépliée à l'ouverture (`?action=` de la route) ; sans effet si elle n'est pas dans le rapport. */
+  openAction?: string | null;
   /** Instant de référence des dates relatives (injectable pour les captures). */
   now?: number;
 }
 
-export function QualityTable({ report, onDays, now = Date.now() }: QualityTableProps) {
+export function QualityTable({ report, onDays, openAction = null, now = Date.now() }: QualityTableProps) {
   const titleId = useId();
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'decisions', dir: 'desc' });
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(openAction !== null && report.actions.some((row) => row.actionId === openAction) ? [openAction] : []));
   const days = report.days;
 
   const rows = useMemo(() => {

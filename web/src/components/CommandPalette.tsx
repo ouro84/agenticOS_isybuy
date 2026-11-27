@@ -22,6 +22,8 @@ import {
   matchCommands,
   openCreateSubject,
   openPalette,
+  qualityActionCommands,
+  qualityCommand,
   restoreOriginFocus,
   subjectCommands,
   togglePalette,
@@ -36,6 +38,7 @@ import { actionPath, actionsPath, historyPath, navigate, requestTitleFocus, runP
 import { isAllSubjectsQuery, matchSubjects, matchesAllSubjects } from '../subjectModel.ts';
 import { setTheme, useTheme } from '../theme.ts';
 import { REFRESH_LABEL, matchFollowItems, matchesRefreshCommand } from '../todoModel.ts';
+import { QualityIcon } from './QualityIcons.tsx';
 import { ArrowIcon, DecideIcon, HatIcon, ListIcon, MoonIcon, PlayIcon, PulseIcon, ReportIcon, SearchIcon, Spinner, SunIcon } from './Icons.tsx';
 import { PALETTE_SKELETON_ROWS, PaletteSkeletonGroup } from './skeletons/ListSkeletons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
@@ -196,7 +199,11 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
   const decideTotal = useDecide().state.data?.total ?? null;
   const liveRun = useRuns(RUNNING_NOW).data?.items.find((run) => !run.queued) ?? null;
   const liveId = liveRun?.id ?? null;
-  const decideHits = useMemo(() => matchCommands([decideCommand(decideTotal), liveCommand(liveId)], query), [decideTotal, liveId, query]);
+  // Groupe Écran : Décider, Run en direct, Qualité, et « Qualité · <action> » quand la saisie nomme une action (#42).
+  const decideHits = useMemo(
+    () => [...matchCommands([decideCommand(decideTotal), liveCommand(liveId), qualityCommand()], query), ...qualityActionCommands(launchable, query)],
+    [decideTotal, liveId, launchable, query],
+  );
   const allHistory = useMemo(() => historyShortcuts(new Date()), []);
   const historyHits = useMemo(() => matchCommands(allHistory, query), [allHistory, query]);
   // Sujets : sans texte les actifs, avec du texte tous (les clos ne se trouvent qu'à la recherche), plus « Tous les sujets ».
@@ -585,7 +592,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
             {decideHits.map((command) => (
               <Command.Item key={command.id} value={command.id} className="palette__item" onSelect={() => (command.path ? chooseDecide(command.path) : undefined)}>
                 <Cursor active={value === command.id} slide={slide} />
-                <span className="palette__icon">{command.id === 'cmd:live' ? <PulseIcon /> : <DecideIcon />}</span>
+                <span className="palette__icon">{command.id === 'cmd:live' ? <PulseIcon /> : command.id.startsWith('cmd:quality') ? <QualityIcon /> : <DecideIcon />}</span>
                 <span className="palette__main">
                   <span className="palette__label">{command.label}</span>
                   <span className="palette__meta">{command.meta}</span>

@@ -1,6 +1,6 @@
 // Écran « Qualité » (#42, ADR-0039) : jauges du jour et de la semaine, puis le tableau par action. Un appel GET /api/quality
-// par période du tableau ; la période refait l'appel et garde l'ancienne vue le temps de la réponse. Non branché : la route,
-// l'entrée d'Actions et la palette viennent au lot 10 (`QUALITY_PATH` rejoindra `routes.ts`).
+// par période du tableau ; la période refait l'appel et garde l'ancienne vue le temps de la réponse. Route `/qualite` (routes.ts),
+// `/qualite?action=<id>` ouvre le tableau avec cette action dépliée (palette, bloc de la fiche).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api.ts';
@@ -19,8 +19,6 @@ import { QualityTable, periodWords } from './QualityTable.tsx';
 import { SkeletonZone } from './Skeleton.tsx';
 import { QualityHeadSubSkeleton, QualitySkeleton } from './skeletons/QualitySkeletons.tsx';
 import '../quality.css';
-
-export const QUALITY_PATH = '/qualite';
 
 /** Relecture tant que l'onglet est visible : l'écran reste ouvert toute la journée. */
 const REFRESH_MS = 60_000;
@@ -67,7 +65,7 @@ function useQuality(days: QualityDays) {
   return { data, error, loading };
 }
 
-export function QualityView() {
+export function QualityView({ openAction = null }: { openAction?: string | null }) {
   const [days, setDays] = useState<QualityDays>(30);
   const { data, error, loading } = useQuality(days);
   const screenError = useScreenError(error, 'La qualité n’a pas pu être lue.');
@@ -99,7 +97,7 @@ export function QualityView() {
         {data ? (
           <>
             <QualityGauges report={data} />
-            <QualityTable report={data} onDays={setDays} />
+            <QualityTable report={data} onDays={setDays} openAction={openAction} />
           </>
         ) : null}
       </SkeletonZone>

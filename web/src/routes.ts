@@ -12,12 +12,14 @@ export type Route =
   | { name: 'subjects' }
   | { name: 'subject'; id: string }
   | { name: 'decide'; run: string | null }
+  | { name: 'quality'; action: string | null }
   | { name: 'not-found' };
 
 export const HISTORY_PATH = '/historique';
 const DECIDE_ROUTE_PATH = '/decider'; // même valeur que DECIDE_PATH de decideModel.ts (testé par routes-decide.test.ts)
 export const ACTIONS_PATH = '/actions';
 export const SUBJECTS_PATH = '/sujets';
+export const QUALITY_PATH = '/qualite';
 
 function segment(raw: string): string | null {
   try {
@@ -27,21 +29,24 @@ function segment(raw: string): string | null {
   }
 }
 
-/** Id du run de `?run=<id>` ; null sans paramètre, vide ou mal encodé (l'écran s'ouvre alors sans élément visé). */
-export function runFromSearch(search: string): string | null {
+/** Valeur de `?<key>=<id>` ; null sans paramètre, vide ou mal encodé (l'écran s'ouvre alors sans élément visé). */
+function paramFromSearch(search: string, key: string): string | null {
   const query = search.startsWith('?') ? search.slice(1) : search;
   for (const pair of query.split('&')) {
     const eq = pair.indexOf('=');
-    if ((eq < 0 ? pair : pair.slice(0, eq)) !== 'run') continue;
+    if ((eq < 0 ? pair : pair.slice(0, eq)) !== key) continue;
     const id = eq < 0 ? '' : segment(pair.slice(eq + 1).replace(/\+/g, ' '));
     return id === null || id === '' ? null : id;
   }
   return null;
 }
 
+/** Id du run de `?run=<id>`. */
+export const runFromSearch = (search: string): string | null => paramFromSearch(search, 'run');
+
 /**
  * `pathname` peut porter sa query string (`/decider?run=x`, la clé de `useLocationKey`) ou la recevoir à part (`search`).
- * Seule la route `decide` la lit.
+ * Seules les routes `decide` (`run`) et `quality` (`action`) la lisent.
  */
 export function parseRoute(pathname: string, search = ''): Route {
   const cut = pathname.indexOf('?');
@@ -50,6 +55,7 @@ export function parseRoute(pathname: string, search = ''): Route {
     pathname = pathname.slice(0, cut);
   }
   if (pathname === DECIDE_ROUTE_PATH || pathname === `${DECIDE_ROUTE_PATH}/`) return { name: 'decide', run: runFromSearch(search) };
+  if (pathname === QUALITY_PATH || pathname === `${QUALITY_PATH}/`) return { name: 'quality', action: paramFromSearch(search, 'action') };
   if (pathname === '/' || pathname === '') return { name: 'home' };
   if (pathname === HISTORY_PATH || pathname === `${HISTORY_PATH}/`) return { name: 'history' };
   if (pathname === ACTIONS_PATH || pathname === `${ACTIONS_PATH}/`) return { name: 'actions' };
@@ -76,6 +82,8 @@ export const homePath = (): string => '/';
 export const historyPath = (search = ''): string => `${HISTORY_PATH}${search}`;
 export const runPath = (id: string): string => `/runs/${encodeURIComponent(id)}`;
 export const actionsPath = (): string => ACTIONS_PATH;
+/** `/qualite`, avec `?action=<id>` pour ouvrir l'écran sur cette action dépliée. */
+export const qualityPath = (action?: string): string => (action ? `${QUALITY_PATH}?action=${encodeURIComponent(action)}` : QUALITY_PATH);
 export const actionPath = (id: string): string => `${ACTIONS_PATH}/${encodeURIComponent(id)}`;
 
 /** `/sujets`, avec la query string des filtres de la liste (`?statut=…`, voir `subjectFilters.ts`) quand on en passe une. */
@@ -225,8 +233,11 @@ function subscribe(onChange: () => void): () => void {
  */
 const snapshot = (): string => {
   const name = parseRoute(location.pathname).name;
-  return name === 'history' || name === 'decide' ? location.pathname + location.search : location.pathname;
+  return name === 'history' || name === 'decide' || name === 'quality' ? location.pathname + location.search : location.pathname;
 };
+
+/** L'onglet « Actions » reste allumé sur la fiche d'une action et sur l'écran Qualité, qui s'ouvre depuis elles (D211). */
+export const isActionsTab = (route: Route): boolean => route.name === 'actions' || route.name === 'action' || route.name === 'quality';
 
 export function useLocationKey(): string {
   return useSyncExternalStore(subscribe, snapshot, () => '/');
