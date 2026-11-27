@@ -189,3 +189,4 @@
 .dsummary > :first-child{margin-top:0}
 .dsummary > :last-child{margin-bottom:0}
 .dbody__inner{display:grid;gap:14px}
+.ditem[inert]{pointer-events:none}

@@ -34,9 +34,9 @@ interface DecideTraceProps {
 export function DecideTrace({ trace, cancelling, onCancel, onDismiss }: DecideTraceProps) {
   const absent = trace.tone === 'absent';
   return (
-    <p className="dtrace" role="status" data-tone={trace.tone}>
+    <div className="dtrace" data-tone={trace.tone}>
       <StatusGlyph status={absent ? 'TIMEOUT' : 'ARRETE'} />
-      <span>
+      <span role="status">
         <b>{trace.verb}</b>
         {absent ? null : (
           <>
@@ -60,6 +60,6 @@ export function DecideTrace({ trace, cancelling, onCancel, onDismiss }: DecideTr
       <button type="button" className="dlinkbtn" onClick={onDismiss} aria-label="Fermer ce message">
         Fermer
       </button>
-    </p>
+    </div>
   );
 }

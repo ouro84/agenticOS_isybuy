@@ -15,7 +15,7 @@ import { planBatch } from '../decideBatch.ts';
 import { useDecide } from '../decide.tsx';
 import { nextOpen } from '../decideModel.ts';
 import type { Gesture } from '../decideModel.ts';
-import { flatten, groupQueue, headCounts, itemTitle, lateDays, neighbour, runParam, selectedItems, toggleGroup } from '../decideView.ts';
+import { flatten, groupQueue, headCounts, itemTitle, lateDays, neighbour, nextAfter, runParam, selectedItems, toggleGroup, typingTarget, viewedAfterOpen } from '../decideView.ts';
 import { usePersona, useNow } from '../homeData.ts';
 import { useScreenError } from '../healthState.ts';
 import { useLinkState } from '../hooks.ts';
@@ -74,7 +74,8 @@ const reasonOf = (err: unknown): string => (err instanceof ApiError ? (err.reaso
 /** Touches J et K : jamais pendant une saisie, jamais avec un modificateur. */
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]') !== null;
+  if (target.closest('[role="textbox"]') !== null) return true;
+  return typingTarget({ tag: target.tagName.toLowerCase(), type: target.getAttribute('type'), editable: target.isContentEditable });
 }
 
 function scrollToItem(id: string): void {
@@ -101,7 +102,10 @@ export function DecideView() {
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const traceKey = useRef(0);
   const planToken = useRef(0);
-  const seen = useRef(new Set<string>());
+  const seen = useRef<ReadonlySet<string>>(new Set());
+  const titleEl = useRef<HTMLElement | null>(null);
+  /** Prochain focus à poser : id d'un élément, ou `title` ; honoré dès que la ligne visée existe. */
+  const focusNext = useRef<string | 'title' | null>(null);
   const scrollNext = useRef<string | null>(null);
 
   const groups = useMemo(() => groupQueue(data?.items ?? [], hidden), [data, hidden]);
@@ -113,11 +117,20 @@ export function DecideView() {
   const effectiveId = present ? openId : wide ? (flat[0]?.run.id ?? null) : null;
   const openItem = flat.find((it) => it.run.id === effectiveId) ?? null;
 
-  const open = useCallback((id: string | null, scroll = false) => {
+  const open = useCallback((id: string | null, scroll = false, source: 'user' | 'auto' = 'user') => {
     setOpenId(id);
     if (scroll && id) scrollNext.current = id;
+    if (id) seen.current = viewedAfterOpen(seen.current, id, source);
   }, []);
   useEffect(() => {
+    const target = focusNext.current;
+    if (target !== null) {
+      const el = target === 'title' ? titleEl.current : document.querySelector<HTMLElement>(`[data-run="${CSS.escape(target)}"]`);
+      if (el && !el.closest('[inert]')) {
+        focusNext.current = null;
+        el.focus({ preventScroll: false });
+      } else if (target === 'title' && titleEl.current === null) focusNext.current = null;
+    }
     const id = scrollNext.current;
     if (id && openId === id) {
       scrollNext.current = null;
@@ -161,7 +174,8 @@ export function DecideView() {
       copy.delete(id);
       return copy;
     });
-    open(wide ? next : null, wide);
+    open(wide ? next : null, wide, 'auto');
+    focusNext.current = next ?? 'title';
     traceKey.current += 1;
     const key = traceKey.current;
     setTrace({
@@ -207,11 +221,9 @@ export function DecideView() {
     }
   };
 
-  const onSeen = useCallback((id: string) => {
-    seen.current.add(id);
-  }, []);
 
   // --- sélection et lot ---------------------------------------------------------------------------------------
+  const busy = useMemo<ReadonlySet<string>>(() => (batch?.phase === 'running' ? new Set(Object.keys(batch.meta)) : new Set()), [batch]);
   const selected = useMemo(() => selectedItems(flat, checked), [flat, checked]);
   const onCheckItem = (item: DecideItem, value: boolean): void =>
     setChecked((prev) => {
@@ -236,6 +248,18 @@ export function DecideView() {
     return () => document.removeEventListener('keydown', onKey);
   }, [confirm]);
 
+  const onGestureRef = useRef<(gesture: Gesture) => Promise<void>>(async () => undefined);
+  // Un élément du récapitulatif a quitté la file : le récapitulatif se recalcule, ou se ferme s'il ne reste rien.
+  const flatIds = useMemo(() => new Set(flat.map((it) => it.run.id)), [flat]);
+  useEffect(() => {
+    if (!confirm?.plan) return;
+    if (selected.length === 0) {
+      setConfirm(null);
+      return;
+    }
+    if (confirm.plan.steps.some((s) => !flatIds.has(s.item.run.id))) void onGestureRef.current(confirm.gesture);
+  }, [flatIds, confirm, selected.length]);
+
   const onGesture = async (gesture: Gesture): Promise<void> => {
     planToken.current += 1;
     const token = planToken.current;
@@ -247,11 +271,16 @@ export function DecideView() {
       setConfirm((c) => (token === planToken.current && c ? { ...c, error: reasonOf(err) } : c));
     }
   };
+  onGestureRef.current = onGesture;
   const onConfirm = (): void => {
     if (!confirm?.plan || confirm.plan.steps.length === 0) return;
+    const sent = new Set(confirm.plan.steps.map((s) => s.item.run.id));
+    const next = nextAfter(flat, sent);
     if (startBatch(confirm.gesture, confirm.plan.steps)) {
       setConfirm(null);
       setChecked(new Set());
+      open(wide ? next : null, wide, 'auto');
+      focusNext.current = next ?? 'title';
     }
   };
   const onReview = (): void => {
@@ -293,14 +322,18 @@ export function DecideView() {
     if (wide) open(id);
     else open(openId === id ? null : id);
   };
-  const renderBody = (item: DecideItem) => <DecideBody key={item.run.id} item={item} onDecided={onDecided} onSeen={onSeen} />;
+  const renderBody = (item: DecideItem) => <DecideBody key={item.run.id} item={item} onDecided={onDecided} />;
 
   return (
     <main className="page page--decide">
       {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}
       <SkeletonZone waiting={waiting} label="de la file à décider" skeleton={<DecideSkeleton />}>
         <header className="pagehead">
-          <h1 className="pagehead__title" ref={screenTitleRef} tabIndex={-1}>
+          <h1 className="pagehead__title" ref={(el) => {
+              titleEl.current = el;
+              screenTitleRef(el);
+            }}
+            tabIndex={-1}>
             Décider
           </h1>
           <p className="pagehead__count">
@@ -314,7 +347,7 @@ export function DecideView() {
           </p>
         </header>
 
-        {trace ? <DecideTrace trace={trace} cancelling={cancelling} onCancel={() => void onCancelTrace()} onDismiss={() => setTrace(null)} /> : null}
+        {trace ? <DecideTrace key={trace.key} trace={trace} cancelling={cancelling} onCancel={() => void onCancelTrace()} onDismiss={() => setTrace(null)} /> : null}
 
         {flat.length === 0 && data ? (
           <p className="dempty">Plus rien n’attend une décision.</p>
@@ -332,6 +365,7 @@ export function DecideView() {
                 renderBody={renderBody}
                 now={now}
                 oubliJours={oubliJours}
+                busy={busy}
               />
               <DecideBatchBar
                 selected={selected}

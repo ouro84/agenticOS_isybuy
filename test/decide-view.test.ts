@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { DecideItem, DecideKind } from '../web/src/decideApi.ts';
-import { checkState, flatten, groupQueue, headCounts, itemTitle, kindChip, lateDays, lateLabel, neighbour, runParam, toggleGroup } from '../web/src/decideView.ts';
+import { nextAfter, typingTarget, viewedAfterOpen, checkState, flatten, groupQueue, headCounts, itemTitle, kindChip, lateDays, lateLabel, neighbour, runParam, toggleGroup } from '../web/src/decideView.ts';
 
 const NOW = Date.parse('2026-11-27T12:00:00Z');
 const DAY = 86_400_000;
@@ -84,5 +84,31 @@ describe('J et K, lien profond', () => {
     assert.equal(runParam('?run=abc'), 'abc');
     assert.equal(runParam('?run='), null);
     assert.equal(runParam(''), null);
+  });
+});
+
+describe('correction 1 : focus, vu, saisie', () => {
+  const items = [item('a', 'question', 1), item('b', 'question', 2), item('c', 'recette', 3), item('d', 'recette', 4)];
+  it('nextAfter : le suivant dans la liste hors éléments retirés, sinon le précédent, sinon null', () => {
+    assert.equal(nextAfter(items, new Set(['b'])), 'c');
+    assert.equal(nextAfter(items, new Set(['b', 'c'])), 'd');
+    assert.equal(nextAfter(items, new Set(['c', 'd'])), 'b');
+    assert.equal(nextAfter(items, new Set(['a', 'b', 'c', 'd'])), null);
+    assert.equal(nextAfter(items, new Set(['a', 'c'])), 'b');
+  });
+  it('viewedAfterOpen : seule une ouverture par geste compte', () => {
+    assert.equal(viewedAfterOpen(new Set(), 'a', 'auto').has('a'), false);
+    assert.equal(viewedAfterOpen(new Set(), 'a', 'user').has('a'), true);
+    assert.equal(viewedAfterOpen(new Set(['b']), 'a', 'auto').has('b'), true);
+  });
+  it('typingTarget : J et K passent sur une case, un radio ou un bouton, pas sur un champ de texte', () => {
+    assert.equal(typingTarget({ tag: 'input', type: 'checkbox', editable: false }), false);
+    assert.equal(typingTarget({ tag: 'input', type: 'radio', editable: false }), false);
+    assert.equal(typingTarget({ tag: 'input', type: 'button', editable: false }), false);
+    assert.equal(typingTarget({ tag: 'input', type: 'text', editable: false }), true);
+    assert.equal(typingTarget({ tag: 'textarea', type: null, editable: false }), true);
+    assert.equal(typingTarget({ tag: 'select', type: null, editable: false }), true);
+    assert.equal(typingTarget({ tag: 'div', type: null, editable: true }), true);
+    assert.equal(typingTarget({ tag: 'button', type: null, editable: false }), false);
   });
 });

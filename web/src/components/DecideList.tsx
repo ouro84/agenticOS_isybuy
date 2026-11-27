@@ -2,8 +2,8 @@
 // Un élément décidé se replie et s'efface en 200 ms (hauteur et opacité, ease-out, sans rebond) et les suivants remontent ;
 // en mouvement réduit le repli est instantané. Sous 820 px, le corps de l'élément ouvert se déplie sous sa ligne.
 
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useId } from 'react';
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
+import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { DecideItem } from '../decideApi.ts';
 import { checkState, lateDays } from '../decideView.ts';
@@ -26,6 +26,8 @@ interface ListProps {
   renderBody: (item: DecideItem) => ReactNode;
   now: number;
   oubliJours: number;
+  /** Éléments d'un lot en cours d'envoi : inertes jusqu'à leur résultat. */
+  busy: ReadonlySet<string>;
 }
 
 function GroupCheckbox({ group, checked, onToggle }: { group: DecideGroup; checked: ReadonlySet<string>; onToggle: () => void }) {
@@ -46,7 +48,17 @@ function GroupCheckbox({ group, checked, onToggle }: { group: DecideGroup; check
   );
 }
 
-export function DecideList({ groups, checked, onCheckItem, onToggleGroup, openId, wide, onToggle, renderBody, now, oubliJours }: ListProps) {
+/** Rendu dans la ligne : dès que l'élément sort (décidé, masqué), la ligne devient inerte pendant son repli. */
+function InertWhenLeaving() {
+  const present = useIsPresent();
+  const anchor = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!present) anchor.current?.closest('li')?.setAttribute('inert', '');
+  }, [present]);
+  return <span ref={anchor} hidden />;
+}
+
+export function DecideList({ groups, checked, onCheckItem, onToggleGroup, openId, wide, onToggle, renderBody, now, oubliJours, busy }: ListProps) {
   const reduce = useReducedMotion() === true;
   const uid = useId();
   const fold = reduce ? { duration: 0 } : { duration: FOLD_S, ease: EASE_OUT };
@@ -56,13 +68,13 @@ export function DecideList({ groups, checked, onCheckItem, onToggleGroup, openId
         const titleId = `${uid}-${group.kind}`;
         return (
           <section className="dgroup" key={group.kind} data-tick={group.kind === 'question' || group.kind === 'proposition' ? 'A_VALIDER' : 'accent'} aria-labelledby={titleId}>
-            <h3 className="dgroup__head">
+            <h2 className="dgroup__head">
               <GroupCheckbox group={group} checked={checked} onToggle={() => onToggleGroup(group.items)} />
               <span className="dgroup__title" id={titleId}>
                 {group.title}
               </span>
               <b className="dgroup__count num">{group.items.length}</b>
-            </h3>
+            </h2>
             <ul className="dgroup__rows" role="list">
               <AnimatePresence initial={false}>
                 {group.items.map((item) => {
@@ -70,6 +82,7 @@ export function DecideList({ groups, checked, onCheckItem, onToggleGroup, openId
                   const open = openId === id;
                   const late = lateDays(item, now, oubliJours);
                   const bodyId = wide ? 'decide-pane' : `${uid}-body-${id}`;
+                  const controls = wide || open ? bodyId : undefined;
                   return (
                     <motion.li
                       key={id}
@@ -78,14 +91,16 @@ export function DecideList({ groups, checked, onCheckItem, onToggleGroup, openId
                       data-open={open ? '' : undefined}
                       exit={{ height: 0, opacity: 0, marginBottom: -6, overflow: 'hidden' }}
                       transition={fold}
+                      inert={busy.has(id)}
                     >
+                      <InertWhenLeaving />
                       <DecideRow
                         item={item}
                         checked={checked.has(id)}
                         onCheck={(value) => onCheckItem(item, value)}
                         open={open}
                         onToggle={() => onToggle(item)}
-                        controls={bodyId}
+                        controls={controls}
                         late={late}
                         now={now}
                       />

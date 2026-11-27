@@ -96,3 +96,28 @@ export function runParam(search: string): string | null {
   const id = new URLSearchParams(search).get('run');
   return id !== null && id !== '' ? id : null;
 }
+
+/**
+ * Élément voisin après le retrait de `removed` (ids de run) : le premier non retiré après le premier retiré, sinon le
+ * dernier non retiré avant lui, sinon null. Sert au focus et à l'élément ouvert après une décision ou un lot.
+ */
+export function nextAfter(items: readonly DecideItem[], removed: ReadonlySet<string>): string | null {
+  const first = items.findIndex((it) => removed.has(it.run.id));
+  if (first < 0) return null;
+  const after = items.slice(first + 1).find((it) => !removed.has(it.run.id));
+  if (after) return after.run.id;
+  return items.slice(0, first).reverse().find((it) => !removed.has(it.run.id))?.run.id ?? null;
+}
+
+/** Ids dont l'aperçu a été vu : seule une ouverture par geste (clic, J ou K, lien profond) compte, pas l'ouverture automatique. */
+export function viewedAfterOpen(seen: ReadonlySet<string>, id: string, source: 'user' | 'auto'): ReadonlySet<string> {
+  return source === 'user' ? new Set(seen).add(id) : seen;
+}
+
+/** Cible d'une saisie de texte, donc touches J et K laissées au champ ; une case, un radio ou un bouton les laissent passer. */
+export function typingTarget(el: { tag: string; type: string | null; editable: boolean }): boolean {
+  if (el.editable) return true;
+  if (el.tag === 'textarea' || el.tag === 'select') return true;
+  if (el.tag === 'input') return !['checkbox', 'radio', 'button', 'submit', 'reset'].includes((el.type ?? 'text').toLowerCase());
+  return false;
+}

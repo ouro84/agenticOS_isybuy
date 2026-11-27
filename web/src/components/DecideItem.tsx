@@ -2,7 +2,7 @@
 // (panneau de questions, propositions, révision, recette). Le corps est le même composant à deux endroits : sous la
 // ligne sous 820 px, dans le volet de droite au-dessus. L'écran n'en monte jamais qu'un.
 
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError, openOutput } from '../api.ts';
 import type { RunDetail } from '../api.ts';
@@ -72,7 +72,7 @@ interface RowProps {
   open: boolean;
   onToggle: () => void;
   /** Id de la région que la ligne ouvre (`aria-controls`). */
-  controls: string;
+  controls: string | undefined;
   late: number | null;
   now: number;
 }
@@ -245,19 +245,13 @@ function BodySkeleton() {
 interface BodyProps {
   item: DecideItem;
   onDecided: OnDecided;
-  /** Le détail d'une proposition est affiché : son aperçu est à portée de lecture (récapitulatif du lot). */
-  onSeen: (runId: string) => void;
 }
 
 /** Corps d'un élément : relit le détail du run affiché et rend le composant du type. */
-export function DecideBody({ item, onDecided, onSeen }: BodyProps) {
+export function DecideBody({ item, onDecided }: BodyProps) {
   const { data: run, error, loading, reload } = useRun(item.run.id);
   const link = useLinkState();
   const waiting = isWaiting(loading, run, error, link);
-  const seen = run !== null && item.kind === 'proposition';
-  useEffect(() => {
-    if (seen) onSeen(item.run.id);
-  }, [seen, onSeen, item.run.id]);
   let body: ReactNode;
   if (!run) {
     body = error ? (
