@@ -1,6 +1,7 @@
 // Routage minimal sans dépendance : `/` (boîte), `/historique` (avec query string), `/runs/:id`,
 // `/actions` (liste des actions lançables) et `/actions/:id` (formulaire de lancement).
 import { useSyncExternalStore } from 'react';
+import { isUserScroll, planRestore, readScrollY, withScrollY } from './scrollRestore.ts';
 
 export type Route =
   | { name: 'home' }
@@ -62,10 +63,97 @@ const NAV_EVENT = 'agenticos:navigate';
 /** Rend vrai quand l'URL a changé (faux : déjà sur cette page, rien ne s'est passé). */
 export function navigate(path: string): boolean {
   if (path === location.pathname + location.search) return false;
+  const wasRestoring = restoring;
+  cancelRestore();
+  // La position de la page quittée reste dans son entrée, pour le retour arrière ; pas pendant une
+  // restauration inachevée : la position partielle (souvent 0) écraserait la cible.
+  if (wasRestoring) clearTimeout(saveTimer);
+  else saveScrollNow();
   history.pushState(null, '', path);
   window.dispatchEvent(new Event(NAV_EVENT));
   window.scrollTo(0, 0);
   return true;
+}
+
+// --- défilement rendu au retour arrière (#101, D178) ---------------------------------------------
+// `scrollY` est écrit dans `history.state` de l'entrée courante (état existant conservé) ; au `popstate`,
+// on le rend une fois la page assez haute (contenu chargé après le squelette), abandon au bout de 2 s ou
+// si l'utilisateur défile. Saut direct, jamais animé. Logique pure : `scrollRestore.ts`.
+
+const SCROLL_SAVE_DEBOUNCE_MS = 150;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let restoreFrame = 0;
+let restoring = false;
+let removeUser: (() => void) | undefined;
+
+function saveScrollNow(): void {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  if (restoring) return; // la page n'a pas encore sa hauteur : ne pas écraser la cible avec un 0
+  history.replaceState(withScrollY(history.state, Math.max(0, Math.round(window.scrollY))), '');
+}
+
+function cancelRestore(): void {
+  if (restoreFrame !== 0) cancelAnimationFrame(restoreFrame);
+  restoreFrame = 0;
+  restoring = false;
+  removeUser?.();
+  removeUser = undefined;
+}
+
+function jumpTo(y: number): void {
+  window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+}
+
+function restoreFromState(): void {
+  cancelRestore();
+  clearTimeout(saveTimer); // un enregistrement en attente écrirait la position de l'autre page dans cette entrée
+  saveTimer = undefined;
+  const target = readScrollY(history.state);
+  if (target === null) return;
+  restoring = true;
+  let userMoved = false;
+  const onUser = (event: Event): void => {
+    if (event.type === 'wheel' && !isUserScroll(event as WheelEvent)) return; // balayage « Précédent » du pavé tactile
+    userMoved = true;
+  };
+  const events = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+  for (const name of events) window.addEventListener(name, onUser, { passive: true });
+  removeUser = () => {
+    for (const name of events) window.removeEventListener(name, onUser);
+  };
+  const startedAt = performance.now();
+  const step = (): void => {
+    const doc = document.documentElement;
+    const plan = planRestore(target, { scrollHeight: doc.scrollHeight, viewport: window.innerHeight }, performance.now() - startedAt, userMoved);
+    if (plan === 'wait') {
+      restoreFrame = requestAnimationFrame(step);
+      return;
+    }
+    restoreFrame = 0;
+    restoring = false;
+    removeUser?.();
+    removeUser = undefined;
+    if (plan === 'apply') jumpTo(target);
+    else if (!userMoved) jumpTo(Math.max(0, doc.scrollHeight - window.innerHeight)); // délai écoulé : le maximum possible
+  };
+  restoreFrame = requestAnimationFrame(step);
+}
+
+// Posés une fois à l'import, côté navigateur seulement (jamais pendant les tests, qui n'ont pas de `window`).
+if (typeof window !== 'undefined' && typeof history !== 'undefined') {
+  history.scrollRestoration = 'manual'; // le navigateur restaurerait trop tôt, avant les données
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (restoring) return;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveScrollNow, SCROLL_SAVE_DEBOUNCE_MS);
+    },
+    { passive: true },
+  );
+  window.addEventListener('popstate', restoreFromState);
+  restoreFromState(); // rechargement : avec 'manual', le navigateur ne restaure plus rien lui-même
 }
 
 // --- focus du titre de l'écran atteint -------------------------------------------------------

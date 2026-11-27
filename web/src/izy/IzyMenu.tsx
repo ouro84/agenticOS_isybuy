@@ -6,6 +6,9 @@
 // Clavier : à l'ouverture, le focus va sur le réglage des bulles (geste d'Arnaud, pas un vol) ; Échap ferme et rend
 // le focus à iZy ; sortir du panneau au Tab ou cliquer ailleurs le ferme. Les réglages sont des groupes de boutons
 // radio natifs (flèches pour changer), le volume un curseur natif au pas de 0,05.
+//
+// Structure (#101, D175) : cadre à coins coupés sans overflow, en-tête fixe, et une seule zone qui défile
+// (`izy-menu__scroll`, focalisable pour défiler au clavier).
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, RefObject } from 'react';
 import { isSoundUnlocked, subscribeSoundUnlocked, testSound } from '../finish/sound.ts';
@@ -90,116 +93,118 @@ export function IzyMenu({ id, mood, said, personaErrors, silent, anchor, onClose
         <p className="izy-menu__mood">{mood.charAt(0).toUpperCase() + mood.slice(1)}.</p>
       </header>
 
-      <fieldset className="izy-menu__group">
-        <legend className="izy-menu__label">Bulles</legend>
-        <div className="izy-seg">
-          {BUBBLE_LEVELS.map((level, i) => (
-            <label key={level} className="izy-seg__item">
-              <input
-                ref={prefs.bulles === level || (i === 0 && !BUBBLE_LEVELS.includes(prefs.bulles)) ? first : undefined}
-                type="radio"
-                name={`${name}-bulles`}
-                value={level}
-                checked={prefs.bulles === level}
-                onChange={() => setBubbles(level)}
-              />
-              <span>{BUBBLE_TEXT[level]}</span>
-            </label>
-          ))}
-        </div>
-        {prefs.bulles === 'importantes' ? (
-          <p className="izy-menu__hint">Fins hors OK, décisions, CR en attente, serveur injoignable.</p>
-        ) : null}
-        {silent ? <p className="izy-menu__hint">Aucune réplique chargée : persona.yaml est vide ou illisible.</p> : null}
-        {!silent && personaErrors > 0 ? (
-          <p className="izy-menu__hint">
-            persona.yaml : {personaErrors} {personaErrors > 1 ? 'répliques écartées' : 'réplique écartée'}, détail dans le bandeau des problèmes du serveur.
-          </p>
-        ) : null}
-      </fieldset>
-
-      <fieldset className="izy-menu__group">
-        <legend className="izy-menu__label">Son</legend>
-        <div className="izy-seg">
-          {[true, false].map((on) => (
-            <label key={String(on)} className="izy-seg__item">
-              <input type="radio" name={`${name}-son`} checked={prefs.son.actif === on} onChange={() => setSound(on)} />
-              <span>{on ? 'Activé' : 'Coupé'}</span>
-            </label>
-          ))}
-        </div>
-        <div className="izy-menu__volume">
-          <label className="izy-menu__volume-label" htmlFor={`${name}-volume`}>
-            Volume
-          </label>
-          <input
-            id={`${name}-volume`}
-            className="izy-menu__range"
-            type="range"
-            min={0}
-            max={1}
-            step={VOLUME_STEP}
-            value={prefs.son.volume}
-            disabled={!prefs.son.actif}
-            aria-valuetext={`${volume} %`}
-            onChange={(event) => setVolume(Number(event.currentTarget.value))}
-          />
-          <output className="izy-menu__volume-value num" htmlFor={`${name}-volume`}>
-            {volume}&nbsp;%
-          </output>
-        </div>
-        <div className="izy-menu__test">
-          <button
-            type="button"
-            className="btn"
-            disabled={!prefs.son.actif}
-            onClick={() => setTestFailed(!testSound('OK'))}
-          >
-            Tester le son
-          </button>
-          {prefs.son.actif && !unlocked ? <span className="izy-menu__hint">En attente d’un clic dans la page.</span> : null}
-          {testFailed ? <span className="izy-menu__hint">Son indisponible dans ce navigateur.</span> : null}
-        </div>
-      </fieldset>
-
-      {inSeason ? (
+      <div className="izy-menu__scroll" tabIndex={0} aria-label="Réglages d’iZy" role="region">
         <fieldset className="izy-menu__group">
-          <legend className="izy-menu__label">Tenue de Noël</legend>
+          <legend className="izy-menu__label">Bulles</legend>
           <div className="izy-seg">
-            {[true, false].map((on) => (
-              <label key={String(on)} className="izy-seg__item">
-                <input type="radio" name={`${name}-saison`} checked={prefs.saison === on} onChange={() => setSeason(on)} />
-                <span>{on ? 'Activée' : 'Coupée'}</span>
+            {BUBBLE_LEVELS.map((level, i) => (
+              <label key={level} className="izy-seg__item">
+                <input
+                  ref={prefs.bulles === level || (i === 0 && !BUBBLE_LEVELS.includes(prefs.bulles)) ? first : undefined}
+                  type="radio"
+                  name={`${name}-bulles`}
+                  value={level}
+                  checked={prefs.bulles === level}
+                  onChange={() => setBubbles(level)}
+                />
+                <span>{BUBBLE_TEXT[level]}</span>
               </label>
             ))}
           </div>
-          <p className="izy-menu__hint">
-            {prefs.saison
-              ? 'Bonnet, guirlande, neige à l’inbox zero et répliques de saison, jusqu’au 31 décembre.'
-              : 'iZy reprend sa tenue habituelle. Rien d’autre ne change.'}
-          </p>
+          {prefs.bulles === 'importantes' ? (
+            <p className="izy-menu__hint">Fins hors OK, décisions, CR en attente, serveur injoignable.</p>
+          ) : null}
+          {silent ? <p className="izy-menu__hint">Aucune réplique chargée : persona.yaml est vide ou illisible.</p> : null}
+          {!silent && personaErrors > 0 ? (
+            <p className="izy-menu__hint">
+              persona.yaml : {personaErrors} {personaErrors > 1 ? 'répliques écartées' : 'réplique écartée'}, détail dans le bandeau des problèmes du serveur.
+            </p>
+          ) : null}
         </fieldset>
-      ) : null}
 
-      <section className="izy-menu__group" aria-labelledby={`${name}-said`}>
-        <h3 className="izy-menu__label" id={`${name}-said`}>
-          Ce que j’ai dit
-        </h3>
-        {recent.length === 0 ? (
-          <p className="izy-menu__hint">Rien encore depuis l’ouverture de la page.</p>
-        ) : (
-          <ol className="izy-said">
-            {recent.map((line) => (
-              <li key={line.id} className="izy-said__item">
-                <time className="izy-said__time num" dateTime={new Date(line.at).toISOString()}>
-                  {clockLabel(line.at)}
-                </time>
-                <span className="izy-said__text">{line.text}</span>
-              </li>
+        <fieldset className="izy-menu__group">
+          <legend className="izy-menu__label">Son</legend>
+          <div className="izy-seg">
+            {[true, false].map((on) => (
+              <label key={String(on)} className="izy-seg__item">
+                <input type="radio" name={`${name}-son`} checked={prefs.son.actif === on} onChange={() => setSound(on)} />
+                <span>{on ? 'Activé' : 'Coupé'}</span>
+              </label>
             ))}
-          </ol>
-        )}
-      </section>
+          </div>
+          <div className="izy-menu__volume">
+            <label className="izy-menu__volume-label" htmlFor={`${name}-volume`}>
+              Volume
+            </label>
+            <input
+              id={`${name}-volume`}
+              className="izy-menu__range"
+              type="range"
+              min={0}
+              max={1}
+              step={VOLUME_STEP}
+              value={prefs.son.volume}
+              disabled={!prefs.son.actif}
+              aria-valuetext={`${volume} %`}
+              onChange={(event) => setVolume(Number(event.currentTarget.value))}
+            />
+            <output className="izy-menu__volume-value num" htmlFor={`${name}-volume`}>
+              {volume}&nbsp;%
+            </output>
+          </div>
+          <div className="izy-menu__test">
+            <button
+              type="button"
+              className="btn"
+              disabled={!prefs.son.actif}
+              onClick={() => setTestFailed(!testSound('OK'))}
+            >
+              Tester le son
+            </button>
+            {prefs.son.actif && !unlocked ? <span className="izy-menu__hint">En attente d’un clic dans la page.</span> : null}
+            {testFailed ? <span className="izy-menu__hint">Son indisponible dans ce navigateur.</span> : null}
+          </div>
+        </fieldset>
+
+        {inSeason ? (
+          <fieldset className="izy-menu__group">
+            <legend className="izy-menu__label">Tenue de Noël</legend>
+            <div className="izy-seg">
+              {[true, false].map((on) => (
+                <label key={String(on)} className="izy-seg__item">
+                  <input type="radio" name={`${name}-saison`} checked={prefs.saison === on} onChange={() => setSeason(on)} />
+                  <span>{on ? 'Activée' : 'Coupée'}</span>
+                </label>
+              ))}
+            </div>
+            <p className="izy-menu__hint">
+              {prefs.saison
+                ? 'Bonnet, guirlande, neige à l’inbox zero et répliques de saison, jusqu’au 31 décembre.'
+                : 'iZy reprend sa tenue habituelle. Rien d’autre ne change.'}
+            </p>
+          </fieldset>
+        ) : null}
+
+        <section className="izy-menu__group" aria-labelledby={`${name}-said`}>
+          <h3 className="izy-menu__label" id={`${name}-said`}>
+            Ce que j’ai dit
+          </h3>
+          {recent.length === 0 ? (
+            <p className="izy-menu__hint">Rien encore depuis l’ouverture de la page.</p>
+          ) : (
+            <ol className="izy-said">
+              {recent.map((line) => (
+                <li key={line.id} className="izy-said__item">
+                  <time className="izy-said__time num" dateTime={new Date(line.at).toISOString()}>
+                    {clockLabel(line.at)}
+                  </time>
+                  <span className="izy-said__text">{line.text}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

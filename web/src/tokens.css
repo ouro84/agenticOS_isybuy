@@ -211,6 +211,7 @@
   --control-height: 2.5rem; /* 40 px */
   --control-height-s: 2rem; /* 32 px */
   --control-height-l: 3.25rem; /* 52 px */
+  --control-height-seg: 2.125rem; /* 34 px : segment, sélecteur, item de menu */
   --touch: 2.75rem; /* 44 px : cible tactile minimale */
   --field-height: 2.75rem; /* 44 px */
   --icon-s: 1.125rem;
@@ -256,6 +257,7 @@
 
   /* ---------- Empilement ---------- */
   --z-header: 30;
+  --z-menu: 20; /* menu déroulant (filtres, statuts) : sous l'en-tête (30) */
   --z-vignette: 40;
   --z-snow: 45; /* neige de Noël : devant le contenu et la barre, sous les toasts (50) et la palette (60) */
   --z-toast: 50;

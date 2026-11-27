@@ -153,7 +153,7 @@ export function Header() {
           </button>
           <button
             type="button"
-            className="btn btn--sm btn--icon"
+            className="btn btn--sm btn--icon topbar__sound"
             aria-pressed={soundOn}
             aria-label={`Son de fin de run : ${soundOn ? 'activé' : 'coupé'}`}
             title={soundOn ? 'Couper le son de fin de run' : 'Activer le son de fin de run'}

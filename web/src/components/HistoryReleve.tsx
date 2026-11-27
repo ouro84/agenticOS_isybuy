@@ -3,7 +3,7 @@ import type { CSSProperties, KeyboardEvent } from 'react';
 import type { RunSummary } from '../api.ts';
 import { FAILURE_STATUSES, dayKey, keyDate, releveColumns, runTime, weekKey } from '../filters.ts';
 import { plural } from '../format.ts';
-import { releveSummary } from '../historyRow.ts';
+import { releveSummary, releveUnit, weekAxisLabel } from '../historyRow.ts';
 import { ZoneHeader } from './Hud.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
@@ -71,7 +71,7 @@ export function HistoryReleve({ runs, shown, weekly, onPick }: Props) {
   };
 
   let lastMonth: string | null = null;
-  const unit = `${plural(count, weekly ? 'semaine' : 'jour', weekly ? 'semaines' : 'jours')} d’activité · une case par run · cases éteintes hors filtre`;
+  const unit = releveUnit(count, weekly);
 
   return (
     <section className="panel history-releve" aria-labelledby="history-releve-title">
@@ -82,9 +82,10 @@ export function HistoryReleve({ runs, shown, weekly, onPick }: Props) {
         <ol className="history-releve__cols" ref={listRef}>
           {columns.map((column) => {
             const date = keyDate(column.key);
-            const month = monthShort.format(date);
-            const showMonth = month !== lastMonth;
-            lastMonth = month;
+            // Par semaine : jour et mois sous chaque colonne (R2). Par jour : le mois seulement au changement.
+            const dayAxis = weekly ? weekAxisLabel(column.key) : { day: String(date.getDate()), month: monthShort.format(date) };
+            const showMonth = weekly || dayAxis.month !== lastMonth;
+            lastMonth = dayAxis.month;
             const isToday = column.key === today;
             const disabled = column.inFilter === 0;
             const when = weekly ? `semaine du ${dayLong.format(date)}` : dayLong.format(date);
@@ -113,9 +114,8 @@ export function HistoryReleve({ runs, shown, weekly, onPick }: Props) {
                     ))}
                   </span>
                   <span className="history-releve__day num" aria-hidden="true">
-                    {weekly ? 'sem. ' : ''}
-                    {date.getDate()}
-                    {showMonth ? <small>{month}</small> : null}
+                    <span className="history-releve__dnum">{dayAxis.day}</span>
+                    {showMonth ? <small>{dayAxis.month}</small> : null}
                   </span>
                 </button>
               </li>

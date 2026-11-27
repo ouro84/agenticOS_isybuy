@@ -1,82 +1,408 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-20T18:00:00+01:00",
+  "generatedAt": "2026-11-27T12:00:00+01:00",
   "title": "Design System: iZy OS",
-  "source": "docs/design/concours-ihm/synthese/v2.html (maquette validée par Arnaud le 20 novembre 2026)",
+  "source": "docs/design/concours-ihm/synthese/v2.html (maquette validée par Arnaud le 20 novembre 2026), relevé de nouveau sur l'interface livrée avec #101 (retouches visuelles, 27 novembre 2026)",
   "extensions": {
     "colorMeta": {
-      "bg": { "role": "neutral", "displayName": "Fond de QG", "canonical": "oklch(95.2% 0.013 250)", "tonalRamp": ["oklch(16.5% 0.03 268)", "oklch(28% 0.03 262)", "oklch(40% 0.025 258)", "oklch(52% 0.02 255)", "oklch(64% 0.018 252)", "oklch(76% 0.015 250)", "oklch(88% 0.013 250)", "oklch(95.2% 0.013 250)"] },
-      "surface": { "role": "neutral", "displayName": "Panneau", "canonical": "oklch(99.3% 0.004 250)", "tonalRamp": ["oklch(21% 0.035 266)", "oklch(24.5% 0.04 265)", "oklch(28% 0.045 264)", "oklch(35% 0.045 262)", "oklch(60% 0.04 258)", "oklch(83% 0.024 255)", "oklch(93.5% 0.016 250)", "oklch(99.3% 0.004 250)"] },
-      "text": { "role": "neutral", "displayName": "Encre de nuit", "canonical": "oklch(23% 0.045 268)", "tonalRamp": ["oklch(15% 0.04 268)", "oklch(23% 0.045 268)", "oklch(40% 0.04 265)", "oklch(47% 0.035 262)", "oklch(60% 0.03 258)", "oklch(72% 0.034 255)", "oklch(81% 0.028 252)", "oklch(94.5% 0.014 250)"] },
-      "accent": { "role": "primary", "displayName": "Sarcelle de commande", "canonical": "oklch(47% 0.1 195)", "tonalRamp": ["oklch(18% 0.04 198)", "oklch(31% 0.06 200)", "oklch(40% 0.09 198)", "oklch(47% 0.1 195)", "oklch(62% 0.11 193)", "oklch(76% 0.11 192)", "oklch(86% 0.08 192)", "oklch(95% 0.03 192)"] },
-      "plate": { "role": "secondary", "displayName": "Plaque nuit", "canonical": "oklch(28% 0.045 266)", "tonalRamp": ["oklch(15% 0.035 268)", "oklch(22% 0.04 267)", "oklch(28% 0.045 266)", "oklch(31% 0.05 262)", "oklch(45% 0.045 262)", "oklch(60% 0.035 258)", "oklch(80% 0.02 252)", "oklch(96% 0.01 250)"] },
-      "screen": { "role": "secondary", "displayName": "Visière d'iZy", "canonical": "oklch(23% 0.045 266)" },
-      "status-ok": { "role": "status", "displayName": "OK, vert", "canonical": "oklch(43% 0.12 150)", "tonalRamp": ["oklch(20% 0.05 150)", "oklch(30% 0.06 150)", "oklch(43% 0.12 150)", "oklch(55% 0.14 150)", "oklch(68% 0.15 150)", "oklch(80% 0.15 150)", "oklch(88% 0.09 150)", "oklch(93.5% 0.05 150)"] },
-      "status-partiel": { "role": "status", "displayName": "Partiel, ocre", "canonical": "oklch(47% 0.1 72)" },
-      "status-panne": { "role": "status", "displayName": "Panne, rouge", "canonical": "oklch(49% 0.19 28)", "tonalRamp": ["oklch(22% 0.06 30)", "oklch(31% 0.075 30)", "oklch(49% 0.19 28)", "oklch(60% 0.18 29)", "oklch(68% 0.17 30)", "oklch(75% 0.16 30)", "oklch(86% 0.08 28)", "oklch(94% 0.035 28)"] },
-      "status-echec": { "role": "status", "displayName": "Échec, rouge framboise", "canonical": "oklch(47% 0.19 12)" },
-      "status-a-valider": { "role": "status", "displayName": "À valider, magenta", "canonical": "oklch(47% 0.21 330)" },
-      "status-en-cours": { "role": "status", "displayName": "En cours, bleu", "canonical": "oklch(47% 0.15 255)", "tonalRamp": ["oklch(22% 0.06 255)", "oklch(31% 0.07 255)", "oklch(47% 0.15 255)", "oklch(58% 0.15 253)", "oklch(68% 0.14 251)", "oklch(77% 0.13 250)", "oklch(87% 0.07 255)", "oklch(94% 0.035 255)"] },
-      "status-timeout": { "role": "status", "displayName": "Timeout, orange", "canonical": "oklch(50% 0.14 50)" },
-      "status-arrete": { "role": "status", "displayName": "Arrêté, ardoise", "canonical": "oklch(44% 0.04 262)" },
-      "status-inconnu": { "role": "status", "displayName": "Inconnu, gris", "canonical": "oklch(46% 0.008 260)" },
-      "status-queue": { "role": "status", "displayName": "En file, pierre (décision de portage)", "canonical": "oklch(45% 0.05 95)" }
+      "bg": {
+        "role": "neutral",
+        "displayName": "Fond de QG",
+        "canonical": "oklch(95.2% 0.013 250)",
+        "tonalRamp": [
+          "oklch(16.5% 0.03 268)",
+          "oklch(28% 0.03 262)",
+          "oklch(40% 0.025 258)",
+          "oklch(52% 0.02 255)",
+          "oklch(64% 0.018 252)",
+          "oklch(76% 0.015 250)",
+          "oklch(88% 0.013 250)",
+          "oklch(95.2% 0.013 250)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Panneau",
+        "canonical": "oklch(99.3% 0.004 250)",
+        "tonalRamp": [
+          "oklch(21% 0.035 266)",
+          "oklch(24.5% 0.04 265)",
+          "oklch(28% 0.045 264)",
+          "oklch(35% 0.045 262)",
+          "oklch(60% 0.04 258)",
+          "oklch(83% 0.024 255)",
+          "oklch(93.5% 0.016 250)",
+          "oklch(99.3% 0.004 250)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Encre de nuit",
+        "canonical": "oklch(23% 0.045 268)",
+        "tonalRamp": [
+          "oklch(15% 0.04 268)",
+          "oklch(23% 0.045 268)",
+          "oklch(40% 0.04 265)",
+          "oklch(47% 0.035 262)",
+          "oklch(60% 0.03 258)",
+          "oklch(72% 0.034 255)",
+          "oklch(81% 0.028 252)",
+          "oklch(94.5% 0.014 250)"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Sarcelle de commande",
+        "canonical": "oklch(47% 0.1 195)",
+        "tonalRamp": [
+          "oklch(18% 0.04 198)",
+          "oklch(31% 0.06 200)",
+          "oklch(40% 0.09 198)",
+          "oklch(47% 0.1 195)",
+          "oklch(62% 0.11 193)",
+          "oklch(76% 0.11 192)",
+          "oklch(86% 0.08 192)",
+          "oklch(95% 0.03 192)"
+        ]
+      },
+      "plate": {
+        "role": "secondary",
+        "displayName": "Plaque nuit",
+        "canonical": "oklch(28% 0.045 266)",
+        "tonalRamp": [
+          "oklch(15% 0.035 268)",
+          "oklch(22% 0.04 267)",
+          "oklch(28% 0.045 266)",
+          "oklch(31% 0.05 262)",
+          "oklch(45% 0.045 262)",
+          "oklch(60% 0.035 258)",
+          "oklch(80% 0.02 252)",
+          "oklch(96% 0.01 250)"
+        ]
+      },
+      "screen": {
+        "role": "secondary",
+        "displayName": "Visière d'iZy",
+        "canonical": "oklch(23% 0.045 266)"
+      },
+      "status-ok": {
+        "role": "status",
+        "displayName": "OK, vert",
+        "canonical": "oklch(43% 0.12 150)",
+        "tonalRamp": [
+          "oklch(20% 0.05 150)",
+          "oklch(30% 0.06 150)",
+          "oklch(43% 0.12 150)",
+          "oklch(55% 0.14 150)",
+          "oklch(68% 0.15 150)",
+          "oklch(80% 0.15 150)",
+          "oklch(88% 0.09 150)",
+          "oklch(93.5% 0.05 150)"
+        ]
+      },
+      "status-partiel": {
+        "role": "status",
+        "displayName": "Partiel, ocre",
+        "canonical": "oklch(47% 0.1 72)"
+      },
+      "status-panne": {
+        "role": "status",
+        "displayName": "Panne, rouge",
+        "canonical": "oklch(49% 0.19 28)",
+        "tonalRamp": [
+          "oklch(22% 0.06 30)",
+          "oklch(31% 0.075 30)",
+          "oklch(49% 0.19 28)",
+          "oklch(60% 0.18 29)",
+          "oklch(68% 0.17 30)",
+          "oklch(75% 0.16 30)",
+          "oklch(86% 0.08 28)",
+          "oklch(94% 0.035 28)"
+        ]
+      },
+      "status-echec": {
+        "role": "status",
+        "displayName": "Échec, rouge framboise",
+        "canonical": "oklch(47% 0.19 12)"
+      },
+      "status-a-valider": {
+        "role": "status",
+        "displayName": "À valider, magenta",
+        "canonical": "oklch(47% 0.21 330)"
+      },
+      "status-en-cours": {
+        "role": "status",
+        "displayName": "En cours, bleu",
+        "canonical": "oklch(47% 0.15 255)",
+        "tonalRamp": [
+          "oklch(22% 0.06 255)",
+          "oklch(31% 0.07 255)",
+          "oklch(47% 0.15 255)",
+          "oklch(58% 0.15 253)",
+          "oklch(68% 0.14 251)",
+          "oklch(77% 0.13 250)",
+          "oklch(87% 0.07 255)",
+          "oklch(94% 0.035 255)"
+        ]
+      },
+      "status-timeout": {
+        "role": "status",
+        "displayName": "Timeout, orange",
+        "canonical": "oklch(50% 0.14 50)"
+      },
+      "status-arrete": {
+        "role": "status",
+        "displayName": "Arrêté, ardoise",
+        "canonical": "oklch(44% 0.04 262)"
+      },
+      "status-inconnu": {
+        "role": "status",
+        "displayName": "Inconnu, gris",
+        "canonical": "oklch(46% 0.008 260)"
+      },
+      "status-queue": {
+        "role": "status",
+        "displayName": "En file, pierre (décision de portage)",
+        "canonical": "oklch(45% 0.05 95)"
+      }
     },
     "typographyMeta": {
-      "display": { "displayName": "Voyant", "purpose": "Chiffre d'un voyant de l'annonciateur, lisible à deux mètres." },
-      "headline": { "displayName": "Titre d'écran", "purpose": "h1 : Run, Actions, Historique." },
-      "title": { "displayName": "Titre de zone", "purpose": "h2 de panneau, précédé du chevron de zone." },
-      "count": { "displayName": "Compteur de zone", "purpose": "Nombre en tête d'une zone (CR non lus, pannes)." },
-      "status": { "displayName": "Pastille", "purpose": "Seul texte en capitales espacées." },
-      "timer": { "displayName": "Chrono", "purpose": "Temps écoulé d'un run en cours." },
-      "body": { "displayName": "Texte", "purpose": "Phrases, méta ; chiffres tabulaires." },
-      "mono": { "displayName": "Machine", "purpose": "Outils, arguments, identifiants, heures du journal." }
+      "display": {
+        "displayName": "Voyant",
+        "purpose": "Chiffre d'un voyant de l'annonciateur, lisible à deux mètres."
+      },
+      "headline": {
+        "displayName": "Titre d'écran",
+        "purpose": "h1 : Run, Actions, Historique."
+      },
+      "title": {
+        "displayName": "Titre de zone",
+        "purpose": "h2 de panneau, précédé du chevron de zone."
+      },
+      "count": {
+        "displayName": "Compteur de zone",
+        "purpose": "Nombre en tête d'une zone (CR non lus, pannes)."
+      },
+      "status": {
+        "displayName": "Pastille",
+        "purpose": "Seul texte en capitales espacées."
+      },
+      "timer": {
+        "displayName": "Chrono",
+        "purpose": "Temps écoulé d'un run en cours."
+      },
+      "body": {
+        "displayName": "Texte",
+        "purpose": "Phrases, méta ; chiffres tabulaires."
+      },
+      "mono": {
+        "displayName": "Machine",
+        "purpose": "Outils, arguments, identifiants, heures du journal."
+      }
     },
     "fonts": {
       "mockup": "Google Fonts : Barlow 400;500;600;700, JetBrains Mono 400;500, Oxanium 500;600;700;800",
-      "used": { "Oxanium": [500, 600, 700, 800], "Barlow": [500, 600, 700], "JetBrains Mono": [400, 500] },
+      "used": {
+        "Oxanium": [
+          500,
+          600,
+          700,
+          800
+        ],
+        "Barlow": [
+          500,
+          600,
+          700
+        ],
+        "JetBrains Mono": [
+          400,
+          500
+        ]
+      },
       "production": "woff2 hébergés en local (CSP font-src 'self'), sous-ensemble latin et latin étendu, font-display swap, licences SIL OFL copiées à côté ; Barlow 400 non embarquée."
     },
     "shapes": [
-      { "name": "cut-xl", "value": "16px", "purpose": "Palette Ctrl+K." },
-      { "name": "cut-l", "value": "14px", "purpose": "Panneau, voyant (9px en compact)." },
-      { "name": "cut-m", "value": "12px", "purpose": "Toast." },
-      { "name": "cut-s", "value": "10px", "purpose": "Tuile de statut, en-tête de baie." },
-      { "name": "cut-btn", "value": "9px", "purpose": "Bouton." },
-      { "name": "cut-slot", "value": "8px", "purpose": "Case d'objet." },
-      { "name": "cut-xs", "value": "6px", "purpose": "Pastille, repère de frise et de couloir." },
-      { "name": "cut-2xs", "value": "5px", "purpose": "Case du relevé, repère de l'enregistreur." },
-      { "name": "skew-gauge", "value": "-18deg", "purpose": "Cases de jauge, barres de durée et de répartition." },
-      { "name": "skew-chip", "value": "-12deg", "purpose": "Compteurs de la barre haute, pilules de la barre de mission." }
+      {
+        "name": "cut-xl",
+        "value": "16px",
+        "purpose": "Palette Ctrl+K."
+      },
+      {
+        "name": "cut-l",
+        "value": "14px",
+        "purpose": "Panneau, voyant (9px en compact), panneau « Filtres » de l'Historique sous 820px."
+      },
+      {
+        "name": "cut-m",
+        "value": "12px",
+        "purpose": "Toast, menu d'iZy (D175)."
+      },
+      {
+        "name": "cut-s",
+        "value": "10px",
+        "purpose": "Tuile de statut, en-tête de baie."
+      },
+      {
+        "name": "cut-btn",
+        "value": "9px",
+        "purpose": "Bouton."
+      },
+      {
+        "name": "cut-slot",
+        "value": "8px",
+        "purpose": "Case d'objet."
+      },
+      {
+        "name": "cut-xs",
+        "value": "6px",
+        "purpose": "Pastille, repère de frise et de couloir."
+      },
+      {
+        "name": "cut-2xs",
+        "value": "5px",
+        "purpose": "Case du relevé, repère de l'enregistreur."
+      },
+      {
+        "name": "skew-gauge",
+        "value": "-18deg",
+        "purpose": "Cases de jauge, barres de durée et de répartition."
+      },
+      {
+        "name": "skew-chip",
+        "value": "-12deg",
+        "purpose": "Compteurs de la barre haute, pilules de la barre de mission."
+      },
+      {
+        "name": "control-height-seg",
+        "value": "34px",
+        "purpose": "Segment, sélecteur, item de menu (jeton --control-height-seg, D177)."
+      },
+      {
+        "name": "touch",
+        "value": "44px",
+        "purpose": "Cible tactile minimale, sous 820px ou au pointeur grossier (jeton --touch, D180)."
+      }
     ],
     "shadows": [
-      { "name": "raised", "value": "drop-shadow(0 10px 18px oklch(20% 0.05 265 / 0.12))", "purpose": "En mission, barre de mission, Mission terminée, Ordre de mission. En filter, pour suivre les coins coupés." },
-      { "name": "toast", "value": "drop-shadow(0 14px 22px oklch(10% 0.04 265 / 0.25))", "purpose": "Toast." },
-      { "name": "bubble", "value": "0 8px 22px -12px oklch(30% 0.06 265 / 0.35)", "dark": "0 12px 30px -14px oklch(5% 0.02 265 / 0.8)", "purpose": "Bulle d'iZy." }
+      {
+        "name": "raised",
+        "value": "drop-shadow(0 10px 18px oklch(20% 0.05 265 / 0.12))",
+        "purpose": "En mission, barre de mission, Mission terminée, Ordre de mission. En filter, pour suivre les coins coupés."
+      },
+      {
+        "name": "toast",
+        "value": "drop-shadow(0 14px 22px oklch(10% 0.04 265 / 0.25))",
+        "purpose": "Toast."
+      },
+      {
+        "name": "bubble",
+        "value": "0 8px 22px -12px oklch(30% 0.06 265 / 0.35)",
+        "dark": "0 12px 30px -14px oklch(5% 0.02 265 / 0.8)",
+        "purpose": "Bulle d'iZy."
+      }
     ],
     "motion": [
-      { "name": "ease-out", "value": "cubic-bezier(.2, .8, .2, 1)", "purpose": "Pose d'iZy, entrée de toast, nouvelle étape." },
-      { "name": "ease-pop", "value": "cubic-bezier(.2, .9, .3, 1.3)", "purpose": "Tampon de fin, sursaut d'iZy (1.4)." },
-      { "name": "motion-fast", "value": "120ms", "purpose": "Appui sur un bouton." },
-      { "name": "motion-base", "value": "200ms", "purpose": "Fondu du mouvement réduit." },
-      { "name": "motion-slow", "value": "350ms", "purpose": "Pose d'iZy, parole, entrée de toast." },
-      { "name": "motion-stamp", "value": "450ms", "purpose": "Tampon de Mission terminée." },
-      { "name": "motion-draw", "value": "900ms", "purpose": "Onde d'iZy à la fin d'un run OK." },
-      { "name": "motion-fresh", "value": "1200ms", "purpose": "Surlignage d'un élément arrivé (2400ms pour une panne)." },
-      { "name": "motion-alarm", "value": "1400ms", "purpose": "Vignette rouge à l'arrivée d'une panne." },
-      { "name": "sound", "value": "sine 1318Hz, gain 0.25, 0.9s", "purpose": "Sonnette de fin de run, coupée par défaut." }
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(.2, .8, .2, 1)",
+        "purpose": "Pose d'iZy, entrée de toast, nouvelle étape."
+      },
+      {
+        "name": "ease-pop",
+        "value": "cubic-bezier(.2, .9, .3, 1.3)",
+        "purpose": "Tampon de fin, sursaut d'iZy (1.4)."
+      },
+      {
+        "name": "motion-fast",
+        "value": "120ms",
+        "purpose": "Appui sur un bouton."
+      },
+      {
+        "name": "motion-base",
+        "value": "200ms",
+        "purpose": "Fondu du mouvement réduit."
+      },
+      {
+        "name": "motion-slow",
+        "value": "350ms",
+        "purpose": "Pose d'iZy, parole, entrée de toast."
+      },
+      {
+        "name": "motion-stamp",
+        "value": "450ms",
+        "purpose": "Tampon de Mission terminée."
+      },
+      {
+        "name": "motion-draw",
+        "value": "900ms",
+        "purpose": "Onde d'iZy à la fin d'un run OK."
+      },
+      {
+        "name": "motion-fresh",
+        "value": "1200ms",
+        "purpose": "Surlignage d'un élément arrivé (2400ms pour une panne)."
+      },
+      {
+        "name": "motion-alarm",
+        "value": "1400ms",
+        "purpose": "Vignette rouge à l'arrivée d'une panne."
+      },
+      {
+        "name": "sound",
+        "value": "sine 1318Hz, gain 0.25, 0.9s",
+        "purpose": "Sonnette de fin de run, coupée par défaut."
+      }
     ],
     "breakpoints": [
-      { "name": "toast-in-header", "value": "1680px", "purpose": "min-width : toast logé dans la barre haute sur l'accueil." },
-      { "name": "header-labels", "value": "1560px" },
-      { "name": "wide", "value": "1500px" },
-      { "name": "tab-long", "value": "1440px" },
-      { "name": "two-col", "value": "1400px" },
-      { "name": "one-col-run", "value": "1180px" },
-      { "name": "header-counters", "value": "1120px" },
-      { "name": "one-col", "value": "900px", "purpose": "Accueil en une colonne, relevé par semaine." },
-      { "name": "compact", "value": "820px" },
-      { "name": "floor", "value": "700px", "purpose": "Plancher, sans défilement horizontal." }
+      {
+        "name": "toast-in-header",
+        "value": "1680px",
+        "purpose": "min-width : toast logé dans la barre haute sur l'accueil."
+      },
+      {
+        "name": "header-labels",
+        "value": "1560px"
+      },
+      {
+        "name": "wide",
+        "value": "1500px"
+      },
+      {
+        "name": "tab-long",
+        "value": "1440px"
+      },
+      {
+        "name": "two-col",
+        "value": "1400px"
+      },
+      {
+        "name": "one-col-run",
+        "value": "1180px"
+      },
+      {
+        "name": "header-counters",
+        "value": "1120px"
+      },
+      {
+        "name": "one-col",
+        "value": "900px",
+        "purpose": "Accueil en une colonne, relevé par semaine (datée de son lundi, D203)."
+      },
+      {
+        "name": "compact",
+        "value": "820px",
+        "purpose": "Forme compacte (D204, D205) : annonciateur à quatre voyants et bandeau « Prochain passage », Historique en « Filtres (n) », cibles de 44px."
+      },
+      {
+        "name": "phone",
+        "value": "560px",
+        "purpose": "Téléphone : onglets en pictogrammes, bouton son hors de la barre (D206), gouttière droite de 16px rendue."
+      },
+      {
+        "name": "floor",
+        "value": "700px",
+        "purpose": "Plancher, sans défilement horizontal."
+      }
     ]
   },
   "components": [
@@ -116,7 +442,7 @@
       "name": "Voyant de l'annonciateur",
       "kind": "custom",
       "refersTo": "annunciator",
-      "description": "Éteint au repos ; allumé seulement quand il a quelque chose à dire (aplat en clair, plaque teintée en sombre).",
+      "description": "Éteint au repos ; allumé seulement quand il a quelque chose à dire (aplat en clair, plaque teintée en sombre). Sous 820px : quatre voyants en rangée, chiffre en tête et libellé court dessous, puis « Prochain passage » en bandeau pleine largeur (D205).",
       "html": "<a class=\"ds-ann ds-lit\" href=\"#\" aria-label=\"2 pannes depuis 24 h\"><span class=\"ds-ann-k\">Pannes 24 h</span><span class=\"ds-ann-v\">2</span><span class=\"ds-ann-s\">État du brief matinal</span></a>",
       "css": ".ds-ann{position:relative;isolation:isolate;display:grid;gap:2px;padding:14px 18px;text-decoration:none;color:var(--color-text);--c:var(--color-status-panne)}.ds-ann::before,.ds-ann::after{content:\"\";position:absolute;z-index:-1;clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}.ds-ann::before{inset:0;background:linear-gradient(135deg,var(--c) 0 23px,var(--color-border) 23px)}.ds-ann::after{inset:1px;background:var(--color-surface)}.ds-ann:hover::after{background:var(--color-surface-hover)}.ds-ann-k{font:600 15px/1.2 Oxanium,sans-serif;color:var(--color-text-muted)}.ds-ann-v{font:800 56px/1 Oxanium,sans-serif;color:var(--color-text-muted)}.ds-ann-s{font:500 14px/1.4 Barlow,sans-serif;color:var(--color-text-muted)}.ds-lit::before{background:var(--c)}.ds-lit::after{inset:0;background:var(--c)}.ds-lit .ds-ann-k,.ds-lit .ds-ann-v,.ds-lit .ds-ann-s{color:var(--color-surface)}.ds-ann:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}"
     },
@@ -143,6 +469,30 @@
       "description": "Cases inclinées de -18°, éteintes en surface-strong ; la valeur est écrite à côté.",
       "html": "<span class=\"ds-segs\" aria-hidden=\"true\"><i class=\"on\"></i><i class=\"on\"></i><i class=\"on\"></i><i></i><i></i><i></i><i></i><i></i></span>",
       "css": ".ds-segs{display:flex;gap:3px;height:14px;width:220px}.ds-segs i{flex:1;background:var(--color-surface-strong);transform:skewX(-18deg)}.ds-segs i.on{background:var(--color-status-en-cours)}"
+    },
+    {
+      "name": "Voyant de carte de routine",
+      "kind": "custom",
+      "refersTo": "routine-flag",
+      "description": "Tête d'une carte « Planifiées » : compte à rebours à gauche, losange de 8 px et mot à droite (« Prochain » sarcelle, « En cours » bleu). Remplace la bande d'accent de 3 px (D179) ; reste à droite même seul dans la tête.",
+      "html": "<div class=\"ds-sched-head\"><span class=\"ds-sched-cd\">12 min</span><span class=\"ds-sched-flag\">Prochain</span></div>",
+      "css": ".ds-sched-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:12px;border:1px solid var(--color-border);background:var(--color-surface-hover)}.ds-sched-cd{font:800 26px/1 Oxanium,sans-serif;color:var(--color-accent-strong);font-variant-numeric:tabular-nums}.ds-sched-flag{display:inline-flex;flex:none;align-items:center;gap:6px;margin-left:auto;color:var(--color-accent-strong);font:700 14px/1 Oxanium,sans-serif;white-space:nowrap}.ds-sched-flag::before{content:\"\";width:8px;height:8px;background:var(--color-accent);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}"
+    },
+    {
+      "name": "Menu d'iZy",
+      "kind": "custom",
+      "refersTo": "izy-menu",
+      "description": "Panneau à coins coupés de 12 px (même découpe que le toast) : titre fixe en haut, seule la zone des réglages défile, au clavier aussi (région nommée). Sur --z-menu, sous l'en-tête ; sous 44rem (704px) il s'accroche à la barre avec 16px de marge.",
+      "html": "<div class=\"ds-izy-menu\"><header><h2>iZy</h2><p>Tout est calme.</p></header><div class=\"ds-izy-scroll\" tabindex=\"0\" role=\"region\" aria-label=\"Réglages d'iZy\"><p>Bulles, son, historique des répliques.</p></div></div>",
+      "css": ".ds-izy-menu{position:relative;isolation:isolate;display:flex;flex-direction:column;max-height:260px;width:320px;color:var(--color-text);filter:drop-shadow(0 8px 20px oklch(0% 0 0 / .18))}.ds-izy-menu::before,.ds-izy-menu::after{content:\"\";position:absolute;z-index:-1;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}.ds-izy-menu::before{inset:0;background:var(--color-border-strong)}.ds-izy-menu::after{inset:2px;background:var(--color-surface)}.ds-izy-menu header{flex:none;padding:14px 18px 8px}.ds-izy-menu h2{margin:0;font:700 20px/1.2 Oxanium,sans-serif}.ds-izy-menu p{margin:2px 0 0;font:500 14px/1.4 Barlow,sans-serif;color:var(--color-text-muted)}.ds-izy-scroll{flex:1 1 auto;min-height:0;margin-right:8px;padding:0 14px 12px 18px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}.ds-izy-scroll:focus-visible{outline:2px solid var(--color-focus);outline-offset:-2px}"
+    },
+    {
+      "name": "Bouton « Filtres (n) » de l'Historique",
+      "kind": "chip",
+      "refersTo": "history-filters-toggle",
+      "description": "Sous 820px : recherche visible et bouton de 44px qui ouvre le panneau des filtres ; le chiffre dit combien sont posés, les puces des filtres actifs restent visibles dessous (D204). Échap ferme le panneau et rend le focus au bouton.",
+      "html": "<button class=\"ds-filters-toggle\" aria-expanded=\"false\">Filtres <b>2</b></button>",
+      "css": ".ds-filters-toggle{position:relative;isolation:isolate;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;background:none;cursor:pointer;font:700 14.5px/1 Oxanium,sans-serif;color:var(--color-text)}.ds-filters-toggle::before,.ds-filters-toggle::after{content:\"\";position:absolute;z-index:-1;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}.ds-filters-toggle::before{inset:0;background:var(--color-border-strong)}.ds-filters-toggle::after{inset:1.5px;background:var(--color-surface-hover)}.ds-filters-toggle[aria-expanded=true]::before{background:var(--color-accent)}.ds-filters-toggle[aria-expanded=true]::after{background:var(--color-accent-soft)}.ds-filters-toggle b{min-width:20px;padding:2px 6px;background:var(--color-accent-strong);color:var(--color-on-accent);font:800 13px/1 Oxanium,sans-serif;text-align:center}.ds-filters-toggle:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}"
     }
   ],
   "narrative": {
@@ -158,13 +508,46 @@
       "Son de fin de run coupé par défaut."
     ],
     "rules": [
-      { "name": "La règle de la forme", "body": "Aucun statut ne passe par la seule couleur. Pastille, case d'objet, case du relevé, repère de frise, voyant, toast, iZy : le pictogramme ou le libellé accompagne toujours la teinte.", "section": "colors" },
-      { "name": "La règle de la sarcelle", "body": "La sarcelle veut dire « vous pouvez agir ici » ou « c'est le prochain ». Elle ne décore aucun titre, aucun fond de section.", "section": "colors" },
-      { "name": "La règle de la nuit teintée", "body": "En sombre, aucun aplat de couleur pleine sur une grande surface : une plaque allumée, l'en-tête « Alerte pannes » ou « Ordre de mission » prennent un fond sombre teinté (16 à 22 % de la couleur mélangée à surface), et l'alerte passe par le bord, le chiffre et le pictogramme. L'aplat plein reste pour le clair.", "section": "colors" },
-      { "name": "La règle des capitales", "body": "Les capitales espacées sont réservées aux pastilles de statut. Titres, onglets, boutons, légendes, en-têtes de colonnes : casse normale.", "section": "typography" },
-      { "name": "La règle du coup d'œil", "body": "Ce qui se lit de loin (chiffre, heure, titre, voyant, onglet, bouton) est en Oxanium ; ce qui se lit en phrase est en Barlow ; ce qui vient de la machine (outil, argument, chrono, identifiant) est en JetBrains Mono.", "section": "typography" },
-      { "name": "La règle des chiffres", "body": "Chiffres tabulaires partout ; durées et coûts alignés à droite dans les listes.", "section": "typography" },
-      { "name": "La règle du posé", "body": "Rien ne se soulève au survol : le survol change le fond ou le bord, jamais la position ni l'ombre. Seul le bouton s'enfonce de 1 px à l'appui.", "section": "elevation" }
+      {
+        "name": "La règle de la forme",
+        "body": "Aucun statut ne passe par la seule couleur. Pastille, case d'objet, case du relevé, repère de frise, voyant, toast, iZy : le pictogramme ou le libellé accompagne toujours la teinte.",
+        "section": "colors"
+      },
+      {
+        "name": "La règle de la sarcelle",
+        "body": "La sarcelle veut dire « vous pouvez agir ici » ou « c'est le prochain ». Elle ne décore aucun titre, aucun fond de section.",
+        "section": "colors"
+      },
+      {
+        "name": "La règle de la nuit teintée",
+        "body": "En sombre, aucun aplat de couleur pleine sur une grande surface : une plaque allumée, l'en-tête « Alerte pannes » ou « Ordre de mission » prennent un fond sombre teinté (16 à 22 % de la couleur mélangée à surface), et l'alerte passe par le bord, le chiffre et le pictogramme. L'aplat plein reste pour le clair.",
+        "section": "colors"
+      },
+      {
+        "name": "La règle des capitales",
+        "body": "Les capitales espacées sont réservées aux pastilles de statut. Titres, onglets, boutons, légendes, en-têtes de colonnes : casse normale.",
+        "section": "typography"
+      },
+      {
+        "name": "La règle du coup d'œil",
+        "body": "Ce qui se lit de loin (chiffre, heure, titre, voyant, onglet, bouton) est en Oxanium ; ce qui se lit en phrase est en Barlow ; ce qui vient de la machine (outil, argument, chrono, identifiant) est en JetBrains Mono.",
+        "section": "typography"
+      },
+      {
+        "name": "La règle des chiffres",
+        "body": "Chiffres tabulaires partout ; durées et coûts alignés à droite dans les listes.",
+        "section": "typography"
+      },
+      {
+        "name": "La règle du posé",
+        "body": "Rien ne se soulève au survol : le survol change le fond ou le bord, jamais la position ni l'ombre. Seul le bouton s'enfonce de 1 px à l'appui.",
+        "section": "elevation"
+      },
+      {
+        "name": "La règle de la cible",
+        "body": "Sous 820px ou au pointeur grossier, toute commande fait au moins 44px (jeton --touch) ; en bureau, 34px (--control-height-seg). Une puce de 22px garde sa taille et gagne sa zone de toucher par un pseudo-élément invisible.",
+        "section": "layout"
+      }
     ],
     "dos": [
       "Do accompagner chaque couleur de statut de son pictogramme ou de son libellé.",
@@ -176,7 +559,8 @@
       "Do réserver le quadrillage aux graphes temporels (frise, enregistreur, carte des passages).",
       "Do dire en mots l'échelle d'une jauge et la raison d'un bouton indisponible.",
       "Do tester chaque écran à 700 et à 1920 px, en clair et en sombre, au clavier et en mouvement réduit.",
-      "Do garder le son de fin de run coupé par défaut."
+      "Do garder le son de fin de run coupé par défaut.",
+      "Do dire l'état d'une carte de routine par un voyant losange de 8px et un mot (« Prochain », « En cours »), à droite de la tête de carte."
     ],
     "donts": [
       "Don't mettre de capitales espacées ailleurs que dans une pastille de statut.",
@@ -188,7 +572,8 @@
       "Don't charger une police depuis le réseau en production (CSP font-src 'self').",
       "Don't placer un toast sur une commande, un compteur ou un graphe.",
       "Don't créer de série, de score ou de phrase qui culpabilise une absence ; les « récompenses » de fin de mission sont un bilan, pas des points.",
-      "Don't passer un statut à la seule couleur, ni un filtre actif, ni une erreur."
+      "Don't passer un statut à la seule couleur, ni un filtre actif, ni une erreur.",
+      "Don't border une carte d'une bande de couleur : l'accent d'état passe par le voyant et le mot, jamais par un filet latéral."
     ]
   }
 }

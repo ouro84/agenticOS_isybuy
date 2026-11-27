@@ -236,6 +236,12 @@
 .health__retry {
   height: var(--control-height-s);
 }
+/* #101, D180 : « Relire » à 44 px sous 820 px ou au pointeur grossier (min-height l'emporte sur height) */
+@media (max-width: 820px), (pointer: coarse) {
+  .health__retry {
+    min-height: var(--touch);
+  }
+}
 .health__source {
   font-family: var(--font-plate);
   font-weight: var(--weight-plate);

@@ -179,6 +179,7 @@ export function InboxView() {
         oubliJours={oubliJours}
         fails={fails}
         next={planned[0] ?? null}
+        nextPending={actions.loading && !actions.data && !actions.error}
         now={now}
       />
 

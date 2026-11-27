@@ -1,4 +1,5 @@
-// Annonciateur de l'accueil (DESIGN.md, « Annonciateur », la signature) : cinq voyants à coins coupés, dans l'ordre de
+// Annonciateur de l'accueil (DESIGN.md, « Annonciateur », la signature) : cinq voyants à coins coupés (quatre voyants et un bandeau
+// « Prochain passage » sous 820 px, D205), dans l'ordre de
 // lecture imposé (ce qui tourne, ce qui attend, les pannes, ce qui va tourner). Un voyant est éteint au repos et ne
 // s'allume que s'il a quelque chose à dire ; « Prochain passage » ne s'allume jamais. Chaque voyant est un lien avec un
 // `aria-label` qui dit le chiffre et le retard. Sur l'accueil, il remplace les compteurs de la barre haute.
@@ -6,6 +7,7 @@ import type { MouseEvent, ReactNode } from 'react';
 import type { InboxItem, RunStatus, RunSummary } from '../api.ts';
 import { useLinkState, useDelayedSkeleton } from '../hooks.ts';
 import { MAX_RUNS, hm, relIn } from '../homeData.ts';
+import { nextBandEmpty, nextPassLabel } from './nextPassLabel.ts';
 import { useInbox } from '../inbox.tsx';
 import type { Passage } from '../homeData.ts';
 import { actionsPath, homePath, runPath } from '../routes.ts';
@@ -15,6 +17,8 @@ import { CalendarIcon, ChatIcon } from './HomeIcons.tsx';
 import { Link } from './Link.tsx';
 import { SkeletonLine } from './Skeleton.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
+
+export { nextPassLabel } from './nextPassLabel.ts';
 
 /** Ancres des zones de l'accueil, visées par les voyants. */
 export const HOME_ANCHORS = { running: 'home-running', inbox: 'home-inbox', pannes: 'home-pannes', next: 'home-next' } as const;
@@ -32,9 +36,14 @@ interface LampProps {
   skeleton?: boolean;
   /** Route de l'application, ou ancre de la page (`#…`). */
   to: string;
+  /** « Prochain passage » sans routine : sous 820 px le bandeau disparaît au lieu de s'afficher vide (D205). */
+  empty?: boolean;
 }
 
-function Annunciator({ role, label, short, icon, value, sub, lit, aria, to, skeleton }: LampProps) {
+function Annunciator({ role, label, short, icon, value, sub, lit, aria, to, skeleton, empty }: LampProps) {
+  // Sous 820 px, « Prochain passage » devient le bandeau `.annunciator__next` (home.css).
+  const className = role === 'prochain' ? 'ann annunciator__next' : 'ann';
+  const dataEmpty = empty ? 'true' : undefined;
   const body = (
     <>
       <span className="ann__k">
@@ -54,7 +63,7 @@ function Annunciator({ role, label, short, icon, value, sub, lit, aria, to, skel
       if (goToAnchor(to.slice(1))) event.preventDefault();
     };
     return (
-      <li className="ann" data-role={role} data-lit={lit ? 'true' : undefined}>
+      <li className={className} data-role={role} data-lit={lit ? 'true' : undefined} data-empty={dataEmpty}>
         <a className="ann__link" href={to} onClick={onClick} aria-label={skeleton ? undefined : aria}>
           {body}
         </a>
@@ -62,7 +71,7 @@ function Annunciator({ role, label, short, icon, value, sub, lit, aria, to, skel
     );
   }
   return (
-    <li className="ann" data-role={role} data-lit={lit ? 'true' : undefined}>
+    <li className={className} data-role={role} data-lit={lit ? 'true' : undefined} data-empty={dataEmpty}>
       <Link to={to} className="ann__link" aria-label={skeleton ? undefined : aria}>
         {body}
       </Link>
@@ -79,12 +88,14 @@ interface HomeAnnunciatorProps {
   /** Pannes, échecs et délais dépassés des dernières 24 h, la plus récente d'abord. */
   fails: RunSummary[];
   next: Passage | null;
+  /** Les routines ne sont pas encore lues : la place du bandeau « Prochain passage » est réservée (pas de saut de page). */
+  nextPending?: boolean;
   now: number;
 }
 
 const glyph = (status: RunStatus) => <StatusGlyph status={status} />;
 
-export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, next, now }: HomeAnnunciatorProps) {
+export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, next, nextPending = false, now }: HomeAnnunciatorProps) {
   const active = running.filter((run) => !run.queued);
   const queued = running.length - active.length;
   const live = active[0] ?? null;
@@ -93,6 +104,7 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
   const toValidate = (inbox ?? []).filter((item) => item.group === 'a-valider' || item.group === 'a-repondre');
   const questionsOnly = toValidate.length > 0 && toValidate.every((item) => item.group === 'a-repondre');
   const fail = fails[0] ?? null;
+  const pass = nextPassLabel(next ? { time: hm(next.at), actionLabel: next.action.label, inMinutes: (next.at - now) / 60_000 } : null);
   // Premier chargement seulement (#78) : la boîte n'a ni répondu ni échoué. Les voyants gardent leur vue ensuite.
   const { state } = useInbox();
   const skeleton = useDelayedSkeleton(isWaiting(state.loading, state.data, state.error, useLinkState()));
@@ -162,11 +174,12 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
         short="Prochain"
         icon={<CalendarIcon />}
         value={next ? hm(next.at) : '—'}
-        sub={next ? `${next.action.label} · ${relIn(next.at, now)}` : 'aucun passage planifié'}
+        sub={pass ? `${pass.action} · ${pass.delay}` : 'aucun passage planifié'}
         lit={false}
         aria={next ? `prochain passage ${hm(next.at)}, ${next.action.label}, ${relIn(next.at, now)}` : 'aucun passage planifié'}
         to={next ? actionsPath() : homePath()}
-        skeleton={skeleton}
+        skeleton={skeleton || nextPending}
+        empty={nextBandEmpty(next, nextPending)}
       />
     </ul>
   );
