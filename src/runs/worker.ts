@@ -30,7 +30,7 @@ import { TODO_FILE, extractTodo, todoFileContent } from './todo.ts';
 import { filterTreated, parseTreated } from './treated.ts';
 import { capReportBody, formatDuration } from './report.ts';
 import { maskSecrets } from './secrets.ts';
-import { notifyRunEnd } from './toast.ts';
+import { awaitToasts, notifyRunEnd } from './toast.ts';
 import { isFinal, parseStatusLine } from './status.ts';
 import type { RunStatus } from './status.ts';
 import {
@@ -276,7 +276,11 @@ export async function runWorker(id: string): Promise<void> {
   try {
     await runWorkerCore(id);
   } finally {
-    if (!wasFinal) notifyRunEnd(id);
+    if (!wasFinal) {
+      notifyRunEnd(id);
+      // Le toast meurt avec le worker (cli.ts sort aussitôt) : on attend sa fin, plafonnée.
+      await awaitToasts();
+    }
   }
 }
 
