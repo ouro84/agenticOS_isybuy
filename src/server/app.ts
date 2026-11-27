@@ -1461,6 +1461,7 @@ export function createApp(options: AppOptions): Hono {
         const entry = index.get(id);
         return entry ? sendOriginOf(entry.meta) !== null : false;
       },
+      marksOf: (id) => index.get(id)?.marks ?? null,
       now: options.now ?? Date.now,
       report: (id, message) => options.marks.reportQualityError?.(id, message),
       log: (message) => console.error(message),

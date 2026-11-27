@@ -62,7 +62,11 @@ function writeMarksOnce(id: string, marks: RunMarks): void {
     writeFileSync(temp, JSON.stringify(marks, null, 2) + '\n', 'utf8');
     renameSync(temp, file);
   } catch (error) {
-    rmSync(temp, { force: true });
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      // Le nettoyage ne masque pas l'erreur d'origine.
+    }
     throw error;
   }
 }

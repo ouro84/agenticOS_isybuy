@@ -19,6 +19,10 @@ export interface QualityRecorderDeps {
   /** Questions servies (celles que la saisie a vues), sans celles qu'un envoi a traitées. */
   questionsOf: (id: string) => readonly Question[] | null;
   isTargetRoot: (id: string) => boolean;
+  /** Marques du run telles que l'index les tient (lecture seule) : base de la vérification au moment d'écrire. */
+  marksOf?: (id: string) => Record<string, unknown> | null;
+  /** Exécute l'écriture après la réponse ; `setImmediate` par défaut, injectable pour les tests. */
+  defer?: (task: () => void) => void;
   now: () => number;
   log: (message: string) => void;
   /** Mesure perdue avant l'écriture : signalée dans /api/health (`qualite:<id>`). Facultatif (doubles de test). */
@@ -35,7 +39,11 @@ interface Gesture {
   status: 200 | 202;
   /** Rend la marque à poser, `undefined` pour retirer celle des gestes défaits, `null` pour ne rien faire. */
   act: (input: { id: string; folder: string; body: Record<string, unknown>; reply: Record<string, unknown>; deps: QualityRecorderDeps }) => QualityMark | null | readonly QualityGesture[];
+  /** La base est-elle toujours celle de la réponse ? Sinon une requête plus récente est passée : on n'écrit rien. Absent : toujours vrai. */
+  current?: (marks: Record<string, unknown>, reply: Record<string, unknown>) => boolean;
 }
+
+const field = (marks: Record<string, unknown>, key: string): Record<string, unknown> | null => (isRecord(marks[key]) ? marks[key] : null);
 
 const iso = (deps: QualityRecorderDeps) => new Date(deps.now()).toISOString();
 
@@ -75,10 +83,16 @@ const GESTURES: Record<QualityMiddlewareName, Gesture> = {
         ...(typeof body.texte === 'string' && { texte: body.texte }),
       }, decision.at);
     },
+    current: (marks, reply) => {
+      const posted = field(reply, 'decision');
+      const now = field(marks, 'decision');
+      return posted !== null && now !== null && now.outcome === posted.outcome && now.at === posted.at;
+    },
   },
   decisionUndo: {
     method: 'DELETE', status: 200,
     act: ({ reply }) => (reply.decision === null ? ['refuser', 'valider-revision'] : null),
+    current: (marks) => field(marks, 'decision') === null,
   },
   recette: {
     method: 'POST', status: 200,
@@ -89,10 +103,17 @@ const GESTURES: Record<QualityMiddlewareName, Gesture> = {
       // « Classer » après « Recette faite », sans Annuler : la marque tel-quel de la recette ne dit plus rien.
       return typeof recette.classedAt === 'string' ? ['recette'] : null;
     },
+    current: (marks, reply) => {
+      const posted = field(reply, 'recette');
+      const now = field(marks, 'recette');
+      if (posted === null || now === null) return false;
+      return typeof posted.doneAt === 'string' ? now.doneAt === posted.doneAt : typeof posted.classedAt === 'string' && now.classedAt === posted.classedAt;
+    },
   },
   recetteUndo: {
     method: 'DELETE', status: 200,
     act: ({ reply }) => (reply.recette === null ? ['recette'] : null),
+    current: (marks) => field(marks, 'recette') === null,
   },
 };
 
@@ -126,6 +147,12 @@ function middlewareOf(name: QualityMiddlewareName, deps: QualityRecorderDeps): M
       const outcome = gesture.act({ id, folder: run.folder, body, reply: replied, deps });
       if (outcome === null) return;
       write = () => {
+        // Une requête plus récente est passée entre la réponse et cette écriture : sa marque l'emporte, rien n'est écrit.
+        const marks = deps.marksOf?.(run.folder);
+        if (gesture.current && marks !== undefined && !gesture.current(marks ?? {}, replied)) {
+          deps.log(`mesure de qualité non écrite : ${id} a changé depuis la réponse`);
+          return;
+        }
         const result = Array.isArray(outcome)
           ? deps.marks.clearQuality(run.folder, outcome as readonly QualityGesture[])
           : deps.marks.recordQuality(run.folder, outcome as QualityMark);
@@ -138,7 +165,7 @@ function middlewareOf(name: QualityMiddlewareName, deps: QualityRecorderDeps): M
     // La marque est calculée ; l'écriture part APRÈS la réponse (une tentative, jamais d'attente dans la requête).
     const pending = write;
     if (pending !== null) {
-      setImmediate(() => {
+      (deps.defer ?? setImmediate)(() => {
         try {
           pending();
         } catch (error) {

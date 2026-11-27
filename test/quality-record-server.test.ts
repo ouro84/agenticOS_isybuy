@@ -62,7 +62,7 @@ function send(target: string, options: { method?: string; headers?: Record<strin
     req.on('error', reject);
     req.end(options.body);
   }).then(async (reply) => {
-    if ((options.method ?? 'GET') !== 'GET') await new Promise((resolve) => setTimeout(resolve, 60));
+    if ((options.method ?? 'GET') !== 'GET') await new Promise((resolve) => setImmediate(resolve)); // l'écriture différée du serveur est partie avant la lecture du client
     return reply;
   });
 }
@@ -468,7 +468,7 @@ describe('Recette faite', () => {
 });
 
 describe('écriture après la réponse (D220)', () => {
-  it('la réponse ne dépend pas de la durée de l’écriture : un magasin qui bloque 400 ms répond en moins de 300 ms', async () => {
+  it('la réponse ne dépend pas de la durée de l’écriture : un magasin qui bloque 2 s répond en moins de 1 s', async () => {
     const id = await writeProposalRun();
     // La suite existe déjà dans l'index : la route ne l'attend pas (sinon son délai d'ingestion fausserait la mesure).
     const child = await writeRun({ parentRunId: id, rootRunId: id, status: 'OK', cause: null, proposals: null });
@@ -477,7 +477,7 @@ describe('écriture après la réponse (D220)', () => {
     const started: number[] = [];
     store().recordQuality = (runId: string, mark: unknown) => {
       started.push(Date.now());
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
       return { ok: true, quality: mark, runId };
     };
     const script = [
@@ -494,7 +494,7 @@ describe('écriture après la réponse (D220)', () => {
     const { stdout } = await execFileAsync(process.execPath, ['-e', script, String(server.port), id, fingerprint]);
     const seen = JSON.parse(stdout);
     assert.equal(seen.status, 202);
-    assert.ok(seen.ms < 300, `réponse reçue en ${seen.ms} ms : l’écriture lente ne doit pas la retenir`);
+    assert.ok(seen.ms < 1000, `réponse reçue en ${seen.ms} ms : l’écriture lente ne doit pas la retenir`);
     await waitUntil(() => (started.length === 1 ? true : undefined), { what: 'écriture lancée après la réponse' });
   });
 
@@ -566,7 +566,7 @@ describe('application montée sans recordQuality dans MarksAccess', () => {
     const withoutSnap = snapshotOf(withoutReply, withoutIds);
     // Les ids de chaque jumeau sont normalisés par leur rang : les deux instantanés doivent être égaux.
     assert.deepEqual(withoutSnap, withSnap);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await new Promise((resolve) => setImmediate(resolve));
     return { app, withIds, withoutIds };
   };
 
