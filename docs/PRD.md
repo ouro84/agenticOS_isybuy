@@ -303,6 +303,19 @@ Ce qui attend un geste d'Arnaud tient dans une seule file, au lieu de rester dis
 - R118. **Lot.** Tout élément est cochable. « Autoriser », « Refuser » et « Classer » affichent combien d'éléments ils touchent ; les trois gestes passent par un récapitulatif (ce qui part, outils accordés pour « Autoriser », aperçus non ouverts) et un second clic. Les gestes partent un par un ; le résultat se lit ligne par ligne.
 - R119. **Compteurs.** La barre haute gagne un compteur « à décider » (taille de la file) et un losange sur l'onglet ; « à relire » ne compte plus que les CR hors file. À l'accueil, le voyant « À décider » remplace « À valider », et « À relire » n'a plus qu'une ligne « n à décider → ». Sous 560 px, l'onglet « Run en direct » sort de la barre ; la palette garde « Run en direct ».
 
+### 6.16 La mesure de qualité (M8)
+
+Ce qu'Arnaud pense du travail de chaque agent se lit à l'écran, sans rien lui demander de plus que ce qu'il fait déjà (ADR-0039, issue #42, qui reprend #8).
+
+- R120. **Trois verdicts.** Chaque geste d'Arnaud sur le travail d'un agent laisse un verdict : tel quel (tout autorisé sans précision, révision acceptée, réponses sur la recommandation, recette faite), retouché (autorisation partielle ou avec précision, réponse hors recommandation), rejeté (Refuser). Classer, lire, ou ne rien faire ne mesure rien.
+- R121. **Une marque, un écrivain.** Le serveur note `qualite: { verdict, geste, motif?, texte?, at }` dans le `marks.json` du run décidé, après le geste et sans le modifier ; il reste l'écrivain unique de ce fichier (ADR-0010). Annuler un refus, une validation ou une recette retire la mesure. Les marques sont gardées à vie (ADR-0028). Aucun fichier d'agrégat.
+- R122. **Motif au refus.** Cinq puces (Inexact, Incomplet, Mauvaise cible, Déjà fait, Pas maintenant) et une précision de 2 000 caractères au plus, facultatives, sur la page d'un run et dans « Décider » ; un refus en lot ne demande pas de motif.
+- R123. **Écran Qualité.** `/qualite` (bouton « Qualité » d'Actions, lien « Toute la qualité » de la fiche, palette) : quatre jauges (runs OK, coût, temps machine, temps de décision) avec le chiffre du jour, la semaine du lundi au dimanche et sept barres ; puis un tableau par action sur 1, 7 ou 30 jours (décisions, taux, motifs, « D'affilée »), dépliable jusqu'aux derniers motifs et précisions. `GET /api/quality?days=1|7|30` calcule tout à la lecture, depuis l'index.
+- R124. **Tendance.** Les 7 derniers jours contre la moyenne des 4 semaines d'avant, en un mot (mieux, moins bien, comme d'habitude, pas assez de recul ; plus ou moins pour le temps machine), l'écart chiffré et la référence en texte. « Moins bien » est ocre, jamais rouge (réservé aux pannes). Moins de 10 % d'écart : comme d'habitude ; moins de 5 décisions ou de 2 semaines d'historique : pas assez de recul.
+- R125. **Bloc de la fiche.** Sous la fiche d'une action, « Qualité · 30 jours » donne les mêmes chiffres pour cette action seule.
+- R126. **Candidate à l'automatique.** « D'affilée » compte les « tel quel » de suite ; à 5, l'action est dite candidate à l'automatique, sans bouton et sans effet (la promotion relève de #44, la réinjection des motifs de #43).
+- R127. **Ce qui n'est pas affiché.** `gain_minutes` (déclaré par 6 actions seulement) n'est pas affiché ; le temps machine et le temps de décision le remplacent. `agenticos marks` n'exporte pas encore `qualite` : une issue séparée suit après le 30 novembre 2026 (M5).
+
 ## 7. Contraintes
 
 - Windows 11, PowerShell 5.1 pour les tâches planifiées, Node 24, Claude Code ≥ 2.1.
@@ -312,5 +325,5 @@ Ce qui attend un geste d'Arnaud tient dans une seule file, au lieu de rester dis
 ## 8. Questions ouvertes
 
 - Un serveur local peut-il appeler `fire_trigger` sur un déclencheur claude.ai sans passer par une session Claude ? (spike V1.x)
-- Mesure du temps gagné : l'estimation manuelle `gain_minutes` par action suffit-elle pour les jauges V1.x ?
+- ~~Mesure du temps gagné : l'estimation manuelle `gain_minutes` par action suffit-elle pour les jauges V1.x ?~~ Tranchée par #42 (D199) : les jauges montrent le temps machine et le temps de décision, `gain_minutes` n'est pas affiché (R127).
 - Forme visuelle d'iZy (orbe, œil, anneau) : décidée pendant la passe impeccable.

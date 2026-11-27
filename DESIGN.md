@@ -498,6 +498,16 @@ Recherche sur toute la largeur ; une ligne d'outils (période, sujet, « Non lus
 - **Résultat du lot** : une ligne par élément (pastille Partie, Faite, Refusée, Erreur ou Non lancée, libellé, action).
 - **Diff de proposition** : sur fond `surface-hover`, en Barlow ; l'avant barré en `panne`, l'après en `ok`, `+` et `−` pour ajouter et retirer ; les lignes sans forme en JetBrains Mono ; « Texte brut de l'agent » montre l'original.
 
+### Qualité (`/qualite`, #42, ADR-0039)
+
+Écran de lecture, en mode Operate : un regard de loin, quelques secondes, puis le détail à la demande. En-tête : titre Oxanium, sous-titre (« 5 actions, 98 décisions mesurées sur 30 jours »), lien « Actions » à droite ; l'onglet Actions reste allumé. Puis deux zones empilées avec l'écart de page (`--space-gap`) : la zone « Aujourd'hui et cette semaine » (quatre instruments à égalité, une rangée à 4 colonnes au-dessus de 1100 px, 2 colonnes de 560 à 1100 px, 1 colonne dessous), puis « Par action » dans un panneau à coins coupés (tableau dense, bascule de période, légende des trois verdicts à droite de la bascule).
+
+- **Tableau** : `table-layout: fixed`. Colonnes de taux calibrées sur la plus longue tendance (« comme d'habitude », 140 px, mot sur une ligne), décisions 150 px, d'affilée 150 px, bouton 52 px, motifs 20 %. Les chiffres s'alignent à droite, les libellés à gauche.
+- **Sous 1400 px** la colonne Motifs rejoint le dépli. **Sous 1100 px** chaque action est une carte à coins coupés (action, décisions, trois taux, motifs, d'affilée) ; l'étiquette et son chiffre s'alignent à gauche. **Sous 560 px** la carte s'empile (décisions, puis les trois taux sur une ligne, puis motifs et d'affilée), la bascule de période prend la largeur, le lien « Actions » disparaît.
+- **Cibles** : sous 820 px, bascule, en-têtes triables, liens, chevron et puces font au moins 44 px (`--touch`).
+- **Dépli** : le fond passe à `surface-hover`, motifs comptés à gauche, derniers motifs et précisions à droite ; sur une carte, il prolonge la carte (même contour, sans coin coupé bas) et s'aligne sur son contenu.
+- **Fiche d'une action** : le bloc « Qualité · 30 jours » se place sous la fiche du panneau Lancement, avant « Paramètres ».
+
 ### Échelle d'espacement
 
 La maquette compte en pixels libres (4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28). Au portage, les jetons `--space-1` à `--space-8` de `tokens.css` restent (4 à 72 px) et trois jetons s'ajoutent pour les valeurs qui structurent la page : `--space-gap` 20 px, `--panel-pad-y` 20 px, `--panel-pad-x` 22 px (décision de portage). Les valeurs intermédiaires (6, 10, 14 px) restent des écarts internes de composant, nommés dans la feuille du composant.
@@ -664,6 +674,36 @@ Bouton pleine largeur de la colonne : fond `surface`, filet 1,5 px `border-stron
 
 Carré à coins coupés (8 px) : 40 px dans le journal, 44 à 52 px en tête, 26 à 32 px en liste ; fond `surface-hover`, filet intérieur 1,5 px `border-strong`, pictogramme `accent-strong`. Variante statut (fond `-soft`, pictogramme coloré) ; variante rapport (fond `accent`, pictogramme `on-accent`). C'est l'unité visuelle du monde : outils, runs, passages, CR.
 
+### Jauges de qualité, variante B (#42, D210)
+
+Quatre instruments sur le modèle des Instruments du run (panneau à coins coupés, angle sarcelle, en-tête Oxanium 600 15 px avec pictogramme) : Runs OK, Coût, Temps machine, Temps de décision.
+
+- **Chiffre du jour** en grand (`--text-value`, Oxanium 800), sa légende dessous (« aujourd'hui · 8 OK sur 9 ») ; **la semaine** à droite, plus petite (`--text-l`), alignée à droite sous le mot « Semaine ». Coût et temps en encre neutre : la couleur reste aux statuts.
+- **Sept barres** (46 px de haut, écart de 6 px, inclinées de -18° comme les jauges, filet bas `border-strong`) : encre faible, **aujourd'hui en sarcelle** ; un jour sans valeur est un trait plat de 2 px en `border`. Hauteur : le taux du jour pour Runs OK, la valeur rapportée au plus haut des 7 jours pour les trois autres. Pour Runs OK seulement, un **pied rouge** (`panne`) dit la part de pannes du jour. L'axe dessous (jours abrégés, « auj. » en `accent-strong`) compte autant de colonnes que de barres.
+- **Aucun trait « d'habitude »** sur les barres : il gênait la lecture de l'histogramme. La référence est écrite en texte sous le mot de tendance.
+- **Pied de l'instrument** : une ligne qui dit ce que la hauteur compte (« hauteur : part de runs OK du jour ; pied rouge : pannes ; trait plat : aucun run »).
+- Le graphe est une image lue (`role="img"`) : son `aria-label` donne les sept valeurs et l'habitude ; chaque barre porte un `title`.
+
+### Tendance (#42, D212 à D215)
+
+Un mot qui porte le verdict, une flèche qui dit seulement le sens de la valeur, l'écart chiffré, puis la référence en texte (« 7 j : 97,6 % ; d'habitude 94,2 % »). Mot en Oxanium 700 ; écart en Oxanium 700 `text`, sans retour à la ligne.
+
+- **mieux** : `ok`. **moins bien** : **ocre, famille PARTIEL** (`--color-status-partiel`) ; le rouge reste aux pannes. **comme d'habitude** (moins de 10 % d'écart) : encre `text`. **plus** / **moins** (temps machine) : encre `text`, ni bien ni mal. **pas assez de recul** (moins de 5 décisions ou de 2 semaines) : `text-faint`, sans flèche, sans écart.
+- Dans une cellule (tableau, carte, bloc de la fiche), la tendance se pose sous le chiffre et s'aligne comme lui ; la référence passe en infobulle et en texte lu. Si le mot passe à la ligne, la flèche reste sur la première ligne.
+- La tendance du tableau porte toujours sur 7 jours, quelle que soit la période choisie.
+
+### Tableau par action (#42)
+
+Verdicts à leur famille de statut, avec pictogramme (jamais la couleur seule) : tel quel en `ok` (coche), retouché en `partiel` (demi-disque), rejeté en `echec` (croix). La barre de la colonne Décisions (8 px, cases inclinées de -18°) montre la répartition des trois verdicts. **D'affilée** : cinq cases (jauge segmentée, sarcelle `ok`) puis le nombre ; à 5, « candidate à l'automatique » avec une coche, sans bouton. Une action sans décision : « Pas encore de décision » en une ligne sur la largeur des colonnes de taux, jamais 0 %. En-tête de colonne triable : bouton sans cadre, flèche visible sur la colonne triée, `aria-sort`. Chevron de dépli : bouton fantôme icône, tourne de 90° ouvert. Pied : « Comment on compte » replié (`details`).
+
+### Bloc qualité de la fiche (#42)
+
+Trois lignes sous un sous-titre `ordre__sub` (« Qualité · 30 jours », lien « Toute la qualité » à droite) : le nombre de décisions et sa barre, les trois taux en pictogramme, grand chiffre Oxanium 800 et légende (tendance dessous), puis une liste de définitions (motifs de rejet, d'affilée, dernier motif cité entre guillemets français, la date relative devant). Sans décision, une seule ligne. Il a son squelette au premier chargement (mêmes classes, hauteur proche à une centaine de pixels près).
+
+### Puces de motif de refus (#42, D196)
+
+Cinq puces à coins coupés (coupe `--cut-xs`, filet `border-strong`, fond `surface-hover`), une seule active : filet `accent`, fond `accent-soft`, libellé en gras ; un second clic la retire. 36 px de haut en bureau, 44 px sous 820 px. Elles passent à la ligne librement. Dessous, la précision : le champ commun `input--area` (3 lignes) et un compteur « n/2000 » en `text-faint` aligné à droite. Légende « Pourquoi refuser ? Facultatif. » en Oxanium 700. La zone s'ouvre au premier clic de « Tout refuser » ; le bouton devient « Confirmer le refus ».
+
 ### Jauges segmentées
 
 Cases égales séparées de 3 px, inclinées de -18°, fond `surface-strong` éteintes, couleur du rôle allumées (EN_COURS pour le délai, sarcelle pour la recharge, TIMEOUT pour un signe en retard). Hauteurs : 20 px (run), 16 px (accueil), 12 à 14 px (instruments), 8 px (recharge). Une jauge dit toujours en clair ce qu'elle compte (« une case par 30 s, échelle 5 min ») et porte `aria-hidden` : sa valeur est écrite à côté.
@@ -776,6 +816,9 @@ Jetons de portage : `--motion-fast` 120 ms, `--motion-blink` 60 ms, `--motion-ba
 - **Do** dire en mots l'échelle d'une jauge et la raison d'un bouton indisponible.
 - **Do** tester chaque écran à 700 et à 1920 px, en clair et en sombre, au clavier et en mouvement réduit.
 - **Do** garder le son de fin de run coupé par défaut.
+- **Do** dire « moins bien » en ocre (famille PARTIEL) et réserver le rouge aux pannes ; une tendance se lit par son mot, la flèche ne dit que le sens de la valeur.
+- **Do** écrire la référence d'une tendance en texte (« 7 j : x ; d'habitude : y ») plutôt qu'en trait sur un graphe.
+- **Do** dire « Pas encore de décision » plutôt que 0 % quand rien n'a été décidé.
 
 ### Don't:
 
@@ -790,6 +833,9 @@ Jetons de portage : `--motion-fast` 120 ms, `--motion-blink` 60 ms, `--motion-ba
 - **Don't** créer de série, de score ou de phrase qui culpabilise une absence ; les « récompenses » de fin de run sont un bilan, pas des points.
 - **Don't** écrire « mission » dans l'interface : un run, une action.
 - **Don't** passer un statut à la seule couleur, ni un filtre actif, ni une erreur.
+- **Don't** colorer en verdict le temps machine (ni bien ni mal) ni le coût et le temps en général : la couleur reste aux statuts.
+- **Don't** faire de « candidate à l'automatique » un bouton ou une promotion : c'est un repère.
+- **Don't** laisser un axe d'un graphe à largeur fixe : il suit le nombre de barres.
 
 ## Portage : correspondance des jetons
 

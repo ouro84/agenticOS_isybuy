@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-27T12:00:00+01:00",
+  "generatedAt": "2026-11-27T12:56:50.212Z",
   "title": "Design System: iZy OS",
   "source": "docs/design/concours-ihm/synthese/v2.html (maquette validée par Arnaud le 20 novembre 2026), relevé de nouveau sur l'interface livrée avec #101 (retouches visuelles, 27 novembre 2026)",
   "extensions": {
@@ -512,6 +512,30 @@
       "description": "Pastille de statut, âge ou retard (sablier `timeout`, filet orange), titre et puces ; l'élément ouvert prend `accent-soft` et un filet `accent` de 2 px ; repli en 200 ms sans rebond. Diff des propositions en Barlow : avant barré en `panne`, après en `ok`.",
       "html": "<div class=\"ds-drow\" data-open><span class=\"ds-chip\">À valider</span><b>ecriture-test</b><span class=\"ds-pill\">2 propositions</span></div>",
       "css": ".ds-drow{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--color-accent-soft);box-shadow:inset 0 0 0 2px var(--color-accent);font:500 14px Barlow,sans-serif}.ds-drow b{font-family:Oxanium,Bahnschrift,sans-serif}.ds-pill{border:1px solid var(--color-status-a-valider);padding:1px 6px;font-size:12px}"
+    },
+    {
+      "name": "Instrument de qualité (jauge B)",
+      "kind": "custom",
+      "refersTo": "quality-gauge",
+      "description": "Gros chiffre du jour, la semaine à côté, tendance, sept barres des derniers jours (aujourd'hui en sarcelle, pied rouge pour les pannes).",
+      "html": "<section class=\"ds-qins\"><h3 class=\"ds-qins-k\">Runs OK</h3><div class=\"ds-qb\"><p class=\"ds-qday\"><b>88,9 %</b><span>aujourd’hui · 8 OK sur 9</span></p><p class=\"ds-qweek\"><span>Semaine</span><b>96,8 %</b><span>30 sur 31</span></p></div><p class=\"ds-qtrend\" data-trend=\"none\"><span class=\"ds-qtrend-w\">→ comme d’habitude</span> <b>+3,4 pts</b></p><div class=\"ds-qspark\"><i style=\"--h:.9\"></i><i style=\"--h:.7;--bad:.3\"></i><i style=\"--h:1\"></i><i style=\"--h:.8\"></i><i style=\"--h:.85\"></i><i style=\"--h:1\"></i><i data-today style=\"--h:.9\"></i></div><p class=\"ds-qnote\">hauteur : part de runs OK du jour ; pied rouge : pannes</p></section>",
+      "css": ".ds-qins{position:relative;isolation:isolate;padding:16px 18px;color:var(--color-text);font:500 14px/1.4 Barlow,sans-serif;background:var(--color-surface);border:1px solid var(--color-border)}.ds-qins-k{margin:0 0 8px;font:600 15px/1.2 Oxanium,sans-serif}.ds-qb{display:flex;justify-content:space-between;align-items:flex-end;margin:4px 0 12px}.ds-qday,.ds-qweek{display:grid;gap:4px;margin:0}.ds-qday b{font:800 2.5rem/1 Oxanium,sans-serif}.ds-qweek{justify-items:end;text-align:right}.ds-qweek b{font:800 1.3rem/1 Oxanium,sans-serif}.ds-qday span,.ds-qweek span{color:var(--color-text-muted);font-size:13px}.ds-qtrend{margin:0 0 10px;font-size:13px;color:var(--color-text-muted)}.ds-qtrend-w{font:700 14px Oxanium,sans-serif;color:var(--color-text)}.ds-qspark{display:flex;align-items:flex-end;gap:6px;height:46px;padding:0 4px;border-bottom:1px solid var(--color-border-strong)}.ds-qspark i{flex:1;height:calc(var(--h) * 100%);background:linear-gradient(to top,var(--color-status-panne) 0 calc(var(--bad,0) * 100%),var(--color-text-faint) calc(var(--bad,0) * 100%));transform:skewX(-18deg)}.ds-qspark i[data-today]{background:linear-gradient(to top,var(--color-status-panne) 0 calc(var(--bad,0) * 100%),var(--color-accent) calc(var(--bad,0) * 100%))}.ds-qnote{margin:8px 0 0;padding-top:8px;border-top:1px solid var(--color-border);color:var(--color-text-faint);font-size:13px}"
+    },
+    {
+      "name": "Mot de tendance",
+      "kind": "custom",
+      "refersTo": "quality-trend",
+      "description": "Mot qui porte le verdict, flèche de sens, écart chiffré. « Moins bien » en ocre, jamais en rouge.",
+      "html": "<p class=\"ds-qtrend ds-qtrend--bad\"><span class=\"ds-qtrend-w\">↑ moins bien</span> <b>+63,6 pts</b></p><p class=\"ds-qtrend ds-qtrend--good\"><span class=\"ds-qtrend-w\">↓ mieux</span> <b>−18,5 pts</b></p><p class=\"ds-qtrend ds-qtrend--none\"><span class=\"ds-qtrend-w\">pas assez de recul</span></p>",
+      "css": ".ds-qtrend{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin:0 0 6px;color:var(--color-text-muted);font:500 13px/1.3 Barlow,sans-serif}.ds-qtrend-w{font:700 14px Oxanium,sans-serif;color:var(--trend-c,var(--color-text))}.ds-qtrend b{font:700 14px Oxanium,sans-serif;color:var(--color-text);white-space:nowrap}.ds-qtrend--bad{--trend-c:var(--color-status-partiel)}.ds-qtrend--good{--trend-c:var(--color-status-ok)}.ds-qtrend--none{--trend-c:var(--color-text-faint)}"
+    },
+    {
+      "name": "Puce de motif de refus",
+      "kind": "chip",
+      "refersTo": "refusal-chip",
+      "description": "Cinq puces à coins coupés, une seule active (filet et fond accent), retirable d'un second clic.",
+      "html": "<div class=\"ds-qchips\"><button class=\"ds-qchip\" aria-pressed=\"true\">Inexact</button><button class=\"ds-qchip\" aria-pressed=\"false\">Incomplet</button><button class=\"ds-qchip\" aria-pressed=\"false\">Mauvaise cible</button></div>",
+      "css": ".ds-qchips{display:flex;flex-wrap:wrap;gap:8px}.ds-qchip{position:relative;isolation:isolate;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:0;background:none;color:var(--color-text-muted);font:500 14px Oxanium,sans-serif;cursor:pointer}.ds-qchip::before,.ds-qchip::after{content:\"\";position:absolute;z-index:-1;clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px)}.ds-qchip::before{inset:0;background:var(--color-border-strong)}.ds-qchip::after{inset:1.5px;background:var(--color-surface-hover)}.ds-qchip:hover{color:var(--color-text)}.ds-qchip[aria-pressed=\"true\"]{color:var(--color-text);font-weight:700}.ds-qchip[aria-pressed=\"true\"]::before{background:var(--color-accent)}.ds-qchip[aria-pressed=\"true\"]::after{background:var(--color-accent-soft)}.ds-qchip:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}"
     }
   ],
   "narrative": {
@@ -566,6 +590,16 @@
         "name": "La règle de la cible",
         "body": "Sous 820px ou au pointeur grossier, toute commande fait au moins 44px (jeton --touch) ; en bureau, 34px (--control-height-seg). Une puce de 22px garde sa taille et gagne sa zone de toucher par un pseudo-élément invisible.",
         "section": "layout"
+      },
+      {
+        "name": "La règle de l'ocre",
+        "body": "« Moins bien » s'écrit en ocre, la famille PARTIEL ; le rouge reste aux pannes. Le mot porte le verdict, la couleur le double sans le remplacer, la flèche ne dit que le sens de la valeur.",
+        "section": "colors"
+      },
+      {
+        "name": "La règle du manque de recul",
+        "body": "Sous 5 décisions ou 2 semaines d'historique, la tendance dit « pas assez de recul », sans flèche ni couleur ; une action sans décision dit « Pas encore de décision », jamais 0 %.",
+        "section": "components"
       }
     ],
     "dos": [
@@ -579,7 +613,10 @@
       "Do dire en mots l'échelle d'une jauge et la raison d'un bouton indisponible.",
       "Do tester chaque écran à 700 et à 1920 px, en clair et en sombre, au clavier et en mouvement réduit.",
       "Do garder le son de fin de run coupé par défaut.",
-      "Do dire l'état d'une carte de routine par un voyant losange de 8px et un mot (« Prochain », « En cours »), à droite de la tête de carte."
+      "Do dire l'état d'une carte de routine par un voyant losange de 8px et un mot (« Prochain », « En cours »), à droite de la tête de carte.",
+      "Do dire « moins bien » en ocre (famille PARTIEL) et réserver le rouge aux pannes ; une tendance se lit par son mot, la flèche ne dit que le sens de la valeur.",
+      "Do écrire la référence d'une tendance en texte (« 7 j : x ; d'habitude : y ») plutôt qu'en trait sur un graphe.",
+      "Do dire « Pas encore de décision » plutôt que 0 % quand rien n'a été décidé."
     ],
     "donts": [
       "Don't mettre de capitales espacées ailleurs que dans une pastille de statut.",
@@ -592,7 +629,10 @@
       "Don't placer un toast sur une commande, un compteur ou un graphe.",
       "Don't créer de série, de score ou de phrase qui culpabilise une absence ; les « récompenses » de fin de mission sont un bilan, pas des points.",
       "Don't passer un statut à la seule couleur, ni un filtre actif, ni une erreur.",
-      "Don't border une carte d'une bande de couleur : l'accent d'état passe par le voyant et le mot, jamais par un filet latéral."
+      "Don't border une carte d'une bande de couleur : l'accent d'état passe par le voyant et le mot, jamais par un filet latéral.",
+      "Don't colorer en verdict le temps machine (ni bien ni mal) ni le coût et le temps en général : la couleur reste aux statuts.",
+      "Don't faire de « candidate à l'automatique » un bouton ou une promotion : c'est un repère.",
+      "Don't laisser un axe d'un graphe à largeur fixe : il suit le nombre de barres."
     ]
   }
 }
