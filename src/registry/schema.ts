@@ -10,6 +10,13 @@ export type RunnerKind = (typeof RUNNERS)[number];
 export const PARAM_TYPES = ['string', 'path', 'text', 'questions'] as const;
 export type ParamType = (typeof PARAM_TYPES)[number];
 
+/**
+ * Sources que le sujet choisi dans le lanceur peut fournir à un paramètre (`from_subject`, #119). Une seule aujourd'hui :
+ * `jira` = la première clé Jira du sujet qui respecte le `pattern` du paramètre.
+ */
+export const PARAM_SUBJECT_SOURCES = ['jira'] as const;
+export type ParamSubjectSource = (typeof PARAM_SUBJECT_SOURCES)[number];
+
 export interface ActionParam {
   name: string;
   type: ParamType;
@@ -17,6 +24,8 @@ export interface ActionParam {
   default?: string;
   /** Motif d'une valeur (types string et text) : source d'expression régulière, appliquée à la valeur entière. */
   pattern?: string;
+  /** Valeur que le lanceur propose depuis le sujet choisi (types string et text) ; l'étape de parcours du sujet passe avant. */
+  fromSubject?: ParamSubjectSource;
 }
 
 /** Le paramètre `questions` d'une action (le chargeur en accepte un seul), ou null : l'action n'est pas une cible d'envoi. */

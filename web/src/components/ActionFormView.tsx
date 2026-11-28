@@ -2,7 +2,7 @@ import { providerLabel } from '../provider.ts';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { fetchRun, fetchSubject, launchRun } from '../api.ts';
-import type { ActionSummary, PlannedView, RunSummary, SubjectItem } from '../api.ts';
+import type { ActionSummary, PlannedView, RunSummary, SubjectItem, SubjectPrefill } from '../api.ts';
 import { activityOf, isLaunchable, lastResultOf, preflight, preflightReady } from '../actionsModel.ts';
 import type { LastResult, PreflightCheck } from '../actionsModel.ts';
 import { formatDate, formatWhen, plural, runnerLabel } from '../format.ts';
@@ -47,7 +47,7 @@ interface FieldProps {
   /** Paramètre retiré du manifeste depuis l'ouverture : valeur gardée à l'écran, ni validée ni envoyée. */
   retired?: boolean;
   /** Valeur que le sujet choisi propose pour ce paramètre (D16) ; absent sans sujet ou sans valeur pour lui. */
-  fromSubject?: { value: string; step: string };
+  fromSubject?: { value: string; step: string | null };
   onChange: (value: string) => void;
 }
 
@@ -124,7 +124,7 @@ function ParamField({ param, value, error, disabled, retired = false, fromSubjec
         <p className="field__hint" id={subjectId}>
           {edited
             ? 'Valeur modifiée : c’est elle qui partira. Le sujet n’est pas modifié.'
-            : `Valeur proposée par l’étape « ${fromSubject.step} » du sujet : modifiable, et contrôlée comme une saisie.`}
+            : `Valeur proposée par ${fromSubject.step === null ? 'la clé Jira' : `l’étape « ${fromSubject.step} »`} du sujet : modifiable, et contrôlée comme une saisie.`}
         </p>
       ) : null}
       {edited ? (
@@ -186,7 +186,7 @@ interface SubjectFieldProps {
   disabled: boolean;
   onChange: (id: string) => void;
   chosen: SubjectItem | null;
-  proposed: { stepId: string; params: Record<string, string> } | null;
+  proposed: SubjectPrefill | null;
   stepLabel: string | null;
   actionId: string;
 }
@@ -198,6 +198,7 @@ interface SubjectFieldProps {
 function SubjectField({ items, value, disabled, onChange, chosen, proposed, stepLabel, actionId }: SubjectFieldProps) {
   const uid = useId();
   const count = proposed ? Object.keys(proposed.params).length : 0;
+  const declaredCount = proposed?.declared?.length ?? 0;
   const journey = chosen ? (chosen.journey?.label ?? chosen.journeyId) : '';
   return (
     <section className="ordre__section" aria-labelledby={`${uid}-title`}>
@@ -235,11 +236,13 @@ function SubjectField({ items, value, disabled, onChange, chosen, proposed, step
             <p className="subj-pick__note">
               <FolderIcon />
               <span>
-                Prérempli depuis l’étape « {stepLabel ?? proposed.stepId} » du parcours {journey} : {plural(count, 'paramètre', 'paramètres')}.{' '}
+                {proposed.stepId === null
+                  ? `Prérempli depuis la clé Jira du sujet : ${plural(count, 'paramètre', 'paramètres')}.`
+                  : `Prérempli depuis l’étape « ${stepLabel ?? proposed.stepId} » du parcours ${journey} : ${plural(count - declaredCount, 'paramètre', 'paramètres')}${declaredCount > 0 ? `, plus ${declaredCount} depuis la clé Jira du sujet` : ''}.`}{' '}
                 <Link to={subjectPath(chosen.id)}>Ouvrir le sujet</Link>
               </span>
             </p>
-          ) : chosen && proposed ? (
+          ) : chosen && proposed && proposed.stepId !== null ? (
             <p className="subj-pick__note" data-tone="quiet">
               <FolderIcon />
               <span>
@@ -297,7 +300,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
   /** Sujet choisi, s'il est encore actif : seul son identifiant part avec le lancement. */
   const chosen = activeItems.find((item) => item.id === subjectId) ?? null;
   /** Valeurs proposées par le sujet choisi (noms déclarés par l'action seulement) ; null sans sujet ou hors parcours. */
-  const [proposed, setProposed] = useState<{ stepId: string; params: Record<string, string> } | null>(null);
+  const [proposed, setProposed] = useState<SubjectPrefill | null>(null);
   /** Étiquette de l'étape proposée, lue sur la page du sujet (l'identifiant en attendant). */
   const [stepLabel, setStepLabel] = useState<string | null>(null);
   /** Sujet demandé par l'adresse (`?sujet=`) ou par le run rejoué (`?from=`), à choisir dès que la liste est lue. */
@@ -555,7 +558,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
                 error={isRetired(param.name) ? null : errors[param.name] || null}
                 disabled={busy || isRetired(param.name)}
                 retired={isRetired(param.name)}
-                fromSubject={proposed && Object.hasOwn(proposed.params, param.name) ? { value: proposed.params[param.name]!, step: stepLabel ?? proposed.stepId } : undefined}
+                fromSubject={proposed && Object.hasOwn(proposed.params, param.name) ? { value: proposed.params[param.name]!, step: proposed.declared?.includes(param.name) ? null : (stepLabel ?? proposed.stepId) } : undefined}
                 onChange={(value) => change(param.name, value)}
               />
             ))}

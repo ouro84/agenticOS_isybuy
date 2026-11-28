@@ -6,7 +6,8 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { expandStepParams, prefillFor, resolveJourneys } from '../src/registry/journeys.ts';
+import { declaredParams, expandStepParams, prefillFor, resolveJourneys } from '../src/registry/journeys.ts';
+import type { ActionParam } from '../src/registry/schema.ts';
 import { LiveRegistry } from '../src/registry/live.ts';
 import { loadRegistry } from '../src/registry/load.ts';
 import { CLI_FLAG_NAMES } from '../src/registry/schema.ts';
@@ -240,6 +241,25 @@ describe('empreinte du registre vivant', () => {
     const second = live.current();
     assert.notEqual(second.fingerprint, first.fingerprint);
     assert.equal(second.version, first.version + 1);
+  });
+});
+
+describe('declaredParams (from_subject, #119)', () => {
+  const param = (name: string, extra: Partial<ActionParam> = {}): ActionParam => ({ name, type: 'string', required: false, ...extra });
+
+  it('jira : première clé du sujet ; sans pattern, la première tout court', () => {
+    assert.deepEqual(declaredParams([param('cle', { fromSubject: 'jira' })], { jira: ['IDT-1', 'IDT-2'] }), { cle: 'IDT-1' });
+  });
+
+  it('jira : première clé qui respecte le pattern du paramètre, valeur entière comparée', () => {
+    const campagne = param('campagne', { fromSubject: 'jira', pattern: '(IDT|IAM)-[0-9]+' });
+    assert.deepEqual(declaredParams([campagne], { jira: ['MT-3', 'IAM-9', 'IDT-1'] }), { campagne: 'IAM-9' });
+    assert.deepEqual(declaredParams([campagne], { jira: ['MT-3', 'XIDT-1'] }), {}, 'aucune clé qui convienne : rien');
+  });
+
+  it('sujet sans clé, paramètre sans from_subject ou plusieurs paramètres : seuls ceux qui déclarent la source', () => {
+    assert.deepEqual(declaredParams([param('cle', { fromSubject: 'jira' })], { jira: [] }), {});
+    assert.deepEqual(declaredParams([param('autre'), param('cle', { fromSubject: 'jira' }), param('bis', { fromSubject: 'jira' })], { jira: ['IDT-5'] }), { cle: 'IDT-5', bis: 'IDT-5' });
   });
 });
 

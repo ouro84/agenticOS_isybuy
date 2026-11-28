@@ -32,7 +32,7 @@ export function activeSubjects(items: readonly SubjectItem[]): SubjectItem[] {
   return items.filter((item) => item.status === 'actif');
 }
 
-/** Préremplissage de l'étape d'un sujet pour une action, ou null si l'action n'est pas une étape de son parcours. */
+/** Préremplissage d'un sujet pour une action (étape de son parcours et/ou `from_subject` du manifeste), ou null sans aucun. */
 export function prefillOf(item: Pick<SubjectItem, 'prefill'>, actionId: string): SubjectPrefill | null {
   return Object.hasOwn(item.prefill, actionId) ? item.prefill[actionId]! : null;
 }
@@ -409,7 +409,9 @@ export function proposalFor(
 ): SubjectPrefill | null {
   const step = prefillOf(item, actionId);
   if (!step) return null;
-  return { stepId: step.stepId, params: Object.fromEntries(Object.entries(step.params).filter(([name]) => declared.includes(name))) };
+  const params = Object.fromEntries(Object.entries(step.params).filter(([name]) => declared.includes(name)));
+  const fromManifest = (step.declared ?? []).filter((name) => Object.hasOwn(params, name));
+  return { stepId: step.stepId, params, ...(fromManifest.length > 0 && { declared: fromManifest }) };
 }
 
 /** Deux propositions disent-elles la même chose (étape et valeurs) ? */

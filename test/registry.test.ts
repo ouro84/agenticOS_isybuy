@@ -914,6 +914,25 @@ describe('mode skill, add_dirs et pattern (03-05)', () => {
     assert.equal(registry.errors.length, 6);
   });
 
+  it('from_subject (#119) : jira accepté sur string et text ; autre valeur, type path ou questions → erreurs avec ligne', () => {
+    const { registry } = load([
+      'actions:',
+      ...claude('inconnue', 'prompt: x', 'params:', '  - name: a', '    from_subject: titre'),
+      ...claude('chemin', 'prompt: x', 'params:', '  - name: a', '    type: path', '    from_subject: jira'),
+      ...claude('bon', 'prompt: x', 'params:', '  - { name: cle, from_subject: jira, pattern: "IDT-[0-9]+" }',
+        '  - { name: note, type: text, from_subject: jira }', '  - { name: libre }'),
+    ]);
+    assert.deepEqual(registry.actions.map((action) => action.id), ['bon']);
+    assert.equal(errorFor(registry.errors, 'params.from_subject', 'valeur attendue : jira').line, 8);
+    assert.equal(errorFor(registry.errors, 'params.from_subject', 'string et text').line, 16);
+    assert.deepEqual(registry.actions[0]!.params, [
+      { name: 'cle', type: 'string', required: false, pattern: 'IDT-[0-9]+', fromSubject: 'jira' },
+      { name: 'note', type: 'text', required: false, fromSubject: 'jira' },
+      { name: 'libre', type: 'string', required: false },
+    ]);
+    assert.equal(registry.errors.length, 2);
+  });
+
   it('pattern qui sort de son groupe (revue) : « [0-9]+)|(?:.* » refusé au chargement, jamais compilé en alternative', () => {
     const escaping = '[0-9]+)|(?:.*';
     assert.throws(() => paramPatternRegExp(escaping), SyntaxError);
