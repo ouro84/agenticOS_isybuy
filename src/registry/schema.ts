@@ -63,6 +63,12 @@ interface ActionBase {
   schedule?: string;
   /** Texte brut d'une à deux phrases, 240 caractères au plus, sur une ligne : affiché, jamais interprété ni passé à claude (ADR-0034). */
   description?: string;
+  /**
+   * Infobulle d'action (ADR-0040) : texte du fournisseur pour Départ, Déroulé, Arrivée, chacun sur une ligne de 240 points
+   * de code au plus. Affiché en tête de sa partie, avant ce que l'OS déduit du manifeste ; jamais interprété ni passé à claude.
+   * Absent sans `details` valide (au moins une clé).
+   */
+  details?: ActionDetails;
   /** Id de l'action cloud-trigger dont cette action lit l'état. */
   stateOf?: string;
   source: SourceLocation;
@@ -184,6 +190,12 @@ export function descriptionProblem(value: unknown): string | null {
   if (count > MAX_DESCRIPTION_LENGTH) return `${count} caractères, ${MAX_DESCRIPTION_LENGTH} au plus`;
   return null;
 }
+
+/** Clés de `details` (ADR-0040), dans l'ordre d'affichage : ce qu'on donne, ce que fait l'action, ce qu'elle produit. */
+export const DETAILS_KEYS = ['depart', 'deroule', 'arrivee'] as const;
+export type DetailsKey = (typeof DETAILS_KEYS)[number];
+/** Texte libre du fournisseur par partie de l'infobulle ; au moins une clé quand l'objet existe. */
+export type ActionDetails = Partial<Record<DetailsKey, string>>;
 
 /** Ce qui interdit un argument de préparation, ou null : texte borné, sans contrôle, `{{prepare_dir}}` seul jeton. */
 export function prepareArgProblem(arg: unknown): string | null {

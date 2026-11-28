@@ -495,6 +495,110 @@ describe('champ description (#79, ADR-0034)', () => {
   });
 });
 
+describe('champ details (#120, ADR-0040)', () => {
+  type Case = { id: string; yaml: string | null };
+  /** Manifeste de n actions cloud-trigger ; `yaml` = lignes brutes de details (null : champ omis). Ligne du champ notée. */
+  function loadDetails(cases: Case[]) {
+    const lines = ['provider: details', 'actions:'];
+    const detailsLine: Record<string, number> = {};
+    for (const { id, yaml } of cases) {
+      lines.push(`  - id: ${id}`, '    label: L', '    runner: cloud-trigger', `    trigger_id: t-${id}`);
+      if (yaml !== null) {
+        detailsLine[id] = lines.length + 1;
+        lines.push(...yaml.split('\n'));
+      }
+    }
+    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-details-'));
+    const file = path.join(dir, 'actions.yaml');
+    writeFileSync(file, lines.join('\n') + '\n', 'utf8');
+    const registry = loadRegistry(file);
+    const action = (id: string) => registry.actions.find((entry) => entry.id === id);
+    const issues = () => registry.errors.filter((issue) => issue.field === 'details');
+    return { registry, file, action, detailsLine, issues };
+  }
+
+  it('details valide : trois clés ou une seule, bords retirés, texte inerte conservé ; clé connue du chargeur', () => {
+    const loaded = loadDetails([
+      {
+        id: 'complet',
+        yaml: [
+          '    details:',
+          '      depart: "Un besoin brut."',
+          '      deroule: "  Lit le besoin, pose les questions, rédige.  "',
+          '      arrivee: "<b>US</b> au gabarit [lien](javascript:x)"',
+        ].join('\n'),
+      },
+      { id: 'partiel', yaml: '    details:\n      arrivee: "Un CR."' },
+      { id: 'sans', yaml: null },
+      { id: 'nul', yaml: '    details:' },
+    ]);
+    assert.deepEqual(loaded.registry.errors, []);
+    assert.deepEqual(loaded.registry.warnings, [], 'details est une clé connue');
+    assert.deepEqual(loaded.action('complet')?.details, {
+      depart: 'Un besoin brut.',
+      deroule: 'Lit le besoin, pose les questions, rédige.',
+      arrivee: '<b>US</b> au gabarit [lien](javascript:x)',
+    });
+    assert.deepEqual(loaded.action('partiel')?.details, { arrivee: 'Un CR.' });
+    for (const id of ['sans', 'nul']) {
+      const action = loaded.action(id);
+      assert.ok(action, id);
+      assert.ok(!('details' in action), id);
+    }
+  });
+
+  it('map vide, clé inconnue, valeur trop longue, multiligne, non-texte, pas une map : diagnostic non bloquant, action chargée sans details', () => {
+    const cases: Case[] = [
+      { id: 'vide', yaml: '    details: {}' },
+      { id: 'inconnue', yaml: '    details:\n      depart: "ok"\n      sortie: "x"' },
+      { id: 'trop-long', yaml: `    details:\n      deroule: "${'d'.repeat(241)}"` },
+      { id: 'multiligne', yaml: '    details:\n      arrivee: |\n        une\n        deux' },
+      { id: 'nombre', yaml: '    details:\n      depart: 42' },
+      { id: 'valeur-nulle', yaml: '    details:\n      depart:' },
+      { id: 'texte', yaml: '    details: "pas une map"' },
+      { id: 'liste', yaml: '    details: [depart, arrivee]' },
+    ];
+    const loaded = loadDetails(cases);
+    assert.deepEqual(loaded.registry.actions.map((action) => action.id), cases.map((entry) => entry.id), 'toutes les actions restent chargées');
+    for (const { id } of cases) {
+      const action = loaded.action(id);
+      assert.ok(action, id);
+      assert.ok(!('details' in action), `${id} : aucun details, même partiel`);
+    }
+    assert.equal(loaded.issues().length, cases.length, 'un diagnostic par action fautive');
+    assert.equal(loaded.registry.errors.length, cases.length, 'aucune autre erreur');
+    for (const issue of loaded.issues()) assert.equal(issue.file, loaded.file);
+    const at = (id: string) => loaded.issues().find((issue) => issue.line >= loaded.detailsLine[id] && issue.line <= loaded.detailsLine[id] + 3);
+    assert.ok(at('vide')?.message.includes('map vide'), at('vide')?.message);
+    assert.equal(at('vide')?.line, loaded.detailsLine.vide);
+    assert.ok(at('inconnue')?.message.includes('« sortie »'), at('inconnue')?.message);
+    assert.equal(at('inconnue')?.line, loaded.detailsLine.inconnue + 2, 'ligne de la clé fautive');
+    assert.ok(at('trop-long')?.message.includes('deroule') && at('trop-long')?.message.includes('241'), at('trop-long')?.message);
+    assert.equal(at('trop-long')?.line, loaded.detailsLine['trop-long'] + 1, 'ligne de la valeur fautive');
+    assert.ok(at('multiligne')?.message.includes('une ligne'), at('multiligne')?.message);
+    assert.ok(at('texte')?.message.includes('map attendue'), at('texte')?.message);
+    assert.ok(at('liste')?.message.includes('map attendue'), at('liste')?.message);
+  });
+
+  it('deux problèmes dans un même details : deux diagnostics', () => {
+    const loaded = loadDetails([{ id: 'double', yaml: '    details:\n      intrus: "x"\n      arrivee: ""' }]);
+    assert.equal(loaded.issues().length, 2);
+    assert.ok(!('details' in (loaded.action('double') ?? {})));
+  });
+
+  it('une action rejetée pour une autre raison ne laisse pas de diagnostic de details orphelin', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-details-'));
+    writeFileSync(
+      path.join(dir, 'actions.yaml'),
+      'provider: d\nactions:\n  - id: rejetee\n    label: R\n    runner: docker\n    details: {}\n',
+      'utf8',
+    );
+    const registry = loadRegistry(path.join(dir, 'actions.yaml'));
+    assert.deepEqual(registry.actions, []);
+    assert.equal(registry.errors.filter((issue) => issue.field === 'details').length, 0);
+  });
+});
+
 describe('variable réservée {{now}}', () => {
   it('{{now}} est accepté sans paramètre déclaré, une autre variable inconnue reste refusée', () => {
     const registry = loadRegistry(fixture('champs', 'now.yaml'));

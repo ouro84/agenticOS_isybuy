@@ -717,6 +717,13 @@ export interface ActionSummary {
   providesProposal?: boolean;
   /** Description du fournisseur (ADR-0034 §2) : texte brut, jamais interprété ; null ou absent sans description (ancien serveur compris). */
   description?: string | null;
+  /**
+   * Texte du fournisseur pour l'infobulle d'action (ADR-0040), par partie : texte brut, jamais interprété. null ou absent
+   * sans `details` (ancien serveur compris).
+   */
+  details?: ActionDetails | null;
+  /** Globs `outputs` tels que déclarés au manifeste (partie Arrivée de l'infobulle) ; absent d'un ancien serveur. */
+  outputs?: string[];
   /** `pattern` : motif que la valeur entière doit respecter (source d'expression régulière), vérifié par le serveur. */
   params: { name: string; type: string; required: boolean; default?: string; pattern?: string }[];
   stateRun: StateRun | null;
@@ -807,6 +814,15 @@ export interface ActionsJourneyStep {
   label: string;
   /** Nul pour un jalon (étape sans action, ou dont l'action a quitté le registre). */
   actionId: string | null;
+  /** Ids des étapes précédentes (ADR-0029), pour l'infobulle d'action (ADR-0040). Absent d'un ancien serveur. */
+  after?: string[];
+}
+
+/** Texte libre du fournisseur pour Départ, Déroulé, Arrivée (ADR-0040) : une ligne de 240 points de code au plus chacun. */
+export interface ActionDetails {
+  depart?: string;
+  deroule?: string;
+  arrivee?: string;
 }
 
 export interface ActionsJourney {

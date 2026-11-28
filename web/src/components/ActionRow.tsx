@@ -2,13 +2,14 @@
 // prochain passage ; et bande « À regarder » (défauts récents, repliable). Tout texte venu du registre ou des runs
 // (libellé, description, noms de paramètres, code du Planificateur) est rendu en nœud texte : jamais interprété.
 import type { ReactNode } from 'react';
-import type { PlannedView, RunSummary } from '../api.ts';
+import type { ActionsJourney, PlannedView, RunSummary } from '../api.ts';
 import { countdown, lastPassageText, lastResultOf } from '../actionsModel.ts';
 import type { ActionActivity, ActionBlockEntry, LastResult } from '../actionsModel.ts';
 import { formatAgo, formatDate, formatRank, formatWhen, plural, statusLabel } from '../format.ts';
 import { providerLabel } from '../provider.ts';
 import { actionPath, runPath } from '../routes.ts';
 import { CalendarIcon } from './ActionsIcons.tsx';
+import { ActionTip } from './ActionTip.tsx';
 import { Slot } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
@@ -115,50 +116,54 @@ interface RowProps {
   now: number;
   /** Query string des filtres, gardée dans le lien. */
   search: string;
+  /** Parcours du registre : partie Déroulé de l'infobulle (ADR-0040). */
+  journeys: readonly ActionsJourney[];
 }
 
 /** Ligne d'une action : lien vers sa fiche, sur une grille de colonnes fixes (comparer d'un balayage). */
-export function ActionRow({ entry, activity, selected, current, complete, now, search }: RowProps) {
+export function ActionRow({ entry, activity, selected, current, complete, now, search, journeys }: RowProps) {
   const { action, alsoIn } = entry;
   const last = lastResultOf(action, activity);
   const running = activity.running;
   const description = action.description ?? null;
+  // Infobulle d'action (ADR-0040) au survol et au focus clavier : elle remplace le `title` natif de la description.
   return (
     <li>
-      <Link
-        to={actionHref(action.id, search)}
-        className="crow arow"
-        current={current}
-        data-selected={selected ? '' : undefined}
-        data-live={running ? (running.queued ? 'queued' : 'running') : undefined}
-      >
-        <span className="crow__slot">
-          <RowSlot last={last} running={running} />
-        </span>
-        <span className="crow__name">
-          <span className="arow__title">{action.label}</span>
-          {alsoIn.length > 0 ? (
-            <span className="atag arow__also" title={`aussi dans ${alsoIn.join(' ; ')}`}>
-              aussi dans {alsoIn.join(' ; ')}
+      <ActionTip action={action} journeys={journeys}>
+        {(tip) => (
+          <Link
+            {...tip}
+            to={actionHref(action.id, search)}
+            className="crow arow"
+            current={current}
+            data-selected={selected ? '' : undefined}
+            data-live={running ? (running.queued ? 'queued' : 'running') : undefined}
+          >
+            <span className="crow__slot">
+              <RowSlot last={last} running={running} />
             </span>
-          ) : null}
-          {description ? (
-            <span className="arow__desc" title={description}>
-              {description}
+            <span className="crow__name">
+              <span className="arow__title">{action.label}</span>
+              {alsoIn.length > 0 ? (
+                <span className="atag arow__also" title={`aussi dans ${alsoIn.join(' ; ')}`}>
+                  aussi dans {alsoIn.join(' ; ')}
+                </span>
+              ) : null}
+              {description ? <span className="arow__desc">{description}</span> : null}
+              <span className="arow__sub">
+                <ParamsLine names={action.params.map((param) => param.name)} />
+              </span>
             </span>
-          ) : null}
-          <span className="arow__sub">
-            <ParamsLine names={action.params.map((param) => param.name)} />
-          </span>
-        </span>
-        <span className="aprov arow__prov">{providerLabel(action.provider)}</span>
-        <span className="arow__last">
-          <LastPassage last={last} running={running} complete={complete} now={now} />
-        </span>
-        <span className="arow__next">
-          {action.planned ? <NextPassageText planned={action.planned} now={now} /> : <span className="quiet">à la demande</span>}
-        </span>
-      </Link>
+            <span className="aprov arow__prov">{providerLabel(action.provider)}</span>
+            <span className="arow__last">
+              <LastPassage last={last} running={running} complete={complete} now={now} />
+            </span>
+            <span className="arow__next">
+              {action.planned ? <NextPassageText planned={action.planned} now={now} /> : <span className="quiet">à la demande</span>}
+            </span>
+          </Link>
+        )}
+      </ActionTip>
     </li>
   );
 }
