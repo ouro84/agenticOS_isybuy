@@ -16,6 +16,10 @@ provider: specsReader
 actions:
   - id: specs-reader-dossier
     label: Préparer le refinement d'un dossier de specs
+    details:
+      depart: "Un dossier de specs au gabarit iSYBUY (un epic et ses US). Le ticket Jira de même clé est lu en lecture seule pour être comparé au fichier."
+      deroule: "Extrait un modèle par epic, rédige le pourquoi, les conflits et « L'essentiel », fait vérifier que chaque phrase cite une ligne de la source, puis génère la page de préparation du refinement."
+      arrivee: "Une page par epic, publiée en Artifact privé : à partager toi-même. Rien n'est écrit dans Jira. Seul le fichier .specs-reader.json s'ajoute dans le dossier source."
     runner: claude
     # Lit Jira par les connecteurs claude.ai : sans ce champ, aucun serveur MCP (ADR-0020).
     mcp: claudeai
@@ -67,6 +71,10 @@ actions:
 
   - id: specs-reader-ticket
     label: Préparer le refinement d'un ticket Jira
+    details:
+      depart: "Une clé IDT. La page se construit depuis le ticket lu par les connecteurs claude.ai : description, commentaires, tickets filles et pièces jointes .md."
+      deroule: "Recopie le ticket mot pour mot, avec un contrôle par un second agent, puis rédige le pourquoi, les conflits et « L'essentiel », vérifie chaque phrase contre sa source et génère la page."
+      arrivee: "Une page publiée en Artifact privé : à partager toi-même. Jira reste en lecture seule. Le fichier .specs-reader.json s'écrit dans le dossier des décisions du PO."
     runner: claude
     # Lit Jira par les connecteurs claude.ai : sans ce champ, aucun serveur MCP (ADR-0020).
     mcp: claudeai

@@ -1,4 +1,4 @@
-# ADR-0040 — Un paramètre peut prendre la clé Jira du sujet choisi : `from_subject` dans le manifeste, repli de l'étape de parcours
+# ADR-0041 — Un paramètre peut prendre la clé Jira du sujet choisi : `from_subject` dans le manifeste, repli de l'étape de parcours
 
 Statut : Acceptée · 28 novembre 2026
 

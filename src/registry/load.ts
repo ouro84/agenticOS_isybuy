@@ -14,6 +14,7 @@ import { readJourneys, resolveJourneys } from './journeys.ts';
 import {
   AGENT_PATTERN,
   CLI_FLAG_NAMES,
+  DETAILS_KEYS,
   DEVICE_PATH_PATTERN,
   ID_PATTERN,
   LEGACY_JOURNAL_FORMATS,
@@ -42,6 +43,7 @@ import {
 } from './schema.ts';
 import type {
   Action,
+  ActionDetails,
   ActionParam,
   DriftConfig,
   Journey,
@@ -91,7 +93,7 @@ const LEGACY_KEYS = new Set(['provider', 'file', 'format', 'actions', 'statuses'
 const LEGACY_STEP = /^[a-z][a-z0-9-]*$/;
 const COMMON_KEYS = [
   'id', 'label', 'runner', 'cwd', 'params', 'timeout',
-  'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'description', 'state_of', 'fournit',
+  'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'description', 'details', 'state_of', 'fournit',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
   claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'hooks', 'setting_sources', 'agent'],
@@ -496,6 +498,35 @@ function defaultProvider(file: string): string {
   return path.basename(parent) === '.agenticos' ? path.basename(path.dirname(parent)) : 'AgenticOS';
 }
 
+/**
+ * Lit `details` (ADR-0040) : une map dont les clés sont dans DETAILS_KEYS, chaque valeur validée par descriptionProblem.
+ * Absent ou nul : rien. Au moindre problème, aucun details et un diagnostic par problème (`field: 'details'`, ligne du
+ * nœud fautif), poussés par l'appelant une fois l'action acceptée.
+ */
+function readDetails(
+  value: unknown,
+  issue: (at: unknown, message: string) => RegistryIssue,
+): { details: ActionDetails | undefined; issues: RegistryIssue[] } {
+  if (value === undefined || (isScalar(value) && value.value === null)) return { details: undefined, issues: [] };
+  const expected = DETAILS_KEYS.join(', ');
+  if (!isMap(value)) return { details: undefined, issues: [issue(value, `map attendue (clés : ${expected})`)] };
+  if (value.items.length === 0) return { details: undefined, issues: [issue(value, `map vide : au moins une clé parmi ${expected}`)] };
+  const issues: RegistryIssue[] = [];
+  const details: ActionDetails = {};
+  for (const pair of value.items) {
+    const key = keyOf(pair);
+    if (!(DETAILS_KEYS as readonly string[]).includes(key)) {
+      issues.push(issue(pair.key, `clé inconnue « ${key.slice(0, 40)} » (attendu : ${expected})`));
+      continue;
+    }
+    const raw: unknown = isScalar(pair.value) ? pair.value.value : undefined;
+    const problem = descriptionProblem(raw);
+    if (problem !== null) issues.push(issue(pair.value ?? pair.key, `${key} : ${problem}`));
+    else details[key as keyof ActionDetails] = (raw as string).trim();
+  }
+  return issues.length > 0 ? { details: undefined, issues } : { details, issues };
+}
+
 function keyOf(pair: Pair): string {
   return isScalar(pair.key) ? String(pair.key.value) : String(pair.key);
 }
@@ -651,6 +682,12 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     else description = (value as string).trim();
   }
 
+  // details (ADR-0040) : texte brut de l'infobulle, par partie. Même règle que description, par valeur ; tout problème (map
+  // vide, clé inconnue, valeur refusée) est un diagnostic non bloquant et l'action se charge sans details.
+  const { details, issues: detailsIssues } = readDetails(node('details'), (at, message) => ({
+    file, line: lineOf(at, start), field: 'details', message,
+  }));
+
   const stateOf = text('state_of', false);
   if (stateOf !== undefined && !ID_PATTERN.test(stateOf)) fail('state_of', 'id d\'action attendu : minuscules, chiffres et tirets seulement', node('state_of'));
   const stateOfOk = stateOf !== undefined && ID_PATTERN.test(stateOf);
@@ -721,6 +758,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     ...(url !== undefined && { url }),
     ...(scheduleOk && { schedule }),
     ...(description !== undefined && { description }),
+    ...(details !== undefined && { details }),
     ...(stateOfOk && { stateOf }),
     source: { file, line: start },
   };
@@ -893,6 +931,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   ctx.declared.set(action.id, action.source);
   ctx.actions.push(action);
   if (descriptionIssue !== undefined) ctx.errors.push(descriptionIssue);
+  ctx.errors.push(...detailsIssues);
   for (const ref of promptRefs) ref.valid = true;
   if (action.stateOf !== undefined) {
     ctx.stateRefs.push({

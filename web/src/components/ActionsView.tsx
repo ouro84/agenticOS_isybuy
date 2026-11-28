@@ -146,6 +146,7 @@ function Stage({ block, stop, ctx, action }: { block: ActionBlock; stop: ActionR
             complete={ctx.complete}
             now={ctx.now}
             search={ctx.search}
+            journeys={ctx.journeys}
           />
         ))}
       </ul>
@@ -231,7 +232,7 @@ function BlockView({ block, ctx, ids, lookOpen, onLookToggle }: { block: ActionB
       <BayHead id={titleId} title={block.label} meta={plural(block.entries.length, 'action', 'actions')} />
       <ul className="crows">
         {block.entries.map((entry) => (
-          <ActionRow key={entry.action.id} {...rowProps(entry)} />
+          <ActionRow key={entry.action.id} {...rowProps(entry)} journeys={ctx.journeys} />
         ))}
       </ul>
     </section>

@@ -156,14 +156,15 @@ function computeParamPreview(meta: Pick<RunMeta, 'params' | 'action'>): RunParam
 
 /**
  * Parcours résolus du registre pour GET /api/actions : id, libellé, fournisseur, étapes dans l'ordre avec leur action
- * résolue (`null` pour un jalon, ou une action qui a quitté le registre). Rien d'autre : ni modèles de `params`, ni `after`.
+ * résolue (`null` pour un jalon, ou une action qui a quitté le registre) et ses prédécesseurs `after` (infobulle d'action,
+ * ADR-0040). Rien d'autre : ni modèles de `params`, ni source.
  */
 export function journeysView(journeys: readonly Journey[]): ActionsJourney[] {
   return journeys.map((journey) => ({
     id: journey.id,
     label: journey.label,
     provider: journey.provider,
-    steps: journey.steps.map((step) => ({ id: step.id, label: step.label, actionId: step.action ?? null })),
+    steps: journey.steps.map((step) => ({ id: step.id, label: step.label, actionId: step.action ?? null, after: [...step.after] })),
   }));
 }
 

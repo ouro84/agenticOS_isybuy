@@ -97,6 +97,9 @@ before(() => {
     '  - id: spec',
     '    label: Rédiger une spec',
     '    description: "Transforme un besoin brut en spécification prête à relire."',
+    '    details:',
+    '      depart: "Un besoin brut, une demande client ou un compte rendu."',
+    '      arrivee: "Une US au gabarit, prête à passer le DOR."',
     '    runner: claude',
     '    prompt: "{{cle}}"',
     '    params: [{ name: cle, required: true }]',
@@ -186,7 +189,7 @@ describe('GET /api/runs : sujet et paramètre principal (ADR-0034 §1)', () => {
   });
 });
 
-describe('GET /api/actions : description et parcours (ADR-0034 §2 et §3)', () => {
+describe('GET /api/actions : description, details et parcours (ADR-0034 §2 et §3, ADR-0040)', () => {
   it('description : le texte, ou null sans description', async () => {
     const { json } = await getJson(makeApp(), '/api/actions');
     const byId = new Map<string, any>(json.items.map((item: any) => [item.id, item]));
@@ -194,14 +197,29 @@ describe('GET /api/actions : description et parcours (ADR-0034 §2 et §3)', () 
     assert.equal(byId.get('nuage').description, null);
   });
 
-  it('journeys : ordre du registre, étapes dans l’ordre, actionId nul pour un jalon, rien d’autre', async () => {
+  it('details et outputs (ADR-0040) : le texte du fournisseur, les globs déclarés ; null et [] sans eux', async () => {
+    const { json } = await getJson(makeApp(), '/api/actions');
+    const byId = new Map<string, any>(json.items.map((item: any) => [item.id, item]));
+    assert.deepEqual(byId.get('spec').details, {
+      depart: 'Un besoin brut, une demande client ou un compte rendu.',
+      arrivee: 'Une US au gabarit, prête à passer le DOR.',
+    });
+    assert.deepEqual(byId.get('spec').outputs, ['docs/*.md']);
+    assert.equal(byId.get('nuage').details, null);
+    assert.deepEqual(byId.get('nuage').outputs, []);
+  });
+
+  it('journeys : ordre du registre, étapes dans l’ordre, actionId nul pour un jalon, after des étapes, rien d’autre', async () => {
     const { json } = await getJson(makeApp(), '/api/actions');
     assert.deepEqual(json.journeys, [
       {
         id: 'produit', label: 'Sujet produit', provider: 'AgentPO',
-        steps: [{ id: 'discovery', label: 'Discovery', actionId: null }, { id: 'spec', label: 'Spécification', actionId: 'spec' }],
+        steps: [
+          { id: 'discovery', label: 'Discovery', actionId: null, after: [] },
+          { id: 'spec', label: 'Spécification', actionId: 'spec', after: ['discovery'] },
+        ],
       },
-      { id: 'veille', label: 'Veille', provider: 'AgentPO', steps: [{ id: 'lire', label: 'Lire', actionId: 'nuage' }] },
+      { id: 'veille', label: 'Veille', provider: 'AgentPO', steps: [{ id: 'lire', label: 'Lire', actionId: 'nuage', after: [] }] },
     ]);
     assert.ok(Array.isArray(json.registryErrors));
   });
