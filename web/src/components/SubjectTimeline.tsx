@@ -1,13 +1,15 @@
 // Frise d'un sujet, variante B (#39, ADR-0032) : une station par étape sur un rail horizontal, branches au-dessus, retours
 // annotés dessous, puis le détail de l'étape choisie (run qui fait foi, anciens runs repliés, gestes). Le serveur calcule
 // tout : états, repère, étape suivante ; ici, seulement le dessin. Chaque état se lit sans la couleur (forme du losange + mot).
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import type { StepState, SubjectDetail, Timeline, TimelineStep } from '../api.ts';
+import type { ActionsJourney, ActionSummary, StepState, SubjectDetail, Timeline, TimelineStep } from '../api.ts';
 import { isUnread } from '../filters.ts';
 import { formatDate, formatDuration, formatWhen } from '../format.ts';
+import { useActions } from '../hooks.ts';
 import { runPath } from '../routes.ts';
 import { noteText, noteTone, orderRuns, runsOfStep, rulingRunId, stateWord, STEP_STATES, stepLinks, timelineArcs } from '../subjectModel.ts';
+import { ActionTip } from './ActionTip.tsx';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
@@ -19,6 +21,7 @@ type Run = SubjectDetail['runs'][number];
 /** Id de la station d'une étape (les ids d'étape suivent le motif des ids de sujet : sûrs en attribut). */
 export const tabIdOf = (stepId: string): string => `subj-tab-${stepId}`;
 const DETAIL_ID = 'subj-detail';
+const NO_JOURNEYS: readonly ActionsJourney[] = [];
 
 // ---------- Losange d'état : une forme par état, petit pour un jalon, anneau sarcelle pour la suivante ----------
 
@@ -424,6 +427,11 @@ export function SubjectTimeline({ data, timeline, selected, onSelect, reload, sh
   const [wires, setWires] = useState<Wires | null>(null);
   const [more, setMore] = useState<{ over: boolean; left: boolean; right: boolean }>({ over: false, left: false, right: false });
   const lastWires = useRef('');
+  // Infobulle d'action (ADR-0040) d'une étape qui porte une action : résumé et parcours lus dans /api/actions. Tant
+  // qu'ils ne sont pas lus (ou pour une action qui a quitté le registre), l'étape n'a pas d'infobulle.
+  const { data: actionsData } = useActions();
+  const actionsById = useMemo(() => new Map<string, ActionSummary>((actionsData?.items ?? []).map((item) => [item.id, item])), [actionsData]);
+  const tipJourneys = actionsData?.journeys ?? NO_JOURNEYS;
 
   const edges = useCallback((): void => {
     const box = scroller.current;
@@ -531,50 +539,55 @@ export function SubjectTimeline({ data, timeline, selected, onSelect, reload, sh
                 const isAnchor = next.anchor?.stepId === entry.id;
                 const note = noteText(entry.note);
                 const on = entry.id === step.id;
+                const tipAction = entry.kind === 'action' && entry.action ? actionsById.get(entry.action.id) : undefined;
                 return (
-                  <button
-                    key={entry.id}
-                    ref={(element) => {
-                      tabs.current[entry.id] = element;
-                    }}
-                    type="button"
-                    role="tab"
-                    className="tl-st"
-                    id={tabIdOf(entry.id)}
-                    aria-selected={on}
-                    aria-controls={DETAIL_ID}
-                    tabIndex={on ? 0 : -1}
-                    data-step-state={entry.state}
-                    data-kind={entry.kind}
-                    data-next={isNext ? '' : undefined}
-                    onClick={() => onSelect(entry.id)}
-                  >
-                    <span className="tl-st__mark" data-next={isNext ? '' : undefined}>
-                      <StepGlyph state={entry.state} kind={entry.kind} />
-                    </span>
-                    <span className="tl-st__label">{entry.label}</span>
-                    <span className="tl-st__state">
-                      {stateWord(entry.state)}
-                      {note ? (
-                        <span className="tl-st__extra" data-tone={noteTone(entry.note) ?? undefined}>
-                          {note}
+                  <ActionTip key={entry.id} action={tipAction} journeys={tipJourneys}>
+                    {(tip) => (
+                      <button
+                        {...tip}
+                        ref={(element) => {
+                          tabs.current[entry.id] = element;
+                        }}
+                        type="button"
+                        role="tab"
+                        className="tl-st"
+                        id={tabIdOf(entry.id)}
+                        aria-selected={on}
+                        aria-controls={DETAIL_ID}
+                        tabIndex={on ? 0 : -1}
+                        data-step-state={entry.state}
+                        data-kind={entry.kind}
+                        data-next={isNext ? '' : undefined}
+                        onClick={() => onSelect(entry.id)}
+                      >
+                        <span className="tl-st__mark" data-next={isNext ? '' : undefined}>
+                          <StepGlyph state={entry.state} kind={entry.kind} />
                         </span>
-                      ) : null}
-                    </span>
-                    {isNext ? <span className="tl-st__flag tl-st__flag--next">suivante</span> : null}
-                    {isAnchor ? (
-                      <span className="tl-st__flag">
-                        <Icon name="pin" />
-                        repère
-                      </span>
-                    ) : null}
-                    {entry.ruling?.kind === 'marque' ? (
-                      <span className="tl-st__flag">
-                        <Icon name="hand" />
-                        à la main
-                      </span>
-                    ) : null}
-                  </button>
+                        <span className="tl-st__label">{entry.label}</span>
+                        <span className="tl-st__state">
+                          {stateWord(entry.state)}
+                          {note ? (
+                            <span className="tl-st__extra" data-tone={noteTone(entry.note) ?? undefined}>
+                              {note}
+                            </span>
+                          ) : null}
+                        </span>
+                        {isNext ? <span className="tl-st__flag tl-st__flag--next">suivante</span> : null}
+                        {isAnchor ? (
+                          <span className="tl-st__flag">
+                            <Icon name="pin" />
+                            repère
+                          </span>
+                        ) : null}
+                        {entry.ruling?.kind === 'marque' ? (
+                          <span className="tl-st__flag">
+                            <Icon name="hand" />
+                            à la main
+                          </span>
+                        ) : null}
+                      </button>
+                    )}
+                  </ActionTip>
                 );
               })}
             </div>

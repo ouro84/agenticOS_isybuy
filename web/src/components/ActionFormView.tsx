@@ -17,6 +17,7 @@ import { ActionsScreen, NextPassage } from './ActionsView.tsx';
 import type { ActionsContext } from './ActionsView.tsx';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { ActionQualityBlock } from './ActionQualityBlock.tsx';
+import { ActionBrief } from './ActionTip.tsx';
 import { Slot } from './Hud.tsx';
 import { SkeletonZone } from './Skeleton.tsx';
 import { FormSkeleton } from './skeletons/DetailSkeletons.tsx';
@@ -762,6 +763,9 @@ function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
 
       {/* Description du fournisseur (ADR-0034, D106) : texte brut, en entier, jamais interprété. */}
       {action?.description ? <p className="ordre__desc">{action.description}</p> : null}
+
+      {/* Infobulle d'action en encadré dépliable, replié par défaut (ADR-0040, #120) : Départ, Déroulé, Arrivée. */}
+      {action ? <ActionBrief action={action} journeys={data?.journeys ?? []} /> : null}
 
       {action && action.runner === 'cloud-trigger' ? (
         <div className="empty ordre__cloud">
