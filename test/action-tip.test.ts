@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ActionsJourney, ActionSummary } from '../web/src/api.ts';
-import { actionTipParts, nextSteps, paramNote, previousSteps, TIP_DEFAULT_MAX, TIP_GAP, TIP_MARGIN, tipPlacement, toolLabel } from '../web/src/actionTip.ts';
+import { actionTipLead, actionTipParts, hasActionTip, nextSteps, tipActionOf, paramNote, previousSteps, TIP_DEFAULT_MAX, TIP_GAP, TIP_MARGIN, tipPlacement, toolLabel } from '../web/src/actionTip.ts';
 
 const action = (patch: Partial<ActionSummary> = {}): ActionSummary => ({
   id: 'spec', label: 'Rédiger une spec', provider: 'AgentPO', runner: 'claude', url: null, schedule: null, stateOf: null,
@@ -153,5 +153,27 @@ describe('tipPlacement', () => {
   it('fenêtre étroite (375 px) : la gauche reste à la marge', () => {
     const placed = tipPlacement({ left: 200, top: 100, width: 150, height: 40 }, { width: 359, height: 200 }, { width: 375, height: 812 });
     assert.equal(placed.left, TIP_MARGIN);
+  });
+});
+
+describe('actionTipLead, hasActionTip, tipActionOf', () => {
+  it('description seule : tête de l’infobulle, et une infobulle même sans partie', () => {
+    const only = action({ description: 'Une phrase coupée à deux lignes sur la ligne' });
+    assert.equal(actionTipLead(only), 'Une phrase coupée à deux lignes sur la ligne');
+    assert.deepEqual(actionTipParts(only, []), []);
+    assert.equal(hasActionTip(actionTipLead(only), actionTipParts(only, [])), true);
+  });
+  it('sans description ni partie : pas d’infobulle ; description blanche ignorée', () => {
+    assert.equal(actionTipLead(action({ description: '   ' })), null);
+    assert.equal(actionTipLead(action({ description: null })), null);
+    assert.equal(hasActionTip(null, []), false);
+  });
+  it('station de la frise : action au registre seulement, jamais un jalon', () => {
+    const spec = action();
+    const byId = new Map([[spec.id, spec]]);
+    assert.equal(tipActionOf({ kind: 'action', action: { id: 'spec' } }, byId), spec);
+    assert.equal(tipActionOf({ kind: 'action', action: { id: 'sortie-du-registre' } }, byId), undefined);
+    assert.equal(tipActionOf({ kind: 'jalon', action: null }, byId), undefined);
+    assert.equal(tipActionOf({ kind: 'action', action: null }, byId), undefined);
   });
 });

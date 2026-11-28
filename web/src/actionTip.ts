@@ -119,6 +119,31 @@ export function actionTipParts(action: ActionSummary, journeys: readonly Actions
   return parts;
 }
 
+/**
+ * Tête de l'infobulle : la description entière (ADR-0034 §2), coupée à deux lignes sur l'écran Actions. Elle remplace le
+ * `title` natif de la ligne ; null sans description.
+ */
+export function actionTipLead(action: ActionSummary): string | null {
+  const text = action.description ?? null;
+  return typeof text === 'string' && text.trim() !== '' ? text : null;
+}
+
+/** Une action a-t-elle de quoi remplir une infobulle (description ou une partie) ? */
+export function hasActionTip(lead: string | null, parts: readonly ActionTipPart[]): boolean {
+  return lead !== null || parts.length > 0;
+}
+
+/**
+ * Action à montrer dans l'infobulle d'une étape de la frise d'un sujet : le résumé de son action quand l'étape en porte
+ * une et qu'elle est encore au registre ; rien pour un jalon ou une action sortie du registre.
+ */
+export function tipActionOf(
+  entry: { kind: string; action?: { id: string } | null },
+  byId: ReadonlyMap<string, ActionSummary>,
+): ActionSummary | undefined {
+  return entry.kind === 'action' && entry.action ? byId.get(entry.action.id) : undefined;
+}
+
 export interface TipRect {
   left: number;
   top: number;

@@ -10,6 +10,7 @@ import { useActions } from '../hooks.ts';
 import { runPath } from '../routes.ts';
 import { noteText, noteTone, orderRuns, runsOfStep, rulingRunId, stateWord, STEP_STATES, stepLinks, timelineArcs } from '../subjectModel.ts';
 import { ActionTip } from './ActionTip.tsx';
+import { tipActionOf } from '../actionTip.ts';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
@@ -539,7 +540,7 @@ export function SubjectTimeline({ data, timeline, selected, onSelect, reload, sh
                 const isAnchor = next.anchor?.stepId === entry.id;
                 const note = noteText(entry.note);
                 const on = entry.id === step.id;
-                const tipAction = entry.kind === 'action' && entry.action ? actionsById.get(entry.action.id) : undefined;
+                const tipAction = tipActionOf(entry, actionsById);
                 return (
                   <ActionTip key={entry.id} action={tipAction} journeys={tipJourneys}>
                     {(tip) => (

@@ -6,17 +6,24 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { FocusEvent, KeyboardEvent, MouseEvent, ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import type { ActionsJourney, ActionSummary } from '../api.ts';
-import { actionTipParts, tipPlacement } from '../actionTip.ts';
+import { actionTipLead, actionTipParts, hasActionTip, tipPlacement } from '../actionTip.ts';
 import type { ActionTipPart, TipPlacement } from '../actionTip.ts';
 import '../actionTip.css';
 
 /** Délai d'ouverture au survol ou au focus, en millisecondes. */
 export const TIP_OPEN_DELAY_MS = 400;
 
-/** Contenu commun : une section par partie, texte du fournisseur en tête, déduit en dessous en plus petit. */
-export function ActionTipContent({ parts }: { parts: readonly ActionTipPart[] }) {
+// Une seule infobulle ouverte à la fois : celle qui s'ouvre ferme la précédente (survol de A, puis Tab vers B).
+let closeOpenTip: (() => void) | null = null;
+
+/**
+ * Contenu commun : la description entière en tête quand elle est donnée (infobulle seulement), puis une section par
+ * partie, texte du fournisseur en tête, déduit en dessous en plus petit.
+ */
+export function ActionTipContent({ parts, lead = null }: { parts: readonly ActionTipPart[]; lead?: string | null }) {
   return (
     <div className="atip__parts">
+      {lead !== null ? <p className="atip__lead">{lead}</p> : null}
       {parts.map((part) => (
         <section className="atip__part" key={part.key} data-part={part.key}>
           <h4 className="atip__title">{part.title}</h4>
@@ -74,6 +81,7 @@ interface TipProps {
  */
 export function ActionTip({ action, journeys, children }: TipProps) {
   const parts = useMemo(() => (action ? actionTipParts(action, journeys) : []), [action, journeys]);
+  const lead = action ? actionTipLead(action) : null;
   const id = useId();
   const tipId = `atip-${id.replace(/[^A-Za-z0-9_-]/g, '')}`;
   const anchorRef = useRef<HTMLElement | null>(null);
@@ -92,16 +100,25 @@ export function ActionTip({ action, journeys, children }: TipProps) {
     clearTimer();
     setOpen(false);
     setPlace(null);
+    if (closeOpenTip === hide) closeOpenTip = null;
   }, [clearTimer]);
   const schedule = useCallback((): void => {
     clearTimer();
     timer.current = window.setTimeout(() => {
       timer.current = null;
+      if (closeOpenTip !== null && closeOpenTip !== hide) closeOpenTip();
+      closeOpenTip = hide;
       setOpen(true);
     }, TIP_OPEN_DELAY_MS);
-  }, [clearTimer]);
+  }, [clearTimer, hide]);
 
-  useEffect(() => clearTimer, [clearTimer]);
+  useEffect(
+    () => () => {
+      clearTimer();
+      if (closeOpenTip === hide) closeOpenTip = null;
+    },
+    [clearTimer, hide],
+  );
 
   // Placement après rendu : la taille de l'infobulle se mesure, l'ancre se relit.
   useLayoutEffect(() => {
@@ -117,7 +134,8 @@ export function ActionTip({ action, journeys, children }: TipProps) {
         { width: document.documentElement.clientWidth, height: window.innerHeight },
       ),
     );
-  }, [open]);
+    // Contenu relu pendant l'ouverture (registre rechargé) : la taille change, le placement se refait.
+  }, [open, parts, lead]);
 
   // Ouverte : Échap (survol sans focus compris) et tout défilement la ferment.
   useEffect(() => {
@@ -136,7 +154,7 @@ export function ActionTip({ action, journeys, children }: TipProps) {
     };
   }, [open, hide]);
 
-  if (parts.length === 0) return children({});
+  if (!hasActionTip(lead, parts)) return children({});
 
   // L'ancre se lit sur l'événement : pas de ref à fusionner avec celle de l'appelant (onglet de la frise).
   const anchor: TipAnchorProps = {
@@ -154,10 +172,10 @@ export function ActionTip({ action, journeys, children }: TipProps) {
     },
     onBlur: hide,
     onKeyDown: (event) => {
-      if (event.key === 'Escape' && (open || timer.current !== null)) {
-        event.stopPropagation();
-        hide();
-      }
+      if (event.key !== 'Escape') return;
+      // Ouverte : Échap la ferme et s'arrête là. En attente : l'ouverture est annulée, Échap poursuit son chemin.
+      if (open) event.stopPropagation();
+      hide();
     },
     'aria-describedby': tipId,
   };
@@ -176,7 +194,7 @@ export function ActionTip({ action, journeys, children }: TipProps) {
           data-placed={place ? '' : undefined}
           style={place ? { left: place.left, top: place.top } : undefined}
         >
-          <ActionTipContent parts={parts} />
+          <ActionTipContent parts={parts} lead={lead} />
         </div>,
         document.body,
       )}

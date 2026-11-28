@@ -26,7 +26,7 @@ Le texte du fournisseur (`details`, plus bas) vient **en tête** de sa partie ; 
 - **Validation** : une map à trois clés facultatives, au moins une. Chaque valeur suit **exactement la règle de `description`** (`descriptionProblem` : texte, non vide une fois les bords retirés, une ligne, 240 points de code au plus, sans caractère de contrôle ni de direction du texte). `details:` vide (nul) vaut absent.
 - **Diagnostic non bloquant**, comme `description` : une map vide, une clé inconnue, une valeur refusée ou un `details` qui n'est pas une map donnent une entrée de `registry.errors` (`field: 'details'`, fichier, ligne du nœud fautif, message préfixé par la clé : « deroule : 241 caractères, 240 au plus »), poussée une fois l'action acceptée. **Au moindre problème, l'action se charge sans `details`**, même si d'autres clés étaient valides : le fournisseur corrige son texte entier, l'écran ne montre jamais une infobulle à moitié écrite. Une action rejetée pour une autre raison ne laisse pas de diagnostic de `details`.
 - **Texte brut, jamais interprété** : rendu en nœud texte (ni Markdown, ni HTML, ni lien, jamais `dangerouslySetInnerHTML`). Comme `description`, il voyage dans l'instantané `meta.action` sans lecteur : ni `run`, ni le worker, ni le runner ne le lisent ; il n'entre ni dans une consigne, ni dans un argument, ni dans un préambule (ADR-0015).
-- **Les textes vivent chez le fournisseur** (ADR-0001) : AgenticOS n'en livre aucun.
+- **Les textes vivent chez le fournisseur** (ADR-0001) : AgenticOS n'en livre aucun, sauf pour le manifeste de specsReader (`providers/specs-reader/actions.yaml`), hébergé ici tant que specsReader n'a pas de dépôt qui le déclare lui-même.
 
 ### API
 
@@ -35,14 +35,14 @@ Le texte du fournisseur (`details`, plus bas) vient **en tête** de sa partie ; 
 
 ### Où elle s'affiche
 
-1. **Écran Actions**, ligne d'action (`ActionRow`) : au survol et au focus clavier de la ligne (`:focus-visible`, pour qu'un clic n'ouvre rien), après 400 ms. Fermée à la sortie de la souris, à la perte du focus, sur Échap, au défilement, au redimensionnement et au clic. Elle remplace le `title` natif de la description.
+1. **Écran Actions**, ligne d'action (`ActionRow`) : au survol et au focus clavier de la ligne (`:focus-visible`, pour qu'un clic n'ouvre rien), après 400 ms. Fermée à la sortie de la souris, à la perte du focus, sur Échap, au défilement, au redimensionnement et au clic. Elle remplace le `title` natif de la description : la **description entière** vient en tête de l'infobulle (elle est coupée à deux lignes sur la ligne), avant Départ, Déroulé et Arrivée ; une action qui n'a qu'une description a donc une infobulle. Une seule infobulle est ouverte à la fois : celle qui s'ouvre ferme la précédente.
 2. **Page d'un sujet**, frise du parcours (`SubjectTimeline`, rendue par `SubjectView`) : même infobulle au survol ou au focus d'une station qui porte une action ; rien sur un jalon. Le résumé de l'action et les parcours viennent de `GET /api/actions` (`useActions`) ; tant qu'ils ne sont pas lus, ou pour une action qui a quitté le registre, la station n'a pas d'infobulle.
-3. **Formulaire de lancement** (`ActionFormView`) : pas d'infobulle, un encadré `<details>` « Ce que fait cette action », replié par défaut, sous la description, avec le même contenu.
+3. **Formulaire de lancement** (`ActionFormView`) : pas d'infobulle, un encadré `<details>` « Ce que fait cette action », replié par défaut, sous la description, avec le même contenu sans la description, déjà affichée au-dessus.
 
 ### Accessibilité et rendu
 
 - L'ancre (un lien, un onglet) porte `aria-describedby` vers l'élément `role="tooltip"`, présent mais caché (`hidden`) quand l'infobulle est fermée : la description est donc lue par un lecteur d'écran sans survol. L'infobulle ne contient **aucun élément interactif** : son ancre est déjà un lien ou un onglet.
-- Composant écrit à la main, sans dépendance (pas de Radix Tooltip au projet) : rendu dans `body` par un portail, en **position fixe**, pour échapper au défilement horizontal de la frise ; placé par la fonction pure `tipPlacement(ancre, taille, fenêtre)` : sous l'ancre, alignée à gauche ; au-dessus quand la place manque dessous et qu'il y en a plus dessus ; ramenée dans la fenêtre avec une marge de 8 px. Invisible le temps de la mesure.
+- Composant écrit à la main, sans dépendance (pas de Radix Tooltip au projet) : rendu dans `body` par un portail, en **position fixe**, pour échapper au défilement horizontal de la frise ; placé par la fonction pure `tipPlacement(ancre, taille, fenêtre)` : sous l'ancre, alignée à gauche ; au-dessus quand la place manque dessous et qu'il y en a plus dessus ; ramenée dans la fenêtre avec une marge de 8 px, hauteur bornée à celle de la fenêtre. Invisible le temps de la mesure, replacée si son contenu change pendant qu'elle est ouverte. Échap la ferme ; pendant le délai d'ouverture, il annule l'ouverture sans être arrêté.
 - Style (`web/src/actionTip.css`) : plaque à coins coupés comme les menus de la frise, angle sarcelle, jetons de `tokens.css` seulement (lisible en clair et en sombre) ; filet de couleur par partie ; noms techniques en police mono dans une puce. Entrée en fondu de 150 ms, coupée en mouvement réduit.
 
 ## Conséquences

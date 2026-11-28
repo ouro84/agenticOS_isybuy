@@ -13,6 +13,9 @@
   isolation: isolate;
   width: max-content;
   max-width: min(26rem, calc(100vw - 2 * var(--space-2)));
+  /* Plus haute que la fenêtre : coupée en bas (elle ne défile pas, pointer-events: none), jamais hors de l'écran. */
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
   padding: var(--space-3) var(--space-4);
   color: var(--color-text);
   font-size: var(--text-small);
@@ -38,6 +41,11 @@
 }
 .atip[hidden] {
   display: none;
+}
+/* Description entière, en tête : elle est coupée à deux lignes sur l'écran Actions. */
+.atip__lead {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text);
 }
 /* Ouverte mais pas encore mesurée : invisible le temps d'un rendu, pour ne pas apparaître au mauvais endroit. */
 .atip:not([data-placed]) {
