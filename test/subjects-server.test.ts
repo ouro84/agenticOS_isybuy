@@ -105,8 +105,10 @@ before(() => {
   registryFile = path.join(root, 'actions.yaml');
   writeFileSync(registryFile, [
     'actions:',
-    '  - { id: spec, label: Rédiger une spec, runner: claude, prompt: "{{besoin}}", params: [{ name: besoin, required: false }], outputs: ["docs/*.md"] }',
+    '  - { id: spec, label: Rédiger une spec, runner: claude, prompt: "{{besoin}}", params: [{ name: besoin, required: false }, { name: cle, from_subject: jira }], outputs: ["docs/*.md"] }',
     '  - { id: nuage, label: Routine cloud, runner: cloud-trigger, trigger_id: trig_test }',
+    // #119 : `cle` prend la clé Jira du sujet, hors parcours ; `besoin` de « spec » n'en dépend pas.
+    '  - { id: revue, label: Relire un ticket, runner: claude, prompt: "{{cle}}", params: [{ name: cle, from_subject: jira, pattern: "IDT-[0-9]+" }] }',
   ].join('\n'), 'utf8');
   registry = loadRegistry(registryFile);
   assert.deepEqual(registry.errors, []);
@@ -213,7 +215,11 @@ describe('GET /api/subjects', () => {
     const facturation = json.items.find((item: { id: string }) => item.id === 'facturation');
     assert.deepEqual(facturation.journey, { id: 'produit', label: 'Sujet produit' });
     assert.equal(facturation.runs, 1);
-    assert.deepEqual(facturation.prefill, { spec: { stepId: 'spec', params: { besoin: 'Spécifier « Facturation électronique » (IDT-1)' } } });
+    // #119 : l'étape fournit `besoin`, le manifeste complète avec `cle` (declared) ; « revue » n'est pas dans le parcours (stepId null).
+    assert.deepEqual(facturation.prefill, {
+      spec: { stepId: 'spec', params: { besoin: 'Spécifier « Facturation électronique » (IDT-1)', cle: 'IDT-1' }, declared: ['cle'] },
+      revue: { stepId: null, params: { cle: 'IDT-1' }, declared: ['cle'] },
+    });
     assert.equal(json.items.find((item: { id: string }) => item.id === 'autre').runs, 1, 'run déduit compté');
     assert.equal(json.invalid.length, 1);
     assert.equal(json.invalid[0].id, 'casse');

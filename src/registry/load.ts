@@ -23,6 +23,7 @@ import {
   HOOK_MODES,
   MCP_MODES,
   PARAM_NAME_PATTERN,
+  PARAM_SUBJECT_SOURCES,
   PARAM_TYPES,
   PLACEHOLDER_PATTERN,
   PREPARE_DEFAULT_TIMEOUT_MS,
@@ -53,6 +54,7 @@ import type {
   SettingSource,
   WatchedFile,
   LegacyJournal,
+  ParamSubjectSource,
   ParamType,
   Registry,
   RegistryIssue,
@@ -98,7 +100,7 @@ const RUNNER_KEYS: Record<RunnerKind, string[]> = {
 };
 /** Sources de consigne d'une action claude : exactement une (les deux dernières = mode skill). */
 const PROMPT_SOURCES = ['prompt', 'prompt_file', 'skill', 'skill_file'] as const;
-const PARAM_KEYS = new Set(['name', 'type', 'required', 'default', 'pattern']);
+const PARAM_KEYS = new Set(['name', 'type', 'required', 'default', 'pattern', 'from_subject']);
 /** Entrée d'`add_dirs` faite d'un seul placeholder : `{{param}}`. */
 const SOLE_PLACEHOLDER = /^\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$/;
 
@@ -1216,10 +1218,24 @@ function readParams(
       }
     }
 
+    // from_subject (#119) : source que le sujet du lanceur fournit au paramètre ; types string et text seulement.
+    const sourceNode = item.get('from_subject', true);
+    let fromSubject: ParamSubjectSource | undefined;
+    if (sourceNode !== undefined) {
+      if (!isScalar(sourceNode) || !(PARAM_SUBJECT_SOURCES as readonly unknown[]).includes(sourceNode.value)) {
+        fail('params.from_subject', `valeur attendue : ${PARAM_SUBJECT_SOURCES.join(', ')}`, sourceNode);
+      } else if (type !== 'string' && type !== 'text') {
+        fail('params.from_subject', 'permis seulement pour les types string et text', sourceNode);
+      } else {
+        fromSubject = sourceNode.value as ParamSubjectSource;
+      }
+    }
+
     params.push({
       name, type, required,
       ...(defaultValue !== undefined && { default: defaultValue }),
       ...(pattern !== undefined && { pattern }),
+      ...(fromSubject !== undefined && { fromSubject }),
     });
   }
   return params;

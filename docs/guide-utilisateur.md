@@ -564,7 +564,7 @@ Un run sans sujet se lance, se rejoue et se continue comme avant.
 
 ### Le champ « Sujet » au lancement
 
-Choisir un sujet préremplit les paramètres de l'action quand elle est une étape de son parcours : le formulaire dit « Prérempli depuis l'étape … », et je peux corriger chaque valeur avant de lancer. Si l'action n'appartient pas au parcours du sujet, le champ dit que rien n'est prérempli, et le run est rattaché quand même. Rien ne part sans « Lancer » : les valeurs tirées du sujet repassent les mêmes contrôles qu'une saisie. Si le sujet est modifié à la main pendant que le formulaire est ouvert (titre, clé Jira), les valeurs proposées suivent, sauf celles que j'ai corrigées. Si le sujet choisi est clos ou retiré entre-temps, le champ se vide, une note dit « le sujet … n'est plus actif », et le run part sans rattachement.
+Choisir un sujet préremplit les paramètres de l'action quand elle est une étape de son parcours : le formulaire dit « Prérempli depuis l'étape … », et je peux corriger chaque valeur avant de lancer. Un paramètre que le manifeste de l'action rattache à la clé Jira (`from_subject: jira`, par exemple la clé ou la campagne) est prérempli aussi, même hors parcours : le formulaire dit « Prérempli depuis la clé Jira du sujet » et la valeur reste modifiable. Un sujet sans ticket ne préremplit rien. Si l'action n'appartient pas au parcours du sujet et n'a pas de tel paramètre, le champ dit que rien n'est prérempli, et le run est rattaché quand même. Rien ne part sans « Lancer » : les valeurs tirées du sujet repassent les mêmes contrôles qu'une saisie. Si le sujet est modifié à la main pendant que le formulaire est ouvert (titre, clé Jira), les valeurs proposées suivent, sauf celles que j'ai corrigées. Si le sujet choisi est clos ou retiré entre-temps, le champ se vide, une note dit « le sujet … n'est plus actif », et le run part sans rattachement.
 
 ### La page d'un sujet (`/sujets/<id>`)
 
@@ -842,7 +842,7 @@ Les autres champs :
 |---|---|---|
 | `id`, `label`, `runner` | requis | `runner` vaut `claude`, `script` ou `cloud-trigger` |
 | `cwd` | dossier du manifeste | Relatif au manifeste |
-| `params` | aucun | `name`, `type` (`string`, `text`, `path`, `questions`), `required`, `default`, `pattern` ; le type `questions` est décrit plus bas |
+| `params` | aucun | `name`, `type` (`string`, `text`, `path`, `questions`), `required`, `default`, `pattern`, `from_subject` ; le type `questions` est décrit plus bas |
 | `timeout` | `15m` | `90s`, `15m`, `1h` |
 | `allowedTools` | aucun | Règles d'outil accordées en plus des réglages du dossier |
 | `add_dirs` | aucun | Dossiers lisibles en plus du `cwd` : un chemin, ou `{{param}}` d'un paramètre `path` |
@@ -860,7 +860,7 @@ Les autres champs :
 
 Une `description` se met entre guillemets dès qu'elle contient `: ` ou `#`, comme tout texte YAML. Sont refusés : un saut de ligne, un caractère de contrôle, un caractère de direction du texte (U+061C, U+200E, U+200F, U+202A à U+202E, U+2066 à U+2069), un nombre, une liste ou un objet. « Une phrase, deux au plus » est une consigne de rédaction : le contrôle ne compte que les caractères. Les descriptions des actions d'AgentPO sont proposées dans `docs/sessions/2026-11-26-descriptions-actions-agentpo.md` : Arnaud les colle lui-même dans `.agenticos/actions.yaml` d'AgentPO, qu'AgenticOS ne modifie pas.
 
-Un `pattern` est un motif que la valeur doit respecter en entier (`IDT-[0-9]+`). Un dossier d'`add_dirs` doit exister au lancement et ne peut pas être une racine de disque.
+Un `pattern` est un motif que la valeur doit respecter en entier (`IDT-[0-9]+`). `from_subject: jira`, permis sur un paramètre `string` ou `text`, fait proposer par le lanceur la clé Jira du sujet choisi : la première clé du sujet qui respecte le `pattern` (la première tout court sans `pattern`). Une étape de parcours qui fournit déjà le paramètre passe avant. Un dossier d'`add_dirs` doit exister au lancement et ne peut pas être une racine de disque.
 
 ### Préparer les données avant l'agent
 

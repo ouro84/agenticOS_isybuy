@@ -325,6 +325,15 @@ describe('proposition du sujet au formulaire', () => {
     assert.deepEqual(proposalFor(subject, 'spec', ['besoin']), { stepId: 'spec', params: { besoin: 'Spécifier X' } });
     assert.equal(proposalFor(subject, 'autre', ['besoin']), null);
   });
+  it('proposalFor : valeurs du manifeste (stepId null, #119) gardées avec `declared`, filtrées comme les autres', () => {
+    const declared = item('b', 'actif', {
+      revue: { stepId: null, params: { cle: 'IDT-4' }, declared: ['cle'] },
+      spec: { stepId: 'spec', params: { besoin: 'B', cle: 'IDT-4' }, declared: ['cle'] },
+    });
+    assert.deepEqual(proposalFor(declared, 'revue', ['cle']), { stepId: null, params: { cle: 'IDT-4' }, declared: ['cle'] });
+    assert.deepEqual(proposalFor(declared, 'spec', ['besoin']), { stepId: 'spec', params: { besoin: 'B' } }, 'cle non déclarée : retirée aussi de declared');
+    assert.deepEqual(proposalFor(declared, 'spec', ['besoin', 'cle']), { stepId: 'spec', params: { besoin: 'B', cle: 'IDT-4' }, declared: ['cle'] });
+  });
   it('sameProposal : étape et valeurs', () => {
     assert.equal(sameProposal(null, null), true);
     assert.equal(sameProposal(null, { stepId: 's', params: {} }), false);

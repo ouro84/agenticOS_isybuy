@@ -856,8 +856,11 @@ export type SubjectAttachment =
   | { kind: 'ambigu'; keys: string[]; candidates: { id: string; title: string }[] };
 
 export interface SubjectPrefill {
-  stepId: string;
+  /** Étape du parcours qui propose les valeurs ; null : le manifeste de l'action les tire du sujet seul (`from_subject`, #119). */
+  stepId: string | null;
   params: Record<string, string>;
+  /** Paramètres que seul le manifeste a fournis (la clé Jira du sujet), jamais l'étape. */
+  declared?: string[];
 }
 
 export interface SubjectItem {

@@ -15,7 +15,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import { dedupe, legacyReport, loadJournal } from '../providers/agentpo-journal.ts';
 import type { LegacyEntry, LegacyJournalConfig } from '../providers/agentpo-journal.ts';
-import { prefillFor } from '../registry/journeys.ts';
+import { declaredParams, prefillFor } from '../registry/journeys.ts';
 import { CLI_FLAG_NAMES, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import { journeysView, subjectFieldsOf, subjectRefsOf } from '../registry/view.ts';
 import { describeRoutes, findClaude } from '../runners/claude.ts';
@@ -1094,13 +1094,26 @@ export function createApp(options: AppOptions): Hono {
         id: latest.id, actionId: latest.actionId, status: latest.status, createdAt: latest.createdAt, startedAt: latest.startedAt,
         stepId: receiving?.id ?? null, stepLabel: receiving?.label ?? null,
       } : null;
-      const prefill: Record<string, { stepId: string; params: Record<string, string> }> = {};
+      // `stepId` null : valeurs que le manifeste de l'action tire du sujet seul (`from_subject`, #119). L'étape du parcours
+      // passe avant, paramètre par paramètre ; `declared` nomme ceux que seul le manifeste a fournis.
+      const prefill: Record<string, { stepId: string | null; params: Record<string, string>; declared?: string[] }> = {};
       if (journey) {
         for (const step of journey.steps) {
           if (!step.action || Object.hasOwn(prefill, step.action)) continue;
           const found = prefillFor(journey, step.action, { title: subject.title, jira: subject.jira });
           if (found) prefill[step.action] = { stepId: found.stepId, params: { ...found.params } };
         }
+      }
+      for (const action of view.registry.actions) {
+        if (!action.params.some((param) => param.fromSubject !== undefined)) continue;
+        const own = prefill[action.id];
+        const extra = Object.entries(declaredParams(action.params, subject)).filter(([name]) => !own || !Object.hasOwn(own.params, name));
+        if (extra.length === 0) continue;
+        prefill[action.id] = {
+          stepId: own?.stepId ?? null,
+          params: { ...own?.params, ...Object.fromEntries(extra) },
+          declared: extra.map(([name]) => name),
+        };
       }
       return {
         id: subject.id, title: subject.title, status: subject.status, journeyId: subject.journeyId,

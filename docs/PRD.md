@@ -93,7 +93,7 @@ Une action `claude` déclare exactement une source de consigne (ADR-0014) :
 | `skill` | `/<skill> <skill_args>` ; le préambule passe en prompt système |
 | `skill_file` | le contenu d'un `SKILL.md` que le CLI ne connaît pas, précédé de `skill_args` ; préambule en prompt système |
 
-Les droits d'une action tiennent en deux champs : `allowedTools` (règles d'outil) et `add_dirs` (dossiers lisibles en plus du `cwd`). Un paramètre `string` ou `text` peut porter un `pattern` que sa valeur doit respecter.
+Les droits d'une action tiennent en deux champs : `allowedTools` (règles d'outil) et `add_dirs` (dossiers lisibles en plus du `cwd`). Un paramètre `string` ou `text` peut porter un `pattern` que sa valeur doit respecter, et `from_subject: jira` pour que le lanceur le préremplisse avec la clé Jira du sujet choisi (ADR-0040, issue #119).
 
 Une action `claude` peut déclarer une étape de préparation (ADR-0019) : `prepare` lance un script du fournisseur avant claude, dans `runs/<id>/prepare/` (`command`, `args` avec le seul jeton `{{prepare_dir}}`, `preamble_file`, `expect`, `success_codes`, `timeout`). Une préparation en échec finit le run en `PANNE` sans lancer claude. `setting_sources` isole claude des réglages (`--setting-sources`). C'est ce qui permet la bascule de R23.
 

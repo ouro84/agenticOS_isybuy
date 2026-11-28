@@ -7,8 +7,8 @@
 import { isMap, isScalar, isSeq } from 'yaml';
 import type { Pair, YAMLMap } from 'yaml';
 import type { ParamValues } from '../runs/params.ts';
-import { ID_PATTERN, PARAM_NAME_PATTERN, SUBJECT_ID_PATTERN, SUBJECT_TOKEN_PATTERN } from './schema.ts';
-import type { Action, Journey, JourneyStep, RegistryIssue } from './schema.ts';
+import { ID_PATTERN, PARAM_NAME_PATTERN, SUBJECT_ID_PATTERN, SUBJECT_TOKEN_PATTERN, paramPatternRegExp } from './schema.ts';
+import type { Action, ActionParam, Journey, JourneyStep, RegistryIssue } from './schema.ts';
 
 export interface JourneyManifestInfo { file: string; provider: string; lineOf: (node: unknown, fallback?: number) => number }
 type Sink = { errors: RegistryIssue[]; warnings: RegistryIssue[] };
@@ -309,6 +309,22 @@ export function expandStepParams(step: Pick<JourneyStep, 'params'>, subject: Sub
   for (const [name, template] of Object.entries(step.params)) {
     const value = template.replace(SUBJECT_TOKEN_PATTERN, (_match, token: string) => (token === 'titre' ? subject.title : (subject.jira[0] ?? '')));
     if (value.trim() !== '') values[name] = value;
+  }
+  return values;
+}
+
+/**
+ * Valeurs que le manifeste de l'action fait proposer par le sujet (`from_subject`, #119) ; indépendantes du parcours.
+ * `jira` : première clé du sujet qui respecte le `pattern` du paramètre (sans pattern, la première) ; aucune clé qui
+ * convienne : le paramètre est absent du résultat. Pure.
+ */
+export function declaredParams(params: readonly ActionParam[], subject: Pick<SubjectLike, 'jira'>): ParamValues {
+  const values: ParamValues = {};
+  for (const param of params) {
+    if (param.fromSubject !== 'jira') continue;
+    const accepts = param.pattern === undefined ? null : paramPatternRegExp(param.pattern);
+    const key = subject.jira.find((candidate) => accepts === null || accepts.test(candidate));
+    if (key !== undefined) values[param.name] = key;
   }
   return values;
 }
