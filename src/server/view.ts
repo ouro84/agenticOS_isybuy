@@ -2,6 +2,7 @@
 
 import path from 'node:path';
 import type { LegacyEntry } from '../providers/agentpo-journal.ts';
+import { DETAILS_KEYS } from '../registry/schema.ts';
 import type { Action, ActionParam } from '../registry/schema.ts';
 import { paramPreviewOf } from '../registry/view.ts';
 import { looksQueued } from '../runs/queue.ts';
@@ -35,7 +36,8 @@ export interface RunParamPreview {
 /** Sujet lisible de l'instantané, pour le filtre et la puce de l'Historique (ADR-0034 §1). */
 export interface RunsSubjectRef { id: string; title: string; status: 'actif' | 'clos' }
 
-export interface ActionsJourneyStep { id: string; label: string; actionId: string | null }
+/** `after` : ids des étapes précédentes (ADR-0029), pour l'infobulle d'action (ADR-0040) ; les suivantes s'en déduisent. */
+export interface ActionsJourneyStep { id: string; label: string; actionId: string | null; after: string[] }
 export interface ActionsJourney { id: string; label: string; provider: string; steps: ActionsJourneyStep[] }
 
 export interface RunSummary {
@@ -810,6 +812,10 @@ export interface ActionSummary {
   schedule: string | null;
   /** Description du fournisseur (ADR-0034 §2) : texte brut, jamais interprété ; null sans description. */
   description: string | null;
+  /** Texte du fournisseur pour l'infobulle d'action (ADR-0040) : texte brut, jamais interprété ; null sans `details`. */
+  details: { depart?: string; deroule?: string; arrivee?: string } | null;
+  /** Globs `outputs` tels que déclarés au manifeste (relatifs au cwd de l'action, jamais de chemin absolu) : partie Arrivée. */
+  outputs: string[];
   stateOf: string | null;
   /**
    * Action claude en mode skill : nom du skill, ou pour un `skill_file` le nom du dossier qui le contient (jamais
@@ -856,6 +862,17 @@ const paramSummary = (param: ActionParam): ActionSummary['params'][number] => ({
   ...(param.pattern !== undefined ? { pattern: param.pattern } : {}),
 });
 
+/** Copie de `details` limitée aux trois clés connues (liste blanche) ; null sans texte. */
+function detailsSummary(details: Action['details']): ActionSummary['details'] {
+  if (details === undefined || details === null) return null;
+  const out: NonNullable<ActionSummary['details']> = {};
+  for (const key of DETAILS_KEYS) {
+    const value = details[key];
+    if (typeof value === 'string' && value !== '') out[key] = value;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 /** Nom affiché du skill d'une action : `skill`, sinon le dossier parent du `skill_file` ; null hors mode skill. */
 function skillName(action: Action): string | null {
   if (action.runner !== 'claude') return null;
@@ -894,6 +911,8 @@ export function actionSummary(action: Action, index: readonly IndexedRun[], regi
     url: action.url ?? null,
     schedule: action.schedule ?? null,
     description: typeof action.description === 'string' && action.description !== '' ? action.description : null,
+    details: detailsSummary(action.details),
+    outputs: [...action.outputs],
     stateOf: action.stateOf ?? null,
     skill: skillName(action),
     agent: action.runner === 'claude' ? action.agent ?? null : null,

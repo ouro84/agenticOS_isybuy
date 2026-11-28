@@ -393,6 +393,25 @@ describe('runSummary, legacySummary, actionSummary', () => {
     runner: 'script', command: 'x.ps1', args: [], ...patch,
   }) as Action;
 
+  it('actionSummary : details sur liste blanche (ADR-0040), null sans texte', () => {
+    assert.deepEqual(actionSummary(scriptAction({ details: { depart: 'D', arrivee: 'A' } }), []).details, { depart: 'D', arrivee: 'A' });
+    assert.equal(actionSummary(scriptAction(), []).details, null);
+    assert.equal(actionSummary(scriptAction({ details: {} }), []).details, null);
+    assert.equal(actionSummary(scriptAction({ details: { depart: '' } }), []).details, null);
+    assert.deepEqual(actionSummary(scriptAction({ details: { deroule: 'R', intrus: 'x', arrivee: 7 } }), []).details, { deroule: 'R' }, 'clé inconnue et non-texte écartés');
+    const hostile = '<img src=x onerror=alert(1)>';
+    assert.equal(actionSummary(scriptAction({ details: { depart: hostile } }), []).details?.depart, hostile, 'texte brut : rendu tel quel');
+  });
+
+  it('actionSummary : outputs, copie des globs déclarés', () => {
+    const action = scriptAction({ outputs: ['journal/sorties/*.md', 'docs/**/*.html'] });
+    const summary = actionSummary(action, []);
+    assert.deepEqual(summary.outputs, ['journal/sorties/*.md', 'docs/**/*.html']);
+    summary.outputs.push('intrus');
+    assert.equal(action.outputs.length, 2, 'copie, pas le tableau du registre');
+    assert.deepEqual(actionSummary(scriptAction(), []).outputs, []);
+  });
+
   it('actionSummary : description reprise du registre, null sans elle', () => {
     assert.equal(actionSummary(scriptAction({ description: 'Prépare le CR.' }), []).description, 'Prépare le CR.');
     assert.equal(actionSummary(scriptAction(), []).description, null);
@@ -423,16 +442,23 @@ describe('journeysView', () => {
     ...patch,
   });
 
-  it('id, libellé, fournisseur, étapes dans l’ordre ; actionId nul pour un jalon ou une action disparue ; rien d’autre', () => {
+  it('id, libellé, fournisseur, étapes dans l’ordre ; actionId nul pour un jalon ou une action disparue ; after ; rien d’autre', () => {
     assert.deepEqual(journeysView([journey()]), [{
       id: 'evolution', label: 'Évolution', provider: 'AgentPO',
       steps: [
-        { id: 'cadrage', label: 'Cadrage', actionId: 'cadrer' },
-        { id: 'validation', label: 'Validation', actionId: null },
-        { id: 'fantome', label: 'Fantôme', actionId: null },
-        { id: 'recette', label: 'Recette', actionId: 'recetter' },
+        { id: 'cadrage', label: 'Cadrage', actionId: 'cadrer', after: [] },
+        { id: 'validation', label: 'Validation', actionId: null, after: ['cadrage'] },
+        { id: 'fantome', label: 'Fantôme', actionId: null, after: ['validation'] },
+        { id: 'recette', label: 'Recette', actionId: 'recetter', after: ['validation'] },
       ],
     }]);
+  });
+
+  it('after est une copie : la vue ne partage pas le tableau du registre', () => {
+    const source = journey();
+    const view = journeysView([source]);
+    view[0].steps[1].after.push('intrus');
+    assert.deepEqual(source.steps[1].after, ['cadrage']);
   });
 
   it('ordre des parcours du registre, liste vide, parcours sans étape', () => {
@@ -441,7 +467,7 @@ describe('journeysView', () => {
     assert.deepEqual(view[1].steps, []);
     assert.deepEqual(journeysView([]), []);
     for (const entry of view) assert.deepEqual(Object.keys(entry).sort(), ['id', 'label', 'provider', 'steps']);
-    for (const step of view[0].steps) assert.deepEqual(Object.keys(step).sort(), ['actionId', 'id', 'label']);
+    for (const step of view[0].steps) assert.deepEqual(Object.keys(step).sort(), ['actionId', 'after', 'id', 'label']);
   });
 });
 
