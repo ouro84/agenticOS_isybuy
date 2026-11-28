@@ -912,7 +912,7 @@ export function actionSummary(action: Action, index: readonly IndexedRun[], regi
     schedule: action.schedule ?? null,
     description: typeof action.description === 'string' && action.description !== '' ? action.description : null,
     details: detailsSummary(action.details),
-    outputs: [...action.outputs],
+    outputs: [...(action.outputs ?? [])],
     stateOf: action.stateOf ?? null,
     skill: skillName(action),
     agent: action.runner === 'claude' ? action.agent ?? null : null,
