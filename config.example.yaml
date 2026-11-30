@@ -60,3 +60,9 @@
 # Pris par chaque nouveau run tout de suite, par la sonde au redémarrage du serveur. À couper après la mesure.
 # Défaut : false.
 # claudeDebugLog: true
+
+# Modèle d'une action claude qui ne déclare ni model: ni fiche d'agent (#81, ADR-0042) : haiku, sonnet ou opus.
+# inherit : aucun --model, le modèle de %USERPROFILE%\.claude\settings.json s'applique (comportement d'avant #81).
+# Ordre : model: du manifeste, puis fiche d'agent, puis cette clé. Le choix fait au lancement passe avant tout.
+# Défaut : sonnet.
+# defaultModel: haiku
