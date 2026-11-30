@@ -28,7 +28,6 @@ let root: string;
 let runsDir: string;
 let config: string;
 let registryFile: string;
-let journalFile: string;
 let server: ServerHandle;
 /** Lanceur du serveur : réel par défaut, remplaçable test par test. */
 let launcher: Launcher = (req) => launchByCli(req);
@@ -86,12 +85,6 @@ async function waitDetail(id: string, ok: (detail: any) => boolean): Promise<any
 
 const addSession = (sid: string) => writeFileSync(path.join(config, 'projects', 'C--work', `${sid}.jsonl`), '{}\n');
 
-/** Heure locale sans fuseau, au format du journal AgentPO. */
-function localStamp(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-}
-
 before(async () => {
   for (const name of ENV_NAMES) savedEnv[name] = process.env[name];
   root = mkdtempSync(path.join(tmpdir(), 'agenticos-chain-'));
@@ -103,14 +96,6 @@ before(async () => {
   writeFileSync(path.join(site, 'index.html'), '<!doctype html><title>test</title>');
   const script = path.join(root, 'echo.mjs');
   writeFileSync(script, "console.log(`STATUT: OK — ${process.argv.slice(2).join(' ')}`);\n");
-  journalFile = path.join(root, '_execution.log');
-  const yesterday = new Date(Date.now() - 3_600_000);
-  writeFileSync(journalFile, [
-    `${localStamp(new Date(yesterday.getTime() - 3_600_000))} hygiene OK 4s`,
-    `${localStamp(new Date(yesterday.getTime() - 1_800_000))} graphe OK 5s`,
-    `${localStamp(new Date(Date.now() - 60_000))} graphe DEBUT`,
-    '',
-  ].join('\n'));
   registryFile = path.join(root, 'actions.yaml');
   const node = JSON.stringify(process.execPath);
   writeFileSync(registryFile, [
@@ -127,12 +112,6 @@ before(async () => {
     `  - { id: echo, label: Echo, runner: script, command: ${node}, args: [${JSON.stringify(script)}, "{{mot}}"], params: [{ name: mot, required: true }] }`,
     `  - { id: audit, label: Audit, runner: script, command: ${node}, args: [${JSON.stringify(script)}, audit] }`,
     `  - { id: graphe, label: Graphe, runner: script, command: ${node}, args: [${JSON.stringify(script)}, graphe] }`,
-    'legacy_journal:',
-    '  provider: AgentPO',
-    `  file: ${JSON.stringify(journalFile)}`,
-    '  format: agentpo-execution-log',
-    '  actions: { hygiene: audit, graphe: graphe }',
-    '  statuses: { OK: OK, ECHEC: ECHEC }',
     '',
   ].join('\n'));
   Object.assign(process.env, {
@@ -222,7 +201,7 @@ describe('POST /api/runs/:id/continue (AC-4)', () => {
     assert.equal(brief.stateRun.id, parent.id, 'une suite n’est jamais une lecture d’état');
   });
 
-  it('préconditions → 409 { error, code, reason } sans spawn ; entrée héritée → 409 ; id inconnu → 404', async () => {
+  it('préconditions → 409 { error, code, reason } sans spawn ; ancien id `legacy:` ou id inconnu → 404', async () => {
     const parent = await parentRun('IDT-11');
     await waitDetail(parent.id, (value) => value.continuable !== null);
     rmSync(path.join(config, 'projects', 'C--work', `${PARENT_SID}.jsonl`));
@@ -234,11 +213,8 @@ describe('POST /api/runs/:id/continue (AC-4)', () => {
     const detail = (await send(`/api/runs/${parent.id}`)).json;
     assert.equal(detail.continuable.ok, false);
     assert.equal(detail.continuable.code, 'session-missing');
-    const legacyId = (await send('/api/runs')).json.items.find((item: any) => item.legacy)?.id;
-    assert.ok(legacyId);
-    const legacy = await post(`/api/runs/${encodeURIComponent(legacyId)}/continue`, { prompt: 'x' });
-    assert.equal(legacy.status, 409);
-    assert.match(legacy.json.reason, /entrée héritée/);
+    const legacy = await post(`/api/runs/${encodeURIComponent('legacy:2026-10-13T14:31:13|hygiene|OK')}/continue`, { prompt: 'x' });
+    assert.equal(legacy.status, 404, 'ancien id `legacy:` : id inconnu');
     assert.equal((await post('/api/runs/20261109-000000-agent-0000/continue', { prompt: 'x' })).status, 404);
     assert.equal(calls.length, 0);
     addSession(PARENT_SID);
@@ -395,24 +371,9 @@ describe('POST /api/runs/:id/replay (AC-3, AC-4)', () => {
     }
   });
 
-  it('entrée héritée finie → rejouée sans paramètre ; routine en cours dans le journal → 409 ; cloud-trigger → 422 ; inconnu → 404', async () => {
-    const items = (await send('/api/runs')).json.items as any[];
-    const hygiene = items.find((item) => item.legacy && item.actionId === 'audit');
-    assert.ok(hygiene, 'entrée héritée hygiene visible');
-    const reply = await post(`/api/runs/${encodeURIComponent(hygiene.id)}/replay`);
-    assert.equal(reply.status, 202, reply.body);
-    const replay = await waitFinal(reply.json.id);
-    assert.equal(replay.replayOf, hygiene.id);
-    assert.deepEqual(replay.params, {});
-
-    const graphe = items.find((item) => item.legacy && item.actionId === 'graphe' && item.status === 'OK');
-    assert.ok(graphe, 'entrée héritée graphe finie visible');
+  it('ancien id `legacy:` → 404 ; inconnu → 404 ; sans spawn', async () => {
     calls.length = 0;
-    const running = await post(`/api/runs/${encodeURIComponent(graphe.id)}/replay`);
-    assert.equal(running.status, 409);
-    assert.match(running.json.error, /routine en cours dans le journal/);
-    const open = items.find((item) => item.legacy && item.actionId === 'graphe' && item.status === 'EN_COURS');
-    assert.equal((await post(`/api/runs/${encodeURIComponent(open.id)}/replay`)).status, 409);
+    assert.equal((await post(`/api/runs/${encodeURIComponent('legacy:2026-10-13T14:31:13|hygiene|OK')}/replay`)).status, 404);
     assert.equal((await post('/api/runs/20261109-000000-x-0000/replay')).status, 404);
     assert.equal(calls.length, 0);
   });

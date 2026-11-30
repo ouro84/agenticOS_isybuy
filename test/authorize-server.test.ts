@@ -8,12 +8,11 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import type { LegacyEntry } from '../src/providers/agentpo-journal.ts';
 import { proposalsFingerprint, readProposals } from '../src/runs/proposals.ts';
 import type { LaunchRequest, LaunchResult, Launcher } from '../src/server/launcher.ts';
 import { startServer } from '../src/server/serve.ts';
 import type { ServerHandle } from '../src/server/serve.ts';
-import { legacySummary, runSummary } from '../src/server/view.ts';
+import { runSummary } from '../src/server/view.ts';
 import { runMeta } from './fixtures/runs/setup.ts';
 import { waitUntil } from './helpers/wait.ts';
 
@@ -330,12 +329,10 @@ describe('POST /api/runs/:id/authorize — refus avant tout spawn', () => {
     assert.equal(calls.length, 0);
   });
 
-  it('404 : run inconnu, id invalide ; 409 no-session : entrée héritée', async () => {
+  it('404 : run inconnu, id invalide, ancien id `legacy:`', async () => {
     assert.equal((await authorize('20261117-999999-agent-ffff', { allow: [1] })).status, 404);
     assert.equal((await authorize('..%2Fx', { allow: [1] })).status, 404);
-    const legacy = await authorize('legacy:2026-10-13T14:31:13|hygiene|OK', { allow: [1] });
-    assert.equal(legacy.status, 409);
-    assert.equal(legacy.json.code, 'no-session');
+    assert.equal((await authorize('legacy:2026-10-13T14:31:13|hygiene|OK', { allow: [1] })).status, 404);
   });
 
   it('409 { error, code, reason } sans spawn : run non A_VALIDER, sans proposition accordable, refusé, déjà autorisé, action retirée', async () => {
@@ -495,7 +492,7 @@ describe('/api/runs/:id/decision — refuser, annuler', () => {
     assert.equal((await detail(parent)).decision, null, 'rien n’a été posé');
   });
 
-  it('404 : run inconnu, id invalide, entrée héritée', async () => {
+  it('404 : run inconnu, id invalide, ancien id `legacy:`', async () => {
     for (const id of ['20261117-999999-agent-ffff', '..%2Fx', 'legacy:2026-10-13T14:31:13|hygiene|OK']) {
       assert.equal((await decision(id)).status, 404, id);
       assert.equal((await del(`/api/runs/${id}/decision`)).status, 404, id);
@@ -665,24 +662,16 @@ describe('boîte CR et résumés', () => {
     assert.equal(item.decision, null);
   });
 
-  it('liste blanche des champs d’un résumé de run, identique pour une entrée héritée', async () => {
+  it('liste blanche des champs d’un résumé de run', async () => {
     const id = await writeRun();
     const item = (await send('/api/runs?limit=200')).json.items.find((entry: any) => entry.id === id);
     const expected = [
-      'actionId', 'childrenCount', 'cause', 'costByModel', 'costUsd', 'createdAt', 'decision', 'durationMs', 'endedAt', 'hasTranscript', 'id', 'label', 'legacy',
+      'actionId', 'childrenCount', 'cause', 'costByModel', 'costUsd', 'createdAt', 'decision', 'durationMs', 'endedAt', 'hasTranscript', 'id', 'label',
       'model', 'outputsCount', 'paramPreview', 'parentRunId', 'proposalsCount', 'provider', 'queuePosition', 'questionsCount', 'queued', 'readAt', 'replayOf', 'rootRunId', 'runner',
       'sessionId', 'startedAt', 'status', 'stopRequestedAt',
     ].sort();
     // La liste (GET /api/runs) ajoute le rattachement au sujet (ADR-0034) ; le résumé lui-même ne le porte pas.
     assert.deepEqual(Object.keys(item).sort(), [...expected, 'subjectId', 'subjectInferred'].sort());
-    const legacy: LegacyEntry = {
-      id: 'legacy:2026-10-13T14:31:13|hygiene|OK', legacy: true, provider: 'AgentPO', routine: 'hygiene', rawStatus: 'OK', actionId: 'audit-hygiene',
-      actionKnown: true, status: 'OK', cause: null, startedAt: '2026-10-13T14:31:13.000Z', endedAt: '2026-10-13T14:31:20.000Z', durationMs: null, reportPath: null,
-    };
-    const summary = legacySummary(legacy, () => undefined);
-    assert.deepEqual(Object.keys(summary).sort(), expected);
-    assert.equal(summary.proposalsCount, 0);
-    assert.equal(summary.decision, null);
     assert.deepEqual(Object.keys(runSummary({ folder: id, meta: JSON.parse(readFileSync(metaFile(id), 'utf8')), marks: { readAt: null }, hasTranscript: false, transcriptSize: null, metaStat: { mtimeMs: 0, size: 0 }, marksStat: null, reportCache: null })).sort(), expected);
   });
 

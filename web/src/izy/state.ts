@@ -6,7 +6,7 @@
 //      Panne récente et décision à prendre passent d'abord : elles attendent un geste d'Arnaud. Ensuite, si un run
 //      tourne, iZy est au travail, même boîte vide (décision d'Arnaud du 23 novembre 2026) ; content vient après.
 //      Règle D11 : seule une panne non lue, finie depuis moins de `panne_heures`, met iZy en mine « panne » ;
-//      les vieux échecs hérités restent dans la boîte sans figer sa mine. `nextDeadline` dit quand le temps seul
+//      les vieux échecs restent dans la boîte sans figer sa mine. `nextDeadline` dit quand le temps seul
 //      changera la mine (fin des 5 s de coupure, panne qui vieillit), pour poser un seul minuteur.
 //   2. La file de la bulle (`offerLine`, `dismissLine`, `releaseLine`…) : une réplique affichée, une en attente au
 //      plus ; priorités, cadence des répliques d'ambiance, fusion des fins de run proches en `lot_termine`,
@@ -56,7 +56,7 @@ export function recentFailure(items: readonly InboxItem[], now: number, panneHeu
   const limit = panneHeures * HOUR_MS;
   let best: InboxItem | null = null;
   for (const item of items) {
-    if (item.group !== 'echecs' || item.readAt !== null || item.legacy) continue;
+    if (item.group !== 'echecs' || item.readAt !== null) continue;
     const at = ended(item);
     if (Number.isNaN(at) || now - at >= limit) continue;
     if (!best || at > ended(best)) best = item;

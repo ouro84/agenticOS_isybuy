@@ -65,14 +65,14 @@ export function decideKindOf(run: RunSummary, flag: InboxFlags | undefined, rece
 const ms = (value: string): number => Date.parse(value);
 
 /**
- * Recette en attente (D191, D217, D218) : rôle recette, OK ou PARTIEL, pas héritée, sans suite, aucune marque `recette`
+ * Recette en attente (D191, D217, D218) : rôle recette, OK ou PARTIEL, sans suite, aucune marque `recette`
  * lisible, et aucune étape de la même action marquée `fait` ou `sans-objet` après le début du run (ADR-0032). La lecture
  * (`readAt`) ne compte pas : une recette lue reste à faire.
  */
 export function isRecettePending(input: {
-  status: RunStatus; legacy: boolean; recette: boolean; childrenCount: number; mark: RecetteMark | null; createdAt: string; stepMarkedAt: readonly string[];
+  status: RunStatus; recette: boolean; childrenCount: number; mark: RecetteMark | null; createdAt: string; stepMarkedAt: readonly string[];
 }): boolean {
-  if (!input.recette || input.legacy) return false;
+  if (!input.recette) return false;
   if (input.status !== 'OK' && input.status !== 'PARTIEL') return false;
   if (input.childrenCount > 0 || input.mark !== null) return false;
   const created = ms(input.createdAt);

@@ -8,7 +8,7 @@ import { dirMtime, scanDrift } from './drift.ts';
 import type { DriftEntry, DriftScan } from './drift.ts';
 import { fileSignature, loadRegistry } from './load.ts';
 import type { LoadOptions, RegistryStat } from './load.ts';
-import type { FileSignature, LegacyJournal, Registry, RegistryIssue } from './schema.ts';
+import type { FileSignature, Registry, RegistryIssue } from './schema.ts';
 
 /** Un fichier modifié il y a moins de 2 s est relu à chaque appel (horloge de fichiers grossière, OneDrive). */
 export const FRESH_MTIME_MS = 2_000;
@@ -27,7 +27,7 @@ export interface LiveSnapshot {
   /** Augmente à chaque empreinte nouvelle ; les appelants mémorisent par version. */
   version: number;
   fingerprint: string;
-  /** Erreurs du registre, de la dérive et du journal hérité ; 50 au plus, messages bornés. */
+  /** Erreurs du registre et de la dérive ; 50 au plus, messages bornés. */
   errors: TimedIssue[];
   errorsTruncated: number;
   undeclared: DriftEntry[];
@@ -40,18 +40,9 @@ export interface LiveRegistryOptions {
   now?: () => number;
   load?: (file: string, options: LoadOptions) => Registry;
   scan?: typeof scanDrift;
-  /** `legacy_journal` lu au démarrage du serveur : sa modification demande un redémarrage. */
-  legacyBaseline?: LegacyJournal | null;
 }
 
 const sameSignature = (a: FileSignature, b: FileSignature): boolean => JSON.stringify(a) === JSON.stringify(b);
-
-/** Configuration comparée d'un journal hérité (la ligne de déclaration n'entre pas en compte). */
-function legacyKey(journal: LegacyJournal | null | undefined): string | null {
-  if (!journal) return null;
-  const { provider, file, format, actions, statuses } = journal;
-  return JSON.stringify({ provider, file: file.toLowerCase(), format, actions, statuses });
-}
 
 /** mtime « frais » : dans les 2 s autour du chargement ; un mtime dans le futur lointain (autre PC) ne l'est pas. */
 const isFresh = (mtimeMs: number, statAt: number): boolean => mtimeMs >= statAt - FRESH_MTIME_MS && mtimeMs <= statAt + FRESH_MTIME_MS;
@@ -62,7 +53,6 @@ export class LiveRegistry {
   private readonly now: () => number;
   private readonly load: (file: string, options: LoadOptions) => Registry;
   private readonly scan: typeof scanDrift;
-  private readonly legacyBaseline: string | null | undefined;
   private snapshot: LiveSnapshot | null = null;
   /** Instantané issu d'une exception : ses fichiers sont inconnus, chaque appel retente le chargement. */
   private failed = false;
@@ -76,7 +66,6 @@ export class LiveRegistry {
     this.now = options.now ?? Date.now;
     this.load = options.load ?? loadRegistry;
     this.scan = options.scan ?? scanDrift;
-    this.legacyBaseline = options.legacyBaseline === undefined ? undefined : legacyKey(options.legacyBaseline);
   }
 
   /** Registre courant : rechargé si un fichier, un dossier de dérive ou un mtime récent l'exige. Ne lève jamais. */
@@ -111,7 +100,7 @@ export class LiveRegistry {
     } catch (error) {
       // Exception inattendue : registre vide avec l'erreur, jamais la version précédente (ADR-0013).
       registry = {
-        actions: [], legacyJournals: [], warnings: [],
+        actions: [], warnings: [],
         errors: [{ file: this.file, line: 0, message: `registre illisible : ${(error as Error).message}` }],
         files: [{ path: this.file, signature: fileSignature(this.file, this.stat) }], statAt: this.now(), fileErrors: 1,
         rootBroken: true,
@@ -122,9 +111,6 @@ export class LiveRegistry {
     this.dirs = scan.dirs;
 
     const issues: RegistryIssue[] = [...registry.errors, ...scan.errors];
-    if (this.legacyBaseline !== undefined && !registry.rootBroken && legacyKey(registry.legacyJournals[0]) !== this.legacyBaseline) {
-      issues.push({ file: this.file, line: 0, field: 'legacy_journal', message: 'journal hérité : configuration modifiée, redémarrage nécessaire' });
-    }
 
     const seen = new Map<string, string>();
     const at = new Date(this.now()).toISOString();

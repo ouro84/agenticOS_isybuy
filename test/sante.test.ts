@@ -137,7 +137,6 @@ describe('orphelins — entrée du bandeau', () => {
   function makeApp(now: () => number) {
     const idx = startIndex();
     const marks = new MarksStore({ index: idx });
-    marks.start();
     const app = createApp({ index: idx, marks, search: new SearchIndex(), distDir: fixture.site, getPort: () => 1, now });
     const health = async () => ((await (await app.request('/api/health', { headers: host })).json()) as { errors: HealthEntry[] }).errors;
     const mark = (id: string, method: 'POST' | 'DELETE') => app.request(`/api/runs/${id}/read`, { method, headers: { ...host, ...WRITE } });
@@ -318,7 +317,6 @@ describe('orphelins — worker qui n’a pas pu démarrer', () => {
     addRun(id, { status: 'ECHEC', cause: `${ORPHAN_CAUSES.spawnFailed} : spawn EAGAIN`, endedAt: new Date().toISOString() });
     const idx = startIndex();
     const marks = new MarksStore({ index: idx });
-    marks.start();
     const app = createApp({ index: idx, marks, search: new SearchIndex(), distDir: fixture.site, getPort: () => 1 });
     const errors = ((await (await app.request('/api/health', { headers: { host: '127.0.0.1:1' } })).json()) as { errors: HealthEntry[] }).errors;
     assert.match(errors.find((error) => error.id === `orphelin:${id}`)!.message, /n'a pas pu démarrer : spawn EAGAIN/);

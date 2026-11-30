@@ -1,7 +1,6 @@
 // Export des marques (#23) : une ligne par run AgenticOS, avec ce qu'Arnaud en a fait (lu, refusé, autorisé,
 // rejoué, continué, et la marque `qualite` d'ADR-0039). L'OS donne les faits ; le fournisseur en tire ses taux
-// d'acceptation (ADR-0001). Lecture seule des dossiers de runs : fichiers = vérité (ADR-0003). Les entrées héritées
-// n'y sont pas.
+// d'acceptation (ADR-0001). Lecture seule des dossiers de runs : fichiers = vérité (ADR-0003).
 
 import { readdirSync } from 'node:fs';
 import { parseQualityMark } from '../quality/mark.ts';

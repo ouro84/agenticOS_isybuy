@@ -13,7 +13,7 @@ import type { ActionActivity, LastResult } from '../web/src/actionsModel.ts';
 const NOW = Date.parse('2026-11-20T13:00:00.000Z');
 
 const run = (patch: Partial<RunSummary>): RunSummary => ({
-  id: 'r', legacy: false, actionId: 'a', label: 'A', provider: 'P', runner: 'claude', status: 'OK', cause: null,
+  id: 'r', actionId: 'a', label: 'A', provider: 'P', runner: 'claude', status: 'OK', cause: null,
   createdAt: '2026-11-20T10:00:00.000Z', startedAt: null, endedAt: null, durationMs: null, costUsd: null, sessionId: null,
   parentRunId: null, readAt: null, hasTranscript: false, outputsCount: 0, queued: false, ...patch,
 } as RunSummary);
@@ -42,9 +42,9 @@ describe('activité par action', () => {
 
   it('prend le plus récent du Planificateur et de la liste', () => {
     const activity = { last: { id: 'x', status: 'OK' as const, at: '2026-11-19T10:00:00.000Z' }, running: null };
-    const a = action({ planned: planned({ lastRun: { id: 'legacy:1', status: 'PANNE', at: '2026-11-18T10:00:00.000Z', legacy: true } }) });
+    const a = action({ planned: planned({ lastRun: { id: 'planifie', status: 'PANNE', at: '2026-11-18T10:00:00.000Z' } }) });
     assert.equal(lastResultOf(a, activity)?.id, 'x');
-    assert.equal(lastResultOf(a, { last: null, running: null })?.id, 'legacy:1');
+    assert.equal(lastResultOf(a, { last: null, running: null })?.id, 'planifie');
   });
 });
 
@@ -167,7 +167,7 @@ describe('défaut récent (#79)', () => {
   });
 
   it('un résultat plus récent qui n’est pas un défaut efface le défaut (liste ou Planificateur)', () => {
-    const planifie = view({ planned: planned({ lastRun: { id: 'p', status: 'PANNE', at: ago(3), legacy: false } }) });
+    const planifie = view({ planned: planned({ lastRun: { id: 'p', status: 'PANNE', at: ago(3) } }) });
     assert.equal(recentDefect(planifie, idle(result('OK', 1)), NOW), null);
     // Inversement : un OK plus ancien ne masque pas la panne plus récente.
     assert.equal(recentDefect(planifie, idle(result('OK', 5)), NOW)?.runId, 'p');
@@ -237,7 +237,7 @@ describe('blocs d’actions (#79)', () => {
       view({ id: 'a' }),
       view({ id: 'b' }),
       view({ id: 'c' }),
-      view({ id: 'd', planned: planned({ lastRun: { id: 'p', status: 'PANNE', at: ago(3), legacy: false } }) }),
+      view({ id: 'd', planned: planned({ lastRun: { id: 'p', status: 'PANNE', at: ago(3) } }) }),
     ];
     const activity = activities({ a: result('A_VALIDER', 1), b: result('A_REPONDRE', 1), c: result('PARTIEL', 1), d: result('OK', 1) });
     assert.equal(keys(actionBlocks(input({ actions, activity }))).includes('a-regarder'), false);

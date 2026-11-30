@@ -7,7 +7,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { LiveRegistry } from '../src/registry/live.ts';
-import { loadRegistry } from '../src/registry/load.ts';
 import { createApp } from '../src/server/app.ts';
 import type { IndexReader, RegistryView } from '../src/server/app.ts';
 import type { LaunchRequest } from '../src/server/launcher.ts';
@@ -180,13 +179,9 @@ describe('serveur sur le registre courant (03-04)', () => {
 describe('createApp et registre courant (03-04, AC-4)', () => {
   const empty: IndexReader = { epoch: 0, startedAt: '', list: () => [], get: () => undefined, report: () => null, errors: () => [] };
 
-  it('une lecture du registre par requête, libellés hérités du registre courant ; 500 entrées héritées : un stat par fichier surveillé', async () => {
+  it('une lecture du registre par requête, libellés du registre courant ; un stat par fichier surveillé', async () => {
     const dir = mkdtempSync(path.join(root, 'compte-'));
     write(path.join(dir, 'actions.yaml'), ['actions:', ACTION('hygiene', 'Audit d’hygiène')].join('\n'));
-    const journal = path.join(dir, '_execution.log');
-    const lines: string[] = [];
-    for (let i = 0; i < 500; i++) lines.push(`2026-10-${String(1 + (i % 28)).padStart(2, '0')}T10:${String(i % 60).padStart(2, '0')}:00 hygiene OK 4s`);
-    writeFileSync(journal, lines.join('\n') + '\n');
     let stats = 0;
     const live = new LiveRegistry(path.join(dir, 'actions.yaml'), {
       stat: (file) => {
@@ -205,13 +200,11 @@ describe('createApp et registre courant (03-04, AC-4)', () => {
     const marks = new MarksStore({ index: { ...empty, setMarks: () => {} } });
     const app = createApp({
       index: empty, marks, search: new SearchIndex(), distDir: root, getPort: () => 1, registry,
-      journal: { config: { provider: 'AgentPO', file: journal, format: 'agentpo-execution-log', actions: { hygiene: 'hygiene' }, statuses: { OK: 'OK' } }, dir },
     });
     const response = await app.request('/api/runs?limit=600', { headers: { host: '127.0.0.1:1' } });
     assert.equal(response.status, 200);
-    const body = await response.json() as { items: { label: string }[] };
-    assert.equal(body.items.length, 500);
-    assert.ok(body.items.every((item) => item.label === 'Audit d’hygiène'), 'libellé du registre courant');
+    const body = await response.json() as { actions: { id: string; label: string }[] };
+    assert.deepEqual(body.actions, [{ id: 'hygiene', label: 'Audit d’hygiène' }], 'libellé du registre courant');
     assert.equal(reads, 1, 'une lecture du registre par requête');
     assert.ok(stats <= watched, `${stats} stat pour ${watched} fichier(s) surveillé(s)`);
   });
@@ -234,15 +227,5 @@ describe('createApp et registre courant (03-04, AC-4)', () => {
     }
     const actions = await (await app.request('/api/actions', { headers: { host: '127.0.0.1:1' } })).json() as { registryErrors: { message: string }[] };
     assert.ok(actions.registryErrors.some((issue) => /EBUSY/.test(issue.message)));
-  });
-
-  it('legacy_journal modifié après le démarrage → « redémarrage nécessaire »', () => {
-    const dir = mkdtempSync(path.join(root, 'journal-'));
-    const manifest = (provider: string) => `legacy_journal:\n  provider: ${provider}\n  file: j.log\n  format: agentpo-execution-log\n  actions: { r: a }\n  statuses: { OK: OK }\nactions:\n${ACTION('a')}\n`;
-    write(path.join(dir, 'actions.yaml'), manifest('AgentPO'));
-    const live = new LiveRegistry(path.join(dir, 'actions.yaml'), { legacyBaseline: loadRegistry(path.join(dir, 'actions.yaml')).legacyJournals[0] });
-    assert.deepEqual(live.current().errors, []);
-    write(path.join(dir, 'actions.yaml'), manifest('Autre'));
-    assert.ok(live.current().errors.some((issue) => /redémarrage nécessaire/.test(issue.message)));
   });
 });

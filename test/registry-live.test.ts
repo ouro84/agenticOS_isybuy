@@ -182,21 +182,6 @@ describe('LiveRegistry', () => {
     assert.equal(snapshot.errors[0]!.line, 0);
   });
 
-  it('legacy_journal modifié → « redémarrage nécessaire » ; racine cassée → pas ce message', () => {
-    const journal = (provider: string) => `legacy_journal:\n  provider: ${provider}\n  file: j.log\n  format: agentpo-execution-log\n  actions: { r: a }\n  statuses: { OK: OK }\nactions:\n  - { id: a, label: A, runner: claude, prompt: P }\n`;
-    const dir = setup('journal', { 'actions.yaml': journal('AgentPO') });
-    const baseline = loadRegistry(path.join(dir, 'actions.yaml')).legacyJournals[0]!;
-    const { registry } = live(dir, { legacyBaseline: baseline });
-    assert.deepEqual(registry.current().errors, []);
-    write(path.join(dir, 'actions.yaml'), journal('Autre'), new Date(OLD.getTime() + 1000));
-    assert.ok(registry.current().errors.some((issue) => /redémarrage nécessaire/.test(issue.message)));
-    write(path.join(dir, 'actions.yaml'), 'actions: [\n', new Date(OLD.getTime() + 2000));
-    const broken = registry.current();
-    assert.ok(broken.errors.some((issue) => /YAML invalide/.test(issue.message)));
-    assert.ok(!broken.errors.some((issue) => /redémarrage nécessaire/.test(issue.message)));
-    assert.equal(broken.driftIncomplete, true);
-  });
-
   it('revue : mtime futur lointain → pas de relecture à chaque appel ; dossier de dérive récent → relu', () => {
     const dir = setup('futur', { 'actions.yaml': 'drift:\n  - { dir: c, glob: "*.md" }\n', 'c/a.md': 'x' });
     const future = new Date(clock + 3_600_000);
@@ -228,15 +213,6 @@ describe('LiveRegistry', () => {
     assert.equal(loads, 2);
     crash = false;
     assert.deepEqual(registry.current().errors, []);
-  });
-
-  it('revue : racine valide avec une action invalide → « redémarrage nécessaire » si le journal change', () => {
-    const journal = (provider: string) => `legacy_journal:\n  provider: ${provider}\n  file: j.log\n  format: agentpo-execution-log\n  actions: { r: a }\n  statuses: { OK: OK }\nactions:\n  - 42\n`;
-    const dir = setup('journal-action', { 'actions.yaml': journal('AgentPO') });
-    const baseline = loadRegistry(path.join(dir, 'actions.yaml')).legacyJournals[0]!;
-    const { registry } = live(dir, { legacyBaseline: baseline });
-    write(path.join(dir, 'actions.yaml'), journal('Autre'), new Date(OLD.getTime() + 1000));
-    assert.ok(registry.current().errors.some((issue) => /redémarrage nécessaire/.test(issue.message)));
   });
 
   it('revue : signature prise avant la lecture — un fichier modifié pendant la lecture est relu ensuite', () => {

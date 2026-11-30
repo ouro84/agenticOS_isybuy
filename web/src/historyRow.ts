@@ -26,7 +26,7 @@ export function subjectChip(run: RunSummary, subjects: readonly RunsSubjectRef[]
 
 /**
  * Puce du modèle (#81, ADR-0042) : nom court du modèle relevé, puis le coût s'il est mesuré ; le détail par modèle va
- * dans le `title`. null sans modèle relevé (run d'avant #81, entrée héritée, run pas encore démarré).
+ * dans le `title`. null sans modèle relevé (run d'avant #81, run pas encore démarré).
  */
 export function modelChip(run: RunSummary): { text: string; title: string } | null {
   if (typeof run.model !== 'string' || run.model === '') return null;

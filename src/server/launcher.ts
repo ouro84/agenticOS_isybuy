@@ -37,7 +37,7 @@ export interface RunLaunchRequest {
   params: ParamValues;
   /** Registre chargé par le serveur ; jamais choisi par la requête. */
   registryFile: string;
-  /** Rejouer : id du run (ou de l'entrée héritée) relancé, transmis en `--replay-of`. */
+  /** Rejouer : id du run relancé, transmis en `--replay-of`. */
   replayOf?: string;
   /** Sujet rattaché explicitement (ADR-0029), transmis en `--sujet` ; validé par le serveur, revalidé par le CLI qui fait foi. */
   subjectId?: string;

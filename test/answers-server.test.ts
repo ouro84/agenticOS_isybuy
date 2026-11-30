@@ -398,10 +398,9 @@ describe('POST /api/runs/:id/answer', () => {
     assert.equal(n, 2);
   });
 
-  it('entrée héritée : 409 no-session', async () => {
+  it('ancien id `legacy:` : 404, comme un id inconnu', async () => {
     const reply = await answer('legacy:zzz', { expect: FP, answers: ANSWERS });
-    assert.equal(reply.status, 409);
-    assert.equal(reply.json.code, 'no-session');
+    assert.equal(reply.status, 404);
   });
 
   it('empreinte périmée : 409 questions-changed, pas de lancement', async () => {

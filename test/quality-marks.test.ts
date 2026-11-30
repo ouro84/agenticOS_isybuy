@@ -1,7 +1,6 @@
 // MarksStore.recordQuality / clearQuality (#42, ADR-0039) : marque `qualite` du marks.json d'un run, posée par le serveur seul.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, afterEach, beforeEach, describe, it } from 'node:test';
 import type { QualityMark } from '../src/quality/mark.ts';
@@ -25,12 +24,9 @@ const telQuel: QualityMark = { verdict: 'tel-quel', geste: 'autoriser', at: AT }
 beforeEach(() => {
   fixture = copyRunsFixture();
   roots.push(fixture.root);
-  const state = mkdtempSync(path.join(tmpdir(), 'agenticos-marks-quality-'));
-  roots.push(state);
   index = new RunIndex({ watch: false });
   index.start();
-  marks = new MarksStore({ index, now: () => NOW, dir: state });
-  marks.start();
+  marks = new MarksStore({ index, now: () => NOW });
 });
 afterEach(() => index.stop());
 after(() => {
@@ -86,7 +82,7 @@ describe('MarksStore.recordQuality', () => {
 
   it('run disparu : l’erreur qualite:<id> est purgée', () => {
     let present = true;
-    const gone = new MarksStore({ index: { get: (id: string) => (present ? index.get(id) : undefined), list: () => index.list(), setMarks: (id: string, m: never) => index.setMarks(id, m), errors: () => [] } as never, now: () => NOW, dir: path.dirname(fixture.root) });
+    const gone = new MarksStore({ index: { get: (id: string) => (present ? index.get(id) : undefined), list: () => index.list(), setMarks: (id: string, m: never) => index.setMarks(id, m), errors: () => [] } as never, now: () => NOW });
     writeFileSync(marksFile(), '{ pas du json');
     gone.recordQuality(RUN, telQuel);
     assert.ok(gone.errors().some((e) => e.id === `qualite:${RUN}`));

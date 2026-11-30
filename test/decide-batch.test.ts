@@ -11,7 +11,7 @@ import type { BatchStep } from '../web/src/decideBatch.ts';
 
 function run(id: string): RunSummary {
   return {
-    id, legacy: false, actionId: 'a', label: 'A', provider: 'p', runner: 'claude', status: 'OK', cause: null,
+    id, actionId: 'a', label: 'A', provider: 'p', runner: 'claude', status: 'OK', cause: null,
     createdAt: '2026-11-20T08:00:00.000Z', startedAt: null, endedAt: null, durationMs: null, costUsd: null,
     sessionId: null, parentRunId: null, readAt: null, hasTranscript: true, outputsCount: 0, queued: false, queuePosition: null,
     stopRequestedAt: null,
@@ -27,7 +27,7 @@ function proposal(n: number, tool: string, grantable = true): Proposal {
   return { n, tool, target: 't', preview: 'p', previewTruncated: false, issue: null, grantable, blockedReason: null, attempted: false };
 }
 function detail(id: string, items: Proposal[], fingerprint = `fp-${id}`): RunDetail {
-  return { ...run(id), proposals: { items, error: null, fingerprint }, marks: { readAt: null }, meta: null, report: null, reportError: null, outputs: [], permissionDenials: null };
+  return { ...run(id), proposals: { items, error: null, fingerprint }, marks: { readAt: null }, meta: null, report: null, outputs: [], permissionDenials: null };
 }
 
 describe('planBatch', () => {

@@ -444,7 +444,7 @@ describe('agenticos continue (CLI)', () => {
       ['prompt-file > 64 Ko', [parent.id, '--prompt-file', promptFile('y'.repeat(64 * 1024 + 1), 'gros.txt')], undefined, /trop longue/],
       ['id inconnu', ['20261109-000000-agent-0000'], 'x', /run introuvable/],
       ['id invalide', ['../x'], 'x', /id de run invalide/],
-      ['entrée héritée', ['legacy:2026-11-01T07:00|audit|OK'], 'x', /entrée héritée : aucune session/],
+      ['ancien id legacy:', ['legacy:2026-11-01T07:00|audit|OK'], 'x', /id de run invalide/],
     ];
     for (const [label, args, input, message] of cases) {
       const before = runCount();
@@ -495,11 +495,9 @@ describe('agenticos continue (CLI)', () => {
     assert.equal(meta.replayOf, parent.id);
     assert.equal(meta.parentRunId, null);
     assert.deepEqual(meta.params, parent.params);
-    const legacy = cliRun(['run', 'simple', '--registry', registry, '--replay-of', 'legacy:2026-11-01T07:00|audit|OK']);
-    assert.equal(legacy.code, 0, legacy.stderr);
-    assert.equal(readMetaOf(legacy.id!).replayOf, 'legacy:2026-11-01T07:00|audit|OK');
     const before = runCount();
     assert.equal(cliRun(['run', 'simple', '--registry', registry, '--replay-of', '../x']).code, 2);
+    assert.equal(cliRun(['run', 'simple', '--registry', registry, '--replay-of', 'legacy:2026-11-01T07:00|audit|OK']).code, 2, 'ancien id legacy: invalide');
     assert.equal(cliRun(['run', 'simple', '--registry', registry, '--continue-of', parent.id]).code, 2);
     assert.equal(runCount(), before);
   });

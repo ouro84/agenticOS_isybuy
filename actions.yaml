@@ -42,15 +42,3 @@ actions:
 # Transition, à déplacer dans le manifeste d'AgentPO (ADR-0013).
 drift:
   - { dir: ../AgentPO/scripts/consignes, glob: "**/*.md", ignore: ["_*.md"] }
-
-# Transition (ADR-0001, ADR-0010) : journal des routines AgentPO encore lancées par Invoke-Routine.ps1.
-# À déplacer dans AgentPO/.agenticos/actions.yaml (proposition dans .paul/phases/02-voir/). Retiré en M5.
-legacy_journal:
-  provider: AgentPO
-  file: ../AgentPO/journal/routines/_execution.log
-  format: agentpo-execution-log
-  actions: { hygiene: audit-hygiene, reporting: collecte-reporting, sprint: fin-de-sprint, graphe: rafraichissement-graphe, veille: veille }
-  # INTERROMPU (processus disparu) et QUOTA (reprise=HH:mm, abandon …) : socle des routines du 18 novembre 2026.
-  statuses: { OK: OK, PARTIEL: PARTIEL, PANNE: PANNE, PANNE-MOTCLE: PANNE, INCONNU: INCONNU, ECHEC: ECHEC, A-COMPLETER: PARTIEL, INTERROMPU: ECHEC, QUOTA: ECHEC }
-  # Lignes d'étape entre DEBUT et la fin (`calcul faits OK 1s …`, `extraction reutilisee …`) : elles ne ferment pas le run.
-  steps: [calcul, extraction]

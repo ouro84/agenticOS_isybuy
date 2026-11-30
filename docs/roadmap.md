@@ -35,7 +35,7 @@ Le serveur et une première interface pour relire et suivre.
 
 - Serveur Hono sur `127.0.0.1`, index en mémoire reconstruit depuis `runs/` (R11).
 - Boîte CR, historique, recherche et filtres (R26, R31).
-- Lecture seule de `_execution.log` d'AgentPO et de l'état du brief (R17).
+- Lecture seule de `_execution.log` d'AgentPO et de l'état du brief (R17). Journal retiré le 30 novembre 2026 (ADR-0043).
 - Run en direct par SSE (R28).
 - Démarrage du serveur à l'ouverture de session.
 

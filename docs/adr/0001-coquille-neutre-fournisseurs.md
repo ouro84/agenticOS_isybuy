@@ -14,5 +14,5 @@ AgenticOS est une coquille sans intelligence métier : registre des actions, lan
 
 - Une refonte d'AgentPO ne casse pas l'OS tant que son manifeste reste valide.
 - Des agents sans lien avec le produit trouvent leur place.
-- L'OS doit rester générique : aucun cas particulier « AgentPO » dans le code hors de l'adaptateur de transition qui lit `_execution.log`.
+- L'OS doit rester générique : aucun cas particulier « AgentPO » dans le code hors de l'adaptateur de transition qui lit `_execution.log`. Cet adaptateur est retiré le 30 novembre 2026 (ADR-0043) : il n'y a plus d'exception.
 - AgentPO doit tenir son manifeste à jour ; une détection de dérive le rappelle (PRD R3).

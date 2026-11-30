@@ -538,7 +538,7 @@ describe('RunIndex — état « décidé » dérivé (ADR-0015)', () => {
 
 describe('boîte CR : A_REPONDRE', () => {
   const summary = (patch: Partial<RunSummary>): RunSummary => ({
-    id: 'p', legacy: false, actionId: 'audit', label: 'Audit', provider: 'AgentPO', runner: 'claude', status: 'OK',
+    id: 'p', actionId: 'audit', label: 'Audit', provider: 'AgentPO', runner: 'claude', status: 'OK',
     cause: null, createdAt: '2026-11-23T09:00:00Z', startedAt: '2026-11-23T09:00:00Z', endedAt: null, durationMs: null,
     costUsd: null, sessionId: null, parentRunId: null, readAt: null, hasTranscript: false, outputsCount: 0, ...patch,
   });
@@ -600,7 +600,7 @@ describe('boîte CR : lecture de la to-do Notion (ADR-0030)', () => {
 
 describe('boîte CR : A_VALIDER', () => {
   const summary = (patch: Partial<RunSummary>): RunSummary => ({
-    id: 'v', legacy: false, actionId: 'rituel', label: 'Rituel', provider: 'AgentPO', runner: 'claude', status: 'A_VALIDER',
+    id: 'v', actionId: 'rituel', label: 'Rituel', provider: 'AgentPO', runner: 'claude', status: 'A_VALIDER',
     cause: null, createdAt: '2026-11-24T21:41:00Z', startedAt: '2026-11-24T21:41:00Z', endedAt: null, durationMs: null,
     costUsd: null, sessionId: null, parentRunId: null, readAt: '2026-11-24T21:45:00Z', hasTranscript: false, outputsCount: 0,
     proposalsCount: 1, questionsCount: 4, decision: null, ...patch,

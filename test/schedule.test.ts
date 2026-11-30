@@ -21,7 +21,7 @@ const task = (patch: Partial<ScheduledTask> = {}): ScheduledTask => ({
 });
 
 const summary = (patch: Partial<RunSummary>): RunSummary => ({
-  id: 'r', legacy: false, actionId: 'audit-hygiene', label: 'Audit', provider: 'AgentPO', runner: 'script', status: 'OK',
+  id: 'r', actionId: 'audit-hygiene', label: 'Audit', provider: 'AgentPO', runner: 'script', status: 'OK',
   cause: null, createdAt: '2026-11-17T11:45:03.000Z', startedAt: '2026-11-17T11:45:03.000Z', endedAt: null, durationMs: null,
   costUsd: null, sessionId: null, parentRunId: null, readAt: null, hasTranscript: false, outputsCount: 0, ...patch,
 });
@@ -186,22 +186,22 @@ describe('rapprochement tâche → action', () => {
     assert.equal(taskFor('serveur-absent', tasks), null);
   });
 
-  it('dernier résultat : dernier run de l’action, journal hérité compris, suites exclues', () => {
+  it('dernier résultat : dernier run de l’action, suites exclues', () => {
     const view = plannedView('audit-hygiene', task(), [
-      summary({ id: 'legacy:1', legacy: true, status: 'PANNE', startedAt: '2026-11-10T11:45:02.000Z' }),
+      summary({ id: 'run-1', status: 'PANNE', startedAt: '2026-11-10T11:45:02.000Z' }),
       summary({ id: 'run-2', status: 'OK', startedAt: '2026-11-17T11:45:03.000Z' }),
       summary({ id: 'suite', status: 'A_VALIDER', parentRunId: 'run-2', startedAt: '2026-11-17T12:00:00.000Z' }),
       summary({ id: 'autre', actionId: 'fin-de-sprint', startedAt: '2026-11-17T13:00:00.000Z' }),
     ]);
     assert.deepEqual(view, {
       task: '\\AgentPO\\audit-hygiene', state: 'Ready', nextRunAt: '2026-11-24T11:45:00.000Z', lastTaskRunAt: '2026-11-17T11:45:00.000Z',
-      lastRun: { id: 'run-2', status: 'OK', at: '2026-11-17T11:45:03.000Z', legacy: false }, missed: null,
+      lastRun: { id: 'run-2', status: 'OK', at: '2026-11-17T11:45:03.000Z' }, missed: null,
     });
   });
 
   it('lancement raté : code non nul sans run dans la fenêtre ; code neutre ou run qui répond : rien', () => {
     const failed = task({ lastResult: 3221225786 });
-    const old = summary({ id: 'legacy:old', legacy: true, startedAt: '2026-11-10T11:45:02.000Z' });
+    const old = summary({ id: 'ancien', startedAt: '2026-11-10T11:45:02.000Z' });
     assert.deepEqual(plannedView('audit-hygiene', failed, [old]).missed, { at: '2026-11-17T11:45:00.000Z', code: '0xC000013A' });
     assert.equal(plannedView('audit-hygiene', failed, [old, summary({ status: 'PANNE', startedAt: '2026-11-17T11:46:00.000Z' })]).missed, null);
     assert.equal(plannedView('audit-hygiene', task({ lastResult: 0x41301 }), []).missed, null, 'en cours');
@@ -231,10 +231,10 @@ describe('dates des passages (dashboard)', () => {
   it('healthMessage et healthSource : commande de réparation à part, source lisible', () => {
     const claude = { id: 'claude', message: 'claude introuvable (cherché : x). Pour réparer : npm install -g @anthropic-ai/claude-code', fix: 'npm install -g @anthropic-ai/claude-code', at: '' };
     assert.equal(healthMessage(claude), 'claude introuvable (cherché : x).');
-    assert.equal(healthMessage({ id: 'journal', message: 'm', at: '' }), 'm');
+    assert.equal(healthMessage({ id: 'runs', message: 'm', at: '' }), 'm');
     assert.deepEqual(
-      ['claude', 'planificateur', 'persona:12', 'journal', 'launch:x', 'state:server', 'search:sync', 'events:persona', 'config', 'config:port', 'runs'].map(healthSource),
-      ['Claude Code', 'Planificateur', 'iZy · persona.yaml', 'Journal hérité', 'Lancement', 'Marques de lecture', 'Recherche', 'Flux en direct', 'Configuration', 'Configuration', 'Index des runs'],
+      ['claude', 'planificateur', 'persona:12', 'launch:x', 'marks:x', 'search:sync', 'events:persona', 'config', 'config:port', 'runs'].map(healthSource),
+      ['Claude Code', 'Planificateur', 'iZy · persona.yaml', 'Lancement', 'Marques de lecture', 'Recherche', 'Flux en direct', 'Configuration', 'Configuration', 'Index des runs'],
     );
   });
 });

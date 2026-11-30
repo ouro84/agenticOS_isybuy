@@ -19,7 +19,7 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 
 function run(id: string, status: RunStatus, over: Partial<RunSummary> = {}): RunSummary {
   return {
-    id, legacy: false, actionId: 'specs-reader', label: 'Specs Reader', provider: 'AgentPO', runner: 'claude',
+    id, actionId: 'specs-reader', label: 'Specs Reader', provider: 'AgentPO', runner: 'claude',
     status, cause: null, createdAt: iso(T0), startedAt: iso(T0), endedAt: iso(T0 + 82_000), durationMs: 82_000, costUsd: 0.42,
     sessionId: null, parentRunId: null, readAt: null, hasTranscript: true, outputsCount: 0, queued: false, queuePosition: null,
     stopRequestedAt: null, ...over,

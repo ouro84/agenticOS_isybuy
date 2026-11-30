@@ -1,20 +1,18 @@
-// Démarrage du serveur local : index des runs, journal hérité, Hono sur 127.0.0.1 seulement (ADR-0002, ADR-0007).
+// Démarrage du serveur local : index des runs, Hono sur 127.0.0.1 seulement (ADR-0002, ADR-0007).
 
-import { existsSync, lstatSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { serve } from '@hono/node-server';
 import { fingerprintProbe, LiveRegistry } from '../registry/live.ts';
-import { loadRegistry } from '../registry/load.ts';
 import { configConsoleLines, configHealthErrors, currentConfig } from '../config.ts';
 import type { LoadedConfig } from '../config.ts';
 import { DEFAULT_PORT } from '../paths.ts';
-import { AGENTICOS_ROOT, isAlive } from '../runs/store.ts';
+import { AGENTICOS_ROOT, isAlive, stateDir } from '../runs/store.ts';
 import { disabledReason, notifyRunEnd } from '../runs/toast.ts';
-import { createApp, JournalCache } from './app.ts';
+import { createApp } from './app.ts';
 import { CONNECTORS_ACTION_ID, connectorHealthErrors } from './connectors.ts';
-import type { JournalSource } from './app.ts';
 import { EventHub } from './events.ts';
 import type { HubClock } from './events.ts';
 import { RunIndex } from './index.ts';
@@ -154,18 +152,9 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   if (!existsSync(path.join(distDir, 'index.html'))) throw new ServeError('dashboard non construit : npm run build', 2);
   if (isDashboardStale(distDir, webDir)) console.error('dashboard plus ancien que web/src : npm run build');
 
-  // Le journal hérité est lu une fois au démarrage (ADR-0013) ; le registre, lui, est relu à la demande.
-  const startup = loadRegistry(registryFile);
-  const declared = startup.legacyJournals[0];
-  const live = new LiveRegistry(registryFile, { legacyBaseline: declared ?? null });
+  // Le registre est relu à la demande (ADR-0013).
+  const live = new LiveRegistry(registryFile);
   const persona = new LivePersona(options.personaFile ?? (process.env.AGENTICOS_PERSONA_FILE ? defaultPersonaFile() : config.values.personaFile));
-  const journal: JournalSource | undefined = declared
-    ? { config: declared, dir: path.dirname(declared.file) }
-    : undefined;
-
-  if (startup.legacyJournals.length > 1) {
-    console.error(`registre : ${startup.legacyJournals.length} legacy_journal déclarés, seul le premier est lu (${declared!.file})`);
-  }
 
   // L'index ne démarre qu'une fois le port obtenu : un second serveur ne balaie ni n'écrit rien.
   // Run clos orphelin vu par l'index : toast Windows (#34, D7), par le même chemin que le worker (ADR-0017). Toast coupé
@@ -178,8 +167,6 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   const marks = new MarksStore({ index });
   const search = new SearchIndex();
 
-  // Cache partagé entre les routes et le hub (stat de 5 s du journal hérité → rescan).
-  const journalCache = journal ? new JournalCache(journal) : undefined;
   let hub: EventHub | null = null;
   // Tâches planifiées (R24) : une liste lue qui change se signale comme un rescan, les écrans relisent /api/actions.
   const schedule = new ScheduleReader({
@@ -198,7 +185,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
 
   let actualPort = port;
   const app = createApp({
-    index, marks, search, journal, journalCache, registry: () => live.current(),
+    index, marks, search, registry: () => live.current(),
     // Sujets (ADR-0029) : dossier relu à chaque requête (AGENTICOS_SUBJECTS_DIR ou `subjectsDir`), lecture seule.
     subjects: subjectIndex, todo, gate, jiraBrowseUrl: config.values.jiraBrowseUrl, distDir, getPort: () => actualPort, events: () => hub,
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
@@ -241,15 +228,18 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     throw error;
   }
   actualPort = (server.address() as AddressInfo).port;
+  // Dossier d'état : la sonde du login peut y écrire son journal de débogage (#85, `claudeDebugLog`).
+  try {
+    mkdirSync(stateDir(), { recursive: true });
+  } catch (error) {
+    console.error(`dossier d'état : création impossible (${(error as NodeJS.ErrnoException).code ?? 'erreur'})`);
+  }
   // Première sonde du login dès le démarrage : /api/health a un résultat sans attendre 5 minutes.
   void login?.refresh();
   index.start();
-  // Après l'index : la recréation de state/server.json consulte les marks.json indexés.
-  marks.start();
-  index.on('rescan', () => marks.rescan());
   search.start(index);
   const events = new EventHub({
-    index, legacyChanged: journalCache ? () => journalCache.poll() : undefined, registryChanged: fingerprintProbe(live),
+    index, registryChanged: fingerprintProbe(live),
     personaChanged: personaProbe(persona),
     ...(options.clock && { clock: options.clock }),
   });
@@ -259,13 +249,12 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   void todo.startupRefresh();
 
   console.log(`iZy OS : http://${HOSTNAME}:${actualPort}`);
-  console.log(`${index.size} run(s) indexé(s)${journal ? `, journal hérité : ${declared!.file}` : ''}`);
+  console.log(`${index.size} run(s) indexé(s)`);
   for (const line of configConsoleLines(config)) console.error(line);
   for (const issue of live.current().errors) console.error(`registre : ${issue.file}:${issue.line} — ${issue.message}`);
   for (const error of persona.healthErrors()) console.error(`persona : ${error.message}`);
   for (const error of index.errors()) console.error(`index : ${error.id} — ${error.message}`);
   for (const error of marks.errors()) console.error(`marques : ${error.id} — ${error.message}`);
-  for (const warning of marks.warnings()) console.error(`marques : ${warning}`);
 
   let closing: Promise<void> | null = null;
   const close = () => {

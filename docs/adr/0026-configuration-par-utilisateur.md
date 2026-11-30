@@ -50,4 +50,4 @@ Deux contraintes cadrent la réponse :
 - Limite acceptée : si le fichier change entre le CLI et son worker, le worker lit la version nouvelle ; les deux process d'un même run peuvent voir deux configurations. La fenêtre dure quelques secondes ; elle n'est pas corrigée.
 - Limite : `scripts/Start-Server.ps1` (en production) écrit ses journaux dans `<racine>\state` même si `stateDir` est configuré ; seul le serveur suit `stateDir`. Le script sera aligné avec M10.
 - `persona.yaml` et les manifestes restent des données de l'utilisateur, hors de cette ADR : `personaFile` permet d'avoir les siennes.
-- Restent pour M10 : le dossier `\AgenticOS\` et le nom `serveur` de `Install-StartupTask.ps1`, le verrou de file (`AGENTICOS_LOCK_DIR`), le format `agentpo-execution-log` du journal hérité (retiré avec lui).
+- Restent pour M10 : le dossier `\AgenticOS\` et le nom `serveur` de `Install-StartupTask.ps1`, le verrou de file (`AGENTICOS_LOCK_DIR`), le format `agentpo-execution-log` du journal hérité (retiré avec lui le 30 novembre 2026, ADR-0043).

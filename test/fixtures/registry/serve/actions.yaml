@@ -1,5 +1,4 @@
-# Registre de test du serveur : une action, sans journal hérité.
-# Le registre avec legacy_journal est généré dans un dossier temporaire par test/server.test.ts.
+# Registre de test du serveur.
 actions:
   - { id: essai, label: Essai du serveur, runner: claude, prompt: "Bonjour" }
   # Cloud-trigger suivi (url, horaire) et l'action qui en lit l'état (state_of).

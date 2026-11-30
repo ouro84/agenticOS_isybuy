@@ -35,7 +35,7 @@ export const STATUS_GROUPS: readonly { key: StatusGroup; label: string }[] = [
 export const FAILURE_STATUSES: readonly RunStatus[] = ['PANNE', 'ECHEC', 'TIMEOUT', 'ARRETE', 'INCONNU'];
 
 /**
- * Groupe d'un run. « À traiter » : `A_VALIDER` sans décision (une entrée héritée n'en a pas) et tout `A_REPONDRE`, même
+ * Groupe d'un run. « À traiter » : `A_VALIDER` sans décision et tout `A_REPONDRE`, même
  * classé (comme il reste `a-reprendre` dans la frise, ADR-0032). « OK » : `OK` et `A_VALIDER` décidé (refusé ou autorisé).
  */
 export function statusGroupOf(run: Pick<RunSummary, 'status' | 'decision'>): StatusGroup {

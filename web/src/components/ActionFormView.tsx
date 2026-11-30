@@ -345,7 +345,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
     const controller = new AbortController();
     fetchRun(from, controller.signal)
       .then((source) => {
-        if (source.legacy || source.actionId !== action.id) return;
+        if (source.actionId !== action.id) return;
         const meta = source.meta as { params?: Record<string, unknown> } | null;
         const previous = meta?.params ?? {};
         setValues((current) => {

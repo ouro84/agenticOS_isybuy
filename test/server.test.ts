@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -28,9 +28,6 @@ const scriptsRegistry = path.join(import.meta.dirname, 'fixtures', 'scripts', 'a
 
 const OK_RUN = '20261014-100000-essai-a1b2';
 const M0_RUN = '20261013-161741-ancien-m0a0';
-
-const journalFixtures = path.join(import.meta.dirname, 'fixtures', 'journal');
-const REAL_JOURNAL_DIR = 'C:\\Users\\Arnaud\\OneDrive - iSYBUY\\Documents\\Claude\\Projets\\AgentPO\\journal\\routines';
 
 let fixture: RunsFixture;
 let handle: ServerHandle;
@@ -97,30 +94,15 @@ after(async () => {
 });
 
 /**
- * Serveur sur un registre généré dans un dossier temporaire : le manifeste résout `file` par rapport à lui-même,
- * et le journal de la fixture a son préfixe de rapports réécrit vers ce dossier.
+ * Serveur sur un registre et un dossier d'état temporaires ; les runs restent ceux de la fixture partagée.
+ * `state` prépare le dossier d'état avant le démarrage.
  */
-async function startLegacyServer(t: TestContext, options: { extraLines?: string[]; withJournal?: boolean; state?: (state: string) => void } = {}): Promise<{ server: ServerHandle; dir: string; state: string }> {
-  const root = mkdtempSync(path.join(tmpdir(), 'agenticos-legacy-'));
+async function startIsolatedServer(t: TestContext, options: { state?: (state: string) => void } = {}): Promise<{ server: ServerHandle; state: string }> {
+  const root = mkdtempSync(path.join(tmpdir(), 'agenticos-isole-'));
   tempRoots.push(root);
-  const dir = path.join(root, 'routines');
-  mkdirSync(dir);
-  mkdirSync(path.join(root, 'routines-evil'));
-  writeFileSync(path.join(root, 'routines-evil', 'x.md'), 'contenu hors dossier');
-  for (const name of ['hygiene-2026-10-13-1419.md', 'graphe-2026-10-13-1617.log']) copyFileSync(path.join(journalFixtures, name), path.join(dir, name));
-  let text = readFileSync(path.join(journalFixtures, '_execution.log'), 'utf8').replaceAll(REAL_JOURNAL_DIR, dir);
-  if (!text.endsWith('\n')) text += '\n';
-  text += (options.extraLines ?? []).map((line) => line.replaceAll('__DIR__', dir).replaceAll('__ROOT__', root) + '\n').join('');
-  if (options.withJournal !== false) writeFileSync(path.join(dir, '_execution.log'), text);
   writeFileSync(path.join(root, 'actions.yaml'), [
     'actions:',
     '  - { id: essai, label: Essai du serveur, runner: claude, prompt: "Bonjour" }',
-    'legacy_journal:',
-    '  provider: AgentPO',
-    '  file: routines/_execution.log',
-    '  format: agentpo-execution-log',
-    '  actions: { hygiene: audit-hygiene, reporting: collecte-reporting, sprint: fin-de-sprint, graphe: rafraichissement-graphe }',
-    '  statuses: { OK: OK, PARTIEL: PARTIEL, PANNE: PANNE, PANNE-MOTCLE: PANNE, INCONNU: INCONNU, ECHEC: ECHEC, A-COMPLETER: PARTIEL }',
     '',
   ].join('\n'));
   // Dossier d'état propre à ce serveur (MarksStore le fige au démarrage) ; `state` le prépare avant.
@@ -138,7 +120,7 @@ async function startLegacyServer(t: TestContext, options: { extraLines?: string[
     else process.env.AGENTICOS_STATE_DIR = previousState;
   }
   t.after(() => server.close());
-  return { server, dir, state };
+  return { server, state };
 }
 
 describe('serveur — local seulement (AC-1)', () => {
@@ -257,12 +239,11 @@ describe('serveur — agenticos serve (AC-8)', () => {
 
 describe('serveur — API des runs (AC-2, AC-4)', () => {
   it('liste les runs valides, signale les fautifs dans health, epoch stable', async () => {
-    const runs = (await json('/api/runs')).items as { id: string; status: string; legacy: boolean }[];
+    const runs = (await json('/api/runs')).items as { id: string; status: string }[];
     assert.deepEqual(runs.map((run) => run.id).sort(), [OK_RUN, M0_RUN, '20200101-000000-avant-boot-0000'].sort());
     assert.equal(runs.find((run) => run.id === '20200101-000000-avant-boot-0000')!.status, 'ECHEC');
     const health = await json('/api/health');
     assert.equal(health.runs, 3);
-    assert.equal(health.legacy, 0);
     assert.ok(health.errors.some((error: { id: string }) => error.id === '20261011-080000-casse-0000'));
     assert.ok(health.errors.some((error: { id: string }) => error.id === '20261010-070000-copie-0000'));
     assert.equal((await json('/api/health')).epoch, health.epoch);
@@ -342,76 +323,34 @@ describe('serveur — API des runs (AC-2, AC-4)', () => {
   });
 });
 
-describe('serveur — entrées héritées (AC-4, AC-5)', () => {
-  interface Summary { id: string; legacy: boolean; label: string; status: string }
+describe('serveur — journal hérité retiré', () => {
+  const LEGACY_ID = 'legacy:2026-10-13T14:31:13|hygiene|OK';
+  const target = `/api/runs/${encodeURIComponent(LEGACY_ID)}`;
+  const write = { 'x-agenticos': '1' };
 
-  it('liste les 18 entrées du journal, sans ligne ignorée, et chaque id se résout', async (t) => {
-    const { server } = await startLegacyServer(t);
-    const health = await json('/api/health', server);
-    assert.equal(health.legacy, 18);
-    assert.equal(health.skipped, 0);
-    assert.ok(!health.errors.some((error: { id: string }) => error.id === 'journal'));
-    const runs = (await json('/api/runs', server)).items as Summary[];
-    assert.equal(runs.filter((run) => run.legacy).length, 18);
-    assert.equal(runs.length, 18 + 3, 'les 3 runs AgenticOS de la fixture restent listés');
-    for (const { id } of runs) {
-      const reply = await send(`/api/runs/${encodeURIComponent(id)}`, { on: server });
-      assert.equal(reply.status, 200, id);
-      assert.equal(JSON.parse(reply.body).id, id);
+  it('un id `legacy:` répond comme un id inconnu : détail, marque de lecture, Rejouer, Continuer', async () => {
+    const detail = await send(target);
+    assert.equal(detail.status, 404);
+    assert.deepEqual(JSON.parse(detail.body), { error: 'run introuvable' });
+    for (const method of ['POST', 'DELETE']) {
+      const reply = await send(`${target}/read`, { method, headers: write });
+      assert.equal(reply.status, 404, method);
+      assert.deepEqual(JSON.parse(reply.body), { error: 'run introuvable' }, method);
     }
-  });
-
-  it('rend le rapport lu, et reportError null', async (t) => {
-    const { server } = await startLegacyServer(t);
-    const id = 'legacy:2026-10-13T14:31:13|hygiene|OK';
-    const detail = await json(`/api/runs/${encodeURIComponent(id)}`, server);
-    assert.equal(detail.legacy, true);
-    assert.equal(detail.reportError, null);
-    assert.ok(detail.report.body.length > 0);
-    const own = await json(`/api/runs/${OK_RUN}`, server);
-    assert.equal(own.reportError, null);
-  });
-
-  it('rapport absent ou hors du dossier du journal : 200, report null et reportError explicite', async (t) => {
-    const { server } = await startLegacyServer(t, {
-      extraLines: [
-        '2026-10-01T09:00:00 hygiene OK 5s __ROOT__\\routines-evil\\x.md',
-        '2026-10-01T10:00:00 hygiene OK 5s __DIR__\\absent.md',
-      ],
+    assert.equal((await send(`${target}/replay`, { method: 'POST', headers: write })).status, 404);
+    const resumed = await send(`${target}/continue`, {
+      method: 'POST', headers: { ...write, 'content-type': 'application/json' }, body: JSON.stringify({ prompt: 'suite' }),
     });
-    const evil = await send(`/api/runs/${encodeURIComponent('legacy:2026-10-01T09:00:00|hygiene|OK')}`, { on: server });
-    assert.equal(evil.status, 200);
-    assert.deepEqual([JSON.parse(evil.body).report, JSON.parse(evil.body).reportError], [null, 'hors du dossier du journal']);
-    assert.doesNotMatch(evil.body, /contenu hors dossier/, 'le fichier hors dossier n’est jamais lu');
-    const missing = await send(`/api/runs/${encodeURIComponent('legacy:2026-10-01T10:00:00|hygiene|OK')}`, { on: server });
-    assert.equal(missing.status, 200);
-    assert.deepEqual([JSON.parse(missing.body).report, JSON.parse(missing.body).reportError], [null, 'absent']);
-    assert.equal((await send(`/api/runs/${encodeURIComponent('legacy:2026-10-01T11:00:00|hygiene|OK')}`, { on: server })).status, 404);
+    assert.equal(resumed.status, 404, resumed.body);
   });
 
-  it('une routine accentuée se liste et se résout', async (t) => {
-    const { server } = await startLegacyServer(t, { extraLines: ['2026-10-01T08:00:00 hygiène OK 10s'] });
-    const runs = (await json('/api/runs', server)).items as Summary[];
-    const accented = runs.find((run) => run.id === 'legacy:2026-10-01T08:00:00|hygiène|OK');
-    assert.ok(accented, 'entrée accentuée listée');
-    const reply = await send(`/api/runs/${encodeURIComponent(accented.id)}`, { on: server });
-    assert.equal(reply.status, 200);
-    assert.equal(JSON.parse(reply.body).label, 'hygiène');
-  });
-
-  it('un id avec caractère de contrôle ou .. reste refusé', async (t) => {
-    const { server } = await startLegacyServer(t);
-    for (const id of ['legacy:2026\u0001', 'legacy:..|x|OK']) {
-      assert.equal((await send(`/api/runs/${encodeURIComponent(id)}`, { on: server })).status, 404, id);
-    }
-  });
-
-  it('journal absent : health.errors porte journal, /api/runs répond 200', async (t) => {
-    const { server } = await startLegacyServer(t, { withJournal: false });
-    const health = await json('/api/health', server);
-    assert.equal(health.legacy, 0);
-    assert.ok(health.errors.some((error: { id: string }) => error.id === 'journal'));
-    assert.equal((await send('/api/runs', { on: server })).status, 200);
+  it('/api/runs et /api/health ne portent plus de champ legacy', async () => {
+    const runs = (await json('/api/runs')).items as Record<string, unknown>[];
+    assert.ok(runs.length > 0);
+    assert.ok(runs.every((run) => !('legacy' in run)));
+    const health = await json('/api/health');
+    assert.ok(!('legacy' in health), 'health.legacy');
+    assert.ok(!('skipped' in health), 'health.skipped');
   });
 });
 
@@ -426,9 +365,6 @@ describe('serveur — dashboard statique', () => {
     const spa = await send(`/runs/${OK_RUN}`);
     assert.equal(spa.status, 200);
     assert.match(spa.body, /<div id="root">/);
-    const legacy = await send(`/runs/${encodeURIComponent('legacy:2026-10-13T16:21:06|x|OK')}`);
-    assert.equal(legacy.status, 200);
-    assert.match(legacy.body, /<div id="root">/);
   });
 
   it('sert les polices woff2 du build en font/woff2, sans toucher à la CSP font-src self', async () => {
@@ -559,7 +495,7 @@ describe('serveur — suivi d’un run lancé à côté (AC-3)', () => {
 
 const WRITE = { 'x-agenticos': '1' };
 
-interface Item { id: string; status: string; readAt: string | null; legacy: boolean; startedAt: string | null; createdAt: string; group?: string }
+interface Item { id: string; status: string; readAt: string | null; startedAt: string | null; createdAt: string; group?: string }
 
 const markPath = (id: string) => `/api/runs/${encodeURIComponent(id)}/read`;
 const post = (id: string, on?: ServerHandle, headers: Record<string, string> = WRITE) => send(markPath(id), { method: 'POST', headers, on });
@@ -575,20 +511,6 @@ async function addFinalRun(id: string, patch: Record<string, unknown> = {}, body
   writeFileSync(runFile(id, 'meta.json'), JSON.stringify(runMeta(id, { status: 'OK', endedAt: new Date().toISOString(), durationMs: 10, ...patch }), null, 2));
   await waitUntil(async () => (await send(`/api/runs/${id}`)).status === 200, { what: `run ${id} indexé` });
 }
-
-/** Heure locale au format du journal hérité. */
-function journalTime(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-}
-
-const FIRST = '2026-10-10T00:00:00.000Z';
-const withFirst = (first = FIRST) => (state: string) => writeFileSync(path.join(state, 'server.json'), JSON.stringify({ firstStartedAt: first }));
-const OLD_LEGACY = 'legacy:2026-10-02T12:08:35|graphe|OK';
-const OLD_DEBUT = 'legacy:2026-10-09T09:22:54|graphe|DEBUT';
-const NEW_LEGACY = 'legacy:2026-10-13T14:31:13|hygiene|OK';
-const NEW_PANNE = 'legacy:2026-10-13T12:45:39|hygiene|PANNE';
-const legacyMarksOf = (state: string) => JSON.parse(readFileSync(path.join(state, 'legacy-marks.json'), 'utf8'));
 
 describe('marques — run AgenticOS (AC-1)', () => {
   it('POST marque lu dans marks.json sans toucher meta.json ; GET immédiat ; idempotent ; DELETE remet non lu', async () => {
@@ -716,154 +638,18 @@ describe('marques — run AgenticOS (AC-1)', () => {
   });
 });
 
-describe('marques — entrées héritées (AC-2)', () => {
-  it('lecture implicite avant firstStartedAt (DEBUT orphelin compris), non lu après ; POST écrit legacy-marks.json', async (t) => {
-    const { server, state } = await startLegacyServer(t, { state: withFirst() });
-    const items = (await json('/api/runs', server)).items as Item[];
-    const byId = (id: string) => items.find((item) => item.id === id)!;
-    assert.equal(byId(OLD_LEGACY).readAt, FIRST);
-    assert.equal(byId(OLD_DEBUT).readAt, FIRST, 'endedAt null : comparé sur startedAt');
-    assert.equal(byId(NEW_LEGACY).readAt, null);
-    assert.equal(existsSync(path.join(state, 'legacy-marks.json')), false);
-
-    const reply = await post(NEW_LEGACY, server);
-    assert.equal(reply.status, 200);
-    const { readAt } = JSON.parse(reply.body) as { readAt: string };
-    assert.ok(readAt);
-    assert.deepEqual(legacyMarksOf(state), { '2026-10-13T14:31:13|hygiene|OK': { readAt } });
-    assert.equal((await detailOf(NEW_LEGACY, server)).readAt, readAt);
-    assert.deepEqual((await detailOf(NEW_LEGACY, server)).marks, { readAt });
-    // server.json n'est jamais réécrit.
-    assert.deepEqual(JSON.parse(readFileSync(path.join(state, 'server.json'), 'utf8')), { firstStartedAt: FIRST });
-  });
-
-  it('POST sur une entrée lue implicitement n’écrit rien ; DELETE écrit { readAt: null } et l’entrée revient dans la boîte', async (t) => {
-    const { server, state } = await startLegacyServer(t, { state: withFirst() });
-    const read = await post(OLD_LEGACY, server);
-    assert.deepEqual(JSON.parse(read.body), { id: OLD_LEGACY, readAt: FIRST });
-    assert.equal(existsSync(path.join(state, 'legacy-marks.json')), false);
-    const inboxBefore = await json('/api/inbox', server);
-    assert.ok(!inboxBefore.items.some((item: Item) => item.id === OLD_LEGACY));
-
-    const cleared = await unmark(OLD_LEGACY, server);
-    assert.deepEqual(JSON.parse(cleared.body), { id: OLD_LEGACY, readAt: null });
-    assert.deepEqual(legacyMarksOf(state), { '2026-10-02T12:08:35|graphe|OK': { readAt: null } });
-    assert.equal((await detailOf(OLD_LEGACY, server)).readAt, null, 'la marque explicite null l’emporte');
-    assert.ok((await json('/api/inbox', server)).items.some((item: Item) => item.id === OLD_LEGACY));
-
-    // DEBUT orphelin antérieur : même règle.
-    assert.equal(JSON.parse((await unmark(OLD_DEBUT, server)).body).readAt, null);
-    assert.equal(legacyMarksOf(state)['2026-10-09T09:22:54|graphe|DEBUT'].readAt, null);
-  });
-
-  it('deux POST simultanés sur deux entrées héritées laissent les deux marques', async (t) => {
-    const { server, state } = await startLegacyServer(t, { state: withFirst() });
-    const replies = await Promise.all([post(NEW_LEGACY, server), post(NEW_PANNE, server)]);
-    assert.deepEqual(replies.map((reply) => reply.status), [200, 200]);
-    assert.deepEqual(Object.keys(legacyMarksOf(state)).sort(), ['2026-10-13T12:45:39|hygiene|PANNE', '2026-10-13T14:31:13|hygiene|OK']);
-  });
-
-  it('entrée héritée EN_COURS : 409 ; id hérité inconnu : 404', async (t) => {
-    const running = journalTime(new Date(Date.now() - 60_000));
-    const { server, state } = await startLegacyServer(t, { state: withFirst(), extraLines: [`${running} sprint DEBUT`] });
-    const id = `legacy:${running}|sprint|DEBUT`;
-    assert.equal((await detailOf(id, server)).status, 'EN_COURS');
-    assert.equal((await post(id, server)).status, 409);
-    assert.equal((await unmark(id, server)).status, 409);
-    assert.equal((await post('legacy:2026-01-01T00:00:00|x|OK', server)).status, 404);
-    assert.equal(existsSync(path.join(state, 'legacy-marks.json')), false);
-  });
-
-  it('entrée masquée par le dédoublonnage : 404 au marquage', async (t) => {
-    const id = '20261013-141900-rafraichissement-graphe-1101';
-    await addFinalRun(id, {
-      actionId: 'rafraichissement-graphe',
-      createdAt: new Date('2026-10-13T16:17:44').toISOString(),
-      startedAt: new Date('2026-10-13T16:17:44').toISOString(),
-      endedAt: new Date('2026-10-13T16:21:06').toISOString(),
-    });
-    try {
-      const { server } = await startLegacyServer(t, { state: withFirst() });
-      const masked = 'legacy:2026-10-13T16:21:06|graphe|OK';
-      assert.ok(!((await json('/api/runs', server)).items as Item[]).some((item) => item.id === masked));
-      assert.equal((await post(masked, server)).status, 404);
-      // Détail aussi : une entrée masquée n'existe pas.
-      assert.equal((await send(`/api/runs/${encodeURIComponent(masked)}`, { on: server })).status, 404);
-    } finally {
-      // Les tests suivants attendent l'entrée visible : le run masquant quitte la fixture partagée.
-      rmSync(path.join(fixture.runs, id), { recursive: true, force: true });
-    }
-  });
-
-  it('legacy-marks.json illisible : erreur dans health, 503 sans écrire, relu à la tentative suivante', async (t) => {
-    const { server, state } = await startLegacyServer(t, {
-      state: (dir) => {
-        withFirst()(dir);
-        writeFileSync(path.join(dir, 'legacy-marks.json'), '{ illisible');
-      },
-    });
-    const health = await json('/api/health', server);
-    assert.ok(health.errors.some((error: { id: string }) => error.id === 'state:legacy-marks'));
-    const refused = await post(NEW_LEGACY, server);
-    assert.equal(refused.status, 503);
-    assert.ok(JSON.parse(refused.body).error);
-    assert.equal((await unmark(OLD_LEGACY, server)).status, 503);
-    assert.equal(readFileSync(path.join(state, 'legacy-marks.json'), 'utf8'), '{ illisible', 'jamais écrasé');
-
-    writeFileSync(path.join(state, 'legacy-marks.json'), JSON.stringify({ '2026-10-13T12:45:39|hygiene|PANNE': { readAt: '2026-10-14T00:00:00.000Z', autre: 1 } }));
-    assert.equal((await post(NEW_LEGACY, server)).status, 200);
-    const marks = legacyMarksOf(state);
-    assert.deepEqual(marks['2026-10-13T12:45:39|hygiene|PANNE'], { readAt: '2026-10-14T00:00:00.000Z', autre: 1 }, 'marques rechargées et conservées');
-    assert.ok(marks['2026-10-13T14:31:13|hygiene|OK'].readAt);
-    assert.ok(!(await json('/api/health', server)).errors.some((error: { id: string }) => error.id === 'state:legacy-marks'));
-  });
-
-  it('server.json créé au premier démarrage, avec firstStartedAt ; les entrées antérieures sont lues', async (t) => {
-    // La fixture partagée porte déjà des marks.json (tests AC-1) : firstStartedAt peut être le plus ancien readAt ;
-    // le vrai premier démarrage (aucune marque, aucun avertissement) est couvert par test/marks.test.ts.
-    const { server, state } = await startLegacyServer(t);
-    const { firstStartedAt } = JSON.parse(readFileSync(path.join(state, 'server.json'), 'utf8')) as { firstStartedAt: string };
-    assert.ok(Date.parse(firstStartedAt) <= Date.now());
-    const items = (await json('/api/runs', server)).items as Item[];
-    assert.ok(items.filter((item) => item.legacy && item.status !== 'EN_COURS').every((item) => item.readAt === firstStartedAt));
-  });
-
-  it('server.json illisible : jamais réécrit, aucune lecture implicite, erreur dans health', async (t) => {
-    const { server, state } = await startLegacyServer(t, {
-      state: (dir) => writeFileSync(path.join(dir, 'server.json'), JSON.stringify({ firstStartedAt: 'hier' })),
-    });
-    const health = await json('/api/health', server);
-    assert.ok(health.errors.some((error: { id: string }) => error.id === 'state:server'));
-    const items = (await json('/api/runs', server)).items as Item[];
-    assert.ok(items.filter((item) => item.legacy).every((item) => item.readAt === null));
-    assert.equal(readFileSync(path.join(state, 'server.json'), 'utf8'), JSON.stringify({ firstStartedAt: 'hier' }));
-  });
-
-  it('server.json perdu alors que des marques existent : recréé au plus ancien readAt, avec avertissement', async (t) => {
-    const { server, state } = await startLegacyServer(t, {
-      state: (dir) => writeFileSync(path.join(dir, 'legacy-marks.json'), JSON.stringify({
-        '2026-10-13T12:45:39|hygiene|PANNE': { readAt: '2026-10-05T08:00:00.000Z' },
-        '2026-10-13T14:31:13|hygiene|OK': { readAt: '2026-10-14T08:00:00.000Z' },
-      })),
-    });
-    assert.deepEqual(JSON.parse(readFileSync(path.join(state, 'server.json'), 'utf8')), { firstStartedAt: '2026-10-05T08:00:00.000Z' });
-    const health = await json('/api/health', server);
-    assert.equal(health.warnings.length, 1);
-    assert.match(health.warnings[0], /state\/server\.json recréé/);
-    assert.equal((await detailOf(OLD_LEGACY, server)).readAt, '2026-10-05T08:00:00.000Z');
-    assert.equal((await detailOf('legacy:2026-10-13T16:21:06|graphe|OK', server)).readAt, null);
-  });
-});
-
 describe('boîte CR (AC-3)', () => {
   it('runs finaux non lus, groupes dans l’ordre, du plus récent au plus ancien ; total 0 quand tout est lu', async (t) => {
-    const { server } = await startLegacyServer(t, { state: withFirst() });
+    // Un échec et un partiel au moins, en plus des runs de la fixture partagée.
+    await addFinalRun('20261015-121000-boite-panne-1301', { status: 'PANNE' });
+    await addFinalRun('20261015-121100-boite-partiel-1302', { status: 'PARTIEL' });
+    const { server } = await startIsolatedServer(t);
     const inbox = await json('/api/inbox', server) as { items: Item[]; total: number; byStatus: Record<string, number> };
     const runs = (await json('/api/runs?limit=1000', server)).items as Item[];
     const expected = runs.filter((run) => run.status !== 'EN_COURS' && run.readAt === null).map((run) => run.id).sort();
-    assert.deepEqual(inbox.items.map((item) => item.id).sort(), expected, 'même liste fusionnée que /api/runs');
+    assert.deepEqual(inbox.items.map((item) => item.id).sort(), expected, 'même liste que /api/runs');
     assert.equal(inbox.total, inbox.items.length);
-    assert.ok(inbox.total > 3);
+    assert.ok(inbox.total >= 2);
     const groups = ['a-valider', 'echecs', 'partiels', 'ok'];
     const statusGroup: Record<string, string> = {
       A_VALIDER: 'a-valider', PANNE: 'echecs', ECHEC: 'echecs', TIMEOUT: 'echecs', ARRETE: 'echecs', INCONNU: 'echecs', PARTIEL: 'partiels', OK: 'ok',
@@ -887,7 +673,7 @@ describe('boîte CR (AC-3)', () => {
 
 describe('recherche et filtres (AC-4)', () => {
   it('paramètres invalides : 400 JSON', async (t) => {
-    const { server } = await startLegacyServer(t, { state: withFirst() });
+    const { server } = await startIsolatedServer(t);
     for (const query of ['status=FAUX', 'status=OK,faux', 'from=2026-02-30', 'from=1', 'to=2026-13-01', 'from=2026-10-15&to=2026-10-14', 'limit=0', 'limit=-1', 'limit=1e3', 'limit=abc', 'limit=1001', `q=${'x'.repeat(201)}`]) {
       const reply = await send(`/api/runs?${query}`, { on: server });
       assert.equal(reply.status, 400, query);
@@ -900,16 +686,22 @@ describe('recherche et filtres (AC-4)', () => {
   });
 
   it('filtres action, statut multiple, période inclusive ; total avant limit ; actions sans filtre', async (t) => {
-    const { server } = await startLegacyServer(t, { state: withFirst() });
+    // Trois runs le 13 octobre 2026 (heure locale), deux de l'action filtre-audit (PANNE, PARTIEL).
+    const at = (time: string) => new Date(`2026-10-13T${time}`).toISOString();
+    const dated = (time: string, end: string) => ({ createdAt: at(time), startedAt: at(time), endedAt: at(end) });
+    await addFinalRun('20261013-080000-filtre-audit-1401', { status: 'PANNE', ...dated('08:00:00', '08:00:10') });
+    await addFinalRun('20261013-090000-filtre-audit-1402', { status: 'PARTIEL', ...dated('09:00:00', '09:00:10') });
+    await addFinalRun('20261013-100000-filtre-autre-1403', { status: 'OK', ...dated('10:00:00', '10:00:10') });
+    const { server } = await startIsolatedServer(t);
     const all = await json('/api/runs?limit=1000', server);
     assert.equal(all.total, all.items.length);
     const unfiltered = await json('/api/runs', server);
     assert.deepEqual(unfiltered.items, all.items.slice(0, 200));
 
-    const hygiene = await json('/api/runs?action=audit-hygiene', server);
-    assert.ok(hygiene.total > 0 && hygiene.items.every((item: { actionId: string }) => item.actionId === 'audit-hygiene'));
-    assert.deepEqual(hygiene.actions, all.actions, 'la liste des actions ne rétrécit pas');
-    assert.ok(all.actions.some((action: { id: string }) => action.id === 'audit-hygiene'));
+    const audit = await json('/api/runs?action=filtre-audit', server);
+    assert.ok(audit.total === 2 && audit.items.every((item: { actionId: string }) => item.actionId === 'filtre-audit'));
+    assert.deepEqual(audit.actions, all.actions, 'la liste des actions ne rétrécit pas');
+    assert.ok(all.actions.some((action: { id: string }) => action.id === 'filtre-audit'));
     assert.deepEqual((await json('/api/runs?action=inconnue', server)).items, []);
 
     const statuses = await json('/api/runs?status=PANNE,PARTIEL', server);
@@ -933,25 +725,20 @@ describe('recherche et filtres (AC-4)', () => {
     assert.deepEqual(iso.items, day.items);
   });
 
-  it('recherche sans casse ni accents, dans le corps une fois indexé ; rapport hors dossier jamais lu', async (t) => {
-    const { server } = await startLegacyServer(t, {
-      state: withFirst(),
-      extraLines: ['2026-10-01T09:00:00 hygiene OK 5s __ROOT__\\routines-evil\\x.md'],
-    });
+  it('recherche sans casse ni accents, sur les champs puis dans le corps une fois indexé', async (t) => {
+    const id = '20261015-121200-recherche-1501';
+    await addFinalRun(id, { action: { ...(runMeta(id).action as Record<string, unknown>), label: 'Audit hygiène' } }, 'motducorpsunique\n');
+    const { server } = await startIsolatedServer(t);
     // Sur les champs, même avant que le corps soit chargé.
     for (const q of ['hygiène', 'HYGIENE', 'Hygiene']) {
       const found = await json(`/api/runs?q=${encodeURIComponent(q)}`, server);
-      assert.ok(found.items.some((item: Item) => item.id === NEW_LEGACY), q);
+      assert.ok(found.items.some((item: Item) => item.id === id), q);
     }
     await waitUntil(async () => (await json('/api/runs', server)).indexed.pending === 0, { what: 'corps indexés' });
-    const body = await json('/api/runs?q=titres', server);
-    assert.deepEqual(body.items.map((item: Item) => item.id), [NEW_LEGACY], 'mot du corps seulement');
-    assert.ok(body.indexed.reports >= 2);
-    const log = await json(`/api/runs?q=${encodeURIComponent('bloc de code dans le log')}`, server);
-    assert.deepEqual(log.items.map((item: Item) => item.id), ['legacy:2026-10-13T16:21:06|graphe|OK']);
-    assert.deepEqual((await json(`/api/runs?q=${encodeURIComponent('contenu hors dossier')}`, server)).items, []);
+    const body = await json('/api/runs?q=motducorpsunique', server);
+    assert.deepEqual(body.items.map((item: Item) => item.id), [id], 'mot du corps seulement');
+    assert.ok(body.indexed.reports >= 1);
     const health = await json('/api/health', server);
-    assert.ok(health.errors.some((error: { id: string }) => error.id === 'search:legacy:2026-10-01T09:00:00|hygiene|OK'));
     assert.equal(health.search.pending, 0);
     // q n'est jamais une expression régulière.
     assert.equal((await send(`/api/runs?q=${encodeURIComponent('(.*[')}`, { on: server })).status, 200);
@@ -1114,23 +901,15 @@ describe('Stop — POST /api/runs/:id/stop (AC-5, serveur)', () => {
     assert.equal(sha(runFile(id, 'meta.json')), metaBefore, 'ni markOrphan ni écriture du serveur');
   });
 
-  it('404 : id inconnu, hors motif, entrée héritée existante ; aucun fichier créé', async (t) => {
+  it('404 : id inconnu, hors motif, ancien id `legacy:` ; aucun fichier créé', async () => {
     const listing = () => JSON.stringify(readdirSync(fixture.runs).sort());
     const before = listing();
-    for (const id of ['20261016-000000-inconnu-0000', 'a..b', '.cache', NEW_LEGACY]) {
+    for (const id of ['20261016-000000-inconnu-0000', 'a..b', '.cache', 'legacy:2026-10-13T14:31:13|hygiene|OK']) {
       const reply = await stopRun(id);
       assert.equal(reply.status, 404, `${id} : ${reply.body}`);
       assert.deepEqual(body(reply), { error: 'run introuvable' });
     }
     assert.equal(listing(), before);
-
-    // Entrée héritée bien présente dans le journal : elle se lit, elle ne se stoppe pas.
-    const { server, dir } = await startLegacyServer(t);
-    assert.equal((await send(`/api/runs/${encodeURIComponent(NEW_LEGACY)}`, { on: server })).status, 200);
-    const files = JSON.stringify(readdirSync(dir).sort());
-    const legacy = await stopRun(NEW_LEGACY, WRITE, server);
-    assert.equal(legacy.status, 404);
-    assert.equal(JSON.stringify(readdirSync(dir).sort()), files);
   });
 });
 
@@ -1224,15 +1003,12 @@ describe('questions dans le détail (#29)', () => {
     assert.equal(detail.questions.error, 'Le bloc questions est vide.');
   });
 
-  it('aucune question (clé à null) ou aucun motif : questions null ; entrée héritée : null', async (t) => {
+  it('aucune question (clé à null) ou aucun motif : questions null', async () => {
     const id = '20261120-100400-questions-2005';
     await addFinalRun(id, { questions: null, questionsError: null });
     assert.equal((await detailOf(id)).questions, null);
     const plain = '20261120-100500-questions-2006';
     await addFinalRun(plain);
     assert.equal((await detailOf(plain)).questions, null);
-    const { server } = await startLegacyServer(t);
-    const legacy = (await json('/api/runs', server)).items.find((run: { legacy: boolean }) => run.legacy);
-    assert.equal((await detailOf(legacy.id, server)).questions, null);
   });
 });

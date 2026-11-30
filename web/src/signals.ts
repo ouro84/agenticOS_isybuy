@@ -242,7 +242,6 @@ export function reduce(prev: SignalState, input: SignalInput, now: number): Redu
     case 'seed': {
       const seen = new Map(state.seen);
       for (const run of input.runs) {
-        if (run.legacy) continue;
         const known = seen.get(run.id);
         if (!known || (known.status === 'EN_COURS' && run.status !== 'EN_COURS')) seen.set(run.id, remember(run));
       }
@@ -253,7 +252,6 @@ export function reduce(prev: SignalState, input: SignalInput, now: number): Redu
 
     case 'run': {
       const { run } = input;
-      if (run.legacy) break;
       const known = state.seen.get(run.id);
       if (!known) {
         // Id inconnu : un run lancé à l'instant, ou un run si court qu'on n'a vu que sa fin.
@@ -289,7 +287,7 @@ export function reduce(prev: SignalState, input: SignalInput, now: number): Redu
       if (input.items) {
         // Les CR déjà dans la boîte sont connus : une mise à jour de leur marque de lecture ne rejoue rien.
         const seen = new Map(state.seen);
-        for (const item of input.items) if (!item.legacy && !seen.has(item.id)) seen.set(item.id, remember(item));
+        for (const item of input.items) if (!seen.has(item.id)) seen.set(item.id, remember(item));
         prune(seen);
         patch({ seen });
       }
@@ -329,7 +327,6 @@ export function reduce(prev: SignalState, input: SignalInput, now: number): Redu
       const seen = new Map(state.seen);
       const done: RunSummary[] = [];
       for (const run of input.runs) {
-        if (run.legacy) continue;
         const known = seen.get(run.id);
         if (run.status !== 'EN_COURS') {
           const endedAt = timeOf(run.endedAt);

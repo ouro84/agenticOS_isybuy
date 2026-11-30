@@ -134,7 +134,7 @@ export interface RunMeta {
   rootRunId?: string | null;
   /** Session reprise par `--resume` (= `action.resume` de l'instantané) ; null hors suite. */
   resumeSessionId?: string | null;
-  /** Run (ou entrée héritée) relancé par Rejouer ; null sinon. */
+  /** Run relancé par Rejouer ; null sinon. */
   replayOf?: string | null;
   /** Écritures tentées par l'agent et refusées par les permissions (result.permission_denials). */
   permissionDenials: unknown[] | null;
@@ -174,7 +174,7 @@ export function runsDir(): string {
 }
 
 /**
- * Dossier d'état du serveur (marques héritées, premier démarrage) : `AGENTICOS_STATE_DIR`, sinon `stateDir` de la
+ * Dossier d'état du serveur (premier démarrage) : `AGENTICOS_STATE_DIR`, sinon `stateDir` de la
  * configuration, sinon `<racine>/state`. La variable est relue à chaque appel ; la configuration, une fois par process.
  */
 export function stateDir(): string {
@@ -192,23 +192,10 @@ const RUN_ID_FORBIDDEN = /[\\/:\u0000-\u001f\u007f]/;
 /**
  * Forme acceptable d'un id de run avant toute résolution : un nom de dossier seul (ni séparateur, ni `:`, ni
  * caractère de contrôle, ni `..`, ni point initial), 200 caractères au plus. Partagée par le serveur (route Stop,
- * ingestion) et `agenticos stop` ; une entrée héritée (`legacy:…`) n'a jamais cette forme.
+ * ingestion) et `agenticos stop`.
  */
 export function isRunIdShape(id: string): boolean {
   return id.length > 0 && id.length <= RUN_ID_MAX_LENGTH && !id.startsWith('.') && !id.includes('..') && !RUN_ID_FORBIDDEN.test(id);
-}
-
-/** Préfixe des ids d'entrées héritées du journal d'un fournisseur (`legacy:<at>|<routine>|<état>`). */
-export const LEGACY_ID_PREFIX = 'legacy:';
-const ID_CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
-
-/**
- * Forme acceptable d'un id d'entrée héritée : préfixe `legacy:`, 200 caractères au plus, ni caractère de contrôle ni
- * `..` (mêmes règles que le pré-filtre du serveur). Sert à `--replay-of` ; la résolution reste celle du serveur.
- */
-export function isLegacyIdShape(id: string): boolean {
-  return id.startsWith(LEGACY_ID_PREFIX) && id.length > LEGACY_ID_PREFIX.length && id.length <= RUN_ID_MAX_LENGTH
-    && !ID_CONTROL_CHARS.test(id) && !id.includes('..');
 }
 
 const pad = (value: number, length = 2) => String(value).padStart(length, '0');

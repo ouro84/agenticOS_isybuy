@@ -8,7 +8,6 @@ import path from 'node:path';
 import { LineCounter, isMap, isScalar, isSeq, parseDocument } from 'yaml';
 import type { Pair, YAMLMap } from 'yaml';
 import { isProposableToolName } from '../runs/proposals.ts';
-import { TECHNICAL_STATES, VERDICTS } from '../runs/status.ts';
 import { DEFAULT_TIMEOUT_MS, parseDuration } from './duration.ts';
 import { readJourneys, resolveJourneys } from './journeys.ts';
 import {
@@ -17,7 +16,6 @@ import {
   DETAILS_KEYS,
   DEVICE_PATH_PATTERN,
   ID_PATTERN,
-  LEGACY_JOURNAL_FORMATS,
   MAX_PARAM_PATTERN_LENGTH,
   MAX_PROPOSABLE_TOOLS,
   MAX_SCHEDULE_LENGTH,
@@ -55,7 +53,6 @@ import type {
   PromptRef,
   SettingSource,
   WatchedFile,
-  LegacyJournal,
   ParamSubjectSource,
   ParamType,
   Registry,
@@ -64,7 +61,7 @@ import type {
   SourceLocation,
 } from './schema.ts';
 
-const MANIFEST_KEYS = new Set(['provider', 'include', 'actions', 'legacy_journal', 'drift', 'parcours']);
+const MANIFEST_KEYS = new Set(['provider', 'include', 'actions', 'drift', 'parcours']);
 const DRIFT_KEYS = new Set(['dir', 'glob', 'ignore']);
 
 /** Stat d'un fichier, au format bigint (ino exact) ; injectable. */
@@ -88,9 +85,6 @@ export function fileSignature(file: string, stat: RegistryStat = defaultStat): F
     return code === 'ENOENT' || code === 'ENOTDIR' ? { state: 'absent' } : { state: 'error', code };
   }
 }
-const LEGACY_KEYS = new Set(['provider', 'file', 'format', 'actions', 'statuses', 'steps']);
-/** Mot d'étape du journal hérité : un seul mot, minuscules (les états bruts sont en majuscules). */
-const LEGACY_STEP = /^[a-z][a-z0-9-]*$/;
 const COMMON_KEYS = [
   'id', 'label', 'runner', 'cwd', 'params', 'timeout',
   'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'description', 'details', 'state_of', 'fournit',
@@ -110,15 +104,12 @@ interface Context {
   actions: Action[];
   /** Parcours lus, avant les vérifications croisées (ADR-0029). */
   journeys: Journey[];
-  legacyJournals: LegacyJournal[];
   errors: RegistryIssue[];
   warnings: RegistryIssue[];
   /** Première déclaration de chaque id, pour signaler les doublons. */
   declared: Map<string, SourceLocation>;
   /** Action qui fournit chaque rôle (`fournit`, ADR-0030) : une seule par rôle. */
   providers: Map<string, { id: string; source: SourceLocation }>;
-  /** Ids d'action cités par un `legacy_journal`, vérifiés une fois tout le registre chargé. */
-  legacyRefs: { id: string; at: RegistryIssue }[];
   /** Cibles de `state_of`, vérifiées une fois tout le registre chargé (la cible peut venir d'un autre manifeste). */
   stateRefs: { id: string; target: string; at: RegistryIssue }[];
   /** Fichiers surveillés, par identité (casse ignorée sous Windows) : première signature prise. */
@@ -145,20 +136,17 @@ function watch(ctx: Context, file: string): FileSignature {
 export function loadRegistry(rootFile: string, options: LoadOptions = {}): Registry {
   const statAt = (options.now ?? Date.now)();
   const ctx: Context = {
-    actions: [], journeys: [], legacyJournals: [], errors: [], warnings: [], declared: new Map(), providers: new Map(), legacyRefs: [], stateRefs: [],
+    actions: [], journeys: [], errors: [], warnings: [], declared: new Map(), providers: new Map(), stateRefs: [],
     files: new Map(), promptRefs: [], drift: [], fileErrors: 0, rootBroken: false,
     stat: options.stat ?? defaultStat, read: options.read ?? ((file) => readFileSync(file, 'utf8')),
   };
   loadManifest(path.resolve(rootFile), [], ctx);
-  for (const ref of ctx.legacyRefs) {
-    if (!ctx.declared.has(ref.id)) ctx.warnings.push({ ...ref.at, message: `action « ${ref.id} » absente du registre` });
-  }
   checkStateRefs(ctx);
   const resolved = resolveJourneys(ctx.journeys, ctx.actions);
   ctx.errors.push(...resolved.errors);
   ctx.warnings.push(...resolved.warnings);
   return {
-    actions: ctx.actions, journeys: resolved.journeys, legacyJournals: ctx.legacyJournals, errors: ctx.errors, warnings: ctx.warnings,
+    actions: ctx.actions, journeys: resolved.journeys, errors: ctx.errors, warnings: ctx.warnings,
     files: [...ctx.files.values()], statAt, promptRefs: ctx.promptRefs, drift: ctx.drift, fileErrors: ctx.fileErrors,
     rootBroken: ctx.rootBroken,
   };
@@ -271,11 +259,6 @@ function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?
   }
 
   const dir = path.dirname(file);
-  const legacyNode = root.get('legacy_journal', true);
-  if (legacyNode !== undefined) {
-    const keyNode = root.items.find((pair) => keyOf(pair) === 'legacy_journal')?.key;
-    readLegacyJournal(legacyNode, { file, dir, provider, lineOf }, ctx, lineOf(keyNode, 0));
-  }
   const driftNode = root.get('drift', true);
   if (driftNode !== undefined) {
     const keyNode = root.items.find((pair) => keyOf(pair) === 'drift')?.key;
@@ -390,106 +373,6 @@ function readDrift(value: unknown, manifest: ManifestInfo, ctx: Context): void {
       }
     }
     if (ok && resolved !== undefined && glob !== undefined) ctx.drift.push({ dir: resolved, glob, ignore, source: { file, line: at } });
-  });
-}
-
-const LEGACY_STATUSES: readonly string[] = [...VERDICTS, ...TECHNICAL_STATES];
-
-/** Bloc `legacy_journal` (R17) : un bloc invalide ne touche pas aux actions du manifeste. */
-function readLegacyJournal(node: unknown, manifest: ManifestInfo, ctx: Context, keyLine: number): void {
-  const { file, dir, provider, lineOf } = manifest;
-  const errors: RegistryIssue[] = [];
-  const fail = (field: string, message: string, at: unknown) => {
-    errors.push({ file, line: lineOf(at, 0), field: `legacy_journal.${field}`, message });
-  };
-  if (!isMap(node)) {
-    ctx.errors.push({ file, line: lineOf(node, 0), field: 'legacy_journal', message: 'doit être un objet (file, format, actions, statuses)' });
-    return;
-  }
-  for (const pair of node.items) {
-    const key = keyOf(pair);
-    if (!LEGACY_KEYS.has(key)) {
-      ctx.warnings.push({ file, line: lineOf(pair.key, 0), field: `legacy_journal.${key}`, message: 'champ inconnu, ignoré' });
-    }
-  }
-  const textOf = (key: string, required: boolean): { value: string; node: unknown } | undefined => {
-    const value: unknown = node.get(key, true);
-    if (value === undefined || (isScalar(value) && value.value === null)) {
-      if (required) fail(key, 'champ requis absent', node);
-      return undefined;
-    }
-    if (isScalar(value) && typeof value.value === 'string' && value.value.trim()) return { value: value.value.trim(), node: value };
-    fail(key, 'doit être un texte non vide', value);
-    return undefined;
-  };
-
-  const providerField = textOf('provider', false);
-  const file_ = textOf('file', true);
-  const formatField = textOf('format', true);
-  if (formatField && !(LEGACY_JOURNAL_FORMATS as readonly string[]).includes(formatField.value)) {
-    fail('format', `format inconnu « ${formatField.value} » (attendu : ${LEGACY_JOURNAL_FORMATS.join(', ')})`, formatField.node);
-  }
-
-  const readTable = (key: string, check: (value: string, at: unknown) => void): Record<string, string> => {
-    const table: Record<string, string> = {};
-    const value: unknown = node.get(key, true);
-    if (value === undefined || (isScalar(value) && value.value === null)) return table;
-    if (!isMap(value)) {
-      fail(key, 'doit être un objet texte → texte', value);
-      return table;
-    }
-    for (const pair of value.items) {
-      const name = keyOf(pair);
-      const target: unknown = pair.value;
-      if (isScalar(target) && typeof target.value === 'string' && target.value.trim()) {
-        const text = target.value.trim();
-        check(text, target);
-        // defineProperty : une clé `__proto__` reste une entrée ordinaire de la table.
-        Object.defineProperty(table, name, { value: text, enumerable: true, writable: true, configurable: true });
-      } else {
-        fail(key, `la valeur de « ${name} » doit être un texte`, target ?? pair.key);
-      }
-    }
-    return table;
-  };
-  const actions = readTable('actions', (value, at) => {
-    if (!ID_PATTERN.test(value)) fail('actions', `id d'action « ${value} » : minuscules, chiffres et tirets seulement`, at);
-    else ctx.legacyRefs.push({ id: value, at: { file, line: lineOf(at, 0), field: 'legacy_journal.actions', message: '' } });
-  });
-  const statuses = readTable('statuses', (value, at) => {
-    if (!LEGACY_STATUSES.includes(value)) {
-      fail('statuses', `statut « ${value} » hors ADR-0005 (attendu : ${LEGACY_STATUSES.join(', ')})`, at);
-    }
-  });
-
-  let steps: string[] | undefined;
-  const stepsNode: unknown = node.get('steps', true);
-  if (stepsNode !== undefined && !(isScalar(stepsNode) && stepsNode.value === null)) {
-    if (!isSeq(stepsNode)) {
-      fail('steps', 'doit être une liste de mots', stepsNode);
-    } else {
-      steps = [];
-      for (const item of stepsNode.items) {
-        if (isScalar(item) && typeof item.value === 'string' && LEGACY_STEP.test(item.value)) steps.push(item.value);
-        else fail('steps', 'chaque étape est un mot en minuscules (lettres, chiffres, tirets)', item);
-      }
-    }
-  }
-
-  if (errors.length > 0 || !file_ || !formatField) {
-    // Les références d'actions d'un bloc rejeté ne sont pas à vérifier.
-    ctx.legacyRefs = ctx.legacyRefs.filter((ref) => !(ref.at.file === file && Object.values(actions).includes(ref.id)));
-    ctx.errors.push(...errors);
-    return;
-  }
-  ctx.legacyJournals.push({
-    provider: providerField?.value ?? provider,
-    file: path.resolve(dir, file_.value),
-    format: formatField.value as LegacyJournal['format'],
-    actions,
-    statuses,
-    ...(steps !== undefined && { steps }),
-    source: { file, line: keyLine },
   });
 }
 

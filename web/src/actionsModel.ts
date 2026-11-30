@@ -58,7 +58,7 @@ export const activityOf = (map: Map<string, ActionActivity>, id: string): Action
 export const isLaunchable = (action: Pick<ActionSummary, 'runner' | 'questionsOnly' | 'providesProposal'>): boolean =>
   action.runner !== 'cloud-trigger' && action.questionsOnly !== true && action.providesProposal !== true;
 
-/** Dernier résultat connu : le plus récent du Planificateur (journal hérité compris) et de la liste des runs. */
+/** Dernier résultat connu : le plus récent du Planificateur et de la liste des runs. */
 export function lastResultOf(action: ActionSummary, activity: ActionActivity): LastResult | null {
   const planned = action.planned?.lastRun ?? null;
   const fromList = activity.last;
