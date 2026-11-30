@@ -135,6 +135,12 @@ export interface ClaudeAction extends ActionBase {
    * plafonne les outils et fixe le modèle, sauf `model` déclaré. Motif : AGENT_PATTERN.
    */
   agent?: string;
+  /**
+   * Contexte du sujet (ADR-0044, clé de manifeste `contexte_sujet`) : le run rattaché à un sujet reçoit ses pièces jointes
+   * (dossier `--add-dir` et bloc de texte, calculés par le worker). Absent = faux. Registre : booléen validé au chargement ;
+   * instantané : posé depuis le registre à chaque lancement, jamais repris d'un meta.json. Interdit avec `skill`.
+   */
+  subjectContext?: boolean;
 }
 
 /** Nom d'une fiche d'agent : minuscules, chiffres, tirets ; jamais de `-` en tête (ce serait une option de claude). */

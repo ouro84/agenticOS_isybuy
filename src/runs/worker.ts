@@ -17,7 +17,8 @@ import type { KilledBy } from '../runners/process.ts';
 import { PREPARE_DIR_NAME, runPrepare } from '../runners/prepare.ts';
 import { runScript } from '../runners/script.ts';
 import type { ScriptResult } from '../runners/script.ts';
-import { questionsParamOf } from '../registry/schema.ts';
+import { questionsParamOf, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
+import { subjectContextFor } from '../subjects/attachments.ts';
 import type { Action, ClaudeAction, PrepareStep } from '../registry/schema.ts';
 import { continuationCostByModel, differentialCost, referenceCost } from './continue.ts';
 import { isModelId, modelCosts } from './model.ts';
@@ -355,6 +356,12 @@ async function runWorkerCore(id: string): Promise<void> {
           if (prepared === null) return;
           preparedDir = prepared;
         }
+        // Contexte du sujet (ADR-0044) : seulement si l'action le déclare (instantané posé depuis le registre) et que le run
+        // est rattaché à un sujet (`meta.subjectId`, explicite ou hérité, jamais déduit). Recalculé à chaque run, même chemin
+        // que le dossier préparé ; sujet introuvable, illisible ou sans pièce : le run part sans contexte.
+        const subjectContext = action.subjectContext === true && typeof meta.subjectId === 'string' && SUBJECT_ID_PATTERN.test(meta.subjectId)
+          ? subjectContextFor(meta.subjectId)
+          : null;
         let spawnedAt: number | null = null;
         let bootWritten = false;
         const run = await runClaude(action, {
@@ -374,6 +381,7 @@ async function runWorkerCore(id: string): Promise<void> {
           // Skill nommé : le runner y écrit le préambule, les outils proposables et la consigne commune (prompt système ajouté).
           systemPromptFile: runPath(id, 'system-prompt.md'),
           ...(preparedDir !== undefined && { preparedDir }),
+          ...(subjectContext !== null && { subjectContext }),
           // Journal de débogage (#85) : sur demande de la configuration, dans le dossier du run (jamais lu du meta.json).
           ...(currentConfig().values.claudeDebugLog && { debugFile: runPath(id, CLAUDE_DEBUG_FILE) }),
         });

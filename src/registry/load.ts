@@ -90,7 +90,7 @@ const COMMON_KEYS = [
   'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'description', 'details', 'state_of', 'fournit',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
-  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'hooks', 'setting_sources', 'agent'],
+  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'hooks', 'setting_sources', 'agent', 'contexte_sujet'],
   script: ['command', 'args'],
   'cloud-trigger': ['trigger_id'],
 };
@@ -730,7 +730,29 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
         }
       }
     }
+    // Contexte du sujet (ADR-0044) : booléen ; interdit avec skill (la commande /skill reste seule en tête du message).
+    let subjectContext: true | undefined;
+    const contextNode = node('contexte_sujet');
+    if (contextNode !== undefined && !(isScalar(contextNode) && contextNode.value === null)) {
+      if (!isScalar(contextNode) || typeof contextNode.value !== 'boolean') {
+        fail('contexte_sujet', 'doit être un booléen (true ou false)', contextNode);
+      } else if (contextNode.value) {
+        if (sources.includes('skill')) {
+          fail('contexte_sujet', 'interdit avec skill : la commande /skill doit rester seule en tête du message (skill_file est permis)', contextNode);
+        } else {
+          subjectContext = true;
+          // --add-dir donne un accès de travail, pas la lecture seule : une écriture sans chemin laisserait l'agent écrire dans pj/.
+          for (const tool of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].filter((name) => allowedTools.includes(name))) {
+            ctx.warnings.push({
+              file, line: lineOf(contextNode, start), field: 'contexte_sujet',
+              message: `${tool} sans chemin dans allowedTools : l'agent pourrait écrire dans les pièces jointes du sujet (--add-dir n'est pas une lecture seule)`,
+            });
+          }
+        }
+      }
+    }
     const extras = {
+      ...(subjectContext !== undefined && { subjectContext }),
       ...(agent !== undefined && { agent }),
       ...(provides !== undefined && { provides }),
       ...(skillArgs !== undefined && { skillArgs }),

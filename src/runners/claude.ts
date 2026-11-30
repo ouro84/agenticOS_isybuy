@@ -385,6 +385,11 @@ export async function runClaude(
      * par une ligne finale de la consigne. Jamais lu dans l'instantané.
      */
     preparedDir?: string;
+    /**
+     * Contexte du sujet (ADR-0044), calculé par le worker depuis le `subjectId` du run et la configuration : bloc de texte
+     * ajouté en fin de consigne, dossier des pièces ajouté aux `--add-dir` (null : bloc seul). Jamais lu dans l'instantané.
+     */
+    subjectContext?: { addDir: string | null; block: string };
     /** Journal de débogage de claude (#85), dans le dossier du run ; absent : pas de `--debug-file`. */
     debugFile?: string;
   },
@@ -399,6 +404,16 @@ export async function runClaude(
     if (action.skill !== undefined) throw new LaunchError('préparation interdite avec skill');
     prompt = `${prompt.trimEnd()}\n\n${preparedDirLine(options.preparedDir)}`;
     action = { ...action, prompt, addDirs: [...(Array.isArray(action.addDirs) ? action.addDirs : []), options.preparedDir] };
+  }
+  if (options.subjectContext !== undefined) {
+    // Bloc de pièces jointes en fin de consigne (avant le rappel final d'un skill_file, ajouté plus loin) ; le dossier
+    // suit les addDirs de l'action et le dossier préparé. Revalidé comme tout dossier par claudeArgs.
+    if (action.skill !== undefined) throw new LaunchError('contexte de sujet interdit avec skill');
+    prompt = `${prompt.trimEnd()}\n\n${options.subjectContext.block}`;
+    action = {
+      ...action, prompt,
+      ...(options.subjectContext.addDir !== null && { addDirs: [...(Array.isArray(action.addDirs) ? action.addDirs : []), options.subjectContext.addDir] }),
+    };
   }
   const { command, prefix } = claudeCommand(env);
   // Skill nommé : une commande `/skill` ne s'étend qu'en tête de message. Le préambule passe donc par le prompt
