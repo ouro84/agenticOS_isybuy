@@ -44,6 +44,37 @@ describe('buildMarkRows', () => {
   });
 });
 
+describe('buildMarkRows : marque qualite (ADR-0039, issue #123)', () => {
+  const now = Date.parse('2026-11-30T10:00:00Z');
+  const metas = [
+    meta('q1', '2026-11-27T10:00:00Z'),
+    meta('q2', '2026-11-27T11:00:00Z'),
+    meta('q3', '2026-11-27T12:00:00Z'),
+    meta('q4', '2026-11-27T13:00:00Z'),
+  ];
+  const marks: Record<string, RunMarks> = {
+    q1: { readAt: null, qualite: { verdict: 'rejete', geste: 'refuser', motif: 'incomplet', texte: 'manque la DOR', at: '2026-11-27T10:05:00Z', extra: 1 } },
+    q2: { readAt: null, qualite: { verdict: 'tel-quel', geste: 'autoriser', at: '2026-11-27T11:05:00Z' } },
+    // Paire forgée (refuser ne laisse que rejete) : la marque relue est rejetée.
+    q3: { readAt: null, qualite: { verdict: 'tel-quel', geste: 'refuser', at: '2026-11-27T12:05:00Z' } },
+  };
+  const rows = buildMarkRows(metas, (id) => marks[id] ?? null, {}, now);
+
+  it('marque revalidée, champs inconnus retirés ; forgée ou absente : null', () => {
+    assert.deepEqual(rows.map((row) => row.qualite), [
+      { verdict: 'rejete', geste: 'refuser', motif: 'incomplet', texte: 'manque la DOR', at: '2026-11-27T10:05:00Z' },
+      { verdict: 'tel-quel', geste: 'autoriser', at: '2026-11-27T11:05:00Z' },
+      null,
+      null,
+    ]);
+  });
+
+  it('marque datée de plus de 5 min dans le futur : null', () => {
+    const future = buildMarkRows([meta('f', '2026-11-30T09:00:00Z')], () => ({ readAt: null, qualite: { verdict: 'tel-quel', geste: 'recette', at: '2026-11-30T10:06:00Z' } }), {}, now);
+    assert.equal(future[0].qualite, null);
+  });
+});
+
 describe('parseMarkFilter', () => {
   it('jour valide en heure locale, fournisseur borné ; sinon une erreur', () => {
     const ok = parseMarkFilter('2026-11-01', 'AgentPO');

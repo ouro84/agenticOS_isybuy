@@ -30,11 +30,11 @@ Questions pour l'utilisateur, avec n'importe quel statut : termine le rapport pa
   {"id": "adresse-api", "question": "Qui peut écrire l'adresse par l'API ?", "type": "unique",
    "options": [{"id": "A", "libelle": "Les droits actuels de l'API"}, {"id": "B", "libelle": "Seulement les droits de l'écran"}],
    "recommandation": ["A"], "raison": "Ces profils écrivent déjà l'adresse postale.", "source_manquante": "Aucune règle sur ce point.",
-   "source": "C:/chemin/vers/le/livrable.md", "theme": "Droits", "bloquante": true}
+   "source": "C:/chemin/vers/le/livrable.md", "theme": "Droits", "ref": "IDT-1234", "bloquante": true}
 ]
 ```
 
-`type` : `unique`, `multiple` ou `libre` (sans options). `id` : lettres, chiffres, `-` ou `_`, 40 caractères au plus, stable d'un run à l'autre pour une même question. 20 questions au plus. Une question reposée garde son `id`.
+`type` : `unique`, `multiple` ou `libre` (sans options). `id` : lettres, chiffres, `-` ou `_`, 40 caractères au plus, stable d'un run à l'autre pour une même question. 20 questions au plus. Une question reposée garde son `id`. `ref` (facultatif) : à quoi la question se rapporte (ticket, US, périmètre), sur une ligne, 120 caractères au plus ; il sert à retrouver le livrable à réviser.
 
 Le rapport suit, à partir de la deuxième ligne.
 
