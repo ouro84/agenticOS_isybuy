@@ -21,6 +21,8 @@ actions:
       deroule: "Extrait un modèle par epic, rédige le pourquoi, les conflits et « L'essentiel », fait vérifier que chaque phrase cite une ligne de la source, puis génère la page de préparation du refinement."
       arrivee: "Une page par epic, publiée en Artifact privé : à partager toi-même. Rien n'est écrit dans Jira. Seul le fichier .specs-reader.json s'ajoute dans le dossier source."
     runner: claude
+    # Grille de modèles (#81, ADR-0042) : la lecture de specs tient en Sonnet ; Opus se choisit au lancement si besoin.
+    model: sonnet
     # Lit Jira par les connecteurs claude.ai : sans ce champ, aucun serveur MCP (ADR-0020).
     mcp: claudeai
     skill: specs-reader:specs-reader
@@ -76,6 +78,8 @@ actions:
       deroule: "Recopie le ticket mot pour mot, avec un contrôle par un second agent, puis rédige le pourquoi, les conflits et « L'essentiel », vérifie chaque phrase contre sa source et génère la page."
       arrivee: "Une page publiée en Artifact privé : à partager toi-même. Jira reste en lecture seule. Le fichier .specs-reader.json s'écrit dans le dossier des décisions du PO."
     runner: claude
+    # Grille de modèles (#81, ADR-0042).
+    model: sonnet
     # Lit Jira par les connecteurs claude.ai : sans ce champ, aucun serveur MCP (ADR-0020).
     mcp: claudeai
     skill: specs-reader:specs-reader
