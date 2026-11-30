@@ -5,6 +5,9 @@ import type { LegacyEntry } from '../providers/agentpo-journal.ts';
 import { DETAILS_KEYS } from '../registry/schema.ts';
 import type { Action, ActionParam } from '../registry/schema.ts';
 import { paramPreviewOf } from '../registry/view.ts';
+import { currentConfig } from '../config.ts';
+import { resolveModel } from '../runs/model.ts';
+import type { DefaultModel } from '../runs/model.ts';
 import { looksQueued } from '../runs/queue.ts';
 import { proposalProblem, proposalsFingerprint, readProposals, stripProposalsBlock } from '../runs/proposals.ts';
 import { extractQuestions, questionsFingerprint, readQuestions, stripQuestionsBlock } from '../runs/questions.ts';
@@ -832,6 +835,11 @@ export interface ActionSummary {
   skill: string | null;
   /** Fiche d'agent du fournisseur sous laquelle tourne l'action (ADR-0021) ; null sinon. */
   agent: string | null;
+  /**
+   * Modèle d'un lancement sans choix (ADR-0042) : `model:` du manifeste ou `defaultModel` (`named`, nom dans `name` : jamais le mot `model` en clé ou valeur dans /api/actions), celui de la fiche
+   * d'agent (`agent`, l'OS ne le lit pas), ou celui de Claude Code (`claude-code`, `defaultModel: inherit`) ; null hors claude.
+   */
+  modelDefault: ModelDefault | null;
   /** Outils MCP que l'action peut proposer en fin de run (ADR-0015) ; vide hors action claude ou sans déclaration. */
   proposableTools: string[];
   params: { name: string; type: string; required: boolean; default?: string; pattern?: string }[];
@@ -893,7 +901,19 @@ function skillName(action: Action): string | null {
  * Projection d'une action pour le dashboard. `stateRun` : parmi les runs AgenticOS d'`index`, ceux dont l'action
  * déclare `stateOf` vers celle-ci (dans le registre ou dans l'instantané du run) ; le plus récent par `createdAt`.
  */
-export function actionSummary(action: Action, index: readonly IndexedRun[], registry: readonly Action[] = []): ActionSummary {
+export type ModelDefault = { kind: 'named'; name: string } | { kind: 'agent' } | { kind: 'claude-code' };
+
+/** Modèle d'un lancement sans choix (ADR-0042), même ordre que `resolveModel`. */
+export function modelDefaultOf(action: Action, defaultModel: DefaultModel): ModelDefault | null {
+  if (action.runner !== 'claude') return null;
+  const model = resolveModel(action, null, defaultModel);
+  if (model !== undefined) return { kind: 'named', name: model };
+  return action.agent !== undefined ? { kind: 'agent' } : { kind: 'claude-code' };
+}
+
+export function actionSummary(
+  action: Action, index: readonly IndexedRun[], registry: readonly Action[] = [], defaultModel: DefaultModel = currentConfig().values.defaultModel,
+): ActionSummary {
   let stateRun: StateRun | null = null;
   if (action.runner === 'cloud-trigger') {
     const readers = new Set(registry.filter((other) => other.stateOf === action.id).map((other) => other.id));
@@ -924,6 +944,7 @@ export function actionSummary(action: Action, index: readonly IndexedRun[], regi
     stateOf: action.stateOf ?? null,
     skill: skillName(action),
     agent: action.runner === 'claude' ? action.agent ?? null : null,
+    modelDefault: modelDefaultOf(action, defaultModel),
     proposableTools: action.runner === 'claude' ? [...(action.proposableTools ?? [])] : [],
     params: action.params.map(paramSummary),
     ...(declaresQuestions(action) && { questionsOnly: true as const }),

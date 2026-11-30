@@ -17,6 +17,8 @@ import { dedupe, legacyReport, loadJournal } from '../providers/agentpo-journal.
 import type { LegacyEntry, LegacyJournalConfig } from '../providers/agentpo-journal.ts';
 import { declaredParams, prefillFor } from '../registry/journeys.ts';
 import { CLI_FLAG_NAMES, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
+import { isModelChoice, MODEL_CHOICES } from '../runs/model.ts';
+import type { ModelChoice } from '../runs/model.ts';
 import { journeysView, subjectFieldsOf, subjectRefsOf } from '../registry/view.ts';
 import { describeRoutes, findClaude } from '../runners/claude.ts';
 import type { ClaudeLookup } from '../runners/claude.ts';
@@ -116,7 +118,7 @@ const RESERVED_PARAMS = new Set<string>(CLI_FLAG_NAMES);
 const MAX_CONTINUE_BODY = 192 * 1024;
 const CONTINUE_FIELDS = new Set(['prompt']);
 const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const LAUNCH_FIELDS = new Set(['actionId', 'params', 'subjectId']);
+const LAUNCH_FIELDS = new Set(['actionId', 'params', 'subjectId', 'model']);
 /** Runs rattachés listés sur la page d'un sujet (ADR-0029) ; le total réel est rendu à part. */
 const MAX_SUBJECT_RUNS = 200;
 /** Entrées de `meta.outputs` prises par run pour les documents d'un sujet : le plafond de `collectOutputs` (ADR-0033). */
@@ -167,22 +169,27 @@ const quoteNames = (names: string[]) => names.slice(0, 5).map(quoteName).join(',
  * Forme stricte du corps de POST /api/runs : objet simple, `actionId` chaîne, `params` absent ou objet simple
  * de chaînes (aucune coercition), sans NUL et bien formées en UTF-16. Les noms se lisent par `Object.entries`.
  */
-function parseLaunchBody(body: unknown): { ok: true; actionId: string; params: [string, string][]; subjectId?: string } | { ok: false; error: string } {
+function parseLaunchBody(body: unknown): { ok: true; actionId: string; params: [string, string][]; subjectId?: string; model?: ModelChoice } | { ok: false; error: string } {
   if (!isPlainObject(body)) return { ok: false, error: 'le corps doit être un objet JSON { actionId, params }' };
   const extra = Object.keys(body).filter((key) => !LAUNCH_FIELDS.has(key));
   if (extra.length > 0) return { ok: false, error: `champ inattendu : ${extra.slice(0, 5).map((key) => (key.length > 64 ? `${key.slice(0, 64)}…` : key)).join(', ')}` };
-  const { actionId, params, subjectId } = body;
+  const { actionId, params, subjectId, model } = body;
   if (typeof actionId !== 'string' || actionId === '') return { ok: false, error: 'actionId doit être une chaîne non vide' };
   if (params !== undefined && !isPlainObject(params)) return { ok: false, error: 'params doit être un objet { nom: valeur }' };
   // Le motif est le seul garde-fou avant le CLI : un id de sujet n'est jamais autre chose que [a-z0-9-].
   if (subjectId !== undefined && (typeof subjectId !== 'string' || !SUBJECT_ID_PATTERN.test(subjectId))) return { ok: false, error: 'subjectId invalide' };
+  // Liste fermée (ADR-0042, ADR-0015) : jamais une valeur libre jusqu'à `--modele`.
+  if (model !== undefined && !isModelChoice(model)) return { ok: false, error: `modèle invalide : ${MODEL_CHOICES.join(', ').replace(/, (?=[^,]*$)/, ' ou ')} attendu` };
   const entries = Object.entries(params ?? {});
   for (const [name, value] of entries) {
     if (typeof value !== 'string') return { ok: false, error: `${quoteName(name)} : la valeur doit être une chaîne` };
     if (value.includes('\u0000')) return { ok: false, error: `${quoteName(name)} : caractère NUL refusé` };
     if (!value.isWellFormed()) return { ok: false, error: `${quoteName(name)} : chaîne UTF-16 mal formée` };
   }
-  return { ok: true, actionId, params: entries as [string, string][], ...(subjectId !== undefined && { subjectId: subjectId as string }) };
+  return {
+    ok: true, actionId, params: entries as [string, string][], ...(subjectId !== undefined && { subjectId: subjectId as string }),
+    ...(model !== undefined && { model: model as ModelChoice }),
+  };
 }
 
 /**
@@ -811,13 +818,14 @@ export function createApp(options: AppOptions): Hono {
    * refusé, noms réservés (CLI_FLAG_NAMES) et clés de prototype, paramètres déclarés, même résolution que le CLI,
    * longueur de la ligne de commande Windows. Le registre transmis au CLI est toujours celui du serveur.
    */
-  const prepareLaunch = (view: RegistryView, actionId: string, entries: [string, string][], replayOf?: string, subjectId?: string): Prepared => {
+  const prepareLaunch = (view: RegistryView, actionId: string, entries: [string, string][], replayOf?: string, subjectId?: string, model?: ModelChoice): Prepared => {
     // L'action se résout dans le registre courant du serveur ; un 404 n'est jamais déduit du texte du CLI.
     const action = view.registry.actions.find((candidate) => candidate.id === actionId);
     if (!action) return { ok: false, status: 404, error: 'action inconnue' };
     if (action.runner === 'cloud-trigger') return { ok: false, status: 422, error: 'cette action se lit, elle ne se lance pas' };
     // Action à paramètre `questions` : réservée à « Envoyer à… » (ADR-0031).
     if (declaresQuestions(action)) return { ok: false, status: 409, error: 'cette action ne se lance que par « Envoyer à… »', code: 'questions-only' };
+    if (model !== undefined && action.runner !== 'claude') return { ok: false, status: 400, error: 'modèle : action claude seulement' };
 
     const declared = new Map(action.params.map((param) => [param.name, param]));
     const names = entries.map(([name]) => name);
@@ -844,7 +852,7 @@ export function createApp(options: AppOptions): Hono {
     if (!options.launch || !options.registryFile) return { ok: false, status: 503, error: 'lancement indisponible sur ce serveur' };
     const request: RunLaunchRequest = {
       actionId: action.id, params: { ...params }, registryFile: options.registryFile, ...(replayOf !== undefined && { replayOf }),
-      ...(subjectId !== undefined && { subjectId }),
+      ...(subjectId !== undefined && { subjectId }), ...(model !== undefined && { model }),
     };
     if (commandLineLength([process.execPath, ...cliArgs(request)]) > MAX_COMMAND_LINE) {
       return { ok: false, status: 413, error: 'paramètres trop longs pour la ligne de commande Windows (30 000 caractères au plus)' };
@@ -900,7 +908,7 @@ export function createApp(options: AppOptions): Hono {
       if (requested && requested.runner === 'claude' && requested.provides === PROPOSAL_ROLE) {
         return c.json({ error: 'cette action se lance depuis la page d’un sujet (« Proposer dans Notion »)', code: 'subject-only' }, 400);
       }
-      const prepared = prepareLaunch(view, parsed.actionId, parsed.params, undefined, parsed.subjectId);
+      const prepared = prepareLaunch(view, parsed.actionId, parsed.params, undefined, parsed.subjectId, parsed.model);
       if (!prepared.ok) return c.json({ error: prepared.error, ...(prepared.code !== undefined && { code: prepared.code }) }, prepared.status);
       return executeLaunch(c, prepared.request);
     },
@@ -1360,6 +1368,7 @@ export function createApp(options: AppOptions): Hono {
     const { visibleLegacy } = merged(view);
     let actionId: string;
     let entries: [string, string][] = [];
+    let model: ModelChoice | undefined;
     if (id.startsWith(LEGACY_PREFIX)) {
       const entry = visibleLegacy.find((candidate) => candidate.id === id);
       if (!entry) return notFound();
@@ -1380,6 +1389,8 @@ export function createApp(options: AppOptions): Hono {
       }
       actionId = meta.actionId;
       entries = Object.entries(meta.params);
+      // Modèle choisi au lancement (ADR-0042) : relu d'un meta.json synchronisé, donc revérifié.
+      if (isModelChoice(meta.modelChoice)) model = meta.modelChoice;
     }
     const action = view.registry.actions.find((candidate) => candidate.id === actionId);
     if (!action) return c.json({ error: 'action retirée du registre' }, 409);
@@ -1387,7 +1398,7 @@ export function createApp(options: AppOptions): Hono {
     if (visibleLegacy.some((entry) => entry.actionKnown && entry.actionId === actionId && !isFinal(entry.status))) {
       return c.json({ error: 'routine en cours dans le journal du fournisseur' }, 409);
     }
-    const prepared = prepareLaunch(view, actionId, entries, id);
+    const prepared = prepareLaunch(view, actionId, entries, id, undefined, model);
     if (!prepared.ok) return c.json({ error: prepared.error, ...(prepared.code !== undefined && { code: prepared.code }) }, prepared.status);
     return executeLaunch(c, prepared.request);
   });

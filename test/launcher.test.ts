@@ -123,6 +123,8 @@ const slowRegistry = () => [
   '      - { name: dossier, type: path, required: true }',
   '      - { name: mode, default: complet }',
   `  - { id: ok, label: OK, runner: script, command: '${path.join(scripts, 'ok.ps1')}' }`,
+  // Action claude (#81) : jamais lancée pour de vrai, le lanceur auxiliaire est simulé dans les tests du modèle.
+  '  - { id: redige, label: Rédige, runner: claude, prompt: Bonjour. }',
   '',
 ].join('\n');
 
@@ -247,6 +249,11 @@ describe('translateCliExit (table de la tâche 1)', () => {
     assert.deepEqual(
       cliArgs({ actionId: 'echo', params: {}, registryFile: registry, subjectId: 's1' }, 'cli.ts'),
       ['cli.ts', 'run', 'echo', '--sujet=s1', '--detach', '--registry', registry],
+    );
+    // Modèle (#81, ADR-0042) : `--modele=<m>` après `--sujet`, avant `--detach`.
+    assert.deepEqual(
+      cliArgs({ actionId: 'echo', params: {}, registryFile: registry, subjectId: 's1', model: 'opus' }, 'cli.ts'),
+      ['cli.ts', 'run', 'echo', '--sujet=s1', '--modele=opus', '--detach', '--registry', registry],
     );
     // Par argument : sa longueur, deux guillemets, l'espace de libuv, et 1 de plus par `"` ou `\`.
     assert.equal(commandLineLength(['a"b', 'c\\']), (3 + 3 + 1) + (2 + 3 + 1));
@@ -898,4 +905,70 @@ describe('Sujet new --document et sujet lier — arguments du CLI et traduction 
   for (const [label, input, expected] of table) {
     it(label, () => assert.deepEqual(translateCliExit(input, 'subject-link'), expected));
   }
+});
+
+describe('modèle au lancement et au Rejouer (#81, ADR-0042)', () => {
+  /** Lanceur auxiliaire simulé : garde la requête, ne lance rien. */
+  const capture = () => {
+    const seen: LaunchRequest[] = [];
+    auxLaunch = async (request) => {
+      seen.push(request);
+      return { ok: false, status: 503, error: 'simulé' };
+    };
+    return seen;
+  };
+
+  it('model de la liste sur une action claude → transmis au CLI ; absent → rien', async () => {
+    const seen = capture();
+    await launch({ actionId: 'redige', model: 'opus' }, { on: aux });
+    await launch({ actionId: 'redige' }, { on: aux });
+    assert.equal(seen.length, 2);
+    assert.equal((seen[0] as { model?: string }).model, 'opus');
+    assert.ok(!Object.hasOwn(seen[1], 'model'));
+  });
+
+  const refusals: [string, unknown, RegExp][] = [
+    ['hors liste', { actionId: 'redige', model: 'gpt' }, /modèle invalide : haiku, sonnet ou opus/],
+    ['identifiant complet', { actionId: 'redige', model: 'claude-opus-5-5' }, /modèle invalide : haiku, sonnet ou opus/],
+    ['non chaîne', { actionId: 'redige', model: 3 }, /modèle invalide : haiku, sonnet ou opus/],
+    ['action script', { actionId: 'ok', model: 'opus' }, /action claude seulement/],
+  ];
+  for (const [label, body, message] of refusals) {
+    it(`model ${label} → 400 sans spawn`, async () => {
+      const seen = capture();
+      const reply = await launch(body, { on: aux });
+      assert.equal(reply.status, 400, reply.body);
+      assert.match(reply.json.error, message);
+      assert.equal(seen.length, 0);
+    });
+  }
+
+  it('Rejouer garde le choix du run d’origine ; sans choix (ou choix trafiqué), aucun --modele', async () => {
+    const seen = capture();
+    const fabricate = (suffix: string, extra: Record<string, unknown>) => {
+      const id = `20261130-090000-redige-${suffix}`;
+      mkdirSync(path.join(runsDir, id), { recursive: true });
+      writeFileSync(path.join(runsDir, id, 'meta.json'), JSON.stringify({
+        schemaVersion: 1, id, actionId: 'redige', provider: 'test', runner: 'claude', params: {},
+        action: { id: 'redige', label: 'Rédige', runner: 'claude', provider: 'test', prompt: 'Bonjour.' },
+        invocation: { argv: [], cwd: root, detached: true }, status: 'OK', cause: null,
+        createdAt: '2026-11-30T09:00:00.000Z', startedAt: '2026-11-30T09:00:01.000Z', endedAt: '2026-11-30T09:00:02.000Z',
+        durationMs: 1000, exitCode: 0, pid: null, childPid: null, costUsd: 0, sessionId: null, parentRunId: null, ...extra,
+      }));
+      return id;
+    };
+    const chosen = fabricate('a001', { modelChoice: 'haiku' });
+    const plain = fabricate('a002', {});
+    const forged = fabricate('a003', { modelChoice: '--dangerously-skip-permissions' });
+    for (const id of [chosen, plain, forged]) {
+      await waitUntil(async () => (await send(aux, `/api/runs/${id}`)).status === 200, { what: `run ${id} indexé` });
+    }
+    for (const id of [chosen, plain, forged]) {
+      await send(aux, `/api/runs/${id}/replay`, { method: 'POST', headers: JSON_WRITE, body: '{}' });
+    }
+    assert.equal(seen.length, 3);
+    assert.equal((seen[0] as { model?: string }).model, 'haiku');
+    assert.ok(!Object.hasOwn(seen[1], 'model'));
+    assert.ok(!Object.hasOwn(seen[2], 'model'));
+  });
 });

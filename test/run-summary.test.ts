@@ -421,6 +421,15 @@ describe('runSummary, legacySummary, actionSummary', () => {
     assert.deepEqual(actionSummary(scriptAction(), []).outputs, []);
   });
 
+  it('actionSummary : modelDefault (#81) — manifeste, fiche d’agent, defaultModel, inherit ; null hors claude', () => {
+    const claude = (patch: Record<string, unknown> = {}): Action => ({ ...scriptAction(), runner: 'claude', ...patch }) as unknown as Action;
+    assert.deepEqual(actionSummary(claude({ model: 'haiku' }), [], [], 'sonnet').modelDefault, { kind: 'named', name: 'haiku' });
+    assert.deepEqual(actionSummary(claude({ agent: 'product-agent-refinement' }), [], [], 'sonnet').modelDefault, { kind: 'agent' });
+    assert.deepEqual(actionSummary(claude(), [], [], 'sonnet').modelDefault, { kind: 'named', name: 'sonnet' });
+    assert.deepEqual(actionSummary(claude(), [], [], 'inherit').modelDefault, { kind: 'claude-code' });
+    assert.equal(actionSummary(scriptAction(), [], [], 'sonnet').modelDefault, null);
+  });
+
   it('actionSummary : description reprise du registre, null sans elle', () => {
     assert.equal(actionSummary(scriptAction({ description: 'Prépare le CR.' }), []).description, 'Prépare le CR.');
     assert.equal(actionSummary(scriptAction(), []).description, null);

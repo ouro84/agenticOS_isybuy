@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
+import type { ModelChoice } from '../runs/model.ts';
 import type { ParamValues } from '../runs/params.ts';
 import { AGENTICOS_ROOT } from '../runs/store.ts';
 
@@ -40,6 +41,8 @@ export interface RunLaunchRequest {
   replayOf?: string;
   /** Sujet rattaché explicitement (ADR-0029), transmis en `--sujet` ; validé par le serveur, revalidé par le CLI qui fait foi. */
   subjectId?: string;
+  /** Modèle choisi au lancement ou repris par Rejouer (ADR-0042), transmis en `--modele` ; liste fermée revérifiée par le CLI. */
+  model?: ModelChoice;
 }
 
 /** Continuer (ADR-0012) : `agenticos continue <id>`, consigne écrite sur l'entrée standard du CLI. */
@@ -203,6 +206,7 @@ export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
     ...Object.entries(request.params).map(([name, value]) => `--${name}=${value}`),
     ...(request.replayOf !== undefined ? [`--replay-of=${request.replayOf}`] : []),
     ...(request.subjectId !== undefined ? [`--sujet=${request.subjectId}`] : []),
+    ...(request.model !== undefined ? [`--modele=${request.model}`] : []),
     '--detach', '--registry', request.registryFile,
   ];
 }
