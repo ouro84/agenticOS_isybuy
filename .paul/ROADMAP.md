@@ -146,7 +146,7 @@ Livré hors jalon depuis le 18 novembre : suites qui prennent les droits du regi
 - [x] 06-01: toasts Windows cliquables, émis par le worker en fin de run hors `OK` et hors `ARRETE` (R25, ADR-0017) — sur `main` le 17 novembre ; toast jamais vu à l'écran, clic non essayé
 - [x] 06-02: prochain passage et dernier résultat des tâches planifiées (R24, ADR-0018), erreurs de `/api/health` dans le dashboard (issue #21) — sur `main` et en production le 17 novembre
 - [x] 06-03: étape de préparation avant claude (`prepare`, `mcp`, `setting_sources`, ADR-0019), prérequis de la bascule — sur `main` le 17 novembre ; jamais lancée contre le vrai `Get-JiraExtract.ps1`
-- [ ] 06-04: bascule des routines une par une (R23), retrait d'`Invoke-Routine.ps1` — geste d'Arnaud, runs réels ; procédure dans `docs/bascule-routines.md`
+- [x] 06-04: bascule des routines une par une (R23), retrait d'`Invoke-Routine.ps1` — geste d'Arnaud, runs réels ; procédure dans `docs/bascule-routines.md` (basculées le 24 novembre, dernière preuve du Planificateur et retrait du journal hérité le 30 novembre, ADR-0043 ; reste le critère de deux semaines)
 
 Fait avant ces plans : recherche de `claude` élargie et contrôle dans `/api/health` (issue #20, commit 8a79122).
 
