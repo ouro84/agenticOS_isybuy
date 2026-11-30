@@ -72,13 +72,13 @@ describe('meta.json : modèle relevé et coût par modèle relus', () => {
   it('modèle de system/init repris s’il a la forme d’un identifiant de modèle ; sinon null', () => {
     assert.equal(normalizeMeta({ ...base, model: 'claude-sonnet-5-5' })?.model, 'claude-sonnet-5-5');
     for (const bad of ['-x', '', 3, 'a b', 'x'.repeat(201)]) assert.equal(normalizeMeta({ ...base, model: bad })?.model, null, JSON.stringify(bad));
-    assert.equal(normalizeMeta(base)?.model, null);
+    assert.ok(!Object.hasOwn(normalizeMeta(base)!, 'model'), 'absent : aucune clé ajoutée (run de script, run d’avant #81)');
   });
 
   it('coût par modèle repris tel quel s’il est sain', () => {
     const costByModel = { 'claude-sonnet-5-5': 0.42, 'claude-haiku-5-5': 0 };
     assert.deepEqual(normalizeMeta({ ...base, costByModel })?.costByModel, costByModel);
-    assert.equal(normalizeMeta(base)?.costByModel, null);
+    assert.ok(!Object.hasOwn(normalizeMeta(base)!, 'costByModel'));
   });
 
   it('coût par modèle trafiqué : null en entier, sans erreur de lecture', () => {

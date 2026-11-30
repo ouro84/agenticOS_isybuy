@@ -389,10 +389,11 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     childPid: finite(raw.childPid),
     costUsd: finite(raw.costUsd),
     reportedCostUsd: finite(raw.reportedCostUsd),
-    // Relus d'une donnée synchronisée : forme revérifiée, sinon null (ADR-0042).
-    model: isModelId(raw.model) ? raw.model : null,
-    costByModel: readCostByModel(raw.costByModel),
-    reportedCostByModel: readCostByModel(raw.reportedCostByModel),
+    // Relus d'une donnée synchronisée : forme revérifiée, sinon null (ADR-0042). Absents (script, run d'avant #81) : rien
+    // n'est ajouté, un meta.json réécrit garde ses clés.
+    ...(Object.hasOwn(raw, 'model') && { model: isModelId(raw.model) ? raw.model : null }),
+    ...(Object.hasOwn(raw, 'costByModel') && { costByModel: readCostByModel(raw.costByModel) }),
+    ...(Object.hasOwn(raw, 'reportedCostByModel') && { reportedCostByModel: readCostByModel(raw.reportedCostByModel) }),
     sessionId: text(raw.sessionId),
     parentRunId: text(raw.parentRunId),
     rootRunId: text(raw.rootRunId),
