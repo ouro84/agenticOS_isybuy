@@ -619,12 +619,16 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
 
 /**
  * Sujet repris par Continuer (ADR-0029) : lu dans le meta.json du parent, revalidé ; un sujet clos s'hérite, un sujet
- * disparu ou illisible donne un run non rattaché avec un avertissement, jamais un refus.
+ * disparu ou illisible donne un run non rattaché avec un avertissement, jamais un refus. Le modèle choisi au lancement
+ * (ADR-0042) passe aussi à la suite, revalidé contre la liste fermée : la suite suivante le reprendra à son tour.
  */
-function inheritedLinkOf(parent: { subjectId?: unknown }): { subjectId?: string } {
+function inheritedLinkOf(parent: { subjectId?: unknown; modelChoice?: unknown }): { subjectId?: string; modelChoice?: ModelChoice } {
   const inherited = inheritedSubject(parent.subjectId);
   if (inherited.warning !== null) console.error(inherited.warning);
-  return inherited.subjectId === null ? {} : { subjectId: inherited.subjectId };
+  return {
+    ...(inherited.subjectId !== null && { subjectId: inherited.subjectId }),
+    ...(isModelChoice(parent.modelChoice) && { modelChoice: parent.modelChoice }),
+  };
 }
 
 /**

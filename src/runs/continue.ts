@@ -5,8 +5,11 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { currentConfig } from '../config.ts';
 import { isSkillMode, SESSION_ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeAction, ClaudeSnapshot } from '../registry/schema.ts';
+import { isModelChoice, isModelId } from './model.ts';
+import type { DefaultModel } from './model.ts';
 import { addDirProblem, sameDir } from './params.ts';
 import type { ParamValues } from './params.ts';
 import { isFinal } from './status.ts';
@@ -253,7 +256,9 @@ function readRunLink(id: string): RunLinkInfo | null {
  * `io.warn` reçoit une ligne par dossier du parent que la suite ne reprend pas (le CLI l'écrit sur stderr).
  */
 export function buildContinuation(
-  parent: Pick<RunMeta, 'status' | 'sessionId' | 'action'> & { params?: ParamValues; id?: string; rootRunId?: string | null },
+  parent: Pick<RunMeta, 'status' | 'sessionId' | 'action'> & {
+    params?: ParamValues; id?: string; rootRunId?: string | null; modelChoice?: unknown; model?: unknown;
+  },
   prompt: string,
   registryAction: ClaudeAction,
   extraTools: readonly string[] = [],
@@ -273,6 +278,8 @@ export function buildContinuation(
      * Posé par « Autoriser et continuer » seulement.
      */
     chief?: boolean;
+    /** `defaultModel` de la configuration (tests) ; celui de `currentConfig()` par défaut. */
+    defaultModel?: DefaultModel;
   } = {},
 ): ClaudeSnapshot {
   const base = parent.action as ClaudeAction;
@@ -302,7 +309,7 @@ export function buildContinuation(
     label: registryAction.label,
     runner: 'claude',
     timeoutMs: registryAction.timeoutMs,
-    ...(registryAction.model !== undefined && { model: registryAction.model }),
+    ...withModel(continuationModel(parent, registryAction, io.chief === true, io.defaultModel ?? currentConfig().values.defaultModel)),
     prompt: note ? `${note}\n\n${prompt}` : prompt,
     allowedTools,
     proposableTools,
@@ -319,6 +326,23 @@ export function buildContinuation(
     resume: parent.sessionId ?? '',
   };
 }
+
+/**
+ * Modèle d'une suite (ADR-0042) : choix du parent (relu, liste fermée), puis `model:` du registre ; sous fiche d'agent,
+ * aucun (la reprise garde la fiche et son modèle) ; une suite autorisée part sans fiche (ADR-0023) et une action sans
+ * modèle déclaré reprennent le modèle relevé sur le parent (forme revérifiée), sinon `defaultModel`.
+ */
+export function continuationModel(
+  parent: { modelChoice?: unknown; model?: unknown }, registryAction: Pick<ClaudeAction, 'model' | 'agent'>, chief: boolean, defaultModel: DefaultModel,
+): string | undefined {
+  if (isModelChoice(parent.modelChoice)) return parent.modelChoice;
+  if (registryAction.model !== undefined) return registryAction.model;
+  if (!chief && registryAction.agent !== undefined) return undefined;
+  if (isModelId(parent.model)) return parent.model;
+  return defaultModel === 'inherit' ? undefined : defaultModel;
+}
+
+const withModel = (model: string | undefined): { model?: string } => (model === undefined ? {} : { model });
 
 /** Coût de référence d'un parent : rapporté par claude s'il est connu, sinon coût enregistré. */
 export function referenceCost(parent: Pick<RunMeta, 'costUsd'> & { reportedCostUsd?: number | null }): number | null {

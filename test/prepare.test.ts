@@ -479,7 +479,7 @@ describe('agenticos run / continue avec préparation (CLI, faux claude)', () => 
     const suite = await waitFinal(next.id!);
     assert.equal(suite.status, 'OK');
     assert.deepEqual(args(), [
-      ...BASE_ARGS, '--strict-mcp-config', '--setting-sources', 'project,local', '--resume', SID, '--fork-session', '--add-dir', parentDir,
+      ...BASE_ARGS, '--model', 'claude-test', '--strict-mcp-config', '--setting-sources', 'project,local', '--resume', SID, '--fork-session', '--add-dir', parentDir,
     ]);
     assert.equal(stdin(), `${statut}\n\n${AUCUN}\n\nPrécise le point 2.`);
     assert.equal(suite.prepare, undefined, 'aucune préparation dans la suite');
