@@ -27,6 +27,8 @@ import { runWorker } from './runs/worker.ts';
 import { ServeError, startServer, untilSignal } from './server/serve.ts';
 import type { StepMarkState } from './subjects/marks.ts';
 import { linkNotion } from './subjects/link-notion.ts';
+import { isModelChoice, MODEL_CHOICES } from './runs/model.ts';
+import type { ModelChoice } from './runs/model.ts';
 import { markStep } from './subjects/mark-step.ts';
 import { attachableSubject, createSubject, inheritedSubject, listSubjects, parseDocumentOption } from './subjects/store.ts';
 import type { SubjectDocument } from './subjects/store.ts';
@@ -49,6 +51,9 @@ Commandes :
                                    run d'origine est repris (sans --sujet)
               --sujet <id>         rattache le run à un sujet actif (ADR-0029) ; code 2 si le
                                    sujet est introuvable, illisible ou clos : aucun run créé
+              --modele <m>         modèle du run claude (ADR-0042) : haiku, sonnet ou opus ;
+                                   passe avant le model: du manifeste et la fiche d'agent ;
+                                   gardé par Rejouer et les suites
               --questions-from <id> --expect <empreinte>
                                    envoie les questions du run <id> à l'action <cible> (ADR-0031),
                                    qui doit déclarer un paramètre de type questions : le texte est
@@ -178,6 +183,7 @@ class UsageError extends Error {}
  */
 function parseRunArgs(args: string[]): {
   actionId: string; params: ParamValues; detached: boolean; registry?: string; replayOf?: string; subject?: string; questionsFrom?: string; expect?: string;
+  modelChoice?: ModelChoice;
 } {
   let actionId: string | undefined;
   let detached = false;
@@ -186,6 +192,7 @@ function parseRunArgs(args: string[]): {
   let subject: string | undefined;
   let questionsFrom: string | undefined;
   let expect: string | undefined;
+  let modelChoice: ModelChoice | undefined;
   const params: ParamValues = {};
   for (let index = 0; index < args.length; index++) {
     const token = args[index];
@@ -215,6 +222,11 @@ function parseRunArgs(args: string[]): {
     } else if (name === 'expect') {
       if (expect !== undefined) throw new UsageError('--expect donné deux fois');
       expect = value;
+    } else if (name === 'modele') {
+      // Liste fermée (ADR-0042, ADR-0015) : jamais une valeur libre jusqu'à `claude --model`.
+      if (modelChoice !== undefined) throw new UsageError('--modele donné deux fois');
+      if (!isModelChoice(value)) throw new UsageError(`--modele : ${MODEL_CHOICES.join(', ').replace(/, (?=[^,]*$)/, ' ou ')} attendu`);
+      modelChoice = value;
     } else if (name === 'continue-of') throw new UsageError('--continue-of est réservé : agenticos continue <id>');
     else if (Object.hasOwn(params, name)) throw new UsageError(`--${name} donné deux fois`);
     else params[name] = value;
@@ -226,17 +238,19 @@ function parseRunArgs(args: string[]): {
   if (questionsFrom !== undefined) {
     if (replayOf !== undefined) throw new UsageError('--questions-from exclut --replay-of');
     if (subject !== undefined) throw new UsageError('--questions-from exclut --sujet : la cible reprend le sujet du run d’origine');
+    if (modelChoice !== undefined) throw new UsageError('--questions-from exclut --modele : la cible prend le modèle de son action');
     const given = Object.keys(params);
     if (given.length > 0) throw new UsageError(`--questions-from exclut tout paramètre : ${given.map((name) => `--${name}`).join(', ')}`);
   }
   return {
     actionId, params, detached, ...(registry !== undefined && { registry }), ...(replayOf !== undefined && { replayOf }),
     ...(subject !== undefined && { subject }), ...(questionsFrom !== undefined && { questionsFrom }), ...(expect !== undefined && { expect }),
+    ...(modelChoice !== undefined && { modelChoice }),
   };
 }
 
 async function commandRun(args: string[], argv: string[]): Promise<number> {
-  const { actionId, params, detached, registry: registryFile, replayOf, subject, questionsFrom, expect } = parseRunArgs(args);
+  const { actionId, params, detached, registry: registryFile, replayOf, subject, questionsFrom, expect, modelChoice } = parseRunArgs(args);
   // Envoi (ADR-0031) : contrôle 1 (formes) avant la recherche de la cible ; tout refus porte « Envoi impossible : ».
   if (questionsFrom !== undefined) {
     const form = checkSendForms(questionsFrom, expect);
@@ -261,6 +275,10 @@ async function commandRun(args: string[], argv: string[]): Promise<number> {
     console.error(`L'action ${action.id} reçoit les questions d'un autre run : elle ne se lance que par --questions-from <id> --expect <empreinte> (« Envoyer à… »)`);
     return 2;
   }
+  if (modelChoice !== undefined && action.runner !== 'claude') {
+    console.error(`--modele : action claude seulement (${action.id} est une action ${action.runner})`);
+    return 2;
+  }
   const resolved = resolveParams(action, params, process.cwd());
   if ('error' in resolved) {
     console.error(resolved.error);
@@ -278,7 +296,9 @@ async function commandRun(args: string[], argv: string[]): Promise<number> {
   } else if (replayOf !== undefined) {
     subjectId = replayedSubject(replayOf);
   }
-  return launchRun(action, resolved.values, { argv, cwd: process.cwd(), detached }, { link: { replayOf: replayOf ?? null, ...(subjectId !== null && { subjectId }) } });
+  return launchRun(action, resolved.values, { argv, cwd: process.cwd(), detached }, {
+    link: { replayOf: replayOf ?? null, ...(subjectId !== null && { subjectId }), ...(modelChoice !== undefined && { modelChoice }) },
+  });
 }
 
 /**

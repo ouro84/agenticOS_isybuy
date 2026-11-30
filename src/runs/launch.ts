@@ -5,7 +5,10 @@ import { spawn } from 'node:child_process';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { currentConfig } from '../config.ts';
 import type { Action } from '../registry/schema.ts';
+import { resolveModel } from './model.ts';
+import type { DefaultModel, ModelChoice } from './model.ts';
 import { LOCK_WAIT_MS, LockTimeoutError, withQueueLock } from './lock.ts';
 import type { ParamValues } from './params.ts';
 import { snapshotAction } from './params.ts';
@@ -97,6 +100,17 @@ function admit(snapshot: Action, params: ParamValues, invocation: RunInvocation,
  * qui relirait la consigne du registre et la substituerait. `guard` : contrôle sous le verrou avant la création du run
  * (« suite autorisée déjà existante », ADR-0015) ; son message sort sur stderr et le code est 2.
  */
+/**
+ * Modèle d'un lancement (ADR-0042) : choix, `model:` du manifeste, fiche d'agent, puis `defaultModel`, posé dans
+ * l'instantané que `claudeArgs` revalide. Une suite (instantané déjà construit) a sa propre règle (buildContinuation).
+ */
+export function withResolvedModel(action: Action, choice: ModelChoice | null, defaultModel: DefaultModel = currentConfig().values.defaultModel): Action {
+  if (action.runner !== 'claude') return action;
+  const { model: _declared, ...rest } = action;
+  const model = resolveModel(action, choice, defaultModel);
+  return model === undefined ? rest : { ...rest, model };
+}
+
 export async function launchRun(
   action: Action,
   params: ParamValues,
@@ -108,7 +122,7 @@ export async function launchRun(
   if (options.prebuilt) snapshot = action;
   else {
     try {
-      snapshot = snapshotAction(action, params);
+      snapshot = snapshotAction(withResolvedModel(action, link.modelChoice ?? null), params);
     } catch (error) {
       // Consigne ou skill_file devenu illisible depuis le chargement du registre, ou dossier d'add_dirs refusé
       // (introuvable, pas un dossier, racine de volume) : aucun run créé (code 2, ADR-0009).

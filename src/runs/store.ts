@@ -11,6 +11,8 @@ import { AGENTICOS_ROOT, currentConfig } from '../config.ts';
 import { ID_PATTERN, questionsParamOf, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { PrepareRecord } from '../runners/prepare.ts';
+import { isModelChoice } from './model.ts';
+import type { ModelChoice } from './model.ts';
 import type { ParamValues } from './params.ts';
 import { FINGERPRINT_PATTERN } from './proposals.ts';
 import type { Proposal } from './proposals.ts';
@@ -148,6 +150,11 @@ export interface RunMeta {
   subjectId?: string | null;
   /** Cible d'un envoi de questions (ADR-0031), champ de lien écrit par createRun seul ; absent hors envoi. Mal formé à la relecture : null. */
   questionsFrom?: QuestionsFrom | null;
+  /**
+   * Modèle choisi au lancement (ADR-0042), écrit par createRun seul ; repris par Rejouer et les suites. Absent ou hors
+   * liste à la relecture (donnée synchronisée) : null.
+   */
+  modelChoice?: ModelChoice | null;
   /** Ids que le livrable déclare traiter (bloc `traitees`), filtrés aux ids envoyés ; écrit par le worker, pour un run dont l'instantané déclare un paramètre `questions` seulement. */
   treatedQuestions?: TreatedItem[] | null;
   /** Raison pour laquelle un bloc `traitees` présent n'est pas exploitable ; null sinon. Même condition d'écriture. */
@@ -247,6 +254,8 @@ export interface RunLink {
   subjectId?: string | null;
   /** Cible d'un envoi de questions (ADR-0031) : composé par le CLI ; aucune clé écrite hors envoi. */
   questionsFrom?: QuestionsFrom | null;
+  /** Modèle choisi au lancement (ADR-0042) : validé par le CLI ; aucune clé écrite sans choix. */
+  modelChoice?: ModelChoice | null;
 }
 
 /**
@@ -279,6 +288,7 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       proposals: null, proposalsError: null, authorization: link.authorization ?? null,
       ...(link.subjectId ? { subjectId: link.subjectId } : {}),
       ...(link.questionsFrom ? { questionsFrom: link.questionsFrom } : {}),
+      ...(link.modelChoice ? { modelChoice: link.modelChoice } : {}),
     };
     writeJsonAtomic(runPath(id, 'meta.json'), meta);
     // Présent même si le run n'écrit rien : un run a toujours ses trois fichiers (R12).
@@ -394,6 +404,8 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     ...(Object.hasOwn(raw, 'bootMs') && { bootMs: finite(raw.bootMs) !== null && (raw.bootMs as number) >= 0 ? raw.bootMs as number : null }),
     // Absent = run sans sujet ; valeur hors motif (donnée synchronisée) = null.
     ...(Object.hasOwn(raw, 'subjectId') && { subjectId: typeof raw.subjectId === 'string' && SUBJECT_ID_PATTERN.test(raw.subjectId) ? raw.subjectId : null }),
+    // Absent = aucun choix au lancement ; liste fermée revérifiée, la valeur repart en `--modele` au Rejouer (ADR-0015).
+    ...(Object.hasOwn(raw, 'modelChoice') && { modelChoice: isModelChoice(raw.modelChoice) ? raw.modelChoice : null }),
   };
 }
 

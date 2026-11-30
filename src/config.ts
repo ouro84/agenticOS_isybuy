@@ -14,7 +14,7 @@ import path from 'node:path';
 import { parseDocument } from 'yaml';
 import { DEFAULT_PORT } from './paths.ts';
 import { httpUrlProblem } from './registry/schema.ts';
-import { isModelChoice, type ModelChoice } from './runs/model.ts';
+import { type DefaultModel, isModelChoice } from './runs/model.ts';
 
 /** Racine d'AgenticOS, déduite de l'emplacement du code (ce fichier est dans `src/`), jamais du dossier courant. */
 export const AGENTICOS_ROOT = path.resolve(import.meta.dirname, '..');
@@ -57,7 +57,6 @@ export interface UserConfig {
 }
 
 /** `defaultModel` : un alias du choix au lancement, ou `inherit` (une clé YAML à `null` vaut absente, donc défaut). */
-export type DefaultModel = ModelChoice | 'inherit';
 export const DEFAULT_MODEL: DefaultModel = 'sonnet';
 
 export type ConfigKey = keyof UserConfig;

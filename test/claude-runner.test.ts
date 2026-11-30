@@ -220,6 +220,46 @@ describe('agenticos run (runner claude)', () => {
     assert.match(readFileSync(debugFile, 'utf8'), /\[DEBUG\] faux claude/);
   });
 
+  it('modèle (#81) : action sans model: → defaultModel (sonnet) ; aucun modelChoice écrit', () => {
+    const { meta } = run(['simple', '--registry', registry]);
+    const args = JSON.parse(readFileSync(path.join(scratch, 'args.json'), 'utf8')) as string[];
+    assert.deepEqual(args.slice(args.indexOf('--model'), args.indexOf('--model') + 2), ['--model', 'sonnet']);
+    assert.equal(meta.action.runner === 'claude' && meta.action.model, 'sonnet');
+    assert.ok(!Object.hasOwn(meta, 'modelChoice'));
+  });
+
+  it('modèle (#81) : --modele opus passe avant le manifeste et s’écrit dans modelChoice', () => {
+    const { meta } = run(['agent', '--registry', registry, '--ticket', 'X', '--modele', 'opus']);
+    const args = JSON.parse(readFileSync(path.join(scratch, 'args.json'), 'utf8')) as string[];
+    assert.deepEqual(args.slice(args.indexOf('--model'), args.indexOf('--model') + 2), ['--model', 'opus']);
+    assert.equal(meta.modelChoice, 'opus');
+    assert.deepEqual(meta.params, { ticket: 'X' });
+  });
+
+  it('modèle (#81) : defaultModel inherit → aucun --model pour une action sans model:', () => {
+    const config = path.join(scratch, 'config-inherit.yaml');
+    writeFileSync(config, 'defaultModel: inherit\n');
+    run(['simple', '--registry', registry], { AGENTICOS_CONFIG: config });
+    const args = JSON.parse(readFileSync(path.join(scratch, 'args.json'), 'utf8')) as string[];
+    assert.ok(!args.includes('--model'));
+  });
+
+  it('modèle (#81) : --modele hors liste, en double ou avec --questions-from → code 2, aucun run', () => {
+    const env = { ...process.env, AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CLAUDE: path.join(fixtures, 'fake-claude.mjs') };
+    const cases: [string[], RegExp][] = [
+      [['simple', '--registry', registry, '--modele', 'gpt'], /--modele : haiku, sonnet ou opus/],
+      [['simple', '--registry', registry, '--modele=claude-opus-5-5'], /--modele : haiku, sonnet ou opus/],
+      [['simple', '--registry', registry, '--modele', 'opus', '--modele', 'haiku'], /--modele donné deux fois/],
+      [['simple', '--registry', registry, '--modele', 'opus', '--questions-from', '20261130-100000-a-1234', '--expect', 'a'.repeat(64)], /--questions-from exclut --modele/],
+    ];
+    for (const [args, message] of cases) {
+      const result = spawnSync(process.execPath, [cli, 'run', ...args], { cwd: tmpdir(), encoding: 'utf8', env });
+      assert.equal(result.status, 2, `${args.join(' ')} : ${result.stderr}`);
+      assert.match(result.stderr, message);
+      assert.doesNotMatch(result.stdout, /^Run /m);
+    }
+  });
+
   it('AC-4 : sans ligne STATUT en tête → INCONNU, code 3', () => {
     const { code, meta } = run(['simple', '--registry', registry], { FAKE_CLAUDE_SCENARIO: 'sans-statut' });
     assert.equal(code, 3);

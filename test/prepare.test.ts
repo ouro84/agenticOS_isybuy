@@ -353,7 +353,7 @@ describe('agenticos run / continue avec préparation (CLI, faux claude)', () => 
     assert.equal(meta.status, 'OK');
     const dir = path.join(runsDir, result.id!, 'prepare');
     assert.ok(existsSync(path.join(dir, '_manifeste.json')), 'le script a écrit dans le dossier créé par l’OS');
-    assert.deepEqual(args(), [...BASE_ARGS, '--strict-mcp-config', '--setting-sources', 'project,local', '--add-dir', dir]);
+    assert.deepEqual(args(), [...BASE_ARGS, '--model', 'sonnet', '--strict-mcp-config', '--setting-sources', 'project,local', '--add-dir', dir]);
     assert.ok(!args().some((arg) => /permission|dangerously/i.test(arg)));
     assert.equal(stdin(), `${statut}\n\n${AUCUN}\n\n${preamble}\n\nConsigne de la routine.\n\nDossier préparé : ${dir}`);
     assert.equal(meta.prepare?.status, 'OK');
@@ -374,7 +374,7 @@ describe('agenticos run / continue avec préparation (CLI, faux claude)', () => 
     assert.equal(meta.status, 'OK');
     assert.equal(meta.prepare?.exitCode, 2);
     assert.ok(claudeLaunched());
-    assert.deepEqual(args(), [...BASE_ARGS, '--strict-mcp-config', '--add-dir', path.join(runsDir, result.id!, 'prepare')]);
+    assert.deepEqual(args(), [...BASE_ARGS, '--model', 'sonnet', '--strict-mcp-config', '--add-dir', path.join(runsDir, result.id!, 'prepare')]);
   });
 
   it('échec : PANNE avec la cause en une ligne, claude non lancé, coût nul, sortie dans le CR', () => {
@@ -466,7 +466,7 @@ describe('agenticos run / continue avec préparation (CLI, faux claude)', () => 
     const text = stdin();
     assert.ok(text.includes(`${preamble}\n\nApplique le skill ci-dessous.`), text.slice(0, 400));
     assert.match(text, new RegExp(`Dossier préparé : ${dir.replace(/[\\.]/g, '\\$&')}\n\n---\n\nRappel : ta sortie finale`));
-    assert.deepEqual(args(), [...BASE_ARGS, '--strict-mcp-config', '--add-dir', dir]);
+    assert.deepEqual(args(), [...BASE_ARGS, '--model', 'sonnet', '--strict-mcp-config', '--add-dir', dir]);
   });
 
   it('suite : préparation non rejouée, dossier du parent lisible, isolement du registre', async () => {
