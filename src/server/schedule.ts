@@ -309,8 +309,8 @@ export class ScheduleReader {
 
 /**
  * Tâche d'une action : celle dont le nom est l'identifiant de l'action (convention, ADR-0018), quel que soit son
- * dossier. Avant la bascule, `\AgentPO\audit-hygiene` lance Invoke-Routine.ps1 ; après, la même tâche (ou sa
- * remplaçante sous `\AgenticOS\`) lance `agenticos run audit-hygiene` : le nom ne change pas, le rapprochement tient.
+ * dossier. Avant la bascule, `\AgentPO\audit-hygiene` lançait Invoke-Routine.ps1, aujourd'hui retiré ; la même tâche
+ * (ou sa remplaçante sous `\AgenticOS\`) lance `agenticos run audit-hygiene` : le nom n'a pas changé, le rapprochement tient.
  * Si deux dossiers portent le même nom, la tâche active passe avant la désactivée, puis la plus proche à venir.
  */
 export function taskFor(actionId: string, tasks: readonly ScheduledTask[]): ScheduledTask | null {

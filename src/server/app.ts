@@ -522,15 +522,13 @@ export function createApp(options: AppOptions): Hono {
   const launchErrors = gate.errors;
 
   /** Runs de l'index triés par début décroissant : source unique de /api/runs, /api/inbox et de la recherche. */
-  const merged = (): { candidates: SearchCandidate[] } => {
-    const candidates: SearchCandidate[] = index.list().map((entry) => ({
+  const candidates = (): SearchCandidate[] => index.list()
+    .map((entry): SearchCandidate => ({
       summary: runSummary(entry),
-      source: isFinal(entry.meta.status) ? { kind: 'run', id: entry.folder, file: runPath(entry.folder, 'report.md') } : null,
-    }));
-    candidates.sort((a, b) => byStartDesc(a.summary, b.summary));
-    return { candidates };
-  };
-  options.search.setProvider(() => merged().candidates);
+      source: isFinal(entry.meta.status) ? { id: entry.folder, file: runPath(entry.folder, 'report.md') } : null,
+    }))
+    .sort((a, b) => byStartDesc(a.summary, b.summary));
+  options.search.setProvider(candidates);
 
   // Recherche de claude mise en cache quelques secondes (route appelée souvent) : une réparation se voit sans redémarrage.
   const findClaudeNow = options.claude?.find ?? (() => findClaude());
@@ -568,7 +566,7 @@ export function createApp(options: AppOptions): Hono {
   app.get('/api/health', (c) => {
     const { at: claudeAt, lookup: claude } = claudeLookup();
     const view = viewOf(c);
-    const { indexed } = options.search.reconcile(merged().candidates);
+    const { indexed } = options.search.reconcile(candidates());
     const hub = events();
     // Un run lancé finit par être vu (watcher, tick) : son erreur de lancement n'a alors plus lieu d'être.
     for (const id of [...launchErrors.keys()]) if (index.get(id.slice('launch:'.length))) launchErrors.delete(id);
@@ -644,11 +642,11 @@ export function createApp(options: AppOptions): Hono {
     if (!parsed.ok) return c.json({ error: parsed.error }, 400);
     const { limit, ...filters } = parsed.filters;
     const view = viewOf(c);
-    const { candidates } = merged();
-    const { matches, indexed } = options.search.query(filters, candidates);
+    const listed = candidates();
+    const { matches, indexed } = options.search.query(filters, listed);
     // Liste déroulante : actions du registre courant et de tout l'historique, jamais réduite par les filtres.
     const actions = new Map<string, string>(labelsOf(view));
-    for (const { summary } of candidates) if (!actions.has(summary.actionId)) actions.set(summary.actionId, summary.label);
+    for (const { summary } of listed) if (!actions.has(summary.actionId)) actions.set(summary.actionId, summary.label);
     // Rattachement au sujet (ADR-0034 §1) : posé sur des copies, jamais sur les résumés partagés avec la recherche.
     // Les routes d'un seul run ne posent pas ces champs.
     const snapshot = options.subjects?.current() ?? null;
@@ -660,7 +658,7 @@ export function createApp(options: AppOptions): Hono {
     return c.json({
       items,
       total: matches.length,
-      overall: candidates.length,
+      overall: listed.length,
       indexed,
       actions: [...actions].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label, 'fr')),
       subjects: subjectRefsOf(snapshot),
@@ -1844,7 +1842,7 @@ export function createApp(options: AppOptions): Hono {
   });
 
   app.get('/api/inbox', (c) => c.json(buildInbox(
-    merged().candidates.map(({ summary }) => summary),
+    candidates().map(({ summary }) => summary),
     inboxFlagsOf(index.list(), sendIndex),
   )));
 
@@ -1858,7 +1856,7 @@ export function createApp(options: AppOptions): Hono {
     const snapshot = subjectsNow();
     const journeys = view.registry.journeys ?? [];
     const items: DecideItem[] = [];
-    for (const { summary } of merged().candidates) {
+    for (const { summary } of candidates()) {
       const entry = index.get(summary.id);
       const flag = flags.get(summary.id);
       // Rattachement au sujet : calculé une fois, et seulement pour un run qui entre dans la file (ou une recette candidate).
@@ -1975,7 +1973,7 @@ export function createApp(options: AppOptions): Hono {
     const actions = view.registry.actions;
     const runs = options.index.list();
     const snapshot = options.schedule?.current() ?? null;
-    const summaries = snapshot && snapshot.tasks.length > 0 ? merged().candidates.map(({ summary }) => summary) : [];
+    const summaries = snapshot && snapshot.tasks.length > 0 ? candidates().map(({ summary }) => summary) : [];
     const plannedOf = (action: (typeof actions)[number]) => {
       if (!snapshot || action.runner === 'cloud-trigger') return null;
       const task = taskFor(action.id, snapshot.tasks);

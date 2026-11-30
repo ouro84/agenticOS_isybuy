@@ -11,7 +11,7 @@ import type { IndexError, RunIndex } from './index.ts';
 
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
 
-export type MarksIndex = Pick<RunIndex, 'get' | 'list' | 'setMarks' | 'errors'>;
+export type MarksIndex = Pick<RunIndex, 'get' | 'setMarks'>;
 
 export interface MarksStoreOptions {
   index: MarksIndex;

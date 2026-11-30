@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 import { createApp } from '../src/server/app.ts';
-import { RunIndex } from '../src/server/index.ts';
+import { parseReport, RunIndex } from '../src/server/index.ts';
 import { MarksStore } from '../src/server/marks.ts';
 import { MAX_BODY_BYTES, normalizeText, parseRunQuery, readBody, SearchIndex } from '../src/server/search.ts';
 import type { BodyReader, BodySource, RunFilters, SearchCandidate } from '../src/server/search.ts';
@@ -137,7 +137,7 @@ function summary(id: string, patch: Partial<RunSummary> = {}): RunSummary {
 function runCandidate(dir: string, id: string, report: string, patch: Partial<RunSummary> = {}): SearchCandidate {
   const file = path.join(dir, `${id}.md`);
   writeFileSync(file, report);
-  return { summary: summary(id, patch), source: { kind: 'run', id, file } };
+  return { summary: summary(id, patch), source: { id, file } };
 }
 
 /** Lecteur tenu en suspens : chaque lecture attend que le test la libère. */
@@ -237,7 +237,7 @@ describe('SearchIndex (AC-4)', () => {
     await settle();
     assert.deepEqual(index.errors(), []);
     // report.md absent : échec immédiat, sans lecture.
-    const missing: SearchCandidate = { summary: summary('m'), source: { kind: 'run', id: 'm', file: path.join(dir, 'absent.md') } };
+    const missing: SearchCandidate = { summary: summary('m'), source: { id: 'm', file: path.join(dir, 'absent.md') } };
     assert.equal(index.reconcile([...candidates, missing]).indexed.pending, 0);
     assert.equal(held.calls.length, 2);
     assert.ok(index.errors().some((error) => error.id === 'search:m'));
@@ -253,6 +253,14 @@ describe('SearchIndex (AC-4)', () => {
     assert.deepEqual(search(index, 'finunique', candidates).matches, []);
   });
 
+  it('parseReport retire le BOM, avec ou sans frontmatter', () => {
+    assert.equal(parseReport('\uFEFFAudit hygiène').body, 'Audit hygiène');
+    const withFrontmatter = parseReport('\uFEFF---\nstatut: OK\n---\n\ncorps');
+    assert.equal(withFrontmatter.frontmatter.statut, 'OK');
+    assert.ok(!withFrontmatter.body.includes('\uFEFF'));
+    assert.match(withFrontmatter.body, /corps/);
+  });
+
   it('lecteur par défaut : report.md lu sans BOM ni frontmatter, accents ; report.md absent : erreur, jamais indexé', async () => {
     const root = temp('agenticos-search-');
     const reads: BodySource[] = [];
@@ -260,7 +268,7 @@ describe('SearchIndex (AC-4)', () => {
       reads.push(source);
       return readBody(source);
     } });
-    const missing: SearchCandidate = { summary: summary('absent'), source: { kind: 'run', id: 'absent', file: path.join(root, 'absent.md') } };
+    const missing: SearchCandidate = { summary: summary('absent'), source: { id: 'absent', file: path.join(root, 'absent.md') } };
     const candidates = [
       runCandidate(root, 'bom', '\uFEFFAudit hygiène complet'),
       runCandidate(root, 'run', '---\nstatut: OK\n---\n\nHygiene du corps'),

@@ -27,7 +27,10 @@ const LIMIT = /^\d{1,4}$/;
 const MARKS = /\p{M}+/gu;
 
 /** Source du corps d'un CR : report.md d'un run. */
-export type BodySource = { kind: 'run'; id: string; file: string };
+export interface BodySource {
+  id: string;
+  file: string;
+}
 
 export interface SearchCandidate {
   summary: RunSummary;
@@ -340,7 +343,7 @@ export class SearchIndex {
   private readonly onChanged = (id: string): void => {
     const entry = this.events?.get(id);
     if (!entry || !isFinal(entry.meta.status)) return;
-    const source: BodySource = { kind: 'run', id, file: runPath(entry.folder, 'report.md') };
+    const source: BodySource = { id, file: runPath(entry.folder, 'report.md') };
     const { version, failure } = versionOf(source);
     this.wanted.set(id, { version, source });
     if (this.bodies.get(id)?.version === version) return;

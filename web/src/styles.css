@@ -639,7 +639,7 @@ main:focus-visible {
   color: inherit;
 }
 
-/* Puce secondaire (clé de ticket, fournisseur, « hérité ») : mono sur fond enfoncé, casse normale */
+/* Puce secondaire (clé de ticket, fournisseur) : mono sur fond enfoncé, casse normale */
 .chip {
   display: inline-flex;
   align-items: center;

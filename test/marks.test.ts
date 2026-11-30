@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, afterEach, beforeEach, describe, it } from 'node:test';
@@ -16,9 +16,6 @@ const roots: string[] = [];
 let fixture: RunsFixture;
 let state: string;
 let index: RunIndex;
-
-const stateFile = (name: string) => path.join(state, name);
-const writeState = (name: string, value: unknown) => writeFileSync(stateFile(name), typeof value === 'string' ? value : JSON.stringify(value));
 
 function store(now = NOW): MarksStore {
   return new MarksStore({ index, now: () => now });
@@ -56,27 +53,6 @@ describe('stateDir', () => {
     assert.equal(stateDir(), path.resolve(other));
     process.env.AGENTICOS_STATE_DIR = state;
     assert.equal(stateDir(), path.resolve(state));
-  });
-});
-
-describe('MarksStore — fichiers d’état retirés', () => {
-  it('state/server.json et state/legacy-marks.json restés sur le disque : ni lus ni modifiés, aucune erreur', () => {
-    mkdirSync(state, { recursive: true });
-    writeState('server.json', '{ pas du json');
-    writeState('legacy-marks.json', '{ pas du json');
-    const before = statSync(stateFile('server.json')).mtimeMs;
-    const marks = store();
-    assert.equal(marks.markRun(OK_RUN, true).ok, true);
-    assert.deepEqual(marks.errors(), []);
-    assert.equal(readFileSync(stateFile('server.json'), 'utf8'), '{ pas du json');
-    assert.equal(statSync(stateFile('server.json')).mtimeMs, before, 'jamais réécrit');
-    assert.equal(readFileSync(stateFile('legacy-marks.json'), 'utf8'), '{ pas du json');
-  });
-
-  it('dossier d’état vide : aucun server.json créé', () => {
-    const marks = store();
-    assert.equal(marks.markRun(OK_RUN, true).ok, true);
-    assert.equal(existsSync(stateFile('server.json')), false);
   });
 });
 

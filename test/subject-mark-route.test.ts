@@ -316,7 +316,7 @@ describe('bout en bout par le vrai CLI (#39)', () => {
       process.env.AGENTICOS_CONFIG = config;
       const app = createApp({
         index: { list: () => [], get: () => undefined, report: () => null, errors: () => [], epoch: 1, startedAt: 0 } as unknown as IndexReader,
-        marks: new MarksStore({ index: { list: () => [], setMarks: () => {} } as never }), search: new SearchIndex(), distDir: root, getPort: () => 1,
+        marks: new MarksStore({ index: { get: () => undefined, setMarks: () => {} } }), search: new SearchIndex(), distDir: root, getPort: () => 1,
         registry: { actions: loadRegistry(manifest).actions, journeys: loadRegistry(manifest).journeys ?? [] },
         registryFile: manifest, launch: (request) => launchByCli(request), subjects: new SubjectIndex({ dir: subjects }),
       });

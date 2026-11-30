@@ -95,9 +95,9 @@ after(async () => {
 
 /**
  * Serveur sur un registre et un dossier d'état temporaires ; les runs restent ceux de la fixture partagée.
- * `state` prépare le dossier d'état avant le démarrage.
+ * `createState: false` laisse le dossier d'état absent au démarrage.
  */
-async function startIsolatedServer(t: TestContext, options: { state?: (state: string) => void } = {}): Promise<{ server: ServerHandle; state: string }> {
+async function startIsolatedServer(t: TestContext, options: { createState?: boolean } = {}): Promise<{ server: ServerHandle; state: string }> {
   const root = mkdtempSync(path.join(tmpdir(), 'agenticos-isole-'));
   tempRoots.push(root);
   writeFileSync(path.join(root, 'actions.yaml'), [
@@ -105,11 +105,10 @@ async function startIsolatedServer(t: TestContext, options: { state?: (state: st
     '  - { id: essai, label: Essai du serveur, runner: claude, prompt: "Bonjour" }',
     '',
   ].join('\n'));
-  // Dossier d'état propre à ce serveur (MarksStore le fige au démarrage) ; `state` le prépare avant.
+  // Dossier d'état propre à ce serveur, créé ou non avant le démarrage.
   const state = path.join(root, 'state');
-  mkdirSync(state);
-  options.state?.(state);
-  // MarksStore fige le dossier au démarrage : la variable est restaurée dès que le serveur est lancé.
+  if (options.createState !== false) mkdirSync(state);
+  // Le serveur crée le dossier d'état au démarrage : la variable est restaurée dès qu'il est lancé.
   const previousState = process.env.AGENTICOS_STATE_DIR;
   process.env.AGENTICOS_STATE_DIR = state;
   let server: ServerHandle;
@@ -344,13 +343,23 @@ describe('serveur — journal hérité retiré', () => {
     assert.equal(resumed.status, 404, resumed.body);
   });
 
-  it('/api/runs et /api/health ne portent plus de champ legacy', async () => {
+  it('/api/runs, /api/health et le détail d’un run ne portent plus les champs du journal hérité', async () => {
     const runs = (await json('/api/runs')).items as Record<string, unknown>[];
     assert.ok(runs.length > 0);
     assert.ok(runs.every((run) => !('legacy' in run)));
     const health = await json('/api/health');
-    assert.ok(!('legacy' in health), 'health.legacy');
-    assert.ok(!('skipped' in health), 'health.skipped');
+    for (const key of ['legacy', 'skipped', 'warnings']) assert.ok(!(key in health), `health.${key}`);
+    const detail = await json(`/api/runs/${OK_RUN}`);
+    assert.equal(detail.id, OK_RUN);
+    assert.ok(!('reportError' in detail), 'detail.reportError');
+    assert.ok(!('legacy' in detail), 'detail.legacy');
+  });
+});
+
+describe('serveur — dossier d’état', () => {
+  it('absent au démarrage : créé par le serveur', async (t) => {
+    const { state } = await startIsolatedServer(t, { createState: false });
+    assert.ok(existsSync(state), state);
   });
 });
 

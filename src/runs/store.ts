@@ -174,7 +174,7 @@ export function runsDir(): string {
 }
 
 /**
- * Dossier d'état du serveur (premier démarrage) : `AGENTICOS_STATE_DIR`, sinon `stateDir` de la
+ * Dossier d'état du serveur (journal de débogage de la sonde du login) : `AGENTICOS_STATE_DIR`, sinon `stateDir` de la
  * configuration, sinon `<racine>/state`. La variable est relue à chaque appel ; la configuration, une fois par process.
  */
 export function stateDir(): string {

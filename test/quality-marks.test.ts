@@ -82,7 +82,7 @@ describe('MarksStore.recordQuality', () => {
 
   it('run disparu : l’erreur qualite:<id> est purgée', () => {
     let present = true;
-    const gone = new MarksStore({ index: { get: (id: string) => (present ? index.get(id) : undefined), list: () => index.list(), setMarks: (id: string, m: never) => index.setMarks(id, m), errors: () => [] } as never, now: () => NOW });
+    const gone = new MarksStore({ index: { get: (id) => (present ? index.get(id) : undefined), setMarks: (id, m) => index.setMarks(id, m) }, now: () => NOW });
     writeFileSync(marksFile(), '{ pas du json');
     gone.recordQuality(RUN, telQuel);
     assert.ok(gone.errors().some((e) => e.id === `qualite:${RUN}`));
