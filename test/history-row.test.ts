@@ -12,7 +12,6 @@ const NBSP = ' ';
 function run(id: string, overrides: Partial<RunSummary> = {}): RunSummary {
   return {
     id,
-    legacy: false,
     actionId: 'brief',
     label: 'Brief',
     provider: 'AgentPO',
@@ -142,7 +141,7 @@ describe('modelChip (#81, ADR-0042)', () => {
     assert.deepEqual(modelChip(run('m', { model: 'claude-opus-5-5', costUsd: null })), { text: 'Opus 5.5', title: 'Modèle du run' });
   });
 
-  it('sans modèle relevé (run d’avant #81, entrée héritée, run en file) : aucune puce, même avec un coût', () => {
+  it('sans modèle relevé (run d’avant #81, run en file) : aucune puce, même avec un coût', () => {
     assert.equal(modelChip(run('m', { costUsd: 1.2 })), null);
     assert.equal(modelChip(run('m', { model: null, costUsd: 1.2 })), null);
   });

@@ -18,7 +18,7 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 
 function run(id: string, over: Partial<RunSummary> = {}): RunSummary {
   return {
-    id, legacy: false, actionId: 'a', label: 'Agent', provider: 'AgentPO', runner: 'claude', status: 'EN_COURS', cause: null,
+    id, actionId: 'a', label: 'Agent', provider: 'AgentPO', runner: 'claude', status: 'EN_COURS', cause: null,
     createdAt: iso(T0 - 60_000), startedAt: iso(T0 - 60_000), endedAt: null, durationMs: null, costUsd: null, sessionId: null,
     parentRunId: null, readAt: null, hasTranscript: true, outputsCount: 0, queued: false, queuePosition: null, stopRequestedAt: null,
     ...over,
@@ -101,11 +101,10 @@ describe('mine d’iZy', () => {
     assert.equal(deriveIzy(input({ inbox: { total: 2, items } })).mark, 'ECHEC');
   });
 
-  it('D11 : une panne de plus de panne_heures, lue, ou héritée ne change pas la mine', () => {
+  it('D11 : une panne de plus de panne_heures, ou lue, ne change pas la mine', () => {
     const old = item('p-old', 'PANNE', 'echecs', T0 - 25 * H);
     const read = item('p-read', 'PANNE', 'echecs', T0 - H, { readAt: iso(T0) });
-    const legacy = item('p-leg', 'ECHEC', 'echecs', T0 - H, { legacy: true });
-    assert.equal(deriveIzy(input({ inbox: { total: 3, items: [old, read, legacy] } })).expression, 'neutre');
+    assert.equal(deriveIzy(input({ inbox: { total: 2, items: [old, read] } })).expression, 'neutre');
     assert.equal(deriveIzy(input({ inbox: { total: 1, items: [old] }, panneHeures: 48 })).expression, 'panne', 'réglage respecté');
   });
 

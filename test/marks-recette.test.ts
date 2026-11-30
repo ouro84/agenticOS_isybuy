@@ -1,7 +1,6 @@
 // MarksStore.recette (#41, ADR-0038, D191, D216) : marque `recette` du marks.json d'un run, posée par le serveur seul.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, afterEach, beforeEach, describe, it } from 'node:test';
 import { RunIndex } from '../src/server/index.ts';
@@ -23,12 +22,9 @@ const read = () => JSON.parse(readFileSync(marksFile(), 'utf8'));
 beforeEach(() => {
   fixture = copyRunsFixture();
   roots.push(fixture.root);
-  const state = mkdtempSync(path.join(tmpdir(), 'agenticos-marks-recette-'));
-  roots.push(state);
   index = new RunIndex({ watch: false });
   index.start();
-  marks = new MarksStore({ index, now: () => NOW, dir: state });
-  marks.start();
+  marks = new MarksStore({ index, now: () => NOW });
 });
 afterEach(() => index.stop());
 after(() => {
@@ -53,7 +49,7 @@ describe('MarksStore.recette', () => {
     marks.recette(RUN, 'done');
     const mtime = statSync(marksFile()).mtimeMs;
     await new Promise((resolve) => setTimeout(resolve, 20));
-    const later = new MarksStore({ index, now: () => NOW + 60_000, dir: path.dirname(fixture.root) });
+    const later = new MarksStore({ index, now: () => NOW + 60_000 });
     assert.deepEqual(later.recette(RUN, 'done'), { ok: true, recette: { doneAt: AT } });
     assert.equal(statSync(marksFile()).mtimeMs, mtime);
     assert.equal(read().recette.doneAt, AT);

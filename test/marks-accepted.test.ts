@@ -1,7 +1,6 @@
 // MarksStore.accept (#30, ADR-0031) : marque `accepted` de la racine d'une chaîne cible.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, afterEach, beforeEach, describe, it } from 'node:test';
 import { RunIndex } from '../src/server/index.ts';
@@ -22,12 +21,9 @@ const read = () => JSON.parse(readFileSync(marksFile(), 'utf8'));
 beforeEach(() => {
   fixture = copyRunsFixture();
   roots.push(fixture.root);
-  const state = mkdtempSync(path.join(tmpdir(), 'agenticos-marks-accepted-'));
-  roots.push(state);
   index = new RunIndex({ watch: false });
   index.start();
-  marks = new MarksStore({ index, now: () => NOW, dir: state });
-  marks.start();
+  marks = new MarksStore({ index, now: () => NOW });
 });
 afterEach(() => index.stop());
 after(() => {
@@ -40,7 +36,7 @@ describe('MarksStore.accept', () => {
     const first = marks.accept(RUN);
     assert.deepEqual(first, { ok: true, decision: { outcome: 'accepted', at: '2026-11-25T08:00:00.000Z' } });
     assert.deepEqual(read(), { readAt: '2026-11-24T10:00:00.000Z', notifiedAt: 'x', decision: { outcome: 'accepted', at: '2026-11-25T08:00:00.000Z' } });
-    const again = new MarksStore({ index, now: () => NOW + 60_000, dir: path.dirname(fixture.root) });
+    const again = new MarksStore({ index, now: () => NOW + 60_000 });
     assert.deepEqual(again.accept(RUN), first);
     assert.equal(read().decision.at, '2026-11-25T08:00:00.000Z');
   });

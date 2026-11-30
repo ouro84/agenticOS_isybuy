@@ -49,7 +49,6 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, s
   const subject = subjectChip(run, subjects);
   const model = modelChip(run);
   const chips = [
-    run.legacy ? <span key="legacy" className="history-tag">hérité</span> : null,
     orphanSuite ? <span key="suite" className="history-tag history-tag--accent">suite</span> : null,
     run.replayOf ? <span key="replay" className="history-tag">relance</span> : null,
     run.proposalsCount ? (

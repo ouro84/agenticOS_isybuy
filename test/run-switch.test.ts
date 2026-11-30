@@ -8,7 +8,6 @@ import { switcherRuns } from '../web/src/runSwitch.ts';
 function run(id: string, over: Partial<RunSummary> = {}): RunSummary {
   return {
     id,
-    legacy: false,
     actionId: 'brief',
     label: id,
     provider: 'agentpo',

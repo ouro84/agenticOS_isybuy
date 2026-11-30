@@ -112,6 +112,6 @@ Vérifier le lendemain du premier passage : la carte de l'action montre le proch
 
 ## Quand les quatre routines sont basculées
 
-- Retirer `Invoke-Routine.ps1` d'AgentPO et le champ `legacy_journal` du registre.
+- Retirer `Invoke-Routine.ps1` d'AgentPO et le champ `legacy_journal` du registre. Fait : `Invoke-Routine.ps1` le 27 novembre 2026 (ouro84/agentpo#94), `legacy_journal` et son adaptateur le 30 novembre (ADR-0043), après le passage réussi de `fin-de-sprint` par le Planificateur (`20261130-124502-fin-de-sprint-9817`, OK).
 - `rafraichissement-graphe` lance `Update-Graph.ps1` sans claude : même bascule, action `run rafraichissement-graphe`, sans l'étape 1.
 - Compter deux semaines d'usage : c'est le critère de sortie de M5.

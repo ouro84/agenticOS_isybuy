@@ -58,11 +58,9 @@ export type HubIndex = Pick<RunIndex, 'get' | 'on' | 'off' | 'epoch'>;
 
 export interface EventHubOptions {
   index: HubIndex;
-  /** Vrai si le journal hérité a changé depuis l'appel précédent (stat de 5 s, JournalCache partagé). */
-  legacyChanged?: () => boolean;
   /**
    * Vrai si l'empreinte du registre courant a changé depuis le sondage précédent (ADR-0013) ; premier appel au
-   * start(), qui mémorise seulement. Indépendant de legacyChanged : sondé même sans journal hérité.
+   * start(), qui mémorise seulement.
    */
   registryChanged?: () => boolean;
   /**
@@ -170,7 +168,6 @@ export class EventHub {
   private readonly clock: HubClock;
   private readonly read: (file: string, offset: number, maxBytes: number) => TailResult;
   private readonly summarize: (entry: IndexedRun) => RunSummary;
-  private readonly legacyChanged: (() => boolean) | undefined;
   private readonly registryChanged: (() => boolean) | undefined;
   private readonly personaChanged: (() => boolean) | undefined;
   private readonly clients = new Set<Client>();
@@ -195,7 +192,6 @@ export class EventHub {
     this.clock = options.clock ?? realClock;
     this.read = options.read ?? readNewLines;
     this.summarize = options.summarize ?? runSummary;
-    this.legacyChanged = options.legacyChanged;
     this.registryChanged = options.registryChanged;
     this.personaChanged = options.personaChanged;
   }
@@ -207,7 +203,7 @@ export class EventHub {
     this.index.on('removed', this.onRemoved);
     this.index.on('rescan', this.onRescan);
     this.index.on('transcript', this.onTranscript);
-    // Premier stat du journal hérité : un changement survenu après le démarrage sera vu au prochain balayage.
+    // Premier sondage du registre : un changement survenu après le démarrage sera vu au prochain balayage.
     this.poll();
     this.pollPersona();
     this.sweepTimer = this.clock.setInterval(() => this.sweep(), SWEEP_MS);
@@ -249,7 +245,7 @@ export class EventHub {
     return !this.stopped && this.clients.size < MAX_CLIENTS;
   }
 
-  /** Signal venu d'une route (marque héritée posée ou retirée) : les listes se rechargent. */
+  /** Signal venu d'ailleurs que l'index (liste des tâches planifiées changée) : les listes se rechargent. */
   notifyRescan(): void {
     if (!this.stopped) this.broadcast('rescan', {});
   }
@@ -377,7 +373,7 @@ export class EventHub {
     client.resolve();
   }
 
-  /** Minuteur de 5 s : clients lents, journal hérité, registre, persona d'iZy, lecteurs en erreur passagère. */
+  /** Minuteur de 5 s : clients lents, registre, persona d'iZy, lecteurs en erreur passagère. */
   private sweep(): void {
     const now = this.clock.now();
     for (const client of [...this.clients]) {
@@ -386,7 +382,6 @@ export class EventHub {
         this.closeClient(client, true);
       }
     }
-    // Journal et registre confondus : au plus un rescan par balayage.
     if (this.poll()) this.broadcast('rescan', {});
     if (this.pollPersona()) this.broadcast('persona', {});
     for (const reader of [...this.readers.values()]) {
@@ -394,19 +389,17 @@ export class EventHub {
     }
   }
 
-  /** Sonde le journal hérité et le registre ; vrai si l'un a changé. Une exception devient une erreur de health. */
+  /** Sonde le registre ; vrai s'il a changé. Une exception devient l'erreur events:registry de health. */
   private poll(): boolean {
-    let changed = false;
-    for (const [id, probe] of [['events:journal', this.legacyChanged], ['events:registry', this.registryChanged]] as const) {
-      if (!probe) continue;
-      try {
-        if (probe()) changed = true;
-        this.clearError(id);
-      } catch (error) {
-        this.setError(id, messageOf(error));
-      }
+    if (!this.registryChanged) return false;
+    try {
+      const changed = this.registryChanged();
+      this.clearError('events:registry');
+      return changed;
+    } catch (error) {
+      this.setError('events:registry', messageOf(error));
+      return false;
     }
-    return changed;
   }
 
   /** Sonde la persona d'iZy ; vrai si sa version servie a changé. Une exception devient l'erreur events:persona. */

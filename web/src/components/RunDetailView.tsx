@@ -136,12 +136,6 @@ function DoneBody({ run, reload, read, live, digest, stepsActive, crTitle }: Don
                   <ReportBody source={head?.body ?? report.body} />
                 </div>
               </>
-            ) : run.reportError ? (
-              <p className="run-empty" role="alert">
-                {run.reportError === 'absent'
-                  ? 'Rapport introuvable : le fichier cité par le journal n’existe plus.'
-                  : 'Rapport hors du dossier du journal, non lu.'}
-              </p>
             ) : (
               <p className="run-empty">Pas de compte rendu pour ce run.</p>
             )}
@@ -208,9 +202,9 @@ export function RunDetailView({ id }: { id: string }) {
   const crTitle = useRef<HTMLHeadingElement>(null);
   const link = useLinkState();
 
-  const isLive = run !== null && run.status === 'EN_COURS' && !run.legacy;
+  const isLive = run !== null && run.status === 'EN_COURS';
   // Étapes : en direct dès que le run a une place ; à la fin, relues une fois pour l'enregistreur s'il y a un transcript.
-  const stepsActive = run !== null && run.id === id && !run.legacy && (isLive ? !run.queued : run.hasTranscript);
+  const stepsActive = run !== null && run.id === id && (isLive ? !run.queued : run.hasTranscript);
   const live = useLiveSteps(id, stepsActive);
   const now = useNow(1000, isLive);
   const digest = useMemo(() => digestSteps(live.items, live.hidden), [live.items, live.hidden]);
@@ -226,7 +220,7 @@ export function RunDetailView({ id }: { id: string }) {
     <main className="page run-page">
       {notFound ? <ErrorBanner title="Run introuvable." detail={id} /> : null}
       {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}
-      {run?.legacy ? null : <RunSwitch currentId={id} />}
+      <RunSwitch currentId={id} />
 
       <SkeletonZone waiting={isWaiting(loading, run, error, link)} label="du run" skeleton={<RunSkeleton />}>
       {run ? (
@@ -234,11 +228,9 @@ export function RunDetailView({ id }: { id: string }) {
           {isLive ? <LiveBar key="head-live" run={run} digest={digest} now={now} stop={stop} /> : <RunFinale key="head-done" run={run} />}
           {/* Zone d'alerte de l'arrêt, toujours montée au même endroit : un échec d'envoi, ou le 409 « déjà terminé »
               qui survit à la barre du run. */}
-          {run.legacy ? null : (
-            <div key="stopalert" className="stopalert" role="alert" data-tone={stop.error ? 'error' : 'info'}>
-              {stopMessage ? `${stop.error ? 'Arrêt impossible : ' : ''}${stopMessage}` : null}
-            </div>
-          )}
+          <div key="stopalert" className="stopalert" role="alert" data-tone={stop.error ? 'error' : 'info'}>
+            {stopMessage ? `${stop.error ? 'Arrêt impossible : ' : ''}${stopMessage}` : null}
+          </div>
           {isLive ? (
             <LiveBody key="body-live" run={run} live={live} digest={digest} now={now}>
               <Proposals key={run.id} run={run} reload={reload} />

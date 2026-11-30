@@ -871,7 +871,7 @@ describe('/api/runs/:id/steps (AC-4)', () => {
   });
 });
 
-describe('/api/events — repli sans watcher, rescan du journal hérité, arrêt', () => {
+describe('/api/events — repli sans watcher, arrêt', () => {
   // Sans watcher, seul le tick relit le transcript : le script pas à pas prouve que la ligne n est livrée pendant le
   // run (avant go-n), donc que le repli par le tick diffuse bien au fil de l'eau.
   it('watch: false : le tick livre chaque ligne du run pendant son exécution, puis end', async (t) => {
@@ -881,44 +881,6 @@ describe('/api/events — repli sans watcher, rescan du journal hérité, arrêt
     t.diagnostic(`sans watcher : ${count} steps avant end`);
     assert.deepEqual(lines, [1, 2, 3, 4, 5].map((n) => `étape ${n} — é`));
     assert.ok(count >= 4, `steps avant end : ${count}`);
-  });
-
-  it('journal hérité modifié → rescan au balayage de 5 s ; marque héritée posée → rescan', async (t) => {
-    const root = mkdtempSync(path.join(tmpdir(), 'agenticos-legacy-events-'));
-    roots.push(root);
-    mkdirSync(path.join(root, 'routines'));
-    const journal = path.join(root, 'routines', '_execution.log');
-    writeFileSync(journal, '2026-10-13T14:31:13 hygiene OK 44s\n');
-    writeFileSync(path.join(root, 'actions.yaml'), [
-      'actions:',
-      '  - { id: essai, label: Essai, runner: claude, prompt: "Bonjour" }',
-      'legacy_journal:',
-      '  provider: Fournisseur',
-      '  file: routines/_execution.log',
-      '  format: agentpo-execution-log',
-      '  actions: { hygiene: audit-hygiene }',
-      '  statuses: { OK: OK, PANNE: PANNE }',
-      '',
-    ].join('\n'));
-    // Fausse horloge du hub : le balayage de 5 s part quand le test avance le temps, pas au rythme de la machine.
-    const clock = new FakeClock();
-    const server = await startServer({ port: 0, distDir: fixture.site, registryFile: path.join(root, 'actions.yaml'), clock });
-    t.after(() => server.close());
-    const stream = await openStream(server);
-    try {
-      await stream.next('hello');
-      appendFileSync(journal, '2026-10-14T09:00:00 hygiene OK 12s\n');
-      clock.advance(5_000);
-      await stream.next('rescan');
-
-      const mark = stream.frames.length;
-      const id = 'legacy:2026-10-13T14:31:13|hygiene|OK';
-      const response = await fetch(`http://127.0.0.1:${server.port}/api/runs/${encodeURIComponent(id)}/read`, { method: 'POST', headers: { 'x-agenticos': '1' } });
-      assert.equal(response.status, 200, await response.text());
-      await stream.next('rescan', mark);
-    } finally {
-      stream.close();
-    }
   });
 
   it('handle.close() ferme les flux et ne laisse aucun minuteur', async () => {
@@ -949,13 +911,9 @@ describe('EventHub — registre relu à la demande (03-04, AC-1)', () => {
     };
     write('actions:\n  - { id: a, label: A, runner: claude, prompt: P }\n', 0);
     const live = new LiveRegistry(file);
-    let journal = false;
     const index = new FakeIndex();
     const clock = new FakeClock();
-    // Sans legacy_journal déclaré, le registre est quand même sondé ; le journal simulé change en même temps.
-    const hub = new EventHub({
-      index: index as unknown as HubIndex, clock, registryChanged: fingerprintProbe(live), legacyChanged: () => journal,
-    });
+    const hub = new EventHub({ index: index as unknown as HubIndex, clock, registryChanged: fingerprintProbe(live) });
     hub.start();
     const sink = new FakeSink();
     hub.connect(sink);
@@ -970,13 +928,11 @@ describe('EventHub — registre relu à la demande (03-04, AC-1)', () => {
     clock.advance(5_000);
     assert.equal(rescans(), 1, 'registre seul, requête intermédiaire : un rescan');
 
-    // Journal et registre changent ensemble : un seul rescan de plus, pas deux.
+    // Nouveau changement du registre : un rescan de plus, un seul.
     write('actions:\n  - { id: a, label: A3, runner: claude, prompt: P }\n', 2_000);
-    journal = true;
     clock.advance(5_000);
-    assert.equal(rescans(), 2, 'journal et registre ensemble : un seul rescan');
+    assert.equal(rescans(), 2, 'registre modifié : un seul rescan de plus');
 
-    journal = false;
     write('actions:\n  - { id: a, label: A3, runner: claude, prompt: P }\n', 3_000);
     clock.advance(5_000);
     assert.equal(rescans(), 2, 'même contenu : aucune diffusion');

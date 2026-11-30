@@ -3,10 +3,8 @@
 // à la lecture sans geler le serveur. La requête reste synchrone : balayage des textes en mémoire par `includes`,
 // jamais d'expression régulière construite depuis la saisie.
 
-import { realpathSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { resolveLegacyReport, stripBom } from '../providers/agentpo-journal.ts';
-import type { LegacyEntry } from '../providers/agentpo-journal.ts';
 import { TECHNICAL_STATES, VERDICTS, isFinal } from '../runs/status.ts';
 import type { RunStatus } from '../runs/status.ts';
 import { runPath } from '../runs/store.ts';
@@ -28,14 +26,15 @@ const DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1
 const LIMIT = /^\d{1,4}$/;
 const MARKS = /\p{M}+/gu;
 
-/** Source du corps d'un CR : report.md d'un run, ou rapport hérité confiné au dossier du journal. */
-export type BodySource =
-  | { kind: 'run'; id: string; file: string }
-  | { kind: 'legacy'; id: string; entry: LegacyEntry; journalDir: string };
+/** Source du corps d'un CR : report.md d'un run. */
+export interface BodySource {
+  id: string;
+  file: string;
+}
 
 export interface SearchCandidate {
   summary: RunSummary;
-  /** null : pas de corps à chercher (run EN_COURS, entrée héritée sans rapport). */
+  /** null : pas de corps à chercher (run EN_COURS). */
   source: BodySource | null;
 }
 
@@ -161,18 +160,9 @@ export function parseRunQuery(url: URL): ParsedRunQuery {
 
 // --- lecture des corps ---
 
-/** Lecteur par défaut : asynchrone (pool de libuv), borné à 512 Ko, rapports hérités confinés au dossier du journal. */
+/** Lecteur par défaut : asynchrone (pool de libuv), borné à 512 Ko. */
 export const readBody: BodyReader = async (source) => {
-  let file: string;
-  if (source.kind === 'run') {
-    file = source.file;
-  } else {
-    // Relu au moment de la lecture : un lien posé depuis la mise en file ne fait pas sortir du dossier.
-    const resolved = resolveLegacyReport(source.entry, source.journalDir);
-    if ('error' in resolved) throw new Error(`rapport hérité ${resolved.error}`);
-    file = resolved.file;
-  }
-  const handle = await open(file, 'r');
+  const handle = await open(source.file, 'r');
   try {
     const { size } = await handle.stat();
     const buffer = Buffer.alloc(Math.min(size, MAX_BODY_BYTES));
@@ -191,30 +181,14 @@ export const readBody: BodyReader = async (source) => {
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Version courante d'une source (lecture synchrone du stat seulement) ; `failure` quand aucune lecture n'a de sens. */
-function versionOf(source: BodySource, realDirs?: Map<string, string | null>): { version: string; failure: string | null } {
-  if (source.kind === 'run') {
-    try {
-      const stats = statSync(source.file);
-      return { version: `${stats.mtimeMs}:${stats.size}`, failure: null };
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code ?? 'ERREUR';
-      return { version: `error:${code}`, failure: code === 'ENOENT' ? 'report.md absent' : `report.md illisible : ${messageOf(error)}` };
-    }
+function versionOf(source: BodySource): { version: string; failure: string | null } {
+  try {
+    const stats = statSync(source.file);
+    return { version: `${stats.mtimeMs}:${stats.size}`, failure: null };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? 'ERREUR';
+    return { version: `error:${code}`, failure: code === 'ENOENT' ? 'report.md absent' : `report.md illisible : ${messageOf(error)}` };
   }
-  let realDir: string | undefined;
-  if (realDirs) {
-    if (!realDirs.has(source.journalDir)) {
-      try {
-        realDirs.set(source.journalDir, realpathSync(source.journalDir));
-      } catch {
-        realDirs.set(source.journalDir, null);
-      }
-    }
-    realDir = realDirs.get(source.journalDir) ?? undefined;
-  }
-  const resolved = resolveLegacyReport(source.entry, source.journalDir, realDir);
-  if ('error' in resolved) return { version: `error:${resolved.error}`, failure: `rapport hérité ${resolved.error}` };
-  return { version: `${resolved.file}:${resolved.mtimeMs}:${resolved.size}`, failure: null };
 }
 
 interface Body {
@@ -296,11 +270,10 @@ export class SearchIndex {
     const present = new Set<string>();
     let reports = 0;
     let pending = 0;
-    const realDirs = new Map<string, string | null>();
     for (const { summary, source } of candidates) {
       present.add(summary.id);
       if (source === null || !isFinal(summary.status)) continue;
-      const { version, failure } = versionOf(source, realDirs);
+      const { version, failure } = versionOf(source);
       versions.set(summary.id, version);
       this.wanted.set(summary.id, { version, source });
       const body = this.bodies.get(summary.id);
@@ -370,7 +343,7 @@ export class SearchIndex {
   private readonly onChanged = (id: string): void => {
     const entry = this.events?.get(id);
     if (!entry || !isFinal(entry.meta.status)) return;
-    const source: BodySource = { kind: 'run', id, file: runPath(entry.folder, 'report.md') };
+    const source: BodySource = { id, file: runPath(entry.folder, 'report.md') };
     const { version, failure } = versionOf(source);
     this.wanted.set(id, { version, source });
     if (this.bodies.get(id)?.version === version) return;
@@ -431,7 +404,7 @@ export class SearchIndex {
           if (current.version !== version) {
             this.enqueue(id);
           } else if (text !== null) {
-            const raw = source.kind === 'run' ? parseReport(text).body : stripBom(text);
+            const raw = parseReport(text).body;
             // Borne en octets : un corps multi-octets ne dépasse jamais MAX_BODY_BYTES une fois encodé.
             const bounded = bodyBytes(raw) > MAX_BODY_BYTES ? Buffer.from(raw, 'utf8').subarray(0, MAX_BODY_BYTES).toString('utf8') : raw;
             this.bodies.set(id, { version, haystack: normalizeText(bounded) });

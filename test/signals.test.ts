@@ -18,7 +18,7 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 
 function run(id: string, over: Partial<RunSummary> = {}): RunSummary {
   return {
-    id, legacy: false, actionId: 'specs-reader', label: 'Specs Reader', provider: 'AgentPO', runner: 'claude',
+    id, actionId: 'specs-reader', label: 'Specs Reader', provider: 'AgentPO', runner: 'claude',
     status: 'EN_COURS', cause: null, createdAt: iso(T0), startedAt: iso(T0), endedAt: null, durationMs: null, costUsd: null,
     sessionId: null, parentRunId: null, readAt: null, hasTranscript: true, outputsCount: 0, queued: false, queuePosition: null,
     stopRequestedAt: null, ...over,
@@ -73,10 +73,6 @@ describe('run_lance', () => {
       [T0 + 10_000, { type: 'run', run: { ...old, status: 'OK', endedAt: iso(T0 + 10_000), durationMs: 10_000 } }],
     ]);
     assert.deepEqual(names(signals), ['run_fini']);
-  });
-
-  it('run hérité ignoré', () => {
-    assert.deepEqual(play([[T0, { type: 'run', run: run('legacy:x', { legacy: true }) }]]).signals, []);
   });
 });
 

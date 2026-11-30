@@ -37,7 +37,6 @@ import {
 function run(id: string, overrides: Partial<RunSummary> = {}): RunSummary {
   return {
     id,
-    legacy: false,
     actionId: 'brief',
     label: 'Brief',
     provider: 'AgentPO',
@@ -193,7 +192,7 @@ describe('Groupes de statut', () => {
     for (const status of FILTER_STATUSES) assert.equal(statusGroupOf({ status, decision: null }), expected[status], status);
   });
 
-  it('A_VALIDER sans décision (null, absente, entrée héritée) : à traiter ; décidé (refusé ou autorisé) : OK', () => {
+  it('A_VALIDER sans décision (null ou absente) : à traiter ; décidé (refusé ou autorisé) : OK', () => {
     assert.equal(statusGroupOf({ status: 'A_VALIDER', decision: null }), 'a-traiter');
     assert.equal(statusGroupOf({ status: 'A_VALIDER' }), 'a-traiter');
     assert.equal(statusGroupOf({ status: 'A_VALIDER', decision: refused }), 'ok');

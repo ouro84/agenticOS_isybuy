@@ -97,7 +97,6 @@ export function RunFinale({ run }: { run: RunDetail }) {
             </>
           ) : null}
         </span>
-        {run.legacy ? <span className="chip">hérité</span> : null}
       </h1>
       {line ? (
         <p className="run-finale__say">

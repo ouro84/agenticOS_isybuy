@@ -90,17 +90,11 @@ before(async () => {
   const site = path.join(root, 'site');
   for (const dir of [runsDir, path.join(root, 'state'), work, site, config]) mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(site, 'index.html'), '<!doctype html><title>test</title>');
-  const journalFile = path.join(root, '_execution.log');
-  const stamp = new Date(Date.now() - 3_600_000);
-  const pad = (value: number) => String(value).padStart(2, '0');
-  writeFileSync(journalFile, `${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())}T${pad(stamp.getHours())}:${pad(stamp.getMinutes())}:${pad(stamp.getSeconds())} hygiene OK 4s\n`);
   const registryFile = path.join(root, 'actions.yaml');
   writeFileSync(registryFile, [
     'actions:',
     '  - id: agent', '    label: Agent de test', '    runner: claude', `    cwd: ${JSON.stringify(work)}`, '    prompt: "Analyse."', '    allowedTools: [Read]',
-    '  - id: audit', '    label: Audit hérité', '    runner: claude', `    cwd: ${JSON.stringify(work)}`, '    prompt: "Audit."', '    allowedTools: [Read]',
-    'legacy_journal:', '  provider: AgentPO', `  file: ${JSON.stringify(journalFile)}`, '  format: agentpo-execution-log',
-    '  actions: { hygiene: audit }', '  statuses: { OK: OK, ECHEC: ECHEC }', '',
+    '',
   ].join('\n'));
   Object.assign(process.env, {
     AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_STATE_DIR: path.join(root, 'state'),
@@ -160,7 +154,7 @@ describe('GET /api/quality — contenu', () => {
     assert.ok(median !== null && Math.abs(median - 60_000) < 2_000, `médiane ${median} ms attendue autour de 60 000 ms (fin de la suite à -70 s, geste à -10 s)`);
   });
 
-  it('une décision relue : comptée sur l’action avec son libellé ; l’entrée héritée du journal est absente', async () => {
+  it('une décision relue : comptée sur l’action avec son libellé', async () => {
     await writeRun('agent', {}, { qualite: { verdict: 'tel-quel', geste: 'autoriser', at: ago(30) } });
     await writeRun('agent', {}, { qualite: { verdict: 'rejete', geste: 'refuser', motif: 'inexact', texte: 'faux', at: ago(20) } });
     const reply = await quality('?days=30');
@@ -171,7 +165,6 @@ describe('GET /api/quality — contenu', () => {
     assert.equal(row.telQuel, 1);
     assert.equal(row.rejete, 1);
     assert.deepEqual(row.motifs, { inexact: 1 });
-    assert.equal(actionRow(reply.json, 'audit'), undefined, 'l’entrée héritée du journal (hygiene → audit) ne compte pas');
     assert.equal(reply.json.measuredDecisions >= 2, true);
   });
 

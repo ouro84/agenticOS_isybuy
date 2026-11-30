@@ -61,7 +61,7 @@ Le serveur ajoute au `marks.json` du **run décidé** :
 
 ### Ce qui n'est pas compté
 
-- **Entrées héritées** du journal AgentPO : hors jauges et hors tableau (aucune décision possible, coût absent) (D222).
+- **Entrées héritées** du journal AgentPO : hors jauges et hors tableau (aucune décision possible, coût absent) (D222). Retiré le 30 novembre 2026 (ADR-0043).
 - **Runs d'un autre poste** : comptés (D222). Leur `marks.json` est synchronisé par OneDrive et écrit par le serveur de ce poste-là ; la mesure décrit les décisions d'Arnaud, d'où qu'il les prenne.
 - **Marque mal formée** (verdict, geste ou motif inconnu, `at` illisible ou à plus de 5 minutes dans le futur, texte trop long ou d'un autre type) : ignorée sans erreur, non comptée.
 

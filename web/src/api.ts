@@ -17,7 +17,6 @@ export type RunStatus =
 
 export interface RunSummary {
   id: string;
-  legacy: boolean;
   actionId: string;
   label: string;
   provider: string;
@@ -37,7 +36,7 @@ export interface RunSummary {
   parentRunId: string | null;
   /** Racine de la chaîne de suites (ADR-0012) ; null pour un run sans parent. Absent d'un ancien serveur. */
   rootRunId?: string | null;
-  /** Run ou entrée héritée relancé par Rejouer ; null sinon. */
+  /** Run relancé par Rejouer ; null sinon. */
   replayOf?: string | null;
   /** Nombre de suites de ce run. */
   childrenCount?: number;
@@ -56,7 +55,7 @@ export interface RunSummary {
   queuePosition: number | null;
   /** Arrêt demandé (stop.request) sur un run non final ; toujours null pour un run final. */
   stopRequestedAt: string | null;
-  /** Paramètre principal (ADR-0034 §1) ; null sans paramètre retenu et pour une entrée héritée. Absent d'un ancien serveur : lu comme null. */
+  /** Paramètre principal (ADR-0034 §1) ; null sans paramètre retenu. Absent d'un ancien serveur : lu comme null. */
   paramPreview?: RunParamPreview | null;
   /** Sujet rattaché (explicite ou déduit, ADR-0029) ; null sinon. Posé par GET /api/runs seulement, absent d'un ancien serveur. */
   subjectId?: string | null;
@@ -212,7 +211,6 @@ export interface ChainRef {
   label: string;
   status: RunStatus;
   createdAt: string;
-  legacy: boolean;
 }
 
 /** Continuer possible (`ok`), ou refus avec un code stable et une raison en français. */
@@ -273,7 +271,7 @@ export interface TargetView {
 }
 
 export interface RunDetail extends RunSummary {
-  /** Sujet du run (ADR-0029) ; null sans rattachement, pour une entrée héritée ou sans index de sujets. */
+  /** Sujet du run (ADR-0029) ; null sans rattachement ou sans index de sujets. */
   subject?: SubjectAttachment | null;
   /** Journal détaillé purgé par la rétention (ADR-0028) : date de la purge ; absent ou null sinon. */
   transcriptPurgedAt?: string | null;
@@ -311,8 +309,6 @@ export interface RunDetail extends RunSummary {
   /** `decision` : marque brute de marks.json (donnée modifiable) ; à relire avec `readDecisionMark`. */
   marks: { readAt: string | null; decision?: unknown };
   report: { frontmatter: Record<string, unknown>; body: string } | null;
-  /** Entrée héritée dont le rapport n'a pas pu être lu ; null sinon. */
-  reportError: 'absent' | 'hors du dossier du journal' | null;
   outputs: RunOutput[];
   permissionDenials: unknown[] | null;
 }
@@ -751,8 +747,8 @@ export interface PlannedView {
   state: string;
   nextRunAt: string | null;
   lastTaskRunAt: string | null;
-  /** Dernier run de l'action (journal hérité compris, suites exclues). */
-  lastRun: { id: string; status: RunStatus; at: string; legacy: boolean } | null;
+  /** Dernier run de l'action (suites exclues). */
+  lastRun: { id: string; status: RunStatus; at: string } | null;
   /** Lancement raté : code non nul du Planificateur sans run qui y réponde. */
   missed: { at: string; code: string } | null;
 }

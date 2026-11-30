@@ -22,7 +22,7 @@ import {
   confirmPreparedDir, dryRunLines, executeRetention, isPartial, planRetention, preparedDirsOf, reportLines, restorePreparedDir, scanRetention,
 } from './runs/retention.ts';
 import { isFinal } from './runs/status.ts';
-import { isForeignHost, isLegacyIdShape, isRunIdShape, markOrphan, normalizeMeta, requestStop, runPath, runsDir } from './runs/store.ts';
+import { isForeignHost, isRunIdShape, markOrphan, normalizeMeta, requestStop, runPath, runsDir } from './runs/store.ts';
 import { runWorker } from './runs/worker.ts';
 import { ServeError, startServer, untilSignal } from './server/serve.ts';
 import type { StepMarkState } from './subjects/marks.ts';
@@ -211,7 +211,7 @@ function parseRunArgs(args: string[]): {
     if (name === 'registry') registry = value;
     else if (name === 'replay-of') {
       if (replayOf !== undefined) throw new UsageError('--replay-of donné deux fois');
-      if (!isRunIdShape(value) && !isLegacyIdShape(value)) throw new UsageError(`--replay-of : id de run invalide`);
+      if (!isRunIdShape(value)) throw new UsageError(`--replay-of : id de run invalide`);
       replayOf = value;
     } else if (name === 'sujet') {
       if (subject !== undefined) throw new UsageError('--sujet donné deux fois');
@@ -572,7 +572,6 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
     if (values.expect === undefined) return refuse('--expect <empreinte des propositions affichées> est obligatoire avec --allow');
     if (!FINGERPRINT_PATTERN.test(values.expect)) return refuse('--expect attend l’empreinte des propositions (64 caractères hexadécimaux minuscules)');
   }
-  if (isLegacyIdShape(id)) return refuse('entrée héritée : aucune session');
   if (!isRunIdShape(id)) return refuse(`id de run invalide : ${JSON.stringify(id.length > 80 ? `${id.slice(0, 80)}…` : id)}`);
   // Ni chemin absolu ni message système dans un refus : le serveur relaie la raison au navigateur (revue M3).
   if (!existsSync(runPath(id, 'meta.json'))) return refuse(`run introuvable : ${id}`);

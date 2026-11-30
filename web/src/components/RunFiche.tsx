@@ -117,7 +117,6 @@ export function RunFiche({ run, read }: { run: RunDetail; read?: ReadControl }) 
             <span className="run-kv__session">{run.sessionId}</span>
           </Row>
         ) : null}
-        {run.legacy ? <Row k="Origine">journal hérité</Row> : null}
       </dl>
       <Lineage run={run} />
       {read ? <ReadBar control={read} /> : null}

@@ -1,7 +1,6 @@
-// Projections de l'API : ce que le dashboard reçoit d'un run AgenticOS ou d'une entrée héritée.
+// Projections de l'API : ce que le dashboard reçoit d'un run AgenticOS.
 
 import path from 'node:path';
-import type { LegacyEntry } from '../providers/agentpo-journal.ts';
 import { DETAILS_KEYS } from '../registry/schema.ts';
 import type { Action, ActionParam } from '../registry/schema.ts';
 import { paramPreviewOf } from '../registry/view.ts';
@@ -45,7 +44,6 @@ export interface ActionsJourney { id: string; label: string; provider: string; s
 
 export interface RunSummary {
   id: string;
-  legacy: boolean;
   actionId: string;
   label: string;
   provider: string;
@@ -57,25 +55,25 @@ export interface RunSummary {
   endedAt: string | null;
   durationMs: number | null;
   costUsd: number | null;
-  /** Modèle de la session principale (ADR-0042) ; null avant #81, sans init, et pour une entrée héritée. */
+  /** Modèle de la session principale (ADR-0042) ; null avant #81 et sans init. */
   model?: string | null;
   /** Coût propre par modèle, sous-agents compris (ADR-0042) ; null sans relevé. */
   costByModel?: Record<string, number> | null;
   sessionId: string | null;
   parentRunId: string | null;
-  /** Chaîne de suites (ADR-0012) : racine écrite par createRun ; null pour un run sans parent ou hérité. */
+  /** Chaîne de suites (ADR-0012) : racine écrite par createRun ; null pour un run sans parent. */
   rootRunId?: string | null;
-  /** Run ou entrée héritée relancé par Rejouer ; null sinon. */
+  /** Run relancé par Rejouer ; null sinon. */
   replayOf?: string | null;
   /** Lecture réussie de la to-do Notion (ADR-0030) : hors boîte CR. Présent (à true) pour ces runs seulement. */
   quietTodo?: true;
   /** Nombre de suites de ce run (tenu par l'index) ; un run qui en a sort de la boîte CR. */
   childrenCount?: number;
-  /** Propositions d'un CR A_VALIDER (ADR-0015) : 0 sans proposition, pour tout autre run et pour une entrée héritée. */
+  /** Propositions d'un CR A_VALIDER (ADR-0015) : 0 sans proposition et pour tout autre run. */
   proposalsCount?: number;
   /**
-   * Questions exploitables (sans `issue`) de `meta.questions` (ADR-0025), quel que soit le verdict : 0 sans question,
-   * pour une entrée héritée et pour un run antérieur à #29 (questions relues dans le CR seulement).
+   * Questions exploitables (sans `issue`) de `meta.questions` (ADR-0025), quel que soit le verdict : 0 sans question
+   * et pour un run antérieur à #29 (questions relues dans le CR seulement).
    */
   questionsCount?: number;
   /** « Décidé » : refus du run (A_VALIDER) ou classement sans réponse (A_REPONDRE), suite autorisée ; null sinon (dérivé par l'index). */
@@ -92,7 +90,7 @@ export interface RunSummary {
   queued?: boolean;
   queuePosition?: number | null;
   stopRequestedAt?: string | null;
-  /** Paramètre principal (ADR-0034 §1) ; null sans paramètre retenu et pour une entrée héritée. Absent d'un ancien serveur. */
+  /** Paramètre principal (ADR-0034 §1) ; null sans paramètre retenu. Absent d'un ancien serveur. */
   paramPreview?: RunParamPreview | null;
   /** Sujet rattaché (explicite ou déduit, ADR-0029) ; null sinon. Posé par GET /api/runs seulement, pas par `runSummary`. */
   subjectId?: string | null;
@@ -116,7 +114,6 @@ export interface ChainRef {
   label: string;
   status: RunStatus;
   createdAt: string;
-  legacy: boolean;
 }
 
 /** Continuer est-il possible ? Calculé seulement par GET /api/runs/:id, pour un run final de runner claude. */
@@ -131,7 +128,7 @@ export interface ChainView {
   parentMissing: boolean;
   children: ChainRef[];
   replays: ChainRef[];
-  /** Original d'une relance, résolu (entrée héritée comprise) ; null s'il est introuvable ou sans relance. */
+  /** Original d'une relance, résolu ; null s'il est introuvable ou sans relance. */
   replayOfRef: ChainRef | null;
   rootRunId?: string | null;
   continuable: ContinuableView | null;
@@ -594,7 +591,6 @@ export function chainRef(entry: IndexedRun): ChainRef {
     label: typeof meta.action.label === 'string' && meta.action.label !== '' ? meta.action.label : meta.actionId,
     status: meta.status,
     createdAt: meta.createdAt,
-    legacy: false,
   };
 }
 
@@ -602,8 +598,6 @@ export interface RunDetail extends RunSummary, ChainView {
   meta: RunMeta | null;
   marks: RunMarks;
   report: ParsedReport | null;
-  /** Entrée héritée dont le rapport n'a pas pu être lu ; null pour un run AgenticOS ou un rapport lu. */
-  reportError: 'absent' | 'hors du dossier du journal' | null;
   outputs: OutputLink[];
   permissionDenials: unknown[] | null;
   /** Propositions du CR (run A_VALIDER) ; null sinon. */
@@ -642,7 +636,6 @@ export function runSummary(entry: IndexedRun): RunSummary {
   const { meta } = entry;
   return {
     id: entry.folder,
-    legacy: false,
     actionId: meta.actionId,
     label: typeof meta.action.label === 'string' && meta.action.label !== '' ? meta.action.label : meta.actionId,
     provider: meta.provider,
@@ -738,7 +731,6 @@ export function runDetail(
     marks: withoutQuality(entry.marks),
     // Le bloc brut `propositions` s'affiche en cartes, pas en Markdown ; report.md sur disque reste intact.
     report: report === null ? null : { ...report, body: stripOutputsAppendix(stripQuestionsBlock(stripProposalsBlock(report.body)), Array.isArray(entry.meta.outputs) && entry.meta.outputs.length > 0) },
-    reportError: null,
     outputs: (Array.isArray(entry.meta.outputs) ? entry.meta.outputs : []).map((file: unknown, n) => ({
       n, name: displayName(file), state: extras.outputStates?.[n] ?? 'unknown',
     })),
@@ -752,48 +744,7 @@ export function runDetail(
   };
 }
 
-/**
- * Entrée héritée projetée comme un run en lecture seule ; `label` vient du registre si l'action y est connue,
- * `readAt` de MarksStore (marque explicite ou règle du premier démarrage).
- */
-export function legacySummary(entry: LegacyEntry, labelOf: (actionId: string) => string | undefined, readAt: string | null = null): RunSummary {
-  const known = entry.actionKnown ? labelOf(entry.actionId) : undefined;
-  return {
-    id: entry.id,
-    legacy: true,
-    actionId: entry.actionId,
-    label: known ?? entry.routine,
-    provider: entry.provider,
-    runner: null,
-    status: entry.status,
-    cause: entry.cause,
-    createdAt: entry.startedAt,
-    startedAt: entry.startedAt,
-    endedAt: entry.endedAt,
-    durationMs: entry.durationMs,
-    costUsd: null,
-    model: null,
-    costByModel: null,
-    sessionId: null,
-    parentRunId: null,
-    rootRunId: null,
-    replayOf: null,
-    childrenCount: 0,
-    readAt,
-    hasTranscript: false,
-    outputsCount: 0,
-    proposalsCount: 0,
-    questionsCount: 0,
-    decision: null,
-    // Le journal hérité n'a ni file ni Stop.
-    queued: false,
-    queuePosition: null,
-    stopRequestedAt: null,
-    paramPreview: null,
-  };
-}
-
-/** Tri commun aux runs et aux entrées héritées : début (ou création) décroissant. */
+/** Tri des runs : début (ou création) décroissant. */
 export function byStartDesc(a: RunSummary, b: RunSummary): number {
   const key = (run: RunSummary) => Date.parse(run.startedAt ?? run.createdAt) || 0;
   return key(b) - key(a);

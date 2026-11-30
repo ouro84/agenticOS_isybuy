@@ -1,5 +1,5 @@
 // #79, ADR-0034 : fonctions pures de vue de src/registry/view.ts (paramètre principal d'un run, parcours, rattachement
-// au sujet) et leurs points d'appel dans src/server/view.ts (runSummary, legacySummary, actionSummary).
+// au sujet) et leurs points d'appel dans src/server/view.ts (runSummary, actionSummary).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -8,7 +8,7 @@ import type { Action, Journey } from '../src/registry/schema.ts';
 import type { RunMeta } from '../src/runs/store.ts';
 import { SubjectIndex } from '../src/server/subjects.ts';
 import type { SubjectSnapshot } from '../src/server/subjects.ts';
-import { actionSummary, legacySummary, runSummary } from '../src/server/view.ts';
+import { actionSummary, runSummary } from '../src/server/view.ts';
 import { runMeta } from './fixtures/runs/setup.ts';
 
 type Declared = { name?: unknown; type?: unknown; required?: unknown; default?: unknown };
@@ -350,7 +350,7 @@ describe('paramPreviewOf : meta.json modifié (point de revue 2)', () => {
   });
 });
 
-describe('runSummary, legacySummary, actionSummary', () => {
+describe('runSummary, actionSummary', () => {
   const entryOf = (patch: Record<string, unknown>) => {
     const meta = runMeta('2026-11-essai-ab12', patch);
     return { folder: String(meta.id), meta: meta as unknown as RunMeta, marks: { readAt: null }, hasTranscript: false, transcriptSize: null, metaStat: { mtimeMs: 0, size: 0 }, marksStat: null, reportCache: null } as never;
@@ -383,18 +383,9 @@ describe('runSummary, legacySummary, actionSummary', () => {
     }
     const summary = runSummary(entryOf({ params: { a: 'x' } }));
     assert.equal(summary.actionId, 'essai');
-    assert.equal(summary.legacy, false);
+    assert.ok(!('legacy' in summary), 'plus de champ legacy (journal hérité retiré)');
     assert.ok(!('subjectId' in summary), 'runSummary ne pose pas subjectId : la route /api/runs le fait');
     assert.ok(!('subjectInferred' in summary));
-  });
-
-  it('entrée héritée : paramPreview null', () => {
-    const summary = legacySummary({
-      id: 'legacy:2026-10-13T14:31:13|hygiene|OK', legacy: true, provider: 'AgentPO', routine: 'hygiene', rawStatus: 'OK', actionId: 'audit-hygiene',
-      actionKnown: true, status: 'OK', cause: null, startedAt: '2026-10-13T14:31:13.000Z', endedAt: '2026-10-13T14:31:20.000Z', durationMs: null, reportPath: null,
-    }, () => undefined);
-    assert.equal(summary.paramPreview, null);
-    assert.ok(!('subjectId' in summary));
   });
 
   const scriptAction = (patch: Record<string, unknown> = {}): Action => ({

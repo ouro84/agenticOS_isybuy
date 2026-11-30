@@ -1,7 +1,7 @@
-// Routes Hono du serveur local : API des runs (AgenticOS et hérités) et dashboard statique (ADR-0007).
-// Un id n'est jamais transformé en chemin : il se résout dans l'index ou dans la table des entrées héritées.
+// Routes Hono du serveur local : API des runs et dashboard statique (ADR-0007).
+// Un id n'est jamais transformé en chemin : il se résout dans l'index.
 
-import { createReadStream, fstatSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
+import { createReadStream, fstatSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { createGunzip } from 'node:zlib';
 import { hostname } from 'node:os';
 import path from 'node:path';
@@ -13,8 +13,6 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
-import { dedupe, legacyReport, loadJournal } from '../providers/agentpo-journal.ts';
-import type { LegacyEntry, LegacyJournalConfig } from '../providers/agentpo-journal.ts';
 import { declaredParams, prefillFor } from '../registry/journeys.ts';
 import { CLI_FLAG_NAMES, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import { isModelChoice, MODEL_CHOICES } from '../runs/model.ts';
@@ -57,7 +55,7 @@ import type { ConnectorsHealth, HealthEntry } from './health.ts';
 import { buildDecideQueue, decideKindOf, isRecettePending, isRecetteRun } from './decide.ts';
 import type { DecideItem, DecideQueue } from './decide.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
-import type { IndexError, IndexedRun, RunIndex } from './index.ts';
+import type { IndexedRun, RunIndex } from './index.ts';
 import type { LivePersona } from './persona.ts';
 import { parseCreateBody, PROPOSAL_ROLE, proposalActionOf, SubjectService } from './subject-service.ts';
 import { attachmentOf } from './subjects.ts';
@@ -71,7 +69,7 @@ import { inList, MAX_QUALITY_TEXT, parseQualityMark, REFUSAL_MOTIFS } from '../q
 import { buildQualityReport, parseDays } from '../quality/report.ts';
 import type { QualityRun } from '../quality/aggregate.ts';
 import { qualityMiddlewares } from '../quality/record.ts';
-import type { MarkResult, MarksStore } from './marks.ts';
+import type { MarksStore } from './marks.ts';
 import { parseRunQuery } from './search.ts';
 import type { SearchCandidate, SearchIndex } from './search.ts';
 import { grantedCalls, projectLine } from './steps.ts';
@@ -79,8 +77,8 @@ import type { Step } from './steps.ts';
 import { readTranscriptLines } from './tail.ts';
 import { locateTranscript, MAX_TRANSCRIPT_BYTES, TRANSCRIPT_TOO_BIG } from '../runs/transcript.ts';
 import {
-  actionSummary, buildInbox, byStartDesc, chainRef, checkAnswerable, checkAuthorizable, checkDecidable, checkValidatable, decisionMark, EMPTY_CHAIN,
-  EMPTY_SEND, inboxFlagsOf, inheritedAnswers, legacySummary, originSends, proposalsView, questionsView, runDetail, runSummary, sendExtras, sentReason,
+  actionSummary, buildInbox, byStartDesc, chainRef, checkAnswerable, checkAuthorizable, checkDecidable, checkValidatable, decisionMark,
+  EMPTY_SEND, inboxFlagsOf, inheritedAnswers, originSends, proposalsView, questionsView, runDetail, runSummary, sendExtras, sentReason,
   targetRootOf, VALIDATION_REASONS, withoutTreated,
 } from './view.ts';
 import type { ChainRef, OutputState, ChainView, ContinuableView, ProposalsView, QuestionsExtras, QuestionsView, RunSummary, SendIndex } from './view.ts';
@@ -88,13 +86,9 @@ import type { ChainRef, OutputState, ChainView, ContinuableView, ProposalsView, 
 /** CSP des pages HTML (AC-9) : aucune ressource hors origine, ce qui ferme l'exfiltration par image d'un CR. */
 export const CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
-/** Relecture du journal hérité au plus toutes les 5 s, et seulement s'il a changé. */
-const JOURNAL_CHECK_MS = 5_000;
-
-/** Pré-filtre des ids : longueur, caractères de contrôle, segments `..` ; la résolution passe uniquement par l'index ou la table héritée. */
+/** Pré-filtre des ids : longueur, caractères de contrôle, segments `..` ; la résolution passe uniquement par l'index. */
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 const MAX_ID_LENGTH = 200;
-const LEGACY_PREFIX = 'legacy:';
 /**
  * Reprise des étapes (AC-4) : environ 2 Mo de transcript lus par réponse (une ligne prolongée au-delà peut les
  * dépasser), par fenêtres de 256 Ko, et au plus 2 000 étapes par réponse (coupure sur une frontière de ligne).
@@ -335,12 +329,6 @@ async function readJsonBody(c: Context): Promise<{ ok: true; value: unknown } | 
 export type IndexReader = Pick<RunIndex, 'list' | 'get' | 'report' | 'errors' | 'epoch' | 'startedAt'>
   & Partial<Pick<RunIndex, 'ingest' | 'childrenOf' | 'replaysOf' | 'rootOf' | 'targetsOf' | 'chainOf'>>;
 
-export interface JournalSource {
-  config: LegacyJournalConfig;
-  /** Dossier du fichier journal : seuls les rapports qu'il contient se lisent. */
-  dir: string;
-}
-
 /** Lecture d'un fichier produit pour l'aperçu, dans le descripteur déjà vérifié : `size` d'après `fstat`, `read` lit au plus `max` octets du début. */
 export interface PreviewIo {
   size: (fd: number) => number;
@@ -361,7 +349,7 @@ const realPreviewIo: PreviewIo = {
   },
 };
 
-export type MarksAccess = Pick<MarksStore, 'markRun' | 'markLegacy' | 'legacyMarks' | 'legacyReadAt' | 'decide' | 'accept' | 'recette' | 'errors' | 'warnings'>
+export type MarksAccess = Pick<MarksStore, 'markRun' | 'decide' | 'accept' | 'recette' | 'errors'>
   & Partial<Pick<MarksStore, 'recordQuality' | 'clearQuality' | 'reportQualityError'>>;
 export type SearchAccess = Pick<SearchIndex, 'setProvider' | 'reconcile' | 'query' | 'errors'>;
 
@@ -370,7 +358,6 @@ export interface AppOptions {
   /** Seul écrivain des marques (ADR-0010) ; les routes ne touchent jamais un fichier de marques elles-mêmes. */
   marks: MarksAccess;
   search: SearchAccess;
-  journal?: JournalSource;
   /**
    * Registre courant (ADR-0013) : accesseur lu une fois par requête (`LiveRegistry.current` en production), ou registre
    * figé pour les tests. Libellés, lancement, Rejouer, Continuer, actions et liste déroulante le lisent tous.
@@ -383,8 +370,6 @@ export interface AppOptions {
   distDir: string;
   /** Port réellement ouvert, lu à chaque requête (garde Host). */
   getPort: () => number;
-  /** Cache du journal hérité, partagé avec le hub (stat de 5 s) ; créé ici s'il n'est pas fourni. */
-  journalCache?: JournalCache;
   /** Bus SSE, créé par serve.ts une fois le port ouvert ; null tant qu'il n'existe pas (503 sur /api/events). */
   events?: () => EventHub | null;
   /** Registre chargé par le serveur, transmis au CLI par `--registry` ; sans lui (ou sans `launch`), POST /api/runs répond 503. */
@@ -417,11 +402,6 @@ export interface AppOptions {
   gate?: LaunchGate;
   /** Horloge des entrées de santé tirées des runs (orphelins 24 h, connecteurs) ; `Date.now` par défaut (règle #32). */
   now?: () => number;
-}
-
-interface FileStat {
-  mtimeMs: number;
-  size: number;
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -499,79 +479,8 @@ export function streamFile(c: Context, file: string, headers: Record<string, str
   return c.body(body, 200, headers);
 }
 
-const sameFileStat = (a: FileStat | null, b: FileStat | null) =>
-  a === b || (a !== null && b !== null && a.mtimeMs === b.mtimeMs && a.size === b.size);
-
-/** Cache du journal hérité : stat du fichier, relecture si mtime ou taille changent. */
-export class JournalCache {
-  private checkedAt = 0;
-  private stat: FileStat | null = null;
-  /** Stat vu au dernier `poll` ; undefined avant le premier. */
-  private polled: FileStat | null | undefined = undefined;
-  private entries: LegacyEntry[] = [];
-  private skipped = 0;
-  private error: { message: string; at: string } | null = null;
-  private loaded = false;
-  private readonly source: JournalSource;
-
-  constructor(source: JournalSource) {
-    this.source = source;
-  }
-
-  current(): { entries: LegacyEntry[]; skipped: number; error: IndexError | null } {
-    const now = Date.now();
-    if (!this.loaded || now - this.checkedAt >= JOURNAL_CHECK_MS) {
-      this.checkedAt = now;
-      this.reload(now);
-    }
-    return {
-      entries: this.entries,
-      skipped: this.skipped,
-      error: this.error ? { id: 'journal', ...this.error } : null,
-    };
-  }
-
-  /**
-   * Stat immédiat (minuteur de 5 s du hub) : relit si besoin et rend vrai si le fichier a changé depuis l'appel
-   * précédent de `poll` (une relecture déclenchée entre-temps par une requête ne masque pas le changement).
-   * Le premier appel ne fait que mémoriser.
-   */
-  poll(): boolean {
-    const now = Date.now();
-    this.checkedAt = now;
-    this.reload(now);
-    const changed = this.polled !== undefined && !sameFileStat(this.polled, this.stat);
-    this.polled = this.stat;
-    return changed;
-  }
-
-  private reload(now: number): void {
-    let stat: FileStat | null = null;
-    try {
-      const stats = statSync(this.source.config.file);
-      stat = { mtimeMs: stats.mtimeMs, size: stats.size };
-    } catch {
-      // Journal absent : loadJournal le signale.
-    }
-    if (this.loaded && stat !== null && this.stat !== null && stat.mtimeMs === this.stat.mtimeMs && stat.size === this.stat.size) return;
-    try {
-      const load = loadJournal(this.source.config, now);
-      this.entries = load.entries;
-      this.skipped = load.skipped;
-      this.stat = stat;
-      this.loaded = true;
-      this.error = load.error ? { message: load.error, at: new Date(now).toISOString() } : null;
-    } catch (error) {
-      // Le journal ne fait jamais tomber l'API : l'erreur va dans health, la dernière lecture reste.
-      this.loaded = true;
-      this.error = { message: `journal hérité illisible : ${messageOf(error)}`, at: new Date(now).toISOString() };
-    }
-  }
-}
-
 export function createApp(options: AppOptions): Hono {
   const { index, distDir, getPort } = options;
-  const journal = options.journalCache ?? (options.journal ? new JournalCache(options.journal) : null);
   const events = () => options.events?.() ?? null;
   const readRegistry: () => RegistryView = typeof options.registry === 'function'
     ? options.registry
@@ -607,48 +516,19 @@ export function createApp(options: AppOptions): Hono {
   });
   app.use('*', createGuard(getPort));
 
-  /** Entrées héritées courantes ; jamais d'exception, l'erreur part dans health. */
-  const legacy = () => journal?.current() ?? { entries: [] as LegacyEntry[], skipped: 0, error: null };
-
   /** Lancements en vol (CLI pas encore sorti) : plafond de 4, au-delà 429. Le doublon, lui, est jugé par le CLI. */
   const gate = options.gate ?? new LaunchGate();
   /** Runs lancés mais pas encore vus par l'index au moment du 202 : signalés dans health jusqu'à leur ingestion. */
   const launchErrors = gate.errors;
 
-  /**
-   * Liste fusionnée et dédoublonnée, triée par début décroissant : source unique de /api/runs, /api/inbox,
-   * de la recherche et de la résolution des marques héritées (une entrée masquée n'existe pour aucune d'elles).
-   */
-  const merged = (view: RegistryView = readRegistry()): { candidates: SearchCandidate[]; visibleLegacy: LegacyEntry[] } => {
-    const labels = labelsOf(view);
-    const labelOf = (actionId: string) => labels.get(actionId);
-    const runs: IndexedRun[] = index.list();
-    const candidates: SearchCandidate[] = runs.map((entry) => ({
+  /** Runs de l'index triés par début décroissant : source unique de /api/runs, /api/inbox et de la recherche. */
+  const candidates = (): SearchCandidate[] => index.list()
+    .map((entry): SearchCandidate => ({
       summary: runSummary(entry),
-      source: isFinal(entry.meta.status) ? { kind: 'run', id: entry.folder, file: runPath(entry.folder, 'report.md') } : null,
-    }));
-    const current = legacy();
-    let visibleLegacy: LegacyEntry[] = [];
-    if (current.entries.length > 0) {
-      visibleLegacy = current.entries;
-      try {
-        visibleLegacy = dedupe(current.entries, runs.map(({ meta }) => meta));
-      } catch (error) {
-        console.error(`dédoublonnage du journal hérité impossible : ${messageOf(error)}`);
-      }
-      for (const entry of visibleLegacy) {
-        candidates.push({
-          summary: legacySummary(entry, labelOf, options.marks.legacyReadAt(entry)),
-          source: options.journal && isFinal(entry.status) && entry.reportPath !== null
-            ? { kind: 'legacy', id: entry.id, entry, journalDir: options.journal.dir }
-            : null,
-        });
-      }
-    }
-    candidates.sort((a, b) => byStartDesc(a.summary, b.summary));
-    return { candidates, visibleLegacy };
-  };
-  options.search.setProvider(() => merged().candidates);
+      source: isFinal(entry.meta.status) ? { id: entry.folder, file: runPath(entry.folder, 'report.md') } : null,
+    }))
+    .sort((a, b) => byStartDesc(a.summary, b.summary));
+  options.search.setProvider(candidates);
 
   // Recherche de claude mise en cache quelques secondes (route appelée souvent) : une réparation se voit sans redémarrage.
   const findClaudeNow = options.claude?.find ?? (() => findClaude());
@@ -685,9 +565,8 @@ export function createApp(options: AppOptions): Hono {
 
   app.get('/api/health', (c) => {
     const { at: claudeAt, lookup: claude } = claudeLookup();
-    const current = legacy();
     const view = viewOf(c);
-    const { indexed } = options.search.reconcile(merged(view).candidates);
+    const { indexed } = options.search.reconcile(candidates());
     const hub = events();
     // Un run lancé finit par être vu (watcher, tick) : son erreur de lancement n'a alors plus lieu d'être.
     for (const id of [...launchErrors.keys()]) if (index.get(id.slice('launch:'.length))) launchErrors.delete(id);
@@ -697,7 +576,6 @@ export function createApp(options: AppOptions): Hono {
       ...options.marks.errors(),
       ...options.search.errors(),
       ...(hub?.errors() ?? []),
-      ...(current.error ? [current.error] : []),
       ...(claude.path === null
         ? [{ id: 'claude', message: `claude introuvable (cherché : ${describeRoutes(claude.tried)}). Pour réparer : ${CLAUDE_FIX}`, fix: CLAUDE_FIX, at: new Date(claudeAt).toISOString() }]
         : []),
@@ -711,12 +589,9 @@ export function createApp(options: AppOptions): Hono {
     return c.json({
       epoch: index.epoch,
       runs: index.list().length,
-      legacy: current.entries.length,
-      skipped: current.skipped,
       errors,
       // Jamais de chemin absolu : seulement la voie par laquelle claude a été trouvé.
       claude: { found: claude.path !== null, via: claude.via },
-      warnings: options.marks.warnings(),
       search: indexed,
       startedAt: index.startedAt,
       events: hub?.stats() ?? { clients: 0, readers: 0, slowDisconnects: 0 },
@@ -729,7 +604,7 @@ export function createApp(options: AppOptions): Hono {
   /**
    * Flux SSE unique par onglet (AC-3). Un EventSource de même origine n'envoie pas d'Origin ; un Origin présent et
    * étranger est refusé ici (la garde laisse passer les GET). `watch` : ids séparés par des virgules, pré-filtrés,
-   * puis résolus par l'index dans le hub ; un id hérité n'a pas de transcript.
+   * puis résolus par l'index dans le hub.
    */
   app.get('/api/events', (c) => {
     const hub = events();
@@ -745,7 +620,7 @@ export function createApp(options: AppOptions): Hono {
       .split(',')
       .filter((id) => id !== '')
       .slice(0, MAX_WATCH)
-      .filter((id) => acceptableId(id) && !id.startsWith(LEGACY_PREFIX));
+      .filter((id) => acceptableId(id));
     const lastEventId = c.req.header('last-event-id') ?? null;
     const outgoing = (c.env as Partial<HttpBindings> | undefined)?.outgoing;
     return streamSSE(c, async (stream) => {
@@ -767,23 +642,23 @@ export function createApp(options: AppOptions): Hono {
     if (!parsed.ok) return c.json({ error: parsed.error }, 400);
     const { limit, ...filters } = parsed.filters;
     const view = viewOf(c);
-    const { candidates } = merged(view);
-    const { matches, indexed } = options.search.query(filters, candidates);
+    const listed = candidates();
+    const { matches, indexed } = options.search.query(filters, listed);
     // Liste déroulante : actions du registre courant et de tout l'historique, jamais réduite par les filtres.
     const actions = new Map<string, string>(labelsOf(view));
-    for (const { summary } of candidates) if (!actions.has(summary.actionId)) actions.set(summary.actionId, summary.label);
+    for (const { summary } of listed) if (!actions.has(summary.actionId)) actions.set(summary.actionId, summary.label);
     // Rattachement au sujet (ADR-0034 §1) : posé sur des copies, jamais sur les résumés partagés avec la recherche.
-    // Une entrée héritée n'a pas de meta.json : pas de sujet. Les routes d'un seul run ne posent pas ces champs.
+    // Les routes d'un seul run ne posent pas ces champs.
     const snapshot = options.subjects?.current() ?? null;
     const items = matches.slice(0, limit).map((summary) => {
-      const entry = summary.legacy ? undefined : index.get(summary.id);
+      const entry = index.get(summary.id);
       const fields = entry ? subjectFieldsOf(entry.meta, snapshot) : { subjectId: null, subjectInferred: false };
       return { ...summary, ...fields };
     });
     return c.json({
       items,
       total: matches.length,
-      overall: candidates.length,
+      overall: listed.length,
       indexed,
       actions: [...actions].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label, 'fr')),
       subjects: subjectRefsOf(snapshot),
@@ -1356,48 +1231,31 @@ export function createApp(options: AppOptions): Hono {
 
   /**
    * Rejouer (ADR-0012) : relance l'action du registre actuel avec les valeurs du run (`meta.params`) par le chemin
-   * habituel (`agenticos run … --replay-of <id> --detach`). Une entrée héritée se rejoue sans paramètre si son action
-   * est déclarée. Refus sans spawn : run non final (409), action retirée (409), routine en cours dans le journal du
-   * fournisseur, que le CLI ne voit pas (409), cloud-trigger (422). Corps ignoré.
+   * habituel (`agenticos run … --replay-of <id> --detach`). Refus sans spawn : run non final (409), action retirée
+   * (409), cloud-trigger (422). Corps ignoré.
    */
   app.post('/api/runs/:id/replay', async (c) => {
     const id = c.req.param('id') ?? '';
     const notFound = () => c.json({ error: 'run introuvable' }, 404);
-    if (!acceptableId(id)) return notFound();
+    if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
     const view = viewOf(c);
-    const { visibleLegacy } = merged(view);
-    let actionId: string;
-    let entries: [string, string][] = [];
-    let model: ModelChoice | undefined;
-    if (id.startsWith(LEGACY_PREFIX)) {
-      const entry = visibleLegacy.find((candidate) => candidate.id === id);
-      if (!entry) return notFound();
-      if (!isFinal(entry.status)) return c.json({ error: 'run en cours' }, 409);
-      if (!entry.actionKnown) return c.json({ error: 'action retirée du registre' }, 409);
-      actionId = entry.actionId;
-    } else {
-      if (!isRunIdShape(id)) return notFound();
-      const entry = index.get(id);
-      if (!entry) return notFound();
-      const meta = settled(entry);
-      if (meta === null) return notFound();
-      if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
-      if (!isFinal(meta.status)) return c.json({ error: 'run en cours' }, 409);
-      // Une cible d'envoi ne se rejoue pas : le texte des questions viendrait d'ailleurs (ADR-0031).
-      if (declaresQuestions(meta.action)) {
-        return c.json({ error: 'rejouer impossible', code: 'not-replayable', reason: 'cette action reçoit des questions d’un autre run : renvoyer les questions depuis le run d’origine' }, 409);
-      }
-      actionId = meta.actionId;
-      entries = Object.entries(meta.params);
-      // Modèle choisi au lancement (ADR-0042) : relu d'un meta.json synchronisé, donc revérifié.
-      if (isModelChoice(meta.modelChoice)) model = meta.modelChoice;
+    const entry = index.get(id);
+    if (!entry) return notFound();
+    const meta = settled(entry);
+    if (meta === null) return notFound();
+    if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+    if (!isFinal(meta.status)) return c.json({ error: 'run en cours' }, 409);
+    // Une cible d'envoi ne se rejoue pas : le texte des questions viendrait d'ailleurs (ADR-0031).
+    if (declaresQuestions(meta.action)) {
+      return c.json({ error: 'rejouer impossible', code: 'not-replayable', reason: 'cette action reçoit des questions d’un autre run : renvoyer les questions depuis le run d’origine' }, 409);
     }
+    const actionId = meta.actionId;
+    const entries = Object.entries(meta.params);
+    // Modèle choisi au lancement (ADR-0042) : relu d'un meta.json synchronisé, donc revérifié.
+    const model: ModelChoice | undefined = isModelChoice(meta.modelChoice) ? meta.modelChoice : undefined;
     const action = view.registry.actions.find((candidate) => candidate.id === actionId);
     if (!action) return c.json({ error: 'action retirée du registre' }, 409);
     if (action.runner === 'cloud-trigger') return c.json({ error: 'cette action se lit, elle ne se lance pas' }, 422);
-    if (visibleLegacy.some((entry) => entry.actionKnown && entry.actionId === actionId && !isFinal(entry.status))) {
-      return c.json({ error: 'routine en cours dans le journal du fournisseur' }, 409);
-    }
     const prepared = prepareLaunch(view, actionId, entries, id, undefined, model);
     if (!prepared.ok) return c.json({ error: prepared.error, ...(prepared.code !== undefined && { code: prepared.code }) }, prepared.status);
     return executeLaunch(c, prepared.request);
@@ -1415,11 +1273,7 @@ export function createApp(options: AppOptions): Hono {
     async (c) => {
       const id = c.req.param('id') ?? '';
       const notFound = () => c.json({ error: 'run introuvable' }, 404);
-      if (!acceptableId(id)) return notFound();
-      if (id.startsWith(LEGACY_PREFIX)) {
-        return c.json({ error: 'continuation impossible', code: 'no-session', reason: 'entrée héritée : aucune session' }, 409);
-      }
-      if (!isRunIdShape(id)) return notFound();
+      if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
       const entry = index.get(id);
       if (!entry) return notFound();
       // UTF-8 strict, comme le CLI : un corps mal encodé ne devient pas une consigne pleine de U+FFFD.
@@ -1499,11 +1353,7 @@ export function createApp(options: AppOptions): Hono {
     async (c) => {
       const id = c.req.param('id') ?? '';
       const notFound = () => c.json({ error: 'run introuvable' }, 404);
-      if (!acceptableId(id)) return notFound();
-      if (id.startsWith(LEGACY_PREFIX)) {
-        return c.json({ error: 'autorisation impossible', code: 'no-session', reason: 'entrée héritée : aucune session' }, 409);
-      }
-      if (!isRunIdShape(id)) return notFound();
+      if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
       const entry = index.get(id);
       if (!entry) return notFound();
       const read = await readJsonBody(c);
@@ -1595,7 +1445,7 @@ export function createApp(options: AppOptions): Hono {
     async (c) => {
       const id = c.req.param('id') ?? '';
       const notFound = () => c.json({ error: 'run introuvable' }, 404);
-      if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return notFound();
+      if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
       const entry = index.get(id);
       if (!entry) return notFound();
       const read = await readJsonBody(c);
@@ -1662,7 +1512,7 @@ export function createApp(options: AppOptions): Hono {
     async (c) => {
       const id = c.req.param('id') ?? '';
       const notFound = () => c.json({ error: 'run introuvable' }, 404);
-      if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return notFound();
+      if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
       const entry = index.get(id);
       if (!entry) return notFound();
       const read = await readJsonBody(c);
@@ -1724,11 +1574,7 @@ export function createApp(options: AppOptions): Hono {
     async (c) => {
       const id = c.req.param('id') ?? '';
       const notFound = () => c.json({ error: 'run introuvable' }, 404);
-      if (!acceptableId(id)) return notFound();
-      if (id.startsWith(LEGACY_PREFIX)) {
-        return c.json({ error: 'réponses impossibles', code: 'no-session', reason: 'entrée héritée : aucune session' }, 409);
-      }
-      if (!isRunIdShape(id)) return notFound();
+      if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
       const entry = index.get(id);
       if (!entry) return notFound();
       const read = await readJsonBody(c);
@@ -1816,7 +1662,7 @@ export function createApp(options: AppOptions): Hono {
   const decide = (c: Context, refused: boolean) => {
     const id = c.req.param('id') ?? '';
     const notFound = () => c.json({ error: 'run introuvable' }, 404);
-    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return notFound();
+    if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
     const entry = index.get(id);
     if (!entry) return notFound();
     const meta = settled(entry);
@@ -1854,7 +1700,7 @@ export function createApp(options: AppOptions): Hono {
   const accept = (c: Context) => {
     const id = c.req.param('id') ?? '';
     const notFound = () => c.json({ error: 'run introuvable' }, 404);
-    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return notFound();
+    if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
     const entry = index.get(id);
     if (!entry) return notFound();
     const meta = settled(entry);
@@ -1884,14 +1730,14 @@ export function createApp(options: AppOptions): Hono {
 
   /**
    * Marque `recette` (ADR-0038, D191, D216) : POST { outcome: "done" | "classed" } pose « Recette faite » ou « Classer »,
-   * DELETE l'annule. 404 : id hors forme, hérité ou absent. 409 avec un code : `not-a-recette` (ni l'instantané du run ni
+   * DELETE l'annule. 404 : id hors forme ou absent. 409 avec un code : `not-a-recette` (ni l'instantané du run ni
    * celui de la racine de sa chaîne, même action, ne porte `provides: recette`), `not-final` (POST seul : ni OK ni PARTIEL).
    * Écrit la seule marque `recette` de marks.json par MarksStore ; rien d'autre. 200 { id, recette }.
    */
   const recette = (c: Context, outcome: 'done' | 'classed' | null) => {
     const id = c.req.param('id') ?? '';
     const notFound = () => c.json({ error: 'run introuvable' }, 404);
-    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return notFound();
+    if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
     const entry = index.get(id);
     if (!entry) return notFound();
     const meta = settled(entry);
@@ -1925,7 +1771,7 @@ export function createApp(options: AppOptions): Hono {
   /**
    * Stop (ADR-0011) : le serveur n'exécute ni ne tue rien et n'écrit jamais meta.json ; il crée stop.request par
    * `requestStop`, que le worker lit pour tuer son runner et écrire ARRETE. Seul un run AgenticOS de l'index se
-   * stoppe : une entrée héritée ou un id inconnu → 404, aucun fichier. Un worker mort passe d'abord par markOrphan.
+   * stoppe : un id inconnu → 404, aucun fichier. Un worker mort passe d'abord par markOrphan.
    */
   app.post('/api/runs/:id/stop', (c) => {
     const id = c.req.param('id') ?? '';
@@ -1961,14 +1807,8 @@ export function createApp(options: AppOptions): Hono {
       : c.json({ id: entry.folder, status: 'already', message: 'arrêt déjà demandé' }, 202);
   });
 
-  /** Original d'une relance : run de l'index, ou entrée héritée visible ; null s'il est introuvable. */
-  const replayOfRef = (view: RegistryView, replayOf: string): ChainRef | null => {
-    if (replayOf.startsWith(LEGACY_PREFIX)) {
-      const entry = merged(view).visibleLegacy.find((candidate) => candidate.id === replayOf);
-      if (!entry) return null;
-      const labels = labelsOf(view);
-      return { id: entry.id, label: legacySummary(entry, (actionId) => labels.get(actionId)).label, status: entry.status, createdAt: entry.startedAt, legacy: true };
-    }
+  /** Original d'une relance : run de l'index ; null s'il est introuvable. */
+  const replayOfRef = (replayOf: string): ChainRef | null => {
     const entry = index.get(replayOf);
     return entry ? chainRef(entry) : null;
   };
@@ -1987,7 +1827,7 @@ export function createApp(options: AppOptions): Hono {
       parentMissing: Boolean(meta.parentRunId) && !parent,
       children: children.map(chainRef),
       replays: (index.replaysOf?.(entry.folder) ?? []).map(chainRef),
-      replayOfRef: meta.replayOf ? replayOfRef(view, meta.replayOf) : null,
+      replayOfRef: meta.replayOf ? replayOfRef(meta.replayOf) : null,
       rootRunId: meta.rootRunId ?? index.rootOf?.(entry.folder) ?? null,
       continuable,
       authorizable: continuable === null ? null : checkAuthorizable(meta, continuable, proposals, entry.decision ?? null, children),
@@ -2002,7 +1842,7 @@ export function createApp(options: AppOptions): Hono {
   });
 
   app.get('/api/inbox', (c) => c.json(buildInbox(
-    merged(viewOf(c)).candidates.map(({ summary }) => summary),
+    candidates().map(({ summary }) => summary),
     inboxFlagsOf(index.list(), sendIndex),
   )));
 
@@ -2016,8 +1856,8 @@ export function createApp(options: AppOptions): Hono {
     const snapshot = subjectsNow();
     const journeys = view.registry.journeys ?? [];
     const items: DecideItem[] = [];
-    for (const { summary } of merged(view).candidates) {
-      const entry = summary.legacy ? undefined : index.get(summary.id);
+    for (const { summary } of candidates()) {
+      const entry = index.get(summary.id);
       const flag = flags.get(summary.id);
       // Rattachement au sujet : calculé une fois, et seulement pour un run qui entre dans la file (ou une recette candidate).
       let attachedCache: ReturnType<typeof attachmentOf> | undefined;
@@ -2029,7 +1869,7 @@ export function createApp(options: AppOptions): Hono {
       let recettePending = false;
       if (entry && (summary.status === 'OK' || summary.status === 'PARTIEL')) {
         const input = {
-          status: summary.status, legacy: summary.legacy, recette: isRecetteRun(entry, index), childrenCount: summary.childrenCount ?? 0,
+          status: summary.status, recette: isRecetteRun(entry, index), childrenCount: summary.childrenCount ?? 0,
           mark: recetteMarkOf(entry.marks.recette), createdAt: summary.createdAt, stepMarkedAt: [] as string[],
         };
         // Sans marque d'étape d'abord : seule une recette encore candidate paie la lecture des étapes du sujet.
@@ -2082,7 +1922,7 @@ export function createApp(options: AppOptions): Hono {
 
   /**
    * Qualité par action (#42, ADR-0039) : GET /api/quality?days=1|7|30 (absent : 30 ; toute autre valeur ou tout autre
-   * paramètre : 400). Sans écriture : l'index en mémoire (runs AgenticOS, jamais les entrées héritées) et les marques chargées,
+   * paramètre : 400). Sans écriture : l'index en mémoire (runs AgenticOS) et les marques chargées,
    * plus, si une ligne d'action en a besoin, la file « À décider » calculée une fois (lecture de fichiers, même coût que /api/decide). Une marque `qualite` relue est revalidée par `parseQualityMark`.
    */
   app.get('/api/quality', (c) => {
@@ -2133,7 +1973,7 @@ export function createApp(options: AppOptions): Hono {
     const actions = view.registry.actions;
     const runs = options.index.list();
     const snapshot = options.schedule?.current() ?? null;
-    const summaries = snapshot && snapshot.tasks.length > 0 ? merged(view).candidates.map(({ summary }) => summary) : [];
+    const summaries = snapshot && snapshot.tasks.length > 0 ? candidates().map(({ summary }) => summary) : [];
     const plannedOf = (action: (typeof actions)[number]) => {
       if (!snapshot || action.runner === 'cloud-trigger') return null;
       const task = taskFor(action.id, snapshot.tasks);
@@ -2152,23 +1992,10 @@ export function createApp(options: AppOptions): Hono {
     const id = c.req.param('id') ?? '';
     const notFound = () => c.json({ error: 'run introuvable' }, 404);
     if (!acceptableId(id)) return notFound();
-    let result: MarkResult;
-    if (id.startsWith(LEGACY_PREFIX)) {
-      if (!options.journal) return notFound();
-      // Résolue dans la liste dédoublonnée : une entrée masquée n'a pas de marque.
-      const entry = merged(viewOf(c)).visibleLegacy.find((candidate) => candidate.id === id);
-      if (!entry) return notFound();
-      // Son id change quand la ligne de fin arrive : aucune marque ne s'y accroche.
-      if (!isFinal(entry.status)) return c.json({ error: 'run en cours : il ne se marque pas' }, 409);
-      result = options.marks.markLegacy(entry, read);
-      // MarksStore n'émet rien pour une marque héritée : les onglets rechargent leurs listes.
-      if (result.ok) events()?.notifyRescan();
-    } else {
-      const entry = index.get(id);
-      if (!entry) return notFound();
-      if (!isFinal(entry.meta.status)) return c.json({ error: 'run en cours : il ne se marque pas' }, 409);
-      result = options.marks.markRun(id, read);
-    }
+    const entry = index.get(id);
+    if (!entry) return notFound();
+    if (!isFinal(entry.meta.status)) return c.json({ error: 'run en cours : il ne se marque pas' }, 409);
+    const result = options.marks.markRun(id, read);
     if (!result.ok) return c.json({ error: result.error }, 503);
     return c.json({ id, readAt: result.readAt });
   };
@@ -2179,25 +2006,6 @@ export function createApp(options: AppOptions): Hono {
     const id = c.req.param('id');
     if (!acceptableId(id)) return c.json({ error: 'run introuvable' }, 404);
     const view = viewOf(c);
-    if (id.startsWith(LEGACY_PREFIX)) {
-      if (!journal || !options.journal) return c.json({ error: 'run introuvable' }, 404);
-      const entry = merged(view).visibleLegacy.find((candidate) => candidate.id === id);
-      if (!entry) return c.json({ error: 'run introuvable' }, 404);
-      const marks = options.marks.legacyMarks(entry);
-      const labels = labelsOf(view);
-      const summary = legacySummary(entry, (actionId) => labels.get(actionId), marks.readAt);
-      const base = {
-        ...summary, ...EMPTY_CHAIN, replays: (index.replaysOf?.(id) ?? []).map(chainRef),
-        legacy: true, marks, meta: null, outputs: [], permissionDenials: null, proposals: null, questions: null, authorization: null, grantedCalls: null,
-        subject: null, ...EMPTY_SEND,
-      };
-      // Entrée sans rapport (ligne d'échec, ou sans chemin) : le détail reste lisible.
-      if (entry.reportPath === null) return c.json({ ...base, report: null, reportError: null });
-      // Rapport absent ou hors dossier : 200 avec la raison ; 404 reste réservé à un id inconnu.
-      const report = legacyReport(entry, options.journal.dir);
-      if ('error' in report) return c.json({ ...base, report: null, reportError: report.error });
-      return c.json({ ...base, report, reportError: null });
-    }
     const entry = index.get(id);
     if (!entry) return c.json({ error: 'run introuvable' }, 404);
     const proposals = proposalsView(entry.meta, registryActionOf(view, entry.meta));
@@ -2226,7 +2034,7 @@ export function createApp(options: AppOptions): Hono {
     const id = c.req.param('id') ?? '';
     const n = c.req.param('n') ?? '';
     const fail = (response: Response) => ({ ok: false as const, response });
-    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return fail(c.json({ error: 'fichier introuvable', code: 'unknown' }, 404));
+    if (!acceptableId(id) || !isRunIdShape(id)) return fail(c.json({ error: 'fichier introuvable', code: 'unknown' }, 404));
     const entry = index.get(id);
     if (!entry) return fail(c.json({ error: 'fichier introuvable', code: 'unknown' }, 404));
     if (opener && !opener.configured) return fail(c.json({ error: opener.unavailable }, 503));
@@ -2328,7 +2136,7 @@ export function createApp(options: AppOptions): Hono {
     const id = c.req.param('id') ?? '';
     const qid = c.req.param('qid') ?? '';
     const notFound = (error = 'fichier introuvable') => c.json({ error }, 404);
-    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX) || !isRunIdShape(id)) return notFound('run introuvable');
+    if (!acceptableId(id) || !isRunIdShape(id)) return notFound('run introuvable');
     const entry = index.get(id);
     if (!entry) return notFound('run introuvable');
     if (!options.openFile) return c.json({ error: 'ouverture indisponible sur ce serveur' }, 503);
@@ -2355,7 +2163,7 @@ export function createApp(options: AppOptions): Hono {
   app.get('/api/runs/:id/steps', (c) => {
     const id = c.req.param('id');
     const notFound = () => c.json({ error: 'run introuvable' }, 404);
-    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX)) return notFound();
+    if (!acceptableId(id)) return notFound();
     const fromParam = c.req.query('from');
     if (fromParam !== undefined && !OFFSET.test(fromParam)) return c.json({ error: 'from doit être un entier positif ou nul' }, 400);
     const from = fromParam === undefined ? 0 : Number(fromParam);
@@ -2405,7 +2213,7 @@ export function createApp(options: AppOptions): Hono {
   app.get('/api/runs/:id/transcript', (c) => {
     const id = c.req.param('id');
     const notFound = () => c.json({ error: 'transcript introuvable' }, 404);
-    if (!acceptableId(id) || id.startsWith(LEGACY_PREFIX)) return notFound();
+    if (!acceptableId(id)) return notFound();
     const entry = index.get(id);
     if (!entry) return notFound();
     // Compressé par la rétention (ADR-0028) : servi décompressé, par flux. Purgé : 404, comme un transcript absent.

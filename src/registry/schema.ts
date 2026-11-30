@@ -276,27 +276,6 @@ export interface RegistryIssue extends SourceLocation {
   message: string;
 }
 
-/** Journal d'exécution hérité d'un fournisseur, lu en lecture seule pendant la transition (R17, ADR-0001). */
-export const LEGACY_JOURNAL_FORMATS = ['agentpo-execution-log'] as const;
-export type LegacyJournalFormat = (typeof LEGACY_JOURNAL_FORMATS)[number];
-
-export interface LegacyJournal {
-  provider: string;
-  /** Chemin résolu du journal. */
-  file: string;
-  format: LegacyJournalFormat;
-  /** Nom de routine dans le journal → id d'action du registre. */
-  actions: Record<string, string>;
-  /** État brut du journal → statut ADR-0005. */
-  statuses: Record<string, string>;
-  /**
-   * Mots d'étape intermédiaire (`<routine> calcul …`, `<routine> extraction …`) : la ligne ne ferme pas le run
-   * ouvert par DEBUT, elle est ignorée. Absent = aucune étape.
-   */
-  steps?: string[];
-  source: SourceLocation;
-}
-
 /**
  * Signature d'un fichier lu ou référencé par le registre (ADR-0013), prise par un stat avant la lecture :
  * `ino` voit un remplacement par renommage qui garde le mtime.
@@ -332,7 +311,6 @@ export interface DriftConfig {
 
 export interface Registry {
   actions: Action[];
-  legacyJournals: LegacyJournal[];
   errors: RegistryIssue[];
   warnings: RegistryIssue[];
   /** Fichiers surveillés et leur signature au chargement (absent des registres de test écrits à la main). */

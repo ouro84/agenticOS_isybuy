@@ -280,7 +280,7 @@ export function useStopControl(run: RunDetail | null, reload: () => void): StopC
   /** Un arrêt a été demandé et le statut final n'est pas encore là. */
   const awaiting = useRef(false);
 
-  const active = run !== null && run.status === 'EN_COURS' && !run.legacy;
+  const active = run !== null && run.status === 'EN_COURS';
   const serverIso = active ? run.stopRequestedAt : null;
   let serverStart: number | null = null;
   if (serverIso) {

@@ -9,7 +9,6 @@ import { hostname } from 'node:os';
 import { looksQueued, queuePosition } from '../runs/queue.ts';
 import { isFinal } from '../runs/status.ts';
 import { locateTranscript, readRetention, RETENTION_FILE, TRANSCRIPT_GZ_FILE } from '../runs/transcript.ts';
-import { stripBom } from '../providers/agentpo-journal.ts';
 import {
   isAlive, isForeignHost, isOrphaned, isRunIdShape, markOrphan, normalizeMeta, parseMarks, readStopRequest, runPath, runsDir, STOP_FILE,
 } from '../runs/store.ts';
@@ -271,7 +270,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     return this.linked(this.childIds.get(id));
   }
 
-  /** Relances d'un run ou d'une entrée héritée (ids), dans l'ordre de création. */
+  /** Relances d'un run (ids), dans l'ordre de création. */
   replaysOf(id: string): IndexedRun[] {
     return this.linked(this.replayIds.get(id));
   }
@@ -725,7 +724,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     }
     if (sameStat(entry.marksStat, stat)) return false;
     try {
-      entry.marks = parseMarks(JSON.parse(stripBom(readFileSync(file, 'utf8'))));
+      entry.marks = parseMarks(JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')));
       entry.marksStat = stat;
       this.clearError(`${entry.folder}/marks`);
       return true;

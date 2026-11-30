@@ -27,7 +27,7 @@ function describe(err: unknown, context: 'replay' | 'continue', run: RunDetail):
     return { message, runId: err.runId, formFor: null };
   }
   if (err.status === 409 && err.reason) return { message: `${context === 'continue' ? 'Continuer' : 'Rejouer'} impossible : ${err.reason}.`, runId: null, formFor: null };
-  if (context === 'replay' && err.status === 400 && !run.legacy) {
+  if (context === 'replay' && err.status === 400) {
     return { message: `Paramètres refusés : ${err.message}`, runId: null, formFor: run.actionId };
   }
   return { message: err.message, runId: null, formFor: null };

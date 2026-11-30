@@ -3,9 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
-import type { LegacyEntry } from '../src/providers/agentpo-journal.ts';
 import { createApp } from '../src/server/app.ts';
-import { RunIndex } from '../src/server/index.ts';
+import { parseReport, RunIndex } from '../src/server/index.ts';
 import { MarksStore } from '../src/server/marks.ts';
 import { MAX_BODY_BYTES, normalizeText, parseRunQuery, readBody, SearchIndex } from '../src/server/search.ts';
 import type { BodyReader, BodySource, RunFilters, SearchCandidate } from '../src/server/search.ts';
@@ -127,7 +126,7 @@ async function settle(times = 5): Promise<void> {
 
 function summary(id: string, patch: Partial<RunSummary> = {}): RunSummary {
   return {
-    id, legacy: false, actionId: 'essai', label: 'Essai', provider: 'Fixture', runner: 'script', status: 'OK', cause: null,
+    id, actionId: 'essai', label: 'Essai', provider: 'Fixture', runner: 'script', status: 'OK', cause: null,
     createdAt: '2026-10-14T08:00:00.000Z', startedAt: '2026-10-14T08:00:00.000Z', endedAt: '2026-10-14T08:01:00.000Z',
     durationMs: 60_000, costUsd: null, sessionId: null, parentRunId: null, readAt: null, hasTranscript: false, outputsCount: 0,
     ...patch,
@@ -138,7 +137,7 @@ function summary(id: string, patch: Partial<RunSummary> = {}): RunSummary {
 function runCandidate(dir: string, id: string, report: string, patch: Partial<RunSummary> = {}): SearchCandidate {
   const file = path.join(dir, `${id}.md`);
   writeFileSync(file, report);
-  return { summary: summary(id, patch), source: { kind: 'run', id, file } };
+  return { summary: summary(id, patch), source: { id, file } };
 }
 
 /** Lecteur tenu en suspens : chaque lecture attend que le test la libère. */
@@ -238,7 +237,7 @@ describe('SearchIndex (AC-4)', () => {
     await settle();
     assert.deepEqual(index.errors(), []);
     // report.md absent : échec immédiat, sans lecture.
-    const missing: SearchCandidate = { summary: summary('m'), source: { kind: 'run', id: 'm', file: path.join(dir, 'absent.md') } };
+    const missing: SearchCandidate = { summary: summary('m'), source: { id: 'm', file: path.join(dir, 'absent.md') } };
     assert.equal(index.reconcile([...candidates, missing]).indexed.pending, 0);
     assert.equal(held.calls.length, 2);
     assert.ok(index.errors().some((error) => error.id === 'search:m'));
@@ -254,44 +253,35 @@ describe('SearchIndex (AC-4)', () => {
     assert.deepEqual(search(index, 'finunique', candidates).matches, []);
   });
 
-  it('lecteur par défaut : .md sans BOM, .log brut sans clôture, accents ; rapport hors dossier jamais lu', async () => {
+  it('parseReport retire le BOM, avec ou sans frontmatter', () => {
+    assert.equal(parseReport('\uFEFFAudit hygiène').body, 'Audit hygiène');
+    const withFrontmatter = parseReport('\uFEFF---\nstatut: OK\n---\n\ncorps');
+    assert.equal(withFrontmatter.frontmatter.statut, 'OK');
+    assert.ok(!withFrontmatter.body.includes('\uFEFF'));
+    assert.match(withFrontmatter.body, /corps/);
+  });
+
+  it('lecteur par défaut : report.md lu sans BOM ni frontmatter, accents ; report.md absent : erreur, jamais indexé', async () => {
     const root = temp('agenticos-search-');
-    const journalDir = path.join(root, 'routines');
-    mkdirSync(journalDir);
-    mkdirSync(path.join(root, 'ailleurs'));
-    writeFileSync(path.join(journalDir, 'r.md'), '﻿STATUT: OK\n\nAudit hygiène complet');
-    writeFileSync(path.join(journalDir, 'g.log'), 'mise a jour\n```\nbloc\n```\n');
-    writeFileSync(path.join(root, 'ailleurs', 'x.md'), 'secretdehors');
-    const legacy = (id: string, reportPath: string): SearchCandidate => {
-      const entry = {
-        id, legacy: true, provider: 'AgentPO', routine: 'hygiene', rawStatus: 'OK', actionId: 'audit-hygiene', actionKnown: true,
-        status: 'OK', cause: null, startedAt: '2026-10-13T12:00:00.000Z', endedAt: '2026-10-13T12:01:00.000Z', durationMs: 60_000, reportPath,
-      } satisfies LegacyEntry;
-      return { summary: summary(id, { legacy: true, label: 'Routine' }), source: { kind: 'legacy', id, entry, journalDir } };
-    };
     const reads: BodySource[] = [];
     const index = new SearchIndex({ reader: (source) => {
       reads.push(source);
       return readBody(source);
     } });
+    const missing: SearchCandidate = { summary: summary('absent'), source: { id: 'absent', file: path.join(root, 'absent.md') } };
     const candidates = [
-      legacy('legacy:md', path.join(journalDir, 'r.md')),
-      legacy('legacy:log', path.join(journalDir, 'g.log')),
-      legacy('legacy:evil', path.join(root, 'ailleurs', 'x.md')),
-      legacy('legacy:txt', path.join(journalDir, 'r.txt')),
+      runCandidate(root, 'bom', '\uFEFFAudit hygiène complet'),
       runCandidate(root, 'run', '---\nstatut: OK\n---\n\nHygiene du corps'),
+      missing,
     ];
-    assert.equal(index.reconcile(candidates).indexed.pending, 3);
+    assert.equal(index.reconcile(candidates).indexed.pending, 2);
     await waitUntil(() => index.reconcile(candidates).indexed.pending === 0, { what: 'corps indexés', stepMs: 10 });
-    assert.deepEqual(index.reconcile(candidates).indexed, { reports: 3, pending: 0 });
-    assert.deepEqual(search(index, 'HYGIENE', candidates).matches.map((run) => run.id).sort(), ['legacy:md', 'run']);
-    assert.deepEqual(search(index, 'hygiène', candidates).matches.map((run) => run.id).sort(), ['legacy:md', 'run']);
-    assert.deepEqual(search(index, 'mise a jour\n```', candidates).matches.map((run) => run.id), ['legacy:log']);
-    assert.deepEqual(search(index, '````', candidates).matches, [], 'pas de clôture ajoutée');
-    assert.deepEqual(search(index, 'secretdehors', candidates).matches, []);
-    assert.ok(!reads.some((source) => source.id === 'legacy:evil' || source.id === 'legacy:txt'), 'jamais lu');
-    const errors = index.errors().map((error) => error.id).sort();
-    assert.deepEqual(errors, ['search:legacy:evil', 'search:legacy:txt']);
+    assert.deepEqual(index.reconcile(candidates).indexed, { reports: 2, pending: 0 });
+    assert.deepEqual(search(index, 'HYGIENE', candidates).matches.map((run) => run.id).sort(), ['bom', 'run']);
+    assert.deepEqual(search(index, 'hygiène', candidates).matches.map((run) => run.id).sort(), ['bom', 'run']);
+    assert.deepEqual(search(index, 'statut', candidates).matches, [], 'le frontmatter n’est pas cherché');
+    assert.ok(!reads.some((source) => source.id === 'absent'), 'jamais lu');
+    assert.deepEqual(index.errors().map((error) => error.id), ['search:absent']);
   });
 
   it('filtres combinés (ET) : action, statut, période inclusive', () => {
@@ -365,8 +355,7 @@ describe('recherche — charge (AC-4)', () => {
     process.env.AGENTICOS_RUNS_DIR = runs;
     const index = new RunIndex({ watch: false });
     index.start();
-    const marks = new MarksStore({ index, dir: path.join(root, 'state') });
-    marks.start();
+    const marks = new MarksStore({ index });
     const searchIndex = new SearchIndex();
     const app = createApp({ index, marks, search: searchIndex, distDir: root, getPort: () => 1 });
     searchIndex.start(index);

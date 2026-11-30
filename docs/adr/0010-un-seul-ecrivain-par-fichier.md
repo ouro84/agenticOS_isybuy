@@ -16,7 +16,7 @@ Par ailleurs, après un redémarrage du PC, le pid d'un worker mort peut être r
 - **Toute intention extérieure au worker est un fichier à part dans `runs/<id>/`** :
   - `marks.json` : marques posées par le serveur, `{ "readAt": ISO | null }` en M1, `notifiedAt` en M5. Le serveur en est le seul écrivain.
   - `stop.request` (M2) : demande d'arrêt lue par le worker, qui écrit lui-même `ARRETE`.
-- Les entrées héritées du journal AgentPO, que l'OS ne doit pas modifier, portent leurs marques dans `state/legacy-marks.json` côté AgenticOS, sous une clé stable `at|routine|état brut du journal` (l'id `legacy:` privé de son préfixe).
+- Les entrées héritées du journal AgentPO, que l'OS ne doit pas modifier, portent leurs marques dans `state/legacy-marks.json` côté AgenticOS, sous une clé stable `at|routine|état brut du journal` (l'id `legacy:` privé de son préfixe). Retiré le 30 novembre 2026 (ADR-0043). Le fichier n'est plus lu.
 - **Un run est orphelin aussi quand il a commencé avant le démarrage du système** (`startedAt` ou `createdAt` antérieur à `Date.now() - os.uptime() * 1000`, marge de 5 s) : le pid ne prouve plus rien.
 - `meta.json` porte `schemaVersion: 1`. Un lecteur tolère les champs absents des runs antérieurs.
 - L'écriture atomique réessaie pendant 5 s (20 tentatives espacées de 250 ms) sur `EPERM`, `EBUSY` et `EACCES` avant d'abandonner.

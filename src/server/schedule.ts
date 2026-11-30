@@ -25,7 +25,7 @@ const MAX_OUTPUT = 512 * 1024;
 
 /** Codes du Planificateur qui ne disent pas un lancement raté : en cours, jamais lancée, en file, arrêtée par l'utilisateur. */
 const NEUTRAL_RESULTS = new Set([0, 0x41301, 0x41303, 0x41325, 0x41306]);
-/** Fenêtre où un run (ou une entrée du journal hérité) répond à un passage de la tâche. */
+/** Fenêtre où un run répond à un passage de la tâche. */
 const MATCH_BEFORE_MS = 2 * 60_000;
 const MATCH_AFTER_MS = 10 * 60_000;
 
@@ -309,8 +309,8 @@ export class ScheduleReader {
 
 /**
  * Tâche d'une action : celle dont le nom est l'identifiant de l'action (convention, ADR-0018), quel que soit son
- * dossier. Avant la bascule, `\AgentPO\audit-hygiene` lance Invoke-Routine.ps1 ; après, la même tâche (ou sa
- * remplaçante sous `\AgenticOS\`) lance `agenticos run audit-hygiene` : le nom ne change pas, le rapprochement tient.
+ * dossier. Avant la bascule, `\AgentPO\audit-hygiene` lançait Invoke-Routine.ps1, aujourd'hui retiré ; la même tâche
+ * (ou sa remplaçante sous `\AgenticOS\`) lance `agenticos run audit-hygiene` : le nom n'a pas changé, le rapprochement tient.
  * Si deux dossiers portent le même nom, la tâche active passe avant la désactivée, puis la plus proche à venir.
  */
 export function taskFor(actionId: string, tasks: readonly ScheduledTask[]): ScheduledTask | null {
@@ -331,7 +331,6 @@ export interface PlannedRun {
   id: string;
   status: RunSummary['status'];
   at: string;
-  legacy: boolean;
 }
 
 /** Ce que l'écran Actions montre d'une action planifiée. */
@@ -341,7 +340,7 @@ export interface PlannedView {
   state: string;
   nextRunAt: string | null;
   lastTaskRunAt: string | null;
-  /** Dernier run de l'action connu de l'index (runs et journal hérité), suites exclues ; null s'il n'y en a pas. */
+  /** Dernier run de l'action connu de l'index, suites exclues ; null s'il n'y en a pas. */
   lastRun: PlannedRun | null;
   /** Lancement raté : code non nul du Planificateur sans run qui y réponde ; null sinon. */
   missed: { at: string; code: string } | null;
@@ -350,7 +349,7 @@ export interface PlannedView {
 const startOf = (summary: RunSummary): string => summary.startedAt ?? summary.createdAt;
 
 /**
- * Projection d'une tâche pour son action. `summaries` : liste fusionnée et dédoublonnée (runs et journal hérité).
+ * Projection d'une tâche pour son action. `summaries` : liste des runs.
  * Le « dernier résultat » est le statut du dernier run ; le code du Planificateur ne sert qu'à révéler un lancement
  * raté : non nul (hors codes neutres) et aucun run de l'action commencé entre 2 min avant et 10 min après ce passage.
  */
@@ -372,7 +371,7 @@ export function plannedView(actionId: string, task: ScheduledTask, summaries: re
     state: task.state,
     nextRunAt: task.nextRunAt,
     lastTaskRunAt: task.lastRunAt,
-    lastRun: latest ? { id: latest.id, status: latest.status, at: startOf(latest), legacy: latest.legacy } : null,
+    lastRun: latest ? { id: latest.id, status: latest.status, at: startOf(latest) } : null,
     missed,
   };
 }

@@ -228,7 +228,7 @@ describe('index sans rootOf (#41, revue finale)', () => {
     try {
       // Même index, sans `rootOf` : la garde ne doit refuser que ce qui n'est pas une recette.
       const index = new Proxy(real, { get: (target, key) => (key === 'rootOf' ? undefined : (target as any)[key]?.bind?.(target) ?? (target as any)[key]) }) as unknown as IndexReader;
-      const app = createApp({ index, marks: new MarksStore({ index: real, dir: path.join(root, 'state') }), search: new SearchIndex(), distDir: root, getPort: () => 1 });
+      const app = createApp({ index, marks: new MarksStore({ index: real }), search: new SearchIndex(), distDir: root, getPort: () => 1 });
       const reply = await app.request(`/api/runs/${id}/recette`, { method: 'POST', headers: { host: '127.0.0.1:1', 'x-agenticos': '1', 'content-type': 'application/json' }, body: '{"outcome":"done"}' });
       assert.equal(reply.status, 200);
     } finally {

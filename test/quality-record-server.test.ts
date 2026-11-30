@@ -530,8 +530,8 @@ describe('application montée sans recordQuality dans MarksAccess', () => {
   const bare = () => {
     const m = server.marks;
     const marks = {
-      markRun: m.markRun.bind(m), markLegacy: m.markLegacy.bind(m), legacyMarks: m.legacyMarks.bind(m), legacyReadAt: m.legacyReadAt.bind(m),
-      decide: m.decide.bind(m), accept: m.accept.bind(m), recette: m.recette.bind(m), errors: m.errors.bind(m), warnings: m.warnings.bind(m),
+      markRun: m.markRun.bind(m),
+      decide: m.decide.bind(m), accept: m.accept.bind(m), recette: m.recette.bind(m), errors: m.errors.bind(m),
     };
     const live = new LiveRegistry(registryFile);
     return createApp({

@@ -30,9 +30,8 @@ export function healthSource(id: string): string {
   if (id.startsWith('planificateur')) return 'Planificateur';
   if (id === 'config' || id.startsWith('config:')) return 'Configuration';
   if (id.startsWith('persona')) return 'iZy · persona.yaml';
-  if (id === 'journal') return 'Journal hérité';
   if (id.startsWith('launch:')) return 'Lancement';
-  if (id.startsWith('marks:') || id.startsWith('state:')) return 'Marques de lecture';
+  if (id.startsWith('marks:')) return 'Marques de lecture';
   if (id.startsWith('search:')) return 'Recherche';
   if (id.startsWith('events:')) return 'Flux en direct';
   return 'Index des runs';

@@ -60,7 +60,6 @@ function InboxRow({ item, now, oubliJours, ignite, onRead, busy }: RowProps) {
         </Link>
         <span className="inrow__meta">
           {providerLabel(item.provider)}
-          {item.legacy ? <span className="chip">hérité</span> : null}
           {item.replayOf ? <span className="chip">relance</span> : null}
           {item.proposalsCount ? (
             <span className="chip chip--proposals" data-decision={item.decision?.outcome}>

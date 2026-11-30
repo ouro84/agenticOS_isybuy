@@ -7,7 +7,7 @@ import type { DecideItem, DecideKind } from '../src/server/decide.ts';
 import type { RunSummary } from '../src/server/view.ts';
 
 const run = (over: Partial<RunSummary> = {}): RunSummary => ({
-  id: 'r1', legacy: false, actionId: 'a', label: 'A', provider: 'P', runner: 'claude', status: 'OK', cause: null,
+  id: 'r1', actionId: 'a', label: 'A', provider: 'P', runner: 'claude', status: 'OK', cause: null,
   createdAt: '2026-11-27T10:00:00.000Z', startedAt: null, endedAt: null, durationMs: null, costUsd: null, sessionId: null,
   parentRunId: null, readAt: null, hasTranscript: false, outputsCount: 0, ...over,
 } as RunSummary);
@@ -42,12 +42,6 @@ describe('decideKindOf', () => {
     assert.equal(decideKindOf(run(), { targetPending: true }, true), 'revision');
   });
 
-  it('entrée héritée OK : jamais recette ni révision (pas d’entrée d’index, rien ne la désigne)', () => {
-    const legacy = run({ id: 'legacy:x', legacy: true, status: 'OK' });
-    assert.equal(decideKindOf(legacy, undefined, isRecettePending({ status: 'OK', legacy: true, recette: true, childrenCount: 0, mark: null, createdAt: legacy.createdAt, stepMarkedAt: [] })), null);
-    assert.equal(decideKindOf(legacy, undefined, false), null);
-  });
-
   it('questions toutes traitées (openQuestions 0) : plus de question', () => {
     assert.equal(decideKindOf(waiting(), { openQuestions: 0 }, false), null);
   });
@@ -55,7 +49,7 @@ describe('decideKindOf', () => {
 
 describe('isRecettePending', () => {
   const base = {
-    status: 'OK' as const, legacy: false, recette: true, childrenCount: 0, mark: null, createdAt: '2026-11-27T10:00:00.000Z', stepMarkedAt: [] as string[],
+    status: 'OK' as const, recette: true, childrenCount: 0, mark: null, createdAt: '2026-11-27T10:00:00.000Z', stepMarkedAt: [] as string[],
   };
 
   it('recette OK ou PARTIEL, sans suite ni marque : en attente', () => {
@@ -63,11 +57,10 @@ describe('isRecettePending', () => {
     assert.equal(isRecettePending({ ...base, status: 'PARTIEL' }), true);
   });
 
-  it('ECHEC, run sans rôle, hérité : jamais', () => {
+  it('ECHEC, run sans rôle : jamais', () => {
     assert.equal(isRecettePending({ ...base, status: 'ECHEC' }), false);
     assert.equal(isRecettePending({ ...base, status: 'A_VALIDER' }), false);
     assert.equal(isRecettePending({ ...base, recette: false }), false);
-    assert.equal(isRecettePending({ ...base, legacy: true }), false);
   });
 
   it('une suite sort la recette (D217) ; sa suite finie OK ou PARTIEL, sans suite, y entre', () => {

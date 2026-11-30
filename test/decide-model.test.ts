@@ -9,7 +9,7 @@ import { DECIDE_PATH, decidePath, gestureTargets, isOverdue, nextOpen, outsideQu
 
 function run(id: string): RunSummary {
   return {
-    id, legacy: false, actionId: 'a', label: 'A', provider: 'p', runner: 'claude', status: 'OK', cause: null,
+    id, actionId: 'a', label: 'A', provider: 'p', runner: 'claude', status: 'OK', cause: null,
     createdAt: '2026-11-20T08:00:00.000Z', startedAt: null, endedAt: '2026-11-20T09:00:00.000Z', durationMs: null, costUsd: null,
     sessionId: null, parentRunId: null, readAt: null, hasTranscript: true, outputsCount: 0, queued: false, queuePosition: null,
     stopRequestedAt: null,
