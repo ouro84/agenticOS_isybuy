@@ -54,6 +54,10 @@ export interface RunSummary {
   endedAt: string | null;
   durationMs: number | null;
   costUsd: number | null;
+  /** Modèle de la session principale (ADR-0042) ; null avant #81, sans init, et pour une entrée héritée. */
+  model?: string | null;
+  /** Coût propre par modèle, sous-agents compris (ADR-0042) ; null sans relevé. */
+  costByModel?: Record<string, number> | null;
   sessionId: string | null;
   parentRunId: string | null;
   /** Chaîne de suites (ADR-0012) : racine écrite par createRun ; null pour un run sans parent ou hérité. */
@@ -647,6 +651,8 @@ export function runSummary(entry: IndexedRun): RunSummary {
     endedAt: meta.endedAt,
     durationMs: meta.durationMs,
     costUsd: meta.costUsd,
+    model: meta.model ?? null,
+    costByModel: meta.costByModel ?? null,
     sessionId: meta.sessionId,
     parentRunId: meta.parentRunId,
     rootRunId: meta.rootRunId ?? null,
@@ -763,6 +769,8 @@ export function legacySummary(entry: LegacyEntry, labelOf: (actionId: string) =>
     endedAt: entry.endedAt,
     durationMs: entry.durationMs,
     costUsd: null,
+    model: null,
+    costByModel: null,
     sessionId: null,
     parentRunId: null,
     rootRunId: null,

@@ -339,3 +339,21 @@ export function differentialCost(reported: number | null, parentReported: number
   }
   return { costUsd: round(reported - parentReported), note: null };
 }
+
+/** Coût par modèle de référence d'un parent (ADR-0042) : rapporté s'il est connu, sinon enregistré. */
+export function referenceCostByModel(parent: Pick<RunMeta, 'costByModel' | 'reportedCostByModel'>): Record<string, number> | null {
+  return parent.reportedCostByModel ?? parent.costByModel ?? null;
+}
+
+/**
+ * Coût par modèle propre d'une suite (ADR-0042) : `modelUsage` d'une reprise est cumulé sur la session, comme
+ * `total_cost_usd`. Même règle que `differentialCost`, modèle par modèle : un coût qui baisse garde la valeur rapportée.
+ */
+export function differentialCostByModel(reported: Record<string, number> | null, parentReported: Record<string, number> | null): Record<string, number> | null {
+  if (reported === null) return null;
+  if (parentReported === null) return { ...reported };
+  return Object.fromEntries(Object.entries(reported).map(([model, cost]) => {
+    const before = parentReported[model];
+    return [model, before === undefined || cost < before ? cost : round(cost - before)];
+  }));
+}

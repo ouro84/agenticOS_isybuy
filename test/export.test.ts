@@ -36,6 +36,17 @@ describe('buildMarkRows', () => {
     assert.equal(e.decision, 'refused');
   });
 
+  it('modèle et coût par modèle (#81, ADR-0042) : repris du meta.json, null avant #81', () => {
+    const withModel = buildMarkRows([
+      meta('m', '2026-11-30T10:00:00Z', { model: 'claude-sonnet-5-5', costByModel: { 'claude-sonnet-5-5': 0.4, 'claude-haiku-5-5': 0.1 } }),
+      meta('n', '2026-11-30T11:00:00Z'),
+    ], () => null);
+    assert.equal(withModel[0].model, 'claude-sonnet-5-5');
+    assert.deepEqual(withModel[0].costByModel, { 'claude-sonnet-5-5': 0.4, 'claude-haiku-5-5': 0.1 });
+    assert.equal(withModel[1].model, null);
+    assert.equal(withModel[1].costByModel, null);
+  });
+
   it('filtre : depuis un instant, un fournisseur ; les liens se calculent sur tous les runs', () => {
     const since = buildMarkRows(metas, () => null, { since: new Date('2026-11-18T10:30:00Z') });
     assert.deepEqual(since.map((row) => row.id), ['c', 'd', 'e']);

@@ -244,6 +244,17 @@ describe('agenticos run (runner claude)', () => {
     assert.ok(!args.includes('--model'));
   });
 
+  it('modèle (#81) : modèle de system/init et coût par modèle de result.modelUsage dans meta.json et le CR', () => {
+    const { meta, report } = run(['simple', '--registry', registry], { FAKE_CLAUDE_SCENARIO: 'modeles' });
+    assert.equal(meta.status, 'OK');
+    assert.equal(meta.model, 'claude-sonnet-5-5');
+    assert.deepEqual(meta.costByModel, { 'claude-sonnet-5-5': 0.4234567, 'claude-haiku-5-5': 0.0265433 });
+    assert.match(report, /^modele: claude-sonnet-5-5$/m);
+    const plain = run(['simple', '--registry', registry]);
+    assert.equal(plain.meta.model, 'claude-test');
+    assert.equal(plain.meta.costByModel ?? null, null);
+  });
+
   it('modèle (#81) : --modele hors liste, en double ou avec --questions-from → code 2, aucun run', () => {
     const env = { ...process.env, AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CLAUDE: path.join(fixtures, 'fake-claude.mjs') };
     const cases: [string[], RegExp][] = [

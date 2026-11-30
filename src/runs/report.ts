@@ -55,6 +55,8 @@ export function renderReport(meta: RunMeta, body: string): string {
     debut: meta.startedAt ?? meta.createdAt,
     duree: meta.durationMs === null ? null : Math.round(meta.durationMs / 1000),
     cout: meta.costUsd,
+    // Modèle de la session principale (ADR-0042) : absent du CR tant que claude ne l'a pas donné.
+    ...(meta.model ? { modele: meta.model } : {}),
     session_id: meta.sessionId,
     run_parent: meta.parentRunId,
   };

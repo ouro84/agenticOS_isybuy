@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { isModelChoice, MODEL_CHOICES, resolveModel } from '../src/runs/model.ts';
+import { differentialCostByModel } from '../src/runs/continue.ts';
+import { modelCosts } from '../src/runs/model.ts';
 import { normalizeMeta } from '../src/runs/store.ts';
 
 describe('choix de modèle au lancement : liste fermée', () => {
@@ -64,3 +66,52 @@ describe('meta.json : modelChoice relu', () => {
   });
 });
 
+describe('meta.json : modèle relevé et coût par modèle relus', () => {
+  const base = { id: '20261130-100000-a-1234', actionId: 'a', status: 'OK', createdAt: '2026-11-30T10:00:00.000Z' };
+
+  it('modèle de system/init repris s’il a la forme d’un identifiant de modèle ; sinon null', () => {
+    assert.equal(normalizeMeta({ ...base, model: 'claude-sonnet-5-5' })?.model, 'claude-sonnet-5-5');
+    for (const bad of ['-x', '', 3, 'a b', 'x'.repeat(201)]) assert.equal(normalizeMeta({ ...base, model: bad })?.model, null, JSON.stringify(bad));
+    assert.equal(normalizeMeta(base)?.model, null);
+  });
+
+  it('coût par modèle repris tel quel s’il est sain', () => {
+    const costByModel = { 'claude-sonnet-5-5': 0.42, 'claude-haiku-5-5': 0 };
+    assert.deepEqual(normalizeMeta({ ...base, costByModel })?.costByModel, costByModel);
+    assert.equal(normalizeMeta(base)?.costByModel, null);
+  });
+
+  it('coût par modèle trafiqué : null en entier, sans erreur de lecture', () => {
+    const many = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`m${i}`, 0.1]));
+    for (const bad of [{ '-x': 1 }, { a: -1 }, { a: Number.NaN }, { a: '1' }, [], 'x', many]) {
+      assert.equal(normalizeMeta({ ...base, costByModel: bad })?.costByModel, null, JSON.stringify(bad));
+    }
+  });
+});
+
+describe('modelCosts et differentialCostByModel : coût par modèle d’un run et d’une suite', () => {
+  it('modelCosts lit costUSD de chaque modèle de result.modelUsage', () => {
+    assert.deepEqual(modelCosts({ 'claude-sonnet-5-5': { costUSD: 0.42, inputTokens: 1 }, 'claude-haiku-5-5': { costUSD: 0.03 } }),
+      { 'claude-sonnet-5-5': 0.42, 'claude-haiku-5-5': 0.03 });
+  });
+
+  it('modelCosts : absent, vide ou mal formé → null ; entrée sans coût lisible ignorée', () => {
+    for (const bad of [undefined, null, {}, [], 'x', { a: { costUSD: 'x' } }, { '-x': { costUSD: 1 } }]) {
+      assert.equal(modelCosts(bad), null, JSON.stringify(bad));
+    }
+    assert.deepEqual(modelCosts({ a: { costUSD: 1 }, b: {} }), { a: 1 });
+  });
+
+  it('suite : coût rapporté moins celui du parent, modèle par modèle', () => {
+    assert.deepEqual(differentialCostByModel({ a: 1.5, b: 0.2 }, { a: 1.0 }), { a: 0.5, b: 0.2 });
+  });
+
+  it('suite : un modèle dont le coût baisse garde la valeur rapportée', () => {
+    assert.deepEqual(differentialCostByModel({ a: 0.5 }, { a: 1.0 }), { a: 0.5 });
+  });
+
+  it('suite : sans coût rapporté → null ; parent inconnu → coût rapporté', () => {
+    assert.equal(differentialCostByModel(null, { a: 1 }), null);
+    assert.deepEqual(differentialCostByModel({ a: 1 }, null), { a: 1 });
+  });
+});

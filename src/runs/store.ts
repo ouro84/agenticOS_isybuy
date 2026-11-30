@@ -11,7 +11,7 @@ import { AGENTICOS_ROOT, currentConfig } from '../config.ts';
 import { ID_PATTERN, questionsParamOf, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { PrepareRecord } from '../runners/prepare.ts';
-import { isModelChoice } from './model.ts';
+import { isModelChoice, isModelId, readCostByModel } from './model.ts';
 import type { ModelChoice } from './model.ts';
 import type { ParamValues } from './params.ts';
 import { FINGERPRINT_PATTERN } from './proposals.ts';
@@ -119,6 +119,12 @@ export interface RunMeta {
   costUsd: number | null;
   /** Coût total rapporté par claude (`total_cost_usd`), cumulé sur la session reprise ; absent avant 03-03. */
   reportedCostUsd?: number | null;
+  /** Modèle de la session principale, lu dans `system/init` (ADR-0042) ; null avant #81, sans init ou hors forme. */
+  model?: string | null;
+  /** Coût propre par modèle, sous-agents compris (`result.modelUsage`, ADR-0042) ; différentiel pour une suite. */
+  costByModel?: Record<string, number> | null;
+  /** Coût par modèle rapporté par claude, cumulé sur la session reprise (référence d'une suite). */
+  reportedCostByModel?: Record<string, number> | null;
   sessionId: string | null;
   /** Durée de démarrage de claude, du lancement à `system/init` (ADR-0033) ; absent avant, ou sans init. */
   bootMs?: number | null;
@@ -383,6 +389,10 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     childPid: finite(raw.childPid),
     costUsd: finite(raw.costUsd),
     reportedCostUsd: finite(raw.reportedCostUsd),
+    // Relus d'une donnée synchronisée : forme revérifiée, sinon null (ADR-0042).
+    model: isModelId(raw.model) ? raw.model : null,
+    costByModel: readCostByModel(raw.costByModel),
+    reportedCostByModel: readCostByModel(raw.reportedCostByModel),
     sessionId: text(raw.sessionId),
     parentRunId: text(raw.parentRunId),
     rootRunId: text(raw.rootRunId),
@@ -492,7 +502,7 @@ export function finishRun(
   id: string,
   result: { status: RunStatus; cause: string | null; exitCode?: number | null },
   body: string,
-  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'sessionId' | 'permissionDenials' | 'outputs' | 'proposals' | 'proposalsError' | 'questions' | 'questionsError' | 'treatedQuestions' | 'treatedQuestionsError'>> = {},
+  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'costByModel' | 'reportedCostByModel' | 'sessionId' | 'permissionDenials' | 'outputs' | 'proposals' | 'proposalsError' | 'questions' | 'questionsError' | 'treatedQuestions' | 'treatedQuestionsError'>> = {},
   options: { runnerLaunched?: boolean } = {},
 ): RunMeta {
   const current = { ...completeMeta(readMeta(id)), ...extra };

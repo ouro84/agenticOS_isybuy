@@ -367,6 +367,15 @@ describe('runSummary, legacySummary, actionSummary', () => {
     assert.deepEqual(summary.paramPreview, paramPreviewOf(patch as never));
   });
 
+  it('runSummary pose model et costByModel (#81) ; null quand le meta.json ne les porte pas', () => {
+    const summary = runSummary(entryOf({ model: 'claude-sonnet-5-5', costByModel: { 'claude-sonnet-5-5': 0.4 } }));
+    assert.equal(summary.model, 'claude-sonnet-5-5');
+    assert.deepEqual(summary.costByModel, { 'claude-sonnet-5-5': 0.4 });
+    const before = runSummary(entryOf({}));
+    assert.equal(before.model, null);
+    assert.equal(before.costByModel, null);
+  });
+
   it('runSummary : params vide → paramPreview null ; meta abîmé → pas d’exception ; les autres champs ne bougent pas', () => {
     assert.equal(runSummary(entryOf({ params: {} })).paramPreview, null);
     for (const params of [null, [], 'texte', 12, JSON.parse('{"__proto__":"x"}')]) {
