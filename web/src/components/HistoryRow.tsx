@@ -2,7 +2,7 @@ import { providerLabel } from '../provider.ts';
 import type { CSSProperties, ReactNode } from 'react';
 import { isUnread } from '../filters.ts';
 import { causeEchoesStatus, formatDate, formatDuration } from '../format.ts';
-import { paramText, subjectChip } from '../historyRow.ts';
+import { modelChip, paramText, subjectChip } from '../historyRow.ts';
 import { runPath, subjectPath } from '../routes.ts';
 import { proposalsChip } from '../text.ts';
 import type { RunsSubjectRef, RunSummary } from '../api.ts';
@@ -29,7 +29,8 @@ const hour = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digi
 /**
  * Une ligne du tableau de l'Historique (DESIGN.md, « Tuiles de statut et filtres » ; ADR-0034 §4, D83) : statut ·
  * libellé de l'action, paramètre principal (`paramText`), losange « non lu » · fournisseur, puces et cause · heure de
- * début · durée avec sa barre en biais. Ni coût ni mot « lu » : ils restent dans la fiche du run. Le statut se lit sans
+ * début · durée avec sa barre en biais. Pas de mot « lu ». Modèle et coût (#81, ADR-0042, choix d'Arnaud du 30 novembre
+ * 2026, revient sur D83) : une puce discrète parmi les autres, le détail par modèle reste dans la fiche. Le statut se lit sans
  * la couleur (pictogramme et libellé de la pastille). Le paramètre vient d'un `meta.json` relu : nœud texte React,
  * jamais Markdown ni lien.
  *
@@ -46,6 +47,7 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, s
   const share = !live && run.durationMs !== null && longest > 0 ? Math.max(0.02, Math.min(1, run.durationMs / longest)) : 0;
   const param = run.paramPreview ? { preview: run.paramPreview, ...paramText(run.paramPreview) } : null;
   const subject = subjectChip(run, subjects);
+  const model = modelChip(run);
   const chips = [
     run.legacy ? <span key="legacy" className="history-tag">hérité</span> : null,
     orphanSuite ? <span key="suite" className="history-tag history-tag--accent">suite</span> : null,
@@ -53,6 +55,11 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, s
     run.proposalsCount ? (
       <span key="proposals" className="history-tag history-tag--accent" data-decision={run.decision?.outcome}>
         {proposalsChip(run.proposalsCount, run.decision?.outcome ?? null)}
+      </span>
+    ) : null,
+    model ? (
+      <span key="model" className="history-tag history-tag--model num" title={model.title}>
+        {model.text}
       </span>
     ) : null,
   ].filter(Boolean);

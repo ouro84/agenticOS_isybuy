@@ -8,6 +8,8 @@ import type { LastResult, PreflightCheck } from '../actionsModel.ts';
 import { formatDate, formatWhen, plural, runnerLabel } from '../format.ts';
 import { useLinkState, useQualityReport, useSubjects } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel, matchesPattern } from '../launch.ts';
+import { modelOptions } from '../modelLabel.ts';
+import type { ModelChoice } from '../modelLabel.ts';
 import { actionsPath, homePath, navigate, requestTitleFocus, runPath, screenTitleRef, subjectPath } from '../routes.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { activeSubjects, applyProposal, groupByJourney, proposalFor, sameProposal } from '../subjectModel.ts';
@@ -280,6 +282,11 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
   const quality = qualityPoll.data;
   const qualityLink = useLinkState();
   const prevolTitleId = useId();
+  // Modèle (#81, ADR-0042) : null = défaut de l'action, rien n'est envoyé ; un choix vaut pour ce run, ses suites et Rejouer.
+  const modelTitleId = useId();
+  const modelHintId = useId();
+  const modelChoices = modelOptions(action.modelDefault);
+  const [model, setModel] = useState<ModelChoice | null>(null);
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(params.map((param) => [param.name, param.default ?? ''])),
   );
@@ -477,7 +484,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
     setFailure(null);
     setErrors({});
     try {
-      const { id } = await launchRun(action.id, body, chosen?.id);
+      const { id } = await launchRun(action.id, body, chosen?.id, undefined, model ?? undefined);
       if (!mounted.current) return;
       requestTitleFocus();
       navigate(runPath(id));
@@ -565,6 +572,32 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
           </div>
         )}
       </section>
+
+      {modelChoices.length > 0 ? (
+        <section className="ordre__section" aria-labelledby={modelTitleId}>
+          <h4 className="ordre__sub" id={modelTitleId}>
+            Modèle
+          </h4>
+          <div className="seg launchform__model" role="group" aria-labelledby={modelTitleId} aria-describedby={modelHintId}>
+            {modelChoices.map((option) => (
+              <button
+                key={option.value ?? 'defaut'}
+                type="button"
+                className="seg__item"
+                aria-pressed={model === option.value}
+                disabled={busy || removed}
+                onClick={() => setModel(option.value)}
+              >
+                {option.label}
+                {option.note ? <span className="launchform__model-note">{option.note}</span> : null}
+              </button>
+            ))}
+          </div>
+          <p className="launchform__none" id={modelHintId}>
+            Le choix vaut pour ce run, ses suites et Rejouer. Les runs planifiés gardent le défaut.
+          </p>
+        </section>
+      ) : null}
 
       <section className="ordre__section" aria-labelledby={prevolTitleId}>
         <h4 className="ordre__sub" id={prevolTitleId}>

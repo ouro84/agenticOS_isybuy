@@ -29,6 +29,10 @@ export interface RunSummary {
   endedAt: string | null;
   durationMs: number | null;
   costUsd: number | null;
+  /** Modèle de la session principale (ADR-0042) ; null avant #81. Absent d'un ancien serveur. */
+  model?: string | null;
+  /** Coût propre par modèle, sous-agents compris (ADR-0042). Absent d'un ancien serveur. */
+  costByModel?: Record<string, number> | null;
   sessionId: string | null;
   parentRunId: string | null;
   /** Racine de la chaîne de suites (ADR-0012) ; null pour un run sans parent. Absent d'un ancien serveur. */
@@ -695,6 +699,12 @@ export interface StateRun extends StateRunRef {
   lastFinal?: StateRunRef;
 }
 
+/**
+ * Modèle d'un lancement sans choix (ADR-0042) : nommé (`model:` du manifeste ou `defaultModel`), celui de la fiche
+ * d'agent (l'OS ne le lit pas), ou celui de Claude Code (`defaultModel: inherit`).
+ */
+export type ModelDefault = { kind: 'named'; name: string } | { kind: 'agent' } | { kind: 'claude-code' };
+
 export interface ActionSummary {
   id: string;
   label: string;
@@ -707,6 +717,8 @@ export interface ActionSummary {
   skill?: string | null;
   /** Fiche d'agent du fournisseur (ADR-0021) ; null ou absent sans agent. */
   agent?: string | null;
+  /** Modèle d'un lancement sans choix (ADR-0042) ; null hors action claude, absent d'un ancien serveur (pas de sélecteur). */
+  modelDefault?: ModelDefault | null;
   /** Outils MCP que l'action peut proposer en fin de run (ADR-0015) ; vide si aucun. */
   proposableTools?: string[];
   /** Action qui déclare un paramètre `questions` (#30) : elle ne se lance que par « Envoyer à… », jamais d'un formulaire. */
@@ -845,6 +857,8 @@ export async function launchRun(
   params: Record<string, string>,
   subjectId?: string,
   signal?: AbortSignal,
+  /** Modèle choisi au lancement (ADR-0042) ; absent : défaut de l'action. */
+  model?: 'haiku' | 'sonnet' | 'opus',
 ): Promise<{ id: string }> {
   let res: Response;
   try {
@@ -852,7 +866,7 @@ export async function launchRun(
       method: 'POST',
       signal,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-AgenticOS': '1' },
-      body: JSON.stringify(subjectId ? { actionId, params, subjectId } : { actionId, params }),
+      body: JSON.stringify({ actionId, params, ...(subjectId ? { subjectId } : {}), ...(model ? { model } : {}) }),
     });
   } catch (err) {
     if (signal?.aborted) throw err;
