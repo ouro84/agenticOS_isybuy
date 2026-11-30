@@ -19,7 +19,8 @@ import { runScript } from '../runners/script.ts';
 import type { ScriptResult } from '../runners/script.ts';
 import { questionsParamOf } from '../registry/schema.ts';
 import type { Action, ClaudeAction, PrepareStep } from '../registry/schema.ts';
-import { differentialCost, referenceCost } from './continue.ts';
+import { continuationCostByModel, differentialCost, referenceCost } from './continue.ts';
+import { isModelId, modelCosts } from './model.ts';
 import { LockTimeoutError, withQueueLock } from './lock.ts';
 import {
   canStart, judgeUnreadable, maxRuns, queueMaxWaitMs, queuePollMs, scanRecentRuns, stopPollMs, UNREADABLE_TURNS_AS_OCCUPIED,
@@ -364,10 +365,11 @@ async function runWorkerCore(id: string): Promise<void> {
           },
           onEvent: (event) => appendTranscript(id, event),
           // Démarrage de claude (ADR-0033) : durée du lancement au premier `system/init`, écrite une fois.
-          onSession: (sessionId) => {
+          // Modèle de la session (ADR-0042) : écrit dès l'init, donc visible pendant le run ; hors forme, rien.
+          onSession: (sessionId, model) => {
             const bootMs = spawnedAt !== null && !bootWritten ? Math.round(performance.now() - spawnedAt) : undefined;
             bootWritten = true;
-            updateOwn(id, { sessionId, ...(bootMs !== undefined && { bootMs }) });
+            updateOwn(id, { sessionId, ...(bootMs !== undefined && { bootMs }), ...(isModelId(model) && { model }) });
           },
           // Skill nommé : le runner y écrit le préambule, les outils proposables et la consigne commune (prompt système ajouté).
           systemPromptFile: runPath(id, 'system-prompt.md'),
@@ -385,6 +387,8 @@ async function runWorkerCore(id: string): Promise<void> {
         const reported = run.result?.total_cost_usd ?? null;
         const cost = meta.parentRunId ? differentialCost(reported, parentReferenceCost(meta.parentRunId)) : { costUsd: reported, note: null };
         if (cost.note) appendTranscript(id, { stream: 'system', line: cost.note });
+        const reportedByModel = modelCosts(run.result?.modelUsage);
+        const costByModel = meta.parentRunId ? continuationCostByModel(reportedByModel, parentMetaForCost(meta.parentRunId)) : reportedByModel;
         // A_VALIDER lu : le bloc `propositions` est analysé sur le message final complet, avant plafonnement du CR. Une
         // erreur d'analyse ne change pas le verdict (il appartient à l'agent, ADR-0005). Autre verdict : champs à null.
         const parsed = outcome.status === 'A_VALIDER' ? parseProposals(run.result?.result ?? '') : { proposals: null, error: null };
@@ -402,6 +406,8 @@ async function runWorkerCore(id: string): Promise<void> {
           questionsError: found.absent ? null : found.error,
           costUsd: cost.costUsd,
           reportedCostUsd: reported,
+          costByModel,
+          reportedCostByModel: reportedByModel,
           ...(run.result?.session_id && { sessionId: run.result.session_id }),
           permissionDenials: run.result?.permission_denials ?? null,
         });
@@ -620,6 +626,16 @@ export function stderrCause(exitCode: number | null, tail: readonly string[]): s
   if (!last) return `claude sorti en code ${code} sans résultat`;
   const masked = maskSecrets(last, CAUSE_MAX);
   return `claude sorti en code ${code} : ${masked.length > CAUSE_MAX ? `${masked.slice(0, CAUSE_MAX - 1)}…` : masked}`;
+}
+
+/** Meta du parent d'une suite, relu pour son coût par modèle (ADR-0042) ; illisible ou absent → null. */
+function parentMetaForCost(parentRunId: string): RunMeta | null {
+  if (!isRunIdShape(parentRunId)) return null;
+  try {
+    return normalizeMeta(JSON.parse(readFileSync(runPath(parentRunId, 'meta.json'), 'utf8').replace(/^﻿/, '')));
+  } catch {
+    return null;
+  }
 }
 
 /** Coût de référence du parent d'une suite, relu dans son meta.json ; illisible ou absent → inconnu (null). */

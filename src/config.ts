@@ -14,6 +14,7 @@ import path from 'node:path';
 import { parseDocument } from 'yaml';
 import { DEFAULT_PORT } from './paths.ts';
 import { httpUrlProblem } from './registry/schema.ts';
+import { type DefaultModel, isModelChoice } from './runs/model.ts';
 
 /** Racine d'AgenticOS, déduite de l'emplacement du code (ce fichier est dans `src/`), jamais du dossier courant. */
 export const AGENTICOS_ROOT = path.resolve(import.meta.dirname, '..');
@@ -48,13 +49,22 @@ export interface UserConfig {
    * `claude-auth-debug.log` du dossier d'état pour la sonde du login. Diagnostic à couper après mesure.
    */
   claudeDebugLog: boolean;
+  /**
+   * Modèle d'une action claude sans `model:` ni fiche d'agent (#81, ADR-0042) ; `inherit` : aucun `--model`, le modèle
+   * de `~\.claude\settings.json` s'applique.
+   */
+  defaultModel: DefaultModel;
 }
+
+/** `defaultModel` : un alias du choix au lancement, ou `inherit` (une clé YAML à `null` vaut absente, donc défaut). */
+export const DEFAULT_MODEL: DefaultModel = 'sonnet';
 
 export type ConfigKey = keyof UserConfig;
 
 export const CONFIG_KEYS: readonly ConfigKey[] = [
   'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'taskFolders', 'operatorName',
   'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'subjectsDir', 'jiraBrowseUrl', 'claudeDebugLog',
+  'defaultModel',
 ];
 
 /** Dossiers du Planificateur lus sans configuration : celui d'AgenticOS seul ; un dossier de fournisseur se configure. */
@@ -95,6 +105,7 @@ export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
     subjectsDir: path.join(root, 'sujets'),
     jiraBrowseUrl: null,
     claudeDebugLog: false,
+    defaultModel: DEFAULT_MODEL,
   };
 }
 
@@ -222,6 +233,8 @@ const CHECKS: Record<ConfigKey, Check> = {
     return problem === null ? { ok: true, value } : { ok: false, reason: problem };
   },
   claudeDebugLog: (value) => typeof value === 'boolean' ? { ok: true, value } : { ok: false, reason: 'true ou false attendu' },
+  defaultModel: (value) => value === 'inherit' || isModelChoice(value)
+    ? { ok: true, value } : { ok: false, reason: 'haiku, sonnet, opus ou inherit attendu' },
 };
 
 /** Clé inconnue telle qu'un message peut la citer : nom simple et court, sinon rien. */

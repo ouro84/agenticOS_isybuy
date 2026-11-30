@@ -6,7 +6,8 @@ import { causeEchoesStatus, formatClock, formatCost, formatDate, formatDuration,
 import { IZY_STATE_LABELS, IzyFigure } from '../izy/IzyFigure.tsx';
 import { finishEvent } from '../izy/state.ts';
 import { screenTitleRef } from '../routes.ts';
-import { formatHm, modelOf, readReport, timeOf } from '../runLive.ts';
+import { costByModelLines, runModelLabel } from '../modelLabel.ts';
+import { formatHm, readReport, timeOf } from '../runLive.ts';
 import { Slot } from './Hud.tsx';
 import { RunArrowIcon, RunClockIcon, RunCoinIcon, RunLockIcon } from './RunIcons.tsx';
 import { izyStateForRun, useRunLine } from './RunIzy.tsx';
@@ -138,7 +139,9 @@ export function RunRewards({ run }: { run: RunDetail }) {
   const head = run.report ? readReport(run.report.body) : null;
   const verdict: RunStatus = head?.verdict && STATUS_WORDS.has(head.verdict) ? head.verdict : run.status;
   const cost = formatCost(run.costUsd);
-  const model = modelOf(run.meta);
+  // Modèle (#81) : celui relevé dans system/init, sinon celui demandé ; détail par modèle quand des sous-agents en changent.
+  const model = runModelLabel(run.model, run.meta);
+  const byModel = costByModelLines(run.costByModel);
   const denials = Array.isArray(run.permissionDenials) ? run.permissionDenials.length : 0;
   const started = run.startedAt ?? run.createdAt;
   return (
@@ -169,7 +172,9 @@ export function RunRewards({ run }: { run: RunDetail }) {
         </Slot>
         <span className="run-reward__k">Coût</span>
         <span className="run-reward__v num">{cost ?? '—'}</span>
-        <span className="run-reward__s">{cost ? (model ? `modèle ${model}` : 'modèle par défaut') : 'non mesuré pour ce run'}</span>
+        <span className="run-reward__s">
+          {cost ? (byModel.length > 0 ? byModel.join(' · ') : model ? `modèle ${model}` : 'modèle par défaut') : model ? `modèle ${model}, coût non mesuré` : 'non mesuré pour ce run'}
+        </span>
       </li>
       <li className="panel run-reward" data-tick={denials > 0 ? 'A_VALIDER' : undefined} data-off={denials > 0 ? undefined : 'true'}>
         <Slot size={48}>

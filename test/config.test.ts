@@ -96,6 +96,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
       subjectsDir: path.join(AGENTICOS_ROOT, 'sujets'),
       jiraBrowseUrl: null,
       claudeDebugLog: false,
+      defaultModel: 'sonnet',
     });
     assert.equal(AGENTICOS_ROOT, path.resolve(import.meta.dirname, '..'));
   });
@@ -108,7 +109,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
     const uncommented = example.split(/\r?\n/).map((line) => line.replace(/^# (?=[a-zA-Z]+: )/, '')).join('\n');
     const parsed = parseConfig(uncommented, { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
-    assert.equal(parsed.fromFile.length, 13);
+    assert.equal(parsed.fromFile.length, 14);
   });
 
   it('configuration d’Arnaud qui garde la production identique : dossiers et nom d’aujourd’hui, le reste par défaut', () => {
@@ -142,6 +143,7 @@ describe('clés valides', () => {
       `subjectsDir: ${ABS}\\sujets`,
       'jiraBrowseUrl: https://exemple.atlassian.net/browse/',
       'claudeDebugLog: true',
+      'defaultModel: haiku',
     ].join('\n'), { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
     assert.deepEqual(parsed.values, {
@@ -158,10 +160,17 @@ describe('clés valides', () => {
       subjectsDir: `${ABS}\\sujets`,
       jiraBrowseUrl: 'https://exemple.atlassian.net/browse/',
       claudeDebugLog: true,
+      defaultModel: 'haiku',
     });
     assert.deepEqual(parsed.fromFile.sort(), [
-      'claudeDebugLog', 'claudePath', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'stateDir', 'subjectsDir', 'taskFolders',
+      'claudeDebugLog', 'claudePath', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'stateDir', 'subjectsDir', 'taskFolders',
     ]);
+  });
+
+  it('defaultModel : inherit garde le modèle de ~/.claude/settings.json (aucun --model)', () => {
+    const parsed = parseConfig('defaultModel: inherit');
+    assert.deepEqual(parsed.issues, []);
+    assert.equal(parsed.values.defaultModel, 'inherit');
   });
 
   it('taskFolders vide : aucune lecture ; doublon retiré ; partage réseau accepté pour un dossier', () => {
@@ -218,6 +227,10 @@ describe('clés invalides : défaut et avertissement', () => {
     ['port', 'port: 4680.5', /entier/],
     ['claudeDebugLog', 'claudeDebugLog: "oui"', /true ou false/],
     ['claudeDebugLog', 'claudeDebugLog: 1', /true ou false/],
+    ['defaultModel', 'defaultModel: gpt', /haiku, sonnet, opus ou inherit/],
+    ['defaultModel', 'defaultModel: Sonnet', /haiku, sonnet, opus ou inherit/],
+    ['defaultModel', 'defaultModel: claude-opus-5-5', /haiku, sonnet, opus ou inherit/],
+    ['defaultModel', 'defaultModel: [opus]', /haiku, sonnet, opus ou inherit/],
     ['claudePath', 'claudePath: C:\\npm\\claude.cmd', /claude\.exe attendu/],
     ['claudePath', 'claudePath: C:\\npm\\claude.bat', /claude\.exe attendu/],
     ['claudePath', 'claudePath: claude.exe', /claude\.exe attendu/],

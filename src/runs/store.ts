@@ -11,6 +11,8 @@ import { AGENTICOS_ROOT, currentConfig } from '../config.ts';
 import { ID_PATTERN, questionsParamOf, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { PrepareRecord } from '../runners/prepare.ts';
+import { isModelChoice, isModelId, readCostByModel } from './model.ts';
+import type { ModelChoice } from './model.ts';
 import type { ParamValues } from './params.ts';
 import { FINGERPRINT_PATTERN } from './proposals.ts';
 import type { Proposal } from './proposals.ts';
@@ -117,6 +119,12 @@ export interface RunMeta {
   costUsd: number | null;
   /** Coût total rapporté par claude (`total_cost_usd`), cumulé sur la session reprise ; absent avant 03-03. */
   reportedCostUsd?: number | null;
+  /** Modèle de la session principale, lu dans `system/init` (ADR-0042) ; null avant #81, sans init ou hors forme. */
+  model?: string | null;
+  /** Coût propre par modèle, sous-agents compris (`result.modelUsage`, ADR-0042) ; différentiel pour une suite. */
+  costByModel?: Record<string, number> | null;
+  /** Coût par modèle rapporté par claude, cumulé sur la session reprise (référence d'une suite). */
+  reportedCostByModel?: Record<string, number> | null;
   sessionId: string | null;
   /** Durée de démarrage de claude, du lancement à `system/init` (ADR-0033) ; absent avant, ou sans init. */
   bootMs?: number | null;
@@ -148,6 +156,11 @@ export interface RunMeta {
   subjectId?: string | null;
   /** Cible d'un envoi de questions (ADR-0031), champ de lien écrit par createRun seul ; absent hors envoi. Mal formé à la relecture : null. */
   questionsFrom?: QuestionsFrom | null;
+  /**
+   * Modèle choisi au lancement (ADR-0042), écrit par createRun seul ; repris par Rejouer et les suites. Absent ou hors
+   * liste à la relecture (donnée synchronisée) : null.
+   */
+  modelChoice?: ModelChoice | null;
   /** Ids que le livrable déclare traiter (bloc `traitees`), filtrés aux ids envoyés ; écrit par le worker, pour un run dont l'instantané déclare un paramètre `questions` seulement. */
   treatedQuestions?: TreatedItem[] | null;
   /** Raison pour laquelle un bloc `traitees` présent n'est pas exploitable ; null sinon. Même condition d'écriture. */
@@ -247,6 +260,8 @@ export interface RunLink {
   subjectId?: string | null;
   /** Cible d'un envoi de questions (ADR-0031) : composé par le CLI ; aucune clé écrite hors envoi. */
   questionsFrom?: QuestionsFrom | null;
+  /** Modèle choisi au lancement (ADR-0042) : validé par le CLI ; aucune clé écrite sans choix. */
+  modelChoice?: ModelChoice | null;
 }
 
 /**
@@ -279,6 +294,7 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       proposals: null, proposalsError: null, authorization: link.authorization ?? null,
       ...(link.subjectId ? { subjectId: link.subjectId } : {}),
       ...(link.questionsFrom ? { questionsFrom: link.questionsFrom } : {}),
+      ...(link.modelChoice ? { modelChoice: link.modelChoice } : {}),
     };
     writeJsonAtomic(runPath(id, 'meta.json'), meta);
     // Présent même si le run n'écrit rien : un run a toujours ses trois fichiers (R12).
@@ -373,6 +389,11 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     childPid: finite(raw.childPid),
     costUsd: finite(raw.costUsd),
     reportedCostUsd: finite(raw.reportedCostUsd),
+    // Relus d'une donnée synchronisée : forme revérifiée, sinon null (ADR-0042). Absents (script, run d'avant #81) : rien
+    // n'est ajouté, un meta.json réécrit garde ses clés.
+    ...(Object.hasOwn(raw, 'model') && { model: isModelId(raw.model) ? raw.model : null }),
+    ...(Object.hasOwn(raw, 'costByModel') && { costByModel: readCostByModel(raw.costByModel) }),
+    ...(Object.hasOwn(raw, 'reportedCostByModel') && { reportedCostByModel: readCostByModel(raw.reportedCostByModel) }),
     sessionId: text(raw.sessionId),
     parentRunId: text(raw.parentRunId),
     rootRunId: text(raw.rootRunId),
@@ -394,6 +415,8 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     ...(Object.hasOwn(raw, 'bootMs') && { bootMs: finite(raw.bootMs) !== null && (raw.bootMs as number) >= 0 ? raw.bootMs as number : null }),
     // Absent = run sans sujet ; valeur hors motif (donnée synchronisée) = null.
     ...(Object.hasOwn(raw, 'subjectId') && { subjectId: typeof raw.subjectId === 'string' && SUBJECT_ID_PATTERN.test(raw.subjectId) ? raw.subjectId : null }),
+    // Absent = aucun choix au lancement ; liste fermée revérifiée, la valeur repart en `--modele` au Rejouer (ADR-0015).
+    ...(Object.hasOwn(raw, 'modelChoice') && { modelChoice: isModelChoice(raw.modelChoice) ? raw.modelChoice : null }),
   };
 }
 
@@ -480,7 +503,7 @@ export function finishRun(
   id: string,
   result: { status: RunStatus; cause: string | null; exitCode?: number | null },
   body: string,
-  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'sessionId' | 'permissionDenials' | 'outputs' | 'proposals' | 'proposalsError' | 'questions' | 'questionsError' | 'treatedQuestions' | 'treatedQuestionsError'>> = {},
+  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'costByModel' | 'reportedCostByModel' | 'sessionId' | 'permissionDenials' | 'outputs' | 'proposals' | 'proposalsError' | 'questions' | 'questionsError' | 'treatedQuestions' | 'treatedQuestionsError'>> = {},
   options: { runnerLaunched?: boolean } = {},
 ): RunMeta {
   const current = { ...completeMeta(readMeta(id)), ...extra };

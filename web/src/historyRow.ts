@@ -1,7 +1,8 @@
 // Ligne d'historique : textes calculés sans React ni DOM (ADR-0034 §1 et §4). Tout ce qui vient d'un `meta.json` relu
 // (paramètre, sujet) s'affiche en texte brut : ces fonctions ne produisent que des chaînes, jamais du balisage.
 import { FAILURE_STATUSES, runTime } from './filters.ts';
-import { plural } from './format.ts';
+import { formatCost, plural } from './format.ts';
+import { costByModelLines, modelLabel } from './modelLabel.ts';
 import type { RunParamPreview, RunsSubjectRef, RunSummary } from './api.ts';
 
 const NBSP = ' ';
@@ -21,6 +22,20 @@ export function subjectChip(run: RunSummary, subjects: readonly RunsSubjectRef[]
   if (!id) return null;
   const title = subjects.find((subject) => subject.id === id)?.title ?? '';
   return { id, label: title !== '' ? title : id, inferred: run.subjectInferred === true };
+}
+
+/**
+ * Puce du modèle (#81, ADR-0042) : nom court du modèle relevé, puis le coût s'il est mesuré ; le détail par modèle va
+ * dans le `title`. null sans modèle relevé (run d'avant #81, entrée héritée, run pas encore démarré).
+ */
+export function modelChip(run: RunSummary): { text: string; title: string } | null {
+  if (typeof run.model !== 'string' || run.model === '') return null;
+  const cost = formatCost(run.costUsd);
+  const lines = costByModelLines(run.costByModel);
+  return {
+    text: cost === null ? modelLabel(run.model) : `${modelLabel(run.model)} · ${cost}`,
+    title: lines.length > 0 ? `Modèle du run. ${lines.join(' · ')}` : 'Modèle du run',
+  };
 }
 
 const DAYS_SHOWN = 30;

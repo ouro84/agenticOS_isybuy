@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { RunsSubjectRef, RunSummary } from '../web/src/api.ts';
-import { paramText, releveSummary, subjectChip } from '../web/src/historyRow.ts';
+import { modelChip, paramText, releveSummary, subjectChip } from '../web/src/historyRow.ts';
 
 const NBSP = ' ';
 
@@ -128,5 +128,22 @@ describe('releveSummary', () => {
 
   it('date illisible : le run n’est pas compté', () => {
     assert.equal(releveSummary([run('a', { startedAt: 'x', createdAt: 'y' })], now), `Relevé · 0${NBSP}run sur 30 jours, 0${NBSP}panne`);
+  });
+});
+
+describe('modelChip (#81, ADR-0042)', () => {
+  it('modèle relevé et coût : nom court puis coût ; le détail par modèle va dans le title', () => {
+    const chip = modelChip(run('m', { model: 'claude-sonnet-5-5', costUsd: 0.45, costByModel: { 'claude-sonnet-5-5': 0.42, 'claude-haiku-5-5': 0.03 } }));
+    assert.equal(chip?.text, `Sonnet 5.5 · 0,45${NBSP}$`);
+    assert.equal(chip?.title, `Modèle du run. Sonnet 5.5${NBSP}: 0,42${NBSP}$ · Haiku 5.5${NBSP}: 0,03${NBSP}$`);
+  });
+
+  it('modèle sans coût mesuré : nom seul', () => {
+    assert.deepEqual(modelChip(run('m', { model: 'claude-opus-5-5', costUsd: null })), { text: 'Opus 5.5', title: 'Modèle du run' });
+  });
+
+  it('sans modèle relevé (run d’avant #81, entrée héritée, run en file) : aucune puce, même avec un coût', () => {
+    assert.equal(modelChip(run('m', { costUsd: 1.2 })), null);
+    assert.equal(modelChip(run('m', { model: null, costUsd: 1.2 })), null);
   });
 });

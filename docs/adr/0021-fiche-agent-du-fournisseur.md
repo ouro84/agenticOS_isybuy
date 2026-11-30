@@ -6,6 +6,8 @@ Précise ADR-0001, ADR-0006 et ADR-0015 sans les remplacer.
 
 Amendée par ADR-0023 (23 novembre 2026) : une suite issue de « Autoriser et continuer » part sans la fiche.
 
+Précisée par ADR-0042 (30 novembre 2026) : sans `model:` ni fiche d'agent, une action prend `defaultModel` de la configuration ; un choix au lancement passe avant la fiche.
+
 ## Contexte
 
 Le 18 novembre 2026, AgentPO a réparti ses skills entre cinq agents (Refinement, Delivery, Stratège, Discovery, Post-prod), chacun décrit par une fiche `.claude/agents/product-agent-*.md` : liste d'outils, outils interdits, modèle, périmètre fermé de skills, contrat de retour. Arnaud veut que les runs d'AgenticOS passent par ces fiches dès maintenant, plutôt que de recopier leurs limites dans le manifeste (issue #23).

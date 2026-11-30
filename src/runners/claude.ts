@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AGENT_PATTERN, HOOK_MODES, isSkillMode, MCP_MODES, questionsParamOf, SESSION_ID_PATTERN, SETTING_SOURCES, SUBAGENT_TOOLS } from '../registry/schema.ts';
 import type { ClaudeSnapshot } from '../registry/schema.ts';
+import { MODEL_PATTERN } from '../runs/model.ts';
 import { addDirProblem } from '../runs/params.ts';
 import { isProposableToolName } from '../runs/proposals.ts';
 import { currentConfig } from '../config.ts';
@@ -289,8 +290,6 @@ export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string, de
  */
 export const CHIEF_AGENT = 'general-purpose';
 
-/** Modèle passé à `--model` : lettres, chiffres, `.`, `_`, `-`, `:`, `[`, `]`, jamais `-` en tête, 200 caractères au plus. */
-const MODEL_PATTERN = /^[A-Za-z0-9._:[\]][A-Za-z0-9._:[\]-]{0,199}$/;
 
 /**
  * Règle d'outil passée à `--allowedTools` : chaîne non vide, qui ne commence pas par `-`, sans caractère de contrôle
@@ -336,6 +335,8 @@ export interface ClaudeResultEvent {
   permission_denials?: unknown[];
   /** Messages d'erreur d'un result en échec (ex. « No conversation found with session ID: … » d'une reprise). */
   errors?: unknown[];
+  /** Usage par modèle, sous-agents compris : `{ "<modèle>": { costUSD, … } }` ; lu par `modelCosts` (ADR-0042). */
+  modelUsage?: unknown;
 }
 
 export interface ClaudeRun {
@@ -372,7 +373,8 @@ export async function runClaude(
   options: {
     onSpawn: (pid: number) => void;
     onEvent: (event: TranscriptEvent) => void;
-    onSession: (sessionId: string) => void;
+    /** `system/init` : id de session et modèle de la session principale, tel que claude le donne (non validé). */
+    onSession: (sessionId: string, model?: unknown) => void;
     env?: NodeJS.ProcessEnv;
     signal?: AbortSignal;
     onKill?: (result: KillResult, by: KilledBy) => void;
@@ -440,7 +442,7 @@ export async function runClaude(
     onSpawn: options.onSpawn,
     onStdoutLine: (line) => {
       if (!line.trim()) return;
-      let event: { type?: string; subtype?: string; session_id?: string };
+      let event: { type?: string; subtype?: string; session_id?: string; model?: unknown };
       try {
         event = JSON.parse(line);
       } catch {
@@ -448,7 +450,7 @@ export async function runClaude(
         return;
       }
       options.onEvent({ stream: 'claude', event });
-      if (event.type === 'system' && event.subtype === 'init' && event.session_id) options.onSession(event.session_id);
+      if (event.type === 'system' && event.subtype === 'init' && event.session_id) options.onSession(event.session_id, event.model);
       if (event.type === 'result') result = event as ClaudeResultEvent;
       if (event.type === 'assistant') lastMessage = assistantText(event) ?? lastMessage;
     },

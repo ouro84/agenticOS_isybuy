@@ -268,9 +268,11 @@ describe('buildContinuation : modèle et délai pris au registre (amende ADR-001
     assert.equal(suite.model, 'test-model');
     assert.equal(suite.timeoutMs, 120_000);
   });
-  it('registre sans modèle : pas de modèle, même si le parent en avait un', () => {
-    const suite = buildContinuation(parent({ model: 'forged-model' }), 'x', registryAction({ model: undefined }));
-    assert.equal(Object.hasOwn(suite, 'model'), false);
+  it('registre sans modèle : jamais le modèle de l’instantané du parent ; defaultModel (#81), ou rien s’il vaut inherit', () => {
+    const suite = buildContinuation(parent({ model: 'forged-model' }), 'x', registryAction({ model: undefined }), [], { defaultModel: 'sonnet' });
+    assert.equal(suite.model, 'sonnet');
+    const inherit = buildContinuation(parent({ model: 'forged-model' }), 'x', registryAction({ model: undefined }), [], { defaultModel: 'inherit' });
+    assert.equal(Object.hasOwn(inherit, 'model'), false);
   });
 });
 

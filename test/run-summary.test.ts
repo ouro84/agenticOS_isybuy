@@ -367,6 +367,15 @@ describe('runSummary, legacySummary, actionSummary', () => {
     assert.deepEqual(summary.paramPreview, paramPreviewOf(patch as never));
   });
 
+  it('runSummary pose model et costByModel (#81) ; null quand le meta.json ne les porte pas', () => {
+    const summary = runSummary(entryOf({ model: 'claude-sonnet-5-5', costByModel: { 'claude-sonnet-5-5': 0.4 } }));
+    assert.equal(summary.model, 'claude-sonnet-5-5');
+    assert.deepEqual(summary.costByModel, { 'claude-sonnet-5-5': 0.4 });
+    const before = runSummary(entryOf({}));
+    assert.equal(before.model, null);
+    assert.equal(before.costByModel, null);
+  });
+
   it('runSummary : params vide → paramPreview null ; meta abîmé → pas d’exception ; les autres champs ne bougent pas', () => {
     assert.equal(runSummary(entryOf({ params: {} })).paramPreview, null);
     for (const params of [null, [], 'texte', 12, JSON.parse('{"__proto__":"x"}')]) {
@@ -410,6 +419,15 @@ describe('runSummary, legacySummary, actionSummary', () => {
     summary.outputs.push('intrus');
     assert.equal(action.outputs.length, 2, 'copie, pas le tableau du registre');
     assert.deepEqual(actionSummary(scriptAction(), []).outputs, []);
+  });
+
+  it('actionSummary : modelDefault (#81) — manifeste, fiche d’agent, defaultModel, inherit ; null hors claude', () => {
+    const claude = (patch: Record<string, unknown> = {}): Action => ({ ...scriptAction(), runner: 'claude', ...patch }) as unknown as Action;
+    assert.deepEqual(actionSummary(claude({ model: 'haiku' }), [], [], 'sonnet').modelDefault, { kind: 'named', name: 'haiku' });
+    assert.deepEqual(actionSummary(claude({ agent: 'product-agent-refinement' }), [], [], 'sonnet').modelDefault, { kind: 'agent' });
+    assert.deepEqual(actionSummary(claude(), [], [], 'sonnet').modelDefault, { kind: 'named', name: 'sonnet' });
+    assert.deepEqual(actionSummary(claude(), [], [], 'inherit').modelDefault, { kind: 'claude-code' });
+    assert.equal(actionSummary(scriptAction(), [], [], 'sonnet').modelDefault, null);
   });
 
   it('actionSummary : description reprise du registre, null sans elle', () => {

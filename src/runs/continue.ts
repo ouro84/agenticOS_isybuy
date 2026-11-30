@@ -5,8 +5,11 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { currentConfig } from '../config.ts';
 import { isSkillMode, SESSION_ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeAction, ClaudeSnapshot } from '../registry/schema.ts';
+import { isModelChoice, isModelId } from './model.ts';
+import type { DefaultModel } from './model.ts';
 import { addDirProblem, sameDir } from './params.ts';
 import type { ParamValues } from './params.ts';
 import { isFinal } from './status.ts';
@@ -242,8 +245,8 @@ function readRunLink(id: string): RunLinkInfo | null {
 
 /**
  * Instantané de la suite : celui du parent (cwd, stateOf, outputs), consigne remplacée telle quelle (jamais
- * substituée), modèle et délai pris à l'action du registre (amende ADR-0012, ADR-0015 : un meta.json modifié ne change
- * ni l'un ni l'autre), note d'interruption en tête si besoin, outils = ceux de l'action du registre au départ de la
+ * substituée), délai pris à l'action du registre et modèle selon `continuationModel` (amende ADR-0012, ADR-0015 : un
+ * meta.json modifié ne change ni l'un ni l'autre, hors choix en liste fermée et suite autorisée sous fiche, ADR-0042), note d'interruption en tête si besoin, outils = ceux de l'action du registre au départ de la
  * suite (ADR-0022, ordre du registre) puis `extraTools`, `resume` = session du parent. Outils proposables :
  * ceux de l'action du registre au départ de la suite (ADR-0022) ; `io.noProposals`
  * les force à vide (une suite autorisée ne propose pas à son tour, ADR-0015).
@@ -253,7 +256,9 @@ function readRunLink(id: string): RunLinkInfo | null {
  * `io.warn` reçoit une ligne par dossier du parent que la suite ne reprend pas (le CLI l'écrit sur stderr).
  */
 export function buildContinuation(
-  parent: Pick<RunMeta, 'status' | 'sessionId' | 'action'> & { params?: ParamValues; id?: string; rootRunId?: string | null },
+  parent: Pick<RunMeta, 'status' | 'sessionId' | 'action'> & {
+    params?: ParamValues; id?: string; rootRunId?: string | null; modelChoice?: unknown; model?: unknown;
+  },
   prompt: string,
   registryAction: ClaudeAction,
   extraTools: readonly string[] = [],
@@ -273,6 +278,8 @@ export function buildContinuation(
      * Posé par « Autoriser et continuer » seulement.
      */
     chief?: boolean;
+    /** `defaultModel` de la configuration (tests) ; celui de `currentConfig()` par défaut. */
+    defaultModel?: DefaultModel;
   } = {},
 ): ClaudeSnapshot {
   const base = parent.action as ClaudeAction;
@@ -302,7 +309,7 @@ export function buildContinuation(
     label: registryAction.label,
     runner: 'claude',
     timeoutMs: registryAction.timeoutMs,
-    ...(registryAction.model !== undefined && { model: registryAction.model }),
+    ...withModel(continuationModel(parent, registryAction, io.chief === true, io.defaultModel ?? currentConfig().values.defaultModel)),
     prompt: note ? `${note}\n\n${prompt}` : prompt,
     allowedTools,
     proposableTools,
@@ -319,6 +326,26 @@ export function buildContinuation(
     resume: parent.sessionId ?? '',
   };
 }
+
+/**
+ * Modèle d'une suite (ADR-0042) : choix du parent (relu, liste fermée), puis `model:` du registre ; sous fiche d'agent,
+ * aucun (la reprise garde la fiche et son modèle). Seule exception à « le modèle vient du registre » (ADR-0015) : une
+ * suite autorisée d'une action sous fiche part sans la fiche (ADR-0023) et reprend le modèle relevé sur le parent
+ * (`system/init`, forme revérifiée), que la fiche avait fixé. Sinon `defaultModel`.
+ */
+export function continuationModel(
+  parent: { modelChoice?: unknown; model?: unknown }, registryAction: Pick<ClaudeAction, 'model' | 'agent'>, chief: boolean, defaultModel: DefaultModel,
+): string | undefined {
+  if (isModelChoice(parent.modelChoice)) return parent.modelChoice;
+  if (registryAction.model !== undefined) return registryAction.model;
+  if (registryAction.agent !== undefined) {
+    if (!chief) return undefined;
+    if (isModelId(parent.model)) return parent.model;
+  }
+  return defaultModel === 'inherit' ? undefined : defaultModel;
+}
+
+const withModel = (model: string | undefined): { model?: string } => (model === undefined ? {} : { model });
 
 /** Coût de référence d'un parent : rapporté par claude s'il est connu, sinon coût enregistré. */
 export function referenceCost(parent: Pick<RunMeta, 'costUsd'> & { reportedCostUsd?: number | null }): number | null {
@@ -338,4 +365,38 @@ export function differentialCost(reported: number | null, parentReported: number
     return { costUsd: reported, note: 'coût rapporté inférieur à celui du parent : règle différentielle non appliquée' };
   }
   return { costUsd: round(reported - parentReported), note: null };
+}
+
+/** Coût par modèle de référence d'un parent (ADR-0042) : rapporté s'il est connu, sinon enregistré. */
+export function referenceCostByModel(parent: Pick<RunMeta, 'costByModel' | 'reportedCostByModel'>): Record<string, number> | null {
+  return parent.reportedCostByModel ?? parent.costByModel ?? null;
+}
+
+/**
+ * Coût par modèle propre d'une suite (ADR-0042) : `modelUsage` d'une reprise est cumulé sur la session, comme
+ * `total_cost_usd`. Même règle que `differentialCost`, modèle par modèle : un coût qui baisse garde la valeur rapportée.
+ */
+export function differentialCostByModel(reported: Record<string, number> | null, parentReported: Record<string, number> | null): Record<string, number> | null {
+  if (reported === null) return null;
+  if (parentReported === null) return { ...reported };
+  return Object.fromEntries(Object.entries(reported).map(([model, cost]) => {
+    const before = parentReported[model];
+    return [model, before === undefined || cost < before ? cost : round(cost - before)];
+  }));
+}
+
+/**
+ * Coût par modèle d'une suite à partir du meta.json du parent (null : illisible). Un parent d'avant #81 a un coût mais
+ * aucun coût par modèle : la différence est impossible, donc null plutôt que le cumul de la session (qui dépasserait le
+ * coût propre de la suite). Parent sans coût connu : coût rapporté, comme `differentialCost`.
+ */
+export function continuationCostByModel(
+  reported: Record<string, number> | null,
+  parent: (Pick<RunMeta, 'costUsd'> & Partial<Pick<RunMeta, 'reportedCostUsd' | 'costByModel' | 'reportedCostByModel'>>) | null,
+): Record<string, number> | null {
+  if (reported === null) return null;
+  if (parent === null) return { ...reported };
+  const byModel = referenceCostByModel({ costByModel: parent.costByModel ?? null, reportedCostByModel: parent.reportedCostByModel ?? null });
+  if (byModel === null) return referenceCost(parent) === null ? { ...reported } : null;
+  return differentialCostByModel(reported, byModel);
 }

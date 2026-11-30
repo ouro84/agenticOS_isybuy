@@ -637,6 +637,15 @@ describe('noms réservés par le CLI (03-03)', () => {
     assert.deepEqual(registry.actions.map((action) => action.id), ['d']);
   });
 
+  it('modele est refusé comme nom de paramètre : réservé au choix du modèle (#81)', () => {
+    const registry = write([
+      'actions:',
+      '  - { id: a, label: A, runner: claude, prompt: P, params: [{ name: modele }] }',
+    ].join('\n'));
+    assert.equal(errorFor(registry.errors, 'params.name', 'nom réservé par le CLI (--modele)').line, 2);
+    assert.deepEqual(registry.actions, []);
+  });
+
   it('{{registry}} dans une consigne reste une erreur ; une clé resume: est ignorée (champ inconnu)', () => {
     const registry = write([
       'actions:',

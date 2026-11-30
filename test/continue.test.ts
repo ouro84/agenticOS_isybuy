@@ -158,6 +158,45 @@ describe('buildContinuation', () => {
   });
 });
 
+describe('buildContinuation : modèle de la suite (#81, ADR-0042)', () => {
+  const noModel = (overrides: Partial<ClaudeAction> = {}) => {
+    const { model: _model, ...rest } = claudeAction(overrides);
+    return rest as ClaudeAction;
+  };
+  const build = (parent: Partial<RunMeta>, action: ClaudeAction, io: { chief?: boolean } = {}) =>
+    buildContinuation(parentMeta(parent), 'x', action, [], { ...io, defaultModel: 'sonnet' });
+
+  it('le choix du parent passe avant le model: du registre', () => {
+    assert.equal(build({ modelChoice: 'opus' }, claudeAction({ model: 'haiku' })).model, 'opus');
+  });
+
+  it('sans choix : model: du registre', () => {
+    assert.equal(build({}, claudeAction({ model: 'haiku' })).model, 'haiku');
+  });
+
+  it('sans choix, sous fiche d’agent : aucun modèle, la session garde celui de la fiche', () => {
+    assert.equal(build({ model: 'claude-opus-5-5' }, noModel({ agent: 'product-agent-refinement' })).model, undefined);
+  });
+
+  it('suite autorisée d’une action sous fiche (part sans la fiche) : modèle relevé sur le parent', () => {
+    assert.equal(build({ model: 'claude-opus-5-5' }, noModel({ agent: 'product-agent-refinement' }), { chief: true }).model, 'claude-opus-5-5');
+  });
+
+  it('modèle relevé hors forme : defaultModel', () => {
+    assert.equal(build({ model: '-x' }, noModel({ agent: 'product-agent-refinement' }), { chief: true }).model, 'sonnet');
+  });
+
+  it('action sans model: ni fiche : defaultModel, jamais le modèle relevé sur le parent (ADR-0015 : le modèle vient du registre)', () => {
+    assert.equal(build({ model: 'claude-opus-5-5[1m]' }, noModel()).model, 'sonnet');
+    assert.equal(build({}, noModel()).model, 'sonnet');
+    assert.equal(buildContinuation(parentMeta(), 'x', noModel(), [], { defaultModel: 'inherit' }).model, undefined);
+  });
+
+  it('choix du parent trafiqué : ignoré', () => {
+    assert.equal(build({ modelChoice: 'gpt' as never }, claudeAction({ model: 'haiku' })).model, 'haiku');
+  });
+});
+
 describe('differentialCost', () => {
   it('rapporté cumulé → différence ; parent inconnu → rapporté ; inférieur → rapporté avec note', () => {
     assert.deepEqual(differentialCost(0.3, 0.1), { costUsd: 0.2, note: null });
@@ -290,6 +329,20 @@ describe('agenticos continue (CLI)', () => {
     writeFileSync(file, content);
     return file;
   };
+
+  it('modèle (#81) : parent lancé avec --modele opus → la suite part en opus et recopie modelChoice', async () => {
+    addSession(PARENT_SID);
+    const launched = cliRun(['run', 'agent', '--registry', registry, '--ticket', 'IDT-M', '--modele', 'opus'], { FAKE_CLAUDE_SESSION_ID: PARENT_SID });
+    assert.equal(launched.code, 0, launched.stderr);
+    const parent = readMetaOf(launched.id!);
+    assert.equal(parent.modelChoice, 'opus');
+    const result = cliRun(['continue', parent.id, '--prompt-file', promptFile('Suite.', 'modele.txt'), '--registry', registry]);
+    assert.equal(result.code, 0, result.stderr);
+    const suite = await waitFinal(result.id!);
+    assert.equal(suite.modelChoice, 'opus');
+    const args = JSON.parse(readFileSync(path.join(cliScratch, 'args.json'), 'utf8')) as string[];
+    assert.deepEqual(args.slice(args.indexOf('--model'), args.indexOf('--model') + 2), ['--model', 'opus']);
+  });
 
   it('AC-1 : suite par --prompt-file : liens, arguments exacts, stdin, cwd, config, coût différentiel', async () => {
     const parent = launchParent('IDT-1');
