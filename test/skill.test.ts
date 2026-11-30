@@ -441,7 +441,7 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
     assert.equal(next.code, 0, next.stderr);
     const suite = await waitFinal(next.id!);
     assert.equal(suite.status, 'OK');
-    assert.deepEqual(args(), [...BASE_ARGS, '--model', 'claude-test', '--strict-mcp-config', '--resume', SID, '--fork-session']);
+    assert.deepEqual(args(), [...BASE_ARGS, '--model', 'sonnet', '--strict-mcp-config', '--resume', SID, '--fork-session']);
     assert.equal(existsSync(path.join(runsDir, suite.id, 'system-prompt.md')), false);
     assert.equal(stdin(), `${statut}\n\n${AUCUN}\n\n${skillPreamble}\n\nOption B.\nEt oui pour le reste.\n\n${REMINDER}`);
     assert.equal((suite.action as ClaudeSnapshot).skillFile, path.join(skillDir, 'skills', 'revue', 'SKILL.md'));
@@ -566,7 +566,7 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
     assert.equal(next.code, 0, next.stderr);
     const suite = await waitFinal(next.id!);
     assert.equal(suite.status, 'OK');
-    assert.deepEqual(args(), [...BASE_ARGS, '--model', 'claude-test', '--strict-mcp-config', '--resume', SID, '--fork-session', '--add-dir', docsDir]);
+    assert.deepEqual(args(), [...BASE_ARGS, '--model', 'sonnet', '--strict-mcp-config', '--resume', SID, '--fork-session', '--add-dir', docsDir]);
     assert.equal(stdin(), `${statut}\n\n${AUCUN}\n\nSuite.`);
     assert.equal((suite.action as ClaudeSnapshot).skill, undefined);
   });

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { isModelChoice, MODEL_CHOICES, resolveModel } from '../src/runs/model.ts';
-import { differentialCostByModel } from '../src/runs/continue.ts';
+import { continuationCostByModel, differentialCostByModel } from '../src/runs/continue.ts';
 import { modelCosts } from '../src/runs/model.ts';
 import { normalizeMeta } from '../src/runs/store.ts';
 
@@ -108,6 +108,15 @@ describe('modelCosts et differentialCostByModel : coût par modèle d’un run e
 
   it('suite : un modèle dont le coût baisse garde la valeur rapportée', () => {
     assert.deepEqual(differentialCostByModel({ a: 0.5 }, { a: 1.0 }), { a: 0.5 });
+  });
+
+  it('suite d’un parent d’avant #81 (coût connu, sans coût par modèle) : null, jamais le cumul de la session', () => {
+    const reported = { 'claude-opus-5-5': 1.5 };
+    assert.equal(continuationCostByModel(reported, { costUsd: 1.0, reportedCostUsd: 1.0, costByModel: null, reportedCostByModel: null }), null);
+    assert.deepEqual(continuationCostByModel(reported, { costUsd: 1.0, reportedCostUsd: 1.0, reportedCostByModel: { 'claude-opus-5-5': 1.0 } }), { 'claude-opus-5-5': 0.5 });
+    assert.deepEqual(continuationCostByModel(reported, { costUsd: null, reportedCostUsd: null }), reported, 'parent sans coût connu : rapporté');
+    assert.deepEqual(continuationCostByModel(reported, null), reported, 'parent illisible : rapporté');
+    assert.equal(continuationCostByModel(null, null), null);
   });
 
   it('suite : sans coût rapporté → null ; parent inconnu → coût rapporté', () => {

@@ -245,8 +245,8 @@ function readRunLink(id: string): RunLinkInfo | null {
 
 /**
  * Instantané de la suite : celui du parent (cwd, stateOf, outputs), consigne remplacée telle quelle (jamais
- * substituée), modèle et délai pris à l'action du registre (amende ADR-0012, ADR-0015 : un meta.json modifié ne change
- * ni l'un ni l'autre), note d'interruption en tête si besoin, outils = ceux de l'action du registre au départ de la
+ * substituée), délai pris à l'action du registre et modèle selon `continuationModel` (amende ADR-0012, ADR-0015 : un
+ * meta.json modifié ne change ni l'un ni l'autre, hors choix en liste fermée et suite autorisée sous fiche, ADR-0042), note d'interruption en tête si besoin, outils = ceux de l'action du registre au départ de la
  * suite (ADR-0022, ordre du registre) puis `extraTools`, `resume` = session du parent. Outils proposables :
  * ceux de l'action du registre au départ de la suite (ADR-0022) ; `io.noProposals`
  * les force à vide (une suite autorisée ne propose pas à son tour, ADR-0015).
@@ -329,16 +329,19 @@ export function buildContinuation(
 
 /**
  * Modèle d'une suite (ADR-0042) : choix du parent (relu, liste fermée), puis `model:` du registre ; sous fiche d'agent,
- * aucun (la reprise garde la fiche et son modèle) ; une suite autorisée part sans fiche (ADR-0023) et une action sans
- * modèle déclaré reprennent le modèle relevé sur le parent (forme revérifiée), sinon `defaultModel`.
+ * aucun (la reprise garde la fiche et son modèle). Seule exception à « le modèle vient du registre » (ADR-0015) : une
+ * suite autorisée d'une action sous fiche part sans la fiche (ADR-0023) et reprend le modèle relevé sur le parent
+ * (`system/init`, forme revérifiée), que la fiche avait fixé. Sinon `defaultModel`.
  */
 export function continuationModel(
   parent: { modelChoice?: unknown; model?: unknown }, registryAction: Pick<ClaudeAction, 'model' | 'agent'>, chief: boolean, defaultModel: DefaultModel,
 ): string | undefined {
   if (isModelChoice(parent.modelChoice)) return parent.modelChoice;
   if (registryAction.model !== undefined) return registryAction.model;
-  if (!chief && registryAction.agent !== undefined) return undefined;
-  if (isModelId(parent.model)) return parent.model;
+  if (registryAction.agent !== undefined) {
+    if (!chief) return undefined;
+    if (isModelId(parent.model)) return parent.model;
+  }
   return defaultModel === 'inherit' ? undefined : defaultModel;
 }
 
@@ -380,4 +383,20 @@ export function differentialCostByModel(reported: Record<string, number> | null,
     const before = parentReported[model];
     return [model, before === undefined || cost < before ? cost : round(cost - before)];
   }));
+}
+
+/**
+ * Coût par modèle d'une suite à partir du meta.json du parent (null : illisible). Un parent d'avant #81 a un coût mais
+ * aucun coût par modèle : la différence est impossible, donc null plutôt que le cumul de la session (qui dépasserait le
+ * coût propre de la suite). Parent sans coût connu : coût rapporté, comme `differentialCost`.
+ */
+export function continuationCostByModel(
+  reported: Record<string, number> | null,
+  parent: (Pick<RunMeta, 'costUsd'> & Partial<Pick<RunMeta, 'reportedCostUsd' | 'costByModel' | 'reportedCostByModel'>>) | null,
+): Record<string, number> | null {
+  if (reported === null) return null;
+  if (parent === null) return { ...reported };
+  const byModel = referenceCostByModel({ costByModel: parent.costByModel ?? null, reportedCostByModel: parent.reportedCostByModel ?? null });
+  if (byModel === null) return referenceCost(parent) === null ? { ...reported } : null;
+  return differentialCostByModel(reported, byModel);
 }

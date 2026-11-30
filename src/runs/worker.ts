@@ -19,7 +19,7 @@ import { runScript } from '../runners/script.ts';
 import type { ScriptResult } from '../runners/script.ts';
 import { questionsParamOf } from '../registry/schema.ts';
 import type { Action, ClaudeAction, PrepareStep } from '../registry/schema.ts';
-import { differentialCost, differentialCostByModel, referenceCost, referenceCostByModel } from './continue.ts';
+import { continuationCostByModel, differentialCost, referenceCost } from './continue.ts';
 import { isModelId, modelCosts } from './model.ts';
 import { LockTimeoutError, withQueueLock } from './lock.ts';
 import {
@@ -388,7 +388,7 @@ async function runWorkerCore(id: string): Promise<void> {
         const cost = meta.parentRunId ? differentialCost(reported, parentReferenceCost(meta.parentRunId)) : { costUsd: reported, note: null };
         if (cost.note) appendTranscript(id, { stream: 'system', line: cost.note });
         const reportedByModel = modelCosts(run.result?.modelUsage);
-        const costByModel = meta.parentRunId ? differentialCostByModel(reportedByModel, parentReferenceCostByModel(meta.parentRunId)) : reportedByModel;
+        const costByModel = meta.parentRunId ? continuationCostByModel(reportedByModel, parentMetaForCost(meta.parentRunId)) : reportedByModel;
         // A_VALIDER lu : le bloc `propositions` est analysé sur le message final complet, avant plafonnement du CR. Une
         // erreur d'analyse ne change pas le verdict (il appartient à l'agent, ADR-0005). Autre verdict : champs à null.
         const parsed = outcome.status === 'A_VALIDER' ? parseProposals(run.result?.result ?? '') : { proposals: null, error: null };
@@ -628,12 +628,11 @@ export function stderrCause(exitCode: number | null, tail: readonly string[]): s
   return `claude sorti en code ${code} : ${masked.length > CAUSE_MAX ? `${masked.slice(0, CAUSE_MAX - 1)}…` : masked}`;
 }
 
-/** Coût par modèle de référence du parent d'une suite (ADR-0042) ; illisible ou absent → inconnu (null). */
-function parentReferenceCostByModel(parentRunId: string): Record<string, number> | null {
+/** Meta du parent d'une suite, relu pour son coût par modèle (ADR-0042) ; illisible ou absent → null. */
+function parentMetaForCost(parentRunId: string): RunMeta | null {
   if (!isRunIdShape(parentRunId)) return null;
   try {
-    const parent = normalizeMeta(JSON.parse(readFileSync(runPath(parentRunId, 'meta.json'), 'utf8').replace(/^﻿/, '')));
-    return parent ? referenceCostByModel(parent) : null;
+    return normalizeMeta(JSON.parse(readFileSync(runPath(parentRunId, 'meta.json'), 'utf8').replace(/^﻿/, '')));
   } catch {
     return null;
   }

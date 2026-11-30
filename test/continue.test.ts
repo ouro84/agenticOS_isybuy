@@ -186,8 +186,8 @@ describe('buildContinuation : modèle de la suite (#81, ADR-0042)', () => {
     assert.equal(build({ model: '-x' }, noModel({ agent: 'product-agent-refinement' }), { chief: true }).model, 'sonnet');
   });
 
-  it('action sans model: ni fiche : modèle relevé sur le parent, sinon defaultModel', () => {
-    assert.equal(build({ model: 'claude-sonnet-5-5' }, noModel()).model, 'claude-sonnet-5-5');
+  it('action sans model: ni fiche : defaultModel, jamais le modèle relevé sur le parent (ADR-0015 : le modèle vient du registre)', () => {
+    assert.equal(build({ model: 'claude-opus-5-5[1m]' }, noModel()).model, 'sonnet');
     assert.equal(build({}, noModel()).model, 'sonnet');
     assert.equal(buildContinuation(parentMeta(), 'x', noModel(), [], { defaultModel: 'inherit' }).model, undefined);
   });

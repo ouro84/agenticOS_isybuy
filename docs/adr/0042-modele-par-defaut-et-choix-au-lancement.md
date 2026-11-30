@@ -2,7 +2,7 @@
 
 Statut : Acceptée · 30 novembre 2026
 
-Issue #81 (M7), décisions des grillings du 25 et du 30 novembre 2026. Précise ADR-0021 (fiche d'agent) et ADR-0026 (configuration) sans les remplacer ; s'appuie sur ADR-0015 (rien de non fiable dans une ligne de commande).
+Issue #81 (M7), décisions des grillings du 25 et du 30 novembre 2026. Précise ADR-0021 (fiche d'agent), ADR-0026 (configuration) et ADR-0015 (rien de non fiable dans une ligne de commande) sans les remplacer : deux valeurs relues d'un `meta.json` peuvent désormais choisir le modèle d'un run, le choix au lancement (liste fermée) et, pour une suite autorisée sous fiche seulement, le modèle relevé sur le parent (motif `MODEL_PATTERN`).
 
 ## Contexte
 
@@ -34,7 +34,7 @@ Liste fermée `haiku`, `sonnet`, `opus` (`MODEL_CHOICES`), jamais une valeur lib
 Le choix se garde dans `meta.modelChoice` (absent sans choix). Relu d'un `meta.json` synchronisé, il est revérifié contre la liste avant de repartir en `--modele` :
 
 - **Rejouer** reprend le choix du run d'origine ;
-- **une suite** (Continuer, Autoriser et continuer) prend le choix du parent, puis le `model:` du registre. Sans l'un ni l'autre : sous fiche d'agent, aucun `--model` (la reprise garde la fiche) ; sinon le modèle relevé sur le parent (`meta.model`, forme revérifiée), puis `defaultModel`. Une suite autorisée part sans la fiche (ADR-0023) : elle garde ainsi le modèle que la fiche donnait. La suite recopie `modelChoice` ;
+- **une suite** (Continuer, Autoriser et continuer) prend le choix du parent, puis le `model:` du registre. Sans l'un ni l'autre : sous fiche d'agent, aucun `--model` (la reprise garde la fiche) ; une suite autorisée part sans la fiche (ADR-0023) et reprend le modèle relevé sur le parent (`meta.model`, forme revérifiée), que la fiche avait fixé ; sinon `defaultModel`. La suite recopie `modelChoice`. Suite d'un run d'avant #81 lancé sans `model:` : il tournait au modèle de `settings.json` (Opus), la suite part en `defaultModel` (Sonnet), transitoire ;
 - **une tâche planifiée** n'a pas de choix : défaut de l'action.
 
 ### Modèle et coût relevés sur chaque run
