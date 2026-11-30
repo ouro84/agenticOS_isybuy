@@ -498,7 +498,7 @@ Dans l'historique, le champ de recherche cherche dans le libellé, l'id d'action
 
 Les routines historiques d'AgentPO apparaissent aussi, avec la puce « hérité » : iZy OS lit leur journal `_execution.log` sur place, sans jamais le modifier. Les lignes d'étape du lanceur (`calcul …`, `extraction …`, déclarées dans `legacy_journal.steps`) ne ferment pas un run ; `INTERROMPU` et `QUOTA` y comptent comme des échecs.
 
-Pour savoir ce qui a été fait des runs, par exemple pour un taux d'acceptation, `agenticos marks` sort en JSON une ligne par run : statut, coût, minutes gagnées déclarées, lu ou non, refusé ou autorisé, rejoué, continué. `--since 2026-11-01` et `--provider AgentPO` filtrent ; `GET /api/marks?since=…&provider=…` rend les mêmes lignes. Les entrées héritées n'y sont pas.
+Pour savoir ce qui a été fait des runs, par exemple pour un taux d'acceptation, `agenticos marks` sort en JSON une ligne par run : statut, coût, minutes gagnées déclarées, lu ou non, refusé ou autorisé, rejoué, continué, et la mesure de qualité (champ `qualite` : tel quel, retouché ou rejeté, geste, motif et texte, ou `null`). `--since 2026-11-01` et `--provider AgentPO` filtrent ; `GET /api/marks?since=…&provider=…` rend les mêmes lignes. Les entrées héritées n'y sont pas.
 
 Un run tombé sur la limite d'usage de Claude finit en échec, avec pour cause « quota Claude atteint » et l'heure de remise à zéro quand Claude la donne. Rien n'est reprogrammé : « Rejouer » après cette heure.
 
@@ -1150,7 +1150,7 @@ taskFolders: ['\AgentPO\', '\AgenticOS\']
 - Les propositions sur Jira : seul `product-spec` déclare un outil proposable (`createJiraIssue`, prouvé le 23 novembre 2026 : 10 tickets créés sur 12). Les liens entre tickets n'ont pas encore d'outil proposable.
 - AgentQA : `qa-testabilite` a fait ses deux premiers runs réels le 23 novembre 2026 (OK, aucun refus de permission). `qa-conception` et `qa-jeux-de-donnees` suivront, chacune après la preuve de la précédente (#26). Un run joue le chef pour une étape de la chaîne du lot 1, finit en `OK` et rend ses questions dans une section « À trancher par Arnaud ». Je les reprends dans le panneau de réponse ou, pour une relance libre, par Continuer ; ni l'un ni l'autre n'enchaîne sur l'étape suivante.
 - Le lien « CR suivant non lu » depuis le détail d'un run (M5).
-- La qualité : la commande `agenticos marks` n'exporte pas encore la marque `qualite` (issue à ouvrir après le 30 novembre 2026, `src/runs/` étant gelé pendant l'observation de M5) ; en attendant, `GET /api/quality` donne les mêmes chiffres. « Candidate à l'automatique » n'est qu'un repère : la promotion d'une action en automatique et la réinjection des motifs côté fournisseur restent à faire (M8).
+- La qualité : « Candidate à l'automatique » n'est qu'un repère : la promotion d'une action en automatique et la réinjection des motifs côté fournisseur restent à faire (M8).
 - M5, basculer : routines AgentPO passées à `agenticos run`, retrait du journal hérité. Les toasts Windows, le prochain passage et le dernier résultat des tâches planifiées sont livrés ; la bascule elle-même reste à faire.
 - Sans jalon : purge des transcripts après 90 jours, scripts Python (le runner n'accepte que `.ps1` et `.exe`).
 

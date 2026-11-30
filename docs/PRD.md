@@ -314,7 +314,7 @@ Ce qu'Arnaud pense du travail de chaque agent se lit à l'écran, sans rien lui 
 - R124. **Tendance.** Les 7 derniers jours contre la moyenne des 4 semaines d'avant, en un mot (mieux, moins bien, comme d'habitude, pas assez de recul ; plus ou moins pour le temps machine), l'écart chiffré et la référence en texte. « Moins bien » est ocre, jamais rouge (réservé aux pannes). Moins de 10 % d'écart : comme d'habitude ; moins de 5 décisions ou de 2 semaines d'historique : pas assez de recul.
 - R125. **Bloc de la fiche.** Sous la fiche d'une action, « Qualité · 30 jours » donne les mêmes chiffres pour cette action seule.
 - R126. **Candidate à l'automatique.** « D'affilée » compte les « tel quel » de suite ; à 5, l'action est dite candidate à l'automatique, sans bouton et sans effet (la promotion relève de #44, la réinjection des motifs de #43).
-- R127. **Ce qui n'est pas affiché.** `gain_minutes` (déclaré par 6 actions seulement) n'est pas affiché ; le temps machine et le temps de décision le remplacent. `agenticos marks` n'exporte pas encore `qualite` : une issue séparée suit après le 30 novembre 2026 (M5).
+- R127. **Ce qui n'est pas affiché.** `gain_minutes` (déclaré par 6 actions seulement) n'est pas affiché ; le temps machine et le temps de décision le remplacent. `agenticos marks` exporte `qualite` depuis le 30 novembre 2026 (#123).
 
 ## 7. Contraintes
 

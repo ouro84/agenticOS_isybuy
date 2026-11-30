@@ -115,7 +115,7 @@ Commandes :
               --dry-run            imprime le plan et les octets en jeu, n'écrit rien
               --max-deletes <N>    plafond de runs purgés par passe (200 par défaut)
   marks       Exporte en JSON, une ligne par run, ce qui en a été fait : lu, refusé,
-              autorisé, rejoué, continué (taux d'acceptation du fournisseur)
+              autorisé, rejoué, continué, marque qualite (taux d'acceptation du fournisseur)
               --since <AAAA-MM-JJ> runs créés à partir de ce jour (heure locale)
               --provider <nom>     un seul fournisseur
   serve       Sert le dashboard sur 127.0.0.1, port configuré (4680 par défaut), local seulement

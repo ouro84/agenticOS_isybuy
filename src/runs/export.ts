@@ -1,8 +1,11 @@
 // Export des marques (#23) : une ligne par run AgenticOS, avec ce qu'Arnaud en a fait (lu, refusé, autorisé,
-// rejoué, continué). L'OS donne les faits ; le fournisseur en tire ses taux d'acceptation (ADR-0001).
-// Lecture seule des dossiers de runs : fichiers = vérité (ADR-0003). Les entrées héritées n'y sont pas.
+// rejoué, continué, et la marque `qualite` d'ADR-0039). L'OS donne les faits ; le fournisseur en tire ses taux
+// d'acceptation (ADR-0001). Lecture seule des dossiers de runs : fichiers = vérité (ADR-0003). Les entrées héritées
+// n'y sont pas.
 
 import { readdirSync } from 'node:fs';
+import { parseQualityMark } from '../quality/mark.ts';
+import type { QualityMark } from '../quality/mark.ts';
 import { isRunIdShape, readMarks, readMeta, runsDir } from './store.ts';
 import type { RunMarks, RunMeta } from './store.ts';
 
@@ -26,6 +29,11 @@ export interface MarkRow {
   /** Run parent si celui-ci est une suite, run rejoué s'il vient de Rejouer. */
   parentRunId: string | null;
   replayOf: string | null;
+  /**
+   * Marque `qualite` (ADR-0039) : verdict, geste, motif et texte du dernier geste d'Arnaud, revalidés par
+   * `parseQualityMark` (marks.json est une donnée modifiable). null sans marque ou si elle ne se relit pas.
+   */
+  qualite: QualityMark | null;
 }
 
 export interface MarkFilter {
@@ -53,8 +61,11 @@ export function parseMarkFilter(since: string | undefined, provider: string | un
   return filter;
 }
 
-/** Lignes d'export, triées par date de création. Fonction pure : les marques se lisent par `marksOf`. */
-export function buildMarkRows(metas: RunMeta[], marksOf: (id: string) => RunMarks | null, filter: MarkFilter = {}): MarkRow[] {
+/**
+ * Lignes d'export, triées par date de création. Fonction pure : les marques se lisent par `marksOf`, `now` borne la
+ * date d'une marque `qualite` relue (5 min dans le futur au plus).
+ */
+export function buildMarkRows(metas: RunMeta[], marksOf: (id: string) => RunMarks | null, filter: MarkFilter = {}, now = Date.now()): MarkRow[] {
   const replayedBy = new Map<string, string[]>();
   const continuedBy = new Map<string, string[]>();
   const authorized = new Set<string>();
@@ -89,6 +100,7 @@ export function buildMarkRows(metas: RunMeta[], marksOf: (id: string) => RunMark
         continuedBy: continuedBy.get(meta.id) ?? [],
         parentRunId: meta.parentRunId ?? null,
         replayOf: meta.replayOf ?? null,
+        qualite: parseQualityMark(marks?.qualite, now),
       };
     });
 }

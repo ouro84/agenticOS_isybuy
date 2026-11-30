@@ -104,7 +104,7 @@ Le mécanisme doit rester une plomberie de l'OS (ADR-0001) : une source ne décl
 - Le texte des questions vit dans `meta.json` de la cible (64 Ko au plus) : un `meta.json` plus lourd, relu par l'index comme les autres.
 - Le CLI lit des `marks.json` sans jamais les écrire : le serveur reste leur seul écrivain.
 - Limites acceptées :
-  - `ref` est analysé et envoyé dès #30, mais `prompts/_statut.md` ne le documente qu'après le 30 novembre (précision d'ADR-0025) : d'ici là, seules les consignes qui le demandent elles-mêmes l'émettent, et le texte envoyé porte aussi l'action et les paramètres du run d'origine pour retrouver la spec (D49) ;
+  - `ref` est analysé et envoyé dès #30, mais `prompts/_statut.md` ne le documente qu'après le 30 novembre (précision d'ADR-0025) : d'ici là, seules les consignes qui le demandent elles-mêmes l'émettent, et le texte envoyé porte aussi l'action et les paramètres du run d'origine pour retrouver la spec (D49). Préambule complété le 30 novembre 2026 (#123) ;
   - un brouillon modifié après l'envoi n'est pas renvoyé : la cible a reçu celui du moment, et le brouillon d'après ne compte qu'au prochain envoi ;
   - plusieurs envois successifs sont permis, vers la même cible ou des cibles différentes, un à la fois : chaque envoi rouvert peut être suivi d'un autre ; un envoi antérieur rouvert ne se valide plus (`superseded`) ;
   - envoyer plusieurs runs d'origine vers une même cible n'existe pas (hors périmètre de #30) ;
