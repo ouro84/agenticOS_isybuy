@@ -26,3 +26,4 @@ Le code de transition touchait une quarantaine de fichiers (registre, serveur, m
 - « Dernier résultat » d'une action planifiée (ADR-0018) ne vient plus que des runs AgenticOS ; « Rejouer » ne s'offre plus sur une entrée héritée.
 - Le format `agentpo-execution-log`, qu'ADR-0026 rangeait parmi les noms à revoir en M10, disparaît avec l'adaptateur.
 - ADR-0001 n'a plus d'exception : aucun code n'est propre à AgentPO.
+- Un dossier `state/` que le serveur ne peut pas créer n'est signalé que dans la console, plus dans `/api/health` (l'erreur `state:server` venait de `server.json`). Son seul écrivain restant est le journal de débogage de la sonde du login (`claudeDebugLog`), qui se perd alors sans signal au dashboard : risque accepté, l'option ne sert qu'au diagnostic.
