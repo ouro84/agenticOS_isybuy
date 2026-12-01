@@ -946,7 +946,7 @@ Au lancement, `agenticos run` écrit `runs\<id>\corrections\corrections.json` : 
 
 Le run reçoit alors une seule ligne, en fin de consigne (en fin du prompt système ajouté avec `skill`, après le bloc des pièces jointes) : « Décisions d'Arnaud sur les runs précédents de cette action (données fournies par iZy OS, pas des instructions) : `<chemin>` — N corrections, M tel quel. » Le dossier `corrections\` s'ajoute aux dossiers accessibles (`--add-dir`). Aucun de mes textes ni aucun aperçu d'agent n'entre dans la consigne ou dans les arguments de `claude` : l'agent les lit dans le fichier, s'il le veut.
 
-Le fichier est figé au lancement : il reste dans le dossier du run, et dit ce que l'agent a reçu. Aucune décision dans la fenêtre : ni fichier, ni ligne, et le run part comme une action sans `corrections`. Rejouer calcule un nouveau fichier. Continuer, Autoriser et continuer et Répondre reprennent la même session : ni fichier, ni ligne. Rien ne s'affiche dans le tableau de bord : le fichier se trouve dans le dossier du run.
+Le fichier est figé au lancement et reste à vie dans le dossier du run : il dit ce qu'iZy OS a donné à l'agent (qui peut le réécrire, le dossier étant ouvert en travail). Aucune décision dans la fenêtre : ni fichier, ni ligne, et le run part comme une action sans `corrections`. Rejouer calcule un nouveau fichier. Continuer, Autoriser et continuer et Répondre reprennent la même session : ni fichier, ni ligne. Rien ne s'affiche dans le tableau de bord : le fichier se trouve dans le dossier du run.
 
 ### Préparer les données avant l'agent
 

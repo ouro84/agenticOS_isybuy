@@ -26,7 +26,7 @@ Contraintes : coquille neutre (ADR-0001) : l'OS expose les corrections, le fourn
 |---|---|---|
 | `refuser` (rejeté) | propositions du run (`numero`, `outil`, `cible`, `apercu`), sinon rien | rien ; `motif` et `texte` de la marque |
 | `autoriser` (tel quel ou retouché) | propositions du run | `accordees` et `refusees` (numéros), lus dans l'`authorization` de la suite autorisée ; `texte` = la précision |
-| `repondre` (tel quel ou retouché) | questions (`id`, `question`, `options`, `recommandees`) | réponses de `reponses.json` (`id`, `etat`, `choix`, `commentaire`) ; `texte` = la note |
+| `repondre` (tel quel ou retouché) | questions (`id`, `question`, `options`, `recommandees`) | réponses de `reponses.json` (`id`, `etat`, `choix`, `autre`, `texte`, `commentaire`) ; `texte` = la note |
 | `valider-revision`, `recette` (tel quel) | rien de plus | rien |
 
 Toute entrée porte aussi `statut` et `cause` du run décidé (sa ligne `STATUT`). Bornes : `cible` et `question` 200 caractères, `apercu` et `cause` 500, `commentaire` 500, 20 propositions et 20 questions au plus par entrée ; `texte` est déjà borné à 2 000 par ADR-0039. Un texte coupé finit par « … ». Caractères de contrôle retirés (saut de ligne gardé), comme `clipText`.
@@ -53,8 +53,8 @@ Toute entrée porte aussi `statut` et `cause` du run décidé (sa ligne `STATUT`
 ```
 
   Clés françaises, comme la marque `qualite` que le fournisseur connaît déjà. `<opérateur>` vient de `operatorName` (configuration, ADR-0026). Les textes sont des chaînes JSON : un texte ne peut pas imiter une structure.
-- **Écrivain : `agenticos run`**, une fois, à la création du run (après `createRun`, avant le lancement du worker), seulement si l'instantané déclare `corrections` et si le run n'a pas de parent. Lecture directe de `runs/` (`meta.json`, `marks.json`, `reponses.json`), sans le serveur. Le fichier est figé au lancement : un run en file garde les corrections du moment où il a été lancé, et le dossier du run garde la trace de ce que l'agent a reçu. Aucune entrée : ni dossier, ni fichier, ni ligne. Échec de lecture ou d'écriture : une ligne sur la sortie d'erreur, le run part sans corrections (ni code d'erreur, ni refus).
-- Le serveur n'écrit rien ; aucun champ nouveau dans `meta.json`.
+- **Écrivain : `agenticos run`**, une fois, à la création du run (après `createRun`, avant le lancement du worker), seulement si l'instantané déclare `corrections` et si le run n'a pas de parent. Lecture directe de `runs/` (`meta.json`, `marks.json`, `reponses.json`), sans le serveur. Le fichier est figé au lancement : un run en file garde les corrections du moment où il a été lancé, et le dossier du run garde ce qui a été écrit pour l'agent (que l'agent peut réécrire pendant son run, voir plus bas). Aucune entrée : ni dossier, ni fichier, ni ligne. Échec de lecture ou d'écriture : une ligne sur la sortie d'erreur, le run part sans corrections (ni code d'erreur, ni refus).
+- Le serveur n'écrit rien ; aucun champ nouveau dans `meta.json` hors de l'instantané `action` (qui porte la règle, plus bas).
 
 ### La clé de manifeste (D231)
 
@@ -69,7 +69,7 @@ Toute entrée porte aussi `statut` et `cause` du run décidé (sa ligne `STATUT`
 
   N et M sont les longueurs des tableaux, bornées à 20 et 10. **Aucun texte du fichier n'entre dans la consigne ni dans les arguments** : seuls le chemin (déduit de l'id) et deux nombres. Un test de garde le vérifie (texte piégé dans une marque, absent des arguments du faux claude, de son entrée standard et du prompt système).
 - L'OS ne dit pas comment se servir du fichier : c'est le fournisseur, dans sa propre consigne (ADR-0001).
-- `--add-dir` ouvre `corrections/` en travail, pas en lecture seule : l'agent peut réécrire le fichier de son propre run, rien d'autre. `meta.json`, `marks.json` et `report.md` restent hors du dossier ajouté.
+- `--add-dir` ouvre `corrections/` en travail, pas en lecture seule : l'agent peut réécrire le fichier de son propre run, rien d'autre. Le fichier n'est donc pas une trace d'audit infalsifiable : il dit ce qu'iZy OS a écrit, sauf réécriture par l'agent. `meta.json`, `marks.json` et `report.md` restent hors du dossier ajouté.
 
 ### Rejouer et suites (D234)
 
@@ -92,14 +92,15 @@ Rien : ni la page du run ni la fiche d'action ne montrent le fichier. Le guide d
 - **Calcul par le worker, rien d'écrit** : aucune trace de ce que l'agent a lu.
 - **Fichier écrit par le serveur** : le serveur n'écrit que `marks.json` (ADR-0010) ; `agenticos run` crée déjà le dossier du run.
 - **Corrections des autres actions d'un parcours ou du même sujet** : plus de bruit que de signal tant qu'une action n'a que quelques décisions ; la même action suffit pour M8.
-- **Suites qui relisent** : la session a déjà vu le fichier du premier run.
+- **Suites qui relisent** : la session a déjà vu le fichier du premier run. Une suite n'a plus le `--add-dir` : si l'agent tente de relire le fichier (session compactée, premier run fini avant de l'ouvrir), la lecture est refusée et apparaît dans `permission_denials`. La fiche du fournisseur le dit.
 
 ## Conséquences
 
-- Une action sans la clé, un run sans entrée et toute suite gardent consigne, `system-prompt.md`, `meta.json` et arguments identiques à l'octet (empreintes `test/fixtures/m5/`).
+- Une action sans la clé garde consigne, `system-prompt.md`, `meta.json` et arguments identiques à l'octet (empreintes `test/fixtures/m5/`). Pour une action qui la déclare, un run sans entrée et toute suite gardent consigne, `system-prompt.md` et arguments identiques à ceux d'une action sans la clé ; leur `meta.json` porte seulement la règle dans l'instantané `action` (aucune pour une suite).
 - **Ordre de livraison** : AgenticOS d'abord (le chargeur connaît la clé), AgentPO ensuite. Un manifeste qui porte `corrections` devant un AgenticOS plus ancien est refusé au chargement.
 - Le fichier coûte des jetons seulement si l'agent le lit : au plus 20 corrections et 10 tel quel, chacune bornée.
 - Une marque, un `meta.json` ou un `reponses.json` réécrits à la main faussent le contenu du fichier, jamais une commande : rien n'en sort vers une ligne de commande, et le fichier se dit « données ».
-- La rétention des runs (ADR-0028) emporte le fichier avec son run ; les décisions restent dans `marks.json` des runs gardés.
+- La rétention des runs (ADR-0028) ne supprime ni le dossier d'un run ni ce fichier : il est gardé à vie, comme `marks.json`, et synchronisé par OneDrive (24 Ko au plus sur les données du 1er décembre).
+- **Coût de lecture** : chaque lancement d'une action qui déclare la clé lit tous les `meta.json` de `runs/` (35 à 90 ms pour 287 runs le 1er décembre), entre la création du run et le lancement du worker. Le coût croît avec le nombre de runs (de l'ordre de 1,5 s vers 5 000) : un filtre par date de l'id, ou par présence de `marks.json`, s'ajoutera si besoin, sans changer le format. Un `meta.json` momentanément illisible (verrou OneDrive) est sauté sans nouvelle tentative : sa décision manque à ce run.
 - #44 (échelle d'autonomie) lit la même définition de « retouché » (ADR-0039) et peut s'appuyer sur `telQuel`.
-- Code : `src/quality/corrections.ts` (pur : sélection, avant/après, bornes, forme ; lecture du fichier et ligne) ; `src/registry/{schema,load}.ts` (clé) ; `src/runs/params.ts` (instantané) ; `src/runs/continue.ts` (retrait) ; `src/runs/launch.ts` (écriture) ; `src/runs/worker.ts` et `src/runners/claude.ts` (ligne et `--add-dir`) ; `providers/notion-sujets/actions.yaml` et `providers/notion-sujets/consignes/proposer-sujet-notion.md`. Guide utilisateur et PRD (format du manifeste) dans le même lot.
+- Code : `src/quality/corrections.ts` (pur : sélection, avant/après, bornes, forme, relecture des nombres et ligne) ; `src/runs/corrections.ts` (lecture de `runs/`, écriture du fichier, relecture par le worker) ; `src/registry/{schema,load}.ts` (clé ; `snapshotAction` la garde sans changement) ; `src/runs/continue.ts` (retrait) ; `src/runs/launch.ts` (écriture) ; `src/runs/worker.ts` et `src/runners/claude.ts` (ligne et `--add-dir`) ; `providers/notion-sujets/actions.yaml` et `providers/notion-sujets/consignes/proposer-sujet-notion.md`. Guide utilisateur et PRD (format du manifeste) dans le même lot.
