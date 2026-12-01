@@ -38,6 +38,16 @@ export function LinkIcon({ className = 'icon' }: IconProps) {
   );
 }
 
+/** Flèche vers un plateau : la zone de dépôt des pièces jointes (#76). */
+export function UploadIcon({ className = 'icon' }: IconProps) {
+  return (
+    <svg className={className} {...hud}>
+      <path d="M12 16V5m0 0-4 4m4-4 4 4" />
+      <path d="M5 15v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3" />
+    </svg>
+  );
+}
+
 /** Chevron droit : le repli des versions. */
 export function ChevronRightIcon({ className = 'icon' }: IconProps) {
   return (

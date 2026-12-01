@@ -1026,7 +1026,7 @@ export interface SubjectDetail {
 
 // --- Documents d'un sujet (ADR-0033) : copie à l'identique des types de `src/subjects/documents.ts` ---------------------
 
-export type DocumentSource = 'lien' | 'run'; // #76 ajoutera 'pj'
+export type DocumentSource = 'lien' | 'run' | 'pj';
 export type DocumentRefusal = 'unknown' | 'action-absente' | 'absent' | 'not-file' | 'outside' | 'extension';
 
 export interface DocumentAccess {
@@ -1083,14 +1083,29 @@ export interface RunDocument {
   access: DocumentAccess;
 }
 
-export type SubjectDocumentEntry = LinkDocument | RunDocument;
+/** Fichier déposé dans `pj/` (#76, ADR-0044) : adressé par son nom, validé par le serveur contre le listing du dossier. */
+export interface PjDocument {
+  source: 'pj';
+  /** `pj:<nom>` */
+  id: string;
+  name: string;
+  /** Octets. */
+  size: number;
+  /** Date de modification du fichier, null si illisible. */
+  addedAt: string | null;
+  /** En minuscules avec le point, chaîne vide sans extension. */
+  extension: string;
+  access: DocumentAccess;
+}
+
+export type SubjectDocumentEntry = LinkDocument | RunDocument | PjDocument;
 
 export interface DocumentGroup {
-  /** `liens` | `etape:<stepId>` | `hors-parcours` */
+  /** `pj` | `etape:<stepId>` | `hors-parcours` */
   key: string;
-  kind: 'liens' | 'etape' | 'hors-parcours';
+  kind: 'pj' | 'etape' | 'hors-parcours';
   stepId: string | null;
-  /** « Liens du sujet », libellé de l'étape, « Hors parcours ». */
+  /** « Pièces jointes », libellé de l'étape, « Hors parcours ». */
   label: string;
   documents: SubjectDocumentEntry[];
 }
@@ -1109,6 +1124,8 @@ export interface SubjectDocuments {
   truncated: boolean;
   undeclared: { stepId: string; label: string; actionId: string }[];
   warnings: string[];
+  /** Pièces jointes (#76) : plafond d'un dépôt, sujet actif (dépôt permis), dossier `pj/` présent. */
+  attachments: { maxBytes: number; writable: boolean; folderExists: boolean };
 }
 
 // --- Aperçu d'un fichier produit (GET /api/runs/:id/outputs/:n/preview) ---
@@ -1244,6 +1261,87 @@ export const openOutput = (runId: string, n: number): Promise<void> => postOutpu
 
 /** Affiche un fichier produit dans l'explorateur, fichier sélectionné : 202 ; mêmes erreurs que `openOutput`. */
 export const revealOutput = (runId: string, n: number): Promise<void> => postOutputAction(runId, n, 'reveal');
+
+// --- Pièces jointes d'un sujet (#76, ADR-0044) -------------------------------------------------------------------------
+
+const subjectUrl = (id: string): string => `/api/subjects/${encodeURIComponent(id)}`;
+
+/** Aperçu d'une pièce de `pj/` (même rendu qu'un fichier produit), adressée par son nom. Mêmes erreurs que `fetchOutputPreview`. */
+export interface PjPreview {
+  subjectId: string;
+  name: string;
+  kind: 'markdown' | 'text' | 'json';
+  size: number;
+  content: string;
+}
+
+export const fetchPjPreview = (subjectId: string, name: string, signal?: AbortSignal): Promise<PjPreview> =>
+  getJson<PjPreview>(`${subjectUrl(subjectId)}/pj/preview?nom=${encodeURIComponent(name)}`, signal);
+
+/** Ouvre une pièce (`open`) ou l'affiche dans l'explorateur (`reveal`) : 202 ; 403 `extension` ou `open-blocked`, 404, 503. */
+export async function postPjAction(subjectId: string, name: string, action: 'open' | 'reveal', signal?: AbortSignal): Promise<void> {
+  await postJson(`${subjectUrl(subjectId)}/pj/${action}`, { name }, signal);
+}
+
+/** Affiche le dossier `pj/` du sujet dans l'explorateur : 202 ; 404 sans dossier, 503. */
+export async function revealPjFolder(subjectId: string, signal?: AbortSignal): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`${subjectUrl(subjectId)}/pj/folder/reveal`, { method: 'POST', signal, headers: { Accept: 'application/json', 'X-AgenticOS': '1' } });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    throw new ApiError(0, UNREACHABLE);
+  }
+  if (!res.ok) throw await failure(res);
+}
+
+/**
+ * Ajoute un lien à `documents` de `sujet.yaml` par `sujet attach` (201). 400 champ inconnu ou adresse illisible, 404, 413,
+ * 422 refus du CLI (`error` : « Ajout impossible : … »), 429 porte pleine, 503 verrou.
+ */
+export async function addSubjectLink(subjectId: string, link: { titre?: string; url: string }, signal?: AbortSignal): Promise<void> {
+  await postJson(`${subjectUrl(subjectId)}/links`, link, signal);
+}
+
+/**
+ * Dépose un fichier (`POST /api/subjects/:id/attachments?nom=`, corps = octets, `X-AgenticOS: 1`) par `XMLHttpRequest` :
+ * seul moyen de lire la progression d'un envoi. Rend le nom final (le CLI peut le nettoyer ou ajouter `-2`). Erreurs en
+ * `ApiError` : 400, 404, 411, 413, 422 (`code` `cli-refused`, `error` complet), 429, 503 ; status 0 : serveur injoignable ;
+ * un abandon (`signal`) rejette une `DOMException` `AbortError`.
+ */
+export function uploadAttachment(
+  subjectId: string, file: File, onProgress: (loaded: number, total: number) => void, signal?: AbortSignal,
+): Promise<{ name: string }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${subjectUrl(subjectId)}/attachments?nom=${encodeURIComponent(file.name)}`);
+    xhr.setRequestHeader('X-AgenticOS', '1');
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded, event.total);
+    };
+    xhr.onload = () => {
+      let body: Record<string, unknown> = {};
+      try {
+        const parsed: unknown = JSON.parse(xhr.responseText);
+        if (parsed && typeof parsed === 'object') body = parsed as Record<string, unknown>;
+      } catch {
+        // corps non JSON : on garde le code HTTP
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve({ name: typeof body.name === 'string' && body.name !== '' ? body.name : file.name });
+        return;
+      }
+      const text = (key: string): string | null => (typeof body[key] === 'string' ? (body[key] as string) : null);
+      reject(new ApiError(xhr.status, text('error') ?? `Erreur ${xhr.status}`, null, null, text('reason'), text('code')));
+    };
+    xhr.onerror = () => reject(new ApiError(0, UNREACHABLE));
+    xhr.onabort = () => reject(new DOMException('Dépôt abandonné', 'AbortError'));
+    signal?.addEventListener('abort', () => xhr.abort(), { once: true });
+    xhr.send(file);
+  });
+}
 
 const markUrl = (subjectId: string, stepId: string): string =>
   `/api/subjects/${encodeURIComponent(subjectId)}/steps/${encodeURIComponent(stepId)}/mark`;

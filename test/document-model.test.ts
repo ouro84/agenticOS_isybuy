@@ -12,25 +12,25 @@ import {
 const group = (key: string, kind: DocumentGroup['kind'], stepId: string | null = null): DocumentGroup => ({ key, kind, stepId, label: key, documents: [] });
 
 describe('orderGroupsForDisplay', () => {
-  it('étapes dans l\'ordre reçu, puis hors parcours, puis liens en dernier', () => {
-    const groups = [group('liens', 'liens'), group('etape:spec', 'etape', 'spec'), group('etape:recette', 'etape', 'recette'), group('hors-parcours', 'hors-parcours')];
-    assert.deepEqual(orderGroupsForDisplay(groups).map((entry) => entry.key), ['etape:spec', 'etape:recette', 'hors-parcours', 'liens']);
+  it('étapes dans l\'ordre reçu, puis hors parcours, puis pièces jointes en dernier', () => {
+    const groups = [group('pj', 'pj'), group('etape:spec', 'etape', 'spec'), group('etape:recette', 'etape', 'recette'), group('hors-parcours', 'hors-parcours')];
+    assert.deepEqual(orderGroupsForDisplay(groups).map((entry) => entry.key), ['etape:spec', 'etape:recette', 'hors-parcours', 'pj']);
   });
 
-  it('ordre du serveur déjà bon : inchangé en dehors des liens', () => {
+  it('ordre du serveur déjà bon : inchangé en dehors des pièces jointes', () => {
     const groups = [group('etape:a', 'etape', 'a'), group('hors-parcours', 'hors-parcours')];
     assert.deepEqual(orderGroupsForDisplay(groups).map((entry) => entry.key), ['etape:a', 'hors-parcours']);
   });
 
   it('groupes manquants : rien n\'est inventé', () => {
     assert.deepEqual(orderGroupsForDisplay([]), []);
-    assert.deepEqual(orderGroupsForDisplay([group('liens', 'liens')]).map((entry) => entry.key), ['liens']);
+    assert.deepEqual(orderGroupsForDisplay([group('pj', 'pj')]).map((entry) => entry.key), ['pj']);
   });
 
   it('ne modifie pas le tableau reçu', () => {
-    const groups = [group('liens', 'liens'), group('etape:a', 'etape', 'a')];
+    const groups = [group('pj', 'pj'), group('etape:a', 'etape', 'a')];
     orderGroupsForDisplay(groups);
-    assert.deepEqual(groups.map((entry) => entry.key), ['liens', 'etape:a']);
+    assert.deepEqual(groups.map((entry) => entry.key), ['pj', 'etape:a']);
   });
 });
 
@@ -254,6 +254,13 @@ describe('documentsUnit', () => {
     assert.equal(documentsUnit(3, 1, true), '3 fichiers produits et 1 lien, rangés par étape');
     assert.equal(documentsUnit(1, 0, true), '1 fichier produit, rangés par étape');
     assert.equal(documentsUnit(0, 2, true), '2 liens, rangés par étape');
+  });
+
+  it('fichiers joints (#76) : comptés à part, listés avec une virgule puis « et »', () => {
+    assert.equal(documentsUnit(3, 1, true, 2), '3 fichiers produits, 1 lien et 2 fichiers joints, rangés par étape');
+    assert.equal(documentsUnit(0, 0, false, 1), '1 fichier joint');
+    assert.equal(documentsUnit(0, 2, false, 3), '2 liens et 3 fichiers joints');
+    assert.equal(documentsUnit(0, 0, true, 0), 'fichier ou lien');
   });
 
   it('parcours inconnu (sans frise) : jamais « par étape »', () => {

@@ -3,23 +3,29 @@
 import type { Route } from './routes.ts';
 import type { DocumentAccess, DocumentGroup, DocumentRefusal, OutputState, RunDocument, SubjectDocuments } from './api.ts';
 
-/** D113 : étapes dans l'ordre de la frise, « Hors parcours », puis les liens de `sujet.yaml` en fin de panneau. Le serveur garde `liens` en tête. */
+/** D113 : étapes dans l'ordre de la frise, « Hors parcours », puis les pièces jointes (#76) en fin de panneau. Le serveur garde `pj` en tête. */
 export function orderGroupsForDisplay(groups: readonly DocumentGroup[]): DocumentGroup[] {
   return [
     ...groups.filter((group) => group.kind === 'etape'),
     ...groups.filter((group) => group.kind === 'hors-parcours'),
-    ...groups.filter((group) => group.kind === 'liens'),
+    ...groups.filter((group) => group.kind === 'pj'),
   ];
 }
 
 /**
  * Unité du compteur du panneau : « 3 fichiers produits et 1 lien, rangés par étape ». « Rangés par étape » seulement quand
  * la frise existe (`byStep`) : sur un parcours inconnu, tout tombe dans « Hors parcours » et rien n'est rangé par étape.
+ * `attached` : fichiers déposés dans `pj/` (#76), dits « fichiers joints » pour ne pas les confondre avec les fichiers produits.
  */
-export function documentsUnit(files: number, links: number, byStep: boolean): string {
-  if (files + links === 0) return 'fichier ou lien';
-  const parts = [files > 0 ? `${files} ${files > 1 ? 'fichiers produits' : 'fichier produit'}` : null, links > 0 ? `${links} ${links > 1 ? 'liens' : 'lien'}` : null];
-  return `${parts.filter(Boolean).join(' et ')}${byStep ? ', rangés par étape' : ''}`;
+export function documentsUnit(files: number, links: number, byStep: boolean, attached = 0): string {
+  if (files + links + attached === 0) return 'fichier ou lien';
+  const parts = [
+    files > 0 ? `${files} ${files > 1 ? 'fichiers produits' : 'fichier produit'}` : null,
+    links > 0 ? `${links} ${links > 1 ? 'liens' : 'lien'}` : null,
+    attached > 0 ? `${attached} ${attached > 1 ? 'fichiers joints' : 'fichier joint'}` : null,
+  ].filter((part): part is string => part !== null);
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} et ${parts[parts.length - 1]}` : (parts[0] ?? '');
+  return `${text}${byStep ? ', rangés par étape' : ''}`;
 }
 
 const isRunDocument = (entry: DocumentGroup['documents'][number]): entry is RunDocument => entry.source === 'run';

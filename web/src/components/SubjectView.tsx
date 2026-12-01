@@ -349,7 +349,7 @@ function Body({ data, reload }: { data: SubjectDetail; reload: () => void }) {
       </Panel>
 
       {/* Un serveur plus ancien que le front (entre le build et son redémarrage) n'envoie pas `documents` : pas de panneau. */}
-      {data.documents ? <SubjectDocuments data={data} documents={data.documents} /> : null}
+      {data.documents ? <SubjectDocuments data={data} documents={data.documents} reload={reload} /> : null}
     </>
   );
 }
