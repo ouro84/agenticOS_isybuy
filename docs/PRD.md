@@ -66,20 +66,23 @@ Arnaud seul, sur son PC Windows 11, en local. Profil TDAH : un outil qui ne donn
 Exemple de manifeste :
 
 ```yaml
+# actions.yaml racine d'AgenticOS
 include:
   - ../AgentPO/.agenticos/actions.yaml
 
+# ../AgentPO/.agenticos/actions.yaml (extrait)
 actions:
   - id: specs-reader-dossier
     label: Lire un dossier de specs
     runner: claude
-    skill: specs-reader:specs-reader
+    cwd: ..
+    skill: specs-reader
     skill_args: '"{{dossier}}"'
     add_dirs: ["{{dossier}}"]
     params:
       - { name: dossier, type: path, required: true }
     timeout: 45m
-    allowedTools: ["Skill(specs-reader:specs-reader)", "Task"]
+    allowedTools: ["Skill(specs-reader)", "Task"]
     outputs: []
     gain_minutes: 30
 ```
@@ -132,8 +135,8 @@ Un paramètre `type: questions` déclare une action qui sait traiter les questio
 | collecte-reporting | AgentPO | claude | aucun |
 | fin-de-sprint | AgentPO | claude | aucun |
 | rafraichissement-graphe | AgentPO | script | aucun |
-| specs-reader-dossier | specsReader | claude (skill) | chemin de dossier |
-| specs-reader-ticket | specsReader | claude (skill) | clé `IDT-n` |
+| specs-reader-dossier | AgentPO | claude (skill) | chemin de dossier |
+| specs-reader-ticket | AgentPO | claude (skill) | clé `IDT-n` |
 | refinement-council | AgentPO | claude (skill par fichier) | clé de ticket |
 | product-spec | AgentPO | claude (skill) | texte du besoin |
 | brief-matinal | claude.ai | cloud-trigger | lecture seule |
