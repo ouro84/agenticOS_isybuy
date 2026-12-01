@@ -1,0 +1,242 @@
+/*
+ * Groupe « Pièces jointes » du panneau Documents (#76, ADR-0044). Reprend la maquette validée le 30 novembre 2026
+ * (classes `pj-*`, `doc`, `docs-group`). Jetons de tokens.css seulement, aucune couleur en dur, aucune animation en
+ * boucle : la barre de progression avance par la largeur reçue du navigateur, sans transition. Un état n'est jamais porté
+ * par la seule couleur (trait plein au survol du glisser, mot « refusé », glyphe). Cible de 44 px au tactile.
+ */
+
+/* ---------- Zone de dépôt et « Ajouter un lien » ---------- */
+.pj-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+/* La progression et les refus se rangent sous cette rangée (zone et bouton), jamais dans sa grille. */
+.pj-tools > .pj-drop {
+  min-width: 0;
+}
+.pj-drop {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px var(--space-3);
+  min-height: 64px;
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-width-control) dashed var(--color-border-strong);
+  background: var(--color-surface);
+  transition:
+    border-color var(--motion-hover) ease-out,
+    background var(--motion-hover) ease-out;
+}
+.pj-drop:hover,
+.pj-drop[data-over] {
+  border-color: var(--color-accent-strong);
+  background: var(--color-accent-soft);
+}
+/* Pendant un glisser, le trait devient plein : l'état ne tient pas qu'à la couleur. */
+.pj-drop[data-over] {
+  border-style: solid;
+}
+.pj-drop[data-busy] {
+  background: var(--color-surface-hover);
+}
+.pj-drop__icon {
+  grid-row: span 2;
+  width: 28px;
+  height: 28px;
+  color: var(--color-accent-strong);
+}
+.pj-drop__main {
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+}
+.pj-drop__pick {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-strong);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.pj-drop__pick:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+.pj-drop__pick[aria-disabled='true'] {
+  color: var(--color-text-muted);
+  cursor: progress;
+}
+.pj-drop__sub {
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.pj-add {
+  align-self: stretch;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  font-weight: var(--weight-bold);
+}
+.pj-add .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- Ajout d'un lien ---------- */
+.pj-linkform {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  align-items: start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border-strong);
+  background: var(--color-surface);
+}
+.pj-linkform__btns {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  /* Aligné sur la ligne des champs, pas sur leur libellé. */
+  padding-top: calc(var(--text-small) * 1.4 + 6px);
+}
+.pj-linkform > .pj-err {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.pj-linkform .btn[aria-disabled='true'] {
+  cursor: progress;
+}
+
+/* ---------- Progression d'un dépôt ---------- */
+.pj-progress {
+  height: 6px;
+  margin-top: var(--space-1);
+  background: var(--color-border);
+}
+.pj-progress > i {
+  display: block;
+  height: 100%;
+  background: var(--color-accent-strong);
+}
+.pj-progress__txt {
+  margin: var(--space-1) 0 var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Refus : barre de côté, glyphe et mot « refusé » ---------- */
+.pj-errs {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  margin: 0 0 var(--space-3);
+}
+.pj-err {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-status-panne-soft);
+  box-shadow: inset var(--rule-width) 0 0 var(--color-status-panne);
+  color: var(--color-text);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+.pj-errs > .pj-err {
+  margin: 0;
+}
+.pj-err .glyph {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  color: var(--color-status-panne);
+}
+.pj-err > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pj-err b {
+  font-family: var(--font-display);
+}
+.pj-errs__close {
+  min-height: 36px;
+}
+
+/* ---------- Une pièce ---------- */
+.doc-src[data-source='pj'] {
+  background: var(--color-surface-strong);
+  color: var(--color-text);
+}
+.doc__size {
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+.doc[data-source='pj'] .doc__act[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+/* ---------- État vide et pied de groupe ---------- */
+.pj-empty {
+  display: grid;
+  gap: var(--space-1);
+}
+.pj-empty .state {
+  margin: 0;
+}
+.pj-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
+.pj-foot .docs-foot {
+  margin: 0;
+}
+.pj-foot .btn {
+  min-height: 36px;
+}
+.pj-foot .btn .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- Écrans étroits et tactile ---------- */
+@media (max-width: 640px) {
+  .pj-tools,
+  .pj-linkform {
+    grid-template-columns: 1fr;
+  }
+  .pj-linkform__btns {
+    padding-top: 0;
+  }
+  .pj-drop {
+    padding: var(--space-3);
+  }
+}
+@media (max-width: 560px), (pointer: coarse) {
+  .pj-drop__pick {
+    min-height: var(--touch);
+  }
+  .pj-linkform .input,
+  .pj-linkform .btn,
+  .pj-errs__close,
+  .pj-foot .btn {
+    min-height: var(--touch);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pj-drop {
+    transition: none;
+  }
+}

@@ -30,6 +30,7 @@ import { linkNotion } from './subjects/link-notion.ts';
 import { isModelChoice, MODEL_CHOICES } from './runs/model.ts';
 import type { ModelChoice } from './runs/model.ts';
 import { markStep } from './subjects/mark-step.ts';
+import { attachFile, attachLink } from './subjects/attach.ts';
 import { attachableSubject, createSubject, inheritedSubject, listSubjects, parseDocumentOption } from './subjects/store.ts';
 import type { SubjectDocument } from './subjects/store.ts';
 
@@ -107,6 +108,18 @@ Commandes :
               « Rattachement impossible : <raison> » (sujet introuvable, illisible, clos ou lien
               symbolique, notion déjà rempli, fichier changé entre la lecture et l'écriture, URL
               refusée) ou erreur d'usage, 1 verrou non obtenu ou écriture impossible
+  sujet attach --url <URL> [--titre <texte>] [--] <id>
+  sujet attach --fichier <chemin> [--nom <nom>] [--] <id>
+              Ajoute une pièce jointe à un sujet actif (#76, ADR-0044) : exactement l'une des deux formes.
+              --url ajoute un lien à documents de sujet.yaml (commentaires et ordre gardés ; mêmes règles
+              que --document de sujet new, 50 au plus, URL déjà présente refusée) ; --fichier copie un
+              fichier ordinaire (chemin absolu local, ni lien ni jonction, 25 Mo au plus, hors exécutables
+              et macros) dans <sujets>/<id>/pj/ sous un nom nettoyé, un doublon devient nom-2.ext ;
+              --nom donne le nom d'origine quand la source est un dépôt temporaire. Écrit par cette seule
+              commande. Sortie « Pièce jointe ajoutée : <nom> ». Codes : 0 ajoutée, 2 refus
+              « Ajout impossible : <raison> » (sujet introuvable, illisible ou clos, type refusé, source
+              refusée, doublon impossible, fichier changé entre la lecture et l'écriture) ou erreur
+              d'usage, 1 verrou non obtenu ou écriture impossible
   show <id>   Affiche l'état et le compte rendu d'un run
   stop <id>   Demande l'arrêt d'un run (en cours ou en file) ; son worker tue le
               process et écrit ARRETE. Codes : 0 demande écrite ou déjà faite,
@@ -359,7 +372,8 @@ async function commandSujet(args: string[]): Promise<number> {
   if (sub === 'list') return commandSujetList(rest);
   if (sub === 'marquer') return await commandSujetMarquer(rest);
   if (sub === 'lier') return await commandSujetLier(rest);
-  throw new UsageError(sub ? `sous-commande inconnue : sujet ${sub}` : 'sous-commande attendue : sujet new | sujet list | sujet marquer | sujet lier');
+  if (sub === 'attach') return await commandSujetAttach(rest);
+  throw new UsageError(sub ? `sous-commande inconnue : sujet ${sub}` : 'sous-commande attendue : sujet new | sujet list | sujet marquer | sujet lier | sujet attach');
 }
 
 class BrokenRegistryError extends Error {}
@@ -381,6 +395,35 @@ async function commandSujetLier(args: string[]): Promise<number> {
     return result.code;
   }
   console.log(`Sujet ${positionals[0]} lié`);
+  return 0;
+}
+
+/**
+ * `agenticos sujet attach (--url=<url> [--titre=<texte>] | --fichier=<chemin> [--nom=<nom>]) [--] <id>` (#76, ADR-0044) :
+ * seul écrivain de `documents` (ajout) et de `pj/`. Code 0 et `Pièce jointe ajoutée : <nom>` ; refus `Ajout impossible : <raison>`
+ * sur stderr (code 2) ; verrou non obtenu ou écriture impossible (code 1).
+ */
+async function commandSujetAttach(args: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true, strict: true,
+    options: { url: { type: 'string' }, titre: { type: 'string' }, fichier: { type: 'string' }, nom: { type: 'string' } },
+  });
+  const form = 'agenticos sujet attach (--url=<url> [--titre=<texte>] | --fichier=<chemin> [--nom=<nom>]) [--] <id>';
+  if ((values.url === undefined) === (values.fichier === undefined)) throw new UsageError(`exactement une des options --url et --fichier est attendue : ${form}`);
+  if (values.titre !== undefined && values.url === undefined) throw new UsageError(`--titre va avec --url : ${form}`);
+  if (values.nom !== undefined && values.fichier === undefined) throw new UsageError(`--nom va avec --fichier : ${form}`);
+  if (positionals.length < 1) throw new UsageError(`id de sujet manquant : ${form}`);
+  if (positionals.length > 1) throw new UsageError(`argument en trop : ${positionals[1]}`);
+  const id = positionals[0];
+  if (!SUBJECT_ID_PATTERN.test(id)) throw new UsageError(`id de sujet invalide : ${JSON.stringify(id.slice(0, 80))}`);
+  const result = values.url !== undefined
+    ? await attachLink(id, { title: values.titre ?? null, url: values.url })
+    : await attachFile(id, values.fichier as string, values.nom ?? null);
+  if (!result.ok) {
+    console.error(result.error);
+    return result.code === 'io' ? 1 : 2;
+  }
+  console.log(`Pièce jointe ajoutée : ${result.name ?? values.url}`);
   return 0;
 }
 

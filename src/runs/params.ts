@@ -175,7 +175,9 @@ export function snapshotAction(action: Action, values: ParamValues, now: Date = 
       const problem = addDirProblem(dir);
       if (problem) throw new Error(`add_dirs : ${problem}`);
     }
+    // subjectContext reste tel que le registre le déclare (ADR-0044) ; absent pour une action qui ne le déclare pas.
     const base = { ...rest, ...(addDirs.length > 0 && { addDirs }) };
+    if (action.subjectContext === true && action.skill !== undefined) throw new Error('contexte_sujet : interdit avec skill');
     // Préambule de l'étape de préparation (ADR-0019) : texte du fournisseur en tête de la consigne, jamais substitué.
     // Lu ici, au lancement, comme un prompt_file. La ligne finale du dossier préparé est ajoutée par le runner.
     if (action.prepare !== undefined && action.skill !== undefined) throw new Error('prepare : interdit avec skill');

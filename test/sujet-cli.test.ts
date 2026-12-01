@@ -214,3 +214,69 @@ describe('sujet new --document (#38, lot C)', () => {
     assert.equal(docs('doc-max').length, 50);
   });
 });
+
+describe('sujet attach (#76, ADR-0044)', () => {
+  const id = 'pj-cli';
+  before(() => {
+    assert.equal(withRegistry('new', '--titre', 'Pièces jointes CLI', '--parcours', 'produit', '--id', id).code, 0);
+  });
+  const dropped = (name: string, content = 'contenu') => {
+    const file = path.join(scratch, name);
+    writeFileSync(file, content);
+    return file;
+  };
+
+  it('--fichier : copie, sortie « Pièce jointe ajoutée : <nom> », code 0', () => {
+    const result = sujet('attach', `--fichier=${dropped('cahier.pdf')}`, '--', id);
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stdout.trim(), 'Pièce jointe ajoutée : cahier.pdf');
+    assert.equal(readFileSync(path.join(subjectsDir, id, 'pj', 'cahier.pdf'), 'utf8'), 'contenu');
+  });
+
+  it('--fichier --nom : le nom d\'origine prime, doublon en -2', () => {
+    const file = dropped('depot-1234.part');
+    assert.equal(sujet('attach', `--fichier=${file}`, '--nom=Verbatims.csv', '--', id).stdout.trim(), 'Pièce jointe ajoutée : Verbatims.csv');
+    assert.equal(sujet('attach', `--fichier=${file}`, '--nom=verbatims.csv', '--', id).stdout.trim(), 'Pièce jointe ajoutée : verbatims-2.csv');
+  });
+
+  it('--url --titre : ligne ajoutée à documents, code 0', () => {
+    const result = sujet('attach', '--url=https://figma.example/x', '--titre=Maquette', '--', id);
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /Pièce jointe ajoutée/);
+    const read = readSubject(id, subjectsDir);
+    assert.ok(read?.ok);
+    assert.deepEqual(read.subject.documents, [{ title: 'Maquette', url: 'https://figma.example/x' }]);
+  });
+
+  it('ni --url ni --fichier, ou les deux : code 2', () => {
+    assert.equal(sujet('attach', '--', id).code, 2);
+    const both = sujet('attach', '--url=https://a.example/', `--fichier=${dropped('x.txt')}`, '--', id);
+    assert.equal(both.code, 2);
+    assert.match(both.stderr, /exactement/);
+  });
+
+  it('--titre sans --url, --nom sans --fichier : code 2', () => {
+    assert.equal(sujet('attach', `--fichier=${dropped('y.txt')}`, '--titre=x', '--', id).code, 2);
+    assert.equal(sujet('attach', '--url=https://a.example/', '--nom=x', '--', id).code, 2);
+  });
+
+  it('id invalide ou manquant, argument en trop : code 2', () => {
+    assert.equal(sujet('attach', '--url=https://a.example/', '--', '../x').code, 2);
+    assert.equal(sujet('attach', '--url=https://a.example/').code, 2);
+    assert.equal(sujet('attach', '--url=https://a.example/', '--', id, 'autre').code, 2);
+  });
+
+  it('refus du module : code 2 et message « Ajout impossible : » (type refusé, sujet inconnu)', () => {
+    const exe = sujet('attach', `--fichier=${dropped('setup.exe')}`, '--', id);
+    assert.equal(exe.code, 2);
+    assert.match(exe.stderr, /^Ajout impossible : /);
+    const unknown = sujet('attach', '--url=https://a.example/', '--', 'inconnu');
+    assert.equal(unknown.code, 2);
+    assert.match(unknown.stderr, /Ajout impossible : sujet introuvable/);
+  });
+
+  it('l\'aide cite sujet attach', () => {
+    const help = spawnSync(process.execPath, [cli, '--help'], { cwd: tmpdir(), encoding: 'utf8', env: { ...process.env, AGENTICOS_CONFIG: config } });
+    assert.match(`${help.stdout}${help.stderr}`, /sujet attach --url/);
+  });
+});

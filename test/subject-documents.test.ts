@@ -40,10 +40,10 @@ describe('subjectDocuments : groupes', () => {
         run('r1', 'product-spec', 10, ['C:\\w\\spec.md']),
       ],
     }));
-    assert.deepEqual(result.groups.map((group) => group.key), ['liens', 'etape:spec', 'etape:maquette', 'hors-parcours']);
-    assert.deepEqual(result.groups.map((group) => group.kind), ['liens', 'etape', 'etape', 'hors-parcours']);
+    assert.deepEqual(result.groups.map((group) => group.key), ['pj', 'etape:spec', 'etape:maquette', 'hors-parcours']);
+    assert.deepEqual(result.groups.map((group) => group.kind), ['pj', 'etape', 'etape', 'hors-parcours']);
     assert.deepEqual(result.groups.map((group) => group.stepId), [null, 'spec', 'maquette', null]);
-    assert.deepEqual(result.groups.map((group) => group.label), ['Liens du sujet', 'Étape spec', 'Étape maquette', 'Hors parcours']);
+    assert.deepEqual(result.groups.map((group) => group.label), ['Pièces jointes', 'Étape spec', 'Étape maquette', 'Hors parcours']);
   });
 
   it('omet un groupe vide : étape sans fichier, pas de lien, pas de fichier hors parcours', () => {
@@ -372,6 +372,76 @@ describe('subjectDocuments : actions muettes', () => {
 
   it('rend une liste vide sans frise', () => {
     assert.deepEqual(subjectDocuments(input()).undeclared, []);
+  });
+});
+
+describe('subjectDocuments : groupe pj (ADR-0044)', () => {
+  const GRANTED_PJ = { preview: true, open: true, reveal: true, reason: null } as const;
+  const pjInput = (over: Partial<NonNullable<DocumentsInput['pj']>> = {}): NonNullable<DocumentsInput['pj']> => ({
+    files: [], ignored: 0, truncated: false, folderExists: true, writable: true, probe: () => GRANTED_PJ, ...over,
+  });
+  const file = (name: string, size = 10) => ({ name, size, addedAt: t(1), extension: name.slice(name.lastIndexOf('.')).toLowerCase() });
+
+  it('le groupe pj est en tête, liens puis fichiers, sur le tri reçu', () => {
+    const result = subjectDocuments(input({
+      links: [{ title: 'Figma', url: 'https://f.example/x' }],
+      steps: STEPS,
+      runs: [run('r1', 'product-spec', 10, ['C:\\w\\spec.md'])],
+      pj: pjInput({ files: [file('b.pdf', 2048), file('a.md')] }),
+    }));
+    assert.deepEqual(result.groups.map((group) => group.key), ['pj', 'etape:spec']);
+    const group = result.groups[0];
+    assert.equal(group.kind, 'pj');
+    assert.equal(group.label, 'Pièces jointes');
+    assert.deepEqual(group.documents.map((doc) => doc.id), ['lien:0', 'pj:b.pdf', 'pj:a.md']);
+    assert.deepEqual(group.documents[1], { source: 'pj', id: 'pj:b.pdf', name: 'b.pdf', size: 2048, addedAt: t(1), extension: '.pdf', access: GRANTED_PJ });
+    assert.equal(result.total, 4);
+  });
+
+  it('un fichier sans lien suffit à rendre le groupe ; sans lien ni fichier, aucun groupe mais attachments reste', () => {
+    assert.deepEqual(subjectDocuments(input({ pj: pjInput({ files: [file('a.md')] }) })).groups.map((group) => group.key), ['pj']);
+    const empty = subjectDocuments(input({ pj: pjInput({ folderExists: false, writable: false }) }));
+    assert.deepEqual(empty.groups, []);
+    assert.deepEqual(empty.attachments, { maxBytes: 25 * 1024 * 1024, writable: false, folderExists: false });
+  });
+
+  it('attachments : writable et folderExists suivent l\'entrée ; absents sans pj', () => {
+    assert.deepEqual(subjectDocuments(input({ pj: pjInput() })).attachments, { maxBytes: 25 * 1024 * 1024, writable: true, folderExists: true });
+    assert.deepEqual(subjectDocuments(input()).attachments, { maxBytes: 25 * 1024 * 1024, writable: false, folderExists: false });
+  });
+
+  it('la sonde reçoit le nom ; un refus reste une ligne grisée ; une sonde qui lève donne unknown', () => {
+    const seen: string[] = [];
+    const result = subjectDocuments(input({
+      pj: pjInput({
+        files: [file('a.mp4'), file('b.md'), file('c.md')],
+        probe: (name) => {
+          seen.push(name);
+          if (name === 'c.md') throw new Error('boum');
+          return name === 'a.mp4' ? { preview: false, open: false, reveal: false, reason: 'extension' } : GRANTED_PJ;
+        },
+      }),
+    }));
+    assert.deepEqual(seen, ['a.mp4', 'b.md', 'c.md']);
+    const docs = result.groups[0].documents as { access: unknown }[];
+    assert.deepEqual(docs[0].access, { preview: false, open: false, reveal: false, reason: 'extension' });
+    assert.deepEqual(docs[2].access, { preview: false, open: false, reveal: false, reason: 'unknown' });
+  });
+
+  it('ignored et truncated donnent un avertissement sans nom de fichier', () => {
+    assert.deepEqual(subjectDocuments(input({ pj: pjInput({ ignored: 1 }) })).warnings, ['1 entrée de pj ignorée']);
+    assert.deepEqual(subjectDocuments(input({ pj: pjInput({ ignored: 3 }) })).warnings, ['3 entrées de pj ignorées']);
+    const truncated = subjectDocuments(input({ pj: pjInput({ truncated: true, files: [file('a.md')] }) }));
+    assert.equal(truncated.warnings.length, 1);
+    assert.match(truncated.warnings[0], /pièces jointes/);
+  });
+
+  it('un nom avec caractère invisible est signalé à part, sans compter deux fois', () => {
+    assert.deepEqual(subjectDocuments(input({ pj: pjInput({ ignored: 1, invisible: 1 }) })).warnings, ['1 fichier de pj ignoré : nom avec caractère invisible']);
+    assert.deepEqual(
+      subjectDocuments(input({ pj: pjInput({ ignored: 5, invisible: 2 }) })).warnings,
+      ['3 entrées de pj ignorées', '2 fichiers de pj ignorés : nom avec caractère invisible'],
+    );
   });
 });
 

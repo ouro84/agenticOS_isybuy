@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ApiError, fetchOutputPreview } from '../api.ts';
-import type { OutputPreview, RunDocument } from '../api.ts';
+import { ApiError, fetchOutputPreview, fetchPjPreview } from '../api.ts';
+import type { PjDocument, RunDocument } from '../api.ts';
+import { addedText, formatAttachmentSize } from '../attachmentModel.ts';
 import { formatDate } from '../format.ts';
 import { documentKey, formatJsonPreview, outputErrorText, showsRunLink, versionsText } from '../documentModel.ts';
 import { runPath, useRoute } from '../routes.ts';
@@ -19,10 +20,19 @@ import '../documents.css';
 /** Les deux gestes d'une ligne de fichier : l'application Windows par défaut, ou la sélection dans l'explorateur. */
 export type DocumentGesture = 'open' | 'reveal';
 
-type Load = { phase: 'loading' } | { phase: 'error'; text: string } | { phase: 'ready'; preview: OutputPreview };
+/** Ce que l'aperçu rend : le genre de rendu et le texte, que le fichier vienne d'un run ou de `pj/`. */
+interface PreviewData {
+  kind: 'markdown' | 'text' | 'json';
+  content: string;
+}
+
+type Load = { phase: 'loading' } | { phase: 'error'; text: string } | { phase: 'ready'; preview: PreviewData };
 
 interface DocumentPreviewProps {
-  doc: RunDocument;
+  /** Fichier produit par un run, ou pièce jointe de `pj/` (#76, adressée par le sujet et son nom). */
+  doc: RunDocument | PjDocument;
+  /** Sujet des pièces jointes (obligatoire pour une pièce). */
+  subjectId?: string;
   /** Libellé de l'étape de la tête, null hors parcours. */
   stepLabel: string | null;
   /** Geste en cours pour ce document (bouton occupé), sinon null. */
@@ -35,7 +45,7 @@ interface DocumentPreviewProps {
 const Markdown = lazy(() => import('./Markdown.tsx').then((module) => ({ default: module.Markdown })));
 
 /** Contenu d'un aperçu prêt : `.md` rendu sans HTML brut ni image ; `.txt` et `.json` en nœud texte d'un `<pre>`, jamais évalués. */
-function PreviewContent({ preview }: { preview: OutputPreview }) {
+function PreviewContent({ preview }: { preview: PreviewData }) {
   if (preview.kind === 'markdown') {
     // En attendant le morceau, le texte brut s'affiche tel quel dans un `<pre>` : aucun HTML interprété.
     return (
@@ -54,8 +64,7 @@ function PreviewContent({ preview }: { preview: OutputPreview }) {
  * fichier). Rendu dans `document.body` : un ancêtre à `clip-path` couperait un élément fixe. Le texte du fichier n'est
  * jamais injecté en HTML ; une erreur s'écrit en phrase, sans chemin.
  */
-export function DocumentPreview({ doc, stepLabel, busy, onClose, onGesture }: DocumentPreviewProps) {
-  const { runId, n } = doc.head;
+export function DocumentPreview({ doc, subjectId = '', stepLabel, busy, onClose, onGesture }: DocumentPreviewProps) {
   const [load, setLoad] = useState<Load>({ phase: 'loading' });
   const route = useRoute();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -63,7 +72,9 @@ export function DocumentPreview({ doc, stepLabel, busy, onClose, onGesture }: Do
 
   // Le focus entre à l'ouverture et quand on passe à un autre fichier ; pas quand un nouveau run réécrit le même fichier
   // (sa tête et son id changent, la clé nom et dossier reste).
-  const fileKey = documentKey(doc);
+  const fileKey = doc.source === 'run' ? documentKey(doc) : `pj|${doc.name}`;
+  // Ce qui désigne le contenu à lire : la tête du run (position dans ses fichiers) ou le nom de la pièce.
+  const contentKey = doc.source === 'run' ? `run|${doc.head.runId}|${doc.head.n}` : `pj|${subjectId}|${doc.name}`;
   useEffect(() => {
     closeRef.current?.focus();
   }, [fileKey]);
@@ -71,7 +82,8 @@ export function DocumentPreview({ doc, stepLabel, busy, onClose, onGesture }: Do
   useEffect(() => {
     const controller = new AbortController();
     setLoad({ phase: 'loading' });
-    fetchOutputPreview(runId, n, controller.signal).then(
+    const request = doc.source === 'run' ? fetchOutputPreview(doc.head.runId, doc.head.n, controller.signal) : fetchPjPreview(subjectId, doc.name, controller.signal);
+    request.then(
       (preview) => {
         if (controller.signal.aborted) return;
         setLoad({ phase: 'ready', preview });
@@ -86,7 +98,8 @@ export function DocumentPreview({ doc, stepLabel, busy, onClose, onGesture }: Do
       },
     );
     return () => controller.abort();
-  }, [runId, n]);
+    // `doc` change à chaque liste reçue : seule la clé du contenu relance la lecture.
+  }, [contentKey]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -96,7 +109,6 @@ export function DocumentPreview({ doc, stepLabel, busy, onClose, onGesture }: Do
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const when = formatDate(doc.head.createdAt);
   const { access } = doc;
   return createPortal(
     <aside className="preview" role="dialog" aria-modal="false" aria-labelledby="doc-preview-title">
@@ -108,25 +120,38 @@ export function DocumentPreview({ doc, stepLabel, busy, onClose, onGesture }: Do
           <h2 className="preview__title mono" id="doc-preview-title">
             {doc.name}
           </h2>
-          <p className="preview__meta">
-            <span className="doc-src" data-source="run">
-              run
-            </span>
-            {doc.folder !== null ? <span className="mono">{doc.folder === '' ? '.\\' : `${doc.folder}\\`}</span> : null}
-          </p>
-          <p className="preview__meta">
-            {/* Sur la page de ce run, le lien mènerait à la page courante : masqué (revue de #98). */}
-            {showsRunLink(doc.head.runId, route) ? (
-              <Link to={runPath(doc.head.runId)} className="doc__run" title={`Ouvrir le run du ${when}`}>
-                <StatusBadge status={doc.head.status} compact />
-                <span>
-                  run du <b className="num">{when}</b>
+          {doc.source === 'run' ? (
+            <>
+              <p className="preview__meta">
+                <span className="doc-src" data-source="run">
+                  run
                 </span>
-              </Link>
-            ) : null}
-            {stepLabel ? <span>{stepLabel}</span> : null}
-            {doc.older.length > 0 ? <span>{versionsText(doc.older.length)}, celle-ci est la dernière</span> : null}
-          </p>
+                {doc.folder !== null ? <span className="mono">{doc.folder === '' ? '.\\' : `${doc.folder}\\`}</span> : null}
+              </p>
+              <p className="preview__meta">
+                {/* Sur la page de ce run, le lien mènerait à la page courante : masqué (revue de #98). */}
+                {showsRunLink(doc.head.runId, route) ? (
+                  <Link to={runPath(doc.head.runId)} className="doc__run" title={`Ouvrir le run du ${formatDate(doc.head.createdAt)}`}>
+                    <StatusBadge status={doc.head.status} compact />
+                    <span>
+                      run du <b className="num">{formatDate(doc.head.createdAt)}</b>
+                    </span>
+                  </Link>
+                ) : null}
+                {stepLabel ? <span>{stepLabel}</span> : null}
+                {doc.older.length > 0 ? <span>{versionsText(doc.older.length)}, celle-ci est la dernière</span> : null}
+              </p>
+            </>
+          ) : (
+            <p className="preview__meta">
+              <span className="doc-src" data-source="pj">
+                fichier
+              </span>
+              <span className="mono">{'pj\\'}</span>
+              <span>{formatAttachmentSize(doc.size)}</span>
+              <span>{addedText(doc.addedAt)}</span>
+            </p>
+          )}
         </div>
         <button type="button" className="btn btn--sm btn--icon preview__close" ref={closeRef} onClick={onClose} aria-label="Fermer l’aperçu" title="Fermer (Échap)">
           <CloseIcon />

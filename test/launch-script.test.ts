@@ -31,4 +31,16 @@ describe('launchScript', () => {
     assert.equal(path.win32.basename(args.at(-1) as string), 'Show-InExplorer.ps1');
     assert.equal(unref, 1);
   });
+
+  it('variables supplémentaires : ajoutées à l environnement, sans écraser le chemin', () => {
+    const calls: { options: Record<string, unknown> }[] = [];
+    const fake = ((_exe: string, _args: readonly string[], options: Record<string, unknown>) => {
+      calls.push({ options });
+      return { on: () => undefined, unref: () => undefined };
+    }) as unknown as typeof spawn;
+    launchScript('Show-InExplorer.ps1', 'AGENTICOS_REVEAL_PATH', 'C:\\s\\a\\pj', fake, { AGENTICOS_REVEAL_ROOT: 'C:\\s', AGENTICOS_REVEAL_PATH: 'autre' });
+    const env = calls[0]!.options.env as NodeJS.ProcessEnv;
+    assert.equal(env.AGENTICOS_REVEAL_ROOT, 'C:\\s');
+    assert.equal(env.AGENTICOS_REVEAL_PATH, 'C:\\s\\a\\pj');
+  });
 });

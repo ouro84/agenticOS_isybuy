@@ -1,7 +1,7 @@
 // Routes Hono du serveur local : API des runs et dashboard statique (ADR-0007).
 // Un id n'est jamais transformé en chemin : il se résout dans l'index.
 
-import { createReadStream, fstatSync, readFileSync, readSync, realpathSync } from 'node:fs';
+import { createReadStream, fstatSync, readFileSync, readSync, realpathSync, rmSync } from 'node:fs';
 import { createGunzip } from 'node:zlib';
 import { hostname } from 'node:os';
 import path from 'node:path';
@@ -31,19 +31,21 @@ import { composeQuestionsText, isLocked, MAX_SEND_BYTES, openQuestionIds, params
 import { readStepMarks } from '../subjects/marks.ts';
 import type { StepMarkState } from '../subjects/marks.ts';
 import { subjectDocuments } from '../subjects/documents.ts';
-import type { DocumentAccess, DocumentProbeResult, DocumentRun, DocumentStep, SubjectDocuments } from '../subjects/documents.ts';
+import type { DocumentAccess, DocumentProbeResult, DocumentRefusal, DocumentRun, DocumentStep, SubjectDocuments } from '../subjects/documents.ts';
 import { currentStepOf, subjectResume } from '../subjects/resume.ts';
 import type { ResumeRun } from '../subjects/resume.ts';
 import { subjectTimeline } from '../subjects/timeline.ts';
 import type { Timeline, TimelineRun, TimelineSend } from '../subjects/timeline.ts';
 import type { Subject } from '../subjects/store.ts';
+import { blockedExtension, cleanAttachmentName, listAttachments, MAX_ATTACHMENT_BYTES, pjPath } from '../subjects/attachments.ts';
+import { declaredLength, markInternetZone, MAX_DEPOSITS_IN_FLIGHT, pjAccessOf, receiveDeposit, resolvePj, uploadNameProblem } from './attachments.ts';
 import { checkContinuable, claudeConfigDir, MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
 import { exportMarks, parseMarkFilter } from '../runs/export.ts';
 import { resolveParams } from '../runs/params.ts';
 import type { ParamValues } from '../runs/params.ts';
 import { FINGERPRINT_PATTERN, PROPOSALS_CHANGED } from '../runs/proposals.ts';
 import { isFinal } from '../runs/status.ts';
-import { AGENTICOS_ROOT, isForeignHost, isRunIdShape, markOrphan, requestStop, runPath } from '../runs/store.ts';
+import { AGENTICOS_ROOT, isForeignHost, isRunIdShape, markOrphan, requestStop, runPath, stateDir } from '../runs/store.ts';
 import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
 import { answersUnreadable, loadAnswers, markSent, saveDraft } from './answers.ts';
@@ -63,7 +65,7 @@ import type { SubjectIndex, SubjectSnapshot } from './subjects.ts';
 import { plannedView, taskFor } from './schedule.ts';
 import type { ScheduleReader } from './schedule.ts';
 import { cliArgs, commandLineLength, MAX_COMMAND_LINE } from './launcher.ts';
-import type { LaunchRequest, Launcher, RunLaunchRequest } from './launcher.ts';
+import type { LaunchRequest, LaunchResult, Launcher, RunLaunchRequest } from './launcher.ts';
 import { recetteMarkOf } from './marks.ts';
 import { inList, MAX_QUALITY_TEXT, parseQualityMark, REFUSAL_MOTIFS } from '../quality/mark.ts';
 import { buildQualityReport, parseDays } from '../quality/report.ts';
@@ -120,6 +122,7 @@ const MAX_RUN_OUTPUTS = 50;
 /** Texte de la liste des documents quand leur calcul échoue : la route ne tombe jamais pour cela. */
 const NO_DOCUMENTS: SubjectDocuments = {
   groups: [], total: 0, runsScanned: 0, runsTotal: 0, partial: false, truncated: false, undeclared: [], warnings: ['documents indisponibles'],
+  attachments: { maxBytes: MAX_ATTACHMENT_BYTES, writable: false, folderExists: false },
 };
 /** Marque d'étape (ADR-0032) : `{ "state": "fait" }` seul ; corps de 1 Ko au plus. */
 const MAX_MARK_BODY = 1024;
@@ -380,6 +383,8 @@ export interface AppOptions {
   openFile?: FileOpener;
   /** Afficher un fichier produit dans l'explorateur (`revealInExplorer` en production, ADR-0033) ; sans lui, `…/reveal` répond 503. */
   revealFile?: FileOpener;
+  /** Dossier des dépôts temporaires de pièces jointes (ADR-0044) ; `<stateDir>\depots` par défaut. Jamais sous `sujets/`. */
+  depositDir?: string;
   /** Lecture de l'aperçu (taille puis tête du fichier), remplaçable en test pour simuler un fichier qui grossit. */
   previewIo?: PreviewIo;
   /** Accès disque du calcul des documents d'un sujet (`realpath`, `isFile`), remplaçable en test pour compter les appels. */
@@ -914,7 +919,7 @@ export function createApp(options: AppOptions): Hono {
    * de l'index), rangés par étape de la frise. Lecture seule : la sonde revalide chaque chemin de `meta.outputs` contre
    * le `cwd` de l'action du registre (`resolveRunOutput`) et ne lève jamais.
    */
-  const documentsOf = (subject: Subject, timeline: Timeline | null, view: RegistryView, attached: { summary: RunSummary }[]): SubjectDocuments => {
+  const documentsOf = (subject: Subject, timeline: Timeline | null, view: RegistryView, attached: { summary: RunSummary }[], subjectsRoot: string): SubjectDocuments => {
     try {
       const actions = view.registry.actions;
       const steps: DocumentStep[] = (timeline?.steps ?? []).map((step) => {
@@ -944,7 +949,16 @@ export function createApp(options: AppOptions): Hono {
         // `.html` d'un run : visible et révélable, jamais ouvert dans l'application (une page piégée peut charger une ressource distante).
         return { access: { preview, open: !isOpenBlockedOutput(resolved.file), reveal: true, reason: null }, folder: resolved.folder };
       };
-      return subjectDocuments({ links: subject.documents, steps, runs, probe });
+      // Pièces jointes (ADR-0044) : lecture de `pj/` (lstat par entrée), accès par nom revalidé sous `pj/`. Jamais d'exception.
+      // Une seule lecture de pj/ pour toute la fiche : les noms listés servent de référence à chaque sonde.
+      const listing = listAttachments(subject.id, subjectsRoot);
+      const listed: ReadonlySet<string> = new Set(listing.files.map((file) => file.name));
+      const pj = {
+        files: listing.files, ignored: listing.ignored, invisible: listing.invisible, truncated: listing.truncated, folderExists: listing.folderExists,
+        writable: subject.status === 'actif',
+        probe: (name: string) => pjAccessOf(subject.id, name, subjectsRoot, options.documentsFs, listed),
+      };
+      return subjectDocuments({ links: subject.documents, steps, runs, probe, pj });
     } catch {
       return NO_DOCUMENTS;
     }
@@ -1145,7 +1159,7 @@ export function createApp(options: AppOptions): Hono {
       journeyMissing: journey === null,
       ...subjectService.notionFields(subject, view.registry.actions),
       timeline,
-      documents: documentsOf(subject, timeline, view, inIndexOrder),
+      documents: documentsOf(subject, timeline, view, inIndexOrder, snapshot.dir),
       runs: attached.slice(0, MAX_SUBJECT_RUNS).map((run) => ({ ...run.summary, attachment: run.mode })),
       runsTotal: attached.length,
       jiraBrowseUrl: jiraBase(),
@@ -2042,19 +2056,24 @@ export function createApp(options: AppOptions): Hono {
     if (Number(n) >= MAX_RUN_OUTPUTS) return fail(c.json({ error: 'fichier introuvable', code: 'unknown' }, 404));
     const resolved = resolveRunOutput(entry.meta, n, registryActionOf(viewOf(c), entry.meta), options.documentsFs);
     if (resolved.ok) return { ok: true, file: resolved.file, entry, n: Number(n), root: registryActionOf(viewOf(c), entry.meta)?.cwd ?? '' };
-    switch (resolved.reason) {
+    return fail(refusalResponse(c, resolved.reason));
+  };
+
+  /** Réponse d'un refus d'accès à un fichier (produit ou pièce jointe) : mêmes codes, aucun chemin. */
+  function refusalResponse(c: Context, reason: DocumentRefusal): Response {
+    switch (reason) {
       case 'outside':
       case 'extension':
-        return fail(c.json({ error: 'accès au fichier refusé', reason: resolved.reason }, 403));
+        return c.json({ error: 'accès au fichier refusé', reason }, 403);
       case 'action-absente':
-        return fail(c.json({ error: 'action introuvable au registre', code: 'action-absente' }, 404));
+        return c.json({ error: 'action introuvable au registre', code: 'action-absente' }, 404);
       case 'unknown':
-        return fail(c.json({ error: 'fichier introuvable', code: 'unknown' }, 404));
+        return c.json({ error: 'fichier introuvable', code: 'unknown' }, 404);
       default:
         // `absent` et `not-file` : même réponse, le client n'a pas à distinguer.
-        return fail(c.json({ error: 'fichier introuvable', code: 'absent' }, 404));
+        return c.json({ error: 'fichier introuvable', code: 'absent' }, 404);
     }
-  };
+  }
 
   /** Fichier produit servi par flux (#98) : revalidé comme preview, open et reveal ; types sûrs, jamais de chemin en réponse. */
   app.get('/api/runs/:id/outputs/:n', (c) => {
@@ -2075,6 +2094,12 @@ export function createApp(options: AppOptions): Hono {
   app.get('/api/runs/:id/outputs/:n/preview', (c) => {
     const resolved = resolveOutput(c);
     if (!resolved.ok) return resolved.response;
+    return previewOf(c, resolved.file, resolved.root, { runId: resolved.entry.folder, n: resolved.n });
+  });
+
+  /** Aperçu d'un fichier déjà résolu (produit ou pièce jointe) ; `meta` ouvre le JSON rendu (`runId` et `n`, ou `subjectId`). */
+  function previewOf(c: Context, file: string, root: string, meta: Record<string, unknown>): Response {
+    const resolved = { file, root };
     const kind = PREVIEW_KINDS[path.extname(resolved.file).toLowerCase()];
     if (kind === undefined) return c.json({ error: 'aperçu indisponible pour ce type de fichier', code: 'no-preview' }, 415);
     // Ouverture vérifiée comme la route du fichier (openVerified) ; la taille et les octets viennent de ce descripteur, pas du chemin.
@@ -2106,24 +2131,158 @@ export function createApp(options: AppOptions): Hono {
     const name = safeDisplayName(resolved.file);
     c.header('Cache-Control', 'no-store');
     c.header('X-Content-Type-Options', 'nosniff');
-    return c.json({ runId: resolved.entry.folder, n: resolved.n, name, kind, size, content });
-  });
+    return c.json({ ...meta, name, kind, size, content });
+  }
 
   /** Ouvre (ou sélectionne dans l'explorateur) un fichier produit déjà revalidé : POST sans corps, X-AgenticOS exigé par la garde. */
   const launchOutput = (c: Context, opener: FileOpener | undefined, unavailable: string, failed: string, done: 'opened' | 'revealed') => {
     const resolved = resolveOutput(c, { configured: opener !== undefined, unavailable });
     if (!resolved.ok) return resolved.response;
-    // Refus après revalidation (un `.html` absent reste un 404) et pour l'ouverture seule : `reveal` reste permis. Sans chemin.
-    if (done === 'opened' && isOpenBlockedOutput(resolved.file)) return c.json({ error: 'open-blocked', reason: 'html' }, 403);
+    return launchFile(c, opener!, resolved.file, failed, done);
+  };
+  /** Lance l'ouvreur sur un fichier revalidé. Refus après revalidation et pour l'ouverture seule : `.html` jamais ouvert, `reveal` permis. Sans chemin. */
+  function launchFile(c: Context, opener: FileOpener, file: string, failed: string, done: 'opened' | 'revealed'): Response {
+    if (done === 'opened' && isOpenBlockedOutput(file)) return c.json({ error: 'open-blocked', reason: 'html' }, 403);
     try {
-      opener!(resolved.file);
+      opener(file);
     } catch {
       return c.json({ error: failed }, 500);
     }
     return c.json({ [done]: true }, 202);
+  }
+  const OPEN_UNAVAILABLE = 'ouverture indisponible sur ce serveur';
+  const REVEAL_UNAVAILABLE = 'affichage dans l’explorateur indisponible sur ce serveur';
+  app.post('/api/runs/:id/outputs/:n/open', (c) => launchOutput(c, options.openFile, OPEN_UNAVAILABLE, 'ouverture impossible', 'opened'));
+  app.post('/api/runs/:id/outputs/:n/reveal', (c) => launchOutput(c, options.revealFile, REVEAL_UNAVAILABLE, 'affichage impossible', 'revealed'));
+
+  // --- Pièces jointes d'un sujet (#76, ADR-0044) ---------------------------------------------------------------------
+  let depositsInFlight = 0;
+  const depositsDir = () => options.depositDir ?? path.join(stateDir(), 'depots');
+
+  /** Corps d'un POST `links` : `{ titre?, url }`, 8 Ko au plus. */
+  const LINK_FIELDS = new Set(['titre', 'url']);
+
+  const attachReply = (c: Context, result: LaunchResult, ok: Record<string, unknown>): Response => {
+    if (result.ok) return c.json(ok, 201);
+    return c.json({
+      error: result.error, ...(result.code !== undefined && { code: result.code }), ...(result.reason !== undefined && { reason: result.reason }),
+    }, result.status as 422);
   };
-  app.post('/api/runs/:id/outputs/:n/open', (c) => launchOutput(c, options.openFile, 'ouverture indisponible sur ce serveur', 'ouverture impossible', 'opened'));
-  app.post('/api/runs/:id/outputs/:n/reveal', (c) => launchOutput(c, options.revealFile, 'affichage dans l’explorateur indisponible sur ce serveur', 'affichage impossible', 'revealed'));
+
+  // Corps : octets du fichier (`application/octet-stream`, pas de multipart), `?nom=` ; `Content-Length` obligatoire, 25 Mo au plus.
+  app.post('/api/subjects/:id/attachments', async (c) => {
+    if (!writable()) return c.json({ error: 'dépôt indisponible sur ce serveur' }, 503);
+    const found = subjectOr(c);
+    if ('response' in found) return found.response;
+    const nameProblem = uploadNameProblem(c.req.query('nom'));
+    if (nameProblem !== null) return c.json({ error: nameProblem }, 400);
+    if (found.subject.status === 'clos') return c.json({ error: 'Ajout impossible : sujet clos', code: 'cli-refused', reason: 'sujet clos' }, 422);
+    // Nom et type refusés avant de lire le corps : même nettoyage et même liste noire que le CLI (qui revalide).
+    const cleaned = cleanAttachmentName(c.req.query('nom') as string);
+    const refusedName = !cleaned.ok ? cleaned.reason : blockedExtension(cleaned.name) ? `type de fichier refusé (${path.extname(cleaned.name).toLowerCase()})` : null;
+    if (refusedName !== null) return c.json({ error: `Ajout impossible : ${refusedName}`, code: 'cli-refused', reason: refusedName }, 422);
+    const declared = declaredLength(c.req.header('content-length'));
+    if (declared === null) return c.json({ error: 'Content-Length obligatoire' }, 411);
+    if (declared > MAX_ATTACHMENT_BYTES) return c.json({ error: 'fichier trop volumineux (25 Mo au plus)' }, 413);
+    if (depositsInFlight >= MAX_DEPOSITS_IN_FLIGHT) return c.json({ error: 'trop de dépôts en cours, réessayer dans un instant' }, 429);
+    depositsInFlight++;
+    try {
+      const deposit = await receiveDeposit(c.req.raw.body, declared, depositsDir());
+      if (!deposit.ok) return c.json({ error: deposit.error }, deposit.status as 400);
+      // Marque Internet posée avant le CLI : la copie la recopie sur la pièce finale (échec toléré, volume non NTFS).
+      markInternetZone(deposit.file);
+      try {
+        const gated = await gate.launch(options.launch!, {
+          command: 'subject-attach', subjectId: found.subject.id, file: deposit.file, name: c.req.query('nom') as string,
+        }, index);
+        if (gated.busy) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
+        const result = gated.result;
+        return attachReply(c, result, { name: result.ok ? result.id : '' });
+      } finally {
+        try { rmSync(deposit.file, { force: true }); } catch { /* dépôt temporaire : nettoyé au prochain démarrage */ }
+      }
+    } finally {
+      depositsInFlight--;
+    }
+  });
+
+  // Corps : { titre?, url } ; champ inconnu refusé. Réponse 201 { ok: true }.
+  app.post(
+    '/api/subjects/:id/links',
+    requireJson,
+    bodyLimit({ maxSize: MAX_NOTION_BODY, onError: (c) => c.json({ error: 'corps trop long (8 Ko au plus)' }, 413) }),
+    async (c) => {
+      if (!writable()) return c.json({ error: 'ajout indisponible sur ce serveur' }, 503);
+      const found = subjectOr(c);
+      if ('response' in found) return found.response;
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const body = read.value;
+      if (!isPlainObject(body) || Object.keys(body).some((key) => !LINK_FIELDS.has(key))) return c.json({ error: 'corps JSON attendu : { titre?, url }' }, 400);
+      if (typeof body.url !== 'string' || body.url === '' || body.url.length > 2000 || !body.url.isWellFormed() || body.url.includes('\u0000')) {
+        return c.json({ error: 'url attendue (texte, 2 000 caractères au plus)' }, 400);
+      }
+      const title = body.titre;
+      if (title !== undefined && title !== null && (typeof title !== 'string' || title.length > 500 || !title.isWellFormed() || title.includes('\u0000'))) {
+        return c.json({ error: 'titre : texte de 500 caractères au plus' }, 400);
+      }
+      const gated = await gate.launch(options.launch!, {
+        command: 'subject-attach', subjectId: found.subject.id, url: body.url,
+        ...(typeof title === 'string' && title.trim() !== '' && { title: title.trim() }),
+      }, index);
+      if (gated.busy) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
+      return attachReply(c, gated.result, { ok: true });
+    },
+  );
+
+  /** Pièce de `pj/` désignée par son nom (jamais un chemin) : sujet lisible, nom du listing, résolution sous `pj/`. */
+  const resolvePiece = (c: Context, name: unknown): { ok: true; file: string; root: string; subjectId: string } | { ok: false; response: Response } => {
+    const found = subjectOr(c);
+    if ('response' in found) return { ok: false, response: found.response };
+    const resolved = resolvePj(found.subject.id, name, found.dir, options.documentsFs);
+    if (!resolved.ok) return { ok: false, response: refusalResponse(c, resolved.reason) };
+    return { ...resolved, subjectId: found.subject.id };
+  };
+
+  const launchPiece = async (c: Context, opener: FileOpener | undefined, unavailable: string, failed: string, done: 'opened' | 'revealed') => {
+    if (opener === undefined) return c.json({ error: unavailable }, 503);
+    const read = await readJsonBody(c);
+    if (!read.ok) return c.json({ error: read.error }, 400);
+    if (!isPlainObject(read.value) || Object.keys(read.value).some((key) => key !== 'name')) return c.json({ error: 'corps JSON attendu : { name }' }, 400);
+    const resolved = resolvePiece(c, read.value.name);
+    if (!resolved.ok) return resolved.response;
+    return launchFile(c, opener, resolved.file, failed, done);
+  };
+  app.post(
+    '/api/subjects/:id/pj/open', requireJson, bodyLimit({ maxSize: MAX_NOTION_BODY, onError: (c) => c.json({ error: 'corps trop long (8 Ko au plus)' }, 413) }),
+    (c) => launchPiece(c, options.openFile, OPEN_UNAVAILABLE, 'ouverture impossible', 'opened'),
+  );
+  app.post(
+    '/api/subjects/:id/pj/reveal', requireJson, bodyLimit({ maxSize: MAX_NOTION_BODY, onError: (c) => c.json({ error: 'corps trop long (8 Ko au plus)' }, 413) }),
+    (c) => launchPiece(c, options.revealFile, REVEAL_UNAVAILABLE, 'affichage impossible', 'revealed'),
+  );
+
+  app.get('/api/subjects/:id/pj/preview', (c) => {
+    const resolved = resolvePiece(c, c.req.query('nom'));
+    if (!resolved.ok) return resolved.response;
+    return previewOf(c, resolved.file, resolved.root, { subjectId: resolved.subjectId });
+  });
+
+  // Affiche le dossier `pj/` dans l'explorateur ; sans corps. Chemin déduit de l'id validé et de `subjectsDir`, jamais reçu.
+  app.post('/api/subjects/:id/pj/folder/reveal', (c) => {
+    if (options.revealFile === undefined) return c.json({ error: REVEAL_UNAVAILABLE }, 503);
+    const found = subjectOr(c);
+    if ('response' in found) return found.response;
+    const folder = pjPath(found.subject.id, found.dir);
+    if (folder === null || !listAttachments(found.subject.id, found.dir).folderExists) return c.json({ error: 'dossier introuvable', code: 'absent' }, 404);
+    try {
+      // La racine des sujets (configuration) borne le script : il n'affiche que racine/id/pj.
+      options.revealFile(folder, { AGENTICOS_REVEAL_ROOT: found.dir });
+    } catch {
+      return c.json({ error: 'affichage impossible' }, 500);
+    }
+    return c.json({ revealed: true }, 202);
+  });
 
   /**
    * Ouvrir le fichier source d'une question (#29) : POST sans corps. Le `source` du CR est une donnée non fiable ; il est

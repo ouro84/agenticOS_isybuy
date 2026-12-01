@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { ApiError, openOutput, revealOutput } from '../api.ts';
-import type { DocumentGroup, DocumentVersion, LinkDocument, RunDocument, SubjectDetail, SubjectDocumentEntry, SubjectDocuments as SubjectDocumentsData, TimelineStep } from '../api.ts';
+import { ApiError, openOutput, postPjAction, revealOutput, revealPjFolder } from '../api.ts';
+import type { DocumentGroup, DocumentVersion, LinkDocument, PjDocument, RunDocument, SubjectDetail, SubjectDocumentEntry, SubjectDocuments as SubjectDocumentsData, TimelineStep } from '../api.ts';
+import { attachmentsCountText, attachmentsOrDefault, pjFolderErrorText } from '../attachmentModel.ts';
 import { formatDate } from '../format.ts';
 import {
   documentKey, documentsUnit, findPreviewDocument, orderGroupsForDisplay, outputErrorText, partialText, undeclaredText, VERSIONS_WARNING, versionsText,
@@ -8,17 +9,21 @@ import {
 import type { PreviewRef } from '../documentModel.ts';
 import { runPath } from '../routes.ts';
 import { stateWord } from '../subjectModel.ts';
+import { AttachmentLinkForm } from './AttachmentLinkForm.tsx';
+import { AttachmentsDrop } from './AttachmentsDrop.tsx';
 import { ChevronRightIcon, LinkIcon } from './DocumentIcons.tsx';
 import { DocumentPreview } from './DocumentPreview.tsx';
 import type { DocumentGesture } from './DocumentPreview.tsx';
 import { Panel, Slot, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { OutputRow } from './OutputRow.tsx';
+import { PjRow, pjNameDomId } from './PjRow.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { ExternalIcon, FolderIcon } from './SubjectIcons.tsx';
 import { StepGlyph } from './SubjectTimeline.tsx';
 import '../documents.css';
+import '../attachments.css';
 
 /**
  * Id du bouton « nom du fichier » : le focus lui revient quand l'aperçu se ferme. Tiré de la clé du fichier (nom et
@@ -28,6 +33,7 @@ const nameDomId = (key: string): string => `docs-name-${key}`;
 
 const isRun = (entry: SubjectDocumentEntry): entry is RunDocument => entry.source === 'run';
 const isLink = (entry: SubjectDocumentEntry): entry is LinkDocument => entry.source === 'lien';
+const isPj = (entry: SubjectDocumentEntry): entry is PjDocument => entry.source === 'pj';
 
 /** « 3 fichiers », « 1 fichier » (le nombre en gras, le mot à côté). */
 function Count({ n, one, many }: { n: number; one: string; many: string }) {
@@ -160,52 +166,166 @@ interface GroupProps {
   onGesture: (doc: RunDocument, gesture: DocumentGesture) => void;
 }
 
-/** Un groupe : une étape de la frise (glyphe et état), « Hors parcours », ou les liens de `sujet.yaml`. */
+/** Un groupe de fichiers produits : une étape de la frise (glyphe et état) ou « Hors parcours ». Les pièces jointes ont `PjGroup`. */
 function Group({ group, headingId, step, busyKey, previewId, onPreview, onGesture }: GroupProps) {
-  // Une source inconnue (#76 ajoutera `pj`) ne rend rien, sans erreur.
-  const documents = group.documents.filter((entry) => isRun(entry) || isLink(entry));
+  const documents = group.documents.filter(isRun);
   if (documents.length === 0) return null;
-  const links = group.kind === 'liens';
   return (
     <section className="docs-group" aria-labelledby={headingId}>
       <header
-        className={links ? 'docs-group__head docs-group__head--links' : 'docs-group__head'}
+        className="docs-group__head"
         data-step-state={group.kind === 'etape' ? step?.state : undefined}
         data-kind={group.kind === 'etape' ? step?.kind : undefined}
       >
         {group.kind === 'etape' && step ? (
           <StepGlyph state={step.state} kind={step.kind} />
         ) : (
-          <span className="docs-group__icon">{links ? <LinkIcon /> : <FolderIcon />}</span>
+          <span className="docs-group__icon">
+            <FolderIcon />
+          </span>
         )}
         <h3 className="docs-group__title" id={headingId}>
           {group.label}
         </h3>
         {group.kind === 'etape' && step ? <span className="docs-group__state">{stateWord(step.state)}</span> : null}
         {group.kind === 'hors-parcours' ? <span className="docs-group__state">action absente du parcours</span> : null}
-        {links ? (
-          <span className="docs-group__state">
-            déclarés dans <span className="mono">sujet.yaml</span>
-          </span>
-        ) : null}
-        {links ? <Count n={documents.length} one="lien" many="liens" /> : <Count n={documents.length} one="fichier" many="fichiers" />}
+        <Count n={documents.length} one="fichier" many="fichiers" />
       </header>
       <ul className="docs-list">
-        {documents.map((entry) =>
-          isRun(entry) ? (
-            <RunRow
-              key={entry.id}
-              doc={entry}
-              previewing={previewId === entry.id}
-              busy={busyKey === `${entry.id}|open` ? 'open' : busyKey === `${entry.id}|reveal` ? 'reveal' : null}
-              onPreview={onPreview}
-              onGesture={onGesture}
-            />
-          ) : isLink(entry) ? (
-            <LinkRow key={entry.id} doc={entry} />
-          ) : null,
-        )}
+        {documents.map((entry) => (
+          <RunRow
+            key={entry.id}
+            doc={entry}
+            previewing={previewId === entry.id}
+            busy={busyKey === `${entry.id}|open` ? 'open' : busyKey === `${entry.id}|reveal` ? 'reveal' : null}
+            onPreview={onPreview}
+            onGesture={onGesture}
+          />
+        ))}
       </ul>
+    </section>
+  );
+}
+
+interface PjGroupProps {
+  /** Groupe `pj` du serveur ; null quand le sujet n'a ni lien ni fichier joint. */
+  group: DocumentGroup | null;
+  headingId: string;
+  subjectId: string;
+  attachments: SubjectDocumentsData['attachments'];
+  /** Dernier message d'un geste ou d'un ajout sur une pièce ; null sinon. */
+  note: Note | null;
+  busyKey: string | null;
+  previewName: string | null;
+  onPreview: (doc: PjDocument) => void;
+  onGesture: (doc: PjDocument, gesture: DocumentGesture) => void;
+  onRevealFolder: () => void;
+  /** Une pièce ou un lien vient d'être ajouté : relire le sujet et le dire. */
+  onChanged: (text: string) => void;
+}
+
+/**
+ * Groupe « Pièces jointes » (#76, ADR-0044, maquette validée) : en tête la zone de dépôt et « Ajouter un lien » (masqués
+ * quand le sujet est clos), puis les liens de `sujet.yaml` et les fichiers de `pj/`. Pied : « Afficher le dossier » et la
+ * phrase sur le retrait à la main (aucune route de suppression).
+ */
+function PjGroup({ group, headingId, subjectId, attachments, note, busyKey, previewName, onPreview, onGesture, onRevealFolder, onChanged }: PjGroupProps) {
+  const [linkOpen, setLinkOpen] = useState(false);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const entries = group?.documents ?? [];
+  const count = entries.filter((entry) => isLink(entry) || isPj(entry)).length;
+  const formId = `${headingId}-link`;
+  const closeLink = useCallback((): void => {
+    setLinkOpen(false);
+    addRef.current?.focus();
+  }, []);
+  return (
+    <section className="docs-group" aria-labelledby={headingId} id="subj-pj">
+      <header className="docs-group__head docs-group__head--links">
+        <span className="docs-group__icon">
+          <LinkIcon />
+        </span>
+        <h3 className="docs-group__title" id={headingId}>
+          Pièces jointes
+        </h3>
+        <span className="docs-group__state">ajoutées à la main, lues par les actions qui le demandent</span>
+        <span className="docs-group__count">
+          <b className="num">{count}</b> {attachmentsCountText(count)}
+        </span>
+      </header>
+      <p className="docs-note" role="status" data-tone={note?.tone}>
+        {note?.tone === 'error' ? <StatusGlyph status="ECHEC" /> : null}
+        {note?.text}
+      </p>
+      {attachments.writable ? (
+        <>
+          <AttachmentsDrop
+            subjectId={subjectId}
+            maxBytes={attachments.maxBytes}
+            onUploaded={onChanged}
+            aside={
+              <button
+                type="button"
+                ref={addRef}
+                className="pj-add btn"
+                aria-expanded={linkOpen}
+                aria-controls={linkOpen ? formId : undefined}
+                onClick={() => setLinkOpen((open) => !open)}
+              >
+                <LinkIcon />
+                Ajouter un lien
+              </button>
+            }
+          />
+          {linkOpen ? (
+            <div id={formId}>
+              <AttachmentLinkForm subjectId={subjectId} onAdded={(label) => onChanged(`Lien ajouté : ${label}.`)} onClose={closeLink} />
+            </div>
+          ) : null}
+        </>
+      ) : null}
+      {count === 0 ? (
+        <div className="pj-empty">
+          <p className="state">Aucune pièce jointe pour l’instant.</p>
+          <p className="docs-empty__text">
+            {attachments.writable ? (
+              <>
+                Dépose un cahier des charges, un export ou une adresse : les actions du sujet qui déclarent <span className="mono">contexte_sujet</span> les liront.
+              </>
+            ) : (
+              <>Ce sujet est clos : on n’y ajoute plus de pièce.</>
+            )}
+          </p>
+        </div>
+      ) : (
+        <ul className="docs-list">
+          {entries.map((entry) =>
+            isPj(entry) ? (
+              <PjRow
+                key={entry.id}
+                doc={entry}
+                previewing={previewName === entry.name}
+                busy={busyKey === `${entry.id}|open` ? 'open' : busyKey === `${entry.id}|reveal` ? 'reveal' : null}
+                onPreview={onPreview}
+                onGesture={onGesture}
+              />
+            ) : isLink(entry) ? (
+              <LinkRow key={entry.id} doc={entry} />
+            ) : null,
+          )}
+        </ul>
+      )}
+      <div className="pj-foot">
+        {attachments.folderExists ? (
+          <button type="button" className="btn btn--sm" aria-disabled={busyKey === 'pj-folder' ? 'true' : undefined} aria-busy={busyKey === 'pj-folder' ? 'true' : undefined} onClick={onRevealFolder}>
+            <FolderIcon />
+            Afficher le dossier
+          </button>
+        ) : null}
+        <span className="docs-foot">
+          Pour retirer une pièce : supprime le fichier du dossier, ou la ligne dans <span className="mono">sujet.yaml</span>.
+        </span>
+      </div>
     </section>
   );
 }
@@ -213,22 +333,33 @@ function Group({ group, headingId, step, busyKey, previewId, onPreview, onGestur
 interface Note {
   tone: 'ok' | 'error';
   text: string;
+  /** `pj` : le message se lit dans le groupe « Pièces jointes » (il est en bas du panneau), sinon en tête du panneau. */
+  scope?: 'pj';
 }
 
 /**
  * Panneau « Documents » de la page d'un sujet (ADR-0033, D113, variante A) : un groupe par étape dans l'ordre de la
- * frise, « Hors parcours », puis les liens de `sujet.yaml` en fin de panneau. Le serveur calcule la liste ; le web la met
- * en phrases. Le nom d'un fichier texte ouvre l'aperçu latéral, les autres s'ouvrent dans l'application Windows (sauf `.html`, sans bouton Ouvrir). Un fichier indisponible perd ses boutons (D165).
+ * frise, « Hors parcours », puis les pièces jointes (#76, ADR-0044 : liens de `sujet.yaml` et fichiers de `pj/`) en fin de
+ * panneau. Le serveur calcule la liste ; le web la met en phrases. Le nom d'un fichier texte ouvre l'aperçu latéral, les
+ * autres s'ouvrent dans l'application Windows (sauf `.html`, sans bouton Ouvrir). Un fichier indisponible perd ses boutons (D165).
+ * `reload` relit le sujet après un ajout.
  */
-export function SubjectDocuments({ data, documents }: { data: SubjectDetail; documents: SubjectDocumentsData }) {
+export function SubjectDocuments({ data, documents, reload }: { data: SubjectDetail; documents: SubjectDocumentsData; reload: () => void }) {
   const steps = data.timeline?.steps ?? [];
   const baseId = useId();
   const groups = orderGroupsForDisplay(documents.groups);
+  const producedGroups = groups.filter((group) => group.kind !== 'pj');
+  const pjGroup = groups.find((group) => group.kind === 'pj') ?? null;
+  const attachments = attachmentsOrDefault(documents.attachments);
   const files = documents.groups.reduce((sum, group) => sum + group.documents.filter(isRun).length, 0);
   const links = documents.groups.reduce((sum, group) => sum + group.documents.filter(isLink).length, 0);
-  const total = files + links;
+  const attached = documents.groups.reduce((sum, group) => sum + group.documents.filter(isPj).length, 0);
+  const total = files + links + attached;
+  // Le groupe des pièces jointes se rend dès qu'on peut y déposer, ou qu'il a de quoi montrer.
+  const showPj = attachments.writable || pjGroup !== null;
 
   const [previewRef, setPreviewRef] = useState<PreviewRef | null>(null);
+  const [pjPreviewName, setPjPreviewName] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const busyRef = useRef(false);
@@ -237,6 +368,11 @@ export function SubjectDocuments({ data, documents }: { data: SubjectDetail; doc
   const previewDoc = findPreviewDocument(documents.groups, previewRef);
   const previewStep = previewDoc?.stepId ? (steps.find((step) => step.id === previewDoc.stepId)?.label ?? null) : null;
   const previewKey = previewRef?.key ?? null;
+  // Une pièce s'aperçoit par son nom, tant qu'elle est listée avec un aperçu permis.
+  const pjPreviewDoc =
+    pjPreviewName === null
+      ? null
+      : (pjGroup?.documents.find((entry): entry is PjDocument => isPj(entry) && entry.name === pjPreviewName && entry.access.preview) ?? null);
 
   // Un succès s'efface seul ; une erreur reste jusqu'au geste suivant.
   useEffect(() => {
@@ -253,10 +389,24 @@ export function SubjectDocuments({ data, documents }: { data: SubjectDetail; doc
     (document.getElementById(nameDomId(previewKey)) ?? document.getElementById('subj-docs'))?.focus();
   }, [previewKey, previewDoc]);
 
+  // Même règle pour une pièce retirée à la main pendant l'aperçu.
+  useEffect(() => {
+    if (pjPreviewName === null || pjPreviewDoc !== null) return;
+    const name = pjPreviewName;
+    setPjPreviewName(null);
+    setNote({ tone: 'ok', text: 'Aperçu fermé : cette pièce n’est plus dans la liste.', scope: 'pj' });
+    (document.getElementById(pjNameDomId(name)) ?? document.getElementById('subj-pj'))?.focus();
+  }, [pjPreviewName, pjPreviewDoc]);
+
   const close = useCallback((): void => {
     if (previewKey !== null) document.getElementById(nameDomId(previewKey))?.focus();
     setPreviewRef(null);
   }, [previewKey]);
+
+  const closePj = useCallback((): void => {
+    if (pjPreviewName !== null) document.getElementById(pjNameDomId(pjPreviewName))?.focus();
+    setPjPreviewName(null);
+  }, [pjPreviewName]);
 
   const gesture = useCallback(async (doc: RunDocument, kind: DocumentGesture): Promise<void> => {
     if (busyRef.current) return;
@@ -273,33 +423,81 @@ export function SubjectDocuments({ data, documents }: { data: SubjectDetail; doc
     }
   }, []);
 
+  const subjectId = data.subject.id;
+
+  const pjGesture = useCallback(
+    async (doc: PjDocument, kind: DocumentGesture): Promise<void> => {
+      if (busyRef.current) return;
+      busyRef.current = true;
+      setBusyKey(`${doc.id}|${kind}`);
+      try {
+        await postPjAction(subjectId, doc.name, kind);
+        setNote({ tone: 'ok', scope: 'pj', text: kind === 'open' ? `Ouverture demandée : ${doc.name}.` : `Explorateur demandé : ${doc.name}.` });
+      } catch (error) {
+        setNote({ tone: 'error', scope: 'pj', text: outputErrorText(error instanceof ApiError ? error : { status: -1, code: null, reason: null }) });
+      } finally {
+        busyRef.current = false;
+        setBusyKey(null);
+      }
+    },
+    [subjectId],
+  );
+
+  const revealFolder = useCallback(async (): Promise<void> => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusyKey('pj-folder');
+    try {
+      await revealPjFolder(subjectId);
+      setNote({ tone: 'ok', scope: 'pj', text: 'Explorateur demandé : dossier des pièces jointes.' });
+    } catch (error) {
+      setNote({ tone: 'error', scope: 'pj', text: pjFolderErrorText(error instanceof ApiError ? error.status : -1) });
+    } finally {
+      busyRef.current = false;
+      setBusyKey(null);
+    }
+  }, [subjectId]);
+
   const preview = useCallback((doc: RunDocument): void => {
     setNote(null);
+    setPjPreviewName(null);
     setPreviewRef({ id: doc.id, key: documentKey(doc) });
   }, []);
 
+  const previewPj = useCallback((doc: PjDocument): void => {
+    setNote(null);
+    setPreviewRef(null);
+    setPjPreviewName(doc.name);
+  }, []);
+
+  // Pièce ou lien ajouté : le message se lit dans le groupe, la liste se relit.
+  const changed = useCallback(
+    (text: string): void => {
+      setNote({ tone: 'ok', scope: 'pj', text });
+      reload();
+    },
+    [reload],
+  );
+
   const undeclared = undeclaredText(documents.undeclared);
+  const pjNote = note?.scope === 'pj' ? note : null;
+  const panelNote = note?.scope === 'pj' ? null : note;
   return (
     <Panel tick="accent" className="docs" id="subj-docs" aria-labelledby="subj-docs-title" tabIndex={-1}>
-      <ZoneHeader
-        title="Documents"
-        id="subj-docs-title"
-        count={total}
-        unit={documentsUnit(files, links, data.timeline !== null)}
-      />
-      <p className="docs-note" role="status" data-tone={note?.tone}>
-        {note?.tone === 'error' ? <StatusGlyph status="ECHEC" /> : null}
-        {note?.text}
+      <ZoneHeader title="Documents" id="subj-docs-title" count={total} unit={documentsUnit(files, links, data.timeline !== null, attached)} />
+      <p className="docs-note" role="status" data-tone={panelNote?.tone}>
+        {panelNote?.tone === 'error' ? <StatusGlyph status="ECHEC" /> : null}
+        {panelNote?.text}
       </p>
-      {total === 0 ? (
+      {total === 0 && !showPj ? (
         <>
           <p className="state">Aucun document pour l’instant.</p>
           <p className="docs-empty__text">
-            Les fichiers que les actions déclarent produire (<span className="mono">outputs</span> du manifeste) et les liens de <span className="mono">sujet.yaml</span> apparaîtront ici.
+            Les fichiers que les actions déclarent produire (<span className="mono">outputs</span> du manifeste) et les pièces jointes du sujet apparaîtront ici.
           </p>
         </>
       ) : (
-        groups.map((group, index) => (
+        producedGroups.map((group, index) => (
           <Group
             key={group.key}
             group={group}
@@ -312,6 +510,21 @@ export function SubjectDocuments({ data, documents }: { data: SubjectDetail; doc
           />
         ))
       )}
+      {showPj ? (
+        <PjGroup
+          group={pjGroup}
+          headingId={`${baseId}-pj`}
+          subjectId={subjectId}
+          attachments={attachments}
+          note={pjNote}
+          busyKey={busyKey}
+          previewName={pjPreviewDoc?.name ?? null}
+          onPreview={previewPj}
+          onGesture={pjGesture}
+          onRevealFolder={() => void revealFolder()}
+          onChanged={changed}
+        />
+      ) : null}
       {documents.partial ? <p className="docs-foot">{partialText(documents.runsScanned, documents.runsTotal)}. Un fichier écrit seulement par un run plus ancien n’apparaît pas ; il reste accessible depuis la page de son run.</p> : null}
       {documents.truncated ? <p className="docs-foot">Liste tronquée : seuls les fichiers les plus récents sont affichés.</p> : null}
       {undeclared ? <p className="docs-foot">{undeclared}.</p> : null}
@@ -320,9 +533,9 @@ export function SubjectDocuments({ data, documents }: { data: SubjectDetail; doc
           <StatusGlyph status="TIMEOUT" /> {warning}
         </p>
       ))}
-      {total > 0 ? (
+      {files > 0 ? (
         <p className="docs-foot">
-          Les fichiers s’ouvrent là où le run les a écrits, sans copie.{data.timeline !== null ? ' Les étapes sans fichier ne sont pas listées : la frise les montre.' : ''}
+          Les fichiers produits s’ouvrent là où le run les a écrits, sans copie.{data.timeline !== null ? ' Les étapes sans fichier ne sont pas listées : la frise les montre.' : ''}
         </p>
       ) : null}
       {previewDoc ? (
@@ -332,6 +545,16 @@ export function SubjectDocuments({ data, documents }: { data: SubjectDetail; doc
           busy={busyKey === `${previewDoc.id}|open` ? 'open' : busyKey === `${previewDoc.id}|reveal` ? 'reveal' : null}
           onClose={close}
           onGesture={(kind) => void gesture(previewDoc, kind)}
+        />
+      ) : null}
+      {pjPreviewDoc ? (
+        <DocumentPreview
+          doc={pjPreviewDoc}
+          subjectId={subjectId}
+          stepLabel={null}
+          busy={busyKey === `${pjPreviewDoc.id}|open` ? 'open' : busyKey === `${pjPreviewDoc.id}|reveal` ? 'reveal' : null}
+          onClose={closePj}
+          onGesture={(kind) => void pjGesture(pjPreviewDoc, kind)}
         />
       ) : null}
     </Panel>

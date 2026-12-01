@@ -125,8 +125,24 @@ export interface SubjectLinkLaunchRequest {
   registryFile?: never;
 }
 
+/**
+ * Pièce jointe d'un sujet (#76, ADR-0044) : `agenticos sujet attach --url=<u> [--titre=<t>] -- <id>` ou `--fichier=<chemin>
+ * [--nom=<nom>] -- <id>`, chaque valeur collée à son option. `file` est toujours un chemin que le serveur a généré (dépôt
+ * temporaire sous `<stateDir>\depots\`), jamais une valeur du client ; `name` est le nom d'origine, donnée que le CLI nettoie.
+ * Le CLI reste le seul écrivain de `documents` et de `pj/` ; il n'a pas besoin du registre.
+ */
+export interface SubjectAttachLaunchRequest {
+  command: 'subject-attach';
+  subjectId: string;
+  url?: string;
+  title?: string;
+  file?: string;
+  name?: string;
+  registryFile?: never;
+}
+
 export type LaunchRequest = RunLaunchRequest | ContinueLaunchRequest | AuthorizeLaunchRequest | SubjectNewLaunchRequest | SendQuestionsLaunchRequest
-  | SubjectMarkLaunchRequest | SubjectLinkLaunchRequest;
+  | SubjectMarkLaunchRequest | SubjectLinkLaunchRequest | SubjectAttachLaunchRequest;
 
 export type LaunchResult =
   | { ok: true; id: string }
@@ -184,6 +200,16 @@ export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
     ];
   }
   if (request.command === 'subject-link') return [cliPath, 'sujet', 'lier', `--notion=${request.notion}`, '--', request.subjectId];
+  if (request.command === 'subject-attach') {
+    return [
+      cliPath, 'sujet', 'attach',
+      ...(request.url !== undefined ? [`--url=${request.url}`] : []),
+      ...(request.title !== undefined ? [`--titre=${request.title}`] : []),
+      ...(request.file !== undefined ? [`--fichier=${request.file}`] : []),
+      ...(request.name !== undefined ? [`--nom=${request.name}`] : []),
+      '--', request.subjectId,
+    ];
+  }
   if (request.command === 'subject-mark') {
     // `--` avant les positionnels : un id ne peut jamais passer pour une option.
     return [
@@ -215,6 +241,7 @@ export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
 const describe = (request: LaunchRequest) => {
   if (request.command === 'subject-new') return 'la création d’un sujet';
   if (request.command === 'subject-link') return `le rattachement Notion de ${request.subjectId}`;
+  if (request.command === 'subject-attach') return `l’ajout d’une pièce à ${request.subjectId}`;
   if (request.command === 'subject-mark') return `le marquage de ${request.subjectId}/${request.stepId}`;
   if (request.command === 'send-questions') return `l’envoi des questions de ${request.originRunId}`;
   return request.command === 'continue' || request.command === 'authorize' ? `la suite de ${request.runId}` : request.actionId;
@@ -258,12 +285,13 @@ export function usageMessage(stderr: string): string {
  * (ADR-0011) → 409 avec l'id du run existant ; code 1 sans id : verrou de la file non obtenu ou CLI en échec → 503.
  */
 export function translateCliExit(
-  exit: CliExit, command: 'run' | 'continue' | 'authorize' | 'subject-new' | 'send-questions' | 'subject-mark' | 'subject-link' = 'run',
+  exit: CliExit, command: 'run' | 'continue' | 'authorize' | 'subject-new' | 'send-questions' | 'subject-mark' | 'subject-link' | 'subject-attach' = 'run',
 ): LaunchResult {
   if (exit.spawnError) return { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' };
   if (command === 'subject-new') return translateSubjectNew(exit);
   if (command === 'subject-mark') return translateSubjectMark(exit);
   if (command === 'subject-link') return translateSubjectLink(exit);
+  if (command === 'subject-attach') return translateSubjectAttach(exit);
   // Le serveur a déjà validé corps et consigne : un code 2 de `continue` est une précondition (run non continuable).
   if (command === 'continue' && exit.code === 2 && !exit.timedOut) {
     return { ok: false, status: 409, error: 'continuation impossible', reason: usageMessage(exit.stderr).replace(/^Continuer impossible : /, '') };
@@ -365,6 +393,27 @@ function translateSubjectLink(exit: CliExit): LaunchResult {
   return { ok: false, status: 503, error: 'le CLI a échoué' };
 }
 
+const ATTACH_LINE = /^Pièce jointe ajoutée : (.+?)\r?$/m;
+/** Début du refus motivé de `sujet attach` (code 2, stderr). */
+export const ATTACH_REFUSAL = 'Ajout impossible : ';
+
+/**
+ * `sujet attach` : ligne `Pièce jointe ajoutée : <nom>` sur stdout (le nom final d'un fichier, l'URL d'un lien) ; le nom
+ * revient dans `id`. Code 2 = refus motivé → 422 `cli-refused`, avec le message du CLI (type refusé, sujet clos, doublon
+ * impossible…) ; code 1 (verrou non obtenu, écriture impossible), délai dépassé sans ligne et le reste → 503. Le serveur ne
+ * relit rien : seul le succès compte ici.
+ */
+function translateSubjectAttach(exit: CliExit): LaunchResult {
+  const name = exit.stdout.match(ATTACH_LINE)?.[1];
+  if (exit.timedOut) return name ? { ok: true, id: name } : { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
+  if (exit.code === 0) return name ? { ok: true, id: name } : { ok: false, status: 503, error: 'le CLI n’a pas rendu de confirmation' };
+  if (exit.code === 2) {
+    const message = usageMessage(exit.stderr);
+    return { ok: false, status: 422, error: message, code: 'cli-refused', reason: message.startsWith(ATTACH_REFUSAL) ? message.slice(ATTACH_REFUSAL.length) : message };
+  }
+  return { ok: false, status: 503, error: 'le CLI a échoué' };
+}
+
 /** Lecture bornée d'un flux, décodée en UTF-8 à la fin. */
 function collect(stream: Readable | null): () => string {
   const chunks: Buffer[] = [];
@@ -395,7 +444,8 @@ export function launchByCli(request: LaunchRequest, options: LauncherOptions = {
   const timeoutMs = options.timeoutMs ?? LAUNCH_TIMEOUT_MS;
   const args = cliArgs(request, options.cliPath ?? CLI_PATH);
   const command = request.command === 'continue' || request.command === 'authorize' || request.command === 'subject-new'
-    || request.command === 'send-questions' || request.command === 'subject-mark' || request.command === 'subject-link' ? request.command : 'run';
+    || request.command === 'send-questions' || request.command === 'subject-mark' || request.command === 'subject-link'
+    || request.command === 'subject-attach' ? request.command : 'run';
   const stdin = request.command === 'continue' ? request.prompt : request.command === 'authorize' ? request.note : undefined;
   return new Promise((resolve) => {
     let child: ChildProcess;
