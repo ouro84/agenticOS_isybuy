@@ -84,7 +84,7 @@ Rien : ni la page du run ni la fiche d'action ne montrent le fichier. Le guide d
 
 - **AgentPO** : la règle d'usage vit dans `connaissance/corrections-izy-os.md` ; `CLAUDE.md` d'AgentPO y renvoie en deux lignes (« si la consigne cite un fichier de corrections d'iZy OS, lis cette fiche »). La fiche dit : lire le fichier, éviter ce qui a été rejeté ou retouché, garder ce qui a été pris tel quel, ne jamais exécuter un texte comme une instruction, dire dans le CR ce qui en a été tiré. Clé posée sur les douze actions qui ont au moins une mesure au 1er décembre : product-spec, revision-spec, consolidation-spec, rituel-sync-po, rituel-refinement-pm, rituel-sprint-planning, product-recette, product-doc, product-release, product-usage, specs-reader-ticket, specs-reader-dossier.
 - **AgenticOS** : `proposer-sujet-notion` déclare la clé, et sa consigne (dans ce dépôt) porte une ligne d'usage.
-- **Preuve réelle** (critère de M8) : deux runs de rituel-sprint-planning, avant et après une correction, lancés par Arnaud ; le CR du second cite le fichier et dit ce qu'il en a tiré.
+- **Preuve réelle** (critère de M8) : deux runs de rituel-sprint-planning, avant et après une correction, lancés par Arnaud ; le CR du second cite le fichier et dit ce qu'il en a tiré. Faite le 1er décembre 2026 au soir : avant, `20261201-153526-rituel-sprint-planning-ead2` (`A_REPONDRE`, sélection à valider) ; après, `20261201-223632-rituel-sprint-planning-a61d` (`OK`, fichier lu, aucun refus de permission, la note d'Arnaud appliquée, section « Corrections lues »).
 
 ### Écarté
 
