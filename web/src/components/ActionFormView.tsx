@@ -6,7 +6,7 @@ import type { ActionSummary, PlannedView, RunSummary, SubjectItem, SubjectPrefil
 import { activityOf, isLaunchable, lastResultOf, preflight, preflightReady } from '../actionsModel.ts';
 import type { LastResult, PreflightCheck } from '../actionsModel.ts';
 import { formatDate, formatWhen, plural, runnerLabel } from '../format.ts';
-import { useLinkState, useQualityReport, useSubjects } from '../hooks.ts';
+import { useAutonomy, useLinkState, useQualityReport, useSubjects } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel, matchesPattern } from '../launch.ts';
 import { modelOptions } from '../modelLabel.ts';
 import type { ModelChoice } from '../modelLabel.ts';
@@ -19,6 +19,7 @@ import { ActionsScreen, NextPassage } from './ActionsView.tsx';
 import type { ActionsContext } from './ActionsView.tsx';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { ActionQualityBlock } from './ActionQualityBlock.tsx';
+import { AutonomyBlock } from './AutonomyBlock.tsx';
 import { ActionBrief } from './ActionTip.tsx';
 import { Slot } from './Hud.tsx';
 import { SkeletonZone } from './Skeleton.tsx';
@@ -283,6 +284,8 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
   const qualityPoll = useQualityReport(30);
   const quality = qualityPoll.data;
   const qualityLink = useLinkState();
+  // Autonomie (#44) : même discrétion que la qualité ; une erreur de lecture tait le bloc.
+  const autonomyPoll = useAutonomy();
   const prevolTitleId = useId();
   // Modèle (#81, ADR-0042) : null = défaut de l'action, rien n'est envoyé ; un choix vaut pour ce run, ses suites et Rejouer.
   const modelTitleId = useId();
@@ -558,6 +561,9 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
       <SkeletonZone waiting={isWaiting(qualityPoll.loading, quality, qualityPoll.error, qualityLink)} label="de la qualité" skeleton={<QualityBlockSkeleton />}>
         {quality ? <ActionQualityBlock actionId={action.id} report={quality} /> : null}
       </SkeletonZone>
+      {autonomyPoll.data && action.runner === 'claude' && !removed ? (
+        <AutonomyBlock actionId={action.id} label={action.label} state={autonomyPoll.data} onChanged={autonomyPoll.reload} />
+      ) : null}
 
       <section className="ordre__section" aria-labelledby={paramsTitleId}>
         <h4 className="ordre__sub" id={paramsTitleId}>

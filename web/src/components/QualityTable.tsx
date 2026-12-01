@@ -4,6 +4,9 @@
 // Sous 1 400 px les motifs passent dans le dépli, sous 1 100 px une carte par action (quality.css). Les textes cités sont affichés
 // par React, jamais interprétés.
 
+import { setLevel } from '../autonomyApi.ts';
+import type { AutonomyState } from '../autonomyApi.ts';
+import { ModeBadge } from './AutonomyBits.tsx';
 import { Fragment, useEffect, useId, useMemo, useState } from 'react';
 import type { ActionQuality, QualityDays, QualityReport, RefusalMotif } from '../qualityApi.ts';
 import { formatRate, sortRows } from '../qualityModel.ts';
@@ -141,7 +144,47 @@ function RateCell({ k, label, part, total, trend }: RateCellProps) {
   );
 }
 
-function Streak({ row }: { row: ActionQuality }) {
+function Streak({ row, autonomy, onAutonomyChanged }: { row: ActionQuality; autonomy: AutonomyState | null; onAutonomyChanged: () => void }) {
+  const state = autonomy?.actions[row.actionId];
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const promote = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await setLevel(row.actionId, 'automatique');
+      onAutonomyChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  let mode: React.ReactNode = null;
+  if (state && autonomy) {
+    if (state.niveau === 'automatique') {
+      mode = state.suspendue ? (
+        <ModeBadge mode="suspendue" />
+      ) : autonomy.pause.active ? (
+        <ModeBadge mode="pause" />
+      ) : (
+        <ModeBadge mode="auto">{`Auto${state.gestes30 > 0 ? ` · ${plural(state.gestes30, 'geste', 'gestes')}` : ''}`}</ModeBadge>
+      );
+    } else if (state.niveau === 'apres-5' && row.streak >= 5 && autonomy.readable) {
+      mode = (
+        <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void promote()}>
+          Passer en automatique
+        </button>
+      );
+    }
+  } else if (row.candidate) {
+    mode = (
+      <span className="qrun__cand">
+        <StatusGlyph status="OK" />
+        candidate à l’automatique
+      </span>
+    );
+  }
   return (
     <span className="qrun">
       <span className="gauge" data-tone="OK" aria-hidden="true">
@@ -150,10 +193,10 @@ function Streak({ row }: { row: ActionQuality }) {
         ))}
       </span>
       <b className="num">{row.streak}</b>
-      {row.candidate ? (
-        <span className="qrun__cand">
-          <StatusGlyph status="OK" />
-          candidate à l’automatique
+      {mode ? <span className="qrun__auto">{mode}</span> : null}
+      {error ? (
+        <span className="auto__err" role="alert">
+          {error}
         </span>
       ) : null}
     </span>
@@ -162,6 +205,9 @@ function Streak({ row }: { row: ActionQuality }) {
 
 export interface QualityTableProps {
   report: QualityReport;
+  /** Échelle d'autonomie (#44) : badge Auto ou Suspendue, ou « Passer en automatique » sur une candidate. */
+  autonomy?: AutonomyState | null;
+  onAutonomyChanged?: () => void;
   /** Change la période : le parent refait l'appel. */
   onDays: (days: QualityDays) => void;
   /** Action dépliée à l'ouverture (`?action=` de la route) ; sans effet si elle n'est pas dans le rapport. */
@@ -174,7 +220,7 @@ export interface QualityTableProps {
   loading?: boolean;
 }
 
-export function QualityTable({ report, onDays, openAction = null, now = Date.now(), requestedDays, loading = false }: QualityTableProps) {
+export function QualityTable({ report, onDays, openAction = null, now = Date.now(), requestedDays, loading = false, autonomy = null, onAutonomyChanged = () => undefined }: QualityTableProps) {
   const titleId = useId();
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'decisions', dir: 'desc' });
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(openAction !== null && report.actions.some((row) => row.actionId === openAction) ? [openAction] : []));
@@ -311,7 +357,7 @@ export function QualityTable({ report, onDays, openAction = null, now = Date.now
                     {motifs.length > 0 ? motifs.map((k) => `${motifLabel(k)} ${row.motifs[k]}`).join(' · ') : <span className="faint">aucun rejet</span>}
                   </td>
                   <td className="qt__run" data-label="Tel quel d’affilée">
-                    <Streak row={row} />
+                    <Streak row={row} autonomy={autonomy} onAutonomyChanged={onAutonomyChanged} />
                   </td>
                   <td className="qt__btn">
                     <button type="button" className="btn btn--sm btn--ghost btn--icon" aria-expanded={isOpen} aria-controls={isOpen ? id : undefined} onClick={() => toggle(row.actionId)}>

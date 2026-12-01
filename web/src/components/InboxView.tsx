@@ -12,7 +12,8 @@
 // sous les yeux, relecture au retour, inbox zero joué une fois par passage à zéro).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { InboxItem, RunFilters } from '../api.ts';
-import { useActions, useRuns } from '../hooks.ts';
+import { useActions, useAutonomy, useRuns } from '../hooks.ts';
+import { AutonomyStrip } from './AutonomyBits.tsx';
 import { DAY_MS, arrival, isFailing, localDayKey, passages, startOf, useNow, usePersona } from '../homeData.ts';
 import { useInbox } from '../inbox.tsx';
 import { useDecide } from '../decide.tsx';
@@ -107,6 +108,7 @@ function useToastSlot(): void {
 }
 
 export function InboxView() {
+  const autonomy = useAutonomy();
   const { state, refresh, zeroPlayed } = useInbox();
   const { data, error, loading } = state;
   const screenError = useScreenError(error, 'L’accueil n’a pas pu être lu.');
@@ -186,6 +188,8 @@ export function InboxView() {
         nextPending={actions.loading && !actions.data && !actions.error}
         now={now}
       />
+
+      <AutonomyStrip state={autonomy.data} onChanged={autonomy.reload} />
 
       <HomeTodo provided={hasTodoProvider(actions.data?.items)} />
       <HomeSubjects />

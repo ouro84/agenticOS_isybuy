@@ -14,7 +14,7 @@ import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import { declaredParams, prefillFor } from '../registry/journeys.ts';
-import { CLI_FLAG_NAMES, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
+import { CLI_FLAG_NAMES, ID_PATTERN, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import { isModelChoice, MODEL_CHOICES } from '../runs/model.ts';
 import type { ModelChoice } from '../runs/model.ts';
 import { journeysView, subjectFieldsOf, subjectRefsOf } from '../registry/view.ts';
@@ -56,6 +56,11 @@ import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
 import { buildDecideQueue, decideKindOf, isRecettePending, isRecetteRun } from './decide.ts';
+import { buildAutonomyView } from './autonomy.ts';
+import type { AutonomyRunInput } from './autonomy.ts';
+import { readAutonomy } from '../autonomy/file.ts';
+import { isProposableToolName } from '../runs/proposals.ts';
+import { readRunAuto } from '../runs/store.ts';
 import type { DecideItem, DecideQueue } from './decide.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import type { IndexedRun, RunIndex } from './index.ts';
@@ -562,6 +567,13 @@ export function createApp(options: AppOptions): Hono {
   /** report.md du dernier run de la sonde des connecteurs, relu seulement s'il change. */
   const connectorReports = new Map<string, { key: string; text: string | null }>();
   /** Entrées tirées des runs : orphelins non lus de moins de 24 h, puis connecteurs en panne d'après le dernier CR. */
+  /** `autonomie.json` illisible (ADR-0047) : rien d'automatique, et la santé le dit. Relu à chaque sondage (quelques Ko). */
+  const autonomyHealth = (): HealthEntry[] => {
+    const read = readAutonomy();
+    return read.state === 'invalid'
+      ? [{ id: 'autonomie', message: `autonomie.json illisible : rien d’automatique (${read.error}). Corriger ou retirer le fichier.`, at: new Date().toISOString() }]
+      : [];
+  };
   const runHealth = (view: RegistryView): HealthEntry[] => {
     const now = healthNow();
     const runs = index.list();
@@ -600,6 +612,7 @@ export function createApp(options: AppOptions): Hono {
       ...(options.persona?.healthErrors() ?? []),
       ...(options.schedule?.healthErrors() ?? []),
       ...(options.config?.healthErrors() ?? []),
+      ...autonomyHealth(),
     ];
     return c.json({
       epoch: index.epoch,
@@ -1951,6 +1964,98 @@ export function createApp(options: AppOptions): Hono {
     return buildDecideQueue(items);
   };
   app.get('/api/decide', (c) => c.json(decideQueueOf(viewOf(c))));
+
+  /**
+   * Échelle d'autonomie (#44, ADR-0047) : GET /api/autonomy calcule l'état à la lecture (fichier relu à chaque appel, marques
+   * de l'index, registre courant), sans rien écrire. Les réglages lancent `agenticos autonomie` par la porte des lancements,
+   * seul écrivain d'`autonomie.json`, puis relisent le fichier. Aucun texte libre ne passe : niveau en liste fermée, outil
+   * au format MCP, id d'action au motif des ids ; le CLI revalide contre le registre.
+   */
+  const autonomyView = (c: Context) => {
+    const view = viewOf(c);
+    const now = (options.now ?? Date.now)();
+    const actions = view.registry.actions
+      .filter((action) => action.runner === 'claude')
+      .map((action) => ({ id: action.id, proposableTools: [...((action as { proposableTools?: string[] }).proposableTools ?? [])] }));
+    const runs: AutonomyRunInput[] = index.list().map((entry) => ({
+      id: entry.folder,
+      actionId: entry.meta.actionId,
+      createdAt: entry.meta.createdAt,
+      quality: parseQualityMark(entry.marks.qualite, now),
+      auto: readRunAuto((entry.meta as { auto?: unknown }).auto) !== null,
+    }));
+    return buildAutonomyView({ read: readAutonomy(), actions, runs, now });
+  };
+
+  app.get('/api/autonomy', (c) => c.json(autonomyView(c)));
+
+  const AUTONOMY_LEVEL_VALUES: readonly string[] = ['demander', 'apres-5', 'automatique'];
+  const MAX_AUTONOMY_BODY = 1024;
+  const autonomyLaunch = async (c: Context, request: LaunchRequest) => {
+    if (!options.launch) return c.json({ error: 'réglage indisponible sur ce serveur' }, 503);
+    const gated = await gate.launch(options.launch, request, index);
+    if (gated.busy) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
+    const result = gated.result;
+    if (!result.ok) {
+      return c.json({
+        error: result.error, ...(result.code !== undefined && { code: result.code }), ...(result.reason !== undefined && { reason: result.reason }),
+      }, result.status);
+    }
+    return c.json(autonomyView(c));
+  };
+
+  // Déclarée avant `/api/autonomy/:actionId` : la pause n'est jamais lue comme un id d'action.
+  app.post(
+    '/api/autonomy/pause',
+    requireJson,
+    bodyLimit({ maxSize: MAX_AUTONOMY_BODY, onError: (c) => c.json({ error: 'corps trop long (1 Ko au plus)' }, 413) }),
+    async (c) => {
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const value = read.value;
+      if (!isPlainObject(value) || Object.keys(value).length !== 1 || typeof value.active !== 'boolean') {
+        return c.json({ error: 'le corps doit être { "active": true | false }' }, 400);
+      }
+      if (!options.registryFile) return c.json({ error: 'réglage indisponible sur ce serveur' }, 503);
+      return autonomyLaunch(c, { command: 'autonomy', pause: value.active, registryFile: options.registryFile });
+    },
+  );
+
+  app.post(
+    '/api/autonomy/:actionId',
+    requireJson,
+    bodyLimit({ maxSize: MAX_AUTONOMY_BODY, onError: (c) => c.json({ error: 'corps trop long (1 Ko au plus)' }, 413) }),
+    async (c) => {
+      const actionId = c.req.param('actionId');
+      if (!ID_PATTERN.test(actionId) || actionId.length > 64) return c.json({ error: 'identifiant d’action invalide' }, 400);
+      const action = viewOf(c).registry.actions.find((candidate) => candidate.id === actionId);
+      if (!action) return c.json({ error: 'action inconnue ou invalide au registre' }, 404);
+      if (action.runner !== 'claude') return c.json({ error: 'seule une action claude a un niveau d’autonomie' }, 409);
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const value = read.value;
+      const keys = isPlainObject(value) ? Object.keys(value) : [];
+      if (!isPlainObject(value) || keys.length !== 1) {
+        return c.json({ error: 'le corps doit être { "niveau" }, { "accorder" } ou { "retirer" }' }, 400);
+      }
+      const registryFile = options.registryFile;
+      if (!registryFile) return c.json({ error: 'réglage indisponible sur ce serveur' }, 503);
+      if (keys[0] === 'niveau') {
+        if (typeof value.niveau !== 'string' || !AUTONOMY_LEVEL_VALUES.includes(value.niveau)) {
+          return c.json({ error: 'niveau attendu : demander, apres-5 ou automatique' }, 400);
+        }
+        return autonomyLaunch(c, { command: 'autonomy', actionId, niveau: value.niveau as 'demander' | 'apres-5' | 'automatique', registryFile });
+      }
+      if (keys[0] === 'accorder' || keys[0] === 'retirer') {
+        const tool = value[keys[0]];
+        if (typeof tool !== 'string' || !isProposableToolName(tool)) return c.json({ error: 'outil invalide : nom MCP complet attendu' }, 400);
+        return autonomyLaunch(c, keys[0] === 'accorder'
+          ? { command: 'autonomy', actionId, accorder: tool, registryFile }
+          : { command: 'autonomy', actionId, retirer: tool, registryFile });
+      }
+      return c.json({ error: 'le corps doit être { "niveau" }, { "accorder" } ou { "retirer" }' }, 400);
+    },
+  );
 
   /**
    * Qualité par action (#42, ADR-0039) : GET /api/quality?days=1|7|30 (absent : 30 ; toute autre valeur ou tout autre

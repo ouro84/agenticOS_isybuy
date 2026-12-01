@@ -23,6 +23,7 @@ import { readPieces } from '../subjects/pieces.ts';
 import type { Action, ClaudeAction, PrepareStep } from '../registry/schema.ts';
 import { continuationCostByModel, differentialCost, referenceCost } from './continue.ts';
 import { correctionsContextFor } from './corrections.ts';
+import { runAutoFollowUp } from './auto.ts';
 import { isModelId, modelCosts } from './model.ts';
 import { LockTimeoutError, withQueueLock } from './lock.ts';
 import {
@@ -281,6 +282,9 @@ export async function runWorker(id: string): Promise<void> {
     await runWorkerCore(id);
   } finally {
     if (!wasFinal) {
+      // Échelle d'autonomie (ADR-0047) : geste automatique avant le toast, qui le dit. Ne lève jamais ; rien d'écrit
+      // pour une action qui n'est pas au niveau automatique.
+      await runAutoFollowUp(id);
       notifyRunEnd(id);
       // Le toast meurt avec le worker (cli.ts sort aussitôt) : on attend sa fin, plafonnée.
       await awaitToasts();

@@ -145,8 +145,20 @@ export interface SubjectAttachLaunchRequest {
   registryFile?: never;
 }
 
+/**
+ * Échelle d'autonomie (#44, ADR-0047) : `agenticos autonomie --niveau=<n>|--accorder=<outil>|--retirer=<outil> --registry
+ * <fichier> -- <action>`, ou `agenticos autonomie --pause=on|off --registry <fichier>`. Niveau en liste fermée, outil au
+ * format MCP et id d'action au motif des ids, validés par la route ; le CLI revalide contre le registre et reste le seul
+ * écrivain d'`autonomie.json`.
+ */
+export type AutonomyLaunchRequest =
+  | { command: 'autonomy'; actionId: string; niveau: 'demander' | 'apres-5' | 'automatique'; registryFile: string }
+  | { command: 'autonomy'; actionId: string; accorder: string; registryFile: string }
+  | { command: 'autonomy'; actionId: string; retirer: string; registryFile: string }
+  | { command: 'autonomy'; pause: boolean; registryFile: string };
+
 export type LaunchRequest = RunLaunchRequest | ContinueLaunchRequest | AuthorizeLaunchRequest | SubjectNewLaunchRequest | SendQuestionsLaunchRequest
-  | SubjectMarkLaunchRequest | SubjectLinkLaunchRequest | SubjectAttachLaunchRequest;
+  | SubjectMarkLaunchRequest | SubjectLinkLaunchRequest | SubjectAttachLaunchRequest | AutonomyLaunchRequest;
 
 export type LaunchResult =
   | { ok: true; id: string }
@@ -203,6 +215,11 @@ export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
       '--registry', request.registryFile,
     ];
   }
+  if (request.command === 'autonomy') {
+    if ('pause' in request) return [cliPath, 'autonomie', `--pause=${request.pause ? 'on' : 'off'}`, '--registry', request.registryFile];
+    const option = 'niveau' in request ? `--niveau=${request.niveau}` : 'accorder' in request ? `--accorder=${request.accorder}` : `--retirer=${request.retirer}`;
+    return [cliPath, 'autonomie', option, '--registry', request.registryFile, '--', request.actionId];
+  }
   if (request.command === 'subject-link') return [cliPath, 'sujet', 'lier', `--notion=${request.notion}`, '--', request.subjectId];
   if (request.command === 'subject-attach') {
     return [
@@ -248,6 +265,7 @@ const describe = (request: LaunchRequest) => {
   if (request.command === 'subject-link') return `le rattachement Notion de ${request.subjectId}`;
   if (request.command === 'subject-attach') return `l’ajout d’une pièce à ${request.subjectId}`;
   if (request.command === 'subject-mark') return `le marquage de ${request.subjectId}/${request.stepId}`;
+  if (request.command === 'autonomy') return 'pause' in request ? 'la pause autonome' : `l’autonomie de ${request.actionId}`;
   if (request.command === 'send-questions') return `l’envoi des questions de ${request.originRunId}`;
   return request.command === 'continue' || request.command === 'authorize' ? `la suite de ${request.runId}` : request.actionId;
 };
@@ -290,9 +308,10 @@ export function usageMessage(stderr: string): string {
  * (ADR-0011) → 409 avec l'id du run existant ; code 1 sans id : verrou de la file non obtenu ou CLI en échec → 503.
  */
 export function translateCliExit(
-  exit: CliExit, command: 'run' | 'continue' | 'authorize' | 'subject-new' | 'send-questions' | 'subject-mark' | 'subject-link' | 'subject-attach' = 'run',
+  exit: CliExit, command: 'run' | 'continue' | 'authorize' | 'subject-new' | 'send-questions' | 'subject-mark' | 'subject-link' | 'subject-attach' | 'autonomy' = 'run',
 ): LaunchResult {
   if (exit.spawnError) return { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' };
+  if (command === 'autonomy') return translateAutonomy(exit);
   if (command === 'subject-new') return translateSubjectNew(exit);
   if (command === 'subject-mark') return translateSubjectMark(exit);
   if (command === 'subject-link') return translateSubjectLink(exit);
@@ -380,6 +399,26 @@ function translateSubjectMark(exit: CliExit): LaunchResult {
   return { ok: false, status: 503, error: 'le CLI a échoué' };
 }
 
+/** Début du refus motivé de `agenticos autonomie` (code 2, stderr) ; même texte que `AUTONOMY_PREFIX`. */
+export const AUTONOMY_REFUSAL = 'Autonomie impossible : ';
+
+/**
+ * `agenticos autonomie` : code 0 = écrit (ou déjà dans cet état) ; code 2 « Autonomie impossible : … » = refus motivé → 409
+ * `cli-refused` ; autre code 2 = usage refusé (400) ; le reste → 503. Le serveur relit le fichier après la sortie.
+ */
+function translateAutonomy(exit: CliExit): LaunchResult {
+  if (exit.timedOut) return { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
+  if (exit.code === 0) return { ok: true, id: 'autonomie' };
+  if (exit.code === 2) {
+    const message = usageMessage(exit.stderr);
+    if (message.startsWith(AUTONOMY_REFUSAL)) {
+      return { ok: false, status: 409, error: 'réglage refusé', code: 'cli-refused', reason: message.slice(AUTONOMY_REFUSAL.length) };
+    }
+    return { ok: false, status: 400, error: message };
+  }
+  return { ok: false, status: 503, error: 'le CLI a échoué' };
+}
+
 const LINK_LINE = /^Sujet (\S+) lié\r?$/m;
 /** Début du refus motivé de `sujet lier` (code 2, stderr). */
 export const LINK_REFUSAL = 'Rattachement impossible : ';
@@ -455,7 +494,7 @@ export function launchByCli(request: LaunchRequest, options: LauncherOptions = {
   const args = cliArgs(request, options.cliPath ?? CLI_PATH);
   const command = request.command === 'continue' || request.command === 'authorize' || request.command === 'subject-new'
     || request.command === 'send-questions' || request.command === 'subject-mark' || request.command === 'subject-link'
-    || request.command === 'subject-attach' ? request.command : 'run';
+    || request.command === 'subject-attach' || request.command === 'autonomy' ? request.command : 'run';
   const stdin = request.command === 'continue' ? request.prompt : request.command === 'authorize' ? request.note : undefined;
   return new Promise((resolve) => {
     let child: ChildProcess;

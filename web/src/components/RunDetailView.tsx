@@ -29,6 +29,7 @@ import { SubjectInherit } from './RunSubject.tsx';
 import { SubjectBadge } from './SubjectBadge.tsx';
 import { RunRecorderTrack, RunStepsList } from './RunRecorder.tsx';
 import { Transcript } from './Transcript.tsx';
+import { AutoTrace } from './AutonomyBits.tsx';
 import '../run.css';
 
 // Rendu Markdown du CR (react-markdown, remark-gfm : environ 130 Ko) dans son propre morceau, chargé à la demande.
@@ -226,6 +227,7 @@ export function RunDetailView({ id }: { id: string }) {
       {run ? (
         <div className="run-stack">
           {isLive ? <LiveBar key="head-live" run={run} digest={digest} now={now} stop={stop} /> : <RunFinale key="head-done" run={run} />}
+          <AutoTrace key="autotrace" actionId={run.actionId} meta={run.meta} parentRunId={run.parentRunId ?? null} />
           {/* Zone d'alerte de l'arrêt, toujours montée au même endroit : un échec d'envoi, ou le 409 « déjà terminé »
               qui survit à la barre du run. */}
           <div key="stopalert" className="stopalert" role="alert" data-tone={stop.error ? 'error' : 'info'}>

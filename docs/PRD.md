@@ -326,6 +326,15 @@ Ce qu'Arnaud pense du travail de chaque agent se lit à l'écran, sans rien lui 
 - R128. **Corrections réinjectées.** Une action qui déclare `corrections` reçoit, à chaque lancement sans parent, mes dernières décisions sur ses runs précédents (retouchées ou rejetées, et prises tel quel, quotas séparés, fenêtre en jours), dans un fichier `corrections.json` du dossier du run écrit par `agenticos run`, avec l'avant et l'après de chaque décision (ADR-0046, issue #43).
 - R129. **Des données, pas des instructions.** Le run ne reçoit qu'une ligne fixe de l'OS (chemin du fichier et deux nombres) et le dossier en `--add-dir` : aucun texte de correction ni aperçu d'agent n'entre dans la consigne ni dans les arguments de `claude`. Le fournisseur dit dans sa propre consigne comment s'en servir (ADR-0001).
 
+### 6.17 L'échelle d'autonomie (M8)
+
+- R130. **Trois niveaux par action.** Toujours demander, après 5 (défaut), automatique. Une action passe en automatique sur mon clic seulement : à 5 décisions d'affilée prises tel quel, l'écran Qualité et la fiche le proposent, et je peux forcer avant. Le niveau vit dans `state/autonomie.json`, écrit par la seule commande `agenticos autonomie`, que le serveur lance (ADR-0047, issue #44).
+- R131. **Ce que fait l'automatique.** Un run `A_REPONDRE` reçoit ses réponses seul : la recommandation, « plus tard » pour une question non bloquante sans recommandation ; une question bloquante sans recommandation me le laisse. Un run `A_VALIDER` n'est autorisé seul que si chaque outil proposé a mon accord explicite. Révisions et recettes restent toujours à moi.
+- R132. **Écritures externes verrouillées.** Une écriture Jira ou Notion (tout outil proposable) ne part jamais sans mon accord, donné action par action et outil par outil sur la fiche, par un dialogue à deux clics, et seulement si l'outil est encore proposable au manifeste. Autorisation tout ou rien.
+- R133. **Suspension.** Deux décisions d'affilée retouchées ou rejetées après le passage en automatique suspendent l'action, sans rien écrire ; la proposition de reprise revient à 5 tel quel d'affilée.
+- R134. **Garde-fous.** Au plus deux gestes automatiques par chaîne de runs ; une pause autonome globale coupe tout. Le plafond de 10 runs automatiques par jour reste à M9.
+- R135. **Trace, pas de mesure.** Un geste automatique est fait par le worker en fin de run, par `agenticos continue --auto`, qui revérifie tout. Il se voit sur la page du run, l'accueil et l'écran Qualité, et ne laisse aucune marque `qualite` : il ne nourrit pas la série.
+
 ## 7. Contraintes
 
 - Windows 11, PowerShell 5.1 pour les tâches planifiées, Node 24, Claude Code ≥ 2.1.

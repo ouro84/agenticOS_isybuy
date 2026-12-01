@@ -15,7 +15,7 @@ import { maskSecrets } from './secrets.ts';
 import { isFinal } from './status.ts';
 import { isQuietTodoRead } from './todo.ts';
 import type { RunStatus } from './status.ts';
-import { AGENTICOS_ROOT, appendTranscript, readMeta, runPath } from './store.ts';
+import { AGENTICOS_ROOT, appendTranscript, readAutoFollowUp, readMeta, runPath } from './store.ts';
 
 /**
  * Statuts qui déclenchent un toast : tous les finaux sauf `OK` et `ARRETE` (un arrêt est demandé par Arnaud lui-même,
@@ -178,8 +178,13 @@ export function notifyRunEnd(id: string, deps: NotifyDeps = {}): void {
     if (!isFinal(meta.status) || meta.status === 'OK') return;
     // Lecture de la to-do réussie, même partielle : pas de toast (ADR-0030) ; une panne, un échec ou un délai en gardent un.
     if (isQuietTodoRead(meta.action, meta.status)) return;
+    // Geste automatique parti (ADR-0047) : le toast dit qu'iZy OS a décidé, pas qu'une décision attend.
+    const follow = readAutoFollowUp((meta as { autoFollowUp?: unknown }).autoFollowUp);
+    const cause = follow?.outcome === 'lance'
+      ? (meta.status === 'A_REPONDRE' ? 'iZy OS a répondu pour toi' : 'iZy OS a autorisé pour toi')
+      : meta.cause;
     const decision = planToast(
-      { id, status: meta.status, cause: meta.cause, label: meta.action.label },
+      { id, status: meta.status, cause, label: meta.action.label },
       { env: deps.env, platform: deps.platform },
     );
     if ('skip' in decision) {

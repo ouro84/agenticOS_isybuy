@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api.ts';
 import { useScreenError } from '../healthState.ts';
-import { useDelayedSkeleton, useLinkState } from '../hooks.ts';
+import { useAutonomy, useDelayedSkeleton, useLinkState } from '../hooks.ts';
 import { plural } from '../format.ts';
 import { fetchQuality } from '../qualityApi.ts';
 import type { QualityDays, QualityReport } from '../qualityApi.ts';
@@ -66,6 +66,7 @@ function useQuality(days: QualityDays) {
 }
 
 export function QualityView({ openAction = null }: { openAction?: string | null }) {
+  const autonomy = useAutonomy();
   const [days, setDays] = useState<QualityDays>(30);
   const { data, error, loading } = useQuality(days);
   const screenError = useScreenError(error, 'La qualité n’a pas pu être lue.');
@@ -97,7 +98,7 @@ export function QualityView({ openAction = null }: { openAction?: string | null 
         {data ? (
           <>
             <QualityGauges report={data} />
-            <QualityTable report={data} onDays={setDays} openAction={openAction} requestedDays={days} loading={loading} />
+            <QualityTable report={data} onDays={setDays} openAction={openAction} requestedDays={days} loading={loading} autonomy={autonomy.data} onAutonomyChanged={autonomy.reload} />
           </>
         ) : null}
       </SkeletonZone>

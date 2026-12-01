@@ -1,0 +1,268 @@
+/* Échelle d'autonomie (#44, ADR-0047) : bloc de la fiche, dialogue d'accord, bandeau de l'accueil et de « À décider »,
+   trace sur la page d'un run. Maquette validée le 1er décembre 2026 : docs/design/autonomie-44/maquette.html. */
+
+@import './createSubject.css';
+
+/* Badge de mode : ce n'est pas un verdict, donc ni couleur de statut ni capitales (règle des capitales). */
+.modebadge {
+  --badge-fg: var(--color-on-plate);
+  --badge-bg: var(--color-plate);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.modebadge[data-mode='suspendue'] {
+  --badge-fg: var(--color-status-partiel);
+  --badge-bg: var(--color-status-partiel-soft);
+}
+.modebadge[data-mode='pause'] {
+  --badge-fg: var(--color-status-arrete);
+  --badge-bg: var(--color-status-arrete-soft);
+}
+
+/* --- Bloc de la fiche --- */
+.auto {
+  display: grid;
+  gap: 12px;
+}
+.auto__levels {
+  display: flex;
+  width: 100%;
+}
+.auto__levels .seg__item {
+  flex: 1;
+  justify-content: center;
+}
+.auto__state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--text-s);
+  color: var(--color-text-muted);
+}
+.auto__state .line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.auto__state b {
+  color: var(--color-text);
+  font-weight: 600;
+}
+.auto__state a {
+  color: var(--color-accent-strong);
+  text-underline-offset: 3px;
+}
+.auto__does {
+  margin: 0;
+  font-size: var(--text-s);
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+.auto__does strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+.auto__confirm {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--color-status-partiel-soft);
+  border: var(--border-width) solid var(--color-status-partiel);
+}
+.auto__confirm p {
+  margin: 0;
+  font-size: var(--text-s);
+}
+.auto__confirm-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.auto__err {
+  margin: 0;
+  font-size: var(--text-s);
+  color: var(--color-danger-text);
+}
+
+.grants__h {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--text-s);
+  color: var(--color-text-muted);
+}
+.grants {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.grant {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--color-surface-hover);
+  border: var(--border-width) solid var(--color-border);
+}
+.grant[data-on] {
+  background: var(--color-surface);
+  border-color: var(--color-plate);
+}
+.grant[data-stale] {
+  border-style: dashed;
+}
+.grant__tool {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  color: var(--color-text);
+}
+.grant__srv {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: var(--color-text-faint);
+}
+.grant__side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.grant__on {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--color-text);
+}
+.grant__on .glyph {
+  width: 16px;
+  height: 16px;
+  color: var(--color-status-ok);
+}
+.grants__lock {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-faint);
+}
+
+/* --- Dialogue d'accord (deux clics) --- */
+.grantdlg {
+  gap: 12px;
+  padding: 20px 22px;
+  width: min(540px, calc(100vw - 32px));
+}
+.grantdlg__tool {
+  margin: 0;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  background: var(--color-surface-hover);
+}
+.grantdlg__lede {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.grantdlg__list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+.grantdlg__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* --- Bandeau d'autonomie (accueil, « À décider ») --- */
+.autostrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 10px 16px;
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+}
+.autostrip[data-paused] {
+  background: var(--color-status-arrete-soft);
+  border-color: var(--color-status-arrete);
+}
+.autostrip__k {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 15px;
+}
+.autostrip__v {
+  font-size: var(--text-s);
+  color: var(--color-text-muted);
+}
+.autostrip__v b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+.autostrip__err {
+  font-size: var(--text-s);
+  color: var(--color-danger-text);
+}
+.autostrip__btn {
+  margin-left: auto;
+}
+
+/* --- Qualité : cellule « D'affilée » --- */
+.qrun__auto {
+  display: inline-flex;
+  margin-top: 6px;
+}
+
+/* --- Trace sur la page d'un run --- */
+.autotrace {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--color-surface-hover);
+  border: var(--border-width) solid var(--color-border);
+}
+.autotrace > small[role='status'] {
+  grid-column: 1 / -1;
+  color: var(--color-text-muted);
+}
+.autotrace p {
+  margin: 0;
+  font-size: 14.5px;
+}
+.autotrace small {
+  display: block;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+.autotrace a {
+  color: var(--color-accent-strong);
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 820px) {
+  .autostrip__btn,
+  .grant .btn,
+  .auto__levels .seg__item {
+    min-height: var(--touch);
+  }
+}
