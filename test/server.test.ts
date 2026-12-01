@@ -764,7 +764,7 @@ describe('recherche et filtres (AC-4)', () => {
 });
 
 describe('actions du registre (02-04, AC-1 et AC-3)', () => {
-  const WHITELIST = ['agent', 'description', 'details', 'id', 'label', 'modelDefault', 'outputs', 'params', 'planned', 'proposableTools', 'provider', 'runner', 'schedule', 'skill', 'stateOf', 'stateRun', 'url'];
+  const WHITELIST = ['agent', 'description', 'details', 'id', 'label', 'modelDefault', 'outputs', 'params', 'planned', 'proposableTools', 'provider', 'runner', 'schedule', 'skill', 'stateOf', 'stateRun', 'subjectContext', 'url'];
   interface Item { id: string; stateRun: { id: string; status: string; cause: string | null; createdAt: string; queued: boolean; lastFinal?: { id: string; status: string } } | null; [key: string]: unknown }
   const actions = async () => (await json('/api/actions')).items as Item[];
 
