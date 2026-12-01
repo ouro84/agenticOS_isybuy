@@ -273,6 +273,8 @@ export interface TargetView {
 export interface RunDetail extends RunSummary {
   /** Sujet du run (ADR-0029) ; null sans rattachement ou sans index de sujets. */
   subject?: SubjectAttachment | null;
+  /** Pièces du sujet transmises au run (#133, ADR-0045) : `pj:<nom>` / `lien:<url>` ; vide ou absent sans sélection. */
+  subjectPieces?: string[];
   /** Journal détaillé purgé par la rétention (ADR-0028) : date de la purge ; absent ou null sinon. */
   transcriptPurgedAt?: string | null;
   parent?: ChainRef | null;
@@ -711,6 +713,8 @@ export interface ActionSummary {
   stateOf: string | null;
   /** Action claude en mode skill : nom du skill lancé ; null ou absent sinon. */
   skill?: string | null;
+  /** Action qui déclare `contexte_sujet` (#133) : le formulaire propose les pièces du sujet choisi ; absent d'un ancien serveur. */
+  subjectContext?: boolean;
   /** Fiche d'agent du fournisseur (ADR-0021) ; null ou absent sans agent. */
   agent?: string | null;
   /** Modèle d'un lancement sans choix (ADR-0042) ; null hors action claude, absent d'un ancien serveur (pas de sélecteur). */
@@ -855,6 +859,8 @@ export async function launchRun(
   signal?: AbortSignal,
   /** Modèle choisi au lancement (ADR-0042) ; absent : défaut de l'action. */
   model?: 'haiku' | 'sonnet' | 'opus',
+  /** Pièces du sujet cochées (#133) ; absent ou vide : rien n'est envoyé. */
+  pieces?: string[],
 ): Promise<{ id: string }> {
   let res: Response;
   try {
@@ -862,7 +868,7 @@ export async function launchRun(
       method: 'POST',
       signal,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-AgenticOS': '1' },
-      body: JSON.stringify({ actionId, params, ...(subjectId ? { subjectId } : {}), ...(model ? { model } : {}) }),
+      body: JSON.stringify({ actionId, params, ...(subjectId ? { subjectId } : {}), ...(model ? { model } : {}), ...(pieces && pieces.length > 0 ? { pieces } : {}) }),
     });
   } catch (err) {
     if (signal?.aborted) throw err;

@@ -22,6 +22,7 @@ import { LIVENESS_MARGIN_MS, queueMaxWaitMs, runBudgetMs } from './queue.ts';
 import { appendixSections, formatDuration, renderReport } from './report.ts';
 import { TECHNICAL_STATES, VERDICTS, isFinal } from './status.ts';
 import type { RunStatus } from './status.ts';
+import { readPieces } from '../subjects/pieces.ts';
 import { readTreated } from './treated.ts';
 import type { TreatedItem } from './treated.ts';
 
@@ -154,6 +155,11 @@ export interface RunMeta {
   prepare?: PrepareRecord | null;
   /** Sujet rattaché explicitement (ADR-0029), champ de lien écrit par createRun seul ; absent sans sujet. */
   subjectId?: string | null;
+  /**
+   * Pièces du sujet choisies au lancement (ADR-0045) : `pj:<nom>` ou `lien:<url>`, champ de lien écrit par createRun seul,
+   * seulement s'il n'est pas vide. Donnée modifiable à la relecture : forme revérifiée, 50 au plus ; revalidée contre le sujet par le worker.
+   */
+  subjectPieces?: string[];
   /** Cible d'un envoi de questions (ADR-0031), champ de lien écrit par createRun seul ; absent hors envoi. Mal formé à la relecture : null. */
   questionsFrom?: QuestionsFrom | null;
   /**
@@ -245,6 +251,8 @@ export interface RunLink {
   authorization?: RunAuthorization | null;
   /** Sujet rattaché (ADR-0029) : validé par l'appelant (CLI) ; aucune clé écrite sans sujet. */
   subjectId?: string | null;
+  /** Pièces choisies (ADR-0045) : validées par le CLI ; aucune clé écrite si la liste est vide. */
+  subjectPieces?: string[];
   /** Cible d'un envoi de questions (ADR-0031) : composé par le CLI ; aucune clé écrite hors envoi. */
   questionsFrom?: QuestionsFrom | null;
   /** Modèle choisi au lancement (ADR-0042) : validé par le CLI ; aucune clé écrite sans choix. */
@@ -280,6 +288,7 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       permissionDenials: null, outputs: null,
       proposals: null, proposalsError: null, authorization: link.authorization ?? null,
       ...(link.subjectId ? { subjectId: link.subjectId } : {}),
+      ...(link.subjectPieces !== undefined && link.subjectPieces.length > 0 ? { subjectPieces: [...link.subjectPieces] } : {}),
       ...(link.questionsFrom ? { questionsFrom: link.questionsFrom } : {}),
       ...(link.modelChoice ? { modelChoice: link.modelChoice } : {}),
     };
@@ -402,6 +411,8 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     ...(Object.hasOwn(raw, 'bootMs') && { bootMs: finite(raw.bootMs) !== null && (raw.bootMs as number) >= 0 ? raw.bootMs as number : null }),
     // Absent = run sans sujet ; valeur hors motif (donnée synchronisée) = null.
     ...(Object.hasOwn(raw, 'subjectId') && { subjectId: typeof raw.subjectId === 'string' && SUBJECT_ID_PATTERN.test(raw.subjectId) ? raw.subjectId : null }),
+    // Absent = aucune pièce choisie ; liste relue, forme revérifiée (ADR-0045, ADR-0015).
+    ...(Object.hasOwn(raw, 'subjectPieces') && { subjectPieces: readPieces(raw.subjectPieces) }),
     // Absent = aucun choix au lancement ; liste fermée revérifiée, la valeur repart en `--modele` au Rejouer (ADR-0015).
     ...(Object.hasOwn(raw, 'modelChoice') && { modelChoice: isModelChoice(raw.modelChoice) ? raw.modelChoice : null }),
   };

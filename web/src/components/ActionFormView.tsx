@@ -1,7 +1,7 @@
 import { providerLabel } from '../provider.ts';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
-import { fetchRun, fetchSubject, launchRun } from '../api.ts';
+import { ApiError, fetchRun, fetchSubject, launchRun } from '../api.ts';
 import type { ActionSummary, PlannedView, RunSummary, SubjectItem, SubjectPrefill } from '../api.ts';
 import { activityOf, isLaunchable, lastResultOf, preflight, preflightReady } from '../actionsModel.ts';
 import type { LastResult, PreflightCheck } from '../actionsModel.ts';
@@ -29,6 +29,8 @@ import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { FolderIcon, UndoIcon } from './SubjectIcons.tsx';
+import { LaunchPieces } from './LaunchPieces.tsx';
+import { piecesPayload } from '../launchPiecesModel.ts';
 import '../subjects.css';
 
 type Param = ActionSummary['params'][number];
@@ -319,6 +321,13 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
   const picked = useRef(wanted !== null);
   /** Sujet choisi devenu clos ou disparu (titre, sinon identifiant) : dit dans une note, le champ est vidé. */
   const [gone, setGone] = useState<string | null>(null);
+  /** Pièces du sujet cochées (#133, ADR-0045) : vidées à chaque changement de sujet ; le formulaire est recréé par action. */
+  const [pieces, setPieces] = useState<string[]>([]);
+  /** Sélection du run rejoué (`?from=`), reprise par le bloc des pièces pour le sujet d'origine. */
+  const [pieceOrigin, setPieceOrigin] = useState<{ subjectId: string; pieces: string[] } | null>(null);
+  /** Incrémenté quand le serveur refuse une pièce (supprimée depuis l'affichage) : le bloc relit les pièces et décoche les disparues. */
+  const [piecesRefresh, setPiecesRefresh] = useState(0);
+  const withPieces = action.subjectContext === true && chosen !== null;
   /** Paramètres dont la valeur vient du run rejoué (`?from=`) : le sujet ne les remplace pas, sauf choix explicite. */
   const locked = useRef(new Set<string>());
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -363,6 +372,9 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
         if (source.subject?.kind === 'explicite' && !source.subject.missing) {
           const id = source.subject.id;
           if (!picked.current) setWanted((current) => current ?? id);
+          if (action.subjectContext === true && Array.isArray(source.subjectPieces) && source.subjectPieces.length > 0) {
+            setPieceOrigin({ subjectId: id, pieces: source.subjectPieces.filter((entry): entry is string => typeof entry === 'string') });
+          }
         }
       })
       .catch(() => {
@@ -391,6 +403,8 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
       setGone(null);
     }
     picked.current = true;
+    // Changer de sujet vide la sélection des pièces (sauf le choix automatique du sujet du run rejoué, qui la reprend ensuite).
+    if (id !== subjectId) setPieces([]);
     const item = id === '' ? undefined : activeItems.find((candidate) => candidate.id === id);
     const next = item ? proposalFor(item, action.id, declaredNames()) : null;
     setSubjectId(item ? item.id : '');
@@ -484,7 +498,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
     setFailure(null);
     setErrors({});
     try {
-      const { id } = await launchRun(action.id, body, chosen?.id, undefined, model ?? undefined);
+      const { id } = await launchRun(action.id, body, chosen?.id, undefined, model ?? undefined, withPieces ? piecesPayload(pieces) : undefined);
       if (!mounted.current) return;
       requestTitleFocus();
       navigate(runPath(id));
@@ -492,6 +506,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
       sending.current = false;
       if (!mounted.current) return;
       setBusy(false);
+      if (err instanceof ApiError && err.code === 'pieces') setPiecesRefresh((count) => count + 1);
       setFailure(describeLaunchError(err));
     }
   };
@@ -538,6 +553,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
           actionId={action.id}
         />
       ) : null}
+      {withPieces && chosen ? <LaunchPieces subjectId={chosen.id} selected={pieces} onChange={setPieces} disabled={busy || removed} origin={pieceOrigin} refreshKey={piecesRefresh} /> : null}
 
       <SkeletonZone waiting={isWaiting(qualityPoll.loading, quality, qualityPoll.error, qualityLink)} label="de la qualité" skeleton={<QualityBlockSkeleton />}>
         {quality ? <ActionQualityBlock actionId={action.id} report={quality} /> : null}

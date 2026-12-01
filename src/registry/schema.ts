@@ -388,5 +388,5 @@ export const RESERVED_PARAMS = ['now'] as const;
  * propositions ou des questions, ADR-0015 et ADR-0031) l'est depuis #30, `modele` (choix du modèle, ADR-0042) depuis
  * #81. Distinct de RESERVED_PARAMS, qui autorise un `{{nom}}` dans une consigne.
  */
-export const CLI_FLAG_NAMES = ['detach', 'registry', 'sujet', 'expect', 'modele'] as const;
+export const CLI_FLAG_NAMES = ['detach', 'registry', 'sujet', 'expect', 'modele', 'piece'] as const;
 export const MAX_SCHEDULE_LENGTH = 120;

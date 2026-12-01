@@ -405,11 +405,14 @@ export async function runClaude(
     prompt = `${prompt.trimEnd()}\n\n${preparedDirLine(options.preparedDir)}`;
     action = { ...action, prompt, addDirs: [...(Array.isArray(action.addDirs) ? action.addDirs : []), options.preparedDir] };
   }
+  // Skill nommé (ADR-0045) : une commande `/skill` ne s'étend qu'en tête de message ; le bloc des pièces va donc en fin du prompt
+  // système ajouté et stdin reste la commande seule. Sinon : bloc en fin de consigne (avant le rappel final d'un skill_file).
+  const systemPrompt = usesSystemPrompt(action);
+  let systemTail = '\n';
   if (options.subjectContext !== undefined) {
-    // Bloc de pièces jointes en fin de consigne (avant le rappel final d'un skill_file, ajouté plus loin) ; le dossier
-    // suit les addDirs de l'action et le dossier préparé. Revalidé comme tout dossier par claudeArgs.
-    if (action.skill !== undefined) throw new LaunchError('contexte de sujet interdit avec skill');
-    prompt = `${prompt.trimEnd()}\n\n${options.subjectContext.block}`;
+    // Le dossier suit les addDirs de l'action et le dossier préparé ; revalidé comme tout dossier par claudeArgs.
+    if (systemPrompt) systemTail = `\n\n${options.subjectContext.block}`;
+    else prompt = `${prompt.trimEnd()}\n\n${options.subjectContext.block}`;
     action = {
       ...action, prompt,
       ...(options.subjectContext.addDir !== null && { addDirs: [...(Array.isArray(action.addDirs) ? action.addDirs : []), options.subjectContext.addDir] }),
@@ -420,7 +423,6 @@ export async function runClaude(
   // système ajouté, et l'entrée standard ne porte que la consigne. `skill_file` : tout sur stdin (préambule, outils
   // proposables, consigne commune, SKILL.md, rappel final) ; un préambule en prompt système n'y tenait pas (voir
   // usesSystemPrompt). Mode classique : préambule et outils proposables en tête de stdin.
-  const systemPrompt = usesSystemPrompt(action);
   const args = claudeArgs(action, systemPrompt ? options.systemPromptFile : undefined, options.debugFile);
   // Fragment du bloc `todo` (ADR-0030) : seulement pour `provides === 'todo'` ; sinon la consigne reste identique à l'octet.
   let todoPart = '';
@@ -440,7 +442,7 @@ export async function runClaude(
   const head = `${readFileSync(preamble, 'utf8').trimEnd()}${todoPart}${treatedPart}\n\n${proposableToolsLine(action)}`;
   let stdin: string;
   if (systemPrompt) {
-    writeSystemPrompt(options.systemPromptFile!, `${head}\n\n${readSkillPreamble(env)}\n`);
+    writeSystemPrompt(options.systemPromptFile!, `${head}\n\n${readSkillPreamble(env)}${systemTail}`);
     stdin = action.resume !== undefined ? `${proposableToolsLine(action)}\n${SUITE_NOTE}\n\n${prompt}` : prompt;
   } else if (isSkillMode(action)) {
     stdin = `${head}\n\n${readSkillPreamble(env)}\n\n${prompt.trimEnd()}\n\n${STATUS_REMINDER}`;

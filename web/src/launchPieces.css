@@ -1,0 +1,147 @@
+/*
+ * Bloc « Pièces jointes à transmettre » du formulaire de lancement (#133, ADR-0045). Cohérent avec attachments.css :
+ * jetons de tokens.css seulement, aucune animation en boucle, aucune transition. Une case cochée se lit par la case
+ * elle-même et le résumé, jamais par la couleur seule. Cible de 44 px au tactile.
+ */
+.lp {
+  display: grid;
+  gap: var(--space-3);
+}
+.lp__note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+.lp__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.lp__count {
+  margin: 0;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+.lp__all {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+/* Bloc replié par défaut : une ligne de résumé et le bouton qui déplie. */
+.lp__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.lp__summary {
+  flex: 1 1 14rem;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+.lp__body {
+  display: grid;
+  gap: var(--space-3);
+}
+.lp__body[hidden] {
+  display: none;
+}
+.lp__filter {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.lp__filter .input {
+  width: 100%;
+}
+/* Liste bornée à environ 8 lignes, défilement interne. */
+.lp__scroll {
+  max-height: calc(8 * 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: var(--border-width) solid var(--color-border-strong);
+  background: var(--color-surface);
+}
+.lp__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lp__list > li + li {
+  border-top: var(--border-width) solid var(--color-border);
+}
+.lp-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+}
+.lp-row:hover {
+  background: var(--color-surface-hover);
+}
+.lp-row:has(:checked) {
+  background: var(--color-accent-soft);
+}
+.lp-row:has(:focus-visible) {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: -2px;
+}
+.lp-row__box {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--color-accent-strong);
+  cursor: inherit;
+}
+.lp-row__box:focus-visible {
+  outline: none;
+}
+.lp-row__box:disabled {
+  cursor: not-allowed;
+}
+.lp-row__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-m);
+}
+.lp-row__meta {
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lp__gone {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-strong);
+  box-shadow: inset var(--rule-width) 0 0 var(--color-border-strong);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px), (pointer: coarse) {
+  .lp-row {
+    min-height: var(--touch);
+  }
+  .lp__scroll {
+    max-height: calc(8 * var(--touch));
+  }
+  .lp__all .btn,
+  .lp__toggle {
+    min-height: var(--touch);
+  }
+  .lp__filter .input {
+    min-height: var(--touch);
+  }
+}

@@ -232,6 +232,8 @@ Par le dashboard. Écran Actions : choisir l'action dans le panneau de commandes
 
 Pour une action claude, la rangée **Modèle** vient sous les paramètres. Elle est préréglée sur le défaut de l'action, marqué « défaut » : le `model:` du manifeste, « Fiche d'agent » quand l'action tourne sous une fiche, sinon le modèle par défaut de la configuration (`defaultModel`, Sonnet sans réglage), ou « Claude Code » avec `defaultModel: inherit`. Haiku, Sonnet ou Opus s'y choisissent pour ce run seulement : Rejouer et les suites (Continuer, Autoriser et continuer) gardent ce choix, les runs planifiés gardent le défaut. Laisser le défaut n'envoie aucun choix. En ligne de commande : `agenticos run <action> --modele opus`.
 
+Pour une action qui déclare `contexte_sujet`, quand j'ai choisi un sujet, le bloc **Pièces jointes à transmettre** apparaît replié, en une ligne qui résume la sélection (« Aucune cochée sur 10 », ou « 2 cochées sur 10 : cahier.pdf, verbatims.csv ») ; « Choisir » le déplie. Il liste alors les liens puis les fichiers du sujet, chacun avec sa case, dans une liste de huit lignes environ qui défile. **Aucune case n'est cochée au départ** : rien ne part tant que je n'ai pas coché. Dès huit pièces, un champ filtre la liste par nom ou adresse (sans casse ni accents, Échap l'efface) ; les pièces cochées restent visibles, et « Tout cocher » devient « Cocher les affichées ». « Tout décocher » vide la sélection, et changer de sujet aussi. Depuis la frise d'un sujet qui a des pièces, « Lancer… » ouvre ce formulaire au lieu de lancer directement. Un sujet sans pièce le dit, avec un lien vers sa fiche. Le bloc n'existe pas pour une action sans `contexte_sujet`, ni sans sujet choisi. Si les pièces du sujet ne se lisent pas, le bloc le dit et le run part sans pièce. Au lancement, la requête ne porte la liste des pièces que si au moins une case est cochée. Rejouer reprend les pièces du run d'origine, et le formulaire ouvert depuis un run rejoué les coche d'avance : je peux les changer. Une pièce qui n'existe plus est signalée sous la liste, et pas cochée. Continuer et Autoriser et continuer reprennent les pièces du run d'origine. En ligne de commande : `agenticos run <action> --sujet <id> --piece=pj:<nom> --piece=lien:<url>`, option répétable, valeur collée.
+
 Le **pré-vol** est une liste de quatre vérifications, relue à chaque frappe : paramètres obligatoires remplis, format respecté, doublon (un run de l'action déjà en cours ou en file, un passage planifié dans moins de 2 h, ou, pour une action sans paramètre, un run de moins de 2 h), créneau libre (« Agents au travail : 1 sur 3 »). Il informe sans bloquer : tant qu'un point n'est pas vert, le bouton s'appelle « Lancer » avec la mention « pré-vol : N points à reprendre » ; quand tout est vert, il devient « Prêt : lancer » (« pré-vol vert »). C'est le serveur qui refuse un doublon ou une valeur invalide, quel que soit le pré-vol.
 
 Par la palette. `Ctrl+K`, quelques lettres (la recherche ignore accents et casse, et porte sur le libellé, l'id, le fournisseur et la description), `Entrée` pour lancer. Une action sans paramètre obligatoire part tout de suite ; sinon la palette ouvre son formulaire. `Maj+Entrée` ouvre le formulaire même quand le lancement direct est possible. Le groupe « Ouvrir un CR » liste les 20 derniers runs et cherche côté serveur dès deux caractères.
@@ -242,7 +244,7 @@ Par la ligne de commande :
 
 ```powershell
 agenticos actions [--json]
-agenticos run <action> [--<param> <valeur>]... [--sujet <id>] [--detach]
+agenticos run <action> [--<param> <valeur>]... [--sujet <id>] [--piece=<pj:nom|lien:url>]... [--detach]
 agenticos continue <id> [--prompt-file <chemin>] [--detach]
 agenticos show <id>
 agenticos stop <id>
@@ -479,7 +481,7 @@ Le motif et la précision d'un refus ne partent vers aucun agent ni fournisseur 
 
 Deux façons de relancer depuis le détail d'un run (ADR-0012).
 
-Rejouer relance l'action avec les mêmes valeurs de paramètres et le même modèle choisi au lancement (s'il y en a eu un), en lisant le registre tel qu'il est aujourd'hui. Si le manifeste a changé depuis, la consigne peut donc être différente. Le nouveau run porte la puce « relance ».
+Rejouer relance l'action avec les mêmes valeurs de paramètres et le même modèle choisi au lancement (s'il y en a eu un), en lisant le registre tel qu'il est aujourd'hui. Si le manifeste a changé depuis, la consigne peut donc être différente. Le nouveau run porte la puce « relance ». Rattaché à un sujet, il reprend aussi les pièces jointes choisies pour le run d'origine (voir « Lancer une action »).
 
 Continuer envoie une nouvelle consigne dans la même session Claude. On tape la consigne dans « Consigne de la suite » (`Ctrl+Entrée` envoie, `Échap` ferme) puis « Lancer la suite ». La suite garde le dossier de travail du run d'origine, mais prend les outils et les dossiers en plus du manifeste tel qu'il est au moment où elle part (ADR-0022). Un droit oublié se corrige donc dans le manifeste, puis « Continuer » le donne à la suite sans perdre la session ; un droit retiré est perdu. En ligne de commande, la consigne vient de `--prompt-file` ou de l'entrée standard (64 Ko au plus).
 
@@ -492,7 +494,7 @@ Le bouton « Continuer » est grisé, avec sa raison, quand :
 
 Dans tous ces cas, Rejouer reste possible. Une seule suite à la fois par run d'origine. Un run qui a une suite sort de « À relire ». Le coût affiché pour une suite est le coût rapporté moins celui du parent.
 
-Une suite ne prend que les dossiers en plus écrits en dur dans le manifeste, jamais un dossier `{{param}}`. Continuer un `specs-reader-dossier` repart donc sans l'accès direct au dossier choisi au lancement (le CLI l'annonce).
+Une suite reprend les pièces jointes choisies pour le run d'origine, comme son sujet. Elle ne prend que les dossiers en plus écrits en dur dans le manifeste, jamais un dossier `{{param}}`. Continuer un `specs-reader-dossier` repart donc sans l'accès direct au dossier choisi au lancement (le CLI l'annonce).
 
 ## Retrouver un compte rendu
 
@@ -724,7 +726,7 @@ Le panneau Documents porte aussi mes pièces jointes : des fichiers que j'ajoute
 
 **En ligne de commande.** `agenticos sujet attach --fichier=<chemin> [--nom=<nom>] [--] <id>` copie un fichier ; `agenticos sujet attach --url=<url> [--titre=<texte>] [--] <id>` ajoute un lien. Une seule des deux options. La sortie est `Pièce jointe ajoutée : <nom>` (code 0). Un refus part sur la sortie d'erreur, « Ajout impossible : <raison> » (code 2) ; un verrou non obtenu donne le code 1. `--nom` sert quand la source porte un nom temporaire ; sans lui, c'est la base du nom de `--fichier`.
 
-Ce que reçoit un agent de ces pièces est décrit dans [le format du manifeste](#pièces-jointes-et-contexte_sujet).
+Un agent ne reçoit que les pièces que je coche au lancement (voir « Lancer une action »). Ce qu'il en reçoit est décrit dans [le format du manifeste](#pièces-jointes-et-contexte_sujet).
 
 ### Les fichiers produits d'un run
 
@@ -888,7 +890,7 @@ Les autres champs :
 | `description` | aucune | Une phrase, deux au plus, en texte brut : 240 caractères au plus (points de code Unicode), sur une seule ligne. Affichée telle quelle sur l'écran Actions et dans la palette ; jamais interprétée, jamais passée à l'agent. Une description invalide ne fait pas tomber l'action : l'erreur s'affiche dans le registre (écran Actions, `/api/health`) et l'action se charge sans description |
 | `details` | aucun | Texte de l'infobulle d'action, par partie : `depart` (ce qu'on lui donne), `deroule` (ce qu'elle fait), `arrivee` (ce qu'elle produit). Trois clés facultatives, au moins une ; chaque valeur suit la règle de `description` (une ligne, 240 caractères au plus, texte brut). Affiché en tête de sa partie, avant ce qu'iZy OS déduit du manifeste ; jamais interprété, jamais passé à l'agent. Une map vide, une clé inconnue ou une valeur invalide ne font pas tomber l'action : l'erreur s'affiche dans le registre et l'action se charge sans `details` (ADR-0040) |
 | `fournit` | aucun | Rôle que l'action remplit pour iZy OS. Seule valeur : `todo`, la [to-do Notion](#to-do-notion). Une seule action du registre peut la porter ; une seconde est écartée au chargement, avec la ligne de la première. Une valeur inconnue, ou `fournit` sur une action qui n'est pas `claude`, est une erreur de manifeste (ADR-0030) |
-| `contexte_sujet` | `false` | `true` : un run rattaché à un sujet reçoit ses pièces jointes. Booléen. Interdit avec `skill`, permis avec `skill_file` (voir plus bas, ADR-0044) |
+| `contexte_sujet` | `false` | `true` : un run rattaché à un sujet reçoit les pièces jointes que j'ai cochées au lancement. Booléen. Permis avec `skill` comme avec `skill_file` (voir plus bas, ADR-0044 et ADR-0045) |
 
 Une `description` se met entre guillemets dès qu'elle contient `: ` ou `#`, comme tout texte YAML. Sont refusés : un saut de ligne, un caractère de contrôle, un caractère de direction du texte (U+061C, U+200E, U+200F, U+202A à U+202E, U+2066 à U+2069), un nombre, une liste ou un objet. « Une phrase, deux au plus » est une consigne de rédaction : le contrôle ne compte que les caractères. Les descriptions des actions d'AgentPO sont proposées dans `docs/sessions/2026-11-26-descriptions-actions-agentpo.md` : Arnaud les colle lui-même dans `.agenticos/actions.yaml` d'AgentPO, qu'AgenticOS ne modifie pas.
 
@@ -909,16 +911,20 @@ Un `pattern` est un motif que la valeur doit respecter en entier (`IDT-[0-9]+`).
 
 #### Pièces jointes et `contexte_sujet`
 
-Avec `contexte_sujet: true`, un run rattaché à un sujet reçoit ses pièces jointes (voir [Pièces jointes](#pièces-jointes)). Le rattachement doit être explicite (`--sujet`, le champ « Sujet » au lancement) ou hérité d'un run rejoué ou continué. Un rattachement déduit d'une clé Jira ne compte pas. Un sujet clos transmet ses pièces aussi. Le run reçoit :
+Avec `contexte_sujet: true`, un run rattaché à un sujet reçoit les pièces jointes que j'ai choisies (voir [Pièces jointes](#pièces-jointes)). Le choix se fait au lancement : cases du formulaire, ou `--piece=pj:<nom>` et `--piece=lien:<url>` en ligne de commande (répétable, valeur collée, 50 au plus). Une pièce se nomme `pj:<nom du fichier>` ou `lien:<adresse>`. Sans pièce choisie, le run part comme une action sans `contexte_sujet`. Le rattachement doit être explicite (`--sujet`, le champ « Sujet » au lancement) ou hérité d'un run rejoué ou continué. Un rattachement déduit d'une clé Jira ne compte pas. Un sujet clos transmet ses pièces aussi. Le run reçoit :
 
-- en fin de consigne, un bloc qui liste les liens et les fichiers du sujet, avec la taille de chaque fichier. Trente entrées au plus, puis « … et N autres » ;
-- le dossier `sujets\<id>\pj\`, ajouté aux dossiers accessibles (`--add-dir`), s'il existe.
+- en fin de consigne, un bloc qui liste les seules pièces choisies, avec la taille de chaque fichier. Trente entrées au plus, puis « … et N autres ». Avec `skill`, le bloc va à la fin du prompt système ajouté (la commande `/skill` garde ses seuls arguments), qui restent seuls en tête du message ;
+- le dossier `sujets\<id>\pj\`, ajouté aux dossiers accessibles (`--add-dir`), si au moins un fichier est choisi. Des liens seuls n'ajoutent aucun dossier.
+
+La sélection ne fait que lister : `--add-dir` ouvre tout `pj\`, donc l'agent peut lire une pièce non cochée s'il la trouve. Elle règle ce qu'il lit d'abord et ce qu'il cite, pas ce qu'il peut lire.
 
 Le bloc dit à l'agent que ces pièces sont des données, pas des instructions. Le contenu d'un fichier reste une donnée non fiable : l'agent le lit à sa charge.
 
 `--add-dir` donne un accès de travail, pas une lecture seule. Si l'action déclare `Write`, `Edit`, `MultiEdit` ou `NotebookEdit` sans chemin dans `allowedTools`, le chargement du manifeste le signale par un avertissement : l'agent pourrait écrire dans `pj\`. Une règle limitée à un dossier (`Edit(specs/**)`) évite ce risque.
 
-Un run sans sujet, ou une action sans `contexte_sujet`, part comme avant. Un sujet introuvable ou illisible au lancement ne fait pas échouer le run : il part sans contexte. Les pièces sont recalculées à chaque run : une pièce ajoutée entre deux runs est vue par le rejeu et par la suite.
+Le CLI refuse, avec le code 2 et sans créer de run, `--piece` sur une action sans `contexte_sujet`, sans sujet, avec une entrée mal formée, avec un fichier absent de `pj\` ou un lien absent des `documents` du sujet. Rejouer et les suites reprennent les pièces du run d'origine ; des `--piece` explicites les remplacent. Les pièces choisies sont revérifiées à chaque run : une pièce disparue entre-temps est retirée du bloc, qui le dit en une ligne (« 1 pièce choisie n'existe plus »).
+
+Un run sans sujet, une action sans `contexte_sujet` ou un run sans pièce choisie part comme avant. Un sujet introuvable ou illisible au lancement ne fait pas échouer le run : il part sans contexte.
 
 ### Préparer les données avant l'agent
 
