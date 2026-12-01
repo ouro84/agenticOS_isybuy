@@ -29,6 +29,8 @@ const DUPLICATE_LINE = /^Doublon (\S+)/m;
 export const AUTHORIZE_REFUSAL = 'Autoriser impossible : ';
 /** Préfixe du refus de précondition de `run --questions-from` (code 2, stderr). */
 export const SEND_REFUSAL = 'Envoi impossible : ';
+/** Début d'un refus du CLI portant sur `--piece` (src/subjects/attachments.ts, src/cli.ts) : le serveur l'étiquette `pieces` (ADR-0045). */
+export const PIECES_REFUSAL = '--piece : ';
 
 export interface RunLaunchRequest {
   command?: 'run';
@@ -313,6 +315,11 @@ export function translateCliExit(
     if (message.startsWith(SEND_REFUSAL)) {
       return { ok: false, status: 409, error: 'envoi impossible', code: 'cli-refused', reason: message.slice(SEND_REFUSAL.length) };
     }
+  }
+  // Lancement : un refus sur une pièce choisie (supprimée entre l'affichage et le clic, hors forme…) est étiqueté pour que le client relise les pièces.
+  if (command === 'run' && exit.code === 2 && !exit.timedOut) {
+    const message = usageMessage(exit.stderr);
+    if (message.startsWith(PIECES_REFUSAL)) return { ok: false, status: 400, error: message, code: 'pieces' };
   }
   const id = exit.stdout.match(RUN_LINE)?.[1];
   if (exit.timedOut) {

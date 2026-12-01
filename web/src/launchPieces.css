@@ -1,7 +1,7 @@
 /*
  * Bloc « Pièces jointes à transmettre » du formulaire de lancement (#133, ADR-0045). Cohérent avec attachments.css :
  * jetons de tokens.css seulement, aucune animation en boucle, aucune transition. Une case cochée se lit par la case
- * elle-même et le compteur, jamais par la couleur seule. Cible de 44 px au tactile.
+ * elle-même et le résumé, jamais par la couleur seule. Cible de 44 px au tactile.
  */
 .lp {
   display: grid;
@@ -30,13 +30,49 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+/* Bloc replié par défaut : une ligne de résumé et le bouton qui déplie. */
+.lp__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.lp__summary {
+  flex: 1 1 14rem;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+.lp__body {
+  display: grid;
+  gap: var(--space-3);
+}
+.lp__body[hidden] {
+  display: none;
+}
+.lp__filter {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.lp__filter .input {
+  width: 100%;
+}
+/* Liste bornée à environ 8 lignes, défilement interne. */
+.lp__scroll {
+  max-height: calc(8 * 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: var(--border-width) solid var(--color-border-strong);
+  background: var(--color-surface);
+}
 .lp__list {
   display: grid;
   margin: 0;
   padding: 0;
   list-style: none;
-  border: var(--border-width) solid var(--color-border-strong);
-  background: var(--color-surface);
 }
 .lp__list > li + li {
   border-top: var(--border-width) solid var(--color-border);
@@ -98,7 +134,14 @@
   .lp-row {
     min-height: var(--touch);
   }
-  .lp__all .btn {
+  .lp__scroll {
+    max-height: calc(8 * var(--touch));
+  }
+  .lp__all .btn,
+  .lp__toggle {
+    min-height: var(--touch);
+  }
+  .lp__filter .input {
     min-height: var(--touch);
   }
 }

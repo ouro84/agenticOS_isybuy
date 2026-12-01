@@ -336,7 +336,7 @@ describe('subjectContextFor', () => {
     assert.ok(!context.block.includes('lien :'));
     assert.ok(context.block.includes(`dossier lisible : ${path.resolve(pj(id))}`));
   });
-  it('pièce disparue : retirée, une ligne le dit ; plus aucune pièce : null', () => {
+  it('pièce disparue : retirée, une ligne le dit ; toutes disparues : bloc réduit, sans dossier', () => {
     const id = subject([doc]);
     mkdirSync(pj(id), { recursive: true });
     writeFileSync(path.join(pj(id), 'cahier.pdf'), 'x');
@@ -346,7 +346,13 @@ describe('subjectContextFor', () => {
     assert.ok(!one.block.includes('parti.pdf'));
     const two = subjectContextFor(id, ['pj:cahier.pdf', 'pj:parti.pdf', 'lien:https://b.example/'], dir);
     assert.equal(two!.block.split('\n').at(-1), "2 pièces choisies n'existent plus");
-    assert.equal(subjectContextFor(id, ['pj:parti.pdf'], dir), null);
+    const none = subjectContextFor(id, ['pj:parti.pdf'], dir);
+    assert.ok(none);
+    assert.equal(none.addDir, null);
+    const lines = none.block.split(String.fromCharCode(10));
+    assert.equal(lines.length, 2);
+    assert.match(lines[0], /^Pièces jointes du sujet /);
+    assert.equal(lines[1], "1 pièce choisie n'existe plus");
     // Liens seuls et fichier disparu : pas de --add-dir.
     const linkOnly = subjectContextFor(id, [`lien:${doc.url}`, 'pj:parti.pdf'], dir);
     assert.equal(linkOnly!.addDir, null);

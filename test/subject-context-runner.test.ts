@@ -9,6 +9,7 @@ import { after, before, describe, it } from 'node:test';
 import type { ClaudeSnapshot } from '../src/registry/schema.ts';
 import { runClaude } from '../src/runners/claude.ts';
 import { LaunchError } from '../src/runners/process.ts';
+import { translateCliExit } from '../src/server/launcher.ts';
 
 const root = path.join(import.meta.dirname, '..');
 const fakeClaude = path.join(import.meta.dirname, 'fixtures', 'fake-claude.mjs');
@@ -79,15 +80,38 @@ Outils proposables : aucun
 Bonjour.`);
   });
 
-  it('skill nommé (ADR-0045) : stdin = commande, ligne vide, bloc ; la commande reste en tête', async () => {
-    const { stdin, args } = await launch(
-      snapshot({ subjectContext: true, skill: 'product-spec', prompt: '/product-spec IDT-1' }), { addDir: pjDir, block: BLOCK },
-    );
-    assert.equal(stdin, `/product-spec IDT-1\n\n${BLOCK}`);
+  it('skill nommé (ADR-0045) : stdin identique à celui sans contexte, bloc en fin de prompt système après une ligne vide', async () => {
+    const action = () => snapshot({ subjectContext: true, skill: 'product-spec', prompt: '/product-spec IDT-1' });
+    const without = await launch(action());
+    const withoutSystem = readFileSync(path.join(scratch, 'system-prompt.md'), 'utf8');
+    const { stdin, args } = await launch(action(), { addDir: pjDir, block: BLOCK });
+    const system = readFileSync(path.join(scratch, 'system-prompt.md'), 'utf8');
+    assert.equal(stdin, '/product-spec IDT-1');
+    assert.equal(stdin, without.stdin);
     assert.ok(stdin.startsWith('/product-spec'));
+    assert.equal(system, `${withoutSystem.trimEnd()}
+
+${BLOCK}`);
+    assert.ok(system.endsWith(BLOCK));
     assert.ok(args.includes('--add-dir'));
-    const without = await launch(snapshot({ subjectContext: true, skill: 'product-spec', prompt: '/product-spec IDT-1' }));
-    assert.equal(without.stdin, '/product-spec IDT-1');
+  });
+
+  it('skill nommé sans contexte : system-prompt.md inchangé à l’octet par l’option absente', async () => {
+    await launch(snapshot({ subjectContext: true, skill: 'product-spec', prompt: '/product-spec IDT-1' }));
+    const first = readFileSync(path.join(scratch, 'system-prompt.md'), 'utf8');
+    await launch(snapshot({ skill: 'product-spec', prompt: '/product-spec IDT-1' }));
+    assert.equal(readFileSync(path.join(scratch, 'system-prompt.md'), 'utf8'), first);
+    assert.ok(first.endsWith(String.fromCharCode(10)));
+    assert.ok(!first.includes('Pièces jointes du sujet'));
+  });
+
+  it('suite d’un run skill avec contexte : prompt système réécrit avec le bloc, stdin sans bloc', async () => {
+    const { stdin } = await launch(
+      snapshot({ subjectContext: true, skill: 'product-spec', prompt: 'Précise.', resume: '11111111-2222-4333-8444-555555555555' }), { addDir: null, block: BLOCK },
+    );
+    assert.ok(!stdin.includes(BLOCK), stdin);
+    assert.ok(stdin.endsWith('Précise.'), stdin);
+    assert.ok(readFileSync(path.join(scratch, 'system-prompt.md'), 'utf8').endsWith(BLOCK));
   });
 
   it('dossier invalide (option ou - en tête) : LaunchError', async () => {
@@ -274,6 +298,55 @@ describe('worker : contexte du sujet, suites, Rejouer et clés Jira', () => {
     assert.ok(replay.stdin.includes("1 pièce choisie n'existe plus"), replay.stdin);
   });
 
+  it('Rejouer quand l’action ne déclare plus contexte_sujet : sujet repris, aucune pièce, aucun bloc', () => {
+    writeSubject('actif');
+    writeFileSync(path.join(subjectDir(), 'pj', 'cahier.pdf'), 'x'.repeat(2048));
+    const { call, runsDir } = session();
+    const first = call(['run', 'avec', '--sujet', 'refonte-panier', '--piece=pj:cahier.pdf']);
+    assert.ok(hasContext(first));
+    const replay = call(['run', 'sans', '--replay-of', first.id]);
+    assert.equal(hasContext(replay), false, replay.stdin);
+    assert.equal(replay.args.includes('--add-dir'), false);
+    const meta = JSON.parse(readFileSync(path.join(runsDir, replay.id, 'meta.json'), 'utf8')) as { subjectId?: string; subjectPieces?: string[] };
+    assert.equal(meta.subjectId, 'refonte-panier');
+    assert.equal(meta.subjectPieces, undefined);
+  });
+
+  it('suite dont l’action ne déclare plus contexte_sujet : aucune pièce reprise du parent', () => {
+    writeSubject('actif');
+    writeFileSync(path.join(subjectDir(), 'pj', 'cahier.pdf'), 'x'.repeat(2048));
+    const { call, runsDir } = session();
+    const first = call(['run', 'avec', '--sujet', 'refonte-panier', '--piece=pj:cahier.pdf']);
+    // Le registre a changé depuis : l'action du parent ne déclare plus la clé.
+    const metaFile = path.join(runsDir, first.id, 'meta.json');
+    const meta = JSON.parse(readFileSync(metaFile, 'utf8')) as { actionId: string };
+    meta.actionId = 'sans';
+    writeFileSync(metaFile, JSON.stringify(meta));
+    const suite = call(['continue', first.id], 'Reprends.');
+    assert.equal(hasContext(suite), false, suite.stdin);
+    const suiteMeta = JSON.parse(readFileSync(path.join(runsDir, suite.id, 'meta.json'), 'utf8')) as { subjectPieces?: string[] };
+    assert.equal(suiteMeta.subjectPieces, undefined);
+  });
+
+  it('Rejouer avec --sujet : le même sujet reprend les pièces d’origine, un autre sujet n’en hérite aucune', () => {
+    writeSubject('actif');
+    writeFileSync(path.join(subjectDir(), 'pj', 'cahier.pdf'), 'x'.repeat(2048));
+    const other = path.join(scratch, 'sujets', 'autre-sujet');
+    mkdirSync(path.join(other, 'pj'), { recursive: true });
+    writeFileSync(path.join(other, 'sujet.yaml'), 'titre: Autre sujet\nparcours: produit\nstatut: actif\n');
+    writeFileSync(path.join(other, 'pj', 'cahier.pdf'), 'x');
+    const { call, runsDir } = session();
+    const first = call(['run', 'avec', '--sujet', 'refonte-panier', '--piece=pj:cahier.pdf']);
+    const same = call(['run', 'avec', '--sujet', 'refonte-panier', '--replay-of', first.id]);
+    assert.ok(hasContext(same), same.stdin);
+    assert.ok(same.stdin.includes('cahier.pdf'));
+    const different = call(['run', 'avec', '--sujet', 'autre-sujet', '--replay-of', first.id]);
+    assert.equal(different.stdin.includes('Pièces jointes'), false, different.stdin);
+    const meta = JSON.parse(readFileSync(path.join(runsDir, different.id, 'meta.json'), 'utf8')) as { subjectId?: string; subjectPieces?: string[] };
+    assert.equal(meta.subjectId, 'autre-sujet');
+    assert.equal(meta.subjectPieces, undefined);
+  });
+
   it('meta.json trafiqué : subjectPieces hors de pj/ ou URL javascript: ignorés', () => {
     writeSubject('actif');
     writeFileSync(path.join(subjectDir(), 'pj', 'cahier.pdf'), 'x'.repeat(2048));
@@ -296,7 +369,13 @@ describe('worker : contexte du sujet, suites, Rejouer et clés Jira', () => {
     const { refuse, runsDir } = session();
     assert.match(refuse(['run', 'avec', '--piece=pj:cahier.pdf']), /sujet est nécessaire/);
     assert.match(refuse(['run', 'sans', '--sujet', 'refonte-panier', '--piece=pj:cahier.pdf']), /ne déclare pas contexte_sujet/);
-    assert.match(refuse(['run', 'avec', '--sujet', 'refonte-panier', '--piece=pj:absent.pdf']), /absente/);
+    const absent = refuse(['run', 'avec', '--sujet', 'refonte-panier', '--piece=pj:absent.pdf']);
+    assert.match(absent, /absente/);
+    // Le serveur reconnaît ce refus (message réel du CLI) : 400 étiqueté `pieces`.
+    const translated = translateCliExit({ code: 2, signal: null, stdout: '', stderr: absent, timedOut: false, spawnError: null });
+    assert.equal(translated.ok, false);
+    assert.equal((translated as { status: number }).status, 400);
+    assert.equal((translated as { code?: string }).code, 'pieces');
     assert.match(refuse(['run', 'avec', '--sujet', 'refonte-panier', '--piece=pj:../x']), /hors forme/);
     assert.match(refuse(['run', 'avec', '--sujet', 'refonte-panier', ...Array.from({ length: 51 }, (_, i) => `--piece=pj:f${i}.txt`)]), /50 pièces au plus/);
     assert.match(refuse(['run', 'avec', '--sujet', 'refonte-panier', '--piece', 'pj:cahier.pdf']), /collée/);

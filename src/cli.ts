@@ -317,6 +317,11 @@ async function commandRun(args: string[], argv: string[]): Promise<number> {
       return 2;
     }
     subjectId = attachable.subject.id;
+    // Rejouer avec le même sujet que l'origine : pièces d'origine reprises (ADR-0045) ; un autre sujet n'en hérite aucune.
+    if (replayOf !== undefined) {
+      const replayed = replayedSubject(replayOf);
+      if (replayed.subjectId === subjectId) inheritedPieces = replayed.pieces;
+    }
   } else if (replayOf !== undefined) {
     const replayed = replayedSubject(replayOf);
     subjectId = replayed.subjectId;
@@ -679,7 +684,7 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
   if (allow && 'numbers' in allow && 'note' in decoded && values.expect !== undefined) {
     const prepared = prepareAuthorization(parent, declared, allow.numbers, decoded.note, values.expect, { warn: (line) => console.error(line), parentId: id });
     if (!prepared.ok) return refuse(prepared.reason);
-    const inheritedLink = inheritedLinkOf(parent);
+    const inheritedLink = inheritedLinkOf(parent, declared);
     const restored = restoreOutsideLock(prepared.snapshot, [id, parent.rootRunId]);
     if (restored !== null) return refuse(restored);
     return launchRun(prepared.snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach }, {
@@ -693,7 +698,7 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
   if (restored !== null) return refuse(restored);
   return launchRun(snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach }, {
     prebuilt: true,
-    link: { parentRunId: parent.id, rootRunId: parent.rootRunId ?? parent.id, ...inheritedLinkOf(parent) },
+    link: { parentRunId: parent.id, rootRunId: parent.rootRunId ?? parent.id, ...inheritedLinkOf(parent, declared) },
     guard: restoreGuard(snapshot, [id, parent.rootRunId], (reason) => `Continuer impossible : ${reason}`),
   });
 }
@@ -703,11 +708,15 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
  * disparu ou illisible donne un run non rattaché avec un avertissement, jamais un refus. Le modèle choisi au lancement
  * (ADR-0042) passe aussi à la suite, revalidé contre la liste fermée : la suite suivante le reprendra à son tour.
  */
-function inheritedLinkOf(parent: { subjectId?: unknown; subjectPieces?: unknown; modelChoice?: unknown }): { subjectId?: string; subjectPieces?: string[]; modelChoice?: ModelChoice } {
+function inheritedLinkOf(
+  parent: { subjectId?: unknown; subjectPieces?: unknown; modelChoice?: unknown }, declared: { runner: string; subjectContext?: boolean },
+): { subjectId?: string; subjectPieces?: string[]; modelChoice?: ModelChoice } {
   const inherited = inheritedSubject(parent.subjectId);
   if (inherited.warning !== null) console.error(inherited.warning);
-  // Pièces du parent (ADR-0045) : mêmes pièces que la session reprise, forme revérifiée, existence revalidée par le worker.
-  const pieces = inherited.subjectId === null ? [] : readPieces(parent.subjectPieces);
+  // Pièces du parent (ADR-0045) : mêmes pièces que la session reprise, forme revérifiée, existence revalidée par le worker ; seulement si
+  // l'action du registre déclare encore `contexte_sujet` (même contrôle que Rejouer).
+  const declares = declared.runner === 'claude' && declared.subjectContext === true;
+  const pieces = inherited.subjectId === null || !declares ? [] : readPieces(parent.subjectPieces);
   return {
     ...(inherited.subjectId !== null && { subjectId: inherited.subjectId }),
     ...(pieces.length > 0 && { subjectPieces: pieces }),

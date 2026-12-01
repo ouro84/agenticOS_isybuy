@@ -246,6 +246,8 @@ interface NextPrimaryProps {
   item: NextItem;
   reload: () => void;
   shared: ActsShared;
+  /** L'action déclare `contexte_sujet` et le sujet a des pièces : le geste de lancement ouvre le formulaire, où elles se choisissent (ADR-0045). */
+  opensForm?: boolean;
   /** Propositions secondaires (autres étapes, retours) : à la suite des gestes, masquées pendant la confirmation. */
   children?: ReactNode;
 }
@@ -255,7 +257,7 @@ interface NextPrimaryProps {
  * (« Lancer <étape> sur <clé> ? », Lancer / Annuler) avant d'appeler `POST /api/runs`, « Lancer… avec le formulaire »
  * restant à côté. Le serveur et le CLI refont tous les contrôles.
  */
-export function NextPrimary({ subject, step, item, reload, shared, children }: NextPrimaryProps) {
+export function NextPrimary({ subject, step, item, reload, shared, opensForm = false, children }: NextPrimaryProps) {
   const uid = useId();
   const acts = useStepActs(subject, step, reload, shared, 'nx-title');
   const [confirming, setConfirming] = useState(false);
@@ -302,14 +304,20 @@ export function NextPrimary({ subject, step, item, reload, shared, children }: N
           onClick={() => {
             if (acts.locked) return;
             shared.clear();
+            // Pièces à proposer : rien ne part sans les avoir vues, le formulaire de lancement s'ouvre au lieu de la confirmation.
+            if (opensForm && formHref) {
+              navigate(formHref);
+              return;
+            }
             setConfirming(true);
           }}
         >
           <Icon name="bolt" />
-          Lancer {step.label}
+          {opensForm ? `Lancer… ${step.label}` : `Lancer ${step.label}`}
         </button>
       );
-      secondary = formHref ? (
+      if (opensForm) hint = <p className="nx__hint">Ce sujet a des pièces jointes : le formulaire s’ouvre pour les choisir ; rien ne part sans « Lancer ».</p>;
+      secondary = formHref && !opensForm ? (
         <Link to={formHref} className="btn btn--quiet">
           <Icon name="form" />
           Lancer… avec le formulaire

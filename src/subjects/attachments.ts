@@ -202,7 +202,7 @@ export function buildContextBlock(
     ...files.map((file) => `- fichier : ${oneLineText(`${oneLineText(file.name, MAX_CONTEXT_LINE - 12)} (${formatAttachmentSize(file.size)})`)}`),
   ];
   const count = subject.documents.length + Math.max(totalFiles, files.length);
-  if (count === 0) return null;
+  if (count === 0 && missing === 0) return null;
   const shown = entries.slice(0, MAX_CONTEXT_ENTRIES);
   const more = count - shown.length;
   if (more > 0) shown.push(`… et ${more} ${more === 1 ? 'autre' : 'autres'}`);
@@ -257,7 +257,7 @@ export function piecesProblem(subjectId: string, pieces: readonly string[], dir:
  * Contexte d'un run rattaché à ce sujet (ADR-0044, ADR-0045) : les seules pièces choisies, revalidées maintenant contre le
  * sujet (une pièce disparue est retirée du bloc, qui le dit en une ligne). `addDir` : pj/ (vrai dossier, accepté par
  * addDirProblem) seulement si au moins un fichier choisi existe ; des liens seuls n'ajoutent aucun dossier.
- * null sans pièce choisie, si le sujet est introuvable ou illisible, ou si plus aucune pièce choisie n'existe.
+ * Toutes les pièces choisies disparues : bloc réduit à la ligne de tête et à la mention, sans dossier. null sans pièce choisie ou si le sujet est introuvable ou illisible.
  * Jamais d'exception : un run part sans contexte plutôt que d'échouer.
  */
 export function subjectContextFor(subjectId: string, pieces: readonly string[], dir: string = subjectsDir()): { addDir: string | null; block: string } | null {

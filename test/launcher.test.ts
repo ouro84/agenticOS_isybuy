@@ -190,6 +190,11 @@ describe('translateCliExit (table de la tâche 1)', () => {
     ['code 0 et id lu', exit({ stdout: `Run ${ID}\n` }), { ok: true, id: ID }],
     ['code 0 sans id', exit({ stdout: 'rien\n' }), { ok: false, status: 503, error: 'le CLI n’a pas rendu d’id' }],
     ['code 2', exit({ code: 2, stderr: 'paramètre inconnu pour echo : --x\n\nUsage : agenticos <commande>\n  run …\n' }), { ok: false, status: 400, error: 'paramètre inconnu pour echo : --x' }],
+    [
+      'code 2 sur --piece (pièce absente) : 400 étiqueté pieces',
+      exit({ code: 2, stderr: '--piece : pièce absente du sujet refonte-panier : "pj:parti.pdf"\n\nUsage : agenticos <commande>\n' }),
+      { ok: false, status: 400, error: '--piece : pièce absente du sujet refonte-panier : "pj:parti.pdf"', code: 'pieces' },
+    ],
     ['code 1 et id lu', exit({ code: 1, stdout: `Run ${ID}\nECHEC — le worker n'a pas pu démarrer\n` }), { ok: false, status: 500, error: 'le worker n’a pas pu démarrer', runId: ID }],
     ['code 1 sans id (pile)', exit({ code: 1, stderr: 'Error: Cannot find module \'x\'\n    at Module._resolveFilename (node:internal)\n' }), { ok: false, status: 503, error: 'file d’attente occupée ou CLI en échec, réessayer' }],
     ['code 1 sans id (verrou de la file)', exit({ code: 1, stderr: 'file d\'attente occupée : verrou non obtenu en 20 s\n' }), { ok: false, status: 503, error: 'file d’attente occupée ou CLI en échec, réessayer' }],

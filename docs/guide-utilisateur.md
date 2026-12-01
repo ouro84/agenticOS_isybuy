@@ -913,7 +913,7 @@ Un `pattern` est un motif que la valeur doit respecter en entier (`IDT-[0-9]+`).
 
 Avec `contexte_sujet: true`, un run rattaché à un sujet reçoit les pièces jointes que j'ai choisies (voir [Pièces jointes](#pièces-jointes)). Le choix se fait au lancement : cases du formulaire, ou `--piece=pj:<nom>` et `--piece=lien:<url>` en ligne de commande (répétable, valeur collée, 50 au plus). Une pièce se nomme `pj:<nom du fichier>` ou `lien:<adresse>`. Sans pièce choisie, le run part comme une action sans `contexte_sujet`. Le rattachement doit être explicite (`--sujet`, le champ « Sujet » au lancement) ou hérité d'un run rejoué ou continué. Un rattachement déduit d'une clé Jira ne compte pas. Un sujet clos transmet ses pièces aussi. Le run reçoit :
 
-- en fin de consigne, un bloc qui liste les seules pièces choisies, avec la taille de chaque fichier. Trente entrées au plus, puis « … et N autres ». Avec `skill`, le bloc vient après la commande `/skill` et ses arguments, qui restent seuls en tête du message ;
+- en fin de consigne, un bloc qui liste les seules pièces choisies, avec la taille de chaque fichier. Trente entrées au plus, puis « … et N autres ». Avec `skill`, le bloc va à la fin du prompt système ajouté (la commande `/skill` garde ses seuls arguments), qui restent seuls en tête du message ;
 - le dossier `sujets\<id>\pj\`, ajouté aux dossiers accessibles (`--add-dir`), si au moins un fichier est choisi. Des liens seuls n'ajoutent aucun dossier.
 
 La sélection ne fait que lister : `--add-dir` ouvre tout `pj\`, donc l'agent peut lire une pièce non cochée s'il la trouve. Elle règle ce qu'il lit d'abord et ce qu'il cite, pas ce qu'il peut lire.

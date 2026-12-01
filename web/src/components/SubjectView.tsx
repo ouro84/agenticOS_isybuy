@@ -4,7 +4,8 @@ import type { SubjectDetail, Timeline } from '../api.ts';
 import { isUnread } from '../filters.ts';
 import { formatDate, formatWhen, plural } from '../format.ts';
 import { useScreenError } from '../healthState.ts';
-import { useLinkState, useSubject } from '../hooks.ts';
+import { useActions, useLinkState, useSubject } from '../hooks.ts';
+import { opensLaunchForm } from '../launchPiecesModel.ts';
 import { runPath, screenTitleRef, subjectsPath } from '../routes.ts';
 import { notionChipStatus } from '../notionLinkModel.ts';
 import { isWaiting } from '../skeletonGate.ts';
@@ -98,6 +99,10 @@ function NextBlock({ data, timeline, pick, reload, shared }: { data: SubjectDeta
   const stepOf = (id: string) => steps.find((candidate) => candidate.id === id);
   const principal = next.principal;
   const principalStep = principal ? stepOf(principal.stepId) : undefined;
+  // Action qui déclare contexte_sujet et sujet avec des pièces (groupe pj déjà chargé) : le lancement passe par le formulaire (ADR-0045).
+  const { data: actionsData } = useActions();
+  const declared = actionsData?.items.find((item) => item.id === principalStep?.action?.id);
+  const opensForm = opensLaunchForm(declared?.subjectContext === true, data.documents);
   const waiting = principal?.gesture === 'attendre' && principalStep !== undefined;
   const anchorStep = next.anchor ? stepOf(next.anchor.stepId) : undefined;
   const notes = reminders(steps);
@@ -186,7 +191,7 @@ function NextBlock({ data, timeline, pick, reload, shared }: { data: SubjectDeta
               </>
             )}
           </p>
-          <NextPrimary key={principalStep.id} subject={subject} step={principalStep} item={principal} reload={reload} shared={shared}>
+          <NextPrimary key={principalStep.id} subject={subject} step={principalStep} item={principal} reload={reload} shared={shared} opensForm={opensForm}>
             {jumps}
           </NextPrimary>
         </>
