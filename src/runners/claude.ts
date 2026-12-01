@@ -407,8 +407,8 @@ export async function runClaude(
   }
   if (options.subjectContext !== undefined) {
     // Bloc de pièces jointes en fin de consigne (avant le rappel final d'un skill_file, ajouté plus loin) ; le dossier
-    // suit les addDirs de l'action et le dossier préparé. Revalidé comme tout dossier par claudeArgs.
-    if (action.skill !== undefined) throw new LaunchError('contexte de sujet interdit avec skill');
+    // suit les addDirs de l'action et le dossier préparé. Revalidé comme tout dossier par claudeArgs. Skill nommé
+    // (ADR-0045) : la commande `/skill <args>` reste en tête du message, le bloc vient après une ligne vide.
     prompt = `${prompt.trimEnd()}\n\n${options.subjectContext.block}`;
     action = {
       ...action, prompt,

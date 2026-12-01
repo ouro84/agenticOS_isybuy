@@ -12,6 +12,7 @@ import { proposalProblem, proposalsFingerprint, readProposals, stripProposalsBlo
 import { extractQuestions, questionsFingerprint, readQuestions, stripQuestionsBlock } from '../runs/questions.ts';
 import type { Question } from '../runs/questions.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
+import { readPieces } from '../subjects/pieces.ts';
 import { isFinal } from '../runs/status.ts';
 import { isQuietTodoRead } from '../runs/todo.ts';
 import type { RunStatus } from '../runs/status.ts';
@@ -597,6 +598,8 @@ export function chainRef(entry: IndexedRun): ChainRef {
 export interface RunDetail extends RunSummary, ChainView {
   meta: RunMeta | null;
   marks: RunMarks;
+  /** Pièces du sujet choisies au lancement (ADR-0045) : `pj:<nom>` ou `lien:<url>`, forme revérifiée ; liste vide si aucune. */
+  subjectPieces: string[];
   report: ParsedReport | null;
   outputs: OutputLink[];
   permissionDenials: unknown[] | null;
@@ -729,6 +732,7 @@ export function runDetail(
     meta: withoutOutputs(entry.meta),
     // La marque `qualite` (ADR-0039) est une donnée relue du disque que rien n'affiche dans le détail : elle ne sort pas du serveur.
     marks: withoutQuality(entry.marks),
+    subjectPieces: readPieces(entry.meta.subjectPieces),
     // Le bloc brut `propositions` s'affiche en cartes, pas en Markdown ; report.md sur disque reste intact.
     report: report === null ? null : { ...report, body: stripOutputsAppendix(stripQuestionsBlock(stripProposalsBlock(report.body)), Array.isArray(entry.meta.outputs) && entry.meta.outputs.length > 0) },
     outputs: (Array.isArray(entry.meta.outputs) ? entry.meta.outputs : []).map((file: unknown, n) => ({
@@ -786,6 +790,8 @@ export interface ActionSummary {
   skill: string | null;
   /** Fiche d'agent du fournisseur sous laquelle tourne l'action (ADR-0021) ; null sinon. */
   agent: string | null;
+  /** Action claude qui déclare `contexte_sujet` (ADR-0045) : le formulaire propose les pièces du sujet à joindre. */
+  subjectContext: boolean;
   /**
    * Modèle d'un lancement sans choix (ADR-0042) : `model:` du manifeste ou `defaultModel` (`named`, nom dans `name` : jamais le mot `model` en clé ou valeur dans /api/actions), celui de la fiche
    * d'agent (`agent`, l'OS ne le lit pas), ou celui de Claude Code (`claude-code`, `defaultModel: inherit`) ; null hors claude.
@@ -895,6 +901,7 @@ export function actionSummary(
     stateOf: action.stateOf ?? null,
     skill: skillName(action),
     agent: action.runner === 'claude' ? action.agent ?? null : null,
+    subjectContext: action.runner === 'claude' && action.subjectContext === true,
     modelDefault: modelDefaultOf(action, defaultModel),
     proposableTools: action.runner === 'claude' ? [...(action.proposableTools ?? [])] : [],
     params: action.params.map(paramSummary),

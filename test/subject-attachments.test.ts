@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import {
-  blockedExtension, buildContextBlock, cleanAttachmentName, formatAttachmentSize, listAttachments, MAX_ATTACHMENT_BYTES, MAX_PJ_LISTED, subjectContextFor, uniqueAttachmentName,
+  blockedExtension, buildContextBlock, cleanAttachmentName, formatAttachmentSize, listAttachments, MAX_ATTACHMENT_BYTES, MAX_PJ_LISTED, piecesProblem, subjectContextFor, uniqueAttachmentName,
 } from '../src/subjects/attachments.ts';
 import { createSubject } from '../src/subjects/store.ts';
 
@@ -193,7 +193,7 @@ describe('listAttachments', () => {
     }
     assert.equal(listAttachments(`deplace-${id}`, dir).folderExists, false);
     assert.equal(listAttachments(`deplace-${id}`, dir).files.length, 0);
-    assert.equal(subjectContextFor(`deplace-${id}`, dir), null);
+    assert.equal(subjectContextFor(`deplace-${id}`, ['pj:x.txt'], dir), null);
   });
   it('coupe à 200 fichiers', () => {
     const id = subject();
@@ -296,31 +296,87 @@ describe('buildContextBlock', () => {
 });
 
 describe('subjectContextFor', () => {
+  const doc = { title: 'Doc', url: 'https://a.example/' };
   it('sujet introuvable ou id invalide : null', () => {
-    assert.equal(subjectContextFor('inconnu', dir), null);
-    assert.equal(subjectContextFor('../x', dir), null);
+    assert.equal(subjectContextFor('inconnu', ['pj:a.txt'], dir), null);
+    assert.equal(subjectContextFor('../x', ['pj:a.txt'], dir), null);
   });
-  it('sans lien ni fichier : null', () => assert.equal(subjectContextFor(subject(), dir), null));
+  it('aucune pièce choisie : null, même avec des liens et des fichiers', () => {
+    const id = subject([doc]);
+    mkdirSync(pj(id), { recursive: true });
+    writeFileSync(path.join(pj(id), 'cahier.pdf'), 'x');
+    assert.equal(subjectContextFor(id, [], dir), null);
+  });
   it('sujet.yaml illisible : null, jamais d\'exception', () => {
-    const id = subject([{ title: 'Doc', url: 'https://a.example/' }]);
+    const id = subject([doc]);
     writeFileSync(path.join(dir, id, 'sujet.yaml'), 'titre: [pas fermé\n  : :\n');
-    assert.equal(subjectContextFor(id, dir), null);
+    assert.equal(subjectContextFor(id, [`lien:${doc.url}`], dir), null);
   });
-  it('liens seuls : bloc sans dossier', () => {
-    const context = subjectContextFor(subject([{ title: 'Doc', url: 'https://a.example/' }]), dir);
+  it('lien choisi seul : bloc sans dossier ni --add-dir, même si pj/ existe', () => {
+    const id = subject([doc]);
+    mkdirSync(pj(id), { recursive: true });
+    writeFileSync(path.join(pj(id), 'cahier.pdf'), 'x');
+    const context = subjectContextFor(id, [`lien:${doc.url}`], dir);
     assert.ok(context);
     assert.equal(context.addDir, null);
     assert.match(context.block, /- lien : Doc — https:\/\/a\.example\//);
+    assert.ok(!context.block.includes('cahier.pdf'));
     assert.ok(!context.block.includes('dossier lisible'));
   });
-  it('fichiers : dossier pj et bloc qui le cite', () => {
-    const id = subject();
+  it('fichier choisi : dossier pj et bloc qui le cite ; les autres pièces sont absentes du bloc', () => {
+    const id = subject([doc]);
     mkdirSync(pj(id), { recursive: true });
     writeFileSync(path.join(pj(id), 'cahier.pdf'), 'x');
-    const context = subjectContextFor(id, dir);
+    writeFileSync(path.join(pj(id), 'autre.csv'), 'y');
+    const context = subjectContextFor(id, ['pj:cahier.pdf'], dir);
     assert.ok(context);
     assert.equal(context.addDir, path.resolve(pj(id)));
     assert.match(context.block, /- fichier : cahier\.pdf \(1 o\)/);
+    assert.ok(!context.block.includes('autre.csv'));
+    assert.ok(!context.block.includes('lien :'));
     assert.ok(context.block.includes(`dossier lisible : ${path.resolve(pj(id))}`));
+  });
+  it('pièce disparue : retirée, une ligne le dit ; plus aucune pièce : null', () => {
+    const id = subject([doc]);
+    mkdirSync(pj(id), { recursive: true });
+    writeFileSync(path.join(pj(id), 'cahier.pdf'), 'x');
+    const one = subjectContextFor(id, ['pj:cahier.pdf', 'pj:parti.pdf'], dir);
+    assert.ok(one);
+    assert.equal(one.block.split('\n').at(-1), "1 pièce choisie n'existe plus");
+    assert.ok(!one.block.includes('parti.pdf'));
+    const two = subjectContextFor(id, ['pj:cahier.pdf', 'pj:parti.pdf', 'lien:https://b.example/'], dir);
+    assert.equal(two!.block.split('\n').at(-1), "2 pièces choisies n'existent plus");
+    assert.equal(subjectContextFor(id, ['pj:parti.pdf'], dir), null);
+    // Liens seuls et fichier disparu : pas de --add-dir.
+    const linkOnly = subjectContextFor(id, [`lien:${doc.url}`, 'pj:parti.pdf'], dir);
+    assert.equal(linkOnly!.addDir, null);
+  });
+  it('entrées trafiquées ignorées : chemin, URL javascript:, hors forme ; jamais lues hors de pj/', () => {
+    const id = subject([doc]);
+    mkdirSync(pj(id), { recursive: true });
+    writeFileSync(path.join(scratch, 'secret.txt'), 'secret');
+    writeFileSync(path.join(pj(id), 'cahier.pdf'), 'x');
+    const context = subjectContextFor(id, ['pj:..\\..\\secret.txt', 'pj:../../secret.txt', 'lien:javascript:alert(1)', 'n-importe-quoi', 'pj:cahier.pdf'] as string[], dir);
+    assert.ok(context);
+    assert.ok(!context.block.includes('secret'));
+    assert.ok(!context.block.includes('javascript'));
+    assert.match(context.block, /cahier\.pdf/);
+    assert.equal(subjectContextFor(id, ['pj:..\\..\\secret.txt', 'lien:javascript:alert(1)'], dir), null);
+  });
+});
+
+describe('piecesProblem', () => {
+  it('pièces présentes : null ; absente, hors forme ou trop nombreuses : message', () => {
+    const doc = { title: null, url: 'https://a.example/x?y=1' };
+    const id = subject([doc]);
+    mkdirSync(pj(id), { recursive: true });
+    writeFileSync(path.join(pj(id), 'cahier.pdf'), 'x');
+    assert.equal(piecesProblem(id, ['pj:cahier.pdf', `lien:${doc.url}`], dir), null);
+    assert.match(piecesProblem(id, ['pj:absent.pdf'], dir)!, /absente/);
+    assert.match(piecesProblem(id, ['lien:https://b.example/'], dir)!, /absente/);
+    assert.match(piecesProblem(id, ['pj:../x'], dir)!, /hors forme/);
+    assert.match(piecesProblem(id, ['lien:ftp://a.example/'], dir)!, /hors forme/);
+    assert.match(piecesProblem(id, Array.from({ length: 51 }, (_, i) => `pj:f${i}.txt`), dir)!, /50 pièces au plus/);
+    assert.match(piecesProblem('inconnu', ['pj:cahier.pdf'], dir)!, /illisible/);
   });
 });

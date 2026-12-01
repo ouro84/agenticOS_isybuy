@@ -2,7 +2,7 @@
 // par l'appelant (le worker) : ces tests ne dépendent pas du module des pièces jointes. Faux claude seulement.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -79,11 +79,15 @@ Outils proposables : aucun
 Bonjour.`);
   });
 
-  it('refusé avec skill (commande seule en tête)', async () => {
-    await assert.rejects(
-      launch(snapshot({ subjectContext: true, skill: 'product-spec', prompt: '/product-spec' }), { addDir: null, block: BLOCK }),
-      (error) => error instanceof LaunchError && /skill/.test(error.message),
+  it('skill nommé (ADR-0045) : stdin = commande, ligne vide, bloc ; la commande reste en tête', async () => {
+    const { stdin, args } = await launch(
+      snapshot({ subjectContext: true, skill: 'product-spec', prompt: '/product-spec IDT-1' }), { addDir: pjDir, block: BLOCK },
     );
+    assert.equal(stdin, `/product-spec IDT-1\n\n${BLOCK}`);
+    assert.ok(stdin.startsWith('/product-spec'));
+    assert.ok(args.includes('--add-dir'));
+    const without = await launch(snapshot({ subjectContext: true, skill: 'product-spec', prompt: '/product-spec IDT-1' }));
+    assert.equal(without.stdin, '/product-spec IDT-1');
   });
 
   it('dossier invalide (option ou - en tête) : LaunchError', async () => {
@@ -133,7 +137,7 @@ describe('worker : contexte du sujet', () => {
 
   it('sujet explicite + drapeau : bloc en fin de consigne et dossier pj dans --add-dir', () => {
     makeSubject('actif');
-    const { stdin, args } = run(['avec', '--sujet', 'refonte-panier', '--registry', registryFile()]);
+    const { stdin, args } = run(['avec', '--sujet', 'refonte-panier', '--piece=pj:cahier.pdf', '--registry', registryFile()]);
     assert.ok(stdin.includes('Pièces jointes du sujet « Refonte du panier »'), stdin);
     assert.ok(stdin.includes('cahier.pdf'));
     const at = args.indexOf('--add-dir');
@@ -146,6 +150,9 @@ describe('worker : contexte du sujet', () => {
     const noSubject = run(['avec', '--registry', registry]);
     assert.equal(noSubject.stdin.includes('Pièces jointes'), false);
     assert.equal(noSubject.args.includes('--add-dir'), false);
+    const noPieces = run(['avec', '--sujet', 'refonte-panier', '--registry', registry]);
+    assert.equal(noPieces.stdin.includes('Pièces jointes'), false, 'sujet sans pièce choisie : aucun contexte');
+    assert.equal(noPieces.args.includes('--add-dir'), false);
     const noFlag = run(['sans', '--sujet', 'refonte-panier', '--registry', registry]);
     assert.equal(noFlag.stdin.includes('Pièces jointes'), false);
     assert.equal(noFlag.args.includes('--add-dir'), false);
@@ -176,6 +183,7 @@ describe('worker : contexte du sujet, suites, Rejouer et clés Jira', () => {
     writeFileSync(registry, [
       'actions:',
       '  - { id: avec, label: Avec, runner: claude, prompt: Bonjour., contexte_sujet: true }',
+      '  - { id: sans, label: Sans, runner: claude, prompt: Bonjour. }',
       '  - id: ticket',
       '    label: Ticket',
       '    runner: claude',
@@ -202,7 +210,18 @@ describe('worker : contexte du sujet, suites, Rejouer et clés Jira', () => {
       assert.ok(id, result.stdout + result.stderr);
       return { id, stdin: readFileSync(stdinOut, 'utf8'), args: JSON.parse(readFileSync(argsOut, 'utf8')) as string[] };
     };
-    return { call };
+    const refuse = (args: string[]): string => {
+      const result = spawnSync(process.execPath, [cli, ...args, '--registry', registry], {
+        cwd: tmpdir(), encoding: 'utf8', timeout: 90_000,
+        env: {
+          ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_RUNS_DIR: path.join(dirs, 'runs'), AGENTICOS_LOCK_DIR: path.join(dirs, 'lock'),
+          AGENTICOS_CLAUDE: fakeClaude, AGENTICOS_SUBJECTS_DIR: path.join(scratch, 'sujets'),
+        },
+      });
+      assert.equal(result.status, 2, result.stdout + result.stderr);
+      return result.stderr;
+    };
+    return { call, refuse, runsDir: path.join(dirs, 'runs') };
   };
   const hasContext = (run: { stdin: string; args: string[] }) => run.stdin.includes('Pièces jointes du sujet « Refonte du panier »');
   const addsPj = (run: { args: string[] }) => {
@@ -214,27 +233,94 @@ describe('worker : contexte du sujet, suites, Rejouer et clés Jira', () => {
     writeSubject('actif');
     writeFileSync(path.join(subjectDir(), 'pj', 'cahier.pdf'), 'x'.repeat(2048));
     const { call } = session();
-    const first = call(['run', 'avec', '--sujet', 'refonte-panier']);
+    writeFileSync(path.join(subjectDir(), 'pj', 'verbatims.csv'), 'y');
+    const first = call(['run', 'avec', '--sujet', 'refonte-panier', '--piece=pj:cahier.pdf']);
     assert.ok(hasContext(first) && addsPj(first));
     writeSubject('clos');
-    writeFileSync(path.join(subjectDir(), 'pj', 'verbatims.csv'), 'y');
     const suite = call(['continue', first.id], 'Reprends.');
     assert.ok(hasContext(suite), suite.stdin);
-    assert.ok(suite.stdin.includes('cahier.pdf') && suite.stdin.includes('verbatims.csv'), 'les pièces d’aujourd’hui');
+    assert.ok(suite.stdin.includes('cahier.pdf'), 'les pièces du parent');
+    assert.equal(suite.stdin.includes('verbatims.csv'), false, 'jamais une pièce non choisie');
     assert.ok(addsPj(suite), JSON.stringify(suite.args));
   });
 
-  it('Rejouer reprend le sujet du run d’origine : contexte gardé, pièces relues', () => {
+  it('Rejouer reprend le sujet et les pièces choisies du run d’origine, pas les autres', () => {
     writeSubject('actif');
     writeFileSync(path.join(subjectDir(), 'pj', 'cahier.pdf'), 'x'.repeat(2048));
     const { call } = session();
-    const first = call(['run', 'avec', '--sujet', 'refonte-panier']);
+    const first = call(['run', 'avec', '--sujet', 'refonte-panier', '--piece=pj:cahier.pdf']);
     assert.ok(hasContext(first));
     writeFileSync(path.join(subjectDir(), 'pj', 'ajoute-apres.md'), 'z');
     const replay = call(['run', 'avec', '--replay-of', first.id]);
     assert.ok(hasContext(replay), replay.stdin);
-    assert.ok(replay.stdin.includes('ajoute-apres.md'), 'une pièce ajoutée entre deux runs est vue par le rejeu');
+    assert.ok(replay.stdin.includes('cahier.pdf'));
+    assert.equal(replay.stdin.includes('ajoute-apres.md'), false, 'une pièce non choisie reste hors du bloc');
     assert.ok(addsPj(replay));
+    // --piece explicites : ils remplacent la sélection d'origine.
+    const changed = call(['run', 'avec', '--replay-of', first.id, '--piece=pj:ajoute-apres.md']);
+    assert.ok(changed.stdin.includes('ajoute-apres.md') && !changed.stdin.includes('cahier.pdf'));
+  });
+
+  it('Rejouer d’un run dont une pièce a été supprimée : run créé, bloc sans elle et avec la ligne « n’existe plus »', () => {
+    writeSubject('actif');
+    writeFileSync(path.join(subjectDir(), 'pj', 'cahier.pdf'), 'x'.repeat(2048));
+    writeFileSync(path.join(subjectDir(), 'pj', 'verbatims.csv'), 'y');
+    const { call } = session();
+    const first = call(['run', 'avec', '--sujet', 'refonte-panier', '--piece=pj:cahier.pdf', '--piece=pj:verbatims.csv']);
+    rmSync(path.join(subjectDir(), 'pj', 'verbatims.csv'));
+    const replay = call(['run', 'avec', '--replay-of', first.id]);
+    assert.ok(replay.stdin.includes('cahier.pdf'));
+    assert.equal(replay.stdin.includes('verbatims.csv'), false);
+    assert.ok(replay.stdin.includes("1 pièce choisie n'existe plus"), replay.stdin);
+  });
+
+  it('meta.json trafiqué : subjectPieces hors de pj/ ou URL javascript: ignorés', () => {
+    writeSubject('actif');
+    writeFileSync(path.join(subjectDir(), 'pj', 'cahier.pdf'), 'x'.repeat(2048));
+    writeFileSync(path.join(scratch, 'sujets', 'secret.txt'), 'secret');
+    const { call, runsDir } = session();
+    const first = call(['run', 'avec', '--sujet', 'refonte-panier', '--piece=pj:cahier.pdf']);
+    const metaFile = path.join(runsDir, first.id, 'meta.json');
+    const meta = JSON.parse(readFileSync(metaFile, 'utf8')) as { subjectPieces: string[] };
+    meta.subjectPieces = ['pj:..\\secret.txt', 'pj:../secret.txt', 'lien:javascript:alert(1)'];
+    writeFileSync(metaFile, JSON.stringify(meta));
+    const replay = call(['run', 'avec', '--replay-of', first.id]);
+    assert.equal(hasContext(replay), false, replay.stdin);
+    assert.equal(replay.stdin.includes('secret'), false);
+    assert.equal(replay.args.includes('--add-dir'), false);
+  });
+
+  it('refus du CLI (code 2, aucun run) : sans sujet, action sans la clé, pièce absente, hors forme, plus de 50', () => {
+    writeSubject('actif');
+    writeFileSync(path.join(subjectDir(), 'pj', 'cahier.pdf'), 'x');
+    const { refuse, runsDir } = session();
+    assert.match(refuse(['run', 'avec', '--piece=pj:cahier.pdf']), /sujet est nécessaire/);
+    assert.match(refuse(['run', 'sans', '--sujet', 'refonte-panier', '--piece=pj:cahier.pdf']), /ne déclare pas contexte_sujet/);
+    assert.match(refuse(['run', 'avec', '--sujet', 'refonte-panier', '--piece=pj:absent.pdf']), /absente/);
+    assert.match(refuse(['run', 'avec', '--sujet', 'refonte-panier', '--piece=pj:../x']), /hors forme/);
+    assert.match(refuse(['run', 'avec', '--sujet', 'refonte-panier', ...Array.from({ length: 51 }, (_, i) => `--piece=pj:f${i}.txt`)]), /50 pièces au plus/);
+    assert.match(refuse(['run', 'avec', '--sujet', 'refonte-panier', '--piece', 'pj:cahier.pdf']), /collée/);
+    assert.deepEqual(readdirSync(runsDir), [], 'aucun run créé');
+  });
+
+  it('meta.subjectPieces écrit seulement s’il n’est pas vide', () => {
+    writeSubject('actif');
+    writeFileSync(path.join(subjectDir(), 'pj', 'cahier.pdf'), 'x');
+    const { call, runsDir } = session();
+    const without = call(['run', 'avec', '--sujet', 'refonte-panier']);
+    assert.equal(Object.hasOwn(JSON.parse(readFileSync(path.join(runsDir, without.id, 'meta.json'), 'utf8')), 'subjectPieces'), false);
+    const withPiece = call(['run', 'avec', '--sujet', 'refonte-panier', '--piece=pj:cahier.pdf', '--piece=pj:cahier.pdf']);
+    assert.deepEqual(JSON.parse(readFileSync(path.join(runsDir, withPiece.id, 'meta.json'), 'utf8')).subjectPieces, ['pj:cahier.pdf']);
+  });
+
+  it('lien choisi seul : bloc avec le lien, aucun --add-dir', () => {
+    writeSubject('actif', 'documents:\n  - { titre: Maquette, url: "https://figma.example/x" }\n');
+    writeFileSync(path.join(subjectDir(), 'pj', 'cahier.pdf'), 'x');
+    const { call } = session();
+    const run = call(['run', 'avec', '--sujet', 'refonte-panier', '--piece=lien:https://figma.example/x']);
+    assert.ok(run.stdin.includes('- lien : Maquette — https://figma.example/x'), run.stdin);
+    assert.equal(run.stdin.includes('cahier.pdf'), false);
+    assert.equal(run.args.includes('--add-dir'), false);
   });
 
   it('sans --sujet, un paramètre égal à la clé Jira d’un sujet ne déduit aucun contexte', () => {
@@ -245,7 +331,7 @@ describe('worker : contexte du sujet, suites, Rejouer et clés Jira', () => {
     assert.equal(hasContext(deduced), false, deduced.stdin);
     assert.equal(deduced.args.includes('--add-dir'), false);
     assert.ok(deduced.stdin.includes('Ticket IDT-4242.'));
-    const explicit = call(['run', 'ticket', '--ticket', 'IDT-4242', '--sujet', 'refonte-panier']);
+    const explicit = call(['run', 'ticket', '--ticket', 'IDT-4242', '--sujet', 'refonte-panier', '--piece=pj:cahier.pdf']);
     assert.ok(hasContext(explicit), 'avec --sujet explicite, le contexte est là');
   });
 });

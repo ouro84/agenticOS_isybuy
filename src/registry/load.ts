@@ -730,33 +730,30 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
         }
       }
     }
-    // Contexte du sujet (ADR-0044) : booléen ; interdit avec skill (la commande /skill reste seule en tête du message).
+    // Contexte du sujet (ADR-0044, ADR-0045) : booléen ; permis avec skill.
     let subjectContext: true | undefined;
     const contextNode = node('contexte_sujet');
     if (contextNode !== undefined && !(isScalar(contextNode) && contextNode.value === null)) {
       if (!isScalar(contextNode) || typeof contextNode.value !== 'boolean') {
         fail('contexte_sujet', 'doit être un booléen (true ou false)', contextNode);
       } else if (contextNode.value) {
-        if (sources.includes('skill')) {
-          fail('contexte_sujet', 'interdit avec skill : la commande /skill doit rester seule en tête du message (skill_file est permis)', contextNode);
-        } else {
-          subjectContext = true;
-          // --add-dir donne un accès de travail, pas la lecture seule : une écriture sans chemin laisserait l'agent écrire dans pj/.
-          // Sans chemin = nom nu ou chemin tout joker (`Edit(**)`, `Write(*)`) ; `Bash` nu autorise toute commande.
-          for (const rule of allowedTools) {
-            const text = rule.trim();
-            const wide = /^(Write|Edit|MultiEdit|NotebookEdit)(\(\s*\*{1,2}\s*\))?$/.exec(text);
-            if (wide !== null) {
-              ctx.warnings.push({
-                file, line: lineOf(contextNode, start), field: 'contexte_sujet',
-                message: `${text} sans chemin dans allowedTools : l'agent pourrait écrire dans les pièces jointes du sujet (--add-dir n'est pas une lecture seule)`,
-              });
-            } else if (text === 'Bash') {
-              ctx.warnings.push({
-                file, line: lineOf(contextNode, start), field: 'contexte_sujet',
-                message: "Bash sans restriction dans allowedTools : l'agent pourrait écrire dans les pièces jointes du sujet (--add-dir n'est pas une lecture seule)",
-              });
-            }
+        // Permis avec skill (ADR-0045) : le bloc vient après la commande /skill, qui reste seule en tête du message.
+        subjectContext = true;
+        // --add-dir donne un accès de travail, pas la lecture seule : une écriture sans chemin laisserait l'agent écrire dans pj/.
+        // Sans chemin = nom nu ou chemin tout joker (`Edit(**)`, `Write(*)`) ; `Bash` nu autorise toute commande.
+        for (const rule of allowedTools) {
+          const text = rule.trim();
+          const wide = /^(Write|Edit|MultiEdit|NotebookEdit)(\(\s*\*{1,2}\s*\))?$/.exec(text);
+          if (wide !== null) {
+            ctx.warnings.push({
+              file, line: lineOf(contextNode, start), field: 'contexte_sujet',
+              message: `${text} sans chemin dans allowedTools : l'agent pourrait écrire dans les pièces jointes du sujet (--add-dir n'est pas une lecture seule)`,
+            });
+          } else if (text === 'Bash') {
+            ctx.warnings.push({
+              file, line: lineOf(contextNode, start), field: 'contexte_sujet',
+              message: "Bash sans restriction dans allowedTools : l'agent pourrait écrire dans les pièces jointes du sujet (--add-dir n'est pas une lecture seule)",
+            });
           }
         }
       }

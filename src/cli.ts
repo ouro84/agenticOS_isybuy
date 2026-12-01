@@ -31,6 +31,8 @@ import { isModelChoice, MODEL_CHOICES } from './runs/model.ts';
 import type { ModelChoice } from './runs/model.ts';
 import { markStep } from './subjects/mark-step.ts';
 import { attachFile, attachLink } from './subjects/attach.ts';
+import { piecesProblem } from './subjects/attachments.ts';
+import { readPieces } from './subjects/pieces.ts';
 import { attachableSubject, createSubject, inheritedSubject, listSubjects, parseDocumentOption } from './subjects/store.ts';
 import type { SubjectDocument } from './subjects/store.ts';
 
@@ -196,7 +198,7 @@ class UsageError extends Error {}
  */
 function parseRunArgs(args: string[]): {
   actionId: string; params: ParamValues; detached: boolean; registry?: string; replayOf?: string; subject?: string; questionsFrom?: string; expect?: string;
-  modelChoice?: ModelChoice;
+  modelChoice?: ModelChoice; pieces: string[];
 } {
   let actionId: string | undefined;
   let detached = false;
@@ -206,6 +208,7 @@ function parseRunArgs(args: string[]): {
   let questionsFrom: string | undefined;
   let expect: string | undefined;
   let modelChoice: ModelChoice | undefined;
+  const pieces: string[] = [];
   const params: ParamValues = {};
   for (let index = 0; index < args.length; index++) {
     const token = args[index];
@@ -217,6 +220,12 @@ function parseRunArgs(args: string[]): {
     const [name, inline] = token.slice(2).split(/=(.*)/s, 2);
     if (name === 'detach') {
       detached = true;
+      continue;
+    }
+    // Pièces du sujet (ADR-0045) : répétable, valeur toujours collée (`--piece=pj:<nom>`), jamais lue dans l'argument suivant.
+    if (name === 'piece') {
+      if (inline === undefined || inline === '') throw new UsageError('--piece : valeur collée attendue (--piece=pj:<nom> ou --piece=lien:<url>)');
+      pieces.push(inline);
       continue;
     }
     const value = inline ?? args[++index];
@@ -252,18 +261,19 @@ function parseRunArgs(args: string[]): {
     if (replayOf !== undefined) throw new UsageError('--questions-from exclut --replay-of');
     if (subject !== undefined) throw new UsageError('--questions-from exclut --sujet : la cible reprend le sujet du run d’origine');
     if (modelChoice !== undefined) throw new UsageError('--questions-from exclut --modele : la cible prend le modèle de son action');
+    if (pieces.length > 0) throw new UsageError('--questions-from exclut --piece');
     const given = Object.keys(params);
     if (given.length > 0) throw new UsageError(`--questions-from exclut tout paramètre : ${given.map((name) => `--${name}`).join(', ')}`);
   }
   return {
     actionId, params, detached, ...(registry !== undefined && { registry }), ...(replayOf !== undefined && { replayOf }),
     ...(subject !== undefined && { subject }), ...(questionsFrom !== undefined && { questionsFrom }), ...(expect !== undefined && { expect }),
-    ...(modelChoice !== undefined && { modelChoice }),
+    ...(modelChoice !== undefined && { modelChoice }), pieces,
   };
 }
 
 async function commandRun(args: string[], argv: string[]): Promise<number> {
-  const { actionId, params, detached, registry: registryFile, replayOf, subject, questionsFrom, expect, modelChoice } = parseRunArgs(args);
+  const { actionId, params, detached, registry: registryFile, replayOf, subject, questionsFrom, expect, modelChoice, pieces } = parseRunArgs(args);
   // Envoi (ADR-0031) : contrôle 1 (formes) avant la recherche de la cible ; tout refus porte « Envoi impossible : ».
   if (questionsFrom !== undefined) {
     const form = checkSendForms(questionsFrom, expect);
@@ -299,6 +309,7 @@ async function commandRun(args: string[], argv: string[]): Promise<number> {
   }
   // Rattachement (ADR-0029), après les paramètres et avant tout run : --sujet explicite et vérifié, sinon héritage du run rejoué.
   let subjectId: string | null = null;
+  let inheritedPieces: string[] = [];
   if (subject !== undefined) {
     const attachable = attachableSubject(subject);
     if (!attachable.ok) {
@@ -307,10 +318,36 @@ async function commandRun(args: string[], argv: string[]): Promise<number> {
     }
     subjectId = attachable.subject.id;
   } else if (replayOf !== undefined) {
-    subjectId = replayedSubject(replayOf);
+    const replayed = replayedSubject(replayOf);
+    subjectId = replayed.subjectId;
+    inheritedPieces = replayed.pieces;
+  }
+  // Pièces choisies (ADR-0045) : explicites (validées une à une, refus = code 2 sans run) ou, sans --piece, reprises du run
+  // rejoué (relues, forme revérifiée ; la disparition d'une pièce est traitée par le worker, pas par un refus).
+  let subjectPieces: string[] = [];
+  if (pieces.length > 0) {
+    if (action.runner !== 'claude' || action.subjectContext !== true) {
+      console.error(`--piece : l'action ${action.id} ne déclare pas contexte_sujet`);
+      return 2;
+    }
+    if (subjectId === null) {
+      console.error('--piece : un sujet est nécessaire (--sujet <id>, ou le sujet du run rejoué)');
+      return 2;
+    }
+    const problem = piecesProblem(subjectId, pieces);
+    if (problem !== null) {
+      console.error(problem);
+      return 2;
+    }
+    subjectPieces = [...new Set(pieces)];
+  } else if (subjectId !== null && action.runner === 'claude' && action.subjectContext === true) {
+    subjectPieces = inheritedPieces;
   }
   return launchRun(action, resolved.values, { argv, cwd: process.cwd(), detached }, {
-    link: { replayOf: replayOf ?? null, ...(subjectId !== null && { subjectId }), ...(modelChoice !== undefined && { modelChoice }) },
+    link: {
+      replayOf: replayOf ?? null, ...(subjectId !== null && { subjectId }), ...(subjectPieces.length > 0 && { subjectPieces }),
+      ...(modelChoice !== undefined && { modelChoice }),
+    },
   });
 }
 
@@ -347,19 +384,21 @@ async function commandSend(
  * Sujet repris par Rejouer : lu dans le meta.json du run d'origine (donnée modifiable), donc revalidé par
  * `inheritedSubject` ; jamais un refus : sujet disparu ou illisible, run non rattaché avec un avertissement.
  */
-function replayedSubject(replayOf: string): string | null {
-  if (!isRunIdShape(replayOf)) return null;
+function replayedSubject(replayOf: string): { subjectId: string | null; pieces: string[] } {
+  const none = { subjectId: null, pieces: [] };
+  if (!isRunIdShape(replayOf)) return none;
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(runPath(replayOf, 'meta.json'), 'utf8'));
   } catch {
-    return null;
+    return none;
   }
   const origin = normalizeMeta(raw);
-  if (origin === null) return null;
+  if (origin === null) return none;
   const inherited = inheritedSubject(origin.subjectId);
   if (inherited.warning !== null) console.error(inherited.warning);
-  return inherited.subjectId;
+  // Pièces choisies du run d'origine (ADR-0045) : reprises avec le sujet seulement, forme revérifiée par normalizeMeta.
+  return { subjectId: inherited.subjectId, pieces: inherited.subjectId === null ? [] : readPieces(origin.subjectPieces) };
 }
 
 /** Valeur de --jira : répétable, chaque occurrence peut être une liste séparée par des virgules. */
@@ -664,11 +703,14 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
  * disparu ou illisible donne un run non rattaché avec un avertissement, jamais un refus. Le modèle choisi au lancement
  * (ADR-0042) passe aussi à la suite, revalidé contre la liste fermée : la suite suivante le reprendra à son tour.
  */
-function inheritedLinkOf(parent: { subjectId?: unknown; modelChoice?: unknown }): { subjectId?: string; modelChoice?: ModelChoice } {
+function inheritedLinkOf(parent: { subjectId?: unknown; subjectPieces?: unknown; modelChoice?: unknown }): { subjectId?: string; subjectPieces?: string[]; modelChoice?: ModelChoice } {
   const inherited = inheritedSubject(parent.subjectId);
   if (inherited.warning !== null) console.error(inherited.warning);
+  // Pièces du parent (ADR-0045) : mêmes pièces que la session reprise, forme revérifiée, existence revalidée par le worker.
+  const pieces = inherited.subjectId === null ? [] : readPieces(parent.subjectPieces);
   return {
     ...(inherited.subjectId !== null && { subjectId: inherited.subjectId }),
+    ...(pieces.length > 0 && { subjectPieces: pieces }),
     ...(isModelChoice(parent.modelChoice) && { modelChoice: parent.modelChoice }),
   };
 }

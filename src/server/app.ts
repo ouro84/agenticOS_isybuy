@@ -38,6 +38,7 @@ import { subjectTimeline } from '../subjects/timeline.ts';
 import type { Timeline, TimelineRun, TimelineSend } from '../subjects/timeline.ts';
 import type { Subject } from '../subjects/store.ts';
 import { blockedExtension, cleanAttachmentName, listAttachments, MAX_ATTACHMENT_BYTES, pjPath } from '../subjects/attachments.ts';
+import { isPieceShape, MAX_PIECES } from '../subjects/pieces.ts';
 import { declaredLength, markInternetZone, MAX_DEPOSITS_IN_FLIGHT, pjAccessOf, receiveDeposit, resolvePj, uploadNameProblem } from './attachments.ts';
 import { checkContinuable, claudeConfigDir, MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
 import { exportMarks, parseMarkFilter } from '../runs/export.ts';
@@ -114,7 +115,7 @@ const RESERVED_PARAMS = new Set<string>(CLI_FLAG_NAMES);
 const MAX_CONTINUE_BODY = 192 * 1024;
 const CONTINUE_FIELDS = new Set(['prompt']);
 const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const LAUNCH_FIELDS = new Set(['actionId', 'params', 'subjectId', 'model']);
+const LAUNCH_FIELDS = new Set(['actionId', 'params', 'subjectId', 'model', 'pieces']);
 /** Runs rattachés listés sur la page d'un sujet (ADR-0029) ; le total réel est rendu à part. */
 const MAX_SUBJECT_RUNS = 200;
 /** Entrées de `meta.outputs` prises par run pour les documents d'un sujet : le plafond de `collectOutputs` (ADR-0033). */
@@ -166,17 +167,25 @@ const quoteNames = (names: string[]) => names.slice(0, 5).map(quoteName).join(',
  * Forme stricte du corps de POST /api/runs : objet simple, `actionId` chaîne, `params` absent ou objet simple
  * de chaînes (aucune coercition), sans NUL et bien formées en UTF-16. Les noms se lisent par `Object.entries`.
  */
-function parseLaunchBody(body: unknown): { ok: true; actionId: string; params: [string, string][]; subjectId?: string; model?: ModelChoice } | { ok: false; error: string } {
+function parseLaunchBody(
+  body: unknown,
+): { ok: true; actionId: string; params: [string, string][]; subjectId?: string; model?: ModelChoice; pieces?: string[] } | { ok: false; error: string; code?: string } {
   if (!isPlainObject(body)) return { ok: false, error: 'le corps doit être un objet JSON { actionId, params }' };
   const extra = Object.keys(body).filter((key) => !LAUNCH_FIELDS.has(key));
   if (extra.length > 0) return { ok: false, error: `champ inattendu : ${extra.slice(0, 5).map((key) => (key.length > 64 ? `${key.slice(0, 64)}…` : key)).join(', ')}` };
-  const { actionId, params, subjectId, model } = body;
+  const { actionId, params, subjectId, model, pieces } = body;
   if (typeof actionId !== 'string' || actionId === '') return { ok: false, error: 'actionId doit être une chaîne non vide' };
   if (params !== undefined && !isPlainObject(params)) return { ok: false, error: 'params doit être un objet { nom: valeur }' };
   // Le motif est le seul garde-fou avant le CLI : un id de sujet n'est jamais autre chose que [a-z0-9-].
   if (subjectId !== undefined && (typeof subjectId !== 'string' || !SUBJECT_ID_PATTERN.test(subjectId))) return { ok: false, error: 'subjectId invalide' };
   // Liste fermée (ADR-0042, ADR-0015) : jamais une valeur libre jusqu'à `--modele`.
   if (model !== undefined && !isModelChoice(model)) return { ok: false, error: `modèle invalide : ${MODEL_CHOICES.join(', ').replace(/, (?=[^,]*$)/, ' ou ')} attendu` };
+  // Pièces choisies (ADR-0045) : 50 au plus, `pj:<nom>` ou `lien:<url>` ; l'existence est contrôlée par le CLI, qui fait foi.
+  if (pieces !== undefined) {
+    if (!Array.isArray(pieces)) return { ok: false, error: 'pieces doit être une liste de chaînes', code: 'pieces' };
+    if (pieces.length > MAX_PIECES) return { ok: false, error: `pieces : ${MAX_PIECES} pièces au plus`, code: 'pieces' };
+    if (!pieces.every((piece) => isPieceShape(piece))) return { ok: false, error: 'pieces : entrée hors forme (pj:<nom> ou lien:<url http(s)>)', code: 'pieces' };
+  }
   const entries = Object.entries(params ?? {});
   for (const [name, value] of entries) {
     if (typeof value !== 'string') return { ok: false, error: `${quoteName(name)} : la valeur doit être une chaîne` };
@@ -186,6 +195,7 @@ function parseLaunchBody(body: unknown): { ok: true; actionId: string; params: [
   return {
     ok: true, actionId, params: entries as [string, string][], ...(subjectId !== undefined && { subjectId: subjectId as string }),
     ...(model !== undefined && { model: model as ModelChoice }),
+    ...(Array.isArray(pieces) && pieces.length > 0 && { pieces: [...new Set(pieces as string[])] }),
   };
 }
 
@@ -698,7 +708,9 @@ export function createApp(options: AppOptions): Hono {
    * refusé, noms réservés (CLI_FLAG_NAMES) et clés de prototype, paramètres déclarés, même résolution que le CLI,
    * longueur de la ligne de commande Windows. Le registre transmis au CLI est toujours celui du serveur.
    */
-  const prepareLaunch = (view: RegistryView, actionId: string, entries: [string, string][], replayOf?: string, subjectId?: string, model?: ModelChoice): Prepared => {
+  const prepareLaunch = (
+    view: RegistryView, actionId: string, entries: [string, string][], replayOf?: string, subjectId?: string, model?: ModelChoice, pieces?: string[],
+  ): Prepared => {
     // L'action se résout dans le registre courant du serveur ; un 404 n'est jamais déduit du texte du CLI.
     const action = view.registry.actions.find((candidate) => candidate.id === actionId);
     if (!action) return { ok: false, status: 404, error: 'action inconnue' };
@@ -706,6 +718,11 @@ export function createApp(options: AppOptions): Hono {
     // Action à paramètre `questions` : réservée à « Envoyer à… » (ADR-0031).
     if (declaresQuestions(action)) return { ok: false, status: 409, error: 'cette action ne se lance que par « Envoyer à… »', code: 'questions-only' };
     if (model !== undefined && action.runner !== 'claude') return { ok: false, status: 400, error: 'modèle : action claude seulement' };
+    // Pièces choisies (ADR-0045) : seulement pour une action qui déclare `contexte_sujet`, et avec un sujet.
+    if (pieces !== undefined && pieces.length > 0) {
+      if (action.runner !== 'claude' || action.subjectContext !== true) return { ok: false, status: 400, error: 'pieces : cette action ne déclare pas contexte_sujet', code: 'pieces' };
+      if (subjectId === undefined) return { ok: false, status: 400, error: 'pieces : un sujet est nécessaire (subjectId)', code: 'pieces' };
+    }
 
     const declared = new Map(action.params.map((param) => [param.name, param]));
     const names = entries.map(([name]) => name);
@@ -733,6 +750,7 @@ export function createApp(options: AppOptions): Hono {
     const request: RunLaunchRequest = {
       actionId: action.id, params: { ...params }, registryFile: options.registryFile, ...(replayOf !== undefined && { replayOf }),
       ...(subjectId !== undefined && { subjectId }), ...(model !== undefined && { model }),
+      ...(pieces !== undefined && pieces.length > 0 && { pieces }),
     };
     if (commandLineLength([process.execPath, ...cliArgs(request)]) > MAX_COMMAND_LINE) {
       return { ok: false, status: 413, error: 'paramètres trop longs pour la ligne de commande Windows (30 000 caractères au plus)' };
@@ -781,14 +799,14 @@ export function createApp(options: AppOptions): Hono {
       const read = await readJsonBody(c);
       if (!read.ok) return c.json({ error: read.error }, 400);
       const parsed = parseLaunchBody(read.value);
-      if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+      if (!parsed.ok) return c.json({ error: parsed.error, ...(parsed.code !== undefined && { code: parsed.code }) }, 400);
       const view = viewOf(c);
       // Rôle proposition-notion : titre et clé Jira viennent de sujet.yaml, jamais d'un formulaire ; le lancement passe par la page du sujet.
       const requested = view.registry.actions.find((action) => action.id === parsed.actionId);
       if (requested && requested.runner === 'claude' && requested.provides === PROPOSAL_ROLE) {
         return c.json({ error: 'cette action se lance depuis la page d’un sujet (« Proposer dans Notion »)', code: 'subject-only' }, 400);
       }
-      const prepared = prepareLaunch(view, parsed.actionId, parsed.params, undefined, parsed.subjectId, parsed.model);
+      const prepared = prepareLaunch(view, parsed.actionId, parsed.params, undefined, parsed.subjectId, parsed.model, parsed.pieces);
       if (!prepared.ok) return c.json({ error: prepared.error, ...(prepared.code !== undefined && { code: prepared.code }) }, prepared.status);
       return executeLaunch(c, prepared.request);
     },

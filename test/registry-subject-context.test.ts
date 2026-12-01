@@ -41,10 +41,14 @@ describe('contexte_sujet : manifeste', () => {
     for (const loaded of registry.actions) assert.equal(Object.hasOwn(loaded, 'subjectContext'), false);
   });
 
-  it('refusé avec skill, avec sa ligne', () => {
-    const registry = load(['actions:', ...action('a', 'claude', 'skill: product-spec', 'contexte_sujet: true')]);
-    issueFor(registry.errors, 'skill', 'contexte_sujet');
-    assert.equal(registry.actions.length, 0);
+  it('permis avec skill (ADR-0045), l’avertissement Write/Edit sans chemin reste', () => {
+    const registry = load(['actions:', ...action('a', 'claude', 'skill: product-spec', 'contexte_sujet: true', 'allowedTools: [Read, Write]')]);
+    assert.deepEqual(registry.errors, []);
+    assert.equal((registry.actions[0] as ClaudeAction).subjectContext, true);
+    issueFor(registry.warnings, 'Write sans chemin', 'contexte_sujet');
+    const plain = load(['actions:', ...action('b', 'claude', 'skill: product-spec', 'contexte_sujet: true')]);
+    assert.deepEqual(plain.errors, []);
+    assert.deepEqual(plain.warnings, []);
   });
 
   it('permis avec skill_file', () => {
@@ -113,6 +117,12 @@ describe('contexte_sujet : instantané', () => {
   it('une action déclarante porte subjectContext: true', () => {
     const snap = snapshotAction(claudeAction({ subjectContext: true }), {}) as ClaudeAction;
     assert.equal(snap.subjectContext, true);
+  });
+
+  it('une action skill déclarante : instantané pris, consigne = commande seule (ADR-0045)', () => {
+    const snap = snapshotAction(claudeAction({ subjectContext: true, prompt: undefined, skill: 'product-spec', skillArgs: 'IDT-1' }), {}) as ClaudeAction;
+    assert.equal(snap.subjectContext, true);
+    assert.equal(snap.prompt, '/product-spec IDT-1');
   });
 
   it('une action non déclarante : instantané identique à l’ancienne sortie, sans la clé', () => {

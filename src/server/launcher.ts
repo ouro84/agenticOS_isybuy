@@ -41,6 +41,8 @@ export interface RunLaunchRequest {
   replayOf?: string;
   /** Sujet rattaché explicitement (ADR-0029), transmis en `--sujet` ; validé par le serveur, revalidé par le CLI qui fait foi. */
   subjectId?: string;
+  /** Pièces du sujet choisies (ADR-0045), transmises en `--piece=<entrée>` collé ; forme validée par le serveur, existence par le CLI. */
+  pieces?: string[];
   /** Modèle choisi au lancement ou repris par Rejouer (ADR-0042), transmis en `--modele` ; liste fermée revérifiée par le CLI. */
   model?: ModelChoice;
 }
@@ -232,6 +234,7 @@ export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
     ...Object.entries(request.params).map(([name, value]) => `--${name}=${value}`),
     ...(request.replayOf !== undefined ? [`--replay-of=${request.replayOf}`] : []),
     ...(request.subjectId !== undefined ? [`--sujet=${request.subjectId}`] : []),
+    ...(request.pieces ?? []).map((piece) => `--piece=${piece}`),
     ...(request.model !== undefined ? [`--modele=${request.model}`] : []),
     '--detach', '--registry', request.registryFile,
   ];
