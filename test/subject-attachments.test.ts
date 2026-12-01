@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import {
-  blockedExtension, buildContextBlock, cleanAttachmentName, listAttachments, MAX_ATTACHMENT_BYTES, MAX_PJ_LISTED, subjectContextFor, uniqueAttachmentName,
+  blockedExtension, buildContextBlock, cleanAttachmentName, formatAttachmentSize, listAttachments, MAX_ATTACHMENT_BYTES, MAX_PJ_LISTED, subjectContextFor, uniqueAttachmentName,
 } from '../src/subjects/attachments.ts';
 import { createSubject } from '../src/subjects/store.ts';
 
@@ -58,6 +58,10 @@ describe('cleanAttachmentName', () => {
     assert.equal(name('a\nb\u0000c.txt'), 'a-b-c.txt');
     assert.equal(name('x\u202egnp.exe'), 'x-gnp.exe');
   });
+  it('remplace tout caractère de format invisible (largeur nulle, BOM, trait d\'union conditionnel) par un tiret', () => {
+    const invisible = [0x200b, 0x200d, 0xfeff, 0x00ad, 0x2060].map((code) => String.fromCharCode(code));
+    for (const char of invisible) assert.equal(name(`a${char}b.pdf`), 'a-b.pdf', char.charCodeAt(0).toString(16));
+  });
   it('retire espaces et points de fin, point de tête', () => {
     assert.equal(name('  rapport.pdf. . '), 'rapport.pdf');
     assert.equal(name('.hidden.txt'), 'hidden.txt');
@@ -105,12 +109,19 @@ describe('blockedExtension', () => {
     assert.equal(blockedExtension('LISEZMOI'), false);
     assert.equal(blockedExtension('x.pdf'), false);
   });
+  it('formats Office exécutables et installateurs ajoutés ; doc, xls, ppt, xlsb restent permis', () => {
+    for (const ext of ['.xll', '.xla', '.dot', '.pot', '.appx', '.msix', '.appinstaller', '.wsc', '.sct', '.diagcab', '.website', '.ps1xml', '.psc1']) {
+      assert.equal(blockedExtension(`x${ext}`), true, ext);
+      assert.equal(blockedExtension(`X${ext.toUpperCase()}`), true, ext);
+    }
+    for (const ext of ['.doc', '.xls', '.ppt', '.xlsb']) assert.equal(blockedExtension(`x${ext}`), false, ext);
+  });
 });
 
 describe('listAttachments', () => {
   it('dossier absent : liste vide, folderExists faux', () => {
     const id = subject();
-    assert.deepEqual(listAttachments(id, dir), { files: [], ignored: 0, folderExists: false, truncated: false });
+    assert.deepEqual(listAttachments(id, dir), { files: [], ignored: 0, invisible: 0, total: 0, folderExists: false, truncated: false });
   });
   it('id invalide ou dossier des sujets absent : jamais d\'exception', () => {
     assert.equal(listAttachments('../x', dir).folderExists, false);
@@ -144,15 +155,45 @@ describe('listAttachments', () => {
     const first = listing.files.find((file) => file.name === 'recent.csv');
     assert.deepEqual(first, { name: 'recent.csv', size: 4, addedAt: '2026-06-01T00:00:00.000Z', extension: '.csv' });
   });
-  it('ignore un nom invalide posé à la main', () => {
+  it('liste tout fichier ordinaire dont le nom est visible, sans plafond de longueur ; ignore le nom avec caractère invisible et le compte à part', () => {
     const id = subject();
     mkdirSync(pj(id), { recursive: true });
+    const invisible = `a${String.fromCharCode(0x200b)}b.txt`;
+    const longName = `${'n'.repeat(200)}.txt`;
     writeFileSync(path.join(pj(id), 'ok.txt'), 'x');
     writeFileSync(path.join(pj(id), '.cache'), 'x');
-    writeFileSync(path.join(pj(id), 'point.'), 'x');
+    writeFileSync(path.join(pj(id), longName), 'x');
+    writeFileSync(path.join(pj(id), invisible), 'x');
+    writeFileSync(path.join(pj(id), `.${'a'.repeat(8)}.part`), 'x');
     const listing = listAttachments(id, dir);
-    assert.deepEqual(listing.files.map((file) => file.name), ['ok.txt']);
-    assert.ok(listing.ignored >= 1);
+    assert.deepEqual(listing.files.map((file) => file.name).sort(), ['.cache', longName, 'ok.txt'].sort());
+    assert.equal(listing.invisible, 1);
+    assert.equal(listing.ignored, 2, 'invisible + .part');
+    assert.equal(listing.total, 3);
+  });
+  it('total : nombre réel de fichiers, au-delà de 200', () => {
+    const id = subject();
+    mkdirSync(pj(id), { recursive: true });
+    for (let i = 0; i < 205; i++) writeFileSync(path.join(pj(id), `g${String(i).padStart(3, '0')}.txt`), '');
+    const listing = listAttachments(id, dir);
+    assert.equal(listing.files.length, 200);
+    assert.equal(listing.total, 205);
+  });
+  it('dossier du sujet jonction ou lien : liste vide', (t) => {
+    const id = subject();
+    const real = path.join(scratch, `reel-${id}`);
+    mkdirSync(path.join(real, 'pj'), { recursive: true });
+    writeFileSync(path.join(real, 'pj', 'x.txt'), 'x');
+    const moved = path.join(dir, `deplace-${id}`);
+    try {
+      symlinkSync(real, moved, 'junction');
+    } catch {
+      t.skip('jonction non créable');
+      return;
+    }
+    assert.equal(listAttachments(`deplace-${id}`, dir).folderExists, false);
+    assert.equal(listAttachments(`deplace-${id}`, dir).files.length, 0);
+    assert.equal(subjectContextFor(`deplace-${id}`, dir), null);
   });
   it('coupe à 200 fichiers', () => {
     const id = subject();
@@ -173,7 +214,7 @@ describe('listAttachments', () => {
       t.skip('jonction non créable');
       return;
     }
-    assert.deepEqual(listAttachments(id, dir), { files: [], ignored: 0, folderExists: false, truncated: false });
+    assert.deepEqual(listAttachments(id, dir), { files: [], ignored: 0, invisible: 0, total: 0, folderExists: false, truncated: false });
   });
 });
 
@@ -221,7 +262,36 @@ describe('buildContextBlock', () => {
     const block = buildContextBlock({ title: 'S', documents: [] }, [{ name: 'a', size: 500 }, { name: 'b', size: 2048 }, { name: 'c', size: 3 * 1024 * 1024 }], null)!;
     assert.match(block, /a \(500 o\)/);
     assert.match(block, /b \(2 Ko\)/);
-    assert.match(block, /c \(3,0 Mo\)/);
+    assert.match(block, /c \(3 Mo\)/);
+  });
+  it('formatAttachmentSize : Mo dès que les Ko arrondis atteignent 1024, pas de « ,0 »', () => {
+    assert.equal(formatAttachmentSize(1024 * 1024 - 1), '1 Mo');
+    assert.equal(formatAttachmentSize(1023.4 * 1024), '1023 Ko');
+    assert.equal(formatAttachmentSize(MAX_ATTACHMENT_BYTES), '25 Mo');
+    assert.equal(formatAttachmentSize(1234567), '1,2 Mo');
+    assert.equal(formatAttachmentSize(40960), '40 Ko');
+    assert.equal(formatAttachmentSize(500), '500 o');
+  });
+  it('« et N autres » compte les fichiers réels (total) au-delà de la liste lue', () => {
+    const files = Array.from({ length: 200 }, (_, i) => ({ name: `f${i}.txt`, size: 10 }));
+    const lines = buildContextBlock({ title: 'S', documents: [] }, files, null, 450)!.split('\n');
+    assert.equal(lines.at(-1), '… et 420 autres');
+    const withLink = buildContextBlock({ title: 'S', documents: [{ title: null, url: 'https://a.example/' }] }, files, null, 450)!.split('\n');
+    assert.equal(withLink.at(-1), '… et 421 autres');
+  });
+  it('« et » sont remplacés par des guillemets droits dans les champs injectés', () => {
+    const block = buildContextBlock(
+      { title: 'Le « titre » piégé', documents: [{ title: 'Un « lien »', url: 'https://a.example/' }] },
+      [{ name: 'a«b»c.txt', size: 1 }],
+      null,
+    )!;
+    const [head, ...rest] = block.split('\n');
+    assert.match(head, /^Pièces jointes du sujet « Le " titre " piégé » \(/);
+    assert.equal(head.split('«').length - 1, 1);
+    assert.equal(head.split('»').length - 1, 1);
+    assert.equal(rest.join('\n').includes('«'), false);
+    assert.equal(rest.join('\n').includes('»'), false);
+    assert.match(rest[1], /a"b"c\.txt/);
   });
 });
 
@@ -231,6 +301,11 @@ describe('subjectContextFor', () => {
     assert.equal(subjectContextFor('../x', dir), null);
   });
   it('sans lien ni fichier : null', () => assert.equal(subjectContextFor(subject(), dir), null));
+  it('sujet.yaml illisible : null, jamais d\'exception', () => {
+    const id = subject([{ title: 'Doc', url: 'https://a.example/' }]);
+    writeFileSync(path.join(dir, id, 'sujet.yaml'), 'titre: [pas fermé\n  : :\n');
+    assert.equal(subjectContextFor(id, dir), null);
+  });
   it('liens seuls : bloc sans dossier', () => {
     const context = subjectContextFor(subject([{ title: 'Doc', url: 'https://a.example/' }]), dir);
     assert.ok(context);

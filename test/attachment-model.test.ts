@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  addedText, attachmentsCountText, clientRefusal, directoryRefusal, endSentence, formatAttachmentSize, linkFormProblem, maxSizeText, pjAccessNote, pjFolderErrorText,
+  addedText, attachmentsCountText, attachmentsOrDefault, DEFAULT_ATTACHMENTS, LINK_TITLE_MAX, LINK_URL_MAX, linkErrorText, clientRefusal, directoryRefusal, endSentence, formatAttachmentSize, linkFormProblem, maxSizeText, pjAccessNote, pjFolderErrorText,
   uploadErrorText, uploadPercent,
 } from '../web/src/attachmentModel.ts';
 
@@ -19,6 +19,13 @@ describe('formatAttachmentSize', () => {
 
   it('une décimale nulle ne s\'écrit pas', () => {
     assert.equal(formatAttachmentSize(18 * 1024 * 1024), '18 Mo');
+    assert.equal(formatAttachmentSize(MAX), '25 Mo');
+  });
+
+  it('Ko arrondis à 1024 : Mo, jamais « 1024 Ko »', () => {
+    assert.equal(formatAttachmentSize(1048064), '1 Mo');
+    assert.equal(formatAttachmentSize(1048063), '1023 Ko');
+    assert.equal(formatAttachmentSize(1047552), '1023 Ko');
     assert.equal(formatAttachmentSize(MAX), '25 Mo');
   });
 
@@ -159,5 +166,46 @@ describe('endSentence', () => {
     assert.equal(endSentence('type de fichier refusé'), 'type de fichier refusé.');
     assert.equal(endSentence('Le fichier dépasse 25 Mo.'), 'Le fichier dépasse 25 Mo.');
     assert.equal(endSentence(' doublon '), 'doublon.');
+  });
+});
+
+describe('attachmentsOrDefault', () => {
+  it('champ absent (serveur ancien) : défaut non écrivable', () => {
+    assert.deepEqual(attachmentsOrDefault(undefined), { maxBytes: 25 * 1024 * 1024, writable: false, folderExists: false });
+    assert.deepEqual(attachmentsOrDefault(null), DEFAULT_ATTACHMENTS);
+  });
+
+  it('valeurs reçues gardées, valeurs incohérentes remplacées', () => {
+    assert.deepEqual(attachmentsOrDefault({ maxBytes: 1000, writable: true, folderExists: true }), { maxBytes: 1000, writable: true, folderExists: true });
+    assert.deepEqual(attachmentsOrDefault({ maxBytes: -5, writable: true }), { maxBytes: 25 * 1024 * 1024, writable: true, folderExists: false });
+  });
+
+  it('ne renvoie pas l’objet partagé', () => {
+    assert.notEqual(attachmentsOrDefault(undefined), DEFAULT_ATTACHMENTS);
+  });
+});
+
+describe('linkErrorText et bornes du lien', () => {
+  it('400 et 413 parlent du lien, jamais d’un fichier', () => {
+    for (const status of [400, 413]) {
+      const text = linkErrorText(status, null);
+      assert.match(text, /lien/);
+      assert.doesNotMatch(text, /fichier|Mo|dépos/i);
+    }
+  });
+
+  it('429 : pas de « dépôt »', () => {
+    assert.doesNotMatch(linkErrorText(429, null), /dépôt/);
+  });
+
+  it('422 garde la raison du CLI ; 0 : serveur muet', () => {
+    assert.equal(linkErrorText(422, { error: 'Ajout impossible : lien déjà présent' }), 'lien déjà présent');
+    assert.equal(linkErrorText(0, null), 'Le serveur iZy OS ne répond pas.');
+  });
+
+  it('adresse au-delà de 2000 caractères : refus avec message', () => {
+    assert.equal(LINK_TITLE_MAX, 120);
+    assert.match(linkFormProblem(`https://a.fr/${'x'.repeat(LINK_URL_MAX)}`) ?? '', /2000/);
+    assert.equal(linkFormProblem(`https://a.fr/${'x'.repeat(LINK_URL_MAX - 13)}`), null);
   });
 });

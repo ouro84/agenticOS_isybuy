@@ -10,7 +10,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import type { Journey } from '../src/registry/schema.ts';
 import { createApp } from '../src/server/app.ts';
 import type { IndexReader } from '../src/server/app.ts';
-import { cleanupDeposits } from '../src/server/attachments.ts';
+import { cleanupDeposits, pjAccessOf, resolvePj } from '../src/server/attachments.ts';
 import { LaunchGate } from '../src/server/launch-gate.ts';
 import type { LaunchRequest, LaunchResult, Launcher } from '../src/server/launcher.ts';
 import { MarksStore } from '../src/server/marks.ts';
@@ -29,6 +29,7 @@ let calls: LaunchRequest[];
 let deposits: { existed: boolean; content: string }[];
 let launcher: Launcher;
 let revealed: string[];
+let revealEnv: (Record<string, string> | undefined)[];
 let opened: string[];
 
 const journeys: Journey[] = [{
@@ -60,7 +61,7 @@ function makeApp(options: { gate?: LaunchGate; launch?: Launcher | null } = {}) 
     subjects: new SubjectIndex({ dir: subjectsDir }),
     depositDir,
     openFile: (file) => { opened.push(file); },
-    revealFile: (file) => { revealed.push(file); },
+    revealFile: (file, env) => { revealed.push(file); revealEnv.push(env); },
   });
 }
 type TestApp = ReturnType<typeof makeApp>;
@@ -95,6 +96,7 @@ beforeEach(() => {
   calls = [];
   deposits = [];
   revealed = [];
+  revealEnv = [];
   opened = [];
   rmSync(depositDir, { recursive: true, force: true });
   for (const name of readdirSync(subjectsDir)) rmSync(path.join(subjectsDir, name), { recursive: true, force: true });
@@ -198,6 +200,48 @@ describe('POST /api/subjects/:id/attachments : dépôt', () => {
     const { status } = await upload(makeApp(), 'ferme', '?nom=a.pdf', 'x');
     assert.equal(status, 422);
     assert.equal(calls.length, 0);
+  });
+
+  it('422 avant de lire le corps : extension de la liste noire ou nom refusé, sans dépôt ni lancement', async () => {
+    const app = makeApp();
+    for (const nom of ['setup.EXE', 'macro.xll', 'dossier\\x.ps1', 'a.txt‮.exe', '  . ']) {
+      const { status, json } = await upload(app, 'refonte', '?nom=' + encodeURIComponent(nom), 'x');
+      assert.equal(status, 422, nom);
+      assert.match(json.error, /^Ajout impossible : /);
+    }
+    assert.equal(calls.length, 0);
+    assert.equal(existsSync(depositDir), false, 'aucun dépôt temporaire créé');
+  });
+
+  it('429 au-delà de 4 dépôts en cours, avant de lire le corps ; les 4 premiers aboutissent', async () => {
+    let release: () => void = () => {};
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    launcher = async (request) => {
+      calls.push(request);
+      await blocked;
+      return { ok: true, id: (request as { name?: string }).name ?? 'x' };
+    };
+    const app = makeApp({ gate: new LaunchGate(100) });
+    const first = [1, 2, 3, 4].map((n) => upload(app, 'refonte', `?nom=f${n}.pdf`, 'x'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const fifth = await upload(app, 'refonte', '?nom=f5.pdf', 'x');
+    assert.equal(fifth.status, 429);
+    assert.equal(calls.length, 4);
+    release();
+    assert.deepEqual((await Promise.all(first)).map((result) => result.status), [201, 201, 201, 201]);
+    assert.equal((await upload(app, 'refonte', '?nom=f6.pdf', 'x')).status, 201, 'le compteur redescend');
+    assert.deepEqual(leftovers(), []);
+  });
+
+  it('Windows : le dépôt porte la marque Internet (Zone.Identifier, ZoneId=3, CRLF) quand le CLI le lit', { skip: process.platform !== 'win32' && 'Windows seulement' }, async () => {
+    let stream: string | null = null;
+    launcher = async (request) => {
+      calls.push(request);
+      try { stream = readFileSync(`${(request as { file: string }).file}:Zone.Identifier`, 'utf8'); } catch { stream = null; }
+      return { ok: true, id: 'x' };
+    };
+    assert.equal((await upload(makeApp(), 'refonte', '?nom=a.pdf', 'contenu')).status, 201);
+    assert.equal(stream, '[ZoneTransfer]\r\nZoneId=3\r\n');
   });
 
   it('422 avec le message du CLI (type refusé) ; dépôt retiré', async () => {
@@ -399,6 +443,7 @@ describe('pièces de pj/ : open, reveal, preview, dossier', () => {
     const ok = await send(app, '/api/subjects/refonte/pj/folder/reveal', { method: 'POST', headers: { ...HOST, 'x-agenticos': '1' } });
     assert.equal(ok.status, 202);
     assert.deepEqual(revealed, [path.join(subjectsDir, 'refonte', 'pj')]);
+    assert.deepEqual(revealEnv, [{ AGENTICOS_REVEAL_ROOT: subjectsDir }], 'la racine des sujets vient du serveur, jamais du client');
     assert.equal((await send(app, '/api/subjects/inconnu/pj/folder/reveal', { method: 'POST', headers: { ...HOST, 'x-agenticos': '1' } })).status, 404);
   });
 
@@ -409,7 +454,30 @@ describe('pièces de pj/ : open, reveal, preview, dossier', () => {
   });
 });
 
+describe('resolvePj et pjAccessOf : ensemble des noms listés', () => {
+  it('avec `listed` : le dossier est lu une fois par l appelant ; sans `listed` : le listing du dossier fait foi', () => {
+    pjFile('refonte', 'vrai.md');
+    const ghost = new Set(['fantome.md']);
+    assert.deepEqual(resolvePj('refonte', 'fantome.md', subjectsDir, undefined, ghost), { ok: false, reason: 'absent' });
+    assert.deepEqual(resolvePj('refonte', 'vrai.md', subjectsDir, undefined, ghost), { ok: false, reason: 'unknown' });
+    assert.deepEqual(resolvePj('refonte', 'fantome.md', subjectsDir), { ok: false, reason: 'unknown' });
+    const listed = new Set(['vrai.md']);
+    const resolved = resolvePj('refonte', 'vrai.md', subjectsDir, undefined, listed);
+    assert.ok(resolved.ok);
+    assert.deepEqual(pjAccessOf('refonte', 'vrai.md', subjectsDir, undefined, listed), { preview: true, open: true, reveal: true, reason: null });
+    assert.equal(pjAccessOf('refonte', 'autre.md', subjectsDir, undefined, listed).reason, 'unknown');
+  });
+});
+
 describe('GET /api/subjects/:id : groupe pj', () => {
+  it('nom avec caractère invisible : jamais listé, avertissement à part', async () => {
+    pjFile('refonte', `a${String.fromCharCode(0x200b)}b.md`);
+    pjFile('refonte', 'ok.md');
+    const { json } = await send(makeApp(), '/api/subjects/refonte');
+    assert.deepEqual(json.documents.groups[0].documents.map((doc: any) => doc.id), ['pj:ok.md']);
+    assert.deepEqual(json.documents.warnings, ['1 fichier de pj ignoré : nom avec caractère invisible']);
+  });
+
   it('groupe pj en tête, liens puis fichiers ; attachments writable et folderExists', async () => {
     mkdirSync(path.join(subjectsDir, 'refonte'), { recursive: true });
     writeFileSync(path.join(subjectsDir, 'refonte', 'sujet.yaml'), [

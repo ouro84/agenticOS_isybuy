@@ -4,9 +4,9 @@
 // relecture octet à octet sous le verrou `subjects`, lstat et realpath avant l'écriture. Rien n'est écrit au premier refus.
 
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, constants, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { copyFileSync, constants, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs';
 import path from 'node:path';
-import { Document, isMap, isScalar, isSeq, parseDocument, YAMLSeq } from 'yaml';
+import { isMap, isScalar, isSeq, parseDocument, stringify } from 'yaml';
 import { SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import { acquireQueueLock, LockTimeoutError } from '../runs/lock.ts';
 import { writeTextAtomic } from '../runs/store.ts';
@@ -16,6 +16,7 @@ import { SUBJECTS_LOCK_WAIT_MS } from './link-notion.ts';
 
 const REFUSAL = 'Ajout impossible : ';
 const LF = String.fromCharCode(10);
+const CR = String.fromCharCode(13);
 const CRLF = String.fromCharCode(13, 10);
 
 export type AttachResult = { ok: true; name?: string } | { ok: false; code: 'usage' | 'precondition' | 'io'; error: string };
@@ -26,7 +27,9 @@ export interface AttachOptions {
   /** Points d'injection des tests : après la première lecture (avant le verrou) et sous le verrou (avant l'écriture). */
   afterRead?: () => void;
   beforeWrite?: () => void;
-  /** Remplace `renameSync` (tests : échec du renommage final). */
+  /** Remplace `linkSync` (tests : EEXIST, volume qui refuse les liens physiques). */
+  link?: typeof linkSync;
+  /** Remplace `renameSync` du repli quand le lien physique est refusé (tests : échec du renommage final). */
   rename?: typeof renameSync;
   /** Date d'ajout posée sur la copie (tests). */
   now?: () => Date;
@@ -72,38 +75,60 @@ async function takeLock(dir: string, waitMs: number | undefined): Promise<{ ok: 
   }
 }
 
+/** Fin de la ligne qui contient l'offset `at` (position du saut de ligne, avant un éventuel retour chariot) ; fin du texte sinon. */
+function lineEndAt(text: string, at: number): number {
+  const lf = text.indexOf(LF, Math.max(at, 0));
+  const end = lf === -1 ? text.length : lf;
+  return end > 0 && text[end - 1] === CR ? end - 1 : end;
+}
+
 /**
- * Nouveau texte de sujet.yaml avec `entry` en fin de `documents` : clé absente, vide ou liste vide (bloc), liste existante
- * (Document `yaml` : commentaires et ordre gardés). Refus si `documents` n'est pas une liste.
+ * Nouveau texte de sujet.yaml avec `entry` en fin de `documents`. Les autres lignes restent identiques à l'octet : le texte
+ * d'origine n'est jamais re-sérialisé, la ligne du lien est insérée (clé absente, vide, `[]`, ou liste en bloc). Seule une
+ * forme rare (liste en flux non vide) repasse par le Document `yaml`. Refus si `documents` n'est pas une liste.
  */
 function withDocument(text: string, entry: { title: string | null; url: string }): { ok: true; text: string } | { ok: false; reason: string } {
   const doc = parseDocument(text, { uniqueKeys: true, prettyErrors: false });
   if (doc.errors.length > 0 || !isMap(doc.contents)) return { ok: false, reason: `${SUBJECT_FILE} illisible` };
-  const item = doc.createNode(entry.title === null ? { url: entry.url } : { titre: entry.title, url: entry.url });
-  if (isMap(item)) item.flow = true;
+  const plain = entry.title === null ? { url: entry.url } : { titre: entry.title, url: entry.url };
+  // Même rendu que `serializeSubject` pour un document : flux, apostrophes simples, une ligne.
+  const rendered = stringify(plain, { lineWidth: 0, singleQuote: true, collectionStyle: 'flow' }).trimEnd();
+  const eol = text.includes(CRLF) ? CRLF : LF;
   const pair = doc.contents.items.find((candidate) => isScalar(candidate.key) && candidate.key.value === 'documents');
-  const options = { lineWidth: 0, singleQuote: true } as const;
   if (pair === undefined) {
-    // Clé absente : le texte d'origine reste intact, le bloc `documents:` s'ajoute à la fin.
-    const eol = text.includes(CRLF) ? CRLF : LF;
-    const added = new Document({ documents: [entry.title === null ? { url: entry.url } : { titre: entry.title, url: entry.url }] });
-    const list = isMap(added.contents) ? added.contents.items[0]?.value : null;
-    if (isSeq(list)) for (const element of list.items) if (isMap(element)) element.flow = true;
-    const rendered = added.toString(options).trimEnd().split(LF).join(eol);
-    return { ok: true, text: `${text}${text === '' || text.endsWith(LF) ? '' : eol}${rendered}${eol}` };
+    return { ok: true, text: `${text}${text === '' || text.endsWith(LF) ? '' : eol}documents:${eol}  - ${rendered}${eol}` };
   }
+  const insertAfterLine = (cut: [number, number] | null, at: number, prefix: string): { ok: true; text: string } => {
+    let before = text;
+    let position = at;
+    if (cut !== null) {
+      let start = cut[0];
+      while (start > 0 && (text[start - 1] === ' ' || text[start - 1] === '\t')) start--;
+      before = `${text.slice(0, start)}${text.slice(cut[1])}`;
+      position = at - (cut[1] - start);
+    }
+    const end = lineEndAt(before, position);
+    return { ok: true, text: `${before.slice(0, end)}${eol}${prefix}${rendered}${before.slice(end)}${end === before.length && !before.endsWith(LF) ? eol : ''}` };
+  };
   const value = pair.value;
-  if (value === null || value === undefined || (isScalar(value) && (value.value === null || value.value === ''))) {
-    const seq = new YAMLSeq();
-    seq.items.push(item as never);
-    pair.value = seq as never;
-  } else if (isSeq(value)) {
-    if (value.items.length === 0) value.flow = false;
-    value.items.push(item as never);
-  } else {
-    return { ok: false, reason: 'documents n’est pas une liste' };
+  const keyEnd = isScalar(pair.key) && pair.key.range ? pair.key.range[1] : 0;
+  if (value === null || value === undefined) return insertAfterLine(null, keyEnd, '  - ');
+  if (isScalar(value) && (value.value === null || value.value === '') && value.range) return insertAfterLine([value.range[0], value.range[1]], value.range[1], '  - ');
+  if (isSeq(value) && value.items.length === 0 && value.range) return insertAfterLine([value.range[0], value.range[1]], value.range[1], '  - ');
+  if (isSeq(value) && value.flow !== true && value.items.length > 0) {
+    const last = value.items[value.items.length - 1] as { range?: [number, number, number] | null };
+    if (last.range) {
+      const lineStart = text.lastIndexOf(LF, last.range[0] - 1) + 1;
+      const prefix = text.slice(lineStart, last.range[0]);
+      if (/^[ \t]*-[ \t]+$/.test(prefix)) return insertAfterLine(null, text[last.range[1] - 1] === LF ? last.range[1] - 1 : last.range[1], prefix);
+    }
   }
-  return { ok: true, text: doc.toString(options) };
+  if (!isSeq(value)) return { ok: false, reason: 'documents n’est pas une liste' };
+  // Forme rare (liste en flux non vide) : le Document `yaml` re-sérialise ; l'espacement des collections en flux suit `serializeSubject`.
+  const item = doc.createNode(plain);
+  if (isMap(item)) item.flow = true;
+  value.items.push(item as never);
+  return { ok: true, text: doc.toString({ lineWidth: 0, singleQuote: true, flowCollectionPadding: false }) };
 }
 
 /** Ajoute un lien à `documents` (mêmes règles que `--document` de `sujet new`, 50 au plus, URL déjà présente refusée). */
@@ -181,9 +206,38 @@ function sourceProblem(source: string): { ok: true; size: number } | { ok: false
   }
 }
 
+/** Dossier `pj/` du sujet, créé à la première pièce ; un lien, une jonction ou un chemin détourné est refusé. */
+function ensurePjFolder(dir: string, id: string): { ok: true; folder: string } | { ok: false; result: AttachResult } {
+  const folder = path.join(dir, id, PJ_DIR);
+  try {
+    let stats;
+    try {
+      stats = lstatSync(folder);
+    } catch (error) {
+      if (errorCode(error) !== 'ENOENT') throw error;
+      mkdirSync(folder);
+      stats = lstatSync(folder);
+    }
+    if (stats.isSymbolicLink()) return { ok: false, result: fail('precondition', 'lien refusé : pj est un lien symbolique ou une jonction') };
+    if (!stats.isDirectory()) return { ok: false, result: fail('precondition', 'pj n’est pas un dossier') };
+    if (realpathSync.native(folder) !== path.join(realpathSync.native(path.join(dir, id)), PJ_DIR)) {
+      return { ok: false, result: fail('precondition', 'chemin de pj inattendu : le dossier ne se trouve pas sous celui du sujet') };
+    }
+    return { ok: true, folder };
+  } catch (error) {
+    return { ok: false, result: fail('io', `dossier pj inutilisable (${errorCode(error)})`) };
+  }
+}
+
+/** Tentatives de placement quand un fichier apparaît sur le nom choisi (EEXIST) avant de refuser. */
+const PLACE_ATTEMPTS = 5;
+
 /**
- * Copie `source` dans `pj/` du sujet : nom nettoyé (`originalName`, sinon la base de `source`), doublon renommé (`-2`…),
- * copie dans `.<uuid>.part` puis rename vers le nom final. Rend le nom final.
+ * Copie `source` dans `pj/` du sujet : nom nettoyé (`originalName`, sinon la base de `source`), doublon renommé (`-2`…).
+ * La copie vers `.<uuid>.part` se fait avant le verrou `subjects` (une grosse pièce ne le retient pas) ; sous le verrou ne
+ * restent que la revérification, le choix du nom et le placement. Le placement est un lien physique `.part` → nom final
+ * (EEXIST atomique : jamais d'écrasement) puis la suppression du `.part` ; si le volume refuse le lien (OneDrive), repli sur
+ * lstat + rename. La copie recopie les flux NTFS de la source (marque Internet `Zone.Identifier`). Rend le nom final.
  */
 export async function attachFile(id: string, source: string, originalName: string | null, options: AttachOptions = {}): Promise<AttachResult> {
   const dir = options.dir ?? subjectsDir();
@@ -197,71 +251,86 @@ export async function attachFile(id: string, source: string, originalName: strin
   const first = checkSubject(id, dir);
   if (!first.ok) return first.result;
   options.afterRead?.();
-  const lock = await takeLock(dir, options.lockWaitMs);
-  if (!lock.ok) return lock.result;
   let part: string | null = null;
+  const dropPart = () => {
+    if (part === null) return;
+    try {
+      rmSync(part, { force: true });
+    } catch {
+      // un .part orphelin n'est jamais listé
+    }
+    part = null;
+  };
   try {
-    const again = checkSubject(id, dir);
-    if (!again.ok) return again.result;
+    // Avant le verrou : contrôles du dossier, pj/ créé à la première pièce, copie vers .part.
     const swapped = folderProblem(dir, id, null);
     if (swapped !== null) return fail('precondition', swapped);
     const recheck = sourceProblem(source);
     if (!recheck.ok) return recheck.result;
-    // pj/ : créé à la première pièce ; un lien ou une jonction est refusé.
-    const folder = path.join(dir, id, PJ_DIR);
-    try {
-      let stats;
-      try {
-        stats = lstatSync(folder);
-      } catch (error) {
-        if (errorCode(error) !== 'ENOENT') throw error;
-        mkdirSync(folder);
-        stats = lstatSync(folder);
-      }
-      if (stats.isSymbolicLink()) return fail('precondition', 'lien refusé : pj est un lien symbolique ou une jonction');
-      if (!stats.isDirectory()) return fail('precondition', 'pj n’est pas un dossier');
-      if (realpathSync.native(folder) !== path.join(realpathSync.native(path.join(dir, id)), PJ_DIR)) return fail('precondition', 'chemin de pj inattendu : le dossier ne se trouve pas sous celui du sujet');
-    } catch (error) {
-      return fail('io', `dossier pj inutilisable (${errorCode(error)})`);
-    }
-    let taken: string[];
-    try {
-      taken = readdirSync(folder);
-    } catch (error) {
-      return fail('io', `dossier pj illisible (${errorCode(error)})`);
-    }
-    const name = uniqueAttachmentName(cleaned.name, taken);
-    if (name === null) return fail('precondition', `trop de fichiers nommés ${cleaned.name} (99 au plus)`);
-    const target = path.join(folder, name);
+    const prepared = ensurePjFolder(dir, id);
+    if (!prepared.ok) return prepared.result;
+    const folder = prepared.folder;
     part = path.join(folder, `.${randomUUID()}.part`);
-    options.beforeWrite?.();
     try {
       copyFileSync(source, part, constants.COPYFILE_EXCL);
       if (statSync(part).size > MAX_ATTACHMENT_BYTES) throw Object.assign(new Error('trop gros'), { code: 'EFBIG' });
       // La date d'ajout affichée est le mtime : la copie garde sinon celui de la source.
       const stamp = (options.now ?? (() => new Date()))();
       utimesSync(part, stamp, stamp);
-      try {
-        lstatSync(target);
-        return fail('precondition', `${name} existe déjà, rien n’est écrit : réessayer`);
-      } catch (error) {
-        if (errorCode(error) !== 'ENOENT') throw error;
-      }
-      (options.rename ?? renameSync)(part, target);
-      part = null;
     } catch (error) {
       if (errorCode(error) === 'EFBIG') return fail('precondition', `fichier trop gros (plus de ${MAX_ATTACHMENT_BYTES / 1024 / 1024} Mo)`);
       return fail('io', `copie impossible (${errorCode(error)})`);
     }
-    return { ok: true, name };
-  } finally {
-    if (part !== null) {
+    const lock = await takeLock(dir, options.lockWaitMs);
+    if (!lock.ok) return lock.result;
+    try {
+      const again = checkSubject(id, dir);
+      if (!again.ok) return again.result;
+      const unsafe = folderProblem(dir, id, null);
+      if (unsafe !== null) return fail('precondition', unsafe);
+      const stillPj = ensurePjFolder(dir, id);
+      if (!stillPj.ok) return stillPj.result;
+      options.beforeWrite?.();
+      let taken: string[];
       try {
-        rmSync(part, { force: true });
-      } catch {
-        // un .part orphelin n'est jamais listé
+        taken = readdirSync(folder);
+      } catch (error) {
+        return fail('io', `dossier pj illisible (${errorCode(error)})`);
       }
+      for (let attempt = 0; attempt < PLACE_ATTEMPTS; attempt++) {
+        const name = uniqueAttachmentName(cleaned.name, taken);
+        if (name === null) return fail('precondition', `trop de fichiers nommés ${cleaned.name} (99 au plus)`);
+        const target = path.join(folder, name);
+        try {
+          try {
+            (options.link ?? linkSync)(part, target);
+            dropPart();
+          } catch (error) {
+            if (errorCode(error) === 'EEXIST') throw error;
+            // Lien physique refusé par le volume : repli sur lstat + rename (fenêtre étroite, sous le verrou).
+            try {
+              lstatSync(target);
+              throw Object.assign(new Error('exists'), { code: 'EEXIST' });
+            } catch (inner) {
+              if (errorCode(inner) !== 'ENOENT') throw inner;
+            }
+            (options.rename ?? renameSync)(part, target);
+            part = null;
+          }
+        } catch (error) {
+          if (errorCode(error) === 'EEXIST') {
+            taken = [...taken, name];
+            continue;
+          }
+          return fail('io', `copie impossible (${errorCode(error)})`);
+        }
+        return { ok: true, name };
+      }
+      return fail('precondition', `${cleaned.name} existe déjà, rien n’est écrit : réessayer`);
+    } finally {
+      lock.release();
     }
-    lock.release();
+  } finally {
+    dropPart();
   }
 }

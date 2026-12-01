@@ -1313,6 +1313,10 @@ export function uploadAttachment(
   subjectId: string, file: File, onProgress: (loaded: number, total: number) => void, signal?: AbortSignal,
 ): Promise<{ name: string }> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Dépôt abandonné', 'AbortError'));
+      return;
+    }
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${subjectUrl(subjectId)}/attachments?nom=${encodeURIComponent(file.name)}`);
     xhr.setRequestHeader('X-AgenticOS', '1');
@@ -1321,7 +1325,10 @@ export function uploadAttachment(
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(event.loaded, event.total);
     };
+    const onAbort = (): void => xhr.abort();
+    const done = (): void => signal?.removeEventListener('abort', onAbort);
     xhr.onload = () => {
+      done();
       let body: Record<string, unknown> = {};
       try {
         const parsed: unknown = JSON.parse(xhr.responseText);
@@ -1336,9 +1343,19 @@ export function uploadAttachment(
       const text = (key: string): string | null => (typeof body[key] === 'string' ? (body[key] as string) : null);
       reject(new ApiError(xhr.status, text('error') ?? `Erreur ${xhr.status}`, null, null, text('reason'), text('code')));
     };
-    xhr.onerror = () => reject(new ApiError(0, UNREACHABLE));
-    xhr.onabort = () => reject(new DOMException('Dépôt abandonné', 'AbortError'));
-    signal?.addEventListener('abort', () => xhr.abort(), { once: true });
+    xhr.onerror = () => {
+      done();
+      reject(new ApiError(0, UNREACHABLE));
+    };
+    xhr.ontimeout = () => {
+      done();
+      reject(new ApiError(0, UNREACHABLE));
+    };
+    xhr.onabort = () => {
+      done();
+      reject(new DOMException('Dépôt abandonné', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
     xhr.send(file);
   });
 }

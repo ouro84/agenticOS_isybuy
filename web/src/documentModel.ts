@@ -5,11 +5,20 @@ import type { DocumentAccess, DocumentGroup, DocumentRefusal, OutputState, RunDo
 
 /** D113 : étapes dans l'ordre de la frise, « Hors parcours », puis les pièces jointes (#76) en fin de panneau. Le serveur garde `pj` en tête. */
 export function orderGroupsForDisplay(groups: readonly DocumentGroup[]): DocumentGroup[] {
+  const normalized = groups.map(normalizeGroupKind);
   return [
-    ...groups.filter((group) => group.kind === 'etape'),
-    ...groups.filter((group) => group.kind === 'hors-parcours'),
-    ...groups.filter((group) => group.kind === 'pj'),
+    ...normalized.filter((group) => group.kind === 'etape'),
+    ...normalized.filter((group) => group.kind === 'hors-parcours'),
+    ...normalized.filter((group) => group.kind === 'pj'),
   ];
+}
+
+/**
+ * Serveur ancien, front neuf (fenêtre entre le build et le redémarrage) : un groupe `kind: 'liens'` d'avant #76 se
+ * traite comme `pj` (les liens vivent désormais dans les pièces jointes). Tout autre groupe reste tel quel.
+ */
+export function normalizeGroupKind(group: DocumentGroup): DocumentGroup {
+  return (group.kind as string) === 'liens' ? { ...group, kind: 'pj' } : group;
 }
 
 /**

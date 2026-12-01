@@ -151,3 +151,101 @@ describe('worker : contexte du sujet', () => {
     assert.equal(noFlag.args.includes('--add-dir'), false);
   });
 });
+
+// Suites, Rejouer et déduction par clé Jira : le contexte se recalcule à chaque run depuis l'instantané du registre et
+// `meta.subjectId` (explicite ou hérité), jamais déduit d'un paramètre.
+describe('worker : contexte du sujet, suites, Rejouer et clés Jira', () => {
+  const cli = path.join(root, 'src', 'cli.ts');
+  const subjectDir = () => path.join(scratch, 'sujets', 'refonte-panier');
+  const writeSubject = (status: string, extra = '') => {
+    mkdirSync(path.join(subjectDir(), 'pj'), { recursive: true });
+    writeFileSync(path.join(subjectDir(), 'sujet.yaml'), `titre: Refonte du panier\nparcours: produit\nstatut: ${status}\n${extra}`);
+  };
+  /** Une session de CLI : mêmes dossiers de runs et de verrou pour tous ses appels, captures de stdin et d'arguments à part. */
+  const session = () => {
+    const dirs = mkdtempSync(path.join(scratch, 'seq-'));
+    const config = path.join(dirs, 'config.yaml');
+    writeFileSync(config, '{}\n');
+    mkdirSync(path.join(dirs, 'lock'));
+    mkdirSync(path.join(dirs, 'runs'));
+    // Session claude « existante » pour `continue` : fichier de session dans un CLAUDE_CONFIG_DIR temporaire.
+    const claudeConfig = path.join(dirs, 'claude-config');
+    mkdirSync(path.join(claudeConfig, 'projects', 'C--fixtures-claude'), { recursive: true });
+    writeFileSync(path.join(claudeConfig, 'projects', 'C--fixtures-claude', '3f9d2c1e-1111-4222-8333-444455556666.jsonl'), '{}\n');
+    const registry = path.join(dirs, 'actions.yaml');
+    writeFileSync(registry, [
+      'actions:',
+      '  - { id: avec, label: Avec, runner: claude, prompt: Bonjour., contexte_sujet: true }',
+      '  - id: ticket',
+      '    label: Ticket',
+      '    runner: claude',
+      '    prompt: "Ticket {{ticket}}."',
+      '    contexte_sujet: true',
+      '    params:',
+      '      - { name: ticket, type: string, required: true }',
+      '',
+    ].join('\n'));
+    let count = 0;
+    const call = (args: string[], input?: string) => {
+      count += 1;
+      const stdinOut = path.join(dirs, `stdin-${count}.txt`);
+      const argsOut = path.join(dirs, `args-${count}.json`);
+      const result = spawnSync(process.execPath, [cli, ...args, '--registry', registry], {
+        cwd: tmpdir(), encoding: 'utf8', timeout: 90_000, ...(input !== undefined && { input }),
+        env: {
+          ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_RUNS_DIR: path.join(dirs, 'runs'), AGENTICOS_LOCK_DIR: path.join(dirs, 'lock'),
+          AGENTICOS_CLAUDE: fakeClaude, AGENTICOS_SUBJECTS_DIR: path.join(scratch, 'sujets'), FAKE_CLAUDE_STDIN: stdinOut, FAKE_CLAUDE_ARGS: argsOut,
+          FAKE_CLAUDE_SESSION_ID: '3f9d2c1e-1111-4222-8333-444455556666', CLAUDE_CONFIG_DIR: claudeConfig,
+        },
+      });
+      const id = /^Run (\S+)/m.exec(result.stdout)?.[1];
+      assert.ok(id, result.stdout + result.stderr);
+      return { id, stdin: readFileSync(stdinOut, 'utf8'), args: JSON.parse(readFileSync(argsOut, 'utf8')) as string[] };
+    };
+    return { call };
+  };
+  const hasContext = (run: { stdin: string; args: string[] }) => run.stdin.includes('Pièces jointes du sujet « Refonte du panier »');
+  const addsPj = (run: { args: string[] }) => {
+    const at = run.args.indexOf('--add-dir');
+    return at >= 0 && run.args[at + 1].endsWith(path.join('refonte-panier', 'pj'));
+  };
+
+  it('la suite d’un run rattaché à un sujet devenu clos garde le contexte (sujet hérité, pièces relues)', () => {
+    writeSubject('actif');
+    writeFileSync(path.join(subjectDir(), 'pj', 'cahier.pdf'), 'x'.repeat(2048));
+    const { call } = session();
+    const first = call(['run', 'avec', '--sujet', 'refonte-panier']);
+    assert.ok(hasContext(first) && addsPj(first));
+    writeSubject('clos');
+    writeFileSync(path.join(subjectDir(), 'pj', 'verbatims.csv'), 'y');
+    const suite = call(['continue', first.id], 'Reprends.');
+    assert.ok(hasContext(suite), suite.stdin);
+    assert.ok(suite.stdin.includes('cahier.pdf') && suite.stdin.includes('verbatims.csv'), 'les pièces d’aujourd’hui');
+    assert.ok(addsPj(suite), JSON.stringify(suite.args));
+  });
+
+  it('Rejouer reprend le sujet du run d’origine : contexte gardé, pièces relues', () => {
+    writeSubject('actif');
+    writeFileSync(path.join(subjectDir(), 'pj', 'cahier.pdf'), 'x'.repeat(2048));
+    const { call } = session();
+    const first = call(['run', 'avec', '--sujet', 'refonte-panier']);
+    assert.ok(hasContext(first));
+    writeFileSync(path.join(subjectDir(), 'pj', 'ajoute-apres.md'), 'z');
+    const replay = call(['run', 'avec', '--replay-of', first.id]);
+    assert.ok(hasContext(replay), replay.stdin);
+    assert.ok(replay.stdin.includes('ajoute-apres.md'), 'une pièce ajoutée entre deux runs est vue par le rejeu');
+    assert.ok(addsPj(replay));
+  });
+
+  it('sans --sujet, un paramètre égal à la clé Jira d’un sujet ne déduit aucun contexte', () => {
+    writeSubject('actif', 'jira: [IDT-4242]\n');
+    writeFileSync(path.join(subjectDir(), 'pj', 'cahier.pdf'), 'x'.repeat(2048));
+    const { call } = session();
+    const deduced = call(['run', 'ticket', '--ticket', 'IDT-4242']);
+    assert.equal(hasContext(deduced), false, deduced.stdin);
+    assert.equal(deduced.args.includes('--add-dir'), false);
+    assert.ok(deduced.stdin.includes('Ticket IDT-4242.'));
+    const explicit = call(['run', 'ticket', '--ticket', 'IDT-4242', '--sujet', 'refonte-panier']);
+    assert.ok(hasContext(explicit), 'avec --sujet explicite, le contexte est là');
+  });
+});

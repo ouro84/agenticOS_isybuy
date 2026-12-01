@@ -28,7 +28,7 @@
 - Fichier de 25 Mo + 1 octet, ou `Content-Length` mensonger (flux plus long que déclaré) : 413 et dépôt temporaire supprimé.
 - Deux `sujet attach` simultanés sur le même nom : deux noms distincts, aucun écrasement (verrou).
 - `pj/` devenu lien ou jonction, sous-dossier, fichier `.part` orphelin : ignoré à l'affichage, refusé à l'écriture, jamais listé dans le bloc de contexte.
-- Sujet clos, supprimé ou illisible au moment du run : le run part sans contexte, aucun échec.
+- Sujet supprimé ou illisible au moment du run : le run part sans contexte, aucun échec. Sujet clos : le contexte s'hérite (ADR-0044, aligné après la revue de code).
 - `contexte_sujet` sur un run au sujet déduit (jamais explicite) : aucun contexte.
 - Titre de lien ou nom de fichier contenant un saut de ligne ou des instructions : une seule ligne dans le bloc, texte nettoyé.
 

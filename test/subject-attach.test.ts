@@ -1,7 +1,7 @@
 // Écrivain des pièces jointes : attachLink et attachFile (#76, ADR-0044, lot A).
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -14,6 +14,7 @@ let scratch: string;
 let dir: string;
 let sources: string;
 let counter = 0;
+const LF = String.fromCharCode(10);
 
 before(() => {
   scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-attach-'));
@@ -77,6 +78,29 @@ describe('attachLink', () => {
     assert.match(textOf(id), /documents: \[\]/);
     assert.deepEqual(await link(id, 'https://a.example/x'), { ok: true });
     assert.deepEqual(documentsOf(id), [{ title: null, url: 'https://a.example/x' }]);
+  });
+  it('les autres lignes de sujet.yaml restent identiques à l octet (jira en flux sans espaces, titre à apostrophes, documents existants)', async () => {
+    const make = (documents: { title: string | null; url: string }[]) => {
+      const id = `s${++counter}`;
+      const created = createSubject(
+        { title: "L'été: « refonte » #1", journeyId: 'produit', id, jira: ['IDT-1', 'MT-22'], documents, notion: 'https://www.notion.so/page-1' },
+        { knownJourney: () => true, dir },
+      );
+      assert.ok(created.ok);
+      return id;
+    };
+    for (const documents of [[], [{ title: 'Un', url: 'https://a.example/1' }], [{ title: null, url: 'https://a.example/1' }, { title: "L'autre", url: 'https://a.example/2' }]]) {
+      const id = make(documents);
+      const before = textOf(id).split(LF);
+      assert.deepEqual(await link(id, 'https://a.example/nouveau', 'Nouveau'), { ok: true });
+      const after = textOf(id).split(LF);
+      const kept = after.filter((line) => !line.includes('https://a.example/nouveau'));
+      const expected = documents.length === 0 ? before.map((line) => (line === 'documents: []' ? 'documents:' : line)) : before;
+      assert.deepEqual(kept, expected, `${documents.length} document(s)`);
+      assert.equal(after.length, before.length + 1);
+      assert.ok(after.some((line) => line.startsWith('jira: [IDT-1, MT-22]')));
+      assert.equal(documentsOf(id).at(-1)?.url, 'https://a.example/nouveau');
+    }
   });
   it('titre contenant « | »', async () => {
     const id = subject();
@@ -236,12 +260,80 @@ describe('attachFile', () => {
     refused(await put('../x', source('a.txt')), /id de sujet invalide/, 'usage');
     assert.ok(!existsSync(pj(closed)));
   });
+  it('placement par lien physique : jamais d\'écrasement ; EEXIST → nom suivant, le fichier posé à la main reste', async () => {
+    const id = subject();
+    mkdirSync(pj(id), { recursive: true });
+    let calls = 0;
+    const racing = (existing: string, target: string) => {
+      // Un fichier apparaît sur le nom choisi entre le listing et le placement (OneDrive, main d'Arnaud).
+      if (calls++ === 0) writeFileSync(target, 'POSE A LA MAIN');
+      linkSync(existing, target);
+    };
+    assert.deepEqual(await put(id, source('a.txt', 'nouveau'), 'x.md', { link: racing }), { ok: true, name: 'x-2.md' });
+    assert.equal(readFileSync(path.join(pj(id), 'x.md'), 'utf8'), 'POSE A LA MAIN');
+    assert.equal(readFileSync(path.join(pj(id), 'x-2.md'), 'utf8'), 'nouveau');
+    assert.deepEqual(readdirSync(pj(id)).sort(), ['x-2.md', 'x.md']);
+  });
+  it('EEXIST à chaque tentative : refus « existe déjà », rien d\'écrasé, .part retiré', async () => {
+    const id = subject();
+    const exists = () => {
+      throw Object.assign(new Error('exists'), { code: 'EEXIST' });
+    };
+    refused(await put(id, source('a.txt'), 'x.md', { link: exists }), /existe déjà/);
+    assert.deepEqual(readdirSync(pj(id)), []);
+  });
+  it('lien physique refusé (EPERM : OneDrive) : repli sur lstat + rename, même résultat', async () => {
+    const id = subject();
+    const refusing = () => {
+      throw Object.assign(new Error('perm'), { code: 'EPERM' });
+    };
+    assert.deepEqual(await put(id, source('a.txt', 'abc'), 'x.md', { link: refusing }), { ok: true, name: 'x.md' });
+    assert.equal(readFileSync(path.join(pj(id), 'x.md'), 'utf8'), 'abc');
+    assert.deepEqual(readdirSync(pj(id)), ['x.md']);
+    // Le repli ne remplace pas non plus un fichier présent.
+    writeFileSync(path.join(pj(id), 'y.md'), 'a la main');
+    assert.deepEqual(await put(id, source('a.txt', 'def'), 'y.md', { link: refusing }), { ok: true, name: 'y-2.md' });
+    assert.equal(readFileSync(path.join(pj(id), 'y.md'), 'utf8'), 'a la main');
+  });
+  it('la copie vers .part se fait avant le verrou ; verrou non obtenu : .part retiré', async () => {
+    const id = subject();
+    const lock = await acquireQueueLock({ name: 'subjects', lockDir: dir, waitMs: 1000 });
+    let pending: Promise<AttachResult>;
+    try {
+      pending = put(id, source('gros.bin', 'contenu'), 'gros.bin', { lockWaitMs: 800 });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const during = existsSync(pj(id)) ? readdirSync(pj(id)) : [];
+      assert.equal(during.length, 1, 'le .part existe pendant l\'attente du verrou');
+      assert.match(during[0], /^\..+\.part$/);
+    } finally {
+      lock.release();
+    }
+    assert.ok((await pending).ok, 'verrou libéré : la pièce est placée');
+    assert.deepEqual(readdirSync(pj(id)), ['gros.bin']);
+    const held = await acquireQueueLock({ name: 'subjects', lockDir: dir, waitMs: 1000 });
+    try {
+      refused(await put(id, source('b.bin'), 'b.bin', { lockWaitMs: 150 }), /verrou/, 'io');
+      assert.deepEqual(readdirSync(pj(id)), ['gros.bin'], 'aucun .part orphelin');
+    } finally {
+      held.release();
+    }
+  });
+  it('Windows : la marque Internet (Zone.Identifier) de la source passe sur la pièce finale', { skip: process.platform !== 'win32' && 'Windows seulement' }, async () => {
+    const id = subject();
+    const file = source('depot.part', 'contenu');
+    const zone = `[ZoneTransfer]${String.fromCharCode(13, 10)}ZoneId=3${String.fromCharCode(13, 10)}`;
+    writeFileSync(`${file}:Zone.Identifier`, zone);
+    assert.deepEqual(await put(id, file, 'rapport.pdf'), { ok: true, name: 'rapport.pdf' });
+    assert.equal(readFileSync(`${path.join(pj(id), 'rapport.pdf')}:Zone.Identifier`, 'utf8'), zone);
+    assert.deepEqual(readdirSync(pj(id)), ['rapport.pdf']);
+  });
   it('échec du renommage : .part retiré, code io', async () => {
     const id = subject();
     const failing = () => {
       throw Object.assign(new Error('boom'), { code: 'EPERM' });
     };
-    refused(await put(id, source('a.txt'), null, { rename: failing }), /copie impossible \(EPERM\)/, 'io');
+    const refusing = failing;
+    refused(await put(id, source('a.txt'), null, { link: refusing, rename: failing }), /copie impossible \(EPERM\)/, 'io');
     assert.deepEqual(readdirSync(pj(id)), []);
     assert.deepEqual(listAttachments(id, dir).files, []);
   });

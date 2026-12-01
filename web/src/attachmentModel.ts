@@ -1,17 +1,51 @@
 // Modèle d'affichage des pièces jointes d'un sujet (#76, ADR-0044) : tailles, refus côté client, phrases d'erreur d'un
 // dépôt, phrases d'une ligne. Pur : le serveur décide de ce qui est permis, le web ne fait que le mettre en phrase.
-import type { DocumentAccess } from './api.ts';
+import type { DocumentAccess, SubjectDocuments } from './api.ts';
 import { HTML_NO_OPEN_NOTE, refusalText } from './documentModel.ts';
 
 const MIB = 1024 * 1024;
 const SP = ' ';
 
+type DocumentsAttachments = SubjectDocuments['attachments'];
+
 /** « 1,2 Mo », « 40 Ko », « 500 o » : mêmes règles que le bloc de contexte des agents (`src/subjects/attachments.ts`). */
 export function formatAttachmentSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '—';
-  if (bytes >= MIB) return `${(bytes / MIB).toFixed(1).replace('.', ',').replace(/,0$/, '')}${SP}Mo`;
+  // Les Ko arrondis qui atteignent 1024 passent en Mo : 1 048 064 octets s'écrit « 1 Mo », jamais « 1024 Ko ».
+  if (bytes >= MIB || Math.round(bytes / 1024) >= 1024) return `${(bytes / MIB).toFixed(1).replace('.', ',').replace(/,0$/, '')}${SP}Mo`;
   if (bytes >= 1024) return `${Math.round(bytes / 1024)}${SP}Ko`;
   return `${Math.round(bytes)}${SP}o`;
+}
+
+/** Réglages de dépôt quand un serveur ancien n'envoie pas `documents.attachments` : plafond habituel, rien d'écrivable. */
+export const DEFAULT_ATTACHMENTS: DocumentsAttachments = { maxBytes: 25 * MIB, writable: false, folderExists: false };
+
+/** Réglages reçus, ou le défaut si le champ manque ou est incomplet (jamais de plantage d'écran). */
+export function attachmentsOrDefault(value: Partial<DocumentsAttachments> | null | undefined): DocumentsAttachments {
+  if (!value || typeof value !== 'object') return { ...DEFAULT_ATTACHMENTS };
+  return {
+    maxBytes: typeof value.maxBytes === 'number' && Number.isFinite(value.maxBytes) && value.maxBytes > 0 ? value.maxBytes : DEFAULT_ATTACHMENTS.maxBytes,
+    writable: value.writable === true,
+    folderExists: value.folderExists === true,
+  };
+}
+
+/** Plafonds du formulaire de lien (le serveur et le CLI jugent aussi). */
+export const LINK_TITLE_MAX = 120;
+export const LINK_URL_MAX = 2000;
+
+/** Phrase d'un ajout de lien refusé : jamais le texte prévu pour un dépôt de fichier (taille, nom de fichier). */
+export function linkErrorText(status: number, body: UploadErrorBody | null): string {
+  switch (status) {
+    case 400:
+      return 'Le titre ou l’adresse du lien est illisible ou trop long.';
+    case 413:
+      return 'Le lien est trop long.';
+    case 429:
+      return 'Trop d’ajouts en cours : réessaie dans un instant.';
+    default:
+      return uploadErrorText(status, body, DEFAULT_ATTACHMENTS.maxBytes);
+  }
 }
 
 /** « 25 Mo » : le plafond annoncé par le serveur (`attachments.maxBytes`). */
@@ -72,6 +106,7 @@ export function uploadPercent(loaded: number, total: number): number {
 export function linkFormProblem(url: string): string | null {
   const text = url.trim();
   if (text === '') return 'Adresse attendue.';
+  if (text.length > LINK_URL_MAX) return `L’adresse dépasse ${LINK_URL_MAX} caractères.`;
   if (!/^https?:\/\/\S+$/i.test(text)) return 'L’adresse doit commencer par http:// ou https://.';
   return null;
 }

@@ -80,6 +80,22 @@ describe('contexte_sujet : manifeste', () => {
     }
   });
 
+  it('avertit aussi pour une écriture dont le chemin est tout joker, et pour Bash nu', () => {
+    for (const rule of ['Edit(**)', 'Edit(*)', 'Write(**)', 'Write(*)', 'Bash']) {
+      const registry = load(['actions:', ...action('a', 'claude', 'prompt: Bonjour', 'contexte_sujet: true', `allowedTools: [Read, "${rule}"]`)]);
+      assert.deepEqual(registry.errors, [], rule);
+      issueFor(registry.warnings, rule, 'contexte_sujet');
+      assert.equal(registry.actions.length, 1, rule);
+    }
+  });
+
+  it('pas d avertissement pour une règle Bash limitée ni pour une écriture à chemin précis', () => {
+    for (const rule of ['Bash(git status)', 'Edit(sortie/**)', 'Write(notes/*.md)', 'Read(**)']) {
+      const registry = load(['actions:', ...action('a', 'claude', 'prompt: Bonjour', 'contexte_sujet: true', `allowedTools: ["${rule}"]`)]);
+      assert.deepEqual(registry.warnings, [], rule);
+    }
+  });
+
   it('aucun avertissement avec une écriture limitée à un dossier, ni sans contexte', () => {
     const limited = load(['actions:', ...action('a', 'claude', 'prompt: Bonjour', 'contexte_sujet: true', 'allowedTools: [Read, "Edit(sortie/**)"]')]);
     assert.deepEqual(limited.warnings, []);

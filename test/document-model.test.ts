@@ -34,6 +34,14 @@ describe('orderGroupsForDisplay', () => {
   });
 });
 
+describe('orderGroupsForDisplay : serveur ancien', () => {
+  it('un groupe « liens » est traité comme pj', () => {
+    const old = { key: 'liens', kind: 'liens', stepId: null, label: 'Liens', documents: [] } as unknown as DocumentGroup;
+    const ordered = orderGroupsForDisplay([old, group('etape:a', 'etape', 'a')]);
+    assert.deepEqual(ordered.map((entry) => [entry.key, entry.kind]), [['etape:a', 'etape'], ['liens', 'pj']]);
+  });
+});
+
 describe('partialText', () => {
   it('écrit le nombre de runs lus sur le total', () => {
     assert.equal(partialText(200, 250), 'Documents des 200 runs les plus récents sur 250');

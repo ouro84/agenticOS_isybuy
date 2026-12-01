@@ -742,11 +742,21 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
         } else {
           subjectContext = true;
           // --add-dir donne un accès de travail, pas la lecture seule : une écriture sans chemin laisserait l'agent écrire dans pj/.
-          for (const tool of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].filter((name) => allowedTools.includes(name))) {
-            ctx.warnings.push({
-              file, line: lineOf(contextNode, start), field: 'contexte_sujet',
-              message: `${tool} sans chemin dans allowedTools : l'agent pourrait écrire dans les pièces jointes du sujet (--add-dir n'est pas une lecture seule)`,
-            });
+          // Sans chemin = nom nu ou chemin tout joker (`Edit(**)`, `Write(*)`) ; `Bash` nu autorise toute commande.
+          for (const rule of allowedTools) {
+            const text = rule.trim();
+            const wide = /^(Write|Edit|MultiEdit|NotebookEdit)(\(\s*\*{1,2}\s*\))?$/.exec(text);
+            if (wide !== null) {
+              ctx.warnings.push({
+                file, line: lineOf(contextNode, start), field: 'contexte_sujet',
+                message: `${text} sans chemin dans allowedTools : l'agent pourrait écrire dans les pièces jointes du sujet (--add-dir n'est pas une lecture seule)`,
+              });
+            } else if (text === 'Bash') {
+              ctx.warnings.push({
+                file, line: lineOf(contextNode, start), field: 'contexte_sujet',
+                message: "Bash sans restriction dans allowedTools : l'agent pourrait écrire dans les pièces jointes du sujet (--add-dir n'est pas une lecture seule)",
+              });
+            }
           }
         }
       }

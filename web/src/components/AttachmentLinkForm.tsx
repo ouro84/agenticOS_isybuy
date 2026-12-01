@@ -1,13 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { addSubjectLink, ApiError } from '../api.ts';
-import { endSentence, linkFormProblem, uploadErrorText } from '../attachmentModel.ts';
+import { endSentence, LINK_TITLE_MAX, linkErrorText, linkFormProblem } from '../attachmentModel.ts';
 import { Spinner } from './Icons.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
 interface AttachmentLinkFormProps {
   subjectId: string;
-  maxBytes: number;
   /** Lien ajouté : le parent relit le sujet et le dit. */
   onAdded: (label: string) => void;
   /** Fermeture (Annuler, Échap, ou succès) : le parent rend le focus au bouton « Ajouter un lien ». */
@@ -19,7 +18,7 @@ interface AttachmentLinkFormProps {
  * `agenticos sujet attach --url` ; son refus (doublon, 50 liens, adresse refusée) s'écrit sous les champs, annoncé. Le focus
  * entre sur le premier champ à l'ouverture ; Échap ferme.
  */
-export function AttachmentLinkForm({ subjectId, maxBytes, onAdded, onClose }: AttachmentLinkFormProps) {
+export function AttachmentLinkForm({ subjectId, onAdded, onClose }: AttachmentLinkFormProps) {
   const uid = useId();
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
@@ -58,8 +57,8 @@ export function AttachmentLinkForm({ subjectId, maxBytes, onAdded, onClose }: At
       setSending(false);
       setFailure(
         error instanceof ApiError
-          ? uploadErrorText(error.status, { error: error.message, code: error.code ?? undefined, reason: error.reason ?? undefined }, maxBytes)
-          : uploadErrorText(0, null, maxBytes),
+          ? linkErrorText(error.status, { error: error.message, code: error.code ?? undefined, reason: error.reason ?? undefined })
+          : linkErrorText(0, null),
       );
     }
   };
@@ -83,7 +82,7 @@ export function AttachmentLinkForm({ subjectId, maxBytes, onAdded, onClose }: At
         <label className="field__label" htmlFor={`${uid}-title`}>
           Titre (facultatif)
         </label>
-        <input id={`${uid}-title`} ref={titleRef} className="input" type="text" autoComplete="off" maxLength={500} value={title} onChange={(event) => setTitle(event.target.value)} />
+        <input id={`${uid}-title`} ref={titleRef} className="input" type="text" autoComplete="off" maxLength={LINK_TITLE_MAX} value={title} onChange={(event) => setTitle(event.target.value)} />
       </div>
       <div className="field">
         <label className="field__label" htmlFor={`${uid}-url`}>

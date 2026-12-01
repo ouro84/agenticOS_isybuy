@@ -251,7 +251,8 @@ export function resolveRunOutput(
 }
 
 /** Ouvre un fichier déjà résolu et validé avec son application par défaut. Remplaçable en test. */
-export type FileOpener = (file: string) => void;
+/** `extraEnv` : variables ajoutées à l'environnement du script (jamais le chemin, qui a sa variable propre). */
+export type FileOpener = (file: string, extraEnv?: Record<string, string>) => void;
 
 /**
  * Lance un script fixe de `scripts/` sans fenêtre, le chemin dans la variable d'environnement `variable` (jamais en
@@ -262,12 +263,12 @@ export type FileOpener = (file: string) => void;
  * script, et la route répond 202 : les boutons Ouvrir et Afficher dans l'explorateur ne faisaient rien. Sans `detached`,
  * le script tourne ; `unref()` suffit à ne pas retenir le serveur. `spawnFn` : tests.
  */
-export function launchScript(script: string, variable: string, file: string, spawnFn: typeof spawn = spawn): void {
+export function launchScript(script: string, variable: string, file: string, spawnFn: typeof spawn = spawn, extraEnv?: Record<string, string>): void {
   const system = process.env.SystemRoot || process.env.SYSTEMROOT || 'C:\\Windows';
   const child = spawnFn(
     path.win32.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.win32.join(AGENTICOS_ROOT, 'scripts', script)],
-    { env: { ...process.env, [variable]: file }, windowsHide: true, stdio: 'ignore' },
+    { env: { ...process.env, ...extraEnv, [variable]: file }, windowsHide: true, stdio: 'ignore' },
   );
   child.on('error', () => {});
   child.unref();
@@ -277,7 +278,7 @@ export function launchScript(script: string, variable: string, file: string, spa
 export const openWithDefaultApp: FileOpener = (file) => launchScript('Open-File.ps1', 'AGENTICOS_OPEN_PATH', file);
 
 /** Révélateur réel : `scripts/Show-InExplorer.ps1` sélectionne le fichier dans l'explorateur, chemin dans `AGENTICOS_REVEAL_PATH`. */
-export const revealInExplorer: FileOpener = (file) => launchScript('Show-InExplorer.ps1', 'AGENTICOS_REVEAL_PATH', file);
+export const revealInExplorer: FileOpener = (file, extraEnv) => launchScript('Show-InExplorer.ps1', 'AGENTICOS_REVEAL_PATH', file, spawn, extraEnv);
 
 /** Types servis par `GET /api/runs/:id/outputs/:n` : lisibles en ligne (texte brut, PDF, images) ou en téléchargement forcé. */
 const INLINE_TYPES: Readonly<Record<string, string>> = {

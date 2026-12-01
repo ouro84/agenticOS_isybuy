@@ -37,8 +37,8 @@ import type { ResumeRun } from '../subjects/resume.ts';
 import { subjectTimeline } from '../subjects/timeline.ts';
 import type { Timeline, TimelineRun, TimelineSend } from '../subjects/timeline.ts';
 import type { Subject } from '../subjects/store.ts';
-import { listAttachments, MAX_ATTACHMENT_BYTES, pjPath } from '../subjects/attachments.ts';
-import { declaredLength, pjAccessOf, receiveDeposit, resolvePj, uploadNameProblem } from './attachments.ts';
+import { blockedExtension, cleanAttachmentName, listAttachments, MAX_ATTACHMENT_BYTES, pjPath } from '../subjects/attachments.ts';
+import { declaredLength, markInternetZone, MAX_DEPOSITS_IN_FLIGHT, pjAccessOf, receiveDeposit, resolvePj, uploadNameProblem } from './attachments.ts';
 import { checkContinuable, claudeConfigDir, MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
 import { exportMarks, parseMarkFilter } from '../runs/export.ts';
 import { resolveParams } from '../runs/params.ts';
@@ -950,11 +950,13 @@ export function createApp(options: AppOptions): Hono {
         return { access: { preview, open: !isOpenBlockedOutput(resolved.file), reveal: true, reason: null }, folder: resolved.folder };
       };
       // Pièces jointes (ADR-0044) : lecture de `pj/` (lstat par entrée), accès par nom revalidé sous `pj/`. Jamais d'exception.
+      // Une seule lecture de pj/ pour toute la fiche : les noms listés servent de référence à chaque sonde.
       const listing = listAttachments(subject.id, subjectsRoot);
+      const listed: ReadonlySet<string> = new Set(listing.files.map((file) => file.name));
       const pj = {
-        files: listing.files, ignored: listing.ignored, truncated: listing.truncated, folderExists: listing.folderExists,
+        files: listing.files, ignored: listing.ignored, invisible: listing.invisible, truncated: listing.truncated, folderExists: listing.folderExists,
         writable: subject.status === 'actif',
-        probe: (name: string) => pjAccessOf(subject.id, name, subjectsRoot, options.documentsFs),
+        probe: (name: string) => pjAccessOf(subject.id, name, subjectsRoot, options.documentsFs, listed),
       };
       return subjectDocuments({ links: subject.documents, steps, runs, probe, pj });
     } catch {
@@ -2154,6 +2156,7 @@ export function createApp(options: AppOptions): Hono {
   app.post('/api/runs/:id/outputs/:n/reveal', (c) => launchOutput(c, options.revealFile, REVEAL_UNAVAILABLE, 'affichage impossible', 'revealed'));
 
   // --- Pièces jointes d'un sujet (#76, ADR-0044) ---------------------------------------------------------------------
+  let depositsInFlight = 0;
   const depositsDir = () => options.depositDir ?? path.join(stateDir(), 'depots');
 
   /** Corps d'un POST `links` : `{ titre?, url }`, 8 Ko au plus. */
@@ -2174,20 +2177,32 @@ export function createApp(options: AppOptions): Hono {
     const nameProblem = uploadNameProblem(c.req.query('nom'));
     if (nameProblem !== null) return c.json({ error: nameProblem }, 400);
     if (found.subject.status === 'clos') return c.json({ error: 'Ajout impossible : sujet clos', code: 'cli-refused', reason: 'sujet clos' }, 422);
+    // Nom et type refusés avant de lire le corps : même nettoyage et même liste noire que le CLI (qui revalide).
+    const cleaned = cleanAttachmentName(c.req.query('nom') as string);
+    const refusedName = !cleaned.ok ? cleaned.reason : blockedExtension(cleaned.name) ? `type de fichier refusé (${path.extname(cleaned.name).toLowerCase()})` : null;
+    if (refusedName !== null) return c.json({ error: `Ajout impossible : ${refusedName}`, code: 'cli-refused', reason: refusedName }, 422);
     const declared = declaredLength(c.req.header('content-length'));
     if (declared === null) return c.json({ error: 'Content-Length obligatoire' }, 411);
     if (declared > MAX_ATTACHMENT_BYTES) return c.json({ error: 'fichier trop volumineux (25 Mo au plus)' }, 413);
-    const deposit = await receiveDeposit(c.req.raw.body, declared, depositsDir());
-    if (!deposit.ok) return c.json({ error: deposit.error }, deposit.status as 400);
+    if (depositsInFlight >= MAX_DEPOSITS_IN_FLIGHT) return c.json({ error: 'trop de dépôts en cours, réessayer dans un instant' }, 429);
+    depositsInFlight++;
     try {
-      const gated = await gate.launch(options.launch!, {
-        command: 'subject-attach', subjectId: found.subject.id, file: deposit.file, name: c.req.query('nom') as string,
-      }, index);
-      if (gated.busy) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
-      const result = gated.result;
-      return attachReply(c, result, { name: result.ok ? result.id : '' });
+      const deposit = await receiveDeposit(c.req.raw.body, declared, depositsDir());
+      if (!deposit.ok) return c.json({ error: deposit.error }, deposit.status as 400);
+      // Marque Internet posée avant le CLI : la copie la recopie sur la pièce finale (échec toléré, volume non NTFS).
+      markInternetZone(deposit.file);
+      try {
+        const gated = await gate.launch(options.launch!, {
+          command: 'subject-attach', subjectId: found.subject.id, file: deposit.file, name: c.req.query('nom') as string,
+        }, index);
+        if (gated.busy) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
+        const result = gated.result;
+        return attachReply(c, result, { name: result.ok ? result.id : '' });
+      } finally {
+        try { rmSync(deposit.file, { force: true }); } catch { /* dépôt temporaire : nettoyé au prochain démarrage */ }
+      }
     } finally {
-      try { rmSync(deposit.file, { force: true }); } catch { /* dépôt temporaire : nettoyé au prochain démarrage */ }
+      depositsInFlight--;
     }
   });
 
@@ -2261,7 +2276,8 @@ export function createApp(options: AppOptions): Hono {
     const folder = pjPath(found.subject.id, found.dir);
     if (folder === null || !listAttachments(found.subject.id, found.dir).folderExists) return c.json({ error: 'dossier introuvable', code: 'absent' }, 404);
     try {
-      options.revealFile(folder);
+      // La racine des sujets (configuration) borne le script : il n'affiche que racine/id/pj.
+      options.revealFile(folder, { AGENTICOS_REVEAL_ROOT: found.dir });
     } catch {
       return c.json({ error: 'affichage impossible' }, 500);
     }

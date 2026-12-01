@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ApiError, openOutput, postPjAction, revealOutput, revealPjFolder } from '../api.ts';
 import type { DocumentGroup, DocumentVersion, LinkDocument, PjDocument, RunDocument, SubjectDetail, SubjectDocumentEntry, SubjectDocuments as SubjectDocumentsData, TimelineStep } from '../api.ts';
-import { attachmentsCountText, pjFolderErrorText } from '../attachmentModel.ts';
+import { attachmentsCountText, attachmentsOrDefault, pjFolderErrorText } from '../attachmentModel.ts';
 import { formatDate } from '../format.ts';
 import {
   documentKey, documentsUnit, findPreviewDocument, orderGroupsForDisplay, outputErrorText, partialText, undeclaredText, VERSIONS_WARNING, versionsText,
@@ -279,7 +279,7 @@ function PjGroup({ group, headingId, subjectId, attachments, note, busyKey, prev
           />
           {linkOpen ? (
             <div id={formId}>
-              <AttachmentLinkForm subjectId={subjectId} maxBytes={attachments.maxBytes} onAdded={(label) => onChanged(`Lien ajouté : ${label}.`)} onClose={closeLink} />
+              <AttachmentLinkForm subjectId={subjectId} onAdded={(label) => onChanged(`Lien ajouté : ${label}.`)} onClose={closeLink} />
             </div>
           ) : null}
         </>
@@ -350,7 +350,7 @@ export function SubjectDocuments({ data, documents, reload }: { data: SubjectDet
   const groups = orderGroupsForDisplay(documents.groups);
   const producedGroups = groups.filter((group) => group.kind !== 'pj');
   const pjGroup = groups.find((group) => group.kind === 'pj') ?? null;
-  const attachments = documents.attachments;
+  const attachments = attachmentsOrDefault(documents.attachments);
   const files = documents.groups.reduce((sum, group) => sum + group.documents.filter(isRun).length, 0);
   const links = documents.groups.reduce((sum, group) => sum + group.documents.filter(isLink).length, 0);
   const attached = documents.groups.reduce((sum, group) => sum + group.documents.filter(isPj).length, 0);

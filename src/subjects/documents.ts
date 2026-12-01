@@ -104,6 +104,8 @@ export interface PjInput {
   files: readonly { name: string; size: number; addedAt: string | null; extension: string }[];
   /** Entrées de pj/ non listées (sous-dossier, lien, `.part`, nom invalide). */
   ignored: number;
+  /** Parmi `ignored` : noms avec contrôle ou caractère de format (invisible), signalés à part. */
+  invisible?: number;
   /** Plus de 200 fichiers : la liste est coupée. */
   truncated: boolean;
   folderExists: boolean;
@@ -265,7 +267,10 @@ export function subjectDocuments(input: DocumentsInput): SubjectDocuments {
 
   const warnings: string[] = [];
   if (ignored > 0) warnings.push(ignored === 1 ? '1 chemin de fichier produit ignoré' : `${ignored} chemins de fichiers produits ignorés`);
-  if (pj !== undefined && pj.ignored > 0) warnings.push(pj.ignored === 1 ? '1 entrée de pj ignorée' : `${pj.ignored} entrées de pj ignorées`);
+  const invisible = Math.min(pj?.invisible ?? 0, pj?.ignored ?? 0);
+  const otherIgnored = (pj?.ignored ?? 0) - invisible;
+  if (otherIgnored > 0) warnings.push(otherIgnored === 1 ? '1 entrée de pj ignorée' : `${otherIgnored} entrées de pj ignorées`);
+  if (invisible > 0) warnings.push(invisible === 1 ? '1 fichier de pj ignoré : nom avec caractère invisible' : `${invisible} fichiers de pj ignorés : nom avec caractère invisible`);
   if (pj?.truncated === true) warnings.push(`pièces jointes : seuls les ${pjFiles.length} fichiers les plus récents sont listés`);
 
   return {

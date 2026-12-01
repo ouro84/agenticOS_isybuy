@@ -3,7 +3,7 @@
 // contre le listing du dossier. Aucun chemin ne vient du client.
 
 import { randomUUID } from 'node:crypto';
-import { closeSync, mkdirSync, openSync, readdirSync, rmSync, statSync, writeSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readdirSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import path from 'node:path';
 import { MAX_OUTPUT_PATH } from '../subjects/documents.ts';
 import type { DocumentAccess, DocumentRefusal } from '../subjects/documents.ts';
@@ -13,6 +13,10 @@ import type { OpenFs } from './open.ts';
 
 /** Dépôts temporaires plus vieux que 24 h : supprimés au démarrage du serveur. */
 export const DEPOSIT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** Dépôts en cours (réception du corps jusqu'à la sortie du CLI) : au-delà, 429 avant de lire le corps. */
+export const MAX_DEPOSITS_IN_FLIGHT = 4;
+/** Contenu du flux `Zone.Identifier` : marque de provenance Internet (ZoneId=3), fins de ligne CRLF. */
+export const ZONE_IDENTIFIER_CONTENT = `[ZoneTransfer]${String.fromCharCode(13, 10)}ZoneId=3${String.fromCharCode(13, 10)}`;
 /** Nom du client : 1 000 caractères au plus (le CLI le nettoie et borne le nom final). */
 export const MAX_UPLOAD_NAME = 1000;
 
@@ -74,6 +78,21 @@ export async function receiveDeposit(body: ReadableStream<Uint8Array> | null, de
   }
 }
 
+/**
+ * Pose la marque Internet sur le dépôt temporaire (flux NTFS `<dépôt>:Zone.Identifier`) : la copie du CLI (CopyFileW) la
+ * recopie, et Windows ouvre alors la pièce avec la protection (mode protégé d'Office, avertissement SmartScreen). Un échec
+ * (volume non NTFS, autre système) ne bloque pas le dépôt. Rend true si la marque est posée.
+ */
+export function markInternetZone(file: string, platform: string = process.platform): boolean {
+  if (platform !== 'win32') return false;
+  try {
+    writeFileSync(`${file}:Zone.Identifier`, ZONE_IDENTIFIER_CONTENT);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Supprime les `.part` de plus de `maxAgeMs` du dossier des dépôts ; ne lève jamais. Rend le nombre retiré. */
 export function cleanupDeposits(dir: string, now: number = Date.now(), maxAgeMs: number = DEPOSIT_MAX_AGE_MS): number {
   let removed = 0;
@@ -105,19 +124,21 @@ export function uploadNameProblem(raw: string | undefined): string | null {
  * est résolu sous `pj/` par `resolveUnderRoots` (liens, jonctions, UNC, extension de la liste blanche d'ADR-0033).
  */
 export function resolvePj(
-  subjectId: string, name: unknown, subjectsDir: string, fs?: OpenFs,
+  subjectId: string, name: unknown, subjectsDir: string, fs?: OpenFs, listed?: ReadonlySet<string>,
 ): { ok: true; file: string; root: string } | { ok: false; reason: DocumentRefusal } {
   const root = pjPath(subjectId, subjectsDir);
   if (root === null || typeof name !== 'string' || name === '') return { ok: false, reason: 'unknown' };
-  if (!listAttachments(subjectId, subjectsDir).files.some((file) => file.name === name)) return { ok: false, reason: 'unknown' };
+  // `listed` : noms déjà lus par l'appelant (une lecture de pj/ pour toute la fiche, pas une par pièce).
+  const known = listed !== undefined ? listed.has(name) : listAttachments(subjectId, subjectsDir).files.some((file) => file.name === name);
+  if (!known) return { ok: false, reason: 'unknown' };
   const resolved = resolveUnderRoots(path.join(root, name), [root], fs, MAX_OUTPUT_PATH);
   if (!resolved.ok) return { ok: false, reason: resolved.reason === 'missing' ? 'absent' : resolved.reason };
   return { ok: true, file: resolved.file, root };
 }
 
 /** Accès d'une pièce pour la fiche : mêmes règles que les fichiers produits (`.html` révélable, jamais ouvert). */
-export function pjAccessOf(subjectId: string, name: string, subjectsDir: string, fs?: OpenFs): DocumentAccess {
-  const resolved = resolvePj(subjectId, name, subjectsDir, fs);
+export function pjAccessOf(subjectId: string, name: string, subjectsDir: string, fs?: OpenFs, listed?: ReadonlySet<string>): DocumentAccess {
+  const resolved = resolvePj(subjectId, name, subjectsDir, fs, listed);
   if (!resolved.ok) return { preview: false, open: false, reveal: false, reason: resolved.reason };
   const extension = path.extname(resolved.file).toLowerCase();
   return {

@@ -435,6 +435,14 @@ describe('subjectDocuments : groupe pj (ADR-0044)', () => {
     assert.equal(truncated.warnings.length, 1);
     assert.match(truncated.warnings[0], /pièces jointes/);
   });
+
+  it('un nom avec caractère invisible est signalé à part, sans compter deux fois', () => {
+    assert.deepEqual(subjectDocuments(input({ pj: pjInput({ ignored: 1, invisible: 1 }) })).warnings, ['1 fichier de pj ignoré : nom avec caractère invisible']);
+    assert.deepEqual(
+      subjectDocuments(input({ pj: pjInput({ ignored: 5, invisible: 2 }) })).warnings,
+      ['3 entrées de pj ignorées', '2 fichiers de pj ignorés : nom avec caractère invisible'],
+    );
+  });
 });
 
 describe('documents.ts reste pur', () => {

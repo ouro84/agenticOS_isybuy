@@ -66,6 +66,24 @@ export function AttachmentsDrop({ subjectId, maxBytes, onUploaded, aside }: Atta
     };
   }, []);
 
+  // Un fichier lâché hors de la zone ne doit pas faire quitter le cockpit : le navigateur l'ouvrirait en remplaçant la page.
+  useEffect(() => {
+    const hasFiles = (event: globalThis.DragEvent): boolean => Array.from(event.dataTransfer?.types ?? []).includes('Files');
+    const guard = (event: globalThis.DragEvent): void => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      if (event.type === 'dragover' && event.dataTransfer && !(event.target instanceof Element && event.target.closest('.pj-drop'))) {
+        event.dataTransfer.dropEffect = 'none';
+      }
+    };
+    document.addEventListener('dragover', guard);
+    document.addEventListener('drop', guard);
+    return () => {
+      document.removeEventListener('dragover', guard);
+      document.removeEventListener('drop', guard);
+    };
+  }, []);
+
   const send = useCallback(
     async (files: File[], folders: Set<string>): Promise<void> => {
       if (busyRef.current) return;
