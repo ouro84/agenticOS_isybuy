@@ -78,6 +78,8 @@ if ($label -eq '') { $label = 'Run iZy OS' }
 
 $title = [System.Security.SecurityElement]::Escape($label)
 $body = [System.Security.SecurityElement]::Escape($statusLabels[$status])
+# Geste automatique parti (ADR-0047) : iZy OS a decide, rien n'attend Arnaud.
+if ($env:AGENTICOS_TOAST_AUTO -eq '1') { $body = "D${e}cid${e} par iZy OS" }
 if ($cause -ne '') { $body = $body + ' : ' + [System.Security.SecurityElement]::Escape($cause) }
 $url = "http://127.0.0.1:$port/runs/$id"
 

@@ -111,12 +111,7 @@ export function ActionQualityBlock({ actionId, report, now = Date.now() }: Actio
               <span>
                 <b className="num">{row.streak}</b> tel quel
               </span>
-              {row.candidate ? (
-                <span className="qrun__cand">
-                  <StatusGlyph status="OK" />
-                  candidate à l’automatique
-                </span>
-              ) : null}
+              {/* La promotion (candidate, automatique, suspendue) se lit dans le bloc Autonomie, juste dessous (#44). */}
             </span>
           </dd>
         </div>

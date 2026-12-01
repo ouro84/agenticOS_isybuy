@@ -7,6 +7,8 @@ import { statusLabel, tokenMs } from './format.ts';
 import { useInbox } from './inbox.tsx';
 import { fetchQuality } from './qualityApi.ts';
 import type { QualityDays, QualityReport } from './qualityApi.ts';
+import { fetchAutonomy } from './autonomyApi.ts';
+import type { AutonomyState } from './autonomyApi.ts';
 import { createSkeletonGate } from './skeletonGate.ts';
 
 /** Durée d'affichage d'un CR avant qu'il soit marqué lu. */
@@ -414,3 +416,7 @@ export function useDelayedSkeleton(waiting: boolean): boolean {
 /** Rapport de qualité (#42) relu avec la liste des runs : une décision se pose sur un run, la marque suit son événement. */
 export const useQualityReport = (days: QualityDays, enabled = true): Poll<QualityReport> =>
   useLiveQuery<QualityReport>((signal) => fetchQuality(days, signal), `quality:${days}`, listChanged, enabled);
+
+/** Échelle d'autonomie (#44) relue avec la liste des runs : un geste automatique naît comme une suite. */
+export const useAutonomy = (enabled = true): Poll<AutonomyState> =>
+  useLiveQuery<AutonomyState>((signal) => fetchAutonomy(signal), 'autonomy', listChanged, enabled);

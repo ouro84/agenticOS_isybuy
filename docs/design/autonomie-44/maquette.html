@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette #44 — Autonomie</title>
+<!-- Feuille servie par le serveur local : la maquette reprend les vraies classes de l'application. -->
+<link rel="stylesheet" href="http://127.0.0.1:4680/assets/index-C74x6Amb.css">
+<style>
+  body { background: var(--color-bg); }
+  .mq { max-width: 1440px; margin: 0 auto; padding: 24px clamp(16px, 2.4vw, 40px) 60px; display: grid; gap: 28px; }
+  .mq__frame { display: grid; gap: 10px; }
+  .mq__cap { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--color-text); margin: 0; }
+  .mq__note { margin: 0; font-size: 14px; color: var(--color-text-muted); max-width: 90ch; }
+  .mq__row { display: grid; grid-template-columns: 460px 1fr; gap: 20px; align-items: start; }
+  .mq__trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; }
+
+  /* --- Bloc Autonomie de la fiche (nouveau) --- */
+  .auto { display: grid; gap: 12px; }
+  .auto__levels { width: 100%; }
+  .auto__levels .seg__item { flex: 1; justify-content: center; }
+  .auto__state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 14px; color: var(--color-text-muted); margin: 0; }
+  .auto__state a { color: var(--color-accent-strong); text-underline-offset: 3px; }
+  .auto__state b { color: var(--color-text); font-weight: 600; }
+  .auto__does { margin: 0; font-size: 14px; color: var(--color-text-muted); line-height: 1.45; }
+  .auto__does strong { color: var(--color-text); font-weight: 600; }
+
+  /* Badge de mode : plaque nuit, jamais une couleur de statut (ce n'est pas un verdict). */
+  .modebadge { --badge-fg: var(--color-on-plate); --badge-bg: var(--color-plate); text-transform: none; letter-spacing: 0; }
+  .modebadge[data-mode='suspendue'] { --badge-fg: var(--color-status-partiel); --badge-bg: var(--color-status-partiel-soft); }
+  .modebadge[data-mode='pause'] { --badge-fg: var(--color-status-arrete); --badge-bg: var(--color-status-arrete-soft); }
+
+  .grants { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .grants__h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0; font-size: 14px; color: var(--color-text-muted); }
+  .grant { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 8px 10px; background: var(--color-surface-hover); border: 1px solid var(--color-border); }
+  .grant__tool { font-family: var(--font-mono); font-size: 13.5px; color: var(--color-text); }
+  .grant__srv { display: block; font-size: 12.5px; color: var(--color-text-faint); font-family: var(--font-sans); }
+  .grant[data-on] { border-color: var(--color-plate); background: var(--color-surface); }
+  .grant__on { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-display); font-weight: 700; font-size: 13px; color: var(--color-text); }
+  .grant__on .glyph { width: 16px; height: 16px; stroke: var(--color-status-ok); fill: none; stroke-width: 2.2; }
+  .auto__state { flex-direction: column; align-items: flex-start; }
+  .auto__state .line { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+  .grants__lock { margin: 0; font-size: 13px; color: var(--color-text-faint); }
+
+  /* --- Dialogue d'accord (deux clics) --- */
+  .grantdlg { position: relative; padding: 20px 22px; background: var(--color-surface); border: 1px solid var(--color-border-strong); box-shadow: 0 10px 30px -12px rgb(20 30 60 / 0.35); max-width: 520px; display: grid; gap: 12px; }
+  .grantdlg h3 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 20px; }
+  .grantdlg p { margin: 0; font-size: 15px; line-height: 1.5; }
+  .grantdlg ul { margin: 0; padding-left: 18px; font-size: 14.5px; line-height: 1.5; color: var(--color-text-muted); }
+  .grantdlg__tool { font-family: var(--font-mono); font-size: 14px; padding: 6px 8px; background: var(--color-surface-hover); }
+  .grantdlg__foot { display: flex; justify-content: flex-end; gap: 10px; }
+
+  /* --- Qualité : colonne D'affilée --- */
+  .qcell { display: grid; gap: 6px; justify-items: start; }
+  .qcell .btn { white-space: nowrap; }
+
+  /* --- Trace sur la page d'un run --- */
+  .autotrace { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 12px 16px; background: var(--color-surface-hover); border: 1px solid var(--color-border); }
+  .autotrace p { margin: 0; font-size: 14.5px; }
+  .autotrace small { display: block; color: var(--color-text-muted); font-size: 13px; }
+  .autotrace a { color: var(--color-accent-strong); text-underline-offset: 3px; }
+
+  /* --- Accueil : bandeau d'autonomie --- */
+  .autostrip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 16px; background: var(--color-surface); border: 1px solid var(--color-border); }
+  .autostrip__k { font-family: var(--font-display); font-weight: 700; font-size: 15px; }
+  .autostrip__v { font-size: 14px; color: var(--color-text-muted); }
+  .autostrip__v b { color: var(--color-text); font-family: var(--font-display); font-weight: 700; }
+  .autostrip .btn { margin-left: auto; }
+  .autostrip[data-paused] { border-color: var(--color-status-arrete); background: var(--color-status-arrete-soft); }
+</style>
+</head>
+<body>
+<main class="mq">
+
+<header class="mq__frame">
+  <h1 class="qhead" style="margin:0">Maquette #44 · Échelle d'autonomie</h1>
+  <p class="mq__note">Cinq vues, données de product-spec au 1er décembre. Classes et jetons de l'application ; seuls les blocs marqués « nouveau » sont ajoutés. ADR-0047, D238 à D246.</p>
+</header>
+
+<!-- 1. Fiche d'action -->
+<section class="mq__frame">
+  <h2 class="mq__cap">1. Fiche d'action, panneau Lancement : bloc « Autonomie » (nouveau), sous « Qualité · 30 jours »</h2>
+  <div class="mq__trio">
+
+    <!-- A. Après 5, candidate -->
+    <section class="panel panel--raised ordre page--form">
+      <div class="ordre__plate"><h2 class="ordre__plate-title">Lancement</h2><span class="ordre__provider">AgentPO</span></div>
+      <div style="padding:16px 22px 20px">
+        <section class="ordre__section auto" aria-labelledby="a1">
+          <h4 class="ordre__sub" id="a1">Autonomie</h4>
+          <div class="seg auto__levels" role="group" aria-label="Niveau d'autonomie">
+            <button type="button" class="seg__item" aria-pressed="false">Demander</button>
+            <button type="button" class="seg__item" aria-pressed="true">Après 5</button>
+            <button type="button" class="seg__item" aria-pressed="false">Automatique</button>
+          </div>
+          <p class="auto__state"><span class="qrun"><span class="gauge" data-tone="OK" aria-hidden="true"><i data-on></i><i data-on></i><i data-on></i><i data-on></i><i data-on></i></span><span><b class="num">5</b> tel quel d'affilée</span></span></p>
+          <p class="auto__does">Candidate. En automatique, iZy OS répondra aux questions sur la recommandation ; les écritures Jira resteront à toi tant que tu n'accordes aucun outil.</p>
+          <div><button type="button" class="btn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg>Passer en automatique</button></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- B. Automatique, actif, accords -->
+    <section class="panel panel--raised ordre page--form">
+      <div class="ordre__plate"><h2 class="ordre__plate-title">Lancement</h2><span class="ordre__provider">AgentPO</span></div>
+      <div style="padding:16px 22px 20px">
+        <section class="ordre__section auto" aria-labelledby="a2">
+          <h4 class="ordre__sub" id="a2">Autonomie</h4>
+          <div class="seg auto__levels" role="group" aria-label="Niveau d'autonomie">
+            <button type="button" class="seg__item" aria-pressed="false">Demander</button>
+            <button type="button" class="seg__item" aria-pressed="false">Après 5</button>
+            <button type="button" class="seg__item" aria-pressed="true">Automatique</button>
+          </div>
+          <p class="auto__state"><span class="badge modebadge" data-mode="auto"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.5 4.5 11h5L9 17.5 15.5 9h-5z"/></svg>Auto</span><span>depuis le <b>2 déc. 08 h 05</b> · <b class="num">2</b> gestes automatiques sur 30 jours</span></p>
+          <p class="auto__does"><strong>Questions</strong> : réponses sur la recommandation, « plus tard » pour une question non bloquante sans recommandation. <strong>Propositions</strong> : seulement si tous leurs outils sont accordés. Révisions et recettes restent à toi.</p>
+          <p class="grants__h"><span>Écritures externes accordées</span><span class="num">0 sur 3</span></p>
+          <ul class="grants">
+            <li class="grant"><span class="grant__tool">createJiraIssue<span class="grant__srv">Atlassian · crée un ticket</span></span><button type="button" class="btn btn--sm">Accorder…</button></li>
+            <li class="grant"><span class="grant__tool">editJiraIssue<span class="grant__srv">Atlassian · modifie un ticket</span></span><button type="button" class="btn btn--sm">Accorder…</button></li>
+            <li class="grant"><span class="grant__tool">createIssueLink<span class="grant__srv">Atlassian · lie deux tickets</span></span><button type="button" class="btn btn--sm">Accorder…</button></li>
+          </ul>
+          <p class="grants__lock">Sans accord, une proposition reste dans « À décider », même en automatique.</p>
+        </section>
+      </div>
+    </section>
+
+    <!-- C. Automatique suspendue, un accord -->
+    <section class="panel panel--raised ordre page--form">
+      <div class="ordre__plate"><h2 class="ordre__plate-title">Lancement</h2><span class="ordre__provider">AgentPO</span></div>
+      <div style="padding:16px 22px 20px">
+        <section class="ordre__section auto" aria-labelledby="a3">
+          <h4 class="ordre__sub" id="a3">Autonomie</h4>
+          <div class="seg auto__levels" role="group" aria-label="Niveau d'autonomie">
+            <button type="button" class="seg__item" aria-pressed="false">Demander</button>
+            <button type="button" class="seg__item" aria-pressed="false">Après 5</button>
+            <button type="button" class="seg__item" aria-pressed="true">Automatique</button>
+          </div>
+          <p class="auto__state"><span class="badge modebadge" data-mode="suspendue"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M8 7v6M12 7v6"/></svg>Suspendue</span><span>depuis le <b>4 déc. 10 h 12</b> : deux décisions d'affilée retouchées ou rejetées, <a href="#">refus du 4 déc.</a> et <a href="#">retouche du 3 déc.</a></span></p>
+          <p class="auto__does">Rien ne part seul. La proposition de reprise revient à 5 tel quel d'affilée ; tu peux aussi cliquer « Automatique » pour reprendre tout de suite.</p>
+          <p class="grants__h"><span>Écritures externes accordées</span><span class="num">1 sur 3</span></p>
+          <ul class="grants">
+            <li class="grant" data-on><span class="grant__tool">createJiraIssue<span class="grant__srv">Atlassian · crée un ticket · accordé le 2 déc.</span></span><span style="display:flex;gap:8px;align-items:center"><span class="grant__on"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M6.5 10.2l2.4 2.4 4.6-5"/></svg>Accordé</span><button type="button" class="btn btn--sm">Retirer</button></span></li>
+            <li class="grant"><span class="grant__tool">editJiraIssue<span class="grant__srv">Atlassian · modifie un ticket</span></span><button type="button" class="btn btn--sm">Accorder…</button></li>
+            <li class="grant"><span class="grant__tool">createIssueLink<span class="grant__srv">Atlassian · lie deux tickets</span></span><button type="button" class="btn btn--sm">Accorder…</button></li>
+          </ul>
+        </section>
+      </div>
+    </section>
+  </div>
+</section>
+
+<!-- 2. Dialogue d'accord -->
+<section class="mq__frame">
+  <h2 class="mq__cap">2. « Accorder… » : dialogue à deux clics</h2>
+  <div class="grantdlg" role="dialog" aria-labelledby="g1">
+    <h3 id="g1">Accorder une écriture externe</h3>
+    <p class="grantdlg__tool">mcp__…atlassian__createJiraIssue</p>
+    <p>Quand product-spec est en automatique, iZy OS autorisera seul ses propositions qui créent un ticket Jira.</p>
+    <ul>
+      <li>Seulement pour cette action, et si toutes les propositions du run ont un outil accordé.</li>
+      <li>L'accord porte sur l'outil, pas sur le ticket visé : la suite liste ce qu'elle a fait.</li>
+      <li>Une écriture faite ne s'annule pas. « Retirer », « Toujours demander » ou la pause coupent les suivantes.</li>
+    </ul>
+    <div class="grantdlg__foot">
+      <button type="button" class="btn">Annuler</button>
+      <button type="button" class="btn btn--primary">J'accorde</button>
+    </div>
+  </div>
+</section>
+
+<!-- 3. Qualité -->
+<section class="mq__frame">
+  <h2 class="mq__cap">3. Écran Qualité, colonne « D'affilée »</h2>
+  <p class="mq__note">Le bouton remplace « candidate à l'automatique » pour une action au niveau « Après 5 ». Il ouvre la même confirmation simple que la fiche (un clic, pas d'écriture externe en jeu).</p>
+  <section class="panel">
+    <table class="qt" style="width:100%">
+      <thead><tr><th>Action</th><th class="is-num">Décisions</th><th>D'affilée</th></tr></thead>
+      <tbody>
+        <tr class="qt__row"><td class="qt__act"><a href="#">Du besoin à l'US iSYBUY</a><div class="qt__id mono">product-spec · AgentPO</div></td><td class="is-num"><b class="num">9</b></td>
+          <td><div class="qcell"><span class="qrun"><span class="gauge" data-tone="OK" aria-hidden="true"><i data-on></i><i data-on></i><i data-on></i><i data-on></i><i data-on></i></span><span><b class="num">5</b></span></span><button type="button" class="btn btn--sm">Passer en automatique</button></div></td></tr>
+        <tr class="qt__row"><td class="qt__act"><a href="#">Du besoin à l'US iSYBUY</a><div class="qt__id mono">après la promotion</div></td><td class="is-num"><b class="num">9</b></td>
+          <td><div class="qcell"><span class="qrun"><span class="gauge" data-tone="OK" aria-hidden="true"><i data-on></i><i data-on></i><i data-on></i><i data-on></i><i data-on></i></span><span><b class="num">5</b></span></span><span class="badge modebadge" data-mode="auto"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.5 4.5 11h5L9 17.5 15.5 9h-5z"/></svg>Auto · 2 gestes</span></div></td></tr>
+        <tr class="qt__row"><td class="qt__act"><a href="#">Réviser une spec depuis des questions</a><div class="qt__id mono">revision-spec · AgentPO</div></td><td class="is-num"><b class="num">14</b></td>
+          <td><div class="qcell"><span class="qrun"><span class="gauge" data-tone="OK" aria-hidden="true"><i data-on></i><i data-on></i><i></i><i></i><i></i></span><span><b class="num">2</b></span></span></div></td></tr>
+        <tr class="qt__row"><td class="qt__act"><a href="#">Du besoin à l'US iSYBUY</a><div class="qt__id mono">suspendue</div></td><td class="is-num"><b class="num">11</b></td>
+          <td><div class="qcell"><span class="qrun"><span class="gauge" data-tone="OK" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span><b class="num">0</b></span></span><span class="badge modebadge" data-mode="suspendue"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M8 7v6M12 7v6"/></svg>Suspendue</span></div></td></tr>
+      </tbody>
+    </table>
+  </section>
+</section>
+
+<!-- 4. Page du run -->
+<section class="mq__frame">
+  <h2 class="mq__cap">4. Page d'un run : trace sur la suite et sur le parent</h2>
+  <div class="mq__row" style="grid-template-columns:1fr 1fr">
+    <div class="autotrace">
+      <span class="badge modebadge" data-mode="auto"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.5 4.5 11h5L9 17.5 15.5 9h-5z"/></svg>Auto</span>
+      <p>Décidé par iZy OS : réponses envoyées sans toi<small>4 sur la recommandation, 1 « plus tard » · parent <a href="#">20261202-091204-product-spec-3a1f</a> · 09 h 31</small></p>
+      <button type="button" class="btn btn--sm">Demander</button>
+    </div>
+    <div class="autotrace">
+      <span class="badge modebadge" data-mode="auto"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.5 4.5 11h5L9 17.5 15.5 9h-5z"/></svg>Auto</span>
+      <p>Suite automatique partie à 09 h 31<small><a href="#">20261202-093102-product-spec-c7e0</a> · en cours</small></p>
+      <span></span>
+    </div>
+    <div class="autotrace">
+      <span class="badge" data-status="A_REPONDRE"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.2 2.8h12.3v9L15.3 14H9.4l-3.9 3.4V14h-3V5.5z"/><path d="M8.3 6.9a1.8 1.8 0 1 1 2.4 1.7c-.4.2-.7.5-.7 1M10 11.4v.1"/></svg>À répondre</span>
+      <p>Pas de geste automatique<small>La question « Périmètre du lot 2 » est bloquante et sans recommandation : à toi.</small></p>
+      <span></span>
+    </div>
+  </div>
+</section>
+
+<!-- 5. Accueil et À décider -->
+<section class="mq__frame">
+  <h2 class="mq__cap">5. Accueil, sous l'annonciateur (et en tête de « À décider ») : bandeau d'autonomie et pause</h2>
+  <div class="autostrip">
+    <span class="autostrip__k">Autonomie</span>
+    <span class="autostrip__v"><b class="num">1</b> action en automatique</span>
+    <span class="autostrip__v"><b class="num">2</b> gestes automatiques aujourd'hui · <a href="#">voir</a></span>
+    <button type="button" class="btn btn--sm btn--toggle" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>Pause autonome</button>
+  </div>
+  <div class="autostrip" data-paused>
+    <span class="badge modebadge" data-mode="pause"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M8 7v6M12 7v6"/></svg>En pause</span>
+    <span class="autostrip__v">Aucun geste automatique depuis 11 h 02. Les runs finissent dans « À décider ».</span>
+    <button type="button" class="btn btn--sm btn--toggle" aria-pressed="true">Reprendre</button>
+  </div>
+</section>
+
+</main>
+</body>
+</html>

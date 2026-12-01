@@ -89,6 +89,27 @@ export interface QuestionsFrom {
   ids: string[];
 }
 
+/**
+ * Geste automatique porté par une suite (ADR-0047) : écrit une fois par createRun, jamais modifié. `fingerprint` :
+ * empreinte des questions ou des propositions du parent au moment du geste ; `ids` (réponses) ou `allowed` (autorisation).
+ */
+export interface RunAuto {
+  geste: 'repondre' | 'autoriser';
+  niveau: 'automatique';
+  fingerprint: string;
+  ids?: string[];
+  allowed?: number[];
+  at: string;
+}
+
+/** Ce que le worker a fait du geste automatique d'un run au niveau `automatique` (ADR-0047) ; écrit par le worker seul. */
+export interface AutoFollowUp {
+  at: string;
+  outcome: 'lance' | 'refuse' | 'erreur';
+  childRunId?: string;
+  reason?: string;
+}
+
 export interface RunMeta {
   /** 1 depuis ADR-0010 ; 0 pour un meta.json antérieur, sans le champ. */
   schemaVersion: number;
@@ -171,6 +192,10 @@ export interface RunMeta {
   treatedQuestions?: TreatedItem[] | null;
   /** Raison pour laquelle un bloc `traitees` présent n'est pas exploitable ; null sinon. Même condition d'écriture. */
   treatedQuestionsError?: string | null;
+  /** Suite lancée par un geste automatique (ADR-0047), champ de lien écrit par createRun seul ; absent sinon. Mal formé à la relecture : null. */
+  auto?: RunAuto | null;
+  /** Issue du geste automatique d'un run fini, écrite par son worker seulement si l'action est au niveau `automatique`. */
+  autoFollowUp?: AutoFollowUp | null;
 }
 
 /** Dossier des runs : `AGENTICOS_RUNS_DIR`, sinon `runsDir` de la configuration (ADR-0026), sinon `<racine>/runs`. */
@@ -257,6 +282,8 @@ export interface RunLink {
   questionsFrom?: QuestionsFrom | null;
   /** Modèle choisi au lancement (ADR-0042) : validé par le CLI ; aucune clé écrite sans choix. */
   modelChoice?: ModelChoice | null;
+  /** Geste automatique (ADR-0047) : composé par `continue --auto` ; aucune clé écrite hors geste automatique. */
+  auto?: RunAuto | null;
 }
 
 /**
@@ -291,6 +318,7 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       ...(link.subjectPieces !== undefined && link.subjectPieces.length > 0 ? { subjectPieces: [...link.subjectPieces] } : {}),
       ...(link.questionsFrom ? { questionsFrom: link.questionsFrom } : {}),
       ...(link.modelChoice ? { modelChoice: link.modelChoice } : {}),
+      ...(link.auto ? { auto: link.auto } : {}),
     };
     writeJsonAtomic(runPath(id, 'meta.json'), meta);
     // Présent même si le run n'écrit rien : un run a toujours ses trois fichiers (R12).
@@ -415,7 +443,51 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     ...(Object.hasOwn(raw, 'subjectPieces') && { subjectPieces: readPieces(raw.subjectPieces) }),
     // Absent = aucun choix au lancement ; liste fermée revérifiée, la valeur repart en `--modele` au Rejouer (ADR-0015).
     ...(Object.hasOwn(raw, 'modelChoice') && { modelChoice: isModelChoice(raw.modelChoice) ? raw.modelChoice : null }),
+    // Échelle d'autonomie (ADR-0047) : absents hors geste automatique ; forme revérifiée, sinon null.
+    ...(Object.hasOwn(raw, 'auto') && { auto: readRunAuto(raw.auto) }),
+    ...(Object.hasOwn(raw, 'autoFollowUp') && { autoFollowUp: readAutoFollowUp(raw.autoFollowUp) }),
   };
+}
+
+const ISO_TEXT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
+const isIsoText = (value: unknown): value is string => typeof value === 'string' && ISO_TEXT.test(value) && !Number.isNaN(Date.parse(value));
+
+/** Champ `auto` d'un meta.json relu (donnée synchronisée) : forme stricte, sinon null. */
+export function readRunAuto(raw: unknown): RunAuto | null {
+  if (!isRecord(raw)) return null;
+  const { geste, niveau, fingerprint, ids, allowed, at } = raw;
+  if ((geste !== 'repondre' && geste !== 'autoriser') || niveau !== 'automatique') return null;
+  if (typeof fingerprint !== 'string' || !FINGERPRINT_PATTERN.test(fingerprint) || !isIsoText(at)) return null;
+  const auto: RunAuto = { geste, niveau, fingerprint, at };
+  if (geste === 'repondre') {
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_QUESTIONS) return null;
+    if (!ids.every((id) => typeof id === 'string' && QUESTION_ID_PATTERN.test(id) && !RESERVED_QUESTION_IDS.includes(id))) return null;
+    if (allowed !== undefined) return null;
+    auto.ids = [...ids] as string[];
+  } else {
+    if (!numberList(allowed) || allowed.length === 0 || allowed.length > 20 || allowed.some((n) => n < 1 || n > 99)) return null;
+    if (ids !== undefined) return null;
+    auto.allowed = [...allowed];
+  }
+  return auto;
+}
+
+const FOLLOW_UP_OUTCOMES: readonly string[] = ['lance', 'refuse', 'erreur'];
+
+/** Champ `autoFollowUp` relu : forme stricte, raison bornée à 300 caractères, sinon null. */
+export function readAutoFollowUp(raw: unknown): AutoFollowUp | null {
+  if (!isRecord(raw) || !isIsoText(raw.at) || typeof raw.outcome !== 'string' || !FOLLOW_UP_OUTCOMES.includes(raw.outcome)) return null;
+  const follow: AutoFollowUp = { at: raw.at, outcome: raw.outcome as AutoFollowUp['outcome'] };
+  if (raw.childRunId !== undefined) {
+    if (typeof raw.childRunId !== 'string' || !isRunIdShape(raw.childRunId)) return null;
+    follow.childRunId = raw.childRunId;
+  }
+  if (raw.reason !== undefined) {
+    const reason = boundedText(raw.reason, 300);
+    if (reason === null) return null;
+    follow.reason = reason;
+  }
+  return follow;
 }
 
 const PREPARE_STATUSES: readonly string[] = ['OK', 'PANNE', 'ARRETE'];

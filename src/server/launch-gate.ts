@@ -57,7 +57,8 @@ export class LaunchGate {
         if (result.runId) index.ingest?.(result.runId);
         return { busy: false, result };
       }
-      if (request.command !== 'subject-new' && request.command !== 'subject-mark' && request.command !== 'subject-link' && request.command !== 'subject-attach') {
+      if (request.command !== 'subject-new' && request.command !== 'subject-mark' && request.command !== 'subject-link' && request.command !== 'subject-attach'
+        && request.command !== 'autonomy') {
         if (index.get === undefined) index.ingest?.(result.id);
         else if (!(await this.waitIndexed(index, result.id))) {
           this.errors.set(`launch:${result.id}`, {

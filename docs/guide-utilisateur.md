@@ -26,6 +26,7 @@ Le produit s'appelle iZy OS. Son nom technique, `agenticos`, reste dans le CLI (
    - [Envoyer les questions à une autre action](#envoyer-les-questions-à-une-autre-action)
 10. [Voir la qualité de mes agents](#voir-la-qualité-de-mes-agents)
     - [Le motif d'un refus](#le-motif-dun-refus)
+    - [Passer une action en automatique](#passer-une-action-en-automatique)
 11. [Rejouer et Continuer](#rejouer-et-continuer)
 12. [Retrouver un compte rendu](#retrouver-un-compte-rendu)
 13. [Suivre un sujet](#suivre-un-sujet)
@@ -458,7 +459,7 @@ La flèche dit seulement le sens de la valeur (elle monte, elle baisse), jamais 
 - **Décisions** : le nombre sur le nombre de runs, et une barre tel quel, retouché, rejeté ;
 - **Tel quel**, **Retouché**, **Rejeté** : taux et nombre. La tendance de « tel quel » et de « rejeté » est toujours calculée sur 7 jours, quelle que soit la période du tableau ;
 - **Motifs de rejet** : les motifs comptés (sous 1 400 px, ils passent dans le dépli) ;
-- **D'affilée** : le nombre de « tel quel » de suite jusqu'à la dernière décision, sur toute l'histoire, quelle que soit la période, en cinq cases. À 5, l'action est « **candidate à l'automatique** » : c'est une information, sans bouton et sans effet ; rien ne passe en automatique tout seul.
+- **D'affilée** : le nombre de « tel quel » de suite jusqu'à la dernière décision, sur toute l'histoire, quelle que soit la période, en cinq cases. À 5, une action au niveau « Après 5 » affiche le bouton **Passer en automatique** ; au niveau automatique, la cellule porte le badge **Auto** (et le nombre de gestes automatiques de la période), ou **Suspendue**. Rien ne passe en automatique sans mon clic (voir [Passer une action en automatique](#passer-une-action-en-automatique)).
 
 Le chevron au bout de la ligne la déplie : les six comptes de motifs (les cinq puces et « sans motif ») et les derniers motifs et précisions, datés, avec le texte que j'ai écrit et un lien vers le run. Sous 1 100 px, chaque action devient une carte, sans tri possible : l'ordre reste celui du dernier tri choisi en bureau (par défaut, le plus de décisions d'abord). Au pied du tableau, **Comment on compte** (replié) redonne ces définitions, avec celle de la tendance.
 
@@ -475,7 +476,40 @@ Quand je refuse les propositions d'un agent (page d'un run ou file « Décider �
 
 Les deux sont facultatifs : refuser sans motif reste possible. Le bouton devient « Confirmer le refus » ; un second clic envoie. Le motif et le texte sont gardés avec la mesure, comptés par action dans l'écran Qualité et cités dans le dépli. Dans la file « Décider », un refus **en lot** ne propose pas de motif : il compte « sans motif ». Le texte de la précision d'une autorisation partielle ou de la note d'une réponse est aussi gardé, comme précision du « retouché ».
 
-Le motif et la précision d'un refus ne partent vers aucun agent ni fournisseur : ils restent dans `marks.json` et ne servent qu'à la mesure (apprendre des refus, puis promouvoir une action, sont des chantiers à part).
+Le motif et la précision d'un refus ne partent vers aucun agent ni fournisseur par la ligne de commande : ils restent dans `marks.json`, servent à la mesure, et une action qui déclare `corrections` les lit dans un fichier au run suivant (ADR-0046).
+
+### Passer une action en automatique
+
+Une action fiable peut cesser de me demander à chaque run (ADR-0047). Trois niveaux, réglés dans le bloc **Autonomie** de la fiche d'une action (panneau Lancement, sous « Qualité · 30 jours ») :
+
+- **Demander** : rien d'automatique, et aucune proposition de promotion ;
+- **Après 5** (niveau de toute action au départ) : rien d'automatique ; à 5 décisions d'affilée prises tel quel, la fiche et l'écran Qualité proposent **Passer en automatique** ;
+- **Automatique** : iZy OS décide à ma place, dans les limites ci-dessous. Je peux le choisir avant 5 d'affilée : le dialogue le dit.
+
+**Ce que fait l'automatique**, à la fin d'un run de l'action :
+
+- un run **À répondre** reçoit ses réponses tout seul : la recommandation de l'agent pour chaque question qui en a une, « plus tard » pour une question non bloquante sans recommandation. Une question bloquante sans recommandation me le laisse : rien ne part ;
+- un run **À valider** n'est autorisé tout seul que si **chaque** outil proposé a mon accord (plus bas). Sinon, il reste dans « À décider », comme avant ;
+- une révision à valider et une recette restent toujours à moi.
+
+La suite part aussitôt, comme si j'avais cliqué. Sa page dit **Décidé par iZy OS** ; le run d'origine dit **Suite automatique** ; le toast de fin dit « Décidé par iZy OS : réponses envoyées à ta place ». Le run d'origine ne se répond plus à la main tant que la suite n'a pas échoué. Si un run de `runs/` est illisible au moment du geste (fichier tenu par OneDrive, par exemple), rien ne part et la page du run le dit : « Pas de geste automatique ». Un geste automatique ne compte pas dans la mesure : il ne fait pas monter « D'affilée ». Mes gestes sur les runs suivants, eux, comptent.
+
+**Écritures externes.** Un outil proposable (création ou modification dans Jira, Notion…) écrit hors du poste. Il ne part jamais tout seul sans mon accord, donné outil par outil, action par action : **Accorder…** à côté de l'outil, puis **J'accorde** dans le dialogue qui dit ce que fait l'outil. L'accord ne joue que si l'action est en automatique et que l'outil est encore proposable dans le manifeste ; l'autorisation est alors complète (toutes les propositions), jamais partielle. **Retirer** reprend l'accord. L'accord porte sur l'outil, pas sur la cible : la suite liste ce qu'elle a fait.
+
+**Suspension.** Deux décisions d'affilée retouchées ou rejetées sur cette action, après son passage en automatique, la suspendent : badge **Suspendue**, la fiche dit lesquelles. Rien ne part plus seul ; la proposition de reprise revient à 5 tel quel d'affilée, ou je reclique « Automatique ».
+
+**Garde-fous.** Au plus deux gestes automatiques par chaîne de runs (pas de boucle réponse, question, réponse). Le bandeau **Autonomie** de l'accueil et de « À décider » compte les actions en automatique et les gestes du jour, et porte **Pause autonome** : en pause, plus aucun geste automatique, tout revient dans « À décider ». Un geste fait ne s'annule pas : « Arrêter » coupe une suite en cours, « Demander » ou la pause coupent les suivantes.
+
+**En ligne de commande.** Le réglage vit dans `state/autonomie.json`, écrit par la seule commande `agenticos autonomie` (le serveur la lance pour moi) :
+
+```powershell
+node src/cli.ts autonomie product-spec --niveau automatique
+node src/cli.ts autonomie product-spec --accorder mcp__<serveur>__createJiraIssue
+node src/cli.ts autonomie product-spec --retirer mcp__<serveur>__createJiraIssue
+node src/cli.ts autonomie --pause on
+```
+
+Un fichier illisible coupe tout l'automatique (échec fermé) et s'affiche dans la santé du serveur ; la commande refuse alors d'écrire par-dessus. Une entrée mal formée (une action seule) est ignorée, l'action retombe à « Après 5 », la santé l'avertit, et la commande refuse d'écrire tant que l'entrée n'est pas corrigée : la réécriture l'effacerait.
 
 ## Rejouer et Continuer
 
@@ -1072,7 +1106,7 @@ Exemple : l'action de révision de spec d'AgentPO, qui révise une spec à parti
 
 ## Ce qu'un run a le droit de faire
 
-Un run hérite du `.claude/settings.json` de son dossier de travail. Son action y ajoute ses `allowedTools` et ses `add_dirs` (ADR-0006, ADR-0014). Sans `mcp: claudeai`, il n'a aucun serveur MCP (ADR-0020). Sans `hooks: keep`, aucun hook ne tourne, ceux du projet compris (ADR-0033). Sous une fiche d'agent, il n'a que les outils de la fiche, et `allowedTools` ne peut pas en ajouter (ADR-0021). Une suite autorisée part sans fiche (ADR-0023). Tout ce qu'une action peut faire en plus se lit donc dans son manifeste et dans sa fiche. iZy OS ne passe aucune option de permission : `bypassPermissions` et `--dangerously-skip-permissions` n'existent pas dans le code.
+Un run hérite du `.claude/settings.json` de son dossier de travail. Son action y ajoute ses `allowedTools` et ses `add_dirs` (ADR-0006, ADR-0014). Sans `mcp: claudeai`, il n'a aucun serveur MCP (ADR-0020). Sans `hooks: keep`, aucun hook ne tourne, ceux du projet compris (ADR-0033). Sous une fiche d'agent, il n'a que les outils de la fiche, et `allowedTools` ne peut pas en ajouter (ADR-0021). Une suite autorisée part sans fiche (ADR-0023). Le chargeur avertit quand le dossier de travail d'une action claude (ou un de ses `add_dirs`) contient `state/` ou `runs/` et que l'action déclare une écriture sans borne (`Edit`, `Write` sans chemin, `Bash` ou `PowerShell` nus) : l'agent pourrait réécrire `autonomie.json` ou des marques. Une suite automatique (ADR-0047) a les mêmes droits que la suite qu'aurait lancée mon clic : un outil d'écriture externe n'y est accordé que si `state/autonomie.json` porte mon accord pour cette action et cet outil, et qu'il est proposable au manifeste. Tout ce qu'une action peut faire en plus se lit donc dans son manifeste et dans sa fiche. iZy OS ne passe aucune option de permission : `bypassPermissions` et `--dangerously-skip-permissions` n'existent pas dans le code.
 
 Règles de Claude Code à connaître pour écrire un manifeste (vérifiées dans sa documentation et sur des runs réels) :
 
@@ -1109,6 +1143,7 @@ AgenticOS/
     stop.request            demande d'arrêt
   state/
     serveur.out.log, serveur.err.log, serveur.pid
+    autonomie.json          niveaux d'autonomie, accords d'outils et pause (écrit par `agenticos autonomie` seul)
     claude-auth-debug.log   journal de débogage de la sonde du login (seulement avec `claudeDebugLog: true` ; .old au-delà de 1 Mo)
 ```
 

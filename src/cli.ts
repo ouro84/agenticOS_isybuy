@@ -24,6 +24,9 @@ import {
 import { isFinal } from './runs/status.ts';
 import { isForeignHost, isRunIdShape, markOrphan, normalizeMeta, requestStop, runPath, runsDir } from './runs/store.ts';
 import { runWorker } from './runs/worker.ts';
+import { AUTO_PREFIX, prepareAuto } from './runs/auto.ts';
+import { AUTONOMY_PREFIX, parseAutonomyArgs, runAutonomyChange } from './autonomy/command.ts';
+import { LockTimeoutError, withQueueLock } from './runs/lock.ts';
 import { ServeError, startServer, untilSignal } from './server/serve.ts';
 import type { StepMarkState } from './subjects/marks.ts';
 import { linkNotion } from './subjects/link-notion.ts';
@@ -85,6 +88,20 @@ Commandes :
               --expect <empreinte> obligatoire avec --allow : empreinte (sha256, 64 caractères
                                    hexadécimaux) des propositions affichées ; refus si le
                                    meta.json du run porte d'autres propositions.
+              --auto --expect <empreinte>
+                                   geste automatique (ADR-0047) d'un run A_REPONDRE (réponses sur les
+                                   recommandations) ou A_VALIDER (autorisation de toutes les propositions,
+                                   chaque outil accordé dans autonomie.json). Tout est recalculé depuis
+                                   autonomie.json, le registre et runs/ ; rien n'est lu sur l'entrée standard.
+                                   Exclut --allow et --prompt-file. Code 2 « Automatique impossible : <raison> ».
+  autonomie <action> --niveau demander|apres-5|automatique
+  autonomie <action> --accorder <outil> | --retirer <outil>
+  autonomie --pause on|off
+              Échelle d'autonomie (ADR-0047) : seul écrivain de <stateDir>/autonomie.json, sous le
+              verrou de la file. automatique pose la date « depuis » ; --accorder exige un outil des
+              proposable_tools de l'action ; un fichier illisible n'est jamais écrasé.
+              --registry <fichier> autre registre. Codes : 0 écrit ou déjà dans cet état, 2 refus
+              « Autonomie impossible : <raison> » ou erreur d'usage, 1 verrou non obtenu ou écriture impossible
   sujet new --titre <texte> --parcours <id> [--notion <URL>] [--jira <CLE>]... [--document <[titre|]URL>]... [--id <slug>]
               Crée un sujet : <sujets>/<id>/sujet.yaml (ADR-0029), à compléter à la main.
               --jira se répète ou se sépare par des virgules ; --id déduit du titre sinon ;
@@ -642,11 +659,13 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
       registry: { type: 'string' },
       allow: { type: 'string' },
       expect: { type: 'string' },
+      auto: { type: 'boolean', default: false },
     },
   });
   const [id, ...extra] = positionals;
   if (!id) throw new UsageError('id manquant : agenticos continue <id>');
   if (extra.length > 0) throw new UsageError(`argument en trop : ${extra[0]}`);
+  if (values.auto) return commandContinueAuto(id, values, argv);
   const authorizing = values.allow !== undefined;
   const refuse = (reason: string) => {
     console.error(`${authorizing ? AUTHORIZE_PREFIX : 'Continuer impossible : '}${reason}`);
@@ -701,6 +720,71 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
     link: { parentRunId: parent.id, rootRunId: parent.rootRunId ?? parent.id, ...inheritedLinkOf(parent, declared) },
     guard: restoreGuard(snapshot, [id, parent.rootRunId], (reason) => `Continuer impossible : ${reason}`),
   });
+}
+
+/**
+ * `agenticos continue <id> --auto --expect <empreinte>` (ADR-0047) : geste automatique d'un run `A_REPONDRE` (réponses
+ * sur les recommandations) ou `A_VALIDER` (autorisation sur accords). Rien n'est lu sur l'entrée standard ; ni `--allow`
+ * ni `--prompt-file`. Tout se recalcule ici depuis `autonomie.json`, le registre et `runs/`, puis encore sous le verrou :
+ * un `--auto` tapé à la main n'accorde rien de plus que le fichier. Refus : code 2, « Automatique impossible : ».
+ */
+async function commandContinueAuto(
+  id: string, values: { detach?: boolean; registry?: string; allow?: string; expect?: string; 'prompt-file'?: string }, argv: string[],
+): Promise<number> {
+  const refuse = (reason: string) => {
+    console.error(`${AUTO_PREFIX}${reason}`);
+    return 2;
+  };
+  if (values.allow !== undefined) return refuse('--auto exclut --allow');
+  if (values['prompt-file'] !== undefined) return refuse('--auto exclut --prompt-file : la consigne est composée par le CLI');
+  if (values.expect === undefined) return refuse('--expect <empreinte des questions ou des propositions> est obligatoire avec --auto');
+  if (!FINGERPRINT_PATTERN.test(values.expect)) return refuse('--expect attend une empreinte (64 caractères hexadécimaux minuscules)');
+  if (!isRunIdShape(id)) return refuse(`id de run invalide : ${JSON.stringify(id.length > 80 ? `${id.slice(0, 80)}…` : id)}`);
+  if (!existsSync(runPath(id, 'meta.json'))) return refuse(`run introuvable : ${id}`);
+  let parent;
+  try {
+    parent = normalizeMeta(markOrphan(id));
+  } catch (error) {
+    return refuse(`run illisible : ${id} (${(error as NodeJS.ErrnoException).code ?? 'contenu invalide'})`);
+  }
+  if (parent === null) return refuse(`run illisible : ${id}`);
+  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
+  const verdict = checkContinuable(parent, { actions: registry.actions, host: hostname(), configDir: claudeConfigDir() });
+  if (!verdict.ok) return refuse(verdict.reason);
+  const declared = registry.actions.find((action) => action.id === parent.actionId) as ClaudeAction;
+  const prepared = prepareAuto(parent, declared, values.expect, { parentId: id, warn: (line) => console.error(line) });
+  if (!prepared.ok) return refuse(prepared.reason);
+  const restored = restoreOutsideLock(prepared.snapshot, [id, parent.rootRunId]);
+  if (restored !== null) return refuse(restored);
+  return launchRun(prepared.snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach === true }, {
+    prebuilt: true,
+    link: { ...prepared.link, ...inheritedLinkOf(parent, declared) },
+    guard: restoreGuard(prepared.snapshot, [id, parent.rootRunId], (reason) => `${AUTO_PREFIX}${reason}`, prepared.guard),
+  });
+}
+
+/**
+ * `agenticos autonomie` (ADR-0047) : seul écrivain d'`autonomie.json`, sous le verrou de la file. Codes : 0 écrit ou déjà
+ * dans cet état, 2 refus « Autonomie impossible : » ou erreur d'usage, 1 verrou non obtenu ou écriture impossible.
+ */
+async function commandAutonomie(args: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true, strict: true,
+    options: {
+      niveau: { type: 'string' }, accorder: { type: 'string' }, retirer: { type: 'string' }, pause: { type: 'string' },
+      registry: { type: 'string' },
+    },
+  });
+  const change = parseAutonomyArgs({ positionals, niveau: values.niveau, accorder: values.accorder, retirer: values.retirer, pause: values.pause });
+  if ('error' in change) throw new UsageError(change.error);
+  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
+  try {
+    return await withQueueLock(() => runAutonomyChange(change, registry.actions));
+  } catch (error) {
+    if (!(error instanceof LockTimeoutError)) throw error;
+    console.error(`${AUTONOMY_PREFIX}file d'attente occupée : verrou non obtenu`);
+    return 1;
+  }
 }
 
 /**
@@ -885,6 +969,8 @@ async function main(argv: string[]): Promise<number> {
         return await commandContinue(rest, argv);
       case 'sujet':
         return await commandSujet(rest);
+      case 'autonomie':
+        return await commandAutonomie(rest);
       case 'show':
         return commandShow(rest);
       case 'stop':

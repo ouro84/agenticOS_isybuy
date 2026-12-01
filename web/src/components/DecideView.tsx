@@ -18,7 +18,8 @@ import type { Gesture } from '../decideModel.ts';
 import { findWanted, flatten, groupQueue, headCounts, gestureButtonSelector, itemTitle, lateDays, neighbour, nextAfter, selectedItems, toggleGroup, typingTarget, viewedAfterOpen } from '../decideView.ts';
 import { usePersona, useNow } from '../homeData.ts';
 import { useScreenError } from '../healthState.ts';
-import { useLinkState } from '../hooks.ts';
+import { useAutonomy, useLinkState } from '../hooks.ts';
+import { AutonomyStrip } from './AutonomyBits.tsx';
 import { replaceRoute, screenTitleRef, useRoute } from '../routes.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { DecideBatchBar } from './DecideBatchBar.tsx';
@@ -67,6 +68,7 @@ function scrollToItem(id: string): void {
 }
 
 export function DecideView() {
+  const autonomy = useAutonomy();
   const { state, refresh, batch, startBatch, abortBatch, dismissBatch, markCancelled } = useDecide();
   const { data, error, loading } = state;
   const screenError = useScreenError(error, 'La file à décider n’a pas pu être lue.');
@@ -347,6 +349,8 @@ export function DecideView() {
             ) : null}
           </p>
         </header>
+
+        <AutonomyStrip state={autonomy.data} onChanged={autonomy.reload} />
 
         {trace ? <DecideTrace key={trace.key} trace={trace} cancelling={cancelling} onCancel={() => void onCancelTrace()} onDismiss={() => setTrace(null)} /> : null}
 

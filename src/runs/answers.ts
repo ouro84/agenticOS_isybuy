@@ -213,11 +213,12 @@ export const ANSWERS_REMINDER = 'Intègre ces réponses dans ton livrable. S\'il
  * Consigne de la suite : en-tête et déclaration du délimiteur, une carte par question (ordre `n`, questions invalides
  * sautées), la note de l'utilisateur, puis le rappel en dernière ligne. Une question sans réponse vaut `plus-tard`.
  * `fence` est injectable pour les tests ; Error si aucun délimiteur n'est absent des citations. `operator` : nom de la
- * personne qui répond, `operatorName` de la configuration (ADR-0026), « l'utilisateur » par défaut.
+ * personne qui répond, `operatorName` de la configuration (ADR-0026), « l'utilisateur » par défaut. `automatic` : réponses
+ * d'un geste automatique (ADR-0047), seul l'en-tête change.
  */
 export function answersPrompt(
   questions: readonly Question[], answers: Record<string, Answer>, note: string, fence?: () => string,
-  operator: string = currentConfig().values.operatorName,
+  operator: string = currentConfig().values.operatorName, automatic = false,
 ): string {
   const of = ofOperator(operator);
   const cards = [...questions].filter((question) => question.issue === null).sort((a, b) => a.n - b.n).map((question) => {
@@ -238,7 +239,10 @@ export function answersPrompt(
   const close = `>>>${tag}`;
   const quote = (text: string) => `${open}\n${text}\n${close}`;
   const parts: string[] = [
-    `Réponses ${of} à tes questions : il a examiné les questions de ton compte rendu précédent.`,
+    automatic
+      // Échelle d'autonomie (ADR-0047) : personne n'a relu ; les réponses reprennent les recommandations de l'agent.
+      ? `Réponses automatiques d’iZy OS, pour le compte ${of} : cette action est en automatique ; personne n’a relu tes questions, iZy OS reprend tes recommandations.`
+      : `Réponses ${of} à tes questions : il a examiné les questions de ton compte rendu précédent.`,
     quotationWarning(open, close, `ta question, une option, ou un texte ${of}`),
   ];
   for (const { question, answer } of cards) {
