@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -86,7 +86,41 @@ describe('scripts/Show-InExplorer.ps1', { skip: !windows && 'Windows seulement' 
   });
 });
 
-describe('scripts/Open-File.ps1 : extensions élargies', { skip: !windows && 'Windows seulement' }, () => {
+describe('scripts/Show-InExplorer.ps1 : mode dossier pj (#76)', { skip: !windows && 'Windows seulement' }, () => {
+  let dir: string;
+  const reveal = (value: string | undefined) => runScript('Show-InExplorer.ps1', 'AGENTICOS_REVEAL_PATH', value);
+
+  before(() => {
+    dir = mkdtempSync(path.join(tmpdir(), 'agenticos-revealpj-'));
+  });
+  after(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('reste en ASCII, fins de motif en \\z', () => {
+    const source = readFileSync(path.join(scripts, 'Show-InExplorer.ps1'));
+    assert.ok(source.every((byte) => byte < 128));
+    assert.ok(source.toString('latin1').includes("'(?i)\\\\pj\\z'"));
+  });
+
+  it('dossier pj absent : code 3', () => {
+    assert.equal(reveal(path.join(dir, 'absent', 'pj')).code, 3);
+  });
+
+  it('dossier qui ne s\'appelle pas pj : code 2 (extension refusée), comme avant', () => {
+    mkdirSync(path.join(dir, 'autre'));
+    assert.equal(reveal(path.join(dir, 'autre')).code, 2);
+  });
+
+  it('pj jonction ou lien : code 2, sans ouvrir l\'explorateur', () => {
+    const target = path.join(dir, 'cible');
+    mkdirSync(target);
+    const linked = path.join(dir, 'lie');
+    mkdirSync(linked);
+    symlinkSync(target, path.join(linked, 'pj'), 'junction');
+    assert.equal(reveal(path.join(linked, 'pj')).code, 2);
+  });
+});
+
+describe('scripts/Open-File.ps1 : extensions élargies',{ skip: !windows && 'Windows seulement' }, () => {
   let dir: string;
   const open = (value: string) => runScript('Open-File.ps1', 'AGENTICOS_OPEN_PATH', value);
 

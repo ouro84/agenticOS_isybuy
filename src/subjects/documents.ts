@@ -4,6 +4,7 @@
 
 import path from 'node:path';
 import type { RunStatus } from '../runs/status.ts';
+import { MAX_ATTACHMENT_BYTES } from './attachments.ts';
 import type { SubjectDocument } from './store.ts';
 
 export const MAX_DOCUMENT_RUNS = 200;
@@ -11,7 +12,7 @@ export const MAX_SUBJECT_DOCUMENTS = 300;
 export const MAX_OUTPUT_PATH = 1000;
 export const MAX_DOCUMENT_NAME = 200;
 
-export type DocumentSource = 'lien' | 'run';
+export type DocumentSource = 'lien' | 'run' | 'pj';
 export type DocumentRefusal = 'unknown' | 'action-absente' | 'absent' | 'not-file' | 'outside' | 'extension';
 
 export interface DocumentAccess {
@@ -44,11 +45,22 @@ export interface RunDocument {
   access: DocumentAccess;
 }
 
-export type SubjectDocumentEntry = LinkDocument | RunDocument;
+/** Fichier déposé dans `pj/` (ADR-0044) : adressé par son nom, validé contre le listing du dossier, jamais par un chemin. */
+export interface PjDocument {
+  source: 'pj';
+  id: string;
+  name: string;
+  size: number;
+  addedAt: string | null;
+  extension: string;
+  access: DocumentAccess;
+}
+
+export type SubjectDocumentEntry = LinkDocument | RunDocument | PjDocument;
 
 export interface DocumentGroup {
   key: string;
-  kind: 'liens' | 'etape' | 'hors-parcours';
+  kind: 'pj' | 'etape' | 'hors-parcours';
   stepId: string | null;
   label: string;
   documents: SubjectDocumentEntry[];
@@ -63,6 +75,8 @@ export interface SubjectDocuments {
   truncated: boolean;
   undeclared: { stepId: string; label: string; actionId: string }[];
   warnings: string[];
+  /** Pièces jointes (ADR-0044) : plafond d'un dépôt, sujet actif (dépôt permis), dossier `pj/` présent. */
+  attachments: { maxBytes: number; writable: boolean; folderExists: boolean };
 }
 
 export interface DocumentStep {
@@ -85,11 +99,26 @@ export interface DocumentRun {
 
 export interface DocumentProbeResult { access: DocumentAccess; folder: string | null }
 
+/** Lecture de `pj/` préparée par le serveur (`listAttachments`) et sonde d'accès d'un fichier par son nom. */
+export interface PjInput {
+  files: readonly { name: string; size: number; addedAt: string | null; extension: string }[];
+  /** Entrées de pj/ non listées (sous-dossier, lien, `.part`, nom invalide). */
+  ignored: number;
+  /** Plus de 200 fichiers : la liste est coupée. */
+  truncated: boolean;
+  folderExists: boolean;
+  /** Sujet actif : le dépôt est permis. */
+  writable: boolean;
+  probe: (name: string) => DocumentAccess;
+}
+
 export interface DocumentsInput {
   links: readonly SubjectDocument[];
   steps: readonly DocumentStep[];
   runs: readonly DocumentRun[];
   probe: (head: { runId: string; actionId: string; n: number; file: string }) => DocumentProbeResult;
+  /** Absent : aucune pièce jointe (calcul des seuls liens et fichiers produits). */
+  pj?: PjInput;
 }
 
 /** Date en millisecondes ; une date illisible vaut -Infinity (la plus ancienne), jamais NaN. */
@@ -124,7 +153,17 @@ export function isOutputPathShape(entry: unknown): entry is string {
 
 const keyOf = (file: string): string => path.win32.normalize(file).toLowerCase();
 
-const DENIED: DocumentProbeResult = { access: { preview: false, open: false, reveal: false, reason: 'unknown' }, folder: null };
+const DENIED_ACCESS: DocumentAccess = { preview: false, open: false, reveal: false, reason: 'unknown' };
+const DENIED: DocumentProbeResult = { access: DENIED_ACCESS, folder: null };
+
+/** Sonde d'une pièce jointe, protégée comme celle des fichiers produits. */
+function pjAccess(probe: PjInput['probe'], name: string): DocumentAccess {
+  try {
+    return probe(name);
+  } catch {
+    return DENIED_ACCESS;
+  }
+}
 
 /** Sonde protégée : elle ne lève jamais côté serveur ; si elle le faisait, le fichier reste une ligne grisée. */
 function probeSafely(probe: DocumentsInput['probe'], head: Parameters<DocumentsInput['probe']>[0]): DocumentProbeResult {
@@ -199,12 +238,21 @@ export function subjectDocuments(input: DocumentsInput): SubjectDocuments {
     newestFirst(a.head.createdAt, b.head.createdAt) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
   const groups: DocumentGroup[] = [];
-  if (input.links.length > 0) {
+  // Groupe `pj` (ADR-0044), en tête : les liens de `sujet.yaml` d'abord, les fichiers de `pj/` ensuite (plus récent d'abord).
+  const pj = input.pj;
+  const pjFiles = (pj?.files ?? []).map((file): PjDocument => ({
+    source: 'pj', id: `pj:${file.name}`, name: file.name, size: file.size, addedAt: file.addedAt, extension: file.extension,
+    access: pj === undefined ? DENIED_ACCESS : pjAccess(pj.probe, file.name),
+  }));
+  if (input.links.length > 0 || pjFiles.length > 0) {
     groups.push({
-      key: 'liens', kind: 'liens', stepId: null, label: 'Liens du sujet',
-      documents: input.links.map((link, position): LinkDocument => ({
-        source: 'lien', id: `lien:${position}`, name: link.title !== null && link.title.trim() !== '' ? link.title : link.url, url: link.url,
-      })),
+      key: 'pj', kind: 'pj', stepId: null, label: 'Pièces jointes',
+      documents: [
+        ...input.links.map((link, position): LinkDocument => ({
+          source: 'lien', id: `lien:${position}`, name: link.title !== null && link.title.trim() !== '' ? link.title : link.url, url: link.url,
+        })),
+        ...pjFiles,
+      ],
     });
   }
   for (const step of input.steps) {
@@ -217,10 +265,12 @@ export function subjectDocuments(input: DocumentsInput): SubjectDocuments {
 
   const warnings: string[] = [];
   if (ignored > 0) warnings.push(ignored === 1 ? '1 chemin de fichier produit ignoré' : `${ignored} chemins de fichiers produits ignorés`);
+  if (pj !== undefined && pj.ignored > 0) warnings.push(pj.ignored === 1 ? '1 entrée de pj ignorée' : `${pj.ignored} entrées de pj ignorées`);
+  if (pj?.truncated === true) warnings.push(`pièces jointes : seuls les ${pjFiles.length} fichiers les plus récents sont listés`);
 
   return {
     groups,
-    total: input.links.length + runDocuments.length,
+    total: input.links.length + pjFiles.length + runDocuments.length,
     runsScanned: scanned.length,
     runsTotal: input.runs.length,
     partial: input.runs.length > MAX_DOCUMENT_RUNS,
@@ -229,5 +279,6 @@ export function subjectDocuments(input: DocumentsInput): SubjectDocuments {
       .filter((step) => step.actionId !== null && !step.declaresOutputs)
       .map((step) => ({ stepId: step.id, label: step.label, actionId: step.actionId as string })),
     warnings,
+    attachments: { maxBytes: MAX_ATTACHMENT_BYTES, writable: pj?.writable ?? false, folderExists: pj?.folderExists ?? false },
   };
 }

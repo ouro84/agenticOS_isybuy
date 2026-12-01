@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Affiche un fichier dans l'explorateur Windows, fichier selectionne (#40, panneau Documents d'un sujet).
+Affiche un fichier dans l'explorateur Windows, fichier selectionne (#40, panneau Documents d'un sujet), ou le dossier pj d'un sujet (#76).
 
 .DESCRIPTION
 Script fixe et versionne, lance par src/server/open.ts en process detache. Il ne recoit rien en argument : le chemin
@@ -32,6 +32,25 @@ if ($path -notmatch '\A[A-Za-z]:\\[^\x00-\x1f<>"|?*]+\z') {
 if ($path.IndexOf(':', 2) -ne -1) {
     [Console]::Error.WriteLine('chemin refuse : flux de donnees alterne')
     exit 2
+}
+# Mode dossier (#76, ADR-0044) : seul un dossier nomme exactement pj, vrai dossier (ni lien ni jonction), est affiche.
+if ($path -match '(?i)\\pj\z') {
+    if (-not (Test-Path -LiteralPath $path -PathType Container)) {
+        [Console]::Error.WriteLine('dossier introuvable')
+        exit 3
+    }
+    if (((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        [Console]::Error.WriteLine('dossier refuse : lien ou jonction')
+        exit 2
+    }
+    try {
+        $explorer = Join-Path $env:SystemRoot 'explorer.exe'
+        Start-Process -FilePath $explorer -ArgumentList "`"$path`""
+    } catch {
+        [Console]::Error.WriteLine("affichage impossible : $($_.Exception.Message)")
+        exit 4
+    }
+    exit 0
 }
 if ($path -notmatch '(?i)\.(md|txt|json|yaml|yml|csv|html|pdf|docx|xlsx|pptx|png|jpg|jpeg)\z') {
     [Console]::Error.WriteLine('extension refusee')

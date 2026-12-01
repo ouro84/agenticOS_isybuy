@@ -907,6 +907,39 @@ describe('Sujet new --document et sujet lier — arguments du CLI et traduction 
   }
 });
 
+describe('subject-attach (#76, ADR-0044)', () => {
+  const file = { command: 'subject-attach' as const, subjectId: 'facturation', file: 'C:\\state\\depots\\x.part', name: '--registry=x.pdf' };
+  const url = { command: 'subject-attach' as const, subjectId: 'facturation', url: 'https://x.test/a', title: '-t' };
+
+  it('fichier : --fichier et --nom collés, id derrière `--`, aucun --registry', () => {
+    assert.deepEqual(cliArgs(file, 'cli.ts'), ['cli.ts', 'sujet', 'attach', '--fichier=C:\\state\\depots\\x.part', '--nom=--registry=x.pdf', '--', 'facturation']);
+    const odd = cliArgs({ ...file, subjectId: '-x' }, 'cli.ts');
+    assert.ok(odd.indexOf('--') < odd.indexOf('-x'));
+  });
+
+  it('lien : --url et --titre collés, sans --fichier', () => {
+    assert.deepEqual(cliArgs(url, 'cli.ts'), ['cli.ts', 'sujet', 'attach', '--url=https://x.test/a', '--titre=-t', '--', 'facturation']);
+    assert.deepEqual(cliArgs({ ...url, title: undefined }, 'cli.ts'), ['cli.ts', 'sujet', 'attach', '--url=https://x.test/a', '--', 'facturation']);
+  });
+
+  const table: [string, CliExit, LaunchResult][] = [
+    ['code 0 : nom final', exit({ stdout: 'Pièce jointe ajoutée : rapport-2.pdf\n' }), { ok: true, id: 'rapport-2.pdf' }],
+    ['code 0 : nom avec espaces et fin CRLF', exit({ stdout: 'Pièce jointe ajoutée : mon rapport.pdf\r\n' }), { ok: true, id: 'mon rapport.pdf' }],
+    ['code 0 sans ligne', exit({ stdout: 'rien\n' }), { ok: false, status: 503, error: 'le CLI n’a pas rendu de confirmation' }],
+    [
+      'code 2 « Ajout impossible : » → 422 cli-refused, message du CLI gardé',
+      exit({ code: 2, stderr: 'Ajout impossible : type de fichier refusé (.exe)\n\nUsage : agenticos sujet attach\n' }),
+      { ok: false, status: 422, error: 'Ajout impossible : type de fichier refusé (.exe)', code: 'cli-refused', reason: 'type de fichier refusé (.exe)' },
+    ],
+    ['code 1 : verrou ou écriture → 503', exit({ code: 1, stderr: 'Ajout impossible : verrou des sujets non obtenu en 5 s\n' }), { ok: false, status: 503, error: 'le CLI a échoué' }],
+    ['erreur de spawn', exit({ code: null, spawnError: new Error('spawn ENOENT') }), { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' }],
+    ['délai dépassé, sans ligne', exit({ code: null, timedOut: true }), { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' }],
+  ];
+  for (const [label, input, expected] of table) {
+    it(label, () => assert.deepEqual(translateCliExit(input, 'subject-attach'), expected));
+  }
+});
+
 describe('modèle au lancement et au Rejouer (#81, ADR-0042)', () => {
   /** Lanceur auxiliaire simulé : garde la requête, ne lance rien. */
   const capture = () => {

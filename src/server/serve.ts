@@ -12,6 +12,7 @@ import { DEFAULT_PORT } from '../paths.ts';
 import { AGENTICOS_ROOT, isAlive, stateDir } from '../runs/store.ts';
 import { disabledReason, notifyRunEnd } from '../runs/toast.ts';
 import { createApp } from './app.ts';
+import { cleanupDeposits } from './attachments.ts';
 import { CONNECTORS_ACTION_ID, connectorHealthErrors } from './connectors.ts';
 import { EventHub } from './events.ts';
 import type { HubClock } from './events.ts';
@@ -231,6 +232,8 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   // Dossier d'état : la sonde du login peut y écrire son journal de débogage (#85, `claudeDebugLog`).
   try {
     mkdirSync(stateDir(), { recursive: true });
+    // Dépôts temporaires de pièces jointes restés d'un arrêt brutal (ADR-0044) : plus de 24 h, supprimés.
+    cleanupDeposits(path.join(stateDir(), 'depots'));
   } catch (error) {
     console.error(`dossier d'état : création impossible (${(error as NodeJS.ErrnoException).code ?? 'erreur'})`);
   }

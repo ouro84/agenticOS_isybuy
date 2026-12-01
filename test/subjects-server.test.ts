@@ -583,7 +583,7 @@ describe('documents, étape courante et « à reprendre » (#40, ADR-0033)', () 
     writeSubject('avec-liens', subjectYaml('Avec liens', ['documents:', '  - titre: Cahier des charges', '    url: https://example.test/cahier']));
     runs = [];
     const { json } = await getJson(makeApp(), '/api/subjects/avec-liens');
-    assert.equal(json.documents.groups[0].kind, 'liens');
+    assert.equal(json.documents.groups[0].kind, 'pj');
     assert.equal(json.documents.groups[0].documents[0].name, 'Cahier des charges');
     assert.equal(json.documents.total, 1);
     assert.equal(json.documents.runsTotal, 0);
