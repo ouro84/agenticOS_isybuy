@@ -291,7 +291,9 @@ export function buildContinuation(
   const note = interruptionNote(parent.status);
   const {
     promptFile: _unused, skill: _skill, skillFile: _skillFile, skillArgs: _skillArgs, addDirs: _addDirs, model: _model, timeoutMs: _timeoutMs,
-    prepare: _prepare, mcp: _mcp, hooks: _hooks, settingSources: _settingSources, agent: _agent, chief: _chief, provides: _provides, subjectContext: _subjectContext, ...rest
+    prepare: _prepare, mcp: _mcp, hooks: _hooks, settingSources: _settingSources, agent: _agent, chief: _chief, provides: _provides, subjectContext: _subjectContext,
+    // Corrections (ADR-0046) : la suite reprend la session, qui a déjà vu le fichier du premier run ; jamais reprises.
+    corrections: _corrections, ...rest
   } = base as ClaudeSnapshot;
   const skillMode = isSkillMode(base) && isSkillMode(registryAction);
   const addDirs = continuationAddDirs(parent, registryAction, io.isDirectory, io.warn ?? (() => {}));

@@ -390,6 +390,11 @@ export async function runClaude(
      * ajouté en fin de consigne, dossier des pièces ajouté aux `--add-dir` (null : bloc seul). Jamais lu dans l'instantané.
      */
     subjectContext?: { addDir: string | null; block: string };
+    /**
+     * Corrections réinjectées (ADR-0046), relues par le worker dans le dossier du run : ligne fixe ajoutée après le bloc
+     * des pièces, dossier `corrections/` ajouté aux `--add-dir`. Jamais lu dans l'instantané.
+     */
+    corrections?: { addDir: string; line: string };
     /** Journal de débogage de claude (#85), dans le dossier du run ; absent : pas de `--debug-file`. */
     debugFile?: string;
   },
@@ -417,6 +422,13 @@ export async function runClaude(
       ...action, prompt,
       ...(options.subjectContext.addDir !== null && { addDirs: [...(Array.isArray(action.addDirs) ? action.addDirs : []), options.subjectContext.addDir] }),
     };
+  }
+  // Corrections réinjectées (ADR-0046) : ligne fixe de l'OS (chemin et deux nombres, aucun texte du fichier), au même
+  // endroit que le bloc des pièces et après lui ; dossier du fichier en dernier --add-dir, revalidé par claudeArgs.
+  if (options.corrections !== undefined) {
+    if (systemPrompt) systemTail = `${systemTail === '\n' ? '' : systemTail}\n\n${options.corrections.line}`;
+    else prompt = `${prompt.trimEnd()}\n\n${options.corrections.line}`;
+    action = { ...action, prompt, addDirs: [...(Array.isArray(action.addDirs) ? action.addDirs : []), options.corrections.addDir] };
   }
   const { command, prefix } = claudeCommand(env);
   // Skill nommé : une commande `/skill` ne s'étend qu'en tête de message. Le préambule passe donc par le prompt

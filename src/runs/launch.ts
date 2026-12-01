@@ -7,6 +7,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { currentConfig } from '../config.ts';
 import type { Action } from '../registry/schema.ts';
+import { writeRunCorrections } from './corrections.ts';
 import { resolveModel } from './model.ts';
 import type { DefaultModel, ModelChoice } from './model.ts';
 import { LOCK_WAIT_MS, LockTimeoutError, withQueueLock } from './lock.ts';
@@ -158,6 +159,14 @@ export async function launchRun(
   const { id } = created;
   console.log(`Run ${id}`);
   if (admission.position !== null) console.log(`En file (position ${admission.position})`);
+
+  // Corrections réinjectées (ADR-0046) : fichier écrit une fois, avant le worker, pour un run sans parent dont l'instantané
+  // déclare la clé. Un échec ne bloque pas le run : il part sans corrections.
+  try {
+    writeRunCorrections(id, snapshot, link.parentRunId ?? null, currentConfig().values.operatorName);
+  } catch (error) {
+    console.error(`Corrections non écrites pour ${id} : ${(error as Error).message}`);
+  }
 
   const pid = await startWorker(id);
   if (pid === null) return report(markOrphan(id));

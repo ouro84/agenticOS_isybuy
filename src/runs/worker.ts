@@ -22,6 +22,7 @@ import { subjectContextFor } from '../subjects/attachments.ts';
 import { readPieces } from '../subjects/pieces.ts';
 import type { Action, ClaudeAction, PrepareStep } from '../registry/schema.ts';
 import { continuationCostByModel, differentialCost, referenceCost } from './continue.ts';
+import { correctionsContextFor } from './corrections.ts';
 import { isModelId, modelCosts } from './model.ts';
 import { LockTimeoutError, withQueueLock } from './lock.ts';
 import {
@@ -364,6 +365,11 @@ async function runWorkerCore(id: string): Promise<void> {
         const subjectContext = action.subjectContext === true && typeof meta.subjectId === 'string' && SUBJECT_ID_PATTERN.test(meta.subjectId)
           ? subjectContextFor(meta.subjectId, readPieces(meta.subjectPieces))
           : null;
+        // Corrections réinjectées (ADR-0046) : fichier écrit par `agenticos run`, chemin déduit de l'id du run ; seulement
+        // pour un run sans parent dont l'instantané déclare la clé. Seuls le chemin et deux nombres vont dans la consigne.
+        const corrections = action.corrections !== undefined && !meta.parentRunId
+          ? correctionsContextFor(id, currentConfig().values.operatorName)
+          : null;
         let spawnedAt: number | null = null;
         let bootWritten = false;
         const run = await runClaude(action, {
@@ -384,6 +390,7 @@ async function runWorkerCore(id: string): Promise<void> {
           systemPromptFile: runPath(id, 'system-prompt.md'),
           ...(preparedDir !== undefined && { preparedDir }),
           ...(subjectContext !== null && { subjectContext }),
+          ...(corrections !== null && { corrections }),
           // Journal de débogage (#85) : sur demande de la configuration, dans le dossier du run (jamais lu du meta.json).
           ...(currentConfig().values.claudeDebugLog && { debugFile: runPath(id, CLAUDE_DEBUG_FILE) }),
         });

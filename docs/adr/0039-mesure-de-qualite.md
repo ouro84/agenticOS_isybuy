@@ -88,3 +88,5 @@ N'est pas affiché. Le temps machine et le temps de décision le remplacent. `ga
 - Le détail d'un run (`GET /api/runs/:id`) ne sort pas la marque `qualite` : elle est une donnée relue du disque que rien n'y affiche ; seule `/api/quality` l'agrège, revalidée à chaque lecture.
 - Les agrégats se recalculent à chaque appel sur tout l'index : quelques centaines de runs, en mémoire. Si le volume le demande un jour, un cache en mémoire suffit ; jamais un fichier d'agrégat.
 - Preuve : `test/quality-*.test.ts` (verdicts, calendrier aux bords du jour et au changement d'heure, tendance, agrégats, route, marques forgées) et les suites existantes des gestes, inchangées, qui montrent que le geste n'a pas bougé.
+
+Lue par ADR-0046 (1er décembre 2026) : les corrections réinjectées choisissent leurs décisions par cette marque, relue par `parseQualityMark`.
