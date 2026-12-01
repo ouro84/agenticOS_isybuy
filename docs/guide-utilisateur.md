@@ -988,8 +988,8 @@ Actions déclarées aujourd'hui :
 | product-spec | AgentPO | skill `product-spec` | `besoin` (texte) |
 | refinement-council | AgentPO | skill par fichier (conseil de refinement) | `cle` (clé de ticket) |
 | qa-testabilite | AgentQA | consigne claude : capture Jira, puis agent `testabilite` sur chaque ticket | `campagne` (clé d'epic ou de ticket), `tickets` (liste facultative, séparée par des virgules), `refaire` (`oui` ou `non`) |
-| specs-reader-dossier | specsReader | skill `specs-reader` | `dossier` (chemin) |
-| specs-reader-ticket | specsReader | skill `specs-reader` | `cle` (`IDT-n`) |
+| specs-reader-dossier | AgentPO | skill `specs-reader` | `dossier` (chemin) |
+| specs-reader-ticket | AgentPO | skill `specs-reader` | `cle` (`IDT-n`) |
 | brief-matinal | brief-matinal | déclencheur cloud, lecture seule | aucun |
 | brief-etat | brief-matinal | consigne claude (haiku, 2 min) | aucun |
 
@@ -1068,7 +1068,6 @@ AgenticOS/
   actions.yaml              registre racine
   config.example.yaml       modèle de configuration par utilisateur (à copier dans %USERPROFILE%\.agenticos\)
   providers/brief-matinal/  manifeste et consigne du brief
-  providers/specs-reader/   manifeste de specs-reader
   prompts/_statut.md        préambule injecté dans chaque consigne
   prompts/_skill.md         consigne commune des skills (aucune question, points à trancher)
   persona.yaml              répliques d'iZy, rechargées à chaud

@@ -7,7 +7,6 @@ include:
   # AgentQA : étapes 1 à 3 de la chaîne du lot 1, un run par étape (#26, ouro84/agentqa#19).
   - ../AgentQA/.agenticos/actions.yaml
   - providers/brief-matinal/actions.yaml
-  - providers/specs-reader/actions.yaml
   - providers/notion-sujets/actions.yaml
 
 # Actions de plomberie de l'OS (#34, D12) : sonde quotidienne des connecteurs claude.ai (lecture seule, Haiku).
