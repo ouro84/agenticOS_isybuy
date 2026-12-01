@@ -51,3 +51,5 @@ Deux savoirs se rencontrent : le suivi d'un sujet (son titre, ses liens Notion e
 - Les cycles n'ont aucun effet en #36 (liste des étapes) ; la frise de #39 devra les dessiner sans boucler.
 - Le formulaire de création du dashboard (#38) passera par `agenticos sujet new` lancé par le serveur, comme un run : le serveur restera sans écriture dans `sujets/`.
 - Changer le statut, les documents ou les clés d'un sujet se fait à la main dans `sujet.yaml` en #36 ; une clé Jira ajoutée rattache aussitôt par déduction les runs passés qui la portent.
+
+Complétée par ADR-0044 (pièces jointes, 30 novembre 2026).

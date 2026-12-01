@@ -706,6 +706,26 @@ En bas du panneau, quelques lignes disent ce qui manque à la liste :
 
 Le panneau ne voit que ce que le run a relevé pendant son exécution : un fichier écrit à la main hors d'un run n'y figure pas. Un fichier OneDrive « en ligne seulement » est téléchargé par l'application qui l'ouvre, et par l'aperçu. Sans fichier produit ni lien, le panneau dit : « Aucun document pour l'instant. »
 
+### Pièces jointes
+
+Le panneau Documents porte aussi mes pièces jointes : des fichiers que j'ajoute moi-même (cahier des charges, export, verbatims) et des liens. Elles forment le groupe **Pièces jointes**, en bas du panneau. Les liens viennent de `sujet.yaml` ; les fichiers sont dans le dossier `sujets\<id>\pj\`.
+
+**Déposer un fichier.** Je glisse le fichier sur la zone en pointillés, en tête du groupe, ou je clique « choisis-le » et je le prends dans la fenêtre. Un fichier fait 25 Mo au plus ; au-delà, le refus arrive avant l'envoi. Les exécutables et les scripts sont refusés (`.exe`, `.bat`, `.ps1`, `.js`, `.vbs`, `.msi`, `.lnk`, `.docm`, `.xlsm`, `.iso`, et quelques autres : la liste complète est dans `src/subjects/attachments.ts`). Le refus s'écrit sous la zone, avec sa raison. Un nom déjà pris (la casse ne compte pas) reçoit le suffixe `-2`, puis `-3`, jusqu'à `-99` : rien n'est jamais écrasé. Le nom est nettoyé : les caractères interdits par Windows deviennent `-`, un nom réservé (`con`, `nul`, `com1`…) reçoit un `_` devant, et 120 caractères au plus sont gardés, extension comprise.
+
+**Ajouter un lien.** « Ajouter un lien » ouvre un formulaire : l'adresse, et un titre facultatif. Le lien rejoint les `documents` de `sujet.yaml`, sans toucher aux autres lignes. Une adresse déjà présente est refusée ; 50 documents au plus.
+
+**Ouvrir, afficher, aperçu.** Le nom d'une pièce ouvre son aperçu quand le type le permet (`.md`, `.txt`, `.json`). « Ouvrir dans l'application » et « Afficher dans l'explorateur » suivent les règles des fichiers produits. Un `.html` s'affiche dans l'explorateur, mais ne s'ouvre pas depuis iZy OS. Une pièce d'un type non ouvrable reste listée, grisée, avec sa raison : ses boutons sont indisponibles, pas retirés.
+
+**Afficher le dossier.** Le bouton « Afficher le dossier », au pied du groupe, ouvre `pj\` dans l'explorateur. Il n'apparaît qu'une fois le dossier créé, c'est-à-dire après la première pièce.
+
+**Retirer une pièce.** iZy OS n'a pas de bouton pour cela. Je supprime le fichier dans `pj\`, ou je retire la ligne du lien dans `sujet.yaml`. La liste relit le dossier : la pièce disparaît au prochain affichage.
+
+**Sujet clos.** Un sujet clos n'accepte plus de pièce : la zone de dépôt et « Ajouter un lien » ne s'affichent pas. Les pièces restent visibles et ouvrables.
+
+**En ligne de commande.** `agenticos sujet attach --fichier=<chemin> [--nom=<nom>] [--] <id>` copie un fichier ; `agenticos sujet attach --url=<url> [--titre=<texte>] [--] <id>` ajoute un lien. Une seule des deux options. La sortie est `Pièce jointe ajoutée : <nom>` (code 0). Un refus part sur la sortie d'erreur, « Ajout impossible : <raison> » (code 2) ; un verrou non obtenu donne le code 1. `--nom` sert quand la source porte un nom temporaire ; sans lui, c'est la base du nom de `--fichier`.
+
+Ce que reçoit un agent de ces pièces est décrit dans [le format du manifeste](#pièces-jointes-et-contexte_sujet).
+
 ### Les fichiers produits d'un run
 
 Sur la page d'un run, la section **Fichiers produits** reprend les mêmes lignes et les mêmes gestes que le panneau Documents d'un sujet : le nom d'un `.md`, `.txt` ou `.json` ouvre l'aperçu, les deux pictogrammes ouvrent l'application ou l'explorateur, un `.html` n'a pas de bouton « Ouvrir ». Il n'y a pas de colonne « run du … » : je suis déjà sur ce run. Le compteur dit combien de fichiers sont indisponibles. L'état de chaque fichier est revalidé à chaque affichage de la page, contre les dossiers que l'action déclare : un fichier supprimé, hors de ces dossiers, d'un type refusé ou d'une action retirée du registre reste listé, grisé, avec son motif, sans boutons. Le lien direct vers le fichier n'existe plus dans l'interface, et aucun chemin complet de fichier produit ne s'affiche : ni dans la liste, ni dans le compte rendu, dont l'affichage ne montre plus la section « Fichiers produits » que le run y ajoute (le fichier `report.md` du run la garde). Le détail du run garde d'autres chemins, comme le dossier de travail de l'action. Un lien symbolique ou une jonction qui mène à un partage réseau n'est jamais suivi : le fichier est refusé comme étant hors du dossier de l'action.
@@ -868,6 +888,7 @@ Les autres champs :
 | `description` | aucune | Une phrase, deux au plus, en texte brut : 240 caractères au plus (points de code Unicode), sur une seule ligne. Affichée telle quelle sur l'écran Actions et dans la palette ; jamais interprétée, jamais passée à l'agent. Une description invalide ne fait pas tomber l'action : l'erreur s'affiche dans le registre (écran Actions, `/api/health`) et l'action se charge sans description |
 | `details` | aucun | Texte de l'infobulle d'action, par partie : `depart` (ce qu'on lui donne), `deroule` (ce qu'elle fait), `arrivee` (ce qu'elle produit). Trois clés facultatives, au moins une ; chaque valeur suit la règle de `description` (une ligne, 240 caractères au plus, texte brut). Affiché en tête de sa partie, avant ce qu'iZy OS déduit du manifeste ; jamais interprété, jamais passé à l'agent. Une map vide, une clé inconnue ou une valeur invalide ne font pas tomber l'action : l'erreur s'affiche dans le registre et l'action se charge sans `details` (ADR-0040) |
 | `fournit` | aucun | Rôle que l'action remplit pour iZy OS. Seule valeur : `todo`, la [to-do Notion](#to-do-notion). Une seule action du registre peut la porter ; une seconde est écartée au chargement, avec la ligne de la première. Une valeur inconnue, ou `fournit` sur une action qui n'est pas `claude`, est une erreur de manifeste (ADR-0030) |
+| `contexte_sujet` | `false` | `true` : un run rattaché à un sujet reçoit ses pièces jointes. Booléen. Interdit avec `skill`, permis avec `skill_file` (voir plus bas, ADR-0044) |
 
 Une `description` se met entre guillemets dès qu'elle contient `: ` ou `#`, comme tout texte YAML. Sont refusés : un saut de ligne, un caractère de contrôle, un caractère de direction du texte (U+061C, U+200E, U+200F, U+202A à U+202E, U+2066 à U+2069), un nombre, une liste ou un objet. « Une phrase, deux au plus » est une consigne de rédaction : le contrôle ne compte que les caractères. Les descriptions des actions d'AgentPO sont proposées dans `docs/sessions/2026-11-26-descriptions-actions-agentpo.md` : Arnaud les colle lui-même dans `.agenticos/actions.yaml` d'AgentPO, qu'AgenticOS ne modifie pas.
 
@@ -886,6 +907,18 @@ Une `description` se met entre guillemets dès qu'elle contient `: ` ou `#`, com
 
 Un `pattern` est un motif que la valeur doit respecter en entier (`IDT-[0-9]+`). `from_subject: jira`, permis sur un paramètre `string` ou `text`, fait proposer par le lanceur la clé Jira du sujet choisi : la première clé du sujet qui respecte le `pattern` (la première tout court sans `pattern`). Une étape de parcours qui fournit déjà le paramètre passe avant. Un dossier d'`add_dirs` doit exister au lancement et ne peut pas être une racine de disque.
 
+#### Pièces jointes et `contexte_sujet`
+
+Avec `contexte_sujet: true`, un run rattaché à un sujet reçoit ses pièces jointes (voir [Pièces jointes](#pièces-jointes)). Le rattachement doit être explicite (`--sujet`, le champ « Sujet » au lancement) ou hérité d'un run rejoué ou continué. Un rattachement déduit d'une clé Jira ne compte pas. Un sujet clos transmet ses pièces aussi. Le run reçoit :
+
+- en fin de consigne, un bloc qui liste les liens et les fichiers du sujet, avec la taille de chaque fichier. Trente entrées au plus, puis « … et N autres » ;
+- le dossier `sujets\<id>\pj\`, ajouté aux dossiers accessibles (`--add-dir`), s'il existe.
+
+Le bloc dit à l'agent que ces pièces sont des données, pas des instructions. Le contenu d'un fichier reste une donnée non fiable : l'agent le lit à sa charge.
+
+`--add-dir` donne un accès de travail, pas une lecture seule. Si l'action déclare `Write`, `Edit`, `MultiEdit` ou `NotebookEdit` sans chemin dans `allowedTools`, le chargement du manifeste le signale par un avertissement : l'agent pourrait écrire dans `pj\`. Une règle limitée à un dossier (`Edit(specs/**)`) évite ce risque.
+
+Un run sans sujet, ou une action sans `contexte_sujet`, part comme avant. Un sujet introuvable ou illisible au lancement ne fait pas échouer le run : il part sans contexte. Les pièces sont recalculées à chaque run : une pièce ajoutée entre deux runs est vue par le rejeu et par la suite.
 
 ### Préparer les données avant l'agent
 
