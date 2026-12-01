@@ -1,5 +1,7 @@
 // Forme des actions du registre (PRD section 6.1, ADR-0001).
 
+import type { CorrectionsRule } from '../quality/corrections.ts';
+
 export const RUNNERS = ['claude', 'script', 'cloud-trigger'] as const;
 export type RunnerKind = (typeof RUNNERS)[number];
 
@@ -141,6 +143,12 @@ export interface ClaudeAction extends ActionBase {
    * instantané : posé depuis le registre à chaque lancement, jamais repris d'un meta.json. Interdit avec `skill`.
    */
   subjectContext?: boolean;
+  /**
+   * Corrections réinjectées (ADR-0046, clé de manifeste `corrections`) : règle de sélection des décisions des runs
+   * précédents de l'action. Instantané : posé depuis le registre au lancement et au rejeu, retiré des suites. Le fichier
+   * est écrit par `agenticos run`, la ligne et le `--add-dir` ajoutés par le worker.
+   */
+  corrections?: CorrectionsRule;
 }
 
 /** Nom d'une fiche d'agent : minuscules, chiffres, tirets ; jamais de `-` en tête (ce serait une option de claude). */

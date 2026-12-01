@@ -14,6 +14,8 @@ actions:
     mcp: claudeai
     timeout: 5m
     prompt_file: consignes/proposer-sujet-notion.md
+    # Décisions passées sur cette action (ADR-0046) : fichier écrit par agenticos run, ligne ajoutée à la consigne.
+    corrections: true
     params:
       - { name: titre, type: text, required: true }
       - { name: jira, type: text }

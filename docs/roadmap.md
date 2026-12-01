@@ -102,7 +102,7 @@ Critère de sortie : la suite de tests passe en CI sur chaque pull request, et u
 
 Critère de sortie : Arnaud reprend un sujet depuis iZy OS à l'étape où il l'avait laissé.
 
-État : livré le 1er décembre 2026 (#36 à #40, #30, #38, #76, #78, #79, #81, #82, #98, #101, #133 ; ADR-0029 à 0037, 0042, 0044 et 0045). #81 reste en Stand by pour deux vérifications d'usage (run réel de refinement-council, coût par action le 7 décembre) ; preuve réelle d'un run `contexte_sujet` faite le 1er décembre (product-spec, PDF lu, aucun refus de permission) ; reste #134 (retrait de l'include `providers/specs-reader`). Bilans : `docs/sessions/2026-12-01-etat-des-lieux-pieces-jointes.md`, `docs/sessions/2026-12-01-etat-des-lieux-pj-au-lancement.md`.
+État : livré le 1er décembre 2026 (#36 à #40, #30, #38, #76, #78, #79, #81, #82, #98, #101, #133 ; ADR-0029 à 0037, 0042, 0044 et 0045). #81 reste en Stand by pour deux vérifications d'usage (run réel de refinement-council, coût par action le 7 décembre) ; preuve réelle d'un run `contexte_sujet` faite le 1er décembre (product-spec, PDF lu, aucun refus de permission) ; #134 (retrait de l'include `providers/specs-reader`, AgentPO déclare les deux actions) livrée le 1er décembre (PR #137). Bilans : `docs/sessions/2026-12-01-etat-des-lieux-pieces-jointes.md`, `docs/sessions/2026-12-01-etat-des-lieux-pj-au-lancement.md`.
 
 ### M8 — Décider et apprendre
 

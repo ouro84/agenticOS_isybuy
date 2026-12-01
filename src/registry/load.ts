@@ -8,6 +8,7 @@ import path from 'node:path';
 import { LineCounter, isMap, isScalar, isSeq, parseDocument } from 'yaml';
 import type { Pair, YAMLMap } from 'yaml';
 import { isProposableToolName } from '../runs/proposals.ts';
+import { CORRECTIONS_BOUNDS, CORRECTIONS_DEFAULTS, type CorrectionsRule } from '../quality/corrections.ts';
 import { DEFAULT_TIMEOUT_MS, parseDuration } from './duration.ts';
 import { readJourneys, resolveJourneys } from './journeys.ts';
 import {
@@ -90,7 +91,7 @@ const COMMON_KEYS = [
   'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'description', 'details', 'state_of', 'fournit',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
-  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'hooks', 'setting_sources', 'agent', 'contexte_sujet'],
+  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'hooks', 'setting_sources', 'agent', 'contexte_sujet', 'corrections'],
   script: ['command', 'args'],
   'cloud-trigger': ['trigger_id'],
 };
@@ -408,6 +409,42 @@ function readDetails(
     else details[key as keyof ActionDetails] = (raw as string).trim();
   }
   return issues.length > 0 ? { details: undefined, issues } : { details, issues };
+}
+
+const CORRECTIONS_KEYS = { nombre: 'count', tel_quel: 'approved', jours: 'days' } as const;
+
+/**
+ * Lit `corrections` (ADR-0046) : `true` donne les défauts, une map `{ nombre, tel_quel, jours }` (clés facultatives, entiers
+ * dans CORRECTIONS_BOUNDS) les remplace une à une ; `false` ou nul : rien. Toute autre forme : un diagnostic, aucune règle.
+ */
+function readCorrections(value: unknown, fail: (at: unknown, message: string) => void): CorrectionsRule | undefined {
+  if (isScalar(value) && (value.value === null || value.value === false)) return undefined;
+  if (isScalar(value) && value.value === true) return { ...CORRECTIONS_DEFAULTS };
+  const expected = Object.keys(CORRECTIONS_KEYS).join(', ');
+  if (!isMap(value) || value.items.length === 0) {
+    fail(value, `true ou map attendue (clés : ${expected})`);
+    return undefined;
+  }
+  const rule: CorrectionsRule = { ...CORRECTIONS_DEFAULTS };
+  let ok = true;
+  for (const pair of value.items) {
+    const key = keyOf(pair);
+    if (!Object.hasOwn(CORRECTIONS_KEYS, key)) {
+      fail(pair.key, `clé inconnue « ${key.slice(0, 40)} » (attendu : ${expected})`);
+      ok = false;
+      continue;
+    }
+    const field = CORRECTIONS_KEYS[key as keyof typeof CORRECTIONS_KEYS];
+    const [min, max] = CORRECTIONS_BOUNDS[field];
+    const raw: unknown = isScalar(pair.value) ? pair.value.value : undefined;
+    if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < min || raw > max) {
+      fail(pair.value ?? pair.key, `${key} : entier de ${min} à ${max} attendu`);
+      ok = false;
+      continue;
+    }
+    rule[field] = raw;
+  }
+  return ok ? rule : undefined;
 }
 
 function keyOf(pair: Pair): string {
@@ -758,7 +795,11 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
         }
       }
     }
+    // Corrections réinjectées (ADR-0046) : `true` (défauts) ou `{ nombre, tel_quel, jours }` bornés ; permis avec skill.
+    const correctionsNode = node('corrections');
+    const corrections = correctionsNode === undefined ? undefined : readCorrections(correctionsNode, (at, message) => fail('corrections', message, at));
     const extras = {
+      ...(corrections !== undefined && { corrections }),
       ...(subjectContext !== undefined && { subjectContext }),
       ...(agent !== undefined && { agent }),
       ...(provides !== undefined && { provides }),
