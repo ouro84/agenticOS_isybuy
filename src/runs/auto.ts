@@ -51,45 +51,88 @@ export interface AutoContext {
   decisions: MeasuredDecision[];
   lineageAuto: number;
   settled: string | null;
+  /**
+   * Lecture incomplète de `runs/` (dossier, meta.json, marks.json d'un run de l'action, ancêtre de la lignée) : raison,
+   * ou null. Rien d'automatique tant qu'elle n'est pas nulle (échec fermé, revue de sécurité du 1er décembre 2026).
+   */
+  unreadable: string | null;
+}
+
+/** Dossiers de runs lus au plus : au-delà, rien d'automatique (le verrou de la file ne se tient pas sans borne). */
+export const MAX_AUTO_SCAN_RUNS = 5000;
+const BUSY_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+type JsonRead = { ok: true; value: unknown } | { ok: false; missing: true } | { ok: false; missing: false; error: string };
+
+/** Lecture JSON avec trois nouvelles tentatives sur un fichier tenu (OneDrive, antivirus) ; absent ≠ illisible. */
+function readJsonFile(file: string): JsonRead {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return { ok: true, value: readJson(file) };
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? '';
+      if (code === 'ENOENT' || code === 'ENOTDIR') return { ok: false, missing: true };
+      if (BUSY_CODES.has(code) && attempt < 3) {
+        sleepSync(50);
+        continue;
+      }
+      return { ok: false, missing: false, error: code || 'contenu invalide' };
+    }
+  }
 }
 
 /**
  * Lit `runs/` pour un run : décisions mesurées d'Arnaud sur l'action (marques `qualite` revalidées), gestes
  * automatiques de la lignée (le run compris), et ce qui le dit déjà traité (suite, envoi, réponses envoyées, refus,
- * classement, décision mesurée). Un meta.json illisible est sauté.
+ * classement, décision mesurée). Échec fermé : un dossier illisible, un meta.json présent mais illisible, un marks.json
+ * illisible d'un run de l'action, ou un ancêtre introuvable rendent `unreadable` ; un dossier sans meta.json (run en
+ * création) est sauté.
  */
 export function collectAutoContext(run: Pick<RunMeta, 'id' | 'actionId'>, now: number, dir: string = runsDir()): AutoContext {
+  const closed = (reason: string): AutoContext => ({ decisions: [], lineageAuto: 0, settled: null, unreadable: `runs/ illisible : ${reason} : rien d’automatique` });
   let names: string[];
   try {
-    names = readdirSync(dir);
-  } catch {
+    names = readdirSync(dir).filter(isRunIdShape);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? '';
+    if (code !== 'ENOENT') return closed(`dossier des runs (${code || 'erreur'})`);
     names = [];
   }
+  if (names.length > MAX_AUTO_SCAN_RUNS) return closed(`plus de ${MAX_AUTO_SCAN_RUNS} runs`);
   const metas = new Map<string, RunMeta>();
   for (const name of names) {
-    if (!isRunIdShape(name)) continue;
-    const meta = tryRead(() => normalizeMeta(readJson(path.join(dir, name, 'meta.json'))));
-    if (meta !== null && meta.id === name) metas.set(name, meta);
+    const read = readJsonFile(path.join(dir, name, 'meta.json'));
+    if (!read.ok && read.missing) continue;
+    if (!read.ok) return closed(`meta.json de ${name} (${read.error})`);
+    let meta: RunMeta | null;
+    try {
+      meta = normalizeMeta(read.value);
+    } catch {
+      meta = null;
+    }
+    if (meta === null || meta.id !== name) return closed(`meta.json de ${name} (forme invalide)`);
+    metas.set(name, meta);
   }
   const decisions: MeasuredDecision[] = [];
   let settled: string | null = null;
   for (const meta of metas.values()) {
     if (meta.actionId === run.actionId) {
-      const marks = tryRead(() => readJson(path.join(dir, meta.id, 'marks.json')));
-      const mark = isRecord(marks) ? parseQualityMark(marks.qualite, now) : null;
+      const marks = readJsonFile(path.join(dir, meta.id, 'marks.json'));
+      if (!marks.ok && !marks.missing) return closed(`marks.json de ${meta.id} (${marks.error})`);
+      const mark = marks.ok && isRecord(marks.value) ? parseQualityMark(marks.value.qualite, now) : null;
+      if (marks.ok && !isRecord(marks.value)) return closed(`marks.json de ${meta.id} (forme invalide)`);
       if (mark !== null) decisions.push({ runId: meta.id, mark });
+      if (meta.id === run.id && marks.ok && isRecord(marks.value)) {
+        if (marks.value.qualite !== undefined) settled ??= 'le run est déjà décidé';
+        else if (isRecord(marks.value.decision)) settled ??= 'le run est refusé ou classé';
+      }
     }
     if (settled === null && meta.parentRunId === run.id) settled = `le run a déjà une suite (${meta.id})`;
     if (settled === null && meta.questionsFrom?.runId === run.id) settled = `les questions du run sont envoyées (${meta.id})`;
-  }
-  if (settled === null) {
-    const own = tryRead(() => readJson(path.join(dir, run.id, 'marks.json')));
-    if (isRecord(own)) {
-      if (own.qualite !== undefined) settled = 'le run est déjà décidé';
-      else if (isRecord(own.decision)) settled = 'le run est refusé ou classé';
-    } else if (existsSync(path.join(dir, run.id, 'marks.json'))) {
-      settled = 'marques du run illisibles';
-    }
   }
   if (settled === null) {
     const file = path.join(dir, run.id, ANSWERS_FILE);
@@ -101,13 +144,36 @@ export function collectAutoContext(run: Pick<RunMeta, 'id' | 'actionId'>, now: n
   }
   let lineageAuto = 0;
   let cursor: string | null = run.id;
-  for (let depth = 0; cursor !== null && depth < MAX_LINEAGE_DEPTH; depth++) {
+  for (let depth = 0; cursor !== null; depth++) {
+    if (depth >= MAX_LINEAGE_DEPTH) return closed('lignée trop longue');
     const meta = metas.get(cursor);
-    if (!meta) break;
+    if (!meta) {
+      // Le run lui-même absent de runs/ (test, run d'un autre dossier) : rien de plus à remonter ; un ancêtre absent ferme.
+      if (cursor === run.id) break;
+      return closed(`lignée : ancêtre ${cursor} introuvable`);
+    }
     if (readRunAuto(meta.auto) !== null) lineageAuto += 1;
     cursor = meta.parentRunId;
   }
-  return { decisions, lineageAuto, settled };
+  return { decisions, lineageAuto, settled, unreadable: null };
+}
+
+/**
+ * Suite automatique d'un run déjà créée (après un délai d'attente dépassé) : premier run de l'action dont le meta.json
+ * porte `parentRunId` = `id` et un champ `auto` valide ; null sinon, ou si la lecture échoue.
+ */
+export function findAutoChild(id: string, actionId: string, dir: string = runsDir()): string | null {
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((name) => isRunIdShape(name) && name !== id && name.slice(16).startsWith(`${actionId}-`)).sort();
+  } catch {
+    return null;
+  }
+  for (const name of names) {
+    const meta = tryRead(() => normalizeMeta(readJson(path.join(dir, name, 'meta.json'))));
+    if (meta !== null && meta.id === name && meta.parentRunId === id && readRunAuto(meta.auto) !== null) return name;
+  }
+  return null;
 }
 
 export type AutoPlan = Extract<AutoGesture, { gesture: string }> & { expect: string };
@@ -120,7 +186,7 @@ export function planAuto(
   const proposals = run.status === 'A_VALIDER' && run.proposals != null ? readProposals(run.proposals) : null;
   const gesture = autoGesture({
     status: run.status, runner: run.runner, actionId: run.actionId, read, decisions: ctx.decisions, lineageAuto: ctx.lineageAuto,
-    settled: registryAction === undefined ? 'action retirée du registre ou invalide' : ctx.settled,
+    settled: registryAction === undefined ? 'action retirée du registre ou invalide' : ctx.unreadable ?? ctx.settled,
     questions, proposals, registryTools: registryAction?.proposableTools,
     snapshotTools: (run.action as ClaudeAction | undefined)?.proposableTools,
   });
@@ -174,7 +240,7 @@ export function prepareAuto(
   };
   if (plan.gesture === 'autoriser') {
     const prepared = prepareAuthorization(parent, registryAction, plan.allow, '', expect, {
-      parentId: io.parentId, now, ...(io.warn && { warn: io.warn }),
+      parentId: io.parentId, now, automatic: true, ...(io.warn && { warn: io.warn }),
     });
     if (!prepared.ok) return prepared;
     const auto: RunAuto = { geste: 'autoriser', niveau: 'automatique', fingerprint: plan.expect, allowed: [...plan.allow], at };
@@ -239,9 +305,13 @@ export const spawnCli: CliSpawner = (args) => new Promise((resolve) => {
   });
 });
 
-/** Première ligne utile d'un refus du CLI, sans préfixe, bornée. */
+/**
+ * Raison d'un refus du CLI : la ligne « Automatique impossible : … » si elle existe (un avertissement peut la précéder),
+ * sinon la dernière ligne non vide ; sans préfixe, bornée.
+ */
 function refusalOf(stderr: string): string {
-  const line = stderr.split(/\r?\n/).map((item) => item.trim()).find((item) => item !== '') ?? 'refus sans raison';
+  const lines = stderr.split(/\r?\n/).map((item) => item.trim()).filter((item) => item !== '');
+  const line = lines.find((item) => item.startsWith(AUTO_PREFIX)) ?? lines.at(-1) ?? 'refus sans raison';
   const text = line.startsWith(AUTO_PREFIX) ? line.slice(AUTO_PREFIX.length) : line;
   return text.length > 300 ? `${text.slice(0, 299)}…` : text;
 }
@@ -280,6 +350,11 @@ export async function runAutoFollowUp(
     } else {
       const result = await (io.spawnCli ?? spawnCli)(['continue', '--auto', '--expect', plan.expect, '--detach', '--', id]);
       follow = followUpOf(result, now().toISOString());
+      if (result.timedOut) {
+        // Le CLI a pu créer la suite avant le délai : la trace dit ce qui est sur le disque.
+        const child = findAutoChild(id, run.actionId);
+        if (child !== null) follow = { at: follow.at, outcome: 'lance', childRunId: child };
+      }
     }
     updateMeta(id, { autoFollowUp: follow });
     appendTranscript(id, {

@@ -165,6 +165,14 @@ describe('planToast', () => {
     assert.ok('skip' in planToast(input, { env: { AGENTICOS_CLAUDE: 'x' }, platform: 'win32' }));
   });
 
+  it('AGENTICOS_TOAST_AUTO seulement pour un geste automatique', () => {
+    const auto = planToast({ ...input, auto: true }, { env: forced, platform: 'win32' });
+    const plain = planToast(input, { env: forced, platform: 'win32' });
+    assert.ok('plan' in auto && 'plan' in plain);
+    assert.equal(auto.plan.env.AGENTICOS_TOAST_AUTO, '1');
+    assert.equal(Object.hasOwn(plain.plan.env, 'AGENTICOS_TOAST_AUTO'), false);
+  });
+
   it('boundedText : coupe en points de code, sans moitié de paire', () => {
     const text = boundedText('😀'.repeat(300), 10);
     assert.equal(Array.from(text).length, 10);
@@ -294,6 +302,15 @@ describe('scripts/Show-Toast.ps1 en -DryRun', { skip: process.platform !== 'win3
     assert.match(result.stdout, /<text>[^<]*r[^\x00-\x7f]{1,2}pondre/);
     assert.ok(!result.stdout.includes('repondre'));
     assert.ok([...readFileSync(script)].every((byte) => byte < 0x80), 'Show-Toast.ps1 reste en ASCII');
+  });
+
+  it('geste automatique (#44) : « Décidé par iZy OS » à la place du statut', () => {
+    const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-DryRun'], {
+      env: { ...process.env, ...good, AGENTICOS_TOAST_STATUS: 'A_REPONDRE', AGENTICOS_TOAST_AUTO: '1', AGENTICOS_TOAST_CAUSE: 'x' }, encoding: 'latin1',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /<text>D[^\x00-\x7f]{1,2}cid[^\x00-\x7f]{1,2} par iZy OS : x<\/text>/);
+    assert.ok(!/pondre/.test(result.stdout));
   });
 
   it('borne le texte et retombe sur le port par défaut si le port est invalide', () => {

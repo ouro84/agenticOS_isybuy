@@ -59,7 +59,7 @@ Contraintes : un seul chemin d'exécution, le CLI (ADR-0002, ADR-0009) ; le serv
 }
 ```
 
-  `niveau` parmi `demander`, `apres-5`, `automatique` ; `depuis` présent pour `automatique` seulement ; `accords` : 20 au plus, outils au format de `proposable_tools`, sans doublon. Fichier absent : aucune pause, toute action « après 5 ». Fichier illisible ou mal formé : **rien d'automatique** (échec fermé), erreur `autonomie` dans `/api/health`, et la CLI refuse d'écrire par-dessus (comme `marks.json`). Une entrée d'action mal formée est ignorée seule (l'action retombe à « après 5 », sans geste).
+  `niveau` parmi `demander`, `apres-5`, `automatique` ; `depuis` présent pour `automatique` seulement ; `accords` : 20 au plus, outils au format de `proposable_tools`, sans doublon. Fichier absent : aucune pause, toute action « après 5 ». Fichier illisible ou mal formé : **rien d'automatique** (échec fermé), erreur `autonomie` dans `/api/health`, et la CLI refuse d'écrire par-dessus (comme `marks.json`). Une entrée d'action mal formée est ignorée seule (l'action retombe à « après 5 », sans geste) ; elle donne un avertissement `autonomie:<n>` dans `/api/health`, et la CLI refuse d'écrire tant qu'elle reste : la réécriture l'effacerait, accords compris.
 - **Seul écrivain : `agenticos autonomie`**, écriture atomique sous le verrou de la file (ADR-0011) :
   - `agenticos autonomie <action> --niveau demander|apres-5|automatique` ;
   - `agenticos autonomie <action> --accorder <outil>` et `--retirer <outil>` ;
@@ -77,13 +77,17 @@ Contraintes : un seul chemin d'exécution, le CLI (ADR-0002, ADR-0009) ; le serv
 - **Borne de la chaîne** : au plus **2 gestes automatiques** sur la lignée d'un run (le run à continuer, ses ancêtres par `parentRunId`, et la suite à créer). Évite la boucle réponse → `A_REPONDRE` → réponse.
 - **Pause** : `pause.active` coupe tout geste automatique, tout de suite (relue par le worker et par le CLI).
 - **Anti-doublon** : clé `continue:<parent>` d'ADR-0012, inchangée ; un geste n'a lieu que sur un run sans suite.
-- **Toast** : quand un geste part, le toast de fin du run dit « iZy OS a répondu pour toi » ou « iZy OS a autorisé pour toi » au lieu de « à répondre » ou « à valider ».
+- **Toast** : quand un geste part, le toast de fin du run dit « Décidé par iZy OS : réponses envoyées à ta place » (ou « propositions autorisées à ta place ») au lieu de « À répondre » ou « À valider ». Le worker passe `AGENTICOS_TOAST_AUTO=1` au script, et seulement dans ce cas : l'environnement des autres toasts ne change pas.
+- **Consigne** : une réponse ou une autorisation automatique dit à l'agent que personne n'a relu ses questions ou ses propositions ; elle ne prête pas à l'opérateur un examen qu'il n'a pas fait.
+- **Échec fermé de la lecture de `runs/`** (revue de sécurité du 1er décembre 2026) : le dossier des runs illisible, un `meta.json` présent mais illisible ou mal formé, un `marks.json` illisible d'un run de l'action, un ancêtre de la lignée introuvable, ou plus de 5 000 runs : aucun geste. Un fichier tenu (OneDrive, antivirus) est relu trois fois à 50 ms. Un dossier sans `meta.json` (run en création) est sauté.
+- **Trace après le délai** : si `continue --auto` ne rend pas la main en 60 s, le worker cherche une suite de son run qui porte `auto` avant de conclure à une erreur.
+- **Page du run d'origine** : une suite `auto` de geste `repondre`, non finie en `ECHEC`, `TIMEOUT` ou `ARRETE`, rend le run non répondable (409 `already-answered`), comme un `reponses.json` envoyé.
 
 ### Mesure (D244)
 
 - Un geste automatique **ne laisse aucune marque `qualite`** : ce n'est pas un jugement d'Arnaud. Il ne nourrit donc pas la série et ne s'auto-entretient pas.
 - Les gestes d'Arnaud sur les runs suivants (la suite d'une réponse automatique qui propose une écriture, par exemple) comptent normalement, et peuvent suspendre l'action.
-- `/api/quality` ajoute par action : `autonomy: { niveau, depuis, effectif, suspendue: { at, runIds } | null, accords: [{ outil, actif }] }`, `autoGestures` (gestes automatiques de la période, comptés par les suites qui portent `auto`), et au niveau du rapport `autonomyPaused`. Un geste automatique est daté par le `createdAt` de sa suite.
+- `GET /api/autonomy` (route à part ; `/api/quality` ne change pas) sert, calculé à la lecture : `readable`, `error`, `pause: { active, at }`, et par action claude du registre `{ niveau, depuis, effectif, suspendue: { at, runIds } | null, accords: [{ outil, at, accorde, proposable }], streak, gestes30 }`, plus `gestesToday` et `activeCount`. `streak` suit les règles de `/api/quality`. Un geste automatique est compté par la suite qui porte `auto`, daté par son `createdAt`.
 - `corrections.json` (ADR-0046) ne change pas : sans marque, un geste automatique n'y entre pas.
 
 ### Où Arnaud voit et change l'autonomie (D245)
@@ -92,7 +96,7 @@ Contraintes : un seul chemin d'exécution, le CLI (ADR-0002, ADR-0009) ; le serv
 - **Écran Qualité** : badge « Auto » ou « Suspendue » sur la ligne de l'action ; « Passer en automatique » sur une candidate au niveau « après 5 ».
 - **Trace** : page du run (« Décidé par iZy OS » sur la suite, « Suite automatique » sur le parent) et accueil (gestes automatiques du jour).
 - **Pause autonome** : interrupteur visible sur l'accueil et la file « À décider ».
-- Routes : `POST /api/autonomy/:actionId` (`{ niveau }`, `{ accorder }` ou `{ retirer }`) et `POST /api/autonomy/pause` (`{ active }`), qui lancent `agenticos autonomie` par le launcher et la porte `LaunchGate`. Lecture : `/api/quality` et la fiche.
+- Routes : `POST /api/autonomy/:actionId` (`{ niveau }`, `{ accorder }` ou `{ retirer }`) et `POST /api/autonomy/pause` (`{ active }`), qui lancent `agenticos autonomie` par le launcher et la porte `LaunchGate`. Lecture : `GET /api/autonomy`.
 
 ### Ce qui revient à #44, ce qui attend M9
 
@@ -120,7 +124,9 @@ Aucun changement d'AgentPO : le niveau est un choix d'Arnaud, pas un savoir du f
 - **Un droit sans clic** : une écriture Jira ou Notion peut partir sans geste d'Arnaud sur le run, après son accord explicite sur la fiche, pour cette action et cet outil. Les règles d'outil passées à `claude` restent les chaînes du registre (ADR-0015). Le risque d'ADR-0006 demeure : l'accord porte sur l'outil, pas sur la cible ; la suite liste les appels faits.
 - `autonomie.json`, `marks.json` et `meta.json` sont des fichiers synchronisés, donc modifiables. Un `autonomie.json` réécrit à la main a le poids d'un clic d'Arnaud ; il ne peut accorder qu'un outil proposable du registre. Une marque `qualite` réécrite peut lever une suspension, jamais accorder un outil.
 - Un geste automatique ne s'annule pas : « Arrêter » coupe la suite en cours, « Toujours demander » ou la pause coupent les suivants. Une écriture faite reste faite.
-- **Coût** : le worker et `continue --auto` lisent les `meta.json` et `marks.json` de l'action (comme ADR-0046), seulement pour une action au niveau `automatique` dont le run finit `A_REPONDRE` ou `A_VALIDER`.
+- **Coût** : le worker et `continue --auto` (deux fois : préparation, puis garde sous le verrou de la file) lisent tous les `meta.json` de `runs/` (une suite ou un envoi peut venir d'une autre action) et les `marks.json` de l'action, seulement pour une action au niveau `automatique` dont le run finit `A_REPONDRE` ou `A_VALIDER`. Au-delà de 5 000 runs, rien d'automatique : un filtre par date de l'id viendra avant.
+- **Registre** : le worker et `continue --auto` sans `--registry` jugent le geste contre le registre de la configuration ; `agenticos autonomie` lancé par le serveur valide un accord contre le registre du serveur. Les deux sont le même fichier en production ; un serveur lancé sur un autre registre voit ses accords validés contre l'un et ses gestes jugés contre l'autre (échec fermé si l'action manque).
+- **Le `cwd` d'une action contient `state/` et `runs/`** quand son manifeste est à la racine d'AgenticOS : une action claude de ce manifeste qui aurait `Edit`, `Write` ou `Bash` sans borne pourrait réécrire `autonomie.json` ou des marques. Aucune n'en a aujourd'hui ; le chargeur avertit (champ `allowedTools`) quand le `cwd` ou un `add_dirs` littéral contient `stateDir` ou `runsDir` et qu'une règle `Write`, `Edit`, `MultiEdit`, `NotebookEdit` sans chemin, `Bash` ou `PowerShell` nus est déclarée.
 - Le code de sortie d'un run planifié ne change pas (3 pour `A_REPONDRE`, ADR-0009) : la suite automatique est un autre run, avec son propre CR.
 - Une suite automatique part avec le modèle et les droits de toute suite (ADR-0022, ADR-0023, ADR-0042).
 - Revue de sécurité exigée avant fusion : un droit peut s'accorder sans clic.

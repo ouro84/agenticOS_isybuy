@@ -78,6 +78,13 @@ describe('réglages', () => {
   });
 });
 
+describe('refus motivé du CLI', () => {
+  it('409 cli-refused : la raison s’ajoute au message', async () => {
+    globalThis.fetch = (async () => new Response(JSON.stringify({ error: 'réglage refusé', code: 'cli-refused', reason: 'outil absent' }), { status: 409 })) as typeof fetch;
+    await assert.rejects(grantTool('spec', 'mcp__srv__x'), (err: unknown) => err instanceof ApiError && err.status === 409 && err.message === 'réglage refusé : outil absent');
+  });
+});
+
 describe('toolShortName', () => {
   it('garde le nom de l’outil', () => assert.equal(toolShortName('mcp__3a0f__createJiraIssue'), 'createJiraIssue'));
   it('rend tel quel un nom sans serveur', () => assert.equal(toolShortName('Read'), 'Read'));

@@ -8,6 +8,8 @@ import path from 'node:path';
 import { LineCounter, isMap, isScalar, isSeq, parseDocument } from 'yaml';
 import type { Pair, YAMLMap } from 'yaml';
 import { isProposableToolName } from '../runs/proposals.ts';
+import { runsDir, stateDir } from '../runs/store.ts';
+import { isInside } from '../paths.ts';
 import { CORRECTIONS_BOUNDS, CORRECTIONS_DEFAULTS, type CorrectionsRule } from '../quality/corrections.ts';
 import { DEFAULT_TIMEOUT_MS, parseDuration } from './duration.ts';
 import { readJourneys, resolveJourneys } from './journeys.ts';
@@ -697,6 +699,27 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     }
     if (skillMode) checkQuestionsPlaceholder('skill_args', skillArgs ?? '', node('skill_args'));
     const addDirs = readAddDirs(node('add_dirs'), dir, params, fail);
+    // Échelle d'autonomie (ADR-0047) : `state/autonomie.json` et `runs/` (marques, meta) sont des données de confiance ; un
+    // dossier de travail qui les contient, avec une écriture sans borne, laisserait l'agent s'accorder des outils ou lever une
+    // suspension. Avertissement, pas une erreur : rien ne le fait aujourd'hui, la garde le signale s'il arrive.
+    const protectedDirs = [stateDir(), runsDir()];
+    const workDirs = [cwd, ...addDirs.filter((entry) => !entry.includes('{{'))];
+    const exposed = protectedDirs.filter((target) => workDirs.some((work) => {
+      const a = path.resolve(work).toLowerCase();
+      const b = path.resolve(target).toLowerCase();
+      return a === b || isInside(a, b);
+    }));
+    if (exposed.length > 0) {
+      for (const rule of allowedTools) {
+        const textRule = rule.trim();
+        if (/^(Write|Edit|MultiEdit|NotebookEdit)(\(\s*\*{1,2}\s*\))?$/.test(textRule) || textRule === 'Bash' || textRule === 'PowerShell') {
+          ctx.warnings.push({
+            file, line: lineOf(node('allowedTools') ?? node('id'), start), field: 'allowedTools',
+            message: `${textRule} sans borne et dossier de travail qui contient ${exposed.map((d) => path.basename(d)).join(' et ')} : l'agent pourrait réécrire autonomie.json ou des marques (ADR-0047)`,
+          });
+        }
+      }
+    }
     // proposable_tools : noms MCP complets que l'agent pourra proposer (ADR-0015) ; même grammaire que le bloc de CR.
     const proposableTools = list('proposable_tools');
     const proposableNode = node('proposable_tools');

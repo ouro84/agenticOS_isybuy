@@ -165,6 +165,11 @@ describe('authorizationPrompt', () => {
     assert.ok(!prompt.includes('Précision'));
     assert.ok(!prompt.includes('Avertissement'));
     assert.match(authorizationPrompt([item(1)], [], ''), /Aucune proposition n’est refusée\./);
+    // ADR-0047 : une autorisation automatique ne dit pas que l'opérateur a examiné les propositions.
+    const auto = authorizationPrompt([item(1)], [], '', [], fences(FENCE), 'Arnaud', true);
+    assert.match(auto, /^Autorisation automatique d’iZy OS, pour le compte d’Arnaud : personne n’a relu/);
+    assert.ok(!auto.includes('a examiné'));
+    assert.match(authorizationPrompt([item(1)], [], '', [], fences(FENCE), 'Arnaud'), /^Autorisation d’iZy OS : Arnaud a examiné/);
     assert.match(authorizationPrompt([item(1, { previewTruncated: true })], [], ''), /Aperçu \(tronqué\) :/);
   });
 

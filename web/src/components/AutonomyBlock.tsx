@@ -176,7 +176,7 @@ export function AutonomyBlock({ actionId, label, state, onChanged }: Props) {
         </>
       ) : null}
 
-      {error ? (
+      {error && granting === null ? (
         <p className="auto__err" role="alert">
           {error}
         </p>
@@ -186,7 +186,11 @@ export function AutonomyBlock({ actionId, label, state, onChanged }: Props) {
         actionLabel={label}
         tool={granting}
         busy={busy}
-        onCancel={() => setGranting(null)}
+        error={granting !== null ? error : null}
+        onCancel={() => {
+          setGranting(null);
+          setError(null);
+        }}
         onConfirm={async (tool) => {
           if (await act(() => grantTool(actionId, tool))) setGranting(null);
         }}
@@ -254,10 +258,12 @@ function StateLine({ row, state }: { row: ActionAutonomy; state: AutonomyState }
   );
 }
 
-function GrantDialog({ actionLabel, tool, busy, onCancel, onConfirm }: {
+function GrantDialog({ actionLabel, tool, busy, error, onCancel, onConfirm }: {
   actionLabel: string;
   tool: string | null;
   busy: boolean;
+  /** Échec du dernier « J'accorde » : affiché dans le dialogue, que la surcouche modale ne cache pas. */
+  error: string | null;
   onCancel: () => void;
   onConfirm: (tool: string) => void;
 }) {
@@ -277,6 +283,11 @@ function GrantDialog({ actionLabel, tool, busy, onCancel, onConfirm }: {
             <li>L’accord porte sur l’outil, pas sur la cible : la suite liste ce qu’elle a fait.</li>
             <li>Une écriture faite ne s’annule pas. « Retirer », « Demander » ou la pause coupent les suivantes.</li>
           </ul>
+          {error ? (
+            <p className="auto__err" role="alert">
+              {error}
+            </p>
+          ) : null}
           <div className="grantdlg__foot">
             <Dialog.Close asChild>
               <button type="button" className="btn">

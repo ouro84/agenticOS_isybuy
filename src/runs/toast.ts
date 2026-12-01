@@ -37,6 +37,8 @@ export interface ToastInput {
   cause: string | null;
   /** Libellé de l'action, tel que l'instantané du run le porte. */
   label: string;
+  /** Geste automatique parti (ADR-0047) : le corps dit « Décidé par iZy OS » au lieu du statut. */
+  auto?: boolean;
 }
 
 export interface ToastPlan {
@@ -100,6 +102,8 @@ export function planToast(input: ToastInput, options: PlanOptions = {}): ToastDe
         AGENTICOS_TOAST_CAUSE: boundedText(input.cause, TOAST_CAUSE_MAX),
         // Seule source du port : la configuration (4680 par défaut) ; le script n'a qu'un repli.
         AGENTICOS_TOAST_PORT: String(currentConfig().values.port),
+        // Absente hors geste automatique : l'environnement des autres toasts ne change pas.
+        ...(input.auto === true && { AGENTICOS_TOAST_AUTO: '1' }),
       },
     },
   };
@@ -180,11 +184,12 @@ export function notifyRunEnd(id: string, deps: NotifyDeps = {}): void {
     if (isQuietTodoRead(meta.action, meta.status)) return;
     // Geste automatique parti (ADR-0047) : le toast dit qu'iZy OS a décidé, pas qu'une décision attend.
     const follow = readAutoFollowUp((meta as { autoFollowUp?: unknown }).autoFollowUp);
-    const cause = follow?.outcome === 'lance'
-      ? (meta.status === 'A_REPONDRE' ? 'iZy OS a répondu pour toi' : 'iZy OS a autorisé pour toi')
+    const auto = follow?.outcome === 'lance';
+    const cause = auto
+      ? (meta.status === 'A_REPONDRE' ? 'réponses envoyées à ta place' : 'propositions autorisées à ta place')
       : meta.cause;
     const decision = planToast(
-      { id, status: meta.status, cause, label: meta.action.label },
+      { id, status: meta.status, cause, label: meta.action.label, ...(auto && { auto: true }) },
       { env: deps.env, platform: deps.platform },
     );
     if ('skip' in decision) {

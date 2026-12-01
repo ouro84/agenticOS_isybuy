@@ -16,6 +16,7 @@ import { readPieces } from '../subjects/pieces.ts';
 import { isFinal } from '../runs/status.ts';
 import { isQuietTodoRead } from '../runs/todo.ts';
 import type { RunStatus } from '../runs/status.ts';
+import { readRunAuto } from '../runs/store.ts';
 import type { RunAuthorization, RunMarks, RunMeta } from '../runs/store.ts';
 import { composeQuestionsText, decisionMarkOf, isLocked, openQuestionIds, paramsForSend, questionStates, sendStateOf, stringParams, treatedOf } from '../runs/sends.ts';
 import type { QuestionState, SendState, SendView } from '../runs/sends.ts';
@@ -241,6 +242,9 @@ export function checkAnswerable(
     const child = file.childRunId === null ? undefined : children.find((candidate) => candidate.folder === file.childRunId);
     if (!child || !RETRYABLE.includes(child.meta.status)) return refuse('already-answered', 'ces réponses sont déjà envoyées : une suite est en cours ou terminée');
   }
+  // Réponses automatiques (ADR-0047) : `reponses.json` n'est pas écrit, la suite porte `auto` ; même règle que ci-dessus.
+  const automatic = children.find((candidate) => readRunAuto((candidate.meta as { auto?: unknown }).auto)?.geste === 'repondre' && !RETRYABLE.includes(candidate.meta.status));
+  if (automatic) return refuse('already-answered', `iZy OS a déjà répondu à ta place (${automatic.folder}) : une suite est en cours ou terminée`);
   return { ok: true };
 }
 

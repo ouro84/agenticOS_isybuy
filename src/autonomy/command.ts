@@ -98,6 +98,11 @@ export function runAutonomyChange(
     error(`${AUTONOMY_PREFIX}${read.error} : corriger ou retirer le fichier d’abord (il n’est jamais écrasé)`);
     return 2;
   }
+  // Une entrée ignorée à la lecture disparaîtrait à la réécriture (accords écrits à la main compris) : refus, rien d'écrasé.
+  if (read.state === 'ok' && read.warnings.length > 0) {
+    error(`${AUTONOMY_PREFIX}${read.warnings[0]} : corriger le fichier d’abord (une entrée ignorée serait effacée)`);
+    return 2;
+  }
   const result = applyAutonomyChange(read.state === 'absent' ? emptyAutonomy() : read.file, change, actions, (io.now?.() ?? new Date()).toISOString());
   if (!result.ok) {
     error(`${AUTONOMY_PREFIX}${result.reason}`);

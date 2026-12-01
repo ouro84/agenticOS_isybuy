@@ -492,7 +492,7 @@ Une action fiable peut cesser de me demander à chaque run (ADR-0047). Trois niv
 - un run **À valider** n'est autorisé tout seul que si **chaque** outil proposé a mon accord (plus bas). Sinon, il reste dans « À décider », comme avant ;
 - une révision à valider et une recette restent toujours à moi.
 
-La suite part aussitôt, comme si j'avais cliqué. Sa page dit **Décidé par iZy OS** ; le run d'origine dit **Suite automatique** ; le toast de fin dit « iZy OS a répondu pour toi ». Un geste automatique ne compte pas dans la mesure : il ne fait pas monter « D'affilée ». Mes gestes sur les runs suivants, eux, comptent.
+La suite part aussitôt, comme si j'avais cliqué. Sa page dit **Décidé par iZy OS** ; le run d'origine dit **Suite automatique** ; le toast de fin dit « Décidé par iZy OS : réponses envoyées à ta place ». Le run d'origine ne se répond plus à la main tant que la suite n'a pas échoué. Si un run de `runs/` est illisible au moment du geste (fichier tenu par OneDrive, par exemple), rien ne part et la page du run le dit : « Pas de geste automatique ». Un geste automatique ne compte pas dans la mesure : il ne fait pas monter « D'affilée ». Mes gestes sur les runs suivants, eux, comptent.
 
 **Écritures externes.** Un outil proposable (création ou modification dans Jira, Notion…) écrit hors du poste. Il ne part jamais tout seul sans mon accord, donné outil par outil, action par action : **Accorder…** à côté de l'outil, puis **J'accorde** dans le dialogue qui dit ce que fait l'outil. L'accord ne joue que si l'action est en automatique et que l'outil est encore proposable dans le manifeste ; l'autorisation est alors complète (toutes les propositions), jamais partielle. **Retirer** reprend l'accord. L'accord porte sur l'outil, pas sur la cible : la suite liste ce qu'elle a fait.
 
@@ -509,7 +509,7 @@ node src/cli.ts autonomie product-spec --retirer mcp__<serveur>__createJiraIssue
 node src/cli.ts autonomie --pause on
 ```
 
-Un fichier illisible coupe tout l'automatique (échec fermé) et s'affiche dans la santé du serveur ; la commande refuse alors d'écrire par-dessus.
+Un fichier illisible coupe tout l'automatique (échec fermé) et s'affiche dans la santé du serveur ; la commande refuse alors d'écrire par-dessus. Une entrée mal formée (une action seule) est ignorée, l'action retombe à « Après 5 », la santé l'avertit, et la commande refuse d'écrire tant que l'entrée n'est pas corrigée : la réécriture l'effacerait.
 
 ## Rejouer et Continuer
 
@@ -1106,7 +1106,7 @@ Exemple : l'action de révision de spec d'AgentPO, qui révise une spec à parti
 
 ## Ce qu'un run a le droit de faire
 
-Un run hérite du `.claude/settings.json` de son dossier de travail. Son action y ajoute ses `allowedTools` et ses `add_dirs` (ADR-0006, ADR-0014). Sans `mcp: claudeai`, il n'a aucun serveur MCP (ADR-0020). Sans `hooks: keep`, aucun hook ne tourne, ceux du projet compris (ADR-0033). Sous une fiche d'agent, il n'a que les outils de la fiche, et `allowedTools` ne peut pas en ajouter (ADR-0021). Une suite autorisée part sans fiche (ADR-0023). Une suite automatique (ADR-0047) a les mêmes droits que la suite qu'aurait lancée mon clic : un outil d'écriture externe n'y est accordé que si `state/autonomie.json` porte mon accord pour cette action et cet outil, et qu'il est proposable au manifeste. Tout ce qu'une action peut faire en plus se lit donc dans son manifeste et dans sa fiche. iZy OS ne passe aucune option de permission : `bypassPermissions` et `--dangerously-skip-permissions` n'existent pas dans le code.
+Un run hérite du `.claude/settings.json` de son dossier de travail. Son action y ajoute ses `allowedTools` et ses `add_dirs` (ADR-0006, ADR-0014). Sans `mcp: claudeai`, il n'a aucun serveur MCP (ADR-0020). Sans `hooks: keep`, aucun hook ne tourne, ceux du projet compris (ADR-0033). Sous une fiche d'agent, il n'a que les outils de la fiche, et `allowedTools` ne peut pas en ajouter (ADR-0021). Une suite autorisée part sans fiche (ADR-0023). Le chargeur avertit quand le dossier de travail d'une action claude (ou un de ses `add_dirs`) contient `state/` ou `runs/` et que l'action déclare une écriture sans borne (`Edit`, `Write` sans chemin, `Bash` ou `PowerShell` nus) : l'agent pourrait réécrire `autonomie.json` ou des marques. Une suite automatique (ADR-0047) a les mêmes droits que la suite qu'aurait lancée mon clic : un outil d'écriture externe n'y est accordé que si `state/autonomie.json` porte mon accord pour cette action et cet outil, et qu'il est proposable au manifeste. Tout ce qu'une action peut faire en plus se lit donc dans son manifeste et dans sa fiche. iZy OS ne passe aucune option de permission : `bypassPermissions` et `--dangerously-skip-permissions` n'existent pas dans le code.
 
 Règles de Claude Code à connaître pour écrire un manifeste (vérifiées dans sa documentation et sur des runs réels) :
 

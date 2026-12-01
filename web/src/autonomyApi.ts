@@ -88,6 +88,8 @@ async function errorOf(res: Response): Promise<ApiError> {
   try {
     const body: unknown = await res.json();
     if (isObject(body) && isStr(body.error) && body.error !== '') message = body.error;
+    // Refus motivé du CLI (409 `cli-refused`) : la raison dit quoi corriger (« outil absent des proposable_tools… »).
+    if (isObject(body) && isStr(body.reason) && body.reason !== '') message = `${message} : ${body.reason}`;
   } catch {
     // corps illisible : le message générique reste
   }

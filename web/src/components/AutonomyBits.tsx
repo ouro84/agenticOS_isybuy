@@ -131,7 +131,8 @@ const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 
 /** Champ `auto` d'un meta relu (donnée synchronisée) : forme vérifiée, sinon null. */
 export function readAutoField(v: unknown): AutoField | null {
-  if (!isRec(v) || (v.geste !== 'repondre' && v.geste !== 'autoriser') || typeof v.at !== 'string') return null;
+  if (!isRec(v) || (v.geste !== 'repondre' && v.geste !== 'autoriser') || v.niveau !== 'automatique' || typeof v.at !== 'string') return null;
+  if (typeof v.fingerprint !== 'string' || !/^[0-9a-f]{64}$/.test(v.fingerprint)) return null;
   return {
     geste: v.geste, at: v.at,
     ...(Array.isArray(v.ids) && v.ids.every((x) => typeof x === 'string') && { ids: v.ids as string[] }),
@@ -160,17 +161,19 @@ export function AutoTrace({ actionId, meta, parentRunId }: {
 }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const auto = readAutoField(meta?.auto);
   const follow = readFollowUpField(meta?.autoFollowUp);
   if (auto === null && follow === null) return null;
 
   const backToAsk = async () => {
     setBusy(true);
+    setFailure(null);
     try {
       await setLevelDemander(actionId);
       setDone('Action repassée à « Demander » : plus de geste automatique.');
     } catch (err) {
-      setDone(err instanceof Error ? err.message : String(err));
+      setFailure(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -198,6 +201,11 @@ export function AutoTrace({ actionId, meta, parentRunId }: {
             Toujours demander
           </button>
           {done ? <small role="status">{done}</small> : null}
+          {failure ? (
+            <small className="auto__err" role="alert">
+              {failure}
+            </small>
+          ) : null}
         </section>
       ) : null}
       {follow ? (

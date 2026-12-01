@@ -228,6 +228,8 @@
 /* --- Qualité : cellule « D'affilée » --- */
 .qrun__auto {
   display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-top: 6px;
 }
 

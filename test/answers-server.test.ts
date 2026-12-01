@@ -342,6 +342,21 @@ describe('POST /api/runs/:id/answer', () => {
     assert.equal(calls.length, 1);
   });
 
+  it('réponses automatiques (#44) : la suite `auto` répondre rend le parent non répondable ; finie en ECHEC, il le redevient', async () => {
+    const id = await writeRun();
+    const auto = { geste: 'repondre', niveau: 'automatique', fingerprint: 'a'.repeat(64), ids: ['q1'], at: '2026-11-23T10:06:00.000Z' };
+    await writeRun({ parentRunId: id, rootRunId: id, status: 'OK', cause: null, action: snapshot({ resume: SID }), questions: null, auto });
+    await waitDetail(id, (d) => d.children.length === 1);
+    assert.equal((await detail(id)).questions.answerable.code, 'already-answered');
+    calls.length = 0;
+    assert.equal((await answer(id, { expect: FP, answers: ANSWERS })).status, 409);
+    assert.equal(calls.length, 0);
+    const other = await writeRun();
+    await writeRun({ parentRunId: other, rootRunId: other, status: 'ECHEC', cause: 'panne', action: snapshot({ resume: SID }), questions: null, auto });
+    await waitDetail(other, (d) => d.children.length === 1);
+    assert.deepEqual((await detail(other)).questions.answerable, { ok: true });
+  });
+
   it('suite finie en ECHEC : l’envoi est refait (202)', async () => {
     const id = await writeRun();
     const failed = await writeRun({ parentRunId: id, rootRunId: id, status: 'ECHEC', cause: 'panne', action: snapshot({ resume: SID }), questions: null });

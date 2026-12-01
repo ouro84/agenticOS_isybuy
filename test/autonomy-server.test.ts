@@ -225,6 +225,26 @@ describe('routes /api/autonomy', () => {
     assert.equal(state.readable, false);
   });
 
+  it('entrée mal formée : avertissement dans la santé ; le vrai CLI refuse d’écrire, fichier intact', async () => {
+    const config = path.join(root, 'config.yaml');
+    writeFileSync(config, '', 'utf8');
+    const savedConfig = process.env.AGENTICOS_CONFIG;
+    process.env.AGENTICOS_CONFIG = config;
+    const text = JSON.stringify({ schemaVersion: 1, pause: null, actions: { spec: { niveau: 'toujours' } } });
+    writeFileSync(path.join(root, 'autonomie.json'), text, 'utf8');
+    try {
+      const app = makeApp((request) => launchByCli(request));
+      const health = (await (await app.request('/api/health', { headers: HOST })).json()) as any;
+      assert.ok(health.errors.some((e: { id: string; level?: string }) => e.id.startsWith('autonomie:') && e.level === 'warning'), JSON.stringify(health.errors));
+      const res = await post(app, '/api/autonomy/spec', { niveau: 'automatique' });
+      assert.equal(res.status, 409, JSON.stringify(res.json));
+      assert.match(res.json.reason, /entrée de spec ignorée/);
+      assert.equal(readFileSync(path.join(root, 'autonomie.json'), 'utf8'), text);
+    } finally {
+      if (savedConfig === undefined) delete process.env.AGENTICOS_CONFIG; else process.env.AGENTICOS_CONFIG = savedConfig;
+    }
+  });
+
   it('bout en bout par le vrai CLI : le niveau s’écrit dans autonomie.json', async () => {
     const config = path.join(root, 'config.yaml');
     writeFileSync(config, '', 'utf8');

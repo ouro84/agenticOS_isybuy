@@ -164,7 +164,16 @@ function Streak({ row, autonomy, onAutonomyChanged }: { row: ActionQuality; auto
   if (state && autonomy) {
     if (state.niveau === 'automatique') {
       mode = state.suspendue ? (
-        <ModeBadge mode="suspendue" />
+        row.streak >= 5 && autonomy.readable ? (
+          <>
+            <ModeBadge mode="suspendue" />
+            <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void promote()}>
+              Reprendre l’automatique
+            </button>
+          </>
+        ) : (
+          <ModeBadge mode="suspendue" />
+        )
       ) : autonomy.pause.active ? (
         <ModeBadge mode="pause" />
       ) : (

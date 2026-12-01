@@ -570,9 +570,12 @@ export function createApp(options: AppOptions): Hono {
   /** `autonomie.json` illisible (ADR-0047) : rien d'automatique, et la santé le dit. Relu à chaque sondage (quelques Ko). */
   const autonomyHealth = (): HealthEntry[] => {
     const read = readAutonomy();
-    return read.state === 'invalid'
-      ? [{ id: 'autonomie', message: `autonomie.json illisible : rien d’automatique (${read.error}). Corriger ou retirer le fichier.`, at: new Date().toISOString() }]
-      : [];
+    const at = new Date().toISOString();
+    if (read.state === 'invalid') {
+      return [{ id: 'autonomie', message: `autonomie.json illisible : rien d’automatique (${read.error}). Corriger ou retirer le fichier.`, at }];
+    }
+    // Entrée mal formée : l'action retombe à « après 5 » et la commande refuse d'écrire tant qu'elle reste.
+    return read.warnings.map((warning, n) => ({ id: `autonomie:${n}`, message: `${warning}. Corriger le fichier.`, at, level: 'warning' as const }));
   };
   const runHealth = (view: RegistryView): HealthEntry[] => {
     const now = healthNow();
