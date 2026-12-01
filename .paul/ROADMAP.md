@@ -14,7 +14,7 @@ Du socle d'exécution sans interface (M0) jusqu'à la bascule complète des rout
 
 **V2** « Industrialiser » (V1 v1.0.0 publiée le 24 novembre, M5 en observation)
 Status: In progress
-Phases: M6 livré le 24 novembre ; M7 en cours (#36 livrée) ; M8 à M10 à venir
+Phases: M6 livré le 24 novembre ; M7 livré le 1er décembre (#76 en dernier ; #81 en Stand by pour deux vérifications d'usage) ; M8 en cours (#41, #42 livrées) ; M9 et M10 à venir
 
 ## Phases
 
@@ -25,10 +25,10 @@ Phases: M6 livré le 24 novembre ; M7 en cours (#36 livrée) ; M8 à M10 à veni
 | 3 | M2 — Lancer | 5/5 | ✅ Complete | 2026-11-17 |
 | 4 | M3 — Décider | 1/1 | ✅ Complete | 2026-11-17 |
 | 5 | M4 — Donner envie | 1/1 | ✅ Complete | 2026-11-17 |
-| 6 | M5 — Basculer | 3/4 | In progress | - |
+| 6 | M5 — Basculer | 4/4 | In progress (critère de deux semaines d'usage, vers le 8 décembre) | - |
 | 7 | M6 — Robustesse (V2) | 5/5 | ✅ Complete | 2026-11-24 |
-| 8 | M7 — Sujets (V2) | 1/6 | In progress | - |
-| 9 | M8 — Décider et apprendre (V2) | - | Not started | - |
+| 8 | M7 — Sujets (V2) | 13/13 | ✅ Complete | 2026-12-01 |
+| 9 | M8 — Décider et apprendre (V2) | 2/5 | In progress | - |
 | 10 | M9 — Autonomie (V2) | - | Not started | - |
 | 11 | M10 — Partage (V2) | - | Not started | - |
 
@@ -153,12 +153,12 @@ Fait avant ces plans : recherche de `claude` élargie et contrôle dans `/api/he
 ## Next Milestone
 
 **V2 — Industrialiser** (planifiée le 24 novembre 2026, détail et critères de sortie dans `docs/roadmap.md`)
-Status: Not started (démarre quand M5 est fini)
+Status: In progress (M6 et M7 livrés ; M8 en cours)
 
 But : iZy OS fait l'essentiel du métier de PO, l'humain valide ou réfléchit. Ordre : la robustesse d'abord, l'autonomie après la mesure, le partage en dernier.
 
 - Phase 7 : M6 — Robustesse : renommage iZy OS, CI et tests déterministes, rétention des `runs/`, santé et reprise, configuration par utilisateur (#31 à #35).
-- Phase 8 : M7 — Sujets : notion de sujet, to-do Notion, timeline et vue par sujet (#36 à #40), suites entre actions (#30).
+- Phase 8 : M7 — Sujets : notion de sujet, to-do Notion, timeline et vue par sujet (#36 à #40), suites entre actions (#30), pièces jointes (#76) ; livré le 1er décembre.
 - Phase 9 : M8 — Décider et apprendre : boîte « À décider » unique, mesure de qualité, réinjection des corrections, échelle d'autonomie (#41 à #44, #8).
 - Phase 10 : M9 — Autonomie : sonde Jira, garde-fous, rituels depuis l'agenda, écran « Aujourd'hui » (#45 à #48, #7, #10).
 - Phase 11 : M10 — Partage : prompts d'installation et de mise à jour, `runs/` par poste et renommage des identifiants (#49 à #51).
