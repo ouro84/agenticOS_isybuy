@@ -147,11 +147,11 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-11-30 (fin de l'observation de M5, issue de session #123)
-Stopped at: #124, ouro84/agentpo#124 et #126 livrées, fusionnées et en production ; case de bascule de #6 cochée ; restes dans docs/sessions/2026-11-30-etat-des-lieux-fin-observation-m5.md
-Next action: #76 (pièces jointes, vue 360°) dans une session dédiée ; vérifier `rafraichissement-graphe` le 3/12 et `veille` le 4/12 ; vers le 8 décembre, fermer #6 (fin de M5) ; risque S3 d'ADR-0037 à trancher ; #43, #44, #9 avec l'accord d'Arnaud ; run réel de #41 par Arnaud
-Resume file: docs/sessions/2026-11-30-etat-des-lieux-fin-observation-m5.md
-Session issue: #123 (M5)
+Last session: 2026-12-01 (#76 pièces jointes d'un sujet, issue #76)
+Stopped at: #128 fusionnée et en production (1er décembre, 9 h 11), #129 (bilan) fusionnée ; #76 fermée et en Done ; M7 achevé ; restes dans docs/sessions/2026-12-01-etat-des-lieux-pieces-jointes.md
+Next action: preuve réelle d'un run `contexte_sujet` (déclarer le champ sur une action d'AgentPO, avec l'accord d'Arnaud) ; #81 en Stand by (run réel de refinement-council, coût par action le 7 décembre) ; vérifier `rafraichissement-graphe` le 3/12 et `veille` le 4/12 ; vers le 8 décembre, fermer #6 (fin de M5) ; risque S3 d'ADR-0037 à trancher ; #43, #44, #9 avec l'accord d'Arnaud ; run réel de #41 par Arnaud
+Resume file: docs/sessions/2026-12-01-etat-des-lieux-pieces-jointes.md
+Session issue: #76 (M7)
 
 ---
 *STATE.md — Updated after every significant action*

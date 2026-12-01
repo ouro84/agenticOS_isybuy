@@ -102,6 +102,8 @@ Critère de sortie : la suite de tests passe en CI sur chaque pull request, et u
 
 Critère de sortie : Arnaud reprend un sujet depuis iZy OS à l'étape où il l'avait laissé.
 
+État : livré le 1er décembre 2026 (#36 à #40, #30, #38, #76, #78, #79, #81, #82, #98, #101 ; ADR-0029 à 0037, 0042 et 0044). #81 reste en Stand by pour deux vérifications d'usage (run réel de refinement-council, coût par action le 7 décembre) ; la preuve réelle d'un run `contexte_sujet` reste à faire. Bilan : `docs/sessions/2026-12-01-etat-des-lieux-pieces-jointes.md`.
+
 ### M8 — Décider et apprendre
 
 - Boîte « À décider » unique (propositions, questions, recettes), validation en lot.
