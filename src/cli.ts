@@ -5,6 +5,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { keyProblem, sourceProblem } from './autonomy/triggers.ts';
 import { configConsoleLines, currentConfig } from './config.ts';
 import { loadRegistry } from './registry/load.ts';
 import { questionsParamOf, SUBJECT_ID_PATTERN } from './registry/schema.ts';
@@ -50,7 +51,8 @@ Commandes :
               Lance l'action et attend sa fin ; au-delà de 3 runs simultanés,
               le run attend sa place en file. Codes : 0 OK, 1 échec technique
               (ou file d'attente occupée), 2 erreur d'usage, 3 verdict non OK,
-              4 doublon (même action, mêmes paramètres déjà en cours : aucun run créé)
+              4 doublon (même action, mêmes paramètres déjà en cours, ou clé d'événement déjà
+              traitée : aucun run créé), 5 départ automatique refusé (voir --declencheur)
               --detach             rend la main dès le run lancé (0, même en file)
               --registry <fichier> autre registre
               --replay-of <id>     relance d'un run (Rejouer) : le lien est noté ; le sujet du
@@ -60,6 +62,19 @@ Commandes :
               --modele <m>         modèle du run claude (ADR-0042) : haiku, sonnet ou opus ;
                                    passe avant le model: du manifeste et la fiche d'agent ;
                                    gardé par Rejouer et les suites
+              --declencheur <source> --evenement <clé>
+                                   départ d'un déclencheur d'événement (ADR-0050) : source
+                                   [a-z0-9-] (40 au plus), clé [A-Za-z0-9:._-] (120 au plus),
+                                   toutes deux notées dans meta.json et nulle part ailleurs.
+                                   Refus sous le verrou de la file, aucun run créé, message
+                                   « Départ automatique refusé : <raison> » : code 5 si la
+                                   pause est active ou autonomie.json illisible, si le plafond
+                                   autoRunsPerDay du jour local est atteint, ou si runs/ n'est
+                                   pas lisible en entier ; code 4 si la même action a déjà un
+                                   run de cette clé dans les 90 jours (quel que soit son statut).
+                                   Un run sans --declencheur n'est jamais compté ni bloqué.
+                                   Exclut --replay-of et --questions-from ; les deux options vont
+                                   ensemble.
               --questions-from <id> --expect <empreinte>
                                    envoie les questions du run <id> à l'action <cible> (ADR-0031),
                                    qui doit déclarer un paramètre de type questions : le texte est
@@ -215,7 +230,7 @@ class UsageError extends Error {}
  */
 function parseRunArgs(args: string[]): {
   actionId: string; params: ParamValues; detached: boolean; registry?: string; replayOf?: string; subject?: string; questionsFrom?: string; expect?: string;
-  modelChoice?: ModelChoice; pieces: string[];
+  modelChoice?: ModelChoice; pieces: string[]; declencheur?: string; evenement?: string;
 } {
   let actionId: string | undefined;
   let detached = false;
@@ -225,6 +240,8 @@ function parseRunArgs(args: string[]): {
   let questionsFrom: string | undefined;
   let expect: string | undefined;
   let modelChoice: ModelChoice | undefined;
+  let declencheur: string | undefined;
+  let evenement: string | undefined;
   const pieces: string[] = [];
   const params: ParamValues = {};
   for (let index = 0; index < args.length; index++) {
@@ -266,6 +283,13 @@ function parseRunArgs(args: string[]): {
       if (modelChoice !== undefined) throw new UsageError('--modele donné deux fois');
       if (!isModelChoice(value)) throw new UsageError(`--modele : ${MODEL_CHOICES.join(', ').replace(/, (?=[^,]*$)/, ' ou ')} attendu`);
       modelChoice = value;
+    } else if (name === 'declencheur') {
+      // Départ d'un déclencheur d'événement (ADR-0050) : forme validée plus bas, avant tout run.
+      if (declencheur !== undefined) throw new UsageError('--declencheur donné deux fois');
+      declencheur = value;
+    } else if (name === 'evenement') {
+      if (evenement !== undefined) throw new UsageError('--evenement donné deux fois');
+      evenement = value;
     } else if (name === 'continue-of') throw new UsageError('--continue-of est réservé : agenticos continue <id>');
     else if (Object.hasOwn(params, name)) throw new UsageError(`--${name} donné deux fois`);
     else params[name] = value;
@@ -282,15 +306,24 @@ function parseRunArgs(args: string[]): {
     const given = Object.keys(params);
     if (given.length > 0) throw new UsageError(`--questions-from exclut tout paramètre : ${given.map((name) => `--${name}`).join(', ')}`);
   }
+  // Déclencheur (ADR-0050) : les deux options vont ensemble ; ni Rejouer ni envoi de questions (un clic d'Arnaud, pas un événement).
+  if ((declencheur === undefined) !== (evenement === undefined)) throw new UsageError('--declencheur <source> et --evenement <clé> vont ensemble');
+  if (declencheur !== undefined && evenement !== undefined) {
+    const problem = sourceProblem(declencheur) ?? keyProblem(evenement);
+    if (problem !== null) throw new UsageError(problem);
+    if (replayOf !== undefined) throw new UsageError('--declencheur exclut --replay-of : Rejouer est un geste manuel');
+    if (questionsFrom !== undefined) throw new UsageError('--declencheur exclut --questions-from');
+  }
   return {
     actionId, params, detached, ...(registry !== undefined && { registry }), ...(replayOf !== undefined && { replayOf }),
+    ...(declencheur !== undefined && { declencheur }), ...(evenement !== undefined && { evenement }),
     ...(subject !== undefined && { subject }), ...(questionsFrom !== undefined && { questionsFrom }), ...(expect !== undefined && { expect }),
     ...(modelChoice !== undefined && { modelChoice }), pieces,
   };
 }
 
 async function commandRun(args: string[], argv: string[]): Promise<number> {
-  const { actionId, params, detached, registry: registryFile, replayOf, subject, questionsFrom, expect, modelChoice, pieces } = parseRunArgs(args);
+  const { actionId, params, detached, registry: registryFile, replayOf, subject, questionsFrom, expect, modelChoice, pieces, declencheur, evenement } = parseRunArgs(args);
   // Envoi (ADR-0031) : contrôle 1 (formes) avant la recherche de la cible ; tout refus porte « Envoi impossible : ».
   if (questionsFrom !== undefined) {
     const form = checkSendForms(questionsFrom, expect);
@@ -370,6 +403,10 @@ async function commandRun(args: string[], argv: string[]): Promise<number> {
       replayOf: replayOf ?? null, ...(subjectId !== null && { subjectId }), ...(subjectPieces.length > 0 && { subjectPieces }),
       ...(modelChoice !== undefined && { modelChoice }),
     },
+    // Garde-fous d'un départ automatique (ADR-0050) : contrôlés sous le verrou de la file, avant la création du run.
+    ...(declencheur !== undefined && evenement !== undefined && {
+      trigger: { source: declencheur, key: evenement, cap: currentConfig().values.autoRunsPerDay },
+    }),
   });
 }
 
