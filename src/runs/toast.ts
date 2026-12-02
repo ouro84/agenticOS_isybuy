@@ -11,7 +11,8 @@
 import { closeSync, openSync } from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { currentConfig } from '../config.ts';
+import { readRunTrigger } from '../autonomy/triggers.ts';
+import { AUTO_RUNS_PER_DAY_MAX, currentConfig } from '../config.ts';
 import { parseResume, RESUME_MAX } from './resume.ts';
 import { maskSecrets } from './secrets.ts';
 import { isFinal } from './status.ts';
@@ -121,6 +122,39 @@ export function planToast(input: ToastInput, options: PlanOptions = {}): ToastDe
   };
 }
 
+export interface CapToastInput {
+  id: string;
+  /** `autoRunsPerDay` : nombre de départs automatiques du jour, atteint par le run `id`. */
+  cap: number;
+}
+
+/**
+ * Toast « Plafond atteint » (#45, ADR-0050) : le run de déclencheur dont le rang égale le plafond du jour le fait émettre
+ * par son worker, une fois par jour, sans état nouveau. Même script, même environnement ; `AGENTICOS_TOAST_KIND=plafond`
+ * en change le texte, et le clic ouvre ce run. Pure : aucune E/S.
+ */
+export function planCapToast(input: CapToastInput, options: PlanOptions = {}): ToastDecision {
+  const env = options.env ?? process.env;
+  const off = disabledReason(env, options.platform ?? process.platform);
+  if (off) return { skip: off };
+  if (!TOAST_RUN_ID.test(input.id)) return { skip: 'identifiant de run de forme inattendue' };
+  if (!Number.isInteger(input.cap) || input.cap < 1 || input.cap > AUTO_RUNS_PER_DAY_MAX) return { skip: 'plafond hors bornes' };
+  const root = options.root ?? AGENTICOS_ROOT;
+  const system = env.SystemRoot || env.SYSTEMROOT || 'C:\Windows';
+  return {
+    plan: {
+      command: path.win32.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.win32.join(root, 'scripts', 'Show-Toast.ps1')],
+      env: {
+        AGENTICOS_TOAST_KIND: 'plafond',
+        AGENTICOS_TOAST_RUN_ID: input.id,
+        AGENTICOS_TOAST_CAP: String(input.cap),
+        AGENTICOS_TOAST_PORT: String(currentConfig().values.port),
+      },
+    },
+  };
+}
+
 /** Lance le script, stdout et stderr dans `runs/<id>/toast.log` ; rend le pid ou lève. Remplaçable en test. */
 export type ToastLauncher = (plan: ToastPlan, id: string) => number | undefined;
 
@@ -182,6 +216,33 @@ export interface NotifyDeps {
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
   launch?: ToastLauncher;
+}
+
+/**
+ * Toast « Plafond atteint », au démarrage du worker d'un run de déclencheur (ADR-0050) : relit le champ `declencheur`
+ * (donnée modifiable, revalidée) et, si son rang égale le plafond, lance le script. Rien pour un run sans déclencheur ni
+ * pour un rang sous le plafond. Ne lève jamais, n'attend rien ; la raison d'un toast ignoré ou en échec est tracée.
+ * `cap` : plafond de la configuration, injectable en test.
+ */
+export function notifyCapReached(id: string, deps: NotifyDeps & { cap?: number } = {}): void {
+  try {
+    const cap = deps.cap ?? currentConfig().values.autoRunsPerDay;
+    const trigger = readRunTrigger((readMeta(id) as { declencheur?: unknown }).declencheur);
+    if (trigger === null || cap < 1 || trigger.rang !== cap) return;
+    const decision = planCapToast({ id, cap }, { env: deps.env, platform: deps.platform });
+    if ('skip' in decision) {
+      appendTranscript(id, { stream: 'system', line: `toast Plafond atteint ignoré : ${decision.skip}` });
+      return;
+    }
+    const pid = (deps.launch ?? launchToast)(decision.plan, id);
+    appendTranscript(id, { stream: 'system', line: `toast Plafond atteint lancé${pid ? ` (pid ${pid})` : ''}` });
+  } catch (error) {
+    try {
+      appendTranscript(id, { stream: 'system', line: `toast Plafond atteint en échec : ${boundedText((error as Error).message, TOAST_CAUSE_MAX)}` });
+    } catch {
+      // Rien d'écrit possible : le toast n'est qu'un confort.
+    }
+  }
 }
 
 /**

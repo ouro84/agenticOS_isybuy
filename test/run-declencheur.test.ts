@@ -334,6 +334,19 @@ describe('le plafond du jour', () => {
   });
 });
 
+describe('toast « Plafond atteint » : le worker du run de rang = plafond', () => {
+  it('seul le run dont le rang égale le plafond évalue le toast (coupé en test : trace « ignoré »)', () => {
+    const ctx = newCtx(2);
+    const first = run(ctx, trigger('a1', 'k1'));
+    const second = run(ctx, trigger('a2', 'k2'));
+    const manual = run(ctx, ['a3']);
+    const transcript = (id: string) => readFileSync(path.join(ctx.runsDir, id, 'transcript.jsonl'), 'utf8');
+    assert.ok(!/Plafond atteint/.test(transcript(first.id!)), 'rang 1 sur 2 : rien');
+    assert.match(transcript(second.id!), /toast Plafond atteint ignoré : AGENTICOS_CLAUDE défini/);
+    assert.ok(!/Plafond atteint/.test(transcript(manual.id!)), 'un run manuel ne dit rien');
+  });
+});
+
 describe('départs concurrents : jamais plus que le plafond', () => {
   it('7 processus en même temps contre un plafond de 3 : exactement 3 runs créés', async () => {
     const ctx = newCtx(3);
