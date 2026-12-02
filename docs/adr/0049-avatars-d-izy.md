@@ -1,6 +1,6 @@
 # ADR-0049 — Avatars d'iZy au choix : préférence `avatar`, corps dessiné par avatar, coquille commune
 
-Statut : Proposée · 2 décembre 2026
+Statut : Acceptée · 2 décembre 2026
 
 Issue #83 (M10). Décisions du grilling du 26 novembre 2026 (corps de l'issue), D259 à D264 du grilling du 2 décembre 2026 et D265 à D270 prises sur les maquettes le même jour (`docs/design/avatars-83/`). Précise ADR-0016 (iZy dessiné, préférences du navigateur) et ADR-0035 § 3 et § 9 (bonnet posé par une table d'ancres par avatar) sans les remplacer. Ne touche ni aux répliques (ADR-0008, `persona.yaml`), ni au serveur.
 
