@@ -57,6 +57,7 @@ import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
 import { buildDecideQueue, decideKindOf, isRecettePending, isRecetteRun } from './decide.ts';
 import { buildAutonomyView } from './autonomy.ts';
+import { buildToneView } from '../izy/tone.ts';
 import type { AutonomyRunInput } from './autonomy.ts';
 import { readAutonomy } from '../autonomy/file.ts';
 import { isProposableToolName } from '../runs/proposals.ts';
@@ -2059,6 +2060,24 @@ export function createApp(options: AppOptions): Hono {
       return c.json({ error: 'le corps doit être { "niveau" }, { "accorder" } ou { "retirer" }' }, 400);
     },
   );
+
+  /**
+   * Ton d'iZy (ADR-0048, D257) : GET /api/izy/ton, sans paramètre (sinon 400). Calculé à chaque requête sur l'index en
+   * mémoire et les marques déjà chargées, revalidées par `parseQualityMark` ; aucune lecture ni écriture de fichier.
+   * Rend `{ semaine, actions }` : le navigateur choisit la banque de répliques, rien n'est compté à l'écran.
+   */
+  app.get('/api/izy/ton', (c) => {
+    if (new URL(c.req.url).search !== '') return c.json({ error: 'aucun paramètre attendu' }, 400);
+    const now = (options.now ?? Date.now)();
+    const runs = index.list().map((entry) => ({
+      id: entry.folder,
+      actionId: entry.meta.actionId,
+      status: entry.meta.status,
+      endedAt: entry.meta.endedAt,
+      quality: parseQualityMark(entry.marks.qualite, now),
+    }));
+    return c.json(buildToneView(runs, now));
+  });
 
   /**
    * Qualité par action (#42, ADR-0039) : GET /api/quality?days=1|7|30 (absent : 30 ; toute autre valeur ou tout autre

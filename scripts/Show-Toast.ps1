@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-Affiche le toast Windows de fin de run d'AgenticOS (R25, ADR-0017) : un run hors OK, cliquable vers son detail.
+Affiche le toast Windows de fin de run d'AgenticOS (R25, ADR-0017) : un run hors OK, ou un OK qui porte un resume
+(ADR-0048), cliquable vers son detail.
 
 .DESCRIPTION
 Script fixe et versionne, lance par src/runs/toast.ts en process detache. Il ne recoit rien en argument : les donnees
@@ -9,9 +10,12 @@ fiables (ADR-0015).
 
 Variables lues :
   AGENTICOS_TOAST_RUN_ID  identifiant du run, forme stricte AAAAMMJJ-HHmmss-action-4hex
-  AGENTICOS_TOAST_STATUS  PARTIEL, PANNE, A_VALIDER, A_REPONDRE, INCONNU, ECHEC ou TIMEOUT (jamais OK ni ARRETE)
+  AGENTICOS_TOAST_STATUS  OK, PARTIEL, PANNE, A_VALIDER, A_REPONDRE, INCONNU, ECHEC ou TIMEOUT (jamais ARRETE ;
+                          OK seulement avec un resume)
   AGENTICOS_TOAST_LABEL   libelle de l'action, 80 caracteres au plus
   AGENTICOS_TOAST_CAUSE   cause, 200 caracteres au plus
+  AGENTICOS_TOAST_RESUME  resume du CR en une phrase (ADR-0048), 160 caracteres au plus ; OK : "Termine : <resume>",
+                          hors OK : troisieme ligne
   AGENTICOS_TOAST_PORT    port du dashboard, 4680 si absent ou invalide
 
 Tout est revalide ici (fins de motif en \z : un dollar laisserait passer un saut de ligne final), texte tronque, caracteres de controle retires, XML echappe. Le clic ouvre
@@ -35,11 +39,13 @@ $ErrorActionPreference = 'Stop'
 
 $labelMax = 80
 $causeMax = 200
+$resumeMax = 160
 $defaultPort = 4680
 
 # Libelles lisibles ; les accents sont ecrits en code pour rester en ASCII.
 $e = [string][char]0x00E9
 $statusLabels = @{
+    'OK'        = "Termin${e}"
     'PARTIEL'   = 'Partiel'
     'PANNE'     = 'En panne'
     'A_VALIDER' = ([string][char]0x00C0) + ' valider'
@@ -74,17 +80,30 @@ if ($env:AGENTICOS_TOAST_PORT -match '^\d{1,5}\z' -and [int]$env:AGENTICOS_TOAST
 
 $label = Get-Bounded $env:AGENTICOS_TOAST_LABEL $labelMax
 $cause = Get-Bounded $env:AGENTICOS_TOAST_CAUSE $causeMax
+$resume = Get-Bounded $env:AGENTICOS_TOAST_RESUME $resumeMax
 if ($label -eq '') { $label = 'Run iZy OS' }
+# Un OK n'a de toast qu'avec son resume (ADR-0048).
+if ($status -ceq 'OK' -and $resume -eq '') {
+    [Console]::Error.WriteLine('statut OK sans resume')
+    exit 2
+}
 
 $title = [System.Security.SecurityElement]::Escape($label)
 $body = [System.Security.SecurityElement]::Escape($statusLabels[$status])
 # Geste automatique parti (ADR-0047) : iZy OS a decide, rien n'attend Arnaud.
 if ($env:AGENTICOS_TOAST_AUTO -eq '1') { $body = "D${e}cid${e} par iZy OS" }
-if ($cause -ne '') { $body = $body + ' : ' + [System.Security.SecurityElement]::Escape($cause) }
+$third = ''
+if ($status -ceq 'OK') {
+    # OK : le resume tient lieu de cause, sur la deuxieme ligne.
+    $body = $body + ' : ' + [System.Security.SecurityElement]::Escape($resume)
+} else {
+    if ($cause -ne '') { $body = $body + ' : ' + [System.Security.SecurityElement]::Escape($cause) }
+    if ($resume -ne '') { $third = '<text>' + [System.Security.SecurityElement]::Escape($resume) + '</text>' }
+}
 $url = "http://127.0.0.1:$port/runs/$id"
 
 $xml = '<toast activationType="protocol" launch="' + $url + '"><visual><binding template="ToastGeneric">' +
-    '<text>' + $title + '</text><text>' + $body + '</text></binding></visual></toast>'
+    '<text>' + $title + '</text><text>' + $body + '</text>' + $third + '</binding></visual></toast>'
 
 if ($DryRun) {
     [Console]::Out.WriteLine($xml)
