@@ -282,6 +282,11 @@ export function parseConfig(text: string, options: { root?: string; platform?: N
     if (checked.ok) {
       (values as unknown as Record<string, unknown>)[configKey] = checked.value;
       fromFile.push(configKey);
+    } else if (configKey === 'autoRunsPerDay') {
+      // Garde-fou fermé (ADR-0050) : un plafond écrit mais invalide coupe les départs de déclencheur, il ne rend pas le défaut.
+      values.autoRunsPerDay = 0;
+      fromFile.push(configKey);
+      issues.push({ id: `config:${configKey}`, level: 'warning', message: `${configKey} ignorée (${checked.reason}) : plafond mis à 0, les départs de déclencheur sont coupés` });
     } else {
       issues.push({ id: `config:${configKey}`, level: 'warning', message: `${configKey} ignorée (${checked.reason}) : valeur par défaut` });
     }

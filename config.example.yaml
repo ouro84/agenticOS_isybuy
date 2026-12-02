@@ -71,4 +71,5 @@
 # --evenement <clé>` est refusé (code 5) quand ce nombre de runs de déclencheur est atteint dans la journée locale du poste
 # (minuit à minuit). Entier de 0 à 100 ; 0 coupe tout départ de déclencheur. Un run manuel ou planifié n'est jamais compté.
 # Le CLI relit la clé à chaque départ ; le serveur, qui affiche le plafond, la prend au redémarrage. Défaut : 10.
+# Une valeur écrite mais invalide (négative, au-delà de 100, non entière, texte) vaut 0 : garde-fou fermé, avec un avertissement.
 # autoRunsPerDay: 10

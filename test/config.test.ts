@@ -176,6 +176,16 @@ describe('clés valides', () => {
     assert.deepEqual(parseConfig('autoRunsPerDay: 0').issues, []);
   });
 
+  it('autoRunsPerDay présent mais invalide : 0 (garde-fou fermé), pas le défaut, avec un avertissement', () => {
+    for (const bad of ['-1', '101', '2.5', '"dix"', 'true', '[3]', '1000']) {
+      const parsed = parseConfig(`autoRunsPerDay: ${bad}`);
+      assert.equal(parsed.values.autoRunsPerDay, 0, bad);
+      assert.match(parsed.issues[0]?.message ?? '', /coupés/, bad);
+    }
+    assert.equal(parseConfig('autoRunsPerDay:').values.autoRunsPerDay, 10, 'clé sans valeur : défaut, comme une clé absente');
+    assert.equal(parseConfig('port: 4000').values.autoRunsPerDay, 10, 'clé absente : défaut');
+  });
+
   it('defaultModel : inherit garde le modèle de ~/.claude/settings.json (aucun --model)', () => {
     const parsed = parseConfig('defaultModel: inherit');
     assert.deepEqual(parsed.issues, []);
@@ -234,10 +244,6 @@ describe('clés invalides : défaut et avertissement', () => {
     ['port', 'port: 70000', /1024 à 65535/],
     ['port', 'port: "4680"', /entier/],
     ['port', 'port: 4680.5', /entier/],
-    ['autoRunsPerDay', 'autoRunsPerDay: -1', /entier de 0 à 100/],
-    ['autoRunsPerDay', 'autoRunsPerDay: 101', /entier de 0 à 100/],
-    ['autoRunsPerDay', 'autoRunsPerDay: 2.5', /entier de 0 à 100/],
-    ['autoRunsPerDay', 'autoRunsPerDay: "10"', /entier de 0 à 100/],
     ['claudeDebugLog', 'claudeDebugLog: "oui"', /true ou false/],
     ['claudeDebugLog', 'claudeDebugLog: 1', /true ou false/],
     ['defaultModel', 'defaultModel: gpt', /haiku, sonnet, opus ou inherit/],

@@ -49,7 +49,7 @@ Contraintes : un seul chemin d'exécution, le CLI (ADR-0002, ADR-0009) ; le serv
 
 ### Le plafond (D278)
 
-- `autoRunsPerDay` dans `config.yaml` (ADR-0026), entier de 0 à 100, **10 par défaut**. 0 coupe tout départ de déclencheur. `config.example.yaml` le documente.
+- `autoRunsPerDay` dans `config.yaml` (ADR-0026), entier de 0 à 100, **10 par défaut**. 0 coupe tout départ de déclencheur. Une valeur écrite mais invalide (négative, au-delà de 100, non entière, texte) vaut 0, avec l'avertissement habituel : garde-fou fermé, jamais le défaut. `config.example.yaml` le documente.
 - Au plafond : refus (code 5), aucun run, clé non consommée, le déclencheur pourra la reproposer le lendemain (c'est à lui, #46, de ne pas avancer son état sur un refus).
 - **Signal** : le run de `rang` égal au plafond émet, par son worker au démarrage, un toast Windows « Plafond atteint » (« 10 départs automatiques aujourd'hui ; les suivants attendront demain »). Un refus n'écrit rien, donc aucun « premier refus » ne se repère sans un écrivain de plus : le toast part quand le plafond est atteint, une fois par jour, sans état nouveau. La barre haute affiche « Plafond atteint » jusqu'à minuit (et « Illisible », bouton inactif, quand `autonomie.json` est illisible : la pause passe avant, puis l'illisible, puis le plafond).
 
