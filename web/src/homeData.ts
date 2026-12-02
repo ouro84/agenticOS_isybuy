@@ -72,6 +72,28 @@ export function hm(time: number): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
+/** Pas possibles des graduations de la frise « Aujourd'hui », du plus fin au plus large. */
+const TICK_STEPS_MS = [1_800_000, 3_600_000, 7_200_000, 10_800_000, 14_400_000, 21_600_000];
+/** Au-delà, les heures se chevauchent sur une carte « En cours » de 400 px. */
+const MAX_TICKS = 11;
+
+/**
+ * Graduations de la frise entre `start` et `end` : le pas le plus fin (demi-heure, heure, 2, 3, 4 ou 6 heures) qui en
+ * donne au plus 11, chacune alignée sur un multiple du pas depuis `midnight` (heures paires pour un pas de deux heures).
+ */
+export function timelineTicks(start: number, end: number, midnight: number): number[] {
+  const at = (step: number): number[] => {
+    const ticks: number[] = [];
+    for (let t = midnight + Math.ceil((start - midnight) / step) * step; t <= end; t += step) ticks.push(t);
+    return ticks;
+  };
+  for (const step of TICK_STEPS_MS) {
+    const ticks = at(step);
+    if (ticks.length <= MAX_TICKS) return ticks;
+  }
+  return at(TICK_STEPS_MS[TICK_STEPS_MS.length - 1]);
+}
+
 const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'numeric' });
 
 /** « aujourd'hui », « demain », sinon « lun. 24/11 ». */

@@ -566,7 +566,7 @@ Bloc à fond `status-en-cours-soft` et filet 1,5 px EN_COURS : case d'objet (52 
 
 ### Frise « Aujourd'hui »
 
-Dans « En cours », sous un filet. De 09:00 à maintenant (au moins trois heures, arrondi à la demi-heure). Une case d'objet 26 px par run (fond `-soft`, pictogramme du statut), une tige de 2 px à 55 % d'opacité, une barre de durée de 8 px en biais, et un trait vertical `accent` « maintenant » avec l'heure (rabattue à gauche au-delà de 82 % de la largeur). Deux repères à moins de 4,5 % de distance s'alternent sur deux hauteurs. Graduations toutes les 30 minutes (une sur deux ≤ 820). Seuls les graphes temporels ont le quadrillage `grid-line` (pas de 25 px en hauteur). Le graphe a `role="img"` et un libellé ; chaque repère a son texte masqué (libellé, statut, heure). Titre « Aujourd'hui » et « 8 runs depuis 09:00 ».
+Dans « En cours », sous un filet. De 09:00 à maintenant (au moins trois heures, arrondi à la demi-heure). Une case d'objet 26 px par run (fond `-soft`, pictogramme du statut), une tige de 2 px à 55 % d'opacité, une barre de durée de 8 px en biais, et un trait vertical `accent` « maintenant » avec l'heure (rabattue à gauche au-delà de 82 % de la largeur). Deux repères à moins de 4,5 % de distance s'alternent sur deux hauteurs. Graduations au pas le plus fin (30 min, 1 h, 2 h, 3 h, 4 h ou 6 h) qui en donne au plus 11, alignées sur l'heure ronde (`timelineTicks`) ; une sur deux ≤ 820. Seuls les graphes temporels ont le quadrillage `grid-line` (pas de 25 px en hauteur). Le graphe a `role="img"` et un libellé ; chaque repère a son texte masqué (libellé, statut, heure). Titre « Aujourd'hui » et « 8 runs depuis 09:00 ».
 
 ### À relire, avec seuil d'urgence
 
@@ -746,7 +746,7 @@ Le nom de l'état est écrit sous iZy (« iZy · au travail », « iZy · à vou
 
 | Écran | Place | Taille |
 |---|---|---|
-| Accueil | panneau « En cours », à gauche de sa bulle | 236 px (> 1400), 220 px (≤ 1400), 146 px (≤ 820) |
+| Accueil | panneau « En cours », à gauche de sa bulle | 236 px (> 1400), 220 px (≤ 1400), 146 px (≤ 820, ou carte de moins de 480 px de large intérieure ; au-dessus de sa bulle sous 400 px) |
 | Run en direct | carte iZy sous la Fiche, avec une réplique | 88 px |
 | Run terminé | bandeau « Run terminé », état du statut | 190×200 px (110 px ≤ 820) |
 | Actions, Historique, Run | miniature dans la barre haute avec « iZy · état » (libellé masqué ≤ 820) ; un clic ramène à l'accueil | 44 px |
