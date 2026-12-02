@@ -6,6 +6,7 @@ import { plural } from '../format.ts';
 import { activeFilterChips, activeFilterCount, clearFilterPatch } from '../historyToolbar.ts';
 import { HistoryTiles } from './HistoryTiles.tsx';
 import { MoreFiltersButton, MoreFiltersPanel, moreFiltersCount } from './HistoryMoreFilters.tsx';
+import { AutoGlyph } from './AutonomyBits.tsx';
 import { CloseIcon, SearchIcon } from './Icons.tsx';
 import { SubjectFilter } from './SubjectFilter.tsx';
 
@@ -220,6 +221,17 @@ function DesktopToolbar({
           Non lus
         </button>
 
+        <button
+          type="button"
+          className="btn btn--sm btn--toggle history-auto"
+          aria-pressed={form.auto}
+          title="Seulement les runs partis sans clic : gestes d’iZy OS et déclencheurs"
+          onClick={() => onChange({ auto: !form.auto })}
+        >
+          <AutoGlyph />
+          Auto
+        </button>
+
         <MoreFiltersButton open={more} count={moreCount} controls={moreId} onToggle={() => setMore(!more)} />
 
         {active ? (
@@ -322,6 +334,16 @@ function CompactToolbar({
           >
             <span className="lamp" aria-hidden="true" />
             Non lus seulement
+          </button>
+          <button
+            type="button"
+            className="btn btn--sm btn--toggle history-auto"
+            aria-pressed={form.auto}
+            title="Seulement les runs partis sans clic : gestes d’iZy OS et déclencheurs"
+            onClick={() => onChange({ auto: !form.auto })}
+          >
+            <AutoGlyph />
+            Auto seulement
           </button>
         </div>
         <div className="history-filters-panel__foot">

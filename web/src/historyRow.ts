@@ -38,6 +38,20 @@ export function modelChip(run: RunSummary): { text: string; title: string } | nu
   };
 }
 
+/** Même motif que `SOURCE_PATTERN` du serveur (src/autonomy/triggers.ts) : le web n'importe rien de `src/`. */
+const TRIGGER_SOURCE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/**
+ * Puce « auto » (#45, ADR-0050) : le run est parti sans clic. L'infobulle dit qui l'a lancé ; une source qui ne passe pas
+ * le motif (serveur trompeur) n'y entre pas. null pour un run manuel, planifié ou d'un ancien serveur.
+ */
+export function autoChip(run: RunSummary): { text: string; title: string } | null {
+  if (run.automatic === 'geste') return { text: 'auto', title: 'Décidé par iZy OS' };
+  if (run.automatic !== 'declencheur') return null;
+  const source = typeof run.automaticSource === 'string' && TRIGGER_SOURCE.test(run.automaticSource) ? run.automaticSource : null;
+  return { text: 'auto', title: source === null ? 'Lancé par un déclencheur' : `Lancé par ${source}` };
+}
+
 const DAYS_SHOWN = 30;
 
 /** « Relevé · n runs sur 30 jours, x pannes » : les 30 derniers jours civils (aujourd'hui compris), runs sans date écartés. */

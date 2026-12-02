@@ -48,6 +48,8 @@ export interface AutonomyState {
   gestesToday: number;
   /** Actions au niveau automatique et non suspendues. */
   activeCount: number;
+  /** Départs de déclencheur du jour local et plafond par jour (#45, ADR-0050). Absent d'un ancien serveur. */
+  declenches?: { today: number; cap: number };
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -77,7 +79,8 @@ export function isAutonomyState(v: unknown): v is AutonomyState {
     typeof v.readable === 'boolean' && strOrNull(v.error) &&
     isObject(pause) && typeof pause.active === 'boolean' && strOrNull(pause.at) &&
     isObject(v.actions) && Object.values(v.actions).every(isActionAutonomy) &&
-    isNum(v.gestesToday) && isNum(v.activeCount)
+    isNum(v.gestesToday) && isNum(v.activeCount) &&
+    (v.declenches === undefined || (isObject(v.declenches) && isNum(v.declenches.today) && isNum(v.declenches.cap)))
   );
 }
 

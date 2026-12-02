@@ -18,6 +18,10 @@ export type RunStatus =
 export interface RunSummary {
   /** Résumé du CR en une phrase (ligne RESUME, ADR-0048), texte brut revalidé par le serveur ; null ou absent sans phrase. */
   resume?: string | null;
+  /** Run parti sans clic (#45, ADR-0050) : suite d'un geste automatique, ou départ d'un déclencheur ; null sinon. Absent d'un ancien serveur. */
+  automatic?: 'geste' | 'declencheur' | null;
+  /** Source du déclencheur (jamais sa clé), pour l'infobulle ; null sans déclencheur. */
+  automaticSource?: string | null;
   id: string;
   actionId: string;
   label: string;
