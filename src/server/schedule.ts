@@ -13,7 +13,11 @@ import { execFile } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { currentConfig, MAX_TASK_FOLDERS, TASK_FOLDER_PATTERN } from '../config.ts';
-import type { RawTrigger } from '../schedule/models.ts';
+import { judgeTask, planifiability, reprisable } from '../schedule/command.ts';
+import type { ChoosableParam, ReadOnlyReason } from '../schedule/command.ts';
+import { describeFrequency, recognizeTriggers } from '../schedule/models.ts';
+import type { Frequency, RawTrigger } from '../schedule/models.ts';
+import type { Action } from '../registry/schema.ts';
 import type { IndexError } from './index.ts';
 import type { RunSummary } from './view.ts';
 
@@ -290,6 +294,11 @@ export class ScheduleReader {
     this.onChange = options.onChange;
   }
 
+  /** Dossiers lus (validés) : sert à vérifier que `scheduleFolder` en fait partie. */
+  get folderList(): readonly string[] {
+    return this.folders;
+  }
+
   /** Dernier instantané ; relance une lecture en arrière-plan s'il a vieilli (jamais deux à la fois). */
   current(): ScheduleSnapshot {
     if (this.folders.length > 0 && !this.stopped && !this.inFlight && (this.triedAt === null || this.now() - this.triedAt >= this.ttl)) {
@@ -350,6 +359,15 @@ export class ScheduleReader {
       errors.push({ id: `planificateur:dossier:${folder.slice(0, 60)}`, message: `dossier du Planificateur refusé : « ${folder.slice(0, 60)} » (forme attendue \\Nom\\)`, at: new Date(this.now()).toISOString() });
     }
     return errors;
+  }
+
+  /**
+   * Relit le Planificateur après une écriture : une lecture déjà en vol a commencé avant elle et serait périmée, on l'attend puis on en lance
+   * une neuve. Ne lève jamais.
+   */
+  async refreshFresh(): Promise<void> {
+    if (this.inFlight) await this.inFlight.done;
+    await this.refresh();
   }
 
   /** Arrête la lecture en cours (fermeture du serveur) ; plus aucune lecture ensuite. */
@@ -427,5 +445,80 @@ export function plannedView(actionId: string, task: ScheduledTask, summaries: re
     lastTaskRunAt: task.lastRunAt,
     lastRun: latest ? { id: latest.id, status: latest.status, at: startOf(latest) } : null,
     missed,
+  };
+}
+
+// --- Planification d'une action (#75, ADR-0051) ----------------------------------------------------------------------
+
+export interface PlanningTaskView {
+  /** Chemin de la tâche, ex. `\AgenticOS\audit-hygiene`. */
+  path: string;
+  state: string;
+  /** Faux seulement pour une tâche désactivée. */
+  enabled: boolean;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  /** Modifiable depuis l'écran : dans `scheduleFolder`, modèle reconnu, commande de la forme écrite. */
+  modifiable: boolean;
+  /** Raison d'une lecture seule ; null si modifiable. */
+  reason: ReadOnlyReason | null;
+  /** Texte de la raison (libellé du déclencheur lu pour `hors-modeles`) ; null si modifiable. */
+  detail: string | null;
+  /** Modèle reconnu (même pour une tâche héritée, qui s'affiche) ; null hors modèles. */
+  frequency: Frequency | null;
+  /** Réglage en une phrase : modèle reconnu, sinon le déclencheur lu. */
+  label: string;
+  /** Jour d'ancrage du déclencheur reconnu (`YYYY-MM-DD`), pour l'aperçu d'un intervalle de semaines. */
+  startDate: string | null;
+  /** Paramètres écrits dans la commande (hors défauts), quand elle a la forme écrite ; {} sinon. */
+  params: Record<string, string>;
+  /** Une tâche héritée se reprend : déclencheur dans les modèles et commande de la forme `run <action>`. */
+  reprisable: boolean;
+}
+
+export interface PlanningView {
+  scheduleFolder: string;
+  /** Pourquoi la planification est indisponible (dossier hors `taskFolders`), sinon null. */
+  unavailable: string | null;
+  planifiable: boolean;
+  /** Pourquoi l'action ne se planifie pas ; null si elle se planifie. */
+  reason: string | null;
+  /** Paramètres que le formulaire peut choisir (facultatifs, string à motif). */
+  choosable: ChoosableParam[];
+  task: PlanningTaskView | null;
+  /** Autres tâches du même nom dans d'autres dossiers lus (chemins) : l'action partirait plusieurs fois. */
+  others: string[];
+}
+
+export interface PlanningContext {
+  scheduleFolder: string;
+  systemRoot: string;
+  /** Message de `scheduleFolderProblem`, ou null. */
+  unavailable: string | null;
+}
+
+/** Ce que la fiche d'une action montre de sa planification. Pur : le Planificateur lu et le registre sont injectés. */
+export function planningView(
+  action: Pick<Action, 'id' | 'runner' | 'params'>, tasks: readonly ScheduledTask[], context: PlanningContext,
+): PlanningView {
+  const planifiable = planifiability(action);
+  const base = { scheduleFolder: context.scheduleFolder, unavailable: context.unavailable };
+  if (!planifiable.ok) return { ...base, planifiable: false, reason: planifiable.reason, choosable: [], task: null, others: [] };
+  const task = taskFor(action.id, tasks);
+  const others = tasks.filter((other) => task !== null && other !== task && other.name.toLowerCase() === action.id.toLowerCase());
+  if (task === null) return { ...base, planifiable: true, reason: null, choosable: planifiable.choosable, task: null, others: [] };
+  const verdict = judgeTask(action, task, context);
+  const recognized = recognizeTriggers(task.triggers);
+  const taken = verdict.modifiable ? null : reprisable(action, task, context);
+  return {
+    ...base, planifiable: true, reason: null, choosable: planifiable.choosable,
+    task: {
+      path: `${task.folder}${task.name}`, state: task.state, enabled: task.state !== 'Disabled', nextRunAt: task.nextRunAt, lastRunAt: task.lastRunAt,
+      modifiable: verdict.modifiable, reason: verdict.modifiable ? null : verdict.reason, detail: verdict.modifiable ? null : verdict.detail,
+      frequency: recognized.frequency, label: recognized.frequency ? describeFrequency(recognized.frequency) : recognized.label,
+      startDate: recognized.startDate, params: verdict.params ?? {},
+      reprisable: taken !== null && taken.ok && task.folder.toLowerCase() !== context.scheduleFolder.toLowerCase(),
+    },
+    others: others.map((other) => `${other.folder}${other.name}`),
   };
 }

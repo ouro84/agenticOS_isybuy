@@ -191,6 +191,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     subjects: subjectIndex, todo, gate, jiraBrowseUrl: config.values.jiraBrowseUrl, distDir, getPort: () => actualPort, events: () => hub,
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
     registryFile, launch: launcher, openFile: options.openFile ?? openWithDefaultApp, revealFile: options.revealFile ?? revealInExplorer, persona, schedule,
+    scheduleFolder: config.values.scheduleFolder,
     config: { healthErrors: () => configHealthErrors(config) },
     ...(login && { login }),
     // Branchée seulement si le registre courant déclare l'action : sans elle, « sonde jamais passée » serait un faux problème.

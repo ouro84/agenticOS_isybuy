@@ -69,8 +69,11 @@ import type { LivePersona } from './persona.ts';
 import { parseCreateBody, PROPOSAL_ROLE, proposalActionOf, SubjectService } from './subject-service.ts';
 import { attachmentOf } from './subjects.ts';
 import type { SubjectIndex, SubjectSnapshot } from './subjects.ts';
-import { plannedView, taskFor } from './schedule.ts';
-import type { ScheduleReader } from './schedule.ts';
+import { planningView, plannedView, taskFor } from './schedule.ts';
+import type { PlanningContext, ScheduleReader } from './schedule.ts';
+import { DEFAULT_SCHEDULE_FOLDER, scheduleFolderProblem } from '../config.ts';
+import { checkParamValues, planifiability } from '../schedule/command.ts';
+import { validateFrequency } from '../schedule/models.ts';
 import { cliArgs, commandLineLength, MAX_COMMAND_LINE } from './launcher.ts';
 import type { LaunchRequest, LaunchResult, Launcher, RunLaunchRequest } from './launcher.ts';
 import { recetteMarkOf } from './marks.ts';
@@ -410,7 +413,9 @@ export interface AppOptions {
   /** Persona d'iZy (ADR-0008), relue à la demande ; sans elle, GET /api/persona répond 404. */
   persona?: Pick<LivePersona, 'payload' | 'healthErrors'>;
   /** Tâches du Planificateur (R24, ADR-0018), lues en arrière-plan ; sans lecteur, `planned` vaut null partout. */
-  schedule?: Pick<ScheduleReader, 'current' | 'healthErrors'>;
+  schedule?: Pick<ScheduleReader, 'current' | 'healthErrors'> & Partial<Pick<ScheduleReader, 'refreshFresh' | 'folderList'>>;
+  /** Dossier où `agenticos schedule` écrit (#75, ADR-0051) ; `\AgenticOS\` par défaut. Sert à juger ce qui est modifiable depuis la fiche. */
+  scheduleFolder?: string;
   /** Configuration par utilisateur (ADR-0026) : erreurs et avertissements pour /api/health, sans chemin absolu. */
   config?: { healthErrors(): { id: string; message: string; fix?: string; at: string }[] };
   /** Sonde du login claude.ai (#34, D6) : erreurs du dernier résultat, sans jamais bloquer ; sans elle, rien. */
@@ -1994,6 +1999,16 @@ export function createApp(options: AppOptions): Hono {
   app.get('/api/autonomy', (c) => c.json(autonomyView(c)));
 
   const AUTONOMY_LEVEL_VALUES: readonly string[] = ['demander', 'apres-5', 'automatique'];
+  const SCHEDULE_OP_VALUES: readonly string[] = ['set', 'enable', 'disable', 'delete', 'reprendre'];
+  const MAX_SCHEDULE_BODY = 4096;
+  const planningContext = (): PlanningContext => {
+    const scheduleFolder = options.scheduleFolder ?? DEFAULT_SCHEDULE_FOLDER;
+    const folders = options.schedule?.folderList;
+    return {
+      scheduleFolder, systemRoot: process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows',
+      unavailable: folders ? scheduleFolderProblem(scheduleFolder, folders) : null,
+    };
+  };
   const MAX_AUTONOMY_BODY = 1024;
   const autonomyLaunch = async (c: Context, request: LaunchRequest) => {
     if (!options.launch) return c.json({ error: 'réglage indisponible sur ce serveur' }, 503);
@@ -2058,6 +2073,58 @@ export function createApp(options: AppOptions): Hono {
           : { command: 'autonomy', actionId, retirer: tool, registryFile });
       }
       return c.json({ error: 'le corps doit être { "niveau" }, { "accorder" } ou { "retirer" }' }, 400);
+    },
+  );
+
+  /**
+   * Planification (#75, ADR-0051) : POST /api/schedule/:actionId, corps { op: 'set', modele, params? } ou { op: 'enable' | 'disable' | 'delete' |
+   * 'reprendre' }. Lance `agenticos schedule` par la porte des lancements, seul écrivain du Planificateur ; le modèle (liste fermée) et les
+   * paramètres (motif du manifeste et jeu fermé de caractères) sont validés ici, puis revalidés par le CLI. Après un succès, le serveur relit
+   * aussitôt le Planificateur (cache d'ADR-0018 périmé) et rend la planification de l'action ; le flux signale le changement par `rescan`.
+   */
+  app.post(
+    '/api/schedule/:actionId',
+    requireJson,
+    bodyLimit({ maxSize: MAX_SCHEDULE_BODY, onError: (c) => c.json({ error: 'corps trop long (4 Ko au plus)' }, 413) }),
+    async (c) => {
+      const actionId = c.req.param('actionId');
+      if (!ID_PATTERN.test(actionId) || actionId.length > 64) return c.json({ error: 'identifiant d’action invalide' }, 400);
+      const action = viewOf(c).registry.actions.find((candidate) => candidate.id === actionId);
+      if (!action) return c.json({ error: 'action inconnue ou invalide au registre' }, 404);
+      const registryFile = options.registryFile;
+      if (!options.launch || !options.schedule || !registryFile) return c.json({ error: 'planification indisponible sur ce serveur' }, 503);
+      const planifiable = planifiability(action);
+      if (!planifiable.ok) return c.json({ error: 'action non planifiable', code: 'cli-refused', reason: planifiable.reason }, 409);
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const value = read.value;
+      if (!isPlainObject(value) || typeof value.op !== 'string' || !SCHEDULE_OP_VALUES.includes(value.op)) {
+        return c.json({ error: 'le corps doit être { "op": "set" | "enable" | "disable" | "delete" | "reprendre" }' }, 400);
+      }
+      const extra = Object.keys(value).find((key) => key !== 'op' && !(value.op === 'set' && (key === 'modele' || key === 'params')));
+      if (extra !== undefined) return c.json({ error: `champ inattendu : ${extra.slice(0, 40)}` }, 400);
+      let request: LaunchRequest;
+      if (value.op === 'set') {
+        const frequency = validateFrequency(value.modele);
+        if (!frequency.ok) return c.json({ error: frequency.reason }, 400);
+        const params = checkParamValues(planifiable, value.params);
+        if (!params.ok) return c.json({ error: params.reason }, 400);
+        request = { command: 'schedule', actionId, op: 'set', frequency: frequency.value, params: params.params, registryFile };
+      } else {
+        request = { command: 'schedule', actionId, op: value.op as 'enable' | 'disable' | 'delete' | 'reprendre', registryFile };
+      }
+      const gated = await gate.launch(options.launch, request, index);
+      if (gated.busy) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
+      const result = gated.result;
+      if (!result.ok) {
+        // Un échec en cours d'écriture peut avoir changé le Planificateur : relu quand même, sans rien attendre de plus.
+        void options.schedule.refreshFresh?.();
+        return c.json({
+          error: result.error, ...(result.code !== undefined && { code: result.code }), ...(result.reason !== undefined && { reason: result.reason }),
+        }, result.status);
+      }
+      await options.schedule.refreshFresh?.();
+      return c.json({ planning: planningView(action, options.schedule.current().tasks, planningContext()) });
     },
   );
 
@@ -2148,8 +2215,11 @@ export function createApp(options: AppOptions): Hono {
       const task = taskFor(action.id, snapshot.tasks);
       return task ? plannedView(action.id, task, summaries) : null;
     };
+    // Planification (#75) : réglage lu, ce qui se modifie depuis la fiche, et pourquoi sinon. Null sans lecteur du Planificateur.
+    const context = planningContext();
+    const planningOf = (action: (typeof actions)[number]) => (snapshot ? planningView(action, snapshot.tasks, context) : null);
     return c.json({
-      items: actions.map((action) => ({ ...actionSummary(action, runs, actions), planned: plannedOf(action) })),
+      items: actions.map((action) => ({ ...actionSummary(action, runs, actions), planned: plannedOf(action), planning: planningOf(action) })),
       ...publicRegistry(view),
       scheduler: snapshot ? { readAt: snapshot.readAt, pending: snapshot.pending, error: snapshot.error?.message ?? null } : null,
       journeys: journeysView(view.registry.journeys ?? []),

@@ -8,11 +8,14 @@ import path from 'node:path';
 import type { Readable } from 'node:stream';
 import type { ModelChoice } from '../runs/model.ts';
 import type { ParamValues } from '../runs/params.ts';
+import type { Frequency } from '../schedule/models.ts';
 import { AGENTICOS_ROOT } from '../runs/store.ts';
 
 export const CLI_PATH = path.join(AGENTICOS_ROOT, 'src', 'cli.ts');
 /** Au-delà, le CLI est tué ; le worker détaché, lui, survit. */
 export const LAUNCH_TIMEOUT_MS = 30_000;
+/** `agenticos schedule` relit le Planificateur (5 s par lecture, trois lectures pour une reprise) et écrit : délai plus large. */
+export const SCHEDULE_LAUNCH_TIMEOUT_MS = 120_000;
 /** Borne de lecture de stdout et de stderr, chacun. */
 export const MAX_OUTPUT_BYTES = 64 * 1024;
 /** Message d'usage du CLI renvoyé au client : premier paragraphe de stderr, 1 Ko au plus. */
@@ -157,8 +160,16 @@ export type AutonomyLaunchRequest =
   | { command: 'autonomy'; actionId: string; retirer: string; registryFile: string }
   | { command: 'autonomy'; pause: boolean; registryFile: string };
 
+/**
+ * Planification (#75, ADR-0051) : `agenticos schedule <op> [options] --registry <fichier> -- <action>`. Le modèle est validé par la
+ * route (`validateFrequency`), les paramètres par `checkParamValues` ; le CLI revalide tout et reste le seul écrivain du Planificateur.
+ */
+export type ScheduleLaunchRequest =
+  | { command: 'schedule'; actionId: string; op: 'set'; frequency: Frequency; params: ReadonlyArray<readonly [string, string]>; registryFile: string }
+  | { command: 'schedule'; actionId: string; op: 'enable' | 'disable' | 'delete' | 'reprendre'; registryFile: string };
+
 export type LaunchRequest = RunLaunchRequest | ContinueLaunchRequest | AuthorizeLaunchRequest | SubjectNewLaunchRequest | SendQuestionsLaunchRequest
-  | SubjectMarkLaunchRequest | SubjectLinkLaunchRequest | SubjectAttachLaunchRequest | AutonomyLaunchRequest;
+  | SubjectMarkLaunchRequest | SubjectLinkLaunchRequest | SubjectAttachLaunchRequest | AutonomyLaunchRequest | ScheduleLaunchRequest;
 
 export type LaunchResult =
   | { ok: true; id: string }
@@ -220,6 +231,19 @@ export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
     const option = 'niveau' in request ? `--niveau=${request.niveau}` : 'accorder' in request ? `--accorder=${request.accorder}` : `--retirer=${request.retirer}`;
     return [cliPath, 'autonomie', option, '--registry', request.registryFile, '--', request.actionId];
   }
+  if (request.command === 'schedule') {
+    const options: string[] = [];
+    if (request.op === 'set') {
+      const f = request.frequency;
+      options.push(`--modele=${f.type}`);
+      if (f.type === 'quotidien' || f.type === 'jours-ouvres') options.push(`--heure=${f.heure}`);
+      else if (f.type === 'hebdomadaire') options.push(`--heure=${f.heure}`, `--jours=${f.jours.join(',')}`, `--semaines=${f.semaines}`);
+      else options.push(`--heures=${f.heures}`, `--debut=${f.debut}`, `--fin=${f.fin}`, `--jours=${f.jours}`);
+      for (const [name, value] of request.params) options.push(`--param=${name}=${value}`);
+    }
+    // `--` avant l'action : un identifiant ne passe jamais pour une option.
+    return [cliPath, 'schedule', request.op, ...options, '--registry', request.registryFile, '--', request.actionId];
+  }
   if (request.command === 'subject-link') return [cliPath, 'sujet', 'lier', `--notion=${request.notion}`, '--', request.subjectId];
   if (request.command === 'subject-attach') {
     return [
@@ -266,6 +290,7 @@ const describe = (request: LaunchRequest) => {
   if (request.command === 'subject-attach') return `l’ajout d’une pièce à ${request.subjectId}`;
   if (request.command === 'subject-mark') return `le marquage de ${request.subjectId}/${request.stepId}`;
   if (request.command === 'autonomy') return 'pause' in request ? 'la pause autonome' : `l’autonomie de ${request.actionId}`;
+  if (request.command === 'schedule') return `la planification de ${request.actionId}`;
   if (request.command === 'send-questions') return `l’envoi des questions de ${request.originRunId}`;
   return request.command === 'continue' || request.command === 'authorize' ? `la suite de ${request.runId}` : request.actionId;
 };
@@ -308,10 +333,11 @@ export function usageMessage(stderr: string): string {
  * (ADR-0011) → 409 avec l'id du run existant ; code 1 sans id : verrou de la file non obtenu ou CLI en échec → 503.
  */
 export function translateCliExit(
-  exit: CliExit, command: 'run' | 'continue' | 'authorize' | 'subject-new' | 'send-questions' | 'subject-mark' | 'subject-link' | 'subject-attach' | 'autonomy' = 'run',
+  exit: CliExit, command: 'run' | 'continue' | 'authorize' | 'subject-new' | 'send-questions' | 'subject-mark' | 'subject-link' | 'subject-attach' | 'autonomy' | 'schedule' = 'run',
 ): LaunchResult {
   if (exit.spawnError) return { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' };
   if (command === 'autonomy') return translateAutonomy(exit);
+  if (command === 'schedule') return translateSchedule(exit);
   if (command === 'subject-new') return translateSubjectNew(exit);
   if (command === 'subject-mark') return translateSubjectMark(exit);
   if (command === 'subject-link') return translateSubjectLink(exit);
@@ -419,6 +445,30 @@ function translateAutonomy(exit: CliExit): LaunchResult {
   return { ok: false, status: 503, error: 'le CLI a échoué' };
 }
 
+/** Début d'un refus ou d'un échec motivé de `agenticos schedule` (stderr) ; même texte que `SCHEDULE_PREFIX`. */
+export const SCHEDULE_REFUSAL = 'Planification impossible : ';
+
+/**
+ * `agenticos schedule` : code 0 = fait (ou déjà dans cet état) ; code 2 « Planification impossible : … » = refus motivé → 409
+ * `cli-refused` avec la raison, autre code 2 = usage refusé (400) ; code 1 avec la même ligne = échec du Planificateur → 503 avec
+ * la raison (déjà nettoyée par le CLI : jamais de chemin) ; le reste → 503. Le serveur relit le Planificateur après la sortie.
+ */
+function translateSchedule(exit: CliExit): LaunchResult {
+  if (exit.timedOut) return { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
+  if (exit.code === 0) return { ok: true, id: 'planification' };
+  const message = usageMessage(exit.stderr);
+  if (exit.code === 2) {
+    if (message.startsWith(SCHEDULE_REFUSAL)) {
+      return { ok: false, status: 409, error: 'planification refusée', code: 'cli-refused', reason: message.slice(SCHEDULE_REFUSAL.length) };
+    }
+    return { ok: false, status: 400, error: message };
+  }
+  if (exit.code === 1 && message.startsWith(SCHEDULE_REFUSAL)) {
+    return { ok: false, status: 503, error: 'le Planificateur n’a pas pu écrire', reason: message.slice(SCHEDULE_REFUSAL.length) };
+  }
+  return { ok: false, status: 503, error: 'le CLI a échoué' };
+}
+
 const LINK_LINE = /^Sujet (\S+) lié\r?$/m;
 /** Début du refus motivé de `sujet lier` (code 2, stderr). */
 export const LINK_REFUSAL = 'Rattachement impossible : ';
@@ -490,11 +540,11 @@ function cliEnv(): NodeJS.ProcessEnv {
  */
 export function launchByCli(request: LaunchRequest, options: LauncherOptions = {}): Promise<LaunchResult> {
   const nodePath = options.nodePath ?? process.execPath;
-  const timeoutMs = options.timeoutMs ?? LAUNCH_TIMEOUT_MS;
+  const timeoutMs = options.timeoutMs ?? (request.command === 'schedule' ? SCHEDULE_LAUNCH_TIMEOUT_MS : LAUNCH_TIMEOUT_MS);
   const args = cliArgs(request, options.cliPath ?? CLI_PATH);
   const command = request.command === 'continue' || request.command === 'authorize' || request.command === 'subject-new'
     || request.command === 'send-questions' || request.command === 'subject-mark' || request.command === 'subject-link'
-    || request.command === 'subject-attach' || request.command === 'autonomy' ? request.command : 'run';
+    || request.command === 'subject-attach' || request.command === 'autonomy' || request.command === 'schedule' ? request.command : 'run';
   const stdin = request.command === 'continue' ? request.prompt : request.command === 'authorize' ? request.note : undefined;
   return new Promise((resolve) => {
     let child: ChildProcess;
