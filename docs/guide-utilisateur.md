@@ -245,7 +245,7 @@ Par la ligne de commande :
 
 ```powershell
 agenticos actions [--json]
-agenticos run <action> [--<param> <valeur>]... [--sujet <id>] [--piece=<pj:nom|lien:url>]... [--detach]
+agenticos run <action> [--<param> <valeur>]... [--sujet <id>] [--piece=<pj:nom|lien:url>]... [--declencheur <source> --evenement <cle>] [--detach]
 agenticos continue <id> [--prompt-file <chemin>] [--detach]
 agenticos show <id>
 agenticos stop <id>
@@ -266,7 +266,8 @@ Codes de sortie de `run` et `continue` :
 | 1 | État technique (ECHEC, TIMEOUT, ARRETE), ou file d'attente occupée plus de 20 s |
 | 2 | Erreur d'usage, action inconnue, paramètre refusé, dossier introuvable, suite impossible. Aucun run créé |
 | 3 | Verdict autre que OK (PARTIEL, PANNE, A_VALIDER, INCONNU) |
-| 4 | Doublon. Aucun run créé ; la sortie porte `Doublon <id>` |
+| 4 | Doublon. Aucun run créé ; la sortie porte `Doublon <id>` (avec `--declencheur` : clé d'événement déjà traitée) |
+| 5 | Départ automatique refusé (`--declencheur` seulement) : pause autonome, plafond du jour atteint ou lecture de `runs/` incomplète. Aucun run créé ; à retenter plus tard |
 
 Les règles de lancement sont les mêmes partout :
 
@@ -512,6 +513,16 @@ La suite part aussitôt, comme si j'avais cliqué. Sa page dit **Décidé par iZ
 **Suspension.** Deux décisions d'affilée retouchées ou rejetées sur cette action, après son passage en automatique, la suspendent : badge **Suspendue**, la fiche dit lesquelles. Rien ne part plus seul ; la proposition de reprise revient à 5 tel quel d'affilée, ou je reclique « Automatique ».
 
 **Garde-fous.** Au plus deux gestes automatiques par chaîne de runs (pas de boucle réponse, question, réponse). Le bandeau **Autonomie** de l'accueil et de « À décider » compte les actions en automatique et les gestes du jour, et porte **Pause autonome** : en pause, plus aucun geste automatique, tout revient dans « À décider ». Un geste fait ne s'annule pas : « Arrêter » coupe une suite en cours, « Demander » ou la pause coupent les suivantes.
+
+**Départs de déclencheur.** Un déclencheur (la sonde Jira de demain, un rituel préparé depuis l'agenda) lance un run par `agenticos run <action> --declencheur <source> --evenement <clé>` : `source` est son nom (`sonde-jira`, minuscules, chiffres et tirets, 40 signes au plus), `clé` identifie l'événement (`jira:IDT-123:recette`, 120 signes au plus). Les deux vont ensemble, et vont avec les paramètres habituels de l'action ; ni l'une ni l'autre n'est transmise à l'agent, elles ne vivent que dans le `meta.json` du run (`declencheur`). Avant de créer le run, le CLI vérifie, dans cet ordre : la pause (et un `autonomie.json` lisible), puis la clé, puis le plafond du jour, puis la lecture complète de `runs/`. Un refus écrit « Départ automatique refusé : … », ne crée aucun run et ne consomme rien.
+
+- **Une clé ne part qu'une fois par action.** Même action et même clé dans les 90 derniers jours, quel que soit le résultat du premier run, échec compris : code 4, pas de relance en boucle. La même clé sur une autre action part. Pour relancer, je clique Rejouer, à la main.
+- **Plafond du jour.** `autoRunsPerDay` (`config.yaml`, de 0 à 100, 10 par défaut, 0 coupe tout) borne les runs de déclencheur de la journée locale, toutes actions : au-delà, code 5 jusqu'à minuit. Le dixième run lance un toast « Plafond atteint ».
+- **La pause les coupe aussi.** Un run manuel, Rejouer ou planifié (Planificateur) ne compte jamais dans le plafond et n'est jamais bloqué : ce sont mes décisions.
+
+**La pastille Auto de la barre haute.** Sur tous les écrans, à gauche d'iZy : « Auto 3/10 » (départs de déclencheur du jour sur le plafond ; le mot disparaît sous 1 560 px) en marche, **Pause autonome** sur fond ardoise en pause, **Plafond atteint** en ocre quand le plafond du jour est pris, **Illisible** si `autonomie.json` est illisible (rien d'automatique ne part, le bouton est inactif). Un clic bascule la pause, comme sur le bandeau ; l'infobulle dit l'état et ce que fera le clic.
+
+**Dans l'historique.** Une puce **auto** marque chaque run parti sans clic : suite d'un geste automatique (« Décidé par iZy OS ») ou run d'un déclencheur (« Lancé par sonde-jira », la source, jamais la clé). Le bouton **Auto** de la barre d'outils (et **Auto seulement** dans le panneau sous 820 px) ne garde que ces runs ; l'adresse porte `auto=1`.
 
 **En ligne de commande.** Le réglage vit dans `state/autonomie.json`, écrit par la seule commande `agenticos autonomie` (le serveur la lance pour moi) :
 
@@ -1219,6 +1230,7 @@ taskFolders: ['\AgentPO\', '\AgenticOS\']
 | `taskFolders` | dossiers du Planificateur lus pour « Prochain passage » | `['\AgenticOS\']` |
 | `retentionCompressAfterDays`, `retentionDeleteAfterDays` | [rétention des runs](#rétention-des-runs) : jours après la fin d'un run avant la compression, puis la suppression, du transcript et du dossier préparé (1 à 3650) | 7, 90 |
 | `defaultModel` | Modèle d'une action claude qui ne déclare ni `model:` ni fiche d'agent : `haiku`, `sonnet` ou `opus` ; `inherit` ne passe aucun `--model`, le modèle de `%USERPROFILE%\.claude\settings.json` s'applique (ADR-0042). Pris par le run suivant tout de suite, par le sélecteur du lanceur au redémarrage du serveur | `sonnet` |
+| `autoRunsPerDay` | plafond des runs de déclencheur par jour local, de 0 à 100 ; 0 coupe tout départ de déclencheur | 10 |
 | `claudeDebugLog` | `true` : `claude` écrit son journal de débogage, horodaté à la milliseconde, dans `claude-debug.log` du dossier de chaque run et dans `claude-auth-debug.log` du dossier d'état pour la sonde du login (voir [Quand ça ne marche pas](#quand-ça-ne-marche-pas)). Pris par le run suivant tout de suite, par la sonde au redémarrage du serveur. Plusieurs Mo par run, hors rétention : à couper après la mesure | `false` |
 | `operatorName` | nom cité dans les consignes envoyées à claude : « Réponses de… », « un texte de… » et « Note de… » (réponses aux questions), « Autorisation d’iZy OS : X a examiné » et « Précision de… » (autorisation) ; lettres, apostrophe, espace, point et trait d'union, 60 caractères au plus | `l'utilisateur` |
 

@@ -50,7 +50,7 @@ Contraintes : un seul chemin d'exécution, le CLI (ADR-0002, ADR-0009) ; le serv
 
 - `autoRunsPerDay` dans `config.yaml` (ADR-0026), entier de 0 à 100, **10 par défaut**. 0 coupe tout départ de déclencheur. `config.example.yaml` le documente.
 - Au plafond : refus (code 5), aucun run, clé non consommée, le déclencheur pourra la reproposer le lendemain (c'est à lui, #46, de ne pas avancer son état sur un refus).
-- **Signal** : le run de `rang` égal au plafond émet, par son worker au démarrage, un toast Windows « Plafond atteint » (« 10 départs automatiques aujourd'hui ; les suivants attendront demain »). Un refus n'écrit rien, donc aucun « premier refus » ne se repère sans un écrivain de plus : le toast part quand le plafond est atteint, une fois par jour, sans état nouveau. La barre haute affiche « Plafond atteint » jusqu'à minuit.
+- **Signal** : le run de `rang` égal au plafond émet, par son worker au démarrage, un toast Windows « Plafond atteint » (« 10 départs automatiques aujourd'hui ; les suivants attendront demain »). Un refus n'écrit rien, donc aucun « premier refus » ne se repère sans un écrivain de plus : le toast part quand le plafond est atteint, une fois par jour, sans état nouveau. La barre haute affiche « Plafond atteint » jusqu'à minuit (et « Illisible », bouton inactif, quand `autonomie.json` est illisible : la pause passe avant, puis l'illisible, puis le plafond).
 
 ### La pause dans la barre haute (D274)
 
@@ -62,7 +62,7 @@ Contraintes : un seul chemin d'exécution, le CLI (ADR-0002, ADR-0009) ; le serv
 
 - Marque « Auto » sur chaque ligne dont le run porte `auto` (geste) ou `declencheur` ; l'infobulle dit lequel (« Décidé par iZy OS » ou « Lancé par <source> »).
 - Filtre « Auto » dans la barre d'outils de l'historique, dans l'URL (`auto=1`), comme les filtres existants (R96).
-- L'index expose `automatic: 'geste' | 'declencheur' | null` dans le résumé d'un run. Les runs planifiés n'ont pas de marque : le bloc Routines les montre déjà.
+- L'index expose `automatic: 'geste' | 'declencheur' | null` dans le résumé d'un run, et `automaticSource` (la source revalidée du déclencheur, jamais la clé) pour l'infobulle « Lancé par <source> ». L'infobulle d'un geste dit « Décidé par iZy OS » sans détailler le geste. Les runs planifiés n'ont pas de marque : le bloc Routines les montre déjà.
 
 ### Ce qui reste à #46 et #47
 
