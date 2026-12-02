@@ -4,6 +4,7 @@ import path from 'node:path';
 import { DETAILS_KEYS } from '../registry/schema.ts';
 import type { Action, ActionParam } from '../registry/schema.ts';
 import { paramPreviewOf } from '../registry/view.ts';
+import { readRunTrigger } from '../autonomy/triggers.ts';
 import { currentConfig } from '../config.ts';
 import { resolveModel } from '../runs/model.ts';
 import type { DefaultModel } from '../runs/model.ts';
@@ -100,6 +101,13 @@ export interface RunSummary {
   subjectInferred?: boolean;
   /** Résumé du CR en une phrase (ligne RESUME, ADR-0048), revalidé à la relecture ; null sans phrase. */
   resume?: string | null;
+  /**
+   * Départ sans clic d'Arnaud (#45, ADR-0050) : `geste` (suite d'un geste automatique, champ `auto`), `declencheur` (run d'un
+   * déclencheur d'événement, champ `declencheur`) ; null sinon. Champs relus revalidés. Un run planifié n'est pas automatique.
+   */
+  automatic?: 'geste' | 'declencheur' | null;
+  /** Nom du déclencheur (`sonde-jira`, motif validé) quand `automatic` vaut `declencheur`, pour l'infobulle ; jamais la clé d'événement. */
+  automaticSource?: string | null;
 }
 
 /** État d'un fichier produit dans le détail d'un run (#98) : `ok` ou le motif de refus de `resolveRunOutput` (`not-file` y devient `absent`). */
@@ -673,7 +681,16 @@ export function runSummary(entry: IndexedRun): RunSummary {
     ...queueView(entry),
     paramPreview: paramPreviewOf(meta),
     resume: meta.resume ?? null,
+    ...automaticOf(meta),
   };
+}
+
+/** Marque « Auto » d'un run (ADR-0050) : champs `auto` et `declencheur` relus, donc revalidés ; le geste l'emporte s'ils sont forgés ensemble. */
+function automaticOf(meta: IndexedRun['meta']): Pick<RunSummary, 'automatic' | 'automaticSource'> {
+  if (readRunAuto((meta as { auto?: unknown }).auto) !== null) return { automatic: 'geste', automaticSource: null };
+  const trigger = readRunTrigger((meta as { declencheur?: unknown }).declencheur);
+  if (trigger !== null) return { automatic: 'declencheur', automaticSource: trigger.source };
+  return { automatic: null, automaticSource: null };
 }
 
 /** Champs de file et de Stop d'un run : rien d'affiché comme « arrêt demandé » ou « en file » pour un run final. */

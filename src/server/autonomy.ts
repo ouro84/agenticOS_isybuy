@@ -2,6 +2,7 @@
 // de l'index et l'horloge sont injectés. Le serveur n'écrit jamais `autonomie.json` : il lance `agenticos autonomie`.
 
 import { dayStart } from '../quality/calendar.ts';
+import { DEFAULT_AUTO_RUNS_PER_DAY } from '../config.ts';
 import type { QualityMark } from '../quality/mark.ts';
 import type { AutonomyLevel, AutonomyRead } from '../autonomy/file.ts';
 import { autonomyStateOf } from '../autonomy/rules.ts';
@@ -15,6 +16,8 @@ export interface AutonomyRunInput {
   quality: QualityMark | null;
   /** La suite porte un champ `auto` valide : c'est un geste automatique. */
   auto: boolean;
+  /** Le run porte un champ `declencheur` (valide ou non : un champ mal formé compte, ADR-0050) : départ d'un déclencheur d'événement. */
+  declenche?: boolean;
 }
 
 export interface AutonomyGrantView { outil: string; at: string | null; accorde: boolean; proposable: boolean }
@@ -36,6 +39,8 @@ export interface AutonomyView {
   actions: Record<string, ActionAutonomyView>;
   gestesToday: number;
   activeCount: number;
+  /** Départs de déclencheur du jour local et plafond `autoRunsPerDay` (#45, ADR-0050). */
+  declenches: { today: number; cap: number };
 }
 
 const DAY_MS = 86_400_000;
@@ -54,18 +59,26 @@ export function buildAutonomyView(input: {
   actions: ReadonlyArray<{ id: string; proposableTools: readonly string[] }>;
   runs: readonly AutonomyRunInput[];
   now: number;
+  /** `autoRunsPerDay` de la configuration. */
+  cap?: number;
 }): AutonomyView {
   const { read, now } = input;
   const decisionsByAction = new Map<string, MeasuredDecision[]>();
   const gesturesByAction = new Map<string, number>();
   const todayFrom = dayStart(now);
   const monthFrom = now - 30 * DAY_MS;
+  const tomorrow = dayStart(now, 1);
   let gestesToday = 0;
+  let declenchesToday = 0;
   for (const run of input.runs) {
     if (run.quality !== null) {
       const list = decisionsByAction.get(run.actionId) ?? [];
       list.push({ runId: run.id, mark: run.quality });
       decisionsByAction.set(run.actionId, list);
+    }
+    if (run.declenche === true) {
+      const created = Date.parse(run.createdAt);
+      if (!Number.isNaN(created) && created >= todayFrom && created < tomorrow) declenchesToday += 1;
     }
     if (run.auto) {
       const created = Date.parse(run.createdAt);
@@ -104,5 +117,6 @@ export function buildAutonomyView(input: {
     actions,
     gestesToday,
     activeCount,
+    declenches: { today: declenchesToday, cap: input.cap ?? DEFAULT_AUTO_RUNS_PER_DAY },
   };
 }

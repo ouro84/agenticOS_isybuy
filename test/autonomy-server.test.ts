@@ -169,6 +169,8 @@ describe('routes /api/autonomy', () => {
     assert.equal(body.readable, true);
     assert.deepEqual(Object.keys(body.actions), ['spec']);
     assert.equal(body.actions.spec.niveau, 'apres-5');
+    // Départs de déclencheur du jour et plafond (#45, ADR-0050) ; plafond par défaut de la configuration : 10.
+    assert.deepEqual(body.declenches, { today: 0, cap: 10 });
   });
 
   it('POST niveau : lance `autonomie` avec le niveau et le registre du serveur, rend l’état relu', async () => {

@@ -62,6 +62,7 @@ import type { AutonomyRunInput } from './autonomy.ts';
 import { readAutonomy } from '../autonomy/file.ts';
 import { isProposableToolName } from '../runs/proposals.ts';
 import { readRunAuto } from '../runs/store.ts';
+import { currentConfig } from '../config.ts';
 import type { DecideItem, DecideQueue } from './decide.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import type { IndexedRun, RunIndex } from './index.ts';
@@ -1987,8 +1988,10 @@ export function createApp(options: AppOptions): Hono {
       createdAt: entry.meta.createdAt,
       quality: parseQualityMark(entry.marks.qualite, now),
       auto: readRunAuto((entry.meta as { auto?: unknown }).auto) !== null,
+      // Présent, valide ou non : un champ mal formé compte dans le plafond comme dans le CLI (ADR-0050).
+      declenche: (entry.meta as { declencheur?: unknown }).declencheur !== undefined,
     }));
-    return buildAutonomyView({ read: readAutonomy(), actions, runs, now });
+    return buildAutonomyView({ read: readAutonomy(), actions, runs, now, cap: currentConfig().values.autoRunsPerDay });
   };
 
   app.get('/api/autonomy', (c) => c.json(autonomyView(c)));
