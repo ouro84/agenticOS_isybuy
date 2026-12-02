@@ -71,6 +71,21 @@ Un run lancé par une tâche planifiée n'est pas automatique : ni plafond, ni c
 - **Écriture comme un run dans `runs/`** (D284) : trop lourd pour un changement de planning.
 - **Supprimer la tâche héritée à la reprise** : désactiver suffit et se défait d'un clic dans le Planificateur.
 
+## Précisions de réalisation
+
+Ce que le code fait de plus ou de plus précis que les décisions ci-dessus :
+
+- **Une plage de répétition dure au moins N heures** : le Planificateur refuse une durée plus courte que l'intervalle. Le modèle « toutes les N heures » exige donc `fin - début >= N h` en plus de `début < fin`.
+- **Hebdomadaire du lundi au vendredi, chaque semaine** devient « jours ouvrés » à la validation : c'est le même déclencheur, et une relecture le reconnaît ainsi.
+- **`set` et `enable` refusent** quand une tâche active du même nom existe dans un autre dossier de `taskFolders` (l'action partirait deux fois). L'ADR ne le disait que de `set`.
+- **Reprise, relecture différente** : l'ancienne tâche reste active, et la tâche créée est désactivée (jamais deux tâches actives). Désactivation de l'ancienne ratée : la nouvelle est désactivée aussi.
+- **Reconnaissance d'une commande** : l'emplacement de `node` et du `cli.ts` n'est pas comparé à la lettre (une copie du code ou un Node mis à jour ne rend pas la tâche illisible) ; il est réécrit à la prochaine écriture. Conhost, la forme `run <action>` et chaque jeton de paramètre restent contrôlés strictement.
+- **Garde d'écriture** : `runScheduleOp` refuse toute écriture hors de `scheduleFolder` ; la seule exception est la désactivation de l'ancienne tâche pendant `reprendre`.
+- **Relecture après écriture** : `refreshFresh()` attend la lecture en vol (commencée avant l'écriture, donc périmée) puis en lance une neuve.
+- **Corps de la requête** : `{ op: 'set', modele: { type, ... }, params? }`, `modele` ayant exactement les clés du modèle (`heure`, `jours`, `semaines`, `heures`, `debut`, `fin`). Corps limité à 4 Ko.
+- **Interface** : le bloc importe les modèles purs de `src/schedule/models.ts` (sans dépendance Node) pour valider le formulaire et calculer l'aperçu avec les mêmes règles que le serveur. C'est la seule exception à « le front n'importe rien de `src/` ».
+- **Aperçu** : les semaines d'un intervalle se comptent à partir du lundi de la semaine du jour d'ancrage de la tâche lue (vérifié sur la tâche réelle `fin-de-sprint`). Une plage « toutes les N heures » compte sa fin comme un passage. Le Planificateur fait foi pour le prochain passage réel.
+
 ## Conséquences
 
 - ADR-0004 : `schedule sync` n'aura pas lieu ; le CLI `schedule` le remplace. ADR-0018 : la lecture expose en plus le déclencheur, la commande et l'état « modifiable ou lecture seule » de chaque tâche, toujours par la commande fixe.

@@ -173,7 +173,14 @@ Un paramètre `type: questions` déclare une action qui sait traiter les questio
 ### 6.6 Planification
 
 - R23. Le Planificateur de tâches Windows reste l'ordonnanceur (ADR-0004). Les routines AgentPO basculent une par une de `Invoke-Routine.ps1` vers `agenticos run`.
-- R24. Le dashboard affiche pour chaque action planifiée son prochain passage et le résultat du dernier.
+- R24. Le dashboard affiche pour chaque action planifiée son prochain passage et le résultat du dernier. Depuis la fiche, il montre aussi le réglage lu de la tâche, et pourquoi elle est en lecture seule quand elle l'est (R150 à R156).
+- R150. **Planifier depuis la fiche** (#75, ADR-0051). Le bloc « Planification » de la fiche crée, modifie, active, désactive ou supprime la tâche du Planificateur d'une action, sans ouvrir le Planificateur. Le Planificateur reste la vérité ; `agenticos schedule set|enable|disable|delete|reprendre <action>` est le seul code qui l'écrit, et le serveur le lance par le launcher (`POST /api/schedule/:actionId`).
+- R151. **Quatre fréquences.** Quotidien, jours ouvrés, hebdomadaire (un jour au moins, toutes les 1 à 4 semaines), toutes les N heures (N de 1 à 23, dans une plage). Heure à la minute. Un déclencheur lu qui n'en est pas un (plusieurs déclencheurs, date de fin, délai aléatoire, autre type) est « hors modèles » : lecture seule.
+- R152. **Périmètre.** Les écritures visent `<scheduleFolder><action>` (`\AgenticOS\`, configurable, dans `taskFolders`) d'une action planifiable du registre. Une action à paramètre obligatoire ou `cloud-trigger` ne se planifie pas. Une tâche d'un autre dossier (`\AgentPO\`), hors modèles ou de commande étrangère est en lecture seule avec sa raison ; `serveur`, `prune` et tout nom hors registre ne sont jamais touchés.
+- R153. **Rien de non fiable dans la ligne de commande de la tâche** (ADR-0015). Elle est construite à partir de l'identifiant du registre, de `process.execPath`, de la racine du code et de valeurs de paramètres bornées par le motif du manifeste et un jeu fermé de caractères ; `agenticos run` revalide à chaque passage.
+- R154. **Paramètres.** Un paramètre facultatif de type `string` avec `pattern` se choisit au formulaire ; une valeur vide ou égale au défaut n'est pas écrite. Une date vide d'un rituel veut dire « la prochaine séance non passée » (résolue par AgentPO, pas par l'OS).
+- R155. **Suppression à deux clics, désactivation sans perte.** Supprimer exige une confirmation ; désactiver suffit pour une pause.
+- R156. **Reprendre une tâche héritée.** « Reprendre sous \AgenticOS\ » crée la même tâche, la relit, puis désactive l'ancienne sans la supprimer ; jamais deux tâches actives pour une action. Les tests ne touchent jamais le Planificateur ; la preuve qu'une tâche créée depuis l'IHM tourne à l'heure dite est un run réel d'Arnaud.
 
 ### 6.7 Alertes
 
