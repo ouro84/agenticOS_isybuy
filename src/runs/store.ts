@@ -20,6 +20,7 @@ import { MAX_QUESTIONS, QUESTION_ID_PATTERN, RESERVED_QUESTION_IDS } from './que
 import type { Question } from './questions.ts';
 import { LIVENESS_MARGIN_MS, queueMaxWaitMs, runBudgetMs } from './queue.ts';
 import { appendixSections, formatDuration, renderReport } from './report.ts';
+import { parseResume } from './resume.ts';
 import { TECHNICAL_STATES, VERDICTS, isFinal } from './status.ts';
 import type { RunStatus } from './status.ts';
 import { readPieces } from '../subjects/pieces.ts';
@@ -196,6 +197,8 @@ export interface RunMeta {
   auto?: RunAuto | null;
   /** Issue du geste automatique d'un run fini, écrite par son worker seulement si l'action est au niveau `automatique`. */
   autoFollowUp?: AutoFollowUp | null;
+  /** Résumé du CR en une phrase (ligne RESUME, ADR-0048), écrit par le worker après la garde ; absent sans phrase. Relu : revalidé, sinon null. */
+  resume?: string | null;
 }
 
 /** Dossier des runs : `AGENTICOS_RUNS_DIR`, sinon `runsDir` de la configuration (ADR-0026), sinon `<racine>/runs`. */
@@ -446,6 +449,8 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     // Échelle d'autonomie (ADR-0047) : absents hors geste automatique ; forme revérifiée, sinon null.
     ...(Object.hasOwn(raw, 'auto') && { auto: readRunAuto(raw.auto) }),
     ...(Object.hasOwn(raw, 'autoFollowUp') && { autoFollowUp: readAutoFollowUp(raw.autoFollowUp) }),
+    // Résumé (ADR-0048) : donnée synchronisée, donc modifiable ; repassé par la garde, sinon null.
+    ...(Object.hasOwn(raw, 'resume') && { resume: parseResume(raw.resume).resume ?? null }),
   };
 }
 
@@ -573,7 +578,7 @@ export function finishRun(
   id: string,
   result: { status: RunStatus; cause: string | null; exitCode?: number | null },
   body: string,
-  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'costByModel' | 'reportedCostByModel' | 'sessionId' | 'permissionDenials' | 'outputs' | 'proposals' | 'proposalsError' | 'questions' | 'questionsError' | 'treatedQuestions' | 'treatedQuestionsError'>> = {},
+  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'costByModel' | 'reportedCostByModel' | 'sessionId' | 'permissionDenials' | 'outputs' | 'proposals' | 'proposalsError' | 'questions' | 'questionsError' | 'treatedQuestions' | 'treatedQuestionsError' | 'resume'>> = {},
   options: { runnerLaunched?: boolean } = {},
 ): RunMeta {
   const current = { ...completeMeta(readMeta(id)), ...extra };

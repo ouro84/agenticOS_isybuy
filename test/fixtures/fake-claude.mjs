@@ -116,13 +116,16 @@ process.stdin.on('end', async () => {
   const session = emittedSession();
   const pad = Number(process.env.FAKE_CLAUDE_PAD) > 0 ? Number(process.env.FAKE_CLAUDE_PAD) : 0;
   const cost = process.env.FAKE_CLAUDE_COST === undefined ? undefined : Number(process.env.FAKE_CLAUDE_COST);
+  // Message final imposé (#9, ligne RESUME) : remplace le `result` du scénario rejoué.
+  const forced = process.env.FAKE_CLAUDE_RESULT;
   const lines = readFileSync(path.join(import.meta.dirname, 'claude', `${replay}.jsonl`), 'utf8').trim().split('\n');
   for (const line of lines) {
     let out = line;
-    if (session !== undefined || cost !== undefined || pad > 0) {
+    if (session !== undefined || cost !== undefined || pad > 0 || forced !== undefined) {
       const event = JSON.parse(line);
       if (session !== undefined && 'session_id' in event) event.session_id = session;
       if (cost !== undefined && event.type === 'result') event.total_cost_usd = cost;
+      if (forced !== undefined && event.type === 'result') event.result = forced;
       if (pad > 0 && event.type === 'result' && typeof event.result === 'string') {
         const cut = event.result.indexOf('\n');
         event.result = `${event.result.slice(0, cut)}\n${'é'.repeat(pad)}${event.result.slice(cut)}`;

@@ -418,3 +418,103 @@ describe('lecture de /api/persona', () => {
     await assert.rejects(loadPersona(fake));
   });
 });
+
+/** Persona avec des sous-blocs de ton sur run_ok (jarvis et glados) et run_panne (prudent, jarvis seule). */
+function tonePersona(over: { part_glados?: number; empreinte?: string } = {}): PersonaPayload {
+  const base = noelPersona({ part_noel: 1, ...over });
+  return {
+    ...base,
+    evenements: {
+      ...base.evenements,
+      run_ok: {
+        ...base.evenements.run_ok!,
+        confiant: { jarvis: ['cj1', 'cj2', 'cj3', 'cj4', 'cj5'], glados: ['cg1', 'cg2', 'cg3', 'cg4', 'cg5'] },
+        prudent: { jarvis: ['pj1', 'pj2', 'pj3', 'pj4', 'pj5'] },
+      },
+      run_panne: { ...base.evenements.run_panne!, prudent: { jarvis: ['pp1 {cause}', 'pp2 {cause}', 'pp3 {cause}', 'pp4 {cause}', 'pp5 {cause}'] } },
+    },
+  };
+}
+
+describe('ton (ADR-0048) : tirage dans les sous-blocs', () => {
+  it('ton confiant : toujours le sous-bloc confiant, glados selon part_glados', () => {
+    const jarvisOnly = createPersonaPicker(seeded(4), tonePersona({ part_glados: 0 }), { festive: yes });
+    const gladosOnly = createPersonaPicker(seeded(4), tonePersona({ part_glados: 1 }), { festive: yes });
+    for (let i = 0; i < 50; i += 1) {
+      assert.match(jarvisOnly.pick('run_ok', ALL_VARS, { ton: 'confiant' }) ?? '', /^cj\d$/);
+      assert.match(gladosOnly.pick('run_ok', ALL_VARS, { ton: 'confiant' }) ?? '', /^cg\d$/);
+    }
+  });
+
+  it('ton prudent : le sous-bloc prudent passe avant Noël ; sans sous-bloc, ordinaire et jamais de Noël', () => {
+    const picker = createPersonaPicker(seeded(6), tonePersona(), { festive: yes });
+    for (let i = 0; i < 50; i += 1) assert.match(picker.pick('run_ok', ALL_VARS, { ton: 'prudent' }) ?? '', /^pj\d$/);
+    const noSub = createPersonaPicker(seeded(6), noelPersona({ part_noel: 1 }), { festive: yes });
+    for (let i = 0; i < 100; i += 1) assert.ok(!isNoel(noSub.pick('run_ok', ALL_VARS, { ton: 'prudent' })));
+  });
+
+  it('ton neutre, absent, ou sans sous-bloc (confiant) : suites identiques au tirage d’avant #9, aucun aléa de plus', () => {
+    const events = ['run_ok', 'run_panne', 'inbox_zero', 'cr_oublie', 'lien_coupe'] as const;
+    const run = (p: PersonaPayload, ton?: 'neutre' | 'confiant') => {
+      const dice = counting(seeded(31));
+      const picker = createPersonaPicker(dice.random, p, { festive: yes });
+      const drawn: (string | null)[] = [];
+      for (let i = 0; i < 60; i += 1) for (const event of events) drawn.push(picker.pick(event, { ...ALL_VARS, jours: '4' }, ton ? { ton } : {}));
+      return { drawn, calls: dice.calls() };
+    };
+    const reference = run(noelPersona());
+    assert.deepEqual(run(noelPersona(), 'neutre'), reference);
+    assert.deepEqual(run(noelPersona(), 'confiant'), reference);
+  });
+
+  it('sous-bloc sans réplique utilisable : repli sur l’ordinaire (prudent : toujours sans Noël)', () => {
+    const picker = createPersonaPicker(seeded(2), tonePersona(), { festive: yes });
+    for (let i = 0; i < 30; i += 1) {
+      const line = picker.pick('run_panne', { action: 'X', duree: '1 s', cause: null }, { ton: 'prudent' });
+      assert.ok(line !== null && !line.startsWith('pp'), String(line));
+    }
+  });
+
+  it('sacs propres à chaque sous-bloc : un sac entier avant de recommencer', () => {
+    const picker = createPersonaPicker(seeded(9), tonePersona({ part_glados: 0 }), { festive: yes });
+    const first = Array.from({ length: 5 }, () => picker.pick('run_ok', ALL_VARS, { ton: 'confiant' }));
+    assert.deepEqual([...first].sort(), ['cj1', 'cj2', 'cj3', 'cj4', 'cj5']);
+  });
+
+  it('countLines compte les sous-blocs', () => {
+    assert.equal(countLines(tonePersona()), countLines(noelPersona()) + 15 + 5);
+  });
+});
+
+describe('{resume} (ADR-0048) : préférence au tirage', () => {
+  const withResume = (): PersonaPayload => ({
+    ...persona(),
+    evenements: { ...persona().evenements, run_ok: { jarvis: ['« {action} » est bouclé. {resume}', 'R2 {resume}', 'A {action}', 'D', 'E'] } },
+  });
+
+  it('un résumé et des répliques à {resume} : seules celles-là sont tirées', () => {
+    const picker = createPersonaPicker(seeded(12), withResume());
+    for (let i = 0; i < 40; i += 1) {
+      const line = picker.pick('run_ok', { ...ALL_VARS, resume: 'Six doublons trouvés.' }) ?? '';
+      assert.ok(line.endsWith('Six doublons trouvés.'), line);
+    }
+  });
+
+  it('sans résumé : les répliques à {resume} sont écartées, le tirage reste celui d’avant', () => {
+    const picker = createPersonaPicker(seeded(12), withResume());
+    for (let i = 0; i < 40; i += 1) assert.ok(!(picker.pick('run_ok', { ...ALL_VARS, resume: null }) ?? '').includes('bouclé'));
+  });
+
+  it('une banque sans {resume} reste tirée en entier même avec un résumé', () => {
+    const picker = createPersonaPicker(seeded(12), persona());
+    const seen = new Set(Array.from({ length: 5 }, () => picker.pick('run_ok', { ...ALL_VARS, resume: 'x' })));
+    assert.equal(seen.size, 5);
+  });
+
+  it('lot_termine garde son tirage entier : sa variable {resume} n’est pas celle d’un run', () => {
+    const p: PersonaPayload = { ...persona(), evenements: { lot_termine: { jarvis: ['L1 {resume}', 'L2', 'L3', 'L4', 'L5'] } } };
+    const picker = createPersonaPicker(seeded(12), p);
+    const seen = new Set(Array.from({ length: 5 }, () => picker.pick('lot_termine', { n: '2', resume: '2 OK' })));
+    assert.equal(seen.size, 5);
+  });
+});

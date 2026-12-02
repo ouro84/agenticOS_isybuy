@@ -223,6 +223,8 @@ function finished(run: RunSummary, now: number): Signal {
       cout: run.costUsd,
       cause: run.cause,
       n_propositions: null,
+      // Phrase de l'agent (ADR-0048) : absente sans résumé, les répliques à {resume} sont alors écartées.
+      ...(run.resume ? { resume: run.resume } : {}),
     },
   });
 }

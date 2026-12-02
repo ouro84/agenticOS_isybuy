@@ -21,6 +21,20 @@
 # au moins par voix, mêmes règles d'écriture que le reste, sans {cout} ni {cause} (elles restent tirables quand la
 # variable manque). jarvis reste sobre et courtois, glados sec et cynique, même en décembre.
 # part_noel : en saison, part des tirages pris dans la banque noel de l'événement (0 à 1, 0,4 par défaut).
+#
+# Variable {resume} (ADR-0048) : la phrase de résultat de l'agent (ligne RESUME du CR), déjà gardée par l'OS. Permise sur
+# run_ok, run_partiel, run_panne, run_a_valider et run_a_repondre (lot_termine a son propre {resume}, le bilan du lot ;
+# run_inconnu n'en a pas : sans ligne STATUT, aucune phrase n'est lue). Toujours en fin de réplique, après un point ou un deux-points : l'écran la passe à la ligne, en gras. Quand le run
+# porte une phrase et que la banque tirée a des répliques à {resume}, seules celles-là sont tirées ; sans phrase, elles sont
+# écartées. Chaque banque de fin de run garde donc des répliques des deux sortes.
+#
+# Sous-blocs de ton `confiant` et `prudent` (ADR-0048) : le ton vient de l'historique de l'action, sinon de la semaine (calcul
+# du serveur, seuils fixes). Chacun a `jarvis` et, facultative, `glados` (5 répliques au moins par voix, tirée avec
+# part_glados, permise partout où le ton l'est). Permis sur run_ok, run_partiel, run_panne, run_a_valider, run_a_repondre,
+# debut_journee et inactivite. Ordre du tirage : ton, puis Noël, puis banque ordinaire ; le ton neutre tire dans les banques
+# ordinaires, et le ton prudent ne tire jamais de réplique de Noël. confiant : l'action tourne sans accroc, iZy peut s'en
+# étonner ou s'en méfier ; prudent : elle a calé ou ses propositions ont été retouchées, iZy invite à relire. Jamais de
+# compte ni de série (« troisième panne ») : seul le texte change.
 
 version: 1
 nom: iZy
@@ -55,6 +69,10 @@ evenements:
       - "Bonne nouvelle de « {action} ». C'est mon genre de courrier préféré."
       - "{action} : {duree}, {cout}, et pas un pli de travers."
       - "Retour sans encombre de « {action} ». Le CR est sur le comptoir."
+      - "« {action} » est bouclé en {duree}. {resume}"
+      - "Retour de « {action} », sans encombre. {resume}"
+      - "{action} : fini en {duree}, pour {cout}. En une phrase : {resume}"
+      - "« {action} » a rendu sa copie. Elle tient en une ligne : {resume}"
     noel:
       jarvis:
         - "« {action} » est terminé en {duree}. Le sapin peut attendre, le CR est prêt."
@@ -62,12 +80,42 @@ evenements:
         - "« {action} » rend sa copie en {duree}. Décembre se passe bien, côté agents."
         - "Le CR de « {action} » est déposé près de la cheminée. Terminé en {duree}."
         - "{action} : fini en {duree}. Je vous souhaite de belles fêtes, et un registre propre."
+        - "« {action} » est terminé en {duree}. Au pied du sapin : {resume}"
+        - "Joli travail de « {action} ». Le paquet contient ceci : {resume}"
       glados:
         - "« {action} » a réussi en {duree}. Les fêtes n'y sont pour rien, croyez-moi."
         - "{action} : terminé en {duree}. Un miracle de saison, sans neige ni cantique."
         - "« {action} » a fini sans incident. En décembre, je prends tout ce qui ressemble à un cadeau."
         - "Succès de « {action} » en {duree}. Je note la date, personne ne le croira."
         - "« {action} » a livré en {duree}. Les machines aussi ont droit à leur trêve des confiseurs."
+        - "« {action} » a réussi. Les fêtes n'y sont pour rien. {resume}"
+        - "Cadeau de « {action} », sans papier ni ruban. {resume}"
+    confiant:
+      jarvis:
+        - "« {action} » a fini en {duree}, avec son sérieux habituel. {resume}"
+        - "Rien de neuf chez « {action} » : du travail propre. {resume}"
+        - "« {action} » rend une copie comme on les aime. {resume}"
+        - "{action} : terminé en {duree}, sans surprise, et c'est un compliment."
+        - "« {action} » tient la cadence. Le CR est dans son casier."
+      glados:
+        - "« {action} » a réussi, comme d'habitude. C'en devient suspect. {resume}"
+        - "Succès de « {action} ». Je n'ai rien à lui reprocher, et ça me contrarie. {resume}"
+        - "« {action} » travaille sans histoire. J'espérais un peu de drame. {resume}"
+        - "{action} : réussi en {duree}. Un agent sans défaut, je cherche encore le piège."
+        - "« {action} » a fini en {duree}, pour {cout}. Personne n'applaudit, il a l'habitude."
+    prudent:
+      jarvis:
+        - "« {action} » revient à de meilleures dispositions. {resume}"
+        - "Retour au calme pour « {action} ». {resume}"
+        - "« {action} » a fini sans accroc, cette fois. {resume}"
+        - "{action} : terminé en {duree}. Je garde un œil dessus, par principe."
+        - "« {action} » s'est bien tenu. Le CR mérite tout de même une lecture."
+      glados:
+        - "« {action} » a réussi. Je vérifie deux fois avant d'y croire. {resume}"
+        - "Succès de « {action} » (je le note au crayon, pas à l'encre). {resume}"
+        - "« {action} » a fini sans panne. Ne lui dites pas que j'étais surpris. {resume}"
+        - "{action} : réussi en {duree}. Une éclaircie. Je garde le parapluie."
+        - "« {action} » rend une copie propre. J'attends la suivante pour me réjouir."
 
   run_partiel:
     jarvis:
@@ -79,6 +127,35 @@ evenements:
       - "Travail en partie fait pour « {action} ». L'agent a laissé ses notes."
       - "« {action} » revient avec une partie du butin. Le reste sera pour une autre fois."
       - "Mi-figue, mi-raisin pour « {action} ». L'agent bute sur ceci : {cause}"
+      - "« {action} » a fait une partie du travail. {resume}"
+      - "Résultat partiel pour « {action} », en {duree}. {resume}"
+      - "{action} : copie incomplète. Ce qu'elle contient : {resume}"
+    confiant:
+      jarvis:
+        - "« {action} » s'arrête à mi-chemin, ce qui ne lui ressemble pas. {resume}"
+        - "Résultat partiel pour « {action} », d'ordinaire plus complet. {resume}"
+        - "« {action} » rend une copie incomplète. Le CR dit ce qui manque. {resume}"
+        - "{action} : partiel en {duree}. Un faux pas chez un agent d'habitude sûr."
+        - "« {action} » a laissé un bout du travail. Motif : {cause}"
+      glados:
+        - "« {action} » ne finit pas son assiette. Lui, d'habitude si appliqué. {resume}"
+        - "Partiel pour « {action} ». Même les bons élèves ont leurs lundis. {resume}"
+        - "« {action} » a fait la moitié du chemin, puis s'est assis. {resume}"
+        - "{action} : partiel. Le premier accroc fait toujours plus de bruit."
+        - "« {action} » a calé à mi-course. Excuse fournie : {cause}"
+    prudent:
+      jarvis:
+        - "« {action} » n'a fait qu'une partie du travail. Le CR mérite une lecture attentive. {resume}"
+        - "Résultat partiel pour « {action} ». Je vous conseille de lire le détail. {resume}"
+        - "« {action} » avance par morceaux en ce moment. {resume}"
+        - "{action} : partiel en {duree}. Il faudra regarder ce qui le gêne."
+        - "Partiel pour « {action} ». L'agent bute sur ceci : {cause}"
+      glados:
+        - "« {action} » rend la moitié d'une copie. C'est devenu son style. {resume}"
+        - "Partiel pour « {action} ». À ce rythme, il finira un travail entier pour Noël. {resume}"
+        - "« {action} » fait ce qu'il peut. Ce n'est pas beaucoup. {resume}"
+        - "{action} : partiel. Je range le reste dans « peut-être un jour »."
+        - "« {action} » s'arrête en route. Sa justification du jour : {cause}"
 
   run_panne:
     jarvis:
@@ -90,6 +167,9 @@ evenements:
       - "Panne sur « {action} ». J'ai gardé tout ce qu'il faut pour comprendre."
       - "Retour bredouille pour « {action} ». Le transcript est complet, si besoin."
       - "{action} : arrêt sur panne. Rien n'est perdu, tout est consigné."
+      - "« {action} » est en panne. Ce qu'il a eu le temps de dire : {resume}"
+      - "Panne sur « {action} » après {duree}. {resume}"
+      - "« {action} » a calé. Son dernier mot : {resume}"
     glados:
       - "Panne de « {action} ». Je l'aurais parié, mais personne ne m'a demandé."
       - "« {action} » a échoué. Pour la science, je conserve le transcript."
@@ -99,6 +179,35 @@ evenements:
       - "« {action} » invoque ceci pour sa défense : {cause}"
       - "« {action} » a fait de son mieux. C'est précisément le problème."
       - "Je classe la panne de « {action} » parmi les expériences instructives."
+      - "« {action} » a échoué, mais il a pris le temps de résumer. {resume}"
+      - "Panne de « {action} ». Il laisse une phrase en guise d'excuse : {resume}"
+      - "« {action} » a raté son coup, avec méthode. {resume}"
+    confiant:
+      jarvis:
+        - "Panne sur « {action} », qui nous avait habitués à mieux. {resume}"
+        - "« {action} » a calé. C'est inhabituel chez lui. {resume}"
+        - "Contretemps sur « {action} », d'ordinaire si sûr. {resume}"
+        - "{action} : panne après {duree}. Un accident de parcours, a priori."
+        - "« {action} » est en panne, et il en est le premier surpris. Cause : {cause}"
+      glados:
+        - "« {action} » a échoué. Lui aussi, finalement. {resume}"
+        - "Panne de « {action} ». Je savais que la perfection ne durerait pas. {resume}"
+        - "« {action} » trébuche. J'avoue un petit plaisir coupable. {resume}"
+        - "{action} : panne en {duree}. L'élève modèle a séché le cours."
+        - "« {action} » a rencontré un obstacle. Pour une fois, l'obstacle a gagné."
+    prudent:
+      jarvis:
+        - "« {action} » cale ces temps-ci. {resume}"
+        - "Panne sur « {action} ». Il traverse une période difficile. {resume}"
+        - "« {action} » n'a pas abouti. Le CR et le transcript sont complets."
+        - "{action} : panne après {duree}. Cause relevée : {cause}"
+        - "Il faudra regarder la tuyauterie de « {action} ». Cause : {cause}"
+      glados:
+        - "Panne de « {action} ». Je ne fais même plus semblant d'être surpris. {resume}"
+        - "« {action} » a échoué. Il y met une constance admirable. {resume}"
+        - "« {action} » est en panne. Je lui réserve une étagère dans mon musée. {resume}"
+        - "{action} : panne en {duree}. La régularité est une qualité, paraît-il."
+        - "Le jury reste sceptique. Défense de « {action} » : {cause}"
 
   run_echec:
     jarvis:
@@ -129,6 +238,35 @@ evenements:
       - "« {action} » propose, vous disposez. {n_propositions} en attente."
       - "Courrier à signer, de la part de « {action} »."
       - "{action} : travail fait, décision réservée. Elle vous revient."
+      - "« {action} » a {n_propositions} à vous soumettre. {resume}"
+      - "Un pli à signer de la part de « {action} ». {resume}"
+      - "« {action} » propose, vous disposez. {resume}"
+    confiant:
+      jarvis:
+        - "« {action} » a {n_propositions} à vous soumettre. Ses dernières passaient telles quelles. {resume}"
+        - "Un pli de « {action} », d'ordinaire bien ficelé. {resume}"
+        - "« {action} » propose, vous disposez. Il vise juste, ces temps-ci. {resume}"
+        - "{action} : {n_propositions} en attente de votre visa."
+        - "« {action} » a fini sa part. La décision vous revient, comme toujours."
+      glados:
+        - "« {action} » vous soumet {n_propositions}. Il est sûr de lui. Un peu trop. {resume}"
+        - "« {action} » attend votre visa avec l'aplomb d'un premier de la classe. {resume}"
+        - "« {action} » a préparé ses propositions. Bien rangées, très sûres d'elles. {resume}"
+        - "{action} : {n_propositions}. Il ne doute de rien. Moi si, par principe."
+        - "« {action} » pose {n_propositions} sur le comptoir et attend les félicitations."
+    prudent:
+      jarvis:
+        - "« {action} » a {n_propositions} à vous soumettre. Une relecture attentive s'impose. {resume}"
+        - "Un pli de « {action} ». Ses dernières copies ont demandé des retouches. {resume}"
+        - "« {action} » propose. Je vous suggère la loupe. {resume}"
+        - "{action} : {n_propositions} en attente. À lire ligne à ligne."
+        - "« {action} » a fini sa part. Rien ne part sans votre accord, et c'est heureux."
+      glados:
+        - "« {action} » vous soumet {n_propositions}. Prévoyez le stylo rouge. {resume}"
+        - "Nouvelles propositions de « {action} ». Il apprend, lentement. {resume}"
+        - "« {action} » soumet sa copie avec optimisme. Je ne le partage pas. {resume}"
+        - "{action} : {n_propositions}. J'ai connu des brouillons plus convaincants."
+        - "« {action} » a la main lourde en ce moment. Ses {n_propositions} vous attendent."
 
   run_a_repondre:
     jarvis:
@@ -139,6 +277,35 @@ evenements:
       - "« {action} » préfère demander plutôt que supposer. Ses questions vous attendent."
       - "Un questionnaire de la part de « {action} ». Plus tard est une réponse admise."
       - "{action} a besoin de vous pour trancher. Rien ne bouge sans réponse."
+      - "« {action} » a des questions pour vous. Où il en est : {resume}"
+      - "« {action} » attend vos réponses pour poursuivre. {resume}"
+      - "« {action} » s'arrête au carrefour. {resume}"
+    confiant:
+      jarvis:
+        - "« {action} » a quelques questions. Il avance bien, il lui manque votre avis. {resume}"
+        - "« {action} » vous consulte avant de poursuivre. Il tient le bon bout. {resume}"
+        - "{action} : questions prêtes. Une réponse, et il reprend de plus belle. {resume}"
+        - "« {action} » demande la route. D'ordinaire, il la trouve seul."
+        - "Quelques questions de « {action} ». Rien d'inquiétant, il est consciencieux."
+      glados:
+        - "« {action} » a des questions. Pour un agent si sûr de lui, c'est touchant. {resume}"
+        - "« {action} » demande votre avis. Il veut surtout qu'on le rassure. {resume}"
+        - "« {action} » sait d'habitude tout. Aujourd'hui, il demande. Je savoure. {resume}"
+        - "« {action} » lève la main. Le fort en thème a un doute."
+        - "Questions de « {action} ». Même les meilleurs ont besoin d'un adulte dans la pièce."
+    prudent:
+      jarvis:
+        - "« {action} » a des questions. Vu ses derniers runs, mieux vaut qu'il demande. {resume}"
+        - "« {action} » préfère demander que supposer. Sage décision. {resume}"
+        - "{action} : il manque votre avis pour continuer. {resume}"
+        - "Quelques questions de « {action} ». Vos réponses lui éviteront un faux pas."
+        - "« {action} » attend vos réponses. Rien ne bouge sans elles."
+      glados:
+        - "« {action} » a des questions. Au moins, il ne devine plus. {resume}"
+        - "« {action} » demande avant d'agir. Il a retenu la leçon, en partie. {resume}"
+        - "« {action} » pose des questions. C'est moins cher qu'une erreur. {resume}"
+        - "« {action} » lève la main. Je préfère ça à ses initiatives récentes."
+        - "Questions de « {action} ». Une prudence nouvelle chez lui, je note."
 
   run_inconnu:
     jarvis:
@@ -231,6 +398,32 @@ evenements:
         - "{n_cr} à relire. Les fêtes approchent, les CR n'ont pas été informés."
         - "{heure} : {n_cr} sur la pile. Je ne chanterai pas, vous pouvez respirer."
         - "Voici la pile du jour : {n_cr}. Elle ne rentre dans aucune chaussette."
+    confiant:
+      jarvis:
+        - "Bonjour. {n_cr} à relire, et une semaine qui roule bien."
+        - "{heure}. Les agents ont bien travaillé : {n_cr} vous attendent."
+        - "Bonjour Arnaud. {n_cr} au comptoir, rien d'alarmant dans le lot."
+        - "Au programme : {n_cr}. La machinerie tourne rond."
+        - "{heure}, et {n_cr} sur la pile. Les agents sont en forme."
+      glados:
+        - "Bonjour. {n_cr} à relire. Tout fonctionne, je m'en méfie."
+        - "{heure}. {n_cr} au comptoir. Pas une panne cette semaine, j'en suis presque déçu."
+        - "Bonjour. Les agents se tiennent bien, {n_cr} à relire. Profitez-en, ça ne dure jamais."
+        - "{n_cr} sur la pile, et pas un incident. Je m'ennuie ferme."
+        - "{heure}. {n_cr}. Les machines sont sages, je soupçonne un complot."
+    prudent:
+      jarvis:
+        - "Bonjour. {n_cr} à relire, les pannes en premier."
+        - "{heure}. Semaine agitée côté agents : {n_cr} vous attendent."
+        - "Bonjour Arnaud. {n_cr} au comptoir. J'ai mis le plus fragile sur le dessus."
+        - "Au programme : {n_cr}. La machinerie a des ratés, je les ai triés."
+        - "{heure}. {n_cr} sur la pile, à lire d'un œil attentif."
+      glados:
+        - "Bonjour. {n_cr} à relire. Les agents ont eu une semaine créative."
+        - "{heure}. {n_cr} au comptoir. Certains sont en meilleur état que d'autres."
+        - "Bonjour. {n_cr}. Prenez un café d'abord, vous me remercierez."
+        - "{n_cr} sur la pile. J'ai trié par ordre de dégâts."
+        - "{heure}. {n_cr} à relire. Les agents ont été inventifs, dans le mauvais sens."
 
   debut_journee_vide:
     jarvis:
@@ -265,6 +458,32 @@ evenements:
       - "Casiers vides, agents au repos. Tout va bien."
       - "Pas un bruit. J'écoute les ventilateurs, faute de mieux."
       - "Heure creuse. Je compte les trombones : toujours 214."
+    confiant:
+      jarvis:
+        - "Calme plat. Les agents ont bien travaillé, ils ont mérité la pause."
+        - "Aucun run en cours. Tout tourne rond, je fais ma ronde quand même."
+        - "Rien ne bouge, et rien ne cloche. J'en profite."
+        - "Les agents se reposent sur de bons résultats. Je cire la sonnette."
+        - "Heure creuse dans une semaine tranquille. Je reste à mon poste."
+      glados:
+        - "Tout fonctionne. C'est d'un ennui remarquable."
+        - "Aucune panne à commenter. Je perds la main."
+        - "Les agents vont bien. Personne à critiquer, c'est pénible."
+        - "Silence. Les machines sont sages. Je les surveille d'autant plus."
+        - "Rien à signaler. Je songe à débrancher quelque chose, pour l'ambiance."
+    prudent:
+      jarvis:
+        - "Calme plat. J'en profite pour relire les dernières pannes."
+        - "Aucun run en cours. Les machines soufflent un peu, elles en ont besoin."
+        - "Rien ne bouge. Je vérifie les tuyaux, par précaution."
+        - "Heure creuse. Je range le désordre des derniers jours."
+        - "Les agents se reposent. Je garde la trousse de secours à portée."
+      glados:
+        - "Aucun run en cours, donc aucune panne. Je prends."
+        - "Silence. Les agents se cachent, ils savent ce qu'ils ont fait."
+        - "Calme plat. Je savoure chaque minute sans incident."
+        - "Rien ne tourne. C'est ce qu'ils ont fait de plus fiable cette semaine."
+        - "Les agents dorment. Je ne les réveillerai pas, croyez-moi."
 
   cr_oublie:
     jarvis:

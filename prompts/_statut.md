@@ -11,6 +11,12 @@ OK : toutes les sources ont répondu et toutes les sections de la consigne sont 
 PARTIEL : une source ou une section manque, le reste est produit.
 PANNE : rien d'exploitable n'est produit.
 
+La deuxième ligne donne le résultat du run en une phrase, seule sur sa ligne, sans mise en forme :
+
+RESUME: <le résultat en une phrase>
+
+En français, 160 caractères au plus, du texte simple : ni balise, ni Markdown, ni lien, ni adresse. Elle dit ce que le run a produit ou trouvé, pas ce qu'il a fait.
+
 A_VALIDER : le travail est fait, sauf des écritures que tu n'as pas le droit de faire seul. Ne les tente pas, ne les contourne pas. Termine le rapport par un seul bloc, sous cette forme exacte :
 
 ```propositions
@@ -36,4 +42,4 @@ Questions pour l'utilisateur, avec n'importe quel statut : termine le rapport pa
 
 `type` : `unique`, `multiple` ou `libre` (sans options). `id` : lettres, chiffres, `-` ou `_`, 40 caractères au plus, stable d'un run à l'autre pour une même question. 20 questions au plus. Une question reposée garde son `id`. `ref` (facultatif) : à quoi la question se rapporte (ticket, US, périmètre), sur une ligne, 120 caractères au plus ; il sert à retrouver le livrable à réviser.
 
-Le rapport suit, à partir de la deuxième ligne.
+Le rapport suit, à partir de la troisième ligne.

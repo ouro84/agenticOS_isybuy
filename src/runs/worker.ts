@@ -37,6 +37,8 @@ import { capReportBody, formatDuration } from './report.ts';
 import { maskSecrets } from './secrets.ts';
 import { awaitToasts, notifyRunEnd } from './toast.ts';
 import { isFinal, parseStatusLine } from './status.ts';
+import { RESUME_MAX, resumeAfterStatus } from './resume.ts';
+import type { ResumeCheck } from './resume.ts';
 import type { RunStatus } from './status.ts';
 import {
   appendTranscript, finishRun, isAlive, isRunIdShape, normalizeMeta, readMeta, readQuestionsFrom, readStopRequest, runPath, STOP_FILE, updateMetaUnlessFinal, writeJsonAtomic,
@@ -46,6 +48,29 @@ import type { RunMeta, StopRequest } from './store.ts';
 export interface Outcome {
   status: RunStatus;
   cause: string | null;
+}
+
+/** Verdicts déclarés par la ligne STATUT : seuls à porter un résumé (ADR-0048). */
+const DECLARED: readonly RunStatus[] = ['OK', 'PARTIEL', 'PANNE', 'A_VALIDER', 'A_REPONDRE'];
+
+/**
+ * Résumé lu sous la ligne STATUT (ADR-0048), seulement quand le verdict vient de l'agent ou du script : `lines` est le
+ * message final (claude, `maxLines` 1) ou la sortie standard (script, 5).
+ */
+export function readResume(status: RunStatus, lines: readonly string[] | null, maxLines: number): ResumeCheck | null {
+  if (!DECLARED.includes(status) || lines === null) return null;
+  return resumeAfterStatus(lines, maxLines);
+}
+
+/** Champ `resume` à écrire (absent sans phrase gardée) ; un refus ou une coupe laisse une ligne dans le transcript. */
+function resumeFields(id: string, check: ResumeCheck | null): { resume?: string } {
+  if (check === null) return {};
+  if (check.resume === undefined) {
+    appendTranscript(id, { stream: 'system', line: `résumé écarté : ${check.refused ?? 'motif inconnu'}` });
+    return {};
+  }
+  if (check.cut) appendTranscript(id, { stream: 'system', line: `résumé coupé à ${RESUME_MAX} caractères` });
+  return { resume: check.resume };
 }
 
 /** Attente du verrou par le worker : courte, un verrou indisponible ne fait que reporter au tour suivant. */
@@ -348,7 +373,8 @@ async function runWorkerCore(id: string): Promise<void> {
         }
         const stop = readStopRequest(id);
         const outcome = scriptOutcome(result, action.timeoutMs, stop);
-        finishOwn(id, { ...outcome, exitCode: result.exitCode }, scriptReport(result, action.timeoutMs, stop), outputs(action));
+        const resume = resumeFields(id, readResume(outcome.status, result.timedOut || result.stopped ? null : result.stdout, 5));
+        finishOwn(id, { ...outcome, exitCode: result.exitCode }, scriptReport(result, action.timeoutMs, stop), { ...outputs(action), ...resume });
         return;
       }
       case 'claude': {
@@ -418,6 +444,8 @@ async function runWorkerCore(id: string): Promise<void> {
         const found = extractQuestions(run.result?.result ?? '');
         for (const warning of found.warnings ?? []) appendTranscript(id, { stream: 'system', line: `questions : ${warning}` });
         if (action.provides === 'todo') writeTodoCache(id, run.result?.result ?? '');
+        const finalText = typeof run.result?.result === 'string' ? run.result.result : null;
+        const resume = resumeFields(id, readResume(outcome.status, finalText === null ? null : finalText.split(/\r?\n/), 1));
         finishOwn(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs, stop), {
           ...treatedFields(id, meta, run.result?.result ?? ''),
           ...outputs(action),
@@ -431,6 +459,7 @@ async function runWorkerCore(id: string): Promise<void> {
           reportedCostByModel: reportedByModel,
           ...(run.result?.session_id && { sessionId: run.result.session_id }),
           permissionDenials: run.result?.permission_denials ?? null,
+          ...resume,
         });
         return;
       }

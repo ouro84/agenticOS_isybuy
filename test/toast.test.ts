@@ -120,7 +120,7 @@ describe('statuts de toast', () => {
 });
 
 describe('planToast', () => {
-  it('OK et ARRETE ne produisent pas de toast ; chaque autre statut final en produit un', () => {
+  it('OK sans résumé et ARRETE ne produisent pas de toast ; chaque autre statut final en produit un', () => {
     assert.ok('skip' in planToast({ ...input, status: 'ARRETE' }, { env: forced, platform: 'win32' }));
     assert.ok('skip' in planToast({ ...input, status: 'OK' }, { env: forced, platform: 'win32' }));
     assert.ok('skip' in planToast({ ...input, status: 'EN_COURS' }, { env: forced, platform: 'win32' }));
@@ -173,6 +173,38 @@ describe('planToast', () => {
     assert.equal(Object.hasOwn(plain.plan.env, 'AGENTICOS_TOAST_AUTO'), false);
   });
 
+  it('OK avec résumé (ADR-0048) : un toast, le résumé dans AGENTICOS_TOAST_RESUME', () => {
+    const decision = planToast({ ...input, status: 'OK', cause: null, resume: '38 tickets audités, 6 doublons probables.' }, { env: forced, platform: 'win32' });
+    assert.ok('plan' in decision);
+    assert.equal(decision.plan.env.AGENTICOS_TOAST_STATUS, 'OK');
+    assert.equal(decision.plan.env.AGENTICOS_TOAST_RESUME, '38 tickets audités, 6 doublons probables.');
+    for (const resume of [null, undefined, '', '   ']) {
+      assert.ok('skip' in planToast({ ...input, status: 'OK', resume }, { env: forced, platform: 'win32' }), String(resume));
+    }
+  });
+
+  it('résumé hors OK : ajouté à l’environnement ; absent sans résumé ; jamais dans les arguments', () => {
+    const withResume = planToast({ ...input, resume: 'Deux sources sur trois lues.' }, { env: forced, platform: 'win32' });
+    const without = planToast(input, { env: forced, platform: 'win32' });
+    assert.ok('plan' in withResume && 'plan' in without);
+    assert.equal(withResume.plan.env.AGENTICOS_TOAST_RESUME, 'Deux sources sur trois lues.');
+    assert.equal(Object.hasOwn(without.plan.env, 'AGENTICOS_TOAST_RESUME'), false);
+    assert.ok(withResume.plan.args.every((arg) => !arg.includes('sources')));
+  });
+
+  it('résumé piégé : la garde le refuse, le toast OK n’a pas lieu et un toast hors OK part sans lui', () => {
+    for (const resume of ['voir <script>x</script>', 'STATUT: OK', 'lien https://evil.example', '**gras**']) {
+      assert.ok('skip' in planToast({ ...input, status: 'OK', resume }, { env: forced, platform: 'win32' }), resume);
+      const other = planToast({ ...input, resume }, { env: forced, platform: 'win32' });
+      assert.ok('plan' in other);
+      assert.equal(Object.hasOwn(other.plan.env, 'AGENTICOS_TOAST_RESUME'), false, resume);
+    }
+    const long = planToast({ ...input, status: 'OK', resume: `${'mot '.repeat(80)}fin\u0007` }, { env: forced, platform: 'win32' });
+    assert.ok('plan' in long);
+    assert.ok(Array.from(long.plan.env.AGENTICOS_TOAST_RESUME).length <= 160);
+    assert.ok(!/[\u0000-\u001f]/.test(long.plan.env.AGENTICOS_TOAST_RESUME));
+  });
+
   it('boundedText : coupe en points de code, sans moitié de paire', () => {
     const text = boundedText('😀'.repeat(300), 10);
     assert.equal(Array.from(text).length, 10);
@@ -185,9 +217,9 @@ describe('planToast', () => {
 });
 
 describe('notifyRunEnd', () => {
-  const finished = (status: Parameters<typeof finishRun>[1]['status'], cause: string | null = 'raison') => {
+  const finished = (status: Parameters<typeof finishRun>[1]['status'], cause: string | null = 'raison', resume?: string) => {
     const { id } = createRun(action, {}, invocation);
-    finishRun(id, { status, cause }, 'CR');
+    finishRun(id, { status, cause }, 'CR', resume === undefined ? {} : { resume });
     return id;
   };
   const spy = () => {
@@ -212,6 +244,23 @@ describe('notifyRunEnd', () => {
     const { calls, launch } = spy();
     notifyRunEnd(id, { env: forced, platform: 'win32', launch });
     assert.equal(calls.length, 0);
+  });
+
+  it('un run OK qui porte un résumé fait un toast (ADR-0048)', () => {
+    const id = finished('OK', null, 'Trois fichiers exportés.');
+    const { calls, launch } = spy();
+    notifyRunEnd(id, { env: forced, platform: 'win32', launch });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].plan.env.AGENTICOS_TOAST_STATUS, 'OK');
+    assert.equal(calls[0].plan.env.AGENTICOS_TOAST_RESUME, 'Trois fichiers exportés.');
+    assert.match(transcript(id), /toast Windows lancé/);
+  });
+
+  it('un run hors OK passe son résumé au toast', () => {
+    const id = finished('PARTIEL', 'une source manque', 'Deux sources sur trois lues.');
+    const { calls, launch } = spy();
+    notifyRunEnd(id, { env: forced, platform: 'win32', launch });
+    assert.equal(calls[0].plan.env.AGENTICOS_TOAST_RESUME, 'Deux sources sur trois lues.');
   });
 
   it('un lanceur qui lève est avalé et tracé, le statut reste', () => {
@@ -313,6 +362,37 @@ describe('scripts/Show-Toast.ps1 en -DryRun', { skip: process.platform !== 'win3
     assert.ok(!/pondre/.test(result.stdout));
   });
 
+  it('OK avec résumé (ADR-0048) : « Terminé : <résumé> » ; OK sans résumé refusé', () => {
+    const ok = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-DryRun'], {
+      env: { ...process.env, ...good, AGENTICOS_TOAST_STATUS: 'OK', AGENTICOS_TOAST_CAUSE: '', AGENTICOS_TOAST_RESUME: 'Trois <fichiers> & plus' }, encoding: 'latin1',
+    });
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(ok.stdout, /<text>Brief<\/text><text>Termin[^\x00-\x7f]{1,2} : Trois &lt;fichiers&gt; &amp; plus<\/text><\/binding>/);
+    const bare = dryRun({ ...good, AGENTICOS_TOAST_STATUS: 'OK', AGENTICOS_TOAST_RESUME: '  ' });
+    assert.equal(bare.code, 2);
+    assert.equal(bare.out.trim(), '');
+  });
+
+  it('hors OK : le résumé en troisième ligne, borné à 160 caractères, sans contrôle', () => {
+    const result = dryRun({ ...good, AGENTICOS_TOAST_RESUME: `Deux\u0007 sources ${'y'.repeat(400)}` });
+    assert.equal(result.code, 0, result.err);
+    assert.match(result.out, /<text>Brief<\/text><text>[^<]*cause<\/text><text>Deux sources y+/);
+    assert.equal((/y{50,}/.exec(result.out)?.[0] ?? '').length, 159 - 'Deux sources '.length);
+    const without = dryRun(good);
+    assert.equal((without.out.match(/<text>/g) ?? []).length, 2);
+  });
+
+  it('ne coupe jamais un émoji en deux à la borne (revue #9)', () => {
+    // Sortie forcée en UTF-8, comme le runner script : une moitié d'émoji y deviendrait U+FFFD au lieu de « … ».
+    const command = `[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '${script.replaceAll("'", "''")}' -DryRun; exit $LASTEXITCODE`;
+    const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command], {
+      env: { ...process.env, ...good, AGENTICOS_TOAST_RESUME: `${'y'.repeat(158)}\u{1F600}\u{1F600}` }, encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.includes(`${'y'.repeat(158)}…</text>`), result.stdout.slice(-120));
+    assert.ok(!result.stdout.includes('�'));
+  });
+
   it('borne le texte et retombe sur le port par défaut si le port est invalide', () => {
     const result = dryRun({ ...good, AGENTICOS_TOAST_CAUSE: 'x'.repeat(1000), AGENTICOS_TOAST_PORT: '99999999' });
     assert.equal(result.code, 0, result.err);
@@ -345,6 +425,15 @@ describe('notifyRunEnd : lecture de la to-do Notion (ADR-0030)', () => {
       notifyRunEnd(id, { env: forced, platform: 'win32', launch: (_plan, runId) => (calls.push(runId), 1) });
       assert.deepEqual(calls, [id], status);
     }
+  });
+
+  it('OK avec résumé : la lecture de la to-do reste muette', () => {
+    const { id } = createRun(todoAction, {}, invocation);
+    finishRun(id, { status: 'OK', cause: null }, 'CR', { resume: 'Sept tâches lues.' });
+    const calls: string[] = [];
+    notifyRunEnd(id, { env: forced, platform: 'win32', launch: (_plan, runId) => (calls.push(runId), 1) });
+    assert.deepEqual(calls, []);
+    assert.doesNotMatch(transcript(id), /toast Windows/);
   });
 
   it('une action sans fournit garde son toast PARTIEL', () => {

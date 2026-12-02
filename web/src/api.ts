@@ -16,6 +16,8 @@ export type RunStatus =
   | 'ARRETE';
 
 export interface RunSummary {
+  /** Résumé du CR en une phrase (ligne RESUME, ADR-0048), texte brut revalidé par le serveur ; null ou absent sans phrase. */
+  resume?: string | null;
   id: string;
   actionId: string;
   label: string;

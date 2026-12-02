@@ -177,7 +177,7 @@ Un paramètre `type: questions` déclare une action qui sait traiter les questio
 
 ### 6.7 Alertes
 
-- R25. Tout run hors `OK` produit un badge dans le dashboard et une notification Windows (toast) cliquable vers le CR.
+- R25. Tout run hors `OK` produit un badge dans le dashboard et une notification Windows (toast) cliquable vers le CR. Un run `OK` n'en produit un que s'il porte une phrase de résultat (R136) ; le toast montre cette phrase (ADR-0048, issue #9).
 
 ### 6.8 Expérience
 
@@ -334,6 +334,14 @@ Ce qu'Arnaud pense du travail de chaque agent se lit à l'écran, sans rien lui 
 - R133. **Suspension.** Deux décisions d'affilée retouchées ou rejetées après le passage en automatique suspendent l'action, sans rien écrire ; la proposition de reprise revient à 5 tel quel d'affilée.
 - R134. **Garde-fous.** Au plus deux gestes automatiques par chaîne de runs ; une pause autonome globale coupe tout. Le plafond de 10 runs automatiques par jour reste à M9.
 - R135. **Trace, pas de mesure.** Un geste automatique est fait par le worker en fin de run, par `agenticos continue --auto`, qui revérifie tout. Il se voit sur la page du run, l'accueil et l'écran Qualité, et ne laisse aucune marque `qualite` : il ne nourrit pas la série.
+
+### 6.18 Le résultat d'un run en une phrase, et le ton d'iZy (M8)
+
+- R136. **Une phrase de résultat.** Sous sa ligne `STATUT:`, l'agent écrit `RESUME: <le résultat en une phrase>` : ce que le run a produit ou trouvé, en 160 caractères au plus, en texte simple. Le préambule `prompts/_statut.md` est la seule définition de ce format ; aucun appel LLM de plus (ADR-0048, issue #9).
+- R137. **Une phrase gardée.** Le worker relit la phrase, refuse ce qui n'est pas du texte simple (caractères de contrôle, balise, lien, Markdown, fausse ligne `STATUT:`) et coupe ce qui dépasse, puis l'écrit dans `meta.json` (`resume`). Une phrase refusée n'arrive jamais à l'écran ni dans un toast ; un run sans phrase s'affiche comme avant.
+- R138. **Où je la lis.** Dans la bulle d'iZy (accueil et page du run), en ligne secondaire de la boîte CR, de la file « À décider » et de l'historique, dans le toast du navigateur et dans le toast Windows (R25), et en tête du compte rendu affiché.
+- R139. **Un ton selon l'historique.** iZy choisit ses répliques parmi trois tons, confiant, neutre ou prudent, calculés à la lecture : d'abord sur l'historique de l'action (pannes des 7 derniers jours, dernières décisions mesurées), sinon sur celui de la semaine. Seul le texte change : aucune série, aucun compteur n'apparaît.
+- R140. **Les tons s'écrivent dans `persona.yaml`.** Sous-blocs `confiant` et `prudent` sur les fins de run, le début de journée et l'inactivité ; variable `{resume}` sur les fins de run. Le neutre garde les banques actuelles.
 
 ## 7. Contraintes
 

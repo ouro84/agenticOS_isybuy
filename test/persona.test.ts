@@ -470,12 +470,24 @@ describe('persona.yaml du dépôt', () => {
     }
   });
 
-  /** Toutes les banques de répliques d'un événement, noel comprises : [nom, lignes]. */
-  const banksOf = (name: string, banks: NonNullable<typeof data>['evenements'][PersonaEventName] & object): [string, string[]][] => [
+  /** Banques ordinaires et de saison d'un événement : [nom, lignes]. */
+  const ordinaryBanksOf = (name: string, banks: NonNullable<typeof data>['evenements'][PersonaEventName] & object): [string, string[]][] => [
     [`${name}.jarvis`, banks.jarvis],
     [`${name}.glados`, banks.glados ?? []],
     [`${name}.noel.jarvis`, banks.noel?.jarvis ?? []],
     [`${name}.noel.glados`, banks.noel?.glados ?? []],
+  ];
+  /** Banques des sous-blocs de ton (ADR-0048) : [nom, lignes]. */
+  const toneBanksOf = (name: string, banks: NonNullable<typeof data>['evenements'][PersonaEventName] & object): [string, string[]][] => [
+    [`${name}.confiant.jarvis`, banks.confiant?.jarvis ?? []],
+    [`${name}.confiant.glados`, banks.confiant?.glados ?? []],
+    [`${name}.prudent.jarvis`, banks.prudent?.jarvis ?? []],
+    [`${name}.prudent.glados`, banks.prudent?.glados ?? []],
+  ];
+  /** Toutes les banques de répliques d'un événement, noel et tons compris. */
+  const banksOf = (name: string, banks: NonNullable<typeof data>['evenements'][PersonaEventName] & object): [string, string[]][] => [
+    ...ordinaryBanksOf(name, banks),
+    ...toneBanksOf(name, banks),
   ];
 
   it('noel : exactement sur les cinq événements joyeux, jarvis et glados de 5 répliques au moins, part_noel à 0,4', () => {
@@ -489,7 +501,7 @@ describe('persona.yaml du dépôt', () => {
     }
   });
 
-  it('noel : aucune {cout} ni {cause} (répliques toujours tirables), 50 répliques au total', () => {
+  it('noel : aucune {cout} ni {cause} (répliques toujours tirables), 54 répliques au total', () => {
     let total = 0;
     for (const name of NOEL_EVENTS) {
       const noel = data!.evenements[name as PersonaEventName]!.noel!;
@@ -498,16 +510,21 @@ describe('persona.yaml du dépôt', () => {
         for (const variable of OPTIONAL_VARS) assert.ok(!line.includes(variable), `${name} : ${line}`);
       }
     }
-    assert.equal(total, 50);
+    assert.equal(total, 54);
   });
 
-  it('sans doublon (noel comprise), au moins 5 répliques par banque sans variable facultative', () => {
+  it('sans doublon (noel et tons compris), au moins 5 répliques par banque ordinaire sans variable facultative', () => {
     const all = new Set<string>();
     for (const [name, banks] of Object.entries(data!.evenements)) {
+      // {resume} est facultative sur les fins de run (run sans phrase), toujours présente sur lot_termine.
+      const optional = RESUME_EVENTS.includes(name) ? [...OPTIONAL_VARS, '{resume}'] : OPTIONAL_VARS;
+      const ordinary = new Set(ordinaryBanksOf(name, banks!).map(([label]) => label));
       for (const [label, lines] of banksOf(name, banks!)) {
         if (lines.length === 0) continue;
-        const robust = lines.filter((line) => !OPTIONAL_VARS.some((variable) => line.includes(variable)));
-        assert.ok(robust.length >= MIN_BANK_LINES, `${label} : ${robust.length} répliques sans {cout} ni {cause}`);
+        const robust = lines.filter((line) => !optional.some((variable) => line.includes(variable)));
+        // Un sous-bloc de ton sans réplique tirable retombe sur le tirage neutre : une seule suffit.
+        const floor = ordinary.has(label) ? MIN_BANK_LINES : 1;
+        assert.ok(robust.length >= floor, `${label} : ${robust.length} répliques sans ${optional.join(' ni ')}`);
         for (const line of lines) {
           const key = line.toLocaleLowerCase('fr');
           assert.ok(!all.has(key), `doublon : ${line}`);
@@ -517,7 +534,32 @@ describe('persona.yaml du dépôt', () => {
     }
   });
 
-  it('règles d’écriture (noel comprise) : 18 mots au plus, ni point d’exclamation, ni tiret cadratin, ni émoji', () => {
+  it('tons (ADR-0048) : confiant et prudent sur les sept événements, jarvis et glados de 5 répliques au moins', () => {
+    for (const [name, banks] of Object.entries(data!.evenements)) {
+      const labels = toneBanksOf(name, banks!).filter(([, lines]) => lines.length > 0).map(([label]) => label);
+      if (!TONE_EVENTS.includes(name)) {
+        assert.deepEqual(labels, [], `${name} n'a pas de sous-bloc de ton`);
+        continue;
+      }
+      for (const [label, lines] of toneBanksOf(name, banks!)) assert.ok(lines.length >= MIN_BANK_LINES, `${label} : ${lines.length}`);
+    }
+  });
+
+  it('{resume} (ADR-0048) : en fin de réplique, et dans chaque banque d’une fin de run qui affiche la phrase', () => {
+    for (const [name, banks] of Object.entries(data!.evenements)) {
+      for (const [label, lines] of banksOf(name, banks!)) {
+        for (const line of lines.filter((l) => l.includes('{resume}') && name !== 'lot_termine')) {
+          assert.ok(line.endsWith('{resume}'), `${label} : ${line}`);
+        }
+        // Une banque de fin de run sans {resume} n'afficherait jamais la phrase de l'agent quand elle est tirée.
+        if (RESUME_EVENTS.includes(name) && lines.length > 0) {
+          assert.ok(lines.some((l) => l.includes('{resume}')), `${label} sans {resume}`);
+        }
+      }
+    }
+  });
+
+  it('règles d’écriture (noel et tons compris) : 18 mots au plus, ni point d’exclamation, ni tiret cadratin, ni émoji', () => {
     for (const [name, banks] of Object.entries(data!.evenements)) {
       for (const [label, lines] of banksOf(name, banks!)) {
         for (const line of lines) {
@@ -529,5 +571,83 @@ describe('persona.yaml du dépôt', () => {
         }
       }
     }
+  });
+});
+
+const TONE_EVENTS = ['run_ok', 'run_partiel', 'run_panne', 'run_a_valider', 'run_a_repondre', 'debut_journee', 'inactivite'];
+// Pas run_inconnu : INCONNU veut dire « pas de ligne STATUT », donc jamais de phrase lue (revue #9).
+const RESUME_EVENTS = ['run_ok', 'run_partiel', 'run_panne', 'run_a_valider', 'run_a_repondre'];
+
+/** `run_ok` avec un sous-bloc de ton `tone` (corps indenté de 6 espaces). */
+const withTone = (body: string, tone = 'confiant', event = 'run_ok', jarvis = bank('{action} : terminé en {duree}.')) => `version: 1
+evenements:
+  ${event}:
+    jarvis:
+${jarvis}
+    ${tone}:
+${body}
+`;
+const TONE_BANKS = `      jarvis:
+${bankAt('{action} tourne rond, {resume}', 5, 8)}
+      glados:
+${bankAt('Encore réussi, {action}. Je commence à m’ennuyer', 5, 8)}`;
+
+describe('parsePersona — sous-blocs de ton et variable {resume} (ADR-0048)', () => {
+  it('le schéma n’accepte les tons que sur sept événements, et {resume} sur les cinq fins de run à verdict', () => {
+    const tone = Object.entries(PERSONA_EVENTS).filter(([, spec]) => spec.ton).map(([name]) => name);
+    assert.deepEqual(tone.sort(), [...TONE_EVENTS].sort());
+    const resume = Object.entries(PERSONA_EVENTS).filter(([name, spec]) => name !== 'lot_termine' && (spec.vars as readonly string[]).includes('resume')).map(([name]) => name);
+    assert.deepEqual(resume.sort(), [...RESUME_EVENTS].sort());
+  });
+
+  it('confiant et prudent valides : jarvis et glados chargés, sans remarque, comptés par countLines', () => {
+    for (const tone of ['confiant', 'prudent'] as const) {
+      const { data, issues } = parsePersona(withTone(TONE_BANKS, tone), 'persona.yaml');
+      assert.deepEqual(issues, [], tone);
+      const banks = data?.evenements.run_ok;
+      assert.equal(banks?.[tone]?.jarvis.length, 5);
+      assert.equal(banks?.[tone]?.glados?.length, 5);
+      assert.equal(banks?.[tone]?.jarvis[0], '{action} tourne rond, {resume} 1');
+      assert.equal(countLines(data!), 15);
+    }
+  });
+
+  it('glados permise dans un sous-bloc même là où l’événement n’en a pas ; jarvis seule : glados absente', () => {
+    const { data, issues } = parsePersona(withTone(`      jarvis:\n${bankAt('Bonjour, {heure}', 5, 8)}`, 'prudent', 'debut_journee', bank('Il est {heure}.')), 'persona.yaml');
+    assert.deepEqual(issues, []);
+    assert.equal(data?.evenements.debut_journee?.prudent?.glados, undefined);
+    assert.equal(data?.evenements.debut_journee?.prudent?.jarvis.length, 5);
+  });
+
+  it('sous-bloc sur un événement sans ton : erreur, l’événement garde ses banques', () => {
+    const { data, issues } = parsePersona(withTone(TONE_BANKS.replaceAll('{resume}', 'x'), 'confiant', 'run_lance', bank('{action} part.')), 'persona.yaml');
+    assert.deepEqual(errors(issues).map((issue) => issue.field), ['evenements.run_lance.confiant']);
+    assert.match(errors(issues)[0]!.message, /pas de sous-bloc de ton pour cet événement, ignoré/);
+    assert.equal(data?.evenements.run_lance?.jarvis.length, 5);
+    assert.equal(data?.evenements.run_lance?.confiant, undefined);
+  });
+
+  it('sous-bloc sans jarvis valide ou qui n’est pas un objet : erreur, sous-bloc ignoré', () => {
+    const noJarvis = parsePersona(withTone(`      glados:\n${bankAt('Pique', 5, 8)}`), 'persona.yaml');
+    assert.deepEqual(errors(noJarvis.issues).map((issue) => issue.field), ['evenements.run_ok.confiant.jarvis']);
+    assert.equal(noJarvis.data?.evenements.run_ok?.confiant, undefined);
+    const list = parsePersona(withTone(`      - "a"`), 'persona.yaml');
+    assert.deepEqual(errors(list.issues).map((issue) => issue.field), ['evenements.run_ok.confiant']);
+    assert.equal(list.data?.evenements.run_ok?.jarvis.length, 5);
+  });
+
+  it('champ inconnu dans un sous-bloc : avertissement', () => {
+    const { issues } = parsePersona(withTone(`${TONE_BANKS}\n      part_glados: 0.5`), 'persona.yaml');
+    assert.deepEqual(warnings(issues).map((issue) => issue.field), ['evenements.run_ok.confiant.part_glados']);
+  });
+
+  it('{resume} écartée hors des fins de run', () => {
+    const { issues } = parsePersona(`version: 1\nevenements:\n  run_lance:\n    jarvis:\n${bank('{action} part, {resume}')}\n`, 'persona.yaml');
+    assert.equal(errors(issues).filter((issue) => /variable inconnue \{resume\}/.test(issue.message)).length, 5);
+  });
+
+  it('{resume} écartée sur run_inconnu : sans ligne STATUT, aucune phrase n’est lue', () => {
+    const { issues } = parsePersona(`version: 1\nevenements:\n  run_inconnu:\n    jarvis:\n${bank('{action} sans verdict. {resume}')}\n`, 'persona.yaml');
+    assert.equal(errors(issues).filter((issue) => /variable inconnue \{resume\}/.test(issue.message)).length, 5);
   });
 });

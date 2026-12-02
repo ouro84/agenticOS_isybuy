@@ -84,6 +84,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Résumé du CR (ADR-0048) : deux lignes au plus, à toute largeur. */
+.toast__meta[data-resume] {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
 
 .toast__actions {
   display: flex;

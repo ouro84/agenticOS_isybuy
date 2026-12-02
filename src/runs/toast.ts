@@ -1,16 +1,18 @@
-// Toast Windows de fin de run (R25, ADR-0017) : tout run qui finit hors `OK` produit une notification du système,
-// cliquable vers le détail du run dans le dashboard. Émis par le worker détaché (donc par `agenticos run` et
-// `agenticos continue`, manuels comme planifiés), jamais par le serveur : il marche serveur éteint.
+// Toast Windows de fin de run (R25, ADR-0017) : tout run qui finit hors `OK`, et un `OK` qui porte un résumé
+// (ADR-0048), produit une notification du système, cliquable vers le détail du run dans le dashboard. Émis par le
+// worker détaché (donc par `agenticos run` et `agenticos continue`, manuels comme planifiés), jamais par le serveur :
+// il marche serveur éteint.
 //
-// Rien de non fiable dans une ligne de commande (ADR-0015) : le libellé d'action, la cause et l'identifiant du run
-// passent au script fixe `scripts/Show-Toast.ps1` par l'environnement du process, jamais en argument. Le script les
-// revalide. La décision (`planToast`) est pure ; le lancement (`notifyRunEnd`) est injectable. Le toast ne fait jamais
+// Rien de non fiable dans une ligne de commande (ADR-0015) : le libellé d'action, la cause, le résumé et l'identifiant
+// du run passent au script fixe `scripts/Show-Toast.ps1` par l'environnement du process, jamais en argument. Le script
+// les revalide. La décision (`planToast`) est pure ; le lancement (`notifyRunEnd`) est injectable. Le toast ne fait jamais
 // échouer, ni ne ralentit un run : toute erreur avalée et tracée ; le worker n'attend que la fin du toast (`awaitToasts`).
 
 import { closeSync, openSync } from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { currentConfig } from '../config.ts';
+import { parseResume, RESUME_MAX } from './resume.ts';
 import { maskSecrets } from './secrets.ts';
 import { isFinal } from './status.ts';
 import { isQuietTodoRead } from './todo.ts';
@@ -19,7 +21,8 @@ import { AGENTICOS_ROOT, appendTranscript, readAutoFollowUp, readMeta, runPath }
 
 /**
  * Statuts qui déclenchent un toast : tous les finaux sauf `OK` et `ARRETE` (un arrêt est demandé par Arnaud lui-même,
- * il n'a rien à apprendre d'une notification). Le script revalide la même liste.
+ * il n'a rien à apprendre d'une notification). Le script revalide la même liste. Un `OK` n'en a un qu'avec son résumé
+ * (ADR-0048), décidé à part dans `planToast`.
  */
 export const TOAST_STATUSES: readonly RunStatus[] = ['PARTIEL', 'PANNE', 'A_VALIDER', 'A_REPONDRE', 'INCONNU', 'ECHEC', 'TIMEOUT'];
 
@@ -39,6 +42,11 @@ export interface ToastInput {
   label: string;
   /** Geste automatique parti (ADR-0047) : le corps dit « Décidé par iZy OS » au lieu du statut. */
   auto?: boolean;
+  /**
+   * Résumé du CR en une phrase (ADR-0048). Un `OK` n'a de toast qu'avec lui (« Terminé : … ») ; hors `OK`, il fait une
+   * troisième ligne. Repassé par la garde ici même : une phrase refusée compte comme absente.
+   */
+  resume?: string | null;
 }
 
 export interface ToastPlan {
@@ -87,7 +95,9 @@ export function planToast(input: ToastInput, options: PlanOptions = {}): ToastDe
   const env = options.env ?? process.env;
   const off = disabledReason(env, options.platform ?? process.platform);
   if (off) return { skip: off };
-  if (!TOAST_STATUSES.includes(input.status)) return { skip: `statut ${input.status} sans toast` };
+  const resume = boundedText(parseResume(input.resume ?? '').resume, RESUME_MAX);
+  if (input.status === 'OK' && resume === '') return { skip: 'statut OK sans résumé' };
+  if (input.status !== 'OK' && !TOAST_STATUSES.includes(input.status)) return { skip: `statut ${input.status} sans toast` };
   if (!TOAST_RUN_ID.test(input.id)) return { skip: 'identifiant de run de forme inattendue' };
   const root = options.root ?? AGENTICOS_ROOT;
   const system = env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows';
@@ -104,6 +114,8 @@ export function planToast(input: ToastInput, options: PlanOptions = {}): ToastDe
         AGENTICOS_TOAST_PORT: String(currentConfig().values.port),
         // Absente hors geste automatique : l'environnement des autres toasts ne change pas.
         ...(input.auto === true && { AGENTICOS_TOAST_AUTO: '1' }),
+        // Absente sans résumé : l'environnement d'un toast d'avant #9 ne change pas.
+        ...(resume !== '' && { AGENTICOS_TOAST_RESUME: resume }),
       },
     },
   };
@@ -179,7 +191,9 @@ export interface NotifyDeps {
 export function notifyRunEnd(id: string, deps: NotifyDeps = {}): void {
   try {
     const meta = readMeta(id);
-    if (!isFinal(meta.status) || meta.status === 'OK') return;
+    if (!isFinal(meta.status)) return;
+    // Un OK sans résumé reste muet (ADR-0048) : rien à apprendre, rien à tracer.
+    if (meta.status === 'OK' && !meta.resume) return;
     // Lecture de la to-do réussie, même partielle : pas de toast (ADR-0030) ; une panne, un échec ou un délai en gardent un.
     if (isQuietTodoRead(meta.action, meta.status)) return;
     // Geste automatique parti (ADR-0047) : le toast dit qu'iZy OS a décidé, pas qu'une décision attend.
@@ -189,12 +203,12 @@ export function notifyRunEnd(id: string, deps: NotifyDeps = {}): void {
       ? (meta.status === 'A_REPONDRE' ? 'réponses envoyées à ta place' : 'propositions autorisées à ta place')
       : meta.cause;
     const decision = planToast(
-      { id, status: meta.status, cause, label: meta.action.label, ...(auto && { auto: true }) },
+      { id, status: meta.status, cause, label: meta.action.label, resume: meta.resume ?? null, ...(auto && { auto: true }) },
       { env: deps.env, platform: deps.platform },
     );
     if ('skip' in decision) {
       // Un statut sans toast n'est pas une anomalie : on ne trace que les désactivations et un identifiant hors forme.
-      if (!TOAST_STATUSES.includes(meta.status)) return;
+      if (meta.status !== 'OK' && !TOAST_STATUSES.includes(meta.status)) return;
       appendTranscript(id, { stream: 'system', line: `toast Windows ignoré : ${decision.skip}` });
       return;
     }
