@@ -140,7 +140,7 @@ export function planCapToast(input: CapToastInput, options: PlanOptions = {}): T
   if (!TOAST_RUN_ID.test(input.id)) return { skip: 'identifiant de run de forme inattendue' };
   if (!Number.isInteger(input.cap) || input.cap < 1 || input.cap > AUTO_RUNS_PER_DAY_MAX) return { skip: 'plafond hors bornes' };
   const root = options.root ?? AGENTICOS_ROOT;
-  const system = env.SystemRoot || env.SYSTEMROOT || 'C:\Windows';
+  const system = env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows';
   return {
     plan: {
       command: path.win32.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),

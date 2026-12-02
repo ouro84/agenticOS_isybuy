@@ -47,6 +47,17 @@ describe('planCapToast', () => {
     assert.equal(Object.hasOwn(decision.plan.env, 'AGENTICOS_TOAST_KIND'), false);
   });
 
+  it('sans SystemRoot ni SYSTEMROOT : C:\\Windows par défaut', async () => {
+    const { planToast } = await import('../src/runs/toast.ts');
+    const bare = { AGENTICOS_TOAST_FORCE: '1' };
+    const cap = planCapToast({ id: ID, cap: 10 }, { env: bare, platform: 'win32' });
+    assert.ok('plan' in cap);
+    assert.ok(cap.plan.command.startsWith('C:\\Windows\\System32\\'), cap.plan.command);
+    const ordinary = planToast({ id: ID, status: 'PANNE', cause: 'x', label: 'Essai' }, { env: bare, platform: 'win32' });
+    assert.ok('plan' in ordinary);
+    assert.ok(ordinary.plan.command.startsWith('C:\\Windows\\System32\\'), ordinary.plan.command);
+  });
+
   it('désactivation de test, identifiant hors forme, plafond hors bornes : rien', () => {
     assert.ok('skip' in planCapToast({ id: ID, cap: 10 }, { env: { AGENTICOS_RUNS_DIR: 'x' }, platform: 'win32' }));
     assert.ok('skip' in planCapToast({ id: ID, cap: 10 }, { env: { AGENTICOS_NO_TOAST: '1' }, platform: 'win32' }));
