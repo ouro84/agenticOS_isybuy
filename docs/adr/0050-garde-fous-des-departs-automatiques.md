@@ -27,9 +27,10 @@ Contraintes : un seul chemin d'exécution, le CLI (ADR-0002, ADR-0009) ; le serv
 - `declencheur` et `evenement` rejoignent `CLI_FLAG_NAMES` : refusés comme noms de paramètre au chargement du registre (`--cle` est écarté : `cle` est déjà un paramètre d'AgentPO).
 - **Contrôles, sous le verrou de la file, avant `createRun`**, dans cet ordre :
   1. **Pause** : `autonomie.json` relu ; pause active, ou fichier illisible ou mal formé (échec fermé, comme ADR-0047) : refus, code 5.
-  2. **Clé déjà vue** : un run de la même action, créé dans les 90 jours, dont `declencheur.cle` est la même clé, quel que soit son statut : refus, code 4 (doublon, aucun run créé).
-  3. **Plafond** : nombre de runs portant `declencheur` (toutes actions) créés dans la journée locale du poste (minuit à minuit), au moins égal à `autoRunsPerDay` : refus, code 5.
-  4. **Lecture incomplète de `runs/`** (mêmes règles qu'ADR-0047 : dossier illisible, `meta.json` présent mais illisible ou mal formé, plus de 5 000 runs dans la fenêtre) : refus, code 5.
+  2. **Lecture incomplète de `runs/`** (mêmes règles qu'ADR-0047 : dossier illisible, `meta.json` présent mais illisible ou mal formé, plus de 5 000 runs dans la fenêtre) : refus, code 5. Elle passe avant la clé et le plafond : une clé ou un compte lus sur une lecture partielle ne prouveraient rien, et la lecture rend alors aucun run.
+  3. **Clé déjà vue** : un run de la même action, créé dans les 90 jours, dont `declencheur.cle` est la même clé, quel que soit son statut : refus, code 4 (doublon, aucun run créé).
+  4. **Plafond** : nombre de runs portant `declencheur` (toutes actions) créés dans la journée locale du poste (minuit à minuit), au moins égal à `autoRunsPerDay` : refus, code 5.
+- Code 4 avec `--declencheur` : clé déjà traitée (garde ci-dessus) ou doublon d'ADR-0011 (même action, mêmes paramètres, run en cours). Seul le premier consomme la clé. La sortie standard porte `Doublon <id>` dans les deux cas (`<id>` : le run qui a consommé la clé, ou le run en cours) ; la sortie d'erreur dit lequel : « Départ automatique refusé : » pour la clé, « Doublon : » pour ADR-0011.
 - Message de refus : « Départ automatique refusé : <raison> » sur la sortie d'erreur. Un refus n'écrit rien : ni run, ni fichier, ni clé consommée.
 - Le comptage et la création se font sous le même verrou : des départs concurrents ne dépassent jamais le plafond.
 - **Sans `--declencheur`, `agenticos run` ne change pas** : il ne lit pas `autonomie.json`, n'écrit pas `declencheur`, et `meta.json` reste identique à l'octet.

@@ -67,23 +67,25 @@ export interface TriggerInput {
   unreadable: string | null;
 }
 
-export type TriggerDecision = { ok: true; rang: number } | { ok: false; code: 4 | 5; reason: string };
+export type TriggerDecision = { ok: true; rang: number } | { ok: false; code: 4 | 5; reason: string; duplicateOf?: string };
 
 /**
- * Contrôles dans l'ordre de l'ADR-0050 : pause (illisible compris, échec fermé), clé déjà vue pour cette action, plafond du
- * jour local, lecture incomplète de `runs/`. Un refus n'écrit rien : la clé n'est consommée qu'à la création du run.
+ * Contrôles dans l'ordre de l'ADR-0050 : pause (illisible compris, échec fermé), lecture incomplète de `runs/` (une clé ou un
+ * compte lus sur une lecture partielle ne prouveraient rien), clé déjà vue pour cette action, plafond du jour local. Un refus n'écrit rien : la clé n'est consommée qu'à la création du run.
  */
 export function triggerDecision(input: TriggerInput): TriggerDecision {
   const { now, pause, actionId, key, cap, runs, unreadable } = input;
   if (pause.state === 'invalid') return { ok: false, code: 5, reason: `${pause.error} : rien d’automatique` };
   if (pause.file.pause?.active === true) return { ok: false, code: 5, reason: 'pause autonome active' };
 
+  if (unreadable !== null) return { ok: false, code: 5, reason: unreadable };
+
   const windowStart = now - DEDUP_WINDOW_DAYS * DAY_MS;
   for (const run of runs) {
     if (run.actionId !== actionId || !run.declencheur || run.declencheur.cle !== key) continue;
     const created = Date.parse(run.createdAt);
     if (Number.isNaN(created) || created < windowStart) continue;
-    return { ok: false, code: 4, reason: `l’événement ${key} a déjà lancé ${actionId} (run ${run.id})` };
+    return { ok: false, code: 4, reason: `l’événement ${key} a déjà lancé ${actionId} (run ${run.id})`, duplicateOf: run.id };
   }
 
   const todayFrom = dayStart(now);
@@ -98,6 +100,5 @@ export function triggerDecision(input: TriggerInput): TriggerDecision {
     return { ok: false, code: 5, reason: cap === 0 ? 'plafond de départs automatiques à 0 : tout départ d’événement est coupé' : `plafond de ${cap} départs automatiques atteint aujourd’hui` };
   }
 
-  if (unreadable !== null) return { ok: false, code: 5, reason: unreadable };
   return { ok: true, rang: today + 1 };
 }

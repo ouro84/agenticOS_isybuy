@@ -73,7 +73,7 @@ type Admission =
   | { created: RunMeta; position: number | null }
   | { duplicateOf: string }
   | { refusal: string }
-  | { triggerRefusal: { code: 4 | 5; reason: string } };
+  | { triggerRefusal: { code: 4 | 5; reason: string; duplicateOf?: string } };
 
 /**
  * Sous le verrou de la file : anti-doublon puis création du run (ADR-0011). Un candidat doublon passe d'abord par
@@ -92,7 +92,7 @@ function admit(
   if (trigger !== undefined) {
     const scan = collectTriggerRuns(now);
     const decision = triggerDecision({ now, pause: readAutonomy(), actionId: snapshot.id, key: trigger.key, cap: trigger.cap, runs: scan.runs, unreadable: scan.unreadable });
-    if (!decision.ok) return { triggerRefusal: { code: decision.code, reason: decision.reason } };
+    if (!decision.ok) return { triggerRefusal: { code: decision.code, reason: decision.reason, ...(decision.duplicateOf !== undefined && { duplicateOf: decision.duplicateOf }) } };
     link = { ...link, declencheur: { source: trigger.source, cle: trigger.key, at: new Date(now).toISOString(), rang: decision.rang } };
   }
   const { metas, unreadable } = scanRecentRuns(now);
@@ -170,6 +170,8 @@ export async function launchRun(
   }
   if ('triggerRefusal' in admission) {
     // 4 : clé déjà traitée (doublon) ; 5 : pause, plafond ou lecture incomplète, à retenter plus tard. Aucun run créé.
+    // Code 4 : même forme que l'anti-doublon (ADR-0011), `<id>` = le run qui a consommé la clé ; stderr dit lequel des deux.
+    if (admission.triggerRefusal.duplicateOf !== undefined) console.log(`Doublon ${admission.triggerRefusal.duplicateOf}`);
     console.error(`${TRIGGER_PREFIX}${admission.triggerRefusal.reason}`);
     return admission.triggerRefusal.code;
   }

@@ -266,7 +266,7 @@ Codes de sortie de `run` et `continue` :
 | 1 | État technique (ECHEC, TIMEOUT, ARRETE), ou file d'attente occupée plus de 20 s |
 | 2 | Erreur d'usage, action inconnue, paramètre refusé, dossier introuvable, suite impossible. Aucun run créé |
 | 3 | Verdict autre que OK (PARTIEL, PANNE, A_VALIDER, INCONNU) |
-| 4 | Doublon. Aucun run créé ; la sortie porte `Doublon <id>` (avec `--declencheur` : clé d'événement déjà traitée) |
+| 4 | Doublon. Aucun run créé ; la sortie porte `Doublon <id>`. Avec `--declencheur`, deux causes : clé d'événement déjà traitée (`<id>` : le run qui l'a consommée) ou doublon ordinaire (même action, mêmes paramètres, run en cours) ; seul le premier consomme la clé, et la sortie d'erreur dit lequel (« Départ automatique refusé : » pour la clé) |
 | 5 | Départ automatique refusé (`--declencheur` seulement) : pause autonome, plafond du jour atteint ou lecture de `runs/` incomplète. Aucun run créé ; à retenter plus tard |
 
 Les règles de lancement sont les mêmes partout :

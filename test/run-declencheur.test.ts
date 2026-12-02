@@ -193,6 +193,7 @@ describe('une clé déjà traitée ne relance rien', () => {
     assert.equal(again.code, 4);
     assert.match(again.stderr, /^Départ automatique refusé : /m);
     assert.match(again.stderr, new RegExp(first.id!));
+    assert.equal(again.stdout.trim(), `Doublon ${first.id}`, 'même forme que l’anti-doublon ADR-0011 : le run qui a consommé la clé');
     assert.equal(again.id, undefined);
     assert.equal(runDirs(ctx).length, 1);
   });

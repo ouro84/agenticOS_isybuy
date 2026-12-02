@@ -151,9 +151,18 @@ describe('triggerDecision', () => {
       assert.deepEqual([d.ok, d.code], [false, 5]);
       assert.match(d.reason, /EACCES/);
     });
-    it('une clé trouvée reste un doublon même si la lecture est incomplète (ordre de l’ADR)', () => {
+    it('lecture incomplète sans run (ce que rend collectTriggerRuns) : code 5, avant la clé et le plafond', () => {
+      const d = decide({ runs: [], unreadable: 'runs/ illisible : x', cap: 0 }) as { ok: false; code: number; reason: string };
+      assert.deepEqual([d.ok, d.code], [false, 5]);
+      assert.match(d.reason, /runs\/ illisible/);
+    });
+    it('la lecture incomplète passe avant la clé : jamais de code 4 sur une lecture partielle', () => {
       const runs = [run('refine', NOW - 1000, trig('jira:IDT-1:recette'))];
-      assert.equal((decide({ runs, unreadable: 'x' }) as { code?: number }).code, 4);
+      assert.equal((decide({ runs, unreadable: 'x' }) as { code?: number }).code, 5);
+    });
+    it('un code 4 nomme le run qui a consommé la clé', () => {
+      const runs = [run('refine', NOW - 1000, trig('jira:IDT-1:recette'))];
+      assert.equal((decide({ runs }) as { duplicateOf?: string }).duplicateOf, runs[0]!.id);
     });
   });
 });
