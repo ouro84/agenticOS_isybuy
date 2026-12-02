@@ -107,6 +107,21 @@ export function weekTone(runs: readonly ToneRun[], now: number): Tone {
   return 'neutre';
 }
 
+/**
+ * Vue d'avant la fin d'un run (page du run, revue #9) : l'historique tel qu'il était juste avant `endedAt`, sans ce run,
+ * sans les runs finis après, sans les décisions posées après. null si le run est absent, pas fini ou à date illisible.
+ */
+export function toneViewBefore(runs: readonly ToneRun[], runId: string): ToneView | null {
+  const target = runs.find((run) => run.id === runId);
+  const ended = target?.endedAt ? Date.parse(target.endedAt) : Number.NaN;
+  if (target === undefined || !isFinal(target.status) || Number.isNaN(ended)) return null;
+  const now = ended - 1;
+  const earlier = runs
+    .filter((run) => run.id !== runId)
+    .map((run) => (run.quality !== null && !(Date.parse(run.quality.at) <= now) ? { ...run, quality: null } : run));
+  return buildToneView(earlier, now);
+}
+
 /** Vue servie par `GET /api/izy/ton`. */
 export function buildToneView(runs: readonly ToneRun[], now: number): ToneView {
   const byAction = new Map<string, ToneRun[]>();

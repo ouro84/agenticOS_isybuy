@@ -44,7 +44,7 @@ La ligne est une donnée non fiable (ADR-0015). Une fonction pure (`parseResume`
 
 ### La réplique et la variable `{resume}` (D254)
 
-- `persona.yaml` gagne la variable `{resume}` pour les événements de fin de run (`run_ok`, `run_partiel`, `run_panne`, `run_a_valider`, `run_a_repondre`, `run_inconnu`). Une réplique qui l'emploie habille la phrase de l'agent : « « {action} » est bouclé. {resume} ».
+- `persona.yaml` gagne la variable `{resume}` pour les événements de fin de run à verdict (`run_ok`, `run_partiel`, `run_panne`, `run_a_valider`, `run_a_repondre`). Pas `run_inconnu` : `INCONNU` veut dire « pas de ligne STATUT », et la phrase ne se lit que sous elle (précisé à la revue). Une réplique qui l'emploie habille la phrase de l'agent : « « {action} » est bouclé. {resume} ».
 - **Tirage** : si le run porte un résumé et que la banque tirée a au moins une réplique qui emploie `{resume}`, le tirage ne retient que celles-là ; sinon le tirage est celui d'avant #9. Sans résumé, les répliques à `{resume}` sont écartées (variable nulle, règle existante).
 - Le ton reste scripté (ADR-0008) : seule la phrase de l'agent est générée.
 

@@ -59,7 +59,12 @@ function Get-Bounded([string]$text, [int]$max) {
     if ($null -eq $text) { return '' }
     $clean = ($text -replace '[\x00-\x1f\x7f-\x9f]', ' ') -replace '\s+', ' '
     $clean = $clean.Trim()
-    if ($clean.Length -gt $max) { $clean = $clean.Substring(0, $max - 1) + [string][char]0x2026 }
+    if ($clean.Length -gt $max) {
+        # Coupe en unites UTF-16 : ne jamais laisser une moitie d'emoji (surrogate haut) avant le signe de coupe.
+        $cut = $clean.Substring(0, $max - 1)
+        if ($cut.Length -gt 0 -and [char]::IsHighSurrogate($cut[$cut.Length - 1])) { $cut = $cut.Substring(0, $cut.Length - 1) }
+        $clean = $cut + [string][char]0x2026
+    }
     return $clean
 }
 

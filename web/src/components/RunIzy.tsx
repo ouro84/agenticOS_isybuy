@@ -23,15 +23,23 @@ export function izyStateForRun(status: RunStatus, queued = false): IzyState {
 /**
  * Une réplique de persona.yaml pour un événement de run, tirée une fois par `key` (l'id du run et son statut) ;
  * null tant qu'elle n'est pas là, ou si persona n'a rien d'utilisable. Jamais de réplique écrite dans le code
- * (ADR-0008). `actionId` : la fin de run tire dans le ton de l'action (ADR-0048), lu avec la persona.
+ * (ADR-0008). `tone` : la fin de run tire dans le ton de l'action (ADR-0048), lu avec la persona, tel qu'il était
+ * juste avant la fin de ce run (`?avant=`) : la carte dit la même chose que la bulle, et ne change pas à la relecture.
  */
-export function useRunLine(event: PersonaEvent | null, vars: Readonly<Record<string, string | null>>, key: string, actionId?: string): string | null {
+export function useRunLine(
+  event: PersonaEvent | null,
+  vars: Readonly<Record<string, string | null>>,
+  key: string,
+  tone?: { actionId: string; runId: string },
+): string | null {
+  const actionId = tone?.actionId;
+  const runId = tone?.runId;
   const [line, setLine] = useState<{ key: string; text: string | null } | null>(null);
   const varsKey = JSON.stringify(vars);
   useEffect(() => {
     if (!event) return undefined;
     const controller = new AbortController();
-    Promise.all([loadPersona(fetch, controller.signal), actionId ? fetchTone(controller.signal) : Promise.resolve(null)])
+    Promise.all([loadPersona(fetch, controller.signal), runId ? fetchTone(controller.signal, runId) : Promise.resolve(null)])
       .then(([persona, tone]) => {
         const picker = createPersonaPicker(Math.random, persona, { festive: seasonFestive });
         // Seul `run_ok` a une banque de saison : tout autre événement de fin est un statut autre que OK.
@@ -43,7 +51,7 @@ export function useRunLine(event: PersonaEvent | null, vars: Readonly<Record<str
       .catch(() => undefined);
     return () => controller.abort();
     // La réplique est tirée une fois par run et par statut : `key` suffit, les variables suivent.
-  }, [event, key, varsKey, actionId]);
+  }, [event, key, varsKey, actionId, runId]);
   return line?.key === key ? line.text : null;
 }
 

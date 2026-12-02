@@ -382,6 +382,17 @@ describe('scripts/Show-Toast.ps1 en -DryRun', { skip: process.platform !== 'win3
     assert.equal((without.out.match(/<text>/g) ?? []).length, 2);
   });
 
+  it('ne coupe jamais un émoji en deux à la borne (revue #9)', () => {
+    // Sortie forcée en UTF-8, comme le runner script : une moitié d'émoji y deviendrait U+FFFD au lieu de « … ».
+    const command = `[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '${script.replaceAll("'", "''")}' -DryRun; exit $LASTEXITCODE`;
+    const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command], {
+      env: { ...process.env, ...good, AGENTICOS_TOAST_RESUME: `${'y'.repeat(158)}\u{1F600}\u{1F600}` }, encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.includes(`${'y'.repeat(158)}…</text>`), result.stdout.slice(-120));
+    assert.ok(!result.stdout.includes('�'));
+  });
+
   it('borne le texte et retombe sur le port par défaut si le port est invalide', () => {
     const result = dryRun({ ...good, AGENTICOS_TOAST_CAUSE: 'x'.repeat(1000), AGENTICOS_TOAST_PORT: '99999999' });
     assert.equal(result.code, 0, result.err);

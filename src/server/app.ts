@@ -57,7 +57,7 @@ import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
 import { buildDecideQueue, decideKindOf, isRecettePending, isRecetteRun } from './decide.ts';
 import { buildAutonomyView } from './autonomy.ts';
-import { buildToneView } from '../izy/tone.ts';
+import { buildToneView, toneViewBefore } from '../izy/tone.ts';
 import type { AutonomyRunInput } from './autonomy.ts';
 import { readAutonomy } from '../autonomy/file.ts';
 import { isProposableToolName } from '../runs/proposals.ts';
@@ -2062,12 +2062,18 @@ export function createApp(options: AppOptions): Hono {
   );
 
   /**
-   * Ton d'iZy (ADR-0048, D257) : GET /api/izy/ton, sans paramètre (sinon 400). Calculé à chaque requête sur l'index en
-   * mémoire et les marques déjà chargées, revalidées par `parseQualityMark` ; aucune lecture ni écriture de fichier.
+   * Ton d'iZy (ADR-0048, D257) : GET /api/izy/ton, sans paramètre, ou `?avant=<id>` seul (vue d'avant la fin de ce
+   * run, pour sa page ; run inconnu ou pas fini : 404) ; tout autre paramètre : 400. Calculé à chaque requête sur l'index
+   * en mémoire et les marques déjà chargées, revalidées par `parseQualityMark` ; aucune lecture ni écriture de fichier.
    * Rend `{ semaine, actions }` : le navigateur choisit la banque de répliques, rien n'est compté à l'écran.
    */
   app.get('/api/izy/ton', (c) => {
-    if (new URL(c.req.url).search !== '') return c.json({ error: 'aucun paramètre attendu' }, 400);
+    const params = new URL(c.req.url).searchParams;
+    const keys = [...params.keys()];
+    const before = params.get('avant');
+    if (keys.length > 1 || (keys.length === 1 && (keys[0] !== 'avant' || !before))) {
+      return c.json({ error: 'seul le paramètre avant=<id> est admis' }, 400);
+    }
     const now = (options.now ?? Date.now)();
     const runs = index.list().map((entry) => ({
       id: entry.folder,
@@ -2076,6 +2082,10 @@ export function createApp(options: AppOptions): Hono {
       endedAt: entry.meta.endedAt,
       quality: parseQualityMark(entry.marks.qualite, now),
     }));
+    if (before) {
+      const view = toneViewBefore(runs, before);
+      return view === null ? c.json({ error: 'run inconnu ou pas fini' }, 404) : c.json(view);
+    }
     return c.json(buildToneView(runs, now));
   });
 

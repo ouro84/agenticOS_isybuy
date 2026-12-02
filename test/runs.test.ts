@@ -35,6 +35,10 @@ before(() => {
 describe('statuts', () => {
   it('lit la ligne STATUT avec ou sans cause, quel que soit le tiret', () => {
     assert.deepEqual(parseStatusLine(['STATUT: OK']), { status: 'OK', cause: null });
+    // Une ligne démesurée (long blanc dans la cause) se lit en temps borné (revue #9).
+    const started = performance.now();
+    assert.equal(parseStatusLine([`STATUT: PARTIEL — a${' '.repeat(80_000)}x`])?.status, 'PARTIEL');
+    assert.ok(performance.now() - started < 250, `${Math.round(performance.now() - started)} ms`);
     assert.deepEqual(parseStatusLine(['', 'STATUT: PARTIEL — une source manque']), { status: 'PARTIEL', cause: 'une source manque' });
     assert.deepEqual(parseStatusLine(['**STATUT : PANNE – Jira injoignable**']), { status: 'PANNE', cause: 'Jira injoignable' });
     assert.deepEqual(parseStatusLine(['STATUT: A_VALIDER - 2 propositions']), { status: 'A_VALIDER', cause: '2 propositions' });

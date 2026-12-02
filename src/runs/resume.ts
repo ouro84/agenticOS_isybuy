@@ -50,6 +50,9 @@ export function parseResume(raw: unknown): ResumeCheck {
 /** `RESUME: <phrase>`, mêmes tolérances de mise en forme que la ligne STATUT (status.ts). */
 const RESUME_LINE = /^\W*RESUME\s*:[\s*_]*(.*?)[\s*_]*$/;
 
+/** Longueur lue de la ligne RESUME : le motif est quadratique sur un long blanc ; la phrase est coupée à RESUME_MAX ensuite. */
+export const RESUME_SCAN = 1000;
+
 /**
  * Résumé lu sur la première ligne non vide qui suit la ligne STATUT, cherchée dans les `maxLines` premières lignes non
  * vides (1 pour un agent, 5 pour un script). null sans ligne STATUT, ou si cette ligne-là n'est pas une ligne RESUME.
@@ -60,7 +63,7 @@ export function resumeAfterStatus(lines: readonly string[], maxLines: number): R
   if (statusAt < 0) return null;
   const next = filled[statusAt + 1];
   if (next === undefined) return null;
-  const match = RESUME_LINE.exec(next);
+  const match = RESUME_LINE.exec(next.slice(0, RESUME_SCAN));
   if (!match) return null;
   return parseResume(match[1]);
 }

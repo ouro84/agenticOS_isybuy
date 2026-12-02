@@ -26,9 +26,11 @@ export function toneOf(view: ToneView | null, actionId?: string | null): Tone {
   return view.semaine;
 }
 
-export async function fetchTone(signal?: AbortSignal): Promise<ToneView | null> {
+/** Vue courante, ou vue d'avant la fin du run `before` (page d'un run fini : le ton ne dépend pas du jour de lecture). */
+export async function fetchTone(signal?: AbortSignal, before?: string): Promise<ToneView | null> {
   try {
-    const res = await fetch('/api/izy/ton', { signal, headers: { Accept: 'application/json' } });
+    const url = before ? `/api/izy/ton?avant=${encodeURIComponent(before)}` : '/api/izy/ton';
+    const res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
     if (!res.ok) return null;
     const body: unknown = await res.json();
     return isToneView(body) ? body : null;

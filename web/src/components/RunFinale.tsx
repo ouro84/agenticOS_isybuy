@@ -54,7 +54,7 @@ export function RunFinale({ run }: { run: RunDetail }) {
     stamped.add(run.id);
   }, [run.id]);
   const state = izyStateForRun(run.status);
-  const line = useRunLine(finishEvent(run.status), lineVars(run), `${run.id}:${run.status}`, run.actionId);
+  const line = useRunLine(finishEvent(run.status), lineVars(run), `${run.id}:${run.status}`, { actionId: run.actionId, runId: run.id });
   const ended = run.endedAt ?? null;
   const previous = run.replayOfRef ?? null;
   const showCause = run.cause && !causeEchoesStatus(run.cause, run.status);

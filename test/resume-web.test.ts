@@ -8,7 +8,7 @@ import type { RunSummary } from '../web/src/api.ts';
 import { runToast } from '../web/src/finish/useFinish.ts';
 import { splitSaid } from '../web/src/izy/said.ts';
 import { toneOf } from '../web/src/izy/toneApi.ts';
-import { cachedTone, refreshTone, resetTone } from '../web/src/izy/toneStore.ts';
+import { cachedTone, refreshTone, resetTone, subscribeTone } from '../web/src/izy/toneStore.ts';
 import { createSignalState, formatVars, reduce } from '../web/src/signals.ts';
 
 const T0 = new Date(2026, 11, 2, 9, 0, 0).getTime();
@@ -78,12 +78,18 @@ describe('ton côté navigateur', () => {
     assert.equal(toneOf(null, 'brief'), 'neutre');
   });
 
-  it('refreshTone : garde la vue précédente sur un échec, partage une lecture en cours', async () => {
+  it('refreshTone : garde la vue précédente sur un échec ; une rafale pendant une lecture donne une seule relecture', async () => {
     resetTone();
     let calls = 0;
     const ok = async () => (calls++, { semaine: 'confiant' as const, actions: {} });
-    await Promise.all([refreshTone(ok), refreshTone(ok)]);
-    assert.equal(calls, 1);
+    let notified = 0;
+    subscribeTone(() => (notified += 1));
+    // La 1re part ; les deux suivantes arrivent pendant qu'elle court (revue #9) : une relecture de plus, pas deux.
+    await Promise.all([refreshTone(ok), refreshTone(ok), refreshTone(ok)]);
+    assert.equal(calls, 2);
+    assert.equal(notified, 2);
+    await refreshTone(ok);
+    assert.equal(calls, 3);
     assert.deepEqual(cachedTone(), { semaine: 'confiant', actions: {} });
     await refreshTone(async () => null);
     assert.deepEqual(cachedTone(), { semaine: 'confiant', actions: {} });

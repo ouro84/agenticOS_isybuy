@@ -262,6 +262,10 @@ export function Izy() {
       subscribeSignals((signal) => {
         const now = Date.now();
         const request = requestFor(signal, now);
+        // Après une fin de run, le ton est relu pour les répliques suivantes, même quand la bulle est écartée par les
+        // préférences (l'accueil tire aussi dans cette vue). La lecture est asynchrone : le tirage ci-dessous lit encore
+        // la vue d'avant ce run.
+        if (request?.finish) void refreshTone();
         if (!request || !allowedAt(prefsRef.current.bulles, request.event, request.statuses)) return;
         const tone = cachedTone();
         const text = picker.pick(request.event, request.vars, {
@@ -270,8 +274,6 @@ export function Izy() {
           // Ton (ADR-0048) : celui de l'action pour une fin de run, celui de la semaine sinon ; vue d'avant ce run.
           ton: toneOf(tone, request.finish ? actionOfRun(signal, request.runId) : null),
         });
-        // Après une fin de run, le ton est relu pour les répliques suivantes.
-        if (request.finish) void refreshTone();
         if (text === null) return;
         seq.current += 1;
         const line: BubbleLine = {

@@ -185,6 +185,14 @@ describe('détail du run', () => {
     assert.ok(head.body.startsWith('1. Dernier run'));
   });
 
+  it('ligne RESUME démesurée sous STATUT : lue en temps borné, laissée telle quelle (revue #9)', () => {
+    const long = `RESUME: a${' '.repeat(80_000)}x`;
+    const started = performance.now();
+    const head = readReport(`STATUT: OK\n${long}\n\nCorps.`);
+    assert.ok(performance.now() - started < 250, `${Math.round(performance.now() - started)} ms`);
+    assert.ok(head.body.startsWith(long));
+  });
+
   it('ligne RESUME sous STATUT (ADR-0048) : le préfixe tombe, la phrase ouvre le compte rendu', () => {
     const head = readReport('STATUT: OK\nRESUME: Six doublons trouvés.\n\n# Rapport\n\n1. Point\n');
     assert.equal(head.verdict, 'OK');

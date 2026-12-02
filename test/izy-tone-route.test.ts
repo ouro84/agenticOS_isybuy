@@ -43,7 +43,7 @@ function send(target: string, method = 'GET'): Promise<Reply> {
 
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 
-async function writeRun(action: string, status: string, hoursAgo: number, verdict?: 'tel-quel' | 'rejete'): Promise<void> {
+async function writeRun(action: string, status: string, hoursAgo: number, verdict?: 'tel-quel' | 'rejete'): Promise<string> {
   counter += 1;
   const id = `20261202-1${String(counter).padStart(5, '0')}-${action}-${String(counter).padStart(4, '0')}`;
   mkdirSync(path.join(runsDir, id));
@@ -61,6 +61,7 @@ async function writeRun(action: string, status: string, hoursAgo: number, verdic
     },
   })));
   await waitUntil(async () => ((await send(`/api/runs/${id}`)).status === 200 ? true : undefined), { what: `détail de ${id}` });
+  return id;
 }
 
 before(async () => {
@@ -112,6 +113,19 @@ describe('GET /api/izy/ton', () => {
     assert.deepEqual(reply.json.actions, { sure: 'confiant', fragile: 'prudent' });
     assert.equal(reply.json.semaine, 'neutre');
     assert.equal(isToneView(reply.json), true);
+  });
+
+  it('?avant=<id> : la vue d’avant la fin de ce run (page du run) ; run inconnu : 404', async () => {
+    for (let i = 30; i <= 32; i++) await writeRun('stable', 'OK', i, 'tel-quel');
+    const panne = await writeRun('stable', 'PANNE', 20);
+    assert.equal((await send('/api/izy/ton')).json.actions.stable, 'prudent');
+    const reply = await send(`/api/izy/ton?avant=${panne}`);
+    assert.equal(reply.status, 200, reply.body);
+    assert.equal(reply.json.actions.stable, 'confiant');
+    assert.equal(isToneView(reply.json), true);
+    assert.equal((await send('/api/izy/ton?avant=20261202-100000-absent-0000')).status, 404);
+    assert.equal((await send(`/api/izy/ton?avant=${panne}&jours=7`)).status, 400);
+    assert.equal((await send('/api/izy/ton?avant=')).status, 400);
   });
 
   it('un paramètre est refusé ; une autre méthode n’est pas servie', async () => {

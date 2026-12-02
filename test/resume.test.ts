@@ -85,6 +85,13 @@ describe('parseResume : garde de la phrase', () => {
 });
 
 describe('resumeAfterStatus : lecture stricte', () => {
+  it('une ligne RESUME démesurée (long blanc au milieu) se lit en temps borné (revue #9)', () => {
+    const started = performance.now();
+    const check = resumeAfterStatus(['STATUT: OK', `RESUME: a${' '.repeat(80_000)}x`], 1);
+    assert.ok(performance.now() - started < 250, `${Math.round(performance.now() - started)} ms`);
+    assert.ok(check && 'resume' in check && check.resume !== undefined && check.resume.startsWith('a'));
+  });
+
   it('lit la ligne qui suit STATUT', () => {
     assert.deepEqual(resumeAfterStatus(['STATUT: OK', 'RESUME: Tout est prêt.', '', '# Rapport'], 1), { resume: 'Tout est prêt.' });
   });

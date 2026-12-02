@@ -331,6 +331,8 @@ export interface ReportHead {
 
 /** Ligne `RESUME: …` (même motif que `src/runs/resume.ts`) : le texte de la phrase en groupe 1. */
 const RESUME_LINE = /^\W*RESUME\s*:[\s*_]*(.*?)[\s*_]*$/;
+/** Au-delà, la ligne n'est pas lue comme RESUME (même borne que `src/runs/resume.ts`). */
+const RESUME_SCAN = 1000;
 
 /** Sépare la ligne `STATUT: X …` (première ligne non vide) du reste du compte rendu. */
 export function readReport(source: string): ReportHead {
@@ -345,7 +347,9 @@ export function readReport(source: string): ReportHead {
       const rest = lines.slice(first + 1);
       // Ligne RESUME (ADR-0048) juste sous STATUT : seule la phrase reste, en tête du compte rendu.
       const next = rest.findIndex((line) => line.trim() !== '');
-      const resume = next >= 0 ? RESUME_LINE.exec(rest[next] ?? '') : null;
+      // Une ligne démesurée reste telle quelle : le motif est quadratique sur un long blanc (revue #9).
+      const line = next >= 0 ? (rest[next] ?? '') : '';
+      const resume = line.length <= RESUME_SCAN ? RESUME_LINE.exec(line) : null;
       if (resume) rest[next] = resume[1] ?? '';
       body = rest.join('\n').replace(/^\s*\n/, '');
     }

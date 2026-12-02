@@ -27,7 +27,7 @@ export const FRESH_MTIME_MS = 2_000;
  * Événements connus, leurs variables, la présence d'une banque glados (plan M4, section 1), d'une banque de saison
  * `noel` (ADR-0035) et des sous-blocs de ton `confiant` et `prudent` (ADR-0048). `noel` n'est permise que sur les cinq
  * événements joyeux : le schéma tient la règle de ton (aucun ton festif sur panne, échec, à valider, à répondre, lien
- * coupé ou CR oublié). `{resume}` (ADR-0048) est la phrase de l'agent, sur les six fins de run qui en portent une ; celle
+ * coupé ou CR oublié). `{resume}` (ADR-0048) est la phrase de l'agent, sur les cinq fins de run à verdict (pas run_inconnu : sans ligne STATUT, pas de phrase) ; celle
  * de `lot_termine` est le décompte du lot, plus ancienne.
  */
 export const PERSONA_EVENTS = {
@@ -38,7 +38,7 @@ export const PERSONA_EVENTS = {
   run_echec: { vars: ['action', 'statut_libelle'], glados: true, noel: false, ton: false },
   run_a_valider: { vars: ['action', 'n_propositions', 'resume'], glados: false, noel: false, ton: true },
   run_a_repondre: { vars: ['action', 'resume'], glados: false, noel: false, ton: true },
-  run_inconnu: { vars: ['action', 'resume'], glados: false, noel: false, ton: false },
+  run_inconnu: { vars: ['action'], glados: false, noel: false, ton: false },
   run_arrete: { vars: ['action'], glados: false, noel: false, ton: false },
   lot_termine: { vars: ['n', 'resume'], glados: false, noel: true, ton: false },
   inbox_zero: { vars: [], glados: false, noel: true, ton: false },

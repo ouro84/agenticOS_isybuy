@@ -143,7 +143,8 @@ export interface PickOptions {
 }
 
 /** Fins de run dont `{resume}` est la phrase de l'agent : leurs répliques à `{resume}` passent devant quand il y en a une. */
-const RESUME_EVENTS: ReadonlySet<PersonaEvent> = new Set<PersonaEvent>(['run_ok', 'run_partiel', 'run_panne', 'run_a_valider', 'run_a_repondre', 'run_inconnu']);
+// Pas run_inconnu : INCONNU veut dire « pas de ligne STATUT », donc jamais de phrase lue.
+const RESUME_EVENTS: ReadonlySet<PersonaEvent> = new Set<PersonaEvent>(['run_ok', 'run_partiel', 'run_panne', 'run_a_valider', 'run_a_repondre']);
 const USES_RESUME = /\{resume\}/;
 
 export interface PersonaPickerOptions {

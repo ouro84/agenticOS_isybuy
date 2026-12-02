@@ -23,8 +23,8 @@
 # part_noel : en saison, part des tirages pris dans la banque noel de l'événement (0 à 1, 0,4 par défaut).
 #
 # Variable {resume} (ADR-0048) : la phrase de résultat de l'agent (ligne RESUME du CR), déjà gardée par l'OS. Permise sur
-# run_ok, run_partiel, run_panne, run_a_valider, run_a_repondre et run_inconnu (lot_termine a son propre {resume}, le bilan
-# du lot). Toujours en fin de réplique, après un point ou un deux-points : l'écran la passe à la ligne, en gras. Quand le run
+# run_ok, run_partiel, run_panne, run_a_valider et run_a_repondre (lot_termine a son propre {resume}, le bilan du lot ;
+# run_inconnu n'en a pas : sans ligne STATUT, aucune phrase n'est lue). Toujours en fin de réplique, après un point ou un deux-points : l'écran la passe à la ligne, en gras. Quand le run
 # porte une phrase et que la banque tirée a des répliques à {resume}, seules celles-là sont tirées ; sans phrase, elles sont
 # écartées. Chaque banque de fin de run garde donc des répliques des deux sortes.
 #
@@ -279,7 +279,7 @@ evenements:
       - "{action} a besoin de vous pour trancher. Rien ne bouge sans réponse."
       - "« {action} » a des questions pour vous. Où il en est : {resume}"
       - "« {action} » attend vos réponses pour poursuivre. {resume}"
-      - "{action} s'arrête au carrefour. {resume}"
+      - "« {action} » s'arrête au carrefour. {resume}"
     confiant:
       jarvis:
         - "« {action} » a quelques questions. Il avance bien, il lui manque votre avis. {resume}"
@@ -290,7 +290,7 @@ evenements:
       glados:
         - "« {action} » a des questions. Pour un agent si sûr de lui, c'est touchant. {resume}"
         - "« {action} » demande votre avis. Il veut surtout qu'on le rassure. {resume}"
-        - "{action} sait d'habitude tout. Aujourd'hui, il demande. Je savoure. {resume}"
+        - "« {action} » sait d'habitude tout. Aujourd'hui, il demande. Je savoure. {resume}"
         - "« {action} » lève la main. Le fort en thème a un doute."
         - "Questions de « {action} ». Même les meilleurs ont besoin d'un adulte dans la pièce."
     prudent:
@@ -303,7 +303,7 @@ evenements:
       glados:
         - "« {action} » a des questions. Au moins, il ne devine plus. {resume}"
         - "« {action} » demande avant d'agir. Il a retenu la leçon, en partie. {resume}"
-        - "{action} pose des questions. C'est moins cher qu'une erreur. {resume}"
+        - "« {action} » pose des questions. C'est moins cher qu'une erreur. {resume}"
         - "« {action} » lève la main. Je préfère ça à ses initiatives récentes."
         - "Questions de « {action} ». Une prudence nouvelle chez lui, je note."
 
@@ -316,9 +316,6 @@ evenements:
       - "Statut illisible pour « {action} ». Le transcript en dira plus que moi."
       - "{action} : issue inconnue. Je préfère l'avouer que la deviner."
       - "Aucun verdict de « {action} ». Un mystère de plus dans la loge."
-      - "« {action} » a fini sans verdict, mais avec un résumé. {resume}"
-      - "Statut introuvable pour « {action} ». Il laisse tout de même ceci : {resume}"
-      - "« {action} » n'a pas signé sa copie. Il l'a résumée, c'est déjà ça. {resume}"
 
   run_arrete:
     jarvis:

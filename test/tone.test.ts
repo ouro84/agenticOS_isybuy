@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { actionTone, buildToneView, weekTone } from '../src/izy/tone.ts';
+import { actionTone, buildToneView, toneViewBefore, weekTone } from '../src/izy/tone.ts';
 import type { ToneRun } from '../src/izy/tone.ts';
 import type { QualityVerdict } from '../src/quality/mark.ts';
 
@@ -117,5 +117,37 @@ describe('buildToneView', () => {
     const broken: ToneRun = { id: 'b', actionId: 'a', status: 'OK', endedAt: 'pas une date', quality: null };
     const none: ToneRun = { id: 'c', actionId: 'a', status: 'PANNE', endedAt: null, quality: null };
     assert.deepEqual(buildToneView([broken, none, run('a', 1)], NOW).actions, {});
+  });
+});
+
+describe('toneViewBefore (page d’un run, revue #9)', () => {
+  it('le ton vu juste avant la fin du run : ni ce run, ni ce qui le suit', () => {
+    const history = [run('sure', 3, 'OK', 'tel-quel'), run('sure', 2.5, 'OK', 'tel-quel'), run('sure', 2, 'OK', 'tel-quel')];
+    const panne = run('sure', 1);
+    panne.status = 'PANNE';
+    const later = run('sure', 0.5, 'OK', 'rejete');
+    const all = [...history, panne, later];
+    assert.equal(buildToneView(all, NOW).actions.sure, 'prudent');
+    assert.equal(toneViewBefore(all, panne.id)?.actions.sure, 'confiant');
+  });
+
+  it('une décision posée après la fin du run ne compte pas, même sur un run plus ancien', () => {
+    const history = [run('a', 3, 'OK', 'tel-quel'), run('a', 2.5, 'OK', 'tel-quel'), run('a', 2, 'OK', 'tel-quel')];
+    // Deux runs plus anciens, rejetés après coup (après la fin du run visé) : comptés, ils rendraient l'action prudente.
+    const late = [run('a', 2.9, 'OK', 'rejete'), run('a', 2.8, 'OK', 'rejete')];
+    late[0]!.quality!.at = at(0.2);
+    late[1]!.quality!.at = at(0.1);
+    const target = run('a', 1);
+    const all = [...history, ...late, target];
+    assert.equal(buildToneView(all, NOW).actions.a, 'prudent');
+    assert.equal(toneViewBefore(all, target.id)?.actions.a, 'confiant');
+  });
+
+  it('run inconnu, sans fin ou à date illisible : null', () => {
+    const none: ToneRun = { id: 'c', actionId: 'a', status: 'EN_COURS', endedAt: null, quality: null };
+    const broken: ToneRun = { id: 'd', actionId: 'a', status: 'OK', endedAt: 'pas une date', quality: null };
+    assert.equal(toneViewBefore([none, broken], 'absent'), null);
+    assert.equal(toneViewBefore([none, broken], 'c'), null);
+    assert.equal(toneViewBefore([none, broken], 'd'), null);
   });
 });

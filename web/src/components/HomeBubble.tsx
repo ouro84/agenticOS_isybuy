@@ -5,7 +5,7 @@
 //
 // Sur l'accueil la miniature de la barre (et sa bulle) est masquée : celle-ci la remplace. Elle ne s'annonce pas
 // (`aria-live` coupé) : le toast de fin de run annonce déjà l'événement.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { InboxItem, RunSummary } from '../api.ts';
 import { plural } from '../format.ts';
 import { createPersonaPicker, festiveAllowed } from '../izy/persona.ts';
@@ -13,7 +13,7 @@ import type { PersonaPayload } from '../izy/persona.ts';
 import { finishEvent } from '../izy/state.ts';
 import { SaidText } from '../izy/SaidText.tsx';
 import { toneOf } from '../izy/toneApi.ts';
-import { cachedTone } from '../izy/toneStore.ts';
+import { cachedTone, subscribeTone } from '../izy/toneStore.ts';
 import type { PersonaEvent } from '../izy/state.ts';
 import { getIzy, useIzyView } from '../izy/store.ts';
 import { seasonFestive } from '../izy/useSeason.ts';
@@ -63,19 +63,21 @@ export function HomeBubble({ persona, live, inbox, overdue }: HomeBubbleProps) {
 
   // Réplique d'ambiance : tirée une fois par tour (clic) ou quand la situation change.
   const key = candidates.map((c) => `${c.event}:${Object.values(c.vars).join('|')}`).join(',');
+  // Ton de la semaine (ADR-0048) : la réplique d'ambiance se retire quand il change, dont à la première lecture.
+  const weekTone = toneOf(useSyncExternalStore(subscribeTone, cachedTone), null);
   const ambient = useMemo(() => {
     if (candidates.length === 0) return null;
     for (let i = 0; i < candidates.length; i++) {
       const c = candidates[(turn + i) % candidates.length];
       const festive = festiveOk;
       // Répliques d'ambiance : ton de la semaine (ADR-0048).
-      const ton = toneOf(cachedTone(), null);
+      const ton = weekTone;
       const line = picker.pick(c.event, c.vars, c.jours !== undefined ? { jours: c.jours, festive, ton } : { festive, ton });
       if (line) return line;
     }
     return null;
     // `persona.empreinte` : une persona relue retire de nouvelles répliques.
-  }, [key, turn, persona.empreinte, picker, festiveOk]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, turn, persona.empreinte, picker, festiveOk, weekTone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Un événement impose sa réplique 9 s.
   useEffect(() => {
