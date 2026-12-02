@@ -2,7 +2,7 @@
 
 **Project:** agenticOS_isybuy
 **Created:** 2026-10-13
-**Last Updated:** 2026-10-13
+**Last Updated:** 2026-12-01
 
 ---
 
@@ -10,7 +10,7 @@
 
 | Work Type | Skill/Command | Priority | When Required | Notes |
 |-----------|---------------|----------|---------------|-------|
-| Interface (écrans, composants, motion, iZy) | /impeccable | required | Avant d'écrire ou de retoucher un écran du dashboard | CLAUDE.md : la direction visuelle passe par impeccable ; une interface terne est un défaut produit |
+| Interface (écrans, composants, motion, iZy) | /impeccable:impeccable | required | Avant d'écrire ou de retoucher un écran du dashboard | CLAUDE.md : la direction visuelle passe par impeccable ; une interface terne est un défaut produit |
 
 **Priority Legend:**
 - `required` - Gap documented if not invoked during UNIFY
@@ -22,7 +22,7 @@
 
 | Phase | Additional Skills | Notes |
 |-------|-------------------|-------|
-| 5 (M4) | /impeccable (direction complète) | Direction visuelle fixée et appliquée à tous les écrans ; forme d'iZy décidée ici (PRD, question ouverte) |
+| 5 (M4) | /impeccable:impeccable (direction complète) | Direction visuelle fixée et appliquée à tous les écrans ; forme d'iZy décidée ici (PRD, question ouverte) |
 
 ---
 
@@ -46,7 +46,7 @@ During UNIFY, confirm:
 
 | Expected Skill | Invoked? | Gap? | Notes |
 |----------------|----------|------|-------|
-| /impeccable | ✓/○ | Yes/- | |
+| /impeccable:impeccable | ✓/○ | Yes/- | |
 
 ---
 
@@ -55,6 +55,7 @@ During UNIFY, confirm:
 | Date | Change | Reason |
 |------|--------|--------|
 | 2026-10-13 | Initial creation | Project setup |
+| 2026-12-01 | `/impeccable` devient `/impeccable:impeccable` | L'ancienne copie `/anthropic-skills:impeccable` n'a pas les modes récents (doctor) |
 
 ---
 
