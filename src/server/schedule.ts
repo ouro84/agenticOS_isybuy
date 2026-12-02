@@ -109,7 +109,7 @@ const SCRIPT = [
 const ENCODED = Buffer.from(SCRIPT, 'utf16le').toString('base64');
 
 /** PowerShell 5.1 par chemin absolu : une tâche planifiée n'a pas le PATH d'une session interactive. */
-function powershellPath(env = process.env): string {
+export function powershellPath(env = process.env): string {
   return path.join(env.SystemRoot ?? env.windir ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 }
 

@@ -90,6 +90,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
       port: 4680,
       claudePath: null,
       taskFolders: ['\\AgenticOS\\'],
+      scheduleFolder: '\\AgenticOS\\',
       operatorName: 'l\'utilisateur',
       retentionCompressAfterDays: 7,
       retentionDeleteAfterDays: 90,
@@ -137,6 +138,7 @@ describe('clés valides', () => {
       'port: 4700',
       'claudePath: C:\\Outils\\claude.EXE',
       'taskFolders: [\'\\AgentPO\\\', \'\\AgenticOS\\\']',
+      'scheduleFolder: \'\\Planifie\\\'',
       'operatorName: "  Arnaud  "',
       'retentionCompressAfterDays: 14',
       'retentionDeleteAfterDays: 365',
@@ -154,6 +156,7 @@ describe('clés valides', () => {
       port: 4700,
       claudePath: 'C:\\Outils\\claude.EXE',
       taskFolders: ['\\AgentPO\\', '\\AgenticOS\\'],
+      scheduleFolder: '\\Planifie\\',
       operatorName: 'Arnaud',
       retentionCompressAfterDays: 14,
       retentionDeleteAfterDays: 365,
@@ -163,7 +166,7 @@ describe('clés valides', () => {
       defaultModel: 'haiku',
     });
     assert.deepEqual(parsed.fromFile.sort(), [
-      'claudeDebugLog', 'claudePath', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'stateDir', 'subjectsDir', 'taskFolders',
+      'claudeDebugLog', 'claudePath', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'scheduleFolder', 'stateDir', 'subjectsDir', 'taskFolders',
     ]);
   });
 
@@ -248,6 +251,7 @@ describe('clés invalides : défaut et avertissement', () => {
     ['operatorName', 'operatorName: "Arnaud (PO)"', /une ligne/],
     ['operatorName', 'operatorName: "Arnaud_2"', /une ligne/],
     ['taskFolders', 'taskFolders: \\AgentPO\\', /liste/],
+    ['scheduleFolder', 'scheduleFolder: \'\\\'', /jamais la racine/],
     ['taskFolders', 'taskFolders: [AgentPO]', /\\Nom\\/],
     ['taskFolders', 'taskFolders: [\'\\a"b\\\']', /\\Nom\\/],
     ['taskFolders', `taskFolders: [${Array.from({ length: 9 }, (_, i) => `'\\D${i}\\'`).join(', ')}]`, /8 dossiers/],

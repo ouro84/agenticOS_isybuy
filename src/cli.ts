@@ -5,7 +5,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { configConsoleLines, currentConfig } from './config.ts';
+import { AGENTICOS_ROOT, configConsoleLines, currentConfig } from './config.ts';
 import { loadRegistry } from './registry/load.ts';
 import { questionsParamOf, SUBJECT_ID_PATTERN } from './registry/schema.ts';
 import type { ClaudeAction, RegistryIssue } from './registry/schema.ts';
@@ -26,7 +26,10 @@ import { isForeignHost, isRunIdShape, markOrphan, normalizeMeta, requestStop, ru
 import { runWorker } from './runs/worker.ts';
 import { AUTO_PREFIX, prepareAuto } from './runs/auto.ts';
 import { AUTONOMY_PREFIX, parseAutonomyArgs, runAutonomyChange } from './autonomy/command.ts';
-import { LockTimeoutError, withQueueLock } from './runs/lock.ts';
+import { acquireQueueLock, LockTimeoutError, withQueueLock } from './runs/lock.ts';
+import { parseScheduleArgs, runScheduleOp, SCHEDULE_PREFIX } from './schedule/cli.ts';
+import { powerShellWriter } from './schedule/writer.ts';
+import { foldersFromEnv, readWithPowerShell, parseTasks } from './server/schedule.ts';
 import { ServeError, startServer, untilSignal } from './server/serve.ts';
 import type { StepMarkState } from './subjects/marks.ts';
 import { linkNotion } from './subjects/link-notion.ts';
@@ -102,6 +105,15 @@ Commandes :
               proposable_tools de l'action ; un fichier illisible n'est jamais écrasé.
               --registry <fichier> autre registre. Codes : 0 écrit ou déjà dans cet état, 2 refus
               « Autonomie impossible : <raison> » ou erreur d'usage, 1 verrou non obtenu ou écriture impossible
+  schedule set <action> --modele quotidien|jours-ouvres|hebdomadaire|toutes-les-n-heures [--heure HH:MM]
+           [--jours lun,mer | tous|ouvres] [--semaines 1-4] [--heures 1-23 --debut HH:MM --fin HH:MM] [--param nom=valeur]...
+  schedule enable|disable|delete|reprendre <action>
+              Tâches du Planificateur Windows (ADR-0051) : seul écrivain, sous le verrou « schedule ». Écrit
+              <scheduleFolder><action> (\AgenticOS\ par défaut) ; relit avant et après l'écriture. set crée ou
+              remplace la tâche ; une tâche d'un autre dossier, hors modèles ou de commande étrangère reste
+              en lecture seule. reprendre recrée une tâche héritée sous <scheduleFolder>, puis désactive
+              l'ancienne (sans la supprimer). --registry <fichier> autre registre. Codes : 0 fait, 2 refus
+              « Planification impossible : <raison> » ou erreur d'usage, 1 échec technique (verrou, lecture, écriture)
   sujet new --titre <texte> --parcours <id> [--notion <URL>] [--jira <CLE>]... [--document <[titre|]URL>]... [--id <slug>]
               Crée un sujet : <sujets>/<id>/sujet.yaml (ADR-0029), à compléter à la main.
               --jira se répète ou se sépare par des virgules ; --id déduit du titre sinon ;
@@ -788,6 +800,47 @@ async function commandAutonomie(args: string[]): Promise<number> {
 }
 
 /**
+ * `agenticos schedule` (ADR-0051) : seul écrivain des tâches du Planificateur, sous le verrou nommé `schedule`. Codes : 0 fait,
+ * 2 refus « Planification impossible : » ou erreur d'usage, 1 verrou non obtenu ou échec technique.
+ */
+async function commandSchedule(args: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true, strict: true,
+    options: {
+      modele: { type: 'string' }, heure: { type: 'string' }, jours: { type: 'string' }, semaines: { type: 'string' }, heures: { type: 'string' },
+      debut: { type: 'string' }, fin: { type: 'string' }, param: { type: 'string', multiple: true }, registry: { type: 'string' },
+    },
+  });
+  const parsed = parseScheduleArgs({ positionals, ...values });
+  if ('error' in parsed) throw new UsageError(parsed.error);
+  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
+  const config = currentConfig().values;
+  const folders = foldersFromEnv();
+  let lock;
+  try {
+    lock = await acquireQueueLock({ name: 'schedule' });
+  } catch (error) {
+    if (!(error instanceof LockTimeoutError)) throw error;
+    console.error(`${SCHEDULE_PREFIX}une autre planification est en cours : verrou non obtenu`);
+    return 1;
+  }
+  try {
+    const now = new Date();
+    return await runScheduleOp(parsed.actionId, parsed.op, {
+      actions: registry.actions, scheduleFolder: config.scheduleFolder, taskFolders: folders,
+      context: { systemRoot: process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows', nodePath: process.execPath, root: AGENTICOS_ROOT },
+      read: async () => parseTasks(await readWithPowerShell(folders).output),
+      write: powerShellWriter(),
+      today: () => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
+      log: (line) => console.log(line),
+      error: (line) => console.error(line),
+    });
+  } finally {
+    lock.release();
+  }
+}
+
+/**
  * Sujet repris par Continuer (ADR-0029) : lu dans le meta.json du parent, revalidé ; un sujet clos s'hérite, un sujet
  * disparu ou illisible donne un run non rattaché avec un avertissement, jamais un refus. Le modèle choisi au lancement
  * (ADR-0042) passe aussi à la suite, revalidé contre la liste fermée : la suite suivante le reprendra à son tour.
@@ -971,6 +1024,8 @@ async function main(argv: string[]): Promise<number> {
         return await commandSujet(rest);
       case 'autonomie':
         return await commandAutonomie(rest);
+      case 'schedule':
+        return await commandSchedule(rest);
       case 'show':
         return commandShow(rest);
       case 'stop':

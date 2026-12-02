@@ -34,6 +34,8 @@ export interface UserConfig {
   claudePath: string | null;
   /** Dossiers du Planificateur lus pour R24 (ADR-0018) ; liste vide : aucune lecture. */
   taskFolders: string[];
+  /** Dossier où `agenticos schedule` écrit ses tâches (#75, ADR-0051) ; doit figurer dans `taskFolders`. */
+  scheduleFolder: string;
   /** Nom de la personne qui répond et autorise, dans les consignes envoyées à claude. */
   operatorName: string;
   /** Âge (jours depuis la fin du run) au-delà duquel transcript et `prepare/` sont compressés (ADR-0028). */
@@ -62,13 +64,15 @@ export const DEFAULT_MODEL: DefaultModel = 'sonnet';
 export type ConfigKey = keyof UserConfig;
 
 export const CONFIG_KEYS: readonly ConfigKey[] = [
-  'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'taskFolders', 'operatorName',
+  'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'taskFolders', 'scheduleFolder', 'operatorName',
   'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'subjectsDir', 'jiraBrowseUrl', 'claudeDebugLog',
   'defaultModel',
 ];
 
 /** Dossiers du Planificateur lus sans configuration : celui d'AgenticOS seul ; un dossier de fournisseur se configure. */
 export const DEFAULT_TASK_FOLDERS: readonly string[] = ['\\AgenticOS\\'];
+/** Dossier où l'OS écrit ses tâches planifiées (#75) : celui d'AgenticOS. */
+export const DEFAULT_SCHEDULE_FOLDER = '\\AgenticOS\\';
 /** Nom neutre : aucune identité en dur dans une consigne. */
 export const DEFAULT_OPERATOR_NAME = 'l\'utilisateur';
 export const OPERATOR_NAME_MAX = 60;
@@ -88,6 +92,15 @@ const MAX_UNKNOWN_REPORTED = 10;
 
 /** Dossier du Planificateur : `\`, ou `\Nom\` (sous-dossiers permis), sans caractère interdit (ADR-0018). */
 export const TASK_FOLDER_PATTERN = /^\\(?:[^\\/:*?"<>|\r\n\0]{1,100}\\){0,4}$/;
+/** Dossier écrit par `agenticos schedule` : au moins un niveau, jamais la racine du Planificateur. */
+export const SCHEDULE_FOLDER_PATTERN = /^\\(?:[^\\/:*?"<>|\r\n\0]{1,100}\\){1,4}$/;
+
+/** Pourquoi `scheduleFolder` ne peut pas servir (absent des dossiers lus), ou null. */
+export function scheduleFolderProblem(scheduleFolder: string, taskFolders: readonly string[]): string | null {
+  return taskFolders.some((folder) => folder.toLowerCase() === scheduleFolder.toLowerCase())
+    ? null
+    : `scheduleFolder (${scheduleFolder}) ne figure pas dans taskFolders : la planification est indisponible`;
+}
 
 /** Défauts : les emplacements d'aujourd'hui (D11, issue #35). */
 export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
@@ -99,6 +112,7 @@ export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
     port: DEFAULT_PORT,
     claudePath: null,
     taskFolders: [...DEFAULT_TASK_FOLDERS],
+    scheduleFolder: DEFAULT_SCHEDULE_FOLDER,
     operatorName: DEFAULT_OPERATOR_NAME,
     retentionCompressAfterDays: DEFAULT_RETENTION_COMPRESS_DAYS,
     retentionDeleteAfterDays: DEFAULT_RETENTION_DELETE_DAYS,
@@ -220,6 +234,8 @@ const CHECKS: Record<ConfigKey, Check> = {
     && value.every((folder) => typeof folder === 'string' && TASK_FOLDER_PATTERN.test(folder))
     ? { ok: true, value: [...new Set(value as string[])] }
     : { ok: false, reason: `liste de ${MAX_TASK_FOLDERS} dossiers au plus, de forme \\Nom\\, attendue` },
+  scheduleFolder: (value) => typeof value === 'string' && SCHEDULE_FOLDER_PATTERN.test(value)
+    ? { ok: true, value } : { ok: false, reason: 'dossier de forme \\Nom\\ attendu (jamais la racine)' },
   operatorName: (value) => typeof value === 'string' && isOperatorName(value)
     ? { ok: true, value: value.trim() } : { ok: false, reason: `nom d'une ligne (lettres, apostrophe, espace, point, trait d'union), ${OPERATOR_NAME_MAX} caractères au plus, attendu` },
   retentionCompressAfterDays: retentionDays,
