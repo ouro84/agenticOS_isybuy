@@ -15,9 +15,16 @@
 //     `noel` ; sans réplique utilisable dans `noel`, on retombe sur le tirage ordinaire. Sacs propres à `noel`
 //     (`<événement>:noel_jarvis`, `<événement>:noel_glados`). Sans banque `noel`, hors saison ou interdit : aucun
 //     aléa consommé, les suites de tirages d'avant #82 ne bougent pas.
+//   - ton (ADR-0048) : `PickOptions.ton` `confiant` ou `prudent`, quand l'événement a ce sous-bloc, passe avant tout :
+//     glados du sous-bloc avec la probabilité `part_glados` de l'événement, sinon jarvis du sous-bloc ; sans réplique
+//     utilisable, repli sur Noël puis l'ordinaire. En ton `prudent`, jamais de Noël. Sacs propres
+//     (`<événement>:confiant_jarvis`…). Ton `neutre`, absent ou sans sous-bloc : aucun aléa de plus.
+//   - `{resume}` (ADR-0048) : sur une fin de run qui porte un résumé, une banque qui a des répliques à `{resume}` ne
+//     tire que celles-là ; sans résumé, elles sont écartées comme toute réplique à variable nulle.
 // L'aléa est injectable (`random`) : `test/izy-persona.test.ts` tourne sans DOM ni réseau.
 import type { RunStatus } from '../api.ts';
 import type { IzyExpression, PersonaEvent } from './state.ts';
+import type { Tone } from './toneApi.ts';
 
 export interface PersonaSettings {
   part_glados: number;
@@ -38,6 +45,9 @@ export interface PersonaEventBanks {
   glados?: string[];
   part_glados?: number;
   noel?: PersonaNoelBanks;
+  /** Sous-blocs de ton (ADR-0048), même forme que `noel`. */
+  confiant?: PersonaNoelBanks;
+  prudent?: PersonaNoelBanks;
 }
 
 export interface PersonaIssue {
@@ -92,8 +102,7 @@ export function countLines(persona: PersonaPayload): number {
     if (!banks) continue;
     n += banks.jarvis?.length ?? 0;
     n += banks.glados?.length ?? 0;
-    n += banks.noel?.jarvis?.length ?? 0;
-    n += banks.noel?.glados?.length ?? 0;
+    for (const sub of [banks.noel, banks.confiant, banks.prudent]) n += (sub?.jarvis?.length ?? 0) + (sub?.glados?.length ?? 0);
   }
   return n;
 }
@@ -129,7 +138,13 @@ export interface PickOptions {
   jours?: number;
   /** `false` : pas de réplique de saison pour ce tirage (panne, hors ligne, lot avec un échec : voir `festiveAllowed`). */
   festive?: boolean;
+  /** Ton de l'historique (ADR-0048) : `confiant` ou `prudent` tire dans le sous-bloc de l'événement s'il en a un. */
+  ton?: Tone;
 }
+
+/** Fins de run dont `{resume}` est la phrase de l'agent : leurs répliques à `{resume}` passent devant quand il y en a une. */
+const RESUME_EVENTS: ReadonlySet<PersonaEvent> = new Set<PersonaEvent>(['run_ok', 'run_partiel', 'run_panne', 'run_a_valider', 'run_a_repondre', 'run_inconnu']);
+const USES_RESUME = /\{resume\}/;
 
 export interface PersonaPickerOptions {
   /** La saison de Noël est active, préférence comprise (`seasonFestive` en production). Défaut : jamais. */
@@ -152,8 +167,8 @@ export interface PersonaPicker {
   pick(event: PersonaEvent, vars: Readonly<Record<string, string | null>>, options?: PickOptions): string | null;
 }
 
-/** Banque d'un sac : les deux de l'événement, et les deux de sa saison (sacs propres, clés `<événement>:noel_*`). */
-type Bank = 'jarvis' | 'glados' | 'noel_jarvis' | 'noel_glados';
+/** Banque d'un sac : les deux de l'événement, de sa saison et de ses tons (sacs propres, clés `<événement>:noel_*`…). */
+type Bank = 'jarvis' | 'glados' | 'noel_jarvis' | 'noel_glados' | 'confiant_jarvis' | 'confiant_glados' | 'prudent_jarvis' | 'prudent_glados';
 
 /** Une part de 0 à 1 ; une valeur illisible (NaN, texte) vaut `fallback`. */
 function clampShare(value: unknown, fallback: number): number {
@@ -179,7 +194,11 @@ export function createPersonaPicker(
 
   /** Tire dans une banque ; null si aucune réplique n'y est utilisable avec ces variables. */
   function draw(event: PersonaEvent, bank: Bank, lines: readonly string[], vars: Readonly<Record<string, string | null>>): string | null {
-    const filled = lines.map((line) => fillLine(line, vars));
+    let filled = lines.map((line) => fillLine(line, vars));
+    // Un résumé et des répliques à {resume} : seules celles-là restent tirables (ADR-0048).
+    if (RESUME_EVENTS.has(event) && vars.resume && lines.some((line, i) => USES_RESUME.test(line) && filled[i] !== null)) {
+      filled = filled.map((text, i) => (USES_RESUME.test(lines[i]!) ? text : null));
+    }
     const usable = filled.map((text, i) => (text === null ? -1 : i)).filter((i) => i >= 0);
     if (usable.length === 0) return null;
     const key = `${event}:${bank}`;
@@ -214,7 +233,17 @@ export function createPersonaPicker(
     pick(event, vars, options = {}) {
       const banks = current.evenements[event];
       if (!banks) return null;
-      const noel = banks.noel;
+      const tone = options.ton === 'confiant' || options.ton === 'prudent' ? options.ton : null;
+      const sub = tone ? banks[tone] : undefined;
+      if (tone && sub && (sub.jarvis?.length ?? 0) > 0) {
+        if (sub.glados && sub.glados.length > 0 && random() < gladosShare(event, banks, options)) {
+          const line = draw(event, `${tone}_glados`, sub.glados, vars);
+          if (line !== null) return line;
+        }
+        const line = draw(event, `${tone}_jarvis`, sub.jarvis, vars);
+        if (line !== null) return line;
+      }
+      const noel = tone === 'prudent' ? undefined : banks.noel;
       const noelJarvis = noel?.jarvis ?? [];
       const noelGlados = noel?.glados ?? [];
       // Aucun aléa consommé sans banque noel, hors saison ou quand l'appelant l'interdit (ordre : banque, option, saison).

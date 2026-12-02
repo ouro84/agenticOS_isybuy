@@ -531,3 +531,75 @@ describe('persona.yaml du dépôt', () => {
     }
   });
 });
+
+const TONE_EVENTS = ['run_ok', 'run_partiel', 'run_panne', 'run_a_valider', 'run_a_repondre', 'debut_journee', 'inactivite'];
+const RESUME_EVENTS = ['run_ok', 'run_partiel', 'run_panne', 'run_a_valider', 'run_a_repondre', 'run_inconnu'];
+
+/** `run_ok` avec un sous-bloc de ton `tone` (corps indenté de 6 espaces). */
+const withTone = (body: string, tone = 'confiant', event = 'run_ok', jarvis = bank('{action} : terminé en {duree}.')) => `version: 1
+evenements:
+  ${event}:
+    jarvis:
+${jarvis}
+    ${tone}:
+${body}
+`;
+const TONE_BANKS = `      jarvis:
+${bankAt('{action} tourne rond, {resume}', 5, 8)}
+      glados:
+${bankAt('Encore réussi, {action}. Je commence à m’ennuyer', 5, 8)}`;
+
+describe('parsePersona — sous-blocs de ton et variable {resume} (ADR-0048)', () => {
+  it('le schéma n’accepte les tons que sur sept événements, et {resume} sur les six fins de run', () => {
+    const tone = Object.entries(PERSONA_EVENTS).filter(([, spec]) => spec.ton).map(([name]) => name);
+    assert.deepEqual(tone.sort(), [...TONE_EVENTS].sort());
+    const resume = Object.entries(PERSONA_EVENTS).filter(([name, spec]) => name !== 'lot_termine' && (spec.vars as readonly string[]).includes('resume')).map(([name]) => name);
+    assert.deepEqual(resume.sort(), [...RESUME_EVENTS].sort());
+  });
+
+  it('confiant et prudent valides : jarvis et glados chargés, sans remarque, comptés par countLines', () => {
+    for (const tone of ['confiant', 'prudent'] as const) {
+      const { data, issues } = parsePersona(withTone(TONE_BANKS, tone), 'persona.yaml');
+      assert.deepEqual(issues, [], tone);
+      const banks = data?.evenements.run_ok;
+      assert.equal(banks?.[tone]?.jarvis.length, 5);
+      assert.equal(banks?.[tone]?.glados?.length, 5);
+      assert.equal(banks?.[tone]?.jarvis[0], '{action} tourne rond, {resume} 1');
+      assert.equal(countLines(data!), 15);
+    }
+  });
+
+  it('glados permise dans un sous-bloc même là où l’événement n’en a pas ; jarvis seule : glados absente', () => {
+    const { data, issues } = parsePersona(withTone(`      jarvis:\n${bankAt('Bonjour, {heure}', 5, 8)}`, 'prudent', 'debut_journee', bank('Il est {heure}.')), 'persona.yaml');
+    assert.deepEqual(issues, []);
+    assert.equal(data?.evenements.debut_journee?.prudent?.glados, undefined);
+    assert.equal(data?.evenements.debut_journee?.prudent?.jarvis.length, 5);
+  });
+
+  it('sous-bloc sur un événement sans ton : erreur, l’événement garde ses banques', () => {
+    const { data, issues } = parsePersona(withTone(TONE_BANKS.replaceAll('{resume}', 'x'), 'confiant', 'run_lance', bank('{action} part.')), 'persona.yaml');
+    assert.deepEqual(errors(issues).map((issue) => issue.field), ['evenements.run_lance.confiant']);
+    assert.match(errors(issues)[0]!.message, /pas de sous-bloc de ton pour cet événement, ignoré/);
+    assert.equal(data?.evenements.run_lance?.jarvis.length, 5);
+    assert.equal(data?.evenements.run_lance?.confiant, undefined);
+  });
+
+  it('sous-bloc sans jarvis valide ou qui n’est pas un objet : erreur, sous-bloc ignoré', () => {
+    const noJarvis = parsePersona(withTone(`      glados:\n${bankAt('Pique', 5, 8)}`), 'persona.yaml');
+    assert.deepEqual(errors(noJarvis.issues).map((issue) => issue.field), ['evenements.run_ok.confiant.jarvis']);
+    assert.equal(noJarvis.data?.evenements.run_ok?.confiant, undefined);
+    const list = parsePersona(withTone(`      - "a"`), 'persona.yaml');
+    assert.deepEqual(errors(list.issues).map((issue) => issue.field), ['evenements.run_ok.confiant']);
+    assert.equal(list.data?.evenements.run_ok?.jarvis.length, 5);
+  });
+
+  it('champ inconnu dans un sous-bloc : avertissement', () => {
+    const { issues } = parsePersona(withTone(`${TONE_BANKS}\n      part_glados: 0.5`), 'persona.yaml');
+    assert.deepEqual(warnings(issues).map((issue) => issue.field), ['evenements.run_ok.confiant.part_glados']);
+  });
+
+  it('{resume} écartée hors des fins de run', () => {
+    const { issues } = parsePersona(`version: 1\nevenements:\n  run_lance:\n    jarvis:\n${bank('{action} part, {resume}')}\n`, 'persona.yaml');
+    assert.equal(errors(issues).filter((issue) => /variable inconnue \{resume\}/.test(issue.message)).length, 5);
+  });
+});

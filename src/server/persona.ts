@@ -24,30 +24,36 @@ export const MIN_BANK_LINES = 5;
 export const FRESH_MTIME_MS = 2_000;
 
 /**
- * Événements connus, leurs variables, la présence d'une banque glados (plan M4, section 1) et d'une banque de saison
- * `noel` (ADR-0035). `noel` n'est permise que sur les cinq événements joyeux : le schéma tient la règle de ton (aucun
- * ton festif sur panne, échec, à valider, à répondre, lien coupé ou CR oublié).
+ * Événements connus, leurs variables, la présence d'une banque glados (plan M4, section 1), d'une banque de saison
+ * `noel` (ADR-0035) et des sous-blocs de ton `confiant` et `prudent` (ADR-0048). `noel` n'est permise que sur les cinq
+ * événements joyeux : le schéma tient la règle de ton (aucun ton festif sur panne, échec, à valider, à répondre, lien
+ * coupé ou CR oublié). `{resume}` (ADR-0048) est la phrase de l'agent, sur les six fins de run qui en portent une ; celle
+ * de `lot_termine` est le décompte du lot, plus ancienne.
  */
 export const PERSONA_EVENTS = {
-  run_lance: { vars: ['action'], glados: false, noel: false },
-  run_ok: { vars: ['action', 'duree', 'cout'], glados: false, noel: true },
-  run_partiel: { vars: ['action', 'duree', 'cause'], glados: false, noel: false },
-  run_panne: { vars: ['action', 'duree', 'cause'], glados: true, noel: false },
-  run_echec: { vars: ['action', 'statut_libelle'], glados: true, noel: false },
-  run_a_valider: { vars: ['action', 'n_propositions'], glados: false, noel: false },
-  run_a_repondre: { vars: ['action'], glados: false, noel: false },
-  run_inconnu: { vars: ['action'], glados: false, noel: false },
-  run_arrete: { vars: ['action'], glados: false, noel: false },
-  lot_termine: { vars: ['n', 'resume'], glados: false, noel: true },
-  inbox_zero: { vars: [], glados: false, noel: true },
-  debut_journee: { vars: ['heure', 'n_cr'], glados: false, noel: true },
-  debut_journee_vide: { vars: ['heure'], glados: false, noel: true },
-  inactivite: { vars: [], glados: false, noel: false },
-  cr_oublie: { vars: ['action', 'jours'], glados: true, noel: false },
-  lien_coupe: { vars: [], glados: true, noel: false },
-  lien_retabli: { vars: [], glados: false, noel: false },
-  persona_rechargee: { vars: ['n'], glados: false, noel: false },
-} as const satisfies Record<string, { vars: readonly string[]; glados: boolean; noel: boolean }>;
+  run_lance: { vars: ['action'], glados: false, noel: false, ton: false },
+  run_ok: { vars: ['action', 'duree', 'cout', 'resume'], glados: false, noel: true, ton: true },
+  run_partiel: { vars: ['action', 'duree', 'cause', 'resume'], glados: false, noel: false, ton: true },
+  run_panne: { vars: ['action', 'duree', 'cause', 'resume'], glados: true, noel: false, ton: true },
+  run_echec: { vars: ['action', 'statut_libelle'], glados: true, noel: false, ton: false },
+  run_a_valider: { vars: ['action', 'n_propositions', 'resume'], glados: false, noel: false, ton: true },
+  run_a_repondre: { vars: ['action', 'resume'], glados: false, noel: false, ton: true },
+  run_inconnu: { vars: ['action', 'resume'], glados: false, noel: false, ton: false },
+  run_arrete: { vars: ['action'], glados: false, noel: false, ton: false },
+  lot_termine: { vars: ['n', 'resume'], glados: false, noel: true, ton: false },
+  inbox_zero: { vars: [], glados: false, noel: true, ton: false },
+  debut_journee: { vars: ['heure', 'n_cr'], glados: false, noel: true, ton: true },
+  debut_journee_vide: { vars: ['heure'], glados: false, noel: true, ton: false },
+  inactivite: { vars: [], glados: false, noel: false, ton: true },
+  cr_oublie: { vars: ['action', 'jours'], glados: true, noel: false, ton: false },
+  lien_coupe: { vars: [], glados: true, noel: false, ton: false },
+  lien_retabli: { vars: [], glados: false, noel: false, ton: false },
+  persona_rechargee: { vars: ['n'], glados: false, noel: false, ton: false },
+} as const satisfies Record<string, { vars: readonly string[]; glados: boolean; noel: boolean; ton: boolean }>;
+
+/** Sous-blocs de ton (ADR-0048) ; le ton `neutre` tire dans les banques ordinaires. */
+export const PERSONA_TONES = ['confiant', 'prudent'] as const;
+export type PersonaTone = (typeof PERSONA_TONES)[number];
 
 export type PersonaEventName = keyof typeof PERSONA_EVENTS;
 export const PERSONA_BANKS = ['jarvis', 'glados'] as const;
@@ -74,6 +80,9 @@ export interface PersonaNoelBanks {
   glados?: string[];
 }
 
+/** Sous-bloc de ton (ADR-0048) : même forme que `noel`, glados permise partout. */
+export type PersonaToneBanks = PersonaNoelBanks;
+
 export interface PersonaEventBanks {
   jarvis: string[];
   glados?: string[];
@@ -81,6 +90,10 @@ export interface PersonaEventBanks {
   part_glados?: number;
   /** Répliques de saison (ADR-0035), seulement sur run_ok, lot_termine, inbox_zero, debut_journee, debut_journee_vide. */
   noel?: PersonaNoelBanks;
+  /** Répliques du ton confiant (ADR-0048), sur les sept événements à ton. */
+  confiant?: PersonaToneBanks;
+  /** Répliques du ton prudent (ADR-0048), sur les sept événements à ton. */
+  prudent?: PersonaToneBanks;
 }
 
 export interface PersonaData {
@@ -113,7 +126,7 @@ export interface ParsedPersona {
 
 const EMPTY_PERSONA: PersonaData = { version: PERSONA_VERSION, nom: 'iZy', reglages: { ...DEFAULT_SETTINGS }, evenements: {} };
 const TOP_KEYS = new Set(['version', 'nom', 'reglages', 'evenements']);
-const EVENT_KEYS = new Set(['jarvis', 'glados', 'part_glados', 'noel']);
+const EVENT_KEYS = new Set(['jarvis', 'glados', 'part_glados', 'noel', ...PERSONA_TONES]);
 const NOEL_KEYS = new Set(['jarvis', 'glados']);
 /** Contrôles C0 (hors tabulation et sauts de ligne, traités à part), DEL et C1. */
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
@@ -342,6 +355,31 @@ export function parsePersona(text: string, file: string): ParsedPersona {
         }
       }
     }
+    for (const tone of PERSONA_TONES) {
+      if (!eventNode.has(tone)) continue;
+      const toneNode: unknown = eventNode.get(tone, true);
+      const toneField = `${field}.${tone}`;
+      const toneLine = lineOf(toneNode, keyLine);
+      if (!spec.ton) {
+        error(toneLine, 'pas de sous-bloc de ton pour cet événement, ignoré', toneField);
+        continue;
+      }
+      if (!isMap(toneNode)) {
+        error(toneLine, 'doit être un objet avec une banque jarvis', toneField);
+        continue;
+      }
+      for (const entry of toneNode.items) {
+        const key = keyOf(entry);
+        if (!NOEL_KEYS.has(key)) warn(lineOf(entry.key), 'champ inconnu, ignoré', `${toneField}.${key}`);
+      }
+      const toneJarvis = readBank(toneNode, 'jarvis', toneField, toneLine);
+      const toneGlados = readBank(toneNode, 'glados', toneField, toneLine);
+      if (!toneJarvis || toneJarvis.length === 0) {
+        error(toneLine, 'aucune réplique jarvis valide : sous-bloc ignoré', `${toneField}.jarvis`);
+        continue;
+      }
+      banks[tone] = { jarvis: toneJarvis, ...(toneGlados && toneGlados.length > 0 && { glados: toneGlados }) };
+    }
     data.evenements[name] = banks;
   }
   return { data, issues };
@@ -351,7 +389,9 @@ export function parsePersona(text: string, file: string): ParsedPersona {
 export function countLines(data: PersonaData): number {
   let total = 0;
   for (const banks of Object.values(data.evenements)) {
-    if (banks) total += banks.jarvis.length + (banks.glados?.length ?? 0) + (banks.noel?.jarvis.length ?? 0) + (banks.noel?.glados?.length ?? 0);
+    if (!banks) continue;
+    total += banks.jarvis.length + (banks.glados?.length ?? 0);
+    for (const sub of [banks.noel, banks.confiant, banks.prudent]) total += (sub?.jarvis.length ?? 0) + (sub?.glados?.length ?? 0);
   }
   return total;
 }
