@@ -1,7 +1,8 @@
-// Client de l'API du serveur. Types recopiés du contrat : le front n'importe rien de src/.
+// Client de l'API du serveur. Types recopiés du contrat : le front n'importe rien de src/, sauf les modèles purs de fréquence (src/schedule/models.ts, sans Node : #75).
 import type { CreateSubjectPayload } from './createSubjectModel.ts';
 import { decisionBody } from './refusalModel.ts';
 import type { RefusalDraft } from './refusalModel.ts';
+import type { PlanningView } from './planningApi.ts';
 
 export type RunStatus =
   | 'OK'
@@ -743,6 +744,8 @@ export interface ActionSummary {
   stateRun: StateRun | null;
   /** Tâche du Planificateur qui porte l'identifiant de l'action (R24) ; null ou absent sans tâche. */
   planned?: PlannedView | null;
+  /** Planification depuis la fiche (#75, ADR-0051) : réglage lu, modifiable ou raison de la lecture seule ; absent d'un ancien serveur. */
+  planning?: PlanningView | null;
 }
 
 /** Action planifiée (R24, ADR-0018) : prochain passage du Planificateur et dernier run connu de l'index. */
