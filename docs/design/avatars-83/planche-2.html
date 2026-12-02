@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planche #83 — candidats, deuxième passe</title>
+<!-- Maquette jetable : vrais jetons et vraie feuille d'iZy du dépôt. -->
+<link rel="stylesheet" href="/web/src/tokens.css">
+<link rel="stylesheet" href="/web/src/izy/figure.css">
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); }
+  .mq { max-width: 1500px; margin: 0 auto; padding: 24px clamp(16px, 2.4vw, 40px) 64px; display: grid; gap: 18px; }
+  h1 { font-family: var(--font-display); font-size: 26px; margin: 0; }
+  .lede { margin: 0; color: var(--color-text-muted); max-width: 95ch; font-size: 15px; line-height: 1.45; }
+  .cand { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr); border: 1px solid var(--color-border); background: var(--color-surface); }
+  .cand__id { padding: 16px; display: grid; align-content: start; gap: 6px; border-right: 1px solid var(--color-border); }
+  .cand__id b { font-family: var(--font-display); font-size: 20px; }
+  .cand__id span { font-size: 13.5px; color: var(--color-text-muted); line-height: 1.4; }
+  .cand__id i { font-style: normal; font-family: var(--font-mono); font-size: 12px; color: var(--color-text-faint); }
+  .theme { padding: 14px 12px; display: flex; align-items: end; justify-content: space-around; gap: 6px; background: var(--color-bg); }
+  .theme--dark { color-scheme: dark; background: var(--color-bg); color: var(--color-text); }
+  .small { display: grid; gap: 8px; }
+  .fig { display: grid; justify-items: center; gap: 4px; }
+  .fig small { font-family: var(--font-display); font-size: 12px; color: var(--color-text-faint); }
+  .cand--ref { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+
+  /* ---------- Candidats : contour neutre (encre), yeux naturels, aucune couleur d'état sur le dessin ---------- */
+  .izy-figure:not([data-avatar='robot']) { --ink: light-dark(oklch(27% 0.03 262), oklch(16% 0.03 262)); --iz-rim: var(--ink); }
+  .izy-figure:not([data-avatar='robot']) .iz-shadow { fill: var(--ink); opacity: 0.14; }
+  .izy-figure:not([data-avatar='robot']) .iz-sweat path { stroke: var(--ink); }
+  .izy-figure { --fox: light-dark(oklch(70% 0.15 50), oklch(70% 0.14 50)); --fox-hi: light-dark(oklch(77% 0.13 58), oklch(77% 0.12 58));
+    --fox-lo: light-dark(oklch(61% 0.15 44), oklch(61% 0.14 44)); --cream: light-dark(oklch(96% 0.025 85), oklch(94% 0.03 85));
+    --fur: light-dark(oklch(97% 0.012 240), oklch(94% 0.015 240)); --fur-2: light-dark(oklch(91% 0.02 240), oklch(87% 0.022 240));
+    --ear-in: light-dark(oklch(84% 0.045 10), oklch(80% 0.05 10));
+    --clawd: oklch(66% 0.13 40); --clawd-lo: oklch(58% 0.13 38);
+    --axo: light-dark(oklch(87% 0.065 2), oklch(84% 0.07 2)); --axo-lo: light-dark(oklch(80% 0.08 2), oklch(77% 0.085 2));
+    --axo-gill: light-dark(oklch(66% 0.16 2), oklch(68% 0.15 2)); --axo-cheek: oklch(74% 0.12 8);
+    --xeno: light-dark(oklch(34% 0.03 250), oklch(44% 0.035 250)); --xeno-lo: light-dark(oklch(27% 0.03 252), oklch(36% 0.03 252));
+    --xeno-hi: light-dark(oklch(62% 0.03 240), oklch(70% 0.03 240)); --teeth: oklch(93% 0.01 240); }
+  .izy-figure .f-out { fill: none; stroke: var(--iz-rim); stroke-width: 4; stroke-linejoin: round; }
+  .izy-figure .f-line { fill: none; stroke: var(--iz-rim); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+  .izy-figure .iz-eyes .ink, .izy-figure .ink { fill: var(--ink); }
+  .izy-figure .iz-eyes .glint { fill: oklch(99% 0 0); }
+  .izy-figure .iz-eyes .white { fill: oklch(99% 0 0); stroke: var(--ink); stroke-width: 3; }
+  .izy-figure .iz-eyes .stroke, .izy-figure .stroke { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+  .izy-figure .iz-arms .limb { fill: var(--limb); stroke: var(--iz-rim); stroke-width: 3.5; stroke-linejoin: round; }
+  .izy-figure[data-avatar='clawd'] svg { shape-rendering: crispEdges; }
+  .izy-figure[data-avatar='clawd'] .iz-arms .limb { stroke-linejoin: miter; }
+  .izy-figure[data-avatar='alien'] .iz-eyes--calme .ink { fill: var(--teeth); }
+  .izy-figure[data-avatar='alien'] .iz-eyes--calme .glint { fill: var(--xeno-lo); }
+  .izy-figure .iz-leg { fill: var(--clawd-lo); stroke: var(--ink); stroke-width: 3; }
+</style>
+</head>
+<body>
+<main class="mq">
+  <h1>Candidats, deuxième passe</h1>
+  <p class="lede">Contour neutre (encre) et yeux naturels pour tous les candidats : l'état se lit aux yeux, à la bouche, aux membres, à la pose et aux pastilles (goutte et « ! », seules en couleur). Le robot garde ses codes, en référence. Clawd est redessiné de mémoire, à vérifier contre la mascotte. L'alien est une créature originale à crâne allongé, pas le xénomorphe du film.</p>
+  <div id="rows"></div>
+</main>
+<script>
+// Yeux naturels. Calme : pupilles d'encre avec reflet, petit sourire. Inquiet : yeux écarquillés (blanc, pupille), sourcils, bouche ondulée.
+function eyes(state, L, R, cy, s, mouth, brows) {
+  const r = (n) => +(n * s).toFixed(2);
+  if (state === 'calme') {
+    return `<g class="iz-eyes iz-eyes--calme">
+      ${[L, R].map((x) => `<ellipse class="iz-eye ink" cx="${x}" cy="${cy}" rx="${r(7)}" ry="${r(9)}"/><circle class="glint" cx="${x + r(2.5)}" cy="${cy - r(3.5)}" r="${r(2.6)}"/>`).join('')}
+      ${mouth.calme}</g>`;
+  }
+  return `<g class="iz-eyes iz-eyes--inquiet">
+    ${[L, R].map((x) => `<circle class="iz-eye white" cx="${x}" cy="${cy}" r="${r(11)}"/><circle class="iz-eye ink" cx="${x}" cy="${cy + r(2)}" r="${r(4.2)}"/>`).join('')}
+    <path class="stroke" d="M${L - r(13)} ${cy - r(17)}l${r(20)}-${r(7)}M${R + r(13)} ${cy - r(17)}l-${r(20)}-${r(7)}"/>
+    ${mouth.inquiet}</g>`;
+}
+const wavy = (x, y) => `<path class="stroke" d="M${x} ${y}q4-4 8 0t8 0 8 0"/>`;
+
+// Clawd en pixels : grille de 10 unités.
+const px = (cells, cls) => cells.map(([x, y, w = 1, h = 1]) => `<rect class="${cls}" x="${x * 10}" y="${y * 10}" width="${w * 10}" height="${h * 10}"/>`).join('');
+
+const AVATARS = [
+  {
+    id: 'robot', name: 'Robot', note: 'L’iZy actuel, référence : contour et yeux à la couleur de l’état.', ref: true,
+    body: () => `
+      <path class="iz-thruster" d="M76 154h48l-9 22H85z"/><path class="iz-flame" d="M88 180h24l-12 13z"/>
+      <g class="iz-arms iz-arms--calme"><path d="M42 118q-14 16-8 32"/><path d="M158 118q14 16 8 32"/></g>
+      <g class="iz-arms iz-arms--inquiet"><path d="M42 118q-10-18 10-30"/><path d="M158 118q10-18-10-30"/></g>
+      <path class="iz-ant iz-ant--straight" d="M100 48V24"/><path class="iz-ant iz-ant--bent" d="M100 48q0-16 16-22"/>
+      <circle class="iz-ant-ball iz-ant--straight" cx="100" cy="19" r="7"/><circle class="iz-ant-ball iz-ant--bent" cx="120" cy="24" r="7"/>
+      <rect class="iz-ear" x="28" y="82" width="14" height="36" rx="6"/><rect class="iz-ear" x="158" y="82" width="14" height="36" rx="6"/>
+      <rect class="iz-head" x="40" y="46" width="120" height="110" rx="44"/><rect class="iz-visor" x="54" y="66" width="92" height="62" rx="26"/>
+      <g class="iz-eyes iz-eyes--calme"><rect class="iz-eye" x="70" y="93" width="22" height="10" rx="5"/><rect class="iz-eye" x="108" y="93" width="22" height="10" rx="5"/><path d="M93 116q7 4 14 0"/></g>
+      <g class="iz-eyes iz-eyes--inquiet"><circle class="iz-ring iz-eye" cx="81" cy="98" r="11"/><circle class="iz-eye" cx="81" cy="101" r="4"/><circle class="iz-ring iz-eye" cx="119" cy="98" r="11"/><circle class="iz-eye" cx="119" cy="101" r="4"/><path d="M68 83l22-7M132 83l-22-7"/><path d="M88 120q4-4 8 0t8 0 8 0"/></g>`,
+  },
+  {
+    id: 'renard', name: 'Renard', note: 'Low poly, sans masque : facettes à plat, joues crème, truffe d’encre.',
+    body: (st) => `
+      <g style="--limb: var(--fox)">
+        <path d="M124 178 L164 166 L184 132 L172 112 L150 150 Z" fill="var(--fox-lo)"/>
+        <path d="M184 132 L172 112 L190 104 Z" fill="var(--cream)"/>
+        <path class="f-out" d="M124 178 L164 166 L184 132 L190 104 L172 112 L150 150 Z"/>
+        <path d="M70 148 L130 148 L136 186 L100 196 L64 186 Z" fill="var(--fox)"/>
+        <path d="M86 148 L114 148 L100 192 Z" fill="var(--cream)"/>
+        <path class="f-out" d="M70 148 L130 148 L136 186 L100 196 L64 186 Z"/>
+        <g class="iz-arms iz-arms--calme"><path class="limb" d="M70 152 L56 182 L66 186 L80 160 Z"/><path class="limb" d="M130 152 L144 182 L134 186 L120 160 Z"/></g>
+        <g class="iz-arms iz-arms--inquiet"><path class="limb" d="M72 154 L46 136 L42 118 L54 120 L80 146 Z"/><path class="limb" d="M128 154 L154 136 L158 118 L146 120 L120 146 Z"/></g>
+        <path d="M42 26 L86 64 L46 94 Z" fill="var(--fox-lo)"/><path d="M50 42 L74 64 L52 82 Z" fill="var(--cream)"/>
+        <path class="f-out" d="M42 26 L86 64 L46 94 Z"/>
+        <path d="M158 26 L114 64 L154 94 Z" fill="var(--fox-lo)"/><path d="M150 42 L126 64 L148 82 Z" fill="var(--cream)"/>
+        <path class="f-out" d="M158 26 L114 64 L154 94 Z"/>
+        <path d="M38 86 L100 56 L162 86 L158 124 L120 154 L80 154 L42 124 Z" fill="var(--fox)"/>
+        <path d="M100 56 L134 90 L100 100 L66 90 Z" fill="var(--fox-hi)"/>
+        <path d="M38 86 L66 90 L42 124 Z" fill="var(--fox-lo)"/><path d="M162 86 L134 90 L158 124 Z" fill="var(--fox-lo)"/>
+        <path d="M42 124 L66 106 L80 154 Z" fill="var(--cream)"/><path d="M158 124 L134 106 L120 154 Z" fill="var(--cream)"/>
+        <path d="M66 106 L100 118 L134 106 L120 154 L80 154 Z" fill="var(--cream)"/>
+        <path class="f-out" d="M38 86 L100 56 L162 86 L158 124 L120 154 L80 154 L42 124 Z"/>
+        <path class="ink" d="M92 124 L108 124 L100 133 Z"/>
+        ${eyes(st, 78, 122, 98, 0.95, { calme: '<path class="stroke" d="M90 140l10 6 10-6"/>', inquiet: wavy(88, 143) })}
+      </g>`,
+  },
+  {
+    id: 'ourson', name: 'Ourson', note: 'Polaire, sans lunettes : pelage crème bleuté, museau clair, truffe d’encre.',
+    body: (st) => `
+      <g style="--limb: var(--fur)">
+        <path class="f-out" style="fill: var(--fur)" d="M64 148 Q100 138 136 148 Q148 178 130 194 H70 Q52 178 64 148 Z"/>
+        <ellipse cx="100" cy="174" rx="20" ry="14" fill="var(--fur-2)"/>
+        <g class="iz-arms iz-arms--calme"><path class="limb" d="M64 154 Q48 170 56 188 Q66 192 72 182 Q70 168 78 158 Z"/><path class="limb" d="M136 154 Q152 170 144 188 Q134 192 128 182 Q130 168 122 158 Z"/></g>
+        <g class="iz-arms iz-arms--inquiet"><path class="limb" d="M66 156 Q44 146 42 122 Q50 112 60 120 Q64 138 80 146 Z"/><path class="limb" d="M134 156 Q156 146 158 122 Q150 112 140 120 Q136 138 120 146 Z"/></g>
+        <circle class="f-out" style="fill: var(--fur)" cx="60" cy="58" r="17"/><circle cx="60" cy="58" r="8" fill="var(--ear-in)"/>
+        <circle class="f-out" style="fill: var(--fur)" cx="140" cy="58" r="17"/><circle cx="140" cy="58" r="8" fill="var(--ear-in)"/>
+        <rect class="f-out" style="fill: var(--fur)" x="38" y="48" width="124" height="108" rx="54"/>
+        <ellipse cx="100" cy="128" rx="27" ry="20" fill="var(--fur-2)"/>
+        <ellipse class="ink" cx="100" cy="119" rx="9" ry="6.5"/>
+        ${eyes(st, 78, 122, 96, 0.95, { calme: '<path class="stroke" d="M100 126v6M92 134q8 6 16 0"/>', inquiet: '<path class="stroke" d="M100 126v5"/>' + wavy(88, 139) })}
+      </g>`,
+  },
+  {
+    id: 'clawd', name: 'Clawd', note: 'La mascotte de Claude Code, en pixels, redessinée de mémoire : corps terre cuite, yeux d’encre en barres, pinces latérales, quatre pattes.',
+    body: (st) => {
+      const eyesPx = st === 'calme'
+        ? `<g class="iz-eyes iz-eyes--calme">${px([[7, 9, 1, 2], [12, 9, 1, 2]], 'iz-eye ink')}</g>`
+        : `<g class="iz-eyes iz-eyes--inquiet">${px([[6.5, 8.5, 2, 2], [11.5, 8.5, 2, 2]], 'iz-eye white')}${px([[7.25, 9.25, 0.5, 0.8], [12.25, 9.25, 0.5, 0.8]], 'iz-eye ink')}${px([[6, 7.4, 1.5, 0.4], [12.5, 7.4, 1.5, 0.4]], 'ink')}</g>`;
+      return `<g style="--limb: var(--clawd)">
+        ${px([[5.5, 15, 1, 2.6], [7.5, 15, 1, 2.6], [11.5, 15, 1, 2.6], [13.5, 15, 1, 2.6]], 'iz-leg')}
+        <g class="iz-arms iz-arms--calme"><rect class="limb" x="32" y="104" width="18" height="18"/><rect class="limb" x="150" y="104" width="18" height="18"/></g>
+        <g class="iz-arms iz-arms--inquiet"><rect class="limb" x="32" y="80" width="18" height="18"/><rect class="limb" x="150" y="80" width="18" height="18"/><rect class="limb" x="40" y="96" width="10" height="14"/><rect class="limb" x="150" y="96" width="10" height="14"/></g>
+        <rect x="50" y="70" width="100" height="82" fill="var(--clawd)"/>
+        <rect x="50" y="136" width="100" height="16" fill="var(--clawd-lo)"/>
+        <rect class="f-out" x="50" y="70" width="100" height="82"/>
+        ${eyesPx}
+      </g>`;
+    },
+  },
+  {
+    id: 'axolotl', name: 'Axolotl', note: 'Deuxième jet : tête plate et large, branchies à plumes (trois de chaque côté), yeux écartés, joues roses, queue à nageoire.',
+    body: (st) => {
+      const frond = (d, side) => `<path class="gill" d="${d}"/>`;
+      const gills = `<g class="f-line" style="stroke: var(--iz-rim); stroke-width: 3">
+          ${['M48 84 Q30 66 30 42', 'M40 104 Q18 96 8 76', 'M42 124 Q18 128 6 116', 'M152 84 Q170 66 170 42', 'M160 104 Q182 96 192 76', 'M158 124 Q182 128 194 116'].map((d) => `<path d="${d}" style="stroke: var(--axo-gill); stroke-width: 9"/>`).join('')}
+        </g>
+        <g style="stroke: var(--axo-gill); stroke-width: 3.5; stroke-linecap: round; fill: none">
+          <path d="M36 66l-9-3M33 54l-9 0M31 77l-8 5"/><path d="M26 98l-6-7M16 90l-5-8M30 101l-3 8"/><path d="M26 126l-4 7M16 121l-6 5M30 127l1 8"/>
+          <path d="M164 66l9-3M167 54l9 0M169 77l8 5"/><path d="M174 98l6-7M184 90l5-8M170 101l3 8"/><path d="M174 126l4 7M184 121l6 5M170 127l-1 8"/>
+        </g>`;
+      return `<g style="--limb: var(--axo)">
+        <path d="M124 182 Q152 190 176 170 Q186 160 184 150 Q172 172 136 172 Z" fill="var(--axo-lo)" class="f-out" style="fill: var(--axo-lo)"/>
+        <path d="M70 146 Q100 154 130 146 Q138 176 122 190 H78 Q62 176 70 146 Z" fill="var(--axo)" class="f-out" style="fill: var(--axo)"/>
+        <g class="iz-arms iz-arms--calme"><path class="limb" d="M72 162 Q58 172 60 186 Q68 190 74 182 Z"/><path class="limb" d="M128 162 Q142 172 140 186 Q132 190 126 182 Z"/></g>
+        <g class="iz-arms iz-arms--inquiet"><path class="limb" d="M72 158 Q52 150 52 132 Q60 128 64 138 Q70 148 80 152 Z"/><path class="limb" d="M128 158 Q148 150 148 132 Q140 128 136 138 Q130 148 120 152 Z"/></g>
+        ${gills}
+        <path class="f-out" style="fill: var(--axo)" d="M36 108 C36 80 64 66 100 66 C136 66 164 80 164 108 C164 136 138 152 100 152 C62 152 36 136 36 108 Z"/>
+        <ellipse cx="62" cy="124" rx="9" ry="6" fill="var(--axo-cheek)" opacity=".55"/><ellipse cx="138" cy="124" rx="9" ry="6" fill="var(--axo-cheek)" opacity=".55"/>
+        ${eyes(st, 66, 134, 100, 0.9, { calme: '<path class="stroke" d="M78 120q22 16 44 0"/>', inquiet: wavy(88, 128) })}
+      </g>`;
+    },
+  },
+  {
+    id: 'alien', name: 'Alien', note: 'Créature originale à crâne allongé vers l’arrière, côtes biomécaniques, petits yeux, dents argent ; queue segmentée.',
+    body: (st) => `
+      <g style="--limb: var(--xeno)">
+        <path class="f-out" style="fill: var(--xeno-lo)" d="M128 176 Q164 186 178 160 Q184 148 196 150 Q186 172 168 186 Q146 198 124 188 Z"/>
+        <path class="f-line" d="M150 186l-3-8M162 180l-4-8M172 170l-6-5" style="stroke: var(--xeno-hi); stroke-width: 2.5"/>
+        <path class="f-out" style="fill: var(--xeno)" d="M74 140 Q100 132 126 140 L132 186 Q100 196 68 186 Z"/>
+        <path class="f-line" d="M78 154 Q100 148 122 154M76 166 Q100 160 124 166M74 178 Q100 172 126 178" style="stroke: var(--xeno-hi); stroke-width: 2.5"/>
+        <g class="iz-arms iz-arms--calme"><path class="limb" d="M74 146 Q58 160 58 184 L66 186 Q68 164 82 152 Z"/><path class="limb" d="M126 146 Q142 160 142 184 L134 186 Q132 164 118 152 Z"/></g>
+        <g class="iz-arms iz-arms--inquiet"><path class="limb" d="M76 148 Q52 140 44 116 L52 112 Q62 132 82 140 Z"/><path class="limb" d="M124 148 Q148 140 156 116 L148 112 Q138 132 118 140 Z"/></g>
+        <path class="f-out" style="fill: var(--xeno)" d="M48 104 C46 70 74 52 106 50 C138 46 170 34 188 22 C186 46 170 64 152 76 C160 96 156 124 138 140 C124 150 76 150 62 138 C52 130 48 118 48 104 Z"/>
+        <path d="M118 54 C142 48 166 38 182 28" class="f-line" style="stroke: var(--xeno-hi); stroke-width: 3"/>
+        <path d="M128 64 C146 60 160 54 172 46" class="f-line" style="stroke: var(--xeno-hi); stroke-width: 2.5"/>
+        <path d="M60 92 Q66 72 90 64" class="f-line" style="stroke: var(--xeno-hi); stroke-width: 3; opacity: .8"/>
+        <rect x="76" y="118" width="48" height="16" rx="8" class="ink"/>
+        <path d="M82 120v6M90 120v7M98 120v7M106 120v7M114 120v7M120 120v5" style="stroke: var(--teeth); stroke-width: 3; stroke-linecap: round"/>
+        ${eyes(st, 80, 120, 98, 0.8, { calme: '', inquiet: '' })}
+      </g>`,
+  },
+];
+
+const shared = (st) => st === 'inquiet' ? `
+  <g class="iz-sweat"><path d="M168 58q9 13 0 19q-9-6 0-19z"/></g>
+  <g class="iz-alert"><rect x="146" y="2" width="11" height="26" rx="4"/><circle cx="151.5" cy="37" r="5.5"/></g>` : '';
+
+function figure(av, st, size) {
+  return `<span class="izy-figure" data-izy="${st}" data-avatar="${av.id}" style="--izy-figure-size:${size}px">
+    <svg class="izy-figure__svg" viewBox="0 0 200 210" aria-hidden="true">
+      <ellipse class="iz-shadow" cx="100" cy="202" rx="46" ry="6"/>
+      <g class="iz-body">${av.body(st)}</g>${shared(st)}
+    </svg></span>`;
+}
+function theme(av, dark) {
+  const cell = (st, s) => `<div class="fig">${figure(av, st, s)}<small>${st} · ${s}</small></div>`;
+  return `<div class="theme${dark ? ' theme--dark' : ''}">${cell('calme', 236)}${cell('inquiet', 236)}<div class="small">${cell('calme', 88)}${cell('inquiet', 88)}</div></div>`;
+}
+document.getElementById('rows').innerHTML = AVATARS.map((av) => `
+  <section class="cand${av.ref ? ' cand--ref' : ''}" aria-label="${av.name}">
+    <div class="cand__id"><b>${av.name}</b><span>${av.note}</span><i>${av.id}</i></div>
+    ${theme(av, false)}${theme(av, true)}
+  </section>`).join('');
+</script>
+</body>
+</html>

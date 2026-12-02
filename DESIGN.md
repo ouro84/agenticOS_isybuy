@@ -754,7 +754,27 @@ Le nom de l'état est écrit sous iZy (« iZy · au travail », « iZy · à vou
 
 Sur l'accueil la miniature est masquée : iZy y est déjà en grand.
 
-**Bonnet de Noël** (`IzyHat.tsx`, `hat.ts`, #82, ADR-0035 § 3) : en décembre, quand la tenue est active, un bonnet remplace l'antenne et sa boule dans les six états. Il est le dernier enfant de `iz-body` : il suit la pose du corps, sans mouvement propre, et passe sous les pastilles dessinées après lui. Cône en `--color-noel-red` (`--color-noel-red-off` pour « hors ligne »), liseré et pompon en `--color-noel-fur`, contour en `--iz-rim` comme la tête. Il se pose par une ancre de la boîte 200×210 : `x` 100, `y` 66, angle 4°, échelle 1 pour calme, au travail, à vous, content ; `y` 68 pour inquiet (enfoncé de 2 unités) ; angle 0 pour hors ligne. L'ancre sert à asseoir le bonnet, jamais à fuir une pastille.
+**Bonnet de Noël** (`hatView.ts`, posé par la coquille des avatars `figureView.ts`, `hat.ts`, #82, ADR-0035 § 3) : en décembre, quand la tenue est active, un bonnet remplace l'antenne et sa boule dans les six états. Il est le dernier enfant de `iz-body` : il suit la pose du corps, sans mouvement propre, et passe sous les pastilles dessinées après lui. Cône en `--color-noel-red` (`--color-noel-red-off` pour « hors ligne »), liseré et pompon en `--color-noel-fur`, contour en `--iz-rim` comme la tête. Il se pose par une ancre de la boîte 200×210 : `x` 100, `y` 66, angle 4°, échelle 1 pour calme, au travail, à vous, content ; `y` 68 pour inquiet (enfoncé de 2 unités) ; angle 0 pour hors ligne. L'ancre sert à asseoir le bonnet, jamais à fuir une pastille.
+
+**Avatars** (#83, ADR-0049, D265 à D270) : le robot ci-dessus est l'avatar par défaut ; iZy peut prendre les traits de quatre animaux, choisis dans le menu d'iZy ou la palette (préférence du navigateur `avatar`). Un module de corps par avatar (`web/src/izy/avatars/<clé>.ts`), une coquille commune (`figureView.ts` : ombre, pastilles, pastille de statut, bonnet, onde, confettis) et une feuille propre (`avatars.css`).
+
+| Avatar | Dessin | Bonnet (échelle, `y` calme) |
+|---|---|---|
+| Robot | l'iZy ci-dessus, contour et lueur de l'état | 1, 66 |
+| Renard | low poly façon papier plié : facettes à plat, quatre roux, trois blancs, pattes brunes à facettes ; aucun contour | 0,78, 64 |
+| Ours | ours polaire : pelage crème bleuté, oreilles rondes rosées, museau clair, truffe d'encre, bras en capsule | 0,95, 58 |
+| Claude | la mascotte de Claude Code en pixels : carré terre cuite, bande basse plus sombre, quatre pattes, moignons de bras qui changent de place, yeux en pixels | 0,9, 72 |
+| Axolotl | tête large et plate, trois branchies à plumes de chaque côté, joues roses, queue à nageoire, bras en capsule | 0,9, 72 |
+
+Règles des animaux :
+
+- **Encre, pas d'état sur le dessin.** Contour de 4 px en `--color-avatar-ink` (sauf le renard), yeux naturels : ovales d'encre à reflet blanc, blanc cerclé et pupille en « inquiet », arcs en « content », traits fermés hors ligne. Le contour à la couleur de l'état et les yeux lumineux restent au robot (D266). L'état se lit aux yeux, à la bouche, aux bras, à la pose et aux pastilles. L'onde de fin de run garde la couleur de l'état.
+- **Pastilles communes**, mêmes places que pour le robot ; la bulle « … » et les « z » en `--color-avatar-pip` (encre en clair, gris clair en sombre).
+- **Hors ligne : ils dorment** (D267) : trois « z » de plus en plus grands en haut à droite à la place de la prise, corps désaturé (`saturate(0.25)`), yeux fermés et plus pâles.
+- **Claude ne penche jamais** (D268) : sa pose passe par des décalages (au travail 3 px plus bas, à vous 4 px à gauche, inquiet 4 px à droite, content 8 px plus haut, hors ligne 6 px plus bas).
+- **Couleurs** : jetons `--color-avatar-*` de `tokens.css` seulement, aucun dans les modules de corps ; aucune ne porte un statut.
+
+**Vignettes du menu d'iZy** (D263, D269) : en tête du menu, cinq cases de 48 px à coins coupés (`--cut-slot`), la tête de l'avatar au calme et sans bonnet cadrée comme une photo de profil, fond `surface-hover`. Filet `border` autour, sarcelle de 3 px sur l'avatar choisi (élément actif), focus dessiné dans la case. Aucun texte visible : le nom est le libellé du radio et l'infobulle.
 
 ## Motion
 

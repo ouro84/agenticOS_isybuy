@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette #83 — avatars d'iZy</title>
+<!-- Maquette jetable : vrais jetons et vraie feuille d'iZy du dépôt (états, pastilles, bonnet). -->
+<link rel="stylesheet" href="/web/src/tokens.css">
+<link rel="stylesheet" href="/web/src/izy/figure.css">
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); }
+  .mq { max-width: 1560px; margin: 0 auto; padding: 24px clamp(16px, 2.4vw, 40px) 64px; display: grid; gap: 22px; }
+  .top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: baseline; }
+  h1 { font-family: var(--font-display); font-size: 26px; margin: 0; }
+  .lede { margin: 0; color: var(--color-text-muted); max-width: 100ch; font-size: 15px; line-height: 1.45; }
+  .toggle { font-family: var(--font-display); font-size: 15px; display: inline-flex; gap: 8px; align-items: center; }
+  .nav { display: flex; gap: 8px; flex-wrap: wrap; }
+  .nav a { font-family: var(--font-display); font-size: 14px; color: var(--color-accent-strong); }
+  .av { border: 1px solid var(--color-border); background: var(--color-surface); display: grid; }
+  .av > h2 { margin: 0; padding: 12px 16px; font-family: var(--font-display); font-size: 21px; border-bottom: 1px solid var(--color-border); display: flex; gap: 14px; align-items: baseline; }
+  .av > h2 span { font-family: var(--font-sans); font-size: 14px; font-weight: 400; color: var(--color-text-muted); }
+  .band { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 14px 10px 10px; background: var(--color-bg); }
+  .band--dark, .sizes--dark { color-scheme: dark; background: var(--color-bg); color: var(--color-text); }
+  .fig { display: grid; justify-items: center; align-content: end; gap: 4px; }
+  .fig small { font-family: var(--font-display); font-size: 12px; color: var(--color-text-faint); }
+  .sizes { display: flex; align-items: end; gap: 14px; padding: 14px 16px; background: var(--color-bg); flex-wrap: wrap; }
+  .sizes .run { display: flex; gap: 6px; align-items: end; }
+  .sizes .sep { width: 1px; align-self: stretch; background: var(--color-border); }
+
+  /* ---------- Avatars : contour d'encre, yeux naturels, aucune couleur d'état sur le dessin ---------- */
+  .izy-figure:not([data-avatar='robot']) { --ink: light-dark(oklch(27% 0.03 262), oklch(16% 0.03 262)); --iz-rim: var(--ink); }
+  .izy-figure:not([data-avatar='robot']) .iz-shadow { fill: oklch(27% 0.03 262); opacity: 0.16; }
+  .izy-figure:not([data-avatar='robot'])[data-izy='hors_ligne'] .iz-body { filter: saturate(0.25); }
+  .izy-figure:not([data-avatar='robot'])[data-izy='hors_ligne'] .iz-eyes { opacity: 0.7; }
+  .izy-figure { --fox-1: oklch(80% 0.12 62); --fox-2: oklch(72% 0.15 52); --fox-3: oklch(65% 0.16 45); --fox-4: oklch(57% 0.15 40);
+    --snow-1: oklch(98% 0.006 85); --snow-2: oklch(90% 0.012 250); --snow-3: oklch(83% 0.015 250);
+    --fox-leg: oklch(46% 0.06 40); --fox-leg-2: oklch(39% 0.05 38); --ear-in: oklch(85% 0.05 15);
+    --fur: light-dark(oklch(97% 0.012 240), oklch(94% 0.015 240)); --fur-2: light-dark(oklch(91% 0.02 240), oklch(87% 0.022 240));
+    --bear-in: oklch(84% 0.045 10);
+    --clawd: oklch(66% 0.13 40); --clawd-lo: oklch(58% 0.13 38);
+    --axo: light-dark(oklch(87% 0.065 2), oklch(84% 0.07 2)); --axo-lo: light-dark(oklch(80% 0.08 2), oklch(77% 0.085 2));
+    --axo-gill: light-dark(oklch(66% 0.16 2), oklch(68% 0.15 2)); --axo-cheek: oklch(74% 0.12 8); }
+  .izy-figure .f-out { fill: none; stroke: var(--iz-rim); stroke-width: 4; stroke-linejoin: round; }
+  .izy-figure .ink, .izy-figure .iz-eyes .ink { fill: var(--ink); stroke: none; }
+  /* Pastilles neutres : encre en clair, gris clair en sombre (la bulle et la prise ne portent pas de statut) */
+  .izy-figure:not([data-avatar='robot']) { --pip: light-dark(oklch(27% 0.03 262), oklch(80% 0.02 250)); }
+  .izy-figure:not([data-avatar='robot']) .iz-ask__bubble, .izy-figure:not([data-avatar='robot']) .iz-plug__cord,
+  .izy-figure:not([data-avatar='robot']) .iz-plug__pins, .izy-figure:not([data-avatar='robot']) .iz-plug__body,
+  .izy-figure:not([data-avatar='robot']) .iz-plug__socket { stroke: var(--pip); }
+  .izy-figure:not([data-avatar='robot']) .iz-ask circle { fill: var(--pip); }
+  .izy-figure .iz-eyes .glint { fill: oklch(99% 0 0); }
+  .izy-figure .iz-eyes .white { fill: oklch(99% 0 0); stroke: var(--ink); stroke-width: 3; }
+  .izy-figure .stroke, .izy-figure .iz-eyes .stroke { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+  .izy-figure .iz-arms .cap-o { fill: none; stroke: var(--ink); stroke-linecap: round; }
+  .izy-figure .iz-arms .cap-i { fill: none; stroke: var(--limb); stroke-linecap: round; }
+  .izy-figure .iz-arms .poly { stroke: none; }
+  .izy-figure .iz-arms .px { stroke: var(--ink); stroke-width: 3; fill: var(--clawd); }
+  /* Clawd reste droit : un dessin en pixels penché donne des bords en escalier. La pose passe par des décalages seuls. */
+  .izy-figure[data-avatar='clawd'][data-izy] .iz-body { transform: none; }
+  .izy-figure[data-avatar='clawd'][data-izy='travail'] .iz-body { transform: translateY(3px); }
+  .izy-figure[data-avatar='clawd'][data-izy='a_valider'] .iz-body { transform: translateX(-4px); }
+  .izy-figure[data-avatar='clawd'][data-izy='inquiet'] .iz-body { transform: translateX(4px); }
+  .izy-figure[data-avatar='clawd'][data-izy='content'] .iz-body { transform: translateY(-8px); }
+  .izy-figure[data-avatar='clawd'][data-izy='hors_ligne'] .iz-body { transform: translateY(6px); }
+  /* Hors ligne des animaux : des « z » de sommeil à la place de la prise débranchée */
+  .izy-figure .iz-zzz { display: none; }
+  .izy-figure:not([data-avatar='robot'])[data-izy='hors_ligne'] .iz-plug { display: none; }
+  .izy-figure:not([data-avatar='robot'])[data-izy='hors_ligne'] .iz-zzz { display: inline; }
+  .izy-figure .iz-zzz path { fill: none; stroke: var(--pip); stroke-linecap: round; stroke-linejoin: round; }
+  .izy-figure .iz-leg { fill: var(--clawd-lo); stroke: var(--ink); stroke-width: 3; }
+  /* Tablette des animaux : même écran que le robot, contour d'encre */
+  .izy-figure:not([data-avatar='robot']) .iz-tablet rect { stroke: var(--ink); }
+</style>
+</head>
+<body>
+<main class="mq">
+  <div class="top">
+    <h1>Avatars d'iZy, maquette complète</h1>
+    <label class="toggle"><input type="checkbox" id="hat" checked> Bonnet de Noël</label>
+    <nav class="nav" id="nav"></nav>
+  </div>
+  <p class="lede">Six états par avatar (calme, au travail, à vous, inquiet, content, hors ligne), clair puis sombre à 190 px, puis 236, 88 et 44 px. Pastilles, tablette, bonnet communs ; contour d'encre et yeux naturels pour les animaux. Hors ligne : couleurs éteintes et yeux fermés. Noms provisoires.</p>
+  <div id="rows"></div>
+</main>
+<script>
+const STATES = ['calme', 'travail', 'a_valider', 'inquiet', 'content', 'hors_ligne'];
+const LABEL = { calme: 'calme', travail: 'au travail', a_valider: 'à vous', inquiet: 'inquiet', content: 'content', hors_ligne: 'hors ligne' };
+
+// ---------- Yeux naturels, un groupe par état ----------
+function eyes(L, R, cy, s, mouth) {
+  const r = (n) => +(n * s).toFixed(2);
+  const oval = (x, y, ry = 9) => `<ellipse class="iz-eye ink" cx="${x}" cy="${y}" rx="${r(7)}" ry="${r(ry)}"/><circle class="glint" cx="${x + r(2.5)}" cy="${y - r(3.5)}" r="${r(2.6)}"/>`;
+  const [mx, my] = mouth;
+  return `
+  <g class="iz-eyes iz-eyes--calme">${oval(L, cy)}${oval(R, cy)}<path class="stroke" d="M${mx - 8} ${my}q8 6 16 0"/></g>
+  <g class="iz-eyes iz-eyes--travail">${oval(L, cy + r(3), 7.5)}${oval(R, cy + r(3), 7.5)}
+    <path class="stroke" d="M${L - r(9)} ${cy - r(12)}h${r(18)}M${R - r(9)} ${cy - r(12)}h${r(18)}"/><path class="stroke" d="M${mx - 6} ${my + 1}h12"/></g>
+  <g class="iz-eyes iz-eyes--a_valider">${oval(L - r(4), cy - r(2))}${oval(R - r(4), cy - r(2))}
+    <path class="stroke" d="M${L - r(13)} ${cy - r(14)}q${r(9)}-${r(9)} ${r(19)}-${r(4)}M${R - r(10)} ${cy - r(15)}h${r(17)}"/><path class="stroke" d="M${mx - 7} ${my + 1}h14"/></g>
+  <g class="iz-eyes iz-eyes--inquiet">
+    ${[L, R].map((x) => `<circle class="iz-eye white" cx="${x}" cy="${cy}" r="${r(11)}"/><circle class="iz-eye ink" cx="${x}" cy="${cy + r(2)}" r="${r(4.2)}"/>`).join('')}
+    <path class="stroke" d="M${L - r(13)} ${cy - r(17)}l${r(20)}-${r(7)}M${R + r(13)} ${cy - r(17)}l-${r(20)}-${r(7)}"/>
+    <path class="stroke" d="M${mx - 12} ${my + 2}q4-4 8 0t8 0 8 0"/></g>
+  <g class="iz-eyes iz-eyes--content">
+    <path class="iz-eye stroke" d="M${L - r(9)} ${cy + r(3)}q${r(9)}-${r(13)} ${r(18)} 0M${R - r(9)} ${cy + r(3)}q${r(9)}-${r(13)} ${r(18)} 0"/>
+    <path class="ink" d="M${mx - 12} ${my - 2}q12 16 24 0z"/></g>
+  <g class="iz-eyes iz-eyes--hors_ligne"><path class="stroke" d="M${L - r(8)} ${cy + r(2)}h${r(16)}M${R - r(8)} ${cy + r(2)}h${r(16)}"/></g>`;
+}
+
+// ---------- Membres : un groupe par état, à partir de deux épaules ----------
+// Cible de la main gauche (miroir pour la droite), relative à l'épaule ; « a_valider » : la gauche montre la pastille.
+function targets(Ls, Rs, tab) {
+  const m = (p, dx, dy) => [p[0] + dx, p[1] + dy];
+  return {
+    calme: [m(Ls, -8, 30), m(Rs, 8, 30)],
+    travail: [[tab[0] + 4, tab[1] + 6], [tab[0] + tab[2] - 4, tab[1] + 6]],
+    a_valider: [[38, 62], m(Rs, 8, 30)],
+    inquiet: [m(Ls, -18, -24), m(Rs, 18, -24)],
+    content: [m(Ls, -26, -50), m(Rs, 26, -50)],
+    hors_ligne: [m(Ls, -3, 36), m(Rs, 3, 36)],
+  };
+}
+function capsule(a, b, w) {
+  const d = `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`;
+  return `<path class="cap-o" d="${d}" style="stroke-width:${w + 7}"/><path class="cap-i" d="${d}" style="stroke-width:${w}"/>`;
+}
+function polyLimb(a, b, w, fill, paw) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+  const p = (pt, k) => `${(pt[0] + nx * k).toFixed(1)} ${(pt[1] + ny * k).toFixed(1)}`;
+  const q = (pt, k) => `${(pt[0] - nx * k).toFixed(1)} ${(pt[1] - ny * k).toFixed(1)}`;
+  const mid = [a[0] + dx * 0.55, a[1] + dy * 0.55];
+  return `<path class="poly" fill="${fill}" d="M${p(a, w / 2)}L${p(b, w * 0.42)}L${q(b, w * 0.42)}L${q(a, w / 2)}Z"/>
+    <path class="poly" fill="${paw}" d="M${p(mid, w * 0.47)}L${p(b, w * 0.42)}L${q(b, w * 0.42)}Z"/>`;
+}
+function arms(kind, Ls, Rs, tab, w) {
+  const t = targets(Ls, Rs, tab);
+  return STATES.map((st) => {
+    const [l, r] = t[st];
+    const draw = kind === 'poly'
+      ? polyLimb(Ls, l, w, 'var(--fox-leg)', 'var(--fox-leg-2)') + polyLimb(Rs, r, w, 'var(--fox-leg-2)', 'var(--fox-leg)')
+      : capsule(Ls, l, w) + capsule(Rs, r, w);
+    return `<g class="iz-arms iz-arms--${st}">${draw}</g>`;
+  }).join('');
+}
+const tablet = (x, y, w = 76, h = 26) => `<g class="iz-tablet"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5"/><text x="${x + w / 2}" y="${y + h / 2 + 4.5}">jira</text></g>`;
+
+// ---------- Les avatars ----------
+const FOX_TAB = [62, 150, 76, 26];
+const AVATARS = [
+  {
+    id: 'robot', name: 'Robot', note: 'l’iZy actuel, inchangé',
+    hat: { x: 100, y: 66, a: 4, s: 1, inquiet: { y: 68 }, hors_ligne: { a: 0 } },
+    body: () => `
+      <path class="iz-thruster" d="M76 154h48l-9 22H85z"/><path class="iz-flame" d="M88 180h24l-12 13z"/>
+      <g class="iz-arms iz-arms--calme"><path d="M42 118q-14 16-8 32"/><path d="M158 118q14 16 8 32"/></g>
+      <g class="iz-arms iz-arms--content"><path d="M42 110q-22-10-20-36"/><path d="M158 110q22-10 20-36"/></g>
+      <g class="iz-arms iz-arms--travail"><path d="M44 122q2 24 28 28"/><path d="M156 122q-2 24-28 28"/></g>
+      <g class="iz-arms iz-arms--inquiet"><path d="M42 118q-10-18 10-30"/><path d="M158 118q10-18-10-30"/></g>
+      <g class="iz-arms iz-arms--a_valider"><path d="M42 112q-20-12-15-46"/><path d="M158 118q14 16 8 32"/></g>
+      <g class="iz-arms iz-arms--hors_ligne"><path d="M42 122q-5 16-1 30"/><path d="M158 122q5 16 1 30"/></g>
+      <path class="iz-ant iz-ant--straight" d="M100 48V24"/><path class="iz-ant iz-ant--bent" d="M100 48q0-16 16-22"/>
+      <circle class="iz-ant-ball iz-ant--straight" cx="100" cy="19" r="7"/><circle class="iz-ant-ball iz-ant--bent" cx="120" cy="24" r="7"/>
+      <rect class="iz-ear" x="28" y="82" width="14" height="36" rx="6"/><rect class="iz-ear" x="158" y="82" width="14" height="36" rx="6"/>
+      <rect class="iz-head" x="40" y="46" width="120" height="110" rx="44"/><rect class="iz-visor" x="54" y="66" width="92" height="62" rx="26"/>
+      <g class="iz-eyes iz-eyes--calme"><rect class="iz-eye" x="70" y="93" width="22" height="10" rx="5"/><rect class="iz-eye" x="108" y="93" width="22" height="10" rx="5"/><path d="M93 116q7 4 14 0"/></g>
+      <g class="iz-eyes iz-eyes--travail"><rect class="iz-eye" x="72" y="86" width="18" height="21" rx="5"/><rect class="iz-eye" x="110" y="86" width="18" height="21" rx="5"/><path d="M70 79h22M108 79h22"/></g>
+      <g class="iz-eyes iz-eyes--inquiet"><circle class="iz-ring iz-eye" cx="81" cy="98" r="11"/><circle class="iz-eye" cx="81" cy="101" r="4"/><circle class="iz-ring iz-eye" cx="119" cy="98" r="11"/><circle class="iz-eye" cx="119" cy="101" r="4"/><path d="M68 83l22-7M132 83l-22-7"/><path d="M88 120q4-4 8 0t8 0 8 0"/></g>
+      <g class="iz-eyes iz-eyes--content"><path class="iz-eye" d="M70 102l11-11 11 11"/><path class="iz-eye" d="M108 102l11-11 11 11"/><path d="M88 112q12 10 24 0"/></g>
+      <g class="iz-eyes iz-eyes--a_valider"><rect class="iz-eye" x="67" y="85" width="18" height="18" rx="6"/><rect class="iz-eye" x="105" y="85" width="18" height="18" rx="6"/><path d="M64 77q10-9 22-4M104 76h21"/><path d="M93 117h14"/></g>
+      <g class="iz-eyes iz-eyes--hors_ligne"><path d="M72 100h18M110 100h18"/></g>
+      ${tablet(58, 140, 84, 28)}`,
+  },
+  {
+    id: 'renard', name: 'Renard', note: 'low poly façon papier plié : facettes ombrées sans contour, bavoir blanc, pattes brunes, queue à pointe blanche',
+    hat: { x: 100, y: 64, a: 4, s: 0.78, inquiet: { y: 66 }, hors_ligne: { a: 0 } },
+    body: () => `
+      <path fill="var(--fox-3)" d="M134 168 L172 150 L190 120 L166 150 Z"/>
+      <path fill="var(--fox-4)" d="M128 192 L134 168 L166 150 L176 176 Z"/>
+      <path fill="var(--snow-2)" d="M166 150 L190 120 L196 160 L176 176 Z"/><path fill="var(--snow-3)" d="M176 176 L196 160 L184 186 Z"/>
+      <path fill="var(--fox-2)" d="M66 140 L86 148 L72 196 L56 196 Z"/><path fill="var(--fox-3)" d="M66 140 L56 196 L52 176 Z"/>
+      <path fill="var(--fox-4)" d="M134 140 L114 148 L128 196 L144 196 Z"/><path fill="var(--fox-3)" d="M134 140 L144 196 L148 176 Z"/>
+      <path fill="var(--snow-1)" d="M80 142 L100 142 L100 190 Z"/><path fill="var(--snow-2)" d="M100 142 L120 142 L100 190 Z"/>
+      <path fill="var(--snow-2)" d="M80 142 L100 190 L74 176 Z"/><path fill="var(--snow-3)" d="M120 142 L126 176 L100 190 Z"/>
+      ${arms('poly', [84, 152], [116, 152], FOX_TAB, 15)}
+      <path fill="var(--fox-2)" d="M50 32 L82 62 L44 88 Z"/><path fill="var(--ear-in)" d="M54 46 L72 62 L50 78 Z"/>
+      <path fill="var(--fox-4)" d="M150 32 L118 62 L156 88 Z"/><path fill="oklch(78% 0.05 15)" d="M146 46 L128 62 L150 78 Z"/>
+      <path fill="var(--fox-1)" d="M100 58 L64 66 L100 92 Z"/><path fill="var(--fox-2)" d="M100 58 L136 66 L100 92 Z"/>
+      <path fill="var(--fox-2)" d="M64 66 L100 92 L78 98 Z"/><path fill="var(--fox-3)" d="M136 66 L100 92 L122 98 Z"/>
+      <path fill="var(--fox-3)" d="M64 66 L38 98 L78 98 Z"/><path fill="var(--fox-4)" d="M136 66 L162 98 L122 98 Z"/>
+      <path fill="var(--fox-1)" d="M100 92 L78 98 L100 128 Z"/><path fill="var(--fox-2)" d="M100 92 L122 98 L100 128 Z"/>
+      <path fill="var(--snow-1)" d="M38 98 L78 98 L52 126 Z"/><path fill="var(--snow-2)" d="M162 98 L122 98 L148 126 Z"/>
+      <path fill="var(--snow-1)" d="M78 98 L100 128 L52 126 Z"/><path fill="var(--snow-2)" d="M122 98 L100 128 L148 126 Z"/>
+      <path fill="var(--snow-2)" d="M52 126 L100 128 L100 152 Z"/><path fill="var(--snow-3)" d="M148 126 L100 128 L100 152 Z"/>
+      <path class="ink" d="M93 124 L107 124 L100 132 Z"/>
+      ${eyes(80, 120, 102, 0.9, [100, 140])}
+      ${tablet(...FOX_TAB)}`,
+  },
+  {
+    id: 'ourson', name: 'Ourson', note: 'polaire, tel quel : pelage crème bleuté, museau clair, truffe d’encre',
+    hat: { x: 100, y: 58, a: 4, s: 0.95, inquiet: { y: 60 }, hors_ligne: { a: 0 } },
+    body: () => `<g style="--limb: var(--fur)">
+      <path class="f-out" style="fill: var(--fur)" d="M64 148 Q100 138 136 148 Q148 178 130 194 H70 Q52 178 64 148 Z"/>
+      <ellipse cx="100" cy="174" rx="20" ry="14" fill="var(--fur-2)"/>
+      ${arms('cap', [70, 156], [130, 156], [62, 150, 76, 26], 15)}
+      <circle class="f-out" style="fill: var(--fur)" cx="60" cy="58" r="17"/><circle cx="60" cy="58" r="8" fill="var(--bear-in)"/>
+      <circle class="f-out" style="fill: var(--fur)" cx="140" cy="58" r="17"/><circle cx="140" cy="58" r="8" fill="var(--bear-in)"/>
+      <rect class="f-out" style="fill: var(--fur)" x="38" y="48" width="124" height="108" rx="54"/>
+      <ellipse cx="100" cy="128" rx="27" ry="20" fill="var(--fur-2)"/>
+      <ellipse class="ink" cx="100" cy="119" rx="9" ry="6.5"/><path class="stroke" d="M100 126v5"/>
+      ${eyes(78, 122, 96, 0.95, [100, 136])}
+      ${tablet(62, 150)}</g>`,
+  },
+  {
+    id: 'clawd', name: 'Clawd', note: 'mascotte de Claude Code en pixels, redessinée de mémoire : à vérifier contre l’original',
+    hat: { x: 100, y: 72, a: 4, s: 0.9, inquiet: { y: 74 }, hors_ligne: { a: 0 } },
+    body: () => {
+      const px = (cells, cls) => cells.map(([x, y, w, h]) => `<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('');
+      const nubs = {
+        calme: [[32, 104, 18, 18], [150, 104, 18, 18]],
+        travail: [[40, 126, 18, 14], [142, 126, 18, 14]],
+        a_valider: [[32, 66, 18, 18], [40, 82, 10, 22], [150, 104, 18, 18]],
+        inquiet: [[32, 82, 18, 18], [150, 82, 18, 18]],
+        content: [[30, 52, 18, 18], [38, 68, 12, 36], [152, 52, 18, 18], [150, 68, 12, 36]],
+        hors_ligne: [[36, 120, 14, 22], [150, 120, 14, 22]],
+      };
+      const eyesPx = {
+        calme: px([[70, 90, 10, 20], [120, 90, 10, 20]], 'iz-eye ink'),
+        travail: px([[70, 96, 10, 14], [120, 96, 10, 14]], 'iz-eye ink') + px([[64, 86, 22, 4], [114, 86, 22, 4]], 'ink'),
+        a_valider: px([[64, 86, 10, 20], [114, 86, 10, 20]], 'iz-eye ink') + px([[62, 76, 16, 4], [112, 80, 16, 4]], 'ink'),
+        inquiet: px([[65, 85, 20, 20], [115, 85, 20, 20]], 'iz-eye white') + px([[72, 92, 6, 8], [122, 92, 6, 8]], 'iz-eye ink') + px([[60, 74, 15, 4], [125, 74, 15, 4]], 'ink'),
+        content: px([[66, 98, 6, 6], [72, 92, 6, 6], [78, 98, 6, 6], [116, 98, 6, 6], [122, 92, 6, 6], [128, 98, 6, 6]], 'iz-eye ink'),
+        hors_ligne: px([[66, 100, 18, 5], [116, 100, 18, 5]], 'ink'),
+      };
+      return `<g style="--limb: var(--clawd)">
+        ${px([[55, 150, 10, 26], [75, 150, 10, 26], [115, 150, 10, 26], [135, 150, 10, 26]], 'iz-leg')}
+        ${STATES.map((st) => `<g class="iz-arms iz-arms--${st}">${px(nubs[st], 'px')}</g>`).join('')}
+        <rect x="50" y="70" width="100" height="82" fill="var(--clawd)"/><rect x="50" y="136" width="100" height="16" fill="var(--clawd-lo)"/>
+        <rect class="f-out" x="50" y="70" width="100" height="82"/>
+        ${STATES.map((st) => `<g class="iz-eyes iz-eyes--${st}">${eyesPx[st]}</g>`).join('')}
+        ${tablet(62, 122)}</g>`;
+    },
+  },
+  {
+    id: 'axolotl', name: 'Axolotl', note: 'tête plate et large, branchies à plumes, yeux écartés, joues roses, queue à nageoire',
+    hat: { x: 100, y: 72, a: 4, s: 0.9, inquiet: { y: 74 }, hors_ligne: { a: 0 } },
+    body: () => `<g style="--limb: var(--axo)">
+      <path class="f-out" style="fill: var(--axo-lo)" d="M124 182 Q152 190 176 170 Q186 160 184 150 Q172 172 136 172 Z"/>
+      <path class="f-out" style="fill: var(--axo)" d="M70 146 Q100 154 130 146 Q138 176 122 190 H78 Q62 176 70 146 Z"/>
+      ${arms('cap', [76, 158], [124, 158], [62, 150, 76, 26], 12)}
+      <g>${['M48 84 Q30 66 30 42', 'M40 104 Q18 96 8 76', 'M42 124 Q18 128 6 116', 'M152 84 Q170 66 170 42', 'M160 104 Q182 96 192 76', 'M158 124 Q182 128 194 116'].map((d) => `<path d="${d}" style="fill:none; stroke: var(--axo-gill); stroke-width: 9; stroke-linecap: round"/>`).join('')}</g>
+      <g style="stroke: var(--axo-gill); stroke-width: 3.5; stroke-linecap: round; fill: none">
+        <path d="M36 66l-9-3M33 54l-9 0M31 77l-8 5"/><path d="M26 98l-6-7M16 90l-5-8M30 101l-3 8"/><path d="M26 126l-4 7M16 121l-6 5M30 127l1 8"/>
+        <path d="M164 66l9-3M167 54l9 0M169 77l8 5"/><path d="M174 98l6-7M184 90l5-8M170 101l3 8"/><path d="M174 126l4 7M184 121l6 5M170 127l-1 8"/></g>
+      <path class="f-out" style="fill: var(--axo)" d="M36 108 C36 80 64 66 100 66 C136 66 164 80 164 108 C164 136 138 152 100 152 C62 152 36 136 36 108 Z"/>
+      <ellipse cx="62" cy="124" rx="9" ry="6" fill="var(--axo-cheek)" opacity=".55"/><ellipse cx="138" cy="124" rx="9" ry="6" fill="var(--axo-cheek)" opacity=".55"/>
+      ${eyes(66, 134, 100, 0.9, [100, 124])}
+      ${tablet(62, 150)}</g>`,
+  },
+];
+
+// ---------- Coquille commune : pastilles, marque, bonnet ----------
+const SHARED = `
+  <g class="iz-sweat"><path d="M168 58q9 13 0 19q-9-6 0-19z"/></g>
+  <g class="iz-alert"><rect x="146" y="2" width="11" height="26" rx="4"/><circle cx="151.5" cy="37" r="5.5"/></g>
+  <g class="iz-ask"><path class="iz-ask__bubble" d="M160 6h26q8 0 8 8v16q0 8-8 8h-16l-12 10 3-10q-9 0-9-8V14q0-8 8-8z"/><circle cx="163" cy="22" r="3.4"/><circle cx="173" cy="22" r="3.4"/><circle cx="183" cy="22" r="3.4"/></g>
+  <g class="iz-plug"><path class="iz-plug__cord" d="M138 40q4-16 16-16"/><rect class="iz-plug__body" x="154" y="15" width="16" height="18" rx="4"/><path class="iz-plug__pins" d="M170 20h7M170 28h7"/><rect class="iz-plug__socket" x="184" y="11" width="10" height="26" rx="3"/></g>
+  <g class="iz-zzz"><path d="M146 46h9l-9 10h9" style="stroke-width:3"/><path d="M160 28h12l-12 13h12" style="stroke-width:3.5"/><path d="M176 4h16l-16 17h16" style="stroke-width:4"/></g>
+  <g class="iz-spark"><path d="M26 34l4 10 10 4-10 4-4 10-4-10-10-4 10-4z"/><path d="M174 26l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><path d="M182 118l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g>`;
+const MARK = `<g class="iz-mark" style="--badge-bg: var(--color-status-a-valider-soft); --badge-fg: var(--color-status-a-valider)">
+  <circle class="iz-mark__plate" cx="30" cy="30" r="24"/>
+  <svg x="14" y="14" width="32" height="32" viewBox="0 0 20 20" overflow="visible"><g class="iz-mark__glyph"><path d="M10 2l8 8-8 8-8-8z"/><path d="M8.2 8.2a1.9 1.9 0 1 1 2.6 1.8c-.6.3-.8.6-.8 1.2"/><circle cx="10" cy="13.6" r=".5"/></g></svg></g>`;
+
+function hat(av, st) {
+  const h = { x: av.hat.x, y: av.hat.y, a: av.hat.a, s: av.hat.s, ...(av.hat[st] ?? {}) };
+  return `<g class="iz-hat" aria-hidden="true" style="--hat-x:${h.x}px; --hat-y:${h.y}px; --hat-a:${h.a}deg; --hat-s:${h.s}">
+    <path class="iz-hat__cone" d="M46 -4 C47 -28 36 -48 14 -57 C-4 -64 -22 -65 -34 -60 C-40 -57 -41 -51 -36 -49 C-27 -46 -21 -41 -24 -35 C-36 -26 -44 -16 -44 -4 Z"/>
+    <path class="iz-hat__brim" d="M-56 -7 Q0 -29 56 -7 Q62 1 56 8 Q0 -13 -56 8 Q-62 1 -56 -7 Z"/>
+    <circle class="iz-hat__pompom" cx="-38" cy="-55" r="9.5"/></g>`;
+}
+function figure(av, st, size, withHat) {
+  return `<span class="izy-figure" data-izy="${st}" data-avatar="${av.id}"${withHat ? ' data-hat' : ''} style="--izy-figure-size:${size}px">
+    <svg class="izy-figure__svg" viewBox="0 0 200 210" aria-hidden="true">
+      <ellipse class="iz-shadow" cx="100" cy="202" rx="46" ry="6"/>
+      <g class="iz-body">${av.body()}${withHat ? hat(av, st) : ''}</g>${SHARED}${st === 'a_valider' ? MARK : ''}
+    </svg></span>`;
+}
+function render() {
+  const withHat = document.getElementById('hat').checked;
+  const cell = (av, st, s) => `<div class="fig">${figure(av, st, s, withHat)}<small>${LABEL[st]}</small></div>`;
+  const band = (av, dark) => `<div class="band${dark ? ' band--dark' : ''}">${STATES.map((st) => cell(av, st, 190)).join('')}</div>`;
+  const sizes = (av, dark) => `<div class="sizes${dark ? ' sizes--dark' : ''}">
+      ${cell(av, 'calme', 236)}<span class="sep"></span>
+      <div class="run">${STATES.map((st) => figure(av, st, 88, withHat)).join('')}</div><span class="sep"></span>
+      <div class="run">${STATES.map((st) => figure(av, st, 44, withHat)).join('')}</div></div>`;
+  document.getElementById('rows').innerHTML = AVATARS.map((av) => `
+    <section class="av" id="av-${av.id}"><h2>${av.name}<span>${av.note}</span></h2>
+      ${band(av, false)}${band(av, true)}${sizes(av, false)}${sizes(av, true)}</section>`).join('');
+}
+document.getElementById('nav').innerHTML = AVATARS.map((av) => `<a href="#av-${av.id}">${av.name}</a>`).join('');
+document.getElementById('hat').addEventListener('change', render);
+render();
+</script>
+</body>
+</html>

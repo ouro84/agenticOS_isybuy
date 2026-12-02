@@ -232,7 +232,7 @@
   transform: translateY(6px);
 }
 
-/* ---------- Bonnet de Noël (IzyHat.tsx, hat.ts ; ADR-0035 § 3) ----------
+/* ---------- Bonnet de Noël (hatView.ts, hat.ts ; ADR-0035 § 3, ADR-0049) ----------
  * Posé dans `iz-body` : il suit la pose du corps (rotation, soulèvement, sursaut) et passe sous les pastilles dessinées
  * après lui. Contour dans `--iz-rim` comme la tête : le bonnet prend la couleur de l'état sans la porter. Pose par les
  * variables que le composant écrit (ancre de `HAT_ANCHORS`), avec la même transition que le corps. */

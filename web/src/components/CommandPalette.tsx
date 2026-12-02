@@ -33,7 +33,7 @@ import type { HistoryShortcut, PaletteCommand, PaletteSubject, SubjectCommand } 
 import { useDecide } from '../decide.tsx';
 import { describeNotionError } from '../notionLinkModel.ts';
 import { useSeason } from '../izy/useSeason.ts';
-import { getPrefs, setBubbles, setSeason, setSound, subscribePrefs } from '../prefs.ts';
+import { getPrefs, setAvatar, setBubbles, setSeason, setSound, subscribePrefs } from '../prefs.ts';
 import { actionPath, actionsPath, historyPath, navigate, requestTitleFocus, runPath, subjectPath, subjectsPath, useRoute } from '../routes.ts';
 import { isAllSubjectsQuery, matchSubjects, matchesAllSubjects } from '../subjectModel.ts';
 import { setTheme, useTheme } from '../theme.ts';
@@ -191,7 +191,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
   const { choice, scheme } = useTheme();
   const { inSeason } = useSeason();
   const commands = useMemo(
-    () => matchCommands(buildCommands(prefs, { setSound, setBubbles, setSeason }, { choice, scheme, setTheme }, inSeason), query),
+    () => matchCommands(buildCommands(prefs, { setSound, setBubbles, setSeason, setAvatar }, { choice, scheme, setTheme }, inSeason), query),
     [prefs, query, choice, scheme, inSeason],
   );
   // Raccourcis « Historique » (#79) : la borne de « 7 derniers jours » est calculée à l'ouverture (ce corps est monté à l'ouverture).
@@ -484,7 +484,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
             // Chaque requête repart de la première ligne affichée : la première action qui correspond, sinon cmdk prend la première ligne.
             const first = matchActions(launchable, next)[0];
             const firstHistory = matchCommands(allHistory, next)[0];
-            const firstCommand = matchCommands(buildCommands(prefs, { setSound, setBubbles, setSeason }, undefined, inSeason), next)[0];
+            const firstCommand = matchCommands(buildCommands(prefs, { setSound, setBubbles, setSeason, setAvatar }, undefined, inSeason), next)[0];
             const firstSubject = matchSubjects(subjects, next)[0];
             const firstTodo = firstTodoValue(next);
             const firstSubjectCmd = matchCommands(subjectCommands(currentSubject), next)[0];
@@ -757,6 +757,8 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
                     )
                   ) : command.id === 'cmd:saison' ? (
                     <HatIcon />
+                  ) : command.id.startsWith('cmd:avatar:') ? (
+                    <AvatarIcon />
                   ) : command.id.startsWith('cmd:theme') ? (
                     scheme === 'dark' ? (
                       <SunIcon />
@@ -876,6 +878,16 @@ function BubbleIcon() {
   return (
     <svg className="icon" {...iconBase}>
       <path d="M4 4.5h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9.5L6 16.5v-3H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Z" />
+    </svg>
+  );
+}
+
+/** Avatar d'iZy (#83) : une tête à coins arrondis, deux yeux et une oreille de chaque côté. */
+function AvatarIcon() {
+  return (
+    <svg className="icon" {...iconBase}>
+      <rect x="4.5" y="5" width="11" height="10" rx="3.5" />
+      <path d="M8 9.5v1M12 9.5v1M2.5 9v2M17.5 9v2" />
     </svg>
   );
 }

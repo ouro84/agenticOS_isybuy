@@ -373,6 +373,67 @@
   outline-offset: var(--focus-offset);
 }
 
+/* Avatars (#83, ADR-0049, D263) : cinq vignettes portrait à coins coupés, la tête d'iZy au calme dans un cadre
+   `surface-hover` ; filet `border` autour, sarcelle épais sur l'avatar choisi. Radios natives par-dessus (flèches). */
+.izy .izy-avatars {
+  --izy-avatar-tile: 48px;
+  --izy-avatar-figure: 74px; /* boîte 200×210 : la tête (y 30 à 160) remplit le cadre */
+  --cut: var(--cut-slot);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.izy .izy-avatars__item {
+  position: relative;
+  display: block;
+  width: var(--izy-avatar-tile);
+  height: var(--izy-avatar-tile);
+  padding: var(--border-width-control);
+  background: var(--color-border);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  transition: background var(--motion-hover) ease-out;
+}
+.izy .izy-avatars__item input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.izy .izy-avatars__frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-surface-hover);
+  clip-path: inherit;
+}
+.izy .izy-avatars__frame .izy-figure {
+  position: absolute;
+  top: calc(var(--izy-avatar-figure) * -0.15);
+  left: calc((100% - var(--izy-avatar-figure)) / 2);
+}
+.izy .izy-avatars__item:hover {
+  background: var(--color-border-strong);
+}
+.izy .izy-avatars__item:hover .izy-avatars__frame {
+  background: var(--color-surface-strong);
+}
+.izy .izy-avatars__item:has(input:checked) {
+  padding: var(--rule-width);
+  background: var(--color-accent);
+}
+.izy .izy-avatars__item:has(input:checked) .izy-avatars__frame {
+  background: var(--color-surface);
+}
+/* Le cadre coupe le contour : le focus se dessine dedans, sur toute la vignette */
+.izy .izy-avatars__item:has(input:focus-visible) .izy-avatars__frame {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+
 .izy .izy-menu__volume {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

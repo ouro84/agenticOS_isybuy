@@ -192,6 +192,7 @@ L'interface est un produit en soi : un outil terne est un outil abandonné. La d
   - Ton Jarvis par défaut (majordome compétent, flegme, légère ironie) ; une veine GLaDOS perce sur les pannes et sur les CR non lus depuis longtemps.
   - Pas de voix.
 - R81. **Tenue de saison.** En décembre (du 1er au 31, heure locale du navigateur), iZy porte un bonnet à la place de son antenne, une guirlande sous la barre haute, une neige brève à l'inbox zero et des répliques de saison (banque `noel` de `persona.yaml`, cinq événements). Une seule préférence du navigateur, « Tenue de Noël », active par défaut, la coupe ; elle est réglable dans le menu d'iZy et dans la palette, visibles en décembre seulement. Jamais de réplique de fête sur une panne, quand iZy est hors ligne ou quand un statut autre que OK est en jeu. La neige ne tombe pas en mouvement réduit.
+- R141. **Avatar d'iZy.** iZy prend l'une de cinq apparences : Robot (défaut), Renard, Ours, Claude, Axolotl (ADR-0049). Chaque avatar montre les six états à la forme (yeux, membres, pose), garde les pastilles communes, l'onde de fin de run OK et les confettis d'inbox zero, et porte le bonnet en décembre. Le choix est une préférence du navigateur (`avatar`, robot quand la valeur manque ou est inconnue), réglable dans le menu d'iZy (vignettes en tête) et dans la palette (une commande par avatar). Aucune route ni aucun fichier côté serveur ; les répliques ne changent pas.
 - R31. Recherche plein texte et filtres (action, statut, période) sur l'historique.
 
 ### 6.9 Sujets

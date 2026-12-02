@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planche #83 — six candidats d'avatar</title>
+<!-- Maquette jetable : reprend les vrais jetons et la vraie feuille d'iZy du dépôt. -->
+<link rel="stylesheet" href="/web/src/tokens.css">
+<link rel="stylesheet" href="/web/src/izy/figure.css">
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); }
+  .mq { max-width: 1500px; margin: 0 auto; padding: 24px clamp(16px, 2.4vw, 40px) 64px; display: grid; gap: 18px; }
+  h1 { font-family: var(--font-display); font-size: 26px; margin: 0; }
+  .lede { margin: 0; color: var(--color-text-muted); max-width: 90ch; font-size: 15px; line-height: 1.45; }
+  .cand { display: grid; grid-template-columns: 170px 1fr 1fr; gap: 0; border: 1px solid var(--color-border); background: var(--color-surface); }
+  .cand__id { padding: 16px; display: grid; align-content: start; gap: 6px; border-right: 1px solid var(--color-border); }
+  .cand__id b { font-family: var(--font-display); font-size: 20px; }
+  .cand__id span { font-size: 13.5px; color: var(--color-text-muted); line-height: 1.4; }
+  .cand__id i { font-style: normal; font-family: var(--font-mono); font-size: 12px; color: var(--color-text-faint); }
+  .cand { grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr); }
+  .small { display: grid; gap: 8px; }
+  .theme { padding: 14px 12px; display: flex; align-items: end; justify-content: space-around; gap: 6px; background: var(--color-bg); }
+  .theme--dark { color-scheme: dark; background: var(--color-bg); color: var(--color-text); }
+  .fig { display: grid; justify-items: center; gap: 4px; }
+  .fig small { font-family: var(--font-display); font-size: 12px; color: var(--color-text-faint); }
+  .cand--ref { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+
+  /* ---------- Remplissages propres aux candidats (jetons provisoires) ---------- */
+  .izy-figure { --fox: light-dark(oklch(70% 0.15 50), oklch(68% 0.14 50)); --fox-hi: light-dark(oklch(77% 0.13 58), oklch(74% 0.12 58));
+    --fox-lo: light-dark(oklch(62% 0.15 44), oklch(59% 0.14 44)); --cream: light-dark(oklch(96% 0.025 85), oklch(92% 0.03 85));
+    --fur: light-dark(oklch(97% 0.012 240), oklch(93% 0.015 240)); --fur-2: light-dark(oklch(92% 0.018 240), oklch(86% 0.02 240));
+    --ear-in: light-dark(oklch(84% 0.04 10), oklch(76% 0.05 10));
+    --octo: light-dark(oklch(68% 0.14 42), oklch(66% 0.13 42)); --octo-hi: light-dark(oklch(76% 0.11 50), oklch(73% 0.11 50));
+    --owl: light-dark(oklch(58% 0.05 60), oklch(56% 0.05 60)); --owl-lo: light-dark(oklch(48% 0.05 55), oklch(46% 0.05 55));
+    --amber: light-dark(oklch(78% 0.14 75), oklch(76% 0.13 75));
+    --axo: light-dark(oklch(85% 0.07 0), oklch(80% 0.08 0)); --axo-gill: light-dark(oklch(66% 0.15 0), oklch(64% 0.14 0));
+    --peng: light-dark(oklch(30% 0.04 262), oklch(30% 0.04 262)); --peng-belly: light-dark(oklch(98% 0.006 250), oklch(94% 0.01 250)); }
+  .izy-figure .f-out { fill: none; stroke: var(--iz-rim); stroke-width: 4; stroke-linejoin: round; }
+  .izy-figure .f-line { fill: none; stroke: var(--iz-rim); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+  .izy-figure .iz-mouth, .izy-figure .iz-eyes .iz-mouth { fill: none; stroke: var(--iz-rim); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+  .izy-figure .iz-arms .limb { fill: var(--limb); stroke: var(--iz-rim); stroke-width: 3.5; stroke-linejoin: round; }
+  .izy-figure .iz-arms .tent { fill: none; stroke: var(--iz-rim); stroke-width: 15; stroke-linecap: round; }
+  .izy-figure .iz-arms .tent-in { fill: none; stroke: var(--octo); stroke-width: 9; stroke-linecap: round; }
+  .izy-figure .screen { fill: var(--color-screen); }
+</style>
+</head>
+<body>
+<main class="mq">
+  <h1>Six candidats pour iZy</h1>
+  <p class="lede">Chaque candidat en « calme » puis « inquiet », à 236 et 88 px, en clair puis en sombre. Mêmes codes que le robot : contour et yeux à la couleur de l'état, goutte et « ! » communs, yeux sur une zone sombre (l'équivalent de la visière). Gardez-en trois ; ils passeront ensuite en maquette complète (six états, bonnet, 44 à 236 px). Les noms et les couleurs de pelage sont provisoires.</p>
+  <div id="rows"></div>
+</main>
+<script>
+// --- Yeux et bouche, sur le modèle du robot (calme : capsules et sourire ; inquiet : ronds cerclés, sourcils, bouche ondulée) ---
+function eyes(state, L, R, cy, s, mouth) {
+  const r = (n) => +(n * s).toFixed(2);
+  if (state === 'calme') {
+    return `<g class="iz-eyes iz-eyes--calme">
+      <rect class="iz-eye" x="${L - r(11)}" y="${cy - r(5)}" width="${r(22)}" height="${r(10)}" rx="${r(5)}"/>
+      <rect class="iz-eye" x="${R - r(11)}" y="${cy - r(5)}" width="${r(22)}" height="${r(10)}" rx="${r(5)}"/>
+      ${mouth.calme}</g>`;
+  }
+  return `<g class="iz-eyes iz-eyes--inquiet">
+    <circle class="iz-ring iz-eye" cx="${L}" cy="${cy}" r="${r(11)}"/><circle class="iz-eye" cx="${L}" cy="${cy + r(3)}" r="${r(4)}"/>
+    <circle class="iz-ring iz-eye" cx="${R}" cy="${cy}" r="${r(11)}"/><circle class="iz-eye" cx="${R}" cy="${cy + r(3)}" r="${r(4)}"/>
+    ${mouth.inquiet}</g>`;
+}
+const wavy = (x, y) => `<path class="iz-mouth" d="M${x} ${y}q4-4 8 0t8 0 8 0"/>`;
+
+const AVATARS = [
+  {
+    id: 'robot', name: 'Robot', note: 'L’iZy actuel, référence.', ref: true,
+    body: (st) => `
+      <path class="iz-thruster" d="M76 154h48l-9 22H85z"/><path class="iz-flame" d="M88 180h24l-12 13z"/>
+      <g class="iz-arms iz-arms--calme"><path d="M42 118q-14 16-8 32"/><path d="M158 118q14 16 8 32"/></g>
+      <g class="iz-arms iz-arms--inquiet"><path d="M42 118q-10-18 10-30"/><path d="M158 118q10-18-10-30"/></g>
+      <path class="iz-ant iz-ant--straight" d="M100 48V24"/><path class="iz-ant iz-ant--bent" d="M100 48q0-16 16-22"/>
+      <circle class="iz-ant-ball iz-ant--straight" cx="100" cy="19" r="7"/><circle class="iz-ant-ball iz-ant--bent" cx="120" cy="24" r="7"/>
+      <rect class="iz-ear" x="28" y="82" width="14" height="36" rx="6"/><rect class="iz-ear" x="158" y="82" width="14" height="36" rx="6"/>
+      <rect class="iz-head" x="40" y="46" width="120" height="110" rx="44"/><rect class="iz-visor" x="54" y="66" width="92" height="62" rx="26"/>
+      <g class="iz-eyes iz-eyes--calme"><rect class="iz-eye" x="70" y="93" width="22" height="10" rx="5"/><rect class="iz-eye" x="108" y="93" width="22" height="10" rx="5"/><path d="M93 116q7 4 14 0"/></g>
+      <g class="iz-eyes iz-eyes--inquiet"><circle class="iz-ring iz-eye" cx="81" cy="98" r="11"/><circle class="iz-eye" cx="81" cy="101" r="4"/><circle class="iz-ring iz-eye" cx="119" cy="98" r="11"/><circle class="iz-eye" cx="119" cy="101" r="4"/><path d="M68 83l22-7M132 83l-22-7"/><path d="M88 120q4-4 8 0t8 0 8 0"/></g>`,
+  },
+  {
+    id: 'renard', name: 'Renard', note: 'Low poly : facettes à plat, masque sombre où brillent les yeux, queue à pointe claire.',
+    body: (st) => `
+      <g style="--limb: var(--fox)">
+        <path d="M124 178 L164 166 L184 132 L172 112 L150 150 Z" fill="var(--fox-lo)"/>
+        <path d="M184 132 L172 112 L190 104 Z" fill="var(--cream)"/>
+        <path class="f-out" d="M124 178 L164 166 L184 132 L190 104 L172 112 L150 150 Z"/>
+        <path d="M70 148 L130 148 L136 186 L100 196 L64 186 Z" fill="var(--fox)"/>
+        <path d="M86 148 L114 148 L100 192 Z" fill="var(--cream)"/>
+        <path class="f-out" d="M70 148 L130 148 L136 186 L100 196 L64 186 Z"/>
+        <g class="iz-arms iz-arms--calme"><path class="limb" d="M70 152 L56 182 L66 186 L80 160 Z"/><path class="limb" d="M130 152 L144 182 L134 186 L120 160 Z"/></g>
+        <g class="iz-arms iz-arms--inquiet"><path class="limb" d="M72 154 L46 136 L42 118 L54 120 L80 146 Z"/><path class="limb" d="M128 154 L154 136 L158 118 L146 120 L120 146 Z"/></g>
+        <path d="M42 26 L86 64 L46 94 Z" fill="var(--fox-lo)"/><path d="M50 42 L74 64 L52 82 Z" class="screen"/>
+        <path class="f-out" d="M42 26 L86 64 L46 94 Z"/>
+        <path d="M158 26 L114 64 L154 94 Z" fill="var(--fox-lo)"/><path d="M150 42 L126 64 L148 82 Z" class="screen"/>
+        <path class="f-out" d="M158 26 L114 64 L154 94 Z"/>
+        <path d="M38 86 L100 56 L162 86 L158 124 L120 154 L80 154 L42 124 Z" fill="var(--fox)"/>
+        <path d="M100 56 L134 90 L100 98 L66 90 Z" fill="var(--fox-hi)"/>
+        <path d="M38 86 L66 90 L42 124 Z" fill="var(--fox-lo)"/><path d="M162 86 L134 90 L158 124 Z" fill="var(--fox-lo)"/>
+        <path d="M42 124 L72 118 L80 154 Z" fill="var(--cream)"/><path d="M158 124 L128 118 L120 154 Z" fill="var(--cream)"/>
+        <path d="M72 118 L100 128 L128 118 L120 154 L80 154 Z" fill="var(--cream)"/>
+        <path class="screen" d="M54 86 L100 78 L146 86 L140 112 L100 118 L60 112 Z"/>
+        <path class="f-out" d="M38 86 L100 56 L162 86 L158 124 L120 154 L80 154 L42 124 Z"/>
+        <path class="screen" d="M93 126 L107 126 L100 135 Z"/>
+        ${eyes(st, 80, 120, 97, 0.9, { calme: '<path class="iz-mouth" d="M90 141l10 6 10-6"/>', inquiet: wavy(88, 145) + '<path class="iz-mouth" d="M64 76l20-6M136 76l-20-6"/>' })}
+      </g>`,
+  },
+  {
+    id: 'ourson', name: 'Ourson', note: 'Polaire : pelage crème bleuté, lunettes sombres autour des yeux, museau à truffe.',
+    body: (st) => `
+      <g style="--limb: var(--fur)">
+        <path d="M64 148 Q100 138 136 148 Q148 178 130 194 H70 Q52 178 64 148 Z" fill="var(--fur)" class="f-out" style="fill: var(--fur)"/>
+        <ellipse cx="100" cy="174" rx="20" ry="14" fill="var(--fur-2)"/>
+        <g class="iz-arms iz-arms--calme"><path class="limb" d="M64 154 Q48 170 56 188 Q66 192 72 182 Q70 168 78 158 Z"/><path class="limb" d="M136 154 Q152 170 144 188 Q134 192 128 182 Q130 168 122 158 Z"/></g>
+        <g class="iz-arms iz-arms--inquiet"><path class="limb" d="M66 156 Q44 146 42 122 Q50 112 60 120 Q64 138 80 146 Z"/><path class="limb" d="M134 156 Q156 146 158 122 Q150 112 140 120 Q136 138 120 146 Z"/></g>
+        <circle cx="60" cy="58" r="17" fill="var(--fur)" class="f-out" style="fill: var(--fur)"/><circle cx="60" cy="58" r="8" fill="var(--ear-in)"/>
+        <circle cx="140" cy="58" r="17" fill="var(--fur)" class="f-out" style="fill: var(--fur)"/><circle cx="140" cy="58" r="8" fill="var(--ear-in)"/>
+        <rect x="38" y="48" width="124" height="108" rx="54" fill="var(--fur)" class="f-out" style="fill: var(--fur)"/>
+        <rect class="screen" x="56" y="80" width="88" height="34" rx="17"/>
+        <ellipse cx="100" cy="130" rx="26" ry="19" fill="var(--fur-2)"/>
+        <ellipse class="screen" cx="100" cy="122" rx="9" ry="6"/>
+        ${eyes(st, 79, 121, 97, 0.85, { calme: '<path class="iz-mouth" d="M100 128v6M92 136q8 6 16 0"/>', inquiet: '<path class="iz-mouth" d="M100 128v5"/>' + wavy(88, 140) + '<path class="iz-mouth" d="M62 74l20-6M138 74l-20-6"/>' })}
+      </g>`,
+  },
+  {
+    id: 'pieuvre', name: 'Pieuvre', note: 'Orange terre cuite (clin d’œil à Claude, dessin original) : manteau à taches, grands yeux, quatre tentacules qui font les bras.',
+    body: (st) => `
+      <g class="iz-arms iz-arms--calme">
+        <path class="tent" d="M66 140 Q48 166 64 184 Q76 192 80 180"/><path class="tent-in" d="M66 140 Q48 166 64 184 Q76 192 80 180"/>
+        <path class="tent" d="M88 146 Q80 176 92 194"/><path class="tent-in" d="M88 146 Q80 176 92 194"/>
+        <path class="tent" d="M112 146 Q120 176 108 194"/><path class="tent-in" d="M112 146 Q120 176 108 194"/>
+        <path class="tent" d="M134 140 Q152 166 136 184 Q124 192 120 180"/><path class="tent-in" d="M134 140 Q152 166 136 184 Q124 192 120 180"/>
+      </g>
+      <g class="iz-arms iz-arms--inquiet">
+        <path class="tent" d="M64 136 Q34 130 30 106 Q30 94 40 96"/><path class="tent-in" d="M64 136 Q34 130 30 106 Q30 94 40 96"/>
+        <path class="tent" d="M88 146 Q74 170 84 192"/><path class="tent-in" d="M88 146 Q74 170 84 192"/>
+        <path class="tent" d="M112 146 Q126 170 116 192"/><path class="tent-in" d="M112 146 Q126 170 116 192"/>
+        <path class="tent" d="M136 136 Q166 130 170 106 Q170 94 160 96"/><path class="tent-in" d="M136 136 Q166 130 170 106 Q170 94 160 96"/>
+      </g>
+      <path d="M44 120 C36 58 70 26 100 26 C130 26 164 58 156 120 C150 146 128 154 100 154 C72 154 50 146 44 120 Z" fill="var(--octo)"/>
+      <circle cx="82" cy="46" r="6" fill="var(--octo-hi)"/><circle cx="104" cy="38" r="4.5" fill="var(--octo-hi)"/><circle cx="122" cy="50" r="5.5" fill="var(--octo-hi)"/><circle cx="66" cy="66" r="4" fill="var(--octo-hi)"/>
+      <path class="f-out" d="M44 120 C36 58 70 26 100 26 C130 26 164 58 156 120 C150 146 128 154 100 154 C72 154 50 146 44 120 Z"/>
+      <ellipse class="screen" cx="78" cy="98" rx="19" ry="18"/><ellipse class="screen" cx="122" cy="98" rx="19" ry="18"/>
+      ${eyes(st, 78, 122, 98, 0.95, { calme: '<path class="iz-mouth" d="M92 132q8 6 16 0"/>', inquiet: wavy(88, 134) + '<path class="iz-mouth" d="M58 72l22-6M142 72l-22-6"/>' })}`,
+  },
+  {
+    id: 'chouette', name: 'Chouette', note: 'Veilleuse du QG : aigrettes, disque facial, yeux dans deux orbites sombres, ailes en guise de bras.',
+    body: (st) => `
+      <g style="--limb: var(--owl-lo)">
+        <path d="M52 56 L42 20 L76 42 Z" fill="var(--owl-lo)" class="f-out" style="fill: var(--owl-lo)"/>
+        <path d="M148 56 L158 20 L124 42 Z" fill="var(--owl-lo)" class="f-out" style="fill: var(--owl-lo)"/>
+        <path d="M100 34 C142 34 162 70 160 112 C158 160 132 190 100 190 C68 190 42 160 40 112 C38 70 58 34 100 34 Z" fill="var(--owl)"/>
+        <path class="f-line" d="M82 150l6 6 6-6M106 150l6 6 6-6M94 166l6 6 6-6" style="stroke-width:2.5"/>
+        <path class="f-out" d="M100 34 C142 34 162 70 160 112 C158 160 132 190 100 190 C68 190 42 160 40 112 C38 70 58 34 100 34 Z"/>
+        <g class="iz-arms iz-arms--calme"><path class="limb" d="M46 96 Q30 132 52 170 Q62 150 60 112 Z"/><path class="limb" d="M154 96 Q170 132 148 170 Q138 150 140 112 Z"/></g>
+        <g class="iz-arms iz-arms--inquiet"><path class="limb" d="M48 112 Q18 104 16 70 Q36 80 54 98 Z"/><path class="limb" d="M152 112 Q182 104 184 70 Q164 80 146 98 Z"/></g>
+        <circle cx="78" cy="94" r="27" fill="var(--cream)"/><circle cx="122" cy="94" r="27" fill="var(--cream)"/>
+        <path class="f-line" d="M100 76 A27 27 0 1 0 100 112 A27 27 0 1 0 100 76"/>
+        <circle class="screen" cx="78" cy="94" r="17"/><circle class="screen" cx="122" cy="94" r="17"/>
+        <path d="M93 108 L107 108 L100 122 Z" fill="var(--amber)" class="f-line" style="fill: var(--amber)"/>
+        <path class="f-line" d="M88 188v8M112 188v8" style="stroke: var(--amber); stroke-width:4"/>
+        ${eyes(st, 78, 122, 94, 0.95, { calme: '', inquiet: '<path class="iz-mouth" d="M56 66l22-8M144 66l-22-8"/>' })}
+      </g>`,
+  },
+  {
+    id: 'axolotl', name: 'Axolotl', note: 'Tête large rose, trois branchies en panache de chaque côté, sourire en croissant.',
+    body: (st) => `
+      <g style="--limb: var(--axo)">
+        <path d="M126 176 Q160 186 176 164 Q168 182 132 190 Z" fill="var(--axo)" class="f-out" style="fill: var(--axo)"/>
+        <path d="M68 146 Q100 156 132 146 Q140 178 122 192 H78 Q60 178 68 146 Z" fill="var(--axo)" class="f-out" style="fill: var(--axo)"/>
+        <g class="iz-arms iz-arms--calme"><path class="limb" d="M70 160 Q56 172 60 186 Q70 188 74 178 Z"/><path class="limb" d="M130 160 Q144 172 140 186 Q130 188 126 178 Z"/></g>
+        <g class="iz-arms iz-arms--inquiet"><path class="limb" d="M70 156 Q50 148 50 128 Q60 126 64 138 Q70 148 80 150 Z"/><path class="limb" d="M130 156 Q150 148 150 128 Q140 126 136 138 Q130 148 120 150 Z"/></g>
+        <g class="f-line" style="stroke: var(--axo-gill); stroke-width: 8">
+          <path d="M46 82 Q26 64 26 40"/><path d="M40 102 Q16 96 6 78"/><path d="M42 122 Q18 126 8 114"/>
+          <path d="M154 82 Q174 64 174 40"/><path d="M160 102 Q184 96 194 78"/><path d="M158 122 Q182 126 192 114"/>
+        </g>
+        <rect x="32" y="62" width="136" height="90" rx="45" fill="var(--axo)" class="f-out" style="fill: var(--axo)"/>
+        <rect class="screen" x="56" y="80" width="88" height="34" rx="17"/>
+        <circle cx="60" cy="128" r="7" fill="var(--axo-gill)" opacity=".35"/><circle cx="140" cy="128" r="7" fill="var(--axo-gill)" opacity=".35"/>
+        ${eyes(st, 79, 121, 97, 0.85, { calme: '<path class="iz-mouth" d="M80 126q20 14 40 0"/>', inquiet: wavy(88, 132) + '<path class="iz-mouth" d="M62 74l20-6M138 74l-20-6"/>' })}
+      </g>`,
+  },
+  {
+    id: 'manchot', name: 'Manchot', note: 'Silhouette d’hiver : tête sombre où brillent les yeux, plastron clair, bec et pattes ambre.',
+    body: (st) => `
+      <g style="--limb: var(--peng)">
+        <g class="iz-arms iz-arms--calme"><path class="limb" d="M50 112 Q28 140 40 176 Q56 160 58 128 Z"/><path class="limb" d="M150 112 Q172 140 160 176 Q144 160 142 128 Z"/></g>
+        <g class="iz-arms iz-arms--inquiet"><path class="limb" d="M52 118 Q24 108 20 80 Q40 88 58 104 Z"/><path class="limb" d="M148 118 Q176 108 180 80 Q160 88 142 104 Z"/></g>
+        <path d="M100 30 C138 30 156 66 156 112 C156 164 132 192 100 192 C68 192 44 164 44 112 C44 66 62 30 100 30 Z" fill="var(--peng)"/>
+        <path d="M100 98 C126 98 140 120 138 148 C136 176 120 188 100 188 C80 188 64 176 62 148 C60 120 74 98 100 98 Z" fill="var(--peng-belly)"/>
+        <path class="f-out" d="M100 30 C138 30 156 66 156 112 C156 164 132 192 100 192 C68 192 44 164 44 112 C44 66 62 30 100 30 Z"/>
+        <path d="M90 100 L110 100 L100 114 Z" fill="var(--amber)" class="f-line" style="fill: var(--amber)"/>
+        <path d="M78 190 h16 l-4 8 h-12 Z M106 190 h16 l-4 8 h-12 Z" fill="var(--amber)"/>
+        ${eyes(st, 80, 120, 80, 0.85, { calme: '', inquiet: '<path class="iz-mouth" d="M64 60l20-6M136 60l-20-6" style="stroke: var(--iz-c)"/>' })}
+      </g>`,
+  },
+];
+
+const shared = (st) => st === 'inquiet' ? `
+  <g class="iz-sweat"><path d="M168 58q9 13 0 19q-9-6 0-19z"/></g>
+  <g class="iz-alert"><rect x="146" y="2" width="11" height="26" rx="4"/><circle cx="151.5" cy="37" r="5.5"/></g>` : '';
+
+function figure(av, st, size) {
+  return `<span class="izy-figure" data-izy="${st}" data-avatar="${av.id}" style="--izy-figure-size:${size}px">
+    <svg class="izy-figure__svg" viewBox="0 0 200 210" aria-hidden="true">
+      <ellipse class="iz-shadow" cx="100" cy="202" rx="46" ry="6"/>
+      <g class="iz-body">${av.body(st)}</g>${shared(st)}
+    </svg></span>`;
+}
+function theme(av, dark) {
+  const cell = (st, s) => `<div class="fig">${figure(av, st, s)}<small>${st} · ${s}</small></div>`;
+  const cells = cell('calme', 236) + cell('inquiet', 236) + `<div class="small">${cell('calme', 88)}${cell('inquiet', 88)}</div>`;
+  return `<div class="theme${dark ? ' theme--dark' : ''}">${cells}</div>`;
+}
+document.getElementById('rows').innerHTML = AVATARS.map((av) => `
+  <section class="cand${av.ref ? ' cand--ref' : ''}" aria-label="${av.name}">
+    <div class="cand__id"><b>${av.name}</b><span>${av.note}</span><i>${av.id}</i></div>
+    ${theme(av, false)}${theme(av, true)}
+  </section>`).join('');
+</script>
+</body>
+</html>

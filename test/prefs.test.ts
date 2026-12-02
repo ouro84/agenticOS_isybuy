@@ -40,7 +40,7 @@ class FakeWindow implements StorageEventTarget {
 
 describe('valeurs par défaut du plan', () => {
   it('son coupé (décision du 20 novembre 2026), volume 0,25, bulles « toutes », tenue de saison active (#82)', () => {
-    assert.deepEqual(DEFAULT_PREFS, { son: { actif: false, volume: 0.25 }, bulles: 'toutes', saison: true });
+    assert.deepEqual(DEFAULT_PREFS, { son: { actif: false, volume: 0.25 }, bulles: 'toutes', saison: true, avatar: 'robot' });
     assert.deepEqual(createPrefsStore({ storage: new FakeStorage(), target: null }).get(), DEFAULT_PREFS);
   });
 });
@@ -51,21 +51,21 @@ describe('lecture défensive', () => {
   });
 
   it('chaque champ invalide retombe sur son défaut sans perdre les valides', () => {
-    assert.deepEqual(parsePrefs('{"son":{"actif":"oui","volume":0.6},"bulles":"importantes"}'), { son: { actif: false, volume: 0.6 }, bulles: 'importantes', saison: true });
-    assert.deepEqual(parsePrefs('{"son":{"actif":false,"volume":"fort"},"bulles":"bavardes"}'), { son: { actif: false, volume: 0.25 }, bulles: 'toutes', saison: true });
-    assert.deepEqual(parsePrefs('{"son":5,"bulles":"aucune"}'), { son: DEFAULT_PREFS.son, bulles: 'aucune', saison: true });
+    assert.deepEqual(parsePrefs('{"son":{"actif":"oui","volume":0.6},"bulles":"importantes"}'), { son: { actif: false, volume: 0.6 }, bulles: 'importantes', saison: true, avatar: 'robot' });
+    assert.deepEqual(parsePrefs('{"son":{"actif":false,"volume":"fort"},"bulles":"bavardes"}'), { son: { actif: false, volume: 0.25 }, bulles: 'toutes', saison: true, avatar: 'robot' });
+    assert.deepEqual(parsePrefs('{"son":5,"bulles":"aucune"}'), { son: DEFAULT_PREFS.son, bulles: 'aucune', saison: true, avatar: 'robot' });
     assert.deepEqual(parsePrefs('{"autre":1}'), DEFAULT_PREFS);
   });
 
   it('saison (#82) : JSON d’avant #82 (sans saison) → true sans perdre son ni bulles', () => {
-    assert.deepEqual(parsePrefs('{"son":{"actif":true,"volume":0.6},"bulles":"importantes"}'), { son: { actif: true, volume: 0.6 }, bulles: 'importantes', saison: true });
+    assert.deepEqual(parsePrefs('{"son":{"actif":true,"volume":0.6},"bulles":"importantes"}'), { son: { actif: true, volume: 0.6 }, bulles: 'importantes', saison: true, avatar: 'robot' });
   });
 
   it('saison (#82) : booléen gardé, autre type → true sans perdre son ni bulles', () => {
     assert.equal(parsePrefs('{"saison":false}').saison, false);
     assert.equal(parsePrefs('{"saison":true}').saison, true);
     for (const bad of ['"non"', '0', '1', 'null', '[]', '{}']) {
-      assert.deepEqual(parsePrefs(`{"son":{"actif":true,"volume":0.6},"bulles":"aucune","saison":${bad}}`), { son: { actif: true, volume: 0.6 }, bulles: 'aucune', saison: true }, bad);
+      assert.deepEqual(parsePrefs(`{"son":{"actif":true,"volume":0.6},"bulles":"aucune","saison":${bad}}`), { son: { actif: true, volume: 0.6 }, bulles: 'aucune', saison: true, avatar: 'robot' }, bad);
     }
   });
 
@@ -95,7 +95,7 @@ describe('lecture défensive', () => {
   it('relit ce qu’un autre chargement a écrit', () => {
     const storage = new FakeStorage();
     storage.data.set(PREFS_KEY, '{"son":{"actif":false,"volume":0.8},"bulles":"importantes"}');
-    assert.deepEqual(createPrefsStore({ storage, target: null }).get(), { son: { actif: false, volume: 0.8 }, bulles: 'importantes', saison: true });
+    assert.deepEqual(createPrefsStore({ storage, target: null }).get(), { son: { actif: false, volume: 0.8 }, bulles: 'importantes', saison: true, avatar: 'robot' });
   });
 });
 
@@ -108,7 +108,7 @@ describe('écriture et abonnement', () => {
     const before = store.get();
     store.set({ son: { volume: 0.5 } });
     assert.equal(calls, 1);
-    assert.deepEqual(JSON.parse(storage.data.get(PREFS_KEY)!), { son: { actif: false, volume: 0.5 }, bulles: 'toutes', saison: true });
+    assert.deepEqual(JSON.parse(storage.data.get(PREFS_KEY)!), { son: { actif: false, volume: 0.5 }, bulles: 'toutes', saison: true, avatar: 'robot' });
     assert.notEqual(store.get(), before);
 
     const same = store.get();
@@ -126,7 +126,7 @@ describe('écriture et abonnement', () => {
     store.set({ son: { volume: 0.123 } });
     assert.equal(store.get().son.volume, 0.1);
     store.set({ bulles: 'trop' as never, son: { actif: 'non' as never }, saison: 'non' as never });
-    assert.deepEqual(store.get(), { son: { actif: false, volume: 0.1 }, bulles: 'toutes', saison: true });
+    assert.deepEqual(store.get(), { son: { actif: false, volume: 0.1 }, bulles: 'toutes', saison: true, avatar: 'robot' });
   });
 
   it('saison (#82) : set({ saison: false }) écrit le champ, prévient une fois ; valeur identique sans effet', () => {
@@ -137,7 +137,7 @@ describe('écriture et abonnement', () => {
     store.set({ saison: false });
     assert.equal(calls, 1);
     assert.equal(store.get().saison, false);
-    assert.deepEqual(JSON.parse(storage.data.get(PREFS_KEY)!), { son: { actif: false, volume: 0.25 }, bulles: 'toutes', saison: false });
+    assert.deepEqual(JSON.parse(storage.data.get(PREFS_KEY)!), { son: { actif: false, volume: 0.25 }, bulles: 'toutes', saison: false, avatar: 'robot' });
     const same = store.get();
     store.set({ saison: false });
     assert.equal(calls, 1);

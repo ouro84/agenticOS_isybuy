@@ -1,0 +1,144 @@
+/*
+ * Avatars d'iZy (#83, ADR-0049) : ce qui peint les animaux, par-dessus `figure.css`. Le robot n'est pas touché : il
+ * garde le contour et la lueur de l'état. Les animaux ont un contour d'encre et des yeux naturels (D266) ; l'état se lit
+ * à leurs yeux, leurs bras, leur pose et leurs pastilles, jamais à une couleur posée sur le dessin. L'onde (hors du SVG)
+ * garde la couleur de l'état.
+ */
+
+/* Dans le SVG seulement : l'encre remplace le contour d'état (bonnet, goutte, tablette) */
+.izy-figure:not([data-avatar='robot']) .izy-figure__svg {
+  --iz-rim: var(--color-avatar-ink);
+}
+.izy-figure:not([data-avatar='robot']) .iz-shadow {
+  fill: var(--color-avatar-shadow);
+  opacity: 0.16;
+}
+
+/* Contour d'encre (ours, Claude, axolotl ; le renard à facettes n'en a pas) */
+.izy-figure .iz-outline {
+  fill: none;
+  stroke: var(--color-avatar-ink);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+
+/* Yeux naturels : encre, blanc cerclé, reflet ; traits d'encre pour sourcils et bouches */
+.izy-figure .iz-ink,
+.izy-figure .iz-eyes .iz-ink {
+  fill: var(--color-avatar-ink);
+  stroke: none;
+}
+.izy-figure .iz-eyes .iz-glint {
+  fill: var(--color-avatar-eye-white);
+}
+.izy-figure .iz-eyes .iz-white {
+  fill: var(--color-avatar-eye-white);
+  stroke: var(--color-avatar-ink);
+  stroke-width: 3;
+}
+.izy-figure .iz-stroke,
+.izy-figure .iz-eyes .iz-stroke {
+  fill: none;
+  stroke: var(--color-avatar-ink);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Bras : capsule d'encre et pelage (`--limb`), facettes du renard (teinte en style), moignons en pixels de Claude */
+.izy-figure .iz-arms .iz-cap-o {
+  fill: none;
+  stroke: var(--color-avatar-ink);
+  stroke-linecap: round;
+}
+.izy-figure .iz-arms .iz-cap-i {
+  fill: none;
+  stroke: var(--limb);
+  stroke-linecap: round;
+}
+.izy-figure .iz-arms .iz-facet {
+  stroke: none;
+}
+.izy-figure .iz-arms .iz-px {
+  fill: var(--color-avatar-clawd);
+  stroke: var(--color-avatar-ink);
+  stroke-width: 3;
+}
+.izy-figure .iz-leg {
+  fill: var(--color-avatar-clawd-lo);
+  stroke: var(--color-avatar-ink);
+  stroke-width: 3;
+}
+
+/* Branchies de l'axolotl : trois tiges et leurs plumes de chaque côté */
+.izy-figure .iz-gills path {
+  fill: none;
+  stroke: var(--color-avatar-axo-gill);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+.izy-figure .iz-plumes path {
+  fill: none;
+  stroke: var(--color-avatar-axo-gill);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+
+/* Pastilles neutres des animaux : la bulle « … » et les « z » en encre, gris clair en sombre */
+.izy-figure:not([data-avatar='robot']) .iz-ask__bubble {
+  stroke: var(--color-avatar-pip);
+}
+.izy-figure:not([data-avatar='robot']) .iz-ask circle {
+  fill: var(--color-avatar-pip);
+}
+
+/* Hors ligne (D267) : le robot se débranche, les animaux dorment ; couleurs éteintes et yeux plus pâles */
+.izy-figure .iz-zzz {
+  display: none;
+}
+.izy-figure:not([data-avatar='robot'])[data-izy='hors_ligne'] .iz-plug {
+  display: none;
+}
+.izy-figure:not([data-avatar='robot'])[data-izy='hors_ligne'] .iz-zzz {
+  display: inline;
+}
+.izy-figure .iz-zzz path {
+  fill: none;
+  stroke: var(--color-avatar-pip);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.izy-figure:not([data-avatar='robot'])[data-izy='hors_ligne'] .iz-body {
+  filter: saturate(0.25);
+}
+.izy-figure:not([data-avatar='robot'])[data-izy='hors_ligne'] .iz-eyes {
+  opacity: 0.7;
+}
+
+/* Claude ne penche jamais (D268) : un dessin en pixels incliné prend des bords en escalier ; la pose passe par des
+ * décalages seuls, avec la même transition que les autres. */
+.izy-figure[data-avatar='claude'][data-izy] .iz-body {
+  transform: none;
+}
+.izy-figure[data-avatar='claude'][data-izy='travail'] .iz-body {
+  transform: translateY(3px);
+}
+.izy-figure[data-avatar='claude'][data-izy='a_valider'] .iz-body {
+  transform: translateX(-4px);
+}
+.izy-figure[data-avatar='claude'][data-izy='inquiet'] .iz-body {
+  transform: translateX(4px);
+}
+.izy-figure[data-avatar='claude'][data-izy='content'] .iz-body {
+  transform: translateY(-8px);
+}
+.izy-figure[data-avatar='claude'][data-izy='hors_ligne'] .iz-body {
+  transform: translateY(6px);
+}
+
+/* Mouvement réduit : aucune transition propre aux avatars ; la feuille d'iZy coupe déjà celles du corps et des yeux */
+@media (prefers-reduced-motion: reduce) {
+  .izy-figure:not([data-avatar='robot']) .iz-body {
+    transition: none;
+  }
+}
