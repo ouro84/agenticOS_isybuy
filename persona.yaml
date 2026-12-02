@@ -21,6 +21,20 @@
 # au moins par voix, mêmes règles d'écriture que le reste, sans {cout} ni {cause} (elles restent tirables quand la
 # variable manque). jarvis reste sobre et courtois, glados sec et cynique, même en décembre.
 # part_noel : en saison, part des tirages pris dans la banque noel de l'événement (0 à 1, 0,4 par défaut).
+#
+# Variable {resume} (ADR-0048) : la phrase de résultat de l'agent (ligne RESUME du CR), déjà gardée par l'OS. Permise sur
+# run_ok, run_partiel, run_panne, run_a_valider, run_a_repondre et run_inconnu (lot_termine a son propre {resume}, le bilan
+# du lot). Toujours en fin de réplique, après un point ou un deux-points : l'écran la passe à la ligne, en gras. Quand le run
+# porte une phrase et que la banque tirée a des répliques à {resume}, seules celles-là sont tirées ; sans phrase, elles sont
+# écartées. Chaque banque de fin de run garde donc des répliques des deux sortes.
+#
+# Sous-blocs de ton `confiant` et `prudent` (ADR-0048) : le ton vient de l'historique de l'action, sinon de la semaine (calcul
+# du serveur, seuils fixes). Chacun a `jarvis` et, facultative, `glados` (5 répliques au moins par voix, tirée avec
+# part_glados, permise partout où le ton l'est). Permis sur run_ok, run_partiel, run_panne, run_a_valider, run_a_repondre,
+# debut_journee et inactivite. Ordre du tirage : ton, puis Noël, puis banque ordinaire ; le ton neutre tire dans les banques
+# ordinaires, et le ton prudent ne tire jamais de réplique de Noël. confiant : l'action tourne sans accroc, iZy peut s'en
+# étonner ou s'en méfier ; prudent : elle a calé ou ses propositions ont été retouchées, iZy invite à relire. Jamais de
+# compte ni de série (« troisième panne ») : seul le texte change.
 
 version: 1
 nom: iZy
