@@ -113,6 +113,8 @@ Critère de sortie : Arnaud reprend un sujet depuis iZy OS à l'étape où il l'
 
 Critère de sortie : une action promue passe en automatique après 5 validations propres, et les corrections d'Arnaud se lisent dans le run suivant.
 
+État : livré le 2 décembre 2026 (#41, #42, #43, #44, #9 ; ADR-0038, 0039, 0046, 0047 et 0048). Critère de sortie tenu le 2 décembre (preuve de #44) ; résumé d'un CR et ton d'iZy prouvés par un run réel le même jour. Bilans : `docs/sessions/2026-12-02-etat-des-lieux-autonomie.md`, `docs/sessions/2026-12-02-etat-des-lieux-resume-izy.md`.
+
 ### M9 — Autonomie
 
 - Sonde d'événements Jira (Haiku, toutes les heures en heures ouvrées), garde-fous : 10 runs automatiques par jour, anti-doublon, interrupteur « pause autonome ». #7 y est rattachée.
