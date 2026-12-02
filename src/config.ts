@@ -54,6 +54,8 @@ export interface UserConfig {
    * de `~\.claude\settings.json` s'applique.
    */
   defaultModel: DefaultModel;
+  /** Plafond des départs de déclencheur par jour local (#45, ADR-0050) ; 0 coupe tout départ automatique d'événement. */
+  autoRunsPerDay: number;
 }
 
 /** `defaultModel` : un alias du choix au lancement, ou `inherit` (une clé YAML à `null` vaut absente, donc défaut). */
@@ -64,7 +66,7 @@ export type ConfigKey = keyof UserConfig;
 export const CONFIG_KEYS: readonly ConfigKey[] = [
   'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'taskFolders', 'operatorName',
   'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'subjectsDir', 'jiraBrowseUrl', 'claudeDebugLog',
-  'defaultModel',
+  'defaultModel', 'autoRunsPerDay',
 ];
 
 /** Dossiers du Planificateur lus sans configuration : celui d'AgenticOS seul ; un dossier de fournisseur se configure. */
@@ -74,6 +76,9 @@ export const DEFAULT_OPERATOR_NAME = 'l\'utilisateur';
 export const OPERATOR_NAME_MAX = 60;
 export const MAX_TASK_FOLDERS = 8;
 export const JIRA_BROWSE_URL_MAX = 300;
+/** Plafond des départs de déclencheur par jour (ADR-0050) : défaut et borne haute. */
+export const DEFAULT_AUTO_RUNS_PER_DAY = 10;
+export const AUTO_RUNS_PER_DAY_MAX = 100;
 export const PORT_MIN = 1024;
 export const PORT_MAX = 65_535;
 /** Rétention des runs (ADR-0028) : défauts et bornes, en jours. */
@@ -106,6 +111,7 @@ export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
     jiraBrowseUrl: null,
     claudeDebugLog: false,
     defaultModel: DEFAULT_MODEL,
+    autoRunsPerDay: DEFAULT_AUTO_RUNS_PER_DAY,
   };
 }
 
@@ -235,6 +241,8 @@ const CHECKS: Record<ConfigKey, Check> = {
   claudeDebugLog: (value) => typeof value === 'boolean' ? { ok: true, value } : { ok: false, reason: 'true ou false attendu' },
   defaultModel: (value) => value === 'inherit' || isModelChoice(value)
     ? { ok: true, value } : { ok: false, reason: 'haiku, sonnet, opus ou inherit attendu' },
+  autoRunsPerDay: (value) => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= AUTO_RUNS_PER_DAY_MAX
+    ? { ok: true, value } : { ok: false, reason: `entier de 0 à ${AUTO_RUNS_PER_DAY_MAX} attendu` },
 };
 
 /** Clé inconnue telle qu'un message peut la citer : nom simple et court, sinon rien. */

@@ -97,6 +97,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
       jiraBrowseUrl: null,
       claudeDebugLog: false,
       defaultModel: 'sonnet',
+      autoRunsPerDay: 10,
     });
     assert.equal(AGENTICOS_ROOT, path.resolve(import.meta.dirname, '..'));
   });
@@ -109,7 +110,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
     const uncommented = example.split(/\r?\n/).map((line) => line.replace(/^# (?=[a-zA-Z]+: )/, '')).join('\n');
     const parsed = parseConfig(uncommented, { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
-    assert.equal(parsed.fromFile.length, 14);
+    assert.equal(parsed.fromFile.length, 15);
   });
 
   it('configuration d’Arnaud qui garde la production identique : dossiers et nom d’aujourd’hui, le reste par défaut', () => {
@@ -144,6 +145,7 @@ describe('clés valides', () => {
       'jiraBrowseUrl: https://exemple.atlassian.net/browse/',
       'claudeDebugLog: true',
       'defaultModel: haiku',
+      'autoRunsPerDay: 25',
     ].join('\n'), { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
     assert.deepEqual(parsed.values, {
@@ -161,10 +163,17 @@ describe('clés valides', () => {
       jiraBrowseUrl: 'https://exemple.atlassian.net/browse/',
       claudeDebugLog: true,
       defaultModel: 'haiku',
+      autoRunsPerDay: 25,
     });
     assert.deepEqual(parsed.fromFile.sort(), [
-      'claudeDebugLog', 'claudePath', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'stateDir', 'subjectsDir', 'taskFolders',
+      'autoRunsPerDay', 'claudeDebugLog', 'claudePath', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'stateDir', 'subjectsDir', 'taskFolders',
     ]);
+  });
+
+  it('autoRunsPerDay : 0 coupe tout départ de déclencheur, 100 est la borne haute', () => {
+    assert.equal(parseConfig('autoRunsPerDay: 0').values.autoRunsPerDay, 0);
+    assert.equal(parseConfig('autoRunsPerDay: 100').values.autoRunsPerDay, 100);
+    assert.deepEqual(parseConfig('autoRunsPerDay: 0').issues, []);
   });
 
   it('defaultModel : inherit garde le modèle de ~/.claude/settings.json (aucun --model)', () => {
@@ -225,6 +234,10 @@ describe('clés invalides : défaut et avertissement', () => {
     ['port', 'port: 70000', /1024 à 65535/],
     ['port', 'port: "4680"', /entier/],
     ['port', 'port: 4680.5', /entier/],
+    ['autoRunsPerDay', 'autoRunsPerDay: -1', /entier de 0 à 100/],
+    ['autoRunsPerDay', 'autoRunsPerDay: 101', /entier de 0 à 100/],
+    ['autoRunsPerDay', 'autoRunsPerDay: 2.5', /entier de 0 à 100/],
+    ['autoRunsPerDay', 'autoRunsPerDay: "10"', /entier de 0 à 100/],
     ['claudeDebugLog', 'claudeDebugLog: "oui"', /true ou false/],
     ['claudeDebugLog', 'claudeDebugLog: 1', /true ou false/],
     ['defaultModel', 'defaultModel: gpt', /haiku, sonnet, opus ou inherit/],
