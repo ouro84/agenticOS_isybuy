@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-27T12:56:50.212Z",
+  "generatedAt": "2026-12-01T22:46:02.373Z",
   "title": "Design System: iZy OS",
-  "source": "docs/design/concours-ihm/synthese/v2.html (maquette validée par Arnaud le 20 novembre 2026), relevé de nouveau sur l'interface livrée avec #101 (retouches visuelles, 27 novembre 2026)",
+  "source": "docs/design/concours-ihm/synthese/v2.html (maquette validée par Arnaud le 20 novembre 2026), relevé de nouveau sur l'interface livrée avec #101 (retouches visuelles, 27 novembre 2026) ; récit, typographie, ombres et mouvement rafraîchis depuis DESIGN.md le 1er décembre 2026",
   "extensions": {
     "colorMeta": {
       "bg": {
@@ -198,6 +198,38 @@
       "mono": {
         "displayName": "Machine",
         "purpose": "Outils, arguments, identifiants, heures du journal."
+      },
+      "title-sm": {
+        "displayName": "Sous-titre",
+        "purpose": "h3 : Aujourd'hui, Étapes précédentes, baies."
+      },
+      "value": {
+        "displayName": "Valeur",
+        "purpose": "Valeur d'instrument ou de bilan, heure d'un passage."
+      },
+      "control": {
+        "displayName": "Commande",
+        "purpose": "Boutons, casse normale."
+      },
+      "tab": {
+        "displayName": "Onglet",
+        "purpose": "Onglets de la barre haute, en-tête d'instrument."
+      },
+      "body-l": {
+        "displayName": "Texte large",
+        "purpose": "Bulle d'iZy, rapport d'agent dans le journal (68 à 70ch au plus)."
+      },
+      "report": {
+        "displayName": "Compte rendu",
+        "purpose": "Texte du compte rendu, 72ch au plus."
+      },
+      "small": {
+        "displayName": "Petit",
+        "purpose": "Méta, légendes, causes, âges."
+      },
+      "mono-strong": {
+        "displayName": "Outil",
+        "purpose": "Nom d'outil ; 22px pour la dernière action."
       }
     },
     "fonts": {
@@ -270,7 +302,7 @@
       {
         "name": "skew-chip",
         "value": "-12deg",
-        "purpose": "Compteurs de la barre haute, pilules de la barre de mission."
+        "purpose": "Compteurs de la barre haute, pilules de la barre du run."
       },
       {
         "name": "control-height-seg",
@@ -287,7 +319,7 @@
       {
         "name": "raised",
         "value": "drop-shadow(0 10px 18px oklch(20% 0.05 265 / 0.12))",
-        "purpose": "En mission, barre de mission, Mission terminée, Ordre de mission. En filter, pour suivre les coins coupés."
+        "purpose": "« En cours », la barre du run, « Run terminé » et « Lancement ». En filter, pour suivre les coins coupés."
       },
       {
         "name": "toast",
@@ -298,7 +330,12 @@
         "name": "bubble",
         "value": "0 8px 22px -12px oklch(30% 0.06 265 / 0.35)",
         "dark": "0 12px 30px -14px oklch(5% 0.02 265 / 0.8)",
-        "purpose": "Bulle d'iZy."
+        "purpose": "Bulle d'iZy, en clair."
+      },
+      {
+        "name": "bubble-dark",
+        "value": "0 12px 30px -14px oklch(5% 0.02 265 / 0.8)",
+        "purpose": "Bulle d'iZy, en sombre."
       }
     ],
     "motion": [
@@ -318,6 +355,11 @@
         "purpose": "Appui sur un bouton."
       },
       {
+        "name": "motion-blink",
+        "value": "60ms",
+        "purpose": "Clignement d'iZy : 60ms pour fermer, 60ms pour rouvrir, toutes les 12 à 30s."
+      },
+      {
         "name": "motion-base",
         "value": "200ms",
         "purpose": "Fondu du mouvement réduit."
@@ -330,7 +372,7 @@
       {
         "name": "motion-stamp",
         "value": "450ms",
-        "purpose": "Tampon de Mission terminée."
+        "purpose": "Tampon de « Run terminé »."
       },
       {
         "name": "motion-draw",
@@ -346,6 +388,16 @@
         "name": "motion-alarm",
         "value": "1400ms",
         "purpose": "Vignette rouge à l'arrivée d'une panne."
+      },
+      {
+        "name": "motion-snow",
+        "value": "4000ms",
+        "purpose": "Chute de neige de décembre, une fois, à l'inbox zero (#82)."
+      },
+      {
+        "name": "skeleton-pulse",
+        "value": "1800ms ease-in-out infinite",
+        "purpose": "Pulsation du squelette de chargement, seule boucle permise (ADR-0036) ; fixe sous prefers-reduced-motion."
       },
       {
         "name": "sound",
@@ -422,7 +474,7 @@
       "kind": "button",
       "refersTo": "button-primary",
       "description": "Action principale, coins coupés à 9px, casse normale.",
-      "html": "<button class=\"ds-btn ds-btn-primary\">Prêt : lancer la mission</button>",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Lancer</button>",
       "css": ".ds-btn{position:relative;isolation:isolate;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border:0;background:none;cursor:pointer;font:700 14.5px/1 Oxanium,Bahnschrift,sans-serif;letter-spacing:.01em;color:var(--color-text);transition:transform 120ms ease-out}.ds-btn::before,.ds-btn::after{content:\"\";position:absolute;z-index:-1;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}.ds-btn::before{inset:0;background:var(--color-border-strong)}.ds-btn::after{inset:1.5px;background:var(--color-surface-hover);transition:background 150ms ease-out}.ds-btn:hover::after{background:var(--color-surface-strong)}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}.ds-btn-primary{color:var(--color-on-accent)}.ds-btn-primary::before,.ds-btn-primary::after{background:var(--color-accent)}.ds-btn-primary:hover::after{background:var(--color-accent-strong)}"
     },
     {
@@ -461,7 +513,7 @@
       "name": "Champ",
       "kind": "input",
       "refersTo": "input",
-      "description": "Champ de l'Ordre de mission ; anneau de focus rétabli au portage.",
+      "description": "Champ du Lancement ; anneau de focus rétabli au portage.",
       "html": "<input class=\"ds-input\" placeholder=\"IDT-15968\">",
       "css": ".ds-input{min-height:44px;padding:10px 12px;background:var(--color-surface-hover);color:var(--color-text);border:1.5px solid var(--color-border-strong);border-radius:2px;font:500 15px Barlow,sans-serif}.ds-input:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px;border-color:var(--color-focus);background:var(--color-surface)}"
     },
@@ -540,14 +592,14 @@
   ],
   "narrative": {
     "northStar": "Le QG d'iZy",
-    "overview": "iZy OS est le quartier général d'un petit robot, iZy, qui suit les agents d'Arnaud partis en mission. L'interface est un HUD de jeu vidéo assumé : panneaux à coins coupés, cases d'objet, jauges segmentées, voyants qui s'allument quand ils ont quelque chose à dire, effets joués une fois quand un événement arrive. Le jeu prête sa langue visuelle ; la structure des pages vient du cockpit (artiste A du concours) : un annonciateur de cinq voyants, des graphes du temps (frise « Aujourd'hui », enregistreur du run, carte des passages, relevé de l'historique). L'onglet reste ouvert toute la journée et se lit de loin, par fragments. Le système est donc calme au repos et franc à l'événement.",
+    "overview": "iZy OS est le quartier général d'un petit robot, iZy, qui suit les agents d'Arnaud au travail. L'interface est un HUD de jeu vidéo assumé : panneaux à coins coupés, cases d'objet, jauges segmentées, voyants qui s'allument quand ils ont quelque chose à dire, effets joués une fois quand un événement arrive. Le jeu prête sa langue visuelle ; la structure des pages vient du cockpit (artiste A du concours) : un annonciateur de cinq voyants, des graphes du temps (frise « Aujourd'hui », enregistreur du run, carte des passages, relevé de l'historique).\n\nLa décision d'Arnaud (docs/design/concours-ihm/synthese/brief-synthese.md) : le monde de l'artiste C « Jeu vidéo » (mascotte, interactions, design global) posé sur l'agencement des pages de l'artiste A « Cockpit », plus trois emprunts de A : le seuil d'urgence de 3 jours sur « À relire », le pré-vol du lancement, le relevé de l'historique. L'artiste B « Immersif » n'est pas retenu.\n\nL'onglet reste ouvert toute la journée et se lit de loin, par fragments. Le système est donc calme au repos (fond uni, voyants éteints, aucun mouvement continu) et franc à l'événement (voyant allumé, iZy qui change de forme, toast, un effet bref). Le jury a vérifié la lecture à deux mètres : à l'échelle 0,25, l'annonciateur se lit sans zoom.",
     "keyCharacteristics": [
       "Panneaux à coins coupés (haut gauche, bas droit), dont l'angle haut gauche porte la couleur de la zone.",
       "Trois polices : Oxanium pour tout ce qui se lit d'un coup d'œil, Barlow pour les phrases, JetBrains Mono pour les outils, identifiants et chronos.",
       "Fond uni bleu ardoise, sarcelle pour l'interaction, familles de statut conservées.",
       "Statut = pictogramme + libellé + couleur, jamais la couleur seule.",
-      "iZy, robot à visière, quatre états lisibles à la forme ; grand sur l'accueil, toujours visible ailleurs.",
-      "Mouvement : une fois par événement, rien d'infini, un simple fondu sous prefers-reduced-motion.",
+      "iZy, robot à visière, six états lisibles à la forme ; grand sur l'accueil, toujours visible ailleurs.",
+      "Mouvement : une fois par événement, rien d'infini sauf la pulsation du squelette de chargement (ADR-0036), un simple fondu sous prefers-reduced-motion.",
       "Son de fin de run coupé par défaut."
     ],
     "rules": [
@@ -563,12 +615,12 @@
       },
       {
         "name": "La règle de la nuit teintée",
-        "body": "En sombre, aucun aplat de couleur pleine sur une grande surface : une plaque allumée, l'en-tête « Alerte pannes » ou « Ordre de mission » prennent un fond sombre teinté (16 à 22 % de la couleur mélangée à surface), et l'alerte passe par le bord, le chiffre et le pictogramme. L'aplat plein reste pour le clair.",
+        "body": "En sombre, aucun aplat de couleur pleine sur une grande surface : une plaque allumée, l'en-tête « Alerte pannes » ou « Lancement » prennent un fond sombre teinté (16 à 22 % de la couleur mélangée à surface), et l'alerte passe par le bord, le chiffre et le pictogramme. L'aplat plein reste pour le clair.",
         "section": "colors"
       },
       {
         "name": "La règle des capitales",
-        "body": "Les capitales espacées sont réservées aux pastilles de statut. Titres, onglets, boutons, légendes, en-têtes de colonnes : casse normale.",
+        "body": "Les capitales espacées sont réservées aux pastilles de statut. Titres, onglets, boutons, légendes, en-têtes de colonnes : casse normale. (Correction de la v1, demandée par le jury.)",
         "section": "typography"
       },
       {
@@ -578,28 +630,13 @@
       },
       {
         "name": "La règle des chiffres",
-        "body": "Chiffres tabulaires partout ; durées et coûts alignés à droite dans les listes.",
+        "body": "Chiffres tabulaires partout (font-variant-numeric: tabular-nums sur le body) ; durées et coûts alignés à droite dans les listes.",
         "section": "typography"
       },
       {
         "name": "La règle du posé",
-        "body": "Rien ne se soulève au survol : le survol change le fond ou le bord, jamais la position ni l'ombre. Seul le bouton s'enfonce de 1 px à l'appui.",
+        "body": "Rien ne se soulève au survol : le survol change le fond (surface-hover ou surface-strong) ou le bord (border-strong), jamais la position ni l'ombre. Seul le bouton s'enfonce de 1 px à l'appui.",
         "section": "elevation"
-      },
-      {
-        "name": "La règle de la cible",
-        "body": "Sous 820px ou au pointeur grossier, toute commande fait au moins 44px (jeton --touch) ; en bureau, 34px (--control-height-seg). Une puce de 22px garde sa taille et gagne sa zone de toucher par un pseudo-élément invisible.",
-        "section": "layout"
-      },
-      {
-        "name": "La règle de l'ocre",
-        "body": "« Moins bien » s'écrit en ocre, la famille PARTIEL ; le rouge reste aux pannes. Le mot porte le verdict, la couleur le double sans le remplacer, la flèche ne dit que le sens de la valeur.",
-        "section": "colors"
-      },
-      {
-        "name": "La règle du manque de recul",
-        "body": "Sous 5 décisions ou 2 semaines d'historique, la tendance dit « pas assez de recul », sans flèche ni couleur ; une action sans décision dit « Pas encore de décision », jamais 0 %.",
-        "section": "components"
       }
     ],
     "dos": [
@@ -607,29 +644,28 @@
       "Do couper les coins des panneaux, voyants, cases et boutons, et donner à l'angle haut gauche la couleur de la zone.",
       "Do n'allumer un voyant de l'annonciateur que s'il a quelque chose à dire ; « À relire » ne s'allume qu'au-delà de 3 jours d'attente.",
       "Do jouer chaque effet une fois par événement, et laisser un simple fondu de 200 ms sous prefers-reduced-motion.",
-      "Do garder iZy visible sur tous les écrans, et rendre ses quatre états lisibles à la forme.",
+      "Do garder iZy visible sur tous les écrans, et rendre ses six états lisibles à la forme.",
       "Do passer en plaques sombres teintées en thème sombre (fond à 16 à 22 % de la couleur, alerte portée par le bord, le chiffre et le pictogramme).",
       "Do réserver le quadrillage aux graphes temporels (frise, enregistreur, carte des passages).",
       "Do dire en mots l'échelle d'une jauge et la raison d'un bouton indisponible.",
       "Do tester chaque écran à 700 et à 1920 px, en clair et en sombre, au clavier et en mouvement réduit.",
       "Do garder le son de fin de run coupé par défaut.",
-      "Do dire l'état d'une carte de routine par un voyant losange de 8px et un mot (« Prochain », « En cours »), à droite de la tête de carte.",
       "Do dire « moins bien » en ocre (famille PARTIEL) et réserver le rouge aux pannes ; une tendance se lit par son mot, la flèche ne dit que le sens de la valeur.",
       "Do écrire la référence d'une tendance en texte (« 7 j : x ; d'habitude : y ») plutôt qu'en trait sur un graphe.",
       "Do dire « Pas encore de décision » plutôt que 0 % quand rien n'a été décidé."
     ],
     "donts": [
       "Don't mettre de capitales espacées ailleurs que dans une pastille de statut.",
-      "Don't faire tourner, clignoter ou pulser quoi que ce soit en continu, ni animer un chiffre.",
+      "Don't faire tourner, clignoter ou pulser quoi que ce soit en continu, ni animer un chiffre (le clignement d'iZy, 140 ms toutes les 12 à 30 s, est un geste, pas une boucle). Seule exception : la pulsation du squelette pendant un premier chargement lent (ADR-0036), qui s'arrête avec l'attente.",
       "Don't soulever un panneau, une ligne ou une tuile au survol (ni ombre, ni translation).",
       "Don't poser un aplat de couleur pleine sur une grande surface en thème sombre.",
       "Don't remettre le quadrillage sur le fond de page.",
       "Don't arrondir un panneau ou un bouton, ni utiliser de pilule.",
       "Don't charger une police depuis le réseau en production (CSP font-src 'self').",
       "Don't placer un toast sur une commande, un compteur ou un graphe.",
-      "Don't créer de série, de score ou de phrase qui culpabilise une absence ; les « récompenses » de fin de mission sont un bilan, pas des points.",
+      "Don't créer de série, de score ou de phrase qui culpabilise une absence ; les « récompenses » de fin de run sont un bilan, pas des points.",
+      "Don't écrire « mission » dans l'interface : un run, une action.",
       "Don't passer un statut à la seule couleur, ni un filtre actif, ni une erreur.",
-      "Don't border une carte d'une bande de couleur : l'accent d'état passe par le voyant et le mot, jamais par un filet latéral.",
       "Don't colorer en verdict le temps machine (ni bien ni mal) ni le coût et le temps en général : la couleur reste aux statuts.",
       "Don't faire de « candidate à l'automatique » un bouton ou une promotion : c'est un repère.",
       "Don't laisser un axe d'un graphe à largeur fixe : il suit le nombre de barres."
