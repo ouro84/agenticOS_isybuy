@@ -667,7 +667,7 @@ describe('boîte CR et résumés', () => {
     const item = (await send('/api/runs?limit=200')).json.items.find((entry: any) => entry.id === id);
     const expected = [
       'actionId', 'childrenCount', 'cause', 'costByModel', 'costUsd', 'createdAt', 'decision', 'durationMs', 'endedAt', 'hasTranscript', 'id', 'label',
-      'model', 'outputsCount', 'paramPreview', 'parentRunId', 'proposalsCount', 'provider', 'queuePosition', 'questionsCount', 'queued', 'readAt', 'replayOf', 'rootRunId', 'runner',
+      'model', 'outputsCount', 'paramPreview', 'parentRunId', 'proposalsCount', 'provider', 'queuePosition', 'questionsCount', 'queued', 'readAt', 'replayOf', 'resume', 'rootRunId', 'runner',
       'sessionId', 'startedAt', 'status', 'stopRequestedAt',
     ].sort();
     // La liste (GET /api/runs) ajoute le rattachement au sujet (ADR-0034) ; le résumé lui-même ne le porte pas.
