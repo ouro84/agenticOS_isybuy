@@ -323,11 +323,14 @@ const STATUS_WORDS: ReadonlySet<string> = new Set(['OK', 'PARTIEL', 'PANNE', 'EC
 export interface ReportHead {
   /** Statut écrit par l'agent sur la ligne `STATUT:`, null sans ligne lisible. */
   verdict: RunStatus | null;
-  /** Corps sans la ligne `STATUT:` (le verdict est posé une fois, dans le bilan). */
+  /** Corps sans la ligne `STATUT:` (le verdict est posé une fois, dans le bilan) ; la ligne `RESUME:` qui la suit perd son préfixe. */
   body: string;
   /** Points numérotés du compte rendu. */
   points: number;
 }
+
+/** Ligne `RESUME: …` (même motif que `src/runs/resume.ts`) : le texte de la phrase en groupe 1. */
+const RESUME_LINE = /^\W*RESUME\s*:[\s*_]*(.*?)[\s*_]*$/;
 
 /** Sépare la ligne `STATUT: X …` (première ligne non vide) du reste du compte rendu. */
 export function readReport(source: string): ReportHead {
@@ -339,7 +342,12 @@ export function readReport(source: string): ReportHead {
     const match = /^\s*\**STATUT\**\s*:\s*\**([A-Z_]+)\b/.exec(lines[first] ?? '');
     if (match && STATUS_WORDS.has(match[1] ?? '')) {
       verdict = match[1] as RunStatus;
-      body = lines.slice(first + 1).join('\n').replace(/^\s*\n/, '');
+      const rest = lines.slice(first + 1);
+      // Ligne RESUME (ADR-0048) juste sous STATUT : seule la phrase reste, en tête du compte rendu.
+      const next = rest.findIndex((line) => line.trim() !== '');
+      const resume = next >= 0 ? RESUME_LINE.exec(rest[next] ?? '') : null;
+      if (resume) rest[next] = resume[1] ?? '';
+      body = rest.join('\n').replace(/^\s*\n/, '');
     }
   }
   const points = body.split(/\r?\n/).filter((line) => /^\s{0,3}\d+[.)]\s/.test(line)).length;

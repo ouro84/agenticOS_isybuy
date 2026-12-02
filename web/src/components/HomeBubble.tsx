@@ -11,6 +11,9 @@ import { plural } from '../format.ts';
 import { createPersonaPicker, festiveAllowed } from '../izy/persona.ts';
 import type { PersonaPayload } from '../izy/persona.ts';
 import { finishEvent } from '../izy/state.ts';
+import { SaidText } from '../izy/SaidText.tsx';
+import { toneOf } from '../izy/toneApi.ts';
+import { cachedTone } from '../izy/toneStore.ts';
 import type { PersonaEvent } from '../izy/state.ts';
 import { getIzy, useIzyView } from '../izy/store.ts';
 import { seasonFestive } from '../izy/useSeason.ts';
@@ -54,7 +57,7 @@ export function HomeBubble({ persona, live, inbox, overdue }: HomeBubbleProps) {
   }, [live, inbox, overdue]);
 
   const [turn, setTurn] = useState(0);
-  const [imposed, setImposed] = useState<string | null>(null);
+  const [imposed, setImposed] = useState<{ text: string; said: string | null } | null>(null);
   const [said, setSaid] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -65,7 +68,9 @@ export function HomeBubble({ persona, live, inbox, overdue }: HomeBubbleProps) {
     for (let i = 0; i < candidates.length; i++) {
       const c = candidates[(turn + i) % candidates.length];
       const festive = festiveOk;
-      const line = picker.pick(c.event, c.vars, c.jours !== undefined ? { jours: c.jours, festive } : { festive });
+      // Répliques d'ambiance : ton de la semaine (ADR-0048).
+      const ton = toneOf(cachedTone(), null);
+      const line = picker.pick(c.event, c.vars, c.jours !== undefined ? { jours: c.jours, festive, ton } : { festive, ton });
       if (line) return line;
     }
     return null;
@@ -79,10 +84,13 @@ export function HomeBubble({ persona, live, inbox, overdue }: HomeBubbleProps) {
       if (signal.name === 'run_lance') event = 'run_lance';
       else if (signal.name === 'run_fini' && signal.vars.statut) event = finishEvent(signal.vars.statut);
       if (!event) return;
-      const line = picker.pick(event, formatVars(signal), { festive: festiveAllowed(getIzy().expression) });
+      const vars = formatVars(signal);
+      // Fin de run : ton de l'action (vue d'avant ce run, ADR-0048) ; la phrase de l'agent passe à la ligne.
+      const ton = event === 'run_lance' ? undefined : toneOf(cachedTone(), signal.run?.actionId ?? null);
+      const line = picker.pick(event, vars, { festive: festiveAllowed(getIzy().expression), ...(ton && { ton }) });
       if (!line) return;
       clearTimeout(timer.current);
-      setImposed(line);
+      setImposed({ text: line, said: event === 'run_lance' ? null : (vars.resume ?? null) });
       setSaid((n) => n + 1);
       timer.current = setTimeout(() => setImposed(null), IMPOSED_MS);
     });
@@ -92,7 +100,7 @@ export function HomeBubble({ persona, live, inbox, overdue }: HomeBubbleProps) {
     };
   }, [picker]);
 
-  const text = imposed ?? ambient ?? `iZy : ${izy.mood}.`;
+  const text = imposed?.text ?? ambient ?? `iZy : ${izy.mood}.`;
 
   return (
     <button
@@ -106,7 +114,7 @@ export function HomeBubble({ persona, live, inbox, overdue }: HomeBubbleProps) {
     >
       {/* Remonté à chaque réplique imposée : le geste « parole » se joue une fois (home.css). */}
       <span className="home-bubble__text" key={imposed ? `imposed-${said}` : 'cycle'} data-imposed={imposed ? '' : undefined}>
-        {text}
+        <SaidText text={text} said={imposed?.said} />
       </span>
       <span className="home-bubble__hint" id="home-bubble-hint">
         Cliquer : iZy enchaîne

@@ -185,6 +185,17 @@ describe('détail du run', () => {
     assert.ok(head.body.startsWith('1. Dernier run'));
   });
 
+  it('ligne RESUME sous STATUT (ADR-0048) : le préfixe tombe, la phrase ouvre le compte rendu', () => {
+    const head = readReport('STATUT: OK\nRESUME: Six doublons trouvés.\n\n# Rapport\n\n1. Point\n');
+    assert.equal(head.verdict, 'OK');
+    assert.ok(head.body.startsWith('Six doublons trouvés.\n\n# Rapport'), head.body);
+    assert.equal(head.points, 1);
+    // Plus bas dans le rapport, une ligne RESUME reste telle quelle.
+    assert.match(readReport('STATUT: OK\nTexte.\nRESUME: x').body, /RESUME: x/);
+    // Sans ligne STATUT, rien ne bouge.
+    assert.equal(readReport('RESUME: x\nTexte.').body, 'RESUME: x\nTexte.');
+  });
+
   it('laisse un compte rendu sans ligne STATUT intact', () => {
     const head = readReport('# Titre\n\nTexte.');
     assert.equal(head.verdict, null);

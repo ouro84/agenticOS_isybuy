@@ -22,6 +22,7 @@ import { SkeletonLine, SkeletonZone } from './Skeleton.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { FolderIcon } from './SubjectIcons.tsx';
+import { RunResume } from '../izy/SaidText.tsx';
 
 // Le rendu Markdown du CR pèse environ 130 Ko : morceau à part, comme sur la page d'un run.
 const Markdown = lazy(() => import('./Markdown.tsx').then((module) => ({ default: module.Markdown })));
@@ -85,6 +86,7 @@ export function DecideRow({ item, checked, onCheck, open, onToggle, controls, la
             {title}
             {action ? <span className="mono"> · {action}</span> : null}
           </span>
+          <RunResume resume={item.run.resume} />
           <span className="drow__meta">
             <SubjectChip item={item} />
             {chip ? <span className="dkind" data-tone="A_VALIDER">{chip}</span> : null}

@@ -1666,3 +1666,41 @@ main:focus-visible {
     right: 2px;
   }
 }
+
+/* ---------- Résumé d'un CR (ADR-0048, maquette docs/design/resume-9) ---------- */
+
+/* Dans une réplique d'iZy (bulle de l'accueil, fin de run) : la phrase de l'agent passe à la ligne, en gras. */
+.izy-said {
+  display: block;
+  margin-top: calc(var(--space-1) * 1.5);
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+.izy-said__after {
+  display: block;
+  margin-top: var(--space-1);
+}
+
+/* Ligne secondaire d'une liste (boîte CR, « À décider », historique) : une ligne, deux sous 820 px, entière au survol. */
+.runsum {
+  display: block;
+  max-width: 78ch;
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 820px) {
+  .runsum {
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}

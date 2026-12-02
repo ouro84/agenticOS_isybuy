@@ -46,6 +46,8 @@ import {
 import type { BubbleLine, BubbleQueue, PersonaEvent, RecentFinish } from './state.ts';
 import { publishIzy } from './store.ts';
 import { seasonFestive } from './useSeason.ts';
+import { toneOf } from './toneApi.ts';
+import { cachedTone, refreshTone } from './toneStore.ts';
 import './izy.css';
 
 const RUNNING: RunFilters = { status: ['EN_COURS'] };
@@ -55,6 +57,12 @@ const SAID_MAX = 10;
 const FORGOTTEN_KEY = 'agenticos:izy:oubli';
 
 const today = (): string => new Date().toDateString();
+
+/** Action du run qui finit : celui du signal `run_fini`, ou celui d'un rattrapage d'un seul run. */
+function actionOfRun(signal: Signal, runId: string | null): string | null {
+  if (signal.run) return signal.run.actionId;
+  return signal.runs?.find((run) => run.id === runId)?.actionId ?? null;
+}
 
 function readStorage(key: string): string | null {
   try {
@@ -220,7 +228,7 @@ export function Izy() {
             ...signal,
             vars: {
               action: run.label || run.actionId, statut: run.status, statut_libelle: statusLabel(run.status), duree: run.durationMs,
-              cout: run.costUsd, cause: run.cause, n_propositions: null,
+              cout: run.costUsd, cause: run.cause, n_propositions: null, ...(run.resume ? { resume: run.resume } : {}),
             },
           });
           return { ...base, event, vars: one, statuses: [run.status], runId: run.id, finish: true };
@@ -244,16 +252,26 @@ export function Izy() {
     }
   }, []);
 
+  // Ton d'iZy (ADR-0048) : lu au chargement, relu après chaque fin de run.
+  useEffect(() => {
+    void refreshTone();
+  }, []);
+
   useEffect(
     () =>
       subscribeSignals((signal) => {
         const now = Date.now();
         const request = requestFor(signal, now);
         if (!request || !allowedAt(prefsRef.current.bulles, request.event, request.statuses)) return;
+        const tone = cachedTone();
         const text = picker.pick(request.event, request.vars, {
           ...request.options,
           festive: festiveAllowed(expressionRef.current, request.statuses),
+          // Ton (ADR-0048) : celui de l'action pour une fin de run, celui de la semaine sinon ; vue d'avant ce run.
+          ton: toneOf(tone, request.finish ? actionOfRun(signal, request.runId) : null),
         });
+        // Après une fin de run, le ton est relu pour les répliques suivantes.
+        if (request.finish) void refreshTone();
         if (text === null) return;
         seq.current += 1;
         const line: BubbleLine = {

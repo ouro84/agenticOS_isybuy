@@ -8,6 +8,7 @@ import { proposalsChip } from '../text.ts';
 import type { RunsSubjectRef, RunSummary } from '../api.ts';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
+import { RunResume } from '../izy/SaidText.tsx';
 
 interface Props {
   /** Résumé d'un run ; `paramPreview` et `subjectId` sont facultatifs (un ancien serveur ne les envoie pas). */
@@ -86,6 +87,7 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, s
               </span>
             ) : null}
           </Link>
+          <RunResume resume={run.resume} />
           <span className="history-row__cause">
             <span className="hrow__prov">{providerLabel(run.provider)}</span>
             {chips}

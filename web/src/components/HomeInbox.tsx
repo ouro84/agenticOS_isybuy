@@ -31,6 +31,7 @@ import { SkeletonZone } from './Skeleton.tsx';
 import { InboxBodySkeleton } from './skeletons/HomeSkeletons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
+import { RunResume } from '../izy/SaidText.tsx';
 
 const GROUPS: readonly InboxGroup[] = ['a-repondre', 'a-valider', 'echecs', 'partiels', 'ok'];
 const FOLDED: Record<InboxGroup, number> = { 'a-repondre': 4, 'a-valider': 4, echecs: 4, partiels: 2, ok: 2 };
@@ -58,6 +59,7 @@ function InboxRow({ item, now, oubliJours, ignite, onRead, busy }: RowProps) {
           {unread ? <span className="visually-hidden">Non lu : </span> : null}
           {item.label}
         </Link>
+        <RunResume resume={item.resume} />
         <span className="inrow__meta">
           {providerLabel(item.provider)}
           {item.replayOf ? <span className="chip">relance</span> : null}

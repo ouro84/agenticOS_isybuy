@@ -39,8 +39,10 @@ export interface Toast {
   /** Statut final du run, ou le plus grave de la synthèse ; null pour « + n autres ». */
   status: RunStatus | null;
   title: string;
-  /** Ligne de méta : durée et coût, ou cause d'un échec. Vide : pas de ligne. */
+  /** Ligne de méta : le résumé du CR (ADR-0048), sinon durée et coût, ou cause d'un échec. Vide : pas de ligne. */
   meta: string;
+  /** La méta est le résumé du CR : deux lignes au plus (`data-resume`). Absent sinon. */
+  metaIsResume?: true;
   /** Libellé du lien d'action (« Ouvrir le CR », « Décider »…). */
   cta: string;
   /** Destination du clic : le run, ou la boîte. */
@@ -97,7 +99,8 @@ export function runToast(run: RunSummary, stamp = 0): Toast {
     kind: 'run',
     status: run.status,
     title: run.label || run.actionId,
-    meta: metaFor(run),
+    meta: run.resume ? run.resume : metaFor(run),
+    ...(run.resume ? { metaIsResume: true as const } : {}),
     cta: ctaFor(run.status),
     href: runPath(run.id),
     durationMs: toastDuration(run.status),

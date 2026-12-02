@@ -11,6 +11,7 @@ import { formatHm, readReport, timeOf } from '../runLive.ts';
 import { Slot } from './Hud.tsx';
 import { RunArrowIcon, RunClockIcon, RunCoinIcon, RunLockIcon } from './RunIcons.tsx';
 import { izyStateForRun, useRunLine } from './RunIzy.tsx';
+import { SaidText } from '../izy/SaidText.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
@@ -38,6 +39,7 @@ function lineVars(run: RunDetail): Record<string, string | null> {
     duree: run.durationMs === null ? null : formatDuration(run.durationMs),
     cout: formatCost(run.costUsd),
     cause: run.cause && run.cause.trim() !== '' ? run.cause : null,
+    resume: run.resume ?? null,
   };
 }
 
@@ -52,7 +54,7 @@ export function RunFinale({ run }: { run: RunDetail }) {
     stamped.add(run.id);
   }, [run.id]);
   const state = izyStateForRun(run.status);
-  const line = useRunLine(finishEvent(run.status), lineVars(run), `${run.id}:${run.status}`);
+  const line = useRunLine(finishEvent(run.status), lineVars(run), `${run.id}:${run.status}`, run.actionId);
   const ended = run.endedAt ?? null;
   const previous = run.replayOfRef ?? null;
   const showCause = run.cause && !causeEchoesStatus(run.cause, run.status);
@@ -101,7 +103,7 @@ export function RunFinale({ run }: { run: RunDetail }) {
       {line ? (
         <p className="run-finale__say">
           <b>iZy</b>
-          {line}
+          <SaidText text={line} said={run.resume} />
         </p>
       ) : null}
       {showCause ? (

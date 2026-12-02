@@ -80,7 +80,11 @@ function ToastItem({ toast, paused, onExpire, onClose, onOpen }: ToastItemProps)
           {toast.status !== null ? <StatusBadge status={toast.status} /> : null}
           <b className="toast__title">{toast.title}</b>
         </p>
-        {toast.meta !== '' ? <p className="toast__meta">{toast.meta}</p> : null}
+        {toast.meta !== '' ? (
+          <p className="toast__meta" data-resume={toast.metaIsResume ? '' : undefined} title={toast.metaIsResume ? toast.meta : undefined}>
+            {toast.meta}
+          </p>
+        ) : null}
       </div>
       <div className="toast__actions">
         <a className="btn btn--sm toast__cta" href={toast.href} onClick={(event) => onOpen(toast, event)}>
