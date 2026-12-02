@@ -13,6 +13,7 @@ import { execFile } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { currentConfig, MAX_TASK_FOLDERS, TASK_FOLDER_PATTERN } from '../config.ts';
+import type { RawTrigger } from '../schedule/models.ts';
 import type { IndexError } from './index.ts';
 import type { RunSummary } from './view.ts';
 
@@ -39,6 +40,15 @@ export interface ScheduledTask {
   lastRunAt: string | null;
   /** Dernier code de résultat (entier non signé : 0xC000013A se lit 3221225786) ; null s'il manque. */
   lastResult: number | null;
+  /** Déclencheurs tels que le Planificateur les rend (#75) ; `recognizeTriggers` les juge, jamais ce champ. */
+  triggers: RawTrigger[];
+  /** Actions de la tâche (#75) : exécutable et arguments, lus tels quels. */
+  actions: RawTaskAction[];
+}
+
+export interface RawTaskAction {
+  execute: string;
+  arguments: string;
 }
 
 export interface ScheduleSnapshot {
@@ -70,17 +80,30 @@ const SCRIPT = [
   // Une tâche illisible (accès refusé) est sautée et signalée sur l'erreur standard : elle ne fait pas échouer les autres.
   '    try {',
   '      $info = $task | Get-ScheduledTaskInfo',
+  // Déclencheurs et actions (#75) : chaînes brutes, jugées côté Node. [string] sur une durée vide rend ''.
+  '      $triggers = New-Object System.Collections.ArrayList',
+  '      foreach ($t in @($task.Triggers)) {',
+  '        [void]$triggers.Add([ordered]@{',
+  '          type = (([string]$t.CimClass.CimClassName).Replace(\'MSFT_Task\', \'\').Replace(\'Trigger\', \'\'))',
+  '          startBoundary = [string]$t.StartBoundary; endBoundary = [string]$t.EndBoundary; enabled = [bool]$t.Enabled',
+  '          randomDelay = [string]$t.RandomDelay; repetitionInterval = [string]$t.Repetition.Interval; repetitionDuration = [string]$t.Repetition.Duration',
+  '          daysInterval = $t.DaysInterval; weeksInterval = $t.WeeksInterval; daysOfWeek = $t.DaysOfWeek',
+  '        })',
+  '      }',
+  '      $actions = New-Object System.Collections.ArrayList',
+  '      foreach ($a in @($task.Actions)) { [void]$actions.Add([ordered]@{ execute = [string]$a.Execute; arguments = [string]$a.Arguments }) }',
   '      [void]$out.Add([ordered]@{',
   '        folder = $task.TaskPath; name = $task.TaskName; state = [string]$task.State',
   '        nextRunAt = & $iso $info.NextRunTime; lastRunAt = & $iso $info.LastRunTime',
   '        lastResult = [int64]$info.LastTaskResult',
+  '        triggers = $triggers.ToArray(); actions = $actions.ToArray()',
   '      })',
   '    } catch {',
   "      [Console]::Error.WriteLine('tache illisible ' + $task.TaskPath + $task.TaskName + ' : ' + $_.Exception.Message)",
   '    }',
   '  }',
   '}',
-  'ConvertTo-Json -InputObject @($out) -Compress -Depth 3',
+  'ConvertTo-Json -InputObject @($out) -Compress -Depth 5',
 ].join('\n');
 
 const ENCODED = Buffer.from(SCRIPT, 'utf16le').toString('base64');
@@ -181,9 +204,40 @@ export function parseTasks(output: string): ScheduledTask[] {
       nextRunAt: isoOrNull(raw.nextRunAt),
       lastRunAt: isoOrNull(raw.lastRunAt),
       lastResult: typeof raw.lastResult === 'number' && Number.isFinite(raw.lastResult) ? raw.lastResult : null,
+      triggers: parseTriggers(raw.triggers),
+      actions: parseActions(raw.actions),
     });
   }
   return tasks;
+}
+
+const text = (value: unknown, max = 600): string | null => (typeof value === 'string' ? value.slice(0, max) : null);
+const intOrNull = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) ? value : null);
+/** PowerShell 5.1 rend un objet seul, pas un tableau, quand il n'y a qu'un élément. */
+const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : value !== null && typeof value === 'object' ? [value] : []);
+
+function parseTriggers(value: unknown): RawTrigger[] {
+  const triggers: RawTrigger[] = [];
+  for (const item of listOf(value).slice(0, 10)) {
+    const raw = item as Record<string, unknown> | null;
+    if (!raw || typeof raw.type !== 'string') continue;
+    triggers.push({
+      type: raw.type.slice(0, 40), startBoundary: text(raw.startBoundary, 64), endBoundary: text(raw.endBoundary, 64), enabled: raw.enabled !== false,
+      randomDelay: text(raw.randomDelay, 32), repetitionInterval: text(raw.repetitionInterval, 32), repetitionDuration: text(raw.repetitionDuration, 32),
+      daysInterval: intOrNull(raw.daysInterval), weeksInterval: intOrNull(raw.weeksInterval), daysOfWeek: intOrNull(raw.daysOfWeek),
+    });
+  }
+  return triggers;
+}
+
+function parseActions(value: unknown): RawTaskAction[] {
+  const actions: RawTaskAction[] = [];
+  for (const item of listOf(value).slice(0, 10)) {
+    const raw = item as Record<string, unknown> | null;
+    if (!raw || typeof raw.execute !== 'string') continue;
+    actions.push({ execute: raw.execute.slice(0, 400), arguments: text(raw.arguments, 1200) ?? '' });
+  }
+  return actions;
 }
 
 /** Code lisible : décimal tant qu'il est petit (code de sortie d'un script), hexadécimal au-delà (0xC000013A). */

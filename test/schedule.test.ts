@@ -17,7 +17,7 @@ import { formatWhen } from '../web/src/format.ts';
 
 const task = (patch: Partial<ScheduledTask> = {}): ScheduledTask => ({
   folder: '\\AgentPO\\', name: 'audit-hygiene', state: 'Ready',
-  nextRunAt: '2026-11-24T11:45:00.000Z', lastRunAt: '2026-11-17T11:45:00.000Z', lastResult: 0, ...patch,
+  nextRunAt: '2026-11-24T11:45:00.000Z', lastRunAt: '2026-11-17T11:45:00.000Z', lastResult: 0, triggers: [], actions: [], ...patch,
 });
 
 const summary = (patch: Partial<RunSummary>): RunSummary => ({
