@@ -20,6 +20,8 @@ export interface MarkRow {
   model: string | null;
   /** Coût propre par modèle, sous-agents compris (ADR-0042) ; null sans relevé. */
   costByModel: Record<string, number> | null;
+  /** Résumé du CR en une phrase (ADR-0048), revalidé à la relecture ; null sans phrase. */
+  resume: string | null;
   /** Minutes gagnées déclarées par l'action au lancement (`gain_minutes`), null sans déclaration. */
   gainMinutes: number | null;
   readAt: string | null;
@@ -98,6 +100,7 @@ export function buildMarkRows(metas: RunMeta[], marksOf: (id: string) => RunMark
         costUsd: meta.costUsd,
         model: meta.model ?? null,
         costByModel: meta.costByModel ?? null,
+        resume: meta.resume ?? null,
         gainMinutes: typeof gain === 'number' ? gain : null,
         readAt: marks?.readAt ?? null,
         decision: refused ? 'refused' : authorized.has(meta.id) ? 'authorized' : null,

@@ -98,6 +98,8 @@ export interface RunSummary {
   subjectId?: string | null;
   /** true si le rattachement est déduit d'une clé Jira. Posé avec `subjectId`. */
   subjectInferred?: boolean;
+  /** Résumé du CR en une phrase (ligne RESUME, ADR-0048), revalidé à la relecture ; null sans phrase. */
+  resume?: string | null;
 }
 
 /** État d'un fichier produit dans le détail d'un run (#98) : `ok` ou le motif de refus de `resolveRunOutput` (`not-file` y devient `absent`). */
@@ -670,6 +672,7 @@ export function runSummary(entry: IndexedRun): RunSummary {
     decision: entry.decision ?? null,
     ...queueView(entry),
     paramPreview: paramPreviewOf(meta),
+    resume: meta.resume ?? null,
   };
 }
 
