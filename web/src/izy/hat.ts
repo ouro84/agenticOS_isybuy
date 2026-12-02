@@ -1,7 +1,7 @@
 // Bonnet de Noël d'iZy : ancres par état et point du pompon (#82, ADR-0035 § 3, D105, D108 et D123).
 //
-// Module pur, sans DOM ni React : importable par `node --test`, qui ne charge pas de `.tsx`. `IzyHat.tsx` ré-exporte
-// `HatAnchor` et `HAT_ANCHORS` ; un autre avatar fournit sa propre table `Record<IzyState, HatAnchor>`.
+// Module pur, sans DOM ni React : importable par `node --test`, qui ne charge pas de `.tsx`. Le dessin du bonnet
+// est dans `hatView.ts` ; chaque avatar fournit sa propre table `Record<IzyState, HatAnchor>` (#83, `avatars/*.ts`).
 //
 // `HatState` recopie l'union `IzyState` d'`IzyFigure.tsx` : le `tsc` racine (tests) n'a pas `--jsx` et refuse d'importer
 // un `.tsx`, même en `import type`. L'accord est tenu par le compilateur : `HAT_ANCHORS[state]` avec un `IzyState`
@@ -34,7 +34,7 @@ export const HAT_ANCHORS: Readonly<Record<HatState, HatAnchor>> = {
   hors_ligne: { x: 100, y: 66, angle: 0, scale: 1 },
 };
 
-/** Centre du pompon dans le repère propre du dessin (`IzyHat.tsx`, `iz-hat__pompom`). */
+/** Centre du pompon dans le repère propre du dessin (`hatView.ts`, `iz-hat__pompom`). */
 const POMPOM = { x: -38, y: -55 } as const;
 
 /**

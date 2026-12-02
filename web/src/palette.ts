@@ -2,6 +2,8 @@
 // et le raccourci clavier pilotent la même palette sans passer par un contexte.
 import { useSyncExternalStore } from 'react';
 import { EMPTY_FILTERS, periodPatch, toSearch } from './filters.ts';
+import { AVATAR_IDS, AVATAR_NAMES, AVATAR_TRAITS } from './izy/avatar.ts';
+import type { AvatarId } from './izy/avatar.ts';
 import { BUBBLE_LEVELS } from './prefs.ts';
 import type { BubbleLevel, Prefs } from './prefs.ts';
 import { decidePath } from './decideModel.ts';
@@ -46,7 +48,7 @@ export function shortcutHint(): { keys: string[]; label: string } {
 }
 
 // ---------- Commandes de préférences (M4, lot F) ----------
-// Le groupe « Réglages » de la palette : son, thème et bulles d'iZy. Les libellés reflètent l'état courant des préférences ;
+// Le groupe « Réglages » de la palette : son, tenue de Noël, bulles et avatar d'iZy, thème. Les libellés reflètent l'état courant des préférences ;
 // choisir une commande change `prefs` (setSound, setBubbles), la palette se ferme ensuite comme pour toute commande.
 
 export interface PaletteCommand {
@@ -117,10 +119,27 @@ function seasonCommand(prefs: Prefs, setSeason: (saison: boolean) => void): Pale
   };
 }
 
+/** Avatars d'iZy (#83, ADR-0049, D264 et D269) : une commande par avatar ; l'avatar en vigueur porte l'étiquette « Actuel ». */
+function avatarCommands(prefs: Prefs, setAvatar: (avatar: AvatarId) => void): PaletteCommand[] {
+  return AVATAR_IDS.map((id) => ({
+    id: `cmd:avatar:${id}`,
+    label: `Avatar d’iZy : ${AVATAR_NAMES[id]}`,
+    meta: prefs.avatar === id ? `iZy a les traits ${AVATAR_TRAITS[id]}` : `iZy prend les traits ${AVATAR_TRAITS[id]}`,
+    keywords: `avatar apparence izy reglages preferences ${id}`,
+    current: prefs.avatar === id,
+    run: () => setAvatar(id),
+  }));
+}
+
 /** `inSeason` (défaut faux) : la commande « Tenue de Noël » n'existe qu'en décembre, date simulée comprise. */
 export function buildCommands(
   prefs: Prefs,
-  actions: { setSound: (actif: boolean) => void; setBubbles: (level: BubbleLevel) => void; setSeason: (saison: boolean) => void },
+  actions: {
+    setSound: (actif: boolean) => void;
+    setBubbles: (level: BubbleLevel) => void;
+    setSeason: (saison: boolean) => void;
+    setAvatar: (avatar: AvatarId) => void;
+  },
   theme?: ThemeState,
   inSeason = false,
 ): PaletteCommand[] {
@@ -145,6 +164,7 @@ export function buildCommands(
         run: () => actions.setBubbles(level),
       }),
     ),
+    ...avatarCommands(prefs, actions.setAvatar),
     ...(theme ? themeCommands(theme) : []),
   ];
 }

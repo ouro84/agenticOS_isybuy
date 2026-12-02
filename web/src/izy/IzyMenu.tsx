@@ -1,5 +1,6 @@
 // Menu d'iZy (M4, lot G ; plan M4, section 1, « La faire taire » et section 2, « Le son ») : panneau non modal
-// ouvert au clic sur iZy, sous lui. Réglage des bulles, son (activé / coupé, volume, test), « Tenue de Noël »
+// ouvert au clic sur iZy, sous lui. Avatar (cinq vignettes : #83, ADR-0049), réglage des bulles, son (activé / coupé,
+// volume, test), « Tenue de Noël »
 // (activée / coupée, seulement en décembre : #82, ADR-0035), et « Ce que j'ai dit » (les 10 dernières répliques,
 // effacées au rechargement).
 //
@@ -12,9 +13,11 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, RefObject } from 'react';
 import { isSoundUnlocked, subscribeSoundUnlocked, testSound } from '../finish/sound.ts';
-import { BUBBLE_LEVELS, getPrefs, setBubbles, setSeason, setSound, setVolume, subscribePrefs, VOLUME_STEP } from '../prefs.ts';
+import { BUBBLE_LEVELS, getPrefs, setAvatar, setBubbles, setSeason, setSound, setVolume, subscribePrefs, VOLUME_STEP } from '../prefs.ts';
 import type { BubbleLevel } from '../prefs.ts';
 import { clockLabel } from '../signals.ts';
+import { AVATAR_IDS, AVATAR_NAMES } from './avatar.ts';
+import { IzyFigure } from './IzyFigure.tsx';
 import { useSeason } from './useSeason.ts';
 
 export interface SaidLine {
@@ -94,6 +97,29 @@ export function IzyMenu({ id, mood, said, personaErrors, silent, anchor, onClose
       </header>
 
       <div className="izy-menu__scroll" tabIndex={0} aria-label="Réglages d’iZy" role="region">
+        {/* Avatar (D263, D269) : vignettes portrait, sans texte ; le nom est le libellé du radio et l'infobulle. Le focus
+            d'ouverture reste sur « Bulles ». */}
+        <fieldset className="izy-menu__group">
+          <legend className="izy-menu__label">Avatar</legend>
+          <div className="izy-avatars">
+            {AVATAR_IDS.map((id) => (
+              <label key={id} className="izy-avatars__item" title={AVATAR_NAMES[id]}>
+                <input
+                  type="radio"
+                  name={`${name}-avatar`}
+                  value={id}
+                  checked={prefs.avatar === id}
+                  aria-label={AVATAR_NAMES[id]}
+                  onChange={() => setAvatar(id)}
+                />
+                <span className="izy-avatars__frame" aria-hidden="true">
+                  <IzyFigure avatar={id} state="calme" hat={false} size="var(--izy-avatar-figure)" className="izy-avatars__figure" />
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
         <fieldset className="izy-menu__group">
           <legend className="izy-menu__label">Bulles</legend>
           <div className="izy-seg">

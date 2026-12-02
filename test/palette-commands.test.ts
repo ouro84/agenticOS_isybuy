@@ -17,6 +17,7 @@ function recorder() {
       setSound: (actif: boolean) => calls.push(['sound', actif]),
       setBubbles: (level: BubbleLevel) => calls.push(['bubbles', level]),
       setSeason: (saison: boolean) => calls.push(['season', saison]),
+      setAvatar: () => undefined,
     },
   };
 }

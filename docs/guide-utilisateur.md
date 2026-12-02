@@ -309,7 +309,7 @@ Pour `brief-etat`, le verdict décrit l'état du brief observé, pas la qualité
 
 ### iZy, le son et les toasts
 
-iZy est le petit robot à visière. Sur l'accueil, il est en grand dans le panneau « En cours » ; ailleurs, il est en miniature à droite de la barre haute. Il apparaît aussi sur l'écran Run (carte iZy en direct, bandeau de fin) et dans les toasts. Il a six états, qui se lisent à sa forme (sans compter sur la couleur), et le nom de l'état est écrit à côté (« iZy · au travail ») :
+Par défaut, iZy est le petit robot à visière ; il peut prendre les traits d'un autre avatar (voir « Choisir l'avatar d'iZy » plus bas). Sur l'accueil, il est en grand dans le panneau « En cours » ; ailleurs, il est en miniature à droite de la barre haute. Il apparaît aussi sur l'écran Run (carte iZy en direct, bandeau de fin) et dans les toasts. Il a six états, qui se lisent à sa forme (sans compter sur la couleur), et le nom de l'état est écrit à côté (« iZy · au travail ») :
 
 | État | Forme | Ce que ça veut dire |
 |---|---|---|
@@ -330,7 +330,14 @@ Quand un run fini porte une phrase de résultat, iZy la cite : sa réplique tien
 
 Son ton suit l'historique (ADR-0048). Pour une fin de run, iZy regarde l'action : **prudent** si elle a calé (PANNE, ECHEC ou TIMEOUT) ces 7 derniers jours ou si 2 de mes 5 dernières décisions sur ses runs l'ont retouchée ou rejetée ; **confiant** si mes 3 dernières décisions l'ont prise telle quelle et qu'elle n'a pas calé de la semaine ; **neutre** sinon. Sans assez d'historique pour l'action, et pour le début de journée et l'inactivité, il regarde la semaine, toutes actions confondues. La fin d'un run est commentée avec le ton d'avant ce run : une panne sur une action fiable a donc une réplique de surprise. Seul le texte change : iZy n'affiche ni série ni compteur. Le ton prudent n'a pas de répliques de Noël.
 
-Un clic sur iZy ouvre son menu, un panneau aux coins coupés : son titre reste en haut, seule la zone des réglages défile quand la fenêtre est basse (elle se parcourt aussi au clavier). Il montre ses dernières répliques, le niveau des bulles (toutes, importantes, aucune), le son (actif ou non, volume, « Tester le son »). Les mêmes réglages sont dans la palette (`Ctrl+K`, puis « son » ou « bulles »). C'est le navigateur qui les garde.
+Un clic sur iZy ouvre son menu, un panneau aux coins coupés : son titre reste en haut, seule la zone des réglages défile quand la fenêtre est basse (elle se parcourt aussi au clavier). Il montre l'avatar, ses dernières répliques, le niveau des bulles (toutes, importantes, aucune), le son (actif ou non, volume, « Tester le son »). Les mêmes réglages sont dans la palette (`Ctrl+K`, puis « avatar », « son » ou « bulles »). C'est le navigateur qui les garde.
+
+**Choisir l'avatar d'iZy.** iZy peut prendre cinq apparences : Robot (le défaut), Renard (en papier plié), Ours (polaire), Claude (la mascotte de Claude Code, en pixels) et Axolotl. Le personnage reste le même : il s'appelle toujours iZy, ses répliques ne changent pas. Le choix se fait :
+
+- dans le menu d'iZy, en tête : cinq vignettes, une tête par avatar ; le nom s'affiche au survol, l'avatar choisi est cerclé de sarcelle. Au clavier, les flèches passent d'un avatar à l'autre ;
+- dans la palette (`Ctrl+K`) : « Avatar d'iZy : Renard », etc., à chercher par « avatar », « apparence » ou le nom. L'avatar en cours est marqué « Actuel ».
+
+L'avatar change partout à la fois : barre haute, accueil, écran Run, fin de run, toasts. Chacun montre les six états à sa façon (yeux, bras, pose), avec les mêmes pastilles que le robot : goutte et « ! » quand il est inquiet, bulle « … » quand c'est à moi, étincelles quand il est content. Deux différences : les animaux gardent leurs couleurs et un contour sombre, quel que soit l'état (le contour coloré par l'état est propre au robot), et hors ligne ils dorment (des « z » au-dessus de la tête, couleurs éteintes) au lieu de se débrancher. Claude ne se penche pas : il se décale. En décembre, chacun porte le bonnet. Le choix est gardé par le navigateur : un autre navigateur, ou un autre profil, revient au robot.
 
 Le son de fin de run est **coupé par défaut** (depuis le 20 novembre 2026). Le bouton haut-parleur de la barre haute l'active ou le coupe ; son libellé dit l'état (« Son de fin de run : coupé » ou « activé »). Sous 560 px, ce bouton n'est plus dans la barre : le son se règle dans le menu d'iZy ou par la palette.
 
