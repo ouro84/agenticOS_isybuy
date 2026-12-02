@@ -15,7 +15,13 @@
   - CI locale 4 003 tests (0 échec), CI GitHub verte en 12 min 44 s, fusionnée (ace799d) et livrée le 2 décembre à 0 h 25 : build, `\AgenticOS\serveur` redémarré sans run en cours ; santé et registre sans erreur, `/api/autonomy` lisible, product-spec candidate (5 d'affilée).
 - AgentPO : aucun changement (le niveau est un choix d'Arnaud, ADR-0001).
 
-## Preuve réelle (critère de M8), à faire par Arnaud
+## Preuve (critère de M8), faite le 2 décembre
+
+- `product-spec` passée en automatique à 7 h 34, accords `editJiraIssue` et `createIssueLink`. Run `20261202-073708-product-spec-813d` : `A_VALIDER`, deux propositions `editJiraIssue` (IDT-19681, IDT-19682), deux questions non bloquantes. Geste automatique à 7 h 43 : suite `20261202-074308-product-spec-ae10`, `OK` en 2 min 20, deux appels `editJiraIssue`, aucun refus de permission.
+- Seconde moitié (une écriture sans accord reste à demander) : prouvée par les tests de garde (`test/autonomy-run.test.ts`, `test/autonomy-rules.test.ts`), sur décision d'Arnaud. #44 fermée.
+- Restes vus pendant la preuve : italique mal fermé sur RG-4 et RG-48 d'IDT-19682 ; les deux questions non bloquantes du run 813d (`ordre-mise-en-service`, qui bloque le Ready de l'US-1 et de l'US-3, et `suite-passage-v2`) sont sans réponse, l'automatique ne répondant qu'à un `A_REPONDRE` ; connecteur Atlassian sur le point d'accès V1 (retiré le 1er mars 2027).
+
+## Preuve réelle (critère de M8) : mode opératoire
 
 1. Écran Qualité ou fiche de `product-spec` : « Passer en automatique » (aucun accord Jira).
 2. Lancer un run de `product-spec`. Attendu : il finit `A_REPONDRE`, sa page dit « Suite automatique partie », la suite porte « Décidé par iZy OS » ; si la suite finit `A_VALIDER` avec une création Jira, elle reste dans « À décider » (aucun accord).
