@@ -299,11 +299,11 @@ export interface RunLink {
  * Crée runs/<id>/ et son meta.json en EN_COURS. Seul écrivain des champs de lien ; `resumeSessionId` vient de
  * l'instantané (`resume`), jamais d'un argument séparé.
  */
-export function createRun(action: Action, params: ParamValues, invocation: RunInvocation, link: RunLink = {}): RunMeta {
+export function createRun(action: Action, params: ParamValues, invocation: RunInvocation, link: RunLink = {}, now: number = Date.now()): RunMeta {
   const resume = action.runner === 'claude' ? (action as ClaudeSnapshot).resume ?? null : null;
   mkdirSync(runsDir(), { recursive: true });
   for (let attempt = 1; ; attempt++) {
-    const id = newRunId(action.id);
+    const id = newRunId(action.id, new Date(now));
     // Défense en profondeur : un id d'action venu d'un instantané (meta.json synchronisé) ne sort jamais de runs/.
     if (!isRunIdShape(id) || !ID_PATTERN.test(action.id)) throw new Error(`id d’action invalide : ${JSON.stringify(action.id.slice(0, 80))}`);
     try {
@@ -316,7 +316,7 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       schemaVersion: META_SCHEMA_VERSION,
       id, actionId: action.id, provider: action.provider, runner: action.runner, params, action, invocation,
       status: 'EN_COURS', cause: null,
-      createdAt: new Date().toISOString(), startedAt: null, queuedAt: null, host: hostname(),
+      createdAt: new Date(now).toISOString(), startedAt: null, queuedAt: null, host: hostname(),
       endedAt: null, durationMs: null, exitCode: null,
       pid: null, childPid: null, costUsd: null, reportedCostUsd: null, sessionId: null,
       parentRunId: link.parentRunId ?? null, rootRunId: link.rootRunId ?? null, resumeSessionId: resume,

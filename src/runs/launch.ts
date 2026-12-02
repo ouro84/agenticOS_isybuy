@@ -111,7 +111,7 @@ function admit(
   }
   const refusal = guard?.() ?? null;
   if (refusal !== null) return { refusal };
-  const created = createRun(snapshot, params, invocation, link);
+  const created = createRun(snapshot, params, invocation, link, trigger !== undefined ? now : undefined);
   const ctx = { now, isAlive, host };
   // Le CLI est vivant : son pid tient lieu de celui du worker qu'il va lancer.
   const self = { ...created, pid: process.pid };
