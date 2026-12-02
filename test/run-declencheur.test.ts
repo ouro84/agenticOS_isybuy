@@ -67,6 +67,7 @@ before(() => {
   writeFileSync(registryFile, [
     'actions:',
     ...ACTIONS.map((id) => `  - { id: ${id}, label: ${id}, runner: claude, prompt: Bonjour. }`),
+    '  - { id: avec-param, label: Avec param, runner: claude, prompt: "Bonjour {{besoin}}.", params: [{ name: besoin, type: text, required: true }] }',
     '  - { id: ordinaire, label: Ordinaire, runner: claude, prompt: Bonjour. }',
     '  - { id: skill-ordinaire, label: Skill ordinaire, runner: claude, skill: product-spec }',
     '',
@@ -367,16 +368,23 @@ describe('départs concurrents : jamais plus que le plafond', () => {
     assert.deepEqual(ranks, [1, 2, 3], 'chaque départ a un rang distinct sous le verrou');
   });
 
-  it('la même clé lancée par deux processus en même temps : un seul run', async () => {
+  it('la même clé lancée par trois processus en même temps, avec des paramètres différents : un seul run (garde de clé, pas l’anti-doublon)', async () => {
     const ctx = newCtx(10);
-    const outcomes = await Promise.all([0, 1, 2].map(() => new Promise<number | null>((resolve) => {
-      const child = spawn(process.execPath, [cli, 'run', ...trigger('a1', 'k-commune'), '--detach', '--registry', registryFile], {
-        cwd: tmpdir(), env: env(ctx), stdio: 'ignore',
+    const outcomes = await Promise.all(['alpha', 'beta', 'gamma'].map((besoin) => new Promise<{ code: number | null; id?: string; stdout: string; stderr: string }>((resolve) => {
+      const child = spawn(process.execPath, [cli, 'run', ...trigger('avec-param', 'k-commune'), '--besoin', besoin, '--detach', '--registry', registryFile], {
+        cwd: tmpdir(), env: env(ctx), stdio: ['ignore', 'pipe', 'pipe'],
       });
-      child.once('close', resolve);
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (chunk) => (stdout += chunk));
+      child.stderr.on('data', (chunk) => (stderr += chunk));
+      child.once('close', (code) => resolve({ code, id: /^Run (\S+)/m.exec(stdout)?.[1], stdout, stderr }));
     })));
-    assert.deepEqual([...outcomes].sort(), [0, 4, 4]);
-    for (const id of runDirs(ctx)) launched.push({ runsDir: ctx.runsDir, id });
+    for (const outcome of outcomes) if (outcome.id) launched.push({ runsDir: ctx.runsDir, id: outcome.id });
+    assert.deepEqual(outcomes.map((outcome) => outcome.code).sort(), [0, 4, 4]);
     assert.equal(runDirs(ctx).length, 1);
+    for (const refused of outcomes.filter((outcome) => outcome.code === 4)) {
+      assert.match(refused.stderr, /Départ automatique refusé : /, 'refus de clé, pas anti-doublon ADR-0011');
+    }
   });
 });
