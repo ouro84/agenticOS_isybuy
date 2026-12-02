@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette #75 — Planifier</title>
+<!-- Feuille servie par le serveur local : la maquette reprend les vraies classes de l'application. -->
+<link rel="stylesheet" href="http://127.0.0.1:4680/assets/index-DfWJ8QPF.css">
+<style>
+  body { background: var(--color-bg); }
+  [hidden] { display: none !important; }
+  .mq { max-width: 1440px; margin: 0 auto; padding: 24px clamp(16px, 2.4vw, 40px) 60px; display: grid; gap: 32px; }
+  .mq__frame { display: grid; gap: 10px; }
+  .mq__cap { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--color-text); margin: 0; }
+  .mq__note { margin: 0; font-size: 14px; color: var(--color-text-muted); max-width: 92ch; line-height: 1.5; }
+  .mq__note b { color: var(--color-text); }
+  .mq__duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+  .mq__trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; }
+  @media (max-width: 1100px) { .mq__duo, .mq__trio { grid-template-columns: 1fr; } }
+  .mq__theme { justify-self: start; }
+  .mq__pad { padding: 16px 22px 20px; display: grid; gap: 4px; }
+
+  /* --- Bloc « Planification » de la fiche (nouveau) --- */
+  .planif { display: grid; gap: 14px; }
+  .planif__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .planif__task { font-family: var(--font-mono); font-size: 13px; color: var(--color-text-muted); }
+  .planif__state { --badge-fg: var(--color-on-plate); --badge-bg: var(--color-plate); text-transform: none; letter-spacing: 0; }
+  .planif__state[data-state='off'] { --badge-fg: var(--color-status-arrete); --badge-bg: var(--color-status-arrete-soft); }
+  .planif__state[data-state='ro'] { --badge-fg: var(--color-text-muted); --badge-bg: var(--color-surface-strong); }
+  .planif__state .glyph { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+  .planif__next { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; align-items: baseline; margin: 0; padding: 10px 12px; background: var(--color-surface-hover); border: 1px solid var(--color-border); }
+  .planif__next dt { font-size: 13px; color: var(--color-text-muted); }
+  .planif__next dd { margin: 0; font-size: 14.5px; color: var(--color-text); }
+  .planif__next dd b { font-family: var(--font-display); font-weight: 700; }
+  .planif__models { width: 100%; }
+  .planif__models .seg__item { flex: 1; justify-content: center; white-space: nowrap; }
+  .planif__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px 14px; align-items: end; }
+  .planif__grid .field { margin: 0; }
+  .planif__grid .input { width: 100%; }
+  .planif__days { display: flex; gap: 6px; flex-wrap: wrap; }
+  .planif__day { min-width: 40px; height: 34px; padding: 0 8px; font-family: var(--font-display); font-weight: 700; font-size: 13.5px; border: var(--border-width) solid var(--color-border); background: var(--color-surface); color: var(--color-text-muted); cursor: pointer; }
+  .planif__day[aria-pressed='true'] { background: var(--color-plate); border-color: var(--color-plate); color: var(--color-on-plate); }
+  .planif__day:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  .planif__preview { margin: 0; font-size: 13.5px; color: var(--color-text-muted); line-height: 1.5; }
+  .planif__preview b { color: var(--color-text); font-weight: 600; }
+  .planif__params { display: grid; gap: 10px; padding-top: 2px; }
+  .planif__params .fieldrow { margin: 0; }
+  .planif__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 4px; border-top: 1px solid var(--color-border); padding-top: 14px; }
+  .planif__bar .planif__danger { margin-left: auto; color: var(--color-status-panne); }
+  .planif__confirm { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--color-status-panne); background: var(--color-status-panne-soft); }
+  .planif__confirm p { margin: 0; font-size: 14.5px; line-height: 1.45; color: var(--color-text); }
+  .planif__confirm div { display: flex; gap: 10px; flex-wrap: wrap; }
+  .planif__why { margin: 0; font-size: 14px; color: var(--color-text-muted); line-height: 1.5; }
+  .planif__why strong { color: var(--color-text); font-weight: 600; }
+  .planif__why code, .planif__task code { font-family: var(--font-mono); font-size: 13px; }
+  .planif__raw { margin: 0; font-family: var(--font-mono); font-size: 13px; color: var(--color-text); padding: 8px 10px; background: var(--color-surface-hover); border: 1px dashed var(--color-border-strong); line-height: 1.5; }
+  .btn.btn--danger-solid, .btn.btn--danger-solid:hover { background: var(--color-status-panne); border-color: var(--color-status-panne); color: var(--color-on-plate); }
+</style>
+</head>
+<body>
+<main class="mq">
+
+<header class="mq__frame">
+  <h1 class="qhead" style="margin:0">Maquette #75 · Planifier une action depuis la fiche</h1>
+  <p class="mq__note">Bloc « Planification » de la fiche d'action, panneau Lancement, sous « Autonomie » et avant « Paramètres » : il règle la tâche, pas le run qu'on lance. Classes et jetons de l'application ; seul ce bloc est nouveau. ADR-0051, D279 à D284. Le Planificateur Windows reste la vérité : chaque état affiché vient de sa lecture.</p>
+  <button type="button" class="btn btn--sm mq__theme" onclick="const r=document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'">Basculer clair / sombre</button>
+</header>
+
+<!-- 1. Tâches modifiables -->
+<section class="mq__frame">
+  <h2 class="mq__cap">1. Tâche \AgenticOS\ modifiable : formulaire ouvert sur le modèle lu</h2>
+  <p class="mq__note">Les quatre modèles en segments ; les champs suivent le modèle choisi. Heure à la minute (D279). « Avec ce réglage » se calcule dans le navigateur avant d'enregistrer ; « Prochain passage » vient du Planificateur. Les boutons de segment marchent ici.</p>
+  <div class="mq__duo">
+
+    <!-- A. Hebdomadaire, paramètre date vide -->
+    <section class="panel panel--raised ordre page--form">
+      <div class="ordre__plate"><h2 class="ordre__plate-title">Lancement</h2><span class="ordre__provider">AgentPO</span></div>
+      <div class="mq__pad">
+        <header class="ordre__head" style="margin-bottom:8px"><div class="ordre__id"><h3 class="ordre__title">Préparation de la Sync PO</h3><p class="ordre__slug mono">rituel-sync-po</p></div></header>
+        <section class="ordre__section planif" aria-labelledby="p1" data-sched>
+          <h4 class="ordre__sub" id="p1">Planification</h4>
+          <div class="planif__head">
+            <span class="badge planif__state" data-state="on"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l3 2"/></svg>Active</span>
+            <span class="planif__task">\AgenticOS\rituel-sync-po</span>
+          </div>
+          <dl class="planif__next"><dt>Prochain passage</dt><dd><b>mer. 9 déc. à 07:30</b>, dans 6 jours</dd><dt>Dernier</dt><dd>mer. 2 déc. à 07:30 · <span class="badge" data-status="A_VALIDER" style="vertical-align:1px">À valider</span></dd></dl>
+
+          <div class="seg planif__models" role="group" aria-label="Fréquence">
+            <button type="button" class="seg__item" aria-pressed="false" data-m="daily">Quotidien</button>
+            <button type="button" class="seg__item" aria-pressed="false" data-m="workdays">Jours ouvrés</button>
+            <button type="button" class="seg__item" aria-pressed="true" data-m="weekly">Hebdomadaire</button>
+            <button type="button" class="seg__item" aria-pressed="false" data-m="hours">Toutes les N heures</button>
+          </div>
+
+          <div class="planif__grid" data-for="daily workdays weekly">
+            <div class="field"><label class="field__label" for="h1">Heure</label><input class="input num" id="h1" type="time" value="07:30"></div>
+            <div class="field" data-for="weekly"><label class="field__label" for="w1">Toutes les</label><select class="input" id="w1"><option selected>1 semaine</option><option>2 semaines</option><option>3 semaines</option><option>4 semaines</option></select></div>
+          </div>
+          <div class="field" data-for="weekly"><span class="field__label">Jours</span>
+            <div class="planif__days" role="group" aria-label="Jours de la semaine"><button type="button" class="planif__day" aria-pressed="false" aria-label="lundi">L</button><button type="button" class="planif__day" aria-pressed="false" aria-label="mardi">M</button><button type="button" class="planif__day" aria-pressed="true" aria-label="mercredi">Me</button><button type="button" class="planif__day" aria-pressed="false" aria-label="jeudi">J</button><button type="button" class="planif__day" aria-pressed="false" aria-label="vendredi">V</button><button type="button" class="planif__day" aria-pressed="false" aria-label="samedi">S</button><button type="button" class="planif__day" aria-pressed="false" aria-label="dimanche">D</button></div>
+          </div>
+          <div class="planif__grid" data-for="hours" hidden>
+            <div class="field"><label class="field__label" for="n1">Toutes les</label><select class="input" id="n1"><option selected>1 heure</option><option>2 heures</option><option>3 heures</option><option>4 heures</option><option>6 heures</option></select></div>
+            <div class="field"><label class="field__label" for="f1">De</label><input class="input num" id="f1" type="time" value="08:00"></div>
+            <div class="field"><label class="field__label" for="t1">À</label><input class="input num" id="t1" type="time" value="19:00"></div>
+            <div class="field"><span class="field__label">Jours</span><div class="seg" role="group"><button type="button" class="seg__item" aria-pressed="false">Tous</button><button type="button" class="seg__item" aria-pressed="true">Ouvrés</button></div></div>
+          </div>
+          <p class="planif__preview" data-preview>Avec ce réglage : <b>mer. 9 déc. 07:30</b>, puis mer. 16 déc., mer. 23 déc.</p>
+
+          <div class="planif__params">
+            <div class="field fieldrow"><div class="fieldrow__head"><label class="field__label fieldrow__label" for="d1">Date</label><span class="fieldrow__tags"><span class="fieldrow__tag" data-kind="optional">facultatif</span></span></div>
+              <input class="input" id="d1" type="text" value="" placeholder="vide" spellcheck="false">
+              <p class="field__hint">Laissée vide, la tâche passe la date vide : AgentPO prend la prochaine séance non passée.</p></div>
+          </div>
+
+          <div class="planif__bar">
+            <button type="button" class="btn btn--primary">Enregistrer</button>
+            <button type="button" class="btn btn--ghost">Annuler</button>
+            <button type="button" class="btn btn--sm">Désactiver</button>
+            <button type="button" class="btn btn--sm btn--ghost planif__danger">Supprimer la tâche…</button>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- B. Toutes les N heures, plage, paramètre choisi -->
+    <section class="panel panel--raised ordre page--form">
+      <div class="ordre__plate"><h2 class="ordre__plate-title">Lancement</h2><span class="ordre__provider">AgentPO</span></div>
+      <div class="mq__pad">
+        <header class="ordre__head" style="margin-bottom:8px"><div class="ordre__id"><h3 class="ordre__title">Préparation du sprint planning</h3><p class="ordre__slug mono">rituel-sprint-planning</p></div></header>
+        <section class="ordre__section planif" aria-labelledby="p2" data-sched>
+          <h4 class="ordre__sub" id="p2">Planification</h4>
+          <div class="planif__head">
+            <span class="badge planif__state" data-state="on"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l3 2"/></svg>Active</span>
+            <span class="planif__task">\AgenticOS\rituel-sprint-planning</span>
+          </div>
+          <dl class="planif__next"><dt>Prochain passage</dt><dd><b>aujourd’hui à 17:00</b>, dans 42 min</dd></dl>
+
+          <div class="seg planif__models" role="group" aria-label="Fréquence">
+            <button type="button" class="seg__item" aria-pressed="false" data-m="daily">Quotidien</button>
+            <button type="button" class="seg__item" aria-pressed="false" data-m="workdays">Jours ouvrés</button>
+            <button type="button" class="seg__item" aria-pressed="false" data-m="weekly">Hebdomadaire</button>
+            <button type="button" class="seg__item" aria-pressed="true" data-m="hours">Toutes les N heures</button>
+          </div>
+          <div class="planif__grid" data-for="daily workdays weekly" hidden>
+            <div class="field"><label class="field__label" for="h2">Heure</label><input class="input num" id="h2" type="time" value="07:30"></div>
+            <div class="field" data-for="weekly"><label class="field__label" for="w2">Toutes les</label><select class="input" id="w2"><option selected>1 semaine</option><option>2 semaines</option><option>3 semaines</option><option>4 semaines</option></select></div>
+          </div>
+          <div class="field" data-for="weekly" hidden><span class="field__label">Jours</span>
+            <div class="planif__days" role="group" aria-label="Jours de la semaine"><button type="button" class="planif__day" aria-pressed="true">L</button><button type="button" class="planif__day" aria-pressed="false">M</button><button type="button" class="planif__day" aria-pressed="false">Me</button><button type="button" class="planif__day" aria-pressed="false">J</button><button type="button" class="planif__day" aria-pressed="false">V</button><button type="button" class="planif__day" aria-pressed="false">S</button><button type="button" class="planif__day" aria-pressed="false">D</button></div>
+          </div>
+          <div class="planif__grid" data-for="hours">
+            <div class="field"><label class="field__label" for="n2">Toutes les</label><select class="input" id="n2"><option>1 heure</option><option selected>2 heures</option><option>3 heures</option><option>4 heures</option><option>6 heures</option></select></div>
+            <div class="field"><label class="field__label" for="f2">De</label><input class="input num" id="f2" type="time" value="09:00"></div>
+            <div class="field"><label class="field__label" for="t2">À</label><input class="input num" id="t2" type="time" value="18:00"></div>
+            <div class="field"><span class="field__label">Jours</span><div class="seg" role="group"><button type="button" class="seg__item" aria-pressed="false">Tous</button><button type="button" class="seg__item" aria-pressed="true">Ouvrés</button></div></div>
+          </div>
+          <p class="planif__preview" data-preview>Avec ce réglage : <b>aujourd’hui 17:00</b>, puis jeu. 3 déc. 09:00, 11:00, 13:00… (5 passages par jour ouvré)</p>
+
+          <div class="planif__params">
+            <div class="field fieldrow"><div class="fieldrow__head"><label class="field__label fieldrow__label" for="e2">Equipe</label><span class="fieldrow__tags"><span class="fieldrow__tag" data-kind="optional">facultatif</span></span></div>
+              <input class="input" id="e2" type="text" value="RAS" spellcheck="false">
+              <p class="field__hint">Motif attendu : <code class="fieldrow__pattern">OT|RAS</code>. Écrite dans la tâche ; défaut OT.</p></div>
+            <div class="field fieldrow"><div class="fieldrow__head"><label class="field__label fieldrow__label" for="d2">Date</label><span class="fieldrow__tags"><span class="fieldrow__tag" data-kind="optional">facultatif</span></span></div>
+              <input class="input" id="d2" type="text" value="" placeholder="vide" spellcheck="false">
+              <p class="field__hint">Laissée vide : la prochaine séance non passée.</p></div>
+          </div>
+
+          <div class="planif__bar">
+            <button type="button" class="btn btn--primary">Enregistrer</button>
+            <button type="button" class="btn btn--ghost">Annuler</button>
+            <button type="button" class="btn btn--sm">Désactiver</button>
+            <button type="button" class="btn btn--sm btn--ghost planif__danger">Supprimer la tâche…</button>
+          </div>
+        </section>
+      </div>
+    </section>
+  </div>
+</section>
+
+<!-- 2. Créer, désactivée, supprimer -->
+<section class="mq__frame">
+  <h2 class="mq__cap">2. Créer une tâche, tâche désactivée, suppression à deux clics</h2>
+  <div class="mq__trio">
+
+    <!-- C. Pas de tâche -->
+    <section class="panel panel--raised ordre page--form">
+      <div class="ordre__plate"><h2 class="ordre__plate-title">Lancement</h2><span class="ordre__provider">AgentPO</span></div>
+      <div class="mq__pad">
+        <header class="ordre__head" style="margin-bottom:8px"><div class="ordre__id"><h3 class="ordre__title">Audit d’hygiène du backlog</h3><p class="ordre__slug mono">audit-hygiene</p></div></header>
+        <section class="ordre__section planif" aria-labelledby="p3">
+          <h4 class="ordre__sub" id="p3">Planification</h4>
+          <p class="planif__why">Pas de tâche planifiée. Elle se lance à la main.</p>
+          <p class="planif__why">Le manifeste propose : <strong>jours ouvrés à 12:45</strong>.</p>
+          <div><button type="button" class="btn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Planifier…</button></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- D. Désactivée -->
+    <section class="panel panel--raised ordre page--form">
+      <div class="ordre__plate"><h2 class="ordre__plate-title">Lancement</h2><span class="ordre__provider">iZy OS</span></div>
+      <div class="mq__pad">
+        <header class="ordre__head" style="margin-bottom:8px"><div class="ordre__id"><h3 class="ordre__title">Santé des connecteurs claude.ai</h3><p class="ordre__slug mono">sante-connecteurs</p></div></header>
+        <section class="ordre__section planif" aria-labelledby="p4">
+          <h4 class="ordre__sub" id="p4">Planification</h4>
+          <div class="planif__head">
+            <span class="badge planif__state" data-state="off"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M8 7v6M12 7v6"/></svg>Désactivée</span>
+            <span class="planif__task">\AgenticOS\sante-connecteurs</span>
+          </div>
+          <dl class="planif__next"><dt>Réglage</dt><dd>Quotidien à <b>07:30</b></dd><dt>Prochain passage</dt><dd>aucun tant qu’elle est désactivée</dd></dl>
+          <div class="planif__bar">
+            <button type="button" class="btn btn--primary">Activer</button>
+            <button type="button" class="btn btn--ghost">Modifier…</button>
+            <button type="button" class="btn btn--sm btn--ghost planif__danger">Supprimer la tâche…</button>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- E. Confirmation de suppression -->
+    <section class="panel panel--raised ordre page--form">
+      <div class="ordre__plate"><h2 class="ordre__plate-title">Lancement</h2><span class="ordre__provider">iZy OS</span></div>
+      <div class="mq__pad">
+        <header class="ordre__head" style="margin-bottom:8px"><div class="ordre__id"><h3 class="ordre__title">Santé des connecteurs claude.ai</h3><p class="ordre__slug mono">sante-connecteurs</p></div></header>
+        <section class="ordre__section planif" aria-labelledby="p5">
+          <h4 class="ordre__sub" id="p5">Planification</h4>
+          <div class="planif__confirm" role="alert">
+            <p>Supprimer <code class="planif__task">\AgenticOS\sante-connecteurs</code> du Planificateur ? L’action reste au registre et se lance toujours à la main. Désactiver suffit pour une pause.</p>
+            <div><button type="button" class="btn btn--sm btn--danger-solid">Supprimer la tâche</button><button type="button" class="btn btn--sm btn--ghost">Garder</button></div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </div>
+</section>
+
+<!-- 3. Lecture seule -->
+<section class="mq__frame">
+  <h2 class="mq__cap">3. Lecture seule : tâche héritée, tâche hors modèles, action non planifiable</h2>
+  <p class="mq__note">La raison est dite en clair. Seule la tâche héritée offre un geste : « Reprendre sous \AgenticOS\ » crée la même tâche, la relit, puis désactive l'ancienne sans la supprimer (D282).</p>
+  <div class="mq__trio">
+
+    <!-- F. Héritée -->
+    <section class="panel panel--raised ordre page--form">
+      <div class="ordre__plate"><h2 class="ordre__plate-title">Lancement</h2><span class="ordre__provider">AgentPO</span></div>
+      <div class="mq__pad">
+        <header class="ordre__head" style="margin-bottom:8px"><div class="ordre__id"><h3 class="ordre__title">Fin de sprint</h3><p class="ordre__slug mono">fin-de-sprint</p></div></header>
+        <section class="ordre__section planif" aria-labelledby="p6">
+          <h4 class="ordre__sub" id="p6">Planification</h4>
+          <div class="planif__head">
+            <span class="badge planif__state" data-state="ro"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="9" width="10" height="8"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg>À reprendre</span>
+            <span class="planif__task">\AgentPO\fin-de-sprint</span>
+          </div>
+          <dl class="planif__next"><dt>Réglage</dt><dd>Hebdomadaire, <b>mardi à 12:45</b>, toutes les 2 semaines</dd><dt>Prochain passage</dt><dd><b>mar. 8 déc. à 12:45</b></dd></dl>
+          <p class="planif__why">Tâche d’avant iZy OS, dans un autre dossier : elle tourne, mais ne se modifie pas d’ici.</p>
+          <div class="planif__bar" style="border-top:0; padding-top:0">
+            <button type="button" class="btn btn--primary">Reprendre sous \AgenticOS\</button>
+          </div>
+          <p class="planif__why" style="font-size:13px">Même réglage, même commande. L’ancienne est désactivée, pas supprimée.</p>
+        </section>
+      </div>
+    </section>
+
+    <!-- G. Hors modèles -->
+    <section class="panel panel--raised ordre page--form">
+      <div class="ordre__plate"><h2 class="ordre__plate-title">Lancement</h2><span class="ordre__provider">AgentPO</span></div>
+      <div class="mq__pad">
+        <header class="ordre__head" style="margin-bottom:8px"><div class="ordre__id"><h3 class="ordre__title">Veille réglementaire et marché</h3><p class="ordre__slug mono">veille</p></div></header>
+        <section class="ordre__section planif" aria-labelledby="p7">
+          <h4 class="ordre__sub" id="p7">Planification</h4>
+          <div class="planif__head">
+            <span class="badge planif__state" data-state="ro"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="9" width="10" height="8"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg>Hors modèles</span>
+            <span class="planif__task">\AgenticOS\veille</span>
+          </div>
+          <p class="planif__raw">Deux déclencheurs : hebdomadaire jeudi 12:45 ; à l’ouverture de session</p>
+          <dl class="planif__next"><dt>Prochain passage</dt><dd><b>jeu. 3 déc. à 12:45</b></dd></dl>
+          <p class="planif__why">Ce réglage sort des quatre modèles : il se change dans le Planificateur de tâches Windows. Le remplacer par un modèle passe par une suppression puis « Planifier… ».</p>
+        </section>
+      </div>
+    </section>
+
+    <!-- H. Non planifiable -->
+    <section class="panel panel--raised ordre page--form">
+      <div class="ordre__plate"><h2 class="ordre__plate-title">Lancement</h2><span class="ordre__provider">AgentPO</span></div>
+      <div class="mq__pad">
+        <header class="ordre__head" style="margin-bottom:8px"><div class="ordre__id"><h3 class="ordre__title">US iSYBUY depuis un besoin</h3><p class="ordre__slug mono">product-spec</p></div></header>
+        <section class="ordre__section planif" aria-labelledby="p8">
+          <h4 class="ordre__sub" id="p8">Planification</h4>
+          <p class="planif__why">Ne se planifie pas : le paramètre <code>besoin</code> est obligatoire, une tâche n’a personne pour le remplir.</p>
+        </section>
+      </div>
+    </section>
+  </div>
+</section>
+
+</main>
+<script>
+  // Démo : le segment de modèle montre les champs du modèle choisi ; les jours se cochent.
+  document.querySelectorAll('[data-sched]').forEach((block) => {
+    const show = (m) => {
+      block.querySelectorAll('[data-for]').forEach((el) => { el.hidden = !el.dataset.for.split(' ').includes(m === 'workdays' || m === 'daily' ? m : m); });
+      block.querySelectorAll('.planif__grid[data-for="daily workdays weekly"]').forEach((el) => { el.hidden = m === 'hours'; });
+      block.querySelectorAll('[data-m]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === m)));
+    };
+    block.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => show(b.dataset.m)));
+  });
+  document.querySelectorAll('.planif__day').forEach((d) => d.addEventListener('click', () => d.setAttribute('aria-pressed', String(d.getAttribute('aria-pressed') !== 'true'))));
+</script>
+</body>
+</html>
