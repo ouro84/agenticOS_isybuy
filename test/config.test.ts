@@ -90,6 +90,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
       port: 4680,
       claudePath: null,
       taskFolders: ['\\AgenticOS\\'],
+      scheduleFolder: '\\AgenticOS\\',
       operatorName: 'l\'utilisateur',
       retentionCompressAfterDays: 7,
       retentionDeleteAfterDays: 90,
@@ -110,7 +111,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
     const uncommented = example.split(/\r?\n/).map((line) => line.replace(/^# (?=[a-zA-Z]+: )/, '')).join('\n');
     const parsed = parseConfig(uncommented, { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
-    assert.equal(parsed.fromFile.length, 15);
+    assert.equal(parsed.fromFile.length, 16);
   });
 
   it('configuration d’Arnaud qui garde la production identique : dossiers et nom d’aujourd’hui, le reste par défaut', () => {
@@ -138,6 +139,7 @@ describe('clés valides', () => {
       'port: 4700',
       'claudePath: C:\\Outils\\claude.EXE',
       'taskFolders: [\'\\AgentPO\\\', \'\\AgenticOS\\\']',
+      'scheduleFolder: \'\\Planifie\\\'',
       'operatorName: "  Arnaud  "',
       'retentionCompressAfterDays: 14',
       'retentionDeleteAfterDays: 365',
@@ -156,6 +158,7 @@ describe('clés valides', () => {
       port: 4700,
       claudePath: 'C:\\Outils\\claude.EXE',
       taskFolders: ['\\AgentPO\\', '\\AgenticOS\\'],
+      scheduleFolder: '\\Planifie\\',
       operatorName: 'Arnaud',
       retentionCompressAfterDays: 14,
       retentionDeleteAfterDays: 365,
@@ -166,7 +169,7 @@ describe('clés valides', () => {
       autoRunsPerDay: 25,
     });
     assert.deepEqual(parsed.fromFile.sort(), [
-      'autoRunsPerDay', 'claudeDebugLog', 'claudePath', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'stateDir', 'subjectsDir', 'taskFolders',
+      'autoRunsPerDay', 'claudeDebugLog', 'claudePath', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'scheduleFolder', 'stateDir', 'subjectsDir', 'taskFolders',
     ]);
   });
 
@@ -267,6 +270,7 @@ describe('clés invalides : défaut et avertissement', () => {
     ['operatorName', 'operatorName: "Arnaud (PO)"', /une ligne/],
     ['operatorName', 'operatorName: "Arnaud_2"', /une ligne/],
     ['taskFolders', 'taskFolders: \\AgentPO\\', /liste/],
+    ['scheduleFolder', 'scheduleFolder: \'\\\'', /jamais la racine/],
     ['taskFolders', 'taskFolders: [AgentPO]', /\\Nom\\/],
     ['taskFolders', 'taskFolders: [\'\\a"b\\\']', /\\Nom\\/],
     ['taskFolders', `taskFolders: [${Array.from({ length: 9 }, (_, i) => `'\\D${i}\\'`).join(', ')}]`, /8 dossiers/],

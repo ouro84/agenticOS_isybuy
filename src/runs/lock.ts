@@ -16,8 +16,10 @@ import { runsDir } from './store.ts';
 export const LOCK_WAIT_MS = 20_000;
 export const PIPE_PREFIX = 'agenticos-queue-';
 /** Verrous nommés : la file (ADR-0011) et la passe de rétention (ADR-0028) ; même empreinte de dossier, noms distincts. */
-export type LockName = 'queue' | 'prune' | 'subjects';
-const LOCK_LABELS: Record<LockName, string> = { queue: 'verrou de la file', prune: 'verrou de la passe de rétention', subjects: 'verrou des sujets' };
+export type LockName = 'queue' | 'prune' | 'subjects' | 'schedule';
+const LOCK_LABELS: Record<LockName, string> = {
+  queue: 'verrou de la file', prune: 'verrou de la passe de rétention', subjects: 'verrou des sujets', schedule: 'verrou de la planification',
+};
 
 export class LockTimeoutError extends Error {
   constructor(waitMs: number, name: LockName = 'queue') {
@@ -42,8 +44,8 @@ export function lockFingerprint(dir: string): string {
  * `$LOCALAPPDATA|tmpdir/AgenticOS/locks/<empreinte>`.
  */
 export function queueLockPath(env: NodeJS.ProcessEnv = process.env, dir?: string, name: LockName = 'queue'): string {
-  // Le nom entre tel quel dans l'adresse du pipe : seuls les deux verrous connus passent.
-  if (name !== 'queue' && name !== 'prune' && name !== 'subjects') throw new Error(`nom de verrou inconnu : ${JSON.stringify(name)}`);
+  // Le nom entre tel quel dans l'adresse du pipe : seuls les verrous connus passent.
+  if (name !== 'queue' && name !== 'prune' && name !== 'subjects' && name !== 'schedule') throw new Error(`nom de verrou inconnu : ${JSON.stringify(name)}`);
   // Le verrou des sujets porte l'empreinte du dossier des sujets (jamais celle de AGENTICOS_LOCK_DIR, qui nomme la file) ;
   // hors Windows, sa socket n'est jamais posée dans le dossier des sujets lui-même.
   const explicit = name === 'subjects' ? dir : dir ?? (env.AGENTICOS_LOCK_DIR ? path.resolve(env.AGENTICOS_LOCK_DIR) : undefined);

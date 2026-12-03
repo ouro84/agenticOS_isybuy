@@ -93,6 +93,10 @@ Set-ScheduledTask -TaskPath '\AgentPO\' -TaskName 'audit-hygiene' -Action $actio
 
 Vérifier le lendemain du premier passage : la carte de l'action montre le prochain passage, le dernier résultat et aucun « lancement raté ». Un run hors `OK` t'envoie un toast Windows.
 
+### Depuis la fiche : « Reprendre sous \AgenticOS\ »
+
+Depuis le #75, le geste se fait aussi depuis la fiche de l'action (écran Actions, bloc Planification) ou en ligne de commande : `agenticos schedule reprendre <action>`. Il crée `\AgenticOS\<action>` avec le même réglage et la ligne de commande `agenticos run <action>`, la relit, puis **désactive** l'ancienne tâche de `\AgentPO\` sans la supprimer. Il ne s'applique qu'à une tâche dont le réglage est dans les quatre modèles (quotidien, jours ouvrés, hebdomadaire, toutes les N heures) et dont la commande est déjà `run <action>` ; une routine encore sous `Invoke-Routine.ps1` se bascule d'abord par les commandes ci-dessus. Pour revenir en arrière : réactiver l'ancienne tâche dans le Planificateur, désactiver ou supprimer la nouvelle depuis la fiche.
+
 ## Ce qui change par rapport à `Invoke-Routine.ps1`
 
 | Sujet | Avant | Après |

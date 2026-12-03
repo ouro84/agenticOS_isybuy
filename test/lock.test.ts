@@ -149,6 +149,17 @@ describe('verrou de la file : adresse et empreinte', () => {
     }
     assert.equal(new LockTimeoutError(20_000).message, 'verrou de la file non obtenu en 20 s');
     assert.equal(new LockTimeoutError(20_000, 'prune').message, 'verrou de la passe de rétention non obtenu en 20 s');
+    // Verrou de la planification (#75) : nom propre, distinct de la file et de la rétention, qui ne se gênent pas.
+    assert.equal(new LockTimeoutError(20_000, 'schedule').message, 'verrou de la planification non obtenu en 20 s');
+    assert.notEqual(queueLockPath({}, dir, 'schedule'), queueLockPath({}, dir, 'queue'));
+    assert.notEqual(queueLockPath({}, dir, 'schedule'), queueLockPath({}, dir, 'prune'));
+    const planning = await acquireQueueLock({ lockDir: dir, name: 'schedule', waitMs: 5_000 });
+    try {
+      await assert.rejects(acquireQueueLock({ lockDir: dir, name: 'schedule', waitMs: 0 }), /verrou de la planification non obtenu/);
+      (await acquireQueueLock({ lockDir: dir, waitMs: 5_000 })).release();
+    } finally {
+      planning.release();
+    }
     const held = await acquireQueueLock({ lockDir: dir, name: 'prune', waitMs: 5_000 });
     try {
       await assert.rejects(acquireQueueLock({ lockDir: dir, name: 'prune', waitMs: 0 }), /verrou de la passe de rétention non obtenu/);

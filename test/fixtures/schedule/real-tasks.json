@@ -1,0 +1,226 @@
+[
+ {
+  "folder": "\\AgentPO\\",
+  "name": "audit-hygiene",
+  "state": "Ready",
+  "nextRunAt": "2026-12-08T11:45:00.0000000Z",
+  "lastRunAt": "2026-12-01T11:45:00.0000000Z",
+  "lastResult": 0,
+  "triggers": [
+   {
+    "type": "Weekly",
+    "startBoundary": "2026-09-28T12:45:00",
+    "endBoundary": "",
+    "enabled": true,
+    "randomDelay": "",
+    "repetitionInterval": "",
+    "repetitionDuration": "",
+    "daysInterval": null,
+    "weeksInterval": 1,
+    "daysOfWeek": 4
+   }
+  ],
+  "actions": [
+   {
+    "execute": "C:\\WINDOWS\\System32\\conhost.exe",
+    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\AgenticOS\\src\\cli.ts\" run audit-hygiene"
+   }
+  ]
+ },
+ {
+  "folder": "\\AgentPO\\",
+  "name": "collecte-reporting",
+  "state": "Ready",
+  "nextRunAt": "2026-12-09T11:45:00.0000000Z",
+  "lastRunAt": "2026-12-02T11:45:00.0000000Z",
+  "lastResult": 0,
+  "triggers": [
+   {
+    "type": "Weekly",
+    "startBoundary": "2026-09-28T12:45:00",
+    "endBoundary": "",
+    "enabled": true,
+    "randomDelay": "",
+    "repetitionInterval": "",
+    "repetitionDuration": "",
+    "daysInterval": null,
+    "weeksInterval": 1,
+    "daysOfWeek": 8
+   }
+  ],
+  "actions": [
+   {
+    "execute": "C:\\WINDOWS\\System32\\conhost.exe",
+    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\AgenticOS\\src\\cli.ts\" run collecte-reporting"
+   }
+  ]
+ },
+ {
+  "folder": "\\AgentPO\\",
+  "name": "fin-de-sprint",
+  "state": "Ready",
+  "nextRunAt": "2026-12-14T11:45:00.0000000Z",
+  "lastRunAt": "2026-11-30T11:45:00.0000000Z",
+  "lastResult": 0,
+  "triggers": [
+   {
+    "type": "Weekly",
+    "startBoundary": "2026-10-05T12:45:00",
+    "endBoundary": "",
+    "enabled": true,
+    "randomDelay": "",
+    "repetitionInterval": "",
+    "repetitionDuration": "",
+    "daysInterval": null,
+    "weeksInterval": 2,
+    "daysOfWeek": 2
+   }
+  ],
+  "actions": [
+   {
+    "execute": "C:\\WINDOWS\\System32\\conhost.exe",
+    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\AgenticOS\\src\\cli.ts\" run fin-de-sprint"
+   }
+  ]
+ },
+ {
+  "folder": "\\AgentPO\\",
+  "name": "rafraichissement-graphe",
+  "state": "Ready",
+  "nextRunAt": "2026-12-03T11:45:00.0000000Z",
+  "lastRunAt": "2026-11-26T11:45:00.0000000Z",
+  "lastResult": 0,
+  "triggers": [
+   {
+    "type": "Weekly",
+    "startBoundary": "2026-09-28T12:45:00",
+    "endBoundary": "",
+    "enabled": true,
+    "randomDelay": "",
+    "repetitionInterval": "",
+    "repetitionDuration": "",
+    "daysInterval": null,
+    "weeksInterval": 1,
+    "daysOfWeek": 16
+   }
+  ],
+  "actions": [
+   {
+    "execute": "C:\\WINDOWS\\System32\\conhost.exe",
+    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\AgenticOS\\src\\cli.ts\" run rafraichissement-graphe"
+   }
+  ]
+ },
+ {
+  "folder": "\\AgentPO\\",
+  "name": "veille",
+  "state": "Ready",
+  "nextRunAt": "2026-12-04T11:45:00.0000000Z",
+  "lastRunAt": "2026-11-27T11:45:00.0000000Z",
+  "lastResult": 0,
+  "triggers": [
+   {
+    "type": "Weekly",
+    "startBoundary": "2026-11-18T12:45:00+01:00",
+    "endBoundary": "",
+    "enabled": true,
+    "randomDelay": "",
+    "repetitionInterval": "",
+    "repetitionDuration": "",
+    "daysInterval": null,
+    "weeksInterval": 1,
+    "daysOfWeek": 32
+   }
+  ],
+  "actions": [
+   {
+    "execute": "C:\\WINDOWS\\System32\\conhost.exe",
+    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\AgenticOS\\src\\cli.ts\" run veille"
+   }
+  ]
+ },
+ {
+  "folder": "\\AgenticOS\\",
+  "name": "prune",
+  "state": "Ready",
+  "nextRunAt": "2026-12-03T02:00:00.0000000Z",
+  "lastRunAt": "2026-12-02T02:00:01.0000000Z",
+  "lastResult": 0,
+  "triggers": [
+   {
+    "type": "Daily",
+    "startBoundary": "2026-11-24T03:00:00+01:00",
+    "endBoundary": "",
+    "enabled": true,
+    "randomDelay": "",
+    "repetitionInterval": "",
+    "repetitionDuration": "",
+    "daysInterval": 1,
+    "weeksInterval": null,
+    "daysOfWeek": null
+   }
+  ],
+  "actions": [
+   {
+    "execute": "C:\\WINDOWS\\System32\\conhost.exe",
+    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\AgenticOS\\src\\cli.ts\" run prune-runs"
+   }
+  ]
+ },
+ {
+  "folder": "\\AgenticOS\\",
+  "name": "sante-connecteurs",
+  "state": "Ready",
+  "nextRunAt": "2026-12-03T06:30:00.0000000Z",
+  "lastRunAt": "2026-12-02T06:30:01.0000000Z",
+  "lastResult": 0,
+  "triggers": [
+   {
+    "type": "Daily",
+    "startBoundary": "2026-11-24T07:30:00+01:00",
+    "endBoundary": "",
+    "enabled": true,
+    "randomDelay": "",
+    "repetitionInterval": "",
+    "repetitionDuration": "",
+    "daysInterval": 1,
+    "weeksInterval": null,
+    "daysOfWeek": null
+   }
+  ],
+  "actions": [
+   {
+    "execute": "C:\\WINDOWS\\System32\\conhost.exe",
+    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\AgenticOS\\src\\cli.ts\" run sante-connecteurs"
+   }
+  ]
+ },
+ {
+  "folder": "\\AgenticOS\\",
+  "name": "serveur",
+  "state": "Running",
+  "nextRunAt": null,
+  "lastRunAt": "2026-12-02T13:35:17.0000000Z",
+  "lastResult": 267009,
+  "triggers": [
+   {
+    "type": "Logon",
+    "startBoundary": "",
+    "endBoundary": "",
+    "enabled": true,
+    "randomDelay": "",
+    "repetitionInterval": "",
+    "repetitionDuration": "",
+    "daysInterval": null,
+    "weeksInterval": null,
+    "daysOfWeek": null
+   }
+  ],
+  "actions": [
+   {
+    "execute": "C:\\WINDOWS\\System32\\conhost.exe",
+    "arguments": "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"C:\\Poste\\AgenticOS\\scripts\\Start-Server.ps1\" -Node \"C:\\Program Files\\nodejs\\node.exe\""
+   }
+  ]
+ }
+]

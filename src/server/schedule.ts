@@ -13,6 +13,11 @@ import { execFile } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { currentConfig, MAX_TASK_FOLDERS, TASK_FOLDER_PATTERN } from '../config.ts';
+import { commandLocations, judgeTask, planifiability, reprisable, tasksOfAction } from '../schedule/command.ts';
+import type { ChoosableParam, ReadOnlyReason } from '../schedule/command.ts';
+import { describeFrequency, recognizeTriggers } from '../schedule/models.ts';
+import type { Frequency, RawTrigger } from '../schedule/models.ts';
+import type { Action } from '../registry/schema.ts';
 import type { IndexError } from './index.ts';
 import type { RunSummary } from './view.ts';
 
@@ -39,6 +44,15 @@ export interface ScheduledTask {
   lastRunAt: string | null;
   /** Dernier code de résultat (entier non signé : 0xC000013A se lit 3221225786) ; null s'il manque. */
   lastResult: number | null;
+  /** Déclencheurs tels que le Planificateur les rend (#75) ; `recognizeTriggers` les juge, jamais ce champ. */
+  triggers: RawTrigger[];
+  /** Actions de la tâche (#75) : exécutable et arguments, lus tels quels. */
+  actions: RawTaskAction[];
+}
+
+export interface RawTaskAction {
+  execute: string;
+  arguments: string;
 }
 
 export interface ScheduleSnapshot {
@@ -70,24 +84,47 @@ const SCRIPT = [
   // Une tâche illisible (accès refusé) est sautée et signalée sur l'erreur standard : elle ne fait pas échouer les autres.
   '    try {',
   '      $info = $task | Get-ScheduledTaskInfo',
+  // Déclencheurs et actions (#75) : chaînes brutes, jugées côté Node. [string] sur une durée vide rend ''.
+  '      $triggers = New-Object System.Collections.ArrayList',
+  '      foreach ($t in @($task.Triggers)) {',
+  '        [void]$triggers.Add([ordered]@{',
+  '          type = (([string]$t.CimClass.CimClassName).Replace(\'MSFT_Task\', \'\').Replace(\'Trigger\', \'\'))',
+  '          startBoundary = [string]$t.StartBoundary; endBoundary = [string]$t.EndBoundary; enabled = [bool]$t.Enabled',
+  '          randomDelay = [string]$t.RandomDelay; repetitionInterval = [string]$t.Repetition.Interval; repetitionDuration = [string]$t.Repetition.Duration',
+  '          daysInterval = $t.DaysInterval; weeksInterval = $t.WeeksInterval; daysOfWeek = $t.DaysOfWeek',
+  '        })',
+  '      }',
+  '      $actions = New-Object System.Collections.ArrayList',
+  '      foreach ($a in @($task.Actions)) { [void]$actions.Add([ordered]@{ execute = [string]$a.Execute; arguments = [string]$a.Arguments }) }',
   '      [void]$out.Add([ordered]@{',
   '        folder = $task.TaskPath; name = $task.TaskName; state = [string]$task.State',
   '        nextRunAt = & $iso $info.NextRunTime; lastRunAt = & $iso $info.LastRunTime',
   '        lastResult = [int64]$info.LastTaskResult',
+  '        triggers = $triggers.ToArray(); actions = $actions.ToArray()',
   '      })',
   '    } catch {',
   "      [Console]::Error.WriteLine('tache illisible ' + $task.TaskPath + $task.TaskName + ' : ' + $_.Exception.Message)",
   '    }',
   '  }',
   '}',
-  'ConvertTo-Json -InputObject @($out) -Compress -Depth 3',
+  'ConvertTo-Json -InputObject @($out) -Compress -Depth 5',
 ].join('\n');
 
 const ENCODED = Buffer.from(SCRIPT, 'utf16le').toString('base64');
 
 /** PowerShell 5.1 par chemin absolu : une tâche planifiée n'a pas le PATH d'une session interactive. */
-function powershellPath(env = process.env): string {
+export function powershellPath(env = process.env): string {
   return path.join(env.SystemRoot ?? env.windir ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+}
+
+/**
+ * Garde de test (#75) : sous `node --test` (NODE_TEST_CONTEXT, hérité par les process fils), ni la lecture ni l'écriture réelles du
+ * Planificateur ne s'exécutent, sauf `AGENTICOS_SCHEDULER_REAL=1`, que rien ne pose. Un test injecte un lecteur ou un écrivain factice.
+ */
+export function assertSchedulerAllowed(what: string, env = process.env): void {
+  if (env.NODE_TEST_CONTEXT !== undefined && env.AGENTICOS_SCHEDULER_REAL !== '1') {
+    throw new Error(`${what} du vrai Planificateur refusée sous node --test : injecter un faux (AGENTICOS_SCHEDULER_REAL=1 pour une preuve réelle)`);
+  }
 }
 
 /** Longueur maximale de l'erreur standard journalisée. */
@@ -115,6 +152,7 @@ export function sanitizeStderr(text: string): string | null {
  */
 export function powerShellReader(log: (line: string) => void = (line) => console.error(line)): TaskRead {
   return (folders) => {
+    assertSchedulerAllowed('Lecture');
     let child: ChildProcess | null = null;
     const output = new Promise<string>((resolve, reject) => {
       child = execFile(
@@ -181,9 +219,40 @@ export function parseTasks(output: string): ScheduledTask[] {
       nextRunAt: isoOrNull(raw.nextRunAt),
       lastRunAt: isoOrNull(raw.lastRunAt),
       lastResult: typeof raw.lastResult === 'number' && Number.isFinite(raw.lastResult) ? raw.lastResult : null,
+      triggers: parseTriggers(raw.triggers),
+      actions: parseActions(raw.actions),
     });
   }
   return tasks;
+}
+
+const text = (value: unknown, max = 600): string | null => (typeof value === 'string' ? value.slice(0, max) : null);
+const intOrNull = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) ? value : null);
+/** PowerShell 5.1 rend un objet seul, pas un tableau, quand il n'y a qu'un élément. */
+const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : value !== null && typeof value === 'object' ? [value] : []);
+
+function parseTriggers(value: unknown): RawTrigger[] {
+  const triggers: RawTrigger[] = [];
+  for (const item of listOf(value).slice(0, 10)) {
+    const raw = item as Record<string, unknown> | null;
+    if (!raw || typeof raw.type !== 'string') continue;
+    triggers.push({
+      type: raw.type.slice(0, 40), startBoundary: text(raw.startBoundary, 64), endBoundary: text(raw.endBoundary, 64), enabled: raw.enabled !== false,
+      randomDelay: text(raw.randomDelay, 32), repetitionInterval: text(raw.repetitionInterval, 32), repetitionDuration: text(raw.repetitionDuration, 32),
+      daysInterval: intOrNull(raw.daysInterval), weeksInterval: intOrNull(raw.weeksInterval), daysOfWeek: intOrNull(raw.daysOfWeek),
+    });
+  }
+  return triggers;
+}
+
+function parseActions(value: unknown): RawTaskAction[] {
+  const actions: RawTaskAction[] = [];
+  for (const item of listOf(value).slice(0, 10)) {
+    const raw = item as Record<string, unknown> | null;
+    if (!raw || typeof raw.execute !== 'string') continue;
+    actions.push({ execute: raw.execute.slice(0, 400), arguments: text(raw.arguments, 1200) ?? '' });
+  }
+  return actions;
 }
 
 /** Code lisible : décimal tant qu'il est petit (code de sortie d'un script), hexadécimal au-delà (0xC000013A). */
@@ -234,6 +303,11 @@ export class ScheduleReader {
     this.ttl = options.ttlMs ?? SCHEDULE_TTL_MS;
     this.now = options.now ?? Date.now;
     this.onChange = options.onChange;
+  }
+
+  /** Dossiers lus (validés) : sert à vérifier que `scheduleFolder` en fait partie. */
+  get folderList(): readonly string[] {
+    return this.folders;
   }
 
   /** Dernier instantané ; relance une lecture en arrière-plan s'il a vieilli (jamais deux à la fois). */
@@ -298,6 +372,17 @@ export class ScheduleReader {
     return errors;
   }
 
+  /**
+   * Relit le Planificateur après une écriture : une lecture déjà en vol a commencé avant elle et serait périmée, on l'attend puis on en lance
+   * une neuve. Ne lève jamais ; rend faux si la relecture a échoué (la vue du cache est alors périmée).
+   */
+  async refreshFresh(): Promise<boolean> {
+    if (this.inFlight) await this.inFlight.done;
+    await this.refresh();
+    // Réussie si une lecture neuve a abouti : sinon la vue servie est celle d'avant l'écriture.
+    return this.error === null;
+  }
+
   /** Arrête la lecture en cours (fermeture du serveur) ; plus aucune lecture ensuite. */
   stop(): void {
     this.stopped = true;
@@ -313,9 +398,10 @@ export class ScheduleReader {
  * (ou sa remplaçante sous `\AgenticOS\`) lance `agenticos run audit-hygiene` : le nom n'a pas changé, le rapprochement tient.
  * Si deux dossiers portent le même nom, la tâche active passe avant la désactivée, puis la plus proche à venir.
  */
-export function taskFor(actionId: string, tasks: readonly ScheduledTask[]): ScheduledTask | null {
+export function taskFor(actionId: string, tasks: readonly ScheduledTask[], systemRoot?: string): ScheduledTask | null {
   const wanted = actionId.toLowerCase();
-  const candidates = tasks.filter((task) => task.name.toLowerCase() === wanted);
+  // Avec `systemRoot`, une tâche qui lance `run <action>` sous un autre nom compte aussi (#75).
+  const candidates = systemRoot === undefined ? tasks.filter((task) => task.name.toLowerCase() === wanted) : tasksOfAction(actionId, tasks, systemRoot);
   if (candidates.length === 0) return null;
   const rank = (task: ScheduledTask): [number, number] => [
     task.state === 'Disabled' ? 1 : 0,
@@ -373,5 +459,97 @@ export function plannedView(actionId: string, task: ScheduledTask, summaries: re
     lastTaskRunAt: task.lastRunAt,
     lastRun: latest ? { id: latest.id, status: latest.status, at: startOf(latest) } : null,
     missed,
+  };
+}
+
+// --- Planification d'une action (#75, ADR-0051) ----------------------------------------------------------------------
+
+export interface PlanningTaskView {
+  /** Chemin de la tâche, ex. `\AgenticOS\audit-hygiene`. */
+  path: string;
+  state: string;
+  /** Faux seulement pour une tâche désactivée. */
+  enabled: boolean;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  /** Modifiable depuis l'écran : dans `scheduleFolder`, modèle reconnu, commande de la forme écrite. */
+  modifiable: boolean;
+  /** Raison d'une lecture seule ; null si modifiable. */
+  reason: ReadOnlyReason | null;
+  /** Texte de la raison (libellé du déclencheur lu pour `hors-modeles`) ; null si modifiable. */
+  detail: string | null;
+  /** Modèle reconnu (même pour une tâche héritée, qui s'affiche) ; null hors modèles. */
+  frequency: Frequency | null;
+  /** Réglage en une phrase : modèle reconnu, sinon le déclencheur lu. */
+  label: string;
+  /** Jour d'ancrage du déclencheur reconnu (`YYYY-MM-DD`), pour l'aperçu d'un intervalle de semaines. */
+  startDate: string | null;
+  /** Paramètres écrits dans la commande (hors défauts), quand elle a la forme écrite ; {} sinon. */
+  params: Record<string, string>;
+  /** Une tâche héritée se reprend : déclencheur dans les modèles et commande de la forme `run <action>`. */
+  reprisable: boolean;
+  /** Vrai quand node ou cli.ts lus dans la commande diffèrent de ceux du poste (réécrits à l'enregistrement ou à l'activation). Les chemins eux-mêmes ne sortent pas : /api/actions ne porte aucun chemin. */
+  commandForeign: boolean;
+}
+
+export interface PlanningView {
+  scheduleFolder: string;
+  /** Pourquoi la planification est indisponible (dossier hors `taskFolders`), sinon null. */
+  unavailable: string | null;
+  planifiable: boolean;
+  /** Pourquoi l'action ne se planifie pas ; null si elle se planifie. */
+  reason: string | null;
+  /** Paramètres que le formulaire peut choisir (facultatifs, string à motif). */
+  choosable: ChoosableParam[];
+  task: PlanningTaskView | null;
+  /** Autres tâches du même nom dans d'autres dossiers lus (chemins) : l'action partirait plusieurs fois. */
+  others: string[];
+}
+
+export interface PlanningContext {
+  scheduleFolder: string;
+  systemRoot: string;
+  /** Message de `scheduleFolderProblem`, ou null. */
+  unavailable: string | null;
+  /** `process.execPath` et racine du code du poste : sans eux, `commandForeign` reste faux. */
+  nodePath?: string;
+  root?: string;
+}
+
+/** Ce que la fiche d'une action montre de sa planification. Pur : le Planificateur lu et le registre sont injectés. */
+export function planningView(
+  action: Pick<Action, 'id' | 'runner' | 'params'>, tasks: readonly ScheduledTask[], context: PlanningContext,
+): PlanningView {
+  const planifiable = planifiability(action);
+  const base = { scheduleFolder: context.scheduleFolder, unavailable: context.unavailable };
+  if (!planifiable.ok) return { ...base, planifiable: false, reason: planifiable.reason, choosable: [], task: null, others: [] };
+  const candidates = tasksOfAction(action.id, tasks, context.systemRoot);
+  const inFolder = (candidate: ScheduledTask): boolean => candidate.folder.toLowerCase() === context.scheduleFolder.toLowerCase();
+  const named = (candidate: ScheduledTask): boolean => candidate.name.toLowerCase() === action.id.toLowerCase();
+  // La tâche de scheduleFolder au nom de l'action passe avant tout (même désactivée), puis une autre de scheduleFolder, puis les autres
+  // dossiers (active avant désactivée) : sinon la fiche proposerait une reprise que le CLI refuse.
+  const task = candidates.length === 0 ? null
+    : candidates.find((candidate) => inFolder(candidate) && named(candidate))
+    ?? candidates.find((candidate) => inFolder(candidate))
+    ?? taskFor(action.id, candidates, context.systemRoot);
+  const others = candidates.filter((other) => other !== task);
+  if (task === null) return { ...base, planifiable: true, reason: null, choosable: planifiable.choosable, task: null, others: [] };
+  const verdict = judgeTask(action, task, context);
+  const recognized = recognizeTriggers(task.triggers);
+  const taken = verdict.modifiable ? null : reprisable(action, task, context);
+  const read = commandLocations(task, context.systemRoot);
+  const differs = read !== null && context.nodePath !== undefined && context.root !== undefined
+    && (read.node.toLowerCase() !== context.nodePath.toLowerCase() || read.cli.toLowerCase() !== `${context.root}\\src\\cli.ts`.toLowerCase());
+  return {
+    ...base, planifiable: true, reason: null, choosable: planifiable.choosable,
+    task: {
+      path: `${task.folder}${task.name}`, state: task.state, enabled: task.state !== 'Disabled', nextRunAt: task.nextRunAt, lastRunAt: task.lastRunAt,
+      modifiable: verdict.modifiable, reason: verdict.modifiable ? null : verdict.reason, detail: verdict.modifiable ? null : verdict.detail,
+      frequency: recognized.frequency, label: recognized.frequency ? describeFrequency(recognized.frequency) : recognized.label,
+      startDate: recognized.startDate, params: verdict.params ?? {},
+      reprisable: taken !== null && taken.ok && task.folder.toLowerCase() !== context.scheduleFolder.toLowerCase(),
+      commandForeign: differs,
+    },
+    others: others.map((other) => `${other.folder}${other.name}`),
   };
 }

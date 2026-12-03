@@ -1,6 +1,6 @@
 # ADR-0004 — Le Planificateur de tâches Windows reste l'ordonnanceur
 
-Statut : Acceptée · 8 octobre 2026 · Précisée par ADR-0018 (lecture des tâches)
+Statut : Acceptée · 8 octobre 2026 · Précisée par ADR-0018 (lecture des tâches) et ADR-0051 (écriture par `agenticos schedule`, qui remplace `schedule sync`)
 
 ## Contexte
 
