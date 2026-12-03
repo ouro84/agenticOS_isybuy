@@ -28,9 +28,8 @@ describe('pillOf', () => {
     assert.equal(pill.state, 'on');
     assert.equal(pill.label, 'Auto');
     assert.deepEqual([pill.count, pill.cap], ['3', '/10']);
-    assert.equal(pill.pressed, false);
     assert.equal(pill.title, '3 départs automatiques sur 10 aujourd’hui. Cliquer pour mettre en pause.');
-    assert.match(pill.aria, /^Autonomie en marche : 3 départs automatiques sur 10 aujourd’hui\. Mettre en pause\.$/);
+    assert.equal(pill.aria, 'Auto 3/10 — 3 départs automatiques sur 10 aujourd’hui, cliquer pour mettre en pause');
     assert.equal(pill.disabled, false);
   });
 
@@ -46,9 +45,8 @@ describe('pillOf', () => {
     assert.equal(pill.state, 'pause');
     assert.equal(pill.label, 'Pause autonome');
     assert.equal(pill.count, null);
-    assert.equal(pill.pressed, true);
     assert.equal(pill.title, 'En pause depuis 11 h 02 : rien d’automatique ne part. Cliquer pour reprendre.');
-    assert.match(pill.aria, /^Autonomie en pause depuis 11 h 02 : rien d’automatique ne part\. Reprendre\.$/);
+    assert.equal(pill.aria, 'Pause autonome depuis 11 h 02 — cliquer pour reprendre');
   });
 
   it('plafond atteint : ocre, « Plafond atteint », dit ce que fera le clic', () => {
@@ -57,17 +55,33 @@ describe('pillOf', () => {
     assert.equal(pill.label, 'Plafond atteint');
     assert.deepEqual([pill.count, pill.cap], ['10', '/10']);
     assert.equal(pill.title, 'Plafond atteint : 10 départs automatiques aujourd’hui ; les suivants attendront demain. Cliquer pour mettre en pause.');
-    assert.match(pill.aria, /Mettre en pause\.$/);
+    assert.match(pill.aria, /^Plafond atteint 10\/10 — .*cliquer pour mettre en pause$/);
   });
 
   it('au-delà du plafond (champ forgé, runs en cours de création) : toujours « plafond atteint »', () => {
     assert.equal(pillOf(state({ declenches: { today: 12, cap: 10 } }))!.state, 'cap');
   });
 
-  it('plafond à 0 : tout est coupé, la pastille le dit', () => {
+  it('plafond à 0 : « Coupé », pas « plafond atteint » ni « demain »', () => {
     const pill = pillOf(state({ declenches: { today: 0, cap: 0 } }))!;
-    assert.equal(pill.state, 'cap');
-    assert.match(pill.title, /^Plafond atteint : 0 départ automatique/);
+    assert.equal(pill.label, 'Coupé');
+    assert.equal(pill.count, null);
+    assert.equal(pill.title, 'Départs d’événement coupés (autoRunsPerDay: 0). Cliquer pour mettre en pause.');
+    assert.ok(!/Plafond atteint|demain/.test(`${pill.title} ${pill.aria}`));
+    assert.ok(pill.aria.startsWith('Coupé'));
+  });
+
+  it('le nom accessible commence toujours par le texte visible (WCAG 2.5.3)', () => {
+    const states = [
+      state(), state({ declenches: { today: 10, cap: 10 } }), state({ declenches: { today: 0, cap: 0 } }),
+      state({ pause: { active: true, at: null } }), state({ readable: false, error: 'x' }),
+      (({ declenches: _d, ...old }) => old as AutonomyState)(state()),
+    ];
+    for (const s of states) {
+      const pill = pillOf(s)!;
+      const shown = pill.count === null ? pill.label : `${pill.label} ${pill.count}${pill.cap}`;
+      assert.ok(pill.aria.startsWith(shown), `${pill.aria} ne commence pas par ${shown}`);
+    }
   });
 
   it('la pause passe avant le plafond', () => {
@@ -81,6 +95,7 @@ describe('pillOf', () => {
     assert.equal(pill.state, 'unreadable');
     assert.equal(pill.label, 'Illisible');
     assert.equal(pill.disabled, true);
+    assert.ok(pill.aria.startsWith('Illisible'));
     assert.match(pill.title, /autonomie\.json illisible : rien d’automatique ne part/);
     // Illisible mais en pause déclarée ailleurs : la lecture a échoué, on ne sait pas : toujours « illisible ».
   });
@@ -109,14 +124,32 @@ describe('Header : la pastille est dans les outils, avant iZy, sur tous les écr
 
 describe('composant : un clic bascule la pause par la route existante', () => {
   const tsx = read('components', 'AutonomyPill.tsx');
-  it('relit l’état par useAutonomy, bascule par setPause, aria-pressed et aria-label du modèle', () => {
+  it('relit l’état par useAutonomy, bascule par setPause, aria-label du modèle, sans aria-pressed ni disabled', () => {
     assert.match(tsx, /useAutonomy\(/);
     assert.match(tsx, /setPause\(!/);
-    assert.match(tsx, /aria-pressed=\{pill\.pressed\}/);
+    assert.ok(!/aria-pressed/.test(tsx), 'pas d’aria-pressed : le nom accessible dit l’action');
+    assert.ok(!/\n\s+disabled=/.test(tsx), 'aria-disabled, jamais disabled : le focus et l’infobulle restent');
+    assert.match(tsx, /aria-disabled=\{inactive \? 'true' : undefined\}/);
+    assert.match(tsx, /if \(inactive\) return;/, 'le clic est ignoré pendant la requête et à l’état illisible');
     assert.match(tsx, /aria-label=\{pill\.aria\}/);
     assert.match(tsx, /title=\{pill\.title\}/);
     assert.match(tsx, /className="topbar__auto"/);
     assert.match(tsx, /data-state=\{pill\.state\}/);
+  });
+});
+
+describe('composant : un échec du POST s’affiche', () => {
+  const tsx = read('components', 'AutonomyPill.tsx');
+  it('le message d’erreur est montré en role="alert" sous la pastille', () => {
+    assert.match(tsx, /catch \(err\)[\s\S]*setError\(/);
+    assert.match(tsx, /role="alert"/);
+    assert.match(tsx, /className="topbar__auto-err"/);
+    assert.match(bare(read('autonomy.css')), /\.topbar__auto-err\s*\{/);
+  });
+  it('le CSS vise aria-disabled, plus :disabled', () => {
+    const css = bare(read('autonomy.css'));
+    assert.match(css, /\.topbar__auto\[aria-disabled='true'\]\s*\{/);
+    assert.ok(!/\.topbar__auto:disabled/.test(css));
   });
 });
 

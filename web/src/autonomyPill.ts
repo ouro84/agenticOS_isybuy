@@ -12,10 +12,13 @@ export interface Pill {
   count: string | null;
   /** Plafond (« /10 »), ou null. */
   cap: string | null;
-  /** `aria-pressed` : vrai en pause. */
-  pressed: boolean;
+  /** Rendu `aria-disabled` (le focus et l'infobulle restent au clavier) : rien à basculer. */
   disabled: boolean;
   title: string;
+  /**
+   * Nom accessible : il commence par le texte visible (« Auto 3/10 », WCAG 2.5.3), puis dit l'action. Pas d'`aria-pressed` :
+   * l'action est dans le nom, l'état dans le libellé.
+   */
   aria: string;
 }
 
@@ -27,20 +30,22 @@ export function hourLabel(iso: string | null): string {
   return `${String(d.getHours()).padStart(2, '0')} h ${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+/** Texte visible de la pastille (libellé, puis « 3/10 ») : le nom accessible commence par lui. */
+const visible = (label: string, count: string | null, cap: string | null): string => (count === null ? label : `${label} ${count}${cap ?? ''}`);
+
 const departs = (n: number): string => `${n} ${n > 1 ? 'départs automatiques' : 'départ automatique'}`;
 
 export function pillOf(state: AutonomyState | null): Pill | null {
   if (state === null) return null;
-  const base = { count: null, cap: null, pressed: false, disabled: false };
+  const base = { count: null, cap: null, disabled: false };
   if (state.pause.active) {
     const since = state.pause.at === null ? '' : ` depuis ${hourLabel(state.pause.at)}`;
     return {
       ...base,
       state: 'pause',
       label: 'Pause autonome',
-      pressed: true,
       title: `En pause${since} : rien d’automatique ne part. Cliquer pour reprendre.`,
-      aria: `Autonomie en pause${since} : rien d’automatique ne part. Reprendre.`,
+      aria: `Pause autonome${since} — cliquer pour reprendre`,
     };
   }
   if (!state.readable) {
@@ -50,7 +55,7 @@ export function pillOf(state: AutonomyState | null): Pill | null {
       label: 'Illisible',
       disabled: true,
       title: 'autonomie.json illisible : rien d’automatique ne part. Corriger le fichier.',
-      aria: 'Autonomie : autonomie.json illisible, rien d’automatique ne part.',
+      aria: 'Illisible — autonomie.json illisible, rien d’automatique ne part',
     };
   }
   const d = state.declenches;
@@ -60,7 +65,17 @@ export function pillOf(state: AutonomyState | null): Pill | null {
       state: 'on',
       label: 'Auto',
       title: 'Autonomie en marche. Cliquer pour mettre en pause.',
-      aria: 'Autonomie en marche. Mettre en pause.',
+      aria: 'Auto — cliquer pour mettre en pause',
+    };
+  }
+  if (d.cap === 0) {
+    // Plafond à 0 : coupé par la configuration, ce n'est pas un plafond atteint.
+    return {
+      ...base,
+      state: 'cap',
+      label: 'Coupé',
+      title: 'Départs d’événement coupés (autoRunsPerDay: 0). Cliquer pour mettre en pause.',
+      aria: 'Coupé — départs d’événement coupés (autoRunsPerDay: 0), cliquer pour mettre en pause',
     };
   }
   const counts = { count: String(d.today), cap: `/${d.cap}` };
@@ -72,7 +87,7 @@ export function pillOf(state: AutonomyState | null): Pill | null {
       state: 'cap',
       label: 'Plafond atteint',
       title: `Plafond atteint : ${said}. Cliquer pour mettre en pause.`,
-      aria: `Autonomie : plafond atteint, ${said}. Mettre en pause.`,
+      aria: `${visible('Plafond atteint', counts.count, counts.cap)} — ${said}, cliquer pour mettre en pause`,
     };
   }
   const said = d.today === 0 ? `aucun départ automatique aujourd’hui (plafond : ${d.cap})` : `${departs(d.today)} sur ${d.cap} aujourd’hui`;
@@ -82,6 +97,6 @@ export function pillOf(state: AutonomyState | null): Pill | null {
     state: 'on',
     label: 'Auto',
     title: `${said.charAt(0).toUpperCase()}${said.slice(1)}. Cliquer pour mettre en pause.`,
-    aria: `Autonomie en marche : ${said}. Mettre en pause.`,
+    aria: `${visible('Auto', counts.count, counts.cap)} — ${said}, cliquer pour mettre en pause`,
   };
 }
