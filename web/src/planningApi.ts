@@ -5,7 +5,7 @@
 import { ApiError } from './api.ts';
 import type { Frequency } from '../../src/schedule/models.ts';
 
-export type ReadOnlyReason = 'non-planifiable' | 'heritee' | 'hors-modeles' | 'commande';
+export type ReadOnlyReason = 'non-planifiable' | 'heritee' | 'hors-modeles' | 'commande' | 'autre-nom';
 
 export interface PlanningTask {
   /** Chemin de la tâche, ex. `\AgenticOS\audit-hygiene`. */
@@ -25,6 +25,8 @@ export interface PlanningTask {
   /** Paramètres écrits dans la commande de la tâche, hors défauts. */
   params: Record<string, string>;
   reprisable: boolean;
+  /** Emplacements de node et de cli.ts lus quand ils diffèrent de ceux du poste ; null sinon. */
+  commandRead: { node: string; cli: string } | null;
 }
 
 export interface ChoosableParam {
@@ -41,8 +43,10 @@ export interface PlanningView {
   reason: string | null;
   choosable: ChoosableParam[];
   task: PlanningTask | null;
-  /** Autres tâches du même nom dans d'autres dossiers lus. */
+  /** Autres tâches qui lancent la même action (même nom ailleurs, ou autre nom). */
   others: string[];
+  /** Vrai quand l'écriture a réussi mais que la relecture du Planificateur a échoué : cette vue est celle d'avant. */
+  stale?: boolean;
 }
 
 export type ScheduleChange =
@@ -52,13 +56,14 @@ export type ScheduleChange =
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const strOrNull = (v: unknown): boolean => v === null || isStr(v);
-const REASONS: readonly unknown[] = ['non-planifiable', 'heritee', 'hors-modeles', 'commande'];
+const REASONS: readonly unknown[] = ['non-planifiable', 'heritee', 'hors-modeles', 'commande', 'autre-nom'];
 
 function isTask(v: unknown): v is PlanningTask {
   return (
     isObject(v) && isStr(v.path) && isStr(v.state) && typeof v.enabled === 'boolean' && strOrNull(v.nextRunAt) && strOrNull(v.lastRunAt) &&
     typeof v.modifiable === 'boolean' && (v.reason === null || REASONS.includes(v.reason)) && strOrNull(v.detail) &&
-    (v.frequency === null || isObject(v.frequency)) && isStr(v.label) && strOrNull(v.startDate) && isObject(v.params) && typeof v.reprisable === 'boolean'
+    (v.frequency === null || isObject(v.frequency)) && isStr(v.label) && strOrNull(v.startDate) && isObject(v.params) && typeof v.reprisable === 'boolean' &&
+    (v.commandRead == null || (isObject(v.commandRead) && isStr(v.commandRead.node) && isStr(v.commandRead.cli)))
   );
 }
 
@@ -103,5 +108,5 @@ export async function postSchedule(actionId: string, change: ScheduleChange, sig
   if (!res.ok) throw await errorOf(res);
   const body: unknown = await res.json();
   if (!isObject(body) || !isPlanningView(body.planning)) throw new ApiError(502, 'Réponse de /api/schedule inattendue.');
-  return body.planning;
+  return body.stale === true ? { ...body.planning, stale: true } : body.planning;
 }

@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { ApiError } from '../web/src/api.ts';
 import { isPlanningView, postSchedule } from '../web/src/planningApi.ts';
-import { checkDraft, draftFrom, frequencyOf, paramProblem, paramsToSend, previewText } from '../web/src/planningModel.ts';
+import { checkDraft, DATE_PARAM_HINT, draftFrom, frequencyOf, isDateParam, isDraftDirty, keepsEditing, paramProblem, paramsToSend, previewText, servedAction } from '../web/src/planningModel.ts';
+import type { PlanningView } from '../web/src/planningApi.ts';
 import type { Frequency } from '../src/schedule/models.ts';
 
 const WEB = join(import.meta.dirname, '..', 'web', 'src');
@@ -146,5 +147,92 @@ describe('câblage', () => {
     const block = read('components/PlanningBlock.tsx');
     assert.ok(block.includes('view.scheduleFolder'));
     assert.ok(!/\\\\AgenticOS\\\\/.test(block));
+  });
+});
+
+describe('paramètre de date', () => {
+  it('reconnu par le motif (deux écritures) ou par le nom', () => {
+    assert.equal(isDateParam({ name: 'date', pattern: '([0-9]{4}-[0-9]{2}-[0-9]{2})?', default: null }), true);
+    assert.equal(isDateParam({ name: 'jour', pattern: '\\d{4}-\\d{2}-\\d{2}', default: null }), true);
+    assert.equal(isDateParam({ name: 'Date', pattern: '.+', default: null }), true);
+    assert.equal(isDateParam({ name: 'equipe', pattern: 'OT|RAS', default: 'OT' }), false);
+    assert.match(DATE_PARAM_HINT, /^Laisser vide pour viser la prochaine séance ; une date fixe vise la même séance à chaque passage\.$/);
+  });
+});
+
+describe('relecture servie : ne casse pas ce que l’utilisateur fait', () => {
+  const viewOf = (over: Record<string, unknown> = {}) => view({ task: task(over) }) as unknown as PlanningView;
+  const read = viewOf();
+  const clean = draftFrom({ type: 'quotidien', heure: '07:30' });
+
+  it('brouillon propre et pas d’écriture : reset ; brouillon modifié ou écriture en cours : la vue seule', () => {
+    assert.equal(servedAction({ busy: false, draft: clean, view: read }), 'reset');
+    assert.equal(servedAction({ busy: false, draft: { ...clean, heure: '09:00' }, view: read }), 'view-only');
+    assert.equal(servedAction({ busy: true, draft: clean, view: read }), 'view-only');
+    assert.equal(servedAction({ busy: true, draft: { ...clean, heure: '09:00' }, view: read }), 'view-only');
+  });
+
+  it('un paramètre vide ou des jours dans un autre ordre ne comptent pas comme une modification', () => {
+    const weekly = viewOf({ frequency: { type: 'hebdomadaire', jours: ['lun', 'jeu'], heure: '12:45', semaines: 2 }, params: {} });
+    const draft = draftFrom({ type: 'hebdomadaire', jours: ['lun', 'jeu'], heure: '12:45', semaines: 2 });
+    assert.equal(isDraftDirty({ ...draft, jours: ['jeu', 'lun'], params: { equipe: '' } }, weekly), false);
+    assert.equal(isDraftDirty({ ...draft, params: { equipe: 'RAS' } }, weekly), true);
+  });
+
+  it('formulaire ouvert gardé tant que la tâche est la même', () => {
+    assert.equal(keepsEditing(read, viewOf(), true), true);
+    assert.equal(keepsEditing(read, viewOf(), false), false);
+    assert.equal(keepsEditing(read, viewOf({ enabled: false }), true), false);
+    assert.equal(keepsEditing(read, view() as unknown as PlanningView, true), false);
+  });
+});
+
+describe('bloc : relecture, focus, texte', () => {
+  const block = readFileSync(join(WEB, 'components/PlanningBlock.tsx'), 'utf8');
+
+  it('la relecture dépend du contenu (JSON), jamais de l’identité de l’objet servi', () => {
+    assert.match(block, /const servedKey = useMemo\(\(\) => JSON\.stringify\(served\), \[served\]\)/);
+    assert.match(block, /\}, \[servedKey\]\);/);
+    assert.ok(!/\}, \[served\]\);/.test(block));
+    assert.match(block, /servedAction\(\{ busy: local\.busy, draft: local\.draft, view: local\.view \}\)/);
+  });
+
+  it('confirmation de suppression : groupe nommé (plus d’alerte), focus sur « Supprimer la tâche », rendu à « Supprimer la tâche… » après « Garder »', () => {
+    const confirm = block.slice(block.indexOf('planif__confirm'), block.indexOf('Garder'));
+    assert.match(confirm, /role="group" aria-labelledby=/);
+    assert.ok(!confirm.includes('role="alert"'));
+    assert.match(block, /ref=\{confirmRef\}/);
+    assert.match(block, /ref=\{deleteRef\}/);
+    assert.match(block, /setFocusTarget\('confirm'\)/);
+    assert.match(block, /setFocusTarget\('delete'\)/);
+  });
+
+  it('focus rendu à « Modifier… » et à « Planifier… » quand le formulaire se referme', () => {
+    assert.match(block, /ref=\{modifyRef\}/);
+    assert.match(block, /ref=\{planRef\}/);
+    assert.match(block, /setFocusTarget\('modify'\)/);
+    assert.match(block, /setFocusTarget\('plan'\)/);
+  });
+
+  it('textes : hors modèles, relecture en attente, commande lue, aide de date, raison autre-nom', () => {
+    assert.match(block, /supprimer la tâche dans le Planificateur de tâches Windows, puis planifier depuis la fiche/);
+    assert.ok(!block.includes('passe par une suppression'));
+    assert.match(block, /Enregistré ; relecture du Planificateur en attente\./);
+    assert.match(block, /Commande lue : \{task\.commandRead\.node\} \{task\.commandRead\.cli\} ; sera réécrite au prochain enregistrement ou à l’activation\./);
+    assert.match(block, /isDateParam\(param\)/);
+    assert.match(block, /Gérée hors de la fiche/);
+  });
+});
+
+describe('postSchedule : relecture en attente', () => {
+  it('stale du serveur reporté sur la vue rendue', async () => {
+    globalThis.fetch = (async () => new Response(JSON.stringify({ planning: view({ task: task() }), stale: true }), { status: 200 })) as typeof fetch;
+    assert.equal((await postSchedule('a', { op: 'enable' })).stale, true);
+    globalThis.fetch = (async () => new Response(JSON.stringify({ planning: view({ task: task() }) }), { status: 200 })) as typeof fetch;
+    assert.equal((await postSchedule('a', { op: 'enable' })).stale, undefined);
+  });
+  it('isPlanningView accepte autre-nom et commandRead', () => {
+    assert.equal(isPlanningView(view({ task: task({ reason: 'autre-nom', modifiable: false, detail: 'x', commandRead: { node: 'a', cli: 'b' } }) })), true);
+    assert.equal(isPlanningView(view({ task: task({ commandRead: { node: 1 } }) })), false);
   });
 });

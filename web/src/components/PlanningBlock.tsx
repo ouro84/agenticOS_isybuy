@@ -4,14 +4,17 @@
 // par le serveur, qui lance `agenticos schedule` puis relit le Planificateur : le bloc n'affiche que ce qu'il rend.
 // Maquette validée : docs/design/planifier-75/maquette.html.
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { WEEKDAYS, WEEKDAY_NAMES } from '../../../src/schedule/models.ts';
 import type { ModelType, Weekday } from '../../../src/schedule/models.ts';
 import { formatWhen } from '../format.ts';
 import { postSchedule } from '../planningApi.ts';
 import type { PlanningView, ScheduleChange } from '../planningApi.ts';
-import { checkDraft, DAY_SHORT, describeFrequency, draftFrom, HOUR_CHOICES, MODEL_LABELS, paramProblem, paramsToSend, previewText, WEEK_CHOICES } from '../planningModel.ts';
+import {
+  checkDraft, DATE_PARAM_HINT, DAY_SHORT, describeFrequency, draftFrom, HOUR_CHOICES, isDateParam, keepsEditing, MODEL_LABELS, paramProblem, paramsToSend, previewText,
+  servedAction, WEEK_CHOICES,
+} from '../planningModel.ts';
 import type { Draft } from '../planningModel.ts';
 import '../planning.css';
 
@@ -61,13 +64,40 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
   const [editing, setEditing] = useState(task !== null && task.modifiable && task.enabled);
   const [draft, setDraft] = useState<Draft>(() => draftFrom(task?.frequency ?? null, task?.params ?? {}));
 
-  // Une relecture du serveur (liste des actions) remplace l'état local et rouvre le formulaire sur le réglage lu.
+  // Focus rendu au bouton déclencheur quand la confirmation de suppression ou le formulaire se referme, et donné au bouton « Supprimer la
+  // tâche » quand la confirmation s'ouvre.
+  const [focusTarget, setFocusTarget] = useState<'delete' | 'confirm' | 'modify' | 'plan' | null>(null);
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const modifyRef = useRef<HTMLButtonElement>(null);
+  const planRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
+    if (focusTarget === null) return;
+    const target = { delete: deleteRef, confirm: confirmRef, modify: modifyRef, plan: planRef }[focusTarget].current;
+    if (target) {
+      target.focus();
+      setFocusTarget(null);
+    }
+  }, [focusTarget, confirmDelete, editing]);
+
+  // Une `planning` servie (relecture toutes les 60 s, événement de run) ne remplace l'état local que si son contenu a changé : la clé est le
+  // JSON, pas l'identité de l'objet. Pendant une écriture, ou quand le brouillon diffère déjà du réglage lu, seule la vue affichée se met à
+  // jour : le formulaire ouvert, le brouillon et la confirmation de suppression restent.
+  const servedKey = useMemo(() => JSON.stringify(served), [served]);
+  const latest = useRef({ busy, draft, view, editing });
+  latest.current = { busy, draft, view, editing };
+  useEffect(() => {
+    const local = latest.current;
+    const action = servedAction({ busy: local.busy, draft: local.draft, view: local.view });
     setView(served);
-    setDraft(draftFrom(served.task?.frequency ?? null, served.task?.params ?? {}));
-    setEditing(served.task !== null && served.task.modifiable && served.task.enabled);
-    setConfirmDelete(false);
-  }, [served]);
+    if (action === 'reset') {
+      setDraft(draftFrom(served.task?.frequency ?? null, served.task?.params ?? {}));
+      setEditing(keepsEditing(local.view, served, local.editing) || (served.task !== null && served.task.modifiable && served.task.enabled));
+      setConfirmDelete((open) => open && served.task !== null && served.task.modifiable);
+    }
+    // `served` n'est lu que quand sa clé change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [servedKey]);
 
   const now = nowProp ?? Date.now();
 
@@ -106,7 +136,12 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
   ) : null;
   const othersLine = view.others.length > 0 ? (
     <p className="planif__others">
-      Le même nom existe aussi dans {view.others.map((path) => path).join(', ')} : l’action partirait plusieurs fois.
+      Une autre tâche lance aussi cette action ({view.others.map((path) => path).join(', ')}) : elle partirait plusieurs fois.
+    </p>
+  ) : null;
+  const staleLine = view.stale ? (
+    <p className="planif__why" role="status">
+      Enregistré ; relecture du Planificateur en attente.
     </p>
   ) : null;
 
@@ -120,11 +155,14 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
             idBase={idBase} view={view} draft={draft} setDraft={setDraft} busy={busy} now={now} anchor={undefined}
             saveLabel="Créer la tâche"
             onSave={(change) => void send(change)}
-            onCancel={() => setEditing(false)}
+            onCancel={() => {
+              setEditing(false);
+              setFocusTarget('plan');
+            }}
           />
         ) : (
           <div>
-            <button type="button" className="btn" disabled={busy} onClick={() => setEditing(true)}>
+            <button type="button" className="btn" ref={planRef} disabled={busy} onClick={() => setEditing(true)}>
               <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <circle cx="12" cy="12" r="8.5" />
                 <path d="M12 7.5V12l3 2" />
@@ -134,6 +172,7 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
           </div>
         )}
         {othersLine}
+        {staleLine}
         {errorLine}
       </>,
     );
@@ -156,7 +195,7 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
   const head = (
     <div className="planif__head">
       {task.modifiable ? <StateBadge kind={task.enabled ? 'on' : 'off'} label={task.enabled ? 'Active' : 'Désactivée'} /> : (
-        <StateBadge kind="ro" label={task.reason === 'heritee' ? 'À reprendre' : task.reason === 'hors-modeles' ? 'Hors modèles' : 'Lecture seule'} />
+        <StateBadge kind="ro" label={task.reason === 'heritee' ? 'À reprendre' : task.reason === 'hors-modeles' ? 'Hors modèles' : task.reason === 'autre-nom' ? 'Gérée hors de la fiche' : 'Lecture seule'} />
       )}
       <span className="planif__task">{task.path}</span>
     </div>
@@ -173,7 +212,7 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
           <p className="planif__why">Tâche d’avant iZy OS, dans un autre dossier : elle tourne, mais ne se modifie pas d’ici.</p>
         ) : task.reason === 'hors-modeles' ? (
           <p className="planif__why">
-            Ce réglage sort des quatre modèles : il se change dans le Planificateur de tâches Windows. Le remplacer par un modèle passe par une suppression puis « Planifier… ».
+            Ce réglage sort des quatre modèles : il se change dans le Planificateur de tâches Windows. Pour le remplacer par un modèle, supprimer la tâche dans le Planificateur de tâches Windows, puis planifier depuis la fiche.
           </p>
         ) : (
           <p className="planif__why">{task.detail ?? 'Cette tâche ne se modifie pas d’ici.'}</p>
@@ -191,6 +230,7 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
           </>
         ) : null}
         {othersLine}
+        {staleLine}
         {errorLine}
       </>,
     );
@@ -200,15 +240,21 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
   if (confirmDelete) {
     return shell(
       <>
-        <div className="planif__confirm" role="alert">
-          <p>
+        <div className="planif__confirm" role="group" aria-labelledby={`${idBase}-confirm`}>
+          <p id={`${idBase}-confirm`}>
             Supprimer <code className="planif__task">{task.path}</code> du Planificateur ? L’action reste au registre et se lance toujours à la main. Désactiver suffit pour une pause.
           </p>
           <div>
-            <button type="button" className="btn btn--sm btn--danger-solid" disabled={busy} onClick={() => void send({ op: 'delete' })}>
+            <button type="button" className="btn btn--sm btn--danger-solid" ref={confirmRef} disabled={busy} onClick={() => void send({ op: 'delete' })}>
               Supprimer la tâche
             </button>
-            <button type="button" className="btn btn--sm btn--ghost" disabled={busy} onClick={() => setConfirmDelete(false)}>
+            <button
+              type="button" className="btn btn--sm btn--ghost" disabled={busy}
+              onClick={() => {
+                setConfirmDelete(false);
+                setFocusTarget('delete');
+              }}
+            >
               Garder
             </button>
           </div>
@@ -219,7 +265,13 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
   }
 
   const deleteButton = (
-    <button type="button" className="btn btn--sm btn--ghost planif__danger" disabled={busy} onClick={() => setConfirmDelete(true)}>
+    <button
+      type="button" className="btn btn--sm btn--ghost planif__danger" ref={deleteRef} disabled={busy}
+      onClick={() => {
+        setConfirmDelete(true);
+        setFocusTarget('confirm');
+      }}
+    >
       Supprimer la tâche…
     </button>
   );
@@ -228,6 +280,11 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
   return shell(
     <>
       {head}
+      {task.commandRead ? (
+        <p className="planif__why">
+          Commande lue : {task.commandRead.node} {task.commandRead.cli} ; sera réécrite au prochain enregistrement ou à l’activation.
+        </p>
+      ) : null}
       {editing || task.enabled ? null : next}
       {editing ? (
         <>
@@ -239,6 +296,7 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
             onCancel={() => {
               setDraft(draftFrom(task.frequency, task.params));
               setEditing(task.enabled);
+              setFocusTarget('modify');
             }}
             extra={
               <>
@@ -256,7 +314,7 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
         <>
           {next}
           <div className="planif__bar">
-            <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setEditing(true)}>
+            <button type="button" className="btn btn--ghost" ref={modifyRef} disabled={busy} onClick={() => setEditing(true)}>
               Modifier…
             </button>
             <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void send({ op: 'disable' })}>
@@ -270,13 +328,14 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
           <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void send({ op: 'enable' })}>
             Activer
           </button>
-          <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setEditing(true)}>
+          <button type="button" className="btn btn--ghost" ref={modifyRef} disabled={busy} onClick={() => setEditing(true)}>
             Modifier…
           </button>
           {deleteButton}
         </div>
       )}
       {othersLine}
+      {staleLine}
       {errorLine}
     </>,
   );
@@ -431,6 +490,7 @@ function Form({ idBase, view, draft, setDraft, busy, now, anchor, saveLabel, onS
                   Motif attendu : <code className="fieldrow__pattern">{param.pattern}</code>. Écrit dans la tâche
                   {param.default !== null ? ` ; défaut ${param.default}` : ' ; vide, il n’est pas transmis'}.
                 </p>
+                {isDateParam(param) ? <p className="field__hint">{DATE_PARAM_HINT}</p> : null}
                 {problem ? <p className="planif__field-error">{problem}</p> : null}
               </div>
             );

@@ -3,7 +3,15 @@
 
 import { describeFrequency, nextOccurrences, validateFrequency, WEEKDAYS } from '../../src/schedule/models.ts';
 import type { Frequency, ModelType, Weekday } from '../../src/schedule/models.ts';
-import type { ChoosableParam } from './planningApi.ts';
+import type { ChoosableParam, PlanningView } from './planningApi.ts';
+
+/** Aide d'un paramètre de date (ex. `date` des rituels) : vide, c'est le fournisseur qui résout la prochaine séance non passée. */
+export const DATE_PARAM_HINT = 'Laisser vide pour viser la prochaine séance ; une date fixe vise la même séance à chaque passage.';
+
+/** Paramètre dont le motif est une date `AAAA-MM-JJ` (écrit `[0-9]{4}-…` ou `\d{4}-…`), ou nommé `date`. */
+export function isDateParam(param: ChoosableParam): boolean {
+  return /(?:\[0-9\]|\\d)\{4\}-(?:\[0-9\]|\\d)\{2\}-(?:\[0-9\]|\\d)\{2\}/.test(param.pattern) || param.name.toLowerCase() === 'date';
+}
 
 export interface Draft {
   model: ModelType;
@@ -106,3 +114,31 @@ export function previewText(frequency: Frequency, now: Date, anchorDate?: string
 }
 
 export { describeFrequency };
+
+const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** Le brouillon diffère-t-il du réglage lu dans `view` ? (Jours dans l'ordre de la semaine, paramètres triés.) */
+export function isDraftDirty(draft: Draft, view: PlanningView): boolean {
+  const base = draftFrom(view.task?.frequency ?? null, view.task?.params ?? {});
+  const norm = (d: Draft) => ({
+    ...d, jours: WEEKDAYS.filter((day) => d.jours.includes(day)), params: Object.fromEntries(Object.entries(d.params).filter(([, v]) => v !== '').sort(([a], [b]) => a.localeCompare(b))),
+  });
+  return !sameJson(norm(draft), norm(base));
+}
+
+/**
+ * Que faire d'une nouvelle `planning` servie (relecture périodique, événement de run) : `reset` rouvre le formulaire sur le réglage lu ;
+ * `view-only` ne remplace que ce qui s'affiche (réglage, prochain passage), jamais le brouillon, le formulaire ouvert ni la confirmation
+ * de suppression. Pas de `reset` pendant une écriture (sa réponse fait foi) ni quand le brouillon diffère déjà du réglage lu.
+ */
+export function servedAction(local: { busy: boolean; draft: Draft; view: PlanningView }): 'view-only' | 'reset' {
+  if (local.busy) return 'view-only';
+  return isDraftDirty(local.draft, local.view) ? 'view-only' : 'reset';
+}
+
+/** Un formulaire ouvert reste ouvert tant que la tâche est la même (chemin, état, modifiable) ; sinon il se referme. */
+export function keepsEditing(prev: PlanningView, next: PlanningView, editing: boolean): boolean {
+  if (!editing) return false;
+  const shape = (v: PlanningView) => (v.task ? [v.task.path, v.task.enabled, v.task.modifiable] : null);
+  return sameJson(shape(prev), shape(next));
+}
