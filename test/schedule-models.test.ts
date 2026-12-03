@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  describeFrequency, describeTriggers, durationMinutes, isoDuration, nextOccurrences, recognizeTriggers, toNativeTrigger, validateFrequency,
+  describeFrequency, describeTriggers, durationMinutes, isoDuration, nextOccurrences, recognizeTriggers, startDateOf, toNativeTrigger, validateFrequency,
 } from '../src/schedule/models.ts';
 import type { Frequency, NativeTrigger, RawTrigger } from '../src/schedule/models.ts';
 
@@ -221,5 +221,35 @@ describe('prochains passages (aperçu)', () => {
     assert.deepEqual(text(nextOccurrences(hourly, new Date(2026, 11, 4, 18, 0), 2)), ['12/7 09:00', '12/7 11:00']);
     const exact = ok({ type: 'toutes-les-n-heures', heures: 3, debut: '09:00', fin: '18:00', jours: 'tous' });
     assert.deepEqual(text(nextOccurrences(exact, new Date(2026, 11, 2, 8, 0), 4)), ['12/2 09:00', '12/2 12:00', '12/2 15:00', '12/2 18:00']);
+  });
+});
+
+describe('jour du StartBoundary (prochain passage strictement futur)', () => {
+  const now = new Date(2026, 11, 2, 10, 0); // mercredi 2 décembre 2026, 10:00
+  it('quotidien : aujourd’hui seulement si l’heure est à venir (10:00 pile est passée), sinon demain', () => {
+    assert.equal(startDateOf(ok({ type: 'quotidien', heure: '11:00' }), now), '2026-12-02');
+    assert.equal(startDateOf(ok({ type: 'quotidien', heure: '09:00' }), now), '2026-12-03');
+    assert.equal(startDateOf(ok({ type: 'quotidien', heure: '10:00' }), now), '2026-12-03');
+  });
+  it('jours ouvrés : saute le week-end', () => {
+    assert.equal(startDateOf(ok({ type: 'jours-ouvres', heure: '12:00' }), new Date(2026, 11, 4, 13, 0)), '2026-12-07');
+  });
+  it('toutes les 2 semaines : sans ancre, le prochain jour choisi ; avec une ancre ancienne, la phase est gardée', () => {
+    const biweekly = ok({ type: 'hebdomadaire', jours: ['lun'], heure: '12:45', semaines: 2 });
+    assert.equal(startDateOf(biweekly, now), '2026-12-07');
+    // ancre lundi 5 octobre : lundis 5/10, 19/10, 2/11, 16/11, 30/11, 14/12
+    assert.equal(startDateOf(biweekly, now, '2026-10-05'), '2026-12-14');
+    assert.equal(startDateOf(biweekly, now, '2026-10-12'), '2026-12-07');
+  });
+  it('toutes les N heures : début de plage du prochain jour concerné', () => {
+    const hourly = ok({ type: 'toutes-les-n-heures', heures: 2, debut: '09:00', fin: '18:00', jours: 'ouvres' });
+    assert.equal(startDateOf(hourly, now), '2026-12-03');
+    assert.equal(startDateOf(ok({ type: 'toutes-les-n-heures', heures: 2, debut: '11:00', fin: '18:00', jours: 'tous' }), now), '2026-12-02');
+    assert.equal(startDateOf(hourly, new Date(2026, 11, 4, 13, 0)), '2026-12-07');
+  });
+  it('l’aperçu sans ancre part du premier passage, pas de la semaine en cours', () => {
+    const biweekly = ok({ type: 'hebdomadaire', jours: ['mar'], heure: '12:45', semaines: 2 });
+    const dates = nextOccurrences(biweekly, now, 2);
+    assert.deepEqual(dates.map((d) => `${d.getMonth() + 1}/${d.getDate()}`), ['12/8', '12/22']);
   });
 });

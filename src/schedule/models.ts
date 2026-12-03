@@ -296,9 +296,15 @@ const dayNumber = (date: Date): number => Date.UTC(date.getFullYear(), date.getM
  * intervalle de plusieurs semaines ; les semaines se comptent du lundi.
  */
 export function nextOccurrences(frequency: Frequency, from: Date, count: number, anchorDate?: string): Date[] {
-  const anchor = anchorDate !== undefined && DATE_PATTERN.test(anchorDate)
+  let anchor = anchorDate !== undefined && DATE_PATTERN.test(anchorDate)
     ? new Date(Number(anchorDate.slice(0, 4)), Number(anchorDate.slice(5, 7)) - 1, Number(anchorDate.slice(8, 10)))
     : from;
+  // Sans ancre, la phase d'un intervalle de semaines part du premier passage (le prochain jour choisi), pas de la semaine en cours :
+  // c'est aussi le StartBoundary que `startDateOf` écrit.
+  if ((anchorDate === undefined || !DATE_PATTERN.test(anchorDate)) && frequency.type === 'hebdomadaire' && frequency.semaines > 1) {
+    const first = nextOccurrences({ ...frequency, semaines: 1 }, from, 1)[0];
+    if (first) anchor = first;
+  }
   const anchorMonday = dayNumber(anchor) - ((anchor.getDay() + 6) % 7);
   const times = frequency.type === 'toutes-les-n-heures'
     ? Array.from({ length: Math.floor((minutesOf(frequency.fin) - minutesOf(frequency.debut)) / (frequency.heures * 60)) + 1 }, (_, k) => minutesOf(frequency.debut) + k * frequency.heures * 60)
@@ -326,4 +332,28 @@ export function nextOccurrences(frequency: Frequency, from: Date, count: number,
     }
   }
   return found;
+}
+
+const dateText = (date: Date): string => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+/**
+ * Jour du StartBoundary à écrire : celui du prochain passage STRICTEMENT futur du modèle, jamais l'heure déjà passée d'aujourd'hui
+ * (avec le rattrapage `StartWhenAvailable`, le Planificateur lancerait l'action aussitôt). Pour « toutes les N semaines »,
+ * `anchorDate` (jour d'ancrage lu) garde la phase : le jour rendu est décalé d'un multiple de N semaines. Pour « toutes les N
+ * heures », l'heure du déclencheur reste le début de plage (la relecture la reconnaît ainsi) : c'est le premier jour concerné dont
+ * le début est à venir.
+ */
+export function startDateOf(frequency: Frequency, now: Date, anchorDate?: string): string {
+  if (frequency.type === 'toutes-les-n-heures') {
+    const h = Number(frequency.debut.slice(0, 2));
+    const m = Number(frequency.debut.slice(3, 5));
+    for (let offset = 0; offset < 8; offset++) {
+      const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+      const weekday = day.getDay();
+      if (frequency.jours === 'ouvres' && (weekday === 0 || weekday === 6)) continue;
+      if (new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m).getTime() > now.getTime()) return dateText(day);
+    }
+  }
+  const next = nextOccurrences(frequency, now, 1, anchorDate)[0];
+  return dateText(next ?? now);
 }
