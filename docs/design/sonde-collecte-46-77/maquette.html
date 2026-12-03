@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette #46 et #77 — Sonde et collecte</title>
+<!-- Feuille servie par le serveur local : la maquette reprend les vraies classes de l'application. -->
+<link rel="stylesheet" href="http://127.0.0.1:4680/assets/index-6dn17GWn.css">
+<style>
+  body { background: var(--color-bg); }
+  .mq { max-width: 1440px; margin: 0 auto; padding: 24px clamp(16px, 2.4vw, 40px) 60px; display: grid; gap: 36px; }
+  .mq__frame { display: grid; gap: 10px; }
+  .mq__cap { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--color-text); margin: 0; }
+  .mq__note { margin: 0; font-size: 14px; color: var(--color-text-muted); max-width: 92ch; line-height: 1.5; }
+  .mq__note b { color: var(--color-text); }
+  .mq__two { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-gap); align-items: start; }
+  @media (max-width: 1100px) { .mq__two { grid-template-columns: 1fr; } }
+  .mq__theme { justify-self: start; }
+
+  /* ---------- Pièces proposées (#77, nouveau) ---------- */
+  .pc { display: grid; gap: 14px; }
+  .pc__lead { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); }
+  .pc-group { display: grid; gap: 6px; }
+  .pc-group__head { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr) auto; align-items: center; margin: 0; min-height: 36px; }
+  .pc-group__title { font-family: var(--font-display); font-weight: 700; font-size: 15.5px; color: var(--color-text); min-width: 0; overflow-wrap: anywhere; }
+  .pc-group__title a { color: inherit; text-decoration: none; }
+  .pc-group__title a:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--color-accent); }
+  .pc-group__count { font-family: var(--font-display); font-weight: 700; font-size: 14px; color: var(--color-text-muted); }
+  .pc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .pc-row { display: grid; grid-template-columns: 2.25rem 32px minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 10px 14px 10px 0; background: var(--color-surface-hover); border: var(--border-width) solid transparent; transition: border-color var(--motion-hover) var(--ease-out); }
+  .pc-row:hover { border-color: var(--color-border-strong); }
+  .pc-row:has(.dbox:checked) { background: var(--color-accent-soft); }
+  .pc-row__main { display: grid; gap: 3px; min-width: 0; }
+  .pc-row__title { font-weight: 600; color: var(--color-text); text-decoration: none; overflow-wrap: anywhere; }
+  .pc-row__title:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--color-accent); }
+  .pc-row__title .icon { width: 14px; height: 14px; vertical-align: -2px; margin-left: 4px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+  .pc-row__sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: var(--text-small); color: var(--color-text-muted); min-width: 0; }
+  .pc-row__host { font-family: var(--font-mono); font-size: 12.5px; color: var(--color-text-faint); overflow-wrap: anywhere; }
+  .pc-row__why { flex-basis: 100%; color: var(--color-text-muted); }
+  .pc-src { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border: var(--border-width) solid var(--color-border-strong); font-size: 12px; font-weight: 600; color: var(--color-text-muted); white-space: nowrap; }
+  .pc-row__state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-small); font-weight: 600; white-space: nowrap; }
+  .pc-row__state .glyph { width: 15px; height: 15px; }
+  .pc-row[data-state='ajoutee'] .pc-row__state { color: var(--color-status-ok); }
+  .pc-row[data-state='ecartee'] { background: transparent; border-color: var(--color-border); }
+  .pc-row[data-state='ecartee'] .pc-row__title { color: var(--color-text-muted); font-weight: 500; }
+  .pc-row[data-state='ecartee'] .pc-row__state { color: var(--color-text-faint); }
+  .pc-row[data-state='erreur'] { box-shadow: inset 0 0 0 var(--border-width-control) var(--color-status-panne); }
+  .pc-row[data-state='erreur'] .pc-row__state { color: var(--color-status-panne); }
+  .pc-row__done { display: grid; place-items: center; }
+  .pc-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 14px; background: var(--color-surface); border-top: var(--border-width) solid var(--color-border-strong); }
+  .pc-bar__count { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 15px; color: var(--color-text); }
+  .pc-bar__count small { font-weight: 600; font-size: 13px; color: var(--color-text-muted); margin-left: 6px; }
+  .pc-bar__acts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pc-trace { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; padding: 10px 14px; background: var(--color-status-ok-soft); color: var(--color-text); font-size: var(--text-small); }
+  .pc-trace .glyph { width: 15px; height: 15px; color: var(--color-status-ok); vertical-align: -3px; margin-right: 4px; }
+  .pc-trace a { color: var(--color-text); text-decoration-color: var(--color-accent); text-underline-offset: 3px; }
+
+  /* ---------- Fiche du sujet : collecte (#77, nouveau) ---------- */
+  .pc-subj { display: grid; gap: 10px; padding: 14px 16px; background: var(--color-accent-soft); border: var(--border-width) solid var(--color-border-strong); }
+  .pc-subj__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+  .pc-subj__title { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 15.5px; color: var(--color-text); }
+  .pc-subj__from { font-size: var(--text-small); color: var(--color-text-muted); }
+  .pc-subj__from a { color: var(--color-text); text-underline-offset: 3px; text-decoration-color: var(--color-accent); }
+  .pc-subj .pc-row { background: var(--color-surface); }
+  .pc-subj .pc-row:has(.dbox:checked) { background: var(--color-surface); border-color: var(--color-accent); }
+  .pc-collect { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .pc-collect__state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-small); color: var(--color-text-muted); }
+  .pc-collect__state .glyph { width: 15px; height: 15px; color: var(--color-status-en-cours); }
+
+  /* ---------- Marque « Lancé par » (#46, nouveau, sur l'idiome de .history-tag--auto) ---------- */
+  .dkind--auto { gap: 4px; background: var(--color-plate); border-color: var(--color-plate); color: var(--color-on-plate); }
+  .dkind--auto .glyph { width: 11px; height: 11px; fill: currentColor; stroke: none; }
+
+  /* ---------- Déclenchements de la sonde (#46, nouveau) ---------- */
+  .tg { display: grid; gap: 12px; }
+  .tg__sum { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); }
+  .tg__sum b { color: var(--color-text); }
+  .tg-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--text-small); }
+  .tg-table th { text-align: left; font-family: var(--font-display); font-weight: 700; font-size: 13px; color: var(--color-text-muted); padding: 0 10px 8px; border-bottom: var(--border-width) solid var(--color-border-strong); }
+  .tg-table td { padding: 10px; border-bottom: var(--border-width) solid var(--color-border); vertical-align: middle; color: var(--color-text); overflow-wrap: anywhere; }
+  .tg-table td.mono { font-family: var(--font-mono); font-size: 12.5px; }
+  .tg-table col.c-ev { width: 120px; } .tg-table col.c-iss { width: 150px; } .tg-table col.c-run { width: 30%; }
+  .tg-iss { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; font-weight: 700; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+  .tg-iss .glyph { width: 14px; height: 14px; }
+  .tg-iss[data-issue='lance'] { background: var(--color-status-ok-soft); color: var(--color-status-ok); }
+  .tg-iss[data-issue='doublon'] { background: var(--color-status-arrete-soft); color: var(--color-status-arrete); }
+  .tg-iss[data-issue='refuse'] { background: var(--color-status-partiel-soft); color: var(--color-status-partiel); }
+  .tg-iss[data-issue='erreur'], .tg-iss[data-issue='invalide'] { background: var(--color-status-panne-soft); color: var(--color-status-panne); }
+  .tg-run { display: inline-flex; align-items: center; gap: 8px; color: var(--color-text); text-decoration: none; }
+  .tg-run:hover span { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--color-accent); }
+  .tg-why { display: block; color: var(--color-text-muted); font-size: 12.5px; margin-top: 2px; }
+  @media (max-width: 820px) {
+    .tg-table, .tg-table tbody, .tg-table tr, .tg-table td { display: block; }
+    .tg-table thead, .tg-table colgroup { display: none; }
+    .tg-table tr { padding: 10px 0; border-bottom: var(--border-width) solid var(--color-border); display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; }
+    .tg-table td { padding: 0; border: 0; }
+    .tg-table td:nth-child(4) { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="g-ok" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M6.5 10.2l2.4 2.4 4.6-5"/></symbol>
+    <symbol id="g-partiel" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M10 2.5v15A7.5 7.5 0 0 1 10 2.5z" fill="currentColor"/></symbol>
+    <symbol id="g-panne" viewBox="0 0 20 20"><path d="M10 2.5l8 14.5H2z"/><path d="M10 8v4.2M10 14.6v.1"/></symbol>
+    <symbol id="g-arrete" viewBox="0 0 20 20"><rect x="4" y="4" width="12" height="12" rx="1.5"/><rect x="7.5" y="7.5" width="5" height="5" fill="currentColor"/></symbol>
+    <symbol id="g-valider" viewBox="0 0 20 20"><path d="M10 2l8 8-8 8-8-8z"/><path d="M8 8.2a2 2 0 1 1 2.6 1.9c-.5.2-.6.6-.6 1.1M10 13.6v.1"/></symbol>
+    <symbol id="g-encours" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M8.3 6.8l4.6 3.2-4.6 3.2z" fill="currentColor"/></symbol>
+    <symbol id="g-auto" viewBox="0 0 20 20"><path d="M11 2.5 4.5 11h5L9 17.5 15.5 9h-5z"/></symbol>
+    <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+  </defs>
+</svg>
+
+<main class="mq">
+  <button type="button" class="btn btn--sm mq__theme" onclick="const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'">Thème clair / sombre</button>
+
+  <!-- ===================== 1. Page du run de collecte ===================== -->
+  <section class="mq__frame">
+    <h2 class="mq__cap">1 · Page d'un run de collecte (#77) — « Pièces proposées »</h2>
+    <p class="mq__note">Le bloc se place sous le compte rendu, à la place qu'occupent les questions de l'agent. Cases regroupées par sujet, case de groupe en tête (idiome de la file « À décider »). <b>Rien n'est coché d'avance</b> : chaque lien entre par un geste. Les pièces ajoutées ou écartées restent visibles, figées, avec leur date. Une URL déjà dans le sujet n'arrive jamais ici (écartée à l'analyse).</p>
+    <div class="mq__two">
+      <div style="display:grid;gap:var(--space-gap)">
+        <section class="panel run-report" data-tick="accent">
+          <header class="zone-head"><h2 class="zone-head__title">Compte rendu</h2><span class="zone-head__count"><span class="zone-head__unit mono">collecte-contexte</span></span></header>
+          <div class="run-report__body"><div class="prose"><p>7 pièces trouvées pour 3 sujets actifs sur 5 (SharePoint, Outlook, Notion, Teams). Deux sujets sans résultat : « Refonte du panier », « Export comptable ».</p></div></div>
+        </section>
+
+        <section class="panel" data-tick="A_VALIDER" aria-labelledby="pc-title">
+          <header class="zone-head"><h3 class="zone-head__title" id="pc-title">Pièces proposées</h3><span class="zone-head__count"><b class="num">7</b><span class="zone-head__unit">liens · 3 sujets · 2 tranchés</span></span></header>
+          <div class="pc">
+            <p class="pc__lead">Coche les liens à joindre à leur sujet. iZy OS les ajoute à la fiche par <span class="mono">sujet attach</span> ; rien n'est téléchargé.</p>
+
+            <section class="pc-group" aria-labelledby="g1">
+              <h4 class="pc-group__head"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Tout le sujet" id="g1box"></label><span class="pc-group__title" id="g1"><a href="#">Unifier la sélection projets/direction/société sous Angular</a></span><span class="pc-group__count"><b class="num">3</b> liens</span></h4>
+              <ul class="pc-list">
+                <li class="pc-row"><label class="dbox__wrap"><input type="checkbox" class="dbox" checked aria-label="Sélectionner : Spécification sélecteur multi-entités v2"></label><span class="slot" aria-hidden="true" style="--slot-size:32px"><svg class="icon" viewBox="0 0 24 24"><use href="#i-link"/></svg></span>
+                  <span class="pc-row__main"><a class="pc-row__title" href="#">Spécification sélecteur multi-entités v2<svg class="icon" aria-hidden="true"><use href="#i-ext"/></svg><span class="visually-hidden"> (nouvel onglet)</span></a>
+                  <span class="pc-row__sub"><span class="pc-src">SharePoint</span><span class="pc-row__host">isybuy.sharepoint.com</span><span class="pc-row__why">Cite IDT-21716 et décrit le sélecteur société/direction en Angular.</span></span></span><span></span></li>
+                <li class="pc-row"><label class="dbox__wrap"><input type="checkbox" class="dbox" checked aria-label="Sélectionner : RE: Sélecteur projets — retours client Vinci"></label><span class="slot" aria-hidden="true" style="--slot-size:32px"><svg class="icon" viewBox="0 0 24 24"><use href="#i-link"/></svg></span>
+                  <span class="pc-row__main"><a class="pc-row__title" href="#">RE: Sélecteur projets — retours client Vinci<svg class="icon" aria-hidden="true"><use href="#i-ext"/></svg></a>
+                  <span class="pc-row__sub"><span class="pc-src">Outlook</span><span class="pc-row__host">outlook.office.com</span><span class="pc-row__why">Fil de 6 messages du 28 novembre : trois demandes sur la mémoire du dernier choix.</span></span></span><span></span></li>
+                <li class="pc-row" data-state="ajoutee"><span class="dbox__wrap pc-row__done"></span><span class="slot" data-status="OK" aria-hidden="true" style="--slot-size:32px"><svg class="glyph" viewBox="0 0 20 20"><use href="#g-ok"/></svg></span>
+                  <span class="pc-row__main"><a class="pc-row__title" href="#">Atelier Angular — compte rendu du 24/11<svg class="icon" aria-hidden="true"><use href="#i-ext"/></svg></a>
+                  <span class="pc-row__sub"><span class="pc-src">Notion</span><span class="pc-row__host">www.notion.so</span></span></span><span class="pc-row__state"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-ok"/></svg>Ajoutée · 09:12</span></li>
+              </ul>
+            </section>
+
+            <section class="pc-group" aria-labelledby="g2">
+              <h4 class="pc-group__head"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Tout le sujet"></label><span class="pc-group__title" id="g2"><a href="#">FE — enregistrer leur information d'adressage</a></span><span class="pc-group__count"><b class="num">3</b> liens</span></h4>
+              <ul class="pc-list">
+                <li class="pc-row"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Sélectionner"></label><span class="slot" aria-hidden="true" style="--slot-size:32px"><svg class="icon" viewBox="0 0 24 24"><use href="#i-link"/></svg></span>
+                  <span class="pc-row__main"><a class="pc-row__title" href="#">Canal Produit — fil « adresses de livraison multiples »<svg class="icon" aria-hidden="true"><use href="#i-ext"/></svg></a>
+                  <span class="pc-row__sub"><span class="pc-src">Teams</span><span class="pc-row__host">teams.microsoft.com</span><span class="pc-row__why">Mentionne IDT-21402 ; décision d'ajouter un champ « bâtiment ».</span></span></span><span></span></li>
+                <li class="pc-row" data-state="erreur"><label class="dbox__wrap"><input type="checkbox" class="dbox" checked aria-label="Sélectionner"></label><span class="slot" data-status="PANNE" aria-hidden="true" style="--slot-size:32px"><svg class="glyph" viewBox="0 0 20 20"><use href="#g-panne"/></svg></span>
+                  <span class="pc-row__main"><a class="pc-row__title" href="#">Cahier des charges adressage FE<svg class="icon" aria-hidden="true"><use href="#i-ext"/></svg></a>
+                  <span class="pc-row__sub"><span class="pc-src">SharePoint</span><span class="pc-row__host">isybuy.sharepoint.com</span><span class="pc-row__why">Ajout impossible : le sujet compte déjà 50 documents. Retire un lien dans sujet.yaml, puis réessaie.</span></span></span><span class="pc-row__state"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-panne"/></svg>Refusée</span></li>
+                <li class="pc-row" data-state="ecartee"><span class="dbox__wrap pc-row__done"></span><span class="slot" aria-hidden="true" style="--slot-size:32px"><svg class="icon" viewBox="0 0 24 24"><use href="#i-link"/></svg></span>
+                  <span class="pc-row__main"><a class="pc-row__title" href="#">Newsletter interne novembre<svg class="icon" aria-hidden="true"><use href="#i-ext"/></svg></a>
+                  <span class="pc-row__sub"><span class="pc-src">Outlook</span><span class="pc-row__host">outlook.office.com</span></span></span><span class="pc-row__state">Écartée · 09:12</span></li>
+              </ul>
+            </section>
+
+            <section class="pc-group" aria-labelledby="g3">
+              <h4 class="pc-group__head"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Tout le sujet"></label><span class="pc-group__title" id="g3"><a href="#">Angular — groupe</a></span><span class="pc-group__count"><b class="num">1</b> lien</span></h4>
+              <ul class="pc-list">
+                <li class="pc-row"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Sélectionner"></label><span class="slot" aria-hidden="true" style="--slot-size:32px"><svg class="icon" viewBox="0 0 24 24"><use href="#i-link"/></svg></span>
+                  <span class="pc-row__main"><a class="pc-row__title" href="#">Roadmap front 2027 — lot Angular<svg class="icon" aria-hidden="true"><use href="#i-ext"/></svg></a>
+                  <span class="pc-row__sub"><span class="pc-src">Notion</span><span class="pc-row__host">www.notion.so</span></span></span><span></span></li>
+              </ul>
+            </section>
+
+            <div class="pc-bar">
+              <p class="pc-bar__count">3 cochées<small>sur 5 à trancher : les autres seront écartées</small></p>
+              <div class="pc-bar__acts">
+                <button type="button" class="btn btn--primary">Joindre 3 · écarter 2</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <aside style="display:grid;gap:var(--space-gap)">
+        <section class="panel run-fiche"><header class="zone-head"><h2 class="zone-head__title">Fiche</h2></header>
+          <dl class="run-kv"><dt>Action</dt><dd class="mono">collecte-contexte</dd><dt>Fournisseur</dt><dd>AgentPO</dd><dt>Sujets</dt><dd>5 actifs</dd><dt>Début</dt><dd><span class="num">jeu. 4 déc. 07:30</span></dd><dt>Modèle</dt><dd class="mono">sonnet</dd></dl></section>
+        <p class="mq__note"><b>Un seul geste tranche toute la liste</b> : les cochées sont jointes, les autres écartées. Le bouton dit son effet (« Joindre 3 · écarter 2 ») ; rien de coché, il devient « Tout écarter (5) ». Les lignes passent en « Ajoutée », « Écartée » ou « Refusée » (raison du CLI ; une refusée reste à trancher). Trace du bilan en tête du bloc :</p>
+        <p class="pc-trace"><span><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-ok"/></svg>2 liens joints à <a href="#">Unifier la sélection…</a>, 2 écartés, 1 refusé.</span></p>
+        <p class="mq__note">Quand plus rien n'est à trancher, le run sort d'« À décider ». Un lien écarté ne se rouvre pas ici : il se joint à la main depuis la fiche (« Ajouter un lien »).</p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================== 2. Fiche du sujet ===================== -->
+  <section class="mq__frame">
+    <h2 class="mq__cap">2 · Fiche d'un sujet (#77) — « Collecter le contexte » et pièces en attente</h2>
+    <p class="mq__note">Le bouton vit dans l'en-tête du panneau <b>Documents</b>, là où l'on cherche ce qui manque. En tête du panneau, un encart n'apparaît que s'il reste des pièces non tranchées pour ce sujet, quel que soit le run qui les a proposées ; mêmes lignes et mêmes gestes que sur le run. Pendant une collecte, le bouton laisse place à l'état du run.</p>
+    <section class="panel docs" data-tick="accent">
+      <header class="zone-head"><h2 class="zone-head__title">Documents</h2>
+        <span class="pc-collect"><span class="zone-head__count"><b class="num">5</b><span class="zone-head__unit">2 liens, 3 fichiers produits</span></span><button type="button" class="btn btn--sm"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>Collecter le contexte</button></span>
+      </header>
+      <div class="pc-subj" style="margin-bottom:16px">
+        <div class="pc-subj__head"><h3 class="pc-subj__title">2 pièces proposées par la collecte</h3><span class="pc-subj__from">Collecte du <a href="#">jeu. 4 déc. 07:30</a> · SharePoint, Outlook</span></div>
+        <ul class="pc-list">
+          <li class="pc-row"><label class="dbox__wrap"><input type="checkbox" class="dbox" checked aria-label="Sélectionner"></label><span class="slot" aria-hidden="true" style="--slot-size:32px"><svg class="icon" viewBox="0 0 24 24"><use href="#i-link"/></svg></span>
+            <span class="pc-row__main"><a class="pc-row__title" href="#">Spécification sélecteur multi-entités v2<svg class="icon" aria-hidden="true"><use href="#i-ext"/></svg></a>
+            <span class="pc-row__sub"><span class="pc-src">SharePoint</span><span class="pc-row__host">isybuy.sharepoint.com</span><span class="pc-row__why">Cite IDT-21716 et décrit le sélecteur société/direction en Angular.</span></span></span><span></span></li>
+          <li class="pc-row"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Sélectionner"></label><span class="slot" aria-hidden="true" style="--slot-size:32px"><svg class="icon" viewBox="0 0 24 24"><use href="#i-link"/></svg></span>
+            <span class="pc-row__main"><a class="pc-row__title" href="#">RE: Sélecteur projets — retours client Vinci<svg class="icon" aria-hidden="true"><use href="#i-ext"/></svg></a>
+            <span class="pc-row__sub"><span class="pc-src">Outlook</span><span class="pc-row__host">outlook.office.com</span><span class="pc-row__why">Fil de 6 messages du 28 novembre.</span></span></span><span></span></li>
+        </ul>
+        <div class="pc-bar" style="position:static;background:transparent;padding:4px 0 0;border:0">
+          <p class="pc-bar__count">1 cochée<small>sur 2</small></p>
+          <div class="pc-bar__acts"><button type="button" class="btn btn--sm btn--primary">Joindre 1 · écarter 1</button></div>
+        </div>
+      </div>
+      <section class="docs-group"><header class="docs-group__head" data-step-state="fait" data-kind="action"><h3 class="docs-group__title">Pièces jointes</h3><span class="docs-group__count"><b class="num">2</b> liens</span></header>
+        <ul class="docs-list"><li class="doc" data-source="lien"><span class="slot" aria-hidden="true" style="--slot-size:32px"><svg class="icon" viewBox="0 0 24 24"><use href="#i-link"/></svg></span><span class="doc__main"><a class="doc__name mono" href="#">Atelier Angular — compte rendu du 24/11</a><span class="doc__sub"><span class="doc-src" data-source="lien">lien</span><span class="doc__kind">www.notion.so</span></span></span></li></ul>
+      </section>
+    </section>
+    <div class="pc-collect" style="padding:4px 0">
+      <span class="mq__note"><b>Pendant la collecte</b>, à la place du bouton :</span>
+      <span class="pc-collect__state"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-encours"/></svg>Collecte en cours depuis 2 min · <a href="#">voir le run</a></span>
+    </div>
+  </section>
+
+  <!-- ===================== 3. À décider ===================== -->
+  <section class="mq__frame">
+    <h2 class="mq__cap">3 · File « À décider » — deux groupes nouveaux : « Pièces à trier » (#77) et « Brouillons » (#46)</h2>
+    <p class="mq__note">Les groupes suivent ceux d'aujourd'hui (Questions, Propositions, Révisions, Recettes). Un run de collecte reste dans « Pièces à trier » tant qu'une pièce n'est pas tranchée. « Brouillons » reçoit les runs d'une action <span class="mono">fournit: brouillon</span> finis OK ou PARTIEL, jusqu'à « Relu » ou « Classer ». La marque ardoise <b>« sonde-jira »</b> (idiome de la marque « Auto » de l'historique) dit qui a lancé le run sans clic. Ici en largeur étroite (liste dépliée sur place) ; au-dessus de 820 px, le corps s'ouvre dans le volet de droite.</p>
+    <section class="panel dq" data-tick="A_VALIDER" aria-label="File à décider" style="max-width:860px">
+      <section class="dgroup" data-tick="accent">
+        <h2 class="dgroup__head"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Tout le groupe"></label><span class="dgroup__title">Pièces à trier</span><b class="dgroup__count num">1</b></h2>
+        <ul class="dgroup__rows" role="list">
+          <li class="ditem"><div class="drow"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Sélectionner"></label>
+            <button type="button" class="drow__head" aria-expanded="false"><span class="badge" data-status="OK"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-ok"/></svg>OK</span>
+              <span class="drow__main"><span class="drow__label">Collecte du contexte des sujets<span class="mono"> · collecte-contexte</span></span>
+              <span class="drow__meta"><span class="dkind" data-tone="A_VALIDER">5 pièces · 3 sujets</span></span></span>
+              <span class="drow__age">il y a 2 h</span></button></div></li>
+        </ul>
+      </section>
+      <section class="dgroup" data-tick="accent">
+        <h2 class="dgroup__head"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Tout le groupe"></label><span class="dgroup__title">Brouillons</span><b class="dgroup__count num">2</b></h2>
+        <ul class="dgroup__rows" role="list">
+          <li class="ditem" data-open=""><div class="drow"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Sélectionner"></label>
+            <button type="button" class="drow__head" aria-expanded="true"><span class="badge" data-status="OK"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-ok"/></svg>OK</span>
+              <span class="drow__main"><span class="drow__label">Pré-réponses aux Questions PO d'une release<span class="mono"> · product-reponse</span></span>
+              <span class="drow__meta"><span class="dkind dkind--auto"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-auto"/></svg>sonde-jira</span><span class="dsubj">IDT-21544</span></span></span>
+              <span class="drow__age">il y a 40 min</span></button></div>
+            <div class="dbody">
+              <p class="dctx"><span>Lancé par <b>sonde-jira</b> le jeu. 4 déc. 11:00, sur une Question PO de IDT-21544.</span><a href="#">Ouvrir le run</a></p>
+              <div class="dsummary" tabindex="0" role="region" aria-label="Compte rendu"><div class="prose"><p><b>Q.</b> « Le PDF de commande garde-t-il le logo du fournisseur ? » — <b>Brouillon</b> : oui depuis R2026.08, le gabarit reprend le logo de la fiche fournisseur (doc Notion « Éditions PDF », confiance haute).</p></div></div>
+              <div class="pbar"><p class="pbar__count">Brouillon relu ?</p><div class="pbar__actions"><button type="button" class="btn">Classer</button><button type="button" class="btn btn--primary">Relu</button></div></div>
+            </div></li>
+          <li class="ditem"><div class="drow"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Sélectionner"></label>
+            <button type="button" class="drow__head" aria-expanded="false"><span class="badge" data-status="PARTIEL"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-partiel"/></svg>Partiel</span>
+              <span class="drow__main"><span class="drow__label">Pré-réponses aux Questions PO d'une release<span class="mono"> · product-reponse</span></span>
+              <span class="drow__meta"><span class="dkind dkind--auto"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-auto"/></svg>sonde-jira</span><span class="dsubj">IDT-21610</span></span></span>
+              <span class="drow__age">il y a 3 h</span></button></div></li>
+        </ul>
+      </section>
+    </section>
+    <p class="mq__note"><b>Ouvert, un run de collecte</b> montre dans son corps le bloc « Pièces proposées » de l'écran 1 (mêmes groupes par sujet, même barre), sans le panneau autour. <b>Classer</b>, dans la barre de sélection en bas de la file, vaut « Tout écarter » pour un run de collecte et « Classer » pour un brouillon.</p>
+  </section>
+
+  <!-- ===================== 4. Page du run de sonde ===================== -->
+  <section class="mq__frame">
+    <h2 class="mq__cap">4 · Page d'un run de sonde (#46) — « Déclenchements »</h2>
+    <p class="mq__note">Sous le compte rendu, un panneau dit ce que le worker a fait de chaque événement du bloc <span class="mono">evenements</span> : lancé (lien vers le run créé), doublon (lien vers le run qui avait consommé la clé), refusé (pause ou plafond : la clé n'est pas consommée, le tour suivant la repropose), erreur, invalide (entrée écartée à l'analyse). <b>Ni la clé ni la source ne vont à l'agent déclenché</b> ; la clé ne s'affiche qu'ici, en clair.</p>
+    <section class="panel" data-tick="accent" style="max-width:1100px">
+      <header class="zone-head"><h2 class="zone-head__title">Déclenchements</h2><span class="zone-head__count"><b class="num">5</b><span class="zone-head__unit">événements vus</span></span></header>
+      <div class="tg">
+        <p class="tg__sum"><b>2 lancés</b>, 1 doublon, 1 refusé (plafond atteint : 10/10 aujourd'hui), 1 invalide.</p>
+        <table class="tg-table">
+          <colgroup><col class="c-ev"><col><col class="c-iss"><col class="c-run"></colgroup>
+          <thead><tr><th scope="col">Événement</th><th scope="col">Clé</th><th scope="col">Issue</th><th scope="col">Run</th></tr></thead>
+          <tbody>
+            <tr><td>recette</td><td class="mono">recette:R2026.09.00.00</td><td><span class="tg-iss" data-issue="lance"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-ok"/></svg>Lancé</span></td><td><a class="tg-run" href="#"><span class="badge badge--compact" data-status="EN_COURS" role="img" aria-label="En cours"><svg class="glyph" viewBox="0 0 20 20"><use href="#g-encours"/></svg></span><span>product-recette · 11:00</span></a></td></tr>
+            <tr><td>question-po</td><td class="mono">question-po:IDT-21544:88213</td><td><span class="tg-iss" data-issue="lance"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-ok"/></svg>Lancé</span></td><td><a class="tg-run" href="#"><span class="badge badge--compact" data-status="OK" role="img" aria-label="OK"><svg class="glyph" viewBox="0 0 20 20"><use href="#g-ok"/></svg></span><span>product-reponse · 11:00</span></a></td></tr>
+            <tr><td>question-po</td><td class="mono">question-po:IDT-21490:87990</td><td><span class="tg-iss" data-issue="doublon"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-arrete"/></svg>Doublon</span></td><td><a class="tg-run" href="#"><span class="badge badge--compact" data-status="OK" role="img" aria-label="OK"><svg class="glyph" viewBox="0 0 20 20"><use href="#g-ok"/></svg></span><span>déjà traité le 3 déc. 15:00</span></a></td></tr>
+            <tr><td>question-po</td><td class="mono">question-po:IDT-21610:88301</td><td><span class="tg-iss" data-issue="refuse"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-partiel"/></svg>Refusé</span></td><td>—<span class="tg-why">Plafond atteint : repris au prochain tour.</span></td></tr>
+            <tr><td>nouveau</td><td class="mono">—</td><td><span class="tg-iss" data-issue="invalide"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-panne"/></svg>Invalide</span></td><td>—<span class="tg-why">Type absent de la table <span class="mono">declenche</span> de la sonde.</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <p class="mq__note"><b>Côté run déclenché</b> : rien de nouveau à dessiner. Sa page porte déjà « Lancé par sonde-jira » (#45) ; l'historique sa marque « Auto ».</p>
+  </section>
+</main>
+</body>
+</html>
