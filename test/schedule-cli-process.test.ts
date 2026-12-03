@@ -30,10 +30,13 @@ after(() => rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retry
 
 /** `taskFolders` impose un dossier que `scheduleFolder` n'est pas : rien ne peut aller jusqu'à la lecture du Planificateur. */
 function schedule(args: string[], folders = '\\Zz\\') {
+  // Jamais la variable qui lève la garde de test : le CLI réel refuse alors de lire ou d'écrire le vrai Planificateur.
+  const inherited = { ...process.env };
+  delete inherited.AGENTICOS_SCHEDULER_REAL;
   const run = spawnSync(process.execPath, [cli, 'schedule', ...args, '--registry', registryFile], {
     encoding: 'utf8', timeout: 60_000,
     env: {
-      ...process.env, AGENTICOS_RUNS_DIR: path.join(scratch, 'runs'), AGENTICOS_STATE_DIR: path.join(scratch, 'state'),
+      ...inherited, AGENTICOS_RUNS_DIR: path.join(scratch, 'runs'), AGENTICOS_STATE_DIR: path.join(scratch, 'state'),
       AGENTICOS_LOCK_DIR: path.join(scratch, 'lock'), AGENTICOS_CONFIG: configFile, AGENTICOS_TASK_FOLDERS: folders,
     },
   });
@@ -71,6 +74,15 @@ describe('agenticos schedule (process)', () => {
       const result = schedule(args);
       assert.equal(result.code, 2, args.join(' '));
       assert.match(result.err, /Planification impossible : scheduleFolder .* ne figure pas dans taskFolders/);
+    }
+  });
+
+  it('garde de test : une demande valide qui irait jusqu’au Planificateur échoue (code 1) sur la garde, sans lire ni écrire', () => {
+    for (const args of [['enable', 'simple'], ['set', 'simple', '--modele', 'quotidien', '--heure', '07:30']]) {
+      const result = schedule(args, '\\AgenticOS\\');
+      assert.equal(result.code, 1, args.join(' '));
+      assert.match(result.err, /Planification impossible : lecture du Planificateur impossible \(Lecture du vrai Planificateur refusée sous node --test/);
+      assert.equal(result.out, '');
     }
   });
 

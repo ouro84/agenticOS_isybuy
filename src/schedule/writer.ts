@@ -6,7 +6,7 @@
 // La fonction d'écriture est injectable (`TaskWriter`) : les tests de la logique n'appellent jamais ce module.
 
 import { execFile } from 'node:child_process';
-import { powershellPath, sanitizeStderr } from '../server/schedule.ts';
+import { assertSchedulerAllowed, powershellPath, sanitizeStderr } from '../server/schedule.ts';
 import type { NativeTrigger } from './models.ts';
 
 export type WriteRequest =
@@ -71,9 +71,15 @@ export function asciiJson(value: unknown): string {
   return JSON.stringify(value).replace(/[\u0080-￿]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
-/** Écriture réelle. À ne jamais appeler depuis un test : elle écrit dans le Planificateur du poste. */
+/** Écriture réelle. Refuse de s'exécuter sous `node --test` (`assertSchedulerAllowed`) : elle écrirait dans le Planificateur du poste. */
 export function powerShellWriter(): TaskWriter {
   return (request) => new Promise<void>((resolve, reject) => {
+    try {
+      assertSchedulerAllowed('Écriture');
+    } catch (error) {
+      reject(error);
+      return;
+    }
     const child = execFile(
       powershellPath(),
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', ENCODED],

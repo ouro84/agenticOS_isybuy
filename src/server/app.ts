@@ -2007,6 +2007,7 @@ export function createApp(options: AppOptions): Hono {
     return {
       scheduleFolder, systemRoot: process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows',
       unavailable: folders ? scheduleFolderProblem(scheduleFolder, folders) : null,
+      nodePath: process.execPath, root: AGENTICOS_ROOT,
     };
   };
   const MAX_AUTONOMY_BODY = 1024;
@@ -2123,8 +2124,14 @@ export function createApp(options: AppOptions): Hono {
           error: result.error, ...(result.code !== undefined && { code: result.code }), ...(result.reason !== undefined && { reason: result.reason }),
         }, result.status);
       }
-      await options.schedule.refreshFresh?.();
-      return c.json({ planning: planningView(action, options.schedule.current().tasks, planningContext()) });
+      // Écriture réussie mais relecture en échec : la vue du cache est celle d'avant ; on le dit (`stale`) au lieu de la présenter comme fraîche.
+      let stale = false;
+      try {
+        stale = (await options.schedule.refreshFresh?.()) === false;
+      } catch {
+        stale = true;
+      }
+      return c.json({ planning: planningView(action, options.schedule.current().tasks, planningContext()), ...(stale && { stale: true }) });
     },
   );
 
@@ -2212,7 +2219,7 @@ export function createApp(options: AppOptions): Hono {
     const summaries = snapshot && snapshot.tasks.length > 0 ? candidates().map(({ summary }) => summary) : [];
     const plannedOf = (action: (typeof actions)[number]) => {
       if (!snapshot || action.runner === 'cloud-trigger') return null;
-      const task = taskFor(action.id, snapshot.tasks);
+      const task = taskFor(action.id, snapshot.tasks, planningContext().systemRoot);
       return task ? plannedView(action.id, task, summaries) : null;
     };
     // Planification (#75) : réglage lu, ce qui se modifie depuis la fiche, et pourquoi sinon. Null sans lecteur du Planificateur.

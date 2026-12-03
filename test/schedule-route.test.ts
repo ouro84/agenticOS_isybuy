@@ -3,7 +3,7 @@
 // le lanceur est un double, le lecteur un double.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
@@ -14,7 +14,7 @@ import { cliArgs, translateCliExit } from '../src/server/launcher.ts';
 import type { LaunchRequest, LaunchResult, Launcher } from '../src/server/launcher.ts';
 import { MarksStore } from '../src/server/marks.ts';
 import { SearchIndex } from '../src/server/search.ts';
-import { planningView } from '../src/server/schedule.ts';
+import { parseTasks, planningView, taskFor } from '../src/server/schedule.ts';
 import type { PlanningContext, ScheduledTask, ScheduleSnapshot } from '../src/server/schedule.ts';
 import { buildTaskCommand } from '../src/schedule/command.ts';
 
@@ -256,5 +256,91 @@ describe('route /api/schedule', () => {
     assert.equal(byId.nuage.planning.planifiable, false);
     const without = (await (await makeApp(false).request('/api/actions', { headers: HOST })).json()) as any;
     assert.equal(without.items.find((item: any) => item.id === 'simple').planning, null);
+  });
+});
+
+describe('planningView : tâche reconnue par sa commande, préférence pour scheduleFolder (sortie réelle capturée)', () => {
+  const REAL = parseTasks(readFileSync(new URL('./fixtures/schedule/real-tasks.json', import.meta.url), 'utf8'));
+  const REAL_CTX: PlanningContext = { scheduleFolder: FOLDER, systemRoot: 'C:\\WINDOWS', unavailable: null, nodePath: 'C:\\Program Files\\nodejs\\node.exe', root: 'C:\\Poste\\AgenticOS' };
+  const pruneRuns = { id: 'prune-runs', runner: 'script' as const, params: [] };
+
+  it('prune-runs : la tâche \\AgenticOS\\prune est la sienne, en lecture seule `autre-nom`, sans reprise', () => {
+    const view = planningView(pruneRuns as never, REAL, REAL_CTX);
+    assert.equal(view.task!.path, '\\AgenticOS\\prune');
+    assert.equal(view.task!.modifiable, false);
+    assert.equal(view.task!.reason, 'autre-nom');
+    assert.equal(view.task!.detail, 'Planifiée par la tâche \\AgenticOS\\prune, gérée hors de la fiche.');
+    assert.equal(view.task!.reprisable, false);
+    assert.deepEqual(view.task!.frequency, { type: 'quotidien', heure: '03:00' });
+    assert.deepEqual(view.others, []);
+  });
+
+  it('taskFor avec systemRoot : prune-runs trouve \\AgenticOS\\prune ; sans systemRoot, par le nom seul', () => {
+    assert.equal(taskFor('prune-runs', REAL, 'C:\\WINDOWS')?.name, 'prune');
+    assert.equal(taskFor('prune-runs', REAL), null);
+  });
+
+  it('tâche d’un autre dossier sous un autre nom : héritée, reprenable', () => {
+    const renamed = REAL.map((t) => (t.name === 'veille' ? { ...t, name: 'veille-ancienne' } : t));
+    const view = planningView({ id: 'veille', runner: 'claude', params: [] } as never, renamed, REAL_CTX);
+    assert.equal(view.task!.path, '\\AgentPO\\veille-ancienne');
+    assert.equal(view.task!.reason, 'heritee');
+    assert.equal(view.task!.reprisable, true);
+  });
+
+  it('une tâche de scheduleFolder au nom de l’action passe avant celle d’un autre dossier, même désactivée (pas de reprise proposée)', () => {
+    const mine: ScheduledTask = { ...structuredClone(REAL.find((t) => t.name === 'veille')!), folder: FOLDER, state: 'Disabled' };
+    const view = planningView({ id: 'veille', runner: 'claude', params: [] } as never, [...REAL, mine], REAL_CTX);
+    assert.equal(view.task!.path, '\\AgenticOS\\veille');
+    assert.equal(view.task!.enabled, false);
+    assert.equal(view.task!.reprisable, false);
+    assert.deepEqual(view.others, ['\\AgentPO\\veille']);
+  });
+
+  it('commandRead : node ou racine lus différents du poste sont exposés ; identiques, null', () => {
+    const same = planningView({ id: 'sante-connecteurs', runner: 'script', params: [] } as never, REAL, REAL_CTX);
+    assert.equal(same.task!.commandRead, null);
+    const moved = planningView({ id: 'sante-connecteurs', runner: 'script', params: [] } as never, REAL, { ...REAL_CTX, nodePath: 'D:\\Neuf\\node.exe', root: 'D:\\Code' });
+    assert.deepEqual(moved.task!.commandRead, { node: 'C:\\Program Files\\nodejs\\node.exe', cli: 'C:\\Poste\\AgenticOS\\src\\cli.ts' });
+    const unknown = planningView({ id: 'sante-connecteurs', runner: 'script', params: [] } as never, REAL, CTX);
+    assert.equal(unknown.task!.commandRead, null);
+  });
+});
+
+describe('route /api/schedule : relecture en échec après une écriture réussie', () => {
+  const FOLDER2 = '\\AgenticOS\\';
+  const build = (refresh: () => Promise<boolean | void>) => {
+    const root = mkdtempSync(path.join(tmpdir(), 'agenticos-schedule-stale-'));
+    const registryFile = path.join(root, 'actions.yaml');
+    writeFileSync(registryFile, 'provider: Test\nactions:\n  - { id: simple, label: Simple, runner: claude, prompt: x }\n', 'utf8');
+    const registry = loadRegistry(registryFile);
+    const index = { list: () => [], get: () => undefined, report: () => null, errors: () => [], epoch: 1, startedAt: 0 } as unknown as IndexReader;
+    const schedule = {
+      current: (): ScheduleSnapshot => ({ tasks: [], readAt: null, error: null } as unknown as ScheduleSnapshot),
+      healthErrors: () => [], refreshFresh: refresh, folderList: [FOLDER2] as readonly string[],
+    };
+    const app = createApp({
+      index, marks: new MarksStore({ index: { get: () => undefined, setMarks: () => {} } }), search: new SearchIndex(), distDir: root, getPort: () => 1,
+      registry: { actions: registry.actions, journeys: [] }, registryFile, launch: async () => ({ ok: true, id: 'planification' }) as LaunchResult,
+      schedule, scheduleFolder: FOLDER2,
+    } as never);
+    return { app, root };
+  };
+  const post = async (app: ReturnType<typeof build>['app']) => {
+    const res = await app.request('/api/schedule/simple', {
+      method: 'POST', headers: { host: '127.0.0.1:1', 'content-type': 'application/json', 'x-agenticos': '1' }, body: JSON.stringify({ op: 'enable' }),
+    });
+    return { status: res.status, json: (await res.json()) as any };
+  };
+
+  it('relecture rendue fausse ou qui lève : 200 avec stale: true ; relecture réussie : pas de stale', async () => {
+    for (const [refresh, stale] of [[async () => false, true], [async () => { throw new Error('boum'); }, true], [async () => true, false], [async () => undefined, false]] as const) {
+      const { app, root } = build(refresh);
+      const res = await post(app);
+      assert.equal(res.status, 200);
+      assert.equal(res.json.stale === true, stale);
+      assert.ok(res.json.planning);
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
   });
 });

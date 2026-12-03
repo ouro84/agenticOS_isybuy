@@ -2,11 +2,12 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { powerShellWriter } from '../src/schedule/writer.ts';
 import { createApp } from '../src/server/app.ts';
 import type { IndexReader } from '../src/server/app.ts';
 import { MarksStore } from '../src/server/marks.ts';
 import {
-  foldersFromEnv, parseTasks, plannedView, powerShellReader, readWithPowerShell, resultCode, sanitizeStderr, SCHEDULE_STDERR_MAX,
+  assertSchedulerAllowed, foldersFromEnv, parseTasks, plannedView, powerShellReader, readWithPowerShell, resultCode, sanitizeStderr, SCHEDULE_STDERR_MAX,
   ScheduleReader, taskFor, validFolders,
 } from '../src/server/schedule.ts';
 import type { ScheduledTask, TaskRead } from '../src/server/schedule.ts';
@@ -70,20 +71,34 @@ describe('lecture des tâches', () => {
     assert.deepEqual(foldersFromEnv({ AGENTICOS_TASK_FOLDERS: '' }), []);
   });
 
-  it('readWithPowerShell : vraie lecture de plusieurs dossiers par l’entrée standard, dossier absent ignoré', { skip: process.platform !== 'win32', timeout: 40_000 }, async () => {
-    // \Microsoft\Windows\Defrag\ existe sur tout Windows 10 et 11 (ScheduledDefrag).
-    const { output } = readWithPowerShell(['\\AgenticOS-test-absent-7f3c\\', '\\Microsoft\\Windows\\Defrag\\']);
-    const tasks = parseTasks(await output);
-    assert.ok(tasks.some((t) => t.folder === '\\Microsoft\\Windows\\Defrag\\' && t.name === 'ScheduledDefrag'), JSON.stringify(tasks));
-    assert.ok(tasks.every((t) => t.folder === '\\Microsoft\\Windows\\Defrag\\'));
+  it('garde de test : la vraie lecture et la vraie écriture du Planificateur refusent de s’exécuter sous node --test', async () => {
+    // NODE_TEST_CONTEXT est posé par `node --test` ; rien ne pose AGENTICOS_SCHEDULER_REAL.
+    assert.notEqual(process.env.NODE_TEST_CONTEXT, undefined);
+    assert.equal(process.env.AGENTICOS_SCHEDULER_REAL, undefined);
+    assert.throws(() => readWithPowerShell(['\\Zz-test-absent\\']), /refusée sous node --test/);
+    assert.throws(() => powerShellReader()(['\\Zz-test-absent\\']), /refusée sous node --test/);
+    await assert.rejects(() => powerShellWriter()({ op: 'disable', folder: '\\Zz-test-absent\\', name: 'garde-de-test' }), /refusée sous node --test/);
+    assert.doesNotThrow(() => assertSchedulerAllowed('Lecture', {}));
+    assert.doesNotThrow(() => assertSchedulerAllowed('Lecture', { NODE_TEST_CONTEXT: 'child-v8', AGENTICOS_SCHEDULER_REAL: '1' }));
+    assert.throws(() => assertSchedulerAllowed('Écriture', { NODE_TEST_CONTEXT: 'child-v8' }), /Écriture du vrai Planificateur/);
   });
 
-  it('powerShellReader : lecture complète sans erreur standard → rien au journal', { skip: process.platform !== 'win32', timeout: 40_000 }, async () => {
-    const lines: string[] = [];
-    const { output } = powerShellReader((line) => lines.push(line))(['\\Microsoft\\Windows\\Defrag\\']);
-    assert.ok(parseTasks(await output).length > 0);
-    assert.deepEqual(lines, []);
+  it('un ScheduleReader sans lecteur injecté ne lit pas le vrai Planificateur sous test : erreur explicite, pas de lecture', async () => {
+    const reader = new ScheduleReader({ folders: ['\\Zz-test-absent\\'] });
+    await reader.refresh();
+    assert.ok(reader.healthErrors().some((error) => error.id === 'planificateur'));
+    assert.deepEqual(reader.current().tasks, []);
+    assert.equal(await reader.refreshFresh(), false);
   });
+
+  it('refreshFresh : vrai quand la relecture aboutit, faux quand elle échoue', async () => {
+    let fail = false;
+    const reader = new ScheduleReader({ folders: ['\\X\\'], read: () => (fail ? { output: Promise.reject(new Error('KO')), cancel: () => {} } : { output: Promise.resolve('[]'), cancel: () => {} }) });
+    assert.equal(await reader.refreshFresh(), true);
+    fail = true;
+    assert.equal(await reader.refreshFresh(), false);
+  });
+
 
   it('sanitizeStderr : une ligne, sans contrôle ni chemin absolu, bornée ; vide → null', () => {
     assert.equal(

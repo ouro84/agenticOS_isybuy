@@ -13,7 +13,7 @@ import { execFile } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { currentConfig, MAX_TASK_FOLDERS, TASK_FOLDER_PATTERN } from '../config.ts';
-import { judgeTask, planifiability, reprisable } from '../schedule/command.ts';
+import { commandLocations, judgeTask, planifiability, reprisable, tasksOfAction } from '../schedule/command.ts';
 import type { ChoosableParam, ReadOnlyReason } from '../schedule/command.ts';
 import { describeFrequency, recognizeTriggers } from '../schedule/models.ts';
 import type { Frequency, RawTrigger } from '../schedule/models.ts';
@@ -117,6 +117,16 @@ export function powershellPath(env = process.env): string {
   return path.join(env.SystemRoot ?? env.windir ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 }
 
+/**
+ * Garde de test (#75) : sous `node --test` (NODE_TEST_CONTEXT, hérité par les process fils), ni la lecture ni l'écriture réelles du
+ * Planificateur ne s'exécutent, sauf `AGENTICOS_SCHEDULER_REAL=1`, que rien ne pose. Un test injecte un lecteur ou un écrivain factice.
+ */
+export function assertSchedulerAllowed(what: string, env = process.env): void {
+  if (env.NODE_TEST_CONTEXT !== undefined && env.AGENTICOS_SCHEDULER_REAL !== '1') {
+    throw new Error(`${what} du vrai Planificateur refusée sous node --test : injecter un faux (AGENTICOS_SCHEDULER_REAL=1 pour une preuve réelle)`);
+  }
+}
+
 /** Longueur maximale de l'erreur standard journalisée. */
 export const SCHEDULE_STDERR_MAX = 500;
 
@@ -142,6 +152,7 @@ export function sanitizeStderr(text: string): string | null {
  */
 export function powerShellReader(log: (line: string) => void = (line) => console.error(line)): TaskRead {
   return (folders) => {
+    assertSchedulerAllowed('Lecture');
     let child: ChildProcess | null = null;
     const output = new Promise<string>((resolve, reject) => {
       child = execFile(
@@ -363,11 +374,13 @@ export class ScheduleReader {
 
   /**
    * Relit le Planificateur après une écriture : une lecture déjà en vol a commencé avant elle et serait périmée, on l'attend puis on en lance
-   * une neuve. Ne lève jamais.
+   * une neuve. Ne lève jamais ; rend faux si la relecture a échoué (la vue du cache est alors périmée).
    */
-  async refreshFresh(): Promise<void> {
+  async refreshFresh(): Promise<boolean> {
     if (this.inFlight) await this.inFlight.done;
     await this.refresh();
+    // Réussie si une lecture neuve a abouti : sinon la vue servie est celle d'avant l'écriture.
+    return this.error === null;
   }
 
   /** Arrête la lecture en cours (fermeture du serveur) ; plus aucune lecture ensuite. */
@@ -385,9 +398,10 @@ export class ScheduleReader {
  * (ou sa remplaçante sous `\AgenticOS\`) lance `agenticos run audit-hygiene` : le nom n'a pas changé, le rapprochement tient.
  * Si deux dossiers portent le même nom, la tâche active passe avant la désactivée, puis la plus proche à venir.
  */
-export function taskFor(actionId: string, tasks: readonly ScheduledTask[]): ScheduledTask | null {
+export function taskFor(actionId: string, tasks: readonly ScheduledTask[], systemRoot?: string): ScheduledTask | null {
   const wanted = actionId.toLowerCase();
-  const candidates = tasks.filter((task) => task.name.toLowerCase() === wanted);
+  // Avec `systemRoot`, une tâche qui lance `run <action>` sous un autre nom compte aussi (#75).
+  const candidates = systemRoot === undefined ? tasks.filter((task) => task.name.toLowerCase() === wanted) : tasksOfAction(actionId, tasks, systemRoot);
   if (candidates.length === 0) return null;
   const rank = (task: ScheduledTask): [number, number] => [
     task.state === 'Disabled' ? 1 : 0,
@@ -474,6 +488,8 @@ export interface PlanningTaskView {
   params: Record<string, string>;
   /** Une tâche héritée se reprend : déclencheur dans les modèles et commande de la forme `run <action>`. */
   reprisable: boolean;
+  /** Emplacements de node et de cli.ts lus dans la commande quand ils diffèrent de ceux du poste (réécrits à l'enregistrement ou à l'activation) ; null sinon. */
+  commandRead: { node: string; cli: string } | null;
 }
 
 export interface PlanningView {
@@ -495,6 +511,9 @@ export interface PlanningContext {
   systemRoot: string;
   /** Message de `scheduleFolderProblem`, ou null. */
   unavailable: string | null;
+  /** `process.execPath` et racine du code du poste : sans eux, `commandRead` reste null. */
+  nodePath?: string;
+  root?: string;
 }
 
 /** Ce que la fiche d'une action montre de sa planification. Pur : le Planificateur lu et le registre sont injectés. */
@@ -504,12 +523,23 @@ export function planningView(
   const planifiable = planifiability(action);
   const base = { scheduleFolder: context.scheduleFolder, unavailable: context.unavailable };
   if (!planifiable.ok) return { ...base, planifiable: false, reason: planifiable.reason, choosable: [], task: null, others: [] };
-  const task = taskFor(action.id, tasks);
-  const others = tasks.filter((other) => task !== null && other !== task && other.name.toLowerCase() === action.id.toLowerCase());
+  const candidates = tasksOfAction(action.id, tasks, context.systemRoot);
+  const inFolder = (candidate: ScheduledTask): boolean => candidate.folder.toLowerCase() === context.scheduleFolder.toLowerCase();
+  const named = (candidate: ScheduledTask): boolean => candidate.name.toLowerCase() === action.id.toLowerCase();
+  // La tâche de scheduleFolder au nom de l'action passe avant tout (même désactivée), puis une autre de scheduleFolder, puis les autres
+  // dossiers (active avant désactivée) : sinon la fiche proposerait une reprise que le CLI refuse.
+  const task = candidates.length === 0 ? null
+    : candidates.find((candidate) => inFolder(candidate) && named(candidate))
+    ?? candidates.find((candidate) => inFolder(candidate))
+    ?? taskFor(action.id, candidates, context.systemRoot);
+  const others = candidates.filter((other) => other !== task);
   if (task === null) return { ...base, planifiable: true, reason: null, choosable: planifiable.choosable, task: null, others: [] };
   const verdict = judgeTask(action, task, context);
   const recognized = recognizeTriggers(task.triggers);
   const taken = verdict.modifiable ? null : reprisable(action, task, context);
+  const read = commandLocations(task, context.systemRoot);
+  const differs = read !== null && context.nodePath !== undefined && context.root !== undefined
+    && (read.node.toLowerCase() !== context.nodePath.toLowerCase() || read.cli.toLowerCase() !== `${context.root}\\src\\cli.ts`.toLowerCase());
   return {
     ...base, planifiable: true, reason: null, choosable: planifiable.choosable,
     task: {
@@ -518,6 +548,7 @@ export function planningView(
       frequency: recognized.frequency, label: recognized.frequency ? describeFrequency(recognized.frequency) : recognized.label,
       startDate: recognized.startDate, params: verdict.params ?? {},
       reprisable: taken !== null && taken.ok && task.folder.toLowerCase() !== context.scheduleFolder.toLowerCase(),
+      commandRead: differs ? read : null,
     },
     others: others.map((other) => `${other.folder}${other.name}`),
   };
