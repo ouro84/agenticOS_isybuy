@@ -2,7 +2,7 @@
 
 import type { RunStatus } from '../runs/status.ts';
 import type { IndexedRun, RunIndex } from './index.ts';
-import type { RecetteMark } from './marks.ts';
+import type { BrouillonMark, RecetteMark } from './marks.ts';
 import { awaitsAnswer, awaitsDecision } from './view.ts';
 import type { InboxFlags, RunSummary } from './view.ts';
 
@@ -14,17 +14,26 @@ const providesOf = (run: Pick<IndexedRun, 'meta'>): unknown => (run.meta.action 
  * (`agenticos continue` n'écrit jamais `provides`), la racine de sa chaîne le porte et a la même action.
  */
 export function isRecetteRun(entry: IndexedRun, index: Pick<RunIndex, 'get'> & Partial<Pick<RunIndex, 'rootOf'>>): boolean {
-  if (providesOf(entry) === 'recette') return true;
+  return providesRole(entry, index, 'recette');
+}
+
+/** Ce run est-il un brouillon à relire (#46, D293) ? Même lecture que la recette : instantané du run, ou racine de sa chaîne de même action. */
+export function isBrouillonRun(entry: IndexedRun, index: Pick<RunIndex, 'get'> & Partial<Pick<RunIndex, 'rootOf'>>): boolean {
+  return providesRole(entry, index, 'brouillon');
+}
+
+function providesRole(entry: IndexedRun, index: Pick<RunIndex, 'get'> & Partial<Pick<RunIndex, 'rootOf'>>, role: string): boolean {
+  if (providesOf(entry) === role) return true;
   if (!entry.meta.parentRunId || !index.rootOf) return false;
   const rootId = index.rootOf(entry.folder);
   const root = rootId === null ? undefined : index.get(rootId);
-  return root !== undefined && providesOf(root) === 'recette' && root.meta.actionId === entry.meta.actionId;
+  return root !== undefined && providesOf(root) === role && root.meta.actionId === entry.meta.actionId;
 }
 
-export type DecideKind = 'question' | 'proposition' | 'revision' | 'recette';
+export type DecideKind = 'question' | 'proposition' | 'revision' | 'recette' | 'brouillon';
 
-/** Ordre des groupes de l'écran (D187). */
-export const DECIDE_ORDER: readonly DecideKind[] = ['question', 'proposition', 'revision', 'recette'];
+/** Ordre des groupes de l'écran (D187) ; le brouillon (#46) passe après la recette. */
+export const DECIDE_ORDER: readonly DecideKind[] = ['question', 'proposition', 'revision', 'recette', 'brouillon'];
 
 export interface DecideItem {
   kind: DecideKind;
@@ -52,12 +61,13 @@ export interface DecideQueue {
  * Une file au plus par run. L'ordre des tests compte : verrou d'envoi ou lecture to-do silencieuse écartent le run, une
  * question ouverte passe avant une proposition, une révision avant une recette. null : rien à décider.
  */
-export function decideKindOf(run: RunSummary, flag: InboxFlags | undefined, recettePending: boolean): DecideKind | null {
+export function decideKindOf(run: RunSummary, flag: InboxFlags | undefined, recettePending: boolean, brouillonPending = false): DecideKind | null {
   if (flag?.locked || run.quietTodo) return null;
   if (awaitsAnswer(run, flag?.openQuestions)) return 'question';
   if (awaitsDecision(run)) return 'proposition';
   if (flag?.targetPending) return 'revision';
   if (recettePending) return 'recette';
+  if (brouillonPending) return 'brouillon';
   return null;
 }
 
@@ -79,6 +89,18 @@ export function isRecettePending(input: {
   return !input.stepMarkedAt.some((at) => ms(at) > created);
 }
 
+/**
+ * Brouillon en attente (D293) : rôle brouillon, OK ou PARTIEL, sans suite, aucune marque `brouillon` lisible. Pas de lien
+ * avec les étapes d'un sujet : « Relu » et « Classer » sont les seuls gestes.
+ */
+export function isBrouillonPending(input: {
+  status: RunStatus; brouillon: boolean; childrenCount: number; mark: BrouillonMark | null;
+}): boolean {
+  if (!input.brouillon) return false;
+  if (input.status !== 'OK' && input.status !== 'PARTIEL') return false;
+  return input.childrenCount === 0 && input.mark === null;
+}
+
 /** Tri : rang de DECIDE_ORDER, puis attente la plus ancienne d'abord (date illisible en dernier), puis id. */
 export function buildDecideQueue(items: readonly DecideItem[]): DecideQueue {
   const time = (item: DecideItem) => {
@@ -93,7 +115,7 @@ export function buildDecideQueue(items: readonly DecideItem[]): DecideQueue {
     if (left !== right) return left < right ? -1 : 1;
     return a.run.id < b.run.id ? -1 : a.run.id > b.run.id ? 1 : 0;
   });
-  const byKind: Record<DecideKind, number> = { question: 0, proposition: 0, revision: 0, recette: 0 };
+  const byKind: Record<DecideKind, number> = { question: 0, proposition: 0, revision: 0, recette: 0, brouillon: 0 };
   for (const item of sorted) byKind[item.kind] += 1;
   return { items: sorted, total: sorted.length, byKind };
 }

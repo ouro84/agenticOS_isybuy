@@ -55,7 +55,7 @@ import type { FileOpener, OpenFs } from './open.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
-import { buildDecideQueue, decideKindOf, isRecettePending, isRecetteRun } from './decide.ts';
+import { buildDecideQueue, decideKindOf, isBrouillonPending, isBrouillonRun, isRecettePending, isRecetteRun } from './decide.ts';
 import { buildAutonomyView } from './autonomy.ts';
 import { buildToneView, toneViewBefore } from '../izy/tone.ts';
 import type { AutonomyRunInput } from './autonomy.ts';
@@ -77,7 +77,7 @@ import { checkParamValues, planifiability } from '../schedule/command.ts';
 import { validateFrequency } from '../schedule/models.ts';
 import { cliArgs, commandLineLength, MAX_COMMAND_LINE } from './launcher.ts';
 import type { LaunchRequest, LaunchResult, Launcher, RunLaunchRequest } from './launcher.ts';
-import { recetteMarkOf } from './marks.ts';
+import { brouillonMarkOf, recetteMarkOf } from './marks.ts';
 import { inList, MAX_QUALITY_TEXT, parseQualityMark, REFUSAL_MOTIFS } from '../quality/mark.ts';
 import { buildQualityReport, parseDays } from '../quality/report.ts';
 import type { QualityRun } from '../quality/aggregate.ts';
@@ -162,6 +162,9 @@ const DECISION_FIELDS = new Set(['outcome', 'motif', 'texte']);
 /** Recette (ADR-0038) : `{ outcome }` seul ; corps de 1 Ko au plus. */
 const MAX_RECETTE_BODY = 1024;
 const RECETTE_FIELDS = new Set(['outcome']);
+/** Brouillon (#46, D293) : `{ outcome }` seul ; corps de 1 Ko au plus. */
+const MAX_BROUILLON_BODY = 1024;
+const BROUILLON_FIELDS = new Set(['outcome']);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
@@ -311,6 +314,15 @@ function parseRecetteBody(body: unknown): { ok: true; outcome: 'done' | 'classed
   return { ok: true, outcome: body.outcome };
 }
 
+/** Corps de POST /api/runs/:id/brouillon : `{ outcome: "relu" | "classe" }` et rien d'autre (#46, D293). */
+function parseBrouillonBody(body: unknown): { ok: true; outcome: 'relu' | 'classe' } | { ok: false; error: string } {
+  if (!isPlainObject(body)) return { ok: false, error: 'le corps doit être un objet JSON { outcome }' };
+  const extra = Object.keys(body).filter((key) => !BROUILLON_FIELDS.has(key));
+  if (extra.length > 0) return { ok: false, error: `champ inattendu : ${extra.slice(0, 5).map((key) => (key.length > 64 ? `${key.slice(0, 64)}…` : key)).join(', ')}` };
+  if (body.outcome !== 'relu' && body.outcome !== 'classe') return { ok: false, error: 'outcome doit valoir "relu" ou "classe"' };
+  return { ok: true, outcome: body.outcome };
+}
+
 /** Corps de POST /api/runs/:id/send : `{ target, expect }` et rien d'autre ; la consigne est composée par le CLI. */
 const SEND_FIELDS = new Set(['target', 'expect']);
 const MAX_SEND_BODY = 4 * 1024;
@@ -373,7 +385,7 @@ const realPreviewIo: PreviewIo = {
 };
 
 export type MarksAccess = Pick<MarksStore, 'markRun' | 'decide' | 'accept' | 'recette' | 'errors'>
-  & Partial<Pick<MarksStore, 'recordQuality' | 'clearQuality' | 'reportQualityError'>>;
+  & Partial<Pick<MarksStore, 'brouillon' | 'recordQuality' | 'clearQuality' | 'reportQualityError'>>;
 export type SearchAccess = Pick<SearchIndex, 'setProvider' | 'reconcile' | 'query' | 'errors'>;
 
 export interface AppOptions {
@@ -1824,6 +1836,46 @@ export function createApp(options: AppOptions): Hono {
   app.delete('/api/runs/:id/recette', (c) => recette(c, null));
 
   /**
+   * Marque `brouillon` (#46, D293) : POST { outcome: "relu" | "classe" } pose « Relu » ou « Classer » sur un brouillon de
+   * sonde, DELETE l'annule. Même garde et mêmes codes que la recette : 404 (id hors forme ou absent), 503 (meta.json ou
+   * marks.json illisible), 409 `not-a-brouillon` (ni l'instantané du run ni celui de la racine de sa chaîne, même action,
+   * ne porte `provides: brouillon`), 409 `not-final` (POST seul : ni OK ni PARTIEL). Écrit la seule marque `brouillon` de
+   * marks.json par MarksStore ; aucune mesure de qualité. 200 { id, brouillon }.
+   */
+  const brouillon = (c: Context, outcome: 'relu' | 'classe' | null) => {
+    const id = c.req.param('id') ?? '';
+    const notFound = () => c.json({ error: 'run introuvable' }, 404);
+    if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
+    const entry = index.get(id);
+    if (!entry) return notFound();
+    const meta = settled(entry);
+    if (meta === null) return notFound();
+    if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+    if (!isBrouillonRun({ ...entry, meta }, index)) {
+      return c.json({ error: 'brouillon impossible', code: 'not-a-brouillon', reason: 'ce run n’est pas un brouillon (action sans rôle brouillon)' }, 409);
+    }
+    if (outcome !== null && meta.status !== 'OK' && meta.status !== 'PARTIEL') {
+      return c.json({ error: 'brouillon impossible', code: 'not-final', reason: 'le brouillon ne se marque qu’une fois le run terminé en OK ou PARTIEL' }, 409);
+    }
+    const result = options.marks.brouillon?.(entry.folder, outcome) ?? { ok: false as const, error: 'marque brouillon indisponible' };
+    if (!result.ok) return c.json({ error: result.error }, 503);
+    return c.json({ id: entry.folder, brouillon: result.brouillon });
+  };
+  app.post(
+    '/api/runs/:id/brouillon',
+    requireJson,
+    bodyLimit({ maxSize: MAX_BROUILLON_BODY, onError: (c) => c.json({ error: 'corps trop long (1 Ko au plus)' }, 413) }),
+    async (c) => {
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const parsed = parseBrouillonBody(read.value);
+      if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+      return brouillon(c, parsed.outcome);
+    },
+  );
+  app.delete('/api/runs/:id/brouillon', (c) => brouillon(c, null));
+
+  /**
    * Stop (ADR-0011) : le serveur n'exécute ni ne tue rien et n'écrit jamais meta.json ; il crée stop.request par
    * `requestStop`, que le worker lit pour tuer son runner et écrire ARRETE. Seul un run AgenticOS de l'index se
    * stoppe : un id inconnu → 404, aucun fichier. Un worker mort passe d'abord par markOrphan.
@@ -1903,7 +1955,7 @@ export function createApp(options: AppOptions): Hono {
 
   /**
    * File « À décider » (ADR-0038, D187) : les mêmes candidats et drapeaux que /api/inbox, classés par geste (question,
-   * proposition, révision, recette), plus ancien d'abord. Calculée à chaque lecture, rien n'est écrit : ni marque, ni
+   * proposition, révision, recette, brouillon), plus ancien d'abord. Calculée à chaque lecture, rien n'est écrit : ni marque, ni
    * fichier d'un sujet. /api/inbox ne change pas (D192).
    */
   const decideQueueOf = (view: RegistryView): DecideQueue => {
@@ -1941,7 +1993,12 @@ export function createApp(options: AppOptions): Hono {
           }
         }
       }
-      const kind = decideKindOf(summary, flag, recettePending);
+      // Brouillon (#46) : rôle, OK ou PARTIEL, sans suite ni marque ; sans lecture des étapes d'un sujet.
+      const brouillonPending = entry !== undefined && (summary.status === 'OK' || summary.status === 'PARTIEL') && isBrouillonPending({
+        status: summary.status, brouillon: isBrouillonRun(entry, index), childrenCount: summary.childrenCount ?? 0,
+        mark: brouillonMarkOf(entry.marks.brouillon),
+      });
+      const kind = decideKindOf(summary, flag, recettePending, brouillonPending);
       if (kind === null) continue;
       const attached = attachedOf();
       const item: DecideItem = {
