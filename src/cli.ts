@@ -825,13 +825,12 @@ async function commandSchedule(args: string[]): Promise<number> {
     return 1;
   }
   try {
-    const now = new Date();
     return await runScheduleOp(parsed.actionId, parsed.op, {
       actions: registry.actions, scheduleFolder: config.scheduleFolder, taskFolders: folders,
       context: { systemRoot: process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows', nodePath: process.execPath, root: AGENTICOS_ROOT },
       read: async () => parseTasks(await readWithPowerShell(folders).output),
       write: powerShellWriter(),
-      today: () => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
+      now: () => new Date(),
       log: (line) => console.log(line),
       error: (line) => console.error(line),
     });

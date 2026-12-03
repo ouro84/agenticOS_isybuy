@@ -135,6 +135,29 @@ export function timeLimitOf(timeoutMs: number): string {
 
 const ARGS_PATTERN = /^--headless "([^"]+)" "([^"]+)" run ([a-z0-9][a-z0-9-]{0,63})((?: --[A-Za-z_][A-Za-z0-9_]{0,63}=[^\s"]+)*)$/;
 
+/** Forme stricte d'une commande de tâche : conhost du système, `node.exe`, `src\cli.ts`, `run <action>`, jetons de paramètres à valeur sûre. */
+function commandShape(context: Pick<CommandContext, 'systemRoot'>, execute: string, args: string): { node: string; cli: string; id: string; rest: string } | null {
+  if (execute.toLowerCase() !== win(context.systemRoot, 'System32', 'conhost.exe').toLowerCase()) return null;
+  const match = ARGS_PATTERN.exec(args);
+  if (!match) return null;
+  const [, node, cli, id, rest] = match as unknown as [string, string, string, string, string];
+  if (!/\\node\.exe$/i.test(node) || !/\\src\\cli\.ts$/i.test(cli) || !isSafeTaskPath(node) || !isSafeTaskPath(cli)) return null;
+  return { node, cli, id, rest };
+}
+
+/** Action que lance une tâche (identifiant de `run <action>`, paramètres non jugés) ; null si la commande n'a pas la forme écrite. */
+export function commandTarget(task: Pick<ScheduledTask, 'actions'>, systemRoot: string): string | null {
+  if (task.actions.length !== 1) return null;
+  return commandShape({ systemRoot }, task.actions[0]!.execute, task.actions[0]!.arguments)?.id ?? null;
+}
+
+/** Emplacements de `node` et de `cli.ts` lus dans la commande d'une tâche (forme écrite) ; null sinon. */
+export function commandLocations(task: Pick<ScheduledTask, 'actions'>, systemRoot: string): { node: string; cli: string } | null {
+  if (task.actions.length !== 1) return null;
+  const shape = commandShape({ systemRoot }, task.actions[0]!.execute, task.actions[0]!.arguments);
+  return shape ? { node: shape.node, cli: shape.cli } : null;
+}
+
 /**
  * Reconnaît la forme écrite par `buildTaskCommand` : conhost du système, un `node.exe`, un `src\cli.ts`, `run <action>`,
  * des paramètres choisissables à valeur sûre. L'emplacement de node et du code peut différer de ceux du poste actuel
@@ -144,11 +167,9 @@ export function parseTaskCommand(
   planifiable: Extract<Planifiable, { ok: true }>, actionId: string, context: Pick<CommandContext, 'systemRoot'>,
   execute: string, args: string,
 ): { params: Record<string, string> } | null {
-  if (execute.toLowerCase() !== win(context.systemRoot, 'System32', 'conhost.exe').toLowerCase()) return null;
-  const match = ARGS_PATTERN.exec(args);
-  if (!match) return null;
-  const [, node, cli, id, rest] = match as unknown as [string, string, string, string, string];
-  if (id !== actionId || !/\\node\.exe$/i.test(node) || !/\\src\\cli\.ts$/i.test(cli) || !isSafeTaskPath(node) || !isSafeTaskPath(cli)) return null;
+  const shape = commandShape(context, execute, args);
+  if (shape === null || shape.id !== actionId) return null;
+  const rest = shape.rest;
   const params: Record<string, string> = {};
   for (const token of rest.split(' ').filter((part) => part !== '')) {
     const separator = token.indexOf('=');
@@ -163,7 +184,7 @@ export function parseTaskCommand(
 
 // --- Périmètre ------------------------------------------------------------------------------------------------------
 
-export type ReadOnlyReason = 'heritee' | 'hors-modeles' | 'commande' | 'non-planifiable';
+export type ReadOnlyReason = 'heritee' | 'hors-modeles' | 'commande' | 'non-planifiable' | 'autre-nom';
 
 export type TaskVerdict =
   | { modifiable: true; frequency: Frequency; params: Record<string, string>; startDate: string | null }
@@ -188,13 +209,16 @@ export function judgeTask(action: Pick<Action, 'id' | 'runner' | 'params'> | nul
   const readOnly = (reason: ReadOnlyReason, detail: string, params: Record<string, string> | null = null): TaskVerdict => ({
     modifiable: false, reason, detail, frequency: recognized.frequency, params, startDate: recognized.startDate,
   });
-  if (action === null || task.name.toLowerCase() !== action.id.toLowerCase()) return readOnly('non-planifiable', 'aucune action du registre ne porte ce nom');
+  const named = action !== null && task.name.toLowerCase() === action.id.toLowerCase();
+  if (action === null || (!named && commandTarget(task, context.systemRoot) !== action.id)) return readOnly('non-planifiable', 'aucune action du registre ne porte ce nom');
   const planifiable = planifiability(action);
   if (!planifiable.ok) return readOnly('non-planifiable', planifiable.reason);
   const command = task.actions.length === 1 ? parseTaskCommand(planifiable, action.id, context, task.actions[0]!.execute, task.actions[0]!.arguments) : null;
   if (!sameFolder(task.folder, context.scheduleFolder)) {
     return readOnly('heritee', `la tâche vit dans ${task.folder}, hors de ${context.scheduleFolder}`, command?.params ?? null);
   }
+  // Même dossier, autre nom (ex. AgenticOSprune lance `run prune-runs`) : elle planifie l'action, mais se gère hors de la fiche.
+  if (!named) return readOnly('autre-nom', `Planifiée par la tâche ${task.folder}${task.name}, gérée hors de la fiche.`, command?.params ?? null);
   if (recognized.frequency === null) return readOnly('hors-modeles', recognized.label);
   if (command === null) return readOnly('commande', 'la ligne de commande n’a pas la forme écrite par iZy OS');
   return { modifiable: true, frequency: recognized.frequency, params: command.params, startDate: recognized.startDate };
@@ -214,4 +238,13 @@ export function reprisable(
   const command = task.actions.length === 1 ? parseTaskCommand(planifiable, action.id, context, task.actions[0]!.execute, task.actions[0]!.arguments) : null;
   if (command === null) return { ok: false, reason: 'sa ligne de commande n’a pas la forme `agenticos run <action>`' };
   return { ok: true, frequency: recognized.frequency, params: command.params, startDate: recognized.startDate };
+}
+
+/**
+ * Tâches qui planifient une action : celles qui portent son nom, quel que soit leur dossier, et celles dont la commande lance
+ * `run <action>` sous un autre nom (ex. `\AgenticOS\prune` lance `run prune-runs`). Une action ne doit partir qu'une fois par passage.
+ */
+export function tasksOfAction(actionId: string, tasks: readonly ScheduledTask[], systemRoot: string): ScheduledTask[] {
+  const id = actionId.toLowerCase();
+  return tasks.filter((task) => task.name.toLowerCase() === id || commandTarget(task, systemRoot)?.toLowerCase() === id);
 }

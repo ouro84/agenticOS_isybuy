@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { parseScheduleArgs, runScheduleOp, SCHEDULE_PREFIX } from '../src/schedule/cli.ts';
+import { parseScheduleArgs, runScheduleOp, SCHEDULE_DEADLINE_MS, SCHEDULE_PREFIX } from '../src/schedule/cli.ts';
 import type { ScheduleDeps, ScheduleOp } from '../src/schedule/cli.ts';
 import type { CommandContext } from '../src/schedule/command.ts';
 import type { RawTrigger } from '../src/schedule/models.ts';
@@ -81,7 +81,7 @@ function fakePlanner(initial: ScheduledTask[] = REAL.map((task) => structuredClo
       }
       plan.afterWrite(request);
     },
-    today: () => '2026-12-02',
+    now: () => new Date(2026, 11, 2, 6, 0), // mercredi 2 décembre 2026, 06:00
     log: (line) => log.push(line),
     error: (line) => errors.push(line),
   };
@@ -112,24 +112,24 @@ describe('schedule set', () => {
 
   it('modifie une tâche existante reconnue ; garde l’état désactivé ; garde la semaine d’ancrage d’un même intervalle', async () => {
     const world = fakePlanner();
-    assert.equal(await runScheduleOp('sante-connecteurs', set({ type: 'quotidien', heure: '09:00' }), world.deps), 0);
+    assert.equal(await runScheduleOp('sante-connecteurs', set({ type: 'quotidien', heure: '09:00' }), world.deps), 0, world.errors.join('|'));
     assert.equal(world.writes.length, 1);
     assert.equal(world.get('\\AgenticOS\\', 'sante-connecteurs')!.triggers[0]!.startBoundary, '2026-12-02T09:00:00');
     world.get('\\AgenticOS\\', 'sante-connecteurs')!.state = 'Disabled';
     assert.equal(await runScheduleOp('sante-connecteurs', set({ type: 'quotidien', heure: '10:00' }), world.deps), 0);
     assert.equal(world.writes[1]!.op === 'create' && world.writes[1]!.enabled, false);
     assert.match(world.log[1]!, /désactivée/);
-    // Une semaine sur deux : la phase (5 octobre) survit au changement d'heure.
+    // Une semaine sur deux : la phase (5 octobre) survit au changement d'heure ; le départ est le prochain lundi de cette phase.
     const biweekly = fakePlanner();
     biweekly.get('\\AgentPO\\', 'fin-de-sprint')!.state = 'Disabled';
     biweekly.tasks.set('\\agenticos\\fin-de-sprint', { ...structuredClone(REAL.find((task) => task.name === 'fin-de-sprint')!), folder: '\\AgenticOS\\' });
     assert.equal(await runScheduleOp('fin-de-sprint', set({ type: 'hebdomadaire', jours: ['lun'], heure: '13:00', semaines: 2 }), biweekly.deps), 0, biweekly.errors.join('|'));
     const rewritten = biweekly.writes.at(-1)!;
-    assert.equal(rewritten.op === 'create' && rewritten.trigger.startBoundary, '2026-10-05T13:00:00');
-    // Intervalle changé : nouvelle ancre.
+    assert.equal(rewritten.op === 'create' && rewritten.trigger.startBoundary, '2026-12-14T13:00:00');
+    // Intervalle changé : nouvelle ancre, le prochain lundi.
     assert.equal(await runScheduleOp('fin-de-sprint', set({ type: 'hebdomadaire', jours: ['lun'], heure: '13:00', semaines: 3 }), biweekly.deps), 0);
     const third = biweekly.writes.at(-1)!;
-    assert.equal(third.op === 'create' && third.trigger.startBoundary, '2026-12-02T13:00:00');
+    assert.equal(third.op === 'create' && third.trigger.startBoundary, '2026-12-07T13:00:00');
   });
 
   it('refuse (code 2) : action inconnue, non planifiable, cloud-trigger, serveur, prune, modèle ou paramètre invalide', async () => {
@@ -216,10 +216,12 @@ describe('schedule enable, disable, delete', () => {
     assert.equal(await runScheduleOp('sante-connecteurs', { op: 'enable' }, world.deps), 0);
     assert.equal(world.get('\\AgenticOS\\', 'sante-connecteurs')!.state, 'Ready');
     assert.equal(await runScheduleOp('sante-connecteurs', { op: 'enable' }, world.deps), 0);
-    assert.equal(world.writes.length, 2);
+    assert.equal(world.writes.length, 2, 'déjà active : aucune écriture');
     assert.equal(await runScheduleOp('sante-connecteurs', { op: 'delete' }, world.deps), 0);
     assert.equal(world.get('\\AgenticOS\\', 'sante-connecteurs'), undefined);
-    assert.deepEqual(world.writes.map((w) => `${w.op} ${w.folder}${w.name}`), ['disable \\AgenticOS\\sante-connecteurs', 'enable \\AgenticOS\\sante-connecteurs', 'delete \\AgenticOS\\sante-connecteurs']);
+    // Activer réécrit toute la tâche (create actif), il ne se contente pas d'Enable-ScheduledTask.
+    assert.deepEqual(world.writes.map((w) => `${w.op} ${w.folder}${w.name}`), ['disable \\AgenticOS\\sante-connecteurs', 'create \\AgenticOS\\sante-connecteurs', 'delete \\AgenticOS\\sante-connecteurs']);
+    assert.equal(world.writes[1]!.op === 'create' && world.writes[1]!.enabled, true);
   });
 
   it('tâche absente : refus ; tâche \\AgentPO\\ : refus pour enable, disable, delete, set (lecture seule)', async () => {
@@ -264,9 +266,10 @@ describe('schedule reprendre', () => {
     const world = fakePlanner();
     const before = structuredClone(world.get('\\AgentPO\\', 'fin-de-sprint')!);
     assert.equal(await runScheduleOp('fin-de-sprint', { op: 'reprendre' }, world.deps), 0, world.errors.join('|'));
-    assert.deepEqual(world.writes.map((w) => `${w.op} ${w.folder}${w.name}`), ['create \\AgenticOS\\fin-de-sprint', 'disable \\AgentPO\\fin-de-sprint']);
+    assert.deepEqual(world.writes.map((w) => `${w.op} ${w.folder}${w.name}`), ['create \\AgenticOS\\fin-de-sprint', 'disable \\AgentPO\\fin-de-sprint', 'enable \\AgenticOS\\fin-de-sprint']);
     const created = world.writes[0]!;
-    assert.equal(created.op === 'create' && created.trigger.startBoundary, '2026-10-05T12:45:00');
+    assert.equal(created.op === 'create' && created.enabled, false, 'créée désactivée : jamais deux actives');
+    assert.equal(created.op === 'create' && created.trigger.startBoundary, '2026-12-14T12:45:00');
     assert.equal(created.op === 'create' && created.trigger.weeksInterval, 2);
     assert.equal(world.get('\\AgenticOS\\', 'fin-de-sprint')!.state, 'Ready');
     const old = world.get('\\AgentPO\\', 'fin-de-sprint')!;
@@ -311,11 +314,11 @@ describe('schedule reprendre', () => {
     assert.ok(!drift.writes.some((w) => w.folder === '\\AgentPO\\'));
   });
 
-  it('désactivation de l’ancienne ratée : la nouvelle est désactivée aussi, et l’erreur le dit', async () => {
+  it('désactivation de l’ancienne ratée : retour à l’état de départ, et l’erreur le dit', async () => {
     const world = fakePlanner();
     world.plan.failWrite = (request) => (request.op === 'disable' && request.folder === '\\AgentPO\\' ? 'Accès refusé' : null);
     assert.equal(await runScheduleOp('fin-de-sprint', { op: 'reprendre' }, world.deps), 1);
-    assert.match(world.errors[0]!, /désactivée aussi/);
+    assert.match(world.errors[0]!, /retour à l’état de départ/);
     assert.equal(world.get('\\AgenticOS\\', 'fin-de-sprint')!.state, 'Disabled');
     assert.equal(world.get('\\AgentPO\\', 'fin-de-sprint')!.state, 'Ready');
   });
@@ -416,9 +419,178 @@ describe('script d’écriture : analyse de syntaxe seulement', () => {
     const parser = '$tokens = $null; $errors = $null; [void][System.Management.Automation.Language.Parser]::ParseInput([Console]::In.ReadToEnd(), [ref]$tokens, [ref]$errors); '
       + 'if ($errors.Count -gt 0) { $errors | ForEach-Object { [Console]::Error.WriteLine($_.Message) }; exit 3 }';
     const run = spawnSync(
-      join(process.env.SystemRoot ?? 'C:\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
       ['-NoProfile', '-NonInteractive', '-Command', parser], { input: WRITE_SCRIPT, encoding: 'utf8', timeout: 30_000 },
     );
     assert.equal(run.status, 0, `${run.stderr}`);
+  });
+});
+
+describe('tâche reconnue par sa commande (prune → prune-runs, sortie réelle capturée)', () => {
+  const PRUNE = '\\AgenticOS\\prune';
+
+  it('set et enable refusés (code 2) tant que \\AgenticOS\\prune, active, lance prune-runs ; reprendre aussi', async () => {
+    const world = fakePlanner();
+    assert.equal(world.get('\\AgenticOS\\', 'prune')!.state, 'Ready');
+    assert.equal(await runScheduleOp('prune-runs', set(daily), world.deps), 2);
+    assert.match(world.errors[0]!, /\\AgenticOS\\prune lance déjà prune-runs.*deux fois/);
+    assert.equal(await runScheduleOp('prune-runs', { op: 'enable' }, world.deps), 2);
+    assert.equal(await runScheduleOp('prune-runs', { op: 'reprendre' }, world.deps), 2);
+    for (const op of ['disable', 'delete'] as const) assert.equal(await runScheduleOp('prune-runs', { op }, world.deps), 2, op);
+    assert.equal(world.writes.length, 0);
+    assert.ok(world.get('\\AgenticOS\\', 'prune'), PRUNE);
+    assert.equal(world.get('\\AgenticOS\\', 'prune-runs'), undefined);
+  });
+
+  it('désactivée par Arnaud dans le Planificateur : set peut créer \\AgenticOS\\prune-runs', async () => {
+    const world = fakePlanner();
+    world.get('\\AgenticOS\\', 'prune')!.state = 'Disabled';
+    assert.equal(await runScheduleOp('prune-runs', set(daily), world.deps), 0, world.errors.join('|'));
+    assert.equal(world.get('\\AgenticOS\\', 'prune-runs')!.state, 'Ready');
+  });
+
+  it('une tâche d’un autre dossier sous un autre nom compte aussi : set refusé, et reprendre la reprend', async () => {
+    const world = fakePlanner();
+    world.tasks.set('\\agentpo\\ancien-nom', { ...structuredClone(REAL.find((task) => task.name === 'veille')!), name: 'ancien-nom' });
+    assert.equal(await runScheduleOp('veille', set(daily), world.deps), 2);
+    world.get('\\AgentPO\\', 'veille')!.state = 'Disabled';
+    assert.equal(await runScheduleOp('veille', set(daily), world.deps), 2, 'ancien-nom lance aussi veille');
+    assert.match(world.errors[1]!, /\\AgentPO\\.*deux fois/);
+  });
+});
+
+describe('enable réécrit toute la tâche', () => {
+  it('une commande reconnue d’un autre Node ou d’une autre copie du code est remise à celle du poste, avec le principal et les réglages', async () => {
+    const world = fakePlanner();
+    const task = world.get('\\AgenticOS\\', 'sante-connecteurs')!;
+    task.state = 'Disabled';
+    task.actions = [{ execute: 'C:\\WINDOWS\\System32\\conhost.exe', arguments: '--headless "D:\\Vieux\\node.exe" "D:\\Vieux\\AgenticOS\\src\\cli.ts" run sante-connecteurs' }];
+    assert.equal(await runScheduleOp('sante-connecteurs', { op: 'enable' }, world.deps), 0, world.errors.join('|'));
+    assert.deepEqual(world.writes.map((w) => w.op), ['create']);
+    const rewritten = world.writes[0]!;
+    assert.ok(rewritten.op === 'create');
+    assert.equal(rewritten.arguments, '--headless "C:\\Program Files\\nodejs\\node.exe" "C:\\Poste\\AgenticOS\\src\\cli.ts" run sante-connecteurs');
+    assert.equal(rewritten.workingDirectory, 'C:\\Poste\\AgenticOS');
+    assert.equal(rewritten.enabled, true);
+    assert.equal(world.get('\\AgenticOS\\', 'sante-connecteurs')!.state, 'Ready');
+  });
+
+  it('les paramètres reconnus sont gardés', async () => {
+    const world = fakePlanner();
+    const legacy: ScheduledTask = {
+      ...structuredClone(REAL.find((t) => t.name === 'audit-hygiene')!), folder: '\\AgenticOS\\', name: 'rituel-sprint-planning', state: 'Disabled',
+      actions: [{ execute: 'C:\\WINDOWS\\System32\\conhost.exe', arguments: '--headless "D:\\n\\node.exe" "D:\\c\\src\\cli.ts" run rituel-sprint-planning --equipe=RAS' }],
+    };
+    world.tasks.set('\\agenticos\\rituel-sprint-planning', legacy);
+    assert.equal(await runScheduleOp('rituel-sprint-planning', { op: 'enable' }, world.deps), 0, world.errors.join('|'));
+    const request = world.writes[0]!;
+    assert.ok(request.op === 'create' && request.arguments.endsWith('run rituel-sprint-planning --equipe=RAS') && request.arguments.includes('C:\\Poste\\AgenticOS'));
+  });
+});
+
+describe('reprendre : jamais deux tâches actives, retour à l’état de départ', () => {
+  const states = (world: ReturnType<typeof fakePlanner>) => [world.get('\\AgentPO\\', 'fin-de-sprint')!.state, world.get('\\AgenticOS\\', 'fin-de-sprint')?.state];
+  const activeCount = (world: ReturnType<typeof fakePlanner>) => states(world).filter((state) => state !== undefined && state !== 'Disabled').length;
+
+  it('création ratée : ancienne intacte, une seule active', async () => {
+    const world = fakePlanner();
+    world.plan.failWrite = (request) => (request.op === 'create' ? 'refus' : null);
+    assert.equal(await runScheduleOp('fin-de-sprint', { op: 'reprendre' }, world.deps), 1);
+    assert.deepEqual(states(world), ['Ready', undefined]);
+  });
+
+  it('désactivation de l’ancienne ratée : nouvelle désactivée, ancienne active', async () => {
+    const world = fakePlanner();
+    world.plan.failWrite = (request) => (request.op === 'disable' && request.folder === '\\AgentPO\\' ? 'Accès refusé' : null);
+    assert.equal(await runScheduleOp('fin-de-sprint', { op: 'reprendre' }, world.deps), 1);
+    assert.deepEqual(states(world), ['Ready', 'Disabled']);
+    assert.match(world.errors[0]!, /reste active.*désactivée/);
+  });
+
+  it('activation de la nouvelle ratée : l’ancienne est réactivée, la nouvelle reste désactivée', async () => {
+    const world = fakePlanner();
+    world.plan.failWrite = (request) => (request.op === 'enable' && request.folder === '\\AgenticOS\\' ? 'Accès refusé' : null);
+    assert.equal(await runScheduleOp('fin-de-sprint', { op: 'reprendre' }, world.deps), 1);
+    assert.deepEqual(states(world), ['Ready', 'Disabled']);
+    assert.deepEqual(world.writes.map((w) => `${w.op} ${w.folder}`), ['create \\AgenticOS\\', 'disable \\AgentPO\\', 'enable \\AgenticOS\\', 'disable \\AgenticOS\\', 'enable \\AgentPO\\']);
+  });
+
+  it('relecture finale impossible : retour à l’état de départ', async () => {
+    const world = fakePlanner();
+    // 1 lecture initiale, 2 relecture de la création, 3 relecture finale.
+    world.plan.readHook = (n) => { if (n === 3) world.plan.readFails = true; };
+    assert.equal(await runScheduleOp('fin-de-sprint', { op: 'reprendre' }, world.deps), 1);
+    world.plan.readFails = false;
+    assert.deepEqual(states(world), ['Ready', 'Disabled']);
+    assert.ok(activeCount(world) <= 1);
+  });
+
+  it('relecture finale différente : retour à l’état de départ', async () => {
+    const world = fakePlanner();
+    world.plan.afterWrite = (request) => { if (request.op === 'enable' && request.folder === '\\AgenticOS\\') world.get('\\AgentPO\\', 'fin-de-sprint')!.state = 'Ready'; };
+    assert.equal(await runScheduleOp('fin-de-sprint', { op: 'reprendre' }, world.deps), 1);
+    assert.match(world.errors[0]!, /ne confirme pas la reprise/);
+    assert.deepEqual(states(world), ['Ready', 'Disabled']);
+  });
+
+  it('retour arrière lui-même en échec : le message le dit', async () => {
+    const world = fakePlanner();
+    world.plan.failWrite = (request) => (request.op === 'enable' || (request.op === 'disable' && request.folder === '\\AgenticOS\\') ? 'KO' : null);
+    assert.equal(await runScheduleOp('fin-de-sprint', { op: 'reprendre' }, world.deps), 1);
+    assert.match(world.errors[0]!, /incomplet.*à vérifier/);
+    // Jamais deux actives : l'ancienne est désactivée, la nouvelle ne s'est pas activée.
+    assert.ok(activeCount(world) <= 1);
+  });
+
+  it('ancienne désactivée au départ : la nouvelle reste désactivée, rien d’autre n’est écrit', async () => {
+    const world = fakePlanner();
+    world.get('\\AgentPO\\', 'fin-de-sprint')!.state = 'Disabled';
+    assert.equal(await runScheduleOp('fin-de-sprint', { op: 'reprendre' }, world.deps), 0);
+    assert.deepEqual(states(world), ['Disabled', 'Disabled']);
+    assert.deepEqual(world.writes.map((w) => w.op), ['create']);
+  });
+});
+
+describe('échéance globale (sous le délai du launcher)', () => {
+  it('une écriture qui ne répond pas : code 1 avant l’échéance du launcher, message explicite, jamais deux actives', async () => {
+    const world = fakePlanner();
+    const real = world.deps.write;
+    world.deps.write = (request) => (request.op === 'disable' && request.folder === '\\AgentPO\\' ? new Promise<void>(() => undefined) : real(request));
+    world.deps.deadlineMs = 150;
+    const started = Date.now();
+    assert.equal(await runScheduleOp('fin-de-sprint', { op: 'reprendre' }, world.deps), 1);
+    assert.ok(Date.now() - started < 2_000);
+    assert.match(world.errors.at(-1)!, /délai de \d+ s dépassé.*à vérifier/);
+    assert.equal(world.get('\\AgentPO\\', 'fin-de-sprint')!.state, 'Ready');
+    assert.equal(world.get('\\AgenticOS\\', 'fin-de-sprint')!.state, 'Disabled');
+  });
+
+  it('défaut : 100 s, sous les 120 s du launcher', () => {
+    assert.equal(SCHEDULE_DEADLINE_MS, 100_000);
+  });
+});
+
+describe('StartBoundary : jamais l’heure déjà passée d’aujourd’hui', () => {
+  const at = (hour: number, minute = 0) => new Date(2026, 11, 2, hour, minute);
+  it('heure déjà passée aujourd’hui : demain', async () => {
+    const world = fakePlanner();
+    world.deps.now = () => at(10);
+    assert.equal(await runScheduleOp('sante-connecteurs', set({ type: 'quotidien', heure: '08:15' }), world.deps), 0);
+    const request = world.writes[0]!;
+    assert.equal(request.op === 'create' && request.trigger.startBoundary, '2026-12-03T08:15:00');
+  });
+  it('toutes les 2 semaines, ancrage ancien : prochain lundi de la phase', async () => {
+    const world = fakePlanner();
+    world.deps.now = () => at(10);
+    assert.equal(await runScheduleOp('fin-de-sprint', { op: 'reprendre' }, world.deps), 0, world.errors.join('|'));
+    const request = world.writes[0]!;
+    assert.equal(request.op === 'create' && request.trigger.startBoundary, '2026-12-14T12:45:00');
+  });
+  it('toutes les N heures : début de plage du prochain jour concerné quand il est passé', async () => {
+    const world = fakePlanner();
+    world.deps.now = () => at(10);
+    assert.equal(await runScheduleOp('sante-connecteurs', set({ type: 'toutes-les-n-heures', heures: 2, debut: '09:00', fin: '18:00', jours: 'ouvres' }), world.deps), 0, world.errors.join('|'));
+    const request = world.writes[0]!;
+    assert.equal(request.op === 'create' && request.trigger.startBoundary, '2026-12-03T09:00:00');
   });
 });
