@@ -28,6 +28,7 @@ Le produit s'appelle iZy OS. Son nom technique, `agenticos`, reste dans le CLI (
 10. [Voir la qualité de mes agents](#voir-la-qualité-de-mes-agents)
     - [Le motif d'un refus](#le-motif-dun-refus)
     - [Passer une action en automatique](#passer-une-action-en-automatique)
+    - [La sonde d'événements](#la-sonde-dévénements)
 11. [Rejouer et Continuer](#rejouer-et-continuer)
 12. [Retrouver un compte rendu](#retrouver-un-compte-rendu)
 13. [Suivre un sujet](#suivre-un-sujet)
@@ -156,7 +157,7 @@ Dans la colonne de droite : la **Fiche** (action, fournisseur, runner, paramètr
 
 **Terminé.** En haut, le bandeau « Run terminé » (« Run arrêté » pour un ARRETE) : iZy dans l'état du statut, le tampon du statut, posé une fois, le libellé du run, une réplique d'iZy (avec, à la ligne et en gras, la phrase de résultat de l'agent), la cause quand elle apporte quelque chose, et, pour une relance, « Rejoue un run PANNE de 11:05 → OK à 11:09 ». Dessous, quatre cartes de bilan : verdict de l'agent, durée, coût (avec le modèle relevé au démarrage de claude, et le coût de chaque modèle quand des sous-agents en ont utilisé un autre), permissions refusées (éteinte quand il n'y en a aucune).
 
-Puis le **Compte rendu** (le CR, voir « Relire un compte rendu »), avec ses métadonnées repliées et les boutons « Rejouer », « Continuer » et « Autoriser et continuer ». Un bouton indisponible garde sa place et dit pourquoi. Viennent ensuite les propositions (s'il y en a), l'Enregistreur du run (s'il a un transcript), les fichiers produits (voir « Les fichiers produits d'un run »), les suites et relances, et le transcript brut (replié). La Fiche reste à droite. Un run fini est marqué lu après 1,5 seconde d'affichage ; « Marquer non lu » le remet dans « À relire ».
+Puis le **Compte rendu** (le CR, voir « Relire un compte rendu »), avec ses métadonnées repliées et les boutons « Rejouer », « Continuer » et « Autoriser et continuer ». Un bouton indisponible garde sa place et dit pourquoi. Sur le run d'une sonde, le panneau « Déclenchements » vient juste dessous (voir « La sonde d'événements »). Viennent ensuite les propositions (s'il y en a), l'Enregistreur du run (s'il a un transcript), les fichiers produits (voir « Les fichiers produits d'un run »), les suites et relances, et le transcript brut (replié). La Fiche reste à droite. Un run fini est marqué lu après 1,5 seconde d'affichage ; « Marquer non lu » le remet dans « À relire ».
 
 ### Actions (`/actions`)
 
@@ -382,13 +383,15 @@ Pour tout couper, une seule préférence, « Tenue de Noël ». Dans le menu d'i
 
 L'écran **Décider** (`/decider`) réunit en une file ce qui attend un geste de ma part, au lieu de l'aller chercher CR par CR. Le voyant « À décider » de l'accueil, le compteur de la barre et l'onglet y mènent ; l'onglet porte un losange magenta tant que la file n'est pas vide.
 
-**Les quatre types, dans cet ordre.** Questions (un run `A_REPONDRE`), Propositions (un run `A_VALIDER`), Révisions à valider (la chaîne d'un envoi de réponses) et Recettes (une action qui déclare `fournit: recette` : son run fini OK ou PARTIEL attend que je dise « recette faite »). Dans chaque groupe, le plus ancien d'abord ; un élément qui attend depuis plus que le seuil d'oubli porte « en retard depuis N jours ». Sous l'intitulé, la phrase de résultat de l'agent, quand il en a écrit une. Le sujet rattaché s'affiche en puce.
+**Les cinq types, dans cet ordre.** Questions (un run `A_REPONDRE`), Propositions (un run `A_VALIDER`), Révisions à valider (la chaîne d'un envoi de réponses), Recettes (une action qui déclare `fournit: recette` : son run fini OK ou PARTIEL attend que je dise « recette faite ») et Brouillons (une action qui déclare `fournit: brouillon` : son run fini OK ou PARTIEL attend que je dise « relu »). Dans chaque groupe, le plus ancien d'abord ; un élément qui attend depuis plus que le seuil d'oubli porte « en retard depuis N jours ». Sous l'intitulé, la phrase de résultat de l'agent, quand il en a écrit une. Le sujet rattaché s'affiche en puce.
+
+**Les brouillons.** Un brouillon est le résultat d'un run qu'une sonde a lancé sans que je clique (voir « La sonde d'événements »), par exemple la pré-réponse à une Question PO. Sa ligne porte une marque ardoise avec un éclair et la source, « sonde-jira » : qui l'a lancé, jamais la clé de l'événement. Ouvert, il dit « Lancé par sonde-jira le … » (avec la clé de l'événement en police machine) et « Ouvrir le run », montre le résumé du compte rendu et pose « Brouillon relu ? » avec **Classer** et **Relu**. Rien n'est écrit hors d'iZy OS : « Relu » dit seulement que j'ai lu et que le brouillon sort de la file. Le geste s'annule depuis la trace. Un run qui n'a pas fini en OK ou PARTIEL, ou qui a une suite, n'y entre pas.
 
 **Décider sur place.** À partir de 820 px, la liste est à gauche et l'élément ouvert à droite ; `J` et `K` passent à l'élément suivant ou précédent. Dessous, c'est une liste unique où l'élément se déplie sur place (un seul à la fois). Ce que je vois est ce que montre la page du run : les questions avec leurs réponses, les propositions avec leur aperçu en « avant → après » (l'avant barré en rouge, l'après en vert, `+` et `−` pour ajouter et retirer ; une ligne sans forme reste en police machine, et « Texte brut de l'agent » montre l'original), et pour une révision ou une recette le résumé du CR avec « Ouvrir le run ». « Ouvrir la fiche » ouvre le fichier produit d'une recette.
 
-Les gestes sont ceux des pages existantes : répondre ou « Classer sans répondre », « Autoriser et continuer » ou « Tout refuser » (un premier clic arme le refus et ouvre les puces du motif et la précision, un second le confirme ; le motif et la précision sont facultatifs, voir « Le motif d'un refus »), « Valider la révision » ou « Classer », « Recette faite » ou « Classer ». Après un geste, l'élément se replie, les autres remontent et l'élément suivant s'ouvre. Une ligne de trace reste en tête : « Refusée à 12:31 : … », avec « Annuler » qui remet l'élément dans la file (un refus et une recette faite s'annulent ; une suite déjà lancée ne s'annule pas) et « Fermer » qui la retire.
+Les gestes sont ceux des pages existantes : répondre ou « Classer sans répondre », « Autoriser et continuer » ou « Tout refuser » (un premier clic arme le refus et ouvre les puces du motif et la précision, un second le confirme ; le motif et la précision sont facultatifs, voir « Le motif d'un refus »), « Valider la révision » ou « Classer », « Recette faite » ou « Classer », « Relu » ou « Classer » pour un brouillon. Après un geste, l'élément se replie, les autres remontent et l'élément suivant s'ouvre. Une ligne de trace reste en tête : « Refusée à 12:31 : … », avec « Annuler » qui remet l'élément dans la file (un refus, une recette faite et un brouillon relu ou classé s'annulent ; une suite déjà lancée ne s'annule pas) et « Fermer » qui la retire.
 
-**Valider en lot.** Je coche des éléments (la case d'un groupe les coche tous) ; une barre apparaît en bas avec « Classer », « Refuser » et « Autoriser », chacun suivi du nombre d'éléments qu'il touche. « Classer » ne touche pas les propositions : pour elles, classer revient à refuser. Sur des révisions, un « Classer » en lot compte comme un rejet sans motif ; sur des CR à répondre, il ne compte pas. Les trois gestes ouvrent d'abord un récapitulatif (un refus en lot ne demande pas de motif : il compte « sans motif ») : ce qui part (suites lancées, révisions validées, recettes marquées faites, éléments classés ou refusés), pour « Autoriser » les outils accordés, et les aperçus non ouverts (« Les ouvrir avant d'envoyer »). Il reste ouvert jusqu'à « Confirmer » ; « Annuler » et `Échap` le ferment, gardent la sélection et rendent le focus au bouton du geste. Les gestes partent un par un, chacun avec son contrôle habituel ; une erreur n'arrête pas le lot, sauf quand le plafond de lancements simultanés est atteint (les lignes restantes disent « Non lancée »). Le résultat dit ligne par ligne « Partie », « Faite », « Refusée » ou « Erreur », avec « Annuler » ou « Voir la suite ».
+**Valider en lot.** Je coche des éléments (la case d'un groupe les coche tous) ; une barre apparaît en bas avec « Classer », « Refuser » et « Autoriser », chacun suivi du nombre d'éléments qu'il touche. « Classer » ne touche pas les propositions : pour elles, classer revient à refuser. Un brouillon se classe en lot, mais « Relu » ne se donne qu'un par un : il n'y a pas de « Relu » groupé. Sur des révisions, un « Classer » en lot compte comme un rejet sans motif ; sur des CR à répondre, il ne compte pas. Les trois gestes ouvrent d'abord un récapitulatif (un refus en lot ne demande pas de motif : il compte « sans motif ») : ce qui part (suites lancées, révisions validées, recettes marquées faites, éléments classés ou refusés), pour « Autoriser » les outils accordés, et les aperçus non ouverts (« Les ouvrir avant d'envoyer »). Il reste ouvert jusqu'à « Confirmer » ; « Annuler » et `Échap` le ferment, gardent la sélection et rendent le focus au bouton du geste. Les gestes partent un par un, chacun avec son contrôle habituel ; une erreur n'arrête pas le lot, sauf quand le plafond de lancements simultanés est atteint (les lignes restantes disent « Non lancée »). Le résultat dit ligne par ligne « Partie », « Faite », « Refusée » ou « Erreur », avec « Annuler » ou « Voir la suite ».
 
 **Un lien direct.** `/decider?run=<id>` ouvre la file avec cet élément déplié (l'id est celui du run affiché ou de la racine d'une révision) ; une fois ouvert, `?run=` quitte l'adresse. Un CR qui n'est pas dans la file (ceux de « À relire ») s'ouvre sur la page de son run. C'est ce que fait le lien « Décider » du bloc Notion d'un sujet.
 
@@ -553,6 +556,37 @@ node src/cli.ts autonomie --pause on
 ```
 
 Un fichier illisible coupe tout l'automatique (échec fermé) et s'affiche dans la santé du serveur ; la commande refuse alors d'écrire par-dessus. Une entrée mal formée (une action seule) est ignorée, l'action retombe à « Après 5 », la santé l'avertit, et la commande refuse d'écrire tant que l'entrée n'est pas corrigée : la réécriture l'effacerait.
+
+### La sonde d'événements
+
+La sonde Jira regarde Jira à ma place et lance les runs que je lancerais moi-même (ADR-0052, issue #46). C'est une action `claude` ordinaire, en lecture seule : elle relève ce qui mérite un run et rend la liste en fin de compte rendu. Ce n'est pas elle qui lance : iZy OS lit sa liste et lance, un événement après l'autre, par le départ de déclencheur (« Départs de déclencheur », plus haut). La sonde n'a aucun droit d'écriture ni de commande.
+
+**Ce qu'elle relève.**
+
+- Un ticket IDT entré en recette (statut « Prêt pour démo PO/UX », ou « A tester QA » avec une fixVersion non livrée) lance `product-recette` sur ce ticket. Tout le stock est vu à chaque tour, pas seulement les entrées récentes : après des vacances, les départs suivent au rythme du plafond.
+- Une Question PO lance `product-reponse`, une fois par question (un rapport de QA peut en porter plusieurs).
+- Un nouveau ticket IDT ne lance rien pour l'instant.
+
+**Planification.** Je la pose depuis la fiche de l'action sonde (« Planifier une action ») : toutes les 2 heures, de 09:00 à 17:00, en jours ouvrés (fréquence « Toutes les N heures », jours ouvrés). En ligne de commande : `agenticos schedule set <sonde> --modele toutes-les-n-heures --heures 2 --debut 09:00 --fin 17:00 --jours ouvres`. Elle tourne en Haiku, avec les outils Jira en lecture seule.
+
+**Aucun état à garder.** À chaque tour, la sonde rapporte tout ce qui correspond. Les clés du départ de déclencheur écartent ce qui est déjà parti (une clé ne part qu'une fois par action en 90 jours) : un événement déjà lancé revient « doublon », sans nouveau run. Un départ refusé au plafond du jour ne consomme pas sa clé : le tour suivant le repropose.
+
+**Les garde-fous sont ceux d'ADR-0050.** Pause autonome, plafond du jour (`autoRunsPerDay`), clé déjà vue, lecture de `runs/` complète. Au premier refus de pause ou de plafond (code 5), le reste du tour s'arrête : les événements suivants sont notés « refusé », sans lancement. Un événement invalide est écarté seul.
+
+**La page « Déclenchements ».** Sur la page du run de la sonde, sous le compte rendu, un panneau dit ce qui a été fait de chaque événement. Une ligne de bilan : « 2 lancés, 1 doublon, 1 refusé (plafond atteint…), 1 invalide ». Puis un tableau :
+
+| Colonne | Contenu |
+|---|---|
+| Événement | Le type, tel que la table `declenche` le nomme (`recette`, `question-po`) |
+| Clé | `<type>:<ref>`, en clair : c'est le seul endroit où elle s'affiche (jamais transmise à l'agent déclenché) ; « — » quand elle n'a pas pu se composer |
+| Issue | **Lancé** (run créé), **Doublon** (clé déjà consommée), **Refusé** (pause ou plafond ; la clé n'est pas consommée), **Erreur**, **Invalide** (entrée écartée) : chacune avec son pictogramme de statut |
+| Run | Lien vers le run créé, ou vers celui qui avait déjà la clé, avec sa pastille de statut quand le run est récent ; sinon son identifiant. La raison s'écrit dessous |
+
+Sous 820 px, chaque ligne devient une carte. Le panneau n'apparaît que si la sonde a lancé ou écarté quelque chose : un tour qui ne trouve rien n'écrit rien dans le `meta.json`.
+
+**Ce que je reçois ensuite.** `product-recette` finit en recette (groupe « Recettes » de « À décider »). `product-reponse` déclare `fournit: brouillon` : son run entre dans le groupe « Brouillons » jusqu'à ce que je dise « Relu » ou « Classer ». Les deux portent la marque « sonde-jira » dans l'historique et dans la file.
+
+**Déclarer une sonde.** Voir « Déclarer une action » : la clé `declenche` (la table type d'événement vers action) et, côté agent, le bloc `evenements`.
 
 ## Rejouer et Continuer
 
@@ -966,7 +1000,8 @@ Les autres champs :
 | `url`, `schedule`, `state_of` | aucun | Pour les cartes de déclencheur de l'accueil |
 | `description` | aucune | Une phrase, deux au plus, en texte brut : 240 caractères au plus (points de code Unicode), sur une seule ligne. Affichée telle quelle sur l'écran Actions et dans la palette ; jamais interprétée, jamais passée à l'agent. Une description invalide ne fait pas tomber l'action : l'erreur s'affiche dans le registre (écran Actions, `/api/health`) et l'action se charge sans description |
 | `details` | aucun | Texte de l'infobulle d'action, par partie : `depart` (ce qu'on lui donne), `deroule` (ce qu'elle fait), `arrivee` (ce qu'elle produit). Trois clés facultatives, au moins une ; chaque valeur suit la règle de `description` (une ligne, 240 caractères au plus, texte brut). Affiché en tête de sa partie, avant ce qu'iZy OS déduit du manifeste ; jamais interprété, jamais passé à l'agent. Une map vide, une clé inconnue ou une valeur invalide ne font pas tomber l'action : l'erreur s'affiche dans le registre et l'action se charge sans `details` (ADR-0040) |
-| `fournit` | aucun | Rôle que l'action remplit pour iZy OS. Seule valeur : `todo`, la [to-do Notion](#to-do-notion). Une seule action du registre peut la porter ; une seconde est écartée au chargement, avec la ligne de la première. Une valeur inconnue, ou `fournit` sur une action qui n'est pas `claude`, est une erreur de manifeste (ADR-0030) |
+| `fournit` | aucun | Rôle que l'action remplit pour iZy OS : `todo` (la [to-do Notion](#to-do-notion) ; une seule action du registre peut la porter, une seconde est écartée au chargement, avec la ligne de la première), `recette` (ses runs finis OK ou PARTIEL entrent dans « Recettes » de « À décider ») ou `brouillon` (ses runs finis OK ou PARTIEL entrent dans « Brouillons » ; plusieurs actions peuvent le porter, sans contrainte de paramètres). Une valeur inconnue, ou `fournit` sur une action qui n'est pas `claude`, est une erreur de manifeste (ADR-0030, ADR-0052) |
+| `declenche` | aucun | Table d'une sonde : à chaque type d'événement, l'action à lancer (voir « Déclarer une sonde » plus bas) |
 | `contexte_sujet` | `false` | `true` : un run rattaché à un sujet reçoit les pièces jointes que j'ai cochées au lancement. Booléen. Permis avec `skill` comme avec `skill_file` (voir plus bas, ADR-0044 et ADR-0045) |
 | `corrections` | aucune | `true` ou `{ nombre, tel_quel, jours }` : le run reçoit mes décisions sur les runs précédents de la même action, dans un fichier (voir plus bas, ADR-0046) |
 
@@ -1147,6 +1182,47 @@ Exemple : l'action de révision de spec d'AgentPO, qui révise une spec à parti
 
 `id` reprend l'id reçu, à l'identique. `resume` tient sur une ligne, 300 caractères au plus, et dit ce que le livrable répond : c'est ce résumé que je vois sur le run d'origine. Le bloc compte 20 objets au plus et 16 Ko au plus. Un id qui ne fait pas partie de l'envoi est ignoré, avec un avertissement ; un id en double garde sa première occurrence ; un bloc mal formé, non fermé ou présent deux fois ne traite aucune question. Le fragment qui décrit ce bloc n'est ajouté qu'aux actions qui ont un paramètre `questions` : les autres runs gardent leur consigne à l'identique. Le verdict de l'agent n'est jamais modifié, et le bloc ne ferme rien : c'est ma validation qui ferme les questions.
 
+### Déclarer une sonde
+
+Une action `claude` devient une sonde en déclarant `declenche:`, la table de ce qu'elle a le droit de déclencher (ADR-0052). Vingt lignes au plus :
+
+```yaml
+# Exemple : les noms de paramètres sont ceux de l'action cible.
+- id: sonde-jira
+  label: Sonde Jira
+  runner: claude
+  model: haiku
+  mcp: claudeai
+  allowedTools: [mcp__<serveur>__searchJiraIssuesUsingJql, mcp__<serveur>__getJiraIssue]
+  declenche:
+    - evenement: recette
+      action: product-recette
+      params: { cle: "{{cible}}" }
+    - evenement: question-po
+      action: product-reponse
+      params: { question: "{{ref}}", cible: "{{cible}}" }
+```
+
+- `evenement` : le type, en minuscules, chiffres et tirets (40 signes au plus), unique dans la liste.
+- `action` : une action du registre, ni `cloud-trigger`, ni la sonde elle-même. Elle doit exister et se lancer avec les paramètres donnés.
+- `params` (facultatif) : le nom d'un paramètre de l'action cible vers un texte d'une ligne (500 signes au plus). Le texte ne connaît que `{{ref}}` et `{{cible}}` ; tout autre `{{…}}` est refusé. Tout paramètre obligatoire de la cible sans valeur par défaut doit être couvert, et un paramètre de type `questions` n'est jamais rempli ainsi.
+- L'identifiant de la sonde sert de source au départ (`sonde-jira`) : minuscules, chiffres et tirets, 40 signes au plus.
+
+Une faute écarte la sonde, avec sa ligne (R4). Rien ne se déclenche par une action qui n'est pas dans la table.
+
+**Le bloc `evenements`.** En fin de compte rendu, la sonde écrit un bloc clôturé, mot d'info `evenements`, en colonne 0, qui contient un tableau JSON. Un seul bloc de ce nom (deux sont une erreur), 64 Ko au plus, 50 événements au plus :
+
+```json
+[{ "type": "recette", "ref": "IDT-123", "cible": "IDT-123" },
+ { "type": "question-po", "ref": "IDT-21544:88213:q1", "cible": "IDT-21544" }]
+```
+
+- `type` : un `evenement` de la table.
+- `ref` : l'identité de l'événement (lettres, chiffres, `.`, `:`, `_`, `-`, 80 signes au plus). La clé de dédoublonnage est `<type>:<ref>` ; deux fois la même clé garde la première.
+- `cible` (facultatif, même motif) : la valeur que les gabarits lisent en `{{cible}}`.
+
+`ref` et `cible` ne vont que dans la clé et dans les paramètres rendus : jamais dans la consigne de l'agent déclenché. Une entrée invalide est écartée seule, avec un avertissement dans le transcript. Le worker ne lit ce bloc que pour une action qui déclare `declenche`, et seulement si le verdict est OK ou PARTIEL.
+
 ## Ce qu'un run a le droit de faire
 
 Un run hérite du `.claude/settings.json` de son dossier de travail. Son action y ajoute ses `allowedTools` et ses `add_dirs` (ADR-0006, ADR-0014). Sans `mcp: claudeai`, il n'a aucun serveur MCP (ADR-0020). Sans `hooks: keep`, aucun hook ne tourne, ceux du projet compris (ADR-0033). Sous une fiche d'agent, il n'a que les outils de la fiche, et `allowedTools` ne peut pas en ajouter (ADR-0021). Une suite autorisée part sans fiche (ADR-0023). Le chargeur avertit quand le dossier de travail d'une action claude (ou un de ses `add_dirs`) contient `state/` ou `runs/` et que l'action déclare une écriture sans borne (`Edit`, `Write` sans chemin, `Bash` ou `PowerShell` nus) : l'agent pourrait réécrire `autonomie.json` ou des marques. Une suite automatique (ADR-0047) a les mêmes droits que la suite qu'aurait lancée mon clic : un outil d'écriture externe n'y est accordé que si `state/autonomie.json` porte mon accord pour cette action et cet outil, et qu'il est proposable au manifeste. Tout ce qu'une action peut faire en plus se lit donc dans son manifeste et dans sa fiche. iZy OS ne passe aucune option de permission : `bypassPermissions` et `--dangerously-skip-permissions` n'existent pas dans le code.
@@ -1321,6 +1397,8 @@ Le détail est dans `docs/roadmap.md` et `docs/PRD.md` ; les décisions d'archit
 - Mesure de qualité : le verdict de mon geste sur le travail d'un agent (tel quel, retouché, rejeté), noté dans le `marks.json` du run décidé. Les jauges et le tableau de l'écran Qualité se calculent à la lecture depuis ces marques.
 - Tel quel, retouché, rejeté : les trois verdicts d'une décision. Tel quel : accepté sans rien changer ; retouché : accepté avec une précision ou en partie ; rejeté : refusé.
 - D'affilée : le nombre de décisions « tel quel » de suite d'une action ; à 5, elle est « candidate à l'automatique » (un repère, sans effet).
+- Sonde : une action en lecture seule qui relève des événements et dont iZy OS lance les suites (table `declenche`, bloc `evenements`). Sa page dit ce qui est parti dans « Déclenchements ».
+- Brouillon : le résultat d'un run d'une action `fournit: brouillon`, à relire (« Relu » ou « Classer »).
 - Sujet : un travail suivi dans la durée (une évolution, une demande, un bogue), un dossier `sujets/<id>/` avec son `sujet.yaml`. Il rassemble ses liens et ses runs.
 - Parcours : l'enchaînement d'étapes d'un sujet, déclaré par le fournisseur dans son manifeste (bloc `parcours`).
 - Étape : un maillon du parcours ; elle lance une action ou, sans action, sert de jalon.
