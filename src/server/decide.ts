@@ -21,10 +21,10 @@ export function isRecetteRun(entry: IndexedRun, index: Pick<RunIndex, 'get'> & P
   return root !== undefined && providesOf(root) === 'recette' && root.meta.actionId === entry.meta.actionId;
 }
 
-export type DecideKind = 'question' | 'proposition' | 'revision' | 'recette';
+export type DecideKind = 'question' | 'proposition' | 'revision' | 'recette' | 'pieces';
 
 /** Ordre des groupes de l'écran (D187). */
-export const DECIDE_ORDER: readonly DecideKind[] = ['question', 'proposition', 'revision', 'recette'];
+export const DECIDE_ORDER: readonly DecideKind[] = ['question', 'proposition', 'revision', 'recette', 'pieces'];
 
 export interface DecideItem {
   kind: DecideKind;
@@ -40,6 +40,8 @@ export interface DecideItem {
   proposals?: { total: number; grantable: number; authorizable: boolean; tools: string[] };
   /** Révision : `checkValidatable(racine) === true` ; sinon « Classer » seul. */
   validatable?: boolean;
+  /** Pièces (#77, ADR-0053) : pièces à trancher du run et sujets concernés ; « Classer » = tout écarter. */
+  pieces?: { total: number; subjects: number };
 }
 
 export interface DecideQueue {
@@ -50,14 +52,15 @@ export interface DecideQueue {
 
 /**
  * Une file au plus par run. L'ordre des tests compte : verrou d'envoi ou lecture to-do silencieuse écartent le run, une
- * question ouverte passe avant une proposition, une révision avant une recette. null : rien à décider.
+ * question ouverte passe avant une proposition, une révision avant une recette, une recette avant des pièces à trancher. null : rien à décider.
  */
-export function decideKindOf(run: RunSummary, flag: InboxFlags | undefined, recettePending: boolean): DecideKind | null {
+export function decideKindOf(run: RunSummary, flag: InboxFlags | undefined, recettePending: boolean, piecesPending: boolean = false): DecideKind | null {
   if (flag?.locked || run.quietTodo) return null;
   if (awaitsAnswer(run, flag?.openQuestions)) return 'question';
   if (awaitsDecision(run)) return 'proposition';
   if (flag?.targetPending) return 'revision';
   if (recettePending) return 'recette';
+  if (piecesPending) return 'pieces';
   return null;
 }
 
@@ -93,7 +96,7 @@ export function buildDecideQueue(items: readonly DecideItem[]): DecideQueue {
     if (left !== right) return left < right ? -1 : 1;
     return a.run.id < b.run.id ? -1 : a.run.id > b.run.id ? 1 : 0;
   });
-  const byKind: Record<DecideKind, number> = { question: 0, proposition: 0, revision: 0, recette: 0 };
+  const byKind: Record<DecideKind, number> = { question: 0, proposition: 0, revision: 0, recette: 0, pieces: 0 };
   for (const item of sorted) byKind[item.kind] += 1;
   return { items: sorted, total: sorted.length, byKind };
 }

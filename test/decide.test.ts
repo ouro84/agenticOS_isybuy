@@ -102,8 +102,8 @@ describe('buildDecideQueue', () => {
   it('byKind et total ; une date illisible passe en dernier de son groupe', () => {
     const queue = buildDecideQueue([item('question', 'q1', 'n’importe quoi'), item('question', 'q2', '2026-11-27T10:00:00.000Z'), item('recette', 'r', '2026-11-27T10:00:00.000Z')]);
     assert.equal(queue.total, 3);
-    assert.deepEqual(queue.byKind, { question: 2, proposition: 0, revision: 0, recette: 1 });
+    assert.deepEqual(queue.byKind, { question: 2, proposition: 0, revision: 0, recette: 1, pieces: 0 });
     assert.deepEqual(queue.items.map((entry) => entry.run.id), ['q2', 'q1', 'r']);
-    assert.deepEqual(buildDecideQueue([]), { items: [], total: 0, byKind: { question: 0, proposition: 0, revision: 0, recette: 0 } });
+    assert.deepEqual(buildDecideQueue([]), { items: [], total: 0, byKind: { question: 0, proposition: 0, revision: 0, recette: 0, pieces: 0 } });
   });
 });

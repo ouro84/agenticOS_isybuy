@@ -25,6 +25,7 @@ import type { TreatedItem } from '../runs/treated.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import { safeDisplayName } from './open.ts';
 import type { IndexedRun, ParsedReport, RunDecision } from './index.ts';
+import type { PiecesView } from './pieces.ts';
 import type { GrantedCall } from './steps.ts';
 
 /** Paramètre principal d'un run (ADR-0034 §1) : valeur nettoyée, masquée et bornée ; texte brut, jamais interprété. */
@@ -619,6 +620,8 @@ export interface RunDetail extends RunSummary, ChainView {
   marks: RunMarks;
   /** Pièces du sujet choisies au lancement (ADR-0045) : `pj:<nom>` ou `lien:<url>`, forme revérifiée ; liste vide si aucune. */
   subjectPieces: string[];
+  /** Pièces proposées par un run `fournit: pieces` (ADR-0053), avec leur état et l'empreinte ; null pour tout autre run. */
+  pieces: PiecesView | null;
   report: ParsedReport | null;
   outputs: OutputLink[];
   permissionDenials: unknown[] | null;
@@ -652,6 +655,8 @@ export interface DetailExtras {
   questionsExtras?: QuestionsExtras;
   /** État de chaque fichier produit (même ordre que `meta.outputs`), calculé par la route ; sans lui, `unknown`. */
   outputStates?: readonly OutputState[];
+  /** Pièces proposées et leur état (ADR-0053), calculées par la route ; sans elles, `null`. */
+  pieces?: PiecesView | null;
 }
 
 export function runSummary(entry: IndexedRun): RunSummary {
@@ -769,6 +774,7 @@ export function runDetail(
     // La marque `qualite` (ADR-0039) est une donnée relue du disque que rien n'affiche dans le détail : elle ne sort pas du serveur.
     marks: withoutQuality(entry.marks),
     subjectPieces: readPieces(entry.meta.subjectPieces),
+    pieces: extras.pieces ?? null,
     // Le bloc brut `propositions` s'affiche en cartes, pas en Markdown ; report.md sur disque reste intact.
     report: report === null ? null : { ...report, body: stripOutputsAppendix(stripQuestionsBlock(stripProposalsBlock(report.body)), Array.isArray(entry.meta.outputs) && entry.meta.outputs.length > 0) },
     outputs: (Array.isArray(entry.meta.outputs) ? entry.meta.outputs : []).map((file: unknown, n) => ({

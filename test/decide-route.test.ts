@@ -144,7 +144,7 @@ describe('GET /api/decide', () => {
     assert.deepEqual(list.items.map((item) => item.kind), ['question', 'proposition', 'proposition', 'revision', 'recette']);
     assert.deepEqual(list.items.map((item) => item.run.id), [question, noSession, proposal, last, recette]);
     assert.equal(list.total, 5);
-    assert.deepEqual(list.byKind, { question: 1, proposition: 2, revision: 1, recette: 1 });
+    assert.deepEqual(list.byKind, { question: 1, proposition: 2, revision: 1, recette: 1, pieces: 0 });
     assert.equal(find(list, origin), undefined, 'origine verrouillée par l’envoi : absente');
 
     const asked = find(list, question);
