@@ -18,7 +18,9 @@ import { PREPARE_DIR_NAME, runPrepare } from '../runners/prepare.ts';
 import { runScript } from '../runners/script.ts';
 import type { ScriptResult } from '../runners/script.ts';
 import { questionsParamOf, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
+import { activeSubjectsBlock } from '../subjects/active-context.ts';
 import { subjectContextFor } from '../subjects/attachments.ts';
+import { readSubject } from '../subjects/store.ts';
 import { readPieces } from '../subjects/pieces.ts';
 import type { Action, ClaudeAction, PrepareStep } from '../registry/schema.ts';
 import { continuationCostByModel, differentialCost, referenceCost } from './continue.ts';
@@ -29,6 +31,7 @@ import { LockTimeoutError, withQueueLock } from './lock.ts';
 import {
   canStart, judgeUnreadable, maxRuns, queueMaxWaitMs, queuePollMs, scanRecentRuns, stopPollMs, UNREADABLE_TURNS_AS_OCCUPIED,
 } from './queue.ts';
+import { parsePieces } from './pieces.ts';
 import { parseProposals } from './proposals.ts';
 import { extractQuestions, storedQuestions } from './questions.ts';
 import { TODO_FILE, extractTodo, todoFileContent } from './todo.ts';
@@ -397,6 +400,11 @@ async function runWorkerCore(id: string): Promise<void> {
         const subjectContext = action.subjectContext === true && typeof meta.subjectId === 'string' && SUBJECT_ID_PATTERN.test(meta.subjectId)
           ? subjectContextFor(meta.subjectId, readPieces(meta.subjectPieces))
           : null;
+        // Sujets actifs (ADR-0053) : seulement si l'instantané (posé depuis le registre) le déclare. Le sujet du run
+        // (`meta.subjectId`, explicite ou hérité) restreint la liste à lui seul. Recalculé à chaque run, rien n'est écrit.
+        const activeText = action.activeSubjectsContext === true
+          ? activeSubjectsBlock(typeof meta.subjectId === 'string' && SUBJECT_ID_PATTERN.test(meta.subjectId) ? meta.subjectId : null)
+          : null;
         // Corrections réinjectées (ADR-0046) : fichier écrit par `agenticos run`, chemin déduit de l'id du run ; seulement
         // pour un run sans parent dont l'instantané déclare la clé. Seuls le chemin et deux nombres vont dans la consigne.
         const corrections = action.corrections !== undefined && !meta.parentRunId
@@ -422,6 +430,7 @@ async function runWorkerCore(id: string): Promise<void> {
           systemPromptFile: runPath(id, 'system-prompt.md'),
           ...(preparedDir !== undefined && { preparedDir }),
           ...(subjectContext !== null && { subjectContext }),
+          ...(activeText !== null && { activeSubjects: { block: activeText } }),
           ...(corrections !== null && { corrections }),
           // Journal de débogage (#85) : sur demande de la configuration, dans le dossier du run (jamais lu du meta.json).
           ...(currentConfig().values.claudeDebugLog && { debugFile: runPath(id, CLAUDE_DEBUG_FILE) }),
@@ -455,6 +464,7 @@ async function runWorkerCore(id: string): Promise<void> {
           proposalsError: parsed.error,
           questions: storedQuestions(found.questions),
           questionsError: found.absent ? null : found.error,
+          ...piecesFields(id, action, run.result?.result ?? '', outcome.status),
           costUsd: cost.costUsd,
           reportedCostUsd: reported,
           costByModel,
@@ -479,6 +489,41 @@ async function runWorkerCore(id: string): Promise<void> {
     }
   } finally {
     watch?.dispose();
+  }
+}
+
+/**
+ * Pièces proposées (ADR-0053, D301) : pour une action qui fournit `pieces`, tout verdict sauf ECHEC, TIMEOUT et ARRETE, le
+ * bloc `pieces` du message final est analysé ; une pièce dont le sujet n'existe pas, n'est pas lisible ou dont l'URL est déjà
+ * dans ses `documents` est écartée avec un avertissement au transcript (`pieces : …`). Le reste va dans `meta.json`
+ * (`pieces`, `piecesError`). Une autre action : {} (meta.json identique). Ne lève jamais, ne touche jamais au verdict.
+ */
+function piecesFields(id: string, action: Action, message: string, status: RunStatus): Pick<RunMeta, 'pieces' | 'piecesError'> {
+  if (action.runner !== 'claude' || action.provides !== 'pieces') return {};
+  if (status === 'ECHEC' || status === 'TIMEOUT' || status === 'ARRETE') return {};
+  const note = (line: string) => {
+    try {
+      appendTranscript(id, { stream: 'system', line });
+    } catch {
+      // Transcript indisponible : rien de plus à faire.
+    }
+  };
+  try {
+    const parsed = parsePieces(message);
+    for (const warning of parsed.warnings) note(`pieces : ${warning}`);
+    if (parsed.absent) return { pieces: [], piecesError: null };
+    if (parsed.error !== null) return { pieces: [], piecesError: parsed.error };
+    const kept = parsed.pieces.filter((piece) => {
+      const read = readSubject(piece.subject);
+      if (read === null) { note(`pieces : pièce « ${piece.title} » écartée : sujet ${piece.subject} introuvable.`); return false; }
+      if (!read.ok) { note(`pieces : pièce « ${piece.title} » écartée : sujet ${piece.subject} illisible.`); return false; }
+      if (read.subject.documents.some((doc) => doc.url === piece.url)) { note(`pieces : pièce « ${piece.title} » écartée : URL déjà jointe au sujet ${piece.subject}.`); return false; }
+      return true;
+    });
+    return { pieces: kept, piecesError: null };
+  } catch (error) {
+    note(`pieces : bloc non lu (${(error as Error).message})`);
+    return { pieces: [], piecesError: 'bloc pieces non lu' };
   }
 }
 

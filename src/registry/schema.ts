@@ -86,7 +86,7 @@ interface ActionBase {
 }
 
 /** Rôles qu'une action peut fournir à l'OS (ADR-0030, clé de manifeste `fournit`) : liste fermée. */
-export const PROVIDES_KINDS = ['todo', 'proposition-notion', 'recette'] as const;
+export const PROVIDES_KINDS = ['todo', 'proposition-notion', 'recette', 'pieces'] as const;
 export type ProvidesKind = (typeof PROVIDES_KINDS)[number];
 
 export interface ClaudeAction extends ActionBase {
@@ -143,6 +143,12 @@ export interface ClaudeAction extends ActionBase {
    * instantané : posé depuis le registre à chaque lancement, jamais repris d'un meta.json. Interdit avec `skill`.
    */
   subjectContext?: boolean;
+  /**
+   * Sujets actifs (ADR-0053, clé de manifeste `contexte_sujets: actifs`) : l'OS ajoute en fin de consigne la liste des
+   * sujets actifs (ou le seul sujet du run), en données. Absent = faux. Instantané : posé depuis le registre à chaque
+   * lancement, rejeu et suite, jamais repris d'un meta.json.
+   */
+  activeSubjectsContext?: boolean;
   /**
    * Corrections réinjectées (ADR-0046, clé de manifeste `corrections`) : règle de sélection des décisions des runs
    * précédents de l'action. Instantané : posé depuis le registre au lancement et au rejeu, retiré des suites. Le fichier

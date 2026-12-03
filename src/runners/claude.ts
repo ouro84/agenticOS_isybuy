@@ -391,6 +391,11 @@ export async function runClaude(
      */
     subjectContext?: { addDir: string | null; block: string };
     /**
+     * Sujets actifs (ADR-0053), calculés par le worker pour une action à `contexte_sujets: actifs` : bloc de texte ajouté en
+     * fin de consigne, après le bloc des pièces d'un sujet. Aucun dossier. Jamais lu dans l'instantané.
+     */
+    activeSubjects?: { block: string };
+    /**
      * Corrections réinjectées (ADR-0046), relues par le worker dans le dossier du run : ligne fixe ajoutée après le bloc
      * des pièces, dossier `corrections/` ajouté aux `--add-dir`. Jamais lu dans l'instantané.
      */
@@ -422,6 +427,12 @@ export async function runClaude(
       ...action, prompt,
       ...(options.subjectContext.addDir !== null && { addDirs: [...(Array.isArray(action.addDirs) ? action.addDirs : []), options.subjectContext.addDir] }),
     };
+  }
+  // Sujets actifs (ADR-0053) : même endroit et même discipline que le bloc des pièces, juste après lui.
+  if (options.activeSubjects !== undefined) {
+    if (systemPrompt) systemTail = `${systemTail === '\n' ? '' : systemTail}\n\n${options.activeSubjects.block}`;
+    else prompt = `${prompt.trimEnd()}\n\n${options.activeSubjects.block}`;
+    action = { ...action, prompt };
   }
   // Corrections réinjectées (ADR-0046) : ligne fixe de l'OS (chemin et deux nombres, aucun texte du fichier), au même
   // endroit que le bloc des pièces et après lui ; dossier du fichier en dernier --add-dir, revalidé par claudeArgs.

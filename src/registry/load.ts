@@ -93,7 +93,7 @@ const COMMON_KEYS = [
   'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'description', 'details', 'state_of', 'fournit',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
-  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'hooks', 'setting_sources', 'agent', 'contexte_sujet', 'corrections'],
+  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'hooks', 'setting_sources', 'agent', 'contexte_sujet', 'contexte_sujets', 'corrections'],
   script: ['command', 'args'],
   'cloud-trigger': ['trigger_id'],
 };
@@ -818,12 +818,24 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
         }
       }
     }
+    // Sujets actifs (ADR-0053) : valeur unique `actifs`, l'OS ajoute la liste des sujets actifs en fin de consigne. Mêmes
+    // règles que contexte_sujet vis-à-vis de skill (permis, le bloc va après la commande /skill).
+    let activeSubjectsContext: true | undefined;
+    const activeNode = node('contexte_sujets');
+    if (activeNode !== undefined && !(isScalar(activeNode) && activeNode.value === null)) {
+      if (!isScalar(activeNode) || activeNode.value !== 'actifs') {
+        fail('contexte_sujets', 'valeur inconnue (seule valeur permise : actifs)', activeNode);
+      } else {
+        activeSubjectsContext = true;
+      }
+    }
     // Corrections réinjectées (ADR-0046) : `true` (défauts) ou `{ nombre, tel_quel, jours }` bornés ; permis avec skill.
     const correctionsNode = node('corrections');
     const corrections = correctionsNode === undefined ? undefined : readCorrections(correctionsNode, (at, message) => fail('corrections', message, at));
     const extras = {
       ...(corrections !== undefined && { corrections }),
       ...(subjectContext !== undefined && { subjectContext }),
+      ...(activeSubjectsContext !== undefined && { activeSubjectsContext }),
       ...(agent !== undefined && { agent }),
       ...(provides !== undefined && { provides }),
       ...(skillArgs !== undefined && { skillArgs }),
