@@ -488,8 +488,8 @@ export interface PlanningTaskView {
   params: Record<string, string>;
   /** Une tâche héritée se reprend : déclencheur dans les modèles et commande de la forme `run <action>`. */
   reprisable: boolean;
-  /** Emplacements de node et de cli.ts lus dans la commande quand ils diffèrent de ceux du poste (réécrits à l'enregistrement ou à l'activation) ; null sinon. */
-  commandRead: { node: string; cli: string } | null;
+  /** Vrai quand node ou cli.ts lus dans la commande diffèrent de ceux du poste (réécrits à l'enregistrement ou à l'activation). Les chemins eux-mêmes ne sortent pas : /api/actions ne porte aucun chemin. */
+  commandForeign: boolean;
 }
 
 export interface PlanningView {
@@ -511,7 +511,7 @@ export interface PlanningContext {
   systemRoot: string;
   /** Message de `scheduleFolderProblem`, ou null. */
   unavailable: string | null;
-  /** `process.execPath` et racine du code du poste : sans eux, `commandRead` reste null. */
+  /** `process.execPath` et racine du code du poste : sans eux, `commandForeign` reste faux. */
   nodePath?: string;
   root?: string;
 }
@@ -548,7 +548,7 @@ export function planningView(
       frequency: recognized.frequency, label: recognized.frequency ? describeFrequency(recognized.frequency) : recognized.label,
       startDate: recognized.startDate, params: verdict.params ?? {},
       reprisable: taken !== null && taken.ok && task.folder.toLowerCase() !== context.scheduleFolder.toLowerCase(),
-      commandRead: differs ? read : null,
+      commandForeign: differs,
     },
     others: others.map((other) => `${other.folder}${other.name}`),
   };

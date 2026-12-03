@@ -280,9 +280,9 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
   return shell(
     <>
       {head}
-      {task.commandRead ? (
+      {task.commandForeign ? (
         <p className="planif__why">
-          Commande lue : {task.commandRead.node} {task.commandRead.cli} ; sera réécrite au prochain enregistrement ou à l’activation.
+          La commande de la tâche vise une autre copie du code ou un autre Node ; elle sera réécrite au prochain enregistrement ou à l’activation.
         </p>
       ) : null}
       {editing || task.enabled ? null : next}

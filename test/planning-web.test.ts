@@ -24,7 +24,7 @@ const view = (over: Record<string, unknown> = {}) => ({
 });
 const task = (over: Record<string, unknown> = {}) => ({
   path: '\\AgenticOS\\a', state: 'Ready', enabled: true, nextRunAt: null, lastRunAt: null, modifiable: true, reason: null, detail: null,
-  frequency: { type: 'quotidien', heure: '07:30' }, label: 'Quotidien à 07:30', startDate: '2026-12-01', params: {}, reprisable: false, ...over,
+  frequency: { type: 'quotidien', heure: '07:30' }, label: 'Quotidien à 07:30', startDate: '2026-12-01', params: {}, reprisable: false, commandForeign: false, ...over,
 });
 
 describe('brouillon et validation', () => {
@@ -218,7 +218,7 @@ describe('bloc : relecture, focus, texte', () => {
     assert.match(block, /supprimer la tâche dans le Planificateur de tâches Windows, puis planifier depuis la fiche/);
     assert.ok(!block.includes('passe par une suppression'));
     assert.match(block, /Enregistré ; relecture du Planificateur en attente\./);
-    assert.match(block, /Commande lue : \{task\.commandRead\.node\} \{task\.commandRead\.cli\} ; sera réécrite au prochain enregistrement ou à l’activation\./);
+    assert.match(block, /La commande de la tâche vise une autre copie du code ou un autre Node ; elle sera réécrite au prochain enregistrement ou à l’activation\./);
     assert.match(block, /isDateParam\(param\)/);
     assert.match(block, /Gérée hors de la fiche/);
   });
@@ -231,8 +231,8 @@ describe('postSchedule : relecture en attente', () => {
     globalThis.fetch = (async () => new Response(JSON.stringify({ planning: view({ task: task() }) }), { status: 200 })) as typeof fetch;
     assert.equal((await postSchedule('a', { op: 'enable' })).stale, undefined);
   });
-  it('isPlanningView accepte autre-nom et commandRead', () => {
-    assert.equal(isPlanningView(view({ task: task({ reason: 'autre-nom', modifiable: false, detail: 'x', commandRead: { node: 'a', cli: 'b' } }) })), true);
-    assert.equal(isPlanningView(view({ task: task({ commandRead: { node: 1 } }) })), false);
+  it('isPlanningView accepte autre-nom et commandForeign', () => {
+    assert.equal(isPlanningView(view({ task: task({ reason: 'autre-nom', modifiable: false, detail: 'x', commandForeign: true }) })), true);
+    assert.equal(isPlanningView(view({ task: task({ commandForeign: 'oui' }) })), false);
   });
 });

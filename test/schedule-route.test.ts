@@ -297,13 +297,14 @@ describe('planningView : tâche reconnue par sa commande, préférence pour sche
     assert.deepEqual(view.others, ['\\AgentPO\\veille']);
   });
 
-  it('commandRead : node ou racine lus différents du poste sont exposés ; identiques, null', () => {
+  it('commandForeign : node ou racine lus différents du poste donnent vrai, sans exposer les chemins ; identiques ou contexte inconnu, faux', () => {
     const same = planningView({ id: 'sante-connecteurs', runner: 'script', params: [] } as never, REAL, REAL_CTX);
-    assert.equal(same.task!.commandRead, null);
+    assert.equal(same.task!.commandForeign, false);
     const moved = planningView({ id: 'sante-connecteurs', runner: 'script', params: [] } as never, REAL, { ...REAL_CTX, nodePath: 'D:\\Neuf\\node.exe', root: 'D:\\Code' });
-    assert.deepEqual(moved.task!.commandRead, { node: 'C:\\Program Files\\nodejs\\node.exe', cli: 'C:\\Poste\\AgenticOS\\src\\cli.ts' });
+    assert.equal(moved.task!.commandForeign, true);
+    assert.doesNotMatch(JSON.stringify(moved), /[A-Za-z]:\\/, 'aucun chemin de lecteur dans la vue');
     const unknown = planningView({ id: 'sante-connecteurs', runner: 'script', params: [] } as never, REAL, CTX);
-    assert.equal(unknown.task!.commandRead, null);
+    assert.equal(unknown.task!.commandForeign, false);
   });
 });
 

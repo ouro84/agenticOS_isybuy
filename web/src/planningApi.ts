@@ -25,8 +25,8 @@ export interface PlanningTask {
   /** Paramètres écrits dans la commande de la tâche, hors défauts. */
   params: Record<string, string>;
   reprisable: boolean;
-  /** Emplacements de node et de cli.ts lus quand ils diffèrent de ceux du poste ; null sinon. */
-  commandRead: { node: string; cli: string } | null;
+  /** Vrai quand node ou cli.ts lus diffèrent de ceux du poste. */
+  commandForeign: boolean;
 }
 
 export interface ChoosableParam {
@@ -63,7 +63,7 @@ function isTask(v: unknown): v is PlanningTask {
     isObject(v) && isStr(v.path) && isStr(v.state) && typeof v.enabled === 'boolean' && strOrNull(v.nextRunAt) && strOrNull(v.lastRunAt) &&
     typeof v.modifiable === 'boolean' && (v.reason === null || REASONS.includes(v.reason)) && strOrNull(v.detail) &&
     (v.frequency === null || isObject(v.frequency)) && isStr(v.label) && strOrNull(v.startDate) && isObject(v.params) && typeof v.reprisable === 'boolean' &&
-    (v.commandRead == null || (isObject(v.commandRead) && isStr(v.commandRead.node) && isStr(v.commandRead.cli)))
+    typeof v.commandForeign === 'boolean'
   );
 }
 
