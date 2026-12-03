@@ -246,6 +246,30 @@
 .history-unread .lamp {
   margin-right: 2px;
 }
+/* « Auto » (#45) : marque de la ligne (plaque nuit, jamais une couleur de statut) et bascule du filtre. */
+.history-tag--auto {
+  gap: 4px;
+  background: var(--color-plate);
+  border-color: var(--color-plate);
+  color: var(--color-on-plate);
+}
+.history-tag--auto .glyph {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+  stroke: none;
+}
+.history-auto .glyph {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+.history-auto[aria-pressed='true'] .glyph {
+  fill: currentColor;
+}
 .history-dates {
   display: inline-flex;
   flex-wrap: wrap;

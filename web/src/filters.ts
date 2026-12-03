@@ -68,6 +68,8 @@ export interface FilterState {
   last24h: boolean;
   /** « Non lus seulement » (`unread=1`). */
   unread: boolean;
+  /** « Auto seulement » (`auto=1`) : runs partis sans clic, gestes d'iZy OS et déclencheurs (#45). */
+  auto: boolean;
   /** Sujet (`subject=`, motif d'un identifiant de sujet), ou chaîne vide. */
   subject: string;
   /** Groupes de statut (`group=`), dans l'ordre de STATUS_GROUPS. */
@@ -83,6 +85,7 @@ export const EMPTY_FILTERS: FilterState = {
   to: '',
   last24h: false,
   unread: false,
+  auto: false,
   subject: '',
   groups: [],
 };
@@ -132,6 +135,7 @@ export function parseFilters(search: string): FilterState {
     to: last24h ? '' : cleanDate(params.get('to')),
     last24h,
     unread: params.get('unread') === '1',
+    auto: params.get('auto') === '1',
     subject: SUBJECT_ID.test(subject) ? subject : '',
     groups: STATUS_GROUPS.map((group) => group.key).filter((key) => wantedGroups.has(key)),
   };
@@ -148,6 +152,7 @@ export function toSearch(filters: FilterState): string {
   if (filters.from) params.set('from', filters.from);
   if (filters.to) params.set('to', filters.to);
   if (filters.unread) params.set('unread', '1');
+  if (filters.auto) params.set('auto', '1');
   if (filters.subject) params.set('subject', filters.subject);
   if (filters.groups.length > 0) params.set('group', filters.groups.join(','));
   return params.toString().replaceAll('%2C', ',');
@@ -204,6 +209,9 @@ export const runTime = (run: RunSummary): number => Date.parse(run.startedAt ?? 
 /** Un CR à relire : run fini, jamais ouvert. */
 export const isUnread = (run: RunSummary): boolean => run.status !== 'EN_COURS' && run.readAt === null;
 
+/** Run parti sans clic (#45) : suite d'un geste automatique ou départ d'un déclencheur. */
+export const isAutomatic = (run: RunSummary): boolean => run.automatic === 'geste' || run.automatic === 'declencheur';
+
 /** Minuit local du jour AAAA-MM-JJ, en ms epoch. */
 function localMidnight(day: string): number {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
@@ -228,6 +236,7 @@ export function matchesFilters(run: RunSummary, filters: FilterState, { found, i
   if (filters.action && run.actionId !== filters.action) return false;
   if (filters.provider && run.provider !== filters.provider) return false;
   if (filters.unread && !isUnread(run)) return false;
+  if (filters.auto && !isAutomatic(run)) return false;
   if (found && !found.has(run.id)) return false;
   const time = runTime(run);
   if (filters.last24h && !(now - time <= DAY_MS)) return false;

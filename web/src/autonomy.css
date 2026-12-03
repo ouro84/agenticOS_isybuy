@@ -3,6 +3,124 @@
 
 @import './createSubject.css';
 
+/* --- Pastille d'autonomie de la barre haute (#45, ADR-0050) : maquette docs/design/garde-fous-45/maquette.html --- */
+.topbar__auto {
+  --c: var(--color-text); /* suit le thème : visible en clair comme en sombre */
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px 0 10px;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-hover);
+  color: var(--color-text-muted);
+  font: inherit;
+  cursor: pointer;
+  transform: skewX(var(--skew-chip));
+  transition: border-color var(--motion-hover) ease-out, background-color var(--motion-hover) ease-out;
+}
+.topbar__auto-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.topbar__auto-err {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  max-width: 260px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-status-panne);
+  background: var(--color-surface);
+  color: var(--color-status-panne);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.topbar__auto:hover:not([aria-disabled='true']) {
+  border-color: var(--color-border-strong);
+}
+.topbar__auto:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.topbar__auto[aria-disabled='true'] {
+  cursor: default;
+}
+.topbar__auto-in {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  transform: skewX(calc(var(--skew-chip) * -1));
+}
+.topbar__auto .glyph {
+  width: 18px;
+  height: 18px;
+  stroke: var(--c);
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+.topbar__auto[data-state='on'] .glyph {
+  fill: var(--c);
+}
+.topbar__auto-label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--color-text);
+}
+.topbar__auto b {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+.topbar__auto b small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-faint);
+}
+/* En pause : la plaque ardoise remplit la pastille, on la voit de loin. */
+.topbar__auto[data-state='pause'] {
+  --c: var(--color-surface);
+  background: var(--color-status-arrete);
+  border-color: var(--color-status-arrete);
+}
+.topbar__auto[data-state='pause'] .topbar__auto-label {
+  color: var(--color-surface);
+}
+/* Au plafond, ou fichier illisible : ocre, jamais rouge (ce n'est pas une panne). */
+.topbar__auto[data-state='cap'],
+.topbar__auto[data-state='unreadable'] {
+  --c: var(--color-status-partiel);
+  background: var(--color-status-partiel-soft);
+  border-color: var(--color-status-partiel);
+}
+.topbar__auto[data-state='cap'] .topbar__auto-label,
+.topbar__auto[data-state='cap'] b,
+.topbar__auto[data-state='unreadable'] .topbar__auto-label {
+  color: var(--color-status-partiel);
+}
+@media (max-width: 1560px) {
+  .topbar__auto[data-state='on'] .topbar__auto-label {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .topbar__auto .topbar__auto-label {
+    display: none;
+  }
+}
+/* Téléphone : la barre haute tenait juste à 375 px avant la pastille ; elle se resserre pour ne pas la faire déborder. */
+@media (max-width: 420px) {
+  .topbar__auto {
+    padding: 0 6px;
+  }
+  /* Le compte reste dans l'infobulle et le nom accessible ; le glyphe seul distingue marche, pause et plafond. */
+  .topbar__auto b {
+    display: none;
+  }
+}
+
 /* Badge de mode : ce n'est pas un verdict, donc ni couleur de statut ni capitales (règle des capitales). */
 .modebadge {
   --badge-fg: var(--color-on-plate);

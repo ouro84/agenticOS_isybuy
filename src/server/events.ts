@@ -68,6 +68,12 @@ export interface EventHubOptions {
    * pas `rescan`, pour que le client relise /api/persona sans recharger ses listes. Premier appel au start().
    */
   personaChanged?: () => boolean;
+  /**
+   * Vrai si `state/autonomie.json` a changé depuis le sondage précédent (autonomyFileProbe) : le balayage diffuse alors
+   * `autonomy`, pour que la pastille et le bandeau se relisent même quand l'écrivain est `agenticos autonomie` lancé en
+   * CLI. Premier appel au start().
+   */
+  autonomyChanged?: () => boolean;
   clock?: HubClock;
   /** Lecture incrémentale ; injectable pour simuler une erreur passagère. */
   read?: (file: string, offset: number, maxBytes: number) => TailResult;
@@ -170,6 +176,7 @@ export class EventHub {
   private readonly summarize: (entry: IndexedRun) => RunSummary;
   private readonly registryChanged: (() => boolean) | undefined;
   private readonly personaChanged: (() => boolean) | undefined;
+  private readonly autonomyChanged: (() => boolean) | undefined;
   private readonly clients = new Set<Client>();
   private readonly readers = new Map<string, Reader>();
   private readonly errorMap = new Map<string, { message: string; at: string }>();
@@ -194,6 +201,7 @@ export class EventHub {
     this.summarize = options.summarize ?? runSummary;
     this.registryChanged = options.registryChanged;
     this.personaChanged = options.personaChanged;
+    this.autonomyChanged = options.autonomyChanged;
   }
 
   start(): void {
@@ -206,6 +214,7 @@ export class EventHub {
     // Premier sondage du registre : un changement survenu après le démarrage sera vu au prochain balayage.
     this.poll();
     this.pollPersona();
+    this.pollAutonomy();
     this.sweepTimer = this.clock.setInterval(() => this.sweep(), SWEEP_MS);
   }
 
@@ -248,6 +257,11 @@ export class EventHub {
   /** Signal venu d'ailleurs que l'index (liste des tâches planifiées changée) : les listes se rechargent. */
   notifyRescan(): void {
     if (!this.stopped) this.broadcast('rescan', {});
+  }
+
+  /** Réglage d'autonomie fait par le serveur (pause, niveau, accord) : les clients relisent `GET /api/autonomy`. */
+  notifyAutonomy(): void {
+    if (!this.stopped) this.broadcast('autonomy', {});
   }
 
   /**
@@ -384,6 +398,7 @@ export class EventHub {
     }
     if (this.poll()) this.broadcast('rescan', {});
     if (this.pollPersona()) this.broadcast('persona', {});
+    if (this.pollAutonomy()) this.broadcast('autonomy', {});
     for (const reader of [...this.readers.values()]) {
       if (this.errorMap.has(`events:${reader.id}`)) this.pump(reader.id);
     }
@@ -411,6 +426,19 @@ export class EventHub {
       return changed;
     } catch (error) {
       this.setError('events:persona', messageOf(error));
+      return false;
+    }
+  }
+
+  /** Sonde `autonomie.json` ; vrai s'il a changé. Une exception devient l'erreur events:autonomy. */
+  private pollAutonomy(): boolean {
+    if (!this.autonomyChanged) return false;
+    try {
+      const changed = this.autonomyChanged();
+      this.clearError('events:autonomy');
+      return changed;
+    } catch (error) {
+      this.setError('events:autonomy', messageOf(error));
       return false;
     }
   }

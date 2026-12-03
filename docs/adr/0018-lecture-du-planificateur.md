@@ -1,6 +1,6 @@
 # ADR-0018 — Lecture du Planificateur : commande fixe, cache d'une minute, rapprochement par le nom
 
-Statut : Acceptée · 17 novembre 2026 · Précise ADR-0004 · Précisée par ADR-0026 (dossiers lus par défaut : `taskFolders` de la configuration, `\AgenticOS\` seul sans elle)
+Statut : Acceptée · 17 novembre 2026 · Précise ADR-0004 · Précisée par ADR-0026 (dossiers lus par défaut : `taskFolders` de la configuration, `\AgenticOS\` seul sans elle) · Précisée par ADR-0051 (déclencheur et commande lus, tâches modifiables)
 
 ## Contexte
 

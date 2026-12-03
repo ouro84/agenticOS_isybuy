@@ -13,6 +13,7 @@ Le produit s'appelle iZy OS. Son nom technique, `agenticos`, reste dans le CLI (
    - [Accueil](#accueil-)
    - [Run](#run-runsid)
    - [Actions](#actions-actions)
+   - [Planifier une action](#planifier-une-action)
    - [Historique](#historique-historique)
    - [Pendant le chargement](#pendant-le-chargement)
 4. [Lancer une action](#lancer-une-action)
@@ -179,7 +180,7 @@ Une ligne d'action donne le voyant du dernier résultat, le libellé, la descrip
 Le texte du fournisseur (champ `details` du manifeste, voir « Déclarer une action ») vient en tête de sa partie ; ce qu'iZy OS déduit du manifeste suit, en plus petit. La description entière vient en tête, au-dessus des trois parties. Une partie qui n'a rien à dire ne s'affiche pas ; une action sans description ni rien à dire n'a pas d'infobulle. Une seule infobulle est ouverte à la fois. Elle se ferme quand la souris sort, quand le focus part, sur `Échap`, au défilement ou au clic. Elle ne contient aucun lien ni bouton : la ligne elle-même reste le lien vers l'action.
 
 - La **Carte des passages** est repliée en bandeau d'une ligne (« Carte des passages · 3 planifiées, prochain passage dans 12 min ») sous la barre de filtres ; « Ouvrir » la déplie. Elle n'apparaît que s'il y a une action planifiée ou si le Planificateur est en erreur. Ouverte, elle montre un couloir par action planifiée sur 15 jours. Repères : dernier résultat (lien vers son CR), passage manqué (code au survol), prochain passage, trait « maintenant ». À gauche du couloir : le compte à rebours et la recharge (une case par douzième de l'intervalle entre deux passages).
-- Le panneau **Lancement** (`/actions/:id`) : l'action choisie. Sous son titre et sa description, l'encadré **« Ce que fait cette action »**, replié par défaut, donne le contenu de l'infobulle (Départ, Déroulé, Arrivée) ; un clic ou `Entrée` le déplie. Sa fiche donne l'exécutant, le dernier résultat (lien vers le CR) et, pour une action planifiée, le prochain passage et la tâche du Planificateur (« Passage manqué … » quand aucun run n'a suivi un lancement raté). Puis le **bloc Qualité** de l'action (voir « Voir la qualité de mes agents »), les paramètres, le pré-vol et le bouton de lancement (voir « Lancer une action »). Sans action choisie, `/actions` ne montre qu'une invite, avec le rappel de `/` et de `Ctrl+K`.
+- Le panneau **Lancement** (`/actions/:id`) : l'action choisie. Sous son titre et sa description, l'encadré **« Ce que fait cette action »**, replié par défaut, donne le contenu de l'infobulle (Départ, Déroulé, Arrivée) ; un clic ou `Entrée` le déplie. Sa fiche donne l'exécutant, le dernier résultat (lien vers le CR) et, pour une action planifiée, le prochain passage et la tâche du Planificateur (« Passage manqué … » quand aucun run n'a suivi un lancement raté). Puis le **bloc Qualité** de l'action (voir « Voir la qualité de mes agents »), le **bloc Planification** (voir « Planifier une action »), les paramètres, le pré-vol et le bouton de lancement (voir « Lancer une action »). Sans action choisie, `/actions` ne montre qu'une invite, avec le rappel de `/` et de `Ctrl+K`.
 - Les déclencheurs cloud ne se lancent pas d'ici : une note au bas du panneau compte les déclencheurs et renvoie à la boîte.
 - Si aucune action ne correspond au filtre, l'écran le dit et propose « Réinitialiser » et, quand il y a une recherche, « Chercher dans l'Historique ».
 
@@ -192,9 +193,26 @@ Les dates viennent du Planificateur de tâches Windows. La fiche à deux infos (
 
 Si la tâche a tourné avec un code non nul et qu'aucun run de l'action n'a commencé entre 2 minutes avant et 10 minutes après, l'écran ajoute « Lancement de … raté, code … : aucun run n'a suivi ». Le code vient du Planificateur : `1` est le code de sortie du script, `0xC000013A` un process interrompu (fermeture de session, arrêt du PC).
 
-Le rapprochement se fait par le nom : une tâche est rattachée à l'action dont l'identifiant est son nom, quel que soit son dossier. Le serveur lit `\AgentPO\` et `\AgenticOS\` ; une tâche sans action du même nom est ignorée, c'est le cas de `\AgenticOS\serveur`. Si deux dossiers portent la même tâche (pendant une bascule), la tâche active passe avant la désactivée, puis la plus proche à venir. La lecture est refaite au plus une fois par minute, en arrière-plan ; juste après le démarrage du serveur, les dates arrivent quelques secondes après la page. Pour lire d'autres dossiers, poser `AGENTICOS_TASK_FOLDERS` (dossiers séparés par `;`, forme `\Nom\`) avant de lancer le serveur ; une valeur vide coupe la lecture.
+Le rapprochement se fait par le nom ou par la commande : une tâche est rattachée à l'action dont l'identifiant est son nom, ou dont la commande lance `run <action>` sous un autre nom (`\AgenticOS\prune` lance `run prune-runs`), quel que soit son dossier. Le serveur lit `\AgentPO\` et `\AgenticOS\` ; une tâche qui ne lance aucune action du registre est ignorée, c'est le cas de `\AgenticOS\serveur`. Si deux dossiers portent la même tâche (pendant une bascule), la tâche active passe avant la désactivée, puis la plus proche à venir. La lecture est refaite au plus une fois par minute, en arrière-plan ; juste après le démarrage du serveur, les dates arrivent quelques secondes après la page. Pour lire d'autres dossiers, poser `AGENTICOS_TASK_FOLDERS` (dossiers séparés par `;`, forme `\Nom\`) avant de lancer le serveur ; une valeur vide coupe la lecture.
 
 Un bandeau liste les erreurs du registre (fichier, ligne, message), et une section « Consignes non déclarées » en bas de page montre les fichiers de consigne qu'aucune action ne désigne.
+
+### Planifier une action
+
+Le bloc **Planification** de la fiche d'une action règle sa tâche du Planificateur de tâches Windows, sans ouvrir le Planificateur. Il vient sous « Autonomie » et avant « Paramètres » : il règle la tâche, pas le run qu'on lance. Le Planificateur reste la vérité : tout ce que le bloc affiche vient de sa lecture, et chaque geste est relu aussitôt après.
+
+- **Pas de tâche** : « Pas de tâche planifiée. Elle se lance à la main. » Le bouton **Planifier…** ouvre le formulaire ; **Créer la tâche** écrit `<scheduleFolder><action>` (`\AgenticOS\` par défaut).
+- **Quatre fréquences** : Quotidien (une heure), Jours ouvrés (une heure), Hebdomadaire (un jour au moins, une heure, toutes les 1 à 4 semaines), Toutes les N heures (N de 1 à 23, de telle heure à telle heure, tous les jours ou jours ouvrés). L'heure se règle à la minute. Sous le formulaire, « Avec ce réglage » montre les prochains passages, calculés dans le navigateur avant d'enregistrer ; « Prochain passage » vient du Planificateur.
+- **Paramètres** : une action se planifie si tous ses paramètres sont facultatifs. Un paramètre facultatif de type `string` qui déclare un `pattern` se choisit dans le formulaire : la valeur doit respecter le motif du manifeste en entier, sans espace ni guillemet ni tiret en tête (64 caractères au plus). Vide ou égale au défaut, elle n'est pas écrite : l'action prend son défaut à chaque passage. Pour un paramètre « date » (motif de date, ou nommé `date`), le champ dit : « Laisser vide pour viser la prochaine séance ; une date fixe vise la même séance à chaque passage. » Vide veut dire « la prochaine séance non passée » : c'est AgentPO qui la résout (celle du jour compte si elle n'a pas commencé).
+- **Une tâche active** montre son réglage, son prochain passage et le formulaire ouvert. **Enregistrer** change la fréquence ; **Désactiver** la met en pause ; **Supprimer la tâche…** demande un second clic (« Supprimer la tâche » ou « Garder ») : l'action reste au registre et se lance toujours à la main. Une tâche désactivée propose **Activer**, **Modifier…** et la suppression.
+- **Lecture seule**, avec la raison dite en clair : une action qui ne se planifie pas (paramètre obligatoire, ou déclencheur claude.ai), une tâche **héritée** d'un autre dossier (`\AgentPO\`), une tâche **hors modèles** (le réglage lu s'affiche tel quel ; il se change dans le Planificateur Windows, ou on la supprime dans le Planificateur de tâches Windows puis on planifie depuis la fiche), une tâche **gérée hors de la fiche** (dans `\AgenticOS\` mais sous un autre nom que l'action, comme `\AgenticOS\prune` pour `prune-runs` : « Planifiée par la tâche <chemin>, gérée hors de la fiche. », sans bouton Reprendre ; tant qu'elle est active, planifier ou activer depuis la fiche est refusé), une tâche dont la ligne de commande n'a pas la forme écrite par iZy OS. Une tâche d'un autre dossier reste « à reprendre » quel que soit son nom, si sa commande lance l'action.
+- **Reprendre sous `\AgenticOS\`** (tâche héritée dont le réglage est dans les quatre modèles) : crée la même tâche dans `scheduleFolder` **désactivée**, la relit, désactive l'ancienne sans la supprimer, active la nouvelle, relit. Si l'une de ces étapes échoue, la nouvelle est redésactivée et l'ancienne réactivée : retour à l'état de départ, jamais deux tâches actives pour la même action. Si l'ancienne était déjà désactivée, la nouvelle reste désactivée. Pour défaire une reprise réussie : désactiver la nouvelle ET réactiver l'ancienne dans le Planificateur Windows. Si une tâche de `scheduleFolder` au nom de l'action existe déjà à côté d'une héritée, la fiche montre celle de `scheduleFolder` (même désactivée) et ne propose pas de reprise. Voir aussi [la bascule des routines](bascule-routines.md).
+- **Activer réécrit toute la tâche** : commande, principal (utilisateur courant, session interactive, droits limités) et réglages remis à ceux du poste, avec le réglage et les paramètres lus. Quand l'emplacement de `node` ou du code lu diffère de celui du poste, la fiche dit : « Commande lue : <node> <cli.ts> ; sera réécrite au prochain enregistrement ou à l'activation. »
+- **Premier passage** : le départ écrit est le prochain passage strictement futur du réglage, jamais l'heure déjà passée d'aujourd'hui (le rattrapage d'un passage manqué lancerait sinon l'action aussitôt). Pour « toutes les N semaines », la phase de la tâche lue est gardée ; pour « toutes les N heures », le départ est le début de plage du prochain jour concerné.
+- **Écriture réussie, relecture impossible** : la fiche garde l'ancienne vue et dit « Enregistré ; relecture du Planificateur en attente. »
+- **Jamais touchées** : les tâches qui ne lancent aucune action du registre (`\AgenticOS\serveur`). `\AgenticOS\prune` lance `prune-runs` : elle s'affiche en lecture seule sur la fiche de cette action.
+
+En ligne de commande, le même geste : `agenticos schedule set <action> --modele quotidien --heure 07:30` (autres options : `--jours lun,jeu --semaines 2` ; `--heures 2 --debut 08:00 --fin 18:00 --jours ouvres` ; `--param nom=valeur`), puis `enable`, `disable`, `delete`, `reprendre`. Un refus sort en code 2 sous la forme « Planification impossible : <raison> ». La commande coupe proprement à 100 s (code 1, sous les 120 s du launcher) et ne laisse jamais deux tâches actives. Sous `node --test`, la lecture et l'écriture réelles du Planificateur refusent de s'exécuter.
 
 ### Historique (`/historique`)
 
@@ -245,7 +263,7 @@ Par la ligne de commande :
 
 ```powershell
 agenticos actions [--json]
-agenticos run <action> [--<param> <valeur>]... [--sujet <id>] [--piece=<pj:nom|lien:url>]... [--detach]
+agenticos run <action> [--<param> <valeur>]... [--sujet <id>] [--piece=<pj:nom|lien:url>]... [--declencheur <source> --evenement <cle>] [--detach]
 agenticos continue <id> [--prompt-file <chemin>] [--detach]
 agenticos show <id>
 agenticos stop <id>
@@ -266,7 +284,8 @@ Codes de sortie de `run` et `continue` :
 | 1 | État technique (ECHEC, TIMEOUT, ARRETE), ou file d'attente occupée plus de 20 s |
 | 2 | Erreur d'usage, action inconnue, paramètre refusé, dossier introuvable, suite impossible. Aucun run créé |
 | 3 | Verdict autre que OK (PARTIEL, PANNE, A_VALIDER, INCONNU) |
-| 4 | Doublon. Aucun run créé ; la sortie porte `Doublon <id>` |
+| 4 | Doublon. Aucun run créé ; la sortie porte `Doublon <id>`. Avec `--declencheur`, deux causes : clé d'événement déjà traitée (`<id>` : le run qui l'a consommée) ou doublon ordinaire (même action, mêmes paramètres, run en cours) ; seul le premier consomme la clé, et la sortie d'erreur dit lequel (« Départ automatique refusé : » pour la clé) |
+| 5 | Départ automatique refusé (`--declencheur` seulement) : pause autonome, plafond du jour atteint ou lecture de `runs/` incomplète. Aucun run créé ; à retenter plus tard |
 
 Les règles de lancement sont les mêmes partout :
 
@@ -512,6 +531,17 @@ La suite part aussitôt, comme si j'avais cliqué. Sa page dit **Décidé par iZ
 **Suspension.** Deux décisions d'affilée retouchées ou rejetées sur cette action, après son passage en automatique, la suspendent : badge **Suspendue**, la fiche dit lesquelles. Rien ne part plus seul ; la proposition de reprise revient à 5 tel quel d'affilée, ou je reclique « Automatique ».
 
 **Garde-fous.** Au plus deux gestes automatiques par chaîne de runs (pas de boucle réponse, question, réponse). Le bandeau **Autonomie** de l'accueil et de « À décider » compte les actions en automatique et les gestes du jour, et porte **Pause autonome** : en pause, plus aucun geste automatique, tout revient dans « À décider ». Un geste fait ne s'annule pas : « Arrêter » coupe une suite en cours, « Demander » ou la pause coupent les suivantes.
+
+**Départs de déclencheur.** Un déclencheur (la sonde Jira de demain, un rituel préparé depuis l'agenda) lance un run par `agenticos run <action> --declencheur <source> --evenement <clé>` : `source` est son nom (`sonde-jira`, minuscules, chiffres et tirets, 40 signes au plus), `clé` identifie l'événement (`jira:IDT-123:recette`, 120 signes au plus). Les deux vont ensemble, et vont avec les paramètres habituels de l'action ; ni l'une ni l'autre n'est transmise à l'agent, elles ne vivent que dans le `meta.json` du run (`declencheur`). Avant de créer le run, le CLI vérifie, dans cet ordre : la pause (et un `autonomie.json` lisible), puis la clé, puis le plafond du jour, puis la lecture complète de `runs/`. Un refus écrit « Départ automatique refusé : … », ne crée aucun run et ne consomme rien.
+
+- **Une clé ne part qu'une fois par action.** Même action et même clé dans les 90 derniers jours, quel que soit le résultat du premier run, échec compris : code 4, pas de relance en boucle. La même clé sur une autre action part. Pour relancer, je clique Rejouer, à la main.
+- **Plafond du jour.** `autoRunsPerDay` (`config.yaml`, de 0 à 100, 10 par défaut, 0 coupe tout ; une valeur invalide vaut 0) borne les runs de déclencheur de la journée locale, toutes actions : au-delà, code 5 jusqu'à minuit. Le dixième run lance un toast « Plafond atteint ».
+- **Le détail d'un run de déclencheur** dit, dans sa fiche : « Lancé par <source> · événement <clé> ». Rejouer et Continuer ne recopient pas le déclencheur : la relance est un run ordinaire.
+- **La pause les coupe aussi.** Un run manuel, Rejouer ou planifié (Planificateur) ne compte jamais dans le plafond et n'est jamais bloqué : ce sont mes décisions.
+
+**La pastille Auto de la barre haute.** Sur tous les écrans, à gauche d'iZy : « Auto 3/10 » (départs de déclencheur du jour sur le plafond ; le mot disparaît sous 1 560 px) en marche, **Pause autonome** sur fond ardoise en pause, **Plafond atteint** en ocre quand le plafond du jour est pris, **Illisible** si `autonomie.json` est illisible (rien d'automatique ne part, le bouton est inactif). Un clic bascule la pause, comme sur le bandeau ; l'infobulle dit l'état et ce que fera le clic.
+
+**Dans l'historique.** Une puce **auto** marque chaque run parti sans clic : suite d'un geste automatique (« Décidé par iZy OS ») ou run d'un déclencheur (« Lancé par sonde-jira », la source, jamais la clé). Le bouton **Auto** de la barre d'outils (et **Auto seulement** dans le panneau sous 820 px) ne garde que ces runs ; l'adresse porte `auto=1`.
 
 **En ligne de commande.** Le réglage vit dans `state/autonomie.json`, écrit par la seule commande `agenticos autonomie` (le serveur la lance pour moi) :
 
@@ -1217,8 +1247,10 @@ taskFolders: ['\AgentPO\', '\AgenticOS\']
 | `jiraBrowseUrl` | préfixe d'adresse d'un ticket Jira, `http` ou `https` (`https://exemple.atlassian.net/browse/`) : la clé `IDT-1234` devient un lien vers ce préfixe suivi de la clé | aucun : les clés s'affichent en texte |
 | `claudePath` | `claude.exe` à essayer avant la recherche habituelle : lettre de lecteur (`C:\…`), fichier nommé `claude.exe`, ni `.cmd`, ni partage réseau ; absent du disque, l'encadré des problèmes le signale | aucun |
 | `taskFolders` | dossiers du Planificateur lus pour « Prochain passage » | `['\AgenticOS\']` |
+| `scheduleFolder` | dossier du Planificateur où [`agenticos schedule`](#planifier-une-action) écrit les tâches ; doit figurer dans `taskFolders` (au moins un niveau, jamais la racine) | `\AgenticOS\` |
 | `retentionCompressAfterDays`, `retentionDeleteAfterDays` | [rétention des runs](#rétention-des-runs) : jours après la fin d'un run avant la compression, puis la suppression, du transcript et du dossier préparé (1 à 3650) | 7, 90 |
 | `defaultModel` | Modèle d'une action claude qui ne déclare ni `model:` ni fiche d'agent : `haiku`, `sonnet` ou `opus` ; `inherit` ne passe aucun `--model`, le modèle de `%USERPROFILE%\.claude\settings.json` s'applique (ADR-0042). Pris par le run suivant tout de suite, par le sélecteur du lanceur au redémarrage du serveur | `sonnet` |
+| `autoRunsPerDay` | plafond des runs de déclencheur par jour local, de 0 à 100 ; 0 coupe tout départ de déclencheur. Une valeur écrite mais invalide (négative, au-delà de 100, non entière, texte) vaut 0, avec un avertissement : le garde-fou reste fermé | 10 |
 | `claudeDebugLog` | `true` : `claude` écrit son journal de débogage, horodaté à la milliseconde, dans `claude-debug.log` du dossier de chaque run et dans `claude-auth-debug.log` du dossier d'état pour la sonde du login (voir [Quand ça ne marche pas](#quand-ça-ne-marche-pas)). Pris par le run suivant tout de suite, par la sonde au redémarrage du serveur. Plusieurs Mo par run, hors rétention : à couper après la mesure | `false` |
 | `operatorName` | nom cité dans les consignes envoyées à claude : « Réponses de… », « un texte de… » et « Note de… » (réponses aux questions), « Autorisation d’iZy OS : X a examiné » et « Précision de… » (autorisation) ; lettres, apostrophe, espace, point et trait d'union, 60 caractères au plus | `l'utilisateur` |
 

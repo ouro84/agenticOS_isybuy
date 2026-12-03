@@ -169,6 +169,8 @@ describe('routes /api/autonomy', () => {
     assert.equal(body.readable, true);
     assert.deepEqual(Object.keys(body.actions), ['spec']);
     assert.equal(body.actions.spec.niveau, 'apres-5');
+    // Départs de déclencheur du jour et plafond (#45, ADR-0050) ; plafond par défaut de la configuration : 10.
+    assert.deepEqual(body.declenches, { today: 0, cap: 10 });
   });
 
   it('POST niveau : lance `autonomie` avec le niveau et le registre du serveur, rend l’état relu', async () => {
@@ -201,6 +203,26 @@ describe('routes /api/autonomy', () => {
     assert.equal((await post(makeApp(), '/api/autonomy/pause', { active: true })).status, 200);
     assert.deepEqual(calls, [{ command: 'autonomy', pause: true, registryFile }]);
     assert.equal((await post(makeApp(), '/api/autonomy/pause', { active: 'oui' })).status, 400);
+  });
+
+  it('un réglage réussi diffuse `autonomy` sur le flux SSE ; un refus ne diffuse rien', async () => {
+    let notified = 0;
+    const hub = { notifyAutonomy: () => { notified += 1; } };
+    const registry = loadRegistry(registryFile);
+    const index = { list: () => [], get: () => undefined, report: () => null, errors: () => [], epoch: 1, startedAt: 0 } as unknown as IndexReader;
+    const app = createApp({
+      index, marks: new MarksStore({ index: { get: () => undefined, setMarks: () => {} } }), search: new SearchIndex(), distDir: root, getPort: () => 1,
+      registry: { actions: registry.actions, journeys: [] }, registryFile, launch: (request) => launcher(request),
+      events: () => hub as unknown as import('../src/server/events.ts').EventHub,
+    });
+    assert.equal((await post(app, '/api/autonomy/pause', { active: true })).status, 200);
+    assert.equal(notified, 1, 'pause');
+    assert.equal((await post(app, '/api/autonomy/spec', { niveau: 'automatique' })).status, 200);
+    assert.equal(notified, 2, 'niveau');
+    launcher = async () => ({ ok: false, status: 409, error: 'refusé' });
+    assert.equal((await post(app, '/api/autonomy/pause', { active: false })).status, 409);
+    assert.equal((await post(app, '/api/autonomy/pause', { active: 'oui' })).status, 400);
+    assert.equal(notified, 2, 'refus : rien diffusé');
   });
 
   it('refus motivé du CLI relayé en 409 avec sa raison', async () => {

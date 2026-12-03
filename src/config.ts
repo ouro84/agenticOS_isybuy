@@ -34,6 +34,8 @@ export interface UserConfig {
   claudePath: string | null;
   /** Dossiers du Planificateur lus pour R24 (ADR-0018) ; liste vide : aucune lecture. */
   taskFolders: string[];
+  /** Dossier où `agenticos schedule` écrit ses tâches (#75, ADR-0051) ; doit figurer dans `taskFolders`. */
+  scheduleFolder: string;
   /** Nom de la personne qui répond et autorise, dans les consignes envoyées à claude. */
   operatorName: string;
   /** Âge (jours depuis la fin du run) au-delà duquel transcript et `prepare/` sont compressés (ADR-0028). */
@@ -54,6 +56,8 @@ export interface UserConfig {
    * de `~\.claude\settings.json` s'applique.
    */
   defaultModel: DefaultModel;
+  /** Plafond des départs de déclencheur par jour local (#45, ADR-0050) ; 0 coupe tout départ automatique d'événement. */
+  autoRunsPerDay: number;
 }
 
 /** `defaultModel` : un alias du choix au lancement, ou `inherit` (une clé YAML à `null` vaut absente, donc défaut). */
@@ -62,18 +66,23 @@ export const DEFAULT_MODEL: DefaultModel = 'sonnet';
 export type ConfigKey = keyof UserConfig;
 
 export const CONFIG_KEYS: readonly ConfigKey[] = [
-  'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'taskFolders', 'operatorName',
+  'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'taskFolders', 'scheduleFolder', 'operatorName',
   'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'subjectsDir', 'jiraBrowseUrl', 'claudeDebugLog',
-  'defaultModel',
+  'defaultModel', 'autoRunsPerDay',
 ];
 
 /** Dossiers du Planificateur lus sans configuration : celui d'AgenticOS seul ; un dossier de fournisseur se configure. */
 export const DEFAULT_TASK_FOLDERS: readonly string[] = ['\\AgenticOS\\'];
+/** Dossier où l'OS écrit ses tâches planifiées (#75) : celui d'AgenticOS. */
+export const DEFAULT_SCHEDULE_FOLDER = '\\AgenticOS\\';
 /** Nom neutre : aucune identité en dur dans une consigne. */
 export const DEFAULT_OPERATOR_NAME = 'l\'utilisateur';
 export const OPERATOR_NAME_MAX = 60;
 export const MAX_TASK_FOLDERS = 8;
 export const JIRA_BROWSE_URL_MAX = 300;
+/** Plafond des départs de déclencheur par jour (ADR-0050) : défaut et borne haute. */
+export const DEFAULT_AUTO_RUNS_PER_DAY = 10;
+export const AUTO_RUNS_PER_DAY_MAX = 100;
 export const PORT_MIN = 1024;
 export const PORT_MAX = 65_535;
 /** Rétention des runs (ADR-0028) : défauts et bornes, en jours. */
@@ -88,6 +97,15 @@ const MAX_UNKNOWN_REPORTED = 10;
 
 /** Dossier du Planificateur : `\`, ou `\Nom\` (sous-dossiers permis), sans caractère interdit (ADR-0018). */
 export const TASK_FOLDER_PATTERN = /^\\(?:[^\\/:*?"<>|\r\n\0]{1,100}\\){0,4}$/;
+/** Dossier écrit par `agenticos schedule` : au moins un niveau, jamais la racine du Planificateur. */
+export const SCHEDULE_FOLDER_PATTERN = /^\\(?:[^\\/:*?"<>|\r\n\0]{1,100}\\){1,4}$/;
+
+/** Pourquoi `scheduleFolder` ne peut pas servir (absent des dossiers lus), ou null. */
+export function scheduleFolderProblem(scheduleFolder: string, taskFolders: readonly string[]): string | null {
+  return taskFolders.some((folder) => folder.toLowerCase() === scheduleFolder.toLowerCase())
+    ? null
+    : `scheduleFolder (${scheduleFolder}) ne figure pas dans taskFolders : la planification est indisponible`;
+}
 
 /** Défauts : les emplacements d'aujourd'hui (D11, issue #35). */
 export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
@@ -99,6 +117,7 @@ export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
     port: DEFAULT_PORT,
     claudePath: null,
     taskFolders: [...DEFAULT_TASK_FOLDERS],
+    scheduleFolder: DEFAULT_SCHEDULE_FOLDER,
     operatorName: DEFAULT_OPERATOR_NAME,
     retentionCompressAfterDays: DEFAULT_RETENTION_COMPRESS_DAYS,
     retentionDeleteAfterDays: DEFAULT_RETENTION_DELETE_DAYS,
@@ -106,6 +125,7 @@ export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
     jiraBrowseUrl: null,
     claudeDebugLog: false,
     defaultModel: DEFAULT_MODEL,
+    autoRunsPerDay: DEFAULT_AUTO_RUNS_PER_DAY,
   };
 }
 
@@ -220,6 +240,8 @@ const CHECKS: Record<ConfigKey, Check> = {
     && value.every((folder) => typeof folder === 'string' && TASK_FOLDER_PATTERN.test(folder))
     ? { ok: true, value: [...new Set(value as string[])] }
     : { ok: false, reason: `liste de ${MAX_TASK_FOLDERS} dossiers au plus, de forme \\Nom\\, attendue` },
+  scheduleFolder: (value) => typeof value === 'string' && SCHEDULE_FOLDER_PATTERN.test(value)
+    ? { ok: true, value } : { ok: false, reason: 'dossier de forme \\Nom\\ attendu (jamais la racine)' },
   operatorName: (value) => typeof value === 'string' && isOperatorName(value)
     ? { ok: true, value: value.trim() } : { ok: false, reason: `nom d'une ligne (lettres, apostrophe, espace, point, trait d'union), ${OPERATOR_NAME_MAX} caractères au plus, attendu` },
   retentionCompressAfterDays: retentionDays,
@@ -235,6 +257,8 @@ const CHECKS: Record<ConfigKey, Check> = {
   claudeDebugLog: (value) => typeof value === 'boolean' ? { ok: true, value } : { ok: false, reason: 'true ou false attendu' },
   defaultModel: (value) => value === 'inherit' || isModelChoice(value)
     ? { ok: true, value } : { ok: false, reason: 'haiku, sonnet, opus ou inherit attendu' },
+  autoRunsPerDay: (value) => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= AUTO_RUNS_PER_DAY_MAX
+    ? { ok: true, value } : { ok: false, reason: `entier de 0 à ${AUTO_RUNS_PER_DAY_MAX} attendu` },
 };
 
 /** Clé inconnue telle qu'un message peut la citer : nom simple et court, sinon rien. */
@@ -274,6 +298,11 @@ export function parseConfig(text: string, options: { root?: string; platform?: N
     if (checked.ok) {
       (values as unknown as Record<string, unknown>)[configKey] = checked.value;
       fromFile.push(configKey);
+    } else if (configKey === 'autoRunsPerDay') {
+      // Garde-fou fermé (ADR-0050) : un plafond écrit mais invalide coupe les départs de déclencheur, il ne rend pas le défaut.
+      values.autoRunsPerDay = 0;
+      fromFile.push(configKey);
+      issues.push({ id: `config:${configKey}`, level: 'warning', message: `${configKey} ignorée (${checked.reason}) : plafond mis à 0, les départs de déclencheur sont coupés` });
     } else {
       issues.push({ id: `config:${configKey}`, level: 'warning', message: `${configKey} ignorée (${checked.reason}) : valeur par défaut` });
     }

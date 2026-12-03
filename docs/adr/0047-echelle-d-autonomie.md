@@ -1,6 +1,6 @@
 # ADR-0047 — Échelle d'autonomie par action : niveau écrit par `agenticos autonomie`, geste automatique lancé par le worker et revérifié par `agenticos continue --auto`
 
-Statut : Acceptée · 1er décembre 2026
+Statut : Acceptée · 1er décembre 2026 · Précisée par ADR-0050 (garde-fous des départs automatiques : plafond, clé d'événement, pause dans la barre haute)
 
 Issue #44 (M8), design du grilling du 24 novembre 2026 (corps de l'issue) et décisions D238 à D246 du grilling du 1er décembre 2026. S'appuie sur ADR-0039 (marque `qualite`, série « d'affilée ») et ADR-0038 (file « À décider »). Précise ADR-0002, ADR-0006, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0015, ADR-0022, ADR-0023, ADR-0025 et ADR-0026 sans les remplacer. Plan : `.paul/phases/09-decider/44-autonomie-PLAN.md`.
 

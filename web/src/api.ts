@@ -1,7 +1,8 @@
-// Client de l'API du serveur. Types recopiés du contrat : le front n'importe rien de src/.
+// Client de l'API du serveur. Types recopiés du contrat : le front n'importe rien de src/, sauf les modèles purs de fréquence (src/schedule/models.ts, sans Node : #75).
 import type { CreateSubjectPayload } from './createSubjectModel.ts';
 import { decisionBody } from './refusalModel.ts';
 import type { RefusalDraft } from './refusalModel.ts';
+import type { PlanningView } from './planningApi.ts';
 
 export type RunStatus =
   | 'OK'
@@ -18,6 +19,10 @@ export type RunStatus =
 export interface RunSummary {
   /** Résumé du CR en une phrase (ligne RESUME, ADR-0048), texte brut revalidé par le serveur ; null ou absent sans phrase. */
   resume?: string | null;
+  /** Run parti sans clic (#45, ADR-0050) : suite d'un geste automatique, ou départ d'un déclencheur ; null sinon. Absent d'un ancien serveur. */
+  automatic?: 'geste' | 'declencheur' | null;
+  /** Source du déclencheur (jamais sa clé), pour l'infobulle ; null sans déclencheur. */
+  automaticSource?: string | null;
   id: string;
   actionId: string;
   label: string;
@@ -273,6 +278,8 @@ export interface TargetView {
 }
 
 export interface RunDetail extends RunSummary {
+  /** Clé d'événement du déclencheur (#45), pour diagnostiquer ; null ou absente hors run de déclencheur. */
+  automaticKey?: string | null;
   /** Sujet du run (ADR-0029) ; null sans rattachement ou sans index de sujets. */
   subject?: SubjectAttachment | null;
   /** Pièces du sujet transmises au run (#133, ADR-0045) : `pj:<nom>` / `lien:<url>` ; vide ou absent sans sélection. */
@@ -743,6 +750,8 @@ export interface ActionSummary {
   stateRun: StateRun | null;
   /** Tâche du Planificateur qui porte l'identifiant de l'action (R24) ; null ou absent sans tâche. */
   planned?: PlannedView | null;
+  /** Planification depuis la fiche (#75, ADR-0051) : réglage lu, modifiable ou raison de la lecture seule ; absent d'un ancien serveur. */
+  planning?: PlanningView | null;
 }
 
 /** Action planifiée (R24, ADR-0018) : prochain passage du Planificateur et dernier run connu de l'index. */

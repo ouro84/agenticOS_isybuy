@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette #45 — Garde-fous</title>
+<!-- Feuille servie par le serveur local : la maquette reprend les vraies classes de l'application. -->
+<link rel="stylesheet" href="http://127.0.0.1:4680/assets/index-DfWJ8QPF.css">
+<style>
+  body { background: var(--color-bg); }
+  .mq { max-width: 1440px; margin: 0 auto; padding: 24px clamp(16px, 2.4vw, 40px) 60px; display: grid; gap: 32px; }
+  .mq__frame { display: grid; gap: 10px; }
+  .mq__cap { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--color-text); margin: 0; }
+  .mq__note { margin: 0; font-size: 14px; color: var(--color-text-muted); max-width: 92ch; line-height: 1.5; }
+  .mq__note b { color: var(--color-text); }
+  .mq__bar { border: 1px solid var(--color-border); background: var(--color-bg); }
+  .mq__bar .topbar { position: static; }
+  .mq__theme { justify-self: start; }
+
+  /* --- Pastille d'autonomie de la barre haute (nouveau) --- */
+  .topbar__auto {
+    --c: var(--color-text); /* suit le thème : visible en clair comme en sombre */
+    display: inline-flex; align-items: center; height: 36px; padding: 0 12px 0 10px;
+    border: var(--border-width) solid var(--color-border); background: var(--color-surface-hover);
+    color: var(--color-text-muted); font: inherit; cursor: pointer;
+    transform: skewX(var(--skew-chip));
+    transition: border-color var(--motion-hover) ease-out, background-color var(--motion-hover) ease-out;
+  }
+  .topbar__auto:hover { border-color: var(--color-border-strong); }
+  .topbar__auto:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  .topbar__auto-in { display: flex; align-items: center; gap: 7px; transform: skewX(calc(var(--skew-chip) * -1)); }
+  .topbar__auto .glyph { width: 18px; height: 18px; stroke: var(--c); fill: none; stroke-width: 1.8; stroke-linejoin: round; }
+  .topbar__auto[data-state='on'] .glyph { fill: var(--c); }
+  .topbar__auto-label { font-family: var(--font-display); font-weight: 700; font-size: 14px; color: var(--color-text); }
+  .topbar__auto b { font-family: var(--font-display); font-weight: 700; font-size: 14px; color: var(--color-text-muted); }
+  .topbar__auto b small { font-size: 12px; font-weight: 600; color: var(--color-text-faint); }
+  /* En pause : la plaque ardoise remplit la pastille, on la voit de loin. */
+  .topbar__auto[data-state='pause'] { --c: var(--color-surface); background: var(--color-status-arrete); border-color: var(--color-status-arrete); }
+  .topbar__auto[data-state='pause'] .topbar__auto-label { color: var(--color-surface); }
+  /* Au plafond : ocre, jamais rouge (ce n'est pas une panne). */
+  .topbar__auto[data-state='cap'] { --c: var(--color-status-partiel); background: var(--color-status-partiel-soft); border-color: var(--color-status-partiel); }
+  .topbar__auto[data-state='cap'] .topbar__auto-label, .topbar__auto[data-state='cap'] b { color: var(--color-status-partiel); }
+  @media (max-width: 1560px) { .topbar__auto[data-state='on'] .topbar__auto-label { display: none; } }
+
+  /* --- Historique : marque et filtre « Auto » (nouveau) --- */
+  .history-tag--auto { gap: 4px; background: var(--color-plate); border-color: var(--color-plate); color: var(--color-on-plate); }
+  .history-tag--auto .glyph { width: 11px; height: 11px; fill: currentColor; stroke: none; }
+  .history-auto .glyph { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+  .history-auto[aria-pressed='true'] .glyph { fill: currentColor; }
+
+  /* --- Toast Windows (rappel de forme, pas un composant web) --- */
+  .mq__toast { width: 364px; padding: 14px 16px; background: #1f1f1f; color: #f3f3f3; font-family: 'Segoe UI', system-ui, sans-serif; font-size: 13px; line-height: 1.4; box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.5); display: grid; gap: 4px; }
+  .mq__toast small { color: #b8b8b8; font-size: 12px; }
+  .mq__toast strong { font-size: 14px; font-weight: 600; }
+  .mq__cli { margin: 0; padding: 12px 14px; background: var(--color-surface-hover); border: 1px solid var(--color-border); font-family: var(--font-mono); font-size: 13px; line-height: 1.6; color: var(--color-text); white-space: pre-wrap; max-width: 92ch; }
+  .mq__cli i { color: var(--color-text-faint); font-style: normal; }
+</style>
+</head>
+<body>
+<main class="mq">
+
+<header class="mq__frame">
+  <h1 class="qhead" style="margin:0">Maquette #45 · Garde-fous des départs automatiques</h1>
+  <p class="mq__note">Trois vues. Classes et jetons de l'application ; seuls la pastille de la barre haute, la marque et le filtre « Auto » de l'historique sont nouveaux. ADR-0050, D271 à D278. Un run planifié ou manuel n'est jamais marqué ni compté.</p>
+  <button type="button" class="btn btn--sm mq__theme" onclick="const r=document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'">Basculer clair / sombre</button>
+</header>
+
+<!-- 1. Barre haute -->
+<section class="mq__frame">
+  <h2 class="mq__cap">1. Barre haute, tous les écrans : la pastille d'autonomie, entre les outils et iZy</h2>
+  <p class="mq__note"><b>En marche</b> : discrète, le glyphe plein et le compte des départs de déclencheur du jour sur le plafond (« Auto » se replie sous 1 560 px, comme les libellés des compteurs). <b>En pause</b> : plaque ardoise pleine, lisible de loin. <b>Plafond atteint</b> : ocre jusqu'à minuit. Un clic bascule la pause (route existante) ; l'infobulle dit ce que fera le clic. La pastille est cliquable ici.</p>
+
+  <div class="mq__bar">
+    <header class="topbar" data-route="history"><div class="topbar__inner"><a aria-label="iZy OS, accueil" href="#" class="brand"><svg class="brand__logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="brand__logo-plate" d="M9 2h20l1 1v20l-7 7H3l-1-1V9z"></path><path class="brand__logo-mark" d="M10.5 10h11l-11 12h11"></path></svg><span class="brand__name">iZy <b>OS</b></span></a><nav class="nav" aria-label="Écrans"><a title="Accueil" href="#" class="nav__link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"></path></svg><span class="nav__text">Accueil</span></a><a title="Décider" href="#" class="nav__link"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 11.5 5.2 4.6a1 1 0 0 1 .95-.7h7.7a1 1 0 0 1 .95.7L17 11.5v3.9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"></path><path d="M3 11.5h4l.9 1.8h4.2l.9-1.8h4"></path><path d="m7.8 7.6 1.6 1.6 3-3.2"></path></svg><span class="nav__text">Décider</span></a><a title="Run en direct" href="#" class="nav__link nav__run"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg><span class="nav__text">Run<span class="nav__long">&nbsp;en direct</span></span></a><a title="Actions" href="#" class="nav__link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h5l1 1v5l-1 1H5L4 10V5zM14 4h5l1 1v5l-1 1h-5l-1-1V5zM5 13h5l1 1v5l-1 1H5l-1-1v-5zM14 13h5l1 1v5l-1 1h-5l-1-1v-5z"></path></svg><span class="nav__text">Actions</span></a><a title="Sujets" href="#" class="nav__link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5 6 5h5l2 2.5h7.5v11.5L18 21.5H3.5z"></path><path d="M3.5 11h17"></path></svg><span class="nav__text">Sujets</span></a><a title="Historique" href="#" class="nav__link" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"></path></svg><span class="nav__text">Historique</span></a></nav><div class="topbar__counters" role="group" aria-label="État en un coup d’œil"><a data-status="EN_COURS" href="#" class="topbar__counter"><span class="topbar__counter-in"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true" data-glyph="EN_COURS"><circle cx="10" cy="10" r="7.5"></circle><path d="M8.3 6.8l4.6 3.2-4.6 3.2z" fill="currentColor"></path></svg><b class="num">1</b><span class="topbar__counter-label">en cours</span></span></a><a data-status="A_VALIDER" href="#" class="topbar__counter"><span class="topbar__counter-in"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true" data-glyph="A_VALIDER"><path d="M10 2l8 8-8 8-8-8z"></path><path d="M8 8.2a2 2 0 1 1 2.6 1.9c-.5.2-.6.6-.6 1.1M10 13.6v.1"></path></svg><b class="num">2</b><span class="topbar__counter-label">à décider</span></span></a><a data-status="OK" href="#" class="topbar__counter"><span class="topbar__counter-in"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true" data-glyph="OK"><circle cx="10" cy="10" r="7.5"></circle><path d="M6.5 10.2l2.4 2.4 4.6-5"></path></svg><b class="num">3</b><span class="topbar__counter-label">à relire</span></span></a><a data-status="PANNE" href="#" class="topbar__counter"><span class="topbar__counter-in"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true" data-glyph="PANNE"><path d="M10 2.5l8 14.5H2z"></path><path d="M10 8v4.2M10 14.6v.1"></path></svg><b class="num">0</b><span class="topbar__counter-label">pannes 24 h</span></span></a></div><div class="topbar__slot"></div><div class="topbar__tools">
+      <button type="button" class="topbar__auto" data-state="on" aria-pressed="false" data-demo
+        aria-label="Autonomie en marche : 3 départs automatiques sur 10 aujourd’hui. Mettre en pause."
+        title="3 départs automatiques sur 10 aujourd’hui. Cliquer pour mettre en pause.">
+        <span class="topbar__auto-in"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true" data-glyph="auto"><path d="M11 2.5 4.5 11h5L9 17.5 15.5 9h-5z"/></svg><span class="topbar__auto-label">Auto</span><b class="num">3<small>/10</small></b></span>
+      </button>
+      <button type="button" class="btn btn--sm topbar__cmd"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l6 6-6 6M12 18h8"></path></svg><span class="topbar__cmd-label">Commandes</span><kbd class="kbd" aria-hidden="true">Ctrl K</kbd></button><button type="button" class="btn btn--sm btn--icon topbar__sound" aria-pressed="false" aria-label="Son de fin de run : coupé"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6"></path></svg></button><button type="button" class="btn btn--sm btn--icon" aria-label="Passer au thème sombre"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg></button></div></div></header>
+  </div>
+
+  <p class="mq__note">Les trois états côte à côte (même pastille, seule la donnée change) :</p>
+  <div style="display:flex; flex-wrap:wrap; gap:18px; align-items:center; padding:14px 16px; background: var(--color-surface); border:1px solid var(--color-border)">
+    <button type="button" class="topbar__auto" data-state="on" aria-pressed="false" title="3 départs automatiques sur 10 aujourd’hui. Cliquer pour mettre en pause."><span class="topbar__auto-in"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.5 4.5 11h5L9 17.5 15.5 9h-5z"/></svg><span class="topbar__auto-label">Auto</span><b class="num">3<small>/10</small></b></span></button>
+    <button type="button" class="topbar__auto" data-state="pause" aria-pressed="true" title="En pause depuis 11 h 02 : rien d’automatique ne part. Cliquer pour reprendre."><span class="topbar__auto-in"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M8 7v6M12 7v6"/></svg><span class="topbar__auto-label">Pause autonome</span></span></button>
+    <button type="button" class="topbar__auto" data-state="cap" aria-pressed="false" title="Plafond atteint : 10 départs automatiques aujourd’hui ; les suivants attendront demain. Cliquer pour mettre en pause."><span class="topbar__auto-in"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l8 14.5H2z"/><path d="M10 8v4.2M10 14.6v.1"/></svg><span class="topbar__auto-label">Plafond atteint</span><b class="num">10<small>/10</small></b></span></button>
+  </div>
+  <p class="mq__note">Le compte ne prend que les runs de déclencheur (D272) : les gestes de #44 gardent leurs bornes (2 par chaîne) et restent comptés dans le bandeau de l'accueil, qui ne change pas. Pause active : la pastille passe avant le plafond.</p>
+</section>
+
+<!-- 2. Historique -->
+<section class="mq__frame">
+  <h2 class="mq__cap">2. Historique : filtre « Auto » à côté de « Non lus », marque « auto » sur la ligne</h2>
+  <p class="mq__note">La marque est une puce de plus, en plaque nuit (la couleur du mode « Auto » de #44), jamais une couleur de statut. Infobulle : « Lancé par sonde-jira · événement jira:IDT-19702:recette » ou « Décidé par iZy OS : réponses envoyées sans toi ». Le filtre vit dans l'URL (<code>auto=1</code>). Ici le filtre est levé pour montrer les quatre cas.</p>
+
+  <main class="page history" style="padding:0">
+    <div class="hbar hbar--b"><div class="hbar__line"><div class="history-search hbar__search"><svg class="icon history-search__icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"></circle><path d="M12.8 12.8 17 17"></path></svg><input class="input history-search__input" placeholder="Rechercher une action, un ticket, une cause, un mot du CR" type="search" value=""></div><div class="seg history-seg" role="group"><span class="seg__label">Période</span><button type="button" class="seg__item" aria-pressed="true">24 h</button><button type="button" class="seg__item" aria-pressed="false">7 j</button><button type="button" class="seg__item" aria-pressed="false">30 j</button><button type="button" class="seg__item" aria-pressed="false">Tout</button><button type="button" class="seg__item" aria-pressed="false">Dates</button></div><button type="button" class="btn btn--sm btn--toggle history-unread" aria-pressed="false"><span class="lamp" aria-hidden="true"></span>Non lus</button>
+      <button type="button" class="btn btn--sm btn--toggle history-auto" aria-pressed="false" data-demo-toggle title="Seulement les runs partis sans clic : gestes d’iZy OS et déclencheurs"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.5 4.5 11h5L9 17.5 15.5 9h-5z"/></svg>Auto</button>
+      <button type="button" class="btn btn--sm hbar__more"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h8M15 6h2M3 14h2M9 14h8"></path><circle cx="13" cy="6" r="2"></circle><circle cx="7" cy="14" r="2"></circle></svg>Plus de filtres</button></div></div>
+
+    <div class="history-table" style="margin-top:16px"><section class="history-day"><header class="history-day__head"><h2 class="history-day__title">Aujourd’hui</h2><span class="history-day__count num">4&nbsp;runs</span><span class="history-dist" aria-hidden="true"><i data-status="A_VALIDER" style="flex-grow: 1;"></i><i data-status="OK" style="flex-grow: 3;"></i></span></header>
+    <ul class="history-list">
+
+      <!-- Run de déclencheur -->
+      <li class="history-item" data-unread="true" data-auto><div class="history-row hrow" data-status="A_VALIDER"><span class="history-row__status"><span class="badge" data-status="A_VALIDER"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true" data-glyph="A_VALIDER"><path d="M10 2l8 8-8 8-8-8z"></path><path d="M8 8.2a2 2 0 1 1 2.6 1.9c-.5.2-.6.6-.6 1.1M10 13.6v.1"></path></svg>À valider</span></span><span class="history-row__main"><a href="#" class="hrow__line1 history-row__link"><span class="lamp hrow__lamp" aria-hidden="true"></span><span class="history-row__label">Préparation de la recette</span><span class="hrow__param" title="cible"><span class="hrow__ptext">IDT-19702</span></span></a><span class="runsum">Grille de recette prête pour IDT-19702 : 9 vérifications tirées des critères, deux écarts ticket et code à regarder d’abord.</span><span class="history-row__cause"><span class="hrow__prov">AgentPO</span><span class="history-tag history-tag--auto" title="Lancé par sonde-jira · événement jira:IDT-19702:recette"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.5 4.5 11h5L9 17.5 15.5 9h-5z"/></svg>auto</span><span class="history-tag history-tag--model num">Sonnet 5.5 · 0,62&nbsp;$</span></span></span><span class="history-row__subject"></span><time class="history-row__date num">16:05</time><span class="history-row__duration num"><span class="history-dbar" aria-hidden="true"><i style="--share: 0.55;"></i></span><span>4&nbsp;min&nbsp;12&nbsp;s</span></span></div></li>
+
+      <!-- Suite d'un geste automatique (#44) -->
+      <li class="history-item" data-auto><div class="history-row hrow" data-status="OK"><span class="history-row__status"><span class="badge" data-status="OK"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true" data-glyph="OK"><circle cx="10" cy="10" r="7.5"></circle><path d="M6.5 10.2l2.4 2.4 4.6-5"></path></svg>OK</span></span><span class="history-row__main"><a href="#" class="hrow__line1 history-row__link"><span class="history-row__label">US iSYBUY depuis un besoin</span></a><span class="runsum">Deux US réécrites dans Jira (IDT-19681, IDT-19682) d’après les réponses recommandées.</span><span class="history-row__cause"><span class="hrow__prov">AgentPO</span><span class="history-tag history-tag--accent">suite</span><span class="history-tag history-tag--auto" title="Décidé par iZy OS : propositions autorisées sans toi"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.5 4.5 11h5L9 17.5 15.5 9h-5z"/></svg>auto</span><span class="history-tag history-tag--model num">Sonnet 5.5 · 0,41&nbsp;$</span></span></span><span class="history-row__subject"></span><time class="history-row__date num">15:43</time><span class="history-row__duration num"><span class="history-dbar" aria-hidden="true"><i style="--share: 0.3;"></i></span><span>2&nbsp;min&nbsp;20&nbsp;s</span></span></div></li>
+
+      <!-- Run manuel : aucune marque -->
+      <li class="history-item"><div class="history-row hrow" data-status="OK"><span class="history-row__status"><span class="badge" data-status="OK"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true" data-glyph="OK"><circle cx="10" cy="10" r="7.5"></circle><path d="M6.5 10.2l2.4 2.4 4.6-5"></path></svg>OK</span></span><span class="history-row__main"><a href="#" class="hrow__line1 history-row__link"><span class="history-row__label">Santé des connecteurs claude.ai</span></a><span class="runsum">Les trois connecteurs claude.ai répondent : Notion, Jira et Outlook.</span><span class="history-row__cause"><span class="hrow__prov">iZy OS</span><span class="history-tag history-tag--model num">Haiku 5.5 · 0,01&nbsp;$</span></span></span><span class="history-row__subject"></span><time class="history-row__date num">14:27</time><span class="history-row__duration num"><span class="history-dbar" aria-hidden="true"><i style="--share: 0.06;"></i></span><span>31&nbsp;s</span></span></div></li>
+
+      <!-- Run planifié : aucune marque (D271) -->
+      <li class="history-item"><div class="history-row hrow" data-status="OK"><span class="history-row__status"><span class="badge" data-status="OK"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true" data-glyph="OK"><circle cx="10" cy="10" r="7.5"></circle><path d="M6.5 10.2l2.4 2.4 4.6-5"></path></svg>OK</span></span><span class="history-row__main"><a href="#" class="hrow__line1 history-row__link"><span class="history-row__label">Veille réglementaire et marché</span></a><span class="runsum">Rien de neuf côté Sénat et AN ; deux articles marché à lire.</span><span class="history-row__cause"><span class="hrow__prov">AgentPO</span><span class="history-tag history-tag--model num">Sonnet 5.5 · 0,38&nbsp;$</span></span></span><span class="history-row__subject"></span><time class="history-row__date num">12:45</time><span class="history-row__duration num"><span class="history-dbar" aria-hidden="true"><i style="--share: 1;"></i></span><span>7&nbsp;min&nbsp;40&nbsp;s</span></span></div></li>
+    </ul></section></div>
+  </main>
+  <p class="mq__note">De haut en bas : un run de déclencheur, une suite de geste automatique, un run manuel, un run planifié. Les deux derniers n'ont aucune marque. Cliquer « Auto » dans la barre ne garde que les deux premiers.</p>
+</section>
+
+<!-- 3. Refus et signal -->
+<section class="mq__frame">
+  <h2 class="mq__cap">3. Au plafond : refus du CLI et toast Windows, une seule fois par jour</h2>
+  <p class="mq__note">Le toast part au démarrage du 10e départ (son <code>rang</code> égale le plafond) : un refus n'écrit rien, il ne peut donc pas savoir s'il est le premier. Les refus suivants ne font aucun bruit ; la pastille ocre suffit.</p>
+  <div style="display:flex; flex-wrap:wrap; gap:24px; align-items:start">
+    <div class="mq__toast" role="img" aria-label="Toast Windows">
+      <small>iZy OS</small>
+      <strong>Plafond atteint</strong>
+      <span>10 départs automatiques aujourd’hui. Les suivants attendront demain.</span>
+    </div>
+<pre class="mq__cli"><i>&gt;</i> agenticos run product-recette --declencheur sonde-jira --evenement jira:IDT-19702:recette --cible IDT-19702
+Départ automatique refusé : événement déjà traité (20261202-160512-product-recette-a3f1)      <i>code 4</i>
+
+<i>&gt;</i> agenticos run product-recette --declencheur sonde-jira --evenement jira:IDT-19760:recette --cible IDT-19760
+Départ automatique refusé : plafond du jour atteint (10 sur 10), à reproposer demain         <i>code 5</i>
+
+<i>&gt;</i> agenticos run product-recette --declencheur sonde-jira --evenement jira:IDT-19761:recette --cible IDT-19761
+Départ automatique refusé : pause autonome active depuis 11 h 02                            <i>code 5</i></pre>
+  </div>
+</section>
+
+</main>
+<script>
+  // Démo : la pastille de la barre bascule marche / pause ; le filtre « Auto » masque les lignes sans marque.
+  const pill = document.querySelector('[data-demo]');
+  pill.addEventListener('click', () => {
+    const paused = pill.dataset.state === 'pause';
+    pill.dataset.state = paused ? 'on' : 'pause';
+    pill.setAttribute('aria-pressed', String(!paused));
+    pill.querySelector('.topbar__auto-in').innerHTML = paused
+      ? '<svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.5 4.5 11h5L9 17.5 15.5 9h-5z"/></svg><span class="topbar__auto-label">Auto</span><b class="num">3<small>/10</small></b>'
+      : '<svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M8 7v6M12 7v6"/></svg><span class="topbar__auto-label">Pause autonome</span>';
+  });
+  const filter = document.querySelector('[data-demo-toggle]');
+  filter.addEventListener('click', () => {
+    const on = filter.getAttribute('aria-pressed') !== 'true';
+    filter.setAttribute('aria-pressed', String(on));
+    document.querySelectorAll('.history-item:not([data-auto])').forEach((li) => { li.hidden = on; });
+    document.querySelector('.history-day__count').innerHTML = on ? '2&nbsp;runs' : '4&nbsp;runs';
+  });
+</script>
+</body>
+</html>

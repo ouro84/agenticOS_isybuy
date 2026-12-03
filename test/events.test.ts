@@ -14,6 +14,7 @@ import { normalizeMeta, writeJsonAtomic } from '../src/runs/store.ts';
 import { EventHub, MAX_STEPS_PER_MESSAGE, needsResync } from '../src/server/events.ts';
 import type { EventSink, HubClock, HubIndex, StepsMessage } from '../src/server/events.ts';
 import type { IndexedRun } from '../src/server/index.ts';
+import { autonomyFileProbe } from '../src/server/autonomy.ts';
 import { LivePersona, personaProbe } from '../src/server/persona.ts';
 import { startServer } from '../src/server/serve.ts';
 import type { ServerHandle } from '../src/server/serve.ts';
@@ -1012,5 +1013,60 @@ describe('EventHub — persona d’iZy relue à chaud (M4, lot P)', () => {
     clock.advance(5_000);
     assert.ok(!hub.errors().some((error) => error.id === 'events:persona'));
     hub.stop();
+  });
+});
+
+describe('EventHub — autonomie.json relu à chaud (#45)', () => {
+  it('`autonomy` au balayage quand le fichier change (CLI compris), sans rescan ; rien sans changement', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-hub-autonomy-'));
+    roots.push(dir);
+    const file = path.join(dir, 'autonomie.json');
+    const old = new Date('2026-01-01T00:00:00Z');
+    const write = (content: string, at: number) => {
+      writeFileSync(file, content);
+      utimesSync(file, new Date(old.getTime() + at), new Date(old.getTime() + at));
+    };
+    const clock = new FakeClock();
+    const hub = new EventHub({ index: new FakeIndex() as unknown as HubIndex, clock, autonomyChanged: autonomyFileProbe(() => file) });
+    hub.start();
+    const sink = new FakeSink();
+    hub.connect(sink);
+    const count = (name: string) => sink.names().filter((event) => event === name).length;
+
+    clock.advance(5_000);
+    assert.equal(count('autonomy'), 0, 'fichier absent, rien n’a changé');
+    write('{"schemaVersion":1,"pause":null,"actions":{}}', 0);
+    clock.advance(5_000);
+    assert.equal(count('autonomy'), 1, 'fichier apparu');
+    clock.advance(5_000);
+    assert.equal(count('autonomy'), 1, 'inchangé : rien');
+    write('{"schemaVersion":1,"pause":{"active":true,"at":"2026-12-02T08:00:00.000Z"},"actions":{}}', 1_000);
+    clock.advance(5_000);
+    assert.equal(count('autonomy'), 2, 'mtime et taille changés (pause posée en CLI)');
+    assert.equal(count('rescan'), 0);
+    hub.stop();
+  });
+
+  it('notifyAutonomy diffuse aussitôt ; une sonde qui lève : erreur events:autonomy, puis effacée', () => {
+    let fail = true;
+    const clock = new FakeClock();
+    const hub = new EventHub({
+      index: new FakeIndex() as unknown as HubIndex, clock, autonomyChanged: () => {
+        if (fail) throw new Error('stat en panne');
+        return false;
+      },
+    });
+    hub.start();
+    assert.ok(hub.errors().some((error) => error.id === 'events:autonomy'));
+    fail = false;
+    clock.advance(5_000);
+    assert.ok(!hub.errors().some((error) => error.id === 'events:autonomy'));
+    const sink = new FakeSink();
+    hub.connect(sink);
+    hub.notifyAutonomy();
+    assert.equal(sink.names().filter((event) => event === 'autonomy').length, 1);
+    hub.stop();
+    hub.notifyAutonomy();
+    assert.equal(sink.names().filter((event) => event === 'autonomy').length, 1, 'arrêté : plus rien');
   });
 });

@@ -90,6 +90,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
       port: 4680,
       claudePath: null,
       taskFolders: ['\\AgenticOS\\'],
+      scheduleFolder: '\\AgenticOS\\',
       operatorName: 'l\'utilisateur',
       retentionCompressAfterDays: 7,
       retentionDeleteAfterDays: 90,
@@ -97,6 +98,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
       jiraBrowseUrl: null,
       claudeDebugLog: false,
       defaultModel: 'sonnet',
+      autoRunsPerDay: 10,
     });
     assert.equal(AGENTICOS_ROOT, path.resolve(import.meta.dirname, '..'));
   });
@@ -109,7 +111,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
     const uncommented = example.split(/\r?\n/).map((line) => line.replace(/^# (?=[a-zA-Z]+: )/, '')).join('\n');
     const parsed = parseConfig(uncommented, { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
-    assert.equal(parsed.fromFile.length, 14);
+    assert.equal(parsed.fromFile.length, 16);
   });
 
   it('configuration d’Arnaud qui garde la production identique : dossiers et nom d’aujourd’hui, le reste par défaut', () => {
@@ -137,6 +139,7 @@ describe('clés valides', () => {
       'port: 4700',
       'claudePath: C:\\Outils\\claude.EXE',
       'taskFolders: [\'\\AgentPO\\\', \'\\AgenticOS\\\']',
+      'scheduleFolder: \'\\Planifie\\\'',
       'operatorName: "  Arnaud  "',
       'retentionCompressAfterDays: 14',
       'retentionDeleteAfterDays: 365',
@@ -144,6 +147,7 @@ describe('clés valides', () => {
       'jiraBrowseUrl: https://exemple.atlassian.net/browse/',
       'claudeDebugLog: true',
       'defaultModel: haiku',
+      'autoRunsPerDay: 25',
     ].join('\n'), { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
     assert.deepEqual(parsed.values, {
@@ -154,6 +158,7 @@ describe('clés valides', () => {
       port: 4700,
       claudePath: 'C:\\Outils\\claude.EXE',
       taskFolders: ['\\AgentPO\\', '\\AgenticOS\\'],
+      scheduleFolder: '\\Planifie\\',
       operatorName: 'Arnaud',
       retentionCompressAfterDays: 14,
       retentionDeleteAfterDays: 365,
@@ -161,10 +166,27 @@ describe('clés valides', () => {
       jiraBrowseUrl: 'https://exemple.atlassian.net/browse/',
       claudeDebugLog: true,
       defaultModel: 'haiku',
+      autoRunsPerDay: 25,
     });
     assert.deepEqual(parsed.fromFile.sort(), [
-      'claudeDebugLog', 'claudePath', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'stateDir', 'subjectsDir', 'taskFolders',
+      'autoRunsPerDay', 'claudeDebugLog', 'claudePath', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'scheduleFolder', 'stateDir', 'subjectsDir', 'taskFolders',
     ]);
+  });
+
+  it('autoRunsPerDay : 0 coupe tout départ de déclencheur, 100 est la borne haute', () => {
+    assert.equal(parseConfig('autoRunsPerDay: 0').values.autoRunsPerDay, 0);
+    assert.equal(parseConfig('autoRunsPerDay: 100').values.autoRunsPerDay, 100);
+    assert.deepEqual(parseConfig('autoRunsPerDay: 0').issues, []);
+  });
+
+  it('autoRunsPerDay présent mais invalide : 0 (garde-fou fermé), pas le défaut, avec un avertissement', () => {
+    for (const bad of ['-1', '101', '2.5', '"dix"', 'true', '[3]', '1000']) {
+      const parsed = parseConfig(`autoRunsPerDay: ${bad}`);
+      assert.equal(parsed.values.autoRunsPerDay, 0, bad);
+      assert.match(parsed.issues[0]?.message ?? '', /coupés/, bad);
+    }
+    assert.equal(parseConfig('autoRunsPerDay:').values.autoRunsPerDay, 10, 'clé sans valeur : défaut, comme une clé absente');
+    assert.equal(parseConfig('port: 4000').values.autoRunsPerDay, 10, 'clé absente : défaut');
   });
 
   it('defaultModel : inherit garde le modèle de ~/.claude/settings.json (aucun --model)', () => {
@@ -248,6 +270,7 @@ describe('clés invalides : défaut et avertissement', () => {
     ['operatorName', 'operatorName: "Arnaud (PO)"', /une ligne/],
     ['operatorName', 'operatorName: "Arnaud_2"', /une ligne/],
     ['taskFolders', 'taskFolders: \\AgentPO\\', /liste/],
+    ['scheduleFolder', 'scheduleFolder: \'\\\'', /jamais la racine/],
     ['taskFolders', 'taskFolders: [AgentPO]', /\\Nom\\/],
     ['taskFolders', 'taskFolders: [\'\\a"b\\\']', /\\Nom\\/],
     ['taskFolders', `taskFolders: [${Array.from({ length: 9 }, (_, i) => `'\\D${i}\\'`).join(', ')}]`, /8 dossiers/],

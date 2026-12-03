@@ -10,6 +10,7 @@ import { openPalette, shortcutHint } from '../palette.ts';
 import { getPrefs, setSound, subscribePrefs } from '../prefs.ts';
 import { actionsPath, historyPath, homePath, isActionsTab, runPath, subjectsPath, useRoute } from '../routes.ts';
 import { toggleTheme, useTheme } from '../theme.ts';
+import { AutonomyPill } from './AutonomyPill.tsx';
 import { BrandLogo, CommandIcon, DecideIcon, GridIcon, HomeIcon, ListIcon, MoonIcon, PulseIcon, SoundOffIcon, SoundOnIcon, SunIcon } from './Icons.tsx';
 import { Link } from './Link.tsx';
 import { FolderIcon } from './SubjectIcons.tsx';
@@ -169,6 +170,7 @@ export function Header() {
         )}
         <div className="topbar__slot" />
         <div className="topbar__tools">
+          <AutonomyPill />
           <Izy />
           <button type="button" className="btn btn--sm topbar__cmd" onClick={openPalette} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
             <CommandIcon />

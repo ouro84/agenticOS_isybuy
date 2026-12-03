@@ -6,7 +6,7 @@ import type { FilterState } from './filters.ts';
 import { providerLabel } from './provider.ts';
 
 /** Filtres que le panneau range et que les puces retirent. La recherche et les tuiles de statut ont leur place hors du panneau. */
-export type ToolbarFilterKey = 'period' | 'subject' | 'provider' | 'action' | 'unread';
+export type ToolbarFilterKey = 'period' | 'subject' | 'provider' | 'action' | 'unread' | 'auto';
 
 export interface ToolbarChip {
   key: ToolbarFilterKey;
@@ -39,7 +39,7 @@ function periodText(form: FilterState): string {
   }
 }
 
-/** Puces des filtres actifs, dans l'ordre du panneau : Période, Sujet, Fournisseur, Action, Non lus. */
+/** Puces des filtres actifs, dans l'ordre du panneau : Période, Sujet, Fournisseur, Action, Non lus, Auto. */
 export function activeFilterChips(form: FilterState, { subjects, actions }: ToolbarContext): ToolbarChip[] {
   const chips: ToolbarChip[] = [];
   if (periodOf(form) !== 'all') chips.push({ key: 'period', text: `Période : ${periodText(form)}` });
@@ -50,12 +50,13 @@ export function activeFilterChips(form: FilterState, { subjects, actions }: Tool
   if (form.provider !== '') chips.push({ key: 'provider', text: `Fournisseur : ${providerLabel(form.provider)}` });
   if (form.action !== '') chips.push({ key: 'action', text: `Action : ${actions.find((action) => action.id === form.action)?.label ?? form.action}` });
   if (form.unread) chips.push({ key: 'unread', text: 'Non lus' });
+  if (form.auto) chips.push({ key: 'auto', text: 'Auto' });
   return chips;
 }
 
 /** Nombre affiché dans « Filtres (n) » : une période compte pour un ; recherche et tuiles de statut ne comptent pas. */
 export function activeFilterCount(form: FilterState): number {
-  return (periodOf(form) !== 'all' ? 1 : 0) + (form.subject !== '' ? 1 : 0) + (form.provider !== '' ? 1 : 0) + (form.action !== '' ? 1 : 0) + (form.unread ? 1 : 0);
+  return (periodOf(form) !== 'all' ? 1 : 0) + (form.subject !== '' ? 1 : 0) + (form.provider !== '' ? 1 : 0) + (form.action !== '' ? 1 : 0) + (form.unread ? 1 : 0) + (form.auto ? 1 : 0);
 }
 
 /** Changement d'état qui retire un filtre. Dans la vue, la période se retire plutôt par `onPeriod('all')` (elle règle aussi le mode « Dates »). */
@@ -71,6 +72,8 @@ export function clearFilterPatch(key: ToolbarFilterKey): Partial<FilterState> {
       return { action: '' };
     case 'unread':
       return { unread: false };
+    case 'auto':
+      return { auto: false };
   }
 }
 

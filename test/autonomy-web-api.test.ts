@@ -89,3 +89,11 @@ describe('toolShortName', () => {
   it('garde le nom de l’outil', () => assert.equal(toolShortName('mcp__3a0f__createJiraIssue'), 'createJiraIssue'));
   it('rend tel quel un nom sans serveur', () => assert.equal(toolShortName('Read'), 'Read'));
 });
+
+describe('autonomyRelevant : la pastille et le bandeau se relisent sur `autonomy` (#45)', () => {
+  it('`autonomy` et les événements de liste : oui ; étapes et persona : non', async () => {
+    const { autonomyRelevant } = await import('../web/src/autonomyApi.ts');
+    for (const type of ['autonomy', 'hello', 'tick', 'run', 'removed', 'end', 'rescan']) assert.equal(autonomyRelevant({ type } as never), true, type);
+    for (const type of ['steps', 'persona']) assert.equal(autonomyRelevant({ type } as never), false, type);
+  });
+});

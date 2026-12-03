@@ -394,7 +394,7 @@ export const RESERVED_PARAMS = ['now'] as const;
  * Flags consommés par `agenticos run` lui-même : refusés comme noms de paramètre (au chargement et par le serveur).
  * `replay-of`, `continue-of` et `questions-from` le sont déjà par PARAM_NAME_PATTERN (tiret). `expect` (empreinte des
  * propositions ou des questions, ADR-0015 et ADR-0031) l'est depuis #30, `modele` (choix du modèle, ADR-0042) depuis
- * #81. Distinct de RESERVED_PARAMS, qui autorise un `{{nom}}` dans une consigne.
+ * #81, `declencheur` et `evenement` (départ d'un déclencheur d'événement, ADR-0050) depuis #45. Distinct de RESERVED_PARAMS, qui autorise un `{{nom}}` dans une consigne.
  */
-export const CLI_FLAG_NAMES = ['detach', 'registry', 'sujet', 'expect', 'modele', 'piece'] as const;
+export const CLI_FLAG_NAMES = ['detach', 'registry', 'sujet', 'expect', 'modele', 'piece', 'declencheur', 'evenement'] as const;
 export const MAX_SCHEDULE_LENGTH = 120;

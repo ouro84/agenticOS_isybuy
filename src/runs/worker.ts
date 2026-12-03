@@ -35,7 +35,7 @@ import { TODO_FILE, extractTodo, todoFileContent } from './todo.ts';
 import { filterTreated, parseTreated } from './treated.ts';
 import { capReportBody, formatDuration } from './report.ts';
 import { maskSecrets } from './secrets.ts';
-import { awaitToasts, notifyRunEnd } from './toast.ts';
+import { awaitToasts, notifyCapReached, notifyRunEnd } from './toast.ts';
 import { isFinal, parseStatusLine } from './status.ts';
 import { RESUME_MAX, resumeAfterStatus } from './resume.ts';
 import type { ResumeCheck } from './resume.ts';
@@ -303,6 +303,8 @@ export async function runWorker(id: string): Promise<void> {
   } catch {
     // meta.json illisible : le cœur du worker échouera de lui-même, aucun toast.
   }
+  // Plafond atteint (ADR-0050) : le run de déclencheur dont le rang égale le plafond le dit dès son démarrage. Ne lève jamais.
+  if (!wasFinal) notifyCapReached(id);
   try {
     await runWorkerCore(id);
   } finally {

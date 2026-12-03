@@ -35,6 +35,13 @@
 # Défaut : ['\AgenticOS\']. Variable prioritaire : AGENTICOS_TASK_FOLDERS (séparés par ;).
 # taskFolders: ['\AgenticOS\']
 
+# Dossier où « agenticos schedule » écrit les tâches planifiées depuis la fiche d'une action (#75, ADR-0051).
+# Forme \Nom\ (jamais la racine), et il doit figurer dans taskFolders : sinon la planification est indisponible.
+# Seules les tâches de ce dossier, nommées comme une action du registre, se modifient depuis l'écran ; les autres
+# dossiers de taskFolders restent en lecture seule (le bouton « Reprendre » recrée la tâche ici, puis désactive l'ancienne).
+# Défaut : \AgenticOS\.
+# scheduleFolder: '\AgenticOS\'
+
 # Nom de la personne qui répond aux questions et autorise les propositions, cité dans les consignes envoyées à
 # claude (« Réponses de… », « Précision de… »). Une ligne, 60 caractères au plus. Défaut : l'utilisateur.
 # operatorName: "l'utilisateur"
@@ -66,3 +73,10 @@
 # Ordre : model: du manifeste, puis fiche d'agent, puis cette clé. Le choix fait au lancement passe avant tout.
 # Défaut : sonnet.
 # defaultModel: haiku
+
+# Plafond des départs automatiques d'événement par jour (#45, ADR-0050) : `agenticos run <action> --declencheur <source>
+# --evenement <clé>` est refusé (code 5) quand ce nombre de runs de déclencheur est atteint dans la journée locale du poste
+# (minuit à minuit). Entier de 0 à 100 ; 0 coupe tout départ de déclencheur. Un run manuel ou planifié n'est jamais compté.
+# Le CLI relit la clé à chaque départ ; le serveur, qui affiche le plafond, la prend au redémarrage. Défaut : 10.
+# Une valeur écrite mais invalide (négative, au-delà de 100, non entière, texte) vaut 0 : garde-fou fermé, avec un avertissement.
+# autoRunsPerDay: 10

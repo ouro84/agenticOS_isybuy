@@ -66,10 +66,10 @@ function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-type JsonRead = { ok: true; value: unknown } | { ok: false; missing: true } | { ok: false; missing: false; error: string };
+export type JsonRead = { ok: true; value: unknown } | { ok: false; missing: true } | { ok: false; missing: false; error: string };
 
 /** Lecture JSON avec trois nouvelles tentatives sur un fichier tenu (OneDrive, antivirus) ; absent ≠ illisible. */
-function readJsonFile(file: string): JsonRead {
+export function readJsonFile(file: string): JsonRead {
   for (let attempt = 0; ; attempt++) {
     try {
       return { ok: true, value: readJson(file) };

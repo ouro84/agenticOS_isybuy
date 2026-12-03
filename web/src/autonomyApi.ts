@@ -2,6 +2,11 @@
 // Le serveur n'écrit rien : il lance `agenticos autonomie`, seul écrivain de `state/autonomie.json`, puis relit le fichier.
 
 import { ApiError } from './api.ts';
+import type { BusEvent } from './events.ts';
+
+/** Événements du flux qui font relire l'état d'autonomie : ceux des listes, et `autonomy` (pastille et bandeau d'accord, #45). */
+export const autonomyRelevant = (event: BusEvent): boolean =>
+  event.type === 'autonomy' || ['hello', 'tick', 'run', 'removed', 'end', 'rescan'].includes(event.type);
 
 export type AutonomyLevel = 'demander' | 'apres-5' | 'automatique';
 
@@ -48,6 +53,8 @@ export interface AutonomyState {
   gestesToday: number;
   /** Actions au niveau automatique et non suspendues. */
   activeCount: number;
+  /** Départs de déclencheur du jour local et plafond par jour (#45, ADR-0050). Absent d'un ancien serveur. */
+  declenches?: { today: number; cap: number };
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -77,7 +84,8 @@ export function isAutonomyState(v: unknown): v is AutonomyState {
     typeof v.readable === 'boolean' && strOrNull(v.error) &&
     isObject(pause) && typeof pause.active === 'boolean' && strOrNull(pause.at) &&
     isObject(v.actions) && Object.values(v.actions).every(isActionAutonomy) &&
-    isNum(v.gestesToday) && isNum(v.activeCount)
+    isNum(v.gestesToday) && isNum(v.activeCount) &&
+    (v.declenches === undefined || (isObject(v.declenches) && isNum(v.declenches.today) && isNum(v.declenches.cap)))
   );
 }
 

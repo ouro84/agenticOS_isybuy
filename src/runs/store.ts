@@ -8,6 +8,8 @@ import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, renameSyn
 import { hostname, uptime } from 'node:os';
 import path from 'node:path';
 import { AGENTICOS_ROOT, currentConfig } from '../config.ts';
+import { readRunTrigger } from '../autonomy/triggers.ts';
+import type { RunTrigger } from '../autonomy/triggers.ts';
 import { ID_PATTERN, questionsParamOf, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { PrepareRecord } from '../runners/prepare.ts';
@@ -197,6 +199,8 @@ export interface RunMeta {
   auto?: RunAuto | null;
   /** Issue du geste automatique d'un run fini, écrite par son worker seulement si l'action est au niveau `automatique`. */
   autoFollowUp?: AutoFollowUp | null;
+  /** Départ d'un déclencheur d'événement (#45, ADR-0050), champ de lien écrit par createRun seul ; absent sinon. Mal formé à la relecture : null. */
+  declencheur?: RunTrigger | null;
   /** Résumé du CR en une phrase (ligne RESUME, ADR-0048), écrit par le worker après la garde ; absent sans phrase. Relu : revalidé, sinon null. */
   resume?: string | null;
 }
@@ -287,17 +291,19 @@ export interface RunLink {
   modelChoice?: ModelChoice | null;
   /** Geste automatique (ADR-0047) : composé par `continue --auto` ; aucune clé écrite hors geste automatique. */
   auto?: RunAuto | null;
+  /** Départ d'un déclencheur d'événement (ADR-0050) : composé par `agenticos run --declencheur` sous le verrou ; aucune clé écrite sinon. */
+  declencheur?: RunTrigger | null;
 }
 
 /**
  * Crée runs/<id>/ et son meta.json en EN_COURS. Seul écrivain des champs de lien ; `resumeSessionId` vient de
  * l'instantané (`resume`), jamais d'un argument séparé.
  */
-export function createRun(action: Action, params: ParamValues, invocation: RunInvocation, link: RunLink = {}): RunMeta {
+export function createRun(action: Action, params: ParamValues, invocation: RunInvocation, link: RunLink = {}, now: number = Date.now()): RunMeta {
   const resume = action.runner === 'claude' ? (action as ClaudeSnapshot).resume ?? null : null;
   mkdirSync(runsDir(), { recursive: true });
   for (let attempt = 1; ; attempt++) {
-    const id = newRunId(action.id);
+    const id = newRunId(action.id, new Date(now));
     // Défense en profondeur : un id d'action venu d'un instantané (meta.json synchronisé) ne sort jamais de runs/.
     if (!isRunIdShape(id) || !ID_PATTERN.test(action.id)) throw new Error(`id d’action invalide : ${JSON.stringify(action.id.slice(0, 80))}`);
     try {
@@ -310,7 +316,7 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       schemaVersion: META_SCHEMA_VERSION,
       id, actionId: action.id, provider: action.provider, runner: action.runner, params, action, invocation,
       status: 'EN_COURS', cause: null,
-      createdAt: new Date().toISOString(), startedAt: null, queuedAt: null, host: hostname(),
+      createdAt: new Date(now).toISOString(), startedAt: null, queuedAt: null, host: hostname(),
       endedAt: null, durationMs: null, exitCode: null,
       pid: null, childPid: null, costUsd: null, reportedCostUsd: null, sessionId: null,
       parentRunId: link.parentRunId ?? null, rootRunId: link.rootRunId ?? null, resumeSessionId: resume,
@@ -322,6 +328,7 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       ...(link.questionsFrom ? { questionsFrom: link.questionsFrom } : {}),
       ...(link.modelChoice ? { modelChoice: link.modelChoice } : {}),
       ...(link.auto ? { auto: link.auto } : {}),
+      ...(link.declencheur ? { declencheur: link.declencheur } : {}),
     };
     writeJsonAtomic(runPath(id, 'meta.json'), meta);
     // Présent même si le run n'écrit rien : un run a toujours ses trois fichiers (R12).
@@ -449,6 +456,8 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     // Échelle d'autonomie (ADR-0047) : absents hors geste automatique ; forme revérifiée, sinon null.
     ...(Object.hasOwn(raw, 'auto') && { auto: readRunAuto(raw.auto) }),
     ...(Object.hasOwn(raw, 'autoFollowUp') && { autoFollowUp: readAutoFollowUp(raw.autoFollowUp) }),
+    // Départ d'un déclencheur (ADR-0050) : absent hors déclencheur ; présent mais mal formé = null (compte dans le plafond).
+    ...(Object.hasOwn(raw, 'declencheur') && { declencheur: readRunTrigger(raw.declencheur) }),
     // Résumé (ADR-0048) : donnée synchronisée, donc modifiable ; repassé par la garde, sinon null.
     ...(Object.hasOwn(raw, 'resume') && { resume: parseResume(raw.resume).resume ?? null }),
   };

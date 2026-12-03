@@ -2,10 +2,11 @@ import { providerLabel } from '../provider.ts';
 import type { CSSProperties, ReactNode } from 'react';
 import { isUnread } from '../filters.ts';
 import { causeEchoesStatus, formatDate, formatDuration } from '../format.ts';
-import { modelChip, paramText, subjectChip } from '../historyRow.ts';
+import { autoChip, modelChip, paramText, subjectChip } from '../historyRow.ts';
 import { runPath, subjectPath } from '../routes.ts';
 import { proposalsChip } from '../text.ts';
 import type { RunsSubjectRef, RunSummary } from '../api.ts';
+import { AutoGlyph } from './AutonomyBits.tsx';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { RunResume } from '../izy/SaidText.tsx';
@@ -49,12 +50,19 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, s
   const param = run.paramPreview ? { preview: run.paramPreview, ...paramText(run.paramPreview) } : null;
   const subject = subjectChip(run, subjects);
   const model = modelChip(run);
+  const auto = autoChip(run);
   const chips = [
     orphanSuite ? <span key="suite" className="history-tag history-tag--accent">suite</span> : null,
     run.replayOf ? <span key="replay" className="history-tag">relance</span> : null,
     run.proposalsCount ? (
       <span key="proposals" className="history-tag history-tag--accent" data-decision={run.decision?.outcome}>
         {proposalsChip(run.proposalsCount, run.decision?.outcome ?? null)}
+      </span>
+    ) : null,
+    auto ? (
+      <span key="auto" className="history-tag history-tag--auto" title={auto.title}>
+        <AutoGlyph />
+        {auto.text}
       </span>
     ) : null,
     model ? (

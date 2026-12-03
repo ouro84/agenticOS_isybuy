@@ -23,6 +23,7 @@ import type { Launcher } from './launcher.ts';
 import { openWithDefaultApp, revealInExplorer } from './open.ts';
 import type { FileOpener } from './open.ts';
 import { MarksStore } from './marks.ts';
+import { autonomyFileProbe } from './autonomy.ts';
 import { defaultPersonaFile, LivePersona, personaProbe } from './persona.ts';
 import { foldersFromEnv, ScheduleReader } from './schedule.ts';
 import type { TaskRead } from './schedule.ts';
@@ -191,6 +192,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     subjects: subjectIndex, todo, gate, jiraBrowseUrl: config.values.jiraBrowseUrl, distDir, getPort: () => actualPort, events: () => hub,
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
     registryFile, launch: launcher, openFile: options.openFile ?? openWithDefaultApp, revealFile: options.revealFile ?? revealInExplorer, persona, schedule,
+    scheduleFolder: config.values.scheduleFolder,
     config: { healthErrors: () => configHealthErrors(config) },
     ...(login && { login }),
     // Branchée seulement si le registre courant déclare l'action : sans elle, « sonde jamais passée » serait un faux problème.
@@ -244,6 +246,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   const events = new EventHub({
     index, registryChanged: fingerprintProbe(live),
     personaChanged: personaProbe(persona),
+    autonomyChanged: autonomyFileProbe(),
     ...(options.clock && { clock: options.clock }),
   });
   events.start();

@@ -5,6 +5,8 @@ import { spawn } from 'node:child_process';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { readAutonomy } from '../autonomy/file.ts';
+import { triggerDecision } from '../autonomy/triggers.ts';
 import { currentConfig } from '../config.ts';
 import type { Action } from '../registry/schema.ts';
 import { writeRunCorrections } from './corrections.ts';
@@ -14,12 +16,16 @@ import { LOCK_WAIT_MS, LockTimeoutError, withQueueLock } from './lock.ts';
 import type { ParamValues } from './params.ts';
 import { snapshotAction } from './params.ts';
 import { canStart, findDuplicate, linkDuplicateKey, queuePosition, scanRecentRuns } from './queue.ts';
+import { collectTriggerRuns } from './triggers.ts';
 import { EXIT_DUPLICATE, exitCodeFor, isFinal } from './status.ts';
 import { AGENTICOS_ROOT, createRun, finishRun, isAlive, markOrphan, runPath } from './store.ts';
 import type { RunInvocation, RunLink, RunMeta } from './store.ts';
 
 const CLI_PATH = path.join(AGENTICOS_ROOT, 'src', 'cli.ts');
 const POLL_MS = 500;
+
+/** Préfixe de tout refus d'un départ de déclencheur (codes 4 et 5). */
+export const TRIGGER_PREFIX = 'Départ automatique refusé : ';
 
 /**
  * Démarre le worker ; rend son pid, ou null avec le run déjà passé en ECHEC.
@@ -60,7 +66,14 @@ function startWorker(id: string): Promise<number | null> {
   });
 }
 
-type Admission = { created: RunMeta; position: number | null } | { duplicateOf: string } | { refusal: string };
+/** Départ d'un déclencheur d'événement (ADR-0050) : source et clé validées par le CLI, plafond de la configuration. */
+export interface LaunchTrigger { source: string; key: string; cap: number }
+
+type Admission =
+  | { created: RunMeta; position: number | null }
+  | { duplicateOf: string }
+  | { refusal: string }
+  | { triggerRefusal: { code: 4 | 5; reason: string; duplicateOf?: string } };
 
 /**
  * Sous le verrou de la file : anti-doublon puis création du run (ADR-0011). Un candidat doublon passe d'abord par
@@ -68,9 +81,20 @@ type Admission = { created: RunMeta; position: number | null } | { duplicateOf: 
  * calculée en traitant le nouveau run comme s'il avait déjà son worker. `guard` (suite autorisée) s'exécute après
  * l'anti-doublon et avant la création : un message de refus empêche le run (une suite en cours reste un doublon, code 4).
  */
-function admit(snapshot: Action, params: ParamValues, invocation: RunInvocation, link: RunLink, guard?: () => string | null): Admission {
+function admit(
+  snapshot: Action, params: ParamValues, invocation: RunInvocation, link: RunLink, guard?: () => string | null, trigger?: LaunchTrigger,
+): Admission {
   const now = Date.now();
   const host = hostname();
+  // Garde-fous d'un départ de déclencheur (ADR-0050), avant tout et sous le même verrou que la création : pause, clé déjà
+  // vue, plafond du jour, lecture complète de runs/. Un refus n'écrit rien. Sans déclencheur, ni autonomie.json ni runs/
+  // ne sont lus ici.
+  if (trigger !== undefined) {
+    const scan = collectTriggerRuns(now);
+    const decision = triggerDecision({ now, pause: readAutonomy(), actionId: snapshot.id, key: trigger.key, cap: trigger.cap, runs: scan.runs, unreadable: scan.unreadable });
+    if (!decision.ok) return { triggerRefusal: { code: decision.code, reason: decision.reason, ...(decision.duplicateOf !== undefined && { duplicateOf: decision.duplicateOf }) } };
+    link = { ...link, declencheur: { source: trigger.source, cle: trigger.key, at: new Date(now).toISOString(), rang: decision.rang } };
+  }
   const { metas, unreadable } = scanRecentRuns(now);
   if (unreadable.busy > 0) {
     console.error(`Avertissement : ${unreadable.busy} run(s) récent(s) illisible(s) pour l'instant ; l'anti-doublon ne les voit pas.`);
@@ -87,7 +111,7 @@ function admit(snapshot: Action, params: ParamValues, invocation: RunInvocation,
   }
   const refusal = guard?.() ?? null;
   if (refusal !== null) return { refusal };
-  const created = createRun(snapshot, params, invocation, link);
+  const created = createRun(snapshot, params, invocation, link, trigger !== undefined ? now : undefined);
   const ctx = { now, isAlive, host };
   // Le CLI est vivant : son pid tient lieu de celui du worker qu'il va lancer.
   const self = { ...created, pid: process.pid };
@@ -116,7 +140,7 @@ export async function launchRun(
   action: Action,
   params: ParamValues,
   invocation: RunInvocation,
-  options: { lockWaitMs?: number; link?: RunLink; prebuilt?: boolean; guard?: () => string | null } = {},
+  options: { lockWaitMs?: number; link?: RunLink; prebuilt?: boolean; guard?: () => string | null; trigger?: LaunchTrigger } = {},
 ): Promise<number> {
   const link = options.link ?? {};
   let snapshot: Action;
@@ -133,7 +157,7 @@ export async function launchRun(
   }
   let admission: Admission;
   try {
-    admission = await withQueueLock(() => admit(snapshot, params, invocation, link, options.guard), { waitMs: options.lockWaitMs ?? LOCK_WAIT_MS });
+    admission = await withQueueLock(() => admit(snapshot, params, invocation, link, options.guard, options.trigger), { waitMs: options.lockWaitMs ?? LOCK_WAIT_MS });
   } catch (error) {
     if (!(error instanceof LockTimeoutError)) throw error;
     // Aucun run créé, aucun id sur stdout : le serveur traduit en 503.
@@ -143,6 +167,13 @@ export async function launchRun(
   if ('refusal' in admission) {
     console.error(admission.refusal);
     return 2;
+  }
+  if ('triggerRefusal' in admission) {
+    // 4 : clé déjà traitée (doublon) ; 5 : pause, plafond ou lecture incomplète, à retenter plus tard. Aucun run créé.
+    // Code 4 : même forme que l'anti-doublon (ADR-0011), `<id>` = le run qui a consommé la clé ; stderr dit lequel des deux.
+    if (admission.triggerRefusal.duplicateOf !== undefined) console.log(`Doublon ${admission.triggerRefusal.duplicateOf}`);
+    console.error(`${TRIGGER_PREFIX}${admission.triggerRefusal.reason}`);
+    return admission.triggerRefusal.code;
   }
   if ('duplicateOf' in admission) {
     console.log(`Doublon ${admission.duplicateOf}`);

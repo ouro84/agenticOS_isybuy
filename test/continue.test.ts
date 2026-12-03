@@ -344,6 +344,19 @@ describe('agenticos continue (CLI)', () => {
     assert.deepEqual(args.slice(args.indexOf('--model'), args.indexOf('--model') + 2), ['--model', 'opus']);
   });
 
+  it('#45 : une suite d’un run de déclencheur ne recopie pas `declencheur` (ni compté ni bloqué par les garde-fous)', async () => {
+    addSession(PARENT_SID);
+    const launched = cliRun(['run', 'agent', '--registry', registry, '--ticket', 'IDT-D', '--declencheur', 'sonde-jira', '--evenement', 'jira:IDT-D:recette'], { FAKE_CLAUDE_SESSION_ID: PARENT_SID });
+    assert.equal(launched.code, 0, launched.stderr);
+    const parent = readMetaOf(launched.id!);
+    assert.equal((parent as unknown as { declencheur?: { cle: string } }).declencheur?.cle, 'jira:IDT-D:recette');
+    const result = cliRun(['continue', parent.id, '--prompt-file', promptFile('Suite.', 'declencheur.txt'), '--registry', registry]);
+    assert.equal(result.code, 0, result.stderr);
+    const suite = await waitFinal(result.id!);
+    assert.equal('declencheur' in suite, false);
+    assert.equal(suite.parentRunId, parent.id);
+  });
+
   it('AC-1 : suite par --prompt-file : liens, arguments exacts, stdin, cwd, config, coût différentiel', async () => {
     const parent = launchParent('IDT-1');
     assert.equal(parent.status, 'OK');
