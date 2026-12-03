@@ -15,7 +15,7 @@ import { planBatch } from '../decideBatch.ts';
 import { useDecide } from '../decide.tsx';
 import { decidePath, nextOpen } from '../decideModel.ts';
 import type { Gesture } from '../decideModel.ts';
-import { findWanted, flatten, groupQueue, headCounts, gestureButtonSelector, itemTitle, lateDays, neighbour, nextAfter, selectedItems, toggleGroup, typingTarget, viewedAfterOpen } from '../decideView.ts';
+import { findWanted, flatten, groupQueue, headCounts, gestureButtonSelector, itemTitle, lateDays, localDayOf, neighbour, nextAfter, selectedItems, toggleGroup, typingTarget, viewedAfterOpen } from '../decideView.ts';
 import { usePersona, useNow } from '../homeData.ts';
 import { useScreenError } from '../healthState.ts';
 import { useAutonomy, useLinkState } from '../hooks.ts';
@@ -95,7 +95,8 @@ export function DecideView() {
   /** Geste dont le récapitulatif vient de se fermer : son bouton reprend le focus. */
   const gestureFocus = useRef<Gesture | null>(null);
 
-  const groups = useMemo(() => groupQueue(data?.items ?? [], hidden), [data, hidden]);
+  const today = localDayOf(new Date(now));
+  const groups = useMemo(() => groupQueue(data?.items ?? [], hidden, today), [data, hidden, today]);
   const flat = useMemo(() => flatten(groups), [groups]);
   const counts = headCounts(flat, now, oubliJours);
 

@@ -193,3 +193,61 @@ describe('fournit: brouillon', () => {
     assert.equal(registry.actions.length, 0);
   });
 });
+
+describe('declenche : garde contre l\'écriture (D322)', () => {
+  const T = 'mcp__claude_ai_Atlassian_MCP__editJiraIssue';
+  it('une cible qui déclare proposable_tools est refusée et la sonde retirée', () => {
+    const ecrivain = action('cible', 'claude', 'prompt: "Traite {{ticket}}"', `proposable_tools: [${T}]`, 'params:', '  - { name: ticket, type: string, required: true }');
+    const registry = load(['actions:', ...ecrivain, ...sonde(okRule)]);
+    const issue = errorFor(registry.errors, 'déclare proposable_tools');
+    assert.equal(issue.field, 'declenche');
+    assert.equal(issue.message, 'declenche « recette » : « cible » déclare proposable_tools : une cible de sonde n\'écrit rien');
+    assert.deepEqual(registry.actions.map((a) => a.id), ['cible']);
+  });
+
+  it('témoin : sans proposable_tools la sonde est chargée', () => {
+    const registry = load(['actions:', ...target(), ...sonde(okRule)]);
+    assert.deepEqual(registry.errors, []);
+    assert.deepEqual(registry.actions.map((a) => a.id), ['cible', 'sonde-jira']);
+  });
+});
+
+describe('echeance (D323)', () => {
+  const withEcheance = (name: string, ...params: string[]) => load(['actions:', ...action('rituel', 'claude', 'prompt: "R {{date}}"', `echeance: ${name}`, 'params:', ...params)]);
+  it('un paramètre string déclaré : posé sur l\'action, absent de l\'instantané sans la clé', () => {
+    const registry = withEcheance('date', '  - { name: date, type: string }');
+    assert.deepEqual(registry.errors, []);
+    assert.equal((registry.actions[0] as ClaudeAction).echeance, 'date');
+    const plain = load(['actions:', ...action('p', 'claude', 'prompt: x')]);
+    assert.equal(Object.hasOwn(plain.actions[0], 'echeance'), false);
+    assert.equal(Object.hasOwn(snapshotAction(plain.actions[0], {}), 'echeance'), false);
+    // Avec la clé : elle reste hors de l'instantané, donc hors de meta.json (ADR-0054, revue du 3 décembre 2026).
+    assert.equal(Object.hasOwn(snapshotAction(registry.actions[0], { date: '2026-12-08' }), 'echeance'), false);
+    assert.equal((registry.actions[0] as ClaudeAction).echeance, 'date', 'le registre garde la clé');
+  });
+
+  it('accepté aussi sur une action script', () => {
+    const registry = load(['actions:', ...action('s', 'script', 'command: x.ps1', 'echeance: date', 'params:', '  - { name: date, type: string }')]);
+    assert.equal(registry.errors.some((e) => e.field === 'echeance'), false);
+  });
+
+  it('paramètre inconnu : erreur, action non chargée, ligne donnée', () => {
+    const registry = withEcheance('autre', '  - { name: date, type: string }');
+    assert.equal(errorFor(registry.errors, 'autre').field, 'echeance');
+    assert.equal(registry.actions.length, 0);
+  });
+
+  it('paramètre d\'un autre type que string : erreur', () => {
+    for (const type of ['text', 'path']) {
+      const registry = withEcheance('date', `  - { name: date, type: ${type} }`);
+      assert.equal(errorFor(registry.errors, 'string').field, 'echeance', type);
+      assert.equal(registry.actions.length, 0, type);
+    }
+  });
+
+  it('sans params : erreur', () => {
+    const registry = load(['actions:', ...action('rituel', 'claude', 'prompt: x', 'echeance: date')]);
+    assert.equal(errorFor(registry.errors, 'date').field, 'echeance');
+    assert.equal(registry.actions.length, 0);
+  });
+});

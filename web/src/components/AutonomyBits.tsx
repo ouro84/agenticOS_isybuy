@@ -18,6 +18,14 @@ export const AutoGlyph = () => (
   </svg>
 );
 
+/** Calendrier : l'échéance d'un item d'« À décider » (#47, maquette `i-cal`). */
+export const CalGlyph = () => (
+  <svg {...glyph} data-glyph="cal">
+    <rect x="3" y="4.5" width="14" height="12.5" rx="1" />
+    <path d="M3 8.5h14M7 2.5v4M13 2.5v4" />
+  </svg>
+);
+
 export const PauseGlyph = () => (
   <svg {...glyph} data-glyph="pause">
     <circle cx="10" cy="10" r="7.5" />

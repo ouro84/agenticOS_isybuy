@@ -55,7 +55,7 @@ import type { FileOpener, OpenFs } from './open.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
-import { buildDecideQueue, decideKindOf, isBrouillonPending, isBrouillonRun, isRecettePending, isRecetteRun } from './decide.ts';
+import { buildDecideQueue, decideKindOf, echeanceOf, isBrouillonPending, localDay, isBrouillonRun, isRecettePending, isRecetteRun } from './decide.ts';
 import { decidePieces, isPiecesRun, loadPieceDecisions, MAX_PENDING_PIECES, piecesViewOf, runPiecesOf } from './pieces.ts';
 import { piecesFingerprint } from '../runs/pieces.ts';
 import { buildAutonomyView } from './autonomy.ts';
@@ -2014,6 +2014,7 @@ export function createApp(options: AppOptions): Hono {
       const attached = attachedOf();
       const item: DecideItem = {
         kind, run: summary, decideOn: summary.id, waitingSince: summary.endedAt ?? summary.createdAt,
+        echeance: entry ? echeanceOf(registryActionOf(view, entry.meta), entry.meta.params) : null,
         subject: attached && attached.title !== null ? { id: attached.id, title: attached.title, inferred: attached.kind === 'deduit' } : null,
       };
       if (kind === 'question') {
@@ -2041,7 +2042,7 @@ export function createApp(options: AppOptions): Hono {
       }
       items.push(item);
     }
-    return buildDecideQueue(items);
+    return buildDecideQueue(items, localDay(new Date((options.now ?? Date.now)())));
   };
   app.get('/api/decide', (c) => c.json(decideQueueOf(viewOf(c))));
 

@@ -1491,43 +1491,34 @@ main:focus-visible {
     padding: var(--space-6);
   }
 }
-/* Seuils de la barre haute après l'ajout de l'onglet et du compteur « Décider » (#41). Les quatre compteurs (dont l'alarme
-   pannes) restent visibles hors accueil jusqu'à 1 121 px, comme avant la branche. Largeur mini de chaque état, onglets en
-   texte, gouttière fluide `--gutter` entière (à 20 px près) : libellés des compteurs 1940, « en direct » 1670, « Commandes » 1600,
-   compteurs seuls 1430. De 881 à 1429 px les onglets passent en pictogrammes seuls (mesuré : 23 px de débordement à 1000 px en texte, la barre
-   porte d'autres éléments au-dessus de 880 px), ce qui libère environ 470 px. De 701 à 880 px : onglets en texte, comme avant
-   la branche. De 561 à 700 px : pictogrammes seuls (mesuré : débordement de 6 px à 600 px en texte, juste à 680). */
-@media (max-width: 1939px) {
-  .topbar__counter-label {
+/* Barre haute au-dessus de 880 px (#158) : paliers cumulatifs posés par `useTopbarFit` (topbarFit.ts) tant que les outils
+   dépassent le bord intérieur de la barre. Les seuils fixes en largeur de fenêtre (1940, 1670, 1600, 1430, 1121 px)
+   débordaient de 29 à 71 px avec la barre de défilement verticale et la pastille d'autonomie (relevé du 3 décembre 2026).
+   Palier 1 : libellés des compteurs ; 2 : « en direct » ; 3 : « Commandes » et sa touche (et « Auto », autonomy.css) ;
+   4 : onglets en pictogrammes seuls (nom gardé pour les lecteurs d'écran et en infobulle `title`) ; 5 : libellé de la
+   pastille dans tous les états (autonomy.css) ; 6 : compteurs, en dernier. De 701 à 880 px : onglets en texte ; de 561 à 700 px :
+   pictogrammes seuls (mesuré : débordement de 6 px à 600 px en texte, juste à 680). */
+@media (width > 880px) {
+  .topbar__inner--fit1 .topbar__counter-label {
     display: none;
   }
-}
-@media (max-width: 1669px) {
-  .nav__long {
+  .topbar__inner--fit2 .nav__long {
     display: none;
   }
-}
-/* ≤ 1599 px : « Commandes » et sa touche cèdent la place, le bouton garde son pictogramme (la barre débordait à 1200) */
-@media (max-width: 1599px) {
-  .topbar__cmd-label,
-  .topbar__cmd .kbd {
+  .topbar__inner--fit3 .topbar__cmd-label,
+  .topbar__inner--fit3 .topbar__cmd .kbd {
     display: none;
   }
-  .topbar__cmd {
+  .topbar__inner--fit3 .topbar__cmd {
     width: var(--control-height-s);
     padding: 0;
   }
-}
-/* 881 à 1429 px : les onglets en texte ne tiennent pas, avec les compteurs (mesuré avant : débordement de 175 px à 1130,
-   68 px à 1321) comme sans eux (23 px à 1000). Les onglets passent en pictogrammes seuls (motif des ≤ 560 px : cibles de 32 px, nom gardé pour les lecteurs
-   d'écran et en infobulle `title`) et les compteurs restent. Les compteurs restent affichés jusqu'à 1121 px. */
-@media (min-width: 881px) and (max-width: 1429px) {
-  .nav__link {
+  .topbar__inner--fit4 .nav__link {
     justify-content: center;
     min-width: var(--control-height-s);
     padding: 0;
   }
-  .nav__text {
+  .topbar__inner--fit4 .nav__text {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1535,21 +1526,18 @@ main:focus-visible {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .nav__link[aria-current='page']::after {
+  .topbar__inner--fit4 .nav__link[aria-current='page']::after {
     right: 4px;
     left: 4px;
   }
   /* Losanges du run en cours et de la file : posés sur le coin du pictogramme, sans élargir l'onglet */
-  .nav__live,
-  .nav__decide {
+  .topbar__inner--fit4 .nav__live,
+  .topbar__inner--fit4 .nav__decide {
     position: absolute;
     top: calc(50% - 12px);
     right: 2px;
   }
-}
-/* ≤ 1120 px : plus de place pour les compteurs (valeur d'avant la branche) */
-@media (max-width: 1120px) {
-  .topbar__counters {
+  .topbar__inner--fit6 .topbar__counters {
     display: none;
   }
 }
@@ -1578,6 +1566,10 @@ main:focus-visible {
   .nav__link .icon {
     display: none;
   }
+  /* Ce que les paliers de resserrement retirent au-dessus de 880 px reste masqué ici (avant #158 : seuils en cascade). */
+  .topbar__counters,
+  .topbar__counter-label,
+  .nav__long,
   .topbar__cmd-label,
   .topbar__cmd .kbd {
     display: none;

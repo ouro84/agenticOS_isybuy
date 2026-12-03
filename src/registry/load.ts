@@ -96,7 +96,7 @@ export function fileSignature(file: string, stat: RegistryStat = defaultStat): F
 }
 const COMMON_KEYS = [
   'id', 'label', 'runner', 'cwd', 'params', 'timeout',
-  'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'description', 'details', 'state_of', 'fournit',
+  'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'description', 'details', 'state_of', 'fournit', 'echeance',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
   claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'hooks', 'setting_sources', 'agent', 'contexte_sujet', 'contexte_sujets', 'corrections', 'declenche'],
@@ -214,6 +214,7 @@ function checkTriggerRefs(ctx: Context): void {
         if (!target) return bad(`action « ${rule.action} » absente du registre`);
         if (target.runner === 'cloud-trigger') return bad(`« ${rule.action} » est une action cloud-trigger : elle se lit, elle ne se lance pas`);
         if (target.runner === 'claude' && target.declenche !== undefined) return bad(`« ${rule.action} » déclare elle-même declenche : pas de sondes en chaîne`);
+        if (target.runner === 'claude' && (target.proposableTools?.length ?? 0) > 0) return bad(`« ${rule.action} » déclare proposable_tools : une cible de sonde n'écrit rien`);
         if (questionsParamOf(target) !== null) return bad(`« ${rule.action} » reçoit les questions d'un autre run (paramètre questions) : le CLI la refuse au départ`);
         const declared = new Map(target.params.map((param) => [param.name, param]));
         const given = Object.keys(rule.params ?? {});
@@ -781,6 +782,15 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   if (stateOf !== undefined && !ID_PATTERN.test(stateOf)) fail('state_of', 'id d\'action attendu : minuscules, chiffres et tirets seulement', node('state_of'));
   const stateOfOk = stateOf !== undefined && ID_PATTERN.test(stateOf);
 
+  // echeance (#47, D323) : nom d'un paramètre string de l'action, dont la valeur (une date AAAA-MM-JJ) date l'item d'« À décider ».
+  const echeance = text('echeance', false);
+  if (echeance !== undefined) {
+    const declared = params.find((param) => param.name === echeance);
+    if (!declared) fail('echeance', `paramètre « ${echeance.slice(0, 40)} » absent des params de l'action`, node('echeance'));
+    else if (declared.type !== 'string') fail('echeance', `le paramètre « ${declared.name} » doit être de type string (trouvé : ${declared.type})`, node('echeance'));
+  }
+  const echeanceOk = echeance !== undefined && params.some((param) => param.name === echeance && param.type === 'string');
+
   // fournit (ADR-0030) : rôle fourni à l'OS, action claude seulement, lancée sans paramètre par le serveur.
   let provides: ProvidesKind | undefined;
   const providesText = text('fournit', false);
@@ -852,6 +862,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     ...(description !== undefined && { description }),
     ...(details !== undefined && { details }),
     ...(stateOfOk && { stateOf }),
+    ...(echeanceOk && { echeance }),
     source: { file, line: start },
   };
 

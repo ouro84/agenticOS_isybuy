@@ -169,8 +169,9 @@ describe('CSS de la pastille (maquette validée, deux corrections de thème somb
     assert.match(block, /var\(--color-status-partiel\)/);
     assert.ok(!/status-panne/.test(block));
   });
-  it('le libellé en marche se replie sous 1 560 px', () => {
-    assert.match(css, /@media \(max-width: 1560px\)\s*\{[^}]*\.topbar__auto\[data-state='on'\] \.topbar__auto-label\s*\{[^}]*display:\s*none/);
+  it('le libellé en marche se replie au palier 3 de la barre, tous les libellés au palier 5 (#158)', () => {
+    assert.match(css, /@media \(width > 880px\)\s*\{[^}]*\.topbar__inner--fit3 \.topbar__auto\[data-state='on'\] \.topbar__auto-label,\s*\.topbar__inner--fit5 \.topbar__auto \.topbar__auto-label\s*\{[^}]*display:\s*none/);
+    assert.doesNotMatch(css, /max-width: 1560px/);
   });
   it('cible de clic d’au moins 32 px et anneau de focus', () => {
     assert.match(css, /\.topbar__auto\s*\{[^}]*height:\s*36px/);

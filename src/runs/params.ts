@@ -166,6 +166,18 @@ function readPromptSource(kind: string, file: string): string {
  * `addDirs` : substitués puis vérifiés un par un. Toute exception ici = aucun run créé (launchRun, code 2).
  */
 export function snapshotAction(action: Action, values: ParamValues, now: Date = new Date()): Action {
+  return withoutEcheance(buildSnapshot(action, values, now));
+}
+
+/** `echeance` (ADR-0054) se lit dans le registre courant, à la lecture : elle n'entre pas dans l'instantané. */
+function withoutEcheance(action: Action): Action {
+  if (!Object.hasOwn(action, 'echeance')) return action;
+  const copy = { ...action };
+  delete copy.echeance;
+  return copy;
+}
+
+function buildSnapshot(action: Action, values: ParamValues, now: Date): Action {
   const reserved = { now: formatNow(now) };
   if (action.runner === 'script') return { ...action, args: action.args.map((arg) => substitute(arg, values, reserved)) };
   if (action.runner === 'claude') {

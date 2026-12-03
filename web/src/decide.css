@@ -49,6 +49,7 @@
 /* Corps déplié */
 .dbody{display:grid;gap:14px;padding:14px var(--space-4) var(--space-4) 2.25rem;border-top:var(--border-width) solid var(--color-border)}
 .dctx{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:0;color:var(--color-text-muted);font-size:var(--text-small)}
+.dctx b{color:var(--color-text)}
 .dctx a{font-family:var(--font-display);font-weight:var(--weight-bold);font-size:var(--text-control-s)}
 .dctx a .icon{width:14px;height:14px;vertical-align:-2px;margin-left:3px}
 
@@ -182,3 +183,11 @@
 /* Marque « Lancé par <source> » (#46, ADR-0052) : plaque nuit, sur l'idiome de .history-tag--auto ; jamais une couleur de statut. */
 .dkind--auto{gap:4px;background:var(--color-plate);border-color:var(--color-plate);color:var(--color-on-plate)}
 .dkind--auto .glyph{width:11px;height:11px;fill:currentColor;stroke:none}
+/* Échéance d'un item (#47, D323, D324) : puce en tête de la ligne de repères ; passée, trait discontinu et ligne atténuée. */
+.dech{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 7px;border:var(--border-width) solid var(--color-border-strong);color:var(--color-text);font-size:var(--text-s);font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dech .glyph{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6}
+.dech[data-when='today']{border-color:var(--color-accent);background:var(--color-accent-soft)}
+.dech[data-when='past']{border-style:dashed;color:var(--color-text-faint);font-weight:500}
+.dech__past{font-weight:700;color:var(--color-text-muted)}
+.ditem[data-past] .drow__label{color:var(--color-text-muted)}
+.ditem[data-past] .badge{opacity:.72}

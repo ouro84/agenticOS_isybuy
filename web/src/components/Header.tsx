@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { useMemo, useRef, useSyncExternalStore } from 'react';
 import type { RunFilters, RunStatus } from '../api.ts';
 import { useRuns } from '../hooks.ts';
 import { useDecide } from '../decide.tsx';
@@ -10,6 +10,7 @@ import { openPalette, shortcutHint } from '../palette.ts';
 import { getPrefs, setSound, subscribePrefs } from '../prefs.ts';
 import { actionsPath, historyPath, homePath, isActionsTab, runPath, subjectsPath, useRoute } from '../routes.ts';
 import { toggleTheme, useTheme } from '../theme.ts';
+import { useTopbarFit } from '../topbarFit.ts';
 import { AutonomyPill } from './AutonomyPill.tsx';
 import { BrandLogo, CommandIcon, DecideIcon, GridIcon, HomeIcon, ListIcon, MoonIcon, PulseIcon, SoundOffIcon, SoundOnIcon, SunIcon } from './Icons.tsx';
 import { Link } from './Link.tsx';
@@ -31,7 +32,7 @@ interface CounterProps {
   to: string;
   status: RunStatus;
   value: number;
-  /** Libellé court visible (masqué ≤ 1560 px). */
+  /** Libellé court visible (masqué au premier palier de resserrement de la barre, et sous 881 px). */
   label: string;
   /** Phrase complète pour les lecteurs d'écran. */
   aria: string;
@@ -86,10 +87,13 @@ export function Header() {
   const inHome = route.name === 'home';
   const hint = shortcutHint();
   const soundOn = prefs.son.actif;
+  // Paliers de resserrement au-dessus de 880 px (#158) : la barre mesure son propre débordement.
+  const innerRef = useRef<HTMLDivElement>(null);
+  useTopbarFit(innerRef);
 
   return (
     <header className="topbar" data-route={route.name}>
-      <div className="topbar__inner">
+      <div className="topbar__inner" ref={innerRef}>
         <Link to={homePath()} className="brand" aria-label="iZy OS, accueil">
           <BrandLogo />
           <span className="brand__name">

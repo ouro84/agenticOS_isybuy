@@ -112,6 +112,28 @@ describe('claudeArgs', () => {
     }
   });
 
+  it('sonde (ADR-0054, complément de D322) : exécution, écriture, Web et sous-agents interdits sauf déclarés', () => {
+    const rule = [{ evenement: 'suivi-qa', action: 'cible', params: { date: '{{ref}}' } }];
+    const forbidden = ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Agent', 'Task'];
+    assert.deepEqual(
+      claudeArgs({ ...base, mcp: 'claudeai', declenche: rule, allowedTools: ['mcp__x__outlook_calendar_search'] } as ClaudeAction),
+      ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--disallowedTools', ...forbidden,
+        '--allowedTools', 'mcp__x__outlook_calendar_search'],
+    );
+    // Un outil déclaré par la sonde, nom exact ou règle `Outil(...)`, n'est pas interdit.
+    const args = claudeArgs({ ...base, declenche: rule, allowedTools: ['Bash(git status)', 'Edit'] } as ClaudeAction);
+    const list = args.slice(args.indexOf('--disallowedTools') + 1, args.indexOf('--allowedTools'));
+    assert.deepEqual(list, forbidden.filter((tool) => tool !== 'Bash' && tool !== 'Edit'));
+    // Avec une fiche d'agent : une seule option, Agent et Task une fois.
+    const withAgent = claudeArgs({ ...base, agent: 'product-agent-delivery', declenche: rule, allowedTools: ['Read'] } as ClaudeAction);
+    assert.equal(withAgent.filter((a) => a === '--disallowedTools').length, 1);
+    assert.deepEqual(withAgent.slice(withAgent.indexOf('--disallowedTools') + 1, withAgent.indexOf('--allowedTools')),
+      ['Agent', 'Task', 'Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']);
+    // Sans declenche (ou table vide) : arguments inchangés, aucune interdiction.
+    assert.equal(claudeArgs({ ...base, allowedTools: ['Read'] }).includes('--disallowedTools'), false);
+    assert.equal(claudeArgs({ ...base, declenche: [], allowedTools: ['Read'] } as ClaudeAction).includes('--disallowedTools'), false);
+  });
+
   it('suite autorisée (ADR-0024) : --agent general-purpose remplace la fiche que la reprise garderait ; Agent et Task interdits sauf déclarés', () => {
     assert.deepEqual(
       claudeArgs({ ...base, chief: true, mcp: 'claudeai', allowedTools: ['Read', 'mcp__x__createJiraIssue'] }),

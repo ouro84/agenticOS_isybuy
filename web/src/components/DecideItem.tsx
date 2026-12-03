@@ -8,7 +8,7 @@ import { ApiError, openOutput } from '../api.ts';
 import type { RunDetail } from '../api.ts';
 import { acceptRevision, refuseRun, setBrouillon, setRecette } from '../decideApi.ts';
 import type { DecideItem } from '../decideApi.ts';
-import { decidedInfo, itemTitle, kindChip, lateLabel, launchedMark } from '../decideView.ts';
+import { decidedInfo, echeanceLabel, echeanceShort, itemTitle, kindChip, lateLabel, launchedMark, localDayOf } from '../decideView.ts';
 import type { DecidedInfo } from '../decideView.ts';
 import { formatAgo, formatDate } from '../format.ts';
 import { triggerKey, triggerSource } from '../historyRow.ts';
@@ -17,7 +17,7 @@ import { rowsOfItems } from '../piecesModel.ts';
 import { readReport } from '../runLive.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { runPath, subjectPath } from '../routes.ts';
-import { AutoGlyph } from './AutonomyBits.tsx';
+import { AutoGlyph, CalGlyph } from './AutonomyBits.tsx';
 import { Link } from './Link.tsx';
 import { PiecesPanel } from './PiecesPanel.tsx';
 import { Proposals } from './Proposals.tsx';
@@ -79,6 +79,7 @@ export function DecideRow({ item, checked, onCheck, open, onToggle, controls, la
   const { title, action } = itemTitle(item);
   const chip = kindChip(item);
   const mark = launchedMark(item);
+  const due = echeanceLabel(item.echeance, localDayOf(new Date(now)));
   return (
     <div className="drow">
       <label className="dbox__wrap">
@@ -93,6 +94,22 @@ export function DecideRow({ item, checked, onCheck, open, onToggle, controls, la
           </span>
           <RunResume resume={item.run.resume} />
           <span className="drow__meta">
+            {due ? (
+              <span className="dech" data-when={due.when === 'tomorrow' || due.when === 'future' ? undefined : due.when}>
+                {/* Nom lu par un texte masqué : un aria-label sur un span générique est ignoré par NVDA et JAWS. */}
+                <span className="visually-hidden">{due.name}</span>
+                <span aria-hidden="true">
+                  <CalGlyph />
+                  {due.text}
+                  {due.when === 'past' ? (
+                    <>
+                      {' · '}
+                      <span className="dech__past">passée</span>
+                    </>
+                  ) : null}
+                </span>
+              </span>
+            ) : null}
             {mark ? (
               <span className="dkind dkind--auto" title={`Lancé par ${mark}`}>
                 <AutoGlyph />
@@ -150,13 +167,20 @@ export function DecidePaneHead({ item, late, titleId }: { item: DecideItem; late
 }
 
 /** Contexte d'un brouillon : qui l'a lancé et quand, clé d'événement en clair (elle ne va jamais à l'agent). */
-function LaunchedBy({ run }: { run: RunDetail }) {
+function LaunchedBy({ run, echeance }: { run: RunDetail; echeance: string | null }) {
   const source = run.automatic === 'declencheur' ? triggerSource(run.automaticSource) : null;
-  if (run.automatic !== 'declencheur') return <span>Brouillon à relire</span>;
+  const due = echeanceShort(echeance);
+  const forDay = due ? (
+    <>
+      , pour le <b>{due}</b>
+    </>
+  ) : null;
+  if (run.automatic !== 'declencheur') return <span>Brouillon à relire{forDay}</span>;
   const key = triggerKey(run.automaticKey);
   return (
     <span>
       Lancé par <b>{source ?? 'un déclencheur'}</b> le {formatDate(run.createdAt)}
+      {forDay}
       {key ? (
         <>
           {' '}
@@ -345,7 +369,7 @@ export function DecideBody({ item, onDecided, onProgress }: BodyProps) {
     body = (
       <>
         <p className="dctx">
-          {item.kind === 'brouillon' ? <LaunchedBy run={run} /> : <span>{item.kind === 'revision' ? 'Révision à relire' : 'Fiche de recette prête'}</span>}
+          {item.kind === 'brouillon' ? <LaunchedBy run={run} echeance={item.echeance ?? null} /> : <span>{item.kind === 'revision' ? 'Révision à relire' : 'Fiche de recette prête'}</span>}
           <Link to={runPath(item.run.id)}>Ouvrir le run</Link>
           {item.kind === 'recette' ? <FicheButton run={run} /> : null}
         </p>
