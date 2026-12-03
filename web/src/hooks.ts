@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ApiError, fetchActions, fetchRun, fetchRuns, fetchSubject, fetchSubjects, fetchTodo, markRead, markUnread, stopRun } from './api.ts';
-import type { ActionsResponse, RunDetail, RunFilters, RunsResponse, SubjectDetail, SubjectsResponse, TodoView } from './api.ts';
+import { ApiError, fetchActions, fetchAgenda, fetchAttentes, fetchHealth, fetchRun, fetchRuns, fetchSubject, fetchSubjects, fetchTodo, markRead, markUnread, stopRun } from './api.ts';
+import type { ActionsResponse, AgendaView, AttentesView, HealthResponse, RunDetail, RunFilters, RunsResponse, SubjectDetail, SubjectsResponse, TodoView } from './api.ts';
 import { getLinkState, subscribe, subscribeLinkState, throttle } from './events.ts';
 import type { BusEvent, LinkState } from './events.ts';
 import { statusLabel, tokenMs } from './format.ts';
@@ -398,6 +398,21 @@ export function useStopControl(run: RunDetail | null, reload: () => void): StopC
  */
 export const useTodo = (enabled = true): Poll<TodoView> =>
   useLiveQuery<TodoView>((signal) => fetchTodo(signal), 'todo', listChanged, enabled);
+
+/** Agenda (#48, ADR-0055) : relu avec la liste des runs, comme la to-do ; aucun sondage périodique (D339). */
+export const useAgenda = (enabled = true): Poll<AgendaView> =>
+  useLiveQuery<AgendaView>((signal) => fetchAgenda(signal), 'agenda', listChanged, enabled);
+
+/** Attentes (#48, ADR-0055) : relues avec la liste des runs. */
+export const useAttentes = (enabled = true): Poll<AttentesView> =>
+  useLiveQuery<AttentesView>((signal) => fetchAttentes(signal), 'attentes', listChanged, enabled);
+
+/**
+ * Santé du poste pour « Ce qui bloque » (#48, D335) : relue avec la liste des runs et au repli de 10 s hors connexion.
+ * Le bandeau des problèmes (ServerIssues) garde son propre sondage ; celle-ci ne déclare jamais le serveur tombé.
+ */
+export const useHealth = (enabled = true): Poll<HealthResponse> =>
+  useLiveQuery<HealthResponse>((signal) => fetchHealth(signal), 'health', listChanged, enabled);
 
 /**
  * Visibilité du squelette de chargement (#78, D139) : faux pendant les 150 premières ms d'attente, vrai ensuite, et

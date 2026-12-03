@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light" data-scheme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aujourd'hui · maquette #48</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=JetBrains+Mono:wght@400;500&family=Oxanium:wght@500;600;700;800&display=swap">
+<!-- Feuille de l'application construite (npm run build), polices locales retirées : la maquette porte les vrais jetons et composants. -->
+<!-- Styles : le CSS construit de l'app (npm run build, dist/assets/index-*.css), copié à côté sous le nom app.css pour ouvrir la maquette hors serveur. Non versionné (355 Ko). -->
+<link rel="stylesheet" href="app.css">
+<style>
+/*
+VOICE   : Operate. Un coup d'œil le matin, de loin : ce qui m'arrête, ce qui tombe aujourd'hui, ce qui peut attendre.
+IDEA    : la feuille de route du jour d'un QG ; l'agenda est une route horaire (comme « À venir »), le trait « maintenant » coupe la journée.
+PICTURE : la route du jour, une étape par réunion, avec sa case de support au bout de la ligne.
+COLOUR  : monde « QG d'iZy » inchangé (DESIGN.md) ; magenta pour ce qui bloque, sarcelle pour agir et pour « maintenant ».
+LAYOUT  : rang 1 iZy | Ce qui bloque ; rang 2 Aujourd'hui (1,45 fr) | Ensuite (1 fr) ; une colonne sous 1180 px.
+*/
+.td { display: grid; gap: var(--space-gap); }
+.td-top { display: grid; grid-template-columns: minmax(280px, 0.78fr) minmax(0, 1.6fr); gap: var(--space-gap); align-items: stretch; }
+.td-main { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: var(--space-gap); align-items: start; }
+
+/* Tête : iZy, bulle, date, en cours */
+.td-hello { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 6px 24px; align-content: start; }
+.td-hello .izy-figure { --izy-figure-size: 112px; }
+.td-hello__state { grid-column: 1; margin: -4px 0 0; text-align: center; font-family: var(--font-display); font-size: 13px; color: var(--color-text-muted); }
+.td-hello__state b { color: var(--color-text); }
+.td-hello__right { grid-column: 2; grid-row: 1 / span 2; display: grid; gap: 12px; align-content: start; }
+.td-h1 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: var(--text-2xl); line-height: 1.1; }
+.td-h1 small { display: block; margin-top: 4px; font-size: 15px; font-weight: 600; color: var(--color-text-muted); }
+.td-hello .home-bubble { font-size: 16px; }
+.td-run { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; background: var(--color-status-en-cours-soft); color: var(--color-text); font-size: var(--text-s); text-decoration: none; min-height: 40px; }
+.td-run .glyph { color: var(--color-status-en-cours); }
+.td-run b { font-family: var(--font-display); }
+.td-run span:last-child { margin-left: auto; color: var(--color-accent-strong); font-family: var(--font-display); font-weight: 700; }
+.td-run:hover { background: color-mix(in srgb, var(--color-status-en-cours) 18%, var(--color-surface)); }
+
+/* Lignes communes */
+.td-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.td-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 12px; background: var(--color-surface-hover); text-decoration: none; color: var(--color-text); min-height: 52px; transition: background var(--motion-fast) ease-out; }
+a.td-row:hover { background: var(--color-surface-strong); }
+.td-row .slot { --slot-size: 30px; --cut: 6px; }
+.td-row__main { display: grid; gap: 2px; min-width: 0; }
+.td-row__title { font-family: var(--font-display); font-weight: 600; font-size: 15.5px; line-height: 1.25; overflow-wrap: anywhere; }
+.td-row__meta { font-size: var(--text-s); color: var(--color-text-muted); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.td-row__side { display: flex; align-items: center; gap: 8px; justify-content: flex-end; white-space: nowrap; font-size: var(--text-s); color: var(--color-text-faint); }
+.td-row__go { font-family: var(--font-display); font-weight: 700; color: var(--color-accent-strong); }
+.td-quote { font-size: var(--text-s); color: var(--color-text-muted); font-style: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.td-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border: var(--border-width) solid var(--color-border-strong); font-size: 12.5px; font-weight: 600; color: var(--color-text); white-space: nowrap; }
+.td-tag[data-tone=av] { border-color: var(--color-status-a-valider); color: var(--color-status-a-valider); }
+
+/* Ce qui bloque */
+.td-block .slot[data-k=q], .td-block .slot[data-k=p] { background: var(--color-status-a-valider-soft); box-shadow: none; color: var(--color-status-a-valider); }
+.td-block .slot[data-k=h] { background: var(--color-status-panne-soft); box-shadow: none; color: var(--color-status-panne); }
+.td-block .slot[data-k=r] { background: var(--color-status-timeout-soft); box-shadow: none; color: var(--color-status-timeout); }
+.td-fix { font-family: var(--font-mono); font-size: 12.5px; padding: 1px 6px; background: var(--color-surface-strong); color: var(--color-text); }
+.td-more { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 44px; padding: 8px 12px; color: var(--color-text); font-family: var(--font-display); font-weight: 600; text-decoration: none; box-shadow: inset 0 0 0 var(--border-width) var(--color-border-strong); }
+.td-more span { color: var(--color-accent-strong); font-weight: 700; }
+.td-more:hover { background: var(--color-surface-hover); }
+.td-calm { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--color-status-ok-soft); color: var(--color-status-ok); }
+.td-calm b { font-family: var(--font-display); font-size: 17px; }
+.td-calm span { color: var(--color-text-muted); font-size: var(--text-s); }
+.td-line { margin: 0; padding: 12px 14px; background: var(--color-surface-hover); color: var(--color-text-muted); font-size: var(--text-m); }
+
+/* La route du jour */
+.td-dayhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-bottom: var(--space-4); }
+.td-dayhead .zone-head__title { margin: 0; }
+.td-fresh { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: var(--text-s); color: var(--color-text-faint); }
+.td-fresh[data-stale] { color: var(--color-status-timeout); }
+.td-route { list-style: none; margin: 0; padding: 0; position: relative; }
+.td-route::before { content: ""; position: absolute; left: 81px; top: 18px; bottom: 18px; width: 2px; background: var(--color-border-strong); }
+.td-stop { position: relative; display: grid; grid-template-columns: 64px 36px minmax(0, 1fr) auto; gap: 0 0; align-items: start; padding: 10px 0; }
+.td-stop + .td-stop { border-top: var(--border-width) solid var(--color-border); }
+.td-time { text-align: right; padding-right: 2px; }
+.td-time b { display: block; font-family: var(--font-display); font-weight: 800; font-size: 22px; line-height: 1; font-variant-numeric: tabular-nums; }
+.td-time small { display: block; margin-top: 4px; font-size: 12.5px; color: var(--color-text-faint); font-variant-numeric: tabular-nums; }
+.td-wp { justify-self: center; margin-top: 3px; width: 16px; height: 16px; background: var(--color-surface); border: 2px solid var(--color-border-strong); transform: rotate(45deg); position: relative; z-index: 1; }
+.td-stop[data-when=now] .td-wp { background: var(--color-status-en-cours); border-color: var(--color-status-en-cours); }
+.td-stop[data-when=next] .td-wp { background: var(--color-accent); border-color: var(--color-accent); }
+.td-stop[data-when=past] { opacity: 0.55; }
+.td-stop[data-when=past] .td-wp { background: var(--color-surface-strong); }
+.td-what { min-width: 0; display: grid; gap: 4px; padding-right: 12px; }
+.td-what__title { font-family: var(--font-display); font-weight: 700; font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
+.td-what__meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: var(--text-s); color: var(--color-text-muted); }
+.td-when { font-family: var(--font-display); font-weight: 700; }
+.td-stop[data-when=now] .td-when { color: var(--color-status-en-cours); }
+.td-stop[data-when=next] .td-when { color: var(--color-accent-strong); }
+.td-join { display: inline-flex; align-items: center; gap: 5px; color: var(--color-accent-strong); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; min-height: 28px; }
+.td-join .icon { width: 14px; height: 14px; }
+.td-sup { justify-self: end; align-self: center; }
+.td-support { display: grid; grid-template-columns: 36px auto; gap: 0 10px; align-items: center; padding: 6px 12px 6px 6px; text-decoration: none; color: var(--color-text); background: var(--color-surface-hover); box-shadow: inset 0 0 0 var(--border-width-control) var(--color-border); min-height: 48px; width: 236px; }
+.td-support .slot { --slot-size: 36px; grid-row: span 2; }
+.td-support { border: 0; font: inherit; text-align: left; cursor: pointer; width: 100%; }
+.td-support b { font-family: var(--font-display); font-size: 14px; }
+.td-supwrap { display: grid; gap: 4px; justify-items: end; }
+.td-suplink { font-size: 12.5px; color: var(--color-accent-strong); text-underline-offset: 3px; min-height: 24px; display: inline-flex; align-items: center; }
+.td-support small { font-size: 12.5px; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td-support small.mono { font-family: var(--font-mono); font-size: 12px; }
+.td-support[data-s=ready] { box-shadow: inset 0 0 0 var(--border-width-control) var(--color-accent); background: var(--color-accent-soft); }
+.td-support[data-s=ready] .slot { background: var(--color-accent); box-shadow: none; color: var(--color-on-accent); }
+.td-support[data-s=ready] b { color: var(--color-accent-strong); }
+.td-support[data-s=run] .slot { background: var(--color-status-en-cours-soft); box-shadow: none; color: var(--color-status-en-cours); }
+.td-support[data-s=fail] .slot { background: var(--color-status-panne-soft); box-shadow: none; color: var(--color-status-panne); }
+.td-support[data-s=read] .slot { background: var(--color-status-ok-soft); box-shadow: none; color: var(--color-status-ok); }
+a.td-support:hover { background: var(--color-surface-strong); }
+button.td-support[data-s=ready]:hover { background: color-mix(in srgb, var(--color-accent) 24%, var(--color-surface)); }
+.td-now { position: relative; height: 0; list-style: none; }
+.td-now::before { content: ""; position: absolute; left: 64px; right: 0; top: -1px; height: 2px; background: var(--color-accent); }
+.td-now span { position: absolute; left: 0; top: -10px; width: 58px; text-align: right; font-family: var(--font-display); font-weight: 700; font-size: 13px; color: var(--color-accent-strong); background: var(--color-surface); }
+.td-extra { margin-top: var(--space-4); padding-top: var(--space-4); border-top: var(--border-width) solid var(--color-border); }
+.td-sub { margin: 0 0 10px; font-family: var(--font-display); font-weight: 600; font-size: 15px; color: var(--color-text-muted); }
+
+/* Préparer : confirmation sur place */
+.td-confirm { grid-column: 3 / -1; margin-top: 10px; padding: 12px 14px; background: var(--color-accent-soft); box-shadow: inset 0 0 0 var(--border-width-control) var(--color-accent); display: grid; gap: 10px; }
+.td-confirm dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; font-size: var(--text-s); }
+.td-confirm dt { color: var(--color-text-muted); }
+.td-confirm dd { margin: 0; font-weight: 600; }
+.td-confirm__btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Ensuite */
+.td-group + .td-group { margin-top: var(--space-4); }
+.td-fold { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; min-height: 52px; margin-top: var(--space-4); padding: 10px 12px; border: 0; background: var(--color-surface); box-shadow: inset 0 0 0 var(--border-width) var(--color-border-strong); color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
+.td-fold:hover { background: var(--color-surface-hover); }
+.td-fold .icon { transition: transform var(--motion-fast) ease-out; }
+.td-fold[aria-expanded=true] .icon { transform: rotate(90deg); }
+.td-fold b { font-family: var(--font-display); font-size: 15.5px; }
+.td-fold small { display: block; color: var(--color-text-muted); font-size: var(--text-s); }
+.td-fold__go { font-family: var(--font-display); font-weight: 700; font-size: 13.5px; color: var(--color-accent-strong); }
+.td-fold-body { padding: 10px 0 0; }
+.td-mini { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.td-mini li { display: grid; grid-template-columns: 50px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; font-size: var(--text-s); background: var(--color-surface-hover); }
+.td-mini b { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+
+/* Bandeau de maquette (hors produit) */
+.mq-bar { position: fixed; left: 12px; bottom: 12px; z-index: 70; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; background: var(--color-plate); color: var(--color-on-plate); font-size: 13px; max-width: calc(100vw - 24px); }
+.mq-bar select, .mq-bar button { font: inherit; min-height: 34px; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border-strong); padding: 0 8px; }
+.mq-bar b { font-family: var(--font-display); }
+
+@media (max-width: 1180px) { .td-top, .td-main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 820px) {
+  .td-hello { grid-template-columns: 76px minmax(0, 1fr); }
+  .td-hello .izy-figure { --izy-figure-size: 76px; }
+  .td-h1 { font-size: 24px; }
+  .td-route::before { left: 63px; }
+  .td-stop { grid-template-columns: 50px 28px minmax(0, 1fr); }
+  .td-time b { font-size: 19px; }
+  .td-now::before { left: 50px; }
+  .td-now span { width: 46px; font-size: 12px; }
+  .td-sup { grid-column: 3; justify-self: start; margin-top: 8px; }
+  .td-support { max-width: none; width: 100%; }
+  .td-row { grid-template-columns: 30px minmax(0, 1fr); }
+  .td-row__side { grid-column: 2; justify-content: flex-start; }
+  .td-fresh { margin-left: 0; width: 100%; }
+  .td-join, .btn--sm { min-height: var(--touch); }
+  .mq-bar { position: static; margin: 0 var(--gutter) 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .td-fold .icon, .td-row { transition: none; } }
+</style>
+</head>
+<body>
+<header class="topbar" data-route="home">
+  <div class="topbar__inner">
+    <a aria-label="iZy OS, Aujourd'hui" href="#" class="brand"><svg class="brand__logo" viewBox="0 0 32 32" aria-hidden="true"><path class="brand__logo-plate" d="M9 2h20l1 1v20l-7 7H3l-1-1V9z"></path><path class="brand__logo-mark" d="M10.5 10h11l-11 12h11"></path></svg><span class="brand__name">iZy <b>OS</b></span></a>
+    <nav class="nav" aria-label="Écrans">
+      <a title="Aujourd'hui" href="#" class="nav__link" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"></path><path d="M8.5 14.5l2.2 2.2 4.8-4.7"></path></svg><span class="nav__text">Aujourd’hui</span></a>
+      <a title="Dashboard" href="#" class="nav__link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"></path></svg><span class="nav__text">Dashboard</span></a>
+      <a title="Décider" href="#" class="nav__link nav__decide"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 11.5 5.2 4.6a1 1 0 0 1 .95-.7h7.7a1 1 0 0 1 .95.7L17 11.5v3.9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"></path><path d="M3 11.5h4l.9 1.8h4.2l.9-1.8h4"></path><path d="m7.8 7.6 1.6 1.6 3-3.2"></path></svg><span class="nav__text">Décider</span></a>
+      <a title="Run en direct" href="#" class="nav__link nav__run"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg><span class="nav__text">Run<span class="nav__long">&nbsp;en direct</span></span></a>
+      <a title="Actions" href="#" class="nav__link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h5l1 1v5l-1 1H5L4 10V5zM14 4h5l1 1v5l-1 1h-5l-1-1V5zM5 13h5l1 1v5l-1 1H5l-1-1v-5zM14 13h5l1 1v5l-1 1h-5l-1-1v-5z"></path></svg><span class="nav__text">Actions</span></a>
+      <a title="Sujets" href="#" class="nav__link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5 6 5h5l2 2.5h7.5v11.5L18 21.5H3.5z"></path><path d="M3.5 11h17"></path></svg><span class="nav__text">Sujets</span></a>
+      <a title="Historique" href="#" class="nav__link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"></path></svg><span class="nav__text">Historique</span></a>
+    </nav>
+    <div class="topbar__slot"></div>
+    <div class="topbar__tools">
+      <button type="button" class="btn btn--sm topbar__cmd"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l6 6-6 6M12 18h8"></path></svg><span class="topbar__cmd-label">Commandes</span><kbd class="kbd" aria-hidden="true">Ctrl K</kbd></button>
+      <button type="button" class="btn btn--sm btn--icon" id="mq-theme-top" aria-label="Changer de thème"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg></button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="page" tabindex="-1">
+  <div class="td" id="td"></div>
+</main>
+
+<div class="mq-bar" role="region" aria-label="Commandes de la maquette">
+  <b>Maquette #48</b>
+  <label>Scénario <select id="mq-scn">
+    <option value="matin">Matin chargé (jeu. 4 déc., 09:12)</option>
+    <option value="apres">Après-midi (14:40, sprint review en cours)</option>
+    <option value="charge">Matin très chargé : 9 éléments bloquants</option>
+    <option value="calme">Journée calme : rien ne bloque, aucune réunion</option>
+    <option value="vide">Tout vide</option>
+    <option value="sans">Sans source d'agenda</option>
+    <option value="echec">Lecture d'agenda échouée, agenda de la veille</option>
+  </select></label>
+  <button type="button" id="mq-theme">Thème sombre</button>
+  <span>Données factices.</span>
+</div>
+
+<template id="izy-tpl"><span class="izy-figure" data-izy="calme" data-avatar="robot" data-hat="" role="img" aria-label="iZy"><svg class="izy-figure__svg" viewBox="0 0 200 210" aria-hidden="true" focusable="false"><ellipse class="iz-shadow" cx="100" cy="202" rx="46" ry="6"></ellipse><g class="iz-body"><path class="iz-thruster" d="M76 154h48l-9 22H85z"></path><path class="iz-flame" d="M88 180h24l-12 13z"></path><g class="iz-arms iz-arms--calme"><path d="M42 118q-14 16-8 32"></path><path d="M158 118q14 16 8 32"></path></g><g class="iz-arms iz-arms--content"><path d="M42 110q-22-10-20-36"></path><path d="M158 110q22-10 20-36"></path></g><g class="iz-arms iz-arms--travail"><path d="M44 122q2 24 28 28"></path><path d="M156 122q-2 24-28 28"></path></g><g class="iz-arms iz-arms--inquiet"><path d="M42 118q-10-18 10-30"></path><path d="M158 118q10-18-10-30"></path></g><g class="iz-arms iz-arms--a_valider"><path d="M42 112q-20-12-15-46"></path><path d="M158 118q14 16 8 32"></path></g><g class="iz-arms iz-arms--hors_ligne"><path d="M42 122q-5 16-1 30"></path><path d="M158 122q5 16 1 30"></path></g><path class="iz-ant iz-ant--straight" d="M100 48V24"></path><path class="iz-ant iz-ant--bent" d="M100 48q0-16 16-22"></path><circle class="iz-ant-ball iz-ant--straight" cx="100" cy="19" r="7"></circle><circle class="iz-ant-ball iz-ant--bent" cx="120" cy="24" r="7"></circle><rect class="iz-ear" x="28" y="82" width="14" height="36" rx="6"></rect><rect class="iz-ear" x="158" y="82" width="14" height="36" rx="6"></rect><rect class="iz-head" x="40" y="46" width="120" height="110" rx="44"></rect><rect class="iz-visor" x="54" y="66" width="92" height="62" rx="26"></rect><g class="iz-eyes iz-eyes--calme"><rect class="iz-eye" x="70" y="93" width="22" height="10" rx="5"></rect><rect class="iz-eye" x="108" y="93" width="22" height="10" rx="5"></rect><path d="M93 116q7 4 14 0"></path></g><g class="iz-eyes iz-eyes--travail"><rect class="iz-eye" x="72" y="86" width="18" height="21" rx="5"></rect><rect class="iz-eye" x="110" y="86" width="18" height="21" rx="5"></rect><path d="M70 79h22M108 79h22"></path></g><g class="iz-eyes iz-eyes--inquiet"><circle class="iz-ring iz-eye" cx="81" cy="98" r="11"></circle><circle class="iz-eye" cx="81" cy="101" r="4"></circle><circle class="iz-ring iz-eye" cx="119" cy="98" r="11"></circle><circle class="iz-eye" cx="119" cy="101" r="4"></circle><path d="M68 83l22-7M132 83l-22-7"></path><path d="M88 120q4-4 8 0t8 0 8 0"></path></g><g class="iz-eyes iz-eyes--content"><path class="iz-eye" d="M70 102l11-11 11 11"></path><path class="iz-eye" d="M108 102l11-11 11 11"></path><path d="M88 112q12 10 24 0"></path></g><g class="iz-eyes iz-eyes--a_valider"><rect class="iz-eye" x="67" y="85" width="18" height="18" rx="6"></rect><rect class="iz-eye" x="105" y="85" width="18" height="18" rx="6"></rect><path d="M64 77q10-9 22-4M104 76h21"></path><path d="M93 117h14"></path></g><g class="iz-eyes iz-eyes--hors_ligne"><path d="M72 100h18M110 100h18"></path></g><g class="iz-tablet"><rect x="58" y="140" width="84" height="28" rx="5"></rect><text x="100" y="159"></text></g><g class="iz-hat" aria-hidden="true" style="--hat-x: 100px; --hat-y: 66px; --hat-a: 4deg; --hat-s: 1;"><path class="iz-hat__cone" d="M46 -4 C47 -28 36 -48 14 -57 C-4 -64 -22 -65 -34 -60 C-40 -57 -41 -51 -36 -49 C-27 -46 -21 -41 -24 -35 C-36 -26 -44 -16 -44 -4 Z"></path><path class="iz-hat__brim" d="M-56 -7 Q0 -29 56 -7 Q62 1 56 8 Q0 -13 -56 8 Q-62 1 -56 -7 Z"></path><circle class="iz-hat__pompom" cx="-38" cy="-55" r="9.5"></circle></g></g><g class="iz-sweat"><path d="M168 58q9 13 0 19q-9-6 0-19z"></path></g><g class="iz-alert"><rect x="146" y="2" width="11" height="26" rx="4"></rect><circle cx="151.5" cy="37" r="5.5"></circle></g><g class="iz-ask"><path class="iz-ask__bubble" d="M160 6h26q8 0 8 8v16q0 8-8 8h-16l-12 10 3-10q-9 0-9-8V14q0-8 8-8z"></path><circle cx="163" cy="22" r="3.4"></circle><circle cx="173" cy="22" r="3.4"></circle><circle cx="183" cy="22" r="3.4"></circle></g><g class="iz-plug"><path class="iz-plug__cord" d="M138 40q4-16 16-16"></path><rect class="iz-plug__body" x="154" y="15" width="16" height="18" rx="4"></rect><path class="iz-plug__pins" d="M170 20h7M170 28h7"></path><rect class="iz-plug__socket" x="184" y="11" width="10" height="26" rx="3"></rect></g><g class="iz-zzz"><path d="M146 46h9l-9 10h9"></path><path d="M160 28h12l-12 13h12"></path><path d="M176 4h16l-16 17h16"></path></g><g class="iz-spark"><path d="M26 34l4 10 10 4-10 4-4 10-4-10-10-4 10-4z"></path><path d="M174 26l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"></path><path d="M182 118l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"></path></g></svg></span></template>
+
+<script>
+{
+const G = {
+  A_REPONDRE: '<path d="M5.2 2.8h12.3v9L15.3 14H9.4l-3.9 3.4V14h-3V5.5z"/><path d="M8.3 6.9a1.8 1.8 0 1 1 2.4 1.7c-.4.2-.7.5-.7 1M10 11.4v.1"/>',
+  A_VALIDER: '<path d="M10 2l8 8-8 8-8-8z"/><path d="M8 8.2a2 2 0 1 1 2.6 1.9c-.5.2-.6.6-.6 1.1M10 13.6v.1"/>',
+  PANNE: '<path d="M10 2.5l8 14.5H2z"/><path d="M10 8v4.2M10 14.6v.1"/>',
+  TIMEOUT: '<path d="M5.5 2.5h9M5.5 17.5h9M6.5 2.5c0 4 7 4.5 7 7.5s-7 3.5-7 7.5M13.5 2.5c0 4-7 4.5-7 7.5"/>',
+  OK: '<circle cx="10" cy="10" r="7.5"/><path d="M6.5 10.2l2.4 2.4 4.6-5"/>',
+  EN_COURS: '<circle cx="10" cy="10" r="7.5"/><path d="M8.3 6.8l4.6 3.2-4.6 3.2z" fill="currentColor"/>',
+  PPT: '<path d="M3 4.5h10.5v11H3z"/><path d="M13.5 7h3.5v8.5h-3.5M6 12.5V7.5h2.2a1.6 1.6 0 0 1 0 3.2H6"/>',
+  DOC: '<path d="M5 2.5h7l3.5 3.5v11.5H5z"/><path d="M12 2.5V6h3.5M7.5 10h5M7.5 13h5"/>',
+  REV: '<path d="M4 4h12v9H8l-4 3.5z"/><path d="M7.5 8.5l1.8 1.8 3.4-3.6"/>',
+  REC: '<path d="M4 3.5h12v13H4z"/><path d="M7 7.5l1.4 1.4L11 6.3M7 12.5h6"/>',
+  PJ: '<path d="M13.5 6.5l-6 6a2 2 0 0 0 2.8 2.8l6.4-6.4a3.5 3.5 0 0 0-5-5L5.3 10.3a5 5 0 0 0 7 7"/>',
+  AT: '<circle cx="10" cy="10" r="3"/><path d="M13 10v1.5a2.5 2.5 0 0 0 5 0V10a8 8 0 1 0-3.2 6.4"/>',
+};
+const glyph = (k) => `<svg class="glyph" viewBox="0 0 20 20" aria-hidden="true">${G[k]}</svg>`;
+const slot = (k, data) => `<span class="slot" data-k="${data}" aria-hidden="true">${glyph(k)}</span>`;
+const EXT = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>';
+const CHEV = '<svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5l5.5 5.5-5.5 5.5"/></svg>';
+
+// Agenda du jour : début, fin, titre, lien, action nommée par le fournisseur, état du support.
+const DAY = [
+  { s: '09:30', e: '09:45', t: 'Daily release', link: true },
+  { s: '10:00', e: '11:00', t: 'Suivi avancement QA Release R2026.10', link: true, sup: { s: 'ready', a: 'Préparation du suivi QA de release', f: 'suivi-qa-R2026.10.pptx', d: 'prêt à 08:14' } },
+  { s: '11:30', e: '12:00', t: 'Point client : reprise des contrats cadre', link: true },
+  { s: '14:00', e: '15:30', t: '[SPRINT REVIEW] Sprint 49', link: true, sup: { s: 'run', a: 'Préparation de la sprint review', d: 'Préparation en cours depuis 6 min' } },
+  { s: '16:00', e: '16:45', t: 'Refinement PM', link: false, sup: { s: 'none', a: 'Préparation du refinement PM' } },
+];
+const ORPHAN = [{ t: 'Comité roadmap : note de synthèse', a: 'Préparation du comité roadmap', d: 'brouillon · pour aujourd’hui' }];
+const BLOCK = [
+  { k: 'q', g: 'A_REPONDRE', t: 'Spec IDT-15842 · Export PDF des commandes', m: '3 questions de product-spec', age: 'depuis 40 min', go: 'Répondre' },
+  { k: 'p', g: 'A_VALIDER', t: 'Créer la page Notion « Remises par palier »', m: '1 proposition · écriture Notion', age: 'depuis 2 h', go: 'Décider' },
+  { k: 'h', g: 'PANNE', t: 'Connecteurs claude.ai coupés', m: 'Le login du poste a expiré : les lectures d’agenda et de to-do échoueront.', fix: 'claude auth login', age: 'depuis 07:58', go: 'Voir la santé' },
+];
+const NEXT = {
+  decide: [
+    { g: 'REV', t: 'Révision de la spec IDT-15790', m: 'Révision à valider · réponse de product-reponse', age: 'depuis 1 j' },
+    { g: 'REC', t: 'Recette IDT-15968 · Seuils d’approbation', m: 'Recette · 6 vérifications', age: 'depuis 2 j' },
+    { g: 'PJ', t: 'Collecte du contexte', m: 'Pièces à trier · 5 pièces, 3 sujets', age: 'depuis 07:30' },
+    { g: 'DOC', t: 'Préparation du sprint planning OT', m: 'Brouillon', due: 'pour le lun. 8 déc.', age: 'depuis 1 j' },
+  ],
+  wait: [
+    { src: 'Jira', t: 'IDT-15912 · Calcul des remises par palier', who: 'Julie M.', q: '« @Arnaud tu confirmes le seuil à 500 € HT pour le palier 2 ? Sinon on garde l’ancien. »', age: 'depuis 3 j' },
+    { src: 'Jira', t: 'MT-2203 · Relance fournisseur en double', who: 'Karim B.', q: '« @Arnaud on livre le correctif en R2026.10 ou on attend la 11 ? »', age: 'depuis 1 j' },
+  ],
+  tomorrow: { label: 'Demain, ven. 5 déc.', sum: '3 réunions · 1 support prêt', items: [['09:30', 'Daily release', ''], ['10:00', 'Sprint planning Team OT', 'support prêt'], ['15:00', 'Weekly business review', '']] },
+};
+
+const SCN = {
+  matin: { now: '09:12', izy: 'a_valider', state: 'à vous', bubble: 'Bonjour. Deux décisions vous attendent avant le suivi QA de 10:00 ; son support est prêt.', run: true, fresh: 'Agenda lu à 08:02', day: 'all', block: BLOCK, next: NEXT },
+  apres: { now: '14:40', izy: 'a_valider', state: 'à vous', bubble: 'Le support de la sprint review est arrivé à 14:12, après le début. Mieux vaut tard.', run: true, fresh: 'Agenda lu à 14:00', day: 'all', after: true, block: BLOCK.slice(0, 2), next: NEXT },
+  charge: { now: '09:12', izy: 'a_valider', state: 'à vous', bubble: 'Neuf choses vous attendent. Je vous montre les cinq qui pressent le plus ; le reste est rangé dans Décider.', fresh: 'Agenda lu à 08:02', day: 'all', block: [BLOCK[2], BLOCK[0], BLOCK[1],
+    { k: 'q', g: 'A_REPONDRE', t: 'Spec IDT-15855 · Rapprochement des avoirs', m: '2 questions de product-spec', age: 'depuis 1 h', go: 'Répondre' },
+    { k: 'p', g: 'A_VALIDER', t: 'Commenter IDT-15790 dans Jira', m: '1 proposition · écriture Jira', age: 'depuis 3 h', go: 'Décider' },
+    { k: 'q', g: 'A_REPONDRE', t: 'Refinement IDT-15901 · Libellés des statuts', m: '4 questions de refinement-council', age: 'depuis 5 h', go: 'Répondre' },
+    { k: 'p', g: 'A_VALIDER', t: 'Mettre à jour la page Notion « Roadmap S2P »', m: '2 propositions · écriture Notion', age: 'depuis 1 j', go: 'Décider' },
+    { k: 'q', g: 'A_REPONDRE', t: 'Spec IDT-15870 · Import des catalogues', m: '1 question de product-spec', age: 'depuis 1 j', go: 'Répondre' },
+    { k: 'p', g: 'A_VALIDER', t: 'Créer la page Notion « Avoirs partiels »', m: '1 proposition · écriture Notion', age: 'depuis 2 j', go: 'Décider' }], next: NEXT },
+  calme: { now: '09:12', izy: 'calme', state: 'calme', bubble: 'Aucune réunion, rien qui bloque. Une journée à vous, chose rare.', run: false, fresh: 'Agenda lu à 08:02', day: 'none', block: [], next: { decide: NEXT.decide.slice(0, 2), wait: NEXT.wait.slice(0, 1), tomorrow: NEXT.tomorrow } },
+  vide: { now: '09:12', izy: 'content', state: 'content', bubble: 'Rien ne bloque, rien n’est prévu, rien n’attend. Je vais faire semblant d’être occupé.', run: false, fresh: 'Agenda lu à 08:02', day: 'none', block: [], next: { decide: [], wait: [], tomorrow: { label: 'Demain, ven. 5 déc.', sum: 'Aucune réunion', items: [] } } },
+  sans: { now: '09:12', izy: 'a_valider', state: 'à vous', bubble: 'Bonjour. Deux décisions vous attendent.', run: false, fresh: null, day: 'nosource', block: BLOCK.slice(0, 2), next: { decide: NEXT.decide, wait: [], tomorrow: null } },
+  echec: { now: '09:12', izy: 'a_valider', state: 'à vous', bubble: 'Je n’ai pas pu relire l’agenda ce matin : je vous montre celui d’hier soir.', run: false, fresh: 'Lecture échouée à 08:02 · agenda d’hier 17:00', stale: true, day: 'all', block: [{ k: 'r', g: 'TIMEOUT', t: 'Lecture de l’agenda échouée', m: 'Dernière lecture valide : hier à 17:00. Les réunions affichées peuvent avoir changé.', age: 'à 08:02', go: 'Voir le CR' }, ...BLOCK.slice(0, 2)], next: NEXT },
+};
+
+const min = (hm) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+const dur = (a, b) => { const d = min(b) - min(a); return d >= 60 ? `${Math.floor(d / 60)} h${d % 60 ? ' ' + String(d % 60).padStart(2, '0') : ''}` : `${d} min`; };
+let openPrep = -1;
+
+const ready = (f, d) => `<span class="td-supwrap"><button type="button" class="td-support" data-s="ready" title="Ouvrir ${f} dans l’application associée">${slot('PPT', 's')}<b>Ouvrir le support</b><small class="mono">${f}</small></button><a class="td-suplink" href="#">${d} · dans À décider</a></span>`;
+function support(m, i, sc) {
+  const s = m.sup;
+  if (!s) return '';
+  if (s.s === 'ready') return ready(s.f, s.d);
+  if (s.s === 'run') {
+    if (sc.after) return ready('sprint-review-49.pptx', 'prêt à 14:12, après le début');
+    return `<a class="td-support" data-s="run" href="#">${slot('EN_COURS', 's')}<b>Préparation en cours</b><small>depuis 6 min · voir le run</small></a>`;
+  }
+  return `<button type="button" class="btn btn--sm" data-prep="${i}" aria-expanded="${openPrep === i}">Préparer</button>`;
+}
+
+function stop(m, i, sc) {
+  const now = min(sc.now);
+  const when = min(m.e) <= now ? 'past' : min(m.s) <= now ? 'now' : 'later';
+  const label = when === 'past' ? 'passée' : when === 'now' ? 'en cours' : '';
+  const prep = m.sup && m.sup.s === 'none' && openPrep === i
+    ? `<div class="td-confirm" role="group" aria-label="Confirmer la préparation"><dl><dt>Action</dt><dd>${m.sup.a}</dd><dt>Date</dt><dd>2026-12-04</dd><dt>Modèle</dt><dd>Sonnet (manifeste)</dd></dl><div class="td-confirm__btns"><button type="button" class="btn btn--sm btn--primary">Lancer la préparation</button><button type="button" class="btn btn--sm" data-prep="${i}">Annuler</button></div></div>` : '';
+  return `<li class="td-stop" data-when="${when}" data-i="${i}">
+    <span class="td-time"><b>${m.s}</b><small>${m.e}</small></span><span class="td-wp" aria-hidden="true"></span>
+    <span class="td-what"><span class="td-what__title">${m.t}</span><span class="td-what__meta">${label ? `<span class="td-when">${label}</span>` : ''}<span>${dur(m.s, m.e)}</span>${m.link && when !== 'past' ? `<a class="td-join" href="#">Rejoindre${EXT}<span class="visually-hidden"> (nouvel onglet)</span></a>` : ''}</span></span>
+    <span class="td-sup">${support(m, i, sc)}</span>${prep}</li>`;
+}
+
+function day(sc) {
+  if (sc.day === 'nosource') return '<p class="td-line">Aucune source d’agenda déclarée. Un fournisseur peut en déclarer une (<span class="mono">fournit: agenda</span>) ; le reste de la page marche sans.</p>';
+  if (sc.day === 'none') return '<p class="td-line">Aucune réunion aujourd’hui.</p>';
+  const now = min(sc.now);
+  let html = '', marked = false, nextSet = false;
+  DAY.forEach((m, i) => {
+    if (!marked && min(m.s) > now) { html += `<li class="td-now" aria-hidden="true"><span>${sc.now}</span></li>`; marked = true; }
+    let h = stop(m, i, sc);
+    if (!nextSet && min(m.s) > now) { h = h.replace('data-when="later"', 'data-when="next"'); nextSet = true; }
+    html += h;
+  });
+  if (!marked) html += `<li class="td-now" aria-hidden="true"><span>${sc.now}</span></li>`;
+  const orphan = ORPHAN.map((o) => `<a class="td-row" href="#">${slot('DOC', 'd')}<span class="td-row__main"><span class="td-row__title">${o.t}</span><span class="td-row__meta">${o.a} · <span class="dech">pour aujourd’hui</span></span></span><span class="td-row__side"><span class="td-row__go">Relire</span></span></a>`).join('');
+  return `<ol class="td-route" aria-label="Réunions du jour, ${DAY.length}">${html}</ol>
+    <div class="td-extra"><h3 class="td-sub">Aussi pour aujourd’hui</h3><ul class="td-list">${orphan.replace(/<a /g, '<li><a ').replace(/<\/a>/g, '</a></li>')}</ul></div>`;
+}
+
+const CAP = 5;
+function block(sc) {
+  const sys = sc.block.filter((b) => b.k === 'h' || b.k === 'r');
+  const dec = sc.block.filter((b) => b.k !== 'h' && b.k !== 'r');
+  const shown = [...sys, ...dec.slice(0, Math.max(0, CAP - sys.length))];
+  const more = sc.block.length - shown.length;
+  const rows = shown.map((b) => `<li><a class="td-row" href="#">${slot(b.g, b.k)}<span class="td-row__main"><span class="td-row__title">${b.t}</span><span class="td-row__meta">${b.m}${b.fix ? ` <span class="td-fix">${b.fix}</span>` : ''}</span></span><span class="td-row__side"><span>${b.age}</span><span class="td-row__go">${b.go}</span></span></a></li>`).join('');
+  const body = sc.block.length ? `<ul class="td-list">${rows}${more ? `<li><a class="td-more" href="#">+${more} autres questions ou propositions<span>Décider →</span></a></li>` : ''}</ul>` : `<div class="td-calm">${glyph('OK')}<b>Rien ne bloque.</b><span>Aucune question, aucune proposition, poste en ordre.</span></div>`;
+  return `<section class="panel td-block" data-tick="${sc.block.length ? 'A_VALIDER' : 'OK'}" aria-labelledby="td-block-t"><header class="zone-head"><h2 class="zone-head__title" id="td-block-t">Ce qui bloque</h2><span class="zone-head__count"><b class="num">${sc.block.length}</b><span class="zone-head__unit">${sc.block.length > 1 ? 'éléments' : 'élément'}</span></span></header>${body}</section>`;
+}
+
+function next(sc) {
+  const n = sc.next;
+  const dec = n.decide.map((d) => `<li><a class="td-row" href="#">${slot(d.g, 'n')}<span class="td-row__main"><span class="td-row__title">${d.t}</span><span class="td-row__meta">${d.m}${d.due ? ` <span class="dech">${d.due}</span>` : ''}</span></span><span class="td-row__side">${d.age}</span></a></li>`).join('');
+  const wait = n.wait.map((w) => `<li><a class="td-row" href="#">${slot('AT', 'w')}<span class="td-row__main"><span class="td-row__title">${w.t}</span><span class="td-row__meta"><span class="td-tag">${w.src}</span><span>${w.who} vous a mentionné</span></span><q class="td-quote">${w.q.slice(1, -1)}</q></span><span class="td-row__side"><span>${w.age}</span>${EXT}<span class="visually-hidden">ouvrir dans un nouvel onglet</span></span></a></li>`).join('');
+  const count = n.decide.length + n.wait.length;
+  let body = '';
+  if (n.decide.length) body += `<div class="td-group"><h3 class="td-sub">À décider</h3><ul class="td-list">${dec}</ul></div>`;
+  if (n.wait.length) body += `<div class="td-group"><h3 class="td-sub">Attendu ailleurs</h3><ul class="td-list">${wait}</ul></div>`;
+  if (!body) body = '<p class="td-line">Rien d’autre en attente.</p>';
+  if (n.tomorrow) {
+    const t = n.tomorrow;
+    body += `<button type="button" class="td-fold" aria-expanded="false" aria-controls="td-tom">${CHEV}<span><b>${t.label}</b><small>${t.sum}</small></span><span class="td-fold__go">Ouvrir</span></button><div class="td-fold-body" id="td-tom" hidden>${t.items.length ? `<ul class="td-mini">${t.items.map(([h, l, s]) => `<li><b>${h}</b><span>${l}</span><span>${s ? `<span class="td-tag" data-tone="ok">${s}</span>` : ''}</span></li>`).join('')}</ul>` : ''}</div>`;
+  }
+  return `<section class="panel td-next" aria-labelledby="td-next-t"><header class="zone-head"><h2 class="zone-head__title" id="td-next-t">Ensuite</h2><span class="zone-head__count"><b class="num">${count}</b><span class="zone-head__unit">en attente</span></span></header>${body}</section>`;
+}
+
+function render() {
+  const sc = SCN[document.getElementById('mq-scn').value];
+  const izy = document.getElementById('izy-tpl').content.firstElementChild.cloneNode(true);
+  izy.dataset.izy = sc.izy;
+  izy.setAttribute('aria-label', `iZy, ${sc.state}`);
+  const fresh = sc.fresh ? `<span class="td-fresh"${sc.stale ? ' data-stale' : ''}>${sc.stale ? glyph('TIMEOUT') : ''}${sc.fresh}<button type="button" class="btn btn--sm">Rafraîchir</button></span>` : '';
+  document.getElementById('td').innerHTML = `
+    <div class="td-top">
+      <section class="td-hello" aria-label="iZy">
+        <div class="td-hello__fig"></div><p class="td-hello__state" aria-hidden="true">iZy · <b>${sc.state}</b></p>
+        <div class="td-hello__right"><h1 class="td-h1">Aujourd’hui<small>jeudi 4 décembre · ${sc.now}</small></h1>
+        <button type="button" class="home-bubble"><span class="home-bubble__text">${sc.bubble}</span><span class="home-bubble__hint">Cliquer : iZy enchaîne</span></button></div>
+      </section>
+      ${block(sc)}
+    </div>
+    <div class="td-main">
+      <section class="panel panel--raised td-day" data-tick="accent" aria-labelledby="td-day-t">
+        <header class="td-dayhead"><h2 class="zone-head__title" id="td-day-t">Aujourd’hui</h2><span class="zone-head__count"><span class="zone-head__unit">${sc.day === 'all' ? `${DAY.length} réunions, 2 supports` : ''}</span></span>${fresh}</header>
+        ${day(sc)}
+      </section>
+      ${next(sc)}
+    </div>`;
+  document.querySelector('.td-hello__fig').append(izy);
+}
+
+document.addEventListener('click', (ev) => {
+  const p = ev.target.closest('[data-prep]');
+  if (p) { const i = Number(p.dataset.prep); openPrep = openPrep === i ? -1 : i; render(); return; }
+  const f = ev.target.closest('.td-fold');
+  if (f) { const open = f.getAttribute('aria-expanded') !== 'true'; f.setAttribute('aria-expanded', String(open)); document.getElementById(f.getAttribute('aria-controls')).hidden = !open; f.querySelector('.td-fold__go').textContent = open ? 'Replier' : 'Ouvrir'; return; }
+  if (ev.target.closest('a[href="#"]')) ev.preventDefault();
+});
+const root = document.documentElement;
+const setTheme = (t) => { root.dataset.theme = t; root.dataset.scheme = t; document.getElementById('mq-theme').textContent = t === 'dark' ? 'Thème clair' : 'Thème sombre'; };
+const want = root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+setTheme(want === 'dark' ? 'dark' : 'light');
+for (const id of ['mq-theme', 'mq-theme-top']) document.getElementById(id).addEventListener('click', () => setTheme(root.dataset.scheme === 'dark' ? 'light' : 'dark'));
+new MutationObserver(() => { if (root.dataset.theme === 'dark' || root.dataset.theme === 'light') setTheme(root.dataset.theme); }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+document.getElementById('mq-scn').addEventListener('change', () => { openPrep = -1; render(); });
+render();
+}
+</script>
+</body>
+</html>

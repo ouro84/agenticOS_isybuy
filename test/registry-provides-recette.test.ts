@@ -24,7 +24,7 @@ const errorFor = (errors: RegistryIssue[], fragment: string, field?: string): Re
 
 describe('fournit: recette', () => {
   it('la liste fermée des rôles contient recette', () => {
-    assert.deepEqual([...PROVIDES_KINDS], ['todo', 'proposition-notion', 'recette', 'pieces', 'brouillon']);
+    assert.deepEqual([...PROVIDES_KINDS], ['todo', 'proposition-notion', 'recette', 'pieces', 'brouillon', 'agenda', 'attentes']);
   });
 
   it('accepte fournit: recette avec un paramètre requis sans défaut', () => {
@@ -76,5 +76,63 @@ describe('fournit: recette', () => {
     assert.deepEqual(registry.errors, []);
     assert.deepEqual(registry.actions.map((a) => a.id).sort(), ['ecriture-test', 'questions-test', 'recette-test']);
     assert.equal(registry.journeys?.some((j) => j.id === 'parcours-test'), true);
+  });
+});
+
+describe('fournit: agenda et fournit: attentes (#48, ADR-0055)', () => {
+  for (const role of ['agenda', 'attentes']) {
+    it(`accepte fournit: ${role} sans paramètre, ou avec des paramètres facultatifs ou à défaut`, () => {
+      const bare = load(['actions:', ...action(role, 'claude', 'prompt: Lis.', `fournit: ${role}`)]);
+      assert.deepEqual(bare.errors, []);
+      assert.equal(bare.actions[0].runner === 'claude' && bare.actions[0].provides, role);
+      const optional = load([
+        'actions:',
+        ...action(role, 'claude', 'prompt: Lis.', `fournit: ${role}`, 'params:', '  - { name: a, type: string }', '  - { name: b, type: string, default: x }'),
+      ]);
+      assert.deepEqual(optional.errors, []);
+      assert.equal(optional.actions.length, 1);
+    });
+
+    it(`refuse un paramètre requis sans défaut pour ${role} : le serveur lance l'action sans paramètre`, () => {
+      const registry = load(['actions:', ...action(role, 'claude', 'prompt: Lis.', `fournit: ${role}`, 'params:', '  - { name: jour, type: string, required: true }')]);
+      errorFor(registry.errors, 'jour', 'fournit');
+      assert.equal(registry.actions.length, 0);
+    });
+
+    it(`refuse proposable_tools sur fournit: ${role} : lancée par l'OS sans personne devant (ADR-0055)`, () => {
+      const registry = load([
+        'actions:',
+        ...action(role, 'claude', 'prompt: Lis.', `fournit: ${role}`, 'proposable_tools:', '  - mcp__claude_ai_Atlassian__addCommentToJiraIssue'),
+      ]);
+      errorFor(registry.errors, `le rôle ${role} est lancé par l'OS sans personne devant`, 'proposable_tools');
+      assert.equal(registry.actions.length, 0);
+    });
+
+    it(`refuse fournit: ${role} sur une action script`, () => {
+      const registry = load(['actions:', ...action('s', 'script', 'script: x.ps1', `fournit: ${role}`)]);
+      errorFor(registry.errors, 'claude', 'fournit');
+      assert.equal(registry.actions.length, 0);
+    });
+
+    it(`une seconde action fournit: ${role} est écartée avec « déjà fourni par »`, () => {
+      const registry = load([
+        'actions:',
+        ...action('premiere', 'claude', 'prompt: A', `fournit: ${role}`),
+        ...action('seconde', 'claude', 'prompt: B', `fournit: ${role}`),
+      ]);
+      errorFor(registry.errors, 'déjà fourni par premiere en', 'fournit');
+      assert.deepEqual(registry.actions.map((a) => a.id), ['premiere']);
+    });
+  }
+
+  it('agenda et attentes sont deux rôles distincts : une action chacun, sans conflit', () => {
+    const registry = load([
+      'actions:',
+      ...action('ag', 'claude', 'prompt: A', 'fournit: agenda'),
+      ...action('at', 'claude', 'prompt: B', 'fournit: attentes'),
+      ...action('t', 'claude', 'prompt: C', 'fournit: todo'),
+    ]);
+    assert.deepEqual(registry.errors, []);
+    assert.equal(registry.actions.length, 3);
   });
 });

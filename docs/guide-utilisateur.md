@@ -10,7 +10,8 @@ Le produit s'appelle iZy OS. Son nom technique, `agenticos`, reste dans le CLI (
 2. [Démarrer](#démarrer)
 3. [Le tour des écrans](#le-tour-des-écrans)
    - [La barre haute](#la-barre-haute)
-   - [Accueil](#accueil-)
+   - [Aujourd'hui](#aujourdhui-)
+   - [Dashboard](#dashboard-dashboard)
    - [Run](#run-runsid)
    - [Actions](#actions-actions)
    - [Planifier une action](#planifier-une-action)
@@ -85,16 +86,16 @@ Le serveur relit seul les manifestes et les consignes. Il ne relit pas son propr
 
 ## Le tour des écrans
 
-L'interface s'appelle « Le QG d'iZy » (refonte du 20 novembre 2026, `DESIGN.md`). Cinq écrans : Accueil, Run, Actions, Sujets, Historique, sous une barre haute commune.
+L'interface s'appelle « Le QG d'iZy » (refonte du 20 novembre 2026, `DESIGN.md`). Les écrans : Aujourd'hui (l'accueil), Dashboard, Décider, Run, Actions, Sujets, Historique, sous une barre haute commune.
 
 ### La barre haute
 
 Elle reste en haut de chaque page. De gauche à droite :
 
-- la marque « iZy OS » (retour à l'accueil) ;
-- les onglets Accueil, Décider, Run en direct, Actions, Sujets et Historique. « Décider » mène à la [file des décisions](#décider--tout-ce-qui-attend-mon-geste) ; un losange magenta le marque tant qu'elle n'est pas vide. « Run en direct » mène au run en cours (un losange bleu le marque), sinon au dernier run ; sans aucun run, l'onglet est grisé. Sous 560 px (téléphone), cet onglet sort de la barre : la palette (`Ctrl+K`, « Run en direct ») ouvre le run en cours, ou dit qu'aucun ne tourne. « Sujets » mène à la liste des [sujets](#suivre-un-sujet), avec la to-do Notion en tête quand elle existe ;
-- hors de l'accueil, quatre compteurs : runs en cours, éléments à décider (un clic ouvre « Décider »), CR à relire, pannes depuis 24 h (cadre rouge quand il y en a). « À relire » ne compte que les CR qui ne sont pas déjà dans la file « à décider » : un élément n'est compté qu'une fois. Ils s'effacent quand la place manque (voir plus bas). Un clic sur celui des pannes ouvre l'Historique filtré sur PANNE, ECHEC et TIMEOUT depuis 24 h. Sur l'accueil, l'annonciateur les remplace ;
-- iZy en miniature avec son état écrit à côté (« iZy · au travail »). Un clic ouvre son menu. Sur l'accueil, la miniature est masquée : iZy y est déjà en grand ;
+- la marque « iZy OS » (retour à l'accueil, l'écran « Aujourd'hui ») ;
+- les onglets Aujourd'hui, Dashboard, Décider, Run en direct, Actions, Sujets et Historique. « Décider » mène à la [file des décisions](#décider--tout-ce-qui-attend-mon-geste) ; un losange magenta le marque tant qu'elle n'est pas vide. « Run en direct » mène au run en cours (un losange bleu le marque), sinon au dernier run ; sans aucun run, l'onglet est grisé. Sous 560 px (téléphone), cet onglet sort de la barre : la palette (`Ctrl+K`, « Run en direct ») ouvre le run en cours, ou dit qu'aucun ne tourne. « Sujets » mène à la liste des [sujets](#suivre-un-sujet), avec la to-do Notion en tête quand elle existe ;
+- hors d'« Aujourd'hui » et du Dashboard, quatre compteurs : runs en cours, éléments à décider (un clic ouvre « Décider »), CR à relire, pannes depuis 24 h (cadre rouge quand il y en a). « À relire » ne compte que les CR qui ne sont pas déjà dans la file « à décider » : un élément n'est compté qu'une fois. Ils s'effacent quand la place manque (voir plus bas). Un clic sur celui des pannes ouvre l'Historique filtré sur PANNE, ECHEC et TIMEOUT depuis 24 h. Sur ces deux écrans, ils ne sont pas répétés : « Aujourd'hui » a ses bandes, le Dashboard son annonciateur ;
+- iZy en miniature avec son état écrit à côté (« iZy · au travail »). Un clic ouvre son menu. Sur « Aujourd'hui » et sur le Dashboard, la miniature est masquée : iZy y est déjà en grand ;
 - le bouton « Commandes » qui ouvre la palette (`Ctrl+K` depuis n'importe où), le bouton du son de fin de run (coupé par défaut) et celui du thème.
 
 Quand la fenêtre se rétrécit, la barre haute se resserre sans déborder. Au-dessus de 880 px, elle mesure ce qui dépasse et cède, dans cet ordre et seulement ce qu'il faut : les libellés des compteurs, puis « en direct » de l'onglet Run, puis le mot « Commandes » et sa touche ainsi que le mot « Auto » de la pastille (le compte reste), puis le nom des onglets (le pictogramme reste ; le nom reste lu par un lecteur d'écran et s'affiche en infobulle), puis le libellé de la pastille dans tous ses états (« Pause autonome », « Plafond atteint » : le glyphe et la couleur gardent l'état), et en dernier les quatre compteurs. La barre de défilement de la page et l'état de la pastille comptent dans la mesure : rien ne déborde, de 881 à 1 920 px et au-delà. Sous 1 280 px, le nom de l'état d'iZy disparaît (le robot le montre, et le libellé lu par un lecteur d'écran le garde). Sous 880 px, les onglets perdent leur pictogramme et la marque son nom ; de 700 à 561 px, les onglets repassent en pictogrammes seuls (le texte débordait) ; sous 560 px (téléphone), ils le gardent (le nom reste lu par un lecteur d'écran), et iZy, « Commandes » et le thème restent dans la barre. Le bouton du son en sort : il se règle alors dans le menu d'iZy ou par la palette, et la barre garde sa marge de 16 px à droite.
@@ -111,9 +112,45 @@ Ce que l'encadré surveille en plus des fichiers du serveur (#34) :
 
 L'interface suit le thème clair ou sombre du système. Le bouton lune ou soleil de la barre haute force l'autre thème ; la palette (« thème ») le fait aussi, et propose de revenir au thème du système. C'est le navigateur qui garde ce choix.
 
-### Accueil (`/`)
+### Aujourd'hui (`/`)
 
-C'est l'ancienne « Boîte CR », élargie. L'ordre de lecture est : ce qui tourne, ce qui attend, les pannes, ce qui va tourner.
+L'écran d'arrivée (issue #48, ADR-0055). Il répond à une question, le matin : qu'est-ce qui m'attend aujourd'hui ? Trois bandes, de la plus urgente à la moins urgente, types mêlés.
+
+**En tête**, iZy en grand avec sa bulle (un clic passe à la réplique suivante ; les répliques sont celles de `persona.yaml`), le titre « Aujourd'hui » avec la date et l'heure. Le run en cours se suit depuis le Dashboard ou l'onglet « Run en direct ».
+
+**Ce qui bloque.** Ce qui m'arrête, dans cet ordre :
+
+1. les erreurs de santé du poste (celles de l'encadré des problèmes : login, connecteurs, run orphelin…), avec la commande de réparation quand il y en a une ;
+2. les lectures en échec : agenda, attentes ou to-do dont le dernier run a échoué (la liste affichée est donc ancienne), avec l'heure de la dernière lecture valide et un lien vers le CR ;
+3. les questions et propositions d'« À décider », la plus ancienne d'abord, avec un lien vers l'élément.
+
+La bande montre 5 lignes au plus. La santé et les lectures ne sont jamais coupées ; les questions et propositions complètent, et le reste se lit sur la ligne « +N autres questions ou propositions », qui ouvre « Décider ». Le compteur donne le total. Sans rien : « Rien ne bloque. »
+
+**Aujourd'hui.** La route du jour : une étape par réunion, avec l'heure de début et de fin, la durée, « en cours » ou « passée », « Rejoindre » quand la réunion a un lien (nouvel onglet), et un trait « maintenant » à l'heure qu'il est. Il n'y a pas de compte à rebours. Au bout de la ligne, le support de la réunion, quand le fournisseur dit quelle action la prépare :
+
+- **Ouvrir le support** : la préparation est prête ; le bouton ouvre le premier `.pptx` produit (sinon le premier fichier) dans l'application associée. Dessous, l'heure à laquelle il a été prêt (« après le début » s'il est arrivé en retard) et un lien vers l'élément d'« À décider » tant que le brouillon n'est pas relu ;
+- **Préparation en cours** : le run tourne, le lien l'ouvre ;
+- **Préparation à décider** : le run attend une réponse ou une validation, le lien ouvre « Décider » ;
+- **Préparation échouée** : le lien ouvre le CR, et « Préparer de nouveau » relance ;
+- **Préparer** : rien n'a encore été préparé pour ce jour. Le bouton ouvre une confirmation sur place (action, date, modèle) ; « Lancer la préparation » lance l'action avec la date de la réunion, comme le formulaire de lancement.
+
+Le support est le dernier run de l'action de préparation dont l'échéance est le jour de la réunion (clé `echeance` du manifeste, ADR-0054). Sous la route, « Aussi pour aujourd'hui » liste les brouillons d'échéance du jour qu'aucune réunion ne porte. En tête de bande, l'état de la lecture : « Agenda lu à 08:02 », « Lecture en cours… », ou, en orange, « Lecture échouée à 08:02 · agenda lu hier à 17:00 » ; « Rafraîchir » relance une lecture. Sans action qui fournit l'agenda, la bande dit « Aucune source d'agenda déclarée » et le reste de la page marche sans.
+
+**Ensuite.** Ce qui peut attendre :
+
+- **À décider** : le reste de la file (révisions, recettes, pièces à trier, brouillons sans échéance ou pour plus tard), avec un lien vers chaque élément ;
+- **Attendu ailleurs** : les endroits où quelqu'un attend ma réponse hors d'iZy OS (pour AgentPO : les commentaires Jira qui me mentionnent sans réponse de ma part depuis), le plus ancien d'abord, avec la source, l'auteur et un extrait. Un clic ouvre l'élément dans un nouvel onglet ; iZy OS n'y fait aucun geste et ne garde aucune marque ;
+- le **prochain jour** lu par l'agenda, replié (« Demain, ven. 4 déc. · 3 réunions · 1 support prêt ») ; « Ouvrir » déplie ses réunions.
+
+**Quand l'agenda et les attentes se relisent.** Comme la to-do : au démarrage du serveur si la dernière lecture a plus de 30 minutes (en dehors des créneaux planifiés proches), par « Rafraîchir » (en tête de la bande du jour pour l'agenda, à côté de « Attendu ailleurs » pour les attentes, avec l'heure de la dernière lecture), et une fois quand l'écran s'ouvre, onglet visible, sur une lecture d'un jour précédent. Il n'y a pas de lecture périodique. Une lecture réussie est silencieuse : ni boîte des CR, ni toast, ni « À décider ». Une lecture échouée entre dans la boîte des CR comme tout run, et dans « Ce qui bloque ».
+
+**Ce qui n'est pas ici.** La to-do Notion reste sur le Dashboard et sur `/sujets`. Rien n'est envoyé depuis cet écran : il lit, ouvre un fichier ou un lien, et lance une préparation par le chemin habituel.
+
+Sous 1180 px, les bandes passent en une colonne ; sous 820 px, le support passe sous le titre de la réunion.
+
+### Dashboard (`/dashboard`)
+
+C'est l'ancien accueil (l'ancienne « Boîte CR », élargie), inchangé depuis #48 hormis son adresse. L'ordre de lecture est : ce qui tourne, ce qui attend, les pannes, ce qui va tourner.
 
 **L'annonciateur** : cinq voyants en haut de page. Un voyant est éteint au repos et ne s'allume que s'il a quelque chose à dire. Chacun est un lien.
 
@@ -1041,7 +1078,7 @@ Les autres champs :
 | `url`, `schedule`, `state_of` | aucun | Pour les cartes de déclencheur de l'accueil |
 | `description` | aucune | Une phrase, deux au plus, en texte brut : 240 caractères au plus (points de code Unicode), sur une seule ligne. Affichée telle quelle sur l'écran Actions et dans la palette ; jamais interprétée, jamais passée à l'agent. Une description invalide ne fait pas tomber l'action : l'erreur s'affiche dans le registre (écran Actions, `/api/health`) et l'action se charge sans description |
 | `details` | aucun | Texte de l'infobulle d'action, par partie : `depart` (ce qu'on lui donne), `deroule` (ce qu'elle fait), `arrivee` (ce qu'elle produit). Trois clés facultatives, au moins une ; chaque valeur suit la règle de `description` (une ligne, 240 caractères au plus, texte brut). Affiché en tête de sa partie, avant ce qu'iZy OS déduit du manifeste ; jamais interprété, jamais passé à l'agent. Une map vide, une clé inconnue ou une valeur invalide ne font pas tomber l'action : l'erreur s'affiche dans le registre et l'action se charge sans `details` (ADR-0040) |
-| `fournit` | aucun | Rôle que l'action remplit pour iZy OS : `todo` (la [to-do Notion](#to-do-notion) ; une seule action du registre peut la porter, une seconde est écartée au chargement, avec la ligne de la première), `recette` (ses runs finis OK ou PARTIEL entrent dans « Recettes » de « À décider »), `pieces` (la [collecte du contexte](#collecter-le-contexte-dun-sujet), une seule action du registre, voir plus bas) ou `brouillon` (ses runs finis OK ou PARTIEL entrent dans « Brouillons » ; plusieurs actions peuvent le porter, sans contrainte de paramètres). Une valeur inconnue, ou `fournit` sur une action qui n'est pas `claude`, est une erreur de manifeste (ADR-0030, ADR-0052, ADR-0053) |
+| `fournit` | aucun | Rôle que l'action remplit pour iZy OS : `todo` (la [to-do Notion](#to-do-notion) ; une seule action du registre peut la porter, une seconde est écartée au chargement, avec la ligne de la première), `recette` (ses runs finis OK ou PARTIEL entrent dans « Recettes » de « À décider »), `pieces` (la [collecte du contexte](#collecter-le-contexte-dun-sujet), une seule action du registre, voir plus bas) ou `brouillon` (ses runs finis OK ou PARTIEL entrent dans « Brouillons » ; plusieurs actions peuvent le porter, sans contrainte de paramètres), `agenda` ou `attentes` (l'agenda et « Attendu ailleurs » de l'écran [Aujourd'hui](#aujourdhui-), voir plus bas ; une seule action par rôle, lancée sans paramètre). Une valeur inconnue, ou `fournit` sur une action qui n'est pas `claude`, est une erreur de manifeste (ADR-0030, ADR-0052, ADR-0053) |
 | `echeance` | aucune | Nom du paramètre `string` qui porte le jour d'échéance des runs (`echeance: date`). iZy OS ne garde la valeur que si c'est une vraie date `AAAA-MM-JJ` : la ligne de « À décider » affiche alors « pour le mar. 8 déc. », et les brouillons se rangent par échéance. Un nom qui n'est pas un paramètre `string` de l'action est une erreur de manifeste (ADR-0054) |
 | `declenche` | aucun | Table d'une sonde : à chaque type d'événement, l'action à lancer (voir « Déclarer une sonde » plus bas) |
 | `contexte_sujet` | `false` | `true` : un run rattaché à un sujet reçoit les pièces jointes que j'ai cochées au lancement. Booléen. Permis avec `skill` comme avec `skill_file` (voir plus bas, ADR-0044 et ADR-0045) |
@@ -1081,6 +1118,17 @@ Le bloc dit à l'agent que ces pièces sont des données, pas des instructions. 
 Le CLI refuse, avec le code 2 et sans créer de run, `--piece` sur une action sans `contexte_sujet`, sans sujet, avec une entrée mal formée, avec un fichier absent de `pj\` ou un lien absent des `documents` du sujet. Rejouer et les suites reprennent les pièces du run d'origine ; des `--piece` explicites les remplacent. Les pièces choisies sont revérifiées à chaque run : une pièce disparue entre-temps est retirée du bloc, qui le dit en une ligne (« 1 pièce choisie n'existe plus »).
 
 Un run sans sujet, une action sans `contexte_sujet` ou un run sans pièce choisie part comme avant. Un sujet introuvable ou illisible au lancement ne fait pas échouer le run : il part sans contexte.
+
+#### L'agenda et les attentes : `fournit: agenda`, `fournit: attentes`
+
+Deux rôles sur le modèle de la to-do (ADR-0055). Une seule action par rôle, runner `claude`, sans paramètre obligatoire. iZy OS ajoute à sa consigne le format attendu (`prompts/_agenda.md`, `prompts/_attentes.md`) ; l'agent rend un seul bloc JSON dans son message final :
+
+- bloc ` ```agenda ` : `jours` (1 à 3 dates AAAA-MM-JJ lues), `tronque`, et `reunions` : `debut` et `fin` (date et heure ISO **avec fuseau**), `titre`, `lien` (`https`, facultatif), `action` (id d'une action du registre qui prépare la réunion, facultatif). 60 réunions au plus ; une réunion hors des jours lus, avant la veille ou après J+7, de plus de 24 heures ou sans fuseau est écartée ;
+- bloc ` ```attentes ` : `tronque` et `items` : `source` (texte court affiché, « Jira »), `titre`, `url` (obligatoire, `https` sans identifiants), `depuis` (AAAA-MM-JJ), `auteur`, `extrait` (160 caractères). 50 au plus ; les doublons d'URL sont retirés.
+
+Le worker écrit `agenda.json` ou `attentes.json` dans le dossier du run ; le serveur relit celui du dernier run OK ou PARTIEL et le revalide à chaque lecture. Sans bloc valide, aucun fichier n'est écrit (une ligne du transcript le dit) et l'écran garde la lecture précédente. L'action nommée dans `action` doit déclarer `echeance` (le paramètre qui porte la date) et se lancer avec ce seul paramètre pour que « Préparer » soit proposé ; sinon la réunion reste, sans support.
+
+Ces deux lectures tournent sans personne devant : comme une sonde, elles n'ont ni Bash, ni PowerShell, ni écriture, ni Web, ni sous-agent, sauf ce qu'elles déclarent elles-mêmes dans `allowedTools`, et un `proposable_tools` sur l'une d'elles est une erreur de manifeste.
 
 #### Collecte du contexte : `fournit: pieces`, `contexte_sujets` et le bloc `pieces`
 
@@ -1463,9 +1511,11 @@ Le détail est dans `docs/roadmap.md` et `docs/PRD.md` ; les décisions d'archit
 - Fournisseur : le projet qui possède des actions et leurs consignes (AgentPO en premier).
 - Manifeste : fichier YAML qui déclare des actions. Le registre est l'ensemble des manifestes lus.
 - Skill : une procédure Claude Code. Une action peut en lancer un par son nom (`skill`) ou par son fichier (`skill_file`).
-- Accueil : l'écran d'arrivée (ancienne « Boîte CR »). Son annonciateur, « En cours », « À relire » (la file des runs finis et non lus), « Pannes » et « À venir » disent ce qui tourne, ce qui attend et ce qui va tourner.
-- Boîte CR : ancien nom de l'Accueil et de sa zone « À relire ».
-- Annonciateur : la rangée de cinq voyants en haut de l'Accueil.
+- Aujourd'hui : l'écran d'arrivée (`/`, #48). Ce qui bloque, la route du jour, ensuite.
+- Dashboard : l'ancien accueil (`/dashboard`, ancienne « Boîte CR »). Son annonciateur, « En cours », « À relire » (la file des runs finis et non lus), « Pannes » et « À venir » disent ce qui tourne, ce qui attend et ce qui va tourner.
+- Boîte CR : ancien nom du Dashboard et de sa zone « À relire ».
+- Annonciateur : la rangée de cinq voyants en haut du Dashboard.
+- Attentes : les endroits hors d'iZy OS où quelqu'un attend ma réponse, lus par l'action qui porte `fournit: attentes`.
 - Lancement : la fiche d'une action, avec ses paramètres, son pré-vol et son bouton de lancement.
 - Pré-vol : les vérifications affichées avant un lancement ; elles informent, le serveur tranche.
 - Enregistreur : la frise des étapes d'un run, un trait par appel d'outil.

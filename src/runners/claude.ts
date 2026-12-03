@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { AGENT_PATTERN, HOOK_MODES, isSkillMode, MCP_MODES, PROBE_FORBIDDEN_TOOLS, questionsParamOf, SESSION_ID_PATTERN, SETTING_SOURCES, SUBAGENT_TOOLS } from '../registry/schema.ts';
+import { AGENT_PATTERN, HOOK_MODES, isSkillMode, MCP_MODES, PROBE_FORBIDDEN_TOOLS, questionsParamOf, SESSION_ID_PATTERN, SETTING_SOURCES, SUBAGENT_TOOLS, UNATTENDED_READ_ROLES } from '../registry/schema.ts';
 import type { ClaudeSnapshot } from '../registry/schema.ts';
 import { MODEL_PATTERN } from '../runs/model.ts';
 import { addDirProblem } from '../runs/params.ts';
@@ -22,6 +22,17 @@ export function preamblePath(env = process.env): string {
 /** Format du bloc `todo`, ajouté au préambule pour une action qui fournit la to-do seulement (ADR-0030). */
 export function todoPreamblePath(): string {
   return path.join(AGENTICOS_ROOT, 'prompts', '_todo.md');
+}
+
+/**
+ * Fragment du bloc d'un rôle fourni à cache (ADR-0030, ADR-0055) : `todo`, `agenda`, `attentes`. Ajouté au préambule
+ * pour une action qui fournit ce rôle seulement ; null pour tout autre rôle (la consigne reste identique à l'octet).
+ */
+export function providedPreamblePath(provides: unknown): string | null {
+  if (provides === 'todo') return todoPreamblePath();
+  if (provides === 'agenda') return path.join(AGENTICOS_ROOT, 'prompts', '_agenda.md');
+  if (provides === 'attentes') return path.join(AGENTICOS_ROOT, 'prompts', '_attentes.md');
+  return null;
 }
 
 /** Fragment du bloc `traitees`, ajouté au préambule pour une action à paramètre `questions` et pour ses suites (ADR-0031). */
@@ -248,8 +259,10 @@ export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string, de
   if (agent !== undefined && !SUBAGENT_TOOLS.some((tool) => declared.includes(tool))) disallowed.push(...SUBAGENT_TOOLS);
   // Sonde (ADR-0054, complément de D322) : elle lit du texte externe sans personne devant. Les règles `allow` héritées
   // des réglages du poste ou du projet (jokers `scripts/*`…) lui ouvriraient Bash et l'écriture ; une interdiction
-  // l'emporte sur elles. Seuls restent les outils que la sonde déclare elle-même.
-  if (Array.isArray(action.declenche) && action.declenche.length > 0) {
+  // l'emporte sur elles. Seuls restent les outils que la sonde déclare elle-même. Les lectures de l'écran « Aujourd'hui »
+  // (agenda, attentes : ADR-0055) sont dans le même cas : l'OS les lance seul sur du texte externe.
+  const unattendedRead = (UNATTENDED_READ_ROLES as readonly unknown[]).includes(action.provides);
+  if ((Array.isArray(action.declenche) && action.declenche.length > 0) || unattendedRead) {
     for (const tool of PROBE_FORBIDDEN_TOOLS) {
       if (disallowed.includes(tool) || declared.some((rule) => rule === tool || (typeof rule === 'string' && rule.startsWith(`${tool}(`)))) continue;
       disallowed.push(tool);
@@ -456,12 +469,14 @@ export async function runClaude(
   // proposables, consigne commune, SKILL.md, rappel final) ; un préambule en prompt système n'y tenait pas (voir
   // usesSystemPrompt). Mode classique : préambule et outils proposables en tête de stdin.
   const args = claudeArgs(action, systemPrompt ? options.systemPromptFile : undefined, options.debugFile);
-  // Fragment du bloc `todo` (ADR-0030) : seulement pour `provides === 'todo'` ; sinon la consigne reste identique à l'octet.
+  // Fragment du bloc d'un rôle à cache (ADR-0030, ADR-0055) : `todo`, `agenda`, `attentes` seulement ; sinon la consigne
+  // reste identique à l'octet. Message de la to-do inchangé.
   let todoPart = '';
-  if (action.provides === 'todo') {
-    const todoFile = todoPreamblePath();
-    if (!existsSync(todoFile)) throw new LaunchError(`fragment de la to-do introuvable : ${todoFile}`);
-    todoPart = `\n\n${readFileSync(todoFile, 'utf8').trimEnd()}`;
+  const providedFile = providedPreamblePath(action.provides);
+  if (providedFile !== null) {
+    const what = action.provides === 'todo' ? 'de la to-do' : `du rôle ${String(action.provides)}`;
+    if (!existsSync(providedFile)) throw new LaunchError(`fragment ${what} introuvable : ${providedFile}`);
+    todoPart = `\n\n${readFileSync(providedFile, 'utf8').trimEnd()}`;
   }
   // Fragment du bloc `traitees` (ADR-0031) : l'instantané déclare un paramètre `questions` (la cible, et sa suite, qui
   // garde les déclarations) ; sinon la consigne et le prompt système restent identiques à l'octet.

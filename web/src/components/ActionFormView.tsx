@@ -10,7 +10,7 @@ import { useAutonomy, useLinkState, useQualityReport, useSubjects } from '../hoo
 import { describeLaunchError, failureRunLabel, matchesPattern } from '../launch.ts';
 import { modelOptions } from '../modelLabel.ts';
 import type { ModelChoice } from '../modelLabel.ts';
-import { actionsPath, homePath, navigate, requestTitleFocus, runPath, screenTitleRef, subjectPath } from '../routes.ts';
+import { actionsPath, dashboardPath, navigate, requestTitleFocus, runPath, screenTitleRef, subjectPath } from '../routes.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { activeSubjects, applyProposal, groupByJourney, proposalFor, sameProposal } from '../subjectModel.ts';
 import { humanize } from '../text.ts';
@@ -831,7 +831,7 @@ function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
         <div className="empty ordre__cloud">
           <p className="empty__title">Cette action se lit, elle ne se lance pas.</p>
           <p className="empty__text">
-            Son déclencheur cloud a sa carte sur la <Link to={homePath()}>boîte</Link>.
+            Son déclencheur cloud a sa carte sur le <Link to={dashboardPath()}>Dashboard</Link>.
           </p>
         </div>
       ) : null}

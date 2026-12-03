@@ -23,7 +23,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, FocusEvent, MouseEvent, Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from '../components/Link.tsx';
-import { homePath, runPath } from '../routes.ts';
+import { dashboardPath, runPath } from '../routes.ts';
 import { bubbleDuration } from './state.ts';
 import type { BubbleLine } from './state.ts';
 
@@ -170,7 +170,7 @@ export function Bubble({ line, onClose, ref }: BubbleProps) {
           {current.runId ? (
             <Link to={runPath(current.runId)}>{current.event === 'run_lance' ? 'Suivre le run' : 'Ouvrir le CR'}</Link>
           ) : (
-            <Link to={homePath()}>Ouvrir la boîte</Link>
+            <Link to={dashboardPath()}>Ouvrir la boîte</Link>
           )}
         </p>
       ) : null}

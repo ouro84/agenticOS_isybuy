@@ -129,6 +129,12 @@ describe('claudeArgs', () => {
     assert.equal(withAgent.filter((a) => a === '--disallowedTools').length, 1);
     assert.deepEqual(withAgent.slice(withAgent.indexOf('--disallowedTools') + 1, withAgent.indexOf('--allowedTools')),
       ['Agent', 'Task', 'Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']);
+    // Lectures de l'écran « Aujourd'hui » (ADR-0055) : même bornage qu'une sonde, sans declenche.
+    for (const provides of ['agenda', 'attentes'] as const) {
+      const read = claudeArgs({ ...base, mcp: 'claudeai', provides, allowedTools: ['mcp__x__outlook_calendar_search'] } as ClaudeAction);
+      assert.deepEqual(read.slice(read.indexOf('--disallowedTools') + 1, read.indexOf('--allowedTools')), forbidden, provides);
+    }
+    assert.equal(claudeArgs({ ...base, provides: 'todo', allowedTools: ['Read'] } as ClaudeAction).includes('--disallowedTools'), false, 'la to-do garde ses arguments');
     // Sans declenche (ou table vide) : arguments inchangés, aucune interdiction.
     assert.equal(claudeArgs({ ...base, allowedTools: ['Read'] }).includes('--disallowedTools'), false);
     assert.equal(claudeArgs({ ...base, declenche: [], allowedTools: ['Read'] } as ClaudeAction).includes('--disallowedTools'), false);
