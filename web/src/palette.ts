@@ -356,12 +356,12 @@ export function decideCommand(total: number | null): DecideCommand {
       ? 'La file des éléments qui attendent votre décision'
       : total === 0
         ? 'Rien à décider, la file est vide'
-        : `${total} élément${total > 1 ? 's' : ''} dans la file · questions, propositions, révisions, recettes`;
+        : `${total} élément${total > 1 ? 's' : ''} dans la file · questions, propositions, révisions, recettes, brouillons`;
   return {
     id: 'cmd:decide',
     label: 'Décider',
     meta,
-    keywords: 'a decider file decision decisions attente questions propositions revisions recettes valider repondre',
+    keywords: 'a decider file decision decisions attente questions propositions revisions recettes brouillons valider repondre',
     path: decidePath(),
   };
 }

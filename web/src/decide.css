@@ -178,3 +178,7 @@
 .dsummary > :last-child{margin-bottom:0}
 .dbody__inner{display:grid;gap:14px}
 .ditem[inert]{pointer-events:none}
+
+/* Marque « Lancé par <source> » (#46, ADR-0052) : plaque nuit, sur l'idiome de .history-tag--auto ; jamais une couleur de statut. */
+.dkind--auto{gap:4px;background:var(--color-plate);border-color:var(--color-plate);color:var(--color-on-plate)}
+.dkind--auto .glyph{width:11px;height:11px;fill:currentColor;stroke:none}

@@ -1,4 +1,4 @@
-// Liste de la file « À décider » (#41) : quatre groupes dans l'ordre de DECIDE_ORDER, une case par groupe et par ligne.
+// Liste de la file « À décider » (#41) : un groupe par nature dans l'ordre de DECIDE_ORDER, une case par groupe et par ligne.
 // Un élément décidé se replie et s'efface en 200 ms (hauteur et opacité, ease-out, sans rebond) et les suivants remontent ;
 // en mouvement réduit le repli est instantané. Sous 820 px, le corps de l'élément ouvert se déplie sous sa ligne.
 

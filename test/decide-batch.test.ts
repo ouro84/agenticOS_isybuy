@@ -128,9 +128,34 @@ function fakeApi(fail: Record<string, unknown> = {}) {
     authorize: (id, allow, expect) => gate({ fn: 'authorize', id, arg: allow, expect }, { id: `suite-${id}` }) as Promise<{ id: string }>,
     decide: (id, outcome) => gate({ fn: 'decide', id, arg: outcome }, {}),
     recette: (id, outcome) => gate({ fn: 'recette', id, arg: outcome }, {}),
+    brouillon: (id, outcome) => gate({ fn: 'brouillon', id, arg: outcome }, {}),
   };
   return { api, calls, max: () => maxInFlight };
 }
+
+describe('brouillon (#46)', () => {
+  it('classer : un pas par brouillon, sans relecture ; « autoriser » ne le touche pas', async () => {
+    let n = 0;
+    const fetchRun = async (): Promise<RunDetail> => { n++; throw new Error('no'); };
+    const plan = await planBatch([item('brouillon', 'b1'), item('question', 'q1'), prop('p1')], 'classify', fetchRun);
+    assert.deepEqual(plan.steps.map((s) => s.item.run.id), ['b1', 'q1']);
+    assert.equal(n, 0);
+    assert.deepEqual((await planBatch([item('brouillon', 'b1'), item('recette', 'r1')], 'authorize', fetchRun)).steps.map((s) => s.item.run.id), ['r1']);
+    assert.deepEqual((await planBatch([item('brouillon', 'b1')], 'refuse', fetchRun)).steps, []);
+  });
+  it('classer envoie « classe » par la route brouillon et rend une ligne « classified »', async () => {
+    const f = fakeApi();
+    const lines = await runBatch([{ item: item('brouillon', 'b1'), gesture: 'classify' }], f.api);
+    assert.deepEqual(f.calls, [{ fn: 'brouillon', id: 'b1', arg: 'classe' }]);
+    assert.deepEqual(lines, [{ runId: 'b1', outcome: 'classified' }]);
+  });
+  it('un geste qui ne vaut pas pour un brouillon devient une erreur de ligne, sans appel', async () => {
+    const f = fakeApi();
+    const lines = await runBatch([{ item: item('brouillon', 'b1'), gesture: 'authorize' }], f.api);
+    assert.equal(lines[0]?.outcome, 'error');
+    assert.deepEqual(f.calls, []);
+  });
+});
 
 describe('runBatch', () => {
   it('un appel par run, en série : jamais deux en vol', async () => {

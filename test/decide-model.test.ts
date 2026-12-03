@@ -30,6 +30,18 @@ const MAQUETTE: DecideItem[] = [
 
 const ids = (xs: DecideItem[]) => xs.map((x) => x.run.id);
 
+describe('gestureTargets : brouillon (#46)', () => {
+  it('se classe, ne se refuse pas et n’a pas de « Relu » groupé', () => {
+    const list = [item('brouillon', 'b1'), item('recette', 'r1'), item('question', 'q1')];
+    assert.deepEqual(ids(gestureTargets(list, 'classify')), ['b1', 'r1', 'q1']);
+    assert.deepEqual(ids(gestureTargets(list, 'authorize')), ['r1']);
+    assert.deepEqual(ids(gestureTargets(list, 'refuse')), []);
+  });
+  it('nextOpen passe d’un brouillon à son voisin', () => {
+    assert.equal(nextOpen([item('brouillon', 'b1'), item('brouillon', 'b2')], 'b1'), 'b2');
+  });
+});
+
 describe('gestureTargets : comptes de la maquette', () => {
   it('1 question, 2 propositions, 1 recette : autoriser 3, refuser 2, classer 2', () => {
     assert.deepEqual(ids(gestureTargets(MAQUETTE, 'authorize')), ['p1', 'p2', 'r1']);
@@ -81,7 +93,7 @@ describe('decidePath', () => {
 
 describe('rereadOutsideQueue', () => {
   const queue = (...runs: DecideItem[]): DecideQueue => ({
-    items: runs, total: runs.length, byKind: { question: 0, proposition: 0, revision: 0, recette: 0 },
+    items: runs, total: runs.length, byKind: { question: 0, proposition: 0, revision: 0, recette: 0, brouillon: 0 },
   });
   it('boîte CR moins la file, par id de run', () => {
     assert.equal(rereadOutsideQueue([{ id: 'a' }, { id: 'b' }, { id: 'c' }], queue(prop('b'))), 2);
@@ -99,7 +111,7 @@ describe('rereadOutsideQueue', () => {
 
 describe('outsideQueue', () => {
   const queue = (...runs: DecideItem[]): DecideQueue => ({
-    items: runs, total: runs.length, byKind: { question: 0, proposition: 0, revision: 0, recette: 0 },
+    items: runs, total: runs.length, byKind: { question: 0, proposition: 0, revision: 0, recette: 0, brouillon: 0 },
   });
   it('garde les éléments de la boîte hors file, dans l’ordre', () => {
     assert.deepEqual(outsideQueue([{ id: 'a' }, { id: 'b' }, { id: 'c' }], queue(prop('b'))).map((i) => i.id), ['a', 'c']);

@@ -6,15 +6,17 @@ import { lazy, Suspense, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError, openOutput } from '../api.ts';
 import type { RunDetail } from '../api.ts';
-import { acceptRevision, refuseRun, setRecette } from '../decideApi.ts';
+import { acceptRevision, refuseRun, setBrouillon, setRecette } from '../decideApi.ts';
 import type { DecideItem } from '../decideApi.ts';
-import { decidedInfo, itemTitle, kindChip, lateLabel } from '../decideView.ts';
+import { decidedInfo, itemTitle, kindChip, lateLabel, launchedMark } from '../decideView.ts';
 import type { DecidedInfo } from '../decideView.ts';
-import { formatAgo } from '../format.ts';
+import { formatAgo, formatDate } from '../format.ts';
+import { triggerKey, triggerSource } from '../historyRow.ts';
 import { useLinkState, useRun } from '../hooks.ts';
 import { readReport } from '../runLive.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { runPath, subjectPath } from '../routes.ts';
+import { AutoGlyph } from './AutonomyBits.tsx';
 import { Link } from './Link.tsx';
 import { Proposals } from './Proposals.tsx';
 import { QuestionsPanel } from './QuestionsPanel.tsx';
@@ -74,6 +76,7 @@ interface RowProps {
 export function DecideRow({ item, checked, onCheck, open, onToggle, controls, late, now }: RowProps) {
   const { title, action } = itemTitle(item);
   const chip = kindChip(item);
+  const mark = launchedMark(item);
   return (
     <div className="drow">
       <label className="dbox__wrap">
@@ -88,6 +91,12 @@ export function DecideRow({ item, checked, onCheck, open, onToggle, controls, la
           </span>
           <RunResume resume={item.run.resume} />
           <span className="drow__meta">
+            {mark ? (
+              <span className="dkind dkind--auto" title={`Lancé par ${mark}`}>
+                <AutoGlyph />
+                {mark}
+              </span>
+            ) : null}
             <SubjectChip item={item} />
             {chip ? <span className="dkind" data-tone="A_VALIDER">{chip}</span> : null}
           </span>
@@ -138,6 +147,25 @@ export function DecidePaneHead({ item, late, titleId }: { item: DecideItem; late
   );
 }
 
+/** Contexte d'un brouillon : qui l'a lancé et quand, clé d'événement en clair (elle ne va jamais à l'agent). */
+function LaunchedBy({ run }: { run: RunDetail }) {
+  const source = run.automatic === 'declencheur' ? triggerSource(run.automaticSource) : null;
+  if (run.automatic !== 'declencheur') return <span>Brouillon à relire</span>;
+  const key = triggerKey(run.automaticKey);
+  return (
+    <span>
+      Lancé par <b>{source ?? 'un déclencheur'}</b> le {formatDate(run.createdAt)}
+      {key ? (
+        <>
+          {' '}
+          · <span className="mono">{key}</span>
+        </>
+      ) : null}
+      .
+    </span>
+  );
+}
+
 function ReportExcerpt({ run }: { run: RunDetail }) {
   if (!run.report) return <p className="dnote">Le compte rendu n’a pas pu être lu : ouvrir le run.</p>;
   const source = readReport(run.report.body).body;
@@ -155,7 +183,7 @@ interface ActionsProps {
   onDecided: OnDecided;
 }
 
-/** Révision : « Classer » et « Valider la révision ». Recette : « Classer » et « Recette faite ». Rien n'est écrit hors d'iZy OS. */
+/** Révision : « Classer » et « Valider la révision ». Recette : « Classer » et « Recette faite ». Brouillon : « Classer » et « Relu ». Rien n'est écrit hors d'iZy OS. */
 function GestureBar({ item, onDecided }: ActionsProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -174,27 +202,34 @@ function GestureBar({ item, onDecided }: ActionsProps) {
     }
   };
 
+  const brouillon = item.kind === 'brouillon';
   const classify = (): Promise<void> =>
     revision
       ? go(() => refuseRun(item.decideOn), decidedInfo('revision-classified'))
-      : go(() => setRecette(item.decideOn, 'classed'), decidedInfo('recette-classified'));
+      : brouillon
+        ? go(() => setBrouillon(item.decideOn, 'classe'), decidedInfo('brouillon-classified'))
+        : go(() => setRecette(item.decideOn, 'classed'), decidedInfo('recette-classified'));
   const confirm = (): Promise<void> =>
     revision
       ? go(() => acceptRevision(item.decideOn), decidedInfo('revision-validated'))
-      : go(() => setRecette(item.decideOn, 'done'), decidedInfo('recette-done'));
+      : brouillon
+        ? go(() => setBrouillon(item.decideOn, 'relu'), decidedInfo('brouillon-read'))
+        : go(() => setRecette(item.decideOn, 'done'), decidedInfo('recette-done'));
+  const ask = revision ? 'Valider la révision ?' : brouillon ? 'Brouillon relu ?' : 'Recette faite ?';
+  const okLabel = revision ? 'Valider la révision' : brouillon ? 'Relu' : 'Recette faite';
 
   return (
     <>
       {blocked ? <p className="dnote"><StatusGlyph status="PARTIEL" /><span>Cette révision ne peut pas être validée en l’état : la classer, ou ouvrir le run.</span></p> : null}
       {error ? <p className="dnote" role="alert"><StatusGlyph status="PANNE" /><span>{error}</span></p> : null}
       <div className="pbar">
-        <p className="pbar__count">{revision ? 'Valider la révision ?' : 'Recette faite ?'}</p>
+        <p className="pbar__count">{ask}</p>
         <div className="pbar__actions">
           <button type="button" className="btn" onClick={() => void classify()} disabled={busy}>
             Classer
           </button>
           <button type="button" className="btn btn--primary" onClick={() => void confirm()} disabled={busy || blocked}>
-            {revision ? 'Valider la révision' : 'Recette faite'}
+            {okLabel}
           </button>
         </div>
       </div>
@@ -277,7 +312,7 @@ export function DecideBody({ item, onDecided }: BodyProps) {
     body = (
       <>
         <p className="dctx">
-          <span>{item.kind === 'revision' ? 'Révision à relire' : 'Fiche de recette prête'}</span>
+          {item.kind === 'brouillon' ? <LaunchedBy run={run} /> : <span>{item.kind === 'revision' ? 'Révision à relire' : 'Fiche de recette prête'}</span>}
           <Link to={runPath(item.run.id)}>Ouvrir le run</Link>
           {item.kind === 'recette' ? <FicheButton run={run} /> : null}
         </p>

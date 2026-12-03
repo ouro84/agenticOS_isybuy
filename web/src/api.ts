@@ -277,7 +277,23 @@ export interface TargetView {
   warnings: string[];
 }
 
+/** Issue d'un événement de la sonde (#46, ADR-0052). */
+export type DeclenchementIssue = 'lance' | 'doublon' | 'refuse' | 'erreur' | 'invalide';
+
+/** Ce que le worker d'une sonde a fait d'un événement de son bloc `evenements` ; `cle` nulle quand elle n'a pas pu se composer. */
+export interface Declenchement {
+  evenement: string;
+  ref: string;
+  cle: string | null;
+  issue: DeclenchementIssue;
+  /** Run lancé, ou run qui avait déjà consommé la clé (doublon). */
+  runId?: string;
+  raison?: string;
+}
+
 export interface RunDetail extends RunSummary {
+  /** Départs de la sonde d'événements (#46), revalidés par le serveur ; null ou absent hors run de sonde. */
+  declenchements?: Declenchement[] | null;
   /** Clé d'événement du déclencheur (#45), pour diagnostiquer ; null ou absente hors run de déclencheur. */
   automaticKey?: string | null;
   /** Sujet du run (ADR-0029) ; null sans rattachement ou sans index de sujets. */

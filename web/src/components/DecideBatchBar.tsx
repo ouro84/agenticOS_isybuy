@@ -44,6 +44,7 @@ function RecapLines({ gesture, plan, onReview }: { gesture: Gesture; plan: Batch
   const revisions = plan.steps.filter((s) => s.item.kind === 'revision').length;
   const recettes = plan.steps.filter((s) => s.item.kind === 'recette').length;
   const questions = plan.steps.filter((s) => s.item.kind === 'question').length;
+  const brouillons = plan.steps.filter((s) => s.item.kind === 'brouillon').length;
   const parts: string[] = [];
   if (gesture === 'authorize') {
     if (props) parts.push(`${many(props, 'suite lancée', 'suites lancées')}`);
@@ -55,6 +56,7 @@ function RecapLines({ gesture, plan, onReview }: { gesture: Gesture; plan: Batch
     if (questions) parts.push(many(questions, 'question classée', 'questions classées'));
     if (revisions) parts.push(many(revisions, 'révision classée', 'révisions classées'));
     if (recettes) parts.push(many(recettes, 'recette classée', 'recettes classées'));
+    if (brouillons) parts.push(many(brouillons, 'brouillon classé', 'brouillons classés'));
   }
   return (
     <ul>

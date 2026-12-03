@@ -7,10 +7,10 @@ import type { RunSummary } from './api.ts';
 export { acceptRevision, authorizeRun, cancelRefusal, fetchRun, refuseRun };
 export { decisionBody } from './refusalModel.ts';
 
-export type DecideKind = 'question' | 'proposition' | 'revision' | 'recette';
+export type DecideKind = 'question' | 'proposition' | 'revision' | 'recette' | 'brouillon';
 
 /** Ordre des groupes de l'écran. */
-export const DECIDE_ORDER: readonly DecideKind[] = ['question', 'proposition', 'revision', 'recette'];
+export const DECIDE_ORDER: readonly DecideKind[] = ['question', 'proposition', 'revision', 'recette', 'brouillon'];
 
 export interface DecideItem {
   kind: DecideKind;
@@ -102,15 +102,43 @@ export const setRecette = (id: string, outcome: RecetteOutcome, signal?: AbortSi
 /** Annule la marque `recette` : l'élément revient dans la file. */
 export const clearRecette = (id: string, signal?: AbortSignal): Promise<RecetteAck> => writeRecette('DELETE', id, undefined, signal);
 
-/** Les trois appels qu'un lot peut faire, un par geste ; injectés pour tester l'envoi en série. */
+export type BrouillonOutcome = 'relu' | 'classe';
+
+async function writeBrouillon(method: 'POST' | 'DELETE', id: string, outcome?: BrouillonOutcome, signal?: AbortSignal): Promise<RecetteAck> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/runs/${encodeURIComponent(id)}/brouillon`, {
+      method,
+      signal,
+      headers: { Accept: 'application/json', 'X-AgenticOS': '1', ...(method === 'POST' && { 'Content-Type': 'application/json' }) },
+      ...(method === 'POST' && { body: JSON.stringify({ outcome }) }),
+    });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    throw new ApiError(0, UNREACHABLE);
+  }
+  if (!res.ok) throw await failure(res);
+  return (await res.json().catch(() => ({ id }))) as RecetteAck;
+}
+
+/** « Relu » (`relu`) ou « Classer » (`classe`) sur un brouillon (#46, ADR-0052). 409 : le run n'est pas un brouillon, ou n'est pas final. */
+export const setBrouillon = (id: string, outcome: BrouillonOutcome, signal?: AbortSignal): Promise<RecetteAck> =>
+  writeBrouillon('POST', id, outcome, signal);
+
+/** Annule la marque `brouillon` : l'élément revient dans la file. */
+export const clearBrouillon = (id: string, signal?: AbortSignal): Promise<RecetteAck> => writeBrouillon('DELETE', id, undefined, signal);
+
+/** Les appels qu'un lot peut faire, un par geste ; injectés pour tester l'envoi en série. */
 export interface BatchApi {
   authorize(id: string, allow: number[], expect: string): Promise<{ id: string }>;
   decide(id: string, outcome: 'refused' | 'accepted'): Promise<unknown>;
   recette(id: string, outcome: RecetteOutcome): Promise<unknown>;
+  brouillon(id: string, outcome: BrouillonOutcome): Promise<unknown>;
 }
 
 export const liveBatchApi: BatchApi = {
   authorize: (id, allow, expect) => authorizeRun(id, allow, expect),
   decide: (id, outcome) => (outcome === 'accepted' ? acceptRevision(id) : refuseRun(id)),
   recette: (id, outcome) => setRecette(id, outcome),
+  brouillon: (id, outcome) => setBrouillon(id, outcome),
 };

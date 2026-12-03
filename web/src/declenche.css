@@ -1,0 +1,147 @@
+/*
+ * Panneau « Déclenchements » d'un run de sonde (#46, ADR-0052, écran 4 de la maquette docs/design/sonde-collecte-46-77) :
+ * components/Declenchements.tsx. Un bilan en une ligne, puis un tableau Événement / Clé / Issue / Run ; sous 820 px
+ * le tableau passe en cartes. Jetons de tokens.css seulement.
+ */
+.tg {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.tg__sum {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.tg__sum b {
+  color: var(--color-text);
+}
+.tg-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--text-small);
+}
+.tg-table th {
+  padding: 0 10px 8px;
+  border-bottom: var(--border-width) solid var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-s);
+  font-weight: var(--weight-bold);
+  text-align: left;
+}
+.tg-table td {
+  padding: 10px;
+  border-bottom: var(--border-width) solid var(--color-border);
+  color: var(--color-text);
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.tg-table td.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-s);
+}
+.tg-table col.c-ev {
+  width: 120px;
+}
+.tg-table col.c-iss {
+  width: 150px;
+}
+.tg-table col.c-run {
+  width: 30%;
+}
+
+/* Issue : forme de statut et libellé en capitales, jamais la couleur seule */
+.tg-iss {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.tg-iss .glyph {
+  width: 14px;
+  height: 14px;
+}
+.tg-iss[data-issue='lance'] {
+  background: var(--color-status-ok-soft);
+  color: var(--color-status-ok);
+}
+.tg-iss[data-issue='doublon'] {
+  background: var(--color-status-arrete-soft);
+  color: var(--color-status-arrete);
+}
+.tg-iss[data-issue='refuse'] {
+  background: var(--color-status-partiel-soft);
+  color: var(--color-status-partiel);
+}
+.tg-iss[data-issue='erreur'],
+.tg-iss[data-issue='invalide'] {
+  background: var(--color-status-panne-soft);
+  color: var(--color-status-panne);
+}
+
+.tg-run {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  color: var(--color-text);
+  text-decoration: none;
+}
+.tg-run span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tg-run:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--color-accent);
+}
+.tg-run .mono {
+  font-size: var(--text-s);
+}
+.tg-why {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+
+/* Sous 820 px : une carte par événement, cibles de 44 px */
+@media (max-width: 819.98px) {
+  .tg-table,
+  .tg-table tbody,
+  .tg-table tr,
+  .tg-table td {
+    display: block;
+  }
+  .tg-table thead,
+  .tg-table colgroup {
+    display: none;
+  }
+  .tg-table tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px 10px;
+    padding: 10px 0;
+    border-bottom: var(--border-width) solid var(--color-border);
+  }
+  .tg-table td {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .tg-table td:nth-child(4) {
+    grid-column: 1 / -1;
+  }
+  .tg-run {
+    min-height: var(--touch);
+  }
+}

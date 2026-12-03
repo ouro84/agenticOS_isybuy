@@ -118,6 +118,10 @@ async function runStep(step: BatchStep, api: BatchApi): Promise<BatchLine> {
     await api.recette(id, 'classed');
     return { runId, outcome: 'classified' };
   }
+  if (item.kind === 'brouillon' && gesture === 'classify') {
+    await api.brouillon(id, 'classe');
+    return { runId, outcome: 'classified' };
+  }
   return { runId, outcome: 'error', message: 'Ce geste ne s\'applique pas à ce type d\'élément.' };
 }
 
