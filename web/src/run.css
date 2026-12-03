@@ -295,6 +295,8 @@
 .run-main,
 .run-side {
   display: grid;
+  /* Colonne bornée : un bloc de code du CR défile dans son cadre au lieu d'élargir la page (#153). */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-gap);
   min-width: 0;

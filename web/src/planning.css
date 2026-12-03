@@ -1,6 +1,7 @@
 /* Planification d'une action (#75, ADR-0051) : bloc de la fiche. Maquette validée : docs/design/planifier-75/maquette.html. */
 
-.planif { display: grid; gap: 14px; }
+/* Colonne bornée : le contenu (onglets, champs) ne l'élargit jamais au-delà du panneau (#153). */
+.planif { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .planif__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .planif__task { font-family: var(--font-mono); font-size: 13px; color: var(--color-text-muted); }
 .planif__state { --badge-fg: var(--color-on-plate); --badge-bg: var(--color-plate); text-transform: none; letter-spacing: 0; }
@@ -11,7 +12,8 @@
 .planif__next dt { font-size: 13px; color: var(--color-text-muted); }
 .planif__next dd { margin: 0; font-size: 14.5px; color: var(--color-text); }
 .planif__next dd b { font-family: var(--font-display); font-weight: 700; }
-.planif__models { width: 100%; }
+/* Les quatre modèles demandent 507 px sur une ligne : dans une colonne plus étroite, ils passent à la ligne (#153). */
+.planif__models { width: 100%; flex-wrap: wrap; }
 .planif__models .seg__item { flex: 1; justify-content: center; white-space: nowrap; }
 .planif__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px 14px; align-items: end; }
 .planif__grid .field { margin: 0; }
@@ -33,7 +35,9 @@
 .planif__why strong { color: var(--color-text); font-weight: 600; }
 .planif__why code, .planif__task code { font-family: var(--font-mono); font-size: 13px; }
 .planif__raw { margin: 0; font-family: var(--font-mono); font-size: 13px; color: var(--color-text); padding: 8px 10px; background: var(--color-surface-hover); border: 1px dashed var(--color-border-strong); line-height: 1.5; }
-.btn.btn--danger-solid, .btn.btn--danger-solid:hover { background: var(--color-status-panne); border-color: var(--color-status-panne); color: var(--color-on-plate); }
+/* Fond plein PANNE par les variables du bouton (.btn peint son fond dans ::after) : un `background` posé sur le bouton restait
+   caché sous ce fond, texte clair sur fond clair (#153). Mêmes couleurs que .btn--danger armé (styles.css). */
+.btn.btn--danger-solid { --b-bg: var(--color-status-panne); --b-bg-hover: var(--color-status-panne); --b-edge: var(--color-status-panne); --b-ink: var(--color-surface); }
 
 .planif__error { margin: 0; font-size: 14px; color: var(--color-status-panne); line-height: 1.45; }
 .planif__field-error { margin: 0; font-size: 13px; color: var(--color-status-panne); }

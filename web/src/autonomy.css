@@ -105,7 +105,9 @@
     display: none;
   }
 }
-@media (max-width: 560px) {
+/* « Pause autonome », « Plafond atteint » : la barre débordait de 16 px vers 768 px et de 36 px à 561 px (#153). Sous 880 px,
+   le glyphe et la couleur de la plaque portent l'état ; l'infobulle et le nom accessible gardent le libellé. */
+@media (max-width: 880px) {
   .topbar__auto .topbar__auto-label {
     display: none;
   }
@@ -118,6 +120,15 @@
   /* Le compte reste dans l'infobulle et le nom accessible ; le glyphe seul distingue marche, pause et plafond. */
   .topbar__auto b {
     display: none;
+  }
+  /* Avec la pastille, la barre mordait encore de 14 px sur la gouttière droite (#153) : écarts de 2 px et robot sans marge
+     droite rendent 18 px, sans toucher aux cibles de 32 px. */
+  .topbar .topbar__inner,
+  .topbar .topbar__tools {
+    gap: 2px;
+  }
+  .topbar .izy .izy__button {
+    padding-right: 0;
   }
 }
 
@@ -345,10 +356,19 @@
 
 /* --- Qualité : cellule « D'affilée » --- */
 .qrun__auto {
+  /* Toute la ligne sous la jauge, comme « candidate à l'automatique » : la colonne de 76 px ne tient pas la marque (#153). */
+  grid-column: 1 / -1;
+  min-width: 0;
   display: inline-flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 6px;
+}
+
+@media (max-width: 1100px) {
+  .qrun__auto {
+    grid-column: auto;
+  }
 }
 
 /* --- Trace sur la page d'un run --- */
