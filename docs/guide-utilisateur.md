@@ -518,6 +518,7 @@ La suite part aussitôt, comme si j'avais cliqué. Sa page dit **Décidé par iZ
 
 - **Une clé ne part qu'une fois par action.** Même action et même clé dans les 90 derniers jours, quel que soit le résultat du premier run, échec compris : code 4, pas de relance en boucle. La même clé sur une autre action part. Pour relancer, je clique Rejouer, à la main.
 - **Plafond du jour.** `autoRunsPerDay` (`config.yaml`, de 0 à 100, 10 par défaut, 0 coupe tout ; une valeur invalide vaut 0) borne les runs de déclencheur de la journée locale, toutes actions : au-delà, code 5 jusqu'à minuit. Le dixième run lance un toast « Plafond atteint ».
+- **Le détail d'un run de déclencheur** dit, dans sa fiche : « Lancé par <source> · événement <clé> ». Rejouer et Continuer ne recopient pas le déclencheur : la relance est un run ordinaire.
 - **La pause les coupe aussi.** Un run manuel, Rejouer ou planifié (Planificateur) ne compte jamais dans le plafond et n'est jamais bloqué : ce sont mes décisions.
 
 **La pastille Auto de la barre haute.** Sur tous les écrans, à gauche d'iZy : « Auto 3/10 » (départs de déclencheur du jour sur le plafond ; le mot disparaît sous 1 560 px) en marche, **Pause autonome** sur fond ardoise en pause, **Plafond atteint** en ocre quand le plafond du jour est pris, **Illisible** si `autonomie.json` est illisible (rien d'automatique ne part, le bouton est inactif). Un clic bascule la pause, comme sur le bandeau ; l'infobulle dit l'état et ce que fera le clic.
