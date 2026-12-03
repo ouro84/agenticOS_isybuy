@@ -29,11 +29,12 @@ describe('DecideView', () => {
 
 describe('Header', () => {
   const header = read('components/Header.tsx');
-  it('l\'onglet « Décider » suit Accueil, avant « Run en direct »', () => {
-    const home = header.indexOf('Accueil</span>');
+  it('onglets Aujourd’hui, Dashboard, puis « Décider », avant « Run en direct » (#48)', () => {
+    const today = header.indexOf('Aujourd’hui</span>');
+    const home = header.indexOf('Dashboard</span>');
     const decide = header.indexOf('Décider</span>');
     const run = header.indexOf('nav__long');
-    assert.ok(home > 0 && decide > home && run > decide);
+    assert.ok(today > 0 && home > today && decide > home && run > decide);
   });
   it('compteurs dans l\'ordre : en cours, à décider, à relire, pannes', () => {
     const order = ['label="en cours"', 'label="à décider"', 'label="à relire"', 'label="pannes 24 h"'].map((s) => header.indexOf(s));

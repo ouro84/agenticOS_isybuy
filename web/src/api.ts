@@ -1585,6 +1585,66 @@ export async function followTodo(url: string, journeyId?: string, signal?: Abort
   return { subjectId: body.subjectId, existing: body.existing === true };
 }
 
+// --- Agenda et attentes de l'écran « Aujourd'hui » (#48, ADR-0055) ------------------------------------------
+
+/** État de lecture commun à l'agenda et aux attentes (comme la to-do). */
+export interface FeedReadState {
+  actionId: string;
+  /** Fin du run du cache ; null sans cache. */
+  readAt: string | null;
+  cacheRunId: string | null;
+  runningRunId: string | null;
+  runningSince: string | null;
+  /** Dernier run final plus récent que le cache (lecture échouée) ; null sinon. */
+  lastFailure: { runId: string; at: string; status: string } | null;
+}
+
+/** Support d'une réunion : le dernier run de l'action qui la prépare, pour ce jour (D331, D348). */
+export type MeetingSupport =
+  | { state: 'running'; runId: string; since: string }
+  | { state: 'ready'; runId: string; at: string; output: { n: number; name: string } | null; pending: boolean }
+  | { state: 'waiting'; runId: string; status: string }
+  | { state: 'failed'; runId: string; status: string; at: string };
+
+export interface MeetingView {
+  /** Début et fin, ISO. */
+  start: string;
+  end: string;
+  title: string;
+  /** Lien `https` pour rejoindre ; null sinon. */
+  url: string | null;
+  /** Jour local de la réunion, AAAA-MM-JJ (calculé par le serveur). */
+  day: string;
+  prep: { actionId: string; label: string; param: string; launchable: boolean; support: MeetingSupport | null } | null;
+}
+
+export type AgendaView =
+  | { available: false }
+  | (FeedReadState & { available: true; truncated: boolean; days: string[]; today: string; meetings: MeetingView[] });
+
+export interface AttenteView {
+  source: string;
+  title: string;
+  url: string;
+  since: string | null;
+  author: string | null;
+  excerpt: string | null;
+}
+
+export type AttentesView =
+  | { available: false }
+  | (FeedReadState & { available: true; truncated: boolean; items: AttenteView[] });
+
+export const fetchAgenda = (signal?: AbortSignal): Promise<AgendaView> => getJson<AgendaView>('/api/agenda', signal);
+export const fetchAttentes = (signal?: AbortSignal): Promise<AttentesView> => getJson<AttentesView>('/api/attentes', signal);
+
+/** « Rafraîchir » l'agenda ou les attentes : une lecture lancée (202) ou celle déjà en cours (200). */
+export async function refreshFeed(kind: 'agenda' | 'attentes', signal?: AbortSignal): Promise<{ runId: string; started: boolean }> {
+  const { status, body } = await postJson(`/api/${kind}/refresh`, {}, signal);
+  if (typeof body.runId !== 'string') throw new ApiError(status, 'Réponse inattendue du serveur : aucun identifiant de run.');
+  return { runId: body.runId, started: status === 202 };
+}
+
 /**
  * Un geste tranche les pièces d'un run (#77, `POST /api/runs/:id/pieces`) : les `joindre` sont jointes au sujet, les `ecarter`
  * écartées. 200 { results } : le sort de chaque pièce ; une refusée reste à trancher avec son message. 409 `pieces-changed`

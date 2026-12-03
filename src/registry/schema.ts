@@ -88,12 +88,12 @@ interface ActionBase {
 }
 
 /** Rôles qu'une action peut fournir à l'OS (ADR-0030, clé de manifeste `fournit`) : liste fermée. */
-export const PROVIDES_KINDS = ['todo', 'proposition-notion', 'recette', 'pieces', 'brouillon'] as const;
+export const PROVIDES_KINDS = ['todo', 'proposition-notion', 'recette', 'pieces', 'brouillon', 'agenda', 'attentes'] as const;
 export type ProvidesKind = (typeof PROVIDES_KINDS)[number];
 
 export interface ClaudeAction extends ActionBase {
   runner: 'claude';
-  /** Rôle fourni (`fournit`) : `todo` = la to-do Notion (ADR-0030) ; `proposition-notion` = proposition de création d'une page Notion pour un sujet local (#38 : paramètres `titre` et `jira`) ; `recette` = la recette PO, lancée par Arnaud depuis le catalogue (#41, ADR-0038) : aucune contrainte de paramètres, le serveur ne la lance jamais ; `brouillon` = un brouillon à relire, lancé le plus souvent par une sonde (#46, ADR-0052) : « À décider » le garde jusqu'à « Relu » ou « Classer ». Absent pour presque toutes les actions. */
+  /** Rôle fourni (`fournit`) : `todo` = la to-do Notion (ADR-0030) ; `proposition-notion` = proposition de création d'une page Notion pour un sujet local (#38 : paramètres `titre` et `jira`) ; `recette` = la recette PO, lancée par Arnaud depuis le catalogue (#41, ADR-0038) : aucune contrainte de paramètres, le serveur ne la lance jamais ; `brouillon` = un brouillon à relire, lancé le plus souvent par une sonde (#46, ADR-0052) : « À décider » le garde jusqu'à « Relu » ou « Classer » ; `agenda` = l'agenda du jour et du prochain jour ouvré, `attentes` = ce qui attend une réponse hors d'iZy OS (#48, ADR-0055) : lancées sans paramètre par le serveur, comme la to-do. Absent pour presque toutes les actions. */
   provides?: ProvidesKind;
   prompt?: string;
   promptFile?: string;
@@ -212,6 +212,12 @@ export const SUBAGENT_TOOLS = ['Agent', 'Task'] as const;
  * héritées des réglages du poste et du projet.
  */
 export const PROBE_FORBIDDEN_TOOLS = ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Agent', 'Task'] as const;
+/**
+ * Rôles de lecture sans personne devant (#48, ADR-0055) : l'OS les lance seul (démarrage, ouverture de l'écran) et ils
+ * lisent du texte externe (invitations, commentaires Jira). Même bornage qu'une sonde : `PROBE_FORBIDDEN_TOOLS` en
+ * `--disallowedTools`, jamais de `proposable_tools`.
+ */
+export const UNATTENDED_READ_ROLES = ['agenda', 'attentes'] as const;
 
 /**
  * Étape de préparation d'une action claude (ADR-0019). Registre et instantané ont la même forme : chemins résolus,

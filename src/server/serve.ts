@@ -31,6 +31,8 @@ import { SearchIndex } from './search.ts';
 import { SubjectIndex } from './subjects.ts';
 import { LaunchGate } from './launch-gate.ts';
 import { TodoService } from './todo.ts';
+import { AgendaService } from './agenda.ts';
+import { AttentesService } from './attentes.ts';
 
 export { DEFAULT_PORT };
 /** Invariant réseau : jamais d'écoute hors de la boucle locale, et ce n'est pas un paramètre. */
@@ -184,12 +186,15 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   const todo = new TodoService({
     registry: () => live.current(), index, subjects: subjectIndex, launch: launcher, registryFile, schedule, gate,
   });
+  // Agenda et attentes (#48, ADR-0055) : même lanceur, même porte, même report hors des créneaux que la to-do.
+  const agenda = new AgendaService({ registry: () => live.current(), index, launch: launcher, registryFile, schedule, gate });
+  const attentes = new AttentesService({ registry: () => live.current(), index, launch: launcher, registryFile, schedule, gate });
 
   let actualPort = port;
   const app = createApp({
     index, marks, search, registry: () => live.current(),
     // Sujets (ADR-0029) : dossier relu à chaque requête (AGENTICOS_SUBJECTS_DIR ou `subjectsDir`), lecture seule.
-    subjects: subjectIndex, todo, gate, jiraBrowseUrl: config.values.jiraBrowseUrl, distDir, getPort: () => actualPort, events: () => hub,
+    subjects: subjectIndex, todo, agenda, attentes, gate, jiraBrowseUrl: config.values.jiraBrowseUrl, distDir, getPort: () => actualPort, events: () => hub,
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
     registryFile, launch: launcher, openFile: options.openFile ?? openWithDefaultApp, revealFile: options.revealFile ?? revealInExplorer, persona, schedule,
     scheduleFolder: config.values.scheduleFolder,
@@ -223,6 +228,8 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     search.stop();
     schedule.stop();
     todo.stop();
+    agenda.stop();
+    attentes.stop();
     login?.stop();
     server.close();
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
@@ -253,6 +260,8 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   hub = events;
   // Après le premier scan de l'index : « aucun run en cours » et « âge du cache » se lisent sur des runs indexés.
   void todo.startupRefresh();
+  void agenda.startupRefresh();
+  void attentes.startupRefresh();
 
   console.log(`iZy OS : http://${HOSTNAME}:${actualPort}`);
   console.log(`${index.size} run(s) indexé(s)`);
@@ -271,6 +280,8 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
       search.stop();
       schedule.stop();
       todo.stop();
+      agenda.stop();
+      attentes.stop();
       login?.stop();
       server.close(() => resolve());
       server.closeAllConnections?.();

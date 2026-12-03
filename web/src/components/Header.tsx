@@ -8,11 +8,11 @@ import { SeasonGarland } from '../izy/Garland.tsx';
 import { Izy } from '../izy/Izy.tsx';
 import { openPalette, shortcutHint } from '../palette.ts';
 import { getPrefs, setSound, subscribePrefs } from '../prefs.ts';
-import { actionsPath, historyPath, homePath, isActionsTab, runPath, subjectsPath, useRoute } from '../routes.ts';
+import { actionsPath, dashboardPath, historyPath, homePath, isActionsTab, runPath, subjectsPath, useRoute } from '../routes.ts';
 import { toggleTheme, useTheme } from '../theme.ts';
 import { useTopbarFit } from '../topbarFit.ts';
 import { AutonomyPill } from './AutonomyPill.tsx';
-import { BrandLogo, CommandIcon, DecideIcon, GridIcon, HomeIcon, ListIcon, MoonIcon, PulseIcon, SoundOffIcon, SoundOnIcon, SunIcon } from './Icons.tsx';
+import { BrandLogo, CommandIcon, DecideIcon, GridIcon, HomeIcon, ListIcon, MoonIcon, PulseIcon, SoundOffIcon, SoundOnIcon, SunIcon, TodayIcon } from './Icons.tsx';
 import { Link } from './Link.tsx';
 import { FolderIcon } from './SubjectIcons.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
@@ -54,8 +54,8 @@ function Counter({ to, status, value, label, aria, alarm = false }: CounterProps
 
 /**
  * Barre haute (DESIGN.md, « Barre haute » et Layout « Cadre commun ») : collante, 64 px, fond de page translucide.
- * De gauche à droite : marque, onglets (Accueil, Décider, Run en direct, Actions, Sujets, Historique), sur les écrans autres que
- * l'accueil quatre compteurs biaisés (en cours, à décider, à relire, pannes 24 h), la place réservée `.topbar__slot` (bulle
+ * De gauche à droite : marque, onglets (Aujourd'hui, Dashboard, Décider, Run en direct, Actions, Sujets, Historique), sur les écrans
+ * autres que Aujourd'hui et Dashboard quatre compteurs biaisés (en cours, à décider, à relire, pannes 24 h), la place réservée `.topbar__slot` (bulle
  * d'iZy aujourd'hui, toast logé sur l'accueil large demain), puis iZy en miniature, « Commandes Ctrl K », le son
  * (`aria-pressed`) et le thème. `data-route` sur la barre : l'écran courant, pour une règle propre à un écran
  * (l'accueil masquera la miniature quand il posera iZy en grand).
@@ -84,7 +84,8 @@ export function Header() {
   const active = running.filter((run) => !run.queued);
   const live = active[0] ?? running[0] ?? null;
   const runTarget = live ?? latest;
-  const inHome = route.name === 'home';
+  // Aujourd'hui et Dashboard : pas de compteurs dans la barre (maquette validée de #48 ; le Dashboard les porte en grand).
+  const inHome = route.name === 'home' || route.name === 'dashboard';
   const hint = shortcutHint();
   const soundOn = prefs.son.actif;
   // Paliers de resserrement au-dessus de 880 px (#158) : la barre mesure son propre débordement.
@@ -101,9 +102,13 @@ export function Header() {
           </span>
         </Link>
         <nav className="nav" aria-label="Écrans">
-          <Link to={homePath()} className="nav__link" title="Accueil" current={inHome}>
+          <Link to={homePath()} className="nav__link" title="Aujourd’hui" current={route.name === 'home'}>
+            <TodayIcon />
+            <span className="nav__text">Aujourd’hui</span>
+          </Link>
+          <Link to={dashboardPath()} className="nav__link" title="Dashboard" current={route.name === 'dashboard'}>
             <HomeIcon />
-            <span className="nav__text">Accueil</span>
+            <span className="nav__text">Dashboard</span>
           </Link>
           <Link
             to={decidePath()}
@@ -148,7 +153,7 @@ export function Header() {
         {inHome ? null : (
           <div className="topbar__counters" role="group" aria-label="État en un coup d’œil">
             <Counter
-              to={live ? runPath(live.id) : homePath()}
+              to={live ? runPath(live.id) : dashboardPath()}
               status="EN_COURS"
               value={active.length}
               label="en cours"
@@ -161,7 +166,7 @@ export function Header() {
               label="à décider"
               aria={`${toDecide} élément${toDecide > 1 ? 's' : ''} à décider`}
             />
-            <Counter to={homePath()} status="OK" value={unread} label="à relire" aria={`${unread} CR à relire`} />
+            <Counter to={dashboardPath()} status="OK" value={unread} label="à relire" aria={`${unread} CR à relire`} />
             <Counter
               to={historyPath('?status=PANNE,ECHEC,TIMEOUT&period=24h')}
               status="PANNE"

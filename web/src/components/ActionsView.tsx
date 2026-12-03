@@ -18,7 +18,7 @@ import { formatDate, formatWhen, plural } from '../format.ts';
 import { useActions, useDelayedSkeleton, useLinkState, useRuns } from '../hooks.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { providerLabel } from '../provider.ts';
-import { ACTIONS_PATH, historyPath, homePath, screenTitleRef } from '../routes.ts';
+import { ACTIONS_PATH, dashboardPath, historyPath, screenTitleRef } from '../routes.ts';
 import { useViewPref } from '../viewPrefs.ts';
 import '../actions.css';
 import { ActionRow, LookBand } from './ActionRow.tsx';
@@ -450,8 +450,8 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
           ))}
           {triggers > 0 ? (
             <p className="cmdpanel__note">
-              Les déclencheurs cloud ({triggers}) se lisent, ils ne se lancent pas d’ici : leurs cartes sont sur la{' '}
-              <Link to={homePath()}>boîte</Link>.
+              Les déclencheurs cloud ({triggers}) se lisent, ils ne se lancent pas d’ici : leurs cartes sont sur le{' '}
+              <Link to={dashboardPath()}>Dashboard</Link>.
             </p>
           ) : null}
           </SkeletonZone>

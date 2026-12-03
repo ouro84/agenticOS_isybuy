@@ -13,7 +13,7 @@ import { decidePath } from '../decideModel.ts';
 import { headCounts } from '../decideView.ts';
 import { useInbox } from '../inbox.tsx';
 import type { Passage } from '../homeData.ts';
-import { actionsPath, homePath, runPath } from '../routes.ts';
+import { actionsPath, dashboardPath, runPath } from '../routes.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { goToAnchor } from './Casiers.tsx';
 import { CalendarIcon, ChatIcon } from './HomeIcons.tsx';
@@ -186,7 +186,7 @@ export function HomeAnnunciator({ running, inbox, overdue, oubliJours, fails, ne
         sub={pass ? `${pass.action} · ${pass.delay}` : 'aucun passage planifié'}
         lit={false}
         aria={next ? `prochain passage ${hm(next.at)}, ${next.action.label}, ${relIn(next.at, now)}` : 'aucun passage planifié'}
-        to={next ? actionsPath() : homePath()}
+        to={next ? actionsPath() : dashboardPath()}
         skeleton={skeleton || nextPending}
         empty={nextBandEmpty(next, nextPending)}
       />

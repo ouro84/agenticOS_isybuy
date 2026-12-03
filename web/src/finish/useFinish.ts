@@ -22,7 +22,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { InboxResponse, RunStatus, RunSummary } from '../api.ts';
 import { formatCost, formatDuration, plural } from '../format.ts';
-import { homePath, parseRoute, runPath, useLocationKey } from '../routes.ts';
+import { dashboardPath, parseRoute, runPath, useLocationKey } from '../routes.ts';
 import { summarizeStatuses, subscribeSignals } from '../signals.ts';
 import type { Signal } from '../signals.ts';
 import { loudestStatus, notifyRunFinished } from './sound.ts';
@@ -120,7 +120,7 @@ export function summaryToast(statuses: readonly RunStatus[], stamp = 0): Toast |
     title: `${lead} : ${summarizeStatuses(statuses)}`,
     meta: '',
     cta: 'Ouvrir la boîte',
-    href: homePath(),
+    href: dashboardPath(),
     durationMs: SUMMARY_DURATION_MS,
     stamp,
     count: 0,
@@ -135,7 +135,7 @@ export function moreToast(count: number, stamp = 0): Toast {
     title: `+ ${plural(count, 'autre', 'autres')}`,
     meta: 'runs terminés',
     cta: 'Ouvrir la boîte',
-    href: homePath(),
+    href: dashboardPath(),
     durationMs: MORE_DURATION_MS,
     stamp,
     count,

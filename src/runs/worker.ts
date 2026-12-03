@@ -39,6 +39,8 @@ import { parsePieces } from './pieces.ts';
 import { parseProposals } from './proposals.ts';
 import { extractQuestions, storedQuestions } from './questions.ts';
 import { TODO_FILE, extractTodo, todoFileContent } from './todo.ts';
+import { AGENDA_FILE, agendaFileContent, extractAgenda } from './agenda.ts';
+import { ATTENTES_FILE, attentesFileContent, extractAttentes } from './attentes.ts';
 import { filterTreated, parseTreated } from './treated.ts';
 import { capReportBody, formatDuration } from './report.ts';
 import { maskSecrets } from './secrets.ts';
@@ -469,6 +471,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
         const found = extractQuestions(run.result?.result ?? '');
         for (const warning of found.warnings ?? []) appendTranscript(id, { stream: 'system', line: `questions : ${warning}` });
         if (action.provides === 'todo') writeTodoCache(id, run.result?.result ?? '');
+        if (action.provides === 'agenda' || action.provides === 'attentes') writeFeedCache(id, action.provides, run.result?.result ?? '');
         const finalText = typeof run.result?.result === 'string' ? run.result.result : null;
         const resume = resumeFields(id, readResume(outcome.status, finalText === null ? null : finalText.split(/\r?\n/), 1));
         const finished = finishOwn(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs, stop), {
@@ -617,6 +620,40 @@ function treatedFields(id: string, meta: RunMeta, message: string): Pick<RunMeta
   } catch (error) {
     note(`traitées : bloc non lu (${(error as Error).message})`);
     return { treatedQuestions: null, treatedQuestionsError: 'bloc traitees non lu' };
+  }
+}
+
+/**
+ * Agenda et attentes (ADR-0055) : même règle que la to-do. Le bloc du message final est analysé et, s'il est exploitable,
+ * écrit dans `agenda.json` ou `attentes.json` (écriture atomique, quel que soit le verdict) ; sinon une ligne `system` au
+ * transcript. Ne lève jamais et ne touche ni au verdict ni à meta.json.
+ */
+function writeFeedCache(id: string, role: 'agenda' | 'attentes', message: string): void {
+  const file = role === 'agenda' ? AGENDA_FILE : ATTENTES_FILE;
+  try {
+    let content: object | null;
+    let error: string | null;
+    let absent: true | undefined;
+    if (role === 'agenda') {
+      const found = extractAgenda(message);
+      content = found.agenda === null ? null : agendaFileContent(found.agenda);
+      ({ error, absent } = found);
+    } else {
+      const found = extractAttentes(message);
+      content = found.attentes === null ? null : attentesFileContent(found.attentes);
+      ({ error, absent } = found);
+    }
+    if (content === null) {
+      appendTranscript(id, { stream: 'system', line: absent ? `${role} : aucun bloc ${role} dans le compte rendu, ${file} non écrit` : `${role} : bloc inexploitable (${error}), ${file} non écrit` });
+      return;
+    }
+    writeJsonAtomic(runPath(id, file), content);
+  } catch (error) {
+    try {
+      appendTranscript(id, { stream: 'system', line: `${role} : ${file} non écrit (${(error as Error).message})` });
+    } catch {
+      // Transcript indisponible : rien de plus à faire.
+    }
   }
 }
 

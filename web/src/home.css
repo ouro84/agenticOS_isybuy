@@ -5,7 +5,8 @@
  */
 
 /* Sur l'accueil, iZy est en grand dans « En cours » : la miniature (et sa bulle) de la barre haute disparaît. */
-.topbar[data-route='home'] .izy {
+.topbar[data-route='home'] .izy,
+.topbar[data-route='dashboard'] .izy {
   display: none;
 }
 

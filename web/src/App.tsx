@@ -9,6 +9,7 @@ import { ErrorBanner } from './components/ErrorBanner.tsx';
 import { Header } from './components/Header.tsx';
 import { HistoryView } from './components/HistoryView.tsx';
 import { InboxView } from './components/InboxView.tsx';
+import { TodayView } from './components/TodayView.tsx';
 import { Link } from './components/Link.tsx';
 import { QualityView } from './components/QualityView.tsx';
 import { RunDetailView } from './components/RunDetailView.tsx';
@@ -27,6 +28,8 @@ function Screen() {
   const route = useRoute();
   switch (route.name) {
     case 'home':
+      return <TodayView />;
+    case 'dashboard':
       return <InboxView />;
     case 'decide':
       return <DecideView />;
@@ -49,7 +52,7 @@ function Screen() {
         <main className="page">
           <ErrorBanner title="Page introuvable." />
           <p className="state">
-            <Link to={homePath()}>Retour à la boîte</Link>
+            <Link to={homePath()}>Retour à l’accueil</Link>
           </p>
         </main>
       );

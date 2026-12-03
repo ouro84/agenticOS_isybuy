@@ -1,10 +1,11 @@
-// Routage minimal sans dépendance : `/` (boîte), `/historique` (avec query string), `/runs/:id`,
+// Routage minimal sans dépendance : `/` (« Aujourd'hui », #48), `/dashboard` (l'ancien accueil), `/historique` (avec query string), `/runs/:id`,
 // `/actions` (liste des actions lançables) et `/actions/:id` (formulaire de lancement).
 import { useSyncExternalStore } from 'react';
 import { isUserScroll, planRestore, readScrollY, withScrollY } from './scrollRestore.ts';
 
 export type Route =
   | { name: 'home' }
+  | { name: 'dashboard' }
   | { name: 'history' }
   | { name: 'run'; id: string }
   | { name: 'actions' }
@@ -16,6 +17,8 @@ export type Route =
   | { name: 'not-found' };
 
 export const HISTORY_PATH = '/historique';
+/** L'ancien accueil (#48, D332) : annonciateur, en cours, à relire, pannes, prochains passages, to-do. */
+export const DASHBOARD_PATH = '/dashboard';
 const DECIDE_ROUTE_PATH = '/decider'; // même valeur que DECIDE_PATH de decideModel.ts (testé par routes-decide.test.ts)
 export const ACTIONS_PATH = '/actions';
 export const SUBJECTS_PATH = '/sujets';
@@ -57,6 +60,7 @@ export function parseRoute(pathname: string, search = ''): Route {
   if (pathname === DECIDE_ROUTE_PATH || pathname === `${DECIDE_ROUTE_PATH}/`) return { name: 'decide', run: runFromSearch(search) };
   if (pathname === QUALITY_PATH || pathname === `${QUALITY_PATH}/`) return { name: 'quality', action: paramFromSearch(search, 'action') };
   if (pathname === '/' || pathname === '') return { name: 'home' };
+  if (pathname === DASHBOARD_PATH || pathname === `${DASHBOARD_PATH}/`) return { name: 'dashboard' };
   if (pathname === HISTORY_PATH || pathname === `${HISTORY_PATH}/`) return { name: 'history' };
   if (pathname === ACTIONS_PATH || pathname === `${ACTIONS_PATH}/`) return { name: 'actions' };
   if (pathname === SUBJECTS_PATH || pathname === `${SUBJECTS_PATH}/`) return { name: 'subjects' };
@@ -79,6 +83,7 @@ export function parseRoute(pathname: string, search = ''): Route {
 }
 
 export const homePath = (): string => '/';
+export const dashboardPath = (): string => DASHBOARD_PATH;
 export const historyPath = (search = ''): string => `${HISTORY_PATH}${search}`;
 export const runPath = (id: string): string => `/runs/${encodeURIComponent(id)}`;
 export const actionsPath = (): string => ACTIONS_PATH;

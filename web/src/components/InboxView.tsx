@@ -1,4 +1,5 @@
-// Accueil (« Le QG d'iZy », DESIGN.md, Layout > Accueil ; maquette `v2.html`, écran `#accueil`). Ordre de lecture
+// Dashboard, l'ancien accueil (« Le QG d'iZy », DESIGN.md, Layout > Accueil ; maquette `v2.html`, écran `#accueil`), servi
+// sur `/dashboard` depuis #48 : `/` est l'écran « Aujourd'hui » (TodayView). Ordre de lecture
 // imposé : ce qui tourne, ce qui attend, les pannes, ce qui va tourner.
 //
 // 1. Annonciateur : cinq voyants (En cours, À relire, À valider, Pannes 24 h, Prochain passage).
@@ -8,7 +9,7 @@
 //
 // Tout vient de l'API : la boîte (`useInbox`), les runs EN_COURS, les runs de la semaine (frise, pannes, relances),
 // les actions (passages planifiés, déclencheurs), persona.yaml (seuil d'oubli, répliques). Le composant garde son nom
-// (route `/`, App.tsx) : il est l'ancienne Boîte CR, dont il reprend les comportements (dernière visite, CR arrivés
+// (route `/dashboard`, App.tsx) : il est l'ancienne Boîte CR, dont il reprend les comportements (dernière visite, CR arrivés
 // sous les yeux, relecture au retour, inbox zero joué une fois par passage à zéro).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { InboxItem, RunFilters } from '../api.ts';
@@ -173,7 +174,7 @@ export function InboxView() {
   return (
     <main className="page page--home">
       <h1 className="visually-hidden" ref={screenTitleRef} tabIndex={-1}>
-        Accueil
+        Dashboard
       </h1>
 
       {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}

@@ -106,11 +106,21 @@ export function StopIcon({ className = 'icon icon--solid' }: IconProps) {
 
 const hud = { viewBox: '0 0 24 24', 'aria-hidden': true, focusable: false } as const;
 
-/** Onglet Accueil. */
+/** Onglet Dashboard (l'ancien accueil, #48). */
 export function HomeIcon({ className = 'icon' }: IconProps) {
   return (
     <svg className={className} {...hud}>
       <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />
+    </svg>
+  );
+}
+
+/** Agenda coché : l'onglet « Aujourd'hui » (#48). */
+export function TodayIcon({ className = 'icon' }: IconProps) {
+  return (
+    <svg className={className} {...hud}>
+      <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" />
+      <path d="M8.5 14.5l2.2 2.2 4.8-4.7" />
     </svg>
   );
 }

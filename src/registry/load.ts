@@ -41,6 +41,7 @@ import {
   SKILL_NAME_PATTERN,
   TRIGGER_EVENT_PATTERN,
   TRIGGER_SOURCE_PATTERN,
+  UNATTENDED_READ_ROLES,
   descriptionProblem,
   paramPatternRegExp,
   prepareArgProblem,
@@ -906,6 +907,9 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     const proposableNode = node('proposable_tools');
     if (proposableTools.length > MAX_PROPOSABLE_TOOLS) {
       fail('proposable_tools', `${proposableTools.length} entrées, ${MAX_PROPOSABLE_TOOLS} au plus`, proposableNode);
+    }
+    if (proposableTools.length > 0 && provides !== undefined && (UNATTENDED_READ_ROLES as readonly string[]).includes(provides)) {
+      fail('proposable_tools', `le rôle ${provides} est lancé par l'OS sans personne devant : aucun outil proposable (ADR-0055)`, proposableNode);
     }
     const seenTools = new Set<string>();
     for (const tool of proposableTools) {

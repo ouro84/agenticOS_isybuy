@@ -23,6 +23,8 @@ import type { ClaudeLookup } from '../runners/claude.ts';
 import type { Journey, Registry } from '../registry/schema.ts';
 import type { LiveSnapshot } from '../registry/live.ts';
 import type { TodoService } from './todo.ts';
+import type { AgendaService } from './agenda.ts';
+import type { AttentesService } from './attentes.ts';
 import { LaunchGate } from './launch-gate.ts';
 import { answersPrompt, MAX_ANSWERS_NOTE_BYTES, validateAnswers } from '../runs/answers.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
@@ -443,6 +445,10 @@ export interface AppOptions {
   connectors?: ConnectorsHealth;
   /** To-do Notion (#37, ADR-0030) ; sans elle, GET /api/todo répond `{ available: false }` et les POST 404. */
   todo?: Pick<TodoService, 'view' | 'refresh' | 'follow'>;
+  /** Agenda (#48, ADR-0055) ; sans lui, GET /api/agenda répond `{ available: false }` et le POST 404. */
+  agenda?: Pick<AgendaService, 'view' | 'refresh'>;
+  /** Attentes (#48, ADR-0055) ; sans elles, GET /api/attentes répond `{ available: false }` et le POST 404. */
+  attentes?: Pick<AttentesService, 'view' | 'refresh'>;
   /** Plafond de lancements en vol partagé avec la to-do (#37) ; un plafond propre à l'application par défaut. */
   gate?: LaunchGate;
   /** Horloge des entrées de santé tirées des runs (orphelins 24 h, connecteurs) ; `Date.now` par défaut (règle #32). */
@@ -887,6 +893,20 @@ export function createApp(options: AppOptions): Hono {
   app.post('/api/todo/refresh', async (c) => {
     if (!options.todo) return c.json({ error: 'aucune action ne fournit la to-do' }, 404);
     const reply = await options.todo.refresh();
+    return c.json(reply.body, reply.status);
+  });
+
+  // --- Agenda et attentes (#48, ADR-0055) : lecture du cache revalidé, lecture par le launcher ; aucun corps lu. ------
+  app.get('/api/agenda', (c) => c.json(options.agenda ? options.agenda.view() : { available: false }));
+  app.post('/api/agenda/refresh', async (c) => {
+    if (!options.agenda) return c.json({ error: 'aucune action ne fournit l’agenda' }, 404);
+    const reply = await options.agenda.refresh();
+    return c.json(reply.body, reply.status);
+  });
+  app.get('/api/attentes', (c) => c.json(options.attentes ? options.attentes.view() : { available: false }));
+  app.post('/api/attentes/refresh', async (c) => {
+    if (!options.attentes) return c.json({ error: 'aucune action ne fournit les attentes' }, 404);
+    const reply = await options.attentes.refresh();
     return c.json(reply.body, reply.status);
   });
 

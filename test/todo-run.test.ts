@@ -7,7 +7,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { parseTodoFile, TODO_FILE } from '../src/runs/todo.ts';
+import { AGENDA_FILE, parseAgendaFile } from '../src/runs/agenda.ts';
+import { ATTENTES_FILE, parseAttentesFile } from '../src/runs/attentes.ts';
+import { providedPreamblePath } from '../src/runners/claude.ts';
+import { isQuietTodoRead, parseTodoFile, TODO_FILE } from '../src/runs/todo.ts';
 
 const root = path.join(import.meta.dirname, '..');
 const cli = path.join(root, 'src', 'cli.ts');
@@ -38,6 +41,8 @@ before(() => {
   writeFileSync(registryFile, [
     'actions:',
     '  - { id: notion-todo, label: To-do, runner: claude, prompt: Lis la base., fournit: todo }',
+    '  - { id: agenda-jour, label: Agenda, runner: claude, prompt: Lis agenda., fournit: agenda }',
+    '  - { id: attentes-jour, label: Attentes, runner: claude, prompt: Lis les attentes., fournit: attentes }',
     '  - { id: ordinaire, label: Ordinaire, runner: claude, prompt: Bonjour. }',
     '  - { id: skill-ordinaire, label: Skill ordinaire, runner: claude, skill: product-spec }',
     '',
@@ -198,5 +203,87 @@ describe('non-régression M5 : action sans fournit', () => {
     assert.doesNotMatch(transcript(id), /to-do :/);
     const files = readdirSync(path.join(runsDir, id)).sort();
     assert.equal(files.includes(TODO_FILE), false);
+  });
+});
+
+describe('worker : agenda.json et attentes.json (#48, ADR-0055)', () => {
+  const agendaFragment = readFileSync(path.join(root, 'prompts', '_agenda.md'), 'utf8').trimEnd();
+  const attentesFragment = readFileSync(path.join(root, 'prompts', '_attentes.md'), 'utf8').trimEnd();
+  const F = '```';
+  const agendaBlock = JSON.stringify({
+    jours: ['2026-12-04'], tronque: false,
+    reunions: [{ debut: '2026-12-04T10:00:00+01:00', fin: '2026-12-04T11:00:00+01:00', titre: 'Suivi QA', lien: 'https://t.example.com/j', action: null }],
+  });
+  const attentesBlock = JSON.stringify({ tronque: false, items: [{ source: 'Teams', titre: 'Question', url: 'https://x.example.com/1', depuis: '2026-12-01' }] });
+  const result = (status: string, name: string, body: string) => `STATUT: ${status} — lu\n\nTexte.\n\n${F}${name}\n${body}\n${F}`;
+  const feedPath = (id: string, file: string) => path.join(runsDir, id, file);
+
+  it('agenda : OK avec bloc, agenda.json écrit et revalidable ; la consigne porte _agenda.md après le préambule', () => {
+    const id = cliRun('agenda-jour', 'ok', { FAKE_CLAUDE_RESULT: result('OK', 'agenda', agendaBlock) });
+    assert.equal(metaOf(id).status, 'OK');
+    const parsed = parseAgendaFile(JSON.parse(readFileSync(feedPath(id, AGENDA_FILE), 'utf8')));
+    assert.equal(parsed?.meetings.length, 1);
+    assert.equal(parsed?.meetings[0]!.start, '2026-12-04T09:00:00.000Z');
+    assert.equal(existsSync(feedPath(id, ATTENTES_FILE)), false);
+    assert.equal(existsSync(todoPath(id)), false);
+    assert.equal(Object.keys(metaOf(id)).some((key) => /agenda/i.test(key)), false, 'aucune clé nouvelle dans meta.json');
+    assert.deepEqual(readdirSync(path.join(runsDir, id)).filter((name) => name.endsWith('.tmp')), []);
+    assert.equal(stdin(), `${statut}\n\n${agendaFragment}\n\nOutils proposables : aucun\n\nLis agenda.`);
+  });
+
+  it('attentes : PARTIEL tronqué, attentes.json écrit ; la consigne porte _attentes.md', () => {
+    const block = JSON.stringify({ tronque: true, items: [{ source: 'Teams', titre: 'Q', url: 'https://x.example.com/1' }] });
+    const id = cliRun('attentes-jour', 'ok', { FAKE_CLAUDE_RESULT: result('PARTIEL', 'attentes', block) });
+    assert.equal(metaOf(id).status, 'PARTIEL');
+    const parsed = parseAttentesFile(JSON.parse(readFileSync(feedPath(id, ATTENTES_FILE), 'utf8')));
+    assert.equal(parsed?.truncated, true);
+    assert.equal(parsed?.items.length, 1);
+    assert.equal(existsSync(feedPath(id, AGENDA_FILE)), false);
+    assert.equal(stdin(), `${statut}\n\n${attentesFragment}\n\nOutils proposables : aucun\n\nLis les attentes.`);
+  });
+
+  it('PANNE sans bloc : pas de fichier, ligne system au transcript, verdict conservé', () => {
+    const id = cliRun('agenda-jour', 'ok', { FAKE_CLAUDE_RESULT: 'STATUT: PANNE — agenda muet' });
+    assert.equal(metaOf(id).status, 'PANNE');
+    assert.equal(existsSync(feedPath(id, AGENDA_FILE)), false);
+    assert.match(transcript(id), /agenda : aucun bloc agenda/);
+  });
+
+  it('bloc illisible : pas de fichier, ligne system, verdict OK intact', () => {
+    const id = cliRun('attentes-jour', 'ok', { FAKE_CLAUDE_RESULT: result('OK', 'attentes', '{ pas du json') });
+    assert.equal(metaOf(id).status, 'OK');
+    assert.equal(existsSync(feedPath(id, ATTENTES_FILE)), false);
+    assert.match(transcript(id), /attentes : bloc inexploitable/);
+  });
+
+  it('un bloc agenda dans le CR d’une action sans rôle n’écrit aucun fichier ; sa consigne reste identique à l’octet', () => {
+    const id = cliRun('ordinaire', 'ok', { FAKE_CLAUDE_RESULT: result('OK', 'agenda', agendaBlock) });
+    assert.equal(existsSync(feedPath(id, AGENDA_FILE)), false);
+    assert.equal(existsSync(feedPath(id, ATTENTES_FILE)), false);
+    assert.equal(stdin(), `${statut}\n\nOutils proposables : aucun\n\nBonjour.`);
+    assert.ok(!stdin().includes(agendaFragment) && !stdin().includes(attentesFragment));
+  });
+
+  it('le snapshot du run porte fournit', () => {
+    assert.equal((metaOf(cliRun('agenda-jour', 'ok')).action as { provides?: string }).provides, 'agenda');
+    assert.equal((metaOf(cliRun('attentes-jour', 'ok')).action as { provides?: string }).provides, 'attentes');
+  });
+});
+
+describe('providedPreamblePath et lecture silencieuse (#48)', () => {
+  it('providedPreamblePath : fragment du rôle todo, agenda, attentes ; null sinon', () => {
+    assert.equal(providedPreamblePath('todo'), path.join(root, 'prompts', '_todo.md'));
+    assert.equal(providedPreamblePath('agenda'), path.join(root, 'prompts', '_agenda.md'));
+    assert.equal(providedPreamblePath('attentes'), path.join(root, 'prompts', '_attentes.md'));
+    for (const other of ['recette', 'brouillon', 'pieces', 'proposition-notion', undefined, null, 'toString', '']) assert.equal(providedPreamblePath(other), null);
+  });
+
+  it('isQuietTodoRead : OK et PARTIEL silencieux pour todo, agenda, attentes ; le reste reste visible', () => {
+    for (const provides of ['todo', 'agenda', 'attentes']) {
+      assert.equal(isQuietTodoRead({ provides }, 'OK'), true, provides);
+      assert.equal(isQuietTodoRead({ provides }, 'PARTIEL'), true, provides);
+      for (const status of ['PANNE', 'ECHEC', 'TIMEOUT', 'A_REPONDRE', 'A_VALIDER']) assert.equal(isQuietTodoRead({ provides }, status), false, `${provides} ${status}`);
+    }
+    for (const action of [{ provides: 'recette' }, { provides: 'brouillon' }, {}, null, 'x', undefined]) assert.equal(isQuietTodoRead(action, 'OK'), false);
   });
 });

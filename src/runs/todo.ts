@@ -175,12 +175,16 @@ export function todoFileContent(list: TodoList): { schemaVersion: 1; truncated: 
   return { schemaVersion: 1, truncated: list.truncated, items: list.items };
 }
 
+/** Rôles à cache dont une lecture réussie est silencieuse : la to-do (ADR-0030), l'agenda et les attentes (ADR-0055). */
+const QUIET_ROLES: ReadonlySet<unknown> = new Set(['todo', 'agenda', 'attentes']);
+
 /**
- * Lecture de la to-do réussie (OK ou PARTIEL) d'une action qui fournit `todo` : silencieuse. Elle n'entre ni dans la
- * boîte CR ni dans les toasts, la liste affichée en est le compte rendu ; PANNE, ECHEC, TIMEOUT et le reste restent
- * visibles comme pour tout run (ADR-0030). L'instantané relu ne sert qu'à l'affichage, jamais à une ligne de commande.
+ * Lecture réussie (OK ou PARTIEL) d'une action qui fournit `todo`, `agenda` ou `attentes` : silencieuse. Elle n'entre ni
+ * dans la boîte CR ni dans les toasts ni dans « À décider », la liste affichée en est le compte rendu ; PANNE, ECHEC,
+ * TIMEOUT et le reste restent visibles comme pour tout run (ADR-0030, ADR-0055). L'instantané relu ne sert qu'à
+ * l'affichage, jamais à une ligne de commande.
  */
 export function isQuietTodoRead(action: unknown, status: string): boolean {
   if (typeof action !== 'object' || action === null) return false;
-  return (action as { provides?: unknown }).provides === 'todo' && (status === 'OK' || status === 'PARTIEL');
+  return QUIET_ROLES.has((action as { provides?: unknown }).provides) && (status === 'OK' || status === 'PARTIEL');
 }
