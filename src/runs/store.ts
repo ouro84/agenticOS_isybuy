@@ -8,11 +8,12 @@ import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, renameSyn
 import { hostname, uptime } from 'node:os';
 import path from 'node:path';
 import { AGENTICOS_ROOT, currentConfig } from '../config.ts';
-import { readRunTrigger } from '../autonomy/triggers.ts';
+import { KEY_PATTERN, readRunTrigger } from '../autonomy/triggers.ts';
 import type { RunTrigger } from '../autonomy/triggers.ts';
 import { ID_PATTERN, questionsParamOf, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { PrepareRecord } from '../runners/prepare.ts';
+import { EVENT_REF_PATTERN, EVENT_TYPE_PATTERN } from './events.ts';
 import { isModelChoice, isModelId, readCostByModel } from './model.ts';
 import type { ModelChoice } from './model.ts';
 import type { ParamValues } from './params.ts';
@@ -113,6 +114,25 @@ export interface AutoFollowUp {
   reason?: string;
 }
 
+/** Issue du départ d'un événement relevé par une sonde (#46, ADR-0052). */
+export const DECLENCHEMENT_ISSUES = ['lance', 'doublon', 'refuse', 'erreur', 'invalide'] as const;
+export type DeclenchementIssue = (typeof DECLENCHEMENT_ISSUES)[number];
+/** Entrées de `declenchements` au plus (autant que d'événements d'un bloc). */
+export const MAX_DECLENCHEMENTS = 50;
+
+/**
+ * Ce que le worker a fait d'un événement du bloc `evenements` d'une sonde (D292) ; écrit par le worker de la sonde seul.
+ * `cle` : null quand la clé n'a pas pu se composer (issue `invalide`). `runId` : le run lancé, ou celui qui avait déjà la clé.
+ */
+export interface Declenchement {
+  evenement: string;
+  ref: string;
+  cle: string | null;
+  issue: DeclenchementIssue;
+  runId?: string;
+  raison?: string;
+}
+
 export interface RunMeta {
   /** 1 depuis ADR-0010 ; 0 pour un meta.json antérieur, sans le champ. */
   schemaVersion: number;
@@ -201,6 +221,8 @@ export interface RunMeta {
   autoFollowUp?: AutoFollowUp | null;
   /** Départ d'un déclencheur d'événement (#45, ADR-0050), champ de lien écrit par createRun seul ; absent sinon. Mal formé à la relecture : null. */
   declencheur?: RunTrigger | null;
+  /** Départs d'une sonde d'événements (#46, ADR-0052), écrits par son worker seulement si l'instantané déclare `declenche` et que le bloc `evenements` existe. Relu : revalidé, sinon null. */
+  declenchements?: Declenchement[] | null;
   /** Résumé du CR en une phrase (ligne RESUME, ADR-0048), écrit par le worker après la garde ; absent sans phrase. Relu : revalidé, sinon null. */
   resume?: string | null;
 }
@@ -458,6 +480,8 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     ...(Object.hasOwn(raw, 'autoFollowUp') && { autoFollowUp: readAutoFollowUp(raw.autoFollowUp) }),
     // Départ d'un déclencheur (ADR-0050) : absent hors déclencheur ; présent mais mal formé = null (compte dans le plafond).
     ...(Object.hasOwn(raw, 'declencheur') && { declencheur: readRunTrigger(raw.declencheur) }),
+    // Départs d'une sonde (ADR-0052) : absent hors sonde ; mal formé = null.
+    ...(Object.hasOwn(raw, 'declenchements') && { declenchements: readDeclenchements(raw.declenchements) }),
     // Résumé (ADR-0048) : donnée synchronisée, donc modifiable ; repassé par la garde, sinon null.
     ...(Object.hasOwn(raw, 'resume') && { resume: parseResume(raw.resume).resume ?? null }),
   };
@@ -502,6 +526,32 @@ export function readAutoFollowUp(raw: unknown): AutoFollowUp | null {
     follow.reason = reason;
   }
   return follow;
+}
+
+/** Champ `declenchements` relu (donnée synchronisée) : liste de 50 entrées au plus, chacune de forme stricte ; une seule mal formée ou un autre type : null. */
+export function readDeclenchements(raw: unknown): Declenchement[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_DECLENCHEMENTS) return null;
+  const list: Declenchement[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) return null;
+    const { evenement, ref, cle, issue, runId, raison } = item;
+    if (typeof evenement !== 'string' || !EVENT_TYPE_PATTERN.test(evenement)) return null;
+    if (typeof ref !== 'string' || !EVENT_REF_PATTERN.test(ref)) return null;
+    if (cle !== null && (typeof cle !== 'string' || !KEY_PATTERN.test(cle))) return null;
+    if (typeof issue !== 'string' || !(DECLENCHEMENT_ISSUES as readonly string[]).includes(issue)) return null;
+    const entry: Declenchement = { evenement, ref, cle, issue: issue as DeclenchementIssue };
+    if (runId !== undefined) {
+      if (typeof runId !== 'string' || !isRunIdShape(runId)) return null;
+      entry.runId = runId;
+    }
+    if (raison !== undefined) {
+      const text = boundedText(raison, 300);
+      if (text === null) return null;
+      entry.raison = text;
+    }
+    list.push(entry);
+  }
+  return list;
 }
 
 const PREPARE_STATUSES: readonly string[] = ['OK', 'PANNE', 'ARRETE'];

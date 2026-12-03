@@ -20,10 +20,12 @@ import type { ScriptResult } from '../runners/script.ts';
 import { questionsParamOf, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import { subjectContextFor } from '../subjects/attachments.ts';
 import { readPieces } from '../subjects/pieces.ts';
-import type { Action, ClaudeAction, PrepareStep } from '../registry/schema.ts';
+import type { Action, ClaudeAction, PrepareStep, TriggerRule } from '../registry/schema.ts';
 import { continuationCostByModel, differentialCost, referenceCost } from './continue.ts';
 import { correctionsContextFor } from './corrections.ts';
 import { runAutoFollowUp } from './auto.ts';
+import { readEventsBlock, readTriggerTable, runDeclenchements } from './declenche.ts';
+import type { TriggerEvent } from './events.ts';
 import { isModelId, modelCosts } from './model.ts';
 import { LockTimeoutError, withQueueLock } from './lock.ts';
 import {
@@ -44,6 +46,13 @@ import {
   appendTranscript, finishRun, isAlive, isRunIdShape, normalizeMeta, readMeta, readQuestionsFrom, readStopRequest, runPath, STOP_FILE, updateMetaUnlessFinal, writeJsonAtomic,
 } from './store.ts';
 import type { RunMeta, StopRequest } from './store.ts';
+
+/** Départs que la sonde d'un run fini doit lancer (ADR-0052) : table de l'instantané et événements du bloc. */
+interface PendingTriggers {
+  sourceId: string;
+  rules: TriggerRule[];
+  events: TriggerEvent[];
+}
 
 export interface Outcome {
   status: RunStatus;
@@ -305,21 +314,24 @@ export async function runWorker(id: string): Promise<void> {
   }
   // Plafond atteint (ADR-0050) : le run de déclencheur dont le rang égale le plafond le dit dès son démarrage. Ne lève jamais.
   if (!wasFinal) notifyCapReached(id);
+  let pending: PendingTriggers | undefined;
   try {
-    await runWorkerCore(id);
+    pending = await runWorkerCore(id);
   } finally {
     if (!wasFinal) {
       // Échelle d'autonomie (ADR-0047) : geste automatique avant le toast, qui le dit. Ne lève jamais ; rien d'écrit
       // pour une action qui n'est pas au niveau automatique.
       await runAutoFollowUp(id);
       notifyRunEnd(id);
+      // Sonde d'événements (ADR-0052) : départs un par un, après le statut final ; la trace va dans meta.json. Ne lève jamais.
+      if (pending !== undefined) await runDeclenchements(id, pending.sourceId, pending.rules, pending.events);
       // Le toast meurt avec le worker (cli.ts sort aussitôt) : on attend sa fin, plafonnée.
       await awaitToasts();
     }
   }
 }
 
-async function runWorkerCore(id: string): Promise<void> {
+async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
   // Run déjà final (marqué « worker jamais démarré » par un lecteur trop tôt) : sortir sans rien écrire (ADR-0010).
   if (isFinal(readMeta(id).status)) return;
   // Stop lu avant tout, avant même le pid.
@@ -448,7 +460,7 @@ async function runWorkerCore(id: string): Promise<void> {
         if (action.provides === 'todo') writeTodoCache(id, run.result?.result ?? '');
         const finalText = typeof run.result?.result === 'string' ? run.result.result : null;
         const resume = resumeFields(id, readResume(outcome.status, finalText === null ? null : finalText.split(/\r?\n/), 1));
-        finishOwn(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs, stop), {
+        const finished = finishOwn(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs, stop), {
           ...treatedFields(id, meta, run.result?.result ?? ''),
           ...outputs(action),
           proposals: parsed.proposals,
@@ -463,6 +475,17 @@ async function runWorkerCore(id: string): Promise<void> {
           permissionDenials: run.result?.permission_denials ?? null,
           ...resume,
         });
+        // Sonde d'événements (ADR-0052) : seulement pour une action dont l'instantané déclare `declenche` (posé depuis le
+        // registre au lancement), run sans parent, issue OK ou PARTIEL écrite par ce worker. Un bloc absent n'écrit rien.
+        if (finished !== null && (outcome.status === 'OK' || outcome.status === 'PARTIEL') && !meta.parentRunId && action.declenche !== undefined) {
+          const rules = readTriggerTable(action.declenche, meta.actionId);
+          if (rules === null) {
+            appendTranscript(id, { stream: 'system', line: 'evenements : table declenche de l’instantané illisible, aucun événement lancé' });
+            return;
+          }
+          const parsed = readEventsBlock(id, finalText ?? '');
+          if (parsed.events.length > 0) return { sourceId: meta.actionId, rules, events: parsed.events };
+        }
         return;
       }
       case 'cloud-trigger':

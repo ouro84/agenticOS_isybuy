@@ -17,8 +17,8 @@ import { readPieces } from '../subjects/pieces.ts';
 import { isFinal } from '../runs/status.ts';
 import { isQuietTodoRead } from '../runs/todo.ts';
 import type { RunStatus } from '../runs/status.ts';
-import { readRunAuto } from '../runs/store.ts';
-import type { RunAuthorization, RunMarks, RunMeta } from '../runs/store.ts';
+import { readDeclenchements, readRunAuto } from '../runs/store.ts';
+import type { Declenchement, RunAuthorization, RunMarks, RunMeta } from '../runs/store.ts';
 import { composeQuestionsText, decisionMarkOf, isLocked, openQuestionIds, paramsForSend, questionStates, sendStateOf, stringParams, treatedOf } from '../runs/sends.ts';
 import type { QuestionState, SendState, SendView } from '../runs/sends.ts';
 import type { TreatedItem } from '../runs/treated.ts';
@@ -616,6 +616,11 @@ export interface RunDetail extends RunSummary, ChainView {
    * par le motif de l'ADR-0050, null sinon. Absente du résumé des listes.
    */
   automaticKey?: string | null;
+  /**
+   * Départs de la sonde d'événements (#46, ADR-0052), tels que relus (revalidés) ; null quand le run n'en porte pas.
+   * Absent du résumé des listes.
+   */
+  declenchements?: Declenchement[] | null;
   marks: RunMarks;
   /** Pièces du sujet choisies au lancement (ADR-0045) : `pj:<nom>` ou `lien:<url>`, forme revérifiée ; liste vide si aucune. */
   subjectPieces: string[];
@@ -764,6 +769,7 @@ export function runDetail(
     ...runSummary(entry),
     ...chain,
     automaticKey: automaticKeyOf(entry.meta),
+    declenchements: readDeclenchements(entry.meta.declenchements),
     // Copie sans `outputs` : les chemins absolus des fichiers produits ne quittent pas le serveur (#98).
     meta: withoutOutputs(entry.meta),
     // La marque `qualite` (ADR-0039) est une donnée relue du disque que rien n'affiche dans le détail : elle ne sort pas du serveur.
