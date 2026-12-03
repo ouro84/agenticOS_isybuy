@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ApiError } from '../web/src/api.ts';
-import type { Proposal, RunDetail, RunSummary } from '../web/src/api.ts';
+import type { PieceItem, Proposal, RunDetail, RunSummary } from '../web/src/api.ts';
 import type { BatchApi, DecideItem, DecideKind } from '../web/src/decideApi.ts';
 import { planBatch, runBatch } from '../web/src/decideBatch.ts';
 import type { BatchStep } from '../web/src/decideBatch.ts';
@@ -128,6 +128,7 @@ function fakeApi(fail: Record<string, unknown> = {}) {
     authorize: (id, allow, expect) => gate({ fn: 'authorize', id, arg: allow, expect }, { id: `suite-${id}` }) as Promise<{ id: string }>,
     decide: (id, outcome) => gate({ fn: 'decide', id, arg: outcome }, {}),
     recette: (id, outcome) => gate({ fn: 'recette', id, arg: outcome }, {}),
+    pieces: (id, fingerprint, ecarter) => gate({ fn: 'pieces', id, arg: ecarter, expect: fingerprint }, {}),
   };
   return { api, calls, max: () => maxInFlight };
 }
@@ -250,5 +251,56 @@ describe('runBatch', () => {
   });
   it('lot vide : aucune ligne', async () => {
     assert.deepEqual(await runBatch([], fakeApi().api), []);
+  });
+});
+
+describe('collecte de pièces classée = tout écarter (#77)', () => {
+  const piece = (id: string, state: PieceItem['state'] = 'a-trancher'): PieceItem => ({
+    id, subject: { id: 's1', title: 'Sujet' }, title: 'T', url: 'https://x.example/' + id, source: 'SharePoint', reason: null, state,
+  });
+  const withPieces = (id: string, items: PieceItem[], fingerprint = 'fp-' + id): RunDetail => ({
+    ...run(id), pieces: { fingerprint, items, pending: { pieces: items.length, subjects: 1 }, error: null },
+    marks: { readAt: null }, meta: null, report: null, outputs: [], permissionDenials: null,
+  });
+  const collecte = (id: string) => item('pieces', id, { pieces: { total: 2, subjects: 1 } });
+
+  it('planBatch relit le run : empreinte et seules les pièces à trancher', async () => {
+    const plan = await planBatch([collecte('c1')], 'classify', async (id) => withPieces(id, [piece('a'), piece('b', 'ajoutee'), piece('c')]));
+    assert.deepEqual(plan.steps.map((s) => s.pieces), [{ fingerprint: 'fp-c1', ids: ['a', 'c'] }]);
+    assert.deepEqual(plan.outside, []);
+  });
+  it('relecture en échec ou plus rien à trancher : la collecte sort du lot', async () => {
+    const fetchRun = async (id: string) => {
+      if (id === 'c1') throw new Error('réseau');
+      return withPieces(id, [piece('a', 'ecartee')]);
+    };
+    const plan = await planBatch([collecte('c1'), collecte('c2')], 'classify', fetchRun);
+    assert.deepEqual(plan.steps, []);
+    assert.deepEqual(plan.skipped, [{ id: 'c1', reason: 'unreadable' }, { id: 'c2', reason: 'nothing-to-decide' }]);
+  });
+  it('ni autoriser ni refuser ne touchent une collecte', async () => {
+    for (const gesture of ['authorize', 'refuse'] as const) {
+      const plan = await planBatch([collecte('c1')], gesture, async () => { throw new Error('no'); });
+      assert.deepEqual(plan.steps, []);
+      assert.deepEqual(plan.outside.map((i) => i.run.id), ['c1']);
+    }
+  });
+  it('runBatch : un appel par collecte, joindre vide (écarter tout), issue « discarded » non annulable', async () => {
+    const f = fakeApi();
+    const lines = await runBatch([{ item: collecte('c1'), gesture: 'classify', pieces: { fingerprint: 'fp', ids: ['a', 'c'] } }], f.api);
+    assert.deepEqual(f.calls, [{ fn: 'pieces', id: 'c1', arg: ['a', 'c'], expect: 'fp' }]);
+    assert.deepEqual(lines.map((l) => l.outcome), ['discarded']);
+  });
+  it('409 pieces-changed : ligne error avec la raison du serveur', async () => {
+    const f = fakeApi({ c1: new ApiError(409, 'les pièces ont changé', null, null, null, 'pieces-changed') });
+    const lines = await runBatch([{ item: collecte('c1'), gesture: 'classify', pieces: { fingerprint: 'old', ids: ['a'] } }], f.api);
+    assert.equal(lines[0]?.outcome, 'error');
+    assert.equal(lines[0]?.message, 'les pièces ont changé');
+  });
+  it('un pas sans empreinte ni ids ne part pas', async () => {
+    const f = fakeApi();
+    const lines = await runBatch([{ item: collecte('c1'), gesture: 'classify' }], f.api);
+    assert.equal(f.calls.length, 0);
+    assert.equal(lines[0]?.outcome, 'error');
   });
 });

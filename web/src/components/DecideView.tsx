@@ -1,4 +1,4 @@
-// Écran « À décider » (#41, ADR-0038) : la file unique des questions, propositions, révisions et recettes qui attendent
+// Écran « À décider » (#41, ADR-0038) : la file unique des questions, propositions, révisions, recettes et pièces à trier qui attendent
 // une décision d'Arnaud. Variante B de la maquette (D207) : au moins 820 px, la liste compacte à gauche et l'élément
 // ouvert à droite (J et K passent de l'un à l'autre, l'élément suivant s'ouvre après une décision) ; en dessous, une
 // liste unique où l'élément se déplie sur place. `/decider?run=<id>` ouvre et fait défiler l'élément.
@@ -325,7 +325,7 @@ export function DecideView() {
     if (wide) open(id);
     else open(openId === id ? null : id);
   };
-  const renderBody = (item: DecideItem) => <DecideBody key={item.run.id} item={item} onDecided={onDecided} />;
+  const renderBody = (item: DecideItem) => <DecideBody key={item.run.id} item={item} onDecided={onDecided} onProgress={refresh} />;
 
   return (
     <main className="page page--decide">

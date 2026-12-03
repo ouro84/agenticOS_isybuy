@@ -1,16 +1,16 @@
 // Client de la file « À décider » (#41, ADR-0038). Types recopiés du contrat de `src/server/decide.ts` (lot C) : le front
 // n'importe rien de src/. Les gestes existants (autoriser, refuser, valider la révision) restent ceux d'`api.ts`, repris ici.
 
-import { acceptRevision, ApiError, authorizeRun, cancelRefusal, fetchRun, refuseRun } from './api.ts';
+import { acceptRevision, ApiError, authorizeRun, cancelRefusal, decidePieces, fetchRun, refuseRun } from './api.ts';
 import type { RunSummary } from './api.ts';
 
 export { acceptRevision, authorizeRun, cancelRefusal, fetchRun, refuseRun };
 export { decisionBody } from './refusalModel.ts';
 
-export type DecideKind = 'question' | 'proposition' | 'revision' | 'recette';
+export type DecideKind = 'question' | 'proposition' | 'revision' | 'recette' | 'pieces';
 
 /** Ordre des groupes de l'écran. */
-export const DECIDE_ORDER: readonly DecideKind[] = ['question', 'proposition', 'revision', 'recette'];
+export const DECIDE_ORDER: readonly DecideKind[] = ['question', 'proposition', 'revision', 'recette', 'pieces'];
 
 export interface DecideItem {
   kind: DecideKind;
@@ -28,6 +28,8 @@ export interface DecideItem {
   proposals?: { total: number; grantable: number; authorizable: boolean; tools: string[] };
   /** Révision : `checkValidatable(racine) === true` ; sinon « Classer » seul. */
   validatable?: boolean;
+  /** Pièces proposées par une collecte (#77, ADR-0053) : pièces à trancher du run et sujets concernés. « Classer » = tout écarter. */
+  pieces?: { total: number; subjects: number };
 }
 
 export interface DecideQueue {
@@ -107,10 +109,13 @@ export interface BatchApi {
   authorize(id: string, allow: number[], expect: string): Promise<{ id: string }>;
   decide(id: string, outcome: 'refused' | 'accepted'): Promise<unknown>;
   recette(id: string, outcome: RecetteOutcome): Promise<unknown>;
+  /** « Classer » une collecte : tout écarter (`joindre: []`), avec l'empreinte lue au récapitulatif. */
+  pieces(id: string, fingerprint: string, ecarter: string[]): Promise<unknown>;
 }
 
 export const liveBatchApi: BatchApi = {
   authorize: (id, allow, expect) => authorizeRun(id, allow, expect),
   decide: (id, outcome) => (outcome === 'accepted' ? acceptRevision(id) : refuseRun(id)),
   recette: (id, outcome) => setRecette(id, outcome),
+  pieces: (id, fingerprint, ecarter) => decidePieces(id, { fingerprint, joindre: [], ecarter }),
 };

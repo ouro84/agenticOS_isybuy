@@ -1,0 +1,95 @@
+/* Pièces proposées par la collecte du contexte (#77, ADR-0053) : classes de web/src/components/PiecesPanel.tsx et
+   SubjectPieces.tsx. Reprend les écrans 1 à 3 de la maquette validée (docs/design/sonde-collecte-46-77/maquette.html).
+   Jetons de tokens.css seulement : aucune couleur en dur. La case `.dbox` et `.pbar` viennent de decide.css. */
+.pc{display:grid;gap:14px;min-width:0}
+.pc__lead{margin:0;color:var(--color-text-muted);font-size:var(--text-small)}
+.pc-group{display:grid;gap:6px;min-width:0}
+.pc-group__head{display:grid;grid-template-columns:2.25rem minmax(0,1fr) auto;align-items:center;margin:0;min-height:36px}
+.pc-group__title{min-width:0;color:var(--color-text);font-family:var(--font-display);font-size:15.5px;font-weight:700;overflow-wrap:anywhere}
+.pc-group__title a{color:inherit;text-decoration:none}
+.pc-group__title a:hover{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--color-accent)}
+.pc-group__count{color:var(--color-text-muted);font-family:var(--font-display);font-size:14px;font-weight:700}
+.pc-list{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.pc-row{display:grid;grid-template-columns:2.25rem 32px minmax(0,1fr) auto;align-items:center;gap:0 12px;padding:10px 14px 10px 0;background:var(--color-surface-hover);border:var(--border-width) solid transparent;transition:border-color var(--motion-hover) var(--ease-out)}
+.pc-row:hover{border-color:var(--color-border-strong)}
+.pc-row:has(.dbox:checked){background:var(--color-accent-soft)}
+.pc-row__main{display:grid;gap:3px;min-width:0}
+.pc-row__title{color:var(--color-text);font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+a.pc-row__title:hover{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--color-accent)}
+.pc-row__title .icon{width:14px;height:14px;margin-left:4px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:1.8}
+.pc-row__sub{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;min-width:0;color:var(--color-text-muted);font-size:var(--text-small)}
+.pc-row__host{color:var(--color-text-faint);font-family:var(--font-mono);font-size:12.5px;overflow-wrap:anywhere}
+.pc-row__why{flex-basis:100%;color:var(--color-text-muted);overflow-wrap:anywhere}
+.pc-src{display:inline-flex;align-items:center;height:20px;padding:0 6px;border:var(--border-width) solid var(--color-border-strong);color:var(--color-text-muted);font-size:12px;font-weight:600;white-space:nowrap}
+.pc-row__state{display:inline-flex;align-items:center;gap:6px;font-size:var(--text-small);font-weight:600;white-space:nowrap}
+.pc-row__state .glyph{width:15px;height:15px}
+.pc-row[data-state='ajoutee'] .pc-row__state{color:var(--color-status-ok)}
+.pc-row[data-state='ecartee']{background:transparent;border-color:var(--color-border)}
+.pc-row[data-state='ecartee'] .pc-row__title{color:var(--color-text-muted);font-weight:500}
+.pc-row[data-state='ecartee'] .pc-row__state{color:var(--color-text-faint)}
+.pc-row[data-state='erreur']{box-shadow:inset 0 0 0 var(--border-width-control) var(--color-status-panne)}
+.pc-row[data-state='erreur'] .pc-row__state,.pc-row__err{color:var(--color-status-panne)}
+.pc-row__done{display:grid;place-items:center}
+
+/* Barre : un seul geste, collée en bas du volet ou de la page ; dans le flux sur la fiche d'un sujet */
+.pc-bar{position:sticky;bottom:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:12px 14px;background:var(--color-surface);border-top:var(--border-width) solid var(--color-border-strong)}
+.pc-bar[data-compact]{position:static;padding:4px 0 0;background:transparent;border:0}
+.pc-bar__count{margin:0;color:var(--color-text);font-family:var(--font-display);font-size:15px;font-weight:700}
+.pc-bar__count small{margin-left:6px;color:var(--color-text-muted);font-size:13px;font-weight:600}
+.pc-bar__acts{display:flex;flex-wrap:wrap;gap:8px}
+.pc-bar .btn[aria-busy='true']{cursor:progress}
+
+/* Bilan du geste et erreur : rendus dans le flux, annoncés (role="status", role="alert") */
+.pc-trace{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:0;padding:10px 14px;background:var(--color-status-ok-soft);color:var(--color-text);font-size:var(--text-small)}
+.pc-trace[data-tone='partiel']{background:var(--color-status-partiel-soft)}
+.pc-trace:empty{height:0;padding:0;overflow:hidden;background:none}
+.pc-trace:focus-visible{outline:var(--focus-width) solid var(--color-focus);outline-offset:2px}
+.pc-trace .glyph{width:15px;height:15px;margin-right:4px;color:var(--color-status-ok);vertical-align:-3px}
+.pc-trace[data-tone='partiel'] .glyph{color:var(--color-status-partiel)}
+.pc-trace a{color:var(--color-text);text-decoration-color:var(--color-accent);text-underline-offset:3px}
+.pc-error{display:flex;align-items:flex-start;gap:8px;margin:0;padding:9px 12px;background:var(--color-status-panne-soft);color:var(--color-text);font-size:var(--text-small)}
+.pc-error .glyph{flex:none;width:16px;height:16px;margin-top:2px;color:var(--color-status-panne)}
+
+/* Fiche du sujet : encart des pièces en attente et bouton « Collecter le contexte » */
+.pc-subj{display:grid;gap:10px;margin-bottom:16px;padding:14px 16px;background:var(--color-accent-soft);border:var(--border-width) solid var(--color-border-strong)}
+.pc-subj--done{padding:0;background:none;border:0}
+.pc-subj__head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px}
+.pc-subj__title{margin:0;color:var(--color-text);font-family:var(--font-display);font-size:15.5px;font-weight:700}
+.pc-subj__from{color:var(--color-text-muted);font-size:var(--text-small)}
+.pc-subj__from a{color:var(--color-text);text-decoration-color:var(--color-accent);text-underline-offset:3px}
+.pc-subj__run{display:grid;gap:10px;min-width:0}
+.pc-subj__run + .pc-subj__run{padding-top:10px;border-top:var(--border-width) solid var(--color-border-strong)}
+.pc-subj .pc-row{background:var(--color-surface)}
+.pc-subj .pc-row:has(.dbox:checked){background:var(--color-surface);border-color:var(--color-accent)}
+.pc-collect{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.pc-collect__state{display:inline-flex;align-items:center;gap:6px;color:var(--color-text-muted);font-size:var(--text-small)}
+.pc-collect__state .glyph{width:15px;height:15px;color:var(--color-status-en-cours)}
+.pc-collect .btn .icon{width:16px;height:16px}
+.pc-collect__err{flex-basis:100%;margin:0;color:var(--color-status-panne);font-size:var(--text-small)}
+
+/* Étroit : l'état de la ligne passe sous le titre ; aucun débordement horizontal dès 375 px */
+@media (max-width: 560px){
+  .pc-row{grid-template-columns:2.25rem 32px minmax(0,1fr);padding-right:10px}
+  .pc-row__state{grid-column:3;margin-top:4px}
+  .pc-group__head{grid-template-columns:2.25rem minmax(0,1fr)}
+  .pc-group__count{grid-column:2}
+  .pc-bar{padding-inline:0}
+  .pc-bar__acts,.pc-bar__acts .btn{flex:1 1 100%}
+}
+
+/* Sous 820 px, cibles de 44 px : cases, bouton du geste, bouton de collecte, liens du titre */
+@media (max-width: 819.98px){
+  .pc-row{grid-template-columns:var(--touch) 32px minmax(0,1fr) auto}
+  .pc-group__head{grid-template-columns:var(--touch) minmax(0,1fr) auto;min-height:var(--touch)}
+  .pc-bar .btn,.pc-collect .btn{min-height:var(--touch)}
+  .pc-row__title,.pc-group__title a{display:inline-block;min-height:24px;padding-block:4px}
+}
+@media (max-width: 560px){
+  .pc-row{grid-template-columns:var(--touch) 32px minmax(0,1fr)}
+  .pc-group__head{grid-template-columns:var(--touch) minmax(0,1fr)}
+}
+
+/* Mouvement réduit : le survol ne s'anime plus */
+@media (prefers-reduced-motion: reduce){
+  .pc-row{transition:none}
+}

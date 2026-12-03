@@ -12,10 +12,12 @@ import { decidedInfo, itemTitle, kindChip, lateLabel } from '../decideView.ts';
 import type { DecidedInfo } from '../decideView.ts';
 import { formatAgo } from '../format.ts';
 import { useLinkState, useRun } from '../hooks.ts';
+import { rowsOfItems } from '../piecesModel.ts';
 import { readReport } from '../runLive.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { runPath, subjectPath } from '../routes.ts';
 import { Link } from './Link.tsx';
+import { PiecesPanel } from './PiecesPanel.tsx';
 import { Proposals } from './Proposals.tsx';
 import { QuestionsPanel } from './QuestionsPanel.tsx';
 import { SkeletonLine, SkeletonZone } from './Skeleton.tsx';
@@ -239,10 +241,12 @@ function BodySkeleton() {
 interface BodyProps {
   item: DecideItem;
   onDecided: OnDecided;
+  /** Relire la file après un geste qui n'a pas tout tranché (pièces refusées, restées à trancher). */
+  onProgress?: () => void;
 }
 
 /** Corps d'un élément : relit le détail du run affiché et rend le composant du type. */
-export function DecideBody({ item, onDecided }: BodyProps) {
+export function DecideBody({ item, onDecided, onProgress }: BodyProps) {
   const { data: run, error, loading, reload } = useRun(item.run.id);
   const link = useLinkState();
   const waiting = isWaiting(loading, run, error, link);
@@ -272,6 +276,35 @@ export function DecideBody({ item, onDecided }: BodyProps) {
         reload={reload}
         onDecided={(kind) => onDecided(item, decidedInfo(kind === 'authorized' ? 'authorized' : 'refused'))}
       />
+    );
+  } else if (item.kind === 'pieces') {
+    // Collecte du contexte (#77) : le bloc de la page du run, regroupé par sujet, sans panneau autour.
+    body = run.pieces ? (
+      <>
+        <p className="dctx">
+          <span>Pièces proposées par la collecte</span>
+          <Link to={runPath(item.run.id)}>Ouvrir le run</Link>
+        </p>
+        <PiecesPanel
+          key={run.id}
+          runId={run.id}
+          fingerprint={run.pieces.fingerprint}
+          rows={rowsOfItems(run.pieces.items)}
+          grouped
+          onChanged={() => {
+            reload();
+            onProgress?.();
+          }}
+          onSettled={({ text }) => onDecided(item, { ...decidedInfo('pieces-decided'), verb: `Pièces tranchées : ${text}` })}
+        />
+      </>
+    ) : (
+      <p className="dnote" role="alert">
+        <StatusGlyph status="PARTIEL" />
+        <span>
+          Ce run n’a plus de pièces à montrer. <Link to={runPath(item.run.id)}>Ouvrir le run</Link>
+        </span>
+      </p>
     );
   } else {
     body = (

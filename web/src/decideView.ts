@@ -2,6 +2,7 @@
 // sélection, déplacement J et K. Les règles de fond (gestes, ordre des groupes) restent dans decideModel.ts et decideApi.ts.
 
 import { DECIDE_ORDER } from './decideApi.ts';
+import { piecesChip } from './piecesModel.ts';
 import type { DecideItem, DecideKind } from './decideApi.ts';
 import { isOverdue } from './decideModel.ts';
 import type { Gesture } from './decideModel.ts';
@@ -11,6 +12,7 @@ export const GROUP_TITLES: Record<DecideKind, string> = {
   proposition: 'Propositions',
   revision: 'Révisions à valider',
   recette: 'Recettes',
+  pieces: 'Pièces à trier',
 };
 
 const NBSP = ' ';
@@ -56,10 +58,11 @@ export function itemTitle(item: DecideItem): { title: string; action: string | n
   return value ? { title: value, action: item.run.label } : { title: item.run.label, action: null };
 }
 
-/** Puce de nature de la ligne : « 4 questions », « 3 propositions » ; rien pour une révision ou une recette. */
+/** Puce de nature de la ligne : « 4 questions », « 3 propositions », « 5 pièces · 3 sujets » ; rien pour une révision ou une recette. */
 export function kindChip(item: DecideItem): string | null {
   if (item.kind === 'question' && item.questions) return `${item.questions.total}${NBSP}${item.questions.total > 1 ? 'questions' : 'question'}`;
   if (item.kind === 'proposition' && item.proposals) return `${item.proposals.total}${NBSP}${item.proposals.total > 1 ? 'propositions' : 'proposition'}`;
+  if (item.kind === 'pieces' && item.pieces) return piecesChip(item.pieces);
   return null;
 }
 
@@ -135,7 +138,8 @@ export type DecideEvent =
   | 'revision-classified'
   | 'revision-validated'
   | 'recette-classified'
-  | 'recette-done';
+  | 'recette-done'
+  | 'pieces-decided';
 
 const DECIDED: Record<DecideEvent, DecidedInfo> = {
   'questions-sent': { verb: 'Questions traitées', cancel: null, follow: true },
@@ -146,6 +150,8 @@ const DECIDED: Record<DecideEvent, DecidedInfo> = {
   'revision-validated': { verb: 'Révision validée', cancel: 'decision', follow: false },
   'recette-classified': { verb: 'Recette classée', cancel: 'recette', follow: false },
   'recette-done': { verb: 'Recette faite', cancel: 'recette', follow: false },
+  // Un lien écarté ne se rouvre pas (D302) et un lien joint se retire à la main : aucun geste d'annulation.
+  'pieces-decided': { verb: 'Pièces tranchées', cancel: null, follow: false },
 };
 
 /** Trace et annulation d'un geste pris sur place (revue finale de #41 : le classement de questions ne passe plus pour un envoi). */
