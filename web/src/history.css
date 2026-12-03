@@ -798,8 +798,10 @@
 }
 .history-row__cause {
   display: flex;
+  /* Étiquettes (modèle, coût, propositions) à la ligne plutôt que hors de la cellule (#153). */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
   min-width: 0;
   color: var(--color-text-muted);
   font-size: var(--text-s);
