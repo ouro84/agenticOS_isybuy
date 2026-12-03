@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette #47 — Échéance des supports de rituel</title>
+<!-- Feuille servie par le serveur local : la maquette reprend les vraies classes de l'application. -->
+<link rel="stylesheet" href="http://127.0.0.1:4680/assets/index-kmsUqLv5.css">
+<style>
+  body { background: var(--color-bg); }
+  .mq { max-width: 1440px; margin: 0 auto; padding: 24px clamp(16px, 2.4vw, 40px) 60px; display: grid; gap: 36px; }
+  .mq__frame { display: grid; gap: 10px; }
+  .mq__cap { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--color-text); margin: 0; }
+  .mq__note { margin: 0; font-size: 14px; color: var(--color-text-muted); max-width: 92ch; line-height: 1.5; }
+  .mq__note b { color: var(--color-text); }
+  .mq__theme { justify-self: start; }
+  .mq__today { font-size: 13px; color: var(--color-text-muted); margin: 0; }
+
+  /* ---------- Marque « Lancé par » (#46, livrée) ---------- */
+  .dkind--auto { gap: 4px; background: var(--color-plate); border-color: var(--color-plate); color: var(--color-on-plate); }
+  .dkind--auto .glyph { width: 11px; height: 11px; fill: currentColor; stroke: none; }
+
+  /* ---------- Échéance d'un run (#47, nouveau) ----------
+     Puce de la même famille que .dkind (22 px, filet d'1 px, biseau néant) : un fait, pas un statut.
+     Aujourd'hui : fond accent-soft et filet accent, la seule chose qui appelle l'œil dans le groupe.
+     Passée : texte pâle, filet pointillé, ligne en fin de groupe ; jamais une couleur de statut (rien n'a échoué). */
+  .dech { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px; border: var(--border-width) solid var(--color-border-strong); color: var(--color-text); font-size: var(--text-s); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .dech .glyph { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+  .dech[data-when='today'] { border-color: var(--color-accent); background: var(--color-accent-soft); }
+  .dech[data-when='past'] { border-style: dashed; color: var(--color-text-faint); font-weight: 500; }
+  .dech__past { font-weight: 700; color: var(--color-text-muted); }
+  .ditem[data-past] .drow__label { color: var(--color-text-muted); }
+  .ditem[data-past] .badge { opacity: .72; }
+  .dctx b { color: var(--color-text); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="g-ok" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M6.5 10.2l2.4 2.4 4.6-5"/></symbol>
+    <symbol id="g-partiel" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M10 2.5v15A7.5 7.5 0 0 1 10 2.5z" fill="currentColor"/></symbol>
+    <symbol id="g-valider" viewBox="0 0 20 20"><path d="M10 2l8 8-8 8-8-8z"/><path d="M8 8.2a2 2 0 1 1 2.6 1.9c-.5.2-.6.6-.6 1.1M10 13.6v.1"/></symbol>
+    <symbol id="g-auto" viewBox="0 0 20 20"><path d="M11 2.5 4.5 11h5L9 17.5 15.5 9h-5z"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 20 20"><rect x="3" y="4.5" width="14" height="12.5" rx="1"/><path d="M3 8.5h14M7 2.5v4M13 2.5v4"/></symbol>
+  </defs>
+</svg>
+
+<main class="mq">
+  <button type="button" class="btn btn--sm mq__theme" onclick="const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'">Thème clair / sombre</button>
+
+  <!-- ===================== 1. Brouillons avec échéance ===================== -->
+  <section class="mq__frame">
+    <h2 class="mq__cap">1 · « À décider », groupe « Brouillons » — l'échéance d'un support de rituel</h2>
+    <p class="mq__note">Une action qui déclare <span class="mono">echeance: date</span> donne à ses runs une échéance : la valeur du paramètre <span class="mono">date</span>, gardée seulement si c'est une vraie date. La puce dit <b>« pour aujourd'hui »</b>, <b>« pour demain »</b>, sinon <b>« pour le mar. 8 déc. »</b>. Les brouillons se rangent par échéance la plus proche, puis ceux sans échéance par date, puis les échéances <b>passées</b> en fin de groupe (puce en pointillé, ligne éteinte). Rien ne sort seul de la file : « Relu » et « Classer » restent tes deux gestes.</p>
+    <p class="mq__today">Maquette vue le jeudi 3 décembre 2026, 18:10.</p>
+    <section class="panel dq" data-tick="A_VALIDER" aria-label="File à décider" style="max-width:860px">
+      <section class="dgroup" data-tick="accent">
+        <h2 class="dgroup__head"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Tout le groupe"></label><span class="dgroup__title">Brouillons</span><b class="dgroup__count num">5</b></h2>
+        <ul class="dgroup__rows" role="list">
+          <li class="ditem" data-open=""><div class="drow"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Sélectionner"></label>
+            <button type="button" class="drow__head" aria-expanded="true"><span class="badge" data-status="OK"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-ok"/></svg>OK</span>
+              <span class="drow__main"><span class="drow__label">Préparation du suivi QA de release<span class="mono"> · rituel-suivi-qa</span></span>
+              <span class="drow__meta"><span class="dech" data-when="today"><svg class="glyph" aria-hidden="true"><use href="#i-cal"/></svg>pour aujourd'hui</span><span class="dkind dkind--auto"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-auto"/></svg>sonde-agenda</span></span></span>
+              <span class="drow__age">hier 17:12</span></button></div>
+            <div class="dbody">
+              <p class="dctx"><span>Lancé par <b>sonde-agenda</b> le mer. 2 déc. 17:00, pour le <b>jeu. 3 déc.</b></span><a href="#">Ouvrir le run</a></p>
+              <div class="dsummary" tabindex="0" role="region" aria-label="Compte rendu"><div class="prose"><p><b>R2026.09.00.00</b>, sortie prévue le 11 déc. (6 jours ouvrés). 61 tickets, 38 clos (62 %). Recette : 4 Defect ouverts, dont 1 Bloquant (IDT-21702). 7 tickets sans mouvement depuis 7 jours. Décision attendue : garder IDT-21688 ou le sortir du périmètre.</p><p>Support : <span class="mono">journal/sorties/product-rituels/2026-12-03-suivi-qa.md</span></p></div></div>
+              <div class="pbar"><p class="pbar__count">Brouillon relu ?</p><div class="pbar__actions"><button type="button" class="btn">Classer</button><button type="button" class="btn btn--primary">Relu</button></div></div>
+            </div></li>
+          <li class="ditem"><div class="drow"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Sélectionner"></label>
+            <button type="button" class="drow__head" aria-expanded="false"><span class="badge" data-status="OK"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-ok"/></svg>OK</span>
+              <span class="drow__main"><span class="drow__label">Préparation du sprint planning<span class="mono"> · rituel-sprint-planning</span></span>
+              <span class="drow__meta"><span class="dech"><svg class="glyph" aria-hidden="true"><use href="#i-cal"/></svg>pour demain</span><span class="dkind dkind--auto"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-auto"/></svg>sonde-agenda</span><span class="dsubj">équipe RAS</span></span></span>
+              <span class="drow__age">il y a 1 h</span></button></div></li>
+          <li class="ditem"><div class="drow"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Sélectionner"></label>
+            <button type="button" class="drow__head" aria-expanded="false"><span class="badge" data-status="PARTIEL"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-partiel"/></svg>Partiel</span>
+              <span class="drow__main"><span class="drow__label">Préparation de la sprint review<span class="mono"> · rituel-sprint-review</span></span>
+              <span class="drow__meta"><span class="dech"><svg class="glyph" aria-hidden="true"><use href="#i-cal"/></svg>pour le mar. 8 déc.</span><span class="dkind dkind--auto"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-auto"/></svg>sonde-agenda</span></span></span>
+              <span class="drow__age">il y a 2 h</span></button></div></li>
+          <li class="ditem"><div class="drow"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Sélectionner"></label>
+            <button type="button" class="drow__head" aria-expanded="false"><span class="badge" data-status="OK"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-ok"/></svg>OK</span>
+              <span class="drow__main"><span class="drow__label">Pré-réponses aux Questions PO d'une release<span class="mono"> · product-reponse</span></span>
+              <span class="drow__meta"><span class="dkind dkind--auto"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-auto"/></svg>sonde-jira</span><span class="dsubj">IDT-21544</span></span></span>
+              <span class="drow__age">il y a 40 min</span></button></div></li>
+          <li class="ditem" data-past=""><div class="drow"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Sélectionner"></label>
+            <button type="button" class="drow__head" aria-expanded="false"><span class="badge" data-status="OK"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-ok"/></svg>OK</span>
+              <span class="drow__main"><span class="drow__label">Préparation du suivi QA de release<span class="mono"> · rituel-suivi-qa</span></span>
+              <span class="drow__meta"><span class="dech" data-when="past"><svg class="glyph" aria-hidden="true"><use href="#i-cal"/></svg>lun. 30 nov. · <span class="dech__past">passée</span></span><span class="dkind dkind--auto"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-auto"/></svg>sonde-agenda</span></span></span>
+              <span class="drow__age">il y a 4 j</span></button></div></li>
+        </ul>
+      </section>
+    </section>
+    <p class="mq__note"><b>Nom accessible</b> de la puce : « échéance : aujourd'hui », « échéance : mardi 8 décembre », « échéance passée : lundi 30 novembre ». <b>Run lancé à la main</b> avec une date vide : aucune échéance, la ligne se range avec les brouillons sans échéance.</p>
+  </section>
+
+  <!-- ===================== 2. Autres groupes ===================== -->
+  <section class="mq__frame">
+    <h2 class="mq__cap">2 · La même puce dans les autres groupes</h2>
+    <p class="mq__note">L'échéance vient de l'action, pas du groupe : le premier run du sprint planning finit en <span class="mono">A_REPONDRE</span> (il demande si la sélection est bonne) et entre dans « Questions » avec sa puce. L'ordre des autres groupes ne change pas. Sa suite, qui produit le support, passe ensuite dans « Brouillons ».</p>
+    <section class="panel dq" data-tick="A_VALIDER" aria-label="File à décider" style="max-width:860px">
+      <section class="dgroup" data-tick="accent">
+        <h2 class="dgroup__head"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Tout le groupe"></label><span class="dgroup__title">Questions</span><b class="dgroup__count num">1</b></h2>
+        <ul class="dgroup__rows" role="list">
+          <li class="ditem"><div class="drow"><label class="dbox__wrap"><input type="checkbox" class="dbox" aria-label="Sélectionner"></label>
+            <button type="button" class="drow__head" aria-expanded="false"><span class="badge" data-status="A_REPONDRE"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-valider"/></svg>À répondre</span>
+              <span class="drow__main"><span class="drow__label">Préparation du sprint planning<span class="mono"> · rituel-sprint-planning</span></span>
+              <span class="drow__meta"><span class="dech"><svg class="glyph" aria-hidden="true"><use href="#i-cal"/></svg>pour demain</span><span class="dkind dkind--auto"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><use href="#g-auto"/></svg>sonde-agenda</span><span class="dsubj">équipe OT</span><span class="dkind" data-tone="A_VALIDER">1 question</span></span></span>
+              <span class="drow__age">il y a 1 h</span></button></div></li>
+        </ul>
+      </section>
+    </section>
+  </section>
+</main>
+</body>
+</html>
