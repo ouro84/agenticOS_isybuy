@@ -46,7 +46,7 @@ export function CollectControl({ data, reload }: { data: SubjectDetail; reload: 
       setLaunched({ id, at: Date.now() });
       reload();
     } catch (err) {
-      const text = err instanceof ApiError && err.status === 409 && err.runId ? 'Une collecte est déjà en cours.' : err instanceof Error ? err.message : String(err);
+      const text = err instanceof ApiError && err.status === 409 && err.runId ? 'Une collecte tourne déjà (autre sujet ou passage planifié).' : err instanceof Error ? err.message : String(err);
       setError({ text, runId: err instanceof ApiError ? err.runId : null });
     } finally {
       busyRef.current = false;
@@ -88,10 +88,12 @@ export function SubjectPieces({ data, reload }: { data: SubjectDetail; reload: (
   const total = runs.reduce((sum, run) => sum + run.rows.length, 0);
   const done = runs.length === 0;
 
-  // Plus rien à trancher après un geste : le bloc part, le focus va au bilan (sinon il tomberait sur <body>).
+  // Un geste a fait disparaître le bloc d'un run (tout tranché) : le focus va au bilan, sinon il tomberait sur <body>.
+  const shownRuns = useRef(runs.length);
   useEffect(() => {
-    if (done && tally) traceEl.current?.focus();
-  }, [done, tally]);
+    if (tally && runs.length < shownRuns.current) traceEl.current?.focus();
+    shownRuns.current = runs.length;
+  }, [runs.length, tally]);
 
   if (done && tally === null) return null;
   return (

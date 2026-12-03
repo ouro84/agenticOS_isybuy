@@ -1478,14 +1478,14 @@ export function createApp(options: AppOptions): Hono {
    * processus, la limite d'ADR-0031 reste vraie. Libéré en fin de requête, quelle qu'en soit l'issue.
    */
   const busyOrigins = new Set<string>();
-  const originGuard = (error: string) => async (c: Context, next: () => Promise<void>) => {
+  const originGuard = (error: string, busyReason = 'un envoi ou une réponse de ce run est déjà en cours : réessayer dans un instant') => async (c: Context, next: () => Promise<void>) => {
     const id = c.req.param('id') ?? '';
     if (!isRunIdShape(id)) {
       await next();
       return;
     }
     if (busyOrigins.has(id)) {
-      return c.json({ error, code: 'busy', reason: 'un envoi ou une réponse de ce run est déjà en cours : réessayer dans un instant' }, 409);
+      return c.json({ error, code: 'busy', reason: busyReason }, 409);
     }
     busyOrigins.add(id);
     try {
@@ -2308,7 +2308,7 @@ export function createApp(options: AppOptions): Hono {
   app.post(
     '/api/runs/:id/pieces',
     requireJson,
-    originGuard('décision impossible'),
+    originGuard('décision impossible', 'un tri de pièces de ce run est déjà en cours : réessayer dans un instant'),
     bodyLimit({ maxSize: MAX_PIECES_BODY, onError: (c) => c.json({ error: 'corps trop long (8 Ko au plus)' }, 413) }),
     async (c) => {
       const id = c.req.param('id') ?? '';
@@ -2343,7 +2343,8 @@ export function createApp(options: AppOptions): Hono {
       }
       const decisions = loadPieceDecisions(entry.folder);
       if (decisions === null) return c.json({ error: 'pieces.json illisible : supprimer ou corriger le fichier du run' }, 503);
-      const snapshot = subjectsNow()!;
+      const snapshot = subjectsNow();
+      if (snapshot === null) return c.json({ error: 'sujets indisponibles' }, 503);
       const view = piecesViewOf(meta, decisions, (subjectId) => snapshot.byId.get(subjectId) ?? null)!;
       const pending = new Set(view.items.filter((item) => item.state === 'a-trancher').map((item) => item.id));
       const known = new Set(pieces.map((piece) => piece.id));

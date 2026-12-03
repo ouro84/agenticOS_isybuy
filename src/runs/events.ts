@@ -4,7 +4,7 @@
 // `ref` et `cible` ne servent qu'à composer la clé d'ADR-0050 et les params du gabarit, jamais une consigne.
 
 import { KEY_PATTERN } from '../autonomy/triggers.ts';
-import { parseArrayBlock } from './blocks.ts';
+import { capWarnings, parseArrayBlock } from './blocks.ts';
 import { cut, own, sanitize } from './proposals.ts';
 
 export const MAX_EVENTS = 50;
@@ -68,7 +68,7 @@ export function parseEvents(report: string): ParsedEvents {
       seen.add(key);
       events.push({ type, ref, cible });
     }
-    return { absent: false, events, error: null, warnings };
+    return { absent: false, events, error: null, warnings: capWarnings(warnings) };
   } catch {
     return { absent: false, events: [], error: 'Analyse du bloc evenements impossible.', warnings: [] };
   }

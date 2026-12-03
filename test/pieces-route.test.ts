@@ -38,6 +38,7 @@ let runs: Record<string, any>[];
 let calls: LaunchRequest[];
 let launcher: Launcher;
 let counter = 0;
+const reportBodies = new Map<string, string>();
 
 const journeys: Journey[] = [{
   id: 'produit', label: 'Produit', provider: 'AgentPO', source: { file: 'x.yaml', line: 1 },
@@ -80,9 +81,9 @@ function writeRun(pieces: Piece[] | null, options: { provides?: string | null; m
 }
 const decisionsPath = (id: string) => path.join(runsDir, id, PIECES_FILE);
 
-function makeApp(options: { gate?: LaunchGate; launch?: Launcher | null } = {}) {
+function makeApp(options: { gate?: LaunchGate; launch?: Launcher | null; subjects?: Pick<SubjectIndex, 'current'> } = {}) {
   const index = {
-    list: () => runs, get: (id: string) => runs.find((run) => run.folder === id), report: () => null, errors: () => [], epoch: 1, startedAt: 0,
+    list: () => runs, get: (id: string) => runs.find((run) => run.folder === id), report: (id: string) => (reportBodies.has(id) ? { frontmatter: {}, body: reportBodies.get(id) } : null), errors: () => [], epoch: 1, startedAt: 0,
   } as unknown as IndexReader;
   const marks = new MarksStore({ index: { ...index, setMarks: () => {} } as never });
   const launch = options.launch === null ? undefined : (options.launch ?? ((request: LaunchRequest) => launcher(request)));
@@ -91,7 +92,7 @@ function makeApp(options: { gate?: LaunchGate; launch?: Launcher | null } = {}) 
     registry: { actions: registry.actions, journeys }, registryFile: path.join(root, 'actions.yaml'),
     ...(launch !== undefined && { launch }),
     ...(options.gate !== undefined && { gate: options.gate }),
-    subjects: new SubjectIndex({ dir: subjectsDir }),
+    subjects: options.subjects ?? new SubjectIndex({ dir: subjectsDir }),
   });
 }
 type TestApp = ReturnType<typeof makeApp>;
@@ -143,6 +144,7 @@ after(() => {
 beforeEach(() => {
   runs = [];
   calls = [];
+  reportBodies.clear();
   rmSync(runsDir, { recursive: true, force: true });
   mkdirSync(runsDir);
   for (const name of ['refonte', 'pointage']) rmSync(path.join(subjectsDir, name), { recursive: true, force: true });
@@ -199,6 +201,23 @@ describe('POST /api/runs/:id/pieces : nominal', () => {
     const after = (await detail(app, id)).pieces;
     assert.deepEqual(after.items.map((item: any) => item.state), ['ajoutee', 'ecartee', 'a-trancher']);
     assert.deepEqual(after.pending, { pieces: 1, subjects: 1 });
+  });
+
+  it('le compte rendu d’un run fournit: pieces ne montre pas le bloc brut ; un autre run garde le sien ; report.md reste intact', async () => {
+    const fence = String.fromCharCode(96).repeat(3);
+    const body = `# Collecte\n\nDeux liens trouvés.\n\n${fence}pieces\n[{"sujet":"refonte","titre":"CDC","url":"https://sharepoint.example/aaaaaa","source":"SharePoint"}]\n${fence}\n\nFin.`;
+    const collecte = writeRun([A]);
+    const ordinaire = writeRun(null, { provides: null });
+    reportBodies.set(collecte, body);
+    reportBodies.set(ordinaire, body);
+    const app = makeApp();
+    const shown = (await detail(app, collecte)).report.body as string;
+    assert.ok(!shown.includes('pieces'), shown);
+    assert.ok(!shown.includes('sharepoint.example'), shown);
+    assert.match(shown, /Deux liens trouvés\./);
+    assert.match(shown, /Fin\./);
+    const kept = (await detail(app, ordinaire)).report.body as string;
+    assert.ok(kept.includes(fence + 'pieces'), 'un run sans le rôle pieces garde son compte rendu tel quel');
   });
 
   it('un run ordinaire : pieces null dans le détail', async () => {
@@ -362,6 +381,56 @@ describe('POST /api/runs/:id/pieces : refus', () => {
   });
 });
 
+describe('POST /api/runs/:id/pieces : un seul tri à la fois par run', () => {
+  it('deux POST concurrents, le lanceur bloqué : le second reçoit 409 busy avec un motif propre aux pièces, le premier aboutit', async () => {
+    const id = writeRun([A, B]);
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    let started!: () => void;
+    const reached = new Promise<void>((resolve) => { started = resolve; });
+    launcher = async (request) => {
+      calls.push(request);
+      started();
+      await blocked;
+      return attachCli(request);
+    };
+    const app = makeApp();
+    const first = decide(app, id, { fingerprint: fp(A, B), joindre: [A.id], ecarter: [B.id] });
+    await reached;
+    const second = await decide(app, id, { fingerprint: fp(A, B), joindre: [A.id], ecarter: [B.id] });
+    assert.equal(second.status, 409);
+    assert.equal(second.json.code, 'busy');
+    assert.match(second.json.reason, /un tri de pièces de ce run est déjà en cours/);
+    assert.doesNotMatch(second.json.reason, /envoi|réponse/);
+    assert.equal(calls.length, 1, 'un seul lancement : le second POST n’a rien lancé');
+    release();
+    const done = await first;
+    assert.equal(done.status, 200, JSON.stringify(done.json));
+    // Libéré en fin de requête : un nouveau tri du même run n’est plus « busy » (ici : pièces déjà tranchées, 422).
+    const third = await decide(app, id, { fingerprint: fp(A, B), joindre: [A.id], ecarter: [B.id] });
+    assert.equal(third.status, 422);
+  });
+});
+
+describe('POST /api/runs/:id/pieces : sujets indisponibles', () => {
+  it('l’instantané des sujets disparaît en cours de requête : 503 { error: sujets indisponibles }, rien n’est lancé ni écrit', async () => {
+    // La garde d'écriture et la route lisent l'instantané à des moments différents : on le retire à chaque rang d'appel
+    // jusqu'à toucher celui de la route (le « ! » d'avant plantait en 500).
+    const seen = new Set<string>();
+    for (let drop = 1; drop <= 12; drop++) {
+      const id = writeRun([A]);
+      const real = new SubjectIndex({ dir: subjectsDir });
+      let reads = 0;
+      const app = makeApp({ subjects: { current: () => (++reads === drop ? (null as never) : real.current()) } });
+      const { status, json } = await decide(app, id, { fingerprint: fp(A), joindre: [], ecarter: [A.id] });
+      assert.notEqual(status, 500, `rang ${drop}`);
+      seen.add(`${status} ${json?.error}`);
+    }
+    assert.ok(seen.has('503 sujets indisponibles'), [...seen].join(' | '));
+    assert.equal(calls.length, 0, 'ecarter seul ne lance rien');
+  });
+});
+
 describe('POST /api/runs/:id/pieces : garde', () => {
   it('sans X-AgenticOS, depuis une autre origine ou en cross-site : refusé avant la route, rien n’est lancé', async () => {
     const id = writeRun([A]);
@@ -442,7 +511,7 @@ describe('GET /api/subjects/:id : pendingPieces et collect', () => {
 
   it('collect null sans action du rôle', async () => {
     const app = createApp({
-      index: { list: () => [], get: () => undefined, report: () => null, errors: () => [], epoch: 1, startedAt: 0 } as unknown as IndexReader,
+      index: { list: () => [], get: () => undefined, report: (id: string) => (reportBodies.has(id) ? { frontmatter: {}, body: reportBodies.get(id) } : null), errors: () => [], epoch: 1, startedAt: 0 } as unknown as IndexReader,
       marks: new MarksStore({ index: { list: () => [], setMarks: () => {} } as never }), search: new SearchIndex(), distDir: root, getPort: () => 1,
       registry: { actions: [], journeys }, subjects: new SubjectIndex({ dir: subjectsDir }),
     });

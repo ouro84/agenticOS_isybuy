@@ -223,3 +223,39 @@ export async function decidePieces(
   persist();
   return results;
 }
+
+/** Bornes de la lecture des runs précédents d'une action (liens écartés qui ne reviennent pas, D302) : 90 jours, 200 runs. */
+export const DECLINED_LOOKBACK_DAYS = 90;
+export const DECLINED_LOOKBACK_RUNS = 200;
+
+/**
+ * Ids de pièces `ecartee` dans les `pieces.json` des runs précédents de la même action (D302 : un lien écarté ne revient pas).
+ * Lecture seule, aucun écrivain nouveau : les plus récents d'abord, 200 runs de l'action au plus, 90 jours au plus ; un run
+ * dont le meta.json ou le pieces.json est illisible est sauté. `runNames` : noms des dossiers de `runs/` (le worker les lit).
+ * Ne lève jamais.
+ */
+export function declinedPieceIds(
+  actionId: string, selfId: string, runNames: readonly string[], readRunMeta: (id: string) => Pick<RunMeta, 'actionId' | 'createdAt'>,
+  now: number = Date.now(),
+): Set<string> {
+  const declined = new Set<string>();
+  const oldest = now - DECLINED_LOOKBACK_DAYS * 86_400_000;
+  const shape = new RegExp(`^\\d{8}-\\d{6}-${actionId.replace(/[^a-z0-9-]/gi, '')}-[0-9a-f]{4}$`);
+  let seen = 0;
+  for (const name of [...runNames].sort().reverse()) {
+    if (seen >= DECLINED_LOOKBACK_RUNS) break;
+    if (name === selfId || !isRunIdShape(name) || !shape.test(name)) continue;
+    try {
+      const meta = readRunMeta(name);
+      if (meta.actionId !== actionId) continue;
+      if (Date.parse(meta.createdAt) < oldest) break;
+      seen++;
+      const decisions = loadPieceDecisions(name);
+      if (decisions === null) continue;
+      for (const [id, decision] of Object.entries(decisions.decisions)) if (decision.outcome === 'ecartee') declined.add(id);
+    } catch {
+      // meta.json ou pieces.json illisible : ce run ne dit rien.
+    }
+  }
+  return declined;
+}

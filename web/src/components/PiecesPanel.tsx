@@ -9,8 +9,8 @@ import { ApiError, decidePieces } from '../api.ts';
 import type { PiecesView } from '../api.ts';
 import { hm } from '../homeData.ts';
 import {
-  barText, gestureError, gestureLabel, groupBySubject, groupCheckState, hostOf, isPending, keepChecked, mergeRows, outcomesOf, piecesUnit,
-  planGesture, rowsOfItems, rowState, safeHref, stateLabel, subjectLabel, tally, toggleRows, traceSegments, traceText,
+  barText, gestureError, gestureLabel, groupBySubject, groupCheckState, isPending, keepChecked, mergeRows, outcomesOf, piecesUnit,
+  isStaleGesture, planGesture, rowsOfItems, rowState, safeHref, stateLabel, subjectLabel, tally, toggleRows, traceSegments, traceText,
 } from '../piecesModel.ts';
 import type { LocalOutcome, PieceGroup, PieceRow, Tally } from '../piecesModel.ts';
 import { subjectPath } from '../routes.ts';
@@ -92,9 +92,12 @@ function Row({ row, checked, onCheck }: { row: PieceRow; checked: boolean; onChe
         ) : (
           <span className="pc-row__title">{row.title}</span>
         )}
+        {/* URL entière, jamais abrégée au milieu : une adresse longue ferait sortir des données au clic sans que l'œil la voie. */}
+        <span className="pc-row__url" title={row.url}>
+          {row.url}
+        </span>
         <span className="pc-row__sub">
           <span className="pc-src">{row.source}</span>
-          <span className="pc-row__host">{hostOf(row.url)}</span>
           {state === 'erreur' && row.message ? <span className="pc-row__why pc-row__err">{row.message}</span> : null}
           {!done && row.reason ? <span className="pc-row__why">{row.reason}</span> : null}
         </span>
@@ -179,7 +182,7 @@ export function PiecesPanel({ runId, fingerprint, rows, grouped, compact = false
       const status = err instanceof ApiError ? err.status : 0;
       const code = err instanceof ApiError ? err.code : null;
       setError(gestureError(status, code, err instanceof Error ? err.message : String(err)));
-      if (status === 409 && code === 'pieces-changed') onChanged();
+      if (isStaleGesture(status, code)) onChanged();
     } finally {
       busyRef.current = false;
       setBusy(false);

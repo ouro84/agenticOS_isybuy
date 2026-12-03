@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { PendingPiece, PieceItem } from '../web/src/api.ts';
 import {
-  barText, collectElapsed, gestureError, gestureLabel, groupBySubject, groupCheckState, groupPendingByRun, hostOf, isPending, keepChecked, mergeRows,
+  barText, collectElapsed, gestureError, gestureLabel, groupBySubject, groupCheckState, groupPendingByRun, isPending, isStaleGesture, keepChecked, mergeRows,
   outcomesOf, piecesChip, piecesUnit, planGesture, rowState, rowsOfItems, rowsOfPending, safeHref, stateLabel, subjectLabel, tally, toggleRows,
   traceSegments, traceText,
 } from '../web/src/piecesModel.ts';
@@ -125,14 +125,16 @@ describe('trace du bilan', () => {
 });
 
 describe('messages et libellés', () => {
-  it('409 pieces-changed invite à recharger ; 429 dit de réessayer ; le reste passe tel quel', () => {
-    assert.match(gestureError(409, 'pieces-changed', 'x'), /ont changé.*se recharge/);
+  it('liste périmée (409 pieces-changed ou no-pieces, 422 already-decided ou unknown-piece) : relire et refaire le tri ; 429 dit de réessayer ; le reste passe tel quel', () => {
+    for (const [status, code] of [[409, 'pieces-changed'], [409, 'no-pieces'], [422, 'already-decided'], [422, 'unknown-piece']] as const) {
+      assert.equal(isStaleGesture(status, code), true, `${status} ${code}`);
+      assert.equal(gestureError(status, code, 'x'), 'La liste a changé : rechargée, refaire le tri.');
+    }
+    assert.equal(isStaleGesture(422, 'duplicate'), false);
+    assert.equal(isStaleGesture(409, 'busy'), false);
+    assert.equal(isStaleGesture(409, null), false);
     assert.match(gestureError(429, null, 'x'), /réessayer/);
     assert.equal(gestureError(503, null, 'pieces.json illisible'), 'pieces.json illisible');
-  });
-  it('hôte de l’URL, et adresse entière si illisible', () => {
-    assert.equal(hostOf('https://isybuy.sharepoint.com/sites/x?a=1'), 'isybuy.sharepoint.com');
-    assert.equal(hostOf('pas une url'), 'pas une url');
   });
   it('lien externe : http ou https seulement', () => {
     assert.equal(safeHref('https://exemple.test/a'), 'https://exemple.test/a');
@@ -184,7 +186,8 @@ describe('câblage (lu dans les sources)', () => {
     assert.doesNotMatch(tsx, /[^-]disabled=/);
     assert.match(tsx, /role="status"/);
     assert.match(tsx, /decidePieces\(runId, \{ fingerprint, joindre: plan\.joindre, ecarter: plan\.ecarter \}\)/);
-    assert.match(tsx, /pieces-changed/);
+    assert.match(tsx, /isStaleGesture\(status, code\)\) onChanged\(\)/);
+    assert.match(tsx, /className="pc-row__url" title=\{row\.url\}/);
   });
   it('page du run : le bloc est sous le compte rendu, quand le détail porte des pièces', () => {
     const tsx = read('components', 'RunDetailView.tsx');
@@ -205,11 +208,15 @@ describe('câblage (lu dans les sources)', () => {
     assert.match(tsx, /launchRun\(collect\.actionId, \{\}, data\.subject\.id\)/);
     assert.match(tsx, /Collecter le contexte/);
     assert.match(tsx, /voir le run/);
+    assert.ok(tsx.includes("Une collecte tourne déjà (autre sujet ou passage planifié)."));
+    assert.ok(tsx.includes("if (tally && runs.length < shownRuns.current) traceEl.current?.focus()"));
   });
   it('feuille : aucune couleur en dur, cibles de 44 px et mouvement réduit', () => {
     const css = read('pieces.css');
     assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(/);
     assert.match(css, /var\(--touch\)/);
     assert.match(css, /prefers-reduced-motion: reduce/);
+    assert.match(css, /\.pc-row__url\{[^}]*font-family:var\(--font-mono\)[^}]*white-space:nowrap[^}]*text-overflow:ellipsis/);
+    assert.match(css, /\.pc-row:hover \.pc-row__url,\.pc-row:focus-within \.pc-row__url\{[^}]*overflow-wrap:anywhere/);
   });
 });

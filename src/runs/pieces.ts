@@ -5,7 +5,7 @@
 
 import { createHash } from 'node:crypto';
 import { httpUrlProblem, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
-import { parseArrayBlock } from './blocks.ts';
+import { capWarnings, parseArrayBlock } from './blocks.ts';
 import { cut, isRecord, own, sanitize } from './proposals.ts';
 
 export const MAX_PIECES = 50;
@@ -15,8 +15,13 @@ export const MAX_PIECE_TITLE = 120;
 export const MAX_PIECE_SOURCE = 30;
 export const MAX_PIECE_REASON = 200;
 
+/** Une URL plus longue ferait sortir des donn\u00e9es au clic sans que l'\u0153il la voie (revue de s\u00e9curit\u00e9) : \u00e9cart\u00e9e. */
+export const MAX_PIECE_URL = 500;
+
 const KNOWN_FIELDS = ['sujet', 'titre', 'url', 'source', 'raison'];
 const BREAKS = /[\n\r\u2028\u2029]/;
+/** Caract\u00e8res de format (U+00AD, U+2061 \u00e0 2064, U+180E, U+E0000 \u00e0 E007F\u2026) que `sanitize` laisse passer. */
+const FORMAT_CHARS = /\p{Cf}/gu;
 
 export interface Piece {
   /** 16 premiers hexadécimaux du sha256 de `sujet\nurl` : stable d'un run à l'autre. */
@@ -39,10 +44,10 @@ export function pieceId(subject: string, url: string): string {
   return createHash('sha256').update(`${subject}\n${url}`, 'utf8').digest('hex').slice(0, 16);
 }
 
-/** Texte d'une ligne : invisibles retirés, bords nettoyés, coupé à `max`. `null` si ce n'est pas une chaîne d'une ligne ou si rien ne reste. */
+/** Texte d'une ligne : invisibles et caractères de format retirés, bords nettoyés avant ET après la coupe. `null` si ce n'est pas une chaîne d'une ligne ou si rien ne reste. */
 function oneLine(raw: unknown, max: number): string | null {
   if (typeof raw !== 'string' || BREAKS.test(raw)) return null;
-  const clean = cut(sanitize(raw, false).trim(), max);
+  const clean = cut(sanitize(raw, false).replace(FORMAT_CHARS, '').trim(), max).trimEnd();
   return clean === '' ? null : clean;
 }
 
@@ -68,6 +73,8 @@ export function parsePieces(report: string): ParsedPieces {
       if (typeof url !== 'string') { warnings.push(`${label} écartée : url absente.`); continue; }
       const problem = httpUrlProblem(url);
       if (problem !== null || sanitize(url, false) !== url) { warnings.push(`${label} écartée : ${problem ?? 'URL sans caractère invisible attendue'}.`); continue; }
+      if (url.length > MAX_PIECE_URL) { warnings.push(`${label} écartée : URL de ${MAX_PIECE_URL} caractères au plus attendue.`); continue; }
+      if (url.includes('|')) { warnings.push(`${label} écartée : URL sans « | » attendue (%7C).`); continue; }
       const source = oneLine(own(item, 'source'), MAX_PIECE_SOURCE);
       if (source === null) { warnings.push(`${label} écartée : source absente, vide ou sur plusieurs lignes.`); continue; }
       let reason: string | null = null;
@@ -84,14 +91,14 @@ export function parsePieces(report: string): ParsedPieces {
       perSubject.set(subject, count + 1);
       pieces.push({ id, subject, title, url, source, reason });
     }
-    return { absent: false, pieces, error: null, warnings };
+    return { absent: false, pieces, error: null, warnings: capWarnings(warnings) };
   } catch {
     return { absent: false, pieces: [], error: 'Analyse du bloc pieces impossible.', warnings: [] };
   }
 }
 
 function cleanLine(value: string, max: number): boolean {
-  return value !== '' && value.length <= max && value === sanitize(value, false) && value === value.trim();
+  return value !== '' && value.length <= max && value === sanitize(value, false) && !/\p{Cf}/u.test(value) && value === value.trim();
 }
 
 /**
@@ -109,6 +116,7 @@ export function readPieces(raw: unknown): Piece[] | null {
     if (typeof id !== 'string' || typeof subject !== 'string' || typeof title !== 'string' || typeof url !== 'string'
       || typeof source !== 'string' || !(reason === null || typeof reason === 'string')) return null;
     if (!SUBJECT_ID_PATTERN.test(subject) || httpUrlProblem(url) !== null || sanitize(url, false) !== url) return null;
+    if (url.length > MAX_PIECE_URL || url.includes('|')) return null;
     if (id !== pieceId(subject, url)) return null;
     if (!cleanLine(title, MAX_PIECE_TITLE) || !cleanLine(source, MAX_PIECE_SOURCE)) return null;
     if (reason !== null && !cleanLine(reason, MAX_PIECE_REASON)) return null;

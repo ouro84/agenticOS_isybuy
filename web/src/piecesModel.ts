@@ -194,19 +194,16 @@ export function traceText(t: Tally): string {
 
 /** Message d'une erreur du geste : le 409 `pieces-changed` invite à recharger. */
 export function gestureError(status: number, code: string | null, message: string): string {
-  if (status === 409 && code === 'pieces-changed') return 'Les pièces ont changé depuis l’affichage : la liste se recharge, refaire le tri.';
+  if (isStaleGesture(status, code)) return 'La liste a changé : rechargée, refaire le tri.';
   if (status === 429) return 'Trop de lancements en cours : réessayer dans un instant.';
   return message;
 }
 
-/** Hôte d'une URL, en mono sous le titre ; l'adresse entière si elle ne se lit pas. */
-export function hostOf(url: string): string {
-  try {
-    return new URL(url).host || url;
-  } catch {
-    return url;
-  }
+/** Réponses qui disent que la liste affichée n'est plus celle du serveur : relire, puis refaire le tri. */
+export function isStaleGesture(status: number, code: string | null): boolean {
+  return (status === 409 && (code === 'pieces-changed' || code === 'no-pieces')) || (status === 422 && (code === 'already-decided' || code === 'unknown-piece'));
 }
+
 
 /** « Ajoutée · 09:12 » ; sans heure connue (geste pris ailleurs), le mot seul. */
 export function stateLabel(state: RowState, at: string | undefined, hm: (time: number) => string): string {

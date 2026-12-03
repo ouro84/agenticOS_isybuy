@@ -142,11 +142,65 @@ describe('worker : pieces d’une action fournit: pieces', () => {
     assert.match(log, /pieces : pièce « Déjà là » écartée : URL déjà jointe au sujet refonte/);
   });
 
-  it('PARTIEL aussi ; un sujet clos reste lisible donc gardé (la route le refusera au geste)', () => {
-    const id = cliRun('collecte', { FAKE_CLAUDE_RESULT: result(block([piece({ sujet: 'ancien' })]), 'PARTIEL — une source manque') });
+  it('PARTIEL aussi : les pièces sont gardées', () => {
+    const id = cliRun('collecte', { FAKE_CLAUDE_RESULT: result(block([piece({ sujet: 'pointage', url: 'https://example.test/partiel' })]), 'PARTIEL — une source manque') });
     const meta = metaOf(id);
     assert.equal(meta.status, 'PARTIEL');
     assert.equal((meta.pieces as unknown[]).length, 1);
+  });
+
+  it('sans sujet de run : seuls les sujets actifs (ceux du bloc injecté) ; un sujet clos est écarté avec un avertissement', () => {
+    const id = cliRun('collecte', { FAKE_CLAUDE_RESULT: result(block([piece({ sujet: 'ancien', titre: 'Pièce du clos' }), piece({ sujet: 'pointage', titre: 'Pièce du actif', url: 'https://example.test/actif' })])) });
+    const meta = metaOf(id);
+    assert.deepEqual((meta.pieces as { subject: string }[]).map((p) => p.subject), ['pointage']);
+    assert.match(transcript(id), /pieces : pièce « Pièce du clos » écartée : sujet ancien non actif/);
+  });
+
+  it('avec un sujet de run : seul ce sujet ; les pièces des autres sujets sont écartées avec un avertissement', () => {
+    const id = cliRun('collecte', { FAKE_CLAUDE_RESULT: result(block([piece({ titre: 'Pièce du sujet' }), piece({ sujet: 'pointage', titre: 'Pièce voisine', url: 'https://example.test/voisine' })])) }, ['--sujet', 'refonte']);
+    const meta = metaOf(id);
+    assert.deepEqual((meta.pieces as { subject: string }[]).map((p) => p.subject), ['refonte']);
+    assert.match(transcript(id), /pieces : pièce « Pièce voisine » écartée : sujet pointage différent du sujet du run/);
+  });
+
+  it('un lien écarté lors d’un passage précédent de la même action ne revient pas (lecture seule des pieces.json, aucun écrivain nouveau)', () => {
+    const url = 'https://example.test/jamais-plus';
+    const first = cliRun('collecte', { FAKE_CLAUDE_RESULT: result(block([piece({ titre: 'Lien refusé', url }), piece({ titre: 'Lien neuf', url: 'https://example.test/neuf' })])) });
+    const proposed = metaOf(first).pieces as { id: string; title: string }[];
+    assert.equal(proposed.length, 2);
+    const refused = proposed.find((p) => p.title === 'Lien refusé')!;
+    const decisions = { schemaVersion: 1, decisions: { [refused.id]: { outcome: 'ecartee', at: '2026-12-03T10:00:00.000Z' } } };
+    writeFileSync(path.join(runsDir, first, 'pieces.json'), JSON.stringify(decisions));
+    const before = readFileSync(path.join(runsDir, first, 'pieces.json'), 'utf8');
+    const second = cliRun('collecte', { FAKE_CLAUDE_RESULT: result(block([piece({ titre: 'Lien refusé', url }), piece({ titre: 'Lien neuf', url: 'https://example.test/neuf' })])) });
+    assert.deepEqual((metaOf(second).pieces as { title: string }[]).map((p) => p.title), ['Lien neuf']);
+    assert.match(transcript(second), /pieces : pièce « Lien refusé » écartée : lien déjà écarté lors d'un passage précédent/);
+    assert.equal(readFileSync(path.join(runsDir, first, 'pieces.json'), 'utf8'), before, 'le worker ne réécrit pas pieces.json');
+  });
+
+  it('un lien seulement ajouté, ou écarté par une autre action, reste proposé ; un pieces.json illisible est sauté', () => {
+    const url = 'https://example.test/ajoute-puis-revient';
+    const first = cliRun('collecte', { FAKE_CLAUDE_RESULT: result(block([piece({ titre: 'Lien accepté', url })])) });
+    const id = (metaOf(first).pieces as { id: string }[])[0].id;
+    writeFileSync(path.join(runsDir, first, 'pieces.json'), JSON.stringify({ schemaVersion: 1, decisions: { [id]: { outcome: 'ajoutee', at: '2026-12-03T10:00:00.000Z' } } }));
+    const broken = cliRun('collecte', { FAKE_CLAUDE_RESULT: result('Rien.') });
+    writeFileSync(path.join(runsDir, broken, 'pieces.json'), '{ pas du json');
+    const other = cliRun('ordinaire', { FAKE_CLAUDE_RESULT: result(block([piece({ titre: 'Lien accepté', url })])) });
+    writeFileSync(path.join(runsDir, other, 'pieces.json'), JSON.stringify({ schemaVersion: 1, decisions: { [id]: { outcome: 'ecartee', at: '2026-12-03T10:00:00.000Z' } } }));
+    const again = cliRun('collecte', { FAKE_CLAUDE_RESULT: result(block([piece({ titre: 'Lien accepté', url })])) });
+    assert.deepEqual((metaOf(again).pieces as { title: string }[]).map((p) => p.title), ['Lien accepté']);
+  });
+
+  it('URL avec « | » ou de plus de 500 caractères : pièce écartée avec avertissement', () => {
+    const id = cliRun('collecte', { FAKE_CLAUDE_RESULT: result(block([
+      piece({ titre: 'Avec pipe', url: 'https://example.test/a|b' }),
+      piece({ titre: 'Trop longue', url: `https://example.test/${'a'.repeat(500)}` }),
+      piece({ titre: 'Correcte', url: 'https://example.test/ok' }),
+    ])) });
+    assert.deepEqual((metaOf(id).pieces as { title: string }[]).map((p) => p.title), ['Correcte']);
+    const log = transcript(id);
+    assert.match(log, /Pièce 1 écartée : URL sans « \| » attendue/);
+    assert.match(log, /Pièce 2 écartée : URL de 500 caractères au plus attendue/);
   });
 
   it('sans bloc : liste vide, pas d’erreur', () => {

@@ -9,7 +9,7 @@ import { currentConfig } from '../config.ts';
 import { resolveModel } from '../runs/model.ts';
 import type { DefaultModel } from '../runs/model.ts';
 import { looksQueued } from '../runs/queue.ts';
-import { proposalProblem, proposalsFingerprint, readProposals, stripProposalsBlock } from '../runs/proposals.ts';
+import { proposalProblem, proposalsFingerprint, readProposals, stripFencedBlocks, stripProposalsBlock } from '../runs/proposals.ts';
 import { extractQuestions, questionsFingerprint, readQuestions, stripQuestionsBlock } from '../runs/questions.ts';
 import type { Question } from '../runs/questions.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
@@ -25,6 +25,7 @@ import type { TreatedItem } from '../runs/treated.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import { safeDisplayName } from './open.ts';
 import type { IndexedRun, ParsedReport, RunDecision } from './index.ts';
+import { isPiecesRun } from './pieces.ts';
 import type { PiecesView } from './pieces.ts';
 import type { GrantedCall } from './steps.ts';
 
@@ -762,6 +763,11 @@ const withoutQuality = (marks: IndexedRun['marks']): IndexedRun['marks'] => {
   return rest as IndexedRun['marks'];
 };
 
+/** Le bloc brut `pieces` d'un run `fournit: pieces` s'affiche en cases à cocher, pas en Markdown (ADR-0053) ; report.md reste intact. */
+function stripPiecesBlock(body: string, meta: RunMeta): string {
+  return isPiecesRun(meta) ? stripFencedBlocks(body, 'pieces') : body;
+}
+
 export function runDetail(
   entry: IndexedRun, report: ParsedReport | null, chain: ChainView = EMPTY_CHAIN, extras: DetailExtras = { proposals: null, grantedCalls: null },
 ): RunDetail {
@@ -776,7 +782,7 @@ export function runDetail(
     subjectPieces: readPieces(entry.meta.subjectPieces),
     pieces: extras.pieces ?? null,
     // Le bloc brut `propositions` s'affiche en cartes, pas en Markdown ; report.md sur disque reste intact.
-    report: report === null ? null : { ...report, body: stripOutputsAppendix(stripQuestionsBlock(stripProposalsBlock(report.body)), Array.isArray(entry.meta.outputs) && entry.meta.outputs.length > 0) },
+    report: report === null ? null : { ...report, body: stripOutputsAppendix(stripPiecesBlock(stripQuestionsBlock(stripProposalsBlock(report.body)), entry.meta), Array.isArray(entry.meta.outputs) && entry.meta.outputs.length > 0) },
     outputs: (Array.isArray(entry.meta.outputs) ? entry.meta.outputs : []).map((file: unknown, n) => ({
       n, name: displayName(file), state: extras.outputStates?.[n] ?? 'unknown',
     })),
