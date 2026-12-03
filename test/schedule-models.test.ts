@@ -215,9 +215,10 @@ describe('prochains passages (aperçu)', () => {
     assert.deepEqual(text(nextOccurrences(ok({ type: 'hebdomadaire', jours: ['mer', 'lun'], heure: '07:30', semaines: 1 }), from, 3)), ['12/7 07:30', '12/9 07:30', '12/14 07:30']);
   });
 
-  it('toutes les N heures : de début à fin inclus, jours ouvrés', () => {
+  it('toutes les N heures : de début à fin inclus, jours ouvrés ; plage du jour déjà commencée : premier passage le prochain jour, comme le StartBoundary', () => {
     const hourly = ok({ type: 'toutes-les-n-heures', heures: 2, debut: '09:00', fin: '18:00', jours: 'ouvres' });
-    assert.deepEqual(text(nextOccurrences(hourly, from, 4)), ['12/2 11:00', '12/2 13:00', '12/2 15:00', '12/2 17:00']);
+    assert.deepEqual(text(nextOccurrences(hourly, from, 4)), ['12/3 09:00', '12/3 11:00', '12/3 13:00', '12/3 15:00']);
+    assert.equal(startDateOf(hourly, from), '2026-12-03');
     assert.deepEqual(text(nextOccurrences(hourly, new Date(2026, 11, 4, 18, 0), 2)), ['12/7 09:00', '12/7 11:00']);
     const exact = ok({ type: 'toutes-les-n-heures', heures: 3, debut: '09:00', fin: '18:00', jours: 'tous' });
     assert.deepEqual(text(nextOccurrences(exact, new Date(2026, 11, 2, 8, 0), 4)), ['12/2 09:00', '12/2 12:00', '12/2 15:00', '12/2 18:00']);

@@ -326,6 +326,9 @@ export function nextOccurrences(frequency: Frequency, from: Date, count: number,
   for (let offset = 0; offset < 400 && found.length < count; offset++) {
     const day = new Date(from.getFullYear(), from.getMonth(), from.getDate() + offset);
     if (!matches(day)) continue;
+    // « Toutes les N heures » : le StartBoundary est le début de plage du premier jour où il est à venir (startDateOf) ; les créneaux
+    // restants d'une plage déjà commencée ne tournent donc pas, et l'aperçu ne les annonce pas.
+    if (frequency.type === 'toutes-les-n-heures' && new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(times[0] / 60), times[0] % 60).getTime() <= from.getTime()) continue;
     for (const minutes of times) {
       const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(minutes / 60), minutes % 60);
       if (at.getTime() > from.getTime() && found.length < count) found.push(at);

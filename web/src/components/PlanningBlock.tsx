@@ -5,7 +5,7 @@
 // Maquette validée : docs/design/planifier-75/maquette.html.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { WEEKDAYS, WEEKDAY_NAMES } from '../../../src/schedule/models.ts';
 import type { ModelType, Weekday } from '../../../src/schedule/models.ts';
 import { formatWhen } from '../format.ts';
@@ -66,14 +66,15 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
 
   // Focus rendu au bouton déclencheur quand la confirmation de suppression ou le formulaire se referme, et donné au bouton « Supprimer la
   // tâche » quand la confirmation s'ouvre.
-  const [focusTarget, setFocusTarget] = useState<'delete' | 'confirm' | 'modify' | 'plan' | null>(null);
+  const [focusTarget, setFocusTarget] = useState<'delete' | 'confirm' | 'modify' | 'plan' | 'form' | null>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const modifyRef = useRef<HTMLButtonElement>(null);
   const planRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (focusTarget === null) return;
-    const target = { delete: deleteRef, confirm: confirmRef, modify: modifyRef, plan: planRef }[focusTarget].current;
+    const target = { delete: deleteRef, confirm: confirmRef, modify: modifyRef, plan: planRef, form: formRef }[focusTarget].current;
     if (target) {
       target.focus();
       setFocusTarget(null);
@@ -152,7 +153,7 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
         <p className="planif__why">Pas de tâche planifiée. Elle se lance à la main.</p>
         {editing ? (
           <Form
-            idBase={idBase} view={view} draft={draft} setDraft={setDraft} busy={busy} now={now} anchor={undefined}
+            firstRef={formRef} idBase={idBase} view={view} draft={draft} setDraft={setDraft} busy={busy} now={now} anchor={undefined}
             saveLabel="Créer la tâche"
             onSave={(change) => void send(change)}
             onCancel={() => {
@@ -162,7 +163,7 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
           />
         ) : (
           <div>
-            <button type="button" className="btn" ref={planRef} disabled={busy} onClick={() => setEditing(true)}>
+            <button type="button" className="btn" ref={planRef} disabled={busy} onClick={() => { setEditing(true); setFocusTarget('form'); }}>
               <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <circle cx="12" cy="12" r="8.5" />
                 <path d="M12 7.5V12l3 2" />
@@ -290,7 +291,7 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
         <>
           {task.enabled ? next : null}
           <Form
-            idBase={idBase} view={view} draft={draft} setDraft={setDraft} busy={busy} now={now} anchor={task.startDate ?? undefined}
+            firstRef={formRef} idBase={idBase} view={view} draft={draft} setDraft={setDraft} busy={busy} now={now} anchor={task.startDate ?? undefined}
             saveLabel="Enregistrer"
             onSave={(change) => void send(change)}
             onCancel={() => {
@@ -314,7 +315,7 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
         <>
           {next}
           <div className="planif__bar">
-            <button type="button" className="btn btn--ghost" ref={modifyRef} disabled={busy} onClick={() => setEditing(true)}>
+            <button type="button" className="btn btn--ghost" ref={modifyRef} disabled={busy} onClick={() => { setEditing(true); setFocusTarget('form'); }}>
               Modifier…
             </button>
             <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void send({ op: 'disable' })}>
@@ -328,7 +329,7 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
           <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void send({ op: 'enable' })}>
             Activer
           </button>
-          <button type="button" className="btn btn--ghost" ref={modifyRef} disabled={busy} onClick={() => setEditing(true)}>
+          <button type="button" className="btn btn--ghost" ref={modifyRef} disabled={busy} onClick={() => { setEditing(true); setFocusTarget('form'); }}>
             Modifier…
           </button>
           {deleteButton}
@@ -342,6 +343,8 @@ export function PlanningBlock({ actionId, planning: served, now: nowProp }: Prop
 }
 
 interface FormProps {
+  /** Posé sur le modèle choisi : reçoit le focus quand le formulaire s'ouvre d'un clic. */
+  firstRef?: Ref<HTMLButtonElement>;
   idBase: string;
   view: PlanningView;
   draft: Draft;
@@ -356,7 +359,7 @@ interface FormProps {
   extra?: ReactNode;
 }
 
-function Form({ idBase, view, draft, setDraft, busy, now, anchor, saveLabel, onSave, onCancel, extra }: FormProps) {
+function Form({ firstRef, idBase, view, draft, setDraft, busy, now, anchor, saveLabel, onSave, onCancel, extra }: FormProps) {
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
   const checked = checkDraft(draft);
   const problems = view.choosable.map((param) => [param, paramProblem(param, draft.params[param.name] ?? '')] as const);
@@ -377,7 +380,7 @@ function Form({ idBase, view, draft, setDraft, busy, now, anchor, saveLabel, onS
     <>
       <div className="seg planif__models" role="group" aria-label="Fréquence">
         {MODELS.map((model) => (
-          <button key={model} type="button" className="seg__item" aria-pressed={draft.model === model} disabled={busy} onClick={() => set({ model })}>
+          <button key={model} ref={draft.model === model ? firstRef : undefined} type="button" className="seg__item" aria-pressed={draft.model === model} disabled={busy} onClick={() => set({ model })}>
             {MODEL_LABELS[model]}
           </button>
         ))}
@@ -488,7 +491,7 @@ function Form({ idBase, view, draft, setDraft, busy, now, anchor, saveLabel, onS
                 />
                 <p className="field__hint">
                   Motif attendu : <code className="fieldrow__pattern">{param.pattern}</code>. Écrit dans la tâche
-                  {param.default !== null ? ` ; défaut ${param.default}` : ' ; vide, il n’est pas transmis'}.
+                  {param.default !== null && param.default !== '' ? ` ; défaut ${param.default}` : ' ; vide, il n’est pas transmis'}.
                 </p>
                 {isDateParam(param) ? <p className="field__hint">{DATE_PARAM_HINT}</p> : null}
                 {problem ? <p className="planif__field-error">{problem}</p> : null}

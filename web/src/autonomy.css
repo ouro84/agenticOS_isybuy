@@ -110,6 +110,16 @@
     display: none;
   }
 }
+/* Téléphone : la barre haute tenait juste à 375 px avant la pastille ; elle se resserre pour ne pas la faire déborder. */
+@media (max-width: 420px) {
+  .topbar__auto {
+    padding: 0 6px;
+  }
+  /* Le compte reste dans l'infobulle et le nom accessible ; le glyphe seul distingue marche, pause et plafond. */
+  .topbar__auto b {
+    display: none;
+  }
+}
 
 /* Badge de mode : ce n'est pas un verdict, donc ni couleur de statut ni capitales (règle des capitales). */
 .modebadge {
