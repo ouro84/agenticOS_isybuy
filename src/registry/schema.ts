@@ -86,7 +86,7 @@ interface ActionBase {
 }
 
 /** Rôles qu'une action peut fournir à l'OS (ADR-0030, clé de manifeste `fournit`) : liste fermée. */
-export const PROVIDES_KINDS = ['todo', 'proposition-notion', 'recette', 'brouillon'] as const;
+export const PROVIDES_KINDS = ['todo', 'proposition-notion', 'recette', 'pieces', 'brouillon'] as const;
 export type ProvidesKind = (typeof PROVIDES_KINDS)[number];
 
 export interface ClaudeAction extends ActionBase {
@@ -143,6 +143,12 @@ export interface ClaudeAction extends ActionBase {
    * instantané : posé depuis le registre à chaque lancement, jamais repris d'un meta.json. Interdit avec `skill`.
    */
   subjectContext?: boolean;
+  /**
+   * Sujets actifs (ADR-0053, clé de manifeste `contexte_sujets: actifs`) : l'OS ajoute en fin de consigne la liste des
+   * sujets actifs (ou le seul sujet du run), en données. Absent = faux. Instantané : posé depuis le registre à chaque
+   * lancement, rejeu et suite, jamais repris d'un meta.json.
+   */
+  activeSubjectsContext?: boolean;
   /**
    * Corrections réinjectées (ADR-0046, clé de manifeste `corrections`) : règle de sélection des décisions des runs
    * précédents de l'action. Instantané : posé depuis le registre au lancement et au rejeu, retiré des suites. Le fichier
@@ -229,6 +235,8 @@ export const PREPARE_MAX_SUCCESS_CODES = 20;
 
 /** Caractère de contrôle (C0, DEL, C1) ou séparateur de ligne. */
 const CONTROL_OR_SEPARATOR = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+/** Contr\u00f4les, caract\u00e8res de format (invisibles, bidirectionnels, \u00e9tiquettes) et s\u00e9parateurs de ligne ou de paragraphe : refus\u00e9s dans une URL (revue de #77). */
+const URL_FORMAT_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 /**
  * Caractères de direction du texte (U+061C, U+200E, U+200F, U+202A à U+202E, U+2066 à U+2069) : ils pourraient inverser
@@ -414,7 +422,7 @@ export interface Journey {
 /** Ce qui interdit une URL affichée et ouverte par le dashboard, ou null : http(s), sans identifiants, 2 000 caractères au plus. */
 export function httpUrlProblem(value: string): string | null {
   if (value.length > 2000) return 'URL de 2 000 caractères au plus attendue';
-  if (CONTROL_OR_SEPARATOR.test(value) || /\s/.test(value)) return 'URL sans espace ni caractère de contrôle attendue';
+  if (CONTROL_OR_SEPARATOR.test(value) || URL_FORMAT_CHARS.test(value) || /\s/.test(value)) return 'URL sans espace ni caractère de contrôle attendue';
   let url: URL;
   try {
     url = new URL(value);

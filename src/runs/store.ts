@@ -27,6 +27,8 @@ import { parseResume } from './resume.ts';
 import { TECHNICAL_STATES, VERDICTS, isFinal } from './status.ts';
 import type { RunStatus } from './status.ts';
 import { readPieces } from '../subjects/pieces.ts';
+import { readPieces as readProposedPieces } from './pieces.ts';
+import type { Piece } from './pieces.ts';
 import { readTreated } from './treated.ts';
 import type { TreatedItem } from './treated.ts';
 
@@ -204,6 +206,13 @@ export interface RunMeta {
    * seulement s'il n'est pas vide. Donnée modifiable à la relecture : forme revérifiée, 50 au plus ; revalidée contre le sujet par le worker.
    */
   subjectPieces?: string[];
+  /**
+   * Pièces proposées par le bloc `pieces` du CR (ADR-0053), écrites par le worker pour une action qui fournit `pieces`
+   * seulement ; absent sinon. Donnée modifiable : relue par `readProposedPieces`, null si la forme est mauvaise.
+   */
+  pieces?: Piece[] | null;
+  /** Raison pour laquelle un bloc `pieces` présent n'est pas exploitable ; null sinon (ADR-0053). */
+  piecesError?: string | null;
   /** Cible d'un envoi de questions (ADR-0031), champ de lien écrit par createRun seul ; absent hors envoi. Mal formé à la relecture : null. */
   questionsFrom?: QuestionsFrom | null;
   /**
@@ -471,6 +480,8 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     ...(Object.hasOwn(raw, 'bootMs') && { bootMs: finite(raw.bootMs) !== null && (raw.bootMs as number) >= 0 ? raw.bootMs as number : null }),
     // Absent = run sans sujet ; valeur hors motif (donnée synchronisée) = null.
     ...(Object.hasOwn(raw, 'subjectId') && { subjectId: typeof raw.subjectId === 'string' && SUBJECT_ID_PATTERN.test(raw.subjectId) ? raw.subjectId : null }),
+    // Pièces proposées (ADR-0053) : absentes hors action `fournit: pieces` ; forme revérifiée, sinon null.
+    ...(Object.hasOwn(raw, 'pieces') && { pieces: readProposedPieces(raw.pieces), piecesError: boundedText(raw.piecesError, 300) }),
     // Absent = aucune pièce choisie ; liste relue, forme revérifiée (ADR-0045, ADR-0015).
     ...(Object.hasOwn(raw, 'subjectPieces') && { subjectPieces: readPieces(raw.subjectPieces) }),
     // Absent = aucun choix au lancement ; liste fermée revérifiée, la valeur repart en `--modele` au Rejouer (ADR-0015).
@@ -637,7 +648,7 @@ export function finishRun(
   id: string,
   result: { status: RunStatus; cause: string | null; exitCode?: number | null },
   body: string,
-  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'costByModel' | 'reportedCostByModel' | 'sessionId' | 'permissionDenials' | 'outputs' | 'proposals' | 'proposalsError' | 'questions' | 'questionsError' | 'treatedQuestions' | 'treatedQuestionsError' | 'resume'>> = {},
+  extra: Partial<Pick<RunMeta, 'costUsd' | 'reportedCostUsd' | 'costByModel' | 'reportedCostByModel' | 'sessionId' | 'permissionDenials' | 'outputs' | 'proposals' | 'proposalsError' | 'questions' | 'questionsError' | 'pieces' | 'piecesError' | 'treatedQuestions' | 'treatedQuestionsError' | 'resume'>> = {},
   options: { runnerLaunched?: boolean } = {},
 ): RunMeta {
   const current = { ...completeMeta(readMeta(id)), ...extra };

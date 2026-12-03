@@ -9,7 +9,7 @@ import { currentConfig } from '../config.ts';
 import { resolveModel } from '../runs/model.ts';
 import type { DefaultModel } from '../runs/model.ts';
 import { looksQueued } from '../runs/queue.ts';
-import { proposalProblem, proposalsFingerprint, readProposals, stripProposalsBlock } from '../runs/proposals.ts';
+import { proposalProblem, proposalsFingerprint, readProposals, stripFencedBlocks, stripProposalsBlock } from '../runs/proposals.ts';
 import { extractQuestions, questionsFingerprint, readQuestions, stripQuestionsBlock } from '../runs/questions.ts';
 import type { Question } from '../runs/questions.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
@@ -25,6 +25,8 @@ import type { TreatedItem } from '../runs/treated.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import { safeDisplayName } from './open.ts';
 import type { IndexedRun, ParsedReport, RunDecision } from './index.ts';
+import { isPiecesRun } from './pieces.ts';
+import type { PiecesView } from './pieces.ts';
 import type { GrantedCall } from './steps.ts';
 
 /** Paramètre principal d'un run (ADR-0034 §1) : valeur nettoyée, masquée et bornée ; texte brut, jamais interprété. */
@@ -624,6 +626,8 @@ export interface RunDetail extends RunSummary, ChainView {
   marks: RunMarks;
   /** Pièces du sujet choisies au lancement (ADR-0045) : `pj:<nom>` ou `lien:<url>`, forme revérifiée ; liste vide si aucune. */
   subjectPieces: string[];
+  /** Pièces proposées par un run `fournit: pieces` (ADR-0053), avec leur état et l'empreinte ; null pour tout autre run. */
+  pieces: PiecesView | null;
   report: ParsedReport | null;
   outputs: OutputLink[];
   permissionDenials: unknown[] | null;
@@ -657,6 +661,8 @@ export interface DetailExtras {
   questionsExtras?: QuestionsExtras;
   /** État de chaque fichier produit (même ordre que `meta.outputs`), calculé par la route ; sans lui, `unknown`. */
   outputStates?: readonly OutputState[];
+  /** Pièces proposées et leur état (ADR-0053), calculées par la route ; sans elles, `null`. */
+  pieces?: PiecesView | null;
 }
 
 export function runSummary(entry: IndexedRun): RunSummary {
@@ -762,6 +768,11 @@ const withoutQuality = (marks: IndexedRun['marks']): IndexedRun['marks'] => {
   return rest as IndexedRun['marks'];
 };
 
+/** Le bloc brut `pieces` d'un run `fournit: pieces` s'affiche en cases à cocher, pas en Markdown (ADR-0053) ; report.md reste intact. */
+function stripPiecesBlock(body: string, meta: RunMeta): string {
+  return isPiecesRun(meta) ? stripFencedBlocks(body, 'pieces') : body;
+}
+
 export function runDetail(
   entry: IndexedRun, report: ParsedReport | null, chain: ChainView = EMPTY_CHAIN, extras: DetailExtras = { proposals: null, grantedCalls: null },
 ): RunDetail {
@@ -775,8 +786,9 @@ export function runDetail(
     // La marque `qualite` (ADR-0039) est une donnée relue du disque que rien n'affiche dans le détail : elle ne sort pas du serveur.
     marks: withoutQuality(entry.marks),
     subjectPieces: readPieces(entry.meta.subjectPieces),
+    pieces: extras.pieces ?? null,
     // Le bloc brut `propositions` s'affiche en cartes, pas en Markdown ; report.md sur disque reste intact.
-    report: report === null ? null : { ...report, body: stripOutputsAppendix(stripQuestionsBlock(stripProposalsBlock(report.body)), Array.isArray(entry.meta.outputs) && entry.meta.outputs.length > 0) },
+    report: report === null ? null : { ...report, body: stripOutputsAppendix(stripPiecesBlock(stripQuestionsBlock(stripProposalsBlock(report.body)), entry.meta), Array.isArray(entry.meta.outputs) && entry.meta.outputs.length > 0) },
     outputs: (Array.isArray(entry.meta.outputs) ? entry.meta.outputs : []).map((file: unknown, n) => ({
       n, name: displayName(file), state: extras.outputStates?.[n] ?? 'unknown',
     })),

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { describe, it } from 'node:test';
-import { MAX_PIECES, parsePieces, pieceId, piecesFingerprint, readPieces } from '../src/runs/pieces.ts';
+import { httpUrlProblem } from '../src/registry/schema.ts';
+import { MAX_PIECE_URL, MAX_PIECES, parsePieces, pieceId, piecesFingerprint, readPieces } from '../src/runs/pieces.ts';
 import type { Piece } from '../src/runs/pieces.ts';
 
 const F = '```';
@@ -97,6 +98,28 @@ describe('parsePieces', () => {
     assert.equal(r.pieces[0].reason?.length, 200);
   });
 
+  it('espace en position de coupe (titre 120, source 30, raison 200) : bords nettoyés, la liste se relit', () => {
+    const r = only({ titre: `${'x'.repeat(119)} suite`, source: `${'s'.repeat(29)} suite`, raison: `${'r'.repeat(199)} suite` });
+    assert.equal(r.pieces.length, 1);
+    const [p] = r.pieces;
+    assert.deepEqual([p.title.length, p.source.length, p.reason?.length], [119, 29, 199]);
+    assert.notEqual(readPieces(r.pieces), null, 'readPieces exige des bords nets : une espace finale vidait toute la liste');
+    for (const text of [p.title, p.source, p.reason!]) assert.equal(text, text.trim());
+  });
+
+  it('caractères de format retirés du titre, de la source et de la raison (U+00AD, U+2061, U+180E, étiquettes U+E0041)', () => {
+    const noise = '\u00ad\u2061\u2062\u2063\u2064\u180e\u{e0041}\u{e007f}\ufff9\ufffa\ufffb';
+    const r = only({ titre: `Cahier${noise} des charges`, source: `Share${noise}Point`, raison: `cité${noise} dans Teams` });
+    assert.deepEqual([r.pieces[0].title, r.pieces[0].source, r.pieces[0].reason], ['Cahier des charges', 'SharePoint', 'cité dans Teams']);
+    assert.notEqual(readPieces(r.pieces), null);
+  });
+
+  it('readPieces refuse un titre ou une source qui garde un caractère de format', () => {
+    const base = parsePieces(block([pc()])).pieces;
+    assert.equal(readPieces([{ ...base[0], title: 'Spéc\u00adification' }]), null);
+    assert.equal(readPieces([{ ...base[0], source: 'Conf\u{e0041}luence' }]), null);
+  });
+
   it('refuse une source absente ou sur plusieurs lignes', () => {
     for (const source of [undefined, '', 'a\nb']) assert.equal(only({ source }).pieces.length, 0);
   });
@@ -125,6 +148,44 @@ describe('parsePieces', () => {
       undefined,
     ];
     for (const url of bad) assert.equal(only({ url }).pieces.length, 0, String(url).slice(0, 40));
+  });
+
+  it('URL : 500 caractères au plus (au-delà, pièce écartée avec avertissement), pas de « | » (refusé par le CLI)', () => {
+    const at = `https://example.com/${'a'.repeat(MAX_PIECE_URL - 'https://example.com/'.length)}`;
+    assert.equal(at.length, MAX_PIECE_URL);
+    assert.equal(only({ url: at }).pieces.length, 1);
+    assert.notEqual(readPieces(only({ url: at }).pieces), null);
+    const over = only({ url: `${at}b` });
+    assert.equal(over.pieces.length, 0);
+    assert.ok(over.warnings.some((w) => /500 caractères au plus/.test(w)), over.warnings.join('|'));
+    const pipe = only({ url: 'https://example.com/a|b' });
+    assert.equal(pipe.pieces.length, 0);
+    assert.ok(pipe.warnings.some((w) => /\|/.test(w) && /écartée/.test(w)));
+    const piece = (url: string): Piece => ({ id: pieceId('sujet-a', url), subject: 'sujet-a', title: 'T', url, source: 'S', reason: null });
+    assert.equal(readPieces([piece(`${at}b`)]), null);
+    assert.equal(readPieces([piece('https://example.com/a|b')]), null);
+  });
+
+  it('URL avec contrôle, caractère de format ou séparateur (U+00AD, U+2061, U+E0041, U+202E, U+200B, U+2028) : refusée à l’analyse et à la relecture', () => {
+    for (const bad of ['\u00ad', '\u2061', '\u{e0041}', '\u202e', '\u200b', '\u2028', '\u2029', '\u180e', '\ufff9', '\u0085']) {
+      const url = `https://example.com/a${bad}b`;
+      assert.equal(only({ url }).pieces.length, 0, JSON.stringify(bad));
+      const piece: Piece = { id: pieceId('sujet-a', url), subject: 'sujet-a', title: 'T', url, source: 'S', reason: null };
+      assert.equal(readPieces([piece]), null, JSON.stringify(bad));
+      assert.notEqual(httpUrlProblem(url), null, JSON.stringify(bad));
+    }
+  });
+
+  it('avertissements plafonnés à 20, puis « … et N autres »', () => {
+    const many = Array.from({ length: 30 }, () => ({ sujet: 'Mauvais Sujet' }));
+    const capped = parsePieces(block(many)).warnings;
+    assert.equal(capped.length, 21);
+    assert.equal(capped[20], '… et 10 autres');
+    const few = parsePieces(block(many.slice(0, 20))).warnings;
+    assert.equal(few.length, 20);
+    assert.ok(!few.some((w) => w.startsWith('… et')));
+    const one = parsePieces(block(many.slice(0, 21))).warnings;
+    assert.equal(one[20], '… et 1 autre');
   });
 
   it('un avertissement ne recopie pas la valeur fautive', () => {

@@ -73,3 +73,12 @@ export function parseArrayBlock(report: string, name: string, limits: BlockLimit
     return failure(`Analyse du bloc ${name} impossible.`);
   }
 }
+
+/** Avertissements affichés au transcript avant « … et N autres » : un bloc de 50 entrées fautives ne noie pas le journal. */
+export const MAX_BLOCK_WARNINGS = 20;
+
+export function capWarnings(warnings: string[], max: number = MAX_BLOCK_WARNINGS): string[] {
+  if (warnings.length <= max) return warnings;
+  const more = warnings.length - max;
+  return [...warnings.slice(0, max), `… et ${more} ${more === 1 ? 'autre' : 'autres'}`];
+}

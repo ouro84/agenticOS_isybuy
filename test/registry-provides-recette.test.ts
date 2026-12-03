@@ -24,7 +24,7 @@ const errorFor = (errors: RegistryIssue[], fragment: string, field?: string): Re
 
 describe('fournit: recette', () => {
   it('la liste fermée des rôles contient recette', () => {
-    assert.deepEqual([...PROVIDES_KINDS], ['todo', 'proposition-notion', 'recette', 'brouillon']);
+    assert.deepEqual([...PROVIDES_KINDS], ['todo', 'proposition-notion', 'recette', 'pieces', 'brouillon']);
   });
 
   it('accepte fournit: recette avec un paramètre requis sans défaut', () => {

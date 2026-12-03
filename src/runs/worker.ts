@@ -4,7 +4,7 @@
 // Stop : stop.request est lu avant le pid, à chaque tour d'attente, juste après la prise de place, puis surveillé
 // pendant le runner ; le worker tue l'arbre (jamais après `exit`) et écrit lui-même ARRETE.
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { currentConfig } from '../config.ts';
@@ -18,7 +18,10 @@ import { PREPARE_DIR_NAME, runPrepare } from '../runners/prepare.ts';
 import { runScript } from '../runners/script.ts';
 import type { ScriptResult } from '../runners/script.ts';
 import { questionsParamOf, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
+import { activeSubjectsBlock } from '../subjects/active-context.ts';
 import { subjectContextFor } from '../subjects/attachments.ts';
+import { declinedPieceIds } from '../server/pieces.ts';
+import { readSubject } from '../subjects/store.ts';
 import { readPieces } from '../subjects/pieces.ts';
 import type { Action, ClaudeAction, PrepareStep, TriggerRule } from '../registry/schema.ts';
 import { continuationCostByModel, differentialCost, referenceCost } from './continue.ts';
@@ -32,6 +35,7 @@ import { LockTimeoutError, withQueueLock } from './lock.ts';
 import {
   canStart, judgeUnreadable, maxRuns, queueMaxWaitMs, queuePollMs, scanRecentRuns, stopPollMs, UNREADABLE_TURNS_AS_OCCUPIED,
 } from './queue.ts';
+import { parsePieces } from './pieces.ts';
 import { parseProposals } from './proposals.ts';
 import { extractQuestions, storedQuestions } from './questions.ts';
 import { TODO_FILE, extractTodo, todoFileContent } from './todo.ts';
@@ -44,7 +48,7 @@ import { RESUME_MAX, resumeAfterStatus } from './resume.ts';
 import type { ResumeCheck } from './resume.ts';
 import type { RunStatus } from './status.ts';
 import {
-  appendTranscript, finishRun, isAlive, isRunIdShape, normalizeMeta, readMeta, readQuestionsFrom, readStopRequest, runPath, STOP_FILE, updateMetaUnlessFinal, writeJsonAtomic,
+  appendTranscript, finishRun, isAlive, isRunIdShape, normalizeMeta, readMeta, readQuestionsFrom, readStopRequest, runPath, runsDir, STOP_FILE, updateMetaUnlessFinal, writeJsonAtomic,
 } from './store.ts';
 import type { RunMeta, StopRequest } from './store.ts';
 
@@ -410,6 +414,11 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
         const subjectContext = action.subjectContext === true && typeof meta.subjectId === 'string' && SUBJECT_ID_PATTERN.test(meta.subjectId)
           ? subjectContextFor(meta.subjectId, readPieces(meta.subjectPieces))
           : null;
+        // Sujets actifs (ADR-0053) : seulement si l'instantané (posé depuis le registre) le déclare. Le sujet du run
+        // (`meta.subjectId`, explicite ou hérité) restreint la liste à lui seul. Recalculé à chaque run, rien n'est écrit.
+        const activeText = action.activeSubjectsContext === true
+          ? activeSubjectsBlock(typeof meta.subjectId === 'string' && SUBJECT_ID_PATTERN.test(meta.subjectId) ? meta.subjectId : null)
+          : null;
         // Corrections réinjectées (ADR-0046) : fichier écrit par `agenticos run`, chemin déduit de l'id du run ; seulement
         // pour un run sans parent dont l'instantané déclare la clé. Seuls le chemin et deux nombres vont dans la consigne.
         const corrections = action.corrections !== undefined && !meta.parentRunId
@@ -435,6 +444,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
           systemPromptFile: runPath(id, 'system-prompt.md'),
           ...(preparedDir !== undefined && { preparedDir }),
           ...(subjectContext !== null && { subjectContext }),
+          ...(activeText !== null && { activeSubjects: { block: activeText } }),
           ...(corrections !== null && { corrections }),
           // Journal de débogage (#85) : sur demande de la configuration, dans le dossier du run (jamais lu du meta.json).
           ...(currentConfig().values.claudeDebugLog && { debugFile: runPath(id, CLAUDE_DEBUG_FILE) }),
@@ -468,6 +478,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
           proposalsError: parsed.error,
           questions: storedQuestions(found.questions),
           questionsError: found.absent ? null : found.error,
+          ...piecesFields(id, meta, action, run.result?.result ?? '', outcome.status),
           costUsd: cost.costUsd,
           reportedCostUsd: reported,
           costByModel,
@@ -510,6 +521,59 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
     }
   } finally {
     watch?.dispose();
+  }
+}
+
+/**
+ * Pièces proposées (ADR-0053, D301) : pour une action qui fournit `pieces`, tout verdict sauf ECHEC, TIMEOUT et ARRETE, le
+ * bloc `pieces` du message final est analysé ; une pièce dont le sujet n'existe pas, n'est pas lisible ou dont l'URL est déjà
+ * dans ses `documents` est écartée avec un avertissement au transcript (`pieces : …`). Portée (revue de sécurité) : avec un
+ * sujet de run (`meta.subjectId`, valide) seul ce sujet, sinon les seuls sujets `actif` (ceux du bloc injecté). Un lien que
+ * les `pieces.json` des runs précédents de la même action ont écarté (lecture seule, 90 jours, 200 runs) ne revient pas (D302).
+ * Le reste va dans `meta.json` (`pieces`, `piecesError`). Une autre action : {} (meta.json identique). Ne lève jamais, ne
+ * touche jamais au verdict.
+ */
+function piecesFields(id: string, meta: RunMeta, action: Action, message: string, status: RunStatus): Pick<RunMeta, 'pieces' | 'piecesError'> {
+  if (action.runner !== 'claude' || action.provides !== 'pieces') return {};
+  if (status === 'ECHEC' || status === 'TIMEOUT' || status === 'ARRETE') return {};
+  const note = (line: string) => {
+    try {
+      appendTranscript(id, { stream: 'system', line });
+    } catch {
+      // Transcript indisponible : rien de plus à faire.
+    }
+  };
+  try {
+    const parsed = parsePieces(message);
+    for (const warning of parsed.warnings) note(`pieces : ${warning}`);
+    if (parsed.absent) return { pieces: [], piecesError: null };
+    if (parsed.error !== null) return { pieces: [], piecesError: parsed.error };
+    const runSubject = typeof meta.subjectId === 'string' && SUBJECT_ID_PATTERN.test(meta.subjectId) ? meta.subjectId : null;
+    let declined: Set<string> | null = null;
+    const kept = parsed.pieces.filter((piece) => {
+      const read = readSubject(piece.subject);
+      if (read === null) { note(`pieces : pièce « ${piece.title} » écartée : sujet ${piece.subject} introuvable.`); return false; }
+      if (!read.ok) { note(`pieces : pièce « ${piece.title} » écartée : sujet ${piece.subject} illisible.`); return false; }
+      if (runSubject !== null && piece.subject !== runSubject) { note(`pieces : pièce « ${piece.title} » écartée : sujet ${piece.subject} différent du sujet du run.`); return false; }
+      if (runSubject === null && read.subject.status !== 'actif') { note(`pieces : pièce « ${piece.title} » écartée : sujet ${piece.subject} non actif.`); return false; }
+      if (read.subject.documents.some((doc) => doc.url === piece.url)) { note(`pieces : pièce « ${piece.title} » écartée : URL déjà jointe au sujet ${piece.subject}.`); return false; }
+      declined ??= previouslyDeclined(id, action.id);
+      if (declined.has(piece.id)) { note(`pieces : pièce « ${piece.title} » écartée : lien déjà écarté lors d'un passage précédent.`); return false; }
+      return true;
+    });
+    return { pieces: kept, piecesError: null };
+  } catch (error) {
+    note(`pieces : bloc non lu (${(error as Error).message})`);
+    return { pieces: [], piecesError: 'bloc pieces non lu' };
+  }
+}
+
+/** Ids de pièces écartées par Arnaud dans les runs précédents de l'action : lecture seule, vide si `runs/` est illisible. */
+function previouslyDeclined(selfId: string, actionId: string): Set<string> {
+  try {
+    return declinedPieceIds(actionId, selfId, readdirSync(runsDir()), readMeta);
+  } catch {
+    return new Set();
   }
 }
 

@@ -26,6 +26,24 @@ describe('groupQueue', () => {
   });
 });
 
+describe('groupe « Pièces à trier » (#77)', () => {
+  it('vient après les recettes ; la puce dit les pièces et les sujets', () => {
+    const items = [item('c1', 'pieces', 1, { pieces: { total: 5, subjects: 3 } }), item('r1', 'recette', 1), item('q1', 'question', 1)];
+    const groups = groupQueue(items);
+    assert.deepEqual(groups.map((g) => g.title), ['Questions', 'Recettes', 'Pièces à trier']);
+    assert.equal(kindChip(items[0]!), '5\u00a0pièces · 3\u00a0sujets');
+    assert.equal(kindChip(item('c2', 'pieces', 1, { pieces: { total: 1, subjects: 1 } })), '1\u00a0pièce · 1\u00a0sujet');
+    assert.equal(kindChip(item('c3', 'pieces', 1)), null);
+  });
+  it('une collecte tranchée sort de la file avec sa trace, sans annulation', () => {
+    assert.deepEqual(decidedInfo('pieces-decided'), { verb: 'Pièces tranchées', cancel: null, follow: false });
+  });
+  it('les pièces à trier précèdent les brouillons (#46, #77)', () => {
+    const groups = groupQueue([item('b1', 'brouillon', 1), item('c1', 'pieces', 1), item('r1', 'recette', 1)]);
+    assert.deepEqual(groups.map((g) => g.title), ['Recettes', 'Pièces à trier', 'Brouillons']);
+  });
+});
+
 describe('brouillon (#46)', () => {
   it('le groupe « Brouillons » suit « Recettes »', () => {
     const groups = groupQueue([item('b1', 'brouillon', 1), item('r1', 'recette', 1), item('q1', 'question', 1)]);

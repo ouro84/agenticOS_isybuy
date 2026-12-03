@@ -106,3 +106,12 @@ describe('eventKey', () => {
     assert.equal(eventKey(':a', 'b'), null);
   });
 });
+
+describe('parseEvents : avertissements plafonnés', () => {
+  it('20 au plus, puis « … et N autres »', () => {
+    const warnings = parseEvents(block(Array.from({ length: 30 }, () => ({ type: 'MAUVAIS' })))).warnings;
+    assert.equal(warnings.length, 21);
+    assert.equal(warnings[20], '… et 10 autres');
+    assert.equal(parseEvents(block(Array.from({ length: 20 }, () => ({ type: 'MAUVAIS' })))).warnings.length, 20);
+  });
+});
