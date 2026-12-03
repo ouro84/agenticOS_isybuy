@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { AGENT_PATTERN, HOOK_MODES, isSkillMode, MCP_MODES, questionsParamOf, SESSION_ID_PATTERN, SETTING_SOURCES, SUBAGENT_TOOLS } from '../registry/schema.ts';
+import { AGENT_PATTERN, HOOK_MODES, isSkillMode, MCP_MODES, PROBE_FORBIDDEN_TOOLS, questionsParamOf, SESSION_ID_PATTERN, SETTING_SOURCES, SUBAGENT_TOOLS } from '../registry/schema.ts';
 import type { ClaudeSnapshot } from '../registry/schema.ts';
 import { MODEL_PATTERN } from '../runs/model.ts';
 import { addDirProblem } from '../runs/params.ts';
@@ -193,7 +193,7 @@ const ARTIFACT_TOOLS: readonly unknown[] = ['Artifact', 'ArtifactData', 'Artifac
  * Arguments de claude : rien d'autre que le format, le modèle, l'isolement (ADR-0019), la reprise d'une suite, le
  * prompt système du mode skill, les dossiers en plus et les outils déclarés de l'action. Ordre fixe : `-p
  * --output-format stream-json --verbose [--settings {"disableAllHooks":true}] [--debug-file f] [--model m] [--strict-mcp-config] [--setting-sources s1,s2]
- * [--agent a [--disallowedTools Agent Task]] [--resume <sid> --fork-session] [--append-system-prompt-file f] [--add-dir d1 d2 …] [--allowedTools …]`. Jamais d'option de permission (ADR-0006, ADR-0012). `systemPromptFile` : fichier du prompt
+ * [--agent a] [--disallowedTools Agent Task | outils interdits d'une sonde] [--resume <sid> --fork-session] [--append-system-prompt-file f] [--add-dir d1 d2 …] [--allowedTools …]`. Jamais d'option de permission (ADR-0006, ADR-0012). `systemPromptFile` : fichier du prompt
  * système ajouté, requis pour un skill nommé et ignoré sinon (`skill_file` et mode classique). `debugFile` : journal de
  * débogage de claude (#85), calculé par le worker depuis l'identifiant du run, jamais lu dans l'instantané.
  */
@@ -243,10 +243,19 @@ export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string, de
     args.push('--agent', agent);
   }
   // Fiche ou suite autorisée : un sous-agent garderait tous les outils de la session.
-  if (agent !== undefined) {
-    const declared = Array.isArray(action.allowedTools) ? action.allowedTools : [];
-    if (!SUBAGENT_TOOLS.some((tool) => declared.includes(tool))) args.push('--disallowedTools', ...SUBAGENT_TOOLS);
+  const declared: unknown[] = Array.isArray(action.allowedTools) ? action.allowedTools : [];
+  const disallowed: string[] = [];
+  if (agent !== undefined && !SUBAGENT_TOOLS.some((tool) => declared.includes(tool))) disallowed.push(...SUBAGENT_TOOLS);
+  // Sonde (ADR-0054, complément de D322) : elle lit du texte externe sans personne devant. Les règles `allow` héritées
+  // des réglages du poste ou du projet (jokers `scripts/*`…) lui ouvriraient Bash et l'écriture ; une interdiction
+  // l'emporte sur elles. Seuls restent les outils que la sonde déclare elle-même.
+  if (Array.isArray(action.declenche) && action.declenche.length > 0) {
+    for (const tool of PROBE_FORBIDDEN_TOOLS) {
+      if (disallowed.includes(tool) || declared.some((rule) => rule === tool || (typeof rule === 'string' && rule.startsWith(`${tool}(`)))) continue;
+      disallowed.push(tool);
+    }
   }
+  if (disallowed.length > 0) args.push('--disallowedTools', ...disallowed);
   if (action.resume !== undefined) {
     // L'instantané est relu d'un meta.json synchronisé : un `resume` en `--…` deviendrait une option de claude.
     if (!SESSION_ID_PATTERN.test(action.resume)) throw new LaunchError(`identifiant de session invalide : ${JSON.stringify(action.resume.slice(0, 80))}`);

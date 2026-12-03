@@ -1,6 +1,6 @@
 # ADR-0052 — Sonde d'événements : table `declenche` sur l'action sonde, bloc `evenements` lu par le worker, départs un à un par `agenticos run --declencheur`, trace `declenchements`, rôle `fournit: brouillon` et groupe « Brouillon » d'« À décider »
 
-Statut : Acceptée · 3 décembre 2026
+Statut : Acceptée · 3 décembre 2026 · Précisée par ADR-0054 (une cible de `declenche` ne déclare pas `proposable_tools` ; sonde d'agenda chez le fournisseur)
 
 Issue #46 (M9), décisions D285 à D295 du grilling du 3 décembre 2026 (`.paul/phases/10-autonomie/46-77-grilling.md`, commun avec #77). Précise ADR-0050 (le point d'entrée `--declencheur` y existe ; ici, qui l'appelle), ADR-0047 (lancement détaché par le worker en fin de run), ADR-0038 (file « À décider », nouveau groupe), ADR-0025 (forme d'un bloc structuré), ADR-0015 (rien de non fiable dans une ligne de commande) sans les remplacer. Lot A : le côté OS (manifeste, worker, API, marque). L'écran (panneau « Déclenchements », groupe « Brouillons »), le guide et le PRD sont livrés ; le contenu côté AgentPO suit. Amendé le 3 décembre 2026 après deux revues du lot (corrections de revue, ci-dessous et section « Risques assumés »).
 

@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/
 import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { DecideItem } from '../decideApi.ts';
-import { checkState, lateDays } from '../decideView.ts';
+import { checkState, echeanceLabel, lateDays, localDayOf } from '../decideView.ts';
 import type { DecideGroup } from '../decideView.ts';
 import { DecideRow } from './DecideItem.tsx';
 
@@ -67,6 +67,7 @@ function InertWhenLeaving({ busy }: { busy: boolean }) {
 export function DecideList({ groups, checked, onCheckItem, onToggleGroup, openId, wide, onToggle, renderBody, now, oubliJours, busy }: ListProps) {
   const reduce = useReducedMotion() === true;
   const uid = useId();
+  const today = localDayOf(new Date(now));
   const fold = reduce ? { duration: 0 } : { duration: FOLD_S, ease: EASE_OUT };
   return (
     <section className="panel dq" data-tick="A_VALIDER" aria-label="File à décider">
@@ -94,6 +95,7 @@ export function DecideList({ groups, checked, onCheckItem, onToggleGroup, openId
                       key={id}
                       className="ditem"
                       data-late={late !== null ? '' : undefined}
+                      data-past={echeanceLabel(item.echeance, today)?.when === 'past' ? '' : undefined}
                       data-open={open ? '' : undefined}
                       exit={{ height: 0, opacity: 0, marginBottom: -6, overflow: 'hidden' }}
                       transition={fold}

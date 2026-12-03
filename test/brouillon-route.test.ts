@@ -86,7 +86,10 @@ before(async () => {
   const registryFile = path.join(root, 'actions.yaml');
   writeFileSync(registryFile, [
     'actions:', '  - id: reponse', '    label: Réponse', '    runner: claude', `    cwd: ${JSON.stringify(root)}`,
-    '    prompt: "Brouillon."', '    fournit: brouillon', '    allowedTools: [Read]', '',
+    '    prompt: "Brouillon."', '    fournit: brouillon', '    allowedTools: [Read]',
+    '  - id: rituel', '    label: Rituel', '    runner: claude', `    cwd: ${JSON.stringify(root)}`,
+    '    prompt: "Rituel {{date}}."', '    fournit: brouillon', '    allowedTools: [Read]', '    echeance: date',
+    '    params:', '      - { name: date, type: string }', '',
   ].join('\n'));
   Object.assign(process.env, {
     AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_STATE_DIR: path.join(root, 'state'),
@@ -268,5 +271,21 @@ describe('GET /api/runs/:id : declenchements', () => {
     assert.deepEqual((await get(`/api/runs/${probe}`)).json.declenchements, [entry, skipped]);
     assert.equal((await get(`/api/runs/${plain}`)).json.declenchements, null);
     assert.equal((await get(`/api/runs/${bad}`)).json.declenchements, null);
+  });
+});
+
+describe('échéance d\'un item (#47, D323)', () => {
+  it('lue du paramètre que l\'action déclare ; null sans clé, sans date réelle ou hors registre', async () => {
+    const avec = await writeRun('rituel', { params: { date: '2099-12-08' } }, 'brouillon');
+    const fausse = await writeRun('rituel', { params: { date: '2026-02-30' } }, 'brouillon');
+    const sansClef = await writeRun('reponse', { params: { date: '2099-12-08' } }, 'brouillon');
+    const horsRegistre = await writeRun('disparue', { params: { date: '2099-12-08' } }, 'brouillon');
+    const list = await until(queue, (value) => [avec, fausse, sansClef, horsRegistre].every((id) => find(value, id)), 'les quatre brouillons');
+    assert.equal(find(list, avec).echeance, '2099-12-08');
+    assert.equal(find(list, fausse).echeance, null);
+    assert.equal(find(list, sansClef).echeance, null);
+    assert.equal(find(list, horsRegistre).echeance, null);
+    const rank = (id: string) => list.items.findIndex((item) => item.run.id === id);
+    assert.ok(rank(avec) < rank(fausse), 'l\'échéance à venir passe avant le sans-échéance');
   });
 });

@@ -101,11 +101,10 @@ describe('barre haute : seuils des onglets en pictogrammes (#41, mesures au navi
   const css = bare(read('styles.css'));
   const iconOnly = (body: string): boolean => /\.nav__text\s*\{[^}]*clip-path:\s*inset\(50%\)/.test(body);
 
-  it('pictogrammes seuls de 881 à 1429 px (1000 px débordait en texte)', () => {
-    const bodies = mediaBodies(css, '(min-width: 881px) and (max-width: 1429px)');
-    assert.equal(bodies.length, 1);
-    assert.ok(iconOnly(bodies[0]));
-    assert.deepEqual(mediaBodies(css, '(min-width: 1121px) and (max-width: 1429px)'), []);
+  it('pictogrammes seuls au palier 4 de resserrement, au-dessus de 880 px (#158 : plus de seuil fixe à 1429 px)', () => {
+    const bodies = mediaBodies(css, '(width > 880px)');
+    assert.ok(bodies.some((b) => /\.topbar__inner--fit4 \.nav__text\s*\{[^}]*clip-path:\s*inset\(50%\)/.test(b)));
+    assert.deepEqual(mediaBodies(css, '(min-width: 881px) and (max-width: 1429px)'), []);
   });
   it('pictogrammes seuls de 561 à 700 px, pictogramme affiché malgré la règle ≤ 880 px', () => {
     const bodies = mediaBodies(css, '(min-width: 561px) and (max-width: 700px)');
@@ -114,9 +113,9 @@ describe('barre haute : seuils des onglets en pictogrammes (#41, mesures au navi
     assert.match(bodies[0], /\.nav__link \.icon\s*\{[^}]*display:\s*block/);
     assert.ok(css.indexOf('(min-width: 561px) and (max-width: 700px)') > css.indexOf('@media (max-width: 880px)'), 'doit suivre la règle ≤ 880 px');
   });
-  it('compteurs masqués à 1120 px et moins seulement', () => {
-    const bodies = mediaBodies(css, '(max-width: 1120px)');
-    assert.ok(bodies.some((b) => /\.topbar__counters\s*\{[^}]*display:\s*none/.test(b)));
-    assert.deepEqual(mediaBodies(css, '(max-width: 1429px)'), []);
+  it('compteurs masqués au palier 6, le dernier, au-dessus de 880 px, et toujours sous 881 px (#158)', () => {
+    assert.ok(mediaBodies(css, '(width > 880px)').some((b) => /\.topbar__inner--fit6 \.topbar__counters\s*\{[^}]*display:\s*none/.test(b)));
+    assert.ok(mediaBodies(css, '(max-width: 880px)').some((b) => /\.topbar__counters,[^{]*\{[^}]*display:\s*none/.test(b)));
+    assert.deepEqual(mediaBodies(css, '(max-width: 1120px)'), []);
   });
 });

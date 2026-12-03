@@ -20,6 +20,8 @@ export interface DecideItem {
   decideOn: string;
   /** `run.endedAt ?? run.createdAt`. */
   waitingSince: string;
+  /** Échéance (#47, D323) : date réelle AAAA-MM-JJ lue par le serveur sur le run ; null ou absente sans échéance. */
+  echeance?: string | null;
   /** Sujet rattaché (explicite ou déduit) ; null sinon ou ambigu. */
   subject: { id: string; title: string; inferred: boolean } | null;
   /** Question. */

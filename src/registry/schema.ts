@@ -82,6 +82,8 @@ interface ActionBase {
   details?: ActionDetails;
   /** Id de l'action cloud-trigger dont cette action lit l'état. */
   stateOf?: string;
+  /** Nom d'un paramètre string de l'action : sa valeur (date AAAA-MM-JJ) est l'échéance de l'item d'« À décider » (#47, D323). */
+  echeance?: string;
   source: SourceLocation;
 }
 
@@ -204,6 +206,12 @@ export function triggerTemplateTokens(template: string): Array<(typeof TRIGGER_T
 export const AGENT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** Outils qui lancent un sous-agent : un sous-agent ne garde pas le plafond de la fiche (ADR-0021). */
 export const SUBAGENT_TOOLS = ['Agent', 'Task'] as const;
+/**
+ * Outils interdits à une sonde (action qui déclare `declenche`) sauf si elle les déclare elle-même (ADR-0054, complément
+ * de D322) : exécution, écriture, Web et sous-agents. Passés en `--disallowedTools`, qui l'emporte sur les règles `allow`
+ * héritées des réglages du poste et du projet.
+ */
+export const PROBE_FORBIDDEN_TOOLS = ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Agent', 'Task'] as const;
 
 /**
  * Étape de préparation d'une action claude (ADR-0019). Registre et instantané ont la même forme : chemins résolus,

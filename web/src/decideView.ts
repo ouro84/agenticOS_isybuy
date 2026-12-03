@@ -26,13 +26,67 @@ export interface DecideGroup {
   items: DecideItem[];
 }
 
-/** Groupes dans l'ordre de `DECIDE_ORDER`, plus ancien d'abord ; un groupe vide est omis ; `hidden` : ids de run déjà décidés. */
-export function groupQueue(items: readonly DecideItem[], hidden: ReadonlySet<string> = new Set()): DecideGroup[] {
+/** Jour local d'une date, AAAA-MM-JJ. */
+export const localDayOf = (date: Date): string =>
+  `${String(date.getFullYear()).padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+/** Date locale (minuit) d'une échéance AAAA-MM-JJ ; null si le format ou le calendrier ne tient pas (la valeur vient du serveur, relue). */
+function dayOf(value: string | null | undefined): Date | null {
+  const match = typeof value === 'string' && value.length === 10 ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+}
+
+const shortDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+/** Date abrégée d'une échéance (« mar. 8 déc. ») ; null si illisible. */
+export function echeanceShort(echeance: string | null | undefined): string | null {
+  const date = dayOf(echeance);
+  return date ? shortDate.format(date) : null;
+}
+
+export interface EcheanceLabel {
+  /** Texte de la puce ; pour une échéance passée, la date seule (« passée » vient après, en `.dech__past`). */
+  text: string;
+  /** Nom accessible de la puce. */
+  name: string;
+  when: 'today' | 'tomorrow' | 'future' | 'past';
+}
+
+/** Libellé de la puce d'échéance, calculé avec le jour local `today` (AAAA-MM-JJ) ; null sans échéance lisible (D323, D324). */
+export function echeanceLabel(echeance: string | null | undefined, today: string): EcheanceLabel | null {
+  const date = dayOf(echeance);
+  const now = dayOf(today);
+  if (!date || !now) return null;
+  const diff = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / DAY_MS);
+  if (diff === 0) return { text: "pour aujourd'hui", name: "échéance : aujourd'hui", when: 'today' };
+  if (diff === 1) return { text: 'pour demain', name: 'échéance : demain', when: 'tomorrow' };
+  if (diff > 1) return { text: `pour le ${shortDate.format(date)}`, name: `échéance : ${longDate.format(date)}`, when: 'future' };
+  return { text: shortDate.format(date), name: `échéance passée : ${longDate.format(date)}`, when: 'past' };
+}
+
+/**
+ * Groupes dans l'ordre de `DECIDE_ORDER`, plus ancien d'abord ; un groupe vide est omis ; `hidden` : ids de run déjà décidés.
+ * Groupe brouillon seulement (D324, comme le serveur) : échéances du jour `today` ou à venir (la plus proche d'abord), puis
+ * sans échéance, puis échéances passées (la plus ancienne d'abord).
+ */
+export function groupQueue(items: readonly DecideItem[], hidden: ReadonlySet<string> = new Set(), today: string = localDayOf(new Date())): DecideGroup[] {
   const groups: DecideGroup[] = [];
+  const byAge = (a: DecideItem, b: DecideItem) => Date.parse(a.waitingSince) - Date.parse(b.waitingSince);
+  const band = (it: DecideItem) => {
+    const day = dayOf(it.echeance) ? it.echeance! : null;
+    return day === null ? 1 : day >= today ? 0 : 2;
+  };
   for (const kind of DECIDE_ORDER) {
-    const inGroup = items
-      .filter((it) => it.kind === kind && !hidden.has(it.run.id))
-      .sort((a, b) => Date.parse(a.waitingSince) - Date.parse(b.waitingSince));
+    const inGroup = items.filter((it) => it.kind === kind && !hidden.has(it.run.id));
+    inGroup.sort(
+      kind === 'brouillon'
+        ? (a, b) => band(a) - band(b) || (band(a) !== 1 && a.echeance !== b.echeance ? (a.echeance! < b.echeance! ? -1 : 1) : 0) || byAge(a, b)
+        : byAge,
+    );
     if (inGroup.length > 0) groups.push({ kind, title: GROUP_TITLES[kind], items: inGroup });
   }
   return groups;
