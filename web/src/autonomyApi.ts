@@ -2,6 +2,11 @@
 // Le serveur n'écrit rien : il lance `agenticos autonomie`, seul écrivain de `state/autonomie.json`, puis relit le fichier.
 
 import { ApiError } from './api.ts';
+import type { BusEvent } from './events.ts';
+
+/** Événements du flux qui font relire l'état d'autonomie : ceux des listes, et `autonomy` (pastille et bandeau d'accord, #45). */
+export const autonomyRelevant = (event: BusEvent): boolean =>
+  event.type === 'autonomy' || ['hello', 'tick', 'run', 'removed', 'end', 'rescan'].includes(event.type);
 
 export type AutonomyLevel = 'demander' | 'apres-5' | 'automatique';
 

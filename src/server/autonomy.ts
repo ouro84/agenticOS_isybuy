@@ -1,9 +1,11 @@
 // État de l'échelle d'autonomie servi par `GET /api/autonomy` (#44, ADR-0047). Pur : le fichier lu, le registre, les runs
 // de l'index et l'horloge sont injectés. Le serveur n'écrit jamais `autonomie.json` : il lance `agenticos autonomie`.
 
+import { statSync } from 'node:fs';
 import { dayStart } from '../quality/calendar.ts';
 import { DEFAULT_AUTO_RUNS_PER_DAY } from '../config.ts';
 import type { QualityMark } from '../quality/mark.ts';
+import { autonomyPath } from '../autonomy/file.ts';
 import type { AutonomyLevel, AutonomyRead } from '../autonomy/file.ts';
 import { autonomyStateOf } from '../autonomy/rules.ts';
 import type { MeasuredDecision } from '../autonomy/rules.ts';
@@ -118,5 +120,26 @@ export function buildAutonomyView(input: {
     gestesToday,
     activeCount,
     declenches: { today: declenchesToday, cap: input.cap ?? DEFAULT_AUTO_RUNS_PER_DAY },
+  };
+}
+
+/**
+ * Sonde de `autonomie.json` pour le hub SSE : vrai quand `mtime` ou la taille changent depuis l'appel précédent (le premier
+
+ * mémorise seulement), fichier apparu ou disparu compris. Aucune lecture du contenu.
+ */
+export function autonomyFileProbe(file: () => string = autonomyPath): () => boolean {
+  let last: string | null = null;
+  return () => {
+    let signature: string;
+    try {
+      const stat = statSync(file());
+      signature = `${stat.mtimeMs}:${stat.size}`;
+    } catch (error) {
+      signature = `absent:${(error as NodeJS.ErrnoException).code ?? 'erreur'}`;
+    }
+    const changed = last !== null && signature !== last;
+    last = signature;
+    return changed;
   };
 }

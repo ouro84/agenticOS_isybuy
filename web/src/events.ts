@@ -24,6 +24,8 @@ export type BusEvent =
   | { type: 'end'; id: string }
   /** `persona.yaml` a changé sur le serveur : le client relit /api/persona (pas de rechargement des listes). */
   | { type: 'persona' }
+  /** `autonomie.json` a changé (réglage du dashboard ou `agenticos autonomie` en CLI) : la pastille et le bandeau se relisent. */
+  | { type: 'autonomy' }
   /** Repli hors connexion : l'abonné relit sa requête courante. */
   | { type: 'tick' };
 
@@ -162,6 +164,9 @@ function open(): void {
   });
   es.addEventListener('persona', () => {
     if (source === es) emit({ type: 'persona' });
+  });
+  es.addEventListener('autonomy', () => {
+    if (source === es) emit({ type: 'autonomy' });
   });
   es.onerror = () => {
     if (source !== es) return;

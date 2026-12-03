@@ -2008,6 +2008,8 @@ export function createApp(options: AppOptions): Hono {
         error: result.error, ...(result.code !== undefined && { code: result.code }), ...(result.reason !== undefined && { reason: result.reason }),
       }, result.status);
     }
+    // Les autres vues (pastille, bandeau) se relisent sur l'événement SSE `autonomy`, comme pour un réglage fait en CLI.
+    events()?.notifyAutonomy();
     return c.json(autonomyView(c));
   };
 

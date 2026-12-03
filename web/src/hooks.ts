@@ -7,7 +7,7 @@ import { statusLabel, tokenMs } from './format.ts';
 import { useInbox } from './inbox.tsx';
 import { fetchQuality } from './qualityApi.ts';
 import type { QualityDays, QualityReport } from './qualityApi.ts';
-import { fetchAutonomy } from './autonomyApi.ts';
+import { autonomyRelevant, fetchAutonomy } from './autonomyApi.ts';
 import type { AutonomyState } from './autonomyApi.ts';
 import { createSkeletonGate } from './skeletonGate.ts';
 
@@ -419,4 +419,4 @@ export const useQualityReport = (days: QualityDays, enabled = true): Poll<Qualit
 
 /** Échelle d'autonomie (#44) relue avec la liste des runs : un geste automatique naît comme une suite. */
 export const useAutonomy = (enabled = true): Poll<AutonomyState> =>
-  useLiveQuery<AutonomyState>((signal) => fetchAutonomy(signal), 'autonomy', listChanged, enabled);
+  useLiveQuery<AutonomyState>((signal) => fetchAutonomy(signal), 'autonomy', autonomyRelevant, enabled);

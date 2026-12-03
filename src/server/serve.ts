@@ -23,6 +23,7 @@ import type { Launcher } from './launcher.ts';
 import { openWithDefaultApp, revealInExplorer } from './open.ts';
 import type { FileOpener } from './open.ts';
 import { MarksStore } from './marks.ts';
+import { autonomyFileProbe } from './autonomy.ts';
 import { defaultPersonaFile, LivePersona, personaProbe } from './persona.ts';
 import { foldersFromEnv, ScheduleReader } from './schedule.ts';
 import type { TaskRead } from './schedule.ts';
@@ -244,6 +245,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   const events = new EventHub({
     index, registryChanged: fingerprintProbe(live),
     personaChanged: personaProbe(persona),
+    autonomyChanged: autonomyFileProbe(),
     ...(options.clock && { clock: options.clock }),
   });
   events.start();
