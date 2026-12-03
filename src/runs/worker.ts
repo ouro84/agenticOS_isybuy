@@ -24,7 +24,8 @@ import type { Action, ClaudeAction, PrepareStep, TriggerRule } from '../registry
 import { continuationCostByModel, differentialCost, referenceCost } from './continue.ts';
 import { correctionsContextFor } from './corrections.ts';
 import { runAutoFollowUp } from './auto.ts';
-import { readEventsBlock, readTriggerTable, runDeclenchements } from './declenche.ts';
+import { readEventsBlock, readTriggerTable, registryTriggerTable, runDeclenchements, sameTriggerTable, TABLE_MISMATCH_REASON } from './declenche.ts';
+import type { RefusedTable } from './declenche.ts';
 import type { TriggerEvent } from './events.ts';
 import { isModelId, modelCosts } from './model.ts';
 import { LockTimeoutError, withQueueLock } from './lock.ts';
@@ -47,10 +48,10 @@ import {
 } from './store.ts';
 import type { RunMeta, StopRequest } from './store.ts';
 
-/** Départs que la sonde d'un run fini doit lancer (ADR-0052) : table de l'instantané et événements du bloc. */
+/** Départs que la sonde d'un run fini doit lancer (ADR-0052) : table de l'instantané (ou son refus) et événements du bloc. */
 interface PendingTriggers {
   sourceId: string;
-  rules: TriggerRule[];
+  rules: TriggerRule[] | RefusedTable;
   events: TriggerEvent[];
 }
 
@@ -484,7 +485,14 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
             return;
           }
           const parsed = readEventsBlock(id, finalText ?? '');
-          if (parsed.events.length > 0) return { sourceId: meta.actionId, rules, events: parsed.events };
+          if (parsed.events.length === 0) return;
+          // L'instantané est une donnée modifiable : la table doit être celle de l'action courante du registre, sinon rien ne part.
+          const current = registryTriggerTable(meta.actionId);
+          if (current === null || !sameTriggerTable(rules, current)) {
+            appendTranscript(id, { stream: 'system', line: `evenements : ${TABLE_MISMATCH_REASON}, aucun événement lancé` });
+            return { sourceId: meta.actionId, rules: { refused: TABLE_MISMATCH_REASON }, events: parsed.events };
+          }
+          return { sourceId: meta.actionId, rules, events: parsed.events };
         }
         return;
       }

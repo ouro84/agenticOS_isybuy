@@ -104,12 +104,46 @@ describe('declenche : chargement', () => {
     assert.match(triggerTemplateProblem('x'.repeat(501)) ?? '', /501/);
   });
 
-  it('refuse un paramètre inconnu de la cible, un paramètre questions et un obligatoire non couvert', () => {
+  it('refuse un paramètre inconnu de la cible et un obligatoire non couvert', () => {
     errorFor(load(['actions:', ...target(), ...sonde(['- evenement: recette', '  action: cible', '  params: { ticket: "{{ref}}", fantome: "x" }'])]).errors, 'inconnu de « cible »');
     errorFor(load(['actions:', ...target(), ...sonde(['- { evenement: recette, action: cible }'])]).errors, 'obligatoire « ticket »');
     errorFor(load(['actions:', ...target(), ...sonde(['- evenement: recette', '  action: cible', '  params: { note: "{{ref}}" }'])]).errors, 'obligatoire « ticket »');
+  });
+
+  it('refuse une cible qui déclare elle-même declenche : pas de sondes en chaîne', () => {
+    const chain = load(['actions:', ...target(), ...sonde(okRule, 'sonde-a'), ...sonde(['- evenement: recette', '  action: sonde-a'], 'sonde-b')]);
+    errorFor(chain.errors, 'pas de sondes en chaîne');
+    assert.deepEqual(chain.actions.map((a) => a.id), ['cible', 'sonde-a'], 'la sonde fautive est retirée, l\'autre reste');
+  });
+
+  it('refuse une cible dont un paramètre est de type questions (le CLI la refuse au départ), donné ou non', () => {
     const revise = action('revise', 'claude', 'prompt: "R {{retours}}"', 'params:', '  - { name: retours, type: questions, required: true }');
-    errorFor(load(['actions:', ...revise, ...sonde(['- evenement: recette', '  action: revise', '  params: { retours: "{{ref}}" }'])]).errors, 'type questions');
+    const given = load(['actions:', ...revise, ...sonde(['- evenement: recette', '  action: revise', '  params: { retours: "{{ref}}" }'])]);
+    errorFor(given.errors, 'reçoit les questions d\'un autre run');
+    assert.equal(given.actions.some((a) => a.id === 'sonde-jira'), false);
+    const mixed = action('revise2', 'claude', 'prompt: "R {{ticket}} {{retours}}"', 'params:', '  - { name: ticket, type: string, default: IDT-0 }', '  - { name: retours, type: questions, required: true }');
+    const bare = load(['actions:', ...mixed, ...sonde(['- evenement: recette', '  action: revise2', '  params: { ticket: "{{ref}}" }'])]);
+    errorFor(bare.errors, 'reçoit les questions d\'un autre run');
+  });
+
+  it('refuse un gabarit qui alimente un paramètre de type path', () => {
+    const chemin = action('chemin', 'claude', 'prompt: "Lire {{dossier}}"', 'params:', '  - { name: dossier, type: path, required: true }');
+    const registry = load(['actions:', ...chemin, ...sonde(['- evenement: recette', '  action: chemin', '  params: { dossier: "{{ref}}" }'])]);
+    errorFor(registry.errors, 'de type path');
+    assert.equal(registry.actions.some((a) => a.id === 'sonde-jira'), false);
+    const ok = load(['actions:', ...chemin, ...sonde(['- { evenement: recette, action: chemin }'])]);
+    errorFor(ok.errors, 'obligatoire « dossier »');
+  });
+
+  it('une sonde retirée ne laisse aucun state_of pendant (sondes avant lectures d\'état)', () => {
+    const lecteur = action('lecteur', 'claude', 'prompt: x', 'state_of: nuage');
+    const fautive = action('sonde-jira', 'claude', 'prompt: Relève.', 'state_of: nuage', 'declenche:', '  - { evenement: recette, action: absente }');
+    const registry = load(['actions:', ...action('nuage', 'cloud-trigger', 'trigger_id: trig_1'), ...lecteur, ...fautive]);
+    errorFor(registry.errors, 'absente du registre');
+    assert.deepEqual(registry.actions.map((a) => a.id), ['nuage', 'lecteur']);
+    assert.equal(registry.warnings.some((w) => /plusieurs actions lisent/.test(w.message)), false, 'la sonde retirée ne compte plus comme lecteur');
+    const sane = load(['actions:', ...action('nuage', 'cloud-trigger', 'trigger_id: trig_1'), ...lecteur, ...action('sonde-jira', 'claude', 'prompt: x', 'state_of: nuage')]);
+    assert.equal(sane.warnings.some((w) => /plusieurs actions lisent/.test(w.message)), true, 'témoin : sans retrait, deux lecteurs');
   });
 
   it('un obligatoire avec défaut n\'a pas à être couvert ; une cible sans paramètre se déclenche sans params', () => {

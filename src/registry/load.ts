@@ -34,6 +34,7 @@ import {
   PREPARE_MAX_SUCCESS_CODES,
   PREPARE_MAX_TIMEOUT_MS,
   PROVIDES_KINDS,
+  questionsParamOf,
   RESERVED_PARAMS,
   RUNNERS,
   SETTING_SOURCES,
@@ -151,8 +152,9 @@ export function loadRegistry(rootFile: string, options: LoadOptions = {}): Regis
     stat: options.stat ?? defaultStat, read: options.read ?? ((file) => readFileSync(file, 'utf8')),
   };
   loadManifest(path.resolve(rootFile), [], ctx);
-  checkStateRefs(ctx);
+  // Sondes d'abord : une sonde retirée ne doit laisser aucun `state_of` pendant.
   checkTriggerRefs(ctx);
+  checkStateRefs(ctx);
   const resolved = resolveJourneys(ctx.journeys, ctx.actions);
   ctx.errors.push(...resolved.errors);
   ctx.warnings.push(...resolved.warnings);
@@ -193,7 +195,9 @@ function checkStateRefs(ctx: Context): void {
 
 /**
  * Cibles de `declenche` (ADR-0052), une fois tout le registre chargé : la cible existe, n'est ni la sonde ni une
- * cloud-trigger, les paramètres des gabarits existent chez elle et couvrent ses obligatoires. Une sonde fautive est
+ * cloud-trigger, ne déclare pas elle-même `declenche` (pas de sondes en chaîne), n'attend pas les questions d'un autre
+ * run (le CLI la refuse au départ), les paramètres des gabarits existent chez elle, couvrent ses obligatoires et
+ * n'alimentent aucun paramètre de type `path` (une valeur `C:..` sortirait de la base). Une sonde fautive est
  * retirée du registre avec ses erreurs, comme toute action fautive ; ce retrait peut en entraîner un autre (une sonde
  * visant une sonde retirée) : on repart tant qu'il y en a un.
  */
@@ -209,12 +213,14 @@ function checkTriggerRefs(ctx: Context): void {
         const target = ctx.actions.find((action) => action.id === rule.action);
         if (!target) return bad(`action « ${rule.action} » absente du registre`);
         if (target.runner === 'cloud-trigger') return bad(`« ${rule.action} » est une action cloud-trigger : elle se lit, elle ne se lance pas`);
+        if (target.runner === 'claude' && target.declenche !== undefined) return bad(`« ${rule.action} » déclare elle-même declenche : pas de sondes en chaîne`);
+        if (questionsParamOf(target) !== null) return bad(`« ${rule.action} » reçoit les questions d'un autre run (paramètre questions) : le CLI la refuse au départ`);
         const declared = new Map(target.params.map((param) => [param.name, param]));
         const given = Object.keys(rule.params ?? {});
         for (const name of given) {
           const param = declared.get(name);
           if (!param) bad(`paramètre « ${name} » inconnu de « ${rule.action} »`);
-          else if (param.type === 'questions') bad(`le paramètre « ${name} » (type questions) ne se donne pas : l'envoi le compose`);
+          else if (param.type === 'path') bad(`le paramètre « ${name} » est de type path : un gabarit ne l'alimente pas (une valeur C:.. sortirait de la base)`);
         }
         for (const param of target.params) {
           if (param.required && param.default === undefined && !given.includes(param.name)) {
@@ -229,6 +235,8 @@ function checkTriggerRefs(ctx: Context): void {
       if (at >= 0) {
         const [removed] = ctx.actions.splice(at, 1);
         ctx.declared.delete(removed.id);
+        // Une sonde retirée ne laisse pas de `state_of` pendant : sa lecture d'état disparaît avec elle.
+        for (let index = ctx.stateRefs.length - 1; index >= 0; index--) if (ctx.stateRefs[index].id === removed.id) ctx.stateRefs.splice(index, 1);
         if (removed.runner === 'claude' && removed.provides !== undefined && ctx.providers.get(removed.provides)?.id === removed.id) ctx.providers.delete(removed.provides);
         for (const promptRef of ref.promptRefs) promptRef.valid = false;
         again = true;

@@ -123,6 +123,17 @@ const listChanged = (event: BusEvent): boolean =>
 export const useRuns = (filters: RunFilters, enabled = true): Poll<RunsResponse> =>
   useLiveQuery<RunsResponse>((signal) => fetchRuns(filters, signal), `runs:${JSON.stringify(filters)}`, listChanged, enabled);
 
+/** Fin ou disparition d'un run, (re)connexion, rescan : jamais un `run` ni un `tick` (un par ligne de transcript d'un run actif). */
+const settledChanged = (event: BusEvent): boolean =>
+  event.type === 'hello' || event.type === 'end' || event.type === 'removed' || event.type === 'rescan';
+
+/**
+ * Liste des runs relue seulement quand un run finit ou disparaît : pour une pastille qui n'a besoin que du statut
+ * final (panneau Déclenchements), pas de la progression en direct. `enabled` à faux : aucune lecture.
+ */
+export const useRunsOnSettle = (filters: RunFilters, enabled = true): Poll<RunsResponse> =>
+  useLiveQuery<RunsResponse>((signal) => fetchRuns(filters, signal), `runs-settled:${JSON.stringify(filters)}`, settledChanged, enabled);
+
 /**
  * Actions du registre avec l'état lu par leurs lecteurs : relues avec la liste des runs (`run`, `rescan`, `hello`).
  * `enabled` à faux : aucune lecture ni abonnement au flux (la palette fermée).

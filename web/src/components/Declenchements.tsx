@@ -4,7 +4,7 @@
 import type { Declenchement } from '../api.ts';
 import { cleanReason, ISSUE_GLYPH, ISSUE_LABEL, runLink, runsById, summaryParts } from '../declencheModel.ts';
 import type { RunLink } from '../declencheModel.ts';
-import { useRuns } from '../hooks.ts';
+import { useRunsOnSettle } from '../hooks.ts';
 import type { RunFilters } from '../api.ts';
 import { plural } from '../format.ts';
 import { runPath } from '../routes.ts';
@@ -13,7 +13,10 @@ import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import '../declenche.css';
 
-/** Les runs récents donnent la pastille et l'action des runs lancés ; au-delà, l'id reste. */
+/**
+ * Les runs récents donnent la pastille et l'action des runs lancés ; au-delà, l'id reste. Relus seulement quand un run
+ * finit (`useRunsOnSettle`) et seulement si une ligne porte un `runId` : jamais à chaque événement de progression.
+ */
 const RECENT_RUNS: RunFilters = { limit: 500 };
 
 function RunCell({ link }: { link: RunLink | null }) {
@@ -27,7 +30,7 @@ function RunCell({ link }: { link: RunLink | null }) {
 }
 
 export function Declenchements({ items }: { items: readonly Declenchement[] }) {
-  const runs = useRuns(RECENT_RUNS).data;
+  const runs = useRunsOnSettle(RECENT_RUNS, items.some((entry) => entry.runId !== undefined)).data;
   const index = runsById(runs?.items);
   const parts = summaryParts(items);
   return (

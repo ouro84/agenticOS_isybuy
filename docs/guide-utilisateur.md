@@ -571,7 +571,7 @@ La sonde Jira regarde Jira à ma place et lance les runs que je lancerais moi-m�
 
 **Aucun état à garder.** À chaque tour, la sonde rapporte tout ce qui correspond. Les clés du départ de déclencheur écartent ce qui est déjà parti (une clé ne part qu'une fois par action en 90 jours) : un événement déjà lancé revient « doublon », sans nouveau run. Un départ refusé au plafond du jour ne consomme pas sa clé : le tour suivant le repropose.
 
-**Les garde-fous sont ceux d'ADR-0050.** Pause autonome, plafond du jour (`autoRunsPerDay`), clé déjà vue, lecture de `runs/` complète. Au premier refus de pause ou de plafond (code 5), le reste du tour s'arrête : les événements suivants sont notés « refusé », sans lancement. Un événement invalide est écarté seul.
+**Les garde-fous sont ceux d'ADR-0050.** Pause autonome, plafond du jour (`autoRunsPerDay`), clé déjà vue, lecture de `runs/` complète. Au premier refus de pause ou de plafond (code 5), à la première file occupée (code 1) ou au premier délai de 60 secondes, le reste du tour s'arrête : les événements suivants sont notés « refusé », sans lancement. Un tour lance au plus 20 départs : les événements valides au-delà sont « refusé » (« plafond du tour ») et reviennent au tour suivant. Un événement invalide est écarté seul. La table que le run de la sonde a emportée est recoupée avec celle du registre au moment du départ : si elle a changé entre-temps (ou si la sonde a été retirée du registre), rien ne part et chaque événement est « erreur » (« table de la sonde différente du registre »).
 
 **La page « Déclenchements ».** Sur la page du run de la sonde, sous le compte rendu, un panneau dit ce qui a été fait de chaque événement. Une ligne de bilan : « 2 lancés, 1 doublon, 1 refusé (plafond atteint…), 1 invalide ». Puis un tableau :
 
@@ -579,14 +579,16 @@ La sonde Jira regarde Jira à ma place et lance les runs que je lancerais moi-m�
 |---|---|
 | Événement | Le type, tel que la table `declenche` le nomme (`recette`, `question-po`) |
 | Clé | `<type>:<ref>`, en clair : c'est le seul endroit où elle s'affiche (jamais transmise à l'agent déclenché) ; « — » quand elle n'a pas pu se composer |
-| Issue | **Lancé** (run créé), **Doublon** (clé déjà consommée), **Refusé** (pause ou plafond ; la clé n'est pas consommée), **Erreur**, **Invalide** (entrée écartée) : chacune avec son pictogramme de statut |
-| Run | Lien vers le run créé, ou vers celui qui avait déjà la clé, avec sa pastille de statut quand le run est récent ; sinon son identifiant. La raison s'écrit dessous |
+| Issue | **Lancé** (run créé), **Doublon** (clé déjà consommée), **Refusé** (pause, plafond du jour ou du tour, tour arrêté ; la clé n'est pas consommée), **Erreur** (dont une table différente du registre), **Invalide** (entrée écartée) : chacune avec son pictogramme de statut |
+| Run | Lien vers le run créé, ou vers celui qui avait déjà la clé, avec sa pastille de statut quand le run est récent ; sinon son identifiant. La raison s'écrit dessous. Les pastilles se mettent à jour quand un run finit, pas à chaque ligne de progression |
 
 Sous 820 px, chaque ligne devient une carte. Le panneau n'apparaît que si la sonde a lancé ou écarté quelque chose : un tour qui ne trouve rien n'écrit rien dans le `meta.json`.
 
 **Ce que je reçois ensuite.** `product-recette` finit en recette (groupe « Recettes » de « À décider »). `product-reponse` déclare `fournit: brouillon` : son run entre dans le groupe « Brouillons » jusqu'à ce que je dise « Relu » ou « Classer ». Les deux portent la marque « sonde-jira » dans l'historique et dans la file.
 
 **Déclarer une sonde.** Voir « Déclarer une action » : la clé `declenche` (la table type d'événement vers action) et, côté agent, le bloc `evenements`.
+
+**Ce qu'il faut savoir avant de la mettre en route.** La sonde lit des textes Jira que d'autres ont écrits : une injection dans l'un d'eux peut lui faire annoncer des événements qui n'existent pas encore, dont les clés sont alors consommées pour 90 jours (le vrai événement, plus tard, sort « doublon »). Les actions qu'elle déclenche lisent le même texte : une action cible d'une table `declenche` ne doit porter aucun outil d'écriture externe. L'OS ne connaît pas les outils d'un fournisseur, c'est à lui de le tenir ; je relis les `allowedTools` des cibles avant la première planification.
 
 ## Rejouer et Continuer
 
@@ -1204,8 +1206,8 @@ Une action `claude` devient une sonde en déclarant `declenche:`, la table de ce
 ```
 
 - `evenement` : le type, en minuscules, chiffres et tirets (40 signes au plus), unique dans la liste.
-- `action` : une action du registre, ni `cloud-trigger`, ni la sonde elle-même. Elle doit exister et se lancer avec les paramètres donnés.
-- `params` (facultatif) : le nom d'un paramètre de l'action cible vers un texte d'une ligne (500 signes au plus). Le texte ne connaît que `{{ref}}` et `{{cible}}` ; tout autre `{{…}}` est refusé. Tout paramètre obligatoire de la cible sans valeur par défaut doit être couvert, et un paramètre de type `questions` n'est jamais rempli ainsi.
+- `action` : une action du registre, ni `cloud-trigger`, ni la sonde elle-même, ni une action qui déclare à son tour `declenche` (pas de sondes en chaîne), ni une action qui reçoit les questions d'un autre run (paramètre de type `questions` : elle ne se lance que par « Envoyer à… »). Elle doit exister et se lancer avec les paramètres donnés.
+- `params` (facultatif) : le nom d'un paramètre de l'action cible vers un texte d'une ligne (500 signes au plus). Le texte ne connaît que `{{ref}}` et `{{cible}}` ; tout autre `{{…}}` est refusé. Tout paramètre obligatoire de la cible sans valeur par défaut doit être couvert, et un paramètre de type `path` n'est jamais rempli ainsi (une valeur `C:..` sortirait du dossier prévu) : seuls les paramètres `string` et `text` reçoivent un gabarit. Un nom de paramètre qui est une option du CLI (`registry`, `sujet`, `modele`…) est refusé.
 - L'identifiant de la sonde sert de source au départ (`sonde-jira`) : minuscules, chiffres et tirets, 40 signes au plus.
 
 Une faute écarte la sonde, avec sa ligne (R4). Rien ne se déclenche par une action qui n'est pas dans la table.
@@ -1221,7 +1223,7 @@ Une faute écarte la sonde, avec sa ligne (R4). Rien ne se déclenche par une ac
 - `ref` : l'identité de l'événement (lettres, chiffres, `.`, `:`, `_`, `-`, 80 signes au plus). La clé de dédoublonnage est `<type>:<ref>` ; deux fois la même clé garde la première.
 - `cible` (facultatif, même motif) : la valeur que les gabarits lisent en `{{cible}}`.
 
-`ref` et `cible` ne vont que dans la clé et dans les paramètres rendus : jamais dans la consigne de l'agent déclenché. Une entrée invalide est écartée seule, avec un avertissement dans le transcript. Le worker ne lit ce bloc que pour une action qui déclare `declenche`, et seulement si le verdict est OK ou PARTIEL.
+`ref` et `cible` vont dans la clé et dans les paramètres rendus, donc, par substitution des `{{…}}` des paramètres, dans la consigne de l'action déclenchée (bornés à lettres, chiffres, `.`, `:`, `_`, `-`, 80 signes) ; jamais la source ni la clé. Une entrée invalide est écartée seule, avec un avertissement dans le transcript. Le worker ne lit ce bloc que pour une action qui déclare `declenche`, et seulement si le verdict est OK ou PARTIEL.
 
 ## Ce qu'un run a le droit de faire
 

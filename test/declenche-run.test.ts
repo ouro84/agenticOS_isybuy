@@ -4,7 +4,7 @@
 // Jamais de claude réel, jamais les dossiers du poste.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -22,12 +22,12 @@ const posts: Array<{ runsDir: string }> = [];
 
 interface Ctx { runsDir: string; stateDir: string; lockDir: string; config: string }
 
-/** Un poste neuf par test : runs, état et verrou propres, configuration qui pointe vers le registre du test. */
-function newCtx(): Ctx {
+/** Un poste neuf par test : runs, état et verrou propres, configuration qui pointe vers le registre du test (ou un autre). */
+function newCtx(configRegistry: string = registryFile): Ctx {
   const dir = path.join(scratch, `t${++seq}`);
   const ctx: Ctx = { runsDir: path.join(dir, 'runs'), stateDir: path.join(dir, 'state'), lockDir: path.join(dir, 'lock'), config: path.join(dir, 'config.yaml') };
   for (const d of [ctx.runsDir, ctx.stateDir, ctx.lockDir]) mkdirSync(d, { recursive: true });
-  writeFileSync(ctx.config, `registry: ${registryFile}\n`);
+  writeFileSync(ctx.config, `registry: ${configRegistry}\n`);
   posts.push({ runsDir: ctx.runsDir });
   return ctx;
 }
@@ -232,6 +232,69 @@ describe('sonde : départs lancés par le worker', () => {
     assert.equal(metaOf(ctx, id).status, 'PARTIEL');
     assert.equal(list[0].issue, 'lance');
     await waitRunFinal(ctx.runsDir, list[0].runId as string, { ceilingMs: 60_000 });
+  });
+
+  it('table de l\'instantané différente de celle du registre courant : aucun départ, chaque événement est erreur', async () => {
+    // Le CLI lit `registryFile` (l'instantané porte sa table) ; la configuration du poste, qui fait foi au retour du worker, en a une autre.
+    const changed = path.join(scratch, 'actions-modifiee.yaml');
+    writeFileSync(changed, readFileSync(registryFile, 'utf8').replace('params: { ticket: "{{ref}}" }\n  - id: cible', 'params: { ticket: "x-{{ref}}" }\n  - id: cible'));
+    assert.notEqual(readFileSync(changed, 'utf8'), readFileSync(registryFile, 'utf8'), 'la table a bien changé');
+    const ctx = newCtx(changed);
+    const id = runAction(ctx, 'sonde-jira', message([{ type: 'question-po', ref: 'IDT-1:c1' }, { type: 'recette', ref: 'IDT-2', cible: 'v1' }]));
+    const list = await traces(ctx, id, 2);
+    assert.deepEqual(list.map((entry) => [entry.issue, entry.raison]), [
+      ['erreur', 'table de la sonde différente du registre'], ['erreur', 'table de la sonde différente du registre'],
+    ]);
+    assert.deepEqual(list.map((entry) => entry.cle), ['question-po:IDT-1:c1', 'recette:IDT-2']);
+    assert.deepEqual(childrenOf(ctx), [], 'aucun run créé');
+    assert.equal(metaOf(ctx, id).status, 'OK', 'le verdict de la sonde ne bouge pas');
+    assert.match(transcriptOf(ctx, id), /table de la sonde différente du registre/);
+  });
+
+  it('sonde absente du registre courant : aucun départ, erreur', async () => {
+    const without = path.join(scratch, 'actions-sans-sonde.yaml');
+    writeFileSync(without, [
+      'actions:',
+      '  - { id: cible, label: Cible, runner: claude, prompt: "Traite {{ticket}}.", params: [{ name: ticket, type: string, required: true }] }',
+      '',
+    ].join('\n'));
+    const ctx = newCtx(without);
+    const id = runAction(ctx, 'sonde-jira', message([{ type: 'question-po', ref: 'A1' }]));
+    const list = await traces(ctx, id, 1);
+    assert.deepEqual([list[0].issue, list[0].raison], ['erreur', 'table de la sonde différente du registre']);
+    assert.deepEqual(childrenOf(ctx), []);
+  });
+
+  /** Copie du run fini `id` sous un nouvel id, remise EN_COURS, puis lancée par `__worker` avec le message `result`. */
+  async function reRun(ctx: Ctx, id: string, suffix: string, patch: Record<string, unknown>, result: string): Promise<string> {
+    const forged = `${id.slice(0, 16)}sonde-jira-${suffix}`;
+    cpSync(path.join(ctx.runsDir, id), path.join(ctx.runsDir, forged), { recursive: true });
+    const meta: Record<string, unknown> = { ...metaOf(ctx, id), id: forged, status: 'EN_COURS', cause: null, endedAt: null, durationMs: null, exitCode: null, pid: null, childPid: null, ...patch };
+    delete meta.declenchements;
+    writeFileSync(path.join(ctx.runsDir, forged, 'meta.json'), JSON.stringify(meta));
+    const spawned = spawnSync(process.execPath, [cli, '__worker', forged], { cwd: tmpdir(), encoding: 'utf8', env: env(ctx, result), timeout: 120_000 });
+    assert.equal(spawned.status, 0, spawned.stderr);
+    return forged;
+  }
+
+  it('une suite (parentRunId) qui garderait declenche dans son instantané ne lance rien ; sans parent, les mêmes événements partent', async () => {
+    const ctx = newCtx();
+    const id = runAction(ctx, 'sonde-jira', message(null));
+    await workerDone(ctx, id);
+    const block = message([{ type: 'question-po', ref: 'IDT-7:c1' }]);
+    // Témoin : sans parent, l'instantané forgé déclenche bien (le test n'est pas vide).
+    const control = await reRun(ctx, id, 'aaaa', {}, block);
+    const [launched] = await traces(ctx, control, 1);
+    assert.equal(launched.issue, 'lance');
+    await waitRunFinal(ctx.runsDir, launched.runId as string, { ceilingMs: 60_000 });
+    // Suite : même instantané, avec un parent : la garde du worker retient les départs, rien n'est écrit.
+    const suite = await reRun(ctx, id, 'bbbb', { parentRunId: id, rootRunId: id }, message([{ type: 'question-po', ref: 'IDT-8:c1' }]));
+    const meta = metaOf(ctx, suite);
+    assert.equal(meta.status, 'OK');
+    assert.equal(Object.hasOwn(meta, 'declenchements'), false);
+    assert.ok(Object.hasOwn(meta.action, 'declenche'), 'l\'instantané forgé porte bien la table');
+    assert.equal(childrenOf(ctx).length, 1, 'seul le départ du témoin a créé un run');
+    assert.doesNotMatch(transcriptOf(ctx, suite), /declenchement |evenements :/);
   });
 
   it('action sans declenche : un bloc evenements dans son compte rendu ne lance rien', async () => {

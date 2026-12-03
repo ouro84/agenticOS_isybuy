@@ -131,6 +131,15 @@ describe('branchements', () => {
     assert.match(panel, /StatusBadge status=\{link\.status\} compact/);
     assert.match(panel, /runPath\(link\.id\)/);
   });
+  it('le panneau relit les runs seulement à la fin d\'un run, et seulement si une ligne porte un runId', () => {
+    const panel = read('components', 'Declenchements.tsx');
+    assert.match(panel, /useRunsOnSettle\(RECENT_RUNS, items\.some\(\(entry\) => entry\.runId !== undefined\)\)/);
+    assert.doesNotMatch(panel, /useRuns\(/);
+    const hooks = read('hooks.ts');
+    const settled = /const settledChanged = [^;]*;/s.exec(hooks)?.[0] ?? '';
+    for (const type of ['hello', 'end', 'removed', 'rescan']) assert.ok(settled.includes(`'${type}'`), type);
+    for (const type of ['run', 'tick']) assert.ok(!settled.includes(`'${type}'`), `jamais ${type}`);
+  });
   it('la ligne d’un brouillon porte la marque ardoise et les gestes appellent la route brouillon', () => {
     const item = read('components', 'DecideItem.tsx');
     assert.match(item, /className="dkind dkind--auto"/);
