@@ -86,12 +86,12 @@ interface ActionBase {
 }
 
 /** Rôles qu'une action peut fournir à l'OS (ADR-0030, clé de manifeste `fournit`) : liste fermée. */
-export const PROVIDES_KINDS = ['todo', 'proposition-notion', 'recette'] as const;
+export const PROVIDES_KINDS = ['todo', 'proposition-notion', 'recette', 'brouillon'] as const;
 export type ProvidesKind = (typeof PROVIDES_KINDS)[number];
 
 export interface ClaudeAction extends ActionBase {
   runner: 'claude';
-  /** Rôle fourni (`fournit`) : `todo` = la to-do Notion (ADR-0030) ; `proposition-notion` = proposition de création d'une page Notion pour un sujet local (#38 : paramètres `titre` et `jira`) ; `recette` = la recette PO, lancée par Arnaud depuis le catalogue (#41, ADR-0038) : aucune contrainte de paramètres, le serveur ne la lance jamais. Absent pour presque toutes les actions. */
+  /** Rôle fourni (`fournit`) : `todo` = la to-do Notion (ADR-0030) ; `proposition-notion` = proposition de création d'une page Notion pour un sujet local (#38 : paramètres `titre` et `jira`) ; `recette` = la recette PO, lancée par Arnaud depuis le catalogue (#41, ADR-0038) : aucune contrainte de paramètres, le serveur ne la lance jamais ; `brouillon` = un brouillon à relire, lancé le plus souvent par une sonde (#46, ADR-0052) : « À décider » le garde jusqu'à « Relu » ou « Classer ». Absent pour presque toutes les actions. */
   provides?: ProvidesKind;
   prompt?: string;
   promptFile?: string;
@@ -149,6 +149,49 @@ export interface ClaudeAction extends ActionBase {
    * est écrit par `agenticos run`, la ligne et le `--add-dir` ajoutés par le worker.
    */
   corrections?: CorrectionsRule;
+  /**
+   * Sonde d'événements (#46, ADR-0052, clé de manifeste `declenche`) : table des événements que le bloc `evenements` du
+   * compte rendu peut déclencher, une action cible par type. Instantané : posé depuis le registre au lancement, jamais
+   * repris d'un meta.json ni d'une suite. Absent pour presque toutes les actions.
+   */
+  declenche?: TriggerRule[];
+}
+
+/** Ligne de la table `declenche` d'une sonde : événement de type `evenement` lance `action` avec ces `params` (gabarits). */
+export interface TriggerRule {
+  evenement: string;
+  action: string;
+  params?: Record<string, string>;
+}
+
+/** Lignes de `declenche` au plus (ADR-0052). */
+export const MAX_TRIGGER_RULES = 20;
+/** Motif d'un type d'événement (`evenement`) : celui du bloc `evenements` (src/runs/events.ts). */
+export const TRIGGER_EVENT_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
+/** Motif de la source d'un départ de déclencheur (ADR-0050) : l'id d'une sonde qui déclare `declenche` doit le respecter. */
+export const TRIGGER_SOURCE_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
+/** Seuls jetons d'un gabarit de `declenche.params`. */
+export const TRIGGER_TOKENS = ['ref', 'cible'] as const;
+/** Longueur maximale d'un gabarit de paramètre de déclenchement. */
+export const MAX_TRIGGER_TEMPLATE_LENGTH = 500;
+
+/** Ce qui interdit un gabarit de `declenche.params`, ou null : texte sur une ligne, seuls jetons {{ref}} et {{cible}}. */
+export function triggerTemplateProblem(template: unknown): string | null {
+  if (typeof template !== 'string') return 'texte attendu';
+  if (template.length > MAX_TRIGGER_TEMPLATE_LENGTH) return `${template.length} caractères, ${MAX_TRIGGER_TEMPLATE_LENGTH} au plus`;
+  if (CONTROL_OR_SEPARATOR.test(template)) return 'texte sur une ligne attendu (ni saut de ligne, ni caractère de contrôle)';
+  const rest = template.replace(PLACEHOLDER_PATTERN, (whole, name: string) => ((TRIGGER_TOKENS as readonly string[]).includes(name) ? '' : whole));
+  if (rest.includes('{{') || rest.includes('}}')) return `seuls jetons permis : ${TRIGGER_TOKENS.map((token) => `{{${token}}}`).join(' et ')}`;
+  return null;
+}
+
+/** Jetons d'un gabarit valide (`ref`, `cible`) qu'il emploie. */
+export function triggerTemplateTokens(template: string): Array<(typeof TRIGGER_TOKENS)[number]> {
+  const found = new Set<(typeof TRIGGER_TOKENS)[number]>();
+  for (const match of template.matchAll(PLACEHOLDER_PATTERN)) {
+    if ((TRIGGER_TOKENS as readonly string[]).includes(match[1])) found.add(match[1] as (typeof TRIGGER_TOKENS)[number]);
+  }
+  return [...found];
 }
 
 /** Nom d'une fiche d'agent : minuscules, chiffres, tirets ; jamais de `-` en tête (ce serait une option de claude). */

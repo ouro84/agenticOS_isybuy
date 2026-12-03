@@ -1,0 +1,161 @@
+// Clé de manifeste `declenche` (sonde d'événements, #46, ADR-0052) et rôle `fournit: brouillon` : chargement du registre,
+// chaque refus, instantané, suite. Aucun claude, aucun fichier du poste.
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { loadRegistry } from '../src/registry/load.ts';
+import { triggerTemplateProblem } from '../src/registry/schema.ts';
+import type { ClaudeAction, RegistryIssue } from '../src/registry/schema.ts';
+import { renderTemplate } from '../src/runs/declenche.ts';
+import { snapshotAction } from '../src/runs/params.ts';
+
+const load = (lines: string[]) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-declenche-'));
+  const file = path.join(dir, 'actions.yaml');
+  writeFileSync(file, lines.join('\n') + '\n', 'utf8');
+  return loadRegistry(file);
+};
+const action = (id: string, runner: string, ...rest: string[]) => [`  - id: ${id}`, `    label: ${id}`, `    runner: ${runner}`, ...rest.map((line) => `    ${line}`)];
+const errorFor = (errors: RegistryIssue[], fragment: string): RegistryIssue => {
+  const found = errors.find((issue) => issue.message.includes(fragment));
+  assert.ok(found, `erreur attendue « ${fragment} », reçu :\n${JSON.stringify(errors, null, 2)}`);
+  assert.ok(found.line > 0, 'une ligne est attendue');
+  return found;
+};
+
+/** Cible avec un paramètre obligatoire `ticket` et un facultatif `note`. */
+const target = (id = 'cible') => action(id, 'claude', 'prompt: "Traite {{ticket}} {{note}}"', 'params:',
+  '  - { name: ticket, type: string, required: true }', '  - { name: note, type: string }');
+const sonde = (declenche: string[], id = 'sonde-jira') => action(id, 'claude', 'prompt: Relève.', 'declenche:', ...declenche.map((line) => `  ${line}`));
+const okRule = ['- evenement: recette', '  action: cible', '  params: { ticket: "{{ref}}" }'];
+
+describe('declenche : chargement', () => {
+  it('table valide : posée sur l\'action, instantané et rendu des gabarits', () => {
+    const registry = load(['actions:', ...target(), ...sonde([...okRule, '- evenement: question-po', '  action: cible', '  params: { ticket: "{{ref}}", note: "{{cible}} / {{ ref }}" }'])]);
+    assert.deepEqual(registry.errors, []);
+    const probe = registry.actions.find((a) => a.id === 'sonde-jira') as ClaudeAction;
+    assert.deepEqual(probe.declenche, [
+      { evenement: 'recette', action: 'cible', params: { ticket: '{{ref}}' } },
+      { evenement: 'question-po', action: 'cible', params: { ticket: '{{ref}}', note: '{{cible}} / {{ ref }}' } },
+    ]);
+    const snap = snapshotAction(probe, {}) as ClaudeAction;
+    assert.deepEqual(snap.declenche, probe.declenche);
+    assert.equal(renderTemplate('{{cible}} / {{ ref }}', { ref: 'IDT-1', cible: 'v1' }), 'v1 / IDT-1');
+    assert.equal(renderTemplate('{{cible}}', { ref: 'IDT-1', cible: null }), null);
+    assert.equal(renderTemplate('{{ref}}', { ref: 'IDT-1', cible: null }), 'IDT-1');
+  });
+
+  it('une action sans declenche : aucune clé nouvelle dans l\'action ni dans l\'instantané', () => {
+    const registry = load(['actions:', ...target()]);
+    assert.deepEqual(registry.errors, []);
+    const plain = registry.actions[0] as ClaudeAction;
+    assert.equal(Object.hasOwn(plain, 'declenche'), false);
+    assert.equal(Object.hasOwn(snapshotAction(plain, { ticket: 'x' }), 'declenche'), false);
+  });
+
+  it('declenche sur une action script : clé inconnue, avertissement', () => {
+    const registry = load(['actions:', ...action('s', 'script', 'command: x.ps1', 'declenche:', '  - { evenement: a, action: b }')]);
+    assert.ok(registry.warnings.some((warning) => warning.field === 'declenche' && /inconnu/.test(warning.message)));
+  });
+
+  it('refuse : liste vide, valeur qui n\'est pas une liste, plus de 20 lignes', () => {
+    errorFor(load(['actions:', ...target(), ...action('s1', 'claude', 'prompt: x', 'declenche: []')]).errors, 'liste non vide');
+    errorFor(load(['actions:', ...target(), ...action('s2', 'claude', 'prompt: x', 'declenche: texte')]).errors, 'liste non vide');
+    const many = Array.from({ length: 21 }, (_, n) => [`- evenement: e${n}`, '  action: cible', '  params: { ticket: "{{ref}}" }']).flat();
+    const registry = load(['actions:', ...target(), ...sonde(many)]);
+    errorFor(registry.errors, '21 lignes, 20 au plus');
+    assert.equal(registry.actions.some((a) => a.id === 'sonde-jira'), false);
+  });
+
+  it('20 lignes : accepté', () => {
+    const rules = Array.from({ length: 20 }, (_, n) => [`- evenement: e${n}`, '  action: cible', '  params: { ticket: "{{ref}}" }']).flat();
+    const registry = load(['actions:', ...target(), ...sonde(rules)]);
+    assert.deepEqual(registry.errors, []);
+    assert.equal((registry.actions.find((a) => a.id === 'sonde-jira') as ClaudeAction).declenche?.length, 20);
+  });
+
+  it('refuse un evenement hors motif et un doublon', () => {
+    for (const bad of ['Recette', '-recette', 'a'.repeat(41), 'a b', 'recette:x']) {
+      const registry = load(['actions:', ...target(), ...sonde([`- evenement: "${bad}"`, '  action: cible', '  params: { ticket: "{{ref}}" }'])]);
+      errorFor(registry.errors, 'evenement : minuscules');
+      assert.equal(registry.actions.some((a) => a.id === 'sonde-jira'), false, bad);
+    }
+    const dup = load(['actions:', ...target(), ...sonde([...okRule, ...okRule])]);
+    errorFor(dup.errors, 'en double');
+  });
+
+  it('refuse une cible inconnue, la sonde elle-même et une cloud-trigger', () => {
+    errorFor(load(['actions:', ...target(), ...sonde(['- { evenement: recette, action: absente }'])]).errors, 'absente du registre');
+    errorFor(load(['actions:', ...target(), ...sonde(['- { evenement: recette, action: sonde-jira }'])]).errors, 'la sonde elle-même');
+    const cloud = load(['actions:', ...action('nuage', 'cloud-trigger', 'trigger_id: trig_1'), ...sonde(['- { evenement: recette, action: nuage }'])]);
+    errorFor(cloud.errors, 'cloud-trigger');
+    assert.equal(cloud.actions.some((a) => a.id === 'sonde-jira'), false);
+  });
+
+  it('refuse un gabarit qui connaît autre chose que {{ref}} et {{cible}}', () => {
+    for (const bad of ['{{autre}}', '{{ref}} {{now}}', '{{ref', 'x }} y']) {
+      const registry = load(['actions:', ...target(), ...sonde(['- evenement: recette', '  action: cible', `  params: { ticket: "{{ref}}", note: "${bad}" }`])]);
+      errorFor(registry.errors, 'seuls jetons permis');
+    }
+    assert.equal(triggerTemplateProblem('{{ref}} puis {{cible}}'), null);
+    assert.match(triggerTemplateProblem('ligne\nsuivante') ?? '', /une ligne/);
+    assert.match(triggerTemplateProblem('x'.repeat(501)) ?? '', /501/);
+  });
+
+  it('refuse un paramètre inconnu de la cible, un paramètre questions et un obligatoire non couvert', () => {
+    errorFor(load(['actions:', ...target(), ...sonde(['- evenement: recette', '  action: cible', '  params: { ticket: "{{ref}}", fantome: "x" }'])]).errors, 'inconnu de « cible »');
+    errorFor(load(['actions:', ...target(), ...sonde(['- { evenement: recette, action: cible }'])]).errors, 'obligatoire « ticket »');
+    errorFor(load(['actions:', ...target(), ...sonde(['- evenement: recette', '  action: cible', '  params: { note: "{{ref}}" }'])]).errors, 'obligatoire « ticket »');
+    const revise = action('revise', 'claude', 'prompt: "R {{retours}}"', 'params:', '  - { name: retours, type: questions, required: true }');
+    errorFor(load(['actions:', ...revise, ...sonde(['- evenement: recette', '  action: revise', '  params: { retours: "{{ref}}" }'])]).errors, 'type questions');
+  });
+
+  it('un obligatoire avec défaut n\'a pas à être couvert ; une cible sans paramètre se déclenche sans params', () => {
+    const withDefault = action('defaut', 'claude', 'prompt: "x {{ticket}}"', 'params:', '  - { name: ticket, type: string, default: IDT-0 }');
+    assert.deepEqual(load(['actions:', ...withDefault, ...sonde(['- { evenement: recette, action: defaut }'])]).errors, []);
+    const none = action('simple', 'claude', 'prompt: x');
+    assert.deepEqual(load(['actions:', ...none, ...sonde(['- { evenement: recette, action: simple }'])]).errors, []);
+  });
+
+  it('refuse une clé inconnue dans une ligne, une ligne qui n\'est pas un objet, des params qui ne sont pas un objet', () => {
+    errorFor(load(['actions:', ...target(), ...sonde(['- { evenement: recette, action: cible, extra: 1 }'])]).errors, 'clé inconnue');
+    errorFor(load(['actions:', ...target(), ...sonde(['- recette'])]).errors, 'chaque ligne doit être un objet');
+    errorFor(load(['actions:', ...target(), ...sonde(['- { evenement: recette, action: cible, params: texte }'])]).errors, 'objet { nom: gabarit }');
+  });
+
+  it('l\'id d\'une sonde respecte le motif de source d\'ADR-0050 (40 caractères, pas de tiret en tête)', () => {
+    const long = 'a'.repeat(41);
+    const registry = load(['actions:', ...target(), ...sonde(okRule, long)]);
+    errorFor(registry.errors, 'id d\'une sonde');
+    assert.equal(registry.actions.some((a) => a.id === long), false);
+    errorFor(load(['actions:', ...target(), ...sonde(okRule, '-sonde')]).errors, "id d'une sonde");
+    assert.deepEqual(load(['actions:', ...target(), ...sonde(okRule, 'a'.repeat(40))]).errors, []);
+  });
+
+  it('une sonde retirée entraîne celle qui la visait', () => {
+    const registry = load(['actions:', ...target(), ...sonde(['- { evenement: recette, action: absente }'], 'sonde-a'),
+      ...sonde(['- { evenement: recette, action: sonde-a }'], 'sonde-b')]);
+    errorFor(registry.errors, 'absente du registre');
+    assert.deepEqual(registry.actions.map((a) => a.id), ['cible']);
+  });
+});
+
+describe('fournit: brouillon', () => {
+  it('accepté avec des paramètres obligatoires ; plusieurs actions peuvent le fournir', () => {
+    const registry = load([
+      'actions:',
+      ...action('reponse', 'claude', 'prompt: "R {{ticket}}"', 'fournit: brouillon', 'params:', '  - { name: ticket, type: string, required: true }'),
+      ...action('autre', 'claude', 'prompt: x', 'fournit: brouillon'),
+    ]);
+    assert.deepEqual(registry.errors, []);
+    assert.deepEqual(registry.actions.map((a) => a.runner === 'claude' && a.provides), ['brouillon', 'brouillon']);
+  });
+
+  it('refusé sur une action script', () => {
+    const registry = load(['actions:', ...action('s', 'script', 'command: x.ps1', 'fournit: brouillon')]);
+    errorFor(registry.errors, 'claude');
+    assert.equal(registry.actions.length, 0);
+  });
+});

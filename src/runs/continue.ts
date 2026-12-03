@@ -293,7 +293,9 @@ export function buildContinuation(
     promptFile: _unused, skill: _skill, skillFile: _skillFile, skillArgs: _skillArgs, addDirs: _addDirs, model: _model, timeoutMs: _timeoutMs,
     prepare: _prepare, mcp: _mcp, hooks: _hooks, settingSources: _settingSources, agent: _agent, chief: _chief, provides: _provides, subjectContext: _subjectContext,
     // Corrections (ADR-0046) : la suite reprend la session, qui a déjà vu le fichier du premier run ; jamais reprises.
-    corrections: _corrections, ...rest
+    corrections: _corrections,
+    // Sonde d'événements (ADR-0052) : une suite ne déclenche rien ; la table n'est jamais reprise du parent.
+    declenche: _declenche, ...rest
   } = base as ClaudeSnapshot;
   const skillMode = isSkillMode(base) && isSkillMode(registryAction);
   const addDirs = continuationAddDirs(parent, registryAction, io.isDirectory, io.warn ?? (() => {}));

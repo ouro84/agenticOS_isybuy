@@ -22,6 +22,7 @@ import {
   MAX_PARAM_PATTERN_LENGTH,
   MAX_PROPOSABLE_TOOLS,
   MAX_SCHEDULE_LENGTH,
+  MAX_TRIGGER_RULES,
   HOOK_MODES,
   MCP_MODES,
   PARAM_NAME_PATTERN,
@@ -37,10 +38,13 @@ import {
   RUNNERS,
   SETTING_SOURCES,
   SKILL_NAME_PATTERN,
+  TRIGGER_EVENT_PATTERN,
+  TRIGGER_SOURCE_PATTERN,
   descriptionProblem,
   paramPatternRegExp,
   prepareArgProblem,
   prepareExpectProblem,
+  triggerTemplateProblem,
 } from './schema.ts';
 import type {
   Action,
@@ -62,6 +66,7 @@ import type {
   RegistryIssue,
   RunnerKind,
   SourceLocation,
+  TriggerRule,
 } from './schema.ts';
 
 const MANIFEST_KEYS = new Set(['provider', 'include', 'actions', 'drift', 'parcours']);
@@ -93,7 +98,7 @@ const COMMON_KEYS = [
   'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'description', 'details', 'state_of', 'fournit',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
-  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'hooks', 'setting_sources', 'agent', 'contexte_sujet', 'corrections'],
+  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'hooks', 'setting_sources', 'agent', 'contexte_sujet', 'corrections', 'declenche'],
   script: ['command', 'args'],
   'cloud-trigger': ['trigger_id'],
 };
@@ -113,6 +118,8 @@ interface Context {
   declared: Map<string, SourceLocation>;
   /** Action qui fournit chaque rôle (`fournit`, ADR-0030) : une seule par rôle. */
   providers: Map<string, { id: string; source: SourceLocation }>;
+  /** Tables `declenche` lues, vérifiées contre le registre entier une fois tout chargé (ADR-0052). */
+  triggerRefs: { id: string; rules: TriggerRule[]; lines: number[]; at: RegistryIssue; promptRefs: PromptRef[] }[];
   /** Cibles de `state_of`, vérifiées une fois tout le registre chargé (la cible peut venir d'un autre manifeste). */
   stateRefs: { id: string; target: string; at: RegistryIssue }[];
   /** Fichiers surveillés, par identité (casse ignorée sous Windows) : première signature prise. */
@@ -139,12 +146,13 @@ function watch(ctx: Context, file: string): FileSignature {
 export function loadRegistry(rootFile: string, options: LoadOptions = {}): Registry {
   const statAt = (options.now ?? Date.now)();
   const ctx: Context = {
-    actions: [], journeys: [], errors: [], warnings: [], declared: new Map(), providers: new Map(), stateRefs: [],
+    actions: [], journeys: [], errors: [], warnings: [], declared: new Map(), providers: new Map(), triggerRefs: [], stateRefs: [],
     files: new Map(), promptRefs: [], drift: [], fileErrors: 0, rootBroken: false,
     stat: options.stat ?? defaultStat, read: options.read ?? ((file) => readFileSync(file, 'utf8')),
   };
   loadManifest(path.resolve(rootFile), [], ctx);
   checkStateRefs(ctx);
+  checkTriggerRefs(ctx);
   const resolved = resolveJourneys(ctx.journeys, ctx.actions);
   ctx.errors.push(...resolved.errors);
   ctx.warnings.push(...resolved.warnings);
@@ -181,6 +189,157 @@ function checkStateRefs(ctx: Context): void {
       ctx.warnings.push({ ...ref.at, message: `plusieurs actions lisent l'état de « ${target} » (${ids}) : la carte prend le run le plus récent` });
     }
   }
+}
+
+/**
+ * Cibles de `declenche` (ADR-0052), une fois tout le registre chargé : la cible existe, n'est ni la sonde ni une
+ * cloud-trigger, les paramètres des gabarits existent chez elle et couvrent ses obligatoires. Une sonde fautive est
+ * retirée du registre avec ses erreurs, comme toute action fautive ; ce retrait peut en entraîner un autre (une sonde
+ * visant une sonde retirée) : on repart tant qu'il y en a un.
+ */
+function checkTriggerRefs(ctx: Context): void {
+  for (let again = true; again;) {
+    again = false;
+    for (const ref of [...ctx.triggerRefs]) {
+      const problems: Array<{ line: number; message: string }> = [];
+      ref.rules.forEach((rule, index) => {
+        const line = ref.lines[index] || ref.at.line;
+        const bad = (message: string) => problems.push({ line, message: `declenche « ${rule.evenement} » : ${message}` });
+        if (rule.action === ref.id) return bad("l'action cible est la sonde elle-même");
+        const target = ctx.actions.find((action) => action.id === rule.action);
+        if (!target) return bad(`action « ${rule.action} » absente du registre`);
+        if (target.runner === 'cloud-trigger') return bad(`« ${rule.action} » est une action cloud-trigger : elle se lit, elle ne se lance pas`);
+        const declared = new Map(target.params.map((param) => [param.name, param]));
+        const given = Object.keys(rule.params ?? {});
+        for (const name of given) {
+          const param = declared.get(name);
+          if (!param) bad(`paramètre « ${name} » inconnu de « ${rule.action} »`);
+          else if (param.type === 'questions') bad(`le paramètre « ${name} » (type questions) ne se donne pas : l'envoi le compose`);
+        }
+        for (const param of target.params) {
+          if (param.required && param.default === undefined && !given.includes(param.name)) {
+            bad(`le paramètre obligatoire « ${param.name} » de « ${rule.action} » n'est pas couvert`);
+          }
+        }
+      });
+      if (problems.length === 0) continue;
+      for (const problem of problems) ctx.errors.push({ file: ref.at.file, line: problem.line, field: 'declenche', message: problem.message });
+      ctx.triggerRefs.splice(ctx.triggerRefs.indexOf(ref), 1);
+      const at = ctx.actions.findIndex((action) => action.id === ref.id);
+      if (at >= 0) {
+        const [removed] = ctx.actions.splice(at, 1);
+        ctx.declared.delete(removed.id);
+        if (removed.runner === 'claude' && removed.provides !== undefined && ctx.providers.get(removed.provides)?.id === removed.id) ctx.providers.delete(removed.provides);
+        for (const promptRef of ref.promptRefs) promptRef.valid = false;
+        again = true;
+      }
+    }
+  }
+}
+
+/**
+ * Lit `declenche` (ADR-0052) : liste de 20 lignes au plus `{ evenement, action, params? }`. Forme, motifs, unicité de
+ * `evenement` et jetons des gabarits ici ; la cible et la couverture de ses paramètres dans checkTriggerRefs. Toute
+ * erreur : un diagnostic et aucune table (l'action n'est pas chargée).
+ */
+function readTriggerRules(
+  value: unknown, actionId: string | undefined, fail: (at: unknown, message: string) => void, lineOf: (node: unknown, fallback?: number) => number,
+): { rules: TriggerRule[]; lines: number[] } | undefined {
+  if (isScalar(value) && value.value === null) return undefined;
+  if (!isSeq(value) || value.items.length === 0) {
+    fail(value, 'liste non vide de { evenement, action, params } attendue');
+    return undefined;
+  }
+  if (value.items.length > MAX_TRIGGER_RULES) {
+    fail(value, `${value.items.length} lignes, ${MAX_TRIGGER_RULES} au plus`);
+    return undefined;
+  }
+  if (actionId !== undefined && !TRIGGER_SOURCE_PATTERN.test(actionId)) {
+    fail(value, `l'id d'une sonde (« ${actionId.slice(0, 60)} ») doit respecter ^[a-z0-9][a-z0-9-]{0,39}$ : il sert de source aux départs automatiques (ADR-0050)`);
+    return undefined;
+  }
+  const rules: TriggerRule[] = [];
+  const lines: number[] = [];
+  const seen = new Set<string>();
+  let ok = true;
+  const scalarText = (node: unknown): string | undefined => {
+    if (!isScalar(node)) return undefined;
+    const raw = node.value;
+    return typeof raw === 'string' || typeof raw === 'number' ? String(raw) : undefined;
+  };
+  for (const item of value.items) {
+    const line = lineOf(item, 0);
+    if (!isMap(item)) {
+      fail(item, 'chaque ligne doit être un objet { evenement, action, params }');
+      ok = false;
+      continue;
+    }
+    let lineOk = true;
+    for (const pair of item.items) {
+      const key = keyOf(pair);
+      if (!['evenement', 'action', 'params'].includes(key)) {
+        fail(pair.key, `clé inconnue « ${key.slice(0, 40)} » (attendu : evenement, action, params)`);
+        lineOk = false;
+      }
+    }
+    const evenementNode = item.get('evenement', true);
+    const evenement = scalarText(evenementNode);
+    if (evenement === undefined || !TRIGGER_EVENT_PATTERN.test(evenement)) {
+      fail(evenementNode ?? item, 'evenement : minuscules, chiffres et tirets, 40 caractères, jamais de tiret en tête');
+      lineOk = false;
+    } else if (seen.has(evenement)) {
+      fail(evenementNode, `evenement « ${evenement} » en double`);
+      lineOk = false;
+    } else seen.add(evenement);
+    const targetNode = item.get('action', true);
+    const target = scalarText(targetNode);
+    if (target === undefined || !ID_PATTERN.test(target)) {
+      fail(targetNode ?? item, "action : id d'une action du registre attendu");
+      lineOk = false;
+    }
+    let params: Record<string, string> | undefined;
+    const paramsNode = item.get('params', true);
+    if (paramsNode !== undefined && !(isScalar(paramsNode) && paramsNode.value === null)) {
+      if (!isMap(paramsNode)) {
+        fail(paramsNode, 'params : objet { nom: gabarit } attendu');
+        lineOk = false;
+      } else {
+        params = {};
+        for (const pair of paramsNode.items) {
+          const name = keyOf(pair);
+          const template = scalarText(pair.value);
+          if (!PARAM_NAME_PATTERN.test(name)) {
+            fail(pair.key, `params : nom de paramètre « ${name.slice(0, 40)} » invalide`);
+            lineOk = false;
+          } else if (Object.hasOwn(params, name)) {
+            fail(pair.key, `params : « ${name} » en double`);
+            lineOk = false;
+          } else if (template === undefined) {
+            fail(pair.value ?? pair.key, `params.${name} : texte attendu`);
+            lineOk = false;
+          } else {
+            const problem = triggerTemplateProblem(template);
+            if (problem !== null) {
+              fail(pair.value ?? pair.key, `params.${name} : ${problem}`);
+              lineOk = false;
+            } else params[name] = template;
+          }
+        }
+      }
+    }
+    if (!lineOk || evenement === undefined || target === undefined) {
+      ok = false;
+      continue;
+    }
+    rules.push({ evenement, action: target, ...(params !== undefined && Object.keys(params).length > 0 && { params }) });
+    lines.push(line);
+  }
+  return ok ? { rules, lines } : undefined;
+}
+
+/** Lignes des éléments d'une liste YAML (vide si ce n'en est pas une). */
+function seqLines(value: unknown, lineOf: (node: unknown, fallback?: number) => number, fallback: number): number[] {
+  return isSeq(value) ? value.items.map((item) => lineOf(item, fallback)) : [];
 }
 
 function identity(file: string): string {
@@ -631,6 +790,9 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
         else if (typed) fail('fournit', `le paramètre « ${typed.name} » du rôle proposition-notion doit être de type string ou text (trouvé : ${typed.type})`, node('fournit'));
         else if (needy) fail('fournit', `le paramètre « ${needy.name} » est requis sans valeur par défaut : le serveur ne transmet que « titre » et « jira »`, node('fournit'));
         else provides = providesText;
+      } else if (providesText === 'brouillon') {
+        // Contrat du rôle (#46, ADR-0052) : un brouillon à relire, lancé par une sonde avec ses paramètres : aucune contrainte.
+        provides = providesText;
       } else if (providesText === 'recette') {
         // Contrat du rôle (#41, ADR-0038) : Arnaud la lance du catalogue, le serveur ne la lance jamais : aucune contrainte de paramètres.
         provides = providesText;
@@ -821,8 +983,12 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     // Corrections réinjectées (ADR-0046) : `true` (défauts) ou `{ nombre, tel_quel, jours }` bornés ; permis avec skill.
     const correctionsNode = node('corrections');
     const corrections = correctionsNode === undefined ? undefined : readCorrections(correctionsNode, (at, message) => fail('corrections', message, at));
+    // Sonde d'événements (ADR-0052) : table lue ici, cibles vérifiées une fois le registre chargé (checkTriggerRefs).
+    const triggerNode = node('declenche');
+    const triggers = triggerNode === undefined ? undefined : readTriggerRules(triggerNode, id, (at, message) => fail('declenche', message, at), lineOf);
     const extras = {
       ...(corrections !== undefined && { corrections }),
+      ...(triggers !== undefined && { declenche: triggers.rules }),
       ...(subjectContext !== undefined && { subjectContext }),
       ...(agent !== undefined && { agent }),
       ...(provides !== undefined && { provides }),
@@ -893,7 +1059,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     });
     return;
   }
-  if (action.runner === 'claude' && action.provides !== undefined) {
+  if (action.runner === 'claude' && action.provides !== undefined && action.provides !== 'brouillon') {
     const provider = ctx.providers.get(action.provides);
     if (provider) {
       ctx.errors.push({
@@ -906,6 +1072,12 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   }
   ctx.declared.set(action.id, action.source);
   ctx.actions.push(action);
+  if (action.runner === 'claude' && action.declenche !== undefined) {
+    ctx.triggerRefs.push({
+      id: action.id, rules: action.declenche, lines: seqLines(node('declenche'), lineOf, start), promptRefs,
+      at: { file, line: lineOf(node('declenche'), start), field: 'declenche', message: '' },
+    });
+  }
   if (descriptionIssue !== undefined) ctx.errors.push(descriptionIssue);
   ctx.errors.push(...detailsIssues);
   for (const ref of promptRefs) ref.valid = true;
