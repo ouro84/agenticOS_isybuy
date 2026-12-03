@@ -20,6 +20,7 @@ import { OutputRow } from './OutputRow.tsx';
 import { PjRow, pjNameDomId } from './PjRow.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
+import { CollectControl, SubjectPieces } from './SubjectPieces.tsx';
 import { ExternalIcon, FolderIcon } from './SubjectIcons.tsx';
 import { StepGlyph } from './SubjectTimeline.tsx';
 import '../documents.css';
@@ -484,7 +485,24 @@ export function SubjectDocuments({ data, documents, reload }: { data: SubjectDet
   const panelNote = note?.scope === 'pj' ? null : note;
   return (
     <Panel tick="accent" className="docs" id="subj-docs" aria-labelledby="subj-docs-title" tabIndex={-1}>
-      <ZoneHeader title="Documents" id="subj-docs-title" count={total} unit={documentsUnit(files, links, data.timeline !== null, attached)} />
+      {data.collect && data.subject.status === 'actif' ? (
+        // Collecte du contexte (#77) : le bouton vit dans l'en-tête, à côté du compteur.
+        <header className="zone-head">
+          <h2 className="zone-head__title" id="subj-docs-title">
+            Documents
+          </h2>
+          <span className="pc-collect">
+            <span className="zone-head__count">
+              <b className="num">{total}</b>
+              <span className="zone-head__unit">{documentsUnit(files, links, data.timeline !== null, attached)}</span>
+            </span>
+            <CollectControl data={data} reload={reload} />
+          </span>
+        </header>
+      ) : (
+        <ZoneHeader title="Documents" id="subj-docs-title" count={total} unit={documentsUnit(files, links, data.timeline !== null, attached)} />
+      )}
+      <SubjectPieces data={data} reload={reload} />
       <p className="docs-note" role="status" data-tone={panelNote?.tone}>
         {panelNote?.tone === 'error' ? <StatusGlyph status="ECHEC" /> : null}
         {panelNote?.text}

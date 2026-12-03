@@ -123,6 +123,12 @@ describe('buildContinuation', () => {
     assert.equal(suite.stateOf, 'brief-matinal');
     assert.deepEqual(suite.allowedTools, ['Read', 'Grep']);
   });
+  it('#46 : une suite ne reprend jamais la table declenche du parent, même si le registre la déclare encore', () => {
+    const table = [{ evenement: 'recette', action: 'cible', params: { ticket: '{{ref}}' } }];
+    const suite = buildContinuation(parentMeta({ action: claudeAction({ declenche: table }) }), 'x', claudeAction({ declenche: table }));
+    assert.equal(Object.hasOwn(suite, 'declenche'), false);
+    assert.equal(suite.stateOf, 'brief-matinal', 'le reste de l’instantané est repris');
+  });
   it('id, fournisseur et libellé pris au registre, jamais à l’instantané du parent', () => {
     const forged = parentMeta({ action: claudeAction({ id: 'x/../../../evil', provider: 'Faux', label: 'Faux' }) });
     const suite = buildContinuation(forged, 'x', claudeAction());

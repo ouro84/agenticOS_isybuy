@@ -16,8 +16,8 @@ export interface TraceData {
   /** Libellé de l'élément décidé ; absent pour une trace « absent ». */
   label?: string;
   at: number;
-  /** Geste annulable : DELETE sur `decision` ou `recette`, par `decideOn`. */
-  cancel?: { decideOn: string; runId: string; mode: 'decision' | 'recette' };
+  /** Geste annulable : DELETE sur `decision`, `recette` ou `brouillon`, par `decideOn`. */
+  cancel?: { decideOn: string; runId: string; mode: 'decision' | 'recette' | 'brouillon' };
   /** Run à ouvrir (la suite lancée, ou le run introuvable dans la file). */
   followRunId?: string | null;
   followLabel?: string;

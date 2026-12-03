@@ -1,6 +1,6 @@
 # ADR-0050 — Garde-fous des départs automatiques : run de déclencheur par `--declencheur` et `--evenement`, plafond et clés recalculés depuis `runs/` sous le verrou, pause dans la barre haute
 
-Statut : Acceptée · 2 décembre 2026
+Statut : Acceptée · 2 décembre 2026 · Précisée par ADR-0052 (sonde d'événements : le worker d'une sonde est le premier appelant de `--declencheur`, trace `declenchements`)
 
 Issue #45 (M9), design du grilling du 24 novembre 2026 (corps de l'issue) et décisions D271 à D278 du grilling du 2 décembre 2026 (commun avec #75). Précise ADR-0047 (pause, trace d'un départ automatique), ADR-0009 (codes de sortie de `agenticos run`), ADR-0012 (doublons) et ADR-0026 (une clé de configuration) sans les remplacer. Plan : `.paul/phases/10-autonomie/45-garde-fous-PLAN.md`.
 

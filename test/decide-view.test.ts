@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { DecideItem, DecideKind } from '../web/src/decideApi.ts';
-import { decidedInfo, findWanted, gestureButtonSelector, nextAfter, typingTarget, viewedAfterOpen, checkState, flatten, groupQueue, headCounts, itemTitle, kindChip, lateDays, lateLabel, neighbour, toggleGroup } from '../web/src/decideView.ts';
+import { decidedInfo, findWanted, launchedMark, GROUP_TITLES, gestureButtonSelector, nextAfter, typingTarget, viewedAfterOpen, checkState, flatten, groupQueue, headCounts, itemTitle, kindChip, lateDays, lateLabel, neighbour, toggleGroup } from '../web/src/decideView.ts';
 
 const NOW = Date.parse('2026-11-27T12:00:00Z');
 const DAY = 86_400_000;
@@ -23,6 +23,49 @@ describe('groupQueue', () => {
   });
   it('écarte les éléments déjà décidés', () => {
     assert.deepEqual(flatten(groupQueue(items, new Set(['q1', 'p1']))).map((i) => i.run.id), ['q2', 'r1']);
+  });
+});
+
+describe('groupe « Pièces à trier » (#77)', () => {
+  it('vient après les recettes ; la puce dit les pièces et les sujets', () => {
+    const items = [item('c1', 'pieces', 1, { pieces: { total: 5, subjects: 3 } }), item('r1', 'recette', 1), item('q1', 'question', 1)];
+    const groups = groupQueue(items);
+    assert.deepEqual(groups.map((g) => g.title), ['Questions', 'Recettes', 'Pièces à trier']);
+    assert.equal(kindChip(items[0]!), '5\u00a0pièces · 3\u00a0sujets');
+    assert.equal(kindChip(item('c2', 'pieces', 1, { pieces: { total: 1, subjects: 1 } })), '1\u00a0pièce · 1\u00a0sujet');
+    assert.equal(kindChip(item('c3', 'pieces', 1)), null);
+  });
+  it('une collecte tranchée sort de la file avec sa trace, sans annulation', () => {
+    assert.deepEqual(decidedInfo('pieces-decided'), { verb: 'Pièces tranchées', cancel: null, follow: false });
+  });
+  it('les pièces à trier précèdent les brouillons (#46, #77)', () => {
+    const groups = groupQueue([item('b1', 'brouillon', 1), item('c1', 'pieces', 1), item('r1', 'recette', 1)]);
+    assert.deepEqual(groups.map((g) => g.title), ['Recettes', 'Pièces à trier', 'Brouillons']);
+  });
+});
+
+describe('brouillon (#46)', () => {
+  it('le groupe « Brouillons » suit « Recettes »', () => {
+    const groups = groupQueue([item('b1', 'brouillon', 1), item('r1', 'recette', 1), item('q1', 'question', 1)]);
+    assert.deepEqual(groups.map((g) => g.title), ['Questions', 'Recettes', 'Brouillons']);
+    assert.equal(GROUP_TITLES.brouillon, 'Brouillons');
+  });
+  it('aucune puce de nature : la marque « Lancé par » et le sujet disent le reste', () => {
+    assert.equal(kindChip(item('b', 'brouillon', 1)), null);
+  });
+  it('« Relu » et « Classer » s’annulent par la route brouillon, sans suite', () => {
+    assert.deepEqual(decidedInfo('brouillon-read'), { verb: 'Brouillon relu', cancel: 'brouillon', follow: false });
+    assert.deepEqual(decidedInfo('brouillon-classified'), { verb: 'Brouillon classé', cancel: 'brouillon', follow: false });
+  });
+  const withRun = (over: Record<string, unknown>) => item('b', 'brouillon', 1, { run: { id: 'b', label: 'x', paramPreview: null, ...over } as unknown as DecideItem['run'] });
+  it('launchedMark : la source d’un déclencheur, jamais la clé', () => {
+    assert.equal(launchedMark(withRun({ automatic: 'declencheur', automaticSource: 'sonde-jira' })), 'sonde-jira');
+  });
+  it('launchedMark : source illisible, « auto » ; run manuel ou geste, rien', () => {
+    assert.equal(launchedMark(withRun({ automatic: 'declencheur', automaticSource: '<b>x</b>' })), 'auto');
+    assert.equal(launchedMark(withRun({ automatic: 'declencheur', automaticSource: null })), 'auto');
+    assert.equal(launchedMark(withRun({ automatic: 'geste', automaticSource: null })), null);
+    assert.equal(launchedMark(withRun({})), null);
   });
 });
 

@@ -39,6 +39,13 @@ export type AcceptResult = { ok: true; decision: AcceptedDecision } | { ok: fals
 export type RecetteMark = { doneAt: string } | { classedAt: string };
 export type RecetteResult = { ok: true; recette: RecetteMark | null } | { ok: false; error: string };
 
+/** Marque `brouillon` (#46, D293) : « Relu » ou « Classer » sur un brouillon de sonde, jamais un refus ni une mesure de qualité. */
+export interface BrouillonMark {
+  outcome: 'relu' | 'classe';
+  at: string;
+}
+export type BrouillonResult = { ok: true; brouillon: BrouillonMark | null } | { ok: false; error: string };
+
 /** Marque `qualite` (ADR-0039) : la mesure du dernier geste d'Arnaud sur le run, posée par le serveur seul. */
 export type QualityResult = { ok: true; quality: QualityMark | null } | { ok: false; error: string };
 
@@ -81,6 +88,15 @@ export function recetteMarkOf(value: unknown): RecetteMark | null {
   if (keys[0] === 'doneAt' && isIso(value.doneAt)) return { doneAt: value.doneAt };
   if (keys[0] === 'classedAt' && isIso(value.classedAt)) return { classedAt: value.classedAt };
   return null;
+}
+
+/** Marque `brouillon` relue (donnée modifiable) : exactement `outcome` (liste fermée) et `at` (date ISO) ; null sinon (le brouillon reste dans la file). */
+export function brouillonMarkOf(value: unknown): BrouillonMark | null {
+  if (!isRecord(value)) return null;
+  const keys = Object.keys(value);
+  if (keys.length !== 2 || !keys.includes('outcome') || !keys.includes('at')) return null;
+  if ((value.outcome !== 'relu' && value.outcome !== 'classe') || !isIso(value.at)) return null;
+  return { outcome: value.outcome, at: value.at };
 }
 
 const QUALITY_KEYS = ['verdict', 'geste', 'motif', 'texte', 'at'] as const;
@@ -243,6 +259,38 @@ export class MarksStore {
     this.clearError(`marks:${id}`);
     this.index.setMarks(id, next);
     return { ok: true, recette };
+  }
+
+  /**
+   * Marque `brouillon` (#46, D293) : pose `brouillon: { outcome, at }` (`relu` ou `classe`), ou retire la clé (`null`), en
+   * gardant les autres champs. Une issue posée remplace l'autre. Idempotent : même issue déjà posée, ou rien à retirer,
+   * n'écrit rien. marks.json illisible : aucune écriture. Les préconditions du run sont jugées par l'appelant.
+   */
+  brouillon(id: string, outcome: 'relu' | 'classe' | null): BrouillonResult {
+    let current: RunMarks | null;
+    try {
+      current = loadMarks(id);
+    } catch (error) {
+      this.setError(`marks:${id}`, `marks.json illisible : ${messageOf(error)}`);
+      return { ok: false, error: `marks.json illisible (${systemCode(error)})` };
+    }
+    const existing = brouillonMarkOf(current?.brouillon);
+    if (outcome === null ? current?.brouillon === undefined : existing !== null && existing.outcome === outcome) {
+      this.index.setMarks(id, current ?? { readAt: null });
+      return { ok: true, brouillon: outcome === null ? null : existing };
+    }
+    const brouillon: BrouillonMark | null = outcome === null ? null : { outcome, at: new Date(this.now()).toISOString() };
+    const { brouillon: _old, ...rest } = current ?? { readAt: null };
+    const next: RunMarks = brouillon === null ? (rest as RunMarks) : { ...(rest as RunMarks), brouillon };
+    try {
+      writeMarks(id, next);
+    } catch (error) {
+      this.setError(`marks:${id}`, `écriture de marks.json impossible : ${messageOf(error)}`);
+      return { ok: false, error: `écriture de la marque brouillon impossible (${systemCode(error)})` };
+    }
+    this.clearError(`marks:${id}`);
+    this.index.setMarks(id, next);
+    return { ok: true, brouillon };
   }
 
   /**

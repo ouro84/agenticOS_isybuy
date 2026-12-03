@@ -1,6 +1,6 @@
 # ADR-0038 — Boîte « À décider » : une file calculée à la lecture, le rôle `fournit: recette`, la marque `recette`
 
-Statut : Acceptée · 27 novembre 2026
+Statut : Acceptée · 27 novembre 2026 · Précisée par ADR-0052 (groupe « Brouillon » : `fournit: brouillon`, marque `brouillon`)
 
 Issue #41 (M8), décisions D183 à D194 et D202 du grilling du 27 novembre 2026, D207 à D209 de la maquette validée, D216 à D219 tranchées sur le plan. Précise ADR-0001, ADR-0003, ADR-0005, ADR-0010, ADR-0015, ADR-0025, ADR-0030, ADR-0031, ADR-0032 et ADR-0036 sans les remplacer. Plan : `.paul/phases/09-decider/41-boite-a-decider-PLAN.md`.
 

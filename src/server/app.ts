@@ -55,7 +55,9 @@ import type { FileOpener, OpenFs } from './open.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
-import { buildDecideQueue, decideKindOf, isRecettePending, isRecetteRun } from './decide.ts';
+import { buildDecideQueue, decideKindOf, isBrouillonPending, isBrouillonRun, isRecettePending, isRecetteRun } from './decide.ts';
+import { decidePieces, isPiecesRun, loadPieceDecisions, MAX_PENDING_PIECES, piecesViewOf, runPiecesOf } from './pieces.ts';
+import { piecesFingerprint } from '../runs/pieces.ts';
 import { buildAutonomyView } from './autonomy.ts';
 import { buildToneView, toneViewBefore } from '../izy/tone.ts';
 import type { AutonomyRunInput } from './autonomy.ts';
@@ -77,7 +79,7 @@ import { checkParamValues, planifiability } from '../schedule/command.ts';
 import { validateFrequency } from '../schedule/models.ts';
 import { cliArgs, commandLineLength, MAX_COMMAND_LINE } from './launcher.ts';
 import type { LaunchRequest, LaunchResult, Launcher, RunLaunchRequest } from './launcher.ts';
-import { recetteMarkOf } from './marks.ts';
+import { brouillonMarkOf, recetteMarkOf } from './marks.ts';
 import { inList, MAX_QUALITY_TEXT, parseQualityMark, REFUSAL_MOTIFS } from '../quality/mark.ts';
 import { buildQualityReport, parseDays } from '../quality/report.ts';
 import type { QualityRun } from '../quality/aggregate.ts';
@@ -126,6 +128,10 @@ const MAX_CONTINUE_BODY = 192 * 1024;
 const CONTINUE_FIELDS = new Set(['prompt']);
 const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const LAUNCH_FIELDS = new Set(['actionId', 'params', 'subjectId', 'model', 'pieces']);
+/** Décision sur les pièces proposées (ADR-0053) : `{ fingerprint, joindre, ecarter }`, 8 Ko au plus, 50 ids par liste. */
+const PIECES_FIELDS = new Set(['fingerprint', 'joindre', 'ecarter']);
+const MAX_PIECES_BODY = 8 * 1024;
+const PIECE_ID_PATTERN = /^[0-9a-f]{16}$/;
 /** Runs rattachés listés sur la page d'un sujet (ADR-0029) ; le total réel est rendu à part. */
 const MAX_SUBJECT_RUNS = 200;
 /** Entrées de `meta.outputs` prises par run pour les documents d'un sujet : le plafond de `collectOutputs` (ADR-0033). */
@@ -162,6 +168,9 @@ const DECISION_FIELDS = new Set(['outcome', 'motif', 'texte']);
 /** Recette (ADR-0038) : `{ outcome }` seul ; corps de 1 Ko au plus. */
 const MAX_RECETTE_BODY = 1024;
 const RECETTE_FIELDS = new Set(['outcome']);
+/** Brouillon (#46, D293) : `{ outcome }` seul ; corps de 1 Ko au plus. */
+const MAX_BROUILLON_BODY = 1024;
+const BROUILLON_FIELDS = new Set(['outcome']);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
@@ -311,6 +320,15 @@ function parseRecetteBody(body: unknown): { ok: true; outcome: 'done' | 'classed
   return { ok: true, outcome: body.outcome };
 }
 
+/** Corps de POST /api/runs/:id/brouillon : `{ outcome: "relu" | "classe" }` et rien d'autre (#46, D293). */
+function parseBrouillonBody(body: unknown): { ok: true; outcome: 'relu' | 'classe' } | { ok: false; error: string } {
+  if (!isPlainObject(body)) return { ok: false, error: 'le corps doit être un objet JSON { outcome }' };
+  const extra = Object.keys(body).filter((key) => !BROUILLON_FIELDS.has(key));
+  if (extra.length > 0) return { ok: false, error: `champ inattendu : ${extra.slice(0, 5).map((key) => (key.length > 64 ? `${key.slice(0, 64)}…` : key)).join(', ')}` };
+  if (body.outcome !== 'relu' && body.outcome !== 'classe') return { ok: false, error: 'outcome doit valoir "relu" ou "classe"' };
+  return { ok: true, outcome: body.outcome };
+}
+
 /** Corps de POST /api/runs/:id/send : `{ target, expect }` et rien d'autre ; la consigne est composée par le CLI. */
 const SEND_FIELDS = new Set(['target', 'expect']);
 const MAX_SEND_BODY = 4 * 1024;
@@ -373,7 +391,7 @@ const realPreviewIo: PreviewIo = {
 };
 
 export type MarksAccess = Pick<MarksStore, 'markRun' | 'decide' | 'accept' | 'recette' | 'errors'>
-  & Partial<Pick<MarksStore, 'recordQuality' | 'clearQuality' | 'reportQualityError'>>;
+  & Partial<Pick<MarksStore, 'brouillon' | 'recordQuality' | 'clearQuality' | 'reportQualityError'>>;
 export type SearchAccess = Pick<SearchIndex, 'setProvider' | 'reconcile' | 'query' | 'errors'>;
 
 export interface AppOptions {
@@ -1200,6 +1218,9 @@ export function createApp(options: AppOptions): Hono {
       journeyMissing: journey === null,
       ...subjectService.notionFields(subject, view.registry.actions),
       timeline,
+      // Collecte du contexte (ADR-0053) : pièces proposées à trancher et action du rôle `pieces` (bouton « Collecter le contexte »).
+      pendingPieces: pendingPiecesOf(id, snapshot),
+      collect: ((action) => (action === undefined ? null : { actionId: action.id }))(view.registry.actions.find((action) => action.runner === 'claude' && action.provides === 'pieces')),
       documents: documentsOf(subject, timeline, view, inIndexOrder, snapshot.dir),
       runs: attached.slice(0, MAX_SUBJECT_RUNS).map((run) => ({ ...run.summary, attachment: run.mode })),
       runsTotal: attached.length,
@@ -1469,14 +1490,14 @@ export function createApp(options: AppOptions): Hono {
    * processus, la limite d'ADR-0031 reste vraie. Libéré en fin de requête, quelle qu'en soit l'issue.
    */
   const busyOrigins = new Set<string>();
-  const originGuard = (error: string) => async (c: Context, next: () => Promise<void>) => {
+  const originGuard = (error: string, busyReason = 'un envoi ou une réponse de ce run est déjà en cours : réessayer dans un instant') => async (c: Context, next: () => Promise<void>) => {
     const id = c.req.param('id') ?? '';
     if (!isRunIdShape(id)) {
       await next();
       return;
     }
     if (busyOrigins.has(id)) {
-      return c.json({ error, code: 'busy', reason: 'un envoi ou une réponse de ce run est déjà en cours : réessayer dans un instant' }, 409);
+      return c.json({ error, code: 'busy', reason: busyReason }, 409);
     }
     busyOrigins.add(id);
     try {
@@ -1824,6 +1845,46 @@ export function createApp(options: AppOptions): Hono {
   app.delete('/api/runs/:id/recette', (c) => recette(c, null));
 
   /**
+   * Marque `brouillon` (#46, D293) : POST { outcome: "relu" | "classe" } pose « Relu » ou « Classer » sur un brouillon de
+   * sonde, DELETE l'annule. Même garde et mêmes codes que la recette : 404 (id hors forme ou absent), 503 (meta.json ou
+   * marks.json illisible), 409 `not-a-brouillon` (ni l'instantané du run ni celui de la racine de sa chaîne, même action,
+   * ne porte `provides: brouillon`), 409 `not-final` (POST seul : ni OK ni PARTIEL). Écrit la seule marque `brouillon` de
+   * marks.json par MarksStore ; aucune mesure de qualité. 200 { id, brouillon }.
+   */
+  const brouillon = (c: Context, outcome: 'relu' | 'classe' | null) => {
+    const id = c.req.param('id') ?? '';
+    const notFound = () => c.json({ error: 'run introuvable' }, 404);
+    if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
+    const entry = index.get(id);
+    if (!entry) return notFound();
+    const meta = settled(entry);
+    if (meta === null) return notFound();
+    if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+    if (!isBrouillonRun({ ...entry, meta }, index)) {
+      return c.json({ error: 'brouillon impossible', code: 'not-a-brouillon', reason: 'ce run n’est pas un brouillon (action sans rôle brouillon)' }, 409);
+    }
+    if (outcome !== null && meta.status !== 'OK' && meta.status !== 'PARTIEL') {
+      return c.json({ error: 'brouillon impossible', code: 'not-final', reason: 'le brouillon ne se marque qu’une fois le run terminé en OK ou PARTIEL' }, 409);
+    }
+    const result = options.marks.brouillon?.(entry.folder, outcome) ?? { ok: false as const, error: 'marque brouillon indisponible' };
+    if (!result.ok) return c.json({ error: result.error }, 503);
+    return c.json({ id: entry.folder, brouillon: result.brouillon });
+  };
+  app.post(
+    '/api/runs/:id/brouillon',
+    requireJson,
+    bodyLimit({ maxSize: MAX_BROUILLON_BODY, onError: (c) => c.json({ error: 'corps trop long (1 Ko au plus)' }, 413) }),
+    async (c) => {
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const parsed = parseBrouillonBody(read.value);
+      if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+      return brouillon(c, parsed.outcome);
+    },
+  );
+  app.delete('/api/runs/:id/brouillon', (c) => brouillon(c, null));
+
+  /**
    * Stop (ADR-0011) : le serveur n'exécute ni ne tue rien et n'écrit jamais meta.json ; il crée stop.request par
    * `requestStop`, que le worker lit pour tuer son runner et écrire ARRETE. Seul un run AgenticOS de l'index se
    * stoppe : un id inconnu → 404, aucun fichier. Un worker mort passe d'abord par markOrphan.
@@ -1903,7 +1964,7 @@ export function createApp(options: AppOptions): Hono {
 
   /**
    * File « À décider » (ADR-0038, D187) : les mêmes candidats et drapeaux que /api/inbox, classés par geste (question,
-   * proposition, révision, recette), plus ancien d'abord. Calculée à chaque lecture, rien n'est écrit : ni marque, ni
+   * proposition, révision, recette, brouillon), plus ancien d'abord. Calculée à chaque lecture, rien n'est écrit : ni marque, ni
    * fichier d'un sujet. /api/inbox ne change pas (D192).
    */
   const decideQueueOf = (view: RegistryView): DecideQueue => {
@@ -1941,7 +2002,14 @@ export function createApp(options: AppOptions): Hono {
           }
         }
       }
-      const kind = decideKindOf(summary, flag, recettePending);
+      // Brouillon (#46) : rôle, OK ou PARTIEL, sans suite ni marque ; sans lecture des étapes d'un sujet.
+      const brouillonPending = entry !== undefined && (summary.status === 'OK' || summary.status === 'PARTIEL') && isBrouillonPending({
+        status: summary.status, brouillon: isBrouillonRun(entry, index), childrenCount: summary.childrenCount ?? 0,
+        mark: brouillonMarkOf(entry.marks.brouillon),
+      });
+      // Pièces à trancher (ADR-0053) : seulement un run `fournit: pieces` au meta.json lisible ; relu à chaque lecture.
+      const piecesView = entry && isPiecesRun(entry.meta) ? piecesViewOf(entry.meta, loadPieceDecisions(entry.folder), (id) => snapshot?.byId.get(id) ?? null) : null;
+      const kind = decideKindOf(summary, flag, recettePending, brouillonPending, piecesView !== null && piecesView.pending.pieces > 0);
       if (kind === null) continue;
       const attached = attachedOf();
       const item: DecideItem = {
@@ -1964,6 +2032,8 @@ export function createApp(options: AppOptions): Hono {
           total: proposals?.items.length ?? summary.proposalsCount ?? 0, grantable: grantable.length,
           authorizable: verdict?.ok === true, tools: grantable.map((proposal) => proposal.tool),
         };
+      } else if (kind === 'pieces' && piecesView !== null) {
+        item.pieces = { total: piecesView.pending.pieces, subjects: piecesView.pending.subjects };
       } else if (kind === 'revision') {
         const root = entry ? targetRootOf(entry, sendIndex) : null;
         if (root) item.decideOn = root.folder;
@@ -2253,6 +2323,107 @@ export function createApp(options: AppOptions): Hono {
   app.post('/api/runs/:id/read', (c) => mark(c, true));
   app.delete('/api/runs/:id/read', (c) => mark(c, false));
 
+  /** Pièces proposées par un run `fournit: pieces`, avec leur état : `pieces.json` relu, sujets de l'instantané (ADR-0053). */
+  const piecesOfRun = (entry: IndexedRun) => {
+    if (!isPiecesRun(entry.meta)) return null;
+    const snapshot = subjectsNow();
+    return piecesViewOf(entry.meta, loadPieceDecisions(entry.folder), (id) => snapshot?.byId.get(id) ?? null);
+  };
+
+  /**
+   * Pièces à trancher d'un sujet, sur tous les runs d'actions `fournit: pieces` (les plus récents d'abord, 20 au plus). Une
+   * même pièce (même sujet, même URL) proposée par plusieurs runs ne compte qu'une fois : l'état du run le plus récent fait foi.
+   */
+  const pendingPiecesOf = (subjectId: string, snapshot: SubjectSnapshot) => {
+    const out: Record<string, unknown>[] = [];
+    const seen = new Set<string>();
+    const runs = index.list()
+      .filter((entry) => isPiecesRun(entry.meta) && Array.isArray(entry.meta.pieces) && entry.meta.pieces.some((piece) => piece.subject === subjectId))
+      .sort((a, b) => (Date.parse(b.meta.createdAt) || 0) - (Date.parse(a.meta.createdAt) || 0));
+    for (const entry of runs) {
+      const view = piecesViewOf(entry.meta, loadPieceDecisions(entry.folder), (id) => snapshot.byId.get(id) ?? null);
+      if (view === null) continue;
+      for (const item of view.items) {
+        if (item.subject.id !== subjectId || seen.has(item.id)) continue;
+        seen.add(item.id);
+        if (item.state !== 'a-trancher') continue;
+        const { subject: _subject, state: _state, ...piece } = item;
+        out.push({ ...piece, runId: entry.folder, runCreatedAt: entry.meta.createdAt, fingerprint: view.fingerprint });
+        if (out.length >= MAX_PENDING_PIECES) return out;
+      }
+    }
+    return out;
+  };
+
+  /**
+   * Décision sur les pièces d'un run (ADR-0053, D302 à D304) : POST { fingerprint, joindre, ecarter }. Les `joindre` sont
+   * revalidées puis jointes une à une par `sujet attach --url` (launcher, porte partagée) ; les `ecarter` sont écartées. Le
+   * serveur n'écrit que `pieces.json` du run. 409 `pieces-changed` si l'empreinte n'est plus celle des pièces du meta.json,
+   * 422 pour un id inconnu, déjà tranché, en double ou dans les deux listes, 429 si la porte est pleine, 503 si `pieces.json`
+   * est illisible. 200 { results } avec le sort de chaque pièce ; une pièce refusée reste à trancher avec son message.
+   */
+  app.post(
+    '/api/runs/:id/pieces',
+    requireJson,
+    originGuard('décision impossible', 'un tri de pièces de ce run est déjà en cours : réessayer dans un instant'),
+    bodyLimit({ maxSize: MAX_PIECES_BODY, onError: (c) => c.json({ error: 'corps trop long (8 Ko au plus)' }, 413) }),
+    async (c) => {
+      const id = c.req.param('id') ?? '';
+      const notFound = () => c.json({ error: 'run introuvable' }, 404);
+      if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
+      const entry = index.get(id);
+      if (!entry) return notFound();
+      if (!options.launch || !writable()) return c.json({ error: 'décision indisponible sur ce serveur' }, 503);
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const body = read.value;
+      if (!isPlainObject(body) || Object.keys(body).some((key) => !PIECES_FIELDS.has(key))) {
+        return c.json({ error: 'corps JSON attendu : { fingerprint, joindre, ecarter }' }, 400);
+      }
+      const { fingerprint, joindre, ecarter } = body;
+      const idList = (value: unknown): string[] | null => (
+        Array.isArray(value) && value.length <= 50 && value.every((item) => typeof item === 'string' && item.length <= 64) ? value as string[] : null
+      );
+      const joindreIds = idList(joindre);
+      const ecarterIds = idList(ecarter);
+      if (typeof fingerprint !== 'string' || joindreIds === null || ecarterIds === null) {
+        return c.json({ error: 'fingerprint (chaîne), joindre et ecarter (listes de 50 ids au plus) attendus' }, 400);
+      }
+      if (joindreIds.length + ecarterIds.length === 0) return c.json({ error: 'aucune pièce à trancher' }, 400);
+      const meta = settled(entry);
+      if (meta === null) return notFound();
+      if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+      const pieces = runPiecesOf(meta);
+      if (pieces === null) return c.json({ error: 'ce run ne propose aucune pièce', code: 'no-pieces' }, 409);
+      if (piecesFingerprint(pieces) !== fingerprint) {
+        return c.json({ error: 'les pièces ont changé depuis l\u2019affichage : recharger', code: 'pieces-changed' }, 409);
+      }
+      const decisions = loadPieceDecisions(entry.folder);
+      if (decisions === null) return c.json({ error: 'pieces.json illisible : supprimer ou corriger le fichier du run' }, 503);
+      const snapshot = subjectsNow();
+      if (snapshot === null) return c.json({ error: 'sujets indisponibles' }, 503);
+      const view = piecesViewOf(meta, decisions, (subjectId) => snapshot.byId.get(subjectId) ?? null)!;
+      const pending = new Set(view.items.filter((item) => item.state === 'a-trancher').map((item) => item.id));
+      const known = new Set(pieces.map((piece) => piece.id));
+      const all = [...joindreIds, ...ecarterIds];
+      if (new Set(all).size !== all.length) return c.json({ error: 'une pièce ne se tranche qu\u2019une fois', code: 'duplicate' }, 422);
+      if (all.some((pieceId) => !PIECE_ID_PATTERN.test(pieceId) || !known.has(pieceId))) return c.json({ error: 'pièce inconnue de ce run', code: 'unknown-piece' }, 422);
+      if (all.some((pieceId) => !pending.has(pieceId))) return c.json({ error: 'pièce déjà tranchée', code: 'already-decided' }, 422);
+      let results;
+      try {
+        results = await decidePieces(entry.folder, pieces, decisions, joindreIds, ecarterIds, {
+          dir: snapshot.dir,
+          now: () => new Date(options.now?.() ?? Date.now()),
+          attach: (request) => gate.launch(options.launch!, { command: 'subject-attach', subjectId: request.subjectId, url: request.url, title: request.title }, index),
+        });
+      } catch (error) {
+        return c.json({ error: `décisions non écrites : ${entry.folder} (${systemCode(error)})` }, 503);
+      }
+      if (results === null) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
+      return c.json({ results });
+    },
+  );
+
   app.get('/api/runs/:id', (c) => {
     const id = c.req.param('id');
     if (!acceptableId(id)) return c.json({ error: 'run introuvable' }, 404);
@@ -2269,6 +2440,7 @@ export function createApp(options: AppOptions): Hono {
     return c.json({
       ...runDetail(entry, index.report(id), chainOf(view, entry, proposals), {
         proposals, grantedCalls: granted, outputStates: outputStatesOf(entry, view), ...(extras && { questionsExtras: extras }),
+        pieces: piecesOfRun(entry),
         sendExtras: sendExtras(entry, sendIndex, view.registry.actions, loadAnswers(entry.folder), undefined, index.childrenOf?.(entry.folder) ?? []),
       }),
       subject: attachmentFor(entry.meta, subjectsNow()),

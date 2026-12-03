@@ -41,6 +41,9 @@ export function modelChip(run: RunSummary): { text: string; title: string } | nu
 /** Même motif que `SOURCE_PATTERN` du serveur (src/autonomy/triggers.ts) : le web n'importe rien de `src/`. */
 const TRIGGER_SOURCE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
+/** Source de déclencheur lisible (motif d'ADR-0050), sinon null : une source trompeuse n'entre dans aucun libellé. */
+export const triggerSource = (source: unknown): string | null => (typeof source === 'string' && TRIGGER_SOURCE.test(source) ? source : null);
+
 /**
  * Puce « auto » (#45, ADR-0050) : le run est parti sans clic. L'infobulle dit qui l'a lancé ; une source qui ne passe pas
  * le motif (serveur trompeur) n'y entre pas. null pour un run manuel, planifié ou d'un ancien serveur.
@@ -48,11 +51,14 @@ const TRIGGER_SOURCE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export function autoChip(run: RunSummary): { text: string; title: string } | null {
   if (run.automatic === 'geste') return { text: 'auto', title: 'Décidé par iZy OS' };
   if (run.automatic !== 'declencheur') return null;
-  const source = typeof run.automaticSource === 'string' && TRIGGER_SOURCE.test(run.automaticSource) ? run.automaticSource : null;
+  const source = triggerSource(run.automaticSource);
   return { text: 'auto', title: source === null ? 'Lancé par un déclencheur' : `Lancé par ${source}` };
 }
 
 const TRIGGER_KEY = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,119}$/;
+
+/** Clé d'événement lisible (motif d'ADR-0050), sinon null. */
+export const triggerKey = (key: unknown): string | null => (typeof key === 'string' && TRIGGER_KEY.test(key) ? key : null);
 
 /**
  * « Lancé par sonde-jira · événement jira:IDT-1:recette » (fiche du run) ; une source ou une clé hors motif (serveur
@@ -60,7 +66,8 @@ const TRIGGER_KEY = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,119}$/;
  */
 export function launchedByText(source: string | null | undefined, key: string | null | undefined): string {
   const by = typeof source === 'string' && TRIGGER_SOURCE.test(source) ? `Lancé par ${source}` : 'Lancé par un déclencheur';
-  return typeof key === 'string' && TRIGGER_KEY.test(key) ? `${by} · événement ${key}` : by;
+  const clean = triggerKey(key);
+  return clean === null ? by : `${by} · événement ${clean}`;
 }
 
 const DAYS_SHOWN = 30;

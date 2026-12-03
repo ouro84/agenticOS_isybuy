@@ -2,8 +2,10 @@
 // sélection, déplacement J et K. Les règles de fond (gestes, ordre des groupes) restent dans decideModel.ts et decideApi.ts.
 
 import { DECIDE_ORDER } from './decideApi.ts';
+import { piecesChip } from './piecesModel.ts';
 import type { DecideItem, DecideKind } from './decideApi.ts';
 import { isOverdue } from './decideModel.ts';
+import { triggerSource } from './historyRow.ts';
 import type { Gesture } from './decideModel.ts';
 
 export const GROUP_TITLES: Record<DecideKind, string> = {
@@ -11,6 +13,8 @@ export const GROUP_TITLES: Record<DecideKind, string> = {
   proposition: 'Propositions',
   revision: 'Révisions à valider',
   recette: 'Recettes',
+  pieces: 'Pièces à trier',
+  brouillon: 'Brouillons',
 };
 
 const NBSP = ' ';
@@ -56,11 +60,21 @@ export function itemTitle(item: DecideItem): { title: string; action: string | n
   return value ? { title: value, action: item.run.label } : { title: item.run.label, action: null };
 }
 
-/** Puce de nature de la ligne : « 4 questions », « 3 propositions » ; rien pour une révision ou une recette. */
+/** Puce de nature de la ligne : « 4 questions », « 3 propositions », « 5 pièces · 3 sujets » ; rien pour une révision ou une recette. */
 export function kindChip(item: DecideItem): string | null {
   if (item.kind === 'question' && item.questions) return `${item.questions.total}${NBSP}${item.questions.total > 1 ? 'questions' : 'question'}`;
   if (item.kind === 'proposition' && item.proposals) return `${item.proposals.total}${NBSP}${item.proposals.total > 1 ? 'propositions' : 'proposition'}`;
+  if (item.kind === 'pieces' && item.pieces) return piecesChip(item.pieces);
   return null;
+}
+
+/**
+ * Marque « Lancé par » d'une ligne (#46, ADR-0052) : la source du déclencheur (« sonde-jira »), jamais la clé d'événement ;
+ * « auto » quand le run est parti d'un déclencheur sans source lisible ; null pour un run manuel, planifié ou d'une suite.
+ */
+export function launchedMark(item: DecideItem): string | null {
+  if (item.run.automatic !== 'declencheur') return null;
+  return triggerSource(item.run.automaticSource) ?? 'auto';
 }
 
 /** État de la case d'un groupe : aucun, quelques-uns, tous les éléments cochés. */
@@ -120,8 +134,8 @@ export function typingTarget(el: { tag: string; type: string | null; editable: b
 /** Ce que l'écran retient d'une décision prise sur place : le texte de la trace et son annulation. */
 export interface DecidedInfo {
   verb: string;
-  /** Route de l'annulation : DELETE `decision` ou `recette` ; null quand le geste ne s'annule pas. */
-  cancel: 'decision' | 'recette' | null;
+  /** Route de l'annulation : DELETE `decision`, `recette` ou `brouillon` ; null quand le geste ne s'annule pas. */
+  cancel: 'decision' | 'recette' | 'brouillon' | null;
   /** Une suite a été lancée : « Voir la suite ». */
   follow: boolean;
 }
@@ -135,7 +149,10 @@ export type DecideEvent =
   | 'revision-classified'
   | 'revision-validated'
   | 'recette-classified'
-  | 'recette-done';
+  | 'recette-done'
+  | 'pieces-decided'
+  | 'brouillon-classified'
+  | 'brouillon-read';
 
 const DECIDED: Record<DecideEvent, DecidedInfo> = {
   'questions-sent': { verb: 'Questions traitées', cancel: null, follow: true },
@@ -146,6 +163,10 @@ const DECIDED: Record<DecideEvent, DecidedInfo> = {
   'revision-validated': { verb: 'Révision validée', cancel: 'decision', follow: false },
   'recette-classified': { verb: 'Recette classée', cancel: 'recette', follow: false },
   'recette-done': { verb: 'Recette faite', cancel: 'recette', follow: false },
+  // Un lien écarté ne se rouvre pas (D302) et un lien joint se retire à la main : aucun geste d'annulation.
+  'pieces-decided': { verb: 'Pièces tranchées', cancel: null, follow: false },
+  'brouillon-classified': { verb: 'Brouillon classé', cancel: 'brouillon', follow: false },
+  'brouillon-read': { verb: 'Brouillon relu', cancel: 'brouillon', follow: false },
 };
 
 /** Trace et annulation d'un geste pris sur place (revue finale de #41 : le classement de questions ne passe plus pour un envoi). */

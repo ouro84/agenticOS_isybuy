@@ -18,8 +18,10 @@ import { RunSwitch } from './RunSwitch.tsx';
 import { SkeletonZone } from './Skeleton.tsx';
 import { RunSkeleton } from './skeletons/RunSkeletons.tsx';
 import { NextActions } from './NextActions.tsx';
+import { RunPiecesPanel } from './PiecesPanel.tsx';
 import { Proposals } from './Proposals.tsx';
 import { QuestionsPanel } from './QuestionsPanel.tsx';
+import { Declenchements } from './Declenchements.tsx';
 import { RunFiche } from './RunFiche.tsx';
 import { RunFinale, RunRewards } from './RunFinale.tsx';
 import { TargetPanel } from './SendQuestions.tsx';
@@ -149,6 +151,11 @@ function DoneBody({ run, reload, read, live, digest, stepsActive, crTitle }: Don
             </div>
             <SubjectInherit attachment={run.subject} />
           </section>
+
+          {/* Sonde d'événements (#46) : ce que le worker a lancé, sous le compte rendu. */}
+          {run.declenchements && run.declenchements.length > 0 ? <Declenchements items={run.declenchements} /> : null}
+          {/* Pièces proposées par une collecte du contexte (#77) : à la place des questions, sous le compte rendu. */}
+          {run.pieces ? <RunPiecesPanel key={`pieces-${run.id}`} runId={run.id} pieces={run.pieces} reload={reload} /> : null}
 
           {/* Un run qui pose des questions n'a pas de propositions : seule reste l'autorisation d'une suite autorisée. */}
           <Proposals key={run.id} run={run} reload={reload} />

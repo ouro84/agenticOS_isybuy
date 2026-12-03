@@ -1,4 +1,4 @@
-// Écran « À décider » (#41, ADR-0038) : la file unique des questions, propositions, révisions et recettes qui attendent
+// Écran « À décider » (#41, ADR-0038) : la file unique des questions, propositions, révisions, recettes, pièces à trier et brouillons qui attendent
 // une décision d'Arnaud. Variante B de la maquette (D207) : au moins 820 px, la liste compacte à gauche et l'élément
 // ouvert à droite (J et K passent de l'un à l'autre, l'élément suivant s'ouvre après une décision) ; en dessous, une
 // liste unique où l'élément se déplie sur place. `/decider?run=<id>` ouvre et fait défiler l'élément.
@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ApiError, fetchRun } from '../api.ts';
-import { cancelRefusal, clearRecette } from '../decideApi.ts';
+import { cancelRefusal, clearBrouillon, clearRecette } from '../decideApi.ts';
 import type { DecideItem } from '../decideApi.ts';
 import { planBatch } from '../decideBatch.ts';
 import { useDecide } from '../decide.tsx';
@@ -207,6 +207,7 @@ export function DecideView() {
     setCancelling(true);
     try {
       if (cancel.mode === 'recette') await clearRecette(cancel.decideOn);
+      else if (cancel.mode === 'brouillon') await clearBrouillon(cancel.decideOn);
       else await cancelRefusal(cancel.decideOn);
       setHidden((prev) => {
         const copy = new Set(prev);
@@ -296,6 +297,7 @@ export function DecideView() {
     if (!meta) return;
     try {
       if (meta.kind === 'recette') await clearRecette(meta.decideOn);
+      else if (meta.kind === 'brouillon') await clearBrouillon(meta.decideOn);
       else await cancelRefusal(meta.decideOn);
       markCancelled(runId);
       refresh();
@@ -325,7 +327,7 @@ export function DecideView() {
     if (wide) open(id);
     else open(openId === id ? null : id);
   };
-  const renderBody = (item: DecideItem) => <DecideBody key={item.run.id} item={item} onDecided={onDecided} />;
+  const renderBody = (item: DecideItem) => <DecideBody key={item.run.id} item={item} onDecided={onDecided} onProgress={refresh} />;
 
   return (
     <main className="page page--decide">

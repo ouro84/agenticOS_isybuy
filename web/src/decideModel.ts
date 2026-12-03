@@ -12,8 +12,9 @@ export type Gesture = 'authorize' | 'refuse' | 'classify';
 
 /**
  * Éléments qu'un geste touche (D208), dans l'ordre reçu. `authorize` : propositions autorisables avec au moins une
- * proposition accordable, révisions validables, recettes. `refuse` : propositions. `classify` : questions, révisions,
- * recettes ; une proposition ne se classe pas (pour elle, classer est refuser).
+ * proposition accordable, révisions validables, recettes ; un brouillon n'a pas de geste groupé « Relu ». `refuse` :
+ * propositions. `classify` : questions, révisions, recettes, collectes de pièces (classer = tout écarter, #77), brouillons (`classe`) ; une proposition ne se classe pas (pour
+ * elle, classer est refuser).
  */
 export function gestureTargets(items: readonly DecideItem[], gesture: Gesture): DecideItem[] {
   return items.filter((it) => {

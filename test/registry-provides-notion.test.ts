@@ -23,8 +23,8 @@ const errorFor = (errors: RegistryIssue[], fragment: string, field?: string): Re
 };
 
 describe('fournit: proposition-notion', () => {
-  it('la liste fermée des rôles contient todo, proposition-notion et recette', () => {
-    assert.deepEqual([...PROVIDES_KINDS], ['todo', 'proposition-notion', 'recette']);
+  it('la liste fermée des rôles contient todo, proposition-notion, recette et brouillon (#46)', () => {
+    assert.deepEqual([...PROVIDES_KINDS], ['todo', 'proposition-notion', 'recette', 'pieces', 'brouillon']);
   });
 
   it('accepte params titre (requis) et jira (facultatif)', () => {

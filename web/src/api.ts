@@ -277,7 +277,23 @@ export interface TargetView {
   warnings: string[];
 }
 
+/** Issue d'un événement de la sonde (#46, ADR-0052). */
+export type DeclenchementIssue = 'lance' | 'doublon' | 'refuse' | 'erreur' | 'invalide';
+
+/** Ce que le worker d'une sonde a fait d'un événement de son bloc `evenements` ; `cle` nulle quand elle n'a pas pu se composer. */
+export interface Declenchement {
+  evenement: string;
+  ref: string;
+  cle: string | null;
+  issue: DeclenchementIssue;
+  /** Run lancé, ou run qui avait déjà consommé la clé (doublon). */
+  runId?: string;
+  raison?: string;
+}
+
 export interface RunDetail extends RunSummary {
+  /** Départs de la sonde d'événements (#46), revalidés par le serveur ; null ou absent hors run de sonde. */
+  declenchements?: Declenchement[] | null;
   /** Clé d'événement du déclencheur (#45), pour diagnostiquer ; null ou absente hors run de déclencheur. */
   automaticKey?: string | null;
   /** Sujet du run (ADR-0029) ; null sans rattachement ou sans index de sujets. */
@@ -316,12 +332,59 @@ export interface RunDetail extends RunSummary {
   sends?: SendEntry[];
   /** Run d'une chaîne cible ; null sinon. */
   target?: TargetView | null;
+  /** Pièces proposées par un run `fournit: pieces` (#77, ADR-0053), avec leur état et l'empreinte ; null ou absent pour tout autre run. */
+  pieces?: PiecesView | null;
   meta: Record<string, unknown> | null;
   /** `decision` : marque brute de marks.json (donnée modifiable) ; à relire avec `readDecisionMark`. */
   marks: { readAt: string | null; decision?: unknown };
   report: { frontmatter: Record<string, unknown>; body: string } | null;
   outputs: RunOutput[];
   permissionDenials: unknown[] | null;
+}
+
+// --- Pièces proposées par la collecte du contexte (#77, ADR-0053) : copie des types de `src/server/pieces.ts` -------------
+
+export type PieceState = 'a-trancher' | 'ajoutee' | 'ecartee';
+
+export interface PieceItem {
+  id: string;
+  subject: { id: string; title: string | null };
+  title: string;
+  url: string;
+  source: string;
+  reason: string | null;
+  state: PieceState;
+  /** Raison du dernier refus d'une pièce restée à trancher. */
+  message?: string;
+}
+
+export interface PiecesView {
+  /** Empreinte des pièces du run, renvoyée à `POST /api/runs/:id/pieces` (409 `pieces-changed` si elle a bougé). */
+  fingerprint: string;
+  items: PieceItem[];
+  pending: { pieces: number; subjects: number };
+  /** Bloc `pieces` présent mais inexploitable. */
+  error: string | null;
+}
+
+/** Pièce à trancher d'un sujet, sur la fiche : celle d'un run `fournit: pieces`, avec son run et son empreinte. */
+export interface PendingPiece {
+  id: string;
+  title: string;
+  url: string;
+  source: string;
+  reason: string | null;
+  message?: string;
+  runId: string;
+  runCreatedAt: string;
+  fingerprint: string;
+}
+
+export type PieceOutcome = 'ajoutee' | 'ecartee' | 'refusee';
+export interface PieceResult {
+  id: string;
+  outcome: PieceOutcome;
+  message?: string;
 }
 
 export type InboxGroup = 'a-repondre' | 'a-valider' | 'echecs' | 'partiels' | 'ok';
@@ -1039,6 +1102,10 @@ export interface SubjectDetail {
   notionLink?: NotionLinkState;
   /** Titre, statut et horizon de l'item Notion lié, lus dans le cache de la to-do ; null si absent du cache ou sujet non lié. */
   notionItem?: NotionItemView | null;
+  /** Pièces à trancher de ce sujet, sur tous les runs de collecte, les plus récentes d'abord (#77) ; absent d'un serveur plus ancien. */
+  pendingPieces?: PendingPiece[];
+  /** Action `fournit: pieces` du registre (bouton « Collecter le contexte ») ; null sans elle, absent d'un serveur plus ancien. */
+  collect?: { actionId: string } | null;
 }
 
 // --- Documents d'un sujet (ADR-0033) : copie à l'identique des types de `src/subjects/documents.ts` ---------------------
@@ -1516,4 +1583,25 @@ export async function followTodo(url: string, journeyId?: string, signal?: Abort
   const { status, body } = await postJson('/api/todo/follow', journeyId === undefined ? { url } : { url, journeyId }, signal);
   if (typeof body.subjectId !== 'string') throw new ApiError(status, 'Réponse inattendue du serveur : aucun identifiant de sujet.');
   return { subjectId: body.subjectId, existing: body.existing === true };
+}
+
+/**
+ * Un geste tranche les pièces d'un run (#77, `POST /api/runs/:id/pieces`) : les `joindre` sont jointes au sujet, les `ecarter`
+ * écartées. 200 { results } : le sort de chaque pièce ; une refusée reste à trancher avec son message. 409 `pieces-changed`
+ * (l'empreinte a bougé : recharger), 422, 429 (porte pleine), 503.
+ */
+export async function decidePieces(
+  runId: string, body: { fingerprint: string; joindre: string[]; ecarter: string[] }, signal?: AbortSignal,
+): Promise<PieceResult[]> {
+  const { status, body: reply } = await postJson(`${runUrl(runId)}/pieces`, body, signal);
+  const results = reply.results;
+  if (!Array.isArray(results)) throw new ApiError(status, 'Réponse inattendue du serveur : aucun résultat.');
+  const out: PieceResult[] = [];
+  for (const item of results) {
+    if (!item || typeof item !== 'object') continue;
+    const { id, outcome, message } = item as Record<string, unknown>;
+    if (typeof id !== 'string' || (outcome !== 'ajoutee' && outcome !== 'ecartee' && outcome !== 'refusee')) continue;
+    out.push({ id, outcome, ...(typeof message === 'string' && { message }) });
+  }
+  return out;
 }

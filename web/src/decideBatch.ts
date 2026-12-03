@@ -14,13 +14,15 @@ export interface BatchStep {
   allow?: number[];
   /** Autorisation d'une proposition : empreinte lue au récapitulatif (ADR-0015). */
   expect?: string;
+  /** Collecte classée (#77) : empreinte des pièces et ids des pièces à écarter, lus au récapitulatif. */
+  pieces?: { fingerprint: string; ids: string[] };
 }
 
-export type BatchOutcome = 'started' | 'done' | 'refused' | 'classified' | 'validated' | 'error' | 'not-launched';
+export type BatchOutcome = 'started' | 'done' | 'refused' | 'classified' | 'discarded' | 'validated' | 'error' | 'not-launched';
 
 export interface SkippedItem {
   id: string;
-  reason: 'unreadable' | 'nothing-grantable';
+  reason: 'unreadable' | 'nothing-grantable' | 'nothing-to-decide';
 }
 
 export interface BatchLine {
@@ -55,6 +57,23 @@ export async function planBatch(
   const skipped: SkippedItem[] = [];
   const grouped = new Map<string, Set<string>>();
   for (const item of gestureTargets(items, gesture)) {
+    // Une collecte classée (#77) écarte toutes ses pièces à trancher : l'empreinte et les ids se lisent maintenant, pas à l'envoi.
+    if (item.kind === 'pieces' && gesture === 'classify') {
+      let pieces: RunDetail['pieces'];
+      try {
+        pieces = (await fetchRun(item.decideOn)).pieces;
+      } catch {
+        skipped.push({ id: item.run.id, reason: 'unreadable' });
+        continue;
+      }
+      const ids = pieces?.items.filter((piece) => piece.state === 'a-trancher').map((piece) => piece.id) ?? [];
+      if (!pieces || ids.length === 0) {
+        skipped.push({ id: item.run.id, reason: 'nothing-to-decide' });
+        continue;
+      }
+      steps.push({ item, gesture, pieces: { fingerprint: pieces.fingerprint, ids } });
+      continue;
+    }
     if (!(gesture === 'authorize' && item.kind === 'proposition')) {
       steps.push({ item, gesture });
       continue;
@@ -114,8 +133,17 @@ async function runStep(step: BatchStep, api: BatchApi): Promise<BatchLine> {
     await api.recette(id, 'done');
     return { runId, outcome: 'done' };
   }
+  if (item.kind === 'pieces' && gesture === 'classify') {
+    if (!step.pieces || step.pieces.ids.length === 0) return { runId, outcome: 'error', message: 'Classement sans pièces ni empreinte.' };
+    await api.pieces(id, step.pieces.fingerprint, step.pieces.ids);
+    return { runId, outcome: 'discarded' };
+  }
   if (item.kind === 'recette' && gesture === 'classify') {
     await api.recette(id, 'classed');
+    return { runId, outcome: 'classified' };
+  }
+  if (item.kind === 'brouillon' && gesture === 'classify') {
+    await api.brouillon(id, 'classe');
     return { runId, outcome: 'classified' };
   }
   return { runId, outcome: 'error', message: 'Ce geste ne s\'applique pas à ce type d\'élément.' };

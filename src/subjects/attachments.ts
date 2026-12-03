@@ -176,7 +176,7 @@ export function listAttachments(subjectId: string, dir: string = subjectsDir()):
 }
 
 /** Texte sur une ligne : contrôles remplacés par une espace, espaces réduites, 120 caractères au plus (« … » au-delà). */
-function oneLineText(text: string, max: number = MAX_CONTEXT_LINE): string {
+export function oneLineText(text: string, max: number = MAX_CONTEXT_LINE): string {
   const flat = text.replace(CONTROL, ' ').replace(/[«»]/g, '"').replace(/\s+/g, ' ').trim();
   const chars = Array.from(flat);
   return chars.length <= max ? flat : `${chars.slice(0, max - 1).join('')}…`;

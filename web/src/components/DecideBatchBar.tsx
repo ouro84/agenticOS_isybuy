@@ -44,6 +44,8 @@ function RecapLines({ gesture, plan, onReview }: { gesture: Gesture; plan: Batch
   const revisions = plan.steps.filter((s) => s.item.kind === 'revision').length;
   const recettes = plan.steps.filter((s) => s.item.kind === 'recette').length;
   const questions = plan.steps.filter((s) => s.item.kind === 'question').length;
+  const brouillons = plan.steps.filter((s) => s.item.kind === 'brouillon').length;
+  const collectes = plan.steps.filter((s) => s.item.kind === 'pieces').length;
   const parts: string[] = [];
   if (gesture === 'authorize') {
     if (props) parts.push(`${many(props, 'suite lancée', 'suites lancées')}`);
@@ -55,6 +57,8 @@ function RecapLines({ gesture, plan, onReview }: { gesture: Gesture; plan: Batch
     if (questions) parts.push(many(questions, 'question classée', 'questions classées'));
     if (revisions) parts.push(many(revisions, 'révision classée', 'révisions classées'));
     if (recettes) parts.push(many(recettes, 'recette classée', 'recettes classées'));
+    if (brouillons) parts.push(many(brouillons, 'brouillon classé', 'brouillons classés'));
+    if (collectes) parts.push(many(collectes, 'collecte : toutes ses pièces écartées', 'collectes : toutes leurs pièces écartées'));
   }
   return (
     <ul>
@@ -90,6 +94,12 @@ function RecapLines({ gesture, plan, onReview }: { gesture: Gesture; plan: Batch
           <span>Aucun droit accordé. Chaque refus reste annulable.</span>
         </li>
       ) : null}
+      {gesture === 'classify' && collectes > 0 ? (
+        <li data-warn>
+          <StatusGlyph status="TIMEOUT" />
+          <span>Rien n’est joint. Un lien écarté ne se rouvre pas : il se joint à la main depuis la fiche du sujet.</span>
+        </li>
+      ) : null}
       {plan.unopened > 0 ? (
         <li data-warn>
           <StatusGlyph status="TIMEOUT" />
@@ -105,7 +115,7 @@ function RecapLines({ gesture, plan, onReview }: { gesture: Gesture; plan: Batch
         <li data-warn>
           <StatusGlyph status="TIMEOUT" />
           <span>
-            {many(plan.skipped.length, 'proposition écartée', 'propositions écartées')} : {plan.skipped.some((s) => s.reason === 'unreadable') ? 'détail illisible' : 'plus rien d’accordable'}. Elles ne partent pas.
+            {many(plan.skipped.length, 'élément écarté du lot', 'éléments écartés du lot')} : {plan.skipped.some((s) => s.reason === 'unreadable') ? 'détail illisible' : plan.skipped.some((s) => s.reason === 'nothing-to-decide') ? 'plus rien à trancher' : 'plus rien d’accordable'}. Ils ne partent pas.
           </span>
         </li>
       ) : null}
@@ -127,6 +137,7 @@ const TAG: Record<BatchOutcome, { label: string; status: RunStatus; detail: stri
   validated: { label: 'Validée', status: 'OK', detail: 'révision validée' },
   refused: { label: 'Refusée', status: 'ARRETE', detail: 'aucun droit accordé' },
   classified: { label: 'Classée', status: 'ARRETE', detail: 'classée sans suite' },
+  discarded: { label: 'Écartée', status: 'ARRETE', detail: 'pièces écartées, rien n’est joint' },
   error: { label: 'Erreur', status: 'PANNE', detail: '' },
   'not-launched': { label: 'Non lancée', status: 'ARRETE', detail: 'non lancée, réessayer' },
 };
