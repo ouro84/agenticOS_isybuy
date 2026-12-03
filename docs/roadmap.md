@@ -125,6 +125,8 @@ Critère de sortie : une action promue passe en automatique après 5 validations
 
 Critère de sortie : un ticket entrant ou une réunion à venir produit un brouillon dans la boîte « À décider » sans que personne lance rien.
 
+État : commencé. #45 (garde-fous, ADR-0050) et #75 (planification depuis la fiche, ADR-0051) livrées le 3 décembre 2026 (PR #152) et prouvées par des runs réels le même jour ; défauts d'affichage corrigés par #153 (PR #154). Restent #46, #47, #48, #77 et #7. Bilan : `docs/sessions/2026-12-03-etat-des-lieux-garde-fous-planifier.md`.
+
 ### M10 — Partage
 
 - Prompt d'installation et prompt de mise à jour dans le README, pour Claude Code ou Cowork. Pas d'installeur script.
