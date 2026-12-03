@@ -277,6 +277,8 @@ export interface TargetView {
 }
 
 export interface RunDetail extends RunSummary {
+  /** Clé d'événement du déclencheur (#45), pour diagnostiquer ; null ou absente hors run de déclencheur. */
+  automaticKey?: string | null;
   /** Sujet du run (ADR-0029) ; null sans rattachement ou sans index de sujets. */
   subject?: SubjectAttachment | null;
   /** Pièces du sujet transmises au run (#133, ADR-0045) : `pj:<nom>` / `lien:<url>` ; vide ou absent sans sélection. */

@@ -8,7 +8,7 @@ import type { AutonomyRead } from '../src/autonomy/file.ts';
 import type { RunMeta } from '../src/runs/store.ts';
 import { buildAutonomyView } from '../src/server/autonomy.ts';
 import type { AutonomyRunInput } from '../src/server/autonomy.ts';
-import { runSummary } from '../src/server/view.ts';
+import { runDetail, runSummary } from '../src/server/view.ts';
 import { runMeta } from './fixtures/runs/setup.ts';
 
 // Midi heure locale : les bords de journée se calculent en local.
@@ -67,6 +67,14 @@ describe('runSummary : automatic', () => {
       assert.equal(runSummary(entryOf({ declencheur: bad })).automatic, null, JSON.stringify(bad));
     }
     assert.equal(runSummary(entryOf({ auto: { geste: 'repondre' } })).automatic, null);
+  });
+  it('le détail porte la clé revalidée, jamais le résumé des listes ; geste et champ forgé : null', () => {
+    assert.equal(runDetail(entryOf({ declencheur }), null).automaticKey, 'jira:IDT-1:recette');
+    assert.ok(!JSON.stringify(runSummary(entryOf({ declencheur }))).includes('IDT-1'));
+    assert.equal(runDetail(entryOf({ declencheur: { ...declencheur, cle: 'a b' } }), null).automaticKey, null);
+    assert.equal(runDetail(entryOf({ declencheur: 'x' }), null).automaticKey, null);
+    assert.equal(runDetail(entryOf({ auto, declencheur }), null).automaticKey, null, 'le geste l’emporte');
+    assert.equal(runDetail(entryOf({}), null).automaticKey, null);
   });
   it('la source du déclencheur sert l’infobulle (« Lancé par … ») ; la clé n’est jamais exposée', () => {
     const summary = runSummary(entryOf({ declencheur }));

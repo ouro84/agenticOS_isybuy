@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { ActionRef, RunSummary } from '../web/src/api.ts';
 import { EMPTY_FILTERS, isActive, matchesFilters, parseFilters, toSearch } from '../web/src/filters.ts';
-import { autoChip } from '../web/src/historyRow.ts';
+import { autoChip, launchedByText } from '../web/src/historyRow.ts';
 import { activeFilterChips, activeFilterCount, clearFilterPatch } from '../web/src/historyToolbar.ts';
 
 const WEB = join(import.meta.dirname, '..', 'web', 'src');
@@ -118,5 +118,16 @@ describe('composants et CSS', () => {
     assert.match(block, /color:\s*var\(--color-on-plate\)/);
     assert.ok(!/status-/.test(block));
     assert.match(css, /\.history-auto\[aria-pressed='true'\] \.glyph\s*\{[^}]*fill:\s*currentColor/);
+  });
+});
+
+describe('launchedByText : « Lancé par <source> · événement <clé> » dans la fiche du run', () => {
+  it('source et clé valides', () => {
+    assert.equal(launchedByText('sonde-jira', 'jira:IDT-1:recette'), 'Lancé par sonde-jira · événement jira:IDT-1:recette');
+  });
+  it('sans clé : la source seule ; source ou clé hors motif : jamais affichées', () => {
+    assert.equal(launchedByText('sonde-jira', null), 'Lancé par sonde-jira');
+    assert.equal(launchedByText('Sonde <b>', 'a b'), 'Lancé par un déclencheur');
+    assert.equal(launchedByText(null, undefined), 'Lancé par un déclencheur');
   });
 });

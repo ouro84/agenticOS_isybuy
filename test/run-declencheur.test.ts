@@ -240,6 +240,25 @@ describe('une clé déjà traitée ne relance rien', () => {
   });
 });
 
+describe('fenêtre de 90 jours : id lu, createdAt hors fenêtre', () => {
+  it('id daté à 89 jours (lu) mais createdAt à 91 jours : la clé est libre ; createdAt à 89 jours : doublon', () => {
+    const ctx = newCtx();
+    const day = 86_400_000;
+    const plant = (key: string, idAge: number, createdAge: number) => {
+      const id = newRunId('a1', new Date(Date.now() - idAge * day));
+      mkdirSync(path.join(ctx.runsDir, id));
+      writeFileSync(path.join(ctx.runsDir, id, 'meta.json'), JSON.stringify({
+        schemaVersion: 1, id, actionId: 'a1', status: 'OK', createdAt: new Date(Date.now() - createdAge * day).toISOString(),
+        declencheur: { source: 'sonde-jira', cle: key, at: new Date(Date.now() - createdAge * day).toISOString(), rang: 1 },
+      }));
+    };
+    plant('k-vieille', 89, 91);
+    plant('k-recente', 89, 89);
+    assert.equal(run(ctx, trigger('a1', 'k-vieille')).code, 0, 'createdAt hors de la fenêtre de la clé : libre');
+    assert.equal(run(ctx, trigger('a1', 'k-recente')).code, 4, 'createdAt dans la fenêtre : déjà traitée');
+  });
+});
+
 describe('la pause arrête tout départ automatique', () => {
   it('pause active : code 5, aucun run, clé non consommée', () => {
     const ctx = newCtx();
@@ -299,6 +318,16 @@ describe('le plafond du jour', () => {
     assert.equal(runDirs(ctx).length, 1);
   });
 
+  it('dossier runs/ illisible (c’est un fichier) : code 5, rien ne part', () => {
+    const ctx = newCtx();
+    rmSync(ctx.runsDir, { recursive: true, force: true });
+    writeFileSync(ctx.runsDir, 'pas un dossier');
+    const result = run(ctx, trigger('a1', 'k1'));
+    assert.equal(result.code, 5, result.stderr);
+    assert.match(result.stderr, /^Départ automatique refusé : .*runs\/ illisible/m);
+    assert.equal(result.id, undefined);
+  });
+
   it('un run manuel n’est jamais compté ni bloqué : plafond atteint et pause active, il part et n’entre pas dans le compte', () => {
     const ctx = newCtx(1);
     assert.equal(run(ctx, trigger('a1', 'k1')).code, 0);
@@ -314,6 +343,18 @@ describe('le plafond du jour', () => {
     // Le compte du jour reste à 1 : lever la pause ne libère pas le plafond, et les runs manuels ne l'ont pas rempli.
     pause(ctx, false);
     assert.equal(run(ctx, trigger('a4', 'k4')).code, 5);
+  });
+
+  it('Rejouer un run de déclencheur : le nouveau run ne recopie pas `declencheur`, n’est ni compté ni bloqué', () => {
+    const ctx = newCtx(1);
+    const first = run(ctx, trigger('a1', 'k1'));
+    assert.equal(first.code, 0, first.stderr);
+    pause(ctx, true);
+    const replay = run(ctx, ['a1', '--replay-of', first.id!]);
+    assert.equal(replay.code, 0, replay.stderr);
+    assert.equal('declencheur' in metaOf(ctx, replay.id!), false);
+    pause(ctx, false);
+    assert.equal(run(ctx, trigger('a2', 'k2')).code, 5, 'le plafond de 1 reste rempli par le seul run de déclencheur, le Rejouer ne l’a pas entamé');
   });
 
   it('un run manuel avant le plafond ne l’entame pas', () => {

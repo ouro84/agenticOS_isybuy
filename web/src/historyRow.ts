@@ -52,6 +52,17 @@ export function autoChip(run: RunSummary): { text: string; title: string } | nul
   return { text: 'auto', title: source === null ? 'Lancé par un déclencheur' : `Lancé par ${source}` };
 }
 
+const TRIGGER_KEY = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,119}$/;
+
+/**
+ * « Lancé par sonde-jira · événement jira:IDT-1:recette » (fiche du run) ; une source ou une clé hors motif (serveur
+ * trompeur) n'y entre pas.
+ */
+export function launchedByText(source: string | null | undefined, key: string | null | undefined): string {
+  const by = typeof source === 'string' && TRIGGER_SOURCE.test(source) ? `Lancé par ${source}` : 'Lancé par un déclencheur';
+  return typeof key === 'string' && TRIGGER_KEY.test(key) ? `${by} · événement ${key}` : by;
+}
+
 const DAYS_SHOWN = 30;
 
 /** « Relevé · n runs sur 30 jours, x pannes » : les 30 derniers jours civils (aujourd'hui compris), runs sans date écartés. */

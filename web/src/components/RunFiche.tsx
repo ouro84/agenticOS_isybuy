@@ -4,6 +4,7 @@ import type { RunDetail } from '../api.ts';
 import { formatDate, formatDuration, runnerLabel } from '../format.ts';
 import type { ReadControl } from '../hooks.ts';
 import { BOOT_SLOW_MS, bootOf, formatBoot, modelOf, paramsOf, timeoutOf } from '../runLive.ts';
+import { launchedByText } from '../historyRow.ts';
 import { Lineage } from './Chain.tsx';
 import { RunSubjectRow } from './RunSubject.tsx';
 
@@ -54,6 +55,8 @@ function ReadBar({ control }: { control: ReadControl }) {
   );
 }
 
+const launchedBy = (run: RunDetail) => <span className="run-kv__value">{launchedByText(run.automaticSource, run.automaticKey)}</span>;
+
 /** Fiche du run (colonne latérale) : action, fournisseur, paramètres, horaires, délai, session, filiation, lecture. */
 export function RunFiche({ run, read }: { run: RunDetail; read?: ReadControl }) {
   const params = paramsOf(run.meta);
@@ -86,6 +89,7 @@ export function RunFiche({ run, read }: { run: RunDetail; read?: ReadControl }) 
             </ul>
           </Row>
         ) : null}
+        {run.automatic === 'declencheur' ? <Row k="Déclencheur">{launchedBy(run)}</Row> : null}
         {run.subject ? <RunSubjectRow attachment={run.subject} params={params} /> : null}
         <Row k={run.queued ? 'En file depuis' : 'Début'}>
           <span className="num">{formatDate(run.queued ? run.createdAt : (run.startedAt ?? run.createdAt))}</span>

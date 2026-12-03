@@ -611,6 +611,11 @@ export function chainRef(entry: IndexedRun): ChainRef {
 
 export interface RunDetail extends RunSummary, ChainView {
   meta: RunMeta | null;
+  /**
+   * Clé d'événement du déclencheur (`jira:IDT-123:recette`), pour diagnostiquer, quand `automatic` vaut `declencheur` ; revalidée
+   * par le motif de l'ADR-0050, null sinon. Absente du résumé des listes.
+   */
+  automaticKey?: string | null;
   marks: RunMarks;
   /** Pièces du sujet choisies au lancement (ADR-0045) : `pj:<nom>` ou `lien:<url>`, forme revérifiée ; liste vide si aucune. */
   subjectPieces: string[];
@@ -685,6 +690,12 @@ export function runSummary(entry: IndexedRun): RunSummary {
   };
 }
 
+/** Clé du déclencheur d'un run de déclencheur (jamais d'un geste automatique, qui l'emporte), revalidée ; null sinon. */
+function automaticKeyOf(meta: IndexedRun['meta']): string | null {
+  if (readRunAuto((meta as { auto?: unknown }).auto) !== null) return null;
+  return readRunTrigger((meta as { declencheur?: unknown }).declencheur)?.cle ?? null;
+}
+
 /** Marque « Auto » d'un run (ADR-0050) : champs `auto` et `declencheur` relus, donc revalidés ; le geste l'emporte s'ils sont forgés ensemble. */
 function automaticOf(meta: IndexedRun['meta']): Pick<RunSummary, 'automatic' | 'automaticSource'> {
   if (readRunAuto((meta as { auto?: unknown }).auto) !== null) return { automatic: 'geste', automaticSource: null };
@@ -752,6 +763,7 @@ export function runDetail(
   return {
     ...runSummary(entry),
     ...chain,
+    automaticKey: automaticKeyOf(entry.meta),
     // Copie sans `outputs` : les chemins absolus des fichiers produits ne quittent pas le serveur (#98).
     meta: withoutOutputs(entry.meta),
     // La marque `qualite` (ADR-0039) est une donnée relue du disque que rien n'affiche dans le détail : elle ne sort pas du serveur.
