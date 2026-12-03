@@ -2,12 +2,13 @@
 // avant) à maintenant, au moins trois heures, arrondi à la demi-heure. Une case de 26 px par run (fond `-soft`,
 // pictogramme du statut), une tige, une barre de durée en biais, le trait « maintenant » en sarcelle (son heure
 // rabattue à gauche au-delà de 82 % de la largeur). Deux repères à moins de 4,5 % passent sur deux hauteurs.
-// Graduations toutes les 30 min (une sur deux ≤ 820 px, home.css). Seul graphe temporel de l'accueil : il porte le
+// Graduations au pas de 30 min, 1 h, 2 h… selon la durée, 11 au plus (`timelineTicks`), une sur deux ≤ 820 px
+// (home.css). Seul graphe temporel de l'accueil : il porte le
 // quadrillage. Le graphe a `role="img"` et un libellé ; chaque repère a son texte masqué.
 import type { CSSProperties } from 'react';
 import type { RunSummary } from '../api.ts';
 import { statusLabel } from '../format.ts';
-import { hm, localMidnight, startOf } from '../homeData.ts';
+import { hm, localMidnight, startOf, timelineTicks } from '../homeData.ts';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
 const HALF_HOUR_MS = 1_800_000;
@@ -41,8 +42,7 @@ export function HomeToday({ runs, now }: { runs: RunSummary[]; now: number }) {
     return { run, x, w, row };
   });
 
-  const ticks: number[] = [];
-  for (let t = start; t <= end; t += HALF_HOUR_MS) ticks.push(t);
+  const ticks = timelineTicks(start, end, midnight);
   const nowX = pct(now, start, end);
   const queued = (run: RunSummary): boolean => run.status === 'EN_COURS' && run.queued;
 

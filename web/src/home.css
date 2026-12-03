@@ -1339,6 +1339,27 @@ a.props:focus-visible {
     grid-column: 4;
   }
 }
+/* Carte « En cours » étroite, quelle que soit la fenêtre : entre 900 et 1 400 px, la grille de l'accueil a deux colonnes
+   et iZy garde 230 px ; vers 1 000 px, la colonne du run tombait à 140 px (« Équipement » de la Dernière action sur son
+   âge, « écoulées » hors de la carte). La carte se mesure elle-même (largeur intérieure) : iZy rétrécit sous 480 px,
+   passe au-dessus de sa bulle sous 400 px ; au-delà (515 px à 1 100 et 1 500 px de fenêtre), rien ne change. */
+.home-running {
+  container: running / inline-size;
+}
+@container running (max-width: 480px) {
+  .running-top {
+    --home-izy-size: 146px;
+    --home-izy-col: 150px;
+  }
+}
+@container running (max-width: 400px) {
+  .running-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .running-top .home-bubble::after {
+    display: none;
+  }
+}
 /* Téléphone : iZy passe au-dessus de sa bulle */
 @media (max-width: 34rem) {
   .running-top {
