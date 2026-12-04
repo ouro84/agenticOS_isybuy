@@ -3,6 +3,7 @@
 - Action : ce qu'iZy OS sait lancer, déclaré dans un manifeste.
 - Runner : la manière d'exécuter une action (`claude`, `script`, `cloud-trigger`).
 - Run : une exécution d'une action, rangée dans `runs/<id>/`.
+- Run cloud : un run fait sur claude.ai par une routine, poste éteint, puis rapatrié dans `runs/<id>/` comme un run lancé ici.
 - CR : compte rendu d'un run, le fichier `report.md`.
 - Statut : verdict de l'agent ou état technique du run.
 - Fournisseur : le projet qui possède des actions et leurs consignes (AgentPO en premier).

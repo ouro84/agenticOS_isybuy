@@ -6,6 +6,9 @@ import type { ReadControl } from '../hooks.ts';
 import { BOOT_SLOW_MS, bootOf, formatBoot, modelOf, paramsOf, timeoutOf } from '../runLive.ts';
 import { launchedByText } from '../historyRow.ts';
 import { Lineage } from './Chain.tsx';
+import { CloudGlyph } from './CloudBits.tsx';
+import { Link } from './Link.tsx';
+import { runPath } from '../routes.ts';
 import { RunSubjectRow } from './RunSubject.tsx';
 
 /** Étape de préparation (ADR-0019) en une ligne : issue, durée, code de sortie ; null sans préparation. */
@@ -55,6 +58,36 @@ function ReadBar({ control }: { control: ReadControl }) {
   );
 }
 
+/** Rangées d'un run rapatrié (ADR-0056) : où il a tourné, le paquet qu'il a lu, le run qui l'a rapatrié. */
+function CloudRows({ run }: { run: RunDetail }) {
+  const cloud = run.cloud!;
+  const retrieval = run.cloudRetrieval ?? null;
+  return (
+    <>
+      <Row k="Paquet">
+        {cloud.paquet ? (
+          <>
+            <span className="num">construit {formatDate(cloud.paquet.construitLe)}</span>
+            <span className="run-kv__note">
+              empreinte <span className="mono">{cloud.paquet.empreinte}</span>
+            </span>
+          </>
+        ) : (
+          'inconnu : rien n’a été déposé'
+        )}
+      </Row>
+      <Row k="Rapatrié">
+        <span className="num">{formatDate(cloud.rapatrieLe)}</span>
+        {retrieval ? (
+          <>
+            , par <Link to={runPath(retrieval.id)}>{retrieval.label}</Link>
+          </>
+        ) : null}
+      </Row>
+    </>
+  );
+}
+
 const launchedBy = (run: RunDetail) => <span className="run-kv__value">{launchedByText(run.automaticSource, run.automaticKey)}</span>;
 
 /** Fiche du run (colonne latérale) : action, fournisseur, paramètres, horaires, délai, session, filiation, lecture. */
@@ -78,6 +111,15 @@ export function RunFiche({ run, read }: { run: RunDetail; read?: ReadControl }) 
         </Row>
         <Row k="Fournisseur">{providerLabel(run.provider)}</Row>
         <Row k="Runner">{runnerLabel(run.runner)}</Row>
+        {run.cloud ? (
+          <Row k="Exécution">
+            <span className="cloudrow">
+              <CloudGlyph />
+              Dans le cloud, sur claude.ai
+            </span>
+            <span className="run-kv__note">routine « iZy OS · {run.actionId} »</span>
+          </Row>
+        ) : null}
         {params.length > 0 ? (
           <Row k={params.length > 1 ? 'Paramètres' : 'Paramètre'}>
             <ul className="run-kv__params">
@@ -93,17 +135,19 @@ export function RunFiche({ run, read }: { run: RunDetail; read?: ReadControl }) 
         {run.subject ? <RunSubjectRow attachment={run.subject} params={params} /> : null}
         <Row k={run.queued ? 'En file depuis' : 'Début'}>
           <span className="num">{formatDate(run.queued ? run.createdAt : (run.startedAt ?? run.createdAt))}</span>
+          {run.cloud?.kind === 'passage' ? <span className="run-kv__note">passage de la routine, sans dépôt</span> : null}
         </Row>
-        {final ? (
+        {final && run.cloud?.kind !== 'passage' ? (
           <Row k="Durée">
             <span className="num">{formatDuration(run.durationMs)}</span>
           </Row>
         ) : null}
-        {timeout !== null ? (
+        {timeout !== null && !run.cloud ? (
           <Row k="Délai accordé">
             <span className="num">{formatDuration(timeout)}</span>
           </Row>
         ) : null}
+        {run.cloud ? <CloudRows run={run} /> : null}
         {model ? (
           <Row k="Modèle" mono>
             {model}

@@ -62,6 +62,10 @@ Démarrage de `claude` lent et variable (mesuré le 26 novembre 2026, #85) : de 
 
 Outils `Artifact`, `ArtifactData`, `ArtifactComments` (vérifié le 20 novembre 2026, claude 2.1.318) : coupés par défaut en `claude -p` (« sdk_default_off »), `--allowedTools` ne les allume pas. Le runner pose `CLAUDE_CODE_ARTIFACT=1` quand l'action en déclare un ; ils demandent aussi le login du poste (`mcp: claudeai`).
 
+## Écriture sur claude.ai en `claude -p`
+
+claude.ai en `claude -p` (vérifié le 3 décembre 2026, ADR-0056) : `ArtifactData set`, `RemoteTrigger create` et `update` demandent une approbation que ni `--allowedTools`, ni `--permission-mode acceptEdits`, ni un `--permission-prompt-tool` ne donnent. Le poste ne fait que lire claude.ai ; une routine se crée depuis une session Claude, devant Arnaud. Une routine cloud lit le OneDrive par le connecteur Microsoft 365 (`read_resource`, `?as=file` pour l'octet), pas un `.yaml`.
+
 ## Arguments d'un `.ps1` par position
 
 Les `args` d'un `.ps1` (runner `script` ou `prepare`) arrivent par position : `-Profil x` dans la liste lie `-Profil` comme une valeur, pas comme un paramètre nommé (vérifié le 17 novembre 2026, `test/prepare.test.ts`).

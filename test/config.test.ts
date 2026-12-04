@@ -99,6 +99,11 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
       claudeDebugLog: false,
       defaultModel: 'sonnet',
       autoRunsPerDay: 10,
+      cloudDropPage: null,
+      cloudDrivePath: null,
+      cloudConnectors: {},
+      cloudEnvironmentId: null,
+      cloudModelIds: { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5' },
     });
     assert.equal(AGENTICOS_ROOT, path.resolve(import.meta.dirname, '..'));
   });
@@ -111,7 +116,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
     const uncommented = example.split(/\r?\n/).map((line) => line.replace(/^# (?=[a-zA-Z]+: )/, '')).join('\n');
     const parsed = parseConfig(uncommented, { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
-    assert.equal(parsed.fromFile.length, 16);
+    assert.equal(parsed.fromFile.length, 21);
   });
 
   it('configuration d’Arnaud qui garde la production identique : dossiers et nom d’aujourd’hui, le reste par défaut', () => {
@@ -148,6 +153,12 @@ describe('clés valides', () => {
       'claudeDebugLog: true',
       'defaultModel: haiku',
       'autoRunsPerDay: 25',
+      'cloudDropPage: https://claude.ai/artifact/A9qVgMRhrkviYpDPRf4AXq',
+      'cloudDrivePath: Documents/Claude/Projets/AgenticOS/state',
+      'cloudConnectors:',
+      '  Notion: { uuid: 6f8dc0cf-3253-423b-9405-393f793c0005, url: "https://mcp.notion.com/mcp" }',
+      'cloudEnvironmentId: env_01VkBJpx9hfovJBskTd8qZeF',
+      'cloudModelIds: { sonnet: claude-sonnet-9-9 }',
     ].join('\n'), { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
     assert.deepEqual(parsed.values, {
@@ -167,9 +178,14 @@ describe('clés valides', () => {
       claudeDebugLog: true,
       defaultModel: 'haiku',
       autoRunsPerDay: 25,
+      cloudDropPage: 'https://claude.ai/artifact/A9qVgMRhrkviYpDPRf4AXq',
+      cloudDrivePath: 'Documents/Claude/Projets/AgenticOS/state',
+      cloudConnectors: { Notion: { uuid: '6f8dc0cf-3253-423b-9405-393f793c0005', url: 'https://mcp.notion.com/mcp' } },
+      cloudEnvironmentId: 'env_01VkBJpx9hfovJBskTd8qZeF',
+      cloudModelIds: { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-9-9', opus: 'claude-opus-5-5' },
     });
     assert.deepEqual(parsed.fromFile.sort(), [
-      'autoRunsPerDay', 'claudeDebugLog', 'claudePath', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'scheduleFolder', 'stateDir', 'subjectsDir', 'taskFolders',
+      'autoRunsPerDay', 'claudeDebugLog', 'claudePath', 'cloudConnectors', 'cloudDrivePath', 'cloudDropPage', 'cloudEnvironmentId', 'cloudModelIds', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'scheduleFolder', 'stateDir', 'subjectsDir', 'taskFolders',
     ]);
   });
 

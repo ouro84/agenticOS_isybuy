@@ -27,6 +27,12 @@
 | « Continuer indisponible » | Session expirée, autre PC, dossier de travail changé | Rejouer |
 | Pas de bouton « Collecter le contexte » sur la fiche d'un sujet | Aucune action du registre ne déclare `fournit: pieces` (l'action `collecte-contexte` d'AgentPO manque ou est écartée), ou le sujet est clos | Lire l'écran Actions et l'encadré du registre ; rouvrir le sujet (`statut: actif` dans `sujet.yaml`) |
 | Le geste sur les pièces répond « pieces.json illisible » (503) | Le fichier de décisions du run est tronqué ou modifié à la main | Supprimer ou corriger `runs\<id>\pieces.json`, recharger la page : tout redevient à trancher, rien n'est jamais écrasé |
+| Avertissement « Runs cloud » : aucun rapatriement réussi depuis 48 h | La tâche `\AgenticOS\cloud-rapatrier` ne tourne plus, ou `claude` a perdu le login claude.ai (connecteurs coupés) | **Rapatrier** depuis l'Historique, puis lire le CR du run ; si le login manque, `claude auth login` dans un terminal ouvert hors de l'app desktop Claude |
+| Avertissement « Runs cloud » : aucune routine « iZy OS · <action> » | La routine n'existe pas sur claude.ai, ou porte un autre nom | Suivre les trois gestes du bloc « Routine cloud » de la fiche de l'action, puis **Rapatrier** |
+| Run cloud PANNE « dépôt absent » | La routine a tourné sans déposer (connecteur refusé, délai, erreur) | Ouvrir le lien du journal du passage, dans le CR, sur claude.ai |
+| Run cloud PANNE « dépôt écarté » | Le document déposé est hors forme ou dépasse 320 Ko (CR de plus de 256 Ko, par exemple) | Lire la raison dans le CR ; ouvrir le dépôt dans la page de dépôt sur claude.ai, puis relancer l'action en local si besoin |
+| Rapatriement PARTIEL « rapatriement en échec » | Un dépôt n'a pas pu devenir un run (registre illisible, `runs/` illisible, action retirée) | Lire la section « Rapatriements en échec » du CR, corriger, puis **Rapatrier** : un dépôt déjà rapatrié n'est pas relancé |
+| Avertissement sur la fiche : « Une tâche du Planificateur lance aussi cette action » | Une tâche locale est restée en place après le passage au cloud | La supprimer dans « Planification », sur la fiche de l'action |
 | Pas de toast Windows après un run en échec | Assistant de concentration actif, toasts de « Windows PowerShell » coupés, ou `AGENTICOS_NO_TOAST=1` | Lire `runs/<id>/toast.log` et la ligne « toast Windows » du transcript, puis les réglages de notifications de Windows |
 
 ---

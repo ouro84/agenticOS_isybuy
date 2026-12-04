@@ -31,4 +31,5 @@ Le PRD est découpé en un fichier par section sous `docs/prd/`. Le sommaire don
 - [6.20 La collecte du contexte d'un sujet (M9)](prd/06-20-la-collecte-du-contexte-d-un-sujet-m9.md) (R165 à R172)
 - [6.21 Les rituels préparés depuis l'agenda (M9)](prd/06-21-les-rituels-prepares-depuis-l-agenda-m9.md) (R173 à R180)
 - [6.22 L'écran « Aujourd'hui » (M9)](prd/06-22-l-ecran-aujourd-hui-m9.md) (R181 à R190)
+- [6.23 Runs cloud rapatriés (M9)](prd/06-23-runs-cloud-rapatries-m9.md) (R191 à R200)
 - [7 et 8. Contraintes, questions ouvertes](prd/07-contraintes-et-questions.md)

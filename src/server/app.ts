@@ -56,6 +56,7 @@ import { isOpenBlockedOutput, MAX_PREVIEW_BYTES, openVerified, PREVIEW_EXTENSION
 import type { FileOpener, OpenFs } from './open.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
+import { actionCloudView, cloudFileReader, cloudHealth, packInfoReader, retrievalView } from './cloud.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
 import { buildDecideQueue, decideKindOf, echeanceOf, isBrouillonPending, localDay, isBrouillonRun, isRecettePending, isRecetteRun } from './decide.ts';
 import { decidePieces, isPiecesRun, loadPieceDecisions, MAX_PENDING_PIECES, piecesViewOf, runPiecesOf } from './pieces.ts';
@@ -608,6 +609,13 @@ export function createApp(options: AppOptions): Hono {
     // Entrée mal formée : l'action retombe à « après 5 » et la commande refuse d'écrire tant qu'elle reste.
     return read.warnings.map((warning, n) => ({ id: `autonomie:${n}`, message: `${warning}. Corriger le fichier.`, at, level: 'warning' as const }));
   };
+  const readCloud = cloudFileReader();
+  const readPack = packInfoReader();
+  /** État du rapatriement pour l'Historique (ADR-0056) : `{ cloud }`, ou rien quand le déport est coupé. */
+  const cloudRetrievalOf = (view: RegistryView) => {
+    const cloud = retrievalView(view.registry.actions, index.list(), currentConfig().values.cloudDropPage);
+    return cloud === null ? {} : { cloud };
+  };
   const runHealth = (view: RegistryView): HealthEntry[] => {
     const now = healthNow();
     const runs = index.list();
@@ -621,6 +629,8 @@ export function createApp(options: AppOptions): Hono {
         entries.push({ id: 'connecteurs', message: `analyse du dernier passage de la sonde des connecteurs impossible : ${messageOf(error)}`, at: new Date(now).toISOString() });
       }
     }
+    // Runs cloud (ADR-0056) : rapatriement en retard, routine absente ou désactivée.
+    entries.push(...cloudHealth(view.registry.actions, runs, now, currentConfig().values.cloudDropPage, readCloud));
     return entries;
   };
 
@@ -724,6 +734,8 @@ export function createApp(options: AppOptions): Hono {
       indexed,
       actions: [...actions].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label, 'fr')),
       subjects: subjectRefsOf(snapshot),
+      // Bouton « Rapatrier » de l'Historique (ADR-0056) : absent quand le déport cloud est coupé.
+      ...cloudRetrievalOf(view),
     });
   });
 
@@ -1943,7 +1955,7 @@ export function createApp(options: AppOptions): Hono {
       : c.json({ id: entry.folder, status: 'already', message: 'arrêt déjà demandé' }, 202);
   });
 
-  /** Original d'une relance : run de l'index ; null s'il est introuvable. */
+  /** Original d'une relance, ou rapatriement d'un run cloud : run de l'index ; null s'il est introuvable. */
   const replayOfRef = (replayOf: string): ChainRef | null => {
     const entry = index.get(replayOf);
     return entry ? chainRef(entry) : null;
@@ -2321,8 +2333,14 @@ export function createApp(options: AppOptions): Hono {
     // Planification (#75) : réglage lu, ce qui se modifie depuis la fiche, et pourquoi sinon. Null sans lecteur du Planificateur.
     const context = planningContext();
     const planningOf = (action: (typeof actions)[number]) => (snapshot ? planningView(action, snapshot.tasks, context) : null);
+    // Routine cloud (ADR-0056) : clé `cloud` posée pour les seules actions `cloud: true` d'un déport actif.
+    const retrieval = retrievalView(actions, runs, currentConfig().values.cloudDropPage);
+    const cloudOf = (action: (typeof actions)[number]) => {
+      const cloud = actionCloudView(action, retrieval, runs, readCloud, readPack);
+      return cloud === null ? {} : { cloud };
+    };
     return c.json({
-      items: actions.map((action) => ({ ...actionSummary(action, runs, actions), planned: plannedOf(action), planning: planningOf(action) })),
+      items: actions.map((action) => ({ ...actionSummary(action, runs, actions), planned: plannedOf(action), planning: planningOf(action), ...cloudOf(action) })),
       ...publicRegistry(view),
       scheduler: snapshot ? { readAt: snapshot.readAt, pending: snapshot.pending, error: snapshot.error?.message ?? null } : null,
       journeys: journeysView(view.registry.journeys ?? []),
@@ -2462,6 +2480,7 @@ export function createApp(options: AppOptions): Hono {
       ...runDetail(entry, index.report(id), chainOf(view, entry, proposals), {
         proposals, grantedCalls: granted, outputStates: outputStatesOf(entry, view), ...(extras && { questionsExtras: extras }),
         pieces: piecesOfRun(entry),
+        cloudRetrieval: entry.meta.cloud ? replayOfRef(entry.meta.cloud.rapatrieDe) : null,
         sendExtras: sendExtras(entry, sendIndex, view.registry.actions, loadAnswers(entry.folder), undefined, index.childrenOf?.(entry.folder) ?? []),
       }),
       subject: attachmentFor(entry.meta, subjectsNow()),

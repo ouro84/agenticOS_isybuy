@@ -7,6 +7,8 @@ import { runPath, subjectPath } from '../routes.ts';
 import { proposalsChip } from '../text.ts';
 import type { RunsSubjectRef, RunSummary } from '../api.ts';
 import { AutoGlyph } from './AutonomyBits.tsx';
+import { CloudGlyph } from './CloudBits.tsx';
+import { cloudChipTitle } from '../cloudModel.ts';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { RunResume } from '../izy/SaidText.tsx';
@@ -57,6 +59,12 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, s
     run.proposalsCount ? (
       <span key="proposals" className="history-tag history-tag--accent" data-decision={run.decision?.outcome}>
         {proposalsChip(run.proposalsCount, run.decision?.outcome ?? null)}
+      </span>
+    ) : null,
+    run.cloud ? (
+      <span key="cloud" className="history-tag history-tag--cloud" title={cloudChipTitle(run.cloud)}>
+        <CloudGlyph />
+        Cloud
       </span>
     ) : null,
     auto ? (

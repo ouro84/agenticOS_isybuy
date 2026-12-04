@@ -24,6 +24,11 @@ taskFolders: ['\AgentPO\', '\AgenticOS\']
 | `autoRunsPerDay` | plafond des runs de déclencheur par jour local, de 0 à 100 ; 0 coupe tout départ de déclencheur. Une valeur écrite mais invalide (négative, au-delà de 100, non entière, texte) vaut 0, avec un avertissement : le garde-fou reste fermé | 10 |
 | `claudeDebugLog` | `true` : `claude` écrit son journal de débogage, horodaté à la milliseconde, dans `claude-debug.log` du dossier de chaque run et dans `claude-auth-debug.log` du dossier d'état pour la sonde du login (voir [Quand ça ne marche pas](18-quand-ca-ne-marche-pas.md#quand-ça-ne-marche-pas)). Pris par le run suivant tout de suite, par la sonde au redémarrage du serveur. Plusieurs Mo par run, hors rétention : à couper après la mesure | `false` |
 | `operatorName` | nom cité dans les consignes envoyées à claude : « Réponses de… », « un texte de… » et « Note de… » (réponses aux questions), « Autorisation d’iZy OS : X a examiné » et « Précision de… » (autorisation) ; lettres, apostrophe, espace, point et trait d'union, 60 caractères au plus | `l'utilisateur` |
+| `cloudDropPage` | adresse `https://claude.ai/artifact/<id>` de la page privée où les routines déposent leurs comptes rendus ([runs cloud](03-le-tour-des-ecrans/07-faire-tourner-une-action-sur-claude-ai.md)). Absente : déport coupé, ni paquet ni rapatriement | aucune |
+| `cloudDrivePath` | chemin du dossier d'état vu depuis la racine du OneDrive, tel que la routine le lit (`Documents/AgenticOS/state`) | déduit de `stateDir` sous `%OneDriveCommercial%`, sinon `%OneDrive%` |
+| `cloudConnectors` | connecteurs claude.ai attachés aux routines, par nom d'outil (`Notion: { uuid, url }`) | aucun |
+| `cloudEnvironmentId` | environnement cloud des routines (`env_…`) | celui que claude.ai choisit |
+| `cloudModelIds` | identifiant complet du modèle par alias, pour le corps d'une routine (le cloud refuse l'alias) | `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5` |
 
 - Les chemins sont absolus et complets (`'C:\Donnees\runs'`, entre apostrophes). Un chemin écrit ici vaut pour toutes les copies du code du poste ; laissé absent, chaque copie garde sa racine.
 - Une variable `AGENTICOS_*` ou une option du CLI (`--registry`, `--port`) passe avant le fichier.

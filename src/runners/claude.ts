@@ -32,6 +32,7 @@ export function providedPreamblePath(provides: unknown): string | null {
   if (provides === 'todo') return todoPreamblePath();
   if (provides === 'agenda') return path.join(AGENTICOS_ROOT, 'prompts', '_agenda.md');
   if (provides === 'attentes') return path.join(AGENTICOS_ROOT, 'prompts', '_attentes.md');
+  if (provides === 'depots') return path.join(AGENTICOS_ROOT, 'prompts', '_depots.md');
   return null;
 }
 
@@ -422,11 +423,88 @@ export async function runClaude(
      * des pièces, dossier `corrections/` ajouté aux `--add-dir`. Jamais lu dans l'instantané.
      */
     corrections?: { addDir: string; line: string };
+    /** Rapatriement cloud (ADR-0056) : voir ClaudeInputParts.depots. */
+    depots?: { outDir: string; page: string };
     /** Journal de débogage de claude (#85), dans le dossier du run ; absent : pas de `--debug-file`. */
     debugFile?: string;
   },
 ): Promise<ClaudeRun> {
   const env = claudeEnv(action, { ...process.env, ...options.env });
+  const composed = composeClaudeInput(action, { ...options, env });
+  action = composed.action;
+  if (composed.systemPrompt !== null) writeSystemPrompt(options.systemPromptFile!, composed.systemPrompt);
+  const stdin = composed.stdin;
+  const { command, prefix } = claudeCommand(env);
+  const args = claudeArgs(action, composed.systemPrompt !== null ? options.systemPromptFile : undefined, options.debugFile);
+
+  let result: ClaudeResultEvent | null = null;
+  let lastMessage: string | null = null;
+  const stderrTail: string[] = [];
+  const outcome = await runProcess({
+    command, args: [...prefix, ...args], env, cwd: action.cwd, timeoutMs: action.timeoutMs, stdin,
+    signal: options.signal, onKill: options.onKill,
+    onSpawn: options.onSpawn,
+    onStdoutLine: (line) => {
+      if (!line.trim()) return;
+      let event: { type?: string; subtype?: string; session_id?: string; model?: unknown };
+      try {
+        event = JSON.parse(line);
+      } catch {
+        options.onEvent({ stream: 'stdout', line });
+        return;
+      }
+      options.onEvent({ stream: 'claude', event });
+      if (event.type === 'system' && event.subtype === 'init' && event.session_id) options.onSession(event.session_id, event.model);
+      if (event.type === 'result') result = event as ClaudeResultEvent;
+      if (event.type === 'assistant') lastMessage = assistantText(event) ?? lastMessage;
+    },
+    onStderrLine: (line) => {
+      stderrTail.push(line);
+      if (stderrTail.length > STDERR_TAIL) stderrTail.shift();
+      options.onEvent({ stream: 'stderr', line });
+    },
+    onStdinError: (error) => options.onEvent({ stream: 'system', line: `écriture de la consigne interrompue : ${error.message}` }),
+  });
+  return { ...outcome, result, stderrTail, lastMessage };
+}
+
+/** Blocs calculés par le worker et ajoutés à la consigne (voir les options de runClaude). */
+export interface ClaudeInputParts {
+  env: NodeJS.ProcessEnv;
+  preparedDir?: string;
+  subjectContext?: { addDir: string | null; block: string };
+  activeSubjects?: { block: string };
+  corrections?: { addDir: string; line: string };
+  /**
+   * Rapatriement cloud (ADR-0056) : dossier `out_dir` (le dossier du run, calculé par le worker depuis son id) et page de
+   * dépôt (configuration). L'écriture n'est ouverte qu'au sous-dossier `depots/`, où `ArtifactData list` enregistre la
+   * collection ; jamais lu dans l'instantané.
+   */
+  depots?: { outDir: string; page: string };
+}
+
+/** Règle d'écriture du seul dossier `<outDir>/depots/` : chemin absolu au format des règles (`//c/…`, ADR-0056). */
+export function depotsEditRule(outDir: string): string {
+  const posix = path.resolve(outDir, DEPOTS_SUBDIR).replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
+  return `Edit(/${posix}/**)`;
+}
+
+/** Sous-dossier du run où `ArtifactData list` enregistre la collection `depots` (même nom que DEPOTS_DIR de src/cloud/depot.ts). */
+const DEPOTS_SUBDIR = 'depots';
+
+/** Ligne finale de la consigne du rapatriement : page et dossier, valeurs de l'OS seulement. */
+export function depotsLine(outDir: string, page: string): string {
+  return `Page de dépôt : ${page}\nDossier out_dir : ${outDir}`;
+}
+
+/**
+ * Compose ce que claude reçoit (ADR-0005, ADR-0045) : l'instantané complété (dossiers en plus), l'entrée standard et le
+ * prompt système ajouté d'un skill nommé (null hors de ce mode). Lit le préambule et les fragments ; n'écrit rien.
+ * Seul code de composition : `runClaude` et le paquet cloud (ADR-0056) l'appellent, la consigne envoyée au cloud est
+ * donc celle d'un run local, à l'octet.
+ */
+export function composeClaudeInput(action: ClaudeSnapshot, options: ClaudeInputParts): { action: ClaudeSnapshot; stdin: string; systemPrompt: string | null } {
+  const env = options.env;
   const preamble = preamblePath(env);
   if (!existsSync(preamble)) throw new LaunchError(`préambule introuvable : ${preamble}`);
   if (action.prompt === undefined) throw new LaunchError('consigne absente de l’instantané du run');
@@ -463,12 +541,20 @@ export async function runClaude(
     else prompt = `${prompt.trimEnd()}\n\n${options.corrections.line}`;
     action = { ...action, prompt, addDirs: [...(Array.isArray(action.addDirs) ? action.addDirs : []), options.corrections.addDir] };
   }
-  const { command, prefix } = claudeCommand(env);
+  // Rapatriement cloud (ADR-0056) : ligne finale, dossier `depots/` en --add-dir et règle d'écriture bornée à lui seul.
+  if (options.depots !== undefined) {
+    if (systemPrompt || isSkillMode(action)) throw new LaunchError('rapatriement cloud : consigne en ligne seulement');
+    prompt = `${prompt.trimEnd()}\n\n${depotsLine(options.depots.outDir, options.depots.page)}`;
+    action = {
+      ...action, prompt,
+      addDirs: [...(Array.isArray(action.addDirs) ? action.addDirs : []), path.join(options.depots.outDir, DEPOTS_SUBDIR)],
+      allowedTools: [...(Array.isArray(action.allowedTools) ? action.allowedTools : []), depotsEditRule(options.depots.outDir)],
+    };
+  }
   // Skill nommé : une commande `/skill` ne s'étend qu'en tête de message. Le préambule passe donc par le prompt
   // système ajouté, et l'entrée standard ne porte que la consigne. `skill_file` : tout sur stdin (préambule, outils
   // proposables, consigne commune, SKILL.md, rappel final) ; un préambule en prompt système n'y tenait pas (voir
   // usesSystemPrompt). Mode classique : préambule et outils proposables en tête de stdin.
-  const args = claudeArgs(action, systemPrompt ? options.systemPromptFile : undefined, options.debugFile);
   // Fragment du bloc d'un rôle à cache (ADR-0030, ADR-0055) : `todo`, `agenda`, `attentes` seulement ; sinon la consigne
   // reste identique à l'octet. Message de la to-do inchangé.
   let todoPart = '';
@@ -487,43 +573,10 @@ export async function runClaude(
     treatedPart = `\n\n${readFileSync(treatedFile, 'utf8').trimEnd()}`;
   }
   const head = `${readFileSync(preamble, 'utf8').trimEnd()}${todoPart}${treatedPart}\n\n${proposableToolsLine(action)}`;
-  let stdin: string;
   if (systemPrompt) {
-    writeSystemPrompt(options.systemPromptFile!, `${head}\n\n${readSkillPreamble(env)}${systemTail}`);
-    stdin = action.resume !== undefined ? `${proposableToolsLine(action)}\n${SUITE_NOTE}\n\n${prompt}` : prompt;
-  } else if (isSkillMode(action)) {
-    stdin = `${head}\n\n${readSkillPreamble(env)}\n\n${prompt.trimEnd()}\n\n${STATUS_REMINDER}`;
-  } else {
-    stdin = `${head}\n\n${prompt}`;
+    const stdin = action.resume !== undefined ? `${proposableToolsLine(action)}\n${SUITE_NOTE}\n\n${prompt}` : prompt;
+    return { action, stdin, systemPrompt: `${head}\n\n${readSkillPreamble(env)}${systemTail}` };
   }
-
-  let result: ClaudeResultEvent | null = null;
-  let lastMessage: string | null = null;
-  const stderrTail: string[] = [];
-  const outcome = await runProcess({
-    command, args: [...prefix, ...args], env, cwd: action.cwd, timeoutMs: action.timeoutMs, stdin,
-    signal: options.signal, onKill: options.onKill,
-    onSpawn: options.onSpawn,
-    onStdoutLine: (line) => {
-      if (!line.trim()) return;
-      let event: { type?: string; subtype?: string; session_id?: string; model?: unknown };
-      try {
-        event = JSON.parse(line);
-      } catch {
-        options.onEvent({ stream: 'stdout', line });
-        return;
-      }
-      options.onEvent({ stream: 'claude', event });
-      if (event.type === 'system' && event.subtype === 'init' && event.session_id) options.onSession(event.session_id, event.model);
-      if (event.type === 'result') result = event as ClaudeResultEvent;
-      if (event.type === 'assistant') lastMessage = assistantText(event) ?? lastMessage;
-    },
-    onStderrLine: (line) => {
-      stderrTail.push(line);
-      if (stderrTail.length > STDERR_TAIL) stderrTail.shift();
-      options.onEvent({ stream: 'stderr', line });
-    },
-    onStdinError: (error) => options.onEvent({ stream: 'system', line: `écriture de la consigne interrompue : ${error.message}` }),
-  });
-  return { ...outcome, result, stderrTail, lastMessage };
+  if (isSkillMode(action)) return { action, stdin: `${head}\n\n${readSkillPreamble(env)}\n\n${prompt.trimEnd()}\n\n${STATUS_REMINDER}`, systemPrompt: null };
+  return { action, stdin: `${head}\n\n${prompt}`, systemPrompt: null };
 }

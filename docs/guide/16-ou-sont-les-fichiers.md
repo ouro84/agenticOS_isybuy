@@ -25,6 +25,8 @@ AgenticOS/
   state/
     serveur.out.log, serveur.err.log, serveur.pid
     autonomie.json          niveaux d'autonomie, accords d'outils et pause (écrit par `agenticos autonomie` seul)
+    cloud/<action>.json     paquet d'un run cloud, lu par la routine claude.ai (écrit par `agenticos cloud paquet` seul)
+    cloud/<action>.routine.json  corps de la routine à créer sur claude.ai (écrit par `agenticos cloud preparer`)
     claude-auth-debug.log   journal de débogage de la sonde du login (seulement avec `claudeDebugLog: true` ; .old au-delà de 1 Mo)
 ```
 

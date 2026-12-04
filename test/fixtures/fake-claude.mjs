@@ -10,7 +10,7 @@
 // Mode skill (03-05) : avec `--append-system-prompt-file <f>`, un fichier absent donne « Append system prompt file not
 // found », code 1, comme le vrai claude ; FAKE_CLAUDE_SYSPROMPT reçoit le contenu du fichier lu au démarrage.
 // M3 : FAKE_CLAUDE_PAD=<n> insère n caractères « é » (2 octets chacun) après la première ligne du message final.
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const scenario = process.env.FAKE_CLAUDE_SCENARIO ?? 'ok';
@@ -43,6 +43,14 @@ if (authStatus) {
 if (!authStatus && process.env.FAKE_CLAUDE_ARGS) writeFileSync(process.env.FAKE_CLAUDE_ARGS, JSON.stringify(argv));
 if (!authStatus && process.env.FAKE_CLAUDE_CWD) writeFileSync(process.env.FAKE_CLAUDE_CWD, process.cwd());
 if (!authStatus && process.env.FAKE_CLAUDE_CONFIG) writeFileSync(process.env.FAKE_CLAUDE_CONFIG, process.env.CLAUDE_CONFIG_DIR ?? '');
+
+// Rapatriement cloud (ADR-0056) : FAKE_CLAUDE_DEPOTS (dossier) est copié dans le `--add-dir` qui finit par `depots`, comme
+// `ArtifactData list` y enregistrerait la collection.
+if (!authStatus && process.env.FAKE_CLAUDE_DEPOTS) {
+  const addAt = argv.indexOf('--add-dir');
+  const target = addAt >= 0 ? argv.slice(addAt + 1).find((value) => path.basename(value) === 'depots') : undefined;
+  if (target !== undefined) for (const name of readdirSync(process.env.FAKE_CLAUDE_DEPOTS)) copyFileSync(path.join(process.env.FAKE_CLAUDE_DEPOTS, name), path.join(target, name));
+}
 
 const systemPromptAt = argv.indexOf('--append-system-prompt-file');
 if (!authStatus && systemPromptAt >= 0) {

@@ -42,6 +42,7 @@ import { HistoryReleve, ReleveBandSummary, useWeeklyReleve } from './HistoryRele
 import { HistoryRow } from './HistoryRow.tsx';
 import { HistoryToolbar } from './HistoryToolbar.tsx';
 import { Link } from './Link.tsx';
+import { Rapatrier } from './CloudBits.tsx';
 import { SkeletonLine, SkeletonZone } from './Skeleton.tsx';
 import { HistorySkeleton } from './skeletons/ListSkeletons.tsx';
 import { providerLabel } from '../provider.ts';
@@ -403,6 +404,7 @@ export function HistoryView() {
             <span className="indexing__detail num">{plural(pending, 'CR restant', 'CR restants')}</span>
           </p>
         ) : null}
+        {baseShown?.cloud ? <Rapatrier view={baseShown.cloud} where="history" /> : null}
       </div>
 
       <div ref={searchRef} data-counts-loading={waiting ? (skeletonVisible ? 'bar' : 'wait') : undefined}>

@@ -24,6 +24,13 @@ Id de l'action du registre a lancer (agenticos run <Action>). Meme alphabet que 
 .PARAMETER At
 Heure quotidienne HH:mm, 24 h (ex. 07:30). Obligatoire sauf -Uninstall.
 
+.PARAMETER Weekdays
+Du lundi au vendredi seulement, a l'heure -At (au lieu de tous les jours).
+
+.PARAMETER AtLogOn
+Ajoute un declencheur a l'ouverture de session de l'utilisateur courant, en plus de l'heure -At (rapatriement cloud,
+ADR-0056 : le poste rattrape au reveil ce que les routines claude.ai ont fait pendant qu'il etait eteint).
+
 .PARAMETER Uninstall
 Arrete puis retire la tache. Tache absente : message et code 0.
 
@@ -44,6 +51,8 @@ param(
     [Parameter(Mandatory = $true)][string]$TaskName,
     [string]$Action,
     [string]$At,
+    [switch]$Weekdays,
+    [switch]$AtLogOn,
     [switch]$Uninstall,
     [switch]$WhatIf
 )
@@ -105,11 +114,13 @@ if (-not (Test-Path -LiteralPath $conhost -PathType Leaf)) { Fail "conhost.exe i
 
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $arguments = '--headless "' + $node + '" "' + $cli + '" run ' + $Action
+$when = if ($Weekdays) { "du lundi au vendredi a $At" } else { "tous les jours a $At" }
+if ($AtLogOn) { $when = "$when et a l'ouverture de session" }
 
 if ($WhatIf) {
     Write-Host "Essai a blanc : rien n'est enregistre."
     Write-Host "Tache      : $TaskPath$TaskName (utilisateur $user, interactive, sans elevation)"
-    Write-Host "Declencheur: tous les jours a $At (StartWhenAvailable, batterie autorisee, une instance, 1 h maximum)"
+    Write-Host "Declencheur: $when (StartWhenAvailable, batterie autorisee, une instance, 1 h maximum)"
     Write-Host "Commande   : $conhost $arguments"
     Write-Host "Dossier    : $root"
     exit 0
@@ -117,13 +128,18 @@ if ($WhatIf) {
 
 $time = [datetime]::ParseExact($At, 'HH:mm', [Globalization.CultureInfo]::InvariantCulture)
 $taskAction = New-ScheduledTaskAction -Execute $conhost -Argument $arguments -WorkingDirectory $root
-$trigger = New-ScheduledTaskTrigger -Daily -At $time
+if ($Weekdays) {
+    $trigger = @(New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday, Tuesday, Wednesday, Thursday, Friday -At $time)
+} else {
+    $trigger = @(New-ScheduledTaskTrigger -Daily -At $time)
+}
+if ($AtLogOn) { $trigger += New-ScheduledTaskTrigger -AtLogOn -User $user }
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -StartWhenAvailable -MultipleInstances IgnoreNew
 try {
     Register-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Action $taskAction -Trigger $trigger -Principal $principal `
-        -Settings $settings -Description "AgenticOS : agenticos run $Action chaque jour a $At." -Force -ErrorAction Stop | Out-Null
+        -Settings $settings -Description "AgenticOS : agenticos run $Action $when." -Force -ErrorAction Stop | Out-Null
 } catch {
     if ($_.Exception -is [System.UnauthorizedAccessException] -or $_.Exception.Message -match $ACCESS_DENIED) {
         Fail "acces refuse a l'enregistrement de $TaskPath$TaskName (le script ne demande jamais d'elevation) : $($_.Exception.Message)"
@@ -135,5 +151,5 @@ $task = Get-RoutineTask
 if ($null -eq $task) { Fail "$TaskPath$TaskName absente apres l'enregistrement." }
 if ("$(@($task.Actions)[0].Arguments)" -ine $arguments) { Fail "ecart sur les arguments : attendu < $arguments >, trouve < $(@($task.Actions)[0].Arguments) >." }
 if (-not $task.Settings.StartWhenAvailable -or $task.Settings.DisallowStartIfOnBatteries) { Fail 'reglages StartWhenAvailable ou batterie non conformes.' }
-Write-Host "Tache $TaskPath$TaskName enregistree : agenticos run $Action chaque jour a $At (utilisateur $user)."
+Write-Host "Tache $TaskPath$TaskName enregistree : agenticos run $Action $when (utilisateur $user)."
 exit 0

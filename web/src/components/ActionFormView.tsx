@@ -21,6 +21,7 @@ import { ErrorBanner } from './ErrorBanner.tsx';
 import { ActionQualityBlock } from './ActionQualityBlock.tsx';
 import { AutonomyBlock } from './AutonomyBlock.tsx';
 import { PlanningBlock } from './PlanningBlock.tsx';
+import { RoutineCloudBlock } from './CloudBits.tsx';
 import { ActionBrief } from './ActionTip.tsx';
 import { Slot } from './Hud.tsx';
 import { SkeletonZone } from './Skeleton.tsx';
@@ -565,7 +566,16 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
       {autonomyPoll.data && action.runner === 'claude' && !removed ? (
         <AutonomyBlock actionId={action.id} label={action.label} state={autonomyPoll.data} onChanged={autonomyPoll.reload} />
       ) : null}
-      {action.planning && action.runner !== 'cloud-trigger' && !removed ? <PlanningBlock actionId={action.id} planning={action.planning} /> : null}
+      {/* Action `cloud: true` d'un déport actif (ADR-0056) : la routine claude.ai planifie, pas le Planificateur. Une tâche
+          locale restée en place se montre quand même, pour pouvoir la retirer. */}
+      {action.cloud && !removed ? (
+        <>
+          <RoutineCloudBlock actionId={action.id} cloud={action.cloud} localTask={action.planning?.task?.enabled === true} />
+          {action.planning?.task ? <PlanningBlock actionId={action.id} planning={action.planning} /> : null}
+        </>
+      ) : action.planning && action.runner !== 'cloud-trigger' && !removed ? (
+        <PlanningBlock actionId={action.id} planning={action.planning} />
+      ) : null}
 
       <section className="ordre__section" aria-labelledby={paramsTitleId}>
         <h4 className="ordre__sub" id={paramsTitleId}>

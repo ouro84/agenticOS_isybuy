@@ -37,6 +37,31 @@ actions:
     command: scripts/Invoke-Prune.ps1
     timeout: 30m
 
+  # Paquets cloud (#7, ADR-0056) : agenticos cloud paquet écrit <état>/cloud/<action>.json pour chaque action cloud: true
+  # (consigne lue sur la branche principale du fournisseur), que la routine claude.ai télécharge par OneDrive.
+  # Tâche planifiée : scripts/Install-RoutineTask.ps1 -TaskName cloud-paquet -Action cloud-paquet -At 16:00.
+  - id: cloud-paquet
+    label: Paquets des runs cloud
+    runner: script
+    command: scripts/Invoke-CloudPack.ps1
+    timeout: 10m
+
+  # Rapatriement des runs cloud (#7, ADR-0056) : relit les dépôts des routines claude.ai « iZy OS · <action> » dans la
+  # page de dépôt (cloudDropPage), lance un run par dépôt nouveau (agenticos run <action> --depot) et un run PANNE par
+  # passage sans dépôt. Écriture ouverte au seul dossier depots/ du run, par le worker. Silencieux quand tout va bien.
+  # Tâche planifiée : scripts/Install-RoutineTask.ps1 -TaskName cloud-rapatrier -Action cloud-rapatrier -At 07:45 -Weekdays -AtLogOn.
+  - id: cloud-rapatrier
+    label: Rapatrier les runs cloud
+    runner: claude
+    model: haiku
+    mcp: claudeai
+    fournit: depots
+    allowedTools:
+      - ArtifactData
+      - RemoteTrigger
+    timeout: 5m
+    prompt_file: prompts/cloud-rapatrier.md
+
 # Dérive (R3, ADR-0013) : consignes d'AgentPO qu'aucune action ne déclare, montrées « non déclarée » au dashboard.
 # Transition, à déplacer dans le manifeste d'AgentPO (ADR-0013).
 drift:

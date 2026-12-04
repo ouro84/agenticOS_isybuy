@@ -286,4 +286,9 @@ describe('providedPreamblePath et lecture silencieuse (#48)', () => {
     }
     for (const action of [{ provides: 'recette' }, { provides: 'brouillon' }, {}, null, 'x', undefined]) assert.equal(isQuietTodoRead(action, 'OK'), false);
   });
+
+  it('isQuietTodoRead : rapatriement cloud silencieux sur OK seulement (PARTIEL : un compte rendu n’est pas revenu)', () => {
+    assert.equal(isQuietTodoRead({ provides: 'depots' }, 'OK'), true);
+    for (const status of ['PARTIEL', 'PANNE', 'ECHEC']) assert.equal(isQuietTodoRead({ provides: 'depots' }, status), false, status);
+  });
 });

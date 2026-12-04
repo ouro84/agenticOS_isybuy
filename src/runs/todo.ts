@@ -175,16 +175,19 @@ export function todoFileContent(list: TodoList): { schemaVersion: 1; truncated: 
   return { schemaVersion: 1, truncated: list.truncated, items: list.items };
 }
 
-/** Rôles à cache dont une lecture réussie est silencieuse : la to-do (ADR-0030), l'agenda et les attentes (ADR-0055). */
-const QUIET_ROLES: ReadonlySet<unknown> = new Set(['todo', 'agenda', 'attentes']);
+/** Rôles dont une lecture réussie est silencieuse : la to-do (ADR-0030), l'agenda et les attentes (ADR-0055), les dépôts cloud (ADR-0056). */
+const QUIET_ROLES: ReadonlySet<unknown> = new Set(['todo', 'agenda', 'attentes', 'depots']);
 
 /**
- * Lecture réussie (OK ou PARTIEL) d'une action qui fournit `todo`, `agenda` ou `attentes` : silencieuse. Elle n'entre ni
+ * Lecture réussie (OK ou PARTIEL ; OK seulement pour `depots`) d'une action qui fournit `todo`, `agenda`, `attentes` ou `depots` : silencieuse. Elle n'entre ni
  * dans la boîte CR ni dans les toasts ni dans « À décider », la liste affichée en est le compte rendu ; PANNE, ECHEC,
  * TIMEOUT et le reste restent visibles comme pour tout run (ADR-0030, ADR-0055). L'instantané relu ne sert qu'à
  * l'affichage, jamais à une ligne de commande.
  */
 export function isQuietTodoRead(action: unknown, status: string): boolean {
   if (typeof action !== 'object' || action === null) return false;
-  return QUIET_ROLES.has((action as { provides?: unknown }).provides) && (status === 'OK' || status === 'PARTIEL');
+  const role = (action as { provides?: unknown }).provides;
+  // Rapatriement cloud : PARTIEL dit qu'un compte rendu n'est pas revenu (ou les routines pas lues) ; il reste visible.
+  if (role === 'depots') return status === 'OK';
+  return QUIET_ROLES.has(role) && (status === 'OK' || status === 'PARTIEL');
 }
