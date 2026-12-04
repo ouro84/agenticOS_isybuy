@@ -1331,6 +1331,38 @@ main:focus-visible {
   padding: 0;
   background: none;
 }
+/* Bloc à copier (#164) : réponse prête à coller, texte lisible à la largeur de la colonne, bouton dessous. */
+.copier {
+  margin: 0 0 var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-strong);
+}
+.prose .copier__text {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-family: inherit;
+  font-size: var(--text-s);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: visible;
+}
+.copier__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-top: var(--border-width) solid var(--color-border);
+}
+.copier__button {
+  height: var(--control-height-s);
+}
+.copier__status {
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.copier__status:empty {
+  display: none;
+}
 .prose a {
   overflow-wrap: anywhere;
 }
