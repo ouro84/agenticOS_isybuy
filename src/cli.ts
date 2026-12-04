@@ -38,6 +38,8 @@ import { isModelChoice, MODEL_CHOICES } from './runs/model.ts';
 import type { ModelChoice } from './runs/model.ts';
 import { markStep } from './subjects/mark-step.ts';
 import { attachFile, attachLink } from './subjects/attach.ts';
+import { writePacks } from './cloud/pack.ts';
+import { routineName, writeRoutine } from './cloud/routine.ts';
 import { piecesProblem } from './subjects/attachments.ts';
 import { readPieces } from './subjects/pieces.ts';
 import { attachableSubject, createSubject, inheritedSubject, listSubjects, parseDocumentOption } from './subjects/store.ts';
@@ -170,6 +172,15 @@ Commandes :
   stop <id>   Demande l'arrêt d'un run (en cours ou en file) ; son worker tue le
               process et écrit ARRETE. Codes : 0 demande écrite ou déjà faite,
               1 run déjà terminé, 2 id invalide ou run introuvable
+  cloud paquet [<action>]
+              Construit le paquet cloud (ADR-0056) de chaque action cloud: true, ou d'une
+              seule, dans <état>/cloud/<action>.json : consigne composée comme un run local,
+              lue sur la branche principale du fournisseur, fichiers du skill et sha256.
+              Rien sans cloudDropPage. Codes : 0 tous écrits, 1 un échec au moins.
+  cloud preparer <action> --horaire "<min> <h> <jdm> <mois> <jds>"
+              Écrit le corps de la routine claude.ai « iZy OS · <action> » dans
+              <état>/cloud/<action>.routine.json, à créer ou mettre à jour depuis une
+              session Claude après relecture. Heure de Paris. Code 2 si refusé.
   prune       Rétention des runs (ADR-0028) : compresse transcript et dossier préparé
               des runs finis depuis 7 jours, les supprime après 90 (réglables dans la
               configuration) ; report.md, meta.json et marks.json sont gardés. Jamais un
@@ -1038,6 +1049,52 @@ async function commandServe(args: string[]): Promise<number> {
   return 0;
 }
 
+/**
+ * `agenticos cloud` (ADR-0056) : `paquet` écrit les paquets (seul écrivain), `preparer` le corps d'une routine. Rien
+ * n'est envoyé à claude.ai.
+ */
+function commandCloud(args: string[]): number {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { horaire: { type: 'string' }, registry: { type: 'string' } } });
+  const [sub, actionId, ...extra] = positionals;
+  if (extra.length > 0) throw new UsageError(`argument en trop : ${extra[0]}`);
+  if (actionId !== undefined && !/^[a-z0-9-]+$/.test(actionId)) throw new UsageError(`action « ${actionId.slice(0, 40)} » invalide`);
+  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
+  if (sub === 'paquet') {
+    if (values.horaire !== undefined) throw new UsageError('--horaire va avec cloud preparer');
+    if (currentConfig().values.cloudDropPage === null) {
+      console.log('cloudDropPage absente de la configuration : déport cloud coupé, aucun paquet.');
+      return 0;
+    }
+    if (actionId !== undefined && !registry.actions.some((action) => action.id === actionId && action.runner === 'claude' && action.cloud === true)) {
+      console.error(`« ${actionId} » n'est pas une action cloud: true du registre`);
+      return 2;
+    }
+    const results = writePacks(registry, actionId ?? null);
+    if (results.length === 0) console.log('Aucune action cloud: true au registre.');
+    for (const result of results) (result.ok ? console.log : console.error)(`${result.action} : ${result.message}`);
+    return results.every((result) => result.ok) ? 0 : 1;
+  }
+  if (sub === 'preparer') {
+    if (actionId === undefined) throw new UsageError('cloud preparer <action> --horaire "<cron>"');
+    if (values.horaire === undefined) throw new UsageError('--horaire obligatoire');
+    const action = registry.actions.find((candidate) => candidate.id === actionId);
+    if (!action) {
+      console.error(`action « ${actionId} » absente du registre`);
+      return 2;
+    }
+    try {
+      const file = writeRoutine(action, values.horaire);
+      console.log(`Corps de la routine « ${routineName(action.id)} » écrit : ${file}`);
+      console.log('À créer ou mettre à jour depuis une session Claude (RemoteTrigger), après relecture.');
+      return 0;
+    } catch (error) {
+      console.error(`Préparation impossible : ${(error as Error).message}`);
+      return 2;
+    }
+  }
+  throw new UsageError(sub ? `sous-commande cloud inconnue : ${sub}` : 'cloud paquet | cloud preparer');
+}
+
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   if (command === '-h' || command === '--help') {
@@ -1070,6 +1127,8 @@ async function main(argv: string[]): Promise<number> {
         return commandMarks(rest);
       case 'prune':
         return await commandPrune(rest);
+      case 'cloud':
+        return commandCloud(rest);
       case 'serve':
         return await commandServe(rest);
       case '__worker':
