@@ -30,7 +30,7 @@
 
 | Asset Type | Location | When Used |
 |------------|----------|-----------|
-| Exigences d'expérience | docs/PRD.md section 6.8 | Toute passe impeccable |
+| Exigences d'expérience | docs/prd/06-08-experience.md (PRD, section 6.8) | Toute passe impeccable |
 | Persona iZy | docs/adr/0008-izy-repliques-scriptees.md | Travail sur iZy |
 
 ---

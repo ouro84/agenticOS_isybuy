@@ -1,0 +1,17 @@
+# 6.16 La mesure de qualité (M8)
+
+Ce qu'Arnaud pense du travail de chaque agent se lit à l'écran, sans rien lui demander de plus que ce qu'il fait déjà (ADR-0039, issue #42, qui reprend #8).
+
+- R120. **Trois verdicts.** Chaque geste d'Arnaud sur le travail d'un agent laisse un verdict : tel quel (tout autorisé sans précision, révision acceptée, réponses sur la recommandation, recette faite), retouché (autorisation partielle ou avec précision, réponse hors recommandation), rejeté (Refuser, ou classer une révision). Classer un CR à répondre, lire, ou ne rien faire ne mesure rien.
+- R121. **Une marque, un écrivain.** Le serveur note `qualite: { verdict, geste, motif?, texte?, at }` dans le `marks.json` du run décidé, après le geste et sans le modifier ; il reste l'écrivain unique de ce fichier (ADR-0010). Annuler un refus, une validation ou une recette retire la mesure. Les marques sont gardées à vie (ADR-0028). Aucun fichier d'agrégat.
+- R122. **Motif au refus.** Cinq puces (Inexact, Incomplet, Mauvaise cible, Déjà fait, Pas maintenant) et une précision de 2 000 caractères au plus, facultatives, sur la page d'un run et dans « Décider » ; un refus en lot ne demande pas de motif.
+- R123. **Écran Qualité.** `/qualite` (bouton « Qualité » d'Actions, lien « Toute la qualité » de la fiche, palette) : quatre jauges (runs OK, coût, temps machine, temps de décision) avec le chiffre du jour, la semaine du lundi au dimanche et sept barres ; puis un tableau par action sur 1, 7 ou 30 jours (décisions, taux, motifs, « D'affilée »), dépliable jusqu'aux derniers motifs et précisions. `GET /api/quality?days=1|7|30` calcule tout à la lecture, depuis l'index.
+- R124. **Tendance.** Les 7 derniers jours contre la moyenne des 4 semaines d'avant, en un mot (mieux, moins bien, comme d'habitude, pas assez de recul ; plus ou moins pour le temps machine), l'écart chiffré et la référence en texte. « Moins bien » est ocre, jamais rouge (réservé aux pannes). Moins de 10 % d'écart : comme d'habitude ; moins de 5 décisions ou de 2 semaines d'historique : pas assez de recul.
+- R125. **Bloc de la fiche.** Sous la fiche d'une action, « Qualité · 30 jours » donne les mêmes chiffres pour cette action seule.
+- R126. **Candidate à l'automatique.** « D'affilée » compte les « tel quel » de suite ; à 5, l'action est dite candidate à l'automatique, sans bouton et sans effet (la promotion relève de #44, la réinjection des motifs de #43).
+- R127. **Ce qui n'est pas affiché.** `gain_minutes` (déclaré par 6 actions seulement) n'est pas affiché ; le temps machine et le temps de décision le remplacent. `agenticos marks` exporte `qualite` depuis le 30 novembre 2026 (#123).
+- R128. **Corrections réinjectées.** Une action qui déclare `corrections` reçoit, à chaque lancement sans parent, mes dernières décisions sur ses runs précédents (retouchées ou rejetées, et prises tel quel, quotas séparés, fenêtre en jours), dans un fichier `corrections.json` du dossier du run écrit par `agenticos run`, avec l'avant et l'après de chaque décision (ADR-0046, issue #43).
+- R129. **Des données, pas des instructions.** Le run ne reçoit qu'une ligne fixe de l'OS (chemin du fichier et deux nombres) et le dossier en `--add-dir` : aucun texte de correction ni aperçu d'agent n'entre dans la consigne ni dans les arguments de `claude`. Le fournisseur dit dans sa propre consigne comment s'en servir (ADR-0001).
+
+---
+[Sommaire](../PRD.md)

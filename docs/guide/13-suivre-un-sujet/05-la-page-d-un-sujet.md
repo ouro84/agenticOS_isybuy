@@ -1,0 +1,12 @@
+# La page d'un sujet (`/sujets/<id>`)
+
+- **Le bandeau** : titre, statut, parcours, et les liens en plaques : Notion et clés Jira. Sous les liens, une ligne **Notion** suit le cycle d'un sujet local (voir [Proposer un sujet dans Notion](06-proposer-un-sujet-dans-notion.md#proposer-un-sujet-dans-notion)). Les documents du sujet ont leur panneau, sous la frise ([Le panneau Documents](13-le-panneau-documents.md#le-panneau-documents)). Une clé Jira est un lien quand `jiraBrowseUrl` est réglée dans la [configuration](../17-configuration-par-utilisateur.md#configuration-par-utilisateur), sinon du texte.
+- **« Étape suivante »** : le bloc du haut dit où je reprends. Il nomme le repère (la dernière étape faite, avec sa date) et l'étape principale à lancer. Les rappels de l'étape s'y lisent : « partiel », « propositions à décider », « questions à répondre », « dernier run en échec ».
+- **La frise** : le parcours en stations, dans l'ordre de la liste. Chaque station porte un losange d'état et un mot, pas la couleur seule. Les branches (une étape qui en ouvre plusieurs) se dessinent au-dessus du rail ; un retour en arrière est un arc annoté (« retour depuis Refinement »), jamais déroulé. La station choisie ouvre son détail dessous : action, runs, rappel, gestes. Au clavier, les flèches, Début et Fin passent d'une station à l'autre. À l'ouverture, la station choisie est la principale, sinon une étape en cours, sinon le repère, sinon la première. Une station qui porte une action montre l'**infobulle d'action** (Départ, Déroulé, Arrivée, comme sur l'écran Actions) au survol ou quand elle prend le focus au clavier ; un jalon n'en a pas.
+- **Les runs hors parcours** : les runs du sujet dont l'action n'est portée par aucune étape. Un run déduit porte la mention « déduit ».
+- **Une étape devenue jalon** : si l'action d'une étape n'existe pas dans le registre (fournisseur non inclus), l'étape devient un jalon, marquée d'un sablier, avec la mention « action … introuvable » ; si l'action existe mais est de type `cloud-trigger`, la mention est « action … non lançable depuis iZy OS ». Une ligne d'avertissement en tête du parcours le dit. Le parcours reste utilisable. Une action portée par deux étapes d'un parcours donne ses runs à la première seulement, et le chargement du registre le signale par un avertissement.
+
+Si le parcours n'existe plus dans le registre, la page montre le bandeau et les runs, avec l'avertissement. Un sujet inconnu ou illisible affiche l'erreur et son motif.
+
+---
+[Sommaire](../../guide-utilisateur.md)
