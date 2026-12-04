@@ -58,6 +58,8 @@ import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import { actionCloudView, cloudFileReader, cloudHealth, packInfoReader, retrievalView } from './cloud.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
+import { followupResponse, followupSummary } from './followup-view.ts';
+import { readFollowup, stateOf as followupStateOf } from '../subjects/followup.ts';
 import { buildDecideQueue, decideKindOf, echeanceOf, isBrouillonPending, localDay, isBrouillonRun, isRecettePending, isRecetteRun } from './decide.ts';
 import { decidePieces, isPiecesRun, loadPieceDecisions, MAX_PENDING_PIECES, piecesViewOf, runPiecesOf } from './pieces.ts';
 import { piecesFingerprint } from '../runs/pieces.ts';
@@ -1253,11 +1255,68 @@ export function createApp(options: AppOptions): Hono {
       // Collecte du contexte (ADR-0053) : pièces proposées à trancher et action du rôle `pieces` (bouton « Collecter le contexte »).
       pendingPieces: pendingPiecesOf(id, snapshot),
       collect: ((action) => (action === undefined ? null : { actionId: action.id }))(view.registry.actions.find((action) => action.runner === 'claude' && action.provides === 'pieces')),
+      // Suivi post-livraison (ADR-0057) : résumé de l'encart, relu et revalidé à chaque requête ; null sans suivi.json.
+      followup: followupSummary(readFollowup(id, snapshot.dir)),
       documents: documentsOf(subject, timeline, view, inIndexOrder, snapshot.dir),
       runs: attached.slice(0, MAX_SUBJECT_RUNS).map((run) => ({ ...run.summary, attachment: run.mode })),
       runsTotal: attached.length,
       jiraBrowseUrl: jiraBase(),
     });
+  });
+
+  /** Action du rôle `releves` (suivi post-livraison, ADR-0057) du registre courant, ou null. */
+  const followupActionOf = (view: RegistryView) => view.registry.actions.find((action) => action.runner === 'claude' && action.provides === 'releves') ?? null;
+
+  /**
+   * Suivi post-livraison d'un sujet (#159, ADR-0057) : `suivi.json` relu et revalidé à chaque requête (fichiers = vérité),
+   * livraisons triées (ouvertes par MEP décroissante, en attente, closes) avec les écarts calculés par le code de l'OS.
+   * `closing` : run de l'action de suivi en cours (EN_COURS) pour ce sujet. 404 sujet inconnu, 422 sujet illisible, 503 sans index.
+   */
+  app.get('/api/subjects/:id/suivi', (c) => {
+    const found = subjectOr(c);
+    if ('response' in found) return found.response;
+    const { subject, dir } = found;
+    const action = followupActionOf(viewOf(c));
+    const running = action === null ? undefined : index.list().find((entry) => entry.meta.actionId === action.id && entry.meta.status === 'EN_COURS' && entry.meta.subjectId === subject.id);
+    const closing = running === undefined ? null : { runId: running.folder, status: running.meta.status };
+    return c.json(followupResponse(subject, action === null ? null : action.id, readFollowup(subject.id, dir), closing));
+  });
+
+  /**
+   * « Clore le suivi » (#159, ADR-0057) : `POST /api/subjects/:id/suivi/:version/clore`. Contrôles (sujet actif, version au
+   * motif, action `releves` au registre, suivi ouvert), puis `agenticos sujet suivi clore` par le launcher (seul écrivain de la
+   * demande, sous la porte des lancements) et l'action de suivi sur le sujet, comme « Collecter le contexte ». 202 { runId } ;
+   * 404 sujet ou suivi inconnu, 409 sujet clos, action absente, suivi clos ou en attente, 422 sujet ou suivi.json illisible,
+   * version hors motif. Le serveur n'écrit rien dans sujets/.
+   */
+  app.post('/api/subjects/:id/suivi/:version/clore', async (c) => {
+    const version = c.req.param('version') ?? '';
+    if (!options.launch || !options.registryFile) return c.json({ error: 'clôture indisponible sur ce serveur' }, 503);
+    const found = subjectOr(c);
+    if ('response' in found) return found.response;
+    const { subject, dir } = found;
+    if (!/^[0-9]{1,12}$/.test(version)) return c.json({ error: 'version invalide (1 à 12 chiffres attendus)', code: 'bad-version' }, 422);
+    if (subject.status === 'clos') return c.json({ error: 'sujet clos : son suivi ne se clôt plus', code: 'closed' }, 409);
+    const view = viewOf(c);
+    const action = followupActionOf(view);
+    if (action === null) return c.json({ error: 'aucune action du suivi (fournit: releves) au registre', code: 'no-action' }, 409);
+    const read = readFollowup(subject.id, dir);
+    if (!read.ok) return c.json({ error: `suivi.json illisible : ${read.error}`, code: 'unreadable' }, 422);
+    const livraison = Object.hasOwn(read.livraisons, version) ? read.livraisons[version] : undefined;
+    if (livraison === undefined) return c.json({ error: 'suivi introuvable', code: 'unknown-followup' }, 404);
+    if (followupStateOf(livraison) !== 'ouvert') {
+      return c.json({ error: livraison.bilan === null ? 'suivi en attente de périmètre : rien à clore' : 'suivi déjà clos', code: 'not-open' }, 409);
+    }
+    const gated = await gate.launch(options.launch, { command: 'subject-followup-close', subjectId: subject.id, versionId: version }, index);
+    if (gated.busy) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
+    if (!gated.result.ok) {
+      const result = gated.result;
+      return c.json({ error: result.error, ...(result.code !== undefined && { code: result.code }), ...(result.reason !== undefined && { reason: result.reason }) }, result.status);
+    }
+    const prepared = prepareLaunch(view, action.id, [], undefined, subject.id);
+    if (!prepared.ok) return c.json({ error: prepared.error, ...(prepared.code !== undefined && { code: prepared.code }) }, prepared.status);
+    const outcome = await launchOutcome(c, prepared.request);
+    return outcome.ok ? c.json({ runId: outcome.id }, 202) : outcome.response;
   });
 
   /**

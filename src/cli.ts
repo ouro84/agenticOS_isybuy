@@ -37,6 +37,7 @@ import { linkNotion } from './subjects/link-notion.ts';
 import { isModelChoice, MODEL_CHOICES } from './runs/model.ts';
 import type { ModelChoice } from './runs/model.ts';
 import { markStep } from './subjects/mark-step.ts';
+import { requestClose } from './subjects/followup.ts';
 import { attachFile, attachLink } from './subjects/attach.ts';
 import { depotAction, loadCloudSource, parseCloudRef } from './cloud/depot.ts';
 import type { CloudRefKind } from './cloud/depot.ts';
@@ -163,6 +164,13 @@ Commandes :
               écrite ou déjà absente, 2 refus « Marquage impossible : <raison> » (sujet introuvable,
               illisible ou clos, étape hors parcours, etapes.json inutilisable, 100 marques) ou
               erreur d'usage, 1 verrou non obtenu ou écriture impossible
+  sujet suivi clore [--] <sujet> <version>
+              Demande la clôture du suivi post-livraison d'une version (#159, ADR-0057) : pose
+              clotureDemandeeLe dans <sujets>/<sujet>/suivi.json, écrit par le module de suivi seul
+              (le relevé suivant rend le bilan). <version> : l'id de la fixVersion, 1 à 12 chiffres.
+              Sortie « Clôture demandée : <sujet> <version> ». Codes : 0 demandée, 2 refus
+              « Clôture impossible : <raison> » (sujet introuvable, illisible ou clos, suivi absent ou
+              déjà clos, suivi.json inutilisable) ou erreur d'usage, 1 verrou non obtenu ou écriture impossible
   sujet lier --notion <URL> [--] <id>
               Rattache un sujet actif à une page Notion (#38, ADR-0037) : remplace ou ajoute la seule
               ligne notion: de sujet.yaml (commentaires et ordre gardés), sans jamais écraser une
@@ -580,10 +588,31 @@ async function commandSujet(args: string[]): Promise<number> {
   if (sub === 'marquer') return await commandSujetMarquer(rest);
   if (sub === 'lier') return await commandSujetLier(rest);
   if (sub === 'attach') return await commandSujetAttach(rest);
-  throw new UsageError(sub ? `sous-commande inconnue : sujet ${sub}` : 'sous-commande attendue : sujet new | sujet list | sujet marquer | sujet lier | sujet attach');
+  if (sub === 'suivi') return await commandSujetSuivi(rest);
+  throw new UsageError(sub ? `sous-commande inconnue : sujet ${sub}` : 'sous-commande attendue : sujet new | sujet list | sujet marquer | sujet lier | sujet attach | sujet suivi');
 }
 
 class BrokenRegistryError extends Error {}
+
+/** `agenticos sujet suivi clore [--] <sujet> <version>` (#159, ADR-0057) : pose la demande de clôture d'un suivi (seul écrivain avec le worker). */
+async function commandSujetSuivi(args: string[]): Promise<number> {
+  const [action, ...rest] = args;
+  if (action !== 'clore') throw new UsageError(action ? `sous-commande inconnue : sujet suivi ${action}` : 'sous-commande attendue : sujet suivi clore');
+  const { positionals } = parseArgs({ args: rest, allowPositionals: true, strict: true, options: {} });
+  const form = 'agenticos sujet suivi clore [--] <sujet> <version>';
+  if (positionals.length < 2) throw new UsageError(`argument manquant (sujet et version) : ${form}`);
+  if (positionals.length > 2) throw new UsageError(`argument en trop : ${positionals[2]}`);
+  const [id, version] = positionals;
+  if (!SUBJECT_ID_PATTERN.test(id)) throw new UsageError(`id de sujet invalide : ${JSON.stringify(id.slice(0, 80))}`);
+  if (!/^[0-9]{1,12}$/.test(version)) throw new UsageError(`id de version invalide : ${JSON.stringify(version.slice(0, 40))} (1 à 12 chiffres attendus)`);
+  const result = await requestClose(id, version);
+  if (!result.ok) {
+    console.error(result.message);
+    return result.code;
+  }
+  console.log(`Clôture demandée : ${id} ${version}`);
+  return 0;
+}
 
 /**
  * `agenticos sujet lier --notion=<url> [--] <id>` (#38, D150, ADR-0037) : seul écrivain de la ligne `notion` de sujet.yaml.

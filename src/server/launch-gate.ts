@@ -58,7 +58,7 @@ export class LaunchGate {
         return { busy: false, result };
       }
       if (request.command !== 'subject-new' && request.command !== 'subject-mark' && request.command !== 'subject-link' && request.command !== 'subject-attach'
-        && request.command !== 'autonomy' && request.command !== 'schedule') {
+        && request.command !== 'subject-followup-close' && request.command !== 'autonomy' && request.command !== 'schedule') {
         if (index.get === undefined) index.ingest?.(result.id);
         else if (!(await this.waitIndexed(index, result.id))) {
           this.errors.set(`launch:${result.id}`, {

@@ -33,6 +33,7 @@ export function providedPreamblePath(provides: unknown): string | null {
   if (provides === 'agenda') return path.join(AGENTICOS_ROOT, 'prompts', '_agenda.md');
   if (provides === 'attentes') return path.join(AGENTICOS_ROOT, 'prompts', '_attentes.md');
   if (provides === 'depots') return path.join(AGENTICOS_ROOT, 'prompts', '_depots.md');
+  if (provides === 'releves') return path.join(AGENTICOS_ROOT, 'prompts', '_releves.md');
   return null;
 }
 
