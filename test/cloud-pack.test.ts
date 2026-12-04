@@ -159,12 +159,13 @@ describe('routine préparée', () => {
     assert.deepEqual(body.mcp_connections.map((entry) => [entry.name, entry.permitted_tools]), [['Microsoft_365', ['read_resource']], ['Notion', ['notion-fetch']]]);
   });
 
-  it('refus : horaire, page absente, connecteur inconnu', () => {
+  it('refus : horaire, page absente, connecteur inconnu, environnement absent', () => {
     const { action } = provider({}, ['prompt: x']);
     assert.throws(() => buildRoutine(action, '30 7 * *', values, {}, template), /cinq champs/);
     assert.throws(() => buildRoutine(action, '30 7 * * $(rm)', values, {}, template), /refusé/);
     assert.throws(() => buildRoutine(action, '30 7 * * 1', { ...values, cloudDropPage: null }, {}, template), /cloudDropPage/);
     assert.throws(() => buildRoutine(action, '30 7 * * 1', { ...values, cloudConnectors: {} }, {}, template), /cloudConnectors/);
+    assert.throws(() => buildRoutine(action, '30 7 * * 1', { ...values, cloudEnvironmentId: null }, {}, template), /cloudEnvironmentId/);
     assert.equal(cronProblem('*/15 8-17 * * 1-5'), null);
   });
 });
