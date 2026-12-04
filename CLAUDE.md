@@ -4,14 +4,16 @@ Cockpit local d'Arnaud pour lancer, suivre et relire ses agents Claude (AgentPO,
 
 ## Où lire quoi
 
-- `docs/PRD.md` : besoin, concepts (action, runner, run, CR, statut, fournisseur, iZy), exigences, format du manifeste. Lire avant toute fonctionnalité nouvelle.
+Les docs sont volumineuses (guide 220 Ko, ADR 570 Ko) : ne jamais lire un document entier. Partir du sommaire ou de `graphify query`, chercher la section par `Grep`, puis lire seulement le fichier ou la plage de lignes utile. Une exploration large passe par un sous-agent, qui rend sa conclusion.
+
+- `docs/PRD.md` : sommaire du PRD, avec les exigences (R1, R2…) que porte chaque fichier de `docs/prd/` (cadre et concepts, une section d'exigences par fichier, format du manifeste dans `06-01`). Lire la section concernée avant toute fonctionnalité nouvelle.
 - `docs/roadmap.md` : jalons M0 à M5 et critères de sortie. Lire pour savoir ce qui est dans le périmètre du jalon en cours.
 - `docs/adr/` : décisions d'architecture, une par fichier. Lire l'ADR concernée avant de toucher à l'exécution des runs, au stockage, aux statuts, aux permissions ou à la stack. Toute décision structurante nouvelle donne une nouvelle ADR (numéro suivant, format contexte / décision / conséquences) ; une ADR remplacée passe au statut « Remplacée par NNNN ».
-- `docs/guide-utilisateur.md` : ce que l'outil fait et comment s'en servir, écran par écran, avec le format du manifeste. À tenir à jour dans le même commit que tout changement visible.
+- `docs/guide-utilisateur.md` : sommaire du guide ; le contenu est dans `docs/guide/`, un fichier par chapitre ou par section (écrans, lancer, relire, décider, sujets, déclarer une action…). Tenir à jour le fichier concerné dans le même commit que tout changement visible ; un chapitre nouveau prend un fichier et une ligne au sommaire.
 - `docs/sessions/` : état des lieux de fin de session (ce qui a été fait, où en est le projet, ce qui reste).
 - `docs/bascule-routines.md` : procédure pour passer une routine AgentPO d'`Invoke-Routine.ps1` à `agenticos run` (M5, R23). Geste d'Arnaud : runs réels et tâches planifiées.
 - `docs/pieges.md` : pièges vérifiés du poste et de Claude Code, une section par piège (index plus bas).
-- `.paul/` : état du jalon et du plan en cours (méthode PAUL, comme AgentPO).
+- `.paul/` : état du jalon et du plan en cours (méthode PAUL, comme AgentPO). `STATE.md` garde le présent ; ce qui est achevé part dans `.paul/archive/STATE-historique.md`.
 - GitHub : repo privé `ouro84/agenticOS_isybuy`, projet [« AgenticOS — Roadmap »](https://github.com/users/ouro84/projects/9) (vues Kanban et Roadmap). Un jalon de la roadmap = un milestone GitHub.
 
 ## Traçabilité des sessions

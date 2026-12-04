@@ -1,0 +1,49 @@
+# Lancer une action
+
+Par le dashboard. Écran Actions : choisir l'action dans le panneau de commandes ouvre son panneau Lancement. On y remplit les paramètres, on lit le pré-vol, puis « Lancer » (ou `Ctrl+Entrée` depuis un champ). Un paramètre `string` donne une ligne, `text` une zone de cinq lignes, `path` une ligne à chasse fixe ; chaque champ dit s'il est obligatoire ou facultatif. Quand un paramètre a un motif (une clé `IDT-15968` par exemple), le panneau Lancement l'affiche et refuse une valeur qui ne le respecte pas. Une fois le lancement accepté, le dashboard ouvre le run.
+
+Pour une action claude, la rangée **Modèle** vient sous les paramètres. Elle est préréglée sur le défaut de l'action, marqué « défaut » : le `model:` du manifeste, « Fiche d'agent » quand l'action tourne sous une fiche, sinon le modèle par défaut de la configuration (`defaultModel`, Sonnet sans réglage), ou « Claude Code » avec `defaultModel: inherit`. Haiku, Sonnet ou Opus s'y choisissent pour ce run seulement : Rejouer et les suites (Continuer, Autoriser et continuer) gardent ce choix, les runs planifiés gardent le défaut. Laisser le défaut n'envoie aucun choix. En ligne de commande : `agenticos run <action> --modele opus`.
+
+Pour une action qui déclare `contexte_sujet`, quand j'ai choisi un sujet, le bloc **Pièces jointes à transmettre** apparaît replié, en une ligne qui résume la sélection (« Aucune cochée sur 10 », ou « 2 cochées sur 10 : cahier.pdf, verbatims.csv ») ; « Choisir » le déplie. Il liste alors les liens puis les fichiers du sujet, chacun avec sa case, dans une liste de huit lignes environ qui défile. **Aucune case n'est cochée au départ** : rien ne part tant que je n'ai pas coché. Dès huit pièces, un champ filtre la liste par nom ou adresse (sans casse ni accents, Échap l'efface) ; les pièces cochées restent visibles, et « Tout cocher » devient « Cocher les affichées ». « Tout décocher » vide la sélection, et changer de sujet aussi. Depuis la frise d'un sujet qui a des pièces, « Lancer… » ouvre ce formulaire au lieu de lancer directement. Un sujet sans pièce le dit, avec un lien vers sa fiche. Le bloc n'existe pas pour une action sans `contexte_sujet`, ni sans sujet choisi. Si les pièces du sujet ne se lisent pas, le bloc le dit et le run part sans pièce. Au lancement, la requête ne porte la liste des pièces que si au moins une case est cochée. Rejouer reprend les pièces du run d'origine, et le formulaire ouvert depuis un run rejoué les coche d'avance : je peux les changer. Une pièce qui n'existe plus est signalée sous la liste, et pas cochée. Continuer et Autoriser et continuer reprennent les pièces du run d'origine. En ligne de commande : `agenticos run <action> --sujet <id> --piece=pj:<nom> --piece=lien:<url>`, option répétable, valeur collée.
+
+Le **pré-vol** est une liste de quatre vérifications, relue à chaque frappe : paramètres obligatoires remplis, format respecté, doublon (un run de l'action déjà en cours ou en file, un passage planifié dans moins de 2 h, ou, pour une action sans paramètre, un run de moins de 2 h), créneau libre (« Agents au travail : 1 sur 3 »). Il informe sans bloquer : tant qu'un point n'est pas vert, le bouton s'appelle « Lancer » avec la mention « pré-vol : N points à reprendre » ; quand tout est vert, il devient « Prêt : lancer » (« pré-vol vert »). C'est le serveur qui refuse un doublon ou une valeur invalide, quel que soit le pré-vol.
+
+Par la palette. `Ctrl+K`, quelques lettres (la recherche ignore accents et casse, et porte sur le libellé, l'id, le fournisseur et la description), `Entrée` pour lancer. Une action sans paramètre obligatoire part tout de suite ; sinon la palette ouvre son formulaire. `Maj+Entrée` ouvre le formulaire même quand le lancement direct est possible. Le groupe « Ouvrir un CR » liste les 20 derniers runs et cherche côté serveur dès deux caractères.
+
+Dans le groupe « Lancer », la description de l'action (si elle en a une) remplace « fournisseur · identifiant » sur la seconde ligne. Le groupe « Historique » ouvre `/historique` déjà filtré : « À traiter », « Pannes des 7 derniers jours », « CR non lus » et « En cours ». La borne des 7 jours se calcule à l'ouverture de la palette.
+
+Par la ligne de commande :
+
+```powershell
+agenticos actions [--json]
+agenticos run <action> [--<param> <valeur>]... [--sujet <id>] [--piece=<pj:nom|lien:url>]... [--declencheur <source> --evenement <cle>] [--detach]
+agenticos continue <id> [--prompt-file <chemin>] [--detach]
+agenticos show <id>
+agenticos stop <id>
+agenticos serve [--port N]
+agenticos sujet new --titre <texte> --parcours <id> [--notion <URL>] [--jira <CLE>]... [--document <[titre|]URL>]... [--id <slug>]
+agenticos sujet list [--json]
+agenticos sujet marquer [--annuler] <id> <etape> [fait|sans-objet]
+agenticos sujet lier --notion <URL> <id>
+```
+
+`run` attend la fin du run, sauf avec `--detach`. Un chemin relatif se résout depuis le dossier courant. `show` affiche `meta.json` puis le CR. Chaque commande accepte `--registry <fichier>` pour pointer un autre registre.
+
+Codes de sortie de `run` et `continue` :
+
+| Code | Sens |
+|---|---|
+| 0 | OK. Avec `--detach` : run lancé, même s'il est en file |
+| 1 | État technique (ECHEC, TIMEOUT, ARRETE), ou file d'attente occupée plus de 20 s |
+| 2 | Erreur d'usage, action inconnue, paramètre refusé, dossier introuvable, suite impossible. Aucun run créé |
+| 3 | Verdict autre que OK (PARTIEL, PANNE, A_VALIDER, INCONNU) |
+| 4 | Doublon. Aucun run créé ; la sortie porte `Doublon <id>`. Avec `--declencheur`, deux causes : clé d'événement déjà traitée (`<id>` : le run qui l'a consommée) ou doublon ordinaire (même action, mêmes paramètres, run en cours) ; seul le premier consomme la clé, et la sortie d'erreur dit lequel (« Départ automatique refusé : » pour la clé) |
+| 5 | Départ automatique refusé (`--declencheur` seulement) : pause autonome, plafond du jour atteint ou lecture de `runs/` incomplète. Aucun run créé ; à retenter plus tard |
+
+Les règles de lancement sont les mêmes partout :
+
+- 3 runs simultanés au plus, quel que soit l'endroit du lancement. Les suivants restent « En file », dans l'ordre de création, et passent en TIMEOUT après 2 h d'attente ;
+- pas de doublon : même action et mêmes paramètres qu'un run local pas encore fini, c'est refusé (code 4 en CLI, refus au dashboard avec un lien vers le run en cours).
+
+---
+[Sommaire](../guide-utilisateur.md)
