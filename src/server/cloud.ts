@@ -26,7 +26,24 @@ export function lastRetrieval(runs: readonly IndexedRun[], actionId: string): In
   return latest;
 }
 
-/** Lecteur de `cloud.json` mis en cache par run (le fichier ne change plus une fois le run fini). */
+/**
+ * Dernier rapatriement réussi qui a lu les routines (`cloud.json` présent) : un matin où `RemoteTrigger` a échoué ne
+ * fait pas oublier les routines lues la veille. Dix rapatriements au plus sont regardés.
+ */
+export function lastRoutineRead(
+  runs: readonly IndexedRun[], actionId: string, readCloud: (id: string) => CloudFile | null,
+): { run: IndexedRun; file: CloudFile } | null {
+  const done = runs
+    .filter((entry) => entry.meta.actionId === actionId && (entry.meta.status === 'OK' || entry.meta.status === 'PARTIEL'))
+    .sort((a, b) => (a.meta.createdAt < b.meta.createdAt ? 1 : a.meta.createdAt > b.meta.createdAt ? -1 : 0));
+  for (const run of done.slice(0, 10)) {
+    const file = readCloud(run.folder);
+    if (file !== null) return { run, file };
+  }
+  return null;
+}
+
+/** Lecteur de `cloud.json` mis en cache par run (écrit avant l'issue du run, il ne change plus une fois le run fini). */
 export function cloudFileReader(read: (id: string) => CloudFile | null = readCloudFile): (id: string) => CloudFile | null {
   let cached: { id: string; file: CloudFile | null } | null = null;
   return (id) => {
@@ -63,7 +80,7 @@ export function cloudHealth(
       ...(latest !== null && { runId: latest.folder }),
     });
   }
-  const file = latest === null ? null : readCloud(latest.folder);
+  const file = lastRoutineRead(runs, retrieval.id, readCloud)?.file ?? null;
   if (file === null) return entries;
   for (const action of cloud) {
     const routine = file.routines.find((item) => item.action === action.id);
@@ -81,11 +98,9 @@ export function routineOf(
   actionId: string, retrievalId: string | null, runs: readonly IndexedRun[], readCloud: (id: string) => CloudFile | null,
 ): { luLe: string; routine: CloudRoutineView | null; runId: string } | null {
   if (retrievalId === null) return null;
-  const latest = lastRetrieval(runs, retrievalId);
-  if (latest === null) return null;
-  const file = readCloud(latest.folder);
-  if (file === null) return null;
-  return { luLe: file.luLe, routine: file.routines.find((item) => item.action === actionId) ?? null, runId: latest.folder };
+  const read = lastRoutineRead(runs, retrievalId, readCloud);
+  if (read === null) return null;
+  return { luLe: read.file.luLe, routine: read.file.routines.find((item) => item.action === actionId) ?? null, runId: read.run.folder };
 }
 
 /** Un run de rapatriement tel que l'Historique et la fiche d'action le montrent. */
@@ -141,6 +156,9 @@ export interface PackInfo {
   commit: string | null;
 }
 
+/** Taille au-delà de laquelle le paquet n'est pas analysé : 4 Mo de fichiers, plus l'enveloppe JSON. */
+const MAX_PACK_FILE_BYTES = 6 * 1024 * 1024;
+
 /**
  * Lecteur du paquet `state/cloud/<action>.json` (jusqu'à 4 Mo) : relu seulement quand sa taille ou sa date changent. Fichier
  * absent ou mal formé : null. Donnée synchronisée : seules la date et un commit hexadécimal en sortent.
@@ -161,6 +179,7 @@ export function packInfoReader(pathOf: (actionId: string) => string = (actionId)
     if (cached?.key === key) return cached.info;
     let info: PackInfo | null = null;
     try {
+      if (Number(key.split(':')[0]) > MAX_PACK_FILE_BYTES) throw new Error('paquet trop gros');
       const raw = JSON.parse(readFileSync(file, 'utf8')) as { construitLe?: unknown; source?: { commit?: unknown } | null };
       if (isIsoInstant(raw.construitLe)) {
         const commit = raw.source?.commit;

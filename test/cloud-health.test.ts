@@ -37,6 +37,14 @@ describe('santé cloud', () => {
     assert.match(cloudHealth(ACTIONS, recent, NOW, PAGE, () => file([{ active: false }]))[0].message, /désactivée/);
   });
 
+  it('routineOf : un rapatriement réussi sans cloud.json (routines non lues) ne fait pas oublier la veille', () => {
+    const recent = [run('r1', 'PARTIEL', '2026-12-04T07:45:00Z'), run('r0', 'OK', '2026-12-03T07:45:00Z')];
+    const found = routineOf('collecte', 'rapatrier', recent, (id) => (id === 'r0' ? file([{ horaire: 'CRON_TZ=Europe/Paris 30 7 * * 1-5' }]) : null));
+    assert.equal(found?.runId, 'r0');
+    assert.equal(found?.routine?.horaire, 'CRON_TZ=Europe/Paris 30 7 * * 1-5');
+    assert.deepEqual(cloudHealth(ACTIONS, recent, NOW, PAGE, (id) => (id === 'r0' ? file([{}]) : null)), [], 'routine lue la veille : pas d’alerte');
+  });
+
   it('routineOf : la routine du dernier rapatriement réussi', () => {
     const recent = [run('r1', 'OK', '2026-12-04T07:45:00Z'), run('r0', 'OK', '2026-12-03T07:45:00Z')];
     const seen: string[] = [];

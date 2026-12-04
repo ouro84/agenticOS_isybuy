@@ -534,12 +534,20 @@ function importCloud(id: string, raw: Record<string, unknown>, fail: (cause: str
       fail(passage);
       return undefined;
     }
+    if (passage.motif !== undefined) {
+      appendTranscript(id, { stream: 'system', line: `dépôt ${cloud.passage} écarté, relevé par le rapatriement ${cloud.rapatrieDe}` });
+      finishOwn(id, { status: 'PANNE', cause: 'dépôt écarté' },
+        `La routine a déposé un compte rendu le ${passage.creeLe}, mais iZy OS l'a écarté : ${passage.motif}.
+
+Le document reste dans la page de dépôt jusqu'au ménage de la routine (30 jours).`);
+      return undefined;
+    }
     appendTranscript(id, { stream: 'system', line: `passage ${cloud.passage} sans dépôt, relevé par le rapatriement ${cloud.rapatrieDe}` });
-    const said = passage.message.trim() === '' ? '(aucun message final)' : capReportBody(passage.message);
+    const said = passage.message.trim() === '' ? '(aucun message)' : capReportBody(passage.message);
     finishOwn(id, { status: 'PANNE', cause: 'dépôt absent' },
       `La routine a tourné le ${passage.creeLe} sans déposer de compte rendu dans la page.
 
-## Message final du passage
+## Le passage
 
 ${said}`);
     return undefined;
@@ -582,7 +590,18 @@ function finishClaude(id: string, meta: RunMeta, action: ClaudeAction, run: Clau
   if (action.provides === 'agenda' || action.provides === 'attentes') writeFeedCache(id, action.provides, run.result?.result ?? '');
   const finalText = typeof run.result?.result === 'string' ? run.result.result : null;
   const resume = resumeFields(id, readResume(outcome.status, finalText === null ? null : finalText.split(/\r?\n/), 1));
-  const finished = finishOwn(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs, stop), {
+  // Rapatriement cloud (ADR-0056) : dépôts relus et lancés un par un, dépôts écartés et passages sans dépôt, cloud.json,
+  // avant l'issue (le serveur relit cloud.json dès le run fini). Un lancement refusé fait finir en PARTIEL, avec la liste :
+  // un compte rendu cloud perdu ne doit pas passer pour une vérification silencieuse.
+  let retrievalProblems: string[] = [];
+  if ((outcome.status === 'OK' || outcome.status === 'PARTIEL') && action.provides === 'depots' && !meta.parentRunId && !stopRequested(id)) {
+    retrievalProblems = processRetrieval(id, finalText ?? '', (line) => appendTranscript(id, { stream: 'system', line }));
+  }
+  const retrievalOutcome = retrievalProblems.length > 0 && outcome.status === 'OK'
+    ? { ...outcome, status: 'PARTIEL' as const, cause: retrievalProblems.length > 1 ? `${retrievalProblems.length} rapatriements en échec` : 'un rapatriement en échec' }
+    : outcome;
+  const retrievalSection = retrievalProblems.length === 0 ? '' : `\n\n## Rapatriements en échec\n\n${retrievalProblems.map((line) => `- ${line}`).join('\n')}\n`;
+  const finished = finishOwn(id, { ...retrievalOutcome, exitCode: run.exitCode }, `${claudeReport(run, action.timeoutMs, stop)}${retrievalSection}`, {
     ...treatedFields(id, meta, run.result?.result ?? ''),
     ...outputs(action),
     proposals: parsed.proposals,
@@ -598,11 +617,7 @@ function finishClaude(id: string, meta: RunMeta, action: ClaudeAction, run: Clau
     permissionDenials: run.result?.permission_denials ?? null,
     ...resume,
   });
-  // Rapatriement cloud (ADR-0056) : dépôts relus et lancés un par un, passages sans dépôt, cloud.json. Issue OK ou PARTIEL
-  // écrite par ce worker seulement ; ne lève jamais.
-  if (finished !== null && (outcome.status === 'OK' || outcome.status === 'PARTIEL') && action.provides === 'depots' && !meta.parentRunId) {
-    processRetrieval(id, finalText ?? '', (line) => appendTranscript(id, { stream: 'system', line }));
-  }
+
   // Sonde d'événements (ADR-0052) : seulement pour une action dont l'instantané déclare `declenche` (posé depuis le
   // registre au lancement), run sans parent, issue OK ou PARTIEL écrite par ce worker. Un bloc absent n'écrit rien.
   if (finished !== null && (outcome.status === 'OK' || outcome.status === 'PARTIEL') && !meta.parentRunId && action.declenche !== undefined) {

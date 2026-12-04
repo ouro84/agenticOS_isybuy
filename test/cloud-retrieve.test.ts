@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { cloudFileContent, parseCloudBlock, passagesWithoutDepot, processRetrieval, readCloudFile } from '../src/cloud/retrieve.ts';
+import { cloudFileContent, listDepots, MAX_DEPOTS_PER_ACTION, parseCloudBlock, passagesWithoutDepot, processRetrieval, readCloudFile } from '../src/cloud/retrieve.ts';
 import type { CloudBlock } from '../src/cloud/retrieve.ts';
 import { claudeArgs, composeClaudeInput, depotsEditRule } from '../src/runners/claude.ts';
 import type { ClaudeSnapshot } from '../src/registry/schema.ts';
@@ -87,17 +87,89 @@ describe('passages sans dépôt', () => {
     routines: [{ action: 'collecte', nom: 'iZy OS · collecte', id: null, horaire: null, active: true, prochain: null, passages: [
       passage('cse_avecdepot', '2026-12-04T06:30:00.000Z', '2026-12-04T06:32:00.000Z'),
       passage('cse_sansdepot', '2026-12-03T06:30:00.000Z', '2026-12-03T06:32:00.000Z'),
-      passage('cse_tropvieux', '2026-11-30T06:30:00.000Z', '2026-11-30T06:32:00.000Z'),
+      passage('cse_weekend0', '2026-11-28T06:30:00.000Z', '2026-11-28T06:32:00.000Z'),
+      passage('cse_tropvieux', '2026-11-26T06:30:00.000Z', '2026-11-26T06:32:00.000Z'),
       passage('cse_encours00', '2026-12-04T07:59:00.000Z', null),
+      { session: 'cse_tourne00', statut: 'running', debut: '2026-12-04T07:30:00.000Z', fin: '2026-12-04T07:31:00.000Z', lien: null },
     ] }],
   };
-  it('seuls les passages finis des 72 h sans dépôt dans leur fenêtre', () => {
+  it('seuls les passages finis des 7 jours sans dépôt dans leur fenêtre', () => {
     const missing = passagesWithoutDepot(parsed, [{ action: 'collecte', debut: '2026-12-04T06:30:05Z' }], now);
-    assert.deepEqual(missing.map((item) => item.passage.session), ['cse_sansdepot']);
+    assert.deepEqual(missing.map((item) => item.passage.session), ['cse_sansdepot', 'cse_weekend0']);
+  });
+  it('un passage qui tourne encore n’est pas jugé, même avec une fin', () => {
+    const missing = passagesWithoutDepot(parsed, [], now);
+    assert.ok(!missing.some((item) => item.passage.session === 'cse_tourne00'));
   });
   it('un dépôt d’une autre action ne couvre pas le passage', () => {
     const missing = passagesWithoutDepot(parsed, [{ action: 'autre', debut: '2026-12-04T06:30:05Z' }], now);
-    assert.deepEqual(missing.map((item) => item.passage.session), ['cse_avecdepot', 'cse_sansdepot']);
+    assert.deepEqual(missing.map((item) => item.passage.session), ['cse_avecdepot', 'cse_sansdepot', 'cse_weekend0']);
+  });
+});
+
+describe('listDepots', () => {
+  const now = Date.parse('2026-12-04T08:00:00Z');
+  const cloud = new Set(['collecte']);
+  function folder() {
+    const runsDir = mkdtempSync(path.join(scratch, 'list-'));
+    const id = newRunId('rapatrier');
+    mkdirSync(path.join(runsDir, id, 'depots'), { recursive: true });
+    const put = (name: string, data: unknown) => writeFileSync(path.join(runsDir, id, 'depots', name), typeof data === 'string' ? data : JSON.stringify(data));
+    return { runsDir, id, put };
+  }
+  function within<T>(runsDir: string, fn: () => T): T {
+    const previous = process.env.AGENTICOS_RUNS_DIR;
+    process.env.AGENTICOS_RUNS_DIR = runsDir;
+    try {
+      return fn();
+    } finally {
+      if (previous === undefined) delete process.env.AGENTICOS_RUNS_DIR;
+      else process.env.AGENTICOS_RUNS_DIR = previous;
+    }
+  }
+
+  it('au plus 5 par action, les plus récents d’abord, le reste noté', () => {
+    const { runsDir, id, put } = folder();
+    for (let day = 1; day <= MAX_DEPOTS_PER_ACTION + 2; day++) {
+      const stamp = `202611${String(day + 20).padStart(2, '0')}T063000Z`;
+      put(`collecte--${stamp}.json`, depot('collecte', `2026-11-${day + 20}T06:30:00Z`));
+    }
+    const notes: string[] = [];
+    const listing = within(runsDir, () => listDepots(id, cloud, new Set(), now, (line) => notes.push(line)));
+    assert.equal(listing.toImport.length, MAX_DEPOTS_PER_ACTION);
+    assert.equal(listing.toImport[0].docId, 'collecte--20261127T063000Z');
+    assert.equal(listing.covering.length, MAX_DEPOTS_PER_ACTION + 2, 'tout dépôt au nom valide couvre son passage');
+    assert.ok(notes.some((line) => /2 de plus/.test(line)), notes.join('\n'));
+  });
+
+  it('plus de 30 jours, action hors registre, déjà rapatrié : non relus', () => {
+    const { runsDir, id, put } = folder();
+    put('collecte--20261020T063000Z.json', depot('collecte', '2026-10-20T06:30:00Z'));
+    put('autre--20261204T063000Z.json', depot('autre', '2026-12-04T06:30:00Z'));
+    put('collecte--20261203T063000Z.json', depot('collecte', '2026-12-03T06:30:00Z'));
+    put('collecte--20261204T063000Z.json', '{ pas lu');
+    const listing = within(runsDir, () => listDepots(id, cloud, new Set(['collecte\ndepot:collecte--20261204T063000Z']), now, () => {}));
+    assert.deepEqual(listing.toImport.map((item) => item.docId), ['collecte--20261203T063000Z']);
+    assert.deepEqual(listing.rejected, []);
+  });
+
+  it('dépôt hors forme ou trop gros : écarté avec son motif, une fois', () => {
+    const { runsDir, id, put } = folder();
+    put('collecte--20261204T063000Z.json', { ...depot('collecte', '2026-12-04T06:30:00Z'), cr: '' });
+    put('collecte--20261204T070000Z.json', JSON.stringify({ ...depot('collecte', '2026-12-04T07:00:00Z'), cr: 'x'.repeat(400 * 1024) }));
+    const listing = within(runsDir, () => listDepots(id, cloud, new Set(), now, () => {}));
+    assert.deepEqual(listing.rejected.map((item) => item.docId), ['collecte--20261204T070000Z', 'collecte--20261204T063000Z']);
+    assert.match(listing.rejected[0].motif, /Ko/);
+    assert.match(listing.rejected[1].motif, /cr absent ou vide/);
+    const again = within(runsDir, () => listDepots(id, cloud, new Set(['collecte\npassage:collecte--20261204T063000Z']), now, () => {}));
+    assert.deepEqual(again.rejected.map((item) => item.docId), ['collecte--20261204T070000Z'], 'un dépôt écarté déjà signalé ne revient pas');
+  });
+
+  it('dépôt sans paquet (routine qui ne l’a pas trouvé) : rapatrié', () => {
+    const { runsDir, id, put } = folder();
+    put('collecte--20261204T063000Z.json', { ...depot('collecte', '2026-12-04T06:30:00Z'), paquet: null, cr: 'STATUT: PANNE — paquet introuvable' });
+    const listing = within(runsDir, () => listDepots(id, cloud, new Set(), now, () => {}));
+    assert.equal(listing.toImport.length, 1);
   });
 });
 
@@ -124,17 +196,21 @@ describe('processRetrieval', () => {
         { session: 'cse_avecdepot', statut: 'completed', debut: '2026-12-04T06:30:00Z', fin: '2026-12-04T06:31:00Z', lien: 'https://claude.ai/code/cse_avecdepot' },
         { session: 'cse_sansdepot', statut: 'completed', debut: '2026-12-03T06:30:00Z', fin: '2026-12-03T06:31:00Z', lien: 'https://claude.ai/code/cse_sansdepot' },
       ])] });
-      processRetrieval(id, text, (line) => notes.push(line), {
+      const problems = processRetrieval(id, text, (line) => notes.push(line), {
         registryFile, now: new Date('2026-12-04T08:00:00Z'),
         launcher: (args) => { calls.push(args); return { code: 0, stdout: `Run run-${calls.length}\n`, stderr: '' }; },
       });
+      assert.deepEqual(problems, []);
       assert.deepEqual(calls, [
         ['collecte', '--depot', `${id}:collecte--20261204T063000Z`],
+        ['collecte', '--passage', `${id}:collecte--20261204T070000Z`],
         ['collecte', '--passage', `${id}:cse_sansdepot`],
       ]);
       const passage = JSON.parse(readFileSync(path.join(runsDir, id, 'passages', 'cse_sansdepot.json'), 'utf8'));
       assert.equal(passage.action, 'collecte');
       assert.match(passage.message, /https:\/\/claude\.ai\/code\/cse_sansdepot/);
+      const rejected = JSON.parse(readFileSync(path.join(runsDir, id, 'passages', 'collecte--20261204T070000Z.json'), 'utf8'));
+      assert.match(rejected.motif, /cr absent ou vide/);
       assert.ok(notes.some((line) => /autre n'est pas une action cloud: true/.test(line)), notes.join('\n'));
       assert.ok(notes.some((line) => /cr absent ou vide/.test(line)), notes.join('\n'));
       assert.ok(notes.some((line) => /nimporte\.json/.test(line)), notes.join('\n'));
@@ -154,9 +230,38 @@ describe('processRetrieval', () => {
     try {
       put('collecte--20261204T063000Z.json', depot('collecte', '2026-12-04T06:30:05Z'));
       const calls: string[][] = [];
-      processRetrieval(id, 'STATUT: OK', () => {}, { registryFile, launcher: (args) => { calls.push(args); return { code: 4, stdout: '', stderr: '' }; } });
+      const problems = processRetrieval(id, 'STATUT: OK', () => {}, {
+        registryFile, now: new Date('2026-12-04T08:00:00Z'), launcher: (args) => { calls.push(args); return { code: 4, stdout: '', stderr: '' }; },
+      });
       assert.equal(calls.length, 1);
+      assert.deepEqual(problems, [], 'un doublon n’est pas un échec');
       assert.equal(existsSync(path.join(runsDir, id, 'cloud.json')), false);
+    } finally {
+      if (previous === undefined) delete process.env.AGENTICOS_RUNS_DIR;
+      else process.env.AGENTICOS_RUNS_DIR = previous;
+    }
+  });
+
+  it('lancement refusé, runs/ illisible : rendus comme échecs', () => {
+    const { runsDir, id, put } = setup();
+    const previous = process.env.AGENTICOS_RUNS_DIR;
+    process.env.AGENTICOS_RUNS_DIR = runsDir;
+    try {
+      put('collecte--20261204T063000Z.json', depot('collecte', '2026-12-04T06:30:05Z'));
+      const refused = processRetrieval(id, 'STATUT: OK', () => {}, {
+        registryFile, now: new Date('2026-12-04T08:00:00Z'), launcher: () => ({ code: 2, stdout: '', stderr: 'Rapatriement refusé : x\n' }),
+      });
+      assert.equal(refused.length, 1);
+      assert.match(refused[0], /collecte--20261204T063000Z : refusé \(code 2\) Rapatriement refusé : x/);
+      const other = newRunId('collecte', new Date('2026-12-04T07:00:00Z'));
+      mkdirSync(path.join(runsDir, other));
+      writeFileSync(path.join(runsDir, other, 'meta.json'), '{tronqué');
+      const calls: string[][] = [];
+      const closed = processRetrieval(id, 'STATUT: OK', () => {}, {
+        registryFile, now: new Date('2026-12-04T08:00:00Z'), launcher: (args) => { calls.push(args); return { code: 0, stdout: 'Run x\n', stderr: '' }; },
+      });
+      assert.equal(calls.length, 0, 'rien ne part');
+      assert.match(closed[0], /runs\/ illisible/);
     } finally {
       if (previous === undefined) delete process.env.AGENTICOS_RUNS_DIR;
       else process.env.AGENTICOS_RUNS_DIR = previous;
@@ -217,12 +322,31 @@ describe('de bout en bout : rapatriement puis import', () => {
     const rid = /^Run (\S+)/m.exec(result.stdout)![1];
     assert.ok(existsSync(path.join(c.runsDir, rid, 'depots', 'collecte--20261204T063000Z.json')));
     assert.ok(existsSync(path.join(c.runsDir, rid, 'cloud.json')));
-    // Le statut final du rapatriement est écrit avant le traitement des dépôts : on attend le run importé.
+    // Les dépôts sont lancés avant l'issue du rapatriement ; chaque run importé finit seul, on l'attend.
+    const own = await waitRunFinal(c.runsDir, rid);
+    assert.equal(own.status, 'OK');
     const imported = await waitUntil(() => readdirSync(c.runsDir).find((name) => name !== rid && name.includes('collecte')), { what: 'run importé' });
     const meta = await waitRunFinal(c.runsDir, imported);
     assert.ok(readFileSync(path.join(c.runsDir, rid, 'transcript.jsonl'), 'utf8').includes(`run ${imported}`));
     assert.equal(meta.status, 'OK');
     assert.equal((meta as unknown as { cloud: { rapatrieDe: string } }).cloud.rapatrieDe, rid);
+  });
+
+  it('un compte rendu qui ne revient pas fait finir le rapatriement en PARTIEL, avec la liste', async () => {
+    const c = ctx(PAGE);
+    writeFileSync(path.join(c.depots, 'collecte--20261204T063000Z.json'), JSON.stringify(depot('collecte', '2026-12-04T06:30:05Z')));
+    const broken = newRunId('collecte', new Date(Date.now() - 3_600_000));
+    mkdirSync(path.join(c.runsDir, broken));
+    writeFileSync(path.join(c.runsDir, broken, 'meta.json'), '{tronqué');
+    const result = spawnSync(process.execPath, [cli, 'run', 'rapatrier', '--registry', registryFile], {
+      cwd: tmpdir(), encoding: 'utf8', timeout: 90_000, env: env(c, block({ depots: 1, routinesLues: true, routines: [routine('collecte')] })),
+    });
+    assert.equal(result.status, 3, `${result.stdout}\n${result.stderr}`);
+    const rid = /^Run (\S+)/m.exec(result.stdout)![1];
+    const own = await waitRunFinal(c.runsDir, rid);
+    assert.equal(own.status, 'PARTIEL');
+    assert.equal((own as unknown as { cause: string }).cause, 'un rapatriement en échec');
+    assert.match(readFileSync(path.join(c.runsDir, rid, 'report.md'), 'utf8'), /## Rapatriements en échec\n\n- runs\/ illisible/);
   });
 
   it('sans cloudDropPage : ECHEC, rien lancé', () => {

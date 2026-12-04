@@ -84,6 +84,12 @@ describe('cloud : outils et connecteurs', () => {
     ]);
   });
 
+  it('cloudProblem refuse le rapatriement lui-même (fournit: depots)', () => {
+    const registry = load(action(...OK, 'fournit: depots'));
+    assert.equal(registry.actions.length, 0);
+    assert.ok(registry.errors.some((entry) => entry.field === 'cloud' && /fournit: depots/.test(entry.message)), JSON.stringify(registry.errors));
+  });
+
   it('cloudProblem refuse un runner script', () => {
     assert.match(cloudProblem({ runner: 'script' } as never) ?? '', /runner script/);
   });

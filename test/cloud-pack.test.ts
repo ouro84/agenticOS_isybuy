@@ -76,6 +76,17 @@ describe('paquet cloud', () => {
     assert.throws(() => buildPack(action, { git }), /\{\{now\}\}/);
     const inline = provider({}, ['prompt: "Il est {{now}}"']);
     assert.throws(() => buildPack(inline.action, { git: inline.git }), /\{\{now\}\}/);
+    const files = { '.claude/skills/compte/SKILL.md': 'Compte.' };
+    const args = provider(files, ['skill: compte', 'skill_args: "depuis {{now}}"'], files);
+    assert.throws(() => buildPack(args.action, { git: args.git }), /\{\{now\}\}/);
+  });
+
+  it('fichiers cachés du skill (.env, .git) hors du paquet', () => {
+    const files = { '.claude/skills/compte/SKILL.md': 'Compte.', '.claude/skills/compte/.env': 'SECRET=1', '.claude/skills/compte/.cache/x.txt': 'x' };
+    const { action, git } = provider(files, ['skill: compte'], files);
+    assert.deepEqual(buildPack(action, { git }).fichiers.map((file) => file.chemin), ['skills/compte/SKILL.md']);
+    git.root = () => null;
+    assert.deepEqual(buildPack(action, { git }).fichiers.map((file) => file.chemin), ['skills/compte/SKILL.md'], 'hors git aussi');
   });
 
   it('skill nommé : fichiers du dossier .claude/skills/<nom>, sha256 par fichier', () => {

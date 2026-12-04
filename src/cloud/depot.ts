@@ -2,14 +2,15 @@
 // une donnée venue de claude.ai : chemin déduit des ids (jamais d'un meta.json), forme revalidée, `cr` borné. Un passage
 // sans dépôt est décrit par le worker du rapatriement dans le dossier de ce run.
 
-import { readdirSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import path from 'node:path';
 import { DEDUP_WINDOW_DAYS } from '../autonomy/triggers.ts';
 import { MAX_AUTO_SCAN_RUNS, readJsonFile } from '../runs/auto.ts';
 import { runIdTime } from '../runs/queue.ts';
 import { isRunIdShape, normalizeMeta, runPath, runsDir } from '../runs/store.ts';
 import type { RunMeta } from '../runs/store.ts';
-import { cloudKey, DEPOT_DOC_PATTERN, isIsoInstant, PASSAGE_SESSION_PATTERN, readCloudPack } from './run-cloud.ts';
+import { readdirSync } from 'node:fs';
+import { cloudKey, DEPOT_DOC_PATTERN, depotIdTime, isIsoInstant, PASSAGE_SESSION_PATTERN, readCloudPack } from './run-cloud.ts';
 import type { CloudPack, RunCloud } from './run-cloud.ts';
 
 /** Dossier du run de rapatriement où `ArtifactData list` dépose la collection `depots` (un fichier `<id>.json` par dépôt). */
@@ -19,15 +20,25 @@ export const PASSAGES_DIR = 'passages';
 /** Copie du dépôt ou du passage dans le run rapatrié, écrite avant son worker. */
 export const DEPOT_COPY = 'depot.json';
 export const DEPOT_CR_MAX_BYTES = 256 * 1024;
+/** Taille d'un fichier de dépôt relu : au-delà, il n'est pas analysé (le `cr` seul est borné à 256 Ko). */
+export const DEPOT_FILE_MAX_BYTES = 320 * 1024;
+const PASSAGE_FILE_MAX_BYTES = 96 * 1024;
 const PASSAGE_MESSAGE_MAX = 64 * 1024;
+const PASSAGE_MOTIF_MAX = 300;
 const DAY_MS = 86_400_000;
+/**
+ * Âge maximal d'un dépôt rapatrié (ADR-0056) : la fenêtre du ménage de la routine. Plus vieux, il n'est plus relu, bien
+ * avant que la fenêtre du doublon (90 jours) ne le laisse revenir comme un run neuf.
+ */
+export const DEPOT_MAX_AGE_MS = 30 * DAY_MS;
 
 export interface Depot {
   schemaVersion: 1;
   action: string;
   debut: string;
   depose: string;
-  paquet: CloudPack;
+  /** null : la routine n'a pas trouvé ou pas pu vérifier le paquet (son compte rendu le dit). */
+  paquet: CloudPack | null;
   cr: string;
 }
 
@@ -36,8 +47,10 @@ export interface Passage {
   action: string;
   session: string;
   creeLe: string;
-  /** Message final du journal du passage (vide s'il n'en a pas). */
+  /** Statut, heures et lien du journal du passage, ou raison du refus d'un dépôt écarté. */
   message: string;
+  /** Présent pour un dépôt écarté (forme, taille, action) : la raison, en une ligne. */
+  motif?: string;
 }
 
 export type CloudRefKind = 'depot' | 'passage';
@@ -73,8 +86,11 @@ export function readDepot(raw: unknown, expectedAction: string): Depot | string 
   if (value.action !== expectedAction) return `dépôt : action ${JSON.stringify(String(value.action).slice(0, 80))} au lieu de ${expectedAction}`;
   if (!isIsoInstant(value.debut)) return 'dépôt : debut absent ou hors forme';
   if (!isIsoInstant(value.depose)) return 'dépôt : depose absent ou hors forme';
-  const paquet = readCloudPack(value.paquet);
-  if (paquet === null) return 'dépôt : paquet { construitLe, sha256 } absent ou hors forme';
+  // Paquet introuvable ou altéré : la routine dépose quand même un CR PANNE, paquet à null (ou un de ses champs à null).
+  const pack = record(value.paquet);
+  const noPack = value.paquet === null || (pack !== null && (pack.construitLe === null || pack.sha256 === null));
+  const paquet = noPack ? null : readCloudPack(value.paquet);
+  if (!noPack && paquet === null) return 'dépôt : paquet { construitLe, sha256 } hors forme';
   if (typeof value.cr !== 'string' || value.cr.trim() === '') return 'dépôt : cr absent ou vide';
   if (Buffer.byteLength(value.cr, 'utf8') > DEPOT_CR_MAX_BYTES) return `dépôt : cr au-delà de ${DEPOT_CR_MAX_BYTES / 1024} Ko`;
   return { schemaVersion: 1, action: expectedAction, debut: value.debut, depose: value.depose, paquet, cr: value.cr };
@@ -89,7 +105,22 @@ export function readPassage(raw: unknown, expectedAction: string, expectedSessio
   if (value.session !== expectedSession) return 'passage : autre session';
   if (!isIsoInstant(value.creeLe)) return 'passage : creeLe absent ou hors forme';
   if (typeof value.message !== 'string' || value.message.length > PASSAGE_MESSAGE_MAX) return 'passage : message absent ou trop long';
-  return { schemaVersion: 1, action: expectedAction, session: expectedSession, creeLe: value.creeLe, message: value.message };
+  if (value.motif !== undefined && (typeof value.motif !== 'string' || value.motif.trim() === '' || value.motif.length > PASSAGE_MOTIF_MAX)) return 'passage : motif hors forme';
+  return {
+    schemaVersion: 1, action: expectedAction, session: expectedSession, creeLe: value.creeLe, message: value.message,
+    ...(typeof value.motif === 'string' && { motif: value.motif }),
+  };
+}
+
+/** Lecture JSON bornée en taille (donnée venue de claude.ai ou synchronisée) : le fichier n'est pas analysé au-delà. */
+export function readBoundedJson(file: string, maxBytes: number): ReturnType<typeof readJsonFile> {
+  try {
+    if (statSync(file).size > maxBytes) return { ok: false, missing: false, error: `plus de ${Math.round(maxBytes / 1024)} Ko` };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? '';
+    if (code === 'ENOENT' || code === 'ENOTDIR') return { ok: false, missing: true };
+  }
+  return readJsonFile(file);
 }
 
 export type CloudSource =
@@ -100,9 +131,14 @@ export type CloudSource =
  * Relit le dépôt ou le passage désigné, depuis le dossier du run de rapatriement (chemin déduit des ids), et compose le
  * champ `cloud` du run à créer. Rend la raison d'un refus.
  */
-export function loadCloudSource(kind: CloudRefKind, runId: string, ref: string, actionId: string): CloudSource | string {
+export function loadCloudSource(kind: CloudRefKind, runId: string, ref: string, actionId: string, now: number = Date.now()): CloudSource | string {
+  if (kind === 'depot') {
+    const time = depotIdTime(ref);
+    if (time === null) return 'id de dépôt hors forme';
+    if (now - time > DEPOT_MAX_AGE_MS) return `dépôt de plus de ${DEPOT_MAX_AGE_MS / DAY_MS} jours`;
+  }
   const file = kind === 'depot' ? depotFile(runId, ref) : passageFile(runId, ref);
-  const read = readJsonFile(file);
+  const read = readBoundedJson(file, kind === 'depot' ? DEPOT_FILE_MAX_BYTES : PASSAGE_FILE_MAX_BYTES);
   if (!read.ok) return read.missing ? `${kind === 'depot' ? 'dépôt' : 'passage'} introuvable dans le run ${runId}` : `${kind === 'depot' ? 'dépôt' : 'passage'} illisible (${read.error})`;
   if (kind === 'depot') {
     const depot = readDepot(read.value, actionId);
@@ -119,7 +155,21 @@ export function loadCloudSource(kind: CloudRefKind, runId: string, ref: string, 
  * soit son statut). Échec fermé comme ADR-0050 : un dossier ou un meta.json illisible rend `unreadable` et rien ne part.
  */
 export function findImported(now: number, actionId: string, key: string, dir: string = runsDir()): { duplicateOf: string | null; unreadable: string | null } {
-  const closed = (reason: string) => ({ duplicateOf: null, unreadable: `runs/ illisible : ${reason}` });
+  const scan = importedCloudKeys(now, dir);
+  if (scan.unreadable !== null) return { duplicateOf: null, unreadable: scan.unreadable };
+  return { duplicateOf: scan.keys.get(importKey(actionId, key)) ?? null, unreadable: null };
+}
+
+/** Clé d'un run rapatrié pour une action : `<action>` et `depot:<id>` ou `passage:<id>`. */
+export const importKey = (actionId: string, key: string): string => `${actionId}\n${key}`;
+
+/**
+ * Runs rapatriés des 90 derniers jours, par clé (`importKey`), en une lecture de `runs/`. Le worker du rapatriement s'en
+ * sert pour ne lancer que le nouveau ; le refus sous le verrou (`findImported`) fait foi. Échec fermé comme ADR-0050.
+ */
+export function importedCloudKeys(now: number, dir: string = runsDir()): { keys: Map<string, string>; unreadable: string | null } {
+  const keys = new Map<string, string>();
+  const closed = (reason: string) => ({ keys, unreadable: `runs/ illisible : ${reason}` });
   let names: string[];
   try {
     names = readdirSync(dir).filter(isRunIdShape);
@@ -145,7 +195,7 @@ export function findImported(now: number, actionId: string, key: string, dir: st
       meta = null;
     }
     if (meta === null || meta.id !== name) return closed(`meta.json de ${name} (forme invalide)`);
-    if (meta.actionId === actionId && meta.cloud && cloudKey(meta.cloud) === key) return { duplicateOf: name, unreadable: null };
+    if (meta.cloud) keys.set(importKey(meta.actionId, cloudKey(meta.cloud)), name);
   }
-  return { duplicateOf: null, unreadable: null };
+  return { keys, unreadable: null };
 }

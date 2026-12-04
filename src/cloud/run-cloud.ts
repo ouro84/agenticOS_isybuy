@@ -3,13 +3,25 @@
 
 /** Id d'un document déposé par une routine : `<action>--<AAAAMMJJTHHMMSSZ>` (heure UTC du départ). */
 export const DEPOT_DOC_PATTERN = /^([a-z0-9-]{1,80})--(\d{8}T\d{6}Z)$/;
-/** Id de session d'un passage de routine sans dépôt (journal lu par `RemoteTrigger get_run_log`). */
+/**
+ * Id d'un passage rapatrié sans compte rendu : session d'un passage sans dépôt (`RemoteTrigger list_runs`), ou id d'un
+ * dépôt écarté (sa forme entre dans ce motif).
+ */
 export const PASSAGE_SESSION_PATTERN = /^[A-Za-z0-9_-]{6,100}$/;
 export const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 const RUN_ID = /^[^\\/:\u0000-\u001f\u007f.][^\\/:\u0000-\u001f\u007f]{0,199}$/;
 
 export const isIsoInstant = (value: unknown): value is string => typeof value === 'string' && ISO_INSTANT.test(value) && !Number.isNaN(Date.parse(value));
+
+/** Départ porté par l'id d'un dépôt (`<action>--AAAAMMJJTHHMMSSZ`, UTC), en millisecondes, ou null. */
+export function depotIdTime(docId: string): number | null {
+  const stamp = DEPOT_DOC_PATTERN.exec(docId)?.[2];
+  if (stamp === undefined) return null;
+  const iso = `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)}T${stamp.slice(9, 11)}:${stamp.slice(11, 13)}:${stamp.slice(13, 15)}Z`;
+  const time = Date.parse(iso);
+  return Number.isNaN(time) || new Date(time).toISOString().slice(0, 19) !== iso.slice(0, 19) ? null : time;
+}
 
 export interface CloudPack {
   construitLe: string;
@@ -27,7 +39,7 @@ export interface RunCloud {
   debut: string | null;
   /** Heure du dépôt ; null pour un passage sans dépôt. */
   depose: string | null;
-  /** Paquet utilisé par la routine ; null pour un passage sans dépôt. */
+  /** Paquet utilisé par la routine ; null pour un passage sans dépôt, ou un dépôt dont la routine n'a pas trouvé le paquet. */
   paquet: CloudPack | null;
   /** Run de rapatriement (`cloud-rapatrier`) qui a relu le dépôt ou le passage. */
   rapatrieDe: string;
@@ -52,7 +64,7 @@ export function readRunCloud(raw: unknown): RunCloud | null {
   if (depose !== null && !isIsoInstant(depose)) return null;
   const pack = paquet === null ? null : readCloudPack(paquet);
   if (paquet !== null && pack === null) return null;
-  if (isDepot && (pack === null || depose === null)) return null;
+  if (isDepot && depose === null) return null;
   return {
     ...(isDepot ? { depot: depot as string } : { passage: passage as string }),
     debut: debut as string | null, depose: depose as string | null, paquet: pack, rapatrieDe,

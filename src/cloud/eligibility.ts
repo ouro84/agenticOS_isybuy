@@ -33,6 +33,7 @@ export function cloudConnectorsOf(action: ClaudeAction): Array<{ connector: stri
  */
 export function cloudProblem(action: Action): string | null {
   if (action.runner !== 'claude') return `runner ${action.runner} : seul le runner claude tourne dans le cloud`;
+  if (action.provides === 'depots') return 'fournit: depots : le rapatriement tourne sur le poste, il lit la page de dépôt';
   if (action.mcp !== 'claudeai') return 'mcp: claudeai attendu : le cloud ne lit que par les connecteurs claude.ai';
   if (action.skill !== undefined && action.skill.includes(':')) return 'skill de plugin : le cloud ne connaît pas les plugins du poste';
   if (action.prepare !== undefined) return 'prepare : une préparation tourne sur le poste';

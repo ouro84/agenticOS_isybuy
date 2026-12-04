@@ -12,18 +12,25 @@ import { ID_PATTERN } from '../registry/schema.ts';
 import { readJsonFile } from '../runs/auto.ts';
 import { extractFencedJson } from '../runs/feed-block.ts';
 import { AGENTICOS_ROOT, runPath, writeJsonAtomic } from '../runs/store.ts';
-import { DEPOTS_DIR, depotAction, PASSAGES_DIR, readDepot } from './depot.ts';
+import { DEPOT_FILE_MAX_BYTES, DEPOT_MAX_AGE_MS, DEPOTS_DIR, depotAction, importedCloudKeys, importKey, PASSAGES_DIR, readBoundedJson, readDepot } from './depot.ts';
 import type { Passage } from './depot.ts';
 import { ROUTINE_PREFIX } from './routine.ts';
-import { DEPOT_DOC_PATTERN, isIsoInstant, PASSAGE_SESSION_PATTERN } from './run-cloud.ts';
+import { depotIdTime, isIsoInstant, PASSAGE_SESSION_PATTERN } from './run-cloud.ts';
 
 export const CLOUD_FILE = 'cloud.json';
 const MAX_CLOUD_BLOCK_BYTES = 64 * 1024;
 const MAX_ROUTINES = 32;
 const MAX_PASSAGES = 10;
 const MAX_DEPOT_FILES = 200;
-/** Fenêtre des passages sans dépôt (ADR-0056) : au-delà, un passage n'est plus rapatrié. */
-export const PASSAGE_WINDOW_MS = 72 * 3_600_000;
+/**
+ * Dépôts lancés au plus par action et par rapatriement, les plus récents d'abord ; les autres attendent le suivant. Un
+ * flot de documents déposés dans la page ne lance pas des centaines de runs d'un coup.
+ */
+export const MAX_DEPOTS_PER_ACTION = 5;
+/** Fenêtre des passages sans dépôt (ADR-0056) : 7 jours, comme les exécutions que lit `list_runs` ; un week-end y tient. */
+export const PASSAGE_WINDOW_MS = 7 * 86_400_000;
+/** Statut d'un passage qui tourne encore : il n'est pas jugé, son dépôt peut arriver. */
+const RUNNING_STATUS = /^(running|pending|queued|starting|in[_ -]?progress|active)$/i;
 /** Marge autour d'un passage pour y rattacher un dépôt (`debut` du dépôt entre le début et la fin du passage). */
 const PASSAGE_SLACK_MS = 120_000;
 const TEXT_MAX = 200;
@@ -117,40 +124,81 @@ export function cloudFileContent(block: CloudBlock, now: Date): CloudFile {
   };
 }
 
-/** Dépôts enregistrés dans le dossier du run, revalidés ; un fichier hors forme est noté et écarté. */
-export function listDepots(id: string, note: (line: string) => void): Array<{ docId: string; action: string; debut: string }> {
+export interface DepotListing {
+  /** Dépôts valides et nouveaux, à lancer : `MAX_DEPOTS_PER_ACTION` au plus par action, les plus récents d'abord. */
+  toImport: Array<{ docId: string; action: string; debut: string }>;
+  /** Dépôts nouveaux écartés (forme, taille) : chacun donne un run PANNE « dépôt écarté », une fois. */
+  rejected: Array<{ docId: string; action: string; debut: string; motif: string }>;
+  /** Départ de tout dépôt au nom valide d'une action cloud, même écarté : un passage qui en a un n'est pas « sans dépôt ». */
+  covering: Array<{ action: string; debut: string }>;
+}
+
+/**
+ * Dépôts enregistrés dans le dossier du run. Le nom est filtré avant toute lecture : action `cloud: true` du registre,
+ * départ de moins de 30 jours ; les plus récents d'abord, les déjà rapatriés sautés, puis chaque fichier relu (taille
+ * bornée) et revalidé.
+ */
+export function listDepots(
+  id: string, cloudActions: ReadonlySet<string>, imported: ReadonlySet<string>, now: number, note: (line: string) => void,
+): DepotListing {
+  const listing: DepotListing = { toImport: [], rejected: [], covering: [] };
   let names: string[];
   try {
     names = readdirSync(runPath(id, DEPOTS_DIR));
   } catch {
-    return [];
+    return listing;
   }
-  const found: Array<{ docId: string; action: string; debut: string }> = [];
-  for (const name of names.sort().slice(0, MAX_DEPOT_FILES)) {
+  const named: Array<{ name: string; docId: string; action: string; time: number }> = [];
+  for (const name of names) {
     const docId = name.endsWith('.json') ? name.slice(0, -5) : '';
     const action = depotAction(docId);
-    if (!DEPOT_DOC_PATTERN.test(docId) || action === null) {
+    const time = depotIdTime(docId);
+    if (action === null || time === null) {
       note(`dépôts : fichier ${JSON.stringify(name.slice(0, 80))} écarté (nom hors forme)`);
       continue;
     }
-    const read = readJsonFile(runPath(id, path.join(DEPOTS_DIR, name)));
-    const depot = read.ok ? readDepot(read.value, action) : 'illisible';
-    if (typeof depot === 'string') {
-      note(`dépôts : ${docId} écarté (${depot})`);
+    if (!cloudActions.has(action)) {
+      note(`dépôt ${docId} : ${action} n'est pas une action cloud: true du registre`);
       continue;
     }
-    found.push({ docId, action, debut: depot.debut });
+    if (now - time > DEPOT_MAX_AGE_MS) continue;
+    named.push({ name, docId, action, time });
   }
-  if (names.length > MAX_DEPOT_FILES) note(`dépôts : ${names.length} fichiers, ${MAX_DEPOT_FILES} lus`);
-  return found;
+  named.sort((a, b) => b.time - a.time || a.docId.localeCompare(b.docId));
+  const launched = new Map<string, number>();
+  let deferred = 0;
+  let read = 0;
+  for (const entry of named) {
+    const debut = new Date(entry.time).toISOString();
+    listing.covering.push({ action: entry.action, debut });
+    if (imported.has(importKey(entry.action, `depot:${entry.docId}`)) || imported.has(importKey(entry.action, `passage:${entry.docId}`))) continue;
+    const count = launched.get(entry.action) ?? 0;
+    if (count >= MAX_DEPOTS_PER_ACTION || read >= MAX_DEPOT_FILES) {
+      deferred++;
+      continue;
+    }
+    read++;
+    launched.set(entry.action, count + 1);
+    const file = readBoundedJson(runPath(id, path.join(DEPOTS_DIR, entry.name)), DEPOT_FILE_MAX_BYTES);
+    const depot = file.ok ? readDepot(file.value, entry.action) : file.missing ? 'dépôt : fichier disparu' : `dépôt : illisible (${file.error})`;
+    if (typeof depot === 'string') {
+      note(`dépôts : ${entry.docId} écarté (${depot})`);
+      listing.rejected.push({ docId: entry.docId, action: entry.action, debut, motif: depot.slice(0, 280) });
+      continue;
+    }
+    listing.toImport.push({ docId: entry.docId, action: entry.action, debut: depot.debut });
+  }
+  if (deferred > 0) note(`dépôts : ${deferred} de plus, rapatriés aux prochaines vérifications (${MAX_DEPOTS_PER_ACTION} par action à la fois)`);
+  return listing;
 }
 
-/** Passages finis dans la fenêtre de 72 h, sans dépôt de la même action dont le départ tombe dans le passage. */
+/** Passages finis dans la fenêtre de 7 jours, sans dépôt de la même action dont le départ tombe dans le passage. */
 export function passagesWithoutDepot(block: CloudBlock, depots: ReadonlyArray<{ action: string; debut: string }>, now: number): Array<{ action: string; passage: CloudPassage }> {
   const missing: Array<{ action: string; passage: CloudPassage }> = [];
   for (const routine of block.routines) {
     for (const passage of routine.passages) {
       if (passage.debut === null || passage.fin === null) continue;
+      if (passage.statut !== null && RUNNING_STATUS.test(passage.statut.trim())) continue;
       const start = Date.parse(passage.debut);
       const end = Date.parse(passage.fin);
       if (now - end > PASSAGE_WINDOW_MS || end < start) continue;
@@ -178,14 +226,16 @@ const realLauncher: Launcher = (args) => {
 const lastLine = (text: string): string => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).pop()?.slice(0, 200) ?? '';
 
 /**
- * Fin d'un rapatriement OK ou PARTIEL : `cloud.json`, un run par dépôt d'une action `cloud: true` du registre, un run
- * PANNE par passage sans dépôt. Chaque lancement est noté au transcript ; un dépôt déjà rapatrié rend le code 4 (aucun
- * run). Ne lève jamais.
+ * Fin d'un rapatriement OK ou PARTIEL, avant que le worker n'écrive son issue : `cloud.json`, un run par dépôt nouveau
+ * d'une action `cloud: true` du registre, un run PANNE par dépôt écarté et par passage sans dépôt. Chaque lancement est
+ * noté au transcript. Rend les échecs (lancement refusé hors doublon, registre ou `runs/` illisible) : le worker finit
+ * alors en PARTIEL, pour qu'un compte rendu perdu se voie. Ne lève jamais.
  */
 export function processRetrieval(
   id: string, finalText: string, note: (line: string) => void,
-  options: { launcher?: Launcher; now?: Date; registryFile?: string } = {},
-): void {
+  options: { launcher?: Launcher; now?: Date; registryFile?: string; runsDir?: string } = {},
+): string[] {
+  const problems: string[] = [];
   try {
     const now = options.now ?? new Date();
     const launcher = options.launcher ?? realLauncher;
@@ -200,41 +250,60 @@ export function processRetrieval(
       const registry = loadRegistry(options.registryFile ?? currentConfig().values.registry);
       cloudActions = new Set(registry.actions.filter((action) => action.runner === 'claude' && action.cloud === true).map((action) => action.id));
     } catch (error) {
-      note(`cloud : registre illisible (${(error as Error).message.slice(0, 120)}), rien de rapatrié`);
-      return;
+      const reason = `registre illisible (${(error as Error).message.slice(0, 120)}), rien de rapatrié`;
+      note(`cloud : ${reason}`);
+      problems.push(reason);
+      return problems;
     }
-    const depots = listDepots(id, note);
+    const scan = importedCloudKeys(now.getTime(), options.runsDir);
+    if (scan.unreadable !== null) {
+      const reason = `${scan.unreadable}, rien de rapatrié`;
+      note(`cloud : ${reason}`);
+      problems.push(reason);
+      return problems;
+    }
+    const imported = new Set(scan.keys.keys());
+    const listing = listDepots(id, cloudActions, imported, now.getTime(), note);
     const launch = (label: string, args: string[]) => {
       const result = launcher(args);
       const run = /^Run (\S+)/m.exec(result.stdout)?.[1];
       if (result.code === 0 && run) note(`${label} : run ${run}`);
       else if (result.code === 4) note(`${label} : déjà rapatrié`);
-      else note(`${label} : refusé (code ${result.code ?? 'inconnu'}) ${lastLine(result.stderr)}`);
-    };
-    for (const depot of depots) {
-      if (!cloudActions.has(depot.action)) {
-        note(`dépôt ${depot.docId} : ${depot.action} n'est pas une action cloud: true du registre`);
-        continue;
+      else {
+        const reason = `${label} : refusé (code ${result.code ?? 'inconnu'}) ${lastLine(result.stderr)}`.trim();
+        note(reason);
+        problems.push(reason);
       }
-      launch(`dépôt ${depot.docId}`, [depot.action, '--depot', `${id}:${depot.docId}`]);
+    };
+    const writePassage = (file: Passage) => {
+      mkdirSync(runPath(id, PASSAGES_DIR), { recursive: true });
+      writeJsonAtomic(runPath(id, path.join(PASSAGES_DIR, `${file.session}.json`)), file);
+      launch(`${file.motif === undefined ? 'passage' : 'dépôt écarté'} ${file.session}`, [file.action, '--passage', `${id}:${file.session}`]);
+    };
+    for (const depot of listing.toImport) launch(`dépôt ${depot.docId}`, [depot.action, '--depot', `${id}:${depot.docId}`]);
+    for (const depot of listing.rejected) {
+      writePassage({
+        schemaVersion: 1, action: depot.action, session: depot.docId, creeLe: depot.debut,
+        message: `Dépôt ${depot.docId} écarté : ${depot.motif}.`, motif: depot.motif,
+      });
     }
-    if (typeof block === 'string' || !block.routinesLues) return;
-    for (const { action, passage } of passagesWithoutDepot(block, depots, now.getTime())) {
-      if (!cloudActions.has(action)) continue;
-      const file: Passage = {
+    if (typeof block === 'string' || !block.routinesLues) return problems;
+    for (const { action, passage } of passagesWithoutDepot(block, listing.covering, now.getTime())) {
+      if (!cloudActions.has(action) || imported.has(importKey(action, `passage:${passage.session}`))) continue;
+      writePassage({
         schemaVersion: 1, action, session: passage.session, creeLe: passage.debut!,
         message: [
           `Passage ${passage.statut ?? 'au statut inconnu'}, de ${passage.debut} à ${passage.fin}.`,
           passage.lien !== null ? `Journal sur claude.ai : ${passage.lien}` : '',
         ].filter(Boolean).join('\n'),
-      };
-      mkdirSync(runPath(id, PASSAGES_DIR), { recursive: true });
-      writeJsonAtomic(runPath(id, path.join(PASSAGES_DIR, `${passage.session}.json`)), file);
-      launch(`passage ${passage.session}`, [action, '--passage', `${id}:${passage.session}`]);
+      });
     }
   } catch (error) {
-    note(`cloud : rapatriement interrompu (${(error as Error).message.slice(0, 200)})`);
+    const reason = `rapatriement interrompu (${(error as Error).message.slice(0, 200)})`;
+    note(`cloud : ${reason}`);
+    problems.push(reason);
   }
+  return problems;
 }
 
 /** `cloud.json` d'un run de rapatriement, relu et revalidé (donnée synchronisée), ou null. */

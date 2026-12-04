@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { cloudConnectorsOf, cloudProblem } from './eligibility.ts';
 import { currentConfig } from '../config.ts';
@@ -67,7 +68,15 @@ export interface GitSource {
   list(root: string, ref: string, dir: string): string[];
 }
 
-const git = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true, maxBuffer: MAX_PACK_BYTES * 2, stdio: ['ignore', 'pipe', 'pipe'] });
+/**
+ * git sur le dépôt d'un fournisseur, lancé hors de ce dépôt (`-C`) : ni hook (`core.hooksPath` vers un dossier absent) ni
+ * fsmonitor, qu'une configuration locale du dépôt synchronisé pourrait faire exécuter.
+ */
+const NO_HOOKS = path.join(os.tmpdir(), 'agenticos-no-git-hooks');
+const git = (repo: string, args: string[]) => execFileSync(
+  'git', ['-C', repo, '-c', `core.hooksPath=${NO_HOOKS}`, '-c', 'core.fsmonitor=false', ...args],
+  { cwd: os.tmpdir(), timeout: GIT_TIMEOUT_MS, windowsHide: true, maxBuffer: MAX_PACK_BYTES * 2, stdio: ['ignore', 'pipe', 'pipe'] },
+);
 
 export const realGit: GitSource = {
   root(dir) {
@@ -102,6 +111,9 @@ export const realGit: GitSource = {
   show: (root, ref, file) => git(root, ['show', `${ref}:${file}`]),
   list: (root, ref, dir) => git(root, ['ls-tree', '-r', '--name-only', ref, '--', dir]).toString('utf8').split('\n').filter(Boolean),
 };
+
+/** Fichier ou dossier caché (`.git`, `.env`…) : il n'entre pas dans le paquet. */
+const hidden = (relative: string): boolean => relative.split('/').some((segment) => segment.startsWith('.'));
 
 /** Chemin relatif sûr (barres obliques, ni `..` ni absolu), ou null. */
 function relativeInside(root: string, file: string): string | null {
@@ -164,7 +176,7 @@ export function buildPack(action: Action, options: PackOptions = {}): CloudPack 
     if (NOW_PLACEHOLDER.test(text)) throw new Error(`« ${action.id} » : la consigne garde {{now}}, l'instant serait celui de la construction du paquet`);
     return text;
   };
-  if (claude.prompt !== undefined && NOW_PLACEHOLDER.test(claude.prompt)) {
+  if ((claude.prompt !== undefined && NOW_PLACEHOLDER.test(claude.prompt)) || (claude.skillArgs !== undefined && NOW_PLACEHOLDER.test(claude.skillArgs))) {
     throw new Error(`« ${action.id} » : la consigne garde {{now}}, l'instant serait celui de la construction du paquet`);
   }
 
@@ -219,7 +231,7 @@ function skillFiles(action: ClaudeAction, root: string | null, ref: string | nul
   if (root !== null && ref !== null) {
     const base = relativeInside(root, dir);
     if (base === null) throw new Error(`skill « ${name} » hors du dépôt du fournisseur`);
-    relatives = gitSource.list(root, ref, base).map((file) => file.slice(base.length + 1));
+    relatives = gitSource.list(root, ref, base).map((file) => file.slice(base.length + 1)).filter((file) => !hidden(file));
     if (relatives.length === 0) throw new Error(`skill « ${name} » absent de ${ref} (${base})`);
   } else {
     if (!existsSync(dir)) throw new Error(`skill « ${name} » introuvable`);
@@ -237,6 +249,7 @@ function walk(dir: string, prefix = ''): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.name.startsWith('.')) continue;
     if (entry.isDirectory()) out.push(...walk(path.join(dir, entry.name), relative));
     else if (entry.isFile()) out.push(relative);
   }

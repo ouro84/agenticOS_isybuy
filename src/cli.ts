@@ -13,8 +13,8 @@ import type { ClaudeAction, RegistryIssue } from './registry/schema.ts';
 import { AUTHORIZE_PREFIX, decodeNote, MAX_NOTE_BYTES, parseAllow, prepareAuthorization } from './runs/authorize.ts';
 import { buildContinuation, checkContinuable, claudeConfigDir, decodePrompt, MAX_CONTINUE_PROMPT_BYTES } from './runs/continue.ts';
 import { exportMarks, parseMarkFilter } from './runs/export.ts';
-import { launchRun } from './runs/launch.ts';
-import { resolveParams } from './runs/params.ts';
+import { launchRun, withResolvedModel } from './runs/launch.ts';
+import { resolveParams, snapshotAction } from './runs/params.ts';
 import type { ParamValues } from './runs/params.ts';
 import { FINGERPRINT_PATTERN } from './runs/proposals.ts';
 import { readPositiveInt } from './runs/queue.ts';
@@ -494,14 +494,27 @@ async function commandImport(
     console.error(`Rapatriement refusé : ${source}`);
     return 2;
   }
-  // Paramètres : leurs défauts, comme le paquet (buildPack) ; l'instantané dit ce que la routine a reçu.
+  // Paramètres : leurs défauts, comme le paquet (buildPack). La consigne n'est pas relue : la routine a exécuté celle du
+  // paquet, et un fichier de consigne déplacé depuis ne doit pas faire perdre le compte rendu.
   const params = resolveParams(action, {}, process.cwd());
   if ('error' in params) {
     console.error(`Rapatriement refusé : ${params.error}`);
     return 2;
   }
-  return launchRun(action, params.values, { argv: run.argv, cwd: process.cwd(), detached: run.detached }, {
+  const pack = source.cloud.paquet;
+  const said = pack === null
+    ? 'Consigne du paquet cloud, exécutée sur claude.ai (paquet introuvable au passage).'
+    : `Consigne du paquet cloud du ${pack.construitLe} (sha256 ${pack.sha256.slice(0, 12)}), exécutée sur claude.ai.`;
+  let snapshot: Parameters<typeof launchRun>[0];
+  try {
+    snapshot = snapshotAction(withResolvedModel(action, null), params.values, new Date(), () => said);
+  } catch (error) {
+    console.error(`Rapatriement refusé : ${(error as Error).message}`);
+    return 2;
+  }
+  return launchRun(snapshot, params.values, { argv: run.argv, cwd: process.cwd(), detached: run.detached }, {
     link: { replayOf: null, cloud: source.cloud },
+    prebuilt: true,
     cloudCopy: source.copy,
   });
 }
@@ -1153,6 +1166,10 @@ function commandCloud(args: string[]): number {
     const action = registry.actions.find((candidate) => candidate.id === actionId);
     if (!action) {
       console.error(`action « ${actionId} » absente du registre`);
+      return 2;
+    }
+    if (action.runner !== 'claude' || action.cloud !== true) {
+      console.error(`« ${actionId} » n'est pas une action cloud: true du registre`);
       return 2;
     }
     try {

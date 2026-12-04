@@ -51,7 +51,9 @@ function run(ctx: Ctx, args: string[]) {
   return { code: result.status, stdout: result.stdout, stderr: result.stderr, id: /^Run (\S+)/m.exec(result.stdout)?.[1] };
 }
 
-const docId = (action = 'collecte', stamp = '20261204T053000Z') => `${action}--${stamp}`;
+/** Départ d'il y a une heure : un dépôt de plus de 30 jours n'est plus rapatrié. */
+const RECENT = `${new Date(Date.now() - 3_600_000).toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`;
+const docId = (action = 'collecte', stamp = RECENT) => `${action}--${stamp}`;
 const depot = (overrides: Record<string, unknown> = {}) => ({
   schemaVersion: 1, action: 'collecte', debut: '2026-12-04T05:30:00Z', depose: '2026-12-04T05:31:12Z', paquet: PACK,
   cr: 'STATUT: OK — 3 sujets lus\nRESUME: Trois sujets à jour.\n\nCorps du compte rendu.', ...overrides,
@@ -144,6 +146,23 @@ describe('refus : action ou dépôt', () => {
       assert.deepEqual(imported(ctx), []);
     });
   }
+
+  it('dépôt de plus de 30 jours : code 2, sans lecture', () => {
+    const ctx = newCtx();
+    const old = docId('collecte', '20261001T053000Z');
+    putDepot(ctx, old, depot({ debut: '2026-10-01T05:30:00Z' }));
+    const result = run(ctx, ['collecte', '--depot', `${ctx.rid}:${old}`]);
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /plus de 30 jours/);
+  });
+
+  it('dépôt sans paquet : rapatrié, consigne non relue', () => {
+    const ctx = newCtx();
+    putDepot(ctx, docId(), depot({ paquet: null, cr: 'STATUT: PANNE — paquet introuvable sur OneDrive' }));
+    const result = run(ctx, ['collecte', '--depot', `${ctx.rid}:${docId()}`]);
+    assert.equal(result.code, 3, result.stderr);
+    assert.equal(metaOf(ctx, result.id!).cloud.paquet, null);
+  });
 
   it('dépôt introuvable : code 2', () => {
     const ctx = newCtx();
@@ -248,12 +267,35 @@ describe('passage sans dépôt', () => {
     assert.equal(run(ctx, ['collecte', '--passage', `${ctx.rid}:session_01Abcdef`]).code, 4);
   });
 
+  it('dépôt écarté : PANNE « dépôt écarté » avec le motif, une seule fois', () => {
+    const ctx = newCtx();
+    const doc = docId('collecte', '20261204T063000Z');
+    putPassage(ctx, doc, { schemaVersion: 1, action: 'collecte', session: doc, creeLe: '2026-12-04T06:30:00.000Z', message: 'x', motif: 'dépôt : cr absent ou vide' });
+    const result = run(ctx, ['collecte', '--passage', `${ctx.rid}:${doc}`]);
+    assert.equal(result.code, 3, result.stderr);
+    const meta = metaOf(ctx, result.id!);
+    assert.equal(meta.cause, 'dépôt écarté');
+    assert.match(reportOf(ctx, result.id!), /cr absent ou vide/);
+    assert.equal(run(ctx, ['collecte', '--passage', `${ctx.rid}:${doc}`]).code, 4);
+  });
+
   it('passage d’une autre session : code 2', () => {
     const ctx = newCtx();
     putPassage(ctx, 'session_01Abcdef', { schemaVersion: 1, action: 'collecte', session: 'session_autre1', creeLe: '2026-12-04T05:30:00Z', message: '' });
     const result = run(ctx, ['collecte', '--passage', `${ctx.rid}:session_01Abcdef`]);
     assert.equal(result.code, 2);
     assert.match(result.stderr, /autre session/);
+  });
+});
+
+describe('cloud preparer', () => {
+  it('action sans cloud: true : code 2, aucun fichier', () => {
+    const ctx = newCtx();
+    const result = spawnSync(process.execPath, [cli, 'cloud', 'preparer', 'ordinaire', '--horaire', '30 7 * * 1-5', '--registry', registryFile], {
+      cwd: tmpdir(), encoding: 'utf8', env: env(ctx), timeout: 60_000,
+    });
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /n'est pas une action cloud: true/);
   });
 });
 
@@ -269,7 +311,8 @@ describe('formes relues', () => {
     assert.equal(readRunCloud({ ...ok, passage: 'session_01Abcdef' }), null);
     assert.equal(readRunCloud({ ...ok, depot: '../x' }), null);
     assert.equal(readRunCloud({ ...ok, rapatrieDe: '../r1' }), null);
-    assert.equal(readRunCloud({ ...ok, paquet: null }), null, 'un dépôt a son paquet');
+    assert.deepEqual(readRunCloud({ ...ok, paquet: null }), { ...ok, paquet: null }, 'paquet introuvable au passage');
+    assert.equal(readRunCloud({ ...ok, depose: null }), null, 'un dépôt a sa date de dépôt');
     assert.deepEqual(readRunCloud({ passage: 'session_01Abcdef', debut: null, depose: null, paquet: null, rapatrieDe: 'r1' }), { passage: 'session_01Abcdef', debut: null, depose: null, paquet: null, rapatrieDe: 'r1' });
     assert.equal(readRunCloud('x'), null);
   });

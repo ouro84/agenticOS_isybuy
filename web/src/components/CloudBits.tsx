@@ -134,7 +134,7 @@ function Horaire({ horaire }: { horaire: string | null }) {
  * Bloc « Routine cloud » (panneau Lancement, à la place de « Planification ») : état de la routine lue au dernier rapatriement,
  * horaire, prochain et dernier passage, âge du paquet, marche à suivre quand elle manque, et « Rapatrier ».
  */
-export function RoutineCloudBlock({ actionId, cloud, now: nowProp }: { actionId: string; cloud: ActionCloudView; now?: number }) {
+export function RoutineCloudBlock({ actionId, cloud, localTask = false, now: nowProp }: { actionId: string; cloud: ActionCloudView; localTask?: boolean; now?: number }) {
   const titleId = useId();
   const now = nowProp ?? Date.now();
   const routine = cloud.routine;
@@ -212,6 +212,12 @@ export function RoutineCloudBlock({ actionId, cloud, now: nowProp }: { actionId:
       ) : cloud.paquet === null ? (
         <p className="routine__warn">
           Aucun paquet construit : la routine ne trouvera pas sa consigne. Lancer <code>agenticos cloud paquet {actionId}</code>.
+        </p>
+      ) : null}
+      {localTask ? (
+        <p className="routine__warn">
+          Une tâche du Planificateur lance aussi cette action sur le poste : les jours où il est allumé, elle tournerait deux fois. La supprimer dans
+          « Planification », plus bas.
         </p>
       ) : null}
       {routine !== null && routine.active === false ? (
