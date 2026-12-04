@@ -59,6 +59,7 @@ Détail dans `docs/pieges.md`, une section par piège : la lire avant de toucher
 - `claude -p --agent` : nom de fiche, plafond d'outils, reprise.
 - Commandes en `claude -p` : `cd "<cwd>" && powershell -NoProfile -File …` dans `Bash`.
 - App desktop MSIX : `AppData` virtualisé ; reproduire depuis une tâche planifiée.
+- OneDrive : `node_modules` de la production en jonction hors OneDrive ; un `npm install` dedans bloque la synchro.
 - Démarrage de `claude` lent : verrou sur `~\.claude.json`, runs sans hooks, ni `--bare` ni `--safe-mode`.
 - `CLAUDE_CODE_OAUTH_TOKEN` : ni connecteurs ni plugins ; retiré pour `mcp: claudeai`.
 - Outils Artifact : coupés en `claude -p`, `CLAUDE_CODE_ARTIFACT=1`.

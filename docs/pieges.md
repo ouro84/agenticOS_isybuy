@@ -66,6 +66,10 @@ Outils `Artifact`, `ArtifactData`, `ArtifactComments` (vérifié le 20 novembre 
 
 claude.ai en `claude -p` (vérifié le 3 décembre 2026, ADR-0056) : `ArtifactData set`, `RemoteTrigger create` et `update` demandent une approbation que ni `--allowedTools`, ni `--permission-mode acceptEdits`, ni un `--permission-prompt-tool` ne donnent. Le poste ne fait que lire claude.ai ; une routine se crée depuis une session Claude, devant Arnaud. Une routine cloud lit le OneDrive par le connecteur Microsoft 365 (`read_resource`, `?as=file` pour l'octet), pas un `.yaml`.
 
+## OneDrive et copies de production
+
+Constaté le 4 décembre 2026 (#7) : un `npm install` dans la copie OneDrive d'AgenticOS a réécrit environ 4 800 fichiers de `node_modules`, et la synchro est restée bloquée plus d'une heure, sans erreur affichée. Tout fichier écrit ensuite (paquet cloud, runs) attend son tour. Depuis, `node_modules` de la production est une jonction vers `C:\dev\agenticos-prod\node_modules` : OneDrive ne la suit pas. Après un `npm ci` dans la copie OneDrive, vérifier que `(Get-Item node_modules).LinkType` vaut encore `Junction`. L'état d'un fichier dans l'Explorateur (`System.StorageProviderState`) peut rester « en cours d'envoi » alors que le fichier est déjà en ligne : seul un passage cloud le prouve.
+
 ## Arguments d'un `.ps1` par position
 
 Les `args` d'un `.ps1` (runner `script` ou `prepare`) arrivent par position : `-Profil x` dans la liste lie `-Profil` comme une valeur, pas comme un paramètre nommé (vérifié le 17 novembre 2026, `test/prepare.test.ts`).

@@ -16,7 +16,7 @@ Ce que je vois :
 
 Mettre en place, une fois :
 
-1. Créer sur claude.ai une page privée pour les dépôts, écrire son adresse dans `cloudDropPage` de la [configuration](../17-configuration-par-utilisateur.md), puis redémarrer la tâche du serveur.
+1. Créer sur claude.ai une page privée pour les dépôts, écrire son adresse dans `cloudDropPage` de la [configuration](../17-configuration-par-utilisateur.md), avec `cloudConnectors` (uuid et adresse des connecteurs) et `cloudEnvironmentId` (l'environnement des routines, exigé par claude.ai), puis redémarrer la tâche du serveur.
 2. `agenticos cloud preparer <action> --horaire "30 7 * * 1-5"` écrit le corps de la routine dans `state\cloud\<action>.routine.json` : nom, horaire en heure de Paris, modèle, connecteurs bornés aux outils déclarés. Dans une session Claude, demander de créer la routine depuis ce fichier, la relire, puis l'approuver : le poste ne peut rien écrire sur claude.ai sans moi.
 3. Installer les deux tâches : `scripts\Install-RoutineTask.ps1 -TaskName cloud-paquet -Action cloud-paquet -At 16:00`, puis `scripts\Install-RoutineTask.ps1 -TaskName cloud-rapatrier -Action cloud-rapatrier -At 07:45 -Weekdays -AtLogOn`.
 

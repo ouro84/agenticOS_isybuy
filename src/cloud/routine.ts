@@ -47,7 +47,7 @@ export interface RoutineBody {
   enabled: true;
   job_config: {
     ccr: {
-      environment_id?: string;
+      environment_id: string;
       session_context: { model: string; allowed_tools: string[] };
       events: Array<{ data: { uuid: string; session_id: ''; type: 'user'; parent_tool_use_id: null; message: { content: string; role: 'user' } } }>;
     };
@@ -57,7 +57,8 @@ export interface RoutineBody {
 
 /**
  * Corps de `RemoteTrigger create` ou `update` d'une action éligible. Lève si l'action n'est pas éligible, si la
- * configuration n'a pas la page de dépôt, le chemin OneDrive ou un connecteur de l'action, ou si l'horaire est invalide.
+ * configuration n'a pas la page de dépôt, le chemin OneDrive, l'environnement cloud ou un connecteur de l'action, ou si
+ * l'horaire est invalide. claude.ai refuse une routine sans environment_id (constaté le 4 décembre 2026).
  */
 export function buildRoutine(action: Action, horaire: string, values: UserConfig = currentConfig().values, env: NodeJS.ProcessEnv = process.env, template?: string): RoutineBody {
   const problem = cloudProblem(action);
@@ -65,6 +66,8 @@ export function buildRoutine(action: Action, horaire: string, values: UserConfig
   const cron = cronProblem(horaire);
   if (cron !== null) throw new Error(`horaire « ${horaire.slice(0, 60)} » refusé : ${cron}`);
   if (values.cloudDropPage === null) throw new Error('cloudDropPage absente de la configuration : créer la page de dépôt d’abord');
+  if (values.cloudEnvironmentId === null) throw new Error('cloudEnvironmentId absent de la configuration : claude.ai exige l’environnement des routines (env_…)');
+  const environmentId = values.cloudEnvironmentId;
   const drive = cloudDrivePathOf(values, env);
   if (drive === null) throw new Error('dossier d’état hors OneDrive : poser cloudDrivePath dans la configuration');
   const claude = action as ClaudeAction;
@@ -101,7 +104,7 @@ export function buildRoutine(action: Action, horaire: string, values: UserConfig
     enabled: true,
     job_config: {
       ccr: {
-        ...(values.cloudEnvironmentId !== null && { environment_id: values.cloudEnvironmentId }),
+        environment_id: environmentId,
         session_context: {
           model,
           allowed_tools: [...BASE_TOOLS, ...mcp.flatMap((entry) => entry.permitted_tools.map((tool) => `mcp__${entry.name}__${tool}`))],

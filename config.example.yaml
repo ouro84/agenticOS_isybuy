@@ -89,7 +89,7 @@
 # cloudDrivePath: 'Documents/AgenticOS/state'
 # Connecteurs claude.ai attachés aux routines, par nom d'outil (mcp__claude_ai_<Nom>__…) : uuid et adresse.
 # cloudConnectors: { Notion: { uuid: 00000000-0000-0000-0000-000000000000, url: 'https://mcp.notion.com/mcp' } }
-# Environnement claude.ai des routines (env_…).
+# Environnement claude.ai des routines (env_…). Obligatoire pour préparer une routine : claude.ai refuse une routine sans lui.
 # cloudEnvironmentId: env_0000000000000000
 # Identifiants de modèle des routines, par alias. Défaut : les modèles du jour.
 # cloudModelIds: { haiku: claude-haiku-5-5, sonnet: claude-sonnet-5-5, opus: claude-opus-5-5 }

@@ -27,7 +27,7 @@ taskFolders: ['\AgentPO\', '\AgenticOS\']
 | `cloudDropPage` | adresse `https://claude.ai/artifact/<id>` de la page privée où les routines déposent leurs comptes rendus ([runs cloud](03-le-tour-des-ecrans/07-faire-tourner-une-action-sur-claude-ai.md)). Absente : déport coupé, ni paquet ni rapatriement | aucune |
 | `cloudDrivePath` | chemin du dossier d'état vu depuis la racine du OneDrive, tel que la routine le lit (`Documents/AgenticOS/state`) | déduit de `stateDir` sous `%OneDriveCommercial%`, sinon `%OneDrive%` |
 | `cloudConnectors` | connecteurs claude.ai attachés aux routines, par nom d'outil (`Notion: { uuid, url }`) | aucun |
-| `cloudEnvironmentId` | environnement cloud des routines (`env_…`) | celui que claude.ai choisit |
+| `cloudEnvironmentId` | environnement cloud des routines (`env_…`), exigé par claude.ai : sans lui, `agenticos cloud preparer` refuse | aucun |
 | `cloudModelIds` | identifiant complet du modèle par alias, pour le corps d'une routine (le cloud refuse l'alias) | `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5` |
 
 - Les chemins sont absolus et complets (`'C:\Donnees\runs'`, entre apostrophes). Un chemin écrit ici vaut pour toutes les copies du code du poste ; laissé absent, chaque copie garde sa racine.
