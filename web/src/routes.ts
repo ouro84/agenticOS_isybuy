@@ -247,7 +247,7 @@ function subscribe(onChange: () => void): () => void {
  */
 const snapshot = (): string => {
   const name = parseRoute(location.pathname).name;
-  return name === 'history' || name === 'decide' || name === 'quality' ? location.pathname + location.search : location.pathname;
+  return name === 'history' || name === 'decide' || name === 'quality' || name === 'subject-followup' ? location.pathname + location.search : location.pathname;
 };
 
 /** L'onglet « Actions » reste allumé sur la fiche d'une action et sur l'écran Qualité, qui s'ouvre depuis elles (D211). */

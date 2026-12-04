@@ -533,7 +533,7 @@ function CloseBlock({ subjectId, view, reload }: { subjectId: string; view: Foll
       <button
         ref={button}
         type="button"
-        className="btn btn--danger stopbtn fu-close__btn"
+        className={`btn ${phase === 'confirm' ? 'btn--danger ' : ''}stopbtn fu-close__btn`}
         data-phase={phase}
         data-armed={phase === 'confirm' ? '' : undefined}
         aria-disabled={sending ? 'true' : undefined}
