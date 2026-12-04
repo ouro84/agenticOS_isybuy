@@ -38,6 +38,8 @@ import { isModelChoice, MODEL_CHOICES } from './runs/model.ts';
 import type { ModelChoice } from './runs/model.ts';
 import { markStep } from './subjects/mark-step.ts';
 import { attachFile, attachLink } from './subjects/attach.ts';
+import { depotAction, loadCloudSource, parseCloudRef } from './cloud/depot.ts';
+import type { CloudRefKind } from './cloud/depot.ts';
 import { writePacks } from './cloud/pack.ts';
 import { routineName, writeRoutine } from './cloud/routine.ts';
 import { piecesProblem } from './subjects/attachments.ts';
@@ -90,6 +92,19 @@ Commandes :
                                    aucun run créé si une précondition manque ; 4 si une cible des
                                    mêmes questions est en cours. Une action à paramètre questions ne
                                    se lance pas autrement.
+              --depot <idRapatriement>:<idDépôt>
+                                   rapatrie un run fait sur claude.ai (ADR-0056) : le dépôt est
+                                   relu dans <runs>/<idRapatriement>/depots/<idDépôt>.json,
+                                   revalidé (forme, action, cr de 256 Ko au plus), copié dans le
+                                   run en depot.json ; aucun agent ne tourne, le compte rendu
+                                   déposé est le message final. Action cloud: true seulement.
+                                   Code 4 si ce dépôt a déjà un run dans les 90 jours, 5 si
+                                   runs/ n'est pas lisible en entier. Exclut tout autre option
+                                   de run (sauf --detach et --registry) et tout paramètre.
+              --passage <idRapatriement>:<idSession>
+                                   passage de la routine sans dépôt, décrit dans
+                                   <runs>/<idRapatriement>/passages/<idSession>.json : run PANNE
+                                   « dépôt absent ». Mêmes règles que --depot.
   continue <id>
               Continue un run claude fini : reprend sa session (--resume
               --fork-session) avec une nouvelle consigne, sans aucun droit en
@@ -253,7 +268,7 @@ class UsageError extends Error {}
  */
 function parseRunArgs(args: string[]): {
   actionId: string; params: ParamValues; detached: boolean; registry?: string; replayOf?: string; subject?: string; questionsFrom?: string; expect?: string;
-  modelChoice?: ModelChoice; pieces: string[]; declencheur?: string; evenement?: string;
+  modelChoice?: ModelChoice; pieces: string[]; declencheur?: string; evenement?: string; depot?: string; passage?: string;
 } {
   let actionId: string | undefined;
   let detached = false;
@@ -265,6 +280,8 @@ function parseRunArgs(args: string[]): {
   let modelChoice: ModelChoice | undefined;
   let declencheur: string | undefined;
   let evenement: string | undefined;
+  let depot: string | undefined;
+  let passage: string | undefined;
   const pieces: string[] = [];
   const params: ParamValues = {};
   for (let index = 0; index < args.length; index++) {
@@ -313,6 +330,11 @@ function parseRunArgs(args: string[]): {
     } else if (name === 'evenement') {
       if (evenement !== undefined) throw new UsageError('--evenement donné deux fois');
       evenement = value;
+    } else if (name === 'depot' || name === 'passage') {
+      // Run rapatrié du cloud (ADR-0056) : forme validée par commandImport, avant toute lecture.
+      if (depot !== undefined || passage !== undefined) throw new UsageError('--depot ou --passage, une seule fois');
+      if (name === 'depot') depot = value;
+      else passage = value;
     } else if (name === 'continue-of') throw new UsageError('--continue-of est réservé : agenticos continue <id>');
     else if (Object.hasOwn(params, name)) throw new UsageError(`--${name} donné deux fois`);
     else params[name] = value;
@@ -337,8 +359,19 @@ function parseRunArgs(args: string[]): {
     if (replayOf !== undefined) throw new UsageError('--declencheur exclut --replay-of : Rejouer est un geste manuel');
     if (questionsFrom !== undefined) throw new UsageError('--declencheur exclut --questions-from');
   }
+  // Rapatriement (ADR-0056) : rien d'autre que l'action et la référence (--detach et --registry restent permis).
+  if (depot !== undefined || passage !== undefined) {
+    const flag = depot !== undefined ? '--depot' : '--passage';
+    const other = [
+      replayOf !== undefined && '--replay-of', subject !== undefined && '--sujet', questionsFrom !== undefined && '--questions-from',
+      modelChoice !== undefined && '--modele', declencheur !== undefined && '--declencheur', pieces.length > 0 && '--piece',
+      ...Object.keys(params).map((name) => `--${name}`),
+    ].filter((item): item is string => typeof item === 'string');
+    if (other.length > 0) throw new UsageError(`${flag} exclut ${other.join(', ')}`);
+  }
   return {
     actionId, params, detached, ...(registry !== undefined && { registry }), ...(replayOf !== undefined && { replayOf }),
+    ...(depot !== undefined && { depot }), ...(passage !== undefined && { passage }),
     ...(declencheur !== undefined && { declencheur }), ...(evenement !== undefined && { evenement }),
     ...(subject !== undefined && { subject }), ...(questionsFrom !== undefined && { questionsFrom }), ...(expect !== undefined && { expect }),
     ...(modelChoice !== undefined && { modelChoice }), pieces,
@@ -346,7 +379,17 @@ function parseRunArgs(args: string[]): {
 }
 
 async function commandRun(args: string[], argv: string[]): Promise<number> {
-  const { actionId, params, detached, registry: registryFile, replayOf, subject, questionsFrom, expect, modelChoice, pieces, declencheur, evenement } = parseRunArgs(args);
+  const { actionId, params, detached, registry: registryFile, replayOf, subject, questionsFrom, expect, modelChoice, pieces, declencheur, evenement, depot, passage } = parseRunArgs(args);
+  // Rapatriement (ADR-0056) : forme des ids avant le registre ; refus = code 2, aucun run créé.
+  const cloudRef = depot !== undefined ? parseCloudRef(depot, 'depot') : passage !== undefined ? parseCloudRef(passage, 'passage') : null;
+  if (typeof cloudRef === 'string') {
+    console.error(cloudRef);
+    return 2;
+  }
+  if (cloudRef !== null && depot !== undefined && depotAction(cloudRef.ref) !== actionId) {
+    console.error(`--depot : le dépôt ${cloudRef.ref} n'est pas de l'action ${actionId}`);
+    return 2;
+  }
   // Envoi (ADR-0031) : contrôle 1 (formes) avant la recherche de la cible ; tout refus porte « Envoi impossible : ».
   if (questionsFrom !== undefined) {
     const form = checkSendForms(questionsFrom, expect);
@@ -366,6 +409,7 @@ async function commandRun(args: string[], argv: string[]): Promise<number> {
     return 2;
   }
   if (questionsFrom !== undefined) return commandSend(action, questionsFrom, expect, { argv, detached });
+  if (cloudRef !== null) return commandImport(action, depot !== undefined ? 'depot' : 'passage', cloudRef, { argv, detached });
   // Une action à paramètre `questions` ne se lance que par « Envoyer à… » (ADR-0031) : ni à la main, ni planifiée, ni rejouée.
   if (questionsParamOf(action) !== null) {
     console.error(`L'action ${action.id} reçoit les questions d'un autre run : elle ne se lance que par --questions-from <id> --expect <empreinte> (« Envoyer à… »)`);
@@ -430,6 +474,35 @@ async function commandRun(args: string[], argv: string[]): Promise<number> {
     ...(declencheur !== undefined && evenement !== undefined && {
       trigger: { source: declencheur, key: evenement, cap: currentConfig().values.autoRunsPerDay },
     }),
+  });
+}
+
+/**
+ * `agenticos run <action> --depot | --passage` (ADR-0056) : action `cloud: true` du registre, dépôt ou passage relu depuis
+ * le dossier du run de rapatriement (chemin déduit des ids) et revalidé, puis, sous le verrou de la file, refus d'un dépôt
+ * déjà rapatrié (code 4) et création ; la copie va dans le run avant son worker, qui ne lance aucun agent.
+ */
+async function commandImport(
+  action: Parameters<typeof launchRun>[0], kind: CloudRefKind, ref: { runId: string; ref: string }, run: { argv: string[]; detached: boolean },
+): Promise<number> {
+  if (action.runner !== 'claude' || action.cloud !== true) {
+    console.error(`Rapatriement refusé : ${action.id} n'est pas une action cloud: true`);
+    return 2;
+  }
+  const source = loadCloudSource(kind, ref.runId, ref.ref, action.id);
+  if (typeof source === 'string') {
+    console.error(`Rapatriement refusé : ${source}`);
+    return 2;
+  }
+  // Paramètres : leurs défauts, comme le paquet (buildPack) ; l'instantané dit ce que la routine a reçu.
+  const params = resolveParams(action, {}, process.cwd());
+  if ('error' in params) {
+    console.error(`Rapatriement refusé : ${params.error}`);
+    return 2;
+  }
+  return launchRun(action, params.values, { argv: run.argv, cwd: process.cwd(), detached: run.detached }, {
+    link: { replayOf: null, cloud: source.cloud },
+    cloudCopy: source.copy,
   });
 }
 

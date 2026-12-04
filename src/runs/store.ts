@@ -10,6 +10,8 @@ import path from 'node:path';
 import { AGENTICOS_ROOT, currentConfig } from '../config.ts';
 import { KEY_PATTERN, readRunTrigger } from '../autonomy/triggers.ts';
 import type { RunTrigger } from '../autonomy/triggers.ts';
+import { readRunCloud } from '../cloud/run-cloud.ts';
+import type { RunCloud } from '../cloud/run-cloud.ts';
 import { ID_PATTERN, questionsParamOf, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { PrepareRecord } from '../runners/prepare.ts';
@@ -234,6 +236,8 @@ export interface RunMeta {
   declenchements?: Declenchement[] | null;
   /** Résumé du CR en une phrase (ligne RESUME, ADR-0048), écrit par le worker après la garde ; absent sans phrase. Relu : revalidé, sinon null. */
   resume?: string | null;
+  /** Run rapatrié du cloud (#7, ADR-0056), champ de lien écrit par createRun seul ; absent de tout autre run. Mal formé à la relecture : null. */
+  cloud?: RunCloud | null;
 }
 
 /** Dossier des runs : `AGENTICOS_RUNS_DIR`, sinon `runsDir` de la configuration (ADR-0026), sinon `<racine>/runs`. */
@@ -324,6 +328,8 @@ export interface RunLink {
   auto?: RunAuto | null;
   /** Départ d'un déclencheur d'événement (ADR-0050) : composé par `agenticos run --declencheur` sous le verrou ; aucune clé écrite sinon. */
   declencheur?: RunTrigger | null;
+  /** Run rapatrié du cloud (ADR-0056) : composé par `agenticos run --depot | --passage` ; aucune clé écrite sinon. */
+  cloud?: RunCloud | null;
 }
 
 /**
@@ -360,6 +366,7 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       ...(link.modelChoice ? { modelChoice: link.modelChoice } : {}),
       ...(link.auto ? { auto: link.auto } : {}),
       ...(link.declencheur ? { declencheur: link.declencheur } : {}),
+      ...(link.cloud ? { cloud: link.cloud } : {}),
     };
     writeJsonAtomic(runPath(id, 'meta.json'), meta);
     // Présent même si le run n'écrit rien : un run a toujours ses trois fichiers (R12).
@@ -495,6 +502,8 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     ...(Object.hasOwn(raw, 'declenchements') && { declenchements: readDeclenchements(raw.declenchements) }),
     // Résumé (ADR-0048) : donnée synchronisée, donc modifiable ; repassé par la garde, sinon null.
     ...(Object.hasOwn(raw, 'resume') && { resume: parseResume(raw.resume).resume ?? null }),
+    // Run rapatrié (ADR-0056) : absent hors rapatriement ; mal formé = null.
+    ...(Object.hasOwn(raw, 'cloud') && { cloud: readRunCloud(raw.cloud) }),
   };
 }
 

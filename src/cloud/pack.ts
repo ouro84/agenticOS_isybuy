@@ -11,7 +11,7 @@ import { currentConfig } from '../config.ts';
 import type { Action, ClaudeAction, ClaudeSnapshot, Registry } from '../registry/schema.ts';
 import { composeClaudeInput } from '../runners/claude.ts';
 import { withResolvedModel } from '../runs/launch.ts';
-import { snapshotAction, type SourceReader } from '../runs/params.ts';
+import { resolveParams, snapshotAction, type SourceReader } from '../runs/params.ts';
 import { stateDir, writeJsonAtomic } from '../runs/store.ts';
 import { activeSubjectsBlock } from '../subjects/active-context.ts';
 
@@ -169,7 +169,10 @@ export function buildPack(action: Action, options: PackOptions = {}): CloudPack 
   }
 
   const resolved = withResolvedModel(claude, null) as ClaudeAction;
-  const snapshot = snapshotAction(resolved, {}, options.now ?? new Date(), reader) as ClaudeSnapshot;
+  // Paramètres : leurs défauts seuls (une routine part sans personne pour les remplir, cloudProblem refuse un obligatoire sans défaut).
+  const params = resolveParams(resolved, {}, claude.cwd);
+  if ('error' in params) throw new Error(`« ${action.id} » : ${params.error}`);
+  const snapshot = snapshotAction(resolved, params.values, options.now ?? new Date(), reader) as ClaudeSnapshot;
   const block = claude.activeSubjectsContext === true ? (options.activeSubjects ?? (() => activeSubjectsBlock(null)))() : null;
   const composed = composeClaudeInput(snapshot, { env: options.env ?? process.env, ...(block !== null && { activeSubjects: { block } }) });
 

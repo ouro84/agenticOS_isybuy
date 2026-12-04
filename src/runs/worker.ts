@@ -26,7 +26,9 @@ import { readPieces } from '../subjects/pieces.ts';
 import type { Action, ClaudeAction, PrepareStep, TriggerRule } from '../registry/schema.ts';
 import { continuationCostByModel, differentialCost, referenceCost } from './continue.ts';
 import { correctionsContextFor } from './corrections.ts';
-import { runAutoFollowUp } from './auto.ts';
+import { readJsonFile, runAutoFollowUp } from './auto.ts';
+import { DEPOT_COPY, readDepot, readPassage } from '../cloud/depot.ts';
+import { readRunCloud } from '../cloud/run-cloud.ts';
 import { readEventsBlock, readTriggerTable, registryTriggerTable, runDeclenchements, sameTriggerTable, TABLE_MISMATCH_REASON } from './declenche.ts';
 import type { RefusedTable } from './declenche.ts';
 import type { TriggerEvent } from './events.ts';
@@ -352,6 +354,16 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
     appendTranscript(id, { stream: 'system', line: `ECHEC : ${cause}` });
     finishOwn(id, { status: 'ECHEC', cause }, `Run en échec : ${cause}.`);
   };
+  // Run rapatrié du cloud (ADR-0056) : aucun agent, aucune place en file ; le compte rendu déposé est le message final.
+  const raw = readMeta(id) as unknown as Record<string, unknown>;
+  if (Object.hasOwn(raw, 'cloud')) {
+    try {
+      return importCloud(id, raw, fail);
+    } catch (error) {
+      if (readMeta(id).status === 'EN_COURS') fail(`erreur inattendue du worker : ${(error as Error).stack ?? error}`);
+      return;
+    }
+  }
 
   let watch: StopWatch | null = null;
   try {
@@ -456,59 +468,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
           finishStoppedBeforeRunner(id, 'avant le lancement du runner');
           return;
         }
-        const stop = readStopRequest(id);
-        const outcome = claudeOutcome(run, action.timeoutMs, stop);
-        const reported = run.result?.total_cost_usd ?? null;
-        const cost = meta.parentRunId ? differentialCost(reported, parentReferenceCost(meta.parentRunId)) : { costUsd: reported, note: null };
-        if (cost.note) appendTranscript(id, { stream: 'system', line: cost.note });
-        const reportedByModel = modelCosts(run.result?.modelUsage);
-        const costByModel = meta.parentRunId ? continuationCostByModel(reportedByModel, parentMetaForCost(meta.parentRunId)) : reportedByModel;
-        // A_VALIDER lu : le bloc `propositions` est analysé sur le message final complet, avant plafonnement du CR. Une
-        // erreur d'analyse ne change pas le verdict (il appartient à l'agent, ADR-0005). Autre verdict : champs à null.
-        const parsed = outcome.status === 'A_VALIDER' ? parseProposals(run.result?.result ?? '') : { proposals: null, error: null };
-        // Questions (#29) : lues pour tout verdict. Aucune question trouvée n'est pas une erreur : `questionsError` ne dit
-        // que « bloc présent mais inexploitable ».
-        const found = extractQuestions(run.result?.result ?? '');
-        for (const warning of found.warnings ?? []) appendTranscript(id, { stream: 'system', line: `questions : ${warning}` });
-        if (action.provides === 'todo') writeTodoCache(id, run.result?.result ?? '');
-        if (action.provides === 'agenda' || action.provides === 'attentes') writeFeedCache(id, action.provides, run.result?.result ?? '');
-        const finalText = typeof run.result?.result === 'string' ? run.result.result : null;
-        const resume = resumeFields(id, readResume(outcome.status, finalText === null ? null : finalText.split(/\r?\n/), 1));
-        const finished = finishOwn(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs, stop), {
-          ...treatedFields(id, meta, run.result?.result ?? ''),
-          ...outputs(action),
-          proposals: parsed.proposals,
-          proposalsError: parsed.error,
-          questions: storedQuestions(found.questions),
-          questionsError: found.absent ? null : found.error,
-          ...piecesFields(id, meta, action, run.result?.result ?? '', outcome.status),
-          costUsd: cost.costUsd,
-          reportedCostUsd: reported,
-          costByModel,
-          reportedCostByModel: reportedByModel,
-          ...(run.result?.session_id && { sessionId: run.result.session_id }),
-          permissionDenials: run.result?.permission_denials ?? null,
-          ...resume,
-        });
-        // Sonde d'événements (ADR-0052) : seulement pour une action dont l'instantané déclare `declenche` (posé depuis le
-        // registre au lancement), run sans parent, issue OK ou PARTIEL écrite par ce worker. Un bloc absent n'écrit rien.
-        if (finished !== null && (outcome.status === 'OK' || outcome.status === 'PARTIEL') && !meta.parentRunId && action.declenche !== undefined) {
-          const rules = readTriggerTable(action.declenche, meta.actionId);
-          if (rules === null) {
-            appendTranscript(id, { stream: 'system', line: 'evenements : table declenche de l’instantané illisible, aucun événement lancé' });
-            return;
-          }
-          const parsed = readEventsBlock(id, finalText ?? '');
-          if (parsed.events.length === 0) return;
-          // L'instantané est une donnée modifiable : la table doit être celle de l'action courante du registre, sinon rien ne part.
-          const current = registryTriggerTable(meta.actionId);
-          if (current === null || !sameTriggerTable(rules, current)) {
-            appendTranscript(id, { stream: 'system', line: `evenements : ${TABLE_MISMATCH_REASON}, aucun événement lancé` });
-            return { sourceId: meta.actionId, rules: { refused: TABLE_MISMATCH_REASON }, events: parsed.events };
-          }
-          return { sourceId: meta.actionId, rules, events: parsed.events };
-        }
-        return;
+        return finishClaude(id, meta, action, run, readStopRequest(id));
       }
       case 'cloud-trigger':
         fail('une action cloud-trigger se lit, elle ne se lance pas');
@@ -525,6 +485,125 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
   } finally {
     watch?.dispose();
   }
+}
+
+/**
+ * Run rapatrié (ADR-0056) : la copie du dépôt (ou du passage) écrite dans le run par `agenticos run --depot | --passage`,
+ * chemin déduit de l'id, est revalidée ; un dépôt passe par la même fin qu'un run claude (`finishClaude`), sans coût ni
+ * session ; un passage sans dépôt finit en PANNE « dépôt absent », avec le message final du journal du passage.
+ */
+function importCloud(id: string, raw: Record<string, unknown>, fail: (cause: string) => void): PendingTriggers | undefined {
+  const cloud = readRunCloud(raw.cloud);
+  if (cloud === null) {
+    fail('champ cloud du meta.json hors forme : rien à rapatrier');
+    return undefined;
+  }
+  if (stopRequested(id)) {
+    finishStoppedBeforeRunner(id, 'avant la lecture du dépôt');
+    return undefined;
+  }
+  const startedAt = new Date().toISOString();
+  if (!updateOwn(id, { startedAt })) return undefined;
+  const meta = { ...readMeta(id), startedAt };
+  const { action } = meta;
+  if (action.runner !== 'claude') {
+    fail('un run rapatrié est un run claude');
+    return undefined;
+  }
+  const read = readJsonFile(runPath(id, DEPOT_COPY));
+  if (!read.ok) {
+    fail(read.missing ? 'copie du dépôt absente du run' : `copie du dépôt illisible (${read.error})`);
+    return undefined;
+  }
+  if (cloud.passage !== undefined) {
+    const passage = readPassage(read.value, meta.actionId, cloud.passage);
+    if (typeof passage === 'string') {
+      fail(passage);
+      return undefined;
+    }
+    appendTranscript(id, { stream: 'system', line: `passage ${cloud.passage} sans dépôt, relevé par le rapatriement ${cloud.rapatrieDe}` });
+    const said = passage.message.trim() === '' ? '(aucun message final)' : capReportBody(passage.message);
+    finishOwn(id, { status: 'PANNE', cause: 'dépôt absent' },
+      `La routine a tourné le ${passage.creeLe} sans déposer de compte rendu dans la page.
+
+## Message final du passage
+
+${said}`);
+    return undefined;
+  }
+  const depot = readDepot(read.value, meta.actionId);
+  if (typeof depot === 'string') {
+    fail(depot);
+    return undefined;
+  }
+  appendTranscript(id, { stream: 'system', line: `dépôt ${cloud.depot} rapatrié par ${cloud.rapatrieDe} : tourné dans le cloud de ${depot.debut} à ${depot.depose}` });
+  const run: ClaudeRun = {
+    exitCode: null, timedOut: false, stopped: false, unresponsive: false, launched: true,
+    result: { type: 'result', result: depot.cr }, lastMessage: null, stderrTail: [],
+  };
+  return finishClaude(id, meta, action, run, null);
+}
+
+/**
+ * Fin d'un run claude, local ou rapatrié du cloud (ADR-0056) : verdict, coût, propositions, questions, caches de rôle,
+ * résumé, pièces, état final, puis les départs de la sonde d'événements s'il y a lieu. Un run rapatrié passe un `run`
+ * composé du compte rendu déposé, sans coût ni session.
+ */
+function finishClaude(id: string, meta: RunMeta, action: ClaudeAction, run: ClaudeRun, stop: StopRequest | null): PendingTriggers | undefined {
+  const startedAt = meta.startedAt!;
+  const outputs = (target: Action) => ({ outputs: collectOutputs(target, startedAt) });
+  const outcome = claudeOutcome(run, action.timeoutMs, stop);
+  const reported = run.result?.total_cost_usd ?? null;
+  const cost = meta.parentRunId ? differentialCost(reported, parentReferenceCost(meta.parentRunId)) : { costUsd: reported, note: null };
+  if (cost.note) appendTranscript(id, { stream: 'system', line: cost.note });
+  const reportedByModel = modelCosts(run.result?.modelUsage);
+  const costByModel = meta.parentRunId ? continuationCostByModel(reportedByModel, parentMetaForCost(meta.parentRunId)) : reportedByModel;
+  // A_VALIDER lu : le bloc `propositions` est analysé sur le message final complet, avant plafonnement du CR. Une
+  // erreur d'analyse ne change pas le verdict (il appartient à l'agent, ADR-0005). Autre verdict : champs à null.
+  const parsed = outcome.status === 'A_VALIDER' ? parseProposals(run.result?.result ?? '') : { proposals: null, error: null };
+  // Questions (#29) : lues pour tout verdict. Aucune question trouvée n'est pas une erreur : `questionsError` ne dit
+  // que « bloc présent mais inexploitable ».
+  const found = extractQuestions(run.result?.result ?? '');
+  for (const warning of found.warnings ?? []) appendTranscript(id, { stream: 'system', line: `questions : ${warning}` });
+  if (action.provides === 'todo') writeTodoCache(id, run.result?.result ?? '');
+  if (action.provides === 'agenda' || action.provides === 'attentes') writeFeedCache(id, action.provides, run.result?.result ?? '');
+  const finalText = typeof run.result?.result === 'string' ? run.result.result : null;
+  const resume = resumeFields(id, readResume(outcome.status, finalText === null ? null : finalText.split(/\r?\n/), 1));
+  const finished = finishOwn(id, { ...outcome, exitCode: run.exitCode }, claudeReport(run, action.timeoutMs, stop), {
+    ...treatedFields(id, meta, run.result?.result ?? ''),
+    ...outputs(action),
+    proposals: parsed.proposals,
+    proposalsError: parsed.error,
+    questions: storedQuestions(found.questions),
+    questionsError: found.absent ? null : found.error,
+    ...piecesFields(id, meta, action, run.result?.result ?? '', outcome.status),
+    costUsd: cost.costUsd,
+    reportedCostUsd: reported,
+    costByModel,
+    reportedCostByModel: reportedByModel,
+    ...(run.result?.session_id && { sessionId: run.result.session_id }),
+    permissionDenials: run.result?.permission_denials ?? null,
+    ...resume,
+  });
+  // Sonde d'événements (ADR-0052) : seulement pour une action dont l'instantané déclare `declenche` (posé depuis le
+  // registre au lancement), run sans parent, issue OK ou PARTIEL écrite par ce worker. Un bloc absent n'écrit rien.
+  if (finished !== null && (outcome.status === 'OK' || outcome.status === 'PARTIEL') && !meta.parentRunId && action.declenche !== undefined) {
+    const rules = readTriggerTable(action.declenche, meta.actionId);
+    if (rules === null) {
+      appendTranscript(id, { stream: 'system', line: 'evenements : table declenche de l’instantané illisible, aucun événement lancé' });
+      return undefined;
+    }
+    const parsed = readEventsBlock(id, finalText ?? '');
+    if (parsed.events.length === 0) return undefined;
+    // L'instantané est une donnée modifiable : la table doit être celle de l'action courante du registre, sinon rien ne part.
+    const current = registryTriggerTable(meta.actionId);
+    if (current === null || !sameTriggerTable(rules, current)) {
+      appendTranscript(id, { stream: 'system', line: `evenements : ${TABLE_MISMATCH_REASON}, aucun événement lancé` });
+      return { sourceId: meta.actionId, rules: { refused: TABLE_MISMATCH_REASON }, events: parsed.events };
+    }
+    return { sourceId: meta.actionId, rules, events: parsed.events };
+  }
+  return undefined;
 }
 
 /**

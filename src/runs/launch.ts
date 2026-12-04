@@ -18,7 +18,9 @@ import { snapshotAction } from './params.ts';
 import { canStart, findDuplicate, linkDuplicateKey, queuePosition, scanRecentRuns } from './queue.ts';
 import { collectTriggerRuns } from './triggers.ts';
 import { EXIT_DUPLICATE, exitCodeFor, isFinal } from './status.ts';
-import { AGENTICOS_ROOT, createRun, finishRun, isAlive, markOrphan, runPath } from './store.ts';
+import { DEPOT_COPY, findImported } from '../cloud/depot.ts';
+import { cloudKey } from '../cloud/run-cloud.ts';
+import { AGENTICOS_ROOT, createRun, finishRun, isAlive, markOrphan, runPath, writeJsonAtomic } from './store.ts';
 import type { RunInvocation, RunLink, RunMeta } from './store.ts';
 
 const CLI_PATH = path.join(AGENTICOS_ROOT, 'src', 'cli.ts');
@@ -73,7 +75,8 @@ type Admission =
   | { created: RunMeta; position: number | null }
   | { duplicateOf: string }
   | { refusal: string }
-  | { triggerRefusal: { code: 4 | 5; reason: string; duplicateOf?: string } };
+  | { triggerRefusal: { code: 4 | 5; reason: string; duplicateOf?: string } }
+  | { cloudRefusal: { code: 4 | 5; reason: string; duplicateOf?: string } };
 
 /**
  * Sous le verrou de la file : anti-doublon puis création du run (ADR-0011). Un candidat doublon passe d'abord par
@@ -94,6 +97,13 @@ function admit(
     const decision = triggerDecision({ now, pause: readAutonomy(), actionId: snapshot.id, key: trigger.key, cap: trigger.cap, runs: scan.runs, unreadable: scan.unreadable });
     if (!decision.ok) return { triggerRefusal: { code: decision.code, reason: decision.reason, ...(decision.duplicateOf !== undefined && { duplicateOf: decision.duplicateOf }) } };
     link = { ...link, declencheur: { source: trigger.source, cle: trigger.key, at: new Date(now).toISOString(), rang: decision.rang } };
+  }
+  // Run rapatrié (ADR-0056) : un dépôt ou un passage ne donne qu'un run, quel que soit son statut, dans les 90 jours.
+  // Lecture complète de runs/ sous le verrou, échec fermé ; sans `cloud`, rien de plus n'est lu.
+  if (link.cloud) {
+    const found = findImported(now, snapshot.id, cloudKey(link.cloud));
+    if (found.unreadable !== null) return { cloudRefusal: { code: 5, reason: `${found.unreadable} : rapatriement remis à plus tard` } };
+    if (found.duplicateOf !== null) return { cloudRefusal: { code: 4, reason: `déjà rapatrié (run ${found.duplicateOf})`, duplicateOf: found.duplicateOf } };
   }
   const { metas, unreadable } = scanRecentRuns(now);
   if (unreadable.busy > 0) {
@@ -140,7 +150,7 @@ export async function launchRun(
   action: Action,
   params: ParamValues,
   invocation: RunInvocation,
-  options: { lockWaitMs?: number; link?: RunLink; prebuilt?: boolean; guard?: () => string | null; trigger?: LaunchTrigger } = {},
+  options: { lockWaitMs?: number; link?: RunLink; prebuilt?: boolean; guard?: () => string | null; trigger?: LaunchTrigger; cloudCopy?: unknown } = {},
 ): Promise<number> {
   const link = options.link ?? {};
   let snapshot: Action;
@@ -175,6 +185,12 @@ export async function launchRun(
     console.error(`${TRIGGER_PREFIX}${admission.triggerRefusal.reason}`);
     return admission.triggerRefusal.code;
   }
+  if ('cloudRefusal' in admission) {
+    // 4 : dépôt ou passage déjà rapatrié ; 5 : runs/ illisible, à retenter au prochain rapatriement. Aucun run créé.
+    if (admission.cloudRefusal.duplicateOf !== undefined) console.log(`Doublon ${admission.cloudRefusal.duplicateOf}`);
+    console.error(`Rapatriement refusé : ${admission.cloudRefusal.reason}`);
+    return admission.cloudRefusal.code;
+  }
   if ('duplicateOf' in admission) {
     console.log(`Doublon ${admission.duplicateOf}`);
     console.error(
@@ -188,6 +204,14 @@ export async function launchRun(
   }
   const { created } = admission;
   const { id } = created;
+  // Copie du dépôt ou du passage (ADR-0056), avant le worker qui la relit : sans elle, il finit en ECHEC.
+  if (options.cloudCopy !== undefined) {
+    try {
+      writeJsonAtomic(runPath(id, DEPOT_COPY), options.cloudCopy);
+    } catch (error) {
+      console.error(`Copie du dépôt non écrite pour ${id} : ${(error as Error).message}`);
+    }
+  }
   console.log(`Run ${id}`);
   if (admission.position !== null) console.log(`En file (position ${admission.position})`);
 
