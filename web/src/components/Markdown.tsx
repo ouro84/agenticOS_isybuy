@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { CopierAwarePre } from '../copierBlock.ts';
 import { documentImageText, documentUrlTransform, isExternalHref } from '../documentMarkdown.ts';
 
 const isExternal = (href: string | undefined): boolean => !!href && /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(href);
@@ -49,10 +50,12 @@ function Table({ node: _node, children, ...rest }: TableProps) {
   );
 }
 
-const REPORT_COMPONENTS = { a: Anchor, table: Table };
-const DOCUMENT_COMPONENTS = { a: DocumentAnchor, img: DocumentImage, table: Table };
+const REPORT_COMPONENTS = { a: Anchor, pre: CopierAwarePre, table: Table };
+const DOCUMENT_COMPONENTS = { a: DocumentAnchor, img: DocumentImage, pre: CopierAwarePre, table: Table };
 
 /**
+ * Un bloc de code d'info-string `copier` s'affiche avec un bouton « Copier » (`copierBlock.ts`, #164), dans les deux variantes.
+ *
  * Rendu du CR (`variant` par défaut : `'report'`). `skipHtml` : le HTML brut n'est jamais interprété. Pas de `rehype-raw`,
  * pas de `urlTransform` pour le CR : le défaut de react-markdown neutralise `javascript:`.
  *

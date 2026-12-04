@@ -365,6 +365,43 @@ describe('runDeclenchements', () => {
     ]);
   });
 
+  it('les doublons ne comptent pas dans le plafond du tour : 25 événements dont 10 doublons, 15 lancés, aucun plafond', async () => {
+    const id = newProbe();
+    const rules: TriggerRule[] = [{ evenement: 'a', action: 'cible' }];
+    const events = Array.from({ length: 25 }, (_, n) => ev('a', `r${n}`));
+    let calls = 0;
+    const entries = await runDeclenchements(id, 'sonde-jira', rules, events, {
+      spawnCli: async () => {
+        calls += 1;
+        // Les dix premiers sont déjà traités (code 4), les quinze suivants partent.
+        return calls <= 10 ? { code: 4, stdout: '', stderr: 'Départ automatique refusé : clé déjà traitée\n', timedOut: false } : ok(`Run ${RUN_A}\n`);
+      },
+    });
+    assert.equal(calls, 25);
+    assert.equal(entries.filter((entry) => entry.issue === 'doublon').length, 10);
+    assert.equal(entries.filter((entry) => entry.issue === 'lance').length, 15);
+    assert.equal(entries.filter((entry) => entry.issue === 'refuse').length, 0);
+  });
+
+  it("les doublons n'empêchent pas le plafond au-delà de 20 vrais départs", async () => {
+    const id = newProbe();
+    const rules: TriggerRule[] = [{ evenement: 'a', action: 'cible' }];
+    const events = Array.from({ length: 33 }, (_, n) => ev('a', `r${n}`));
+    let calls = 0;
+    const entries = await runDeclenchements(id, 'sonde-jira', rules, events, {
+      spawnCli: async () => {
+        calls += 1;
+        return calls <= 5 ? { code: 4, stdout: '', stderr: '', timedOut: false } : ok(`Run ${RUN_A}\n`);
+      },
+    });
+    assert.equal(calls, 25);
+    assert.equal(entries.filter((entry) => entry.issue === 'doublon').length, 5);
+    assert.equal(entries.filter((entry) => entry.issue === 'lance').length, 20);
+    const refused = entries.filter((entry) => entry.issue === 'refuse');
+    assert.equal(refused.length, 8);
+    assert.ok(refused.every((entry) => entry.raison === TURN_CAP_REASON));
+  });
+
   it('les invalides ne comptent pas dans le plafond du tour', async () => {
     const id = newProbe();
     const rules: TriggerRule[] = [{ evenement: 'a', action: 'cible' }];
