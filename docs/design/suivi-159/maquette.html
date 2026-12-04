@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette #159 — Suivi post-livraison d'un sujet</title>
+<!-- Feuille servie par le serveur local : la maquette reprend les vraies classes et les jetons de l'application. -->
+<link rel="stylesheet" href="http://127.0.0.1:4680/assets/index-B0oINQ1N.css">
+<style>
+  body { background: var(--color-bg); }
+  [hidden] { display: none !important; }
+  .mq { max-width: 1440px; margin: 0 auto; padding: 24px clamp(16px, 2.4vw, 40px) 60px; display: grid; gap: 28px; }
+  .mq__frame { display: grid; gap: 10px; min-width: 0; }
+  .mq__cap { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--color-text); margin: 0; }
+  .mq__note { margin: 0; font-size: 14px; color: var(--color-text-muted); max-width: 96ch; line-height: 1.5; }
+  .mq__note b { color: var(--color-text); }
+  .mq__bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  .mq__sep { border: 0; border-top: 1px dashed var(--color-border-strong); margin: 8px 0; }
+
+  /* ---------- Écran /sujets/<id>/suivi ---------- */
+  .fu { display: grid; gap: var(--space-gap); min-width: 0; }
+  .fu * { min-width: 0; }
+  .fu-crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 14px; color: var(--color-text-muted); }
+  .fu-crumb a { color: var(--color-accent-strong); text-underline-offset: 3px; font-weight: 600; }
+  .fu-crumb .icon { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
+  .fu-titlebar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
+  .fu-titlebar h1 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 28px; line-height: 1.15; color: var(--color-text); }
+  .fu-titlebar .seg__item small { font-family: var(--font-sans); font-weight: 500; font-size: 12.5px; color: var(--color-text-faint); margin-left: 4px; }
+
+  /* Bandeau : verdict de tendance, phrase, trois chiffres */
+  .fu-hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px 36px; align-items: start; }
+  .fu-verdict { display: grid; gap: 12px; }
+  .fu-verdict__word { display: flex; align-items: center; gap: 12px; margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 44px; line-height: 1; color: var(--fu-tone, var(--color-text)); }
+  .fu-verdict__word .glyph { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .fu-verdict[data-trend='good'] { --fu-tone: var(--color-status-ok); }
+  .fu-verdict[data-trend='bad'] { --fu-tone: var(--color-status-partiel); }
+  .fu-verdict[data-trend='none'] { --fu-tone: var(--color-text-faint); }
+  .fu-verdict__ref { margin: 0; font-size: 14px; color: var(--color-text-muted); }
+  .fu-verdict__ref b { font-family: var(--font-display); font-weight: 700; color: var(--color-text); }
+  .fu-phrase { margin: 0; font-size: 18px; line-height: 1.45; color: var(--color-text); max-width: 58ch; }
+  .fu-phrase::before { content: '« '; color: var(--color-text-faint); }
+  .fu-phrase::after { content: ' »'; color: var(--color-text-faint); }
+  .fu-when { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 14px; color: var(--color-text-muted); }
+  .fu-when b { font-family: var(--font-display); font-weight: 700; color: var(--color-text); }
+  .fu-weeks { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; width: min(100%, 300px); height: 12px; }
+  .fu-weeks i { transform: skewX(-18deg); background: var(--color-surface-strong); }
+  .fu-weeks i[data-on] { background: var(--color-text-muted); }
+  .fu-weeks i[data-now] { background: var(--color-accent); }
+
+  .fu-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1px solid var(--color-border); background: var(--color-surface-hover); }
+  .fu-fig { display: grid; gap: 4px; align-content: start; padding: 14px 16px; }
+  .fu-fig + .fu-fig { border-left: 1px solid var(--color-border); }
+  .fu-fig__label { font-size: 13.5px; color: var(--color-text-muted); font-weight: 600; }
+  .fu-fig__value { font-family: var(--font-display); font-weight: 800; font-size: 34px; line-height: 1.05; color: var(--color-text); }
+  .fu-fig__value small { font-size: 18px; font-weight: 700; margin-left: 2px; }
+  .fu-delta { font-size: 13.5px; line-height: 1.35; color: var(--color-text-muted); }
+  .fu-delta b { font-family: var(--font-display); font-weight: 700; white-space: nowrap; }
+  .fu-delta b[data-trend='good'] { color: var(--color-status-ok); }
+  .fu-delta b[data-trend='bad'] { color: var(--color-status-partiel); }
+  .fu-delta b[data-trend='flat'] { color: var(--color-text); }
+  .fu-fig__value[data-masked] { color: var(--color-text-faint); font-size: 22px; }
+
+  /* Graphes */
+  .fu-chart { position: relative; }
+  .fu-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .fu-chart svg:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+  .ax text { font-family: var(--font-sans); font-size: 12px; fill: var(--color-text-faint); }
+  .ax .ax__mep { font-family: var(--font-display); font-weight: 700; fill: var(--color-text); }
+  .grid line { stroke: var(--color-grid-line); stroke-width: 1; }
+  .refband { fill: var(--color-surface-strong); }
+  .refline { stroke: var(--color-text-faint); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .mepline { stroke: var(--color-text); stroke-width: 1.5; }
+  .other { fill: var(--color-surface); stroke: var(--color-text-muted); stroke-width: 1.5; }
+  .ser { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+  .ser--a { stroke: var(--color-text); }
+  .ser--b { stroke: var(--color-text-muted); stroke-dasharray: 2 5; stroke-width: 2.5; }
+  .ser--future { stroke: var(--color-border-strong); stroke-dasharray: 3 5; stroke-width: 1.5; }
+  .dot--a { fill: var(--color-text); }
+  .dot--b { fill: var(--color-surface); stroke: var(--color-text-muted); stroke-width: 2; }
+  .dot--last { fill: var(--color-accent); }
+  .cursor { stroke: var(--color-accent); stroke-width: 1.5; }
+  .hit { fill: transparent; cursor: crosshair; }
+  .fu-read { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; min-height: 26px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--color-border); font-size: 14px; color: var(--color-text-muted); }
+  .fu-read b { font-family: var(--font-display); font-weight: 700; color: var(--color-text); }
+  .fu-read .fu-read__week { color: var(--color-accent-strong); font-family: var(--font-display); font-weight: 700; }
+  .fu-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 10px; padding: 0; list-style: none; font-size: 13.5px; color: var(--color-text-muted); }
+  .fu-legend li { display: inline-flex; align-items: center; gap: 7px; }
+  .fu-legend svg { width: 26px; height: 12px; overflow: visible; }
+  .fu-caveat { margin: 6px 0 0; font-size: 13px; color: var(--color-text-faint); }
+  .fu-table { margin-top: 10px; font-size: 14px; }
+  .fu-table summary { cursor: pointer; color: var(--color-accent-strong); font-weight: 600; width: max-content; }
+  .fu-table table { margin-top: 8px; border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  .fu-table th, .fu-table td { padding: 5px 8px; border-bottom: 1px solid var(--color-border); text-align: right; white-space: nowrap; }
+  .fu-table th:first-child, .fu-table td:first-child { text-align: left; }
+  .fu-table th { font-weight: 600; color: var(--color-text-faint); }
+  .fu-scroll { overflow-x: auto; }
+
+  .fu-duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-gap); }
+  .fu-qual { display: grid; gap: 12px; }
+  .fu-qrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--color-border); }
+  .fu-qrow:last-child { border-bottom: 0; }
+  .fu-qrow__label { font-size: 14.5px; color: var(--color-text); font-weight: 600; }
+  .fu-qrow__value { font-family: var(--font-display); font-weight: 800; font-size: 24px; color: var(--color-text); text-align: right; }
+  .fu-qrow__sub { grid-column: 1 / -1; font-size: 13.5px; color: var(--color-text-muted); }
+  .fu-qrow__bars { grid-column: 1 / -1; display: grid; grid-template-columns: 82px minmax(0, 60%); white-space: nowrap; gap: 4px 10px; align-items: center; font-size: 12.5px; color: var(--color-text-faint); }
+  .fu-qrow__bars span:nth-child(odd) { text-align: right; }
+  .hbar { height: 8px; transform: skewX(-18deg); background: var(--color-text-faint); }
+  .hbar--now { background: var(--color-text); }
+
+  /* Carte de chaleur gestes × semaines */
+  .heat { display: grid; gap: 3px; align-items: center; }
+  .heat__name { position: sticky; left: 0; z-index: 1; background: var(--color-surface); font-size: 14px; color: var(--color-text); padding-right: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+  .heat__cell { height: 26px; clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px); background: color-mix(in oklch, var(--color-text) calc(6% + var(--v) * 72%), var(--color-surface-hover)); }
+  .heat__cell[data-empty] { background: repeating-linear-gradient(135deg, var(--color-surface-hover) 0 4px, var(--color-surface) 4px 8px); }
+  .heat__cell[data-cur] { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .heat__gap { width: 10px; }
+  .heat__head { font-size: 11.5px; color: var(--color-text-faint); text-align: center; }
+  .heat__head[data-mep] { color: var(--color-text); font-family: var(--font-display); font-weight: 700; }
+  .heat__band { font-family: var(--font-display); font-size: 13px; font-weight: 600; color: var(--color-text-muted); }
+  .heat-scale { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--color-text-faint); }
+  .heat-scale i { width: 18px; height: 10px; display: inline-block; }
+  .spec-tag { font-family: var(--font-display); font-size: 11.5px; font-weight: 700; padding: 1px 6px; border: 1px solid var(--color-border-strong); color: var(--color-text-muted); flex: none; }
+
+  /* Gestes un par un */
+  .gest { display: grid; }
+  .gest__row { display: grid; grid-template-columns: minmax(150px, 1.1fr) minmax(140px, 1fr) minmax(170px, 1.2fr) 110px; gap: 8px 18px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--color-border); }
+  .gest__row--head { font-size: 12.5px; color: var(--color-text-faint); font-weight: 600; padding-top: 0; }
+  .gest__name { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--color-text); font-weight: 600; }
+  .gest__mini svg { width: 100%; height: 34px; display: block; overflow: visible; }
+  .gest__pair { display: grid; grid-template-columns: 78px 1fr 38px; white-space: nowrap; gap: 3px 8px; align-items: center; font-size: 12.5px; color: var(--color-text-faint); }
+  .gest__pair b { font-family: var(--font-display); font-size: 13px; color: var(--color-text); text-align: right; }
+  .gest__delta { text-align: right; font-family: var(--font-display); font-weight: 700; font-size: 16px; }
+  .gest__delta[data-trend='good'] { color: var(--color-status-ok); }
+  .gest__delta[data-trend='bad'] { color: var(--color-status-partiel); }
+  .gest__delta[data-trend='flat'] { color: var(--color-text); }
+  .gest__delta small { display: block; font-family: var(--font-sans); font-weight: 500; font-size: 12px; color: var(--color-text-faint); }
+
+  /* Périmètre et clôture */
+  .fu-scope { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 24px; align-items: end; }
+  .fu-scope dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14.5px; }
+  .fu-scope dt { color: var(--color-text-muted); font-size: 13.5px; }
+  .fu-scope dd { margin: 0; color: var(--color-text); }
+  .fu-scope code { font-family: var(--font-mono); font-size: 13px; }
+  .fu-close { display: grid; gap: 6px; justify-items: end; }
+  .fu-close p { margin: 0; font-size: 13px; color: var(--color-text-muted); max-width: 40ch; text-align: right; }
+
+  /* Bilan */
+  .fu-bilan { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px 26px; align-items: center; }
+  .stamp { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 3px solid currentColor; font-family: var(--font-display); font-weight: 800; font-size: 26px; transform: rotate(-3deg); color: var(--stamp, var(--color-status-ok)); }
+  .stamp .glyph { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+  .fu-bilan p { margin: 0; font-size: 16.5px; line-height: 1.55; max-width: 72ch; color: var(--color-text); }
+
+  /* En attente du périmètre */
+  .fu-wait { display: grid; gap: 12px; max-width: 72ch; }
+  .fu-wait p { margin: 0; font-size: 15.5px; line-height: 1.55; color: var(--color-text); }
+
+  /* ---------- Encart de la fiche du sujet ---------- */
+  .fucard { display: grid; gap: 12px; }
+  .fucard__row { display: grid; grid-template-columns: minmax(0, 1fr) 190px auto; gap: 10px 22px; align-items: center; padding: 12px 0; border-top: 1px solid var(--color-border); }
+  .fucard__row:first-of-type { border-top: 0; padding-top: 0; }
+  .fucard__ver { font-family: var(--font-display); font-weight: 700; font-size: 16px; color: var(--color-text); }
+  .fucard__meta { font-size: 13.5px; color: var(--color-text-muted); }
+  .fucard__phrase { margin: 4px 0 0; font-size: 15px; color: var(--color-text); }
+  .fucard__num { display: grid; gap: 2px; }
+  .fucard__num .fucard__big { display: flex; align-items: baseline; gap: 8px; }
+  .fucard__num .fucard__big b { font-family: var(--font-display); font-weight: 800; font-size: 24px; color: var(--color-text); }
+  .fucard__num .fucard__big span { font-family: var(--font-display); font-weight: 700; font-size: 15px; }
+  .fucard__num .fucard__big span[data-trend='good'] { color: var(--color-status-ok); }
+  .fucard__num .fucard__big span[data-trend='bad'] { color: var(--color-status-partiel); }
+  .fucard__num small { font-size: 12.5px; color: var(--color-text-faint); }
+  .fucard__num svg { width: 100%; height: 30px; overflow: visible; }
+
+  @media (max-width: 1180px) { .fu-hero { grid-template-columns: 1fr; } }
+  @media (max-width: 1000px) { .fu-duo { grid-template-columns: 1fr; } .gest__row { grid-template-columns: minmax(0, 1fr) 110px; } .gest__mini { grid-column: 1 / -1; order: 3; } .gest__pair { grid-column: 1 / -1; order: 4; } .gest__row--head { display: none; } }
+  @media (max-width: 820px) {
+    .fu-verdict__word { font-size: 34px; }
+    .fu-figs { grid-template-columns: 1fr; }
+    .fu-fig + .fu-fig { border-left: 0; border-top: 1px solid var(--color-border); }
+    .fu-scope { grid-template-columns: 1fr; }
+    .fu-close { justify-items: start; }
+    .fu-close p { text-align: left; }
+    .fucard__row { grid-template-columns: 1fr; }
+    .fu-titlebar .seg { width: 100%; }
+    .fu-titlebar .seg__item { flex: 1; min-height: var(--touch); }
+    .fu-bilan { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="up" viewBox="0 0 24 24"><path d="M5 17 10 11l4 3 6-7M14 7h6v6"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M5 7l5 6 4-3 6 7M14 17h6v-6"/></symbol>
+  <symbol id="flat" viewBox="0 0 24 24"><path d="M4 12h16M15 7l5 5-5 5"/></symbol>
+  <symbol id="back" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></symbol>
+  <symbol id="ok" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="m6.5 10.2 2.4 2.4 4.6-5"/></symbol>
+  <symbol id="part" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M10 2.5v15" /><path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/></symbol>
+</svg>
+<main class="mq">
+
+<header class="mq__frame">
+  <h1 class="qhead" style="margin:0">Maquette #159 · Suivi post-livraison d'un sujet</h1>
+  <p class="mq__note">Deux surfaces : l'<b>écran enfant</b> <code>/sujets/refonte-panier/suivi</code> et l'<b>encart</b> « Suivi post-livraison » sous « Étape suivante » sur la fiche du sujet. ADR-0057, R207 à R209, brief <code>docs/design/suivi-159/brief.md</code>. Données factices : la version IDT 2026.12 livrée le mercredi 4 novembre, page <code>app/temps/previsionnel_v2.php</code>. Classes et jetons de l'application. Une semaine se pointe à la souris ou aux flèches gauche et droite quand un graphe a le focus.</p>
+  <div class="mq__bar">
+    <div class="seg" role="group" aria-label="État montré">
+      <span class="seg__label">État</span>
+      <button type="button" class="seg__item" aria-pressed="true" data-state="mid">Mi-parcours (S5)</button>
+      <button type="button" class="seg__item" aria-pressed="false" data-state="first">Premier relevé</button>
+      <button type="button" class="seg__item" aria-pressed="false" data-state="closed">Clos avec bilan</button>
+      <button type="button" class="seg__item" aria-pressed="false" data-state="wait">Périmètre en attente</button>
+    </div>
+    <button type="button" class="btn btn--sm" onclick="const r=document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'">Basculer clair / sombre</button>
+  </div>
+</header>
+
+<section class="mq__frame">
+  <h2 class="mq__cap">1. Écran « Suivi post-livraison »</h2>
+  <p class="mq__note">Le mot de tendance compare la moyenne des sessions depuis la MEP à la moyenne des 8 semaines de référence (seuil de 10 % comme la qualité : en deçà, « comme d'habitude »). Une baisse prend l'ocre, jamais le rouge : pas d'alerte (D376). La sarcelle ne marque que la semaine pointée, la plus récente et les gestes. Les chiffres viennent du relevé ; les écarts sont calculés par le code de l'OS.</p>
+
+  <div class="fu" id="fu"></div>
+</section>
+
+<hr class="mq__sep">
+
+<section class="mq__frame">
+  <h2 class="mq__cap">2. Encart de la fiche du sujet</h2>
+  <p class="mq__note">Panneau à part, juste sous le bandeau du sujet (qui porte « Étape suivante »), présent dès qu'un suivi existe. Une ligne par livraison, la plus récente en tête ; un suivi clos garde sa ligne avec son verdict. La mini-courbe montre les sessions depuis 8 semaines avant la MEP, la référence en bande.</p>
+  <section class="panel" data-tick="accent" aria-labelledby="fucard-t" style="max-width: 1100px">
+    <header class="zone-head"><h2 class="zone-head__title" id="fucard-t">Suivi post-livraison</h2><span class="zone-head__count"><b class="num">2</b><span class="zone-head__unit">livraisons suivies</span></span></header>
+    <div class="fucard" id="fucard"></div>
+  </section>
+</section>
+
+</main>
+<script>
+// ---------- Données factices ----------
+const REF_W = ['7 sept.','14 sept.','21 sept.','28 sept.','5 oct.','12 oct.','19 oct.','26 oct.'];
+const POST_W = ['9 nov.','16 nov.','23 nov.','30 nov.','7 déc.','14 déc.','21 déc.','28 déc.','4 janv.','11 janv.','18 janv.','25 janv.'];
+const REF = { sessions:[302,318,296,331,309,287,324,315], users:[71,74,69,77,72,66,75,73], part:[2.9,3.0,2.8,3.1,2.9,2.7,3.0,3.0] };
+const POST_ALL = { sessions:[348,391,402,418,436,429,447,455,438,461,452,470], users:[82,90,95,98,101,99,104,106,103,108,105,110], part:[3.2,3.5,3.6,3.8,3.9,3.9,4.0,4.1,4.0,4.2,4.1,4.2] };
+const QUAL = { ref:{err:1.4,fru:5.1,p75:2140}, post:{err:1.1,fru:4.0,p75:1830} };
+const CLIENTS = { ref:9, post:[11,12,12,13,14,14,15,15,15,16,16,16] };
+const GESTES = [
+  { nom:'Supprimer', spec:true, ref:[41,44,39,46,42,40,45,43], post:[52,61,63,66,70,69,72,74,71,75,73,76] },
+  { nom:'Tout supprimer', spec:true, ref:[0,0,0,0,0,0,0,0], post:[18,29,34,38,41,40,44,45,43,46,45,48] },
+  { nom:'Affecter', spec:true, ref:[120,128,117,131,124,115,129,126], post:[131,140,138,142,147,144,150,149,146,152,150,153] },
+  { nom:'Filtrer', spec:false, ref:[88,92,85,95,90,83,93,91], post:[86,90,88,87,91,89,90,92,88,90,89,91] },
+  { nom:'Exporter', spec:false, ref:[22,25,21,27,23,20,26,24], post:[19,18,17,16,15,15,14,14,13,13,12,12] },
+  { nom:'Valider la semaine', spec:false, ref:[64,67,61,69,65,60,68,66], post:[66,69,70,71,72,71,73,74,72,74,73,75] },
+];
+const OTHER = [{ idx:2, nom:'IDT 2026.13', mep:'25 nov.' }];
+const STATES = {
+  mid:   { n:5,  closed:false },
+  first: { n:1,  closed:false },
+  closed:{ n:12, closed:true },
+  wait:  { n:0,  wait:true },
+};
+
+const fmt = (v, d = 0) => v === null || v === undefined ? '—' : v.toLocaleString('fr-FR', { minimumFractionDigits:d, maximumFractionDigits:d });
+const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+const pct = (now, ref) => (now - ref) / ref * 100;
+function trendOf(p, enough = true) { if (!enough) return 'none'; if (Math.abs(p) < 10) return 'flat'; return p > 0 ? 'good' : 'bad'; }
+function deltaText(p) { return (p > 0 ? '+' : p < 0 ? '−' : '') + fmt(Math.abs(p), Math.abs(p) < 10 ? 1 : 0) + ' %'; }
+function ptsText(d) { return (d > 0 ? '+' : d < 0 ? '−' : '') + fmt(Math.abs(d), 1) + ' pt'; }
+
+// ---------- Graphe temporel ----------
+function lineChart({ id, label, series, refMean, n, height = 230, unit = '', decimals = 0, others = true, width = 1000 }) {
+  const W = width, H = height, L = 46, R = 14, T = 16, B = 34;
+  const cols = 8 + 1 + 12; // 8 réf, semaine de MEP, 12 suivies
+  const x = (i) => L + (i + 0.5) * (W - L - R) / cols;
+  const all = series.flatMap((s) => [...s.ref, ...s.post.slice(0, n)]);
+  const max = Math.max(...all, refMean) * 1.12, min = 0;
+  const y = (v) => T + (H - T - B) * (1 - (v - min) / (max - min));
+  const ticks = 4; let grid = '', ax = '';
+  for (let k = 0; k <= ticks; k++) { const v = max * k / ticks; grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>`; ax += `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${fmt(v, decimals && v < 10 ? 1 : 0)}</text>`; }
+  const step = W < 700 ? 4 : 2;
+  REF_W.forEach((w, i) => { if (i % step === 0) ax += `<text x="${x(i)}" y="${H - 12}" text-anchor="middle">${w}</text>`; });
+  POST_W.forEach((w, i) => { if (i % step === 0) ax += `<text x="${x(9 + i)}" y="${H - 12}" text-anchor="middle">${w}</text>`; });
+  ax += `<text class="ax__mep" x="${x(8)}" y="${T - 4}" text-anchor="middle">MEP 4 nov.</text>`;
+  const band = `<rect class="refband" x="${x(0) - 6}" width="${x(7) - x(0) + 12}" y="${T}" height="${H - T - B}" opacity=".55"/>`;
+  const refl = `<line class="refline" x1="${x(0)}" x2="${x(20)}" y1="${y(refMean)}" y2="${y(refMean)}"/><text x="${x(20)}" y="${y(refMean) - 7}" text-anchor="end" font-size="12" fill="var(--color-text-muted)">moyenne de référence ${fmt(refMean, decimals)}${unit}</text>`;
+  const mep = `<line class="mepline" x1="${x(8)}" x2="${x(8)}" y1="${T}" y2="${H - B}"/>`;
+  let oth = '';
+  if (others) OTHER.filter((o) => o.idx < n).forEach((o) => { const cx = x(9 + o.idx); oth += `<line x1="${cx}" x2="${cx}" y1="${T}" y2="${H - B}" stroke="var(--color-text-muted)" stroke-dasharray="2 4"/><path class="other" d="M${cx} ${H - B - 7} l7 7 -7 7 -7 -7z" transform="translate(0,-7)"/>`; });
+  let paths = '';
+  series.forEach((s, si) => {
+    const pts = [...s.ref.map((v, i) => [x(i), y(v)]), ...s.post.slice(0, n).map((v, i) => [x(9 + i), y(v)])];
+    const refPts = pts.slice(0, 8), postPts = pts.slice(8);
+    const d = (p) => p.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ');
+    paths += `<path class="ser ${s.cls}" d="${d(refPts)}"/>`;
+    if (postPts.length) paths += `<path class="ser ${s.cls}" d="${d([refPts[7], ...postPts])}" ${si === 0 ? '' : ''}/>`;
+    if (n < 12 && postPts.length) { const last = postPts[postPts.length - 1]; paths += `<path class="ser ser--future" d="M${last[0]} ${last[1]} L${x(20)} ${last[1]}"/>`; }
+    pts.forEach((p, i) => { const isLast = i === pts.length - 1 && n > 0; paths += `<circle class="${si === 0 ? (isLast ? 'dot--last' : 'dot--a') : 'dot--b'}" cx="${p[0]}" cy="${p[1]}" r="${si === 0 ? (isLast ? 5.5 : 3.2) : 3}"/>`; });
+  });
+  let hits = '';
+  for (let i = 0; i < cols; i++) { if (i === 8) continue; const w = (W - L - R) / cols; hits += `<rect class="hit" data-col="${i}" x="${x(i) - w / 2}" y="${T}" width="${w}" height="${H - T - B}"/>`; }
+  return `<div class="fu-chart" data-chart="${id}"><svg viewBox="0 0 ${W} ${H}" role="img" tabindex="0" aria-label="${label}" data-cols="${cols}" data-n="${n}">
+    <g class="grid">${grid}</g>${band}${mep}${oth}<g class="ax">${ax}</g>${refl}${paths}<line class="cursor" data-cursor x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/>${hits}</svg></div>`;
+}
+
+function weekLabel(col) { return col < 8 ? `semaine du ${REF_W[col]} (référence)` : `S${col - 8} · semaine du ${POST_W[col - 9]}`; }
+function readout(col, n) {
+  if (col === null) return `<span>Pointez une semaine : ses valeurs s'écrivent ici.</span>`;
+  const i = col < 8 ? col : col - 9; const isRef = col < 8;
+  if (!isRef && i >= n) return `<span class="fu-read__week">${weekLabel(col)}</span><span>pas encore relevée</span>`;
+  const s = isRef ? REF : POST_ALL;
+  return `<span class="fu-read__week">${weekLabel(col)}</span><span><b>${fmt(s.sessions[i])}</b> sessions</span><span><b>${fmt(s.users[i])}</b> utilisateurs</span><span>part d'écran <b>${fmt(s.part[i], 1)} %</b></span>`;
+}
+
+// ---------- Écran ----------
+let currentState = 'mid';
+function render(stateKey) {
+  currentState = stateKey;
+  const st = STATES[stateKey]; const n = st.n; const root = document.getElementById('fu');
+  const avail = Math.max(300, root.clientWidth - 46); const half = innerWidth > 1000 ? (avail - 66) / 2 : avail;
+  const head = `
+    <nav class="fu-crumb" aria-label="Fil d'Ariane"><svg class="icon" aria-hidden="true"><use href="#back"/></svg><a href="#">Refonte du panier</a><span>/ Suivi post-livraison</span></nav>
+    <div class="fu-titlebar">
+      <h1>Suivi post-livraison</h1>
+      <div class="seg" role="group" aria-label="Livraison suivie">
+        <button type="button" class="seg__item" aria-pressed="true">IDT 2026.12<small>${st.wait ? 'en attente' : st.closed ? 'clos' : `S${n}/12`}</small></button>
+        <button type="button" class="seg__item" aria-pressed="false">IDT 2026.09<small>clos</small></button>
+      </div>
+    </div>`;
+  if (st.wait) {
+    root.innerHTML = head + `
+      <section class="panel panel--raised" data-tick="A_REPONDRE" aria-labelledby="w-t">
+        <header class="zone-head"><h2 class="zone-head__title" id="w-t">Périmètre à donner</h2></header>
+        <div class="fu-wait">
+          <p>IDT 2026.12 est en production depuis le mercredi 4 novembre. Le premier relevé n'a trouvé aucun écran dans la spec d'IDT-19681 : il attend que tu dises quelles pages suivre.</p>
+          <p style="color:var(--color-text-muted);font-size:14px">Les pages et les gestes donnés en réponse seront figés pour les 12 semaines.</p>
+          <div><span class="badge" data-status="A_VALIDER" style="margin-right:12px">À répondre</span><a class="btn btn--primary" href="#">Répondre au relevé</a></div>
+        </div>
+      </section>`;
+    return;
+  }
+  const post = { sessions: POST_ALL.sessions.slice(0, n), users: POST_ALL.users.slice(0, n), part: POST_ALL.part.slice(0, n) };
+  const enough = n >= 2;
+  const mS = mean(post.sessions), rS = mean(REF.sessions);
+  const pS = pct(mS, rS), tr = trendOf(pS, enough);
+  const word = { good:'Ça prend', bad:'Moins qu’avant', flat:'Comme avant', none:'Pas assez de recul' }[tr];
+  const glyph = { good:'up', bad:'down', flat:'flat', none:null }[tr];
+  const last = n - 1;
+  const fig = (label, now, ref, prev, d = 0, suffix = '') => {
+    const p = pct(now, ref), t = trendOf(p);
+    const pp = prev === undefined ? null : pct(now, prev);
+    return `<div class="fu-fig"><span class="fu-fig__label">${label}</span><span class="fu-fig__value num">${fmt(now, d)}${suffix ? `<small>${suffix}</small>` : ''}</span>
+      <span class="fu-delta"><b data-trend="${t}">${suffix === ' %' ? ptsText(now - ref) : deltaText(p)}</b> contre la référence (${fmt(ref, d)}${suffix})</span>
+      ${pp === null ? '<span class="fu-delta">première semaine relevée</span>' : `<span class="fu-delta"><b data-trend="flat">${suffix === ' %' ? ptsText(now - prev) : deltaText(pp)}</b> sur la semaine d'avant</span>`}</div>`;
+  };
+  const phrase = st.closed ? 'Adoption installée : plus de sessions qu’avant, et « Tout supprimer » est devenu un geste courant.'
+    : n === 1 ? 'Première semaine : un peu plus de sessions qu’avant, trop tôt pour conclure.'
+    : 'Adoption en hausse depuis la MEP ; la suppression groupée prend, l’export recule.';
+  const weeks = Array.from({ length: 12 }, (_, i) => `<i ${i < n ? 'data-on' : ''} ${i === n - 1 ? 'data-now' : ''}></i>`).join('');
+  const bilan = st.closed ? `
+    <section class="panel" data-tick="OK" aria-labelledby="b-t">
+      <header class="zone-head"><h2 class="zone-head__title" id="b-t">Bilan à 12 semaines</h2><span class="zone-head__count"><span class="zone-head__unit">rendu le jeudi 28 janvier, à relire dans « À décider »</span></span></header>
+      <div class="fu-bilan">
+        <span class="stamp" style="--stamp: var(--color-status-ok)"><svg class="glyph" aria-hidden="true"><use href="#ok"/></svg>Succès</span>
+        <p>Les sessions sur le prévisionnel passent de 310 à 431 par semaine en moyenne (+39 %), la part d'écran de 2,9 à 3,9 %. « Tout supprimer », absent avant, est utilisé dans une session sur dix. L'export recule de moitié : à vérifier s'il est remplacé par la suppression groupée ou devenu moins visible. Une autre livraison (IDT 2026.13) a touché la page en semaine 3 : la hausse commence avant elle.</p>
+      </div>
+    </section>` : '';
+  const hero = `
+    <section class="panel panel--raised" data-tick="${tr === 'good' ? 'OK' : tr === 'bad' ? 'PARTIEL' : 'accent'}" aria-labelledby="h-t">
+      <h2 class="visually-hidden" id="h-t">Tendance</h2>
+      <div class="fu-hero">
+        <div class="fu-verdict" data-trend="${tr}">
+          <p class="fu-verdict__word">${glyph ? `<svg class="glyph" aria-hidden="true"><use href="#${glyph}"/></svg>` : ''}${word}</p>
+          <p class="fu-verdict__ref">${enough ? `Sessions depuis la MEP : <b>${fmt(mS)}</b> par semaine en moyenne, <b>${deltaText(pS)}</b> contre <b>${fmt(rS)}</b> les 8 semaines d'avant.` : `Une seule semaine relevée : la tendance se lit à partir de la deuxième.`}</p>
+          <p class="fu-phrase">${phrase}</p>
+          <div class="fu-when"><span>${st.closed ? 'Suivi clos' : `Semaine <b>${n}</b> sur 12`}</span><span class="fu-weeks" aria-hidden="true">${weeks}</span><span>MEP le <b>mer. 4 nov.</b></span>${st.closed ? '' : '<span>prochain relevé <b>jeudi 10:00</b></span>'}</div>
+        </div>
+        <div class="fu-figs" role="group" aria-label="Dernière semaine relevée">
+          ${fig('Sessions', post.sessions[last], rS, post.sessions[last - 1])}
+          ${fig('Utilisateurs', post.users[last], mean(REF.users), post.users[last - 1])}
+          ${fig('Part d’écran', post.part[last], mean(REF.part), post.part[last - 1], 1, ' %')}
+        </div>
+      </div>
+    </section>`;
+  const lg = `<ul class="fu-legend">
+      <li><svg viewBox="0 0 26 12"><path d="M1 6h24" stroke="var(--color-text)" stroke-width="2.5"/></svg>Sessions</li>
+      <li><svg viewBox="0 0 26 12"><path d="M1 6h24" stroke="var(--color-text-muted)" stroke-width="2.5" stroke-dasharray="2 5"/></svg>Utilisateurs</li>
+      <li><svg viewBox="0 0 26 12"><rect x="1" y="0" width="24" height="12" fill="var(--color-surface-strong)"/></svg>8 semaines de référence</li>
+      <li><svg viewBox="0 0 26 12"><path d="M13 0v12" stroke="var(--color-text)" stroke-width="1.5"/></svg>MEP (semaine exclue)</li>
+      <li><svg viewBox="0 0 26 12"><path d="M13 0l6 6-6 6-6-6z" fill="var(--color-surface)" stroke="var(--color-text-muted)" stroke-width="1.5"/></svg>autre livraison sur la page</li>
+    </ul>`;
+  const table = (rows) => `<details class="fu-table"><summary>Voir les chiffres</summary><div class="fu-scroll"><table><thead><tr><th>Semaine</th><th>Sessions</th><th>Utilisateurs</th><th>Part</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+  const rows = REF_W.map((w, i) => `<tr><td>${w} (réf.)</td><td>${fmt(REF.sessions[i])}</td><td>${fmt(REF.users[i])}</td><td>${fmt(REF.part[i], 1)} %</td></tr>`).join('') + post.sessions.map((v, i) => `<tr><td>S${i + 1} · ${POST_W[i]}</td><td>${fmt(v)}</td><td>${fmt(post.users[i])}</td><td>${fmt(post.part[i], 1)} %</td></tr>`).join('');
+  const adoption = `
+    <section class="panel" aria-labelledby="a-t">
+      <header class="zone-head"><h2 class="zone-head__title" id="a-t">Sessions et utilisateurs</h2><span class="zone-head__count"><span class="zone-head__unit">par semaine, du lundi au dimanche</span></span></header>
+      ${lg}
+      ${lineChart({ id:'adopt', label:`Sessions et utilisateurs par semaine, 8 semaines avant la MEP et ${n} après`, series:[{ cls:'ser--a', ref:REF.sessions, post:POST_ALL.sessions }, { cls:'ser--b', ref:REF.users, post:POST_ALL.users }], refMean:rS, n, width: avail, height: avail < 600 ? 220 : 240 })}
+      <div class="fu-read" data-read="adopt" aria-live="polite">${readout(null, n)}</div>
+      ${n > 3 ? '<p class="fu-caveat">IDT 2026.13 a aussi touché cette page le 25 novembre. Corrélation n’est pas causalité.</p>' : ''}
+      ${table(rows)}
+    </section>`;
+  const q = (label, r, p, unit, d, lowerBetter = true) => {
+    const t = trendOf(lowerBetter ? -pct(p, r) : pct(p, r), enough); const max = Math.max(r, p);
+    return `<div class="fu-qrow"><span class="fu-qrow__label">${label}</span><span class="fu-qrow__value num">${fmt(p, d)}${unit}</span>
+      <span class="fu-qrow__sub"><b class="fu-delta" style="display:inline"><b data-trend="${t}">${deltaText(pct(p, r))}</b></b> contre ${fmt(r, d)}${unit} avant ${lowerBetter ? '(plus bas, c’est mieux)' : ''}</span>
+      <div class="fu-qrow__bars"><span>référence</span><i class="hbar" style="width:${r / max * 100}%"></i><span>depuis MEP</span><i class="hbar hbar--now" style="width:${p / max * 100}%"></i></div></div>`;
+  };
+  const clientsNow = CLIENTS.post[last];
+  const duo = `
+    <div class="fu-duo">
+      <section class="panel" aria-labelledby="p-t">
+        <header class="zone-head"><h2 class="zone-head__title" id="p-t">Part d’écran</h2><span class="zone-head__count"><span class="zone-head__unit">sessions de l’appli qui touchent la page</span></span></header>
+        ${lineChart({ id:'part', label:'Part des sessions de l’application qui touchent la page, par semaine', series:[{ cls:'ser--a', ref:REF.part, post:POST_ALL.part }], refMean:mean(REF.part), n, height:300, unit:' %', decimals:1, others:false, width: half })}
+        <div class="fu-read" data-read="part" aria-live="polite">${readout(null, n)}</div>
+      </section>
+      <section class="panel" aria-labelledby="q-t">
+        <header class="zone-head"><h2 class="zone-head__title" id="q-t">Qualité et diffusion</h2><span class="zone-head__count"><span class="zone-head__unit">moyenne depuis la MEP</span></span></header>
+        <div class="fu-qual">
+          ${q('Vues avec erreur', QUAL.ref.err, QUAL.post.err, ' %', 1)}
+          ${q('Vues avec frustration', QUAL.ref.fru, QUAL.post.fru, ' %', 1)}
+          ${q('Chargement, p75', QUAL.ref.p75 / 1000, QUAL.post.p75 / 1000, ' s', 2)}
+          <div class="fu-qrow"><span class="fu-qrow__label">Clients qui touchent la page</span><span class="fu-qrow__value num">${clientsNow}</span><span class="fu-qrow__sub">${clientsNow - CLIENTS.ref > 0 ? '+' : ''}${clientsNow - CLIENTS.ref} contre ${CLIENTS.ref} par semaine avant ; nombre seul, jamais la liste</span></div>
+        </div>
+      </section>
+    </div>`;
+  // Carte de chaleur
+  const maxG = Math.max(...GESTES.flatMap((g) => [...g.ref, ...g.post]));
+  const colsTpl = `minmax(120px, 170px) repeat(8, minmax(14px, 1fr)) 10px repeat(12, minmax(14px, 1fr))`;
+  let heat = `<div class="heat" style="grid-template-columns:${colsTpl}"><span></span><span class="heat__band" style="grid-column: span 8">Référence</span><span></span><span class="heat__band" style="grid-column: span 12">Après la MEP</span>`;
+  heat += `<span></span>` + REF_W.map((w, i) => `<span class="heat__head">${i % 2 ? '' : w}</span>`).join('') + `<span class="heat__head" data-mep title="semaine de la MEP, exclue">│</span>` + POST_W.map((w, i) => `<span class="heat__head">S${i + 1}</span>`).join('');
+  GESTES.forEach((g) => {
+    heat += `<span class="heat__name" title="${g.nom}">${g.nom}${g.spec ? '<span class="spec-tag">spec</span>' : ''}</span>`;
+    heat += g.ref.map((v, i) => `<span class="heat__cell" data-col="${i}" style="--v:${(v / maxG).toFixed(3)}" title="${g.nom}, ${REF_W[i]} : ${v} sessions"></span>`).join('');
+    heat += `<span class="heat__gap"></span>`;
+    heat += g.post.map((v, i) => i < n ? `<span class="heat__cell" data-col="${9 + i}" style="--v:${(v / maxG).toFixed(3)}" title="${g.nom}, S${i + 1} : ${v} sessions"></span>` : `<span class="heat__cell" data-empty data-col="${9 + i}" title="S${i + 1} pas encore relevée"></span>`).join('');
+  });
+  heat += `</div>`;
+  const heatPanel = `
+    <section class="panel" aria-labelledby="g-t">
+      <header class="zone-head"><h2 class="zone-head__title" id="g-t">Gestes semaine par semaine</h2><span class="zone-head__count"><b class="num">${GESTES.length}</b><span class="zone-head__unit">gestes suivis, dont 3 de la spec</span></span></header>
+      <div class="fu-scroll">${heat}</div>
+      <p class="fu-caveat" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center"><span class="heat-scale">0 <i style="background:color-mix(in oklch, var(--color-text) 0%, var(--color-surface-hover))"></i><i style="background:color-mix(in oklch, var(--color-text) 25%, var(--color-surface-hover))"></i><i style="background:color-mix(in oklch, var(--color-text) 50%, var(--color-surface-hover))"></i><i style="background:color-mix(in oklch, var(--color-text) 78%, var(--color-surface-hover))"></i> ${maxG} sessions</span><span>Sessions qui font le geste, par semaine. Rayé : semaine pas encore relevée.</span></p>
+    </section>`;
+  // Gestes un par un
+  const gRows = GESTES.map((g) => {
+    const r = mean(g.ref), p = n ? mean(g.post.slice(0, n)) : 0; const isNew = r === 0;
+    const d = isNew ? null : pct(p, r); const t = isNew ? 'good' : trendOf(d, enough);
+    const all = [...g.ref, ...g.post.slice(0, n)]; const mx = Math.max(...all, 1); const W = 200, H = 34;
+    const xs = (i) => i < 8 ? i * (W / 20) : (i + 1) * (W / 20);
+    const pts = all.map((v, i) => `${(i ? 'L' : 'M')}${xs(i).toFixed(1)} ${(H - 2 - v / mx * (H - 6)).toFixed(1)}`).join(' ');
+    const mini = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="${xs(7) + 4}" height="${H}" fill="var(--color-surface-strong)" opacity=".55"/><line x1="${8 * W / 20 + 2}" x2="${8 * W / 20 + 2}" y1="0" y2="${H}" stroke="var(--color-text)" stroke-width="1"/><path d="${pts}" fill="none" stroke="var(--color-text)" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>`;
+    const mx2 = Math.max(r, p, 1);
+    return `<div class="gest__row"><span class="gest__name">${g.nom}${g.spec ? '<span class="spec-tag">spec</span>' : ''}</span>
+      <span class="gest__mini">${mini}</span>
+      <span class="gest__pair"><span>référence</span><i class="hbar" style="width:${r / mx2 * 100}%"></i><b class="num">${fmt(r)}</b><span>depuis MEP</span><i class="hbar hbar--now" style="width:${p / mx2 * 100}%"></i><b class="num">${fmt(p)}</b></span>
+      <span class="gest__delta" data-trend="${t}">${isNew ? 'nouveau' : deltaText(d)}<small>sessions / sem.</small></span></div>`;
+  }).join('');
+  const gestPanel = `
+    <section class="panel" aria-labelledby="g2-t">
+      <header class="zone-head"><h2 class="zone-head__title" id="g2-t">Gestes avant et après</h2><span class="zone-head__count"><span class="zone-head__unit">moyenne par semaine</span></span></header>
+      <div class="gest"><div class="gest__row gest__row--head"><span>Geste</span><span>20 semaines</span><span>Avant et après</span><span style="text-align:right">Écart</span></div>${gRows}</div>
+    </section>`;
+  const scope = `
+    <section class="panel" aria-labelledby="s-t">
+      <header class="zone-head"><h2 class="zone-head__title" id="s-t">Périmètre suivi</h2><span class="zone-head__count"><span class="zone-head__unit">figé au premier relevé</span></span></header>
+      <div class="fu-scope">
+        <dl>
+          <dt>Pages</dt><dd><code>app/temps/previsionnel_v2.php</code></dd>
+          <dt>Gestes de la spec</dt><dd>Supprimer, Tout supprimer, Affecter</dd>
+          <dt>Tiré de</dt><dd>IDT-19681, rubrique « Écrans », et la maquette jointe</dd>
+          <dt>Relevés</dt><dd>${n} runs · le dernier, <a href="#" style="color:var(--color-accent-strong)">jeudi 10:04</a></dd>
+        </dl>
+        ${st.closed ? '' : `<div class="fu-close"><button type="button" class="btn">Clore le suivi</button><p>Lance un dernier relevé qui rend le bilan maintenant ; le sujet reste actif.</p></div>`}
+      </div>
+    </section>`;
+  root.innerHTML = head + bilan + hero + adoption + duo + heatPanel + gestPanel + scope;
+  wire(n);
+}
+
+// ---------- Pointage synchronisé (souris et flèches) ----------
+function wire(n) {
+  let cur = null;
+  const set = (col) => {
+    cur = col;
+    document.querySelectorAll('.fu-chart svg').forEach((svg) => {
+      const c = svg.querySelector('[data-cursor]');
+      const hit = col === null ? null : svg.querySelector(`.hit[data-col="${col}"]`);
+      if (!hit) { c.setAttribute('visibility', 'hidden'); return; }
+      const cx = +hit.getAttribute('x') + +hit.getAttribute('width') / 2;
+      c.setAttribute('x1', cx); c.setAttribute('x2', cx); c.setAttribute('visibility', 'visible');
+    });
+    document.querySelectorAll('[data-read]').forEach((el) => { el.innerHTML = readout(col, n); });
+    document.querySelectorAll('.heat__cell').forEach((el) => { el.toggleAttribute('data-cur', col !== null && +el.dataset.col === col); });
+  };
+  document.querySelectorAll('.fu-chart svg').forEach((svg) => {
+    svg.querySelectorAll('.hit').forEach((h) => h.addEventListener('pointerenter', () => set(+h.dataset.col)));
+    svg.addEventListener('pointerleave', () => set(null));
+    svg.addEventListener('focus', () => set(cur ?? (n ? 8 + n : 7)));
+    svg.addEventListener('blur', () => set(null));
+    svg.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      let c = cur ?? 7; c += e.key === 'ArrowRight' ? 1 : -1; if (c === 8) c += e.key === 'ArrowRight' ? 1 : -1;
+      set(Math.max(0, Math.min(20, c)));
+    });
+  });
+}
+
+// ---------- Encart ----------
+function renderCard(stateKey) {
+  const st = STATES[stateKey]; const n = st.n;
+  const spark = (ref, post) => {
+    const all = [...ref, ...post]; const mx = Math.max(...all) * 1.1; const W = 190, H = 30;
+    const xs = (i) => i < 8 ? i * (W / 20) : (i + 1) * (W / 20);
+    const d = all.map((v, i) => `${i ? 'L' : 'M'}${xs(i).toFixed(1)} ${(H - v / mx * H).toFixed(1)}`).join(' ');
+    const last = all.length - 1;
+    return `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><rect x="0" y="0" width="${xs(7) + 4}" height="${H}" fill="var(--color-surface-strong)" opacity=".55"/><line x1="${8 * W / 20 + 2}" x2="${8 * W / 20 + 2}" y1="0" y2="${H}" stroke="var(--color-text)"/><path d="${d}" fill="none" stroke="var(--color-text)" stroke-width="1.8"/>${post.length ? `<circle cx="${xs(last)}" cy="${H - all[last] / mx * H}" r="3.5" fill="var(--color-accent)"/>` : ''}</svg>`;
+  };
+  const row1 = st.wait
+    ? `<div class="fucard__row"><div><div class="fucard__ver">IDT 2026.12 <span class="fucard__meta">· MEP le 4 nov. · périmètre à donner</span></div><p class="fucard__phrase">Le premier relevé attend les pages à suivre.</p></div><div class="fucard__num"><span class="badge" data-status="A_VALIDER">À répondre</span></div><a class="btn btn--sm btn--primary" href="#">Répondre</a></div>`
+    : (() => { const s = POST_ALL.sessions[n - 1], p = pct(s, mean(REF.sessions)); return `<div class="fucard__row"><div><div class="fucard__ver">IDT 2026.12 <span class="fucard__meta">· MEP le 4 nov. · ${st.closed ? 'clos, bilan : succès' : `semaine ${n} sur 12`}</span></div><p class="fucard__phrase">${st.closed ? 'Adoption installée ; « Tout supprimer » est devenu un geste courant.' : n === 1 ? 'Première semaine : un peu plus de sessions qu’avant, trop tôt pour conclure.' : 'Adoption en hausse depuis la MEP ; la suppression groupée prend.'}</p></div>
+      <div class="fucard__num"><span class="fucard__big"><b class="num">${fmt(s)}</b><span data-trend="${trendOf(p)}">${deltaText(p)}</span></span><small>sessions la dernière semaine, contre la référence</small>${spark(REF.sessions, POST_ALL.sessions.slice(0, n))}</div>
+      <a class="btn btn--sm" href="#">Voir le suivi</a></div>`; })();
+  const row2 = `<div class="fucard__row"><div><div class="fucard__ver">IDT 2026.09 <span class="fucard__meta">· MEP le 2 sept. · clos, bilan : mitigé</span></div><p class="fucard__phrase">Usage stable, le nouveau filtre reste peu employé.</p></div>
+      <div class="fucard__num"><span class="fucard__big"><b class="num">288</b><span data-trend="flat">+4 %</span></span><small>sessions la dernière semaine, contre la référence</small>${spark([270,281,276,290,284,272,279,285],[281,290,286,293,288,284,291,287,289,292,286,288])}</div>
+      <a class="btn btn--sm" href="#">Voir le suivi</a></div>`;
+  document.getElementById('fucard').innerHTML = row1 + row2;
+}
+
+document.querySelectorAll('[data-state]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-state]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  render(b.dataset.state); renderCard(b.dataset.state);
+}));
+render('mid'); renderCard('mid');
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => render(currentState), 120); });
+</script>
+</body>
+</html>
