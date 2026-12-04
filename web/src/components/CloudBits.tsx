@@ -101,7 +101,7 @@ export function Rapatrier({ view, where, now: nowProp }: RapatrierProps) {
   );
   const button = (
     <button type="button" className="btn btn--sm" aria-busy={busy ? 'true' : undefined} aria-disabled={busy ? 'true' : undefined} onClick={() => void launch()}>
-      {busy ? <span className="rapat__spin" aria-hidden="true" /> : <PullIcon />}
+      {busy ? <span className="rapat__busy" aria-hidden="true" /> : <PullIcon />}
       <span>{busy ? 'Vérification…' : 'Rapatrier'}</span>
     </button>
   );

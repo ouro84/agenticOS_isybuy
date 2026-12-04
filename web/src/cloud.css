@@ -1,50 +1,50 @@
 /* Runs cloud rapatriés (#7, ADR-0056, maquette validée docs/design/cloud-7/maquette.html) : marque « Cloud », bouton
-   « Rapatrier », rangées de la fiche du run et bloc « Routine cloud » de la fiche d'action (même idiome que « Planification »). */
+   « Rapatrier », rangées de la fiche du run et bloc « Routine cloud » de la fiche d'action (même idiome que « Planification »).
+   Tailles, espaces et bords en jetons (tokens.css) ; seules les tailles de glyphe restent en px, comme dans la planification. */
 
 /* Marque « Cloud » : contour encre et nuage, une provenance, ni un statut (jamais sa couleur) ni la plaque nuit d'« Auto ». */
-.history-tag--cloud { gap: 4px; background: var(--color-surface); border-color: var(--color-border-strong); color: var(--color-text); }
+.history-tag--cloud { gap: var(--space-1); background: var(--color-surface); border-color: var(--color-border-strong); color: var(--color-text); }
 .history-tag--cloud .glyph { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; flex: none; }
 
 /* « Rapatrier » : en tête de l'Historique et au pied du bloc « Routine cloud ». */
-.rapat { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
-.rapat__state { margin: 0; font-size: 13.5px; color: var(--color-text-muted); min-width: 0; overflow-wrap: anywhere; }
-.rapat__state b { color: var(--color-text); font-weight: 600; }
+.rapat { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
+.rapat__state { margin: 0; font-size: var(--text-small); color: var(--color-text-muted); min-width: 0; overflow-wrap: anywhere; }
+.rapat__state b { color: var(--color-text); font-weight: var(--weight-medium); }
 .rapat__state a { color: inherit; text-underline-offset: 3px; }
 .rapat__state[data-tone='panne'] b { color: var(--color-status-panne); }
-.rapat__error { margin: 0; flex-basis: 100%; font-size: 13.5px; color: var(--color-status-panne); overflow-wrap: anywhere; }
-.rapat .icon, .routine__bar .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; flex: none; }
+.rapat__error { margin: 0; flex-basis: 100%; font-size: var(--text-small); color: var(--color-status-panne); overflow-wrap: anywhere; }
+.rapat .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; flex: none; }
 .rapat .btn[aria-busy='true'] { cursor: progress; }
-.rapat__spin { width: 14px; height: 14px; flex: none; border: 2px solid var(--color-border-strong); border-top-color: var(--color-text); border-radius: 50%; animation: rapat-spin 0.9s linear infinite; }
-@keyframes rapat-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .rapat__spin { animation: none; border-top-color: var(--color-border-strong); } }
+/* Vérification en cours : anneau fixe aux couleurs EN_COURS, jamais une roue qui tourne (DESIGN.md, « Don't » : rien ne tourne en continu). */
+.rapat__busy { width: 14px; height: 14px; flex: none; border: 2px solid var(--color-border-strong); border-top-color: var(--color-status-en-cours); border-right-color: var(--color-status-en-cours); border-radius: 50%; }
 
-/* Fiche du run : rangée « Exécution », précisions sous une valeur, cause d'un passage sans dépôt. */
-.cloudrow { display: inline-flex; align-items: center; gap: 6px; }
+/* Fiche du run : rangée « Exécution » et précisions sous une valeur. */
+.cloudrow { display: inline-flex; align-items: center; gap: var(--space-2); }
 .cloudrow .glyph { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; flex: none; }
-.run-kv dd .run-kv__note { display: block; font-size: 13px; color: var(--color-text-muted); overflow-wrap: anywhere; }
+.run-kv dd .run-kv__note { display: block; font-size: var(--text-s); color: var(--color-text-muted); overflow-wrap: anywhere; }
 .run-kv dd a { color: inherit; text-underline-offset: 3px; }
 
 /* Bloc « Routine cloud » : lecture seule, iZy OS ne modifie jamais la routine (D355, D363). */
-.routine { display: grid; gap: 14px; min-width: 0; }
+.routine { display: grid; gap: var(--space-3); min-width: 0; }
 .routine * { min-width: 0; overflow-wrap: anywhere; }
-.routine__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.routine__name { font-family: var(--font-mono); font-size: 13px; color: var(--color-text-muted); }
+.routine__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.routine__name { font-family: var(--font-mono); font-size: var(--text-s); color: var(--color-text-muted); }
 .routine__state { --badge-fg: var(--color-on-plate); --badge-bg: var(--color-plate); text-transform: none; letter-spacing: 0; }
 .routine__state[data-state='off'] { --badge-fg: var(--color-status-arrete); --badge-bg: var(--color-status-arrete-soft); }
 .routine__state[data-state='none'] { --badge-fg: var(--color-text-muted); --badge-bg: var(--color-surface-strong); }
 .routine__state .glyph { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; flex: none; }
-.routine__facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: baseline; margin: 0; padding: 10px 12px; background: var(--color-surface-hover); border: 1px solid var(--color-border); }
-.routine__facts dt { font-size: 13px; color: var(--color-text-muted); }
-.routine__facts dd { margin: 0; font-size: 14.5px; color: var(--color-text); }
-.routine__facts dd b { font-family: var(--font-display); font-weight: 700; }
+.routine__facts { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); align-items: baseline; margin: 0; padding: var(--space-2) var(--space-3); background: var(--color-surface-hover); border: var(--border-width) solid var(--color-border); }
+.routine__facts dt { font-size: var(--text-s); color: var(--color-text-muted); }
+.routine__facts dd { margin: 0; font-size: var(--text-m); color: var(--color-text); }
+.routine__facts dd b { font-family: var(--font-display); font-weight: var(--weight-bold); }
 .routine__facts a { color: inherit; text-underline-offset: 3px; }
 .routine__facts .badge { vertical-align: 1px; }
-.routine__why { margin: 0; font-size: 14px; color: var(--color-text-muted); line-height: 1.5; }
-.routine__why strong { color: var(--color-text); font-weight: 600; }
-.routine__why code { font-family: var(--font-mono); font-size: 13px; }
-.routine__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-top: 1px solid var(--color-border); padding-top: 14px; }
-.routine__steps { margin: 0; padding-left: 22px; display: grid; gap: 8px; font-size: 14px; line-height: 1.5; color: var(--color-text); }
-.routine__steps code { font-family: var(--font-mono); font-size: 13px; }
-.routine__cmd { display: block; margin-top: 4px; font-family: var(--font-mono); font-size: 13px; padding: 7px 10px; background: var(--color-surface-hover); border: 1px dashed var(--color-border-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
-.routine__warn { margin: 0; padding: 10px 12px; border: 1px solid var(--color-status-partiel); background: var(--color-status-partiel-soft); font-size: 14px; line-height: 1.45; color: var(--color-text); }
-.routine__warn code { font-family: var(--font-mono); font-size: 13px; }
+.routine__why { margin: 0; font-size: var(--text-small); color: var(--color-text-muted); line-height: 1.5; }
+.routine__why strong { color: var(--color-text); font-weight: var(--weight-medium); }
+.routine__why code { font-family: var(--font-mono); font-size: var(--text-s); }
+.routine__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); border-top: var(--border-width) solid var(--color-border); padding-top: var(--space-3); }
+.routine__steps { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-2); font-size: var(--text-small); line-height: 1.5; color: var(--color-text); }
+.routine__steps code { font-family: var(--font-mono); font-size: var(--text-s); }
+.routine__cmd { display: block; margin-top: var(--space-1); font-family: var(--font-mono); font-size: var(--text-s); padding: var(--space-2) var(--space-3); background: var(--color-surface-hover); border: var(--border-width) dashed var(--color-border-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
+.routine__warn { margin: 0; padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--color-status-partiel); background: var(--color-status-partiel-soft); font-size: var(--text-small); line-height: 1.45; color: var(--color-text); }
+.routine__warn code { font-family: var(--font-mono); font-size: var(--text-s); }

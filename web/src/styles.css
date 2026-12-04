@@ -1614,6 +1614,14 @@ main:focus-visible {
     right: 2px;
   }
 }
+/* ≤ 420 px : l'onglet « Aujourd'hui » (#48) rendait 32 px de plus et la barre débordait de 14 px à 375 px (défilement
+   horizontal sur tous les écrans, vu au passage d'impeccable de #7). La marque mène à la même page que l'onglet : elle sort de
+   la barre, l'onglet garde la marque de page courante. */
+@media (max-width: 420px) {
+  .topbar .brand {
+    display: none;
+  }
+}
 /* ≤ 560 px : les onglets passent en pictogrammes (cibles de 32 px, nom gardé pour les lecteurs d'écran). À 375 px,
    la barre en texte demandait 472 px : les commandes (iZy, Commandes, son, thème) débordaient à droite. */
 @media (max-width: 560px) {
