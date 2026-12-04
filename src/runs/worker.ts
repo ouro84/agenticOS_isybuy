@@ -4,7 +4,7 @@
 // Stop : stop.request est lu avant le pid, à chaque tour d'attente, juste après la prise de place, puis surveillé
 // pendant le runner ; le worker tue l'arbre (jamais après `exit`) et écrit lui-même ARRETE.
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { currentConfig } from '../config.ts';
@@ -27,7 +27,8 @@ import type { Action, ClaudeAction, PrepareStep, TriggerRule } from '../registry
 import { continuationCostByModel, differentialCost, referenceCost } from './continue.ts';
 import { correctionsContextFor } from './corrections.ts';
 import { readJsonFile, runAutoFollowUp } from './auto.ts';
-import { DEPOT_COPY, readDepot, readPassage } from '../cloud/depot.ts';
+import { DEPOT_COPY, DEPOTS_DIR, readDepot, readPassage } from '../cloud/depot.ts';
+import { processRetrieval } from '../cloud/retrieve.ts';
 import { readRunCloud } from '../cloud/run-cloud.ts';
 import { readEventsBlock, readTriggerTable, registryTriggerTable, runDeclenchements, sameTriggerTable, TABLE_MISMATCH_REASON } from './declenche.ts';
 import type { RefusedTable } from './declenche.ts';
@@ -438,6 +439,17 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
         const corrections = action.corrections !== undefined && !meta.parentRunId
           ? correctionsContextFor(id, currentConfig().values.operatorName)
           : null;
+        // Rapatriement cloud (ADR-0056) : `out_dir` = dossier du run, déduit de son id ; page de dépôt de la configuration.
+        let depots: { outDir: string; page: string } | null = null;
+        if (action.provides === 'depots') {
+          const page = currentConfig().values.cloudDropPage;
+          if (page === null) {
+            fail('cloudDropPage absente de la configuration : rapatriement cloud coupé');
+            return;
+          }
+          mkdirSync(runPath(id, DEPOTS_DIR), { recursive: true });
+          depots = { outDir: runPath(id), page };
+        }
         let spawnedAt: number | null = null;
         let bootWritten = false;
         const run = await runClaude(action, {
@@ -460,6 +472,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
           ...(subjectContext !== null && { subjectContext }),
           ...(activeText !== null && { activeSubjects: { block: activeText } }),
           ...(corrections !== null && { corrections }),
+          ...(depots !== null && { depots }),
           // Journal de débogage (#85) : sur demande de la configuration, dans le dossier du run (jamais lu du meta.json).
           ...(currentConfig().values.claudeDebugLog && { debugFile: runPath(id, CLAUDE_DEBUG_FILE) }),
         });
@@ -585,6 +598,11 @@ function finishClaude(id: string, meta: RunMeta, action: ClaudeAction, run: Clau
     permissionDenials: run.result?.permission_denials ?? null,
     ...resume,
   });
+  // Rapatriement cloud (ADR-0056) : dépôts relus et lancés un par un, passages sans dépôt, cloud.json. Issue OK ou PARTIEL
+  // écrite par ce worker seulement ; ne lève jamais.
+  if (finished !== null && (outcome.status === 'OK' || outcome.status === 'PARTIEL') && action.provides === 'depots' && !meta.parentRunId) {
+    processRetrieval(id, finalText ?? '', (line) => appendTranscript(id, { stream: 'system', line }));
+  }
   // Sonde d'événements (ADR-0052) : seulement pour une action dont l'instantané déclare `declenche` (posé depuis le
   // registre au lancement), run sans parent, issue OK ou PARTIEL écrite par ce worker. Un bloc absent n'écrit rien.
   if (finished !== null && (outcome.status === 'OK' || outcome.status === 'PARTIEL') && !meta.parentRunId && action.declenche !== undefined) {

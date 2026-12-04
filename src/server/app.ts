@@ -56,6 +56,7 @@ import { isOpenBlockedOutput, MAX_PREVIEW_BYTES, openVerified, PREVIEW_EXTENSION
 import type { FileOpener, OpenFs } from './open.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
+import { cloudFileReader, cloudHealth } from './cloud.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
 import { buildDecideQueue, decideKindOf, echeanceOf, isBrouillonPending, localDay, isBrouillonRun, isRecettePending, isRecetteRun } from './decide.ts';
 import { decidePieces, isPiecesRun, loadPieceDecisions, MAX_PENDING_PIECES, piecesViewOf, runPiecesOf } from './pieces.ts';
@@ -608,6 +609,7 @@ export function createApp(options: AppOptions): Hono {
     // Entrée mal formée : l'action retombe à « après 5 » et la commande refuse d'écrire tant qu'elle reste.
     return read.warnings.map((warning, n) => ({ id: `autonomie:${n}`, message: `${warning}. Corriger le fichier.`, at, level: 'warning' as const }));
   };
+  const readCloud = cloudFileReader();
   const runHealth = (view: RegistryView): HealthEntry[] => {
     const now = healthNow();
     const runs = index.list();
@@ -621,6 +623,8 @@ export function createApp(options: AppOptions): Hono {
         entries.push({ id: 'connecteurs', message: `analyse du dernier passage de la sonde des connecteurs impossible : ${messageOf(error)}`, at: new Date(now).toISOString() });
       }
     }
+    // Runs cloud (ADR-0056) : rapatriement en retard, routine absente ou désactivée.
+    entries.push(...cloudHealth(view.registry.actions, runs, now, currentConfig().values.cloudDropPage, readCloud));
     return entries;
   };
 

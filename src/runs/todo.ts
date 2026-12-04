@@ -176,7 +176,7 @@ export function todoFileContent(list: TodoList): { schemaVersion: 1; truncated: 
 }
 
 /** Rôles à cache dont une lecture réussie est silencieuse : la to-do (ADR-0030), l'agenda et les attentes (ADR-0055). */
-const QUIET_ROLES: ReadonlySet<unknown> = new Set(['todo', 'agenda', 'attentes']);
+const QUIET_ROLES: ReadonlySet<unknown> = new Set(['todo', 'agenda', 'attentes', 'depots']);
 
 /**
  * Lecture réussie (OK ou PARTIEL) d'une action qui fournit `todo`, `agenda` ou `attentes` : silencieuse. Elle n'entre ni

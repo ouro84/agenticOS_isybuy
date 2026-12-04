@@ -32,6 +32,7 @@ export function providedPreamblePath(provides: unknown): string | null {
   if (provides === 'todo') return todoPreamblePath();
   if (provides === 'agenda') return path.join(AGENTICOS_ROOT, 'prompts', '_agenda.md');
   if (provides === 'attentes') return path.join(AGENTICOS_ROOT, 'prompts', '_attentes.md');
+  if (provides === 'depots') return path.join(AGENTICOS_ROOT, 'prompts', '_depots.md');
   return null;
 }
 
@@ -422,6 +423,8 @@ export async function runClaude(
      * des pièces, dossier `corrections/` ajouté aux `--add-dir`. Jamais lu dans l'instantané.
      */
     corrections?: { addDir: string; line: string };
+    /** Rapatriement cloud (ADR-0056) : voir ClaudeInputParts.depots. */
+    depots?: { outDir: string; page: string };
     /** Journal de débogage de claude (#85), dans le dossier du run ; absent : pas de `--debug-file`. */
     debugFile?: string;
   },
@@ -472,6 +475,26 @@ export interface ClaudeInputParts {
   subjectContext?: { addDir: string | null; block: string };
   activeSubjects?: { block: string };
   corrections?: { addDir: string; line: string };
+  /**
+   * Rapatriement cloud (ADR-0056) : dossier `out_dir` (le dossier du run, calculé par le worker depuis son id) et page de
+   * dépôt (configuration). L'écriture n'est ouverte qu'au sous-dossier `depots/`, où `ArtifactData list` enregistre la
+   * collection ; jamais lu dans l'instantané.
+   */
+  depots?: { outDir: string; page: string };
+}
+
+/** Règle d'écriture du seul dossier `<outDir>/depots/` : chemin absolu au format des règles (`//c/…`, ADR-0056). */
+export function depotsEditRule(outDir: string): string {
+  const posix = path.resolve(outDir, DEPOTS_SUBDIR).replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
+  return `Edit(/${posix}/**)`;
+}
+
+/** Sous-dossier du run où `ArtifactData list` enregistre la collection `depots` (même nom que DEPOTS_DIR de src/cloud/depot.ts). */
+const DEPOTS_SUBDIR = 'depots';
+
+/** Ligne finale de la consigne du rapatriement : page et dossier, valeurs de l'OS seulement. */
+export function depotsLine(outDir: string, page: string): string {
+  return `Page de dépôt : ${page}\nDossier out_dir : ${outDir}`;
 }
 
 /**
@@ -517,6 +540,16 @@ export function composeClaudeInput(action: ClaudeSnapshot, options: ClaudeInputP
     if (systemPrompt) systemTail = `${systemTail === '\n' ? '' : systemTail}\n\n${options.corrections.line}`;
     else prompt = `${prompt.trimEnd()}\n\n${options.corrections.line}`;
     action = { ...action, prompt, addDirs: [...(Array.isArray(action.addDirs) ? action.addDirs : []), options.corrections.addDir] };
+  }
+  // Rapatriement cloud (ADR-0056) : ligne finale, dossier `depots/` en --add-dir et règle d'écriture bornée à lui seul.
+  if (options.depots !== undefined) {
+    if (systemPrompt || isSkillMode(action)) throw new LaunchError('rapatriement cloud : consigne en ligne seulement');
+    prompt = `${prompt.trimEnd()}\n\n${depotsLine(options.depots.outDir, options.depots.page)}`;
+    action = {
+      ...action, prompt,
+      addDirs: [...(Array.isArray(action.addDirs) ? action.addDirs : []), path.join(options.depots.outDir, DEPOTS_SUBDIR)],
+      allowedTools: [...(Array.isArray(action.allowedTools) ? action.allowedTools : []), depotsEditRule(options.depots.outDir)],
+    };
   }
   // Skill nommé : une commande `/skill` ne s'étend qu'en tête de message. Le préambule passe donc par le prompt
   // système ajouté, et l'entrée standard ne porte que la consigne. `skill_file` : tout sur stdin (préambule, outils

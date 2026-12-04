@@ -88,7 +88,7 @@ interface ActionBase {
 }
 
 /** Rôles qu'une action peut fournir à l'OS (ADR-0030, clé de manifeste `fournit`) : liste fermée. */
-export const PROVIDES_KINDS = ['todo', 'proposition-notion', 'recette', 'pieces', 'brouillon', 'agenda', 'attentes'] as const;
+export const PROVIDES_KINDS = ['todo', 'proposition-notion', 'recette', 'pieces', 'brouillon', 'agenda', 'attentes', 'depots'] as const;
 export type ProvidesKind = (typeof PROVIDES_KINDS)[number];
 
 export interface ClaudeAction extends ActionBase {
@@ -220,10 +220,10 @@ export const SUBAGENT_TOOLS = ['Agent', 'Task'] as const;
 export const PROBE_FORBIDDEN_TOOLS = ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Agent', 'Task'] as const;
 /**
  * Rôles de lecture sans personne devant (#48, ADR-0055) : l'OS les lance seul (démarrage, ouverture de l'écran) et ils
- * lisent du texte externe (invitations, commentaires Jira). Même bornage qu'une sonde : `PROBE_FORBIDDEN_TOOLS` en
+ * lisent du texte externe (invitations, commentaires Jira ; dépôts et passages des routines cloud, ADR-0056). Même bornage qu'une sonde : `PROBE_FORBIDDEN_TOOLS` en
  * `--disallowedTools`, jamais de `proposable_tools`.
  */
-export const UNATTENDED_READ_ROLES = ['agenda', 'attentes'] as const;
+export const UNATTENDED_READ_ROLES = ['agenda', 'attentes', 'depots'] as const;
 
 /**
  * Étape de préparation d'une action claude (ADR-0019). Registre et instantané ont la même forme : chemins résolus,

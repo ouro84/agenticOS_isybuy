@@ -80,3 +80,18 @@
 # Le CLI relit la clé à chaque départ ; le serveur, qui affiche le plafond, la prend au redémarrage. Défaut : 10.
 # Une valeur écrite mais invalide (négative, au-delà de 100, non entière, texte) vaut 0 : garde-fou fermé, avec un avertissement.
 # autoRunsPerDay: 10
+
+# Runs cloud (#7, ADR-0056) : une action `cloud: true` tourne aussi sur claude.ai, poste éteint, par une routine
+# « iZy OS · <action> » ; son compte rendu est déposé dans une page claude.ai puis rapatrié par l'action cloud-rapatrier.
+# Page de dépôt (adresse claude.ai d'un artefact privé). Sans elle, le déport est coupé : ni paquet, ni rapatriement.
+# cloudDropPage: 'https://claude.ai/artifact/AbCdEf123456'
+# Heure de construction des paquets, HH:MM (tâche \AgenticOS\cloud-paquet). Défaut : 16:00.
+# cloudPackTime: '16:00'
+# Chemin du dossier d'état vu depuis la racine du OneDrive, tel que la routine le lit. Défaut : déduit de stateDir.
+# cloudDrivePath: 'Documents/AgenticOS/state'
+# Connecteurs claude.ai attachés aux routines, par nom d'outil (mcp__claude_ai_<Nom>__…) : uuid et adresse.
+# cloudConnectors: { Notion: { uuid: 00000000-0000-0000-0000-000000000000, url: 'https://mcp.notion.com/mcp' } }
+# Environnement claude.ai des routines (env_…).
+# cloudEnvironmentId: env_0000000000000000
+# Identifiants de modèle des routines, par alias. Défaut : les modèles du jour.
+# cloudModelIds: { haiku: claude-haiku-5-5, sonnet: claude-sonnet-5-5, opus: claude-opus-5-5 }
