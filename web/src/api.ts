@@ -3,6 +3,7 @@ import type { CreateSubjectPayload } from './createSubjectModel.ts';
 import { decisionBody } from './refusalModel.ts';
 import type { RefusalDraft } from './refusalModel.ts';
 import type { PlanningView } from './planningApi.ts';
+import type { FollowupCard, FollowupResponse, RunReleves } from './followupModel.ts';
 
 export type RunStatus =
   | 'OK'
@@ -340,6 +341,8 @@ export interface Declenchement {
 export interface RunDetail extends RunSummary {
   /** Départs de la sonde d'événements (#46), revalidés par le serveur ; null ou absent hors run de sonde. */
   declenchements?: Declenchement[] | null;
+  /** Ce qu'un run de relevé a enregistré (#159, R209) ; null hors run de relevé, absent d'un serveur plus ancien. */
+  releves?: RunReleves | null;
   /** Clé d'événement du déclencheur (#45), pour diagnostiquer ; null ou absente hors run de déclencheur. */
   automaticKey?: string | null;
   /** Sujet du run (ADR-0029) ; null sans rattachement ou sans index de sujets. */
@@ -1158,6 +1161,8 @@ export interface SubjectDetail {
   pendingPieces?: PendingPiece[];
   /** Action `fournit: pieces` du registre (bouton « Collecter le contexte ») ; null sans elle, absent d'un serveur plus ancien. */
   collect?: { actionId: string } | null;
+  /** Résumé du suivi post-livraison pour l'encart (#159, ADR-0057) ; null sans suivi, absent d'un serveur plus ancien : pas d'encart. */
+  followup?: FollowupCard | null;
 }
 
 // --- Documents d'un sujet (ADR-0033) : copie à l'identique des types de `src/subjects/documents.ts` ---------------------
@@ -1323,6 +1328,17 @@ export const fetchSubjects = (signal?: AbortSignal): Promise<SubjectsResponse> =
 
 export const fetchSubject = (id: string, signal?: AbortSignal): Promise<SubjectDetail> =>
   getJson<SubjectDetail>(`/api/subjects/${encodeURIComponent(id)}`, signal);
+
+/** Suivis post-livraison d'un sujet, écarts compris (#159) : `GET /api/subjects/:id/suivi`. 404 sujet inconnu. */
+export const fetchFollowup = (id: string, signal?: AbortSignal): Promise<FollowupResponse> =>
+  getJson<FollowupResponse>(`/api/subjects/${encodeURIComponent(id)}/suivi`, signal);
+
+/** « Clore le suivi » : lance le dernier relevé qui rend le bilan (`{ runId }`). 404 suivi inconnu, 409 déjà clos ou clôture en cours, 422 refus du CLI. */
+export async function closeFollowup(subjectId: string, versionId: string, signal?: AbortSignal): Promise<{ runId: string }> {
+  const { status, body } = await postJson(`/api/subjects/${encodeURIComponent(subjectId)}/suivi/${encodeURIComponent(versionId)}/clore`, {}, signal);
+  if (typeof body.runId !== 'string') throw new ApiError(status, 'Réponse inattendue du serveur : aucun identifiant de run.');
+  return { runId: body.runId };
+}
 
 // --- Sujet créé localement, proposé dans Notion (#38, ADR-0037) -------------------------------------------------------
 

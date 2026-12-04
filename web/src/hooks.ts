@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ApiError, fetchActions, fetchAgenda, fetchAttentes, fetchHealth, fetchRun, fetchRuns, fetchSubject, fetchSubjects, fetchTodo, markRead, markUnread, stopRun } from './api.ts';
+import { ApiError, fetchActions, fetchAgenda, fetchAttentes, fetchFollowup, fetchHealth, fetchRun, fetchRuns, fetchSubject, fetchSubjects, fetchTodo, markRead, markUnread, stopRun } from './api.ts';
 import type { ActionsResponse, AgendaView, AttentesView, HealthResponse, RunDetail, RunFilters, RunsResponse, SubjectDetail, SubjectsResponse, TodoView } from './api.ts';
+import type { FollowupResponse } from './followupModel.ts';
 import { getLinkState, subscribe, subscribeLinkState, throttle } from './events.ts';
 import type { BusEvent, LinkState } from './events.ts';
 import { statusLabel, tokenMs } from './format.ts';
@@ -152,6 +153,10 @@ export const useSubjects = (enabled = true): Poll<SubjectsResponse> =>
 /** Page d'un sujet : relue avec les runs, comme la liste. */
 export const useSubject = (id: string): Poll<SubjectDetail> =>
   useLiveQuery<SubjectDetail>((signal) => fetchSubject(id, signal), `subject:${id}`, listChanged);
+
+/** Suivis post-livraison d'un sujet (#159) : relus avec la liste des runs, un relevé ou un bilan arrive par un run. */
+export const useFollowup = (id: string): Poll<FollowupResponse> =>
+  useLiveQuery<FollowupResponse>((signal) => fetchFollowup(id, signal), `followup:${id}`, listChanged);
 
 /** Détail d'un run : rechargé sur un `run` ou un `end` de son id, et après chaque (re)connexion. */
 export const useRun = (id: string): Poll<RunDetail> =>

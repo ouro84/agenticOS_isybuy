@@ -11,6 +11,7 @@ import { notionChipStatus } from '../notionLinkModel.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { defaultStep, endText, jiraHref, launchTarget, noteText, offRouteRuns, reminders, stateWord, stepsWithoutAction, stepsWithoutActionText } from '../subjectModel.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
+import { FollowupCardPanel } from './FollowupCard.tsx';
 import { SkeletonZone } from './Skeleton.tsx';
 import { SubjectSkeleton } from './skeletons/DetailSkeletons.tsx';
 import { Panel, ZoneHeader } from './Hud.tsx';
@@ -290,6 +291,9 @@ function Body({ data, reload }: { data: SubjectDetail; reload: () => void }) {
         </div>
         {timeline ? <NextBlock data={data} timeline={timeline} pick={pick} reload={reload} shared={shared} /> : null}
       </Panel>
+
+      {/* Suivi post-livraison (#159) : sous le bandeau, avant les alertes ; un serveur plus ancien n'envoie pas `followup`. */}
+      <FollowupCardPanel subjectId={subject.id} card={data.followup} />
 
       {subject.warnings.length > 0 ? (
         <div className="formalert" data-status="warn" role="status">
