@@ -163,6 +163,12 @@ export interface ClaudeAction extends ActionBase {
    * repris d'un meta.json ni d'une suite. Absent pour presque toutes les actions.
    */
   declenche?: TriggerRule[];
+  /**
+   * Déport cloud (#7, ADR-0056, clé de manifeste `cloud`) : le fournisseur permet à l'action de tourner sur claude.ai,
+   * poste éteint ; le chargeur vérifie l'éligibilité (src/cloud/eligibility.ts). Sans `cloudDropPage` en configuration,
+   * sans effet. Instantané : jamais repris d'un meta.json.
+   */
+  cloud?: true;
 }
 
 /** Ligne de la table `declenche` d'une sonde : événement de type `evenement` lance `action` avec ces `params` (gabarits). */

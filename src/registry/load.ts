@@ -10,6 +10,7 @@ import type { Pair, YAMLMap } from 'yaml';
 import { isProposableToolName } from '../runs/proposals.ts';
 import { runsDir, stateDir } from '../runs/store.ts';
 import { isInside } from '../paths.ts';
+import { cloudProblem } from '../cloud/eligibility.ts';
 import { CORRECTIONS_BOUNDS, CORRECTIONS_DEFAULTS, type CorrectionsRule } from '../quality/corrections.ts';
 import { DEFAULT_TIMEOUT_MS, parseDuration } from './duration.ts';
 import { readJourneys, resolveJourneys } from './journeys.ts';
@@ -100,7 +101,7 @@ const COMMON_KEYS = [
   'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'description', 'details', 'state_of', 'fournit', 'echeance',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
-  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'hooks', 'setting_sources', 'agent', 'contexte_sujet', 'contexte_sujets', 'corrections', 'declenche'],
+  claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'hooks', 'setting_sources', 'agent', 'contexte_sujet', 'contexte_sujets', 'corrections', 'declenche', 'cloud'],
   script: ['command', 'args'],
   'cloud-trigger': ['trigger_id'],
 };
@@ -1020,7 +1021,15 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     // Sonde d'événements (ADR-0052) : table lue ici, cibles vérifiées une fois le registre chargé (checkTriggerRefs).
     const triggerNode = node('declenche');
     const triggers = triggerNode === undefined ? undefined : readTriggerRules(triggerNode, id, (at, message) => fail('declenche', message, at), lineOf);
+    // Déport cloud (#7, ADR-0056) : booléen ; l'éligibilité se vérifie sur l'action entière, une fois construite.
+    let cloud: true | undefined;
+    const cloudNode = node('cloud');
+    if (cloudNode !== undefined && !(isScalar(cloudNode) && cloudNode.value === null)) {
+      if (!isScalar(cloudNode) || typeof cloudNode.value !== 'boolean') fail('cloud', 'doit être un booléen (true ou false)', cloudNode);
+      else if (cloudNode.value) cloud = true;
+    }
     const extras = {
+      ...(cloud !== undefined && { cloud }),
       ...(corrections !== undefined && { corrections }),
       ...(triggers !== undefined && { declenche: triggers.rules }),
       ...(subjectContext !== undefined && { subjectContext }),
@@ -1081,6 +1090,11 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     if (triggerId !== undefined) action = { ...base, runner, triggerId };
   }
 
+  // Une action `cloud: true` inéligible est écartée avec sa raison (R191, R4).
+  if (errors.length === 0 && action?.runner === 'claude' && action.cloud === true) {
+    const problem = cloudProblem(action);
+    if (problem !== null) fail('cloud', `inéligible au cloud : ${problem}`, node('cloud'));
+  }
   if (errors.length > 0 || action === undefined) {
     ctx.errors.push(...errors);
     return;

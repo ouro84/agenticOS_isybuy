@@ -58,6 +58,30 @@ export interface UserConfig {
   defaultModel: DefaultModel;
   /** Plafond des départs de déclencheur par jour local (#45, ADR-0050) ; 0 coupe tout départ automatique d'événement. */
   autoRunsPerDay: number;
+  /**
+   * Page claude.ai de dépôt des runs cloud (#7, ADR-0056) : `https://claude.ai/artifact/<id>`. null : déport cloud coupé,
+   * `cloud: true` des manifestes ignoré sans erreur.
+   */
+  cloudDropPage: string | null;
+  /** Heure locale (`HH:MM`) de la tâche qui reconstruit les paquets cloud (D369). */
+  cloudPackTime: string;
+  /**
+   * Chemin du dossier d'état vu depuis la racine du OneDrive (`Documents/…/state`), barres obliques. null : déduit de
+   * `stateDir` relatif à `%OneDriveCommercial%` ou `%OneDrive%` (cloudDrivePathOf).
+   */
+  cloudDrivePath: string | null;
+  /** Connecteurs claude.ai par nom (`Notion`, `Microsoft_365`) : identifiant et adresse, pour le corps d'une routine. */
+  cloudConnectors: Record<string, CloudConnector>;
+  /** Environnement cloud des routines (`env_…`) ; null : celui que claude.ai choisit par défaut. */
+  cloudEnvironmentId: string | null;
+  /** Identifiant complet de modèle par alias, pour le corps d'une routine (le cloud n'accepte pas l'alias). */
+  cloudModelIds: Record<'haiku' | 'sonnet' | 'opus', string>;
+}
+
+/** Connecteur claude.ai attaché à une routine (ADR-0056). */
+export interface CloudConnector {
+  uuid: string;
+  url: string;
 }
 
 /** `defaultModel` : un alias du choix au lancement, ou `inherit` (une clé YAML à `null` vaut absente, donc défaut). */
@@ -68,8 +92,44 @@ export type ConfigKey = keyof UserConfig;
 export const CONFIG_KEYS: readonly ConfigKey[] = [
   'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'taskFolders', 'scheduleFolder', 'operatorName',
   'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'subjectsDir', 'jiraBrowseUrl', 'claudeDebugLog',
-  'defaultModel', 'autoRunsPerDay',
+  'defaultModel', 'autoRunsPerDay', 'cloudDropPage', 'cloudPackTime', 'cloudDrivePath', 'cloudConnectors', 'cloudEnvironmentId',
+  'cloudModelIds',
 ];
+
+/** Page de dépôt claude.ai (ADR-0056) : adresse d'un artefact, rien d'autre. */
+export const CLOUD_DROP_PAGE_PATTERN = /^https:\/\/claude\.ai\/artifact\/[A-Za-z0-9_-]{6,64}$/;
+/** Heure `HH:MM` sur 24 h. */
+export const CLOCK_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+/** Chemin dans le OneDrive : segments sans `..`, sans caractère interdit, séparés par `/`. */
+export const DRIVE_PATH_PATTERN = /^(?!.*(?:^|\/)\.{1,2}(?:\/|$))[^\\/:*?"<>|\r\n\0]{1,120}(?:\/[^\\/:*?"<>|\r\n\0]{1,120}){0,15}$/;
+/** Nom d'un connecteur claude.ai tel qu'il apparaît dans `mcp__claude_ai_<Nom>__<outil>`. */
+export const CONNECTOR_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const ENV_ID_PATTERN = /^env_[A-Za-z0-9]{8,64}$/;
+const MODEL_ID_PATTERN = /^claude-[a-z0-9.-]{3,60}$/;
+/** Heure par défaut de la reconstruction des paquets (D369) : 16:00, hors créneaux de midi. */
+export const DEFAULT_CLOUD_PACK_TIME = '16:00';
+/** Identifiants complets des modèles d'une routine ; la configuration les remplace quand une famille change. */
+export const DEFAULT_CLOUD_MODEL_IDS: Readonly<Record<'haiku' | 'sonnet' | 'opus', string>> = {
+  haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5',
+};
+const MAX_CLOUD_CONNECTORS = 16;
+
+/**
+ * Chemin du dossier d'état dans le OneDrive (ADR-0056) : `cloudDrivePath`, sinon `stateDir` relatif à la racine du
+ * OneDrive professionnel ou personnel. null : dossier d'état hors OneDrive, le cloud ne peut pas lire le paquet.
+ */
+export function cloudDrivePathOf(values: UserConfig, env: NodeJS.ProcessEnv = process.env): string | null {
+  if (values.cloudDrivePath !== null) return values.cloudDrivePath;
+  for (const root of [env.OneDriveCommercial, env.OneDrive]) {
+    if (!root) continue;
+    const relative = path.relative(path.resolve(root), values.stateDir);
+    if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) continue;
+    const drive = relative.split(path.sep).join('/');
+    if (DRIVE_PATH_PATTERN.test(drive)) return drive;
+  }
+  return null;
+}
 
 /** Dossiers du Planificateur lus sans configuration : celui d'AgenticOS seul ; un dossier de fournisseur se configure. */
 export const DEFAULT_TASK_FOLDERS: readonly string[] = ['\\AgenticOS\\'];
@@ -126,6 +186,12 @@ export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
     claudeDebugLog: false,
     defaultModel: DEFAULT_MODEL,
     autoRunsPerDay: DEFAULT_AUTO_RUNS_PER_DAY,
+    cloudDropPage: null,
+    cloudPackTime: DEFAULT_CLOUD_PACK_TIME,
+    cloudDrivePath: null,
+    cloudConnectors: {},
+    cloudEnvironmentId: null,
+    cloudModelIds: { ...DEFAULT_CLOUD_MODEL_IDS },
   };
 }
 
@@ -259,6 +325,39 @@ const CHECKS: Record<ConfigKey, Check> = {
     ? { ok: true, value } : { ok: false, reason: 'haiku, sonnet, opus ou inherit attendu' },
   autoRunsPerDay: (value) => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= AUTO_RUNS_PER_DAY_MAX
     ? { ok: true, value } : { ok: false, reason: `entier de 0 à ${AUTO_RUNS_PER_DAY_MAX} attendu` },
+  cloudDropPage: (value) => typeof value === 'string' && CLOUD_DROP_PAGE_PATTERN.test(value)
+    ? { ok: true, value } : { ok: false, reason: 'adresse https://claude.ai/artifact/<id> attendue' },
+  cloudPackTime: (value) => typeof value === 'string' && CLOCK_PATTERN.test(value)
+    ? { ok: true, value } : { ok: false, reason: 'heure HH:MM attendue' },
+  cloudDrivePath: (value) => typeof value === 'string' && DRIVE_PATH_PATTERN.test(value)
+    ? { ok: true, value } : { ok: false, reason: 'chemin relatif au OneDrive attendu, segments séparés par /, sans ..' },
+  cloudConnectors: (value) => {
+    const reason = `table de ${MAX_CLOUD_CONNECTORS} connecteurs au plus, Nom: { uuid, url https } attendue`;
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) return { ok: false, reason };
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length > MAX_CLOUD_CONNECTORS) return { ok: false, reason };
+    const out: Record<string, CloudConnector> = {};
+    for (const [name, raw] of entries) {
+      if (!CONNECTOR_NAME_PATTERN.test(name) || raw === null || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, reason };
+      const { uuid, url, ...rest } = raw as Record<string, unknown>;
+      if (Object.keys(rest).length > 0 || typeof uuid !== 'string' || !UUID_PATTERN.test(uuid) || typeof url !== 'string') return { ok: false, reason };
+      if (httpUrlProblem(url) !== null || !url.startsWith('https://')) return { ok: false, reason };
+      out[name] = { uuid, url };
+    }
+    return { ok: true, value: out };
+  },
+  cloudEnvironmentId: (value) => typeof value === 'string' && ENV_ID_PATTERN.test(value)
+    ? { ok: true, value } : { ok: false, reason: 'identifiant env_… attendu' },
+  cloudModelIds: (value) => {
+    const reason = 'table haiku, sonnet, opus vers un identifiant claude-… attendue';
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) return { ok: false, reason };
+    const out = { ...DEFAULT_CLOUD_MODEL_IDS };
+    for (const [alias, id] of Object.entries(value as Record<string, unknown>)) {
+      if (!(alias in out) || typeof id !== 'string' || !MODEL_ID_PATTERN.test(id)) return { ok: false, reason };
+      out[alias as keyof typeof out] = id;
+    }
+    return { ok: true, value: out };
+  },
 };
 
 /** Clé inconnue telle qu'un message peut la citer : nom simple et court, sinon rien. */

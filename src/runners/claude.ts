@@ -427,6 +427,61 @@ export async function runClaude(
   },
 ): Promise<ClaudeRun> {
   const env = claudeEnv(action, { ...process.env, ...options.env });
+  const composed = composeClaudeInput(action, { ...options, env });
+  action = composed.action;
+  if (composed.systemPrompt !== null) writeSystemPrompt(options.systemPromptFile!, composed.systemPrompt);
+  const stdin = composed.stdin;
+  const { command, prefix } = claudeCommand(env);
+  const args = claudeArgs(action, composed.systemPrompt !== null ? options.systemPromptFile : undefined, options.debugFile);
+
+  let result: ClaudeResultEvent | null = null;
+  let lastMessage: string | null = null;
+  const stderrTail: string[] = [];
+  const outcome = await runProcess({
+    command, args: [...prefix, ...args], env, cwd: action.cwd, timeoutMs: action.timeoutMs, stdin,
+    signal: options.signal, onKill: options.onKill,
+    onSpawn: options.onSpawn,
+    onStdoutLine: (line) => {
+      if (!line.trim()) return;
+      let event: { type?: string; subtype?: string; session_id?: string; model?: unknown };
+      try {
+        event = JSON.parse(line);
+      } catch {
+        options.onEvent({ stream: 'stdout', line });
+        return;
+      }
+      options.onEvent({ stream: 'claude', event });
+      if (event.type === 'system' && event.subtype === 'init' && event.session_id) options.onSession(event.session_id, event.model);
+      if (event.type === 'result') result = event as ClaudeResultEvent;
+      if (event.type === 'assistant') lastMessage = assistantText(event) ?? lastMessage;
+    },
+    onStderrLine: (line) => {
+      stderrTail.push(line);
+      if (stderrTail.length > STDERR_TAIL) stderrTail.shift();
+      options.onEvent({ stream: 'stderr', line });
+    },
+    onStdinError: (error) => options.onEvent({ stream: 'system', line: `écriture de la consigne interrompue : ${error.message}` }),
+  });
+  return { ...outcome, result, stderrTail, lastMessage };
+}
+
+/** Blocs calculés par le worker et ajoutés à la consigne (voir les options de runClaude). */
+export interface ClaudeInputParts {
+  env: NodeJS.ProcessEnv;
+  preparedDir?: string;
+  subjectContext?: { addDir: string | null; block: string };
+  activeSubjects?: { block: string };
+  corrections?: { addDir: string; line: string };
+}
+
+/**
+ * Compose ce que claude reçoit (ADR-0005, ADR-0045) : l'instantané complété (dossiers en plus), l'entrée standard et le
+ * prompt système ajouté d'un skill nommé (null hors de ce mode). Lit le préambule et les fragments ; n'écrit rien.
+ * Seul code de composition : `runClaude` et le paquet cloud (ADR-0056) l'appellent, la consigne envoyée au cloud est
+ * donc celle d'un run local, à l'octet.
+ */
+export function composeClaudeInput(action: ClaudeSnapshot, options: ClaudeInputParts): { action: ClaudeSnapshot; stdin: string; systemPrompt: string | null } {
+  const env = options.env;
   const preamble = preamblePath(env);
   if (!existsSync(preamble)) throw new LaunchError(`préambule introuvable : ${preamble}`);
   if (action.prompt === undefined) throw new LaunchError('consigne absente de l’instantané du run');
@@ -463,12 +518,10 @@ export async function runClaude(
     else prompt = `${prompt.trimEnd()}\n\n${options.corrections.line}`;
     action = { ...action, prompt, addDirs: [...(Array.isArray(action.addDirs) ? action.addDirs : []), options.corrections.addDir] };
   }
-  const { command, prefix } = claudeCommand(env);
   // Skill nommé : une commande `/skill` ne s'étend qu'en tête de message. Le préambule passe donc par le prompt
   // système ajouté, et l'entrée standard ne porte que la consigne. `skill_file` : tout sur stdin (préambule, outils
   // proposables, consigne commune, SKILL.md, rappel final) ; un préambule en prompt système n'y tenait pas (voir
   // usesSystemPrompt). Mode classique : préambule et outils proposables en tête de stdin.
-  const args = claudeArgs(action, systemPrompt ? options.systemPromptFile : undefined, options.debugFile);
   // Fragment du bloc d'un rôle à cache (ADR-0030, ADR-0055) : `todo`, `agenda`, `attentes` seulement ; sinon la consigne
   // reste identique à l'octet. Message de la to-do inchangé.
   let todoPart = '';
@@ -487,43 +540,10 @@ export async function runClaude(
     treatedPart = `\n\n${readFileSync(treatedFile, 'utf8').trimEnd()}`;
   }
   const head = `${readFileSync(preamble, 'utf8').trimEnd()}${todoPart}${treatedPart}\n\n${proposableToolsLine(action)}`;
-  let stdin: string;
   if (systemPrompt) {
-    writeSystemPrompt(options.systemPromptFile!, `${head}\n\n${readSkillPreamble(env)}${systemTail}`);
-    stdin = action.resume !== undefined ? `${proposableToolsLine(action)}\n${SUITE_NOTE}\n\n${prompt}` : prompt;
-  } else if (isSkillMode(action)) {
-    stdin = `${head}\n\n${readSkillPreamble(env)}\n\n${prompt.trimEnd()}\n\n${STATUS_REMINDER}`;
-  } else {
-    stdin = `${head}\n\n${prompt}`;
+    const stdin = action.resume !== undefined ? `${proposableToolsLine(action)}\n${SUITE_NOTE}\n\n${prompt}` : prompt;
+    return { action, stdin, systemPrompt: `${head}\n\n${readSkillPreamble(env)}${systemTail}` };
   }
-
-  let result: ClaudeResultEvent | null = null;
-  let lastMessage: string | null = null;
-  const stderrTail: string[] = [];
-  const outcome = await runProcess({
-    command, args: [...prefix, ...args], env, cwd: action.cwd, timeoutMs: action.timeoutMs, stdin,
-    signal: options.signal, onKill: options.onKill,
-    onSpawn: options.onSpawn,
-    onStdoutLine: (line) => {
-      if (!line.trim()) return;
-      let event: { type?: string; subtype?: string; session_id?: string; model?: unknown };
-      try {
-        event = JSON.parse(line);
-      } catch {
-        options.onEvent({ stream: 'stdout', line });
-        return;
-      }
-      options.onEvent({ stream: 'claude', event });
-      if (event.type === 'system' && event.subtype === 'init' && event.session_id) options.onSession(event.session_id, event.model);
-      if (event.type === 'result') result = event as ClaudeResultEvent;
-      if (event.type === 'assistant') lastMessage = assistantText(event) ?? lastMessage;
-    },
-    onStderrLine: (line) => {
-      stderrTail.push(line);
-      if (stderrTail.length > STDERR_TAIL) stderrTail.shift();
-      options.onEvent({ stream: 'stderr', line });
-    },
-    onStdinError: (error) => options.onEvent({ stream: 'system', line: `écriture de la consigne interrompue : ${error.message}` }),
-  });
-  return { ...outcome, result, stderrTail, lastMessage };
+  if (isSkillMode(action)) return { action, stdin: `${head}\n\n${readSkillPreamble(env)}\n\n${prompt.trimEnd()}\n\n${STATUS_REMINDER}`, systemPrompt: null };
+  return { action, stdin: `${head}\n\n${prompt}`, systemPrompt: null };
 }
