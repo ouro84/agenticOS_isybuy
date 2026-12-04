@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette #7 — Runs cloud rapatriés</title>
+<!-- Feuille servie par le serveur local : la maquette reprend les vraies classes de l'application. -->
+<link rel="stylesheet" href="http://127.0.0.1:4680/assets/index-BV_1DsEh.css">
+<style>
+  body { background: var(--color-bg); }
+  [hidden] { display: none !important; }
+  .mq { max-width: 1440px; margin: 0 auto; padding: 24px clamp(16px, 2.4vw, 40px) 60px; display: grid; gap: 36px; }
+  .mq__frame { display: grid; gap: 10px; min-width: 0; }
+  .mq__cap { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--color-text); margin: 0; }
+  .mq__note { margin: 0; font-size: 14px; color: var(--color-text-muted); max-width: 92ch; line-height: 1.5; }
+  .mq__note b { color: var(--color-text); }
+  .mq__duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+  .mq__trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; }
+  @media (max-width: 1100px) { .mq__duo, .mq__trio { grid-template-columns: 1fr; } }
+  .mq__theme { justify-self: start; }
+  .mq__pad { padding: 16px 22px 20px; display: grid; gap: 4px; }
+
+  /* --- Nouveau : marque « Cloud » d'une ligne d'historique ---
+     Contour encre, glyphe nuage : une provenance, ni un statut (jamais sa couleur) ni la plaque nuit d'« Auto ». */
+  .history-tag--cloud { gap: 4px; background: var(--color-surface); border-color: var(--color-border-strong); color: var(--color-text); }
+  .history-tag--cloud .glyph { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+
+  /* --- Nouveau : « Rapatrier » en tête de l'Historique --- */
+  .rapat { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .rapat__state { margin: 0; font-size: 13.5px; color: var(--color-text-muted); }
+  .rapat__state b { color: var(--color-text); font-weight: 600; }
+  .rapat__state a { color: inherit; text-underline-offset: 3px; }
+  .rapat .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+  .rapat .btn[aria-busy='true'] { cursor: progress; }
+  .rapat__spin { width: 14px; height: 14px; border: 2px solid var(--color-border-strong); border-top-color: var(--color-text); border-radius: 50%; animation: rapat-spin .9s linear infinite; }
+  @keyframes rapat-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .rapat__spin { animation: none; border-top-color: var(--color-border-strong); } }
+  .history-head--mq { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
+
+  /* --- Nouveau : rangée « Exécution » de la fiche du run --- */
+  .cloudrow { display: inline-flex; align-items: center; gap: 6px; }
+  .cloudrow .glyph { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; flex: none; }
+  .run-kv dd small { display: block; font-size: 13px; color: var(--color-text-muted); }
+  .runcause { margin: 0; padding: 12px 14px; border: 1px solid var(--color-border); background: var(--color-surface-hover); display: grid; gap: 6px; }
+  .runcause p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--color-text); }
+  .runcause pre { margin: 0; font-family: var(--font-mono); font-size: 13px; line-height: 1.5; white-space: pre-wrap; color: var(--color-text-muted); }
+
+  /* --- Nouveau : bloc « Routine cloud » de la fiche d'action (même idiome que « Planification ») --- */
+  .routine { display: grid; gap: 14px; min-width: 0; }
+  .routine *, .run-kv dd { min-width: 0; overflow-wrap: anywhere; }
+  .routine__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .routine__name { font-family: var(--font-mono); font-size: 13px; color: var(--color-text-muted); }
+  .routine__state { --badge-fg: var(--color-on-plate); --badge-bg: var(--color-plate); text-transform: none; letter-spacing: 0; }
+  .routine__state[data-state='off'] { --badge-fg: var(--color-status-arrete); --badge-bg: var(--color-status-arrete-soft); }
+  .routine__state[data-state='none'] { --badge-fg: var(--color-text-muted); --badge-bg: var(--color-surface-strong); }
+  .routine__state .glyph { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+  .routine__facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: baseline; margin: 0; padding: 10px 12px; background: var(--color-surface-hover); border: 1px solid var(--color-border); }
+  .routine__facts dt { font-size: 13px; color: var(--color-text-muted); }
+  .routine__facts dd { margin: 0; font-size: 14.5px; color: var(--color-text); }
+  .routine__facts dd b { font-family: var(--font-display); font-weight: 700; }
+  .routine__facts a { color: inherit; text-underline-offset: 3px; }
+  .routine__why { margin: 0; font-size: 14px; color: var(--color-text-muted); line-height: 1.5; }
+  .routine__why strong { color: var(--color-text); font-weight: 600; }
+  .routine__why code { font-family: var(--font-mono); font-size: 13px; }
+  .routine__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-top: 1px solid var(--color-border); padding-top: 14px; }
+  .routine__bar .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+  .routine__steps { margin: 0; padding-left: 22px; display: grid; gap: 8px; font-size: 14px; line-height: 1.5; color: var(--color-text); }
+  .routine__cmd { display: block; margin-top: 4px; font-family: var(--font-mono); font-size: 13px; padding: 7px 10px; background: var(--color-surface-hover); border: 1px dashed var(--color-border-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .routine__warn { margin: 0; padding: 10px 12px; border: 1px solid var(--color-status-partiel); background: var(--color-status-partiel-soft); font-size: 14px; line-height: 1.45; color: var(--color-text); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="cloud" viewBox="0 0 24 24"><path d="M7 18h10.5a4 4 0 0 0 .3-8A6 6 0 0 0 6.2 9.3 4.4 4.4 0 0 0 7 18z"/></symbol>
+  <symbol id="pull" viewBox="0 0 24 24"><path d="M7 15h10.5a4 4 0 0 0 .3-8A6 6 0 0 0 6.2 6.3 4.4 4.4 0 0 0 7 15z"/><path d="M12 11v9M9 17l3 3 3-3"/></symbol>
+  <symbol id="pause" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M8 7v6M12 7v6"/></symbol>
+</svg>
+<main class="mq">
+
+<header class="mq__frame">
+  <h1 class="qhead" style="margin:0">Maquette #7 · Runs cloud rapatriés</h1>
+  <p class="mq__note">Trois ajouts, tout le reste inchangé : la marque « Cloud » d'un run rapatrié (Historique et fiche du run), le bloc « Routine cloud » de la fiche d'une action <code>cloud: true</code>, et le bouton « Rapatrier » (fiche de l'action et tête de l'Historique, choix du 4 décembre). Sur « Aujourd'hui », un run rapatrié se voit comme un run local. ADR-0056, R191 à R200. Classes et jetons de l'application ; les états viennent des fichiers, la routine telle que lue sur claude.ai au dernier rapatriement.</p>
+  <button type="button" class="btn btn--sm mq__theme" onclick="const r=document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'">Basculer clair / sombre</button>
+</header>
+
+<!-- 1. Historique -->
+<section class="mq__frame">
+  <h2 class="mq__cap">1. Historique : marque « Cloud » et bouton « Rapatrier »</h2>
+  <p class="mq__note">La marque se range avec les autres puces (suite, relance, Auto, modèle) : contour encre et nuage, ni couleur de statut ni plaque nuit, pour ne pas se confondre avec « Auto ». L'heure de la ligne est celle du départ dans le cloud (07:30), pas celle du rapatriement. Pas de filtre « Cloud ». Le bouton dit quand la dernière vérification a eu lieu ; le clic lance <code>cloud-rapatrier</code> par le chemin habituel. Cliquer le bouton montre l'état en cours puis le résultat.</p>
+  <main class="page history" style="padding:0">
+    <div class="pagehead history-head history-head--mq">
+      <div>
+        <h1 class="pagehead__title">Historique</h1>
+        <p class="history-head__sub">142 runs sur 30 jours</p>
+      </div>
+      <div class="rapat" data-rapat>
+        <p class="rapat__state" data-rapat-text>Cloud vérifié à <b>07:45</b> · 1 run rapatrié</p>
+        <button type="button" class="btn btn--sm" data-rapat-btn><svg class="icon" aria-hidden="true"><use href="#pull"/></svg><span>Rapatrier</span></button>
+      </div>
+    </div>
+    <div class="history-table">
+      <section class="history-day" aria-labelledby="d1">
+        <header class="history-day__head"><h2 class="history-day__title" id="d1">Aujourd’hui, jeudi 3 décembre</h2><span class="history-day__count num">2 runs</span></header>
+        <ul class="history-list">
+          <li class="history-item" data-unread="true">
+            <div class="history-row hrow" data-status="PARTIEL">
+              <span class="history-row__status"><span class="badge" data-status="PARTIEL">Partiel</span></span>
+              <span class="history-row__main">
+                <a href="#" class="hrow__line1 history-row__link"><span class="lamp hrow__lamp" aria-hidden="true"></span><span class="visually-hidden">Non lu : </span><span class="history-row__label">Collecte du contexte des sujets</span></a>
+                <span class="history-row__cause"><span class="hrow__prov">AgentPO</span><span class="history-tag history-tag--cloud" title="Tourné sur claude.ai à 07:30, rapatrié à 07:45"><svg class="glyph" aria-hidden="true"><use href="#cloud"/></svg>Cloud</span><span class="history-tag history-tag--model num" title="Sonnet · 0,21 $">sonnet</span><span class="history-row__cause-text">2 sujets sans source lisible</span></span>
+              </span>
+              <span class="history-row__subject"></span>
+              <time class="history-row__date num">07:30</time>
+              <span class="history-row__duration num">6 min</span>
+            </div>
+          </li>
+          <li class="history-item">
+            <div class="history-row hrow" data-status="OK">
+              <span class="history-row__status"><span class="badge" data-status="OK">OK</span></span>
+              <span class="history-row__main">
+                <a href="#" class="hrow__line1 history-row__link"><span class="history-row__label">Vérifier les dépôts cloud</span></a>
+                <span class="history-row__cause"><span class="hrow__prov">iZy OS</span><span class="history-tag history-tag--model num">haiku</span><span class="history-row__cause-text">1 dépôt rapatrié</span></span>
+              </span>
+              <span class="history-row__subject"></span>
+              <time class="history-row__date num">07:45</time>
+              <span class="history-row__duration num">22 s</span>
+            </div>
+          </li>
+        </ul>
+      </section>
+      <section class="history-day" aria-labelledby="d2">
+        <header class="history-day__head"><h2 class="history-day__title" id="d2">Mercredi 2 décembre</h2><span class="history-day__count num">1 run</span></header>
+        <ul class="history-list">
+          <li class="history-item">
+            <div class="history-row hrow" data-status="PANNE">
+              <span class="history-row__status"><span class="badge" data-status="PANNE">Panne</span></span>
+              <span class="history-row__main">
+                <a href="#" class="hrow__line1 history-row__link"><span class="history-row__label">Collecte du contexte des sujets</span></a>
+                <span class="history-row__cause"><span class="hrow__prov">AgentPO</span><span class="history-tag history-tag--cloud" title="Passage claude.ai sans dépôt"><svg class="glyph" aria-hidden="true"><use href="#cloud"/></svg>Cloud</span><span class="history-row__cause-text">dépôt absent</span></span>
+              </span>
+              <span class="history-row__subject"></span>
+              <time class="history-row__date num">07:30</time>
+              <span class="history-row__duration num">—</span>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
+  </main>
+</section>
+
+<!-- 2. Fiche du run -->
+<section class="mq__frame">
+  <h2 class="mq__cap">2. Page du run : provenance dans la fiche</h2>
+  <p class="mq__note">Une rangée « Exécution » dit où et quand il a tourné, une rangée « Paquet » de quand datent la consigne et les sujets envoyés, une rangée « Rapatrié » mène au run de vérification. Le compte rendu, les questions, les pièces et « Autoriser » restent ceux d'un run local. Pas de session ni de démarrage : rien n'a tourné sur le poste. Un passage sans dépôt donne un run « Panne » qui cite le dernier message de la routine.</p>
+  <div class="mq__duo">
+    <section class="panel run-fiche">
+      <header class="zone-head"><h2 class="zone-head__title">Fiche</h2></header>
+      <dl class="run-kv">
+        <dt>Action</dt><dd class="mono">collecte-contexte</dd>
+        <dt>Fournisseur</dt><dd>AgentPO</dd>
+        <dt>Runner</dt><dd>Claude Code</dd>
+        <dt>Exécution</dt><dd><span class="cloudrow"><svg class="glyph" aria-hidden="true"><use href="#cloud"/></svg>Dans le cloud, sur claude.ai</span><small>routine « iZy OS · collecte-contexte »</small></dd>
+        <dt>Début</dt><dd><span class="num">jeu. 3 déc. 2026, 07:30</span></dd>
+        <dt>Durée</dt><dd><span class="num">6 min 12 s</span></dd>
+        <dt>Paquet</dt><dd><span class="num">construit mer. 2 déc., 16:00</span><small>consigne d’AgentPO au commit <span class="mono">a41c9e2</span>, 9 sujets actifs</small></dd>
+        <dt>Rapatrié</dt><dd><span class="num">07:45</span>, par <a href="#">Vérifier les dépôts cloud</a></dd>
+        <dt>Modèle</dt><dd class="mono">sonnet</dd>
+      </dl>
+    </section>
+    <div style="display:grid; gap:20px">
+      <section class="panel run-fiche">
+        <header class="zone-head"><h2 class="zone-head__title">Fiche</h2></header>
+        <dl class="run-kv">
+          <dt>Action</dt><dd class="mono">collecte-contexte</dd>
+          <dt>Exécution</dt><dd><span class="cloudrow"><svg class="glyph" aria-hidden="true"><use href="#cloud"/></svg>Dans le cloud, sur claude.ai</span></dd>
+          <dt>Début</dt><dd><span class="num">mer. 2 déc. 2026, 07:30</span><small>passage de la routine, sans dépôt</small></dd>
+          <dt>Paquet</dt><dd>inconnu : rien n’a été déposé</dd>
+          <dt>Rapatrié</dt><dd><span class="num">jeu. 3 déc., 07:45</span>, par <a href="#">Vérifier les dépôts cloud</a></dd>
+        </dl>
+      </section>
+      <section class="panel" style="padding:16px 20px; display:grid; gap:10px">
+        <header class="zone-head" style="padding:0"><h2 class="zone-head__title">Compte rendu</h2><span class="badge" data-status="PANNE">Panne</span></header>
+        <div class="runcause">
+          <p><strong>Dépôt absent.</strong> La routine est passée mercredi à 07:30 sans rien déposer dans la page de retour. Son dernier message :</p>
+          <pre>Paquet introuvable : Documents/Claude/Projets/AgenticOS/state/cloud/collecte-contexte.json (404).</pre>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<!-- 3. Fiche d'action -->
+<section class="mq__frame">
+  <h2 class="mq__cap">3. Fiche d’action : bloc « Routine cloud »</h2>
+  <p class="mq__note">Panneau Lancement, à la place du bloc « Planification » pour une action <code>cloud: true</code> : c'est la routine claude.ai qui planifie, pas le Planificateur. Lecture seule : iZy OS ne modifie jamais la routine (D355, D363). Le bouton « Lancer » de la fiche reste : un run local reste possible quand le poste est allumé.</p>
+  <div class="mq__trio">
+
+    <!-- A. Active -->
+    <section class="panel panel--raised ordre page--form">
+      <div class="ordre__plate"><h2 class="ordre__plate-title">Lancement</h2><span class="ordre__provider">AgentPO</span></div>
+      <div class="mq__pad">
+        <header class="ordre__head" style="margin-bottom:8px"><div class="ordre__id"><h3 class="ordre__title">Collecte du contexte des sujets</h3><p class="ordre__slug mono">collecte-contexte</p></div></header>
+        <section class="ordre__section routine">
+          <h4 class="ordre__sub">Routine cloud</h4>
+          <div class="routine__head">
+            <span class="badge routine__state" data-state="on"><svg class="glyph" aria-hidden="true"><use href="#cloud"/></svg>Active sur claude.ai</span>
+            <span class="routine__name">iZy OS · collecte-contexte</span>
+          </div>
+          <dl class="routine__facts">
+            <dt>Horaire</dt><dd>Jours ouvrés à <b>07:30</b>, heure de Paris</dd>
+            <dt>Prochain</dt><dd><b>ven. 4 déc. à 07:30</b>, poste allumé ou non</dd>
+            <dt>Dernier</dt><dd>jeu. 3 déc. 07:30 · <a href="#"><span class="badge" data-status="PARTIEL" style="vertical-align:1px">Partiel</span></a></dd>
+            <dt>Paquet</dt><dd>construit aujourd’hui à 16:00</dd>
+          </dl>
+          <div class="routine__bar" data-rapat>
+            <button type="button" class="btn btn--sm" data-rapat-btn><svg class="icon" aria-hidden="true"><use href="#pull"/></svg><span>Rapatrier</span></button>
+            <p class="rapat__state" data-rapat-text>Vérifié à <b>07:45</b></p>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- B. Désactivée, paquet ancien -->
+    <section class="panel panel--raised ordre page--form">
+      <div class="ordre__plate"><h2 class="ordre__plate-title">Lancement</h2><span class="ordre__provider">AgentPO</span></div>
+      <div class="mq__pad">
+        <header class="ordre__head" style="margin-bottom:8px"><div class="ordre__id"><h3 class="ordre__title">Collecte du contexte des sujets</h3><p class="ordre__slug mono">collecte-contexte</p></div></header>
+        <section class="ordre__section routine">
+          <h4 class="ordre__sub">Routine cloud</h4>
+          <div class="routine__head">
+            <span class="badge routine__state" data-state="off"><svg class="glyph" aria-hidden="true"><use href="#pause"/></svg>Désactivée sur claude.ai</span>
+            <span class="routine__name">iZy OS · collecte-contexte</span>
+          </div>
+          <dl class="routine__facts">
+            <dt>Horaire</dt><dd>Jours ouvrés à <b>07:30</b>, heure de Paris</dd>
+            <dt>Prochain</dt><dd>aucun tant qu’elle est désactivée</dd>
+            <dt>Dernier</dt><dd>lun. 30 nov. 07:30 · <a href="#"><span class="badge" data-status="OK" style="vertical-align:1px">OK</span></a></dd>
+          </dl>
+          <p class="routine__warn">Paquet construit il y a 4 jours : la tâche <code>\AgenticOS\cloud-paquet</code> n’a pas tourné depuis lundi.</p>
+          <p class="routine__why">Elle se réactive sur claude.ai, dans Routines. iZy OS la relit au prochain rapatriement.</p>
+        </section>
+      </div>
+    </section>
+
+    <!-- C. Pas de routine -->
+    <section class="panel panel--raised ordre page--form">
+      <div class="ordre__plate"><h2 class="ordre__plate-title">Lancement</h2><span class="ordre__provider">AgentPO</span></div>
+      <div class="mq__pad">
+        <header class="ordre__head" style="margin-bottom:8px"><div class="ordre__id"><h3 class="ordre__title">Collecte du contexte des sujets</h3><p class="ordre__slug mono">collecte-contexte</p></div></header>
+        <section class="ordre__section routine">
+          <h4 class="ordre__sub">Routine cloud</h4>
+          <div class="routine__head">
+            <span class="badge routine__state" data-state="none"><svg class="glyph" aria-hidden="true"><use href="#cloud"/></svg>Pas de routine</span>
+          </div>
+          <p class="routine__why">AgentPO permet à cette action de tourner sur claude.ai, poste éteint. Aucune routine <strong>iZy OS · collecte-contexte</strong> n’a été trouvée au dernier rapatriement.</p>
+          <ol class="routine__steps">
+            <li>Préparer le corps de la routine :<code class="routine__cmd">agenticos cloud preparer collecte-contexte --horaire "30 7 * * 1-5"</code></li>
+            <li>Dans une session Claude, demander de créer la routine depuis <code>state/cloud/collecte-contexte.routine.json</code>, la relire, puis l’approuver.</li>
+            <li>« Rapatrier » : la routine apparaît ici.</li>
+          </ol>
+          <div class="routine__bar" data-rapat>
+            <button type="button" class="btn btn--sm" data-rapat-btn><svg class="icon" aria-hidden="true"><use href="#pull"/></svg><span>Rapatrier</span></button>
+            <p class="rapat__state" data-rapat-text>Vérifié à <b>07:45</b></p>
+          </div>
+        </section>
+      </div>
+    </section>
+  </div>
+  <p class="mq__note">Sans <code>cloudDropPage</code> en configuration, le bloc n’apparaît pas : <code>cloud: true</code> est ignoré et la fiche garde sa « Planification ».</p>
+</section>
+
+</main>
+<script>
+  // Démo : « Rapatrier » montre l'état en cours, puis un résultat.
+  document.querySelectorAll('[data-rapat]').forEach((box) => {
+    const btn = box.querySelector('[data-rapat-btn]');
+    const text = box.querySelector('[data-rapat-text]');
+    btn.addEventListener('click', () => {
+      if (btn.getAttribute('aria-busy') === 'true') return;
+      const before = text.innerHTML;
+      btn.setAttribute('aria-busy', 'true'); btn.disabled = true;
+      btn.innerHTML = '<span class="rapat__spin" aria-hidden="true"></span><span>Vérification…</span>';
+      text.innerHTML = '<a href="#">Suivre la vérification</a>';
+      setTimeout(() => {
+        btn.removeAttribute('aria-busy'); btn.disabled = false;
+        btn.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#pull"/></svg><span>Rapatrier</span>';
+        text.setAttribute('role', 'status');
+        text.innerHTML = 'Vérifié à l’instant · <b>rien de nouveau</b>';
+      }, 2200);
+      void before;
+    });
+  });
+</script>
+</body>
+</html>
