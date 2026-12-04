@@ -14,6 +14,7 @@ import { Link } from './components/Link.tsx';
 import { QualityView } from './components/QualityView.tsx';
 import { RunDetailView } from './components/RunDetailView.tsx';
 import { ServerIssues } from './components/ServerIssues.tsx';
+import { FollowupScreen } from './components/FollowupScreen.tsx';
 import { SubjectView } from './components/SubjectView.tsx';
 import { SubjectsView } from './components/SubjectsView.tsx';
 import { Toasts } from './finish/Toasts.tsx';
@@ -47,6 +48,8 @@ function Screen() {
       return <SubjectsView />;
     case 'subject':
       return <SubjectView key={route.id} id={route.id} />;
+    case 'subject-followup':
+      return <FollowupScreen key={route.id} id={route.id} version={route.version} />;
     default:
       return (
         <main className="page">

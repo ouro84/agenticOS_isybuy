@@ -121,6 +121,18 @@ export interface SubjectMarkLaunchRequest {
 }
 
 /**
+ * Demande de clôture d'un suivi post-livraison (#159, ADR-0057) : `agenticos sujet suivi clore -- <sujet> <version>`. Seuls
+ * l'id du sujet (motif des ids) et l'id de la version (1 à 12 chiffres), validés par la route, passent en argument. Le CLI
+ * revalide tout et reste, avec le worker, le seul écrivain de `suivi.json`.
+ */
+export interface SubjectFollowupCloseLaunchRequest {
+  command: 'subject-followup-close';
+  subjectId: string;
+  versionId: string;
+  registryFile?: never;
+}
+
+/**
  * Rattachement d'un sujet à une page Notion (#38, D150, ADR-0037) : `agenticos sujet lier --notion=<url> -- <id>`. Seul
  * l'id du sujet et l'URL (revalidée par le CLI : https, hôte Notion) passent en argument, la valeur collée à son option.
  * Le CLI reste le seul écrivain de la ligne `notion` de sujet.yaml ; il n'a pas besoin du registre.
@@ -169,7 +181,7 @@ export type ScheduleLaunchRequest =
   | { command: 'schedule'; actionId: string; op: 'enable' | 'disable' | 'delete' | 'reprendre'; registryFile: string };
 
 export type LaunchRequest = RunLaunchRequest | ContinueLaunchRequest | AuthorizeLaunchRequest | SubjectNewLaunchRequest | SendQuestionsLaunchRequest
-  | SubjectMarkLaunchRequest | SubjectLinkLaunchRequest | SubjectAttachLaunchRequest | AutonomyLaunchRequest | ScheduleLaunchRequest;
+  | SubjectMarkLaunchRequest | SubjectLinkLaunchRequest | SubjectAttachLaunchRequest | SubjectFollowupCloseLaunchRequest | AutonomyLaunchRequest | ScheduleLaunchRequest;
 
 export type LaunchResult =
   | { ok: true; id: string }
@@ -245,6 +257,7 @@ export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
     return [cliPath, 'schedule', request.op, ...options, '--registry', request.registryFile, '--', request.actionId];
   }
   if (request.command === 'subject-link') return [cliPath, 'sujet', 'lier', `--notion=${request.notion}`, '--', request.subjectId];
+  if (request.command === 'subject-followup-close') return [cliPath, 'sujet', 'suivi', 'clore', '--', request.subjectId, request.versionId];
   if (request.command === 'subject-attach') {
     return [
       cliPath, 'sujet', 'attach',
@@ -288,6 +301,7 @@ const describe = (request: LaunchRequest) => {
   if (request.command === 'subject-new') return 'la création d’un sujet';
   if (request.command === 'subject-link') return `le rattachement Notion de ${request.subjectId}`;
   if (request.command === 'subject-attach') return `l’ajout d’une pièce à ${request.subjectId}`;
+  if (request.command === 'subject-followup-close') return `la clôture du suivi ${request.subjectId}/${request.versionId}`;
   if (request.command === 'subject-mark') return `le marquage de ${request.subjectId}/${request.stepId}`;
   if (request.command === 'autonomy') return 'pause' in request ? 'la pause autonome' : `l’autonomie de ${request.actionId}`;
   if (request.command === 'schedule') return `la planification de ${request.actionId}`;
@@ -333,13 +347,14 @@ export function usageMessage(stderr: string): string {
  * (ADR-0011) → 409 avec l'id du run existant ; code 1 sans id : verrou de la file non obtenu ou CLI en échec → 503.
  */
 export function translateCliExit(
-  exit: CliExit, command: 'run' | 'continue' | 'authorize' | 'subject-new' | 'send-questions' | 'subject-mark' | 'subject-link' | 'subject-attach' | 'autonomy' | 'schedule' = 'run',
+  exit: CliExit, command: 'run' | 'continue' | 'authorize' | 'subject-new' | 'send-questions' | 'subject-mark' | 'subject-link' | 'subject-attach' | 'subject-followup-close' | 'autonomy' | 'schedule' = 'run',
 ): LaunchResult {
   if (exit.spawnError) return { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' };
   if (command === 'autonomy') return translateAutonomy(exit);
   if (command === 'schedule') return translateSchedule(exit);
   if (command === 'subject-new') return translateSubjectNew(exit);
   if (command === 'subject-mark') return translateSubjectMark(exit);
+  if (command === 'subject-followup-close') return translateFollowupClose(exit);
   if (command === 'subject-link') return translateSubjectLink(exit);
   if (command === 'subject-attach') return translateSubjectAttach(exit);
   // Le serveur a déjà validé corps et consigne : un code 2 de `continue` est une précondition (run non continuable).
@@ -419,6 +434,28 @@ function translateSubjectMark(exit: CliExit): LaunchResult {
     const message = usageMessage(exit.stderr);
     if (message.startsWith(MARK_REFUSAL)) {
       return { ok: false, status: 409, error: 'marquage impossible', code: 'cli-refused', reason: message.slice(MARK_REFUSAL.length) };
+    }
+    return { ok: false, status: 400, error: message };
+  }
+  return { ok: false, status: 503, error: 'le CLI a échoué' };
+}
+
+const CLOSE_LINE = /^Clôture demandée : (\S+)/m;
+/** Début du refus de précondition de `sujet suivi clore` (code 2, stderr). */
+export const CLOSE_REFUSAL = 'Clôture impossible : ';
+
+/**
+ * `sujet suivi clore` : ligne `Clôture demandée : <sujet> <version>` sur stdout ; code 2 « Clôture impossible : … » =
+ * précondition → 409 `cli-refused` avec la raison, tout autre code 2 = usage refusé (400) ; le reste → 503.
+ */
+function translateFollowupClose(exit: CliExit): LaunchResult {
+  const id = exit.stdout.match(CLOSE_LINE)?.[1];
+  if (exit.timedOut) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
+  if (exit.code === 0) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas rendu de confirmation' };
+  if (exit.code === 2) {
+    const message = usageMessage(exit.stderr);
+    if (message.startsWith(CLOSE_REFUSAL)) {
+      return { ok: false, status: 409, error: 'clôture impossible', code: 'cli-refused', reason: message.slice(CLOSE_REFUSAL.length) };
     }
     return { ok: false, status: 400, error: message };
   }
@@ -544,7 +581,7 @@ export function launchByCli(request: LaunchRequest, options: LauncherOptions = {
   const args = cliArgs(request, options.cliPath ?? CLI_PATH);
   const command = request.command === 'continue' || request.command === 'authorize' || request.command === 'subject-new'
     || request.command === 'send-questions' || request.command === 'subject-mark' || request.command === 'subject-link'
-    || request.command === 'subject-attach' || request.command === 'autonomy' || request.command === 'schedule' ? request.command : 'run';
+    || request.command === 'subject-attach' || request.command === 'subject-followup-close' || request.command === 'autonomy' || request.command === 'schedule' ? request.command : 'run';
   const stdin = request.command === 'continue' ? request.prompt : request.command === 'authorize' ? request.note : undefined;
   return new Promise((resolve) => {
     let child: ChildProcess;

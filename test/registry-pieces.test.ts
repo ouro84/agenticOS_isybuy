@@ -62,10 +62,10 @@ describe('contexte_sujets : manifeste', () => {
     assert.equal((registry.actions[0] as ClaudeAction).activeSubjectsContext, true);
   });
 
-  it('seule valeur permise : actifs', () => {
+  it('valeurs permises : actifs, suivis', () => {
     for (const value of ['tous', 'true', 'false', '1', '"Actifs"', '[actifs]']) {
       const registry = load(['actions:', ...action('a', 'claude', 'prompt: Bonjour', `contexte_sujets: ${value}`)]);
-      issueFor(registry.errors, 'seule valeur permise : actifs', 'contexte_sujets');
+      issueFor(registry.errors, 'valeurs permises : actifs, suivis', 'contexte_sujets');
       assert.equal(registry.actions.length, 0, value);
     }
   });

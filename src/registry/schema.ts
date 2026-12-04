@@ -88,7 +88,7 @@ interface ActionBase {
 }
 
 /** Rôles qu'une action peut fournir à l'OS (ADR-0030, clé de manifeste `fournit`) : liste fermée. */
-export const PROVIDES_KINDS = ['todo', 'proposition-notion', 'recette', 'pieces', 'brouillon', 'agenda', 'attentes', 'depots'] as const;
+export const PROVIDES_KINDS = ['todo', 'proposition-notion', 'recette', 'pieces', 'brouillon', 'agenda', 'attentes', 'depots', 'releves'] as const;
 export type ProvidesKind = (typeof PROVIDES_KINDS)[number];
 
 export interface ClaudeAction extends ActionBase {
@@ -151,6 +151,11 @@ export interface ClaudeAction extends ActionBase {
    * lancement, rejeu et suite, jamais repris d'un meta.json.
    */
   activeSubjectsContext?: boolean;
+  /**
+   * Sujets en suivi (ADR-0057, clé de manifeste `contexte_sujets: suivis`) : comme `actifs` (activeSubjectsContext est alors
+   * aussi vrai), suivi de l'état des suivis ouverts de chaque sujet. Absent = faux. Instantané : posé depuis le registre.
+   */
+  followupSubjectsContext?: boolean;
   /**
    * Corrections réinjectées (ADR-0046, clé de manifeste `corrections`) : règle de sélection des décisions des runs
    * précédents de l'action. Instantané : posé depuis le registre au lancement et au rejeu, retiré des suites. Le fichier
@@ -223,7 +228,7 @@ export const PROBE_FORBIDDEN_TOOLS = ['Bash', 'PowerShell', 'Edit', 'Write', 'No
  * lisent du texte externe (invitations, commentaires Jira ; dépôts et passages des routines cloud, ADR-0056). Même bornage qu'une sonde : `PROBE_FORBIDDEN_TOOLS` en
  * `--disallowedTools`, jamais de `proposable_tools`.
  */
-export const UNATTENDED_READ_ROLES = ['agenda', 'attentes', 'depots'] as const;
+export const UNATTENDED_READ_ROLES = ['agenda', 'attentes', 'depots', 'releves'] as const;
 
 /**
  * Étape de préparation d'une action claude (ADR-0019). Registre et instantané ont la même forme : chemins résolus,

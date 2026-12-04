@@ -291,7 +291,7 @@ export function buildContinuation(
   const note = interruptionNote(parent.status);
   const {
     promptFile: _unused, skill: _skill, skillFile: _skillFile, skillArgs: _skillArgs, addDirs: _addDirs, model: _model, timeoutMs: _timeoutMs,
-    prepare: _prepare, mcp: _mcp, hooks: _hooks, settingSources: _settingSources, agent: _agent, chief: _chief, provides: _provides, subjectContext: _subjectContext, activeSubjectsContext: _activeSubjectsContext,
+    prepare: _prepare, mcp: _mcp, hooks: _hooks, settingSources: _settingSources, agent: _agent, chief: _chief, provides: _provides, subjectContext: _subjectContext, activeSubjectsContext: _activeSubjectsContext, followupSubjectsContext: _followupSubjectsContext,
     // Corrections (ADR-0046) : la suite reprend la session, qui a déjà vu le fichier du premier run ; jamais reprises.
     corrections: _corrections,
     // Sonde d'événements (ADR-0052) : une suite ne déclenche rien ; la table n'est jamais reprise du parent.
@@ -326,6 +326,7 @@ export function buildContinuation(
     ...(registryAction.subjectContext === true && { subjectContext: true }),
     // Sujets actifs pris au registre (ADR-0053), jamais au meta.json du parent.
     ...(registryAction.activeSubjectsContext === true && { activeSubjectsContext: true }),
+    ...(registryAction.followupSubjectsContext === true && { followupSubjectsContext: true }),
     // Fiche d'agent prise au registre (ADR-0021), comme l'isolement ; aucune pour une suite autorisée (ADR-0023).
     ...(io.chief === true ? { chief: true as const } : registryAction.agent !== undefined && { agent: registryAction.agent }),
     ...(skillMode && registryAction.skill !== undefined && { skill: registryAction.skill }),

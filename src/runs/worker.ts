@@ -18,10 +18,11 @@ import { PREPARE_DIR_NAME, runPrepare } from '../runners/prepare.ts';
 import { runScript } from '../runners/script.ts';
 import type { ScriptResult } from '../runners/script.ts';
 import { questionsParamOf, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
-import { activeSubjectsBlock } from '../subjects/active-context.ts';
+import { activeSubjectsBlock, followupSubjectsBlock } from '../subjects/active-context.ts';
 import { subjectContextFor } from '../subjects/attachments.ts';
 import { declinedPieceIds } from '../server/pieces.ts';
 import { readSubject } from '../subjects/store.ts';
+import { recordReleves } from '../subjects/followup.ts';
 import { readPieces } from '../subjects/pieces.ts';
 import type { Action, ClaudeAction, PrepareStep, TriggerRule } from '../registry/schema.ts';
 import { continuationCostByModel, differentialCost, referenceCost } from './continue.ts';
@@ -39,6 +40,7 @@ import {
   canStart, judgeUnreadable, maxRuns, queueMaxWaitMs, queuePollMs, scanRecentRuns, stopPollMs, UNREADABLE_TURNS_AS_OCCUPIED,
 } from './queue.ts';
 import { parsePieces } from './pieces.ts';
+import { MAX_RELEVES_WARNINGS, parseReleves } from './releves.ts';
 import { parseProposals } from './proposals.ts';
 import { extractQuestions, storedQuestions } from './questions.ts';
 import { TODO_FILE, extractTodo, todoFileContent } from './todo.ts';
@@ -359,7 +361,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
   const raw = readMeta(id) as unknown as Record<string, unknown>;
   if (Object.hasOwn(raw, 'cloud')) {
     try {
-      return importCloud(id, raw, fail);
+      return await importCloud(id, raw, fail);
     } catch (error) {
       if (readMeta(id).status === 'EN_COURS') fail(`erreur inattendue du worker : ${(error as Error).stack ?? error}`);
       return;
@@ -431,8 +433,10 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
           : null;
         // Sujets actifs (ADR-0053) : seulement si l'instantané (posé depuis le registre) le déclare. Le sujet du run
         // (`meta.subjectId`, explicite ou hérité) restreint la liste à lui seul. Recalculé à chaque run, rien n'est écrit.
+        // Valeur `suivis` (ADR-0057) : le même bloc, suivi des suivis ouverts de chaque sujet.
+        const activeSubject = typeof meta.subjectId === 'string' && SUBJECT_ID_PATTERN.test(meta.subjectId) ? meta.subjectId : null;
         const activeText = action.activeSubjectsContext === true
-          ? activeSubjectsBlock(typeof meta.subjectId === 'string' && SUBJECT_ID_PATTERN.test(meta.subjectId) ? meta.subjectId : null)
+          ? (action.followupSubjectsContext === true ? followupSubjectsBlock(activeSubject) : activeSubjectsBlock(activeSubject))
           : null;
         // Corrections réinjectées (ADR-0046) : fichier écrit par `agenticos run`, chemin déduit de l'id du run ; seulement
         // pour un run sans parent dont l'instantané déclare la clé. Seuls le chemin et deux nombres vont dans la consigne.
@@ -481,7 +485,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
           finishStoppedBeforeRunner(id, 'avant le lancement du runner');
           return;
         }
-        return finishClaude(id, meta, action, run, readStopRequest(id));
+        return await finishClaude(id, meta, action, run, readStopRequest(id));
       }
       case 'cloud-trigger':
         fail('une action cloud-trigger se lit, elle ne se lance pas');
@@ -505,7 +509,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
  * chemin déduit de l'id, est revalidée ; un dépôt passe par la même fin qu'un run claude (`finishClaude`), sans coût ni
  * session ; un passage sans dépôt finit en PANNE « dépôt absent », avec le message final du journal du passage.
  */
-function importCloud(id: string, raw: Record<string, unknown>, fail: (cause: string) => void): PendingTriggers | undefined {
+async function importCloud(id: string, raw: Record<string, unknown>, fail: (cause: string) => void): Promise<PendingTriggers | undefined> {
   const cloud = readRunCloud(raw.cloud);
   if (cloud === null) {
     fail('champ cloud du meta.json hors forme : rien à rapatrier');
@@ -570,7 +574,7 @@ ${said}`);
  * résumé, pièces, état final, puis les départs de la sonde d'événements s'il y a lieu. Un run rapatrié passe un `run`
  * composé du compte rendu déposé, sans coût ni session.
  */
-function finishClaude(id: string, meta: RunMeta, action: ClaudeAction, run: ClaudeRun, stop: StopRequest | null): PendingTriggers | undefined {
+async function finishClaude(id: string, meta: RunMeta, action: ClaudeAction, run: ClaudeRun, stop: StopRequest | null): Promise<PendingTriggers | undefined> {
   const startedAt = meta.startedAt!;
   const outputs = (target: Action) => ({ outputs: collectOutputs(target, startedAt) });
   const outcome = claudeOutcome(run, action.timeoutMs, stop);
@@ -601,6 +605,7 @@ function finishClaude(id: string, meta: RunMeta, action: ClaudeAction, run: Clau
     ? { ...outcome, status: 'PARTIEL' as const, cause: retrievalProblems.length > 1 ? `${retrievalProblems.length} rapatriements en échec` : 'un rapatriement en échec' }
     : outcome;
   const retrievalSection = retrievalProblems.length === 0 ? '' : `\n\n## Rapatriements en échec\n\n${retrievalProblems.map((line) => `- ${line}`).join('\n')}\n`;
+  const releves = await relevesFields(id, meta, action, run.result?.result ?? '', outcome.status);
   const finished = finishOwn(id, { ...retrievalOutcome, exitCode: run.exitCode }, `${claudeReport(run, action.timeoutMs, stop)}${retrievalSection}`, {
     ...treatedFields(id, meta, run.result?.result ?? ''),
     ...outputs(action),
@@ -609,6 +614,7 @@ function finishClaude(id: string, meta: RunMeta, action: ClaudeAction, run: Clau
     questions: storedQuestions(found.questions),
     questionsError: found.absent ? null : found.error,
     ...piecesFields(id, meta, action, run.result?.result ?? '', outcome.status),
+    ...releves,
     costUsd: cost.costUsd,
     reportedCostUsd: reported,
     costByModel,
@@ -637,6 +643,41 @@ function finishClaude(id: string, meta: RunMeta, action: ClaudeAction, run: Clau
     return { sourceId: meta.actionId, rules, events: parsed.events };
   }
   return undefined;
+}
+
+/**
+ * Relevés d'un suivi post-livraison (ADR-0057) : pour une action qui fournit `releves`, avec ou sans parent, verdicts OK,
+ * PARTIEL et A_REPONDRE seulement (ni ECHEC, TIMEOUT, ARRETE ni PANNE), le bloc `releves` du message final est analysé et
+ * chaque entrée rangée dans `suivi.json` par `recordReleves` (seul écrivain, sous verrou). Portée : le sujet du run
+ * (`meta.subjectId`) sinon les sujets actifs. Les avertissements vont au transcript (`releves : …`) et, au nombre de 20,
+ * dans `meta.releves`. Une autre action : {} (meta.json identique). Ne lève jamais, ne touche jamais au verdict.
+ */
+async function relevesFields(id: string, meta: RunMeta, action: Action, message: string, status: RunStatus): Promise<Pick<RunMeta, 'releves'>> {
+  if (action.runner !== 'claude' || action.provides !== 'releves') return {};
+  if (status !== 'OK' && status !== 'PARTIEL' && status !== 'A_REPONDRE') return {};
+  const note = (line: string) => {
+    try {
+      appendTranscript(id, { stream: 'system', line });
+    } catch {
+      // Transcript indisponible : rien de plus à faire.
+    }
+  };
+  try {
+    const parsed = parseReleves(message);
+    const warnings: string[] = [...parsed.warnings];
+    if (parsed.error !== null) warnings.push(parsed.error);
+    let recorded = { recorded: 0, discarded: 0, bilans: 0, suivis: [] as { sujet: string; version: string; semaines: number; ouvert: boolean; bilan: boolean; attente: boolean }[], warnings: [] as string[] };
+    if (parsed.entries.length > 0) {
+      const scope = typeof meta.subjectId === 'string' && SUBJECT_ID_PATTERN.test(meta.subjectId) ? meta.subjectId : null;
+      recorded = await recordReleves(parsed.entries, { runId: id, scope });
+      warnings.push(...recorded.warnings);
+    }
+    for (const warning of warnings) note(`releves : ${warning}`);
+    return { releves: { enregistres: recorded.recorded, ecartes: recorded.discarded, avertissements: warnings.slice(0, MAX_RELEVES_WARNINGS), bilans: recorded.bilans, suivis: recorded.suivis } };
+  } catch (error) {
+    note(`releves : rangement impossible (${(error as Error).message})`);
+    return { releves: { enregistres: 0, ecartes: 0, avertissements: ['Rangement des relevés impossible.'], bilans: 0, suivis: [] } };
+  }
 }
 
 /**

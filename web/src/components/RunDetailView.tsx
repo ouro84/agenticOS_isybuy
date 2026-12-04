@@ -22,6 +22,7 @@ import { RunPiecesPanel } from './PiecesPanel.tsx';
 import { Proposals } from './Proposals.tsx';
 import { QuestionsPanel } from './QuestionsPanel.tsx';
 import { Declenchements } from './Declenchements.tsx';
+import { RunReleves } from './FollowupCard.tsx';
 import { RunFiche } from './RunFiche.tsx';
 import { RunFinale, RunRewards } from './RunFinale.tsx';
 import { TargetPanel } from './SendQuestions.tsx';
@@ -154,6 +155,8 @@ function DoneBody({ run, reload, read, live, digest, stepsActive, crTitle }: Don
 
           {/* Sonde d'événements (#46) : ce que le worker a lancé, sous le compte rendu. */}
           {run.declenchements && run.declenchements.length > 0 ? <Declenchements items={run.declenchements} /> : null}
+          {/* Relevés post-livraison (#159, R209) : ce qu'un run de relevé a enregistré ou écarté. */}
+          <RunReleves releves={run.releves} />
           {/* Pièces proposées par une collecte du contexte (#77) : à la place des questions, sous le compte rendu. */}
           {run.pieces ? <RunPiecesPanel key={`pieces-${run.id}`} runId={run.id} pieces={run.pieces} reload={reload} /> : null}
 

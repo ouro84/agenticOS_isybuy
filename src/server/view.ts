@@ -25,6 +25,7 @@ import type { TreatedItem } from '../runs/treated.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import { safeDisplayName } from './open.ts';
 import type { IndexedRun, ParsedReport, RunDecision } from './index.ts';
+import type { RelevesRecord } from '../runs/releves.ts';
 import { isPiecesRun } from './pieces.ts';
 import type { PiecesView } from './pieces.ts';
 import type { GrantedCall } from './steps.ts';
@@ -662,6 +663,8 @@ export interface RunDetail extends RunSummary, ChainView {
    * Absent du résumé des listes.
    */
   declenchements?: Declenchement[] | null;
+  /** Ce que le bloc `releves` a rangé (ADR-0057), relu et revalidé ; null hors action `fournit: releves`. */
+  releves?: RelevesRecord | null;
   marks: RunMarks;
   /** Pièces du sujet choisies au lancement (ADR-0045) : `pj:<nom>` ou `lien:<url>`, forme revérifiée ; liste vide si aucune. */
   subjectPieces: string[];
@@ -819,6 +822,11 @@ function stripPiecesBlock(body: string, meta: RunMeta): string {
   return isPiecesRun(meta) ? stripFencedBlocks(body, 'pieces') : body;
 }
 
+/** Le bloc brut `releves` d'un run `fournit: releves` est une donnée non fiable : la page du run montre ce qui est entré (`meta.releves`), pas le bloc (ADR-0057, R202). */
+function stripRelevesBlock(body: string, meta: RunMeta): string {
+  return (meta.action as { provides?: unknown } | null | undefined)?.provides === 'releves' ? stripFencedBlocks(body, 'releves') : body;
+}
+
 export function runDetail(
   entry: IndexedRun, report: ParsedReport | null, chain: ChainView = EMPTY_CHAIN, extras: DetailExtras = { proposals: null, grantedCalls: null },
 ): RunDetail {
@@ -833,8 +841,10 @@ export function runDetail(
     marks: withoutQuality(entry.marks),
     subjectPieces: readPieces(entry.meta.subjectPieces),
     pieces: extras.pieces ?? null,
+    // Résumé du rangement des relevés (ADR-0057), relu et revalidé par `readMeta` ; `null` pour une action sans `fournit: releves`.
+    releves: entry.meta.releves ?? null,
     // Le bloc brut `propositions` s'affiche en cartes, pas en Markdown ; report.md sur disque reste intact.
-    report: report === null ? null : { ...report, body: stripOutputsAppendix(stripPiecesBlock(stripQuestionsBlock(stripProposalsBlock(report.body)), entry.meta), Array.isArray(entry.meta.outputs) && entry.meta.outputs.length > 0) },
+    report: report === null ? null : { ...report, body: stripOutputsAppendix(stripRelevesBlock(stripPiecesBlock(stripQuestionsBlock(stripProposalsBlock(report.body)), entry.meta), entry.meta), Array.isArray(entry.meta.outputs) && entry.meta.outputs.length > 0) },
     outputs: (Array.isArray(entry.meta.outputs) ? entry.meta.outputs : []).map((file: unknown, n) => ({
       n, name: displayName(file), state: extras.outputStates?.[n] ?? 'unknown',
     })),

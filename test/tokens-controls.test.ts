@@ -32,6 +32,8 @@ const LISTE_BLANCHE_34PX: Record<string, number> = {
   'run.css': 1,
   // Pastille de fil (.sgl) de la chronologie : avatar carré à largeur et hauteur.
   'subjects.css': 2,
+  // Suivi post-livraison (#159) : pictogramme du verdict (taille de glyphe, largeur et hauteur), corps des chiffres de tête et du verdict en mobile, hauteur de la mini-courbe d'un geste. Aucun n'est un contrôle.
+  'followup.css': 6,
 };
 
 describe('jetons de contrôle (D177)', () => {

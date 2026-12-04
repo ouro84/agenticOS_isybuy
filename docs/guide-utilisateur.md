@@ -57,6 +57,7 @@ Le guide est découpé en un fichier par chapitre, et les plus longs en un fichi
   - [Le badge sur un compte rendu](guide/13-suivre-un-sujet/19-le-badge-sur-un-compte-rendu.md)
   - [Par la palette](guide/13-suivre-un-sujet/20-par-la-palette.md)
   - [To-do Notion](guide/13-suivre-un-sujet/21-to-do-notion.md)
+  - [Le suivi post-livraison](guide/13-suivre-un-sujet/22-le-suivi-post-livraison.md)
 - [Déclarer une action](guide/14-declarer-une-action/00-declarer-une-action.md)
   - [Préparer les données avant l'agent](guide/14-declarer-une-action/01-preparer-les-donnees-avant-l-agent.md)
   - [Déclarer un parcours](guide/14-declarer-une-action/02-declarer-un-parcours.md)

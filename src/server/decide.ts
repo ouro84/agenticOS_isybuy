@@ -17,9 +17,13 @@ export function isRecetteRun(entry: IndexedRun, index: Pick<RunIndex, 'get'> & P
   return providesRole(entry, index, 'recette');
 }
 
-/** Ce run est-il un brouillon à relire (#46, D293) ? Même lecture que la recette : instantané du run, ou racine de sa chaîne de même action. */
+/**
+ * Ce run est-il un brouillon à relire (#46, D293) ? Même lecture que la recette : instantané du run, ou racine de sa chaîne de
+ * même action. Un relevé de suivi post-livraison qui a rangé un bilan l'est aussi (#159, ADR-0057, D380) : `meta.releves`,
+ * relu et revalidé par le store, écrit par le worker de l'action `fournit: releves` ; les relevés sans bilan n'en sont pas.
+ */
 export function isBrouillonRun(entry: IndexedRun, index: Pick<RunIndex, 'get'> & Partial<Pick<RunIndex, 'rootOf'>>): boolean {
-  return providesRole(entry, index, 'brouillon');
+  return providesRole(entry, index, 'brouillon') || (providesOf(entry) === 'releves' && (entry.meta.releves?.bilans ?? 0) > 0);
 }
 
 function providesRole(entry: IndexedRun, index: Pick<RunIndex, 'get'> & Partial<Pick<RunIndex, 'rootOf'>>, role: string): boolean {

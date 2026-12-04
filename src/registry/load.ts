@@ -810,8 +810,9 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
         else if (typed) fail('fournit', `le paramètre « ${typed.name} » du rôle proposition-notion doit être de type string ou text (trouvé : ${typed.type})`, node('fournit'));
         else if (needy) fail('fournit', `le paramètre « ${needy.name} » est requis sans valeur par défaut : le serveur ne transmet que « titre » et « jira »`, node('fournit'));
         else provides = providesText;
-      } else if (providesText === 'brouillon') {
+      } else if (providesText === 'brouillon' || providesText === 'releves') {
         // Contrat du rôle (#46, ADR-0052) : un brouillon à relire, lancé par une sonde avec ses paramètres : aucune contrainte.
+        // Même chose pour releves (#159, ADR-0057) : lancé par une sonde (version) ou par la clôture d'un suivi (sujet).
         provides = providesText;
       } else if (providesText === 'recette') {
         // Contrat du rôle (#41, ADR-0038) : Arnaud la lance du catalogue, le serveur ne la lance jamais : aucune contrainte de paramètres.
@@ -1006,14 +1007,20 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     }
     // Sujets actifs (ADR-0053) : valeur unique `actifs`, l'OS ajoute la liste des sujets actifs en fin de consigne. Mêmes
     // règles que contexte_sujet vis-à-vis de skill (permis, le bloc va après la commande /skill).
+    // Valeur `suivis` (#159, ADR-0057) : même bloc, suivi des suivis ouverts de chaque sujet.
     let activeSubjectsContext: true | undefined;
+    let followupSubjectsContext: true | undefined;
     const activeNode = node('contexte_sujets');
     if (activeNode !== undefined && !(isScalar(activeNode) && activeNode.value === null)) {
-      if (!isScalar(activeNode) || activeNode.value !== 'actifs') {
-        fail('contexte_sujets', 'valeur inconnue (seule valeur permise : actifs)', activeNode);
+      if (!isScalar(activeNode) || (activeNode.value !== 'actifs' && activeNode.value !== 'suivis')) {
+        fail('contexte_sujets', 'valeur inconnue (valeurs permises : actifs, suivis)', activeNode);
       } else {
         activeSubjectsContext = true;
+        if (activeNode.value === 'suivis') followupSubjectsContext = true;
       }
+    }
+    if (provides === 'releves' && followupSubjectsContext !== true) {
+      fail('fournit', "le rôle releves exige contexte_sujets: suivis (l'agent doit voir les suivis ouverts)", node('fournit'));
     }
     // Corrections réinjectées (ADR-0046) : `true` (défauts) ou `{ nombre, tel_quel, jours }` bornés ; permis avec skill.
     const correctionsNode = node('corrections');
@@ -1034,6 +1041,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
       ...(triggers !== undefined && { declenche: triggers.rules }),
       ...(subjectContext !== undefined && { subjectContext }),
       ...(activeSubjectsContext !== undefined && { activeSubjectsContext }),
+      ...(followupSubjectsContext !== undefined && { followupSubjectsContext }),
       ...(agent !== undefined && { agent }),
       ...(provides !== undefined && { provides }),
       ...(skillArgs !== undefined && { skillArgs }),

@@ -1,0 +1,1014 @@
+/*
+ * Suivi post-livraison d'un sujet (#159, ADR-0057) : écran /sujets/<id>/suivi, encart de la fiche, bloc de la page d'un run.
+ * Jetons de tokens.css et classes communes de styles.css seulement, aucune couleur en dur. Tiré de
+ * docs/design/suivi-159/maquette.html ; les classes de graphe portent le préfixe `fu-` (la maquette les nommait court).
+ * Règles du monde : la sarcelle ne marque que l'action et la semaine pointée ou la plus récente ; l'encre porte les séries ;
+ * la carte de chaleur est une rampe d'encre ; une baisse prend l'ocre (statut PARTIEL), jamais une couleur d'alarme (D376).
+ */
+
+.fu-page {
+  display: grid;
+  gap: var(--space-gap);
+}
+.fu {
+  display: grid;
+  gap: var(--space-gap);
+  min-width: 0;
+}
+.fu * {
+  min-width: 0;
+}
+
+/* ---------- Tête : fil d'Ariane, titre, sélecteur de livraison ---------- */
+
+.fu-crumb li[aria-current] {
+  color: var(--color-text-muted);
+}
+.fu-titlebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+.fu-titlebar h1 {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  line-height: 1.15;
+}
+.fu-titlebar h1:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 4px;
+}
+.fu-titlebar .seg__item small,
+.fu-single small {
+  margin-left: 4px;
+  color: var(--color-text-faint);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.fu-single {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-m);
+}
+.fu-none {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-m);
+  line-height: 1.55;
+}
+
+/* ---------- Bandeau : tendance, phrase, trois chiffres ---------- */
+
+.fu-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 20px 36px;
+  align-items: start;
+}
+.fu-verdict {
+  display: grid;
+  gap: 12px;
+}
+.fu-verdict__word {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: var(--fu-tone, var(--color-text));
+  font-family: var(--font-display);
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1;
+}
+.fu-verdict__word .glyph {
+  --glyph-size: 34px;
+  --glyph-stroke: 2.4px;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  stroke-linejoin: round;
+}
+.fu-verdict[data-trend='good'] {
+  --fu-tone: var(--color-status-ok);
+}
+.fu-verdict[data-trend='bad'] {
+  --fu-tone: var(--color-status-partiel);
+}
+.fu-verdict[data-trend='none'] {
+  --fu-tone: var(--color-text-faint);
+}
+.fu-verdict__ref {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+.fu-verdict__ref b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+.fu-phrase {
+  max-width: 58ch;
+  margin: 0;
+  color: var(--color-text);
+  font-size: 18px;
+  line-height: 1.45;
+}
+.fu-phrase::before {
+  content: '« ';
+  color: var(--color-text-faint);
+}
+.fu-phrase::after {
+  content: ' »';
+  color: var(--color-text-faint);
+}
+.fu-phrase--plain::before,
+.fu-phrase--plain::after {
+  content: none;
+}
+.fu-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+.fu-when b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+/* Jauge segmentée des 12 semaines : gris les relevées, sarcelle la plus récente */
+.fu-weeks {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 3px;
+  width: min(100%, 300px);
+  height: 12px;
+}
+.fu-weeks i {
+  background: var(--color-surface-strong);
+  transform: skewX(-18deg);
+}
+.fu-weeks i[data-on] {
+  background: var(--color-text-muted);
+}
+.fu-weeks i[data-now] {
+  background: var(--color-accent);
+}
+
+.fu-figs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-hover);
+}
+.fu-fig {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 14px 16px;
+}
+.fu-fig + .fu-fig {
+  border-left: 1px solid var(--color-border);
+}
+.fu-fig__label {
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.fu-fig__value {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.05;
+}
+.fu-fig__value small {
+  margin-left: 2px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.fu-fig__value--masked {
+  color: var(--color-text-faint);
+  font-size: 22px;
+}
+.fu-delta {
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.fu-delta b {
+  font-family: var(--font-display);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fu-delta b[data-trend='good'] {
+  color: var(--color-status-ok);
+}
+.fu-delta b[data-trend='bad'] {
+  color: var(--color-status-partiel);
+}
+.fu-delta b[data-trend='flat'] {
+  color: var(--color-text);
+}
+
+/* ---------- Graphes temporels ---------- */
+
+.fu-chart {
+  position: relative;
+}
+.fu-svg {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+  touch-action: pan-y;
+}
+.fu-svg:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 4px;
+}
+.fu-ax text {
+  fill: var(--color-text-faint);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+.fu-ax .fu-ax__mep {
+  fill: var(--color-text);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+.fu-grid line {
+  stroke: var(--color-grid-line);
+  stroke-width: 1;
+}
+.fu-refband {
+  fill: var(--color-surface-strong);
+  opacity: 0.55;
+}
+.fu-refline {
+  stroke: var(--color-text-faint);
+  stroke-dasharray: 5 4;
+  stroke-width: 1.5;
+}
+.fu-reftext {
+  fill: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  paint-order: stroke;
+  stroke: var(--color-surface);
+  stroke-linejoin: round;
+  stroke-width: 3px;
+}
+.fu-mepline {
+  stroke: var(--color-text);
+  stroke-width: 1.5;
+}
+.fu-mepline--thin {
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.fu-otherline {
+  stroke: var(--color-text-muted);
+  stroke-dasharray: 2 4;
+}
+.fu-other {
+  fill: var(--color-surface);
+  stroke: var(--color-text-muted);
+  stroke-width: 1.5;
+}
+.fu-ser {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+}
+.fu-ser--a {
+  stroke: var(--color-text);
+}
+.fu-ser--b {
+  stroke: var(--color-text-muted);
+  stroke-dasharray: 2 5;
+}
+.fu-ser--future {
+  stroke: var(--color-border-strong);
+  stroke-dasharray: 3 5;
+  stroke-width: 1.5;
+}
+.fu-ser--mini {
+  stroke-width: 1.8;
+  vector-effect: non-scaling-stroke;
+}
+.fu-dot--a {
+  fill: var(--color-text);
+}
+.fu-dot--b {
+  fill: var(--color-surface);
+  stroke: var(--color-text-muted);
+  stroke-width: 2;
+}
+.fu-dot--last {
+  fill: var(--color-accent);
+}
+.fu-cursor {
+  pointer-events: none;
+  stroke: var(--color-accent);
+  stroke-width: 1.5;
+}
+
+/* Ligne de lecture : fixe sous le graphe, jamais une bulle qui se déplace */
+.fu-read {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 18px;
+  min-height: 26px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+.fu-read b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+.fu-read .fu-read__week {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+.fu-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0 0 10px;
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+  list-style: none;
+}
+.fu-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.fu-lg {
+  width: 26px;
+  height: 12px;
+  overflow: visible;
+  fill: none;
+}
+.fu-lg[data-kind='sessions'] path {
+  stroke: var(--color-text);
+  stroke-width: 2.5;
+}
+.fu-lg[data-kind='users'] path {
+  stroke: var(--color-text-muted);
+  stroke-dasharray: 2 5;
+  stroke-width: 2.5;
+}
+.fu-lg[data-kind='refband'] rect {
+  fill: var(--color-surface-strong);
+}
+.fu-lg[data-kind='mep'] path {
+  stroke: var(--color-text);
+  stroke-width: 1.5;
+}
+.fu-lg[data-kind='other'] path {
+  fill: var(--color-surface);
+  stroke: var(--color-text-muted);
+  stroke-width: 1.5;
+}
+.fu-lg[data-kind='refline'] path {
+  stroke: var(--color-text-faint);
+  stroke-dasharray: 5 4;
+  stroke-width: 1.5;
+}
+.fu-caveat {
+  margin: 6px 0 0;
+  color: var(--color-text-faint);
+  font-size: 13px;
+}
+.fu-caveat--scale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+/* Tableau accessible d'un graphe */
+.fu-table {
+  margin-top: 10px;
+  font-size: 14px;
+}
+.fu-table summary {
+  width: max-content;
+  max-width: 100%;
+  color: var(--color-accent-strong);
+  cursor: pointer;
+  font-weight: 600;
+}
+.fu-table table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.fu-table th,
+.fu-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: right;
+  white-space: nowrap;
+}
+.fu-table th:first-child,
+.fu-table td:first-child {
+  text-align: left;
+}
+.fu-table thead th {
+  color: var(--color-text-faint);
+  font-weight: 600;
+}
+.fu-table tbody th {
+  color: var(--color-text);
+  font-weight: 500;
+}
+.fu-scroll {
+  overflow-x: auto;
+}
+.fu-scroll:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- Part d'écran, qualité ---------- */
+
+.fu-duo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-gap);
+}
+.fu-qual {
+  display: grid;
+  gap: 12px;
+}
+.fu-qrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.fu-qrow:last-child {
+  border-bottom: 0;
+}
+.fu-qrow__label {
+  color: var(--color-text);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.fu-qrow__value {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  text-align: right;
+}
+.fu-qrow__sub {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+}
+.fu-qrow__sub .fu-delta {
+  display: inline;
+}
+.fu-qrow__bars {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 82px minmax(0, 60%);
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--color-text-faint);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.fu-qrow__bars span:nth-child(odd) {
+  text-align: right;
+}
+.fu-hbar {
+  display: block;
+  height: 8px;
+  background: var(--color-text-faint);
+  transform: skewX(-18deg);
+}
+.fu-hbar--now {
+  background: var(--color-text);
+}
+
+/* ---------- Carte de chaleur gestes × semaines ---------- */
+
+.fu-heat {
+  display: grid;
+  grid-template-columns: minmax(120px, 170px) repeat(8, minmax(18px, 1fr)) 10px repeat(12, minmax(18px, 1fr));
+  align-items: center;
+  gap: 3px;
+  min-width: 620px;
+}
+.fu-heat__name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 10px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.fu-heat__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fu-heat__cell {
+  height: 26px;
+  background: color-mix(in oklch, var(--color-text) calc(6% + var(--v, 0) * 72%), var(--color-surface-hover));
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+.fu-heat__cell[data-masked] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  clip-path: none;
+}
+.fu-heat__cell[data-empty] {
+  background: repeating-linear-gradient(135deg, var(--color-surface-hover) 0 4px, var(--color-surface) 4px 8px);
+}
+/* Semaine pointée : le contour sarcelle n'est pas rogné par la coupe d'angle */
+.fu-heat__cell[data-cur] {
+  clip-path: none;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.fu-heat__gap {
+  width: 10px;
+}
+.fu-heat__head {
+  color: var(--color-text-faint);
+  font-size: 11.5px;
+  text-align: center;
+  white-space: nowrap;
+}
+.fu-heat__head[data-mep] {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+.fu-heat__band {
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+}
+.fu-heat-scale {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-faint);
+  font-size: 12.5px;
+}
+.fu-heat-scale i {
+  display: inline-block;
+  width: 18px;
+  height: 10px;
+}
+.fu-spec {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* ---------- Gestes un par un ---------- */
+
+.fu-gest {
+  display: grid;
+}
+.fu-gest__row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.1fr) minmax(140px, 1fr) minmax(170px, 1.2fr) 110px;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.fu-gest__row--head {
+  padding-top: 0;
+  color: var(--color-text-faint);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.fu-gest__right {
+  text-align: right;
+}
+.fu-gest__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.fu-gest__mini .fu-spark {
+  display: block;
+  width: 100%;
+  height: 34px;
+  overflow: visible;
+}
+.fu-gest__pair {
+  display: grid;
+  grid-template-columns: 78px 1fr 38px;
+  align-items: center;
+  gap: 3px 8px;
+  color: var(--color-text-faint);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.fu-gest__pair--none {
+  display: block;
+}
+.fu-gest__pair b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 13px;
+  text-align: right;
+}
+.fu-gest__delta {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: right;
+}
+.fu-gest__delta[data-trend='good'] {
+  color: var(--color-status-ok);
+}
+.fu-gest__delta[data-trend='bad'] {
+  color: var(--color-status-partiel);
+}
+.fu-gest__delta small {
+  display: block;
+  color: var(--color-text-faint);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ---------- Périmètre et clôture ---------- */
+
+.fu-scope {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 14px 24px;
+}
+.fu-scope dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 14.5px;
+}
+.fu-scope dt {
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+}
+.fu-scope dd {
+  margin: 0;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.fu-scope code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.fu-scope__page {
+  display: block;
+}
+.fu-close {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+.fu-close p {
+  max-width: 40ch;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  text-align: right;
+}
+.fu-close p.fu-close__err {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--color-status-panne);
+  font-weight: 600;
+}
+.fu-close__run {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- Bilan ---------- */
+
+.fu-bilan {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px 26px;
+}
+.fu-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 3px solid currentColor;
+  color: var(--stamp, var(--color-status-ok));
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 800;
+  transform: rotate(-3deg);
+}
+.fu-stamp .glyph {
+  --glyph-size: 24px;
+  --glyph-stroke: 2.4px;
+  width: 24px;
+  height: 24px;
+}
+.fu-stamp[data-verdict='succes'] {
+  --stamp: var(--color-status-ok);
+}
+.fu-stamp[data-verdict='mitige'] {
+  --stamp: var(--color-status-partiel);
+}
+.fu-stamp[data-verdict='echec'] {
+  --stamp: var(--color-status-echec);
+}
+.fu-stamp[data-verdict='indetermine'] {
+  --stamp: var(--color-status-inconnu);
+}
+.fu-bilan p {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--color-text);
+  font-size: 16.5px;
+  line-height: 1.55;
+}
+
+/* ---------- Périmètre à donner ---------- */
+
+.fu-wait {
+  display: grid;
+  gap: 12px;
+  max-width: 72ch;
+}
+.fu-wait p {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+.fu-wait p.fu-wait__note {
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+.fu-wait__why {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 8px 14px;
+  border-left: 3px solid var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-size: 14.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.fu-wait__label {
+  color: var(--color-text-faint);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.fu-wait__act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ---------- Encart de la fiche du sujet ---------- */
+
+.fucard__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fucard__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px auto;
+  align-items: center;
+  gap: 10px 22px;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
+}
+.fucard__row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.fucard__ver {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+}
+.fucard__meta {
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 400;
+}
+.fucard__phrase {
+  margin: 4px 0 0;
+  color: var(--color-text);
+  font-size: 15px;
+}
+.fucard__num {
+  display: grid;
+  gap: 2px;
+}
+.fucard__big {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.fucard__big b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+}
+.fucard__big > span {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+}
+.fucard__big > span[data-trend='good'] {
+  color: var(--color-status-ok);
+}
+.fucard__big > span[data-trend='bad'] {
+  color: var(--color-status-partiel);
+}
+.fucard__num small {
+  color: var(--color-text-faint);
+  font-size: 12.5px;
+}
+.fucard__num .fu-spark {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+}
+
+/* ---------- Bloc « Suivi post-livraison » de la page d'un run ---------- */
+
+.runrel__sum {
+  margin: 0 0 10px;
+  color: var(--color-text);
+  font-size: var(--text-m);
+}
+.runrel__list {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+.runrel__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.runrel__list a {
+  color: var(--color-accent-strong);
+  font-weight: 600;
+}
+.runrel__state {
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 1180px) {
+  .fu-hero {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 1000px) {
+  .fu-duo {
+    grid-template-columns: 1fr;
+  }
+  .fu-gest__row {
+    grid-template-columns: minmax(0, 1fr) 110px;
+  }
+  .fu-gest__mini {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .fu-gest__pair {
+    grid-column: 1 / -1;
+    order: 4;
+  }
+  .fu-gest__row--head {
+    display: none;
+  }
+}
+@media (max-width: 820px) {
+  .fu-verdict__word {
+    font-size: 34px;
+  }
+  .fu-figs {
+    grid-template-columns: 1fr;
+  }
+  .fu-fig + .fu-fig {
+    border-top: 1px solid var(--color-border);
+    border-left: 0;
+  }
+  .fu-scope {
+    grid-template-columns: 1fr;
+  }
+  .fu-close {
+    justify-items: start;
+  }
+  .fu-close p {
+    text-align: left;
+  }
+  .fucard__row {
+    grid-template-columns: 1fr;
+  }
+  .fu-titlebar .seg {
+    width: 100%;
+  }
+  .fu-titlebar .seg__item {
+    flex: 1;
+    min-height: var(--touch);
+  }
+  .fu-bilan {
+    grid-template-columns: 1fr;
+  }
+  /* Cibles de 44 px : résumé des tableaux, boutons, liens de la fiche */
+  .fu-table summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch);
+  }
+  .fu-close__btn,
+  .fucard__row .btn,
+  .fu-wait__act .btn,
+  .fu-crumb a,
+  .runrel__list a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch);
+  }
+}
+@media (max-width: 560px) {
+  .fu-qrow__bars {
+    grid-template-columns: 82px minmax(0, 1fr);
+  }
+  .fu-gest__pair {
+    grid-template-columns: 78px 1fr 38px;
+  }
+}

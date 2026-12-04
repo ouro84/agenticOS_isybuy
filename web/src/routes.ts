@@ -12,6 +12,7 @@ export type Route =
   | { name: 'action'; id: string }
   | { name: 'subjects' }
   | { name: 'subject'; id: string }
+  | { name: 'subject-followup'; id: string; version: string | null }
   | { name: 'decide'; run: string | null }
   | { name: 'quality'; action: string | null }
   | { name: 'not-found' };
@@ -74,6 +75,11 @@ export function parseRoute(pathname: string, search = ''): Route {
     const id = segment(action[1]);
     return id === null ? { name: 'not-found' } : { name: 'action', id };
   }
+  const followup = /^\/sujets\/([^/]+)\/suivi\/?$/.exec(pathname);
+  if (followup?.[1]) {
+    const id = segment(followup[1]);
+    return id === null ? { name: 'not-found' } : { name: 'subject-followup', id, version: paramFromSearch(search, 'livraison') };
+  }
   const subject = /^\/sujets\/([^/]+)\/?$/.exec(pathname);
   if (subject?.[1]) {
     const id = segment(subject[1]);
@@ -94,6 +100,9 @@ export const actionPath = (id: string): string => `${ACTIONS_PATH}/${encodeURICo
 /** `/sujets`, avec la query string des filtres de la liste (`?statut=…`, voir `subjectFilters.ts`) quand on en passe une. */
 export const subjectsPath = (search = ''): string => `${SUBJECTS_PATH}${search}`;
 export const subjectPath = (id: string): string => `${SUBJECTS_PATH}/${encodeURIComponent(id)}`;
+/** `/sujets/<id>/suivi` (#159), avec `?livraison=<id de version>` pour ouvrir une livraison précise. */
+export const subjectFollowupPath = (id: string, version?: string): string =>
+  `${subjectPath(id)}/suivi${version ? `?livraison=${encodeURIComponent(version)}` : ''}`;
 
 const NAV_EVENT = 'agenticos:navigate';
 
@@ -238,7 +247,7 @@ function subscribe(onChange: () => void): () => void {
  */
 const snapshot = (): string => {
   const name = parseRoute(location.pathname).name;
-  return name === 'history' || name === 'decide' || name === 'quality' ? location.pathname + location.search : location.pathname;
+  return name === 'history' || name === 'decide' || name === 'quality' || name === 'subject-followup' ? location.pathname + location.search : location.pathname;
 };
 
 /** L'onglet « Actions » reste allumé sur la fiche d'une action et sur l'écran Qualité, qui s'ouvre depuis elles (D211). */
