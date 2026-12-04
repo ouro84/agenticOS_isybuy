@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-02T15:32:36.000Z",
+  "generatedAt": "2026-12-04T20:42:58.034Z",
   "title": "Design System: iZy OS",
   "source": "docs/design/concours-ihm/synthese/v2.html (maquette validée par Arnaud le 20 novembre 2026), relevé de nouveau sur l'interface livrée avec #101 (retouches visuelles, 27 novembre 2026) ; récit, typographie, ombres et mouvement rafraîchis depuis DESIGN.md le 1er décembre 2026",
   "extensions": {
@@ -412,16 +412,8 @@
         "purpose": "min-width : toast logé dans la barre haute sur l'accueil."
       },
       {
-        "name": "header-labels",
-        "value": "1940px"
-      },
-      {
         "name": "wide",
         "value": "1500px"
-      },
-      {
-        "name": "tab-long",
-        "value": "1670px"
       },
       {
         "name": "two-col",
@@ -430,11 +422,6 @@
       {
         "name": "one-col-run",
         "value": "1180px"
-      },
-      {
-        "name": "header-counters",
-        "value": "1430px",
-        "purpose": "max-width : compteurs de la barre masqués (quatre compteurs et sept onglets ne tiennent plus ; #41)."
       },
       {
         "name": "one-col",
@@ -457,14 +444,19 @@
         "purpose": "Plancher, sans défilement horizontal."
       },
       {
-        "name": "header-cmd",
-        "value": "1600px",
-        "purpose": "max-width : libellé de « Commandes » masqué (#41)."
-      },
-      {
         "name": "tab-run-hidden",
         "value": "560px",
         "purpose": "max-width : l'onglet « Run en direct » sort de la barre (D225) ; la palette garde « Run en direct »."
+      },
+      {
+        "name": "header-adaptive",
+        "value": "880px",
+        "purpose": "min-width : au-dessus, la barre haute n'a plus de seuil en largeur ; elle mesure son propre débordement et se resserre par paliers cumulatifs (libellés des compteurs, « en direct », « Commandes » et « Auto », onglets en pictogrammes, libellé de la pastille, compteurs) (#158)."
+      },
+      {
+        "name": "brand-hidden",
+        "value": "420px",
+        "purpose": "max-width : la marque sort de la barre haute (l'onglet « Aujourd'hui » la faisait déborder à 375 px) (#7)."
       }
     ]
   },
@@ -596,6 +588,22 @@
       "description": "Cinq puces à coins coupés, une seule active (filet et fond accent), retirable d'un second clic.",
       "html": "<div class=\"ds-qchips\"><button class=\"ds-qchip\" aria-pressed=\"true\">Inexact</button><button class=\"ds-qchip\" aria-pressed=\"false\">Incomplet</button><button class=\"ds-qchip\" aria-pressed=\"false\">Mauvaise cible</button></div>",
       "css": ".ds-qchips{display:flex;flex-wrap:wrap;gap:8px}.ds-qchip{position:relative;isolation:isolate;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:0;background:none;color:var(--color-text-muted);font:500 14px Oxanium,sans-serif;cursor:pointer}.ds-qchip::before,.ds-qchip::after{content:\"\";position:absolute;z-index:-1;clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px)}.ds-qchip::before{inset:0;background:var(--color-border-strong)}.ds-qchip::after{inset:1.5px;background:var(--color-surface-hover)}.ds-qchip:hover{color:var(--color-text)}.ds-qchip[aria-pressed=\"true\"]{color:var(--color-text);font-weight:700}.ds-qchip[aria-pressed=\"true\"]::before{background:var(--color-accent)}.ds-qchip[aria-pressed=\"true\"]::after{background:var(--color-accent-soft)}.ds-qchip:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}"
+    },
+    {
+      "name": "Marque « Cloud » d'un run",
+      "kind": "chip",
+      "refersTo": "history-tag-cloud",
+      "description": "Provenance d'un run rapatrié de claude.ai, parmi les puces de la ligne d'Historique : ni couleur de statut, ni plaque nuit d'« Auto » (#7).",
+      "html": "<span class=\"ds-tag ds-tag--cloud\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7 18h10.5a4 4 0 0 0 .3-8A6 6 0 0 0 6.2 9.3 4.4 4.4 0 0 0 7 18z\"/></svg>Cloud</span>",
+      "css": ".ds-tag{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border:1px solid var(--color-border);background:var(--color-surface-strong);color:var(--color-text);font-family:var(--font-mono);font-size:var(--text-xs);white-space:nowrap}.ds-tag--cloud{background:var(--color-surface);border-color:var(--color-border-strong)}.ds-tag svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;flex:none}"
+    },
+    {
+      "name": "État de « Rapatrier »",
+      "kind": "custom",
+      "refersTo": "rapatrier-state",
+      "description": "Vérification des dépôts cloud en cours : anneau fixe de 14 px (filet border-strong, deux quarts EN_COURS) et libellé ; l'état est un role=\"status\", un échec passe en PANNE sous le bouton.",
+      "html": "<div class=\"ds-rapat\" role=\"status\"><span class=\"ds-rapat__busy\" aria-hidden=\"true\"></span><p class=\"ds-rapat__state\">Vérification… <b>dernier dépôt à 7:33</b></p></div>",
+      "css": ".ds-rapat{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.ds-rapat__busy{width:14px;height:14px;flex:none;border:2px solid var(--color-border-strong);border-top-color:var(--color-status-en-cours);border-right-color:var(--color-status-en-cours);border-radius:50%}.ds-rapat__state{margin:0;font-size:var(--text-small);color:var(--color-text-muted)}.ds-rapat__state b{color:var(--color-text);font-weight:var(--weight-medium)}"
     }
   ],
   "narrative": {
