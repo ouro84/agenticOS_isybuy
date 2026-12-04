@@ -26,7 +26,7 @@ import { boundedText } from './toast.ts';
 export const SUSPENDED_REASON = 'départs suspendus pour ce tour';
 /** Raison des événements valides au-delà du plafond de départs tentés par tour. */
 export const TURN_CAP_REASON = 'plafond du tour';
-/** Départs réellement tentés par tour (borne le coût d'un bloc abusif) ; les suivants sont `refuse`. */
+/** Départs tentés par tour, doublons exclus (borne le coût d'un bloc abusif) ; les suivants sont `refuse`. */
 export const MAX_LAUNCHES_PER_TURN = 20;
 /** Raison de chaque événement quand la table de l'instantané n'est pas celle du registre. */
 export const TABLE_MISMATCH_REASON = 'table de la sonde différente du registre';
@@ -216,7 +216,7 @@ export interface RefusedTable {
  * Fin de run d'une sonde (`id` : le run, `sourceId` : l'id de son action, la source d'ADR-0050) : lance chaque événement du bloc, un à la fois, et écrit `declenchements` dans le meta.json du
  * run (par `updateMeta`, comme `autoFollowUp`, après chaque départ). Un code 1, un code 5 ou un délai arrête les
  * départs : les événements suivants valides sont notés `refuse` sans lancement. Au plus 20 départs (MAX_LAUNCHES_PER_TURN) sont
- * tentés par tour ; les valides au-delà sont `refuse` (« plafond du tour »). `rules` refusée (`{ refused }`) : aucun
+ * tentés par tour, un doublon (code 4, clé déjà traitée) n'en comptant pas ; les valides au-delà sont `refuse` (« plafond du tour »). `rules` refusée (`{ refused }`) : aucun
  * départ, chaque événement est `erreur`. Rien n'est écrit sans événement. Ne lève jamais.
  */
 export async function runDeclenchements(
@@ -247,9 +247,10 @@ export async function runDeclenchements(
       else if (suspended) entry = { ...base, issue: 'refuse', raison: SUSPENDED_REASON };
       else if (attempted >= MAX_LAUNCHES_PER_TURN) entry = { ...base, issue: 'refuse', raison: TURN_CAP_REASON };
       else {
-        attempted += 1;
         const result = await (io.spawnCli ?? spawnCli)(runArgs(sourceId, planned));
         const outcome = outcomeOf(result);
+        // Un doublon (code 4) ne crée aucun run : il ne pèse pas sur le plafond du tour.
+        if (outcome.entry.issue !== 'doublon') attempted += 1;
         entry = { ...base, ...outcome.entry };
         // Délai : le CLI a pu créer le run avant d'être coupé ; la clé dit ce qui est sur le disque.
         if (result.timedOut && entry.runId === undefined) {
