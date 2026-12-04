@@ -1,0 +1,34 @@
+# Configuration par utilisateur
+
+Ce qui dépend du poste ou de la personne se règle dans un fichier à soi, `%USERPROFILE%\.agenticos\config.yaml` (ADR-0026), jamais dans le code. Sans ce fichier, tout reste à sa place : runs dans `runs/`, état dans `state/`, registre `actions.yaml`, répliques `persona.yaml`, port 4680, recherche habituelle de claude. Trois réglages ont un défaut neutre : le Planificateur ne lit que `\AgenticOS\`, les consignes envoyées à claude parlent de « l'utilisateur », et une action claude sans modèle déclaré ni fiche d'agent part en Sonnet (`defaultModel`).
+
+Pour l'écrire, copier `config.example.yaml` du dépôt à cet emplacement et décommenter les seules clés à changer. Le mien :
+
+```yaml
+operatorName: Arnaud
+taskFolders: ['\AgentPO\', '\AgenticOS\']
+```
+
+| clé | rôle | défaut |
+|---|---|---|
+| `runsDir`, `stateDir` | dossiers des runs et de l'état du serveur | `runs/`, `state/` de la racine |
+| `registry`, `personaFile` | registre racine, répliques d'iZy | `actions.yaml`, `persona.yaml` de la racine |
+| `port` | port du dashboard (et du lien des toasts), de 1024 à 65535 | 4680 |
+| `subjectsDir` | dossier des [sujets](13-suivre-un-sujet/00-suivre-un-sujet.md#suivre-un-sujet) : un sous-dossier par sujet, avec son `sujet.yaml` (chemin absolu ; variable prioritaire `AGENTICOS_SUBJECTS_DIR`). Sans cette clé, chaque copie du code a son propre `sujets\` : un sujet créé depuis une copie n'est pas vu par le serveur d'une autre | `sujets/` de la racine |
+| `jiraBrowseUrl` | préfixe d'adresse d'un ticket Jira, `http` ou `https` (`https://exemple.atlassian.net/browse/`) : la clé `IDT-1234` devient un lien vers ce préfixe suivi de la clé | aucun : les clés s'affichent en texte |
+| `claudePath` | `claude.exe` à essayer avant la recherche habituelle : lettre de lecteur (`C:\…`), fichier nommé `claude.exe`, ni `.cmd`, ni partage réseau ; absent du disque, l'encadré des problèmes le signale | aucun |
+| `taskFolders` | dossiers du Planificateur lus pour « Prochain passage » | `['\AgenticOS\']` |
+| `scheduleFolder` | dossier du Planificateur où [`agenticos schedule`](03-le-tour-des-ecrans/06-planifier-une-action.md#planifier-une-action) écrit les tâches ; doit figurer dans `taskFolders` (au moins un niveau, jamais la racine) | `\AgenticOS\` |
+| `retentionCompressAfterDays`, `retentionDeleteAfterDays` | [rétention des runs](16-ou-sont-les-fichiers.md#rétention-des-runs) : jours après la fin d'un run avant la compression, puis la suppression, du transcript et du dossier préparé (1 à 3650) | 7, 90 |
+| `defaultModel` | Modèle d'une action claude qui ne déclare ni `model:` ni fiche d'agent : `haiku`, `sonnet` ou `opus` ; `inherit` ne passe aucun `--model`, le modèle de `%USERPROFILE%\.claude\settings.json` s'applique (ADR-0042). Pris par le run suivant tout de suite, par le sélecteur du lanceur au redémarrage du serveur | `sonnet` |
+| `autoRunsPerDay` | plafond des runs de déclencheur par jour local, de 0 à 100 ; 0 coupe tout départ de déclencheur. Une valeur écrite mais invalide (négative, au-delà de 100, non entière, texte) vaut 0, avec un avertissement : le garde-fou reste fermé | 10 |
+| `claudeDebugLog` | `true` : `claude` écrit son journal de débogage, horodaté à la milliseconde, dans `claude-debug.log` du dossier de chaque run et dans `claude-auth-debug.log` du dossier d'état pour la sonde du login (voir [Quand ça ne marche pas](18-quand-ca-ne-marche-pas.md#quand-ça-ne-marche-pas)). Pris par le run suivant tout de suite, par la sonde au redémarrage du serveur. Plusieurs Mo par run, hors rétention : à couper après la mesure | `false` |
+| `operatorName` | nom cité dans les consignes envoyées à claude : « Réponses de… », « un texte de… » et « Note de… » (réponses aux questions), « Autorisation d’iZy OS : X a examiné » et « Précision de… » (autorisation) ; lettres, apostrophe, espace, point et trait d'union, 60 caractères au plus | `l'utilisateur` |
+
+- Les chemins sont absolus et complets (`'C:\Donnees\runs'`, entre apostrophes). Un chemin écrit ici vaut pour toutes les copies du code du poste ; laissé absent, chaque copie garde sa racine.
+- Une variable `AGENTICOS_*` ou une option du CLI (`--registry`, `--port`) passe avant le fichier.
+- Une clé invalide ou inconnue est ignorée, avec un avertissement ; un fichier illisible donne tous les défauts, avec une erreur. Rien ne bloque un run. Les deux s'affichent dans l'encadré des problèmes du serveur, source « Configuration », avec la commande qui ouvre le fichier, et sur la console du serveur (`agenticos serve`) ; les autres commandes du CLI n'en écrivent pas.
+- Le serveur lit le fichier à son démarrage : après une modification, l'encadré le rappelle, il faut redémarrer la tâche. Un run, lui, prend toujours le fichier du moment. Un fichier enregistré en UTF-16 ou autrement qu'en UTF-8 est refusé : tous les défauts s'appliquent et l'encadré demande de le réenregistrer en UTF-8. Limite : les journaux de `scripts/Start-Server.ps1` restent dans `state\` de la racine, même si `stateDir` est réglé.
+
+---
+[Sommaire](../guide-utilisateur.md)
