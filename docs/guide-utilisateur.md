@@ -15,6 +15,7 @@ Le produit s'appelle iZy OS. Son nom technique, `agenticos`, reste dans le CLI (
    - [Run](#run-runsid)
    - [Actions](#actions-actions)
    - [Planifier une action](#planifier-une-action)
+   - [Faire tourner une action sur claude.ai, poste éteint](#faire-tourner-une-action-sur-claudeai-poste-éteint)
    - [Historique](#historique-historique)
    - [Pendant le chargement](#pendant-le-chargement)
 4. [Lancer une action](#lancer-une-action)
@@ -253,6 +254,30 @@ Le bloc **Planification** de la fiche d'une action règle sa tâche du Planifica
 
 En ligne de commande, le même geste : `agenticos schedule set <action> --modele quotidien --heure 07:30` (autres options : `--jours lun,jeu --semaines 2` ; `--heures 2 --debut 08:00 --fin 18:00 --jours ouvres` ; `--param nom=valeur`), puis `enable`, `disable`, `delete`, `reprendre`. Un refus sort en code 2 sous la forme « Planification impossible : <raison> ». La commande coupe proprement à 100 s (code 1, sous les 120 s du launcher) et ne laisse jamais deux tâches actives. Sous `node --test`, la lecture et l'écriture réelles du Planificateur refusent de s'exécuter.
 
+### Faire tourner une action sur claude.ai, poste éteint
+
+Une action que son fournisseur marque `cloud: true` peut aussi tourner sur claude.ai, à heure fixe, pendant que le poste est éteint (#7, ADR-0056). Le run revient dans iZy OS au réveil du poste, rangé comme un run lancé ici : même compte rendu, même statut, mêmes questions, pièces et décisions. Aujourd'hui, seule `collecte-contexte` d'AgentPO est marquée ; sa routine tourne du lundi au vendredi à 07:30.
+
+Comment ça circule :
+
+- **Le paquet.** Chaque jour à 16:00, la tâche `\AgenticOS\cloud-paquet` écrit `state\cloud\<action>.json` dans le dossier synchronisé par OneDrive : la consigne complète (préambule, consigne du fournisseur lue sur sa branche principale, sujets actifs du moment) et les fichiers du skill, chacun avec son empreinte sha256. `agenticos cloud paquet` le refait à la demande. C'est le seul canal du poste vers le cloud.
+- **La routine.** Une tâche planifiée de claude.ai, nommée `iZy OS · <action>`, télécharge le paquet par le connecteur Microsoft 365, vérifie les empreintes, applique la consigne avec les seuls connecteurs de l'action, puis dépose son compte rendu dans la page de dépôt (`cloudDropPage`). Elle efface ses propres dépôts de plus de 30 jours. Paquet absent ou altéré : elle dépose un compte rendu `PANNE` sans rien lancer.
+- **Le rapatriement.** L'action `cloud-rapatrier` (Haiku, environ 0,014 $ par vérification) lit la page de dépôt et les routines `iZy OS · `, sans rien écrire sur claude.ai. Chaque dépôt nouveau devient un run (`agenticos run <action> --depot …`). Un passage des 72 dernières heures sans dépôt devient un run `PANNE`, cause « dépôt absent », avec le lien du journal du passage sur claude.ai. Un dépôt ou un passage n'est rapatrié qu'une fois. La tâche `\AgenticOS\cloud-rapatrier` tourne à l'ouverture de session et à 07:45 en jours ouvrés ; le bouton **Rapatrier** la lance à la demande. Une vérification réussie est silencieuse (ni boîte CR, ni toast) ; un run rapatrié, lui, arrive comme tout run.
+
+Ce que je vois :
+
+- **Historique** : la marque **Cloud** (contour et nuage) sur la ligne d'un run rapatrié, avec l'heure de départ sur claude.ai et la durée du départ au dépôt. En tête d'écran, « Cloud vérifié à 7 h 45 · 1 run rapatrié » et le bouton **Rapatrier**. Pendant la vérification, le bouton dit « Vérification… » et un lien « Suivre la vérification » mène au run ; un échec dit « Dernière vérification en échec », avec le lien vers son run.
+- **Page du run** : les rangées « Exécution » (« Dans le cloud, sur claude.ai », routine « iZy OS · <action> »), « Paquet » (date de construction et empreinte) et « Rapatrié » (heure, lien vers le run de rapatriement). Un passage sans dépôt n'a pas de durée.
+- **Fiche de l'action** : le bloc **Routine cloud** prend la place de « Planification ». Il dit l'état lu au dernier rapatriement (« Active sur claude.ai », « Désactivée sur claude.ai », « Pas de routine » ou « Pas encore lue »), l'horaire en clair (« Jours ouvrés à 7 h 30, heure de Paris »), le prochain passage, le dernier run rapatrié et l'âge du paquet. Un paquet de plus de 36 heures, ou absent, est signalé. Sans routine, le bloc donne les trois gestes pour la créer. iZy OS ne modifie jamais la routine : elle se règle sur claude.ai, dans Routines, et la fiche la relit au rapatriement suivant.
+
+Mettre en place, une fois :
+
+1. Créer sur claude.ai une page privée pour les dépôts, écrire son adresse dans `cloudDropPage` de la [configuration](#configuration-par-utilisateur), puis redémarrer la tâche du serveur.
+2. `agenticos cloud preparer <action> --horaire "30 7 * * 1-5"` écrit le corps de la routine dans `state\cloud\<action>.routine.json` : nom, horaire en heure de Paris, modèle, connecteurs bornés aux outils déclarés. Dans une session Claude, demander de créer la routine depuis ce fichier, la relire, puis l'approuver : le poste ne peut rien écrire sur claude.ai sans moi.
+3. Installer les deux tâches : `scripts\Install-RoutineTask.ps1 -TaskName cloud-paquet -Action cloud-paquet -At 16:00`, puis `scripts\Install-RoutineTask.ps1 -TaskName cloud-rapatrier -Action cloud-rapatrier -At 07:45 -Weekdays -AtLogOn`.
+
+Limite : le cloud ne lit que par les connecteurs claude.ai. Une action qui lance un script, lit un dossier du poste ou propose une écriture n'y passe pas (voir la clé `cloud` dans [Déclarer une action](#déclarer-une-action)).
+
 ### Historique (`/historique`)
 
 Tous les runs, groupés par jour (« Aujourd'hui », « Hier », puis la date) ou, par la bascule **Par action**, par action. L'écran lit jusqu'à 1 000 runs ; au-delà, la ligne de compte dit « les N plus récents lus ».
@@ -265,7 +290,7 @@ De haut en bas :
 - la **ligne de compte** : « N runs affichés » (« sur M » quand un filtre est actif), le nombre de non lus, puis la bascule **Par jour / Par action**, mémorisée sur ce poste ;
 - la **liste**. Par jour : un en-tête par jour (nombre de runs et répartition par statut), puis une ligne par run. Par action : un bloc par action, du plus récent au plus ancien, avec un résumé du type « 12 runs, dernier échec il y a 3 j » et une bande de 14 pastilles au plus. Le dernier run s'affiche ; « Voir les N runs précédents » déplie le reste. La vue par action porte sur tout le filtre.
 
-Une ligne donne le statut, le libellé de l'action, la phrase de résultat de l'agent sur une ligne à part (coupée par « … », entière au survol), le paramètre principal (entre « » s'il contient une espace, suivi de « +n » s'il y en a d'autres), les puces (« suite », « relance », propositions, puis le modèle et le coût du run, par exemple « Sonnet 5.5 · 1,37 $ », avec le détail par modèle au survol) et la cause, le fournisseur, le **sujet** (son titre, sinon son identifiant brut ; « déduit » quand le rattachement vient d'une clé Jira ; un clic ouvre la page du sujet), l'heure de début et la durée avec sa barre. Un run non lu porte un voyant devant son libellé. La ligne n'affiche pas le mot « lu » ; un run d'avant le 30 novembre 2026 n'a pas de puce de modèle. Toute la ligne mène au run.
+Une ligne donne le statut, le libellé de l'action, la phrase de résultat de l'agent sur une ligne à part (coupée par « … », entière au survol), le paramètre principal (entre « » s'il contient une espace, suivi de « +n » s'il y en a d'autres), les puces (« suite », « relance », propositions, puis le modèle et le coût du run, par exemple « Sonnet 5.5 · 1,37 $ », avec le détail par modèle au survol) et la cause, le fournisseur, le **sujet** (son titre, sinon son identifiant brut ; « déduit » quand le rattachement vient d'une clé Jira ; un clic ouvre la page du sujet), l'heure de début et la durée avec sa barre. Un run non lu porte un voyant devant son libellé. La ligne n'affiche pas le mot « lu » ; un run d'avant le 30 novembre 2026 n'a pas de puce de modèle. Toute la ligne mène au run. Un run fait sur claude.ai porte la marque **Cloud** ; son heure est celle du départ sur claude.ai, sa durée va du départ au dépôt. Quand le déport cloud est en place, la tête de l'écran dit quand les dépôts ont été vérifiés et porte le bouton **Rapatrier** (voir [Faire tourner une action sur claude.ai](#faire-tourner-une-action-sur-claudeai-poste-éteint)).
 
 **Fenêtre de 14 jours.** En vue par jour, sans recherche et sans période posée, la liste ne montre que les 14 derniers jours, à partir de minuit il y a 13 jours. À l'ouverture de `/historique` sans paramètre, c'est la fenêtre de 14 jours qui s'applique : aucun segment de **Période** n'est alors pressé, car « Tout » ne dirait pas vrai (la ligne de compte écrit « (14 derniers jours) » dès qu'il existe des runs plus anciens). Un clic sur « Tout » la lève (« Tout » est alors pressé) et montre tous les jours, sans bouton « jours de plus » ; « 24 h », « 7 j », « 30 j », « Dates » avec une date saisie, ou une recherche, la lèvent aussi (« Dates » sans date saisie garde la fenêtre). En bas de la liste, « Afficher 14 jours de plus » recule la fenêtre de 14 jours et dit combien de runs plus anciens restent dans le filtre ; le bouton disparaît quand il n'en reste plus. Le recul de « Afficher 14 jours de plus » revient à 14 jours à chaque changement de filtre ; après « Tout », tous les jours restent affichés, quels que soient les filtres posés ensuite, jusqu'à « Réinitialiser les filtres », une autre période ou la prochaine ouverture de `/historique` par un lien. La vue par action n'a ni fenêtre ni bouton.
 
@@ -1078,10 +1103,11 @@ Les autres champs :
 | `url`, `schedule`, `state_of` | aucun | Pour les cartes de déclencheur de l'accueil |
 | `description` | aucune | Une phrase, deux au plus, en texte brut : 240 caractères au plus (points de code Unicode), sur une seule ligne. Affichée telle quelle sur l'écran Actions et dans la palette ; jamais interprétée, jamais passée à l'agent. Une description invalide ne fait pas tomber l'action : l'erreur s'affiche dans le registre (écran Actions, `/api/health`) et l'action se charge sans description |
 | `details` | aucun | Texte de l'infobulle d'action, par partie : `depart` (ce qu'on lui donne), `deroule` (ce qu'elle fait), `arrivee` (ce qu'elle produit). Trois clés facultatives, au moins une ; chaque valeur suit la règle de `description` (une ligne, 240 caractères au plus, texte brut). Affiché en tête de sa partie, avant ce qu'iZy OS déduit du manifeste ; jamais interprété, jamais passé à l'agent. Une map vide, une clé inconnue ou une valeur invalide ne font pas tomber l'action : l'erreur s'affiche dans le registre et l'action se charge sans `details` (ADR-0040) |
-| `fournit` | aucun | Rôle que l'action remplit pour iZy OS : `todo` (la [to-do Notion](#to-do-notion) ; une seule action du registre peut la porter, une seconde est écartée au chargement, avec la ligne de la première), `recette` (ses runs finis OK ou PARTIEL entrent dans « Recettes » de « À décider »), `pieces` (la [collecte du contexte](#collecter-le-contexte-dun-sujet), une seule action du registre, voir plus bas) ou `brouillon` (ses runs finis OK ou PARTIEL entrent dans « Brouillons » ; plusieurs actions peuvent le porter, sans contrainte de paramètres), `agenda` ou `attentes` (l'agenda et « Attendu ailleurs » de l'écran [Aujourd'hui](#aujourdhui-), voir plus bas ; une seule action par rôle, lancée sans paramètre). Une valeur inconnue, ou `fournit` sur une action qui n'est pas `claude`, est une erreur de manifeste (ADR-0030, ADR-0052, ADR-0053) |
+| `fournit` | aucun | Rôle que l'action remplit pour iZy OS : `todo` (la [to-do Notion](#to-do-notion) ; une seule action du registre peut la porter, une seconde est écartée au chargement, avec la ligne de la première), `recette` (ses runs finis OK ou PARTIEL entrent dans « Recettes » de « À décider »), `pieces` (la [collecte du contexte](#collecter-le-contexte-dun-sujet), une seule action du registre, voir plus bas) ou `brouillon` (ses runs finis OK ou PARTIEL entrent dans « Brouillons » ; plusieurs actions peuvent le porter, sans contrainte de paramètres), `agenda` ou `attentes` (l'agenda et « Attendu ailleurs » de l'écran [Aujourd'hui](#aujourdhui-), voir plus bas ; une seule action par rôle, lancée sans paramètre) ou `depots` (le rapatriement des [runs cloud](#faire-tourner-une-action-sur-claudeai-poste-éteint) ; une seule action, `cloud-rapatrier` d'iZy OS). Une valeur inconnue, ou `fournit` sur une action qui n'est pas `claude`, est une erreur de manifeste (ADR-0030, ADR-0052, ADR-0053) |
 | `echeance` | aucune | Nom du paramètre `string` qui porte le jour d'échéance des runs (`echeance: date`). iZy OS ne garde la valeur que si c'est une vraie date `AAAA-MM-JJ` : la ligne de « À décider » affiche alors « pour le mar. 8 déc. », et les brouillons se rangent par échéance. Un nom qui n'est pas un paramètre `string` de l'action est une erreur de manifeste (ADR-0054) |
 | `declenche` | aucun | Table d'une sonde : à chaque type d'événement, l'action à lancer (voir « Déclarer une sonde » plus bas) |
 | `contexte_sujet` | `false` | `true` : un run rattaché à un sujet reçoit les pièces jointes que j'ai cochées au lancement. Booléen. Permis avec `skill` comme avec `skill_file` (voir plus bas, ADR-0044 et ADR-0045) |
+| `cloud` | `false` | `true` : le fournisseur permet à l'action de tourner aussi sur claude.ai, poste éteint ([runs cloud](#faire-tourner-une-action-sur-claudeai-poste-éteint), ADR-0056). L'action est écartée au chargement, avec sa raison, si elle n'est pas `claude` avec `mcp: claudeai`, si un outil d'`allowedTools` n'est pas un outil de connecteur claude.ai (`mcp__claude_ai_<Connecteur>__<outil>`), si elle déclare `prepare`, `add_dirs`, `outputs`, `declenche`, `proposable_tools`, `agent`, `contexte_sujet` ou `corrections`, ou un paramètre obligatoire sans défaut. Un skill du fournisseur voyage dans le paquet ; un skill de plugin écarte l'action. Sans `cloudDropPage` en configuration, la clé ne change rien |
 | `contexte_sujets` | aucun | `actifs` : à chaque run, iZy OS ajoute en fin de consigne la liste des sujets actifs (ou le seul sujet du run). Seule valeur permise ; permis avec `skill` (voir [la collecte du contexte](#collecte-du-contexte--fournit-pieces-contexte_sujets-et-le-bloc-pieces)) |
 | `corrections` | aucune | `true` ou `{ nombre, tel_quel, jours }` : le run reçoit mes décisions sur les runs précédents de la même action, dans un fichier (voir plus bas, ADR-0046) |
 
@@ -1387,6 +1413,8 @@ AgenticOS/
   state/
     serveur.out.log, serveur.err.log, serveur.pid
     autonomie.json          niveaux d'autonomie, accords d'outils et pause (écrit par `agenticos autonomie` seul)
+    cloud/<action>.json     paquet d'un run cloud, lu par la routine claude.ai (écrit par `agenticos cloud paquet` seul)
+    cloud/<action>.routine.json  corps de la routine à créer sur claude.ai (écrit par `agenticos cloud preparer`)
     claude-auth-debug.log   journal de débogage de la sonde du login (seulement avec `claudeDebugLog: true` ; .old au-delà de 1 Mo)
 ```
 
@@ -1453,6 +1481,11 @@ taskFolders: ['\AgentPO\', '\AgenticOS\']
 | `autoRunsPerDay` | plafond des runs de déclencheur par jour local, de 0 à 100 ; 0 coupe tout départ de déclencheur. Une valeur écrite mais invalide (négative, au-delà de 100, non entière, texte) vaut 0, avec un avertissement : le garde-fou reste fermé | 10 |
 | `claudeDebugLog` | `true` : `claude` écrit son journal de débogage, horodaté à la milliseconde, dans `claude-debug.log` du dossier de chaque run et dans `claude-auth-debug.log` du dossier d'état pour la sonde du login (voir [Quand ça ne marche pas](#quand-ça-ne-marche-pas)). Pris par le run suivant tout de suite, par la sonde au redémarrage du serveur. Plusieurs Mo par run, hors rétention : à couper après la mesure | `false` |
 | `operatorName` | nom cité dans les consignes envoyées à claude : « Réponses de… », « un texte de… » et « Note de… » (réponses aux questions), « Autorisation d’iZy OS : X a examiné » et « Précision de… » (autorisation) ; lettres, apostrophe, espace, point et trait d'union, 60 caractères au plus | `l'utilisateur` |
+| `cloudDropPage` | adresse `https://claude.ai/artifact/<id>` de la page privée où les routines déposent leurs comptes rendus ([runs cloud](#faire-tourner-une-action-sur-claudeai-poste-éteint)). Absente : déport coupé, ni paquet ni rapatriement | aucune |
+| `cloudDrivePath` | chemin du dossier d'état vu depuis la racine du OneDrive, tel que la routine le lit (`Documents/AgenticOS/state`) | déduit de `stateDir` sous `%OneDriveCommercial%`, sinon `%OneDrive%` |
+| `cloudConnectors` | connecteurs claude.ai attachés aux routines, par nom d'outil (`Notion: { uuid, url }`) | aucun |
+| `cloudEnvironmentId` | environnement cloud des routines (`env_…`) | celui que claude.ai choisit |
+| `cloudModelIds` | identifiant complet du modèle par alias, pour le corps d'une routine (le cloud refuse l'alias) | `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5` |
 
 - Les chemins sont absolus et complets (`'C:\Donnees\runs'`, entre apostrophes). Un chemin écrit ici vaut pour toutes les copies du code du poste ; laissé absent, chaque copie garde sa racine.
 - Une variable `AGENTICOS_*` ou une option du CLI (`--registry`, `--port`) passe avant le fichier.
@@ -1488,6 +1521,9 @@ taskFolders: ['\AgentPO\', '\AgenticOS\']
 | « Continuer indisponible » | Session expirée, autre PC, dossier de travail changé | Rejouer |
 | Pas de bouton « Collecter le contexte » sur la fiche d'un sujet | Aucune action du registre ne déclare `fournit: pieces` (l'action `collecte-contexte` d'AgentPO manque ou est écartée), ou le sujet est clos | Lire l'écran Actions et l'encadré du registre ; rouvrir le sujet (`statut: actif` dans `sujet.yaml`) |
 | Le geste sur les pièces répond « pieces.json illisible » (503) | Le fichier de décisions du run est tronqué ou modifié à la main | Supprimer ou corriger `runs\<id>\pieces.json`, recharger la page : tout redevient à trancher, rien n'est jamais écrasé |
+| Avertissement « Runs cloud » : aucun rapatriement réussi depuis 48 h | La tâche `\AgenticOS\cloud-rapatrier` ne tourne plus, ou `claude` a perdu le login claude.ai (connecteurs coupés) | **Rapatrier** depuis l'Historique, puis lire le CR du run ; si le login manque, `claude auth login` dans un terminal ouvert hors de l'app desktop Claude |
+| Avertissement « Runs cloud » : aucune routine « iZy OS · <action> » | La routine n'existe pas sur claude.ai, ou porte un autre nom | Suivre les trois gestes du bloc « Routine cloud » de la fiche de l'action, puis **Rapatrier** |
+| Run cloud PANNE « dépôt absent » | La routine a tourné sans déposer (connecteur refusé, délai, erreur) | Ouvrir le lien du journal du passage, dans le CR, sur claude.ai |
 | Pas de toast Windows après un run en échec | Assistant de concentration actif, toasts de « Windows PowerShell » coupés, ou `AGENTICOS_NO_TOAST=1` | Lire `runs/<id>/toast.log` et la ligne « toast Windows » du transcript, puis les réglages de notifications de Windows |
 
 ## Ce qui n'est pas encore là
@@ -1506,6 +1542,7 @@ Le détail est dans `docs/roadmap.md` et `docs/PRD.md` ; les décisions d'archit
 - Action : ce qu'iZy OS sait lancer, déclaré dans un manifeste.
 - Runner : la manière d'exécuter une action (`claude`, `script`, `cloud-trigger`).
 - Run : une exécution d'une action, rangée dans `runs/<id>/`.
+- Run cloud : un run fait sur claude.ai par une routine, poste éteint, puis rapatrié dans `runs/<id>/` comme un run lancé ici.
 - CR : compte rendu d'un run, le fichier `report.md`.
 - Statut : verdict de l'agent ou état technique du run.
 - Fournisseur : le projet qui possède des actions et leurs consignes (AgentPO en premier).

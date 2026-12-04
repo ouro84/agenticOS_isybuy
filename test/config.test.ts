@@ -100,7 +100,6 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
       defaultModel: 'sonnet',
       autoRunsPerDay: 10,
       cloudDropPage: null,
-      cloudPackTime: '16:00',
       cloudDrivePath: null,
       cloudConnectors: {},
       cloudEnvironmentId: null,
@@ -117,7 +116,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
     const uncommented = example.split(/\r?\n/).map((line) => line.replace(/^# (?=[a-zA-Z]+: )/, '')).join('\n');
     const parsed = parseConfig(uncommented, { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
-    assert.equal(parsed.fromFile.length, 22);
+    assert.equal(parsed.fromFile.length, 21);
   });
 
   it('configuration d’Arnaud qui garde la production identique : dossiers et nom d’aujourd’hui, le reste par défaut', () => {
@@ -155,7 +154,6 @@ describe('clés valides', () => {
       'defaultModel: haiku',
       'autoRunsPerDay: 25',
       'cloudDropPage: https://claude.ai/artifact/A9qVgMRhrkviYpDPRf4AXq',
-      'cloudPackTime: "15:30"',
       'cloudDrivePath: Documents/Claude/Projets/AgenticOS/state',
       'cloudConnectors:',
       '  Notion: { uuid: 6f8dc0cf-3253-423b-9405-393f793c0005, url: "https://mcp.notion.com/mcp" }',
@@ -181,14 +179,13 @@ describe('clés valides', () => {
       defaultModel: 'haiku',
       autoRunsPerDay: 25,
       cloudDropPage: 'https://claude.ai/artifact/A9qVgMRhrkviYpDPRf4AXq',
-      cloudPackTime: '15:30',
       cloudDrivePath: 'Documents/Claude/Projets/AgenticOS/state',
       cloudConnectors: { Notion: { uuid: '6f8dc0cf-3253-423b-9405-393f793c0005', url: 'https://mcp.notion.com/mcp' } },
       cloudEnvironmentId: 'env_01VkBJpx9hfovJBskTd8qZeF',
       cloudModelIds: { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-9-9', opus: 'claude-opus-5-5' },
     });
     assert.deepEqual(parsed.fromFile.sort(), [
-      'autoRunsPerDay', 'claudeDebugLog', 'claudePath', 'cloudConnectors', 'cloudDrivePath', 'cloudDropPage', 'cloudEnvironmentId', 'cloudModelIds', 'cloudPackTime', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'scheduleFolder', 'stateDir', 'subjectsDir', 'taskFolders',
+      'autoRunsPerDay', 'claudeDebugLog', 'claudePath', 'cloudConnectors', 'cloudDrivePath', 'cloudDropPage', 'cloudEnvironmentId', 'cloudModelIds', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'scheduleFolder', 'stateDir', 'subjectsDir', 'taskFolders',
     ]);
   });
 

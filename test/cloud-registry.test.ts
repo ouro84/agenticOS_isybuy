@@ -93,7 +93,6 @@ describe('cloud : configuration', () => {
   it('valeurs invalides ignorées avec un avertissement', () => {
     const parsed = parseConfig([
       'cloudDropPage: https://evil.example/artifact/abc',
-      'cloudPackTime: "25:00"',
       'cloudDrivePath: ../hors',
       'cloudConnectors: { "Notion x": { uuid: abc, url: "http://x" } }',
       'cloudEnvironmentId: "--model"',
@@ -101,12 +100,11 @@ describe('cloud : configuration', () => {
     ].join('\n'));
     const defaults = defaultConfig();
     assert.equal(parsed.values.cloudDropPage, null);
-    assert.equal(parsed.values.cloudPackTime, '16:00');
     assert.equal(parsed.values.cloudDrivePath, null);
     assert.deepEqual(parsed.values.cloudConnectors, {});
     assert.equal(parsed.values.cloudEnvironmentId, null);
     assert.deepEqual(parsed.values.cloudModelIds, defaults.cloudModelIds);
-    assert.equal(parsed.issues.length, 6);
+    assert.equal(parsed.issues.length, 5);
   });
 
   it('cloudConnectors refuse une clé en trop et une adresse http', () => {

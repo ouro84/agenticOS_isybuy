@@ -175,11 +175,11 @@ export function todoFileContent(list: TodoList): { schemaVersion: 1; truncated: 
   return { schemaVersion: 1, truncated: list.truncated, items: list.items };
 }
 
-/** Rôles à cache dont une lecture réussie est silencieuse : la to-do (ADR-0030), l'agenda et les attentes (ADR-0055). */
+/** Rôles dont une lecture réussie est silencieuse : la to-do (ADR-0030), l'agenda et les attentes (ADR-0055), les dépôts cloud (ADR-0056). */
 const QUIET_ROLES: ReadonlySet<unknown> = new Set(['todo', 'agenda', 'attentes', 'depots']);
 
 /**
- * Lecture réussie (OK ou PARTIEL) d'une action qui fournit `todo`, `agenda` ou `attentes` : silencieuse. Elle n'entre ni
+ * Lecture réussie (OK ou PARTIEL) d'une action qui fournit `todo`, `agenda`, `attentes` ou `depots` : silencieuse. Elle n'entre ni
  * dans la boîte CR ni dans les toasts ni dans « À décider », la liste affichée en est le compte rendu ; PANNE, ECHEC,
  * TIMEOUT et le reste restent visibles comme pour tout run (ADR-0030, ADR-0055). L'instantané relu ne sert qu'à
  * l'affichage, jamais à une ligne de commande.

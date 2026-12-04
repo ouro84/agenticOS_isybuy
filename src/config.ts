@@ -63,8 +63,6 @@ export interface UserConfig {
    * `cloud: true` des manifestes ignoré sans erreur.
    */
   cloudDropPage: string | null;
-  /** Heure locale (`HH:MM`) de la tâche qui reconstruit les paquets cloud (D369). */
-  cloudPackTime: string;
   /**
    * Chemin du dossier d'état vu depuis la racine du OneDrive (`Documents/…/state`), barres obliques. null : déduit de
    * `stateDir` relatif à `%OneDriveCommercial%` ou `%OneDrive%` (cloudDrivePathOf).
@@ -92,7 +90,7 @@ export type ConfigKey = keyof UserConfig;
 export const CONFIG_KEYS: readonly ConfigKey[] = [
   'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'taskFolders', 'scheduleFolder', 'operatorName',
   'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'subjectsDir', 'jiraBrowseUrl', 'claudeDebugLog',
-  'defaultModel', 'autoRunsPerDay', 'cloudDropPage', 'cloudPackTime', 'cloudDrivePath', 'cloudConnectors', 'cloudEnvironmentId',
+  'defaultModel', 'autoRunsPerDay', 'cloudDropPage', 'cloudDrivePath', 'cloudConnectors', 'cloudEnvironmentId',
   'cloudModelIds',
 ];
 
@@ -107,8 +105,6 @@ export const CONNECTOR_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ENV_ID_PATTERN = /^env_[A-Za-z0-9]{8,64}$/;
 const MODEL_ID_PATTERN = /^claude-[a-z0-9.-]{3,60}$/;
-/** Heure par défaut de la reconstruction des paquets (D369) : 16:00, hors créneaux de midi. */
-export const DEFAULT_CLOUD_PACK_TIME = '16:00';
 /** Identifiants complets des modèles d'une routine ; la configuration les remplace quand une famille change. */
 export const DEFAULT_CLOUD_MODEL_IDS: Readonly<Record<'haiku' | 'sonnet' | 'opus', string>> = {
   haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5',
@@ -187,7 +183,6 @@ export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
     defaultModel: DEFAULT_MODEL,
     autoRunsPerDay: DEFAULT_AUTO_RUNS_PER_DAY,
     cloudDropPage: null,
-    cloudPackTime: DEFAULT_CLOUD_PACK_TIME,
     cloudDrivePath: null,
     cloudConnectors: {},
     cloudEnvironmentId: null,
@@ -327,8 +322,6 @@ const CHECKS: Record<ConfigKey, Check> = {
     ? { ok: true, value } : { ok: false, reason: `entier de 0 à ${AUTO_RUNS_PER_DAY_MAX} attendu` },
   cloudDropPage: (value) => typeof value === 'string' && CLOUD_DROP_PAGE_PATTERN.test(value)
     ? { ok: true, value } : { ok: false, reason: 'adresse https://claude.ai/artifact/<id> attendue' },
-  cloudPackTime: (value) => typeof value === 'string' && CLOCK_PATTERN.test(value)
-    ? { ok: true, value } : { ok: false, reason: 'heure HH:MM attendue' },
   cloudDrivePath: (value) => typeof value === 'string' && DRIVE_PATH_PATTERN.test(value)
     ? { ok: true, value } : { ok: false, reason: 'chemin relatif au OneDrive attendu, segments séparés par /, sans ..' },
   cloudConnectors: (value) => {

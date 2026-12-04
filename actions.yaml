@@ -49,7 +49,7 @@ actions:
   # Rapatriement des runs cloud (#7, ADR-0056) : relit les dépôts des routines claude.ai « iZy OS · <action> » dans la
   # page de dépôt (cloudDropPage), lance un run par dépôt nouveau (agenticos run <action> --depot) et un run PANNE par
   # passage sans dépôt. Écriture ouverte au seul dossier depots/ du run, par le worker. Silencieux quand tout va bien.
-  # Tâche planifiée : scripts/Install-RoutineTask.ps1 -TaskName cloud-rapatrier -Action cloud-rapatrier -At 07:45 -AtLogOn.
+  # Tâche planifiée : scripts/Install-RoutineTask.ps1 -TaskName cloud-rapatrier -Action cloud-rapatrier -At 07:45 -Weekdays -AtLogOn.
   - id: cloud-rapatrier
     label: Rapatrier les runs cloud
     runner: claude
