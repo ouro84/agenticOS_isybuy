@@ -246,10 +246,20 @@ describe('ligne de lecture', () => {
   });
 });
 
+describe('contrat nullable du serveur (B1)', () => {
+  it('une vue sans résumé ni source de périmètre reste utilisable par le modèle', () => {
+    const v = view({ resume: null, perimetre: { pages: ['a.php'], gestes: [], source: null } });
+    assert.equal(v.resume, null);
+    assert.equal(v.perimetre?.source, null);
+    assert.doesNotThrow(() => buildSlots(v));
+    assert.doesNotThrow(() => gestureRows(v, buildSlots(v)));
+  });
+});
+
 describe('gestes', () => {
-  it('lignes de la carte de chaleur : un geste absent d’une semaine relevée vaut 0, une semaine absente reste vide', () => {
+  it('lignes de la carte de chaleur : un geste absent ou une semaine absente reste vide (null), un geste masqué est distingué', () => {
     const v = view({
-      semaines: [week('2026-11-09', 1, { gestes: [{ nom: 'Supprimer', sessions: 52 }] }), week('2026-11-23', 1, { gestes: [] })],
+      semaines: [week('2026-11-09', 1, { gestes: [{ nom: 'Supprimer', sessions: 52 }] }), week('2026-11-16', 1, { gestes: [{ nom: 'Supprimer', sessions: null }] }), week('2026-11-23', 1, { gestes: [] })],
       reference: reference().map((w) => ({ ...w, gestes: [{ nom: 'Supprimer', sessions: 40 }] })),
     });
     const rows = gestureRows(v, buildSlots(v));
@@ -258,7 +268,10 @@ describe('gestes', () => {
     assert.equal(rows[0]?.values[MEP_COL], null);
     assert.equal(rows[0]?.values[9], 52);
     assert.equal(rows[0]?.values[10], null);
-    assert.equal(rows[0]?.values[11], 0);
+    assert.equal(rows[0]?.masked[10], true, 'masqué : distinct d’une case vide');
+    assert.equal(rows[0]?.masked[9], false);
+    assert.equal(rows[0]?.values[11], null);
+    assert.equal(rows[0]?.masked[11], false, 'geste absent de la semaine : case vide, pas masquée');
   });
   it('les écarts du serveur fixent l’ordre et le drapeau « spec »', () => {
     const gap = (nom: string, spec: boolean) => ({ nom, spec, ref: 1, apres: 2, pct: 100, nouveau: false, serie: [] });
@@ -302,6 +315,15 @@ describe('mini-courbes', () => {
     assert.equal(spark.mepX, null);
     assert.equal(spark.last, null);
   });
+  it('cases sans relevé (null) : la courbe se coupe, aucune case n’est tirée à zéro', () => {
+    const values = [...Array.from({ length: 8 }, () => 100), 150, null, null, 200, 210];
+    const spark = sparkOf(values, 210, 30);
+    assert.equal(spark.path.split('M').length - 1, 2, 'référence prolongée jusqu’à 150, puis 200-210 après le trou');
+    assert.equal(spark.last?.x, 13 * 10 + 5);
+    const none = sparkOf([...Array.from({ length: 8 }, () => 100), ...Array.from({ length: 12 }, () => null)], 210, 30);
+    assert.equal(none.mepX, null);
+    assert.equal(none.last, null);
+  });
   it('sans valeur : rien à tracer', () => {
     const spark = sparkOf([], 210, 30);
     assert.equal(spark.band, null);
@@ -342,6 +364,10 @@ describe('phrases de l’encart et du sélecteur', () => {
   it('phrase du dernier relevé, à défaut une phrase d’état', () => {
     assert.equal(cardPhrase({ etat: 'ouvert', resume: '  Adoption en hausse. ' }), 'Adoption en hausse.');
     assert.match(cardPhrase({ etat: 'attente', resume: '' }), /attend les pages/u);
+    // Le serveur rend `resume: null` pour une ligne sans phrase de relevé (B1) : jamais d'exception.
+    assert.match(cardPhrase({ etat: 'attente', resume: null }), /attend les pages/u);
+    assert.equal(cardPhrase({ etat: 'clos', resume: null }), 'Suivi clos.');
+    assert.equal(cardPhrase({ etat: 'ouvert', resume: null }), 'Pas encore de phrase de relevé.');
   });
   it('sélecteur : S5/12, clos, en attente', () => {
     assert.equal(selectorWord(view(), buildSlots(view())), 'S3/12');

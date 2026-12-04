@@ -206,3 +206,100 @@ describe('requestClose', () => {
     assert.equal((await requestClose('refonte-panier', '10234', NOW, { dir })).ok, false);
   });
 });
+
+describe('masquage sous 5 (M3, M7)', () => {
+  const entryOf = (extra: Record<string, unknown>, gestes: unknown[] = [{ nom: 'Supprimer', sessions: 5 }]) =>
+    validate(opening({ semaines: [week('2026-12-07', 100, { gestes, ...extra })] }));
+  it('utilisateurs ou clients de 1 à 4 : rangés à null avec un avertissement ; 0 et 5 inchangés', () => {
+    const masked = entryOf({ utilisateurs: 3, clients: 4 });
+    assert.ok(masked.ok);
+    const w = (masked as any).entry.semaines[0];
+    assert.equal(w.utilisateurs, null);
+    assert.equal(w.clients, null);
+    // La référence du jeu d'essai porte `clients: 2`, masqué lui aussi : on ne compte que la semaine suivie.
+    assert.equal((masked as any).warnings.filter((x: string) => /^semaines\[1\]\.(utilisateurs|clients) : moins de 5, masqué par l'OS/.test(x)).length, 2);
+    const kept = entryOf({ utilisateurs: 5, clients: 0 });
+    assert.equal((kept as any).entry.semaines[0].utilisateurs, 5);
+    assert.equal((kept as any).entry.semaines[0].clients, 0);
+    assert.equal((kept as any).warnings.filter((x: string) => /^semaines/.test(x)).length, 0);
+  });
+  it('geste avec 1 à 4 sessions : null avec avertissement ; null explicite accepté', () => {
+    const r = entryOf({}, [{ nom: 'Supprimer', sessions: 2 }, { nom: 'Filtrer', sessions: null }, { nom: 'Trier', sessions: 9 }]);
+    assert.ok(r.ok);
+    assert.deepEqual((r as any).entry.semaines[0].gestes, [{ nom: 'Supprimer', sessions: null }, { nom: 'Filtrer', sessions: null }, { nom: 'Trier', sessions: 9 }]);
+    assert.equal((r as any).warnings.filter((x: string) => /gestes\[1\]\.sessions : moins de 5/.test(x)).length, 1);
+  });
+  it('relecture : le masquage s\'applique aussi à un fichier modifié à la main, sans avertissement ni refus', async () => {
+    await recordReleves([opening()], { runId: 'r1', now: NOW, scope: null, dir });
+    const data = file();
+    data.livraisons['10234'].semaines[0].utilisateurs = 2;
+    writeFileSync(path.join(dir, 'refonte-panier', 'suivi.json'), JSON.stringify(data));
+    const read = readFollowup('refonte-panier', dir, NOW);
+    assert.ok(read.ok);
+    assert.equal((read as any).livraisons['10234'].semaines[0].utilisateurs, null);
+    assert.deepEqual((read as any).warnings, []);
+  });
+  it('au plus 15 gestes par semaine : au-delà l\'entrée est écartée avec sa raison', () => {
+    assert.equal(entryOf({}, Array.from({ length: 15 }, (_, i) => ({ nom: `g${i}`, sessions: 9 }))).ok, true);
+    assert.match(refused(opening({ semaines: [week('2026-12-07', 1, { gestes: Array.from({ length: 16 }, (_, i) => ({ nom: `g${i}`, sessions: 9 })) })] })), /gestes : 15 au plus/);
+  });
+});
+
+describe('suivi.json relu avec une livraison écartée (I3, M1, M2)', () => {
+  const forge = async (): Promise<string> => {
+    await recordReleves([opening()], { runId: 'r1', now: NOW, scope: null, dir });
+    const data = file();
+    data.livraisons['999'] = { ...data.livraisons['10234'], version: { id: '999', nom: 'x', mep: MEP }, runs: ['../evil'] };
+    const text = JSON.stringify(data);
+    writeFileSync(path.join(dir, 'refonte-panier', 'suivi.json'), text);
+    return text;
+  };
+  it('recordReleves : refus comme un fichier illisible, avertissement repris, fichier intact', async () => {
+    const text = await forge();
+    const res = await recordReleves([opening({ semaines: [week('2026-12-07', 7), week('2026-12-14', 8)] })], { runId: 'r2', now: NOW, scope: null, dir });
+    assert.equal(res.recorded, 0);
+    assert.equal(res.discarded, 1);
+    assert.match(res.warnings.join('\n'), /livraison 999 écartée/);
+    assert.match(res.warnings.join('\n'), /réparer le fichier à la main/);
+    assert.equal(readFileSync(path.join(dir, 'refonte-panier', 'suivi.json'), 'utf8'), text);
+  });
+  it('requestClose : même refus (code 2), fichier intact', async () => {
+    const text = await forge();
+    const res = await requestClose('refonte-panier', '10234', NOW, { dir });
+    assert.equal(res.ok, false);
+    assert.equal((res as any).code, 2);
+    assert.match((res as any).message, /livraison 999 écartée/);
+    assert.match((res as any).message, /réparer le fichier à la main/);
+    assert.equal(readFileSync(path.join(dir, 'refonte-panier', 'suivi.json'), 'utf8'), text);
+  });
+  it('plus de 20 livraisons relues : refus aussi (les suivantes seraient perdues)', async () => {
+    await recordReleves([opening()], { runId: 'r1', now: NOW, scope: null, dir });
+    const base = file().livraisons['10234'];
+    const data = { schemaVersion: 1, livraisons: {} as Record<string, unknown> };
+    for (let i = 0; i < 21; i++) data.livraisons[String(100 + i)] = { ...base, version: { id: String(100 + i), nom: 'v', mep: MEP } };
+    writeFileSync(path.join(dir, 'refonte-panier', 'suivi.json'), JSON.stringify(data));
+    const res = await recordReleves([opening({ version: { id: '5', nom: 'v', mep: MEP } })], { runId: 'r2', now: NOW, scope: null, dir });
+    assert.equal(res.recorded, 0);
+    assert.match(res.warnings.join('\n'), /seules les 20 premières sont gardées/);
+  });
+  it('M1 : une écriture qui échoue pour un sujet ne retire que les comptes de ce sujet', async () => {
+    subject('autre-sujet');
+    // Un répertoire à la place du fichier temporaire fait échouer l'écriture de ce seul sujet (EISDIR, sans nouvel essai).
+    mkdirSync(path.join(dir, 'autre-sujet', `suivi.json.${process.pid}.tmp`));
+    const res = await recordReleves([opening(), opening({ sujet: 'autre-sujet' }), opening({ sujet: 'autre-sujet', version: { id: '55', nom: 'v2', mep: MEP } })], { runId: 'r1', now: NOW, scope: null, dir });
+    assert.equal(res.recorded, 1);
+    assert.equal(res.discarded, 2);
+    assert.deepEqual(res.suivis.map((s) => s.sujet), ['refonte-panier']);
+    assert.match(res.warnings.join('\n'), /Écriture de suivi\.json impossible pour un sujet/);
+    assert.equal(file().livraisons['10234'].version.id, '10234');
+  });
+  it('M2 : requestClose refuse un suivi en attente (périmètre nul)', async () => {
+    await recordReleves([{ sujet: 'refonte-panier', version: { id: '20', nom: 'att', mep: MEP }, attente: 'Quel écran ?' }], { runId: 'r1', now: NOW, scope: null, dir });
+    const before = readFileSync(path.join(dir, 'refonte-panier', 'suivi.json'), 'utf8');
+    const res = await requestClose('refonte-panier', '20', NOW, { dir });
+    assert.equal(res.ok, false);
+    assert.equal((res as any).code, 2);
+    assert.match((res as any).message, /en attente/);
+    assert.equal(readFileSync(path.join(dir, 'refonte-panier', 'suivi.json'), 'utf8'), before);
+  });
+});

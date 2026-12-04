@@ -347,7 +347,7 @@
   font-weight: 700;
 }
 .fu-read .fu-read__week {
-  color: var(--color-accent-strong);
+  color: var(--color-text);
   font-family: var(--font-display);
   font-weight: 700;
 }
@@ -552,6 +552,11 @@
   height: 26px;
   background: color-mix(in oklch, var(--color-text) calc(6% + var(--v, 0) * 72%), var(--color-surface-hover));
   clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+.fu-heat__cell[data-masked] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  clip-path: none;
 }
 .fu-heat__cell[data-empty] {
   background: repeating-linear-gradient(135deg, var(--color-surface-hover) 0 4px, var(--color-surface) 4px 8px);

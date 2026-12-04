@@ -361,7 +361,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
   const raw = readMeta(id) as unknown as Record<string, unknown>;
   if (Object.hasOwn(raw, 'cloud')) {
     try {
-      return importCloud(id, raw, fail);
+      return await importCloud(id, raw, fail);
     } catch (error) {
       if (readMeta(id).status === 'EN_COURS') fail(`erreur inattendue du worker : ${(error as Error).stack ?? error}`);
       return;
@@ -485,7 +485,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
           finishStoppedBeforeRunner(id, 'avant le lancement du runner');
           return;
         }
-        return finishClaude(id, meta, action, run, readStopRequest(id));
+        return await finishClaude(id, meta, action, run, readStopRequest(id));
       }
       case 'cloud-trigger':
         fail('une action cloud-trigger se lit, elle ne se lance pas');

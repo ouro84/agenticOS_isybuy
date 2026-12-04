@@ -25,4 +25,6 @@ Une semaine se pointe à la souris, ou aux flèches gauche et droite quand un gr
 
 **Où vivent les relevés.** Dans `<sujets>/<id>/suivi.json`, écrit par le worker en fin de relevé et par `agenticos sujet suivi clore <sujet> <version>`, jamais par le serveur. Les runs sont purgés à 90 jours ; les relevés restent. Le fichier est relu et revérifié à chaque affichage : une entrée fautive est écartée avec un avertissement.
 
+Un relevé d'ouverture en panne (Datadog injoignable, par exemple) ne repart pas tout seul : la clé `livraison:<id>` est prise pour 90 jours. On le relance depuis la fiche de l'action, avec le paramètre `version`.
+
 La page d'un run de suivi dit, sous le compte rendu, ce qui est entré : suivis ouverts, semaines enregistrées, bilans, entrées écartées et pourquoi.

@@ -109,6 +109,7 @@ Au relevé qui atteint la semaine 12, l'agent rend le bilan. « Clore le suivi �
 - La première route enfant d'un sujet (`/sujets/<id>/suivi`) et les premiers graphes de l'interface.
 - AgentPO livre l'action `suivi-livraison`, le mode « suivi » de `usage_calc.py` et l'événement `livraison` de `sonde-jira`, dans sa propre PR.
 - La preuve est réelle : un suivi ouvert sur un sujet réel livré, son premier relevé affiché sur la fiche.
+- Sécurité : l'action de suivi déclare Bash et Write (le script de calcul, le dépôt du compte rendu) ; elle déclare donc `setting_sources: [project, local]` pour ne pas hériter des règles `allow` Bash du poste, même risque que celui des sondes (ADR-0054). Le compromis est le même : les skills du profil et les plugins ne sont pas chargés.
 
 ## Risques assumés
 

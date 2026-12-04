@@ -60,4 +60,15 @@ describe('computeEcarts', () => {
     assert.equal(gestes[0].serie[19], null);
     assert.equal(gestes[0].serie[8], 20);
   });
+  it('geste masqué ou absent d’une semaine relevée : null dans la série, ignoré par les moyennes (M7)', () => {
+    const l = livraison(1, [1, 1, 1]);
+    l.reference = l.reference.map((x, i) => ({ ...x, gestes: i < 2 ? [{ nom: 'Supprimer', sessions: 10 }] : i < 4 ? [{ nom: 'Supprimer', sessions: null }] : [] }));
+    l.semaines = l.semaines.map((x, i) => ({ ...x, gestes: i === 0 ? [{ nom: 'Supprimer', sessions: 30 }] : i === 1 ? [{ nom: 'Supprimer', sessions: null }] : [] }));
+    const supprimer = computeEcarts(l)!.gestes[0];
+    assert.deepEqual(supprimer.serie.slice(0, 5), [10, 10, null, null, null]);
+    assert.deepEqual(supprimer.serie.slice(8, 12), [30, null, null, null]);
+    assert.equal(supprimer.ref, 10, 'moyenne des seules semaines chiffrées, pas tirée vers 0');
+    assert.equal(supprimer.apres, 30);
+    assert.equal(supprimer.pct, 200);
+  });
 });

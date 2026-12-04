@@ -102,7 +102,7 @@ function Hero({ view, slots }: { view: FollowupView; slots: readonly Slot[] }) {
               'Pas de référence chiffrée pour comparer.'
             )}
           </p>
-          {view.resume.trim() !== '' ? <p className="fu-phrase">{view.resume.trim()}</p> : null}
+          {(view.resume ?? '').trim() !== '' ? <p className="fu-phrase">{(view.resume ?? '').trim()}</p> : null}
           <div className="fu-when">
             <span>{closed ? 'Suivi clos' : (
               <>
@@ -559,9 +559,9 @@ function CloseBlock({ subjectId, view, reload }: { subjectId: string; view: Foll
         {phase === 'confirm' ? 'Appuyer encore pour confirmer la clôture, ou Échap pour annuler.' : ''}
       </span>
       <p>Lance un dernier relevé qui rend le bilan maintenant ; le sujet reste actif.</p>
-      {view.closing && view.closing.status !== 'EN_COURS' ? (
+      {view.clotureDemandeeLe !== null && view.closing === null ? (
         <p className="fu-close__note">
-          Le dernier relevé de clôture n’a pas rendu de bilan. <Link to={runPath(view.closing.runId)}>Voir le run</Link>
+          Clôture demandée {formatAgo(view.clotureDemandeeLe)}, sans bilan rendu pour l’instant : relancer la clôture ci-dessus.
         </p>
       ) : null}
       {error ? (
@@ -595,7 +595,7 @@ function Scope({ subjectId, view, reload }: { subjectId: string; view: FollowupV
           </dd>
           <dt>Gestes de la spec</dt>
           <dd>{specGestures.length > 0 ? specGestures.join(', ') : 'aucun'}</dd>
-          {scope && scope.source.trim() !== '' ? (
+          {scope && (scope.source ?? '').trim() !== '' ? (
             <>
               <dt>Tiré de</dt>
               <dd>{scope.source}</dd>
@@ -682,7 +682,7 @@ function Selector({ subjectId, views, current }: { subjectId: string; views: Fol
 function Skeleton() {
   return (
     <>
-      <Panel raised tick="accent">
+      <Panel raised>
         <div className="fu-hero">
           <div className="fu-verdict">
             <SkeletonBlock width="14ch" height="44px" />
@@ -777,7 +777,7 @@ export function FollowupScreen({ id, version }: { id: string; version: string | 
             {current ? (
               <Livraison key={current.version.id} subjectId={id} view={current} reload={reload} />
             ) : data.unreadable ? null : (
-              <Panel tick="accent" aria-labelledby="fu-none-title">
+              <Panel aria-labelledby="fu-none-title">
                 <ZoneHeader title="Aucun suivi" id="fu-none-title" />
                 <p className="fu-none">
                   Ce sujet n’a aucun suivi post-livraison : le relevé n’a encore rien ouvert. <Link to={subjectPath(id)}>Revenir à la fiche du sujet</Link>

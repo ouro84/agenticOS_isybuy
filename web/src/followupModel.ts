@@ -16,7 +16,8 @@ export type Trend = 'good' | 'bad' | 'flat' | 'none';
 
 export interface WeekGesture {
   nom: string;
-  sessions: number;
+  /** `null` : geste masqué (moins de 5 sessions). */
+  sessions: number | null;
 }
 
 export interface WeekQuality {
@@ -84,11 +85,11 @@ export interface FollowupView {
   version: { id: string; nom: string; mep: string };
   etat: FollowupState;
   ouvertLe: string;
-  perimetre: { pages: string[]; gestes: string[]; source: string } | null;
+  perimetre: { pages: string[]; gestes: string[]; source: string | null } | null;
   reference: Week[];
   semaines: Week[];
   autresLivraisons: { nom: string; mep: string }[];
-  resume: string;
+  resume: string | null;
   dernierReleve: string | null;
   runs: string[];
   attente: { texte: string; runId: string } | null;
@@ -115,7 +116,7 @@ export interface FollowupCardRow {
   mep: string;
   etat: FollowupState;
   semaines: number;
-  resume: string;
+  resume: string | null;
   dernierSessions: number | null;
   dernierVsRefPct: number | null;
   sparkline: (number | null)[];
@@ -459,22 +460,28 @@ export const maxOf = (...lists: readonly (readonly (number | null)[])[]): number
 export interface GestureRow {
   nom: string;
   spec: boolean;
-  /** Sessions par colonne ; null : semaine absente. Une semaine relevée sans ce geste vaut 0. */
+  /** Sessions par colonne ; null : semaine non relevée, geste absent de la semaine ou geste masqué. */
   values: (number | null)[];
+  /** Par colonne : vrai si la semaine est relevée et le geste masqué (moins de 5 sessions), distinct d'une case vide. */
+  masked: boolean[];
   gap: GestureGap | null;
 }
 
 /** Lignes de gestes : celles des écarts (ordre du serveur), à défaut les gestes figés du périmètre et ceux vus dans les semaines. */
 export function gestureRows(view: FollowupView, slots: readonly Slot[]): GestureRow[] {
-  const valuesFor = (nom: string): (number | null)[] => slots.map((slot) => (slot.week ? (slot.week.gestes.find((g) => g.nom === nom)?.sessions ?? 0) : null));
+  const valuesFor = (nom: string): (number | null)[] => slots.map((slot) => slot.week?.gestes.find((g) => g.nom === nom)?.sessions ?? null);
+  const maskedFor = (nom: string): boolean[] => slots.map((slot) => {
+    const gesture = slot.week?.gestes.find((g) => g.nom === nom);
+    return gesture !== undefined && gesture.sessions === null;
+  });
   if (view.ecarts && view.ecarts.gestes.length > 0) {
-    return view.ecarts.gestes.map((gap) => ({ nom: gap.nom, spec: gap.spec, values: valuesFor(gap.nom), gap }));
+    return view.ecarts.gestes.map((gap) => ({ nom: gap.nom, spec: gap.spec, values: valuesFor(gap.nom), masked: maskedFor(gap.nom), gap }));
   }
   const names: { nom: string; spec: boolean }[] = (view.perimetre?.gestes ?? []).map((nom) => ({ nom, spec: true }));
   for (const slot of slots) {
     for (const g of slot.week?.gestes ?? []) if (!names.some((n) => n.nom === g.nom)) names.push({ nom: g.nom, spec: false });
   }
-  return names.map(({ nom, spec }) => ({ nom, spec, values: valuesFor(nom), gap: null }));
+  return names.map(({ nom, spec }) => ({ nom, spec, values: valuesFor(nom), masked: maskedFor(nom), gap: null }));
 }
 
 /** Intensité 0 à 1 d'une case de la carte de chaleur ; null : semaine absente. */
@@ -498,8 +505,8 @@ export interface Spark {
 }
 
 /**
- * Mini-courbe : les 8 premières valeurs sont la référence (bande), puis la ligne de MEP, puis les semaines suivies.
- * `values` peut être plus court que 20 : l'échelle de temps reste celle des 21 colonnes.
+ * Mini-courbe : les 8 premières valeurs sont la référence (bande), puis la ligne de MEP, puis les 12 semaines suivies ;
+ * `null` : semaine non relevée, sautée. `values` peut être plus court que 20 : l'échelle de temps reste celle des 21 colonnes.
  */
 export function sparkOf(values: readonly (number | null)[], width: number, height: number, pad = 3): Spark {
   const colW = width / COLS;
@@ -511,8 +518,9 @@ export function sparkOf(values: readonly (number | null)[], width: number, heigh
   });
   const { paths, points } = linePaths(Array.from({ length: COLS }, (_, i) => spread[i] ?? null), (col) => (col + 0.5) * colW, y);
   const hasRef = values.length > 0;
-  const hasPost = values.length > REF_WEEKS;
-  const lastPoint = points.length > 0 && hasPost ? (points[points.length - 1] ?? null) : null;
+  // Les cases sans relevé (null) sont sautées : la courbe se coupe, elle ne les tire pas à zéro.
+  const hasPost = values.slice(REF_WEEKS).some((v) => v !== null && v !== undefined);
+  const lastPoint = hasPost ? (points[points.length - 1] ?? null) : null;
   return {
     band: hasRef ? { x: 0, width: Math.min(values.length, REF_WEEKS) * colW } : null,
     mepX: hasPost ? MEP_COL * colW + colW / 2 : null,
@@ -544,7 +552,8 @@ export function cardStateText(row: Pick<FollowupCardRow, 'etat' | 'semaines' | '
 
 /** Phrase de la ligne de l'encart : celle du dernier relevé, à défaut une phrase d'état. */
 export function cardPhrase(row: Pick<FollowupCardRow, 'etat' | 'resume'>): string {
-  if (row.resume.trim() !== '') return row.resume.trim();
+  const phrase = (row.resume ?? '').trim();
+  if (phrase !== '') return phrase;
   if (row.etat === 'attente') return 'Le premier relevé attend les pages à suivre.';
   if (row.etat === 'clos') return 'Suivi clos.';
   return 'Pas encore de phrase de relevé.';

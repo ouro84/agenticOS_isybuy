@@ -13,7 +13,7 @@ import type { LaunchRequest } from '../src/server/launcher.ts';
 import { MarksStore } from '../src/server/marks.ts';
 import { SearchIndex } from '../src/server/search.ts';
 import { SubjectIndex } from '../src/server/subjects.ts';
-import { recordReleves, referenceMondays } from '../src/subjects/followup.ts';
+import { recordReleves, referenceMondays, requestClose } from '../src/subjects/followup.ts';
 import { isBrouillonRun } from '../src/server/decide.ts';
 
 const HOST = { host: '127.0.0.1:1' };
@@ -87,6 +87,10 @@ describe('GET /api/subjects/:id/suivi', () => {
     await recordReleves([opening(), opening({ version: { id: '5', nom: 'IDT ancienne', mep: '2026-08-19' }, reference: referenceMondays('2026-08-19').map((d) => week(d, 5)), semaines: [] }),
       { sujet: 'panier', version: { id: '7', nom: 'att', mep: '2026-09-02' }, attente: 'Quel écran ?' }], { runId: 'r1', now: NOW, scope: null, dir: subjectsDir });
     runs.push(fakeRun('run-en-cours', { status: 'EN_COURS', subjectId: 'panier' }));
+    // « Bilan en cours » : seulement sur une livraison dont la clôture est demandée (M8) ; un relevé ordinaire en cours n'y touche pas.
+    const plain = await get(makeApp(), '/api/subjects/panier/suivi');
+    assert.deepEqual(plain.json.livraisons.map((l: any) => l.closing), [null, null, null]);
+    assert.equal((await requestClose('panier', '10234', NOW, { dir: subjectsDir })).ok, true);
     const r = await get(makeApp(), '/api/subjects/panier/suivi');
     assert.equal(r.status, 200);
     assert.deepEqual(r.json.livraisons.map((l: any) => [l.version.id, l.etat]), [['10234', 'ouvert'], ['5', 'ouvert'], ['7', 'attente']]);
@@ -94,6 +98,7 @@ describe('GET /api/subjects/:id/suivi', () => {
     assert.equal(first.ecarts.sessions.ref, 5);
     assert.equal(first.ecarts.sessions.dernier, 8);
     assert.deepEqual(first.closing, { runId: 'run-en-cours', status: 'EN_COURS' });
+    assert.equal(r.json.livraisons[1].closing, null);
     assert.equal(r.json.livraisons[2].ecarts, null);
     assert.deepEqual(r.json.livraisons[2].attente, { texte: 'Quel écran ?', runId: 'r1' });
   });
@@ -114,9 +119,11 @@ describe('GET /api/subjects/:id : followup', () => {
     await recordReleves([opening({ resume: 'Ça monte.' })], { runId: 'r1', now: NOW, scope: null, dir: subjectsDir });
     const f = (await get(app, '/api/subjects/panier')).json.followup;
     assert.equal(f.livraisons.length, 1);
-    assert.deepEqual({ ...f.livraisons[0], sparkline: f.livraisons[0].sparkline.length }, {
+    // 8 cases de référence puis 12 cases indexées par lundi suivi, null quand la semaine n'est pas relevée (M6).
+    assert.deepEqual(f.livraisons[0].sparkline, [5, 5, 5, 5, 5, 5, 5, 5, 8, ...Array.from({ length: 11 }, () => null)]);
+    assert.deepEqual({ ...f.livraisons[0], sparkline: null }, {
       versionId: '10234', nom: 'IDT 2026.12', mep: MEP, etat: 'ouvert', semaines: 1, resume: 'Ça monte.', dernierSessions: 8, dernierVsRefPct: 60,
-      sparkline: 9, verdict: null, attenteRunId: null,
+      sparkline: null, verdict: null, attenteRunId: null,
     });
   });
 });

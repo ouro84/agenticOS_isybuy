@@ -129,7 +129,8 @@ export function computeEcarts(livraison: Livraison): Ecarts | null {
   const followedDays = followedMondays(livraison.version.mep);
   const refByStart = new Map(reference.map((week) => [week.debut, week] as const));
   const followedByStart = new Map(followed.map((week) => [week.debut, week] as const));
-  const sessionsOf = (week: Week | undefined, nom: string): number | null => (week === undefined ? null : week.gestes.find((gesture) => gesture.nom === nom)?.sessions ?? 0);
+  // Semaine non relevée, geste absent de la semaine ou geste masqué (moins de 5) : `null`, que les moyennes ignorent.
+  const sessionsOf = (week: Week | undefined, nom: string): number | null => (week === undefined ? null : week.gestes.find((gesture) => gesture.nom === nom)?.sessions ?? null);
   const gestes: GestureGap[] = names.map(({ nom, spec }) => {
     const serie = [...refMondays.map((day) => sessionsOf(refByStart.get(day), nom)), ...followedDays.map((day) => sessionsOf(followedByStart.get(day), nom))];
     const ref = mean(serie.slice(0, refMondays.length)) ?? 0;

@@ -57,7 +57,7 @@ function CardRow({ subjectId, row }: { subjectId: string; row: FollowupCardRow }
 export function FollowupCardPanel({ subjectId, card }: { subjectId: string; card: FollowupCard | null | undefined }) {
   if (!card || card.livraisons.length === 0) return null;
   return (
-    <Panel tick="accent" className="fucard" aria-labelledby="fucard-title">
+    <Panel className="fucard" aria-labelledby="fucard-title">
       <ZoneHeader title="Suivi post-livraison" id="fucard-title" count={card.livraisons.length} unit={cardCountUnit(card.livraisons.length)} />
       <ul className="fucard__list">
         {card.livraisons.map((row) => (
@@ -73,7 +73,7 @@ export function RunReleves({ releves }: { releves: RunReleves | null | undefined
   if (!hasReleves(releves)) return null;
   const rejected = releves.ecartes > 0;
   return (
-    <Panel tick="accent" aria-labelledby="runrel-title">
+    <Panel aria-labelledby="runrel-title">
       <ZoneHeader title="Suivi post-livraison" id="runrel-title" />
       <p className="runrel__sum">{relevesSummary(releves)}.</p>
       {releves.suivis.length > 0 ? (
@@ -95,8 +95,8 @@ export function RunReleves({ releves }: { releves: RunReleves | null | undefined
             {rejected ? (releves.ecartes > 1 ? `${releves.ecartes} entrées écartées` : '1 entrée écartée') : 'Avertissements'}
           </strong>
           <ul>
-            {releves.avertissements.map((warning) => (
-              <li key={warning}>{warning}</li>
+            {releves.avertissements.map((warning, i) => (
+              <li key={`${i}-${warning}`}>{warning}</li>
             ))}
           </ul>
         </div>

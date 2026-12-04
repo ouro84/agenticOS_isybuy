@@ -4,7 +4,7 @@
 
 import { computeEcarts } from '../subjects/followup-stats.ts';
 import type { Ecarts } from '../subjects/followup-stats.ts';
-import { stateOf } from '../subjects/followup.ts';
+import { followedMondays, referenceMondays, stateOf } from '../subjects/followup.ts';
 import type { DeliveryState, FollowupRead, Livraison, OtherDelivery, Perimeter, Verdict, Week } from '../subjects/followup.ts';
 
 export interface FollowupView {
@@ -22,7 +22,7 @@ export interface FollowupView {
   clotureDemandeeLe: string | null;
   bilan: { verdict: Verdict; texte: string; le: string; runId: string } | null;
   ecarts: Ecarts | null;
-  /** Run de l'action de suivi en cours pour ce sujet (clôture ou relevé), `null` sinon. */
+  /** Run de l'action de suivi en cours pour ce sujet, posé seulement sur une livraison dont la clôture est demandée (un relevé ordinaire n'affiche pas « Bilan en cours »), `null` sinon. */
   closing: { runId: string; status: string } | null;
 }
 
@@ -44,7 +44,7 @@ export interface FollowupSummaryItem {
   resume: string | null;
   dernierSessions: number | null;
   dernierVsRefPct: number | null;
-  /** Sessions des 8 semaines de référence puis des semaines relevées. */
+  /** 8 cases de référence puis 12 cases indexées par lundi suivi ; `null` : semaine non relevée. */
   sparkline: (number | null)[];
   verdict: string | null;
   attenteRunId: string | null;
@@ -78,7 +78,7 @@ export function followupViewOf(livraison: Livraison, closing: FollowupView['clos
     clotureDemandeeLe: livraison.clotureDemandeeLe,
     bilan: livraison.bilan,
     ecarts: computeEcarts(livraison),
-    closing: etat === 'clos' ? null : closing,
+    closing: etat === 'clos' || livraison.clotureDemandeeLe === null ? null : closing,
   };
 }
 
@@ -96,6 +96,17 @@ export function followupResponse(
   };
 }
 
+/** 8 cases de référence puis 12 cases suivies, une par lundi calendaire ; `null` quand la semaine n'est pas relevée. */
+export function sparklineOf(livraison: Livraison): (number | null)[] {
+  const refByStart = new Map(livraison.reference.map((week) => [week.debut, week.sessions] as const));
+  const followedByStart = new Map(livraison.semaines.map((week) => [week.debut, week.sessions] as const));
+  const mep = livraison.version.mep;
+  return [
+    ...referenceMondays(mep).map((day) => refByStart.get(day) ?? null),
+    ...followedMondays(mep).map((day) => followedByStart.get(day) ?? null),
+  ];
+}
+
 /** Résumé de l'encart de la fiche ; `null` sans livraison (pas de suivi.json) ou fichier illisible : la fiche s'ouvre sans encart. */
 export function followupSummary(read: FollowupRead): { livraisons: FollowupSummaryItem[] } | null {
   if (!read.ok) return null;
@@ -110,7 +121,7 @@ export function followupSummary(read: FollowupRead): { livraisons: FollowupSumma
         semaines: livraison.semaines.length, resume: livraison.resume,
         dernierSessions: last === null ? null : last.sessions,
         dernierVsRefPct: ecarts === null ? null : ecarts.sessions.dernierVsRefPct,
-        sparkline: [...livraison.reference.map((week) => week.sessions), ...livraison.semaines.map((week) => week.sessions)],
+        sparkline: sparklineOf(livraison),
         verdict: livraison.bilan === null ? null : livraison.bilan.verdict,
         attenteRunId: livraison.attente === null ? null : livraison.attente.runId,
       };

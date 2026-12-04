@@ -38,7 +38,8 @@ export const VERDICTS = ['succes', 'mitige', 'echec', 'indetermine'] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
 export interface VersionRef { id: string; nom: string; mep: string }
-export interface Gesture { nom: string; sessions: number }
+/** `sessions: null` : geste masqué (moins de 5 sessions, seuil de l'OS) ou non chiffré. */
+export interface Gesture { nom: string; sessions: number | null }
 export interface Quality { erreurs: number; frustration: number; chargement_p75_ms: number }
 export interface Week {
   debut: string;
@@ -171,11 +172,24 @@ function versionOf(raw: unknown, label: string): Checked<VersionRef> {
   return good({ id, nom: nom.value, mep });
 }
 
-function gestureOf(raw: unknown, label: string): Checked<Gesture> {
+/** Seuil de masquage imposé par l'OS : un effectif de 1 à 4 est rangé à `null`. */
+export const MASK_BELOW = 5;
+/** Nombre nullable ; un effectif de 1 à 4 devient `null` avec un avertissement (jamais la valeur recopiée). */
+function maskedNumber(raw: unknown, label: string, warnings: string[] | undefined): Checked<number | null> {
+  const checked = nullableNumber(raw, label, true);
+  if (!checked.ok || checked.value === null) return checked;
+  if (checked.value >= 1 && checked.value < MASK_BELOW) {
+    warnings?.push(`${label} : moins de ${MASK_BELOW}, masqué par l'OS (rangé à null)`);
+    return good(null);
+  }
+  return checked;
+}
+
+function gestureOf(raw: unknown, label: string, warnings?: string[]): Checked<Gesture> {
   if (!isRecord(raw)) return bad(`${label} : objet { nom, sessions } attendu`);
   const nom = lineOf(own(raw, 'nom'), MAX_GESTURE_NAME, `${label}.nom`);
   if (!nom.ok) return nom;
-  const sessions = numberOf(own(raw, 'sessions'), `${label}.sessions`, true);
+  const sessions = maskedNumber(own(raw, 'sessions'), `${label}.sessions`, warnings);
   if (!sessions.ok) return sessions;
   return good({ nom: nom.value, sessions: sessions.value });
 }
@@ -193,16 +207,16 @@ function qualityOf(raw: unknown, label: string): Checked<Quality | null> {
 }
 
 /** Une semaine : forme et nombres seulement ; le calendrier (lundi, place par rapport à la MEP) est vérifié par l'appelant. */
-function weekOf(raw: unknown, label: string): Checked<Week> {
+function weekOf(raw: unknown, label: string, warnings?: string[]): Checked<Week> {
   if (!isRecord(raw)) return bad(`${label} : objet attendu`);
   const debut = own(raw, 'debut');
   if (!isRealDate(debut)) return bad(`${label}.debut : date AAAA-MM-JJ réelle attendue`);
   if (!isMonday(debut)) return bad(`${label}.debut : un lundi est attendu`);
   const sessions = numberOf(own(raw, 'sessions'), `${label}.sessions`, true);
   if (!sessions.ok) return sessions;
-  const utilisateurs = nullableNumber(own(raw, 'utilisateurs'), `${label}.utilisateurs`, true);
+  const utilisateurs = maskedNumber(own(raw, 'utilisateurs'), `${label}.utilisateurs`, warnings);
   if (!utilisateurs.ok) return utilisateurs;
-  const clients = nullableNumber(own(raw, 'clients'), `${label}.clients`, true);
+  const clients = maskedNumber(own(raw, 'clients'), `${label}.clients`, warnings);
   if (!clients.ok) return clients;
   const part = nullableNumber(own(raw, 'part'), `${label}.part`, false, 100);
   if (!part.ok) return part;
@@ -212,7 +226,7 @@ function weekOf(raw: unknown, label: string): Checked<Week> {
     if (!Array.isArray(rawGestures)) return bad(`${label}.gestes : tableau attendu`);
     if (rawGestures.length > MAX_WEEK_GESTURES) return bad(`${label}.gestes : ${MAX_WEEK_GESTURES} au plus`);
     for (const [index, item] of rawGestures.entries()) {
-      const gesture = gestureOf(item, `${label}.gestes[${index + 1}]`);
+      const gesture = gestureOf(item, `${label}.gestes[${index + 1}]`, warnings);
       if (!gesture.ok) return gesture;
       gestes.push(gesture.value);
     }
@@ -223,12 +237,12 @@ function weekOf(raw: unknown, label: string): Checked<Week> {
 }
 
 /** Liste de semaines : au plus `max`, jusqu'à l'ordre croissant sans doublon (la dernière d'un même lundi remplace). */
-function weeksOf(raw: unknown, label: string, max: number): Checked<Week[]> {
+function weeksOf(raw: unknown, label: string, max: number, warnings?: string[]): Checked<Week[]> {
   if (!Array.isArray(raw)) return bad(`${label} : tableau attendu`);
   if (raw.length > max) return bad(`${label} : ${max} semaines au plus`);
   const byStart = new Map<string, Week>();
   for (const [index, item] of raw.entries()) {
-    const week = weekOf(item, `${label}[${index + 1}]`);
+    const week = weekOf(item, `${label}[${index + 1}]`, warnings);
     if (!week.ok) return week;
     byStart.set(week.value.debut, week.value);
   }
@@ -349,7 +363,7 @@ export function validateReleveEntry(raw: unknown, options: { now: Date; existing
       if (!hasPerimeter || !hasReference) return { ok: false, reason: 'périmètre et référence vont ensemble pour ouvrir un suivi' };
       const checkedPerimeter = perimeterOf(own(raw, 'perimetre'));
       if (!checkedPerimeter.ok) return { ok: false, reason: checkedPerimeter.reason };
-      const checkedReference = weeksOf(own(raw, 'reference'), 'reference', REFERENCE_WEEKS);
+      const checkedReference = weeksOf(own(raw, 'reference'), 'reference', REFERENCE_WEEKS, warnings);
       if (!checkedReference.ok) return { ok: false, reason: checkedReference.reason };
       const expected = referenceMondays(mep);
       if (checkedReference.value.length !== REFERENCE_WEEKS || checkedReference.value.some((week, index) => week.debut !== expected[index])) {
@@ -373,7 +387,7 @@ export function validateReleveEntry(raw: unknown, options: { now: Date; existing
     let semaines: Week[] = [];
     const rawWeeks = own(raw, 'semaines');
     if (rawWeeks !== undefined && rawWeeks !== null) {
-      const checked = weeksOf(rawWeeks, 'semaines', FOLLOWED_WEEKS);
+      const checked = weeksOf(rawWeeks, 'semaines', FOLLOWED_WEEKS, warnings);
       if (!checked.ok) return { ok: false, reason: checked.reason };
       if (checked.value.length > 0 && perimetre === null && !opened) {
         warnings.push('semaines ignorées : le suivi n\'est pas ouvert');
@@ -680,6 +694,8 @@ export async function recordReleves(entries: readonly unknown[], options: Record
   try {
     const states = new Map<string, { livraisons: Record<string, Livraison>; changed: boolean } | { error: string }>();
     const touched = new Map<string, FollowupSummary>();
+    // Entrées rangées par sujet : une écriture qui échoue ne retire que celles de son sujet.
+    const counts = new Map<string, { recorded: number; bilans: number }>();
     for (const [index, raw] of entries.entries()) {
       const subject = isRecord(raw) ? own(raw, 'sujet') : undefined;
       if (typeof subject !== 'string' || !SUBJECT_ID_PATTERN.test(subject) || isReservedName(subject)) { discard(index, 'sujet absent ou hors motif'); continue; }
@@ -692,7 +708,12 @@ export async function recordReleves(entries: readonly unknown[], options: Record
         else if (read.subject.status !== 'actif') state = { error: 'sujet clos' };
         else {
           const current = readFollowup(subject, dir, now);
-          state = current.ok ? { livraisons: current.livraisons, changed: false } : { error: `${FOLLOWUP_FILE} illisible (${current.error}), à corriger ou supprimer à la main` };
+          if (!current.ok) state = { error: `${FOLLOWUP_FILE} illisible (${current.error}), à corriger ou supprimer à la main` };
+          else if (current.warnings.length > 0) {
+            // Une livraison écartée à la relecture serait perdue à la réécriture : même refus qu'un fichier illisible.
+            for (const warning of current.warnings) result.warnings.push(`${FOLLOWUP_FILE} : ${warning}.`);
+            state = { error: `${FOLLOWUP_FILE} contient une livraison écartée à la relecture (fautive ou au-delà de ${MAX_FOLLOWUP_LIVRAISONS}) : réparer le fichier à la main` };
+          } else state = { livraisons: current.livraisons, changed: false };
         }
         states.set(subject, state);
       }
@@ -709,6 +730,10 @@ export async function recordReleves(entries: readonly unknown[], options: Record
       state.livraisons = candidate;
       state.changed = true;
       result.recorded++;
+      const count = counts.get(subject) ?? { recorded: 0, bilans: 0 };
+      count.recorded++;
+      if (next.bilan !== null) count.bilans++;
+      counts.set(subject, count);
       for (const warning of checked.warnings) result.warnings.push(`Relevé ${index + 1} : ${warning}.`);
       if (next.bilan !== null) result.bilans++;
       touched.set(`${subject}\n${entry.version.id}`, {
@@ -723,11 +748,11 @@ export async function recordReleves(entries: readonly unknown[], options: Record
       } catch (error) {
         // Écriture impossible : les entrées de ce sujet n'ont pas été rangées.
         for (const [key, summary] of touched) if (summary.sujet === subject) touched.delete(key);
-        const lost = result.recorded;
+        const lost = counts.get(subject) ?? { recorded: 0, bilans: 0 };
         result.warnings.push(`Écriture de ${FOLLOWUP_FILE} impossible pour un sujet (${errorCode(error)}).`);
-        result.discarded += lost;
-        result.recorded = 0;
-        result.bilans = 0;
+        result.discarded += lost.recorded;
+        result.recorded -= lost.recorded;
+        result.bilans -= lost.bilans;
       }
     }
     result.suivis = [...touched.values()];
@@ -760,9 +785,13 @@ export async function requestClose(subjectId: string, versionId: string, now: Da
   try {
     const current = readFollowup(subjectId, dir, now);
     if (!current.ok) return refuse(`${FOLLOWUP_FILE} inutilisable (${current.error}), à corriger ou supprimer à la main`);
+    if (current.warnings.length > 0) {
+      return refuse(`${FOLLOWUP_FILE} contient une livraison écartée à la relecture (${current.warnings.join(' ; ')}) : réparer le fichier à la main, sans quoi l'écriture la perdrait`);
+    }
     const livraison = Object.hasOwn(current.livraisons, versionId) ? current.livraisons[versionId] : undefined;
     if (livraison === undefined) return refuse(`aucun suivi pour la version ${versionId} du sujet ${subjectId}`);
     if (livraison.bilan !== null) return refuse(`le suivi de la version ${versionId} est déjà clos`);
+    if (livraison.perimetre === null) return refuse(`le suivi de la version ${versionId} est en attente de ses pages à suivre : rien à clore`);
     const at = now.toISOString();
     const next = { ...current.livraisons, [versionId]: { ...livraison, clotureDemandeeLe: at } };
     try {

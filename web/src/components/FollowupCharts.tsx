@@ -288,12 +288,14 @@ export function Heat({ rows, slots, max, label, cur, onCursor }: { rows: readonl
   const cell = (row: GestureRow, slot: Slot): ReactNode => {
     const value = row.values[slot.col] ?? null;
     const level = heatLevel(value, max);
-    const title = value === null ? `${rowLabel(slot)} : pas relevée` : `${row.nom}, ${rowLabel(slot)} : ${fmtNum(value)} sessions`;
+    const masked = row.masked[slot.col] === true;
+    const title = masked ? `${row.nom}, ${rowLabel(slot)} : masqué (moins de 5 sessions)` : value === null ? `${rowLabel(slot)} : pas relevée ou geste absent` : `${row.nom}, ${rowLabel(slot)} : ${fmtNum(value)} sessions`;
     return (
       <span
         key={slot.col}
         className="fu-heat__cell"
-        data-empty={level === null ? '' : undefined}
+        data-empty={level === null && !masked ? '' : undefined}
+        data-masked={masked ? '' : undefined}
         data-cur={cur === slot.col ? '' : undefined}
         style={level === null ? undefined : ({ '--v': level.toFixed(3) } as CSSProperties)}
         title={title}
