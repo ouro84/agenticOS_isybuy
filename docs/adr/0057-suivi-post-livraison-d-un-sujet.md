@@ -52,6 +52,7 @@ Règles de validation (le worker, puis la relecture de `suivi.json`, appliquent 
 - Semaine : `debut` est un lundi. La semaine qui contient la MEP est exclue : la référence est exactement les 8 lundis qui la précèdent, une semaine suivie est l'un des 12 lundis qui la suivent, close au moment du relevé (dimanche passé, heure de Paris). `sessions` : entier ≥ 0 ; `utilisateurs` et `clients` : entier ≥ 0 ou `null` (masqué sous 5, ou attribut absent) ; `part` : nombre de 0 à 100 ou `null` ; `gestes` : 15 au plus, noms d'une ligne de 80 caractères, `sessions` entier ≥ 0 ; `qualite` : `null` ou trois nombres ≥ 0 (pourcentages ≤ 100). Tout nombre est fini et borné (10⁹).
 - `autres_livraisons` : 20 au plus, `nom` et `mep` comme `version`. `resume` : une ligne, 200 caractères. `bilan` : `verdict` parmi `succes`, `mitige`, `echec`, `indetermine`, `texte` de 1 500 caractères au plus ; accepté seulement si le suivi atteint 12 semaines avec ce relevé ou si sa clôture a été demandée ; sinon ignoré avec avertissement.
 - Un suivi qui porte un bilan est clos : toute entrée suivante sur lui est écartée.
+- `attente` (une ligne, 300 caractères) : à la place de `perimetre` et `reference`, quand l'agent n'a pas pu tirer d'écran de la spec et finit `A_REPONDRE`. L'OS range la livraison en état « en attente » (version, texte, run) sans semaine ; le relevé suivant qui apporte périmètre et référence l'ouvre. Ignoré sur un suivi déjà ouvert.
 
 Aucune donnée par utilisateur : le format n'a pas de champ pour en porter ; un nom de geste reste un libellé de bouton.
 
@@ -64,7 +65,7 @@ Aucune donnée par utilisateur : le format n'a pas de champ pour en porter ; un 
   "livraisons": { "<id de version>": {
       "version": {…}, "ouvertLe": "<ISO>", "perimetre": {…}, "reference": [ … ],
       "semaines": [ … ], "autresLivraisons": [ … ], "resume": "…", "dernierRelevé": "<ISO>",
-      "runs": [ "<runId>", … ], "clotureDemandeeLe": "<ISO>"?, "bilan": { "verdict", "texte", "le", "runId" }? } } }
+      "runs": [ "<runId>", … ], "attente": { "texte", "runId" }?, "clotureDemandeeLe": "<ISO>"?, "bilan": { "verdict", "texte", "le", "runId" }? } } }
 ```
 
 - Un suivi par livraison : 20 livraisons au plus par sujet, 512 Ko au plus. Une semaine déjà relevée est remplacée par la plus récente (un relevé de rattrapage corrige un chiffre provisoire) ; les semaines restent triées.
