@@ -34,6 +34,7 @@ export function healthSource(id: string): string {
   if (id.startsWith('marks:')) return 'Marques de lecture';
   if (id.startsWith('search:')) return 'Recherche';
   if (id.startsWith('events:')) return 'Flux en direct';
+  if (id.startsWith('cloud-')) return 'Runs cloud';
   return 'Index des runs';
 }
 

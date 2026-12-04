@@ -68,6 +68,52 @@ export interface RunSummary {
   subjectId?: string | null;
   /** Vrai si le rattachement est déduit d'une clé Jira. Posé avec `subjectId`. */
   subjectInferred?: boolean;
+  /**
+   * Run rapatrié du cloud (#7, ADR-0056) ; absent pour un run local. `startedAt` y est le départ dans le cloud et `durationMs`
+   * va du départ au dépôt.
+   */
+  cloud?: RunCloudView | null;
+}
+
+/** Provenance d'un run rapatrié (ADR-0056). */
+export interface RunCloudView {
+  /** `depot` : la routine a déposé son compte rendu ; `passage` : elle a tourné sans rien déposer. */
+  kind: 'depot' | 'passage';
+  debut: string | null;
+  depose: string | null;
+  /** Paquet de la routine : construction et début de l'empreinte ; null pour un passage sans dépôt. */
+  paquet: { construitLe: string; empreinte: string } | null;
+  /** Run de rapatriement qui l'a relu. */
+  rapatrieDe: string;
+  rapatrieLe: string;
+}
+
+/** Un run de rapatriement (ADR-0056). */
+export interface RetrievalRunRef {
+  id: string;
+  status: RunStatus;
+  createdAt: string;
+  endedAt: string | null;
+}
+
+/** État du rapatriement pour « Rapatrier » : dernier run, dernière vérification réussie et runs qu'elle a rapatriés. */
+export interface RetrievalView {
+  actionId: string;
+  label: string;
+  last: RetrievalRunRef | null;
+  verifieLe: string | null;
+  verifieRun: string | null;
+  rapatries: number;
+}
+
+/** Bloc « Routine cloud » d'une action `cloud: true` (ADR-0056) : la routine lue au dernier rapatriement, jamais modifiée d'ici. */
+export interface ActionCloudView {
+  /** Fin du rapatriement qui a lu les routines ; null : jamais lues. */
+  luLe: string | null;
+  routine: { nom: string; horaire: string | null; active: boolean | null; prochain: string | null } | null;
+  dernier: { id: string; status: RunStatus; debut: string } | null;
+  paquet: { construitLe: string; commit: string | null } | null;
+  retrieval: RetrievalView;
 }
 
 /**
@@ -298,6 +344,8 @@ export interface RunDetail extends RunSummary {
   automaticKey?: string | null;
   /** Sujet du run (ADR-0029) ; null sans rattachement ou sans index de sujets. */
   subject?: SubjectAttachment | null;
+  /** Run cloud (ADR-0056) : le run de rapatriement, null s'il a quitté l'index ; absent pour un run local. */
+  cloudRetrieval?: ChainRef | null;
   /** Pièces du sujet transmises au run (#133, ADR-0045) : `pj:<nom>` / `lien:<url>` ; vide ou absent sans sélection. */
   subjectPieces?: string[];
   /** Journal détaillé purgé par la rétention (ADR-0028) : date de la purge ; absent ou null sinon. */
@@ -415,6 +463,8 @@ export interface RunsResponse {
   actions: ActionRef[];
   /** Sujets lisibles (actifs puis clos, par titre) pour le filtre Sujet (ADR-0034 §1). Absent d'un ancien serveur : lu comme `[]`. */
   subjects?: RunsSubjectRef[];
+  /** Rapatriement des runs cloud (ADR-0056) ; absent quand le déport est coupé. */
+  cloud?: RetrievalView;
 }
 
 /** Paramètre principal d'un run, nettoyé et masqué côté serveur (ADR-0034 §1) : texte brut, jamais interprété ni renvoyé au serveur. */
@@ -815,6 +865,8 @@ export interface ActionSummary {
   planned?: PlannedView | null;
   /** Planification depuis la fiche (#75, ADR-0051) : réglage lu, modifiable ou raison de la lecture seule ; absent d'un ancien serveur. */
   planning?: PlanningView | null;
+  /** Routine cloud (ADR-0056) : présente pour une action `cloud: true` quand le déport est actif ; absente sinon. */
+  cloud?: ActionCloudView;
 }
 
 /** Action planifiée (R24, ADR-0018) : prochain passage du Planificateur et dernier run connu de l'index. */

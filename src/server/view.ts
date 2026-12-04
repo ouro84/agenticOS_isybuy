@@ -110,6 +110,45 @@ export interface RunSummary {
   automatic?: 'geste' | 'declencheur' | null;
   /** Nom du déclencheur (`sonde-jira`, motif validé) quand `automatic` vaut `declencheur`, pour l'infobulle ; jamais la clé d'événement. */
   automaticSource?: string | null;
+  /**
+   * Run rapatrié du cloud (#7, ADR-0056), champ `cloud` revalidé ; null pour un run local. Pour un tel run, `startedAt` est le
+   * départ dans le cloud et `durationMs` va du départ au dépôt (null pour un passage sans dépôt) : rien n'a tourné sur le poste.
+   */
+  cloud?: RunCloudView | null;
+}
+
+/** Provenance d'un run rapatrié (ADR-0056) : jamais l'id du document ni la session, seulement ce que la page affiche. */
+export interface RunCloudView {
+  kind: 'depot' | 'passage';
+  debut: string | null;
+  depose: string | null;
+  /** Paquet de la routine : date de construction et début de son empreinte ; null pour un passage sans dépôt. */
+  paquet: { construitLe: string; empreinte: string } | null;
+  /** Run de rapatriement qui l'a relu. */
+  rapatrieDe: string;
+  /** Fin du run d'import (création à défaut) : heure du rapatriement. */
+  rapatrieLe: string;
+}
+
+/** Vue de `meta.cloud` (déjà revalidé par normalizeMeta) ; null pour un run local. */
+export function runCloudOf(meta: RunMeta): RunCloudView | null {
+  const cloud = meta.cloud;
+  if (!cloud) return null;
+  return {
+    kind: cloud.depot !== undefined ? 'depot' : 'passage',
+    debut: cloud.debut,
+    depose: cloud.depose,
+    paquet: cloud.paquet ? { construitLe: cloud.paquet.construitLe, empreinte: cloud.paquet.sha256.slice(0, 12) } : null,
+    rapatrieDe: cloud.rapatrieDe,
+    rapatrieLe: meta.endedAt ?? meta.createdAt,
+  };
+}
+
+/** Durée d'un run rapatrié : du départ dans le cloud au dépôt ; null sans l'une des deux heures ou si elles se contredisent. */
+function cloudDuration(cloud: RunCloudView): number | null {
+  if (cloud.debut === null || cloud.depose === null) return null;
+  const ms = Date.parse(cloud.depose) - Date.parse(cloud.debut);
+  return Number.isFinite(ms) && ms >= 0 ? ms : null;
 }
 
 /** État d'un fichier produit dans le détail d'un run (#98) : `ok` ou le motif de refus de `resolveRunOutput` (`not-file` y devient `absent`). */
@@ -649,6 +688,8 @@ export interface RunDetail extends RunSummary, ChainView {
   sends: SendExtras['sends'];
   /** Run d'une chaîne cible : lien vers l'origine, état de l'envoi, validation possible ; null sinon. */
   target: TargetView | null;
+  /** Run rapatrié (ADR-0056) : le run de rapatriement qui l'a relu, s'il est dans l'index ; absent pour un run local. */
+  cloudRetrieval?: ChainRef | null;
 }
 
 /** Ce que GET /api/runs/:id ajoute au résumé : propositions et appels accordés, calculés par la route. */
@@ -663,10 +704,13 @@ export interface DetailExtras {
   outputStates?: readonly OutputState[];
   /** Pièces proposées et leur état (ADR-0053), calculées par la route ; sans elles, `null`. */
   pieces?: PiecesView | null;
+  /** Run de rapatriement d'un run cloud (ADR-0056), cherché par la route dans l'index ; sans lui, `null`. */
+  cloudRetrieval?: ChainRef | null;
 }
 
 export function runSummary(entry: IndexedRun): RunSummary {
   const { meta } = entry;
+  const cloud = runCloudOf(meta);
   return {
     id: entry.folder,
     actionId: meta.actionId,
@@ -676,9 +720,9 @@ export function runSummary(entry: IndexedRun): RunSummary {
     status: meta.status,
     cause: meta.cause,
     createdAt: meta.createdAt,
-    startedAt: meta.startedAt,
+    startedAt: cloud ? cloud.debut ?? meta.startedAt : meta.startedAt,
     endedAt: meta.endedAt,
-    durationMs: meta.durationMs,
+    durationMs: cloud ? cloudDuration(cloud) : meta.durationMs,
     costUsd: meta.costUsd,
     model: meta.model ?? null,
     costByModel: meta.costByModel ?? null,
@@ -698,6 +742,8 @@ export function runSummary(entry: IndexedRun): RunSummary {
     paramPreview: paramPreviewOf(meta),
     resume: meta.resume ?? null,
     ...automaticOf(meta),
+    // Absent pour un run local : les résumés d'avant #7 restent identiques.
+    ...(cloud !== null && { cloud }),
   };
 }
 
@@ -799,6 +845,7 @@ export function runDetail(
     grantedCalls: entry.meta.authorization ? extras.grantedCalls ?? [] : null,
     transcriptPurgedAt: entry.hasTranscript ? null : entry.transcriptPurgedAt ?? null,
     ...(extras.sendExtras ?? EMPTY_SEND),
+    ...(entry.meta.cloud && { cloudRetrieval: extras.cloudRetrieval ?? null }),
   };
 }
 

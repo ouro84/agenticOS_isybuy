@@ -95,7 +95,7 @@ export function RunFinale({ run }: { run: RunDetail }) {
           {ended ? (
             <>
               {' '}
-              · fini à <span className="num">{formatClock(ended)}</span>
+              · {run.cloud ? 'rapatrié' : 'fini'} à <span className="num">{formatClock(ended)}</span>
             </>
           ) : null}
         </span>
@@ -145,6 +145,8 @@ export function RunRewards({ run }: { run: RunDetail }) {
   const byModel = costByModelLines(run.costByModel);
   const denials = Array.isArray(run.permissionDenials) ? run.permissionDenials.length : 0;
   const started = run.startedAt ?? run.createdAt;
+  // Run rapatrié (ADR-0056) : il a tourné de son départ dans le cloud à son dépôt, pas jusqu'à l'import.
+  const ended = run.cloud ? run.cloud.depose : run.endedAt;
   return (
     <ul className="run-rewards" aria-label="Bilan du run">
       <li className="panel run-reward" data-tick={verdict}>
@@ -164,7 +166,14 @@ export function RunRewards({ run }: { run: RunDetail }) {
         <span className="run-reward__k">Durée</span>
         <span className="run-reward__v num">{formatDuration(run.durationMs)}</span>
         <span className="run-reward__s">
-          de <span className="num">{formatClock(started)}</span> à <span className="num">{formatClock(run.endedAt)}</span>
+          {run.cloud && ended === null ? (
+            'passage sans dépôt, sur claude.ai'
+          ) : (
+            <>
+              de <span className="num">{formatClock(started)}</span> à <span className="num">{formatClock(ended)}</span>
+              {run.cloud ? ', sur claude.ai' : null}
+            </>
+          )}
         </span>
       </li>
       <li className="panel run-reward" data-tick="accent" data-off={cost ? undefined : 'true'}>
