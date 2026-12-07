@@ -143,7 +143,7 @@ Deux champs s'ajoutent à `RunSummary`, facultatifs dans le type (un ancien serv
 
 ## Contrat d'implémentation
 
-Les lots serveur et web partent en parallèle sur ces types. Côté web, ils se recopient dans `web/src/api.ts` (le front n'importe rien de `src/`).
+Les lots serveur et web partent en parallèle sur ces types. Côté web, ils se recopient dans `web/src/api.ts` (le front n'importe rien de `src/`, précisé par ADR-0060).
 
 ```ts
 // ---- src/registry/schema.ts
