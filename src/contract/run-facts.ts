@@ -48,7 +48,7 @@ export interface RunFacts {
   bootMs: number | null;
   /** Paramètres non vides, en texte ; le paramètre `questions` d'une cible (#30) est résumé, jamais montré en entier. */
   params: RunParam[];
-  /** Valeurs texte des paramètres (`params`), telles que lancées : Rejouer et la clé de ticket les relisent. */
+  /** Valeurs texte des paramètres (`params`), telles que lancées, hors paramètre `questions` : Rejouer et la clé de ticket les relisent. */
   paramValues: Record<string, string>;
   /** Nom du paramètre de type `questions` déclaré par l'instantané d'action ; null sans. */
   questionsParam: string | null;
@@ -137,12 +137,17 @@ export function paramsOf(meta: MetaRecord): RunParam[] {
   return summarizeQuestionsParam(meta, entries);
 }
 
-/** Valeurs texte des paramètres (`meta.params`) ; une valeur d'un autre type n'y figure pas. */
+/**
+ * Valeurs texte des paramètres (`meta.params`) ; une valeur d'un autre type n'y figure pas, ni celle du paramètre de type
+ * `questions` d'une cible (#30) : jusqu'à 64 Ko de texte composé, déjà résumé dans `params`, que ni Rejouer (action
+ * `questionsOnly`, sans formulaire) ni la clé de ticket ne relisent.
+ */
 export function paramValuesOf(meta: MetaRecord): Record<string, string> {
   const params = record(field(meta, 'params'));
   const values: Record<string, string> = {};
   if (!params) return values;
-  for (const [name, value] of Object.entries(params)) if (typeof value === 'string') values[name] = value;
+  const questions = questionsParamOf(meta);
+  for (const [name, value] of Object.entries(params)) if (typeof value === 'string' && name !== questions) values[name] = value;
   return values;
 }
 

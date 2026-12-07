@@ -44,9 +44,14 @@ describe('runFactsOf : faits lus sur le meta normalisé', () => {
     assert.deepEqual(facts.params.map((param) => param.name), ['ticket', 'nombre', 'questions']);
     assert.deepEqual(facts.params[1], { name: 'nombre', value: '3' });
     assert.match(facts.params[2]!.value, /^2 questions de 20261207-090000-origine-0001 \(5,[78] Ko\)$/);
-    assert.deepEqual(facts.paramValues, { ticket: 'IDT-19681', vide: '', questions: 'x'.repeat(5900) });
+    assert.deepEqual(facts.paramValues, { ticket: 'IDT-19681', vide: '' }, 'le texte du paramètre questions ne repart pas');
     assert.equal(facts.questionsParam, 'questions');
     assert.deepEqual(facts.sentQuestionIds, ['Q-1', 'Q-2']);
+  });
+
+  it('valeurs texte : sans paramètre questions déclaré, toutes les chaînes restent', () => {
+    const facts = runFactsOf(normalized({ action: { id: 'cible', params: [{ name: 'ticket', type: 'string' }] } }));
+    assert.deepEqual(facts.paramValues, { ticket: 'IDT-19681', vide: '', questions: 'x'.repeat(5900) });
   });
 
   it('geste automatique et sa suite, revérifiés', () => {
