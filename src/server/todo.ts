@@ -1,38 +1,31 @@
-// To-do Notion côté serveur (#37, ADR-0030) : le serveur lit le cache `todo.json` du dernier run valide de l'action qui
-// fournit la to-do (`fournit: todo`), lance une lecture par le launcher (ADR-0002, ADR-0009) et crée un sujet par
-// `agenticos sujet new`. Il n'écrit aucun fichier : le worker écrit `todo.json`, le CLI écrit `sujets/` (ADR-0010).
-// `todo.json` est une donnée synchronisée, donc revalidée à chaque lecture (ADR-0015) ; « Suivre » ne prend que des
-// valeurs du cache courant, jamais celles du corps de la requête.
+// To-do Notion côté serveur (#37, ADR-0030) : la lecture du cache `todo.json` du dernier run valide de l'action qui
+// fournit la to-do (`fournit: todo`) et son rafraîchissement par le launcher sont ceux de `ProvidedFeed`
+// (src/server/feed.ts, #194, ADR-0055) ; ce service ne garde que « Suivre » : il crée un sujet par `agenticos sujet new`.
+// Il n'écrit aucun fichier : le worker écrit `todo.json`, le CLI écrit `sujets/` (ADR-0010). `todo.json` est une donnée
+// synchronisée, donc revalidée à chaque lecture (ADR-0015) ; « Suivre » ne prend que des valeurs du cache courant,
+// jamais celles du corps de la requête.
 
-import { readFileSync, statSync } from 'node:fs';
-import type { Action, ClaudeAction, Registry } from '../registry/schema.ts';
+import type { Registry } from '../registry/schema.ts';
 import { MAX_TODO_BLOCK_BYTES, notionPageId, parseTodoFile, TODO_FILE } from '../runs/todo.ts';
 import type { TodoItem } from '../runs/todo.ts';
-import { isFinal } from '../runs/status.ts';
-import { runPath } from '../runs/store.ts';
-import type { IndexedRun } from './index.ts';
+import { ProvidedFeed, readCacheFile } from './feed.ts';
+import type { FeedReply } from './feed.ts';
 import { LaunchGate } from './launch-gate.ts';
 import type { Launcher } from './launcher.ts';
 import type { RunIndex } from './index.ts';
-import type { ScheduledTask, ScheduleReader } from './schedule.ts';
+import type { ScheduleReader } from './schedule.ts';
 import { notionLookup } from './subjects.ts';
 import type { SubjectIndex } from './subjects.ts';
 import { pendingNotionPages } from './subject-service.ts';
 import { slugify } from '../subjects/store.ts';
 
-/** Âge du cache au-delà duquel le démarrage du serveur relance une lecture. */
-export const TODO_FRESH_MS = 30 * 60_000;
-/** Une tâche planifiée qui part dans ce délai (ou qui tourne) fait reporter la lecture du démarrage. */
-export const TODO_SLOT_MS = 15 * 60_000;
-/** Un départ planifié passé de moins de ce délai compte comme en cours (le Planificateur met l'état à jour avec retard). */
-export const TODO_STARTING_MS = 60_000;
+// Ces délais vivent avec la lecture bornée, dans feed.ts ; ils restent importables d'ici.
+export { TODO_FRESH_MS, TODO_SLOT_MS, TODO_STARTING_MS } from './feed.ts';
+
 /** Suffixes essayés quand le slug d'un titre est déjà pris : `-2` à `-9` (ADR-0030). */
 export const MAX_SLUG_SUFFIX = 9;
-/** Runs de l'action examinés pour trouver un cache valide. */
-const MAX_CANDIDATES = 50;
 /** Taille maximale lue d'un todo.json (le bloc de l'agent plafonne à 256 Ko ; le fichier est plus petit). */
 const MAX_TODO_FILE_BYTES = 2 * MAX_TODO_BLOCK_BYTES;
-const CACHE_STATUSES = new Set(['OK', 'PARTIEL']);
 
 export interface TodoReply {
   status: 200 | 201 | 202 | 400 | 404 | 409 | 422 | 429 | 500 | 503;
@@ -80,105 +73,65 @@ export interface TodoOptions {
   log?: (line: string) => void;
 }
 
-const realTimer = (callback: () => void, ms: number) => {
-  const handle = setTimeout(callback, ms);
-  handle.unref();
-  return () => clearTimeout(handle);
-};
-
-/** Lecture réelle : `stat` d'abord, lecture seulement si la signature change ; taille bornée, JSON illisible = absent (le run n'est plus candidat). */
+/** Lecture réelle : `stat` d'abord, lecture seulement si la signature change ; taille bornée à la lecture, JSON illisible = absent (le run n'est plus candidat). */
 export function readTodoFile(folder: string, knownSig?: string): { sig: string; raw?: unknown } | null {
-  try {
-    const file = runPath(folder, TODO_FILE);
-    const stats = statSync(file);
-    if (!stats.isFile() || stats.size > MAX_TODO_FILE_BYTES) return null;
-    const sig = `${stats.mtimeMs}:${stats.size}`;
-    if (sig === knownSig) return { sig };
-    return { sig, raw: JSON.parse(readFileSync(file, 'utf8')) };
-  } catch {
-    return null;
-  }
+  return readCacheFile(folder, TODO_FILE, MAX_TODO_FILE_BYTES, knownSig);
 }
 
-const timeOf = (entry: IndexedRun): number => {
-  const value = Date.parse(entry.meta.endedAt ?? entry.meta.startedAt ?? entry.meta.createdAt);
-  return Number.isNaN(value) ? 0 : value;
+/** Contenu du cache : revalidé par `parseTodoFile` ; un fichier sans liste valide n'est pas un cache. */
+interface TodoCache { items: TodoItem[]; truncated: boolean }
+
+const parseTodoCache = (raw: unknown): TodoCache | null => {
+  const parsed = parseTodoFile(raw);
+  return parsed.list ? { items: parsed.list.items, truncated: parsed.list.truncated } : null;
 };
-const byEndDesc = (a: IndexedRun, b: IndexedRun) => timeOf(b) - timeOf(a) || (a.folder < b.folder ? 1 : a.folder > b.folder ? -1 : 0);
-
-const isTodoAction = (action: Action): action is ClaudeAction => action.runner === 'claude' && action.provides === 'todo';
-
-interface Cache { entry: IndexedRun; items: TodoItem[]; truncated: boolean }
 
 export class TodoService {
   private readonly options: TodoOptions;
-  private readonly now: () => number;
-  private readonly setTimer: (callback: () => void, ms: number) => () => void;
-  private readonly readTodo: (folder: string, knownSig?: string) => { sig: string; raw?: unknown } | null;
   private readonly gate: LaunchGate;
-  private readonly memo = new Map<string, { sig: string; value: { items: TodoItem[]; truncated: boolean } | null }>();
-  private pendingRefresh: Promise<TodoReply> | null = null;
+  private readonly feed: ProvidedFeed<TodoCache>;
   private readonly following = new Set<string>();
-  private cancelDeferred: (() => void) | null = null;
-  private deferred = false;
-  private stopped = false;
 
   constructor(options: TodoOptions) {
     this.options = options;
-    this.now = options.now ?? Date.now;
-    this.setTimer = options.setTimer ?? realTimer;
-    this.readTodo = options.readTodo ?? readTodoFile;
+    // Une seule porte pour « Rafraîchir » et « Suivre » : ils comptent comme un clic « Lancer ».
     this.gate = options.gate ?? new LaunchGate();
+    this.feed = new ProvidedFeed<TodoCache>({
+      role: 'todo',
+      file: TODO_FILE,
+      maxBytes: MAX_TODO_FILE_BYTES,
+      parse: parseTodoCache,
+      label: 'to-do Notion',
+      noActionError: 'aucune action ne fournit la to-do',
+      registry: options.registry,
+      index: options.index,
+      launch: options.launch,
+      gate: this.gate,
+      registryFile: options.registryFile,
+      ...(options.schedule !== undefined && { schedule: options.schedule }),
+      ...(options.now !== undefined && { now: options.now }),
+      ...(options.setTimer !== undefined && { setTimer: options.setTimer }),
+      ...(options.readTodo !== undefined && { read: options.readTodo }),
+      ...(options.log !== undefined && { log: options.log }),
+    });
   }
 
-  private log(line: string): void {
-    (this.options.log ?? ((text) => console.error(text)))(line);
+  /** Mémo du cache de lecture (celui du `ProvidedFeed`) : la suite de tests de la to-do en vérifie la purge. */
+  get memo() {
+    return this.feed.memo;
   }
 
   /** Action qui fournit la to-do, trouvée par son rôle ; null sans elle (aucun écran, aucune route en erreur). */
-  action(): ClaudeAction | null {
-    return this.options.registry().registry.actions.find(isTodoAction) ?? null;
+  action() {
+    return this.feed.action();
   }
 
-  private runsOf(actionId: string): IndexedRun[] {
-    return this.options.index.list().filter((entry) => entry.meta.actionId === actionId && !entry.meta.parentRunId);
-  }
-
-  private running(actionId: string): IndexedRun | null {
-    return this.runsOf(actionId).filter((entry) => !isFinal(entry.meta.status)).sort(byEndDesc)[0] ?? null;
-  }
-
-  /** Cache courant : `todo.json` valide du dernier run OK ou PARTIEL ; un run dont le fichier manque ou est invalide est sauté. */
-  private cache(actionId: string): Cache | null {
-    const runs = this.runsOf(actionId);
-    // Les runs disparus (rétention, dossier effacé) ne gardent pas leur entrée en mémoire.
-    const present = new Set(runs.map((entry) => entry.folder));
-    for (const folder of this.memo.keys()) if (!present.has(folder)) this.memo.delete(folder);
-    const candidates = runs.filter((entry) => CACHE_STATUSES.has(entry.meta.status)).sort(byEndDesc).slice(0, MAX_CANDIDATES);
-    for (const entry of candidates) {
-      const known = this.memo.get(entry.folder);
-      const read = this.readTodo(entry.folder, known?.sig);
-      if (read === null) {
-        this.memo.delete(entry.folder);
-        continue;
-      }
-      let value = known?.sig === read.sig ? known.value : undefined;
-      if (value === undefined) {
-        const parsed = parseTodoFile(read.raw);
-        value = parsed.list ? { items: parsed.list.items, truncated: parsed.list.truncated } : null;
-        this.memo.set(entry.folder, { sig: read.sig, value });
-      }
-      if (value !== null) return { entry, ...value };
-    }
-    return null;
-  }
-
-  /** Dernier run final de l'action s'il est plus récent que le cache (ou s'il n'y a pas de cache) ; null sinon. */
-  private failure(actionId: string, cache: Cache | null): { runId: string; at: string; status: string } | null {
-    const last = this.runsOf(actionId).filter((entry) => isFinal(entry.meta.status)).sort(byEndDesc)[0];
-    if (!last || last.folder === cache?.entry.folder) return null;
-    return { runId: last.folder, at: new Date(timeOf(last)).toISOString(), status: last.meta.status };
-  }
+  /** « Rafraîchir » : lance l'action sans paramètre ; un run déjà en cours n'en crée pas un second. */
+  refresh = (): Promise<FeedReply> => this.feed.refresh();
+  /** Lecture du démarrage (ADR-0030), reportée hors d'un créneau planifié ; ne lève jamais. */
+  startupRefresh = (): Promise<void> => this.feed.startupRefresh();
+  /** Fermeture du serveur : plus de lecture, minuteur arrêté. */
+  stop = (): void => this.feed.stop();
 
   /**
    * Sujet qui suit une page : par le champ `notion` (ADR-0030), sinon (D162) par la page Notion qu'un sujet à l'état
@@ -198,136 +151,19 @@ export class TodoService {
 
   /** Ce que GET /api/todo rend ; jamais d'exception. */
   view(): TodoView {
-    const action = this.action();
-    if (!action) return { available: false };
-    const cache = this.cache(action.id);
+    const current = this.feed.current();
+    if (current === null) return { available: false };
     const subjectOf = this.subjectLookup();
-    const running = this.running(action.id);
     return {
       available: true,
-      actionId: action.id,
-      items: (cache?.items ?? []).map((item) => ({ ...item, subjectId: subjectOf(item.url) })),
-      truncated: cache?.truncated ?? false,
-      readAt: cache ? new Date(timeOf(cache.entry)).toISOString() : null,
-      cacheRunId: cache?.entry.folder ?? null,
-      runningRunId: running?.folder ?? null,
-      runningSince: running ? new Date(Date.parse(running.meta.startedAt ?? running.meta.createdAt) || timeOf(running)).toISOString() : null,
-      lastFailure: this.failure(action.id, cache),
+      ...current.state,
+      items: (current.data?.items ?? []).map((item) => ({ ...item, subjectId: subjectOf(item.url) })),
+      truncated: current.data?.truncated ?? false,
       journeys: (this.options.registry().registry.journeys ?? []).map((journey) => ({
         id: journey.id, label: journey.label, stepCount: journey.steps.length,
         first: journey.steps[0]?.label ?? null, last: journey.steps[journey.steps.length - 1]?.label ?? null,
       })),
     };
-  }
-
-  // --- Lecture -------------------------------------------------------------------------------------------------
-
-  /** « Rafraîchir » : lance l'action sans paramètre ; un run déjà en cours n'en crée pas un second. */
-  refresh(): Promise<TodoReply> {
-    const action = this.action();
-    if (!action) return Promise.resolve({ status: 404, body: { error: 'aucune action ne fournit la to-do' } });
-    const running = this.running(action.id);
-    if (running) return Promise.resolve({ status: 200, body: { runId: running.folder } });
-    if (this.pendingRefresh) return this.pendingRefresh.then((reply) => (reply.status === 202 ? { ...reply, status: 200 } : reply));
-    const pending = this.launchRun(action).finally(() => {
-      this.pendingRefresh = null;
-    });
-    this.pendingRefresh = pending;
-    return pending;
-  }
-
-  private async launchRun(action: ClaudeAction): Promise<TodoReply> {
-    // Même plafond et même ingestion que POST /api/runs : un échec qui porte un run est ingéré pour se voir tout de suite.
-    const gated = await this.gate.launch(this.options.launch, { actionId: action.id, params: {}, registryFile: this.options.registryFile }, this.options.index);
-    if (gated.busy) return { status: 429, body: { error: 'trop de lancements en cours, réessayer dans un instant' } };
-    const result = gated.result;
-    if (result.ok) return { status: 202, body: { runId: result.id } };
-    // Doublon vu par le CLI (ADR-0011) : le run existe déjà, c'est le même cas qu'un run en cours.
-    if (result.status === 409 && result.runId) return { status: 200, body: { runId: result.runId } };
-    return {
-      status: result.status,
-      body: {
-        error: result.error,
-        ...(result.runId !== undefined && { runId: result.runId }),
-        ...(result.code !== undefined && { code: result.code }),
-        ...(result.reason !== undefined && { reason: result.reason }),
-      },
-    };
-  }
-
-  /**
-   * Lecture du démarrage (ADR-0030) : seulement si le cache a plus de 30 minutes ou n'existe pas, et si aucun run de
-   * l'action n'est en cours. Une tâche des `taskFolders` en cours ou qui part dans 15 minutes fait reporter la lecture
-   * une seule fois, à la fin du créneau ; à l'échéance, fraîcheur et run en cours sont revérifiés. Planificateur
-   * illisible : la lecture part. Ne lève jamais.
-   */
-  async startupRefresh(): Promise<void> {
-    try {
-      await this.attempt(false);
-    } catch (error) {
-      this.log(`to-do Notion : lecture du démarrage impossible : ${(error as Error).message}`);
-    }
-  }
-
-  private async attempt(afterDeferral: boolean): Promise<void> {
-    // Un report est déjà armé : il décidera seul (un seul report par démarrage).
-    if (this.stopped || this.cancelDeferred) return;
-    const action = this.action();
-    if (!action) return;
-    const cache = this.cache(action.id);
-    if (cache && this.now() - timeOf(cache.entry) <= TODO_FRESH_MS) return;
-    if (this.running(action.id)) return;
-    // Dernière tentative échouée depuis moins de 30 minutes : pas de nouvelle lecture au démarrage (« Rafraîchir » reste permis).
-    const failure = this.failure(action.id, cache);
-    if (failure && this.now() - Date.parse(failure.at) < TODO_FRESH_MS) return;
-    if (!afterDeferral) {
-      const delay = await this.slotDelay();
-      if (this.stopped) return;
-      if (delay > 0 && !this.deferred) {
-        this.deferred = true;
-        this.cancelDeferred = this.setTimer(() => {
-          this.cancelDeferred = null;
-          this.attempt(true).catch((error) => this.log(`to-do Notion : lecture reportée impossible : ${(error as Error).message}`));
-        }, delay);
-        return;
-      }
-    }
-    await this.refresh();
-  }
-
-  /** Délai jusqu'à la fin du créneau d'une tâche en cours ou proche ; 0 sans tâche concernée ou Planificateur illisible. */
-  private async slotDelay(): Promise<number> {
-    const schedule = this.options.schedule;
-    if (!schedule) return 0;
-    try {
-      await schedule.refresh();
-    } catch {
-      return 0;
-    }
-    const snapshot = schedule.current();
-    if (snapshot.error !== null) return 0;
-    const now = this.now();
-    // Seules comptent les tâches rattachées à une action par leur nom (ADR-0018) : `\AgenticOS\serveur`, qui porte
-    // le serveur lui-même, est toujours « Running » et reporterait chaque lecture du démarrage.
-    const actionIds = new Set(this.options.registry().registry.actions.map((action) => action.id));
-    let delay = 0;
-    for (const task of snapshot.tasks) if (actionIds.has(task.name)) delay = Math.max(delay, this.taskDelay(task, now));
-    return delay;
-  }
-
-  private taskDelay(task: ScheduledTask, now: number): number {
-    // En file (Queued) = en cours ; un départ prévu depuis moins d'une minute est en cours de démarrage.
-    if (task.state === 'Running' || task.state === 'Queued') return TODO_SLOT_MS;
-    const next = task.nextRunAt === null ? Number.NaN : Date.parse(task.nextRunAt);
-    if (Number.isNaN(next) || task.state === 'Disabled' || next < now - TODO_STARTING_MS || next - now > TODO_SLOT_MS) return 0;
-    return Math.max(0, next - now) + TODO_SLOT_MS;
-  }
-
-  /** Fermeture du serveur : plus de lecture, minuteur arrêté. */
-  stop(): void {
-    this.stopped = true;
-    this.cancelDeferred?.();
-    this.cancelDeferred = null;
   }
 
   // --- Suivre --------------------------------------------------------------------------------------------------
@@ -338,9 +174,9 @@ export class TodoService {
    * slug pris → `--id=<slug>-2` à `-9`, puis 409.
    */
   async follow(url: string, journeyId?: string): Promise<TodoReply> {
-    const action = this.action();
-    if (!action) return { status: 404, body: { error: 'aucune action ne fournit la to-do' } };
-    const item = this.cache(action.id)?.items.find((candidate) => candidate.url === url);
+    const current = this.feed.current();
+    if (current === null) return { status: 404, body: { error: 'aucune action ne fournit la to-do' } };
+    const item = current.data?.items.find((candidate) => candidate.url === url);
     if (!item) return { status: 404, body: { error: 'item absent de la to-do courante' } };
     const existing = this.subjectLookup()(item.url);
     if (existing !== null) return { status: 200, body: { subjectId: existing, existing: true } };

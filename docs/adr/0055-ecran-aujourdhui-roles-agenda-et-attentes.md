@@ -61,5 +61,5 @@ iZy et sa bulle restent en tête ; les répliques viennent des événements exis
 - Rien n'est envoyé : l'écran lit, ouvre un fichier local ou un lien dans un nouvel onglet, et lance une préparation par le chemin habituel.
 - Les runs d'une action sans `fournit: agenda` ni `fournit: attentes` restent identiques à l'octet (`test/fixtures/m5/`).
 - Coût : deux lectures Haiku de plus par démarrage au plus (cache de 30 minutes), et une par jour à l'ouverture de l'écran.
-- Le code de la to-do (`TodoService`) n'est pas factorisé avec les deux rôles nouveaux : `ProvidedFeed` porte la lecture commune des rôles à cache sans geste ; la to-do garde « Suivre ». Les regrouper est un chantier à part.
+- Le code de la to-do (`TodoService`) n'est pas factorisé avec les deux rôles nouveaux : `ProvidedFeed` porte la lecture commune des rôles à cache sans geste ; la to-do garde « Suivre ». Les regrouper est un chantier à part (fait par #194 : `TodoService` s’appuie désormais sur `ProvidedFeed` et ne garde que « Suivre »).
 - Les mentions Jira passent par un rôle générique : une autre source (Teams, Notion) s'ajoute dans la consigne du fournisseur sans code dans l'OS.
