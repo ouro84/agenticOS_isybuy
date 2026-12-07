@@ -13,9 +13,11 @@ import type { AnswersFile } from './answers.ts';
 import { FINGERPRINT_PATTERN } from './proposals.ts';
 import { questionsFingerprint, readQuestions } from './questions.ts';
 import type { Question } from './questions.ts';
-import { isLocked, MAX_SEND_BYTES, composeQuestionsText, openQuestionIds, paramsForSend, sendStateOf, stringParams } from './sends.ts';
+import { MAX_SEND_BYTES, composeQuestionsText, openQuestionIds, paramsForSend, sendStateOf, stringParams } from './sends.ts';
 import type { ChainRun, SendView } from './sends.ts';
-import { isFinal } from './status.ts';
+import { CLI_SEND_ORDER_AFTER_TARGET, CLI_SEND_ORDER_BEFORE_TARGET, firstSendRefusal, once } from './send-steps.ts';
+import { RETRYABLE } from './status.ts';
+import type { OriginSource, SendRefusal } from './send-steps.ts';
 import { readDecision, readJson, readMetaFile, scanRuns, SKIP_UNREADABLE, tryRead } from './reader.ts';
 import type { RunsSnapshot } from './reader.ts';
 import { isRunIdShape, markOrphan, readQuestionsFrom } from './store.ts';
@@ -24,10 +26,6 @@ import { isRecord } from '../util/guards.ts';
 
 /** Début de tout refus d'une précondition de l'envoi : le serveur le traduit en 409 `cli-refused`. */
 export const SEND_PREFIX = 'Envoi impossible : ';
-
-/** Statuts après lesquels les réponses d'un envoi par Continuer peuvent repartir (comme `checkAnswerable` du serveur). */
-const RETRYABLE: readonly string[] = ['ECHEC', 'TIMEOUT', 'ARRETE'];
-
 
 /** Date en millisecondes ; NaN si illisible. */
 const timeOf = (value: string | null): number => (value === null ? Number.NaN : Date.parse(value));
@@ -161,6 +159,58 @@ function readDraft(runsDir: string, originId: string): { file: AnswersFile | nul
 }
 
 /**
+ * Suite automatique `geste: 'repondre'` (ADR-0047) de l'origine qui n'a pas fini en état technique : runs dont
+ * `parentRunId` désigne l'origine, lus comme les envois (dossiers d'au plus un jour avant l'origine, meta.json illisible
+ * sauté). Son id, sinon null. Même règle que l'index du serveur (écart E5 de #197, aligné le 7 décembre 2026).
+ */
+function automaticAnswerFromFiles(runsDir: string, originId: string): string | null {
+  const floor = /^\d{8}-/.test(originId) ? dayBefore(originId.slice(0, 8)) : null;
+  const scan = scanRuns({
+    dir: runsDir, directoriesOnly: true, listError: 'empty', policy: SKIP_UNREADABLE,
+    accept: (name) => isRunIdShape(name) && name !== originId && !(floor !== null && /^\d{8}-/.test(name) && name.slice(0, 8) < floor),
+  });
+  if (!scan.ok) return null;
+  const found = scan.runs.find(({ meta }) => meta.parentRunId === originId && meta.auto?.geste === 'repondre' && !RETRYABLE.includes(meta.status));
+  return found === undefined ? null : found.name;
+}
+
+/**
+ * Source de l'origine depuis les fichiers (adapter du CLI, qui fait foi, ADR-0031) : questions relues du meta.json, marque
+ * de la racine dans marks.json (datée), brouillon reponses.json relu strictement, statut d'une suite relu de son meta.json,
+ * suite automatique cherchée dans runs/.
+ */
+function filesOriginSource(runsDir: string, origin: RunMeta, sends: () => SendView[]): OriginSource {
+  return {
+    status: origin.status,
+    questions: once(() => readQuestions(origin.questions)),
+    sends,
+    refused: () => readRootDecision(runsDir, origin.id).decision === 'refused',
+    draft: once(() => readDraft(runsDir, origin.id)),
+    childStatus: (runId) => readMetaFile(path.join(runsDir, runId, 'meta.json'))?.status ?? null,
+    automaticAnswer: () => automaticAnswerFromFiles(runsDir, origin.id),
+  };
+}
+
+/** Raison d'un refus du CLI, préfixe compris (messages d'avant #197). */
+function cliReason(refusal: SendRefusal, origin: RunMeta): string {
+  const reasons: Record<SendRefusal['step'], string> = {
+    'not-final': `le run d'origine n'est pas terminé (${origin.status})`,
+    'no-questions': "le run d'origine n'a pas de questions lisibles dans son meta.json",
+    'questions-changed': "les questions du run d'origine ont changé depuis leur affichage",
+    'no-exploitable': "aucune question exploitable dans le run d'origine",
+    'no-open': "toutes les questions du run d'origine sont déjà traitées",
+    refused: "les questions du run d'origine sont classées sans réponse : annuler le classement d'abord",
+    'answers-unreadable': 'reponses.json illisible',
+    'already-answered': 'les réponses de ce run sont déjà parties par Continuer : une suite est en cours ou terminée',
+    // Suite automatique (E5 de #197 aligné sur le serveur) : refus de même nature, même message.
+    'auto-answered': 'les réponses de ce run sont déjà parties par Continuer : une suite est en cours ou terminée',
+    // Hors des ordres de prepareSend : le verrou a son message dans sendGuard.
+    locked: `les questions de ${origin.id} sont déjà envoyées`,
+  };
+  return `${SEND_PREFIX}${reasons[refusal.step]}`;
+}
+
+/**
  * Contrôles 1 à 5 de l'envoi (aucun run créé au premier refus), dans l'ordre de l'ADR-0031, puis composition du texte.
  * Le verrou d'envoi (dernier envoi en cours ou à valider) n'est PAS regardé ici : il se juge sous le verrou de la file,
  * après l'anti-doublon, pour que la course de deux envois donne le code 4 au second (ADR-0031, « Course de deux envois »).
@@ -182,31 +232,22 @@ export function prepareSend(
   }
   const origin = readMetaFile(path.join(io.runsDir, originId, 'meta.json'));
   if (origin === null) return refuse(`${SEND_PREFIX}run d'origine illisible : ${originId} (contenu invalide)`);
-  if (!isFinal(origin.status)) return refuse(`${SEND_PREFIX}le run d'origine n'est pas terminé (${origin.status})`);
-  const questions: Question[] | null = readQuestions(origin.questions);
-  if (questions === null) return refuse(`${SEND_PREFIX}le run d'origine n'a pas de questions lisibles dans son meta.json`);
+  // Étapes communes avec le serveur (src/runs/send-steps.ts), dans l'ordre du CLI ; sans verrou, seuls les envois réglés comptent.
+  const allSends = once(() => readSendViewsFromFiles(io.runsDir, originId));
+  const source = filesOriginSource(io.runsDir, origin, () => settledSends(allSends()));
+  const early = firstSendRefusal(CLI_SEND_ORDER_BEFORE_TARGET, source, expect);
+  if (early !== null) return refuse(cliReason(early, origin));
   // 3. Action cible : au registre, à paramètre `questions`.
   const param = Array.isArray(target.params) ? questionsParamOf(target) : null;
   if (target.runner !== 'claude' || param === null) return refuse(`${SEND_PREFIX}l'action ${target.id} ne reçoit pas de questions`);
-  // 4. Empreinte des questions d'origine.
+  // 4. Empreinte des questions d'origine. 5. Questions exploitables et ouvertes, origine non classée, réponses non déjà
+  // parties ; puis texte de 64 Ko au plus.
+  const late = firstSendRefusal(CLI_SEND_ORDER_AFTER_TARGET, source, expect);
+  if (late !== null) return refuse(cliReason(late, origin));
+  const questions = source.questions() as Question[];
   const fingerprint = questionsFingerprint(questions);
-  if (fingerprint !== expect) return refuse(`${SEND_PREFIX}les questions du run d'origine ont changé depuis leur affichage`);
-  // 5. Questions exploitables et ouvertes, origine non classée, réponses non déjà parties, texte de 64 Ko au plus.
-  if (!questions.some((question) => question.issue === null)) return refuse(`${SEND_PREFIX}aucune question exploitable dans le run d'origine`);
-  const allSends = readSendViewsFromFiles(io.runsDir, originId);
-  const ids = openQuestionIds(questions, settledSends(allSends));
-  if (ids.length === 0) return refuse(`${SEND_PREFIX}toutes les questions du run d'origine sont déjà traitées`);
-  if (origin.status === 'A_REPONDRE' && readRootDecision(io.runsDir, originId).decision === 'refused') {
-    return refuse(`${SEND_PREFIX}les questions du run d'origine sont classées sans réponse : annuler le classement d'abord`);
-  }
-  const { file: draftFile, unreadable } = readDraft(io.runsDir, originId);
-  if (unreadable) return refuse(`${SEND_PREFIX}reponses.json illisible`);
-  if (draftFile !== null && draftFile.sentAt !== null) {
-    const child = draftFile.childRunId === null ? null : readMetaFile(path.join(io.runsDir, draftFile.childRunId, 'meta.json'));
-    if (child === null || !RETRYABLE.includes(child.status)) {
-      return refuse(`${SEND_PREFIX}les réponses de ce run sont déjà parties par Continuer : une suite est en cours ou terminée`);
-    }
-  }
+  const ids = openQuestionIds(questions, source.sends());
+  const draftFile = source.draft().file;
   // Un brouillon d'empreinte différente est ignoré, comme à l'écran de réponse.
   const draft = draftFile !== null && draftFile.fingerprint === fingerprint ? draftFile : null;
   const originParam = Array.isArray(origin.action?.params) ? questionsParamOf(origin.action) : null;
@@ -215,7 +256,8 @@ export function prepareSend(
     text = composeQuestionsText({
       origin: {
         id: originId, actionId: origin.actionId,
-        actionLabel: typeof origin.action?.label === 'string' ? origin.action.label : origin.actionId,
+        // Libellé non vide, sinon l'id de l'action : même règle que le serveur (E5 de #197, aligné le 7 décembre 2026).
+        actionLabel: typeof origin.action?.label === 'string' && origin.action.label !== '' ? origin.action.label : origin.actionId,
         params: paramsForSend(stringParams(origin.params), originParam?.name ?? null, readQuestionsFrom(origin.questionsFrom)),
       },
       questions, draft, ids,
@@ -229,7 +271,7 @@ export function prepareSend(
     ok: true,
     prepared: {
       link: { runId: originId, fingerprint, ids }, text, paramName: param.name, originSubject: origin.subjectId,
-      knownRoots: allSends.map((send) => send.rootId),
+      knownRoots: allSends().map((send) => send.rootId),
     },
   };
 }
@@ -241,16 +283,18 @@ export function prepareSend(
  */
 export function sendGuard(link: QuestionsFrom, io: { runsDir: string; knownRoots?: readonly string[]; snapshot?: RunsSnapshot }): string | null {
   const origin = readMetaFile(path.join(io.runsDir, link.runId, 'meta.json'));
-  const questions = origin === null ? null : readQuestions(origin.questions);
-  if (questions === null || questionsFingerprint(questions) !== link.fingerprint) {
-    return `${SEND_PREFIX}les questions du run d'origine ont changé depuis leur affichage`;
-  }
-  const sends = readSendViewsFromFiles(io.runsDir, link.runId, {
+  if (origin === null) return `${SEND_PREFIX}les questions du run d'origine ont changé depuis leur affichage`;
+  // Sous le verrou : tous les envois comptent (le verrou d'un envoi en cours ou à valider se juge ici).
+  const sends = once(() => readSendViewsFromFiles(io.runsDir, link.runId, {
     ...(io.knownRoots !== undefined && { knownRoots: io.knownRoots }), ...(io.snapshot !== undefined && { snapshot: io.snapshot }),
-  });
-  const lock = isLocked(sends);
-  if (lock.locked) return `${SEND_PREFIX}les questions de ${link.runId} sont déjà envoyées (run ${lock.targetRunId}, ${lock.state === 'running' ? 'en cours' : 'à valider'}) : le valider ou le classer d'abord`;
-  const open = openQuestionIds(questions, sends);
+  }));
+  const source = filesOriginSource(io.runsDir, origin, sends);
+  const refusal = firstSendRefusal(['questions-changed', 'locked'], source, link.fingerprint);
+  if (refusal?.step === 'locked') {
+    return `${SEND_PREFIX}les questions de ${link.runId} sont déjà envoyées (run ${refusal.runId}, ${refusal.lockState === 'running' ? 'en cours' : 'à valider'}) : le valider ou le classer d'abord`;
+  }
+  if (refusal !== null) return cliReason(refusal, origin);
+  const open = openQuestionIds(source.questions() as Question[], sends());
   if (open.length !== link.ids.length || open.some((id, index) => id !== link.ids[index])) {
     return `${SEND_PREFIX}les questions ouvertes de ${link.runId} ont changé depuis la composition du texte`;
   }

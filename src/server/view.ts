@@ -14,7 +14,9 @@ import { extractQuestions, questionsFingerprint, readQuestions, stripQuestionsBl
 import type { Question } from '../runs/questions.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
 import { readPieces } from '../subjects/pieces.ts';
-import { isFinal } from '../runs/status.ts';
+import { isFinal, RETRYABLE } from '../runs/status.ts';
+import { firstSendRefusal, once } from '../runs/send-steps.ts';
+import type { OriginSource, SendRefusal } from '../runs/send-steps.ts';
 import { isQuietTodoRead } from '../runs/todo.ts';
 import type { RunStatus } from '../runs/status.ts';
 import { readDeclenchements, readRunAuto } from '../runs/store.ts';
@@ -287,17 +289,45 @@ export function checkAnswerable(
   // Origine verrouillée par un envoi en cours ou à valider (ADR-0031) : l'écran de réponse est grisé, Continuer reste permis.
   if (lock?.locked) return refuse('sent', sentReason(lock.targetRunId));
   if (!questions?.items.some((item) => item.issue === null)) return refuse('no-question', 'aucune question exploitable à répondre');
-  // Le classement sans réponse ne vaut que pour un A_REPONDRE : sur un A_VALIDER, la même marque refuse les
-  // propositions et ne touche pas aux questions non bloquantes.
-  if (meta.status === 'A_REPONDRE' && decision?.outcome === 'refused') return refuse('refused', 'les questions sont classées sans réponse : annuler le classement d’abord');
-  if (file?.sentAt) {
-    const child = file.childRunId === null ? undefined : children.find((candidate) => candidate.folder === file.childRunId);
-    if (!child || !RETRYABLE.includes(child.meta.status)) return refuse('already-answered', 'ces réponses sont déjà envoyées : une suite est en cours ou terminée');
-  }
-  // Réponses automatiques (ADR-0047) : `reponses.json` n'est pas écrit, la suite porte `auto` ; même règle que ci-dessus.
-  const automatic = children.find((candidate) => readRunAuto((candidate.meta as { auto?: unknown }).auto)?.geste === 'repondre' && !RETRYABLE.includes(candidate.meta.status));
-  if (automatic) return refuse('already-answered', `iZy OS a déjà répondu à ta place (${automatic.folder}) : une suite est en cours ou terminée`);
+  // Classement sans réponse (sur un A_REPONDRE seulement), réponses déjà parties, suite automatique : étapes communes avec
+  // l'envoi (src/runs/send-steps.ts), dans l'ordre du serveur.
+  const source = indexOriginSource(meta, { sends: () => [], decision, children, answers: () => ({ file, unreadable: false }) });
+  const refusal = firstSendRefusal(['refused', 'already-answered', 'auto-answered'], source);
+  if (refusal !== null) return { ok: false, ...answerRefusal(refusal) };
   return { ok: true };
+}
+
+/**
+ * Source de l'origine d'un envoi depuis l'index (adapter du serveur, refus rapide ; le CLI fait foi) : questions du
+ * meta.json, marque `decision` dérivée par l'index, brouillon donné par l'appelant, statut d'une suite pris aux enfants
+ * indexés, suite automatique `geste: 'repondre'` parmi eux (ADR-0047).
+ */
+export function indexOriginSource(
+  meta: RunMeta,
+  io: {
+    sends: () => SendView[]; decision: RunDecision | null; children: readonly IndexedRun[];
+    answers: () => { file: AnswersFile | null; unreadable: boolean };
+  },
+): OriginSource {
+  return {
+    status: meta.status,
+    questions: once(() => readQuestions(meta.questions ?? null)),
+    sends: once(io.sends),
+    refused: () => io.decision?.outcome === 'refused',
+    draft: once(io.answers),
+    childStatus: (runId) => io.children.find((candidate) => candidate.folder === runId)?.meta.status ?? null,
+    automaticAnswer: () => io.children.find((candidate) => readRunAuto((candidate.meta as { auto?: unknown }).auto)?.geste === 'repondre'
+      && !RETRYABLE.includes(candidate.meta.status))?.folder ?? null,
+  };
+}
+
+/** Code et raison du serveur pour les refus partagés par Répondre et l'envoi (classement, réponses parties, suite automatique). */
+export function answerRefusal(refusal: SendRefusal): { code: string; reason: string } {
+  if (refusal.step === 'refused') return { code: 'refused', reason: 'les questions sont classées sans réponse : annuler le classement d’abord' };
+  if (refusal.step === 'auto-answered') {
+    return { code: 'already-answered', reason: `iZy OS a déjà répondu à ta place (${refusal.runId}) : une suite est en cours ou terminée` };
+  }
+  return { code: 'already-answered', reason: 'ces réponses sont déjà envoyées : une suite est en cours ou terminée' };
 }
 
 /** Raison du verrou d'une origine (code `sent`). */
@@ -596,9 +626,6 @@ export function proposalsView(meta: RunMeta, registryAction: Action | undefined)
   return { items, error: unreadable ?? meta.proposalsError ?? null, fingerprint: proposalsFingerprint(read ?? []) };
 }
 
-/** Suites terminées sur un état technique : l'accord peut être redonné (ADR-0015, avertissement « a pu écrire en partie »). */
-const RETRYABLE: readonly RunStatus[] = ['ECHEC', 'TIMEOUT', 'ARRETE'];
-
 /**
  * Autoriser est possible quand Continuer l'est ET que le run est A_VALIDER avec au moins une proposition accordable,
  * sans refus posé, et sans suite autorisée sauf si toutes ont fini en ECHEC, TIMEOUT ou ARRETE. Le CLI refait ces
@@ -614,6 +641,7 @@ export function checkAuthorizable(
     return refuse('no-grantable', proposals?.error ? `aucune proposition exploitable : ${proposals.error}` : 'aucune proposition accordable');
   }
   if (decision?.outcome === 'refused') return refuse('refused', 'les propositions sont refusées : annuler le refus d’abord');
+  // Suites terminées sur un état technique (RETRYABLE) : l'accord peut être redonné (ADR-0015, « a pu écrire en partie »).
   const authorized = children.filter((child) => child.meta.authorization);
   if (authorized.some((child) => !RETRYABLE.includes(child.meta.status))) {
     return refuse('already-authorized', 'une suite autorisée existe déjà pour ce run');

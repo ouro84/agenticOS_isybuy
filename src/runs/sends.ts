@@ -10,6 +10,7 @@ import type { Answer, AnswersFile } from './answers.ts';
 import type { QuestionsFrom } from './store.ts';
 import { pickFence } from './authorize.ts';
 import { readDecision } from './reader.ts';
+import { RETRYABLE } from './status.ts';
 import type { Question } from './questions.ts';
 import { QUESTION_ID_PATTERN } from './questions.ts';
 import type { TreatedItem } from './treated.ts';
@@ -182,8 +183,6 @@ export interface SendView {
   chain: ChainRun[];
 }
 
-const TECHNICAL_FAILURES: readonly string[] = ['ECHEC', 'TIMEOUT', 'ARRETE'];
-
 /** Date en millisecondes ; une date illisible vaut -Infinity (la plus ancienne). */
 function timeOf(value: string | null): number {
   const parsed = value === null ? Number.NaN : Date.parse(value);
@@ -202,7 +201,7 @@ export function sendStateOf(send: SendView): SendState {
   if (send.chain.some((run) => run.status === 'EN_COURS')) return 'running';
   let latest: ChainRun | null = null;
   for (const run of send.chain) if (latest === null || timeOf(run.createdAt) >= timeOf(latest.createdAt)) latest = run;
-  if (latest !== null && TECHNICAL_FAILURES.includes(latest.status)) return 'reopened';
+  if (latest !== null && (RETRYABLE as readonly string[]).includes(latest.status)) return 'reopened';
   return 'to-validate';
 }
 

@@ -5,6 +5,12 @@ export const TECHNICAL_STATES = ['EN_COURS', 'ECHEC', 'TIMEOUT', 'ARRETE'] as co
 export type Verdict = (typeof VERDICTS)[number];
 export type RunStatus = Verdict | (typeof TECHNICAL_STATES)[number];
 
+/**
+ * États techniques après lesquels un geste peut être redonné (ADR-0015, ADR-0031) : suite autorisée, réponses envoyées,
+ * envoi de questions rouvert. Seule définition de la liste (#197).
+ */
+export const RETRYABLE: readonly RunStatus[] = ['ECHEC', 'TIMEOUT', 'ARRETE'];
+
 export function isFinal(status: RunStatus): boolean {
   return status !== 'EN_COURS';
 }
