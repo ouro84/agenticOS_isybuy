@@ -1,11 +1,10 @@
 // Routes Hono du serveur local : API des runs et dashboard statique (ADR-0007).
 // Un id n'est jamais transformé en chemin : il se résout dans l'index.
 
-import { createReadStream, fstatSync, readFileSync, readSync, realpathSync, rmSync } from 'node:fs';
+import { createReadStream, fstatSync, readFileSync, readSync, rmSync } from 'node:fs';
 import { createGunzip } from 'node:zlib';
 import { hostname } from 'node:os';
 import path from 'node:path';
-import { isInside } from '../paths.ts';
 import { pipeline, Readable, Transform } from 'node:stream';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { HttpBindings } from '@hono/node-server';
@@ -98,7 +97,7 @@ import { readTranscriptLines } from './tail.ts';
 import { locateTranscript, MAX_TRANSCRIPT_BYTES, TRANSCRIPT_TOO_BIG } from '../runs/transcript.ts';
 import {
   actionSummary, buildInbox, byStartDesc, chainRef, checkAnswerable, checkAuthorizable, checkDecidable, checkValidatable, decisionMark,
-  EMPTY_SEND, inboxFlagsOf, inheritedAnswers, originSends, proposalsView, questionsView, runDetail, runSummary, sendExtras, sentReason,
+  inboxFlagsOf, inheritedAnswers, originSends, proposalsView, questionsView, runDetail, runSummary, sendExtras, sentReason,
   targetRootOf, VALIDATION_REASONS, withoutTreated,
 } from './view.ts';
 import type { ChainRef, OutputState, ChainView, ContinuableView, ProposalsView, QuestionsExtras, QuestionsView, RunSummary, SendIndex } from './view.ts';

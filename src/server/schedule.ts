@@ -20,6 +20,7 @@ import type { Frequency, RawTrigger } from '../schedule/models.ts';
 import type { Action } from '../registry/schema.ts';
 import type { IndexError } from './index.ts';
 import type { RunSummary } from './view.ts';
+import { stripBom } from '../util/guards.ts';
 
 /** Âge au-delà duquel une requête relance la lecture en arrière-plan. */
 export const SCHEDULE_TTL_MS = 60_000;
@@ -203,7 +204,7 @@ const isoOrNull = (value: unknown): string | null =>
 
 /** Sortie du script → tâches ; une entrée de mauvaise forme est ignorée, une sortie qui n'est pas un tableau lève. */
 export function parseTasks(output: string): ScheduledTask[] {
-  const trimmed = output.replace(/^\uFEFF/, '').trim();
+  const trimmed = stripBom(output).trim();
   const parsed: unknown = trimmed === '' ? [] : JSON.parse(trimmed);
   // PowerShell 5.1 rend un objet seul (pas un tableau) quand il n'y a qu'une tâche, malgré @().
   const list = Array.isArray(parsed) ? parsed : parsed !== null && typeof parsed === 'object' ? [parsed] : null;

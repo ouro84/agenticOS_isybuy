@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { ANSWERS_FILE, carriedSends, readAnswersFile } from '../runs/answers.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
 import { isRunIdShape, runPath, writeJsonAtomic } from '../runs/store.ts';
+import { stripBom } from '../util/guards.ts';
 
 function checkedPath(runId: string): string {
   if (!isRunIdShape(runId)) throw new Error('identifiant de run invalide');
@@ -16,7 +17,7 @@ export function loadAnswers(runId: string): AnswersFile | null {
   const file = checkedPath(runId);
   try {
     const text = readFileSync(file, 'utf8');
-    return readAnswersFile(JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text));
+    return readAnswersFile(JSON.parse(stripBom(text)));
   } catch {
     return null;
   }

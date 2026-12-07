@@ -18,8 +18,8 @@
 | PANNE « préparation : délai de 10 min dépassé » | Le script n'a pas fini à temps | Augmenter `prepare.timeout`, ou chercher ce qui bloque |
 | `brief-etat` en PANNE « ArtifactData introuvable » | En `claude -p`, les outils Artifact sont coupés par défaut | Corrigé le 20 novembre : le runner les allume quand l'action en déclare un dans `allowedTools`. Rejouer |
 | `audit-hygiene` finit PARTIEL | La consigne demande d'écrire dans `journal/routines/` | Attendu jusqu'à la bascule (M5) |
-| CR en style télégraphique | Run antérieur au 26 novembre 2026, ou action en `hooks: keep` : les hooks de mon profil (caveman) tournent dans le run | Depuis ADR-0033, un run part sans hooks. Un style de CR se demande dans les consignes du fournisseur |
-| Run lancé avant le 26 novembre 2026 : le chrono tourne longtemps sans aucune étape | claude démarrait avec les hooks du profil sur un poste chargé (jusqu'à 7 min mesurées ; issue #85) | Depuis ADR-0033, l'écran dit « claude démarre » et les hooks sont coupés. Si c'est encore lent : `claudeDebugLog: true` et lire `runs\<id>\claude-debug.log` |
+| CR en style télégraphique | Run antérieur au 26 novembre 2026, ou action en `hooks: keep` : les hooks de mon profil (caveman) tournent dans le run | Depuis ADR-0058, un run part sans hooks. Un style de CR se demande dans les consignes du fournisseur |
+| Run lancé avant le 26 novembre 2026 : le chrono tourne longtemps sans aucune étape | claude démarrait avec les hooks du profil sur un poste chargé (jusqu'à 7 min mesurées ; issue #85) | Depuis ADR-0058, l'écran dit « claude démarre » et les hooks sont coupés. Si c'est encore lent : `claudeDebugLog: true` et lire `runs\<id>\claude-debug.log` |
 | Process encore vivant après Stop | Process hors de l'arbre du runner | Le tuer à la main |
 | Une action disparaît quelques secondes | Manifeste en cours d'édition | Finir l'édition, la liste se met à jour seule |
 | Code modifié sans effet | Le serveur ne recharge pas son propre code | Redémarrer la tâche |

@@ -5,6 +5,7 @@
 
 import { isRecord, own, sanitize, scanFencedBlocks } from './proposals.ts';
 import { QUESTION_ID_PATTERN, RESERVED_QUESTION_IDS } from './questions.ts';
+import { stripBom } from '../util/guards.ts';
 
 export const MAX_TREATED = 20;
 export const MAX_TREATED_BLOCK_BYTES = 16 * 1024;
@@ -48,7 +49,7 @@ export function parseTreated(report: string): ParsedTreated {
     if (Buffer.byteLength(content, 'utf8') > MAX_TREATED_BLOCK_BYTES) {
       return fail(`Le bloc traitees dépasse ${MAX_TREATED_BLOCK_BYTES / 1024} Ko.`);
     }
-    if (content.charCodeAt(0) === 0xfeff) content = content.slice(1);
+    content = stripBom(content);
 
     let data: unknown;
     try {

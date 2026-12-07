@@ -58,6 +58,7 @@ import {
   appendTranscript, finishRun, isAlive, isRunIdShape, normalizeMeta, readMeta, readQuestionsFrom, readStopRequest, runPath, runsDir, STOP_FILE, updateMetaUnlessFinal, writeJsonAtomic,
 } from './store.ts';
 import type { RunMeta, StopRequest } from './store.ts';
+import { stripBom } from '../util/guards.ts';
 
 /** Départs que la sonde d'un run fini doit lancer (ADR-0052) : table de l'instantané (ou son refus) et événements du bloc. */
 interface PendingTriggers {
@@ -463,7 +464,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
             common.onSpawn(pid);
           },
           onEvent: (event) => appendTranscript(id, event),
-          // Démarrage de claude (ADR-0033) : durée du lancement au premier `system/init`, écrite une fois.
+          // Démarrage de claude (ADR-0058) : durée du lancement au premier `system/init`, écrite une fois.
           // Modèle de la session (ADR-0042) : écrit dès l'init, donc visible pendant le run ; hors forme, rien.
           onSession: (sessionId, model) => {
             const bootMs = spawnedAt !== null && !bootWritten ? Math.round(performance.now() - spawnedAt) : undefined;
@@ -979,7 +980,7 @@ function parentMetaForCost(parentRunId: string): RunMeta | null {
 function parentReferenceCost(parentRunId: string): number | null {
   if (!isRunIdShape(parentRunId)) return null;
   try {
-    const parent = normalizeMeta(JSON.parse(readFileSync(runPath(parentRunId, 'meta.json'), 'utf8').replace(/^\uFEFF/, '')));
+    const parent = normalizeMeta(JSON.parse(stripBom(readFileSync(runPath(parentRunId, 'meta.json'), 'utf8'))));
     return parent ? referenceCost(parent) : null;
   } catch {
     return null;

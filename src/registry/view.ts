@@ -9,6 +9,7 @@ import type { SubjectSnapshot } from '../server/subjects.ts';
 import type { ActionsJourney, RunParamPreview, RunsSubjectRef } from '../server/view.ts';
 import { PARAM_NAME_PATTERN } from './schema.ts';
 import type { Journey } from './schema.ts';
+import { isRecord } from '../util/guards.ts';
 
 /** Longueur maximale de la valeur affichée, en points de code (« … » compris quand elle est coupée). */
 const PREVIEW_MAX = 80;
@@ -32,7 +33,6 @@ const LONG_WORD = /^[A-Za-z0-9_-]{32,}$/;
  */
 const CONTROL_OR_BIDI = new RegExp('[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]', 'g');
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const validName = (name: unknown): name is string => typeof name === 'string' && name.length <= MAX_NAME_LENGTH && PARAM_NAME_PATTERN.test(name);
 
 interface DeclaredParam {

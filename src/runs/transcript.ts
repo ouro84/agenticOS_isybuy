@@ -7,6 +7,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { runPath } from './store.ts';
+import { stripBom } from '../util/guards.ts';
 
 export const TRANSCRIPT_FILE = 'transcript.jsonl';
 export const TRANSCRIPT_GZ_FILE = 'transcript.jsonl.gz';
@@ -124,7 +125,7 @@ export function readRetention(folder: string, warn?: (rejected: string) => void)
   let raw: unknown;
   try {
     const content = readFileSync(runPath(folder, RETENTION_FILE), 'utf8');
-    raw = JSON.parse(content.charCodeAt(0) === 0xfeff ? content.slice(1) : content);
+    raw = JSON.parse(stripBom(content));
   } catch {
     return null;
   }

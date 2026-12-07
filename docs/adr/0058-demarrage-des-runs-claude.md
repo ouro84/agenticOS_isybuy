@@ -1,6 +1,6 @@
-# ADR-0033 — Démarrage des runs claude : hooks coupés par défaut, démarrage visible
+# ADR-0058 — Démarrage des runs claude : hooks coupés par défaut, démarrage visible
 
-Statut : Acceptée · 26 novembre 2026
+Statut : Acceptée · 26 novembre 2026 · Numérotée 0033 jusqu'au 7 décembre 2026 (doublon avec ADR-0033, documents d'un sujet), renumérotée par #187
 
 Issue #85 (M7). Précise ADR-0006, ADR-0015, ADR-0019 et ADR-0020 sans les remplacer.
 

@@ -8,6 +8,7 @@ import type { RunMarks } from '../runs/store.ts';
 import { clearsOnUndo } from '../quality/verdicts.ts';
 import type { QualityGesture, QualityMark } from '../quality/mark.ts';
 import type { IndexError, RunIndex } from './index.ts';
+import { isRecord } from '../util/guards.ts';
 
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -73,9 +74,6 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 /** Code système d'une erreur (ENOENT, EPERM…), « contenu invalide » sinon : seul ce qui sort d'une route, jamais le message qui porte un chemin. */
 const systemCode = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code ?? 'contenu invalide';
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 const isIso = (value: unknown): value is string =>
   typeof value === 'string' && ISO_INSTANT.test(value) && !Number.isNaN(Date.parse(value));

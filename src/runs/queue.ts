@@ -13,6 +13,7 @@ import { isFinal } from './status.ts';
 // l'autre à l'évaluation, seulement à l'appel.
 import { isForeignHost, normalizeMeta, runsDir } from './store.ts';
 import type { RunMeta } from './store.ts';
+import { stripBom } from '../util/guards.ts';
 
 /** Marge ajoutée au délai d'un run (actif : timeoutMs ; en file : attente maximale) avant de le juger sans nouvelles. */
 export const LIVENESS_MARGIN_MS = 120_000;
@@ -322,7 +323,7 @@ export function scanRecentRuns(
     if (content === null) continue;
     let meta: RunMeta | null = null;
     try {
-      meta = normalizeMeta(JSON.parse(content.charCodeAt(0) === 0xfeff ? content.slice(1) : content));
+      meta = normalizeMeta(JSON.parse(stripBom(content)));
     } catch {
       meta = null;
     }

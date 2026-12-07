@@ -5,6 +5,7 @@
 // entrées : il rend les objets bruts, les appelants valident champ par champ.
 
 import { isRecord, scanFencedBlocks } from './proposals.ts';
+import { stripBom } from '../util/guards.ts';
 
 export interface BlockLimits {
   maxBytes: number;
@@ -44,7 +45,7 @@ export function parseArrayBlock(report: string, name: string, limits: BlockLimit
     if (Buffer.byteLength(content, 'utf8') > limits.maxBytes) {
       return failure(`Le bloc ${name} dépasse ${Math.floor(limits.maxBytes / 1024)} Ko.`);
     }
-    if (content.charCodeAt(0) === 0xfeff) content = content.slice(1);
+    content = stripBom(content);
 
     let data: unknown;
     try {

@@ -18,6 +18,7 @@ import type { ChainRun, SendView } from './sends.ts';
 import { isFinal } from './status.ts';
 import { isRunIdShape, markOrphan, normalizeMeta, readQuestionsFrom } from './store.ts';
 import type { QuestionsFrom, RunMeta } from './store.ts';
+import { isRecord } from '../util/guards.ts';
 
 /** Début de tout refus d'une précondition de l'envoi : le serveur le traduit en 409 `cli-refused`. */
 export const SEND_PREFIX = 'Envoi impossible : ';
@@ -25,7 +26,6 @@ export const SEND_PREFIX = 'Envoi impossible : ';
 /** Statuts après lesquels les réponses d'un envoi par Continuer peuvent repartir (comme `checkAnswerable` du serveur). */
 const RETRYABLE: readonly string[] = ['ECHEC', 'TIMEOUT', 'ARRETE'];
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** meta.json relu et normalisé ; null s'il est absent, illisible ou invalide. */
 function readMetaFile(file: string): RunMeta | null {

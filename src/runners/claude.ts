@@ -15,12 +15,12 @@ import { LaunchError, runProcess } from './process.ts';
 import type { KilledBy } from './process.ts';
 
 /** Préambule de l'OS : seule définition du format attendu des agents (ADR-0005). */
-export function preamblePath(env = process.env): string {
+function preamblePath(env = process.env): string {
   return env.AGENTICOS_PREAMBLE ? path.resolve(env.AGENTICOS_PREAMBLE) : path.join(AGENTICOS_ROOT, 'prompts', '_statut.md');
 }
 
 /** Format du bloc `todo`, ajouté au préambule pour une action qui fournit la to-do seulement (ADR-0030). */
-export function todoPreamblePath(): string {
+function todoPreamblePath(): string {
   return path.join(AGENTICOS_ROOT, 'prompts', '_todo.md');
 }
 
@@ -38,12 +38,12 @@ export function providedPreamblePath(provides: unknown): string | null {
 }
 
 /** Fragment du bloc `traitees`, ajouté au préambule pour une action à paramètre `questions` et pour ses suites (ADR-0031). */
-export function treatedPreamblePath(): string {
+function treatedPreamblePath(): string {
   return path.join(AGENTICOS_ROOT, 'prompts', '_traitees.md');
 }
 
 /** Consigne commune du mode skill, ajoutée au prompt système après le préambule (ADR-0014). */
-export function skillPreamblePath(env = process.env): string {
+function skillPreamblePath(env = process.env): string {
   return env.AGENTICOS_SKILL_PREAMBLE ? path.resolve(env.AGENTICOS_SKILL_PREAMBLE) : path.join(AGENTICOS_ROOT, 'prompts', '_skill.md');
 }
 
@@ -57,7 +57,7 @@ export function usesSystemPrompt(action: Pick<ClaudeSnapshot, 'skill'>): boolean
 }
 
 /** Rappel final d'un run `skill_file` : le SKILL.md est long, la consigne de statut doit rester la dernière lue. */
-export const STATUS_REMINDER = '---\n\nRappel : ta sortie finale commence par la ligne STATUT:, seule sur la première ligne, comme défini en tête de cette consigne.';
+const STATUS_REMINDER = '---\n\nRappel : ta sortie finale commence par la ligne STATUT:, seule sur la première ligne, comme défini en tête de cette consigne.';
 
 /**
  * Ligne « Outils proposables » (ADR-0015), calculée depuis l'instantané. L'instantané est relu d'un meta.json
@@ -82,12 +82,12 @@ export function proposableToolsLine(action: Pick<ClaudeSnapshot, 'proposableTool
 export const SUITE_NOTE = 'Cette liste vaut pour cette suite et remplace celle du début de la session.';
 
 /** Ligne finale de la consigne d'un run préparé (ADR-0019) : générique, le fournisseur dit dans son préambule quoi en faire. */
-export function preparedDirLine(dir: string): string {
+function preparedDirLine(dir: string): string {
   return `Dossier préparé : ${dir}`;
 }
 
 /** Voie par laquelle claude a été trouvé : surcharge des tests, configuration, dossier npm global, installateur natif ou PATH. */
-export type ClaudeRoute = 'env' | 'config' | 'npm' | 'natif' | 'path';
+type ClaudeRoute = 'env' | 'config' | 'npm' | 'natif' | 'path';
 
 /** Résultat de la recherche : `tried` liste les voies essayées, jamais la valeur de PATH. */
 export interface ClaudeLookup {
@@ -185,8 +185,8 @@ export function claudeEnv(action: Pick<ClaudeSnapshot, 'mcp' | 'allowedTools'>, 
   return env;
 }
 
-/** Réglages ajoutés d'un run sans hooks (ADR-0033). */
-export const NO_HOOKS_SETTINGS = '{"disableAllHooks":true}';
+/** Réglages ajoutés d'un run sans hooks (ADR-0058). */
+const NO_HOOKS_SETTINGS = '{"disableAllHooks":true}';
 
 /** Journal de débogage de claude dans le dossier d'un run (#85, `claudeDebugLog`). */
 export const CLAUDE_DEBUG_FILE = 'claude-debug.log';
@@ -212,7 +212,7 @@ const ARTIFACT_TOOLS: readonly unknown[] = ['Artifact', 'ArtifactData', 'Artifac
  */
 export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string, debugFile?: string): string[] {
   const args = ['-p', '--output-format', 'stream-json', '--verbose'];
-  // Hooks (ADR-0033) : coupés sauf `hooks: keep`, y compris pour un instantané antérieur. Liste fermée revérifiée ici ;
+  // Hooks (ADR-0058) : coupés sauf `hooks: keep`, y compris pour un instantané antérieur. Liste fermée revérifiée ici ;
   // la chaîne passée à `--settings` est une constante du code, jamais une valeur relue.
   const hooks: unknown = action.hooks;
   if (hooks !== undefined && (typeof hooks !== 'string' || !(HOOK_MODES as readonly string[]).includes(hooks))) {
@@ -312,7 +312,7 @@ export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string, de
  * Agent d'une suite autorisée (ADR-0024) : agent intégré de Claude Code, sans plafond d'outils. Vérifié le 23 novembre
  * 2026 : une reprise sous `--agent general-purpose` sort de la fiche de la session (2 outils avant, 731 après).
  */
-export const CHIEF_AGENT = 'general-purpose';
+const CHIEF_AGENT = 'general-purpose';
 
 
 /**
@@ -349,7 +349,7 @@ function writeSystemPrompt(file: string, content: string): void {
   }
 }
 
-export interface ClaudeResultEvent {
+interface ClaudeResultEvent {
   type: 'result';
   subtype?: string;
   is_error?: boolean;
@@ -381,7 +381,7 @@ export interface ClaudeRun {
 const STDERR_TAIL = 50;
 
 /** Texte d'un événement assistant (blocs text joints), ou null s'il n'en porte pas. */
-export function assistantText(event: unknown): string | null {
+function assistantText(event: unknown): string | null {
   const content = (event as { message?: { content?: unknown } }).message?.content;
   if (!Array.isArray(content)) return null;
   const text = content
@@ -470,7 +470,7 @@ export async function runClaude(
 }
 
 /** Blocs calculés par le worker et ajoutés à la consigne (voir les options de runClaude). */
-export interface ClaudeInputParts {
+interface ClaudeInputParts {
   env: NodeJS.ProcessEnv;
   preparedDir?: string;
   subjectContext?: { addDir: string | null; block: string };
@@ -494,7 +494,7 @@ export function depotsEditRule(outDir: string): string {
 const DEPOTS_SUBDIR = 'depots';
 
 /** Ligne finale de la consigne du rapatriement : page et dossier, valeurs de l'OS seulement. */
-export function depotsLine(outDir: string, page: string): string {
+function depotsLine(outDir: string, page: string): string {
   return `Page de dépôt : ${page}\nDossier out_dir : ${outDir}`;
 }
 
