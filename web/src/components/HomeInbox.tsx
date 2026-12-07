@@ -1,28 +1,20 @@
-// « À relire », avec seuil d'urgence (DESIGN.md) : compteur « n CR non lus » ; une rangée de cases inclinées, une par
-// CR ; la ligne d'état du seuil (`oubli_jours` de persona.yaml, 3 jours par défaut) ; une ligne « n à décider → » vers
-// l'écran Décider quand la file n'est pas vide ; puis les groupes de
-// la boîte (À répondre, À valider, En échec, Partiels, OK), les plus anciens d'abord, 4 lignes pour
-// les échecs et 2 pour les autres, puis « n de plus ». Une ligne en retard porte un filet TIMEOUT et « J+n ». Le bouton
-// « Lu » apparaît au survol et au focus (toujours visible sur écran tactile). Pied : tri et « Tout marquer lu ».
-// Zone vide : l'inbox zero (InboxZero.tsx).
-//
-// Gardé de la Boîte CR : le lien de chaque ligne vers son CR, la puce des propositions, la lampe « nouveau depuis
-// votre dernier passage » (en tête de groupe) et l'allumage d'un CR arrivé sous les yeux.
-import { providerLabel } from '../provider.ts';
+// « À relire » de l'Accueil (ADR-0058 ; maquette #131, écran 2) : les CR non lus hors de la file « À décider » (D188),
+// le plus ancien d'abord, cinq lignes puis « n de plus ». Par ligne : pastille de statut, marque de non-lu (qui s'allume
+// quand le CR arrive sous les yeux), libellé (lien vers le CR), phrase de résumé, date ; « J+n » et un filet orange au-delà
+// du seuil d'oubli (`oubli_jours` de persona.yaml). « Lu » apparaît au survol et au focus. Pied : la ligne du seuil et
+// « Tout marquer lu ». Zone vide : l'inbox zero (InboxZero.tsx), qui se fête.
 import { useState } from 'react';
 import type { RefObject } from 'react';
 import { markRead } from '../api.ts';
-import type { InboxGroup, InboxItem } from '../api.ts';
-import { useDecide } from '../decide.tsx';
-import { decidePath } from '../decideModel.ts';
-import { formatAgo, groupLabel } from '../format.ts';
+import type { InboxItem } from '../api.ts';
+import { formatWhen } from '../format.ts';
 import { arrival, waitingDays } from '../homeData.ts';
 import { useLinkState } from '../hooks.ts';
 import { runPath } from '../routes.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { proposalsChip } from '../text.ts';
-import { Lamp, groupAnchor } from './Casiers.tsx';
-import { HOME_ANCHORS } from './HomeAnnunciator.tsx';
+import { RunResume } from '../izy/SaidText.tsx';
+import { Lamp } from './Casiers.tsx';
 import { CheckIcon, MoreIcon } from './HomeIcons.tsx';
 import { Panel, ZoneHeader } from './Hud.tsx';
 import { InboxZero } from './InboxZero.tsx';
@@ -31,11 +23,9 @@ import { SkeletonZone } from './Skeleton.tsx';
 import { InboxBodySkeleton } from './skeletons/HomeSkeletons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
-import { RunResume } from '../izy/SaidText.tsx';
 
-const GROUPS: readonly InboxGroup[] = ['a-repondre', 'a-valider', 'echecs', 'partiels', 'ok'];
-const FOLDED: Record<InboxGroup, number> = { 'a-repondre': 4, 'a-valider': 4, echecs: 4, partiels: 2, ok: 2 };
-const NEW_SINCE_VISIT = 'Nouveau depuis votre dernier passage';
+/** Lignes montrées avant « n de plus ». */
+const SHOWN = 5;
 
 interface RowProps {
   item: InboxItem;
@@ -50,26 +40,24 @@ function InboxRow({ item, now, oubliJours, ignite, onRead, busy }: RowProps) {
   const days = waitingDays(item, now);
   const late = now - arrival(item) > oubliJours * 86_400_000;
   const unread = item.readAt === null;
+  const when = item.endedAt ?? item.createdAt;
   return (
     <li className={`inrow${ignite ? ' is-fresh' : ''}`} data-late={late ? 'true' : undefined} data-read={unread ? undefined : 'true'}>
       <StatusBadge status={item.status} queued={item.queued} />
       <span className="inrow__main">
-        {/* « À relire » est hors de la file (D188) : même un CR de ces deux groupes s'y ouvre par son run, jamais par /decider, qui ne l'y trouverait pas. */}
-        <Link to={runPath(item.id)} className="inrow__label" title={item.cause ?? providerLabel(item.provider)}>
-          {unread ? <span className="visually-hidden">Non lu : </span> : null}
-          {item.label}
+        {/* « À relire » est hors de la file (D188) : le CR s'ouvre par son run, jamais par /decider, qui ne l'y trouverait pas. */}
+        <Link to={runPath(item.id)} className="inrow__label">
+          {unread ? <Lamp ignite={ignite} label="Non lu" /> : null}
+          <span className="inrow__text">{item.label}</span>
         </Link>
         <RunResume resume={item.resume} />
-        <span className="inrow__meta">
-          {providerLabel(item.provider)}
-          {item.replayOf ? <span className="chip">relance</span> : null}
-          {item.proposalsCount ? (
+        {item.proposalsCount ? (
+          <span className="inrow__meta">
             <span className="chip chip--proposals" data-decision={item.decision?.outcome}>
               {proposalsChip(item.proposalsCount, item.decision?.outcome ?? null)}
             </span>
-          ) : null}
-          {item.cause ? <span className="visually-hidden"> · {item.cause}</span> : null}
-        </span>
+          </span>
+        ) : null}
       </span>
       <span className="inrow__age">
         {late ? (
@@ -78,7 +66,7 @@ function InboxRow({ item, now, oubliJours, ignite, onRead, busy }: RowProps) {
             <span className="visually-hidden">En retard : </span>J+{days}
           </span>
         ) : (
-          <time dateTime={item.endedAt ?? item.createdAt}>{formatAgo(item.endedAt ?? item.createdAt, now)}</time>
+          <time dateTime={when}>{formatWhen(when, now)}</time>
         )}
       </span>
       {unread ? (
@@ -99,29 +87,15 @@ function InboxRow({ item, now, oubliJours, ignite, onRead, busy }: RowProps) {
   );
 }
 
-/** Une ligne pour tout ce qui attend une décision (la file « À décider », ADR-0038) : lien vers l'écran ; absente quand la file est vide. */
-function DecisionLine({ total }: { total: number }) {
-  return (
-    <Link to={decidePath()} className="props" data-group="a-decider">
-      <StatusGlyph status="A_VALIDER" />
-      <span>{total} à décider</span>
-      <b className="num" aria-hidden="true">
-        →
-      </b>
-    </Link>
-  );
-}
-
 interface HomeInboxProps {
-  /** CR de la boîte ; null tant qu'elle n'a pas répondu. */
+  /** CR à relire, le plus ancien d'abord ; null tant que la boîte n'a pas répondu. */
   items: InboxItem[] | null;
   /** Lecture de la boîte en échec : le squelette cède la place (D140), la bannière de l’écran dit l’erreur. */
   failed?: boolean;
-  overdue: InboxItem[];
+  /** CR en attente au-delà du seuil d'oubli. */
+  overdue: number;
   oubliJours: number;
-  /** Dernière ouverture de l'accueil avant celle-ci (ms) : allume la lampe des groupes qui ont reçu du nouveau. */
-  visit: number | null;
-  /** CR arrivés pendant que l'accueil est affiché. */
+  /** CR arrivés pendant que l'Accueil est affiché : leur marque s'allume. */
   arrivals: ReadonlySet<string>;
   zeroPlayed: RefObject<boolean>;
   /** Relit la boîte après un marquage. */
@@ -129,14 +103,13 @@ interface HomeInboxProps {
   now: number;
 }
 
-export function HomeInbox({ items, failed = false, overdue, oubliJours, visit, arrivals, zeroPlayed, refresh, now }: HomeInboxProps) {
-  const [open, setOpen] = useState<Partial<Record<InboxGroup, boolean>>>({});
+export function HomeInbox({ items, failed = false, overdue, oubliJours, arrivals, zeroPlayed, refresh, now }: HomeInboxProps) {
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const list = items ?? [];
   const unread = list.filter((item) => item.readAt === null);
-  const toDecide = useDecide().state.data?.total ?? 0;
-  const urgent = overdue.length > 0;
+  const shown = open ? list : list.slice(0, SHOWN);
   // `items` nul : premier chargement de la boîte (l'écran parent le passe tant qu'aucune réponse n'est arrivée).
   const waiting = isWaiting(items === null, items, failed ? true : null, useLinkState());
 
@@ -154,100 +127,54 @@ export function HomeInbox({ items, failed = false, overdue, oubliJours, visit, a
     }
   };
 
-  const groups = GROUPS.map((group) => ({
-    group,
-    items: list.filter((item) => item.group === group).sort((a, b) => arrival(a) - arrival(b)),
-  })).filter((entry) => entry.items.length > 0);
-
   return (
-    <Panel tick={urgent ? 'TIMEOUT' : 'accent'} className="home-inbox" id={HOME_ANCHORS.inbox} aria-labelledby="home-inbox-title" tabIndex={-1}>
-      <ZoneHeader title="À relire" id="home-inbox-title" count={items === null ? '—' : unread.length} unit="CR non lus" />
+    <Panel tick={overdue > 0 ? 'TIMEOUT' : 'accent'} className="home-inbox" aria-labelledby="home-inbox-title">
+      <ZoneHeader title="À relire" id="home-inbox-title" count={items === null ? '—' : unread.length} unit={unread.length > 1 ? 'CR non lus' : 'CR non lu'} />
 
-      <SkeletonZone waiting={waiting} label="de la boîte" skeleton={<InboxBodySkeleton />}>
-      {list.length > 0 ? (
-        <>
-          <div className="loot" aria-hidden="true">
-            {[...list]
-              .sort((a, b) => arrival(a) - arrival(b))
-              .map((item) => (
-                <i key={item.id} data-status={item.status} data-read={item.readAt === null ? undefined : 'true'} />
+      <SkeletonZone waiting={waiting} label="des CR à relire" skeleton={<InboxBodySkeleton />}>
+        {list.length > 0 ? (
+          <>
+            <ul className="inrows">
+              {shown.map((item) => (
+                <InboxRow
+                  key={item.id}
+                  item={item}
+                  now={now}
+                  oubliJours={oubliJours}
+                  ignite={arrivals.has(item.id)}
+                  onRead={(target) => void mark([target])}
+                  busy={busy}
+                />
               ))}
-          </div>
-          <p className="urgency" data-urgent={urgent ? 'true' : undefined}>
-            {urgent ? (
-              <>
-                <StatusGlyph status="TIMEOUT" />
-                <span>
-                  <b>
-                    {overdue.length} en attente depuis plus de {oubliJours} jours
-                  </b>
-                  , marqués J+ ; le reste suit sans alerte.
-                </span>
-              </>
-            ) : (
-              <>
-                <CheckIcon />
-                <span>Aucun CR en attente depuis plus de {oubliJours} jours.</span>
-              </>
-            )}
-          </p>
-          {toDecide > 0 ? <DecisionLine total={toDecide} /> : null}
-
-          {groups.map(({ group, items: rows }) => {
-            const expanded = open[group] === true;
-            const shown = expanded ? rows : rows.slice(0, FOLDED[group]);
-            const lit = visit !== null && rows.some((item) => item.readAt === null && arrival(item) > visit);
-            return (
-              <section className="ingroup" key={group} aria-labelledby={groupAnchor(group)}>
-                <h3 className="ingroup__head" id={groupAnchor(group)} tabIndex={-1}>
-                  <span>{groupLabel(group)}</span>
-                  {lit ? <Lamp ignite={rows.some((item) => arrivals.has(item.id))} label={NEW_SINCE_VISIT} /> : null}
-                  <b className="num">{rows.length}</b>
-                </h3>
-                <ul className="ingroup__rows">
-                  {shown.map((item) => (
-                    <InboxRow
-                      key={item.id}
-                      item={item}
-                      now={now}
-                      oubliJours={oubliJours}
-                      ignite={arrivals.has(item.id)}
-                      onRead={(target) => void mark([target])}
-                      busy={busy}
-                    />
-                  ))}
-                </ul>
-                {rows.length > shown.length || expanded ? (
-                  <button type="button" className="more-btn" aria-expanded={expanded} onClick={() => setOpen((prev) => ({ ...prev, [group]: !expanded }))}>
-                    <MoreIcon />
-                    {expanded ? 'Replier' : `${rows.length - shown.length} de plus`}
-                  </button>
-                ) : null}
-              </section>
-            );
-          })}
-
-          {error ? (
-            <p className="home-inbox__error" role="alert">
-              Marquage impossible : {error}
-            </p>
-          ) : null}
-          <div className="zone-foot">
-            <span className="zone-foot__note">Tri par urgence, les plus anciens d’abord</span>
-            {unread.length > 0 ? (
-              <button type="button" className="btn btn--sm" onClick={() => void mark(unread)} aria-disabled={busy ? 'true' : undefined}>
-                <CheckIcon />
-                Tout marquer lu
+            </ul>
+            {list.length > SHOWN ? (
+              <button type="button" className="more-btn" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+                <MoreIcon />
+                {open ? 'Replier' : `${list.length - SHOWN} de plus`}
               </button>
             ) : null}
-          </div>
-        </>
-      ) : items !== null ? (
-        <>
-          {toDecide > 0 ? <DecisionLine total={toDecide} /> : null}
+            {error ? (
+              <p className="home-inbox__error" role="alert">
+                Marquage impossible : {error}
+              </p>
+            ) : null}
+            <div className="zone-foot">
+              <span className="zone-foot__note" data-urgent={overdue > 0 ? 'true' : undefined}>
+                {overdue > 0
+                  ? `${overdue} en attente depuis plus de ${oubliJours} jours, marqué${overdue > 1 ? 's' : ''} J+.`
+                  : `Aucun CR en attente depuis plus de ${oubliJours} jours.`}
+              </span>
+              {unread.length > 0 ? (
+                <button type="button" className="btn btn--sm" onClick={() => void mark(unread)} aria-disabled={busy ? 'true' : undefined}>
+                  <CheckIcon />
+                  Tout marquer lu
+                </button>
+              ) : null}
+            </div>
+          </>
+        ) : items !== null ? (
           <InboxZero played={zeroPlayed} />
-        </>
-      ) : null}
+        ) : null}
       </SkeletonZone>
     </Panel>
   );

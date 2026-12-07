@@ -1,5 +1,5 @@
-// Squelettes de l'accueil, de la boîte et de la to-do (#78, lot 4) : un gabarit n'invente aucune classe de mise en
-// page, et les écrans passent bien par la zone de squelette.
+// Squelettes de l'Accueil et de la to-do de /sujets (#78, lot 4 ; ADR-0058) : un gabarit n'invente aucune classe de
+// mise en page, et les écrans passent bien par la zone de squelette.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -42,8 +42,6 @@ describe('zone facultative : la to-do suit le registre (D173, D174)', () => {
 describe('écrans du lot : le texte « Chargement » devient un squelette', () => {
   const screens: Array<[string, string]> = [
     ['components/HomeInbox.tsx', 'Chargement de la boîte'],
-    ['components/HomeSubjects.tsx', ''],
-    ['components/HomeTodo.tsx', ''],
     ['components/TodoSection.tsx', ''],
   ];
   for (const [file, oldText] of screens) {
@@ -55,33 +53,27 @@ describe('écrans du lot : le texte « Chargement » devient un squelette', () =
     });
   }
 
-  it('la to-do ne pose un squelette que si le registre a une action qui la fournit (D174)', () => {
-    for (const file of ['components/HomeTodo.tsx', 'components/TodoSection.tsx']) {
-      assert.ok(!/zoneWasPresent|rememberZone|sessionStorage/.test(read(file)), `${file} garde la mémoire de session`);
-    }
+  it('les sujets récents de l’Accueil passent par SkeletonZone, l’attente calculée par l’Accueil', () => {
+    assert.match(read('components/HomeSubjects.tsx'), /<SkeletonZone\b/);
+    assert.match(read('components/TodayView.tsx'), /<HomeSubjects [^>]*waiting=\{isWaiting\(/);
   });
 
-  it('aucune requête /api/actions de plus : l’accueil passe le registre en prop, /sujets ne le lit que pendant l’attente', () => {
-    const home = read('components/HomeTodo.tsx');
-    assert.ok(!home.includes('useActions'), 'HomeTodo relit les actions');
-    assert.ok(home.includes('{ provided }: { provided: boolean }'));
-    assert.ok(read('components/InboxView.tsx').includes('<HomeTodo provided={hasTodoProvider(actions.data?.items)} />'));
+  it('la to-do ne pose un squelette que si le registre a une action qui la fournit (D174)', () => {
     const section = read('components/TodoSection.tsx');
+    assert.ok(!/zoneWasPresent|rememberZone|sessionStorage/.test(section), 'TodoSection garde la mémoire de session');
     assert.ok(section.includes('useActions(firstLoad)'));
     assert.ok(section.includes('hasTodoProvider('));
   });
 
-  it('sans attente ni to-do disponible, la zone ne rend rien (ni boîte vide, ni case de grille)', () => {
-    for (const file of ['components/HomeTodo.tsx', 'components/TodoSection.tsx']) {
-      assert.ok(read(file).includes('if (!waiting && !(data && data.available)) return null;'), file);
-    }
+  it('l’Accueil ne montre plus la to-do Notion (ADR-0058)', () => {
+    assert.ok(!/Todo/.test(read('components/TodayView.tsx')));
   });
 });
 
 describe('polish #78 : échec de la boîte et libellé lecteur d’écran', () => {
   it('la boîte de l’accueil en échec n’affiche pas de squelette (D140)', () => {
     assert.match(read('components/HomeInbox.tsx'), /isWaiting\(items === null, items, failed \? true : null/);
-    assert.match(read('components/InboxView.tsx'), /failed=\{error !== null\}/);
+    assert.match(read('components/TodayView.tsx'), /failed=\{inbox\.error !== null\}/);
   });
 
   it('la zone dit « Chargement » + libellé : le libellé porte son « de » (pas de « de de »)', () => {

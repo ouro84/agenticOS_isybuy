@@ -8,7 +8,7 @@ import { ApiError, openOutput } from '../api.ts';
 import type { RunDetail } from '../api.ts';
 import { acceptRevision, refuseRun, setBrouillon, setRecette } from '../decideApi.ts';
 import type { DecideItem } from '../decideApi.ts';
-import { decidedInfo, echeanceLabel, echeanceShort, itemTitle, kindChip, lateLabel, launchedMark, localDayOf } from '../decideView.ts';
+import { decidedInfo, echeanceLabel, echeanceShort, kindChip, lateLabel, launchedMark, localDayOf } from '../decideView.ts';
 import type { DecidedInfo } from '../decideView.ts';
 import { formatAgo, formatDate } from '../format.ts';
 import { triggerKey, triggerSource } from '../historyRow.ts';
@@ -41,6 +41,16 @@ const Chevron = () => (
     <path d="m5 7.5 5 5 5-5" />
   </svg>
 );
+
+/**
+ * Paramètre principal du run (ADR-0034 §1), en puce : le titre de la ligne et du volet est le nom de l'action, en clair
+ * (#131 : l'ancien libellé en police mono quitte la ligne). Texte brut, revalidé par le serveur ; null sans paramètre.
+ */
+function paramChip(item: DecideItem): { name: string; value: string } | null {
+  const preview = item.run.paramPreview;
+  const value = preview?.value.trim();
+  return preview && value ? { name: preview.name, value } : null;
+}
 
 /** Puce de sujet : clé en mono, titre court. Lien dans le volet, simple repère dans une ligne (déjà un bouton). */
 export function SubjectChip({ item, link = false }: { item: DecideItem; link?: boolean }) {
@@ -76,22 +86,20 @@ interface RowProps {
 
 /** Contenu de la ligne : la case, puis le bouton qui ouvre l'élément. Posé dans le `li` du groupe. */
 export function DecideRow({ item, checked, onCheck, open, onToggle, controls, late, now }: RowProps) {
-  const { title, action } = itemTitle(item);
+  const param = paramChip(item);
+  const name = param ? `${item.run.label} · ${param.value}` : item.run.label;
   const chip = kindChip(item);
   const mark = launchedMark(item);
   const due = echeanceLabel(item.echeance, localDayOf(new Date(now)));
   return (
     <div className="drow">
       <label className="dbox__wrap">
-        <input type="checkbox" className="dbox" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Sélectionner : ${title}`} />
+        <input type="checkbox" className="dbox" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Sélectionner : ${name}`} />
       </label>
       <button type="button" className="drow__head" aria-expanded={open} aria-controls={controls} data-run={item.run.id} onClick={onToggle}>
         <StatusBadge status={item.run.status} />
         <span className="drow__main">
-          <span className="drow__label">
-            {title}
-            {action ? <span className="mono"> · {action}</span> : null}
-          </span>
+          <span className="drow__label">{item.run.label}</span>
           <RunResume resume={item.run.resume} />
           <span className="drow__meta">
             {due ? (
@@ -118,6 +126,12 @@ export function DecideRow({ item, checked, onCheck, open, onToggle, controls, la
             ) : null}
             <SubjectChip item={item} />
             {chip ? <span className="dkind" data-tone="A_VALIDER">{chip}</span> : null}
+            {param ? (
+              <span className="dkind dkind--param" title={param.name}>
+                <span className="visually-hidden">{param.name} : </span>
+                {param.value}
+              </span>
+            ) : null}
           </span>
         </span>
         <span className="drow__age">
@@ -138,12 +152,18 @@ export function DecideRow({ item, checked, onCheck, open, onToggle, controls, la
 
 /** En-tête du volet de droite : statut, sujet, retard, aide J et K, lien vers le run, titre. */
 export function DecidePaneHead({ item, late, titleId }: { item: DecideItem; late: number | null; titleId: string }) {
-  const { title, action } = itemTitle(item);
+  const param = paramChip(item);
   return (
     <header className="pane__head">
       <div className="pane__top">
         <StatusBadge status={item.run.status} />
         <SubjectChip item={item} link />
+        {param ? (
+          <span className="dkind dkind--param" title={param.name}>
+            <span className="visually-hidden">{param.name} : </span>
+            {param.value}
+          </span>
+        ) : null}
         {late !== null ? (
           <span className="drow__late">
             <StatusGlyph status="TIMEOUT" />
@@ -159,8 +179,7 @@ export function DecidePaneHead({ item, late, titleId }: { item: DecideItem; late
         </span>
       </div>
       <h2 className="pane__title" id={titleId}>
-        {title}
-        {action ? <span className="mono"> · {action}</span> : null}
+        {item.run.label}
       </h2>
     </header>
   );

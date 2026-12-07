@@ -11,19 +11,40 @@ const read = (file: string): string => readFileSync(join(WEB, file), 'utf8');
 
 describe('App', () => {
   const app = read('App.tsx');
-  it('monte DecideProvider (le lot en cours survit à un changement d\'écran) et la route decide', () => {
+  it('monte DecideProvider (le lot en cours survit à un changement d\'écran) ; plus d\'écran Décider à part (ADR-0058)', () => {
     assert.match(app, /<DecideProvider>/);
-    assert.match(app, /case 'decide':\s*\n\s*return <DecideView/);
+    assert.ok(!/case 'decide':/.test(app));
+    assert.ok(!app.includes('DecideView'));
   });
 });
 
-describe('DecideView', () => {
+describe('DecideView, filtre « À décider » de Runs (ADR-0058)', () => {
   const view = read('components/DecideView.tsx');
-  it('lit la route, sans doublon de l\'évènement de navigation ni de location.search', () => {
+  const runs = read('components/HistoryView.tsx');
+  it('reçoit le lien profond de l’écran Runs, sans lire l’adresse ni l’évènement de navigation elle-même', () => {
     assert.ok(!view.includes('agenticos:navigate'));
     assert.ok(!/NAV_EVENT/.test(view));
     assert.ok(!/location\.search/.test(view));
-    assert.match(view, /useRoute\(\)/);
+    assert.match(view, /export function DecideView\(\{ wanted, onWantedHandled \}: Props\)/);
+    assert.match(view, /onWantedHandled\(\);/);
+  });
+  it('n’est plus un écran : ni <main> ni <h1>, une ligne de compte qui prend le focus', () => {
+    assert.ok(!/<main\b/.test(view));
+    assert.ok(!/<h1\b/.test(view));
+    assert.match(view, /className="decide__count"/);
+  });
+  it('l’écran Runs la monte sous le filtre « À décider », avec ?run= lu par runFromSearch', () => {
+    assert.match(runs, /applied\.decide \? \(\s*<DecideView wanted=\{wanted\} onWantedHandled=\{onWantedHandled\} \/>/);
+    assert.match(runs, /runFromSearch\(location\.search\)/);
+  });
+  it('file vide : on le fête et on renvoie vers les CR à relire (filtre Non lus)', () => {
+    assert.match(view, /Plus rien n’attend une décision\./);
+    assert.match(view, /historyPath\('\?unread=1'\)/);
+    assert.match(view, /Voir les CR à relire/);
+  });
+  it('l’id d’action en police mono a quitté la ligne et le volet', () => {
+    const item = read('components/DecideItem.tsx');
+    assert.ok(!/<span className="mono"> · \{action\}<\/span>/.test(item));
   });
 });
 
@@ -51,17 +72,15 @@ describe('Header', () => {
 });
 
 describe('accueil', () => {
-  it('le voyant devient « À décider » et mène à /decider', () => {
-    const ann = read('components/HomeAnnunciator.tsx');
-    assert.match(ann, /label="À décider"/);
-    assert.ok(!/label="À valider"/.test(ann));
-    assert.match(ann, /decidePath\(\)/);
+  it('« Ce qui bloque » résume la file en une ligne et mène à /decider (ADR-0058)', () => {
+    const today = read('components/TodayView.tsx');
+    assert.match(today, /\{decisions\.title\}/);
+    assert.match(today, /<Link to=\{decidePath\(\)\}[^>]*>\s*Décider/);
   });
-  it('« À relire » cède les cases de décision à une ligne « à décider »', () => {
+  it('« À relire » ne liste plus aucune décision : la file reste dans « Ce qui bloque »', () => {
     const inbox = read('components/HomeInbox.tsx');
     assert.ok(!inbox.includes('CR à répondre'));
     assert.ok(!inbox.includes('Propositions à valider'));
-    assert.match(inbox, /à décider/);
-    assert.match(inbox, /decidePath\(\)/);
+    assert.ok(!/decidePath\(\)/.test(inbox));
   });
 });

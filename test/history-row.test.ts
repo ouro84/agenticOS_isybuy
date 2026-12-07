@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { RunsSubjectRef, RunSummary } from '../web/src/api.ts';
-import { modelChip, paramText, releveSummary, subjectChip } from '../web/src/historyRow.ts';
+import { modelChip, paramText, subjectChip, techTitle } from '../web/src/historyRow.ts';
 
 const NBSP = ' ';
 
@@ -91,42 +91,13 @@ describe('subjectChip', () => {
   });
 });
 
-describe('releveSummary', () => {
-  const now = new Date(2026, 10, 20, 12).getTime();
-  const at = (daysAgo: number): string => new Date(2026, 10, 20 - daysAgo, 10).toISOString();
-
-  it('compte les runs des 30 derniers jours et les pannes', () => {
-    const runs = [
-      run('a', { startedAt: at(0) }),
-      run('b', { startedAt: at(3), status: 'PANNE' }),
-      run('c', { startedAt: at(10), status: 'ECHEC' }),
-      run('d', { startedAt: at(29), status: 'TIMEOUT' }),
-      run('e', { startedAt: at(30), status: 'PANNE' }),
-      run('f', { startedAt: at(90), status: 'OK' }),
-    ];
-    assert.equal(releveSummary(runs, now), `Relevé · 4${NBSP}runs sur 30 jours, 3${NBSP}pannes`);
+describe('techTitle : fournisseur, modèle et coût en infobulle (#131)', () => {
+  it('fournisseur seul sans modèle relevé', () => {
+    assert.equal(techTitle(run('a', { provider: 'AgentPO' })), 'AgentPO');
   });
-
-  it('les pannes sont les statuts de panne seuls (ni partiel, ni à valider)', () => {
-    const runs = [
-      run('a', { startedAt: at(1), status: 'PARTIEL' }),
-      run('b', { startedAt: at(1), status: 'A_VALIDER' }),
-      run('c', { startedAt: at(1), status: 'ARRETE' }),
-      run('d', { startedAt: at(1), status: 'INCONNU' }),
-    ];
-    assert.equal(releveSummary(runs, now), `Relevé · 4${NBSP}runs sur 30 jours, 2${NBSP}pannes`);
-  });
-
-  it('un seul run, une seule panne : singulier', () => {
-    assert.equal(releveSummary([run('a', { startedAt: at(1), status: 'PANNE' })], now), `Relevé · 1${NBSP}run sur 30 jours, 1${NBSP}panne`);
-  });
-
-  it('aucun run : zéro', () => {
-    assert.equal(releveSummary([], now), `Relevé · 0${NBSP}run sur 30 jours, 0${NBSP}panne`);
-  });
-
-  it('date illisible : le run n’est pas compté', () => {
-    assert.equal(releveSummary([run('a', { startedAt: 'x', createdAt: 'y' })], now), `Relevé · 0${NBSP}run sur 30 jours, 0${NBSP}panne`);
+  it('fournisseur puis la puce du modèle (nom court et coût)', () => {
+    const r = run('m', { provider: 'AgentPO', model: 'claude-sonnet-5-5', costUsd: 0.45 });
+    assert.equal(techTitle(r), `AgentPO · ${modelChip(r)?.text}`);
   });
 });
 

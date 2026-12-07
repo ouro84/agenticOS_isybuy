@@ -1,8 +1,8 @@
-// Filtres de l'historique : état du formulaire, lecture et écriture de l'URL, filtrage des runs côté navigateur.
+// Filtres de l'écran Runs : état du formulaire, lecture et écriture de l'URL, filtrage des runs côté navigateur.
 //
-// Depuis la refonte « Le QG d'iZy », l'écran lit tout l'historique (`/api/runs?limit=1000`) pour dessiner le relevé, où
-// les cases hors filtre s'éteignent au lieu de disparaître. Seule la recherche plein texte reste au serveur (elle lit les
-// CR) ; statut, action, fournisseur, période et « non lus » se filtrent ici, avec les mêmes bornes que le serveur.
+// L'écran lit tout l'historique (`/api/runs?limit=1000`) : les comptes des filtres portent sur lui. Seule la recherche plein
+// texte reste au serveur (elle lit les CR) ; statut, action, fournisseur, période, « non lus » et maintenance se filtrent
+// ici, avec les mêmes bornes que le serveur. `view=a-decider` remplace la liste par la file de décision (ADR-0058).
 import type { RunFilters, RunStatus, RunSummary } from './api.ts';
 
 /** Ordre d'affichage des tuiles : ce qui demande une action d'abord. */
@@ -19,12 +19,12 @@ export const FILTER_STATUSES: RunStatus[] = [
   'EN_COURS',
 ];
 
-/** Groupes de statut de l'Historique (ADR-0034 §4) : une partition des 10 statuts. */
+/** Groupes de statut de la liste des runs (ADR-0034 §4) : une partition des runs. */
 export type StatusGroup = 'a-traiter' | 'pannes' | 'partiel' | 'ok' | 'en-cours';
 
 /** Ordre des tuiles de groupe, et ordre canonique de `group=` dans l'URL. */
 export const STATUS_GROUPS: readonly { key: StatusGroup; label: string }[] = [
-  { key: 'a-traiter', label: 'À traiter' },
+  { key: 'a-traiter', label: 'À décider' },
   { key: 'pannes', label: 'Pannes' },
   { key: 'partiel', label: 'Partiel' },
   { key: 'ok', label: 'OK' },
@@ -35,10 +35,20 @@ export const STATUS_GROUPS: readonly { key: StatusGroup; label: string }[] = [
 export const FAILURE_STATUSES: readonly RunStatus[] = ['PANNE', 'ECHEC', 'TIMEOUT', 'ARRETE', 'INCONNU'];
 
 /**
- * Groupe d'un run. « À traiter » : `A_VALIDER` sans décision et tout `A_REPONDRE`, même
- * classé (comme il reste `a-reprendre` dans la frise, ADR-0032). « OK » : `OK` et `A_VALIDER` décidé (refusé ou autorisé).
+ * Groupe d'un run. « À décider » (clé `a-traiter`, gardée pour les URL déjà écrites) suit la file de décision d'ADR-0038
+ * quand elle est lue (`queue` : ids des runs affichés par la file) : un run y est s'il attend encore un geste, et un
+ * `A_VALIDER` ou `A_REPONDRE` absent de la file (décidé, classé, répondu) compte dans « OK » (#131 : la tuile disait 45
+ * quand la file disait 0). Sans file lue, repli sur le run seul : `A_VALIDER` sans décision et tout `A_REPONDRE`.
+ * « OK » : `OK` et `A_VALIDER` décidé (refusé ou autorisé).
  */
-export function statusGroupOf(run: Pick<RunSummary, 'status' | 'decision'>): StatusGroup {
+export function statusGroupOf(
+  run: Pick<RunSummary, 'status' | 'decision'> & Partial<Pick<RunSummary, 'id'>>,
+  queue: ReadonlySet<string> | null = null,
+): StatusGroup {
+  if (queue !== null) {
+    if (run.id !== undefined && queue.has(run.id)) return 'a-traiter';
+    if (run.status === 'A_VALIDER' || run.status === 'A_REPONDRE') return 'ok';
+  }
   switch (run.status) {
     case 'A_REPONDRE':
       return 'a-traiter';
@@ -74,6 +84,10 @@ export interface FilterState {
   subject: string;
   /** Groupes de statut (`group=`), dans l'ordre de STATUS_GROUPS. */
   groups: StatusGroup[];
+  /** « Afficher la maintenance » (`maintenance=1`) : les runs de maintenance sont masqués sans lui (#131). */
+  maintenance: boolean;
+  /** Filtre rapide « À décider » (`view=a-decider`) : la file de décision remplace la liste (ADR-0058). */
+  decide: boolean;
 }
 
 export const EMPTY_FILTERS: FilterState = {
@@ -88,6 +102,8 @@ export const EMPTY_FILTERS: FilterState = {
   auto: false,
   subject: '',
   groups: [],
+  maintenance: false,
+  decide: false,
 };
 
 export type Period = 'all' | '24h' | '7d' | '30d' | 'custom';
@@ -138,8 +154,13 @@ export function parseFilters(search: string): FilterState {
     auto: params.get('auto') === '1',
     subject: SUBJECT_ID.test(subject) ? subject : '',
     groups: STATUS_GROUPS.map((group) => group.key).filter((key) => wantedGroups.has(key)),
+    maintenance: params.get('maintenance') === '1',
+    decide: params.get('view') === DECIDE_VIEW,
   };
 }
+
+/** Valeur de `view=` du filtre « À décider ». */
+export const DECIDE_VIEW = 'a-decider';
 
 /** Query string canonique (sans « ? »), vide quand aucun filtre n'est actif. */
 export function toSearch(filters: FilterState): string {
@@ -155,6 +176,8 @@ export function toSearch(filters: FilterState): string {
   if (filters.auto) params.set('auto', '1');
   if (filters.subject) params.set('subject', filters.subject);
   if (filters.groups.length > 0) params.set('group', filters.groups.join(','));
+  if (filters.maintenance) params.set('maintenance', '1');
+  if (filters.decide) params.set('view', DECIDE_VIEW);
   return params.toString().replaceAll('%2C', ',');
 }
 
@@ -168,7 +191,8 @@ export function toApiFilters(filters: FilterState): RunFilters {
   return api;
 }
 
-export const isActive = (filters: FilterState): boolean => toSearch(filters) !== '';
+/** Un filtre de la liste est posé. « À décider » n'en est pas un : il change de vue, pas de liste. */
+export const isActive = (filters: FilterState): boolean => toSearch({ ...filters, decide: false }) !== '';
 
 /** Date locale AAAA-MM-JJ, `daysAgo` jours avant `now`. */
 export function localDate(daysAgo: number, now: Date = new Date()): string {
@@ -224,14 +248,20 @@ export interface MatchOptions {
   /** Ne pas tenir compte du statut ni du groupe : les comptes des tuiles suivent les autres filtres. */
   ignoreStatus?: boolean;
   now?: number;
+  /** Ids des runs de la file de décision (`statusGroupOf`) ; null ou absent tant qu'elle n'est pas lue. */
+  queue?: ReadonlySet<string> | null;
+  /** Dit si un run est de maintenance (runsModel.ts) ; absent : aucun run n'en est. */
+  maintenance?: (run: RunSummary) => boolean;
 }
 
 /** Vrai si le run passe tous les filtres. Bornes de dates inclusives, jour entier, en heure locale (comme le serveur). */
-export function matchesFilters(run: RunSummary, filters: FilterState, { found, ignoreStatus = false, now = Date.now() }: MatchOptions): boolean {
+export function matchesFilters(run: RunSummary, filters: FilterState, { found, ignoreStatus = false, now = Date.now(), queue = null, maintenance }: MatchOptions): boolean {
   // Statut et groupe : sans l'un ni l'autre tout passe ; sinon union (le groupe du run, ou son statut, est choisi).
   if (!ignoreStatus && (filters.status.length > 0 || filters.groups.length > 0)) {
-    if (!filters.status.includes(run.status) && !filters.groups.includes(statusGroupOf(run))) return false;
+    if (!filters.status.includes(run.status) && !filters.groups.includes(statusGroupOf(run, queue))) return false;
   }
+  // Maintenance masquée par défaut ; une action choisie (même de maintenance) l'emporte.
+  if (!filters.maintenance && filters.action === '' && maintenance?.(run)) return false;
   if (filters.subject && (run.subjectId ?? null) !== filters.subject) return false;
   if (filters.action && run.actionId !== filters.action) return false;
   if (filters.provider && run.provider !== filters.provider) return false;
@@ -260,10 +290,22 @@ export function groupCounts(runs: readonly RunSummary[], filters: FilterState, o
   const counts = new Map<StatusGroup, number>();
   for (const run of runs) {
     if (!matchesFilters(run, filters, { ...options, ignoreStatus: true })) continue;
-    const group = statusGroupOf(run);
+    const group = statusGroupOf(run, options.queue ?? null);
     counts.set(group, (counts.get(group) ?? 0) + 1);
   }
   return counts;
+}
+
+/**
+ * Runs de maintenance masqués par le filtre courant : ils passeraient tous les autres filtres, seule la maintenance les
+ * cache. 0 quand la maintenance est affichée ou qu'une action est choisie.
+ */
+export function maintenanceHidden(runs: readonly RunSummary[], filters: FilterState, options: MatchOptions): number {
+  if (filters.maintenance || filters.action !== '' || !options.maintenance) return 0;
+  const shown = { ...filters, maintenance: true };
+  let count = 0;
+  for (const run of runs) if (options.maintenance(run) && matchesFilters(run, shown, options)) count += 1;
+  return count;
 }
 
 /* ---------- Fenêtre de 14 jours ---------- */
@@ -345,7 +387,7 @@ export function groupByAction<R extends RunSummary>(runs: readonly R[]): ActionR
   return [...groups.values()];
 }
 
-/* ---------- Jours et semaines (relevé, en-têtes de jour) ---------- */
+/* ---------- Jours (en-têtes de jour de la liste) ---------- */
 
 const two = (n: number): string => String(n).padStart(2, '0');
 
@@ -355,44 +397,8 @@ export function dayKey(date: Date | number): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
-/** Clé du lundi de la semaine locale. */
-export function weekKey(date: Date | number): string {
-  const d = new Date(typeof date === 'number' ? date : date.getTime());
-  const shift = (d.getDay() + 6) % 7;
-  d.setDate(d.getDate() - shift);
-  return dayKey(d);
-}
-
 /** Date locale d'une clé AAAA-MM-JJ, à midi (à l'abri des changements d'heure). */
 export function keyDate(key: string): Date {
   const [y, m, d] = key.split('-').map(Number) as [number, number, number];
   return new Date(y, m - 1, d, 12);
-}
-
-export interface ReleveColumn {
-  /** Clé de jour, ou du lundi en vue par semaine. */
-  key: string;
-  /** Runs de la colonne, du plus ancien au plus récent. */
-  runs: RunSummary[];
-  /** Runs de la colonne qui passent le filtre. */
-  inFilter: number;
-}
-
-/** Colonnes du relevé : une par jour d'activité (ou par semaine), de la plus ancienne à la plus récente. */
-export function releveColumns(runs: readonly RunSummary[], shown: ReadonlySet<string>, weekly: boolean): ReleveColumn[] {
-  const columns = new Map<string, ReleveColumn>();
-  const ordered = [...runs].sort((a, b) => runTime(a) - runTime(b));
-  for (const run of ordered) {
-    const time = runTime(run);
-    if (Number.isNaN(time)) continue;
-    const key = weekly ? weekKey(time) : dayKey(time);
-    let column = columns.get(key);
-    if (!column) {
-      column = { key, runs: [], inFilter: 0 };
-      columns.set(key, column);
-    }
-    column.runs.push(run);
-    if (shown.has(run.id)) column.inFilter += 1;
-  }
-  return [...columns.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }

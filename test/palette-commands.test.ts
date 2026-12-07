@@ -107,11 +107,11 @@ describe('entrées des quatre onglets (ADR-0058)', () => {
 });
 
 describe('entrée « À décider » (#41, ADR-0038)', () => {
-  it('existe, mène à /decider et se trouve par « décider », « à décider » ou « file »', () => {
+  it('existe, mène au filtre « À décider » de Runs (ADR-0058) et se trouve par « décider », « à décider » ou « file »', () => {
     const command = decideCommand(3);
     assert.equal(command.id, 'cmd:decide');
     assert.equal(command.label, 'À décider');
-    assert.equal(command.path, '/decider');
+    assert.equal(command.path, '/runs?view=a-decider');
     for (const query of ['décider', 'decider', 'à décider', 'file']) assert.equal(matchCommands([command], query).length, 1, query);
   });
 

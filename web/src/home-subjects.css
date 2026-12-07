@@ -1,31 +1,14 @@
 /*
- * Bande « Sujets récents » de l'accueil (#37, maquette accueil-b). Même gabarit de rangée que la bande to-do Notion
- * (tête | contenu | geste), mais angle neutre, tuiles au coin dans la couleur du dernier run, pastille de statut de run.
- * La sarcelle n'y marque que le prochain pas et le non-lu (règle de la sarcelle).
+ * « Sujets récents » de l'Accueil (#37, gardés par ADR-0058) : un panneau à angle neutre, quatre tuiles au coin dans la
+ * couleur du dernier run, pastille de statut de run. La sarcelle n'y marque que le prochain pas et le non-lu (règle de
+ * la sarcelle).
  */
 
-.sj-band {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px 26px;
-  margin-bottom: var(--space-gap);
-  padding-block: 14px;
-}
-.sj-band__head {
-  display: grid;
-}
-.sj-band__head .zone-head {
-  margin: 0;
-}
-.sj-band__head .zone-head__title {
-  font-size: var(--text-title-sm);
-}
-.sj-band__lede {
-  max-width: 22ch;
-  margin: 2px 0 0 24px;
-  color: var(--color-text-muted);
-  font-size: var(--text-small);
+/* « 7 suivis · Tous les sujets » : le lien vers l'onglet Sujets, à droite du titre */
+.sj-band .zone-head__unit a {
+  color: var(--color-accent-strong);
+  font-weight: var(--weight-bold);
+  text-underline-offset: 3px;
 }
 .sj-band__list {
   display: grid;
@@ -39,23 +22,6 @@
 .sj-band__list > li {
   min-width: 0;
 }
-.sj-band__go {
-  display: grid;
-  justify-items: end;
-  gap: 6px;
-}
-.sj-band__count {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-small);
-}
-.sj-band__count b {
-  color: var(--color-text);
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  font-weight: var(--weight-black);
-}
-
 /* Tuile d'un sujet : case à coins coupés, coin haut gauche dans la couleur du dernier run (--tick, data-tick) */
 .sj-tile {
   --cut: var(--cut-slot);
@@ -63,9 +29,10 @@
   isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+  gap: 8px;
+  align-content: start;
   height: 100%;
-  padding: 9px 12px 10px;
+  padding: 14px 16px;
   color: var(--color-text);
   text-decoration: none;
 }
@@ -82,15 +49,24 @@
 }
 .sj-tile::after {
   inset: var(--border-width);
-  background: var(--color-surface);
+  background: var(--color-surface-hover);
 }
 .sj-tile:hover {
   color: var(--color-text);
 }
 .sj-tile:hover::after {
-  background: var(--color-surface-hover);
+  background: var(--color-surface-strong);
 }
 .sj-tile:hover .sj-tile__title {
+  color: var(--color-accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sj-tile:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.sj-tile__title {
   color: var(--color-accent-strong);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -110,11 +86,10 @@
 }
 .sj-tile__title {
   display: -webkit-box;
-  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   font-family: var(--font-display);
-  font-size: var(--text-small);
+  font-size: var(--text-m);
   font-weight: var(--weight-bold);
   line-height: 1.25;
   -webkit-box-orient: vertical;
@@ -160,11 +135,6 @@
   color: var(--color-accent-strong);
   font-size: var(--text-small);
 }
-.sj-tile__next .icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
 .sj-tile__next b {
   overflow: hidden;
   font-family: var(--font-display);
@@ -181,55 +151,17 @@
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
 }
-.sj-band__void p {
-  max-width: 70ch;
-  margin: 0;
-  color: var(--color-text-muted);
-}
-.sj-band__void b {
-  color: var(--color-text);
-}
-
-
-/* Large : les deux bandes alignent leur tête sur une même colonne, la paire se lit d'un trait */
-@media (min-width: 1401px) {
-  .td-strip__head,
-  .sj-band__head {
-    width: 12.5rem;
-  }
-}
-@media (max-width: 1400px) {
-  .sj-band {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .sj-band > .sj-band__list,
-  .sj-band > .sj-band__void {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-  .sj-band__lede {
-    max-width: none;
-  }
-}
 @media (max-width: 1000px) {
   .sj-band__list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 560px) {
-  .sj-band,
   .sj-band__list {
     grid-template-columns: minmax(0, 1fr);
   }
   /* Téléphone : trois tuiles, « Tous les sujets » mène au reste */
   .sj-band__list > li:nth-child(n + 4) {
     display: none;
-  }
-  .sj-band__go {
-    grid-row: 3;
-    grid-auto-flow: column;
-    align-items: center;
-    justify-content: space-between;
-    justify-items: start;
   }
 }

@@ -1,4 +1,4 @@
-// Gabarit de chargement de l'écran « À décider » (#41, ADR-0036) : les primitives de Skeleton.tsx posées dans les vraies
+// Gabarit de chargement de la file « À décider » de l'écran Runs (#41, ADR-0036, ADR-0058) : les primitives de Skeleton.tsx posées dans les vraies
 // classes de decide.css et de styles.css (mêmes grilles, mêmes hauteurs de ligne). Les titres de groupe sont écrits
 // en dur : ils ne dépendent pas de l'API. Aucun élément interactif, tout est `aria-hidden` (SkeletonZone l'enveloppe).
 // Les classes reprises sont listées dans skeletons/decideTemplates.ts et vérifiées par test/skeleton-templates-decide.test.ts.
@@ -49,19 +49,16 @@ function RowSkeleton({ pill, title, meta }: { pill: string; title: string; meta:
   );
 }
 
-/** La tête d'écran (titre réel, compteur en attente), la plaque et ses quatre groupes. */
+/** La ligne de compte (compteur en attente), la plaque et ses quatre groupes. Le titre d'écran est celui de Runs, déjà là. */
 export function DecideSkeleton() {
   return (
     <>
-      <header className="pagehead" aria-hidden="true">
-        <h1 className="pagehead__title">Décider</h1>
-        <p className="pagehead__count">
-          <b className="pagehead__number num">
-            <SkeletonLine inline width="1.4ch" />
-          </b>{' '}
-          à décider
-        </p>
-      </header>
+      <p className="decide__count" aria-hidden="true">
+        <b className="num">
+          <SkeletonLine inline width="1.4ch" />
+        </b>{' '}
+        à décider
+      </p>
       {/* Même grille que l'écran : à partir de 820 px la liste tient sa colonne gauche et le volet factice la droite, elle ne saute pas en deux colonnes quand les données arrivent. */}
       <div className="decide__grid" aria-hidden="true">
       <section className="panel dq" data-tick="A_VALIDER">

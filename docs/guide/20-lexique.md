@@ -9,16 +9,13 @@
 - Fournisseur : le projet qui possède des actions et leurs consignes (AgentPO en premier).
 - Manifeste : fichier YAML qui déclare des actions. Le registre est l'ensemble des manifestes lus.
 - Skill : une procédure Claude Code. Une action peut en lancer un par son nom (`skill`) ou par son fichier (`skill_file`).
-- Aujourd'hui : l'écran d'arrivée (`/`, #48). Ce qui bloque, la route du jour, ensuite.
-- Dashboard : l'ancien accueil (`/dashboard`, ancienne « Boîte CR »). Son annonciateur, « En cours », « À relire » (la file des runs finis et non lus), « Pannes » et « À venir » disent ce qui tourne, ce qui attend et ce qui va tourner.
-- Boîte CR : ancien nom du Dashboard et de sa zone « À relire ».
-- Annonciateur : la rangée de cinq voyants en haut du Dashboard.
+- Accueil : l'écran d'arrivée (`/`, ADR-0058). Ce qui bloque, ce qui tourne (« En cours »), ce qui est à relire, les sujets récents, l'agenda du jour et « Ensuite ». Il réunit les anciens écrans « Aujourd'hui » et Dashboard ; `/dashboard` y mène.
+- À relire : les comptes rendus finis et non lus, hors des décisions et des pannes récentes. Ancien nom : « Boîte CR ».
 - Attentes : les endroits hors d'iZy OS où quelqu'un attend ma réponse, lus par l'action qui porte `fournit: attentes`.
 - Lancement : la fiche d'une action, avec ses paramètres, son pré-vol et son bouton de lancement.
 - Pré-vol : les vérifications affichées avant un lancement ; elles informent, le serveur tranche.
 - Détails techniques : le repli, fermé par défaut, en bas de l'écran d'un run : compteurs, journal des appels d'outils, fiche technique, métadonnées du CR, relances, transcript. Il remplace l'Enregistreur, l'ancienne frise des étapes (#131).
 - Barre de gestes : la barre collante au-dessus du CR d'un run fini ; son bouton principal suit le statut.
-- Relevé : la grille de l'Historique, une colonne par jour et une case par run.
 - iZy : le petit robot, en grand sur l'accueil et en miniature dans la barre haute, qui montre l'état de l'outil et commente les événements.
 - Proposition : une écriture qu'un agent décrit au lieu de la faire, et que j'accorde ou non.
 - Mesure de qualité : le verdict de mon geste sur le travail d'un agent (tel quel, retouché, rejeté), noté dans le `marks.json` du run décidé. Les jauges et le tableau de l'écran Qualité se calculent à la lecture depuis ces marques.

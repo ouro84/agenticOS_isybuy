@@ -83,17 +83,17 @@ describe('gestureTargets : comptes de la maquette', () => {
   });
 });
 
-describe('decidePath', () => {
-  it('sans run : /decider', () => {
-    assert.equal(DECIDE_PATH, '/decider');
-    assert.equal(decidePath(), '/decider');
+describe('decidePath (filtre « À décider » de Runs, ADR-0058)', () => {
+  it('sans run : /runs?view=a-decider', () => {
+    assert.equal(DECIDE_PATH, '/runs?view=a-decider');
+    assert.equal(decidePath(), '/runs?view=a-decider');
   });
   it('encode l\'identifiant', () => {
-    assert.equal(decidePath('a b'), '/decider?run=a%20b');
-    assert.equal(decidePath('a&b=c'), '/decider?run=a%26b%3Dc');
+    assert.equal(decidePath('a b'), '/runs?view=a-decider&run=a%20b');
+    assert.equal(decidePath('a&b=c'), '/runs?view=a-decider&run=a%26b%3Dc');
   });
-  it('un identifiant vide donne /decider', () => {
-    assert.equal(decidePath(''), '/decider');
+  it('un identifiant vide donne la file seule', () => {
+    assert.equal(decidePath(''), '/runs?view=a-decider');
   });
 });
 

@@ -218,14 +218,14 @@ export function ActionsSkeleton() {
 }
 
 /* ------------------------------------------------------------------------------------------------------------ */
-/* Historique                                                                                                   */
+/* Runs (liste)                                                                                                 */
 /* ------------------------------------------------------------------------------------------------------------ */
 
-const HISTORY_ROWS: Array<{ label: number; cause: number; pill: string; param: boolean; subject: number | null; bar: number }> = [
-  { label: 18, cause: 30, pill: '6rem', param: true, subject: 70, bar: 0 },
-  { label: 13, cause: 22, pill: '4.5rem', param: false, subject: 82, bar: 30 },
-  { label: 19, cause: 46, pill: '6rem', param: false, subject: null, bar: 12 },
-  { label: 22, cause: 34, pill: '4.5rem', param: true, subject: null, bar: 55 },
+const HISTORY_ROWS: Array<{ label: number; cause: number; pill: string; param: boolean; subject: number | null }> = [
+  { label: 18, cause: 30, pill: '6rem', param: true, subject: 70 },
+  { label: 13, cause: 22, pill: '4.5rem', param: false, subject: 82 },
+  { label: 19, cause: 46, pill: '6rem', param: false, subject: null },
+  { label: 22, cause: 34, pill: '4.5rem', param: true, subject: null },
 ];
 
 function HistoryDaySkeleton() {
@@ -236,10 +236,7 @@ function HistoryDaySkeleton() {
           <SkeletonLine width="7ch" />
         </h2>
         <span className="history-day__count num">
-          <SkeletonLine width="5ch" />
-        </span>
-        <span className="history-dist">
-          <SkeletonBlock height="8px" />
+          <SkeletonLine width="16ch" />
         </span>
       </header>
       <ul className="history-list">
@@ -263,10 +260,7 @@ function HistoryDaySkeleton() {
                 <SkeletonLine width="5ch" />
               </span>
               <span className="history-row__duration num">
-                <SkeletonBlock height="6px" width={`${row.bar}%`} />
-                <span>
-                  <SkeletonLine width="7ch" className="hskel-end" />
-                </span>
+                <SkeletonLine width="7ch" className="hskel-end" />
               </span>
             </div>
           </li>
@@ -276,23 +270,10 @@ function HistoryDaySkeleton() {
   );
 }
 
-/** Relevé, ligne de compte (avec la bascule « Regrouper » réelle, passée en `viewSwitch`, inerte) et liste de deux jours de quatre lignes. */
+/** Ligne de compte (avec la bascule « Regrouper » réelle, passée en `viewSwitch`, inerte) et liste de deux jours de quatre lignes. */
 export function HistorySkeleton({ viewSwitch }: { viewSwitch: ReactNode }) {
   return (
     <>
-      <section className="foldband" data-open="false" aria-hidden="true">
-        <span className="foldband__bar" role="presentation">
-          <Chevron className="icon foldband__chev" />
-          <span className="foldband__title">Relevé</span>
-          <span className="foldband__spark">
-            <SkeletonBlock height="100%" />
-          </span>
-          <span className="foldband__sum">
-            <SkeletonLine width="58%" />
-          </span>
-          <span className="foldband__act">Ouvrir</span>
-        </span>
-      </section>
       <div className="history-count hcount">
         <p className="history-count__total" aria-hidden="true">
           <b className="num">
@@ -307,7 +288,7 @@ export function HistorySkeleton({ viewSwitch }: { viewSwitch: ReactNode }) {
       <div className="history-table" aria-hidden="true">
         <div className="history-table__head">
           <span>Statut</span>
-          <span>Action, paramètre et cause</span>
+          <span>Run, résumé et cause</span>
           <span>Sujet</span>
           <span className="history-col--date">Début</span>
           <span className="history-col--duration">Durée</span>

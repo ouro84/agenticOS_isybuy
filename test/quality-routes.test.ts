@@ -32,7 +32,7 @@ describe('parseRoute /qualite', () => {
 
   it('les autres routes sont inchangées', () => {
     assert.deepEqual(parseRoute('/qualite-autre'), { name: 'not-found' });
-    assert.deepEqual(parseRoute('/decider?run=x'), { name: 'decide', run: 'x' });
+    assert.deepEqual(parseRoute('/decider?run=x'), { name: 'redirect', to: '/runs?view=a-decider&run=x' });
     assert.deepEqual(parseRoute(ACTIONS_PATH), { name: 'actions' });
   });
 });

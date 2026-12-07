@@ -33,7 +33,7 @@ describe('describeNotionError : 409 selon l’état (C5)', () => {
     const out = describeNotionError(conflict('a-decider', 'r2'), 'propose');
     assert.equal(out.kind, 'etat');
     assert.match(out.message, /décision/);
-    assert.deepEqual([out.runId, out.runLabel, out.runTo], ['r2', 'Décider', '/decider?run=r2']);
+    assert.deepEqual([out.runId, out.runLabel, out.runTo], ['r2', 'Décider', '/runs?view=a-decider&run=r2']);
   });
   it('autres états : message par état, jamais de runId', () => {
     for (const kind of ['a-rattacher', 'lie', 'indisponible', 'proposable']) {
@@ -78,7 +78,7 @@ describe('notionLineView : un état, une ligne', () => {
   it('c : à décider, lien vers le CR à valider', () => {
     const line = view({ kind: 'a-decider', runId: 'r2' });
     assert.deepEqual([line?.status, line?.propose, line?.runId, line?.runLabel], ['A_VALIDER', false, 'r2', 'Décider']);
-    assert.equal(line?.runTo, '/decider?run=r2');
+    assert.equal(line?.runTo, '/runs?view=a-decider&run=r2');
   });
 
   it('d : refusée le …, bouton de nouveau', () => {

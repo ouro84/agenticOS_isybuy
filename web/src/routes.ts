@@ -1,8 +1,9 @@
 // Routage minimal sans dépendance (navigation à quatre onglets, ADR-0058) : `/` (Accueil), `/actions` (Lancer : liste des
 // actions) et `/actions/:id` (formulaire de lancement), `/runs` (liste des runs, avec query string) et `/runs/:id`, `/sujets`.
 // Anciennes adresses gardées pour les liens déjà écrits (toasts, CR, favoris) : `/historique` mène à `/runs` (même query
-// string), `/dashboard` à `/`. `/decider` reste un écran à part tant qu'il n'est pas devenu le filtre « À décider » de Runs.
+// string), `/dashboard` à `/`, `/decider` au filtre « À décider » de Runs (`/runs?view=a-decider`, `?run=` gardé).
 import { useSyncExternalStore } from 'react';
+import { decidePath } from './decideModel.ts';
 import { isUserScroll, planRestore, readScrollY, withScrollY } from './scrollRestore.ts';
 
 export type Route =
@@ -14,19 +15,19 @@ export type Route =
   | { name: 'subjects' }
   | { name: 'subject'; id: string }
   | { name: 'subject-followup'; id: string; version: string | null }
-  | { name: 'decide'; run: string | null }
   | { name: 'quality'; action: string | null }
   /** Ancienne adresse : l'écran remplace l'URL par `to` (sans entrée d'historique en plus) et n'affiche rien d'ici là. */
   | { name: 'redirect'; to: string }
   | { name: 'not-found' };
 
-/** Liste des runs (onglet Runs, ADR-0058). Le nom reste celui de l'écran qu'elle affiche encore, l'Historique. */
+/** Écran Runs (onglet Runs, ADR-0058) : la liste des runs, et la file de décision sous `view=a-decider`. */
 export const HISTORY_PATH = '/runs';
 /** Ancienne adresse de la liste des runs, redirigée vers `HISTORY_PATH` avec sa query string. */
 export const LEGACY_HISTORY_PATH = '/historique';
 /** Ancien accueil (#48, D332), fondu dans l'Accueil (ADR-0058) : redirigé vers `/`. */
 export const LEGACY_DASHBOARD_PATH = '/dashboard';
-const DECIDE_ROUTE_PATH = '/decider'; // même valeur que DECIDE_PATH de decideModel.ts (testé par routes-decide.test.ts)
+/** Ancien écran Décider (ADR-0038), devenu le filtre « À décider » de Runs : redirigé vers `decidePath`, `?run=` gardé. */
+const LEGACY_DECIDE_PATH = '/decider';
 export const ACTIONS_PATH = '/actions';
 export const SUBJECTS_PATH = '/sujets';
 export const QUALITY_PATH = '/qualite';
@@ -56,8 +57,8 @@ export const runFromSearch = (search: string): string | null => paramFromSearch(
 
 /**
  * `pathname` peut porter sa query string (`/decider?run=x`, la clé de `useLocationKey`) ou la recevoir à part (`search`).
- * Seules les routes `decide` (`run`), `quality` (`action`), `subject-followup` (`livraison`) et la redirection de
- * `/historique` (gardée entière) la lisent.
+ * Seules les routes `quality` (`action`), `subject-followup` (`livraison`) et les redirections de `/decider` (`run`) et de
+ * `/historique` (gardée entière) la lisent ; l'écran Runs lit la sienne lui-même (filters.ts).
  */
 export function parseRoute(pathname: string, search = ''): Route {
   const cut = pathname.indexOf('?');
@@ -65,7 +66,7 @@ export function parseRoute(pathname: string, search = ''): Route {
     search = search || pathname.slice(cut);
     pathname = pathname.slice(0, cut);
   }
-  if (pathname === DECIDE_ROUTE_PATH || pathname === `${DECIDE_ROUTE_PATH}/`) return { name: 'decide', run: runFromSearch(search) };
+  if (pathname === LEGACY_DECIDE_PATH || pathname === `${LEGACY_DECIDE_PATH}/`) return { name: 'redirect', to: decidePath(runFromSearch(search) ?? undefined) };
   if (pathname === QUALITY_PATH || pathname === `${QUALITY_PATH}/`) return { name: 'quality', action: paramFromSearch(search, 'action') };
   if (pathname === '/' || pathname === '') return { name: 'home' };
   if (pathname === LEGACY_DASHBOARD_PATH || pathname === `${LEGACY_DASHBOARD_PATH}/`) return { name: 'redirect', to: homePath() };
@@ -263,7 +264,7 @@ function subscribe(onChange: () => void): () => void {
  */
 const snapshot = (): string => {
   const name = parseRoute(location.pathname).name;
-  return name === 'runs' || name === 'redirect' || name === 'decide' || name === 'quality' || name === 'subject-followup'
+  return name === 'runs' || name === 'redirect' || name === 'quality' || name === 'subject-followup'
     ? location.pathname + location.search
     : location.pathname;
 };
@@ -271,8 +272,8 @@ const snapshot = (): string => {
 /** L'onglet « Lancer » reste allumé sur la fiche d'une action et sur l'écran Qualité, qui s'ouvre depuis elles (D211). */
 export const isActionsTab = (route: Route): boolean => route.name === 'actions' || route.name === 'action' || route.name === 'quality';
 
-/** L'onglet « Runs » reste allumé sur un run et sur « À décider » (`/decider`, futur filtre de Runs, ADR-0058). */
-export const isRunsTab = (route: Route): boolean => route.name === 'runs' || route.name === 'run' || route.name === 'decide';
+/** L'onglet « Runs » reste allumé sur un run ; « À décider » est un filtre de la liste (`/runs?view=a-decider`, ADR-0058). */
+export const isRunsTab = (route: Route): boolean => route.name === 'runs' || route.name === 'run';
 
 /** L'onglet « Sujets » reste allumé sur la fiche d'un sujet et sur son écran de suivi. */
 export const isSubjectsTab = (route: Route): boolean => route.name === 'subjects' || route.name === 'subject' || route.name === 'subject-followup';

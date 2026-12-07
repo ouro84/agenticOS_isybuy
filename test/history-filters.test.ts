@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 // Ces tests importent du code de web/src, écrit pour le navigateur : la directive donne au `tsc` racine (sans lib DOM) les types qu'il attend.
-// Filtres de l'Historique (refonte « Le QG d'iZy ») : URL, filtrage local, comptes des tuiles, colonnes du relevé.
+// Filtres de l'écran Runs (refonte « Le QG d'iZy », épurée par #131) : URL, filtrage local, comptes des tuiles, groupe
+// « À décider » aligné sur la file de décision, runs de maintenance masqués par défaut, vue « À décider ».
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -17,17 +18,16 @@ import {
   inWindow,
   isActive,
   localDate,
+  maintenanceHidden,
   matchesFilters,
   parseFilters,
   periodOf,
   periodPatch,
   pressedPeriod,
-  releveColumns,
   statusCounts,
   statusGroupOf,
   toApiFilters,
   toSearch,
-  weekKey,
   WINDOW_LIFTED,
   windowApplies,
   windowExtra,
@@ -138,27 +138,6 @@ describe('Filtrage local', () => {
   });
 });
 
-describe('Relevé', () => {
-  it('une colonne par jour d’activité, du plus ancien au plus récent, runs dans le filtre comptés', () => {
-    const runs = [
-      run('x', { startedAt: '2026-11-20T09:00:00.000Z' }),
-      run('y', { startedAt: '2026-11-18T09:00:00.000Z' }),
-      run('z', { startedAt: '2026-11-20T08:00:00.000Z' }),
-    ];
-    const columns = releveColumns(runs, new Set(['x']), false);
-    assert.equal(columns.length, 2);
-    assert.deepEqual(columns[1]?.runs.map((r) => r.id), ['z', 'x']);
-    assert.equal(columns[1]?.inFilter, 1);
-    assert.equal(columns[0]?.inFilter, 0);
-  });
-
-  it('par semaine : clé du lundi', () => {
-    assert.equal(weekKey(new Date(2026, 10, 20, 12)), '2026-11-16');
-    assert.equal(weekKey(new Date(2026, 10, 16, 12)), '2026-11-16');
-    assert.equal(weekKey(new Date(2026, 10, 22, 12)), '2026-11-16');
-  });
-});
-
 const refused: RunDecision = { outcome: 'refused', at: '2026-11-20T11:00:00.000Z' };
 const authorized: RunDecision = { outcome: 'authorized', at: '2026-11-20T11:00:00.000Z', runId: 'r2', allowed: [1], refused: [], tools: ['Bash(ls)'] };
 
@@ -170,7 +149,7 @@ describe('Groupes de statut', () => {
     );
     assert.deepEqual(
       STATUS_GROUPS.map((g) => g.label),
-      ['À traiter', 'Pannes', 'Partiel', 'OK', 'En cours'],
+      ['À décider', 'Pannes', 'Partiel', 'OK', 'En cours'],
     );
     assert.deepEqual([...FAILURE_STATUSES], ['PANNE', 'ECHEC', 'TIMEOUT', 'ARRETE', 'INCONNU']);
   });
@@ -205,6 +184,90 @@ describe('Groupes de statut', () => {
 
   it('la file (EN_COURS en attente) est « en cours »', () => {
     assert.equal(statusGroupOf(run('q', { status: 'EN_COURS', queued: true })), 'en-cours');
+  });
+});
+
+describe('Groupe « À décider » aligné sur la file de décision (#131)', () => {
+  // Avant #131, la tuile comptait tous les A_VALIDER sans décision et tous les A_REPONDRE (45) quand la file en avait 0.
+  const queue = new Set(['dans-la-file', 'recette-ok']);
+
+  it('un run de la file est « À décider », quel que soit son statut (une recette OK aussi)', () => {
+    assert.equal(statusGroupOf(run('dans-la-file', { status: 'A_VALIDER', decision: null }), queue), 'a-traiter');
+    assert.equal(statusGroupOf(run('recette-ok', { status: 'OK' }), queue), 'a-traiter');
+  });
+
+  it('un A_VALIDER ou A_REPONDRE absent de la file (décidé, classé, répondu) compte dans « OK »', () => {
+    assert.equal(statusGroupOf(run('hors', { status: 'A_VALIDER', decision: null }), queue), 'ok');
+    assert.equal(statusGroupOf(run('hors', { status: 'A_REPONDRE' }), queue), 'ok');
+    assert.equal(statusGroupOf(run('hors', { status: 'A_REPONDRE', decision: refused }), queue), 'ok');
+  });
+
+  it('les autres statuts gardent leur groupe ; sans file lue, repli sur le run seul', () => {
+    assert.equal(statusGroupOf(run('p', { status: 'PANNE' }), queue), 'pannes');
+    assert.equal(statusGroupOf(run('x', { status: 'PARTIEL' }), queue), 'partiel');
+    assert.equal(statusGroupOf(run('hors', { status: 'A_REPONDRE' }), null), 'a-traiter');
+  });
+
+  it('les comptes suivent la file : 0 « À décider » quand elle est vide, comme la pastille de l’onglet', () => {
+    const now = Date.parse('2026-11-20T12:00:00.000Z');
+    const runs = [
+      run('v1', { status: 'A_VALIDER', decision: null }),
+      run('v2', { status: 'A_REPONDRE' }),
+      run('v3', { status: 'A_REPONDRE', decision: refused }),
+    ];
+    assert.equal(groupCounts(runs, EMPTY_FILTERS, { found: null, now, queue: new Set() }).get('a-traiter'), undefined);
+    assert.equal(groupCounts(runs, EMPTY_FILTERS, { found: null, now, queue: new Set(['v2']) }).get('a-traiter'), 1);
+    assert.equal(groupCounts(runs, EMPTY_FILTERS, { found: null, now }).get('a-traiter'), 3, 'repli sans file');
+    const keep = runs.filter((r) => matchesFilters(r, { ...EMPTY_FILTERS, groups: ['a-traiter'] }, { found: null, now, queue: new Set(['v2']) }));
+    assert.deepEqual(keep.map((r) => r.id), ['v2']);
+  });
+});
+
+describe('Runs de maintenance (#131)', () => {
+  const now = Date.parse('2026-11-20T12:00:00.000Z');
+  const maintenance = (r: RunSummary): boolean => r.provider === 'AgenticOS';
+  const runs = [
+    run('m1', { provider: 'AgenticOS', actionId: 'sante' }),
+    run('m2', { provider: 'AgenticOS', actionId: 'sante', status: 'PANNE' }),
+    run('w1', { provider: 'AgentPO' }),
+  ];
+  const ids = (filters: typeof EMPTY_FILTERS): string[] => runs.filter((r) => matchesFilters(r, filters, { found: null, now, maintenance })).map((r) => r.id);
+
+  it('masqués par défaut, comptés à part', () => {
+    assert.deepEqual(ids(EMPTY_FILTERS), ['w1']);
+    assert.equal(maintenanceHidden(runs, EMPTY_FILTERS, { found: null, now, maintenance }), 2);
+    assert.equal(maintenanceHidden(runs, { ...EMPTY_FILTERS, groups: ['pannes'] }, { found: null, now, maintenance }), 1);
+  });
+
+  it('« Afficher la maintenance » (maintenance=1) les montre ; plus rien de masqué', () => {
+    assert.deepEqual(ids({ ...EMPTY_FILTERS, maintenance: true }), ['m1', 'm2', 'w1']);
+    assert.equal(maintenanceHidden(runs, { ...EMPTY_FILTERS, maintenance: true }, { found: null, now, maintenance }), 0);
+  });
+
+  it('une action choisie l’emporte : le filtre Action ne ment pas', () => {
+    assert.deepEqual(ids({ ...EMPTY_FILTERS, action: 'sante' }), ['m1', 'm2']);
+  });
+
+  it('les tuiles ne comptent pas la maintenance masquée', () => {
+    assert.equal(groupCounts(runs, EMPTY_FILTERS, { found: null, now, maintenance }).get('pannes'), undefined);
+  });
+
+  it('URL : maintenance=1 aller-retour, écrite après group ; un filtre actif', () => {
+    const state = parseFilters('?group=pannes&maintenance=1');
+    assert.equal(state.maintenance, true);
+    assert.equal(toSearch(state), 'group=pannes&maintenance=1');
+    assert.equal(isActive({ ...EMPTY_FILTERS, maintenance: true }), true);
+  });
+});
+
+describe('Vue « À décider » (view=a-decider, ADR-0058)', () => {
+  it('URL : lue et réécrite en dernier ; seule, elle n’est pas un filtre de la liste', () => {
+    const state = parseFilters('?view=a-decider');
+    assert.equal(state.decide, true);
+    assert.equal(toSearch(state), 'view=a-decider');
+    assert.equal(isActive(state), false);
+    assert.equal(toSearch({ ...state, unread: true }), 'unread=1&view=a-decider');
+    assert.equal(parseFilters('?view=autre').decide, false);
   });
 });
 

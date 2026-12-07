@@ -97,19 +97,19 @@ describe('composants et CSS', () => {
   const rowTsx = read('components', 'HistoryRow.tsx');
   const css = bare(read('history.css'));
 
-  it('le bouton « Auto » est dans la barre large (à côté de « Non lus ») et dans le panneau compact', () => {
-    const matches = toolbar.match(/history-auto/g) ?? [];
-    assert.ok(matches.length >= 2, `history-auto attendu deux fois, vu ${matches.length}`);
-    assert.match(toolbar, /aria-pressed=\{form\.auto\}/);
-    assert.match(toolbar, /onChange\(\{ auto: !form\.auto \}\)/);
-    const wide = toolbar.indexOf('history-unread');
-    assert.ok(toolbar.indexOf('history-auto') > wide, 'après « Non lus » dans la barre large');
+  it('le bouton « Auto » est rangé dans « Plus de filtres » (#131), partagé par la barre large et le panneau compact', () => {
+    const more = read('components', 'HistoryMoreFilters.tsx');
+    assert.match(more, /history-auto/);
+    assert.match(more, /aria-pressed=\{form\.auto\}/);
+    assert.match(more, /onChange\(\{ auto: !form\.auto \}\)/);
+    assert.ok(!toolbar.includes('history-auto'), 'plus dans la ligne d’outils');
+    assert.equal((toolbar.match(/<MoreFiltersPanel/g) ?? []).length, 2, 'panneau monté dans la barre large et dans la compacte');
   });
 
-  it('la ligne porte la puce, avec infobulle, avant la puce du modèle', () => {
+  it('la ligne porte la puce, avec infobulle ; la puce du modèle a quitté la ligne (#131)', () => {
     assert.match(rowTsx, /autoChip\(run\)/);
     assert.match(rowTsx, /history-tag history-tag--auto/);
-    assert.ok(rowTsx.indexOf('history-tag--auto') < rowTsx.indexOf('history-tag--model'));
+    assert.ok(!rowTsx.includes('history-tag--model'));
   });
 
   it('CSS : puce en plaque nuit, jamais une couleur de statut ; pictogramme du filtre', () => {

@@ -1,5 +1,5 @@
-// Données dérivées de l'accueil (« Le QG d'iZy », DESIGN.md, Layout > Accueil) : horloge, réglages de persona,
-// familles d'outils, passages planifiés et recharge, pannes récentes. Rien n'est inventé : tout vient de l'API
+// Données dérivées de l'Accueil (« Le QG d'iZy », DESIGN.md, Layout > Accueil) : horloge, réglages de persona,
+// familles d'outils, passages planifiés et recharge. Rien n'est inventé : tout vient de l'API
 // (`/api/runs`, `/api/inbox`, `/api/actions`, `/api/persona`) ; ce module ne fait que trier et mettre en forme.
 import { useEffect, useState } from 'react';
 import type { ActionSummary, RunStatus, RunSummary } from './api.ts';
@@ -14,10 +14,6 @@ export const DAY_MS = 86_400_000;
 
 /** Places d'exécution du serveur (`DEFAULT_MAX_RUNS` de `src/runs/queue.ts`) : l'API ne les expose pas encore. */
 export const MAX_RUNS = 3;
-
-/** Statuts d'une panne au sens de l'accueil : panne, échec, délai dépassé. */
-export const FAILING: readonly RunStatus[] = ['PANNE', 'ECHEC', 'TIMEOUT'];
-export const isFailing = (status: RunStatus): boolean => FAILING.includes(status);
 
 /** Horloge de l'affichage : le texte vieillit sans recharger les données. */
 export function useNow(intervalMs: number): number {
@@ -72,28 +68,6 @@ export function hm(time: number): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
-/** Pas possibles des graduations de la frise « Aujourd'hui », du plus fin au plus large. */
-const TICK_STEPS_MS = [1_800_000, 3_600_000, 7_200_000, 10_800_000, 14_400_000, 21_600_000];
-/** Au-delà, les heures se chevauchent sur une carte « En cours » de 400 px. */
-const MAX_TICKS = 11;
-
-/**
- * Graduations de la frise entre `start` et `end` : le pas le plus fin (demi-heure, heure, 2, 3, 4 ou 6 heures) qui en
- * donne au plus 11, chacune alignée sur un multiple du pas depuis `midnight` (heures paires pour un pas de deux heures).
- */
-export function timelineTicks(start: number, end: number, midnight: number): number[] {
-  const at = (step: number): number[] => {
-    const ticks: number[] = [];
-    for (let t = midnight + Math.ceil((start - midnight) / step) * step; t <= end; t += step) ticks.push(t);
-    return ticks;
-  };
-  for (const step of TICK_STEPS_MS) {
-    const ticks = at(step);
-    if (ticks.length <= MAX_TICKS) return ticks;
-  }
-  return at(TICK_STEPS_MS[TICK_STEPS_MS.length - 1]);
-}
-
 const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'numeric' });
 
 /** « aujourd'hui », « demain », sinon « lun. 24/11 ». */
@@ -103,23 +77,6 @@ export function dayLabel(time: number, now: number): string {
   if (days === 1) return 'demain';
   if (days === -1) return 'hier';
   return shortDay.format(new Date(time));
-}
-
-/** « 16/11 » */
-export function dayMonth(time: number): string {
-  const date = new Date(time);
-  return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}`;
-}
-
-/** Délai relatif d'un passage : « dans 20 min », « dans 1 h 28 », « dans 3 j », « en retard ». */
-export function relIn(time: number, now: number): string {
-  const ms = time - now;
-  if (ms < 0) return 'passé';
-  const minutes = Math.round(ms / MINUTE_MS);
-  if (minutes < 60) return `dans${NBSP}${minutes}${NBSP}min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `dans${NBSP}${hours}${NBSP}h${NBSP}${String(minutes % 60).padStart(2, '0')}`;
-  return `dans${NBSP}${Math.round(ms / DAY_MS)}${NBSP}j`;
 }
 
 /** Chrono d'un run : « 04:12 », « 1:02:09 ». */

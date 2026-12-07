@@ -5,7 +5,7 @@ import { motionSeconds } from '../format.ts';
 import { createPersonaPicker, festiveAllowed, loadPersona } from '../izy/persona.ts';
 import { getIzy } from '../izy/store.ts';
 import { seasonFestive } from '../izy/useSeason.ts';
-import { historyPath } from '../routes.ts';
+import { runsPath } from '../routes.ts';
 import { CheckIcon } from './HomeIcons.tsx';
 import { Link } from './Link.tsx';
 
@@ -38,8 +38,8 @@ function useZeroLine(): string | null {
 
 /**
  * Inbox zero (DESIGN.md, « À relire », zone vide) : la plaque « Tous les CR sont lus. » sur fond OK, une phrase d'iZy,
- * le lien vers l'Historique. iZy, déjà en grand dans « En cours », joue ses confettis une fois par passage à zéro
- * (l'accueil le déclenche). Ici, un seul fondu par passage à zéro : `played` est tenu par le fournisseur de la boîte
+ * le lien vers l'onglet Runs. iZy, en tête de l'Accueil, joue ses confettis une fois par passage à zéro
+ * (l'Accueil le déclenche). Ici, un seul fondu par passage à zéro : `played` est tenu par le fournisseur de la boîte
  * et retombe quand elle se remplit. Mouvement réduit : le fondu seul.
  */
 export function InboxZero({ played }: { played: RefObject<boolean> }) {
@@ -70,7 +70,7 @@ export function InboxZero({ played }: { played: RefObject<boolean> }) {
         {line ? <figcaption className="zero__by">iZy</figcaption> : null}
       </motion.figure>
       <motion.p className="zero__link" {...fade(base * 1.5)}>
-        <Link to={historyPath()}>Parcourir l’historique</Link>
+        <Link to={runsPath()}>Voir tous les runs</Link>
       </motion.p>
     </section>
   );

@@ -1,41 +1,54 @@
 /// <reference lib="dom" />
-// Route `/decider` (#41, ADR-0038, lot H) : `parseRoute` lit le chemin et le paramètre `run` de la query string ; un id mal
-// encodé donne `run: null` (on ouvre l'écran, sans élément visé). Navigation à quatre onglets (ADR-0058) : `/runs` est la
-// liste des runs, `/historique` et `/dashboard` deviennent des redirections, l'onglet Runs reste allumé sur `/decider`.
+// Ancienne route `/decider` (#41, ADR-0038) : depuis ADR-0058, la file de décision est le filtre « À décider » de l'écran
+// Runs (`/runs?view=a-decider`). `/decider` et `/decider?run=<id>` redirigent vers cette adresse, `?run=` gardé ; un id mal
+// encodé ouvre la file sans élément visé. `/historique` et `/dashboard` sont aussi des redirections.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { decidePath } from '../web/src/decideModel.ts';
-import { dashboardPath, historyPath, isActionsTab, isRunsTab, isSubjectsTab, parseRoute, runsPath } from '../web/src/routes.ts';
+import { DECIDE_PATH, decidePath } from '../web/src/decideModel.ts';
+import { DECIDE_VIEW, parseFilters } from '../web/src/filters.ts';
+import { HISTORY_PATH, dashboardPath, historyPath, isActionsTab, isRunsTab, isSubjectsTab, parseRoute, runFromSearch, runsPath } from '../web/src/routes.ts';
 
-describe('parseRoute /decider', () => {
-  it('le chemin seul ouvre l\'écran sans élément visé, avec ou sans barre finale', () => {
-    assert.deepEqual(parseRoute('/decider'), { name: 'decide', run: null });
-    assert.deepEqual(parseRoute('/decider/'), { name: 'decide', run: null });
+describe('decidePath : le filtre « À décider » de Runs', () => {
+  it('sans run : /runs?view=a-decider, la même adresse que HISTORY_PATH et DECIDE_VIEW', () => {
+    assert.equal(decidePath(), '/runs?view=a-decider');
+    assert.equal(DECIDE_PATH, `${HISTORY_PATH}?view=${DECIDE_VIEW}`);
   });
 
-  it('?run=<id> est lu dans la query string', () => {
-    assert.deepEqual(parseRoute('/decider?run=x'), { name: 'decide', run: 'x' });
-    assert.deepEqual(parseRoute('/decider/?run=x'), { name: 'decide', run: 'x' });
-    assert.deepEqual(parseRoute('/decider', '?run=x'), { name: 'decide', run: 'x' });
-  });
-
-  it('relit ce que decidePath écrit, id encodé compris', () => {
+  it('avec un run : ?run= encodé, relu par runFromSearch, et le filtre reste « À décider »', () => {
     for (const id of ['a b', 'a&b=c', 'é/ü', '20261127-abc']) {
-      assert.deepEqual(parseRoute(decidePath(id)), { name: 'decide', run: id }, id);
+      const path = decidePath(id);
+      const search = path.slice(path.indexOf('?'));
+      assert.equal(runFromSearch(search), id, id);
+      assert.equal(parseFilters(search).decide, true, id);
+      assert.deepEqual(parseRoute(path), { name: 'runs' }, id);
     }
   });
+});
 
-  it('id mal encodé, vide ou absent : run null', () => {
-    assert.deepEqual(parseRoute('/decider?run=%E0%A4%A'), { name: 'decide', run: null });
-    assert.deepEqual(parseRoute('/decider?run=%zz'), { name: 'decide', run: null });
-    assert.deepEqual(parseRoute('/decider?run='), { name: 'decide', run: null });
-    assert.deepEqual(parseRoute('/decider?autre=1'), { name: 'decide', run: null });
+describe('ancienne adresse /decider : redirection vers le filtre', () => {
+  it('le chemin seul, avec ou sans barre finale', () => {
+    assert.deepEqual(parseRoute('/decider'), { name: 'redirect', to: '/runs?view=a-decider' });
+    assert.deepEqual(parseRoute('/decider/'), { name: 'redirect', to: '/runs?view=a-decider' });
+  });
+
+  it('?run=<id> est gardé, encodé, dans la query string ou à part', () => {
+    assert.deepEqual(parseRoute('/decider?run=x'), { name: 'redirect', to: '/runs?view=a-decider&run=x' });
+    assert.deepEqual(parseRoute('/decider/?run=x'), { name: 'redirect', to: '/runs?view=a-decider&run=x' });
+    assert.deepEqual(parseRoute('/decider', '?run=x'), { name: 'redirect', to: '/runs?view=a-decider&run=x' });
+    assert.deepEqual(parseRoute('/decider?run=a%20b'), { name: 'redirect', to: decidePath('a b') });
+  });
+
+  it('id mal encodé, vide ou absent : la file seule', () => {
+    for (const path of ['/decider?run=%E0%A4%A', '/decider?run=%zz', '/decider?run=', '/decider?autre=1']) {
+      assert.deepEqual(parseRoute(path), { name: 'redirect', to: '/runs?view=a-decider' }, path);
+    }
   });
 
   it('les autres routes sont inchangées, query string comprise', () => {
     assert.deepEqual(parseRoute('/'), { name: 'home' });
     assert.deepEqual(parseRoute('/runs?status=PANNE'), { name: 'runs' });
+    assert.deepEqual(parseRoute('/runs?view=a-decider&run=x'), { name: 'runs' });
     assert.deepEqual(parseRoute('/runs/a%20b'), { name: 'run', id: 'a b' });
     assert.deepEqual(parseRoute('/decider-autre'), { name: 'not-found' });
   });
@@ -60,14 +73,11 @@ describe('liste des runs et anciennes adresses (ADR-0058)', () => {
     assert.deepEqual(parseRoute('/dashboard/?x=1'), { name: 'redirect', to: '/' });
     assert.equal(dashboardPath(), '/');
   });
-  it('/decider reste l’écran de décision (futur filtre de Runs)', () => {
-    assert.deepEqual(parseRoute('/decider?run=x'), { name: 'decide', run: 'x' });
-  });
 });
 
 describe('onglets allumés (ADR-0058)', () => {
-  it('Runs : liste, détail d’un run et /decider ; rien d’autre', () => {
-    for (const path of ['/runs', '/runs?status=OK', '/runs/x', '/decider', '/decider?run=x']) assert.equal(isRunsTab(parseRoute(path)), true, path);
+  it('Runs : liste (filtre « À décider » compris) et détail d’un run ; rien d’autre', () => {
+    for (const path of ['/runs', '/runs?status=OK', '/runs?view=a-decider', '/runs/x']) assert.equal(isRunsTab(parseRoute(path)), true, path);
     for (const path of ['/', '/actions', '/sujets', '/qualite']) assert.equal(isRunsTab(parseRoute(path)), false, path);
   });
   it('Lancer : liste, fiche d’une action et Qualité', () => {

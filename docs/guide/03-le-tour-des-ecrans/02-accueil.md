@@ -1,0 +1,40 @@
+# Accueil (`/`)
+
+L'écran d'arrivée (ADR-0058, #131). Il réunit l'ancien écran « Aujourd'hui » (#48, ADR-0055) et l'ancien Dashboard, et répond à une question : qu'est-ce qui m'attend, là, maintenant ? Il se lit de haut en bas dans l'ordre de la boucle : ce qui bloque, ce qui tourne, ce qui est à relire, puis les sujets, l'agenda et ce qui peut attendre. L'ancienne adresse `/dashboard` mène ici.
+
+**En tête**, iZy en grand avec sa bulle, la seule de l'écran (un clic passe à la réplique suivante ; les répliques sont celles de `persona.yaml`), le titre « Accueil » avec la date et l'heure, et à droite le bouton principal « Lancer une action », qui ouvre l'onglet Lancer. `Ctrl K`, de n'importe où, ouvre la palette.
+
+**Ce qui bloque.** Un seul bloc, rouge quand il y a quelque chose, avec une ligne par point, dans cet ordre :
+
+1. les problèmes du poste qui bloquent un geste, en phrase de PO (« Outlook est déconnecté. Les actions qui passent par Outlook ne peuvent pas tourner. »), avec la réparation (la commande à copier dans PowerShell, ou le geste en phrase), leur âge, et « Ouvrir le run » quand le problème vient d'un run. Le bandeau des problèmes n'est pas affiché sur l'Accueil : ce bloc le remplace. Quand le serveur ne répond plus, la ligne est « iZy OS ne répond plus. L'écran peut être périmé, et rien ne se lance. », avec la commande qui relance la tâche du serveur ;
+2. les runs tombés en panne, en échec ou en délai dépassé depuis 24 h, pas encore lus et pas encore rejoués, en une seule ligne. Une panne seule donne son action et sa cause, et « Voir le CR » ; plusieurs donnent leur nombre et leurs actions (« Sonde d'agenda (2) et Relevé Datadog. »), et « Voir les pannes » ouvre la liste des runs filtrée sur ces statuts. Un CR lu ou rejoué sort du bloc ;
+3. les décisions en attente, en une ligne : « 3 décisions vous attendent », la file résumée par nature avec deux actions nommées au plus (« 2 runs proposent des écritures (Règles communes, Relevé Datadog) et 1 run attend vos réponses (Sprint planning). »), l'âge de la plus ancienne, et « Décider », qui ouvre la file « À décider ».
+
+Sans rien de tout ça, une ligne calme : « Rien ne bloque. Aucune décision en attente, aucune panne récente, poste en ordre. » Les points à surveiller du poste (login qui expire bientôt, Claude lent à démarrer, connecteurs pas vérifiés depuis longtemps…) ne bloquent aucun geste : ils sont repliés en bas du bloc, « 2 points à surveiller · ne bloquent aucun geste », et se déplient en une phrase chacun, avec la réparation. C'est le seul endroit où ils se lisent quand rien ne bloque.
+
+**En cours.** Le run qui tourne : son statut, la clé du ticket s'il y en a une dans les paramètres, son titre (lien vers le run), l'heure de lancement, son sujet, « relance » ou « suite » le cas échéant, le chrono, la « Dernière action » (outil, argument, âge ; la phrase de l'agent quand il a écrit) et la jauge du délai (« 12 min sur 45 · délai à 12:01 »). « Suivre le run » ouvre l'écran du run, où se trouve « Arrêter ». Les autres runs actifs et la file (« En file · n° 2 ») viennent dessous. Sans run : « Aucun run en cours. Dernier run : « … », OK à 10:42. » et « Voir le dernier run ». En pied, le prochain passage planifié : « Prochain passage 11:00 » et l'action, qui mène à sa fiche.
+
+**À relire.** Le compteur « N CR non lus » et la liste des comptes rendus finis à relire, le plus ancien d'abord : statut, titre (lien vers le CR), résumé de l'agent, puce des propositions quand il y en a, et l'âge. Les décisions n'y sont pas (elles sont dans « Ce qui bloque »), ni les pannes déjà comptées en haut. Cinq lignes, puis « N de plus ». Une ligne en retard porte « J+10 » (jours d'attente). Le seuil est `reglages.oubli_jours` de `persona.yaml` (3 jours par défaut) ; le pied dit « N en attente depuis plus de 3 jours, marqués J+. » ou « Aucun CR en attente depuis plus de 3 jours. ». Une marque s'allume sur un CR arrivé pendant que l'écran est ouvert. Le bouton « Lu » d'une ligne apparaît au survol et au focus ; « Tout marquer lu » vide la liste. Quand tout est lu : un grand « 0 », iZy content, une réplique et « Voir tous les runs ».
+
+**Sujets récents.** Les sujets suivis sur lesquels il y a eu un run, du plus récent au plus ancien : quatre au plus (trois sur un écran de 375 px), chacun avec sa dernière activité et son étape suivante. « Tous les sujets » mène au reste. Sans sujet suivi actif, le bloc ne s'affiche pas.
+
+**Agenda.** La route du jour : une étape par réunion, avec l'heure de début, la durée et l'heure de fin, « en cours » ou « passée », « Rejoindre » quand la réunion a un lien (nouvel onglet), et un trait « maintenant » à l'heure qu'il est. Il n'y a pas de compte à rebours. Au bout de la ligne, le support de la réunion, quand le fournisseur dit quelle action la prépare :
+
+- **Ouvrir le support** : la préparation est prête ; le bouton ouvre le premier `.pptx` produit (sinon le premier fichier) dans l'application associée. Dessous, l'heure à laquelle il a été prêt (« après le début » s'il est arrivé en retard) et un lien vers l'élément d'« À décider » tant que le brouillon n'est pas relu ;
+- **Préparation en cours** : le run tourne, le lien l'ouvre ;
+- **Préparation à décider** : le run attend une réponse ou une validation, le lien ouvre « À décider » ;
+- **Préparation échouée** : le lien ouvre le CR, et « Préparer de nouveau » relance ;
+- **Préparer** : rien n'a encore été préparé pour ce jour. Le bouton ouvre une confirmation sur place (action, date, modèle) ; « Lancer la préparation » lance l'action avec la date de la réunion, comme le formulaire de lancement.
+
+Le support est le dernier run de l'action de préparation dont l'échéance est le jour de la réunion (clé `echeance` du manifeste, ADR-0054). Sous la route, le prochain jour lu, replié : « Demain » (ou la date pour un jour plus lointain) et « 3 réunions · 1 support prêt » ; un clic le déplie. L'heure de la lecture n'est pas écrite : elle se lit en infobulle sur le compte de réunions (« Agenda lu à 08:02 », « Lecture en cours… », « Lecture échouée à 08:02 · agenda lu hier à 17:00 »), et un pictogramme signale une liste d'un jour précédent ou une lecture échouée. Le bloc ne s'affiche pas sans action qui fournit l'agenda, ni quand il n'y a aucune réunion aujourd'hui et aucun jour suivant lu.
+
+**Ensuite.** Ce qui peut attendre : les endroits où quelqu'un attend ma réponse hors d'iZy OS (pour AgentPO : les commentaires Jira qui me mentionnent sans réponse de ma part). Le bloc est replié ; sa ligne dit le compte et l'ancienneté (« 11 attentes ailleurs, la plus ancienne depuis 27 j »). Déplié, il montre les trois plus anciennes, avec la source, l'auteur, un extrait et l'ancienneté, puis « Voir les N autres ». Un clic ouvre l'élément dans un nouvel onglet ; iZy OS n'y fait aucun geste et ne garde aucune marque. La fraîcheur de la lecture est en infobulle, comme pour l'agenda. Sans action qui fournit les attentes, ou sans attente, le bloc ne s'affiche pas.
+
+**Quand l'agenda et les attentes se relisent.** Au démarrage du serveur si la dernière lecture a plus de 30 minutes (en dehors des créneaux planifiés proches), et une fois quand l'écran s'ouvre, onglet visible, sur une lecture d'un jour précédent. Il n'y a ni lecture périodique ni bouton « Rafraîchir » sur l'Accueil. Une lecture réussie est silencieuse : ni « À relire », ni toast, ni « À décider ». Une lecture échouée est un run en panne comme un autre : elle entre dans « Ce qui bloque ».
+
+**Ce qui n'est pas ici.** La to-do Notion est sur `/sujets`. Les déclencheurs cloud sont dans l'onglet Lancer. Le bandeau Autonomie et sa pause sont dans « À décider ». Les runs du jour se lisent dans l'onglet Runs. Rien ne part de cet écran sans un geste : il lit, ouvre un fichier ou un lien, marque un CR lu, et lance une préparation par le chemin habituel.
+
+Sous 1180 px, les blocs passent en une colonne ; sous 820 px, iZy rétrécit et le support d'une réunion passe sous son titre.
+
+---
+[Sommaire](../../guide-utilisateur.md)

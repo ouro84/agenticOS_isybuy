@@ -25,7 +25,6 @@ class FakeStorage implements StorageLike {
 }
 
 const VUE = 'agenticos:historique:vue:v1' satisfies ViewPrefKey;
-const RELEVE = 'agenticos:historique:releve:v1' satisfies ViewPrefKey;
 const CARTE = 'agenticos:actions:carte:v1' satisfies ViewPrefKey;
 const REGARDER = 'agenticos:actions:regarder:v1' satisfies ViewPrefKey;
 
@@ -36,7 +35,7 @@ describe('Préférences d’affichage : défauts', () => {
   it('les quatre clés sans valeur donnent leur défaut', () => {
     const storage = new FakeStorage();
     assert.equal(readViewPref(VUE, VIEWS, 'jour', storage), 'jour');
-    assert.equal(readViewPref(RELEVE, FOLD, 'replie', storage), 'replie');
+    assert.equal(readViewPref(REGARDER, FOLD, 'replie', storage), 'replie');
     assert.equal(readViewPref(CARTE, FOLD, 'replie', storage), 'replie');
     assert.equal(readViewPref(REGARDER, FOLD, 'ouvert', storage), 'ouvert');
   });
@@ -59,7 +58,7 @@ describe('Préférences d’affichage : lecture et écriture', () => {
 
   it('une valeur stockée relue telle quelle par la clé voisine ne fuit pas', () => {
     const storage = new FakeStorage();
-    writeViewPref(RELEVE, 'ouvert', storage);
+    writeViewPref(REGARDER, 'ouvert', storage);
     assert.equal(readViewPref(CARTE, FOLD, 'replie', storage), 'replie');
   });
 });
@@ -101,8 +100,8 @@ describe('Préférences d’affichage : stockage défaillant', () => {
     const storage = new FakeStorage();
     storage.failWrites = true;
     storage.failReads = true;
-    writeViewPref(RELEVE, 'ouvert', storage);
-    assert.equal(readViewPref(RELEVE, FOLD, 'replie', storage), 'ouvert');
+    writeViewPref(REGARDER, 'ouvert', storage);
+    assert.equal(readViewPref(REGARDER, FOLD, 'replie', storage), 'ouvert');
   });
 
   it('stockage nul : l’écriture tient en mémoire', () => {

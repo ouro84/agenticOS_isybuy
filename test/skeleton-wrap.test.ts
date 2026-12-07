@@ -50,10 +50,6 @@ describe('sous-titres et comptes en squelette', () => {
     const src = read('components/SubjectsView.tsx');
     assert.ok(/useDelayedSkeleton\(waiting\)/.test(src) && /SkeletonLine/.test(src));
   });
-  it('Annonciateur : chiffres des voyants', () => {
-    const src = read('components/HomeAnnunciator.tsx');
-    assert.ok(/SkeletonLine/.test(src) && /useDelayedSkeleton/.test(src));
-  });
   it('tokens.css renvoie à l’ADR-0036', () => {
     assert.match(read('tokens.css'), /Mouvement[^\n]*ADR-0036/);
   });

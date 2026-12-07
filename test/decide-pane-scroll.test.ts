@@ -1,4 +1,4 @@
-// Volet de droite de /decider : un `.panel` dessine son fond et son cadre avec ::before/::after en `position:absolute`
+// Volet de droite du filtre « À décider » de Runs : un `.panel` dessine son fond et son cadre avec ::before/::after en `position:absolute`
 // (styles.css). Si le panel lui-même défile, ces pseudo-éléments défilent avec le contenu : la carte blanche s'arrête à
 // la hauteur visible et la fin de la question (source, commentaire, barre d'actions) retombe sur le fond de la page.
 // Le défilement doit donc vivre dans un conteneur interne.

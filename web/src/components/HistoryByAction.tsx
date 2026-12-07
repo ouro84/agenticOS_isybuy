@@ -2,7 +2,6 @@ import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ActionRunGroup } from '../filters.ts';
 import { formatAgo, plural, statusLabel } from '../format.ts';
-import { providerLabel } from '../provider.ts';
 import type { RunSummary } from '../api.ts';
 import type { RunGroup } from './HistoryView.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
@@ -32,7 +31,7 @@ function actionSummary(group: ActionRunGroup<RunSummary>, now: number): string {
 }
 
 /**
- * Vue « par action » de l'Historique (ADR-0034 §4, D80 et D122) : un bloc par action, sur tout le filtre, du plus
+ * Vue « par action » de la liste des runs (ADR-0034 §4, D80 et D122) : un bloc par action, sur tout le filtre, du plus
  * récent au plus ancien. Le dernier run se montre ; les précédents se déplient. Ni fenêtre de 14 jours ni « jours de plus ».
  */
 export function HistoryByAction({ blocks, now, renderRow }: Props) {
@@ -73,7 +72,6 @@ function ActionBlockView({ group, rows, now, open, onToggle, renderRow }: BlockP
         <h2 className="agroup__title" id={titleId}>
           {group.label}
         </h2>
-        <span className="history-provider">{providerLabel(group.provider)}</span>
         <span className="agroup__sum num">{actionSummary(group, now)}</span>
         <span className="agroup__strip" aria-hidden="true">
           {strip.map((run) => (

@@ -1,4 +1,4 @@
-// Gabarits de l'accueil, de la boîte et de la to-do (#78, lot 4). Pour chaque gabarit, les classes de mise en page de
+// Gabarits de l'Accueil et de la to-do de /sujets (#78, lot 4). Pour chaque gabarit, les classes de mise en page de
 // l'application qu'il réutilise : test/skeleton-templates-home.test.ts vérifie qu'elles existent encore dans les
 // feuilles de style (un gabarit qui dérive de la vraie page ferait sauter l'écran à l'arrivée des données).
 
@@ -7,17 +7,13 @@ export interface HomeTemplate {
 }
 
 export const HOME_TEMPLATES = {
-  /** Corps de « À relire » : jauge, urgence, propositions, groupes de lignes, pied. */
+  /** Corps d'« À relire » : lignes, pied. */
   inbox: {
-    classes: ['loot', 'urgency', 'props', 'ingroup', 'ingroup__head', 'ingroup__rows', 'inrow', 'inrow__main', 'inrow__label', 'inrow__meta', 'inrow__age', 'inrow__read', 'num', 'zone-foot', 'zone-foot__note'],
+    classes: ['inrows', 'inrow', 'inrow__main', 'inrow__label', 'inrow__age', 'inrow__read', 'zone-foot', 'zone-foot__note'],
   },
-  /** Bande « Sujets récents » de l'accueil : tête, quatre tuiles, pied. */
+  /** « Sujets récents » de l'Accueil : quatre tuiles. */
   subjectsBand: {
-    classes: ['sj-band', 'sj-band__head', 'sj-band__lede', 'sj-band__list', 'sj-band__go', 'sj-band__count', 'sj-tile', 'sj-tile__top', 'sj-tile__title', 'sj-tile__last', 'sj-tile__step', 'sj-tile__next', 'sj-tile__k', 'num'],
-  },
-  /** Bande « To-do Notion » de l'accueil. */
-  todoStrip: {
-    classes: ['td-strip', 'td-strip__head', 'td-strip__count', 'td-strip__now', 'td-strip__item', 'td-strip__others-li', 'td-strip__others', 'td-strip__go', 'td-state', 'td-nstat', 'num'],
+    classes: ['sj-band', 'sj-band__list', 'sj-tile', 'sj-tile__title', 'sj-tile__last', 'sj-tile__next', 'sj-tile__k'],
   },
   /** Section « À faire dans Notion » de /sujets : bandeau d'état et trois couloirs. */
   todoBand: {

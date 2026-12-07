@@ -28,7 +28,7 @@ export interface NotionLineView {
   /** Run vers lequel pointe le lien de la ligne (suivre, décider, voir le CR en échec) ; null sans lien. */
   runId: string | null;
   runLabel: string | null;
-  /** Chemin du lien quand il ne mène pas à la page du run (D193 : `/decider?run=<id>`) ; null : lien vers le run. */
+  /** Chemin du lien quand il ne mène pas à la page du run (D193 : `/runs?view=a-decider&run=<id>`, par `decidePath`) ; null : lien vers le run. */
   runTo: string | null;
   /** Unique URL candidate du CR : bouton « Rattacher à ». */
   candidateUrl: string | null;

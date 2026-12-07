@@ -1,4 +1,4 @@
-// Gabarits de squelette de l'accueil, de la boîte et de la to-do (#78, lot 4, ADR-0036). Chaque gabarit pose les
+// Gabarits de squelette de l'Accueil et de la to-do de /sujets (#78, lot 4, ADR-0036). Chaque gabarit pose les
 // primitives de Skeleton.tsx dans les vraies classes de mise en page (home.css, home-subjects.css, todo.css) : mêmes
 // grilles, mêmes en-têtes écrits en dur, rien ne saute à l'arrivée des données. Les classes sont listées dans
 // skeletons/homeTemplates.ts et vérifiées par test/skeleton-templates-home.test.ts.
@@ -9,8 +9,8 @@ import { Panel, ZoneHeader } from '../Hud.tsx';
 
 const BUTTON_S = 'var(--control-height-s)';
 
-/** Une ligne de la boîte : pastille, libellé, méta, âge, place du bouton « Lu » (réservée, comme en vrai). */
-function InboxRowSkeleton({ late = false, chip = false }: { late?: boolean; chip?: boolean }) {
+/** Une ligne d'« À relire » : pastille, libellé, résumé, âge, place du bouton « Lu » (réservée, comme en vrai). */
+function InboxRowSkeleton({ late = false }: { late?: boolean }) {
   return (
     <li className="inrow">
       <SkeletonPill width="6rem" />
@@ -18,9 +18,7 @@ function InboxRowSkeleton({ late = false, chip = false }: { late?: boolean; chip
         <span className="inrow__label">
           <SkeletonLine width="70%" />
         </span>
-        <span className="inrow__meta">
-          {chip ? <SkeletonLine inline width="8ch" /> : <SkeletonLine width="35%" />}
-        </span>
+        <SkeletonLine width="45%" />
       </span>
       <span className="inrow__age">
         <SkeletonLine inline width={late ? '3.4ch' : '9ch'} />
@@ -30,49 +28,19 @@ function InboxRowSkeleton({ late = false, chip = false }: { late?: boolean; chip
   );
 }
 
-const INBOX_GROUPS: Array<Array<{ late?: boolean; chip?: boolean }>> = [[{ chip: true }], [{ late: true }, {}], [{ late: true }, {}], [{}, {}]];
-
-/** Corps de « À relire » (la plaque et son titre sont les vrais) : jauge, urgence, propositions, groupes, pied. */
+/** Corps d'« À relire » (la plaque et son titre sont les vrais) : trois lignes, puis le pied. */
 export function InboxBodySkeleton() {
   return (
     <>
-      <div className="loot">
-        <SkeletonBlock height="100%" />
-      </div>
-      <p className="urgency">
-        <SkeletonBlock width="18px" height="18px" />
-        <span style={{ flex: 1 }}>
-          <SkeletonLine width="95%" />
-        </span>
-      </p>
-      <span className="props">
-        <SkeletonBlock width="18px" height="18px" />
-        <span>
-          <SkeletonLine width="11rem" />
-        </span>
-        <b className="num">
-          <SkeletonLine inline width="1ch" />
-        </b>
-      </span>
-      {INBOX_GROUPS.map((rows, group) => (
-        <section className="ingroup" key={group}>
-          <h3 className="ingroup__head">
-            <span>
-              <SkeletonLine inline width="6ch" />
-            </span>
-            <b className="num">
-              <SkeletonLine inline width="1ch" />
-            </b>
-          </h3>
-          <ul className="ingroup__rows">
-            {rows.map((row, index) => (
-              <InboxRowSkeleton key={index} late={row.late} chip={row.chip} />
-            ))}
-          </ul>
-        </section>
-      ))}
+      <ul className="inrows">
+        <InboxRowSkeleton late />
+        <InboxRowSkeleton />
+        <InboxRowSkeleton />
+      </ul>
       <div className="zone-foot">
-        <span className="zone-foot__note">Tri par urgence, les plus anciens d’abord</span>
+        <span className="zone-foot__note">
+          <SkeletonLine inline width="22ch" />
+        </span>
         <SkeletonBlock width="8.5rem" height={BUTTON_S} cut="var(--cut-btn)" />
       </div>
     </>
@@ -83,18 +51,12 @@ function SubjectTileSkeleton() {
   return (
     <li>
       <span className="sj-tile">
-        <span className="sj-tile__top">
-          <SkeletonBlock width="26px" height="26px" cut="var(--cut-slot)" />
-          <span className="sj-tile__title" style={{ flex: 1, display: 'block' }}>
-            <SkeletonLine width="90%" />
-            <SkeletonLine width="55%" />
-          </span>
+        <span className="sj-tile__title">
+          <SkeletonLine width="90%" />
+          <SkeletonLine width="55%" />
         </span>
         <span className="sj-tile__last">
           <SkeletonPill width="4.6rem" />
-          <span className="sj-tile__step">
-            <SkeletonLine inline width="10ch" />
-          </span>
           <time>
             <SkeletonLine inline width="11ch" />
           </time>
@@ -103,7 +65,6 @@ function SubjectTileSkeleton() {
           <span className="sj-tile__k">
             <SkeletonLine inline width="5ch" />
           </span>
-          <SkeletonBlock width="16px" height="16px" />
           <b>
             <SkeletonLine inline width="7ch" />
           </b>
@@ -113,74 +74,16 @@ function SubjectTileSkeleton() {
   );
 }
 
-/** Bande « Sujets récents » : la plaque, son titre et sa légende sont les vrais, quatre tuiles attendent. */
+/** « Sujets récents » : la plaque et son titre sont les vrais, quatre tuiles attendent. */
 export function SubjectsBandSkeleton() {
   return (
     <Panel className="sj-band">
-      <div className="sj-band__head">
-        <ZoneHeader title="Sujets récents" />
-        <p className="sj-band__lede">Ce sur quoi vous travaillez, par dernier run</p>
-      </div>
+      <ZoneHeader title="Sujets récents" />
       <ol className="sj-band__list">
         {[0, 1, 2, 3].map((index) => (
           <SubjectTileSkeleton key={index} />
         ))}
       </ol>
-      <div className="sj-band__go">
-        <p className="sj-band__count">
-          <b className="num">
-            <SkeletonLine inline width="1.2ch" />
-          </b>{' '}
-          suivis
-        </p>
-        <SkeletonBlock width="9rem" height={BUTTON_S} cut="var(--cut-btn)" />
-      </div>
-    </Panel>
-  );
-}
-
-/** Bande « To-do Notion » de l'accueil : trois lignes Now, la ligne d'état et la place du geste Rafraîchir. */
-export function TodoStripSkeleton() {
-  return (
-    <Panel className="td-strip">
-      <div className="td-strip__head">
-        <ZoneHeader title="To-do Notion" />
-        <p className="td-strip__count">
-          <b className="num">
-            <SkeletonLine inline width="2ch" />
-          </b>{' '}
-          lignes ·{' '}
-          <b className="num">
-            <SkeletonLine inline width="1ch" />
-          </b>{' '}
-          Now
-        </p>
-      </div>
-      <ul className="td-strip__now">
-        {[0, 1, 2].map((index) => (
-          <li key={index}>
-            <span className="td-strip__item">
-              <span>
-                <SkeletonLine width="80%" />
-              </span>
-              <span className="td-nstat" style={{ background: 'none', padding: 0 }}>
-                <SkeletonBlock width="4.5rem" height="20px" cut="var(--cut-xs)" />
-              </span>
-            </span>
-          </li>
-        ))}
-        <li className="td-strip__others-li">
-          <span className="td-strip__others">
-            <SkeletonLine inline width="6ch" />
-          </span>
-        </li>
-      </ul>
-      <div className="td-strip__go">
-        <p className="td-state">
-          <SkeletonLine inline width="7ch" />
-        </p>
-        <SkeletonBlock width="7.5rem" height={BUTTON_S} cut="var(--cut-btn)" />
-      </div>
     </Panel>
   );
 }

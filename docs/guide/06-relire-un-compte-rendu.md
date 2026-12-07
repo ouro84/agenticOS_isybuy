@@ -30,7 +30,7 @@ Pour `brief-etat`, le verdict décrit l'état du brief observé, pas la qualité
 
 ## iZy, le son et les toasts
 
-Par défaut, iZy est le petit robot à visière ; il peut prendre les traits d'un autre avatar (voir « Choisir l'avatar d'iZy » plus bas). Sur l'accueil, il est en grand dans le panneau « En cours » ; ailleurs, il est en miniature à droite de la barre haute. Il apparaît aussi sur l'écran Run (carte iZy en direct, bandeau de fin) et dans les toasts. Il a six états, qui se lisent à sa forme (sans compter sur la couleur), et le nom de l'état est écrit à côté (« iZy · au travail ») :
+Par défaut, iZy est le petit robot à visière ; il peut prendre les traits d'un autre avatar (voir « Choisir l'avatar d'iZy » plus bas). Sur l'Accueil, il est en grand en tête de page, avec sa bulle ; ailleurs, il est en miniature à droite de la barre haute. Il apparaît aussi sur l'écran Run (carte iZy en direct, bandeau de fin) et dans les toasts. Il a six états, qui se lisent à sa forme (sans compter sur la couleur), et le nom de l'état est écrit à côté (« iZy · au travail ») :
 
 | État | Forme | Ce que ça veut dire |
 |---|---|---|
@@ -64,7 +64,7 @@ Le son de fin de run est **coupé par défaut** (depuis le 20 novembre 2026). Le
 
 Quand un run finit :
 
-- un toast apparaît en bas à droite (sur l'accueil d'un écran large, à partir de 1680 px, il se loge dans la barre haute), avec iZy dans l'état de l'événement, le statut, la phrase de résultat de l'agent (sinon la cause ou la durée), un bouton (« Ouvrir le CR », ou « Décider » pour un CR à valider) et une croix. Il reste de 4 à 12 secondes selon le statut (OK 6 s, ARRETE 4 s, panne 12 s), en pause au survol et au focus ; trois toasts au plus, le plus récent en haut. `Alt+O` ouvre le dernier, `Échap` ferme celui qui a le focus. Un lecteur d'écran les annonce poliment, sans couper une lecture en cours, même pour une panne ;
+- un toast apparaît en bas à droite, avec iZy dans l'état de l'événement, le statut, la phrase de résultat de l'agent (sinon la cause ou la durée), un bouton (« Ouvrir le CR », ou « Décider » pour un CR à valider) et une croix. Il reste de 4 à 12 secondes selon le statut (OK 6 s, ARRETE 4 s, panne 12 s), en pause au survol et au focus ; trois toasts au plus, le plus récent en haut. `Alt+O` ouvre le dernier, `Échap` ferme celui qui a le focus. Un lecteur d'écran les annonce poliment, sans couper une lecture en cours, même pour une panne ;
 - si le son est activé, une sonnette discrète retentit, un seul onglet sonne même si plusieurs sont ouverts ;
 - le titre de l'onglet porte le nombre de CR à relire ;
 - si l'onglet était caché, aucun toast ne s'affiche : une lampe sarcelle s'allume sur l'angle de l'icône de l'onglet (le logo iZy OS, plaque sarcelle et « Z »), et s'éteint quand je reviens.
@@ -75,7 +75,7 @@ Si le détail du run est déjà ouvert, pas de toast : le tampon du statut se po
 
 - **Le bonnet.** Un bonnet rouge à pompon crème remplace l'antenne d'iZy, dans ses six états. Il suit sa pose et ne bouge pas tout seul. Hors ligne, le rouge s'éteint ; l'état se lit toujours à la forme, pas à la couleur.
 - **La guirlande.** Une guirlande d'ampoules pend sous la barre haute, sur tous les écrans : cinq festons, des ampoules aux couleurs des statuts (sans rouge). Elle est statique, sans clic, et ne s'affiche qu'en décembre.
-- **La neige à l'inbox zero.** Quand la boîte des CR s'affiche vide (ouverture de l'accueil, ou passage de non vide à vide), une chute de flocons tombe une fois, pendant 4 secondes au plus : 30 flocons, ou 20 sur une fenêtre de 600 px de large ou moins. Elle ne revient pas tant que la boîte reste vide au fil des relectures, ne capte aucun clic, et passe sous les toasts et la palette. Rien ne tombe quand le système demande de réduire les animations.
+- **La neige à l'inbox zero.** Quand « À relire » s'affiche vide (ouverture de l'Accueil, ou passage de non vide à vide), une chute de flocons tombe une fois, pendant 4 secondes au plus : 30 flocons, ou 20 sur une fenêtre de 600 px de large ou moins. Elle ne revient pas tant que la boîte reste vide au fil des relectures, ne capte aucun clic, et passe sous les toasts et la palette. Rien ne tombe quand le système demande de réduire les animations.
 - **Les répliques de saison.** Cinq événements (un run OK, un lot terminé, l'inbox zero, le début de journée avec ou sans CR) mêlent des répliques de fête à leurs répliques habituelles : environ quatre tirages sur dix (0,4 par défaut, réglable dans `persona.yaml`). Jamais sur une panne, jamais quand iZy est hors ligne, et pas non plus quand un lot mêle un statut autre que OK. Elles se réécrivent dans `persona.yaml` comme les autres, rechargées à chaud.
 
 Pour tout couper, une seule préférence, « Tenue de Noël ». Dans le menu d'iZy (un clic sur iZy), elle se règle par « Activée » ou « Coupée » ; la même commande est dans la palette (`Ctrl+K`, « Mettre la tenue de Noël » ou « Ranger la tenue de Noël », à chercher par « noel », « bonnet » ou « neige »). « Coupée » retire le bonnet, la guirlande, la neige et les répliques de saison, et rien d'autre ne change. Le réglage reste dans le navigateur : il revient tel quel l'année suivante.

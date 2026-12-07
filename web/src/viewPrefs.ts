@@ -1,8 +1,7 @@
-// Préférences d'affichage de l'Historique et des Actions (ADR-0034 §4, ADR-0016) : `localStorage`, valeur brute (pas de
-// JSON), distinctes de `prefs.ts`. Aucun filtre n'y vit : l'Historique s'ouvre non filtré, sauf URL.
+// Préférences d'affichage de Runs et des Actions (ADR-0034 §4, ADR-0016) : `localStorage`, valeur brute (pas de
+// JSON), distinctes de `prefs.ts`. Aucun filtre n'y vit : Runs s'ouvre non filtré, sauf URL.
 //
 //   agenticos:historique:vue:v1      "jour" | "action"      défaut "jour"
-//   agenticos:historique:releve:v1   "ouvert" | "replie"    défaut "replie"
 //   agenticos:actions:carte:v1       "ouvert" | "replie"    défaut "replie"
 //   agenticos:actions:regarder:v1    "ouvert" | "replie"    défaut "ouvert"
 //
@@ -13,7 +12,6 @@ import type { StorageLike } from './prefs.ts';
 
 export type ViewPrefKey =
   | 'agenticos:historique:vue:v1'
-  | 'agenticos:historique:releve:v1'
   | 'agenticos:actions:carte:v1'
   | 'agenticos:actions:regarder:v1';
 

@@ -1,8 +1,8 @@
 // Ligne d'historique : textes calculés sans React ni DOM (ADR-0034 §1 et §4). Tout ce qui vient d'un `meta.json` relu
 // (paramètre, sujet) s'affiche en texte brut : ces fonctions ne produisent que des chaînes, jamais du balisage.
-import { FAILURE_STATUSES, runTime } from './filters.ts';
-import { formatCost, plural } from './format.ts';
+import { formatCost } from './format.ts';
 import { costByModelLines, modelLabel } from './modelLabel.ts';
+import { providerLabel } from './provider.ts';
 import type { RunParamPreview, RunsSubjectRef, RunSummary } from './api.ts';
 
 const NBSP = ' ';
@@ -38,6 +38,15 @@ export function modelChip(run: RunSummary): { text: string; title: string } | nu
   };
 }
 
+/**
+ * Infobulle technique d'une ligne (#131) : fournisseur, puis modèle et coût quand ils sont relevés. Ils ont quitté la ligne ;
+ * la fiche du run garde le détail par modèle.
+ */
+export function techTitle(run: RunSummary): string {
+  const model = modelChip(run);
+  return model ? `${providerLabel(run.provider)} · ${model.text}` : providerLabel(run.provider);
+}
+
 /** Même motif que `SOURCE_PATTERN` du serveur (src/autonomy/triggers.ts) : le web n'importe rien de `src/`. */
 const TRIGGER_SOURCE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
@@ -68,40 +77,4 @@ export function launchedByText(source: string | null | undefined, key: string | 
   const by = typeof source === 'string' && TRIGGER_SOURCE.test(source) ? `Lancé par ${source}` : 'Lancé par un déclencheur';
   const clean = triggerKey(key);
   return clean === null ? by : `${by} · événement ${clean}`;
-}
-
-const DAYS_SHOWN = 30;
-
-/** « Relevé · n runs sur 30 jours, x pannes » : les 30 derniers jours civils (aujourd'hui compris), runs sans date écartés. */
-export function releveSummary(runs: readonly RunSummary[], now: number): string {
-  const since = new Date(now);
-  since.setDate(since.getDate() - (DAYS_SHOWN - 1));
-  since.setHours(0, 0, 0, 0);
-  let total = 0;
-  let failures = 0;
-  for (const run of runs) {
-    const time = runTime(run);
-    if (Number.isNaN(time) || time < since.getTime()) continue;
-    total += 1;
-    if (FAILURE_STATUSES.includes(run.status)) failures += 1;
-  }
-  return `Relevé · ${plural(total, 'run', 'runs')} sur ${DAYS_SHOWN} jours, ${plural(failures, 'panne', 'pannes')}`;
-}
-
-const monthShortUtc = new Intl.DateTimeFormat('fr-FR', { month: 'short', timeZone: 'UTC' });
-
-/**
- * Pied d'une colonne par semaine (#101, D203, forme R2) : jour et mois courts du lundi, l'un sous l'autre. Le mois se
- * répète sous chaque colonne : elle se lit seule, sans chercher le changement de mois plus à gauche. Lu en UTC : la clé
- * est une date civile, le fuseau du poste ne la décale pas.
- */
-export function weekAxisLabel(mondayIso: string): { day: string; month: string } {
-  const [year, month, day] = mondayIso.split('-').map(Number) as [number, number, number];
-  return { day: String(day), month: monthShortUtc.format(new Date(Date.UTC(year, month - 1, day))) };
-}
-
-/** Légende du relevé : la datation par lundi ne se dit qu'une fois, ici, pas dans chaque colonne. */
-export function releveUnit(count: number, weekly: boolean): string {
-  const span = `${plural(count, weekly ? 'semaine' : 'jour', weekly ? 'semaines' : 'jours')} d’activité`;
-  return `${span}${weekly ? ', chaque semaine est datée de son lundi' : ''} · une case par run · cases éteintes hors filtre`;
 }

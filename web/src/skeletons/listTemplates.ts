@@ -21,8 +21,8 @@ export const LIST_TEMPLATES = {
   },
   history: {
     classes: [
-      'foldband__spark', 'history-count', 'hcount', 'history-count__total', 'history-table', 'history-table__head', 
-      'history-col--duration', 'history-day__head', 'history-day__title', 'history-day__count', 'history-dist', 'history-list',
+      'history-count', 'hcount', 'history-count__total', 'history-table', 'history-table__head', 
+      'history-col--duration', 'history-day__head', 'history-day__title', 'history-day__count', 'history-list',
       'history-item', 'history-row', 'history-row__status', 'history-row__main', 'hrow__line1', 'history-row__cause', 'history-row__subject',
       'history-row__date', 'history-row__duration', 'hskel-end',
     ],

@@ -4,7 +4,6 @@ import { ActionFormView } from './components/ActionFormView.tsx';
 import { ActionsView } from './components/ActionsView.tsx';
 import { CommandPalette } from './components/CommandPalette.tsx';
 import { CreateSubject } from './components/CreateSubject.tsx';
-import { DecideView } from './components/DecideView.tsx';
 import { ErrorBanner } from './components/ErrorBanner.tsx';
 import { Header } from './components/Header.tsx';
 import { HistoryView } from './components/HistoryView.tsx';
@@ -31,8 +30,6 @@ function Screen() {
       return <TodayView />;
     case 'redirect':
       return <Redirect to={route.to} />;
-    case 'decide':
-      return <DecideView />;
     case 'quality':
       return <QualityView key={route.action ?? ''} openAction={route.action} />;
     case 'runs':

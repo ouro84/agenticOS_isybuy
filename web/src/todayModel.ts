@@ -1,17 +1,178 @@
-// Modèle de l'écran « Aujourd'hui » (#48, ADR-0055) : fonctions pures, sans React ni réseau, testées par
-// test/today-model.test.ts. Trois bandes par urgence (D334) : ce qui bloque (D335, D349), la route du jour (D336, D347),
-// ensuite (D337, D346). Tout vient des réponses du serveur : file « À décider », santé, agenda, attentes, to-do.
+// Modèle de l'Accueil (`/`, ADR-0058 ; #48 pour l'agenda et les attentes, ADR-0055) : fonctions pures, sans React ni
+// réseau, testées par test/today-model.test.ts. L'Accueil se lit dans l'ordre de la boucle : ce qui bloque, en cours,
+// à relire, sujets récents, agenda, ensuite. Tout vient des réponses du serveur : santé, runs, file « À décider »,
+// boîte des CR, agenda, attentes.
 
-import type { AgendaView, AttenteView, FeedReadState, HealthError, MeetingView } from './api.ts';
-import type { DecideItem } from './decideApi.ts';
+import type { AgendaView, AttenteView, FeedReadState, HealthError, MeetingView, RunStatus, RunSummary } from './api.ts';
+import type { DecideItem, DecideKind, DecideQueue } from './decideApi.ts';
+import { DECIDE_ORDER } from './decideApi.ts';
+import { outsideQueue } from './decideModel.ts';
+import { causeEchoesStatus } from './format.ts';
+import { bannerErrors, splitIssues } from './health.ts';
+import type { IssueView } from './health.ts';
 
-/** Plafond de « Ce qui bloque » (D349). */
-export const BLOCK_CAP = 5;
-const NBSP = ' ';
+const NBSP = ' ';
 const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
 
-export type ReadKind = 'agenda' | 'attentes' | 'todo';
+// --- Ce qui bloque ----------------------------------------------------------------------------------------------
+
+/** Statuts d'une panne de run (la tuile « Pannes 24 h » d'avant ADR-0058). */
+export const FAILING: readonly RunStatus[] = ['PANNE', 'ECHEC', 'TIMEOUT'];
+
+const endOf = (run: RunSummary): number => Date.parse(run.endedAt ?? run.startedAt ?? run.createdAt);
+
+/**
+ * Pannes qui bloquent encore : runs en PANNE, ECHEC ou TIMEOUT finis depuis moins de 24 h, pas encore lus, et qu'aucun
+ * run de la liste ne rejoue. Un CR lu ou rejoué a déjà eu le geste d'Arnaud. La plus récente d'abord.
+ */
+export function recentFailures(runs: readonly RunSummary[], now: number): RunSummary[] {
+  const replayed = new Set(runs.flatMap((run) => (run.replayOf ? [run.replayOf] : [])));
+  return runs
+    .filter((run) => {
+      const at = endOf(run);
+      return FAILING.includes(run.status) && run.readAt === null && !replayed.has(run.id) && Number.isFinite(at) && now - at < DAY_MS;
+    })
+    .sort((a, b) => endOf(b) - endOf(a) || (a.id < b.id ? -1 : 1));
+}
+
+/** Problèmes du poste qui bloquent un geste (ADR-0058), « iZy OS ne répond plus » compris : le bandeau n'est pas affiché sur l'Accueil. */
+export function blockingIssues(errors: readonly HealthError[], unreachableSince: string | null): IssueView[] {
+  return splitIssues(bannerErrors(errors, unreachableSince)).blocking;
+}
+
+/**
+ * Points à surveiller du poste (avertissements, lenteurs) : ils ne bloquent aucun geste, et le bandeau ne s'ouvre pas
+ * pour eux seuls. L'Accueil est l'endroit où ils se lisent, repliés sous « Ce qui bloque ». Aucun quand le serveur ne
+ * répond plus : sa ligne remplace toute la liste.
+ */
+export function watchIssues(errors: readonly HealthError[], unreachableSince: string | null): IssueView[] {
+  return splitIssues(bannerErrors(errors, unreachableSince)).watch;
+}
+
+export interface FailuresText {
+  title: string;
+  text: string;
+  fix: string;
+}
+
+const FAILURE_VERBS: Partial<Record<RunStatus, string>> = {
+  PANNE: 'est tombé en panne',
+  ECHEC: 'a échoué',
+  TIMEOUT: 'a dépassé son délai',
+};
+
+/** « A, B et C » ; un libellé répété porte son nombre (« Sonde d'agenda (2) »). */
+function namesOf(labels: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+  const names = [...counts].map(([label, n]) => (n > 1 ? `${label} (${n})` : label));
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} et ${names[names.length - 1]}` : (names[0] ?? '');
+}
+
+/** Phrase de PO des pannes récentes : une panne seule dit sa cause, plusieurs disent leurs actions. */
+export function failuresText(runs: readonly RunSummary[]): FailuresText {
+  if (runs.length === 1) {
+    const run = runs[0];
+    const cause = run.cause?.trim();
+    const text = cause && !causeEchoesStatus(cause, run.status) ? (/[.!?…]$/.test(cause) ? cause : `${cause}.`) : 'Le CR ne dit pas la cause.';
+    return {
+      title: `« ${run.label} » ${FAILURE_VERBS[run.status] ?? 'a échoué'}.`,
+      text,
+      fix: 'Ouvrez le CR pour lire la cause, puis rejouez le run.',
+    };
+  }
+  return {
+    title: `${runs.length}${NBSP}runs ont échoué depuis 24${NBSP}h.`,
+    text: `${namesOf(runs.map((run) => run.label))}.`,
+    fix: 'Ouvrez chaque CR pour lire la cause, puis rejouez le run.',
+  };
+}
+
+const KIND_PHRASES: Record<DecideKind, readonly [string, string]> = {
+  question: ['run attend vos réponses', 'runs attendent vos réponses'],
+  proposition: ['run propose des écritures', 'runs proposent des écritures'],
+  revision: ['révision à valider', 'révisions à valider'],
+  recette: ['recette à valider', 'recettes à valider'],
+  pieces: ['collecte de pièces à trier', 'collectes de pièces à trier'],
+  brouillon: ['brouillon à relire', 'brouillons à relire'],
+};
+
+/** Noms d'actions d'un groupe, sans doublon : deux au plus, puis « … ». */
+function actionNames(items: readonly DecideItem[]): string {
+  const names = [...new Set(items.map((item) => item.run.label))];
+  return names.length > 2 ? `${names.slice(0, 2).join(', ')}, …` : names.join(', ');
+}
+
+export interface DecisionsText {
+  /** « 3 décisions vous attendent ». */
+  title: string;
+  /** « 2 runs proposent des écritures (Règles communes, Relevé Datadog) et 1 run attend vos réponses (Sprint planning). » */
+  text: string;
+  /** Attente la plus ancienne (ISO) ; null si aucune n'est lisible. */
+  oldest: string | null;
+}
+
+/** Ligne « décisions » de « Ce qui bloque » : un résumé de la file « À décider », jamais ses éléments un par un. Null sans décision. */
+export function decisionsText(queue: DecideQueue | null): DecisionsText | null {
+  if (!queue || queue.total <= 0) return null;
+  const parts = DECIDE_ORDER.flatMap((kind) => {
+    const items = queue.items.filter((item) => item.kind === kind);
+    if (items.length === 0) return [];
+    const [one, many] = KIND_PHRASES[kind];
+    return [`${items.length}${NBSP}${items.length > 1 ? many : one} (${actionNames(items)})`];
+  });
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} et ${parts[parts.length - 1]}.` : parts.length === 1 ? `${parts[0]}.` : '';
+  const times = queue.items.map((item) => Date.parse(item.waitingSince)).filter(Number.isFinite);
+  const total = queue.total;
+  return {
+    title: `${total}${NBSP}${total > 1 ? 'décisions vous attendent' : 'décision vous attend'}`,
+    text,
+    oldest: times.length > 0 ? new Date(Math.min(...times)).toISOString() : null,
+  };
+}
+
+export type BlockRow =
+  | { kind: 'issue'; key: string; issue: IssueView }
+  | { kind: 'failures'; key: 'failures'; runs: RunSummary[] }
+  | { kind: 'decisions'; key: 'decisions'; decisions: DecisionsText };
+
+/** « Ce qui bloque » (ADR-0058) : les problèmes du poste, puis les pannes récentes en une ligne, puis les décisions en une ligne. */
+export function blockRows(issues: readonly IssueView[], failures: readonly RunSummary[], queue: DecideQueue | null): BlockRow[] {
+  const rows: BlockRow[] = issues.map((issue) => ({ kind: 'issue', key: `h:${issue.error.id}`, issue }));
+  if (failures.length > 0) rows.push({ kind: 'failures', key: 'failures', runs: [...failures] });
+  const decisions = decisionsText(queue);
+  if (decisions) rows.push({ kind: 'decisions', key: 'decisions', decisions });
+  return rows;
+}
+
+// --- En cours et à relire ---------------------------------------------------------------------------------------
+
+/** Le dernier run fini (le plus récent par sa fin) ; null sans run fini dans la liste. */
+export function lastFinished(runs: readonly RunSummary[]): RunSummary | null {
+  let best: RunSummary | null = null;
+  for (const run of runs) {
+    if (run.status === 'EN_COURS' || !Number.isFinite(endOf(run))) continue;
+    if (best === null || endOf(run) > endOf(best)) best = run;
+  }
+  return best;
+}
+
+/**
+ * « À relire » : les CR de la boîte hors de la file « À décider » (D188), sans les pannes que « Ce qui bloque » porte
+ * déjà (un seul rouge sur la page), le plus ancien d'abord. Sans boîte lue : null.
+ */
+export function rereadItems<T extends RunSummary>(inbox: readonly T[] | null, queue: DecideQueue | null, shown: ReadonlySet<string>): T[] | null {
+  if (inbox === null) return null;
+  const arrival = (run: T): number => Date.parse(run.endedAt ?? run.createdAt);
+  return outsideQueue(inbox, queue)
+    .filter((item) => !shown.has(item.id))
+    .sort((a, b) => arrival(a) - arrival(b) || (a.id < b.id ? -1 : 1));
+}
+
+// --- Agenda -----------------------------------------------------------------------------------------------------
+
+export type ReadKind = 'agenda' | 'attentes';
 
 export interface ReadFailure {
   kind: ReadKind;
@@ -22,29 +183,6 @@ export interface ReadFailure {
   lastValid: string | null;
 }
 
-export type BlockRow =
-  | { kind: 'health'; key: string; error: HealthError }
-  | { kind: 'read'; key: string; failure: ReadFailure }
-  | { kind: 'decide'; key: string; item: DecideItem };
-
-export interface BlockBand {
-  /** Lignes affichées : santé et lectures d'abord, jamais coupées, puis questions et propositions. */
-  rows: BlockRow[];
-  /** Total de la bande (le compteur). */
-  total: number;
-  /** Questions et propositions qui ne tiennent pas sous le plafond. */
-  more: number;
-}
-
-const waitTime = (item: DecideItem): number => {
-  const value = Date.parse(item.waitingSince);
-  return Number.isNaN(value) ? Number.POSITIVE_INFINITY : value;
-};
-const byWait = (a: DecideItem, b: DecideItem): number => waitTime(a) - waitTime(b) || (a.run.id < b.run.id ? -1 : a.run.id > b.run.id ? 1 : 0);
-
-/** Un agent attend Arnaud : une question ou une proposition d'« À décider » (D335). */
-export const isBlocking = (item: DecideItem): boolean => item.kind === 'question' || item.kind === 'proposition';
-
 /**
  * Lecture en échec (D335) : un run final plus récent que le cache, et aucune relecture en cours ; null sinon. La liste
  * affichée est alors ancienne. Une source absente (`available: false`) n'échoue jamais.
@@ -54,19 +192,31 @@ export function readFailureOf(kind: ReadKind, view: ({ available: true } & FeedR
   return { kind, runId: view.lastFailure.runId, at: view.lastFailure.at, status: view.lastFailure.status, lastValid: view.readAt };
 }
 
-/** « Ce qui bloque » (D335, D349) : santé et lectures d'abord, puis questions et propositions, la plus ancienne d'abord. */
-export function blockBand(health: readonly HealthError[], failures: readonly ReadFailure[], queue: readonly DecideItem[], cap = BLOCK_CAP): BlockBand {
-  const system: BlockRow[] = [
-    ...health.map((error): BlockRow => ({ kind: 'health', key: `h:${error.id}`, error })),
-    ...failures.map((failure): BlockRow => ({ kind: 'read', key: `r:${failure.kind}`, failure })),
-  ];
-  const decide = queue.filter(isBlocking).sort(byWait);
-  const room = Math.max(0, cap - system.length);
-  const shown = decide.slice(0, room).map((item): BlockRow => ({ kind: 'decide', key: `d:${item.run.id}`, item }));
-  return { rows: [...system, ...shown], total: system.length + decide.length, more: decide.length - shown.length };
-}
+const FRESH_WORDS: Record<ReadKind, { read: string; never: string }> = {
+  agenda: { read: 'Agenda lu', never: 'Agenda pas encore lu' },
+  attentes: { read: 'Attentes lues', never: 'Attentes pas encore lues' },
+};
 
-// --- La route du jour -------------------------------------------------------------------------------------------
+/**
+ * Fraîcheur d'une source, pour l'infobulle de son bloc (l'heure de lecture n'est plus à l'écran, ADR-0058) : « Agenda
+ * lu à 08:02 », « Lecture en cours… », « Lecture échouée à 08:02 · agenda lu hier à 17:00 ». `stale` : la liste
+ * affichée date d'avant aujourd'hui, ou la dernière lecture a échoué.
+ */
+export function freshnessOf(
+  kind: ReadKind,
+  view: ({ available: true } & FeedReadState) | null,
+  today: string,
+  atClock: (iso: string) => string,
+  dayOfIso: (iso: string) => string,
+): { text: string; stale: boolean } {
+  if (!view) return { text: FRESH_WORDS[kind].never, stale: false };
+  if (view.runningRunId !== null) return { text: 'Lecture en cours…', stale: false };
+  const read = view.readAt ? `${FRESH_WORDS[kind].read} ${atClock(view.readAt)}` : null;
+  const failure = readFailureOf(kind, view);
+  if (failure) return { text: `Lecture échouée ${atClock(failure.at)}${read ? ` · ${read.charAt(0).toLowerCase()}${read.slice(1)}` : ''}`, stale: true };
+  if (read) return { text: read, stale: view.readAt !== null && dayOfIso(view.readAt) < today };
+  return { text: FRESH_WORDS[kind].never, stale: false };
+}
 
 export type When = 'past' | 'now' | 'next' | 'later';
 
@@ -116,56 +266,6 @@ export function clockOf(iso: string): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
-const carriedKey = (actionId: string, day: string): string => `prep\u0000${actionId}\u0000${day}`;
-
-/**
- * Ce que portent les réunions du jour : l'id de leur dernier run, et la paire action et jour de leur préparation. Un
- * brouillon plus ancien de la même préparation (une relance a suivi) reste porté par la réunion, pas ailleurs.
- */
-export function carriedRunIds(meetings: readonly MeetingView[]): Set<string> {
-  const ids = new Set<string>();
-  for (const meeting of meetings) {
-    const prep = meeting.prep;
-    if (!prep) continue;
-    ids.add(carriedKey(prep.actionId, meeting.day));
-    if (prep.support) ids.add(prep.support.runId);
-  }
-  return ids;
-}
-
-const isCarried = (item: DecideItem, carried: ReadonlySet<string>): boolean =>
-  carried.has(item.run.id) || (typeof item.echeance === 'string' && carried.has(carriedKey(item.run.actionId, item.echeance)));
-
-// --- Ensuite ----------------------------------------------------------------------------------------------------
-
-export interface DayPlan {
-  /** Brouillons d'échéance du jour qu'aucune réunion ne porte (D336). */
-  today: DecideItem[];
-  /** Reste d'« À décider », dans l'ordre du serveur (D337). */
-  next: DecideItem[];
-}
-
-/**
- * Répartit la file hors « Ce qui bloque » : un brouillon d'échéance du jour qu'une réunion porte reste dans la route ;
- * sans réunion, il va dans « Aussi pour aujourd'hui » ; tout le reste va dans « Ensuite ».
- */
-export function planQueue(queue: readonly DecideItem[], today: string, carried: ReadonlySet<string>): DayPlan {
-  const plan: DayPlan = { today: [], next: [] };
-  for (const item of queue) {
-    if (isBlocking(item)) continue;
-    if (item.kind === 'brouillon' && isCarried(item, carried)) continue;
-    if (item.kind === 'brouillon' && item.echeance === today) plan.today.push(item);
-    else plan.next.push(item);
-  }
-  return plan;
-}
-
-/** Attentes, le plus ancien d'abord (sans date en dernier), ordre du serveur à date égale. */
-export function sortedAttentes(items: readonly AttenteView[]): AttenteView[] {
-  const rank = (item: AttenteView) => item.since ?? '9999-99-99';
-  return [...items].sort((a, b) => (rank(a) < rank(b) ? -1 : rank(a) > rank(b) ? 1 : 0));
-}
-
 export interface NextDay {
   day: string;
   meetings: MeetingView[];
@@ -180,6 +280,13 @@ export function nextDayOf(agenda: AgendaView | null | undefined, today: string):
   const meetings = agenda.meetings.filter((meeting) => meeting.day === day);
   return { day, meetings, ready: meetings.filter((meeting) => meeting.prep?.support?.state === 'ready').length };
 }
+
+/**
+ * Le bloc Agenda s'affiche-t-il ? Seulement si une source est branchée et a quelque chose à dire : une réunion
+ * aujourd'hui ou le prochain jour lu. Sinon il est masqué, sans état vide (ADR-0058).
+ */
+export const agendaShown = (agenda: AgendaView | null | undefined, today: string): boolean =>
+  Boolean(agenda?.available) && (stopsOf(agenda?.available ? agenda.meetings : [], today, 0).length > 0 || nextDayOf(agenda, today) !== null);
 
 const dayDate = (day: string): Date | null => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
@@ -196,12 +303,12 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((Date.UTC(right.getFullYear(), right.getMonth(), right.getDate()) - Date.UTC(left.getFullYear(), left.getMonth(), left.getDate())) / DAY_MS);
 }
 
-/** « Demain, ven. 5 déc. » ou « Lun. 8 déc. ». */
+/** « Demain » ou « Lun. 8 déc. » : le titre du jour replié. */
 export function nextDayLabel(day: string, today: string): string {
+  if (daysBetween(today, day) === 1) return 'Demain';
   const date = dayDate(day);
   if (!date) return day;
   const text = shortDay.format(date);
-  if (daysBetween(today, day) === 1) return `Demain, ${text}`;
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -218,6 +325,27 @@ export function nextDaySummary(next: NextDay): string {
   const meetings = `${count}${NBSP}${count > 1 ? 'réunions' : 'réunion'}`;
   return next.ready > 0 ? `${meetings} · ${next.ready}${NBSP}${next.ready > 1 ? 'supports prêts' : 'support prêt'}` : meetings;
 }
+
+// --- Ensuite ----------------------------------------------------------------------------------------------------
+
+/** Attentes, le plus ancien d'abord (sans date en dernier), ordre du serveur à date égale. */
+export function sortedAttentes(items: readonly AttenteView[]): AttenteView[] {
+  const rank = (item: AttenteView) => item.since ?? '9999-99-99';
+  return [...items].sort((a, b) => (rank(a) < rank(b) ? -1 : rank(a) > rank(b) ? 1 : 0));
+}
+
+/** Attentes montrées dans « Ensuite » déplié avant « Voir les n autres ». */
+export const ENSUITE_SHOWN = 3;
+
+/** Ligne repliée d'« Ensuite » : « 11 attentes ailleurs, la plus ancienne depuis 27 j ». `sorted` : le plus ancien d'abord. */
+export function ensuiteSummary(sorted: readonly AttenteView[], today: string): string {
+  const count = `${sorted.length}${NBSP}${sorted.length > 1 ? 'attentes ailleurs' : 'attente ailleurs'}`;
+  const oldest = sinceDayLabel(sorted[0]?.since ?? null, today);
+  if (!oldest) return count;
+  return `${count}, ${sorted.length > 1 ? 'la plus ancienne' : 'elle attend'} ${oldest}`;
+}
+
+// --- Libellés ---------------------------------------------------------------------------------------------------
 
 /** « depuis 40 min », « depuis 2 h », « depuis 3 j » ; « — » si illisible. */
 export function sinceLabel(iso: string | null | undefined, now: number): string {
@@ -250,6 +378,3 @@ export function wantsDayRefresh(view: ({ available: true } & FeedReadState) | { 
   if (view.lastFailure !== null && dayOfIso(view.lastFailure.at) >= today) return false;
   return true;
 }
-
-/** Nombre de supports d'une liste de réunions (préparation nommée par le fournisseur). */
-export const supportCount = (meetings: readonly MeetingView[]): number => meetings.filter((meeting) => meeting.prep !== null).length;

@@ -39,25 +39,10 @@ export const CheckIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** Bouclier (`i-shield`) : secteur calme, aucun run en cours. */
-export const ShieldIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M12 3l7.5 3v6c0 4.5-3.2 7.6-7.5 9-4.3-1.4-7.5-4.5-7.5-9V6z" />
-    <path d="M8.5 12l2.5 2.5 4.5-5" />
-  </Svg>
-);
-
 /** Éclair (`i-bolt`) : lancer. */
 export const BoltIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M13 3L5 13.5h6L10 21l8-10.5h-6z" />
-  </Svg>
-);
-
-/** Rejeu (`i-replay`). */
-export const ReplayMark = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" />
   </Svg>
 );
 
