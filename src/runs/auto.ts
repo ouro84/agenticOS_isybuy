@@ -6,7 +6,7 @@
 // de commande : le worker ne passe au CLI que l'id du run et une empreinte de 64 hexadécimaux.
 
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { currentConfig } from '../config.ts';
 import { readAutonomy, levelOf } from '../autonomy/file.ts';
@@ -22,10 +22,13 @@ import { buildContinuation } from './continue.ts';
 import { proposalsFingerprint, readProposals } from './proposals.ts';
 import { questionsFingerprint, readQuestions } from './questions.ts';
 import {
-  AGENTICOS_ROOT, appendTranscript, isRunIdShape, normalizeMeta, readAutoFollowUp, readRunAuto, runsDir, updateMeta,
+  AGENTICOS_ROOT, appendTranscript, isRunIdShape, readAutoFollowUp, readRunAuto, runsDir, updateMeta,
 } from './store.ts';
 import type { AutoFollowUp, RunAuto, RunLink, RunMeta } from './store.ts';
-import { isRecord, stripBom } from '../util/guards.ts';
+import {
+  closedReason, FAIL_CLOSED, listRuns, MAX_AUTO_SCAN_RUNS, readDecision, readJson, readJsonFile, readMetaFile, scanRuns, tryRead,
+} from './reader.ts';
+import { isRecord } from '../util/guards.ts';
 
 /** Préfixe de tout refus de `continue --auto` (code 2). */
 export const AUTO_PREFIX = 'Automatique impossible : ';
@@ -34,18 +37,6 @@ export const AUTO_SPAWN_WAIT_MS = 60_000;
 const CLI_PATH = path.join(AGENTICOS_ROOT, 'src', 'cli.ts');
 /** Profondeur maximale suivie en remontant une lignée (garde contre une boucle de parentRunId réécrits). */
 const MAX_LINEAGE_DEPTH = 100;
-
-const readJson = (file: string): unknown => {
-  const text = readFileSync(file, 'utf8');
-  return JSON.parse(stripBom(text));
-};
-function tryRead<T>(read: () => T): T | null {
-  try {
-    return read();
-  } catch {
-    return null;
-  }
-}
 
 export interface AutoContext {
   decisions: MeasuredDecision[];
@@ -58,33 +49,6 @@ export interface AutoContext {
   unreadable: string | null;
 }
 
-/** Dossiers de runs lus au plus : au-delà, rien d'automatique (le verrou de la file ne se tient pas sans borne). */
-export const MAX_AUTO_SCAN_RUNS = 5000;
-const BUSY_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
-
-function sleepSync(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
-export type JsonRead = { ok: true; value: unknown } | { ok: false; missing: true } | { ok: false; missing: false; error: string };
-
-/** Lecture JSON avec trois nouvelles tentatives sur un fichier tenu (OneDrive, antivirus) ; absent ≠ illisible. */
-export function readJsonFile(file: string): JsonRead {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return { ok: true, value: readJson(file) };
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code ?? '';
-      if (code === 'ENOENT' || code === 'ENOTDIR') return { ok: false, missing: true };
-      if (BUSY_CODES.has(code) && attempt < 3) {
-        sleepSync(50);
-        continue;
-      }
-      return { ok: false, missing: false, error: code || 'contenu invalide' };
-    }
-  }
-}
-
 /**
  * Lit `runs/` pour un run : décisions mesurées d'Arnaud sur l'action (marques `qualite` revalidées), gestes
  * automatiques de la lignée (le run compris), et ce qui le dit déjà traité (suite, envoi, réponses envoyées, refus,
@@ -94,29 +58,10 @@ export function readJsonFile(file: string): JsonRead {
  */
 export function collectAutoContext(run: Pick<RunMeta, 'id' | 'actionId'>, now: number, dir: string = runsDir()): AutoContext {
   const closed = (reason: string): AutoContext => ({ decisions: [], lineageAuto: 0, settled: null, unreadable: `runs/ illisible : ${reason} : rien d’automatique` });
-  let names: string[];
-  try {
-    names = readdirSync(dir).filter(isRunIdShape);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code ?? '';
-    if (code !== 'ENOENT') return closed(`dossier des runs (${code || 'erreur'})`);
-    names = [];
-  }
-  if (names.length > MAX_AUTO_SCAN_RUNS) return closed(`plus de ${MAX_AUTO_SCAN_RUNS} runs`);
+  const scan = scanRuns({ dir, accept: isRunIdShape, listError: 'fail', max: MAX_AUTO_SCAN_RUNS, policy: FAIL_CLOSED });
+  if (!scan.ok) return closed(closedReason(scan.failure, `plus de ${MAX_AUTO_SCAN_RUNS} runs`));
   const metas = new Map<string, RunMeta>();
-  for (const name of names) {
-    const read = readJsonFile(path.join(dir, name, 'meta.json'));
-    if (!read.ok && read.missing) continue;
-    if (!read.ok) return closed(`meta.json de ${name} (${read.error})`);
-    let meta: RunMeta | null;
-    try {
-      meta = normalizeMeta(read.value);
-    } catch {
-      meta = null;
-    }
-    if (meta === null || meta.id !== name) return closed(`meta.json de ${name} (forme invalide)`);
-    metas.set(name, meta);
-  }
+  for (const { name, meta } of scan.runs) metas.set(name, meta);
   const decisions: MeasuredDecision[] = [];
   let settled: string | null = null;
   for (const meta of metas.values()) {
@@ -128,7 +73,7 @@ export function collectAutoContext(run: Pick<RunMeta, 'id' | 'actionId'>, now: n
       if (mark !== null) decisions.push({ runId: meta.id, mark });
       if (meta.id === run.id && marks.ok && isRecord(marks.value)) {
         if (marks.value.qualite !== undefined) settled ??= 'le run est déjà décidé';
-        else if (isRecord(marks.value.decision)) settled ??= 'le run est refusé ou classé';
+        else if (readDecision(marks.value.decision).present) settled ??= 'le run est refusé ou classé';
       }
     }
     if (settled === null && meta.parentRunId === run.id) settled = `le run a déjà une suite (${meta.id})`;
@@ -163,14 +108,9 @@ export function collectAutoContext(run: Pick<RunMeta, 'id' | 'actionId'>, now: n
  * porte `parentRunId` = `id` et un champ `auto` valide ; null sinon, ou si la lecture échoue.
  */
 export function findAutoChild(id: string, actionId: string, dir: string = runsDir()): string | null {
-  let names: string[];
-  try {
-    names = readdirSync(dir).filter((name) => isRunIdShape(name) && name !== id && name.slice(16).startsWith(`${actionId}-`)).sort();
-  } catch {
-    return null;
-  }
-  for (const name of names) {
-    const meta = tryRead(() => normalizeMeta(readJson(path.join(dir, name, 'meta.json'))));
+  const listed = listRuns({ dir, accept: (name) => isRunIdShape(name) && name !== id, actionId, sorted: true, listError: 'empty' });
+  for (const name of listed.ok ? listed.names : []) {
+    const meta = readMetaFile(path.join(dir, name, 'meta.json'));
     if (meta !== null && meta.id === name && meta.parentRunId === id && readRunAuto(meta.auto) !== null) return name;
   }
   return null;
@@ -229,7 +169,7 @@ export function prepareAuto(
   if ('skip' in plan) return { ok: false, reason: plan.skip };
   if (plan.expect !== expect) return { ok: false, reason: 'les questions ou propositions du run ont changé' };
   const at = now().toISOString();
-  const readParent = io.readParent ?? ((id: string) => tryRead(() => normalizeMeta(readJson(path.join(runsDir(), id, 'meta.json')))));
+  const readParent = io.readParent ?? ((id: string) => readMetaFile(path.join(runsDir(), id, 'meta.json')));
   const recheck = (): string | null => {
     const current = readParent(parent.id);
     if (current === null) return `${AUTO_PREFIX}run illisible : ${parent.id}`;
@@ -335,7 +275,7 @@ export async function runAutoFollowUp(
   io: { spawnCli?: CliSpawner; now?: () => Date; registryFile?: string } = {},
 ): Promise<AutoFollowUp | null> {
   try {
-    const run = tryRead(() => normalizeMeta(readJson(path.join(runsDir(), id, 'meta.json'))));
+    const run = readMetaFile(path.join(runsDir(), id, 'meta.json'));
     if (run === null || run.id !== id || (run.status !== 'A_REPONDRE' && run.status !== 'A_VALIDER') || run.runner !== 'claude') return null;
     const read = readAutonomy();
     if (read.state === 'invalid' || levelOf(read.file, run.actionId) !== 'automatique') return null;

@@ -9,6 +9,7 @@ import { quotationWarning } from './answers.ts';
 import type { Answer, AnswersFile } from './answers.ts';
 import type { QuestionsFrom } from './store.ts';
 import { pickFence } from './authorize.ts';
+import { readDecision } from './reader.ts';
 import type { Question } from './questions.ts';
 import { QUESTION_ID_PATTERN } from './questions.ts';
 import type { TreatedItem } from './treated.ts';
@@ -52,17 +53,12 @@ export function stringParams(params: unknown): Record<string, string> {
   return result;
 }
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
-
 /**
  * Marque de décision relue de `marks.json` (donnée modifiable), partagée par le CLI et le serveur (M1) : `accepted` ou
  * `refused` avec une date ISO valide ; null sinon (le verrou tient, ADR-0031).
  */
 export function decisionMarkOf(decision: unknown): { outcome: 'accepted' | 'refused'; at: string } | null {
-  if (typeof decision !== 'object' || decision === null) return null;
-  const { outcome, at } = decision as { outcome?: unknown; at?: unknown };
-  if ((outcome !== 'accepted' && outcome !== 'refused') || typeof at !== 'string' || !ISO_DATE.test(at) || Number.isNaN(Date.parse(at))) return null;
-  return { outcome, at };
+  return readDecision(decision).mark;
 }
 
 /** Texte sans espace ni caractère de contrôle, assez sûr pour s'écrire hors citation (ids d'action et de run). */

@@ -5,17 +5,15 @@
 // d'outil passées à claude sont les chaînes du REGISTRE, jamais celles du compte rendu.
 
 import { randomBytes } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 import { currentConfig, ofOperator } from '../config.ts';
 import type { ClaudeAction, ClaudeSnapshot } from '../registry/schema.ts';
 import { buildContinuation } from './continue.ts';
 import { proposalProblem, proposalsFingerprint, PROPOSALS_CHANGED, readProposals } from './proposals.ts';
 import type { Proposal } from './proposals.ts';
 import { isFinal } from './status.ts';
-import { loadMarks, markOrphan, normalizeMeta, readMeta, runsDir } from './store.ts';
+import { loadRunMeta, readDecision, scanRuns } from './reader.ts';
+import { loadMarks, markOrphan, runsDir } from './store.ts';
 import type { RunLink, RunMeta } from './store.ts';
-import { isRecord, stripBom } from '../util/guards.ts';
 
 /** Préfixe de tout refus d'une autorisation (le serveur le retrouve pour traduire la raison). */
 export const AUTHORIZE_PREFIX = 'Autoriser impossible : ';
@@ -78,8 +76,7 @@ export function readRefusal(runId: string): RefusalState {
   } catch (error) {
     return { unreadable: clip((error as Error).message) };
   }
-  const decision = marks?.decision;
-  return isRecord(decision) && decision.outcome === 'refused' ? 'refused' : 'none';
+  return readDecision(marks?.decision).refused ? 'refused' : 'none';
 }
 
 export interface AuthorizationInput {
@@ -152,11 +149,7 @@ export interface AuthorizedSuite {
 
 export type SuiteSweep = { ok: true; suites: AuthorizedSuite[] } | { ok: false; reason: string };
 
-function sleepSync(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
 
-const BUSY_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
 
 /**
  * Suites autorisées du parent : runs de même action dont le meta porte `parentRunId` = parent, une `authorization` et
@@ -182,46 +175,23 @@ export function sweepAuthorizedSuites(
       return meta.status;
     }
   });
-  let names: string[];
-  try {
-    names = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { ok: true, suites: [] };
-    return { ok: false, reason: 'dossier des runs illisible : les suites existantes ne peuvent pas être vérifiées' };
-  }
-  const candidates = names
-    .filter((name) => /^\d{8}-\d{6}-/.test(name) && name !== parent.id && name.slice(16).startsWith(`${parent.actionId}-`))
-    .sort();
-  if (candidates.length > max) {
-    return { ok: false, reason: `plus de ${max} runs de l’action ${parent.actionId} : les suites existantes ne peuvent pas être vérifiées` };
+  // Corrompu (JSON ou meta invalide) : sauté, ce n'est pas une suite ; illisible après les tentatives : échec fermé.
+  // L'id du dossier n'est pas contrôlé ici (écart E9 de #188, gardé tel quel).
+  const scan = scanRuns({
+    dir, directoriesOnly: true, accept: (name) => /^\d{8}-\d{6}-/.test(name) && name !== parent.id, actionId: parent.actionId,
+    sorted: true, listError: 'fail', max, policy: { retryBusy: true, unreadable: 'fail', corrupt: 'skip', idMatchesFolder: false },
+  });
+  if (!scan.ok) {
+    const { failure } = scan;
+    if (failure.kind === 'list') return { ok: false, reason: 'dossier des runs illisible : les suites existantes ne peuvent pas être vérifiées' };
+    if (failure.kind === 'cap') return { ok: false, reason: `plus de ${max} runs de l’action ${parent.actionId} : les suites existantes ne peuvent pas être vérifiées` };
+    const code = failure.kind === 'unreadable' ? failure.code : '';
+    return { ok: false, reason: `le run ${failure.name} est illisible (${code || 'erreur'}) : les suites existantes ne peuvent pas être vérifiées` };
   }
   const parentCreated = Date.parse(parent.createdAt);
   const suites: AuthorizedSuite[] = [];
-  for (const name of candidates) {
-    const file = path.join(dir, name, 'meta.json');
-    let content: string | null = null;
-    for (let attempt = 0; ; attempt++) {
-      try {
-        content = readFileSync(file, 'utf8');
-        break;
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code ?? '';
-        if (code === 'ENOENT' || code === 'ENOTDIR') break;
-        if (BUSY_CODES.has(code) && attempt < 3) {
-          sleepSync(50);
-          continue;
-        }
-        return { ok: false, reason: `le run ${name} est illisible (${code || 'erreur'}) : les suites existantes ne peuvent pas être vérifiées` };
-      }
-    }
-    if (content === null) continue;
-    let meta: RunMeta | null;
-    try {
-      meta = normalizeMeta(JSON.parse(stripBom(content)));
-    } catch {
-      meta = null;
-    }
-    if (!meta || meta.actionId !== parent.actionId || meta.parentRunId !== parent.id || !meta.authorization) continue;
+  for (const { meta } of scan.runs) {
+    if (meta.actionId !== parent.actionId || meta.parentRunId !== parent.id || !meta.authorization) continue;
     const created = Date.parse(meta.createdAt);
     if (!Number.isNaN(created) && !Number.isNaN(parentCreated) && created < parentCreated) continue;
     suites.push({ id: meta.id, status: settle(meta) });
@@ -346,7 +316,7 @@ export function prepareAuthorization(
     readRefusal?: (runId: string) => RefusalState;
     sweep?: () => SuiteSweep;
     now?: () => Date;
-    /** Relecture du meta.json du parent sous le verrou (`readMeta` par défaut). */
+    /** Relecture du meta.json du parent sous le verrou (`loadRunMeta` par défaut : normalisé, lève s'il est illisible). */
     readParent?: (runId: string) => RunMeta;
     /** Délimiteur de citation de la consigne (tests). */
     fence?: () => string;
@@ -388,7 +358,7 @@ export function prepareAuthorization(
     // meta.json et marks.json sont synchronisés : relus ici, sous le verrou, juste avant la création du run.
     let current: RunMeta;
     try {
-      current = (io.readParent ?? readMeta)(parent.id);
+      current = (io.readParent ?? loadRunMeta)(parent.id);
     } catch (error) {
       return `${AUTHORIZE_PREFIX}run illisible : ${parent.id} (${(error as NodeJS.ErrnoException).code ?? 'contenu invalide'})`;
     }

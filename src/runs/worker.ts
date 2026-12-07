@@ -4,7 +4,7 @@
 // Stop : stop.request est lu avant le pid, à chaque tour d'attente, juste après la prise de place, puis surveillé
 // pendant le runner ; le worker tue l'arbre (jamais après `exit`) et écrit lui-même ARRETE.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { currentConfig } from '../config.ts';
@@ -27,7 +27,8 @@ import { readPieces } from '../subjects/pieces.ts';
 import type { Action, ClaudeAction, PrepareStep, TriggerRule } from '../registry/schema.ts';
 import { continuationCostByModel, differentialCost, referenceCost } from './continue.ts';
 import { correctionsContextFor } from './corrections.ts';
-import { readJsonFile, runAutoFollowUp } from './auto.ts';
+import { runAutoFollowUp } from './auto.ts';
+import { listRuns, readJsonFile, readRunMeta } from './reader.ts';
 import { DEPOT_COPY, DEPOTS_DIR, readDepot, readPassage } from '../cloud/depot.ts';
 import { processRetrieval } from '../cloud/retrieve.ts';
 import { readRunCloud } from '../cloud/run-cloud.ts';
@@ -55,10 +56,9 @@ import { RESUME_MAX, resumeAfterStatus } from './resume.ts';
 import type { ResumeCheck } from './resume.ts';
 import type { RunStatus } from './status.ts';
 import {
-  appendTranscript, finishRun, isAlive, isRunIdShape, normalizeMeta, readMeta, readQuestionsFrom, readStopRequest, runPath, runsDir, STOP_FILE, updateMetaUnlessFinal, writeJsonAtomic,
+  appendTranscript, finishRun, isAlive, isRunIdShape, normalizeMeta, readMeta, readQuestionsFrom, readStopRequest, runPath, STOP_FILE, updateMetaUnlessFinal, writeJsonAtomic,
 } from './store.ts';
 import type { RunMeta, StopRequest } from './store.ts';
-import { stripBom } from '../util/guards.ts';
 
 /** Départs que la sonde d'un run fini doit lancer (ADR-0052) : table de l'instantané (ou son refus) et événements du bloc. */
 interface PendingTriggers {
@@ -728,7 +728,12 @@ function piecesFields(id: string, meta: RunMeta, action: Action, message: string
 /** Ids de pièces écartées par Arnaud dans les runs précédents de l'action : lecture seule, vide si `runs/` est illisible. */
 function previouslyDeclined(selfId: string, actionId: string): Set<string> {
   try {
-    return declinedPieceIds(actionId, selfId, readdirSync(runsDir()), readMeta);
+    const listed = listRuns({ listError: 'throw' });
+    return declinedPieceIds(actionId, selfId, listed.ok ? listed.names : [], (runId) => {
+      const meta = readRunMeta(runId);
+      if (meta === null) throw new Error(`meta.json de ${runId} illisible`);
+      return meta;
+    });
   } catch {
     return new Set();
   }
@@ -742,12 +747,7 @@ function sentIdsOf(meta: RunMeta): string[] {
   if (!meta.parentRunId) return readQuestionsFrom(meta.questionsFrom)?.ids ?? [];
   const rootId = meta.rootRunId;
   if (typeof rootId !== 'string' || !isRunIdShape(rootId)) return [];
-  try {
-    const root = normalizeMeta(JSON.parse(readFileSync(runPath(rootId, 'meta.json'), 'utf8').replace(/^﻿/, '')));
-    return readQuestionsFrom(root?.questionsFrom)?.ids ?? [];
-  } catch {
-    return [];
-  }
+  return readQuestionsFrom(readRunMeta(rootId)?.questionsFrom)?.ids ?? [];
 }
 
 /**
@@ -969,22 +969,14 @@ export function stderrCause(exitCode: number | null, tail: readonly string[]): s
 /** Meta du parent d'une suite, relu pour son coût par modèle (ADR-0042) ; illisible ou absent → null. */
 function parentMetaForCost(parentRunId: string): RunMeta | null {
   if (!isRunIdShape(parentRunId)) return null;
-  try {
-    return normalizeMeta(JSON.parse(readFileSync(runPath(parentRunId, 'meta.json'), 'utf8').replace(/^﻿/, '')));
-  } catch {
-    return null;
-  }
+  return readRunMeta(parentRunId);
 }
 
 /** Coût de référence du parent d'une suite, relu dans son meta.json ; illisible ou absent → inconnu (null). */
 function parentReferenceCost(parentRunId: string): number | null {
   if (!isRunIdShape(parentRunId)) return null;
-  try {
-    const parent = normalizeMeta(JSON.parse(stripBom(readFileSync(runPath(parentRunId, 'meta.json'), 'utf8'))));
-    return parent ? referenceCost(parent) : null;
-  } catch {
-    return null;
-  }
+  const parent = readRunMeta(parentRunId);
+  return parent ? referenceCost(parent) : null;
 }
 
 function claudeReport(run: ClaudeRun, timeoutMs: number, stop: StopRequest | null): string {

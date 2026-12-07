@@ -6,7 +6,6 @@
 // les gabarits que le CLI revalide. Ni la source ni la clé ne vont à l'agent déclenché. Même discipline de lancement que
 // `continue --auto` (auto.ts) : process node par son chemin, sans shell, arguments en tableau, attente bornée.
 
-import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { currentConfig } from '../config.ts';
 import { loadRegistry } from '../registry/load.ts';
@@ -18,10 +17,10 @@ import { spawnCli } from './auto.ts';
 import type { CliOutcome, CliSpawner } from './auto.ts';
 import { eventKey, parseEvents } from './events.ts';
 import type { ParsedEvents, TriggerEvent } from './events.ts';
-import { isRunIdShape, MAX_DECLENCHEMENTS, appendTranscript, normalizeMeta, runsDir, updateMeta } from './store.ts';
+import { listRuns, readMetaFile } from './reader.ts';
+import { isRunIdShape, MAX_DECLENCHEMENTS, appendTranscript, runsDir, updateMeta } from './store.ts';
 import type { Declenchement } from './store.ts';
 import { boundedText } from './toast.ts';
-import { stripBom } from '../util/guards.ts';
 
 /** Raison des événements qui suivent un arrêt du tour (code 1, 5 ou délai). */
 export const SUSPENDED_REASON = 'départs suspendus pour ce tour';
@@ -175,20 +174,11 @@ export function outcomeOf(result: CliOutcome): { entry: Pick<Declenchement, 'iss
  * `findAutoChild` (auto.ts).
  */
 export function findTriggeredRun(sourceId: string, actionId: string, key: string, dir: string = runsDir()): string | null {
-  let names: string[];
-  try {
-    names = readdirSync(dir).filter((name) => isRunIdShape(name) && name.slice(16).startsWith(`${actionId}-`)).sort();
-  } catch {
-    return null;
-  }
-  for (const name of names) {
-    try {
-      const text = readFileSync(path.join(dir, name, 'meta.json'), 'utf8');
-      const meta = normalizeMeta(JSON.parse(stripBom(text)));
-      if (meta !== null && meta.id === name && meta.actionId === actionId && meta.declencheur?.source === sourceId && meta.declencheur.cle === key) return name;
-    } catch {
-      // meta.json illisible : le run suivant.
-    }
+  const listed = listRuns({ dir, accept: isRunIdShape, actionId, sorted: true, listError: 'empty' });
+  for (const name of listed.ok ? listed.names : []) {
+    // meta.json illisible : le run suivant.
+    const meta = readMetaFile(path.join(dir, name, 'meta.json'));
+    if (meta !== null && meta.id === name && meta.actionId === actionId && meta.declencheur?.source === sourceId && meta.declencheur.cle === key) return name;
   }
   return null;
 }

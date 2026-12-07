@@ -4,12 +4,9 @@
 
 import { statSync } from 'node:fs';
 import path from 'node:path';
-import { DEDUP_WINDOW_DAYS } from '../autonomy/triggers.ts';
-import { MAX_AUTO_SCAN_RUNS, readJsonFile } from '../runs/auto.ts';
-import { runIdTime } from '../runs/queue.ts';
-import { isRunIdShape, normalizeMeta, runPath, runsDir } from '../runs/store.ts';
-import type { RunMeta } from '../runs/store.ts';
-import { readdirSync } from 'node:fs';
+import { readJsonFile } from '../runs/reader.ts';
+import { isRunIdShape, runPath, runsDir } from '../runs/store.ts';
+import { scanDedupWindow } from '../runs/triggers.ts';
 import { cloudKey, DEPOT_DOC_PATTERN, depotIdTime, isIsoInstant, PASSAGE_SESSION_PATTERN, readCloudPack } from './run-cloud.ts';
 import type { CloudPack, RunCloud } from './run-cloud.ts';
 
@@ -169,33 +166,8 @@ export const importKey = (actionId: string, key: string): string => `${actionId}
  */
 export function importedCloudKeys(now: number, dir: string = runsDir()): { keys: Map<string, string>; unreadable: string | null } {
   const keys = new Map<string, string>();
-  const closed = (reason: string) => ({ keys, unreadable: `runs/ illisible : ${reason}` });
-  let names: string[];
-  try {
-    names = readdirSync(dir).filter(isRunIdShape);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code ?? '';
-    if (code !== 'ENOENT') return closed(`dossier des runs (${code || 'erreur'})`);
-    names = [];
-  }
-  const from = now - (DEDUP_WINDOW_DAYS + 1) * DAY_MS;
-  names = names.filter((name) => {
-    const time = runIdTime(name);
-    return time !== null && time >= from;
-  });
-  if (names.length > MAX_AUTO_SCAN_RUNS) return closed(`plus de ${MAX_AUTO_SCAN_RUNS} runs dans les ${DEDUP_WINDOW_DAYS} derniers jours`);
-  for (const name of names) {
-    const read = readJsonFile(path.join(dir, name, 'meta.json'));
-    if (!read.ok && read.missing) continue;
-    if (!read.ok) return closed(`meta.json de ${name} (${read.error})`);
-    let meta: RunMeta | null;
-    try {
-      meta = normalizeMeta(read.value);
-    } catch {
-      meta = null;
-    }
-    if (meta === null || meta.id !== name) return closed(`meta.json de ${name} (forme invalide)`);
-    if (meta.cloud) keys.set(importKey(meta.actionId, cloudKey(meta.cloud)), name);
-  }
+  const scan = scanDedupWindow(now, dir);
+  if (scan.metas === null) return { keys, unreadable: `runs/ illisible : ${scan.unreadable}` };
+  for (const meta of scan.metas) if (meta.cloud) keys.set(importKey(meta.actionId, cloudKey(meta.cloud)), meta.id);
   return { keys, unreadable: null };
 }

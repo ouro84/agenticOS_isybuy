@@ -4,7 +4,7 @@
 // Tout contenu relu (meta.json, reponses.json, marks.json) est une donnée modifiable : revalidé, jamais cru.
 // Lecture seule : marks.json et reponses.json n'ont qu'un écrivain, le serveur (ADR-0010).
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { questionsParamOf } from '../registry/schema.ts';
 import type { Action } from '../registry/schema.ts';
@@ -13,10 +13,11 @@ import type { AnswersFile } from './answers.ts';
 import { FINGERPRINT_PATTERN } from './proposals.ts';
 import { questionsFingerprint, readQuestions } from './questions.ts';
 import type { Question } from './questions.ts';
-import { isLocked, MAX_SEND_BYTES, composeQuestionsText, decisionMarkOf, openQuestionIds, paramsForSend, sendStateOf, stringParams } from './sends.ts';
+import { isLocked, MAX_SEND_BYTES, composeQuestionsText, openQuestionIds, paramsForSend, sendStateOf, stringParams } from './sends.ts';
 import type { ChainRun, SendView } from './sends.ts';
 import { isFinal } from './status.ts';
-import { isRunIdShape, markOrphan, normalizeMeta, readQuestionsFrom } from './store.ts';
+import { readDecision, readJson, readMetaFile, scanRuns, SKIP_UNREADABLE, tryRead } from './reader.ts';
+import { isRunIdShape, markOrphan, readQuestionsFrom } from './store.ts';
 import type { QuestionsFrom, RunMeta } from './store.ts';
 import { isRecord } from '../util/guards.ts';
 
@@ -27,15 +28,6 @@ export const SEND_PREFIX = 'Envoi impossible : ';
 const RETRYABLE: readonly string[] = ['ECHEC', 'TIMEOUT', 'ARRETE'];
 
 
-/** meta.json relu et normalisé ; null s'il est absent, illisible ou invalide. */
-function readMetaFile(file: string): RunMeta | null {
-  try {
-    return normalizeMeta(JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, '')));
-  } catch {
-    return null;
-  }
-}
-
 /** Date en millisecondes ; NaN si illisible. */
 const timeOf = (value: string | null): number => (value === null ? Number.NaN : Date.parse(value));
 
@@ -44,13 +36,9 @@ const timeOf = (value: string | null): number => (value === null ? Number.NaN : 
  * Absent, illisible ou de forme inconnue : sans marque (le verrou tient, ADR-0031).
  */
 function readRootDecision(runsDir: string, rootId: string): { decision: 'accepted' | 'refused' | null; at: string | null } {
-  try {
-    const raw: unknown = JSON.parse(readFileSync(path.join(runsDir, rootId, 'marks.json'), 'utf8').replace(/^﻿/, ''));
-    const mark = decisionMarkOf(isRecord(raw) ? raw.decision : null);
-    return mark === null ? { decision: null, at: null } : { decision: mark.outcome, at: mark.at };
-  } catch {
-    return { decision: null, at: null };
-  }
+  const raw = tryRead(() => readJson(path.join(runsDir, rootId, 'marks.json')));
+  const mark = readDecision(isRecord(raw) ? raw.decision : null).mark;
+  return mark === null ? { decision: null, at: null } : { decision: mark.outcome, at: mark.at };
 }
 
 /** Jour AAAAMMJJ précédent (sans fuseau) ; le jour reçu inchangé s'il est illisible. */
@@ -67,12 +55,6 @@ function dayBefore(day: string): string {
  * chaînes par `rootRunId`, le marks.json de chaque racine (en lecture). Un lien mal formé est ignoré par `normalizeMeta`.
  */
 export function readSendViewsFromFiles(runsDir: string, originId: string, options: { knownRoots?: readonly string[]; now?: number } = {}): SendView[] {
-  let entries;
-  try {
-    entries = readdirSync(runsDir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
   const origin = readMetaFile(path.join(runsDir, originId, 'meta.json'));
   const originAt = origin === null ? Number.NaN : timeOf(origin.createdAt);
   // L'id d'un run commence par sa date locale (AAAAMMJJ) : un dossier antérieur d'au moins un jour entier à l'origine n'est
@@ -92,14 +74,14 @@ export function readSendViewsFromFiles(runsDir: string, originId: string, option
     }
     if (day === null || lower > day) day = lower;
   }
-  const metas: RunMeta[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory() || !isRunIdShape(entry.name)) continue;
-    if (day !== null && /^\d{8}-/.test(entry.name) && entry.name.slice(0, 8) < day) continue;
-    const meta = readMetaFile(path.join(runsDir, entry.name, 'meta.json'));
-    // L'id du dossier fait foi, jamais celui que le meta.json prétend.
-    if (meta !== null && meta.id === entry.name) metas.push(meta);
-  }
+  const floor = day;
+  // Dossier des runs illisible : aucun envoi. Un meta.json illisible est sauté ; l'id du dossier fait foi, jamais celui
+  // que le meta.json prétend.
+  const scan = scanRuns({
+    dir: runsDir, directoriesOnly: true, listError: 'empty', policy: SKIP_UNREADABLE,
+    accept: (name) => isRunIdShape(name) && !(floor !== null && /^\d{8}-/.test(name) && name.slice(0, 8) < floor),
+  });
+  const metas: RunMeta[] = scan.ok ? scan.runs.map((run) => run.meta) : [];
   const chainRun = (meta: RunMeta): ChainRun => ({
     id: meta.id, status: meta.status, createdAt: meta.createdAt, finishedAt: meta.endedAt, treated: meta.treatedQuestions ?? null,
   });
@@ -167,7 +149,7 @@ function readDraft(runsDir: string, originId: string): { file: AnswersFile | nul
   const file = path.join(runsDir, originId, ANSWERS_FILE);
   if (!existsSync(file)) return { file: null, unreadable: false };
   try {
-    const draft = readAnswersFile(JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, '')));
+    const draft = readAnswersFile(readJson(file));
     return draft === null ? { file: null, unreadable: true } : { file: draft, unreadable: false };
   } catch {
     return { file: null, unreadable: true };

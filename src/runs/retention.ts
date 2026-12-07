@@ -26,11 +26,11 @@ import { PREPARE_DIR_NAME } from '../runners/prepare.ts';
 import { acquireQueueLock, LOCK_WAIT_MS, LockTimeoutError, withQueueLock } from './lock.ts';
 import { runIdTime, scanRecentRuns } from './queue.ts';
 import { isFinal } from './status.ts';
-import { isForeignHost, isRunIdShape, normalizeMeta, runPath, runsDir, writeJsonAtomic } from './store.ts';
+import { listRuns, readRunMeta } from './reader.ts';
+import { isForeignHost, isRunIdShape, runPath, runsDir, writeJsonAtomic } from './store.ts';
 import type { RunMeta } from './store.ts';
 import { isSafeRelPath, isTooLarge, readRetention, RETENTION_FILE, TRANSCRIPT_FILE, TRANSCRIPT_GZ_FILE } from './transcript.ts';
 import type { RetentionRecord } from './transcript.ts';
-import { stripBom } from '../util/guards.ts';
 
 export const DAY_MS = 86_400_000;
 const GZ_SUFFIX = '.gz';
@@ -299,28 +299,11 @@ function listPrepareFiles(dir: string): PrepareFileInfo[] {
   return walkPrepare(dir).files;
 }
 
-function readMetaQuietly(id: string): RunMeta | null {
-  try {
-    const content = readFileSync(runPath(id, 'meta.json'), 'utf8');
-    return normalizeMeta(JSON.parse(stripBom(content)));
-  } catch {
-    return null;
-  }
-}
-
 /** Inventaire de `runs/` : lit meta.json, retention.json et la taille des fichiers ; n'écrit rien. */
 export function scanRetention(dir: string = runsDir()): RunInventory[] {
-  let entries;
-  try {
-    entries = readdirSync(dir, { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw error;
-  }
+  const listed = listRuns({ dir, directoriesOnly: true, accept: isRunIdShape, listError: 'throw' });
   const runs: RunInventory[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory() || !isRunIdShape(entry.name)) continue;
-    const id = entry.name;
+  for (const id of listed.ok ? listed.names : []) {
     if (!isRealDir(runPath(id))) continue;
     const prepareDir = runPath(id, PREPARE_DIR_NAME);
     const purgeDir = runPath(id, PREPARE_PURGE_DIR);
@@ -347,7 +330,7 @@ export function scanRetention(dir: string = runsDir()): RunInventory[] {
     }
     runs.push({
       id,
-      meta: readMetaQuietly(id),
+      meta: readRunMeta(id),
       transcript: { plain: sizeOf(runPath(id, TRANSCRIPT_FILE)), gz: sizeOf(runPath(id, TRANSCRIPT_GZ_FILE)) },
       prepare,
       purgeLeftover: !linked && isRealDir(purgeDir),
