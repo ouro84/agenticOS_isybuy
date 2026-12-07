@@ -12,6 +12,7 @@ import { proposalProblem, proposalsFingerprint, PROPOSALS_CHANGED, readProposals
 import type { Proposal } from './proposals.ts';
 import { isFinal } from './status.ts';
 import { loadRunMeta, readDecision, scanRuns } from './reader.ts';
+import type { RunsSnapshot } from './reader.ts';
 import { loadMarks, markOrphan, runsDir } from './store.ts';
 import type { RunLink, RunMeta } from './store.ts';
 
@@ -159,11 +160,12 @@ export type SuiteSweep = { ok: true; suites: AuthorizedSuite[] } | { ok: false; 
  * ou si un meta.json reste illisible (tenu par OneDrive, antivirus), le balayage refuse plutôt que de supposer qu'il
  * n'y a rien (échec fermé). Un meta corrompu est ignoré : ce n'est pas une suite. `scanRecentRuns` ne suffit pas : il
  * ne voit que 48 heures. Un statut non final passe par markOrphan, comme dans l'anti-doublon : un run au worker mort
- * est ECHEC. Synchrone : appelé sous le verrou de la file.
+ * est ECHEC. Synchrone : appelé sous le verrou de la file, avec l'instantané de la section critique (`snapshot`, #189)
+ * quand il y en a un.
  */
 export function sweepAuthorizedSuites(
   parent: Pick<RunMeta, 'id' | 'actionId' | 'createdAt'>,
-  options: { dir?: string; max?: number; settle?: (meta: RunMeta) => RunMeta['status'] } = {},
+  options: { dir?: string; max?: number; settle?: (meta: RunMeta) => RunMeta['status']; snapshot?: RunsSnapshot } = {},
 ): SuiteSweep {
   const dir = options.dir ?? runsDir();
   const max = options.max ?? MAX_SWEEP_RUNS;
@@ -173,12 +175,15 @@ export function sweepAuthorizedSuites(
       return markOrphan(meta.id).status;
     } catch {
       return meta.status;
+    } finally {
+      // markOrphan a pu réécrire le meta.json : l'instantané le relira.
+      options.snapshot?.forget(meta.id);
     }
   });
   // Corrompu (JSON ou meta invalide) : sauté, ce n'est pas une suite ; illisible après les tentatives : échec fermé.
   // L'id du dossier n'est pas contrôlé ici (écart E9 de #188, gardé tel quel).
   const scan = scanRuns({
-    dir, directoriesOnly: true, accept: (name) => /^\d{8}-\d{6}-/.test(name) && name !== parent.id, actionId: parent.actionId,
+    dir, ...(options.snapshot && { snapshot: options.snapshot }), directoriesOnly: true, accept: (name) => /^\d{8}-\d{6}-/.test(name) && name !== parent.id, actionId: parent.actionId,
     sorted: true, listError: 'fail', max, policy: { retryBusy: true, unreadable: 'fail', corrupt: 'skip', idMatchesFolder: false },
   });
   if (!scan.ok) {
@@ -292,8 +297,11 @@ export interface PreparedAuthorization {
   /** Instantané à lancer (`prebuilt`). */
   snapshot: ClaudeSnapshot;
   link: RunLink;
-  /** À exécuter sous le verrou de la file, avant la création du run : message de refus complet, ou null. */
-  guard: () => string | null;
+  /**
+   * À exécuter sous le verrou de la file, avant la création du run, avec l'instantané de `runs/` de la section critique
+   * (#189) : message de refus complet, ou null.
+   */
+  guard: (runs?: RunsSnapshot) => string | null;
 }
 
 /**
@@ -314,7 +322,7 @@ export function prepareAuthorization(
     warn?: (line: string) => void;
     isDirectory?: (dir: string) => boolean | null;
     readRefusal?: (runId: string) => RefusalState;
-    sweep?: () => SuiteSweep;
+    sweep?: (runs?: RunsSnapshot) => SuiteSweep;
     now?: () => Date;
     /** Relecture du meta.json du parent sous le verrou (`loadRunMeta` par défaut : normalisé, lève s'il est illisible). */
     readParent?: (runId: string) => RunMeta;
@@ -329,7 +337,7 @@ export function prepareAuthorization(
   const refusalOf = () => (io.readRefusal ?? readRefusal)(parent.id);
   const plan = validateAuthorization({ parent, registryAction, allow, expect, readRefusal: refusalOf });
   if (!plan.ok) return plan;
-  const sweep = io.sweep ?? (() => sweepAuthorizedSuites(parent));
+  const sweep = io.sweep ?? ((runs?: RunsSnapshot) => sweepAuthorizedSuites(parent, runs ? { snapshot: runs } : {}));
   const first = sweep();
   if (!first.ok) return first;
   // Une suite encore en cours n'est pas jugée ici : l'anti-doublon sous verrou la voit (code 4) ; la garde, elle, la bloque.
@@ -347,8 +355,8 @@ export function prepareAuthorization(
     ...(io.parentId !== undefined && { parentId: io.parentId }),
   });
   const signature = (suites: readonly AuthorizedSuite[]) => suites.map((suite) => `${suite.id}:${suite.status}`).join('|');
-  const guard = (): string | null => {
-    const again = sweep();
+  const guard = (runs?: RunsSnapshot): string | null => {
+    const again = sweep(runs);
     if (!again.ok) return `${AUTHORIZE_PREFIX}${again.reason}`;
     const block = suiteBlock(again.suites);
     if (block) return `${AUTHORIZE_PREFIX}${block}`;

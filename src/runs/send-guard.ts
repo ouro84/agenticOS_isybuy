@@ -17,6 +17,7 @@ import { isLocked, MAX_SEND_BYTES, composeQuestionsText, openQuestionIds, params
 import type { ChainRun, SendView } from './sends.ts';
 import { isFinal } from './status.ts';
 import { readDecision, readJson, readMetaFile, scanRuns, SKIP_UNREADABLE, tryRead } from './reader.ts';
+import type { RunsSnapshot } from './reader.ts';
 import { isRunIdShape, markOrphan, readQuestionsFrom } from './store.ts';
 import type { QuestionsFrom, RunMeta } from './store.ts';
 import { isRecord } from '../util/guards.ts';
@@ -53,8 +54,11 @@ function dayBefore(day: string): string {
  * Envois d'une origine, depuis les fichiers : les runs créés après elle dont `questionsFrom.runId` la désigne (action à
  * paramètre `questions` seulement : le champ ajouté à la main sur un run ordinaire n'en fait pas une cible), leurs
  * chaînes par `rootRunId`, le marks.json de chaque racine (en lecture). Un lien mal formé est ignoré par `normalizeMeta`.
+ * `snapshot` : l'instantané de la section critique (#189), d'où se lisent les meta.json des runs.
  */
-export function readSendViewsFromFiles(runsDir: string, originId: string, options: { knownRoots?: readonly string[]; now?: number } = {}): SendView[] {
+export function readSendViewsFromFiles(
+  runsDir: string, originId: string, options: { knownRoots?: readonly string[]; now?: number; snapshot?: RunsSnapshot } = {},
+): SendView[] {
   const origin = readMetaFile(path.join(runsDir, originId, 'meta.json'));
   const originAt = origin === null ? Number.NaN : timeOf(origin.createdAt);
   // L'id d'un run commence par sa date locale (AAAAMMJJ) : un dossier antérieur d'au moins un jour entier à l'origine n'est
@@ -78,7 +82,7 @@ export function readSendViewsFromFiles(runsDir: string, originId: string, option
   // Dossier des runs illisible : aucun envoi. Un meta.json illisible est sauté ; l'id du dossier fait foi, jamais celui
   // que le meta.json prétend.
   const scan = scanRuns({
-    dir: runsDir, directoriesOnly: true, listError: 'empty', policy: SKIP_UNREADABLE,
+    dir: runsDir, ...(options.snapshot && { snapshot: options.snapshot }), directoriesOnly: true, listError: 'empty', policy: SKIP_UNREADABLE,
     accept: (name) => isRunIdShape(name) && !(floor !== null && /^\d{8}-/.test(name) && name.slice(0, 8) < floor),
   });
   const metas: RunMeta[] = scan.ok ? scan.runs.map((run) => run.meta) : [];
@@ -233,14 +237,17 @@ export function prepareSend(
 /**
  * Garde sous le verrou de la file (contrôle 6), après l'anti-doublon : recalcule l'état depuis les fichiers et refuse un
  * dernier envoi en cours ou à valider, ou des questions ouvertes qui ne sont plus celles composées. Rend le refus, sinon null.
+ * `snapshot` : l'instantané de `runs/` de la section critique (#189).
  */
-export function sendGuard(link: QuestionsFrom, io: { runsDir: string; knownRoots?: readonly string[] }): string | null {
+export function sendGuard(link: QuestionsFrom, io: { runsDir: string; knownRoots?: readonly string[]; snapshot?: RunsSnapshot }): string | null {
   const origin = readMetaFile(path.join(io.runsDir, link.runId, 'meta.json'));
   const questions = origin === null ? null : readQuestions(origin.questions);
   if (questions === null || questionsFingerprint(questions) !== link.fingerprint) {
     return `${SEND_PREFIX}les questions du run d'origine ont changé depuis leur affichage`;
   }
-  const sends = readSendViewsFromFiles(io.runsDir, link.runId, io.knownRoots === undefined ? {} : { knownRoots: io.knownRoots });
+  const sends = readSendViewsFromFiles(io.runsDir, link.runId, {
+    ...(io.knownRoots !== undefined && { knownRoots: io.knownRoots }), ...(io.snapshot !== undefined && { snapshot: io.snapshot }),
+  });
   const lock = isLocked(sends);
   if (lock.locked) return `${SEND_PREFIX}les questions de ${link.runId} sont déjà envoyées (run ${lock.targetRunId}, ${lock.state === 'running' ? 'en cours' : 'à valider'}) : le valider ou le classer d'abord`;
   const open = openQuestionIds(questions, sends);

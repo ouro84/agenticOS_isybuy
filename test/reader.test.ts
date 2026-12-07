@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import {
-  BUSY_RETRIES, closedReason, FAIL_CLOSED, listRuns, readDecision, readJsonFile, readMetaFile, runIdTime, scanRuns, SKIP_UNREADABLE,
+  BUSY_RETRIES, closedReason, FAIL_CLOSED, listRuns, readDecision, readJsonFile, readMetaFile, runIdTime, RunsSnapshot, scanRuns,
+  SKIP_UNREADABLE,
 } from '../src/runs/reader.ts';
 import type { ReadPolicy } from '../src/runs/reader.ts';
 
@@ -161,5 +162,82 @@ describe('scanRuns : politique d’échec de l’appelant', () => {
     writeFileSync(file, 'x', 'utf8');
     const listed = scanRuns({ dir: file, listError: 'fail', policy: FAIL_CLOSED });
     assert.equal(!listed.ok && closedReason(listed.failure, ''), 'dossier des runs (ENOTDIR)');
+  });
+});
+
+describe('RunsSnapshot : un instantané par section critique (#189)', () => {
+  const NOW = new Date(2026, 11, 2, 12, 0, 0).getTime();
+  const ids = ['20261202-100000-spec-aaaa', '20261202-110000-spec-bbbb', '20261202-113000-autre-cccc'];
+  const dir = () => path.join(root, 'instantane');
+  before(() => {
+    for (const id of ids) runDir(dir(), id, meta(id, { actionId: id.slice(16, -5), createdAt: new Date(NOW - 3_600_000).toISOString() }));
+  });
+
+  function counting() {
+    const reads = new Map<string, number>();
+    const readFile = (file: string) => {
+      const name = path.basename(path.dirname(file));
+      reads.set(name, (reads.get(name) ?? 0) + 1);
+      return readFileSync(file, 'utf8');
+    };
+    return { reads, readFile };
+  }
+
+  it('toutes les gardes d’une section lisent chaque meta.json une fois, sur un seul readdir', async () => {
+    const { collectTriggerRuns } = await import('../src/runs/triggers.ts');
+    const { findImported } = await import('../src/cloud/depot.ts');
+    const { scanRecentRuns } = await import('../src/runs/queue.ts');
+    const { collectAutoContext } = await import('../src/runs/auto.ts');
+    const { sweepAuthorizedSuites } = await import('../src/runs/authorize.ts');
+    const { readSendViewsFromFiles } = await import('../src/runs/send-guard.ts');
+    const { reads, readFile } = counting();
+    const runs = new RunsSnapshot(dir(), readFile);
+    // Un run créé après l'instantané n'est vu par aucune garde de la section.
+    runDir(dir(), '20261202-115900-spec-dddd', meta('20261202-115900-spec-dddd'));
+    try {
+      assert.equal(collectTriggerRuns(NOW, 'ignoré', runs).runs.length, 3);
+      assert.deepEqual(findImported(NOW, 'spec', 'depot:x', 'ignoré', runs), { duplicateOf: null, unreadable: null });
+      assert.equal(scanRecentRuns(NOW, { snapshot: runs }).metas.length, 3);
+      assert.equal(collectAutoContext({ id: ids[1], actionId: 'spec' }, NOW, 'ignoré', runs).unreadable, null);
+      assert.deepEqual(sweepAuthorizedSuites({ id: ids[0], actionId: 'spec', createdAt: new Date(NOW).toISOString() }, { snapshot: runs }), { ok: true, suites: [] });
+      assert.deepEqual(readSendViewsFromFiles(dir(), ids[0], { snapshot: runs }), []);
+      assert.deepEqual([...reads.entries()].sort(), ids.map((id) => [id, 1]));
+    } finally {
+      rmSync(path.join(dir(), '20261202-115900-spec-dddd'), { recursive: true, force: true });
+    }
+  });
+
+  it('forget : un meta.json réécrit dans la section est relu', () => {
+    const { reads, readFile } = counting();
+    const runs = new RunsSnapshot(dir(), readFile);
+    const scan = () => scanRuns({ snapshot: runs, listError: 'fail', policy: FAIL_CLOSED });
+    scan();
+    runs.forget(ids[0]);
+    scan();
+    assert.equal(reads.get(ids[0]), 2);
+    assert.equal(reads.get(ids[1]), 1);
+  });
+
+  it('lecture tenue : un appelant sans relance la voit refusée, un appelant qui relance reprend les tentatives', () => {
+    let attempts = 0;
+    const runs = new RunsSnapshot(dir(), (file) => {
+      if (path.basename(path.dirname(file)) === ids[0] && ++attempts < 3) throw Object.assign(new Error('tenu'), { code: 'EBUSY' });
+      return readFileSync(file, 'utf8');
+    });
+    const skipped = scanRuns({ snapshot: runs, listError: 'fail', policy: SKIP_UNREADABLE });
+    assert.equal(skipped.ok && skipped.runs.some((run) => run.name === ids[0]), false);
+    assert.equal(attempts, 1);
+    const closed = scanRuns({ snapshot: runs, listError: 'fail', policy: FAIL_CLOSED });
+    assert.equal(closed.ok && closed.runs.some((run) => run.name === ids[0]), true);
+    assert.equal(attempts, 3);
+  });
+
+  it('readdir en échec : chaque appelant garde sa politique', () => {
+    const file = path.join(root, 'fichier-instantane');
+    writeFileSync(file, 'x', 'utf8');
+    const runs = new RunsSnapshot(file);
+    assert.deepEqual(listRuns({ snapshot: runs, listError: 'empty' }), { ok: true, names: [] });
+    assert.deepEqual(listRuns({ snapshot: runs, listError: 'fail' }), { ok: false, code: 'ENOTDIR' });
+    assert.throws(() => listRuns({ snapshot: runs, listError: 'throw' }), { code: 'ENOTDIR' });
   });
 });

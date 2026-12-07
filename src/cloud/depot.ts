@@ -5,6 +5,7 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { readJsonFile } from '../runs/reader.ts';
+import type { RunsSnapshot } from '../runs/reader.ts';
 import { isRunIdShape, runPath, runsDir } from '../runs/store.ts';
 import { scanDedupWindow } from '../runs/triggers.ts';
 import { cloudKey, DEPOT_DOC_PATTERN, depotIdTime, isIsoInstant, PASSAGE_SESSION_PATTERN, readCloudPack } from './run-cloud.ts';
@@ -150,9 +151,12 @@ export function loadCloudSource(kind: CloudRefKind, runId: string, ref: string, 
 /**
  * Sous le verrou de la file : run déjà rapatrié pour ce dépôt ou ce passage (même action, créé dans les 90 jours, quel que
  * soit son statut). Échec fermé comme ADR-0050 : un dossier ou un meta.json illisible rend `unreadable` et rien ne part.
+ * `snapshot` : l'instantané de la section critique (#189).
  */
-export function findImported(now: number, actionId: string, key: string, dir: string = runsDir()): { duplicateOf: string | null; unreadable: string | null } {
-  const scan = importedCloudKeys(now, dir);
+export function findImported(
+  now: number, actionId: string, key: string, dir: string = runsDir(), snapshot?: RunsSnapshot,
+): { duplicateOf: string | null; unreadable: string | null } {
+  const scan = importedCloudKeys(now, dir, snapshot);
   if (scan.unreadable !== null) return { duplicateOf: null, unreadable: scan.unreadable };
   return { duplicateOf: scan.keys.get(importKey(actionId, key)) ?? null, unreadable: null };
 }
@@ -164,9 +168,9 @@ export const importKey = (actionId: string, key: string): string => `${actionId}
  * Runs rapatriés des 90 derniers jours, par clé (`importKey`), en une lecture de `runs/`. Le worker du rapatriement s'en
  * sert pour ne lancer que le nouveau ; le refus sous le verrou (`findImported`) fait foi. Échec fermé comme ADR-0050.
  */
-export function importedCloudKeys(now: number, dir: string = runsDir()): { keys: Map<string, string>; unreadable: string | null } {
+export function importedCloudKeys(now: number, dir: string = runsDir(), snapshot?: RunsSnapshot): { keys: Map<string, string>; unreadable: string | null } {
   const keys = new Map<string, string>();
-  const scan = scanDedupWindow(now, dir);
+  const scan = scanDedupWindow(now, dir, snapshot);
   if (scan.metas === null) return { keys, unreadable: `runs/ illisible : ${scan.unreadable}` };
   for (const meta of scan.metas) if (meta.cloud) keys.set(importKey(meta.actionId, cloudKey(meta.cloud)), meta.id);
   return { keys, unreadable: null };

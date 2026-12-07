@@ -112,8 +112,104 @@ export function runIdTime(id: string): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
+/** Lecture d'un meta.json, une tentative : absent, refusée (code), ou analysée (meta normalisé, ou null avec la raison). */
+type MetaOutcome =
+  | { kind: 'missing' }
+  | { kind: 'error'; code: string; message: string }
+  | { kind: 'parsed'; meta: RunMeta | null; detail: 'contenu invalide' | 'forme invalide' };
+
+interface MetaRead {
+  /** Tentatives faites. */
+  tries: number;
+  outcome: MetaOutcome;
+}
+
+const defaultReadFile = (file: string): string => readFileSync(file, 'utf8');
+
+function attemptMeta(read: (file: string) => string, file: string): MetaOutcome {
+  let content: string;
+  try {
+    content = read(file);
+  } catch (error) {
+    const code = codeOf(error);
+    return isMissing(code) ? { kind: 'missing' } : { kind: 'error', code, message: (error as Error).message };
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(stripBom(content));
+  } catch {
+    return { kind: 'parsed', meta: null, detail: 'contenu invalide' };
+  }
+  try {
+    return { kind: 'parsed', meta: normalizeMeta(raw), detail: 'forme invalide' };
+  } catch {
+    return { kind: 'parsed', meta: null, detail: 'forme invalide' };
+  }
+}
+
+/** Relance une lecture tenue (EBUSY, EPERM, EACCES) jusqu'à 3 fois, espacées de 50 ms, si `retry`. */
+function settleMeta(state: MetaRead, retry: boolean, read: (file: string) => string, file: string): MetaRead {
+  let current = state;
+  while (retry && current.outcome.kind === 'error' && BUSY_CODES.has(current.outcome.code) && current.tries <= BUSY_RETRIES) {
+    sleepSync(BUSY_RETRY_MS);
+    current = { tries: current.tries + 1, outcome: attemptMeta(read, file) };
+  }
+  return current;
+}
+
+/**
+ * Instantané de `runs/` pour une section critique (#189) : un seul `readdir`, et chaque meta.json lu au plus une fois
+ * (relancé si un appelant le demande, puis gardé), quel que soit le nombre de gardes qui le consultent. Pris sous le
+ * verrou de la file, jamais avant, et jeté à sa sortie : la « lecture complète de `runs/` sous le verrou » (ADR-0047,
+ * ADR-0050, ADR-0056) reste vraie. Les meta.json sont lus à la demande : l'instantané ne lit rien de plus que les gardes.
+ * Un meta.json réécrit dans la section (markOrphan) s'oublie par `forget`, pour être relu.
+ */
+export class RunsSnapshot {
+  readonly dir: string;
+  private readonly readFile: (file: string) => string;
+  private readonly listing: { ok: true; entries: { name: string; directory: boolean }[] } | { ok: false; error: unknown };
+  private readonly reads = new Map<string, MetaRead>();
+
+  constructor(dir: string = runsDir(), readFile: (file: string) => string = defaultReadFile) {
+    this.dir = dir;
+    this.readFile = readFile;
+    try {
+      this.listing = { ok: true, entries: readdirSync(dir, { withFileTypes: true }).map((entry) => ({ name: entry.name, directory: entry.isDirectory() })) };
+    } catch (error) {
+      this.listing = { ok: false, error };
+    }
+  }
+
+  /** Noms des entrées de `runs/` (dossiers seulement si demandé) ; lève l'erreur du `readdir` s'il a échoué. */
+  names(directoriesOnly: boolean): string[] {
+    if (!this.listing.ok) throw this.listing.error;
+    return this.listing.entries.filter((entry) => !directoriesOnly || entry.directory).map((entry) => entry.name);
+  }
+
+  /** meta.json d'un dossier, lu une fois (et relancé si `retry`), puis gardé. */
+  meta(name: string, retry: boolean): MetaOutcome {
+    const file = path.join(this.dir, name, 'meta.json');
+    const known = this.reads.get(name) ?? { tries: 1, outcome: attemptMeta(this.readFile, file) };
+    const settled = settleMeta(known, retry, this.readFile, file);
+    this.reads.set(name, settled);
+    return settled.outcome;
+  }
+
+  /** Oublie le meta.json lu d'un run, réécrit dans la section critique : la prochaine lecture le reprend du disque. */
+  forget(name: string): void {
+    this.reads.delete(name);
+  }
+}
+
+/** Instantané de `runs/` (ou de `dir`), à prendre sous le verrou de la file. */
+export function takeRunsSnapshot(dir: string = runsDir()): RunsSnapshot {
+  return new RunsSnapshot(dir);
+}
+
 export interface ListSpec {
   dir?: string;
+  /** Instantané de la section critique : remplace `dir` et la lecture du disque (#189). */
+  snapshot?: RunsSnapshot;
   /** Dossiers seulement (lecture du type des entrées) ; sinon tout nom retenu, un fichier sera vu absent. */
   directoriesOnly?: boolean;
   /** Noms retenus : forme d'id, action, exclusions propres à l'appelant. */
@@ -133,14 +229,17 @@ export interface ListSpec {
 
 export type ListResult = { ok: true; names: string[] } | { ok: false; code: string };
 
-/** Noms des dossiers de runs retenus par `spec`. */
+/** Noms des dossiers de runs retenus par `spec`, lus du disque ou de l'instantané. */
 export function listRuns(spec: ListSpec): ListResult {
-  const dir = spec.dir ?? runsDir();
   let names: string[];
   try {
-    names = spec.directoriesOnly
-      ? readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
-      : readdirSync(dir);
+    if (spec.snapshot) names = spec.snapshot.names(spec.directoriesOnly === true);
+    else {
+      const dir = spec.dir ?? runsDir();
+      names = spec.directoriesOnly
+        ? readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+        : readdirSync(dir);
+    }
   } catch (error) {
     const code = codeOf(error);
     if (code === 'ENOENT' || spec.listError === 'empty') return { ok: true, names: [] };
@@ -185,7 +284,7 @@ export interface ScanSpec extends ListSpec {
   policy: ReadPolicy;
   /** Au plus ce nombre de dossiers retenus, sinon échec (`cap`) avant toute lecture. */
   max?: number;
-  /** Lecture du texte d'un meta.json (tests). */
+  /** Lecture du texte d'un meta.json (tests) ; ignorée avec un instantané, qui a la sienne. */
   readFile?: (file: string) => string;
 }
 
@@ -205,51 +304,39 @@ export type RunsScan =
   | { ok: true; runs: ScannedRun[]; corrupt: number; busy: { id: string; code: string }[] }
   | { ok: false; failure: ScanFailure };
 
-/** Balaye `runs/` : liste (`listRuns`), puis lit et normalise chaque meta.json selon la politique de l'appelant. */
+/**
+ * Balaye `runs/` : liste (`listRuns`), puis lit et normalise chaque meta.json selon la politique de l'appelant, depuis
+ * le disque ou depuis l'instantané de la section critique.
+ */
 export function scanRuns(spec: ScanSpec): RunsScan {
   const listed = listRuns(spec);
   if (!listed.ok) return { ok: false, failure: { kind: 'list', code: listed.code } };
   if (spec.max !== undefined && listed.names.length > spec.max) return { ok: false, failure: { kind: 'cap', count: listed.names.length } };
+  const { policy, snapshot } = spec;
   const dir = spec.dir ?? runsDir();
-  const read = spec.readFile ?? ((file: string) => readFileSync(file, 'utf8'));
-  const { policy } = spec;
+  const read = spec.readFile ?? defaultReadFile;
+  const readMeta = snapshot
+    ? (name: string) => snapshot.meta(name, policy.retryBusy)
+    : (name: string) => {
+      const file = path.join(dir, name, 'meta.json');
+      return settleMeta({ tries: 1, outcome: attemptMeta(read, file) }, policy.retryBusy, read, file).outcome;
+    };
   const result = { ok: true as const, runs: [] as ScannedRun[], corrupt: 0, busy: [] as { id: string; code: string }[] };
   for (const name of listed.names) {
-    const file = path.join(dir, name, 'meta.json');
-    let content: string | null = null;
-    for (let attempt = 0; ; attempt++) {
-      try {
-        content = read(file);
-        break;
-      } catch (error) {
-        const code = codeOf(error);
-        if (isMissing(code)) break;
-        if (policy.retryBusy && BUSY_CODES.has(code) && attempt < BUSY_RETRIES) {
-          sleepSync(BUSY_RETRY_MS);
-          continue;
-        }
-        // Toujours tenu après les tentatives, ou erreur inattendue (EISDIR…) : jamais compté comme un « run absent ».
-        if (policy.unreadable === 'fail') return { ok: false, failure: { kind: 'unreadable', name, code, message: (error as Error).message } };
-        if (policy.unreadable === 'count') result.busy.push({ id: name, code: code || (error as Error).message });
-        break;
-      }
+    const outcome = readMeta(name);
+    if (outcome.kind === 'missing') continue;
+    if (outcome.kind === 'error') {
+      // Toujours tenu après les tentatives, ou erreur inattendue (EISDIR…) : jamais compté comme un « run absent ».
+      if (policy.unreadable === 'fail') return { ok: false, failure: { kind: 'unreadable', name, code: outcome.code, message: outcome.message } };
+      if (policy.unreadable === 'count') result.busy.push({ id: name, code: outcome.code || outcome.message });
+      continue;
     }
-    if (content === null) continue;
-    let raw: unknown;
-    let meta: RunMeta | null = null;
-    let detail: 'contenu invalide' | 'forme invalide' = 'contenu invalide';
-    try {
-      raw = JSON.parse(stripBom(content));
-      detail = 'forme invalide';
-      meta = normalizeMeta(raw);
-    } catch {
-      meta = null;
-    }
+    const { meta } = outcome;
     if (meta !== null && (!policy.idMatchesFolder || meta.id === name)) {
       result.runs.push({ name, meta });
       continue;
     }
-    if (policy.corrupt === 'fail') return { ok: false, failure: { kind: 'corrupt', name, detail } };
+    if (policy.corrupt === 'fail') return { ok: false, failure: { kind: 'corrupt', name, detail: outcome.detail } };
     if (policy.corrupt === 'count') result.corrupt++;
   }
   return result;

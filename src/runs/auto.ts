@@ -28,6 +28,7 @@ import type { AutoFollowUp, RunAuto, RunLink, RunMeta } from './store.ts';
 import {
   closedReason, FAIL_CLOSED, listRuns, MAX_AUTO_SCAN_RUNS, readDecision, readJson, readJsonFile, readMetaFile, scanRuns, tryRead,
 } from './reader.ts';
+import type { RunsSnapshot } from './reader.ts';
 import { isRecord } from '../util/guards.ts';
 
 /** Préfixe de tout refus de `continue --auto` (code 2). */
@@ -54,11 +55,14 @@ export interface AutoContext {
  * automatiques de la lignée (le run compris), et ce qui le dit déjà traité (suite, envoi, réponses envoyées, refus,
  * classement, décision mesurée). Échec fermé : un dossier illisible, un meta.json présent mais illisible, un marks.json
  * illisible d'un run de l'action, ou un ancêtre introuvable rendent `unreadable` ; un dossier sans meta.json (run en
- * création) est sauté.
+ * création) est sauté. `snapshot` : l'instantané de la section critique (#189), qui remplace `dir`.
  */
-export function collectAutoContext(run: Pick<RunMeta, 'id' | 'actionId'>, now: number, dir: string = runsDir()): AutoContext {
+export function collectAutoContext(
+  run: Pick<RunMeta, 'id' | 'actionId'>, now: number, dir: string = runsDir(), snapshot?: RunsSnapshot,
+): AutoContext {
   const closed = (reason: string): AutoContext => ({ decisions: [], lineageAuto: 0, settled: null, unreadable: `runs/ illisible : ${reason} : rien d’automatique` });
-  const scan = scanRuns({ dir, accept: isRunIdShape, listError: 'fail', max: MAX_AUTO_SCAN_RUNS, policy: FAIL_CLOSED });
+  if (snapshot) dir = snapshot.dir;
+  const scan = scanRuns({ dir, ...(snapshot && { snapshot }), accept: isRunIdShape, listError: 'fail', max: MAX_AUTO_SCAN_RUNS, policy: FAIL_CLOSED });
   if (!scan.ok) return closed(closedReason(scan.failure, `plus de ${MAX_AUTO_SCAN_RUNS} runs`));
   const metas = new Map<string, RunMeta>();
   for (const { name, meta } of scan.runs) metas.set(name, meta);
@@ -142,8 +146,11 @@ export interface PreparedAuto {
   ok: true;
   snapshot: ClaudeSnapshot;
   link: RunLink;
-  /** Sous le verrou de la file : tout est relu et recalculé ; message de refus complet, ou null. */
-  guard: () => string | null;
+  /**
+   * Sous le verrou de la file : tout est relu et recalculé, `runs/` depuis l'instantané de la section critique (#189) ;
+   * message de refus complet, ou null.
+   */
+  guard: (runs?: RunsSnapshot) => string | null;
 }
 
 /**
@@ -159,21 +166,21 @@ export function prepareAuto(
     now?: () => Date;
     readParent?: (id: string) => RunMeta | null;
     read?: () => AutonomyRead;
-    context?: (run: RunMeta) => AutoContext;
+    context?: (run: RunMeta, runs?: RunsSnapshot) => AutoContext;
   },
 ): PreparedAuto | { ok: false; reason: string } {
   const now = io.now ?? (() => new Date());
   const read = io.read ?? (() => readAutonomy());
-  const context = io.context ?? ((run: RunMeta) => collectAutoContext(run, now().getTime()));
+  const context = io.context ?? ((run: RunMeta, runs?: RunsSnapshot) => collectAutoContext(run, now().getTime(), runsDir(), runs));
   const plan = planAuto(parent, registryAction, read(), context(parent));
   if ('skip' in plan) return { ok: false, reason: plan.skip };
   if (plan.expect !== expect) return { ok: false, reason: 'les questions ou propositions du run ont changé' };
   const at = now().toISOString();
   const readParent = io.readParent ?? ((id: string) => readMetaFile(path.join(runsDir(), id, 'meta.json')));
-  const recheck = (): string | null => {
+  const recheck = (runs?: RunsSnapshot): string | null => {
     const current = readParent(parent.id);
     if (current === null) return `${AUTO_PREFIX}run illisible : ${parent.id}`;
-    const again = planAuto(current, registryAction, read(), context(current));
+    const again = planAuto(current, registryAction, read(), context(current, runs));
     if ('skip' in again) return `${AUTO_PREFIX}${again.skip}`;
     if (signature(again) !== signature(plan)) return `${AUTO_PREFIX}le geste a changé pendant la préparation`;
     return null;
@@ -186,7 +193,7 @@ export function prepareAuto(
     const auto: RunAuto = { geste: 'autoriser', niveau: 'automatique', fingerprint: plan.expect, allowed: [...plan.allow], at };
     return {
       ok: true, snapshot: prepared.snapshot, link: { ...prepared.link, auto },
-      guard: () => recheck() ?? prepared.guard(),
+      guard: (runs?: RunsSnapshot) => recheck(runs) ?? prepared.guard(runs),
     };
   }
   let prompt: string;

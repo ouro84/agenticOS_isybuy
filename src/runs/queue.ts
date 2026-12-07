@@ -9,6 +9,7 @@ import type { Action } from '../registry/schema.ts';
 import type { ParamValues } from './params.ts';
 import { isFinal } from './status.ts';
 import { runIdTime, scanRuns } from './reader.ts';
+import type { RunsSnapshot } from './reader.ts';
 // Import circulaire avec store.ts (qui lit LIVENESS_MARGIN_MS et queueMaxWaitMs) : aucun des deux modules n'utilise
 // l'autre à l'évaluation, seulement à l'appel.
 import { isForeignHost } from './store.ts';
@@ -267,16 +268,18 @@ export function judgeUnreadable(
 /**
  * Lit les meta.json des runs dont l'id a moins de 48 h. Synchrone : appelé dans la section critique du verrou.
  * Un meta momentanément illisible n'est jamais compté comme absent : il remonte dans `unreadable.busy`, et le worker
- * ne prend aucune place tant qu'il y en a un.
+ * ne prend aucune place tant qu'il y en a un. `snapshot` : l'instantané de la section critique (#189), qui remplace
+ * `dir` et `read`.
  */
 export function scanRecentRuns(
   now: number = Date.now(),
-  options: { read?: (file: string) => string; dir?: string } = {},
+  options: { read?: (file: string) => string; dir?: string; snapshot?: RunsSnapshot } = {},
 ): ScanResult {
   // Politique de la file : relance 3 × 50 ms, illisible compté busy, corrompu compté corrupt ; l'id du dossier n'est pas
   // contrôlé ici (écart E9 de #188, gardé tel quel).
   const scan = scanRuns({
     ...(options.dir !== undefined && { dir: options.dir }), ...(options.read !== undefined && { readFile: options.read }),
+    ...(options.snapshot !== undefined && { snapshot: options.snapshot }),
     directoriesOnly: true, since: now - SCAN_WINDOW_MS, listError: 'throw',
     policy: { retryBusy: true, unreadable: 'count', corrupt: 'count', idMatchesFolder: false },
   });
