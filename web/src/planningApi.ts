@@ -2,7 +2,7 @@
 // `POST /api/schedule/:actionId`. Le serveur n'écrit rien lui-même : il lance `agenticos schedule`, seul écrivain du
 // Planificateur, relit le Planificateur et rend la planification de l'action.
 
-import { ApiError } from './api.ts';
+import { ApiError, createTransport, messageOnlyReader } from './transport.ts';
 import type { Frequency } from '../../src/schedule/models.ts';
 
 export type ReadOnlyReason = 'non-planifiable' | 'heritee' | 'hors-modeles' | 'commande' | 'autre-nom';
@@ -76,37 +76,12 @@ export function isPlanningView(v: unknown): v is PlanningView {
   );
 }
 
-const UNREACHABLE = 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.';
-
-async function errorOf(res: Response): Promise<ApiError> {
-  let message = `Erreur ${res.status}`;
-  try {
-    const body: unknown = await res.json();
-    if (isObject(body) && isStr(body.error) && body.error !== '') message = body.error;
-    // Refus motivé du CLI (409 `cli-refused`) ou échec du Planificateur (503) : la raison dit quoi corriger.
-    if (isObject(body) && isStr(body.reason) && body.reason !== '') message = `${message} : ${body.reason}`;
-  } catch {
-    // corps illisible : le message générique reste
-  }
-  return new ApiError(res.status, message);
-}
+// Corps d'erreur : `error`, suivi de la raison d'un refus motivé du CLI (409 `cli-refused`) ou d'un échec du Planificateur (503).
+const http = createTransport({ fetch: (input, init) => globalThis.fetch(input, init), readError: messageOnlyReader(true) });
 
 /** POST /api/schedule/:actionId. Rend la planification relue après l'écriture. */
 export async function postSchedule(actionId: string, change: ScheduleChange, signal?: AbortSignal): Promise<PlanningView> {
-  let res: Response;
-  try {
-    res = await fetch(`/api/schedule/${encodeURIComponent(actionId)}`, {
-      method: 'POST',
-      signal,
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-AgenticOS': '1' },
-      body: JSON.stringify(change),
-    });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, UNREACHABLE);
-  }
-  if (!res.ok) throw await errorOf(res);
-  const body: unknown = await res.json();
+  const body = await http.json<unknown>('POST', `/api/schedule/${encodeURIComponent(actionId)}`, { body: change, signal });
   if (!isObject(body) || !isPlanningView(body.planning)) throw new ApiError(502, 'Réponse de /api/schedule inattendue.');
   return body.stale === true ? { ...body.planning, stale: true } : body.planning;
 }

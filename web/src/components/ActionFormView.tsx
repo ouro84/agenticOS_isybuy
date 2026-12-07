@@ -1,5 +1,5 @@
 import { providerLabel } from '../provider.ts';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { ApiError, fetchRun, fetchSubject, launchRun } from '../api.ts';
 import type { ActionSummary, PlannedView, RunSummary, SubjectItem, SubjectPrefill } from '../api.ts';
@@ -7,12 +7,14 @@ import { activityOf, isLaunchable, lastResultOf, preflight, preflightReady } fro
 import type { LastResult, PreflightCheck } from '../actionsModel.ts';
 import { formatDate, formatWhen, plural, runnerLabel } from '../format.ts';
 import { useAutonomy, useLinkState, useQualityReport, useSubjects } from '../hooks.ts';
-import { describeLaunchError, failureRunLabel, matchesPattern } from '../launch.ts';
+import { describeLaunchError, failureRunLabel } from '../launch.ts';
+import { firstRefused, initialState, launchOptions, reduce, replaySource, validate } from '../launchFormModel.ts';
+import type { Param, SubjectContext } from '../launchFormModel.ts';
 import { modelOptions } from '../modelLabel.ts';
 import type { ModelChoice } from '../modelLabel.ts';
 import { actionsPath, dashboardPath, navigate, requestTitleFocus, runPath, screenTitleRef, subjectPath } from '../routes.ts';
 import { isWaiting } from '../skeletonGate.ts';
-import { activeSubjects, applyProposal, groupByJourney, proposalFor, sameProposal } from '../subjectModel.ts';
+import { activeSubjects, groupByJourney } from '../subjectModel.ts';
 import { humanize } from '../text.ts';
 import { BoltIcon, CrossIcon, RunnerIcon } from './ActionsIcons.tsx';
 import { ActionsScreen, NextPassage } from './ActionsView.tsx';
@@ -33,16 +35,7 @@ import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { FolderIcon, UndoIcon } from './SubjectIcons.tsx';
 import { LaunchPieces } from './LaunchPieces.tsx';
-import { piecesPayload } from '../launchPiecesModel.ts';
 import '../subjects.css';
-
-type Param = ActionSummary['params'][number];
-
-/** Forme d'un id de run AgenticOS (même règle que le serveur) : un nom de dossier seul. */
-const RUN_ID = /^(?!\.)[^\\/:\u0000-\u001f\u007f]{1,200}$/;
-
-/** Forme d'un id de sujet (même règle que le serveur, SUBJECT_ID_PATTERN). */
-const SUBJECT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 const TYPE_LABELS: Record<string, string> = { string: 'texte court', text: 'texte long', path: 'chemin' };
 
@@ -294,48 +287,20 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
   const modelHintId = useId();
   const modelChoices = modelOptions(action.modelDefault);
   const [model, setModel] = useState<ModelChoice | null>(null);
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(params.map((param) => [param.name, param.default ?? ''])),
-  );
-  /** Paramètres courants, puis ceux retirés depuis l'ouverture du formulaire. */
-  const [shownParams, setShownParams] = useState<Param[]>(params);
+  const [form, dispatch] = useReducer(reduce, undefined, () => initialState(params, location.search));
+  const { values, shownParams, subjectId, proposed, stepLabel, gone, pieces, pieceOrigin, piecesRefresh, errors } = form;
   useEffect(() => {
-    setShownParams((previous) => [...params, ...previous.filter((old) => !params.some((param) => param.name === old.name))]);
-    setValues((previous) => {
-      const missing = params.filter((param) => !Object.hasOwn(previous, param.name));
-      return missing.length === 0 ? previous : { ...previous, ...Object.fromEntries(missing.map((param) => [param.name, param.default ?? ''])) };
-    });
+    dispatch({ type: 'params', params });
   }, [params]);
   const isRetired = (name: string): boolean => !params.some((param) => param.name === name);
   // Sujet (ADR-0029, D16) : champ facultatif ; le sujet choisi propose les valeurs de l'étape de son parcours.
   const subjects = useSubjects();
   const activeItems = useMemo(() => activeSubjects(subjects.data?.items ?? []), [subjects.data]);
-  const [subjectId, setSubjectId] = useState('');
   /** Sujet choisi, s'il est encore actif : seul son identifiant part avec le lancement. */
   const chosen = activeItems.find((item) => item.id === subjectId) ?? null;
-  /** Valeurs proposées par le sujet choisi (noms déclarés par l'action seulement) ; null sans sujet ou hors parcours. */
-  const [proposed, setProposed] = useState<SubjectPrefill | null>(null);
-  /** Étiquette de l'étape proposée, lue sur la page du sujet (l'identifiant en attendant). */
-  const [stepLabel, setStepLabel] = useState<string | null>(null);
-  /** Sujet demandé par l'adresse (`?sujet=`) ou par le run rejoué (`?from=`), à choisir dès que la liste est lue. */
-  const [wanted, setWanted] = useState<string | null>(() => {
-    const asked = new URLSearchParams(location.search).get('sujet');
-    return asked && SUBJECT_ID.test(asked) ? asked : null;
-  });
-  /** Un sujet a déjà été choisi (adresse, run rejoué ou menu) : le sujet d'un run rejoué qui arrive plus tard n'écrase rien. */
-  const picked = useRef(wanted !== null);
-  /** Sujet choisi devenu clos ou disparu (titre, sinon identifiant) : dit dans une note, le champ est vidé. */
-  const [gone, setGone] = useState<string | null>(null);
-  /** Pièces du sujet cochées (#133, ADR-0045) : vidées à chaque changement de sujet ; le formulaire est recréé par action. */
-  const [pieces, setPieces] = useState<string[]>([]);
-  /** Sélection du run rejoué (`?from=`), reprise par le bloc des pièces pour le sujet d'origine. */
-  const [pieceOrigin, setPieceOrigin] = useState<{ subjectId: string; pieces: string[] } | null>(null);
-  /** Incrémenté quand le serveur refuse une pièce (supprimée depuis l'affichage) : le bloc relit les pièces et décoche les disparues. */
-  const [piecesRefresh, setPiecesRefresh] = useState(0);
   const withPieces = action.subjectContext === true && chosen !== null;
-  /** Paramètres dont la valeur vient du run rejoué (`?from=`) : le sujet ne les remplace pas, sauf choix explicite. */
-  const locked = useRef(new Set<string>());
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  /** Ce que le choix d'un sujet lit hors de l'état du formulaire. */
+  const subjectContext = (): SubjectContext => ({ active: activeItems, params, actionId: action.id });
   const [failure, setFailure] = useState<ReturnType<typeof describeLaunchError> | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
@@ -354,33 +319,21 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
   // `?from=<runId>` (Rejouer refusé sur ses paramètres) : valeurs du run, pour les paramètres encore déclarés
   // seulement. Un id hors motif ou introuvable laisse le formulaire tel quel, sans erreur.
   useEffect(() => {
-    const from = new URLSearchParams(location.search).get('from');
-    if (!from || !RUN_ID.test(from) || from.includes('..')) return;
+    const from = replaySource(location.search);
+    if (!from) return;
     const controller = new AbortController();
     fetchRun(from, controller.signal)
       .then((source) => {
         if (source.actionId !== action.id) return;
         const meta = source.meta as { params?: Record<string, unknown> } | null;
-        const previous = meta?.params ?? {};
-        setValues((current) => {
-          const next = { ...current };
-          for (const param of params) {
-            const value = previous[param.name];
-            if (typeof value === 'string') {
-              next[param.name] = value;
-              locked.current.add(param.name);
-            }
-          }
-          return next;
+        dispatch({
+          type: 'replay',
+          params,
+          previous: meta?.params ?? {},
+          subject: source.subject?.kind === 'explicite' && !source.subject.missing ? { id: source.subject.id } : null,
+          subjectContext: action.subjectContext === true,
+          subjectPieces: source.subjectPieces,
         });
-        // Le sujet explicite du run rejoué est présélectionné (sans écraser ce que `?sujet=` a demandé).
-        if (source.subject?.kind === 'explicite' && !source.subject.missing) {
-          const id = source.subject.id;
-          if (!picked.current) setWanted((current) => current ?? id);
-          if (action.subjectContext === true && Array.isArray(source.subjectPieces) && source.subjectPieces.length > 0) {
-            setPieceOrigin({ subjectId: id, pieces: source.subjectPieces.filter((entry): entry is string => typeof entry === 'string') });
-          }
-        }
       })
       .catch(() => {
         // Run introuvable ou serveur muet : formulaire vide, sans bruit.
@@ -393,60 +346,19 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
     if (failure) alertRef.current?.focus();
   }, [failure]);
 
-  /** Valeurs par défaut du manifeste, par nom de paramètre. */
-  const defaultValues = (): Record<string, string> => Object.fromEntries(params.map((param) => [param.name, param.default ?? '']));
-  const declaredNames = (): string[] => params.map((param) => param.name);
-
-  /**
-   * Choisit un sujet (ou aucun) : ce que l'ancien sujet avait proposé et que personne n'a touché revient au défaut, puis les
-   * valeurs de l'étape du nouveau remplacent celles des paramètres déclarés. `user` : choix explicite dans le menu, il
-   * l'emporte aussi sur les valeurs d'un run rejoué.
-   */
-  const selectSubject = (id: string, user: boolean): void => {
-    if (user) {
-      locked.current.clear();
-      setGone(null);
-    }
-    picked.current = true;
-    // Changer de sujet vide la sélection des pièces (sauf le choix automatique du sujet du run rejoué, qui la reprend ensuite).
-    if (id !== subjectId) setPieces([]);
-    const item = id === '' ? undefined : activeItems.find((candidate) => candidate.id === id);
-    const next = item ? proposalFor(item, action.id, declaredNames()) : null;
-    setSubjectId(item ? item.id : '');
-    setProposed(next);
-    setStepLabel(null);
-    setValues((previous) => applyProposal(previous, proposed?.params ?? {}, next?.params ?? {}, defaultValues(), locked.current, true));
-    if (next) setErrors((previous) => Object.fromEntries(Object.entries(previous).filter(([name]) => !(name in next.params))));
-  };
+  /** Choisit un sujet (ou aucun) ; `user` : choix explicite dans le menu, il l'emporte aussi sur les valeurs d'un run rejoué. */
+  const selectSubject = (id: string, user: boolean): void => dispatch({ type: 'select', id, user, ...subjectContext() });
 
   // Sujet demandé (adresse ou run rejoué) : choisi une fois, dès que la liste des sujets est là ; clos ou disparu, une note le dit.
   useEffect(() => {
-    if (wanted === null || subjects.data === null) return;
-    setWanted(null);
-    picked.current = true;
-    if (activeItems.some((item) => item.id === wanted)) selectSubject(wanted, false);
-    else setGone(subjects.data.items.find((item) => item.id === wanted)?.title ?? wanted);
-  }, [wanted, subjects.data]);
+    if (form.wanted === null || subjects.data === null) return;
+    dispatch({ type: 'resolveWanted', all: subjects.data.items, ...subjectContext() });
+  }, [form.wanted, subjects.data]);
 
-  // Le sujet choisi n'est plus parmi les actifs (clos à la main, fichier retiré) : le champ est vidé, la note le dit, et
-  // rien n'en est envoyé. Les valeurs qu'il avait proposées et que personne n'a touchées reviennent au défaut.
+  // Sujet choisi devenu inactif (clos à la main, fichier retiré) : champ vidé, note, rien n'est envoyé. Sujet modifié à la main
+  // (titre, clé Jira) : valeurs proposées recalculées, sans jamais remplacer une valeur que l'utilisateur a changée.
   useEffect(() => {
-    if (subjectId === '' || subjects.data === null || activeItems.some((item) => item.id === subjectId)) return;
-    const label = subjects.data.items.find((item) => item.id === subjectId)?.title ?? subjectId;
-    selectSubject('', false);
-    setGone(label);
-  }, [activeItems]);
-
-  // Sujet modifié à la main (titre, clé Jira) pendant que le formulaire est ouvert : les valeurs proposées sont recalculées,
-  // sans jamais remplacer une valeur que l'utilisateur a changée.
-  useEffect(() => {
-    const item = subjectId === '' ? undefined : activeItems.find((candidate) => candidate.id === subjectId);
-    if (!item) return;
-    const next = proposalFor(item, action.id, declaredNames());
-    if (sameProposal(proposed, next)) return;
-    setProposed(next);
-    if (next?.stepId !== proposed?.stepId) setStepLabel(null);
-    setValues((previous) => applyProposal(previous, proposed?.params ?? {}, next?.params ?? {}, defaultValues(), locked.current, false));
+    dispatch({ type: 'subjectsChanged', all: subjects.data?.items ?? null, ...subjectContext() });
   }, [activeItems]);
 
   // Étiquette de l'étape proposée : une lecture de la page du sujet, sans bruit si elle échoue.
@@ -457,53 +369,35 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
     fetchSubject(subjectId, controller.signal)
       .then((detail) => {
         const found = detail.timeline?.steps.find((step) => step.id === proposedStep);
-        if (found && !controller.signal.aborted) setStepLabel(found.label);
+        if (found && !controller.signal.aborted) dispatch({ type: 'stepLabel', label: found.label });
       })
       .catch(() => undefined);
     return () => controller.abort();
   }, [subjectId, proposedStep]);
 
-  const change = (name: string, value: string): void => {
-    setValues((prev) => ({ ...prev, [name]: value }));
-    if (errors[name]) setErrors((prev) => ({ ...prev, [name]: '' }));
-  };
+  const change = (name: string, value: string): void => dispatch({ type: 'edit', name, value });
 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     if (sending.current || removed) return;
 
-    // Refus avant l'envoi : champ obligatoire vide, ou valeur hors du motif du paramètre (un facultatif vide n'est
-    // pas envoyé, donc pas contrôlé). Le serveur refait les mêmes contrôles et fait foi.
-    const refused: Record<string, string> = {};
-    for (const param of params) {
-      const value = values[param.name] ?? '';
-      if (value.trim() === '') {
-        if (param.required) refused[param.name] = 'Ce champ est obligatoire.';
-      } else if (param.pattern && !matchesPattern(param.pattern, value)) {
-        refused[param.name] = 'La valeur ne respecte pas le motif attendu.';
-      }
-    }
+    // Refus avant l'envoi : le serveur refait les mêmes contrôles et fait foi.
+    const refused = validate(params, values);
     if (Object.keys(refused).length > 0) {
-      setErrors(refused);
+      dispatch({ type: 'errors', errors: refused });
       setFailure(null);
-      const first = params.find((param) => refused[param.name]);
+      const first = firstRefused(params, refused);
       if (first) formRef.current?.querySelector<HTMLElement>(`[name="${CSS.escape(first.name)}"]`)?.focus();
       return;
-    }
-
-    const body: Record<string, string> = {};
-    for (const param of params) {
-      const value = values[param.name] ?? '';
-      if (!param.required && value.trim() === '') continue;
-      body[param.name] = value;
     }
 
     sending.current = true;
     setBusy(true);
     setFailure(null);
-    setErrors({});
+    dispatch({ type: 'errors', errors: {} });
     try {
-      const { id } = await launchRun(action.id, body, chosen?.id, undefined, model ?? undefined, withPieces ? piecesPayload(pieces) : undefined);
+      const launch = launchOptions({ action, params, values, chosen, model, pieces });
+      const { id } = await launchRun(launch.actionId, launch.params, launch.subjectId, launch);
       if (!mounted.current) return;
       requestTitleFocus();
       navigate(runPath(id));
@@ -511,7 +405,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
       sending.current = false;
       if (!mounted.current) return;
       setBusy(false);
-      if (err instanceof ApiError && err.code === 'pieces') setPiecesRefresh((count) => count + 1);
+      if (err instanceof ApiError && err.code === 'pieces') dispatch({ type: 'piecesRefused' });
       setFailure(describeLaunchError(err));
     }
   };
@@ -558,7 +452,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
           actionId={action.id}
         />
       ) : null}
-      {withPieces && chosen ? <LaunchPieces subjectId={chosen.id} selected={pieces} onChange={setPieces} disabled={busy || removed} origin={pieceOrigin} refreshKey={piecesRefresh} /> : null}
+      {withPieces && chosen ? <LaunchPieces subjectId={chosen.id} selected={pieces} onChange={(next) => dispatch({ type: 'pieces', pieces: next })} disabled={busy || removed} origin={pieceOrigin} refreshKey={piecesRefresh} /> : null}
 
       <SkeletonZone waiting={isWaiting(qualityPoll.loading, quality, qualityPoll.error, qualityLink)} label="de la qualité" skeleton={<QualityBlockSkeleton />}>
         {quality ? <ActionQualityBlock actionId={action.id} report={quality} /> : null}
