@@ -1,7 +1,7 @@
-// Lecture d'un rôle fourni à cache sans geste (#48, ADR-0055) : l'agenda et les attentes. Même discipline que la to-do
-// (ADR-0030, src/server/todo.ts) : le serveur relit le cache du dernier run OK ou PARTIEL de l'action qui fournit le rôle,
-// le revalide à chaque lecture (ADR-0015), lance une lecture par le launcher (ADR-0002, ADR-0009) et n'écrit rien. La
-// to-do garde son propre service (« Suivre ») ; le regroupement est un chantier à part (ADR-0055, Conséquences).
+// Lecture d'un rôle fourni à cache (#48, ADR-0055, #194) : l'agenda, les attentes et la to-do (ADR-0030). Le serveur relit
+// le cache du dernier run OK ou PARTIEL de l'action qui fournit le rôle, le revalide à chaque lecture (ADR-0015), lance
+// une lecture par le launcher (ADR-0002, ADR-0009) et n'écrit rien. La to-do ne garde à elle que « Suivre »
+// (src/server/todo.ts).
 
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import type { Action, ClaudeAction, ProvidesKind, Registry } from '../registry/schema.ts';
@@ -11,7 +11,13 @@ import type { IndexedRun, RunIndex } from './index.ts';
 import { LaunchGate } from './launch-gate.ts';
 import type { Launcher } from './launcher.ts';
 import type { ScheduledTask, ScheduleReader } from './schedule.ts';
-import { TODO_FRESH_MS, TODO_SLOT_MS, TODO_STARTING_MS } from './todo.ts';
+
+/** Âge du cache au-delà duquel le démarrage du serveur relance une lecture. */
+export const TODO_FRESH_MS = 30 * 60_000;
+/** Une tâche planifiée qui part dans ce délai (ou qui tourne) fait reporter la lecture du démarrage. */
+export const TODO_SLOT_MS = 15 * 60_000;
+/** Un départ planifié passé de moins de ce délai compte comme en cours (le Planificateur met l'état à jour avec retard). */
+export const TODO_STARTING_MS = 60_000;
 
 /** Runs de l'action examinés pour trouver un cache valide. */
 const MAX_CANDIDATES = 50;
@@ -37,7 +43,9 @@ export interface FeedState {
 
 export interface FeedOptions<T> {
   /** Rôle lu (`fournit`) : l'action est retrouvée par son rôle, jamais par son id. */
-  role: Extract<ProvidesKind, 'agenda' | 'attentes'>;
+  role: Extract<ProvidesKind, 'agenda' | 'attentes' | 'todo'>;
+  /** Message du 404 de « Rafraîchir » sans action du rôle ; « aucune action ne fournit le rôle <rôle> » par défaut. */
+  noActionError?: string;
   /** Fichier du cache dans le dossier du run. */
   file: string;
   /** Plafond de taille du fichier lu. */
@@ -105,7 +113,8 @@ export class ProvidedFeed<T> {
   private readonly setTimer: (callback: () => void, ms: number) => () => void;
   private readonly read: (folder: string, knownSig?: string) => { sig: string; raw?: unknown } | null;
   private readonly gate: LaunchGate;
-  private readonly memo = new Map<string, { sig: string; value: T | null }>();
+  /** Contenu revalidé par run, relu seulement quand la signature du fichier change. Public pour les tests (lu par le getter `memo` de `TodoService`) : ne jamais le modifier hors de la classe. */
+  readonly memo = new Map<string, { sig: string; value: T | null }>();
   private pendingRefresh: Promise<FeedReply> | null = null;
   private cancelDeferred: (() => void) | null = null;
   private deferred = false;
@@ -189,7 +198,7 @@ export class ProvidedFeed<T> {
   /** « Rafraîchir » : lance l'action sans paramètre ; un run déjà en cours n'en crée pas un second. */
   refresh(): Promise<FeedReply> {
     const action = this.action();
-    if (!action) return Promise.resolve({ status: 404, body: { error: `aucune action ne fournit le rôle ${this.options.role}` } });
+    if (!action) return Promise.resolve({ status: 404, body: { error: this.options.noActionError ?? `aucune action ne fournit le rôle ${this.options.role}` } });
     const running = this.running(action.id);
     if (running) return Promise.resolve({ status: 200, body: { runId: running.folder } });
     if (this.pendingRefresh) return this.pendingRefresh.then((reply) => (reply.status === 202 ? { ...reply, status: 200 as const } : reply));
