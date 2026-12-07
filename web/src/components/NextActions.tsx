@@ -1,12 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, ReactElement } from 'react';
-import { ApiError, continueRun, replayRun } from '../api.ts';
+import { continueRun, replayRun } from '../api.ts';
 import type { RunDetail } from '../api.ts';
 import type { ReadControl } from '../hooks.ts';
 import { sendAvailability } from '../questions.ts';
-import { actionPath, navigate, requestTitleFocus, runPath, runsPath } from '../routes.ts';
+import { launchFailure, launchIssueOf } from '../launchOutcome.ts';
+import { actionPath, navigate, runPath, runsPath } from '../routes.ts';
 import { answerableHere, pendingProposals, primaryGesture, replayable } from '../runDetailModel.ts';
 import type { PrimaryGesture } from '../runDetailModel.ts';
+import { useLaunchGesture } from '../useLaunchGesture.ts';
 import { ContinueIcon, ReplayIcon, Spinner } from './Icons.tsx';
 import { Link } from './Link.tsx';
 import { RunChatIcon, RunCheckIcon, RunFlagIcon } from './RunIcons.tsx';
@@ -23,17 +25,10 @@ interface Failure {
   formFor: string | null;
 }
 
+/** Refus de Rejouer ou Continuer : phrases de l'issue d'un lancement (launchOutcome.ts, #200). */
 function describe(err: unknown, context: 'replay' | 'continue', run: RunDetail): Failure {
-  if (!(err instanceof ApiError)) return { message: err instanceof Error ? err.message : String(err), runId: null, formFor: null };
-  if (err.status === 409 && err.runId) {
-    const message = context === 'continue' ? 'Une suite de ce run tourne déjà.' : 'Un run identique tourne déjà.';
-    return { message, runId: err.runId, formFor: null };
-  }
-  if (err.status === 409 && err.reason) return { message: `${context === 'continue' ? 'Continuer' : 'Rejouer'} impossible : ${err.reason}.`, runId: null, formFor: null };
-  if (context === 'replay' && err.status === 400) {
-    return { message: `Paramètres refusés : ${err.message}`, runId: null, formFor: run.actionId };
-  }
-  return { message: err.message, runId: null, formFor: null };
+  const { message, runId, form } = launchFailure(err, context);
+  return { message, runId, formFor: form ? run.actionId : null };
 }
 
 /**
@@ -78,20 +73,13 @@ export function NextActions({ run, reload, read, defaultComposing = false }: { r
   const [composing, setComposing] = useState(defaultComposing && run.continuable?.ok === true);
   const [sending, setSending] = useState(false);
   const [prompt, setPrompt] = useState('');
-  const [busy, setBusy] = useState<'replay' | 'continue' | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
+  // Un geste en vol ; après un 202, verrou et bouton occupé restent pris : le run lancé s'ouvre.
+  const { busy, run: guard, open } = useLaunchGesture<'replay' | 'continue'>({ onStart: () => setFailure(null), holdOnSuccess: true });
   const continueButton = useRef<HTMLButtonElement>(null);
   const sendButton = useRef<HTMLButtonElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
-  const mounted = useRef(true);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (composing) area.current?.focus();
@@ -128,41 +116,25 @@ export function NextActions({ run, reload, read, defaultComposing = false }: { r
   const tooLong = new TextEncoder().encode(prompt).length > MAX_PROMPT_BYTES;
   const empty = prompt.trim() === '';
 
-  const open = (target: string): void => {
-    requestTitleFocus();
-    navigate(runPath(target));
-  };
-
-  const replay = async (): Promise<void> => {
-    if (busy) return;
-    setBusy('replay');
-    setFailure(null);
-    try {
-      const { id } = await replayRun(run.id);
-      if (mounted.current) open(id);
-    } catch (err) {
-      if (!mounted.current) return;
-      setBusy(null);
-      setFailure(describe(err, 'replay', run));
-    }
-  };
+  const replay = (): Promise<void> =>
+    guard(
+      'replay',
+      async () => open((await replayRun(run.id)).id),
+      (err) => setFailure(describe(err, 'replay', run)),
+    );
 
   const submit = async (event?: FormEvent): Promise<void> => {
     event?.preventDefault();
     if (busy || empty || tooLong) return;
-    setBusy('continue');
-    setFailure(null);
-    try {
-      const { id } = await continueRun(run.id, prompt);
-      if (mounted.current) open(id);
-    } catch (err) {
-      if (!mounted.current) return;
-      setBusy(null);
-      const next = describe(err, 'continue', run);
-      setFailure(next);
-      // Précondition refusée par le serveur : `continuable` se relit (session expirée entre-temps, etc.).
-      if (err instanceof ApiError && err.status === 409 && !err.runId) reload();
-    }
+    await guard(
+      'continue',
+      async () => open((await continueRun(run.id, prompt)).id),
+      (err) => {
+        setFailure(describe(err, 'continue', run));
+        // Précondition refusée par le serveur : `continuable` se relit (session expirée entre-temps, etc.).
+        if (launchIssueOf(err).kind === 'precondition') reload();
+      },
+    );
   };
 
   const close = (): void => {

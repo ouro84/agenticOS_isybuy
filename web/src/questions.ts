@@ -4,6 +4,7 @@
 import type {
   Answer, AnswerState, AnswersFile, PreviousSend, Question, QuestionState, QuestionType, QuestionsView, RunDetail, TargetView,
 } from './api.ts';
+import { launchFailure } from './launchOutcome.ts';
 
 export interface Entry extends Answer {
   touched: boolean;
@@ -584,19 +585,6 @@ export interface ErrorLike {
 const isErrorLike = (err: unknown): err is ErrorLike =>
   typeof err === 'object' && err !== null && typeof (err as { status?: unknown }).status === 'number' && typeof (err as { message?: unknown }).message === 'string';
 
-/** Raisons par code des refus 409 de l'envoi, quand le serveur n'en donne pas. */
-const SEND_REASONS: Record<string, string> = {
-  locked: 'ces questions sont déjà envoyées à une révision : la valider ou la classer d’abord',
-  sent: 'ces questions sont déjà envoyées à une révision : la valider ou la classer d’abord',
-  'not-final': 'ce run n’est pas fini',
-  refused: 'les questions sont classées sans réponse : annuler le classement d’abord',
-  'already-answered': 'ces réponses sont déjà envoyées : une suite est en cours ou terminée',
-  'no-question': 'aucune question ouverte à envoyer',
-  'answers-unreadable': 'reponses.json illisible : le supprimer ou le corriger avant d’envoyer',
-  busy: 'un envoi ou une réponse de ce run est déjà en cours : réessayer dans un instant',
-  'cli-refused': 'le lancement a été refusé',
-};
-
 export interface SendFailure {
   message: string;
   /** Envoi identique déjà en cours : lien vers lui. */
@@ -605,20 +593,9 @@ export interface SendFailure {
 
 /** Message d'un envoi refusé (« Envoyer à… »), en français, pour chaque code et statut de l'API. */
 export function describeSendError(err: unknown): SendFailure {
-  if (!isErrorLike(err)) return { message: err instanceof Error ? err.message : String(err), runId: null };
-  const { status, code, reason } = err;
-  if (status === 409 && err.runId) return { message: 'Un envoi identique tourne déjà.', runId: err.runId };
-  if (status === 409 && code === 'questions-changed') {
-    return { message: 'Les questions de ce run ont changé depuis leur affichage : le détail est relu, vérifier puis renvoyer.', runId: null };
-  }
-  if (status === 409) {
-    const why = reason ?? (code !== null && Object.hasOwn(SEND_REASONS, code) ? SEND_REASONS[code] : err.message);
-    return { message: `Envoi impossible : ${sentenceOf(why)}.`, runId: null };
-  }
-  if (status === 413) return { message: `Envoi impossible : ${sentenceOf(reason ?? 'le texte à envoyer est trop long')}.`, runId: null };
-  if (status === 429) return { message: `Trop de runs en cours : ${sentenceOf(err.message)}. Réessayer dans un instant.`, runId: null };
-  if (status === 503) return { message: `Lancement indisponible : ${sentenceOf(err.message)}. Réessayer dans un instant.`, runId: null };
-  return { message: err.message, runId: null };
+  // Phrases de l'issue d'un lancement (launchOutcome.ts, #200), raisons par code comprises.
+  const { message, runId } = launchFailure(err, 'send');
+  return { message, runId };
 }
 
 /** Message d'un refus de « Valider la révision », « Classer » ou « Annuler », en français. */

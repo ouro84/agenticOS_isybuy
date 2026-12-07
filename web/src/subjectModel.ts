@@ -3,6 +3,7 @@
 // Aucune dépendance au DOM : testé par node --test.
 
 import type { Gesture, StepNote, StepState, SubjectAttachment, SubjectItem, SubjectPrefill, TimelineNext, TimelineStep } from './api.ts';
+import { launchFailure } from './launchOutcome.ts';
 
 /**
  * Texte du badge d'un run : toujours écrit, jamais porté par la seule couleur.
@@ -338,15 +339,10 @@ export interface FailureLike {
  * 409 de doublon mène au run en cours, un 409 de précondition en dit la raison. Une marque : le message du serveur tel quel.
  */
 export function describeStepFailure(err: FailureLike, context: 'launch' | 'replay' | 'mark'): StepFailure {
+  // Lancement et Rejouer : phrases de l'issue d'un lancement (launchOutcome.ts, #200).
+  if (context !== 'mark') return launchFailure(err, context === 'launch' ? 'step-launch' : 'step-replay');
   const runId = err.runId ?? null;
-  if (context !== 'mark') {
-    if (err.status === 409 && runId !== null) return { message: 'Un run identique tourne déjà.', runId, form: false };
-    if (err.status === 409 && err.reason) {
-      return { message: `${context === 'launch' ? 'Lancement' : 'Rejouer'} impossible : ${err.reason.replace(/[.\s]+$/u, '')}.`, runId: null, form: false };
-    }
-    if (err.status === 400) return { message: `Paramètres refusés : ${err.message}`, runId: null, form: true };
-  }
-  if (context === 'mark' && err.code === 'cli-refused' && err.reason) {
+  if (err.code === 'cli-refused' && err.reason) {
     return { message: `Marquage impossible : ${err.reason.replace(/[.\s]+$/u, '')}.`, runId: null, form: false };
   }
   return { message: err.message, runId: err.status === 409 ? runId : null, form: false };

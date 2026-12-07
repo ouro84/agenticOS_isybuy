@@ -32,6 +32,7 @@ import { IZY_STATE_LABELS, IzyFigure } from '../izy/IzyFigure.tsx';
 import { Snowfall } from '../izy/Snowfall.tsx';
 import { snowKeyAfter } from '../izy/snowModel.ts';
 import { useIzyView } from '../izy/store.ts';
+import { launchFailure } from '../launchOutcome.ts';
 import { modelOptions } from '../modelLabel.ts';
 import { shortcutHint } from '../palette.ts';
 import { actionsPath, historyPath, runPath, screenTitleRef } from '../routes.ts';
@@ -419,7 +420,7 @@ function PrepareConfirm({ meeting, action, onClose }: { meeting: MeetingView; ac
               .then(() => onClose())
               .catch((err: unknown) => {
                 setBusy(false);
-                setError(errMessage(err));
+                setError(launchFailure(err, 'prep').message);
               });
           }}
         >
