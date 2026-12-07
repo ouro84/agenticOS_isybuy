@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#131 · Audit des écrans d'iZy OS</title>
+<style>
+  :root {
+    --bg: #f4f6f8; --panel: #fff; --ink: #14202b; --mute: #5a6876; --line: #dde3e9;
+    --keep: #1f7a4d; --keep-bg: #e3f4ea;
+    --fold: #8a5a00; --fold-bg: #fdf1d6;
+    --drop: #b3261e; --drop-bg: #fbe4e2;
+    --move: #2a5bb8; --move-bg: #e2ebfb;
+    --accent: #0f766e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  header.top { background: var(--ink); color: #fff; padding: 28px 40px 24px; }
+  header.top h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -.01em; }
+  header.top p { margin: 0; color: #b9c6d2; max-width: 980px; }
+  nav.toc { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid var(--line); padding: 10px 40px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  nav.toc a { color: var(--ink); text-decoration: none; font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); }
+  nav.toc a:hover { border-color: var(--accent); color: var(--accent); }
+  nav.toc .spacer { flex: 1; }
+  nav.toc button { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 6px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+  main { max-width: 1400px; margin: 0 auto; padding: 28px 40px 80px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px 28px; margin-bottom: 24px; }
+  h2 { margin: 0 0 4px; font-size: 21px; }
+  h3 { margin: 20px 0 8px; font-size: 16px; }
+  .lede { color: var(--mute); margin: 0 0 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); font-weight: 600; }
+  .v { display: inline-block; min-width: 74px; text-align: center; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
+  .v-G { color: var(--keep); background: var(--keep-bg); }
+  .v-R { color: var(--fold); background: var(--fold-bg); }
+  .v-X { color: var(--drop); background: var(--drop-bg); }
+  .v-D { color: var(--move); background: var(--move-bg); }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--mute); margin: 8px 0 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .issue { border-left: 4px solid var(--drop); padding: 4px 0 4px 14px; margin: 14px 0; }
+  .issue.p2 { border-color: var(--fold); }
+  .issue b.sev { font-size: 12px; color: var(--drop); margin-right: 6px; }
+  .issue.p2 b.sev { color: var(--fold); }
+  .issue p { margin: 4px 0; }
+  .screen { display: grid; grid-template-columns: 420px 1fr; gap: 24px; }
+  .shot { position: sticky; top: 60px; align-self: start; }
+  .shot .frame { height: 72vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: #eef1f4; }
+  .shot img { width: 100%; display: block; }
+  .shot a { font-size: 12px; color: var(--accent); }
+  .order { background: #f0f7f6; border: 1px solid #cfe5e2; border-radius: 6px; padding: 10px 14px; margin-top: 14px; font-size: 14px; }
+  .note { font-size: 13px; color: var(--mute); margin: 6px 0 12px; }
+  .vote { white-space: nowrap; }
+  .vote button { font: inherit; font-size: 12px; border: 1px solid var(--line); background: #fff; border-radius: 4px; padding: 2px 7px; cursor: pointer; color: var(--mute); }
+  .vote button[aria-pressed="true"].ok { background: var(--keep-bg); color: var(--keep); border-color: var(--keep); }
+  .vote button[aria-pressed="true"].ko { background: var(--drop-bg); color: var(--drop); border-color: var(--drop); }
+  .vote button[aria-pressed="true"].dis { background: var(--fold-bg); color: var(--fold); border-color: var(--fold); }
+  textarea { width: 100%; min-height: 60px; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-top: 12px; }
+  .score td:nth-child(3) { font-weight: 700; text-align: center; width: 60px; }
+  .qs li { margin: 6px 0; }
+  .toast { position: fixed; bottom: 24px; right: 24px; background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 6px; opacity: 0; transition: opacity .2s; }
+  .toast.on { opacity: 1; }
+  @media (max-width: 1100px) { .screen, .grid { grid-template-columns: 1fr; } .shot { position: static; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>#131 · Audit des écrans d'iZy OS avant partage</h1>
+  <p>7 décembre 2026. Critère de tri de l'issue : on garde ce qui sert à décider (lancer, suivre, relire le CR, valider ou relancer). Le reste se replie ou disparaît. Base : 14 captures pleine page en 1440 px sur le serveur de production, lecture du code de <code>web/src/</code>, revue design et détecteur impeccable, menés à part l'un de l'autre. Rien n'est décidé : cette page sert au grilling.</p>
+</header>
+
+<nav class="toc">
+  <a href="#synthese">Synthèse</a>
+  <a href="#nav">Navigation</a>
+  <span id="toc-screens"></span>
+  <a href="#grill">Questions</a>
+  <span class="spacer"></span>
+  <button type="button" id="copy">Copier mes retours</button>
+</nav>
+
+<main>
+
+<section id="synthese">
+  <h2>Synthèse</h2>
+  <p class="lede">En une phrase : le style tient, c'est la quantité d'instruments qui noie la décision. Chaque bloc a le même habillage et le même poids. Résultat, rien ne ressort et les gestes finissent en bas de page.</p>
+
+  <div class="grid">
+    <div>
+      <h3>Les 5 problèmes prioritaires</h3>
+      <div class="issue"><p><b class="sev">P1</b><b>La technique du run est visible par défaut.</b></p>
+        <p>En direct : instruments (24 cases d'étapes, dernier signe, outils appelés, coût éteint), enregistreur, flux « Étapes précédentes ». Une fois le run fini : cartes Durée, Coût, Permissions, fiche de 11 lignes (Runner, Délai, Démarrage, Session).</p>
+        <p>Piste : un seul bloc replié « Détails techniques ». En direct, il ne reste que la barre du run, la dernière action en clair et la jauge du délai. L'alerte « aucun signe depuis 5 min » remonte dans la barre.</p></div>
+      <div class="issue"><p><b class="sev">P1</b><b>Le bandeau « problèmes côté serveur » prend environ 190 px en tête de chaque écran.</b></p>
+        <p>Il est en langage de développeur (<code>~\.claude.json</code>, <code>ToolSearch</code>). Une même panne apparaît 3 fois en rouge sur le Dashboard et 2 fois sur Aujourd'hui.</p>
+        <p>Piste : une ligne dépliable, en langage de PO, qui ne montre que ce qui bloque un geste.</p></div>
+      <div class="issue"><p><b class="sev">P1</b><b>Il y a deux accueils, Aujourd'hui et Dashboard, qui se chevauchent.</b></p>
+        <p>La marque mène à Aujourd'hui, mais c'est le Dashboard qui a l'icône maison. Aujourd'hui ne montre ni le CR à relire (que sa propre bulle annonce) ni le run en cours. Le Dashboard aligne 11 blocs.</p>
+        <p>Piste : un seul Accueil, dans cet ordre : ce qui bloque, en cours, à relire, agenda, et « Lancer une action » en tête.</p></div>
+      <div class="issue"><p><b class="sev">P1</b><b>« Rejouer » est le bouton principal de tout run fini, et les gestes arrivent après le CR.</b></p>
+        <p>Vérifié dans le code : <code>btn--primary btn--big</code> dans NextActions. Sur un long CR, les gestes arrivent après environ 3 500 px.</p>
+        <p>Piste : le bouton principal suit le statut (Valider, Répondre, Rejouer, Terminé). La barre de gestes reste collante ou monte sous le résumé.</p></div>
+      <div class="issue p2"><p><b class="sev">P2</b><b>La navigation passe en icônes seules à 1440 px, avec 7 onglets et 4 compteurs.</b></p>
+        <p>C'est le palier 4 de <code>topbarFit</code> sur 5 écrans sur 7. Un nouveau venu ne devine ni « grille = lancer » ni « bac = décider ». Le critère de sortie de #131 n'est pas tenu.</p></div>
+    </div>
+    <div>
+      <h3>Notes de Nielsen : 21/40 (acceptable)</h3>
+      <table class="score">
+        <tr><th>#</th><th>Heuristique</th><th>Note</th><th>Problème clé</th></tr>
+        <tr><td>1</td><td>État du système</td><td>3</td><td>Les compteurs se contredisent : Décider 0, tuile « À traiter » 45, « À relire » 1, 70 non lus.</td></tr>
+        <tr><td>2</td><td>Langage de l'utilisateur</td><td>2</td><td>Runner, Délai accordé, Session, Pré-vol, recharge, noms d'outils MCP. 3 pour Arnaud, 1 pour Laurent.</td></tr>
+        <tr><td>3</td><td>Contrôle et liberté</td><td>3</td><td>Annuler, Plus tard, brouillon : bien.</td></tr>
+        <tr><td>4</td><td>Cohérence</td><td>2</td><td>La barre haute change d'un écran à l'autre. « Aujourd'hui » apparaît 4 fois.</td></tr>
+        <tr><td>5</td><td>Prévention des erreurs</td><td>2</td><td>« Rejouer » en bouton principal sur un run À valider.</td></tr>
+        <tr><td>6</td><td>Reconnaître plutôt que se souvenir</td><td>2</td><td>Icônes seules. Qualité n'est accessible que depuis Actions.</td></tr>
+        <tr><td>7</td><td>Souplesse</td><td>3</td><td>Ctrl+K, J/K, 1 à 9 : excellent, mais ça encombre le débutant.</td></tr>
+        <tr><td>8</td><td>Minimalisme</td><td>1</td><td>Pages de run de 4 000 à 6 000 px. Dashboard en 11 blocs.</td></tr>
+        <tr><td>9</td><td>Récupération d'erreur</td><td>2</td><td>« Pour réparer » est concret, mais les permissions refusées sont en JSON brut.</td></tr>
+        <tr><td>10</td><td>Aide</td><td>1</td><td>Le guide <code>docs/guide/</code> n'est lié nulle part.</td></tr>
+      </table>
+      <h3>Ce qui marche, à garder comme modèle</h3>
+      <ul>
+        <li><b>Le bandeau de fin de run</b> (tampon, phrase d'iZy, résumé, cause) : on lit le verdict en 3 secondes, de loin.</li>
+        <li><b>La décision</b> (Décider, questions) : recommandation présélectionnée, « pourquoi », touches 1 à 9, lot, trace avec Annuler.</li>
+        <li><b>Un vocabulaire de statut constant</b> : glyphe, couleur et mot, partout pareils.</li>
+      </ul>
+      <h3>Détecteur impeccable</h3>
+      <p class="note">32 avertissements, aucun bloquant : 27 tailles de police hors de l'échelle de DESIGN.md (<code>run.css</code>, <code>followup.css</code>, <code>home.css</code>…), 3 <code>#000</code> dans <code>subjects.css</code> (sans doute des masques), 2 courbes à rebond dans <code>tokens.css</code>. C'est hors du sujet de l'épuration. L'injection dans le navigateur n'a pas été possible : la CSP de production l'interdit, ce qui est normal.</p>
+      <h3>Écarts de données relevés en passant (hors épuration)</h3>
+      <ul class="note">
+        <li>La tuile « À traiter » de l'Historique compte tous les A_VALIDER et A_REPONDRE, même déjà décidés (vérifié dans <code>HistoryTiles.tsx</code>), d'où 45 contre 0 dans Décider.</li>
+        <li>Le tampon reste « À valider » sur un run dont les propositions ont été autorisées le 4 décembre.</li>
+        <li>L'axe « Part d'écran » du suivi d'un sujet affiche 0,1 puis 0,0 cinq fois.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="nav">
+  <h2>Navigation</h2>
+  <div class="grid">
+    <div>
+      <h3>Aujourd'hui (7 onglets)</h3>
+      <p>Aujourd'hui (calendrier) · Dashboard (maison) · Décider (bac) · Run en direct (pouls) · Actions (grille) · Sujets (dossier) · Historique (liste)</p>
+      <p class="note">À droite : 4 compteurs (hors accueil), pastille autonomie ⚡0/30, iZy, Commandes Ctrl K, son, thème. Au total, 16 cibles. Qualité n'est accessible que par un bouton d'Actions.</p>
+    </div>
+    <div>
+      <h3>Proposé (5 onglets, libellés toujours visibles)</h3>
+      <p><b>Accueil · Lancer · Runs · Décider · Sujets</b></p>
+      <ul class="note">
+        <li>Accueil = fusion d'Aujourd'hui et du Dashboard.</li>
+        <li>Lancer = Actions renommé.</li>
+        <li>Runs = fusion de « Run en direct » et d'Historique : les runs en cours épinglés en tête, une pastille « en direct » sur l'onglet.</li>
+        <li>Les compteurs deviennent des pastilles chiffrées sur les onglets Runs et Décider.</li>
+        <li>L'autonomie va dans Décider. Son et thème vont dans le menu d'iZy.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="legend">Verdicts des tableaux : <span class="v v-G">GARDER</span> <span class="v v-R">REPLIER</span> <span class="v v-X">RETIRER</span> <span class="v v-D">DÉPLACER</span>. Pour chaque ligne : ✓ d'accord, ✗ pas d'accord, ? à discuter. Tes votes et tes notes restent dans ce navigateur. « Copier mes retours » les met dans le presse-papier.</p>
+</section>
+
+<div id="screens"></div>
+
+<section id="grill">
+  <h2>Questions pour le grilling</h2>
+  <ol class="qs">
+    <li><b>Pour qui est l'accueil ?</b> Laurent n'aura ni ton agenda, ni ta roadmap Notion, ni tes mentions Jira. On épure pour toi, pour l'équipe, ou pour un accueil qui tient avec des données vides ?</li>
+    <li><b>Fusions d'écrans :</b> Aujourd'hui + Dashboard, et Run en direct + Historique. Est-ce que ça entre dans #131, ou est-ce qu'on s'en tient à replier et réordonner sans toucher à la structure ?</li>
+    <li><b>Un seul bloc « Détails techniques »</b> par run (instruments, enregistreur, étapes, fiche, métadonnées, transcript), ou plusieurs replis séparés ?</li>
+    <li><b>Le bouton principal selon le statut</b> (Valider, Répondre, Rejouer, Terminé) : d'accord, ou hors périmètre ?</li>
+    <li><b>Vocabulaire :</b> « run », « fournisseur », « pré-vol », « runner ». On les garde, ou on les sort de la surface et on les réserve aux détails ?</li>
+    <li><b>Écarts de données</b> (tuile À traiter, tampon À valider, axe du suivi) : on les corrige dans #131, ou dans une issue à part ?</li>
+  </ol>
+  <textarea id="note-global" placeholder="Tes remarques générales…"></textarea>
+</section>
+
+</main>
+<div class="toast" id="toast">Retours copiés</div>
+
+<script>
+const S = [
+  { id: 'barre', title: 'Barre haute (tous écrans)', img: '01-aujourdhui', rows: [
+    ['Marque iZy OS (mène à Aujourd’hui)', 'G', 'Retour à l’accueil, qui devient l’Accueil fusionné.'],
+    ['7 onglets', 'G', 'Passer à 5, avec libellés (voir Navigation).'],
+    ['4 compteurs (en cours, à décider, à relire, pannes 24 h), hors accueil', 'D', 'Pastilles sur les onglets Runs et Décider. Ce sont eux qui font tomber les libellés.'],
+    ['Pastille autonomie ⚡0/30', 'D', 'C’est un réglage, pas du suivi : va dans Décider. Illisible pour un nouveau venu.'],
+    ['iZy miniature', 'G', 'Identité, et porte le menu.'],
+    ['Commandes Ctrl K', 'G', 'Rendre le libellé visible : c’est le chemin clavier principal.'],
+    ['Son, thème', 'D', 'Dans le menu d’iZy.'],
+    ['Guirlande saisonnière', 'G', 'Sans coût, si elle ne bouge pas.'],
+    ['Bandeau « N problèmes côté serveur »', 'R', 'Une ligne dépliable, en langage de PO, seulement ce qui bloque.'],
+  ], order: 'Marque · 5 onglets avec libellés et pastilles · Commandes Ctrl K · iZy (menu : son, thème). Bandeau serveur sur une ligne.' },
+
+  { id: 'aujourdhui', title: 'Aujourd’hui', img: '01-aujourdhui', rows: [
+    ['Bulle « Bien le bonjour. 1 CR en attente… »', 'X', 'Doublon de la bulle d’iZy deux blocs plus bas.'],
+    ['iZy, titre et date, bulle', 'G', 'Titre de l’écran, compacté, une seule bulle.'],
+    ['Ce qui bloque', 'G', 'C’est le « voir l’échec ». À dédoublonner avec le bandeau serveur.'],
+    ['Aujourd’hui (agenda, lu à 10:17, Rafraîchir)', 'G', 'Renommer « Agenda ». L’heure de lecture passe en infobulle.'],
+    ['Ensuite / Attendu ailleurs (11 mentions Jira)', 'R', '3 lignes, puis « voir les 8 autres ». Hors boucle des agents, et propre à Arnaud.'],
+    ['Demain', 'G', 'Déjà replié.'],
+    ['À relire et En cours (absents)', 'D', 'À ajouter : la boucle n’est pas sur l’écran alors que la bulle annonce un CR.'],
+  ], order: 'Après fusion avec le Dashboard : Ce qui bloque · En cours · À relire · Agenda · Ensuite replié.' },
+
+  { id: 'dashboard', title: 'Dashboard (à fusionner dans l’Accueil)', img: '02-dashboard', rows: [
+    ['Annonciateur, 5 voyants', 'G', 'On garde En cours, À décider, À relire et Pannes. « Prochain passage » est à retirer : c’est de l’automatisme.'],
+    ['Bande Autonomie', 'D', 'Vers Décider, où elle existe déjà.'],
+    ['To-do Notion (23 lignes)', 'D', 'Vers Sujets, repliée. C’est ta roadmap personnelle.'],
+    ['Sujets récents (4 cartes)', 'D', 'Sous les colonnes, ou dans Sujets.'],
+    ['En cours (iZy en grand, Lancer une action)', 'G', '« Lancer une action » devient le bouton principal, en haut.'],
+    ['Frise « Aujourd’hui » (15 runs)', 'R', 'Densité technique, aucune décision à prendre.'],
+    ['À relire', 'G', 'En première colonne. Le ruban brun vide en tête est à retirer.'],
+    ['Alerte pannes', 'G', 'Fusionnée avec Ce qui bloque, pour un seul rouge.'],
+    ['À venir (12 passages, « recharge 70 % »)', 'R', 'Une ligne « Prochain : 11:00 Sonde d’agenda ». « recharge » est à retirer.'],
+    ['Déclencheurs cloud', 'D', 'Vers Actions, section Planifiées.'],
+  ], order: 'Voir l’Accueil fusionné ci-dessus.' },
+
+  { id: 'decider', title: 'Décider', img: '03-decider', note: 'File vide au moment de la capture : les lignes et le volet sont jugés sur le code (DecideItem, DecideView).', rows: [
+    ['Titre « Décider · n à décider »', 'G', ''],
+    ['Bande Autonomie', 'R', 'Une ligne, avec Pause visible. Réglage occasionnel.'],
+    ['Trace (« Refusée à… », Annuler)', 'G', 'Contrôle et annulation.'],
+    ['Ligne : case, statut, libellé, résumé, échéance, sujet, âge', 'G', 'Utile à la décision.'],
+    ['Ligne et volet : id d’action en police mono', 'X', 'Technique.'],
+    ['Volet : résumé du CR, questions ou propositions, barre', 'G', 'C’est le cœur de la décision.'],
+    ['Barre de lot', 'G', 'Efficacité.'],
+    ['État vide', 'G', 'À enrichir : fêter la file vide et renvoyer vers « À relire ».'],
+  ], order: 'Inchangé : c’est l’écran le plus sain.' },
+
+  { id: 'run-direct', title: 'Run en direct', img: '04-run-direct', note: 'Aucun run ne tournait pendant la capture : elle montre un run terminé. Le direct est jugé sur le code (LiveBar, RunInstruments, LiveBody). C’est l’écran visé explicitement par #131.', rows: [
+    ['Sélecteur « En cours n »', 'G', 'Quand au moins 2 runs tournent.'],
+    ['Barre : statut, titre, paramètres, chrono, Arrêter', 'G', 'Suivre et arrêter. Le fournisseur est à retirer.'],
+    ['Dernière action', 'G', 'En clair (« interroge Jira »), pas « ToolSearch ».'],
+    ['Jauge du délai (x min sur 45)', 'G', 'En barre fine.'],
+    ['Instrument Étapes (24 cases)', 'R', 'Visé par #131.'],
+    ['Instrument Dernier signe', 'R', 'Exception : au-delà de 5 min, une alerte remonte dans la barre.'],
+    ['Instrument Outils appelés ×n', 'R', 'Visé par #131.'],
+    ['Instrument Coût (éteint pendant le run)', 'X', 'Vide tout le temps du run.'],
+    ['Enregistreur (un trait par appel)', 'R', 'Visé par #131.'],
+    ['Étapes précédentes (flux d’appels en direct)', 'R', 'Visé par #131. On garde visibles les seuls messages de l’agent.'],
+    ['Propositions, fichiers produits', 'G', 'Décider, et le livrable.'],
+    ['Suites, relances, transcript, fiche', 'R', 'Contexte technique.'],
+    ['Carte iZy (état, phrase)', 'G', 'Rassure.'],
+  ], order: 'Barre du run (dernière action, délai) · propositions · fichiers produits · « Détails techniques » replié.' },
+
+  { id: 'run-fini', title: 'Run terminé', img: '05-run-a-valider', extra: ['06-run-partiel', '07-run-specs'], rows: [
+    ['Bandeau final (tampon, phrase d’iZy, résumé, cause)', 'G', 'Relire en 3 secondes. Le tampon doit montrer la décision prise.'],
+    ['Carte Verdict de l’agent', 'X', 'Doublon du tampon.'],
+    ['Cartes Durée et Coût', 'R', 'Technique.'],
+    ['Carte Permissions refusées', 'X', 'Si 0 : rien. Sinon : une ligne dans « Cause », avec le geste Autoriser.'],
+    ['Id d’action en mono, Métadonnées', 'R', 'Vont dans « Détails techniques ».'],
+    ['Corps du CR', 'G', 'Replier d’office les blocs de code de plus de 6 lignes.'],
+    ['Questions et propositions', 'D', 'Avant le corps du CR : la décision passe d’abord.'],
+    ['Gestes (Rejouer, Continuer, Autoriser, Envoyer à…)', 'G', 'Bouton principal selon le statut, barre collante. « Autoriser » indisponible : à masquer.'],
+    ['Note « Rejouer ne rattache pas la relance au sujet… »', 'X', 'Détail d’implémentation.'],
+    ['Titres de propositions « collection://42cdd216… »', 'X', 'Titre lisible. L’identifiant va sous « Texte brut ».'],
+    ['Outils accordés (mcp__…)', 'R', ''],
+    ['Enregistreur, étapes', 'R', 'Dans « Détails techniques ».'],
+    ['Fichiers produits', 'D', 'Juste sous le CR : c’est le livrable.'],
+    ['Suites', 'G', 'Compactées.'],
+    ['Fiche : paramètres, sujet, début, suite de, Marquer non lu', 'G', 'Contexte de relecture.'],
+    ['Fiche : runner, délai, modèle, démarrage, session, durée', 'R', 'Technique.'],
+  ], order: 'Bandeau final · questions ou propositions · gestes · CR · fichiers produits · suites · « Détails techniques » replié.' },
+
+  { id: 'actions', title: 'Actions', img: '08-actions', rows: [
+    ['Titre « 42 actions, 4 fournisseurs, 11 planifiées »', 'G', 'Renommer « Lancer ». Le compte des fournisseurs est à retirer.'],
+    ['Filtre /', 'G', ''],
+    ['Puces de fournisseur', 'R', 'Le fournisseur, c’est de la plomberie (ADR-0001).'],
+    ['Bouton Qualité', 'D', 'En pied de page. Il est déjà dans la fiche d’action.'],
+    ['Panneau Planifiées (11 tuiles à compte à rebours)', 'D', 'En dernier : on ne les lance pas, et c’est aujourd’hui la première chose qu’on voit.'],
+    ['Colonnes Fournisseur, Prochain passage (« à la demande » ×31)', 'X', 'Aucune information.'],
+    ['Parcours « Sujet produit », étapes avec action', 'G', 'C’est la façon de penser d’un PO.'],
+    ['Parcours, étapes sans action', 'X', 'Rien à lancer.'],
+    ['À la demande (22)', 'G', 'Regrouper par intention (rituels, release, bogues, roadmap).'],
+    ['Actions système (rétention, cloud, santé, collecte)', 'D', 'Dans « Maintenance », replié.'],
+    ['Pied « Les déclencheurs cloud… »', 'X', 'Note interne.'],
+  ], order: 'Filtre · À la demande regroupé ou parcours · Planifiées repliées · Maintenance repliée.' },
+
+  { id: 'action', title: 'Fiche d’action (panneau Lancement)', img: '09-action-detail', rows: [
+    ['Id en mono, pastille fournisseur, Exécutant', 'X', 'Plomberie.'],
+    ['Ce que fait cette action', 'G', 'Déplié par défaut : Laurent en a besoin pour choisir.'],
+    ['Dernier résultat', 'G', 'En lien vers le CR.'],
+    ['Sujet', 'G', ''],
+    ['Paramètres', 'G', 'En tête : c’est la seule saisie requise.'],
+    ['Qualité · 30 jours', 'R', 'Pilotage, pas lancement.'],
+    ['Autonomie, Planification, Modèle', 'R', 'Dans « Options ». Le défaut suffit.'],
+    ['Pré-vol : avertissements', 'G', 'Renommer « Avant de lancer ».'],
+    ['Pré-vol : vérifications OK', 'X', 'Bruit quand tout va bien.'],
+    ['Bouton Lancer', 'G', 'Toujours plein : contouré, il se lit comme désactivé.'],
+  ], order: 'Titre · ce que fait l’action · paramètres · sujet · avertissements · Lancer · Options repliées.' },
+
+  { id: 'sujets', title: 'Sujets', img: '10-sujets', rows: [
+    ['Titre, Nouveau sujet', 'G', ''],
+    ['« À faire dans Notion » et colonnes Now / Next / Later (25 cartes)', 'R', 'En bas : source pour créer un sujet, propre à l’Owner.'],
+    ['Recherche, filtres', 'G', 'En tête.'],
+    ['Actifs : titre, IDT, étape, dernier run, n runs', 'G', ''],
+    ['Slug en mono, nom du parcours répété', 'X', 'Technique, et un seul parcours existe.'],
+    ['« local, sans Notion »', 'R', 'En infobulle.'],
+  ], order: 'Recherche · Actifs · Clos · « Proposer depuis Notion » replié.' },
+
+  { id: 'sujet', title: 'Fiche sujet', img: '11-sujet', rows: [
+    ['En-tête : titre, état, IDT', 'G', ''],
+    ['En-tête : fournisseur, slug', 'X', 'Plomberie.'],
+    ['Notion', 'G', 'En compact.'],
+    ['Étape suivante', 'G', 'Ajouter « Lancer l’action de l’étape » quand l’étape en a une.'],
+    ['Suivi post-livraison (encart)', 'D', 'Sous le parcours.'],
+    ['Frise du parcours', 'G', ''],
+    ['Légende à 7 symboles, flèches de retour', 'R', ''],
+    ['« Marquer fait » dans le détail de l’étape', 'X', 'Doublon de l’Étape suivante.'],
+    ['Documents', 'G', 'Retirer les textes « contexte_sujet », « sujet.yaml ».'],
+  ], order: 'En-tête · Étape suivante · Parcours · Suivi · Documents.' },
+
+  { id: 'suivi', title: 'Suivi d’un sujet', img: '12-sujet-suivi', rows: [
+    ['Verdict et 3 chiffres clés', 'G', 'Le verdict en premier : bon modèle.'],
+    ['Sessions et utilisateurs', 'G', ''],
+    ['Part d’écran', 'R', 'Corriger l’axe.'],
+    ['Qualité et diffusion', 'R', ''],
+    ['Gestes semaine par semaine', 'R', 'Fait doublon avec « avant et après ».'],
+    ['Gestes avant et après', 'G', ''],
+    ['Périmètre suivi', 'R', ''],
+    ['Clore le suivi', 'G', 'Geste de décision.'],
+  ], order: 'Peu de choses à changer.' },
+
+  { id: 'historique', title: 'Historique', img: '13-historique', note: 'Capture de 19 931 px : regarder surtout le haut.', rows: [
+    ['Titre « 376 runs »', 'G', 'Devient « Runs », avec les runs en cours épinglés en tête.'],
+    ['Cloud vérifié, Rapatrier', 'D', 'Vers la Maintenance.'],
+    ['Recherche, période, sujet, non lus', 'G', 'Retrouver un CR en moins de 10 s.'],
+    ['Filtre Auto', 'R', 'Dans « Plus de filtres ».'],
+    ['5 tuiles (À traiter 45…), Détail par statut', 'R', 'Des filtres déguisés en chiffres clés. « 45 » contredit Décider.'],
+    ['Relevé', 'G', 'Déjà replié.'],
+    ['Ligne : statut, titre, résumé, cause, sujet, heure, non lu', 'G', 'Relire.'],
+    ['Ligne : fournisseur, « Haiku · 0,01 $ »', 'R', 'Technique.'],
+    ['Ligne : barre de durée', 'X', 'Aucune décision n’en dépend.'],
+    ['Runs de maintenance (santé ×4, cloud…)', 'R', 'Masqués par défaut.'],
+  ], order: 'En cours épinglés · recherche et filtres · liste, sans la maintenance.' },
+
+  { id: 'qualite', title: 'Qualité (hors navigation)', img: '14-qualite', rows: [
+    ['Runs OK, Temps de décision', 'G', ''],
+    ['Coût, Temps machine', 'R', ''],
+    ['Tableau par action', 'G', '« Pas assez de recul » une seule fois par ligne. Id et fournisseur à retirer.'],
+    ['24 lignes « Pas encore de décision »', 'R', 'Une ligne : « 24 actions sans décision ».'],
+    ['Comment on compte', 'G', 'Replié.'],
+  ], order: 'Écran de pilotage d’Arnaud : il reste hors de la barre.' },
+];
+
+const LABEL = { G: 'GARDER', R: 'REPLIER', X: 'RETIRER', D: 'DÉPLACER' };
+const KEY = 'audit131';
+const state = JSON.parse(localStorage.getItem(KEY) || '{}');
+const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+const toc = document.getElementById('toc-screens');
+const host = document.getElementById('screens');
+for (const s of S) {
+  const a = document.createElement('a'); a.href = '#' + s.id; a.textContent = s.title.replace(/ \(.*\)$/, ''); toc.append(a);
+  const shots = [s.img, ...(s.extra || [])].map((n) =>
+    `<div class="frame"><img src="captures/${n}.jpg" alt="Capture ${n}" loading="lazy"></div><a href="captures/${n}.jpg" target="_blank">${n} en grand</a>`).join('<div style="height:10px"></div>');
+  const rows = s.rows.map(([b, v, why], i) => {
+    const k = s.id + ':' + i; const cur = state[k] || '';
+    const btn = (val, cls, t) => `<button type="button" class="${cls}" data-k="${k}" data-v="${val}" aria-pressed="${cur === val}" title="${t}">${val}</button>`;
+    return `<tr><td>${esc(b)}</td><td><span class="v v-${v}">${LABEL[v]}</span></td><td>${esc(why)}</td>
+      <td class="vote">${btn('✓', 'ok', 'D’accord')} ${btn('✗', 'ko', 'Pas d’accord')} ${btn('?', 'dis', 'À discuter')}</td></tr>`;
+  }).join('');
+  const sec = document.createElement('section'); sec.id = s.id;
+  sec.innerHTML = `<h2>${esc(s.title)}</h2>${s.note ? `<p class="note">${esc(s.note)}</p>` : ''}
+    <div class="screen"><div class="shot">${shots}</div><div>
+    <table><tr><th>Bloc, dans l’ordre affiché</th><th>Verdict</th><th>Raison</th><th>Toi</th></tr>${rows}</table>
+    <div class="order"><b>Ordre proposé :</b> ${esc(s.order)}</div>
+    <textarea data-note="${s.id}" placeholder="Tes remarques sur cet écran…">${esc(state['note:' + s.id] || '')}</textarea>
+    </div></div>`;
+  host.append(sec);
+}
+document.getElementById('note-global').value = state['note:global'] || '';
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.vote button'); if (!b) return;
+  const k = b.dataset.k; state[k] = state[k] === b.dataset.v ? '' : b.dataset.v; save();
+  b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(state[k] === x.dataset.v)));
+});
+document.addEventListener('input', (e) => {
+  const t = e.target; if (t.tagName !== 'TEXTAREA') return;
+  state['note:' + (t.dataset.note || 'global')] = t.value; save();
+});
+document.getElementById('copy').addEventListener('click', async () => {
+  const out = ['Retours sur l’audit #131', ''];
+  for (const s of S) {
+    const lines = [];
+    s.rows.forEach(([b, v], i) => { const x = state[s.id + ':' + i]; if (x && x !== '✓') lines.push(`- ${x === '✗' ? 'Pas d’accord' : 'À discuter'} : ${b} (${LABEL[v]})`); });
+    const ok = s.rows.filter((_, i) => state[s.id + ':' + i] === '✓').length;
+    const note = (state['note:' + s.id] || '').trim();
+    if (lines.length || ok || note) { out.push(`## ${s.title}`); if (ok) out.push(`- D’accord sur ${ok} ligne(s)`); out.push(...lines); if (note) out.push(`Note : ${note}`); out.push(''); }
+  }
+  const g = (state['note:global'] || '').trim(); if (g) out.push('## Général', g);
+  await navigator.clipboard.writeText(out.join('\n'));
+  const t = document.getElementById('toast'); t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1600);
+});
+</script>
+</body>
+</html>
