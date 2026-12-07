@@ -288,89 +288,48 @@ main:focus-visible {
 .nav__link:focus-visible {
   outline-offset: calc(var(--focus-width) * -1);
 }
-/* Losange EN_COURS sur l'onglet Run quand un run tourne */
-.nav__live {
-  flex: none;
-  width: var(--lamp-size);
-  height: var(--lamp-size);
-  background: var(--color-status-en-cours);
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-}
-
-/* Losange magenta sur l'onglet Décider tant que la file n'est pas vide : même forme que celui du run, la couleur d'A_VALIDER */
-.nav__decide {
-  flex: none;
-  width: var(--lamp-size);
-  height: var(--lamp-size);
-  background: var(--color-status-a-valider);
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-}
-
-/* Compteurs biaisés (hors accueil) : en cours, à décider, à relire, pannes 24 h */
-.topbar__counters {
-  display: flex;
+/* Pastilles chiffrées de l'onglet Runs (ADR-0058) : runs en cours (bleu EN_COURS) et à décider (magenta A_VALIDER).
+   Glyphe de statut et chiffre sur le fond doux du statut : la couleur n'est jamais seule à porter le sens. */
+.nav__pills {
+  display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
 }
-.topbar__counter {
+.nav__pill {
   --c: var(--color-status-inconnu);
-  display: flex;
+  --c-soft: var(--color-surface-hover);
+  display: inline-flex;
   align-items: center;
-  height: 36px;
-  padding: 0 12px 0 10px;
-  border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface-hover);
-  color: var(--color-text-muted);
-  text-decoration: none;
-  transform: skewX(var(--skew-chip));
-  transition: border-color var(--motion-hover) ease-out;
-}
-.topbar__counter-in {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  transform: skewX(calc(var(--skew-chip) * -1));
-}
-.topbar__counter:hover {
-  border-color: var(--color-border-strong);
-  color: var(--color-text);
-}
-.topbar__counter .glyph {
-  width: 17px;
-  height: 17px;
+  gap: 3px;
+  height: 22px;
+  padding: 0 6px 0 4px;
+  border-radius: var(--radius-s);
+  background: var(--c-soft);
   color: var(--c);
+  line-height: 1;
 }
-.topbar__counter b {
-  color: var(--color-text);
-  font-family: var(--font-display);
-  font-size: var(--text-brand);
-  font-weight: var(--weight-black);
+.nav__pill .glyph {
+  --glyph-size: 14px;
 }
-.topbar__counter-label {
+.nav__pill b {
   font-family: var(--font-display);
   font-size: var(--text-small);
-  font-weight: var(--weight-medium);
-  letter-spacing: var(--tracking-control);
-  white-space: nowrap;
+  font-weight: var(--weight-black);
 }
-.topbar__counter[data-status='EN_COURS'] {
+.nav__pill[data-status='EN_COURS'] {
   --c: var(--color-status-en-cours);
+  --c-soft: var(--color-status-en-cours-soft);
 }
-.topbar__counter[data-status='A_VALIDER'] {
+.nav__pill[data-status='A_VALIDER'] {
   --c: var(--color-status-a-valider);
+  --c-soft: var(--color-status-a-valider-soft);
 }
-.topbar__counter[data-status='OK'] {
-  --c: var(--color-accent);
-}
-.topbar__counter[data-status='PANNE'] {
-  --c: var(--color-status-panne);
-}
-.topbar__counter[data-alarm='true'] {
-  border-color: var(--color-status-panne);
-}
-.topbar__counter[data-alarm='true'] b {
-  color: var(--color-status-panne);
+
+/* Sur l'Accueil, iZy parle en grand dans la page (HomeBubble) : la miniature reste dans la barre, pour son menu (son,
+   thème : ADR-0058), mais sa bulle en bandeau se tait, comme quand la miniature était masquée sur cet écran. */
+.topbar[data-route='home'] .izy-bubble--band {
+  display: none;
 }
 
 /* Place réservée de la barre : bulle d'iZy (izy.css), toast logé sur l'accueil large (écran Accueil) */
@@ -1523,69 +1482,57 @@ main:focus-visible {
     padding: var(--space-6);
   }
 }
-/* Barre haute au-dessus de 880 px (#158) : paliers cumulatifs posés par `useTopbarFit` (topbarFit.ts) tant que les outils
-   dépassent le bord intérieur de la barre. Les seuils fixes en largeur de fenêtre (1940, 1670, 1600, 1430, 1121 px)
-   débordaient de 29 à 71 px avec la barre de défilement verticale et la pastille d'autonomie (relevé du 3 décembre 2026).
-   Palier 1 : libellés des compteurs ; 2 : « en direct » ; 3 : « Commandes » et sa touche (et « Auto », autonomy.css) ;
-   4 : onglets en pictogrammes seuls (nom gardé pour les lecteurs d'écran et en infobulle `title`) ; 5 : libellé de la
-   pastille dans tous les états (autonomy.css) ; 6 : compteurs, en dernier. De 701 à 880 px : onglets en texte ; de 561 à 700 px :
-   pictogrammes seuls (mesuré : débordement de 6 px à 600 px en texte, juste à 680). */
-@media (width > 880px) {
-  .topbar__inner--fit1 .topbar__counter-label {
-    display: none;
-  }
-  .topbar__inner--fit2 .nav__long {
-    display: none;
-  }
-  .topbar__inner--fit3 .topbar__cmd-label,
-  .topbar__inner--fit3 .topbar__cmd .kbd {
-    display: none;
-  }
-  .topbar__inner--fit3 .topbar__cmd {
-    width: var(--control-height-s);
-    padding: 0;
-  }
-  .topbar__inner--fit4 .nav__link {
-    justify-content: center;
-    min-width: var(--control-height-s);
-    padding: 0;
-  }
-  .topbar__inner--fit4 .nav__text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .topbar__inner--fit4 .nav__link[aria-current='page']::after {
-    right: 4px;
-    left: 4px;
-  }
-  /* Losanges du run en cours et de la file : posés sur le coin du pictogramme, sans élargir l'onglet */
-  .topbar__inner--fit4 .nav__live,
-  .topbar__inner--fit4 .nav__decide {
-    position: absolute;
-    top: calc(50% - 12px);
-    right: 2px;
-  }
-  .topbar__inner--fit6 .topbar__counters {
-    display: none;
-  }
+/* Barre haute (#158, revu par ADR-0058) : paliers cumulatifs posés par `useTopbarFit` (topbarFit.ts) à toutes les largeurs,
+   tant que les outils dépassent le bord intérieur de la barre. Avec quatre onglets, rien ne cède à 1440 px ni bien en
+   dessous ; les paliers servent aux fenêtres étroites et au zoom. Palier 1 : touche « Ctrl K » ; 2 : pictogrammes des
+   onglets (libellés gardés) ; 3 : nom de la marque (logo gardé) ; 4 : libellé « Commandes » ; 5 : onglets en pictogrammes
+   seuls, en dernier recours (nom gardé pour les lecteurs d'écran et en infobulle `title`). */
+.topbar__inner--fit1 .topbar__cmd .kbd {
+  display: none;
 }
-/* ≤ 880 px : marque, onglets et commandes se resserrent (pictogrammes des onglets et nom de marque masqués) ;
-   à 820 px, la barre débordait encore de 14 px entre 821 et 835 px */
+.topbar__inner--fit2 .nav__link .icon {
+  display: none;
+}
+.topbar__inner--fit3 .brand__name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.topbar__inner--fit4 .topbar__cmd-label {
+  display: none;
+}
+.topbar__inner--fit4 .topbar__cmd {
+  width: var(--control-height-s);
+  padding: 0;
+}
+.topbar__inner--fit5 .nav__link {
+  justify-content: center;
+  min-width: var(--control-height-s);
+  padding: 0 var(--space-1);
+}
+.topbar__inner--fit5 .nav__link .icon {
+  display: block;
+}
+.topbar__inner--fit5 .nav__text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.topbar__inner--fit5 .nav__link[aria-current='page']::after {
+  right: 4px;
+  left: 4px;
+}
+/* ≤ 880 px : marque, onglets et outils se resserrent (écarts, marges des onglets) ; ce qui cède ensuite, les paliers le
+   décident en mesurant. */
 @media (max-width: 880px) {
   .topbar__inner {
     gap: var(--space-2);
-  }
-  .brand__name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
   .nav {
     gap: 0;
@@ -1593,22 +1540,6 @@ main:focus-visible {
   }
   .nav__link {
     padding: 0 var(--space-2);
-    font-size: 13px;
-  }
-  .nav__link .icon {
-    display: none;
-  }
-  /* Ce que les paliers de resserrement retirent au-dessus de 880 px reste masqué ici (avant #158 : seuils en cascade). */
-  .topbar__counters,
-  .topbar__counter-label,
-  .nav__long,
-  .topbar__cmd-label,
-  .topbar__cmd .kbd {
-    display: none;
-  }
-  .topbar__cmd {
-    width: var(--control-height-s);
-    padding: 0;
   }
   .topbar__tools {
     gap: var(--space-1);
@@ -1617,85 +1548,20 @@ main:focus-visible {
     grid-column: auto;
   }
 }
-/* 561 à 700 px : le texte déborde (6 px à 600 px, gouttière à 0) ; mêmes pictogrammes seuls que sous 560 px */
-@media (min-width: 561px) and (max-width: 700px) {
-  .nav__link {
-    justify-content: center;
-    min-width: var(--control-height-s);
-    padding: 0;
-  }
-  .nav__link .icon {
-    display: block;
-  }
-  .nav__text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .nav__link[aria-current='page']::after {
-    right: 4px;
-    left: 4px;
-  }
-  .nav__live,
-  .nav__decide {
-    position: absolute;
-    top: calc(50% - 12px);
-    right: 2px;
-  }
-}
-/* ≤ 420 px : l'onglet « Aujourd'hui » (#48) rendait 32 px de plus et la barre débordait de 14 px à 375 px (défilement
-   horizontal sur tous les écrans, vu au passage d'impeccable de #7). La marque mène à la même page que l'onglet : elle sort de
-   la barre, l'onglet garde la marque de page courante. */
+/* ≤ 420 px : la marque mène à la même page que l'onglet Accueil : elle sort de la barre, l'onglet garde la marque de page
+   courante (la barre débordait de 14 px à 375 px, passage d'impeccable de #7). */
 @media (max-width: 420px) {
   .topbar .brand {
     display: none;
   }
 }
-/* ≤ 560 px : les onglets passent en pictogrammes (cibles de 32 px, nom gardé pour les lecteurs d'écran). À 375 px,
-   la barre en texte demandait 472 px : les commandes (iZy, Commandes, son, thème) débordaient à droite. */
+/* ≤ 560 px : écarts au plus serré (cibles de 32 px gardées). */
 @media (max-width: 560px) {
   .topbar__inner {
     gap: var(--space-1);
   }
-  /* #101, D206 : la barre demandait 354 px pour 343 utiles et le bouton thème mordait sur la gouttière droite (16 px).
-     Le son reste dans le menu d'iZy et la palette (`cmd:son`). */
-  .topbar__sound {
-    display: none;
-  }
-  /* D225 : six onglets débordaient de 11 px à 375 px. « Run en direct » sort de la barre : on y va par le voyant « En cours »
-     de l'accueil et par la palette (« Ouvrir un CR »). */
-  .nav__run {
-    display: none;
-  }
-  .nav__link {
-    justify-content: center;
-    min-width: var(--control-height-s);
-    padding: 0;
-  }
-  .nav__link .icon {
-    display: block;
-  }
-  .nav__text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .nav__link[aria-current='page']::after {
-    right: 4px;
-    left: 4px;
-  }
-  /* Losange du run en cours : posé sur le coin du pictogramme, sans élargir l'onglet */
-  .nav__live,
-  .nav__decide {
-    position: absolute;
-    top: calc(50% - 12px);
-    right: 2px;
+  .nav__pills {
+    gap: 2px;
   }
 }
 

@@ -4,12 +4,6 @@
  * ci-dessous, sous `.page--home`.
  */
 
-/* Sur l'accueil, iZy est en grand dans « En cours » : la miniature (et sa bulle) de la barre haute disparaît. */
-.topbar[data-route='home'] .izy,
-.topbar[data-route='dashboard'] .izy {
-  display: none;
-}
-
 .page--home {
   --home-izy-size: var(--izy-size-hero);
   --home-izy-col: 250px;

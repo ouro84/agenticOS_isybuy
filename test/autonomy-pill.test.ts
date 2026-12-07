@@ -1,7 +1,8 @@
 /// <reference lib="dom" />
 // Ces tests importent du code de web/src, écrit pour le navigateur : la directive donne au `tsc` racine (sans lib DOM) les types qu’il attend.
 // Pastille d'autonomie de la barre haute (#45, ADR-0050, maquette docs/design/garde-fous-45) : trois états (en marche,
-// pause, plafond atteint), un libellé et une infobulle qui disent l'état et l'effet du clic ; câblage dans `Header.tsx`.
+// pause, plafond atteint), un libellé et une infobulle qui disent l'état et l'effet du clic. Elle a quitté la barre haute
+// (ADR-0058) pour la vue « À décider ».
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -109,16 +110,11 @@ describe('pillOf', () => {
   });
 });
 
-describe('Header : la pastille est dans les outils, avant iZy, sur tous les écrans', () => {
+describe('Header : la pastille a quitté la barre haute (ADR-0058, elle passe dans la vue « À décider »)', () => {
   const header = read('components', 'Header.tsx');
-  it('AutonomyPill dans .topbar__tools, avant <Izy />', () => {
-    const tools = header.slice(header.indexOf('className="topbar__tools"'));
-    assert.ok(tools.includes('<AutonomyPill />'), 'pastille absente de topbar__tools');
-    assert.ok(tools.indexOf('<AutonomyPill />') < tools.indexOf('<Izy />'), 'la pastille précède iZy');
-  });
-  it('hors du bloc des compteurs qui disparaît sur l’accueil', () => {
-    const counters = header.slice(header.indexOf('{inHome ? null : ('), header.indexOf('<div className="topbar__slot"'));
-    assert.ok(!counters.includes('AutonomyPill'));
+  it('ni import ni rendu d’AutonomyPill dans la barre ; le composant reste', () => {
+    assert.ok(!header.includes('AutonomyPill'));
+    assert.match(read('components', 'AutonomyPill.tsx'), /export function AutonomyPill\(/);
   });
 });
 
@@ -169,8 +165,8 @@ describe('CSS de la pastille (maquette validée, deux corrections de thème somb
     assert.match(block, /var\(--color-status-partiel\)/);
     assert.ok(!/status-panne/.test(block));
   });
-  it('le libellé en marche se replie au palier 3 de la barre, tous les libellés au palier 5 (#158)', () => {
-    assert.match(css, /@media \(width > 880px\)\s*\{[^}]*\.topbar__inner--fit3 \.topbar__auto\[data-state='on'\] \.topbar__auto-label,\s*\.topbar__inner--fit5 \.topbar__auto \.topbar__auto-label\s*\{[^}]*display:\s*none/);
+  it('plus aucune règle liée aux paliers de la barre haute, qu’elle a quittée (ADR-0058)', () => {
+    assert.doesNotMatch(css, /topbar__inner--fit/);
     assert.doesNotMatch(css, /max-width: 1560px/);
   });
   it('cible de clic d’au moins 32 px et anneau de focus', () => {

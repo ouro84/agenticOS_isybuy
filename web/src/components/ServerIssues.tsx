@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchHealth } from '../api.ts';
 import type { HealthError } from '../api.ts';
 import { subscribe } from '../events.ts';
 import { formatAgo, plural } from '../format.ts';
-import { bannerErrors, classifyHealthFailure, failuresBeforeBanner, fixIsCommand, HEALTH_RECHECK_MS, healthMessage, healthSource } from '../health.ts';
+import {
+  bannerErrors, classifyHealthFailure, failuresBeforeBanner, fixIsCommand, HEALTH_RECHECK_MS, healthMessage, healthSource, showsIssueBanner,
+  splitIssues,
+} from '../health.ts';
+import type { IssueView } from '../health.ts';
 import { registerHealthReader, setServerUnreachable } from '../healthState.ts';
-import { runPath } from '../routes.ts';
+import { runPath, useRoute } from '../routes.ts';
 import { Link } from './Link.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
@@ -153,75 +157,113 @@ function Fix({ error }: { error: HealthError }) {
   );
 }
 
+/** Message brut du serveur, sa source et son âge : ce qui ne se lit qu'une fois le bandeau déplié. */
+function TechDetail({ error }: { error: HealthError }) {
+  return (
+    <p className="health__tech">
+      Détail technique · <span className="health__source">{healthSource(error.id)}</span> : {healthMessage(error)}{' '}
+      <time className="num" dateTime={error.at} title={error.at}>
+        ({formatAgo(error.at)})
+      </time>
+    </p>
+  );
+}
+
+/** Une entrée dépliée : la phrase de PO (quand la ligne repliée ne la porte pas déjà), la réparation, le détail technique. */
+function IssueItem({ issue, showHead }: { issue: IssueView; showHead: boolean }) {
+  return (
+    <li className="health__item" data-blocking={issue.blocking ? 'true' : undefined}>
+      {showHead ? (
+        <p className="health__itemhead">
+          <b>{issue.headline}</b> {issue.effect}
+        </p>
+      ) : null}
+      <Fix error={issue.error} />
+      <TechDetail error={issue.error} />
+    </li>
+  );
+}
+
 /**
- * Bandeau des erreurs du serveur (issue #21), sous le bandeau laque, sur tous les écrans : visible sans clic dès qu'il
- * y en a, absent sinon. Même modèle « Erreur » que les erreurs du registre (DESIGN.md) : fond PANNE, liseré, triangle.
- * Les messages viennent du serveur et s'affichent en texte brut.
+ * Bandeau des problèmes côté serveur (#21, refondu par ADR-0058) : une ligne en langage de PO, sous la barre haute,
+ * sur tous les écrans sauf l'Accueil (« Ce qui bloque » y porte les mêmes entrées). Il ne s'affiche que si un problème
+ * bloque un geste ; replié, il dit ce qui ne va pas et ce que ça empêche. Déplié (`<details>`), il donne la réparation,
+ * le détail technique (outil, chemin, commande), puis les points à surveiller. Même plaque « Erreur » que le registre
+ * (DESIGN.md) : fond PANNE, liseré, triangle. Les messages du serveur s'affichent en texte brut.
  */
 export function ServerIssues() {
   const { errors: read, unreachableSince, unreadableSince, lastReadAt, reload } = useHealthErrors();
-  const titleId = useId();
-  const errors = bannerErrors(read, unreachableSince, unreadableSince, lastReadAt);
+  const onHome = useRoute().name === 'home';
+  const split = splitIssues(bannerErrors(read, unreachableSince, unreadableSince, lastReadAt));
+  const shows = showsIssueBanner(split, onHome);
   const down = unreachableSince !== null;
-  // Les écrans se taisent sur une panne réseau seulement quand ce bandeau l'annonce (#63).
-  useEffect(() => setServerUnreachable(down), [down]);
-  const unreadable = !down && unreadableSince !== null;
-  // Niveau le plus haut présent : que des avertissements, le bandeau est un avertissement (ambre, pas rouge).
-  const warningOnly = errors.every((error) => error.level === 'warning');
-  const title = down
-    ? 'Serveur injoignable'
-    : unreadable
-      ? 'Santé du serveur illisible'
-      : warningOnly
-        ? plural(errors.length, 'avertissement côté serveur', 'avertissements côté serveur')
-        : plural(errors.length, 'problème côté serveur', 'problèmes côté serveur');
-  const shown = errors.slice(0, MAX_SHOWN);
-  const more = errors.length - shown.length;
+  // Les écrans se taisent sur une panne réseau seulement quand ce bandeau l'annonce (#63) : pas sur l'Accueil, où il est masqué.
+  useEffect(() => setServerUnreachable(down && !onHome), [down, onHome]);
+  const { blocking, watch } = split;
+  const first = blocking[0];
+  const others = blocking.length - 1;
+  const shown = blocking.slice(0, MAX_SHOWN);
+  const more = blocking.length - shown.length;
+  const announce = shows && first ? `${first.headline} ${first.effect}${others > 0 ? ` Et ${plural(others, 'autre problème', 'autres problèmes')}.` : ''}` : '';
   return (
     <>
       {/* Région live toujours montée : une région insérée déjà remplie n'est pas annoncée par les lecteurs d'écran. */}
       <div className="visually-hidden" role="status">
-        {errors.length === 0 ? '' : title}
+        {announce}
       </div>
-      {errors.length === 0 ? null : (
-    <div className="health">
-      <section className="regerr health__panel" aria-labelledby={titleId} data-level={warningOnly ? 'warning' : undefined}>
-        <div className="health__head">
-          <h2 className="regerr__title" id={titleId}>
-            <StatusGlyph status={warningOnly ? 'PARTIEL' : 'PANNE'} />
-            {/* Annonce vocale : la région live ci-dessus, limitée au titre. */}
-            <span>{title}</span>
-          </h2>
-          <button type="button" className="btn health__retry" onClick={reload}>
-            Relire
-          </button>
-        </div>
-        <p className="regerr__lead">
-          {down
-            ? 'Le dashboard ne joint plus le serveur. Il retente seul, et ce bandeau disparaît dès que le serveur répond.'
-            : unreadable
-              ? 'Le serveur répond, mais la lecture de son état échoue. Ce bandeau disparaît dès qu’elle aboutit.'
-              : warningOnly
-                ? 'Rien n’est en panne, mais un point demande de l’attention. La liste se met à jour seule.'
-                : 'Le serveur tourne, mais une partie de ce qu’il lit ou lance est en panne. La liste se met à jour seule.'}
-        </p>
-        <ul className="regerr__list">
-          {shown.map((error) => (
-            <li className="regerr__item health__item" key={error.id} data-level={error.level === 'warning' ? 'warning' : undefined}>
-              <span className="regerr__where health__source">{healthSource(error.id)}</span>
-              <span className="regerr__message">
-                {healthMessage(error)}
-                <Fix error={error} />
+      {!shows || !first ? null : (
+        <div className="health">
+          <details className="regerr health__panel">
+            <summary className="health__line">
+              <StatusGlyph status="PANNE" />
+              <span className="health__summary">
+                <b className="health__headline">{first.headline}</b> <span className="health__effect">{first.effect}</span>
+                {others > 0 ? <span className="health__others"> Et {plural(others, 'autre problème', 'autres problèmes')}.</span> : null}
               </span>
-              <time className="regerr__since num" dateTime={error.at} title={error.at}>
-                {formatAgo(error.at)}
-              </time>
-            </li>
-          ))}
-        </ul>
-        {more > 0 ? <p className="regerr__more">et {plural(more, 'autre', 'autres')}, détail dans /api/health</p> : null}
-      </section>
-    </div>
+              <span className="health__toggle health__toggle--closed">
+                Comment réparer
+                <svg className="icon health__chev" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                  <path d="m7.5 5 5 5-5 5" />
+                </svg>
+              </span>
+              <span className="health__toggle health__toggle--open">
+                Replier
+                <svg className="icon health__chev" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                  <path d="m5 7.5 5 5 5-5" />
+                </svg>
+              </span>
+            </summary>
+            <div className="health__body">
+              <ul className="health__list">
+                {shown.map((issue, n) => (
+                  <IssueItem key={issue.error.id} issue={issue} showHead={n > 0} />
+                ))}
+              </ul>
+              {more > 0 ? <p className="regerr__more">Et {plural(more, 'autre problème', 'autres problèmes')}, détail dans /api/health.</p> : null}
+              {watch.length > 0 ? (
+                <section className="health__watch" aria-label="À surveiller">
+                  <h3 className="health__watchtitle">À surveiller</h3>
+                  <ul className="health__list">
+                    {watch.slice(0, MAX_SHOWN).map((issue) => (
+                      <IssueItem key={issue.error.id} issue={issue} showHead />
+                    ))}
+                  </ul>
+                  {watch.length > MAX_SHOWN ? (
+                    <p className="regerr__more">Et {plural(watch.length - MAX_SHOWN, 'autre point', 'autres points')}, détail dans /api/health.</p>
+                  ) : null}
+                </section>
+              ) : null}
+              <p className="health__foot">
+                <button type="button" className="btn health__retry" onClick={reload}>
+                  Relire
+                </button>
+                <span className="health__note">
+                  {down ? 'iZy OS retente seul ; la ligne disparaît dès que le serveur répond.' : 'La ligne se met à jour seule et disparaît une fois réparé.'}
+                </span>
+              </p>
+            </div>
+          </details>
+        </div>
       )}
     </>
   );

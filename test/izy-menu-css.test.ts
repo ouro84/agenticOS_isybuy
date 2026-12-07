@@ -67,10 +67,11 @@ describe('menu d’iZy : structure', () => {
     assert.match(tsx, /className="izy-menu__scroll"[^>]*aria-label="Réglages d’iZy"/);
     assert.match(tsx, /className="izy-menu__scroll"[^>]*role="region"/);
   });
-  it('le bouton son et l’historique restent dans la zone défilante', () => {
+  it('le son, le thème (sorti de la barre haute, ADR-0058) et l’historique restent dans la zone défilante', () => {
     const from = tsx.indexOf('className="izy-menu__scroll"');
     assert.ok(from > 0, 'zone défilante présente');
-    for (const marker of ['Tester le son', 'Ce que j’ai dit', 'Tenue de Noël']) {
+    assert.match(tsx, /setTheme\(choice\)/);
+    for (const marker of ['Tester le son', '>Thème<', 'Ce que j’ai dit', 'Tenue de Noël']) {
       assert.ok(tsx.lastIndexOf(marker) > from, `${marker} sous la zone défilante`);
     }
   });

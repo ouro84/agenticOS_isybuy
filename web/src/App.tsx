@@ -1,5 +1,5 @@
 import { MotionConfig } from 'motion/react';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { ActionFormView } from './components/ActionFormView.tsx';
 import { ActionsView } from './components/ActionsView.tsx';
 import { CommandPalette } from './components/CommandPalette.tsx';
@@ -8,7 +8,6 @@ import { DecideView } from './components/DecideView.tsx';
 import { ErrorBanner } from './components/ErrorBanner.tsx';
 import { Header } from './components/Header.tsx';
 import { HistoryView } from './components/HistoryView.tsx';
-import { InboxView } from './components/InboxView.tsx';
 import { TodayView } from './components/TodayView.tsx';
 import { Link } from './components/Link.tsx';
 import { QualityView } from './components/QualityView.tsx';
@@ -23,20 +22,20 @@ import { useActions } from './hooks.ts';
 import { DecideProvider } from './decide.tsx';
 import { InboxProvider } from './inbox.tsx';
 import { setCreateSubjectOpen, useCreateSubjectOpen } from './palette.ts';
-import { homePath, navigate, requestTitleFocus, subjectPath, useRoute } from './routes.ts';
+import { homePath, navigate, replaceRoute, requestTitleFocus, subjectPath, useRoute } from './routes.ts';
 
 function Screen() {
   const route = useRoute();
   switch (route.name) {
     case 'home':
       return <TodayView />;
-    case 'dashboard':
-      return <InboxView />;
+    case 'redirect':
+      return <Redirect to={route.to} />;
     case 'decide':
       return <DecideView />;
     case 'quality':
       return <QualityView key={route.action ?? ''} openAction={route.action} />;
-    case 'history':
+    case 'runs':
       return <HistoryView />;
     case 'run':
       return <RunDetailView key={route.id} id={route.id} />;
@@ -60,6 +59,15 @@ function Screen() {
         </main>
       );
   }
+}
+
+/**
+ * Ancienne adresse (`/dashboard`, `/historique`, ADR-0058) : l'URL est remplacée avant la peinture, sans entrée
+ * d'historique en plus ; le retour arrière ne repasse donc jamais par elle.
+ */
+function Redirect({ to }: { to: string }) {
+  useLayoutEffect(() => replaceRoute(to), [to]);
+  return null;
 }
 
 /**

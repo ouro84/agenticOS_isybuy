@@ -112,6 +112,81 @@ export function bannerErrors(
   return [...errors];
 }
 
+// --- Lecture en langage de PO (ADR-0058, #131) -------------------------------------------------
+// Le bandeau tient sur une ligne : ce qui ne va pas, et ce que ça empêche. Le message du serveur (nom d'outil, chemin,
+// commande) n'apparaît qu'une fois le bandeau déplié, comme détail technique.
+
+export interface IssueView {
+  error: HealthError;
+  /** Vrai quand le problème empêche un geste (lancer, faire tourner une action) ; faux : point à surveiller. */
+  blocking: boolean;
+  /** Ce qui ne va pas, en une phrase terminée par un point. */
+  headline: string;
+  /** Ce que ça empêche ou change pour Arnaud, en une phrase terminée par un point. */
+  effect: string;
+}
+
+/** Nom lisible d'un connecteur tiré de l'id `connecteur:<nom>` (le serveur ne le donne que dans son message). */
+function connectorName(id: string): string {
+  const name = id.slice(id.indexOf(':') + 1);
+  const known: Readonly<Record<string, string>> = { notion: 'Notion', jira: 'Jira', outlook: 'Outlook' };
+  return Object.hasOwn(known, name) ? known[name] : name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** Phrase de PO d'une erreur de /api/health, et si elle bloque un geste. Pure. */
+export function issueView(error: HealthError): IssueView {
+  const warning = error.level === 'warning';
+  const view = (blocking: boolean, headline: string, effect: string): IssueView => ({ error, blocking: blocking && !warning, headline, effect });
+  const { id } = error;
+  if (id === SERVER_UNREACHABLE_ID) return view(true, 'iZy OS ne répond plus.', 'L’écran peut être périmé, et rien ne se lance.');
+  if (id === HEALTH_UNREADABLE_ID) return view(false, 'L’état du serveur est illisible.', 'Les écrans gardent leur dernière lecture.');
+  if (id === 'claude') return view(true, 'Claude Code est introuvable sur ce poste.', 'Aucun run ne peut démarrer.');
+  if (id === 'login') {
+    return warning
+      ? view(false, 'La connexion de Claude Code est à vérifier.', 'Les runs tournent encore. Reconnectez-vous avant qu’elle ne lâche.')
+      : view(true, 'Claude Code n’est plus connecté.', 'Aucun run ne peut démarrer.');
+  }
+  if (id === 'claude-lent') return view(false, 'Claude démarre lentement.', 'Les runs mettent plus de temps à démarrer.');
+  if (id.startsWith('connecteur:')) {
+    const name = connectorName(id);
+    return view(true, `${name} est déconnecté.`, `Les actions qui passent par ${name} ne peuvent pas tourner.`);
+  }
+  if (id === 'connecteurs:jamais') return view(false, 'Les connecteurs n’ont jamais été vérifiés.', 'On ignore si Notion, Jira et Outlook répondent.');
+  if (id === 'connecteurs:ancienne') return view(false, 'La vérification des connecteurs est ancienne.', 'Leur état affiché peut être faux.');
+  if (id.startsWith('connecteurs')) return view(false, 'La vérification des connecteurs a échoué.', 'On ne sait plus si les connecteurs répondent.');
+  if (id.startsWith('launch:')) return view(true, 'Un lancement a échoué.', 'Le run demandé n’a pas démarré.');
+  if (id.startsWith('answers:')) return view(true, 'Vos réponses n’ont pas été enregistrées.', 'Le run qui les attend ne peut pas reprendre.');
+  if (id.startsWith('orphelin:')) return view(false, 'Un run s’est arrêté sans compte rendu.', 'Ouvrez-le pour lire sa cause, puis rejouez-le.');
+  if (id.startsWith('planificateur')) return view(false, 'Le planificateur de tâches est illisible.', 'Les prochains passages planifiés peuvent manquer.');
+  if (id === 'config' || id.startsWith('config:')) return view(false, 'Un réglage d’iZy OS est ignoré.', 'La valeur par défaut s’applique à sa place.');
+  if (id.startsWith('persona')) return view(false, 'Des répliques d’iZy sont écartées.', 'iZy en dit un peu moins.');
+  if (id.startsWith('autonomie')) return view(false, 'Le réglage d’autonomie est à corriger.', 'Les gestes automatiques peuvent ne pas partir.');
+  if (id.startsWith('marks:')) return view(false, 'Une marque de lecture est illisible.', 'Un CR lu peut revenir comme non lu.');
+  if (id.startsWith('search:')) return view(false, 'La recherche dans les CR est incomplète.', 'Une recherche peut manquer des runs.');
+  if (id.startsWith('events:')) return view(false, 'Le direct est coupé en partie.', 'Les écrans se mettent à jour moins vite.');
+  if (id.startsWith('cloud-')) return view(false, 'Les runs cloud sont à vérifier.', 'Des runs du cloud peuvent ne pas revenir.');
+  return view(false, 'Un run est illisible.', 'Il peut manquer à la liste des runs.');
+}
+
+export interface IssueSplit {
+  /** Ce qui bloque un geste : visible sur la ligne repliée. */
+  blocking: IssueView[];
+  /** Points à surveiller : visibles une fois le bandeau déplié seulement. */
+  watch: IssueView[];
+}
+
+/** Sépare ce qui bloque un geste de ce qui se surveille, dans l'ordre du serveur. */
+export function splitIssues(errors: readonly HealthError[]): IssueSplit {
+  const views = errors.map(issueView);
+  return { blocking: views.filter((v) => v.blocking), watch: views.filter((v) => !v.blocking) };
+}
+
+/**
+ * Le bandeau des problèmes serveur s'affiche-t-il ? Jamais sur l'Accueil, dont « Ce qui bloque » porte déjà ces entrées
+ * (ADR-0058) ; ailleurs, seulement si au moins un problème bloque un geste. Les points à surveiller seuls ne l'ouvrent pas.
+ */
+export const showsIssueBanner = (split: IssueSplit, onHome: boolean): boolean => !onHome && split.blocking.length > 0;
+
 /**
  * Le bandeau de santé porte-t-il seul cette erreur d'écran ? Oui si elle dit « serveur tombé » ET que le bandeau est en
  * état injoignable (`bannerUnreachable`) : une seule annonce par panne. Sinon l'écran dit son erreur lui-même.

@@ -100,14 +100,6 @@
 .topbar__auto[data-state='unreadable'] .topbar__auto-label {
   color: var(--color-status-partiel);
 }
-/* Paliers de resserrement de la barre haute (#158, topbarFit.ts) : au palier 3, « Auto » cède la place (le compte reste) ;
-   au palier 5, le libellé cède dans tous les états, comme sous 880 px (glyphe et couleur de la plaque portent l'état). */
-@media (width > 880px) {
-  .topbar__inner--fit3 .topbar__auto[data-state='on'] .topbar__auto-label,
-  .topbar__inner--fit5 .topbar__auto .topbar__auto-label {
-    display: none;
-  }
-}
 /* « Pause autonome », « Plafond atteint » : la barre débordait de 16 px vers 768 px et de 36 px à 561 px (#153). Sous 880 px,
    le glyphe et la couleur de la plaque portent l'état ; l'infobulle et le nom accessible gardent le libellé. */
 @media (max-width: 880px) {

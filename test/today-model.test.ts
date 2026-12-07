@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { AgendaView, HealthError, MeetingView } from '../web/src/api.ts';
 import type { DecideItem, DecideKind } from '../web/src/decideApi.ts';
-import { DASHBOARD_PATH, dashboardPath, homePath, parseRoute } from '../web/src/routes.ts';
+import { LEGACY_DASHBOARD_PATH, dashboardPath, homePath, parseRoute } from '../web/src/routes.ts';
 import {
   BLOCK_CAP,
   blockBand,
@@ -209,12 +209,12 @@ describe('relecture d’un cache de la veille (D339)', () => {
   });
 });
 
-describe('routes (D332)', () => {
-  it('`/` est « Aujourd’hui », `/dashboard` l’ancien accueil', () => {
+describe('routes (D332, ADR-0058)', () => {
+  it('`/` est l’Accueil ; `/dashboard`, fondu dedans, y redirige', () => {
     assert.deepEqual(parseRoute('/'), { name: 'home' });
-    assert.deepEqual(parseRoute(DASHBOARD_PATH), { name: 'dashboard' });
-    assert.deepEqual(parseRoute('/dashboard/'), { name: 'dashboard' });
+    assert.deepEqual(parseRoute(LEGACY_DASHBOARD_PATH), { name: 'redirect', to: '/' });
+    assert.deepEqual(parseRoute('/dashboard/'), { name: 'redirect', to: '/' });
     assert.equal(homePath(), '/');
-    assert.equal(dashboardPath(), '/dashboard');
+    assert.equal(dashboardPath(), '/');
   });
 });
