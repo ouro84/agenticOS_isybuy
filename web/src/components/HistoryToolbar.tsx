@@ -4,10 +4,11 @@ import type { ActionRef, RunsSubjectRef, RunStatus } from '../api.ts';
 import type { FilterState, Period, StatusGroup } from '../filters.ts';
 import { plural } from '../format.ts';
 import { activeFilterChips, activeFilterCount, clearFilterPatch } from '../historyToolbar.ts';
-import { HistoryTiles } from './HistoryTiles.tsx';
+import { QUICK_FILTERS, pressedQuick } from '../runsModel.ts';
+import type { QuickFilter } from '../runsModel.ts';
 import { MoreFiltersButton, MoreFiltersPanel, moreFiltersCount } from './HistoryMoreFilters.tsx';
-import { AutoGlyph } from './AutonomyBits.tsx';
 import { CloseIcon, SearchIcon } from './Icons.tsx';
+import { StatusGlyph } from './StatusGlyph.tsx';
 import { SubjectFilter } from './SubjectFilter.tsx';
 
 interface Props {
@@ -27,6 +28,9 @@ interface Props {
   active: boolean;
   /** Runs qui passent les filtres : le pied du panneau compact les dit. */
   resultCount: number;
+  /** Comptes des filtres rapides : « À décider » vaut le total de la file (null tant qu'elle n'est pas lue). */
+  quickCounts: { decide: number | null; unread: number; pannes: number };
+  onQuick: (key: QuickFilter) => void;
   onChange: (patch: Partial<FilterState>) => void;
   onPeriod: (period: Period) => void;
   onReset: () => void;
@@ -158,6 +162,45 @@ function SearchField({ id, form, className, placeholder, onChange }: SearchProps
   );
 }
 
+interface QuickProps {
+  form: FilterState;
+  counts: Props['quickCounts'];
+  onQuick: (key: QuickFilter) => void;
+}
+
+/**
+ * Filtres rapides de l'écran Runs (#131) : Tous, Non lus, À décider (n), Pannes. Bascules `aria-pressed` ; « À décider »
+ * remplace la liste par la file de décision (ADR-0059), les autres ramènent à la liste.
+ */
+function QuickFilters({ form, counts, onQuick }: QuickProps) {
+  const pressed = pressedQuick(form);
+  const count = (key: QuickFilter): number | null =>
+    key === 'a-decider' ? counts.decide : key === 'non-lus' ? counts.unread : key === 'pannes' ? counts.pannes : null;
+  return (
+    <div className="runsq" role="group" aria-label="Filtres rapides">
+      {QUICK_FILTERS.map(({ key, label }) => {
+        const n = count(key);
+        return (
+          <button
+            key={key}
+            type="button"
+            className="btn btn--sm btn--toggle runsq__btn"
+            data-q={key}
+            aria-pressed={pressed.has(key)}
+            onClick={() => onQuick(key)}
+          >
+            {key === 'non-lus' ? <span className="lamp" aria-hidden="true" /> : null}
+            {key === 'a-decider' ? <StatusGlyph status="A_VALIDER" className="runsq__glyph" /> : null}
+            {key === 'pannes' ? <StatusGlyph status="PANNE" className="runsq__glyph" /> : null}
+            {label}
+            {n !== null ? <b className="runsq__n num">{n}</b> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function FiltersIcon() {
   return (
     <svg className="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -169,10 +212,11 @@ function FiltersIcon() {
 }
 
 /**
- * Barre B de l'Historique (ADR-0034 §4, D119 ; DESIGN.md, « Tuiles de statut et filtres ») : une ligne d'outils
- * (recherche, période, sujet, non lus, « Plus de filtres »), le panneau Fournisseur et Action quand il est ouvert, puis
- * les cinq tuiles de groupe. Tout passe par `onChange`. Sous 820 px (D204) : la recherche, un bouton « Filtres (n) » qui
- * ouvre un panneau (Période, Sujet, Fournisseur, Action, Non lus), les puces des filtres actifs, puis les tuiles.
+ * Barre d'outils de l'écran Runs (ADR-0034 §4, D119, épurée par #131) : la recherche sur toute la largeur, puis une ligne
+ * avec les filtres rapides (Tous, Non lus, À décider, Pannes), la période, le sujet et « Plus de filtres », replié (Auto,
+ * maintenance, fournisseur, action, tuiles de groupe et détail par statut). Tout passe par `onChange` et `onQuick`. Sous
+ * 820 px (D204) : la recherche, un bouton « Filtres (n) » qui ouvre un panneau (Période, Sujet et le contenu de « Plus de
+ * filtres »), les filtres rapides, puis les puces des filtres actifs.
  */
 export function HistoryToolbar(props: Props) {
   const compact = useCompactBar();
@@ -189,6 +233,8 @@ function DesktopToolbar({
   period,
   pressed,
   active,
+  quickCounts,
+  onQuick,
   onChange,
   onPeriod,
   onReset,
@@ -196,7 +242,7 @@ function DesktopToolbar({
   const searchId = useId();
   const moreId = useId();
   const moreCount = moreFiltersCount(form);
-  // Ouvert d'emblée quand un fournisseur ou une action filtre déjà (URL, palette) : un filtre actif ne reste pas caché.
+  // Ouvert d'emblée quand un filtre rangé dans le panneau filtre déjà (URL, palette) : un filtre actif ne reste pas caché.
   const [more, setMore] = useState(moreCount > 0);
   useEffect(() => {
     if (moreCount > 0) setMore(true);
@@ -204,33 +250,16 @@ function DesktopToolbar({
 
   return (
     <div className="hbar hbar--b">
+      <SearchField id={searchId} form={form} className="history-search hbar__search" placeholder="Rechercher une action, un ticket, une cause, un mot du CR" onChange={onChange} />
+
       <div className="hbar__line">
-        <SearchField id={searchId} form={form} className="history-search hbar__search" placeholder="Rechercher une action, un ticket, une cause, un mot du CR" onChange={onChange} />
+        <QuickFilters form={form} counts={quickCounts} onQuick={onQuick} />
+
+        <span className="hbar__gap" aria-hidden="true" />
 
         <PeriodControls form={form} period={period} pressed={pressed} onChange={onChange} onPeriod={onPeriod} />
 
         <SubjectFilter value={form.subject} subjects={subjects} onChange={(subject) => onChange({ subject })} />
-
-        <button
-          type="button"
-          className="btn btn--sm btn--toggle history-unread"
-          aria-pressed={form.unread}
-          onClick={() => onChange({ unread: !form.unread })}
-        >
-          <span className="lamp" aria-hidden="true" />
-          Non lus
-        </button>
-
-        <button
-          type="button"
-          className="btn btn--sm btn--toggle history-auto"
-          aria-pressed={form.auto}
-          title="Seulement les runs partis sans clic : gestes d’iZy OS et déclencheurs"
-          onClick={() => onChange({ auto: !form.auto })}
-        >
-          <AutoGlyph />
-          Auto
-        </button>
 
         <MoreFiltersButton open={more} count={moreCount} controls={moreId} onToggle={() => setMore(!more)} />
 
@@ -242,9 +271,17 @@ function DesktopToolbar({
         ) : null}
       </div>
 
-      {more ? <MoreFiltersPanel id={moreId} form={form} actions={actions} providers={providers} onChange={onChange} /> : null}
-
-      <HistoryTiles groups={form.groups} status={form.status} groupCounts={groupCounts} statusCounts={statusCounts} onChange={onChange} />
+      {more ? (
+        <MoreFiltersPanel
+          id={moreId}
+          form={form}
+          actions={actions}
+          providers={providers}
+          groupCounts={groupCounts}
+          statusCounts={statusCounts}
+          onChange={onChange}
+        />
+      ) : null}
     </div>
   );
 }
@@ -265,6 +302,8 @@ function CompactToolbar({
   pressed,
   active,
   resultCount,
+  quickCounts,
+  onQuick,
   onChange,
   onPeriod,
   onReset,
@@ -321,30 +360,19 @@ function CompactToolbar({
         </button>
       </div>
 
-      <div ref={panelRef} className="panel history-filters-panel" data-tick="accent" id={panelId} role="group" aria-label="Filtres de l’Historique" hidden={!open}>
+      <div ref={panelRef} className="panel history-filters-panel" data-tick="accent" id={panelId} role="group" aria-label="Filtres des runs" hidden={!open}>
         <div className="history-filters-panel__grid">
           <PeriodControls form={form} period={period} pressed={pressed} onChange={onChange} onPeriod={onPeriod} />
           <SubjectFilter value={form.subject} subjects={subjects} onChange={(subject) => onChange({ subject })} />
-          <MoreFiltersPanel id={`${panelId}-more`} form={form} actions={actions} providers={providers} onChange={onChange} />
-          <button
-            type="button"
-            className="btn btn--sm btn--toggle history-unread"
-            aria-pressed={form.unread}
-            onClick={() => onChange({ unread: !form.unread })}
-          >
-            <span className="lamp" aria-hidden="true" />
-            Non lus seulement
-          </button>
-          <button
-            type="button"
-            className="btn btn--sm btn--toggle history-auto"
-            aria-pressed={form.auto}
-            title="Seulement les runs partis sans clic : gestes d’iZy OS et déclencheurs"
-            onClick={() => onChange({ auto: !form.auto })}
-          >
-            <AutoGlyph />
-            Auto seulement
-          </button>
+          <MoreFiltersPanel
+            id={`${panelId}-more`}
+            form={form}
+            actions={actions}
+            providers={providers}
+            groupCounts={groupCounts}
+            statusCounts={statusCounts}
+            onChange={onChange}
+          />
         </div>
         <div className="history-filters-panel__foot">
           <span className="history-filters-panel__live num" aria-live="polite">
@@ -359,6 +387,8 @@ function CompactToolbar({
         </div>
       </div>
 
+      <QuickFilters form={form} counts={quickCounts} onQuick={onQuick} />
+
       {chips.length > 0 ? (
         <ul className="history-chips" aria-label="Filtres actifs">
           {chips.map((chip) => (
@@ -371,8 +401,6 @@ function CompactToolbar({
           ))}
         </ul>
       ) : null}
-
-      <HistoryTiles groups={form.groups} status={form.status} groupCounts={groupCounts} statusCounts={statusCounts} onChange={onChange} />
     </div>
   );
 }

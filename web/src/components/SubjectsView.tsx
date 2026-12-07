@@ -19,8 +19,10 @@ import { StatusBadge } from './StatusBadge.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { TodoSection } from './TodoSection.tsx';
 import { FolderIcon } from './SubjectIcons.tsx';
+import { ChevronRightIcon } from './DocumentIcons.tsx';
 import { SubjectFilterBar, SubjectNoResult, filtersActive, filtersSearch } from './SubjectFilters.tsx';
 import { StepGlyph } from './SubjectTimeline.tsx';
+import { FollowupPill, JiraPill, LocalPill, NotionPill } from './SubjectLinks.tsx';
 import '../subjects.css';
 import '../subject-filters.css';
 
@@ -44,38 +46,33 @@ const MAX_RESUME_SHOWN = 3;
 const resumeStatus = (item: ResumeItem): ResumeItem['status'] =>
   item.reason === 'questions' ? 'A_REPONDRE' : item.reason === 'echec' ? item.status : 'A_VALIDER';
 
-/** Une ligne de la liste : titre, identifiant, parcours et clés Jira, raison « à reprendre », étape courante, dernier run, nombre de runs. */
-function SubjectRow({ subject, shared, now }: { subject: SubjectItem; shared: Set<string>; now: number }) {
+/**
+ * Une ligne de la liste (#131) : titre, pastilles de lien (Jira, Notion ou « sans Notion », Suivi), raison « à reprendre »,
+ * étape courante, dernier run, nombre de runs. Le titre est un lien étiré sur toute la ligne ; les pastilles sont des liens
+ * frères posés au-dessus (jamais un lien dans un lien).
+ */
+function SubjectRow({ subject, shared, now, jiraBase }: { subject: SubjectItem; shared: Set<string>; now: number; jiraBase: string | null }) {
   const last = subject.lastRun;
   // Lecture défensive : un serveur plus ancien que le front (entre le build et son redémarrage) n'envoie pas ces champs.
   const step = subject.currentStep ?? null;
   const resume = subject.toResume ?? [];
+  const followup = subject.followup ?? null;
   return (
     <li>
-      <Link to={subjectPath(subject.id)} className="subj-row subj-row--x" data-state={subject.status}>
+      <div className="subj-row subj-row--x" data-state={subject.status}>
         <Slot size={40} empty={subject.status === 'clos'}>
           <FolderIcon />
         </Slot>
         <span className="subj-row__main">
-          <span className="subj-row__title">{subject.title}</span>
-          <span className="subj-row__sub">
-            <span className="mono">{subject.id}</span>
-            <span className="subj-dot" aria-hidden="true" />
-            <span>{subject.journey?.label ?? subject.journeyId}</span>
-            {subject.jira.map((key) =>
-              shared.has(key) ? (
-                <span key={key} className="history-tag" data-warn="" title="Clé portée par plusieurs sujets">
-                  <StatusGlyph status="TIMEOUT" />
-                  {key}
-                  <span className="visually-hidden"> (portée par plusieurs sujets)</span>
-                </span>
-              ) : (
-                <span key={key} className="history-tag">
-                  {key}
-                </span>
-              ),
-            )}
-            {subject.notion ? null : <span className="subj-local">local, sans Notion</span>}
+          <Link to={subjectPath(subject.id)} className="subj-row__title subj-row__link">
+            {subject.title}
+          </Link>
+          <span className="subj-row__sub subj-pills">
+            {subject.jira.map((key) => (
+              <JiraPill key={key} base={jiraBase} issueKey={key} shared={shared.has(key)} />
+            ))}
+            {subject.notion ? <NotionPill url={subject.notion} /> : <LocalPill />}
+            {followup ? <FollowupPill subjectId={subject.id} badge={followup} /> : null}
           </span>
           {resume.length > 0 ? (
             <span className="subj-row__todo">
@@ -120,7 +117,7 @@ function SubjectRow({ subject, shared, now }: { subject: SubjectItem; shared: Se
           <b className="num">{subject.runs}</b>
           <span>{subject.runs > 1 ? 'runs' : 'run'}</span>
         </span>
-      </Link>
+      </div>
     </li>
   );
 }
@@ -175,15 +172,22 @@ const NAV_EVENT = 'agenticos:navigate';
 
 const NO_ITEMS: readonly SubjectItem[] = [];
 
+/** Sous-titre de la tête : « 7 actifs, 2 clos ». */
+function headCount(active: number, closed: number): string {
+  return closed > 0 ? `${plural(active, 'actif', 'actifs')}, ${plural(closed, 'clos', 'clos')}` : plural(active, 'actif', 'actifs');
+}
+
 /**
- * `/sujets` : recherche et filtres (D114) dans l'URL (`?statut=&parcours=&etape=&q=&reprendre=1`, relue au montage,
- * réécrite par `replaceState`, jamais une entrée d'historique par frappe). Sans filtre : actifs d'abord (les plus
- * récents en tête), clos repliés. Avec un filtre : seuls les sujets retenus, les clos dépliés, et un bouton qui efface tout.
+ * `/sujets` (#131) : recherche et filtres (D114) dans l'URL (`?statut=&parcours=&etape=&q=&reprendre=1`, relue au montage,
+ * réécrite par `replaceState`, jamais une entrée d'historique par frappe), puis les sujets actifs (les plus récents en tête :
+ * c'est pour eux qu'on vient), les clos repliés, et « Proposer depuis Notion » replié en bas. Avec un filtre : seuls les
+ * sujets retenus, les clos dépliés, et un bouton qui efface tout.
  */
 export function SubjectsView() {
   const { data, error, loading, reload } = useSubjects();
   const screenError = useScreenError(error, 'Sujets indisponibles.');
   const activeId = useId();
+  const closedId = useId();
   const now = Date.now();
   const [filters, setFilters] = useState<SubjectFilters>(() => parseSubjectFilters(location.search));
 
@@ -218,24 +222,31 @@ export function SubjectsView() {
   const active = activeSubjects(filtered);
   const closed = filtered.filter((item) => item.status === 'clos');
   const shared = data ? sharedKeys(data) : new Set<string>();
+  const jiraBase = data?.jiraBrowseUrl ?? null;
   const waiting = isWaiting(loading, data, error, useLinkState());
   const skeletonVisible = useDelayedSkeleton(waiting);
   const empty = data !== null && data.items.length === 0 && data.invalid.length === 0 && data.issues.length === 0;
+  const listed = data !== null && data.items.length > 0 && filtered.length > 0;
+  const rows = (list: readonly SubjectItem[]) => (
+    <ul className="subj-rows">
+      {list.map((subject) => (
+        <SubjectRow key={subject.id} subject={subject} shared={shared} now={now} jiraBase={jiraBase} />
+      ))}
+    </ul>
+  );
 
   return (
     <main className="page subj-page">
-      {/* Même tête que l'Historique : titre puis sous-titre à gauche, en texte. */}
+      {/* Même tête que Runs : titre puis sous-titre à gauche, en texte. */}
       <div className="pagehead history-head">
         <h1 className="pagehead__title" ref={screenTitleRef} tabIndex={-1}>
           Sujets
         </h1>
         {data && data.items.length > 0 ? (
-          <p className="history-head__sub">
-            {plural(data.items.length, 'sujet', 'sujets')}, dont {plural(allActive.length, 'actif', 'actifs')}
-          </p>
+          <p className="history-head__sub">{headCount(allActive.length, data.items.length - allActive.length)}</p>
         ) : skeletonVisible ? (
           <p className="history-head__sub" aria-hidden="true">
-            <SkeletonLine width="22ch" inline />
+            <SkeletonLine width="12ch" inline />
           </p>
         ) : null}
         <button type="button" className="btn btn--primary subj-new" onClick={openCreateSubject}>
@@ -245,8 +256,6 @@ export function SubjectsView() {
       </div>
 
       {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}
-      {/* La to-do Notion se tait sans action `fournit: todo` ; un sujet créé depuis elle relit la liste ci-dessous. */}
-      <TodoSection onFollowed={reload} />
 
       <SkeletonZone waiting={waiting} label="des sujets" skeleton={<SubjectsSkeleton />} innerClassName="subj-stack">
       {data ? <Issues data={data} /> : null}
@@ -258,47 +267,37 @@ export function SubjectsView() {
         <SubjectNoResult query={filters.q} onReset={() => setFilters(EMPTY_SUBJECT_FILTERS)} />
       ) : null}
 
-      {data && data.items.length > 0 && filtered.length > 0 ? (
+      {listed && showActive ? (
         <Panel tick="accent" aria-labelledby={activeId}>
-          {showActive ? (
-            <>
-              <ZoneHeader title="Actifs" id={activeId} count={active.length} unit="les plus récents d’abord" />
-              {active.length > 0 ? (
-                <ul className="subj-rows">
-                  {active.map((subject) => (
-                    <SubjectRow key={subject.id} subject={subject} shared={shared} now={now} />
-                  ))}
-                </ul>
-              ) : (
-                <p className="state">{filtering ? 'Aucun sujet actif ne correspond.' : 'Aucun sujet actif.'}</p>
-              )}
-            </>
-          ) : (
-            <ZoneHeader title="Clos" id={activeId} count={closed.length} unit="les plus récents d’abord" />
-          )}
-          {showClosed && closed.length > 0 ? (
-            showActive ? (
-              <details key={filtering ? 'filtre' : 'liste'} className="meta subj-closed" open={filtering}>
-                <summary className="meta__summary">
-                  Clos <span className="meta__count num">{closed.length}</span>
-                </summary>
-                <ul className="subj-rows">
-                  {closed.map((subject) => (
-                    <SubjectRow key={subject.id} subject={subject} shared={shared} now={now} />
-                  ))}
-                </ul>
-              </details>
-            ) : (
-              <ul className="subj-rows">
-                {closed.map((subject) => (
-                  <SubjectRow key={subject.id} subject={subject} shared={shared} now={now} />
-                ))}
-              </ul>
-            )
-          ) : null}
+          <ZoneHeader title="Actifs" id={activeId} count={active.length} unit="les plus récents d’abord" />
+          {active.length > 0 ? rows(active) : <p className="state">{filtering ? 'Aucun sujet actif ne correspond.' : 'Aucun sujet actif.'}</p>}
         </Panel>
       ) : null}
+
+      {/* Clos : repliés sans filtre, dépliés dès qu'un filtre (ou « Clos ») les retient. */}
+      {listed && showClosed ? (
+        closed.length > 0 ? (
+          <details key={filtering ? 'filtre' : 'liste'} className="zfold" open={filtering}>
+            <summary className="zfold__summary">
+              <ChevronRightIcon className="icon zfold__chev" />
+              <h2 className="zfold__title" id={closedId}>
+                Clos
+              </h2>
+              <small>{plural(closed.length, 'sujet clos', 'sujets clos')}</small>
+            </summary>
+            {rows(closed)}
+          </details>
+        ) : filters.statut === null ? (
+          <p className="zfold zfold--static">
+            <span className="zfold__title">Clos</span>
+            <small>aucun sujet clos</small>
+          </p>
+        ) : null
+      ) : null}
       </SkeletonZone>
+
+      {/* « Proposer depuis Notion » : la to-do Notion, repliée en bas ; elle se tait sans action `fournit: todo`. Un sujet créé depuis elle relit la liste. */}
+      <TodoSection onFollowed={reload} />
     </main>
   );
 }

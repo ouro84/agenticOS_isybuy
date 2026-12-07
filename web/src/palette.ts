@@ -7,7 +7,7 @@ import type { AvatarId } from './izy/avatar.ts';
 import { BUBBLE_LEVELS } from './prefs.ts';
 import type { BubbleLevel, Prefs } from './prefs.ts';
 import { decidePath } from './decideModel.ts';
-import { qualityPath, runPath } from './routes.ts';
+import { actionsPath, homePath, qualityPath, runPath, runsPath, subjectsPath } from './routes.ts';
 import { providerLabel } from './provider.ts';
 import { normalizeText } from './text.ts';
 import type { ActionSummary as ActionView } from './api.ts';
@@ -205,7 +205,7 @@ export function matchActions<A extends ActionView>(actions: readonly A[], query:
   });
 }
 
-// ---------- Groupe « Historique » : raccourcis vers l'Historique déjà filtré (#79, ADR-0034 §5) ----------
+// ---------- Groupe « Runs » : raccourcis vers la liste des runs déjà filtrée (#79, ADR-0034 §5 ; ex-« Historique », ADR-0059) ----------
 
 export interface HistoryShortcut {
   /** Valeur cmdk de la ligne, `history:…` : ne heurte aucune autre ligne de la palette. */
@@ -215,42 +215,35 @@ export interface HistoryShortcut {
   meta: string;
   /** Mots qui retrouvent le raccourci à la recherche, en plus de son libellé. */
   keywords: string;
-  /** Query string de `/historique` (sans « ? »), écrite par `toSearch` : la page la relit par `parseFilters`. */
+  /** Query string de `/runs` (sans « ? »), écrite par `toSearch` : la page la relit par `parseFilters`. */
   search: string;
 }
 
 /**
- * Les raccourcis de l'Historique. `now` fixe la borne de « 7 derniers jours » : la palette le lit à son ouverture
+ * Les raccourcis de la liste des runs. `now` fixe la borne de « 7 derniers jours » : la palette le lit à son ouverture
  * (le contenu est monté à l'ouverture seulement), le test le passe en paramètre.
  */
 export function historyShortcuts(now: Date): HistoryShortcut[] {
-  const word = 'historique runs comptes rendus filtre';
+  const word = 'runs historique comptes rendus filtre';
   return [
-    {
-      id: 'history:a-traiter',
-      label: 'À traiter',
-      meta: 'Historique · à valider ou à répondre',
-      keywords: `${word} traiter valider repondre decision attente`,
-      search: toSearch({ ...EMPTY_FILTERS, groups: ['a-traiter'] }),
-    },
     {
       id: 'history:pannes-7j',
       label: 'Pannes des 7 derniers jours',
-      meta: 'Historique · échecs, délais dépassés, arrêts, pannes',
+      meta: 'Runs · échecs, délais dépassés, arrêts, pannes',
       keywords: `${word} pannes panne echec echecs erreur erreurs timeout arret semaine 7 jours`,
       search: toSearch({ ...EMPTY_FILTERS, groups: ['pannes'], ...periodPatch('7d', now) }),
     },
     {
       id: 'history:non-lus',
       label: 'CR non lus',
-      meta: 'Historique · comptes rendus pas encore ouverts',
+      meta: 'Runs · comptes rendus pas encore ouverts',
       keywords: `${word} non lus lu ouverts nouveaux`,
       search: toSearch({ ...EMPTY_FILTERS, unread: true }),
     },
     {
       id: 'history:en-cours',
       label: 'En cours',
-      meta: 'Historique · runs en cours ou en file',
+      meta: 'Runs · runs en cours ou en file',
       keywords: `${word} en cours file attente actifs`,
       search: toSearch({ ...EMPTY_FILTERS, groups: ['en-cours'] }),
     },
@@ -337,10 +330,10 @@ export function subjectCommands(subject: PaletteSubject | null): SubjectCommand[
   return commands;
 }
 
-// ---------- Écran « Décider » (#41, ADR-0038) ----------
+// ---------- Groupe « Écran » : les quatre onglets, « À décider » et le run en cours (#41, ADR-0038, ADR-0059) ----------
 
 export interface DecideCommand {
-  id: 'cmd:decide' | 'cmd:live';
+  id: 'cmd:decide' | 'cmd:live' | `cmd:screen:${string}`;
   label: string;
   /** Texte de la deuxième ligne : le compte de la file. */
   meta: string;
@@ -349,7 +342,20 @@ export interface DecideCommand {
   path: string | null;
 }
 
-/** Entrée « Décider » : ouvre la file des décisions. `total` nul tant que la file n'a pas répondu. */
+/**
+ * Les quatre onglets de la barre haute (ADR-0059), pour y aller au clavier : Accueil, Lancer, Runs, Sujets. Le libellé est
+ * celui de l'onglet, la deuxième ligne dit ce qu'on y trouve.
+ */
+export function screenCommands(): DecideCommand[] {
+  return [
+    { id: 'cmd:screen:accueil', label: 'Accueil', meta: 'Ce qui bloque, en cours, à relire, sujets récents', keywords: 'accueil aujourd hui dashboard tableau de bord maison', path: homePath() },
+    { id: 'cmd:screen:lancer', label: 'Lancer', meta: 'La liste des actions à lancer', keywords: 'lancer actions liste catalogue', path: actionsPath() },
+    { id: 'cmd:screen:runs', label: 'Runs', meta: 'Tous les runs, en cours épinglés en tête', keywords: 'runs historique liste comptes rendus cr', path: runsPath() },
+    { id: 'cmd:screen:sujets', label: 'Sujets', meta: 'Les sujets suivis, actifs en tête', keywords: 'sujets dossiers parcours', path: subjectsPath() },
+  ];
+}
+
+/** Entrée « À décider » : ouvre la file des décisions. `total` nul tant que la file n'a pas répondu. */
 export function decideCommand(total: number | null): DecideCommand {
   const meta =
     total === null
@@ -359,7 +365,7 @@ export function decideCommand(total: number | null): DecideCommand {
         : `${total} élément${total > 1 ? 's' : ''} dans la file · questions, propositions, révisions, recettes, brouillons`;
   return {
     id: 'cmd:decide',
-    label: 'Décider',
+    label: 'À décider',
     meta,
     keywords: 'a decider file decision decisions attente questions propositions revisions recettes brouillons valider repondre',
     path: decidePath(),
@@ -367,13 +373,13 @@ export function decideCommand(total: number | null): DecideCommand {
 }
 
 /**
- * Entrée « Run en direct » : l'onglet de la barre se cache sous 560 px (D225), la palette garde le chemin du run en cours.
+ * Entrée « Run en cours » : ouvre le run qui tourne, étape par étape (l'onglet « Run en direct » a quitté la barre, ADR-0059).
  * `runId` nul : aucun run ne tourne, la ligne le dit et n'ouvre rien.
  */
 export function liveCommand(runId: string | null): DecideCommand {
   return {
     id: 'cmd:live',
-    label: 'Run en direct',
+    label: 'Run en cours',
     meta: runId === null ? 'Aucun run ne tourne pour l’instant' : 'Ouvre le run en cours, étape par étape',
     keywords: 'run direct en cours live suivre agent',
     path: runId === null ? null : runPath(runId),

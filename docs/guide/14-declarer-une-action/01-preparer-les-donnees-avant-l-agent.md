@@ -45,7 +45,7 @@ Le délai d'un run préparé vaut `prepare.timeout` plus `timeout` : le dashboar
 
 Avec `setting_sources: [project, local]`, ni les plugins ni les hooks ni les skills de mon profil ne sont chargés. Les skills du projet restent là.
 
-Les deux autres runners : `script` prend `command` (un `.ps1` lancé par Windows PowerShell 5.1, ou un `.exe`) et `args` ; `cloud-trigger` prend `trigger_id`, s'affiche sur l'accueil et ne se lance pas.
+Les deux autres runners : `script` prend `command` (un `.ps1` lancé par Windows PowerShell 5.1, ou un `.exe`) et `args` ; `cloud-trigger` prend `trigger_id`, s'affiche dans l'onglet Lancer et ne se lance pas.
 
 Un champ inconnu donne un avertissement et est ignoré. Une action invalide est écartée seule, un YAML invalide écarte tout le manifeste.
 

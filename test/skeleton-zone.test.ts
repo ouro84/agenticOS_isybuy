@@ -56,10 +56,6 @@ describe('corrections des revues finales', () => {
     assert.match(source, /useLinkState\(\) === 'offline'/);
     assert.match(source, /useDelayedSkeleton\(\(actionsLoading \|\| runsFirstLoad \|\| subjectsLoading\) && !offline\)/);
   });
-  it('l’espacement sous l’en-tête du panneau de commandes traverse la zone', () => {
-    const css = read('actions.css').replace(/\/\*[\s\S]*?\*\//g, '');
-    assert.match(css, /\.cmdpanel \.zone-head \+ \.skeleton-zone > div > \.arows__head\s*\{[^}]*margin-top:\s*0/);
-  });
   it('l’aperçu n’a qu’un aria-busy : celui de la zone', () => {
     assert.ok(!/aria-busy/.test(read('components/DocumentPreview.tsx').replace(/aria-busy=\{busy/g, '')));
   });

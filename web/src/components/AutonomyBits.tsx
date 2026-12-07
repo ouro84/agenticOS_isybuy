@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { setLevel, setPause } from '../autonomyApi.ts';
 import type { AutonomyState } from '../autonomyApi.ts';
+import { departuresText } from '../autonomyPill.ts';
 import { plural } from '../format.ts';
 import { runPath } from '../routes.ts';
 import { Link } from './Link.tsx';
@@ -64,7 +65,8 @@ export function AutonomyStrip({ state, onChanged }: { state: AutonomyState | nul
   const [error, setError] = useState<string | null>(null);
   if (state === null) return null;
   const paused = state.pause.active;
-  if (!paused && state.activeCount === 0 && state.readable) return null;
+  const departures = departuresText(state);
+  if (!paused && state.activeCount === 0 && state.readable && departures === null) return null;
 
   const toggle = async () => {
     setBusy(true);
@@ -102,6 +104,12 @@ export function AutonomyStrip({ state, onChanged }: { state: AutonomyState | nul
           <span className="autostrip__v">
             {state.gestesToday === 0 ? 'aucun geste automatique aujourd’hui' : `${plural(state.gestesToday, 'geste automatique', 'gestes automatiques')} aujourd’hui`}
           </span>
+          {departures ? (
+            <span className="autostrip__v autostrip__dep" data-tone={departures.tone}>
+              <AutoGlyph />
+              {departures.text}
+            </span>
+          ) : null}
         </>
       )}
       {error ? (

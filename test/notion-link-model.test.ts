@@ -12,6 +12,15 @@ const fmt = (iso: string): string => `le ${iso.slice(0, 10)}`;
 const view = (link: NotionLinkState | undefined | null) => notionLineView(link, { formatDate: fmt });
 const URL_A = 'https://www.notion.so/Item-0123456789abcdef0123456789abcdef';
 
+describe('ligne compacte (#131)', () => {
+  it('seul un sujet local sans proposition passée se réduit à la pastille', () => {
+    assert.equal(view({ kind: 'proposable', refusedAt: null, failedRunId: null })?.compact, true);
+    assert.equal(view({ kind: 'proposable', refusedAt: '2026-12-01T10:00:00.000Z', failedRunId: null })?.compact, false);
+    assert.equal(view({ kind: 'proposable', refusedAt: null, failedRunId: 'r1' })?.compact, false);
+    assert.equal(view({ kind: 'en-cours', runId: 'r2' })?.compact, false);
+  });
+});
+
 describe('indisponible avec motif (C5)', () => {
   it('une ligne sans bouton ni lien, qui dit le motif ; sans motif, aucune ligne', () => {
     const line = view({ kind: 'indisponible', reason: 'la valeur notion de sujet.yaml est illisible' });
@@ -33,7 +42,7 @@ describe('describeNotionError : 409 selon l’état (C5)', () => {
     const out = describeNotionError(conflict('a-decider', 'r2'), 'propose');
     assert.equal(out.kind, 'etat');
     assert.match(out.message, /décision/);
-    assert.deepEqual([out.runId, out.runLabel, out.runTo], ['r2', 'Décider', '/decider?run=r2']);
+    assert.deepEqual([out.runId, out.runLabel, out.runTo], ['r2', 'Décider', '/runs?view=a-decider&run=r2']);
   });
   it('autres états : message par état, jamais de runId', () => {
     for (const kind of ['a-rattacher', 'lie', 'indisponible', 'proposable']) {
@@ -78,7 +87,7 @@ describe('notionLineView : un état, une ligne', () => {
   it('c : à décider, lien vers le CR à valider', () => {
     const line = view({ kind: 'a-decider', runId: 'r2' });
     assert.deepEqual([line?.status, line?.propose, line?.runId, line?.runLabel], ['A_VALIDER', false, 'r2', 'Décider']);
-    assert.equal(line?.runTo, '/decider?run=r2');
+    assert.equal(line?.runTo, '/runs?view=a-decider&run=r2');
   });
 
   it('d : refusée le …, bouton de nouveau', () => {

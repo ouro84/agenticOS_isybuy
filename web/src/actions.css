@@ -1,14 +1,14 @@
 /*
- * Écran Actions (« Le QG d'iZy », DESIGN.md > Layout > Actions ; ADR-0034) : filtres, carte des passages repliée,
- * puis panneau de commandes | Lancement. Jetons de tokens.css seulement ; le panneau Lancement et le formulaire
- * vivent dans launch.css, le bandeau replié dans foldband.css.
+ * Écran Lancer (ancien écran Actions, « Le QG d'iZy », DESIGN.md > Layout > Actions ; ADR-0034, épuré par #131) :
+ * filtre, puis la liste « Que voulez-vous faire ? » | Lancement. Jetons de tokens.css seulement ; le panneau Lancement
+ * et le formulaire vivent dans launch.css, les bandeaux repliés dans foldband.css.
  */
 
 .actions-page {
   /* Barre haute (64 px) + écart entre panneaux : le panneau Lancement colle sous elle */
   --actions-sticky-top: calc(4rem + var(--space-gap) + var(--garland-h));
-  /* Colonnes d'une ligne : case, nom et description, fournisseur, dernier passage, prochain passage */
-  --crow-cols: 34px minmax(0, 1fr) 84px 128px 136px;
+  /* Colonnes d'une ligne : case, nom et description, dernier passage */
+  --crow-cols: 34px minmax(0, 1fr) 128px;
   /* Colonne gauche d'un couloir de la carte */
   --lane-info: 290px;
 }
@@ -100,20 +100,61 @@
   width: 18px;
   height: 18px;
 }
+/* « Plus de filtres » (#131) : replié en un lien de texte ; ouvert, les puces passent sous la barre, sur toute sa largeur */
+.afbar__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.afbar__more[open] {
+  flex: 1 1 100%;
+}
+.afbar__more-sum {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--control-height-l);
+  padding: 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+  list-style: none;
+  cursor: pointer;
+}
+.afbar__more-sum::-webkit-details-marker {
+  display: none;
+}
+.afbar__more-sum:hover {
+  color: var(--color-text);
+}
+.afbar__more-sum:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+.afbar__chev {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--motion-hover) ease-out;
+}
+.afbar__more[open] .afbar__chev {
+  transform: rotate(90deg);
+}
+.afbar__more-count {
+  color: var(--color-accent-strong);
+}
 .afbar__chips {
   display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: 10px;
 }
-.afbar__toggle .icon,
-.afbar__tool .icon {
+.afbar__toggle .icon {
   width: 16px;
   height: 16px;
-}
-/* Outil au bout de la barre, hors du conteneur qui défile (toujours visible) ; il ne s'allume jamais (ce n'est pas un filtre). */
-.afbar__tool {
-  margin-left: auto;
-  text-decoration: none;
 }
 .afbar__count {
   align-self: center;
@@ -146,18 +187,54 @@
   margin-top: var(--space-3);
 }
 
-/* ---------- Panneau de commandes ---------- */
+/* ---------- Liste « Que voulez-vous faire ? » ---------- */
 
-.cmdpanel__note {
-  max-width: var(--measure);
-  margin: var(--space-4) 0 0;
+/* Planifiées et Maintenance, repliées en bandeau d'une ligne sous les blocs ouverts */
+.cmdfold {
+  margin-top: 14px;
+}
+.cmdfold .foldband {
+  margin-bottom: 0;
+}
+.cmdfold .foldband__body {
+  padding: 12px 0 4px;
+}
+.cmdfold .foldband__sum {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmdfold__inner {
+  margin-top: var(--space-4);
+}
+.cmdfold .rapat {
+  margin-top: var(--space-3);
+}
+
+/* Pied de liste : la Qualité, outil de pilotage, pas de lancement */
+.cmdpanel__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-5) 0 0;
   color: var(--color-text-muted);
   font-size: var(--text-small);
+}
+.cmdpanel__quality {
+  text-decoration: none;
+}
+.cmdpanel__quality .icon {
+  width: 16px;
+  height: 16px;
 }
 
 /* Baie : plaque d'en-tête (coupe 10 px en haut à gauche), une ligne par action */
 .bay + .bay,
-.look + .bay {
+.look + .bay,
+.cmdfold + .bay {
   margin-top: 14px;
 }
 .bay__head {
@@ -187,27 +264,6 @@
   padding: 0;
   list-style: none;
 }
-.arows__head + .bay {
-  margin-top: 0;
-}
-/* L'en-tête de colonnes est dans la zone de squelette (zone > enveloppe > en-tête) : le sélecteur la traverse. */
-.cmdpanel .zone-head + .skeleton-zone > div > .arows__head {
-  margin-top: 0;
-}
-
-/* En-têtes de colonnes : alignés sur la grille d'une ligne */
-.arows__head {
-  display: grid;
-  grid-template-columns: var(--crow-cols);
-  gap: 2px 14px;
-  margin-top: 14px;
-  padding: 4px 10px 6px;
-  color: var(--color-text-faint);
-  font-family: var(--font-display);
-  font-size: var(--text-s);
-  font-weight: var(--weight-bold);
-}
-
 /* Ligne : lien vers l'action ; choisie en sarcelle douce avec filet intérieur (à chacune de ses places) */
 .crow {
   display: grid;
@@ -293,22 +349,7 @@
   font-size: var(--text-xs);
 }
 
-/* Puce fournisseur et étiquette mono */
-.aprov {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  max-width: 100%;
-  height: 22px;
-  padding: 0 8px;
-  overflow: hidden;
-  background: var(--color-surface-strong);
-  color: var(--color-text-muted);
-  font-size: var(--text-s);
-  font-weight: var(--weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* Étiquette mono (« aussi dans ») */
 .atag {
   display: inline-flex;
   align-items: center;
@@ -320,9 +361,8 @@
   font-size: var(--text-xs);
 }
 
-/* Dernier et prochain passage : écrits, sur deux lignes serrées */
-.arow__last,
-.arow__next {
+/* Dernier passage : écrit, sur deux lignes serrées */
+.arow__last {
   display: grid;
   gap: 0;
   min-width: 0;
@@ -338,21 +378,6 @@
 .arow__date {
   color: var(--color-text-muted);
   font-size: var(--text-s);
-}
-.arow__next b {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--color-text);
-  font-weight: var(--weight-medium);
-}
-.arow__next .icon {
-  flex: none;
-  width: 15px;
-  height: 15px;
-}
-.arow__next .arow__date {
-  color: var(--color-accent-strong);
 }
 .quiet {
   color: var(--color-text-faint);
@@ -505,10 +530,6 @@
   font-size: var(--text-small);
   font-weight: var(--weight-bold);
 }
-.stage__why {
-  color: var(--color-text-faint);
-  font-size: var(--text-s);
-}
 .stage__rows .crow {
   position: relative;
 }
@@ -516,22 +537,6 @@
   position: relative;
   z-index: 1;
 }
-/* Jalon ou action qui ne se lance pas d'ici : en filigrane sur la route */
-.stage--mile .stage__head {
-  min-height: 26px;
-  padding-top: 4px;
-  padding-bottom: 4px;
-}
-.stage--mile .stage__mark {
-  width: 8px;
-  height: 8px;
-  background: var(--color-border-strong);
-}
-.stage--mile .stage__label {
-  color: var(--color-text-faint);
-  font-weight: var(--weight-medium);
-}
-
 /* ---------- Routines planifiées en cartes (D118) : la plus proche à gauche ---------- */
 
 .sched {
@@ -655,16 +660,14 @@
   line-height: 1.25;
 }
 
-/* Description sur la page de l'action (D106) : en entier, texte brut */
-.ordre__desc {
-  max-width: 62ch;
-  margin: var(--space-3) 0 0;
-  color: var(--color-text);
-  font-size: var(--text-bubble);
-  line-height: var(--leading-body);
-}
-
 /* ---------- Carte des passages ---------- */
+
+.passmap__range {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
 
 .passmap__warn {
   display: flex;
@@ -872,11 +875,6 @@ a.mark:focus-visible {
 
 /* ---------- Points de rupture (DESIGN.md) ---------- */
 
-@media (max-width: 1400px) {
-  .actions-page {
-    --crow-cols: 34px minmax(0, 1fr) 90px 120px 128px;
-  }
-}
 @media (max-width: 1180px) {
   .actions-grid,
   .actions-grid:not([data-selected]) {
@@ -889,14 +887,8 @@ a.mark:focus-visible {
   .ordre--idle {
     display: none;
   }
-  .actions-page {
-    --crow-cols: 34px minmax(0, 1fr) 90px 136px 136px;
-  }
 }
 @media (max-width: 900px) {
-  .actions-page {
-    --crow-cols: 34px minmax(0, 1fr) 84px 120px 128px;
-  }
   .lane {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
@@ -906,9 +898,6 @@ a.mark:focus-visible {
   }
 }
 @media (max-width: 820px) {
-  .actions-page {
-    --crow-cols: 34px minmax(0, 1fr) auto;
-  }
   .lane__track {
     margin-top: var(--space-1);
   }
@@ -918,55 +907,30 @@ a.mark:focus-visible {
 
   /* Filtres : puces défilantes, sans troncature de libellé */
   .afbar__chips {
-    flex: 1 1 0;
+    flex-wrap: nowrap;
     min-width: 0;
     overflow-x: auto;
     padding-bottom: 4px;
     scrollbar-width: thin;
   }
   .afbar__seg,
-  .afbar__toggle,
-  .afbar__tool {
+  .afbar__toggle {
     flex: none;
   }
-  /* Qualité reste sur la rangée des puces ; le compteur passe dessous. */
-  .afbar__tool {
-    order: 1;
-  }
-  .afbar__count {
-    order: 2;
-  }
 
-  /* Ligne sur trois rangs : nom et fournisseur, dernier passage, prochain passage */
-  .arows__head {
-    display: none;
-  }
+  /* Ligne sur deux rangs : nom, puis dernier passage */
   .crow {
+    --crow-cols: 34px minmax(0, 1fr);
     align-items: start;
   }
   .crow__slot {
     padding-top: 2px;
   }
-  .arow .arow__prov {
-    grid-column: 3;
-    grid-row: 1;
-  }
   .arow .arow__last {
-    grid-column: 2 / -1;
-    grid-row: 2;
-  }
-  .arow .arow__last,
-  .arow .arow__next {
     display: flex;
     flex-wrap: wrap;
+    grid-column: 2;
     gap: 0 8px;
-  }
-  .arow .arow__next {
-    grid-column: 2 / -1;
-    grid-row: 3;
-  }
-  .arow .arow__next:has(.quiet) {
-    display: none;
   }
 
   .look__item {
@@ -991,7 +955,7 @@ a.mark:focus-visible {
 @media (max-width: 560px), (pointer: coarse) {
   .afbar .seg__item,
   .afbar__toggle,
-  .afbar__tool,
+  .afbar__more-sum,
   .look__btn,
   .anores__btns .btn {
     min-height: var(--touch);
@@ -1006,6 +970,7 @@ a.mark:focus-visible {
 }
 /* Mouvement réduit : le chevron change d'état sans transition */
 @media (prefers-reduced-motion: reduce) {
+  .afbar__chev,
   .look__chev,
   .crow,
   .sched__card {

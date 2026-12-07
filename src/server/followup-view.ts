@@ -128,3 +128,17 @@ export function followupSummary(read: FollowupRead): { livraisons: FollowupSumma
     }),
   };
 }
+
+/** Pastille « Suivi · écart » d'une ligne de la liste des sujets (#131) : la livraison en tête de l'encart, sans courbe. */
+export interface FollowupBadge {
+  versionId: string;
+  nom: string;
+  etat: DeliveryState;
+  dernierVsRefPct: number | null;
+}
+
+/** Pastille de la liste ; `null` sans livraison ou fichier illisible (comme l'encart de la fiche). */
+export function followupBadge(read: FollowupRead): FollowupBadge | null {
+  const first = followupSummary(read)?.livraisons[0];
+  return first === undefined ? null : { versionId: first.versionId, nom: first.nom, etat: first.etat, dernierVsRefPct: first.dernierVsRefPct };
+}

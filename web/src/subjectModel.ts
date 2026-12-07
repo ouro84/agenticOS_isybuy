@@ -445,3 +445,38 @@ export function applyProposal(
   }
   return out;
 }
+
+// ---------- Repère « Vous êtes ici » au-dessus de la frise (#131) ----------
+
+/** Où en est le sujet : l'étape principale, sinon une étape dont un run tourne, sinon le repère (comme `currentStepOf` du serveur). */
+export interface HereStep {
+  step: TimelineStep;
+  via: 'principal' | 'en-cours' | 'repere';
+}
+
+export function hereOf(steps: readonly TimelineStep[], next: TimelineNext): HereStep | null {
+  const byId = (id: string): TimelineStep | undefined => steps.find((step) => step.id === id);
+  const principal = next.principal ? byId(next.principal.stepId) : undefined;
+  if (principal) return { step: principal, via: 'principal' };
+  const running = steps.find((step) => next.running.includes(step.id));
+  if (running) return { step: running, via: 'en-cours' };
+  const anchor = next.anchor ? byId(next.anchor.stepId) : undefined;
+  return anchor ? { step: anchor, via: 'repere' } : null;
+}
+
+/** Après un jalon : la première étape suivante qui lance une action et reste à faire ou à reprendre ; null sinon. */
+export function nextActionAfter(steps: readonly TimelineStep[], here: TimelineStep): TimelineStep | null {
+  if (here.kind !== 'jalon') return null;
+  const at = steps.indexOf(here);
+  return steps.slice(at + 1).find((step) => step.kind === 'action' && (step.state === 'a-faire' || step.state === 'a-reprendre')) ?? null;
+}
+
+// ---------- « Proposer depuis Notion » replié (#131) ----------
+
+/** Ligne repliée de la to-do Notion : « 23 lignes de la roadmap Notion dont vous êtes Owner : 6 Now, 5 Next, 2 Later, 10 sans horizon ». */
+export function notionFoldSummary(lanes: readonly { label: string; items: readonly unknown[] }[], truncated: boolean): string {
+  const total = lanes.reduce((sum, lane) => sum + lane.items.length, 0);
+  const split = lanes.filter((lane) => lane.items.length > 0).map((lane) => `${lane.items.length} ${lane.label === 'Sans horizon' ? 'sans horizon' : lane.label}`);
+  const head = `${total}${truncated ? '+' : ''} ${total > 1 ? 'lignes' : 'ligne'} de la roadmap Notion dont vous êtes Owner`;
+  return split.length > 0 ? `${head} : ${split.join(', ')}` : head;
+}

@@ -1,10 +1,10 @@
-// Bulle d'iZy dans la colonne « En cours » de l'accueil (DESIGN.md, « Bulle d'iZy ») : bouton pleine largeur, angle
-// qui pointe vers iZy, Barlow 17 px. Un clic passe à la réplique suivante. Les répliques viennent de persona.yaml
-// (`/api/persona`), jamais du code : la bulle tire dans la banque qui colle à la situation (run en cours, CR oublié,
-// boîte vide, début de journée). Un signal (`run_lance`, `run_fini`) impose sa réplique 9 s, puis le cycle reprend.
+// Bulle d'iZy en tête de l'Accueil (DESIGN.md, « Bulle d'iZy » ; une seule bulle, ADR-0059) : bouton, angle qui pointe
+// vers iZy, Barlow 17 px. Un clic passe à la réplique suivante. Les répliques viennent de persona.yaml (`/api/persona`),
+// jamais du code : la bulle tire dans la banque qui colle à la situation (run en cours, CR oublié, rien à relire, début
+// de journée). Un signal (`run_lance`, `run_fini`) impose sa réplique 9 s, puis le cycle reprend.
 //
-// Sur l'accueil la miniature de la barre (et sa bulle) est masquée : celle-ci la remplace. Elle ne s'annonce pas
-// (`aria-live` coupé) : le toast de fin de run annonce déjà l'événement.
+// Sur l'Accueil, la bulle en bandeau de la miniature de la barre se tait (styles.css) : celle-ci la remplace. Elle ne
+// s'annonce pas (`aria-live` coupé) : le toast de fin de run annonce déjà l'événement.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { InboxItem, RunSummary } from '../api.ts';
 import { plural } from '../format.ts';

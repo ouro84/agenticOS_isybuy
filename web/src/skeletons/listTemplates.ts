@@ -10,10 +10,10 @@ export const LIST_TEMPLATES = {
   actions: {
     classes: [
       'look', 'look__heading', 'look__head', 'look__title', 'look__meta', 'look__list', 'look__item', 'look__main', 'look__text', 'look__why',
-      'look__btn', 'bay', 'bay__head', 'bay__title', 'bay__meta', 'sched', 'sched__card', 'sched__cd', 'sched__when', 'sched__name',
-      'sched__last', 'arows__head', 'stages', 'stage', 'stage--mile', 'stage__head', 'stage__mark', 'stage__label', 'stage__why', 'stage__rows',
-      'crows', 'crow', 'crow__slot', 'crow__name', 'arow', 'arow__title', 'arow__desc', 'arow__sub', 'arow__prov', 'arow__last', 'arow__st',
-      'arow__date', 'arow__next', 'quiet', 'mono', 'askel-btn',
+      'look__btn', 'bay', 'bay__head', 'bay__title', 'bay__meta', 'stages', 'stage', 'stage__head', 'stage__mark', 'stage__label',
+      'stage__rows', 'crows', 'crow', 'crow__slot', 'crow__name', 'arow', 'arow__title', 'arow__desc', 'arow__sub', 'arow__last', 'arow__st',
+      'arow__date', 'cmdfold', 'foldband', 'foldband__bar', 'foldband__chev', 'foldband__title', 'foldband__sum', 'foldband__act', 'mono',
+      'askel-btn',
     ],
   },
   actionsBar: {
@@ -21,8 +21,8 @@ export const LIST_TEMPLATES = {
   },
   history: {
     classes: [
-      'foldband__spark', 'history-count', 'hcount', 'history-count__total', 'history-table', 'history-table__head', 
-      'history-col--duration', 'history-day__head', 'history-day__title', 'history-day__count', 'history-dist', 'history-list',
+      'history-count', 'hcount', 'history-count__total', 'history-table', 'history-table__head', 
+      'history-col--duration', 'history-day__head', 'history-day__title', 'history-day__count', 'history-list',
       'history-item', 'history-row', 'history-row__status', 'history-row__main', 'hrow__line1', 'history-row__cause', 'history-row__subject',
       'history-row__date', 'history-row__duration', 'hskel-end',
     ],
@@ -32,7 +32,7 @@ export const LIST_TEMPLATES = {
       'subj-tools', 'history-search', 'history-search__icon', 'history-search__input', 'subj-filterbtn', 'subj-count', 'panel', 'zone-head',
       'zone-head__title', 'zone-head__count', 'zone-head__unit', 'subj-rows', 'subj-row', 'subj-row--x', 'subj-row__main', 'subj-row__title',
       'subj-row__sub', 'subj-skel__sub', 'subj-row__step', 'subj-row__step-k', 'subj-row__step-l', 'subj-row__last', 'subj-row__runs', 'sgl',
-      'meta', 'subj-closed', 'meta__summary', 'meta__count', 'skeleton-nw',
+      'zfold', 'zfold--static', 'zfold__title', 'skeleton-nw',
     ],
   },
   palette: {

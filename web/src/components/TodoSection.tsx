@@ -8,15 +8,17 @@ import { useActions, useLinkState, useTodo } from '../hooks.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { hasTodoProvider } from '../skeletons/homeTemplates.ts';
 import { subjectPath, runPath } from '../routes.ts';
+import { notionFoldSummary } from '../subjectModel.ts';
 import { COLLAPSED_LANE_SHOWN, REFRESH_WHY, bandState, groupTodo, hasList, journeySummary, readoutOf, refreshIsPrimary, safeHref, BAND_TONES } from '../todoModel.ts';
 import type { TodoLane } from '../todoModel.ts';
 import { Panel, ZoneHeader } from './Hud.tsx';
+import { ChevronRightIcon } from './DocumentIcons.tsx';
 import { Link } from './Link.tsx';
 import { SkeletonZone } from './Skeleton.tsx';
 import { TodoBandSkeleton } from './skeletons/HomeSkeletons.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { DocIcon, ExternalIcon, FolderIcon } from './SubjectIcons.tsx';
-import { NOW_TICK_MS, RefreshIcon, TICKS, TodoProblem, errorText, useTodoRefresh } from './TodoShared.tsx';
+import { NOW_TICK_MS, RefreshIcon, TodoProblem, errorText, useTodoRefresh } from './TodoShared.tsx';
 import '../todo.css';
 
 /** Pictogrammes du bloc (repère 24 × 24 de la maquette, trait de `.icon`). */
@@ -329,13 +331,23 @@ function TodoReady({ view, reload, onFollowed }: { view: TodoReadyView; reload: 
       return next;
     });
 
+  const readText = `${readout.label.charAt(0).toLowerCase()}${readout.label.slice(1)} ${readout.value}`;
   return (
+    <details className="zfold td-fold" aria-labelledby={titleId}>
+      <summary className="zfold__summary">
+        <ChevronRightIcon className="icon zfold__chev" />
+        <h2 className="zfold__title" id={titleId}>
+          Proposer depuis Notion
+        </h2>
+        <small>
+          {hasList(view) ? notionFoldSummary(lanes, view.truncated) : 'roadmap Notion, lignes dont vous êtes Owner'}
+          {' · '}
+          {readout.glyph ? <StatusGlyph status={readout.glyph} /> : null}
+          {readText}
+        </small>
+      </summary>
     <div className="td-b" data-journeys={view.journeys.length} ref={root}>
-      <Panel tick={TICKS[state]} className="td-b__band" data-tone={tone} aria-labelledby={titleId}>
-        <div className="td-b__head">
-          <ZoneHeader title="À faire dans Notion" id={titleId} />
-          <p className="td-b__lede">Roadmap Notion, lignes dont vous êtes Owner.</p>
-        </div>
+      <div className="td-b__band" data-tone={tone}>
         <div className="td-b__split" role={hasList(view) ? 'group' : undefined} aria-label={hasList(view) ? `Répartition : ${lanes.map((lane) => `${lane.items.length} ${lane.label}`).join(', ')}` : undefined}>
           {hasList(view) ? (
             <>
@@ -390,7 +402,7 @@ function TodoReady({ view, reload, onFollowed }: { view: TodoReadyView; reload: 
             </span>
           ) : null}
         </div>
-      </Panel>
+      </div>
 
       <TodoProblem problem={problem} />
 
@@ -445,12 +457,13 @@ function TodoReady({ view, reload, onFollowed }: { view: TodoReadyView; reload: 
         {announce}
       </div>
     </div>
+    </details>
   );
 }
 
 /**
- * Section « À faire dans Notion » de `/sujets` (#37, ADR-0030, variante B « couloirs ») : bandeau d'état instrument,
- * puis Now / Next / Later. Rien sans une action qui fournit la to-do (`available: false`) ni avant la première lecture
+ * « Proposer depuis Notion », en bas de `/sujets` (#37, ADR-0030 ; replié depuis #131) : la ligne repliée dit le nombre de
+ * lignes, leur répartition et l'heure de lecture ; dépliée, l'état de la lecture, Rafraîchir, puis Now / Next / Later. Rien sans une action qui fournit la to-do (`available: false`) ni avant la première lecture
  * de l'API. La liste reste affichée pendant une lecture et après un échec. `onFollowed` : un sujet vient d'être créé.
  */
 export function TodoSection({ onFollowed }: { onFollowed?: () => void }) {

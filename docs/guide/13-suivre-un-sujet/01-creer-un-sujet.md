@@ -1,13 +1,13 @@
 # Créer un sujet
 
-Depuis le dashboard : le bouton **« Nouveau sujet »** en tête de `/sujets` (ou « Créer un sujet » sur l'écran vide), ou `Ctrl+K` puis « Créer un sujet ». Un dialogue s'ouvre :
+Le bouton **« Nouveau sujet »** en tête de `/sujets` (ou « Créer un sujet » sur l'écran vide), ou `Ctrl+K` puis « Créer un sujet ». Un dialogue s'ouvre :
 
 - **Titre** (obligatoire, 120 caractères au plus). L'identifiant du sujet s'affiche dessous, en aperçu : il se déduit du titre, ne se modifie pas et ne change plus ensuite. Si cet identifiant est déjà pris, le serveur ajoute `-2`, puis `-3`, jusqu'à `-9`.
 - **Parcours** : choisi d'office quand le registre n'en compte qu'un, à choisir sinon.
 - **Clés Jira** (facultatif, 20 au plus) : coller ou taper une ou plusieurs clés ; la première est la principale.
 - **Documents** (facultatif, 50 au plus) : un titre et une adresse http ou https.
 
-Il n'y a pas de champ Notion : un sujet créé ici est **local**. Son lien Notion viendra du rattachement (voir plus bas). Une fois créé, le dashboard ouvre la page du sujet. Échap, « Annuler » ou un clic à côté ferme le dialogue ; si j'ai déjà saisi quelque chose, un clic à côté ne le ferme pas. Si le serveur refuse (parcours disparu du registre, saisie refusée), le dialogue le dit et garde mes saisies.
+Il n'y a pas de champ Notion : un sujet créé ici est **local**. Son lien Notion viendra du rattachement (voir plus bas). Une fois créé, iZy OS ouvre la page du sujet. Échap, « Annuler » ou un clic à côté ferme le dialogue ; si j'ai déjà saisi quelque chose, un clic à côté ne le ferme pas. Si le serveur refuse (parcours disparu du registre, saisie refusée), le dialogue le dit et garde mes saisies.
 
 En ligne de commande, la même création reste possible :
 

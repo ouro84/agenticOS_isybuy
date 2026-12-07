@@ -1,6 +1,5 @@
 import type { SubjectAttachment } from '../api.ts';
 import { subjectPath } from '../routes.ts';
-import { FolderIcon } from './SubjectIcons.tsx';
 import { Link } from './Link.tsx';
 import { SubjectBadge } from './SubjectBadge.tsx';
 
@@ -60,23 +59,5 @@ export function RunSubjectRow({ attachment, params }: { attachment: SubjectAttac
         <Why attachment={attachment} params={params} />
       </dd>
     </>
-  );
-}
-
-/** Ce que Rejouer et Continuer font du sujet, sous les gestes du compte rendu ; rien pour un rattachement qui ne s'hérite pas. */
-export function SubjectInherit({ attachment }: { attachment: SubjectAttachment | null | undefined }) {
-  if (!attachment) return null;
-  const text =
-    attachment.kind === 'explicite' && !attachment.missing
-      ? 'Rejouer et Continuer gardent ce sujet : la suite reste dans le même dossier.'
-      : attachment.kind === 'deduit'
-        ? 'Rejouer ne rattache pas la relance au sujet : un rattachement déduit ne s’hérite pas. La relance le retrouvera par sa propre clé.'
-        : null;
-  if (text === null) return null;
-  return (
-    <p className="subj-inherit">
-      <FolderIcon />
-      <span>{text}</span>
-    </p>
   );
 }

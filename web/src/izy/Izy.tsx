@@ -17,7 +17,7 @@
 // iZy de l'accueil et la carte du run suivent la même horloge.
 //
 // Place (DESIGN.md, « Barre haute ») : miniature de 44 px à droite de la barre, avec « iZy · état » (masqué ≤ 820 px).
-// Un clic ouvre son menu (réglages des bulles et du son, « Ce que j'ai dit ») : la maquette ramenait à l'accueil,
+// Un clic ouvre son menu (réglages des bulles, du son et du thème, « Ce que j'ai dit ») : la maquette ramenait à l'accueil,
 // mais le menu est le seul endroit des réglages de bulles et du volume (DESIGN.md, écart 17) ; décision de portage.
 // L'état est publié dans `store.ts` pour les écrans qui posent iZy en grand (`useIzyView`).
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';

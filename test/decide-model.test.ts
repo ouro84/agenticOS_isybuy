@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { RunSummary } from '../web/src/api.ts';
 import type { DecideItem, DecideKind, DecideQueue } from '../web/src/decideApi.ts';
-import { DECIDE_PATH, decidePath, gestureTargets, isOverdue, nextOpen, outsideQueue, rereadOutsideQueue } from '../web/src/decideModel.ts';
+import { DECIDE_PATH, decidePath, gestureTargets, isOverdue, nextOpen, outsideQueue } from '../web/src/decideModel.ts';
 
 function run(id: string): RunSummary {
   return {
@@ -83,35 +83,17 @@ describe('gestureTargets : comptes de la maquette', () => {
   });
 });
 
-describe('decidePath', () => {
-  it('sans run : /decider', () => {
-    assert.equal(DECIDE_PATH, '/decider');
-    assert.equal(decidePath(), '/decider');
+describe('decidePath (filtre « À décider » de Runs, ADR-0059)', () => {
+  it('sans run : /runs?view=a-decider', () => {
+    assert.equal(DECIDE_PATH, '/runs?view=a-decider');
+    assert.equal(decidePath(), '/runs?view=a-decider');
   });
   it('encode l\'identifiant', () => {
-    assert.equal(decidePath('a b'), '/decider?run=a%20b');
-    assert.equal(decidePath('a&b=c'), '/decider?run=a%26b%3Dc');
+    assert.equal(decidePath('a b'), '/runs?view=a-decider&run=a%20b');
+    assert.equal(decidePath('a&b=c'), '/runs?view=a-decider&run=a%26b%3Dc');
   });
-  it('un identifiant vide donne /decider', () => {
-    assert.equal(decidePath(''), '/decider');
-  });
-});
-
-describe('rereadOutsideQueue', () => {
-  const queue = (...runs: DecideItem[]): DecideQueue => ({
-    items: runs, total: runs.length, byKind: { question: 0, proposition: 0, revision: 0, recette: 0, pieces: 0, brouillon: 0 },
-  });
-  it('boîte CR moins la file, par id de run', () => {
-    assert.equal(rereadOutsideQueue([{ id: 'a' }, { id: 'b' }, { id: 'c' }], queue(prop('b'))), 2);
-  });
-  it('un élément de la file absent de la boîte ne retire rien', () => {
-    assert.equal(rereadOutsideQueue([{ id: 'a' }], queue(item('recette', 'z'))), 1);
-  });
-  it('compare l\'id du run affiché, pas decideOn', () => {
-    assert.equal(rereadOutsideQueue([{ id: 'suite' }, { id: 'racine' }], queue(item('revision', 'suite', { decideOn: 'racine' }))), 1);
-  });
-  it('boîte vide, file vide', () => {
-    assert.equal(rereadOutsideQueue([], queue()), 0);
+  it('un identifiant vide donne la file seule', () => {
+    assert.equal(decidePath(''), '/runs?view=a-decider');
   });
 });
 
@@ -124,9 +106,6 @@ describe('outsideQueue', () => {
   });
   it('file inconnue (null) : la boîte entière', () => {
     assert.equal(outsideQueue([{ id: 'a' }, { id: 'b' }], null).length, 2);
-  });
-  it('rereadOutsideQueue en est la longueur', () => {
-    assert.equal(rereadOutsideQueue([{ id: 'a' }, { id: 'b' }], queue(prop('a'))), outsideQueue([{ id: 'a' }, { id: 'b' }], queue(prop('a'))).length);
   });
 });
 

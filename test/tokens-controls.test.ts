@@ -22,14 +22,8 @@ const rel = (f: string): string => relative(WEB, f).replace(/\\/g, '/');
  * Clé : fichier ; valeur : nombre d'occurrences admises. Tout nouveau 34 px en dur dans une feuille fait échouer le test.
  */
 const LISTE_BLANCHE_34PX: Record<string, number> = {
-  // Largeur de colonne du relevé (.history-releve__col : flex-basis et min-width), retouchée au lot 7.
-  'history.css': 2,
-  // Colonne de grille de la ligne de routine (--crow-cols, 5 déclarations) et de l'en-tête d'étape : largeur de colonne.
-  'actions.css': 6,
-  // Pictogramme de l'état calme de l'accueil (largeur et hauteur d'une icône, pas d'un contrôle).
-  'home.css': 2,
-  // Épingle du CR : position `bottom`.
-  'run.css': 1,
+  // Colonne de grille de la ligne d'action (--crow-cols, en bureau et en étroit) et de l'en-tête d'étape : largeur de colonne.
+  'actions.css': 3,
   // Pastille de fil (.sgl) de la chronologie : avatar carré à largeur et hauteur.
   'subjects.css': 2,
   // Suivi post-livraison (#159) : pictogramme du verdict (taille de glyphe, largeur et hauteur), corps des chiffres de tête et du verdict en mobile, hauteur de la mini-courbe d'un geste. Aucun n'est un contrôle.
@@ -43,9 +37,9 @@ describe('jetons de contrôle (D177)', () => {
     assert.match(t, /--z-menu:\s*20\s*;/);
   });
 
-  it('styles.css sans 34px ; history.css seulement la largeur de colonne du relevé', () => {
+  it('styles.css et history.css sans 34px (le relevé de l’Historique, seul à en garder, a été retiré par #131)', () => {
     assert.doesNotMatch(text('styles.css'), /\b34px\b/, 'styles.css : 34px en dur, lire var(--control-height-seg)');
-    assert.match(text('history.css'), /\.history-releve__col\s*\{[^}]*flex:\s*1 0 34px;[^}]*min-width:\s*34px/);
+    assert.doesNotMatch(text('history.css'), /\b34px\b/);
   });
 
   it('chaque 34px restant figure dans la liste blanche, pas plus', () => {

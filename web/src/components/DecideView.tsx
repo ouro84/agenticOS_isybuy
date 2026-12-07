@@ -1,7 +1,9 @@
-// Écran « À décider » (#41, ADR-0038) : la file unique des questions, propositions, révisions, recettes, pièces à trier et brouillons qui attendent
-// une décision d'Arnaud. Variante B de la maquette (D207) : au moins 820 px, la liste compacte à gauche et l'élément
-// ouvert à droite (J et K passent de l'un à l'autre, l'élément suivant s'ouvre après une décision) ; en dessous, une
-// liste unique où l'élément se déplie sur place. `/decider?run=<id>` ouvre et fait défiler l'élément.
+// Filtre « À décider » de l'écran Runs (#41, ADR-0038 ; place revue par ADR-0059) : la file unique des questions,
+// propositions, révisions, recettes, pièces à trier et brouillons qui attendent une décision d'Arnaud. Sa logique et ses
+// appels au serveur sont ceux de l'ancien écran Décider ; seule sa place change (HistoryView la monte sous les filtres).
+// Variante B de la maquette (D207) : au moins 820 px, la liste compacte à gauche et l'élément ouvert à droite (J et K
+// passent de l'un à l'autre, l'élément suivant s'ouvre après une décision) ; en dessous, une liste unique où l'élément se
+// déplie sur place. `/runs?view=a-decider&run=<id>` ouvre et fait défiler l'élément (`wanted`, lu par HistoryView).
 //
 // L'écran ne navigue jamais après une décision : Proposals et QuestionsPanel rendent la main par `onDecided` et `onSent`,
 // et c'est ici que la ligne se replie, que la trace s'écrit et que l'élément suivant s'ouvre. Le lot libre (D185, D190)
@@ -13,14 +15,14 @@ import { cancelRefusal, clearBrouillon, clearRecette } from '../decideApi.ts';
 import type { DecideItem } from '../decideApi.ts';
 import { planBatch } from '../decideBatch.ts';
 import { useDecide } from '../decide.tsx';
-import { decidePath, nextOpen } from '../decideModel.ts';
+import { nextOpen } from '../decideModel.ts';
 import type { Gesture } from '../decideModel.ts';
 import { findWanted, flatten, groupQueue, headCounts, gestureButtonSelector, itemTitle, lateDays, localDayOf, neighbour, nextAfter, selectedItems, toggleGroup, typingTarget, viewedAfterOpen } from '../decideView.ts';
 import { usePersona, useNow } from '../homeData.ts';
 import { useScreenError } from '../healthState.ts';
 import { useAutonomy, useLinkState } from '../hooks.ts';
 import { AutonomyStrip } from './AutonomyBits.tsx';
-import { replaceRoute, screenTitleRef, useRoute } from '../routes.ts';
+import { historyPath } from '../routes.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { DecideBatchBar } from './DecideBatchBar.tsx';
 import type { ConfirmState } from './DecideBatchBar.tsx';
@@ -30,7 +32,9 @@ import { DecideList } from './DecideList.tsx';
 import { DecideTrace } from './DecideTrace.tsx';
 import type { TraceData } from './DecideTrace.tsx';
 import { ErrorBanner } from './ErrorBanner.tsx';
+import { Link } from './Link.tsx';
 import { SkeletonZone } from './Skeleton.tsx';
+import { StatusGlyph } from './StatusGlyph.tsx';
 import { DecideSkeleton } from './skeletons/DecideSkeletons.tsx';
 import '../decide.css';
 import '../questions.css';
@@ -67,7 +71,17 @@ function scrollToItem(id: string): void {
   row?.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
 
-export function DecideView() {
+interface Props {
+  /** Élément visé par `?run=<id>` ; null sans lien profond. */
+  wanted: string | null;
+  /** Le lien profond est traité (ouvert, ou absent de la file) : `?run=` peut quitter l'adresse. */
+  onWantedHandled: () => void;
+}
+
+/** Adresse du filtre « Non lus » de Runs : la file vide renvoie vers les CR à relire. */
+const UNREAD_PATH = historyPath('?unread=1');
+
+export function DecideView({ wanted, onWantedHandled }: Props) {
   const autonomy = useAutonomy();
   const { state, refresh, batch, startBatch, abortBatch, dismissBatch, markCancelled } = useDecide();
   const { data, error, loading } = state;
@@ -78,6 +92,7 @@ export function DecideView() {
   const persona = usePersona();
   const oubliJours = persona.reglages.oubli_jours > 0 ? persona.reglages.oubli_jours : DEFAULT_OUBLI_JOURS;
   const paneTitle = useId();
+  const headId = useId();
 
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
@@ -146,8 +161,6 @@ export function DecideView() {
 
   // Lien profond `?run=<id>` : ouvre et fait défiler l'élément ; absent de la file, une trace le dit. Une fois traité,
   // `?run=` quitte l'adresse (sinon un rechargement le rejouerait) et `handled` se réarme pour le lien suivant.
-  const route = useRoute();
-  const wanted = route.name === 'decide' ? route.run : null;
   const handled = useRef<string | null>(null);
   useEffect(() => {
     if (!wanted) {
@@ -164,8 +177,8 @@ export function DecideView() {
       traceKey.current += 1;
       setTrace({ key: traceKey.current, tone: 'absent', verb: 'Ce run n’attend plus de décision', at: Date.now(), followRunId: wanted, followLabel: 'Ouvrir le run' });
     }
-    replaceRoute(decidePath());
-  }, [wanted, data, open]);
+    onWantedHandled();
+  }, [wanted, data, open, onWantedHandled]);
 
   const onDecided: OnDecided = (item, info) => {
     const id = item.run.id;
@@ -331,34 +344,38 @@ export function DecideView() {
   const renderBody = (item: DecideItem) => <DecideBody key={item.run.id} item={item} onDecided={onDecided} onProgress={refresh} />;
 
   return (
-    <main className="page page--decide">
+    <section className="page--decide" aria-labelledby={headId}>
       {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}
       <SkeletonZone waiting={waiting} label="de la file à décider" skeleton={<DecideSkeleton />}>
-        <header className="pagehead">
-          <h1 className="pagehead__title" ref={(el) => {
-              titleEl.current = el;
-              screenTitleRef(el);
-            }}
-            tabIndex={-1}>
-            Décider
-          </h1>
-          <p className="pagehead__count">
-            <b className="pagehead__number num">{counts.total}</b> à décider
-            {counts.late > 0 ? (
-              <>
-                {' '}
-                · <span className="decide__late">{counts.late} en retard</span>
-              </>
-            ) : null}
-          </p>
-        </header>
+        <h2
+          className="decide__count"
+          id={headId}
+          ref={(el) => {
+            titleEl.current = el;
+          }}
+          tabIndex={-1}
+        >
+          <b className="num">{counts.total}</b> à décider
+          {counts.late > 0 ? (
+            <>
+              {' '}
+              · <span className="decide__late">{counts.late} en retard</span>
+            </>
+          ) : null}
+        </h2>
 
         <AutonomyStrip state={autonomy.data} onChanged={autonomy.reload} />
 
         {trace ? <DecideTrace key={trace.key} trace={trace} cancelling={cancelling} onCancel={() => void onCancelTrace()} onDismiss={() => setTrace(null)} /> : null}
 
         {flat.length === 0 && data ? (
-          <p className="dempty">Plus rien n’attend une décision.</p>
+          <div className="dempty">
+            <StatusGlyph status="OK" className="dempty__glyph" />
+            <p className="dempty__title">Plus rien n’attend une décision.</p>
+            <p className="dempty__text">
+              La file est vide : chaque agent a eu sa réponse. <Link to={UNREAD_PATH}>Voir les CR à relire</Link>
+            </p>
+          </div>
         ) : (
           <div className="decide__grid">
             <div>
@@ -419,6 +436,6 @@ export function DecideView() {
         )}
         <p className="visually-hidden">Raccourcis : J ouvre l’élément suivant, K l’élément précédent.</p>
       </SkeletonZone>
-    </main>
+    </section>
   );
 }

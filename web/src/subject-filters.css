@@ -225,8 +225,13 @@
   .subj-row__step .sgl {
     grid-row: auto;
   }
+  /* Le nom d'étape cède (ellipse) avant son état : « à faire » ne se coupe plus sur deux lignes à 375 px */
   .subj-row__step {
-    grid-template-columns: auto auto 1fr;
+    grid-template-columns: auto minmax(0, max-content) auto;
+    justify-content: start;
+  }
+  .subj-row__step small {
+    white-space: nowrap;
   }
   .subj-row__step--none {
     grid-template-columns: minmax(0, 1fr);

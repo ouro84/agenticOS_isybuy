@@ -1,6 +1,12 @@
 # La liste des sujets (`/sujets`)
 
-En tête, à droite du titre, le bouton **« Nouveau sujet »** ([Créer un sujet](01-creer-un-sujet.md#créer-un-sujet)). Une ligne par sujet actif : titre, identifiant, parcours et clés Jira en sous-ligne. Viennent ensuite l'**étape courante** (son nom et son état ; un tiret s'il n'y en a pas), les raisons « à reprendre » s'il y en a, le dernier run (statut et heure de début) et le nombre de runs. L'étape courante est celle où je reprends : l'étape principale proposée sur la page du sujet ; à défaut, l'étape en cours ; à défaut, le repère (la dernière étape faite), pour un sujet clos ou en fin de chemin. Les sujets clos sont repliés dessous. En tête, un encadré signale les fichiers illisibles et les clés Jira portées par plusieurs sujets.
+En tête, le titre, le compte (« 7 actifs, 3 clos ») et, à droite, le bouton **« Nouveau sujet »** ([Créer un sujet](01-creer-un-sujet.md#créer-un-sujet)). Puis la recherche et les filtres, et le panneau **Actifs**, les plus récents d'abord. Une ligne par sujet : le titre, qui ouvre la page du sujet, et dessous ses pastilles de lien :
+
+- une pastille par **clé Jira**, qui ouvre le ticket dans un nouvel onglet quand `jiraBrowseUrl` est réglée dans la [configuration](../17-configuration-par-utilisateur.md#configuration-par-utilisateur) (sinon la clé reste du texte) ; une clé portée par plusieurs sujets porte un sablier ;
+- **Notion**, qui ouvre la page Notion du sujet, ou **« sans Notion »** en pointillés pour un sujet local ;
+- **« Suivi · −39 % »** quand une livraison du sujet est suivie : l'écart des sessions de la dernière semaine à la référence, avec une flèche de tendance. Elle ouvre l'[écran de suivi](22-le-suivi-post-livraison.md#le-suivi-post-livraison).
+
+Viennent ensuite l'**étape courante** (son nom et son état ; un tiret s'il n'y en a pas), les raisons « à reprendre » s'il y en a, le dernier run (statut et heure de début) et le nombre de runs. L'étape courante est celle où je reprends : l'étape principale proposée sur la page du sujet ; à défaut, l'étape en cours ; à défaut, le repère (la dernière étape faite), pour un sujet clos ou en fin de chemin. Les sujets **Clos** sont repliés dessous, sur une ligne qui dit leur nombre ; un filtre qui les retient les déplie. Tout en bas, **« Proposer depuis Notion »** replie la [to-do Notion](21-to-do-notion.md#to-do-notion). En tête, un encadré signale les fichiers illisibles et les clés Jira portées par plusieurs sujets.
 
 ## Chercher et filtrer
 

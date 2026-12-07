@@ -1,4 +1,4 @@
-// Fin de run marquée dans le dashboard (M4, lot H2) : toasts, son, titre et favicon de l'onglet.
+// Fin de run marquée sur l'Accueil (M4, lot H2) : toasts, son, titre et favicon de l'onglet.
 //
 // Tout part du signal `run_fini` (`signals.ts`) ; personne ne relit le bus brut. Deux couches :
 //   1. fonctions pures (file des toasts, durées, plafond de trois, règle « détail ouvert », synthèse au retour d'un
@@ -22,7 +22,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { InboxResponse, RunStatus, RunSummary } from '../api.ts';
 import { formatCost, formatDuration, plural } from '../format.ts';
-import { dashboardPath, parseRoute, runPath, useLocationKey } from '../routes.ts';
+import { homePath, parseRoute, runPath, useLocationKey } from '../routes.ts';
 import { summarizeStatuses, subscribeSignals } from '../signals.ts';
 import type { Signal } from '../signals.ts';
 import { loudestStatus, notifyRunFinished } from './sound.ts';
@@ -119,8 +119,8 @@ export function summaryToast(statuses: readonly RunStatus[], stamp = 0): Toast |
     status: loudestStatus(statuses) ?? statuses[0] ?? null,
     title: `${lead} : ${summarizeStatuses(statuses)}`,
     meta: '',
-    cta: 'Ouvrir la boîte',
-    href: dashboardPath(),
+    cta: 'Voir les CR à relire',
+    href: homePath(),
     durationMs: SUMMARY_DURATION_MS,
     stamp,
     count: 0,
@@ -134,8 +134,8 @@ export function moreToast(count: number, stamp = 0): Toast {
     status: null,
     title: `+ ${plural(count, 'autre', 'autres')}`,
     meta: 'runs terminés',
-    cta: 'Ouvrir la boîte',
-    href: dashboardPath(),
+    cta: 'Voir les CR à relire',
+    href: homePath(),
     durationMs: MORE_DURATION_MS,
     stamp,
     count,

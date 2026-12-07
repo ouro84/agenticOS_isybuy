@@ -1,10 +1,11 @@
-// Préférences d'affichage de l'Historique et des Actions (ADR-0034 §4, ADR-0016) : `localStorage`, valeur brute (pas de
-// JSON), distinctes de `prefs.ts`. Aucun filtre n'y vit : l'Historique s'ouvre non filtré, sauf URL.
+// Préférences d'affichage de Runs et de Lancer (ADR-0034 §4, ADR-0016) : `localStorage`, valeur brute (pas de
+// JSON), distinctes de `prefs.ts`. Aucun filtre n'y vit : Runs s'ouvre non filtré, sauf URL.
 //
 //   agenticos:historique:vue:v1      "jour" | "action"      défaut "jour"
-//   agenticos:historique:releve:v1   "ouvert" | "replie"    défaut "replie"
 //   agenticos:actions:carte:v1       "ouvert" | "replie"    défaut "replie"
 //   agenticos:actions:regarder:v1    "ouvert" | "replie"    défaut "ouvert"
+//   agenticos:actions:planifiees:v1  "ouvert" | "replie"    défaut "replie"
+//   agenticos:actions:maintenance:v1 "ouvert" | "replie"    défaut "replie"
 //
 // Lecture défensive : stockage absent, qui lève, ou valeur hors liste donnent le défaut. Une écriture qui échoue garde
 // la valeur en mémoire pour la session (elle l'emporte alors sur ce que le stockage contient encore).
@@ -13,9 +14,10 @@ import type { StorageLike } from './prefs.ts';
 
 export type ViewPrefKey =
   | 'agenticos:historique:vue:v1'
-  | 'agenticos:historique:releve:v1'
   | 'agenticos:actions:carte:v1'
-  | 'agenticos:actions:regarder:v1';
+  | 'agenticos:actions:regarder:v1'
+  | 'agenticos:actions:planifiees:v1'
+  | 'agenticos:actions:maintenance:v1';
 
 function browserStorage(): StorageLike | null {
   try {

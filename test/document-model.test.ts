@@ -1,74 +1,115 @@
-// Modèle d'affichage du panneau Documents (ADR-0033, D113, D116) : phrases, libellés de refus, ordre des groupes,
-// réindentation d'un JSON sans l'évaluer.
+// Modèle d'affichage du panneau Documents (ADR-0033, D113, D116, #131) : phrases, libellés de refus, regroupement par
+// action, réindentation d'un JSON sans l'évaluer.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { DocumentGroup, DocumentRefusal, RunDocument } from '../web/src/api.ts';
 import {
-  DOCUMENT_REFUSALS, documentKey, documentsUnit, findPreviewDocument, formatJsonPreview, OPEN_BLOCKED_TEXT, orderGroupsForDisplay,
-  outputErrorText, partialText, refusalText, showsRunLink, undeclaredText, versionsText, VERSIONS_WARNING,
+  commonFolder, DOCUMENT_REFUSALS, documentKey, documentsByAction, documentsCountText, documentsUnit, findPreviewDocument, folderSegments,
+  formatJsonPreview, normalizeGroupKind, OPEN_BLOCKED_TEXT, outputErrorText, partialText, refusalText, restFolder, showsRunLink, silentActionsText,
+  versionsText, VERSIONS_WARNING,
 } from '../web/src/documentModel.ts';
 
 const group = (key: string, kind: DocumentGroup['kind'], stepId: string | null = null): DocumentGroup => ({ key, kind, stepId, label: key, documents: [] });
 
-describe('orderGroupsForDisplay', () => {
-  it('étapes dans l\'ordre reçu, puis hors parcours, puis pièces jointes en dernier', () => {
-    const groups = [group('pj', 'pj'), group('etape:spec', 'etape', 'spec'), group('etape:recette', 'etape', 'recette'), group('hors-parcours', 'hors-parcours')];
-    assert.deepEqual(orderGroupsForDisplay(groups).map((entry) => entry.key), ['etape:spec', 'etape:recette', 'hors-parcours', 'pj']);
-  });
+const actionDoc = (name: string, folder: string | null, actionId: string, runId: string, createdAt: string): RunDocument => ({
+  source: 'run',
+  id: `run:${runId}:${name}`,
+  name,
+  extension: '.md',
+  folder,
+  stepId: null,
+  head: { runId, n: 0, actionId, status: 'OK', createdAt, stepId: null },
+  older: [],
+  access: { preview: true, open: true, reveal: true, reason: null },
+});
+const withDocs = (key: string, kind: DocumentGroup['kind'], documents: DocumentGroup['documents']): DocumentGroup => ({ ...group(key, kind), documents });
 
-  it('ordre du serveur déjà bon : inchangé en dehors des pièces jointes', () => {
-    const groups = [group('etape:a', 'etape', 'a'), group('hors-parcours', 'hors-parcours')];
-    assert.deepEqual(orderGroupsForDisplay(groups).map((entry) => entry.key), ['etape:a', 'hors-parcours']);
+describe('dossier commun et dossier propre (#131)', () => {
+  it('folderSegments : barres obliques dans les deux sens, sans segment vide', () => {
+    assert.deepEqual(folderSegments('campagnes\\IDT-1/IDT-2\\'), ['campagnes', 'IDT-1', 'IDT-2']);
+    assert.deepEqual(folderSegments(''), []);
   });
-
-  it('groupes manquants : rien n\'est inventé', () => {
-    assert.deepEqual(orderGroupsForDisplay([]), []);
-    assert.deepEqual(orderGroupsForDisplay([group('pj', 'pj')]).map((entry) => entry.key), ['pj']);
+  it('commonFolder : préfixe commun par segment, jamais par caractère', () => {
+    assert.deepEqual(commonFolder(['campagnes\\IDT-19696\\IDT-19697', 'campagnes\\IDT-19696\\IDT-19698']), ['campagnes', 'IDT-19696']);
+    assert.deepEqual(commonFolder(['journal\\sorties\\a', 'journal\\sorties\\ab']), ['journal', 'sorties']);
+    assert.deepEqual(commonFolder(['a\\b']), ['a', 'b']);
   });
-
-  it('ne modifie pas le tableau reçu', () => {
-    const groups = [group('pj', 'pj'), group('etape:a', 'etape', 'a')];
-    orderGroupsForDisplay(groups);
-    assert.deepEqual(groups.map((entry) => entry.key), ['pj', 'etape:a']);
+  it('commonFolder : rien de commun si un fichier est hors racine, ou sans fichier', () => {
+    assert.deepEqual(commonFolder(['a', null]), []);
+    assert.deepEqual(commonFolder([]), []);
+    assert.deepEqual(commonFolder(['a', 'b']), []);
+  });
+  it('restFolder : ce qui reste sous le dossier commun, null sinon', () => {
+    assert.equal(restFolder('campagnes\\IDT-19696\\IDT-19697', ['campagnes', 'IDT-19696']), 'IDT-19697');
+    assert.equal(restFolder('a/b/c', ['a']), 'b\\c');
+    assert.equal(restFolder('a\\b', ['a', 'b']), null);
+    assert.equal(restFolder(null, []), null);
   });
 });
 
-describe('orderGroupsForDisplay : serveur ancien', () => {
-  it('un groupe « liens » est traité comme pj', () => {
+describe('documentsByAction (#131)', () => {
+  const groups = [
+    withDocs('pj', 'pj', [{ source: 'lien', id: 'lien:0', name: 'Teams', url: 'https://exemple.fr' }]),
+    withDocs('etape:testabilite', 'etape', [
+      actionDoc('testabilite.md', 'campagnes\\IDT-1\\IDT-2', 'qa', 'r1', '2026-11-27T22:22:00.000Z'),
+      actionDoc('testabilite.md', 'campagnes\\IDT-1\\IDT-3', 'qa', 'r1', '2026-11-27T22:22:00.000Z'),
+    ]),
+    withDocs('etape:refinement', 'etape', [
+      actionDoc('contexte.md', 'journal\\sorties\\rc\\IDT-1', 'rc', 'r2', '2026-12-01T20:05:00.000Z'),
+      actionDoc('carte.md', 'journal\\sorties\\rc\\IDT-1', 'rc', 'r3', '2026-12-01T19:56:00.000Z'),
+    ]),
+    withDocs('hors-parcours', 'hors-parcours', [actionDoc('chiffrage.md', 'journal', 'chiffrage', 'r4', '2026-11-30T10:00:00.000Z')]),
+  ];
+  const labels: Record<string, string> = { qa: 'Testabilité', rc: 'Refinement' };
+  const result = documentsByAction(groups, (id) => labels[id] ?? null);
+  it('un groupe par action, le plus récent d’abord ; les pièces jointes restent à part', () => {
+    assert.deepEqual(result.map((entry) => [entry.actionId, entry.label, entry.documents.length, entry.latestAt]), [
+      ['rc', 'Refinement', 2, '2026-12-01T20:05:00.000Z'],
+      ['chiffrage', 'chiffrage', 1, '2026-11-30T10:00:00.000Z'],
+      ['qa', 'Testabilité', 2, '2026-11-27T22:22:00.000Z'],
+    ]);
+  });
+  it('dans un groupe : le plus récent d’abord, dossier commun, run unique ou non', () => {
+    const [rc, chiffrage, qa] = result;
+    assert.deepEqual(rc!.documents.map((doc) => doc.name), ['contexte.md', 'carte.md']);
+    assert.deepEqual(rc!.common, ['journal', 'sorties', 'rc', 'IDT-1']);
+    assert.equal(rc!.singleRun, null);
+    assert.deepEqual(qa!.common, ['campagnes', 'IDT-1']);
+    assert.equal(qa!.singleRun?.runId, 'r1');
+    assert.equal(chiffrage!.singleRun?.runId, 'r4');
+  });
+  it('groupe « liens » d’un serveur ancien : traité comme pj, donc hors des actions', () => {
     const old = { key: 'liens', kind: 'liens', stepId: null, label: 'Liens', documents: [] } as unknown as DocumentGroup;
-    const ordered = orderGroupsForDisplay([old, group('etape:a', 'etape', 'a')]);
-    assert.deepEqual(ordered.map((entry) => [entry.key, entry.kind]), [['etape:a', 'etape'], ['liens', 'pj']]);
+    assert.equal(normalizeGroupKind(old).kind, 'pj');
+    assert.deepEqual(documentsByAction([old], () => null), []);
+  });
+  it('ne modifie pas les groupes reçus', () => {
+    assert.deepEqual(groups[2]!.documents.map((doc) => doc.name), ['contexte.md', 'carte.md']);
+  });
+});
+
+describe('documentsCountText et silentActionsText (#131)', () => {
+  it('singulier et pluriel', () => {
+    assert.equal(documentsCountText(1), 'document');
+    assert.equal(documentsCountText(4), 'documents');
+  });
+  it('actions dont les runs n’ont relevé aucun fichier, avec leur nombre de runs', () => {
+    const runs = [
+      { actionId: 'suivi', label: 'Suivi post-livraison' },
+      { actionId: 'suivi', label: 'Suivi post-livraison' },
+      { actionId: 'rc', label: 'Refinement' },
+      { actionId: 'spec', label: 'Spécification' },
+    ];
+    assert.equal(silentActionsText(runs, new Set(['rc'])), 'Aucun fichier relevé pour Suivi post-livraison (2 runs), Spécification (1 run)');
+    assert.equal(silentActionsText(runs, new Set(['rc', 'suivi', 'spec'])), '');
+    assert.equal(silentActionsText([], new Set()), '');
   });
 });
 
 describe('partialText', () => {
   it('écrit le nombre de runs lus sur le total', () => {
     assert.equal(partialText(200, 250), 'Documents des 200 runs les plus récents sur 250');
-  });
-});
-
-describe('undeclaredText', () => {
-  it('liste les étapes dont l\'action ne déclare aucun fichier', () => {
-    assert.equal(
-      undeclaredText([{ stepId: 'refinement', label: 'Refinement', actionId: 'a' }, { stepId: 'recette', label: 'Recette', actionId: 'b' }]),
-      'Refinement, Recette : ces actions ne déclarent aucun fichier produit',
-    );
-  });
-
-  it('une seule action : singulier', () => {
-    assert.equal(undeclaredText([{ stepId: 'recette', label: 'Recette', actionId: 'b' }]), 'Recette : cette action ne déclare aucun fichier produit');
-  });
-
-  it('liste vide : rien à écrire', () => {
-    assert.equal(undeclaredText([]), '');
-  });
-
-  it('un libellé cité deux fois n\'est écrit qu\'une fois', () => {
-    assert.equal(
-      undeclaredText([{ stepId: 'a', label: 'Recette', actionId: 'x' }, { stepId: 'b', label: 'Recette', actionId: 'x' }]),
-      'Recette : cette action ne déclare aucun fichier produit',
-    );
   });
 });
 
@@ -254,26 +295,24 @@ describe('findPreviewDocument', () => {
 
 describe('documentsUnit', () => {
   it('aucun document : fichier ou lien', () => {
-    assert.equal(documentsUnit(0, 0, true), 'fichier ou lien');
-    assert.equal(documentsUnit(0, 0, false), 'fichier ou lien');
+    assert.equal(documentsUnit(0, 0), 'fichier ou lien');
+    assert.equal(documentsUnit(0, 0, 0), 'fichier ou lien');
   });
 
-  it('parcours connu : rangés par étape', () => {
-    assert.equal(documentsUnit(3, 1, true), '3 fichiers produits et 1 lien, rangés par étape');
-    assert.equal(documentsUnit(1, 0, true), '1 fichier produit, rangés par étape');
-    assert.equal(documentsUnit(0, 2, true), '2 liens, rangés par étape');
+  it('fichiers produits et liens', () => {
+    assert.equal(documentsUnit(3, 1), '3 fichiers produits et 1 lien');
+    assert.equal(documentsUnit(1, 0), '1 fichier produit');
+    assert.equal(documentsUnit(0, 2), '2 liens');
   });
 
   it('fichiers joints (#76) : comptés à part, listés avec une virgule puis « et »', () => {
-    assert.equal(documentsUnit(3, 1, true, 2), '3 fichiers produits, 1 lien et 2 fichiers joints, rangés par étape');
-    assert.equal(documentsUnit(0, 0, false, 1), '1 fichier joint');
-    assert.equal(documentsUnit(0, 2, false, 3), '2 liens et 3 fichiers joints');
-    assert.equal(documentsUnit(0, 0, true, 0), 'fichier ou lien');
+    assert.equal(documentsUnit(3, 1, 2), '3 fichiers produits, 1 lien et 2 fichiers joints');
+    assert.equal(documentsUnit(0, 0, 1), '1 fichier joint');
+    assert.equal(documentsUnit(0, 2, 3), '2 liens et 3 fichiers joints');
   });
 
-  it('parcours inconnu (sans frise) : jamais « par étape »', () => {
-    assert.equal(documentsUnit(3, 1, false), '3 fichiers produits et 1 lien');
-    assert.ok(!documentsUnit(2, 0, false).includes('étape'));
+  it('plus de rangement « par étape » (#131) : les fichiers se replient par action', () => {
+    assert.ok(!documentsUnit(2, 0).includes('étape'));
   });
 });
 

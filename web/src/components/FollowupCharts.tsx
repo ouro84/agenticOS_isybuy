@@ -5,7 +5,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
 import {
-  COLS, MEP_COL, NARROW_PX, axisCols, axisStep, colAtX, colX, dayLabel, fmtNum, heatLevel, linePaths, marginsFor, niceAxis, readoutOf, rowLabel, sparkOf, startCol, stepCol,
+  COLS, MEP_COL, NARROW_PX, axisCols, axisStep, colAtX, colX, dayLabel, fmtNum, heatLevel, linePaths, marginsFor, niceAxis, readoutOf, rowLabel, sparkOf, startCol, stepCol, tickText,
 } from '../followupModel.ts';
 import type { GestureRow, Slot, Week } from '../followupModel.ts';
 
@@ -138,14 +138,15 @@ export interface TimeChartProps {
   /** Légende toujours visible ; sinon seulement sur un écran étroit, avec la moyenne de référence. */
   legendAlways: boolean;
   height: number;
-  tickDecimals: number;
+  /** Unité des graduations : « % » pour une part (précision suivant le pas), null pour un compte (pas entier). */
+  tickUnit: '%' | null;
   cur: number | null;
   onCursor: (col: number | null) => void;
 }
 
 /** Courbe sur 21 colonnes : bande de référence, ligne de MEP, jalons, pointage souris et flèches (le curseur est partagé par l'écran). */
 export function TimeChart(props: TimeChartProps) {
-  const { label, slots, series, refMean, refText, others, mepText, legend, legendAlways, height, tickDecimals, cur, onCursor } = props;
+  const { label, slots, series, refMean, refText, others, mepText, legend, legendAlways, height, tickUnit, cur, onCursor } = props;
   const wrap = useRef<HTMLDivElement>(null);
   const width = useWidth(wrap);
   const focused = useRef(false);
@@ -158,7 +159,7 @@ export function TimeChart(props: TimeChartProps) {
     const m = marginsFor(width);
     const x = (col: number): number => colX(col, width, m);
     const peak = Math.max(0, refMean ?? 0, ...series.flatMap((s) => s.values.map((v) => v ?? 0)));
-    const axis = niceAxis(peak * 1.05);
+    const axis = niceAxis(peak * 1.05, 5, tickUnit === null ? 1 : 0);
     const y = (v: number): number => m.top + (height - m.top - m.bottom) * (1 - v / axis.max);
     const step = axisStep(width);
     const left = x(0) - 6;
@@ -203,7 +204,7 @@ export function TimeChart(props: TimeChartProps) {
         <g className="fu-ax">
           {axis.ticks.map((t) => (
             <text key={t} x={m.left - 8} y={y(t) + 4} textAnchor="end">
-              {fmtNum(t, tickDecimals)}
+              {tickText(t, axis.step, tickUnit)}
             </text>
           ))}
           {axisCols(step).map((col) => {

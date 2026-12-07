@@ -5,6 +5,7 @@ import type { ChainRef, Proposal, RunDetail } from '../api.ts';
 import { formatDate } from '../format.ts';
 import { afterDecision } from '../decisionFollowUp.ts';
 import { parsePreview } from '../proposalDiff.ts';
+import { proposalTitle } from '../runDetailModel.ts';
 import type { DiffLine } from '../proposalDiff.ts';
 import { navigate, requestTitleFocus, runPath } from '../routes.ts';
 import { numbersLabel, plural } from '../text.ts';
@@ -102,9 +103,10 @@ function DiffRow({ line }: { line: DiffLine }) {
 /**
  * Aperçu d'une proposition (D209) : lu en diff par `parsePreview` (avant barré en rouge, après en vert, `+` et `−`, lignes sans
  * forme en mono), replié à 8 lignes, « Tout afficher » seulement s'il y a quelque chose à déplier. « Texte brut de l'agent »
- * rend le texte d'origine, tel quel.
+ * rend le texte d'origine, tel quel, avec la cible quand elle n'a pas servi de titre (un identifiant `collection://…`) et
+ * l'outil accordé (nom MCP complet) : repliés, ils restent vérifiables (#131).
  */
-function Preview({ text, truncated }: { text: string; truncated: boolean }) {
+function Preview({ text, truncated, target, tool }: { text: string; truncated: boolean; target: string | null; tool: string }) {
   const ref = useRef<HTMLUListElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [rawOpen, setRawOpen] = useState(false);
@@ -155,16 +157,26 @@ function Preview({ text, truncated }: { text: string; truncated: boolean }) {
             {expanded ? 'Replier' : 'Tout afficher'}
           </button>
         ) : null}
-        {text !== '' ? (
-          <button type="button" className="proposals__more" aria-expanded={rawOpen} aria-controls={rawId} onClick={() => setRawOpen(!rawOpen)}>
-            Texte brut de l’agent
-          </button>
-        ) : null}
+        <button type="button" className="proposals__more" aria-expanded={rawOpen} aria-controls={rawId} onClick={() => setRawOpen(!rawOpen)}>
+          Texte brut de l’agent
+        </button>
       </div>
       {rawOpen ? (
-        <pre id={rawId} className="proposals__previewtext">
-          {text}
-        </pre>
+        <div id={rawId} className="proposals__raw">
+          <dl className="proposals__rawfacts">
+            {target !== null ? (
+              <div>
+                <dt>Cible</dt>
+                <dd className="mono">{target === '' ? '(cible absente)' : target}</dd>
+              </div>
+            ) : null}
+            <div>
+              <dt>Outil accordé</dt>
+              <dd className="proposals__tool mono">{tool === '' ? '(outil absent)' : tool}</dd>
+            </div>
+          </dl>
+          {text !== '' ? <pre className="proposals__previewtext">{text}</pre> : null}
+        </div>
       ) : null}
     </div>
   );
@@ -181,18 +193,17 @@ interface CardProps {
 function Card({ item, checked, disabled, onToggle }: CardProps) {
   const uid = useId();
   const titleId = `${uid}-title`;
-  const toolId = `${uid}-tool`;
   const blocked = item.blockedReason ?? item.issue;
   const selectable = checked !== null && item.grantable;
+  // Titre lisible (#131) : la cible quand elle se lit, sinon le début de l'aperçu ; l'identifiant et l'outil passent sous
+  // « Texte brut de l'agent ».
+  const title = proposalTitle(item);
   const head = (
     <>
       <span className="proposals__num num">n° {item.n}</span>
       <span className="proposals__head">
         <span className="proposals__target" id={titleId}>
-          {item.target === '' ? '(cible absente)' : item.target}
-        </span>
-        <span className="proposals__tool mono" id={toolId}>
-          {item.tool === '' ? '(outil absent)' : item.tool}
+          {title}
         </span>
       </span>
       {item.attempted ? <span className="proposals__pill proposals__pill--attempt">tentée et refusée pendant le run</span> : null}
@@ -208,7 +219,7 @@ function Card({ item, checked, disabled, onToggle }: CardProps) {
             className="proposals__check"
             checked={checked === true}
             disabled={disabled}
-            aria-labelledby={`${titleId} ${toolId}`}
+            aria-labelledby={titleId}
             onChange={() => onToggle(item.n)}
           />
           <span className="proposals__body">{head}</span>
@@ -221,7 +232,7 @@ function Card({ item, checked, disabled, onToggle }: CardProps) {
       )}
       <div className="proposals__under">
         {!item.grantable && blocked ? <p className="proposals__blocked">Pas de case : {lowerFirst(sentence(blocked))}.</p> : null}
-        <Preview text={item.preview} truncated={item.previewTruncated} />
+        <Preview text={item.preview} truncated={item.previewTruncated} target={title === item.target.trim() ? null : item.target} tool={item.tool} />
       </div>
     </li>
   );
@@ -502,7 +513,8 @@ export function Proposals({ run, reload, onDecided, refusalSlot }: ProposalsProp
       <section className="panel proposals" data-tick="A_VALIDER" aria-labelledby="proposals-title" onKeyDown={onKeyDown}>
         <div className="proposals__titlebar">
           <h2 id="proposals-title" className="zone-head__title" ref={heading} tabIndex={-1}>
-            Propositions à valider
+            {/* Décision prise : « à valider » ne dit plus vrai ; la trace de la décision est juste au-dessus. */}
+            {decided ? 'Propositions' : 'Propositions à valider'}
             <span className="proposals__titlecount num">{items.length}</span>
           </h2>
           {interactive && grantableCount > 0 ? (

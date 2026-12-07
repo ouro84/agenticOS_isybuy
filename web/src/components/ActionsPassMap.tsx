@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import type { CSSProperties } from 'react';
 import type { ActionSummary, PlannedView, SchedulerState } from '../api.ts';
 import { activityOf, countdown, lastResultOf, mapPosition, mapWindow, RECHARGE_CELLS, recharge } from '../actionsModel.ts';
@@ -7,7 +6,7 @@ import { formatWhen, plural, statusLabel } from '../format.ts';
 import { runPath } from '../routes.ts';
 import { CalendarIcon } from './ActionsIcons.tsx';
 import { actionHref } from './ActionRow.tsx';
-import { Gauge, Panel, ZoneHeader } from './Hud.tsx';
+import { Gauge } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
@@ -131,10 +130,10 @@ interface MapProps {
 /**
  * Carte des passages (DESIGN.md, signature de l'écran Actions) : un couloir par action planifiée sur 15 jours,
  * dernier résultat, passage manqué, prochain passage et trait « maintenant » ; colonne gauche : compte à rebours et
- * minuteur de recharge. Les dates viennent du Planificateur (R24, ADR-0018), lues par le serveur.
+ * minuteur de recharge. Les dates viennent du Planificateur (R24, ADR-0018), lues par le serveur. Depuis #131, elle se
+ * déplie dans le bloc Planifiées de l'écran Lancer : une section sans panneau, le bandeau replié porte déjà son titre.
  */
 export function ActionsPassMap({ actions, scheduler, activity, now, search }: MapProps) {
-  const titleId = useId();
   const frame = mapWindow(now);
   const planned = actions.filter((action): action is ActionSummary & { planned: PlannedView } => Boolean(action.planned));
   // Le plus proche en tête : c'est le prochain, en sarcelle.
@@ -145,12 +144,10 @@ export function ActionsPassMap({ actions, scheduler, activity, now, search }: Ma
   const soonId = sorted[0]?.planned.nextRunAt && sorted[0].planned.state !== 'Disabled' ? sorted[0].id : null;
 
   return (
-    <Panel className="passmap" aria-labelledby={titleId}>
-      <ZoneHeader
-        title="Carte des passages"
-        id={titleId}
-        unit={`${rangeLabel(frame)} · ${plural(planned.length, 'action planifiée', 'actions planifiées')}`}
-      />
+    <section className="passmap" aria-label="Carte des passages">
+      <p className="passmap__range">
+        {rangeLabel(frame)} · {plural(planned.length, 'action planifiée', 'actions planifiées')}
+      </p>
       {scheduler?.error ? (
         <p className="passmap__warn" role="status">
           <StatusGlyph status="TIMEOUT" />
@@ -202,6 +199,6 @@ export function ActionsPassMap({ actions, scheduler, activity, now, search }: Ma
           </p>
         </>
       ) : null}
-    </Panel>
+    </section>
   );
 }

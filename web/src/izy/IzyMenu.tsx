@@ -1,6 +1,6 @@
 // Menu d'iZy (M4, lot G ; plan M4, section 1, « La faire taire » et section 2, « Le son ») : panneau non modal
 // ouvert au clic sur iZy, sous lui. Avatar (cinq vignettes : #83, ADR-0049), réglage des bulles, son (activé / coupé,
-// volume, test), « Tenue de Noël »
+// volume, test), thème (clair, sombre, système : sorti de la barre haute par ADR-0059), « Tenue de Noël »
 // (activée / coupée, seulement en décembre : #82, ADR-0035), et « Ce que j'ai dit » (les 10 dernières répliques,
 // effacées au rechargement).
 //
@@ -16,6 +16,8 @@ import { isSoundUnlocked, subscribeSoundUnlocked, testSound } from '../finish/so
 import { BUBBLE_LEVELS, getPrefs, setAvatar, setBubbles, setSeason, setSound, setVolume, subscribePrefs, VOLUME_STEP } from '../prefs.ts';
 import type { BubbleLevel } from '../prefs.ts';
 import { clockLabel } from '../signals.ts';
+import { setTheme, useTheme } from '../theme.ts';
+import type { ThemeChoice } from '../theme.ts';
 import { AVATAR_IDS, AVATAR_NAMES } from './avatar.ts';
 import { IzyFigure } from './IzyFigure.tsx';
 import { useSeason } from './useSeason.ts';
@@ -41,9 +43,11 @@ interface IzyMenuProps {
 }
 
 const BUBBLE_TEXT: Record<BubbleLevel, string> = { toutes: 'Toutes', importantes: 'Importantes', aucune: 'Aucune' };
+const THEME_CHOICES: ReadonlyArray<readonly [ThemeChoice, string]> = [['light', 'Clair'], ['dark', 'Sombre'], [null, 'Système']];
 
 export function IzyMenu({ id, mood, said, personaErrors, silent, anchor, onClose }: IzyMenuProps) {
   const prefs = useSyncExternalStore(subscribePrefs, getPrefs);
+  const theme = useTheme();
   const { inSeason } = useSeason();
   const unlocked = useSyncExternalStore(subscribeSoundUnlocked, isSoundUnlocked, () => false);
   const panel = useRef<HTMLDivElement>(null);
@@ -189,6 +193,19 @@ export function IzyMenu({ id, mood, said, personaErrors, silent, anchor, onClose
             </button>
             {prefs.son.actif && !unlocked ? <span className="izy-menu__hint">En attente d’un clic dans la page.</span> : null}
             {testFailed ? <span className="izy-menu__hint">Son indisponible dans ce navigateur.</span> : null}
+          </div>
+        </fieldset>
+
+        {/* Thème (ADR-0059) : quitte la barre haute pour ce menu. « Système » suit Windows ; les deux autres le forcent. */}
+        <fieldset className="izy-menu__group">
+          <legend className="izy-menu__label">Thème</legend>
+          <div className="izy-seg">
+            {THEME_CHOICES.map(([choice, text]) => (
+              <label key={text} className="izy-seg__item">
+                <input type="radio" name={`${name}-theme`} checked={theme.choice === choice} onChange={() => setTheme(choice)} />
+                <span>{text}</span>
+              </label>
+            ))}
           </div>
         </fieldset>
 

@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildCommands, decideCommand, liveCommand, matchCommands, qualityActionCommands, qualityCommand } from '../web/src/palette.ts';
+import { buildCommands, decideCommand, liveCommand, matchCommands, qualityActionCommands, qualityCommand, screenCommands } from '../web/src/palette.ts';
 import type { PaletteCommand, ThemeState } from '../web/src/palette.ts';
 import { DEFAULT_PREFS } from '../web/src/prefs.ts';
 import type { BubbleLevel, Prefs } from '../web/src/prefs.ts';
@@ -92,12 +92,26 @@ describe('cmd:saison (#82)', () => {
   });
 });
 
-describe('entrée « Décider » (#41, ADR-0038)', () => {
-  it('existe, mène à /decider et se trouve par « décider », « à décider » ou « file »', () => {
+describe('entrées des quatre onglets (ADR-0059)', () => {
+  it('Accueil, Lancer, Runs, Sujets, dans l’ordre de la barre, vers leurs routes', () => {
+    const commands = screenCommands();
+    assert.deepEqual(commands.map((c) => c.label), ['Accueil', 'Lancer', 'Runs', 'Sujets']);
+    assert.deepEqual(commands.map((c) => c.path), ['/', '/actions', '/runs', '/sujets']);
+  });
+  it('les anciens noms retrouvent leur écran : « dashboard », « historique », « actions »', () => {
+    const commands = screenCommands();
+    assert.deepEqual(matchCommands(commands, 'dashboard').map((c) => c.label), ['Accueil']);
+    assert.deepEqual(matchCommands(commands, 'historique').map((c) => c.label), ['Runs']);
+    assert.deepEqual(matchCommands(commands, 'actions').map((c) => c.label), ['Lancer']);
+  });
+});
+
+describe('entrée « À décider » (#41, ADR-0038)', () => {
+  it('existe, mène au filtre « À décider » de Runs (ADR-0059) et se trouve par « décider », « à décider » ou « file »', () => {
     const command = decideCommand(3);
     assert.equal(command.id, 'cmd:decide');
-    assert.equal(command.label, 'Décider');
-    assert.equal(command.path, '/decider');
+    assert.equal(command.label, 'À décider');
+    assert.equal(command.path, '/runs?view=a-decider');
     for (const query of ['décider', 'decider', 'à décider', 'file']) assert.equal(matchCommands([command], query).length, 1, query);
   });
 
@@ -111,11 +125,11 @@ describe('entrée « Décider » (#41, ADR-0038)', () => {
   });
 });
 
-describe('entrée « Run en direct » (#41, D225)', () => {
+describe('entrée « Run en cours » (#41, D225, ADR-0059)', () => {
   it('mène au run en cours et se trouve par « run », « direct » ou « en cours »', () => {
     const command = liveCommand('2026-11-27T08-00-00-a');
     assert.equal(command.id, 'cmd:live');
-    assert.equal(command.label, 'Run en direct');
+    assert.equal(command.label, 'Run en cours');
     assert.equal(command.path, '/runs/2026-11-27T08-00-00-a');
     for (const query of ['run', 'direct', 'en cours']) assert.equal(matchCommands([command], query).length, 1, query);
   });

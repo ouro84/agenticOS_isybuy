@@ -67,7 +67,13 @@ export function GlyphShape({ kind }: GlyphShapeProps) {
         </>
       );
     case 'TIMEOUT':
-      return <path d="M5.5 2.5h9M5.5 17.5h9M6.5 2.5c0 4 7 4.5 7 7.5s-7 3.5-7 7.5M13.5 2.5c0 4-7 4.5-7 7.5" />;
+      // Sablier : deux ampoules symétriques qui se rejoignent au col, sable tombé dans l'ampoule du bas.
+      return (
+        <>
+          <path d="M5.5 2.5h9M5.5 17.5h9M6.5 2.5c0 3.5 3.5 5 3.5 7.5s-3.5 4-3.5 7.5M13.5 2.5c0 3.5-3.5 5-3.5 7.5s3.5 4 3.5 7.5" />
+          <path d="M8 16.5l2-2.2 2 2.2z" fill="currentColor" />
+        </>
+      );
     case 'ARRETE':
       return (
         <>

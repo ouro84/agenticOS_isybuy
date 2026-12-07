@@ -1,9 +1,10 @@
 /*
- * Écran Run, « Le QG d'iZy » (DESIGN.md : Layout > Run, Dernière action, Instruments du run, Enregistreur, Fin de
- * run et bilan). En direct : barre du run, rangée d'instruments, enregistreur et étapes | fiche et carte iZy.
- * Terminé : bandeau « Run terminé », bilan, compte rendu et ses gestes | fiche. Jetons de tokens.css et
- * classes communes de styles.css (.panel, .zone-head, .slot, .gauge, .btn, .badge) seulement. Importée par
- * RunDetailView.tsx.
+ * Écran Run, « Le QG d'iZy » (DESIGN.md : Layout > Run, Dernière action, Fin de run ; épuré au #131, ADR-0059).
+ * En direct : barre du run (dernière action en clair, jauge fine du délai), fil « Ce que dit Claude », détails
+ * techniques repliés | fiche et carte iZy. Terminé : bandeau « Run terminé », ce qui attend une décision, barre de
+ * gestes collante, compte rendu, détails techniques repliés | fiche et fichiers produits. Jetons de tokens.css et
+ * classes communes de styles.css (.panel, .zone-head, .slot, .btn, .badge) seulement. Importée par RunDetailView.tsx.
+ * Les règles .run-instr* servent aussi à l'écran Qualité (QualityGauges.tsx) ; .meta à la liste des sujets.
  */
 
 .run-page {
@@ -80,6 +81,34 @@
 .run-bar__deadline {
   margin-top: var(--space-1);
 }
+/* Jauge fine du délai (#131) : un trait, la part écoulée en EN_COURS */
+.run-bar__track {
+  display: block;
+  block-size: 4px;
+  background: var(--color-surface-strong);
+}
+.run-bar__fill {
+  display: block;
+  block-size: 100%;
+  background: var(--color-status-en-cours);
+}
+/* Aucun signe depuis plus de 5 min : l'ancien instrument devient une ligne d'alerte de la barre */
+.run-bar__silent {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-status-timeout-soft);
+  color: var(--color-text);
+  font-size: var(--text-small);
+}
+.run-bar__silent > .glyph {
+  flex: none;
+  color: var(--color-status-timeout);
+  translate: 0 2px;
+}
 .run-bar__legend {
   display: flex;
   flex-wrap: wrap;
@@ -97,7 +126,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-1) var(--space-4);
-  padding: 14px 18px;
+  padding: var(--space-3) var(--space-4);
   background: var(--color-status-en-cours-soft);
   box-shadow: inset 0 0 0 var(--border-width-control) var(--color-status-en-cours);
 }
@@ -124,22 +153,9 @@
 .run-last__tool {
   overflow: hidden;
   color: var(--color-text);
-  font-family: var(--font-mono);
-  font-size: 22px;
-  font-weight: var(--weight-regular);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.run-last__tool em {
-  color: var(--color-text-muted);
-  font-size: var(--text-m);
-  font-style: normal;
-}
-.run-last__arg {
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
+  font-family: var(--font-sans);
+  font-size: var(--text-title-sm);
+  font-weight: var(--weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -147,7 +163,7 @@
   display: -webkit-box;
   overflow: hidden;
   color: var(--color-text);
-  font-size: 18px;
+  font-size: var(--text-title-sm);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   line-clamp: 3;
@@ -160,7 +176,7 @@
 .run-last__age {
   color: var(--color-text);
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: var(--text-m);
   font-weight: var(--weight-bold);
   white-space: nowrap;
 }
@@ -180,23 +196,6 @@
 .run-last[data-slow='true'] .run-last__k,
 .run-last[data-slow='true'] .run-last__ret {
   color: var(--color-status-partiel);
-}
-.run-last[data-compact='true'] {
-  gap: 2px var(--space-3);
-  padding: 10px 12px;
-}
-.run-last[data-compact='true'] .run-last__tool {
-  font-size: 17px;
-}
-.run-last[data-compact='true'] .run-last__arg {
-  font-size: var(--text-s);
-}
-.run-last[data-compact='true'] .run-last__age,
-.run-last[data-compact='true'] .run-last__say {
-  font-size: var(--text-m);
-}
-.run-recpanel > .run-last {
-  margin-bottom: var(--space-4);
 }
 
 /* ---------- Instruments du run ---------- */
@@ -224,64 +223,11 @@
   height: 17px;
   color: var(--color-accent-strong);
 }
-.run-instr__n {
-  margin-left: auto;
-  color: var(--color-text);
-  font-size: var(--text-l);
-  font-weight: var(--weight-black);
-}
-.run-instr__v {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 10px;
-  margin: 0 0 10px;
-}
-.run-instr__v b {
-  font-family: var(--font-display);
-  font-size: var(--text-value);
-  font-weight: var(--weight-black);
-  line-height: 1;
-}
-.run-instr__v span {
-  color: var(--color-text-muted);
-  font-size: var(--text-small);
-}
 .run-instr__s {
   display: block;
   margin: 6px 0 0;
   color: var(--color-text-faint);
   font-size: var(--text-s);
-}
-.run-instr[data-stale='true'] .run-instr__v b {
-  color: var(--color-status-timeout);
-}
-.run-instr[data-off='true'] .run-instr__v b {
-  color: var(--color-text-faint);
-}
-.run-instr__items {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.run-instr__item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px 3px 3px;
-  background: var(--color-surface-hover);
-  box-shadow: inset 0 0 0 var(--border-width) var(--color-border);
-}
-.run-instr__nm {
-  font-size: var(--text-s);
-}
-.run-instr__qty {
-  font-family: var(--font-display);
-  font-size: var(--text-m);
-  font-weight: var(--weight-black);
 }
 
 /* ---------- Grille : colonne principale | colonne latérale ---------- */
@@ -302,141 +248,8 @@
   min-width: 0;
 }
 
-/* ---------- Enregistreur ---------- */
+/* ---------- Journal des étapes (détails techniques) ---------- */
 
-.run-rec {
-  position: relative;
-  height: 104px;
-  margin: 0 6px 18px;
-  background-image: linear-gradient(var(--color-grid-line) 1px, transparent 1px);
-  background-position: 0 -1px;
-  background-size: 100% 25px;
-}
-.run-rec__marks {
-  position: absolute;
-  inset: 0 0 24px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.run-rec__mark {
-  position: absolute;
-  bottom: 0;
-  left: var(--x);
-  width: 0;
-}
-.run-rec__stem {
-  position: absolute;
-  bottom: 0;
-  left: -1px;
-  width: 2px;
-  height: 30px;
-  background: var(--color-accent-strong);
-  opacity: 0.8;
-}
-.run-rec__pin {
-  --cut: var(--cut-2xs);
-  position: absolute;
-  bottom: 34px;
-  left: 0;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  background: var(--color-accent-soft);
-  color: var(--color-accent-strong);
-  transform: translateX(-50%);
-  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
-}
-.run-rec__pin .icon {
-  width: 14px;
-  height: 14px;
-}
-.run-rec__mark[data-kind='denied'] .run-rec__stem {
-  background: var(--color-status-panne);
-}
-.run-rec__mark[data-kind='line'] .run-rec__stem {
-  background: var(--color-text-faint);
-}
-.run-rec__mark[data-last] .run-rec__stem {
-  height: 48px;
-  opacity: 1;
-}
-.run-rec__mark[data-last] .run-rec__pin {
-  bottom: 52px;
-}
-.run-rec__mark[data-last='live'] .run-rec__stem {
-  background: var(--color-status-en-cours);
-}
-.run-rec__mark[data-last='live'] .run-rec__pin {
-  background: var(--color-status-en-cours-soft);
-  color: var(--color-status-en-cours);
-}
-.run-rec__axis {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 24px;
-  border-top: var(--border-width-control) solid var(--color-border-strong);
-}
-.run-rec__tick {
-  position: absolute;
-  top: 4px;
-  left: var(--x);
-  color: var(--color-text-faint);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-  transform: translateX(-50%);
-}
-.run-rec__tick:first-child {
-  transform: none;
-}
-.run-rec__now {
-  position: absolute;
-  top: 0;
-  bottom: 24px;
-  left: var(--x);
-  width: 2px;
-  background: var(--color-accent);
-}
-.run-rec__now b {
-  position: absolute;
-  top: -2px;
-  left: 6px;
-  color: var(--color-accent-strong);
-  font-family: var(--font-display);
-  font-size: var(--text-s);
-  font-weight: var(--weight-bold);
-  white-space: nowrap;
-}
-.run-rec__now[data-flip='true'] b {
-  right: 6px;
-  left: auto;
-}
-
-/* ---------- Étapes précédentes ---------- */
-
-.run-steps__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-bottom: var(--space-1);
-  padding-top: var(--space-3);
-  border-top: var(--border-width) solid var(--color-border);
-}
-.run-steps__head h3 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-m);
-  font-weight: var(--weight-bold);
-}
-.run-steps__head > span {
-  color: var(--color-text-muted);
-  font-size: var(--text-small);
-}
 .run-steps__frame {
   position: relative;
 }
@@ -553,6 +366,16 @@
 .run-step[data-kind='denied'] .run-step__slot.slot {
   color: var(--color-status-panne);
 }
+.run-step[data-err='true'] {
+  background: var(--color-status-panne-soft);
+}
+.run-step:focus {
+  outline: none;
+}
+.run-step:focus-visible,
+.run-step:focus {
+  box-shadow: inset 0 0 0 var(--focus-width) var(--color-focus);
+}
 .run-step--hidden {
   display: block;
   padding: var(--space-2) 0;
@@ -640,6 +463,268 @@
   margin: 0;
   padding: var(--space-3) 0;
   color: var(--color-text-muted);
+}
+
+/* ---------- Fil « Ce que dit Claude » (#131) ---------- */
+
+.run-feed {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.run-feed__item {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+}
+.run-feed__time {
+  padding-top: var(--space-3);
+  color: var(--color-text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+.run-feed__say {
+  justify-self: start;
+  max-width: 74ch;
+  margin: 0;
+  padding: 10px 14px;
+  border: var(--border-width) solid color-mix(in oklch, var(--color-status-ok) 35%, var(--color-border));
+  border-radius: 0 14px 14px 14px;
+  background: var(--color-status-ok-soft);
+  color: var(--color-text);
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.run-feed__item[data-now='true'] .run-feed__say {
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--color-status-ok) 30%, transparent);
+}
+.run-feed__item[data-kind='error'] {
+  align-items: center;
+}
+.run-feed__item[data-kind='error'] .run-feed__time {
+  padding-top: 0;
+}
+.run-feed__err {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--space-3);
+  margin: 0;
+  padding: 9px 14px;
+  border: var(--border-width) dashed color-mix(in oklch, var(--color-status-panne) 60%, var(--color-border));
+  background: var(--color-surface);
+  font-size: var(--text-small);
+}
+.run-feed__err > .glyph {
+  flex: none;
+  color: var(--color-status-panne);
+}
+.run-feed__err b {
+  color: var(--color-status-panne);
+  font-family: var(--font-display);
+}
+.run-feed__older {
+  margin: 0 0 var(--space-3) 64px;
+}
+/* Bouton en lien : « Approfondir », « Afficher les lignes plus anciennes » */
+.run-linkbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-strong);
+  font: inherit;
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.run-linkbtn:hover {
+  color: var(--color-text);
+}
+
+/* ---------- Détails techniques (#131) : un seul repli ---------- */
+
+.run-tech > .run-tech__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  list-style: none;
+  cursor: pointer;
+}
+.run-tech > .run-tech__summary::-webkit-details-marker {
+  display: none;
+}
+.run-tech__summary .zone-head__title {
+  margin: 0;
+}
+.run-tech__summary .zone-head__title::before {
+  transition: rotate var(--motion-fast) var(--ease-out);
+}
+.run-tech[open] > .run-tech__summary .zone-head__title::before {
+  rotate: 90deg;
+}
+.run-tech__summary:hover .zone-head__title {
+  color: var(--color-accent-strong);
+}
+.run-tech__sum {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.run-tech__body {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-4);
+}
+.run-tech__part {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.run-tech__h {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+}
+.run-tech .run-steps {
+  max-height: min(56vh, 520px);
+}
+.run-tech .run-transcript .fold__summary {
+  font-size: var(--text-m);
+}
+.run-tech .run-transcript .fold__summary::before {
+  width: 11px;
+  height: 11px;
+}
+
+/* Instruments, en tête des détails : une rangée de cases sobres */
+.run-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  margin: 0;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-hover);
+}
+.run-stat {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: var(--space-3) 14px;
+}
+.run-stat + .run-stat {
+  border-left: var(--border-width) solid var(--color-border);
+}
+.run-stat dt {
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+}
+.run-stat dd {
+  margin: 0;
+}
+.run-stat__v {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-black);
+  line-height: 1.1;
+}
+.run-stat[data-stale='true'] .run-stat__v {
+  color: var(--color-status-timeout);
+}
+.run-stat__s {
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+
+/* ---------- Barre de gestes (#131) : collante sous la barre haute pendant la lecture ---------- */
+
+/* Le cadre de la lecture : la barre ne colle que le long du CR, elle repart avec lui */
+.run-reading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-gap);
+}
+.run-gestures {
+  position: sticky;
+  top: calc(var(--header-height) + var(--garland-h) + var(--space-2));
+  z-index: 4;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border-strong);
+  background: color-mix(in oklch, var(--color-surface) 94%, transparent);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 10px 22px -16px oklch(20% 0.05 265 / 0.45);
+}
+.run-gestures .next {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.run-gestures .next__bar {
+  gap: 10px 12px;
+}
+.run-gestures .next__btn:first-child {
+  margin-right: auto;
+}
+/* Ce qui attend une décision (questions, révision) : un panneau à part, au-dessus des gestes */
+.run-ask:focus {
+  outline: none;
+}
+/* Le panneau porte déjà le cadre : le filet haut de la zone (questions.css) ferait double emploi */
+.run-ask > .qpanel {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Bloc de code de plus de six lignes du CR : replié d'office (codeFold.ts) */
+.run-report__body .code-fold {
+  max-width: 72ch;
+  margin: var(--space-3) 0;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-hover);
+}
+.run-report__body .code-fold__summary {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-accent-strong);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+.run-report__body .code-fold[open] > .code-fold__summary {
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+.run-report__body .code-fold > pre {
+  margin: 0;
+}
+
+/* Fichiers produits dans la colonne latérale : la ligne passe sur deux rangées, les gestes sous le nom (à trois
+   colonnes, un nom de fichier daté tenait sur quatre lignes dans 400 px) */
+.run-side .run-files .doc {
+  grid-template-columns: 32px minmax(0, 1fr);
+}
+.run-side .run-files .doc__actions {
+  grid-row: auto;
+  grid-column: 2;
+  justify-content: flex-start;
+}
+/* Colonne étroite : le nom passe à la ligne au lieu d'être coupé, il reste lisible en entier */
+.run-side .run-files .doc__name,
+.run-side .run-files .doc__name > span:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.run-side .run-files .doc__name--btn {
+  text-align: start;
 }
 
 /* ---------- Fiche et carte iZy ---------- */
@@ -827,6 +912,21 @@
   font-family: var(--font-display);
   font-weight: var(--weight-bold);
 }
+.run-finale__denials {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  max-width: 72ch;
+  margin: 0;
+  font-size: var(--text-m);
+}
+.run-finale__denials > .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-status-a-valider);
+}
 .run-finale__revenge {
   display: flex;
   flex-wrap: wrap;
@@ -839,53 +939,6 @@
 .run-finale__arrow {
   width: 22px;
   height: 22px;
-  color: var(--color-text-faint);
-}
-
-/* ---------- Bilan ---------- */
-
-.run-rewards {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.run-reward {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 2px 14px;
-  padding: 16px 18px;
-}
-.run-reward > .slot,
-.run-reward > .skeleton-block {
-  grid-row: span 3;
-}
-.run-reward__k {
-  color: var(--color-text-muted);
-  font-family: var(--font-display);
-  font-size: var(--text-small);
-  font-weight: var(--weight-bold);
-}
-.run-reward__v {
-  font-family: var(--font-display);
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-black);
-  line-height: 1.1;
-}
-.run-reward__v[data-status] {
-  color: var(--badge-fg);
-}
-.run-reward__s {
-  color: var(--color-text-muted);
-  font-size: var(--text-small);
-}
-.run-reward[data-off='true'] .run-reward__v {
-  color: var(--color-text-faint);
-}
-.run-reward[data-off='true'] > .slot {
   color: var(--color-text-faint);
 }
 
@@ -915,49 +968,6 @@
 .run-report__body .prose code {
   font-family: var(--font-mono);
   font-size: 13.5px;
-}
-
-/* Métadonnées du CR : repliées, rendues comme une fiche */
-.meta {
-  margin: 0 0 var(--space-4);
-}
-.meta__summary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2) var(--space-1) 0;
-  color: var(--color-text-muted);
-  font-family: var(--font-display);
-  font-size: var(--text-small);
-  font-weight: var(--weight-bold);
-  list-style: none;
-  cursor: pointer;
-  transition: color var(--motion-hover) var(--ease-out);
-}
-.meta__summary::-webkit-details-marker {
-  display: none;
-}
-.meta__summary::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  margin-right: var(--space-1);
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  rotate: -45deg;
-  transition: rotate var(--motion-fast) var(--ease-out);
-}
-.meta[open] > .meta__summary::before {
-  rotate: 45deg;
-}
-.meta__summary:hover {
-  color: var(--color-text);
-}
-.meta__count {
-  color: var(--color-text-faint);
-}
-.meta__facts {
-  margin-top: var(--space-2);
 }
 
 /* ---------- Fichiers, transcript ---------- */
@@ -1136,9 +1146,6 @@
   .run-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .run-rewards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @media (max-width: 820px) {
   .run-page {
@@ -1182,8 +1189,18 @@
   .run-finale > .run-finale__revenge {
     grid-column: 1 / -1;
   }
-  .run-reward__v {
-    font-size: 22px;
+  .run-finale > .run-finale__denials {
+    grid-column: 1 / -1;
+  }
+  .run-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .run-feed__item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .run-feed__time {
+    padding-top: 0;
+    text-align: left;
   }
   .run-step {
     grid-template-columns: 64px 28px minmax(0, 1fr) auto;
@@ -1199,7 +1216,7 @@
 }
 @media (max-width: 560px) {
   .run-instrs,
-  .run-rewards {
+  .run-stats {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -128,6 +128,18 @@ describe('GET /api/subjects/:id : followup', () => {
   });
 });
 
+describe('GET /api/subjects : pastille de suivi (#131)', () => {
+  it('null sans suivi, livraison en tête avec son écart, null si suivi.json illisible', async () => {
+    const app = makeApp();
+    const item = async () => (await get(app, '/api/subjects')).json.items.find((entry: { id: string }) => entry.id === 'panier');
+    assert.equal((await item()).followup, null);
+    await recordReleves([opening()], { runId: 'r1', now: NOW, scope: null, dir: subjectsDir });
+    assert.deepEqual((await item()).followup, { versionId: '10234', nom: 'IDT 2026.12', etat: 'ouvert', dernierVsRefPct: 60 });
+    writeFileSync(path.join(subjectsDir, 'panier', 'suivi.json'), '{ pas du json');
+    assert.equal((await item()).followup, null);
+  });
+});
+
 describe('POST /api/subjects/:id/suivi/:version/clore', () => {
   it('lance la clôture puis l\'action de suivi sur le sujet ; rend { runId }', async () => {
     await recordReleves([opening()], { runId: 'r1', now: NOW, scope: null, dir: subjectsDir });

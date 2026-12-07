@@ -1,49 +1,75 @@
-// Écran « Aujourd'hui » (#48, ADR-0055, maquette `docs/design/aujourdhui-48/maquette.html`) : le nouvel accueil `/`.
-// Trois bandes par urgence (D334) : ce qui bloque (santé, lectures échouées, questions et propositions ; cinq lignes au
-// plus, D349), la route du jour (réunions et leur support, D336, D347), ensuite (le reste d'« À décider », les attentes,
-// le prochain jour ouvré replié, D337, D343). Tout vient de l'API ; le calcul est dans `todayModel.ts`.
+// Accueil (`/`, ADR-0059 ; maquette `docs/design/epuration-131/maquette.html`, écran 2) : fusion de l'ancien écran
+// « Aujourd'hui » (#48, ADR-0055) et de l'ancien Dashboard. Il se lit dans l'ordre de la boucle :
+//
+// 1. la tête : iZy, « Accueil » et la date, une seule bulle, et « Lancer une action », le bouton principal ;
+// 2. Ce qui bloque : un seul bloc rouge pour les problèmes du poste qui bloquent un geste (« iZy OS ne répond plus »
+//    compris : le bandeau serveur n'est pas affiché ici), les pannes de runs récentes et les décisions en attente ;
+//    les points à surveiller du poste, qui ne bloquent rien, y sont repliés ;
+// 3. En cours (HomeMission) | À relire (HomeInbox) ;
+// 4. Sujets récents (HomeSubjects) ;
+// 5. Agenda | Ensuite (attentes ailleurs), replié.
+//
+// Un bloc dont la source n'est pas branchée ou reste vide (agenda, attentes, sujets) est masqué, sans état vide ; seul
+// « Ce qui bloque » vide dit une ligne calme. Tout vient de l'API ; le calcul est dans `todayModel.ts`.
 //
 // Rien n'est écrit ailleurs que par les routes existantes : « Préparer » lance un run (`POST /api/runs`), « Ouvrir le
-// support » ouvre une sortie (`POST /api/runs/:id/outputs/:n/open`), « Rafraîchir » relance une lecture.
+// support » ouvre une sortie, « Lu » et « Tout marquer lu » posent une marque de lecture. L'agenda et les attentes se
+// relisent seuls une fois par jour à l'ouverture (D339).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError, launchRun, openOutput, refreshFeed } from '../api.ts';
-import type { ActionSummary, AttenteView, HealthError, MeetingView, RunStatus, RunSummary, RunFilters } from '../api.ts';
-import type { DecideItem } from '../decideApi.ts';
-import { decidePath, outsideQueue } from '../decideModel.ts';
-import { echeanceLabel, itemTitle, kindChip, localDayOf } from '../decideView.ts';
+import type { ActionSummary, AgendaView, AttenteView, HealthError, InboxItem, MeetingView, RunFilters, RunStatus } from '../api.ts';
+import { decidePath } from '../decideModel.ts';
+import { localDayOf } from '../decideView.ts';
 import { useDecide } from '../decide.tsx';
-import { healthMessage, healthSource, fixIsCommand } from '../health.ts';
+import { fixIsCommand, isUnreachable } from '../health.ts';
+import type { IssueView } from '../health.ts';
 import { useScreenError } from '../healthState.ts';
-import { DAY_MS, arrival, useNow, usePersona } from '../homeData.ts';
-import { useActions, useAgenda, useAttentes, useHealth, useRuns, useTodo } from '../hooks.ts';
+import { DAY_MS, arrival, localDayKey, passages, useNow, usePersona } from '../homeData.ts';
+import { useActions, useAgenda, useAttentes, useHealth, useLinkState, useRuns, useSubjects } from '../hooks.ts';
 import { useInbox } from '../inbox.tsx';
 import { IZY_STATE_LABELS, IzyFigure } from '../izy/IzyFigure.tsx';
+import { Snowfall } from '../izy/Snowfall.tsx';
+import { snowKeyAfter } from '../izy/snowModel.ts';
 import { useIzyView } from '../izy/store.ts';
 import { modelOptions } from '../modelLabel.ts';
-import { runPath, screenTitleRef } from '../routes.ts';
+import { shortcutHint } from '../palette.ts';
+import { actionsPath, historyPath, runPath, screenTitleRef } from '../routes.ts';
+import { isWaiting } from '../skeletonGate.ts';
 import {
-  blockBand,
-  carriedRunIds,
+  ENSUITE_SHOWN,
+  FAILING,
+  agendaShown,
+  blockRows,
+  blockingIssues,
   clockOf,
   durationLabel,
+  ensuiteSummary,
+  failuresText,
+  freshnessOf,
+  lastFinished,
   longDayLabel,
   nextDayLabel,
   nextDayOf,
   nextDaySummary,
   nowIndex,
-  planQueue,
-  readFailureOf,
+  recentFailures,
+  rereadItems,
   sinceDayLabel,
   sinceLabel,
   sortedAttentes,
   stopsOf,
   wantsDayRefresh,
+  watchIssues,
 } from '../todayModel.ts';
-import type { BlockRow, ReadFailure, Stop } from '../todayModel.ts';
+import type { BlockRow, Stop } from '../todayModel.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { HEALTH_POLL_MS } from './ServerIssues.tsx';
 import { HomeBubble } from './HomeBubble.tsx';
+import { BoltIcon } from './HomeIcons.tsx';
+import { HomeInbox } from './HomeInbox.tsx';
+import { HomeMission } from './HomeMission.tsx';
+import { HomeSubjects } from './HomeSubjects.tsx';
 import { Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
@@ -52,10 +78,13 @@ import '../home.css';
 import '../today.css';
 
 const RUNNING: RunFilters = { status: ['EN_COURS'] };
+/** Dernier run fini, quand aucun run ne date d'hier ou d'aujourd'hui. */
+const LATEST: RunFilters = { limit: 10 };
 const NOW_TICK_MS = 30_000;
-const NBSP = ' ';
+const NBSP = ' ';
+const FAILURES_PATH = `?${FAILING.map((status) => `status=${status}`).join('&')}`;
 
-/** Pictogrammes des lignes qui ne sont pas des statuts (maquette #48). */
+/** Pictogrammes des cases qui ne sont pas des statuts (maquette #48). */
 const SHAPES = {
   PPT: (
     <>
@@ -67,25 +96,6 @@ const SHAPES = {
     <>
       <path d="M5 2.5h7l3.5 3.5v11.5H5z" />
       <path d="M12 2.5V6h3.5M7.5 10h5M7.5 13h5" />
-    </>
-  ),
-  REV: (
-    <>
-      <path d="M4 4h12v9H8l-4 3.5z" />
-      <path d="M7.5 8.5l1.8 1.8 3.4-3.6" />
-    </>
-  ),
-  REC: (
-    <>
-      <path d="M4 3.5h12v13H4z" />
-      <path d="M7 7.5l1.4 1.4L11 6.3M7 12.5h6" />
-    </>
-  ),
-  PJ: <path d="M13.5 6.5l-6 6a2 2 0 0 0 2.8 2.8l6.4-6.4a3.5 3.5 0 0 0-5-5L5.3 10.3a5 5 0 0 0 7 7" />,
-  AT: (
-    <>
-      <circle cx="10" cy="10" r="3" />
-      <path d="M13 10v1.5a2.5 2.5 0 0 0 5 0V10a8 8 0 1 0-3.2 6.4" />
     </>
   ),
 } as const;
@@ -127,113 +137,178 @@ function atClock(iso: string, today: string): string {
   return dayOfIso(iso) === today ? `à ${clockOf(iso)}` : readClock(iso, today);
 }
 
-// --- Ce qui bloque --------------------------------------------------------------------------------------------
+// --- Tête -----------------------------------------------------------------------------------------------------
 
-const READ_LABELS: Record<ReadFailure['kind'], string> = {
-  agenda: 'Lecture de l’agenda échouée',
-  attentes: 'Lecture des attentes échouée',
-  todo: 'Lecture de la to-do échouée',
-};
-
-function BlockLine({ row, now, today }: { row: BlockRow; now: number; today: string }) {
-  if (row.kind === 'health') {
-    const error = row.error;
-    const body = (
-      <>
-        <TdSlot kind="PANNE" tone="h" />
-        <span className="td-row__main">
-          <span className="td-row__title">{healthSource(error.id)}</span>
-          <span className="td-row__meta">
-            <span>{healthMessage(error)}</span>
-            {error.fix ? fixIsCommand(error) ? <code className="td-fix">{error.fix}</code> : <span>{error.fix}</span> : null}
-          </span>
-        </span>
-        <span className="td-row__side">
-          <span>{sinceLabel(error.at, now)}</span>
-          {error.runId ? <span className="td-row__go">Voir le run</span> : null}
-        </span>
-      </>
-    );
-    return error.runId ? (
-      <Link to={runPath(error.runId)} className="td-row">
-        {body}
-      </Link>
-    ) : (
-      <div className="td-row">{body}</div>
-    );
-  }
-  if (row.kind === 'read') {
-    const failure = row.failure;
-    return (
-      <Link to={runPath(failure.runId)} className="td-row">
-        <TdSlot kind="TIMEOUT" tone="r" />
-        <span className="td-row__main">
-          <span className="td-row__title">{READ_LABELS[failure.kind]}</span>
-          <span className="td-row__meta">
-            {failure.lastValid
-              ? `Dernière lecture valide : ${readClock(failure.lastValid, today)}. La liste affichée peut avoir changé.`
-              : 'Aucune lecture valide pour l’instant.'}
-          </span>
-        </span>
-        <span className="td-row__side">
-          <span>à {readClock(failure.at, today)}</span>
-          <span className="td-row__go">Voir le CR</span>
-        </span>
-      </Link>
-    );
-  }
-  const item = row.item;
-  const { title, action } = itemTitle(item);
-  const chip = kindChip(item);
-  const question = item.kind === 'question';
+function Hello({ today, now, bubble, zeroKey }: { today: string; now: number; bubble: ReactNode; zeroKey: number }) {
+  const izy = useIzyView();
+  const hint = shortcutHint();
   return (
-    <Link to={decidePath(item.run.id)} className="td-row">
-      <TdSlot kind={question ? 'A_REPONDRE' : 'A_VALIDER'} tone={question ? 'q' : 'p'} />
-      <span className="td-row__main">
-        <span className="td-row__title">{title}</span>
-        <span className="td-row__meta">{[chip, action ?? (title === item.run.label ? null : item.run.label)].filter(Boolean).join(' · ')}</span>
-      </span>
-      <span className="td-row__side">
-        <span>{sinceLabel(item.waitingSince, now)}</span>
-        <span className="td-row__go">{question ? 'Répondre' : 'Décider'}</span>
-      </span>
-    </Link>
+    <section className="home-hello" aria-label="iZy">
+      <div className="home-hello__fig">
+        <IzyFigure
+          state={izy.state}
+          size="var(--home-izy-size)"
+          mark={izy.mark}
+          effect={zeroKey > 0 ? 'party' : null}
+          effectKey={zeroKey}
+          label={`iZy, ${IZY_STATE_LABELS[izy.state]}`}
+          blink
+        />
+      </div>
+      <h1 className="home-hello__title" ref={screenTitleRef} tabIndex={-1}>
+        Accueil
+        <small>
+          {longDayLabel(today)} · <span className="num">{clockOf(new Date(now).toISOString())}</span>
+        </small>
+      </h1>
+      <div className="home-hello__bubble">{bubble}</div>
+      <div className="home-hello__launch">
+        <Link to={actionsPath()} className="btn btn--primary btn--big">
+          <BoltIcon />
+          Lancer une action
+        </Link>
+        <small>
+          ou{' '}
+          {hint.keys.map((key) => (
+            <kbd key={key} className="kbd">
+              {key}
+            </kbd>
+          ))}{' '}
+          de n’importe où
+        </small>
+      </div>
+    </section>
   );
 }
 
-function BlockPanel({ health, failures, queue, now, today }: { health: HealthError[]; failures: ReadFailure[]; queue: DecideItem[]; now: number; today: string }) {
-  const band = blockBand(health, failures, queue);
+// --- Ce qui bloque --------------------------------------------------------------------------------------------
+
+/** Réparation d'un problème du poste : commande à copier dans PowerShell, ou geste en phrase. */
+function Fix({ error }: { error: HealthError }) {
+  if (!error.fix) return null;
+  return fixIsCommand(error) ? (
+    <p className="home-block__fix">
+      Pour réparer, dans PowerShell : <code className="td-fix">{error.fix}</code>
+    </p>
+  ) : (
+    <p className="home-block__fix">Pour réparer : {error.fix}</p>
+  );
+}
+
+function BlockLine({ row, now }: { row: BlockRow; now: number }) {
+  if (row.kind === 'issue') {
+    const { issue } = row;
+    return (
+      <div className="home-block">
+        <TdSlot kind="PANNE" tone="h" />
+        <div className="home-block__main">
+          <h3 className="home-block__title">{issue.headline}</h3>
+          <p className="home-block__text">{issue.effect}</p>
+          <Fix error={issue.error} />
+        </div>
+        <div className="home-block__side">
+          <span className="home-block__age">{sinceLabel(issue.error.at, now)}</span>
+          {issue.error.runId ? (
+            <Link to={runPath(issue.error.runId)} className="btn btn--sm">
+              Ouvrir le run
+            </Link>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+  if (row.kind === 'failures') {
+    const text = failuresText(row.runs);
+    const first = row.runs[0];
+    return (
+      <div className="home-block">
+        <TdSlot kind={first.status} tone="h" />
+        <div className="home-block__main">
+          <h3 className="home-block__title">{text.title}</h3>
+          <p className="home-block__text">{text.text}</p>
+          <p className="home-block__fix">{text.fix}</p>
+        </div>
+        <div className="home-block__side">
+          <span className="home-block__age">{sinceLabel(first.endedAt ?? first.startedAt ?? first.createdAt, now)}</span>
+          {row.runs.length === 1 ? (
+            <Link to={runPath(first.id)} className="btn btn--sm">
+              Voir le CR
+            </Link>
+          ) : (
+            <Link to={historyPath(FAILURES_PATH)} className="btn btn--sm">
+              Voir les pannes
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  }
+  const { decisions } = row;
   return (
-    <Panel className="td-block" tick={band.total > 0 ? 'A_VALIDER' : 'OK'} aria-labelledby="td-block-t">
-      <ZoneHeader title="Ce qui bloque" id="td-block-t" count={band.total} unit={band.total > 1 ? 'éléments' : 'élément'} />
-      {band.total > 0 ? (
-        <ul className="td-list">
-          {band.rows.map((row) => (
+    <div className="home-block">
+      <TdSlot kind="A_VALIDER" tone="p" />
+      <div className="home-block__main">
+        <h3 className="home-block__title">{decisions.title}</h3>
+        {decisions.text ? <p className="home-block__text">{decisions.text}</p> : null}
+      </div>
+      <div className="home-block__side">
+        {decisions.oldest ? <span className="home-block__age">{sinceLabel(decisions.oldest, now)}</span> : null}
+        <Link to={decidePath()} className="btn btn--sm">
+          Décider
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/** Points à surveiller, repliés sous « Ce qui bloque » : ils ne bloquent aucun geste, la page ne les crie pas. */
+function WatchFold({ issues }: { issues: IssueView[] }) {
+  if (issues.length === 0) return null;
+  const many = issues.length > 1;
+  return (
+    <details className="home-fold">
+      <summary>
+        <Chevron />
+        <b>{`${issues.length}${NBSP}${many ? 'points à surveiller' : 'point à surveiller'}`}</b>
+        <small>{many ? 'ne bloquent aucun geste' : 'ne bloque aucun geste'}</small>
+      </summary>
+      <ul className="home-watch">
+        {issues.map((issue) => (
+          <li key={issue.error.id}>
+            <b>{issue.headline}</b> {issue.effect}
+            <Fix error={issue.error} />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function BlockPanel({ rows, watch, now }: { rows: BlockRow[]; watch: IssueView[]; now: number }) {
+  return (
+    <Panel className="home-blocks" tick={rows.length > 0 ? 'PANNE' : 'OK'} aria-labelledby="home-block-t">
+      <ZoneHeader title="Ce qui bloque" id="home-block-t" count={rows.length > 0 ? rows.length : undefined} unit={rows.length > 0 ? (rows.length > 1 ? 'points' : 'point') : undefined} />
+      {rows.length > 0 ? (
+        <ul className="home-blocks__list">
+          {rows.map((row) => (
             <li key={row.key}>
-              <BlockLine row={row} now={now} today={today} />
+              <BlockLine row={row} now={now} />
             </li>
           ))}
-          {band.more > 0 ? (
-            <li>
-              <Link to={decidePath()} className="td-more">
-                +{band.more} {band.more > 1 ? 'autres questions ou propositions' : 'autre question ou proposition'}
-                <span>Décider →</span>
-              </Link>
-            </li>
-          ) : null}
         </ul>
       ) : (
-        <div className="td-calm">
+        <p className="td-calm">
           <Glyph kind="OK" />
           <b>Rien ne bloque.</b>
-          <span>Aucune question, aucune proposition, poste en ordre.</span>
-        </div>
+          <span>{watch.length > 0 ? 'Aucune décision en attente, aucune panne récente.' : 'Aucune décision en attente, aucune panne récente, poste en ordre.'}</span>
+        </p>
       )}
+      <WatchFold issues={watch} />
     </Panel>
   );
 }
 
-// --- La route du jour -----------------------------------------------------------------------------------------
+// --- Agenda ---------------------------------------------------------------------------------------------------
 
 function SupportCell({ meeting, now, today, open, onPrepare }: { meeting: MeetingView; now: number; today: string; open: boolean; onPrepare: () => void }) {
   const [error, setError] = useState<string | null>(null);
@@ -259,7 +334,7 @@ function SupportCell({ meeting, now, today, open, onPrepare }: { meeting: Meetin
       <Link to={decidePath(support.runId)} className="td-support" data-s="wait">
         <TdSlot kind={support.status === 'A_REPONDRE' ? 'A_REPONDRE' : 'A_VALIDER'} tone="s" />
         <b>Préparation à décider</b>
-        <small>{support.status === 'A_REPONDRE' ? 'questions' : 'à valider'} · dans Décider</small>
+        <small>{support.status === 'A_REPONDRE' ? 'questions' : 'à valider'} · dans À décider</small>
       </Link>
     );
   if (support.state === 'failed')
@@ -365,14 +440,15 @@ function StopLine({ stop, now, today, open, onToggle, action }: { stop: Stop; no
     <li className="td-stop" data-when={when}>
       <span className="td-time">
         <b>{clockOf(meeting.start)}</b>
-        <small>{clockOf(meeting.end)}</small>
       </span>
       <span className="td-wp" aria-hidden="true" />
       <span className="td-what">
         <span className="td-what__title">{meeting.title}</span>
         <span className="td-what__meta">
           {label ? <span className="td-when">{label}</span> : null}
-          <span>{durationLabel(meeting.start, meeting.end)}</span>
+          <span>
+            {[durationLabel(meeting.start, meeting.end), `fin à ${clockOf(meeting.end)}`].filter(Boolean).join(' · ')}
+          </span>
           {meeting.url && when !== 'past' ? (
             <a className="td-join" href={meeting.url} target="_blank" rel="noopener noreferrer">
               Rejoindre
@@ -390,81 +466,20 @@ function StopLine({ stop, now, today, open, onToggle, action }: { stop: Stop; no
   );
 }
 
-function OrphanLine({ item, today }: { item: DecideItem; today: string }) {
-  const { title, action } = itemTitle(item);
-  const due = echeanceLabel(item.echeance, today);
-  return (
-    <Link to={decidePath(item.run.id)} className="td-row">
-      <TdSlot kind="DOC" tone="d" />
-      <span className="td-row__main">
-        <span className="td-row__title">{title}</span>
-        <span className="td-row__meta">
-          {action ?? 'Brouillon'}
-          {due ? <Due label={due} /> : null}
-        </span>
-      </span>
-      <span className="td-row__side">
-        <span className="td-row__go">Relire</span>
-      </span>
-    </Link>
-  );
-}
+/** Chevron des replis (`<details>`) : tourne d'un quart à l'ouverture (today.css). */
+const Chevron = () => (
+  <svg className="icon home-fold__chev" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+    <path d="M7.5 4.5l5.5 5.5-5.5 5.5" />
+  </svg>
+);
 
-function Due({ label }: { label: NonNullable<ReturnType<typeof echeanceLabel>> }) {
-  return (
-    <span className="dech" data-when={label.when === 'tomorrow' || label.when === 'future' ? undefined : label.when}>
-      <span className="visually-hidden">{label.name}</span>
-      <span aria-hidden="true">
-        {label.text}
-        {label.when === 'past' ? (
-          <>
-            {' · '}
-            <span className="dech__past">passée</span>
-          </>
-        ) : null}
-      </span>
-    </span>
-  );
-}
-
-const FRESH_WORDS = { agenda: { read: 'agenda lu', never: 'Agenda pas encore lu' }, attentes: { read: 'attentes lues', never: 'Attentes pas encore lues' } } as const;
-
-function Freshness({ kind, readAt, failure, running, today, onRefresh, busy }: { kind: 'agenda' | 'attentes'; readAt: string | null; failure: ReadFailure | null; running: boolean; today: string; onRefresh: () => void; busy: boolean }) {
-  const words = FRESH_WORDS[kind];
-  const readText = readAt ? `${words.read} ${atClock(readAt, today)}` : null;
-  let text: string;
-  if (running) text = 'Lecture en cours…';
-  else if (failure) text = `Lecture échouée ${atClock(failure.at, today)}${readText ? ` · ${readText}` : ''}`;
-  else if (readText) text = readText.charAt(0).toUpperCase() + readText.slice(1);
-  else text = words.never;
-  const stale = !running && (failure !== null || (readAt !== null && dayOfIso(readAt) < today));
-  return (
-    <span className="td-fresh" data-stale={stale ? '' : undefined}>
-      {stale ? <Glyph kind="TIMEOUT" /> : null}
-      <span aria-live="polite">{text}</span>
-      <button type="button" className="btn btn--sm" onClick={onRefresh} disabled={running || busy}>
-        Rafraîchir
-      </button>
-    </span>
-  );
-}
-
-function DayPanel({ agenda, orphans, now, today, actions, onRefresh, refreshBusy, refreshError }: {
-  agenda: ReturnType<typeof useAgenda>['data'];
-  orphans: DecideItem[];
-  now: number;
-  today: string;
-  actions: ActionSummary[];
-  onRefresh: () => void;
-  refreshBusy: boolean;
-  refreshError: string | null;
-}) {
+function AgendaPanel({ agenda, now, today, actions }: { agenda: AgendaView | null; now: number; today: string; actions: ActionSummary[] }) {
   const [open, setOpen] = useState<string | null>(null);
-  const available = agenda?.available === true ? agenda : null;
-  const stops = available ? stopsOf(available.meetings, today, now) : [];
+  if (!agenda || !agenda.available || !agendaShown(agenda, today)) return null;
+  const stops = stopsOf(agenda.meetings, today, now);
   const mark = nowIndex(stops);
-  const supports = stops.filter((stop) => stop.meeting.prep?.support).length;
-  const failure = available ? readFailureOf('agenda', available) : null;
+  const next = nextDayOf(agenda, today);
+  const fresh = freshnessOf('agenda', agenda, today, (iso) => atClock(iso, today), dayOfIso);
   const actionOf = (id: string): ActionSummary | null => actions.find((action) => action.id === id) ?? null;
   const nowLine = (
     <li className="td-now" aria-hidden="true" key="now">
@@ -472,76 +487,64 @@ function DayPanel({ agenda, orphans, now, today, actions, onRefresh, refreshBusy
     </li>
   );
 
-  let body: ReactNode;
-  if (agenda === null || agenda === undefined) body = <p className="td-line">Lecture de l’agenda…</p>;
-  else if (!available)
-    body = (
-      <p className="td-line">
-        Aucune source d’agenda déclarée. Un fournisseur peut en déclarer une (<span className="mono">fournit: agenda</span>) ; le reste de la page marche sans.
-      </p>
-    );
-  else if (available.readAt === null && stops.length === 0)
-    body = <p className="td-line">{available.runningRunId ? 'Première lecture de l’agenda en cours.' : 'L’agenda n’a pas encore été lu.'}</p>;
-  else if (stops.length === 0) body = <p className="td-line">Aucune réunion aujourd’hui.</p>;
-  else
-    body = (
-      <ol className="td-route" aria-label={`Réunions du jour, ${stops.length}`}>
-        {stops.flatMap((stop, index) => {
-          const key = `${stop.meeting.start}|${stop.meeting.title}`;
-          const line = (
-            <StopLine
-              key={key}
-              stop={stop}
-              now={now}
-              today={today}
-              open={open === key}
-              onToggle={() => setOpen((current) => (current === key ? null : key))}
-              action={stop.meeting.prep ? actionOf(stop.meeting.prep.actionId) : null}
-            />
-          );
-          return index === mark ? [nowLine, line] : [line];
-        })}
-        {mark === stops.length ? nowLine : null}
-      </ol>
-    );
-
   return (
-    <Panel raised tick="accent" className="td-day" aria-labelledby="td-day-t">
-      <header className="td-dayhead">
-        <h2 className="zone-head__title" id="td-day-t">
-          Aujourd’hui
+    <Panel className="home-agenda" aria-labelledby="home-agenda-t">
+      <header className="zone-head">
+        <h2 className="zone-head__title" id="home-agenda-t">
+          Agenda
         </h2>
-        {stops.length > 0 ? (
-          <span className="zone-head__count">
-            <span className="zone-head__unit">
-              {stops.length}
-              {NBSP}
-              {stops.length > 1 ? 'réunions' : 'réunion'}
-              {supports > 0 ? `, ${supports}${NBSP}${supports > 1 ? 'supports' : 'support'}` : ''}
-            </span>
+        <span className="zone-head__count" title={fresh.text}>
+          {stops.length > 0 ? <b className="num">{stops.length}</b> : null}
+          <span className="zone-head__unit">
+            {stops.length === 0 ? 'aucune réunion aujourd’hui' : stops.length > 1 ? 'réunions aujourd’hui' : 'réunion aujourd’hui'}
           </span>
-        ) : null}
-        {available ? (
-          <Freshness kind="agenda" readAt={available.readAt} failure={failure} running={available.runningRunId !== null} today={today} onRefresh={onRefresh} busy={refreshBusy} />
-        ) : null}
+          {fresh.stale ? (
+            <span className="home-stale">
+              <StatusGlyph status="TIMEOUT" />
+            </span>
+          ) : null}
+          <span className="visually-hidden"> · {fresh.text}</span>
+        </span>
       </header>
-      {refreshError ? (
-        <p className="td-err" role="alert">
-          {refreshError}
-        </p>
+      {stops.length > 0 ? (
+        <ol className="td-route" aria-label={`Réunions du jour, ${stops.length}`}>
+          {stops.flatMap((stop, index) => {
+            const key = `${stop.meeting.start}|${stop.meeting.title}`;
+            const line = (
+              <StopLine
+                key={key}
+                stop={stop}
+                now={now}
+                today={today}
+                open={open === key}
+                onToggle={() => setOpen((current) => (current === key ? null : key))}
+                action={stop.meeting.prep ? actionOf(stop.meeting.prep.actionId) : null}
+              />
+            );
+            return index === mark ? [nowLine, line] : [line];
+          })}
+          {mark === stops.length ? nowLine : null}
+        </ol>
       ) : null}
-      {body}
-      {orphans.length > 0 ? (
-        <div className="td-extra">
-          <h3 className="td-sub">Aussi pour aujourd’hui</h3>
-          <ul className="td-list">
-            {orphans.map((item) => (
-              <li key={item.run.id}>
-                <OrphanLine item={item} today={today} />
-              </li>
-            ))}
-          </ul>
-        </div>
+      {next ? (
+        <details className="home-fold">
+          <summary>
+            <Chevron />
+            <b>{nextDayLabel(next.day, today)}</b>
+            <small>{nextDaySummary(next)}</small>
+          </summary>
+          {next.meetings.length > 0 ? (
+            <ul className="td-mini">
+              {next.meetings.map((meeting) => (
+                <li key={`${meeting.start}|${meeting.title}`}>
+                  <b>{clockOf(meeting.start)}</b>
+                  <span>{meeting.title}</span>
+                  <span>{meeting.prep?.support?.state === 'ready' ? <span className="td-tag">support prêt</span> : null}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </details>
       ) : null}
     </Panel>
   );
@@ -549,38 +552,15 @@ function DayPanel({ agenda, orphans, now, today, actions, onRefresh, refreshBusy
 
 // --- Ensuite --------------------------------------------------------------------------------------------------
 
-const NEXT_SHAPES: Record<string, Shape> = { revision: 'REV', recette: 'REC', pieces: 'PJ', brouillon: 'DOC' };
-const NEXT_LABELS: Record<string, string> = { revision: 'Révision à valider', recette: 'Recette', pieces: 'Pièces à trier', brouillon: 'Brouillon' };
-
-function NextLine({ item, now, today }: { item: DecideItem; now: number; today: string }) {
-  const { title, action } = itemTitle(item);
-  const chip = kindChip(item);
-  const due = item.kind === 'brouillon' ? echeanceLabel(item.echeance, today) : null;
-  return (
-    <Link to={decidePath(item.run.id)} className="td-row">
-      <TdSlot kind={NEXT_SHAPES[item.kind] ?? 'DOC'} tone="n" />
-      <span className="td-row__main">
-        <span className="td-row__title">{title}</span>
-        <span className="td-row__meta">
-          {[NEXT_LABELS[item.kind] ?? item.kind, chip, action].filter(Boolean).join(' · ')}
-          {due ? <Due label={due} /> : null}
-        </span>
-      </span>
-      <span className="td-row__side">{sinceLabel(item.waitingSince, now)}</span>
-    </Link>
-  );
-}
-
 function AttenteLine({ item, today }: { item: AttenteView; today: string }) {
   const since = sinceDayLabel(item.since, today);
   return (
     <a className="td-row" href={item.url} target="_blank" rel="noopener noreferrer">
-      <TdSlot kind="AT" tone="w" />
       <span className="td-row__main">
         <span className="td-row__title">{item.title}</span>
         <span className="td-row__meta">
-          <span className="td-tag">{item.source}</span>
-          <span>{item.author ? `${item.author} attend votre réponse` : 'Une réponse est attendue'}</span>
+          {item.author ? `${item.author} attend votre réponse dans ${item.source}` : `Une réponse est attendue dans ${item.source}`}
+          {item.excerpt ? ' :' : '.'}
         </span>
         {item.excerpt ? <q className="td-quote">{item.excerpt}</q> : null}
       </span>
@@ -593,97 +573,43 @@ function AttenteLine({ item, today }: { item: AttenteView; today: string }) {
   );
 }
 
-function NextPanel({ queue, attentes, feed, refresh, agenda, now, today }: {
-  queue: DecideItem[];
-  attentes: AttenteView[];
-  /** Vue des attentes : sa fraîcheur et « Rafraîchir » s'affichent dès qu'une source est déclarée. */
-  feed: ReturnType<typeof useAttentes>['data'];
-  refresh: FeedRefresh;
-  agenda: ReturnType<typeof useAgenda>['data'];
-  now: number;
-  today: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const next = nextDayOf(agenda, today);
-  const count = queue.length + attentes.length;
-  const source = feed?.available === true ? feed : null;
+function EnsuitePanel({ attentes, today }: { attentes: ReturnType<typeof useAttentes>['data']; today: string }) {
+  const [all, setAll] = useState(false);
+  if (!attentes || !attentes.available || attentes.items.length === 0) return null;
+  const items = sortedAttentes(attentes.items);
+  const shown = all ? items : items.slice(0, ENSUITE_SHOWN);
+  const fresh = freshnessOf('attentes', attentes, today, (iso) => atClock(iso, today), dayOfIso);
   return (
-    <Panel className="td-next" aria-labelledby="td-next-t">
-      <ZoneHeader title="Ensuite" id="td-next-t" count={count} unit="en attente" />
-      {queue.length > 0 ? (
-        <div className="td-group">
-          <h3 className="td-sub">À décider</h3>
-          <ul className="td-list">
-            {queue.map((item) => (
-              <li key={item.run.id}>
-                <NextLine item={item} now={now} today={today} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {source || attentes.length > 0 ? (
-        <div className="td-group">
-          <div className="td-subhead">
-            <h3 className="td-sub">Attendu ailleurs</h3>
-            {source ? (
-              <Freshness
-                kind="attentes"
-                readAt={source.readAt}
-                failure={readFailureOf('attentes', source)}
-                running={source.runningRunId !== null}
-                today={today}
-                onRefresh={refresh.run}
-                busy={refresh.busy}
-              />
+    <Panel className="home-ensuite" aria-labelledby="home-ensuite-t">
+      <details className="home-fold home-fold--panel">
+        <summary title={fresh.text}>
+          <Chevron />
+          <h2 className="home-fold__title" id="home-ensuite-t">
+            Ensuite
+          </h2>
+          <small>
+            {ensuiteSummary(items, today)}
+            {fresh.stale ? (
+              <span className="home-stale">
+                <StatusGlyph status="TIMEOUT" />
+              </span>
             ) : null}
-          </div>
-          {refresh.error ? (
-            <p className="td-err" role="alert">
-              {refresh.error}
-            </p>
-          ) : null}
-          {attentes.length > 0 ? (
-            <ul className="td-list">
-              {attentes.map((item) => (
-                <li key={item.url}>
-                  <AttenteLine item={item} today={today} />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="td-line">Aucune mention sans réponse.</p>
-          )}
-        </div>
-      ) : null}
-      {count === 0 && !source ? <p className="td-line">Rien d’autre en attente.</p> : null}
-      {next ? (
-        <>
-          <button type="button" className="td-fold" aria-expanded={open} aria-controls="td-tomorrow" onClick={() => setOpen((value) => !value)}>
-            <svg className="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-              <path d="M7.5 4.5l5.5 5.5-5.5 5.5" />
-            </svg>
-            <span>
-              <b>{nextDayLabel(next.day, today)}</b>
-              <small>{nextDaySummary(next)}</small>
-            </span>
-            <span className="td-fold__go">{open ? 'Replier' : 'Ouvrir'}</span>
+            <span className="visually-hidden"> · {fresh.text}</span>
+          </small>
+        </summary>
+        <ul className="td-list">
+          {shown.map((item) => (
+            <li key={item.url}>
+              <AttenteLine item={item} today={today} />
+            </li>
+          ))}
+        </ul>
+        {items.length > ENSUITE_SHOWN ? (
+          <button type="button" className="more-btn" aria-expanded={all} onClick={() => setAll((value) => !value)}>
+            {all ? 'Replier' : `Voir les ${items.length - ENSUITE_SHOWN}${NBSP}autres`}
           </button>
-          <div className="td-fold-body" id="td-tomorrow" hidden={!open}>
-            {open && next.meetings.length > 0 ? (
-              <ul className="td-mini">
-                {next.meetings.map((meeting) => (
-                  <li key={`${meeting.start}|${meeting.title}`}>
-                    <b>{clockOf(meeting.start)}</b>
-                    <span>{meeting.title}</span>
-                    <span>{meeting.prep?.support?.state === 'ready' ? <span className="td-tag">support prêt</span> : null}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        </>
-      ) : null}
+        ) : null}
+      </details>
     </Panel>
   );
 }
@@ -714,52 +640,69 @@ function useDayRefresh(kind: 'agenda' | 'attentes', view: Parameters<typeof want
   }, [kind, view, today, visible]);
 }
 
-interface FeedRefresh {
-  run: () => void;
-  busy: boolean;
-  error: string | null;
+/** Ids arrivés pendant que l'Accueil est affiché (pas ceux du premier chargement) : leur marque de non-lu s'allume. */
+function useArrivals(items: readonly InboxItem[] | null): ReadonlySet<string> {
+  const known = useRef<Set<string> | null>(null);
+  const arrived = useRef(new Set<string>());
+  if (items) {
+    if (known.current === null) known.current = new Set(items.map((item) => item.id));
+    else
+      for (const item of items) {
+        if (!known.current.has(item.id)) {
+          known.current.add(item.id);
+          arrived.current.add(item.id);
+        }
+      }
+  }
+  return arrived.current;
 }
 
-/** « Rafraîchir » d'une source : relance la lecture, puis relit la vue. */
-function useFeedRefresh(kind: 'agenda' | 'attentes', reload: () => void): FeedRefresh {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const run = (): void => {
-    setBusy(true);
-    setError(null);
-    refreshFeed(kind)
-      .then(() => reload())
-      .catch((err: unknown) => setError(errMessage(err)))
-      .finally(() => setBusy(false));
-  };
-  return { run, busy, error };
+/**
+ * Heure du premier échec « serveur tombé » de la santé (réseau, 502-504), tant qu'il dure ; null dès qu'une lecture
+ * aboutit. Sur l'Accueil, « Ce qui bloque » dit alors « iZy OS ne répond plus » à la place du bandeau.
+ */
+function useUnreachableSince(error: Error | null): string | null {
+  const [since, setSince] = useState<string | null>(null);
+  const down = error !== null && isUnreachable(error);
+  useEffect(() => {
+    setSince((current) => (down ? (current ?? new Date().toISOString()) : null));
+  }, [down]);
+  return since;
 }
 
 export function TodayView() {
   const now = useNow(NOW_TICK_MS);
   const today = localDayOf(new Date(now));
   const persona = usePersona();
-  const izy = useIzyView();
-  const decide = useDecide().state;
-  const queue = useMemo(() => decide.data?.items ?? [], [decide.data]);
+  const link = useLinkState();
+  const decideQuery = useDecide().state;
+  const queue = decideQuery.data;
+  const { state: inbox, refresh, zeroPlayed } = useInbox();
   const agenda = useAgenda();
   const attentes = useAttentes();
-  const todo = useTodo();
   const health = useHealth();
   const actions = useActions();
-  const inbox = useInbox().state;
+  const subjects = useSubjects();
   const running = useRuns(RUNNING).data?.items ?? [];
-  // Le run en cours ne nourrit que la bulle : pas de ligne « run en cours » ici (D347, le Dashboard la porte).
-  const live: RunSummary | null = running.find((run) => !run.queued) ?? null;
-  const screenError = useScreenError(decide.error, 'La file « À décider » n’a pas pu être lue.');
+  // Runs d'hier et d'aujourd'hui : pannes des dernières 24 h et leurs relances, dernier run fini. La requête change une fois par jour.
+  const since = localDayKey(now - DAY_MS);
+  const recentFilters = useMemo<RunFilters>(() => ({ from: since, limit: 500 }), [since]);
+  const recent = useRuns(recentFilters).data?.items ?? null;
+  const lastRecent = recent ? lastFinished(recent) : null;
+  const latest = useRuns(LATEST, recent !== null && lastRecent === null).data?.items ?? [];
+  const last = lastRecent ?? lastFinished(latest);
   const visible = useVisible();
-  const agendaRefresh = useFeedRefresh('agenda', agenda.reload);
-  const attentesRefresh = useFeedRefresh('attentes', attentes.reload);
+  const unreachableSince = useUnreachableSince(health.error);
 
   useDayRefresh('agenda', agenda.data, today, visible);
   useDayRefresh('attentes', attentes.data, today, visible);
 
-  // Santé de « Ce qui bloque » : relue au même rythme que le bandeau du serveur, onglet visible, pour ne pas le contredire.
+  // Retour à l'Accueil : la boîte se relit tout de suite, sans attendre le prochain tick.
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  // Santé de « Ce qui bloque » : relue au même rythme que le bandeau des autres écrans, onglet visible.
   const reloadHealth = health.reload;
   useEffect(() => {
     if (!visible) return;
@@ -767,59 +710,70 @@ export function TodayView() {
     return () => clearInterval(timer);
   }, [visible, reloadHealth]);
 
-  const oubliJours = persona.reglages.oubli_jours > 0 ? persona.reglages.oubli_jours : 3;
-  const inboxItems = useMemo(() => (inbox.data ? outsideQueue(inbox.data.items, decide.data) : null), [inbox.data, decide.data]);
-  const overdue = useMemo(
-    () => (inboxItems ?? []).filter((item) => item.readAt === null && now - arrival(item) > oubliJours * DAY_MS).sort((a, b) => arrival(a) - arrival(b)),
-    [inboxItems, now, oubliJours],
-  );
+  // Serveur injoignable : « Ce qui bloque » le dit seul, les encarts d'écran se taisent (une seule annonce par panne).
+  const screenError = useScreenError(unreachableSince ? null : (decideQuery.error ?? inbox.error), 'L’Accueil n’a pas pu être lu en entier.');
 
-  const healthErrors = (health.data?.errors ?? []).filter((error) => error.level !== 'warning');
-  const failures = [readFailureOf('agenda', agenda.data), readFailureOf('attentes', attentes.data), readFailureOf('todo', todo.data)].filter(
-    (failure): failure is ReadFailure => failure !== null,
+  const failures = useMemo(() => (recent ? recentFailures(recent, now) : []), [recent, now]);
+  const issues = blockingIssues(health.data?.errors ?? [], unreachableSince);
+  const watch = watchIssues(health.data?.errors ?? [], unreachableSince);
+  const rows = blockRows(issues, failures, queue);
+
+  const oubliJours = persona.reglages.oubli_jours > 0 ? persona.reglages.oubli_jours : 3;
+  const shownFailures = useMemo(() => new Set(failures.map((run) => run.id)), [failures]);
+  const items = useMemo(() => rereadItems(inbox.data?.items ?? null, queue, shownFailures), [inbox.data, queue, shownFailures]);
+  const overdue = useMemo(
+    () => (items ?? []).filter((item) => item.readAt === null && now - arrival(item) > oubliJours * DAY_MS),
+    [items, now, oubliJours],
   );
-  const meetings = agenda.data?.available ? agenda.data.meetings : [];
-  const plan = planQueue(queue, today, carriedRunIds(meetings.filter((meeting) => meeting.day === today)));
-  const attenteItems = attentes.data?.available ? sortedAttentes(attentes.data.items) : [];
+  const arrivals = useArrivals(inbox.data?.items ?? null);
+  const live = running.find((run) => !run.queued) ?? null;
+  const next = useMemo(() => passages(actions.data?.items ?? [], now)[0] ?? null, [actions.data, now]);
+  const subjectTitle = (id: string | null | undefined): string | null => (id ? (subjects.data?.items.find((item) => item.id === id)?.title ?? null) : null);
+
+  // Inbox zero : iZy joue ses confettis une fois par passage à zéro, la neige retombe (#82).
+  const empty = items === null || inbox.error ? null : items.length === 0;
+  const [zeroKey, setZeroKey] = useState(0);
+  const zeroArmed = useRef(!zeroPlayed.current);
+  const [snowKey, setSnowKey] = useState(0);
+  const previousEmpty = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (empty === null) return;
+    if (!empty) zeroArmed.current = true;
+    else if (zeroArmed.current) {
+      zeroArmed.current = false;
+      setZeroKey((key) => key + 1);
+    }
+    const before = previousEmpty.current;
+    previousEmpty.current = empty;
+    setSnowKey((key) => snowKeyAfter(before, empty, key));
+  }, [empty]);
 
   return (
-    <main className="page page--today">
+    <main className="page page--home">
       {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}
-      <div className="td">
-        <div className="td-top">
-          <section className="td-hello" aria-label="iZy">
-            <div className="td-hello__fig">
-              <IzyFigure state={izy.state} size="var(--td-izy-size)" mark={izy.mark} label={`iZy, ${IZY_STATE_LABELS[izy.state]}`} blink />
-            </div>
-            <p className="td-hello__state" aria-hidden="true">
-              iZy · <b>{IZY_STATE_LABELS[izy.state]}</b>
-            </p>
-            <div className="td-hello__right">
-              <h1 className="td-h1" ref={screenTitleRef} tabIndex={-1}>
-                Aujourd’hui
-                <small>
-                  {longDayLabel(today)} · {clockOf(new Date(now).toISOString())}
-                </small>
-              </h1>
-              <HomeBubble persona={persona} live={live} inbox={inboxItems} overdue={overdue} />
-            </div>
-          </section>
-          <BlockPanel health={healthErrors} failures={failures} queue={queue} now={now} today={today} />
-        </div>
-        <div className="td-main">
-          <DayPanel
-            agenda={agenda.data}
-            orphans={plan.today}
+      <div className="home">
+        <Hello today={today} now={now} zeroKey={zeroKey} bubble={<HomeBubble persona={persona} live={live} inbox={items} overdue={overdue} />} />
+        <BlockPanel rows={rows} watch={watch} now={now} />
+        <div className="home-pair">
+          <HomeMission running={running} last={last} subjectTitle={subjectTitle} next={next} now={now} />
+          <HomeInbox
+            items={inbox.loading && !inbox.data ? null : items}
+            failed={inbox.error !== null}
+            overdue={overdue.length}
+            oubliJours={oubliJours}
+            arrivals={arrivals}
+            zeroPlayed={zeroPlayed}
+            refresh={refresh}
             now={now}
-            today={today}
-            actions={actions.data?.items ?? []}
-            onRefresh={agendaRefresh.run}
-            refreshBusy={agendaRefresh.busy}
-            refreshError={agendaRefresh.error}
           />
-          <NextPanel queue={plan.next} attentes={attenteItems} feed={attentes.data} refresh={attentesRefresh} agenda={agenda.data} now={now} today={today} />
+        </div>
+        <HomeSubjects data={subjects.data} waiting={isWaiting(subjects.loading, subjects.data, subjects.error, link)} now={now} />
+        <div className="home-pair home-pair--soft">
+          <AgendaPanel agenda={agenda.data} now={now} today={today} actions={actions.data?.items ?? []} />
+          <EnsuitePanel attentes={attentes.data} today={today} />
         </div>
       </div>
+      <Snowfall playKey={snowKey} />
     </main>
   );
 }

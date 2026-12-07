@@ -14,21 +14,20 @@ export const UNSTYLED_CLASSES = ['ordre__section', 'launchform__note'];
 export const DETAIL_TEMPLATES: Record<DetailTemplateId, { classes: string[] }> = {
   subject: {
     classes: [
-      'subj-band', 'crumbs', 'subj-head__title', 'subj-head__meta', 'subj-chips', 'nx', 'nx__title', 'nx__step',
+      'subj-band', 'crumbs', 'subj-head__title', 'subj-head__meta', 'subj-pills', 'subj-head__links', 'nx', 'nx__title', 'nx__step',
       'nx__name', 'nx__why', 'nx__acts', 'nx__hint', 'zone-head', 'zone-head__title', 'zone-head__count', 'num',
       'zone-head__unit', 'tl', 'tl__scroll', 'tl__track', 'tl__stations', 'tl-st', 'tl-st__mark', 'tl-st__label',
       'tl-st__state', 'tl-fd', 'tl-fd__head', 'tl-fd__label', 'tl-fd__plate', 'tl-fd__sub', 'tl-fd__body', 'tl-none',
       'tl-ge', 'tl-fd__walk', 'docs', 'docs-group', 'docs-group__head', 'docs-group__title', 'docs-group__state',
       'docs-group__count', 'docs-list', 'doc', 'doc__main', 'doc__name', 'doc__sub', 'doc__run', 'doc__actions',
-      'docs-foot', 'panel',
+      'docs-group__icon', 'docs-acts', 'docs-act', 'zfold', 'zfold__summary', 'zfold__title', 'panel',
     ],
   },
   form: {
     classes: [
-      'ordre__head', 'ordre__id', 'ordre__title', 'ordre__slug', 'ordre__desc', 'ordre__fiche', 'ordre__last',
-      'launchform', 'ordre__sub', 'mono', 'launchform__fields', 'field', 'fieldrow', 'fieldrow__head',
-      'field__label', 'fieldrow__label', 'fieldrow__tags', 'fieldrow__tag', 'input', 'field__hint', 'prevol',
-      'prevol__item', 'launchform__bar', 'launchform__go', 'btn-reason', 'launchform__hint',
+      'ordre__head', 'ordre__title', 'awhat', 'awhat__lead', 'ordre__facts', 'ordre__runner', 'ordre__lastline', 'ordre__last',
+      'launchform', 'launchform__fields', 'field', 'fieldrow', 'fieldrow__head', 'field__label', 'fieldrow__label', 'fieldrow__tags',
+      'fieldrow__tag', 'input', 'field__hint', 'mono', 'launchform__bar', 'launchform__go', 'btn-reason', 'launchform__hint',
     ],
   },
   preview: { classes: ['prose', 'prose--document'] },

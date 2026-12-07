@@ -2,7 +2,7 @@
 
 L'écran **Qualité** (`/qualite`) dit, action par action, ce que je prends tel quel, ce que je retouche, ce que je rejette, et si ça s'améliore. Je l'ouvre :
 
-- par le bouton **Qualité** au bout de la barre de filtres d'Actions (l'onglet Actions reste allumé) ;
+- par le lien **Qualité des actions** en pied de la liste de Lancer (l'onglet Lancer reste allumé) ;
 - par le lien **Toute la qualité** du bloc Qualité de la fiche d'une action : l'écran s'ouvre sur cette action, dépliée ;
 - par la palette (`Ctrl+K`, « qualité ») ; « qualité » suivi d'un mot du nom ou du fournisseur d'une action propose « Qualité · <action> », qui ouvre l'écran sur elle ;
 - par l'adresse : `/qualite?action=<id>` déplie l'action.

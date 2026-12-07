@@ -122,7 +122,7 @@ describe('branchements', () => {
     const view = read('components', 'RunDetailView.tsx');
     assert.match(view, /run\.declenchements && run\.declenchements\.length > 0 \? <Declenchements items=\{run\.declenchements\} \/>/);
     assert.ok(view.indexOf('id="cr-title"') < view.indexOf('<Declenchements'));
-    assert.ok(view.indexOf('<Declenchements') < view.indexOf('<RunExtras run={run} />\n        </div>'));
+    assert.ok(view.indexOf('<Declenchements') < view.indexOf('<RunTech run={run}'));
   });
   it('le panneau est un tableau à quatre colonnes avec les glyphes de statut', () => {
     const panel = read('components', 'Declenchements.tsx');

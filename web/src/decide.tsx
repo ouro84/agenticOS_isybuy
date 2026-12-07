@@ -1,4 +1,4 @@
-// Source unique de la file « À décider » (#41, ADR-0038) : l'écran `/decider` et, plus tard, les compteurs lisent la même
+// Source unique de la file « À décider » (#41, ADR-0038) : le filtre « À décider » de Runs (`/runs?view=a-decider`) et les compteurs lisent la même
 // requête. Rechargée sur les événements du flux (run, removed, rescan, hello), au plus une fois par 500 ms, et sur le
 // `tick` de repli quand le flux est coupé : même mécanique que `inbox.tsx`.
 // Le lot en cours (envoi en série, D190) vit ici, pas dans l'écran : changer d'écran ne le coupe pas, et son résultat

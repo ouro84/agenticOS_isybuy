@@ -1,6 +1,7 @@
-// Barre haute sans débordement horizontal (#158) : au-dessus de 880 px, la barre se resserre par paliers cumulatifs tant
+// Barre haute sans débordement horizontal (#158, revu par ADR-0059) : la barre se resserre par paliers cumulatifs tant
 // que ses outils dépassent son bord intérieur, au lieu de seuils fixes en largeur de fenêtre (la barre de défilement
-// verticale et la pastille d'autonomie faisaient déborder la barre à 1440, 1600, 1680 et 1940 px).
+// verticale et la pastille d'autonomie faisaient déborder la barre à 1440, 1600, 1680 et 1940 px). Avec quatre onglets,
+// les libellés des onglets et « Commandes » cèdent en dernier, et seulement aux fenêtres étroites.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -43,17 +44,33 @@ describe('feuilles : plus de seuil fixe en largeur de fenêtre au-dessus de 880 
       assert.doesNotMatch(styles + autonomy, new RegExp(`max-width:\\s*${width}`));
     });
   }
-  it('chaque palier a sa règle, sous (width > 880px), complément exact de max-width: 880px', () => {
+  it('chaque palier a sa règle, hors de toute requête de largeur (le hook mesure à toutes les largeurs)', () => {
     for (let level = 1; level <= TOPBAR_FIT_MAX; level++) {
-      assert.match(styles + autonomy, new RegExp(`\\.topbar__inner--fit${level}\\b`), `palier ${level}`);
+      assert.match(styles, new RegExp(`\\.topbar__inner--fit${level}\\b`), `palier ${level}`);
     }
-    assert.match(styles, /@media \(width > 880px\)/);
+    assert.doesNotMatch(styles, /@media \(width > 880px\)/);
+    assert.doesNotMatch(autonomy, /topbar__inner--fit/, 'la pastille d’autonomie a quitté la barre (ADR-0059)');
   });
-  it('sous 881 px, compteurs, libellés longs et « Commandes » restent masqués comme avant', () => {
-    const small = styles.slice(styles.indexOf('@media (max-width: 880px)'));
-    for (const sel of ['.topbar__counters', '.topbar__counter-label', '.nav__long', '.topbar__cmd-label']) {
-      assert.ok(small.includes(sel), sel);
+  it('ordre des paliers : touche Ctrl K, pictogrammes, nom de marque, « Commandes », libellés des onglets en dernier', () => {
+    assert.match(styles, /\.topbar__inner--fit1 \.topbar__cmd \.kbd\s*\{[^}]*display:\s*none/);
+    assert.match(styles, /\.topbar__inner--fit2 \.nav__link \.icon\s*\{[^}]*display:\s*none/);
+    assert.match(styles, /\.topbar__inner--fit3 \.brand__name\s*\{[^}]*clip-path:\s*inset\(50%\)/);
+    assert.match(styles, /\.topbar__inner--fit4 \.topbar__cmd-label\s*\{[^}]*display:\s*none/);
+    assert.match(styles, new RegExp(`\\.topbar__inner--fit${TOPBAR_FIT_MAX} \\.nav__text\\s*\\{[^}]*clip-path:\\s*inset\\(50%\\)`));
+  });
+  it('aucune règle de largeur ne masque les libellés des onglets ni « Commandes » (ils restent visibles à 1440 px)', () => {
+    for (const m of styles.matchAll(/@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)) {
+      assert.doesNotMatch(m[1], /\.nav__text\s*\{[^}]*clip-path/, m[0].slice(0, 40));
+      assert.doesNotMatch(m[1], /\.topbar__cmd-label[^{]*\{[^}]*display:\s*none/, m[0].slice(0, 40));
     }
+  });
+  it('les compteurs, « en direct », le son et le thème ont quitté la barre (ADR-0059)', () => {
+    for (const gone of ['topbar__counter', 'nav__long', 'nav__live', 'nav__decide', 'nav__run', 'topbar__sound']) {
+      assert.ok(!styles.includes(gone), `styles.css : ${gone}`);
+      assert.ok(!header.includes(gone), `Header.tsx : ${gone}`);
+    }
+    assert.ok(!header.includes('toggleTheme'), 'thème hors de la barre');
+    assert.ok(!header.includes('AutonomyPill'), 'pastille d’autonomie hors de la barre');
   });
   it('la barre haute branche le hook sur son conteneur intérieur', () => {
     assert.match(header, /useTopbarFit\(/);

@@ -3,7 +3,7 @@
 // Le gabarit dessine la forme « terminé », la plus fréquente à l'ouverture (on y vient d'un CR à relire).
 // Maquette validée : C:\dev\maquettes-m7\78\run.html.
 
-export type RunTemplateId = 'page' | 'finale' | 'rewards' | 'report' | 'fiche';
+export type RunTemplateId = 'page' | 'finale' | 'gestures' | 'report' | 'fiche';
 
 export const RUN_TEMPLATES: Record<RunTemplateId, { classes: string[] }> = {
   /** Pile des zones du run, la même pour le squelette et le contenu : même espacement, rien ne saute. */
@@ -12,17 +12,12 @@ export const RUN_TEMPLATES: Record<RunTemplateId, { classes: string[] }> = {
   finale: {
     classes: ['run-finale', 'run-finale__izy', 'run-finale__verdict', 'run-finale__over', 'run-finale__stampwrap', 'run-finale__name', 'run-finale__say'],
   },
-  /** Bilan : quatre cartes. */
-  rewards: { classes: ['run-rewards', 'run-reward', 'run-reward__k', 'run-reward__v', 'run-reward__s'] },
-  /** Compte rendu : en-tête de zone, métadonnées, texte type, gestes. */
-  report: {
-    classes: [
-      'run-grid', 'run-main', 'zone-head', 'zone-head__title', 'zone-head__count', 'zone-head__unit', 'mono', 'meta',
-      'meta__summary', 'meta__count', 'num', 'run-report__body', 'prose', 'next', 'next__bar', 'next__reasons', 'btn-reason',
-    ],
-  },
-  /** Fiche latérale : lignes action, fournisseur, horaires, session, état de lecture. */
-  fiche: { classes: ['run-side', 'run-kv', 'run-kv__params', 'run-kv__session', 'run-read', 'run-read__state'] },
+  /** Barre de gestes, au-dessus du compte rendu (#131). */
+  gestures: { classes: ['run-gestures', 'next', 'next__bar'] },
+  /** Compte rendu : en-tête de zone, texte type. */
+  report: { classes: ['run-grid', 'run-main', 'zone-head', 'zone-head__title', 'run-report__body', 'prose'] },
+  /** Fiche latérale réduite : paramètres, début, état de lecture. */
+  fiche: { classes: ['run-side', 'run-kv', 'run-kv__params', 'run-read', 'run-read__state'] },
 };
 
 /** Classes écrites par le gabarit mais définies hors de web/src/*.css (feuille de la figure d'iZy). */

@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { clampVolume, createPrefsStore, DEFAULT_PREFS, parsePrefs, PREFS_KEY, VISIT_KEY } from '../web/src/prefs.ts';
+import { clampVolume, createPrefsStore, DEFAULT_PREFS, parsePrefs, PREFS_KEY } from '../web/src/prefs.ts';
 import type { StorageEventTarget, StorageLike } from '../web/src/prefs.ts';
 
 class FakeStorage implements StorageLike {
@@ -222,27 +222,3 @@ describe('autre onglet', () => {
   });
 });
 
-describe('dernière ouverture de la Boîte', () => {
-  it('jamais ouverte : null ; touchVisit écrit l’horodatage dans sa clé, hors des préférences', () => {
-    const storage = new FakeStorage();
-    const store = createPrefsStore({ storage, target: null });
-    assert.equal(store.getVisit(), null);
-    store.touchVisit(1_700_000_000_000);
-    assert.equal(store.getVisit(), 1_700_000_000_000);
-    assert.equal(storage.data.get(VISIT_KEY), '1700000000000');
-    assert.equal(storage.data.has(PREFS_KEY), false);
-    assert.equal(createPrefsStore({ storage, target: null }).getVisit(), 1_700_000_000_000, 'relu au chargement suivant');
-  });
-
-  it('valeur illisible ou stockage en panne : null, puis valeur de session', () => {
-    const storage = new FakeStorage();
-    storage.data.set(VISIT_KEY, 'hier');
-    const store = createPrefsStore({ storage, target: null });
-    assert.equal(store.getVisit(), null);
-    storage.failReads = true;
-    storage.failWrites = true;
-    assert.equal(store.getVisit(), null);
-    store.touchVisit(42);
-    assert.equal(store.getVisit(), 42);
-  });
-});

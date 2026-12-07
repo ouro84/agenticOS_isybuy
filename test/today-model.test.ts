@@ -1,32 +1,41 @@
-// Modèle de l'écran « Aujourd'hui » (#48, ADR-0055) : bande « Ce qui bloque » et son plafond (D335, D349), route du jour
-// (D336, D347), répartition de la file (D337), prochain jour (D343), relecture d'un cache de la veille (D339), et la route
-// `/dashboard` qui garde l'ancien accueil (D332).
+// Modèle de l'Accueil (ADR-0059 ; #48, ADR-0055) : « Ce qui bloque » (problèmes du poste, pannes récentes, décisions en
+// une ligne), « À relire » hors file et hors pannes, dernier run fini, agenda (route du jour, jour suivant, fraîcheur en
+// infobulle, bloc masqué sans source), « Ensuite » replié, relecture d'un cache de la veille (D339), et la route
+// `/dashboard` fondue dans l'Accueil.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { AgendaView, HealthError, MeetingView } from '../web/src/api.ts';
-import type { DecideItem, DecideKind } from '../web/src/decideApi.ts';
-import { DASHBOARD_PATH, dashboardPath, homePath, parseRoute } from '../web/src/routes.ts';
+import type { AgendaView, HealthError, MeetingView, RunSummary } from '../web/src/api.ts';
+import type { DecideItem, DecideKind, DecideQueue } from '../web/src/decideApi.ts';
+import { SERVER_UNREACHABLE_ID } from '../web/src/health.ts';
+import { LEGACY_DASHBOARD_PATH, dashboardPath, homePath, parseRoute } from '../web/src/routes.ts';
 import {
-  BLOCK_CAP,
-  blockBand,
-  carriedRunIds,
+  agendaShown,
+  blockRows,
+  blockingIssues,
   daysBetween,
+  decisionsText,
   durationLabel,
+  ensuiteSummary,
+  failuresText,
+  freshnessOf,
+  lastFinished,
   nextDayLabel,
   nextDayOf,
   nextDaySummary,
   nowIndex,
-  planQueue,
   readFailureOf,
+  recentFailures,
+  rereadItems,
   sinceDayLabel,
   sinceLabel,
   sortedAttentes,
   stopsOf,
   wantsDayRefresh,
+  watchIssues,
 } from '../web/src/todayModel.ts';
 
-const NBSP = ' ';
+const NBSP = ' ';
 
 function item(id: string, kind: DecideKind, waitingSince: string, echeance: string | null = null): DecideItem {
   return {
@@ -39,7 +48,27 @@ function item(id: string, kind: DecideKind, waitingSince: string, echeance: stri
   };
 }
 
-const health = (id: string): HealthError => ({ id, message: `Panne ${id}`, at: '2026-12-04T07:58:00Z' });
+const queueOf = (items: DecideItem[]): DecideQueue => ({ items, total: items.length, byKind: {} as DecideQueue['byKind'] });
+
+const health = (id: string, level?: 'warning'): HealthError => ({ id, message: `Panne ${id}`, at: '2026-12-04T07:58:00Z', ...(level ? { level } : {}) });
+
+function run(id: string, status: RunSummary['status'], endedAt: string | null, over: Partial<RunSummary> = {}): RunSummary {
+  return {
+    id,
+    actionId: id,
+    label: `Action ${id}`,
+    provider: 'p',
+    runner: 'claude',
+    status,
+    cause: null,
+    createdAt: endedAt ?? '2026-12-04T00:00:00Z',
+    startedAt: null,
+    endedAt,
+    readAt: null,
+    replayOf: null,
+    ...over,
+  } as RunSummary;
+}
 
 function meeting(start: string, end: string, title: string, day = '2026-12-04', support: NonNullable<MeetingView['prep']>['support'] = null): MeetingView {
   return { start, end, title, url: null, day, prep: support ? { actionId: 'prep', label: 'Préparation', param: 'date', launchable: true, support } : null };
@@ -56,40 +85,126 @@ const feed = (over: Partial<{ readAt: string | null; runningRunId: string | null
   ...over,
 });
 
-describe('Ce qui bloque (D335, D349)', () => {
-  it('santé et lectures d’abord, puis questions et propositions, la plus ancienne d’abord ; révisions et brouillons exclus', () => {
-    const queue = [
-      item('q2', 'question', '2026-12-04T08:00:00Z'),
-      item('rev', 'revision', '2026-12-01T08:00:00Z'),
-      item('p1', 'proposition', '2026-12-03T08:00:00Z'),
-      item('b', 'brouillon', '2026-12-02T08:00:00Z'),
+describe('Ce qui bloque (ADR-0059)', () => {
+  const now = Date.parse('2026-12-04T10:00:00Z');
+
+  it('pannes récentes : PANNE, ECHEC, TIMEOUT de moins de 24 h, non lues, non rejouées ; la plus récente d’abord', () => {
+    const runs = [
+      run('old', 'PANNE', '2026-12-03T09:00:00Z'),
+      run('read', 'ECHEC', '2026-12-04T08:00:00Z', { readAt: '2026-12-04T08:30:00Z' }),
+      run('replayed', 'TIMEOUT', '2026-12-04T07:00:00Z'),
+      run('replay', 'OK', '2026-12-04T07:30:00Z', { replayOf: 'replayed' }),
+      run('ok', 'OK', '2026-12-04T09:00:00Z'),
+      run('a', 'PANNE', '2026-12-04T06:00:00Z'),
+      run('b', 'TIMEOUT', '2026-12-04T09:30:00Z'),
     ];
-    const failure = readFailureOf('agenda', feed({ lastFailure: { runId: 'rf', at: '2026-12-04T07:02:00Z', status: 'PANNE' } }))!;
-    const band = blockBand([health('login')], [failure], queue);
-    assert.deepEqual(band.rows.map((row) => row.key), ['h:login', 'r:agenda', 'd:p1', 'd:q2']);
-    assert.equal(band.total, 4);
-    assert.equal(band.more, 0);
+    assert.deepEqual(recentFailures(runs, now).map((r) => r.id), ['b', 'a']);
   });
 
-  it('plafond de cinq : les questions et propositions en trop sont comptées, la santé n’est jamais coupée', () => {
-    const queue = Array.from({ length: 9 }, (_, i) => item(`q${i}`, i % 2 ? 'proposition' : 'question', `2026-12-0${1 + (i % 3)}T0${i}:00:00Z`));
-    const band = blockBand([health('a')], [], queue);
-    assert.equal(BLOCK_CAP, 5);
-    assert.equal(band.rows.length, 5);
-    assert.equal(band.total, 10);
-    assert.equal(band.more, 5);
-    const many = blockBand(['a', 'b', 'c', 'd', 'e', 'f'].map(health), [], queue);
-    assert.equal(many.rows.length, 6, 'six erreurs de santé, aucune coupée');
-    assert.equal(many.more, 9);
+  it('problèmes du poste : seulement ce qui bloque un geste ; « iZy OS ne répond plus » remplace la liste', () => {
+    assert.deepEqual(
+      blockingIssues([health('connecteur:outlook'), health('claude-lent'), health('login', 'warning')], null).map((i) => i.error.id),
+      ['connecteur:outlook'],
+    );
+    const down = blockingIssues([health('connecteur:outlook')], '2026-12-04T09:58:00Z');
+    assert.deepEqual(down.map((i) => i.error.id), [SERVER_UNREACHABLE_ID]);
+    assert.equal(down[0].headline, 'iZy OS ne répond plus.');
   });
 
+  it('points à surveiller : le reste de la santé, repliés à part ; aucun quand le serveur ne répond plus', () => {
+    const errors = [health('connecteur:outlook'), health('claude-lent'), health('login', 'warning')];
+    assert.deepEqual(watchIssues(errors, null).map((i) => i.error.id), ['claude-lent', 'login']);
+    assert.deepEqual(watchIssues(errors, '2026-12-04T09:58:00Z'), []);
+  });
+
+  it('pannes en une ligne : la cause d’une panne seule, les actions de plusieurs', () => {
+    const one = failuresText([run('a', 'TIMEOUT', 'x', { label: 'Relevé Datadog', cause: 'délai de 30 min dépassé' })]);
+    assert.equal(one.title, '« Relevé Datadog » a dépassé son délai.');
+    assert.equal(one.text, 'délai de 30 min dépassé.');
+    assert.equal(failuresText([run('a', 'PANNE', 'x', { label: 'X' })]).text, 'Le CR ne dit pas la cause.');
+    const many = failuresText([run('a', 'PANNE', 'x', { label: 'Sonde' }), run('b', 'ECHEC', 'x', { label: 'Relevé' }), run('c', 'PANNE', 'x', { label: 'Sonde' })]);
+    assert.equal(many.title, `3${NBSP}runs ont échoué depuis 24${NBSP}h.`);
+    assert.equal(many.text, 'Sonde (2) et Relevé.');
+  });
+
+  it('décisions en une ligne : le total, puis la file résumée par nature, deux actions nommées au plus', () => {
+    const queue = queueOf([
+      item('b', 'brouillon', '2026-12-04T08:00:00Z'),
+      item('p1', 'proposition', '2026-11-29T08:00:00Z'),
+      item('p2', 'proposition', '2026-12-02T08:00:00Z'),
+      item('p3', 'proposition', '2026-12-02T09:00:00Z'),
+      item('q', 'question', '2026-12-03T08:00:00Z'),
+    ]);
+    const text = decisionsText(queue)!;
+    assert.equal(text.title, `5${NBSP}décisions vous attendent`);
+    assert.equal(
+      text.text,
+      `1${NBSP}run attend vos réponses (Action q), 3${NBSP}runs proposent des écritures (Action p1, Action p2, …) et 1${NBSP}brouillon à relire (Action b).`,
+    );
+    assert.equal(text.oldest, '2026-11-29T08:00:00.000Z');
+    assert.equal(decisionsText(queueOf([item('q', 'question', 'x')]))!.title, `1${NBSP}décision vous attend`);
+    assert.equal(decisionsText(queueOf([])), null);
+    assert.equal(decisionsText(null), null);
+  });
+
+  it('ordre : problèmes, pannes en une ligne, décisions en une ligne ; rien sinon', () => {
+    const rows = blockRows(blockingIssues([health('claude')], null), [run('a', 'PANNE', 'x')], queueOf([item('q', 'question', 'x')]));
+    assert.deepEqual(rows.map((row) => row.key), ['h:claude', 'failures', 'decisions']);
+    assert.deepEqual(blockRows([], [], queueOf([])), []);
+    assert.deepEqual(blockRows([], [], null), []);
+  });
+});
+
+describe('À relire et En cours', () => {
+  it('à relire : la boîte hors file et hors pannes déjà dans « Ce qui bloque », le plus ancien d’abord', () => {
+    const inbox = [
+      run('new', 'OK', '2026-12-04T09:00:00Z'),
+      run('queued', 'A_VALIDER', '2026-12-01T09:00:00Z'),
+      run('fail', 'PANNE', '2026-12-04T08:00:00Z'),
+      run('old', 'PARTIEL', '2026-12-02T09:00:00Z'),
+    ];
+    const queue = queueOf([item('queued', 'proposition', 'x')]);
+    assert.deepEqual(rereadItems(inbox, queue, new Set(['fail']))!.map((r) => r.id), ['old', 'new']);
+    assert.deepEqual(rereadItems(inbox, null, new Set())!.map((r) => r.id), ['queued', 'old', 'fail', 'new'], 'sans file lue : toute la boîte');
+    assert.equal(rereadItems(null, queue, new Set()), null);
+  });
+
+  it('dernier run fini : le plus récent par sa fin, jamais un run en cours', () => {
+    const runs = [run('a', 'OK', '2026-12-04T08:00:00Z'), run('live', 'EN_COURS', null), run('b', 'PANNE', '2026-12-04T09:00:00Z')];
+    assert.equal(lastFinished(runs)?.id, 'b');
+    assert.equal(lastFinished([run('live', 'EN_COURS', null)]), null);
+    assert.equal(lastFinished([]), null);
+  });
+});
+
+describe('lectures de l’agenda et des attentes', () => {
   it('lecture échouée : seulement sans relecture en cours ; une source absente n’échoue jamais', () => {
     const lastFailure = { runId: 'rf', at: '2026-12-04T07:02:00Z', status: 'PANNE' };
     assert.equal(readFailureOf('agenda', feed()), null);
     assert.equal(readFailureOf('agenda', feed({ lastFailure, runningRunId: 'r2' })), null);
     assert.equal(readFailureOf('agenda', { available: false }), null);
     assert.equal(readFailureOf('agenda', null), null);
-    assert.deepEqual(readFailureOf('todo', feed({ lastFailure })), { kind: 'todo', runId: 'rf', at: lastFailure.at, status: 'PANNE', lastValid: '2026-12-04T07:02:00Z' });
+    assert.deepEqual(readFailureOf('attentes', feed({ lastFailure })), {
+      kind: 'attentes',
+      runId: 'rf',
+      at: lastFailure.at,
+      status: 'PANNE',
+      lastValid: '2026-12-04T07:02:00Z',
+    });
+  });
+
+  it('fraîcheur en infobulle : lue, en cours, échouée, ancienne, jamais lue', () => {
+    const at = (iso: string): string => `à ${iso.slice(11, 16)}`;
+    const dayOf = (iso: string): string => iso.slice(0, 10);
+    assert.deepEqual(freshnessOf('agenda', feed(), '2026-12-04', at, dayOf), { text: 'Agenda lu à 07:02', stale: false });
+    assert.deepEqual(freshnessOf('agenda', feed({ runningRunId: 'r' }), '2026-12-04', at, dayOf), { text: 'Lecture en cours…', stale: false });
+    assert.deepEqual(
+      freshnessOf('attentes', feed({ lastFailure: { runId: 'f', at: '2026-12-04T08:00:00Z', status: 'PANNE' } }), '2026-12-04', at, dayOf),
+      { text: 'Lecture échouée à 08:00 · attentes lues à 07:02', stale: true },
+    );
+    assert.equal(freshnessOf('agenda', feed(), '2026-12-05', at, dayOf).stale, true, 'lue la veille');
+    assert.deepEqual(freshnessOf('agenda', feed({ readAt: null }), '2026-12-04', at, dayOf), { text: 'Agenda pas encore lu', stale: false });
+    assert.deepEqual(freshnessOf('attentes', null, '2026-12-04', at, dayOf), { text: 'Attentes pas encore lues', stale: false });
   });
 });
 
@@ -120,38 +235,7 @@ describe('route du jour (D336, D347)', () => {
   });
 });
 
-describe('répartition de la file (D336, D337)', () => {
-  it('brouillon du jour porté par une réunion : ni « Aussi pour aujourd’hui » ni « Ensuite » ; sinon il va dans la route', () => {
-    const queue = [
-      item('q', 'question', '2026-12-04T08:00:00Z'),
-      item('carried', 'brouillon', '2026-12-04T07:00:00Z', '2026-12-04'),
-      item('orphan', 'brouillon', '2026-12-04T06:00:00Z', '2026-12-04'),
-      item('later', 'brouillon', '2026-12-03T06:00:00Z', '2026-12-08'),
-      item('rev', 'revision', '2026-12-03T06:00:00Z'),
-      // Brouillon plus ancien de la même préparation : une relance a suivi, la réunion le porte encore.
-      { ...item('older', 'brouillon', '2026-12-04T05:00:00Z', '2026-12-04'), run: { id: 'older', label: 'x', actionId: 'prep' } as DecideItem['run'] },
-      // Même action, autre jour : pas portée.
-      { ...item('other-day', 'brouillon', '2026-12-04T05:30:00Z', '2026-12-08'), run: { id: 'other-day', label: 'x', actionId: 'prep' } as DecideItem['run'] },
-    ];
-    const carried = carriedRunIds([meeting('a', 'b', 'Suivi', '2026-12-04', { state: 'running', runId: 'relance', since: 'x' }), meeting('c', 'd', 'Autre', '2026-12-04', { state: 'ready', runId: 'carried', at: 'x', output: null, pending: true })]);
-    const plan = planQueue(queue, '2026-12-04', carried);
-    assert.deepEqual(plan.today.map((it) => it.run.id), ['orphan']);
-    assert.deepEqual(plan.next.map((it) => it.run.id), ['later', 'rev', 'other-day']);
-  });
-
-  it('attentes : la plus ancienne d’abord, sans date en dernier, ordre du serveur à date égale', () => {
-    const base = { source: 'Jira', title: 't', author: null, excerpt: null };
-    const sorted = sortedAttentes([
-      { ...base, url: 'u1', since: null },
-      { ...base, url: 'u2', since: '2026-12-03' },
-      { ...base, url: 'u3', since: '2026-12-01' },
-      { ...base, url: 'u4', since: '2026-12-03' },
-    ]);
-    assert.deepEqual(sorted.map((it) => it.url), ['u3', 'u2', 'u4', 'u1']);
-  });
-});
-
-describe('prochain jour (D343)', () => {
+describe('prochain jour, replié (D343, ADR-0059)', () => {
   const agenda: AgendaView = {
     ...feed(),
     truncated: false,
@@ -168,7 +252,7 @@ describe('prochain jour (D343)', () => {
     assert.equal(next.day, '2026-12-05');
     assert.equal(next.meetings.length, 2);
     assert.equal(nextDaySummary(next), `2${NBSP}réunions · 1${NBSP}support prêt`);
-    assert.equal(nextDayLabel('2026-12-05', '2026-12-04'), 'Demain, sam. 5 déc.');
+    assert.equal(nextDayLabel('2026-12-05', '2026-12-04'), 'Demain');
     assert.equal(nextDayLabel('2026-12-08', '2026-12-04'), 'Mar. 8 déc.');
   });
 
@@ -176,6 +260,37 @@ describe('prochain jour (D343)', () => {
     assert.equal(nextDayOf({ available: false }, '2026-12-04'), null);
     assert.equal(nextDayOf({ ...agenda, days: ['2026-12-04'] }, '2026-12-04'), null);
     assert.equal(nextDaySummary(nextDayOf({ ...agenda, meetings: [] }, '2026-12-04')!), 'Aucune réunion');
+  });
+
+  it('bloc masqué sans source, ou sans réunion aujourd’hui ni jour suivant lu', () => {
+    assert.equal(agendaShown({ available: false }, '2026-12-04'), false);
+    assert.equal(agendaShown(null, '2026-12-04'), false);
+    assert.equal(agendaShown({ ...agenda, days: ['2026-12-04'], meetings: [] }, '2026-12-04'), false);
+    assert.equal(agendaShown(agenda, '2026-12-04'), true, 'rien aujourd’hui, mais un jour suivant lu');
+    assert.equal(agendaShown({ ...agenda, days: ['2026-12-04'], meetings: [meeting('a', 'b', 'Daily')] }, '2026-12-04'), true);
+  });
+});
+
+describe('Ensuite : attentes ailleurs, replié', () => {
+  const base = { source: 'Jira', title: 't', author: null, excerpt: null };
+
+  it('attentes : la plus ancienne d’abord, sans date en dernier, ordre du serveur à date égale', () => {
+    const sorted = sortedAttentes([
+      { ...base, url: 'u1', since: null },
+      { ...base, url: 'u2', since: '2026-12-03' },
+      { ...base, url: 'u3', since: '2026-12-01' },
+      { ...base, url: 'u4', since: '2026-12-03' },
+    ]);
+    assert.deepEqual(sorted.map((it) => it.url), ['u3', 'u2', 'u4', 'u1']);
+  });
+
+  it('la ligne repliée dit le compte et l’ancienneté', () => {
+    assert.equal(
+      ensuiteSummary([{ ...base, url: 'a', since: '2026-11-07' }, { ...base, url: 'b', since: null }], '2026-12-04'),
+      `2${NBSP}attentes ailleurs, la plus ancienne depuis 27${NBSP}j`,
+    );
+    assert.equal(ensuiteSummary([{ ...base, url: 'a', since: '2026-12-01' }], '2026-12-04'), `1${NBSP}attente ailleurs, elle attend depuis 3${NBSP}j`);
+    assert.equal(ensuiteSummary([{ ...base, url: 'a', since: null }], '2026-12-04'), `1${NBSP}attente ailleurs`);
   });
 });
 
@@ -209,12 +324,12 @@ describe('relecture d’un cache de la veille (D339)', () => {
   });
 });
 
-describe('routes (D332)', () => {
-  it('`/` est « Aujourd’hui », `/dashboard` l’ancien accueil', () => {
+describe('routes (D332, ADR-0059)', () => {
+  it('`/` est l’Accueil ; `/dashboard`, fondu dedans, y redirige', () => {
     assert.deepEqual(parseRoute('/'), { name: 'home' });
-    assert.deepEqual(parseRoute(DASHBOARD_PATH), { name: 'dashboard' });
-    assert.deepEqual(parseRoute('/dashboard/'), { name: 'dashboard' });
+    assert.deepEqual(parseRoute(LEGACY_DASHBOARD_PATH), { name: 'redirect', to: '/' });
+    assert.deepEqual(parseRoute('/dashboard/'), { name: 'redirect', to: '/' });
     assert.equal(homePath(), '/');
-    assert.equal(dashboardPath(), '/dashboard');
+    assert.equal(dashboardPath(), '/');
   });
 });

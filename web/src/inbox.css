@@ -1,7 +1,6 @@
 /*
- * Briques gardées de l'ancienne Boîte CR : marque de non-lu qui
- * s'allume, indexation, marquage lu / non lu du détail. L'accueil (« Le QG d'iZy ») a sa propre feuille : home.css.
- * Uniquement des jetons de tokens.css.
+ * Briques gardées de l'ancienne Boîte CR : marque de non-lu qui s'allume et indexation. L'Accueil a sa propre
+ * feuille : home.css. Uniquement des jetons de tokens.css.
  */
 
 /* ---------- Marque de non-lu (styles.css, .lamp) : le geste « allumer », joué une fois ---------- */
@@ -15,97 +14,6 @@
     opacity: 0;
     scale: 2.5;
   }
-}
-
-/* ---------- Registre des runs : un panneau réglé, filets entre les lignes, rien ne se soulève ---------- */
-
-.runs {
-  margin: 0;
-  padding: 0;
-  overflow: clip;
-  list-style: none;
-  border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface);
-}
-.run + .run {
-  border-top: var(--border-width) solid var(--color-border);
-}
-.run__link {
-  display: grid;
-  grid-template-columns:
-    var(--col-lamp) var(--col-status) minmax(0, 1fr) var(--col-date)
-    var(--col-duration) var(--col-cost);
-  align-items: center;
-  gap: var(--space-4);
-  min-height: var(--row-height);
-  padding: calc(var(--space-2) + var(--space-1) / 2) var(--space-4) calc(var(--space-2) + var(--space-1) / 2) var(--space-3);
-  color: var(--color-text);
-  text-decoration: none;
-  transition: background var(--motion-fast) var(--ease-out);
-}
-.run__link:hover {
-  background: var(--color-surface-hover);
-  color: var(--color-text);
-}
-.run__link:focus-visible {
-  outline-offset: calc(var(--focus-width) * -1);
-  border-radius: 0;
-}
-.run__lamp {
-  display: grid;
-  place-items: center;
-}
-.run__main {
-  display: grid;
-  min-width: 0;
-}
-.run__label {
-  overflow: hidden;
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.run__meta {
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-size: var(--text-s);
-  line-height: var(--leading-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.run__date,
-.run__duration,
-.run__cost {
-  color: var(--color-text-muted);
-  font-size: var(--text-s);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.run__duration,
-.run__cost {
-  text-align: right;
-}
-.run__cost {
-  color: var(--color-text);
-  font-weight: var(--weight-medium);
-}
-
-/* Lu : plus de lampe, libellé sans poids ; le reste identique */
-.run[data-read='true'] .run__label {
-  font-weight: var(--weight-medium);
-}
-.runs[data-stale='true'] {
-  opacity: var(--stale-opacity);
-  transition: opacity var(--motion-base) var(--ease-out);
-}
-/* Suites regroupées sous leur racine (Historique) : une liste dans la ligne, sans second panneau */
-.runs .runs {
-  border-top: 0;
-  border-right: 0;
-  border-bottom: 0;
-  border-radius: 0;
-  background: transparent;
 }
 
 /* ---------- Indexation en cours : un point fixe et une phrase, rien ne clignote ---------- */
@@ -127,61 +35,4 @@
 .indexing__detail::before {
   content: '·';
   margin-right: var(--space-2);
-}
-
-/* ---------- Marquage lu / non lu dans le détail ---------- */
-
-.readbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3) var(--space-4);
-  margin-top: var(--space-4);
-}
-.readbar__state {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--color-laiton-deep);
-  font-size: var(--text-s);
-  font-weight: var(--weight-medium);
-}
-.readbar[data-read='true'] .readbar__state {
-  color: var(--color-text-muted);
-}
-.readbar__dot {
-  width: var(--lamp-size);
-  height: var(--lamp-size);
-  border-radius: var(--radius-pill);
-  background: var(--color-unread);
-}
-.readbar[data-read='true'] .readbar__dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 var(--border-width) var(--color-text-faint);
-}
-.readbar__error {
-  color: var(--color-danger-text);
-  font-size: var(--text-s);
-}
-
-/* ---------- Petits écrans : une ligne de run passe sur deux rangs, durée et coût masqués ---------- */
-
-@media (max-width: 44rem) {
-  .run__link {
-    grid-template-columns: var(--col-lamp) auto minmax(0, 1fr);
-    gap: var(--space-1) var(--space-3);
-  }
-  .run__main {
-    grid-column: 2 / -1;
-    grid-row: 2;
-  }
-  .run__date {
-    grid-row: 1;
-    grid-column: 3;
-    justify-self: end;
-  }
-  .run__duration,
-  .run__cost {
-    display: none;
-  }
 }

@@ -1,8 +1,7 @@
-import { providerLabel } from '../provider.ts';
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { isUnread } from '../filters.ts';
 import { causeEchoesStatus, formatDate, formatDuration } from '../format.ts';
-import { autoChip, modelChip, paramText, subjectChip } from '../historyRow.ts';
+import { autoChip, paramText, subjectChip, techTitle } from '../historyRow.ts';
 import { runPath, subjectPath } from '../routes.ts';
 import { proposalsChip } from '../text.ts';
 import type { RunsSubjectRef, RunSummary } from '../api.ts';
@@ -16,8 +15,6 @@ import { RunResume } from '../izy/SaidText.tsx';
 interface Props {
   /** Résumé d'un run ; `paramPreview` et `subjectId` sont facultatifs (un ancien serveur ne les envoie pas). */
   run: RunSummary;
-  /** Durée du run le plus long de la liste affichée : la barre de durée s'y rapporte. */
-  longest: number;
   /** Suite d'un run absent de la liste affichée : mention « suite » (ADR-0012). */
   orphanSuite?: boolean;
   /** Run arrivé sous les yeux : la ligne joue « frais » une fois. */
@@ -31,27 +28,25 @@ interface Props {
 const hour = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 /**
- * Une ligne du tableau de l'Historique (DESIGN.md, « Tuiles de statut et filtres » ; ADR-0034 §4, D83) : statut ·
- * libellé de l'action, paramètre principal (`paramText`), losange « non lu » · fournisseur, puces et cause · heure de
- * début · durée avec sa barre en biais. Pas de mot « lu ». Modèle et coût (#81, ADR-0042, choix d'Arnaud du 30 novembre
- * 2026, revient sur D83) : une puce discrète parmi les autres, le détail par modèle reste dans la fiche. Le statut se lit sans
- * la couleur (pictogramme et libellé de la pastille). Le paramètre vient d'un `meta.json` relu : nœud texte React,
- * jamais Markdown ni lien.
+ * Une ligne de la liste des runs (DESIGN.md, « Tuiles de statut et filtres » ; ADR-0034 §4, D83 ; épurée par #131) :
+ * statut · libellé de l'action, paramètre principal (`paramText`), losange « non lu », résumé · puces et cause · sujet ·
+ * heure de début · durée. Pas de mot « lu ». Fournisseur, modèle et coût (#81, ADR-0042) quittent la ligne (#131) : ils
+ * restent dans l'infobulle de la durée et dans la fiche du run ; la barre de durée a disparu. Le statut se lit sans la
+ * couleur (pictogramme et libellé de la pastille). Le paramètre vient d'un `meta.json` relu : nœud texte React, jamais
+ * Markdown ni lien.
  *
  * Toute la ligne mène au run par un lien étiré (le lien de la première ligne, dont `::after` couvre la ligne) : la puce
  * du sujet est un second lien, voisin et non imbriqué, posé au-dessus. Le sujet (titre, sinon id brut) vient du `meta.json`
  * ou de l'index des sujets : nœud texte, « déduit » dit en texte masqué et en `title`.
  */
-export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, subjects = [], children }: Props) {
+export function HistoryRow({ run, orphanSuite = false, fresh = false, subjects = [], children }: Props) {
   const unread = isUnread(run);
   const live = run.status === 'EN_COURS';
   const start = run.startedAt ?? run.createdAt;
   const startDate = new Date(start);
   const cause = run.cause && !causeEchoesStatus(run.cause, run.status) ? run.cause : null;
-  const share = !live && run.durationMs !== null && longest > 0 ? Math.max(0.02, Math.min(1, run.durationMs / longest)) : 0;
   const param = run.paramPreview ? { preview: run.paramPreview, ...paramText(run.paramPreview) } : null;
   const subject = subjectChip(run, subjects);
-  const model = modelChip(run);
   const auto = autoChip(run);
   const chips = [
     orphanSuite ? <span key="suite" className="history-tag history-tag--accent">suite</span> : null,
@@ -71,11 +66,6 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, s
       <span key="auto" className="history-tag history-tag--auto" title={auto.title}>
         <AutoGlyph />
         {auto.text}
-      </span>
-    ) : null,
-    model ? (
-      <span key="model" className="history-tag history-tag--model num" title={model.title}>
-        {model.text}
       </span>
     ) : null,
   ].filter(Boolean);
@@ -104,11 +94,12 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, s
             ) : null}
           </Link>
           <RunResume resume={run.resume} />
-          <span className="history-row__cause">
-            <span className="hrow__prov">{providerLabel(run.provider)}</span>
-            {chips}
-            {cause ? <span className="history-row__cause-text">{cause}</span> : null}
-          </span>
+          {chips.length > 0 || cause ? (
+            <span className="history-row__cause">
+              {chips}
+              {cause ? <span className="history-row__cause-text">{cause}</span> : null}
+            </span>
+          ) : null}
         </span>
         <span className="history-row__subject">
           {subject ? (
@@ -127,11 +118,8 @@ export function HistoryRow({ run, longest, orphanSuite = false, fresh = false, s
         <time className="history-row__date num" dateTime={start} title={formatDate(start)}>
           {Number.isNaN(startDate.getTime()) ? '—' : hour.format(startDate)}
         </time>
-        <span className="history-row__duration num">
-          <span className="history-dbar" aria-hidden="true">
-            <i style={{ '--share': share } as CSSProperties} />
-          </span>
-          <span>{live ? 'en cours' : formatDuration(run.durationMs)}</span>
+        <span className="history-row__duration num" title={techTitle(run)}>
+          {live ? 'en cours' : formatDuration(run.durationMs)}
         </span>
       </div>
       {children}

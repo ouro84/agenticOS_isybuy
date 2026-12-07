@@ -28,12 +28,17 @@ export interface NotionLineView {
   /** Run vers lequel pointe le lien de la ligne (suivre, décider, voir le CR en échec) ; null sans lien. */
   runId: string | null;
   runLabel: string | null;
-  /** Chemin du lien quand il ne mène pas à la page du run (D193 : `/decider?run=<id>`) ; null : lien vers le run. */
+  /** Chemin du lien quand il ne mène pas à la page du run (D193 : `/runs?view=a-decider&run=<id>`, par `decidePath`) ; null : lien vers le run. */
   runTo: string | null;
   /** Unique URL candidate du CR : bouton « Rattacher à ». */
   candidateUrl: string | null;
   /** Champ de saisie de l'URL (aucune candidate, ou plusieurs). */
   askUrl: boolean;
+  /**
+   * Sujet simplement local (#131) : rien n'est en cours ni refusé, la ligne se réduit à la pastille « sans Notion ·
+   * Proposer dans Notion » de l'en-tête, l'explication en infobulle. Tout autre état garde sa ligne.
+   */
+  compact: boolean;
 }
 
 export interface NotionLineOptions {
@@ -45,7 +50,7 @@ export function notionLineView(link: NotionLinkState | undefined | null, options
   const { formatDate } = options;
   if (!link || link.kind === 'lie') return null;
   if (link.kind === 'indisponible' && !link.reason) return null;
-  const base = { warning: null, propose: false, runId: null, runLabel: null, runTo: null, candidateUrl: null, askUrl: false, text: null };
+  const base = { warning: null, propose: false, runId: null, runLabel: null, runTo: null, candidateUrl: null, askUrl: false, text: null, compact: false };
   switch (link.kind) {
     case 'indisponible':
       // Valeur `notion` illisible : proposer risquerait un doublon, le motif dit quoi corriger.
@@ -73,6 +78,7 @@ export function notionLineView(link: NotionLinkState | undefined | null, options
         runId: link.failedRunId,
         runLabel: failed ? 'Voir le CR en échec' : null,
         candidateUrl: warn ? candidate : null,
+        compact: !failed && !refused,
       };
     }
     case 'en-cours':

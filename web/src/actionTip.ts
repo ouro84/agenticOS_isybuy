@@ -128,6 +128,49 @@ export function actionTipLead(action: ActionSummary): string | null {
   return typeof text === 'string' && text.trim() !== '' ? text : null;
 }
 
+/**
+ * Première phrase d'un texte, et la suite (null sans suite). La phrase s'arrête au premier « . », « ! », « ? » ou « … »
+ * suivi d'un blanc et d'une majuscule, d'un chiffre ou d'un guillemet ouvrant : « etc. et » ne coupe pas.
+ */
+export function splitFirstSentence(text: string): { first: string; rest: string | null } {
+  const trimmed = text.trim();
+  const match = /[.!?…](?=\s+[«"A-ZÀ-ÖØ-Þ0-9])/u.exec(trimmed);
+  if (!match) return { first: trimmed, rest: null };
+  const cut = match.index + match[0].length;
+  const rest = trimmed.slice(cut).trim();
+  return { first: trimmed.slice(0, cut), rest: rest === '' ? null : rest };
+}
+
+/** « Ce que fait cette action » (#131) : la phrase visible, la suite et les parties que « Plus » déplie. */
+export interface ActionWhat {
+  /** Première phrase, toujours visible ; null quand l'action n'a ni description ni texte du fournisseur. */
+  first: string | null;
+  /** Suite du même texte, dépliée par « Plus » ; null sans suite. */
+  rest: string | null;
+  /** Départ, Déroulé, Arrivée, sans le texte déjà repris en tête. */
+  parts: ActionTipPart[];
+}
+
+/**
+ * Texte de tête de la fiche : la description quand le fournisseur en donne une, sinon son texte « Déroulé » (ce que fait
+ * l'action), sinon « Arrivée », sinon « Départ ». La partie reprise en tête perd son texte du fournisseur dans le dépliant
+ * (pas de doublon) ; elle disparaît si rien d'autre ne la remplit.
+ */
+export function actionWhat(action: ActionSummary, journeys: readonly ActionsJourney[]): ActionWhat {
+  const parts = actionTipParts(action, journeys);
+  const lead = actionTipLead(action);
+  if (lead !== null) return { ...splitFirstSentence(lead), parts };
+  for (const key of ['deroule', 'arrivee', 'depart'] as const) {
+    const part = parts.find((candidate) => candidate.key === key && candidate.provided !== null);
+    if (!part || part.provided === null) continue;
+    const rest = parts
+      .map((candidate) => (candidate === part ? { ...candidate, provided: null } : candidate))
+      .filter((candidate) => candidate.provided !== null || candidate.derived.length > 0);
+    return { ...splitFirstSentence(part.provided), parts: rest };
+  }
+  return { first: null, rest: null, parts };
+}
+
 /** Une action a-t-elle de quoi remplir une infobulle (description ou une partie) ? */
 export function hasActionTip(lead: string | null, parts: readonly ActionTipPart[]): boolean {
   return lead !== null || parts.length > 0;

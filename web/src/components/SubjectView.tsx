@@ -7,9 +7,9 @@ import { useScreenError } from '../healthState.ts';
 import { useActions, useLinkState, useSubject } from '../hooks.ts';
 import { opensLaunchForm } from '../launchPiecesModel.ts';
 import { runPath, screenTitleRef, subjectsPath } from '../routes.ts';
-import { notionChipStatus } from '../notionLinkModel.ts';
+import { notionChipStatus, notionItemTitle } from '../notionLinkModel.ts';
 import { isWaiting } from '../skeletonGate.ts';
-import { defaultStep, endText, jiraHref, launchTarget, noteText, offRouteRuns, reminders, stateWord, stepsWithoutAction, stepsWithoutActionText } from '../subjectModel.ts';
+import { defaultStep, endText, launchTarget, noteText, offRouteRuns, reminders, stateWord, stepsWithoutAction, stepsWithoutActionText } from '../subjectModel.ts';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { FollowupCardPanel } from './FollowupCard.tsx';
 import { SkeletonZone } from './Skeleton.tsx';
@@ -23,69 +23,43 @@ import { SubjectDocuments } from './SubjectDocuments.tsx';
 import { Icon, NextPrimary, useActsShared } from './StepActions.tsx';
 import type { ActsShared } from './StepActions.tsx';
 import { RunLine, StatePlate, StepGlyph, SubjectTimeline, tabIdOf } from './SubjectTimeline.tsx';
-import { ChevronLeftIcon, DocIcon, ExternalIcon, TicketIcon } from './SubjectIcons.tsx';
+import { ChevronLeftIcon } from './SubjectIcons.tsx';
+import { FollowupPill, JiraPill, LocalPill, NotionPill } from './SubjectLinks.tsx';
 import '../subjects.css';
 import '../todo.css';
 
 type Run = SubjectDetail['runs'][number];
 
-const ExtMark = () => (
-  <>
-    <ExternalIcon className="icon subj-ext-mark" />
-    <span className="visually-hidden"> (nouvel onglet)</span>
-  </>
-);
+/** Infobulle de la pastille Notion : d'où viennent titre et statut (la to-do, en lecture seule). */
+function notionTitle(data: SubjectDetail): string | undefined {
+  const title = notionItemTitle(data.notionItem);
+  if (!title) return undefined;
+  return `Titre lu dans la to-do Notion (lecture seule) : « ${title} »${data.notionItem?.horizon ? ` · ${data.notionItem.horizon}` : ''}`;
+}
 
-/** Liens du sujet en plaques : Notion, clés Jira (la première est la principale). Les `documents` de `sujet.yaml` vont au panneau Documents (D115). */
-function Chips({ data }: { data: SubjectDetail }) {
+/**
+ * Liens du sujet en pastilles (#131) : clés Jira (la première est la principale), Notion (ou « sans Notion · Proposer dans
+ * Notion »), Suivi post-livraison. Les `documents` de `sujet.yaml` vont au panneau Documents (D115). La ligne Notion d'un
+ * état en cours (proposition à valider, item à rattacher) prend toute la largeur sous les pastilles.
+ */
+function SubjectLinks({ data, reload }: { data: SubjectDetail; reload: () => void }) {
   const { subject } = data;
-  const bare = !subject.notion && subject.jira.length === 0;
-  // Sans Notion ni Jira, mais avec des documents : le panneau Documents les montre, le bandeau n'a rien à dire.
-  if (bare && subject.documents.length > 0) return null;
+  const followup = data.followup?.livraisons[0] ?? null;
+  // Sans page Notion : la pastille « sans Notion » seule, sauf quand la ligne Notion porte déjà le cycle (proposer, en cours, à décider, à rattacher).
+  const notionLine = data.notionLink !== undefined && data.notionLink.kind !== 'lie' && data.notionLink.kind !== 'indisponible';
   return (
-    <ul className="subj-chips" aria-label="Liens du sujet">
+    <div className="subj-pills subj-head__links" role="group" aria-label="Liens du sujet">
+      {subject.jira.map((key, index) => (
+        <JiraPill key={key} base={data.jiraBrowseUrl} issueKey={key} primary={index === 0 && subject.jira.length > 1} large />
+      ))}
       {subject.notion ? (
-        <li>
-          <a className="btn btn--sm subj-chiplink" href={subject.notion} target="_blank" rel="noopener noreferrer" data-notion-chip>
-            <DocIcon />
-            Notion
-            {data.notionItem !== undefined ? (
-              <span className="td-nstat">
-                <span className="visually-hidden">Statut Notion : </span>
-                {notionChipStatus(data.notionItem)}
-              </span>
-            ) : (
-              <small>page du sujet</small>
-            )}
-            <ExtMark />
-          </a>
-        </li>
-      ) : null}
-      {subject.jira.map((key, index) => {
-        const href = jiraHref(data.jiraBrowseUrl, key);
-        const inner = (
-          <>
-            <TicketIcon />
-            <span className="mono">{key}</span>
-            {index === 0 && subject.jira.length > 1 ? <small>principale</small> : null}
-          </>
-        );
-        return (
-          <li key={key}>
-            {href ? (
-              <a className="btn btn--sm subj-chiplink" href={href} target="_blank" rel="noopener noreferrer">
-                {inner}
-                <ExtMark />
-              </a>
-            ) : (
-              <span className="subj-chiplink subj-chiplink--static">{inner}</span>
-            )}
-          </li>
-        );
-      })}
-      {/* Sujet local : la ligne Notion (NotionLink) parle déjà ; sans elle (aucune action du rôle), la mention reste. */}
-      {bare && (!data.notionLink || data.notionLink.kind === 'indisponible') ? <li className="subj-local">sujet local, sans lien</li> : null}
-    </ul>
+        <NotionPill url={subject.notion} status={data.notionItem !== undefined ? notionChipStatus(data.notionItem) : undefined} title={notionTitle(data)} large />
+      ) : notionLine ? null : (
+        <LocalPill large />
+      )}
+      <NotionLink data={data} reload={reload} />
+      {followup ? <FollowupPill subjectId={subject.id} badge={followup} long large /> : null}
+    </div>
   );
 }
 
@@ -229,7 +203,7 @@ function OffRoute({ runs }: { runs: Run[] }) {
 }
 
 function Body({ data, reload }: { data: SubjectDetail; reload: () => void }) {
-  const { subject, journey, timeline } = data;
+  const { subject, timeline } = data;
   const steps = timeline?.steps ?? [];
   const blind = stepsWithoutAction(steps);
   const offRoute = offRouteRuns(data.runs, steps);
@@ -270,30 +244,18 @@ function Body({ data, reload }: { data: SubjectDetail; reload: () => void }) {
             </span>
           </h1>
           <p className="subj-head__meta">
-            <span>Parcours {journey?.label ?? subject.journeyId}</span>
-            {journey ? (
-              <>
-                <span className="subj-dot" aria-hidden="true" />
-                <span>{journey.provider}</span>
-              </>
-            ) : null}
             {subject.createdAt ? (
               <>
-                <span className="subj-dot" aria-hidden="true" />
                 <span>créé le {formatDate(subject.createdAt)}</span>
+                <span className="subj-dot" aria-hidden="true" />
               </>
             ) : null}
-            <span className="subj-dot" aria-hidden="true" />
-            <span className="mono">{subject.id}</span>
+            <span>{plural(data.runsTotal, 'run', 'runs')}</span>
           </p>
-          <Chips data={data} />
-          <NotionLink data={data} reload={reload} />
+          <SubjectLinks data={data} reload={reload} />
         </div>
         {timeline ? <NextBlock data={data} timeline={timeline} pick={pick} reload={reload} shared={shared} /> : null}
       </Panel>
-
-      {/* Suivi post-livraison (#159) : sous le bandeau, avant les alertes ; un serveur plus ancien n'envoie pas `followup`. */}
-      <FollowupCardPanel subjectId={subject.id} card={data.followup} />
 
       {subject.warnings.length > 0 ? (
         <div className="formalert" data-status="warn" role="status">
@@ -356,6 +318,9 @@ function Body({ data, reload }: { data: SubjectDetail; reload: () => void }) {
         <OffRoute runs={offRoute} />
         {withRuns === 0 && offRoute.length === 0 ? <p className="state">Aucun run rattaché pour l’instant.</p> : null}
       </Panel>
+
+      {/* Suivi post-livraison (#159) : sous le parcours (#131) ; un serveur plus ancien n'envoie pas `followup`. */}
+      <FollowupCardPanel subjectId={subject.id} card={data.followup} />
 
       {/* Un serveur plus ancien que le front (entre le build et son redémarrage) n'envoie pas `documents` : pas de panneau. */}
       {data.documents ? <SubjectDocuments data={data} documents={data.documents} reload={reload} /> : null}

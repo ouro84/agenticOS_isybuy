@@ -3,10 +3,14 @@
 
 import type { DecideItem, DecideQueue } from './decideApi.ts';
 
-export const DECIDE_PATH = '/decider';
+/**
+ * Filtre « À décider » de l'écran Runs (ADR-0059) : `/runs` (HISTORY_PATH de routes.ts) avec `view=a-decider` (DECIDE_VIEW
+ * de filters.ts). Mêmes valeurs, vérifiées par routes-decide.test.ts. L'ancienne adresse `/decider` y redirige.
+ */
+export const DECIDE_PATH = '/runs?view=a-decider';
 
-/** Lien profond `/decider?run=<id>` ; sans id, l'écran seul. */
-export const decidePath = (runId?: string): string => (runId ? `${DECIDE_PATH}?run=${encodeURIComponent(runId)}` : DECIDE_PATH);
+/** Lien profond `/runs?view=a-decider&run=<id>` : ouvre l'élément ; sans id, la file seule. */
+export const decidePath = (runId?: string): string => (runId ? `${DECIDE_PATH}&run=${encodeURIComponent(runId)}` : DECIDE_PATH);
 
 export type Gesture = 'authorize' | 'refuse' | 'classify';
 
@@ -44,11 +48,6 @@ export function outsideQueue<T extends { id: string }>(inbox: readonly T[], queu
   if (!queue) return [...inbox];
   const queued = new Set(queue.items.map((it) => it.run.id));
   return inbox.filter((it) => !queued.has(it.id));
-}
-
-/** « À relire » = boîte CR moins la file (D188). */
-export function rereadOutsideQueue(inbox: readonly { id: string }[], queue: DecideQueue): number {
-  return outsideQueue(inbox, queue).length;
 }
 
 /**

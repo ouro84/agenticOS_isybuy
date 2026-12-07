@@ -227,7 +227,7 @@ const DECIDED: Record<DecideEvent, DecidedInfo> = {
 export const decidedInfo = (event: DecideEvent): DecidedInfo => ({ ...DECIDED[event] });
 
 /**
- * Élément visé par un lien profond `/decider?run=<id>` : l'id du run affiché, ou celui qui reçoit le geste (`decideOn`,
+ * Élément visé par un lien profond `/runs?view=a-decider&run=<id>` : l'id du run affiché, ou celui qui reçoit le geste (`decideOn`,
  * la racine d'une révision). Rend l'id du run affiché, ou null quand rien dans la file ne correspond.
  */
 export function findWanted(items: readonly DecideItem[], id: string): string | null {

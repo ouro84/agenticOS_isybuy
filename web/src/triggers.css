@@ -125,3 +125,24 @@
     flex-direction: column;
   }
 }
+
+/* Dans le bloc Planifiées de l'écran Lancer (#131) : sous-section, pas de panneau */
+.triggers--embedded {
+  margin-top: var(--space-4);
+}
+.triggers__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) 10px;
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+}
+.triggers__count {
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}

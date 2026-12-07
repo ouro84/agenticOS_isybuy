@@ -25,6 +25,7 @@ import {
   qualityActionCommands,
   qualityCommand,
   restoreOriginFocus,
+  screenCommands,
   subjectCommands,
   togglePalette,
   usePaletteOpen,
@@ -34,15 +35,26 @@ import { useDecide } from '../decide.tsx';
 import { describeNotionError } from '../notionLinkModel.ts';
 import { useSeason } from '../izy/useSeason.ts';
 import { getPrefs, setAvatar, setBubbles, setSeason, setSound, subscribePrefs } from '../prefs.ts';
-import { actionPath, actionsPath, historyPath, navigate, requestTitleFocus, runPath, subjectPath, subjectsPath, useRoute } from '../routes.ts';
+import { actionPath, actionsPath, navigate, runsPath, requestTitleFocus, runPath, subjectPath, subjectsPath, useRoute } from '../routes.ts';
 import { isAllSubjectsQuery, matchSubjects, matchesAllSubjects } from '../subjectModel.ts';
 import { setTheme, useTheme } from '../theme.ts';
 import { REFRESH_LABEL, matchFollowItems, matchesRefreshCommand } from '../todoModel.ts';
 import { QualityIcon } from './QualityIcons.tsx';
-import { ArrowIcon, DecideIcon, HatIcon, ListIcon, MoonIcon, PlayIcon, PulseIcon, ReportIcon, SearchIcon, Spinner, SunIcon } from './Icons.tsx';
+import { ArrowIcon, DecideIcon, GridIcon, HatIcon, HomeIcon, ListIcon, MoonIcon, PlayIcon, PulseIcon, ReportIcon, SearchIcon, Spinner, SunIcon } from './Icons.tsx';
 import { PALETTE_SKELETON_ROWS, PaletteSkeletonGroup } from './skeletons/ListSkeletons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { FolderIcon, SubjectListIcon } from './SubjectIcons.tsx';
+
+/** Pictogramme d'une ligne du groupe Écran : celui de l'onglet pour les quatre écrans, sinon celui de l'entrée. */
+function ScreenIcon({ id }: { id: string }) {
+  if (id === 'cmd:live') return <PulseIcon />;
+  if (id.startsWith('cmd:quality')) return <QualityIcon />;
+  if (id === 'cmd:screen:accueil') return <HomeIcon />;
+  if (id === 'cmd:screen:lancer') return <GridIcon />;
+  if (id === 'cmd:screen:runs') return <ListIcon />;
+  if (id === 'cmd:screen:sujets') return <FolderIcon />;
+  return <DecideIcon />;
+}
 
 /** Frappe → requête : une pause de 150 ms avant d'interroger le serveur. */
 export const PALETTE_DEBOUNCE_MS = 150;
@@ -194,15 +206,20 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
     () => matchCommands(buildCommands(prefs, { setSound, setBubbles, setSeason, setAvatar }, { choice, scheme, setTheme }, inSeason), query),
     [prefs, query, choice, scheme, inSeason],
   );
-  // Raccourcis « Historique » (#79) : la borne de « 7 derniers jours » est calculée à l'ouverture (ce corps est monté à l'ouverture).
-  // Entrée « Décider » : une ligne, avec le compte de la file ; elle se filtre comme les commandes.
+  // Raccourcis « Runs » (#79) : la borne de « 7 derniers jours » est calculée à l'ouverture (ce corps est monté à l'ouverture).
+  // Entrée « À décider » : une ligne, avec le compte de la file ; elle se filtre comme les commandes.
   const decideTotal = useDecide().state.data?.total ?? null;
   const liveRun = useRuns(RUNNING_NOW).data?.items.find((run) => !run.queued) ?? null;
   const liveId = liveRun?.id ?? null;
-  // Groupe Écran : Décider, Run en direct, Qualité, et « Qualité · <action> » quand la saisie nomme une action (#42).
+  // Groupe Écran : les quatre onglets (à la saisie seulement : la barre les montre déjà), À décider, Run en cours, Qualité,
+  // et « Qualité · <action> » quand la saisie nomme une action (#42).
+  const typedScreens = query.trim() !== '';
   const decideHits = useMemo(
-    () => [...matchCommands([decideCommand(decideTotal), liveCommand(liveId), qualityCommand()], query), ...qualityActionCommands(launchable, query)],
-    [decideTotal, liveId, launchable, query],
+    () => [
+      ...matchCommands([...(typedScreens ? screenCommands() : []), decideCommand(decideTotal), liveCommand(liveId), qualityCommand()], query),
+      ...qualityActionCommands(launchable, query),
+    ],
+    [typedScreens, decideTotal, liveId, launchable, query],
   );
   const allHistory = useMemo(() => historyShortcuts(new Date()), []);
   const historyHits = useMemo(() => matchCommands(allHistory, query), [allHistory, query]);
@@ -375,10 +392,10 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
     go(path);
   };
 
-  /** Raccourci « Historique » : ouvre `/historique` déjà filtré (même `toSearch` que la page). */
+  /** Raccourci « Runs » : ouvre `/runs` déjà filtré (même `toSearch` que la page). */
   const chooseHistory = (shortcut: HistoryShortcut): void => {
     takeWantForm();
-    go(historyPath(shortcut.search ? `?${shortcut.search}` : ''));
+    go(runsPath(shortcut.search ? `?${shortcut.search}` : ''));
   };
 
   const chooseDecide = (path: string): void => {
@@ -444,7 +461,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
           ? `Choisir le parcours pour « ${choosing.title} » : ${plural(todo.journeys.length, 'parcours', 'parcours')}. Échap ou Retour arrière revient à la liste.`
           : [
               plural(shown.length, 'action', 'actions'),
-              plural(historyHits.length, 'raccourci Historique', 'raccourcis Historique'),
+              plural(historyHits.length, 'raccourci Runs', 'raccourcis Runs'),
               ...(todo ? [plural(followHits.length, 'ligne à suivre', 'lignes à suivre'), ...(refreshHit ? ['Rafraîchir la to-do Notion'] : [])] : []),
               plural(subjectCmdHits.length, 'commande de sujet', 'commandes de sujet'),
               plural(subjectHits.length, 'sujet', 'sujets'),
@@ -592,7 +609,9 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
             {decideHits.map((command) => (
               <Command.Item key={command.id} value={command.id} className="palette__item" onSelect={() => (command.path ? chooseDecide(command.path) : undefined)}>
                 <Cursor active={value === command.id} slide={slide} />
-                <span className="palette__icon">{command.id === 'cmd:live' ? <PulseIcon /> : command.id.startsWith('cmd:quality') ? <QualityIcon /> : <DecideIcon />}</span>
+                <span className="palette__icon">
+                  <ScreenIcon id={command.id} />
+                </span>
                 <span className="palette__main">
                   <span className="palette__label">{command.label}</span>
                   <span className="palette__meta">{command.meta}</span>
@@ -609,7 +628,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
         ) : null}
 
         {!choosing && historyHits.length > 0 ? (
-          <Command.Group heading={<GroupHeading label="Historique" count={historyHits.length} />} className="palette__group">
+          <Command.Group heading={<GroupHeading label="Runs" count={historyHits.length} />} className="palette__group">
             {historyHits.map((shortcut) => (
               <Command.Item key={shortcut.id} value={shortcut.id} className="palette__item" onSelect={() => chooseHistory(shortcut)}>
                 <Cursor active={value === shortcut.id} slide={slide} />

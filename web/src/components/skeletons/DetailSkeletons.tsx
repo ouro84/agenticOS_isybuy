@@ -77,14 +77,13 @@ function DocRow({ name, folder }: { name: string; folder: string }) {
   );
 }
 
+/** Groupe du panneau Documents (#131) : « Déposés et liens », puis « Produits par les actions » et ses replis. */
 function DocGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="docs-group">
       <header className="docs-group__head">
-        <SkeletonDiamond size="22px" scale={0.75} />
-        <h3 className="docs-group__title">
-          <SkeletonLine width={title} />
-        </h3>
+        <span className="docs-group__icon" />
+        <h3 className="docs-group__title">{title}</h3>
         <span className="docs-group__state">
           <SkeletonLine width="4ch" inline />
         </span>
@@ -92,8 +91,24 @@ function DocGroup({ title, children }: { title: string; children: ReactNode }) {
           <SkeletonLine width="8ch" inline />
         </span>
       </header>
-      <ul className="docs-list">{children}</ul>
+      {children}
     </section>
+  );
+}
+
+/** Un repli par action, fermé : nom de l'action, nombre de documents, date du plus récent. */
+function DocFold({ title }: { title: string }) {
+  return (
+    <div className="zfold docs-act">
+      <div className="zfold__summary">
+        <span className="zfold__title">
+          <SkeletonLine width={title} inline />
+        </span>
+        <small>
+          <SkeletonLine width="24ch" inline />
+        </small>
+      </div>
+    </div>
   );
 }
 
@@ -117,16 +132,12 @@ export function SubjectSkeleton() {
             <SkeletonWrap chars={26} />
           </h1>
           <p className="subj-head__meta">
-            <SkeletonWrap chars={56} />
+            <SkeletonWrap chars={24} />
           </p>
-          <ul className="subj-chips">
-            <li>
-              <SkeletonBlock width="150px" height="32px" cut={CUT_BTN} />
-            </li>
-            <li>
-              <SkeletonBlock width="122px" height="32px" cut={CUT_BTN} />
-            </li>
-          </ul>
+          <div className="subj-pills subj-head__links">
+            <SkeletonPill width="110px" />
+            <SkeletonPill width="96px" />
+          </div>
         </div>
         <section className="nx">
           <h2 className="nx__title">
@@ -196,59 +207,50 @@ export function SubjectSkeleton() {
 
       <Panel tick="accent" className="docs">
         <ZoneHead title="Documents" unit="11ch" />
-        <DocGroup title="12ch">
-          <DocRow name="26ch" folder="7ch" />
-          <DocRow name="20ch" folder="7ch" />
+        <DocGroup title="Déposés et liens">
+          <ul className="docs-list">
+            <DocRow name="26ch" folder="7ch" />
+          </ul>
         </DocGroup>
-        <DocGroup title="10ch">
-          <DocRow name="24ch" folder="10ch" />
+        <DocGroup title="Produits par les actions">
+          <div className="docs-acts">
+            <DocFold title="30ch" />
+            <DocFold title="24ch" />
+          </div>
         </DocGroup>
-        <p className="docs-foot">
-          Les fichiers s’ouvrent là où le run les a écrits, sans copie. Les étapes sans fichier ne sont pas listées : la frise les montre.
-        </p>
       </Panel>
     </>
   );
 }
 
-/** Corps du panneau de lancement, sous la plaque : en-tête de l'action, fiche, un champ, pré-vol, barre du bouton. */
+/** Corps du panneau de lancement, sous la plaque : titre et texte de l'action, exécutant et dernier résultat, un champ, barre du bouton. */
 export function FormSkeleton() {
   return (
     <>
       <header className="ordre__head">
-        <SkeletonBlock width="52px" height="52px" cut="var(--cut-slot)" />
-        <div className="ordre__id">
-          <h3 className="ordre__title">
-            <SkeletonWrap chars={21} />
-          </h3>
-          <p className="ordre__slug mono">
-            <SkeletonLine width="18ch" />
+        <h3 className="ordre__title">
+          <SkeletonWrap chars={21} />
+        </h3>
+        <div className="awhat">
+          <p className="awhat__lead">
+            <SkeletonWrap chars={110} />
           </p>
         </div>
       </header>
-      <p className="ordre__desc">
-        <SkeletonWrap chars={140} />
+      <p className="ordre__facts">
+        <span className="ordre__runner">
+          <SkeletonLine width="9ch" inline />
+        </span>
+        <span className="ordre__lastline">
+          <SkeletonLine width="14ch" inline />
+          <span className="ordre__last">
+            <SkeletonPill width="5.25rem" />
+            <SkeletonLine width="9ch" inline />
+          </span>
+        </span>
       </p>
-      <dl className="ordre__fiche">
-        <div>
-          <dt>Exécutant</dt>
-          <dd>
-            <SkeletonWrap chars={42} />
-          </dd>
-        </div>
-        <div>
-          <dt>Dernier résultat</dt>
-          <dd>
-            <span className="ordre__last">
-              <SkeletonPill width="5.25rem" />
-              <SkeletonLine width="17ch" inline />
-            </span>
-          </dd>
-        </div>
-      </dl>
       <div className="launchform">
         <section className="ordre__section">
-          <h4 className="ordre__sub">Paramètres</h4>
           <div className="launchform__fields">
             <div className="field fieldrow">
               <div className="fieldrow__head">
@@ -272,19 +274,6 @@ export function FormSkeleton() {
               </p>
             </div>
           </div>
-        </section>
-        <section className="ordre__section">
-          <h4 className="ordre__sub">Pré-vol</h4>
-          <ul className="prevol">
-            {[38, 52, 44].map((chars) => (
-              <li className="prevol__item" key={chars}>
-                <SkeletonBlock width="18px" height="18px" />
-                <span>
-                  <SkeletonWrap chars={chars} />
-                </span>
-              </li>
-            ))}
-          </ul>
         </section>
         <div className="launchform__bar">
           <div className="launchform__go">

@@ -1,10 +1,6 @@
-// Briques de la boîte CR gardées du tableau des casiers (« La loge ») : le tableau lui-même est remplacé sur l'accueil
-// par l'annonciateur (HomeAnnunciator.tsx) et les groupes d'« À relire » (HomeInbox.tsx). Restent la marque de non-lu
-// (`Lamp`), les ancres des groupes et le défilement doux vers une ancre.
+// Marque de non-lu (`Lamp`), gardée du tableau des casiers (« La loge ») : la ligne d'« À relire » de l'Accueil la porte
+// devant le libellé d'un CR non lu.
 import { useState } from 'react';
-import type { InboxGroup } from '../api.ts';
-
-export const groupAnchor = (group: InboxGroup): string => `group-${group}`;
 
 /**
  * Marque de non-lu (losange sarcelle de 8 px, `.lamp` de styles.css). `ignite` est lu au montage seulement : une marque
@@ -23,21 +19,4 @@ export function Lamp({ ignite = false, label }: { ignite?: boolean; label?: stri
       title={label}
     />
   );
-}
-
-/**
- * Défile jusqu'au titre d'un groupe (doux, ou instantané en mouvement réduit), sous le bandeau collant, puis y pose
- * le focus sans faire défiler une seconde fois.
- */
-export function goToAnchor(id: string): boolean {
-  const target = document.getElementById(id);
-  if (!target) return false;
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const header = document.querySelector('.topbar')?.getBoundingClientRect().height ?? 0;
-  const gap = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  const top = target.getBoundingClientRect().top + window.scrollY - header - gap;
-  window.scrollTo({ top: Math.max(0, top), behavior: reduce ? 'auto' : 'smooth' });
-  if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
-  target.focus({ preventScroll: true });
-  return true;
 }
