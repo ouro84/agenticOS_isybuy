@@ -1,6 +1,8 @@
 // Client de GET /api/izy/ton (ADR-0048, D257). Types recopiés de src/izy/tone.ts : le front n'importe rien de src/.
 // Le ton n'est qu'un confort : toute erreur rend null, et iZy tire alors dans les banques neutres.
 
+import { defaultTransport as http } from '../transport.ts';
+
 export type Tone = 'confiant' | 'neutre' | 'prudent';
 
 export interface ToneView {
@@ -30,10 +32,7 @@ export function toneOf(view: ToneView | null, actionId?: string | null): Tone {
 export async function fetchTone(signal?: AbortSignal, before?: string): Promise<ToneView | null> {
   try {
     const url = before ? `/api/izy/ton?avant=${encodeURIComponent(before)}` : '/api/izy/ton';
-    const res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
-    if (!res.ok) return null;
-    const body: unknown = await res.json();
-    return isToneView(body) ? body : null;
+    return await http.guarded('GET', url, { check: isToneView, unexpected: 'Réponse de /api/izy/ton inattendue.' }, { signal });
   } catch {
     return null;
   }

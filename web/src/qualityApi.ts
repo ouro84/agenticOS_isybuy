@@ -1,6 +1,6 @@
 // Client de GET /api/quality (issue #42, ADR-0039). Types recopiés du contrat de src/quality/report.ts : le front n'importe rien de src/.
 // Tous les taux sont en pourcentage (0 à 100, une décimale) ; les écarts de taux sont en points.
-import { ApiError } from './api.ts';
+import { createTransport, messageOnlyReader } from './transport.ts';
 
 export type TrendWord = 'mieux' | 'moins-bien' | 'comme-d-habitude' | 'plus' | 'moins' | 'pas-assez-de-recul';
 export type QualityVerdict = 'tel-quel' | 'retouche' | 'rejete';
@@ -109,35 +109,12 @@ export function isQualityReport(value: unknown): value is QualityReport {
   );
 }
 
-const UNREACHABLE = 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.';
+const http = createTransport({ fetch: (input, init) => globalThis.fetch(input, init), readError: messageOnlyReader(false) });
 
 /** GET /api/quality?days=N. Échec réseau : ApiError(0) ; statut d'erreur : ApiError(status) ; corps de mauvaise forme : ApiError(502). */
-export async function fetchQuality(days: QualityDays, signal?: AbortSignal): Promise<QualityReport> {
-  let res: Response;
-  try {
-    res = await fetch(`/api/quality?days=${days}`, { signal, headers: { Accept: 'application/json' } });
-  } catch (err) {
-    // Seul l'échec de fetch lui-même dit « serveur injoignable » ; un abandon reste un abandon.
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, UNREACHABLE);
-  }
-  if (!res.ok) {
-    let message = `Erreur ${res.status}`;
-    try {
-      const body: unknown = await res.json();
-      if (isObject(body) && isStr(body.error) && body.error !== '') message = body.error;
-    } catch {
-      // corps illisible : le message générique reste
-    }
-    throw new ApiError(res.status, message);
-  }
-  let body: unknown;
-  try {
-    body = await res.json();
-  } catch {
-    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    throw new ApiError(502, 'Réponse de /api/quality illisible : le serveur n’a pas rendu du JSON.');
-  }
-  if (!isQualityReport(body)) throw new ApiError(502, 'Réponse de /api/quality inattendue : version du serveur différente de l’interface ?');
-  return body;
-}
+export const fetchQuality = (days: QualityDays, signal?: AbortSignal): Promise<QualityReport> =>
+  http.guarded('GET', `/api/quality?days=${days}`, {
+    check: isQualityReport,
+    unreadable: 'Réponse de /api/quality illisible : le serveur n’a pas rendu du JSON.',
+    unexpected: 'Réponse de /api/quality inattendue : version du serveur différente de l’interface ?',
+  }, { signal });

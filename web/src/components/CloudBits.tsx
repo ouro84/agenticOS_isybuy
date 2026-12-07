@@ -68,7 +68,7 @@ export function Rapatrier({ view, where, now: nowProp }: RapatrierProps) {
     setSending(true);
     setError(null);
     try {
-      const { id } = await launchRun(view.actionId, {});
+      const { id } = await launchRun({ actionId: view.actionId, params: {} });
       setPending(id);
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && err.runId) setPending(err.runId);

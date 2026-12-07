@@ -503,7 +503,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
     setFailure(null);
     setErrors({});
     try {
-      const { id } = await launchRun(action.id, body, chosen?.id, undefined, model ?? undefined, withPieces ? piecesPayload(pieces) : undefined);
+      const { id } = await launchRun({ actionId: action.id, params: body, subjectId: chosen?.id, model: model ?? undefined, pieces: withPieces ? piecesPayload(pieces) : undefined });
       if (!mounted.current) return;
       requestTitleFocus();
       navigate(runPath(id));

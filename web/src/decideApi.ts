@@ -1,8 +1,9 @@
 // Client de la file « À décider » (#41, ADR-0038). Types recopiés du contrat de `src/server/decide.ts` (lot C) : le front
 // n'importe rien de src/. Les gestes existants (autoriser, refuser, valider la révision) restent ceux d'`api.ts`, repris ici.
 
-import { acceptRevision, ApiError, authorizeRun, cancelRefusal, decidePieces, fetchRun, refuseRun } from './api.ts';
+import { acceptRevision, authorizeRun, cancelRefusal, decidePieces, fetchRun, refuseRun } from './api.ts';
 import type { RunSummary } from './api.ts';
+import { defaultTransport as http } from './transport.ts';
 
 export { acceptRevision, authorizeRun, cancelRefusal, fetchRun, refuseRun };
 export { decisionBody } from './refusalModel.ts';
@@ -40,41 +41,8 @@ export interface DecideQueue {
   byKind: Record<DecideKind, number>;
 }
 
-const UNREACHABLE = 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.';
-
-async function failure(res: Response): Promise<ApiError> {
-  let message = `Erreur ${res.status}`;
-  let runId: string | null = null;
-  let runStatus: string | null = null;
-  let reason: string | null = null;
-  let code: string | null = null;
-  try {
-    const body: unknown = await res.json();
-    if (body && typeof body === 'object') {
-      if ('error' in body && typeof body.error === 'string') message = body.error;
-      if ('runId' in body && typeof body.runId === 'string') runId = body.runId;
-      if ('status' in body && typeof body.status === 'string') runStatus = body.status;
-      if ('reason' in body && typeof body.reason === 'string') reason = body.reason;
-      if ('code' in body && typeof body.code === 'string') code = body.code;
-    }
-  } catch {
-    // corps non JSON : on garde le code HTTP
-  }
-  return new ApiError(res.status, message, runId, runStatus, reason, code);
-}
-
 /** `GET /api/decide` : la file calculée à la lecture. */
-export async function fetchDecide(signal?: AbortSignal): Promise<DecideQueue> {
-  let res: Response;
-  try {
-    res = await fetch('/api/decide', { signal, headers: { Accept: 'application/json' } });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, UNREACHABLE);
-  }
-  if (!res.ok) throw await failure(res);
-  return (await res.json()) as DecideQueue;
-}
+export const fetchDecide = (signal?: AbortSignal): Promise<DecideQueue> => http.json<DecideQueue>('GET', '/api/decide', { signal });
 
 export type RecetteOutcome = 'done' | 'classed';
 
@@ -83,19 +51,7 @@ export interface RecetteAck {
 }
 
 async function writeRecette(method: 'POST' | 'DELETE', id: string, outcome?: RecetteOutcome, signal?: AbortSignal): Promise<RecetteAck> {
-  let res: Response;
-  try {
-    res = await fetch(`/api/runs/${encodeURIComponent(id)}/recette`, {
-      method,
-      signal,
-      headers: { Accept: 'application/json', 'X-AgenticOS': '1', ...(method === 'POST' && { 'Content-Type': 'application/json' }) },
-      ...(method === 'POST' && { body: JSON.stringify({ outcome }) }),
-    });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, UNREACHABLE);
-  }
-  if (!res.ok) throw await failure(res);
+  const res = await http.request(method, `/api/runs/${encodeURIComponent(id)}/recette`, { signal, ...(method === 'POST' && { body: { outcome } }) });
   return (await res.json().catch(() => ({ id }))) as RecetteAck;
 }
 
@@ -109,19 +65,7 @@ export const clearRecette = (id: string, signal?: AbortSignal): Promise<RecetteA
 export type BrouillonOutcome = 'relu' | 'classe';
 
 async function writeBrouillon(method: 'POST' | 'DELETE', id: string, outcome?: BrouillonOutcome, signal?: AbortSignal): Promise<RecetteAck> {
-  let res: Response;
-  try {
-    res = await fetch(`/api/runs/${encodeURIComponent(id)}/brouillon`, {
-      method,
-      signal,
-      headers: { Accept: 'application/json', 'X-AgenticOS': '1', ...(method === 'POST' && { 'Content-Type': 'application/json' }) },
-      ...(method === 'POST' && { body: JSON.stringify({ outcome }) }),
-    });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, UNREACHABLE);
-  }
-  if (!res.ok) throw await failure(res);
+  const res = await http.request(method, `/api/runs/${encodeURIComponent(id)}/brouillon`, { signal, ...(method === 'POST' && { body: { outcome } }) });
   return (await res.json().catch(() => ({ id }))) as RecetteAck;
 }
 
