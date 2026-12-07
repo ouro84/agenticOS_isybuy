@@ -113,7 +113,7 @@ export class ProvidedFeed<T> {
   private readonly setTimer: (callback: () => void, ms: number) => () => void;
   private readonly read: (folder: string, knownSig?: string) => { sig: string; raw?: unknown } | null;
   private readonly gate: LaunchGate;
-  /** Contenu revalidé par run, relu seulement quand la signature du fichier change ; en lecture seule hors de la classe (tests). */
+  /** Contenu revalidé par run, relu seulement quand la signature du fichier change. Public pour les tests (lu par le getter `memo` de `TodoService`) : ne jamais le modifier hors de la classe. */
   readonly memo = new Map<string, { sig: string; value: T | null }>();
   private pendingRefresh: Promise<FeedReply> | null = null;
   private cancelDeferred: (() => void) | null = null;
