@@ -128,6 +128,14 @@ export interface FollowupCard {
   livraisons: FollowupCardRow[];
 }
 
+/** Pastille « Suivi · écart » d'une ligne de la liste des sujets (`followup` de `GET /api/subjects`, #131). */
+export interface FollowupBadge {
+  versionId: string;
+  nom: string;
+  etat: FollowupState;
+  dernierVsRefPct: number | null;
+}
+
 /** Bloc `releves` de `GET /api/runs/:id` (R209). */
 export interface RunReleves {
   enregistres: number;
@@ -163,6 +171,10 @@ export function fmtNum(value: number | null | undefined, decimals = 0): string {
 /** « 3,9 % » avec espace insécable. */
 export const fmtPercent = (value: number | null | undefined, decimals = 1): string => (value === null || value === undefined ? '—' : `${fmtNum(value, decimals)}${NBSP}%`);
 
+/** Part d'écran (0 à 100) : une décimale, deux sous 1 % pour qu'une part de 0,03 % ne s'écrive pas « 0,0 % » (#131). */
+export const shareDecimals = (value: number | null | undefined): number => (value !== null && value !== undefined && value !== 0 && Math.abs(value) < 1 ? 2 : 1);
+export const shareText = (value: number | null | undefined): string => fmtPercent(value, shareDecimals(value));
+
 /** Écart en pourcentage : « +39 % », « −4,2 % », une décimale sous 10 %. Le signe disparaît quand l'arrondi donne zéro. */
 export function deltaText(pct: number | null | undefined): string {
   if (pct === null || pct === undefined || !Number.isFinite(pct)) return '—';
@@ -172,12 +184,13 @@ export function deltaText(pct: number | null | undefined): string {
   return `${sign}${fmtNum(rounded, decimals)}${NBSP}%`;
 }
 
-/** Écart en points de pourcentage : « +0,8 pt ». */
+/** Écart en points de pourcentage : « +0,8 pt » ; deux décimales sous 0,1 pt (« −0,02 pt », #131), sinon il lirait 0. */
 export function ptsText(pts: number | null | undefined): string {
   if (pts === null || pts === undefined || !Number.isFinite(pts)) return '—';
-  const rounded = Number(Math.abs(pts).toFixed(1));
+  const decimals = pts !== 0 && Math.abs(pts) < 0.1 ? 2 : 1;
+  const rounded = Number(Math.abs(pts).toFixed(decimals));
   const sign = rounded === 0 ? '' : pts > 0 ? '+' : MINUS;
-  return `${sign}${fmtNum(rounded, 1)}${NBSP}pt`;
+  return `${sign}${fmtNum(rounded, decimals)}${NBSP}pt`;
 }
 
 /** Seuil de « comme d'habitude » : celui de la qualité (D214), 10 %. */
@@ -357,7 +370,7 @@ export function readoutOf(slot: Slot | null, last: number): Readout {
     parts: [
       { strong: fmtNum(week.sessions), text: ' sessions' },
       week.utilisateurs === null ? { strong: null, text: 'utilisateurs masqués (moins de 5)' } : { strong: fmtNum(week.utilisateurs), text: ' utilisateurs' },
-      { strong: null, text: `part d’écran ${week.part === null ? '—' : fmtPercent(week.part, 1)}` },
+      { strong: null, text: `part d’écran ${shareText(week.part)}` },
     ],
   };
 }
@@ -382,16 +395,33 @@ export const NARROW_PX = 600;
 /** Abscisse du centre de la colonne. */
 export const colX = (col: number, width: number, m: Margins): number => m.left + ((col + 0.5) * (width - m.left - m.right)) / COLS;
 
-/** Axe vertical « rond » : 5 intervalles au plus, de 1, 2, 5 ou 10 fois une puissance de dix, de zéro au premier multiple au-dessus du maximum. */
-export function niceAxis(maxValue: number, count = 5): { max: number; ticks: number[] } {
+/**
+ * Axe vertical « rond » : 5 intervalles au plus, de 1, 2, 5 ou 10 fois une puissance de dix, de zéro au premier multiple
+ * au-dessus du maximum. `minStep` : pas plancher (1 pour un compte, qui n'a pas de graduation fractionnaire). `step` sert
+ * à choisir la précision des étiquettes (`tickDecimals`).
+ */
+export function niceAxis(maxValue: number, count = 5, minStep = 0): { max: number; step: number; ticks: number[] } {
   const top = Number.isFinite(maxValue) && maxValue > 0 ? maxValue : 1;
   const raw = top / count;
   const mag = 10 ** Math.floor(Math.log10(raw));
   const norm = raw / mag;
-  const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag;
+  const step = Math.max(minStep, (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag);
   const n = Math.ceil(top / step - 1e-9);
-  return { max: Number((step * n).toFixed(6)), ticks: Array.from({ length: n + 1 }, (_, i) => Number((step * i).toFixed(6))) };
+  return { max: Number((step * n).toFixed(6)), step: Number(step.toFixed(6)), ticks: Array.from({ length: n + 1 }, (_, i) => Number((step * i).toFixed(6))) };
 }
+
+/**
+ * Décimales d'une étiquette d'axe : juste assez pour que deux graduations voisines ne s'écrivent jamais pareil (pas de 0,01 :
+ * deux décimales ; pas de 5 : aucune). Avant #131, la part d'écran gardait une décimale fixe et affichait « 0,0 » cinq fois.
+ */
+export function tickDecimals(step: number): number {
+  if (!Number.isFinite(step) || step <= 0) return 0;
+  return Math.max(0, Math.min(6, -Math.floor(Math.log10(step) + 1e-9)));
+}
+
+/** Étiquette d'une graduation : « 0,02 % » pour une part, « 12 » pour un compte. */
+export const tickText = (value: number, step: number, unit: '%' | null): string =>
+  unit === '%' ? fmtPercent(value, tickDecimals(step)) : fmtNum(value, tickDecimals(step));
 
 export interface Point {
   x: number;

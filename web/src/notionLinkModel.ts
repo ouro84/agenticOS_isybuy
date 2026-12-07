@@ -34,6 +34,11 @@ export interface NotionLineView {
   candidateUrl: string | null;
   /** Champ de saisie de l'URL (aucune candidate, ou plusieurs). */
   askUrl: boolean;
+  /**
+   * Sujet simplement local (#131) : rien n'est en cours ni refusé, la ligne se réduit à la pastille « sans Notion ·
+   * Proposer dans Notion » de l'en-tête, l'explication en infobulle. Tout autre état garde sa ligne.
+   */
+  compact: boolean;
 }
 
 export interface NotionLineOptions {
@@ -45,7 +50,7 @@ export function notionLineView(link: NotionLinkState | undefined | null, options
   const { formatDate } = options;
   if (!link || link.kind === 'lie') return null;
   if (link.kind === 'indisponible' && !link.reason) return null;
-  const base = { warning: null, propose: false, runId: null, runLabel: null, runTo: null, candidateUrl: null, askUrl: false, text: null };
+  const base = { warning: null, propose: false, runId: null, runLabel: null, runTo: null, candidateUrl: null, askUrl: false, text: null, compact: false };
   switch (link.kind) {
     case 'indisponible':
       // Valeur `notion` illisible : proposer risquerait un doublon, le motif dit quoi corriger.
@@ -73,6 +78,7 @@ export function notionLineView(link: NotionLinkState | undefined | null, options
         runId: link.failedRunId,
         runLabel: failed ? 'Voir le CR en échec' : null,
         candidateUrl: warn ? candidate : null,
+        compact: !failed && !refused,
       };
     }
     case 'en-cours':

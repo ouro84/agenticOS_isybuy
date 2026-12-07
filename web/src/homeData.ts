@@ -8,7 +8,6 @@ import { emptyPersona, loadPersona } from './izy/persona.ts';
 import type { PersonaPayload } from './izy/persona.ts';
 
 const NBSP = ' ';
-const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 export const DAY_MS = 86_400_000;
 

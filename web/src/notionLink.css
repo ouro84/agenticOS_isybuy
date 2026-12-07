@@ -131,13 +131,11 @@
   text-wrap: pretty;
 }
 
-/* Rattaché : la légende sous les liens (titre lu dans la to-do, lecture seule) */
-.nt-note {
-  margin: var(--space-2) 0 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-small);
-  line-height: var(--leading-small);
-  overflow-wrap: anywhere;
+/* Parmi les pastilles de l'en-tête (#131) : la ligne d'un état en cours et l'erreur d'un geste prennent toute la largeur */
+.subj-pills > .nt-line,
+.subj-pills > .nt-line__error {
+  flex: 1 1 100%;
+  margin-top: var(--space-2);
 }
 
 @media (max-width: 560px) {

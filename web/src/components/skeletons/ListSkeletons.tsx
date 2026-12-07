@@ -345,15 +345,10 @@ export function SubjectsSkeleton() {
             </li>
           ))}
         </ul>
-        <details className="meta subj-closed">
-          <summary className="meta__summary">
-            Clos{' '}
-            <span className="meta__count num">
-              <SkeletonLine width="1ch" inline />
-            </span>
-          </summary>
-        </details>
       </section>
+      <div className="zfold zfold--static">
+        <span className="zfold__title">Clos</span>
+      </div>
     </div>
   );
 }

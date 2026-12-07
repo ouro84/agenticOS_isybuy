@@ -47,23 +47,28 @@ export interface Ecarts {
 }
 
 const round1 = (value: number): number => Math.round(value * 10) / 10;
+/**
+ * Part d'écran (#131) : deux décimales. Une page peu vue pèse 0,02 % à 0,04 % de l'appli ; arrondie au dixième, sa
+ * référence tombait à 0 et l'écran affichait « moyenne de référence 0,0 % ».
+ */
+const round2 = (value: number): number => Math.round(value * 100) / 100;
 
-function mean(values: readonly (number | null)[]): number | null {
+function mean(values: readonly (number | null)[], round = round1): number | null {
   const kept = values.filter((value): value is number => value !== null);
-  return kept.length === 0 ? null : round1(kept.reduce((sum, value) => sum + value, 0) / kept.length);
+  return kept.length === 0 ? null : round(kept.reduce((sum, value) => sum + value, 0) / kept.length);
 }
 /** Écart relatif en %, `null` sans base. */
 function pctOf(value: number | null, base: number | null): number | null {
   if (value === null || base === null || base === 0) return null;
   return round1(((value - base) / base) * 100);
 }
-function diff(value: number | null, base: number | null): number | null {
-  return value === null || base === null ? null : round1(value - base);
+function diff(value: number | null, base: number | null, round = round1): number | null {
+  return value === null || base === null ? null : round(value - base);
 }
 
-function figOf(reference: readonly Week[], followed: readonly Week[], pick: (week: Week) => number | null): Fig {
-  const ref = mean(reference.map(pick));
-  const depuisMep = mean(followed.map(pick));
+function figOf(reference: readonly Week[], followed: readonly Week[], pick: (week: Week) => number | null, round = round1): Fig {
+  const ref = mean(reference.map(pick), round);
+  const depuisMep = mean(followed.map(pick), round);
   const last = followed.length > 0 ? followed[followed.length - 1] : null;
   const dernier = last === null ? null : pick(last);
   const previous = last === null ? null : [...reference, ...followed].find((week) => week.debut === previousMonday(last.debut)) ?? null;
@@ -91,15 +96,15 @@ export function computeEcarts(livraison: Livraison): Ecarts | null {
   const followed = livraison.semaines;
   const sessions = figOf(reference, followed, (week) => week.sessions);
   const utilisateurs = figOf(reference, followed, (week) => week.utilisateurs);
-  const partFig = figOf(reference, followed, (week) => week.part);
+  const partFig = figOf(reference, followed, (week) => week.part, round2);
   const part: FigPts = {
-    ref: partFig.ref, depuisMep: partFig.depuisMep, ptsDepuisMep: diff(partFig.depuisMep, partFig.ref), dernier: partFig.dernier,
-    dernierVsRefPts: diff(partFig.dernier, partFig.ref),
+    ref: partFig.ref, depuisMep: partFig.depuisMep, ptsDepuisMep: diff(partFig.depuisMep, partFig.ref, round2), dernier: partFig.dernier,
+    dernierVsRefPts: diff(partFig.dernier, partFig.ref, round2),
     dernierVsPrecPts: ((): number | null => {
       const last = followed.length > 0 ? followed[followed.length - 1] : null;
       if (last === null) return null;
       const previous = [...reference, ...followed].find((week) => week.debut === previousMonday(last.debut));
-      return previous === undefined ? null : diff(last.part, previous.part);
+      return previous === undefined ? null : diff(last.part, previous.part, round2);
     })(),
   };
   const lastWeek = followed.length > 0 ? followed[followed.length - 1] : null;

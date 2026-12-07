@@ -3,11 +3,12 @@
 // d'écran, la qualité, la carte de chaleur des gestes et le périmètre figé. Les écarts viennent du serveur.
 
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { ApiError, closeFollowup } from '../api.ts';
 import { formatAgo, formatDate, plural } from '../format.ts';
 import {
-  TOTAL_WEEKS, TREND_PATHS, TREND_WORDS, VERDICT_LABELS, VERDICT_STATUS, adoptionLabel, buildSlots, caveatText, dayLabelLong, deltaText, fmtNum, fmtPercent, gestureRows, heatLabel,
-  heroTick, lastPost, maxOf, otherMarks, pickLivraison, ptsText, selectorWord, seriesOf, shareLabel, toneLowerBetter, toneOfPct, toneOfShare, trendGlyph, weekNumber,
+  TOTAL_WEEKS, TREND_PATHS, TREND_WORDS, VERDICT_LABELS, VERDICT_STATUS, adoptionLabel, buildSlots, caveatText, dayLabelLong, deltaText, fmtNum, gestureRows, heatLabel,
+  heroTick, lastPost, maxOf, otherMarks, pickLivraison, ptsText, selectorWord, seriesOf, shareDecimals, shareLabel, shareText, toneLowerBetter, toneOfPct, toneOfShare, trendGlyph, weekNumber,
 } from '../followupModel.ts';
 import type { FollowupView, GestureRow, Q, Slot, Trend } from '../followupModel.ts';
 import { useScreenError } from '../healthState.ts';
@@ -141,10 +142,10 @@ function Hero({ view, slots }: { view: FollowupView; slots: readonly Slot[] }) {
           />
           <Figure
             label="Part d’écran"
-            value={fmtNum(share?.dernier, 1)}
+            value={fmtNum(share?.dernier, shareDecimals(share?.dernier))}
             unit=" %"
             vsRef={ptsText(share?.dernierVsRefPts)}
-            refText={fmtPercent(share?.ref, 1)}
+            refText={shareText(share?.ref)}
             vsPrev={share?.dernierVsPrecPts === null || share?.dernierVsPrecPts === undefined ? null : ptsText(share.dernierVsPrecPts)}
             tone={share ? toneOfShare(share) : 'none'}
           />
@@ -251,7 +252,7 @@ function Adoption({ view, slots, pointing, last }: { view: FollowupView; slots: 
         legend={legend}
         legendAlways
         height={240}
-        tickDecimals={0}
+        tickUnit={null}
         cur={pointing.cur}
         onCursor={(col) => pointing.set(col, 'adopt')}
       />
@@ -263,7 +264,7 @@ function Adoption({ view, slots, pointing, last }: { view: FollowupView; slots: 
         columns={[
           { head: 'Sessions', cell: (w) => fmtNum(w.sessions) },
           { head: 'Utilisateurs', cell: (w) => (w.utilisateurs === null ? 'masqué' : fmtNum(w.utilisateurs)) },
-          { head: 'Part', cell: (w) => (w.part === null ? '—' : fmtPercent(w.part, 1)) },
+          { head: 'Part', cell: (w) => shareText(w.part) },
         ]}
       />
     </Panel>
@@ -285,18 +286,18 @@ function Share({ view, slots, pointing, last }: { view: FollowupView; slots: rea
         slots={slots}
         series={[{ key: 'part', tone: 'a', values: seriesOf(slots, (w) => w.part) }]}
         refMean={ref}
-        refText={ref === null ? null : `moyenne de référence ${fmtPercent(ref, 1)}`}
+        refText={ref === null ? null : `moyenne de référence ${shareText(ref)}`}
         others={[]}
         mepText={`MEP ${dayLabelShort(view.version.mep)}`}
         legend={[{ kind: 'refband', label: '8 semaines de référence' }]}
         legendAlways={false}
         height={260}
-        tickDecimals={1}
+        tickUnit="%"
         cur={pointing.cur}
         onCursor={(col) => pointing.set(col, 'part')}
       />
       <Readout slots={slots} cur={pointing.cur} last={last} live={pointing.active === 'part'} />
-      <ChartTable slots={slots} caption="Part d’écran par semaine" columns={[{ head: 'Part d’écran', cell: (w) => (w.part === null ? '—' : fmtPercent(w.part, 1)) }]} />
+      <ChartTable slots={slots} caption="Part d’écran par semaine" columns={[{ head: 'Part d’écran', cell: (w) => shareText(w.part) }]} />
     </Panel>
   );
 }
@@ -335,8 +336,7 @@ function Quality({ view }: { view: FollowupView }) {
   const enough = ecarts !== null && ecarts.tendance !== 'none';
   const clients = ecarts?.clients;
   return (
-    <Panel aria-labelledby="fu-q-title">
-      <ZoneHeader title="Qualité et diffusion" id="fu-q-title" unit="moyenne depuis la MEP" />
+    <FoldPanel title="Qualité et diffusion" id="fu-q-title" unit="moyenne depuis la MEP">
       <div className="fu-qual">
         {quality ? (
           <>
@@ -355,6 +355,34 @@ function Quality({ view }: { view: FollowupView }) {
           </span>
         </div>
       </div>
+    </FoldPanel>
+  );
+}
+
+// --- Bloc replié ---------------------------------------------------------------------------------------------------
+
+/**
+ * Panneau replié par défaut (#131, audit : « replier ») : l'en-tête de zone sert de ligne repliée, son chevron tourne à
+ * l'ouverture. `after` reste visible sous le repli (le geste « Clore le suivi » ne se cache pas).
+ */
+function FoldPanel({ id, title, count, unit, children, after }: { id: string; title: string; count?: number; unit?: string; children: ReactNode; after?: ReactNode }) {
+  return (
+    <Panel aria-labelledby={id}>
+      <details className="fu-fold">
+        <summary className="zone-head fu-fold__sum">
+          <h2 className="zone-head__title" id={id}>
+            {title}
+          </h2>
+          {count !== undefined || unit ? (
+            <span className="zone-head__count">
+              {count !== undefined ? <b className="num">{count}</b> : null}
+              {unit ? <span className="zone-head__unit">{unit}</span> : null}
+            </span>
+          ) : null}
+        </summary>
+        {children}
+      </details>
+      {after}
     </Panel>
   );
 }
@@ -366,20 +394,19 @@ function Gestures({ slots, rows, pointing }: { slots: readonly Slot[]; rows: Ges
   const max = maxOf(...rows.map((r) => r.values));
   const specCount = rows.filter((r) => r.spec).length;
   return (
-    <Panel aria-labelledby="fu-heat-title">
-      <ZoneHeader
-        title="Gestes semaine par semaine"
-        id="fu-heat-title"
-        count={rows.length}
-        unit={`${rows.length > 1 ? 'gestes suivis' : 'geste suivi'}${specCount > 0 ? `, dont ${specCount} de la spec` : ''}`}
-      />
+    <FoldPanel
+      title="Gestes semaine par semaine"
+      id="fu-heat-title"
+      count={rows.length}
+      unit={`${rows.length > 1 ? 'gestes suivis' : 'geste suivi'}${specCount > 0 ? `, dont ${specCount} de la spec` : ''}`}
+    >
       <Heat rows={rows} slots={slots} max={max} label={heatLabel(rows, slots)} cur={pointing.cur} onCursor={(col) => pointing.set(col)} />
       <p className="fu-caveat fu-caveat--scale">
         <HeatScale max={max} />
         <span>Sessions qui font le geste, par semaine. Rayé : semaine pas encore relevée.</span>
       </p>
       <HeatTable rows={rows} slots={slots} />
-    </Panel>
+    </FoldPanel>
   );
 }
 
@@ -579,8 +606,12 @@ function Scope({ subjectId, view, reload }: { subjectId: string; view: FollowupV
   const specGestures = scope?.gestes ?? [];
   const lastRun = view.runs[view.runs.length - 1] ?? null;
   return (
-    <Panel aria-labelledby="fu-scope-title">
-      <ZoneHeader title="Périmètre suivi" id="fu-scope-title" unit="figé au premier relevé" />
+    <FoldPanel
+      title="Périmètre suivi"
+      id="fu-scope-title"
+      unit="figé au premier relevé"
+      after={view.etat === 'ouvert' ? <CloseBlock key={view.version.id} subjectId={subjectId} view={view} reload={reload} /> : null}
+    >
       <div className="fu-scope">
         <dl>
           <dt>Pages</dt>
@@ -612,9 +643,8 @@ function Scope({ subjectId, view, reload }: { subjectId: string; view: FollowupV
             ) : null}
           </dd>
         </dl>
-        {view.etat === 'ouvert' ? <CloseBlock key={view.version.id} subjectId={subjectId} view={view} reload={reload} /> : null}
       </div>
-    </Panel>
+    </FoldPanel>
   );
 }
 
@@ -641,10 +671,8 @@ function Livraison({ subjectId, view, reload }: { subjectId: string; view: Follo
       <Bilan view={view} />
       <Hero view={view} slots={slots} />
       <Adoption view={view} slots={slots} pointing={pointing} last={last} />
-      <div className="fu-duo">
-        <Share view={view} slots={slots} pointing={pointing} last={last} />
-        <Quality view={view} />
-      </div>
+      <Share view={view} slots={slots} pointing={pointing} last={last} />
+      <Quality view={view} />
       <Gestures slots={slots} rows={rows} pointing={pointing} />
       <GestureList rows={rows} enough={enough} />
       <Scope subjectId={subjectId} view={view} reload={reload} />

@@ -457,11 +457,6 @@
 
 /* ---------- Part d'écran, qualité ---------- */
 
-.fu-duo {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-gap);
-}
 .fu-qual {
   display: grid;
   gap: 12px;
@@ -684,13 +679,44 @@
   font-weight: 500;
 }
 
+/* ---------- Blocs repliés (#131) : l'en-tête de zone est la ligne repliée, son chevron tourne à l'ouverture ---------- */
+
+.fu-fold__sum {
+  min-height: var(--touch);
+  margin-bottom: 0;
+  align-items: center;
+  list-style: none;
+  cursor: pointer;
+}
+.fu-fold__sum::-webkit-details-marker {
+  display: none;
+}
+.fu-fold__sum:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+.fu-fold__sum:hover .zone-head__title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fu-fold__sum .zone-head__title::before {
+  transition: rotate var(--motion-fast) var(--ease-out);
+}
+.fu-fold[open] > .fu-fold__sum {
+  margin-bottom: var(--space-4);
+}
+.fu-fold[open] > .fu-fold__sum .zone-head__title::before {
+  rotate: 90deg;
+}
+/* « Clore le suivi » reste visible sous le périmètre replié */
+.fu-fold + .fu-close {
+  margin-top: var(--space-3);
+}
+
 /* ---------- Périmètre et clôture ---------- */
 
 .fu-scope {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 14px 24px;
 }
 .fu-scope dl {
   display: grid;
@@ -937,9 +963,6 @@
   }
 }
 @media (max-width: 1000px) {
-  .fu-duo {
-    grid-template-columns: 1fr;
-  }
   .fu-gest__row {
     grid-template-columns: minmax(0, 1fr) 110px;
   }
@@ -965,9 +988,6 @@
   .fu-fig + .fu-fig {
     border-top: 1px solid var(--color-border);
     border-left: 0;
-  }
-  .fu-scope {
-    grid-template-columns: 1fr;
   }
   .fu-close {
     justify-items: start;

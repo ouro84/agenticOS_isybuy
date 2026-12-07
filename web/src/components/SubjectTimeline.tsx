@@ -8,7 +8,7 @@ import { isUnread } from '../filters.ts';
 import { formatDate, formatDuration, formatWhen } from '../format.ts';
 import { useActions } from '../hooks.ts';
 import { runPath } from '../routes.ts';
-import { noteText, noteTone, orderRuns, runsOfStep, rulingRunId, stateWord, STEP_STATES, stepLinks, timelineArcs } from '../subjectModel.ts';
+import { hereOf, nextActionAfter, noteText, noteTone, orderRuns, runsOfStep, rulingRunId, stateWord, STEP_STATES, stepLinks, timelineArcs } from '../subjectModel.ts';
 import { ActionTip } from './ActionTip.tsx';
 import { tipActionOf } from '../actionTip.ts';
 import { Link } from './Link.tsx';
@@ -60,7 +60,7 @@ export function StatePlate({ step }: { step: TimelineStep }) {
   );
 }
 
-/** Légende des états : la forme et le mot de chaque état, jalon, suivante, repère. */
+/** Légende des états : la forme et le mot de chaque état, jalon, suivante, « vous êtes ici ». */
 export function Legend() {
   return (
     <ul className="tl-legend" aria-label="Légende des états">
@@ -83,9 +83,48 @@ export function Legend() {
       </li>
       <li>
         <Icon name="pin" />
-        repère : dernier « fait »
+        vous êtes ici
       </li>
     </ul>
+  );
+}
+
+/**
+ * Repère de l'étape en cours, en phrase, au-dessus de la frise (#131) : où l'on est (l'étape suivante, à défaut celle qui
+ * tourne, à défaut la dernière faite), la dernière étape faite, et après un jalon la première étape qui lance une action.
+ */
+export function HereLine({ timeline, closed }: { timeline: Timeline; closed: boolean }) {
+  const { steps, next } = timeline;
+  const here = hereOf(steps, closed ? { ...next, principal: null } : next);
+  if (!here) return null;
+  const anchor = next.anchor ? steps.find((step) => step.id === next.anchor?.stepId) : undefined;
+  const after = nextActionAfter(steps, here.step);
+  return (
+    <p className="tl-here">
+      <Icon name="pin" />
+      <span>
+        Vous êtes à <b>{here.step.label}</b>, {stateWord(here.step.state)}.{' '}
+        {anchor && next.anchor ? (
+          anchor.id === here.step.id ? (
+            <>Dernière étape faite le {formatWhen(next.anchor.at)}</>
+          ) : (
+            <>
+              Dernière étape faite : <b>{anchor.label}</b>, le {formatWhen(next.anchor.at)}
+            </>
+          )
+        ) : (
+          <>Aucune étape n’est encore faite</>
+        )}
+        {after ? (
+          <>
+            {' '}
+            ; la suivante qui lance une action est <b>{after.label}</b>.
+          </>
+        ) : (
+          '.'
+        )}
+      </span>
+    </p>
   );
 }
 
@@ -110,7 +149,8 @@ export function RunLine({ run }: { run: Run }) {
             {run.parentRunId ? <span className="history-tag">suite</span> : null}
             {run.decision?.outcome === 'refused' ? <span className="history-tag" data-warn="">propositions refusées</span> : null}
             {run.attachment === 'deduit' ? <span className="history-tag subj-deduced">déduit</span> : null}
-            <span className="mono">{run.label}</span>
+            {/* Le libellé de l'action ne se répète pas : il n'apparaît ici que sous une cause (#131). */}
+            {run.cause ? <span className="mono">{run.label}</span> : null}
           </span>
         </span>
         <span className="jrun__when">
@@ -499,9 +539,11 @@ export function SubjectTimeline({ data, timeline, selected, onSelect, reload, sh
   };
 
   const step = steps.find((candidate) => candidate.id === selected) ?? steps[0]!;
+  const here = hereOf(steps, closed ? { ...next, principal: null } : next);
   return (
     <>
       <Legend />
+      <HereLine timeline={timeline} closed={closed} />
       <div className="tl" style={{ ['--n' as string]: steps.length }}>
         <div className="tl__bar" hidden={!more.over}>
           <span>Faire défiler les étapes</span>
@@ -537,7 +579,7 @@ export function SubjectTimeline({ data, timeline, selected, onSelect, reload, sh
             <div className="tl__stations" role="tablist" aria-label="Étapes du parcours, dans l’ordre" onKeyDown={onKeyDown}>
               {steps.map((entry) => {
                 const isNext = !closed && next.principal?.stepId === entry.id;
-                const isAnchor = next.anchor?.stepId === entry.id;
+                const isHere = here?.step.id === entry.id;
                 const note = noteText(entry.note);
                 const on = entry.id === step.id;
                 const tipAction = tipActionOf(entry, actionsById);
@@ -573,12 +615,13 @@ export function SubjectTimeline({ data, timeline, selected, onSelect, reload, sh
                             </span>
                           ) : null}
                         </span>
-                        {isNext ? <span className="tl-st__flag tl-st__flag--next">suivante</span> : null}
-                        {isAnchor ? (
-                          <span className="tl-st__flag">
+                        {isHere ? (
+                          <span className="tl-st__flag tl-st__flag--next">
                             <Icon name="pin" />
-                            repère
+                            Vous êtes ici
                           </span>
+                        ) : isNext ? (
+                          <span className="tl-st__flag tl-st__flag--next">suivante</span>
                         ) : null}
                         {entry.ruling?.kind === 'marque' ? (
                           <span className="tl-st__flag">

@@ -14,13 +14,13 @@ export const UNSTYLED_CLASSES = ['ordre__section', 'launchform__note'];
 export const DETAIL_TEMPLATES: Record<DetailTemplateId, { classes: string[] }> = {
   subject: {
     classes: [
-      'subj-band', 'crumbs', 'subj-head__title', 'subj-head__meta', 'subj-chips', 'nx', 'nx__title', 'nx__step',
+      'subj-band', 'crumbs', 'subj-head__title', 'subj-head__meta', 'subj-pills', 'subj-head__links', 'nx', 'nx__title', 'nx__step',
       'nx__name', 'nx__why', 'nx__acts', 'nx__hint', 'zone-head', 'zone-head__title', 'zone-head__count', 'num',
       'zone-head__unit', 'tl', 'tl__scroll', 'tl__track', 'tl__stations', 'tl-st', 'tl-st__mark', 'tl-st__label',
       'tl-st__state', 'tl-fd', 'tl-fd__head', 'tl-fd__label', 'tl-fd__plate', 'tl-fd__sub', 'tl-fd__body', 'tl-none',
       'tl-ge', 'tl-fd__walk', 'docs', 'docs-group', 'docs-group__head', 'docs-group__title', 'docs-group__state',
       'docs-group__count', 'docs-list', 'doc', 'doc__main', 'doc__name', 'doc__sub', 'doc__run', 'doc__actions',
-      'docs-foot', 'panel',
+      'docs-group__icon', 'docs-acts', 'docs-act', 'zfold', 'zfold__summary', 'zfold__title', 'panel',
     ],
   },
   form: {

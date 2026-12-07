@@ -193,22 +193,6 @@ a.subj-badge:hover .subj-badge__title {
 .subj-why a {
   font-weight: var(--weight-bold);
 }
-/* Rejouer, Continuer : ce qu'ils font du sujet, sous les gestes du compte rendu */
-.subj-inherit {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin: var(--space-3) 0 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-small);
-}
-.subj-inherit .icon {
-  width: 16px;
-  height: 16px;
-  margin-top: 1px;
-  color: var(--color-accent-strong);
-}
-
 /* Mention « déduit » dans une ligne de run (HistoryRow, ligne de cause) */
 .history-tag.subj-deduced {
   border: var(--border-width) dashed var(--color-accent);
@@ -265,12 +249,12 @@ a.subj-badge:hover .subj-badge__title {
   color: var(--color-text-muted);
   font-size: var(--text-m);
 }
-.subj-head__meta .mono {
-  color: var(--color-text-faint);
-  overflow-wrap: anywhere;
-}
 .subj-dot::before {
   content: '·';
+}
+/* Pastilles de l'en-tête : sous la méta, au même pas que l'ancienne rangée de liens. */
+.subj-head__links {
+  margin-top: var(--space-3);
 }
 
 /* ---------- Étape à action introuvable ---------- */
@@ -304,51 +288,208 @@ a.subj-badge:hover .subj-badge__title {
   gap: var(--space-5) 32px;
   padding: 24px 28px;
 }
-.subj-chips {
+/*
+ * Pastilles de lien d'un sujet (#131) : Jira, Notion, « sans Notion » (pointillés), « Suivi · écart ». Les mêmes dans la
+ * liste et dans l'en-tête de la fiche ; plus hautes dans l'en-tête (`--lg`).
+ */
+.subj-pills {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  list-style: none;
+  align-items: center;
+  gap: 6px;
 }
-/* Un lien du sujet est le bouton ordinaire (`btn btn--sm`, coins coupés de 9 px) ; seule la mention « principale » reste en Barlow */
-.subj-chiplink > .icon,
-.subj-chiplink.btn > .icon {
-  width: 16px;
-  height: 16px;
-  color: var(--color-accent-strong);
-}
-.subj-chiplink .mono {
-  font-size: var(--text-s);
-  font-weight: var(--weight-medium);
-}
-.subj-chiplink small {
-  color: var(--color-text-muted);
-  font-family: var(--font-sans);
-  font-size: var(--text-s);
-  font-weight: var(--weight-medium);
-}
-.subj-chiplink .subj-ext-mark,
-.subj-chiplink.btn .subj-ext-mark {
-  width: 12px;
-  height: 12px;
-  color: var(--color-text-faint);
-}
-/* Clé Jira sans adresse : une plaque d'information, pas un contrôle (ni bord, ni survol) */
-.subj-chiplink--static {
-  --cut: var(--cut-xs);
+.subj-pill {
+  --pill-border: var(--color-border-strong);
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-height-s);
-  padding: 0 var(--space-3) 0 10px;
-  background: var(--color-surface-strong);
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 9px 0 7px;
+  border: var(--border-width) solid var(--pill-border);
+  background: var(--color-surface);
   color: var(--color-text);
   font-family: var(--font-display);
-  font-size: var(--text-control-s);
+  font-size: var(--text-xs);
   font-weight: var(--weight-bold);
-  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--motion-hover) ease-out;
+}
+a.subj-pill:hover {
+  background: var(--color-surface-strong);
+  color: var(--color-text);
+}
+.subj-pill > .icon,
+.subj-pill > .glyph {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.subj-pill .mono {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+.subj-pill small {
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+.subj-pill .subj-pill__ext {
+  width: 12px;
+  height: 12px;
+  color: var(--color-text-muted);
+}
+.subj-pill[data-kind='jira'] > .icon:first-child {
+  color: var(--color-status-en-cours);
+}
+.subj-pill[data-static] {
+  border-color: var(--color-border);
+  background: var(--color-surface-strong);
+}
+.subj-pill[data-warn] {
+  --pill-border: var(--color-status-timeout);
+  background: var(--color-status-timeout-soft);
+}
+.subj-pill[data-warn] > .glyph {
+  color: var(--color-status-timeout);
+}
+.subj-pill[data-kind='local'] {
+  border-style: dashed;
+  color: var(--color-text-muted);
+  font-weight: var(--weight-medium);
+}
+/* « sans Notion · Proposer dans Notion » de la fiche : le geste reste un vrai bouton, écrit comme un lien */
+.subj-pill__act {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-strong);
+  font: inherit;
+  font-weight: var(--weight-bold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.subj-pill__act[aria-busy='true'] {
+  cursor: progress;
+}
+.subj-pill[data-kind='suivi'] em {
+  font-style: normal;
+}
+.subj-pill[data-kind='suivi'][data-trend='bad'] {
+  --pill-border: color-mix(in oklch, var(--color-status-partiel) 55%, var(--color-border));
+  background: var(--color-status-partiel-soft);
+}
+.subj-pill[data-kind='suivi'][data-trend='bad'] > .icon,
+.subj-pill[data-kind='suivi'][data-trend='bad'] em {
+  color: var(--color-status-partiel);
+}
+.subj-pill[data-kind='suivi'][data-trend='good'] {
+  --pill-border: color-mix(in oklch, var(--color-status-ok) 55%, var(--color-border));
+  background: var(--color-status-ok-soft);
+}
+.subj-pill[data-kind='suivi'][data-trend='good'] > .icon,
+.subj-pill[data-kind='suivi'][data-trend='good'] em {
+  color: var(--color-status-ok);
+}
+a.subj-pill[data-kind='suivi'][data-trend]:hover {
+  background: color-mix(in oklch, var(--color-surface-strong) 40%, var(--color-status-partiel-soft));
+}
+a.subj-pill[data-kind='suivi'][data-trend='good']:hover {
+  background: color-mix(in oklch, var(--color-surface-strong) 40%, var(--color-status-ok-soft));
+}
+.subj-pill--lg {
+  min-height: var(--control-height-s);
+  padding: 0 12px 0 9px;
+  font-size: var(--text-s);
+}
+.subj-pill--lg .mono,
+.subj-pill--lg small {
+  font-size: var(--text-s);
+}
+.subj-pill--lg > .icon {
+  width: 17px;
+  height: 17px;
+}
+
+/*
+ * Repli d'une zone (#131) : une ligne bordée, chevron, titre et résumé ; dépliée, son contenu dessous. Clos et
+ * « Proposer depuis Notion » de /sujets, blocs secondaires de l'écran de suivi.
+ */
+.zfold {
+  margin: 0;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+}
+.zfold__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-height: var(--touch);
+  padding: 12px var(--space-4);
+  list-style: none;
+  cursor: pointer;
+}
+.zfold__summary::-webkit-details-marker {
+  display: none;
+}
+.zfold__summary:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.zfold__summary:hover .zfold__title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Ligne sans contenu (« Clos : aucun sujet clos ») : même place, ni chevron ni clic */
+.zfold--static {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 12px var(--space-4) 12px calc(var(--space-4) + 26px);
+}
+.zfold__chev {
+  flex: none;
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-muted);
+  transition: rotate var(--motion-fast) var(--ease-out);
+}
+.zfold[open] > .zfold__summary .zfold__chev {
+  rotate: 90deg;
+}
+.zfold__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-title-sm);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+}
+.zfold__summary small,
+.zfold--static small {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.zfold__summary small .glyph {
+  width: 14px;
+  height: 14px;
+}
+.zfold > .subj-rows {
+  padding: 0 var(--space-4) var(--space-4);
 }
 
 /* Runs d'une étape et runs hors parcours */
@@ -430,22 +571,42 @@ a.subj-badge:hover .subj-badge__title {
   list-style: none;
 }
 .subj-row {
+  position: relative;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) minmax(0, 250px) 150px 92px;
+  grid-template-columns: 40px minmax(0, 1fr) minmax(0, 220px) 170px 64px;
   align-items: center;
   gap: 4px 18px;
   padding: 12px 14px;
   border: var(--border-width) solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text);
-  text-decoration: none;
   transition: border-color var(--motion-hover) ease-out;
 }
-.subj-row:hover {
-  border-color: var(--color-border-strong);
-  color: var(--color-text);
+/* Le titre est le lien de la ligne, étiré sur toute sa surface ; les pastilles, liens frères, passent au-dessus. */
+.subj-row__link {
+  color: inherit;
+  text-decoration: none;
 }
-.subj-row:focus-visible {
+.subj-row__link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.subj-row__link:hover {
+  color: inherit;
+}
+.subj-row__link:focus-visible {
+  outline: none;
+}
+.subj-row:has(.subj-row__link:hover) {
+  border-color: var(--color-border-strong);
+}
+.subj-row:has(.subj-row__link:hover) .subj-row__link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.subj-row:has(.subj-row__link:focus-visible) {
+  outline: var(--focus-width) solid var(--color-focus);
   outline-offset: calc(var(--focus-width) * -1);
 }
 .subj-row > .slot {
@@ -465,22 +626,7 @@ a.subj-badge:hover .subj-badge__title {
   line-height: var(--leading-tight);
 }
 .subj-row__sub {
-  overflow-wrap: anywhere;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
-  color: var(--color-text-muted);
-  font-size: var(--text-s);
-}
-.subj-row__sub .mono {
-  color: var(--color-text-faint);
-  overflow-wrap: anywhere;
-}
-.subj-row__keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  margin-top: 4px;
 }
 .subj-row__last {
   display: flex;
@@ -506,22 +652,6 @@ a.subj-badge:hover .subj-badge__title {
 }
 .subj-row[data-state='clos'] .subj-row__title {
   color: var(--color-text-muted);
-}
-.subj-local {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 6px;
-  border: var(--border-width) dashed var(--color-border-strong);
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-}
-.subj-closed {
-  margin-top: var(--space-4);
-}
-.subj-closed > summary {
-  margin-bottom: var(--space-2);
 }
 /* Avertissement de liste (clé partagée, sujet illisible) : formalert en TIMEOUT */
 .formalert[data-status='warn'] {
@@ -657,10 +787,6 @@ a.subj-badge:hover .subj-badge__title {
   }
   .subj-row {
     grid-template-columns: 40px minmax(0, 1fr) auto;
-  }
-  .subj-row__keys {
-    grid-row: 2;
-    grid-column: 2 / -1;
   }
 }
 @media (max-width: 560px) {
@@ -879,6 +1005,28 @@ a.subj-badge:hover .subj-badge__title {
   width: 1px;
   align-self: stretch;
   background: var(--color-border);
+}
+
+/* Repère de l'étape en cours, en phrase, au-dessus de la frise (#131) */
+.tl-here {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 10px 14px;
+  background: var(--color-accent-soft);
+  font-size: var(--text-m);
+}
+.tl-here .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  color: var(--color-accent-strong);
+}
+.tl-here b {
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
 }
 
 /* ---------- Étape suivante (remplace « Où en est le sujet ») ---------- */
@@ -1599,14 +1747,14 @@ a.subj-badge:hover .subj-badge__title {
 }
 /* Bandeau d'un sujet (#101, D180) : liens à 44 px sous 820 px ou au pointeur grossier, comme l'Historique */
 @media (max-width: 820px), (pointer: coarse) {
-  .subj-chips a.subj-chiplink {
+  .subj-pills a.subj-pill,
+  .subj-pill__act {
     min-height: var(--touch);
   }
 }
 /* Écran tactile ou étroit : toute cible fait au moins 44 px */
 @media (max-width: 560px), (pointer: coarse) {
-  .crumbs a,
-  .subj-closed > summary {
+  .crumbs a {
     min-height: var(--touch);
   }
   .tl .btn,

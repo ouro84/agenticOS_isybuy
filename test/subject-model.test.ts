@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Gesture, SubjectAttachment, SubjectItem, StepState, TimelineNext, TimelineStep } from '../web/src/api.ts';
 import {
-  activeSubjects, applyProposal, attachmentTarget, attachmentText, defaultStep, describeStepFailure, endText, launchParamLines, groupByJourney, isAllSubjectsQuery,
+  activeSubjects, applyProposal, hereOf, nextActionAfter, notionFoldSummary, attachmentTarget, attachmentText, defaultStep, describeStepFailure, endText, launchParamLines, groupByJourney, isAllSubjectsQuery,
   jiraHref, launchQuestion, launchTarget, matchSubjects, matchesAllSubjects, nextTextOf, noteText, noteTone, offRouteRuns, orderRuns, prefillOf,
   primaryAction, proposalFor, reminders, rulingRunId, runsOfStep, sameProposal, stateWord, stepGestures, stepLinks, stepOfAction, stepsWithoutAction,
   stepsWithoutActionText, timelineArcs,
@@ -406,5 +406,36 @@ describe('liste et palette', () => {
     assert.equal(isAllSubjectsQuery(''), false);
     for (const partial of ['pa', 'l', 'su', 'tou']) assert.equal(isAllSubjectsQuery(partial), false, partial);
     assert.equal(isAllSubjectsQuery('factu'), false);
+  });
+});
+
+describe('repère « Vous êtes ici » (#131)', () => {
+  const steps = [jalon('discovery'), tstep('spec'), tstep('maquette', { state: 'fait' }), tstep('recette')];
+  it('hereOf : la suivante, sinon l’étape qui tourne, sinon la dernière faite, sinon rien', () => {
+    assert.equal(hereOf(steps, next({ principal: nextItem('discovery'), running: ['spec'], anchor: { stepId: 'maquette', at: 'x' } }))?.step.id, 'discovery');
+    assert.equal(hereOf(steps, next({ running: ['spec'], anchor: { stepId: 'maquette', at: 'x' } }))?.via, 'en-cours');
+    assert.deepEqual(hereOf(steps, next({ anchor: { stepId: 'maquette', at: 'x' } }))?.via, 'repere');
+    assert.equal(hereOf(steps, next()), null);
+    assert.equal(hereOf(steps, next({ principal: nextItem('absente') })), null);
+  });
+  it('nextActionAfter : après un jalon seulement, la première action à faire ou à reprendre', () => {
+    assert.equal(nextActionAfter(steps, steps[0]!)?.id, 'spec');
+    assert.equal(nextActionAfter(steps, steps[1]!), null);
+    const allDone = [jalon('discovery'), tstep('spec', { state: 'fait' }), tstep('recette', { state: 'a-reprendre' })];
+    assert.equal(nextActionAfter(allDone, allDone[0]!)?.id, 'recette');
+    assert.equal(nextActionAfter([jalon('fin')], jalon('fin')), null);
+  });
+});
+
+describe('notionFoldSummary (ligne repliée « Proposer depuis Notion », #131)', () => {
+  const lane = (label: string, n: number) => ({ label, items: Array.from({ length: n }, () => ({})) });
+  it('total, puis la répartition des couloirs non vides', () => {
+    assert.equal(
+      notionFoldSummary([lane('Now', 6), lane('Next', 5), lane('Later', 2), lane('Sans horizon', 10)], false),
+      '23 lignes de la roadmap Notion dont vous êtes Owner : 6 Now, 5 Next, 2 Later, 10 sans horizon',
+    );
+    assert.equal(notionFoldSummary([lane('Now', 1), lane('Next', 0)], false), '1 ligne de la roadmap Notion dont vous êtes Owner : 1 Now');
+    assert.equal(notionFoldSummary([lane('Now', 0)], false), '0 ligne de la roadmap Notion dont vous êtes Owner');
+    assert.match(notionFoldSummary([lane('Now', 50)], true), /^50\+ lignes/);
   });
 });

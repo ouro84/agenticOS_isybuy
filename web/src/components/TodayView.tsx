@@ -18,7 +18,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError, launchRun, openOutput, refreshFeed } from '../api.ts';
-import type { ActionSummary, AgendaView, AttenteView, HealthError, InboxItem, MeetingView, RunFilters, RunStatus, RunSummary } from '../api.ts';
+import type { ActionSummary, AgendaView, AttenteView, HealthError, InboxItem, MeetingView, RunFilters, RunStatus } from '../api.ts';
 import { decidePath } from '../decideModel.ts';
 import { localDayOf } from '../decideView.ts';
 import { useDecide } from '../decide.tsx';

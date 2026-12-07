@@ -32,10 +32,6 @@
   padding-bottom: var(--space-2);
   border-bottom: var(--border-width) solid var(--color-border);
 }
-.docs-group__head .sgl {
-  width: 22px;
-  height: 22px;
-}
 .docs-group__icon {
   display: inline-grid;
   place-items: center;
@@ -54,16 +50,10 @@
   font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
 }
+/* Phrase d'explication du groupe (#131 : plus de groupe par étape, donc plus d'état coloré) */
 .docs-group__state {
-  color: var(--st, var(--color-text-muted));
-  font-family: var(--font-display);
-  font-size: var(--text-s);
-  font-weight: var(--weight-bold);
-}
-.docs-group__head--links .docs-group__state,
-.docs-group__head:not([data-step-state]) .docs-group__state {
   color: var(--color-text-muted);
-  font-family: var(--font-sans);
+  font-size: var(--text-s);
   font-weight: var(--weight-medium);
 }
 .docs-group__count {
@@ -77,6 +67,30 @@
   font-family: var(--font-display);
   font-size: var(--text-m);
   font-weight: var(--weight-black);
+}
+/* Fichiers produits : un repli par action (#131), sur le modèle `.zfold` de subjects.css, empilés sans double filet */
+.docs-acts {
+  display: grid;
+}
+.docs-acts > .docs-act + .docs-act {
+  border-top: 0;
+}
+.docs-act__body {
+  padding: 0 var(--space-4) var(--space-4);
+}
+.docs-act__where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-s);
+}
+.docs-act__where .mono {
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
 }
 .docs-note {
   display: flex;

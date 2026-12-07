@@ -21,6 +21,7 @@ Le guide est découpé en un fichier par chapitre, et les plus longs en un fichi
   - [Faire tourner une action sur claude.ai, poste éteint](guide/03-le-tour-des-ecrans/07-faire-tourner-une-action-sur-claude-ai.md)
   - [Runs (`/runs`)](guide/03-le-tour-des-ecrans/08-runs.md)
   - [Pendant le chargement](guide/03-le-tour-des-ecrans/09-pendant-le-chargement.md)
+  - [Sujets (`/sujets`)](guide/03-le-tour-des-ecrans/10-sujets.md)
 - [Lancer une action](guide/04-lancer-une-action.md)
 - [Suivre un run et l'arrêter](guide/05-suivre-un-run-et-l-arreter.md)
 - [Relire un compte rendu](guide/06-relire-un-compte-rendu.md)

@@ -77,14 +77,13 @@ function DocRow({ name, folder }: { name: string; folder: string }) {
   );
 }
 
+/** Groupe du panneau Documents (#131) : « Déposés et liens », puis « Produits par les actions » et ses replis. */
 function DocGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="docs-group">
       <header className="docs-group__head">
-        <SkeletonDiamond size="22px" scale={0.75} />
-        <h3 className="docs-group__title">
-          <SkeletonLine width={title} />
-        </h3>
+        <span className="docs-group__icon" />
+        <h3 className="docs-group__title">{title}</h3>
         <span className="docs-group__state">
           <SkeletonLine width="4ch" inline />
         </span>
@@ -92,8 +91,24 @@ function DocGroup({ title, children }: { title: string; children: ReactNode }) {
           <SkeletonLine width="8ch" inline />
         </span>
       </header>
-      <ul className="docs-list">{children}</ul>
+      {children}
     </section>
+  );
+}
+
+/** Un repli par action, fermé : nom de l'action, nombre de documents, date du plus récent. */
+function DocFold({ title }: { title: string }) {
+  return (
+    <div className="zfold docs-act">
+      <div className="zfold__summary">
+        <span className="zfold__title">
+          <SkeletonLine width={title} inline />
+        </span>
+        <small>
+          <SkeletonLine width="24ch" inline />
+        </small>
+      </div>
+    </div>
   );
 }
 
@@ -117,16 +132,12 @@ export function SubjectSkeleton() {
             <SkeletonWrap chars={26} />
           </h1>
           <p className="subj-head__meta">
-            <SkeletonWrap chars={56} />
+            <SkeletonWrap chars={24} />
           </p>
-          <ul className="subj-chips">
-            <li>
-              <SkeletonBlock width="150px" height="32px" cut={CUT_BTN} />
-            </li>
-            <li>
-              <SkeletonBlock width="122px" height="32px" cut={CUT_BTN} />
-            </li>
-          </ul>
+          <div className="subj-pills subj-head__links">
+            <SkeletonPill width="110px" />
+            <SkeletonPill width="96px" />
+          </div>
         </div>
         <section className="nx">
           <h2 className="nx__title">
@@ -196,16 +207,17 @@ export function SubjectSkeleton() {
 
       <Panel tick="accent" className="docs">
         <ZoneHead title="Documents" unit="11ch" />
-        <DocGroup title="12ch">
-          <DocRow name="26ch" folder="7ch" />
-          <DocRow name="20ch" folder="7ch" />
+        <DocGroup title="Déposés et liens">
+          <ul className="docs-list">
+            <DocRow name="26ch" folder="7ch" />
+          </ul>
         </DocGroup>
-        <DocGroup title="10ch">
-          <DocRow name="24ch" folder="10ch" />
+        <DocGroup title="Produits par les actions">
+          <div className="docs-acts">
+            <DocFold title="30ch" />
+            <DocFold title="24ch" />
+          </div>
         </DocGroup>
-        <p className="docs-foot">
-          Les fichiers s’ouvrent là où le run les a écrits, sans copie. Les étapes sans fichier ne sont pas listées : la frise les montre.
-        </p>
       </Panel>
     </>
   );

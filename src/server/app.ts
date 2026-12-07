@@ -58,7 +58,7 @@ import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import { actionCloudView, cloudFileReader, cloudHealth, packInfoReader, retrievalView } from './cloud.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
-import { followupResponse, followupSummary } from './followup-view.ts';
+import { followupBadge, followupResponse, followupSummary } from './followup-view.ts';
 import { readFollowup, stateOf as followupStateOf } from '../subjects/followup.ts';
 import { buildDecideQueue, decideKindOf, echeanceOf, isBrouillonPending, localDay, isBrouillonRun, isRecettePending, isRecetteRun } from './decide.ts';
 import { decidePieces, isPiecesRun, loadPieceDecisions, MAX_PENDING_PIECES, piecesViewOf, runPiecesOf } from './pieces.ts';
@@ -1115,6 +1115,8 @@ export function createApp(options: AppOptions): Hono {
         currentStep: currentStepOf(timeline),
         toResume: subjectResume({ status: subject.status, runs: resumeRuns, flags, timeline }),
         unread: buildInbox(sorted.map((run) => run.summary), flags).total,
+        // Pastille « Suivi · écart » de la liste (#131, ADR-0057) : `suivi.json` relu et revalidé, null sans suivi.
+        followup: followupBadge(readFollowup(subject.id, snapshot.dir)),
         warnings: [...subject.warnings, ...(journey ? [] : [`parcours inconnu du registre : ${subject.journeyId}`])],
       };
     }).sort(subjectOrder);

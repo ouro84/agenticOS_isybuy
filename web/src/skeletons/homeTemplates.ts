@@ -15,34 +15,9 @@ export const HOME_TEMPLATES = {
   subjectsBand: {
     classes: ['sj-band', 'sj-band__list', 'sj-tile', 'sj-tile__title', 'sj-tile__last', 'sj-tile__next', 'sj-tile__k'],
   },
-  /** Section « À faire dans Notion » de /sujets : bandeau d'état et trois couloirs. */
+  /** « Proposer depuis Notion » de /sujets, replié (#131) : la ligne seule. */
   todoBand: {
-    classes: [
-      'td-b',
-      'td-b__band',
-      'td-b__head',
-      'td-b__lede',
-      'td-b__split',
-      'td-b__splitbar',
-      'td-b__splitlegend',
-      'td-b__read',
-      'td-b__read-k',
-      'td-b__read-v',
-      'td-b__read-s',
-      'td-b__go',
-      'td-b__lanes',
-      'td-b__lane',
-      'td-b__cards',
-      'td-b__card',
-      'td-b__ctitle',
-      'td-b__cmeta',
-      'td-b__cfoot',
-      'zone-head',
-      'zone-head__title',
-      'zone-head__count',
-      'zone-head__unit',
-      'num',
-    ],
+    classes: ['zfold', 'td-fold', 'zfold__summary', 'zfold__title'],
   },
 } satisfies Record<string, HomeTemplate>;
 

@@ -3,7 +3,7 @@ import type { CreateSubjectPayload } from './createSubjectModel.ts';
 import { decisionBody } from './refusalModel.ts';
 import type { RefusalDraft } from './refusalModel.ts';
 import type { PlanningView } from './planningApi.ts';
-import type { FollowupCard, FollowupResponse, RunReleves } from './followupModel.ts';
+import type { FollowupBadge, FollowupCard, FollowupResponse, RunReleves } from './followupModel.ts';
 
 export type RunStatus =
   | 'OK'
@@ -1053,6 +1053,8 @@ export interface SubjectItem {
    * d'un serveur plus ancien que le front : le web lit `toResume ?? []`.
    */
   toResume?: ResumeItem[];
+  /** Pastille « Suivi · écart » (#131) : livraison en tête du suivi post-livraison, null sans suivi ; absent d'un serveur plus ancien. */
+  followup?: FollowupBadge | null;
 }
 
 export interface SubjectsResponse {

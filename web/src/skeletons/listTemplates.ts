@@ -32,7 +32,7 @@ export const LIST_TEMPLATES = {
       'subj-tools', 'history-search', 'history-search__icon', 'history-search__input', 'subj-filterbtn', 'subj-count', 'panel', 'zone-head',
       'zone-head__title', 'zone-head__count', 'zone-head__unit', 'subj-rows', 'subj-row', 'subj-row--x', 'subj-row__main', 'subj-row__title',
       'subj-row__sub', 'subj-skel__sub', 'subj-row__step', 'subj-row__step-k', 'subj-row__step-l', 'subj-row__last', 'subj-row__runs', 'sgl',
-      'meta', 'subj-closed', 'meta__summary', 'meta__count', 'skeleton-nw',
+      'zfold', 'zfold--static', 'zfold__title', 'skeleton-nw',
     ],
   },
   palette: {

@@ -1,10 +1,8 @@
 // Pièces partagées par la section « À faire dans Notion » de `/sujets` et la bande de l'accueil (#37, ADR-0030) : le
-// pictogramme de Rafraîchir, la couleur d'angle par état, le texte d'une erreur, la logique de rafraîchissement et le
+// pictogramme de Rafraîchir, le texte d'une erreur, la logique de rafraîchissement et le
 // bandeau d'échec. Un seul endroit : les deux écrans disent la même chose de la même façon.
 import { useState } from 'react';
 import { ApiError, refreshTodo } from '../api.ts';
-import type { BandState } from '../todoModel.ts';
-import type { Tick } from './Hud.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
 export const RefreshIcon = () => (
@@ -15,16 +13,6 @@ export const RefreshIcon = () => (
 
 /** Intervalle de rafraîchissement de l'heure : l'âge de la lecture et le passage à « ancienne » se voient sans événement. */
 export const NOW_TICK_MS = 30_000;
-
-export const TICKS: Record<BandState, Tick> = {
-  fresh: 'accent',
-  reading: 'EN_COURS',
-  failed: 'ECHEC',
-  stale: 'TIMEOUT',
-  truncated: 'TIMEOUT',
-  empty: 'accent',
-  never: 'accent',
-};
 
 export function errorText(err: unknown): string {
   return err instanceof ApiError || err instanceof Error ? err.message : 'Échec inattendu.';

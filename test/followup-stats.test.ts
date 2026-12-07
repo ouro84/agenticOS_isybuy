@@ -44,6 +44,17 @@ describe('computeEcarts', () => {
     const p = computeEcarts(l)!.part;
     assert.equal(p.dernierVsRefPts, 2);
   });
+  it('part d’écran à deux décimales : une page peu vue ne tombe pas à 0 (#131)', () => {
+    const l = livraison(1, [1, 1]);
+    l.reference = l.reference.map((x, i) => ({ ...x, part: [0.03, 0.02, 0.02, 0.02, 0.02, 0.03, 0.04, 0.04][i]! }));
+    l.semaines = l.semaines.map((x) => ({ ...x, part: 0.01 }));
+    const p = computeEcarts(l)!.part;
+    assert.equal(p.ref, 0.03);
+    assert.equal(p.dernier, 0.01);
+    assert.equal(p.dernierVsRefPts, -0.02);
+    assert.equal(p.ptsDepuisMep, -0.02);
+    assert.equal(p.dernierVsPrecPts, 0);
+  });
   it('qualité : null sans donnée, sinon moyennes avant et après', () => {
     assert.equal(computeEcarts(livraison(1, [1]))!.qualite, null);
     const q = { erreurs: 2, frustration: 4, chargement_p75_ms: 1000 };

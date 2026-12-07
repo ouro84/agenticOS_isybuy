@@ -1,8 +1,8 @@
 # To-do Notion
 
-Ma to-do vient de la roadmap Notion « Roadmap Produit 2026 ». Je n'y vois que les lignes dont je suis Owner. Les lignes au statut Done, Annulé ou Doublon sont exclues. La to-do est en tête de `/sujets` ; l'Accueil ne la montre plus (ADR-0058). Elle ne fait que lire Notion : elle ne modifie rien dans Notion.
+Ma to-do vient de la roadmap Notion « Roadmap Produit 2026 ». Je n'y vois que les lignes dont je suis Owner. Les lignes au statut Done, Annulé ou Doublon sont exclues. La to-do est tout en bas de `/sujets`, repliée sous « Proposer depuis Notion » (#131) ; l'Accueil ne la montre plus (ADR-0058). La ligne repliée dit le nombre de lignes et leur répartition (« 23 lignes de la roadmap Notion dont vous êtes Owner : 6 Now, 5 Next, 2 Later, 10 sans horizon ») et l'heure de la dernière lecture ; un clic la déplie. Elle ne fait que lire Notion : elle ne modifie rien dans Notion.
 
-**Ce que montre `/sujets`.** Un bandeau en haut de la section est un relevé en trois lignes (légende, valeur, détail), avec « Rafraîchir » à droite :
+**Ce que montre `/sujets`, une fois dépliée.** Un bandeau en haut de la section porte la répartition par horizon et un relevé en trois lignes (légende, valeur, détail), avec « Rafraîchir » à droite :
 
 - « Dernière lecture / HH:MM / il y a N min » : l'heure de la dernière lecture réussie. Au-delà de 30 minutes, la valeur devient « il y a N min », le détail dit « lue à HH:MM » et le bouton « Rafraîchir » est mis en avant.
 - « Lecture en cours depuis / HH:MM / liste de HH:MM gardée · voir le run » : une lecture tourne. La liste reste affichée, et « Rafraîchir » est grisé avec sa raison (« Une lecture tourne déjà. »).

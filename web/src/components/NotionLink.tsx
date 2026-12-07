@@ -1,12 +1,13 @@
-// Bloc Notion d'un sujet (#38, ADR-0037), placement « dans l'en-tête » (D169) : une ligne sous les liens du sujet, qui change
-// avec l'état calculé par le serveur (`notionLink`). Toute la logique (libellés, états, lecture des refus) est dans notionLinkModel.ts.
-// Une fois rattaché, la ligne s'efface : la plaque Notion des liens porte le statut, et une légende dit d'où viennent titre et statut.
+// Bloc Notion d'un sujet (#38, ADR-0037), placement « dans l'en-tête » (D169) : il change avec l'état calculé par le serveur
+// (`notionLink`). Toute la logique (libellés, états, lecture des refus) est dans notionLinkModel.ts. Sujet simplement local
+// (#131) : une pastille « sans Notion · Proposer dans Notion » parmi les liens. Proposition en cours, à valider, refusée,
+// en échec, item à rattacher : une ligne sous les liens. Une fois rattaché, rien ici : la pastille Notion porte le statut.
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { linkNotion, proposeInNotion } from '../api.ts';
 import type { SubjectDetail } from '../api.ts';
 import { formatDate } from '../format.ts';
-import { PROPOSE_LABEL, attachLabel, attachUrlProblem, describeNotionError, notionItemTitle, notionLineView } from '../notionLinkModel.ts';
+import { PROPOSE_LABEL, attachLabel, attachUrlProblem, describeNotionError, notionLineView } from '../notionLinkModel.ts';
 import type { NotionErrorView } from '../notionLinkModel.ts';
 import { runPath } from '../routes.ts';
 import { ArrowIcon, Spinner } from './Icons.tsx';
@@ -41,7 +42,10 @@ export function NotionLink({ data, reload }: { data: SubjectDetail; reload: () =
   const { subject } = data;
   const link = data.notionLink;
   const uid = useId();
-  const lineRef = useRef<HTMLDivElement>(null);
+  const lineRef = useRef<HTMLElement | null>(null);
+  const setLine = (element: HTMLElement | null): void => {
+    lineRef.current = element;
+  };
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<NotionErrorView | null>(null);
   const [url, setUrl] = useState('');
@@ -56,16 +60,8 @@ export function NotionLink({ data, reload }: { data: SubjectDetail; reload: () =
     target?.focus({ preventScroll: true });
   }, [isLinked]);
 
-  // Rattaché : une légende, jamais de ligne. Titre et statut viennent de la to-do (lecture seule), pas de Notion en direct.
-  if (link?.kind === 'lie') {
-    const itemTitle = notionItemTitle(data.notionItem);
-    return itemTitle ? (
-      <p className="nt-note">
-        Titre lu dans la to-do Notion (lecture seule) : <b>« {itemTitle} »</b>
-        {data.notionItem?.horizon ? <> · {data.notionItem.horizon}</> : null}
-      </p>
-    ) : null;
-  }
+  // Rattaché : la pastille Notion de l'en-tête porte statut et titre (infobulle), rien de plus ici.
+  if (link?.kind === 'lie') return null;
 
   const line = notionLineView(link, { formatDate });
   if (!line) return null;
@@ -121,9 +117,41 @@ export function NotionLink({ data, reload }: { data: SubjectDetail; reload: () =
   const sending = busy !== null;
   const urlId = `${uid}-url`;
   const hintId = `${uid}-hint`;
+  const errorBlock = error ? (
+    <div className="nt-line__error formalert" data-status={error.kind === 'etat' || error.kind === 'occupe' ? 'warn' : 'error'} role="alert">
+      <strong className="formalert__title">{error.title}</strong>
+      <span>{error.message}</span>
+      {error.runId ? (
+        <Link to={error.runTo ?? runPath(error.runId)} className="nt-line__run">
+          {error.runLabel ?? 'Ouvrir le run en cours'}
+          <ArrowIcon />
+        </Link>
+      ) : null}
+    </div>
+  ) : null;
+
+  // Sujet simplement local : la pastille pointillée, son explication en infobulle et pour le lecteur d'écran.
+  if (line.compact) {
+    return (
+      <>
+        <span className="subj-pill subj-pill--lg" data-kind="local" ref={setLine} tabIndex={-1} title={`Sujet local : pas encore dans Notion. ${line.text ?? ''}`.trim()}>
+          sans Notion
+          <span aria-hidden="true">·</span>
+          <button type="button" className="subj-pill__act" aria-disabled={sending || undefined} aria-busy={busy === 'propose' || undefined} aria-describedby={`${uid}-why`} onClick={() => void propose()}>
+            {busy === 'propose' ? <Spinner /> : null}
+            {PROPOSE_LABEL}
+          </button>
+          <span className="visually-hidden" id={`${uid}-why`}>
+            Sujet local, pas encore dans Notion. {line.text}
+          </span>
+        </span>
+        {errorBlock}
+      </>
+    );
+  }
 
   return (
-    <div className="nt-line" data-status={line.status ?? undefined} data-kind={line.kind} ref={lineRef} tabIndex={-1} aria-label="Notion">
+    <div className="nt-line" data-status={line.status ?? undefined} data-kind={line.kind} ref={setLine} tabIndex={-1} aria-label="Notion">
       <span className={line.status ? 'slot' : 'slot slot--empty'} data-status={line.status ?? undefined} aria-hidden="true">
         {line.status ? <StatusGlyph status={line.status} /> : <DocIcon />}
       </span>
@@ -207,18 +235,7 @@ export function NotionLink({ data, reload }: { data: SubjectDetail; reload: () =
           )}
         </form>
       ) : null}
-      {error ? (
-        <div className="nt-line__error formalert" data-status={error.kind === 'etat' || error.kind === 'occupe' ? 'warn' : 'error'} role="alert">
-          <strong className="formalert__title">{error.title}</strong>
-          <span>{error.message}</span>
-          {error.runId ? (
-            <Link to={error.runTo ?? runPath(error.runId)} className="nt-line__run">
-              {error.runLabel ?? 'Ouvrir le run en cours'}
-              <ArrowIcon />
-            </Link>
-          ) : null}
-        </div>
-      ) : null}
+      {errorBlock}
     </div>
   );
 }

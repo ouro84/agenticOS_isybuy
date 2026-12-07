@@ -210,24 +210,24 @@
   font-size: var(--text-s);
 }
 
+/* « Proposer depuis Notion » replié en bas de /sujets (#131) : hors de la pile des sujets, il en garde l'écart */
+.td-fold {
+  margin-top: var(--space-gap);
+}
+
+/* « Proposer depuis Notion » déplié (#131) : bandeau de lecture sans titre (la ligne repliée le porte), puis les couloirs */
 .td-b {
   display: grid;
   gap: var(--space-gap);
-  margin-bottom: var(--space-gap);
+  padding: 4px var(--space-4) var(--space-4);
 }
 .td-b__band {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 14px 28px;
-}
-.td-b__band .zone-head {
-  margin: 0;
-}
-.td-b__lede {
-  margin: 4px 0 0 24px;
-  color: var(--color-text-muted);
-  font-size: var(--text-small);
+  padding-bottom: var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-border);
 }
 /* Répartition Now / Next / Later : barre en biais, une part par couloir, comptes écrits dessous */
 .td-b__split {
@@ -418,15 +418,6 @@
 }
 
 /* Points de rupture */
-@media (max-width: 1400px) {
-  .td-b__band {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-  }
-  .td-b__split {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-}
 @media (max-width: 900px) {
   .td-b__lanes {
     grid-template-columns: minmax(0, 1fr);
@@ -436,7 +427,7 @@
   .td-b__band {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .td-b__band > .td-b__head {
+  .td-b__split {
     grid-column: 1 / -1;
   }
   .td-b__read {

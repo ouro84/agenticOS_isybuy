@@ -1,10 +1,13 @@
 # Le panneau Documents
 
-Sous la frise, le panneau **Documents** liste ce que les runs rattachés au sujet ont produit, et les liens que j'ai déclarés dans `sujet.yaml`. Les fichiers sont rangés par étape, dans l'ordre de la frise ; chaque groupe porte le nom et l'état de son étape. Une étape sans fichier n'apparaît pas : la frise la montre déjà. Viennent ensuite le groupe **Hors parcours** (les fichiers d'un run dont l'action n'est portée par aucune étape du parcours) et, en fin de panneau, les **liens** de `sujet.yaml`, marqués « déclarés dans sujet.yaml ».
+En bas de la page d'un sujet, le panneau **Documents** a deux parties (#131) :
 
-Sur chaque fichier, je vois son nom, la mention « run », son dossier relatif à celui de l'action (par exemple `journal\sorties\product-spec\`, ou `.\` à la racine) et le run qui l'a écrit en dernier, avec sa pastille de statut et sa date. Un clic sur la date ouvre ce run. Le chemin complet ne s'affiche jamais.
+- **Déposés et liens**, en tête : les fichiers et les liens que j'ai ajoutés moi-même, puis la zone de dépôt et « Ajouter un lien » ([Pièces jointes](14-pieces-jointes.md#pièces-jointes)).
+- **Produits par les actions** : ce que les runs rattachés au sujet ont produit, **un repli par action**, l'action la plus récente d'abord. Chaque repli est fermé à l'arrivée ; sa ligne dit le nom de l'action, le nombre de documents et la date du plus récent (« Refinement d'un ticket par le conseil produit · 17 documents · dernier le mar. 1 déc. »). Une action dont les runs n'ont relevé aucun fichier n'a pas de repli : une ligne en bas du panneau la nomme, avec son nombre de runs.
 
-Un même fichier écrit par plusieurs runs ne prend qu'une ligne, celle de la dernière version. Les autres se replient sous « 3 versions », avec l'avertissement : « Le disque ne garde que la dernière : les versions précédentes ont été écrasées, seul leur run reste lisible. » Je relis donc une ancienne version dans le run qui l'a produite ; je ne peux pas l'ouvrir. Un fichier se reconnaît à son chemin, sans tenir compte des majuscules, comme Windows le fait.
+Dans un repli déplié, le dossier commun à tous les fichiers de l'action s'écrit une fois en tête, relatif au dossier de l'action (par exemple `journal › sorties › product-refinement-council › IDT-19696`). Si un seul run a écrit tous les fichiers, il s'écrit là aussi, avec sa pastille de statut et sa date. Puis chaque fichier, le plus récent d'abord : son nom, son type, le sous-dossier qui le distingue des autres s'il y en a un (`IDT-19697\`), et le run qui l'a écrit en dernier quand les fichiers viennent de plusieurs runs. Un clic sur la date ouvre ce run. Le chemin complet ne s'affiche jamais.
+
+Un même fichier écrit par plusieurs runs ne prend qu'une ligne, celle de la dernière version. Les autres se replient sous « 2 versions », avec l'avertissement : « Le disque ne garde que la dernière : les versions précédentes ont été écrasées, seul leur run reste lisible. » Je relis donc une ancienne version dans le run qui l'a produite ; je ne peux pas l'ouvrir. Un fichier se reconnaît à son chemin, sans tenir compte des majuscules, comme Windows le fait.
 
 Chaque ligne a deux gestes :
 
@@ -30,10 +33,10 @@ En bas du panneau, quelques lignes disent ce qui manque à la liste :
 
 - « Documents des 200 runs les plus récents sur N » : au-delà de 200 runs rattachés, les plus anciens ne sont pas lus. Un fichier écrit seulement par l'un d'eux n'apparaît pas ; il reste dans la page de son run.
 - « Liste tronquée » : au-delà de 300 fichiers, seuls les plus récents s'affichent.
-- « Refinement, Recette : ces actions ne déclarent aucun fichier produit. » : leur manifeste AgentPO ne déclare pas de `outputs`. C'est là que je complète la liste ; iZy OS ne modifie pas les manifestes.
+- « Aucun fichier relevé pour Suivi post-livraison d'un sujet (Datadog) (2 runs) » : des runs de ces actions sont rattachés au sujet, mais n'ont relevé aucun fichier. Si une action devrait en produire, c'est son manifeste qui les déclare (`outputs`) ; iZy OS ne modifie pas les manifestes.
 - « N chemins de fichiers produits ignorés » : une entrée invalide du run (chemin relatif, trop long, avec un caractère de contrôle) est écartée. Le message ne cite aucun chemin.
 
-Le panneau ne voit que ce que le run a relevé pendant son exécution : un fichier écrit à la main hors d'un run n'y figure pas. Un fichier OneDrive « en ligne seulement » est téléchargé par l'application qui l'ouvre, et par l'aperçu. Sans fichier produit ni lien, le panneau dit : « Aucun document pour l'instant. »
+Le panneau ne voit que ce que le run a relevé pendant son exécution : un fichier écrit à la main hors d'un run n'y figure pas. Un fichier OneDrive « en ligne seulement » est téléchargé par l'application qui l'ouvre, et par l'aperçu. Sans fichier produit, la partie dit : « Aucun fichier produit pour l'instant. »
 
 ---
 [Sommaire](../../guide-utilisateur.md)

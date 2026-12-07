@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
   COLS, MEP_COL, addDays, axisCols, barWidths, buildSlots, cardPhrase, cardStateText, caveatText, colAtX, colX, dayLabel, dayLabelLong, deltaText, fmtNum, fmtPercent, gestureRows,
-  hasReleves, heatLevel, heroTick, lastPost, linePaths, marginsFor, maxOf, mondayOf, niceAxis, otherMarks, pickLivraison, ptsText, readoutOf, readoutText, relevesLineState,
+  hasReleves, heatLevel, heroTick, lastPost, linePaths, marginsFor, maxOf, mondayOf, niceAxis, otherMarks, tickDecimals, tickText, pickLivraison, ptsText, readoutOf, readoutText, relevesLineState,
   relevesSummary, selectorWord, seriesOf, sparkOf, startCol, stepCol, toneLowerBetter, toneOfPct, toneOfShare, trendGlyph, verdictWord, weekNumber,
 } from '../web/src/followupModel.ts';
 import type { FollowupView, RunReleves, Week } from '../web/src/followupModel.ts';
@@ -66,6 +66,8 @@ describe('nombres et écarts', () => {
     assert.equal(ptsText(0.84), `+0,8${NBSP}pt`);
     assert.equal(ptsText(-1.2), `${MINUS}1,2${NBSP}pt`);
     assert.equal(ptsText(null), '—');
+    assert.equal(ptsText(-0.02), `${MINUS}0,02${NBSP}pt`);
+    assert.equal(ptsText(0), `0,0${NBSP}pt`);
   });
 });
 
@@ -176,9 +178,11 @@ describe('colonnes', () => {
 
 describe('axes et courbes', () => {
   it('niceAxis : graduations rondes de zéro au premier multiple au-dessus du maximum', () => {
-    assert.deepEqual(niceAxis(470), { max: 500, ticks: [0, 100, 200, 300, 400, 500] });
-    assert.deepEqual(niceAxis(4.2), { max: 5, ticks: [0, 1, 2, 3, 4, 5] });
-    assert.deepEqual(niceAxis(100), { max: 100, ticks: [0, 20, 40, 60, 80, 100] });
+    assert.deepEqual(niceAxis(470), { max: 500, step: 100, ticks: [0, 100, 200, 300, 400, 500] });
+    assert.deepEqual(niceAxis(4.2), { max: 5, step: 1, ticks: [0, 1, 2, 3, 4, 5] });
+    assert.deepEqual(niceAxis(100), { max: 100, step: 20, ticks: [0, 20, 40, 60, 80, 100] });
+    // Compte : pas plancher de 1, jamais de graduation fractionnaire.
+    assert.deepEqual(niceAxis(2.1, 5, 1), { max: 3, step: 1, ticks: [0, 1, 2, 3] });
     assert.equal(niceAxis(0).max > 0, true);
     assert.equal(niceAxis(Number.NaN).max > 0, true);
   });
@@ -188,6 +192,20 @@ describe('axes et courbes', () => {
       assert.ok(axis.max >= peak * 1.05 - 1e-6, `${peak}`);
       assert.ok(axis.ticks.length <= 6);
     }
+  });
+  it('part d’écran (#131) : étiquettes toutes distinctes, en %, quelle que soit l’échelle', () => {
+    for (const peak of [0.04, 0.3, 3.4, 12, 87]) {
+      const axis = niceAxis(peak * 1.05);
+      const labels = axis.ticks.map((t) => tickText(t, axis.step, '%'));
+      assert.equal(new Set(labels).size, labels.length, `${peak} : ${labels.join(' | ')}`);
+      assert.ok(labels.every((label) => label.endsWith('%')));
+    }
+    // Le cas réel : parts de 0,01 à 0,04 % ; l'ancien axe écrivait « 0,0 » cinq fois.
+    const real = niceAxis(0.04 * 1.05);
+    assert.deepEqual(real.ticks.map((t) => tickText(t, real.step, '%')), ['0,00 %', '0,01 %', '0,02 %', '0,03 %', '0,04 %', '0,05 %']);
+    assert.equal(tickText(200, 100, null), '200');
+    assert.equal(tickDecimals(0.5), 1);
+    assert.equal(tickDecimals(5), 0);
   });
   it('axisCols : une colonne sur deux de chaque côté, jamais la MEP', () => {
     assert.deepEqual(axisCols(2), [0, 2, 4, 6, 9, 11, 13, 15, 17, 19]);
@@ -439,11 +457,11 @@ describe('route /sujets/<id>/suivi', () => {
 
 describe('câblage des composants (lu dans les sources)', () => {
   const src = (file: string): string => readFileSync(join(import.meta.dirname, '..', 'web', 'src', file), 'utf8');
-  it('la fiche du sujet monte l’encart juste après le bandeau, avant les alertes', () => {
+  it('la fiche du sujet monte l’encart sous le parcours, avant les documents (#131)', () => {
     const text = src('components/SubjectView.tsx');
     const card = text.indexOf('<FollowupCardPanel');
-    assert.ok(card > text.indexOf('className="subj-band"'));
-    assert.ok(card < text.indexOf('subject.warnings.length > 0'));
+    assert.ok(card > text.indexOf('id="subj-route"'));
+    assert.ok(card < text.indexOf('<SubjectDocuments'));
   });
   it('la page du run monte le bloc des relevés', () => assert.match(src('components/RunDetailView.tsx'), /<RunReleves releves=\{run\.releves\}/u));
   it('l’écran est routé', () => assert.match(src('App.tsx'), /case 'subject-followup'/u));

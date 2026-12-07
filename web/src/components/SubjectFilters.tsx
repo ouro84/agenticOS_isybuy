@@ -112,7 +112,7 @@ export function SubjectFilterBar({ items, filters, shown, onChange }: BarProps) 
             type="search"
             value={filters.q}
             maxLength={100}
-            placeholder="Titre, identifiant ou clé Jira"
+            placeholder="Titre ou clé Jira"
             autoComplete="off"
             spellCheck={false}
             onChange={(event) => onChange({ ...filters, q: event.target.value })}

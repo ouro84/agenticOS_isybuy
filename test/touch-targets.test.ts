@@ -44,13 +44,13 @@ const COARSE = '(max-width: 820px), (pointer: coarse)';
 
 describe('cibles de 44 px du bandeau d\'un sujet (D180)', () => {
   const css = bare(read('subjects.css'));
-  it('les liens du bandeau gagnent 44 px sous 820 px ou au pointeur grossier', () => {
+  it('les pastilles de lien (liste et bandeau, #131) gagnent 44 px sous 820 px ou au pointeur grossier', () => {
     const sels = mediaBodies(css, COARSE).flatMap(touchSelectors);
-    assert.ok(sels.includes('.subj-chips a.subj-chiplink'), `sélecteurs : ${sels.join(' | ')}`);
+    assert.ok(sels.includes('.subj-pills a.subj-pill'), `sélecteurs : ${sels.join(' | ')}`);
   });
   it('le bandeau ne dépend plus du seuil de 560 px', () => {
     const sels = mediaBodies(css, '(max-width: 560px), (pointer: coarse)').flatMap(touchSelectors);
-    assert.ok(!sels.includes('.subj-chips a.subj-chiplink'));
+    assert.ok(!sels.includes('.subj-pills a.subj-pill'));
   });
 });
 

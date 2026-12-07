@@ -88,83 +88,15 @@ export function SubjectsBandSkeleton() {
   );
 }
 
-function TodoCardSkeleton({ title, second, status }: { title: string; second: string; status: string }) {
-  return (
-    <li className="td-b__card">
-      <p className="td-b__ctitle" style={{ display: 'block' }}>
-        <SkeletonLine width={title} />
-        <SkeletonLine width={second} />
-      </p>
-      <div className="td-b__cmeta">
-        <SkeletonBlock width={status} height="22px" />
-        <SkeletonBlock width="9ch" height="22px" />
-      </div>
-      <div className="td-b__cfoot">
-        <SkeletonBlock width="76px" height="32px" />
-        <SkeletonBlock width="96px" height="32px" cut="var(--cut-btn)" />
-      </div>
-    </li>
-  );
-}
-
-const LANES: Array<{ id: string; label: string }> = [
-  { id: 'now', label: 'Now' },
-  { id: 'next', label: 'Next' },
-  { id: 'later', label: 'Later' },
-];
-
-/** Section « À faire dans Notion » de /sujets : bandeau d'état puis trois couloirs de deux cartes. */
+/** « Proposer depuis Notion » de /sujets (#131) : la ligne repliée, nombre et répartition en attente. */
 export function TodoBandSkeleton() {
   return (
-    <div className="td-b">
-      <Panel tick="accent" className="td-b__band">
-        <div className="td-b__head">
-          <ZoneHeader title="À faire dans Notion" />
-          <p className="td-b__lede">Roadmap Notion, lignes dont vous êtes Owner.</p>
-        </div>
-        <div className="td-b__split">
-          <div className="td-b__splitbar">
-            <SkeletonBlock height="12px" />
-          </div>
-          <div className="td-b__splitlegend">
-            <span>
-              <SkeletonLine inline width="22ch" />
-            </span>
-          </div>
-        </div>
-        <div className="td-b__read">
-          <span className="td-b__read-k">
-            <SkeletonLine width="11ch" />
-          </span>
-          <span className="td-b__read-v num">
-            <SkeletonLine width="4.2ch" />
-          </span>
-          <span className="td-b__read-s">
-            <SkeletonLine width="9ch" />
-          </span>
-        </div>
-        <div className="td-b__go">
-          <SkeletonBlock width="8.5rem" height="var(--control-height)" cut="var(--cut-btn)" />
-        </div>
-      </Panel>
-      <div className="td-b__lanes">
-        {LANES.map((lane) => (
-          <Panel key={lane.id} tick={lane.id === 'now' ? 'accent' : undefined} className="td-b__lane" data-lane={lane.id}>
-            <header className="zone-head">
-              <h3 className="zone-head__title">{lane.label}</h3>
-              <span className="zone-head__count">
-                <b className="num">
-                  <SkeletonLine inline width="1.1ch" />
-                </b>
-                <span className="zone-head__unit">lignes</span>
-              </span>
-            </header>
-            <ul className="td-b__cards">
-              <TodoCardSkeleton title="94%" second="58%" status="7ch" />
-              <TodoCardSkeleton title="88%" second="46%" status="8ch" />
-            </ul>
-          </Panel>
-        ))}
+    <div className="zfold td-fold">
+      <div className="zfold__summary">
+        <span className="zfold__title">Proposer depuis Notion</span>
+        <small>
+          <SkeletonLine inline width="46ch" />
+        </small>
       </div>
     </div>
   );

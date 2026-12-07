@@ -1,16 +1,94 @@
-// Modèle d'affichage du panneau Documents et de l'aperçu (ADR-0033, D113, D116) : ordre des groupes, phrases, libellés de
-// refus, réindentation d'un JSON. Pur : le serveur calcule la liste, le web ne fait que la mettre en phrase.
+// Modèle d'affichage du panneau Documents et de l'aperçu (ADR-0033, D113, D116, #131) : regroupement par action, phrases,
+// libellés de refus, réindentation d'un JSON. Pur : le serveur calcule la liste, le web ne fait que la mettre en phrase.
 import type { Route } from './routes.ts';
-import type { DocumentAccess, DocumentGroup, DocumentRefusal, OutputState, RunDocument, SubjectDocuments } from './api.ts';
+import type { DocumentAccess, DocumentGroup, DocumentRefusal, DocumentVersion, OutputState, RunDocument } from './api.ts';
 
-/** D113 : étapes dans l'ordre de la frise, « Hors parcours », puis les pièces jointes (#76) en fin de panneau. Le serveur garde `pj` en tête. */
-export function orderGroupsForDisplay(groups: readonly DocumentGroup[]): DocumentGroup[] {
-  const normalized = groups.map(normalizeGroupKind);
-  return [
-    ...normalized.filter((group) => group.kind === 'etape'),
-    ...normalized.filter((group) => group.kind === 'hors-parcours'),
-    ...normalized.filter((group) => group.kind === 'pj'),
-  ];
+/** Segments d'un dossier relatif (`\` ou `/`), sans segment vide. */
+export const folderSegments = (folder: string): string[] => folder.split(/[\\/]+/).filter((segment) => segment !== '');
+
+/**
+ * Dossier commun à une liste de fichiers, en segments (#131) : dit une fois en tête du repli. Vide si rien n'est commun,
+ * ou si un fichier est hors racine (dossier nul).
+ */
+export function commonFolder(folders: readonly (string | null)[]): string[] {
+  if (folders.length === 0 || folders.some((folder) => folder === null)) return [];
+  const lists = folders.map((folder) => folderSegments(folder ?? ''));
+  const first = lists[0]!;
+  let n = 0;
+  while (n < first.length && lists.every((list) => list[n] === first[n])) n += 1;
+  return first.slice(0, n);
+}
+
+/** Dossier propre à une ligne, sous le dossier commun ; null s'il n'y a rien de plus à dire (ou hors racine). */
+export function restFolder(folder: string | null, common: readonly string[]): string | null {
+  if (folder === null) return null;
+  const rest = folderSegments(folder).slice(common.length);
+  return rest.length > 0 ? rest.join('\\') : null;
+}
+
+/** Fichiers produits par une action (#131) : un repli par action. */
+export interface ActionDocuments {
+  actionId: string;
+  label: string;
+  /** Le plus récent d'abord (date du run de la tête). */
+  documents: RunDocument[];
+  /** Date du run le plus récent du groupe. */
+  latestAt: string;
+  /** Dossier commun, en segments (voir `commonFolder`). */
+  common: string[];
+  /** Run unique qui a écrit tous les fichiers du groupe (tête) : dit une fois en tête ; null s'ils viennent de plusieurs runs. */
+  singleRun: DocumentVersion | null;
+}
+
+/**
+ * Fichiers produits regroupés par action (#131), le groupe le plus récent d'abord. Les groupes du serveur (par étape,
+ * « Hors parcours ») se fondent : l'action est celle du run de la tête. Les pièces jointes restent à part (`pj`).
+ * `labelOf` donne le nom de l'action (runs du sujet, frise) ; à défaut, son id.
+ */
+export function documentsByAction(groups: readonly DocumentGroup[], labelOf: (actionId: string) => string | null): ActionDocuments[] {
+  const byAction = new Map<string, RunDocument[]>();
+  for (const group of groups.map(normalizeGroupKind)) {
+    if (group.kind === 'pj') continue;
+    for (const entry of group.documents) {
+      if (!isRunDocument(entry)) continue;
+      const list = byAction.get(entry.head.actionId);
+      if (list) list.push(entry);
+      else byAction.set(entry.head.actionId, [entry]);
+    }
+  }
+  const result = [...byAction].map(([actionId, docs]): ActionDocuments => {
+    const documents = [...docs].sort((a, b) => b.head.createdAt.localeCompare(a.head.createdAt));
+    const runs = new Set(documents.map((doc) => doc.head.runId));
+    return {
+      actionId,
+      label: labelOf(actionId) ?? actionId,
+      documents,
+      latestAt: documents[0]!.head.createdAt,
+      common: commonFolder(documents.map((doc) => doc.folder)),
+      singleRun: runs.size === 1 ? documents[0]!.head : null,
+    };
+  });
+  return result.sort((a, b) => b.latestAt.localeCompare(a.latestAt) || a.label.localeCompare(b.label, 'fr'));
+}
+
+/** « 4 documents », « 1 document ». */
+export const documentsCountText = (n: number): string => (n > 1 ? 'documents' : 'document');
+
+/**
+ * Pied du panneau (#131) : les actions dont des runs sont rattachés au sujet mais qui n'ont relevé aucun fichier ;
+ * chaîne vide s'il n'y en a pas. Remplace la phrase sur les `outputs` non déclarés (vocabulaire de manifeste).
+ */
+export function silentActionsText(runs: readonly { actionId: string; label: string }[], withFiles: ReadonlySet<string>): string {
+  const counts = new Map<string, { label: string; n: number }>();
+  for (const run of runs) {
+    if (withFiles.has(run.actionId)) continue;
+    const entry = counts.get(run.actionId);
+    if (entry) entry.n += 1;
+    else counts.set(run.actionId, { label: run.label, n: 1 });
+  }
+  if (counts.size === 0) return '';
+  const parts = [...counts.values()].map((entry) => `${entry.label} (${entry.n} ${entry.n > 1 ? 'runs' : 'run'})`);
+  return `Aucun fichier relevé pour ${parts.join(', ')}`;
 }
 
 /**
@@ -22,11 +100,10 @@ export function normalizeGroupKind(group: DocumentGroup): DocumentGroup {
 }
 
 /**
- * Unité du compteur du panneau : « 3 fichiers produits et 1 lien, rangés par étape ». « Rangés par étape » seulement quand
- * la frise existe (`byStep`) : sur un parcours inconnu, tout tombe dans « Hors parcours » et rien n'est rangé par étape.
- * `attached` : fichiers déposés dans `pj/` (#76), dits « fichiers joints » pour ne pas les confondre avec les fichiers produits.
+ * Unité du compteur du panneau : « 3 fichiers produits, 1 lien et 2 fichiers joints ». `attached` : fichiers déposés dans
+ * `pj/` (#76), dits « fichiers joints » pour ne pas les confondre avec les fichiers produits.
  */
-export function documentsUnit(files: number, links: number, byStep: boolean, attached = 0): string {
+export function documentsUnit(files: number, links: number, attached = 0): string {
   if (files + links + attached === 0) return 'fichier ou lien';
   const parts = [
     files > 0 ? `${files} ${files > 1 ? 'fichiers produits' : 'fichier produit'}` : null,
@@ -34,7 +111,7 @@ export function documentsUnit(files: number, links: number, byStep: boolean, att
     attached > 0 ? `${attached} ${attached > 1 ? 'fichiers joints' : 'fichier joint'}` : null,
   ].filter((part): part is string => part !== null);
   const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} et ${parts[parts.length - 1]}` : (parts[0] ?? '');
-  return `${text}${byStep ? ', rangés par étape' : ''}`;
+  return text;
 }
 
 const isRunDocument = (entry: DocumentGroup['documents'][number]): entry is RunDocument => entry.source === 'run';
@@ -64,13 +141,6 @@ export function findPreviewDocument(groups: readonly DocumentGroup[], ref: Previ
 /** Ligne de pied quand le serveur n'a lu que les runs les plus récents (`partial`). */
 export function partialText(runsScanned: number, runsTotal: number): string {
   return `Documents des ${runsScanned} runs les plus récents sur ${runsTotal}`;
-}
-
-/** Ligne de pied : les étapes dont l'action ne déclare aucun fichier produit (D95) ; chaîne vide s'il n'y en a pas. */
-export function undeclaredText(undeclared: SubjectDocuments['undeclared']): string {
-  const labels = [...new Set(undeclared.map((entry) => entry.label))];
-  if (labels.length === 0) return '';
-  return `${labels.join(', ')} : ${labels.length > 1 ? 'ces actions ne déclarent' : 'cette action ne déclare'} aucun fichier produit`;
 }
 
 /** « 3 versions » : la tête et ses `older` anciennes versions. */
