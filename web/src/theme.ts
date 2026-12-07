@@ -10,7 +10,7 @@
 //   - `data-scheme="light|dark"` : toujours, le thème effectif. Les feuilles de composant l'emploient pour une règle
 //     propre au sombre (`:root[data-scheme='dark'] .x`), sans dupliquer le couple « média + attribut ».
 //
-// Exports : ThemeChoice, Scheme, THEME_KEY, getTheme(), getScheme(), subscribeTheme(listener), setTheme(choice),
+// Exports : ThemeChoice, Scheme, THEME_KEY, subscribeTheme(listener), setTheme(choice),
 // toggleTheme(), applyTheme() (à appeler au démarrage, avant le premier rendu).
 import { useSyncExternalStore } from 'react';
 
@@ -40,8 +40,6 @@ function systemScheme(): Scheme {
 
 let scheme: Scheme = choice ?? systemScheme();
 
-export const getTheme = (): ThemeChoice => choice;
-export const getScheme = (): Scheme => scheme;
 
 /** Pose les deux attributs sur <html> d'après le choix et le système. */
 export function applyTheme(): void {

@@ -39,11 +39,6 @@ export function SkeletonPill({ width, className }: { width?: string; className?:
   return <span className={cls('skeleton', 'skeleton-pill', className)} style={vars({ '--w': width })} aria-hidden="true" />;
 }
 
-/** Cercle (avatar) : seul arrondi permis. */
-export function SkeletonCircle({ size, className }: { size?: string; className?: string }) {
-  return <span className={cls('skeleton', 'skeleton-circle', className)} style={vars({ '--d': size })} aria-hidden="true" />;
-}
-
 const reducedMotion = (): boolean =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 

@@ -13,13 +13,13 @@ import type { AutonomyState } from './autonomyApi.ts';
 import { createSkeletonGate } from './skeletonGate.ts';
 
 /** Durée d'affichage d'un CR avant qu'il soit marqué lu. */
-export const MARK_DELAY_MS = 1500;
+const MARK_DELAY_MS = 1500;
 /** Plafond de rechargements d'une même requête quand le flux enchaîne les événements. */
 export const RELOAD_THROTTLE_MS = 500;
 /** Nouvelle tentative après une erreur réseau alors que le flux se croit connecté. */
 const ERROR_RETRY_MS = 10_000;
 
-export interface Poll<T> {
+interface Poll<T> {
   data: T | null;
   /** Erreur de la dernière tentative ; les données précédentes restent affichées. */
   error: ApiError | Error | null;
@@ -31,7 +31,7 @@ export interface Poll<T> {
 type PollState<T> = Omit<Poll<T>, 'reload'>;
 
 /** Une requête refusée (404, 400) ne se corrigera pas en la répétant. */
-export const isPermanent = (err: unknown): boolean => err instanceof ApiError && (err.status === 404 || err.status === 400);
+const isPermanent = (err: unknown): boolean => err instanceof ApiError && (err.status === 404 || err.status === 400);
 
 /** État de la connexion au flux, pour afficher une panne. */
 export const useLinkState = (): LinkState => useSyncExternalStore(subscribeLinkState, getLinkState, () => 'idle');
@@ -254,7 +254,7 @@ export function useReadControl(id: string, run: RunDetail | null, fetchFailed: b
 }
 
 /** Au-delà, un arrêt demandé sans statut final se lit « le worker ne répond pas ». */
-export const STOP_LATE_MS = 30_000;
+const STOP_LATE_MS = 30_000;
 /** Repli de la confirmation de l'arrêt, si le jeton `--stop-confirm` est illisible. */
 const STOP_CONFIRM_FALLBACK_MS = 4000;
 /** Un appui plus proche que ça de l'entrée en confirmation est un double-clic ou une touche maintenue, pas une confirmation. */
