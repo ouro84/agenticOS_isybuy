@@ -938,7 +938,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
       if ((MCP_MODES as readonly string[]).includes(mcpText)) mcp = mcpText as McpMode;
       else fail('mcp', `valeur « ${mcpText} » inconnue (attendu : ${MCP_MODES.join(', ')})`, node('mcp'));
     }
-    // Hooks (ADR-0033) : coupés par défaut ; `keep` les rend à l'action.
+    // Hooks (ADR-0058) : coupés par défaut ; `keep` les rend à l'action.
     let hooks: HookMode | undefined;
     const hooksText = text('hooks', false);
     if (hooksText !== undefined) {

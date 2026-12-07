@@ -7,6 +7,7 @@ import path from 'node:path';
 import { isProposableToolName } from '../runs/proposals.ts';
 import { stateDir, writeJsonAtomic } from '../runs/store.ts';
 import { ID_PATTERN } from '../registry/schema.ts';
+import { isRecord, stripBom } from '../util/guards.ts';
 
 export const AUTONOMY_FILE = 'autonomie.json';
 export const AUTONOMY_LEVELS = ['demander', 'apres-5', 'automatique'] as const;
@@ -44,9 +45,6 @@ export const emptyAutonomy = (): AutonomyFile => ({ schemaVersion: 1, pause: nul
 /** Chemin du fichier : toujours déduit de `stateDir` (configuration, `AGENTICOS_STATE_DIR` en test), jamais d'une donnée relue. */
 export const autonomyPath = (): string => path.join(stateDir(), AUTONOMY_FILE);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 const own = (record: Record<string, unknown>, key: string): unknown => (Object.hasOwn(record, key) ? record[key] : undefined);
 const isIso = (value: unknown): value is string => typeof value === 'string' && ISO_INSTANT.test(value) && !Number.isNaN(Date.parse(value));
 const inLevels = (value: unknown): value is AutonomyLevel => typeof value === 'string' && (AUTONOMY_LEVELS as readonly string[]).includes(value);
@@ -124,7 +122,7 @@ export function readAutonomy(file: string = autonomyPath()): AutonomyRead {
   if (Buffer.byteLength(text, 'utf8') > MAX_AUTONOMY_BYTES) return { state: 'invalid', error: 'autonomie.json trop gros' };
   let raw: unknown;
   try {
-    raw = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+    raw = JSON.parse(stripBom(text));
   } catch {
     return { state: 'invalid', error: 'autonomie.json : JSON illisible' };
   }

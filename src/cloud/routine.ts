@@ -14,8 +14,8 @@ import { AGENTICOS_ROOT } from '../config.ts';
 /** Préfixe du nom d'une routine d'iZy OS : la routine se retrouve par son nom (D363). */
 export const ROUTINE_PREFIX = 'iZy OS · ';
 /** Connecteur qui télécharge le paquet : toujours attaché, avec son seul outil de lecture de fichier. */
-export const PACK_CONNECTOR = 'Microsoft_365';
-export const PACK_TOOL = 'read_resource';
+const PACK_CONNECTOR = 'Microsoft_365';
+const PACK_TOOL = 'read_resource';
 /** Outils de base d'une routine : schémas, dépôt, script de vérification. */
 const BASE_TOOLS = ['ToolSearch', 'ArtifactData', 'Bash', 'Read', 'Write'];
 /** Champ d'horaire cron : chiffres, `*`, `,`, `-`, `/` ; cinq champs. */
@@ -33,15 +33,15 @@ export function routineName(actionId: string): string {
   return `${ROUTINE_PREFIX}${actionId}`;
 }
 
-export function routinePath(actionId: string, dir: string = stateDir()): string {
+function routinePath(actionId: string, dir: string = stateDir()): string {
   return path.join(dir, 'cloud', `${actionId}.routine.json`);
 }
 
-export function routinePromptPath(): string {
+function routinePromptPath(): string {
   return path.join(AGENTICOS_ROOT, 'prompts', 'cloud-routine.md');
 }
 
-export interface RoutineBody {
+interface RoutineBody {
   name: string;
   cron_expression: string;
   enabled: true;

@@ -13,6 +13,7 @@ import type { RunMeta } from '../runs/store.ts';
 import { attachableSubject } from '../subjects/store.ts';
 import type { Subject } from '../subjects/store.ts';
 import type { LaunchResult } from './launcher.ts';
+import { stripBom } from '../util/guards.ts';
 
 export const PIECES_FILE = 'pieces.json';
 /** Rôle (`fournit`) des actions qui proposent des pièces. */
@@ -99,7 +100,7 @@ export function loadPieceDecisions(runId: string): PieceDecisions | null {
     return (error as NodeJS.ErrnoException).code === 'ENOENT' ? EMPTY_DECISIONS : null;
   }
   try {
-    return readPieceDecisions(JSON.parse(content.charCodeAt(0) === 0xfeff ? content.slice(1) : content));
+    return readPieceDecisions(JSON.parse(stripBom(content)));
   } catch {
     return null;
   }

@@ -9,6 +9,7 @@ import { validateAnswers } from '../runs/answers.ts';
 import type { MarksStore } from '../server/marks.ts';
 import type { QualityGesture, QualityMark, RefusalMotif } from './mark.ts';
 import { acceptMark, answersMark, authorizeMark, recetteMark, refusalMark } from './verdicts.ts';
+import { isRecord } from '../util/guards.ts';
 
 export interface QualityRecorderDeps {
   marks: Pick<MarksStore, 'recordQuality' | 'clearQuality'>;
@@ -32,7 +33,6 @@ export interface QualityRecorderDeps {
 export type QualityMiddlewareName = 'authorize' | 'answer' | 'decision' | 'decisionUndo' | 'recette' | 'recetteUndo';
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 interface Gesture {
   method: 'POST' | 'DELETE';

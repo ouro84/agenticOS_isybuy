@@ -8,6 +8,7 @@ import type { Proposal } from '../runs/proposals.ts';
 import type { Question } from '../runs/questions.ts';
 import type { RunAuthorization } from '../runs/store.ts';
 import { parseQualityMark, type QualityGesture, type QualityVerdict, type RefusalMotif } from './mark.ts';
+import { isRecord } from '../util/guards.ts';
 
 export const CORRECTIONS_DIR = 'corrections';
 export const CORRECTIONS_FILE = 'corrections.json';
@@ -40,11 +41,11 @@ export interface CorrectionSource {
   authorization: RunAuthorization | null;
 }
 
-export interface CorrectionProposal { numero: number; outil: string; cible: string; apercu: string }
-export interface CorrectionQuestion { id: string; question: string; options: { id: string; libelle: string }[]; recommandees: string[] }
-export interface CorrectionAnswer { id: string; etat: string; choix?: string[]; autre?: string; texte?: string; commentaire?: string }
+interface CorrectionProposal { numero: number; outil: string; cible: string; apercu: string }
+interface CorrectionQuestion { id: string; question: string; options: { id: string; libelle: string }[]; recommandees: string[] }
+interface CorrectionAnswer { id: string; etat: string; choix?: string[]; autre?: string; texte?: string; commentaire?: string }
 
-export interface CorrectionEntry {
+interface CorrectionEntry {
   run: string;
   decideLe: string;
   verdict: QualityVerdict;
@@ -56,7 +57,7 @@ export interface CorrectionEntry {
   apres?: { accordees?: number[]; refusees?: number[]; reponses?: CorrectionAnswer[] };
 }
 
-export interface CorrectionsFile {
+interface CorrectionsFile {
   schemaVersion: 1;
   source: 'iZy OS';
   nature: string;
@@ -70,7 +71,6 @@ export interface CorrectionsFile {
 const CONTROLS = new RegExp('[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]', 'g');
 /** « d'Arnaud », « de l'utilisateur » : élision devant une voyelle ou un h. */
 const ofOperator = (name: string): string => (/^[aeiouyhàâäéèêëîïôöùûü]/i.test(name) ? `d'${name}` : `de ${name}`);
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isInt = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value);
 
 /** Texte nettoyé (contrôles retirés, saut de ligne gardé, trim), coupé à `max` points de code suivi de « … ». */

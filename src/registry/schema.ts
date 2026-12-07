@@ -128,7 +128,7 @@ export interface ClaudeAction extends ActionBase {
    */
   mcp?: McpMode;
   /**
-   * Hooks (ADR-0033). Absent ou `none` : `--settings {"disableAllHooks":true}`, aucun hook du profil, des plugins ni du
+   * Hooks (ADR-0058). Absent ou `none` : `--settings {"disableAllHooks":true}`, aucun hook du profil, des plugins ni du
    * projet. `keep` : les hooks chargés comme dans une session. Liste fermée : HOOK_MODES.
    */
   hooks?: HookMode;
@@ -202,15 +202,6 @@ export function triggerTemplateProblem(template: unknown): string | null {
   const rest = template.replace(PLACEHOLDER_PATTERN, (whole, name: string) => ((TRIGGER_TOKENS as readonly string[]).includes(name) ? '' : whole));
   if (rest.includes('{{') || rest.includes('}}')) return `seuls jetons permis : ${TRIGGER_TOKENS.map((token) => `{{${token}}}`).join(' et ')}`;
   return null;
-}
-
-/** Jetons d'un gabarit valide (`ref`, `cible`) qu'il emploie. */
-export function triggerTemplateTokens(template: string): Array<(typeof TRIGGER_TOKENS)[number]> {
-  const found = new Set<(typeof TRIGGER_TOKENS)[number]>();
-  for (const match of template.matchAll(PLACEHOLDER_PATTERN)) {
-    if ((TRIGGER_TOKENS as readonly string[]).includes(match[1])) found.add(match[1] as (typeof TRIGGER_TOKENS)[number]);
-  }
-  return [...found];
 }
 
 /** Nom d'une fiche d'agent : minuscules, chiffres, tirets ; jamais de `-` en tête (ce serait une option de claude). */

@@ -21,7 +21,7 @@ import type { RunMeta } from './store.ts';
 export const MAX_CONTINUE_PROMPT_BYTES = 64 * 1024;
 
 /** Codes stables d'un refus de Continuer ; la raison en français accompagne chacun. */
-export type ContinueRefusal =
+type ContinueRefusal =
   | 'not-final'
   | 'not-claude'
   | 'no-session'
@@ -33,7 +33,7 @@ export type ContinueRefusal =
   | 'session-missing'
   | 'fork-unconfirmed';
 
-export type Continuability = { ok: true } | { ok: false; code: ContinueRefusal; reason: string };
+type Continuability = { ok: true } | { ok: false; code: ContinueRefusal; reason: string };
 
 /**
  * Consigne d'une suite à partir de ses octets : 64 Ko au plus (comptés avant décodage), BOM retiré, UTF-8 strict, sans
@@ -60,7 +60,7 @@ export function claudeConfigDir(env: NodeJS.ProcessEnv = process.env): string {
   return override ? path.resolve(override) : path.join(homedir(), '.claude');
 }
 
-export type SessionLookup = { path: string } | { path: null; error?: string };
+type SessionLookup = { path: string } | { path: null; error?: string };
 
 /**
  * Fichier d'une session claude : `<configDir>/projects/<projet>/<sessionId>.jsonl`. Le nom du dossier de projet
@@ -97,7 +97,7 @@ function isDirectory(dir: string): boolean {
   }
 }
 
-export interface ContinueContext {
+interface ContinueContext {
   /** Actions valides du registre courant (une action invalide n'y figure pas). */
   actions: readonly Action[];
   host: string;
@@ -151,7 +151,7 @@ export function checkContinuable(
 }
 
 /** Note placée en tête de la consigne d'une suite dont le parent a été interrompu. */
-export function interruptionNote(status: string): string | null {
+function interruptionNote(status: string): string | null {
   if (status === 'ARRETE') return 'Note d’iZy OS : le run précédent a été arrêté à la demande avant sa fin ; son travail a pu être fait en partie.';
   if (status === 'TIMEOUT') return 'Note d’iZy OS : le run précédent a dépassé son délai et a été arrêté ; son travail a pu être fait en partie.';
   return null;
@@ -228,7 +228,7 @@ function inheritedPreparedDir(
 const MAX_CHAIN_STEPS = 50;
 
 /** Ce qu'il faut d'un meta.json pour remonter une chaîne de suites. */
-export interface RunLinkInfo {
+interface RunLinkInfo {
   actionId: string;
   parentRunId: string | null;
 }
@@ -319,7 +319,7 @@ export function buildContinuation(
     proposableTools,
     // Isolement pris au registre, jamais au meta.json du parent (ADR-0019).
     ...(registryAction.mcp !== undefined && { mcp: registryAction.mcp }),
-    // Hooks pris au registre (ADR-0033), comme l'isolement.
+    // Hooks pris au registre (ADR-0058), comme l'isolement.
     ...(registryAction.hooks !== undefined && { hooks: registryAction.hooks }),
     ...(registryAction.settingSources !== undefined && { settingSources: [...registryAction.settingSources] }),
     // Contexte du sujet pris au registre (ADR-0044), jamais au meta.json du parent ; le sujet vient du run (meta.subjectId).
@@ -342,7 +342,7 @@ export function buildContinuation(
  * suite autorisée d'une action sous fiche part sans la fiche (ADR-0023) et reprend le modèle relevé sur le parent
  * (`system/init`, forme revérifiée), que la fiche avait fixé. Sinon `defaultModel`.
  */
-export function continuationModel(
+function continuationModel(
   parent: { modelChoice?: unknown; model?: unknown }, registryAction: Pick<ClaudeAction, 'model' | 'agent'>, chief: boolean, defaultModel: DefaultModel,
 ): string | undefined {
   if (isModelChoice(parent.modelChoice)) return parent.modelChoice;
@@ -377,7 +377,7 @@ export function differentialCost(reported: number | null, parentReported: number
 }
 
 /** Coût par modèle de référence d'un parent (ADR-0042) : rapporté s'il est connu, sinon enregistré. */
-export function referenceCostByModel(parent: Pick<RunMeta, 'costByModel' | 'reportedCostByModel'>): Record<string, number> | null {
+function referenceCostByModel(parent: Pick<RunMeta, 'costByModel' | 'reportedCostByModel'>): Record<string, number> | null {
   return parent.reportedCostByModel ?? parent.costByModel ?? null;
 }
 

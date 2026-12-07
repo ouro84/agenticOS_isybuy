@@ -6,6 +6,7 @@
 import { httpUrlProblem } from '../registry/schema.ts';
 import { JIRA_KEY_PATTERN } from '../subjects/store.ts';
 import { cut, isRecord, own, sanitize, scanFencedBlocks } from './proposals.ts';
+import { stripBom } from '../util/guards.ts';
 
 export const TODO_FILE = 'todo.json';
 export const MAX_TODO_ITEMS = 100;
@@ -136,7 +137,7 @@ export function extractTodo(text: string): { list: TodoList | null; error: strin
     if (Buffer.byteLength(content, 'utf8') > MAX_TODO_BLOCK_BYTES) {
       return { list: null, error: `Le bloc todo dépasse ${MAX_TODO_BLOCK_BYTES / 1024} Ko.` };
     }
-    if (content.charCodeAt(0) === 0xfeff) content = content.slice(1);
+    content = stripBom(content);
 
     let data: unknown;
     try {

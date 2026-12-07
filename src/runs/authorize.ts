@@ -15,6 +15,7 @@ import type { Proposal } from './proposals.ts';
 import { isFinal } from './status.ts';
 import { loadMarks, markOrphan, normalizeMeta, readMeta, runsDir } from './store.ts';
 import type { RunLink, RunMeta } from './store.ts';
+import { isRecord, stripBom } from '../util/guards.ts';
 
 /** Préfixe de tout refus d'une autorisation (le serveur le retrouve pour traduire la raison). */
 export const AUTHORIZE_PREFIX = 'Autoriser impossible : ';
@@ -59,9 +60,6 @@ export function decodeNote(bytes: Uint8Array): { note: string } | { error: strin
 // --- revalidation des propositions ------------------------------------------------------------------------------
 // `readProposals` et `proposalProblem` vivent dans proposals.ts : la vue du serveur les partage sans dépendre du CLI.
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /** Texte tiré d'un meta.json avant affichage sur stderr : contrôles retirés, 200 caractères au plus. */
 function clip(value: string): string {
@@ -219,7 +217,7 @@ export function sweepAuthorizedSuites(
     if (content === null) continue;
     let meta: RunMeta | null;
     try {
-      meta = normalizeMeta(JSON.parse(content.charCodeAt(0) === 0xfeff ? content.slice(1) : content));
+      meta = normalizeMeta(JSON.parse(stripBom(content)));
     } catch {
       meta = null;
     }

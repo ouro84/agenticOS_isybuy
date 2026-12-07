@@ -6,6 +6,7 @@
 
 import { createHash } from 'node:crypto';
 import { cut, isRecord, own, sanitize, scanFencedBlocks, stripFencedBlocks } from './proposals.ts';
+import { stripBom } from '../util/guards.ts';
 
 export const MAX_QUESTIONS = 20;
 export const MAX_QUESTIONS_BLOCK_BYTES = 64 * 1024;
@@ -219,7 +220,7 @@ export function parseQuestionsBlock(report: string): ParsedQuestions {
     if (Buffer.byteLength(content, 'utf8') > MAX_QUESTIONS_BLOCK_BYTES) {
       return { questions: null, error: `Le bloc questions dépasse ${MAX_QUESTIONS_BLOCK_BYTES / 1024} Ko.` };
     }
-    if (content.charCodeAt(0) === 0xfeff) content = content.slice(1);
+    content = stripBom(content);
 
     let data: unknown;
     try {

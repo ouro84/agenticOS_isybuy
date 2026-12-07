@@ -5,6 +5,7 @@
 // (`proposalsFingerprint`), partagées par le CLI et la vue du serveur sans dépendance de l'un vers l'autre.
 
 import { createHash } from 'node:crypto';
+import { isRecord, stripBom } from '../util/guards.ts';
 
 export const TOOL_NAME_PATTERN = /^mcp__[A-Za-z0-9_.-]+__[A-Za-z0-9_.-]+$/;
 export const MAX_TOOL_NAME_LENGTH = 200;
@@ -167,7 +168,7 @@ export function parseProposals(report: string): ParsedProposals {
     if (Buffer.byteLength(content, 'utf8') > MAX_BLOCK_BYTES) {
       return { proposals: null, error: `Le bloc propositions dépasse ${MAX_BLOCK_BYTES / 1024} Ko.` };
     }
-    if (content.charCodeAt(0) === 0xfeff) content = content.slice(1);
+    content = stripBom(content);
 
     let data: unknown;
     try {
@@ -195,9 +196,7 @@ export function parseProposals(report: string): ParsedProposals {
 const PREVIEW_FORBIDDEN = new RegExp(INVISIBLE.source);
 const TARGET_FORBIDDEN = new RegExp(INVISIBLE_OR_BREAK.source);
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+export { isRecord };
 
 /**
  * Liste de propositions d'un meta.json relue champ par champ : 1 à 20 objets, `n` = rang à partir de 1, types stricts.

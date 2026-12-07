@@ -21,6 +21,7 @@ import type { ParsedEvents, TriggerEvent } from './events.ts';
 import { isRunIdShape, MAX_DECLENCHEMENTS, appendTranscript, normalizeMeta, runsDir, updateMeta } from './store.ts';
 import type { Declenchement } from './store.ts';
 import { boundedText } from './toast.ts';
+import { stripBom } from '../util/guards.ts';
 
 /** Raison des événements qui suivent un arrêt du tour (code 1, 5 ou délai). */
 export const SUSPENDED_REASON = 'départs suspendus pour ce tour';
@@ -183,7 +184,7 @@ export function findTriggeredRun(sourceId: string, actionId: string, key: string
   for (const name of names) {
     try {
       const text = readFileSync(path.join(dir, name, 'meta.json'), 'utf8');
-      const meta = normalizeMeta(JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text));
+      const meta = normalizeMeta(JSON.parse(stripBom(text)));
       if (meta !== null && meta.id === name && meta.actionId === actionId && meta.declencheur?.source === sourceId && meta.declencheur.cle === key) return name;
     } catch {
       // meta.json illisible : le run suivant.

@@ -25,6 +25,7 @@ import {
   AGENTICOS_ROOT, appendTranscript, isRunIdShape, normalizeMeta, readAutoFollowUp, readRunAuto, runsDir, updateMeta,
 } from './store.ts';
 import type { AutoFollowUp, RunAuto, RunLink, RunMeta } from './store.ts';
+import { isRecord, stripBom } from '../util/guards.ts';
 
 /** Préfixe de tout refus de `continue --auto` (code 2). */
 export const AUTO_PREFIX = 'Automatique impossible : ';
@@ -36,7 +37,7 @@ const MAX_LINEAGE_DEPTH = 100;
 
 const readJson = (file: string): unknown => {
   const text = readFileSync(file, 'utf8');
-  return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  return JSON.parse(stripBom(text));
 };
 function tryRead<T>(read: () => T): T | null {
   try {
@@ -45,7 +46,6 @@ function tryRead<T>(read: () => T): T | null {
     return null;
   }
 }
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export interface AutoContext {
   decisions: MeasuredDecision[];
@@ -371,6 +371,3 @@ export async function runAutoFollowUp(
     return null;
   }
 }
-
-/** Gestes automatiques lancés depuis un run : lu par le toast. */
-export const autoFollowUpOf = (raw: unknown): AutoFollowUp | null => readAutoFollowUp(raw);
