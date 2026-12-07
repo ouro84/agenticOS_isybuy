@@ -9,7 +9,7 @@ import type { SubjectDetail } from '../api.ts';
 import { formatDate } from '../format.ts';
 import { collectElapsed, groupPendingByRun } from '../piecesModel.ts';
 import type { Tally } from '../piecesModel.ts';
-import { useNow } from '../runLive.ts';
+import { useNow } from '../homeData.ts';
 import { runPath } from '../routes.ts';
 import { Link } from './Link.tsx';
 import { SearchIcon } from './Icons.tsx';

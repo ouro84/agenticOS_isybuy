@@ -26,7 +26,7 @@ import { fixIsCommand, isUnreachable } from '../health.ts';
 import type { IssueView } from '../health.ts';
 import { useScreenError } from '../healthState.ts';
 import { DAY_MS, arrival, localDayKey, passages, useNow, usePersona } from '../homeData.ts';
-import { useActions, useAgenda, useAttentes, useHealth, useLinkState, useRuns, useSubjects } from '../hooks.ts';
+import { useActions, useAgenda, useAttentes, useHealth, useLinkState, useRuns, useSubjects, useTabVisible } from '../hooks.ts';
 import { useInbox } from '../inbox.tsx';
 import { IZY_STATE_LABELS, IzyFigure } from '../izy/IzyFigure.tsx';
 import { Snowfall } from '../izy/Snowfall.tsx';
@@ -616,17 +616,6 @@ function EnsuitePanel({ attentes, today }: { attentes: ReturnType<typeof useAtte
 
 // --- Écran ----------------------------------------------------------------------------------------------------
 
-/** Vrai quand l'onglet est visible ; suit `visibilitychange`. */
-function useVisible(): boolean {
-  const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
-  useEffect(() => {
-    const onChange = (): void => setVisible(document.visibilityState === 'visible');
-    document.addEventListener('visibilitychange', onChange);
-    return () => document.removeEventListener('visibilitychange', onChange);
-  }, []);
-  return visible;
-}
-
 /**
  * Relecture à l'ouverture quand le cache date d'un jour précédent (D339) : une fois par jour et par source, onglet
  * visible seulement. Un onglet laissé ouvert ne relance rien à minuit ni au réveil du poste tant qu'Arnaud ne le regarde pas.
@@ -691,7 +680,7 @@ export function TodayView() {
   const lastRecent = recent ? lastFinished(recent) : null;
   const latest = useRuns(LATEST, recent !== null && lastRecent === null).data?.items ?? [];
   const last = lastRecent ?? lastFinished(latest);
-  const visible = useVisible();
+  const visible = useTabVisible();
   const unreachableSince = useUnreachableSince(health.error);
 
   useDayRefresh('agenda', agenda.data, today, visible);

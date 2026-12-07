@@ -3,28 +3,12 @@
 // Les étapes viennent de `useLiveSteps` (liveSteps.ts) ; ce module en tire la dernière action, les instruments
 // (étapes, dernier signe, outils appelés) et le journal des étapes. Le détail
 // (`RunDetail`) donne le délai accordé, le modèle, les paramètres et le verdict du CR. Tout est pur et testé
-// (`test/run-live.test.ts`) ; seul `useNow` touche à React.
-import { useEffect, useState } from 'react';
+// (`test/run-live.test.ts`) ; l'horloge de l'écran (`useNow`) vit dans `homeData.ts`.
 import type { RunStatus, Step } from './api.ts';
 import type { LiveItem } from './liveSteps.ts';
 import { summarizeQuestionsParam } from './questions.ts';
 
 const NBSP = ' ';
-
-// ---------------------------------------------------------------------------------------------------------------
-// Horloge
-
-/** Instant courant, rafraîchi toutes les `everyMs` tant que `active` (une seconde pour un chrono). */
-export function useNow(everyMs: number, active = true): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return undefined;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), everyMs);
-    return () => clearInterval(timer);
-  }, [everyMs, active]);
-  return now;
-}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Outils et familles
