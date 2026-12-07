@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // Ces tests importent du code de web/src, écrit pour le navigateur : la directive donne au `tsc` racine (sans lib DOM) les types qu’il attend.
 // Départs automatiques du jour (#45, ADR-0050) : c'était la pastille d'autonomie de la barre haute. Elle a quitté la barre
-// (ADR-0058) ; la vue « À décider » de l'écran Runs les dit en clair dans la bande Autonomie, à côté de « Pause autonome »,
+// (ADR-0059) ; la vue « À décider » de l'écran Runs les dit en clair dans la bande Autonomie, à côté de « Pause autonome »,
 // qui reste le seul bouton de bascule (#131).
 
 import assert from 'node:assert/strict';
@@ -57,7 +57,7 @@ describe('departuresText', () => {
   });
 });
 
-describe('la pastille a quitté la barre haute (ADR-0058) : la bande Autonomie la reprend en clair', () => {
+describe('la pastille a quitté la barre haute (ADR-0059) : la bande Autonomie la reprend en clair', () => {
   it('ni composant AutonomyPill, ni import dans la barre', () => {
     assert.ok(!existsSync(join(WEB, 'components', 'AutonomyPill.tsx')));
     assert.ok(!read('components', 'Header.tsx').includes('AutonomyPill'));

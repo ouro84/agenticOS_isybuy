@@ -2,7 +2,7 @@
 //
 // L'écran lit tout l'historique (`/api/runs?limit=1000`) : les comptes des filtres portent sur lui. Seule la recherche plein
 // texte reste au serveur (elle lit les CR) ; statut, action, fournisseur, période, « non lus » et maintenance se filtrent
-// ici, avec les mêmes bornes que le serveur. `view=a-decider` remplace la liste par la file de décision (ADR-0058).
+// ici, avec les mêmes bornes que le serveur. `view=a-decider` remplace la liste par la file de décision (ADR-0059).
 import type { RunFilters, RunStatus, RunSummary } from './api.ts';
 
 /** Ordre d'affichage des tuiles : ce qui demande une action d'abord. */
@@ -86,7 +86,7 @@ export interface FilterState {
   groups: StatusGroup[];
   /** « Afficher la maintenance » (`maintenance=1`) : les runs de maintenance sont masqués sans lui (#131). */
   maintenance: boolean;
-  /** Filtre rapide « À décider » (`view=a-decider`) : la file de décision remplace la liste (ADR-0058). */
+  /** Filtre rapide « À décider » (`view=a-decider`) : la file de décision remplace la liste (ADR-0059). */
   decide: boolean;
 }
 

@@ -1,6 +1,6 @@
 # To-do Notion
 
-Ma to-do vient de la roadmap Notion « Roadmap Produit 2026 ». Je n'y vois que les lignes dont je suis Owner. Les lignes au statut Done, Annulé ou Doublon sont exclues. La to-do est tout en bas de `/sujets`, repliée sous « Proposer depuis Notion » (#131) ; l'Accueil ne la montre plus (ADR-0058). La ligne repliée dit le nombre de lignes et leur répartition (« 23 lignes de la roadmap Notion dont vous êtes Owner : 6 Now, 5 Next, 2 Later, 10 sans horizon ») et l'heure de la dernière lecture ; un clic la déplie. Elle ne fait que lire Notion : elle ne modifie rien dans Notion.
+Ma to-do vient de la roadmap Notion « Roadmap Produit 2026 ». Je n'y vois que les lignes dont je suis Owner. Les lignes au statut Done, Annulé ou Doublon sont exclues. La to-do est tout en bas de `/sujets`, repliée sous « Proposer depuis Notion » (#131) ; l'Accueil ne la montre plus (ADR-0059). La ligne repliée dit le nombre de lignes et leur répartition (« 23 lignes de la roadmap Notion dont vous êtes Owner : 6 Now, 5 Next, 2 Later, 10 sans horizon ») et l'heure de la dernière lecture ; un clic la déplie. Elle ne fait que lire Notion : elle ne modifie rien dans Notion.
 
 **Ce que montre `/sujets`, une fois dépliée.** Un bandeau en haut de la section porte la répartition par horizon et un relevé en trois lignes (légende, valeur, détail), avec « Rafraîchir » à droite :
 

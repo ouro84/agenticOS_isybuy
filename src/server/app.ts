@@ -1,11 +1,10 @@
 // Routes Hono du serveur local : API des runs et dashboard statique (ADR-0007).
 // Un id n'est jamais transformé en chemin : il se résout dans l'index.
 
-import { createReadStream, fstatSync, readFileSync, readSync, realpathSync, rmSync } from 'node:fs';
+import { createReadStream, fstatSync, readFileSync, readSync, rmSync } from 'node:fs';
 import { createGunzip } from 'node:zlib';
 import { hostname } from 'node:os';
 import path from 'node:path';
-import { isInside } from '../paths.ts';
 import { pipeline, Readable, Transform } from 'node:stream';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { HttpBindings } from '@hono/node-server';
@@ -29,6 +28,8 @@ import { LaunchGate } from './launch-gate.ts';
 import { answersPrompt, MAX_ANSWERS_NOTE_BYTES, validateAnswers } from '../runs/answers.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
 import { questionsFingerprint, readQuestions } from '../runs/questions.ts';
+import type { Question } from '../runs/questions.ts';
+import { firstSendRefusal, SERVER_SEND_ORDER } from '../runs/send-steps.ts';
 import { composeQuestionsText, isLocked, MAX_SEND_BYTES, openQuestionIds, paramsForSend, questionStates, sendStateOf, stringParams } from '../runs/sends.ts';
 import { readStepMarks } from '../subjects/marks.ts';
 import type { StepMarkState } from '../subjects/marks.ts';
@@ -97,8 +98,8 @@ import type { Step } from './steps.ts';
 import { readTranscriptLines } from './tail.ts';
 import { locateTranscript, MAX_TRANSCRIPT_BYTES, TRANSCRIPT_TOO_BIG } from '../runs/transcript.ts';
 import {
-  actionSummary, buildInbox, byStartDesc, chainRef, checkAnswerable, checkAuthorizable, checkDecidable, checkValidatable, decisionMark,
-  EMPTY_SEND, inboxFlagsOf, inheritedAnswers, originSends, proposalsView, questionsView, runDetail, runSummary, sendExtras, sentReason,
+  actionSummary, answerRefusal, buildInbox, byStartDesc, chainRef, checkAnswerable, checkAuthorizable, checkDecidable, checkValidatable, decisionMark,
+  inboxFlagsOf, indexOriginSource, inheritedAnswers, originSends, proposalsView, questionsView, runDetail, runSummary, sendExtras, sentReason,
   targetRootOf, VALIDATION_REASONS, withoutTreated,
 } from './view.ts';
 import type { ChainRef, OutputState, ChainView, ContinuableView, ProposalsView, QuestionsExtras, QuestionsView, RunSummary, SendIndex } from './view.ts';
@@ -1628,21 +1629,32 @@ export function createApp(options: AppOptions): Hono {
       if (meta === null) return notFound();
       if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
       const refuse = (code: string, reason: string, extra: Record<string, unknown> = {}) => c.json({ error: 'envoi impossible', code, reason, ...extra }, 409);
-      if (!isFinal(meta.status)) return refuse('not-final', 'le run n’est pas terminé');
-      // Les questions d'un envoi viennent du meta.json, jamais du CR : un run antérieur à #29 ne s'envoie pas.
-      const items = readQuestions(meta.questions ?? null);
-      if (items === null || !items.some((item) => item.issue === null)) return refuse('no-question', 'aucune question exploitable à envoyer');
+      // Étapes communes avec le CLI (src/runs/send-steps.ts), sur l'index, dans l'ordre du serveur. Les questions d'un envoi
+      // viennent du meta.json, jamais du CR : un run antérieur à #29 ne s'envoie pas.
+      const source = indexOriginSource(meta, {
+        sends: () => originSends(entry, sendIndex).sends, decision: entry.decision ?? null, children: index.childrenOf?.(entry.folder) ?? [],
+        answers: () => ({ file: loadAnswers(entry.folder), unreadable: answersUnreadable(entry.folder) }),
+      });
+      const refusal = firstSendRefusal(SERVER_SEND_ORDER, source, parsed.expect);
+      if (refusal !== null) {
+        switch (refusal.step) {
+          case 'not-final': return refuse('not-final', 'le run n’est pas terminé');
+          case 'no-questions':
+          case 'no-exploitable': return refuse('no-question', 'aucune question exploitable à envoyer');
+          case 'questions-changed': return refuse('questions-changed', QUESTIONS_CHANGED);
+          case 'locked': return refuse('locked', sentReason(refusal.runId), { targetRunId: refusal.runId });
+          case 'answers-unreadable': return refuse('answers-unreadable', 'reponses.json illisible : le supprimer ou le corriger avant d’envoyer');
+          case 'no-open': return refuse('no-question', 'aucune question ouverte à envoyer');
+          default: {
+            const { code, reason } = answerRefusal(refusal);
+            return refuse(code, reason);
+          }
+        }
+      }
+      const items = source.questions() as Question[];
       const fingerprint = questionsFingerprint(items);
-      if (fingerprint !== parsed.expect) return refuse('questions-changed', QUESTIONS_CHANGED);
-      const { sends } = originSends(entry, sendIndex);
-      const lock = isLocked(sends);
-      if (lock.locked) return refuse('locked', sentReason(lock.targetRunId), { targetRunId: lock.targetRunId });
-      const file = loadAnswers(entry.folder);
-      const verdict = checkAnswerable(meta, { ok: true }, questionsView(meta, null), file, index.childrenOf?.(entry.folder) ?? [], entry.decision ?? null);
-      if (!verdict.ok && (verdict.code === 'refused' || verdict.code === 'already-answered')) return refuse(verdict.code, verdict.reason);
-      if (answersUnreadable(entry.folder)) return refuse('answers-unreadable', 'reponses.json illisible : le supprimer ou le corriger avant d’envoyer');
-      const ids = openQuestionIds(items, sends);
-      if (ids.length === 0) return refuse('no-question', 'aucune question ouverte à envoyer');
+      const file = source.draft().file;
+      const ids = openQuestionIds(items, source.sends());
       const draft = file !== null && file.fingerprint === fingerprint ? file : null;
       let text: string;
       try {

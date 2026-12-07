@@ -4,7 +4,7 @@
 @import './createSubject.css';
 
 /* Téléphone : la barre haute mordait de 14 px sur la gouttière droite (#153) : écarts de 2 px et robot sans marge droite
-   rendent 18 px, sans toucher aux cibles de 32 px. La pastille d'autonomie a quitté la barre (ADR-0058) ; ce resserrement
+   rendent 18 px, sans toucher aux cibles de 32 px. La pastille d'autonomie a quitté la barre (ADR-0059) ; ce resserrement
    relève désormais de la barre haute. */
 @media (max-width: 420px) {
   .topbar .topbar__inner,

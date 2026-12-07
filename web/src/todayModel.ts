@@ -1,4 +1,4 @@
-// Modèle de l'Accueil (`/`, ADR-0058 ; #48 pour l'agenda et les attentes, ADR-0055) : fonctions pures, sans React ni
+// Modèle de l'Accueil (`/`, ADR-0059 ; #48 pour l'agenda et les attentes, ADR-0055) : fonctions pures, sans React ni
 // réseau, testées par test/today-model.test.ts. L'Accueil se lit dans l'ordre de la boucle : ce qui bloque, en cours,
 // à relire, sujets récents, agenda, ensuite. Tout vient des réponses du serveur : santé, runs, file « À décider »,
 // boîte des CR, agenda, attentes.
@@ -17,7 +17,7 @@ const MINUTE_MS = 60_000;
 
 // --- Ce qui bloque ----------------------------------------------------------------------------------------------
 
-/** Statuts d'une panne de run (la tuile « Pannes 24 h » d'avant ADR-0058). */
+/** Statuts d'une panne de run (la tuile « Pannes 24 h » d'avant ADR-0059). */
 export const FAILING: readonly RunStatus[] = ['PANNE', 'ECHEC', 'TIMEOUT'];
 
 const endOf = (run: RunSummary): number => Date.parse(run.endedAt ?? run.startedAt ?? run.createdAt);
@@ -36,7 +36,7 @@ export function recentFailures(runs: readonly RunSummary[], now: number): RunSum
     .sort((a, b) => endOf(b) - endOf(a) || (a.id < b.id ? -1 : 1));
 }
 
-/** Problèmes du poste qui bloquent un geste (ADR-0058), « iZy OS ne répond plus » compris : le bandeau n'est pas affiché sur l'Accueil. */
+/** Problèmes du poste qui bloquent un geste (ADR-0059), « iZy OS ne répond plus » compris : le bandeau n'est pas affiché sur l'Accueil. */
 export function blockingIssues(errors: readonly HealthError[], unreachableSince: string | null): IssueView[] {
   return splitIssues(bannerErrors(errors, unreachableSince)).blocking;
 }
@@ -137,7 +137,7 @@ export type BlockRow =
   | { kind: 'failures'; key: 'failures'; runs: RunSummary[] }
   | { kind: 'decisions'; key: 'decisions'; decisions: DecisionsText };
 
-/** « Ce qui bloque » (ADR-0058) : les problèmes du poste, puis les pannes récentes en une ligne, puis les décisions en une ligne. */
+/** « Ce qui bloque » (ADR-0059) : les problèmes du poste, puis les pannes récentes en une ligne, puis les décisions en une ligne. */
 export function blockRows(issues: readonly IssueView[], failures: readonly RunSummary[], queue: DecideQueue | null): BlockRow[] {
   const rows: BlockRow[] = issues.map((issue) => ({ kind: 'issue', key: `h:${issue.error.id}`, issue }));
   if (failures.length > 0) rows.push({ kind: 'failures', key: 'failures', runs: [...failures] });
@@ -198,7 +198,7 @@ const FRESH_WORDS: Record<ReadKind, { read: string; never: string }> = {
 };
 
 /**
- * Fraîcheur d'une source, pour l'infobulle de son bloc (l'heure de lecture n'est plus à l'écran, ADR-0058) : « Agenda
+ * Fraîcheur d'une source, pour l'infobulle de son bloc (l'heure de lecture n'est plus à l'écran, ADR-0059) : « Agenda
  * lu à 08:02 », « Lecture en cours… », « Lecture échouée à 08:02 · agenda lu hier à 17:00 ». `stale` : la liste
  * affichée date d'avant aujourd'hui, ou la dernière lecture a échoué.
  */
@@ -283,7 +283,7 @@ export function nextDayOf(agenda: AgendaView | null | undefined, today: string):
 
 /**
  * Le bloc Agenda s'affiche-t-il ? Seulement si une source est branchée et a quelque chose à dire : une réunion
- * aujourd'hui ou le prochain jour lu. Sinon il est masqué, sans état vide (ADR-0058).
+ * aujourd'hui ou le prochain jour lu. Sinon il est masqué, sans état vide (ADR-0059).
  */
 export const agendaShown = (agenda: AgendaView | null | undefined, today: string): boolean =>
   Boolean(agenda?.available) && (stopsOf(agenda?.available ? agenda.meetings : [], today, 0).length > 0 || nextDayOf(agenda, today) !== null);

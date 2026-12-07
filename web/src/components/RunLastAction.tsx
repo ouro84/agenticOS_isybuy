@@ -19,7 +19,7 @@ interface RunLastActionProps {
 }
 
 /**
- * Démarrage de claude (ADR-0033), à la place de la dernière action tant qu'aucune étape n'est arrivée : le chrono ne
+ * Démarrage de claude (ADR-0058), à la place de la dernière action tant qu'aucune étape n'est arrivée : le chrono ne
  * tourne plus dans le vide. Au-delà de `BOOT_SLOW_MS`, il dit que c'est plus long que d'habitude, et pourquoi le plus
  * souvent.
  */

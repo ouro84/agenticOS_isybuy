@@ -1,4 +1,4 @@
-// Runs en cours, épinglés en tête de l'écran Runs (#131, ADR-0058) : l'écran « Run en direct » séparé disparaît. Un panneau
+// Runs en cours, épinglés en tête de l'écran Runs (#131, ADR-0059) : l'écran « Run en direct » séparé disparaît. Un panneau
 // par run : statut, titre et paramètre, sujet, dernière action en clair, chrono et jauge fine du délai, Suivre et Arrêter.
 // Le détail (déroulé, instruments) reste sur la page du run. Les runs en file d'attente n'ont ni chrono ni dernière action.
 import type { RunsSubjectRef, RunSummary } from '../api.ts';

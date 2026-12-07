@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 // Ces tests importent du code de web/src, écrit pour le navigateur : la directive donne au `tsc` racine (sans lib DOM) les types qu'il attend.
-// Écran Runs (#131, ADR-0058) : runs en cours épinglés, filtres rapides, maintenance reconnue par le registre.
+// Écran Runs (#131, ADR-0059) : runs en cours épinglés, filtres rapides, maintenance reconnue par le registre.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

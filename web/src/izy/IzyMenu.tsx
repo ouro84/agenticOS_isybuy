@@ -1,6 +1,6 @@
 // Menu d'iZy (M4, lot G ; plan M4, section 1, « La faire taire » et section 2, « Le son ») : panneau non modal
 // ouvert au clic sur iZy, sous lui. Avatar (cinq vignettes : #83, ADR-0049), réglage des bulles, son (activé / coupé,
-// volume, test), thème (clair, sombre, système : sorti de la barre haute par ADR-0058), « Tenue de Noël »
+// volume, test), thème (clair, sombre, système : sorti de la barre haute par ADR-0059), « Tenue de Noël »
 // (activée / coupée, seulement en décembre : #82, ADR-0035), et « Ce que j'ai dit » (les 10 dernières répliques,
 // effacées au rechargement).
 //
@@ -196,7 +196,7 @@ export function IzyMenu({ id, mood, said, personaErrors, silent, anchor, onClose
           </div>
         </fieldset>
 
-        {/* Thème (ADR-0058) : quitte la barre haute pour ce menu. « Système » suit Windows ; les deux autres le forcent. */}
+        {/* Thème (ADR-0059) : quitte la barre haute pour ce menu. « Système » suit Windows ; les deux autres le forcent. */}
         <fieldset className="izy-menu__group">
           <legend className="izy-menu__label">Thème</legend>
           <div className="izy-seg">

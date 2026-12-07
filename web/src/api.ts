@@ -3,6 +3,8 @@ import type { CreateSubjectPayload } from './createSubjectModel.ts';
 import { decisionBody } from './refusalModel.ts';
 import type { RefusalDraft } from './refusalModel.ts';
 import type { PlanningView } from './planningApi.ts';
+import { ApiError, defaultTransport as http, UNREACHABLE } from './transport.ts';
+export { ApiError };
 import type { FollowupBadge, FollowupCard, FollowupResponse, RunReleves } from './followupModel.ts';
 
 export type RunStatus =
@@ -503,76 +505,14 @@ export interface ReadMark {
   readAt: string | null;
 }
 
-export class ApiError extends Error {
-  readonly status: number;
-  /** Run en cause : le run EN_COURS d'un doublon (409) ou le run créé dont le worker n'a pas démarré (500). */
-  readonly runId: string | null;
-  /** Statut réel du run quand le serveur le donne (409 d'un arrêt : « run déjà terminé »). */
-  readonly runStatus: string | null;
-  /** Raison d'un refus de Continuer ou d'Autoriser (409) : la précondition non remplie, en français. */
-  readonly reason: string | null;
-  /** Code stable d'un refus 409 (`authorizable.code`, ou `cli-refused` quand c'est le CLI qui refuse) ; null sinon. */
-  readonly code: string | null;
-  /** État du panneau Notion donné par un 409 `wrong-state` des routes propose et link (`en-cours`, `a-decider`…) ; null sinon. */
-  readonly kind: string | null;
-  constructor(
-    status: number, message: string, runId: string | null = null, runStatus: string | null = null, reason: string | null = null,
-    code: string | null = null, kind: string | null = null,
-  ) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.runId = runId;
-    this.runStatus = runStatus;
-    this.reason = reason;
-    this.code = code;
-    this.kind = kind;
-  }
-}
-
 const runUrl = (id: string): string => `/api/runs/${encodeURIComponent(id)}`;
 
 export const outputUrl = (id: string, n: number): string => `${runUrl(id)}/outputs/${n}`;
 export const transcriptUrl = (id: string): string => `${runUrl(id)}/transcript`;
 
-async function failure(res: Response): Promise<ApiError> {
-  let message = `Erreur ${res.status}`;
-  let runId: string | null = null;
-  let runStatus: string | null = null;
-  let reason: string | null = null;
-  let code: string | null = null;
-  let kind: string | null = null;
-  try {
-    const body: unknown = await res.json();
-    if (body && typeof body === 'object') {
-      if ('error' in body && typeof body.error === 'string') message = body.error;
-      if ('runId' in body && typeof body.runId === 'string') runId = body.runId;
-      if ('status' in body && typeof body.status === 'string') runStatus = body.status;
-      if ('reason' in body && typeof body.reason === 'string') reason = body.reason;
-      if ('code' in body && typeof body.code === 'string') code = body.code;
-      if ('kind' in body && typeof body.kind === 'string') kind = body.kind;
-    }
-  } catch {
-    // corps non JSON : on garde le code HTTP
-  }
-  return new ApiError(res.status, message, runId, runStatus, reason, code, kind);
-}
-
 /** POST d'écriture (garde : `X-AgenticOS: 1`) qui rend `{ id }` sur 202 ; status 0 : serveur injoignable. */
 async function postForId(url: string, body: unknown, signal?: AbortSignal): Promise<{ id: string }> {
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      method: 'POST',
-      signal,
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-AgenticOS': '1' },
-      body: JSON.stringify(body),
-    });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.');
-  }
-  if (!res.ok) throw await failure(res);
+  const res = await http.request('POST', url, { body, signal });
   const parsed: unknown = await res.json().catch(() => null);
   if (parsed && typeof parsed === 'object' && 'id' in parsed && typeof parsed.id === 'string') return { id: parsed.id };
   throw new ApiError(res.status, 'Réponse inattendue du serveur : aucun identifiant de run.');
@@ -603,27 +543,13 @@ export interface AnswersBody {
   note: string;
 }
 
-const UNREACHABLE = 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.';
-
 /**
  * Brouillon des réponses : PUT, 200 → `{ draft, prompt }` (`prompt` : aperçu de la consigne générée). 409 : `code`
  * `questions-changed` (recharger), `already-answered`, `no-question` ; 400 saisie refusée ; 413 corps trop long, ou
  * `code` `prompt-too-long` + `reason` quand la consigne générée dépasse 64 Ko.
  */
 export async function saveAnswersDraft(runId: string, body: AnswersBody, signal?: AbortSignal): Promise<{ draft: AnswersFile; prompt: string }> {
-  let res: Response;
-  try {
-    res = await fetch(`${runUrl(runId)}/answers`, {
-      method: 'PUT',
-      signal,
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-AgenticOS': '1' },
-      body: JSON.stringify(body),
-    });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, UNREACHABLE);
-  }
-  if (!res.ok) throw await failure(res);
+  const res = await http.request('PUT', `${runUrl(runId)}/answers`, { body, signal });
   const parsed: unknown = await res.json().catch(() => null);
   if (parsed && typeof parsed === 'object' && 'draft' in parsed && 'prompt' in parsed && typeof parsed.prompt === 'string') {
     return { draft: parsed.draft as AnswersFile, prompt: parsed.prompt };
@@ -642,16 +568,7 @@ export const sendAnswers = (runId: string, body: AnswersBody, signal?: AbortSign
 
 /** Ouvre le fichier source d'une question sur le poste : 202 ; 403 `reason` (hors dossiers, extension refusée) ; 404. */
 export async function openQuestionSource(runId: string, questionId: string): Promise<void> {
-  let res: Response;
-  try {
-    res = await fetch(`${runUrl(runId)}/questions/${encodeURIComponent(questionId)}/open`, {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'X-AgenticOS': '1' },
-    });
-  } catch {
-    throw new ApiError(0, UNREACHABLE);
-  }
-  if (!res.ok) throw await failure(res);
+  await http.request('POST', `${runUrl(runId)}/questions/${encodeURIComponent(questionId)}/open`);
 }
 
 /**
@@ -670,20 +587,8 @@ async function writeDecision(
   outcome: 'refused' | 'accepted' = 'refused',
   reason?: RefusalDraft,
 ): Promise<DecisionAck> {
-  let res: Response;
-  try {
-    res = await fetch(`${runUrl(id)}/decision`, {
-      method,
-      signal,
-      headers: { Accept: 'application/json', 'X-AgenticOS': '1', ...(method === 'POST' && { 'Content-Type': 'application/json' }) },
-      ...(method === 'POST' && { body: JSON.stringify(decisionBody(outcome, reason)) }),
-    });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.');
-  }
-  if (!res.ok) throw await failure(res);
-  return (await res.json()) as DecisionAck;
+  const body = method === 'POST' ? decisionBody(outcome, reason) : undefined;
+  return http.json<DecisionAck>(method, `${runUrl(id)}/decision`, { body, signal });
 }
 
 /**
@@ -714,18 +619,7 @@ export const acceptRevision = (rootId: string, signal?: AbortSignal): Promise<De
 export const sendQuestions = (originId: string, target: string, expect: string, signal?: AbortSignal): Promise<{ id: string }> =>
   postForId(`${runUrl(originId)}/send`, { target, expect }, signal);
 
-async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
-  } catch (err) {
-    // Seul l'échec de fetch lui-même dit « serveur injoignable » (status 0) ; un abandon reste un abandon.
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, UNREACHABLE);
-  }
-  if (!res.ok) throw await failure(res);
-  return (await res.json()) as T;
-}
+const getJson = <T>(url: string, signal?: AbortSignal): Promise<T> => http.json<T>('GET', url, { signal });
 
 export function fetchRuns(filters: RunFilters = {}, signal?: AbortSignal): Promise<RunsResponse> {
   const params = new URLSearchParams();
@@ -744,12 +638,8 @@ export const fetchInbox = (signal?: AbortSignal): Promise<InboxResponse> =>
 
 /** `X-AgenticOS: 1` : exigé par la garde du serveur sur toute requête non GET. */
 async function writeRead(method: 'POST' | 'DELETE', id: string): Promise<ReadMark> {
-  const res = await fetch(`${runUrl(id)}/read`, {
-    method,
-    headers: { Accept: 'application/json', 'X-AgenticOS': '1' },
-  });
-  if (!res.ok) throw await failure(res);
-  return (await res.json()) as ReadMark;
+  // Écart E8 gardé : une panne réseau n'est pas transformée en ApiError(0) ici.
+  return http.json<ReadMark>(method, `${runUrl(id)}/read`, { rawNetworkFailure: true });
 }
 
 export const markRead = (id: string): Promise<ReadMark> => writeRead('POST', id);
@@ -802,9 +692,8 @@ export const fetchSteps = (id: string, from: number, signal?: AbortSignal): Prom
   getJson<StepsResponse>(`${runUrl(id)}/steps?from=${from}`, signal);
 
 export async function fetchTranscript(id: string, signal?: AbortSignal): Promise<string | null> {
-  const res = await fetch(transcriptUrl(id), { signal });
+  const res = await http.request('GET', transcriptUrl(id), { signal, accept: false, passStatus: [404], rawNetworkFailure: true });
   if (res.status === 404) return null;
-  if (!res.ok) throw await failure(res);
   return res.text();
 }
 
@@ -976,36 +865,38 @@ export interface ActionsJourney {
 export const fetchActions = (signal?: AbortSignal): Promise<ActionsResponse> =>
   getJson<ActionsResponse>('/api/actions', signal);
 
+/** Options de `launchRun`. */
+/** Options de `launchRun` après les trois arguments positionnels. */
+export interface LaunchRunExtras {
+  signal?: AbortSignal;
+  /** Modèle choisi au lancement (ADR-0042) ; absent : défaut de l'action. */
+  model?: 'haiku' | 'sonnet' | 'opus';
+  /** Pièces du sujet cochées (#133) ; absent ou vide : rien n'est envoyé. */
+  pieces?: string[];
+}
+
+/** Lancement complet, tel que le construit le formulaire (`launchOptions`). */
+export interface LaunchRunOptions extends LaunchRunExtras {
+  actionId: string;
+  /** Chaînes seulement ; un champ facultatif vide est omis par l'appelant (le défaut s'applique). */
+  params: Record<string, string>;
+  subjectId?: string;
+}
+
 /**
  * Lancement d'une action : le serveur lance `agenticos run` et répond 202 { id } une fois le run visible.
- * `params` ne contient que des chaînes ; un champ facultatif vide est omis par l'appelant (le défaut s'applique).
  * Rend `{ id }` ou lève une `ApiError` (status 0 : serveur injoignable ; `runId` pour un 409 ou un 500).
  */
 export async function launchRun(
   actionId: string,
   params: Record<string, string>,
   subjectId?: string,
-  signal?: AbortSignal,
-  /** Modèle choisi au lancement (ADR-0042) ; absent : défaut de l'action. */
-  model?: 'haiku' | 'sonnet' | 'opus',
-  /** Pièces du sujet cochées (#133) ; absent ou vide : rien n'est envoyé. */
-  pieces?: string[],
+  { signal, model, pieces }: LaunchRunExtras = {},
 ): Promise<{ id: string }> {
-  let res: Response;
-  try {
-    res = await fetch('/api/runs', {
-      method: 'POST',
-      signal,
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-AgenticOS': '1' },
-      body: JSON.stringify({ actionId, params, ...(subjectId ? { subjectId } : {}), ...(model ? { model } : {}), ...(pieces && pieces.length > 0 ? { pieces } : {}) }),
-    });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.');
-  }
-  if (!res.ok) throw await failure(res);
-  const body: unknown = await res.json().catch(() => null);
-  if (body && typeof body === 'object' && 'id' in body && typeof body.id === 'string') return { id: body.id };
+  const body = { actionId, params, ...(subjectId ? { subjectId } : {}), ...(model ? { model } : {}), ...(pieces && pieces.length > 0 ? { pieces } : {}) };
+  const res = await http.request('POST', '/api/runs', { body, signal });
+  const parsed: unknown = await res.json().catch(() => null);
+  if (parsed && typeof parsed === 'object' && 'id' in parsed && typeof parsed.id === 'string') return { id: parsed.id };
   throw new ApiError(res.status, 'Réponse inattendue du serveur : aucun identifiant de run.');
 }
 
@@ -1398,16 +1289,7 @@ export const fetchOutputPreview = (runId: string, n: number, signal?: AbortSigna
   getJson<OutputPreview>(`${outputUrl(runId, n)}/preview`, signal);
 
 async function postOutputAction(runId: string, n: number, action: 'open' | 'reveal'): Promise<void> {
-  let res: Response;
-  try {
-    res = await fetch(`${outputUrl(runId, n)}/${action}`, {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'X-AgenticOS': '1' },
-    });
-  } catch {
-    throw new ApiError(0, UNREACHABLE);
-  }
-  if (!res.ok) throw await failure(res);
+  await http.request('POST', `${outputUrl(runId, n)}/${action}`);
 }
 
 /** Ouvre un fichier produit avec l'application Windows par défaut : 202 ; 403 `reason`, 404 `code`, 503 sans ouvreur, 500. */
@@ -1439,14 +1321,7 @@ export async function postPjAction(subjectId: string, name: string, action: 'ope
 
 /** Affiche le dossier `pj/` du sujet dans l'explorateur : 202 ; 404 sans dossier, 503. */
 export async function revealPjFolder(subjectId: string, signal?: AbortSignal): Promise<void> {
-  let res: Response;
-  try {
-    res = await fetch(`${subjectUrl(subjectId)}/pj/folder/reveal`, { method: 'POST', signal, headers: { Accept: 'application/json', 'X-AgenticOS': '1' } });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, UNREACHABLE);
-  }
-  if (!res.ok) throw await failure(res);
+  await http.request('POST', `${subjectUrl(subjectId)}/pj/folder/reveal`, { signal });
 }
 
 /**
@@ -1518,19 +1393,7 @@ const markUrl = (subjectId: string, stepId: string): string =>
   `/api/subjects/${encodeURIComponent(subjectId)}/steps/${encodeURIComponent(stepId)}/mark`;
 
 async function writeMark(method: 'POST' | 'DELETE', subjectId: string, stepId: string, state: MarkState | null, signal?: AbortSignal): Promise<StepMarkAck> {
-  let res: Response;
-  try {
-    res = await fetch(markUrl(subjectId, stepId), {
-      method,
-      signal,
-      headers: { Accept: 'application/json', 'X-AgenticOS': '1', ...(method === 'POST' && { 'Content-Type': 'application/json' }) },
-      ...(method === 'POST' && { body: JSON.stringify({ state }) }),
-    });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, UNREACHABLE);
-  }
-  if (!res.ok) throw await failure(res);
+  const res = await http.request(method, markUrl(subjectId, stepId), { signal, ...(method === 'POST' && { body: { state } }) });
   const body: unknown = await res.json().catch(() => null);
   if (body && typeof body === 'object' && 'step' in body) return body as StepMarkAck;
   throw new ApiError(res.status, 'Réponse inattendue du serveur : aucune marque.');
@@ -1559,19 +1422,7 @@ export interface StopAck {
  * lèvent une `ApiError` ; status 0 : serveur injoignable.
  */
 export async function stopRun(id: string, signal?: AbortSignal): Promise<StopAck> {
-  let res: Response;
-  try {
-    res = await fetch(`${runUrl(id)}/stop`, {
-      method: 'POST',
-      signal,
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-AgenticOS': '1' },
-      body: '{}',
-    });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.');
-  }
-  if (!res.ok) throw await failure(res);
+  const res = await http.request('POST', `${runUrl(id)}/stop`, { body: {}, signal });
   const body: unknown = await res.json().catch(() => null);
   const already = body !== null && typeof body === 'object' && 'status' in body && body.status === 'already';
   return { id, status: already ? 'already' : 'requested' };
@@ -1624,19 +1475,7 @@ export const fetchTodo = (signal?: AbortSignal): Promise<TodoView> => getJson<To
 
 /** POST d'écriture (garde `X-AgenticOS`) qui rend le corps JSON et le code HTTP de succès ; status 0 : serveur injoignable. */
 async function postJson(url: string, body: unknown, signal?: AbortSignal): Promise<{ status: number; body: Record<string, unknown> }> {
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      method: 'POST',
-      signal,
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-AgenticOS': '1' },
-      body: JSON.stringify(body),
-    });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, UNREACHABLE);
-  }
-  if (!res.ok) throw await failure(res);
+  const res = await http.request('POST', url, { body, signal });
   const parsed: unknown = await res.json().catch(() => null);
   return { status: res.status, body: parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {} };
 }

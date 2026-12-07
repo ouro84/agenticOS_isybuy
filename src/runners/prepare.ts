@@ -4,10 +4,8 @@
 
 import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
-import {
-  DEVICE_PATH_PATTERN, PREPARE_DIR_TOKEN, PREPARE_MAX_ARGS, PREPARE_MAX_SUCCESS_CODES, PREPARE_MAX_TIMEOUT_MS,
-  prepareArgProblem, prepareExpectProblem,
-} from '../registry/schema.ts';
+import { PREPARE_DIR_TOKEN } from '../registry/schema.ts';
+import { prepareProblem } from '../registry/snapshot.ts';
 import type { ClaudeAction, PrepareStep } from '../registry/schema.ts';
 import { maskSecrets } from '../runs/secrets.ts';
 import type { TranscriptEvent } from '../runs/store.ts';
@@ -33,34 +31,10 @@ export interface PrepareRecord {
 }
 
 /**
- * Revalide l'étape relue d'un instantané (meta.json synchronisé, donc modifiable, ADR-0015) : même forme que le
- * chargeur l'a produite. Rend le problème en une ligne, ou null. Le fichier de commande doit encore exister.
+ * Revalidation de l'étape relue d'un instantané (ADR-0015, ADR-0019) : dans `registry/snapshot.ts`, avec les autres
+ * contrôles de l'instantané ; le worker l'a déjà faite par `readActionSnapshot`, `runPrepare` la refait avant le spawn.
  */
-export function prepareProblem(step: unknown): string | null {
-  if (typeof step !== 'object' || step === null || Array.isArray(step)) return 'étape de préparation illisible';
-  const { command, args, timeoutMs, successCodes, expect } = step as Record<string, unknown>;
-  if (typeof command !== 'string' || command.startsWith('-') || DEVICE_PATH_PATTERN.test(command) || /^[\\/]{2}/.test(command) || !path.isAbsolute(command)) {
-    return `commande de préparation invalide : ${JSON.stringify(String(command).slice(0, 200))}`;
-  }
-  if (!['.ps1', '.exe'].includes(path.extname(command).toLowerCase())) return `commande de préparation non gérée : ${command}`;
-  if (!Array.isArray(args) || args.length > PREPARE_MAX_ARGS) return 'arguments de préparation illisibles';
-  for (const arg of args) {
-    const problem = prepareArgProblem(arg);
-    if (problem) return `argument de préparation refusé : ${problem}`;
-  }
-  if (typeof timeoutMs !== 'number' || !Number.isInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > PREPARE_MAX_TIMEOUT_MS) {
-    return 'délai de préparation invalide';
-  }
-  if (!Array.isArray(successCodes) || successCodes.length === 0 || successCodes.length > PREPARE_MAX_SUCCESS_CODES
-    || !successCodes.every((code) => typeof code === 'number' && Number.isInteger(code) && code >= 0 && code <= 255)) {
-    return 'codes de succès de préparation invalides';
-  }
-  if (expect !== undefined) {
-    const problem = prepareExpectProblem(expect);
-    if (problem) return `fichier attendu refusé : ${problem}`;
-  }
-  return null;
-}
+export { prepareProblem };
 
 export type PrepareOutcome =
   | { status: 'OK'; record: PrepareRecord }

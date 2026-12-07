@@ -1,5 +1,5 @@
 /*
- * Accueil (`/`, ADR-0058 ; maquette docs/design/epuration-131/maquette.html, écran 2). Importée par TodayView.tsx.
+ * Accueil (`/`, ADR-0059 ; maquette docs/design/epuration-131/maquette.html, écran 2). Importée par TodayView.tsx.
  * Ordre de la boucle : tête (iZy, titre, une bulle, « Lancer une action ») ; Ce qui bloque ; En cours | À relire ;
  * Sujets récents ; Agenda | Ensuite. Les lignes de l'agenda et des attentes sont dans today.css, les tuiles de sujet
  * dans home-subjects.css. Uniquement des jetons de tokens.css ; les valeurs propres à l'écran sont nommées sous `.page--home`.

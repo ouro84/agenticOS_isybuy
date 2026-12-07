@@ -1,4 +1,4 @@
-# ADR-0058 — Navigation à quatre onglets, épuration de l'IHM avant partage
+# ADR-0059 — Navigation à quatre onglets, épuration de l'IHM avant partage
 
 Statut : Acceptée · 7 décembre 2026
 

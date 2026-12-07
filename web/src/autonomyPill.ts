@@ -1,5 +1,5 @@
 // Départs automatiques du jour (#45, ADR-0050) : ce que la bande Autonomie de la vue « À décider » dit des déclencheurs,
-// sans React ni DOM. C'était la pastille de la barre haute ; elle a quitté la barre (ADR-0058) et se lit désormais en clair
+// sans React ni DOM. C'était la pastille de la barre haute ; elle a quitté la barre (ADR-0059) et se lit désormais en clair
 // dans la bande, à côté de « Pause autonome », qui reste le seul bouton de bascule.
 import type { AutonomyState } from './autonomyApi.ts';
 

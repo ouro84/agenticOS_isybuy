@@ -62,7 +62,7 @@ describe('cibles de 44 px de l\'encadré de santé (D180)', () => {
   });
 });
 
-describe('barre haute à 375 px (D206, ADR-0058)', () => {
+describe('barre haute à 375 px (D206, ADR-0059)', () => {
   const css = bare(read('styles.css'));
   it('la gouttière droite reste celle de --gutter, plancher de 16 px', () => {
     assert.match(css, /\.topbar__inner\s*\{[^}]*padding:\s*0 var\(--gutter\)/);
@@ -90,7 +90,7 @@ describe('rien d\'autre ne gagne 44 px (la ligne d\'Historique garde sa hauteur)
   });
 });
 
-describe('barre haute : onglets en pictogrammes seuls en dernier recours (#41, #158, ADR-0058)', () => {
+describe('barre haute : onglets en pictogrammes seuls en dernier recours (#41, #158, ADR-0059)', () => {
   const css = bare(read('styles.css'));
   it('seul le dernier palier de resserrement passe les onglets en pictogrammes, sans seuil fixe en largeur', () => {
     assert.match(css, /\.topbar__inner--fit5 \.nav__text\s*\{[^}]*clip-path:\s*inset\(50%\)/);

@@ -1,4 +1,4 @@
-// Accueil (`/`, ADR-0058 ; maquette `docs/design/epuration-131/maquette.html`, écran 2) : fusion de l'ancien écran
+// Accueil (`/`, ADR-0059 ; maquette `docs/design/epuration-131/maquette.html`, écran 2) : fusion de l'ancien écran
 // « Aujourd'hui » (#48, ADR-0055) et de l'ancien Dashboard. Il se lit dans l'ordre de la boucle :
 //
 // 1. la tête : iZy, « Accueil » et la date, une seule bulle, et « Lancer une action », le bouton principal ;

@@ -59,7 +59,7 @@ function Screen() {
 }
 
 /**
- * Ancienne adresse (`/dashboard`, `/historique`, ADR-0058) : l'URL est remplacée avant la peinture, sans entrée
+ * Ancienne adresse (`/dashboard`, `/historique`, ADR-0059) : l'URL est remplacée avant la peinture, sans entrée
  * d'historique en plus ; le retour arrière ne repasse donc jamais par elle.
  */
 function Redirect({ to }: { to: string }) {

@@ -3,39 +3,20 @@
 // une donnée modifiable (OneDrive) : `buildCorrections` le revérifie et le borne, et seuls deux nombres en ressortent
 // vers la consigne (`correctionsLine`).
 
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import {
   buildCorrections, CORRECTIONS_DIR, CORRECTIONS_FILE, correctionsLine, readCorrectionsCounts, type CorrectionSource,
 } from '../quality/corrections.ts';
 import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import { ANSWERS_FILE, readAnswersFile } from './answers.ts';
-import { isRunIdShape, normalizeMeta, runPath, runsDir, writeJsonAtomic, type RunAuthorization, type RunMeta } from './store.ts';
-
-const readJson = (file: string): unknown => JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, ''));
-
-function tryRead<T>(read: () => T): T | null {
-  try {
-    return read();
-  } catch {
-    return null;
-  }
-}
+import { readJson, scanRuns, SKIP_UNREADABLE, tryRead } from './reader.ts';
+import { isRunIdShape, runPath, runsDir, writeJsonAtomic, type RunAuthorization, type RunMeta } from './store.ts';
 
 /** Runs de `runs/` utiles à `actionId` : les siens, avec marques, réponses et autorisation de leur suite autorisée. */
 export function collectCorrectionSources(actionId: string, dir: string = runsDir()): CorrectionSource[] {
-  let names: string[];
-  try {
-    names = readdirSync(dir);
-  } catch {
-    return [];
-  }
-  const metas: RunMeta[] = [];
-  for (const name of names) {
-    if (!isRunIdShape(name)) continue;
-    const meta = tryRead(() => normalizeMeta(readJson(path.join(dir, name, 'meta.json'))));
-    if (meta !== null && meta.id === name) metas.push(meta);
-  }
+  const scan = scanRuns({ dir, accept: isRunIdShape, listError: 'empty', policy: SKIP_UNREADABLE });
+  const metas: RunMeta[] = scan.ok ? scan.runs.map((run) => run.meta) : [];
   // Autorisation d'un run = celle de sa suite autorisée (ADR-0015) ; la plus récente si plusieurs (ré-autorisation).
   const authorizations = new Map<string, RunAuthorization>();
   for (const meta of metas) {

@@ -16,7 +16,7 @@ import { StatusGlyph } from './StatusGlyph.tsx';
 const RUNNING: RunFilters = { status: ['EN_COURS'] };
 
 /**
- * Barre haute (DESIGN.md, « Barre haute » ; ADR-0058, navigation à quatre onglets) : collante, 64 px, fond de page
+ * Barre haute (DESIGN.md, « Barre haute » ; ADR-0059, navigation à quatre onglets) : collante, 64 px, fond de page
  * translucide. De gauche à droite : marque, quatre onglets libellés (Accueil, Lancer, Runs, Sujets), la place réservée
  * `.topbar__slot` (bulle d'iZy), puis iZy en miniature (son menu porte le son et le thème) et « Commandes Ctrl K ». La
  * maquette posait iZy tout à droite ; il reste avant « Commandes », car sa bulle en bandeau occupe tout l'espace à sa gauche.

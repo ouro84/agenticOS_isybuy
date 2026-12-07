@@ -170,7 +170,7 @@ interface QuickProps {
 
 /**
  * Filtres rapides de l'écran Runs (#131) : Tous, Non lus, À décider (n), Pannes. Bascules `aria-pressed` ; « À décider »
- * remplace la liste par la file de décision (ADR-0058), les autres ramènent à la liste.
+ * remplace la liste par la file de décision (ADR-0059), les autres ramènent à la liste.
  */
 function QuickFilters({ form, counts, onQuick }: QuickProps) {
   const pressed = pressedQuick(form);

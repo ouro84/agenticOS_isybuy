@@ -11,14 +11,14 @@ const read = (file: string): string => readFileSync(join(WEB, file), 'utf8');
 
 describe('App', () => {
   const app = read('App.tsx');
-  it('monte DecideProvider (le lot en cours survit à un changement d\'écran) ; plus d\'écran Décider à part (ADR-0058)', () => {
+  it('monte DecideProvider (le lot en cours survit à un changement d\'écran) ; plus d\'écran Décider à part (ADR-0059)', () => {
     assert.match(app, /<DecideProvider>/);
     assert.ok(!/case 'decide':/.test(app));
     assert.ok(!app.includes('DecideView'));
   });
 });
 
-describe('DecideView, filtre « À décider » de Runs (ADR-0058)', () => {
+describe('DecideView, filtre « À décider » de Runs (ADR-0059)', () => {
   const view = read('components/DecideView.tsx');
   const runs = read('components/HistoryView.tsx');
   it('reçoit le lien profond de l’écran Runs, sans lire l’adresse ni l’évènement de navigation elle-même', () => {
@@ -50,7 +50,7 @@ describe('DecideView, filtre « À décider » de Runs (ADR-0058)', () => {
 
 describe('Header', () => {
   const header = read('components/Header.tsx');
-  it('quatre onglets dans l’ordre : Accueil, Lancer, Runs, Sujets ; plus de « Décider » ni de « Run en direct » (ADR-0058)', () => {
+  it('quatre onglets dans l’ordre : Accueil, Lancer, Runs, Sujets ; plus de « Décider » ni de « Run en direct » (ADR-0059)', () => {
     const order = ['Accueil</span>', 'Lancer</span>', 'Runs</span>', 'Sujets</span>'].map((s) => header.indexOf(s));
     assert.ok(order.every((i) => i > 0), `onglets : ${order.join(',')}`);
     assert.deepEqual([...order].sort((a, b) => a - b), order);
@@ -71,7 +71,7 @@ describe('Header', () => {
 });
 
 describe('accueil', () => {
-  it('« Ce qui bloque » résume la file en une ligne et mène à /decider (ADR-0058)', () => {
+  it('« Ce qui bloque » résume la file en une ligne et mène à /decider (ADR-0059)', () => {
     const today = read('components/TodayView.tsx');
     assert.match(today, /\{decisions\.title\}/);
     assert.match(today, /<Link to=\{decidePath\(\)\}[^>]*>\s*Décider/);

@@ -1,4 +1,4 @@
-// « Sujets récents » de l'Accueil (#37, gardés par ADR-0058 ; maquette #131, écran 2) : les sujets suivis qui ont un run
+// « Sujets récents » de l'Accueil (#37, gardés par ADR-0059 ; maquette #131, écran 2) : les sujets suivis qui ont un run
 // rattaché, par dernier run, quatre au plus (trois à 375 px). La tuile entière mène à la page du sujet. L'étape suivante
 // est celle de la page du sujet, calculée par le serveur (ADR-0032). Sans sujet suivi à dernier run, le bloc est masqué :
 // pas d'état vide sur l'Accueil.

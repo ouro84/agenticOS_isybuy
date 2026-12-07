@@ -185,7 +185,7 @@ function IssueItem({ issue, showHead }: { issue: IssueView; showHead: boolean })
 }
 
 /**
- * Bandeau des problèmes côté serveur (#21, refondu par ADR-0058) : une ligne en langage de PO, sous la barre haute,
+ * Bandeau des problèmes côté serveur (#21, refondu par ADR-0059) : une ligne en langage de PO, sous la barre haute,
  * sur tous les écrans sauf l'Accueil (« Ce qui bloque » y porte les mêmes entrées). Il ne s'affiche que si un problème
  * bloque un geste ; replié, il dit ce qui ne va pas et ce que ça empêche. Déplié (`<details>`), il donne la réparation,
  * le détail technique (outil, chemin, commande), puis les points à surveiller. Même plaque « Erreur » que le registre

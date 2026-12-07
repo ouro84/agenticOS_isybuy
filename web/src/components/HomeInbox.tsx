@@ -1,4 +1,4 @@
-// « À relire » de l'Accueil (ADR-0058 ; maquette #131, écran 2) : les CR non lus hors de la file « À décider » (D188),
+// « À relire » de l'Accueil (ADR-0059 ; maquette #131, écran 2) : les CR non lus hors de la file « À décider » (D188),
 // le plus ancien d'abord, cinq lignes puis « n de plus ». Par ligne : pastille de statut, marque de non-lu (qui s'allume
 // quand le CR arrive sous les yeux), libellé (lien vers le CR), phrase de résumé, date ; « J+n » et un filet orange au-delà
 // du seuil d'oubli (`oubli_jours` de persona.yaml). « Lu » apparaît au survol et au focus. Pied : la ligne du seuil et

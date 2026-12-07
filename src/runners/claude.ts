@@ -2,11 +2,9 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { AGENT_PATTERN, HOOK_MODES, isSkillMode, MCP_MODES, PROBE_FORBIDDEN_TOOLS, questionsParamOf, SESSION_ID_PATTERN, SETTING_SOURCES, SUBAGENT_TOOLS, UNATTENDED_READ_ROLES } from '../registry/schema.ts';
+import { isSkillMode, PROBE_FORBIDDEN_TOOLS, questionsParamOf, SUBAGENT_TOOLS, UNATTENDED_READ_ROLES } from '../registry/schema.ts';
 import type { ClaudeSnapshot } from '../registry/schema.ts';
-import { MODEL_PATTERN } from '../runs/model.ts';
-import { addDirProblem } from '../runs/params.ts';
-import { isProposableToolName } from '../runs/proposals.ts';
+import { claudeSnapshotProblem, proposableToolsProblem, snapshotAgent } from '../registry/snapshot.ts';
 import { currentConfig } from '../config.ts';
 import { AGENTICOS_ROOT } from '../runs/store.ts';
 import type { TranscriptEvent } from '../runs/store.ts';
@@ -15,12 +13,12 @@ import { LaunchError, runProcess } from './process.ts';
 import type { KilledBy } from './process.ts';
 
 /** Préambule de l'OS : seule définition du format attendu des agents (ADR-0005). */
-export function preamblePath(env = process.env): string {
+function preamblePath(env = process.env): string {
   return env.AGENTICOS_PREAMBLE ? path.resolve(env.AGENTICOS_PREAMBLE) : path.join(AGENTICOS_ROOT, 'prompts', '_statut.md');
 }
 
 /** Format du bloc `todo`, ajouté au préambule pour une action qui fournit la to-do seulement (ADR-0030). */
-export function todoPreamblePath(): string {
+function todoPreamblePath(): string {
   return path.join(AGENTICOS_ROOT, 'prompts', '_todo.md');
 }
 
@@ -38,12 +36,12 @@ export function providedPreamblePath(provides: unknown): string | null {
 }
 
 /** Fragment du bloc `traitees`, ajouté au préambule pour une action à paramètre `questions` et pour ses suites (ADR-0031). */
-export function treatedPreamblePath(): string {
+function treatedPreamblePath(): string {
   return path.join(AGENTICOS_ROOT, 'prompts', '_traitees.md');
 }
 
 /** Consigne commune du mode skill, ajoutée au prompt système après le préambule (ADR-0014). */
-export function skillPreamblePath(env = process.env): string {
+function skillPreamblePath(env = process.env): string {
   return env.AGENTICOS_SKILL_PREAMBLE ? path.resolve(env.AGENTICOS_SKILL_PREAMBLE) : path.join(AGENTICOS_ROOT, 'prompts', '_skill.md');
 }
 
@@ -57,21 +55,17 @@ export function usesSystemPrompt(action: Pick<ClaudeSnapshot, 'skill'>): boolean
 }
 
 /** Rappel final d'un run `skill_file` : le SKILL.md est long, la consigne de statut doit rester la dernière lue. */
-export const STATUS_REMINDER = '---\n\nRappel : ta sortie finale commence par la ligne STATUT:, seule sur la première ligne, comme défini en tête de cette consigne.';
+const STATUS_REMINDER = '---\n\nRappel : ta sortie finale commence par la ligne STATUT:, seule sur la première ligne, comme défini en tête de cette consigne.';
 
 /**
  * Ligne « Outils proposables » (ADR-0015), calculée depuis l'instantané. L'instantané est relu d'un meta.json
- * synchronisé : chaque nom est revalidé ici, un nom invalide arrête le lancement.
+ * synchronisé : chaque nom repasse par `proposableToolsProblem`, un nom invalide arrête le lancement.
  */
 export function proposableToolsLine(action: Pick<ClaudeSnapshot, 'proposableTools'>): string {
-  const tools: unknown = action.proposableTools;
+  const problem = proposableToolsProblem(action.proposableTools);
+  if (problem) throw new LaunchError(problem);
+  const tools = action.proposableTools;
   if (tools === undefined) return 'Outils proposables : aucun';
-  if (!Array.isArray(tools)) throw new LaunchError('proposableTools invalide dans l’instantané du run');
-  for (const tool of tools) {
-    if (typeof tool !== 'string' || !isProposableToolName(tool)) {
-      throw new LaunchError(`outil proposable invalide : ${JSON.stringify(String(tool).slice(0, 200))}`);
-    }
-  }
   return tools.length === 0 ? 'Outils proposables : aucun' : `Outils proposables : ${tools.join(', ')}`;
 }
 
@@ -82,12 +76,12 @@ export function proposableToolsLine(action: Pick<ClaudeSnapshot, 'proposableTool
 export const SUITE_NOTE = 'Cette liste vaut pour cette suite et remplace celle du début de la session.';
 
 /** Ligne finale de la consigne d'un run préparé (ADR-0019) : générique, le fournisseur dit dans son préambule quoi en faire. */
-export function preparedDirLine(dir: string): string {
+function preparedDirLine(dir: string): string {
   return `Dossier préparé : ${dir}`;
 }
 
 /** Voie par laquelle claude a été trouvé : surcharge des tests, configuration, dossier npm global, installateur natif ou PATH. */
-export type ClaudeRoute = 'env' | 'config' | 'npm' | 'natif' | 'path';
+type ClaudeRoute = 'env' | 'config' | 'npm' | 'natif' | 'path';
 
 /** Résultat de la recherche : `tried` liste les voies essayées, jamais la valeur de PATH. */
 export interface ClaudeLookup {
@@ -185,8 +179,8 @@ export function claudeEnv(action: Pick<ClaudeSnapshot, 'mcp' | 'allowedTools'>, 
   return env;
 }
 
-/** Réglages ajoutés d'un run sans hooks (ADR-0033). */
-export const NO_HOOKS_SETTINGS = '{"disableAllHooks":true}';
+/** Réglages ajoutés d'un run sans hooks (ADR-0058). */
+const NO_HOOKS_SETTINGS = '{"disableAllHooks":true}';
 
 /** Journal de débogage de claude dans le dossier d'un run (#85, `claudeDebugLog`). */
 export const CLAUDE_DEBUG_FILE = 'claude-debug.log';
@@ -209,54 +203,34 @@ const ARTIFACT_TOOLS: readonly unknown[] = ['Artifact', 'ArtifactData', 'Artifac
  * [--agent a] [--disallowedTools Agent Task | outils interdits d'une sonde] [--resume <sid> --fork-session] [--append-system-prompt-file f] [--add-dir d1 d2 …] [--allowedTools …]`. Jamais d'option de permission (ADR-0006, ADR-0012). `systemPromptFile` : fichier du prompt
  * système ajouté, requis pour un skill nommé et ignoré sinon (`skill_file` et mode classique). `debugFile` : journal de
  * débogage de claude (#85), calculé par le worker depuis l'identifiant du run, jamais lu dans l'instantané.
+ * L'instantané est relu d'un meta.json synchronisé (ADR-0015) : le worker l'a revalidé par `readActionSnapshot`, et
+ * l'instantané composé (dossiers et règles ajoutés) repasse ici par les mêmes contrôles (`claudeSnapshotProblem`) avant
+ * d'être formaté ; un refus lève `LaunchError`.
  */
 export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string, debugFile?: string): string[] {
+  const problem = claudeSnapshotProblem(action);
+  if (problem) throw new LaunchError(problem);
   const args = ['-p', '--output-format', 'stream-json', '--verbose'];
-  // Hooks (ADR-0033) : coupés sauf `hooks: keep`, y compris pour un instantané antérieur. Liste fermée revérifiée ici ;
-  // la chaîne passée à `--settings` est une constante du code, jamais une valeur relue.
-  const hooks: unknown = action.hooks;
-  if (hooks !== undefined && (typeof hooks !== 'string' || !(HOOK_MODES as readonly string[]).includes(hooks))) {
-    throw new LaunchError(`mode hooks invalide : ${JSON.stringify(String(hooks).slice(0, 40))}`);
-  }
-  if (hooks !== 'keep') args.push('--settings', NO_HOOKS_SETTINGS);
+  // Hooks (ADR-0058) : coupés sauf `hooks: keep`, y compris pour un instantané antérieur ; la chaîne passée à
+  // `--settings` est une constante du code, jamais une valeur relue.
+  if (action.hooks !== 'keep') args.push('--settings', NO_HOOKS_SETTINGS);
   if (debugFile !== undefined) {
     if (!isDebugFileArg(debugFile)) throw new LaunchError(`journal de débogage invalide : ${JSON.stringify(debugFile.slice(0, 200))}`);
     args.push('--debug-file', debugFile);
   }
-  // L'instantané est relu d'un meta.json synchronisé : un modèle ou une règle d'outil en `-…` deviendrait une option
-  // de claude. Chaque valeur est revérifiée ici, avant tout lancement.
   const model: unknown = action.model;
-  if (model !== undefined && model !== null && model !== '') {
-    if (typeof model !== 'string' || !MODEL_PATTERN.test(model)) throw new LaunchError(`modèle invalide : ${JSON.stringify(String(model).slice(0, 80))}`);
-    args.push('--model', model);
-  }
-  // Isolement (ADR-0019, ADR-0020) : valeurs d'une liste fermée, revérifiées ici pour la même raison que le modèle.
-  // Sans `mcp: claudeai`, aucun serveur MCP : c'est le défaut, y compris pour un instantané antérieur à ADR-0020.
-  const mcp: unknown = action.mcp;
-  if (mcp !== undefined && (typeof mcp !== 'string' || !(MCP_MODES as readonly string[]).includes(mcp))) {
-    throw new LaunchError(`mode mcp invalide : ${JSON.stringify(String(mcp).slice(0, 40))}`);
-  }
-  if (mcp !== 'claudeai') args.push('--strict-mcp-config');
-  const sources: unknown = action.settingSources;
-  if (sources !== undefined) {
-    if (!Array.isArray(sources) || sources.length === 0 || new Set(sources).size !== sources.length
-      || !sources.every((source) => typeof source === 'string' && (SETTING_SOURCES as readonly string[]).includes(source))) {
-      throw new LaunchError(`setting_sources invalide : ${JSON.stringify(sources).slice(0, 80)}`);
-    }
-    args.push('--setting-sources', sources.join(','));
-  }
-  // Fiche d'agent (ADR-0021), revalidée par sa forme : un nom en `-…` deviendrait une option. Sans Agent ni Task dans
-  // les outils déclarés, ils sont interdits : un sous-agent ne garde pas le plafond d'outils de la fiche.
-  // Suite autorisée (ADR-0024) : une reprise restaure la fiche de la session même sans `--agent` (run
-  // 20261123-160759 : outils de la fiche Refinement, Atlassian absent). L'agent intégré `general-purpose` la
-  // remplace ; un `agent` de l'instantané n'y est jamais repris.
-  const agent: unknown = action.chief === true ? CHIEF_AGENT : action.agent;
-  if (agent !== undefined) {
-    if (typeof agent !== 'string' || !AGENT_PATTERN.test(agent)) throw new LaunchError(`agent invalide : ${JSON.stringify(String(agent).slice(0, 80))}`);
-    args.push('--agent', agent);
-  }
+  if (model !== undefined && model !== null && model !== '') args.push('--model', model as string);
+  // Isolement (ADR-0019, ADR-0020) : sans `mcp: claudeai`, aucun serveur MCP, y compris pour un instantané antérieur à ADR-0020.
+  if (action.mcp !== 'claudeai') args.push('--strict-mcp-config');
+  if (action.settingSources !== undefined) args.push('--setting-sources', action.settingSources.join(','));
+  // Fiche d'agent (ADR-0021). Sans Agent ni Task dans les outils déclarés, ils sont interdits : un sous-agent ne garde
+  // pas le plafond d'outils de la fiche. Suite autorisée (ADR-0024) : une reprise restaure la fiche de la session même
+  // sans `--agent` (run 20261123-160759 : outils de la fiche Refinement, Atlassian absent). L'agent intégré
+  // `general-purpose` la remplace ; un `agent` de l'instantané n'y est jamais repris.
+  const agent = snapshotAgent(action) as string | undefined;
+  if (agent !== undefined) args.push('--agent', agent);
   // Fiche ou suite autorisée : un sous-agent garderait tous les outils de la session.
-  const declared: unknown[] = Array.isArray(action.allowedTools) ? action.allowedTools : [];
+  const declared: unknown[] = action.allowedTools;
   const disallowed: string[] = [];
   if (agent !== undefined && !SUBAGENT_TOOLS.some((tool) => declared.includes(tool))) disallowed.push(...SUBAGENT_TOOLS);
   // Sonde (ADR-0054, complément de D322) : elle lit du texte externe sans personne devant. Les règles `allow` héritées
@@ -271,11 +245,7 @@ export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string, de
     }
   }
   if (disallowed.length > 0) args.push('--disallowedTools', ...disallowed);
-  if (action.resume !== undefined) {
-    // L'instantané est relu d'un meta.json synchronisé : un `resume` en `--…` deviendrait une option de claude.
-    if (!SESSION_ID_PATTERN.test(action.resume)) throw new LaunchError(`identifiant de session invalide : ${JSON.stringify(action.resume.slice(0, 80))}`);
-    args.push('--resume', action.resume, '--fork-session');
-  }
+  if (action.resume !== undefined) args.push('--resume', action.resume, '--fork-session');
   if (usesSystemPrompt(action)) {
     if (systemPromptFile === undefined) throw new LaunchError('mode skill : fichier du prompt système non fourni');
     if (!path.isAbsolute(systemPromptFile) || systemPromptFile.startsWith('-')) {
@@ -283,50 +253,9 @@ export function claudeArgs(action: ClaudeSnapshot, systemPromptFile?: string, de
     }
     args.push('--append-system-prompt-file', systemPromptFile);
   }
-  const addDirs: unknown = action.addDirs;
-  if (addDirs !== undefined) {
-    // Même raisonnement que pour `resume` : relu d'un meta.json synchronisé, chaque dossier est revérifié ici. Un
-    // chemin non absolu, ou qui commence par `-`, deviendrait un autre dossier ou une option de claude ; une racine de
-    // volume ou un chemin d'appareil (\\?\UNC\localhost\C$) ouvrirait tout un disque. Contrôles d'addDirProblem sans
-    // accès disque (`() => true`) : l'existence a été vérifiée au lancement, et un dossier disparu depuis fera échouer claude.
-    if (!Array.isArray(addDirs)) throw new LaunchError('addDirs invalide dans l’instantané du run');
-    for (const dir of addDirs) {
-      if (typeof dir !== 'string' || dir.startsWith('-')) {
-        throw new LaunchError(`dossier en plus invalide : ${JSON.stringify(String(dir).slice(0, 200))}`);
-      }
-      const problem = addDirProblem(dir, () => true);
-      if (problem) throw new LaunchError(`dossier en plus invalide : ${problem.slice(0, 300)}`);
-    }
-    if (addDirs.length > 0) args.push('--add-dir', ...(addDirs as string[]));
-  }
-  const allowedTools: unknown = action.allowedTools;
-  if (!Array.isArray(allowedTools)) throw new LaunchError('allowedTools invalide dans l’instantané du run');
-  for (const rule of allowedTools) {
-    if (!isSafeRule(rule)) throw new LaunchError(`règle d’outil invalide : ${JSON.stringify(String(rule).slice(0, 200))}`);
-  }
-  if (allowedTools.length > 0) args.push('--allowedTools', ...(allowedTools as string[]));
+  if (action.addDirs !== undefined && action.addDirs.length > 0) args.push('--add-dir', ...action.addDirs);
+  if (action.allowedTools.length > 0) args.push('--allowedTools', ...action.allowedTools);
   return args;
-}
-
-/**
- * Agent d'une suite autorisée (ADR-0024) : agent intégré de Claude Code, sans plafond d'outils. Vérifié le 23 novembre
- * 2026 : une reprise sous `--agent general-purpose` sort de la fiche de la session (2 outils avant, 731 après).
- */
-export const CHIEF_AGENT = 'general-purpose';
-
-
-/**
- * Règle d'outil passée à `--allowedTools` : chaîne non vide, qui ne commence pas par `-`, sans caractère de contrôle
- * (C0, DEL, C1) ni séparateur de ligne. Espaces, guillemets, barres inverses, parenthèses et `*` restent permis : les
- * règles réelles des manifestes en portent (`Bash(node "C:\…\*)`).
- */
-function isSafeRule(rule: unknown): rule is string {
-  if (typeof rule !== 'string' || rule === '' || rule.startsWith('-')) return false;
-  for (let i = 0; i < rule.length; i++) {
-    const code = rule.charCodeAt(i);
-    if (code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029) return false;
-  }
-  return true;
 }
 
 /** Consigne commune du mode skill, lue ; LaunchError si elle manque. */
@@ -349,7 +278,7 @@ function writeSystemPrompt(file: string, content: string): void {
   }
 }
 
-export interface ClaudeResultEvent {
+interface ClaudeResultEvent {
   type: 'result';
   subtype?: string;
   is_error?: boolean;
@@ -381,7 +310,7 @@ export interface ClaudeRun {
 const STDERR_TAIL = 50;
 
 /** Texte d'un événement assistant (blocs text joints), ou null s'il n'en porte pas. */
-export function assistantText(event: unknown): string | null {
+function assistantText(event: unknown): string | null {
   const content = (event as { message?: { content?: unknown } }).message?.content;
   if (!Array.isArray(content)) return null;
   const text = content
@@ -470,7 +399,7 @@ export async function runClaude(
 }
 
 /** Blocs calculés par le worker et ajoutés à la consigne (voir les options de runClaude). */
-export interface ClaudeInputParts {
+interface ClaudeInputParts {
   env: NodeJS.ProcessEnv;
   preparedDir?: string;
   subjectContext?: { addDir: string | null; block: string };
@@ -494,7 +423,7 @@ export function depotsEditRule(outDir: string): string {
 const DEPOTS_SUBDIR = 'depots';
 
 /** Ligne finale de la consigne du rapatriement : page et dossier, valeurs de l'OS seulement. */
-export function depotsLine(outDir: string, page: string): string {
+function depotsLine(outDir: string, page: string): string {
   return `Page de dépôt : ${page}\nDossier out_dir : ${outDir}`;
 }
 

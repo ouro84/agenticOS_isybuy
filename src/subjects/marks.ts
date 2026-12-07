@@ -6,6 +6,7 @@ import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import { isReservedName, subjectsDir } from './store.ts';
+import { isRecord, stripBom } from '../util/guards.ts';
 
 export const STEP_MARKS_FILE = 'etapes.json';
 export const MAX_STEP_MARKS = 100;
@@ -21,7 +22,6 @@ const STATES: readonly string[] = ['fait', 'sans-objet'];
 /** Date ISO 8601 complète (jour, heure, fuseau) : la forme que le CLI écrit. */
 const ISO_DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.][0-9]+)?)?(?:Z|[+-][0-9]{2}:[0-9]{2})$/;
 const CONTROL = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code ?? 'erreur de lecture';
 /** Clé telle qu'un message peut la citer : courte, sans contrôle. */
 export const shown = (key: string, max = 40) => JSON.stringify(Array.from(key.replace(CONTROL, '?')).slice(0, max).join(''));
@@ -32,7 +32,7 @@ export function parseStepMarks(text: string): StepMarksRead {
   if (Buffer.byteLength(text, 'utf8') > MAX_STEP_MARKS_BYTES) return fail(`fichier trop grand (plus de ${MAX_STEP_MARKS_BYTES / 1024} Ko)`);
   let data: unknown;
   try {
-    data = JSON.parse(text.replace(/^\uFEFF/, ''));
+    data = JSON.parse(stripBom(text));
   } catch {
     return fail('JSON illisible');
   }

@@ -92,7 +92,7 @@ describe('cmd:saison (#82)', () => {
   });
 });
 
-describe('entrées des quatre onglets (ADR-0058)', () => {
+describe('entrées des quatre onglets (ADR-0059)', () => {
   it('Accueil, Lancer, Runs, Sujets, dans l’ordre de la barre, vers leurs routes', () => {
     const commands = screenCommands();
     assert.deepEqual(commands.map((c) => c.label), ['Accueil', 'Lancer', 'Runs', 'Sujets']);
@@ -107,7 +107,7 @@ describe('entrées des quatre onglets (ADR-0058)', () => {
 });
 
 describe('entrée « À décider » (#41, ADR-0038)', () => {
-  it('existe, mène au filtre « À décider » de Runs (ADR-0058) et se trouve par « décider », « à décider » ou « file »', () => {
+  it('existe, mène au filtre « À décider » de Runs (ADR-0059) et se trouve par « décider », « à décider » ou « file »', () => {
     const command = decideCommand(3);
     assert.equal(command.id, 'cmd:decide');
     assert.equal(command.label, 'À décider');
@@ -125,7 +125,7 @@ describe('entrée « À décider » (#41, ADR-0038)', () => {
   });
 });
 
-describe('entrée « Run en cours » (#41, D225, ADR-0058)', () => {
+describe('entrée « Run en cours » (#41, D225, ADR-0059)', () => {
   it('mène au run en cours et se trouve par « run », « direct » ou « en cours »', () => {
     const command = liveCommand('2026-11-27T08-00-00-a');
     assert.equal(command.id, 'cmd:live');

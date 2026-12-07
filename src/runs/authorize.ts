@@ -5,15 +5,15 @@
 // d'outil passées à claude sont les chaînes du REGISTRE, jamais celles du compte rendu.
 
 import { randomBytes } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 import { currentConfig, ofOperator } from '../config.ts';
 import type { ClaudeAction, ClaudeSnapshot } from '../registry/schema.ts';
 import { buildContinuation } from './continue.ts';
 import { proposalProblem, proposalsFingerprint, PROPOSALS_CHANGED, readProposals } from './proposals.ts';
 import type { Proposal } from './proposals.ts';
-import { isFinal } from './status.ts';
-import { loadMarks, markOrphan, normalizeMeta, readMeta, runsDir } from './store.ts';
+import { isFinal, RETRYABLE } from './status.ts';
+import { loadRunMeta, readDecision, scanRuns } from './reader.ts';
+import type { RunsSnapshot } from './reader.ts';
+import { loadMarks, markOrphan, runsDir } from './store.ts';
 import type { RunLink, RunMeta } from './store.ts';
 
 /** Préfixe de tout refus d'une autorisation (le serveur le retrouve pour traduire la raison). */
@@ -24,9 +24,6 @@ export const MAX_NOTE_BYTES = 8 * 1024;
 
 /** Dossiers de run lus au plus par le balayage « déjà autorisé » (tous les runs de la même action). */
 export const MAX_SWEEP_RUNS = 500;
-
-/** Suite finie sur un de ces états techniques : l'autorisation peut être redonnée (ADR-0015). */
-const TECHNICAL_FAILURES: readonly string[] = ['ECHEC', 'TIMEOUT', 'ARRETE'];
 
 export const ALLOW_PATTERN = /^\d{1,2}(,\d{1,2})*$/;
 
@@ -59,9 +56,6 @@ export function decodeNote(bytes: Uint8Array): { note: string } | { error: strin
 // --- revalidation des propositions ------------------------------------------------------------------------------
 // `readProposals` et `proposalProblem` vivent dans proposals.ts : la vue du serveur les partage sans dépendre du CLI.
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /** Texte tiré d'un meta.json avant affichage sur stderr : contrôles retirés, 200 caractères au plus. */
 function clip(value: string): string {
@@ -80,8 +74,7 @@ export function readRefusal(runId: string): RefusalState {
   } catch (error) {
     return { unreadable: clip((error as Error).message) };
   }
-  const decision = marks?.decision;
-  return isRecord(decision) && decision.outcome === 'refused' ? 'refused' : 'none';
+  return readDecision(marks?.decision).refused ? 'refused' : 'none';
 }
 
 export interface AuthorizationInput {
@@ -154,11 +147,7 @@ export interface AuthorizedSuite {
 
 export type SuiteSweep = { ok: true; suites: AuthorizedSuite[] } | { ok: false; reason: string };
 
-function sleepSync(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
 
-const BUSY_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
 
 /**
  * Suites autorisées du parent : runs de même action dont le meta porte `parentRunId` = parent, une `authorization` et
@@ -168,11 +157,12 @@ const BUSY_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
  * ou si un meta.json reste illisible (tenu par OneDrive, antivirus), le balayage refuse plutôt que de supposer qu'il
  * n'y a rien (échec fermé). Un meta corrompu est ignoré : ce n'est pas une suite. `scanRecentRuns` ne suffit pas : il
  * ne voit que 48 heures. Un statut non final passe par markOrphan, comme dans l'anti-doublon : un run au worker mort
- * est ECHEC. Synchrone : appelé sous le verrou de la file.
+ * est ECHEC. Synchrone : appelé sous le verrou de la file, avec l'instantané de la section critique (`snapshot`, #189)
+ * quand il y en a un.
  */
 export function sweepAuthorizedSuites(
   parent: Pick<RunMeta, 'id' | 'actionId' | 'createdAt'>,
-  options: { dir?: string; max?: number; settle?: (meta: RunMeta) => RunMeta['status'] } = {},
+  options: { dir?: string; max?: number; settle?: (meta: RunMeta) => RunMeta['status']; snapshot?: RunsSnapshot } = {},
 ): SuiteSweep {
   const dir = options.dir ?? runsDir();
   const max = options.max ?? MAX_SWEEP_RUNS;
@@ -182,48 +172,28 @@ export function sweepAuthorizedSuites(
       return markOrphan(meta.id).status;
     } catch {
       return meta.status;
+    } finally {
+      // markOrphan a pu réécrire le meta.json : l'instantané le relira.
+      options.snapshot?.forget(meta.id);
     }
   });
-  let names: string[];
-  try {
-    names = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { ok: true, suites: [] };
-    return { ok: false, reason: 'dossier des runs illisible : les suites existantes ne peuvent pas être vérifiées' };
-  }
-  const candidates = names
-    .filter((name) => /^\d{8}-\d{6}-/.test(name) && name !== parent.id && name.slice(16).startsWith(`${parent.actionId}-`))
-    .sort();
-  if (candidates.length > max) {
-    return { ok: false, reason: `plus de ${max} runs de l’action ${parent.actionId} : les suites existantes ne peuvent pas être vérifiées` };
+  // Corrompu (JSON ou meta invalide) : sauté, ce n'est pas une suite ; illisible après les tentatives : échec fermé.
+  // L'id du dossier n'est pas contrôlé ici (écart E9 de #188, gardé tel quel).
+  const scan = scanRuns({
+    dir, ...(options.snapshot && { snapshot: options.snapshot }), directoriesOnly: true, accept: (name) => /^\d{8}-\d{6}-/.test(name) && name !== parent.id, actionId: parent.actionId,
+    sorted: true, listError: 'fail', max, policy: { retryBusy: true, unreadable: 'fail', corrupt: 'skip', idMatchesFolder: false },
+  });
+  if (!scan.ok) {
+    const { failure } = scan;
+    if (failure.kind === 'list') return { ok: false, reason: 'dossier des runs illisible : les suites existantes ne peuvent pas être vérifiées' };
+    if (failure.kind === 'cap') return { ok: false, reason: `plus de ${max} runs de l’action ${parent.actionId} : les suites existantes ne peuvent pas être vérifiées` };
+    const code = failure.kind === 'unreadable' ? failure.code : '';
+    return { ok: false, reason: `le run ${failure.name} est illisible (${code || 'erreur'}) : les suites existantes ne peuvent pas être vérifiées` };
   }
   const parentCreated = Date.parse(parent.createdAt);
   const suites: AuthorizedSuite[] = [];
-  for (const name of candidates) {
-    const file = path.join(dir, name, 'meta.json');
-    let content: string | null = null;
-    for (let attempt = 0; ; attempt++) {
-      try {
-        content = readFileSync(file, 'utf8');
-        break;
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code ?? '';
-        if (code === 'ENOENT' || code === 'ENOTDIR') break;
-        if (BUSY_CODES.has(code) && attempt < 3) {
-          sleepSync(50);
-          continue;
-        }
-        return { ok: false, reason: `le run ${name} est illisible (${code || 'erreur'}) : les suites existantes ne peuvent pas être vérifiées` };
-      }
-    }
-    if (content === null) continue;
-    let meta: RunMeta | null;
-    try {
-      meta = normalizeMeta(JSON.parse(content.charCodeAt(0) === 0xfeff ? content.slice(1) : content));
-    } catch {
-      meta = null;
-    }
-    if (!meta || meta.actionId !== parent.actionId || meta.parentRunId !== parent.id || !meta.authorization) continue;
+  for (const { meta } of scan.runs) {
+    if (meta.actionId !== parent.actionId || meta.parentRunId !== parent.id || !meta.authorization) continue;
     const created = Date.parse(meta.createdAt);
     if (!Number.isNaN(created) && !Number.isNaN(parentCreated) && created < parentCreated) continue;
     suites.push({ id: meta.id, status: settle(meta) });
@@ -233,7 +203,8 @@ export function sweepAuthorizedSuites(
 
 /** Raison du refus si une suite autorisée n'a pas fini en état technique, sinon null. */
 export function suiteBlock(suites: readonly AuthorizedSuite[]): string | null {
-  const blocking = suites.find((suite) => !TECHNICAL_FAILURES.includes(suite.status));
+  // Suite finie sur un état technique (RETRYABLE) : l'autorisation peut être redonnée (ADR-0015).
+  const blocking = suites.find((suite) => !RETRYABLE.includes(suite.status));
   return blocking ? `une suite autorisée existe déjà pour ce run (${blocking.id}, ${blocking.status})` : null;
 }
 
@@ -324,8 +295,11 @@ export interface PreparedAuthorization {
   /** Instantané à lancer (`prebuilt`). */
   snapshot: ClaudeSnapshot;
   link: RunLink;
-  /** À exécuter sous le verrou de la file, avant la création du run : message de refus complet, ou null. */
-  guard: () => string | null;
+  /**
+   * À exécuter sous le verrou de la file, avant la création du run, avec l'instantané de `runs/` de la section critique
+   * (#189) : message de refus complet, ou null.
+   */
+  guard: (runs?: RunsSnapshot) => string | null;
 }
 
 /**
@@ -346,9 +320,9 @@ export function prepareAuthorization(
     warn?: (line: string) => void;
     isDirectory?: (dir: string) => boolean | null;
     readRefusal?: (runId: string) => RefusalState;
-    sweep?: () => SuiteSweep;
+    sweep?: (runs?: RunsSnapshot) => SuiteSweep;
     now?: () => Date;
-    /** Relecture du meta.json du parent sous le verrou (`readMeta` par défaut). */
+    /** Relecture du meta.json du parent sous le verrou (`loadRunMeta` par défaut : normalisé, lève s'il est illisible). */
     readParent?: (runId: string) => RunMeta;
     /** Délimiteur de citation de la consigne (tests). */
     fence?: () => string;
@@ -361,7 +335,7 @@ export function prepareAuthorization(
   const refusalOf = () => (io.readRefusal ?? readRefusal)(parent.id);
   const plan = validateAuthorization({ parent, registryAction, allow, expect, readRefusal: refusalOf });
   if (!plan.ok) return plan;
-  const sweep = io.sweep ?? (() => sweepAuthorizedSuites(parent));
+  const sweep = io.sweep ?? ((runs?: RunsSnapshot) => sweepAuthorizedSuites(parent, runs ? { snapshot: runs } : {}));
   const first = sweep();
   if (!first.ok) return first;
   // Une suite encore en cours n'est pas jugée ici : l'anti-doublon sous verrou la voit (code 4) ; la garde, elle, la bloque.
@@ -379,8 +353,8 @@ export function prepareAuthorization(
     ...(io.parentId !== undefined && { parentId: io.parentId }),
   });
   const signature = (suites: readonly AuthorizedSuite[]) => suites.map((suite) => `${suite.id}:${suite.status}`).join('|');
-  const guard = (): string | null => {
-    const again = sweep();
+  const guard = (runs?: RunsSnapshot): string | null => {
+    const again = sweep(runs);
     if (!again.ok) return `${AUTHORIZE_PREFIX}${again.reason}`;
     const block = suiteBlock(again.suites);
     if (block) return `${AUTHORIZE_PREFIX}${block}`;
@@ -390,7 +364,7 @@ export function prepareAuthorization(
     // meta.json et marks.json sont synchronisés : relus ici, sous le verrou, juste avant la création du run.
     let current: RunMeta;
     try {
-      current = (io.readParent ?? readMeta)(parent.id);
+      current = (io.readParent ?? loadRunMeta)(parent.id);
     } catch (error) {
       return `${AUTHORIZE_PREFIX}run illisible : ${parent.id} (${(error as NodeJS.ErrnoException).code ?? 'contenu invalide'})`;
     }

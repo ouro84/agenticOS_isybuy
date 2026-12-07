@@ -112,7 +112,7 @@ export function bannerErrors(
   return [...errors];
 }
 
-// --- Lecture en langage de PO (ADR-0058, #131) -------------------------------------------------
+// --- Lecture en langage de PO (ADR-0059, #131) -------------------------------------------------
 // Le bandeau tient sur une ligne : ce qui ne va pas, et ce que ça empêche. Le message du serveur (nom d'outil, chemin,
 // commande) n'apparaît qu'une fois le bandeau déplié, comme détail technique.
 
@@ -183,7 +183,7 @@ export function splitIssues(errors: readonly HealthError[]): IssueSplit {
 
 /**
  * Le bandeau des problèmes serveur s'affiche-t-il ? Jamais sur l'Accueil, dont « Ce qui bloque » porte déjà ces entrées
- * (ADR-0058) ; ailleurs, seulement si au moins un problème bloque un geste. Les points à surveiller seuls ne l'ouvrent pas.
+ * (ADR-0059) ; ailleurs, seulement si au moins un problème bloque un geste. Les points à surveiller seuls ne l'ouvrent pas.
  */
 export const showsIssueBanner = (split: IssueSplit, onHome: boolean): boolean => !onHome && split.blocking.length > 0;
 

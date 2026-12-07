@@ -1,6 +1,6 @@
 # ADR-0055 — Écran « Aujourd'hui » : rôles `agenda` et `attentes`, support d'une réunion lu par l'échéance, accueil en trois bandes
 
-Statut : Acceptée · 3 décembre 2026 · Précisée par ADR-0058 (fusion avec le Dashboard dans l'Accueil)
+Statut : Acceptée · 3 décembre 2026 · Précisée par ADR-0059 (fusion avec le Dashboard dans l'Accueil)
 
 Issue #48 (M9), design du 24 novembre 2026 (corps de l'issue) et décisions D330 à D349 du grilling du 3 décembre 2026 (`.paul/phases/10-autonomie/48-grilling.md`). S'appuie sur ADR-0030 (rôle `fournit`, cache dans le dossier du run), ADR-0038 (file « À décider »), ADR-0054 (clé `echeance`) et ADR-0033 (ouverture d'un fichier produit), sans les remplacer ; dans le cadre d'ADR-0001 (coquille neutre). Maquette validée : `docs/design/aujourdhui-48/`.
 
@@ -61,5 +61,5 @@ iZy et sa bulle restent en tête ; les répliques viennent des événements exis
 - Rien n'est envoyé : l'écran lit, ouvre un fichier local ou un lien dans un nouvel onglet, et lance une préparation par le chemin habituel.
 - Les runs d'une action sans `fournit: agenda` ni `fournit: attentes` restent identiques à l'octet (`test/fixtures/m5/`).
 - Coût : deux lectures Haiku de plus par démarrage au plus (cache de 30 minutes), et une par jour à l'ouverture de l'écran.
-- Le code de la to-do (`TodoService`) n'est pas factorisé avec les deux rôles nouveaux : `ProvidedFeed` porte la lecture commune des rôles à cache sans geste ; la to-do garde « Suivre ». Les regrouper est un chantier à part.
+- Le code de la to-do (`TodoService`) n'est pas factorisé avec les deux rôles nouveaux : `ProvidedFeed` porte la lecture commune des rôles à cache sans geste ; la to-do garde « Suivre ». Les regrouper est un chantier à part (fait par #194 : `TodoService` s’appuie désormais sur `ProvidedFeed` et ne garde que « Suivre »).
 - Les mentions Jira passent par un rôle générique : une autre source (Teams, Notion) s'ajoute dans la consigne du fournisseur sans code dans l'OS.

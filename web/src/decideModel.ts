@@ -4,7 +4,7 @@
 import type { DecideItem, DecideQueue } from './decideApi.ts';
 
 /**
- * Filtre « À décider » de l'écran Runs (ADR-0058) : `/runs` (HISTORY_PATH de routes.ts) avec `view=a-decider` (DECIDE_VIEW
+ * Filtre « À décider » de l'écran Runs (ADR-0059) : `/runs` (HISTORY_PATH de routes.ts) avec `view=a-decider` (DECIDE_VIEW
  * de filters.ts). Mêmes valeurs, vérifiées par routes-decide.test.ts. L'ancienne adresse `/decider` y redirige.
  */
 export const DECIDE_PATH = '/runs?view=a-decider';

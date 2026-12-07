@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 // Ces tests importent du code de web/src, écrit pour le navigateur : la directive donne au `tsc` racine (sans lib DOM) les types qu’il attend.
-// Barre haute et bandeau des problèmes serveur (ADR-0058, #131) : le bandeau parle en langage de PO, ne s'ouvre que sur
+// Barre haute et bandeau des problèmes serveur (ADR-0059, #131) : le bandeau parle en langage de PO, ne s'ouvre que sur
 // ce qui bloque un geste et jamais sur l'Accueil ; l'onglet Runs dit en entier ce que disent ses pastilles.
 
 import assert from 'node:assert/strict';

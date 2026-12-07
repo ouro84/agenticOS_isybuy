@@ -1,4 +1,4 @@
-// Bulle d'iZy en tête de l'Accueil (DESIGN.md, « Bulle d'iZy » ; une seule bulle, ADR-0058) : bouton, angle qui pointe
+// Bulle d'iZy en tête de l'Accueil (DESIGN.md, « Bulle d'iZy » ; une seule bulle, ADR-0059) : bouton, angle qui pointe
 // vers iZy, Barlow 17 px. Un clic passe à la réplique suivante. Les répliques viennent de persona.yaml (`/api/persona`),
 // jamais du code : la bulle tire dans la banque qui colle à la situation (run en cours, CR oublié, rien à relire, début
 // de journée). Un signal (`run_lance`, `run_fini`) impose sa réplique 9 s, puis le cycle reprend.

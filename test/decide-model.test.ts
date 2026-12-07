@@ -83,7 +83,7 @@ describe('gestureTargets : comptes de la maquette', () => {
   });
 });
 
-describe('decidePath (filtre « À décider » de Runs, ADR-0058)', () => {
+describe('decidePath (filtre « À décider » de Runs, ADR-0059)', () => {
   it('sans run : /runs?view=a-decider', () => {
     assert.equal(DECIDE_PATH, '/runs?view=a-decider');
     assert.equal(decidePath(), '/runs?view=a-decider');

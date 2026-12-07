@@ -216,7 +216,7 @@
   text-decoration: line-through;
 }
 
-/* Problèmes côté serveur (/api/health, #21, refondu par ADR-0058) : une ligne sous la barre haute, hors Accueil, alignée
+/* Problèmes côté serveur (/api/health, #21, refondu par ADR-0059) : une ligne sous la barre haute, hors Accueil, alignée
    sur le conteneur. Même plaque « Erreur » que .regerr ; `<details>` replié par défaut : ce qui ne va pas et ce que ça
    empêche ; déplié : réparation, détail technique, points à surveiller. */
 .health {

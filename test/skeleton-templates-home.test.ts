@@ -1,4 +1,4 @@
-// Squelettes de l'Accueil et de la to-do de /sujets (#78, lot 4 ; ADR-0058) : un gabarit n'invente aucune classe de
+// Squelettes de l'Accueil et de la to-do de /sujets (#78, lot 4 ; ADR-0059) : un gabarit n'invente aucune classe de
 // mise en page, et les écrans passent bien par la zone de squelette.
 
 import assert from 'node:assert/strict';
@@ -65,7 +65,7 @@ describe('écrans du lot : le texte « Chargement » devient un squelette', () =
     assert.ok(section.includes('hasTodoProvider('));
   });
 
-  it('l’Accueil ne montre plus la to-do Notion (ADR-0058)', () => {
+  it('l’Accueil ne montre plus la to-do Notion (ADR-0059)', () => {
     assert.ok(!/Todo/.test(read('components/TodayView.tsx')));
   });
 });

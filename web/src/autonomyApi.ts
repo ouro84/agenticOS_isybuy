@@ -1,7 +1,7 @@
 // Échelle d'autonomie (#44, ADR-0047) : lecture de `GET /api/autonomy` et réglages par `POST /api/autonomy/...`.
 // Le serveur n'écrit rien : il lance `agenticos autonomie`, seul écrivain de `state/autonomie.json`, puis relit le fichier.
 
-import { ApiError } from './api.ts';
+import { createTransport, messageOnlyReader } from './transport.ts';
 import type { BusEvent } from './events.ts';
 
 /** Événements du flux qui font relire l'état d'autonomie : ceux des listes, et `autonomy` (pastille et bandeau d'accord, #45). */
@@ -89,60 +89,19 @@ export function isAutonomyState(v: unknown): v is AutonomyState {
   );
 }
 
-const UNREACHABLE = 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.';
-
-async function errorOf(res: Response): Promise<ApiError> {
-  let message = `Erreur ${res.status}`;
-  try {
-    const body: unknown = await res.json();
-    if (isObject(body) && isStr(body.error) && body.error !== '') message = body.error;
-    // Refus motivé du CLI (409 `cli-refused`) : la raison dit quoi corriger (« outil absent des proposable_tools… »).
-    if (isObject(body) && isStr(body.reason) && body.reason !== '') message = `${message} : ${body.reason}`;
-  } catch {
-    // corps illisible : le message générique reste
-  }
-  return new ApiError(res.status, message);
-}
+// Corps d'erreur : le message de `error`, suivi de la raison d'un refus motivé du CLI (409 `cli-refused`).
+const http = createTransport({ fetch: (input, init) => globalThis.fetch(input, init), readError: messageOnlyReader(true) });
 
 /** GET /api/autonomy. Échec réseau : ApiError(0) ; corps de mauvaise forme : ApiError(502). */
-export async function fetchAutonomy(signal?: AbortSignal): Promise<AutonomyState> {
-  let res: Response;
-  try {
-    res = await fetch('/api/autonomy', { signal, headers: { Accept: 'application/json' } });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, UNREACHABLE);
-  }
-  if (!res.ok) throw await errorOf(res);
-  let body: unknown;
-  try {
-    body = await res.json();
-  } catch {
-    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    throw new ApiError(502, 'Réponse de /api/autonomy illisible.');
-  }
-  if (!isAutonomyState(body)) throw new ApiError(502, 'Réponse de /api/autonomy inattendue : version du serveur différente de l’interface ?');
-  return body;
-}
+export const fetchAutonomy = (signal?: AbortSignal): Promise<AutonomyState> =>
+  http.guarded('GET', '/api/autonomy', {
+    check: isAutonomyState,
+    unreadable: 'Réponse de /api/autonomy illisible.',
+    unexpected: 'Réponse de /api/autonomy inattendue : version du serveur différente de l’interface ?',
+  }, { signal });
 
-async function post(url: string, payload: Record<string, unknown>, signal?: AbortSignal): Promise<AutonomyState> {
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      method: 'POST',
-      signal,
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-AgenticOS': '1' },
-      body: JSON.stringify(payload),
-    });
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    throw new ApiError(0, UNREACHABLE);
-  }
-  if (!res.ok) throw await errorOf(res);
-  const body: unknown = await res.json();
-  if (!isAutonomyState(body)) throw new ApiError(502, 'Réponse de /api/autonomy inattendue.');
-  return body;
-}
+const post = (url: string, payload: Record<string, unknown>, signal?: AbortSignal): Promise<AutonomyState> =>
+  http.guarded('POST', url, { check: isAutonomyState, unexpected: 'Réponse de /api/autonomy inattendue.' }, { body: payload, signal });
 
 /** Change le niveau d'une action. `automatique` pose une nouvelle date (lève une suspension). */
 export const setLevel = (actionId: string, niveau: AutonomyLevel, signal?: AbortSignal) =>

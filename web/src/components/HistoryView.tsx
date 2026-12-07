@@ -1,4 +1,4 @@
-// Écran Runs (#131, ADR-0058) : fusion de l'Historique et de « Run en direct ». Les runs en cours sont épinglés en tête
+// Écran Runs (#131, ADR-0059) : fusion de l'Historique et de « Run en direct ». Les runs en cours sont épinglés en tête
 // (`RunsPinned`), puis la recherche et les filtres (rapides : Tous, Non lus, À décider, Pannes ; « Plus de filtres »
 // replié), puis la liste par jour ou par action. Le filtre rapide « À décider » (`view=a-decider`) remplace la liste par la
 // file de décision d'ADR-0038 (`DecideView`), inchangée dans sa logique. Les runs de maintenance sont masqués par défaut.

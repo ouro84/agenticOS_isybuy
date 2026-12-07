@@ -12,6 +12,7 @@ import { currentConfig } from '../config.ts';
 import { SUBJECT_ID_PATTERN, httpUrlProblem } from '../registry/schema.ts';
 import { writeTextAtomic } from '../runs/store.ts';
 import { STEP_MARKS_FILE } from './marks.ts';
+import { isRecord } from '../util/guards.ts';
 
 export const SUBJECT_FILE = 'sujet.yaml';
 export const JIRA_KEY_PATTERN = /^[A-Z][A-Z0-9_]{0,19}-[1-9][0-9]{0,8}$/;
@@ -100,7 +101,6 @@ function urlOf(value: unknown): { ok: true; value: string } | { ok: false; reaso
   return problem === null ? { ok: true, value: trimmed } : { ok: false, reason: problem };
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Pure : valide un texte de sujet.yaml (id déjà validé). */
 export function parseSubject(id: string, text: string): SubjectRead {

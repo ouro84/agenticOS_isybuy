@@ -1,4 +1,4 @@
-// Filtre « À décider » de l'écran Runs (#41, ADR-0038 ; place revue par ADR-0058) : la file unique des questions,
+// Filtre « À décider » de l'écran Runs (#41, ADR-0038 ; place revue par ADR-0059) : la file unique des questions,
 // propositions, révisions, recettes, pièces à trier et brouillons qui attendent une décision d'Arnaud. Sa logique et ses
 // appels au serveur sont ceux de l'ancien écran Décider ; seule sa place change (HistoryView la monte sous les filtres).
 // Variante B de la maquette (D207) : au moins 820 px, la liste compacte à gauche et l'élément ouvert à droite (J et K

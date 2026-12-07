@@ -4,6 +4,7 @@ import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { Action, ClaudeAction } from '../registry/schema.ts';
 import { DEVICE_PATH_PATTERN, isSkillMode, paramPatternRegExp, PLACEHOLDER_PATTERN } from '../registry/schema.ts';
+import { stripBom } from '../util/guards.ts';
 
 export type ParamValues = Record<string, string>;
 
@@ -145,7 +146,7 @@ function statDirectory(dir: string): boolean | null {
 
 /** Corps d'un SKILL.md : frontmatter YAML de tête (`---` … `---`) et BOM retirés. */
 export function skillBody(content: string): string {
-  return content.replace(/^\uFEFF/, '').replace(/^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/, '').trim();
+  return stripBom(content).replace(/^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/, '').trim();
 }
 
 /** Lecture d'un fichier de consigne au lancement ; l'erreur dit lequel. */

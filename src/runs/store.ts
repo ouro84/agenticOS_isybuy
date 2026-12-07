@@ -35,6 +35,7 @@ import { readReleves } from './releves.ts';
 import type { RelevesRecord } from './releves.ts';
 import { readTreated } from './treated.ts';
 import type { TreatedItem } from './treated.ts';
+import { isRecord, stripBom } from '../util/guards.ts';
 
 /** Racine d'AgenticOS, déduite de l'emplacement du code et non du dossier courant (ADR-0009) ; définie dans config.ts. */
 export { AGENTICOS_ROOT };
@@ -177,7 +178,7 @@ export interface RunMeta {
   /** Coût par modèle rapporté par claude, cumulé sur la session reprise (référence d'une suite). */
   reportedCostByModel?: Record<string, number> | null;
   sessionId: string | null;
-  /** Durée de démarrage de claude, du lancement à `system/init` (ADR-0033) ; absent avant, ou sans init. */
+  /** Durée de démarrage de claude, du lancement à `system/init` (ADR-0058) ; absent avant, ou sans init. */
   bootMs?: number | null;
   /** Champs de lien (ADR-0012) : écrits par createRun seul, jamais modifiés ensuite. */
   parentRunId: string | null;
@@ -388,9 +389,6 @@ export function readMeta(id: string): RunMeta {
 
 const RUN_STATUSES: readonly string[] = [...VERDICTS, ...TECHNICAL_STATES];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 /** Chaîne coupée à `max` caractères (sans casser une paire de substituts), sinon null : une donnée relue reste bornée. */
@@ -490,7 +488,7 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
     ...(Object.hasOwn(raw, 'treatedQuestions') && { treatedQuestions: readTreated(raw.treatedQuestions) }),
     ...(Object.hasOwn(raw, 'treatedQuestionsError') && { treatedQuestionsError: boundedText(raw.treatedQuestionsError, 300) }),
     ...(raw.prepare !== undefined && { prepare: readPrepareRecord(raw.prepare) }),
-    // Démarrage de claude (ADR-0033) : écrit au premier `system/init`, absent sinon ; valeur hors forme = null.
+    // Démarrage de claude (ADR-0058) : écrit au premier `system/init`, absent sinon ; valeur hors forme = null.
     ...(Object.hasOwn(raw, 'bootMs') && { bootMs: finite(raw.bootMs) !== null && (raw.bootMs as number) >= 0 ? raw.bootMs as number : null }),
     // Absent = run sans sujet ; valeur hors motif (donnée synchronisée) = null.
     ...(Object.hasOwn(raw, 'subjectId') && { subjectId: typeof raw.subjectId === 'string' && SUBJECT_ID_PATTERN.test(raw.subjectId) ? raw.subjectId : null }),
@@ -644,6 +642,15 @@ export type TranscriptEvent =
 
 export function appendTranscript(id: string, event: TranscriptEvent): void {
   appendFileSync(runPath(id, 'transcript.jsonl'), JSON.stringify({ t: new Date().toISOString(), ...event }) + '\n', 'utf8');
+}
+
+/** Ligne `system` au transcript qui ne lève jamais : un transcript indisponible n'empêche pas le run de finir. */
+export function appendSystemNote(id: string, line: string): void {
+  try {
+    appendTranscript(id, { stream: 'system', line });
+  } catch {
+    // Transcript indisponible : rien de plus à faire.
+  }
 }
 
 /**
@@ -853,7 +860,7 @@ export function loadMarks(id: string): RunMarks | null {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
   }
-  const raw: unknown = JSON.parse(content.charCodeAt(0) === 0xfeff ? content.slice(1) : content);
+  const raw: unknown = JSON.parse(stripBom(content));
   if (!isRecord(raw)) throw new Error('marks.json n’est pas un objet JSON');
   return parseMarks(raw);
 }

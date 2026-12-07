@@ -1,5 +1,5 @@
 /*
- * Écran Runs (#131, ADR-0058 ; ancien Historique, DESIGN.md : Layout > Historique, Tuiles de statut et filtres).
+ * Écran Runs (#131, ADR-0059 ; ancien Historique, DESIGN.md : Layout > Historique, Tuiles de statut et filtres).
  * Ordre de la page : runs en cours épinglés, recherche, une ligne d'outils (filtres rapides, période, sujet, « Plus de
  * filtres » replié avec les tuiles de groupe), ligne de compte et bascule jour / action, liste par jour ou par action,
  * « jours de plus ». Le filtre « À décider » remplace la liste par la file de decide.css.

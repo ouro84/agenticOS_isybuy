@@ -1,4 +1,4 @@
-// Gabarit de chargement de la file « À décider » de l'écran Runs (#41, ADR-0036, ADR-0058) : les primitives de Skeleton.tsx posées dans les vraies
+// Gabarit de chargement de la file « À décider » de l'écran Runs (#41, ADR-0036, ADR-0059) : les primitives de Skeleton.tsx posées dans les vraies
 // classes de decide.css et de styles.css (mêmes grilles, mêmes hauteurs de ligne). Les titres de groupe sont écrits
 // en dur : ils ne dépendent pas de l'API. Aucun élément interactif, tout est `aria-hidden` (SkeletonZone l'enveloppe).
 // Les classes reprises sont listées dans skeletons/decideTemplates.ts et vérifiées par test/skeleton-templates-decide.test.ts.

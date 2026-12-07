@@ -1,4 +1,4 @@
-// Modèle de l'Accueil (ADR-0058 ; #48, ADR-0055) : « Ce qui bloque » (problèmes du poste, pannes récentes, décisions en
+// Modèle de l'Accueil (ADR-0059 ; #48, ADR-0055) : « Ce qui bloque » (problèmes du poste, pannes récentes, décisions en
 // une ligne), « À relire » hors file et hors pannes, dernier run fini, agenda (route du jour, jour suivant, fraîcheur en
 // infobulle, bloc masqué sans source), « Ensuite » replié, relecture d'un cache de la veille (D339), et la route
 // `/dashboard` fondue dans l'Accueil.
@@ -85,7 +85,7 @@ const feed = (over: Partial<{ readAt: string | null; runningRunId: string | null
   ...over,
 });
 
-describe('Ce qui bloque (ADR-0058)', () => {
+describe('Ce qui bloque (ADR-0059)', () => {
   const now = Date.parse('2026-12-04T10:00:00Z');
 
   it('pannes récentes : PANNE, ECHEC, TIMEOUT de moins de 24 h, non lues, non rejouées ; la plus récente d’abord', () => {
@@ -235,7 +235,7 @@ describe('route du jour (D336, D347)', () => {
   });
 });
 
-describe('prochain jour, replié (D343, ADR-0058)', () => {
+describe('prochain jour, replié (D343, ADR-0059)', () => {
   const agenda: AgendaView = {
     ...feed(),
     truncated: false,
@@ -324,7 +324,7 @@ describe('relecture d’un cache de la veille (D339)', () => {
   });
 });
 
-describe('routes (D332, ADR-0058)', () => {
+describe('routes (D332, ADR-0059)', () => {
   it('`/` est l’Accueil ; `/dashboard`, fondu dedans, y redirige', () => {
     assert.deepEqual(parseRoute('/'), { name: 'home' });
     assert.deepEqual(parseRoute(LEGACY_DASHBOARD_PATH), { name: 'redirect', to: '/' });

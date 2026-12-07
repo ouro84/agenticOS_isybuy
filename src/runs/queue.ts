@@ -2,16 +2,17 @@
 // Fonctions pures pour le décompte, l'ordre et la clé de doublon ; une seule fonction d'E/S, le balayage de runs/.
 // Le worker (prise de place), le CLI (doublon, ligne « En file ») et le serveur (affichage) n'en ont pas d'autre définition.
 
-import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { cloudKey } from '../cloud/run-cloud.ts';
 import { PREPARE_MAX_TIMEOUT_MS, questionsParamOf } from '../registry/schema.ts';
 import type { Action } from '../registry/schema.ts';
 import type { ParamValues } from './params.ts';
 import { isFinal } from './status.ts';
+import { runIdTime, scanRuns } from './reader.ts';
+import type { RunsSnapshot } from './reader.ts';
 // Import circulaire avec store.ts (qui lit LIVENESS_MARGIN_MS et queueMaxWaitMs) : aucun des deux modules n'utilise
 // l'autre à l'évaluation, seulement à l'appel.
-import { isForeignHost, normalizeMeta, runsDir } from './store.ts';
+import { isForeignHost } from './store.ts';
 import type { RunMeta } from './store.ts';
 
 /** Marge ajoutée au délai d'un run (actif : timeoutMs ; en file : attente maximale) avant de le juger sans nouvelles. */
@@ -21,8 +22,7 @@ export const LIVENESS_MARGIN_MS = 120_000;
 export const SCAN_WINDOW_MS = 48 * 3_600_000;
 
 /** Lecture d'un meta.json momentanément tenu (OneDrive, antivirus) : 3 nouvelles tentatives espacées de 50 ms. */
-export const SCAN_BUSY_RETRIES = 3;
-export const SCAN_BUSY_RETRY_MS = 50;
+export { BUSY_RETRIES as SCAN_BUSY_RETRIES, BUSY_RETRY_MS as SCAN_BUSY_RETRY_MS } from './reader.ts';
 
 export const DEFAULT_MAX_RUNS = 3;
 export const DEFAULT_QUEUE_POLL_MS = 1_000;
@@ -229,14 +229,8 @@ export function findDuplicate<T extends RunMeta>(
   return null;
 }
 
-/** Date locale codée en tête d'un id de run (AAAAMMJJ-HHmmss-…), ou null. */
-export function runIdTime(id: string): number | null {
-  const match = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-/.exec(id);
-  if (!match) return null;
-  const [year, month, day, hours, minutes, seconds] = match.slice(1).map(Number);
-  const time = new Date(year, month - 1, day, hours, minutes, seconds).getTime();
-  return Number.isNaN(time) ? null : time;
-}
+/** Date locale codée en tête d'un id de run (AAAAMMJJ-HHmmss-…), ou null (lecture partagée, reader.ts). */
+export { runIdTime };
 
 export interface ScanResult {
   metas: RunMeta[];
@@ -271,63 +265,29 @@ export function judgeUnreadable(
   return { pending, occupied };
 }
 
-const BUSY_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
-
-function sleepSync(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
 /**
  * Lit les meta.json des runs dont l'id a moins de 48 h. Synchrone : appelé dans la section critique du verrou.
  * Un meta momentanément illisible n'est jamais compté comme absent : il remonte dans `unreadable.busy`, et le worker
- * ne prend aucune place tant qu'il y en a un.
+ * ne prend aucune place tant qu'il y en a un. `snapshot` : l'instantané de la section critique (#189), qui remplace
+ * `dir` et `read`.
  */
 export function scanRecentRuns(
   now: number = Date.now(),
-  options: { read?: (file: string) => string; dir?: string } = {},
+  options: { read?: (file: string) => string; dir?: string; snapshot?: RunsSnapshot } = {},
 ): ScanResult {
-  const dir = options.dir ?? runsDir();
-  const read = options.read ?? ((file: string) => readFileSync(file, 'utf8'));
-  const result: ScanResult = { metas: [], unreadable: { corrupt: 0, busy: 0 }, busyRuns: [] };
-  let entries;
-  try {
-    entries = readdirSync(dir, { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return result;
-    throw error;
-  }
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const time = runIdTime(entry.name);
-    if (time === null || now - time > SCAN_WINDOW_MS) continue;
-    const file = path.join(dir, entry.name, 'meta.json');
-    let content: string | null = null;
-    for (let attempt = 0; ; attempt++) {
-      try {
-        content = read(file);
-        break;
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code ?? '';
-        if (code === 'ENOENT' || code === 'ENOTDIR') break;
-        if (BUSY_CODES.has(code) && attempt < SCAN_BUSY_RETRIES) {
-          sleepSync(SCAN_BUSY_RETRY_MS);
-          continue;
-        }
-        // Toujours tenu après les tentatives, ou erreur inattendue (EISDIR…) : jamais compté comme un « run absent ».
-        result.unreadable.busy++;
-        result.busyRuns.push({ id: entry.name, code: code || (error as Error).message });
-        break;
-      }
-    }
-    if (content === null) continue;
-    let meta: RunMeta | null = null;
-    try {
-      meta = normalizeMeta(JSON.parse(content.charCodeAt(0) === 0xfeff ? content.slice(1) : content));
-    } catch {
-      meta = null;
-    }
-    if (meta) result.metas.push(meta);
-    else result.unreadable.corrupt++;
-  }
-  return result;
+  // Politique de la file : relance 3 × 50 ms, illisible compté busy, corrompu compté corrupt ; l'id du dossier n'est pas
+  // contrôlé ici (écart E9 de #188, gardé tel quel).
+  const scan = scanRuns({
+    ...(options.dir !== undefined && { dir: options.dir }), ...(options.read !== undefined && { readFile: options.read }),
+    ...(options.snapshot !== undefined && { snapshot: options.snapshot }),
+    directoriesOnly: true, since: now - SCAN_WINDOW_MS, listError: 'throw',
+    policy: { retryBusy: true, unreadable: 'count', corrupt: 'count', idMatchesFolder: false },
+  });
+  // listError 'throw' et aucun 'fail' dans la politique : le balayage ne rend jamais d'échec.
+  if (!scan.ok) throw new Error('balayage de runs/ en échec');
+  return {
+    metas: scan.runs.map((run) => run.meta),
+    unreadable: { corrupt: scan.corrupt, busy: scan.busy.length },
+    busyRuns: scan.busy,
+  };
 }

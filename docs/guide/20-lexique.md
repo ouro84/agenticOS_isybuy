@@ -9,7 +9,7 @@
 - Fournisseur : le projet qui possède des actions et leurs consignes (AgentPO en premier).
 - Manifeste : fichier YAML qui déclare des actions. Le registre est l'ensemble des manifestes lus.
 - Skill : une procédure Claude Code. Une action peut en lancer un par son nom (`skill`) ou par son fichier (`skill_file`).
-- Accueil : l'écran d'arrivée (`/`, ADR-0058). Ce qui bloque, ce qui tourne (« En cours »), ce qui est à relire, les sujets récents, l'agenda du jour et « Ensuite ». Il réunit les anciens écrans « Aujourd'hui » et Dashboard ; `/dashboard` y mène.
+- Accueil : l'écran d'arrivée (`/`, ADR-0059). Ce qui bloque, ce qui tourne (« En cours »), ce qui est à relire, les sujets récents, l'agenda du jour et « Ensuite ». Il réunit les anciens écrans « Aujourd'hui » et Dashboard ; `/dashboard` y mène.
 - À relire : les comptes rendus finis et non lus, hors des décisions et des pannes récentes. Ancien nom : « Boîte CR ».
 - Attentes : les endroits hors d'iZy OS où quelqu'un attend ma réponse, lus par l'action qui porte `fournit: attentes`.
 - Lancement : la fiche d'une action, avec ses paramètres, son « Avant de lancer » et son bouton de lancement.

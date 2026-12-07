@@ -1,11 +1,11 @@
 import { type RefObject, useLayoutEffect } from 'react';
 
 /**
- * Barre haute sans débordement horizontal (#158, revu par ADR-0058). La barre se resserre par paliers cumulatifs tant que
+ * Barre haute sans débordement horizontal (#158, revu par ADR-0059). La barre se resserre par paliers cumulatifs tant que
  * ses outils dépassent son bord intérieur : des seuils fixes en largeur de fenêtre ne tenaient pas, car la barre de
  * défilement verticale retire de 10 à 17 px et le contenu varie (pastilles de l'onglet Runs, nom d'iZy, police chargée).
  *
- * Depuis la navigation à quatre onglets (ADR-0058), la barre tient en entier à 1440 px et bien en dessous : libellés des
+ * Depuis la navigation à quatre onglets (ADR-0059), la barre tient en entier à 1440 px et bien en dessous : libellés des
  * onglets et « Commandes Ctrl K » restent visibles. Les paliers ne servent plus qu'aux fenêtres étroites et au zoom.
  * Du plus large au plus serré (règles `.topbar__inner--fitN` de styles.css) :
  * 1. touche « Ctrl K » du bouton Commandes masquée (le libellé reste) ;

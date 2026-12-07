@@ -277,7 +277,7 @@ main:focus-visible {
 .nav__link:focus-visible {
   outline-offset: calc(var(--focus-width) * -1);
 }
-/* Pastilles chiffrées de l'onglet Runs (ADR-0058) : runs en cours (bleu EN_COURS) et à décider (magenta A_VALIDER).
+/* Pastilles chiffrées de l'onglet Runs (ADR-0059) : runs en cours (bleu EN_COURS) et à décider (magenta A_VALIDER).
    Glyphe de statut et chiffre sur le fond doux du statut : la couleur n'est jamais seule à porter le sens. */
 .nav__pills {
   display: inline-flex;
@@ -316,7 +316,7 @@ main:focus-visible {
 }
 
 /* Sur l'Accueil, iZy parle en grand dans la page (HomeBubble) : la miniature reste dans la barre, pour son menu (son,
-   thème : ADR-0058), mais sa bulle se tait, en bandeau comme en tablette sous la barre (fenêtre étroite), comme quand
+   thème : ADR-0059), mais sa bulle se tait, en bandeau comme en tablette sous la barre (fenêtre étroite), comme quand
    la miniature était masquée sur cet écran : sinon iZy parlait deux fois en fenêtre étroite. */
 .topbar[data-route='home'] .izy-bubble--band,
 .topbar[data-route='home'] .izy-shelf {
@@ -1458,7 +1458,7 @@ main:focus-visible {
     padding: var(--space-6);
   }
 }
-/* Barre haute (#158, revu par ADR-0058) : paliers cumulatifs posés par `useTopbarFit` (topbarFit.ts) à toutes les largeurs,
+/* Barre haute (#158, revu par ADR-0059) : paliers cumulatifs posés par `useTopbarFit` (topbarFit.ts) à toutes les largeurs,
    tant que les outils dépassent le bord intérieur de la barre. Avec quatre onglets, rien ne cède à 1440 px ni bien en
    dessous ; les paliers servent aux fenêtres étroites et au zoom. Palier 1 : touche « Ctrl K » ; 2 : pictogrammes des
    onglets (libellés gardés) ; 3 : nom de la marque (logo gardé) ; 4 : libellé « Commandes » ; 5 : onglets en pictogrammes

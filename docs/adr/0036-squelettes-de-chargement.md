@@ -52,7 +52,7 @@ Ce que le grilling a écarté : garder la phrase seule (le saut reste) ; un sque
 - La règle « rien d'infini » de `PRODUCT.md` et `DESIGN.md` cite l'exception et renvoie ici. Une deuxième boucle demanderait une nouvelle ADR ; le test la refuse d'ici là.
 - Un nouvel écran qui attend l'API doit passer par `SkeletonZone` et un gabarit aux vraies classes, sinon il retombe sur une phrase qui saute.
 - Un gabarit suit sa page : si une classe de mise en page change de nom, le test des gabarits échoue. Changer une page oblige à revoir son squelette dans le même lot.
-- Le squelette ne dit rien d'une attente anormale. Une attente longue reste signalée par les mécanismes existants : santé, lien hors ligne, démarrage lent d'un run (ADR-0033).
+- Le squelette ne dit rien d'une attente anormale. Une attente longue reste signalée par les mécanismes existants : santé, lien hors ligne, démarrage lent d'un run (ADR-0058).
 - `RunDetailView.tsx` et `SubjectDocuments.tsx` ont leur gabarit (#98 est fusionné, D136).
 - Limites connues, acceptées : le gabarit d'un run est dessiné « terminé » (la forme la plus fréquente à l'ouverture) ; un run en direct se recompose à l'arrivée des données. Les écarts de hauteur dépendent du volume réel (nombre de lignes, longueur des textes), que le gabarit ne connaît pas : il dessine un volume moyen. La boîte « À relire » vide, et la bande « Sujets récents » en cas vide, sont dessinées pleines puis se réduisent. Aucun de ces écarts n'est un saut de mise en page au sens de D139 (les grilles et les gabarits de colonne sont les vrais) ; ils se voient à l'usage.
 - Ce que seul Arnaud peut juger : si la pulsation reste douce à l'usage, sur un écran lu de loin.

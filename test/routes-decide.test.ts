@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// Ancienne route `/decider` (#41, ADR-0038) : depuis ADR-0058, la file de décision est le filtre « À décider » de l'écran
+// Ancienne route `/decider` (#41, ADR-0038) : depuis ADR-0059, la file de décision est le filtre « À décider » de l'écran
 // Runs (`/runs?view=a-decider`). `/decider` et `/decider?run=<id>` redirigent vers cette adresse, `?run=` gardé ; un id mal
 // encodé ouvre la file sans élément visé. `/historique` et `/dashboard` sont aussi des redirections.
 
@@ -54,7 +54,7 @@ describe('ancienne adresse /decider : redirection vers le filtre', () => {
   });
 });
 
-describe('liste des runs et anciennes adresses (ADR-0058)', () => {
+describe('liste des runs et anciennes adresses (ADR-0059)', () => {
   it('/runs, avec ou sans barre finale, est la liste ; historyPath et runsPath y mènent', () => {
     assert.deepEqual(parseRoute('/runs'), { name: 'runs' });
     assert.deepEqual(parseRoute('/runs/'), { name: 'runs' });
@@ -75,7 +75,7 @@ describe('liste des runs et anciennes adresses (ADR-0058)', () => {
   });
 });
 
-describe('onglets allumés (ADR-0058)', () => {
+describe('onglets allumés (ADR-0059)', () => {
   it('Runs : liste (filtre « À décider » compris) et détail d’un run ; rien d’autre', () => {
     for (const path of ['/runs', '/runs?status=OK', '/runs?view=a-decider', '/runs/x']) assert.equal(isRunsTab(parseRoute(path)), true, path);
     for (const path of ['/', '/actions', '/sujets', '/qualite']) assert.equal(isRunsTab(parseRoute(path)), false, path);

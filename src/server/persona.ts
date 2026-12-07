@@ -13,6 +13,7 @@ import type { RegistryStat } from '../registry/load.ts';
 import type { FileSignature } from '../registry/schema.ts';
 import { currentConfig } from '../config.ts';
 import type { IndexError } from './index.ts';
+import { stripBom } from '../util/guards.ts';
 
 export const PERSONA_VERSION = 1;
 export const MAX_PERSONA_BYTES = 64 * 1024;
@@ -180,7 +181,7 @@ export function parsePersona(text: string, file: string): ParsedPersona {
     return { data: null, issues };
   }
   const lineCounter = new LineCounter();
-  const doc = parseDocument(text.replace(/^\uFEFF/, ''), { lineCounter });
+  const doc = parseDocument(stripBom(text), { lineCounter });
   if (doc.errors.length > 0) {
     for (const parseError of doc.errors) error(parseError.linePos?.[0].line ?? 0, `YAML invalide : ${parseError.message.split('\n')[0]}`);
     return { data: null, issues };

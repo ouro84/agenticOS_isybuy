@@ -13,6 +13,7 @@ import {
   isAlive, isForeignHost, isOrphaned, isRunIdShape, markOrphan, normalizeMeta, parseMarks, readStopRequest, runPath, runsDir, STOP_FILE,
 } from '../runs/store.ts';
 import type { RunMarks, RunMeta } from '../runs/store.ts';
+import { stripBom } from '../util/guards.ts';
 
 export const TICK_MS = 2_000;
 export const RESCAN_MS = 60_000;
@@ -724,7 +725,7 @@ export class RunIndex extends EventEmitter<IndexEvents> {
     }
     if (sameStat(entry.marksStat, stat)) return false;
     try {
-      entry.marks = parseMarks(JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')));
+      entry.marks = parseMarks(JSON.parse(stripBom(readFileSync(file, 'utf8'))));
       entry.marksStat = stat;
       this.clearError(`${entry.folder}/marks`);
       return true;

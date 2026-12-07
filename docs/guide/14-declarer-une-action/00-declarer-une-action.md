@@ -52,7 +52,7 @@ Les autres champs :
 | `model` | celui de la fiche d'agent, sinon `defaultModel` de la [configuration](../17-configuration-par-utilisateur.md#configuration-par-utilisateur) (Sonnet) | Passé à `--model`. Un choix au lancement passe avant (ADR-0042) |
 | `prepare` | aucun | Script lancé avant claude (voir plus bas) |
 | `mcp` | aucun serveur | `claudeai` : connecteurs claude.ai (Notion, Datadog…) et serveurs des réglages ; chaque outil de lecture se nomme dans `allowedTools`. Demande un `claude auth login` valide fait dans un terminal hors de l'app desktop (le jeton de `setup-token` ne porte pas les connecteurs). `none` équivaut au défaut (ADR-0020) |
-| `hooks` | aucun hook | `keep` : les hooks du profil, des plugins et du projet tournent comme dans une session. Par défaut (ou `none`), le run part avec `disableAllHooks` : démarrage deux fois plus court, et rien de la session interactive (caveman, superpowers, résumé de session) ne s'injecte dans le run (ADR-0033) |
+| `hooks` | aucun hook | `keep` : les hooks du profil, des plugins et du projet tournent comme dans une session. Par défaut (ou `none`), le run part avec `disableAllHooks` : démarrage deux fois plus court, et rien de la session interactive (caveman, superpowers, résumé de session) ne s'injecte dans le run (ADR-0058) |
 | `agent` | aucun | Fiche d'agent du fournisseur (`<cwd>/.claude/agents/<nom>.md`) : elle plafonne les outils et fixe le modèle. Sans `Agent` ni `Task` dans `allowedTools`, ces deux outils sont interdits (ADR-0021) |
 | `setting_sources` | toutes | Réglages lus par claude, parmi `user`, `project`, `local` (`--setting-sources`) |
 | `url`, `schedule`, `state_of` | aucun | Pour les cartes de déclencheur de l'onglet Lancer |

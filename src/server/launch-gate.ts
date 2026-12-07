@@ -4,6 +4,7 @@
 
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { RunIndex } from './index.ts';
+import { specOf } from './launcher.ts';
 import type { Launcher, LaunchRequest, LaunchResult } from './launcher.ts';
 
 /** Lancements en vol (CLI pas encore sorti) : au-delà, 429. Le doublon, lui, est jugé par le CLI. */
@@ -45,8 +46,8 @@ export class LaunchGate {
 
   /**
    * Lance par le CLI sous le plafond. Compté avant le spawn, décompté après l'ingestion du run ou l'échec. Un run créé
-   * puis passé en ECHEC, ou le run existant d'un doublon, est ingéré tout de suite. `subject-new`, `subject-mark`, `subject-link` et `subject-attach` rendent un id de
-   * sujet (ou un nom), jamais attendu dans l'index.
+   * puis passé en ECHEC, ou le run existant d'un doublon, est ingéré tout de suite. Une commande qui ne produit pas de run (`producesRun` de son descripteur dans
+   * launcher.ts : sujet, pièce, autonomie, planification) rend un id de sujet, de pièce ou de réglage, jamais attendu dans l'index.
    */
   async launch(launcher: Launcher, request: LaunchRequest, index: GateIndex): Promise<GatedLaunch> {
     if (this.count >= this.max) return { busy: true };
@@ -57,8 +58,7 @@ export class LaunchGate {
         if (result.runId) index.ingest?.(result.runId);
         return { busy: false, result };
       }
-      if (request.command !== 'subject-new' && request.command !== 'subject-mark' && request.command !== 'subject-link' && request.command !== 'subject-attach'
-        && request.command !== 'subject-followup-close' && request.command !== 'autonomy' && request.command !== 'schedule') {
+      if (specOf(request).producesRun) {
         if (index.get === undefined) index.ingest?.(result.id);
         else if (!(await this.waitIndexed(index, result.id))) {
           this.errors.set(`launch:${result.id}`, {

@@ -205,7 +205,7 @@ export function matchActions<A extends ActionView>(actions: readonly A[], query:
   });
 }
 
-// ---------- Groupe « Runs » : raccourcis vers la liste des runs déjà filtrée (#79, ADR-0034 §5 ; ex-« Historique », ADR-0058) ----------
+// ---------- Groupe « Runs » : raccourcis vers la liste des runs déjà filtrée (#79, ADR-0034 §5 ; ex-« Historique », ADR-0059) ----------
 
 export interface HistoryShortcut {
   /** Valeur cmdk de la ligne, `history:…` : ne heurte aucune autre ligne de la palette. */
@@ -330,7 +330,7 @@ export function subjectCommands(subject: PaletteSubject | null): SubjectCommand[
   return commands;
 }
 
-// ---------- Groupe « Écran » : les quatre onglets, « À décider » et le run en cours (#41, ADR-0038, ADR-0058) ----------
+// ---------- Groupe « Écran » : les quatre onglets, « À décider » et le run en cours (#41, ADR-0038, ADR-0059) ----------
 
 export interface DecideCommand {
   id: 'cmd:decide' | 'cmd:live' | `cmd:screen:${string}`;
@@ -343,7 +343,7 @@ export interface DecideCommand {
 }
 
 /**
- * Les quatre onglets de la barre haute (ADR-0058), pour y aller au clavier : Accueil, Lancer, Runs, Sujets. Le libellé est
+ * Les quatre onglets de la barre haute (ADR-0059), pour y aller au clavier : Accueil, Lancer, Runs, Sujets. Le libellé est
  * celui de l'onglet, la deuxième ligne dit ce qu'on y trouve.
  */
 export function screenCommands(): DecideCommand[] {
@@ -373,7 +373,7 @@ export function decideCommand(total: number | null): DecideCommand {
 }
 
 /**
- * Entrée « Run en cours » : ouvre le run qui tourne, étape par étape (l'onglet « Run en direct » a quitté la barre, ADR-0058).
+ * Entrée « Run en cours » : ouvre le run qui tourne, étape par étape (l'onglet « Run en direct » a quitté la barre, ADR-0059).
  * `runId` nul : aucun run ne tourne, la ligne le dit et n'ouvre rien.
  */
 export function liveCommand(runId: string | null): DecideCommand {

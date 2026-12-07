@@ -1,4 +1,4 @@
-// Pastilles de lien d'un sujet (#131, ADR-0058) : Jira, Notion, « sans Notion », « Suivi · écart ». Les mêmes dans la liste
+// Pastilles de lien d'un sujet (#131, ADR-0059) : Jira, Notion, « sans Notion », « Suivi · écart ». Les mêmes dans la liste
 // Sujets et dans l'en-tête de la fiche. Jira vient de `jiraBrowseUrl` (configuration, ADR-0026 : sans elle la clé reste du
 // texte), Notion de la ligne `notion` du sujet ; les deux s'ouvrent dans un nouvel onglet.
 import type { ReactNode } from 'react';

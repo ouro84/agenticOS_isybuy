@@ -26,36 +26,37 @@ import { PREPARE_DIR_NAME } from '../runners/prepare.ts';
 import { acquireQueueLock, LOCK_WAIT_MS, LockTimeoutError, withQueueLock } from './lock.ts';
 import { runIdTime, scanRecentRuns } from './queue.ts';
 import { isFinal } from './status.ts';
-import { isForeignHost, isRunIdShape, normalizeMeta, runPath, runsDir, writeJsonAtomic } from './store.ts';
+import { listRuns, readRunMeta } from './reader.ts';
+import { isForeignHost, isRunIdShape, runPath, runsDir, writeJsonAtomic } from './store.ts';
 import type { RunMeta } from './store.ts';
 import { isSafeRelPath, isTooLarge, readRetention, RETENTION_FILE, TRANSCRIPT_FILE, TRANSCRIPT_GZ_FILE } from './transcript.ts';
 import type { RetentionRecord } from './transcript.ts';
 
 export const DAY_MS = 86_400_000;
-export const GZ_SUFFIX = '.gz';
+const GZ_SUFFIX = '.gz';
 /** Dossier préparé en cours de suppression : renommé d'abord, pour disparaître d'un coup aux yeux des lecteurs. */
 export const PREPARE_PURGE_DIR = '.prepare.purge';
 /** Profondeur maximale parcourue dans `prepare/`. */
 const MAX_PREPARE_DEPTH = 4;
 /** Tentatives sur EBUSY, EPERM, EACCES (OneDrive, antivirus) : 8 × 250 ms, sous les 20 s d'attente du verrou. */
-export const RETRY_ATTEMPTS = 8;
-export const RETRY_DELAY_MS = 250;
+const RETRY_ATTEMPTS = 8;
+const RETRY_DELAY_MS = 250;
 const TRANSIENT = new Set(['EBUSY', 'EPERM', 'EACCES']);
 /** Pause hors du verrou de la file entre deux sections critiques d'une passe : un CLI qui attend le verrou passe. */
-export const LOCK_PAUSE_MS = 100;
+const LOCK_PAUSE_MS = 100;
 /** Au-delà de ce nombre de runs à purger en une passe, aucune suppression (horloge ou seuils suspects). */
-export const MAX_DELETES_PER_PASS = 200;
+const MAX_DELETES_PER_PASS = 200;
 /** Temporaire de la rétention laissé par un process tué : supprimé à partir de cet âge. */
-export const STALE_TEMP_MS = DAY_MS;
+const STALE_TEMP_MS = DAY_MS;
 /** Une date de fin ou de création au-delà de `now` + cette marge écarte le run (horloge). */
 const CLOCK_TOLERANCE_MS = 5 * 60_000;
 /** Plafond d'un fichier préparé décompressé pour une suite (garde-fou contre une bombe de décompression). */
-export const RESTORE_MAX_BYTES = 64 * 1024 * 1024;
+const RESTORE_MAX_BYTES = 64 * 1024 * 1024;
 
 /** Temporaire de compression (`<nom>.gz.<pid>.tmp`) et de restauration (`<nom>.<pid>.gunzip.tmp`) : motifs stricts. */
 const COMPRESS_TEMP = /^.+\.gz\.\d{1,10}\.tmp$/;
 const RESTORE_TEMP = /^.+\.\d{1,10}\.gunzip\.tmp$/;
-export const isRetentionTemp = (name: string) => COMPRESS_TEMP.test(name) || RESTORE_TEMP.test(name);
+const isRetentionTemp = (name: string) => COMPRESS_TEMP.test(name) || RESTORE_TEMP.test(name);
 
 export const PRUNE_BUSY = 'une autre passe de rétention tourne déjà sur ce dossier de runs : aucune action';
 
@@ -64,13 +65,13 @@ export interface RetentionPolicy {
   deleteAfterDays: number;
 }
 
-export interface PrepareFileInfo {
+interface PrepareFileInfo {
   /** Chemin relatif dans `prepare/`, séparateur `/`. */
   rel: string;
   size: number;
 }
 
-export interface TempFileInfo {
+interface TempFileInfo {
   /** Chemin relatif dans le dossier du run, séparateur `/` (`transcript.jsonl.gz.123.tmp`, `prepare/a.json.gz.123.tmp`). */
   file: string;
   size: number;
@@ -95,7 +96,7 @@ export interface RunInventory {
   temps?: TempFileInfo[];
 }
 
-export type RetentionAction =
+type RetentionAction =
   /** `file` : `transcript.jsonl` ou `prepare/<rel>`. */
   | { kind: 'compress'; runId: string; file: string; bytes: number }
   | { kind: 'delete-transcript'; runId: string; files: string[]; bytes: number }
@@ -103,9 +104,9 @@ export type RetentionAction =
   /** `file` : temporaire abandonné, relatif au dossier du run. */
   | { kind: 'remove-temp'; runId: string; file: string; bytes: number };
 
-export type SkipReason = 'en-cours' | 'meta-illisible' | 'autre-machine' | 'suite-en-cours' | 'horloge' | 'lien';
+type SkipReason = 'en-cours' | 'meta-illisible' | 'autre-machine' | 'suite-en-cours' | 'horloge' | 'lien';
 
-export interface RetentionPlan {
+interface RetentionPlan {
   now: string;
   policy: RetentionPolicy;
   examined: number;
@@ -137,7 +138,7 @@ export function runAgeMs(meta: Pick<RunMeta, 'endedAt' | 'createdAt'>, now: numb
 }
 
 /** `endedAt` ou `createdAt` dans le futur (au-delà d'une marge de 5 min) : horloge déréglée, run écarté. */
-export function isFutureDated(meta: Pick<RunMeta, 'endedAt' | 'createdAt'>, now: number): boolean {
+function isFutureDated(meta: Pick<RunMeta, 'endedAt' | 'createdAt'>, now: number): boolean {
   return [parseTime(meta.endedAt), parseTime(meta.createdAt)].some((time) => !Number.isNaN(time) && time > now + CLOCK_TOLERANCE_MS);
 }
 
@@ -294,32 +295,15 @@ function walkPrepare(dir: string): { files: PrepareFileInfo[]; temps: TempFileIn
 }
 
 /** Fichiers ordinaires de `prepare/` (relatifs, `/`), temporaires exclus ; profondeur bornée, liens ni suivis ni listés. */
-export function listPrepareFiles(dir: string): PrepareFileInfo[] {
+function listPrepareFiles(dir: string): PrepareFileInfo[] {
   return walkPrepare(dir).files;
-}
-
-function readMetaQuietly(id: string): RunMeta | null {
-  try {
-    const content = readFileSync(runPath(id, 'meta.json'), 'utf8');
-    return normalizeMeta(JSON.parse(content.charCodeAt(0) === 0xfeff ? content.slice(1) : content));
-  } catch {
-    return null;
-  }
 }
 
 /** Inventaire de `runs/` : lit meta.json, retention.json et la taille des fichiers ; n'écrit rien. */
 export function scanRetention(dir: string = runsDir()): RunInventory[] {
-  let entries;
-  try {
-    entries = readdirSync(dir, { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw error;
-  }
+  const listed = listRuns({ dir, directoriesOnly: true, accept: isRunIdShape, listError: 'throw' });
   const runs: RunInventory[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory() || !isRunIdShape(entry.name)) continue;
-    const id = entry.name;
+  for (const id of listed.ok ? listed.names : []) {
     if (!isRealDir(runPath(id))) continue;
     const prepareDir = runPath(id, PREPARE_DIR_NAME);
     const purgeDir = runPath(id, PREPARE_PURGE_DIR);
@@ -346,7 +330,7 @@ export function scanRetention(dir: string = runsDir()): RunInventory[] {
     }
     runs.push({
       id,
-      meta: readMetaQuietly(id),
+      meta: readRunMeta(id),
       transcript: { plain: sizeOf(runPath(id, TRANSCRIPT_FILE)), gz: sizeOf(runPath(id, TRANSCRIPT_GZ_FILE)) },
       prepare,
       purgeLeftover: !linked && isRealDir(purgeDir),
@@ -362,7 +346,7 @@ export function scanRetention(dir: string = runsDir()): RunInventory[] {
  * `file` est-il sous `runs/<id>/` sans traverser de lien ? Chaque dossier intermédiaire est un vrai dossier (lstat), et
  * le chemin réel de son parent reste sous le chemin réel du dossier du run. Rend la raison d'un refus, sinon null.
  */
-export function checkInsideRun(runId: string, file: string): string | null {
+function checkInsideRun(runId: string, file: string): string | null {
   if (!isRunIdShape(runId)) return 'identifiant de run invalide';
   const root = runPath(runId);
   const rel = path.relative(root, file);
@@ -426,7 +410,7 @@ function removeLink(link: string): void {
 }
 
 /** Supprime une arborescence sans suivre aucun lien : un lien ou une jonction est retiré, sa cible reste intacte. */
-export function removeTreeNoFollow(target: string, sleep: (ms: number) => void = sleepSync): void {
+function removeTreeNoFollow(target: string, sleep: (ms: number) => void = sleepSync): void {
   const attempt = (fn: () => void) => {
     for (let tries = 1; ; tries++) {
       try {
@@ -499,13 +483,13 @@ function probe(ops: FsOps, file: string): { size: number; mtimeMs: number; isFil
   }
 }
 
-export type FileResult =
+type FileResult =
   | { ok: true; before: number; after: number }
   /** `kept` : la copie vérifiée existe mais l'original n'a pas pu être retiré (les deux restent lisibles). */
   | { ok: false; reason: string; kept?: boolean };
 
 /** Compression préparée hors du verrou : temporaire vérifié (ou copie existante vérifiée), rien de renommé encore. */
-export interface StagedCompression {
+interface StagedCompression {
   source: string;
   target: string;
   /** null : la copie `.gz` existait déjà et décompresse à l'identique ; il ne reste qu'à retirer l'original. */
@@ -515,7 +499,7 @@ export interface StagedCompression {
   packed: number;
 }
 
-export interface CompressOptions {
+interface CompressOptions {
   /** La copie `<source>.gz` déjà présente est-elle de la rétention (transcript, ou fichier listé dans `preparedGz`) ? */
   owned?: boolean;
 }
@@ -525,7 +509,7 @@ export interface CompressOptions {
  * (octets identiques). Un `.gz` déjà présent n'est jamais écrasé : s'il est de la rétention (`owned`) et décompresse à
  * l'identique, la suite se contente de retirer l'original ; sinon, refus. Jamais d'exception.
  */
-export function stageCompression(source: string, ops: FsOps = nodeFsOps, options: CompressOptions = {}): StagedCompression | (FileResult & { ok: false }) {
+function stageCompression(source: string, ops: FsOps = nodeFsOps, options: CompressOptions = {}): StagedCompression | (FileResult & { ok: false }) {
   const target = `${source}${GZ_SUFFIX}`;
   let data: Buffer;
   let before: { size: number; mtimeMs: number; isFile: boolean };
@@ -576,7 +560,7 @@ export function stageCompression(source: string, ops: FsOps = nodeFsOps, options
 }
 
 /** Abandonne une compression préparée : le temporaire est retiré, l'original n'a pas bougé. */
-export function abandonCompression(staged: StagedCompression, ops: FsOps = nodeFsOps): void {
+function abandonCompression(staged: StagedCompression, ops: FsOps = nodeFsOps): void {
   if (staged.temp !== null) quietUnlink(ops, staged.temp);
 }
 
@@ -584,7 +568,7 @@ export function abandonCompression(staged: StagedCompression, ops: FsOps = nodeF
  * Seconde moitié, sous le verrou pour `prepare/` : original inchangé (taille et date, toujours un fichier ordinaire),
  * cible toujours absente, renommage, puis suppression de l'original. Jamais d'exception.
  */
-export function commitCompression(staged: StagedCompression, ops: FsOps = nodeFsOps): FileResult {
+function commitCompression(staged: StagedCompression, ops: FsOps = nodeFsOps): FileResult {
   try {
     const after = probe(ops, staged.source);
     if (after === null || !after.isFile || after.size !== staged.before.size || after.mtimeMs !== staged.before.mtimeMs) {
@@ -671,7 +655,7 @@ export function decompressFile(gzFile: string, ops: FsOps = nodeFsOps, maxBytes 
 
 // --- exécution ---
 
-export interface ActionOutcome {
+interface ActionOutcome {
   action: RetentionAction;
   ok: boolean;
   /** Octets libérés (original moins compressé, ou taille supprimée). */
@@ -679,7 +663,7 @@ export interface ActionOutcome {
   reason: string | null;
 }
 
-export interface RetentionReport {
+interface RetentionReport {
   outcomes: ActionOutcome[];
   /** Actions sautées à l'exécution : une suite a démarré entre le plan et l'action. */
   deferred: Array<{ runId: string; reason: SkipReason }>;
@@ -687,7 +671,7 @@ export interface RetentionReport {
   refused?: string | null;
 }
 
-export interface ExecuteOptions {
+interface ExecuteOptions {
   ops?: FsOps;
   /** Attente du verrou de la file pour chaque section critique (défaut 20 s). */
   lockWaitMs?: number;
@@ -953,7 +937,7 @@ export function preparedDirsOf(snapshot: Action, runIds: ReadonlyArray<string | 
 }
 
 /** Budget de temps de la vérification faite sous le verrou de la file avant la création d'une suite. */
-export const RESTORE_GUARD_BUDGET_MS = 2_000;
+const RESTORE_GUARD_BUDGET_MS = 2_000;
 
 /** Fichiers compressés par la rétention dans `prepare/` (entrées sûres de `retention.json`) ; null sans dossier. */
 function listedPrepared(runId: string, warn: (line: string) => void): { dir: string; record: RetentionRecord | null; entries: Array<{ rel: string; gz: string }> } | string | null {

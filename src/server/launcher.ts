@@ -223,91 +223,14 @@ export interface CliExit {
  * puis `--detach` et `--registry` en dernier, parce que la dernière occurrence l'emporte dans `parseRunArgs`.
  * Une suite : `continue <id> --detach --registry <fichier>`, sans consigne (elle passe par stdin) ; une autorisation y
  * ajoute `--allow <numéros>` (entiers validés par la route, jamais un texte venu d'un CR) et `--expect <empreinte>`.
+ * Le détail de chaque commande vit dans son descripteur (`COMMANDS`).
  */
 export function cliArgs(request: LaunchRequest, cliPath = CLI_PATH): string[] {
-  // `--` avant l'id : un nom de dossier qui commence par `-` reste un id, jamais une option (revue 03-03).
-  if (request.command === 'continue') return [cliPath, 'continue', '--detach', '--registry', request.registryFile, '--', request.runId];
-  if (request.command === 'subject-new') {
-    return [
-      cliPath, 'sujet', 'new', `--titre=${request.title}`, `--parcours=${request.journeyId}`,
-      ...(request.notion !== null ? [`--notion=${request.notion}`] : []),
-      ...(request.jiraKey !== null ? [`--jira=${request.jiraKey}`] : []),
-      ...(request.jiraKeys ?? []).map((key) => `--jira=${key}`),
-      ...(request.documents ?? []).map((doc) => `--document=${doc.title === null ? '' : `${doc.title}|`}${doc.url}`),
-      ...(request.id !== undefined ? [`--id=${request.id}`] : []),
-      '--registry', request.registryFile,
-    ];
-  }
-  if (request.command === 'autonomy') {
-    if ('pause' in request) return [cliPath, 'autonomie', `--pause=${request.pause ? 'on' : 'off'}`, '--registry', request.registryFile];
-    const option = 'niveau' in request ? `--niveau=${request.niveau}` : 'accorder' in request ? `--accorder=${request.accorder}` : `--retirer=${request.retirer}`;
-    return [cliPath, 'autonomie', option, '--registry', request.registryFile, '--', request.actionId];
-  }
-  if (request.command === 'schedule') {
-    const options: string[] = [];
-    if (request.op === 'set') {
-      const f = request.frequency;
-      options.push(`--modele=${f.type}`);
-      if (f.type === 'quotidien' || f.type === 'jours-ouvres') options.push(`--heure=${f.heure}`);
-      else if (f.type === 'hebdomadaire') options.push(`--heure=${f.heure}`, `--jours=${f.jours.join(',')}`, `--semaines=${f.semaines}`);
-      else options.push(`--heures=${f.heures}`, `--debut=${f.debut}`, `--fin=${f.fin}`, `--jours=${f.jours}`);
-      for (const [name, value] of request.params) options.push(`--param=${name}=${value}`);
-    }
-    // `--` avant l'action : un identifiant ne passe jamais pour une option.
-    return [cliPath, 'schedule', request.op, ...options, '--registry', request.registryFile, '--', request.actionId];
-  }
-  if (request.command === 'subject-link') return [cliPath, 'sujet', 'lier', `--notion=${request.notion}`, '--', request.subjectId];
-  if (request.command === 'subject-followup-close') return [cliPath, 'sujet', 'suivi', 'clore', '--', request.subjectId, request.versionId];
-  if (request.command === 'subject-attach') {
-    return [
-      cliPath, 'sujet', 'attach',
-      ...(request.url !== undefined ? [`--url=${request.url}`] : []),
-      ...(request.title !== undefined ? [`--titre=${request.title}`] : []),
-      ...(request.file !== undefined ? [`--fichier=${request.file}`] : []),
-      ...(request.name !== undefined ? [`--nom=${request.name}`] : []),
-      '--', request.subjectId,
-    ];
-  }
-  if (request.command === 'subject-mark') {
-    // `--` avant les positionnels : un id ne peut jamais passer pour une option.
-    return [
-      cliPath, 'sujet', 'marquer', ...(request.state === null ? ['--annuler'] : []), '--registry', request.registryFile,
-      '--', request.subjectId, request.stepId, ...(request.state === null ? [] : [request.state]),
-    ];
-  }
-  if (request.command === 'send-questions') {
-    return [
-      cliPath, 'run', request.actionId, `--questions-from=${request.originRunId}`, `--expect=${request.expect}`, '--detach', '--registry', request.registryFile,
-    ];
-  }
-  if (request.command === 'authorize') {
-    return [
-      cliPath, 'continue', '--allow', request.allow.join(','), '--expect', request.expect, '--detach', '--registry', request.registryFile, '--', request.runId,
-    ];
-  }
-  return [
-    cliPath, 'run', request.actionId,
-    ...Object.entries(request.params).map(([name, value]) => `--${name}=${value}`),
-    ...(request.replayOf !== undefined ? [`--replay-of=${request.replayOf}`] : []),
-    ...(request.subjectId !== undefined ? [`--sujet=${request.subjectId}`] : []),
-    ...(request.pieces ?? []).map((piece) => `--piece=${piece}`),
-    ...(request.model !== undefined ? [`--modele=${request.model}`] : []),
-    '--detach', '--registry', request.registryFile,
-  ];
+  return specOf(request).args(request, cliPath);
 }
 
 /** Désignation d'une requête dans le journal du serveur : jamais la consigne. */
-const describe = (request: LaunchRequest) => {
-  if (request.command === 'subject-new') return 'la création d’un sujet';
-  if (request.command === 'subject-link') return `le rattachement Notion de ${request.subjectId}`;
-  if (request.command === 'subject-attach') return `l’ajout d’une pièce à ${request.subjectId}`;
-  if (request.command === 'subject-followup-close') return `la clôture du suivi ${request.subjectId}/${request.versionId}`;
-  if (request.command === 'subject-mark') return `le marquage de ${request.subjectId}/${request.stepId}`;
-  if (request.command === 'autonomy') return 'pause' in request ? 'la pause autonome' : `l’autonomie de ${request.actionId}`;
-  if (request.command === 'schedule') return `la planification de ${request.actionId}`;
-  if (request.command === 'send-questions') return `l’envoi des questions de ${request.originRunId}`;
-  return request.command === 'continue' || request.command === 'authorize' ? `la suite de ${request.runId}` : request.actionId;
-};
+const describe = (request: LaunchRequest) => specOf(request).describe(request);
 
 /** Longueur majorée de la ligne de commande Windows : chaque argument compte 3 de plus (deux guillemets et l'espace que libuv insère), et 1 de plus par `"` et `\`. */
 export function commandLineLength(args: readonly string[]): number {
@@ -341,213 +264,347 @@ export function usageMessage(stderr: string): string {
   return truncateUtf8(message === '' ? 'paramètres refusés par le CLI' : message, MAX_ERROR_BYTES);
 }
 
+/** Traduction d'une sortie de CLI qui a bien démarré (le `spawnError` est jugé avant, par `translateCliExit`). */
+type ExitTranslator = (exit: CliExit) => LaunchResult;
+
+const RUN_FAMILY_FAILED = 'le CLI a échoué';
+const TIMED_OUT: LaunchResult = { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
+
 /**
- * Traduction pure de la sortie du CLI (`--detach`) en réponse. Seul le code 2 laisse passer du stderr au client ;
- * une pile ou tout autre stderr reste dans le journal du serveur. Code 4 : doublon refusé par le CLI, qui fait foi
- * (ADR-0011) → 409 avec l'id du run existant ; code 1 sans id : verrou de la file non obtenu ou CLI en échec → 503.
+ * Règle de traduction des commandes qui créent un run (`run`, `continue`, `authorize`, `send-questions`) : id sur la ligne
+ * `Run <id>`, doublon refusé par le CLI (code 4, ADR-0011) → 409 avec l'id du run existant, code 1 sans id (verrou de la
+ * file non obtenu, CLI en échec) → 503. Seul le code 2 laisse passer du stderr au client.
  */
-export function translateCliExit(
-  exit: CliExit, command: 'run' | 'continue' | 'authorize' | 'subject-new' | 'send-questions' | 'subject-mark' | 'subject-link' | 'subject-attach' | 'subject-followup-close' | 'autonomy' | 'schedule' = 'run',
-): LaunchResult {
-  if (exit.spawnError) return { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' };
-  if (command === 'autonomy') return translateAutonomy(exit);
-  if (command === 'schedule') return translateSchedule(exit);
-  if (command === 'subject-new') return translateSubjectNew(exit);
-  if (command === 'subject-mark') return translateSubjectMark(exit);
-  if (command === 'subject-followup-close') return translateFollowupClose(exit);
-  if (command === 'subject-link') return translateSubjectLink(exit);
-  if (command === 'subject-attach') return translateSubjectAttach(exit);
-  // Le serveur a déjà validé corps et consigne : un code 2 de `continue` est une précondition (run non continuable).
-  if (command === 'continue' && exit.code === 2 && !exit.timedOut) {
-    return { ok: false, status: 409, error: 'continuation impossible', reason: usageMessage(exit.stderr).replace(/^Continuer impossible : /, '') };
-  }
-  // Autoriser : un refus motivé (« Autoriser impossible : <raison> », aucun run créé) est une précondition → 409 ;
-  // tout autre code 2 est un usage refusé (400).
-  if (command === 'authorize' && exit.code === 2 && !exit.timedOut) {
-    const message = usageMessage(exit.stderr);
-    if (message.startsWith(AUTHORIZE_REFUSAL)) {
-      return { ok: false, status: 409, error: 'autorisation impossible', code: 'cli-refused', reason: message.slice(AUTHORIZE_REFUSAL.length) };
-    }
-  }
-  // Envoi : « Envoi impossible : <raison> » (code 2, aucun run créé) est une précondition → 409 ; tout autre code 2 reste un 400.
-  if (command === 'send-questions' && exit.code === 2 && !exit.timedOut) {
-    const message = usageMessage(exit.stderr);
-    if (message.startsWith(SEND_REFUSAL)) {
-      return { ok: false, status: 409, error: 'envoi impossible', code: 'cli-refused', reason: message.slice(SEND_REFUSAL.length) };
-    }
-  }
-  // Lancement : un refus sur une pièce choisie (supprimée entre l'affichage et le clic, hors forme…) est étiqueté pour que le client relise les pièces.
-  if (command === 'run' && exit.code === 2 && !exit.timedOut) {
-    const message = usageMessage(exit.stderr);
-    if (message.startsWith(PIECES_REFUSAL)) return { ok: false, status: 400, error: message, code: 'pieces' };
+interface RunFamilyRule {
+  /** Refus du CLI sur code 2 (hors délai) qui a sa propre réponse ; `undefined` : usage refusé générique (400). */
+  refusal?: (message: string) => LaunchResult | undefined;
+  /** Message du 409 d'un doublon (code 4). */
+  duplicateError: string;
+  /** Code 3 (verdict non OK) avec id : la suite est lancée quand même. */
+  startedOnExit3?: boolean;
+}
+
+function translateRunFamily(exit: CliExit, rule: RunFamilyRule): LaunchResult {
+  if (exit.code === 2 && !exit.timedOut && rule.refusal) {
+    const refused = rule.refusal(usageMessage(exit.stderr));
+    if (refused) return refused;
   }
   const id = exit.stdout.match(RUN_LINE)?.[1];
   if (exit.timedOut) {
     // Id déjà lu : le run existe et son worker tourne, seul le CLI traînait.
-    return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
+    return id ? { ok: true, id } : TIMED_OUT;
   }
-  // Autoriser : 0 ou 3 (verdict non OK) disent la suite lancée.
-  if (exit.code === 0 || (exit.code === 3 && command === 'authorize' && id)) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas rendu d’id' };
+  if (exit.code === 0 || (exit.code === 3 && rule.startedOnExit3 && id)) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas rendu d’id' };
   if (exit.code === 2) return { ok: false, status: 400, error: usageMessage(exit.stderr) };
   if (exit.code === 1 && id) return { ok: false, status: 500, error: 'le worker n’a pas pu démarrer', runId: id };
-  if (exit.code === 4) {
-    const error = command === 'run'
-      ? 'un run identique est déjà en cours'
-      : command === 'send-questions' ? 'un envoi des questions de ce run est déjà en cours' : 'une suite de ce run est déjà en cours';
-    return { ok: false, status: 409, error, runId: exit.stdout.match(DUPLICATE_LINE)?.[1] ?? null };
-  }
+  if (exit.code === 4) return { ok: false, status: 409, error: rule.duplicateError, runId: exit.stdout.match(DUPLICATE_LINE)?.[1] ?? null };
   if (exit.code === 1) return { ok: false, status: 503, error: 'file d’attente occupée ou CLI en échec, réessayer' };
-  return { ok: false, status: 503, error: 'le CLI a échoué' };
+  return { ok: false, status: 503, error: RUN_FAMILY_FAILED };
 }
+
+/**
+ * Règle de traduction des commandes qui n'écrivent qu'un fichier (sujets, autonomie, planification) : une ligne de stdout
+ * (ou un id fixe) dit le succès, code 2 = refus ou usage refusé, le reste → 503. Un délai dépassé ne vaut succès que si la
+ * ligne a déjà été lue.
+ */
+interface LineRule {
+  /** Motif de la ligne de sortie ; son premier groupe est l'id rendu. Absent : id fixe `fixedId`, jamais lu au délai. */
+  line?: RegExp;
+  fixedId?: string;
+  /** Message du 503 d'un code 0 sans ligne. */
+  noIdError: string;
+  /** Réponse à un code 2 : refus motivé ou usage refusé, selon le message du CLI. */
+  onUsage: (message: string) => LaunchResult;
+  /** Réponse à un code 1 qui a son propre texte ; `undefined` : échec générique. */
+  onFailure?: (message: string) => LaunchResult | undefined;
+}
+
+const NO_CONFIRMATION = 'le CLI n’a pas rendu de confirmation';
+
+function translateLine(exit: CliExit, rule: LineRule): LaunchResult {
+  const id = rule.line ? exit.stdout.match(rule.line)?.[1] : undefined;
+  if (exit.timedOut) return id ? { ok: true, id } : TIMED_OUT;
+  if (exit.code === 0) {
+    const done = id ?? rule.fixedId;
+    return done ? { ok: true, id: done } : { ok: false, status: 503, error: rule.noIdError };
+  }
+  if (exit.code === 2) return rule.onUsage(usageMessage(exit.stderr));
+  if (exit.code === 1 && rule.onFailure) {
+    const failed = rule.onFailure(usageMessage(exit.stderr));
+    if (failed) return failed;
+  }
+  return { ok: false, status: 503, error: RUN_FAMILY_FAILED };
+}
+
+/** Refus motivé (stderr qui commence par `prefix`) → `status` `cli-refused` avec la raison ; tout autre code 2 → usage refusé (400). */
+const prefixedRefusal = (prefix: string, status: 409 | 422, error: string) => (message: string): LaunchResult => (
+  message.startsWith(prefix)
+    ? { ok: false, status, error, code: 'cli-refused', reason: message.slice(prefix.length) }
+    : { ok: false, status: 400, error: message }
+);
 
 const SUBJECT_LINE = /^Sujet (\S+)/m;
 /** Début du refus du CLI quand le dossier du sujet existe déjà (code 2, stderr). */
 export const SUBJECT_TAKEN = 'Sujet déjà existant';
 
-/** `sujet new` : id sur la ligne `Sujet <id>` ; code 2 = refus motivé (id pris → 409 `taken`, sinon 422) ; le reste est une panne. */
-function translateSubjectNew(exit: CliExit): LaunchResult {
-  const id = exit.stdout.match(SUBJECT_LINE)?.[1];
-  if (exit.timedOut) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
-  if (exit.code === 0) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas rendu d’id' };
-  if (exit.code === 2) {
-    const message = usageMessage(exit.stderr);
-    if (message.startsWith(SUBJECT_TAKEN)) return { ok: false, status: 409, error: message, code: 'taken' };
-    return { ok: false, status: 422, error: message };
-  }
-  return { ok: false, status: 503, error: 'le CLI a échoué' };
-}
-
 const MARK_LINE = /^Marque (\S+)/m;
 /** Début du refus de précondition de `sujet marquer` (code 2, stderr). */
 export const MARK_REFUSAL = 'Marquage impossible : ';
-
-/**
- * `sujet marquer` : ligne `Marque <id> <étape> …` sur stdout ; code 2 « Marquage impossible : … » = précondition → 409
- * `cli-refused` avec la raison, tout autre code 2 = usage refusé (400) ; code 1 (verrou non obtenu, écriture impossible),
- * délai dépassé et le reste → 503. Le serveur relit etapes.json après la sortie : seul le succès compte ici.
- */
-function translateSubjectMark(exit: CliExit): LaunchResult {
-  const id = exit.stdout.match(MARK_LINE)?.[1];
-  if (exit.timedOut) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
-  if (exit.code === 0) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas rendu de confirmation' };
-  if (exit.code === 2) {
-    const message = usageMessage(exit.stderr);
-    if (message.startsWith(MARK_REFUSAL)) {
-      return { ok: false, status: 409, error: 'marquage impossible', code: 'cli-refused', reason: message.slice(MARK_REFUSAL.length) };
-    }
-    return { ok: false, status: 400, error: message };
-  }
-  return { ok: false, status: 503, error: 'le CLI a échoué' };
-}
 
 const CLOSE_LINE = /^Clôture demandée : (\S+)/m;
 /** Début du refus de précondition de `sujet suivi clore` (code 2, stderr). */
 export const CLOSE_REFUSAL = 'Clôture impossible : ';
 
-/**
- * `sujet suivi clore` : ligne `Clôture demandée : <sujet> <version>` sur stdout ; code 2 « Clôture impossible : … » =
- * précondition → 409 `cli-refused` avec la raison, tout autre code 2 = usage refusé (400) ; le reste → 503.
- */
-function translateFollowupClose(exit: CliExit): LaunchResult {
-  const id = exit.stdout.match(CLOSE_LINE)?.[1];
-  if (exit.timedOut) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
-  if (exit.code === 0) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas rendu de confirmation' };
-  if (exit.code === 2) {
-    const message = usageMessage(exit.stderr);
-    if (message.startsWith(CLOSE_REFUSAL)) {
-      return { ok: false, status: 409, error: 'clôture impossible', code: 'cli-refused', reason: message.slice(CLOSE_REFUSAL.length) };
-    }
-    return { ok: false, status: 400, error: message };
-  }
-  return { ok: false, status: 503, error: 'le CLI a échoué' };
-}
-
 /** Début du refus motivé de `agenticos autonomie` (code 2, stderr) ; même texte que `AUTONOMY_PREFIX`. */
 export const AUTONOMY_REFUSAL = 'Autonomie impossible : ';
-
-/**
- * `agenticos autonomie` : code 0 = écrit (ou déjà dans cet état) ; code 2 « Autonomie impossible : … » = refus motivé → 409
- * `cli-refused` ; autre code 2 = usage refusé (400) ; le reste → 503. Le serveur relit le fichier après la sortie.
- */
-function translateAutonomy(exit: CliExit): LaunchResult {
-  if (exit.timedOut) return { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
-  if (exit.code === 0) return { ok: true, id: 'autonomie' };
-  if (exit.code === 2) {
-    const message = usageMessage(exit.stderr);
-    if (message.startsWith(AUTONOMY_REFUSAL)) {
-      return { ok: false, status: 409, error: 'réglage refusé', code: 'cli-refused', reason: message.slice(AUTONOMY_REFUSAL.length) };
-    }
-    return { ok: false, status: 400, error: message };
-  }
-  return { ok: false, status: 503, error: 'le CLI a échoué' };
-}
 
 /** Début d'un refus ou d'un échec motivé de `agenticos schedule` (stderr) ; même texte que `SCHEDULE_PREFIX`. */
 export const SCHEDULE_REFUSAL = 'Planification impossible : ';
 
-/**
- * `agenticos schedule` : code 0 = fait (ou déjà dans cet état) ; code 2 « Planification impossible : … » = refus motivé → 409
- * `cli-refused` avec la raison, autre code 2 = usage refusé (400) ; code 1 avec la même ligne = échec du Planificateur → 503 avec
- * la raison (déjà nettoyée par le CLI : jamais de chemin) ; le reste → 503. Le serveur relit le Planificateur après la sortie.
- */
-function translateSchedule(exit: CliExit): LaunchResult {
-  if (exit.timedOut) return { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
-  if (exit.code === 0) return { ok: true, id: 'planification' };
-  const message = usageMessage(exit.stderr);
-  if (exit.code === 2) {
-    if (message.startsWith(SCHEDULE_REFUSAL)) {
-      return { ok: false, status: 409, error: 'planification refusée', code: 'cli-refused', reason: message.slice(SCHEDULE_REFUSAL.length) };
-    }
-    return { ok: false, status: 400, error: message };
-  }
-  if (exit.code === 1 && message.startsWith(SCHEDULE_REFUSAL)) {
-    return { ok: false, status: 503, error: 'le Planificateur n’a pas pu écrire', reason: message.slice(SCHEDULE_REFUSAL.length) };
-  }
-  return { ok: false, status: 503, error: 'le CLI a échoué' };
-}
-
 const LINK_LINE = /^Sujet (\S+) lié\r?$/m;
 /** Début du refus motivé de `sujet lier` (code 2, stderr). */
 export const LINK_REFUSAL = 'Rattachement impossible : ';
-
-/**
- * `sujet lier` : ligne `Sujet <id> lié` sur stdout ; code 2 « Rattachement impossible : … » = refus motivé → 422
- * `cli-refused` avec la raison, tout autre code 2 = usage refusé (400) ; code 1 (verrou non obtenu, écriture impossible),
- * délai dépassé sans ligne et le reste → 503. Le serveur relit sujet.yaml après la sortie : seul le succès compte ici.
- */
-function translateSubjectLink(exit: CliExit): LaunchResult {
-  const id = exit.stdout.match(LINK_LINE)?.[1];
-  if (exit.timedOut) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
-  if (exit.code === 0) return id ? { ok: true, id } : { ok: false, status: 503, error: 'le CLI n’a pas rendu de confirmation' };
-  if (exit.code === 2) {
-    const message = usageMessage(exit.stderr);
-    if (message.startsWith(LINK_REFUSAL)) {
-      return { ok: false, status: 422, error: 'rattachement impossible', code: 'cli-refused', reason: message.slice(LINK_REFUSAL.length) };
-    }
-    return { ok: false, status: 400, error: message };
-  }
-  return { ok: false, status: 503, error: 'le CLI a échoué' };
-}
 
 const ATTACH_LINE = /^Pièce jointe ajoutée : (.+?)\r?$/m;
 /** Début du refus motivé de `sujet attach` (code 2, stderr). */
 export const ATTACH_REFUSAL = 'Ajout impossible : ';
 
 /**
- * `sujet attach` : ligne `Pièce jointe ajoutée : <nom>` sur stdout (le nom final d'un fichier, l'URL d'un lien) ; le nom
- * revient dans `id`. Code 2 = refus motivé → 422 `cli-refused`, avec le message du CLI (type refusé, sujet clos, doublon
- * impossible…) ; code 1 (verrou non obtenu, écriture impossible), délai dépassé sans ligne et le reste → 503. Le serveur ne
- * relit rien : seul le succès compte ici.
+ * Descripteur d'une commande du CLI : tout ce que le serveur en sait, au même endroit. Une commande nouvelle = un
+ * descripteur dans `COMMANDS` (et son type de requête dans `LaunchRequest`).
+ *
+ * Les arguments viennent toujours de valeurs validées par la route, jamais d'un texte relu d'un fichier (ADR-0015) ; un
+ * identifiant est précédé de `--` pour ne jamais passer pour une option.
  */
-function translateSubjectAttach(exit: CliExit): LaunchResult {
-  const name = exit.stdout.match(ATTACH_LINE)?.[1];
-  if (exit.timedOut) return name ? { ok: true, id: name } : { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' };
-  if (exit.code === 0) return name ? { ok: true, id: name } : { ok: false, status: 503, error: 'le CLI n’a pas rendu de confirmation' };
-  if (exit.code === 2) {
-    const message = usageMessage(exit.stderr);
-    return { ok: false, status: 422, error: message, code: 'cli-refused', reason: message.startsWith(ATTACH_REFUSAL) ? message.slice(ATTACH_REFUSAL.length) : message };
-  }
-  return { ok: false, status: 503, error: 'le CLI a échoué' };
+interface CommandSpec<R extends LaunchRequest> {
+  /** Arguments passés à node, chemin du CLI compris. */
+  args(request: R, cliPath: string): string[];
+  /** Désignation dans le journal du serveur : jamais la consigne. */
+  describe(request: R): string;
+  /** Consigne écrite sur l'entrée standard du CLI ; `undefined` : pas d'entrée standard. */
+  stdin?(request: R): string;
+  /** Délai du CLI avant qu'il soit tué (le worker détaché, lui, survit). */
+  timeoutMs: number;
+  /** Rend l'id d'un run, attendu dans l'index par la porte ; faux : un id de sujet, de pièce ou de réglage. */
+  producesRun: boolean;
+  /**
+   * Traduit la sortie du CLI en réponse : motif de la ligne de sortie, préfixe et statut du refus. Les motifs et préfixes
+   * sont ceux du CLI ; tout autre stderr reste dans le journal du serveur.
+   */
+  translate: ExitTranslator;
+}
+
+export type CommandName = 'run' | 'continue' | 'authorize' | 'subject-new' | 'send-questions' | 'subject-mark' | 'subject-link'
+  | 'subject-attach' | 'subject-followup-close' | 'autonomy' | 'schedule';
+type RequestOf<K extends CommandName> = K extends 'run' ? RunLaunchRequest : Extract<LaunchRequest, { command: K }>;
+
+export const COMMANDS: { [K in CommandName]: CommandSpec<RequestOf<K>> } = {
+  // Lancement : un refus sur une pièce choisie (supprimée entre l'affichage et le clic, hors forme…) est étiqueté pour que le client relise les pièces.
+  run: {
+    args: (request, cliPath) => [
+      cliPath, 'run', request.actionId,
+      ...Object.entries(request.params).map(([name, value]) => `--${name}=${value}`),
+      ...(request.replayOf !== undefined ? [`--replay-of=${request.replayOf}`] : []),
+      ...(request.subjectId !== undefined ? [`--sujet=${request.subjectId}`] : []),
+      ...(request.pieces ?? []).map((piece) => `--piece=${piece}`),
+      ...(request.model !== undefined ? [`--modele=${request.model}`] : []),
+      '--detach', '--registry', request.registryFile,
+    ],
+    describe: (request) => request.actionId,
+    timeoutMs: LAUNCH_TIMEOUT_MS,
+    producesRun: true,
+    translate: (exit) => translateRunFamily(exit, {
+      refusal: (message) => (message.startsWith(PIECES_REFUSAL) ? { ok: false, status: 400, error: message, code: 'pieces' } : undefined),
+      duplicateError: 'un run identique est déjà en cours',
+    }),
+  },
+  // `--` avant l'id : un nom de dossier qui commence par `-` reste un id, jamais une option (revue 03-03).
+  // Le serveur a déjà validé corps et consigne : un code 2 de `continue` est une précondition (run non continuable).
+  continue: {
+    args: (request, cliPath) => [cliPath, 'continue', '--detach', '--registry', request.registryFile, '--', request.runId],
+    describe: (request) => `la suite de ${request.runId}`,
+    stdin: (request) => request.prompt,
+    timeoutMs: LAUNCH_TIMEOUT_MS,
+    producesRun: true,
+    translate: (exit) => translateRunFamily(exit, {
+      refusal: (message) => ({ ok: false, status: 409, error: 'continuation impossible', reason: message.replace(/^Continuer impossible : /, '') }),
+      duplicateError: 'une suite de ce run est déjà en cours',
+    }),
+  },
+  // Autoriser : un refus motivé (« Autoriser impossible : <raison> », aucun run créé) est une précondition → 409 ; tout
+  // autre code 2 est un usage refusé (400) ; 0 ou 3 (verdict non OK) disent la suite lancée.
+  authorize: {
+    args: (request, cliPath) => [
+      cliPath, 'continue', '--allow', request.allow.join(','), '--expect', request.expect, '--detach', '--registry', request.registryFile, '--', request.runId,
+    ],
+    describe: (request) => `la suite de ${request.runId}`,
+    stdin: (request) => request.note,
+    timeoutMs: LAUNCH_TIMEOUT_MS,
+    producesRun: true,
+    translate: (exit) => translateRunFamily(exit, {
+      refusal: (message) => (message.startsWith(AUTHORIZE_REFUSAL)
+        ? { ok: false, status: 409, error: 'autorisation impossible', code: 'cli-refused', reason: message.slice(AUTHORIZE_REFUSAL.length) }
+        : undefined),
+      duplicateError: 'une suite de ce run est déjà en cours',
+      startedOnExit3: true,
+    }),
+  },
+  // Envoi : « Envoi impossible : <raison> » (code 2, aucun run créé) est une précondition → 409 ; tout autre code 2 reste un 400.
+  'send-questions': {
+    args: (request, cliPath) => [
+      cliPath, 'run', request.actionId, `--questions-from=${request.originRunId}`, `--expect=${request.expect}`, '--detach', '--registry', request.registryFile,
+    ],
+    describe: (request) => `l’envoi des questions de ${request.originRunId}`,
+    timeoutMs: LAUNCH_TIMEOUT_MS,
+    producesRun: true,
+    translate: (exit) => translateRunFamily(exit, {
+      refusal: (message) => (message.startsWith(SEND_REFUSAL)
+        ? { ok: false, status: 409, error: 'envoi impossible', code: 'cli-refused', reason: message.slice(SEND_REFUSAL.length) }
+        : undefined),
+      duplicateError: 'un envoi des questions de ce run est déjà en cours',
+    }),
+  },
+  // `sujet new` : id sur la ligne `Sujet <id>` ; code 2 = refus motivé (id pris → 409 `taken`, sinon 422) ; le reste est une panne.
+  'subject-new': {
+    args: (request, cliPath) => [
+      cliPath, 'sujet', 'new', `--titre=${request.title}`, `--parcours=${request.journeyId}`,
+      ...(request.notion !== null ? [`--notion=${request.notion}`] : []),
+      ...(request.jiraKey !== null ? [`--jira=${request.jiraKey}`] : []),
+      ...(request.jiraKeys ?? []).map((key) => `--jira=${key}`),
+      ...(request.documents ?? []).map((doc) => `--document=${doc.title === null ? '' : `${doc.title}|`}${doc.url}`),
+      ...(request.id !== undefined ? [`--id=${request.id}`] : []),
+      '--registry', request.registryFile,
+    ],
+    describe: () => 'la création d’un sujet',
+    timeoutMs: LAUNCH_TIMEOUT_MS,
+    producesRun: false,
+    translate: (exit) => translateLine(exit, {
+      line: SUBJECT_LINE,
+      noIdError: 'le CLI n’a pas rendu d’id',
+      onUsage: (message) => (message.startsWith(SUBJECT_TAKEN)
+        ? { ok: false, status: 409, error: message, code: 'taken' }
+        : { ok: false, status: 422, error: message }),
+    }),
+  },
+  // `sujet marquer` : ligne `Marque <id> <étape> …` sur stdout ; code 2 « Marquage impossible : … » = précondition → 409
+  // `cli-refused` avec la raison. Le serveur relit etapes.json après la sortie : seul le succès compte ici.
+  // `--` avant les positionnels : un id ne peut jamais passer pour une option.
+  'subject-mark': {
+    args: (request, cliPath) => [
+      cliPath, 'sujet', 'marquer', ...(request.state === null ? ['--annuler'] : []), '--registry', request.registryFile,
+      '--', request.subjectId, request.stepId, ...(request.state === null ? [] : [request.state]),
+    ],
+    describe: (request) => `le marquage de ${request.subjectId}/${request.stepId}`,
+    timeoutMs: LAUNCH_TIMEOUT_MS,
+    producesRun: false,
+    translate: (exit) => translateLine(exit, {
+      line: MARK_LINE, noIdError: NO_CONFIRMATION, onUsage: prefixedRefusal(MARK_REFUSAL, 409, 'marquage impossible'),
+    }),
+  },
+  // `sujet lier` : ligne `Sujet <id> lié` sur stdout ; code 2 « Rattachement impossible : … » = refus motivé → 422
+  // `cli-refused`. Le serveur relit sujet.yaml après la sortie : seul le succès compte ici.
+  'subject-link': {
+    args: (request, cliPath) => [cliPath, 'sujet', 'lier', `--notion=${request.notion}`, '--', request.subjectId],
+    describe: (request) => `le rattachement Notion de ${request.subjectId}`,
+    timeoutMs: LAUNCH_TIMEOUT_MS,
+    producesRun: false,
+    translate: (exit) => translateLine(exit, {
+      line: LINK_LINE, noIdError: NO_CONFIRMATION, onUsage: prefixedRefusal(LINK_REFUSAL, 422, 'rattachement impossible'),
+    }),
+  },
+  // `sujet attach` : ligne `Pièce jointe ajoutée : <nom>` sur stdout (le nom final d'un fichier, l'URL d'un lien) ; le nom
+  // revient dans `id`. Code 2 = refus motivé → 422 `cli-refused`, avec le message du CLI. Le serveur ne relit rien.
+  'subject-attach': {
+    args: (request, cliPath) => [
+      cliPath, 'sujet', 'attach',
+      ...(request.url !== undefined ? [`--url=${request.url}`] : []),
+      ...(request.title !== undefined ? [`--titre=${request.title}`] : []),
+      ...(request.file !== undefined ? [`--fichier=${request.file}`] : []),
+      ...(request.name !== undefined ? [`--nom=${request.name}`] : []),
+      '--', request.subjectId,
+    ],
+    describe: (request) => `l’ajout d’une pièce à ${request.subjectId}`,
+    timeoutMs: LAUNCH_TIMEOUT_MS,
+    producesRun: false,
+    translate: (exit) => translateLine(exit, {
+      line: ATTACH_LINE,
+      noIdError: NO_CONFIRMATION,
+      onUsage: (message) => ({
+        ok: false, status: 422, error: message, code: 'cli-refused', reason: message.startsWith(ATTACH_REFUSAL) ? message.slice(ATTACH_REFUSAL.length) : message,
+      }),
+    }),
+  },
+  // `sujet suivi clore` : ligne `Clôture demandée : <sujet> <version>` sur stdout ; code 2 « Clôture impossible : … » = précondition → 409 `cli-refused`.
+  'subject-followup-close': {
+    args: (request, cliPath) => [cliPath, 'sujet', 'suivi', 'clore', '--', request.subjectId, request.versionId],
+    describe: (request) => `la clôture du suivi ${request.subjectId}/${request.versionId}`,
+    timeoutMs: LAUNCH_TIMEOUT_MS,
+    producesRun: false,
+    translate: (exit) => translateLine(exit, {
+      line: CLOSE_LINE, noIdError: NO_CONFIRMATION, onUsage: prefixedRefusal(CLOSE_REFUSAL, 409, 'clôture impossible'),
+    }),
+  },
+  // `agenticos autonomie` : code 0 = écrit (ou déjà dans cet état) ; code 2 « Autonomie impossible : … » = refus motivé → 409
+  // `cli-refused`. Le serveur relit le fichier après la sortie.
+  autonomy: {
+    args: (request, cliPath) => {
+      if ('pause' in request) return [cliPath, 'autonomie', `--pause=${request.pause ? 'on' : 'off'}`, '--registry', request.registryFile];
+      const option = 'niveau' in request ? `--niveau=${request.niveau}` : 'accorder' in request ? `--accorder=${request.accorder}` : `--retirer=${request.retirer}`;
+      return [cliPath, 'autonomie', option, '--registry', request.registryFile, '--', request.actionId];
+    },
+    describe: (request) => ('pause' in request ? 'la pause autonome' : `l’autonomie de ${request.actionId}`),
+    timeoutMs: LAUNCH_TIMEOUT_MS,
+    producesRun: false,
+    translate: (exit) => translateLine(exit, {
+      fixedId: 'autonomie', noIdError: NO_CONFIRMATION, onUsage: prefixedRefusal(AUTONOMY_REFUSAL, 409, 'réglage refusé'),
+    }),
+  },
+  // `agenticos schedule` : code 0 = fait (ou déjà dans cet état) ; code 2 « Planification impossible : … » = refus motivé → 409
+  // `cli-refused` ; code 1 avec la même ligne = échec du Planificateur → 503 avec la raison (déjà nettoyée par le CLI : jamais
+  // de chemin). Le serveur relit le Planificateur après la sortie. Il relit et écrit le Planificateur : délai plus large.
+  schedule: {
+    args: (request, cliPath) => {
+      const options: string[] = [];
+      if (request.op === 'set') {
+        const f = request.frequency;
+        options.push(`--modele=${f.type}`);
+        if (f.type === 'quotidien' || f.type === 'jours-ouvres') options.push(`--heure=${f.heure}`);
+        else if (f.type === 'hebdomadaire') options.push(`--heure=${f.heure}`, `--jours=${f.jours.join(',')}`, `--semaines=${f.semaines}`);
+        else options.push(`--heures=${f.heures}`, `--debut=${f.debut}`, `--fin=${f.fin}`, `--jours=${f.jours}`);
+        for (const [name, value] of request.params) options.push(`--param=${name}=${value}`);
+      }
+      // `--` avant l'action : un identifiant ne passe jamais pour une option.
+      return [cliPath, 'schedule', request.op, ...options, '--registry', request.registryFile, '--', request.actionId];
+    },
+    describe: (request) => `la planification de ${request.actionId}`,
+    timeoutMs: SCHEDULE_LAUNCH_TIMEOUT_MS,
+    producesRun: false,
+    translate: (exit) => translateLine(exit, {
+      fixedId: 'planification',
+      noIdError: NO_CONFIRMATION,
+      onUsage: prefixedRefusal(SCHEDULE_REFUSAL, 409, 'planification refusée'),
+      onFailure: (message) => (message.startsWith(SCHEDULE_REFUSAL)
+        ? { ok: false, status: 503, error: 'le Planificateur n’a pas pu écrire', reason: message.slice(SCHEDULE_REFUSAL.length) }
+        : undefined),
+    }),
+  },
+};
+
+/** Descripteur d'une requête ; une requête sans `command` est un lancement (`run`). */
+export function specOf(request: LaunchRequest): CommandSpec<LaunchRequest> {
+  // Le type de la requête a été joint à celui de son descripteur par `COMMANDS` ; la table n'est pas indexable par une union.
+  return COMMANDS[request.command ?? 'run'] as unknown as CommandSpec<LaunchRequest>;
+}
+
+/**
+ * Traduction pure de la sortie du CLI (`--detach`) en réponse, selon le descripteur de la commande. Seul le code 2
+ * laisse passer du stderr au client ; une pile ou tout autre stderr reste dans le journal du serveur. Code 4 : doublon
+ * refusé par le CLI, qui fait foi (ADR-0011) → 409 avec l'id du run existant ; code 1 sans id : verrou de la file non
+ * obtenu ou CLI en échec → 503.
+ */
+export function translateCliExit(exit: CliExit, command: CommandName = 'run'): LaunchResult {
+  if (exit.spawnError) return { ok: false, status: 503, error: 'le CLI n’a pas pu démarrer' };
+  return COMMANDS[command].translate(exit);
 }
 
 /** Lecture bornée d'un flux, décodée en UTF-8 à la fin. */
@@ -577,12 +634,11 @@ function cliEnv(): NodeJS.ProcessEnv {
  */
 export function launchByCli(request: LaunchRequest, options: LauncherOptions = {}): Promise<LaunchResult> {
   const nodePath = options.nodePath ?? process.execPath;
-  const timeoutMs = options.timeoutMs ?? (request.command === 'schedule' ? SCHEDULE_LAUNCH_TIMEOUT_MS : LAUNCH_TIMEOUT_MS);
-  const args = cliArgs(request, options.cliPath ?? CLI_PATH);
-  const command = request.command === 'continue' || request.command === 'authorize' || request.command === 'subject-new'
-    || request.command === 'send-questions' || request.command === 'subject-mark' || request.command === 'subject-link'
-    || request.command === 'subject-attach' || request.command === 'subject-followup-close' || request.command === 'autonomy' || request.command === 'schedule' ? request.command : 'run';
-  const stdin = request.command === 'continue' ? request.prompt : request.command === 'authorize' ? request.note : undefined;
+  const spec = specOf(request);
+  const timeoutMs = options.timeoutMs ?? spec.timeoutMs;
+  const args = spec.args(request, options.cliPath ?? CLI_PATH);
+  const command = request.command ?? 'run';
+  const stdin = spec.stdin?.(request);
   return new Promise((resolve) => {
     let child: ChildProcess;
     try {

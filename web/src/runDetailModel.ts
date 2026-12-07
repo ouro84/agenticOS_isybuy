@@ -1,4 +1,4 @@
-// Écran d'un run épuré (#131, ADR-0058) : ce que l'écran décide sans DOM. La dernière action dite en clair, le fil « Ce
+// Écran d'un run épuré (#131, ADR-0059) : ce que l'écran décide sans DOM. La dernière action dite en clair, le fil « Ce
 // que dit Claude » (messages et appels en erreur), le bouton principal de la barre de gestes, le tampon d'une décision
 // déjà prise, le titre lisible d'une proposition et la jauge fine du délai. Tout est pur et testé
 // (`test/run-detail-model.test.ts`).

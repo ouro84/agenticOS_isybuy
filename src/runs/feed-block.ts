@@ -2,6 +2,7 @@
 // borné en taille, BOM retiré, JSON objet. Donnée NON FIABLE : pur, sans exception, même discipline que `todo.ts`.
 
 import { cut, isRecord, sanitize, scanFencedBlocks } from './proposals.ts';
+import { stripBom } from '../util/guards.ts';
 
 export type FencedJson =
   | { ok: true; data: Record<string, unknown> }
@@ -21,7 +22,7 @@ export function extractFencedJson(text: string, name: string, maxBytes: number):
       .map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line))
       .join('\n');
     if (Buffer.byteLength(content, 'utf8') > maxBytes) return { ok: false, error: `Le bloc ${name} dépasse ${Math.round(maxBytes / 1024)} Ko.` };
-    if (content.charCodeAt(0) === 0xfeff) content = content.slice(1);
+    content = stripBom(content);
     let data: unknown;
     try {
       data = JSON.parse(content);

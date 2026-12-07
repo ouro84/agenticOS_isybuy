@@ -1,4 +1,4 @@
-// « En cours » de l'Accueil (ADR-0058 ; maquette #131, écran 2) : panneau surélevé, angle EN_COURS. Le run suivi : pastille
+// « En cours » de l'Accueil (ADR-0059 ; maquette #131, écran 2) : panneau surélevé, angle EN_COURS. Le run suivi : pastille
 // et clé du ticket, titre, heure de lancement et sujet, chrono à droite, « Dernière action », jauge du délai (une case
 // par minute) avec « Suivre le run ». Les autres runs actifs et la file suivent (`RunningBand`). Sans run : « Aucun run
 // en cours. » et le lien vers le dernier run fini. En pied, une seule ligne « Prochain passage 11:00 · action ».

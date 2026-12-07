@@ -260,7 +260,7 @@ describe('Runs de maintenance (#131)', () => {
   });
 });
 
-describe('Vue « À décider » (view=a-decider, ADR-0058)', () => {
+describe('Vue « À décider » (view=a-decider, ADR-0059)', () => {
   it('URL : lue et réécrite en dernier ; seule, elle n’est pas un filtre de la liste', () => {
     const state = parseFilters('?view=a-decider');
     assert.equal(state.decide, true);
