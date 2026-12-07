@@ -10,7 +10,7 @@ import { MAX_TODO_BLOCK_BYTES, notionPageId, parseTodoFile, TODO_FILE } from '..
 import type { TodoItem } from '../runs/todo.ts';
 import { ProvidedFeed, readCacheFile } from './feed.ts';
 import type { FeedReply } from './feed.ts';
-import { LaunchGate } from './launch-gate.ts';
+import { gatedOutcome, LaunchGate } from './launch-gate.ts';
 import type { Launcher } from './launcher.ts';
 import type { RunIndex } from './index.ts';
 import type { ScheduleReader } from './schedule.ts';
@@ -215,17 +215,15 @@ export class TodoService {
     if (base !== null) for (let n = 2; n <= MAX_SLUG_SUFFIX; n++) attempts.push(`${base.slice(0, 64 - `-${n}`.length).replace(/-+$/, '')}-${n}`);
     let last = '';
     for (const id of attempts) {
-      const gated = await this.gate.launch(this.options.launch, {
+      // `code` tu dans la réponse, comme avant : la to-do ne le lit pas.
+      const outcome = gatedOutcome(await this.gate.launch(this.options.launch, {
         command: 'subject-new', title: item.title, journeyId, notion: item.url, jiraKey: item.jiraKey,
         ...(id !== undefined && { id }), registryFile: this.options.registryFile,
-      }, this.options.index);
-      if (gated.busy) return { status: 429, body: { error: 'trop de lancements en cours, réessayer dans un instant' } };
-      const result = gated.result;
-      if (result.ok) return { status: 201, body: { subjectId: result.id } };
-      if (result.code !== 'taken') {
-        return { status: result.status, body: { error: result.error, ...(result.reason !== undefined && { reason: result.reason }) } };
-      }
-      last = result.error;
+      }, this.options.index), { code: false });
+      if (outcome.ok) return { status: 201, body: { subjectId: outcome.id } };
+      // Porte pleine (aucun refus du CLI) ou refus autre que « id déjà pris » : rendu tel quel.
+      if (outcome.refusal?.code !== 'taken') return { status: outcome.reply.status, body: outcome.reply.body };
+      last = outcome.refusal.error;
     }
     return { status: 409, body: { error: last || 'sujet de même id déjà existant' } };
   }

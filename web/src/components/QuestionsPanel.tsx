@@ -16,8 +16,10 @@ import {
 import type { Entry, PanelSync, QuestionsAction, QuestionsState } from '../questions.ts';
 import { afterDecision } from '../decisionFollowUp.ts';
 import { registerDraftFlush } from '../draftFlush.ts';
+import { launchFailure, launchIssueOf, promptTooLong } from '../launchOutcome.ts';
 import { navigate, requestTitleFocus, runPath } from '../routes.ts';
 import { plural } from '../text.ts';
+import { useMounted } from '../useLaunchGesture.ts';
 import { Spinner } from './Icons.tsx';
 import { Link } from './Link.tsx';
 import { RunLockIcon } from './RunIcons.tsx';
@@ -53,21 +55,12 @@ function isChanged(err: unknown): boolean {
 }
 
 /** Consigne générée trop longue (413 `prompt-too-long`, PUT ou POST) : la raison du serveur. */
-function tooLongReason(err: unknown): string | null {
-  if (!(err instanceof ApiError) || err.status !== 413 || err.code !== 'prompt-too-long') return null;
-  return err.reason ?? err.message;
-}
+const tooLongReason = (err: unknown): string | null => promptTooLong(launchIssueOf(err));
 
+/** Refus de l'envoi des réponses : phrases de l'issue d'un lancement (launchOutcome.ts, #200). */
 function describe(err: unknown): Failure {
-  if (!(err instanceof ApiError)) return { message: err instanceof Error ? err.message : String(err), runId: null };
-  if (err.status === 409 && err.runId) return { message: 'Une suite de ce run tourne déjà.', runId: err.runId };
-  if (err.status === 409 && err.reason) return { message: `Envoi impossible : ${sentence(err.reason)}.`, runId: null };
-  const tooLong = tooLongReason(err);
-  if (tooLong !== null) return { message: `Envoi impossible : ${sentence(tooLong)}.`, runId: null };
-  if (err.status === 413) return { message: 'Note trop longue : 8 Ko au plus.', runId: null };
-  if (err.status === 429) return { message: `Trop de runs en cours : ${sentence(err.message)}. Réessayer dans un instant.`, runId: null };
-  if (err.status === 503) return { message: `Lancement indisponible : ${sentence(err.message)}. Réessayer dans un instant.`, runId: null };
-  return { message: err.message, runId: null };
+  const { message, runId } = launchFailure(err, 'answers');
+  return { message, runId };
 }
 
 /** Compteur d'un champ texte, visible à l'approche de la limite. */
@@ -488,13 +481,7 @@ function Classify({ run, reload, onClassified }: { run: RunDetail; reload: () =>
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   const decision = run.decision ?? null;
   const classed = decision?.outcome === 'refused' ? decision : null;
 

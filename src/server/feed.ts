@@ -8,7 +8,7 @@ import type { Action, ClaudeAction, ProvidesKind, Registry } from '../registry/s
 import { isFinal } from '../runs/status.ts';
 import { runPath } from '../runs/store.ts';
 import type { IndexedRun, RunIndex } from './index.ts';
-import { LaunchGate } from './launch-gate.ts';
+import { gatedOutcome, LaunchGate } from './launch-gate.ts';
 import type { Launcher } from './launcher.ts';
 import type { ScheduledTask, ScheduleReader } from './schedule.ts';
 
@@ -210,20 +210,11 @@ export class ProvidedFeed<T> {
   }
 
   private async launchRun(action: ClaudeAction): Promise<FeedReply> {
-    const gated = await this.gate.launch(this.options.launch, { actionId: action.id, params: {}, registryFile: this.options.registryFile }, this.options.index);
-    if (gated.busy) return { status: 429, body: { error: 'trop de lancements en cours, réessayer dans un instant' } };
-    const result = gated.result;
-    if (result.ok) return { status: 202, body: { runId: result.id } };
-    if (result.status === 409 && result.runId) return { status: 200, body: { runId: result.runId } };
-    return {
-      status: result.status as FeedReply['status'],
-      body: {
-        error: result.error,
-        ...(result.runId !== undefined && { runId: result.runId }),
-        ...(result.code !== undefined && { code: result.code }),
-        ...(result.reason !== undefined && { reason: result.reason }),
-      },
-    };
+    const outcome = gatedOutcome(await this.gate.launch(this.options.launch, { actionId: action.id, params: {}, registryFile: this.options.registryFile }, this.options.index), { runId: true });
+    if (outcome.ok) return { status: 202, body: { runId: outcome.id } };
+    // Doublon en vol (porte pleine exclue) : le run existant fait la lecture.
+    if (outcome.refusal?.status === 409 && outcome.refusal.runId) return { status: 200, body: { runId: outcome.refusal.runId } };
+    return { status: outcome.reply.status as FeedReply['status'], body: outcome.reply.body };
   }
 
   /**

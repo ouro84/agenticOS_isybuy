@@ -4,6 +4,7 @@ import { ApiError, authorizeRun, cancelRefusal, refuseRun } from '../api.ts';
 import type { ChainRef, Proposal, RunDetail } from '../api.ts';
 import { formatDate } from '../format.ts';
 import { afterDecision } from '../decisionFollowUp.ts';
+import { launchFailure, launchIssueOf, proposalsChanged } from '../launchOutcome.ts';
 import { parsePreview } from '../proposalDiff.ts';
 import { proposalTitle } from '../runDetailModel.ts';
 import type { DiffLine } from '../proposalDiff.ts';
@@ -13,6 +14,7 @@ import { Spinner } from './Icons.tsx';
 import { Link } from './Link.tsx';
 import { RefusalReasons } from './RefusalReasons.tsx';
 import type { RefusalDraft } from '../refusalModel.ts';
+import { useMounted } from '../useLaunchGesture.ts';
 import { StatusBadge } from './StatusBadge.tsx';
 
 /** Précision facultative : 8 Ko UTF-8 au plus, comme la route (ADR-0015). */
@@ -46,19 +48,12 @@ function lowerFirst(text: string): string {
 }
 
 /** Refus 409 « les propositions ont changé depuis leur affichage » (empreinte différente). */
-function isStale(err: unknown): boolean {
-  return err instanceof ApiError && err.status === 409 && (/chang|stale|fingerprint|empreinte/iu.test(err.code ?? '') || /chang/iu.test(err.reason ?? ''));
-}
+const isStale = (err: unknown): boolean => proposalsChanged(launchIssueOf(err));
 
+/** Refus d'Autoriser (et, préfixe remplacé, de Refuser) : phrases de l'issue d'un lancement (launchOutcome.ts, #200). */
 function describe(err: unknown): Failure {
-  if (isStale(err)) return { message: 'Les propositions ont changé depuis leur affichage. Les relire avant de recocher.', runId: null };
-  if (!(err instanceof ApiError)) return { message: err instanceof Error ? err.message : String(err), runId: null };
-  if (err.status === 409 && err.runId) return { message: 'Une suite autorisée de ce run existe déjà.', runId: err.runId };
-  if (err.status === 409 && err.reason) return { message: `Autoriser impossible : ${sentence(err.reason)}.`, runId: null };
-  if (err.status === 413) return { message: 'Précision trop longue : 8 Ko au plus.', runId: null };
-  if (err.status === 429) return { message: `Trop de runs en cours : ${sentence(err.message)}. Réessayer dans un instant.`, runId: null };
-  if (err.status === 503) return { message: `Lancement indisponible : ${sentence(err.message)}. Réessayer dans un instant.`, runId: null };
-  return { message: err.message, runId: null };
+  const { message, runId } = launchFailure(err, 'authorize');
+  return { message, runId };
 }
 
 /** Une ligne repérée de l'aperçu : toujours du texte, jamais du HTML ni du Markdown (ADR-0015). */
@@ -351,7 +346,7 @@ export function Proposals({ run, reload, onDecided, refusalSlot }: ProposalsProp
   const [reason, setReason] = useState<RefusalDraft>({});
   const [failure, setFailure] = useState<Failure | null>(null);
   const [announce, setAnnounce] = useState('');
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const heading = useRef<HTMLHeadingElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   const refuseButton = useRef<HTMLButtonElement>(null);
@@ -371,13 +366,6 @@ export function Proposals({ run, reload, onDecided, refusalSlot }: ProposalsProp
       setFailure({ message: 'Les propositions ont changé pendant l’affichage : les cases ont été décochées. Les relire avant de recocher.', runId: null });
     }
   }, [fingerprint]);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (failure) alertRef.current?.focus();

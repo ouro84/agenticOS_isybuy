@@ -3,6 +3,7 @@
 // les rendre ; l'appel `POST /api/runs/:id/pieces` est dans api.ts.
 
 import type { PendingPiece, PieceItem, PieceResult, PieceState } from './api.ts';
+import { launchFailure } from './launchOutcome.ts';
 
 const NBSP = '\u00a0';
 
@@ -195,8 +196,8 @@ export function traceText(t: Tally): string {
 /** Message d'une erreur du geste : le 409 `pieces-changed` invite à recharger. */
 export function gestureError(status: number, code: string | null, message: string): string {
   if (isStaleGesture(status, code)) return 'La liste a changé : rechargée, refaire le tri.';
-  if (status === 429) return 'Trop de lancements en cours : réessayer dans un instant.';
-  return message;
+  // Porte pleine (429) : phrase du geste dans l'issue d'un lancement (launchOutcome.ts, #200).
+  return launchFailure({ status, code, message }, 'pieces').message;
 }
 
 /** Réponses qui disent que la liste affichée n'est plus celle du serveur : relire, puis refaire le tri. */

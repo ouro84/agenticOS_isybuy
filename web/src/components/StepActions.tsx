@@ -5,9 +5,10 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { ApiError, launchRun, markStep, replayRun, unmarkStep } from '../api.ts';
 import type { MarkState, NextItem, SubjectDetail, TimelineStep } from '../api.ts';
-import { actionPath, navigate, requestTitleFocus, runPath } from '../routes.ts';
+import { actionPath, navigate, runPath } from '../routes.ts';
 import { describeStepFailure, launchParamLines, launchQuestion, primaryAction, rulingRunId, stepGestures } from '../subjectModel.ts';
 import type { StepFailure, StepGesture } from '../subjectModel.ts';
+import { useLaunchGesture } from '../useLaunchGesture.ts';
 import { Spinner } from './Icons.tsx';
 import { Link } from './Link.tsx';
 
@@ -148,42 +149,23 @@ export function useActsShared(): { shared: ActsShared } {
  * ouvre le nouveau run ; une marque relit la page.
  */
 function useStepActs(subject: Subject, step: TimelineStep | undefined, reload: () => void, shared: ActsShared, focusId: string) {
-  const [busy, setBusy] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const zone: AnnounceZone = focusId === 'nx-title' ? 'nx' : 'detail';
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const { busy, run, open } = useLaunchGesture<string>({
+    lock: shared.lock,
+    onStart: () => {
+      shared.setBusy(true);
+      shared.clear();
+      setFailure(null);
+    },
+    onEnd: () => shared.setBusy(false),
+  });
 
-  const guard = async (key: string, context: 'launch' | 'replay' | 'mark', work: () => Promise<void>): Promise<void> => {
-    if (shared.lock.current) return;
-    shared.lock.current = true;
-    shared.setBusy(true);
-    shared.clear();
-    setBusy(key);
-    setFailure(null);
-    try {
-      await work();
-    } catch (err) {
-      if (mounted.current) {
-        const like = err instanceof ApiError ? err : { status: 0, message: err instanceof Error ? err.message : String(err) };
-        setFailure({ ...describeStepFailure(like, context), actionId: step?.action?.id ?? null });
-      }
-    } finally {
-      shared.lock.current = false;
-      shared.setBusy(false);
-      if (mounted.current) setBusy(null);
-    }
-  };
-
-  const open = (runId: string): void => {
-    requestTitleFocus();
-    navigate(runPath(runId));
-  };
+  const guard = (key: string, context: 'launch' | 'replay' | 'mark', work: () => Promise<void>): Promise<void> =>
+    run(key, work, (err) => {
+      const like = err instanceof ApiError ? err : { status: 0, message: err instanceof Error ? err.message : String(err) };
+      setFailure({ ...describeStepFailure(like, context), actionId: step?.action?.id ?? null });
+    });
 
   return {
     busy,
@@ -195,12 +177,12 @@ function useStepActs(subject: Subject, step: TimelineStep | undefined, reload: (
       guard('launch', 'launch', async () => {
         if (!step?.action) return;
         const { id } = await launchRun(step.action.id, params, subject.id);
-        if (mounted.current) open(id);
+        open(id);
       }),
     replay: (runId: string) =>
       guard('replay', 'replay', async () => {
         const { id } = await replayRun(runId);
-        if (mounted.current) open(id);
+        open(id);
       }),
     mark: (state: MarkState) =>
       guard(state, 'mark', async () => {

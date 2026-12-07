@@ -16,6 +16,7 @@ import { actionsPath, navigate, requestTitleFocus, runPath, screenTitleRef, subj
 import { isWaiting } from '../skeletonGate.ts';
 import { activeSubjects, groupByJourney } from '../subjectModel.ts';
 import { humanize } from '../text.ts';
+import { useMounted } from '../useLaunchGesture.ts';
 import { BoltIcon, CrossIcon } from './ActionsIcons.tsx';
 import { ActionsScreen } from './ActionsView.tsx';
 import type { ActionsContext } from './ActionsView.tsx';
@@ -309,14 +310,7 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
   const formRef = useRef<HTMLFormElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   /** Faux une fois le formulaire démonté : Arnaud a quitté l'écran pendant l'attente, la réponse ne le déplace pas. */
-  const mounted = useRef(true);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
 
   // `?from=<runId>` (Rejouer refusé sur ses paramètres) : valeurs du run, pour les paramètres encore déclarés
   // seulement. Un id hors motif ou introuvable laisse le formulaire tel quel, sans erreur.

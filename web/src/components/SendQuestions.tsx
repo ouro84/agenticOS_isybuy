@@ -20,6 +20,7 @@ import type { SendFailure } from '../questions.ts';
 import type { SendAvailability } from '../questions.ts';
 import { navigate, requestTitleFocus, runPath } from '../routes.ts';
 import { plural } from '../text.ts';
+import { useMounted } from '../useLaunchGesture.ts';
 import { LineageIcon, Spinner } from './Icons.tsx';
 import { Link } from './Link.tsx';
 import { RunLockIcon } from './RunIcons.tsx';
@@ -457,13 +458,7 @@ export function TargetPanel({ run, target, reload }: { run: RunDetail; target: T
   const [announce, setAnnounce] = useState('');
   // Confirmation en ligne (pas de modale) avant d'annuler la validation d'une révision dépassée.
   const [confirming, setConfirming] = useState(false);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
 
   const originView = origin?.questions ?? null;
   const originRanks = originView ? ranksOf(originView).ranks : {};

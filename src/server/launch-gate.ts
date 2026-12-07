@@ -18,6 +18,46 @@ export type GateIndex = Partial<Pick<RunIndex, 'get' | 'ingest'>>;
 
 export type GatedLaunch = { busy: true } | { busy: false; result: LaunchResult };
 
+/** Refus du CLI tel que le launcher le rend. */
+export type LaunchRefusal = Extract<LaunchResult, { ok: false }>;
+
+/** Porte pleine : même message pour toute route ou tout service qui confie un geste au CLI. */
+export const BUSY_ERROR = 'trop de lancements en cours, réessayer dans un instant';
+
+/**
+ * Champs d'un refus rendus au navigateur, dans cet ordre : `error`, `runId` (lancement d'un run : le doublon en vol,
+ * demandé par `runId: true`), `code` (tu par `code: false` : création de sujet depuis la to-do), `reason`, chacun s'il est présent.
+ */
+export interface RefusalFields {
+  runId?: boolean;
+  code?: boolean;
+}
+
+/** Corps JSON d'un refus du CLI. */
+export function refusalBody(result: LaunchRefusal, fields: RefusalFields = {}): Record<string, unknown> {
+  return {
+    error: result.error,
+    ...(fields.runId === true && result.runId !== undefined && { runId: result.runId }),
+    ...(fields.code !== false && result.code !== undefined && { code: result.code }),
+    ...(result.reason !== undefined && { reason: result.reason }),
+  };
+}
+
+/**
+ * Issue d'un lancement passé par la porte : `{ ok: true, id }`, ou la réponse HTTP du refus (429 porte pleine, sinon statut
+ * et corps du CLI) avec le refus du CLI (`refusal`, null pour la porte pleine). Seule traduction d'un `LaunchResult` en HTTP (#195).
+ */
+export type GatedOutcome =
+  | { ok: true; id: string }
+  | { ok: false; refusal: LaunchRefusal | null; reply: { status: LaunchRefusal['status'] | 429; body: Record<string, unknown> } };
+
+export function gatedOutcome(gated: GatedLaunch, fields: RefusalFields = {}): GatedOutcome {
+  if (gated.busy) return { ok: false, refusal: null, reply: { status: 429, body: { error: BUSY_ERROR } } };
+  const result = gated.result;
+  if (result.ok) return { ok: true, id: result.id };
+  return { ok: false, refusal: result, reply: { status: result.status, body: refusalBody(result, fields) } };
+}
+
 export class LaunchGate {
   private count = 0;
   /** Runs lancés mais pas encore vus par l'index au moment de la réponse : signalés dans health jusqu'à leur ingestion. */
