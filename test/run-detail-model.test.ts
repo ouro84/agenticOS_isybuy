@@ -22,7 +22,6 @@ import {
   proposalTitle,
   replayable,
   stampLabel,
-  targetIsOpaque,
   techSummary,
   toolParts,
 } from '../web/src/runDetailModel.ts';
@@ -187,7 +186,6 @@ describe('titre lisible d’une proposition', () => {
   it('prend le début de l’aperçu quand la cible est un identifiant', () => {
     const item = { target: 'collection://42cdd216-ce37-8109-b6e2-000bcbceb8b6', preview: 'Règle : Point de vente présélectionné quand il est seul | Domaine : présélection' };
     assert.equal(proposalTitle(item), 'Point de vente présélectionné quand il est seul');
-    assert.equal(targetIsOpaque(item.target), true);
   });
   it('garde une cible lisible', () => {
     assert.equal(proposalTitle({ target: 'IDT-15798 · Spécifications', preview: 'x' }), 'IDT-15798 · Spécifications');

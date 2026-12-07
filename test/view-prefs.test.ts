@@ -27,6 +27,8 @@ class FakeStorage implements StorageLike {
 const VUE = 'agenticos:historique:vue:v1' satisfies ViewPrefKey;
 const CARTE = 'agenticos:actions:carte:v1' satisfies ViewPrefKey;
 const REGARDER = 'agenticos:actions:regarder:v1' satisfies ViewPrefKey;
+const PLANIFIEES = 'agenticos:actions:planifiees:v1' satisfies ViewPrefKey;
+const MAINTENANCE = 'agenticos:actions:maintenance:v1' satisfies ViewPrefKey;
 
 const FOLD = ['ouvert', 'replie'] as const;
 const VIEWS = ['jour', 'action'] as const;
@@ -38,6 +40,16 @@ describe('Préférences d’affichage : défauts', () => {
     assert.equal(readViewPref(REGARDER, FOLD, 'replie', storage), 'replie');
     assert.equal(readViewPref(CARTE, FOLD, 'replie', storage), 'replie');
     assert.equal(readViewPref(REGARDER, FOLD, 'ouvert', storage), 'ouvert');
+  });
+
+  it('Planifiées et Maintenance (#131) : repliées par défaut, l’ouverture se garde et ne fuit pas vers la clé voisine', () => {
+    const storage = new FakeStorage();
+    assert.equal(readViewPref(PLANIFIEES, FOLD, 'replie', storage), 'replie');
+    assert.equal(readViewPref(MAINTENANCE, FOLD, 'replie', storage), 'replie');
+    writeViewPref(PLANIFIEES, 'ouvert', storage);
+    assert.equal(storage.data.get(PLANIFIEES), 'ouvert');
+    assert.equal(readViewPref(PLANIFIEES, FOLD, 'replie', storage), 'ouvert');
+    assert.equal(readViewPref(MAINTENANCE, FOLD, 'replie', storage), 'replie');
   });
 
   it('stockage nul : défaut, sans erreur', () => {

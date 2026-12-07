@@ -50,11 +50,6 @@ export function outsideQueue<T extends { id: string }>(inbox: readonly T[], queu
   return inbox.filter((it) => !queued.has(it.id));
 }
 
-/** « À relire » = boîte CR moins la file (D188). */
-export function rereadOutsideQueue(inbox: readonly { id: string }[], queue: DecideQueue): number {
-  return outsideQueue(inbox, queue).length;
-}
-
 /**
  * Élément à ouvrir après une décision : le suivant dans la liste, sinon le précédent, sinon null. `decidedId` est l'id du
  * run affiché ou celui qui reçoit le geste (`decideOn`, la racine d'une révision) ; rend l'id du run affiché du voisin.

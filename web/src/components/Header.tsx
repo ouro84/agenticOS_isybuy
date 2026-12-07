@@ -23,7 +23,7 @@ const RUNNING: RunFilters = { status: ['EN_COURS'] };
  * `data-route` sur la barre : l'écran courant, pour une règle propre à un écran.
  *
  * L'onglet Runs porte deux pastilles chiffrées : runs en cours (hors file d'attente, `useRuns` EN_COURS) et éléments à
- * décider (file d'ADR-0038, `useDecide`). Il reste allumé sur un run et sur « À décider » (`/decider`) ; Lancer, sur la fiche
+ * décider (file d'ADR-0038, `useDecide`). Il reste allumé sur un run et sur « À décider » (`/runs?view=a-decider`) ; Lancer, sur la fiche
  * d'une action et sur Qualité.
  */
 export function Header() {

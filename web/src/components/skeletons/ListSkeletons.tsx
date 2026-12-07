@@ -61,13 +61,11 @@ function ActionRowSkeleton({ title, desc }: { title: number; desc: string }) {
             <SkeletonLine width={desc} />
           </span>
           <span className="arow__sub">
-            <SkeletonLine width="9ch" inline />{' '}
             <span className="mono">
-              <SkeletonLine width="6ch" inline />
+              <SkeletonLine width="12ch" inline />
             </span>
           </span>
         </span>
-        <SkeletonBlock className="arow__prov" width="72px" height="22px" />
         <span className="arow__last">
           <b className="arow__st">
             <SkeletonLine width="5ch" />
@@ -76,17 +74,30 @@ function ActionRowSkeleton({ title, desc }: { title: number; desc: string }) {
             <SkeletonLine width="9ch" />
           </span>
         </span>
-        <span className="arow__next">
-          <span className="quiet">
-            <SkeletonLine width="11ch" />
-          </span>
-        </span>
       </span>
     </li>
   );
 }
 
-/** Panneau de commandes : « À regarder » (2 lignes), « Planifiées » (3 cartes), un parcours (2 étapes, 1 jalon), « À la demande » (3 lignes). */
+/** Bandeau replié (Planifiées, Maintenance) : chevron, titre, résumé, « Ouvrir ». */
+function FoldBandSkeleton({ title, sum }: { title: string; sum: number }) {
+  return (
+    <div className="cmdfold">
+      <section className="foldband" data-open="false">
+        <div className="foldband__bar">
+          <Chevron className="icon foldband__chev" />
+          <span className="foldband__title">{title}</span>
+          <span className="foldband__sum">
+            <SkeletonWrap chars={sum} />
+          </span>
+          <span className="foldband__act">Ouvrir</span>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** Panneau de commandes : « À regarder » (2 lignes), un parcours (2 étapes), « À la demande » (3 lignes), puis Planifiées et Maintenance repliées. */
 export function ActionsSkeleton() {
   return (
     <>
@@ -120,50 +131,6 @@ export function ActionsSkeleton() {
           ))}
         </ul>
       </section>
-      <section className="bay bay--sched">
-        <div className="bay__head">
-          <h3 className="bay__title">Planifiées</h3>
-          <span className="bay__meta">
-            <SkeletonWrap chars={9} /> · la plus proche en tête
-          </span>
-        </div>
-        <ol className="sched">
-          {(['16ch', '11ch', '18ch'] as const).map((w) => (
-            <li key={w}>
-              <span className="sched__card">
-                <span className="sched__cd">
-                  <SkeletonLine width="5ch" />
-                </span>
-                <span className="sched__when">
-                  <SkeletonBlock width="14px" height="14px" />
-                  <SkeletonLine width="13ch" />
-                </span>
-                <span className="sched__name">
-                  <SkeletonLine width={w} />
-                </span>
-                <span className="sched__last">
-                  <SkeletonBlock width="24px" height="24px" cut="var(--cut-slot)" />
-                  <span className="arow__last">
-                    <b className="arow__st">
-                      <SkeletonLine width="4ch" />
-                    </b>
-                    <span className="arow__date">
-                      <SkeletonLine width="8ch" />
-                    </span>
-                  </span>
-                </span>
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
-      <div className="arows__head" aria-hidden="true">
-        <span />
-        <span>Action</span>
-        <span>Fournisseur</span>
-        <span>Dernier passage</span>
-        <span>Prochain passage</span>
-      </div>
       <section className="bay">
         <div className="bay__head">
           <h3 className="bay__title">
@@ -187,17 +154,6 @@ export function ActionsSkeleton() {
               </ul>
             </li>
           ))}
-          <li className="stage stage--mile">
-            <span className="stage__head">
-              <span className="stage__mark" aria-hidden="true" />
-              <span className="stage__label">
-                <SkeletonWrap chars={16} />
-              </span>
-              <span className="stage__why">
-                <SkeletonWrap chars={39} />
-              </span>
-            </span>
-          </li>
         </ol>
       </section>
       <section className="bay">
@@ -213,6 +169,8 @@ export function ActionsSkeleton() {
           <ActionRowSkeleton title={17} desc="48%" />
         </ul>
       </section>
+      <FoldBandSkeleton title="Planifiées" sum={22} />
+      <FoldBandSkeleton title="Maintenance" sum={14} />
     </>
   );
 }

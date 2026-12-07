@@ -323,8 +323,6 @@ export function proposalTitle(item: Pick<Proposal, 'target' | 'preview'>): strin
   return target === '' ? '(cible absente)' : target;
 }
 
-/** La cible est un identifiant qu'on range sous « Texte brut de l'agent » (le titre vient alors de l'aperçu). */
-export const targetIsOpaque = (target: string): boolean => OPAQUE_TARGET.test(target.trim());
 
 // ---------------------------------------------------------------------------------------------------------------
 // Détails techniques : la ligne de résumé du repli

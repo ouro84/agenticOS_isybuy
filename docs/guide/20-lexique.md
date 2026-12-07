@@ -12,8 +12,8 @@
 - Accueil : l'écran d'arrivée (`/`, ADR-0058). Ce qui bloque, ce qui tourne (« En cours »), ce qui est à relire, les sujets récents, l'agenda du jour et « Ensuite ». Il réunit les anciens écrans « Aujourd'hui » et Dashboard ; `/dashboard` y mène.
 - À relire : les comptes rendus finis et non lus, hors des décisions et des pannes récentes. Ancien nom : « Boîte CR ».
 - Attentes : les endroits hors d'iZy OS où quelqu'un attend ma réponse, lus par l'action qui porte `fournit: attentes`.
-- Lancement : la fiche d'une action, avec ses paramètres, son pré-vol et son bouton de lancement.
-- Pré-vol : les vérifications affichées avant un lancement ; elles informent, le serveur tranche.
+- Lancement : la fiche d'une action, avec ses paramètres, son « Avant de lancer » et son bouton de lancement.
+- Avant de lancer : les vérifications affichées avant un lancement (ancien pré-vol) ; elles informent, le serveur tranche.
 - Détails techniques : le repli, fermé par défaut, en bas de l'écran d'un run : compteurs, journal des appels d'outils, fiche technique, métadonnées du CR, relances, transcript. Il remplace l'Enregistreur, l'ancienne frise des étapes (#131).
 - Barre de gestes : la barre collante au-dessus du CR d'un run fini ; son bouton principal suit le statut.
 - iZy : le petit robot, en grand sur l'accueil et en miniature dans la barre haute, qui montre l'état de l'outil et commente les événements.

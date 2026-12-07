@@ -250,9 +250,22 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
   const searchRef = useRef<HTMLInputElement | null>(null);
   const [mapPref, setMapPref] = useViewPref('agenticos:actions:carte:v1', OPEN_OR_FOLDED, 'replie');
   const [lookPref, setLookPref] = useViewPref('agenticos:actions:regarder:v1', OPEN_OR_FOLDED, 'ouvert');
-  // Planifiées et Maintenance s'ouvrent repliées à chaque visite (#131) : on ne les lance pas pour son travail.
-  const [schedOpen, setSchedOpen] = useState(false);
-  const [upkeepOpen, setUpkeepOpen] = useState(false);
+  // Planifiées et Maintenance : repliées par défaut (#131), l'ouverture est gardée sur ce poste. Une action choisie qui
+  // y est rangée (lien direct, palette) force l'ouverture sans l'écrire : le choix gardé reste celui d'Arnaud.
+  const [schedPref, setSchedPref] = useViewPref('agenticos:actions:planifiees:v1', OPEN_OR_FOLDED, 'replie');
+  const [upkeepPref, setUpkeepPref] = useViewPref('agenticos:actions:maintenance:v1', OPEN_OR_FOLDED, 'replie');
+  const [schedForced, setSchedForced] = useState(false);
+  const [upkeepForced, setUpkeepForced] = useState(false);
+  const schedOpen = schedPref === 'ouvert' || schedForced;
+  const upkeepOpen = upkeepPref === 'ouvert' || upkeepForced;
+  const toggleSched = (open: boolean): void => {
+    setSchedForced(false);
+    setSchedPref(open ? 'ouvert' : 'replie');
+  };
+  const toggleUpkeep = (open: boolean): void => {
+    setUpkeepForced(false);
+    setUpkeepPref(open ? 'ouvert' : 'replie');
+  };
 
   // Filtres : lus de l'URL au montage (le lien vers une action garde la query string), réécrits par replaceState. Seules
   // les clés `q`, `provider` et `planned` sont à nous : `?sujet=` et `?from=` passent au formulaire de lancement.
@@ -322,8 +335,8 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
   // Action choisie rangée seulement dans un bloc replié (lien direct, palette) : le bloc s'ouvre pour la montrer.
   const homeKind = home?.block.kind ?? null;
   useEffect(() => {
-    if (homeKind === 'planifiees') setSchedOpen(true);
-    if (homeKind === 'maintenance') setUpkeepOpen(true);
+    if (homeKind === 'planifiees') setSchedForced(true);
+    if (homeKind === 'maintenance') setUpkeepForced(true);
   }, [selectedId, homeKind]);
 
   const ctx: ActionsContext = { data: view, error, loading, activity, activeCount, now };
@@ -367,7 +380,7 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
         sum={maintenanceSum(block.entries.length, runs?.cloud, now)}
         filtering={filtering}
         open={upkeepOpen}
-        onToggle={setUpkeepOpen}
+        onToggle={toggleUpkeep}
       >
         <Rows block={block} ctx={blockCtx} />
         {runs?.cloud && !filtering ? <Rapatrier view={runs.cloud} where="history" now={now} /> : null}
@@ -385,7 +398,7 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
         sum={`${scheduledSummary(scheduledBlock?.entries.map((entry) => entry.action) ?? [], now)}${schedulerFailed ? ' · lecture du Planificateur en échec' : ''}`}
         filtering={filtering && scheduledBlock !== undefined}
         open={schedOpen}
-        onToggle={setSchedOpen}
+        onToggle={toggleSched}
       >
         {scheduledBlock ? <ScheduledCards block={scheduledBlock} ctx={blockCtx} /> : null}
         {filtering ? null : (

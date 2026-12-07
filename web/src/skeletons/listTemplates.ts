@@ -10,10 +10,10 @@ export const LIST_TEMPLATES = {
   actions: {
     classes: [
       'look', 'look__heading', 'look__head', 'look__title', 'look__meta', 'look__list', 'look__item', 'look__main', 'look__text', 'look__why',
-      'look__btn', 'bay', 'bay__head', 'bay__title', 'bay__meta', 'sched', 'sched__card', 'sched__cd', 'sched__when', 'sched__name',
-      'sched__last', 'arows__head', 'stages', 'stage', 'stage--mile', 'stage__head', 'stage__mark', 'stage__label', 'stage__why', 'stage__rows',
-      'crows', 'crow', 'crow__slot', 'crow__name', 'arow', 'arow__title', 'arow__desc', 'arow__sub', 'arow__prov', 'arow__last', 'arow__st',
-      'arow__date', 'arow__next', 'quiet', 'mono', 'askel-btn',
+      'look__btn', 'bay', 'bay__head', 'bay__title', 'bay__meta', 'stages', 'stage', 'stage__head', 'stage__mark', 'stage__label',
+      'stage__rows', 'crows', 'crow', 'crow__slot', 'crow__name', 'arow', 'arow__title', 'arow__desc', 'arow__sub', 'arow__last', 'arow__st',
+      'arow__date', 'cmdfold', 'foldband', 'foldband__bar', 'foldband__chev', 'foldband__title', 'foldband__sum', 'foldband__act', 'mono',
+      'askel-btn',
     ],
   },
   actionsBar: {

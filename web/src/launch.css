@@ -63,10 +63,6 @@
 .ordre__head {
   display: block;
 }
-/* Squelette de la fiche (#78) : la case et le bloc d'identité y sont encore posés */
-.ordre__id {
-  min-width: 0;
-}
 .ordre__title {
   margin: 0;
   font-family: var(--font-display);
@@ -77,12 +73,6 @@
 }
 .ordre__title:focus-visible {
   outline: none;
-}
-.ordre__slug {
-  margin: var(--space-1) 0 0;
-  color: var(--color-text-faint);
-  font-size: var(--text-s);
-  overflow-wrap: anywhere;
 }
 
 /* Exécutant et dernier résultat, sur une ligne sous le texte de l'action */

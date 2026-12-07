@@ -264,27 +264,6 @@
   padding: 0;
   list-style: none;
 }
-.arows__head + .bay {
-  margin-top: 0;
-}
-/* L'en-tête de colonnes est dans la zone de squelette (zone > enveloppe > en-tête) : le sélecteur la traverse. */
-.cmdpanel .zone-head + .skeleton-zone > div > .arows__head {
-  margin-top: 0;
-}
-
-/* En-têtes de colonnes : alignés sur la grille d'une ligne */
-.arows__head {
-  display: grid;
-  grid-template-columns: var(--crow-cols);
-  gap: 2px 14px;
-  margin-top: 14px;
-  padding: 4px 10px 6px;
-  color: var(--color-text-faint);
-  font-family: var(--font-display);
-  font-size: var(--text-s);
-  font-weight: var(--weight-bold);
-}
-
 /* Ligne : lien vers l'action ; choisie en sarcelle douce avec filet intérieur (à chacune de ses places) */
 .crow {
   display: grid;
@@ -399,11 +378,6 @@
 .arow__date {
   color: var(--color-text-muted);
   font-size: var(--text-s);
-}
-/* Squelette de la liste (#78) : il pose encore les colonnes Fournisseur et Prochain passage, que la ligne n'a plus (#131). */
-.arow__prov,
-.arow__next {
-  display: none;
 }
 .quiet {
   color: var(--color-text-faint);
@@ -556,10 +530,6 @@
   font-size: var(--text-small);
   font-weight: var(--weight-bold);
 }
-.stage__why {
-  color: var(--color-text-faint);
-  font-size: var(--text-s);
-}
 .stage__rows .crow {
   position: relative;
 }
@@ -567,22 +537,6 @@
   position: relative;
   z-index: 1;
 }
-/* Jalon ou action qui ne se lance pas d'ici : en filigrane sur la route */
-.stage--mile .stage__head {
-  min-height: 26px;
-  padding-top: 4px;
-  padding-bottom: 4px;
-}
-.stage--mile .stage__mark {
-  width: 8px;
-  height: 8px;
-  background: var(--color-border-strong);
-}
-.stage--mile .stage__label {
-  color: var(--color-text-faint);
-  font-weight: var(--weight-medium);
-}
-
 /* ---------- Routines planifiées en cartes (D118) : la plus proche à gauche ---------- */
 
 .sched {
@@ -704,15 +658,6 @@
 }
 .sched__last .arow__last {
   line-height: 1.25;
-}
-
-/* Description sur la page de l'action (D106) : en entier, texte brut */
-.ordre__desc {
-  max-width: 62ch;
-  margin: var(--space-3) 0 0;
-  color: var(--color-text);
-  font-size: var(--text-bubble);
-  line-height: var(--leading-body);
 }
 
 /* ---------- Carte des passages ---------- */
@@ -974,9 +919,6 @@ a.mark:focus-visible {
   }
 
   /* Ligne sur deux rangs : nom, puis dernier passage */
-  .arows__head {
-    display: none;
-  }
   .crow {
     --crow-cols: 34px minmax(0, 1fr);
     align-items: start;

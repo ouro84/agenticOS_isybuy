@@ -227,13 +227,6 @@ export function historyShortcuts(now: Date): HistoryShortcut[] {
   const word = 'runs historique comptes rendus filtre';
   return [
     {
-      id: 'history:a-traiter',
-      label: 'À traiter',
-      meta: 'Runs · à valider ou à répondre',
-      keywords: `${word} traiter valider repondre decision attente`,
-      search: toSearch({ ...EMPTY_FILTERS, groups: ['a-traiter'] }),
-    },
-    {
       id: 'history:pannes-7j',
       label: 'Pannes des 7 derniers jours',
       meta: 'Runs · échecs, délais dépassés, arrêts, pannes',

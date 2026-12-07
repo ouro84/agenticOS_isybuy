@@ -16,7 +16,7 @@ Le guide est découpé en un fichier par chapitre, et les plus longs en un fichi
   - [La barre haute](guide/03-le-tour-des-ecrans/01-la-barre-haute.md)
   - [Accueil (`/`)](guide/03-le-tour-des-ecrans/02-accueil.md)
   - [Run (`/runs/:id`)](guide/03-le-tour-des-ecrans/04-run.md)
-  - [Actions (`/actions`)](guide/03-le-tour-des-ecrans/05-actions.md)
+  - [Lancer (`/actions`)](guide/03-le-tour-des-ecrans/05-actions.md)
   - [Planifier une action](guide/03-le-tour-des-ecrans/06-planifier-une-action.md)
   - [Faire tourner une action sur claude.ai, poste éteint](guide/03-le-tour-des-ecrans/07-faire-tourner-une-action-sur-claude-ai.md)
   - [Runs (`/runs`)](guide/03-le-tour-des-ecrans/08-runs.md)

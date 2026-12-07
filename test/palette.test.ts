@@ -87,10 +87,10 @@ describe('historyShortcuts (#79, ADR-0034 §5)', () => {
   const shortcuts = historyShortcuts(now);
   const byId = (id: string) => shortcuts.find((shortcut) => shortcut.id === id);
 
-  it('quatre raccourcis, libellés de l’ADR, sans préfixe, dans l’ordre', () => {
+  it('trois raccourcis dans l’ordre ; « À décider » a sa propre entrée (decideCommand), pas de doublon ici', () => {
     assert.deepEqual(
       shortcuts.map((shortcut) => shortcut.label),
-      ['À traiter', 'Pannes des 7 derniers jours', 'CR non lus', 'En cours'],
+      ['Pannes des 7 derniers jours', 'CR non lus', 'En cours'],
     );
   });
 
@@ -107,12 +107,6 @@ describe('historyShortcuts (#79, ADR-0034 §5)', () => {
       assert.ok(!shortcut.search.startsWith('?'), shortcut.id);
       assert.ok(shortcut.search.length > 0, shortcut.id);
     }
-  });
-
-  it('« À traiter » : group=a-traiter, relu à l’identique par parseFilters', () => {
-    const filters = parseFilters(byId('history:a-traiter')!.search);
-    assert.deepEqual(filters.groups, ['a-traiter']);
-    assert.equal(byId('history:a-traiter')!.search, 'group=a-traiter');
   });
 
   it('« Pannes des 7 derniers jours » : group=pannes et période 7 jours calculée sur `now`', () => {
@@ -138,7 +132,7 @@ describe('historyShortcuts (#79, ADR-0034 §5)', () => {
   });
 
   it('chaque raccourci ne pose que ce qu’il annonce : aucun autre filtre', () => {
-    const a = parseFilters(byId('history:a-traiter')!.search);
+    const a = parseFilters(byId('history:en-cours')!.search);
     assert.equal(a.q, '');
     assert.equal(a.unread, false);
     assert.equal(a.from, '');
@@ -149,10 +143,10 @@ describe('historyShortcuts (#79, ADR-0034 §5)', () => {
 
   it('la recherche de la palette les retrouve par libellé et mots-clés, sans accents', () => {
     const find = (query: string) => matchCommands(shortcuts, query).map((shortcut) => shortcut.id);
-    assert.deepEqual(find('traiter'), ['history:a-traiter']);
+    assert.deepEqual(find('traiter'), [], '« À décider » a sa propre entrée, plus de raccourci de liste');
     assert.ok(find('panne').includes('history:pannes-7j'));
     assert.ok(find('non lus').includes('history:non-lus'));
-    assert.ok(find('historique').length === 4);
+    assert.ok(find('historique').length === 3);
     assert.deepEqual(find('zzz'), []);
   });
 });

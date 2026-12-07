@@ -4,7 +4,7 @@
 import type { ActionsJourney, ActionSummary, PlannedView, RunStatus, RunSummary } from './api.ts';
 import { formatAgo, formatWhen, plural, statusLabel } from './format.ts';
 import { matchesPattern } from './launch.ts';
-import { providerLabel } from './provider.ts';
+import { OS_PROVIDER, providerLabel } from './provider.ts';
 import { humanize, normalizeText } from './text.ts';
 
 const NBSP = ' ';
@@ -346,12 +346,6 @@ export function matchesActionFilters(action: ActionSummary, filters: ActionFilte
 }
 
 // ---------- Blocs ----------
-
-/**
- * Fournisseur des actions d'iZy OS lui-même (valeur stockée, voir provider.ts) : rétention, paquets et rapatriement cloud,
- * santé des connecteurs. Une donnée du registre, jamais un nom d'action (coquille neutre, ADR-0001).
- */
-const OS_PROVIDER = 'AgenticOS';
 
 /**
  * Action de maintenance (#131) : une action d'iZy OS lui-même, ou une action qui lit l'état d'une autre (`state_of`, l'état

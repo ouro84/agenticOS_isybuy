@@ -10,20 +10,17 @@
 // (sans `saison`) donne `true` sans perdre `son` ni `bulles`.
 // `avatar` (#83, ADR-0049) : l'apparence d'iZy, une clé de `izy/avatar.ts`. Absente (JSON d'avant #83), inconnue ou au
 // mauvais type : le robot, sans perdre les autres champs.
-// La clé `agenticos:boite:ouverture` porte l'horodatage (ms) du dernier passage dans la Boîte (lampe « nouveau
-// depuis votre dernier passage », D14) : hors des préférences, pour ne pas les réécrire à chaque visite.
 //
 // Lecture défensive : JSON corrompu, champ au mauvais type, `localStorage` absent ou qui lève (navigation privée,
 // données bloquées) donnent les valeurs par défaut ; l'écriture qui échoue garde la valeur en mémoire pour la
 // session. Les autres onglets sont suivis par l'événement `storage`.
 //
 // Exports (contrat des lots B, E, F, G, H) :
-//   DEFAULT_PREFS, PREFS_KEY, VISIT_KEY, VOLUME_STEP, BUBBLE_LEVELS, parsePrefs(raw), clampVolume(v),
-//   createPrefsStore(options?)  — magasin injectable (tests) : { get, set, subscribe, getVisit, touchVisit, dispose }
+//   DEFAULT_PREFS, PREFS_KEY, VOLUME_STEP, BUBBLE_LEVELS, parsePrefs(raw), clampVolume(v),
+//   createPrefsStore(options?)  — magasin injectable (tests) : { get, set, subscribe, dispose }
 //   getPrefs()                  — instantané ; même objet tant que rien ne change (useSyncExternalStore)
 //   subscribePrefs(listener)    — renvoie le désabonnement ; `useSyncExternalStore(subscribePrefs, getPrefs)`
 //   setPrefs(patch)             — fusion partielle ; setSound(actif), setVolume(v), setBubbles(niveau), setSeason(saison), setAvatar(avatar)
-//   getInboxVisit() / touchInboxVisit(now?)  — dernière ouverture de la Boîte (ms) ou null
 
 import { DEFAULT_AVATAR, isAvatarId } from './izy/avatar.ts';
 import type { AvatarId } from './izy/avatar.ts';
@@ -52,7 +49,6 @@ export interface StorageEventTarget {
 }
 
 export const PREFS_KEY = 'agenticos:prefs:v1';
-export const VISIT_KEY = 'agenticos:boite:ouverture';
 export const VOLUME_STEP = 0.05;
 export const BUBBLE_LEVELS: readonly BubbleLevel[] = ['toutes', 'importantes', 'aucune'];
 
@@ -104,9 +100,6 @@ export interface PrefsStore {
   /** Fusionne un changement partiel, l'écrit et prévient les abonnés (seulement si une valeur change). */
   set(patch: PrefsPatch): void;
   subscribe(listener: () => void): () => void;
-  /** Dernière ouverture de la Boîte (ms), null si jamais ou illisible. */
-  getVisit(): number | null;
-  touchVisit(now?: number): void;
   /** Retire l'écoute de `storage` (tests). */
   dispose(): void;
 }
@@ -135,7 +128,6 @@ export function createPrefsStore(options: PrefsStoreOptions = {}): PrefsStore {
   const storage = options.storage === undefined ? browserStorage() : options.storage;
   const target = options.target === undefined ? browserTarget() : options.target;
   const listeners = new Set<() => void>();
-  let visitFallback: number | null = null;
 
   const read = (): Prefs => {
     try {
@@ -193,26 +185,6 @@ export function createPrefsStore(options: PrefsStoreOptions = {}): PrefsStore {
         listeners.delete(listener);
       };
     },
-    getVisit() {
-      try {
-        const raw = storage?.getItem(VISIT_KEY);
-        if (raw) {
-          const value = Number(raw);
-          if (Number.isFinite(value) && value > 0) return value;
-        }
-      } catch {
-        // Retombe sur la valeur de la session.
-      }
-      return visitFallback;
-    },
-    touchVisit(now = Date.now()) {
-      visitFallback = now;
-      try {
-        storage?.setItem(VISIT_KEY, String(now));
-      } catch {
-        // Idem : valeur de session seulement.
-      }
-    },
     dispose() {
       target?.removeEventListener('storage', onStorage);
       listeners.clear();
@@ -232,5 +204,3 @@ export const setVolume = (volume: number): void => store().set({ son: { volume }
 export const setBubbles = (bulles: BubbleLevel): void => store().set({ bulles });
 export const setSeason = (saison: boolean): void => store().set({ saison });
 export const setAvatar = (avatar: AvatarId): void => store().set({ avatar });
-export const getInboxVisit = (): number | null => store().getVisit();
-export const touchInboxVisit = (now?: number): void => store().touchVisit(now);

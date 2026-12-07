@@ -211,44 +211,34 @@ export function SubjectSkeleton() {
   );
 }
 
-/** Corps du panneau de lancement, sous la plaque : en-tête de l'action, fiche, un champ, pré-vol, barre du bouton. */
+/** Corps du panneau de lancement, sous la plaque : titre et texte de l'action, exécutant et dernier résultat, un champ, barre du bouton. */
 export function FormSkeleton() {
   return (
     <>
       <header className="ordre__head">
-        <SkeletonBlock width="52px" height="52px" cut="var(--cut-slot)" />
-        <div className="ordre__id">
-          <h3 className="ordre__title">
-            <SkeletonWrap chars={21} />
-          </h3>
-          <p className="ordre__slug mono">
-            <SkeletonLine width="18ch" />
+        <h3 className="ordre__title">
+          <SkeletonWrap chars={21} />
+        </h3>
+        <div className="awhat">
+          <p className="awhat__lead">
+            <SkeletonWrap chars={110} />
           </p>
         </div>
       </header>
-      <p className="ordre__desc">
-        <SkeletonWrap chars={140} />
+      <p className="ordre__facts">
+        <span className="ordre__runner">
+          <SkeletonLine width="9ch" inline />
+        </span>
+        <span className="ordre__lastline">
+          <SkeletonLine width="14ch" inline />
+          <span className="ordre__last">
+            <SkeletonPill width="5.25rem" />
+            <SkeletonLine width="9ch" inline />
+          </span>
+        </span>
       </p>
-      <dl className="ordre__fiche">
-        <div>
-          <dt>Exécutant</dt>
-          <dd>
-            <SkeletonWrap chars={42} />
-          </dd>
-        </div>
-        <div>
-          <dt>Dernier résultat</dt>
-          <dd>
-            <span className="ordre__last">
-              <SkeletonPill width="5.25rem" />
-              <SkeletonLine width="17ch" inline />
-            </span>
-          </dd>
-        </div>
-      </dl>
       <div className="launchform">
         <section className="ordre__section">
-          <h4 className="ordre__sub">Paramètres</h4>
           <div className="launchform__fields">
             <div className="field fieldrow">
               <div className="fieldrow__head">
@@ -272,19 +262,6 @@ export function FormSkeleton() {
               </p>
             </div>
           </div>
-        </section>
-        <section className="ordre__section">
-          <h4 className="ordre__sub">Pré-vol</h4>
-          <ul className="prevol">
-            {[38, 52, 44].map((chars) => (
-              <li className="prevol__item" key={chars}>
-                <SkeletonBlock width="18px" height="18px" />
-                <span>
-                  <SkeletonWrap chars={chars} />
-                </span>
-              </li>
-            ))}
-          </ul>
         </section>
         <div className="launchform__bar">
           <div className="launchform__go">

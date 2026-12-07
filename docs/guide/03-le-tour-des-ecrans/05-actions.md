@@ -35,7 +35,7 @@ Le texte du fournisseur (champ `details` du manifeste, voir « Déclarer une act
   Sans action choisie, `/actions` ne montre qu'une invite, avec le rappel de `/` et de `Ctrl+K`.
 - Si aucune action ne correspond au filtre, l'écran le dit et propose « Réinitialiser » et, quand il y a une recherche, « Chercher dans les runs ».
 
-Ce que l'écran retient sur ce poste (préférence du navigateur, jamais dans l'adresse) : « À regarder » ouvert ou replié (`agenticos:actions:regarder:v1`, ouvert par défaut) et la carte des passages (`agenticos:actions:carte:v1`, repliée par défaut). Les blocs Planifiées et Maintenance sont repliés à chaque visite. Aucun filtre n'y est gardé.
+Ce que l'écran retient sur ce poste (préférence du navigateur, jamais dans l'adresse) : « À regarder » ouvert ou replié (`agenticos:actions:regarder:v1`, ouvert par défaut) la carte des passages (`agenticos:actions:carte:v1`, repliée par défaut), et les blocs Planifiées (`agenticos:actions:planifiees:v1`) et Maintenance (`agenticos:actions:maintenance:v1`), repliés par défaut. Une action choisie qui est rangée dans l'un des deux ouvre son bloc pour la montrer, sans changer ce choix gardé. Aucun filtre n'y est gardé.
 
 Les dates viennent du Planificateur de tâches Windows. La carte d'une action planifiée (prochain passage, dernier résultat) se lit ainsi :
 

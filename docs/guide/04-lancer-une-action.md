@@ -14,7 +14,7 @@ Pour une action qui déclare `contexte_sujet`, quand j'ai choisi un sujet, le bl
 
 Par la palette. `Ctrl+K`, quelques lettres (la recherche ignore accents et casse, et porte sur le libellé, l'id, le fournisseur et la description), `Entrée` pour lancer. Une action sans paramètre obligatoire part tout de suite ; sinon la palette ouvre son formulaire. `Maj+Entrée` ouvre le formulaire même quand le lancement direct est possible. Le groupe « Ouvrir un CR » liste les 20 derniers runs et cherche côté serveur dès deux caractères.
 
-Dans le groupe « Lancer », la description de l'action (si elle en a une) remplace « fournisseur · identifiant » sur la seconde ligne. Le groupe « Historique » ouvre `/historique` déjà filtré : « À traiter », « Pannes des 7 derniers jours », « CR non lus » et « En cours ». La borne des 7 jours se calcule à l'ouverture de la palette.
+Dans le groupe « Lancer », la description de l'action (si elle en a une) remplace « fournisseur · identifiant » sur la seconde ligne. Le groupe « Runs » ouvre `/runs` déjà filtré : « Pannes des 7 derniers jours », « CR non lus » et « En cours ». Les décisions en attente ont leur entrée « À décider », dans le groupe « Écran », qui ouvre la vue À décider. La borne des 7 jours se calcule à l'ouverture de la palette.
 
 Par la ligne de commande :
 

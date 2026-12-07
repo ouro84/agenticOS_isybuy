@@ -3,7 +3,7 @@
 // `useFinish.ts` (durées, regroupement « + n autres »), inchangées.
 //
 // - Toast compact : iZy 40 px dans l'état de l'événement, pastille et titre sur une ligne, cause ou méta sur une
-//   ligne, bouton d'action (« Ouvrir le CR », « Décider », « Ouvrir la boîte ») et fermeture (cible de 32 px).
+//   ligne, bouton d'action (« Ouvrir le CR », « Décider », « Voir les CR à relire ») et fermeture (cible de 32 px).
 // - Le survol ou le focus clavier dans la pile suspend la disparition de tous les toasts ; elle reprend là où elle en était.
 // - Région `role="status"` (`aria-live="polite"`), y compris pour une panne : pas d'alerte qui interrompt une lecture
 //   (décision d'Arnaud du 23 novembre 2026, DESIGN.md « Toasts »).

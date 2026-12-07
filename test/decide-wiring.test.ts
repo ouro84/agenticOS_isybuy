@@ -66,7 +66,6 @@ describe('Header', () => {
     assert.match(header, /runsTabLabel\(/);
   });
   it('« à relire » et « pannes 24 h » ont quitté la barre (ils vivent sur l’Accueil)', () => {
-    assert.ok(!header.includes('rereadOutsideQueue'));
     assert.ok(!header.includes('pannes 24 h'));
   });
 });

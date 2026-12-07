@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import type { TodoItemView, TodoReadyView } from '../web/src/api.ts';
 import {
   COLLAPSED_LANE_SHOWN, TODO_STALE_MS, bandState, groupTodo, hasList, matchFollowItems, matchesRefreshCommand, readAgeMinutes, readoutOf,
-  refreshIsPrimary, safeHref, journeySummary, stripLineOf,
+  refreshIsPrimary, safeHref, journeySummary,
 } from '../web/src/todoModel.ts';
 
 const NOW = Date.parse('2026-11-25T14:50:00.000Z');
@@ -158,18 +158,5 @@ describe('bande d’accueil et résumé des parcours', () => {
     assert.equal(journeySummary({ stepCount: 5, first: 'Cadrage', last: 'Recette' }), '5 étapes · de Cadrage à Recette');
     assert.equal(journeySummary({ stepCount: 1, first: 'Cadrage', last: 'Cadrage' }), '1 étape · Cadrage');
     assert.equal(journeySummary({ stepCount: 0, first: null, last: null }), 'aucune étape');
-  });
-
-  it('stripLineOf : une phrase par état, avec le lien du run ou du CR', () => {
-    const reading = stripLineOf(view({ runningRunId: 'run-2', runningSince: minutesAgo(1) }), 'reading', NOW);
-    assert.equal(reading.glyph, 'EN_COURS');
-    assert.deepEqual(reading.link, { label: 'voir le run', runId: 'run-2' });
-    assert.equal(reading.parts[0]!.text, 'Lecture en cours');
-    const failed = stripLineOf(view({ lastFailure: { runId: 'run-3', at: minutesAgo(1), status: 'PANNE' } }), 'failed', NOW);
-    assert.equal(failed.tone, 'fail');
-    assert.deepEqual(failed.link, { label: 'voir le CR', runId: 'run-3' });
-    assert.match(stripLineOf(view({ readAt: minutesAgo(42) }), 'stale', NOW).parts[0]!.text, /^Lu il y a.*42/);
-    assert.equal(stripLineOf(view({ readAt: null, items: [] }), 'never', NOW).parts[0]!.text, 'Jamais lue');
-    assert.equal(stripLineOf(view(), 'fresh', NOW).link, null);
   });
 });

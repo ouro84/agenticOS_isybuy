@@ -6,12 +6,12 @@ Elle reste en haut de chaque page. De gauche à droite :
 - quatre onglets, avec leur nom toujours écrit : **Accueil**, **Lancer**, **Runs** et **Sujets**.
   - « Accueil » (`/`) réunit l'ancien écran « Aujourd'hui » et l'ancien Dashboard.
   - « Lancer » (`/actions`) mène à la liste des actions ; il reste allumé sur la fiche d'une action et sur l'écran Qualité.
-  - « Runs » (`/runs`) mène à la liste des runs. Il reste allumé sur le détail d'un run et sur la file des décisions ([À décider](../07-decider-tout-ce-qui-attend-mon-geste.md#décider--tout-ce-qui-attend-mon-geste), `/decider`). Il porte deux pastilles chiffrées : les runs en cours (bleu, glyphe du statut EN_COURS) et les éléments à décider (magenta, losange). Une pastille à zéro ne s'affiche pas. Un lecteur d'écran lit l'onglet en entier, par exemple « Runs, 1 run en cours, 3 à décider ».
+  - « Runs » (`/runs`) mène à la liste des runs. Il reste allumé sur le détail d'un run et sur la file des décisions ([À décider](../07-decider-tout-ce-qui-attend-mon-geste.md#décider--tout-ce-qui-attend-mon-geste), `/runs?view=a-decider`). Il porte deux pastilles chiffrées : les runs en cours (bleu, glyphe du statut EN_COURS) et les éléments à décider (magenta, losange). Une pastille à zéro ne s'affiche pas. Un lecteur d'écran lit l'onglet en entier, par exemple « Runs, 1 run en cours, 3 à décider ».
   - « Sujets » mène à la liste des [sujets](../13-suivre-un-sujet/00-suivre-un-sujet.md#suivre-un-sujet) ; il reste allumé sur la fiche d'un sujet et sur son suivi.
 - le bouton « Commandes Ctrl K », qui ouvre la palette (`Ctrl+K` depuis n'importe où) ;
 - iZy en miniature, avec son état écrit à côté (« iZy · au travail »). Un clic ouvre son menu : avatar, bulles, **son de fin de run** (coupé par défaut, volume, test), **thème** (Clair, Sombre ou Système), tenue de Noël en décembre et « Ce que j'ai dit ». Sur l'Accueil, la miniature reste dans la barre pour ce menu, mais sa bulle se tait : iZy y parle en grand dans la page.
 
-Les anciennes adresses restent valides, pour les liens déjà écrits (toasts, CR, favoris) : `/historique` mène à `/runs` avec les mêmes filtres, et `/dashboard` à l'Accueil. Le retour arrière ne repasse pas par l'ancienne adresse.
+Les anciennes adresses restent valides, pour les liens déjà écrits (toasts, CR, favoris) : `/historique` mène à `/runs` avec les mêmes filtres, `/decider` à la vue À décider de Runs et `/dashboard` à l'Accueil. Le retour arrière ne repasse pas par l'ancienne adresse.
 
 Ce que la barre ne porte plus : les compteurs « à relire » et « pannes 24 h » (ils sont sur l'Accueil), l'onglet « Run en direct » (la palette garde « Run en cours »), la pastille d'autonomie (elle passe dans la vue À décider), les boutons du son et du thème (menu d'iZy, ou palette : « son », « thème »).
 
@@ -26,7 +26,7 @@ Quand un problème du serveur bloque un geste, une ligne rouge s'affiche juste s
 - les points **à surveiller**, qui ne bloquent rien et ne se lisent qu'une fois la ligne dépliée : démarrage lent de Claude, Planificateur illisible, sonde des connecteurs ancienne, répliques d'iZy écartées, run orphelin, réglage ignoré dans la configuration, etc. ;
 - le bouton « Relire », qui relit l'état du serveur tout de suite.
 
-Ce qui bloque un geste : le serveur injoignable, `claude` introuvable, le login de Claude Code perdu, un connecteur coupé, un lancement raté, des réponses non enregistrées. Un avertissement (login qui expire bientôt, par exemple) ne bloque jamais. Quand il n'y a que des points à surveiller, la ligne ne s'affiche pas : on les lit sur l'Accueil. La liste vient de `errors` dans `/api/health`, relue toutes les 20 secondes tant que l'onglet est visible, à chaque reconnexion du flux et par « Relire ». La ligne disparaît seule une fois le problème réglé. Au-delà de 4 entrées, elle dit « Et N autres », le reste est dans `/api/health`.
+Ce qui bloque un geste : le serveur injoignable, `claude` introuvable, le login de Claude Code perdu, un connecteur coupé, un lancement raté, des réponses non enregistrées. Un avertissement (login qui expire bientôt, par exemple) ne bloque jamais. Quand il n'y a que des points à surveiller, la ligne ne s'affiche pas : on les lit dans « Ce qui bloque » de l'Accueil, repliés en bas du bloc. La liste vient de `errors` dans `/api/health`, relue toutes les 20 secondes tant que l'onglet est visible, à chaque reconnexion du flux et par « Relire ». La ligne disparaît seule une fois le problème réglé. Au-delà de 4 entrées, elle dit « Et N autres », le reste est dans `/api/health`.
 
 Ce que le serveur surveille en plus de ses fichiers (#34) :
 

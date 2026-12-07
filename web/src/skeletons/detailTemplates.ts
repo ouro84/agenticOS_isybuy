@@ -25,10 +25,9 @@ export const DETAIL_TEMPLATES: Record<DetailTemplateId, { classes: string[] }> =
   },
   form: {
     classes: [
-      'ordre__head', 'ordre__id', 'ordre__title', 'ordre__slug', 'ordre__desc', 'ordre__fiche', 'ordre__last',
-      'launchform', 'ordre__sub', 'mono', 'launchform__fields', 'field', 'fieldrow', 'fieldrow__head',
-      'field__label', 'fieldrow__label', 'fieldrow__tags', 'fieldrow__tag', 'input', 'field__hint', 'prevol',
-      'prevol__item', 'launchform__bar', 'launchform__go', 'btn-reason', 'launchform__hint',
+      'ordre__head', 'ordre__title', 'awhat', 'awhat__lead', 'ordre__facts', 'ordre__runner', 'ordre__lastline', 'ordre__last',
+      'launchform', 'launchform__fields', 'field', 'fieldrow', 'fieldrow__head', 'field__label', 'fieldrow__label', 'fieldrow__tags',
+      'fieldrow__tag', 'input', 'field__hint', 'mono', 'launchform__bar', 'launchform__go', 'btn-reason', 'launchform__hint',
     ],
   },
   preview: { classes: ['prose', 'prose--document'] },

@@ -182,7 +182,7 @@ describe('retour d’un onglet caché', () => {
     assert.equal(toast?.kind, 'summary');
     assert.equal(toast?.title, 'Terminés entre-temps : 2 OK, 1 en panne');
     assert.equal(toast?.status, 'PANNE');
-    assert.equal(toast?.href, '/dashboard');
+    assert.equal(toast?.href, '/');
     assert.equal(back.missed.size, 0);
   });
 
