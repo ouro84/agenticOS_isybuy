@@ -15,7 +15,9 @@ import { CORRECTIONS_BOUNDS, CORRECTIONS_DEFAULTS, type CorrectionsRule } from '
 import { DEFAULT_TIMEOUT_MS, parseDuration } from './duration.ts';
 import { readJourneys, resolveJourneys } from './journeys.ts';
 import {
-  AGENT_PATTERN,
+  isAgentName, isDeviceOrNetworkPath, isExitCode, isHookMode, isMcpMode, isPrepareCommandExtension, isPrepareTimeoutMs, isSettingSource,
+} from './snapshot.ts';
+import {
   CLI_FLAG_NAMES,
   DETAILS_KEYS,
   DEVICE_PATH_PATTERN,
@@ -33,7 +35,6 @@ import {
   PREPARE_DEFAULT_TIMEOUT_MS,
   PREPARE_MAX_ARGS,
   PREPARE_MAX_SUCCESS_CODES,
-  PREPARE_MAX_TIMEOUT_MS,
   PROVIDES_KINDS,
   questionsParamOf,
   RESERVED_PARAMS,
@@ -935,21 +936,21 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     let mcp: McpMode | undefined;
     const mcpText = text('mcp', false);
     if (mcpText !== undefined) {
-      if ((MCP_MODES as readonly string[]).includes(mcpText)) mcp = mcpText as McpMode;
+      if (isMcpMode(mcpText)) mcp = mcpText;
       else fail('mcp', `valeur « ${mcpText} » inconnue (attendu : ${MCP_MODES.join(', ')})`, node('mcp'));
     }
     // Hooks (ADR-0058) : coupés par défaut ; `keep` les rend à l'action.
     let hooks: HookMode | undefined;
     const hooksText = text('hooks', false);
     if (hooksText !== undefined) {
-      if ((HOOK_MODES as readonly string[]).includes(hooksText)) hooks = hooksText as HookMode;
+      if (isHookMode(hooksText)) hooks = hooksText;
       else fail('hooks', `valeur « ${hooksText.slice(0, 40)} » inconnue (attendu : ${HOOK_MODES.join(', ')})`, node('hooks'));
     }
     let settingSources: SettingSource[] | undefined;
     const sourcesNode = node('setting_sources');
     if (sourcesNode !== undefined && !(isScalar(sourcesNode) && sourcesNode.value === null)) {
       const sourcesList = list('setting_sources');
-      const bad = sourcesList.filter((entry) => !(SETTING_SOURCES as readonly string[]).includes(entry));
+      const bad = sourcesList.filter((entry) => !isSettingSource(entry));
       if (sourcesList.length === 0) fail('setting_sources', `liste non vide attendue (${SETTING_SOURCES.join(', ')})`, sourcesNode);
       else if (bad.length > 0) fail('setting_sources', `source inconnue « ${bad[0].slice(0, 40)} » (attendu : ${SETTING_SOURCES.join(', ')})`, sourcesNode);
       else if (new Set(sourcesList).size !== sourcesList.length) fail('setting_sources', 'source en double', sourcesNode);
@@ -960,7 +961,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     const agentText = text('agent', false);
     if (agentText !== undefined) {
       const agentFile = path.join(cwd, '.claude', 'agents', `${agentText}.md`);
-      if (!AGENT_PATTERN.test(agentText)) {
+      if (!isAgentName(agentText)) {
         fail('agent', `nom « ${agentText.slice(0, 64)} » invalide : minuscules, chiffres et tirets`, node('agent'));
       } else {
         let content: string | undefined;
@@ -1212,11 +1213,11 @@ function readPrepare(
   let command: string | undefined;
   if (commandEntry === undefined) {
     if (value.get('command', true) === undefined) bad('command', 'champ requis absent', value);
-  } else if (DEVICE_PATH_PATTERN.test(commandEntry.value) || /^[\\/]{2}/.test(commandEntry.value)) {
+  } else if (isDeviceOrNetworkPath(commandEntry.value)) {
     bad('command', `chemin refusé (appareil ou réseau) : ${commandEntry.value}`, commandEntry.node);
   } else {
     command = referenced('command', commandEntry);
-    if (command !== undefined && !['.ps1', '.exe'].includes(path.extname(command).toLowerCase())) {
+    if (command !== undefined && !isPrepareCommandExtension(command)) {
       bad('command', `extension « ${path.extname(command) || '(aucune)'} » non gérée (attendu : .ps1 ou .exe)`, commandEntry.node);
       command = undefined;
     }
@@ -1246,7 +1247,7 @@ function readPrepare(
   if (timeoutEntry !== undefined) {
     const parsed = parseDuration(timeoutEntry.value);
     if (parsed === null) bad('timeout', `durée illisible « ${timeoutEntry.value} » (exemples : 90s, 10m)`, timeoutEntry.node);
-    else if (parsed > PREPARE_MAX_TIMEOUT_MS) bad('timeout', `« ${timeoutEntry.value} » : 1h au plus`, timeoutEntry.node);
+    else if (!isPrepareTimeoutMs(parsed)) bad('timeout', `« ${timeoutEntry.value} » : 1h au plus`, timeoutEntry.node);
     else timeoutMs = parsed;
   }
 
@@ -1258,7 +1259,7 @@ function readPrepare(
       bad('success_codes', `liste de 1 à ${PREPARE_MAX_SUCCESS_CODES} codes de sortie attendue`, codesNode);
     } else {
       for (const item of codesNode.items) {
-        if (isScalar(item) && typeof item.value === 'number' && Number.isInteger(item.value) && item.value >= 0 && item.value <= 255) {
+        if (isScalar(item) && isExitCode(item.value)) {
           if (!codes.includes(item.value)) codes.push(item.value);
         } else bad('success_codes', 'chaque code est un entier de 0 à 255', item);
       }

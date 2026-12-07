@@ -17,14 +17,16 @@ import type { KilledBy } from '../runners/process.ts';
 import { PREPARE_DIR_NAME, runPrepare } from '../runners/prepare.ts';
 import { runScript } from '../runners/script.ts';
 import type { ScriptResult } from '../runners/script.ts';
-import { questionsParamOf, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
+import { SUBJECT_ID_PATTERN } from '../registry/schema.ts';
+import { readActionSnapshot } from '../registry/snapshot.ts';
 import { activeSubjectsBlock, followupSubjectsBlock } from '../subjects/active-context.ts';
 import { subjectContextFor } from '../subjects/attachments.ts';
 import { declinedPieceIds } from '../server/pieces.ts';
 import { readSubject } from '../subjects/store.ts';
 import { recordReleves } from '../subjects/followup.ts';
+import type { RecordResult } from '../subjects/followup.ts';
 import { readPieces } from '../subjects/pieces.ts';
-import type { Action, ClaudeAction, PrepareStep, TriggerRule } from '../registry/schema.ts';
+import type { Action, ClaudeAction, PrepareStep } from '../registry/schema.ts';
 import { continuationCostByModel, differentialCost, referenceCost } from './continue.ts';
 import { correctionsContextFor } from './corrections.ts';
 import { runAutoFollowUp } from './auto.ts';
@@ -32,67 +34,38 @@ import { listRuns, readJsonFile, readRunMeta } from './reader.ts';
 import { DEPOT_COPY, DEPOTS_DIR, readDepot, readPassage } from '../cloud/depot.ts';
 import { processRetrieval } from '../cloud/retrieve.ts';
 import { readRunCloud } from '../cloud/run-cloud.ts';
-import { readEventsBlock, readTriggerTable, registryTriggerTable, runDeclenchements, sameTriggerTable, TABLE_MISMATCH_REASON } from './declenche.ts';
-import type { RefusedTable } from './declenche.ts';
-import type { TriggerEvent } from './events.ts';
+import { registryTriggerTable, runDeclenchements } from './declenche.ts';
+import {
+  planDepartures, readFinalMessage, readResume, relevesOutcome, resumeReading, retrievalVerdict,
+} from './final-message.ts';
+import type { FinalStep, PendingTriggers, RelevesPlan } from './final-message.ts';
 import { isModelId, modelCosts } from './model.ts';
 import { LockTimeoutError, withQueueLock } from './lock.ts';
 import {
   canStart, judgeUnreadable, maxRuns, queueMaxWaitMs, queuePollMs, scanRecentRuns, stopPollMs, UNREADABLE_TURNS_AS_OCCUPIED,
 } from './queue.ts';
-import { parsePieces } from './pieces.ts';
-import { MAX_RELEVES_WARNINGS, parseReleves } from './releves.ts';
-import { parseProposals } from './proposals.ts';
-import { extractQuestions, storedQuestions } from './questions.ts';
-import { TODO_FILE, extractTodo, todoFileContent } from './todo.ts';
-import { AGENDA_FILE, agendaFileContent, extractAgenda } from './agenda.ts';
-import { ATTENTES_FILE, attentesFileContent, extractAttentes } from './attentes.ts';
-import { filterTreated, parseTreated } from './treated.ts';
 import { capReportBody, formatDuration } from './report.ts';
 import { maskSecrets } from './secrets.ts';
 import { awaitToasts, notifyCapReached, notifyRunEnd } from './toast.ts';
 import { isFinal, parseStatusLine } from './status.ts';
-import { RESUME_MAX, resumeAfterStatus } from './resume.ts';
 import type { ResumeCheck } from './resume.ts';
 import type { RunStatus } from './status.ts';
 import {
-  appendTranscript, finishRun, isAlive, isRunIdShape, normalizeMeta, readMeta, readQuestionsFrom, readStopRequest, runPath, STOP_FILE, updateMetaUnlessFinal, writeJsonAtomic,
+  appendSystemNote, appendTranscript, finishRun, isAlive, isRunIdShape, normalizeMeta, readMeta, readQuestionsFrom, readStopRequest, runPath, STOP_FILE, updateMetaUnlessFinal,
+  writeJsonAtomic,
 } from './store.ts';
 import type { RunMeta, StopRequest } from './store.ts';
-
-/** Départs que la sonde d'un run fini doit lancer (ADR-0052) : table de l'instantané (ou son refus) et événements du bloc. */
-interface PendingTriggers {
-  sourceId: string;
-  rules: TriggerRule[] | RefusedTable;
-  events: TriggerEvent[];
-}
 
 export interface Outcome {
   status: RunStatus;
   cause: string | null;
 }
 
-/** Verdicts déclarés par la ligne STATUT : seuls à porter un résumé (ADR-0048). */
-const DECLARED: readonly RunStatus[] = ['OK', 'PARTIEL', 'PANNE', 'A_VALIDER', 'A_REPONDRE'];
-
-/**
- * Résumé lu sous la ligne STATUT (ADR-0048), seulement quand le verdict vient de l'agent ou du script : `lines` est le
- * message final (claude, `maxLines` 1) ou la sortie standard (script, 5).
- */
-export function readResume(status: RunStatus, lines: readonly string[] | null, maxLines: number): ResumeCheck | null {
-  if (!DECLARED.includes(status) || lines === null) return null;
-  return resumeAfterStatus(lines, maxLines);
-}
-
 /** Champ `resume` à écrire (absent sans phrase gardée) ; un refus ou une coupe laisse une ligne dans le transcript. */
 function resumeFields(id: string, check: ResumeCheck | null): { resume?: string } {
-  if (check === null) return {};
-  if (check.resume === undefined) {
-    appendTranscript(id, { stream: 'system', line: `résumé écarté : ${check.refused ?? 'motif inconnu'}` });
-    return {};
-  }
-  if (check.cut) appendTranscript(id, { stream: 'system', line: `résumé coupé à ${RESUME_MAX} caractères` });
-  return { resume: check.resume };
+  const reading = resumeReading(check);
+  writeSteps(id, reading.steps);
+  return reading.fields;
 }
 
 /** Attente du verrou par le worker : courte, un verrou indisponible ne fait que reporter au tour suivant. */
@@ -378,14 +351,18 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
       return;
     }
     const meta = readMeta(id);
-    const { action } = meta;
     const startedAt = meta.startedAt!;
     const outputs = (target: Action) => ({ outputs: collectOutputs(target, startedAt) });
 
-    if (!existsSync(action.cwd) || !statSync(action.cwd).isDirectory()) {
-      fail(`dossier de travail introuvable : ${action.cwd}`);
+    if (!existsSync(meta.action.cwd) || !statSync(meta.action.cwd).isDirectory()) {
+      fail(`dossier de travail introuvable : ${meta.action.cwd}`);
       return;
     }
+    // Instantané relu d'un meta.json synchronisé, donc modifiable (ADR-0015, ADR-0019) : revalidé une fois, avant tout
+    // lancement (étape de préparation comprise). Un refus finit en ECHEC avec sa raison, comme un refus du runner.
+    const snapshot = readActionSnapshot(meta.action, { hasParent: Boolean(meta.parentRunId) });
+    if (!snapshot.ok) throw new LaunchError(snapshot.problem);
+    const { action } = snapshot;
 
     watch = watchStop(id);
     const common = {
@@ -418,9 +395,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
         // Étape de préparation (ADR-0019) : avant claude, jamais rejouée par une suite (buildContinuation la retire).
         let preparedDir: string | undefined;
         if (action.prepare !== undefined) {
-          // Une suite ne prépare jamais (buildContinuation retire l'étape) : un `prepare` dans l'instantané d'une suite
-          // vient d'un meta.json modifié. Refus net, sans lancer ni le script ni claude.
-          if (meta.parentRunId) throw new LaunchError('préparation refusée : une suite ne rejoue jamais l’étape de préparation');
+          // Une suite ne prépare jamais : un `prepare` dans l'instantané d'une suite a été refusé par readActionSnapshot.
           const prepared = await prepareStep(id, action as ClaudeAction & { prepare: PrepareStep }, common);
           if (prepared === null) return;
           preparedDir = prepared;
@@ -571,9 +546,10 @@ ${said}`);
 }
 
 /**
- * Fin d'un run claude, local ou rapatrié du cloud (ADR-0056) : verdict, coût, propositions, questions, caches de rôle,
- * résumé, pièces, état final, puis les départs de la sonde d'événements s'il y a lieu. Un run rapatrié passe un `run`
- * composé du compte rendu déposé, sans coût ni session.
+ * Fin d'un run claude, local ou rapatrié du cloud (ADR-0056) : verdict, coût, puis ce que la lecture du message final
+ * (`readFinalMessage`, la politique des blocs) demande d'écrire, dans l'ordre : avertissements, caches de rôle, résumé,
+ * rapatriement, relevés, traitées, pièces, état final, puis les départs de la sonde d'événements s'il y a lieu. Un run
+ * rapatrié passe un `run` composé du compte rendu déposé, sans coût ni session.
  */
 async function finishClaude(id: string, meta: RunMeta, action: ClaudeAction, run: ClaudeRun, stop: StopRequest | null): Promise<PendingTriggers | undefined> {
   const startedAt = meta.startedAt!;
@@ -584,37 +560,27 @@ async function finishClaude(id: string, meta: RunMeta, action: ClaudeAction, run
   if (cost.note) appendTranscript(id, { stream: 'system', line: cost.note });
   const reportedByModel = modelCosts(run.result?.modelUsage);
   const costByModel = meta.parentRunId ? continuationCostByModel(reportedByModel, parentMetaForCost(meta.parentRunId)) : reportedByModel;
-  // A_VALIDER lu : le bloc `propositions` est analysé sur le message final complet, avant plafonnement du CR. Une
-  // erreur d'analyse ne change pas le verdict (il appartient à l'agent, ADR-0005). Autre verdict : champs à null.
-  const parsed = outcome.status === 'A_VALIDER' ? parseProposals(run.result?.result ?? '') : { proposals: null, error: null };
-  // Questions (#29) : lues pour tout verdict. Aucune question trouvée n'est pas une erreur : `questionsError` ne dit
-  // que « bloc présent mais inexploitable ».
-  const found = extractQuestions(run.result?.result ?? '');
-  for (const warning of found.warnings ?? []) appendTranscript(id, { stream: 'system', line: `questions : ${warning}` });
-  if (action.provides === 'todo') writeTodoCache(id, run.result?.result ?? '');
-  if (action.provides === 'agenda' || action.provides === 'attentes') writeFeedCache(id, action.provides, run.result?.result ?? '');
-  const finalText = typeof run.result?.result === 'string' ? run.result.result : null;
-  const resume = resumeFields(id, readResume(outcome.status, finalText === null ? null : finalText.split(/\r?\n/), 1));
+  const reading = readFinalMessage({ action, meta, message: run.result?.result, status: outcome.status }, {
+    stopRequested: () => stopRequested(id),
+    readSubject: (subjectId) => readSubject(subjectId),
+    declinedPieceIds: () => previouslyDeclined(id, action.id),
+    sentQuestionIds: () => sentIdsOf(meta),
+  });
+  writeSteps(id, reading.steps);
   // Rapatriement cloud (ADR-0056) : dépôts relus et lancés un par un, dépôts écartés et passages sans dépôt, cloud.json,
-  // avant l'issue (le serveur relit cloud.json dès le run fini). Un lancement refusé fait finir en PARTIEL, avec la liste :
-  // un compte rendu cloud perdu ne doit pas passer pour une vérification silencieuse.
-  let retrievalProblems: string[] = [];
-  if ((outcome.status === 'OK' || outcome.status === 'PARTIEL') && action.provides === 'depots' && !meta.parentRunId && !stopRequested(id)) {
-    retrievalProblems = processRetrieval(id, finalText ?? '', (line) => appendTranscript(id, { stream: 'system', line }));
-  }
-  const retrievalOutcome = retrievalProblems.length > 0 && outcome.status === 'OK'
-    ? { ...outcome, status: 'PARTIEL' as const, cause: retrievalProblems.length > 1 ? `${retrievalProblems.length} rapatriements en échec` : 'un rapatriement en échec' }
-    : outcome;
-  const retrievalSection = retrievalProblems.length === 0 ? '' : `\n\n## Rapatriements en échec\n\n${retrievalProblems.map((line) => `- ${line}`).join('\n')}\n`;
-  const releves = await relevesFields(id, meta, action, run.result?.result ?? '', outcome.status);
-  const finished = finishOwn(id, { ...retrievalOutcome, exitCode: run.exitCode }, `${claudeReport(run, action.timeoutMs, stop)}${retrievalSection}`, {
-    ...treatedFields(id, meta, run.result?.result ?? ''),
+  // avant l'issue (le serveur relit cloud.json dès le run fini).
+  const retrievalProblems = reading.retrieval
+    ? processRetrieval(id, reading.finalText ?? '', (line) => appendTranscript(id, { stream: 'system', line }))
+    : [];
+  const retrieval = retrievalVerdict(outcome, retrievalProblems);
+  const releves = reading.releves === null ? {} : await recordRelevesFields(id, reading.releves);
+  writeSteps(id, reading.lateSteps);
+  const finished = finishOwn(id, { ...retrieval.outcome, exitCode: run.exitCode }, `${claudeReport(run, action.timeoutMs, stop)}${retrieval.section}`, {
+    ...reading.treated,
     ...outputs(action),
-    proposals: parsed.proposals,
-    proposalsError: parsed.error,
-    questions: storedQuestions(found.questions),
-    questionsError: found.absent ? null : found.error,
-    ...piecesFields(id, meta, action, run.result?.result ?? '', outcome.status),
+    ...reading.proposals,
+    ...reading.questions,
+    ...reading.pieces,
     ...releves,
     costUsd: cost.costUsd,
     reportedCostUsd: reported,
@@ -622,107 +588,47 @@ async function finishClaude(id: string, meta: RunMeta, action: ClaudeAction, run
     reportedCostByModel: reportedByModel,
     ...(run.result?.session_id && { sessionId: run.result.session_id }),
     permissionDenials: run.result?.permission_denials ?? null,
-    ...resume,
+    ...reading.resume,
   });
 
-  // Sonde d'événements (ADR-0052) : seulement pour une action dont l'instantané déclare `declenche` (posé depuis le
-  // registre au lancement), run sans parent, issue OK ou PARTIEL écrite par ce worker. Un bloc absent n'écrit rien.
-  if (finished !== null && (outcome.status === 'OK' || outcome.status === 'PARTIEL') && !meta.parentRunId && action.declenche !== undefined) {
-    const rules = readTriggerTable(action.declenche, meta.actionId);
-    if (rules === null) {
-      appendTranscript(id, { stream: 'system', line: 'evenements : table declenche de l’instantané illisible, aucun événement lancé' });
-      return undefined;
-    }
-    const parsed = readEventsBlock(id, finalText ?? '');
-    if (parsed.events.length === 0) return undefined;
-    // L'instantané est une donnée modifiable : la table doit être celle de l'action courante du registre, sinon rien ne part.
-    const current = registryTriggerTable(meta.actionId);
-    if (current === null || !sameTriggerTable(rules, current)) {
-      appendTranscript(id, { stream: 'system', line: `evenements : ${TABLE_MISMATCH_REASON}, aucun événement lancé` });
-      return { sourceId: meta.actionId, rules: { refused: TABLE_MISMATCH_REASON }, events: parsed.events };
-    }
-    return { sourceId: meta.actionId, rules, events: parsed.events };
-  }
-  return undefined;
+  // Sonde d'événements (ADR-0052) : seulement si l'issue est écrite par ce worker.
+  if (finished === null || reading.events === null) return undefined;
+  writeSteps(id, reading.events.steps);
+  const departures = planDepartures(reading.events, meta.actionId, () => registryTriggerTable(meta.actionId));
+  writeSteps(id, departures.steps);
+  return departures.pending ?? undefined;
 }
 
-/**
- * Relevés d'un suivi post-livraison (ADR-0057) : pour une action qui fournit `releves`, avec ou sans parent, verdicts OK,
- * PARTIEL et A_REPONDRE seulement (ni ECHEC, TIMEOUT, ARRETE ni PANNE), le bloc `releves` du message final est analysé et
- * chaque entrée rangée dans `suivi.json` par `recordReleves` (seul écrivain, sous verrou). Portée : le sujet du run
- * (`meta.subjectId`) sinon les sujets actifs. Les avertissements vont au transcript (`releves : …`) et, au nombre de 20,
- * dans `meta.releves`. Une autre action : {} (meta.json identique). Ne lève jamais, ne touche jamais au verdict.
- */
-async function relevesFields(id: string, meta: RunMeta, action: Action, message: string, status: RunStatus): Promise<Pick<RunMeta, 'releves'>> {
-  if (action.runner !== 'claude' || action.provides !== 'releves') return {};
-  if (status !== 'OK' && status !== 'PARTIEL' && status !== 'A_REPONDRE') return {};
-  const note = (line: string) => {
-    try {
-      appendTranscript(id, { stream: 'system', line });
-    } catch {
-      // Transcript indisponible : rien de plus à faire.
+/** Écrit ce que la lecture du message final demande, dans l'ordre (voir `FinalStep`). */
+function writeSteps(id: string, steps: readonly FinalStep[]): void {
+  for (const step of steps) {
+    if (step.kind === 'line') appendTranscript(id, { stream: 'system', line: step.line });
+    else if (step.kind === 'note') appendSystemNote(id, step.line);
+    else {
+      try {
+        if ('content' in step) writeJsonAtomic(runPath(id, step.file), step.content);
+        else appendTranscript(id, { stream: 'system', line: step.skipped });
+      } catch (error) {
+        appendSystemNote(id, `${step.label} : ${step.file} non écrit (${(error as Error).message})`);
+      }
     }
-  };
-  try {
-    const parsed = parseReleves(message);
-    const warnings: string[] = [...parsed.warnings];
-    if (parsed.error !== null) warnings.push(parsed.error);
-    let recorded = { recorded: 0, discarded: 0, bilans: 0, suivis: [] as { sujet: string; version: string; semaines: number; ouvert: boolean; bilan: boolean; attente: boolean }[], warnings: [] as string[] };
-    if (parsed.entries.length > 0) {
-      const scope = typeof meta.subjectId === 'string' && SUBJECT_ID_PATTERN.test(meta.subjectId) ? meta.subjectId : null;
-      recorded = await recordReleves(parsed.entries, { runId: id, scope });
-      warnings.push(...recorded.warnings);
-    }
-    for (const warning of warnings) note(`releves : ${warning}`);
-    return { releves: { enregistres: recorded.recorded, ecartes: recorded.discarded, avertissements: warnings.slice(0, MAX_RELEVES_WARNINGS), bilans: recorded.bilans, suivis: recorded.suivis } };
-  } catch (error) {
-    note(`releves : rangement impossible (${(error as Error).message})`);
-    return { releves: { enregistres: 0, ecartes: 0, avertissements: ['Rangement des relevés impossible.'], bilans: 0, suivis: [] } };
   }
 }
 
 /**
- * Pièces proposées (ADR-0053, D301) : pour une action qui fournit `pieces`, tout verdict sauf ECHEC, TIMEOUT et ARRETE, le
- * bloc `pieces` du message final est analysé ; une pièce dont le sujet n'existe pas, n'est pas lisible ou dont l'URL est déjà
- * dans ses `documents` est écartée avec un avertissement au transcript (`pieces : …`). Portée (revue de sécurité) : avec un
- * sujet de run (`meta.subjectId`, valide) seul ce sujet, sinon les seuls sujets `actif` (ceux du bloc injecté). Un lien que
- * les `pieces.json` des runs précédents de la même action ont écarté (lecture seule, 90 jours, 200 runs) ne revient pas (D302).
- * Le reste va dans `meta.json` (`pieces`, `piecesError`). Une autre action : {} (meta.json identique). Ne lève jamais, ne
- * touche jamais au verdict.
+ * Relevés d'un suivi post-livraison (ADR-0057) : chaque entrée est rangée dans `suivi.json` par `recordReleves` (seul
+ * écrivain, sous verrou). Ne lève jamais, ne touche jamais au verdict.
  */
-function piecesFields(id: string, meta: RunMeta, action: Action, message: string, status: RunStatus): Pick<RunMeta, 'pieces' | 'piecesError'> {
-  if (action.runner !== 'claude' || action.provides !== 'pieces') return {};
-  if (status === 'ECHEC' || status === 'TIMEOUT' || status === 'ARRETE') return {};
-  const note = (line: string) => {
-    try {
-      appendTranscript(id, { stream: 'system', line });
-    } catch {
-      // Transcript indisponible : rien de plus à faire.
-    }
-  };
+async function recordRelevesFields(id: string, plan: RelevesPlan): Promise<Pick<RunMeta, 'releves'>> {
+  let recorded: RecordResult | null | Error = null;
   try {
-    const parsed = parsePieces(message);
-    for (const warning of parsed.warnings) note(`pieces : ${warning}`);
-    if (parsed.absent) return { pieces: [], piecesError: null };
-    if (parsed.error !== null) return { pieces: [], piecesError: parsed.error };
-    const runSubject = typeof meta.subjectId === 'string' && SUBJECT_ID_PATTERN.test(meta.subjectId) ? meta.subjectId : null;
-    let declined: Set<string> | null = null;
-    const kept = parsed.pieces.filter((piece) => {
-      const read = readSubject(piece.subject);
-      if (read === null) { note(`pieces : pièce « ${piece.title} » écartée : sujet ${piece.subject} introuvable.`); return false; }
-      if (!read.ok) { note(`pieces : pièce « ${piece.title} » écartée : sujet ${piece.subject} illisible.`); return false; }
-      if (runSubject !== null && piece.subject !== runSubject) { note(`pieces : pièce « ${piece.title} » écartée : sujet ${piece.subject} différent du sujet du run.`); return false; }
-      if (runSubject === null && read.subject.status !== 'actif') { note(`pieces : pièce « ${piece.title} » écartée : sujet ${piece.subject} non actif.`); return false; }
-      if (read.subject.documents.some((doc) => doc.url === piece.url)) { note(`pieces : pièce « ${piece.title} » écartée : URL déjà jointe au sujet ${piece.subject}.`); return false; }
-      declined ??= previouslyDeclined(id, action.id);
-      if (declined.has(piece.id)) { note(`pieces : pièce « ${piece.title} » écartée : lien déjà écarté lors d'un passage précédent.`); return false; }
-      return true;
-    });
-    return { pieces: kept, piecesError: null };
+    if (plan.entries.length > 0) recorded = await recordReleves(plan.entries, { runId: id, scope: plan.scope });
   } catch (error) {
-    note(`pieces : bloc non lu (${(error as Error).message})`);
-    return { pieces: [], piecesError: 'bloc pieces non lu' };
+    recorded = error as Error;
   }
+  const result = relevesOutcome(plan, recorded);
+  writeSteps(id, result.steps);
+  return result.fields;
 }
 
 /** Ids de pièces écartées par Arnaud dans les runs précédents de l'action : lecture seule, vide si `runs/` est illisible. */
@@ -748,89 +654,6 @@ function sentIdsOf(meta: RunMeta): string[] {
   const rootId = meta.rootRunId;
   if (typeof rootId !== 'string' || !isRunIdShape(rootId)) return [];
   return readQuestionsFrom(readRunMeta(rootId)?.questionsFrom)?.ids ?? [];
-}
-
-/**
- * Bloc `traitees` du message final (ADR-0031), pour un run dont l'instantané déclare un paramètre `questions` seulement :
- * `treatedQuestions` (filtré aux ids envoyés, null sans bloc exploitable) et `treatedQuestionsError`. Une ligne `system`
- * au transcript par avertissement et par id ignoré. Ne lève jamais, ne touche jamais au verdict. Tout autre run : {}.
- */
-function treatedFields(id: string, meta: RunMeta, message: string): Pick<RunMeta, 'treatedQuestions' | 'treatedQuestionsError'> {
-  if (!Array.isArray(meta.action.params) || questionsParamOf(meta.action) === null) return {};
-  const note = (line: string) => {
-    try {
-      appendTranscript(id, { stream: 'system', line });
-    } catch {
-      // Transcript indisponible : rien de plus à faire.
-    }
-  };
-  try {
-    const parsed = parseTreated(message);
-    for (const warning of parsed.warnings) note(`traitées : ${warning}`);
-    if (parsed.items === null) return { treatedQuestions: null, treatedQuestionsError: parsed.error };
-    const { kept, ignored } = filterTreated(parsed.items, sentIdsOf(meta));
-    for (const ignoredId of ignored) note(`traitées : id ${ignoredId} absent des questions envoyées, ignoré`);
-    return { treatedQuestions: kept, treatedQuestionsError: parsed.error };
-  } catch (error) {
-    note(`traitées : bloc non lu (${(error as Error).message})`);
-    return { treatedQuestions: null, treatedQuestionsError: 'bloc traitees non lu' };
-  }
-}
-
-/**
- * Agenda et attentes (ADR-0055) : même règle que la to-do. Le bloc du message final est analysé et, s'il est exploitable,
- * écrit dans `agenda.json` ou `attentes.json` (écriture atomique, quel que soit le verdict) ; sinon une ligne `system` au
- * transcript. Ne lève jamais et ne touche ni au verdict ni à meta.json.
- */
-function writeFeedCache(id: string, role: 'agenda' | 'attentes', message: string): void {
-  const file = role === 'agenda' ? AGENDA_FILE : ATTENTES_FILE;
-  try {
-    let content: object | null;
-    let error: string | null;
-    let absent: true | undefined;
-    if (role === 'agenda') {
-      const found = extractAgenda(message);
-      content = found.agenda === null ? null : agendaFileContent(found.agenda);
-      ({ error, absent } = found);
-    } else {
-      const found = extractAttentes(message);
-      content = found.attentes === null ? null : attentesFileContent(found.attentes);
-      ({ error, absent } = found);
-    }
-    if (content === null) {
-      appendTranscript(id, { stream: 'system', line: absent ? `${role} : aucun bloc ${role} dans le compte rendu, ${file} non écrit` : `${role} : bloc inexploitable (${error}), ${file} non écrit` });
-      return;
-    }
-    writeJsonAtomic(runPath(id, file), content);
-  } catch (error) {
-    try {
-      appendTranscript(id, { stream: 'system', line: `${role} : ${file} non écrit (${(error as Error).message})` });
-    } catch {
-      // Transcript indisponible : rien de plus à faire.
-    }
-  }
-}
-
-/**
- * To-do Notion (ADR-0030) : pour une action qui fournit `todo`, le bloc du message final est analysé et, s'il est
- * exploitable, écrit dans `todo.json` (écriture atomique, quel que soit le verdict). Sinon une ligne `system` au
- * transcript. Ne lève jamais et ne touche ni au verdict ni à meta.json.
- */
-function writeTodoCache(id: string, message: string): void {
-  try {
-    const found = extractTodo(message);
-    if (found.list === null) {
-      appendTranscript(id, { stream: 'system', line: found.absent ? 'to-do : aucun bloc todo dans le compte rendu, todo.json non écrit' : `to-do : bloc inexploitable (${found.error}), todo.json non écrit` });
-      return;
-    }
-    writeJsonAtomic(runPath(id, TODO_FILE), todoFileContent(found.list));
-  } catch (error) {
-    try {
-      appendTranscript(id, { stream: 'system', line: `to-do : todo.json non écrit (${(error as Error).message})` });
-    } catch {
-      // Transcript indisponible : rien de plus à faire.
-    }
-  }
 }
 
 /**

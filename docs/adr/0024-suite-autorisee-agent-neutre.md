@@ -22,7 +22,7 @@ Essai minimal du même jour, avec une fiche `tools: Read, Glob` :
 
 ## Décision
 
-- **Une suite `chief` passe `--agent general-purpose`**, l'agent intégré de Claude Code, sans plafond d'outils. Ce nom est une constante du runner (`CHIEF_AGENT`). Un `agent` présent dans l'instantané d'une suite `chief` est ignoré.
+- **Une suite `chief` passe `--agent general-purpose`**, l'agent intégré de Claude Code, sans plafond d'outils. Ce nom est une constante du code (`CHIEF_AGENT`, `src/registry/snapshot.ts`). Un `agent` présent dans l'instantané d'une suite `chief` est ignoré.
 - **Sous-agents** : comme sous toute fiche (ADR-0021), `--disallowedTools Agent Task`, sauf si l'action les déclare.
 - Le reste d'ADR-0023 tient : `chief: true` posé par « Autoriser et continuer » seulement, outils d'ADR-0015 et d'ADR-0022, modèle du manifeste sinon le défaut.
 

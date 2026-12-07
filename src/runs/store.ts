@@ -644,6 +644,15 @@ export function appendTranscript(id: string, event: TranscriptEvent): void {
   appendFileSync(runPath(id, 'transcript.jsonl'), JSON.stringify({ t: new Date().toISOString(), ...event }) + '\n', 'utf8');
 }
 
+/** Ligne `system` au transcript qui ne lève jamais : un transcript indisponible n'empêche pas le run de finir. */
+export function appendSystemNote(id: string, line: string): void {
+  try {
+    appendTranscript(id, { stream: 'system', line });
+  } catch {
+    // Transcript indisponible : rien de plus à faire.
+  }
+}
+
 /**
  * Paramètres écrits au frontmatter de report.md (ADR-0031) : la valeur du paramètre `questions` d'une cible (jusqu'à
  * 64 Ko, déjà dans meta.json et dans la consigne) devient « <n> question(s) de <id d'origine> » ; une suite, qui n'a
