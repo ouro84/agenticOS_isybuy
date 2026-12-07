@@ -282,28 +282,43 @@ export function watch(id: string): () => void {
   };
 }
 
+/** Horloge et minuteurs d'un `throttle` : ceux du navigateur par défaut, factices dans les tests (liveStore). */
+export interface ThrottleClock {
+  now(): number;
+  setTimeout(callback: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+}
+
+const browserClock: ThrottleClock = {
+  now: () => Date.now(),
+  setTimeout: (callback, ms) => setTimeout(callback, ms),
+  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
 /** Appel immédiat puis au plus un par `ms` (appel de fin garanti). */
-export function throttle(fn: () => void, ms: number): { call: () => void; cancel: () => void } {
+export function throttle(fn: () => void, ms: number, clock: ThrottleClock = browserClock): { call: () => void; cancel: () => void } {
   let last = Number.NEGATIVE_INFINITY;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: unknown;
+  let pending = false;
   return {
     call() {
-      if (timer !== undefined) return;
-      const wait = last + ms - Date.now();
+      if (pending) return;
+      const wait = last + ms - clock.now();
       if (wait <= 0) {
-        last = Date.now();
+        last = clock.now();
         fn();
         return;
       }
-      timer = setTimeout(() => {
-        timer = undefined;
-        last = Date.now();
+      pending = true;
+      timer = clock.setTimeout(() => {
+        pending = false;
+        last = clock.now();
         fn();
       }, wait);
     },
     cancel() {
-      clearTimeout(timer);
-      timer = undefined;
+      if (pending) clock.clearTimeout(timer);
+      pending = false;
     },
   };
 }

@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ApiError, fetchActions, fetchAgenda, fetchAttentes, fetchFollowup, fetchHealth, fetchRun, fetchRuns, fetchSubject, fetchSubjects, fetchTodo, markRead, markUnread, stopRun } from './api.ts';
 import type { ActionsResponse, AgendaView, AttentesView, HealthResponse, RunDetail, RunFilters, RunsResponse, SubjectDetail, SubjectsResponse, TodoView } from './api.ts';
 import type { FollowupResponse } from './followupModel.ts';
-import { getLinkState, subscribe, subscribeLinkState, throttle } from './events.ts';
+import { getLinkState, subscribeLinkState } from './events.ts';
 import type { BusEvent, LinkState } from './events.ts';
 import { statusLabel, tokenMs } from './format.ts';
 import { useInbox } from './inbox.tsx';
+import { useLiveQuery } from './liveStore.ts';
+import type { LiveQuery } from './liveStore.ts';
 import { fetchQuality } from './qualityApi.ts';
 import type { QualityDays, QualityReport } from './qualityApi.ts';
 import { autonomyRelevant, fetchAutonomy } from './autonomyApi.ts';
@@ -14,104 +16,15 @@ import { createSkeletonGate } from './skeletonGate.ts';
 
 /** Durée d'affichage d'un CR avant qu'il soit marqué lu. */
 const MARK_DELAY_MS = 1500;
-/** Plafond de rechargements d'une même requête quand le flux enchaîne les événements. */
-export const RELOAD_THROTTLE_MS = 500;
-/** Nouvelle tentative après une erreur réseau alors que le flux se croit connecté. */
-const ERROR_RETRY_MS = 10_000;
 
-interface Poll<T> {
-  data: T | null;
-  /** Erreur de la dernière tentative ; les données précédentes restent affichées. */
-  error: ApiError | Error | null;
-  loading: boolean;
-  /** Relit la requête tout de suite (après une écriture dont on attend l'effet). */
-  reload: () => void;
-}
-
-type PollState<T> = Omit<Poll<T>, 'reload'>;
-
-/** Une requête refusée (404, 400) ne se corrigera pas en la répétant. */
-const isPermanent = (err: unknown): boolean => err instanceof ApiError && (err.status === 404 || err.status === 400);
+/**
+ * Lecture en direct (store de `liveStore.ts`, #198) : lue au premier abonné, relue chaque fois que le flux annonce
+ * un changement, au plus une fois par 500 ms, partagée par tous les composants qui lisent la même clé.
+ */
+type Poll<T> = LiveQuery<T>;
 
 /** État de la connexion au flux, pour afficher une panne. */
 export const useLinkState = (): LinkState => useSyncExternalStore(subscribeLinkState, getLinkState, () => 'idle');
-
-/**
- * Lit `load` une fois, puis la relit chaque fois que le flux annonce un changement (`relevant`),
- * au plus une fois par 500 ms : jamais de fusion locale, on recharge la requête courante.
- * Hors connexion, le bus émet un `tick` toutes les 10 s : c'est l'interrogation de repli.
- * Une réponse identique à la précédente ne change pas l'état : pas de rendu inutile.
- * `enabled` à faux suspend tout.
- */
-function useLiveQuery<T>(
-  load: (signal: AbortSignal) => Promise<T>,
-  key: string,
-  relevant: (event: BusEvent) => boolean,
-  enabled = true,
-): Poll<T> {
-  const [state, setState] = useState<PollState<T>>({ data: null, error: null, loading: enabled });
-  const reloadRef = useRef<() => void>(() => undefined);
-  const reload = useCallback(() => reloadRef.current(), []);
-  const loadRef = useRef(load);
-  loadRef.current = load;
-  const relevantRef = useRef(relevant);
-  relevantRef.current = relevant;
-
-  useEffect(() => {
-    if (!enabled) {
-      setState({ data: null, error: null, loading: false });
-      return undefined;
-    }
-    let lastJson = '';
-    /** Vrai quand l'état affiché est une réponse réussie : seule une réponse identique alors n'a rien à rendre. */
-    let settled = false;
-    let current: AbortController | null = null;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    let disposed = false;
-    setState({ data: null, error: null, loading: true });
-
-    const run = async (): Promise<void> => {
-      clearTimeout(retry);
-      current?.abort();
-      const mine = new AbortController();
-      current = mine;
-      try {
-        const data = await loadRef.current(mine.signal);
-        if (mine.signal.aborted) return;
-        const json = JSON.stringify(data);
-        const unchanged = json === lastJson && settled;
-        lastJson = json;
-        settled = true;
-        if (!unchanged) setState({ data, error: null, loading: false });
-      } catch (err) {
-        if (mine.signal.aborted) return;
-        settled = false;
-        setState((prev) => ({ data: prev.data, error: err instanceof Error ? err : new Error(String(err)), loading: false }));
-        // Lien hors ligne ou en pause : le `tick` de repli (ou la reprise du flux) relance la lecture, pas de second minuteur.
-        const link = getLinkState();
-        if (!isPermanent(err) && !disposed && link !== 'offline' && link !== 'paused') retry = setTimeout(() => void run(), ERROR_RETRY_MS);
-      }
-    };
-
-    const throttled = throttle(() => void run(), RELOAD_THROTTLE_MS);
-    void run();
-    reloadRef.current = () => void run();
-    const unsubscribe = subscribe((event) => {
-      if (relevantRef.current(event)) throttled.call();
-    });
-
-    return () => {
-      disposed = true;
-      reloadRef.current = () => undefined;
-      unsubscribe();
-      throttled.cancel();
-      clearTimeout(retry);
-      current?.abort();
-    };
-  }, [key, enabled]);
-
-  return useMemo(() => ({ ...state, reload }), [state, reload]);
-}
 
 const listChanged = (event: BusEvent): boolean =>
   event.type === 'hello' ||
@@ -122,7 +35,7 @@ const listChanged = (event: BusEvent): boolean =>
   event.type === 'rescan';
 
 export const useRuns = (filters: RunFilters, enabled = true): Poll<RunsResponse> =>
-  useLiveQuery<RunsResponse>((signal) => fetchRuns(filters, signal), `runs:${JSON.stringify(filters)}`, listChanged, enabled);
+  useLiveQuery<RunsResponse>(`runs:${JSON.stringify(filters)}`, { load: (signal) => fetchRuns(filters, signal), relevant: listChanged }, enabled);
 
 /** Fin ou disparition d'un run, (re)connexion, rescan : jamais un `run` ni un `tick` (un par ligne de transcript d'un run actif). */
 const settledChanged = (event: BusEvent): boolean =>
@@ -133,14 +46,14 @@ const settledChanged = (event: BusEvent): boolean =>
  * final (panneau Déclenchements), pas de la progression en direct. `enabled` à faux : aucune lecture.
  */
 export const useRunsOnSettle = (filters: RunFilters, enabled = true): Poll<RunsResponse> =>
-  useLiveQuery<RunsResponse>((signal) => fetchRuns(filters, signal), `runs-settled:${JSON.stringify(filters)}`, settledChanged, enabled);
+  useLiveQuery<RunsResponse>(`runs-settled:${JSON.stringify(filters)}`, { load: (signal) => fetchRuns(filters, signal), relevant: settledChanged }, enabled);
 
 /**
  * Actions du registre avec l'état lu par leurs lecteurs : relues avec la liste des runs (`run`, `rescan`, `hello`).
  * `enabled` à faux : aucune lecture ni abonnement au flux (la palette fermée).
  */
 export const useActions = (enabled = true): Poll<ActionsResponse> =>
-  useLiveQuery<ActionsResponse>((signal) => fetchActions(signal), 'actions', listChanged, enabled);
+  useLiveQuery<ActionsResponse>('actions', { load: (signal) => fetchActions(signal), relevant: listChanged }, enabled);
 
 /**
  * Sujets (ADR-0029) : relus avec la liste des runs (leur nombre et leur dernier run changent avec eux). Un `sujet.yaml`
@@ -148,29 +61,28 @@ export const useActions = (enabled = true): Poll<ActionsResponse> =>
  * `enabled` à faux : aucune lecture (palette fermée). Le formulaire de lancement le lit toujours, pour son champ « Sujet ».
  */
 export const useSubjects = (enabled = true): Poll<SubjectsResponse> =>
-  useLiveQuery<SubjectsResponse>((signal) => fetchSubjects(signal), 'subjects', listChanged, enabled);
+  useLiveQuery<SubjectsResponse>('subjects', { load: (signal) => fetchSubjects(signal), relevant: listChanged }, enabled);
 
 /** Page d'un sujet : relue avec les runs, comme la liste. */
 export const useSubject = (id: string): Poll<SubjectDetail> =>
-  useLiveQuery<SubjectDetail>((signal) => fetchSubject(id, signal), `subject:${id}`, listChanged);
+  useLiveQuery<SubjectDetail>(`subject:${id}`, { load: (signal) => fetchSubject(id, signal), relevant: listChanged });
 
 /** Suivis post-livraison d'un sujet (#159) : relus avec la liste des runs, un relevé ou un bilan arrive par un run. */
 export const useFollowup = (id: string): Poll<FollowupResponse> =>
-  useLiveQuery<FollowupResponse>((signal) => fetchFollowup(id, signal), `followup:${id}`, listChanged);
+  useLiveQuery<FollowupResponse>(`followup:${id}`, { load: (signal) => fetchFollowup(id, signal), relevant: listChanged });
 
 /** Détail d'un run : rechargé sur un `run` ou un `end` de son id, et après chaque (re)connexion. */
 export const useRun = (id: string): Poll<RunDetail> =>
-  useLiveQuery<RunDetail>(
-    (signal) => fetchRun(id, signal),
-    `run:${id}`,
-    (event) =>
+  useLiveQuery<RunDetail>(`run:${id}`, {
+    load: (signal) => fetchRun(id, signal),
+    relevant: (event) =>
       event.type === 'hello' ||
       event.type === 'tick' ||
       ((event.type === 'run' || event.type === 'end' || event.type === 'removed') && event.id === id),
-  );
+  });
 
-/** Vrai tant que l'onglet est visible. */
-function useTabVisible(): boolean {
+/** Vrai tant que l'onglet est visible ; suit `visibilitychange`. */
+export function useTabVisible(): boolean {
   const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
   useEffect(() => {
     const onChange = (): void => setVisible(document.visibilityState === 'visible');
@@ -402,22 +314,22 @@ export function useStopControl(run: RunDetail | null, reload: () => void): StopC
  * aucun événement nouveau. `enabled` à faux : aucune lecture (palette fermée).
  */
 export const useTodo = (enabled = true): Poll<TodoView> =>
-  useLiveQuery<TodoView>((signal) => fetchTodo(signal), 'todo', listChanged, enabled);
+  useLiveQuery<TodoView>('todo', { load: (signal) => fetchTodo(signal), relevant: listChanged }, enabled);
 
 /** Agenda (#48, ADR-0055) : relu avec la liste des runs, comme la to-do ; aucun sondage périodique (D339). */
 export const useAgenda = (enabled = true): Poll<AgendaView> =>
-  useLiveQuery<AgendaView>((signal) => fetchAgenda(signal), 'agenda', listChanged, enabled);
+  useLiveQuery<AgendaView>('agenda', { load: (signal) => fetchAgenda(signal), relevant: listChanged }, enabled);
 
 /** Attentes (#48, ADR-0055) : relues avec la liste des runs. */
 export const useAttentes = (enabled = true): Poll<AttentesView> =>
-  useLiveQuery<AttentesView>((signal) => fetchAttentes(signal), 'attentes', listChanged, enabled);
+  useLiveQuery<AttentesView>('attentes', { load: (signal) => fetchAttentes(signal), relevant: listChanged }, enabled);
 
 /**
  * Santé du poste pour « Ce qui bloque » (#48, D335) : relue avec la liste des runs et au repli de 10 s hors connexion.
  * Le bandeau des problèmes (ServerIssues) garde son propre sondage ; celle-ci ne déclare jamais le serveur tombé.
  */
 export const useHealth = (enabled = true): Poll<HealthResponse> =>
-  useLiveQuery<HealthResponse>((signal) => fetchHealth(signal), 'health', listChanged, enabled);
+  useLiveQuery<HealthResponse>('health', { load: (signal) => fetchHealth(signal), relevant: listChanged }, enabled);
 
 /**
  * Visibilité du squelette de chargement (#78, D139) : faux pendant les 150 premières ms d'attente, vrai ensuite, et
@@ -446,8 +358,8 @@ export function useDelayedSkeleton(waiting: boolean): boolean {
 
 /** Rapport de qualité (#42) relu avec la liste des runs : une décision se pose sur un run, la marque suit son événement. */
 export const useQualityReport = (days: QualityDays, enabled = true): Poll<QualityReport> =>
-  useLiveQuery<QualityReport>((signal) => fetchQuality(days, signal), `quality:${days}`, listChanged, enabled);
+  useLiveQuery<QualityReport>(`quality:${days}`, { load: (signal) => fetchQuality(days, signal), relevant: listChanged }, enabled);
 
 /** Échelle d'autonomie (#44) relue avec la liste des runs : un geste automatique naît comme une suite. */
 export const useAutonomy = (enabled = true): Poll<AutonomyState> =>
-  useLiveQuery<AutonomyState>((signal) => fetchAutonomy(signal), 'autonomy', autonomyRelevant, enabled);
+  useLiveQuery<AutonomyState>('autonomy', { load: (signal) => fetchAutonomy(signal), relevant: autonomyRelevant }, enabled);

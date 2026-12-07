@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
 import type { ActionSummary, StateRunRef } from '../api.ts';
 import { formatAgo, formatDate } from '../format.ts';
+import { useNow } from '../homeData.ts';
 import { useActions } from '../hooks.ts';
 import { runPath } from '../routes.ts';
 import { CloudIcon, ExternalIcon } from './HomeIcons.tsx';
@@ -8,17 +8,8 @@ import { Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 
+/** Cadence de l'horloge de l'affichage « il y a … » : le texte vieillit sans rechargement de données. */
 const AGO_REFRESH_MS = 30_000;
-
-/** Horloge de l'affichage « il y a … » : le texte vieillit sans rechargement de données. */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), AGO_REFRESH_MS);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
 
 /** Dernière lecture finie : statut, date de lecture (pas celle de la page suivie), cause hors OK, lien vers le CR. */
 function ReadState({ read, now }: { read: StateRunRef; now: number }) {
@@ -103,7 +94,7 @@ function TriggerCard({ action, now, level }: { action: ActionSummary; now: numbe
  */
 export function TriggerCards({ embedded = false }: { embedded?: boolean }) {
   const { data } = useActions();
-  const now = useNow();
+  const now = useNow(AGO_REFRESH_MS);
   const triggers = (data?.items ?? []).filter((action) => action.runner === 'cloud-trigger');
   if (triggers.length === 0) return null;
 

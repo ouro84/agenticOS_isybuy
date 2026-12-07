@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchHealth } from '../api.ts';
 import type { HealthError } from '../api.ts';
-import { subscribe } from '../events.ts';
 import { formatAgo, plural } from '../format.ts';
 import {
   bannerErrors, classifyHealthFailure, failuresBeforeBanner, fixIsCommand, HEALTH_RECHECK_MS, healthMessage, healthSource, showsIssueBanner,
@@ -9,6 +8,8 @@ import {
 } from '../health.ts';
 import type { IssueView } from '../health.ts';
 import { registerHealthReader, setServerUnreachable } from '../healthState.ts';
+import { useLiveQuery } from '../liveStore.ts';
+import type { LiveQuerySpec } from '../liveStore.ts';
 import { runPath, useRoute } from '../routes.ts';
 import { Link } from './Link.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
@@ -18,59 +19,64 @@ export const HEALTH_POLL_MS = 20_000;
 /** Au-delà, « et N autres » : le bandeau ne doit pas pousser l'écran hors de vue. */
 const MAX_SHOWN = 4;
 
+/** Clé du store des lectures : pas celle de `useHealth` (« Ce qui bloque »), dont la politique de relecture diffère. */
+const BANNER_KEY = 'health-banner';
+const NO_ERRORS: HealthError[] = [];
+
 /**
  * Erreurs de /api/health : relues toutes les 20 s (onglet visible), à chaque (re)connexion du flux, quand un run du
  * bandeau change (orphelin lu ailleurs) et sur demande. `unreachableSince` : heure du premier d'au moins 2 échecs
  * d'affilée réseau, 502, 503 ou 504 (le second vient 1,5 s après le premier, #63) ; `unreadableSince` : idem pour les
  * autres erreurs serveur (500…).
- * Remis à null dès qu'une lecture aboutit (#34, D13).
+ * Remis à null dès qu'une lecture aboutit (#34, D13). La lecture passe par le store (`liveStore.ts`, #198), sans
+ * plafond de 500 ms ni nouvel essai à 10 s : le sondage et la relecture rapide en tiennent lieu.
  */
 function useHealthErrors(): { errors: HealthError[]; unreachableSince: string | null; unreadableSince: string | null; lastReadAt: string | null; reload: () => void } {
-  const [errors, setErrors] = useState<HealthError[]>([]);
   const [unreachableSince, setUnreachableSince] = useState<string | null>(null);
   const [unreadableSince, setUnreadableSince] = useState<string | null>(null);
-  const reloadRef = useRef<() => void>(() => undefined);
   /** Dernière lecture réussie : figée tant que le serveur est tombé, elle date le « écran périmé » du bandeau. */
   const lastReadRef = useRef<string | null>(null);
   /** Runs cités par le bandeau : un événement sur l'un d'eux (marqué lu) relit /api/health sans attendre le sondage. */
   const runIdsRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    runIdsRef.current = new Set(errors.flatMap((error) => (error.runId ? [error.runId] : [])));
-  }, [errors]);
-  useEffect(() => {
-    let controller: AbortController | null = null;
-    let lastJson = '[]';
-    let alive = true;
-    /** Série d'échecs en cours : un raté isolé (veille, rechargement) ne montre rien. */
-    let streak: { kind: 'down' | 'unreadable'; count: number; since: string } | null = null;
-    const load = async (): Promise<void> => {
-      controller?.abort();
-      const mine = new AbortController();
-      controller = mine;
-      try {
-        const health = await fetchHealth(mine.signal);
-        if (!alive || mine.signal.aborted) return;
-        streak = null;
+  /** Série d'échecs en cours : un raté isolé (veille, rechargement) ne montre rien. */
+  const streakRef = useRef<{ kind: 'down' | 'unreadable'; count: number; since: string } | null>(null);
+  const aliveRef = useRef(false);
+  const reloadRef = useRef<() => void>(() => undefined);
+  const spec = useMemo<LiveQuerySpec<HealthError[]>>(
+    () => ({
+      load: async (signal) => {
+        const health = await fetchHealth(signal);
+        return Array.isArray(health.errors) ? health.errors : [];
+      },
+      // tick : repli hors connexion du flux (toutes les 10 s), qui fait voir un serveur tombé sans attendre le sondage.
+      relevant: (event) =>
+        event.type === 'hello' ||
+        event.type === 'rescan' ||
+        event.type === 'persona' ||
+        event.type === 'tick' ||
+        ((event.type === 'run' || event.type === 'removed') && runIdsRef.current.has(event.id)),
+      throttleMs: 0,
+      retry: 'never',
+      onSuccess: () => {
+        if (!aliveRef.current) return;
+        streakRef.current = null;
         lastReadRef.current = new Date().toISOString();
         setUnreachableSince(null);
         setUnreadableSince(null);
-        const next = Array.isArray(health.errors) ? health.errors : [];
-        const json = JSON.stringify(next);
-        if (json !== lastJson) {
-          lastJson = json;
-          setErrors(next);
-        }
-      } catch (error) {
+      },
+      onError: (error) => {
         // Serveur tombé (réseau, 502-504) ou santé illisible (500…) : le bandeau le dit après 2 échecs d'affilée (un
         // raté isolé, retour de veille, ne clignote pas), jusqu'à la prochaine lecture réussie. La liste lue reste en
         // mémoire mais n'est plus montrée. Un abandon ou un refus 4xx ne change rien.
-        if (!alive || mine.signal.aborted) return;
+        if (!aliveRef.current) return;
         const kind = classifyHealthFailure(error);
         if (kind === 'ignore') return;
-        streak = streak?.kind === kind ? { ...streak, count: streak.count + 1 } : { kind, count: 1, since: new Date().toISOString() };
+        const prev = streakRef.current;
+        const streak = prev?.kind === kind ? { ...prev, count: prev.count + 1 } : { kind, count: 1, since: new Date().toISOString() };
+        streakRef.current = streak;
         if (streak.count < failuresBeforeBanner(kind)) {
           // Premier raté « serveur tombé » : relecture rapide (sous le sondage de 10 s) pour trancher.
-          if (kind === 'down') setTimeout(() => { if (alive) void load(); }, HEALTH_RECHECK_MS);
+          if (kind === 'down') setTimeout(() => { if (aliveRef.current) reloadRef.current(); }, HEALTH_RECHECK_MS);
           return;
         }
         const since = streak.since;
@@ -81,34 +87,35 @@ function useHealthErrors(): { errors: HealthError[]; unreachableSince: string | 
           setUnreachableSince(null);
           setUnreadableSince((current) => current ?? since);
         }
-      }
-    };
-    reloadRef.current = () => void load();
-    registerHealthReader(reloadRef.current);
-    void load();
+      },
+    }),
+    [],
+  );
+  const { data, reload } = useLiveQuery<HealthError[]>(BANNER_KEY, spec);
+  reloadRef.current = reload;
+  const errors = data ?? NO_ERRORS;
+  useEffect(() => {
+    runIdsRef.current = new Set(errors.flatMap((error) => (error.runId ? [error.runId] : [])));
+  }, [errors]);
+  useEffect(() => {
+    aliveRef.current = true;
+    registerHealthReader(reload);
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void load();
+      if (document.visibilityState === 'visible') reload();
     }, HEALTH_POLL_MS);
     const onVisible = (): void => {
-      if (document.visibilityState === 'visible') void load();
+      if (document.visibilityState === 'visible') reload();
     };
     document.addEventListener('visibilitychange', onVisible);
-    const unsubscribe = subscribe((event) => {
-      // tick : repli hors connexion du flux (toutes les 10 s), qui fait voir un serveur tombé sans attendre le sondage.
-      if (event.type === 'hello' || event.type === 'rescan' || event.type === 'persona' || event.type === 'tick') void load();
-      else if ((event.type === 'run' || event.type === 'removed') && runIdsRef.current.has(event.id)) void load();
-    });
     return () => {
-      alive = false;
+      aliveRef.current = false;
+      streakRef.current = null;
       registerHealthReader(null);
       setServerUnreachable(false);
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
-      unsubscribe();
-      controller?.abort();
     };
-  }, []);
-  const reload = useCallback(() => reloadRef.current(), []);
+  }, [reload]);
   return { errors, unreachableSince, unreadableSince, lastReadAt: lastReadRef.current, reload };
 }
 

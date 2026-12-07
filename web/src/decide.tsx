@@ -1,19 +1,17 @@
 // Source unique de la file « À décider » (#41, ADR-0038) : le filtre « À décider » de Runs (`/runs?view=a-decider`) et les compteurs lisent la même
-// requête. Rechargée sur les événements du flux (run, removed, rescan, hello), au plus une fois par 500 ms, et sur le
-// `tick` de repli quand le flux est coupé : même mécanique que `inbox.tsx`.
+// requête, tenue par le store des lectures en direct (`liveStore.ts`, #198). Rechargée sur les événements du flux (tous
+// sauf `steps`), au plus une fois par 500 ms, et sur le `tick` de repli quand le flux est coupé : comme `inbox.tsx`.
 // Le lot en cours (envoi en série, D190) vit ici, pas dans l'écran : changer d'écran ne le coupe pas, et son résultat
 // reste lisible au retour.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { runBatch } from './decideBatch.ts';
 import type { BatchLine, BatchStep } from './decideBatch.ts';
 import { fetchDecide, liveBatchApi } from './decideApi.ts';
 import type { DecideKind, DecideQueue } from './decideApi.ts';
-import { getLinkState, subscribe, throttle } from './events.ts';
 import type { Gesture } from './decideModel.ts';
-
-const RELOAD_THROTTLE_MS = 500;
-const ERROR_RETRY_MS = 10_000;
+import { useLiveQuery } from './liveStore.ts';
+import type { LiveQuerySpec } from './liveStore.ts';
 
 export interface DecideState {
   /** Dernière réponse réussie ; gardée pendant une panne. */
@@ -60,56 +58,15 @@ const DecideContext = createContext<DecideContextValue | null>(null);
 
 const labelOf = (step: BatchStep): string => step.item.run.paramPreview?.value.trim() || step.item.run.label;
 
+/** Écart E7 (#198) : la file relance aussi après un 404 ou un 400 (pas de test `isPermanent`), gardé tel quel. */
+const DECIDE_SPEC: LiveQuerySpec<DecideQueue> = { load: (signal) => fetchDecide(signal), relevant: (event) => event.type !== 'steps', retry: 'always' };
+
 export function DecideProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<DecideState>({ data: null, error: null, loading: true });
+  const query = useLiveQuery<DecideQueue>('decide', DECIDE_SPEC);
+  const refresh = query.reload;
+  const state = useMemo<DecideState>(() => ({ data: query.data, error: query.error, loading: query.loading }), [query]);
   const [batch, setBatch] = useState<BatchState | null>(null);
-  const controller = useRef<AbortController | null>(null);
-  const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const lastJson = useRef('');
-  const settled = useRef(false);
-  const started = useRef(false);
   const running = useRef<AbortController | null>(null);
-
-  const load = useCallback(async (): Promise<void> => {
-    started.current = true;
-    clearTimeout(retry.current);
-    controller.current?.abort();
-    const mine = new AbortController();
-    controller.current = mine;
-    try {
-      const data = await fetchDecide(mine.signal);
-      if (mine.signal.aborted) return;
-      const json = JSON.stringify(data);
-      const unchanged = json === lastJson.current && settled.current;
-      lastJson.current = json;
-      settled.current = true;
-      if (!unchanged) setState({ data, error: null, loading: false });
-    } catch (err) {
-      if (mine.signal.aborted) return;
-      settled.current = false;
-      setState((prev) => ({ data: prev.data, error: err instanceof Error ? err : new Error(String(err)), loading: false }));
-      // Lien hors ligne ou en pause : le `tick` de repli (ou la reprise du flux) relance la lecture, pas de second minuteur.
-      const link = getLinkState();
-      if (link !== 'offline' && link !== 'paused') retry.current = setTimeout(() => void load(), ERROR_RETRY_MS);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!started.current) void load();
-    const reload = throttle(() => void load(), RELOAD_THROTTLE_MS);
-    const unsubscribe = subscribe((event) => {
-      if (event.type !== 'steps') reload.call();
-    });
-    return () => {
-      started.current = false;
-      unsubscribe();
-      reload.cancel();
-      clearTimeout(retry.current);
-      controller.current?.abort();
-    };
-  }, [load]);
-
-  const refresh = useCallback(() => void load(), [load]);
 
   const startBatch = useCallback(
     (gesture: Gesture, steps: readonly BatchStep[]): boolean => {
@@ -122,11 +79,11 @@ export function DecideProvider({ children }: { children: ReactNode }) {
       void runBatch(steps, liveBatchApi, abort.signal).then((lines) => {
         running.current = null;
         setBatch((prev) => (prev ? { ...prev, phase: 'done', lines } : prev));
-        void load();
+        refresh();
       });
       return true;
     },
-    [load],
+    [refresh],
   );
 
   const abortBatch = useCallback(() => running.current?.abort(), []);

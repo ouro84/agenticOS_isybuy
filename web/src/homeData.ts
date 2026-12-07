@@ -1,11 +1,12 @@
 // Données dérivées de l'Accueil (« Le QG d'iZy », DESIGN.md, Layout > Accueil) : horloge, réglages de persona,
 // familles d'outils, passages planifiés et recharge. Rien n'est inventé : tout vient de l'API
 // (`/api/runs`, `/api/inbox`, `/api/actions`, `/api/persona`) ; ce module ne fait que trier et mettre en forme.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ActionSummary, RunStatus, RunSummary } from './api.ts';
-import { subscribe } from './events.ts';
 import { emptyPersona, loadPersona } from './izy/persona.ts';
 import type { PersonaPayload } from './izy/persona.ts';
+import { useLiveQuery } from './liveStore.ts';
+import type { LiveQuerySpec } from './liveStore.ts';
 
 const NBSP = ' ';
 const HOUR_MS = 3_600_000;
@@ -14,38 +15,38 @@ export const DAY_MS = 86_400_000;
 /** Places d'exécution du serveur (`DEFAULT_MAX_RUNS` de `src/runs/queue.ts`) : l'API ne les expose pas encore. */
 export const MAX_RUNS = 3;
 
-/** Horloge de l'affichage : le texte vieillit sans recharger les données. */
-export function useNow(intervalMs: number): number {
+/**
+ * Horloge de l'affichage : le texte vieillit sans recharger les données. Instant courant, rafraîchi toutes les
+ * `everyMs` tant que `active` (une seconde pour un chrono), et relu dès que `active` repasse à vrai ou que la cadence
+ * change. Seule définition (#198) : l'Accueil, le run en direct, les pièces d'un sujet et les déclenchements la partagent.
+ */
+export function useNow(everyMs: number, active = true): number {
   const [now, setNow] = useState(() => Date.now());
+  /** Vrai tant que `now` est celui que `useState` vient de lire au montage : inutile de le relire. */
+  const fresh = useRef(true);
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), intervalMs);
+    const wasFresh = fresh.current;
+    fresh.current = false;
+    if (!active) return undefined;
+    if (!wasFresh) setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), everyMs);
     return () => clearInterval(timer);
-  }, [intervalMs]);
+  }, [everyMs, active]);
   return now;
 }
 
-/** persona.yaml (`/api/persona`), relu sur l'événement de bus `persona` ; vide tant qu'il n'a pas répondu. */
+/** Une erreur garde le persona précédent (vide au départ), sans nouvel essai ; chaque événement `persona` relit aussitôt. */
+const PERSONA_SPEC: LiveQuerySpec<PersonaPayload> = {
+  load: (signal) => loadPersona(fetch, signal),
+  relevant: (event) => event.type === 'persona',
+  throttleMs: 0,
+  retry: 'never',
+};
+const EMPTY_PERSONA = emptyPersona();
+
+/** persona.yaml (`/api/persona`), relu sur l'événement de bus `persona` ; vide tant qu'il n'a pas répondu. Une requête pour tous les lecteurs. */
 export function usePersona(): PersonaPayload {
-  const [persona, setPersona] = useState<PersonaPayload>(emptyPersona);
-  useEffect(() => {
-    let controller = new AbortController();
-    const load = (): void => {
-      controller.abort();
-      controller = new AbortController();
-      loadPersona(fetch, controller.signal)
-        .then(setPersona)
-        .catch(() => undefined);
-    };
-    load();
-    const unsubscribe = subscribe((event) => {
-      if (event.type === 'persona') load();
-    });
-    return () => {
-      unsubscribe();
-      controller.abort();
-    };
-  }, []);
-  return persona;
+  return useLiveQuery<PersonaPayload>('persona', PERSONA_SPEC).data ?? EMPTY_PERSONA;
 }
 
 /** « AAAA-MM-JJ » en heure locale. */
