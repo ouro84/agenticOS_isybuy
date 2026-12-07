@@ -472,6 +472,49 @@ export interface RunDetail extends RunSummary {
   subject?: SubjectAttachment | null;
 }
 
+// --- Étapes d'un run (transcript projeté) --------------------------------------------------------------------
+
+export type StepKind = 'init' | 'tool' | 'result' | 'text' | 'denied' | 'end' | 'line';
+
+/** Étape lisible projetée par le serveur depuis transcript.jsonl. Clé d'identité : `${o}:${i}`. */
+export interface Step {
+  kind: StepKind;
+  /** Offset d'octet de la ligne source dans transcript.jsonl. */
+  o: number;
+  /** Rang de l'étape dans sa ligne source. */
+  i: number;
+  at: string;
+  name?: string;
+  summary?: string;
+  text?: string;
+  toolUseId?: string;
+  parentToolUseId?: string;
+  ok?: boolean;
+  bytes?: number;
+  model?: string;
+  status?: string;
+  stream?: 'stdout' | 'stderr' | 'system';
+}
+
+/** GET /api/runs/:id/steps : étapes depuis l'offset `from`, jusqu'à `to` ; `more` : la suite au prochain appel. */
+export interface StepsResponse {
+  from: number;
+  to: number;
+  steps: Step[];
+  final: boolean;
+  more: boolean;
+  reset: boolean;
+}
+
+/** Corps de l'événement SSE `steps`. */
+export interface StepsMessage {
+  id: string;
+  from: number;
+  to: number;
+  steps: Step[];
+  reset: boolean;
+}
+
 // --- Listes ------------------------------------------------------------------------------------------------
 
 /** Un run de rapatriement tel que l'Historique et la fiche d'action le montrent (ADR-0056). */

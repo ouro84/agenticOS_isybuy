@@ -15,6 +15,7 @@ import type {
   GrantedCall, InboxGroup, InboxItem, InboxResponse, InheritedAnswer, OutputState, PieceState, PiecesView, PreviousSend, Question,
   QuestionOption, QuestionState, QuestionType, RetrievalRunRef, RetrievalView, RunAuthorization, RunCloudView, RunDecision, RunDetail,
   RunParamPreview, RunsResponse, RunsSubjectRef, RunStatus, RunSummary, SendDetail, SendEntry, SendState, SubjectAttachment, TargetView,
+  Step, StepKind, StepsMessage, StepsResponse,
   OutputLink, PieceView, ProposalsView, ProposalView, QuestionsDetail,
 } from '../../src/contract/runs.ts';
 export type {
@@ -22,6 +23,7 @@ export type {
   GrantedCall, InboxGroup, InboxItem, InboxResponse, InheritedAnswer, OutputState, PieceState, PiecesView, PreviousSend, Question,
   QuestionOption, QuestionState, QuestionType, RetrievalRunRef, RetrievalView, RunAuthorization, RunCloudView, RunDecision, RunDetail,
   RunParamPreview, RunsResponse, RunsSubjectRef, RunStatus, RunSummary, SendDetail, SendEntry, SendState, SubjectAttachment, TargetView,
+  Step, StepKind, StepsMessage,
 };
 export type { AutoFact, AutoFollowUpFact, PrepareFact, RunFacts, RunParam } from '../../src/contract/run-facts.ts';
 /** Fichier produit d'un run : jamais de chemin, l'IHM adresse `outputs/:n`. */
@@ -221,46 +223,6 @@ export const markUnread = (id: string): Promise<ReadMark> => writeRead('DELETE',
 
 export const fetchRun = (id: string, signal?: AbortSignal): Promise<RunDetail> =>
   getJson<RunDetail>(runUrl(id), signal);
-
-export type StepKind = 'init' | 'tool' | 'result' | 'text' | 'denied' | 'end' | 'line';
-
-/** Étape lisible projetée par le serveur depuis transcript.jsonl. Clé d'identité : `${o}:${i}`. */
-export interface Step {
-  kind: StepKind;
-  /** Offset d'octet de la ligne source dans le transcript. */
-  o: number;
-  /** Rang de l'étape dans cette ligne. */
-  i: number;
-  at: string;
-  name?: string;
-  summary?: string;
-  text?: string;
-  toolUseId?: string;
-  parentToolUseId?: string;
-  ok?: boolean;
-  bytes?: number;
-  model?: string;
-  status?: string;
-  stream?: 'stdout' | 'stderr' | 'system';
-}
-
-interface StepsResponse {
-  from: number;
-  to: number;
-  steps: Step[];
-  final: boolean;
-  more: boolean;
-  reset: boolean;
-}
-
-/** Corps de l'événement SSE `steps`. */
-export interface StepsMessage {
-  id: string;
-  from: number;
-  to: number;
-  steps: Step[];
-  reset: boolean;
-}
 
 export const fetchSteps = (id: string, from: number, signal?: AbortSignal): Promise<StepsResponse> =>
   getJson<StepsResponse>(`${runUrl(id)}/steps?from=${from}`, signal);
