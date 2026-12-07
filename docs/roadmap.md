@@ -6,7 +6,7 @@ Principe de découpage : chaque jalon se termine sur quelque chose qu'Arnaud uti
 
 ## V1
 
-État au 24 novembre 2026 :
+État au 7 décembre 2026 : la V1 est achevée.
 
 | Jalon | État | Reste |
 |---|---|---|
@@ -14,7 +14,7 @@ Principe de découpage : chaque jalon se termine sur quelque chose qu'Arnaud uti
 | M2 — Lancer | fait, recette validée le 23 novembre | — |
 | M3 — Décider | fait, recette validée le 23 novembre | — |
 | M4 — Donner envie | fait, relu et fusionné | — |
-| M5 — Basculer | en cours | toasts, tâches planifiées, étape de préparation, puis la bascule des routines |
+| M5 — Basculer | fait, milestone fermé le 7 décembre (#6) | — |
 
 Le détail du jour est dans `docs/sessions/`.
 
@@ -74,6 +74,8 @@ Critère de sortie : Arnaud trouve l'outil beau et ouvre le dashboard sans raiso
 - Toasts Windows cliquables (R25).
 
 Critère de sortie : deux semaines d'usage qui valident les critères de succès du PRD (section 3).
+
+Tenu le 7 décembre 2026. Les cinq routines passent par `agenticos run` depuis le 24 novembre. La dernière preuve du Planificateur date du 30 novembre. Les passages des 3 et 4 décembre, faits après ouro84/agentpo#124, sont bons : `veille` OK, `rafraichissement-graphe` PARTIEL comme prévu, puis OK. `Invoke-Routine.ps1` et `legacy_journal` sont retirés (ADR-0043).
 
 ## V2 — Industrialiser
 
