@@ -176,17 +176,6 @@ main:focus-visible {
   line-height: var(--leading-tight);
   letter-spacing: 0;
 }
-.pagehead__count {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-m);
-}
-.pagehead__number {
-  color: var(--color-text);
-  font-family: var(--font-display);
-  font-size: var(--text-l);
-  font-weight: var(--weight-black);
-}
 
 /* ---------- Barre haute ---------- */
 
@@ -327,8 +316,10 @@ main:focus-visible {
 }
 
 /* Sur l'Accueil, iZy parle en grand dans la page (HomeBubble) : la miniature reste dans la barre, pour son menu (son,
-   thème : ADR-0058), mais sa bulle en bandeau se tait, comme quand la miniature était masquée sur cet écran. */
-.topbar[data-route='home'] .izy-bubble--band {
+   thème : ADR-0058), mais sa bulle se tait, en bandeau comme en tablette sous la barre (fenêtre étroite), comme quand
+   la miniature était masquée sur cet écran : sinon iZy parlait deux fois en fenêtre étroite. */
+.topbar[data-route='home'] .izy-bubble--band,
+.topbar[data-route='home'] .izy-shelf {
   display: none;
 }
 
@@ -711,9 +702,9 @@ main:focus-visible {
 
 /*
  * <button class="btn"> ordinaire ; modificateurs `btn--primary`, `btn--danger` (+ `data-armed`), `btn--ghost`,
- * `btn--sm` (32 px), `btn--big` (52 px), `btn--icon` (carré), `btn--toggle` (+ `aria-pressed`), `is-charged`
- * (vient d'agir). Indisponible : `aria-disabled="true"` (jamais `disabled`, pour rester focalisable), raison écrite
- * dessous. Couleurs par `--b-bg`, `--b-edge`, `--b-ink` ; le bord de 1,5 px est dessiné sous le clip-path.
+ * `btn--sm` (32 px), `btn--big` (52 px), `btn--icon` (carré), `btn--toggle` (+ `aria-pressed`). Indisponible :
+ * `aria-disabled="true"` (jamais `disabled`, pour rester focalisable), raison écrite dessous. Couleurs par `--b-bg`,
+ * `--b-edge`, `--b-ink` ; le bord de 1,5 px est dessiné sous le clip-path.
  */
 .btn,
 .btn-primary,
@@ -867,16 +858,6 @@ main:focus-visible {
 .btn[aria-busy='true'],
 .btn-primary[aria-busy='true'] {
   cursor: progress;
-}
-/* Chargé : le fond passe une fois de `accent-soft` à son fond */
-.btn.is-charged::after,
-.btn-primary.is-charged::after {
-  animation: btn-charged var(--motion-bump) ease-out 1;
-}
-@keyframes btn-charged {
-  from {
-    background: var(--color-accent-soft);
-  }
 }
 .btn-primary:hover .icon--nudge,
 .btn-soft:hover .icon--nudge {
@@ -1423,18 +1404,13 @@ main:focus-visible {
 
 /*
  * `.is-fresh` : ce qui vient d'arriver passe de la couleur de l'événement (`--fresh`, sarcelle douce par défaut) au
- * repos, en 1,2 s ; `.is-fresh-alarm` : une panne qui arrive, 2,4 s, en rouge. À reposer (retirer, recalculer,
- * remettre) pour rejouer. `.vignette` (+ `.is-playing`) : halo rouge intérieur sur toute la page, 1,4 s.
+ * repos, en 1,2 s. À reposer (retirer, recalculer, remettre) pour rejouer. `.vignette` (+ `.is-playing`) : halo rouge
+ * intérieur sur toute la page, 1,4 s.
  */
 .is-fresh {
   --fresh: var(--color-accent-soft);
   --fresh-edge: var(--color-accent);
   animation: fresh var(--motion-fresh) ease-out 1;
-}
-.is-fresh-alarm {
-  --fresh: var(--color-status-panne-soft);
-  --fresh-edge: var(--color-status-panne);
-  animation: fresh var(--motion-fresh-alarm) ease-out 1;
 }
 @keyframes fresh {
   from {

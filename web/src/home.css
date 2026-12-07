@@ -471,6 +471,21 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* Liens de l'Accueil (#131) : cible de 44 px sous 820 px ou au pointeur grossier, sans grandir la ligne (D180) */
+@media (max-width: 820px), (pointer: coarse) {
+  .home-link,
+  .home-next__what,
+  .sj-band .zone-head__unit a {
+    position: relative;
+  }
+  .home-link::before,
+  .home-next__what::before,
+  .sj-band .zone-head__unit a::before {
+    content: '';
+    position: absolute;
+    inset: calc((var(--touch) - 100%) / -2) -4px;
+  }
+}
 
 /* ---------- À relire ---------- */
 

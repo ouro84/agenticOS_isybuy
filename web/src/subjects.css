@@ -1696,8 +1696,13 @@ a.subj-pill[data-kind='suivi'][data-trend='good']:hover {
 .tl-fd__walk {
   grid-column: 1 / -1;
   display: flex;
+  /* À 375 px, deux noms d'étape longs ne tiennent pas côte à côte : l'étape suivante passe dessous, à droite. */
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px;
+}
+.tl-fd__walk > :last-child:not(:first-child) {
+  margin-left: auto;
 }
 
 @media (max-width: 900px) {

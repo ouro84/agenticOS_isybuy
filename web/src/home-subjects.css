@@ -75,15 +75,6 @@
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
-.sj-tile__top {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 0;
-}
-.sj-tile__top .slot {
-  --slot-size: 26px;
-}
 .sj-tile__title {
   display: -webkit-box;
   min-width: 0;

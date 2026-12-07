@@ -642,7 +642,6 @@ Coupe 9 px. Bord 1,5 px dessiné sous le `clip-path`. Oxanium 700 14,5 px, casse
 - **Danger** (Arrêter) : fond `status-panne-soft`, bord et texte `status-panne`. **Armé** : premier clic → « Confirmer l'arrêt », fond plein PANNE, texte `surface`, pendant 4 s, puis retour. Deuxième clic : arrêt.
 - **Discret** : sans fond ni bord, `surface-strong` au survol.
 - **Indisponible** : `aria-disabled="true"` (jamais `disabled`, pour rester focalisable), fond `surface-hover`, bord `border`, texte `text-faint`.
-- **Chargé** : un bouton qui vient d'agir passe une fois de `accent-soft` à son fond (0,5 s).
 - Appui : translation de 1 px vers le bas (120 ms).
 
 ### Champs
@@ -803,10 +802,9 @@ Le mouvement dit « quelque chose vient de changer ici », une fois. Aucune anim
 | entrée de toast | translation de 24 px vers le haut, opacité 0 → 1 | 350 ms | `cubic-bezier(.2, .8, .2, 1)` | toast |
 | sortie de toast | translation de 24 px, opacité → 0 | 300 ms | ease-in | toast |
 | vignette | halo `alarm-vignette` intérieur 0 → 1 → 0 | 1,4 s | ease-out | arrivée d'une panne |
-| frais | fond et bord passent de la couleur de l'événement au repos | 2,4 s (panne), 1,2 s (dernière action, case d'outil, jour du relevé) | ease-out | élément qui vient d'arriver |
+| frais | fond et bord passent de la couleur de l'événement au repos | 1,2 s (dernière action, case d'outil, jour du relevé) | ease-out | élément qui vient d'arriver |
 | étape | nouvelle étape glisse de -10 px | 450 ms | `cubic-bezier(.2, .8, .2, 1)` | journal du run |
 | tampon | le tampon arrive à l'échelle 1,8 et se pose à 1, incliné de -3° | 450 ms | `cubic-bezier(.2, .9, .3, 1.3)` | « Run terminé », à l'ouverture |
-| chargé | fond du bouton de `accent-soft` à son fond | 500 ms | ease-out | bouton qui vient d'agir |
 | appui | translation de 1 px | 120 ms | ease-out | bouton |
 | survol | fond ou bord | 150 ms | ease-out | lignes, boutons, tuiles |
 | pulsation du squelette | opacité 1 → 0,55 → 1, en boucle tant que la zone charge (seule boucle permise, ADR-0036) | 1,8 s par cycle | `ease-in-out` | squelette d'un premier chargement lent ; fixe sous `prefers-reduced-motion` |

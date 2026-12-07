@@ -513,7 +513,8 @@ export function Proposals({ run, reload, onDecided, refusalSlot }: ProposalsProp
       <section className="panel proposals" data-tick="A_VALIDER" aria-labelledby="proposals-title" onKeyDown={onKeyDown}>
         <div className="proposals__titlebar">
           <h2 id="proposals-title" className="zone-head__title" ref={heading} tabIndex={-1}>
-            Propositions à valider
+            {/* Décision prise : « à valider » ne dit plus vrai ; la trace de la décision est juste au-dessus. */}
+            {decided ? 'Propositions' : 'Propositions à valider'}
             <span className="proposals__titlecount num">{items.length}</span>
           </h2>
           {interactive && grantableCount > 0 ? (

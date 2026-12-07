@@ -308,7 +308,6 @@
   --motion-confetti: 1100ms;
   --motion-fresh: 1200ms; /* surlignage « frais » */
   --motion-alarm: 1400ms; /* vignette de panne */
-  --motion-fresh-alarm: 2400ms; /* surlignage d'une panne qui arrive */
   --motion-snow: 4000ms; /* neige de Noël, une chute ; documentaire, aligné sur SNOW_MS (season.ts), rien monté en mouvement réduit */
   /* Squelette de chargement (#78, ADR-0036) : seule boucle de l'interface, fixe en mouvement réduit */
   --skeleton-bg: var(--color-border); /* teinte T2 (D172) */
@@ -345,7 +344,6 @@
     --motion-confetti: 0.01ms;
     --motion-fresh: 0.01ms;
     --motion-alarm: 0.01ms;
-    --motion-fresh-alarm: 0.01ms;
   }
 }
 
