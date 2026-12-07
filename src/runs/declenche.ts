@@ -15,8 +15,8 @@ import {
 import type { TriggerRule } from '../registry/schema.ts';
 import { spawnCli } from './auto.ts';
 import type { CliOutcome, CliSpawner } from './auto.ts';
-import { eventKey, parseEvents } from './events.ts';
-import type { ParsedEvents, TriggerEvent } from './events.ts';
+import { eventKey } from './events.ts';
+import type { TriggerEvent } from './events.ts';
 import { listRuns, readMetaFile } from './reader.ts';
 import { isRunIdShape, MAX_DECLENCHEMENTS, appendTranscript, runsDir, updateMeta } from './store.ts';
 import type { Declenchement } from './store.ts';
@@ -181,21 +181,6 @@ export function findTriggeredRun(sourceId: string, actionId: string, key: string
     if (meta !== null && meta.id === name && meta.actionId === actionId && meta.declencheur?.source === sourceId && meta.declencheur.cle === key) return name;
   }
   return null;
-}
-
-/** Bloc `evenements` d'un message final, avec son compte rendu dans le transcript du run. Ne lève jamais. */
-export function readEventsBlock(id: string, message: string): ParsedEvents {
-  const parsed = parseEvents(message);
-  const note = (line: string) => {
-    try {
-      appendTranscript(id, { stream: 'system', line });
-    } catch {
-      // Transcript indisponible : rien de plus à faire.
-    }
-  };
-  for (const warning of parsed.warnings) note(`evenements : ${warning}`);
-  if (parsed.error !== null) note(`evenements : ${parsed.error} Aucun événement lancé.`);
-  return parsed;
 }
 
 /** Table refusée : aucun départ, chaque événement du bloc est tracé `erreur` avec cette raison. */
