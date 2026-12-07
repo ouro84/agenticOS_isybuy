@@ -4,6 +4,7 @@
 
 import { useState } from 'react';
 import { setLevel, setPause } from '../autonomyApi.ts';
+import type { AutoFact, AutoFollowUpFact } from '../api.ts';
 import type { AutonomyState } from '../autonomyApi.ts';
 import { departuresText } from '../autonomyPill.ts';
 import { plural } from '../format.ts';
@@ -140,46 +141,20 @@ export function AutonomyStrip({ state, onChanged }: { state: AutonomyState | nul
   );
 }
 
-interface AutoField { geste: 'repondre' | 'autoriser'; at: string; ids?: string[]; allowed?: number[] }
-interface FollowUpField { at: string; outcome: 'lance' | 'refuse' | 'erreur'; childRunId?: string; reason?: string }
-
-const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-
-/** Champ `auto` d'un meta relu (donnée synchronisée) : forme vérifiée, sinon null. */
-export function readAutoField(v: unknown): AutoField | null {
-  if (!isRec(v) || (v.geste !== 'repondre' && v.geste !== 'autoriser') || v.niveau !== 'automatique' || typeof v.at !== 'string') return null;
-  if (typeof v.fingerprint !== 'string' || !/^[0-9a-f]{64}$/.test(v.fingerprint)) return null;
-  return {
-    geste: v.geste, at: v.at,
-    ...(Array.isArray(v.ids) && v.ids.every((x) => typeof x === 'string') && { ids: v.ids as string[] }),
-    ...(Array.isArray(v.allowed) && v.allowed.every((x) => Number.isInteger(x)) && { allowed: v.allowed as number[] }),
-  };
-}
-
-/** Champ `autoFollowUp` d'un meta relu : forme vérifiée, sinon null. */
-export function readFollowUpField(v: unknown): FollowUpField | null {
-  if (!isRec(v) || typeof v.at !== 'string' || (v.outcome !== 'lance' && v.outcome !== 'refuse' && v.outcome !== 'erreur')) return null;
-  return {
-    at: v.at, outcome: v.outcome,
-    ...(typeof v.childRunId === 'string' && { childRunId: v.childRunId }),
-    ...(typeof v.reason === 'string' && { reason: v.reason }),
-  };
-}
-
 /**
  * Trace d'un geste automatique sur la page d'un run (#44) : « Décidé par iZy OS » sur la suite, « Suite automatique » ou
  * « Pas de geste automatique » sur le run d'origine. Rien pour un run sans ces champs.
  */
-export function AutoTrace({ actionId, meta, parentRunId }: {
+export function AutoTrace({ actionId, auto, follow, parentRunId }: {
   actionId: string;
-  meta: Record<string, unknown> | null;
+  /** Champs `auto` et `autoFollowUp` du run, revérifiés et projetés par le serveur (`RunDetail.facts`, ADR-0060). */
+  auto: AutoFact | null;
+  follow: AutoFollowUpFact | null;
   parentRunId: string | null;
 }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const auto = readAutoField(meta?.auto);
-  const follow = readFollowUpField(meta?.autoFollowUp);
   if (auto === null && follow === null) return null;
 
   const backToAsk = async () => {

@@ -6,6 +6,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, watch } from 'node:fs';
 import type { FSWatcher } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { hostname } from 'node:os';
+import type { ParsedReport, RunDecision } from '../contract/runs.ts';
 import { looksQueued, queuePosition } from '../runs/queue.ts';
 import { isFinal } from '../runs/status.ts';
 import { locateTranscript, readRetention, RETENTION_FILE, TRANSCRIPT_GZ_FILE } from '../runs/transcript.ts';
@@ -39,18 +40,12 @@ interface FileStat {
   size: number;
 }
 
-export interface ParsedReport {
-  frontmatter: Record<string, unknown>;
-  body: string;
-}
-
 /**
- * État « décidé » d'un run A_VALIDER (ADR-0015), forme unique pour le client : refus (marque `decision` de marks.json,
- * réversible ; sur un A_REPONDRE, la même marque vaut classement sans réponse, #29) ou autorisation (fait porté par une suite dont le meta.json a `authorization`, lu sur cette suite).
+ * Compte rendu relu, et état « décidé » d'un run A_VALIDER (ADR-0015), forme unique pour le client : refus (marque
+ * `decision` de marks.json, réversible ; sur un A_REPONDRE, la même marque vaut classement sans réponse, #29) ou
+ * autorisation (fait porté par une suite dont le meta.json a `authorization`, lu sur cette suite). Types du contrat (ADR-0060).
  */
-export type RunDecision =
-  | { outcome: 'refused'; at: string }
-  | { outcome: 'authorized'; at: string; runId: string; allowed: number[]; refused: number[]; tools: string[] };
+export type { ParsedReport, RunDecision };
 
 export interface IndexedRun {
   /** Nom du dossier dans runs/ : clé de l'index, égale à meta.id. */

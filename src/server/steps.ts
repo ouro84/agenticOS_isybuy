@@ -17,6 +17,7 @@
 // Ignorés notamment : system/hook_*, system/thinking_tokens, system/commands_changed, rate_limit_event,
 // blocs thinking, blocs text d'un événement user (texte d'un skill chargé), champ tool_use_result, types inconnus.
 
+import type { GrantedCall } from '../contract/runs.ts';
 import { maskSecrets } from '../runs/secrets.ts';
 import { readNewLines } from './tail.ts';
 import type { TailResult } from './tail.ts';
@@ -292,12 +293,8 @@ export function projectLine(text: string, o: number, context: ProjectContext): {
 // ---------------------------------------------------------------------------------------------------------------
 // Appels faits avec les outils accordés (suite « Autoriser et continuer », ADR-0015)
 
-export interface GrantedCall {
-  /** Nom complet de l'outil MCP, tel qu'accordé (comparable à `authorization.tools`). */
-  tool: string;
-  /** Résumé court de l'entrée de l'appel : première clé générique, masquée et tronquée comme une étape. */
-  target: string;
-}
+/** Appel fait avec un outil accordé : nom complet de l'outil, résumé court et masqué de l'entrée (contrat, ADR-0060). */
+export type { GrantedCall };
 
 /** Lecture du transcript d'une suite : 8 Mo au plus, par fenêtres de 256 Ko ; 50 appels rendus au plus. */
 const GRANTED_MAX_BYTES = 8 * 1024 * 1024;

@@ -1,6 +1,12 @@
 // Projections de l'API : ce que le dashboard reçoit d'un run AgenticOS.
 
 import path from 'node:path';
+import { runFactsOf } from '../contract/run-facts.ts';
+import type {
+  ActionsJourney, ActionsJourneyStep, AnswerableView, AuthorizableView, ChainRef, ContinuableView, InboxGroup, InboxItem, InboxResponse,
+  InheritedAnswer, OutputLink, OutputState, ProposalView, ProposalsView, QuestionsExtras, RunCloudView, RunDetail, RunParamPreview,
+  RunsSubjectRef, RunSummary, SendDetail, TargetRefusal, TargetView,
+} from '../contract/runs.ts';
 import { DETAILS_KEYS } from '../registry/schema.ts';
 import type { Action, ActionParam } from '../registry/schema.ts';
 import { paramPreviewOf } from '../registry/view.ts';
@@ -32,106 +38,11 @@ import { isPiecesRun } from './pieces.ts';
 import type { PiecesView } from './pieces.ts';
 import type { GrantedCall } from './steps.ts';
 
-/** Paramètre principal d'un run (ADR-0034 §1) : valeur nettoyée, masquée et bornée ; texte brut, jamais interprété. */
-export interface RunParamPreview {
-  /** Nom du paramètre (PARAM_NAME_PATTERN, 64 au plus). */
-  name: string;
-  /** Valeur nettoyée, masquée, 80 points de code au plus (« … » compris si coupée). */
-  value: string;
-  truncated: boolean;
-  /** Autres paramètres retenus, non affichés. */
-  others: number;
-}
-
-/** Sujet lisible de l'instantané, pour le filtre et la puce de l'Historique (ADR-0034 §1). */
-export interface RunsSubjectRef { id: string; title: string; status: 'actif' | 'clos' }
-
-/** `after` : ids des étapes précédentes (ADR-0029), pour l'infobulle d'action (ADR-0040) ; les suivantes s'en déduisent. */
-export interface ActionsJourneyStep { id: string; label: string; actionId: string | null; after: string[] }
-export interface ActionsJourney { id: string; label: string; provider: string; steps: ActionsJourneyStep[] }
-
-export interface RunSummary {
-  id: string;
-  actionId: string;
-  label: string;
-  provider: string;
-  runner: string | null;
-  status: RunStatus;
-  cause: string | null;
-  createdAt: string;
-  startedAt: string | null;
-  endedAt: string | null;
-  durationMs: number | null;
-  costUsd: number | null;
-  /** Modèle de la session principale (ADR-0042) ; null avant #81 et sans init. */
-  model?: string | null;
-  /** Coût propre par modèle, sous-agents compris (ADR-0042) ; null sans relevé. */
-  costByModel?: Record<string, number> | null;
-  sessionId: string | null;
-  parentRunId: string | null;
-  /** Chaîne de suites (ADR-0012) : racine écrite par createRun ; null pour un run sans parent. */
-  rootRunId?: string | null;
-  /** Run relancé par Rejouer ; null sinon. */
-  replayOf?: string | null;
-  /** Lecture réussie de la to-do Notion (ADR-0030) : hors boîte CR. Présent (à true) pour ces runs seulement. */
-  quietTodo?: true;
-  /** Nombre de suites de ce run (tenu par l'index) ; un run qui en a sort de la boîte CR. */
-  childrenCount?: number;
-  /** Propositions d'un CR A_VALIDER (ADR-0015) : 0 sans proposition et pour tout autre run. */
-  proposalsCount?: number;
-  /**
-   * Questions exploitables (sans `issue`) de `meta.questions` (ADR-0025), quel que soit le verdict : 0 sans question
-   * et pour un run antérieur à #29 (questions relues dans le CR seulement).
-   */
-  questionsCount?: number;
-  /** « Décidé » : refus du run (A_VALIDER) ou classement sans réponse (A_REPONDRE), suite autorisée ; null sinon (dérivé par l'index). */
-  decision?: RunDecision | null;
-  readAt: string | null;
-  hasTranscript: boolean;
-  outputsCount: number;
-  /**
-   * File d'attente et Stop (ADR-0011), toujours présents dans les réponses de l'API (facultatifs pour les seuls
-   * littéraux de test). `queued` : EN_COURS, worker écrit, runner pas démarré (`looksQueued`, étiquette « En file »).
-   * `queuePosition` : 1 = tête, par la même fonction que le worker ; null hors file ou worker mort.
-   * `stopRequestedAt` : stop.request présent, run non final seulement ; null sinon.
-   */
-  queued?: boolean;
-  queuePosition?: number | null;
-  stopRequestedAt?: string | null;
-  /** Paramètre principal (ADR-0034 §1) ; null sans paramètre retenu. Absent d'un ancien serveur. */
-  paramPreview?: RunParamPreview | null;
-  /** Sujet rattaché (explicite ou déduit, ADR-0029) ; null sinon. Posé par GET /api/runs seulement, pas par `runSummary`. */
-  subjectId?: string | null;
-  /** true si le rattachement est déduit d'une clé Jira. Posé avec `subjectId`. */
-  subjectInferred?: boolean;
-  /** Résumé du CR en une phrase (ligne RESUME, ADR-0048), revalidé à la relecture ; null sans phrase. */
-  resume?: string | null;
-  /**
-   * Départ sans clic d'Arnaud (#45, ADR-0050) : `geste` (suite d'un geste automatique, champ `auto`), `declencheur` (run d'un
-   * déclencheur d'événement, champ `declencheur`) ; null sinon. Champs relus revalidés. Un run planifié n'est pas automatique.
-   */
-  automatic?: 'geste' | 'declencheur' | null;
-  /** Nom du déclencheur (`sonde-jira`, motif validé) quand `automatic` vaut `declencheur`, pour l'infobulle ; jamais la clé d'événement. */
-  automaticSource?: string | null;
-  /**
-   * Run rapatrié du cloud (#7, ADR-0056), champ `cloud` revalidé ; null pour un run local. Pour un tel run, `startedAt` est le
-   * départ dans le cloud et `durationMs` va du départ au dépôt (null pour un passage sans dépôt) : rien n'a tourné sur le poste.
-   */
-  cloud?: RunCloudView | null;
-}
-
-/** Provenance d'un run rapatrié (ADR-0056) : jamais l'id du document ni la session, seulement ce que la page affiche. */
-export interface RunCloudView {
-  kind: 'depot' | 'passage';
-  debut: string | null;
-  depose: string | null;
-  /** Paquet de la routine : date de construction et début de son empreinte ; null pour un passage sans dépôt. */
-  paquet: { construitLe: string; empreinte: string } | null;
-  /** Run de rapatriement qui l'a relu. */
-  rapatrieDe: string;
-  /** Fin du run d'import (création à défaut) : heure du rapatriement. */
-  rapatrieLe: string;
-}
+// Types de réponse : contrat partagé avec le front (ADR-0060, src/contract/runs.ts), réexportés pour les modules du serveur.
+export type {
+  ActionsJourney, ActionsJourneyStep, AnswerableView, AuthorizableView, ChainRef, ContinuableView, InheritedAnswer, OutputLink, OutputState,
+  ProposalView, ProposalsView, QuestionsExtras, RunCloudView, RunDetail, RunParamPreview, RunsSubjectRef, RunSummary, SendDetail, TargetView,
+};
 
 /** Vue de `meta.cloud` (déjà revalidé par normalizeMeta) ; null pour un run local. */
 export function runCloudOf(meta: RunMeta): RunCloudView | null {
@@ -154,30 +65,6 @@ function cloudDuration(cloud: RunCloudView): number | null {
   return Number.isFinite(ms) && ms >= 0 ? ms : null;
 }
 
-/** État d'un fichier produit dans le détail d'un run (#98) : `ok` ou le motif de refus de `resolveRunOutput` (`not-file` y devient `absent`). */
-export type OutputState = 'ok' | 'absent' | 'outside' | 'extension' | 'action-absente' | 'unknown';
-
-/** Fichier produit d'un run : jamais de chemin absolu (ADR-0015), l'IHM adresse `outputs/:n`. */
-export interface OutputLink {
-  n: number;
-  name: string;
-  state: OutputState;
-}
-
-/** Run lié affiché dans le détail (parent, suite, relance, original). */
-export interface ChainRef {
-  id: string;
-  label: string;
-  status: RunStatus;
-  createdAt: string;
-}
-
-/** Continuer est-il possible ? Calculé seulement par GET /api/runs/:id, pour un run final de runner claude. */
-export type ContinuableView = { ok: true } | { ok: false; code: string; reason: string };
-
-/** Autoriser et continuer est-il possible ? Mêmes préconditions que Continuer, plus celles de l'accord (ADR-0015). */
-export type AuthorizableView = { ok: true } | { ok: false; code: string; reason: string };
-
 export interface ChainView {
   parent: ChainRef | null;
   /** `parentRunId` écrit mais run d'origine absent de l'index : « run d'origine introuvable ». */
@@ -195,32 +82,6 @@ export interface ChainView {
 export const EMPTY_CHAIN: ChainView = {
   parent: null, parentMissing: false, children: [], replays: [], replayOfRef: null, rootRunId: null, continuable: null, authorizable: null,
 };
-
-/** Une proposition du CR telle que l'écran l'affiche : `target` et `preview` sont des données non fiables, servies en JSON sans interprétation. */
-export interface ProposalView {
-  n: number;
-  tool: string;
-  target: string;
-  preview: string;
-  previewTruncated: boolean;
-  issue: string | null;
-  /** Accordable : sans issue, outil déclaré proposable par l'action du registre ET par l'instantané du run. */
-  grantable: boolean;
-  /** Pourquoi la case est absente (français) ; null si accordable. */
-  blockedReason: string | null;
-  /** L'outil figure dans les refus de permission du run : l'agent a tenté l'écriture. */
-  attempted: boolean;
-}
-
-export interface ProposalsView {
-  items: ProposalView[];
-  error: string | null;
-  /**
-   * Empreinte (`proposalsFingerprint`) des items servis : l'écran la renvoie dans POST /authorize (`expect`), et le CLI
-   * refuse si le meta.json porte d'autres propositions au moment de l'accord.
-   */
-  fingerprint: string;
-}
 
 export interface QuestionsView {
   items: Question[];
@@ -252,19 +113,6 @@ export function questionsView(meta: RunMeta, reportBody: string | null): Questio
   const found = extractQuestions(reportBody);
   if (found.questions === null) return null;
   return { items: found.questions, error: null, fingerprint: questionsFingerprint(found.questions), origin: 'report' };
-}
-
-/** Réponses envoyées d'un run ancêtre, reprises dans l'écran du run courant : `from` = run ancêtre, `at` = date d'envoi. */
-export type InheritedAnswer = Answer & { from: string; at: string };
-
-/** Répondre est-il possible ? Mêmes préconditions que Continuer, plus celles des questions (#29). */
-export type AnswerableView = { ok: true } | { ok: false; code: string; reason: string };
-
-/** Ce que le détail ajoute aux questions : envoi possible, brouillon relu (empreinte à jour) et réponses des ancêtres. */
-export interface QuestionsExtras {
-  answerable: AnswerableView | null;
-  draft: AnswersFile | null;
-  inherited: Record<string, InheritedAnswer>;
 }
 
 export type QuestionsDetail = QuestionsView & QuestionsExtras;
@@ -417,7 +265,7 @@ function isSuperseded(sends: readonly SendView[], position: number): boolean {
  * `not-a-target`, `superseded`, `running`, `failed`, `already-decided`. Une validation déjà posée est un succès (idempotent).
  * Lit la marque de la racine, jamais la décision `authorized` que l'index déduit d'une suite (ADR-0031).
  */
-export function checkValidatable(root: IndexedRun, index: SendIndex): true | string {
+export function checkValidatable(root: IndexedRun, index: SendIndex): true | Exclude<TargetRefusal, 'stale'> {
   const origin = sendOriginOf(root.meta);
   if (origin === null) return 'not-a-target';
   // Envoi écarté (origine introuvable, empreinte qui ne colle plus) : plus vu comme une cible (ADR-0031, « Relecture »).
@@ -436,19 +284,6 @@ export function checkValidatable(root: IndexedRun, index: SendIndex): true | str
   if (send.rootDecision === null && state === 'reopened') return 'failed';
   if (send.rootDecision === 'refused') return 'already-decided';
   return true;
-}
-
-export interface TargetView {
-  originRunId: string;
-  /** Racine de la chaîne : « Valider la révision » et « Classer » la visent toujours. */
-  rootRunId: string;
-  state: SendState;
-  treated: TreatedItem[];
-  /** `true`, ou le code de refus de `checkValidatable`. */
-  validatable: true | string;
-  /** Un envoi plus récent existe pour la même origine : annuler la validation de celui-ci la rendrait définitive (M4). */
-  superseded: boolean;
-  warnings: string[];
 }
 
 /** Ce que le détail d'un run de chaîne cible ajoute : lien vers l'origine, état de l'envoi, validation possible. */
@@ -470,17 +305,6 @@ export function targetView(entry: IndexedRun, index: SendIndex): TargetView | nu
     validatable: warnings.length > 0 ? 'stale' : checkValidatable(root, index),
     superseded: position >= 0 && isSuperseded(siblings, position), warnings,
   };
-}
-
-export interface SendDetail {
-  /** Actions du registre qui déclarent un paramètre `questions`, pour « Envoyer à… » ; vide hors run final porteur de questions. */
-  compatible: { id: string; label: string }[];
-  /** Aperçu du texte envoyé : questions ouvertes, dont celles qui portent un brouillon, taille UTF-8 ; null sans rien à envoyer. */
-  preview: { count: number; withDraft: number; bytes: number } | null;
-  lock: { locked: boolean; targetRunId: string | null; state: SendState | null };
-  /** Raison pour laquelle « Envoyer à… » rendrait 409 (origine classée sans réponse, réponses déjà parties) ; null sinon (M9). */
-  unavailable: { code: 'refused' | 'already-answered'; reason: string } | null;
-  warnings: string[];
 }
 
 export interface SendExtras {
@@ -679,50 +503,6 @@ export function chainRef(entry: IndexedRun): ChainRef {
   };
 }
 
-export interface RunDetail extends RunSummary, ChainView {
-  meta: RunMeta | null;
-  /**
-   * Clé d'événement du déclencheur (`jira:IDT-123:recette`), pour diagnostiquer, quand `automatic` vaut `declencheur` ; revalidée
-   * par le motif de l'ADR-0050, null sinon. Absente du résumé des listes.
-   */
-  automaticKey?: string | null;
-  /**
-   * Départs de la sonde d'événements (#46, ADR-0052), tels que relus (revalidés) ; null quand le run n'en porte pas.
-   * Absent du résumé des listes.
-   */
-  declenchements?: Declenchement[] | null;
-  /** Ce que le bloc `releves` a rangé (ADR-0057), relu et revalidé ; null hors action `fournit: releves`. */
-  releves?: RelevesRecord | null;
-  marks: RunMarks;
-  /** Pièces du sujet choisies au lancement (ADR-0045) : `pj:<nom>` ou `lien:<url>`, forme revérifiée ; liste vide si aucune. */
-  subjectPieces: string[];
-  /** Pièces proposées par un run `fournit: pieces` (ADR-0053), avec leur état et l'empreinte ; null pour tout autre run. */
-  pieces: PiecesView | null;
-  report: ParsedReport | null;
-  outputs: OutputLink[];
-  permissionDenials: unknown[] | null;
-  /** Propositions du CR (run A_VALIDER) ; null sinon. */
-  proposals: ProposalsView | null;
-  /** Questions du CR (bloc, motif ou meta.json) ; null sans question. */
-  questions: QuestionsDetail | null;
-  /** Suite autorisée : ce qu'Arnaud a accordé ; null hors suite autorisée. */
-  authorization: RunAuthorization | null;
-  /** Suite autorisée : appels réellement faits avec les outils accordés (lus dans le transcript) ; null hors suite autorisée. */
-  grantedCalls: GrantedCall[] | null;
-  /** Journal détaillé purgé par la rétention (ADR-0028) : date de la purge ; null sinon (le CR reste lisible). */
-  transcriptPurgedAt?: string | null;
-  /** Envoi des questions (#30, ADR-0031) : actions compatibles, aperçu, verrou ; valeurs vides hors origine d'un envoi. */
-  send: SendDetail;
-  /** État de chaque question exploitable (`treated`, `sent`, `untreated`, `open`), par id ; vide sans question. */
-  questionStates: Record<string, QuestionState>;
-  /** Envois de ce run d'origine, du plus ancien au plus récent. */
-  sends: SendExtras['sends'];
-  /** Run d'une chaîne cible : lien vers l'origine, état de l'envoi, validation possible ; null sinon. */
-  target: TargetView | null;
-  /** Run rapatrié (ADR-0056) : le run de rapatriement qui l'a relu, s'il est dans l'index ; absent pour un run local. */
-  cloudRetrieval?: ChainRef | null;
-}
-
 /** Ce que GET /api/runs/:id ajoute au résumé : propositions et appels accordés, calculés par la route. */
 export interface DetailExtras {
   proposals: ProposalsView | null;
@@ -863,7 +643,10 @@ export function runDetail(
     ...chain,
     automaticKey: automaticKeyOf(entry.meta),
     declenchements: readDeclenchements(entry.meta.declenchements),
-    // Copie sans `outputs` : les chemins absolus des fichiers produits ne quittent pas le serveur (#98).
+    // Faits lus par le front (ADR-0060) : projection du meta normalisé de l'index, jamais du JSON brut (ADR-0015).
+    facts: runFactsOf(entry.meta),
+    // Copie sans `outputs` : les chemins absolus des fichiers produits ne quittent pas le serveur (#98). Gardée pour les
+    // tests de l'API ; le front lit `facts`.
     meta: withoutOutputs(entry.meta),
     // La marque `qualite` (ADR-0039) est une donnée relue du disque que rien n'affiche dans le détail : elle ne sort pas du serveur.
     marks: withoutQuality(entry.marks),
@@ -1051,7 +834,7 @@ export function actionSummary(
   };
 }
 
-export type InboxGroupKey = 'a-repondre' | 'a-valider' | 'echecs' | 'partiels' | 'ok';
+export type InboxGroupKey = InboxGroup;
 
 /** Groupes de la boîte CR, dans l'ordre d'affichage (AC-3) ; EN_COURS n'appartient à aucun groupe. */
 export const INBOX_ORDER: readonly { key: InboxGroupKey; statuses: readonly RunStatus[] }[] = [
@@ -1062,13 +845,10 @@ export const INBOX_ORDER: readonly { key: InboxGroupKey; statuses: readonly RunS
   { key: 'ok', statuses: ['OK'] },
 ];
 
-export type InboxItem = RunSummary & { group: InboxGroupKey };
+export type { InboxItem };
 
-export interface Inbox {
-  items: InboxItem[];
-  total: number;
-  byStatus: Record<string, number>;
-}
+/** Boîte CR (GET /api/inbox). */
+export type Inbox = InboxResponse;
 
 /**
  * A_VALIDER qui porte des propositions, n'est pas décidé et n'a pas de suite : il reste dans la boîte, lu ou non

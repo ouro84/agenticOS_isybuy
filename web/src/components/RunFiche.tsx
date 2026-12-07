@@ -1,10 +1,10 @@
 import { providerLabel } from '../provider.ts';
 import type { ReactNode } from 'react';
-import type { RunDetail } from '../api.ts';
+import type { PrepareFact, RunDetail } from '../api.ts';
 import { formatCost, formatDate, formatDuration, runnerLabel } from '../format.ts';
-import { costByModelLines, runModelLabel } from '../modelLabel.ts';
+import { costByModelLines, shownModelLabel } from '../modelLabel.ts';
 import type { ReadControl } from '../hooks.ts';
-import { BOOT_SLOW_MS, bootOf, formatBoot, modelOf, paramsOf, timeoutOf } from '../runLive.ts';
+import { BOOT_SLOW_MS, formatBoot } from '../runLive.ts';
 import { launchedByText } from '../historyRow.ts';
 import { Lineage } from './Chain.tsx';
 import { CloudGlyph } from './CloudBits.tsx';
@@ -13,11 +13,10 @@ import { runPath } from '../routes.ts';
 import { RunSubjectRow } from './RunSubject.tsx';
 
 /** Étape de préparation (ADR-0019) en une ligne : issue, durée, code de sortie ; null sans préparation. */
-function prepareFact(meta: Record<string, unknown> | null): string | null {
-  const prepare = meta?.prepare as { status?: unknown; durationMs?: unknown; exitCode?: unknown } | null | undefined;
-  if (!prepare || typeof prepare.status !== 'string') return null;
-  const parts = [prepare.status, formatDuration(typeof prepare.durationMs === 'number' ? prepare.durationMs : null)];
-  if (typeof prepare.exitCode === 'number') parts.push(`code ${prepare.exitCode}`);
+function prepareFact(prepare: PrepareFact | null | undefined): string | null {
+  if (!prepare) return null;
+  const parts = [prepare.status, formatDuration(prepare.durationMs)];
+  if (prepare.exitCode !== null) parts.push(`code ${prepare.exitCode}`);
   return parts.join(' · ');
 }
 
@@ -96,7 +95,7 @@ const launchedBy = (run: RunDetail) => <span className="run-kv__value">{launched
  * état de lecture. Fournisseur, runner, session, délai et coût sont dans la fiche technique (`RunTechFacts`), repliée.
  */
 export function RunFiche({ run, read }: { run: RunDetail; read?: ReadControl }) {
-  const params = paramsOf(run.meta);
+  const params = run.facts?.params ?? [];
   return (
     <section className="panel run-fiche" aria-labelledby="run-fiche-title">
       <header className="zone-head">
@@ -133,10 +132,12 @@ export function RunFiche({ run, read }: { run: RunDetail; read?: ReadControl }) 
  * modèle, préparation, démarrage, session. Rien ici ne sert à décider ; tout reste lisible pour comprendre un run.
  */
 export function RunTechFacts({ run }: { run: RunDetail }) {
-  const timeout = timeoutOf(run.meta);
-  const model = runModelLabel(run.model, run.meta) ?? modelOf(run.meta);
-  const prepare = prepareFact(run.meta);
-  const boot = bootOf(run.meta);
+  // Faits projetés par le serveur (ADR-0060).
+  const facts = run.facts;
+  const timeout = facts?.timeoutMs ?? null;
+  const model = shownModelLabel(run.model, facts?.requestedModel) ?? facts?.requestedModel ?? null;
+  const prepare = prepareFact(facts?.prepare);
+  const boot = facts?.bootMs ?? null;
   const final = run.status !== 'EN_COURS';
   const cost = formatCost(run.costUsd);
   const byModel = costByModelLines(run.costByModel);

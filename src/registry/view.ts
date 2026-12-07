@@ -1,12 +1,12 @@
 // Fonctions pures de vue (ADR-0034, #79) : paramètre principal d'un run, parcours exposés par /api/actions, rattachement
 // d'un run à un sujet. Aucune lecture de fichier, aucun état : `runSummary`, `actionSummary` et les routes les appellent.
-// Les types de contrat vivent dans src/server/view.ts (`import type` seulement, pas de cycle d'exécution).
+// Les types de contrat vivent dans src/contract/runs.ts (ADR-0060, `import type` seulement).
 
 import { maskSecrets } from '../runs/secrets.ts';
 import type { RunMeta } from '../runs/store.ts';
 import { attachmentOf } from '../server/subjects.ts';
 import type { SubjectSnapshot } from '../server/subjects.ts';
-import type { ActionsJourney, RunParamPreview, RunsSubjectRef } from '../server/view.ts';
+import type { ActionsJourney, ActionsJourneyStep, RunParamPreview, RunsSubjectRef } from '../contract/runs.ts';
 import { PARAM_NAME_PATTERN } from './schema.ts';
 import type { Journey } from './schema.ts';
 import { isRecord } from '../util/guards.ts';
@@ -157,9 +157,10 @@ function computeParamPreview(meta: Pick<RunMeta, 'params' | 'action'>): RunParam
 /**
  * Parcours résolus du registre pour GET /api/actions : id, libellé, fournisseur, étapes dans l'ordre avec leur action
  * résolue (`null` pour un jalon, ou une action qui a quitté le registre) et ses prédécesseurs `after` (infobulle d'action,
- * ADR-0040). Rien d'autre : ni modèles de `params`, ni source.
+ * ADR-0040). Rien d'autre : ni modèles de `params`, ni source. `after` y est toujours posé (le contrat le laisse
+ * facultatif pour un serveur plus ancien).
  */
-export function journeysView(journeys: readonly Journey[]): ActionsJourney[] {
+export function journeysView(journeys: readonly Journey[]): (ActionsJourney & { steps: (ActionsJourneyStep & { after: string[] })[] })[] {
   return journeys.map((journey) => ({
     id: journey.id,
     label: journey.label,

@@ -6,7 +6,7 @@ import type { LiveState } from '../liveSteps.ts';
 import { screenTitleRef } from '../routes.ts';
 import { SIGN_ALERT_MS, deadlineProgress } from '../runDetailModel.ts';
 import type { FeedItem } from '../runDetailModel.ts';
-import { bootPending, formatChrono, formatHm, paramsOf, prettyTool, stepKey, timeOf, timeoutOf } from '../runLive.ts';
+import { bootPending, formatChrono, formatHm, prettyTool, stepKey, timeOf } from '../runLive.ts';
 import type { StepsDigest } from '../runLive.ts';
 import { RankNumber } from './Queue.tsx';
 import { RunOutputs } from './OutputRow.tsx';
@@ -66,12 +66,12 @@ function Deadline({ elapsed, timeout, start }: { elapsed: number; timeout: numbe
  * n'y figure plus (détails techniques).
  */
 export function LiveBar({ run, digest, now, stop }: { run: RunDetail; digest: StepsDigest; now: number; stop: StopControl }) {
-  const queued = run.queued;
+  const queued = run.queued === true;
   const startedAt = run.startedAt ?? run.createdAt;
   const start = timeOf(startedAt);
   const elapsed = Number.isFinite(start) ? Math.max(0, now - start) : 0;
-  const timeout = timeoutOf(run.meta);
-  const params = paramsOf(run.meta).slice(0, 2);
+  const timeout = run.facts?.timeoutMs ?? null;
+  const params = (run.facts?.params ?? []).slice(0, 2);
   const last = digest.last;
   const lastStep = last?.step;
   const lastResult = lastStep?.kind === 'tool' && lastStep.toolUseId ? digest.results.get(lastStep.toolUseId) : undefined;
@@ -162,7 +162,7 @@ export function LiveBody({ run, live, digest, now, feed, errors, fold, children 
       <div className="run-main">
         {queued ? (
           <section className="panel" aria-label="File d’attente">
-            <QueuedBody position={run.queuePosition} />
+            <QueuedBody position={run.queuePosition ?? null} />
           </section>
         ) : (
           <RunFeed feed={feed} live onDeepen={fold.deepen} />

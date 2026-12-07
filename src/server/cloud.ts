@@ -2,6 +2,7 @@
 // (dernier rapatriement réussi et son `cloud.json`). Rien n'est gardé qu'on ne puisse relire (ADR-0003).
 
 import { readFileSync, statSync } from 'node:fs';
+import type { RetrievalRunRef, RetrievalView } from '../contract/runs.ts';
 import type { Action } from '../registry/schema.ts';
 import { packPath } from '../cloud/pack.ts';
 import { isIsoInstant } from '../cloud/run-cloud.ts';
@@ -103,26 +104,12 @@ export function routineOf(
   return { luLe: read.file.luLe, routine: read.file.routines.find((item) => item.action === actionId) ?? null, runId: read.run.folder };
 }
 
-/** Un run de rapatriement tel que l'Historique et la fiche d'action le montrent. */
-export interface RetrievalRunRef {
-  id: string;
-  status: RunStatus;
-  createdAt: string;
-  endedAt: string | null;
-}
-
 /**
- * État du rapatriement pour le bouton « Rapatrier » (ADR-0056) : l'action qui rapatrie, son dernier run (quel que soit son
- * statut : un run EN_COURS montre « Vérification… »), la fin du dernier run réussi et le nombre de runs qu'il a rapatriés.
+ * Run de rapatriement et état du rapatriement pour le bouton « Rapatrier » (ADR-0056) : l'action qui rapatrie, son dernier
+ * run (quel que soit son statut : un run EN_COURS montre « Vérification… »), la fin du dernier run réussi et le nombre de
+ * runs qu'il a rapatriés. Types du contrat (ADR-0060).
  */
-export interface RetrievalView {
-  actionId: string;
-  label: string;
-  last: RetrievalRunRef | null;
-  verifieLe: string | null;
-  verifieRun: string | null;
-  rapatries: number;
-}
+export type { RetrievalRunRef, RetrievalView };
 
 const retrievalRef = (entry: IndexedRun): RetrievalRunRef => ({
   id: entry.folder, status: entry.meta.status, createdAt: entry.meta.createdAt, endedAt: entry.meta.endedAt,

@@ -6,7 +6,6 @@
 // (`test/run-live.test.ts`) ; l'horloge de l'écran (`useNow`) vit dans `homeData.ts`.
 import type { RunStatus, Step } from './api.ts';
 import type { LiveItem } from './liveSteps.ts';
-import { summarizeQuestionsParam } from './questions.ts';
 
 const NBSP = ' ';
 
@@ -196,25 +195,12 @@ export function formatHm(time: number): string {
 export const timeOf = (iso: string | null | undefined): number => (iso ? Date.parse(iso) : Number.NaN);
 
 // ---------------------------------------------------------------------------------------------------------------
-// Détail du run (meta.json relu : données, jamais une commande)
-
-const record = (value: unknown): Record<string, unknown> | null =>
-  value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
-
-/** Délai accordé à l'action (`meta.action.timeoutMs`), null s'il est absent. */
-export function timeoutOf(meta: Record<string, unknown> | null): number | null {
-  const value = record(meta?.action)?.timeoutMs;
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
-}
+// Détail du run : délai, modèle demandé, démarrage et paramètres arrivent projetés par le serveur (`RunDetail.facts`,
+// ADR-0060). Les lecteurs de meta d'avant ADR-0060 restent réexportés pour leurs tests ; l'écran ne les appelle plus.
+export { bootOf, modelOf, paramsOf, timeoutOf } from '../../src/contract/run-facts.ts';
 
 /** Au-delà, le démarrage de claude est dit plus long que d'habitude (ADR-0033 : 3 à 15 s sur un poste calme). */
 export const BOOT_SLOW_MS = 30_000;
-
-/** Durée de démarrage de claude (`meta.bootMs`, ADR-0033), null si absente ou hors forme. */
-export function bootOf(meta: Record<string, unknown> | null): number | null {
-  const value = meta?.bootMs;
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
-}
 
 /** claude démarre encore : run actif sans aucune étape (ni init, ni action, ni ligne de préparation). */
 export function bootPending(digest: StepsDigest, queued: boolean): boolean {
@@ -226,22 +212,6 @@ export function formatBoot(ms: number): string {
   if (ms < 60_000) return `${(Math.round(ms / 100) / 10).toLocaleString('fr-FR')}${NBSP}s`;
   const s = Math.round(ms / 1000);
   return `${Math.floor(s / 60)}${NBSP}min${NBSP}${s % 60}${NBSP}s`;
-}
-
-/** Modèle demandé par l'action (`meta.action.model`), null s'il est absent. */
-export function modelOf(meta: Record<string, unknown> | null): string | null {
-  const value = record(meta?.action)?.model;
-  return typeof value === 'string' && value.trim() !== '' ? value : null;
-}
-
-/** Paramètres du run, en texte ; le paramètre `questions` d'une cible (#30) est résumé, jamais montré en entier. */
-export function paramsOf(meta: Record<string, unknown> | null): { name: string; value: string }[] {
-  const params = record(meta?.params);
-  if (!params) return [];
-  const entries = Object.entries(params)
-    .filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== '')
-    .map(([name, value]) => ({ name, value: typeof value === 'string' ? value : JSON.stringify(value) }));
-  return summarizeQuestionsParam(meta, entries);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
