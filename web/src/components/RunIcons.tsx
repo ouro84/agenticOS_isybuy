@@ -1,5 +1,5 @@
 // Pictogrammes de l'écran Run (repère 24×24, tracés de la maquette `docs/design/concours-ihm/synthese/v2.html`) :
-// familles d'outils, instruments, bilan. Même trait que `Icons.tsx` (`.icon`, couleur héritée).
+// familles d'outils, étapes, gestes du run. Même trait que `Icons.tsx` (`.icon`, couleur héritée).
 import type { ReactNode } from 'react';
 import type { FamilyKey } from '../runLive.ts';
 
@@ -15,26 +15,9 @@ function Svg({ className = 'icon', children }: IconProps & { children: ReactNode
   );
 }
 
-export const RunListIcon = ({ className }: IconProps) => (
-  <Svg className={className}>
-    <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />
-  </Svg>
-);
-export const RunClockIcon = ({ className }: IconProps) => (
-  <Svg className={className}>
-    <circle cx="12" cy="12" r="8.5" />
-    <path d="M12 7.5V12l3 2" />
-  </Svg>
-);
 export const RunToolIcon = ({ className }: IconProps) => (
   <Svg className={className}>
     <path d="M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3z" />
-  </Svg>
-);
-export const RunCoinIcon = ({ className }: IconProps) => (
-  <Svg className={className}>
-    <ellipse cx="12" cy="12" rx="8" ry="8.5" />
-    <path d="M12 7.5v9M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.6 2.5 2 2.5.9 2.5 2.1-1 2-2.5 2c-1.2 0-2.1-.5-2.6-1.6" />
   </Svg>
 );
 export const RunLockIcon = ({ className }: IconProps) => (
@@ -46,6 +29,11 @@ export const RunLockIcon = ({ className }: IconProps) => (
 export const RunChatIcon = ({ className }: IconProps) => (
   <Svg className={className}>
     <path d="M5 5h14v10H10l-5 4z" />
+  </Svg>
+);
+export const RunCheckIcon = ({ className }: IconProps) => (
+  <Svg className={className}>
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
   </Svg>
 );
 export const RunArrowIcon = ({ className }: IconProps) => (

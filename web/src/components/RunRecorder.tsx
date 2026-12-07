@@ -1,11 +1,10 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import type { Step } from '../api.ts';
 import { formatBytes, formatClock, plural } from '../format.ts';
 import { useLinkState } from '../hooks.ts';
 import type { LiveItem, LiveState } from '../liveSteps.ts';
-import { axisPct, formatHm, prettyTool, recorderAxis, shortArg, stepKey, timeOf, toolFamily } from '../runLive.ts';
-import type { RecorderAxis, StepsDigest } from '../runLive.ts';
+import { prettyTool, shortArg, stepKey, toolFamily } from '../runLive.ts';
+import type { StepsDigest } from '../runLive.ts';
 import { waitingLocal } from '../skeletons/detailTemplates.ts';
 import { Slot } from './Hud.tsx';
 import { SkeletonZone } from './Skeleton.tsx';
@@ -16,108 +15,8 @@ import { StepIcon } from './StepIcon.tsx';
 /** « En haut » de la liste (la plus récente) : à moins de 48 px du début du conteneur. */
 const TOP_GAP_PX = 48;
 
-const markStyle = (x: number): CSSProperties => ({ '--x': `${x}%` }) as CSSProperties;
-
-/** Repère d'une étape sur l'axe : trait par appel d'outil, case « rapport » par message de l'agent. */
-function markOf(step: Step): { kind: string; label: string } {
-  switch (step.kind) {
-    case 'tool':
-      return { kind: 'tool', label: prettyTool(step.name).short };
-    case 'text':
-      return { kind: 'say', label: 'Rapport d’agent' };
-    case 'denied':
-      return { kind: 'denied', label: `Permission refusée${step.name ? ` : ${step.name}` : ''}` };
-    default:
-      return { kind: 'line', label: 'Sortie' };
-  }
-}
-
-interface TrackProps {
-  marks: LiveItem[];
-  axis: RecorderAxis;
-  /** Clé de la dernière étape, plus haute, en EN_COURS tant que le run tourne. */
-  lastKey: string;
-  live: boolean;
-}
-
-/** Piste et graduations : recalculées quand une étape arrive ou que l'axe s'allonge (une fois par minute). */
-const Track = memo(function Track({ marks, axis, lastKey, live }: TrackProps) {
-  return (
-    <>
-      <ul className="run-rec__marks">
-        {marks.map(({ step }) => {
-          const key = stepKey(step);
-          const at = timeOf(step.at);
-          if (!Number.isFinite(at)) return null;
-          const mark = markOf(step);
-          const last = key === lastKey;
-          return (
-            <li
-              key={key}
-              className="run-rec__mark"
-              data-kind={mark.kind}
-              data-last={last ? (live ? 'live' : 'end') : undefined}
-              style={markStyle(axisPct(at, axis))}
-              title={`${mark.label} · ${formatClock(step.at)}`}
-            >
-              {mark.kind === 'say' || last ? (
-                <span className="run-rec__pin">
-                  <StepIcon kind={step.kind} name={step.name} />
-                </span>
-              ) : null}
-              <span className="run-rec__stem" />
-            </li>
-          );
-        })}
-      </ul>
-      <div className="run-rec__axis">
-        {axis.ticks.map((tick) => (
-          <span key={tick} className="run-rec__tick num" style={markStyle(axisPct(tick, axis))}>
-            {formatHm(tick)}
-          </span>
-        ))}
-      </div>
-    </>
-  );
-});
-
-interface RecorderTrackProps {
-  digest: StepsDigest;
-  /** Début du run (axe) ; à défaut, la première étape. */
-  startedAt: string | null;
-  /** Fin du run, ou null en direct. */
-  endedAt: string | null;
-  live: boolean;
-  /** Arrêt du run (ARRETE) : le trait de fin s'appelle « arrêt ». */
-  stopped: boolean;
-  now: number;
-}
-
-/** L'enregistreur (signature de l'écran Run) : axe horaire du run, au moins 4 minutes, une graduation par minute. */
-export function RunRecorderTrack({ digest, startedAt, endedAt, live, stopped, now }: RecorderTrackProps) {
-  const marks = useMemo(
-    () => digest.rows.filter(({ step }) => step.kind === 'tool' || step.kind === 'text' || step.kind === 'line' || step.kind === 'denied'),
-    [digest.rows],
-  );
-  const first = digest.rows[0]?.step.at ?? null;
-  const start = timeOf(startedAt ?? first);
-  const endAt = live ? now : timeOf(endedAt ?? digest.lastSignAt);
-  const end = Number.isFinite(endAt) ? endAt : now;
-  // En direct, l'axe ne change qu'à la minute : les repères restent en place, seul « maintenant » avance.
-  const bucket = live ? Math.floor(end / 60_000) * 60_000 : end;
-  const axis = useMemo(() => recorderAxis(start, bucket, live), [start, bucket, live]);
-  if (!Number.isFinite(start)) return null;
-  const lastKey = digest.last ? stepKey(digest.last.step) : '';
-  const nowPct = axisPct(end, axis);
-  return (
-    <div className="run-rec" role="img" aria-label={`Enregistreur : ${plural(digest.steps, 'étape', 'étapes')} depuis ${formatHm(start)}`}>
-      <Track marks={marks} axis={axis} lastKey={lastKey} live={live} />
-      <span className="run-rec__now" data-flip={nowPct > 82 ? 'true' : undefined} style={markStyle(nowPct)}>
-        <b>{live ? 'maintenant' : stopped ? 'arrêt' : 'fin'}</b>
-      </span>
-    </div>
-  );
-}
+/** Id d'une étape dans la liste des détails techniques : « Approfondir » y met le focus. */
+export const runStepId = (key: string): string => `run-step-${key.replace(':', '-')}`;
 
 function ResultPill({ result }: { result: Step }) {
   const ok = result.ok !== false;
@@ -137,7 +36,10 @@ interface RowProps {
   waiting: boolean;
 }
 
-/** Une étape précédente. Texte brut partout : jamais de markdown ni de HTML venant d'un transcript. */
+/**
+ * Une étape du journal. Texte brut partout : jamais de markdown ni de HTML venant d'un transcript. Chaque ligne porte un
+ * id et reçoit le focus par programme : « Approfondir », dans le fil, y mène. Un appel revenu en erreur est surligné.
+ */
 const StepRow = memo(function StepRow({ item, result, waiting }: RowProps) {
   const { step, fresh } = item;
   let main;
@@ -207,8 +109,11 @@ const StepRow = memo(function StepRow({ item, result, waiting }: RowProps) {
   }
   return (
     <li
+      id={runStepId(stepKey(step))}
+      tabIndex={-1}
       className={fresh ? 'run-step run-step--fresh' : 'run-step'}
       data-kind={step.kind}
+      data-err={result?.ok === false ? 'true' : undefined}
       data-nested={step.parentToolUseId ? 'true' : undefined}
       data-stream={step.stream}
     >
@@ -228,23 +133,25 @@ interface StepsListProps {
   digest: StepsDigest;
   /** Clé de l'étape montrée en « Dernière action », retirée de la liste. */
   excludeKey: string;
+  /** Retire les messages de l'agent (en direct, ils sont déjà dans le fil « Ce que dit Claude »). */
+  omitSays?: boolean;
   /** Début du run, pour la ligne « Démarrage » quand le transcript n'en a pas. */
   startedAt: string | null;
   runId: string;
 }
 
 /**
- * Étapes précédentes, de la plus récente à la plus ancienne ; la dernière ligne est le démarrage. La liste est une
- * région `aria-live="polite"`. Quand Arnaud est descendu dans la liste et qu'une étape arrive, un bouton le ramène
- * en haut.
+ * Journal des étapes (détails techniques), de la plus récente à la plus ancienne ; la dernière ligne est le démarrage.
+ * La liste est une région `aria-live="polite"`. Quand Arnaud est descendu dans la liste et qu'une étape arrive, un
+ * bouton le ramène en haut.
  */
-export function RunStepsList({ live, digest, excludeKey, startedAt, runId }: StepsListProps) {
+export function RunStepsList({ live, digest, excludeKey, omitSays = false, startedAt, runId }: StepsListProps) {
   const link = useLinkState();
   const scroller = useRef<HTMLOListElement>(null);
   const seen = useRef(0);
   const [behind, setBehind] = useState(false);
 
-  const rows = digest.rows.filter(({ step }) => stepKey(step) !== excludeKey);
+  const rows = digest.rows.filter(({ step }) => stepKey(step) !== excludeKey && !(omitSays && step.kind === 'text'));
   const hasInit = rows.some(({ step }) => step.kind === 'init');
   const total = live.items.length + live.hidden;
 
@@ -289,7 +196,7 @@ export function RunStepsList({ live, digest, excludeKey, startedAt, runId }: Ste
             className="run-steps"
             aria-live="polite"
             aria-relevant="additions"
-            aria-label="Étapes précédentes, la plus récente d’abord"
+            aria-label={omitSays ? 'Appels d’outils, le plus récent d’abord' : 'Étapes du run, la plus récente d’abord'}
             tabIndex={0}
             onScroll={onScroll}
           >

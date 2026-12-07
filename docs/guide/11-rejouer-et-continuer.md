@@ -1,6 +1,6 @@
 # Rejouer et Continuer
 
-Deux façons de relancer depuis le détail d'un run (ADR-0012).
+Deux façons de relancer depuis le détail d'un run (ADR-0012), dans la barre de gestes, au-dessus du compte rendu. « Rejouer » y est le bouton principal quand le run n'a pas abouti (partiel, panne, échec, arrêté, délai dépassé, statut inconnu) ; ailleurs, c'est un bouton secondaire, à côté de « Continuer ».
 
 Rejouer relance l'action avec les mêmes valeurs de paramètres et le même modèle choisi au lancement (s'il y en a eu un), en lisant le registre tel qu'il est aujourd'hui. Si le manifeste a changé depuis, la consigne peut donc être différente. Le nouveau run porte la puce « relance ». Rattaché à un sujet, il reprend aussi les pièces jointes choisies pour le run d'origine (voir « Lancer une action »).
 

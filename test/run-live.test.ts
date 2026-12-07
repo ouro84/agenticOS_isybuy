@@ -1,14 +1,12 @@
 /// <reference lib="dom" />
 // Ces tests importent du code de web/src, écrit pour le navigateur : la directive donne au `tsc` racine (sans lib DOM) les types qu’il attend.
 // Écran Run (portage « Le QG d'iZy ») : lecture pure des étapes et du détail d'un run (web/src/runLive.ts) — familles
-// d'outils, dernière action, instruments, axe de l'enregistreur, jauges, verdict du CR. Aucun DOM, aucune horloge.
+// d'outils, dernière action, instruments, durées, verdict du CR. Aucun DOM, aucune horloge.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Step } from '../web/src/api.ts';
 import type { LiveItem } from '../web/src/liveSteps.ts';
 import {
-  axisPct,
-  deadlineScale,
   digestSteps,
   formatAge,
   formatChrono,
@@ -16,10 +14,7 @@ import {
   paramsOf,
   prettyTool,
   readReport,
-  recorderAxis,
   shortArg,
-  signCells,
-  tickStep,
   timeoutOf,
   toolFamily,
   BOOT_SLOW_MS,
@@ -125,45 +120,12 @@ describe('lecture des étapes', () => {
   });
 });
 
-describe('durées et jauges', () => {
+describe('durées', () => {
   it('écrit le chrono et l’âge', () => {
     assert.equal(formatChrono(252_000), '04:12');
     assert.equal(formatChrono(3_727_000), '1:02:07');
     assert.equal(formatAge(5_000), 'il y a\u00a05\u00a0s');
     assert.equal(formatAge(125_000), 'il y a\u00a02\u00a0min\u00a005');
-  });
-
-  it('allume une case par 30 s, dix au plus', () => {
-    assert.equal(signCells(0), 1);
-    assert.equal(signCells(31_000), 2);
-    assert.equal(signCells(600_000), 10);
-  });
-
-  it('garde une case par minute jusqu’à une heure', () => {
-    assert.deepEqual(deadlineScale(45 * 60_000), { cells: 45, stepMs: 60_000, unit: 'une case par minute' });
-    assert.equal(deadlineScale(120 * 60_000).stepMs, 5 * 60_000);
-  });
-});
-
-describe('axe de l’enregistreur', () => {
-  const start = Date.UTC(2026, 10, 20, 10, 0, 30);
-
-  it('couvre au moins quatre minutes, gradué à la minute', () => {
-    const axis = recorderAxis(start, start + 60_000, false);
-    assert.equal(axis.end, start + 4 * 60_000 + 20_000);
-    assert.equal(axis.ticks.length, 4);
-    assert.equal(axisPct(start, axis), 0);
-    assert.equal(axisPct(axis.end + 1, axis), 100);
-  });
-
-  it('arrondit la fin à la minute en direct', () => {
-    const axis = recorderAxis(start, start + 10 * 60_000, true);
-    assert.equal(axis.end % 60_000, 0);
-  });
-
-  it('espace les graduations d’un long run', () => {
-    assert.equal(tickStep(10 * 60_000), 60_000);
-    assert.equal(tickStep(50 * 60_000), 5 * 60_000);
   });
 });
 

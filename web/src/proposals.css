@@ -275,9 +275,6 @@
   font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
 }
-.proposals__head .proposals__tool {
-  justify-self: start;
-}
 /* Marque « tentée et refusée » : plaque à 4 px (la pilule reste aux compteurs) */
 .proposals__pill {
   display: inline-flex;
@@ -332,6 +329,30 @@
   display: block;
   -webkit-line-clamp: unset;
   line-clamp: unset;
+}
+/* Texte brut de l'agent (#131) : la cible illisible et l'outil accordé, repliés avec le texte d'origine */
+.proposals__raw {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+}
+.proposals__rawfacts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-s);
+}
+.proposals__rawfacts > div {
+  display: contents;
+}
+.proposals__rawfacts dt {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-bold);
+}
+.proposals__rawfacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 .proposals__nopreview,
 .proposals__truncated {

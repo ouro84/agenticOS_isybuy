@@ -16,7 +16,8 @@
 - Attentes : les endroits hors d'iZy OS où quelqu'un attend ma réponse, lus par l'action qui porte `fournit: attentes`.
 - Lancement : la fiche d'une action, avec ses paramètres, son pré-vol et son bouton de lancement.
 - Pré-vol : les vérifications affichées avant un lancement ; elles informent, le serveur tranche.
-- Enregistreur : la frise des étapes d'un run, un trait par appel d'outil.
+- Détails techniques : le repli, fermé par défaut, en bas de l'écran d'un run : compteurs, journal des appels d'outils, fiche technique, métadonnées du CR, relances, transcript. Il remplace l'Enregistreur, l'ancienne frise des étapes (#131).
+- Barre de gestes : la barre collante au-dessus du CR d'un run fini ; son bouton principal suit le statut.
 - Relevé : la grille de l'Historique, une colonne par jour et une case par run.
 - iZy : le petit robot, en grand sur l'accueil et en miniature dans la barre haute, qui montre l'état de l'outil et commente les événements.
 - Proposition : une écriture qu'un agent décrit au lieu de la faire, et que j'accorde ou non.

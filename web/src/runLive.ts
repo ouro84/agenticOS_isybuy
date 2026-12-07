@@ -1,7 +1,7 @@
 // Écran Run (« Le QG d'iZy », DESIGN.md) : ce que l'écran lit dans les étapes et le détail d'un run, sans DOM.
 //
 // Les étapes viennent de `useLiveSteps` (liveSteps.ts) ; ce module en tire la dernière action, les instruments
-// (étapes, dernier signe, outils appelés), l'enregistreur (axe horaire, repères) et les étapes précédentes. Le détail
+// (étapes, dernier signe, outils appelés) et le journal des étapes. Le détail
 // (`RunDetail`) donne le délai accordé, le modèle, les paramètres et le verdict du CR. Tout est pur et testé
 // (`test/run-live.test.ts`) ; seul `useNow` touche à React.
 import { useEffect, useState } from 'react';
@@ -210,61 +210,6 @@ export function formatHm(time: number): string {
 
 /** Instant d'une date ISO, NaN si absente ou illisible. */
 export const timeOf = (iso: string | null | undefined): number => (iso ? Date.parse(iso) : Number.NaN);
-
-/** Échelle du dernier signe : une case par 30 s, dix cases (5 min) ; au-delà, le run est « sans signe ». */
-export const SIGN_STEP_MS = 30_000;
-export const SIGN_CELLS = 10;
-export const SIGN_STALE_MS = SIGN_STEP_MS * SIGN_CELLS;
-
-/** Cases allumées de la jauge du dernier signe : la case qui court compte (une dès la première seconde). */
-export const signCells = (sinceMs: number): number => Math.min(SIGN_CELLS, Math.floor(Math.max(0, sinceMs) / SIGN_STEP_MS) + 1);
-
-/** Jauge du délai : une case par minute jusqu'à 60 cases, sinon une case par 5, 10, 15 ou 30 min. */
-export function deadlineScale(timeoutMs: number): { cells: number; stepMs: number; unit: string } {
-  const minutes = Math.max(1, Math.round(timeoutMs / 60_000));
-  for (const step of [1, 5, 10, 15, 30, 60]) {
-    if (minutes / step <= 60) {
-      return { cells: Math.ceil(minutes / step), stepMs: step * 60_000, unit: step === 1 ? 'une case par minute' : step === 60 ? 'une case par heure' : `une case par ${step}${NBSP}min` };
-    }
-  }
-  return { cells: Math.ceil(minutes / 120), stepMs: 7_200_000, unit: 'une case par 2 h' };
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Enregistreur
-
-/** Pas des graduations : la minute tant que l'axe compte moins de 12 graduations, puis 2, 5, 10, 15, 30, 60 min. */
-export function tickStep(spanMs: number): number {
-  for (const minutes of [1, 2, 5, 10, 15, 30, 60, 120]) {
-    if (spanMs / (minutes * 60_000) <= 12) return minutes * 60_000;
-  }
-  return 240 * 60_000;
-}
-
-export interface RecorderAxis {
-  start: number;
-  end: number;
-  ticks: number[];
-}
-
-/**
- * Axe de l'enregistreur : du démarrage à « maintenant » (ou à la fin), au moins 4 minutes, avec 20 s de marge.
- * En direct, la fin est arrondie à la minute suivante : les repères ne bougent qu'une fois par minute, seul le trait
- * « maintenant » avance à la seconde.
- */
-export function recorderAxis(start: number, end: number, live: boolean): RecorderAxis {
-  const min = start + 4 * 60_000;
-  let stop = Math.max(end, min) + 20_000;
-  if (live) stop = Math.ceil(stop / 60_000) * 60_000;
-  const step = tickStep(stop - start);
-  const ticks: number[] = [];
-  for (let t = Math.ceil(start / step) * step; t <= stop; t += step) ticks.push(t);
-  return { start, end: stop, ticks };
-}
-
-/** Position (0 à 100 %) d'un instant sur l'axe. */
-export const axisPct = (time: number, axis: RecorderAxis): number =>
-  Math.max(0, Math.min(100, ((time - axis.start) / Math.max(1, axis.end - axis.start)) * 100));
 
 // ---------------------------------------------------------------------------------------------------------------
 // Détail du run (meta.json relu : données, jamais une commande)

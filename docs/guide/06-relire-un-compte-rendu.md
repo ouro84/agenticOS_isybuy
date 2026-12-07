@@ -1,6 +1,6 @@
 # Relire un compte rendu
 
-Le CR est le fichier `report.md` du run : un en-tête (action, paramètres, statut, cause, début, durée, coût, session) puis le message final de l'agent, rendu sans HTML brut. Au-delà de 1 Mo, le corps est tronqué et une note le dit.
+Le CR est le fichier `report.md` du run : un en-tête (action, paramètres, statut, cause, début, durée, coût, session) puis le message final de l'agent, rendu sans HTML brut. Au-delà de 1 Mo, le corps est tronqué et une note le dit. À l'écran, le panneau « Compte rendu » ne montre que le message : l'en-tête est dans le repli « Détails techniques », sous « Métadonnées du compte rendu », et le statut est sur le tampon du bandeau. Un bloc de code de plus de six lignes s'affiche replié, en une ligne (« Bloc de code, 24 lignes (json) ») qui s'ouvre au clic ou au clavier ; un bloc `copier` ne se replie jamais.
 
 | Statut | Libellé | Sens |
 |---|---|---|
