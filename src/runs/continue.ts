@@ -2,7 +2,7 @@
 // Fonctions pures aux E/S injectées : le CLI (qui fait foi) et le serveur (vue `continuable`, refus rapide) partagent
 // la même définition.
 
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { currentConfig } from '../config.ts';
@@ -14,7 +14,8 @@ import { addDirProblem, sameDir } from './params.ts';
 import type { ParamValues } from './params.ts';
 import { isFinal } from './status.ts';
 import { PREPARE_DIR_NAME } from '../runners/prepare.ts';
-import { isForeignHost, isRunIdShape, normalizeMeta, runPath } from './store.ts';
+import { readRunMeta } from './reader.ts';
+import { isForeignHost, isRunIdShape, runPath } from './store.ts';
 import type { RunMeta } from './store.ts';
 
 /** Taille maximale d'une consigne de suite, en octets UTF-8 (ADR-0012). */
@@ -235,12 +236,8 @@ interface RunLinkInfo {
 
 /** Lien d'un run relu de son meta.json ; null s'il est illisible. */
 function readRunLink(id: string): RunLinkInfo | null {
-  try {
-    const meta = normalizeMeta(JSON.parse(readFileSync(runPath(id, 'meta.json'), 'utf8').replace(/^﻿/, '')));
-    return meta ? { actionId: meta.actionId, parentRunId: meta.parentRunId } : null;
-  } catch {
-    return null;
-  }
+  const meta = readRunMeta(id);
+  return meta ? { actionId: meta.actionId, parentRunId: meta.parentRunId } : null;
 }
 
 /**

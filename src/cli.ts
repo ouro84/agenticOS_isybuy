@@ -24,6 +24,7 @@ import {
 } from './runs/retention.ts';
 import { isFinal } from './runs/status.ts';
 import { isForeignHost, isRunIdShape, markOrphan, normalizeMeta, requestStop, runPath, runsDir } from './runs/store.ts';
+import type { RunsSnapshot } from './runs/reader.ts';
 import { runWorker } from './runs/worker.ts';
 import { AUTO_PREFIX, prepareAuto } from './runs/auto.ts';
 import { AUTONOMY_PREFIX, parseAutonomyArgs, runAutonomyChange } from './autonomy/command.ts';
@@ -552,7 +553,7 @@ async function commandSend(
   if (inherited.warning !== null) console.error(inherited.warning);
   return launchRun(action, resolved.values, { argv: run.argv, cwd: process.cwd(), detached: run.detached }, {
     link: { questionsFrom: link, ...(inherited.subjectId !== null && { subjectId: inherited.subjectId }) },
-    guard: () => sendGuard(link, { runsDir: runsDir(), knownRoots }),
+    guard: (runs) => sendGuard(link, { runsDir: runs.dir, knownRoots, snapshot: runs }),
   });
 }
 
@@ -1040,9 +1041,12 @@ function restoreOutsideLock(snapshot: Parameters<typeof preparedDirsOf>[0], ids:
  * Sous le verrou de la file, juste avant la création du run : constate que le dossier préparé est lisible (originaux
  * présents, copies retirées), dans un budget de 2 s ; au-delà, refus propre. Échec : refus clair, aucun run créé.
  */
-function restoreGuard(snapshot: Parameters<typeof preparedDirsOf>[0], ids: Array<string | null | undefined>, refuse: (reason: string) => string, before?: () => string | null): () => string | null {
-  return () => {
-    const first = before?.() ?? null;
+function restoreGuard(
+  snapshot: Parameters<typeof preparedDirsOf>[0], ids: Array<string | null | undefined>, refuse: (reason: string) => string,
+  before?: (runs: RunsSnapshot) => string | null,
+): (runs: RunsSnapshot) => string | null {
+  return (runs) => {
+    const first = before?.(runs) ?? null;
     if (first !== null) return first;
     for (const dir of preparedDirsOf(snapshot, ids)) {
       const reason = confirmPreparedDir(path.basename(path.dirname(dir)));

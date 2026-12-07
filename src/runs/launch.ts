@@ -16,6 +16,8 @@ import { LOCK_WAIT_MS, LockTimeoutError, withQueueLock } from './lock.ts';
 import type { ParamValues } from './params.ts';
 import { snapshotAction } from './params.ts';
 import { canStart, findDuplicate, linkDuplicateKey, queuePosition, scanRecentRuns } from './queue.ts';
+import { takeRunsSnapshot } from './reader.ts';
+import type { RunsSnapshot } from './reader.ts';
 import { collectTriggerRuns } from './triggers.ts';
 import { EXIT_DUPLICATE, exitCodeFor, isFinal } from './status.ts';
 import { DEPOT_COPY, findImported } from '../cloud/depot.ts';
@@ -83,17 +85,20 @@ type Admission =
  * markOrphan, pour qu'un run au worker mort ne bloque pas un relancement. La position « En file » est une prévision
  * calculée en traitant le nouveau run comme s'il avait déjà son worker. `guard` (suite autorisée) s'exécute après
  * l'anti-doublon et avant la création : un message de refus empêche le run (une suite en cours reste un doublon, code 4).
+ * Un seul instantané de `runs/` (#189), pris ici, sous le verrou, sert à toutes les gardes de la section : déclencheur,
+ * rapatriement, anti-doublon et `guard`.
  */
 function admit(
-  snapshot: Action, params: ParamValues, invocation: RunInvocation, link: RunLink, guard?: () => string | null, trigger?: LaunchTrigger,
+  snapshot: Action, params: ParamValues, invocation: RunInvocation, link: RunLink, guard?: (runs: RunsSnapshot) => string | null, trigger?: LaunchTrigger,
 ): Admission {
   const now = Date.now();
   const host = hostname();
+  const runs = takeRunsSnapshot();
   // Garde-fous d'un départ de déclencheur (ADR-0050), avant tout et sous le même verrou que la création : pause, clé déjà
   // vue, plafond du jour, lecture complète de runs/. Un refus n'écrit rien. Sans déclencheur, ni autonomie.json ni runs/
   // ne sont lus ici.
   if (trigger !== undefined) {
-    const scan = collectTriggerRuns(now);
+    const scan = collectTriggerRuns(now, runs.dir, runs);
     const decision = triggerDecision({ now, pause: readAutonomy(), actionId: snapshot.id, key: trigger.key, cap: trigger.cap, runs: scan.runs, unreadable: scan.unreadable });
     if (!decision.ok) return { triggerRefusal: { code: decision.code, reason: decision.reason, ...(decision.duplicateOf !== undefined && { duplicateOf: decision.duplicateOf }) } };
     link = { ...link, declencheur: { source: trigger.source, cle: trigger.key, at: new Date(now).toISOString(), rang: decision.rang } };
@@ -101,11 +106,11 @@ function admit(
   // Run rapatrié (ADR-0056) : un dépôt ou un passage ne donne qu'un run, quel que soit son statut, dans les 90 jours.
   // Lecture complète de runs/ sous le verrou, échec fermé ; sans `cloud`, rien de plus n'est lu.
   if (link.cloud) {
-    const found = findImported(now, snapshot.id, cloudKey(link.cloud));
+    const found = findImported(now, snapshot.id, cloudKey(link.cloud), runs.dir, runs);
     if (found.unreadable !== null) return { cloudRefusal: { code: 5, reason: `${found.unreadable} : rapatriement remis à plus tard` } };
     if (found.duplicateOf !== null) return { cloudRefusal: { code: 4, reason: `déjà rapatrié (run ${found.duplicateOf})`, duplicateOf: found.duplicateOf } };
   }
-  const { metas, unreadable } = scanRecentRuns(now);
+  const { metas, unreadable } = scanRecentRuns(now, { snapshot: runs });
   if (unreadable.busy > 0) {
     console.error(`Avertissement : ${unreadable.busy} run(s) récent(s) illisible(s) pour l'instant ; l'anti-doublon ne les voit pas.`);
   }
@@ -116,10 +121,13 @@ function admit(
   for (;;) {
     const duplicate = findDuplicate(candidates, key, { host });
     if (!duplicate) break;
-    if (!isFinal(markOrphan(duplicate.id).status)) return { duplicateOf: duplicate.id };
+    const settled = markOrphan(duplicate.id);
+    // markOrphan a pu clore le run : les gardes qui suivent relisent son meta.json.
+    runs.forget(duplicate.id);
+    if (!isFinal(settled.status)) return { duplicateOf: duplicate.id };
     candidates = candidates.filter((meta) => meta.id !== duplicate.id);
   }
-  const refusal = guard?.() ?? null;
+  const refusal = guard?.(runs) ?? null;
   if (refusal !== null) return { refusal };
   const created = createRun(snapshot, params, invocation, link, trigger !== undefined ? now : undefined);
   const ctx = { now, isAlive, host };
@@ -150,7 +158,9 @@ export async function launchRun(
   action: Action,
   params: ParamValues,
   invocation: RunInvocation,
-  options: { lockWaitMs?: number; link?: RunLink; prebuilt?: boolean; guard?: () => string | null; trigger?: LaunchTrigger; cloudCopy?: unknown } = {},
+  options: {
+    lockWaitMs?: number; link?: RunLink; prebuilt?: boolean; guard?: (runs: RunsSnapshot) => string | null; trigger?: LaunchTrigger; cloudCopy?: unknown;
+  } = {},
 ): Promise<number> {
   const link = options.link ?? {};
   let snapshot: Action;

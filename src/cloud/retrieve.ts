@@ -9,7 +9,7 @@ import path from 'node:path';
 import { currentConfig } from '../config.ts';
 import { loadRegistry } from '../registry/load.ts';
 import { ID_PATTERN } from '../registry/schema.ts';
-import { readJsonFile } from '../runs/auto.ts';
+import { readJsonFile } from '../runs/reader.ts';
 import { extractFencedJson } from '../runs/feed-block.ts';
 import { AGENTICOS_ROOT, runPath, writeJsonAtomic } from '../runs/store.ts';
 import { DEPOT_FILE_MAX_BYTES, DEPOT_MAX_AGE_MS, DEPOTS_DIR, depotAction, importedCloudKeys, importKey, PASSAGES_DIR, readBoundedJson, readDepot } from './depot.ts';

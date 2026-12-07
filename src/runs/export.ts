@@ -2,10 +2,10 @@
 // rejoué, continué, et la marque `qualite` d'ADR-0039). L'OS donne les faits ; le fournisseur en tire ses taux
 // d'acceptation (ADR-0001). Lecture seule des dossiers de runs : fichiers = vérité (ADR-0003).
 
-import { readdirSync } from 'node:fs';
 import { parseQualityMark } from '../quality/mark.ts';
 import type { QualityMark } from '../quality/mark.ts';
-import { isRunIdShape, readMarks, readMeta, runsDir } from './store.ts';
+import { readDecision, scanRuns, SKIP_UNREADABLE } from './reader.ts';
+import { isRunIdShape, readMarks } from './store.ts';
 import type { RunMarks, RunMeta } from './store.ts';
 
 export interface MarkRow {
@@ -87,8 +87,7 @@ export function buildMarkRows(metas: RunMeta[], marksOf: (id: string) => RunMark
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
     .map((meta) => {
       const marks = marksOf(meta.id);
-      const refused = typeof marks?.decision === 'object' && marks.decision !== null
-        && (marks.decision as { outcome?: unknown }).outcome === 'refused';
+      const refused = readDecision(marks?.decision).refused;
       const gain: unknown = (meta.action as { gainMinutes?: unknown }).gainMinutes;
       return {
         id: meta.id,
@@ -113,22 +112,11 @@ export function buildMarkRows(metas: RunMeta[], marksOf: (id: string) => RunMark
     });
 }
 
-/** Lit tous les runs de `runsDir()` ; un run illisible est ignoré (il apparaît déjà en erreur au dashboard). */
+/**
+ * Lit tous les runs de `runsDir()`, meta.json normalisés ; un run illisible ou invalide est ignoré (il apparaît déjà en
+ * erreur au dashboard). L'id du dossier n'est pas contrôlé ici, comme avant #188.
+ */
 export function exportMarks(filter: MarkFilter = {}): MarkRow[] {
-  let names: string[];
-  try {
-    names = readdirSync(runsDir());
-  } catch {
-    return [];
-  }
-  const metas: RunMeta[] = [];
-  for (const name of names) {
-    if (!isRunIdShape(name)) continue;
-    try {
-      metas.push(readMeta(name));
-    } catch {
-      // meta.json absent ou illisible : pas une ligne d'export.
-    }
-  }
-  return buildMarkRows(metas, readMarks, filter);
+  const scan = scanRuns({ accept: isRunIdShape, listError: 'empty', policy: { ...SKIP_UNREADABLE, idMatchesFolder: false } });
+  return buildMarkRows(scan.ok ? scan.runs.map((run) => run.meta) : [], readMarks, filter);
 }
