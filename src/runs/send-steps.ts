@@ -26,8 +26,11 @@ export interface OriginSource {
   draft: () => { file: AnswersFile | null; unreadable: boolean };
   /** Statut d'un run (la suite d'un envoi par Continuer) ; null s'il est introuvable ou illisible. */
   childStatus: (runId: string) => RunStatus | null;
-  /** Suite automatique `geste: 'repondre'` (ADR-0047) qui n'a pas fini en état technique : son id, sinon null. */
-  automaticAnswer: () => string | null;
+  /**
+   * Suite automatique `geste: 'repondre'` (ADR-0047) qui n'a pas fini en état technique : son id, sinon null ;
+   * `{ unreadable }` si les suites ne peuvent pas être vérifiées (échec fermé des fichiers : refus).
+   */
+  automaticAnswer: () => string | null | { unreadable: string };
 }
 
 export type SendStep =
@@ -35,10 +38,10 @@ export type SendStep =
   | 'already-answered' | 'auto-answered' | 'no-open';
 
 /**
- * Premier refus : l'étape, le run qu'elle désigne (`locked` : cible du dernier envoi ; `auto-answered` : la suite) et,
- * pour `locked`, l'état du dernier envoi.
+ * Premier refus : l'étape, le run qu'elle désigne (`locked` : cible du dernier envoi ; `auto-answered` : la suite), pour
+ * `locked` l'état du dernier envoi, pour `auto-answered` la raison d'une lecture impossible (`unreadable`).
  */
-export interface SendRefusal { step: SendStep; runId: string | null; lockState?: SendState | null }
+export interface SendRefusal { step: SendStep; runId: string | null; lockState?: SendState | null; unreadable?: string }
 
 /** Ordre du serveur (POST /send, pré-contrôle depuis l'index). */
 export const SERVER_SEND_ORDER: readonly SendStep[] = [
@@ -87,7 +90,8 @@ function check(step: SendStep, source: OriginSource, expect: string | undefined)
     }
     case 'auto-answered': {
       const automatic = source.automaticAnswer();
-      return automatic === null ? null : fail(automatic);
+      if (automatic === null) return null;
+      return typeof automatic === 'string' ? fail(automatic) : { ...fail(), unreadable: automatic.unreadable };
     }
     case 'no-open': {
       const questions = source.questions();

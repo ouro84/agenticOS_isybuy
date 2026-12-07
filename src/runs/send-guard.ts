@@ -18,7 +18,7 @@ import type { ChainRun, SendView } from './sends.ts';
 import { CLI_SEND_ORDER_AFTER_TARGET, CLI_SEND_ORDER_BEFORE_TARGET, firstSendRefusal, once } from './send-steps.ts';
 import { RETRYABLE } from './status.ts';
 import type { OriginSource, SendRefusal } from './send-steps.ts';
-import { readDecision, readJson, readMetaFile, scanRuns, SKIP_UNREADABLE, tryRead } from './reader.ts';
+import { closedReason, FAIL_CLOSED, MAX_AUTO_SCAN_RUNS, readDecision, readJson, readMetaFile, scanRuns, SKIP_UNREADABLE, tryRead } from './reader.ts';
 import type { RunsSnapshot } from './reader.ts';
 import { isRunIdShape, markOrphan, readQuestionsFrom } from './store.ts';
 import type { QuestionsFrom, RunMeta } from './store.ts';
@@ -160,16 +160,18 @@ function readDraft(runsDir: string, originId: string): { file: AnswersFile | nul
 
 /**
  * Suite automatique `geste: 'repondre'` (ADR-0047) de l'origine qui n'a pas fini en état technique : runs dont
- * `parentRunId` désigne l'origine, lus comme les envois (dossiers d'au plus un jour avant l'origine, meta.json illisible
- * sauté). Son id, sinon null. Même règle que l'index du serveur (écart E5 de #197, aligné le 7 décembre 2026).
+ * `parentRunId` désigne l'origine (l'id du dossier, jamais celui du meta.json), dossiers d'au plus un jour avant elle.
+ * Même règle que l'index du serveur (écart E5 de #197, aligné le 7 décembre 2026). Échec fermé, comme le geste
+ * automatique (`collectAutoContext`) : dossier des runs illisible, meta.json illisible ou corrompu, id différent du
+ * dossier ou plafond dépassé donnent `{ unreadable }`, donc un refus. `snapshot` : l'instantané de la section critique.
  */
-function automaticAnswerFromFiles(runsDir: string, originId: string): string | null {
+function automaticAnswerFromFiles(runsDir: string, originId: string, snapshot?: RunsSnapshot): string | null | { unreadable: string } {
   const floor = /^\d{8}-/.test(originId) ? dayBefore(originId.slice(0, 8)) : null;
   const scan = scanRuns({
-    dir: runsDir, directoriesOnly: true, listError: 'empty', policy: SKIP_UNREADABLE,
+    dir: runsDir, ...(snapshot && { snapshot }), directoriesOnly: true, listError: 'fail', max: MAX_AUTO_SCAN_RUNS, policy: FAIL_CLOSED,
     accept: (name) => isRunIdShape(name) && name !== originId && !(floor !== null && /^\d{8}-/.test(name) && name.slice(0, 8) < floor),
   });
-  if (!scan.ok) return null;
+  if (!scan.ok) return { unreadable: closedReason(scan.failure, `plus de ${MAX_AUTO_SCAN_RUNS} runs`) };
   const found = scan.runs.find(({ meta }) => meta.parentRunId === originId && meta.auto?.geste === 'repondre' && !RETRYABLE.includes(meta.status));
   return found === undefined ? null : found.name;
 }
@@ -177,22 +179,26 @@ function automaticAnswerFromFiles(runsDir: string, originId: string): string | n
 /**
  * Source de l'origine depuis les fichiers (adapter du CLI, qui fait foi, ADR-0031) : questions relues du meta.json, marque
  * de la racine dans marks.json (datée), brouillon reponses.json relu strictement, statut d'une suite relu de son meta.json,
- * suite automatique cherchée dans runs/.
+ * suite automatique cherchée dans runs/. `originId` est l'id du dossier (forme déjà validée) : seule source des chemins et
+ * des liens cherchés, jamais l'`id` du meta.json, donnée modifiable (ADR-0015).
  */
-function filesOriginSource(runsDir: string, origin: RunMeta, sends: () => SendView[]): OriginSource {
+function filesOriginSource(runsDir: string, originId: string, origin: RunMeta, sends: () => SendView[], snapshot?: RunsSnapshot): OriginSource {
   return {
     status: origin.status,
     questions: once(() => readQuestions(origin.questions)),
     sends,
-    refused: () => readRootDecision(runsDir, origin.id).decision === 'refused',
-    draft: once(() => readDraft(runsDir, origin.id)),
+    refused: () => readRootDecision(runsDir, originId).decision === 'refused',
+    draft: once(() => readDraft(runsDir, originId)),
     childStatus: (runId) => readMetaFile(path.join(runsDir, runId, 'meta.json'))?.status ?? null,
-    automaticAnswer: () => automaticAnswerFromFiles(runsDir, origin.id),
+    automaticAnswer: once(() => automaticAnswerFromFiles(runsDir, originId, snapshot)),
   };
 }
 
-/** Raison d'un refus du CLI, préfixe compris (messages d'avant #197). */
-function cliReason(refusal: SendRefusal, origin: RunMeta): string {
+/** Raison d'un refus du CLI, préfixe compris (messages d'avant #197). `originId` : l'id du dossier. */
+function cliReason(refusal: SendRefusal, originId: string, origin: RunMeta): string {
+  if (refusal.step === 'auto-answered' && refusal.unreadable !== undefined) {
+    return `${SEND_PREFIX}les suites du run d'origine ne peuvent pas être vérifiées (${refusal.unreadable})`;
+  }
   const reasons: Record<SendRefusal['step'], string> = {
     'not-final': `le run d'origine n'est pas terminé (${origin.status})`,
     'no-questions': "le run d'origine n'a pas de questions lisibles dans son meta.json",
@@ -205,7 +211,7 @@ function cliReason(refusal: SendRefusal, origin: RunMeta): string {
     // Suite automatique (E5 de #197 aligné sur le serveur) : refus de même nature, même message.
     'auto-answered': 'les réponses de ce run sont déjà parties par Continuer : une suite est en cours ou terminée',
     // Hors des ordres de prepareSend : le verrou a son message dans sendGuard.
-    locked: `les questions de ${origin.id} sont déjà envoyées`,
+    locked: `les questions de ${originId} sont déjà envoyées`,
   };
   return `${SEND_PREFIX}${reasons[refusal.step]}`;
 }
@@ -234,16 +240,16 @@ export function prepareSend(
   if (origin === null) return refuse(`${SEND_PREFIX}run d'origine illisible : ${originId} (contenu invalide)`);
   // Étapes communes avec le serveur (src/runs/send-steps.ts), dans l'ordre du CLI ; sans verrou, seuls les envois réglés comptent.
   const allSends = once(() => readSendViewsFromFiles(io.runsDir, originId));
-  const source = filesOriginSource(io.runsDir, origin, () => settledSends(allSends()));
+  const source = filesOriginSource(io.runsDir, originId, origin, () => settledSends(allSends()));
   const early = firstSendRefusal(CLI_SEND_ORDER_BEFORE_TARGET, source, expect);
-  if (early !== null) return refuse(cliReason(early, origin));
+  if (early !== null) return refuse(cliReason(early, originId, origin));
   // 3. Action cible : au registre, à paramètre `questions`.
   const param = Array.isArray(target.params) ? questionsParamOf(target) : null;
   if (target.runner !== 'claude' || param === null) return refuse(`${SEND_PREFIX}l'action ${target.id} ne reçoit pas de questions`);
   // 4. Empreinte des questions d'origine. 5. Questions exploitables et ouvertes, origine non classée, réponses non déjà
   // parties ; puis texte de 64 Ko au plus.
   const late = firstSendRefusal(CLI_SEND_ORDER_AFTER_TARGET, source, expect);
-  if (late !== null) return refuse(cliReason(late, origin));
+  if (late !== null) return refuse(cliReason(late, originId, origin));
   const questions = source.questions() as Question[];
   const fingerprint = questionsFingerprint(questions);
   const ids = openQuestionIds(questions, source.sends());
@@ -278,7 +284,8 @@ export function prepareSend(
 
 /**
  * Garde sous le verrou de la file (contrôle 6), après l'anti-doublon : recalcule l'état depuis les fichiers et refuse un
- * dernier envoi en cours ou à valider, ou des questions ouvertes qui ne sont plus celles composées. Rend le refus, sinon null.
+ * dernier envoi en cours ou à valider, une suite automatique de l'origine (échec fermé), ou des questions ouvertes qui ne
+ * sont plus celles composées. Rend le refus, sinon null.
  * `snapshot` : l'instantané de `runs/` de la section critique (#189).
  */
 export function sendGuard(link: QuestionsFrom, io: { runsDir: string; knownRoots?: readonly string[]; snapshot?: RunsSnapshot }): string | null {
@@ -288,12 +295,13 @@ export function sendGuard(link: QuestionsFrom, io: { runsDir: string; knownRoots
   const sends = once(() => readSendViewsFromFiles(io.runsDir, link.runId, {
     ...(io.knownRoots !== undefined && { knownRoots: io.knownRoots }), ...(io.snapshot !== undefined && { snapshot: io.snapshot }),
   }));
-  const source = filesOriginSource(io.runsDir, origin, sends);
-  const refusal = firstSendRefusal(['questions-changed', 'locked'], source, link.fingerprint);
+  const source = filesOriginSource(io.runsDir, link.runId, origin, sends, io.snapshot);
+  // Suite automatique revérifiée sous le verrou, sur l'instantané : un `continue --auto` créé depuis prepareSend refuse.
+  const refusal = firstSendRefusal(['questions-changed', 'locked', 'auto-answered'], source, link.fingerprint);
   if (refusal?.step === 'locked') {
     return `${SEND_PREFIX}les questions de ${link.runId} sont déjà envoyées (run ${refusal.runId}, ${refusal.lockState === 'running' ? 'en cours' : 'à valider'}) : le valider ou le classer d'abord`;
   }
-  if (refusal !== null) return cliReason(refusal, origin);
+  if (refusal !== null) return cliReason(refusal, link.runId, origin);
   const open = openQuestionIds(source.questions() as Question[], sends());
   if (open.length !== link.ids.length || open.some((id, index) => id !== link.ids[index])) {
     return `${SEND_PREFIX}les questions ouvertes de ${link.runId} ont changé depuis la composition du texte`;

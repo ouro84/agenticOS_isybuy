@@ -4,13 +4,14 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { parseQuestionsBlock, questionsFingerprint, storedQuestions } from '../src/runs/questions.ts';
 import type { Question } from '../src/runs/questions.ts';
-import { prepareSend } from '../src/runs/send-guard.ts';
+import { takeRunsSnapshot } from '../src/runs/reader.ts';
+import { prepareSend, sendGuard } from '../src/runs/send-guard.ts';
 
 const cli = path.join(import.meta.dirname, '..', 'src', 'cli.ts');
 const fakeClaude = path.join(import.meta.dirname, 'fixtures', 'fake-claude.mjs');
@@ -106,6 +107,61 @@ describe('prepareSend : libellé de l’origine non vide (E5 aligné sur le serv
     assert.ok(asId.ok);
     const fence = (text: string) => text.replace(/[0-9a-f]{16}/g, 'F');
     assert.equal(fence(empty.prepared.text), fence(asId.prepared.text));
+  });
+});
+
+/** runs/ vidé, sauf l'origine récrite. */
+function reset(): void {
+  for (const name of readdirSync(runs)) rmSync(path.join(runs, name), { recursive: true, force: true });
+  origin();
+}
+
+describe('revue de #197 : id du dossier, échec fermé, contrôle sous le verrou', () => {
+  it('meta.json d’origine dont l’id diffère du dossier : marks.json, reponses.json et suites lus depuis le dossier', () => {
+    reset();
+    const forged = (id: string) => writeMeta(ORIGIN, {
+      id, status: 'A_REPONDRE', questions,
+      action: { id: 'source', label: 'Source', runner: 'claude', provider: 'P', cwd: '.', timeoutMs: 1, allowedTools: [], outputs: [], params: [] },
+    });
+    // Classement posé sur le dossier de l'origine.
+    forged('20261201-090000-autre-zzzz');
+    writeFileSync(path.join(runs, ORIGIN, 'marks.json'), JSON.stringify({ decision: { outcome: 'refused', at: '2026-12-01T10:06:00.000Z' } }));
+    assert.deepEqual(prepare(), { ok: false, reason: "Envoi impossible : les questions du run d'origine sont classées sans réponse : annuler le classement d'abord" });
+    rmSync(path.join(runs, ORIGIN, 'marks.json'));
+    // reponses.json illisible dans le dossier de l'origine, id hors de runs/ dans le meta.json.
+    forged('..\\x');
+    writeFileSync(path.join(runs, ORIGIN, 'reponses.json'), '{ cassé');
+    assert.deepEqual(prepare(), { ok: false, reason: 'Envoi impossible : reponses.json illisible' });
+    rmSync(path.join(runs, ORIGIN, 'reponses.json'));
+    // Suite automatique rattachée au dossier de l'origine.
+    forged('20261201-090000-autre-zzzz');
+    automaticChild('OK');
+    assert.deepEqual(prepare(), { ok: false, reason: ALREADY });
+  });
+
+  it('suites illisibles (meta.json corrompu d’un run voisin) : refus, échec fermé', () => {
+    reset();
+    mkdirSync(path.join(runs, '20261201-101500-source-cccc'));
+    writeFileSync(path.join(runs, '20261201-101500-source-cccc', 'meta.json'), '{ cassé');
+    const result = prepare();
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.reason, /^Envoi impossible : les suites du run d'origine ne peuvent pas être vérifiées \(.+\)$/);
+  });
+
+  it('suite automatique créée après prepareSend : refusée sous le verrou (instantané de la section critique)', () => {
+    reset();
+    const prepared = prepare();
+    assert.ok(prepared.ok);
+    const { link, knownRoots } = prepared.prepared;
+    assert.equal(sendGuard(link, { runsDir: runs, knownRoots, snapshot: takeRunsSnapshot(runs) }), null);
+    automaticChild('EN_COURS');
+    assert.equal(sendGuard(link, { runsDir: runs, knownRoots, snapshot: takeRunsSnapshot(runs) }), ALREADY);
+    // Échec fermé sous le verrou aussi.
+    rmSync(path.join(runs, CHILD), { recursive: true, force: true });
+    mkdirSync(path.join(runs, '20261201-101500-source-cccc'));
+    writeFileSync(path.join(runs, '20261201-101500-source-cccc', 'meta.json'), '{ cassé');
+    assert.match(sendGuard(link, { runsDir: runs, knownRoots, snapshot: takeRunsSnapshot(runs) }) ?? '', /^Envoi impossible : les suites du run d'origine ne peuvent pas être vérifiées/);
+    reset();
   });
 });
 
