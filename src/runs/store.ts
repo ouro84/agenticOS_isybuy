@@ -8,6 +8,7 @@ import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, renameSyn
 import { hostname, uptime } from 'node:os';
 import path from 'node:path';
 import { AGENTICOS_ROOT, currentConfig } from '../config.ts';
+import { isRunIdShape } from '../contract/ids.ts';
 import { KEY_PATTERN, readRunTrigger } from '../autonomy/triggers.ts';
 import type { RunTrigger } from '../autonomy/triggers.ts';
 import { readRunCloud } from '../cloud/run-cloud.ts';
@@ -267,17 +268,12 @@ export function runPath(id: string, file?: string): string {
   return file ? path.join(runsDir(), id, file) : path.join(runsDir(), id);
 }
 
-const RUN_ID_MAX_LENGTH = 200;
-const RUN_ID_FORBIDDEN = /[\\/:\u0000-\u001f\u007f]/;
-
 /**
  * Forme acceptable d'un id de run avant toute résolution : un nom de dossier seul (ni séparateur, ni `:`, ni
  * caractère de contrôle, ni `..`, ni point initial), 200 caractères au plus. Partagée par le serveur (route Stop,
- * ingestion) et `agenticos stop`.
+ * ingestion), `agenticos stop` et le front : définie dans le contrat (ADR-0060).
  */
-export function isRunIdShape(id: string): boolean {
-  return id.length > 0 && id.length <= RUN_ID_MAX_LENGTH && !id.startsWith('.') && !id.includes('..') && !RUN_ID_FORBIDDEN.test(id);
-}
+export { isRunIdShape };
 
 const pad = (value: number, length = 2) => String(value).padStart(length, '0');
 

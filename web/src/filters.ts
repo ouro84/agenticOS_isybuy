@@ -3,6 +3,7 @@
 // L'écran lit tout l'historique (`/api/runs?limit=1000`) : les comptes des filtres portent sur lui. Seule la recherche plein
 // texte reste au serveur (elle lit les CR) ; statut, action, fournisseur, période, « non lus » et maintenance se filtrent
 // ici, avec les mêmes bornes que le serveur. `view=a-decider` remplace la liste par la file de décision (ADR-0059).
+import { SUBJECT_ID_PATTERN } from '../../src/contract/ids.ts';
 import type { RunFilters, RunStatus, RunSummary } from './api.ts';
 
 /** Ordre d'affichage des tuiles : ce qui demande une action d'abord. */
@@ -115,8 +116,6 @@ const DAY_MS = 86_400_000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const STATUS_SET = new Set<string>(FILTER_STATUSES);
 const GROUP_SET = new Set<string>(STATUS_GROUPS.map((group) => group.key));
-/** Même motif que `SUBJECT_ID_PATTERN` du serveur (src/registry/schema.ts) : le web n'importe rien de `src/`. */
-const SUBJECT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 const cleanDate = (value: string | null): string => {
   const trimmed = (value ?? '').trim();
@@ -152,7 +151,7 @@ export function parseFilters(search: string): FilterState {
     last24h,
     unread: params.get('unread') === '1',
     auto: params.get('auto') === '1',
-    subject: SUBJECT_ID.test(subject) ? subject : '',
+    subject: SUBJECT_ID_PATTERN.test(subject) ? subject : '',
     groups: STATUS_GROUPS.map((group) => group.key).filter((key) => wantedGroups.has(key)),
     maintenance: params.get('maintenance') === '1',
     decide: params.get('view') === DECIDE_VIEW,

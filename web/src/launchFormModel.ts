@@ -10,6 +10,7 @@
 //   explicite dans le menu (`user`) les déverrouille et l'emporte.
 
 import type { ActionSummary, LaunchRunOptions, SubjectItem, SubjectPrefill } from './api.ts';
+import { isRunIdShape, SUBJECT_ID_PATTERN } from '../../src/contract/ids.ts';
 import { matchesPattern } from './launch.ts';
 import { piecesPayload } from './launchPiecesModel.ts';
 import type { ModelChoice } from './modelLabel.ts';
@@ -17,22 +18,18 @@ import { applyProposal, proposalFor, sameProposal } from './subjectModel.ts';
 
 export type Param = ActionSummary['params'][number];
 
-/** Forme d'un id de run AgenticOS (même règle que le serveur) : un nom de dossier seul. */
-export const RUN_ID = /^(?!\.)[^\\/:\u0000-\u001f\u007f]{1,200}$/;
-
-/** Forme d'un id de sujet (même règle que le serveur, SUBJECT_ID_PATTERN). */
-export const SUBJECT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+// Formes d'un id de run et d'un id de sujet : motifs du contrat, les mêmes que le serveur (ADR-0060).
 
 /** Sujet demandé par l'adresse (`?sujet=`) ; null si absent ou hors motif. */
 export function askedSubject(search: string): string | null {
   const asked = new URLSearchParams(search).get('sujet');
-  return asked && SUBJECT_ID.test(asked) ? asked : null;
+  return asked && SUBJECT_ID_PATTERN.test(asked) ? asked : null;
 }
 
 /** Run rejoué demandé par l'adresse (`?from=`) ; null si absent ou hors motif. */
 export function replaySource(search: string): string | null {
   const from = new URLSearchParams(search).get('from');
-  return from && RUN_ID.test(from) && !from.includes('..') ? from : null;
+  return from && isRunIdShape(from) ? from : null;
 }
 
 /** Valeurs par défaut du manifeste, par nom de paramètre. */

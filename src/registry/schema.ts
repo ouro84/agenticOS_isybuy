@@ -1,5 +1,6 @@
 // Forme des actions du registre (PRD section 6.1, ADR-0001).
 
+import { SUBJECT_ID_PATTERN } from '../contract/ids.ts';
 import type { CorrectionsRule } from '../quality/corrections.ts';
 
 export const RUNNERS = ['claude', 'script', 'cloud-trigger'] as const;
@@ -408,8 +409,8 @@ export interface Registry {
   journeys?: Journey[];
 }
 
-/** Id de sujet, de parcours ou d'étape (ADR-0029) : minuscules, chiffres, tirets, 64 au plus, jamais `-` en tête. */
-export const SUBJECT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** Id de sujet, de parcours ou d'étape (ADR-0029) : minuscules, chiffres, tirets, 64 au plus, jamais `-` en tête. Défini dans le contrat (ADR-0060). */
+export { SUBJECT_ID_PATTERN };
 /** Seuls jetons d'un modèle de `params` d'étape. */
 export const SUBJECT_TOKEN_PATTERN = /\{\{\s*sujet\.(titre|jira)\s*\}\}/g;
 

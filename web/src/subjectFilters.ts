@@ -1,6 +1,7 @@
 // Filtres de la liste des sujets (ADR-0033, D76, D94, D114) : état du formulaire, lecture et écriture de l'URL
 // (`/sujets?statut=&parcours=&etape=&q=&reprendre=1`), filtrage côté navigateur, texte de la raison « à reprendre ».
 // Le serveur calcule `currentStep` et `toResume` ; ici on ne fait que filtrer et mettre en phrase.
+import { SUBJECT_ID_PATTERN } from '../../src/contract/ids.ts';
 import type { ResumeItem, SubjectItem } from './api.ts';
 
 export interface SubjectFilters {
@@ -13,8 +14,6 @@ export interface SubjectFilters {
 
 export const EMPTY_SUBJECT_FILTERS: SubjectFilters = { statut: null, parcours: null, etape: null, q: '', reprendre: false };
 
-/** Même motif que `SUBJECT_ID_PATTERN` du serveur (src/registry/schema.ts) : id de sujet, de parcours ou d'étape. */
-const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MAX_QUERY = 100;
 const MARKS = /\p{M}+/gu;
 
@@ -23,7 +22,8 @@ export function searchKey(text: string): string {
   return text.normalize('NFD').replace(MARKS, '').toLowerCase();
 }
 
-const cleanId = (value: string | null): string | null => (value !== null && ID_PATTERN.test(value) ? value : null);
+/** Id de sujet, de parcours ou d'étape : motif du contrat (ADR-0060). */
+const cleanId = (value: string | null): string | null => (value !== null && SUBJECT_ID_PATTERN.test(value) ? value : null);
 
 /** Lit la query string. Une valeur hors forme est ignorée (et donc retirée à la prochaine écriture), un paramètre inconnu aussi. */
 export function parseSubjectFilters(search: string): SubjectFilters {
