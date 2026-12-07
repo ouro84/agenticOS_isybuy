@@ -237,7 +237,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
     setSendingId(action.id);
     setFailure(null);
     try {
-      const { id } = await launchRun({ actionId: action.id, params: {} });
+      const { id } = await launchRun(action.id, {});
       inFlight.delete(action.id);
       if (alive.current) go(runPath(id));
     } catch (err) {

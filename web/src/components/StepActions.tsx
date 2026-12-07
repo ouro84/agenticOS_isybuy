@@ -194,7 +194,7 @@ function useStepActs(subject: Subject, step: TimelineStep | undefined, reload: (
     launch: (params: Record<string, string>) =>
       guard('launch', 'launch', async () => {
         if (!step?.action) return;
-        const { id } = await launchRun({ actionId: step.action.id, params, subjectId: subject.id });
+        const { id } = await launchRun(step.action.id, params, subject.id);
         if (mounted.current) open(id);
       }),
     replay: (runId: string) =>

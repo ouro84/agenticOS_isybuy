@@ -42,7 +42,7 @@ export function CollectControl({ data, reload }: { data: SubjectDetail; reload: 
     setBusy(true);
     setError(null);
     try {
-      const { id } = await launchRun({ actionId: collect.actionId, params: {}, subjectId: data.subject.id });
+      const { id } = await launchRun(collect.actionId, {}, data.subject.id);
       setLaunched({ id, at: Date.now() });
       reload();
     } catch (err) {

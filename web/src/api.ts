@@ -866,11 +866,8 @@ export const fetchActions = (signal?: AbortSignal): Promise<ActionsResponse> =>
   getJson<ActionsResponse>('/api/actions', signal);
 
 /** Options de `launchRun`. */
-export interface LaunchRunOptions {
-  actionId: string;
-  /** Chaînes seulement ; un champ facultatif vide est omis par l'appelant (le défaut s'applique). */
-  params: Record<string, string>;
-  subjectId?: string;
+/** Options de `launchRun` après les trois arguments positionnels. */
+export interface LaunchRunExtras {
   signal?: AbortSignal;
   /** Modèle choisi au lancement (ADR-0042) ; absent : défaut de l'action. */
   model?: 'haiku' | 'sonnet' | 'opus';
@@ -878,11 +875,24 @@ export interface LaunchRunOptions {
   pieces?: string[];
 }
 
+/** Lancement complet, tel que le construit le formulaire (`launchOptions`). */
+export interface LaunchRunOptions extends LaunchRunExtras {
+  actionId: string;
+  /** Chaînes seulement ; un champ facultatif vide est omis par l'appelant (le défaut s'applique). */
+  params: Record<string, string>;
+  subjectId?: string;
+}
+
 /**
  * Lancement d'une action : le serveur lance `agenticos run` et répond 202 { id } une fois le run visible.
  * Rend `{ id }` ou lève une `ApiError` (status 0 : serveur injoignable ; `runId` pour un 409 ou un 500).
  */
-export async function launchRun({ actionId, params, subjectId, signal, model, pieces }: LaunchRunOptions): Promise<{ id: string }> {
+export async function launchRun(
+  actionId: string,
+  params: Record<string, string>,
+  subjectId?: string,
+  { signal, model, pieces }: LaunchRunExtras = {},
+): Promise<{ id: string }> {
   const body = { actionId, params, ...(subjectId ? { subjectId } : {}), ...(model ? { model } : {}), ...(pieces && pieces.length > 0 ? { pieces } : {}) };
   const res = await http.request('POST', '/api/runs', { body, signal });
   const parsed: unknown = await res.json().catch(() => null);

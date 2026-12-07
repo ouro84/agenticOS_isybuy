@@ -396,7 +396,8 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
     setFailure(null);
     dispatch({ type: 'errors', errors: {} });
     try {
-      const { id } = await launchRun(launchOptions({ action, params, values, chosen, model, pieces }));
+      const launch = launchOptions({ action, params, values, chosen, model, pieces });
+      const { id } = await launchRun(launch.actionId, launch.params, launch.subjectId, launch);
       if (!mounted.current) return;
       requestTitleFocus();
       navigate(runPath(id));
