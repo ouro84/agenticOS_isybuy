@@ -9,24 +9,19 @@ import { keyProblem, sourceProblem } from './autonomy/triggers.ts';
 import { AGENTICOS_ROOT, configConsoleLines, currentConfig } from './config.ts';
 import { loadRegistry } from './registry/load.ts';
 import { questionsParamOf, SUBJECT_ID_PATTERN } from './registry/schema.ts';
-import type { ClaudeAction, RegistryIssue } from './registry/schema.ts';
-import { AUTHORIZE_PREFIX, decodeNote, MAX_NOTE_BYTES, parseAllow, prepareAuthorization } from './runs/authorize.ts';
-import { buildContinuation, checkContinuable, claudeConfigDir, decodePrompt, MAX_CONTINUE_PROMPT_BYTES } from './runs/continue.ts';
+import type { RegistryIssue } from './registry/schema.ts';
 import { exportMarks, parseMarkFilter } from './runs/export.ts';
 import { launchRun, withResolvedModel } from './runs/launch.ts';
 import { resolveParams, snapshotAction } from './runs/params.ts';
 import type { ParamValues } from './runs/params.ts';
-import { FINGERPRINT_PATTERN } from './runs/proposals.ts';
 import { readPositiveInt } from './runs/queue.ts';
 import { checkSendForms, prepareSend, SEND_PREFIX, sendGuard } from './runs/send-guard.ts';
-import {
-  confirmPreparedDir, dryRunLines, executeRetention, isPartial, planRetention, preparedDirsOf, reportLines, restorePreparedDir, scanRetention,
-} from './runs/retention.ts';
+import { dryRunLines, executeRetention, isPartial, planRetention, reportLines, scanRetention } from './runs/retention.ts';
 import { isFinal } from './runs/status.ts';
-import { isForeignHost, isRunIdShape, markOrphan, normalizeMeta, requestStop, runPath, runsDir } from './runs/store.ts';
-import type { RunsSnapshot } from './runs/reader.ts';
+import { isForeignHost, isRunIdShape, markOrphan, requestStop, runPath, runsDir } from './runs/store.ts';
+import { planRun, planSuite, PROMPT_LIMIT } from './runs/suite.ts';
+import type { PromptBytes, PromptLimit, SuiteKind } from './runs/suite.ts';
 import { runWorker } from './runs/worker.ts';
-import { AUTO_PREFIX, prepareAuto } from './runs/auto.ts';
 import { AUTONOMY_PREFIX, parseAutonomyArgs, runAutonomyChange } from './autonomy/command.ts';
 import { acquireQueueLock, LockTimeoutError, withQueueLock } from './runs/lock.ts';
 import { parseScheduleArgs, runScheduleOp, SCHEDULE_PREFIX } from './schedule/cli.ts';
@@ -44,9 +39,7 @@ import { depotAction, loadCloudSource, parseCloudRef } from './cloud/depot.ts';
 import type { CloudRefKind } from './cloud/depot.ts';
 import { writePacks } from './cloud/pack.ts';
 import { routineName, writeRoutine } from './cloud/routine.ts';
-import { piecesProblem } from './subjects/attachments.ts';
-import { readPieces } from './subjects/pieces.ts';
-import { attachableSubject, createSubject, inheritedSubject, listSubjects, parseDocumentOption } from './subjects/store.ts';
+import { createSubject, inheritedSubject, listSubjects, parseDocumentOption } from './subjects/store.ts';
 import type { SubjectDocument } from './subjects/store.ts';
 
 const USAGE = `Usage : agenticos <commande> [options]
@@ -424,61 +417,14 @@ async function commandRun(args: string[], argv: string[]): Promise<number> {
     console.error(`L'action ${action.id} reçoit les questions d'un autre run : elle ne se lance que par --questions-from <id> --expect <empreinte> (« Envoyer à… »)`);
     return 2;
   }
-  if (modelChoice !== undefined && action.runner !== 'claude') {
-    console.error(`--modele : action claude seulement (${action.id} est une action ${action.runner})`);
+  // Modèle, paramètres, sujet (ADR-0029), pièces (ADR-0045) et héritage de Rejouer : src/runs/suite.ts.
+  const planned = planRun(action, { params, cwd: process.cwd(), replayOf, subject, pieces, modelChoice }, { warn: (line) => console.error(line) });
+  if (!planned.ok) {
+    console.error(planned.message);
     return 2;
   }
-  const resolved = resolveParams(action, params, process.cwd());
-  if ('error' in resolved) {
-    console.error(resolved.error);
-    return 2;
-  }
-  // Rattachement (ADR-0029), après les paramètres et avant tout run : --sujet explicite et vérifié, sinon héritage du run rejoué.
-  let subjectId: string | null = null;
-  let inheritedPieces: string[] = [];
-  if (subject !== undefined) {
-    const attachable = attachableSubject(subject);
-    if (!attachable.ok) {
-      console.error(attachable.error);
-      return 2;
-    }
-    subjectId = attachable.subject.id;
-    // Rejouer avec le même sujet que l'origine : pièces d'origine reprises (ADR-0045) ; un autre sujet n'en hérite aucune.
-    if (replayOf !== undefined) {
-      const replayed = replayedSubject(replayOf);
-      if (replayed.subjectId === subjectId) inheritedPieces = replayed.pieces;
-    }
-  } else if (replayOf !== undefined) {
-    const replayed = replayedSubject(replayOf);
-    subjectId = replayed.subjectId;
-    inheritedPieces = replayed.pieces;
-  }
-  // Pièces choisies (ADR-0045) : explicites (validées une à une, refus = code 2 sans run) ou, sans --piece, reprises du run
-  // rejoué (relues, forme revérifiée ; la disparition d'une pièce est traitée par le worker, pas par un refus).
-  let subjectPieces: string[] = [];
-  if (pieces.length > 0) {
-    if (action.runner !== 'claude' || action.subjectContext !== true) {
-      console.error(`--piece : l'action ${action.id} ne déclare pas contexte_sujet`);
-      return 2;
-    }
-    if (subjectId === null) {
-      console.error('--piece : un sujet est nécessaire (--sujet <id>, ou le sujet du run rejoué)');
-      return 2;
-    }
-    const problem = piecesProblem(subjectId, pieces);
-    if (problem !== null) {
-      console.error(problem);
-      return 2;
-    }
-    subjectPieces = [...new Set(pieces)];
-  } else if (subjectId !== null && action.runner === 'claude' && action.subjectContext === true) {
-    subjectPieces = inheritedPieces;
-  }
-  return launchRun(action, resolved.values, { argv, cwd: process.cwd(), detached }, {
-    link: {
-      replayOf: replayOf ?? null, ...(subjectId !== null && { subjectId }), ...(subjectPieces.length > 0 && { subjectPieces }),
-      ...(modelChoice !== undefined && { modelChoice }),
-    },
+  return launchRun(action, planned.values, { argv, cwd: process.cwd(), detached }, {
+    link: planned.link,
     // Garde-fous d'un départ automatique (ADR-0050) : contrôlés sous le verrou de la file, avant la création du run.
     ...(declencheur !== undefined && evenement !== undefined && {
       trigger: { source: declencheur, key: evenement, cap: currentConfig().values.autoRunsPerDay },
@@ -555,27 +501,6 @@ async function commandSend(
     link: { questionsFrom: link, ...(inherited.subjectId !== null && { subjectId: inherited.subjectId }) },
     guard: (runs) => sendGuard(link, { runsDir: runs.dir, knownRoots, snapshot: runs }),
   });
-}
-
-/**
- * Sujet repris par Rejouer : lu dans le meta.json du run d'origine (donnée modifiable), donc revalidé par
- * `inheritedSubject` ; jamais un refus : sujet disparu ou illisible, run non rattaché avec un avertissement.
- */
-function replayedSubject(replayOf: string): { subjectId: string | null; pieces: string[] } {
-  const none = { subjectId: null, pieces: [] };
-  if (!isRunIdShape(replayOf)) return none;
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(runPath(replayOf, 'meta.json'), 'utf8'));
-  } catch {
-    return none;
-  }
-  const origin = normalizeMeta(raw);
-  if (origin === null) return none;
-  const inherited = inheritedSubject(origin.subjectId);
-  if (inherited.warning !== null) console.error(inherited.warning);
-  // Pièces choisies du run d'origine (ADR-0045) : reprises avec le sujet seulement, forme revérifiée par normalizeMeta.
-  return { subjectId: inherited.subjectId, pieces: inherited.subjectId === null ? [] : readPieces(origin.subjectPieces) };
 }
 
 /** Valeur de --jira : répétable, chaque occurrence peut être une liste séparée par des virgules. */
@@ -773,10 +698,7 @@ const DEFAULT_STDIN_TIMEOUT_MS = 10_000;
  * standard quand ce n'est pas un terminal, lue jusqu'à EOF (arrêt au-delà de 64 Ko + 1 octet) en 10 s au plus.
  * Mode autorisation (`limit` 8 Ko) : la précision est facultative, un terminal sans fichier donne zéro octet.
  */
-async function readPromptBytes(
-  promptFile: string | undefined,
-  limit: { bytes: number; label: string; optional: boolean } = { bytes: MAX_CONTINUE_PROMPT_BYTES, label: 'consigne trop longue (64 Ko au plus)', optional: false },
-): Promise<{ bytes: Uint8Array } | { error: string }> {
+async function readPromptBytes(promptFile: string | undefined, limit: PromptLimit = PROMPT_LIMIT): Promise<PromptBytes> {
   if (promptFile !== undefined) {
     const file = path.resolve(promptFile);
     let stats;
@@ -794,7 +716,7 @@ async function readPromptBytes(
   return new Promise((resolve) => {
     const chunks: Buffer[] = [];
     let size = 0;
-    const done = (result: { bytes: Uint8Array } | { error: string }) => {
+    const done = (result: PromptBytes) => {
       clearTimeout(timer);
       process.stdin.removeAllListeners('data');
       process.stdin.removeAllListeners('end');
@@ -822,7 +744,9 @@ async function readPromptBytes(
  * une consigne lue sur `--prompt-file` ou l'entrée standard. Ordre : forme de l'id, existence, markOrphan, consigne,
  * registre, préconditions, instantané, lancement par la file. Toute précondition non remplie → code 2, aucun run.
  * `--allow 1,3` (ADR-0015) : Autoriser et continuer un run A_VALIDER, consigne générée (src/runs/authorize.ts) ; tout
- * refus porte alors le préfixe « Autoriser impossible : ».
+ * refus porte alors le préfixe « Autoriser impossible : ». `--auto --expect` (ADR-0047) : geste automatique, rien lu sur
+ * l'entrée standard, préfixe « Automatique impossible : ». Les contrôles et le plan vivent dans src/runs/suite.ts (#191) ;
+ * ici, le parsing, la lecture de la consigne, l'affichage et le lancement.
  */
 async function commandContinue(args: string[], argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -841,101 +765,23 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
   const [id, ...extra] = positionals;
   if (!id) throw new UsageError('id manquant : agenticos continue <id>');
   if (extra.length > 0) throw new UsageError(`argument en trop : ${extra[0]}`);
-  if (values.auto) return commandContinueAuto(id, values, argv);
-  const authorizing = values.allow !== undefined;
-  const refuse = (reason: string) => {
-    console.error(`${authorizing ? AUTHORIZE_PREFIX : 'Continuer impossible : '}${reason}`);
-    return 2;
-  };
-  const allow = authorizing ? parseAllow(values.allow as string) : null;
-  if (allow && 'error' in allow) return refuse(allow.error);
-  if (!authorizing && values.expect !== undefined) return refuse('--expect ne s’emploie qu’avec --allow');
-  if (authorizing) {
-    if (values.expect === undefined) return refuse('--expect <empreinte des propositions affichées> est obligatoire avec --allow');
-    if (!FINGERPRINT_PATTERN.test(values.expect)) return refuse('--expect attend l’empreinte des propositions (64 caractères hexadécimaux minuscules)');
-  }
-  if (!isRunIdShape(id)) return refuse(`id de run invalide : ${JSON.stringify(id.length > 80 ? `${id.slice(0, 80)}…` : id)}`);
-  // Ni chemin absolu ni message système dans un refus : le serveur relaie la raison au navigateur (revue M3).
-  if (!existsSync(runPath(id, 'meta.json'))) return refuse(`run introuvable : ${id}`);
-  let parent;
-  try {
-    parent = markOrphan(id);
-  } catch (error) {
-    return refuse(`run illisible : ${id} (${(error as NodeJS.ErrnoException).code ?? 'contenu invalide'})`);
-  }
-
-  const read = await readPromptBytes(
-    values['prompt-file'],
-    authorizing ? { bytes: MAX_NOTE_BYTES, label: 'précision trop longue (8 Ko au plus)', optional: true } : undefined,
-  );
-  if ('error' in read) return refuse(read.error);
-  const decoded = authorizing ? decodeNote(read.bytes) : decodePrompt(read.bytes);
-  if ('error' in decoded) return refuse(decoded.error);
-
-  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
-  const verdict = checkContinuable(parent, { actions: registry.actions, host: hostname(), configDir: claudeConfigDir() });
-  if (!verdict.ok) return refuse(verdict.reason);
-  const declared = registry.actions.find((action) => action.id === parent.actionId) as ClaudeAction;
-  if (allow && 'numbers' in allow && 'note' in decoded && values.expect !== undefined) {
-    const prepared = prepareAuthorization(parent, declared, allow.numbers, decoded.note, values.expect, { warn: (line) => console.error(line), parentId: id });
-    if (!prepared.ok) return refuse(prepared.reason);
-    const inheritedLink = inheritedLinkOf(parent, declared);
-    const restored = restoreOutsideLock(prepared.snapshot, [id, parent.rootRunId]);
-    if (restored !== null) return refuse(restored);
-    return launchRun(prepared.snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach }, {
-      prebuilt: true, link: { ...prepared.link, ...inheritedLink },
-      guard: restoreGuard(prepared.snapshot, [id, parent.rootRunId], (reason) => `${AUTHORIZE_PREFIX}${reason}`, prepared.guard),
-    });
-  }
-  if (!('prompt' in decoded)) return refuse('consigne absente');
-  const snapshot = buildContinuation(parent, decoded.prompt, declared, [], { warn: (line) => console.error(line), parentId: id });
-  const restored = restoreOutsideLock(snapshot, [id, parent.rootRunId]);
-  if (restored !== null) return refuse(restored);
-  return launchRun(snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach }, {
-    prebuilt: true,
-    link: { parentRunId: parent.id, rootRunId: parent.rootRunId ?? parent.id, ...inheritedLinkOf(parent, declared) },
-    guard: restoreGuard(snapshot, [id, parent.rootRunId], (reason) => `Continuer impossible : ${reason}`),
+  // Genre de suite (src/runs/suite.ts) : --auto (ADR-0047) passe avant --allow (ADR-0015), sinon Continuer (ADR-0012).
+  const kind: SuiteKind = values.auto ? 'auto' : values.allow !== undefined ? 'autoriser' : 'continuer';
+  const outcome = await planSuite(kind, id, {
+    ...(values.allow !== undefined && { allow: values.allow }), ...(values.expect !== undefined && { expect: values.expect }),
+    ...(values['prompt-file'] !== undefined && { promptFile: values['prompt-file'] }),
+    readPrompt: (limit) => readPromptBytes(values['prompt-file'], limit),
+  }, {
+    loadActions: () => loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry()).actions,
+    warn: (line) => console.error(line),
   });
-}
-
-/**
- * `agenticos continue <id> --auto --expect <empreinte>` (ADR-0047) : geste automatique d'un run `A_REPONDRE` (réponses
- * sur les recommandations) ou `A_VALIDER` (autorisation sur accords). Rien n'est lu sur l'entrée standard ; ni `--allow`
- * ni `--prompt-file`. Tout se recalcule ici depuis `autonomie.json`, le registre et `runs/`, puis encore sous le verrou :
- * un `--auto` tapé à la main n'accorde rien de plus que le fichier. Refus : code 2, « Automatique impossible : ».
- */
-async function commandContinueAuto(
-  id: string, values: { detach?: boolean; registry?: string; allow?: string; expect?: string; 'prompt-file'?: string }, argv: string[],
-): Promise<number> {
-  const refuse = (reason: string) => {
-    console.error(`${AUTO_PREFIX}${reason}`);
+  if (!outcome.ok) {
+    console.error(outcome.message);
     return 2;
-  };
-  if (values.allow !== undefined) return refuse('--auto exclut --allow');
-  if (values['prompt-file'] !== undefined) return refuse('--auto exclut --prompt-file : la consigne est composée par le CLI');
-  if (values.expect === undefined) return refuse('--expect <empreinte des questions ou des propositions> est obligatoire avec --auto');
-  if (!FINGERPRINT_PATTERN.test(values.expect)) return refuse('--expect attend une empreinte (64 caractères hexadécimaux minuscules)');
-  if (!isRunIdShape(id)) return refuse(`id de run invalide : ${JSON.stringify(id.length > 80 ? `${id.slice(0, 80)}…` : id)}`);
-  if (!existsSync(runPath(id, 'meta.json'))) return refuse(`run introuvable : ${id}`);
-  let parent;
-  try {
-    parent = normalizeMeta(markOrphan(id));
-  } catch (error) {
-    return refuse(`run illisible : ${id} (${(error as NodeJS.ErrnoException).code ?? 'contenu invalide'})`);
   }
-  if (parent === null) return refuse(`run illisible : ${id}`);
-  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
-  const verdict = checkContinuable(parent, { actions: registry.actions, host: hostname(), configDir: claudeConfigDir() });
-  if (!verdict.ok) return refuse(verdict.reason);
-  const declared = registry.actions.find((action) => action.id === parent.actionId) as ClaudeAction;
-  const prepared = prepareAuto(parent, declared, values.expect, { parentId: id, warn: (line) => console.error(line) });
-  if (!prepared.ok) return refuse(prepared.reason);
-  const restored = restoreOutsideLock(prepared.snapshot, [id, parent.rootRunId]);
-  if (restored !== null) return refuse(restored);
-  return launchRun(prepared.snapshot, parent.params, { argv, cwd: process.cwd(), detached: values.detach === true }, {
-    prebuilt: true,
-    link: { ...prepared.link, ...inheritedLinkOf(parent, declared) },
-    guard: restoreGuard(prepared.snapshot, [id, parent.rootRunId], (reason) => `${AUTO_PREFIX}${reason}`, prepared.guard),
+  const { plan } = outcome;
+  return launchRun(plan.snapshot, plan.params, { argv, cwd: process.cwd(), detached: values.detach === true }, {
+    prebuilt: true, link: plan.link, guard: plan.guard,
   });
 }
 
@@ -1001,59 +847,6 @@ async function commandSchedule(args: string[]): Promise<number> {
   } finally {
     lock.release();
   }
-}
-
-/**
- * Sujet repris par Continuer (ADR-0029) : lu dans le meta.json du parent, revalidé ; un sujet clos s'hérite, un sujet
- * disparu ou illisible donne un run non rattaché avec un avertissement, jamais un refus. Le modèle choisi au lancement
- * (ADR-0042) passe aussi à la suite, revalidé contre la liste fermée : la suite suivante le reprendra à son tour.
- */
-function inheritedLinkOf(
-  parent: { subjectId?: unknown; subjectPieces?: unknown; modelChoice?: unknown }, declared: { runner: string; subjectContext?: boolean },
-): { subjectId?: string; subjectPieces?: string[]; modelChoice?: ModelChoice } {
-  const inherited = inheritedSubject(parent.subjectId);
-  if (inherited.warning !== null) console.error(inherited.warning);
-  // Pièces du parent (ADR-0045) : mêmes pièces que la session reprise, forme revérifiée, existence revalidée par le worker ; seulement si
-  // l'action du registre déclare encore `contexte_sujet` (même contrôle que Rejouer).
-  const declares = declared.runner === 'claude' && declared.subjectContext === true;
-  const pieces = inherited.subjectId === null || !declares ? [] : readPieces(parent.subjectPieces);
-  return {
-    ...(inherited.subjectId !== null && { subjectId: inherited.subjectId }),
-    ...(pieces.length > 0 && { subjectPieces: pieces }),
-    ...(isModelChoice(parent.modelChoice) && { modelChoice: parent.modelChoice }),
-  };
-}
-
-/**
- * Restauration du dossier préparé lu par une suite (ADR-0028), HORS du verrou de la file : la rétention a pu le
- * compresser (run de plus de 7 jours), et décompresser peut être lent (OneDrive). Les droits de la suite ne changent
- * pas : seuls des fichiers déjà présents redeviennent lisibles. Rend la raison d'un refus, sinon null.
- */
-function restoreOutsideLock(snapshot: Parameters<typeof preparedDirsOf>[0], ids: Array<string | null | undefined>): string | null {
-  for (const dir of preparedDirsOf(snapshot, ids)) {
-    const reason = restorePreparedDir(path.basename(path.dirname(dir)));
-    if (reason !== null) return reason;
-  }
-  return null;
-}
-
-/**
- * Sous le verrou de la file, juste avant la création du run : constate que le dossier préparé est lisible (originaux
- * présents, copies retirées), dans un budget de 2 s ; au-delà, refus propre. Échec : refus clair, aucun run créé.
- */
-function restoreGuard(
-  snapshot: Parameters<typeof preparedDirsOf>[0], ids: Array<string | null | undefined>, refuse: (reason: string) => string,
-  before?: (runs: RunsSnapshot) => string | null,
-): (runs: RunsSnapshot) => string | null {
-  return (runs) => {
-    const first = before?.(runs) ?? null;
-    if (first !== null) return first;
-    for (const dir of preparedDirsOf(snapshot, ids)) {
-      const reason = confirmPreparedDir(path.basename(path.dirname(dir)));
-      if (reason !== null) return refuse(reason);
-    }
-    return null;
-  };
 }
 
 /** `agenticos prune [--dry-run]` (ADR-0028) : plan pur sur l'inventaire de runs/, puis exécution sauf essai à blanc. */
