@@ -504,11 +504,6 @@
   text-underline-offset: 0.2em;
 }
 
-.proposals__titlebar .section__title[tabindex='-1']:focus-visible {
-  outline: var(--focus-width) solid var(--color-focus);
-  outline-offset: var(--space-1);
-}
-
 /* Fenêtre basse ou étroite : la rangée, dont les boutons passent sur toute la largeur, reprend sa place dans le flux */
 @media (max-width: 44rem), (max-height: 40rem) {
   .proposals__bar {
@@ -537,8 +532,7 @@
   .proposals__actions {
     justify-content: stretch;
   }
-  .proposals__actions > .btn,
-  .proposals__actions > .btn-primary {
+  .proposals__actions > .btn {
     flex: 1 1 100%;
     justify-content: center;
   }

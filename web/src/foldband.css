@@ -1,8 +1,8 @@
 /*
  * Bandeau replié d'une ligne (FoldBand) : carte des passages de /actions, relevé de /historique (ADR-0034, D81, D120).
- * Jetons de tokens.css seulement. Les classes `foldband__title`, `__spark`, `__sum`, `__more` et `__cd` servent au
+ * Jetons de tokens.css seulement. Les classes `foldband__title`, `__spark`, `__sum` et `__more` servent au
  * contenu que les écrans passent dans `summary` ; `.foldband__spark i` lit `--h`, `--in` et `--bad` (0 à 1) posés
- * par l'écran, `.foldband__spark--lanes i` lit `--badge-fg`.
+ * par l'écran.
  */
 .foldband {
   margin-bottom: 14px;
@@ -71,18 +71,6 @@
 .foldband__spark i[data-today] {
   background: linear-gradient(to top, var(--color-status-panne) 0 calc(var(--bad) * 100%), var(--color-accent) calc(var(--bad) * 100%));
 }
-.foldband__spark--lanes {
-  width: auto;
-  gap: 4px;
-  align-items: center;
-}
-.foldband__spark--lanes i {
-  flex: none;
-  width: 10px;
-  height: 18px;
-  background: var(--badge-fg);
-  opacity: 1;
-}
 .foldband__sum {
   flex: 1;
   min-width: 0;
@@ -91,11 +79,6 @@
 }
 .foldband__sum b {
   color: var(--color-text);
-  font-weight: var(--weight-bold);
-}
-.foldband__cd {
-  margin-left: 4px;
-  color: var(--color-accent-strong);
   font-weight: var(--weight-bold);
 }
 .foldband__act {
@@ -133,9 +116,6 @@
   .foldband__spark {
     order: 3;
     width: 100%;
-  }
-  .foldband__spark--lanes {
-    width: auto;
   }
   .foldband__sum {
     flex: 1 1 100%;

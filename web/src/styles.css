@@ -144,7 +144,6 @@ kbd,
 /* Le titre d'écran reçoit le focus après une navigation : pas de contour sur un titre */
 [data-screen-title]:focus-visible,
 h1[tabindex='-1']:focus-visible,
-.section__title[tabindex='-1']:focus-visible,
 main:focus,
 main:focus-visible {
   outline: none;
@@ -394,9 +393,6 @@ main:focus-visible {
 .panel--raised {
   filter: var(--shadow-raised);
 }
-.panel--flush {
-  padding: 0;
-}
 
 /* Couleur d'angle par statut ou par rôle ; vaut pour .panel, .tile, .slot, .gauge… (tout ce qui lit --tick) */
 [data-tick='accent'] {
@@ -566,14 +562,6 @@ main:focus-visible {
   padding-left: 6px;
   border-left: var(--border-width) solid currentColor;
 }
-/* Ancien point de statut (puces de filtre de l'Historique) : un losange plein */
-.badge__dot {
-  flex: none;
-  width: var(--lamp-size);
-  height: var(--lamp-size);
-  background: var(--badge-fg);
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-}
 
 /* Pictogramme de statut (StatusGlyph.tsx) : 15 px, trait 2,2, couleur du parent, jamais animé */
 .glyph {
@@ -707,7 +695,6 @@ main:focus-visible {
  * `--b-edge`, `--b-ink` ; le bord de 1,5 px est dessiné sous le clip-path.
  */
 .btn,
-.btn-primary,
 .btn-soft {
   --cut: var(--cut-btn);
   --b-bg: var(--color-surface-hover);
@@ -737,8 +724,6 @@ main:focus-visible {
 }
 .btn::before,
 .btn::after,
-.btn-primary::before,
-.btn-primary::after,
 .btn-soft::before,
 .btn-soft::after {
   content: '';
@@ -747,43 +732,36 @@ main:focus-visible {
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
 }
 .btn::before,
-.btn-primary::before,
 .btn-soft::before {
   inset: 0;
   background: var(--b-edge);
 }
 .btn::after,
-.btn-primary::after,
 .btn-soft::after {
   inset: var(--border-width-control);
   background: var(--b-bg);
   transition: background var(--motion-hover) ease-out;
 }
 .btn:hover,
-.btn-primary:hover,
 .btn-soft:hover {
   color: var(--b-ink);
 }
 .btn:hover::after,
-.btn-primary:hover::after,
 .btn-soft:hover::after {
   background: var(--b-bg-hover);
 }
 .btn:active,
-.btn-primary:active,
 .btn-soft:active {
   transform: translateY(1px);
 }
 .btn .icon,
-.btn-primary .icon,
 .btn-soft .icon {
   width: 18px;
   height: 18px;
 }
 
 /* Primaire : le geste de l'écran */
-.btn--primary,
-.btn-primary {
+.btn--primary {
   --b-bg: var(--color-accent);
   --b-bg-hover: var(--color-accent-strong);
   --b-edge: var(--color-accent);
@@ -802,8 +780,7 @@ main:focus-visible {
   --b-edge: var(--color-status-panne);
   --b-ink: var(--color-status-panne);
 }
-.btn--danger[data-armed],
-.btn--danger.is-armed {
+.btn--danger[data-armed] {
   --b-bg: var(--color-status-panne);
   --b-bg-hover: var(--color-status-panne);
   --b-ink: var(--color-surface);
@@ -844,8 +821,6 @@ main:focus-visible {
 /* Indisponible : couleurs éteintes, toujours focalisable */
 .btn[aria-disabled='true'],
 .btn:disabled,
-.btn-primary[aria-disabled='true'],
-.btn-primary:disabled,
 .btn-soft[aria-disabled='true'],
 .btn-soft:disabled {
   --b-bg: var(--color-surface-hover);
@@ -855,11 +830,9 @@ main:focus-visible {
   cursor: not-allowed;
   transform: none;
 }
-.btn[aria-busy='true'],
-.btn-primary[aria-busy='true'] {
+.btn[aria-busy='true'] {
   cursor: progress;
 }
-.btn-primary:hover .icon--nudge,
 .btn-soft:hover .icon--nudge {
   translate: var(--space-1) 0;
 }
@@ -1074,43 +1047,6 @@ main:focus-visible {
   word-break: break-all;
 }
 
-/* ---------- Détail d'un run : titre, fiche, sections (écran Run pas encore porté) ---------- */
-
-.hero {
-  margin-bottom: var(--space-5);
-}
-.hero__top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-3);
-}
-.hero__top .chip {
-  margin-left: 0;
-}
-.hero__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-title);
-  font-weight: var(--weight-bold);
-  line-height: 1.2;
-}
-.hero__action {
-  margin: var(--space-1) 0 0;
-  color: var(--color-text-faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-s);
-}
-.hero__cause {
-  max-width: var(--measure);
-  margin: var(--space-3) 0 0;
-  padding: var(--space-3) var(--space-4);
-  border-left: var(--rule-width) solid var(--color-border-strong);
-  background: var(--color-surface-hover);
-  font-size: var(--text-m);
-}
-
 /* Fiche : grille de cellules séparées par des filets */
 .facts {
   display: grid;
@@ -1126,9 +1062,6 @@ main:focus-visible {
   box-shadow:
     var(--border-width) 0 0 var(--color-border),
     0 var(--border-width) 0 var(--color-border);
-}
-.fact--wide {
-  grid-column: span 2;
 }
 .fact dt {
   color: var(--color-text-muted);
@@ -1148,15 +1081,7 @@ main:focus-visible {
 .section {
   margin-top: var(--space-6);
 }
-.section__title {
-  margin: 0 0 var(--space-3);
-  font-family: var(--font-display);
-  font-size: var(--text-l);
-  font-weight: var(--weight-bold);
-  line-height: 1.2;
-}
 /* Nombre d'éléments d'une section ou d'un groupe : chiffre Oxanium sur case enfoncée (plus de pilule) */
-.section__count,
 .group__count {
   display: inline-block;
   min-width: 1.5rem;
@@ -1179,26 +1104,6 @@ main:focus-visible {
   flex-wrap: wrap;
   gap: var(--space-2);
   margin: 0 0 var(--space-4);
-}
-.frontmatter__item {
-  display: flex;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text-muted);
-  font-size: var(--text-small);
-}
-.frontmatter__item dt {
-  color: var(--color-text);
-  font-weight: var(--weight-medium);
-}
-.frontmatter__item dt::after {
-  content: ' :';
-}
-.frontmatter__item dd {
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 /* ---------- Compte rendu (prose) : Barlow 16,5 px, interligne 1,6, 72ch au plus ---------- */
@@ -1360,19 +1265,6 @@ main:focus-visible {
   padding: 0;
   list-style: none;
 }
-.files__link {
-  display: inline-block;
-  padding: var(--space-2) var(--space-3);
-  border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface);
-  font-family: var(--font-mono);
-  font-size: var(--text-s);
-  text-decoration: none;
-  transition: border-color var(--motion-hover) ease-out;
-}
-.files__link:hover {
-  border-color: var(--color-border-strong);
-}
 
 /* Transcript */
 .fold {
@@ -1519,9 +1411,6 @@ main:focus-visible {
   }
   .topbar__tools {
     gap: var(--space-1);
-  }
-  .fact--wide {
-    grid-column: auto;
   }
 }
 /* ≤ 420 px : la marque mène à la même page que l'onglet Accueil : elle sort de la barre, l'onglet garde la marque de page

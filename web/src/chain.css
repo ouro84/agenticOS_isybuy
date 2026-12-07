@@ -236,6 +236,3 @@
     padding-left: calc(var(--space-3) + var(--col-lamp) + var(--space-3));
   }
 }
-.chip--suite {
-  color: var(--color-accent-strong);
-}
