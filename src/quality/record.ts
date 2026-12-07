@@ -3,7 +3,7 @@
 // seulement, le middleware relit le corps déjà lu (cache de HonoRequest) et la réponse clonée, et écrit la marque. Il ne
 // touche jamais `c.res` ; un échec est journalisé (et signalé dans /api/health par MarksStore), jamais renvoyé au client.
 
-import type { MiddlewareHandler } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import type { Question } from '../runs/questions.ts';
 import { validateAnswers } from '../runs/answers.ts';
 import type { MarksStore } from '../server/marks.ts';
@@ -15,8 +15,8 @@ export interface QualityRecorderDeps {
   marks: Pick<MarksStore, 'recordQuality' | 'clearQuality'>;
   /** Run de l'index (dossier et statut) ; null s'il n'existe plus. Jamais d'écriture. */
   runOf: (id: string) => { folder: string; status: string } | null;
-  /** Propositions du parent, recalculées : empreinte et numéros accordables. */
-  proposalsOf: (id: string) => { fingerprint: string; grantable: number[] } | null;
+  /** Propositions du parent, recalculées sur le registre de la requête (`c`) : empreinte et numéros accordables. */
+  proposalsOf: (id: string, c: Context) => { fingerprint: string; grantable: number[] } | null;
   /** Questions servies (celles que la saisie a vues), sans celles qu'un envoi a traitées. */
   questionsOf: (id: string) => readonly Question[] | null;
   isTargetRoot: (id: string) => boolean;
@@ -38,7 +38,7 @@ interface Gesture {
   method: 'POST' | 'DELETE';
   status: 200 | 202;
   /** Rend la marque à poser, `undefined` pour retirer celle des gestes défaits, `null` pour ne rien faire. */
-  act: (input: { id: string; folder: string; body: Record<string, unknown>; reply: Record<string, unknown>; deps: QualityRecorderDeps }) => QualityMark | null | readonly QualityGesture[];
+  act: (input: { id: string; folder: string; body: Record<string, unknown>; reply: Record<string, unknown>; deps: QualityRecorderDeps; c: Context }) => QualityMark | null | readonly QualityGesture[];
   /** La base est-elle toujours celle de la réponse ? Sinon une requête plus récente est passée : on n'écrit rien. Absent : toujours vrai. */
   current?: (marks: Record<string, unknown>, reply: Record<string, unknown>) => boolean;
 }
@@ -50,8 +50,8 @@ const iso = (deps: QualityRecorderDeps) => new Date(deps.now()).toISOString();
 const GESTURES: Record<QualityMiddlewareName, Gesture> = {
   authorize: {
     method: 'POST', status: 202,
-    act: ({ id, body, deps }) => {
-      const proposals = deps.proposalsOf(id);
+    act: ({ id, body, deps, c }) => {
+      const proposals = deps.proposalsOf(id, c);
       if (proposals === null || body.expect !== proposals.fingerprint) {
         throw new Error(`propositions changées depuis l’autorisation (${id})`);
       }
@@ -144,7 +144,7 @@ function middlewareOf(name: QualityMiddlewareName, deps: QualityRecorderDeps): M
       }
       const replied: unknown = await c.res.clone().json(); // jamais c.res lui-même
       if (!isRecord(replied)) return;
-      const outcome = gesture.act({ id, folder: run.folder, body, reply: replied, deps });
+      const outcome = gesture.act({ id, folder: run.folder, body, reply: replied, deps, c });
       if (outcome === null) return;
       write = () => {
         // Une requête plus récente est passée entre la réponse et cette écriture : sa marque l'emporte, rien n'est écrit.

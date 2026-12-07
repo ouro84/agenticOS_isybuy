@@ -3,7 +3,6 @@
 
 import { createReadStream, fstatSync, readFileSync, readSync, rmSync } from 'node:fs';
 import { createGunzip } from 'node:zlib';
-import { hostname } from 'node:os';
 import path from 'node:path';
 import { pipeline, Readable, Transform } from 'node:stream';
 import { serveStatic } from '@hono/node-server/serve-static';
@@ -12,14 +11,13 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
-import { declaredParams, prefillFor } from '../registry/journeys.ts';
 import { CLI_FLAG_NAMES, ID_PATTERN, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import { isModelChoice, MODEL_CHOICES } from '../runs/model.ts';
 import type { ModelChoice } from '../runs/model.ts';
 import { journeysView, subjectFieldsOf, subjectRefsOf } from '../registry/view.ts';
 import { describeRoutes, findClaude } from '../runners/claude.ts';
 import type { ClaudeLookup } from '../runners/claude.ts';
-import type { Journey, Registry } from '../registry/schema.ts';
+import type { Registry } from '../registry/schema.ts';
 import type { LiveSnapshot } from '../registry/live.ts';
 import type { TodoService } from './todo.ts';
 import type { AgendaService } from './agenda.ts';
@@ -27,42 +25,37 @@ import type { AttentesService } from './attentes.ts';
 import { LaunchGate } from './launch-gate.ts';
 import { answersPrompt, MAX_ANSWERS_NOTE_BYTES, validateAnswers } from '../runs/answers.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
-import { questionsFingerprint, readQuestions } from '../runs/questions.ts';
+import { questionsFingerprint } from '../runs/questions.ts';
 import type { Question } from '../runs/questions.ts';
 import { firstSendRefusal, SERVER_SEND_ORDER } from '../runs/send-steps.ts';
-import { composeQuestionsText, isLocked, MAX_SEND_BYTES, openQuestionIds, paramsForSend, questionStates, sendStateOf, stringParams } from '../runs/sends.ts';
+import { composeQuestionsText, isLocked, MAX_SEND_BYTES, openQuestionIds, paramsForSend, stringParams } from '../runs/sends.ts';
 import { readStepMarks } from '../subjects/marks.ts';
 import type { StepMarkState } from '../subjects/marks.ts';
-import { subjectDocuments } from '../subjects/documents.ts';
-import type { DocumentAccess, DocumentProbeResult, DocumentRefusal, DocumentRun, DocumentStep, SubjectDocuments } from '../subjects/documents.ts';
-import { currentStepOf, subjectResume } from '../subjects/resume.ts';
-import type { ResumeRun } from '../subjects/resume.ts';
-import { subjectTimeline } from '../subjects/timeline.ts';
-import type { Timeline, TimelineRun, TimelineSend } from '../subjects/timeline.ts';
+import type { DocumentRefusal } from '../subjects/documents.ts';
 import type { Subject } from '../subjects/store.ts';
 import { blockedExtension, cleanAttachmentName, listAttachments, MAX_ATTACHMENT_BYTES, pjPath } from '../subjects/attachments.ts';
 import { isPieceShape, MAX_PIECES } from '../subjects/pieces.ts';
-import { declaredLength, markInternetZone, MAX_DEPOSITS_IN_FLIGHT, pjAccessOf, receiveDeposit, resolvePj, uploadNameProblem } from './attachments.ts';
-import { checkContinuable, claudeConfigDir, MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
+import { declaredLength, markInternetZone, MAX_DEPOSITS_IN_FLIGHT, receiveDeposit, resolvePj, uploadNameProblem } from './attachments.ts';
+import { MAX_CONTINUE_PROMPT_BYTES } from '../runs/continue.ts';
 import { exportMarks, parseMarkFilter } from '../runs/export.ts';
 import { resolveParams } from '../runs/params.ts';
 import type { ParamValues } from '../runs/params.ts';
 import { FINGERPRINT_PATTERN, PROPOSALS_CHANGED } from '../runs/proposals.ts';
 import { isFinal } from '../runs/status.ts';
-import { AGENTICOS_ROOT, isForeignHost, isRunIdShape, markOrphan, requestStop, runPath, stateDir } from '../runs/store.ts';
+import { AGENTICOS_ROOT, isForeignHost, isRunIdShape, markOrphan, requestStop, stateDir } from '../runs/store.ts';
 import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
 import { answersUnreadable, loadAnswers, markSent, saveDraft } from './answers.ts';
-import { isOpenBlockedOutput, MAX_PREVIEW_BYTES, openVerified, PREVIEW_EXTENSIONS, realRootCache, resolveOpenable, resolveRunOutput, safeDisplayName, servedHeaders } from './open.ts';
+import { isOpenBlockedOutput, MAX_PREVIEW_BYTES, openVerified, realRootCache, resolveOpenable, resolveRunOutput, safeDisplayName, servedHeaders } from './open.ts';
 import type { FileOpener, OpenFs } from './open.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import { actionCloudView, cloudFileReader, cloudHealth, packInfoReader, retrievalView } from './cloud.ts';
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
-import { followupBadge, followupResponse, followupSummary } from './followup-view.ts';
+import { followupResponse } from './followup-view.ts';
 import { readFollowup, stateOf as followupStateOf } from '../subjects/followup.ts';
-import { buildDecideQueue, decideKindOf, echeanceOf, isBrouillonPending, localDay, isBrouillonRun, isRecettePending, isRecetteRun } from './decide.ts';
-import { decidePieces, isPiecesRun, loadPieceDecisions, MAX_PENDING_PIECES, piecesViewOf, runPiecesOf } from './pieces.ts';
+import { isBrouillonRun, isRecetteRun } from './decide.ts';
+import { decidePieces, isPiecesRun, loadPieceDecisions, piecesViewOf, runPiecesOf } from './pieces.ts';
 import { piecesFingerprint } from '../runs/pieces.ts';
 import { buildAutonomyView } from './autonomy.ts';
 import { buildToneView, toneViewBefore } from '../izy/tone.ts';
@@ -71,7 +64,6 @@ import { readAutonomy } from '../autonomy/file.ts';
 import { isProposableToolName } from '../runs/proposals.ts';
 import { readRunAuto } from '../runs/store.ts';
 import { currentConfig } from '../config.ts';
-import type { DecideItem, DecideQueue } from './decide.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import type { IndexedRun, RunIndex } from './index.ts';
 import type { LivePersona } from './persona.ts';
@@ -85,24 +77,24 @@ import { checkParamValues, planifiability } from '../schedule/command.ts';
 import { validateFrequency } from '../schedule/models.ts';
 import { cliArgs, commandLineLength, MAX_COMMAND_LINE } from './launcher.ts';
 import type { LaunchRequest, LaunchResult, Launcher, RunLaunchRequest } from './launcher.ts';
-import { brouillonMarkOf, recetteMarkOf } from './marks.ts';
 import { inList, MAX_QUALITY_TEXT, parseQualityMark, REFUSAL_MOTIFS } from '../quality/mark.ts';
-import { buildQualityReport, parseDays } from '../quality/report.ts';
-import type { QualityRun } from '../quality/aggregate.ts';
+import { parseDays } from '../quality/report.ts';
 import { qualityMiddlewares } from '../quality/record.ts';
 import type { MarksStore } from './marks.ts';
 import { parseRunQuery } from './search.ts';
-import type { SearchCandidate, SearchIndex } from './search.ts';
+import type { SearchIndex } from './search.ts';
+import { answerableOf as answerableQuestionsOf, continuabilityOf, createReading, MAX_RUN_OUTPUTS, sendIndexOf, servedQuestions } from './reading.ts';
+import type { Reading } from './reading.ts';
 import { grantedCalls, projectLine } from './steps.ts';
 import type { Step } from './steps.ts';
 import { readTranscriptLines } from './tail.ts';
 import { locateTranscript, MAX_TRANSCRIPT_BYTES, TRANSCRIPT_TOO_BIG } from '../runs/transcript.ts';
 import {
-  actionSummary, answerRefusal, buildInbox, byStartDesc, chainRef, checkAnswerable, checkAuthorizable, checkDecidable, checkValidatable, decisionMark,
-  inboxFlagsOf, indexOriginSource, inheritedAnswers, originSends, proposalsView, questionsView, runDetail, runSummary, sendExtras, sentReason,
-  targetRootOf, VALIDATION_REASONS, withoutTreated,
+  actionSummary, answerRefusal, chainRef, checkAnswerable, checkAuthorizable, checkDecidable, checkValidatable, decisionMark,
+  indexOriginSource, inheritedAnswers, originSends, proposalsView, runDetail, sendExtras, sentReason,
+  targetRootOf, VALIDATION_REASONS,
 } from './view.ts';
-import type { ChainRef, OutputState, ChainView, ContinuableView, ProposalsView, QuestionsExtras, QuestionsView, RunSummary, SendIndex } from './view.ts';
+import type { ChainRef, OutputState, ChainView, ContinuableView, ProposalsView, QuestionsExtras, QuestionsView, SendIndex } from './view.ts';
 
 /** CSP des pages HTML (AC-9) : aucune ressource hors origine, ce qui ferme l'exfiltration par image d'un CR. */
 export const CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
@@ -138,15 +130,6 @@ const LAUNCH_FIELDS = new Set(['actionId', 'params', 'subjectId', 'model', 'piec
 const PIECES_FIELDS = new Set(['fingerprint', 'joindre', 'ecarter']);
 const MAX_PIECES_BODY = 8 * 1024;
 const PIECE_ID_PATTERN = /^[0-9a-f]{16}$/;
-/** Runs rattachés listés sur la page d'un sujet (ADR-0029) ; le total réel est rendu à part. */
-const MAX_SUBJECT_RUNS = 200;
-/** Entrées de `meta.outputs` prises par run pour les documents d'un sujet : le plafond de `collectOutputs` (ADR-0033). */
-const MAX_RUN_OUTPUTS = 50;
-/** Texte de la liste des documents quand leur calcul échoue : la route ne tombe jamais pour cela. */
-const NO_DOCUMENTS: SubjectDocuments = {
-  groups: [], total: 0, runsScanned: 0, runsTotal: 0, partial: false, truncated: false, undeclared: [], warnings: ['documents indisponibles'],
-  attachments: { maxBytes: MAX_ATTACHMENT_BYTES, writable: false, folderExists: false },
-};
 /** Marque d'étape (ADR-0032) : `{ "state": "fait" }` seul ; corps de 1 Ko au plus. */
 const MAX_MARK_BODY = 1024;
 /** Autoriser (ADR-0015) : 1 à 20 numéros de 1 à 99 ; précision de 8 Ko UTF-8 au plus ; corps porté à 64 Ko pour qu'elle passe échappée en JSON. */
@@ -576,14 +559,26 @@ export function createApp(options: AppOptions): Hono {
   /** Runs lancés mais pas encore vus par l'index au moment du 202 : signalés dans health jusqu'à leur ingestion. */
   const launchErrors = gate.errors;
 
-  /** Runs de l'index triés par début décroissant : source unique de /api/runs, /api/inbox et de la recherche. */
-  const candidates = (): SearchCandidate[] => index.list()
-    .map((entry): SearchCandidate => ({
-      summary: runSummary(entry),
-      source: isFinal(entry.meta.status) ? { id: entry.folder, file: runPath(entry.folder, 'report.md') } : null,
-    }))
-    .sort((a, b) => byStartDesc(a.summary, b.summary));
-  options.search.setProvider(candidates);
+  /**
+   * Lecture de la requête (#193) : index, instantané des sujets, registre et horloge, résumés, drapeaux et rattachements
+   * mémoïsés le temps d'une requête, jamais au-delà (ADR-0002, ADR-0009). Le registre est celui de `viewOf` (ADR-0013).
+   */
+  const newReading = (registry: () => RegistryView): Reading => createReading({
+    index, registry, labelsOf,
+    subjects: () => options.subjects?.current() ?? null,
+    now: options.now ?? Date.now,
+    jiraBrowseUrl: options.jiraBrowseUrl ?? null,
+    ...(options.documentsFs !== undefined && { documentsFs: options.documentsFs }),
+    notionFields: (subject, actions) => subjectService.notionFields(subject, actions),
+  });
+  const readings = new WeakMap<Request, Reading>();
+  const readingOf = (c: Context): Reading => {
+    let reading = readings.get(c.req.raw);
+    if (!reading) readings.set(c.req.raw, (reading = newReading(() => viewOf(c))));
+    return reading;
+  };
+  // Chargement de fond de la recherche, hors requête : une lecture neuve à chaque appel ; le registre n'y sert pas.
+  options.search.setProvider(() => newReading(readRegistry).candidates());
 
   // Recherche de claude mise en cache quelques secondes (route appelée souvent) : une réparation se voit sans redémarrage.
   const findClaudeNow = options.claude?.find ?? (() => findClaude());
@@ -615,13 +610,14 @@ export function createApp(options: AppOptions): Hono {
   const readCloud = cloudFileReader();
   const readPack = packInfoReader();
   /** État du rapatriement pour l'Historique (ADR-0056) : `{ cloud }`, ou rien quand le déport est coupé. */
-  const cloudRetrievalOf = (view: RegistryView) => {
-    const cloud = retrievalView(view.registry.actions, index.list(), currentConfig().values.cloudDropPage);
+  const cloudRetrievalOf = (reading: Reading) => {
+    const cloud = retrievalView(reading.view().registry.actions, reading.runs(), currentConfig().values.cloudDropPage);
     return cloud === null ? {} : { cloud };
   };
-  const runHealth = (view: RegistryView): HealthEntry[] => {
+  const runHealth = (reading: Reading): HealthEntry[] => {
     const now = healthNow();
-    const runs = index.list();
+    const view = reading.view();
+    const runs = reading.runs();
     const labels = labelsOf(view);
     const entries = orphanHealthErrors(runs, (actionId) => labels.get(actionId), now);
     if (options.connectors && (options.connectors.enabled?.() ?? true)) {
@@ -639,8 +635,10 @@ export function createApp(options: AppOptions): Hono {
 
   app.get('/api/health', (c) => {
     const { at: claudeAt, lookup: claude } = claudeLookup();
-    const view = viewOf(c);
-    const { indexed } = options.search.reconcile(candidates());
+    const reading = readingOf(c);
+    const view = reading.view();
+    // Réconciliation de la recherche sur l'ordre de l'index : ni résumé ni tri par début, inutiles au résultat (#193).
+    const { indexed } = options.search.reconcile(reading.reconcileCandidates());
     const hub = events();
     // Un run lancé finit par être vu (watcher, tick) : son erreur de lancement n'a alors plus lieu d'être.
     for (const id of [...launchErrors.keys()]) if (index.get(id.slice('launch:'.length))) launchErrors.delete(id);
@@ -655,7 +653,7 @@ export function createApp(options: AppOptions): Hono {
         : []),
       // claude introuvable : l'erreur `claude` suffit, un résultat de sonde en cache serait périmé.
       ...(claude.path !== null ? options.login?.healthErrors() ?? [] : []),
-      ...runHealth(view),
+      ...runHealth(reading),
       ...(options.persona?.healthErrors() ?? []),
       ...(options.schedule?.healthErrors() ?? []),
       ...(options.config?.healthErrors() ?? []),
@@ -663,7 +661,7 @@ export function createApp(options: AppOptions): Hono {
     ];
     return c.json({
       epoch: index.epoch,
-      runs: index.list().length,
+      runs: reading.runs().length,
       errors,
       // Jamais de chemin absolu : seulement la voie par laquelle claude a été trouvé.
       claude: { found: claude.path !== null, via: claude.via },
@@ -716,15 +714,16 @@ export function createApp(options: AppOptions): Hono {
     const parsed = parseRunQuery(new URL(c.req.url));
     if (!parsed.ok) return c.json({ error: parsed.error }, 400);
     const { limit, ...filters } = parsed.filters;
-    const view = viewOf(c);
-    const listed = candidates();
+    const reading = readingOf(c);
+    const view = reading.view();
+    const listed = reading.candidates();
     const { matches, indexed } = options.search.query(filters, listed);
     // Liste déroulante : actions du registre courant et de tout l'historique, jamais réduite par les filtres.
     const actions = new Map<string, string>(labelsOf(view));
     for (const { summary } of listed) if (!actions.has(summary.actionId)) actions.set(summary.actionId, summary.label);
     // Rattachement au sujet (ADR-0034 §1) : posé sur des copies, jamais sur les résumés partagés avec la recherche.
     // Les routes d'un seul run ne posent pas ces champs.
-    const snapshot = options.subjects?.current() ?? null;
+    const snapshot = reading.subjects();
     const items = matches.slice(0, limit).map((summary) => {
       const entry = index.get(summary.id);
       const fields = entry ? subjectFieldsOf(entry.meta, snapshot) : { subjectId: null, subjectInferred: false };
@@ -738,7 +737,7 @@ export function createApp(options: AppOptions): Hono {
       actions: [...actions].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label, 'fr')),
       subjects: subjectRefsOf(snapshot),
       // Bouton « Rapatrier » de l'Historique (ADR-0056) : absent quand le déport cloud est coupé.
-      ...cloudRetrievalOf(view),
+      ...cloudRetrievalOf(reading),
     });
   });
 
@@ -880,28 +879,6 @@ export function createApp(options: AppOptions): Hono {
   const jiraBase = () => options.jiraBrowseUrl ?? null;
   const unavailable = (c: Context) => c.json({ error: 'sujets indisponibles' }, 503);
 
-  /** Tri de la liste : actifs d'abord, puis création décroissante (date illisible en dernier), puis id. */
-  const subjectOrder = (a: { status: string; createdAt: string | null; id: string }, b: { status: string; createdAt: string | null; id: string }) => {
-    if (a.status !== b.status) return a.status === 'actif' ? -1 : 1;
-    const time = (value: string | null) => (value === null ? Number.NEGATIVE_INFINITY : Date.parse(value) || 0);
-    return time(b.createdAt) - time(a.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-  };
-
-  /** Runs de l'index rattachés à chaque sujet (explicites et déduits) : id du sujet → résumés + mode. */
-  const attachedRuns = (snapshot: SubjectSnapshot): Map<string, { summary: RunSummary; mode: 'explicite' | 'deduit' }[]> => {
-    const byId = new Map<string, { summary: RunSummary; mode: 'explicite' | 'deduit' }[]>();
-    for (const entry of index.list()) {
-      const attachment = attachmentOf(entry.meta, snapshot);
-      if (!attachment || attachment.kind === 'ambigu') continue;
-      const mode = attachment.kind === 'explicite' ? 'explicite' : 'deduit';
-      const list = byId.get(attachment.id);
-      const item = { summary: runSummary(entry), mode } as const;
-      if (list) list.push(item);
-      else byId.set(attachment.id, [item]);
-    }
-    return byId;
-  };
-
   // --- To-do Notion (#37, ADR-0030) : lecture du cache, lecture par le launcher, création de sujet par le CLI ---------
   app.get('/api/todo', (c) => c.json(options.todo ? options.todo.view() : { available: false }));
 
@@ -946,188 +923,9 @@ export function createApp(options: AppOptions): Hono {
     },
   );
 
-  const timeMs = (value: string): number => {
-    const parsed = Date.parse(value);
-    return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-  };
-
-  /**
-   * Envois (ADR-0031) dont la racine est un run rattaché au sujet : cibles liées à leur origine par l'index, empreinte
-   * encore collée (`originSends` écarte les autres). Une chaîne vide (aucun run lisible) ne donne que sa racine.
-   */
-  const sendsOfSubject = (attached: { summary: RunSummary }[]): TimelineSend[] => {
-    const perOrigin = new Map<string, ReturnType<typeof originSends>['sends']>();
-    const result: TimelineSend[] = [];
-    for (const { summary } of attached) {
-      if (summary.parentRunId) continue;
-      const root = index.get(summary.id);
-      const originId = root ? sendOriginOf(root.meta) : null;
-      const origin = originId === null ? undefined : index.get(originId);
-      if (!root || !origin) continue;
-      let sends = perOrigin.get(origin.folder);
-      if (sends === undefined) {
-        sends = originSends(origin, sendIndex).sends;
-        perOrigin.set(origin.folder, sends);
-      }
-      const send = sends.find((candidate) => candidate.rootId === root.folder);
-      if (!send) continue;
-      let latest = send.chain[0];
-      for (const run of send.chain) if (latest === undefined || timeMs(run.createdAt) >= timeMs(latest.createdAt)) latest = run;
-      result.push({
-        rootId: send.rootId, originRunId: origin.folder, actionId: root.meta.actionId, createdAt: send.createdAt,
-        latestRunId: latest?.id ?? send.rootId, latestCreatedAt: latest?.createdAt ?? send.createdAt, latestEndedAt: latest?.finishedAt ?? null,
-        state: sendStateOf(send),
-      });
-    }
-    return result;
-  };
-
-  /**
-   * Frise d'un sujet (ADR-0032) : un seul calcul, `subjectTimeline`, pour la page du sujet et les tuiles de l'accueil.
-   * Runs rattachés triés du plus récent au plus ancien par `createdAt` (le premier l'emporte à date égale) ; marques
-   * relues d'etapes.json ; un fichier illisible n'est jamais une erreur de la route : aucune marque, un avertissement.
-   */
-  const timelineOf = (subject: Subject, journey: Journey, view: RegistryView, snapshot: SubjectSnapshot, attached: { summary: RunSummary }[]): Timeline => {
-    const ordered = [...attached].sort((a, b) => {
-      const left = timeMs(a.summary.createdAt);
-      const right = timeMs(b.summary.createdAt);
-      return left < right ? 1 : left > right ? -1 : 0;
-    });
-    const runs: TimelineRun[] = ordered.map(({ summary }) => ({
-      id: summary.id, actionId: summary.actionId, status: summary.status, createdAt: summary.createdAt, endedAt: summary.endedAt,
-      queued: summary.queued ?? false, refused: summary.status === 'A_VALIDER' && summary.decision?.outcome === 'refused',
-      questionsCount: summary.questionsCount ?? 0,
-    }));
-    const marks = snapshot.marksOf(subject.id);
-    return subjectTimeline({
-      journey, actions: view.registry.actions,
-      subject: { title: subject.title, jira: subject.jira, status: subject.status },
-      runs, sends: sendsOfSubject(ordered),
-      marks: marks.ok ? marks.marks : {},
-      marksWarnings: marks.ok ? marks.warnings : [`etapes.json ignoré : ${marks.error}`],
-    });
-  };
-
-  /**
-   * Documents d'un sujet (ADR-0033) : liens de `sujet.yaml` et fichiers produits par les runs rattachés (`attached`, ordre
-   * de l'index), rangés par étape de la frise. Lecture seule : la sonde revalide chaque chemin de `meta.outputs` contre
-   * le `cwd` de l'action du registre (`resolveRunOutput`) et ne lève jamais.
-   */
-  const documentsOf = (subject: Subject, timeline: Timeline | null, view: RegistryView, attached: { summary: RunSummary }[], subjectsRoot: string): SubjectDocuments => {
-    try {
-      const actions = view.registry.actions;
-      const steps: DocumentStep[] = (timeline?.steps ?? []).map((step) => {
-        const actionId = step.action?.id ?? null;
-        const declared = actionId === null ? undefined : actions.find((candidate) => candidate.id === actionId);
-        return { id: step.id, label: step.label, actionId, declaresOutputs: (declared?.outputs.length ?? 0) > 0 };
-      });
-      const runs: DocumentRun[] = attached.map(({ summary }) => {
-        let outputs: unknown[] | null = null;
-        try {
-          const found: unknown = index.get(summary.id)?.meta.outputs;
-          if (Array.isArray(found)) outputs = found.slice(0, MAX_RUN_OUTPUTS);
-        } catch {
-          outputs = null;
-        }
-        return { id: summary.id, actionId: summary.actionId, status: summary.status, createdAt: summary.createdAt, outputs };
-      });
-      const refused = (reason: DocumentAccess['reason']): DocumentProbeResult => ({ access: { preview: false, open: false, reveal: false, reason }, folder: null });
-      // Un realpath par `cwd` distinct et par requête (mémo local) : 300 têtes sous le même `cwd` ne le résolvent qu'une fois.
-      const realRootOf = realRootCache(options.documentsFs);
-      const probe = (head: { runId: string; n: number }): DocumentProbeResult => {
-        const entry = index.get(head.runId);
-        if (!entry) return refused('unknown');
-        const resolved = resolveRunOutput(entry.meta, String(head.n), registryActionOf(view, entry.meta), options.documentsFs, realRootOf);
-        if (!resolved.ok) return refused(resolved.reason);
-        const preview = (PREVIEW_EXTENSIONS as readonly string[]).includes(path.extname(resolved.file).toLowerCase());
-        // `.html` d'un run : visible et révélable, jamais ouvert dans l'application (une page piégée peut charger une ressource distante).
-        return { access: { preview, open: !isOpenBlockedOutput(resolved.file), reveal: true, reason: null }, folder: resolved.folder };
-      };
-      // Pièces jointes (ADR-0044) : lecture de `pj/` (lstat par entrée), accès par nom revalidé sous `pj/`. Jamais d'exception.
-      // Une seule lecture de pj/ pour toute la fiche : les noms listés servent de référence à chaque sonde.
-      const listing = listAttachments(subject.id, subjectsRoot);
-      const listed: ReadonlySet<string> = new Set(listing.files.map((file) => file.name));
-      const pj = {
-        files: listing.files, ignored: listing.ignored, invisible: listing.invisible, truncated: listing.truncated, folderExists: listing.folderExists,
-        writable: subject.status === 'actif',
-        probe: (name: string) => pjAccessOf(subject.id, name, subjectsRoot, options.documentsFs, listed),
-      };
-      return subjectDocuments({ links: subject.documents, steps, runs, probe, pj });
-    } catch {
-      return NO_DOCUMENTS;
-    }
-  };
-
   app.get('/api/subjects', (c) => {
-    const snapshot = subjectsNow();
-    if (!snapshot) return unavailable(c);
-    const view = viewOf(c);
-    const actionLabels = labelsOf(view);
-    const journeys = view.registry.journeys ?? [];
-    const runs = attachedRuns(snapshot);
-    // Drapeaux d'envoi de la boîte : un seul calcul par requête, pas un par sujet (M6).
-    const flags = inboxFlagsOf(index.list(), sendIndex);
-    const items = snapshot.listing.subjects.map((subject) => {
-      const journey = journeys.find((candidate) => candidate.id === subject.journeyId) ?? null;
-      // Dernier run rattaché (explicite ou déduit), le plus récent par début.
-      const sorted = [...(runs.get(subject.id) ?? [])].sort((a, b) => byStartDesc(a.summary, b.summary));
-      const latest = sorted[0]?.summary;
-      const timeline = journey ? timelineOf(subject, journey, view, snapshot, sorted) : null;
-      // « À reprendre » (ADR-0033) : tous les runs rattachés, sans le plafond de 200 ; libellés d'action du registre.
-      const resumeRuns: ResumeRun[] = sorted.map(({ summary }) => ({
-        id: summary.id, actionId: summary.actionId, actionLabel: actionLabels.get(summary.actionId) ?? summary.actionId, status: summary.status,
-        createdAt: summary.createdAt, childrenCount: summary.childrenCount ?? 0, questionsCount: summary.questionsCount ?? 0,
-        proposalsCount: summary.proposalsCount ?? 0, decided: summary.decision != null,
-      }));
-      // `stepId`, `stepLabel` : l'étape qui reçoit l'action du dernier run (la première qui la porte), null sinon.
-      const receiving = latest ? timeline?.steps.find((step) => step.action?.id === latest.actionId) : undefined;
-      const lastRun = latest ? {
-        id: latest.id, actionId: latest.actionId, status: latest.status, createdAt: latest.createdAt, startedAt: latest.startedAt,
-        stepId: receiving?.id ?? null, stepLabel: receiving?.label ?? null,
-      } : null;
-      // `stepId` null : valeurs que le manifeste de l'action tire du sujet seul (`from_subject`, #119). L'étape du parcours
-      // passe avant, paramètre par paramètre ; `declared` nomme ceux que seul le manifeste a fournis.
-      const prefill: Record<string, { stepId: string | null; params: Record<string, string>; declared?: string[] }> = {};
-      if (journey) {
-        for (const step of journey.steps) {
-          if (!step.action || Object.hasOwn(prefill, step.action)) continue;
-          const found = prefillFor(journey, step.action, { title: subject.title, jira: subject.jira });
-          if (found) prefill[step.action] = { stepId: found.stepId, params: { ...found.params } };
-        }
-      }
-      for (const action of view.registry.actions) {
-        if (!action.params.some((param) => param.fromSubject !== undefined)) continue;
-        const own = prefill[action.id];
-        const extra = Object.entries(declaredParams(action.params, subject)).filter(([name]) => !own || !Object.hasOwn(own.params, name));
-        if (extra.length === 0) continue;
-        prefill[action.id] = {
-          stepId: own?.stepId ?? null,
-          params: { ...own?.params, ...Object.fromEntries(extra) },
-          declared: extra.map(([name]) => name),
-        };
-      }
-      return {
-        id: subject.id, title: subject.title, status: subject.status, journeyId: subject.journeyId,
-        journey: journey ? { id: journey.id, label: journey.label } : null,
-        notion: subject.notion, jira: subject.jira, createdAt: subject.createdAt,
-        runs: runs.get(subject.id)?.length ?? 0, lastRun, prefill,
-        // Étape suivante (calculée par la frise, ADR-0032) et CR non lus : l'accueil en tire « Ensuite » et « N CR à relire ».
-        next: timeline?.next ?? null,
-        currentStep: currentStepOf(timeline),
-        toResume: subjectResume({ status: subject.status, runs: resumeRuns, flags, timeline }),
-        unread: buildInbox(sorted.map((run) => run.summary), flags).total,
-        // Pastille « Suivi · écart » de la liste (#131, ADR-0057) : `suivi.json` relu et revalidé, null sans suivi.
-        followup: followupBadge(readFollowup(subject.id, snapshot.dir)),
-        warnings: [...subject.warnings, ...(journey ? [] : [`parcours inconnu du registre : ${subject.journeyId}`])],
-      };
-    }).sort(subjectOrder);
-    const issues = [
-      ...snapshot.listing.issues.map((message) => ({ id: 'sujets', message })),
-      ...[...snapshot.jiraIndex].filter(([, ids]) => ids.length > 1).map(([key, ids]) => ({
-        id: `jira:${key}`, message: `clé ${key} portée par ${ids.length} sujets (${ids.join(', ')}) : aucun run rattaché par déduction`,
-      })),
-    ];
-    return c.json({ items, invalid: snapshot.listing.invalid, issues, jiraBrowseUrl: jiraBase() });
+    const reply = readingOf(c).subjectList();
+    return c.json(reply.body, reply.status);
   });
 
   // --- Sujet local et cycle Notion (#38, ADR-0037) : le CLI écrit `sujets/`, le serveur lance et relit ----------------
@@ -1232,39 +1030,8 @@ export function createApp(options: AppOptions): Hono {
   );
 
   app.get('/api/subjects/:id', (c) => {
-    const id = c.req.param('id');
-    const snapshot = subjectsNow();
-    if (!snapshot) return unavailable(c);
-    if (!SUBJECT_ID_PATTERN.test(id)) return c.json({ error: 'sujet introuvable' }, 404);
-    const invalid = snapshot.invalidById.get(id);
-    if (invalid !== undefined) return c.json({ error: `sujet illisible : ${invalid}` }, 422);
-    const subject = snapshot.byId.get(id);
-    if (!subject) return c.json({ error: 'sujet introuvable' }, 404);
-    const view = viewOf(c);
-    const journey = (view.registry.journeys ?? []).find((candidate) => candidate.id === subject.journeyId) ?? null;
-    // Ordre de l'index conservé pour les documents (départage des dates égales), copie triée pour la page.
-    const inIndexOrder = attachedRuns(snapshot).get(id) ?? [];
-    const attached = [...inIndexOrder].sort((a, b) => byStartDesc(a.summary, b.summary));
-    const timeline = journey ? timelineOf(subject, journey, view, snapshot, attached) : null;
-    return c.json({
-      subject: {
-        id: subject.id, title: subject.title, status: subject.status, journeyId: subject.journeyId, notion: subject.notion,
-        jira: subject.jira, documents: subject.documents, createdAt: subject.createdAt, warnings: subject.warnings,
-      },
-      journey: journey ? { id: journey.id, label: journey.label, provider: journey.provider } : null,
-      journeyMissing: journey === null,
-      ...subjectService.notionFields(subject, view.registry.actions),
-      timeline,
-      // Collecte du contexte (ADR-0053) : pièces proposées à trancher et action du rôle `pieces` (bouton « Collecter le contexte »).
-      pendingPieces: pendingPiecesOf(id, snapshot),
-      collect: ((action) => (action === undefined ? null : { actionId: action.id }))(view.registry.actions.find((action) => action.runner === 'claude' && action.provides === 'pieces')),
-      // Suivi post-livraison (ADR-0057) : résumé de l'encart, relu et revalidé à chaque requête ; null sans suivi.json.
-      followup: followupSummary(readFollowup(id, snapshot.dir)),
-      documents: documentsOf(subject, timeline, view, inIndexOrder, snapshot.dir),
-      runs: attached.slice(0, MAX_SUBJECT_RUNS).map((run) => ({ ...run.summary, attachment: run.mode })),
-      runsTotal: attached.length,
-      jiraBrowseUrl: jiraBase(),
-    });
+    const reply = readingOf(c).subjectDetail(c.req.param('id'));
+    return c.json(reply.body, reply.status);
   });
 
   /** Action du rôle `releves` (suivi post-livraison, ADR-0057) du registre courant, ou null. */
@@ -1280,7 +1047,7 @@ export function createApp(options: AppOptions): Hono {
     if ('response' in found) return found.response;
     const { subject, dir } = found;
     const action = followupActionOf(viewOf(c));
-    const running = action === null ? undefined : index.list().find((entry) => entry.meta.actionId === action.id && entry.meta.status === 'EN_COURS' && entry.meta.subjectId === subject.id);
+    const running = action === null ? undefined : readingOf(c).runs().find((entry) => entry.meta.actionId === action.id && entry.meta.status === 'EN_COURS' && entry.meta.subjectId === subject.id);
     const closing = running === undefined ? null : { runId: running.folder, status: running.meta.status };
     return c.json(followupResponse(subject, action === null ? null : action.id, readFollowup(subject.id, dir), closing));
   });
@@ -1331,7 +1098,8 @@ export function createApp(options: AppOptions): Hono {
   const markStep = async (c: Context, body: { value: unknown } | { error: string } | null) => {
     const id = c.req.param('id') ?? '';
     const stepId = c.req.param('step') ?? '';
-    const snapshot = subjectsNow();
+    const reading = readingOf(c);
+    const snapshot = reading.subjects();
     if (!snapshot || !options.launch || !options.registryFile) return c.json({ error: 'marquage indisponible sur ce serveur' }, 503);
     if (!SUBJECT_ID_PATTERN.test(id)) return c.json({ error: 'sujet introuvable' }, 404);
     if (!SUBJECT_ID_PATTERN.test(stepId)) return c.json({ error: 'étape inconnue du parcours', code: 'unknown-step' }, 404);
@@ -1340,7 +1108,7 @@ export function createApp(options: AppOptions): Hono {
     const subject = snapshot.byId.get(id);
     if (!subject) return c.json({ error: 'sujet introuvable' }, 404);
     if (subject.status === 'clos') return c.json({ error: 'sujet clos : ses étapes ne se marquent plus', code: 'closed' }, 409);
-    const view = viewOf(c);
+    const view = reading.view();
     const journey = (view.registry.journeys ?? []).find((candidate) => candidate.id === subject.journeyId) ?? null;
     if (journey === null || !journey.steps.some((step) => step.id === stepId)) {
       return c.json({ error: 'étape inconnue du parcours', code: 'unknown-step' }, 404);
@@ -1355,8 +1123,8 @@ export function createApp(options: AppOptions): Hono {
       state = value.state;
     }
     // Une marque posée pendant un run cacherait son issue : l'étape en cours (run ou envoi) ne se marque pas.
-    const attached = attachedRuns(snapshot).get(id) ?? [];
-    const step = timelineOf(subject, journey, view, snapshot, attached).steps.find((candidate) => candidate.id === stepId);
+    const attached = reading.attachedTo(id);
+    const step = reading.timelineOf(subject, journey, attached).steps.find((candidate) => candidate.id === stepId);
     if (step?.state === 'en-cours') return c.json({ error: 'étape en cours : attendre la fin du run avant de la marquer', code: 'running' }, 409);
 
     // La porte n'attend pas le résultat dans l'index des runs (comme subject-new) : c'est un id de sujet.
@@ -1386,8 +1154,7 @@ export function createApp(options: AppOptions): Hono {
   app.delete('/api/subjects/:id/steps/:step/mark', (c) => markStep(c, null));
 
   /** Continuer est-il possible pour ce meta ? Même fonction que le CLI, registre et machine du serveur. */
-  const continuability = (view: RegistryView, meta: IndexedRun['meta']): ContinuableView =>
-    checkContinuable(meta, { actions: view.registry.actions, host: hostname(), configDir: claudeConfigDir() });
+  const continuability = (view: RegistryView, meta: IndexedRun['meta']): ContinuableView => continuabilityOf(view, meta);
 
   /** Run de l'index relu par markOrphan (worker mort → ECHEC) avant toute décision ; null si son meta.json a disparu. */
   const settled = (entry: IndexedRun): IndexedRun['meta'] | null | Error => {
@@ -1496,11 +1263,8 @@ export function createApp(options: AppOptions): Hono {
         const entry = isRunIdShape(id) ? index.get(id) : undefined;
         return entry ? { folder: entry.folder, status: entry.meta.status } : null;
       },
-      proposalsOf: (id) => {
-        const entry = index.get(id);
-        const view = entry ? proposalsView(entry.meta, registryActionOf(readRegistry(), entry.meta)) : null;
-        return view ? { fingerprint: view.fingerprint, grantable: view.items.filter((item) => item.grantable).map((item) => item.n) } : null;
-      },
+      // Registre de la requête (celui que la route a lu), pas une relecture (#187, #193).
+      proposalsOf: (id, c) => readingOf(c).proposalsOf(id),
       questionsOf: (id) => {
         const entry = index.get(id);
         return entry ? answerableOf(entry, questionsOf(entry, entry.meta))?.items ?? null : null;
@@ -1558,25 +1322,14 @@ export function createApp(options: AppOptions): Hono {
   );
 
   /** Questions servies d'un run AgenticOS (meta.json, sinon CR) : source unique des routes de réponses et du détail. */
-  const questionsOf = (entry: IndexedRun, meta: IndexedRun['meta']) => questionsView(meta, index.report(entry.folder)?.body ?? null);
+  const questionsOf = (entry: IndexedRun, meta: IndexedRun['meta']) => servedQuestions(index, entry, meta);
 
   /** Liens d'envoi de l'index (ADR-0031) vus par la vue ; sans eux (doubles de test), aucun envoi. */
-  const sendIndex: SendIndex = {
-    get: (id) => index.get(id),
-    ...(index.targetsOf && { targetsOf: (id: string) => index.targetsOf!(id) }),
-    ...(index.chainOf && { chainOf: (id: string) => index.chainOf!(id) }),
-    ...(index.rootOf && { rootOf: (id: string) => index.rootOf!(id) }),
-  };
+  const sendIndex: SendIndex = sendIndexOf(index);
   /** Verrou d'une origine : dernier envoi en cours ou à valider. */
   const lockOf = (entry: IndexedRun) => isLocked(originSends(entry, sendIndex).sends);
   /** Questions servies sans celles qu'un envoi validé a traitées (saisie, `validateAnswers`, consigne de réponse). */
-  const answerableOf = (entry: IndexedRun, questions: QuestionsView | null): QuestionsView | null => {
-    if (questions === null) return null;
-    const own = readQuestions(entry.meta.questions ?? null);
-    if (own === null) return questions;
-    const states = questionStates(own, originSends(entry, sendIndex).sends);
-    return withoutTreated(questions, states);
-  };
+  const answerableOf = (entry: IndexedRun, questions: QuestionsView | null): QuestionsView | null => answerableQuestionsOf(sendIndex, entry, questions);
 
   /**
    * Verrou en mémoire par origine (ruling 17) : `POST /api/runs/:id/send` et `POST /api/runs/:id/answer` ne se croisent pas
@@ -2062,94 +1815,13 @@ export function createApp(options: AppOptions): Hono {
     return c.json({ items: exportMarks(filter) });
   });
 
-  app.get('/api/inbox', (c) => c.json(buildInbox(
-    candidates().map(({ summary }) => summary),
-    inboxFlagsOf(index.list(), sendIndex),
-  )));
+  app.get('/api/inbox', (c) => c.json(readingOf(c).inbox()));
 
   /**
-   * File « À décider » (ADR-0038, D187) : les mêmes candidats et drapeaux que /api/inbox, classés par geste (question,
-   * proposition, révision, recette, brouillon), plus ancien d'abord. Calculée à chaque lecture, rien n'est écrit : ni marque, ni
-   * fichier d'un sujet. /api/inbox ne change pas (D192).
+   * File « À décider » (ADR-0038, D187) : les mêmes candidats et drapeaux que /api/inbox, classés par geste ; calculée par la
+   * lecture de la requête (`decideQueue`), rien n'est écrit.
    */
-  const decideQueueOf = (view: RegistryView): DecideQueue => {
-    const flags = inboxFlagsOf(index.list(), sendIndex);
-    const snapshot = subjectsNow();
-    const journeys = view.registry.journeys ?? [];
-    const items: DecideItem[] = [];
-    for (const { summary } of candidates()) {
-      const entry = index.get(summary.id);
-      const flag = flags.get(summary.id);
-      // Rattachement au sujet : calculé une fois, et seulement pour un run qui entre dans la file (ou une recette candidate).
-      let attachedCache: ReturnType<typeof attachmentOf> | undefined;
-      const attachedOf = () => {
-        if (attachedCache === undefined) attachedCache = entry && snapshot ? attachmentOf(entry.meta, snapshot) : null;
-        const found = attachedCache;
-        return found && found.kind !== 'ambigu' && !('missing' in found && found.missing) ? found : null;
-      };
-      let recettePending = false;
-      if (entry && (summary.status === 'OK' || summary.status === 'PARTIEL')) {
-        const input = {
-          status: summary.status, recette: isRecetteRun(entry, index), childrenCount: summary.childrenCount ?? 0,
-          mark: recetteMarkOf(entry.marks.recette), createdAt: summary.createdAt, stepMarkedAt: [] as string[],
-        };
-        // Sans marque d'étape d'abord : seule une recette encore candidate paie la lecture des étapes du sujet.
-        recettePending = isRecettePending(input);
-        const attached = recettePending ? attachedOf() : null;
-        if (attached && snapshot) {
-          const journey = journeys.find((candidate) => candidate.id === snapshot.byId.get(attached.id)?.journeyId);
-          const marks = snapshot.marksOf(attached.id);
-          if (journey && marks.ok) {
-            for (const step of journey.steps) {
-              if (step.action === summary.actionId && marks.marks[step.id]) input.stepMarkedAt.push(marks.marks[step.id]!.at);
-            }
-            recettePending = isRecettePending(input);
-          }
-        }
-      }
-      // Brouillon (#46) : rôle, OK ou PARTIEL, sans suite ni marque ; sans lecture des étapes d'un sujet.
-      const brouillonPending = entry !== undefined && (summary.status === 'OK' || summary.status === 'PARTIEL') && isBrouillonPending({
-        status: summary.status, brouillon: isBrouillonRun(entry, index), childrenCount: summary.childrenCount ?? 0,
-        mark: brouillonMarkOf(entry.marks.brouillon),
-      });
-      // Pièces à trancher (ADR-0053) : seulement un run `fournit: pieces` au meta.json lisible ; relu à chaque lecture.
-      const piecesView = entry && isPiecesRun(entry.meta) ? piecesViewOf(entry.meta, loadPieceDecisions(entry.folder), (id) => snapshot?.byId.get(id) ?? null) : null;
-      const kind = decideKindOf(summary, flag, recettePending, brouillonPending, piecesView !== null && piecesView.pending.pieces > 0);
-      if (kind === null) continue;
-      const attached = attachedOf();
-      const item: DecideItem = {
-        kind, run: summary, decideOn: summary.id, waitingSince: summary.endedAt ?? summary.createdAt,
-        echeance: entry ? echeanceOf(registryActionOf(view, entry.meta), entry.meta.params) : null,
-        subject: attached && attached.title !== null ? { id: attached.id, title: attached.title, inferred: attached.kind === 'deduit' } : null,
-      };
-      if (kind === 'question') {
-        const open = entry ? answerableOf(entry, questionsOf(entry, entry.meta))?.items.filter((question) => question.issue === null) ?? [] : [];
-        item.questions = {
-          total: open.length > 0 ? open.length : flag?.openQuestions ?? summary.questionsCount ?? 0,
-          blocking: open.filter((question) => question.blocking).length,
-        };
-      } else if (kind === 'proposition') {
-        const proposals = entry ? proposalsView(entry.meta, registryActionOf(view, entry.meta)) : null;
-        const grantable = proposals?.items.filter((proposal) => proposal.grantable) ?? [];
-        const verdict = entry && proposals
-          ? checkAuthorizable(entry.meta, continuability(view, entry.meta), proposals, entry.decision ?? null, index.childrenOf?.(entry.folder) ?? [])
-          : null;
-        item.proposals = {
-          total: proposals?.items.length ?? summary.proposalsCount ?? 0, grantable: grantable.length,
-          authorizable: verdict?.ok === true, tools: grantable.map((proposal) => proposal.tool),
-        };
-      } else if (kind === 'pieces' && piecesView !== null) {
-        item.pieces = { total: piecesView.pending.pieces, subjects: piecesView.pending.subjects };
-      } else if (kind === 'revision') {
-        const root = entry ? targetRootOf(entry, sendIndex) : null;
-        if (root) item.decideOn = root.folder;
-        item.validatable = root !== null && checkValidatable(root, sendIndex) === true;
-      }
-      items.push(item);
-    }
-    return buildDecideQueue(items, localDay(new Date((options.now ?? Date.now)())));
-  };
-  app.get('/api/decide', (c) => c.json(decideQueueOf(viewOf(c))));
+  app.get('/api/decide', (c) => c.json(readingOf(c).decideQueue()));
 
   /**
    * Échelle d'autonomie (#44, ADR-0047) : GET /api/autonomy calcule l'état à la lecture (fichier relu à chaque appel, marques
@@ -2158,12 +1830,13 @@ export function createApp(options: AppOptions): Hono {
    * au format MCP, id d'action au motif des ids ; le CLI revalide contre le registre.
    */
   const autonomyView = (c: Context) => {
-    const view = viewOf(c);
+    const reading = readingOf(c);
+    const view = reading.view();
     const now = (options.now ?? Date.now)();
     const actions = view.registry.actions
       .filter((action) => action.runner === 'claude')
       .map((action) => ({ id: action.id, proposableTools: [...((action as { proposableTools?: string[] }).proposableTools ?? [])] }));
-    const runs: AutonomyRunInput[] = index.list().map((entry) => ({
+    const runs: AutonomyRunInput[] = reading.runs().map((entry) => ({
       id: entry.folder,
       actionId: entry.meta.actionId,
       createdAt: entry.meta.createdAt,
@@ -2330,7 +2003,7 @@ export function createApp(options: AppOptions): Hono {
       return c.json({ error: 'seul le paramètre avant=<id> est admis' }, 400);
     }
     const now = (options.now ?? Date.now)();
-    const runs = index.list().map((entry) => ({
+    const runs = readingOf(c).runs().map((entry) => ({
       id: entry.folder,
       actionId: entry.meta.actionId,
       status: entry.meta.status,
@@ -2354,36 +2027,7 @@ export function createApp(options: AppOptions): Hono {
     const extra = [...params.keys()].filter((key) => key !== 'days');
     const days = extra.length > 0 || params.getAll('days').length > 1 ? null : parseDays(params.get('days') ?? undefined);
     if (days === null) return c.json({ error: 'days doit valoir 1, 7 ou 30, sans autre paramètre' }, 400);
-    const view = viewOf(c);
-    const labels = labelsOf(view);
-    const now = (options.now ?? Date.now)();
-    const runs: QualityRun[] = [];
-    for (const entry of index.list()) {
-      if (!isFinal(entry.meta.status)) continue;
-      const quality = parseQualityMark(entry.marks.qualite, now);
-      let decidedEndAt = entry.meta.endedAt;
-      if (quality !== null && sendOriginOf(entry.meta) !== null && index.chainOf) {
-        // Révision : le temps se mesure depuis la fin du dernier run de la chaîne qui précède le geste.
-        const before = Date.parse(quality.at);
-        let latest: number | null = null;
-        for (const run of index.chainOf(entry.folder)) {
-          const ended = run.meta.endedAt === null ? Number.NaN : Date.parse(run.meta.endedAt);
-          if (!Number.isNaN(ended) && ended <= before && (latest === null || ended > latest)) latest = ended;
-        }
-        if (latest !== null) decidedEndAt = new Date(latest).toISOString();
-      }
-      runs.push({
-        id: entry.folder, actionId: entry.meta.actionId, providerId: entry.meta.provider ?? null, status: entry.meta.status,
-        endedAt: entry.meta.endedAt, durationMs: entry.meta.durationMs, costUsd: entry.meta.costUsd, quality, decidedEndAt,
-      });
-    }
-    // File « À décider » calculée une seule fois, et seulement si une ligne d'action en a besoin.
-    let waiting: Set<string> | null = null;
-    const pendingOf = (runId: string): boolean => {
-      waiting ??= new Set(decideQueueOf(view).items.map((item: DecideItem) => item.run.id));
-      return waiting.has(runId);
-    };
-    return c.json(buildQualityReport({ runs, now, days, labelOf: (actionId) => labels.get(actionId) ?? null, pendingOf }));
+    return c.json(readingOf(c).quality(days));
   });
 
   /**
@@ -2393,11 +2037,12 @@ export function createApp(options: AppOptions): Hono {
    * null sans tâche, pour un cloud-trigger, ou sans lecteur. La lecture ne bloque jamais : dernier instantané servi.
    */
   app.get('/api/actions', (c) => {
-    const view = viewOf(c);
+    const reading = readingOf(c);
+    const view = reading.view();
     const actions = view.registry.actions;
-    const runs = options.index.list();
+    const runs = reading.runs();
     const snapshot = options.schedule?.current() ?? null;
-    const summaries = snapshot && snapshot.tasks.length > 0 ? candidates().map(({ summary }) => summary) : [];
+    const summaries = snapshot && snapshot.tasks.length > 0 ? reading.candidates().map(({ summary }) => summary) : [];
     const plannedOf = (action: (typeof actions)[number]) => {
       if (!snapshot || action.runner === 'cloud-trigger') return null;
       const task = taskFor(action.id, snapshot.tasks, planningContext().systemRoot);
@@ -2440,31 +2085,6 @@ export function createApp(options: AppOptions): Hono {
     if (!isPiecesRun(entry.meta)) return null;
     const snapshot = subjectsNow();
     return piecesViewOf(entry.meta, loadPieceDecisions(entry.folder), (id) => snapshot?.byId.get(id) ?? null);
-  };
-
-  /**
-   * Pièces à trancher d'un sujet, sur tous les runs d'actions `fournit: pieces` (les plus récents d'abord, 20 au plus). Une
-   * même pièce (même sujet, même URL) proposée par plusieurs runs ne compte qu'une fois : l'état du run le plus récent fait foi.
-   */
-  const pendingPiecesOf = (subjectId: string, snapshot: SubjectSnapshot) => {
-    const out: Record<string, unknown>[] = [];
-    const seen = new Set<string>();
-    const runs = index.list()
-      .filter((entry) => isPiecesRun(entry.meta) && Array.isArray(entry.meta.pieces) && entry.meta.pieces.some((piece) => piece.subject === subjectId))
-      .sort((a, b) => (Date.parse(b.meta.createdAt) || 0) - (Date.parse(a.meta.createdAt) || 0));
-    for (const entry of runs) {
-      const view = piecesViewOf(entry.meta, loadPieceDecisions(entry.folder), (id) => snapshot.byId.get(id) ?? null);
-      if (view === null) continue;
-      for (const item of view.items) {
-        if (item.subject.id !== subjectId || seen.has(item.id)) continue;
-        seen.add(item.id);
-        if (item.state !== 'a-trancher') continue;
-        const { subject: _subject, state: _state, ...piece } = item;
-        out.push({ ...piece, runId: entry.folder, runCreatedAt: entry.meta.createdAt, fingerprint: view.fingerprint });
-        if (out.length >= MAX_PENDING_PIECES) return out;
-      }
-    }
-    return out;
   };
 
   /**

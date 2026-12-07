@@ -38,6 +38,12 @@ export interface SearchCandidate {
   source: BodySource | null;
 }
 
+/** Ce que la réconciliation lit d'un candidat : id et statut du run, source de son corps. */
+export interface ReconcileCandidate {
+  summary: Pick<RunSummary, 'id' | 'status'>;
+  source: BodySource | null;
+}
+
 /** Lit le texte brut d'un corps ; injectable pour les tests (lecture tenue en suspens). */
 export type BodyReader = (source: BodySource) => Promise<string>;
 
@@ -265,7 +271,7 @@ export class SearchIndex {
    * Aligne l'index sur la liste courante : met en file tout corps absent ou périmé, purge ce qui a disparu.
    * Rend les versions courantes et le compte des corps chargés et en attente.
    */
-  reconcile(candidates: SearchCandidate[]): { versions: Map<string, string>; indexed: IndexedCount } {
+  reconcile(candidates: readonly ReconcileCandidate[]): { versions: Map<string, string>; indexed: IndexedCount } {
     const versions = new Map<string, string>();
     const present = new Set<string>();
     let reports = 0;
