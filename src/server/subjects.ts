@@ -2,6 +2,7 @@
 // reconstruire (ADR-0003). La signature `stat` est recalculée à chaque appel ; la liste n'est relue que si elle change.
 // Le rattachement d'un run à un sujet (explicite ou déduit) est une fonction pure du `meta` et de l'instantané.
 
+import { SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import type { RunMeta } from '../runs/store.ts';
 import { notionPageId } from '../runs/todo.ts';
 import { readStepMarks } from '../subjects/marks.ts';
@@ -85,6 +86,19 @@ export class SubjectIndex {
       return this.memo ?? snapshotOf('', { ...EMPTY_LISTING, issues: ['dossier des sujets illisible'] }, '');
     }
   }
+}
+
+/** Sujet désigné par un id reçu, ou la réponse de son refus : 404 hors motif ou absent, 422 illisible (message du listing). */
+export type SubjectLookup = { ok: true; subject: Subject } | { ok: false; status: 404 | 422; body: { error: string } };
+
+/** Seule recherche d'un sujet par id reçu (#195) : motif, puis sujet illisible, puis sujet présent, dans cet ordre. */
+export function lookupSubject(snapshot: SubjectSnapshot, id: string): SubjectLookup {
+  if (!SUBJECT_ID_PATTERN.test(id)) return { ok: false, status: 404, body: { error: 'sujet introuvable' } };
+  const invalid = snapshot.invalidById.get(id);
+  if (invalid !== undefined) return { ok: false, status: 422, body: { error: `sujet illisible : ${invalid}` } };
+  const subject = snapshot.byId.get(id);
+  if (!subject) return { ok: false, status: 404, body: { error: 'sujet introuvable' } };
+  return { ok: true, subject };
 }
 
 export type SubjectAttachment =

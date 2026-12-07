@@ -7,7 +7,6 @@
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { declaredParams, prefillFor } from '../registry/journeys.ts';
-import { SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import type { Action, Journey } from '../registry/schema.ts';
 import { checkContinuable, claudeConfigDir } from '../runs/continue.ts';
 import { readQuestions } from '../runs/questions.ts';
@@ -39,7 +38,7 @@ import { isOpenBlockedOutput, PREVIEW_EXTENSIONS, realRootCache, resolveRunOutpu
 import type { OpenFs } from './open.ts';
 import { isPiecesRun, loadPieceDecisions, MAX_PENDING_PIECES, piecesViewOf } from './pieces.ts';
 import type { SearchCandidate, ReconcileCandidate } from './search.ts';
-import { attachmentOf } from './subjects.ts';
+import { attachmentOf, lookupSubject } from './subjects.ts';
 import type { SubjectSnapshot } from './subjects.ts';
 import {
   buildInbox, byStartDesc, checkAuthorizable, checkValidatable, inboxFlagsOf, originSends, proposalsView, questionsView, runSummary,
@@ -534,11 +533,9 @@ export function createReading(deps: ReadingDeps): Reading {
   const subjectDetail = (id: string): ReadingReply => {
     const snapshot = subjects();
     if (!snapshot) return UNAVAILABLE;
-    if (!SUBJECT_ID_PATTERN.test(id)) return { status: 404, body: { error: 'sujet introuvable' } };
-    const invalid = snapshot.invalidById.get(id);
-    if (invalid !== undefined) return { status: 422, body: { error: `sujet illisible : ${invalid}` } };
-    const subject = snapshot.byId.get(id);
-    if (!subject) return { status: 404, body: { error: 'sujet introuvable' } };
+    const found = lookupSubject(snapshot, id);
+    if (!found.ok) return { status: found.status, body: found.body };
+    const { subject } = found;
     const registry = view();
     const journey = (registry.registry.journeys ?? []).find((candidate) => candidate.id === subject.journeyId) ?? null;
     // Ordre de l'index conservé pour les documents (départage des dates égales), copie triée pour la page.

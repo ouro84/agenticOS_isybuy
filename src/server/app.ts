@@ -22,7 +22,10 @@ import type { LiveSnapshot } from '../registry/live.ts';
 import type { TodoService } from './todo.ts';
 import type { AgendaService } from './agenda.ts';
 import type { AttentesService } from './attentes.ts';
-import { LaunchGate } from './launch-gate.ts';
+import { BUSY_ERROR, gatedOutcome, LaunchGate } from './launch-gate.ts';
+import type { GatedLaunch, RefusalFields } from './launch-gate.ts';
+import { acceptableId, CONTROL_CHARS, createRunGestures, findRun, MAX_ID_LENGTH, replyOf, settleRun, systemCode } from './run-gestures.ts';
+import type { GestureIssue } from './run-gestures.ts';
 import { answersPrompt, MAX_ANSWERS_NOTE_BYTES, validateAnswers } from '../runs/answers.ts';
 import type { Answer, AnswersFile } from '../runs/answers.ts';
 import { questionsFingerprint } from '../runs/questions.ts';
@@ -42,7 +45,7 @@ import { resolveParams } from '../runs/params.ts';
 import type { ParamValues } from '../runs/params.ts';
 import { FINGERPRINT_PATTERN, PROPOSALS_CHANGED } from '../runs/proposals.ts';
 import { isFinal } from '../runs/status.ts';
-import { AGENTICOS_ROOT, isForeignHost, isRunIdShape, markOrphan, requestStop, stateDir } from '../runs/store.ts';
+import { AGENTICOS_ROOT, isRunIdShape, stateDir } from '../runs/store.ts';
 import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
 import { answersUnreadable, loadAnswers, markSent, saveDraft } from './answers.ts';
@@ -54,7 +57,6 @@ import { actionCloudView, cloudFileReader, cloudHealth, packInfoReader, retrieva
 import type { ConnectorsHealth, HealthEntry } from './health.ts';
 import { followupResponse } from './followup-view.ts';
 import { readFollowup, stateOf as followupStateOf } from '../subjects/followup.ts';
-import { isBrouillonRun, isRecetteRun } from './decide.ts';
 import { decidePieces, isPiecesRun, loadPieceDecisions, piecesViewOf, runPiecesOf } from './pieces.ts';
 import { piecesFingerprint } from '../runs/pieces.ts';
 import { buildAutonomyView } from './autonomy.ts';
@@ -68,7 +70,7 @@ import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts'
 import type { IndexedRun, RunIndex } from './index.ts';
 import type { LivePersona } from './persona.ts';
 import { parseCreateBody, PROPOSAL_ROLE, proposalActionOf, SubjectService } from './subject-service.ts';
-import { attachmentOf } from './subjects.ts';
+import { attachmentOf, lookupSubject } from './subjects.ts';
 import type { SubjectIndex, SubjectSnapshot } from './subjects.ts';
 import { planningView, plannedView, taskFor } from './schedule.ts';
 import type { PlanningContext, ScheduleReader } from './schedule.ts';
@@ -76,7 +78,7 @@ import { DEFAULT_SCHEDULE_FOLDER, scheduleFolderProblem } from '../config.ts';
 import { checkParamValues, planifiability } from '../schedule/command.ts';
 import { validateFrequency } from '../schedule/models.ts';
 import { cliArgs, commandLineLength, MAX_COMMAND_LINE } from './launcher.ts';
-import type { LaunchRequest, LaunchResult, Launcher, RunLaunchRequest } from './launcher.ts';
+import type { LaunchRequest, Launcher, RunLaunchRequest } from './launcher.ts';
 import { inList, MAX_QUALITY_TEXT, parseQualityMark, REFUSAL_MOTIFS } from '../quality/mark.ts';
 import { parseDays } from '../quality/report.ts';
 import { qualityMiddlewares } from '../quality/record.ts';
@@ -90,18 +92,14 @@ import type { Step } from './steps.ts';
 import { readTranscriptLines } from './tail.ts';
 import { locateTranscript, MAX_TRANSCRIPT_BYTES, TRANSCRIPT_TOO_BIG } from '../runs/transcript.ts';
 import {
-  actionSummary, answerRefusal, chainRef, checkAnswerable, checkAuthorizable, checkDecidable, checkValidatable, decisionMark,
+  actionSummary, answerRefusal, chainRef, checkAnswerable, checkAuthorizable,
   indexOriginSource, inheritedAnswers, originSends, proposalsView, runDetail, sendExtras, sentReason,
-  targetRootOf, VALIDATION_REASONS,
 } from './view.ts';
 import type { ChainRef, OutputState, ChainView, ContinuableView, ProposalsView, QuestionsExtras, QuestionsView, SendIndex } from './view.ts';
 
 /** CSP des pages HTML (AC-9) : aucune ressource hors origine, ce qui ferme l'exfiltration par image d'un CR. */
 export const CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
-/** Pré-filtre des ids : longueur, caractères de contrôle, segments `..` ; la résolution passe uniquement par l'index. */
-const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
-const MAX_ID_LENGTH = 200;
 /**
  * Reprise des étapes (AC-4) : environ 2 Mo de transcript lus par réponse (une ligne prolongée au-delà peut les
  * dépasser), par fenêtres de 256 Ko, et au plus 2 000 étapes par réponse (coupure sur une frontière de ligne).
@@ -445,10 +443,6 @@ export interface AppOptions {
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 /** Commande de réparation quand claude est introuvable : dans le message (CLI, journaux) et à part (`fix`) pour le dashboard. */
 const CLAUDE_FIX = 'npm install -g @anthropic-ai/claude-code';
-/** Code système d'une erreur (EBUSY, EPERM…), sinon « contenu invalide » : jamais son message, qui cite un chemin absolu. */
-const systemCode = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code ?? 'contenu invalide';
-/** Run illisible, tel que le navigateur le voit : l'id du run et le code, jamais le chemin du meta.json (revue M3). */
-const unreadableRun = (id: string, error: unknown) => `run illisible : ${id} (${systemCode(error)})`;
 const isApi = (requestPath: string) => requestPath === '/api' || requestPath.startsWith('/api/');
 
 /** Ce qu'une requête voit du registre courant. */
@@ -498,10 +492,6 @@ function publicRegistry(view: RegistryView) {
     })),
     driftIncomplete: view.driftIncomplete,
   };
-}
-
-function acceptableId(id: string): boolean {
-  return id.length > 0 && id.length <= MAX_ID_LENGTH && !CONTROL_CHARS.test(id) && !id.includes('..');
 }
 
 /**
@@ -825,21 +815,19 @@ export function createApp(options: AppOptions): Hono {
    */
   const launchOutcome = async (c: Context, request: LaunchRequest): Promise<{ ok: true; id: string } | { ok: false; response: Response }> => {
     if (!options.launch) return { ok: false, response: c.json({ error: 'lancement indisponible sur ce serveur' }, 503) };
-    const gated = await gate.launch(options.launch, request, index);
-    if (gated.busy) return { ok: false, response: c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429) };
-    const result = gated.result;
-    if (!result.ok) {
-      return {
-        ok: false,
-        response: c.json({
-          error: result.error,
-          ...(result.runId !== undefined && { runId: result.runId }),
-          ...(result.code !== undefined && { code: result.code }),
-          ...(result.reason !== undefined && { reason: result.reason }),
-        }, result.status),
-      };
-    }
-    return { ok: true, id: result.id };
+    return launchedBy(c, await gate.launch(options.launch, request, index), { runId: true });
+  };
+
+  /** Issue d'un lancement passé par la porte (`gatedOutcome`, seule traduction d'un `LaunchResult`), en réponse Hono. */
+  const launchedBy = (c: Context, gated: GatedLaunch, fields?: RefusalFields): { ok: true; id: string } | { ok: false; response: Response } => {
+    const outcome = gatedOutcome(gated, fields);
+    return outcome.ok ? outcome : { ok: false, response: c.json(outcome.reply.body, outcome.reply.status) };
+  };
+
+  /** Issue d'un geste sur un run (run-gestures.ts) en réponse Hono, par `replyOf`. */
+  const reply = (c: Context, issue: GestureIssue) => {
+    const translated = replyOf(issue);
+    return c.json(translated.body, translated.status);
   };
 
   const executeLaunch = async (c: Context, request: LaunchRequest) => {
@@ -962,12 +950,9 @@ export function createApp(options: AppOptions): Hono {
     const id = c.req.param('id') ?? '';
     const snapshot = subjectsNow();
     if (!snapshot) return { response: unavailable(c) };
-    if (!SUBJECT_ID_PATTERN.test(id)) return { response: c.json({ error: 'sujet introuvable' }, 404) };
-    const invalid = snapshot.invalidById.get(id);
-    if (invalid !== undefined) return { response: c.json({ error: `sujet illisible : ${invalid}` }, 422) };
-    const subject = snapshot.byId.get(id);
-    if (!subject) return { response: c.json({ error: 'sujet introuvable' }, 404) };
-    return { subject, dir: snapshot.dir };
+    const found = lookupSubject(snapshot, id);
+    if (!found.ok) return { response: c.json(found.body, found.status) };
+    return { subject: found.subject, dir: snapshot.dir };
   };
 
   /**
@@ -1077,12 +1062,8 @@ export function createApp(options: AppOptions): Hono {
     if (followupStateOf(livraison) !== 'ouvert') {
       return c.json({ error: livraison.bilan === null ? 'suivi en attente de périmètre : rien à clore' : 'suivi déjà clos', code: 'not-open' }, 409);
     }
-    const gated = await gate.launch(options.launch, { command: 'subject-followup-close', subjectId: subject.id, versionId: version }, index);
-    if (gated.busy) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
-    if (!gated.result.ok) {
-      const result = gated.result;
-      return c.json({ error: result.error, ...(result.code !== undefined && { code: result.code }), ...(result.reason !== undefined && { reason: result.reason }) }, result.status);
-    }
+    const closed = launchedBy(c, await gate.launch(options.launch, { command: 'subject-followup-close', subjectId: subject.id, versionId: version }, index));
+    if (!closed.ok) return closed.response;
     const prepared = prepareLaunch(view, action.id, [], undefined, subject.id);
     if (!prepared.ok) return c.json({ error: prepared.error, ...(prepared.code !== undefined && { code: prepared.code }) }, prepared.status);
     const outcome = await launchOutcome(c, prepared.request);
@@ -1102,11 +1083,11 @@ export function createApp(options: AppOptions): Hono {
     const snapshot = reading.subjects();
     if (!snapshot || !options.launch || !options.registryFile) return c.json({ error: 'marquage indisponible sur ce serveur' }, 503);
     if (!SUBJECT_ID_PATTERN.test(id)) return c.json({ error: 'sujet introuvable' }, 404);
+    // L'étape hors motif passe avant le sujet illisible ou absent : `lookupSubject` vient après, comme avant.
     if (!SUBJECT_ID_PATTERN.test(stepId)) return c.json({ error: 'étape inconnue du parcours', code: 'unknown-step' }, 404);
-    const invalid = snapshot.invalidById.get(id);
-    if (invalid !== undefined) return c.json({ error: `sujet illisible : ${invalid}` }, 422);
-    const subject = snapshot.byId.get(id);
-    if (!subject) return c.json({ error: 'sujet introuvable' }, 404);
+    const found = lookupSubject(snapshot, id);
+    if (!found.ok) return c.json(found.body, found.status);
+    const { subject } = found;
     if (subject.status === 'clos') return c.json({ error: 'sujet clos : ses étapes ne se marquent plus', code: 'closed' }, 409);
     const view = reading.view();
     const journey = (view.registry.journeys ?? []).find((candidate) => candidate.id === subject.journeyId) ?? null;
@@ -1128,14 +1109,8 @@ export function createApp(options: AppOptions): Hono {
     if (step?.state === 'en-cours') return c.json({ error: 'étape en cours : attendre la fin du run avant de la marquer', code: 'running' }, 409);
 
     // La porte n'attend pas le résultat dans l'index des runs (comme subject-new) : c'est un id de sujet.
-    const gated = await gate.launch(options.launch, { command: 'subject-mark', subjectId: id, stepId, state, registryFile: options.registryFile }, index);
-    if (gated.busy) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
-    const result = gated.result;
-    if (!result.ok) {
-      return c.json({
-        error: result.error, ...(result.code !== undefined && { code: result.code }), ...(result.reason !== undefined && { reason: result.reason }),
-      }, result.status);
-    }
+    const marked = launchedBy(c, await gate.launch(options.launch, { command: 'subject-mark', subjectId: id, stepId, state, registryFile: options.registryFile }, index));
+    if (!marked.ok) return marked.response;
     // etapes.json relu sur le disque, hors du cache de l'instantané.
     const read = readStepMarks(id, snapshot.dir);
     if (!read.ok) return c.json({ error: `etapes.json illisible après le marquage : ${read.error}` }, 503);
@@ -1156,16 +1131,6 @@ export function createApp(options: AppOptions): Hono {
   /** Continuer est-il possible pour ce meta ? Même fonction que le CLI, registre et machine du serveur. */
   const continuability = (view: RegistryView, meta: IndexedRun['meta']): ContinuableView => continuabilityOf(view, meta);
 
-  /** Run de l'index relu par markOrphan (worker mort → ECHEC) avant toute décision ; null si son meta.json a disparu. */
-  const settled = (entry: IndexedRun): IndexedRun['meta'] | null | Error => {
-    try {
-      return markOrphan(entry.folder);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-      return error as Error;
-    }
-  };
-
   /**
    * Rejouer (ADR-0012) : relance l'action du registre actuel avec les valeurs du run (`meta.params`) par le chemin
    * habituel (`agenticos run … --replay-of <id> --detach`). Refus sans spawn : run non final (409), action retirée
@@ -1173,14 +1138,12 @@ export function createApp(options: AppOptions): Hono {
    */
   app.post('/api/runs/:id/replay', async (c) => {
     const id = c.req.param('id') ?? '';
-    const notFound = () => c.json({ error: 'run introuvable' }, 404);
-    if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
+    const entry = findRun(index, id);
+    if (!entry) return reply(c, { kind: 'not-found' });
     const view = viewOf(c);
-    const entry = index.get(id);
-    if (!entry) return notFound();
-    const meta = settled(entry);
-    if (meta === null) return notFound();
-    if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+    const settledRun = settleRun(entry);
+    if (!settledRun.ok) return reply(c, settledRun.issue);
+    const meta = settledRun.meta;
     if (!isFinal(meta.status)) return c.json({ error: 'run en cours' }, 409);
     // Une cible d'envoi ne se rejoue pas : le texte des questions viendrait d'ailleurs (ADR-0031).
     if (declaresQuestions(meta.action)) {
@@ -1209,18 +1172,16 @@ export function createApp(options: AppOptions): Hono {
     bodyLimit({ maxSize: MAX_CONTINUE_BODY, onError: (c) => c.json({ error: 'corps trop long (192 Ko au plus)' }, 413) }),
     async (c) => {
       const id = c.req.param('id') ?? '';
-      const notFound = () => c.json({ error: 'run introuvable' }, 404);
-      if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
-      const entry = index.get(id);
-      if (!entry) return notFound();
+      const entry = findRun(index, id);
+      if (!entry) return reply(c, { kind: 'not-found' });
       // UTF-8 strict, comme le CLI : un corps mal encodé ne devient pas une consigne pleine de U+FFFD.
       const read = await readJsonBody(c);
       if (!read.ok) return c.json({ error: read.error }, 400);
       const parsed = parseContinueBody(read.value);
       if (!parsed.ok) return c.json({ error: parsed.error }, parsed.status);
-      const meta = settled(entry);
-      if (meta === null) return notFound();
-      if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+      const settledRun = settleRun(entry);
+      if (!settledRun.ok) return reply(c, settledRun.issue);
+      const meta = settledRun.meta;
       const verdict = continuability(viewOf(c), meta);
       if (!verdict.ok) return c.json({ error: 'continuation impossible', code: verdict.code, reason: verdict.reason }, 409);
       if (!options.registryFile) return c.json({ error: 'lancement indisponible sur ce serveur' }, 503);
@@ -1286,17 +1247,15 @@ export function createApp(options: AppOptions): Hono {
     bodyLimit({ maxSize: MAX_AUTHORIZE_BODY, onError: (c) => c.json({ error: 'corps trop long (64 Ko au plus)' }, 413) }),
     async (c) => {
       const id = c.req.param('id') ?? '';
-      const notFound = () => c.json({ error: 'run introuvable' }, 404);
-      if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
-      const entry = index.get(id);
-      if (!entry) return notFound();
+      const entry = findRun(index, id);
+      if (!entry) return reply(c, { kind: 'not-found' });
       const read = await readJsonBody(c);
       if (!read.ok) return c.json({ error: read.error }, 400);
       const parsed = parseAuthorizeBody(read.value);
       if (!parsed.ok) return c.json({ error: parsed.error }, parsed.status);
-      const meta = settled(entry);
-      if (meta === null) return notFound();
-      if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+      const settledRun = settleRun(entry);
+      if (!settledRun.ok) return reply(c, settledRun.issue);
+      const meta = settledRun.meta;
       const view = viewOf(c);
       const continuable = continuability(view, meta);
       const proposals = proposalsView(meta, registryActionOf(view, meta));
@@ -1367,10 +1326,8 @@ export function createApp(options: AppOptions): Hono {
     bodyLimit({ maxSize: MAX_SEND_BODY, onError: (c) => c.json({ error: 'corps trop long (4 Ko au plus)' }, 413) }),
     async (c) => {
       const id = c.req.param('id') ?? '';
-      const notFound = () => c.json({ error: 'run introuvable' }, 404);
-      if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
-      const entry = index.get(id);
-      if (!entry) return notFound();
+      const entry = findRun(index, id);
+      if (!entry) return reply(c, { kind: 'not-found' });
       const read = await readJsonBody(c);
       if (!read.ok) return c.json({ error: read.error }, 400);
       const parsed = parseSendBody(read.value);
@@ -1378,9 +1335,9 @@ export function createApp(options: AppOptions): Hono {
       const view = viewOf(c);
       const target = view.registry.actions.find((candidate) => candidate.id === parsed.target);
       if (!target || target.runner !== 'claude' || !declaresQuestions(target)) return c.json({ error: 'action cible inconnue ou sans paramètre questions' }, 404);
-      const meta = settled(entry);
-      if (meta === null) return notFound();
-      if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+      const settledRun = settleRun(entry);
+      if (!settledRun.ok) return reply(c, settledRun.issue);
+      const meta = settledRun.meta;
       const refuse = (code: string, reason: string, extra: Record<string, unknown> = {}) => c.json({ error: 'envoi impossible', code, reason, ...extra }, 409);
       // Étapes communes avec le CLI (src/runs/send-steps.ts), sur l'index, dans l'ordre du serveur. Les questions d'un envoi
       // viennent du meta.json, jamais du CR : un run antérieur à #29 ne s'envoie pas.
@@ -1445,17 +1402,15 @@ export function createApp(options: AppOptions): Hono {
     bodyLimit({ maxSize: MAX_ANSWERS_BODY, onError: (c) => c.json({ error: 'corps trop long (64 Ko au plus)' }, 413) }),
     async (c) => {
       const id = c.req.param('id') ?? '';
-      const notFound = () => c.json({ error: 'run introuvable' }, 404);
-      if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
-      const entry = index.get(id);
-      if (!entry) return notFound();
+      const entry = findRun(index, id);
+      if (!entry) return reply(c, { kind: 'not-found' });
       const read = await readJsonBody(c);
       if (!read.ok) return c.json({ error: read.error }, 400);
       const parsed = parseAnswersBody(read.value);
       if (!parsed.ok) return c.json({ error: parsed.error }, parsed.status);
-      const meta = settled(entry);
-      if (meta === null) return notFound();
-      if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+      const settledRun = settleRun(entry);
+      if (!settledRun.ok) return reply(c, settledRun.issue);
+      const meta = settledRun.meta;
       // Origine verrouillée par un envoi (ADR-0031) : la saisie est refusée, le brouillon gardé tel quel.
       const lock = lockOf(entry);
       if (lock.locked) return c.json({ error: 'réponses impossibles', code: 'sent', reason: sentReason(lock.targetRunId) }, 409);
@@ -1507,17 +1462,15 @@ export function createApp(options: AppOptions): Hono {
     bodyLimit({ maxSize: MAX_ANSWERS_BODY, onError: (c) => c.json({ error: 'corps trop long (64 Ko au plus)' }, 413) }),
     async (c) => {
       const id = c.req.param('id') ?? '';
-      const notFound = () => c.json({ error: 'run introuvable' }, 404);
-      if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
-      const entry = index.get(id);
-      if (!entry) return notFound();
+      const entry = findRun(index, id);
+      if (!entry) return reply(c, { kind: 'not-found' });
       const read = await readJsonBody(c);
       if (!read.ok) return c.json({ error: read.error }, 400);
       const parsed = parseAnswersBody(read.value);
       if (!parsed.ok) return c.json({ error: parsed.error }, parsed.status);
-      const meta = settled(entry);
-      if (meta === null) return notFound();
-      if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+      const settledRun = settleRun(entry);
+      if (!settledRun.ok) return reply(c, settledRun.issue);
+      const meta = settledRun.meta;
       const questions = answerableOf(entry, questionsOf(entry, meta));
       const verdict = checkAnswerable(
         meta, continuability(viewOf(c), meta), questions, loadAnswers(entry.folder), index.childrenOf?.(entry.folder) ?? [],
@@ -1587,66 +1540,22 @@ export function createApp(options: AppOptions): Hono {
     };
   };
 
+  /** Gestes de marque et Stop (#195) : résolution, relecture et contrôle dans run-gestures.ts ; les routes lisent le corps. */
+  const gestures = createRunGestures({ index, sendIndex, marks: options.marks, questionsOf });
+
   /**
    * Décision (ADR-0015) : POST { outcome: "refused" } pose le refus, DELETE l'annule ; marque `decision` du marks.json du
    * parent par MarksStore (jamais meta.json). Sur un A_REPONDRE, la même marque classe le run sans répondre (#29).
    * 409 si le run n'est pas décidable (ni A_VALIDER avec proposition, ni A_REPONDRE avec question exploitable) ou si une
    * suite l'a déjà autorisé. Réponse 200 { id, decision }, `decision` à null après annulation.
    */
-  const decide = (c: Context, refused: boolean) => {
-    const id = c.req.param('id') ?? '';
-    const notFound = () => c.json({ error: 'run introuvable' }, 404);
-    if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
-    const entry = index.get(id);
-    if (!entry) return notFound();
-    const meta = settled(entry);
-    if (meta === null) return notFound();
-    if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
-    // Racine d'une chaîne cible (ADR-0031) : « Classer » = le refus quel que soit le verdict ; l'annulation retire toute marque.
-    // Une validation posée (même sur un run qui n'est pas une racine cible : meta modifié à la main) ne s'écrase pas par un refus.
-    if (refused && decisionMark(entry.marks)?.outcome === 'accepted') {
-      return c.json({ error: 'décision impossible', code: 'already-decided', reason: 'la révision est validée : annuler la validation d’abord' }, 409);
-    }
-    const isTargetRoot = sendOriginOf(meta) !== null;
-    if (isTargetRoot) {
-      if (refused) {
-        if (entry.decision?.outcome === 'authorized') {
-          return c.json({ error: 'décision impossible', code: 'already-authorized', reason: 'une suite autorisée existe déjà pour ce run' }, 409);
-        }
-        if ((index.chainOf?.(entry.folder) ?? [entry]).some((run) => run.meta.status === 'EN_COURS')) {
-          return c.json({ error: 'décision impossible', code: 'running', reason: VALIDATION_REASONS.running }, 409);
-        }
-      }
-    } else if (refused || decisionMark(entry.marks)?.outcome !== 'accepted') {
-      // Annuler une validation (marque `accepted`) ne passe jamais par `checkDecidable` : elle ne doit pas rester collée (M3).
-      const verdict = checkDecidable(meta, entry.decision ?? null, meta.status === 'A_REPONDRE' ? questionsOf(entry, meta) : null);
-      if (!verdict.ok) return c.json({ error: 'décision impossible', code: verdict.code, reason: verdict.reason }, 409);
-    }
-    const result = options.marks.decide(entry.folder, refused);
-    if (!result.ok) return c.json({ error: result.error }, 503);
-    return c.json({ id: entry.folder, decision: result.decision });
-  };
+  const decide = (c: Context, refused: boolean) => reply(c, gestures.decide(c.req.param('id') ?? '', refused));
   /**
    * « Valider la révision » (ADR-0031) : POST { outcome: "accepted" } sur la racine d'une chaîne cible. 409 avec un code :
    * `not-a-target`, `superseded`, `running`, `failed`, `already-decided`. Marque `accepted` de marks.json par MarksStore ;
    * la décision `authorized` d'une suite n'entre pas en jeu (la marque est lue directement). 200 { id, decision }.
    */
-  const accept = (c: Context) => {
-    const id = c.req.param('id') ?? '';
-    const notFound = () => c.json({ error: 'run introuvable' }, 404);
-    if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
-    const entry = index.get(id);
-    if (!entry) return notFound();
-    const meta = settled(entry);
-    if (meta === null) return notFound();
-    if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
-    const root = targetRootOf(entry, sendIndex);
-    const verdict = root !== null && root.folder === entry.folder ? checkValidatable(entry, sendIndex) : 'not-a-target';
-    if (verdict !== true) return c.json({ error: 'validation impossible', code: verdict, reason: VALIDATION_REASONS[verdict] ?? verdict }, 409);
-    const result = options.marks.accept(entry.folder);
-    if (!result.ok) return c.json({ error: result.error }, 503);
-    return c.json({ id: entry.folder, decision: result.decision });
-  };
+  const accept = (c: Context) => reply(c, gestures.accept(c.req.param('id') ?? ''));
   if (quality) app.use('/api/runs/:id/decision', quality.decision, quality.decisionUndo);
   app.post(
     '/api/runs/:id/decision',
@@ -1668,25 +1577,7 @@ export function createApp(options: AppOptions): Hono {
    * celui de la racine de sa chaîne, même action, ne porte `provides: recette`), `not-final` (POST seul : ni OK ni PARTIEL).
    * Écrit la seule marque `recette` de marks.json par MarksStore ; rien d'autre. 200 { id, recette }.
    */
-  const recette = (c: Context, outcome: 'done' | 'classed' | null) => {
-    const id = c.req.param('id') ?? '';
-    const notFound = () => c.json({ error: 'run introuvable' }, 404);
-    if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
-    const entry = index.get(id);
-    if (!entry) return notFound();
-    const meta = settled(entry);
-    if (meta === null) return notFound();
-    if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
-    if (!isRecetteRun({ ...entry, meta }, index)) {
-      return c.json({ error: 'recette impossible', code: 'not-a-recette', reason: 'ce run n’est pas une recette (action sans rôle recette)' }, 409);
-    }
-    if (outcome !== null && meta.status !== 'OK' && meta.status !== 'PARTIEL') {
-      return c.json({ error: 'recette impossible', code: 'not-final', reason: 'la recette ne se marque qu’une fois le run terminé en OK ou PARTIEL' }, 409);
-    }
-    const result = options.marks.recette(entry.folder, outcome);
-    if (!result.ok) return c.json({ error: result.error }, 503);
-    return c.json({ id: entry.folder, recette: result.recette });
-  };
+  const recette = (c: Context, outcome: 'done' | 'classed' | null) => reply(c, gestures.recette(c.req.param('id') ?? '', outcome));
   if (quality) app.use('/api/runs/:id/recette', quality.recette, quality.recetteUndo);
   app.post(
     '/api/runs/:id/recette',
@@ -1709,25 +1600,7 @@ export function createApp(options: AppOptions): Hono {
    * ne porte `provides: brouillon`), 409 `not-final` (POST seul : ni OK ni PARTIEL). Écrit la seule marque `brouillon` de
    * marks.json par MarksStore ; aucune mesure de qualité. 200 { id, brouillon }.
    */
-  const brouillon = (c: Context, outcome: 'relu' | 'classe' | null) => {
-    const id = c.req.param('id') ?? '';
-    const notFound = () => c.json({ error: 'run introuvable' }, 404);
-    if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
-    const entry = index.get(id);
-    if (!entry) return notFound();
-    const meta = settled(entry);
-    if (meta === null) return notFound();
-    if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
-    if (!isBrouillonRun({ ...entry, meta }, index)) {
-      return c.json({ error: 'brouillon impossible', code: 'not-a-brouillon', reason: 'ce run n’est pas un brouillon (action sans rôle brouillon)' }, 409);
-    }
-    if (outcome !== null && meta.status !== 'OK' && meta.status !== 'PARTIEL') {
-      return c.json({ error: 'brouillon impossible', code: 'not-final', reason: 'le brouillon ne se marque qu’une fois le run terminé en OK ou PARTIEL' }, 409);
-    }
-    const result = options.marks.brouillon?.(entry.folder, outcome) ?? { ok: false as const, error: 'marque brouillon indisponible' };
-    if (!result.ok) return c.json({ error: result.error }, 503);
-    return c.json({ id: entry.folder, brouillon: result.brouillon });
-  };
+  const brouillon = (c: Context, outcome: 'relu' | 'classe' | null) => reply(c, gestures.brouillon(c.req.param('id') ?? '', outcome));
   app.post(
     '/api/runs/:id/brouillon',
     requireJson,
@@ -1747,39 +1620,7 @@ export function createApp(options: AppOptions): Hono {
    * `requestStop`, que le worker lit pour tuer son runner et écrire ARRETE. Seul un run AgenticOS de l'index se
    * stoppe : un id inconnu → 404, aucun fichier. Un worker mort passe d'abord par markOrphan.
    */
-  app.post('/api/runs/:id/stop', (c) => {
-    const id = c.req.param('id') ?? '';
-    const notFound = () => c.json({ error: 'run introuvable' }, 404);
-    if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
-    const entry = index.get(id);
-    if (!entry) return notFound();
-    let meta;
-    try {
-      meta = markOrphan(entry.folder);
-    } catch (error) {
-      // meta.json disparu ou illisible à l'instant : rien n'est écrit.
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return notFound();
-      return c.json({ error: unreadableRun(entry.folder, error) }, 503);
-    }
-    if (isFinal(meta.status)) {
-      index.ingest?.(entry.folder);
-      return c.json({ error: 'run déjà terminé', status: meta.status }, 409);
-    }
-    // Run d'une autre machine (runs/ synchronisé) : son worker ne tourne pas ici, aucun stop.request n'est écrit.
-    if (isForeignHost(meta)) return c.json({ error: 'run d’une autre machine', host: meta.host }, 409);
-    let outcome: 'created' | 'exists';
-    try {
-      outcome = requestStop(entry.folder, 'dashboard');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return notFound();
-      return c.json({ error: `demande d’arrêt impossible : ${entry.folder} (${systemCode(error)})` }, 503);
-    }
-    // Rafraîchi tout de suite : `updated` part avec stopRequestedAt, sans attendre le watcher ni le tick.
-    index.ingest?.(entry.folder);
-    return outcome === 'created'
-      ? c.json({ id: entry.folder, status: 'requested' }, 202)
-      : c.json({ id: entry.folder, status: 'already', message: 'arrêt déjà demandé' }, 202);
-  });
+  app.post('/api/runs/:id/stop', (c) => reply(c, gestures.stop(c.req.param('id') ?? '')));
 
   /** Original d'une relance, ou rapatriement d'un run cloud : run de l'index ; null s'il est introuvable. */
   const replayOfRef = (replayOf: string): ChainRef | null => {
@@ -1865,14 +1706,8 @@ export function createApp(options: AppOptions): Hono {
   const MAX_AUTONOMY_BODY = 1024;
   const autonomyLaunch = async (c: Context, request: LaunchRequest) => {
     if (!options.launch) return c.json({ error: 'réglage indisponible sur ce serveur' }, 503);
-    const gated = await gate.launch(options.launch, request, index);
-    if (gated.busy) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
-    const result = gated.result;
-    if (!result.ok) {
-      return c.json({
-        error: result.error, ...(result.code !== undefined && { code: result.code }), ...(result.reason !== undefined && { reason: result.reason }),
-      }, result.status);
-    }
+    const set = launchedBy(c, await gate.launch(options.launch, request, index));
+    if (!set.ok) return set.response;
     // Les autres vues (pastille, bandeau) se relisent sur l'événement SSE `autonomy`, comme pour un réglage fait en CLI.
     events()?.notifyAutonomy();
     return c.json(autonomyView(c));
@@ -1968,15 +1803,12 @@ export function createApp(options: AppOptions): Hono {
       } else {
         request = { command: 'schedule', actionId, op: value.op as 'enable' | 'disable' | 'delete' | 'reprendre', registryFile };
       }
-      const gated = await gate.launch(options.launch, request, index);
-      if (gated.busy) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
-      const result = gated.result;
-      if (!result.ok) {
+      const outcome = gatedOutcome(await gate.launch(options.launch, request, index));
+      if (!outcome.ok) {
         // Un échec en cours d'écriture peut avoir changé le Planificateur : relu quand même, sans rien attendre de plus.
-        void options.schedule.refreshFresh?.();
-        return c.json({
-          error: result.error, ...(result.code !== undefined && { code: result.code }), ...(result.reason !== undefined && { reason: result.reason }),
-        }, result.status);
+        // La porte pleine (aucun refus du CLI) n'a rien lancé : rien à relire.
+        if (outcome.refusal !== null) void options.schedule.refreshFresh?.();
+        return c.json(outcome.reply.body, outcome.reply.status);
       }
       // Écriture réussie mais relecture en échec : la vue du cache est celle d'avant ; on le dit (`stale`) au lieu de la présenter comme fraîche.
       let stale = false;
@@ -2068,10 +1900,9 @@ export function createApp(options: AppOptions): Hono {
   /** POST marque lu, DELETE remet non lu ; réponse 200 { id, readAt } à l'heure du serveur, corps ignoré. */
   const mark = (c: Context, read: boolean) => {
     const id = c.req.param('id') ?? '';
-    const notFound = () => c.json({ error: 'run introuvable' }, 404);
-    if (!acceptableId(id)) return notFound();
-    const entry = index.get(id);
-    if (!entry) return notFound();
+    // Sans contrôle de forme (écart E6 de #132, sans effet aujourd'hui : l'index n'a que des ids à la forme d'un run) : gardé.
+    const entry = findRun(index, id, false);
+    if (!entry) return reply(c, { kind: 'not-found' });
     if (!isFinal(entry.meta.status)) return c.json({ error: 'run en cours : il ne se marque pas' }, 409);
     const result = options.marks.markRun(id, read);
     if (!result.ok) return c.json({ error: result.error }, 503);
@@ -2101,10 +1932,8 @@ export function createApp(options: AppOptions): Hono {
     bodyLimit({ maxSize: MAX_PIECES_BODY, onError: (c) => c.json({ error: 'corps trop long (8 Ko au plus)' }, 413) }),
     async (c) => {
       const id = c.req.param('id') ?? '';
-      const notFound = () => c.json({ error: 'run introuvable' }, 404);
-      if (!acceptableId(id) || !isRunIdShape(id)) return notFound();
-      const entry = index.get(id);
-      if (!entry) return notFound();
+      const entry = findRun(index, id);
+      if (!entry) return reply(c, { kind: 'not-found' });
       if (!options.launch || !writable()) return c.json({ error: 'décision indisponible sur ce serveur' }, 503);
       const read = await readJsonBody(c);
       if (!read.ok) return c.json({ error: read.error }, 400);
@@ -2122,9 +1951,9 @@ export function createApp(options: AppOptions): Hono {
         return c.json({ error: 'fingerprint (chaîne), joindre et ecarter (listes de 50 ids au plus) attendus' }, 400);
       }
       if (joindreIds.length + ecarterIds.length === 0) return c.json({ error: 'aucune pièce à trancher' }, 400);
-      const meta = settled(entry);
-      if (meta === null) return notFound();
-      if (meta instanceof Error) return c.json({ error: unreadableRun(entry.folder, meta) }, 503);
+      const settledRun = settleRun(entry);
+      if (!settledRun.ok) return reply(c, settledRun.issue);
+      const meta = settledRun.meta;
       const pieces = runPiecesOf(meta);
       if (pieces === null) return c.json({ error: 'ce run ne propose aucune pièce', code: 'no-pieces' }, 409);
       if (piecesFingerprint(pieces) !== fingerprint) {
@@ -2151,7 +1980,7 @@ export function createApp(options: AppOptions): Hono {
       } catch (error) {
         return c.json({ error: `décisions non écrites : ${entry.folder} (${systemCode(error)})` }, 503);
       }
-      if (results === null) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
+      if (results === null) return c.json({ error: BUSY_ERROR }, 429);
       return c.json({ results });
     },
   );
@@ -2190,8 +2019,7 @@ export function createApp(options: AppOptions): Hono {
     const id = c.req.param('id') ?? '';
     const n = c.req.param('n') ?? '';
     const fail = (response: Response) => ({ ok: false as const, response });
-    if (!acceptableId(id) || !isRunIdShape(id)) return fail(c.json({ error: 'fichier introuvable', code: 'unknown' }, 404));
-    const entry = index.get(id);
+    const entry = findRun(index, id);
     if (!entry) return fail(c.json({ error: 'fichier introuvable', code: 'unknown' }, 404));
     if (opener && !opener.configured) return fail(c.json({ error: opener.unavailable }, 503));
     // Même plafond que la liste : une position au-delà des 50 premières entrées n'existe pas pour le client.
@@ -2304,11 +2132,10 @@ export function createApp(options: AppOptions): Hono {
   /** Corps d'un POST `links` : `{ titre?, url }`, 8 Ko au plus. */
   const LINK_FIELDS = new Set(['titre', 'url']);
 
-  const attachReply = (c: Context, result: LaunchResult, ok: Record<string, unknown>): Response => {
-    if (result.ok) return c.json(ok, 201);
-    return c.json({
-      error: result.error, ...(result.code !== undefined && { code: result.code }), ...(result.reason !== undefined && { reason: result.reason }),
-    }, result.status as 422);
+  /** Pièce jointe par le CLI : 201 avec le corps de `ok` (id rendu par le CLI), sinon le refus traduit par `launchedBy`. */
+  const attachReply = (c: Context, gated: GatedLaunch, ok: (id: string) => Record<string, unknown>): Response => {
+    const attached = launchedBy(c, gated);
+    return attached.ok ? c.json(ok(attached.id), 201) : attached.response;
   };
 
   // Corps : octets du fichier (`application/octet-stream`, pas de multipart), `?nom=` ; `Content-Length` obligatoire, 25 Mo au plus.
@@ -2337,9 +2164,7 @@ export function createApp(options: AppOptions): Hono {
         const gated = await gate.launch(options.launch!, {
           command: 'subject-attach', subjectId: found.subject.id, file: deposit.file, name: c.req.query('nom') as string,
         }, index);
-        if (gated.busy) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
-        const result = gated.result;
-        return attachReply(c, result, { name: result.ok ? result.id : '' });
+        return attachReply(c, gated, (name) => ({ name }));
       } finally {
         try { rmSync(deposit.file, { force: true }); } catch { /* dépôt temporaire : nettoyé au prochain démarrage */ }
       }
@@ -2372,8 +2197,7 @@ export function createApp(options: AppOptions): Hono {
         command: 'subject-attach', subjectId: found.subject.id, url: body.url,
         ...(typeof title === 'string' && title.trim() !== '' && { title: title.trim() }),
       }, index);
-      if (gated.busy) return c.json({ error: 'trop de lancements en cours, réessayer dans un instant' }, 429);
-      return attachReply(c, gated.result, { ok: true });
+      return attachReply(c, gated, () => ({ ok: true }));
     },
   );
 
@@ -2437,9 +2261,8 @@ export function createApp(options: AppOptions): Hono {
     const id = c.req.param('id') ?? '';
     const qid = c.req.param('qid') ?? '';
     const notFound = (error = 'fichier introuvable') => c.json({ error }, 404);
-    if (!acceptableId(id) || !isRunIdShape(id)) return notFound('run introuvable');
-    const entry = index.get(id);
-    if (!entry) return notFound('run introuvable');
+    const entry = findRun(index, id);
+    if (!entry) return reply(c, { kind: 'not-found' });
     if (!options.openFile) return c.json({ error: 'ouverture indisponible sur ce serveur' }, 503);
     const action = registryActionOf(viewOf(c), entry.meta);
     if (!action || typeof action.cwd !== 'string' || action.cwd === '') return notFound();
