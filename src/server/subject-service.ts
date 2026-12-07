@@ -13,6 +13,7 @@ import type { NotionLinkState, ProposalRunView } from '../subjects/notion-link.t
 import { JIRA_KEY_PATTERN, MAX_DOCUMENTS, MAX_JIRA_KEYS, MAX_SUBJECT_TITLE, readSubject } from '../subjects/store.ts';
 import type { Subject } from '../subjects/store.ts';
 import type { IndexedRun, RunIndex } from './index.ts';
+import { gatedOutcome } from './launch-gate.ts';
 import type { LaunchGate } from './launch-gate.ts';
 import type { Launcher } from './launcher.ts';
 import { createdPagesOfRun } from './notion-created.ts';
@@ -306,22 +307,16 @@ export class SubjectService {
     try {
       let last = '';
       for (const id of idCandidates(payload.title, new Date((this.options.now ?? Date.now)()))) {
-        const gated = await this.options.gate.launch(this.options.launch, {
+        const outcome = gatedOutcome(await this.options.gate.launch(this.options.launch, {
           command: 'subject-new', title: payload.title, journeyId: payload.journeyId, notion: null, jiraKey: null,
           ...(payload.jira.length > 0 && { jiraKeys: payload.jira }),
           ...(payload.documents.length > 0 && { documents: payload.documents }),
           id, registryFile: this.options.registryFile,
-        }, this.options.index);
-        if (gated.busy) return { status: 429, body: { error: 'trop de lancements en cours, réessayer dans un instant' } };
-        const result = gated.result;
-        if (result.ok) return { status: 201, body: { id: result.id } };
-        if (result.code !== 'taken') {
-          return {
-            status: result.status as ServiceReply['status'],
-            body: { error: result.error, ...(result.code !== undefined && { code: result.code }), ...(result.reason !== undefined && { reason: result.reason }) },
-          };
-        }
-        last = result.error;
+        }, this.options.index));
+        if (outcome.ok) return { status: 201, body: { id: outcome.id } };
+        // Porte pleine (aucun refus du CLI) ou refus autre que « id déjà pris » : rendu tel quel.
+        if (outcome.refusal?.code !== 'taken') return { status: outcome.reply.status as ServiceReply['status'], body: outcome.reply.body };
+        last = outcome.refusal.error;
       }
       return { status: 409, body: { error: last || 'les identifiants de ce titre sont tous pris', code: 'taken' } };
     } finally {
@@ -346,15 +341,8 @@ export class SubjectService {
     if (state.kind === 'proposable' && notionPageId(url) !== notionPageId(candidate!.url)) {
       return { status: 422, body: { error: 'rattachement impossible', code: 'invalid-url', reason: 'seule la page citée par la suite en échec peut être rattachée' } };
     }
-    const gated = await this.options.gate.launch(this.options.launch, { command: 'subject-link', subjectId: subject.id, notion: url }, this.options.index);
-    if (gated.busy) return { status: 429, body: { error: 'trop de lancements en cours, réessayer dans un instant' } };
-    const result = gated.result;
-    if (!result.ok) {
-      return {
-        status: result.status as ServiceReply['status'],
-        body: { error: result.error, ...(result.code !== undefined && { code: result.code }), ...(result.reason !== undefined && { reason: result.reason }) },
-      };
-    }
+    const outcome = gatedOutcome(await this.options.gate.launch(this.options.launch, { command: 'subject-link', subjectId: subject.id, notion: url }, this.options.index));
+    if (!outcome.ok) return { status: outcome.reply.status as ServiceReply['status'], body: outcome.reply.body };
     const fresh = readSubject(subject.id, dir);
     if (fresh === null || !fresh.ok || fresh.subject.notion === null) {
       return { status: 503, body: { error: 'sujet.yaml illisible après le rattachement' } };
