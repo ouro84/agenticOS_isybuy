@@ -1,6 +1,6 @@
 # ADR-0055 — Écran « Aujourd'hui » : rôles `agenda` et `attentes`, support d'une réunion lu par l'échéance, accueil en trois bandes
 
-Statut : Acceptée · 3 décembre 2026
+Statut : Acceptée · 3 décembre 2026 · Précisée par ADR-0058 (fusion avec le Dashboard dans l'Accueil)
 
 Issue #48 (M9), design du 24 novembre 2026 (corps de l'issue) et décisions D330 à D349 du grilling du 3 décembre 2026 (`.paul/phases/10-autonomie/48-grilling.md`). S'appuie sur ADR-0030 (rôle `fournit`, cache dans le dossier du run), ADR-0038 (file « À décider »), ADR-0054 (clé `echeance`) et ADR-0033 (ouverture d'un fichier produit), sans les remplacer ; dans le cadre d'ADR-0001 (coquille neutre). Maquette validée : `docs/design/aujourdhui-48/`.
 
