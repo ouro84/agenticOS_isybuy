@@ -10,7 +10,7 @@ import type { ClaudeAction, ClaudeSnapshot } from '../registry/schema.ts';
 import { buildContinuation } from './continue.ts';
 import { proposalProblem, proposalsFingerprint, PROPOSALS_CHANGED, readProposals } from './proposals.ts';
 import type { Proposal } from './proposals.ts';
-import { isFinal } from './status.ts';
+import { isFinal, RETRYABLE } from './status.ts';
 import { loadRunMeta, readDecision, scanRuns } from './reader.ts';
 import type { RunsSnapshot } from './reader.ts';
 import { loadMarks, markOrphan, runsDir } from './store.ts';
@@ -24,9 +24,6 @@ export const MAX_NOTE_BYTES = 8 * 1024;
 
 /** Dossiers de run lus au plus par le balayage « déjà autorisé » (tous les runs de la même action). */
 export const MAX_SWEEP_RUNS = 500;
-
-/** Suite finie sur un de ces états techniques : l'autorisation peut être redonnée (ADR-0015). */
-const TECHNICAL_FAILURES: readonly string[] = ['ECHEC', 'TIMEOUT', 'ARRETE'];
 
 export const ALLOW_PATTERN = /^\d{1,2}(,\d{1,2})*$/;
 
@@ -206,7 +203,8 @@ export function sweepAuthorizedSuites(
 
 /** Raison du refus si une suite autorisée n'a pas fini en état technique, sinon null. */
 export function suiteBlock(suites: readonly AuthorizedSuite[]): string | null {
-  const blocking = suites.find((suite) => !TECHNICAL_FAILURES.includes(suite.status));
+  // Suite finie sur un état technique (RETRYABLE) : l'autorisation peut être redonnée (ADR-0015).
+  const blocking = suites.find((suite) => !RETRYABLE.includes(suite.status));
   return blocking ? `une suite autorisée existe déjà pour ce run (${blocking.id}, ${blocking.status})` : null;
 }
 
