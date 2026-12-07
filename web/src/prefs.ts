@@ -20,7 +20,7 @@
 //   createPrefsStore(options?)  — magasin injectable (tests) : { get, set, subscribe, dispose }
 //   getPrefs()                  — instantané ; même objet tant que rien ne change (useSyncExternalStore)
 //   subscribePrefs(listener)    — renvoie le désabonnement ; `useSyncExternalStore(subscribePrefs, getPrefs)`
-//   setPrefs(patch)             — fusion partielle ; setSound(actif), setVolume(v), setBubbles(niveau), setSeason(saison), setAvatar(avatar)
+//   setSound(actif), setVolume(v), setBubbles(niveau), setSeason(saison), setAvatar(avatar)
 
 import { DEFAULT_AVATAR, isAvatarId } from './izy/avatar.ts';
 import type { AvatarId } from './izy/avatar.ts';
@@ -198,7 +198,6 @@ const store = (): PrefsStore => (shared ??= createPrefsStore());
 
 export const getPrefs = (): Prefs => store().get();
 export const subscribePrefs = (listener: () => void): (() => void) => store().subscribe(listener);
-export const setPrefs = (patch: PrefsPatch): void => store().set(patch);
 export const setSound = (actif: boolean): void => store().set({ son: { actif } });
 export const setVolume = (volume: number): void => store().set({ son: { volume } });
 export const setBubbles = (bulles: BubbleLevel): void => store().set({ bulles });

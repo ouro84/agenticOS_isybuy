@@ -218,7 +218,7 @@ export interface PreviousSend {
 export type InheritedAnswer = Answer & { from: string; at: string };
 
 /** Répondre possible (`ok`), ou refus avec un code stable et une raison en français. */
-export type Answerable = { ok: true } | { ok: false; code: string; reason: string };
+type Answerable = { ok: true } | { ok: false; code: string; reason: string };
 
 export interface QuestionsView {
   items: Question[];
@@ -249,7 +249,7 @@ export interface GrantedCall {
 }
 
 /** Autoriser possible (`ok`), ou refus avec un code stable et une raison en français. */
-export type Authorizable = { ok: true } | { ok: false; code: string; reason: string };
+type Authorizable = { ok: true } | { ok: false; code: string; reason: string };
 
 /** Copie de `OutputState` de `src/server/view.ts` (#98). */
 export type OutputState = 'ok' | 'absent' | 'outside' | 'extension' | 'action-absente' | 'unknown';
@@ -270,7 +270,7 @@ export interface ChainRef {
 }
 
 /** Continuer possible (`ok`), ou refus avec un code stable et une raison en français. */
-export type Continuable = { ok: true } | { ok: false; code: string; reason: string };
+type Continuable = { ok: true } | { ok: false; code: string; reason: string };
 
 // --- Envoi des questions à une autre action (#30, ADR-0031) --------------------------------------------------
 
@@ -307,7 +307,7 @@ export interface SendEntry {
 }
 
 /** Question que la cible déclare traitée : `summary` est un texte brut non fiable. */
-export interface TreatedQuestion {
+interface TreatedQuestion {
   id: string;
   summary: string;
 }
@@ -500,15 +500,15 @@ export interface RunFilters {
   limit?: number;
 }
 
-export interface ReadMark {
+interface ReadMark {
   id: string;
   readAt: string | null;
 }
 
 const runUrl = (id: string): string => `/api/runs/${encodeURIComponent(id)}`;
 
-export const outputUrl = (id: string, n: number): string => `${runUrl(id)}/outputs/${n}`;
-export const transcriptUrl = (id: string): string => `${runUrl(id)}/transcript`;
+const outputUrl = (id: string, n: number): string => `${runUrl(id)}/outputs/${n}`;
+const transcriptUrl = (id: string): string => `${runUrl(id)}/transcript`;
 
 /** POST d'écriture (garde : `X-AgenticOS: 1`) qui rend `{ id }` sur 202 ; status 0 : serveur injoignable. */
 async function postForId(url: string, body: unknown, signal?: AbortSignal): Promise<{ id: string }> {
@@ -537,7 +537,7 @@ export const authorizeRun = (id: string, allow: number[], expect: string, note?:
   postForId(`${runUrl(id)}/authorize`, note === undefined || note === '' ? { allow, expect } : { allow, expect, note }, signal);
 
 /** Corps des réponses aux questions (#29) : `expect` = `questions.fingerprint` du détail affiché. */
-export interface AnswersBody {
+interface AnswersBody {
   expect: string;
   answers: Record<string, Answer>;
   note: string;
@@ -575,7 +575,7 @@ export async function openQuestionSource(runId: string, questionId: string): Pro
  * Réponse de POST/DELETE /api/runs/:id/decision : `decision` vaut `{ outcome, at }` (`refused`, ou `accepted` pour la
  * validation d'une révision, #30), ou null après annulation.
  */
-export interface DecisionAck {
+interface DecisionAck {
   id: string;
   decision: { outcome: 'refused' | 'accepted'; at: string } | null;
 }
@@ -670,7 +670,7 @@ export interface Step {
   stream?: 'stdout' | 'stderr' | 'system';
 }
 
-export interface StepsResponse {
+interface StepsResponse {
   from: number;
   to: number;
   steps: Step[];
@@ -867,7 +867,7 @@ export const fetchActions = (signal?: AbortSignal): Promise<ActionsResponse> =>
 
 /** Options de `launchRun`. */
 /** Options de `launchRun` après les trois arguments positionnels. */
-export interface LaunchRunExtras {
+interface LaunchRunExtras {
   signal?: AbortSignal;
   /** Modèle choisi au lancement (ADR-0042) ; absent : défaut de l'action. */
   model?: 'haiku' | 'sonnet' | 'opus';
@@ -1060,7 +1060,6 @@ export interface SubjectDetail {
 
 // --- Documents d'un sujet (ADR-0033) : copie à l'identique des types de `src/subjects/documents.ts` ---------------------
 
-export type DocumentSource = 'lien' | 'run' | 'pj';
 export type DocumentRefusal = 'unknown' | 'action-absente' | 'absent' | 'not-file' | 'outside' | 'extension';
 
 export interface DocumentAccess {
@@ -1164,7 +1163,7 @@ export interface SubjectDocuments {
 
 // --- Aperçu d'un fichier produit (GET /api/runs/:id/outputs/:n/preview) ---
 
-export interface OutputPreview {
+interface OutputPreview {
   runId: string;
   n: number;
   name: string;
@@ -1175,14 +1174,6 @@ export interface OutputPreview {
   /** UTF-8 décodé, BOM retiré. */
   content: string;
 }
-
-/** Corps d'erreur des routes de fichiers produits (404 `code`, 403 `reason`, 413 et 415 `code`). */
-export type OutputRefusal =
-  | { error: string; code: 'unknown' | 'absent' | 'action-absente' } // 404
-  | { error: string; reason: 'outside' | 'extension' } // 403
-  | { error: 'open-blocked'; reason: 'html' } // 403 de `open` seulement : ouverture désactivée pour ce format
-  | { error: string; code: 'too-large'; size: number; max: number } // 413
-  | { error: string; code: 'no-preview' | 'not-text' }; // 415
 
 // --- Filtres de la liste des sujets (ADR-0033) : copie de `src/subjects/resume.ts` ---
 
@@ -1210,7 +1201,7 @@ export interface ResumeItem {
 }
 
 /** Réponse des routes de marque : la marque relue après le CLI, null après une annulation. */
-export interface StepMarkAck {
+interface StepMarkAck {
   id: string;
   step: string;
   mark: { state: MarkState; at: string } | null;
@@ -1303,7 +1294,7 @@ export const revealOutput = (runId: string, n: number): Promise<void> => postOut
 const subjectUrl = (id: string): string => `/api/subjects/${encodeURIComponent(id)}`;
 
 /** Aperçu d'une pièce de `pj/` (même rendu qu'un fichier produit), adressée par son nom. Mêmes erreurs que `fetchOutputPreview`. */
-export interface PjPreview {
+interface PjPreview {
   subjectId: string;
   name: string;
   kind: 'markdown' | 'text' | 'json';
@@ -1410,7 +1401,7 @@ export const markStep = (subjectId: string, stepId: string, state: MarkState, si
 export const unmarkStep = (subjectId: string, stepId: string, signal?: AbortSignal): Promise<StepMarkAck> =>
   writeMark('DELETE', subjectId, stepId, null, signal);
 
-export interface StopAck {
+interface StopAck {
   id: string;
   /** `requested` : demande écrite à l'instant ; `already` : une demande existait déjà. */
   status: 'requested' | 'already';
@@ -1430,7 +1421,7 @@ export async function stopRun(id: string, signal?: AbortSignal): Promise<StopAck
 
 // --- To-do Notion (#37, ADR-0030) ----------------------------------------------------------
 
-export type TodoHorizon = 'Now' | 'Next' | 'Later';
+type TodoHorizon = 'Now' | 'Next' | 'Later';
 
 /** Une ligne de la roadmap Notion ; `subjectId` : le sujet qui la suit déjà, null sinon. */
 export interface TodoItemView {
@@ -1509,7 +1500,7 @@ export interface FeedReadState {
 }
 
 /** Support d'une réunion : le dernier run de l'action qui la prépare, pour ce jour (D331, D348). */
-export type MeetingSupport =
+type MeetingSupport =
   | { state: 'running'; runId: string; since: string }
   | { state: 'ready'; runId: string; at: string; output: { n: number; name: string } | null; pending: boolean }
   | { state: 'waiting'; runId: string; status: string }

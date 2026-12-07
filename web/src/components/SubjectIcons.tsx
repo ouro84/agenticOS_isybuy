@@ -46,29 +46,11 @@ export function ExternalIcon({ className = 'icon' }: IconProps) {
   );
 }
 
-/** Flèche qui revient : le parcours peut repasser par cette étape. */
-export function LoopIcon({ className = 'icon' }: IconProps) {
-  return (
-    <svg className={className} {...hud}>
-      <path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4.5h-4.5" />
-    </svg>
-  );
-}
-
 /** Chevron gauche : le fil d'Ariane. */
 export function ChevronLeftIcon({ className = 'icon' }: IconProps) {
   return (
     <svg className={className} {...hud}>
       <path d="M15 5l-7 7 7 7" />
-    </svg>
-  );
-}
-
-/** Drapeau : un jalon. */
-export function FlagIcon({ className = 'icon' }: IconProps) {
-  return (
-    <svg className={className} {...hud}>
-      <path d="M6 21V4M6 5h11l-2.5 4 2.5 4H6" />
     </svg>
   );
 }

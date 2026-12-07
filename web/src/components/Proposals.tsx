@@ -23,7 +23,7 @@ const NOTE_COUNTER_FROM = 6 * 1024;
 const CONFIRM_MS = 4000;
 
 /** Outils à accorder pour une sélection : ceux des propositions retenues, dédoublonnés, dans l'ordre du compte rendu. */
-export function grantedTools(items: Proposal[], chosen: ReadonlySet<number>): string[] {
+function grantedTools(items: Proposal[], chosen: ReadonlySet<number>): string[] {
   const tools: string[] = [];
   for (const item of items) {
     if (item.grantable && chosen.has(item.n) && !tools.includes(item.tool)) tools.push(item.tool);
@@ -327,7 +327,7 @@ function Authorization({ run }: { run: RunDetail }) {
 type Phase = 'idle' | 'confirm' | 'sending';
 
 /** Propositions d'un run A_VALIDER (ADR-0015) : cocher, « Autoriser et continuer », ou « Tout refuser ». */
-export interface ProposalsProps {
+interface ProposalsProps {
   run: RunDetail;
   reload: () => void;
   /** Appelé après une décision réussie (autorisation lancée, refus enregistré) : la file « À décider » passe à la suite. */

@@ -1,7 +1,7 @@
 // État « serveur injoignable » du bandeau de santé, partagé avec les écrans (#63) : un écran ne se tait sur une panne
 // réseau que si le bandeau l'annonce vraiment ; sinon il dit son erreur lui-même.
 import { useEffect, useSyncExternalStore } from 'react';
-import { isUnreachable, screenErrorMessage } from './health.ts';
+import { coveredByHealthBanner, isUnreachable, screenErrorMessage } from './health.ts';
 
 let unreachable = false;
 let rereader: () => void = () => undefined;
@@ -40,6 +40,6 @@ export function useScreenError(error: Error | null, title: string): { title: str
   useEffect(() => {
     if (network) requestHealthRead();
   }, [network, error]);
-  if (error === null || (network && covered)) return null;
+  if (error === null || coveredByHealthBanner(error, covered)) return null;
   return { title, detail: screenErrorMessage(error) };
 }
