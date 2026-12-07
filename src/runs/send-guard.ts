@@ -27,6 +27,10 @@ import { isRecord } from '../util/guards.ts';
 /** Début de tout refus d'une précondition de l'envoi : le serveur le traduit en 409 `cli-refused`. */
 export const SEND_PREFIX = 'Envoi impossible : ';
 
+/** Jour local AAAAMMJJ d'une date. */
+const localDay = (date: Date): string =>
+  `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
+
 /** Date en millisecondes ; NaN si illisible. */
 const timeOf = (value: string | null): number => (value === null ? Number.NaN : Date.parse(value));
 
@@ -66,7 +70,7 @@ export function readSendViewsFromFiles(
   // derniers jours d'id, soit les dernières 24 h) sont relus ; une chaîne plus ancienne se lit depuis son plus vieux jour.
   if (options.knownRoots !== undefined) {
     const now = new Date(options.now ?? Date.now());
-    const today = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    const today = localDay(now);
     let lower = dayBefore(today);
     for (const known of options.knownRoots) {
       if (/^\d{8}-/.test(known)) {
@@ -164,9 +168,19 @@ function readDraft(runsDir: string, originId: string): { file: AnswersFile | nul
  * Même règle que l'index du serveur (écart E5 de #197, aligné le 7 décembre 2026). Échec fermé, comme le geste
  * automatique (`collectAutoContext`) : dossier des runs illisible, meta.json illisible ou corrompu, id différent du
  * dossier ou plafond dépassé donnent `{ unreadable }`, donc un refus. `snapshot` : l'instantané de la section critique.
+ * `underLock` (garde de `sendGuard`) : la fenêtre se borne aux dossiers d'hier et d'aujourd'hui (comme `lower` dans
+ * `readSendViewsFromFiles`) ; une suite créée depuis `prepareSend`, qui a lu tout le reste hors verrou, a un id récent.
+ * Le verrou de la file n'est ainsi jamais tenu le temps de relire les runs d'une origine ancienne.
  */
-function automaticAnswerFromFiles(runsDir: string, originId: string, snapshot?: RunsSnapshot): string | null | { unreadable: string } {
-  const floor = /^\d{8}-/.test(originId) ? dayBefore(originId.slice(0, 8)) : null;
+function automaticAnswerFromFiles(
+  runsDir: string, originId: string, options: { snapshot?: RunsSnapshot; underLock?: boolean; now?: number } = {},
+): string | null | { unreadable: string } {
+  const { snapshot } = options;
+  let floor = /^\d{8}-/.test(originId) ? dayBefore(originId.slice(0, 8)) : null;
+  if (options.underLock) {
+    const recent = dayBefore(localDay(new Date(options.now ?? Date.now())));
+    if (floor === null || recent > floor) floor = recent;
+  }
   const scan = scanRuns({
     dir: runsDir, ...(snapshot && { snapshot }), directoriesOnly: true, listError: 'fail', max: MAX_AUTO_SCAN_RUNS, policy: FAIL_CLOSED,
     accept: (name) => isRunIdShape(name) && name !== originId && !(floor !== null && /^\d{8}-/.test(name) && name.slice(0, 8) < floor),
@@ -182,7 +196,9 @@ function automaticAnswerFromFiles(runsDir: string, originId: string, snapshot?: 
  * suite automatique cherchée dans runs/. `originId` est l'id du dossier (forme déjà validée) : seule source des chemins et
  * des liens cherchés, jamais l'`id` du meta.json, donnée modifiable (ADR-0015).
  */
-function filesOriginSource(runsDir: string, originId: string, origin: RunMeta, sends: () => SendView[], snapshot?: RunsSnapshot): OriginSource {
+function filesOriginSource(
+  runsDir: string, originId: string, origin: RunMeta, sends: () => SendView[], lock: { snapshot?: RunsSnapshot; underLock?: boolean; now?: number } = {},
+): OriginSource {
   return {
     status: origin.status,
     questions: once(() => readQuestions(origin.questions)),
@@ -190,7 +206,7 @@ function filesOriginSource(runsDir: string, originId: string, origin: RunMeta, s
     refused: () => readRootDecision(runsDir, originId).decision === 'refused',
     draft: once(() => readDraft(runsDir, originId)),
     childStatus: (runId) => readMetaFile(path.join(runsDir, runId, 'meta.json'))?.status ?? null,
-    automaticAnswer: once(() => automaticAnswerFromFiles(runsDir, originId, snapshot)),
+    automaticAnswer: once(() => automaticAnswerFromFiles(runsDir, originId, lock)),
   };
 }
 
@@ -288,15 +304,20 @@ export function prepareSend(
  * sont plus celles composées. Rend le refus, sinon null.
  * `snapshot` : l'instantané de `runs/` de la section critique (#189).
  */
-export function sendGuard(link: QuestionsFrom, io: { runsDir: string; knownRoots?: readonly string[]; snapshot?: RunsSnapshot }): string | null {
+export function sendGuard(
+  link: QuestionsFrom, io: { runsDir: string; knownRoots?: readonly string[]; snapshot?: RunsSnapshot; now?: number },
+): string | null {
   const origin = readMetaFile(path.join(io.runsDir, link.runId, 'meta.json'));
   if (origin === null) return `${SEND_PREFIX}les questions du run d'origine ont changé depuis leur affichage`;
   // Sous le verrou : tous les envois comptent (le verrou d'un envoi en cours ou à valider se juge ici).
   const sends = once(() => readSendViewsFromFiles(io.runsDir, link.runId, {
     ...(io.knownRoots !== undefined && { knownRoots: io.knownRoots }), ...(io.snapshot !== undefined && { snapshot: io.snapshot }),
   }));
-  const source = filesOriginSource(io.runsDir, link.runId, origin, sends, io.snapshot);
-  // Suite automatique revérifiée sous le verrou, sur l'instantané : un `continue --auto` créé depuis prepareSend refuse.
+  const source = filesOriginSource(io.runsDir, link.runId, origin, sends, {
+    ...(io.snapshot !== undefined && { snapshot: io.snapshot }), underLock: true, ...(io.now !== undefined && { now: io.now }),
+  });
+  // Suite automatique revérifiée sous le verrou, sur l'instantané et les dossiers récents : un `continue --auto` créé depuis
+  // prepareSend refuse.
   const refusal = firstSendRefusal(['questions-changed', 'locked', 'auto-answered'], source, link.fingerprint);
   if (refusal?.step === 'locked') {
     return `${SEND_PREFIX}les questions de ${link.runId} sont déjà envoyées (run ${refusal.runId}, ${refusal.lockState === 'running' ? 'en cours' : 'à valider'}) : le valider ou le classer d'abord`;

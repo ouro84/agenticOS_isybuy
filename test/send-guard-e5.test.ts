@@ -150,18 +150,48 @@ describe('revue de #197 : id du dossier, échec fermé, contrôle sous le verrou
 
   it('suite automatique créée après prepareSend : refusée sous le verrou (instantané de la section critique)', () => {
     reset();
+    // Horloge du jour des fixtures : sous le verrou, seuls les dossiers d'hier et d'aujourd'hui sont relus.
+    const FIXTURE_NOW = new Date(2026, 11, 1, 12).getTime();
     const prepared = prepare();
     assert.ok(prepared.ok);
     const { link, knownRoots } = prepared.prepared;
-    assert.equal(sendGuard(link, { runsDir: runs, knownRoots, snapshot: takeRunsSnapshot(runs) }), null);
+    assert.equal(sendGuard(link, { runsDir: runs, knownRoots, snapshot: takeRunsSnapshot(runs), now: FIXTURE_NOW }), null);
     automaticChild('EN_COURS');
-    assert.equal(sendGuard(link, { runsDir: runs, knownRoots, snapshot: takeRunsSnapshot(runs) }), ALREADY);
+    assert.equal(sendGuard(link, { runsDir: runs, knownRoots, snapshot: takeRunsSnapshot(runs), now: FIXTURE_NOW }), ALREADY);
     // Échec fermé sous le verrou aussi.
     rmSync(path.join(runs, CHILD), { recursive: true, force: true });
     mkdirSync(path.join(runs, '20261201-101500-source-cccc'));
     writeFileSync(path.join(runs, '20261201-101500-source-cccc', 'meta.json'), '{ cassé');
-    assert.match(sendGuard(link, { runsDir: runs, knownRoots, snapshot: takeRunsSnapshot(runs) }) ?? '', /^Envoi impossible : les suites du run d'origine ne peuvent pas être vérifiées/);
+    assert.match(sendGuard(link, { runsDir: runs, knownRoots, snapshot: takeRunsSnapshot(runs), now: FIXTURE_NOW }) ?? '', /^Envoi impossible : les suites du run d'origine ne peuvent pas être vérifiées/);
     reset();
+  });
+});
+
+describe('sendGuard : fenêtre récente sous le verrou', () => {
+  it('origine ancienne, suite automatique récente créée après prepareSend : refusée ; un vieux run corrompu ne bloque que hors verrou', () => {
+    for (const name of readdirSync(runs)) rmSync(path.join(runs, name), { recursive: true, force: true });
+    const OLD = '20250101-100000-source-oldd';
+    writeMeta(OLD, { status: 'A_REPONDRE', questions, createdAt: '2025-01-01T10:00:00.000Z', endedAt: '2025-01-01T10:05:00.000Z' });
+    const prepared = prepareSend({ originId: OLD, expect: FP, target }, { runsDir: runs });
+    assert.ok(prepared.ok, prepared.ok ? '' : prepared.reason);
+    const { link, knownRoots } = prepared.prepared;
+    const now = new Date();
+    const day = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    const recent = `${day}-000000-source-auto`;
+    writeMeta(recent, {
+      status: 'EN_COURS', parentRunId: OLD, rootRunId: OLD, createdAt: now.toISOString(),
+      auto: { geste: 'repondre', niveau: 'automatique', fingerprint: FP, ids: ['q1'], at: now.toISOString() },
+    });
+    assert.equal(sendGuard(link, { runsDir: runs, knownRoots, snapshot: takeRunsSnapshot(runs) }), ALREADY);
+    // Un run ancien corrompu, entre l'origine et hier : hors de la fenêtre sous le verrou, lu (et refusé) par prepareSend.
+    rmSync(path.join(runs, recent), { recursive: true, force: true });
+    mkdirSync(path.join(runs, '20250601-100000-source-cass'));
+    writeFileSync(path.join(runs, '20250601-100000-source-cass', 'meta.json'), '{ cassé');
+    assert.equal(sendGuard(link, { runsDir: runs, knownRoots, snapshot: takeRunsSnapshot(runs) }), null);
+    const again = prepareSend({ originId: OLD, expect: FP, target }, { runsDir: runs });
+    assert.equal(again.ok, false);
+    for (const name of readdirSync(runs)) rmSync(path.join(runs, name), { recursive: true, force: true });
+    origin();
   });
 });
 
