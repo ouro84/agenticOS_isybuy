@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ActionsJourney, ActionSummary } from '../web/src/api.ts';
-import { actionTipLead, actionTipParts, hasActionTip, nextSteps, tipActionOf, paramNote, previousSteps, TIP_DEFAULT_MAX, TIP_GAP, TIP_MARGIN, tipPlacement, toolLabel } from '../web/src/actionTip.ts';
+import { actionTipLead, actionTipParts, actionWhat, hasActionTip, splitFirstSentence, nextSteps, tipActionOf, paramNote, previousSteps, TIP_DEFAULT_MAX, TIP_GAP, TIP_MARGIN, tipPlacement, toolLabel } from '../web/src/actionTip.ts';
 
 const action = (patch: Partial<ActionSummary> = {}): ActionSummary => ({
   id: 'spec', label: 'Rédiger une spec', provider: 'AgentPO', runner: 'claude', url: null, schedule: null, stateOf: null,
@@ -175,5 +175,44 @@ describe('actionTipLead, hasActionTip, tipActionOf', () => {
     assert.equal(tipActionOf({ kind: 'action', action: { id: 'sortie-du-registre' } }, byId), undefined);
     assert.equal(tipActionOf({ kind: 'jalon', action: null }, byId), undefined);
     assert.equal(tipActionOf({ kind: 'action', action: null }, byId), undefined);
+  });
+});
+
+describe('« Ce que fait cette action » (#131)', () => {
+  it('splitFirstSentence : coupe à la première fin de phrase suivie d’une majuscule, garde la suite', () => {
+    assert.deepEqual(splitFirstSentence('Transforme un besoin en US. Puis la découpe en tickets.'), { first: 'Transforme un besoin en US.', rest: 'Puis la découpe en tickets.' });
+    assert.deepEqual(splitFirstSentence('  Une seule phrase.  '), { first: 'Une seule phrase.', rest: null });
+    assert.deepEqual(splitFirstSentence('Lit Jira, Teams, etc. et rend une liste.'), { first: 'Lit Jira, Teams, etc. et rend une liste.', rest: null });
+    assert.deepEqual(splitFirstSentence('Prête ? « Oui » sinon.'), { first: 'Prête ?', rest: '« Oui » sinon.' });
+  });
+
+  it('la description passe en tête ; les parties restent entières', () => {
+    const what = actionWhat(action({ description: 'Rédige une spec. Puis la contrôle.', details: { deroule: 'Cherche.' } }), []);
+    assert.equal(what.first, 'Rédige une spec.');
+    assert.equal(what.rest, 'Puis la contrôle.');
+    assert.equal(what.parts.find((part) => part.key === 'deroule')?.provided, 'Cherche.');
+  });
+
+  it('sans description, le Déroulé du fournisseur passe en tête et quitte sa partie (pas de doublon)', () => {
+    const what = actionWhat(action({ details: { depart: 'Un besoin.', deroule: 'Cherche l’antériorité. Rédige la spec.' }, skill: 'product-spec' }), []);
+    assert.equal(what.first, 'Cherche l’antériorité.');
+    assert.equal(what.rest, 'Rédige la spec.');
+    const deroule = what.parts.find((part) => part.key === 'deroule');
+    assert.equal(deroule?.provided, null, 'le texte repris en tête ne se répète pas');
+    assert.deepEqual(deroule?.derived.map((line) => line.text), ['Skill'], 'les lignes déduites restent');
+    assert.equal(what.parts.find((part) => part.key === 'depart')?.provided, 'Un besoin.');
+  });
+
+  it('une partie reprise en tête et sans ligne déduite disparaît du dépliant', () => {
+    const what = actionWhat(action({ details: { arrivee: 'Une US.' } }), []);
+    assert.equal(what.first, 'Une US.');
+    assert.deepEqual(what.parts, []);
+  });
+
+  it('sans aucun texte : pas de phrase, les parties déduites seules', () => {
+    assert.deepEqual(actionWhat(action(), []), { first: null, rest: null, parts: [] });
+    const what = actionWhat(action({ params: [{ name: 'cle', type: 'string', required: true }] }), []);
+    assert.equal(what.first, null);
+    assert.deepEqual(what.parts.map((part) => part.key), ['depart']);
   });
 });

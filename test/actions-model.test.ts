@@ -1,12 +1,13 @@
-// Écran Actions : dernier résultat par action, pré-vol, recharge, compte à rebours, fenêtre de la carte des passages.
+// Écran Lancer (ancien Actions) : dernier résultat par action, « Avant de lancer », recharge, compte à rebours, fenêtre de
+// la carte des passages, blocs de la liste (#131).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ActionsJourney, ActionSummary, PlannedView, RunSummary } from '../web/src/api.ts';
 import {
-  actionBlocks, activityByAction, countdown, EMPTY_ACTION_FILTERS, isLaunchable, lastPassageText, lastResultOf, MAP_DAYS, mapPosition, mapWindow,
-  matchesActionFilters, MAX_SLOTS, parseActionFilters, passMapSummary, preflight, preflightReady, recentDefect, RECENT_DEFECT_MS, recharge,
-  toActionSearch, actionFiltersFromUrl, mergeActionSearch, nextActionUrlSearch,
+  actionBlocks, activityByAction, countdown, EMPTY_ACTION_FILTERS, isLaunchable, isMaintenance, lastPassageText, lastResultOf, launchChecks,
+  launchWarnings, MAP_DAYS, mapPosition, mapWindow, matchesActionFilters, MAX_SLOTS, parseActionFilters, passMapSummary, recentDefect,
+  RECENT_DEFECT_MS, recharge, scheduledSummary, toActionSearch, actionFiltersFromUrl, mergeActionSearch, nextActionUrlSearch,
 } from '../web/src/actionsModel.ts';
 import type { ActionActivity, LastResult } from '../web/src/actionsModel.ts';
 
@@ -48,38 +49,46 @@ describe('activité par action', () => {
   });
 });
 
-describe('pré-vol', () => {
+describe('avant de lancer (#131, ancien pré-vol)', () => {
   const params = [{ name: 'cle', type: 'string', required: true, pattern: '[A-Z]+-[0-9]+' }];
   const base = { params, values: { cle: '' }, running: null, activeCount: 0, planned: null, last: null, now: NOW };
 
   it('rouge tant que le paramètre obligatoire est vide, puis sur un format faux, vert ensuite', () => {
-    const empty = preflight(base);
+    const empty = launchChecks(base);
     assert.equal(empty.find((c) => c.key === 'required')?.state, 'ko');
-    assert.equal(preflightReady(empty), false);
-    const wrong = preflight({ ...base, values: { cle: 'idt 12' } });
+    assert.deepEqual(launchWarnings(empty).map((c) => c.key), ['required']);
+    const wrong = launchChecks({ ...base, values: { cle: 'idt 12' } });
     assert.equal(wrong.find((c) => c.key === 'required')?.state, 'ok');
     assert.equal(wrong.find((c) => c.key === 'format')?.state, 'ko');
-    const good = preflight({ ...base, values: { cle: 'IDT-15968' } });
-    assert.equal(preflightReady(good), true);
+    const good = launchChecks({ ...base, values: { cle: 'IDT-15968' } });
+    assert.deepEqual(launchWarnings(good), [], 'tout vert : aucun avertissement, la section disparaît');
     assert.match(good.find((c) => c.key === 'required')?.text ?? '', /1 sur 1 rempli/);
   });
 
   it('signale un doublon : run de l’action en cours, passage planifié à moins de 2 h, run récent sans paramètre', () => {
-    const running = preflight({ ...base, values: { cle: 'IDT-1' }, running: run({ id: 'live', status: 'EN_COURS' }) });
+    const running = launchChecks({ ...base, values: { cle: 'IDT-1' }, running: run({ id: 'live', status: 'EN_COURS' }) });
     assert.deepEqual(running.find((c) => c.key === 'duplicate')?.state, 'ko');
     assert.equal(running.find((c) => c.key === 'duplicate')?.runId, 'live');
-    const soon = preflight({ ...base, params: [], values: {}, planned: planned({ nextRunAt: '2026-11-20T14:00:00.000Z' }) });
+    const soon = launchChecks({ ...base, params: [], values: {}, planned: planned({ nextRunAt: '2026-11-20T14:00:00.000Z' }) });
     assert.equal(soon.find((c) => c.key === 'duplicate')?.state, 'warn');
-    const recent = preflight({ ...base, params: [], values: {}, last: { id: 'r', status: 'OK', at: '2026-11-20T12:30:00.000Z' } });
+    const recent = launchChecks({ ...base, params: [], values: {}, last: { id: 'r', status: 'OK', at: '2026-11-20T12:30:00.000Z' } });
     assert.equal(recent.find((c) => c.key === 'duplicate')?.state, 'warn');
     // Avec paramètres, un run récent n'est pas un doublon (autre ticket, autre besoin).
-    const withParams = preflight({ ...base, values: { cle: 'IDT-1' }, last: { id: 'r', status: 'OK', at: '2026-11-20T12:30:00.000Z' } });
+    const withParams = launchChecks({ ...base, values: { cle: 'IDT-1' }, last: { id: 'r', status: 'OK', at: '2026-11-20T12:30:00.000Z' } });
     assert.equal(withParams.find((c) => c.key === 'duplicate')?.state, 'ok');
   });
 
   it('créneau : en file au-delà de la limite', () => {
-    const full = preflight({ ...base, params: [], values: {}, activeCount: MAX_SLOTS });
+    const full = launchChecks({ ...base, params: [], values: {}, activeCount: MAX_SLOTS });
     assert.equal(full.find((c) => c.key === 'slot')?.state, 'warn');
+  });
+
+  it('passage planifié manqué : un avertissement de plus, absent sans passage manqué', () => {
+    const missed = launchChecks({ ...base, params: [], values: {}, planned: planned({ missed: { at: '2026-11-19T11:45:00.000Z', code: '0x1' } }) });
+    const line = launchWarnings(missed).find((c) => c.key === 'missed');
+    assert.equal(line?.state, 'warn');
+    assert.match(line?.text ?? '', /^Passage planifié manqué .+, code 0x1 : aucun run n’a suivi$/);
+    assert.equal(launchChecks({ ...base, params: [], values: {}, planned: planned() }).some((c) => c.key === 'missed'), false);
   });
 });
 
@@ -199,7 +208,7 @@ describe('défaut récent (#79)', () => {
 });
 
 describe('blocs d’actions (#79)', () => {
-  it('ordre : À regarder, Planifiées, un bloc par parcours, À la demande', () => {
+  it('ordre (#131) : À regarder, un bloc par parcours, À la demande, Planifiées', () => {
     const actions = [
       view({ id: 'cron', label: 'Cron', planned: planned() }),
       view({ id: 'step', label: 'Étape' }),
@@ -208,10 +217,10 @@ describe('blocs d’actions (#79)', () => {
     ];
     const journeys = [journeyOf('j1', 'Parcours un', [stepOf('s1', 'Première', 'step')])];
     const blocks = actionBlocks(input({ actions, journeys, activity: activities({ broken: result('PANNE', 1) }) }));
-    assert.deepEqual(keys(blocks), ['a-regarder', 'planifiees', 'parcours:j1', 'a-la-demande']);
-    assert.deepEqual(blocks.map((b) => b.kind), ['a-regarder', 'planifiees', 'parcours', 'a-la-demande']);
-    assert.equal(blocks[2]?.label, 'Parcours un');
-    assert.deepEqual(ids(blocks[3]), ['free', 'broken'], 'À la demande : ni planifiée ni portée par une étape, ordre du registre');
+    assert.deepEqual(keys(blocks), ['a-regarder', 'parcours:j1', 'a-la-demande', 'planifiees']);
+    assert.deepEqual(blocks.map((b) => b.kind), ['a-regarder', 'parcours', 'a-la-demande', 'planifiees']);
+    assert.equal(blocks[1]?.label, 'Parcours un');
+    assert.deepEqual(ids(blocks[2]), ['free', 'broken'], 'À la demande : ni planifiée ni portée par une étape, ordre du registre');
   });
 
   it('« À regarder » absent sans défaut ; un défaut de plus de 14 jours est ignoré, de 13 jours retenu', () => {
@@ -266,10 +275,10 @@ describe('blocs d’actions (#79)', () => {
     const actions = [view({ id: 'a', label: 'A', planned: planned() })];
     const journeys = [journeyOf('j1', 'Évolution', [stepOf('s1', 'Refinement', 'a')])];
     const blocks = actionBlocks(input({ actions, journeys }));
-    assert.deepEqual(keys(blocks), ['planifiees', 'parcours:j1']);
-    assert.deepEqual(blocks[0]?.entries[0]?.alsoIn, []);
-    assert.equal(blocks[0]?.entries[0]?.step, null);
-    assert.deepEqual(blocks[1]?.entries[0]?.step, { id: 's1', label: 'Refinement' });
+    assert.deepEqual(keys(blocks), ['parcours:j1', 'planifiees']);
+    assert.deepEqual(blocks[1]?.entries[0]?.alsoIn, []);
+    assert.equal(blocks[1]?.entries[0]?.step, null);
+    assert.deepEqual(blocks[0]?.entries[0]?.step, { id: 's1', label: 'Refinement' });
   });
 
   it('une action portée par deux étapes sort sous chacune avec « aussi dans »', () => {
@@ -284,7 +293,7 @@ describe('blocs d’actions (#79)', () => {
     assert.deepEqual(blocks[1]?.entries[0]?.alsoIn, ['Refinement, parcours Évolution']);
   });
 
-  it('jalon, action non lançable et questionsOnly : hors des entrées, présents dans la route', () => {
+  it('parcours (#131) : seulement les étapes qui portent une action lançable ; jalon, questionsOnly et cloud disparaissent', () => {
     const actions = [
       view({ id: 'ok', label: 'OK' }),
       view({ id: 'q', label: 'Questions', questionsOnly: true }),
@@ -296,24 +305,13 @@ describe('blocs d’actions (#79)', () => {
         stepOf('s2', 'Lancer', 'ok'),
         stepOf('s3', 'Répondre', 'q'),
         stepOf('s4', 'Déclencher', 'cloud'),
+        stepOf('s5', 'Perdue', 'disparue'),
       ]),
     ];
     const block = actionBlocks(input({ actions, journeys })).find((b) => b.key === 'parcours:j1');
     assert.deepEqual(ids(block), ['ok']);
-    assert.deepEqual(block?.route?.map((stop) => [stop.step.id, stop.kind, stop.entries.length]), [
-      ['s1', 'jalon', 0],
-      ['s2', 'action', 1],
-      ['s3', 'hors-lancement', 0],
-      ['s4', 'hors-lancement', 0],
-    ]);
-    assert.deepEqual(block?.route?.[1]?.entries[0]?.step, { id: 's2', label: 'Lancer' });
-  });
-
-  it('une étape dont l’action a quitté le registre devient un jalon dans la route', () => {
-    const actions = [view({ id: 'ok' })];
-    const journeys = [journeyOf('j1', 'Parcours', [stepOf('s1', 'Perdue', 'disparue'), stepOf('s2', 'Là', 'ok')])];
-    const block = actionBlocks(input({ actions, journeys })).find((b) => b.key === 'parcours:j1');
-    assert.deepEqual(block?.route?.map((stop) => stop.kind), ['jalon', 'action']);
+    assert.deepEqual(block?.entries[0]?.step, { id: 's2', label: 'Lancer' });
+    assert.equal('route' in (block ?? {}), false);
   });
 
   it('un parcours sans entrée lançable n’a pas de bloc ; sans action, aucun bloc', () => {
@@ -323,31 +321,37 @@ describe('blocs d’actions (#79)', () => {
     assert.deepEqual(actionBlocks(input({ actions: [] })), []);
   });
 
-  it('filtering : ni « À regarder », ni jalons : route vide ; les entrées restent', () => {
+  it('filtering : pas de « À regarder » ; les entrées restent', () => {
     const actions = [view({ id: 'a', label: 'A' }), view({ id: 'b', label: 'B' })];
     const journeys = [journeyOf('j1', 'Parcours', [stepOf('s0', 'Jalon', null), stepOf('s1', 'Première', 'a')])];
     const activity = activities({ a: result('PANNE', 1) });
     const blocks = actionBlocks(input({ actions, journeys, activity, filtering: true }));
     assert.deepEqual(keys(blocks), ['parcours:j1', 'a-la-demande']);
-    assert.deepEqual(blocks[0]?.route, []);
     assert.deepEqual(ids(blocks[0]), ['a']);
     const unfiltered = actionBlocks(input({ actions, journeys, activity }));
     assert.deepEqual(keys(unfiltered), ['a-regarder', 'parcours:j1', 'a-la-demande']);
   });
 
-  it('hors filtering, entries est la liste à plat des entrées de la route', () => {
-    const actions = [view({ id: 'a' }), view({ id: 'b' }), view({ id: 'q', questionsOnly: true })];
-    const journeys = [
-      journeyOf('j1', 'Parcours', [stepOf('s1', 'Un', 'a'), stepOf('s2', 'Deux', null), stepOf('s3', 'Trois', 'b'), stepOf('s4', 'Quatre', 'q')]),
+  it('Maintenance (#131) : actions d’iZy OS et lectures d’état, après Planifiées ; jamais dans À la demande', () => {
+    const actions = [
+      view({ id: 'travail', label: 'Travail' }),
+      view({ id: 'prune', label: 'Rétention', provider: 'AgenticOS', planned: planned() }),
+      view({ id: 'sante', label: 'Santé', provider: 'AgenticOS' }),
+      view({ id: 'etat', label: 'État', provider: 'brief', stateOf: 'brief' }),
     ];
-    const block = actionBlocks(input({ actions, journeys })).find((b) => b.key === 'parcours:j1');
-    assert.deepEqual(block?.entries, block?.route?.flatMap((stop) => stop.entries));
-    assert.deepEqual(ids(block), ['a', 'b']);
+    const blocks = actionBlocks(input({ actions }));
+    assert.deepEqual(keys(blocks), ['a-la-demande', 'planifiees', 'maintenance']);
+    assert.deepEqual(ids(blocks[0]), ['travail']);
+    assert.deepEqual(ids(blocks[1]), ['prune'], 'une action planifiée de maintenance garde sa carte dans Planifiées');
+    assert.deepEqual(ids(blocks[2]), ['prune', 'sante', 'etat'], 'ordre du registre');
+    assert.equal(blocks[2]?.label, 'Maintenance');
   });
 
-  it('seuls les blocs parcours portent une route', () => {
-    const blocks = actionBlocks(input({ actions: [view({ id: 'a', planned: planned() })], activity: activities({ a: result('PANNE', 1) }) }));
-    for (const block of blocks) assert.equal(block.route, undefined, block.key);
+  it('isMaintenance : fournisseur d’iZy OS ou state_of, jamais un nom d’action', () => {
+    assert.equal(isMaintenance({ provider: 'AgenticOS', stateOf: null }), true);
+    assert.equal(isMaintenance({ provider: 'AgentPO', stateOf: 'brief-matinal' }), true);
+    assert.equal(isMaintenance({ provider: 'AgentPO', stateOf: null }), false);
+    assert.equal(isMaintenance({ provider: 'AgentPO', stateOf: undefined as unknown as null }), false);
   });
 });
 
@@ -471,5 +475,15 @@ describe('textes écrits de l’écran Actions (#79)', () => {
     assert.equal(passMapSummary([view({ planned: planned({ state: 'Disabled', nextRunAt: ahead(1) }) })], NOW), none);
     assert.equal(passMapSummary([view({ planned: planned({ nextRunAt: ago(1) }) })], NOW), none);
     assert.equal(passMapSummary([view({ planned: planned({ nextRunAt: null }) })], NOW), none);
+  });
+
+  it('scheduledSummary (#131) : nombre d’actions, la prochaine et son libellé', () => {
+    const actions = [
+      view({ id: 'a', label: 'Audit', planned: planned({ nextRunAt: ahead(3) }) }),
+      view({ id: 'b', label: 'Sonde d’agenda', planned: planned({ nextRunAt: new Date(NOW + 16 * 60_000).toISOString() }) }),
+    ];
+    assert.equal(scheduledSummary(actions, NOW), `2${NB}actions · la prochaine dans 16${NB}min : Sonde d’agenda`);
+    assert.equal(scheduledSummary([view({ planned: planned({ state: 'Disabled' }) })], NOW), `1${NB}action · aucun passage prévu`);
+    assert.equal(scheduledSummary([], NOW), `0${NB}action · aucun passage prévu`);
   });
 });

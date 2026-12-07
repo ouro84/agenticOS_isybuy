@@ -1,14 +1,13 @@
-// Lignes de l'écran Actions (ADR-0034, D118 et D121) : statut écrit, libellé, description, fournisseur, dernier et
-// prochain passage ; et bande « À regarder » (défauts récents, repliable). Tout texte venu du registre ou des runs
+// Lignes de l'écran Lancer (ADR-0034, D118 et D121 ; épurées par #131) : statut écrit, libellé, description, paramètres
+// et dernier passage ; et bande « À regarder » (défauts récents, repliable). Fournisseur et prochain passage ont quitté la
+// ligne : le premier est dans les options de la fiche, le second dans le bloc Planifiées. Tout texte venu du registre ou des runs
 // (libellé, description, noms de paramètres, code du Planificateur) est rendu en nœud texte : jamais interprété.
 import type { ReactNode } from 'react';
-import type { ActionsJourney, PlannedView, RunSummary } from '../api.ts';
-import { countdown, lastPassageText, lastResultOf } from '../actionsModel.ts';
+import type { ActionsJourney, RunSummary } from '../api.ts';
+import { lastPassageText, lastResultOf } from '../actionsModel.ts';
 import type { ActionActivity, ActionBlockEntry, LastResult } from '../actionsModel.ts';
-import { formatAgo, formatDate, formatRank, formatWhen, plural, statusLabel } from '../format.ts';
-import { providerLabel } from '../provider.ts';
+import { formatAgo, formatRank, plural, statusLabel } from '../format.ts';
 import { actionPath, runPath } from '../routes.ts';
-import { CalendarIcon } from './ActionsIcons.tsx';
 import { ActionTip } from './ActionTip.tsx';
 import { Slot } from './Hud.tsx';
 import { Link } from './Link.tsx';
@@ -54,25 +53,6 @@ export function LastPassage({ last, running, complete, now }: LastProps): ReactN
     );
   }
   return <span className="quiet">{complete ? lastPassageText(null, now) : 'Aucun run récent'}</span>;
-}
-
-/** Texte du prochain passage d'une action planifiée, ou son état quand il n'y a pas de date (Planificateur). */
-export function NextPassageText({ planned, now }: { planned: PlannedView; now: number }): ReactNode {
-  if (planned.state === 'Disabled') return <span className="quiet">tâche désactivée</span>;
-  if (planned.state === 'Running') return <b className="arow__st" data-status="EN_COURS">passage en cours</b>;
-  if (!planned.nextRunAt) return <span className="quiet">aucun passage prévu</span>;
-  const left = countdown(planned.nextRunAt, now);
-  return (
-    <>
-      <b>
-        <CalendarIcon />
-        <time dateTime={planned.nextRunAt} title={formatDate(planned.nextRunAt)}>
-          {formatWhen(planned.nextRunAt, now)}
-        </time>
-      </b>
-      <span className="arow__date">{left === 'maintenant' ? 'maintenant' : `dans ${left}`}</span>
-    </>
-  );
 }
 
 /** Voyant 32 px d'une ligne : run en cours, dernier résultat, ou case vide en pointillés. */
@@ -154,12 +134,8 @@ export function ActionRow({ entry, activity, selected, current, complete, now, s
                 <ParamsLine names={action.params.map((param) => param.name)} />
               </span>
             </span>
-            <span className="aprov arow__prov">{providerLabel(action.provider)}</span>
             <span className="arow__last">
               <LastPassage last={last} running={running} complete={complete} now={now} />
-            </span>
-            <span className="arow__next">
-              {action.planned ? <NextPassageText planned={action.planned} now={now} /> : <span className="quiet">à la demande</span>}
             </span>
           </Link>
         )}

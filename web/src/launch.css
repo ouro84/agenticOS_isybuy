@@ -1,7 +1,8 @@
 /*
- * Lancement (DESIGN.md > Components > Panneau de commandes et Lancement) : plaque d'en-tête, case du
- * runner et titre, fiche, paramètres, pré-vol, bouton. Jetons de tokens.css seulement ; boutons (.btn), champs
- * (.field, .input) et touches (.kbd) viennent de styles.css. La disposition de l'écran est dans actions.css.
+ * Lancement (DESIGN.md > Components > Panneau de commandes et Lancement ; épuré par #131) : plaque d'en-tête, titre, ce
+ * que fait l'action, exécutant et dernier résultat, paramètres, sujet, « Avant de lancer », bouton, options repliées.
+ * Jetons de tokens.css seulement ; boutons (.btn), champs (.field, .input) et touches (.kbd) viennent de styles.css. La
+ * disposition de l'écran est dans actions.css.
  */
 
 .ordre {
@@ -36,10 +37,6 @@
   font-weight: var(--weight-bold);
   line-height: 1.2;
 }
-.ordre__provider {
-  font-size: 0.875rem;
-  font-weight: 600;
-}
 :root[data-scheme='dark'] .ordre__plate {
   background: var(--color-plate);
   box-shadow: inset 0 -2px 0 var(--color-accent);
@@ -62,16 +59,11 @@
   font-size: var(--text-small);
 }
 
-/* Case du runner (52 px) et titre (21 px) */
+/* Titre (21 px), puis « Ce que fait cette action » (actionTip.css) */
 .ordre__head {
-  display: flex;
-  align-items: center;
-  gap: 14px;
+  display: block;
 }
-.ordre__head .slot > svg {
-  width: 26px;
-  height: 26px;
-}
+/* Squelette de la fiche (#78) : la case et le bloc d'identité y sont encore posés */
 .ordre__id {
   min-width: 0;
 }
@@ -93,7 +85,32 @@
   overflow-wrap: anywhere;
 }
 
-/* Fiche : un intitulé et une valeur par ligne, filets */
+/* Exécutant et dernier résultat, sur une ligne sous le texte de l'action */
+.ordre__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+.ordre__runner,
+.ordre__lastline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.ordre__code {
+  padding: 1px 6px;
+  background: var(--color-surface-strong);
+  color: var(--color-text);
+  font-size: var(--text-s);
+}
+
+/* Fiche à intitulés (bloc Qualité, squelette) : un intitulé et une valeur par ligne, filets */
 .ordre__fiche {
   display: grid;
   margin: var(--space-4) 0 0;
@@ -122,9 +139,6 @@
   font-size: var(--text-s);
   overflow-wrap: anywhere;
 }
-.ordre__task {
-  color: var(--color-text-muted);
-}
 .ordre__last {
   display: inline-flex;
   flex-wrap: wrap;
@@ -141,26 +155,12 @@
   outline: var(--focus-width) solid var(--color-focus);
   outline-offset: 2px;
 }
-.ordre__missed {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin: var(--space-2) 0 0;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-status-timeout-soft);
-  color: var(--color-text);
-  font-size: var(--text-small);
-}
-.ordre__missed .glyph {
-  margin-top: 2px;
-  color: var(--color-status-timeout);
-}
 .ordre__cloud {
   margin-top: var(--space-4);
   padding: var(--space-5) var(--space-4);
 }
 
-/* Intertitres « Paramètres », « Pré-vol » : Oxanium 13,5 px, casse normale, filet au-dessus */
+/* Intertitres « Avant de lancer » et des options : Oxanium 13,5 px, casse normale, filet au-dessus */
 .ordre__sub {
   margin: 18px 0 10px;
   padding-top: 14px;
@@ -176,6 +176,17 @@
 
 .launchform {
   display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: var(--border-width) solid var(--color-border);
+}
+/* Les intertitres gardent leur filet ; l'écart de la grille suffit au-dessus */
+.launchform > .ordre__section > .ordre__sub {
+  margin-top: 0;
+}
+.launchform > .formalert {
+  margin-top: 0;
 }
 .launchform__fields {
   display: grid;
@@ -230,13 +241,6 @@
   border-color: var(--color-text-muted);
   color: var(--color-text);
 }
-.fieldrow__tag--type {
-  padding: 0;
-  border: 0;
-  color: var(--color-text-faint);
-  font-family: var(--font-sans);
-  font-weight: var(--weight-regular);
-}
 /* Motif attendu d'un paramètre : la source de l'expression, lisible telle quelle */
 .fieldrow__pattern {
   padding: 0 var(--space-1);
@@ -246,7 +250,7 @@
   overflow-wrap: anywhere;
 }
 
-/* ---------- Pré-vol : une ligne par vérification, pictogramme et phrase ---------- */
+/* ---------- Avant de lancer : un avertissement par ligne, pictogramme et phrase ---------- */
 
 .prevol {
   display: grid;
@@ -272,9 +276,6 @@
   height: 18px;
   margin-top: 1px;
 }
-.prevol__item[data-state='ok'] > .glyph {
-  color: var(--color-status-ok);
-}
 .prevol__item[data-state='warn'] {
   background: var(--color-status-timeout-soft);
 }
@@ -289,7 +290,7 @@
   font-weight: var(--weight-bold);
 }
 
-/* Refus du serveur : sous le pré-vol, annoncé et focalisé ; plaque PANNE (EN_COURS pour un doublon) */
+/* Refus du serveur : sous « Avant de lancer », annoncé et focalisé ; plaque PANNE (EN_COURS pour un doublon) */
 .formalert {
   --alert-c: var(--color-status-panne);
   --alert-bg: var(--color-status-panne-soft);
@@ -334,26 +335,22 @@
   font-weight: var(--weight-bold);
 }
 
-/* Pied : bouton (ordinaire tant que le pré-vol n'est pas vert, primaire « Prêt » ensuite), note dessous */
+/* Pied : bouton toujours primaire (#131), modèle et agents au travail à côté */
 .launchform__bar {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-3) var(--space-4);
-  margin-top: var(--space-4);
-  padding-top: var(--space-4);
-  border-top: var(--border-width) solid var(--color-border);
 }
 .launchform__go {
-  display: grid;
-  justify-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
 }
 .launchform__launch .icon {
   width: 20px;
   height: 20px;
-}
-.launchform__bar > .btn--ghost {
-  min-height: var(--control-height-l);
 }
 .launchform__hint {
   align-self: center;
@@ -363,6 +360,89 @@
 }
 .launchform__hint .kbd {
   margin-right: var(--space-1);
+}
+
+/* ---------- Options, repliées sous le bouton (#131) ---------- */
+
+.launchopts {
+  border-top: var(--border-width) solid var(--color-border);
+}
+.launchopts__sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--touch);
+  padding: 12px 0 6px;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+  list-style: none;
+  cursor: pointer;
+}
+.launchopts__sum::-webkit-details-marker {
+  display: none;
+}
+.launchopts__sum:hover .launchopts__chev {
+  color: var(--color-accent-strong);
+}
+.launchopts__sum:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+.launchopts__chev {
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  margin-right: -6px;
+  color: var(--color-text-muted);
+  transition: transform var(--motion-hover) ease-out;
+}
+.launchopts[open] .launchopts__chev {
+  transform: rotate(90deg);
+}
+.launchopts__list {
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+/* Les blocs des options gardent leurs intertitres ; le premier n'a pas de filet, le résumé en tient lieu. */
+.launchopts__body > .ordre__section:first-child > .ordre__sub,
+.launchopts__body > .skeleton-zone:first-child .ordre__sub {
+  margin-top: var(--space-2);
+  padding-top: 0;
+  border-top: 0;
+}
+.launchopts__kv {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px var(--space-4);
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: var(--border-width) solid var(--color-border);
+  font-size: var(--text-small);
+}
+.launchopts__kv dt {
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+.launchopts__kv dd {
+  min-width: 0;
+  margin: 0;
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+.launchopts__kv .mono {
+  font-size: var(--text-s);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .launchopts__chev {
+    transition: none;
+  }
 }
 
 @media (max-width: 44rem) {
@@ -375,7 +455,6 @@
 }
 
 /* Sombre : plaques teintées (16 %) plutôt que l'aplat -soft, l'alerte portée par le pictogramme */
-:root[data-scheme='dark'] .ordre__missed,
 :root[data-scheme='dark'] .prevol__item[data-state='warn'],
 :root[data-scheme='dark'] .passmap__warn:not(.passmap__warn--quiet) {
   background: color-mix(in srgb, var(--color-status-timeout) 16%, var(--color-surface));

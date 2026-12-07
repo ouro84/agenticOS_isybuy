@@ -2,28 +2,27 @@ import { providerLabel } from '../provider.ts';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { ApiError, fetchRun, fetchSubject, launchRun } from '../api.ts';
-import type { ActionSummary, PlannedView, RunSummary, SubjectItem, SubjectPrefill } from '../api.ts';
-import { activityOf, isLaunchable, lastResultOf, preflight, preflightReady } from '../actionsModel.ts';
-import type { LastResult, PreflightCheck } from '../actionsModel.ts';
-import { formatDate, formatWhen, plural, runnerLabel } from '../format.ts';
+import type { ActionSummary, RunSummary, SubjectItem, SubjectPrefill } from '../api.ts';
+import { activityOf, isLaunchable, lastResultOf, launchChecks, launchWarnings, MAX_SLOTS } from '../actionsModel.ts';
+import type { LaunchCheck, LastResult } from '../actionsModel.ts';
+import { formatDate, formatWhen, plural } from '../format.ts';
 import { useAutonomy, useLinkState, useQualityReport, useSubjects } from '../hooks.ts';
 import { describeLaunchError, failureRunLabel, matchesPattern } from '../launch.ts';
-import { modelOptions } from '../modelLabel.ts';
+import { modelLabel, modelOptions } from '../modelLabel.ts';
 import type { ModelChoice } from '../modelLabel.ts';
-import { actionsPath, dashboardPath, navigate, requestTitleFocus, runPath, screenTitleRef, subjectPath } from '../routes.ts';
+import { actionsPath, navigate, requestTitleFocus, runPath, screenTitleRef, subjectPath } from '../routes.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { activeSubjects, applyProposal, groupByJourney, proposalFor, sameProposal } from '../subjectModel.ts';
 import { humanize } from '../text.ts';
-import { BoltIcon, CrossIcon, RunnerIcon } from './ActionsIcons.tsx';
-import { ActionsScreen, NextPassage } from './ActionsView.tsx';
+import { BoltIcon, CrossIcon } from './ActionsIcons.tsx';
+import { ActionsScreen } from './ActionsView.tsx';
 import type { ActionsContext } from './ActionsView.tsx';
 import { ErrorBanner } from './ErrorBanner.tsx';
 import { ActionQualityBlock } from './ActionQualityBlock.tsx';
 import { AutonomyBlock } from './AutonomyBlock.tsx';
 import { PlanningBlock } from './PlanningBlock.tsx';
 import { RoutineCloudBlock } from './CloudBits.tsx';
-import { ActionBrief } from './ActionTip.tsx';
-import { Slot } from './Hud.tsx';
+import { ActionWhatText } from './ActionTip.tsx';
 import { SkeletonZone } from './Skeleton.tsx';
 import { FormSkeleton } from './skeletons/DetailSkeletons.tsx';
 import { QualityBlockSkeleton } from './skeletons/QualitySkeletons.tsx';
@@ -43,8 +42,6 @@ const RUN_ID = /^(?!\.)[^\\/:\u0000-\u001f\u007f]{1,200}$/;
 
 /** Forme d'un id de sujet (même règle que le serveur, SUBJECT_ID_PATTERN). */
 const SUBJECT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
-
-const TYPE_LABELS: Record<string, string> = { string: 'texte court', text: 'texte long', path: 'chemin' };
 
 interface FieldProps {
   param: Param;
@@ -114,7 +111,6 @@ function ParamField({ param, value, error, disabled, retired = false, fromSubjec
           <span className="fieldrow__tag" data-kind={param.required ? 'required' : 'optional'}>
             {param.required ? 'obligatoire' : 'facultatif'}
           </span>
-          <span className="fieldrow__tag fieldrow__tag--type">{TYPE_LABELS[param.type] ?? param.type}</span>
         </span>
       </div>
       {param.type === 'text' ? (
@@ -155,11 +151,11 @@ function ParamField({ param, value, error, disabled, retired = false, fromSubjec
   );
 }
 
-/** Une vérification du pré-vol : pictogramme (OK, TIMEOUT ou croix) et phrase ; l'état est dit aussi en mots. */
-function CheckLine({ check }: { check: PreflightCheck }) {
+/** Un avertissement « Avant de lancer » : pictogramme (TIMEOUT ou croix) et phrase ; l'état est dit aussi en mots. */
+function WarnLine({ check }: { check: LaunchCheck }) {
   return (
     <li className="prevol__item" data-state={check.state}>
-      {check.state === 'ok' ? <StatusGlyph status="OK" /> : check.state === 'warn' ? <StatusGlyph status="TIMEOUT" /> : <CrossIcon />}
+      {check.state === 'warn' ? <StatusGlyph status="TIMEOUT" /> : <CrossIcon />}
       <span>
         {check.text}
         {check.runId ? (
@@ -170,7 +166,7 @@ function CheckLine({ check }: { check: PreflightCheck }) {
             </Link>
           </>
         ) : null}
-        <span className="visually-hidden">{check.state === 'ok' ? ' : vert' : ' : à reprendre'}</span>
+        <span className="visually-hidden">{check.state === 'warn' ? ' : à savoir' : ' : à reprendre'}</span>
       </span>
     </li>
   );
@@ -208,14 +204,18 @@ function SubjectField({ items, value, disabled, onChange, chosen, proposed, step
   const declaredCount = proposed?.declared?.length ?? 0;
   const journey = chosen ? (chosen.journey?.label ?? chosen.journeyId) : '';
   return (
-    <section className="ordre__section" aria-labelledby={`${uid}-title`}>
-      <h4 className="ordre__sub" id={`${uid}-title`}>
-        Sujet
-      </h4>
-      <div className="field subj-pick">
-        <label className="field__label" htmlFor={`${uid}-select`}>
-          Rattacher le run à un sujet
-        </label>
+    <section className="ordre__section" aria-label="Sujet">
+      <div className="field fieldrow subj-pick">
+        <div className="fieldrow__head">
+          <label className="field__label fieldrow__label" htmlFor={`${uid}-select`}>
+            Sujet
+          </label>
+          <span className="fieldrow__tags">
+            <span className="fieldrow__tag" data-kind="optional">
+              facultatif
+            </span>
+          </span>
+        </div>
         <select
           className="input"
           id={`${uid}-select`}
@@ -236,7 +236,7 @@ function SubjectField({ items, value, disabled, onChange, chosen, proposed, step
           ))}
         </select>
         <p className="field__hint" id={`${uid}-hint`}>
-          Facultatif. Seuls les sujets actifs sont proposés.
+          Le run et son CR rejoignent ce sujet. Seuls les sujets actifs sont proposés.
         </p>
         <div id={`${uid}-note`} aria-live="polite">
           {chosen && proposed && count > 0 ? (
@@ -275,7 +275,7 @@ function SubjectField({ items, value, disabled, onChange, chosen, proposed, step
 /**
  * Formulaire d'une action : valeurs initiales = défauts du manifeste ; un champ facultatif vidé n'est pas envoyé.
  * Le registre est relu à chaud (ADR-0013) : un paramètre ajouté arrive avec son défaut, un champ retiré garde sa valeur
- * à l'écran, barré, sans être ni validé ni envoyé. Le pré-vol relit la saisie à chaque frappe ; il informe, le
+ * à l'écran, barré, sans être ni validé ni envoyé. « Avant de lancer » relit la saisie à chaque frappe ; il informe, le
  * serveur tranche.
  */
 function LaunchForm({ action, removed = false, running, activeCount, last, now }: FormProps) {
@@ -288,7 +288,8 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
   const qualityLink = useLinkState();
   // Autonomie (#44) : même discrétion que la qualité ; une erreur de lecture tait le bloc.
   const autonomyPoll = useAutonomy();
-  const prevolTitleId = useId();
+  const beforeTitleId = useId();
+  const noteId = useId();
   // Modèle (#81, ADR-0042) : null = défaut de l'action, rien n'est envoyé ; un choix vaut pour ce run, ses suites et Rejouer.
   const modelTitleId = useId();
   const modelHintId = useId();
@@ -524,20 +525,53 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
     }
   };
 
-  const checks = preflight({ params, values, running, activeCount, planned: action.planned, last, now });
-  const ready = preflightReady(checks);
-  const toFix = checks.filter((check) => check.state !== 'ok').length;
+  const checks = launchChecks({ params, values, running, activeCount, planned: action.planned, last, now });
+  const warnings = launchWarnings(checks);
   const unavailable = busy || removed;
+  const modelText = launchModelText(action, model);
+  const agents = `${plural(Math.min(activeCount, MAX_SLOTS), 'agent', 'agents')} sur ${MAX_SLOTS} au travail`;
   const note = removed
     ? 'Lancer est indisponible : l’action a quitté le registre.'
     : busy
       ? 'Lancement en cours…'
-      : ready
-        ? 'pré-vol vert'
-        : `pré-vol : ${toFix} point${toFix > 1 ? 's' : ''} à reprendre`;
+      : [modelText, agents].filter(Boolean).join(' · ');
+  // Ce que contient « Options », dit dans sa ligne repliée : on sait ce qu'on y trouvera sans l'ouvrir.
+  const withAutonomy = autonomyPoll.data !== null && action.runner === 'claude' && !removed;
+  const withPlanning = !removed && (action.cloud !== undefined || (action.planning !== null && action.planning !== undefined && action.runner !== 'cloud-trigger'));
+  const optionsList = [
+    modelChoices.length > 0 ? 'modèle' : null,
+    withAutonomy ? 'autonomie' : null,
+    withPlanning ? (action.cloud ? 'routine cloud' : 'planification') : null,
+    'qualité',
+    'identifiant',
+  ].filter(Boolean);
 
   return (
     <form className="launchform" ref={formRef} noValidate onSubmit={(event) => void submit(event)} onKeyDown={onKeyDown} aria-busy={busy}>
+      <section className="ordre__section" aria-labelledby={paramsTitleId}>
+        <h4 className="visually-hidden" id={paramsTitleId}>
+          Paramètres
+        </h4>
+        {shownParams.length === 0 ? (
+          <p className="launchform__none">Aucun paramètre à remplir.</p>
+        ) : (
+          <div className="launchform__fields">
+            {shownParams.map((param) => (
+              <ParamField
+                key={param.name}
+                param={param}
+                value={values[param.name] ?? ''}
+                error={isRetired(param.name) ? null : errors[param.name] || null}
+                disabled={busy || isRetired(param.name)}
+                retired={isRetired(param.name)}
+                fromSubject={proposed && Object.hasOwn(proposed.params, param.name) ? { value: proposed.params[param.name]!, step: proposed.declared?.includes(param.name) ? null : (stepLabel ?? proposed.stepId) } : undefined}
+                onChange={(value) => change(param.name, value)}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
       {gone !== null ? (
         <div className="field subj-pick">
           <p className="subj-pick__note" data-tone="quiet" role="status">
@@ -560,90 +594,19 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
       ) : null}
       {withPieces && chosen ? <LaunchPieces subjectId={chosen.id} selected={pieces} onChange={setPieces} disabled={busy || removed} origin={pieceOrigin} refreshKey={piecesRefresh} /> : null}
 
-      <SkeletonZone waiting={isWaiting(qualityPoll.loading, quality, qualityPoll.error, qualityLink)} label="de la qualité" skeleton={<QualityBlockSkeleton />}>
-        {quality ? <ActionQualityBlock actionId={action.id} report={quality} /> : null}
-      </SkeletonZone>
-      {autonomyPoll.data && action.runner === 'claude' && !removed ? (
-        <AutonomyBlock actionId={action.id} label={action.label} state={autonomyPoll.data} onChanged={autonomyPoll.reload} />
-      ) : null}
-      {/* Action `cloud: true` d'un déport actif (ADR-0056) : la routine claude.ai planifie, pas le Planificateur. Une tâche
-          locale restée en place se montre quand même, pour pouvoir la retirer. */}
-      {action.cloud && !removed ? (
-        <>
-          <RoutineCloudBlock actionId={action.id} cloud={action.cloud} localTask={action.planning?.task?.enabled === true} />
-          {action.planning?.task ? <PlanningBlock actionId={action.id} planning={action.planning} /> : null}
-        </>
-      ) : action.planning && action.runner !== 'cloud-trigger' && !removed ? (
-        <PlanningBlock actionId={action.id} planning={action.planning} />
-      ) : null}
-
-      <section className="ordre__section" aria-labelledby={paramsTitleId}>
-        <h4 className="ordre__sub" id={paramsTitleId}>
-          Paramètres
-        </h4>
-        {shownParams.length === 0 ? (
-          <p className="launchform__none">
-            Cette action n’a aucun paramètre : il n’y a rien à remplir. Elle se lance aussi depuis la palette, touches{' '}
-            <span className="nowrap">
-              <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">K</kbd>
-            </span>
-            .
-          </p>
-        ) : (
-          <div className="launchform__fields">
-            {shownParams.map((param) => (
-              <ParamField
-                key={param.name}
-                param={param}
-                value={values[param.name] ?? ''}
-                error={isRetired(param.name) ? null : errors[param.name] || null}
-                disabled={busy || isRetired(param.name)}
-                retired={isRetired(param.name)}
-                fromSubject={proposed && Object.hasOwn(proposed.params, param.name) ? { value: proposed.params[param.name]!, step: proposed.declared?.includes(param.name) ? null : (stepLabel ?? proposed.stepId) } : undefined}
-                onChange={(value) => change(param.name, value)}
-              />
-            ))}
-          </div>
-        )}
-      </section>
-
-      {modelChoices.length > 0 ? (
-        <section className="ordre__section" aria-labelledby={modelTitleId}>
-          <h4 className="ordre__sub" id={modelTitleId}>
-            Modèle
+      {/* Avant de lancer (ancien pré-vol) : seuls les avertissements restent ; tout vert, la section disparaît. */}
+      {warnings.length > 0 ? (
+        <section className="ordre__section" aria-labelledby={beforeTitleId}>
+          <h4 className="ordre__sub" id={beforeTitleId}>
+            Avant de lancer
           </h4>
-          <div className="seg launchform__model" role="group" aria-labelledby={modelTitleId} aria-describedby={modelHintId}>
-            {modelChoices.map((option) => (
-              <button
-                key={option.value ?? 'defaut'}
-                type="button"
-                className="seg__item"
-                aria-pressed={model === option.value}
-                disabled={busy || removed}
-                onClick={() => setModel(option.value)}
-              >
-                {option.label}
-                {option.note ? <span className="launchform__model-note">{option.note}</span> : null}
-              </button>
+          <ul className="prevol">
+            {warnings.map((check) => (
+              <WarnLine key={check.key} check={check} />
             ))}
-          </div>
-          <p className="launchform__none" id={modelHintId}>
-            Le choix vaut pour ce run, ses suites et Rejouer. Les runs planifiés gardent le défaut.
-          </p>
+          </ul>
         </section>
       ) : null}
-
-      <section className="ordre__section" aria-labelledby={prevolTitleId}>
-        <h4 className="ordre__sub" id={prevolTitleId}>
-          Pré-vol
-        </h4>
-        <ul className="prevol">
-          {checks.map((check) => (
-            <CheckLine key={check.key} check={check} />
-          ))}
-          {chosen ? <CheckLine check={{ key: 'subject', state: 'ok', text: `Sujet actif : le run sera rattaché à « ${chosen.title} »` }} /> : null}
-        </ul>
-      </section>
 
       {failure ? (
         <div className="formalert" role="alert" tabIndex={-1} ref={alertRef} data-status={failure.status === 409 ? 'running' : 'error'}>
@@ -660,24 +623,23 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
         </div>
       ) : null}
 
+      {/* Lancer toujours plein (#131) : contouré, il se lisait comme désactivé. Les avertissements informent, le serveur tranche. */}
       <div className="launchform__bar">
         <div className="launchform__go">
           <button
             type="submit"
-            className={['btn', 'btn--big', 'launchform__launch', ready && !unavailable ? 'btn--primary is-charged' : null].filter(Boolean).join(' ')}
+            className="btn btn--big btn--primary launchform__launch"
             aria-disabled={unavailable ? true : undefined}
-            aria-describedby={`${prevolTitleId}-note`}
+            aria-describedby={noteId}
+            aria-keyshortcuts="Control+Enter"
           >
             {busy ? <Spinner /> : <BoltIcon />}
-            {busy ? 'Lancement…' : ready && !removed ? 'Prêt : lancer' : 'Lancer'}
+            {busy ? 'Lancement…' : 'Lancer'}
           </button>
-          <p className="btn-reason launchform__note" id={`${prevolTitleId}-note`} aria-live="polite">
+          <p className="btn-reason launchform__note" id={noteId} aria-live="polite">
             {note}
           </p>
         </div>
-        <Link to={actionsPath()} className="btn btn--ghost">
-          Annuler
-        </Link>
         {params.length > 0 ? (
           <span className="launchform__hint">
             <kbd className="kbd">Ctrl</kbd>
@@ -685,87 +647,129 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
           </span>
         ) : null}
       </div>
+
+      {/* Options, repliées : le défaut suffit pour lancer. Modèle, autonomie, planification, qualité, puis la plomberie. */}
+      <details className="launchopts">
+        <summary className="launchopts__sum">
+          <svg className="icon launchopts__chev" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+            <path d="m7.5 5 5 5-5 5" />
+          </svg>
+          Options
+          <small className="launchopts__list">{optionsList.join(', ')}</small>
+        </summary>
+        <div className="launchopts__body">
+          {modelChoices.length > 0 ? (
+            <section className="ordre__section" aria-labelledby={modelTitleId}>
+              <h4 className="ordre__sub" id={modelTitleId}>
+                Modèle
+              </h4>
+              <div className="seg launchform__model" role="group" aria-labelledby={modelTitleId} aria-describedby={modelHintId}>
+                {modelChoices.map((option) => (
+                  <button
+                    key={option.value ?? 'defaut'}
+                    type="button"
+                    className="seg__item"
+                    aria-pressed={model === option.value}
+                    disabled={busy || removed}
+                    onClick={() => setModel(option.value)}
+                  >
+                    {option.label}
+                    {option.note ? <span className="launchform__model-note">{option.note}</span> : null}
+                  </button>
+                ))}
+              </div>
+              <p className="launchform__none" id={modelHintId}>
+                Le choix vaut pour ce run, ses suites et Rejouer. Les runs planifiés gardent le défaut.
+              </p>
+            </section>
+          ) : null}
+          {withAutonomy && autonomyPoll.data ? (
+            <AutonomyBlock actionId={action.id} label={action.label} state={autonomyPoll.data} onChanged={autonomyPoll.reload} />
+          ) : null}
+          {/* Action `cloud: true` d'un déport actif (ADR-0056) : la routine claude.ai planifie, pas le Planificateur. Une tâche
+              locale restée en place se montre quand même, pour pouvoir la retirer. */}
+          {action.cloud && !removed ? (
+            <>
+              <RoutineCloudBlock actionId={action.id} cloud={action.cloud} localTask={action.planning?.task?.enabled === true} />
+              {action.planning?.task ? <PlanningBlock actionId={action.id} planning={action.planning} /> : null}
+            </>
+          ) : withPlanning && action.planning ? (
+            <PlanningBlock actionId={action.id} planning={action.planning} />
+          ) : null}
+          <SkeletonZone waiting={isWaiting(qualityPoll.loading, quality, qualityPoll.error, qualityLink)} label="de la qualité" skeleton={<QualityBlockSkeleton />}>
+            {quality ? <ActionQualityBlock actionId={action.id} report={quality} /> : null}
+          </SkeletonZone>
+          <dl className="launchopts__kv">
+            <dt>Identifiant</dt>
+            <dd className="mono">{action.id}</dd>
+            <dt>Fournisseur</dt>
+            <dd>{providerLabel(action.provider)}</dd>
+            {action.agent ? (
+              <>
+                <dt>Fiche d’agent</dt>
+                <dd className="mono" title="Fiche d’agent du fournisseur : elle plafonne les outils et fixe le modèle">
+                  {action.agent}
+                </dd>
+              </>
+            ) : null}
+          </dl>
+        </div>
+      </details>
     </form>
   );
 }
 
-/** « Claude · skill product-spec », « Script · script du fournisseur »… */
-function crew(action: ActionSummary) {
-  const runner = runnerLabel(action.runner);
-  if (action.agent) {
-    return (
-      <>
-        {runner} · agent <span className="mono" title="Fiche d'agent du fournisseur : elle plafonne les outils et fixe le modèle">{action.agent}</span>
-      </>
-    );
-  }
-  if (action.skill) {
-    return (
-      <>
-        {runner} · skill <span className="mono">{action.skill}</span>
-      </>
-    );
-  }
-  return `${runner} · ${action.runner === 'script' ? 'script du fournisseur' : action.runner === 'cloud-trigger' ? 'déclenchement cloud' : 'consigne du fournisseur'}`;
+/** « modèle Opus », « modèle de la fiche d’agent » : ce qui tournera, choix du lancement ou défaut de l'action ; null hors action claude. */
+function launchModelText(action: ActionSummary, model: ModelChoice | null): string | null {
+  if (model !== null) return `modèle ${modelLabel(model)}`;
+  const fallback = action.modelDefault;
+  if (!fallback) return null;
+  if (fallback.kind === 'named') return `modèle ${modelLabel(fallback.name)}`;
+  return fallback.kind === 'agent' ? 'modèle de la fiche d’agent' : 'modèle de Claude Code';
 }
 
-/** Fiche de l'action : exécutant, dernier résultat (lien vers le CR), et pour une action planifiée son passage. */
-function Fiche({ action, last, planned, now }: { action: ActionSummary; last: LastResult | null; planned: PlannedView | null | undefined; now: number }) {
+/**
+ * Exécutant en clair (#131) : « Skill : product-spec » pour une action qui appelle un skill, le nom qui sert aussi en
+ * session Claude hors d'iZy OS ; sinon « Consigne » ou « Script », selon le runner.
+ */
+function Runner({ action }: { action: ActionSummary }) {
+  if (action.skill) {
+    return (
+      <span className="ordre__runner">
+        Skill : <code className="ordre__code">{action.skill}</code>
+      </span>
+    );
+  }
+  return <span className="ordre__runner">{action.runner === 'script' ? 'Script' : action.runner === 'cloud-trigger' ? 'Déclencheur cloud' : 'Consigne'}</span>;
+}
+
+/** Ligne sous « Ce que fait cette action » : l'exécutant, puis le dernier résultat en lien vers son CR. */
+function Fiche({ action, last, now }: { action: ActionSummary; last: LastResult | null; now: number }) {
   return (
-    <>
-      <dl className="ordre__fiche">
-        <div>
-          <dt>Exécutant</dt>
-          <dd>{crew(action)}</dd>
-        </div>
-        <div>
-          <dt>Dernier résultat</dt>
-          <dd>
-            {last ? (
-              <Link to={runPath(last.id)} className="ordre__last">
-                <StatusBadge status={last.status} />
-                <time className="num" dateTime={last.at} title={formatDate(last.at)}>
-                  {formatWhen(last.at, now)}
-                </time>
-                <span className="visually-hidden"> : ouvrir le CR</span>
-              </Link>
-            ) : (
-              <span className="quiet">aucun run connu</span>
-            )}
-          </dd>
-        </div>
-        {planned ? (
-          <>
-            <div>
-              <dt>Prochain passage</dt>
-              <dd>
-                <NextPassage planned={planned} now={now} />
-              </dd>
-            </div>
-            <div>
-              <dt>Tâche planifiée</dt>
-              <dd className="mono ordre__task" title="Tâche du Planificateur de tâches Windows">
-                {planned.task}
-              </dd>
-            </div>
-          </>
-        ) : null}
-      </dl>
-      {planned?.missed ? (
-        <p className="ordre__missed">
-          <StatusGlyph status="TIMEOUT" />
-          <span>
-            Passage manqué {formatWhen(planned.missed.at, now)}, code <span className="mono">{planned.missed.code}</span> : aucun run n’a suivi.
-          </span>
-        </p>
-      ) : null}
-    </>
+    <p className="ordre__facts">
+      <Runner action={action} />
+      <span className="ordre__lastline">
+        Dernier résultat{' '}
+        {last ? (
+          <Link to={runPath(last.id)} className="ordre__last">
+            <StatusBadge status={last.status} />
+            <time className="num" dateTime={last.at} title={formatDate(last.at)}>
+              {formatWhen(last.at, now)}
+            </time>
+            <span className="visually-hidden"> : ouvrir le CR</span>
+          </Link>
+        ) : (
+          <span className="quiet">aucun run connu</span>
+        )}
+      </span>
+    </p>
   );
 }
 
 /**
- * Lancement (DESIGN.md) : plaque d'en-tête, case du runner et titre, fiche, paramètres, pré-vol, bouton.
- * La dernière version vue de l'action reste affichée si elle quitte le registre (saisie gardée, Lancer indisponible).
+ * Lancement (DESIGN.md ; épuré par #131) : plaque, titre, ce que fait l'action (première phrase, « Plus »), exécutant et
+ * dernier résultat, puis paramètres, sujet, « Avant de lancer », Lancer et les options repliées. La dernière version vue de
+ * l'action reste affichée si elle quitte le registre (saisie gardée, Lancer indisponible).
  */
 function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
   const { data, error, loading, activity, activeCount, now } = ctx;
@@ -804,7 +808,6 @@ function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
         <h2 className="ordre__plate-title" id={plateId}>
           Lancement
         </h2>
-        {action ? <span className="ordre__provider">{providerLabel(action.provider)}</span> : null}
       </div>
 
       <SkeletonZone waiting={isWaiting(loading, data, error, link)} label="de l’action" skeleton={<FormSkeleton />}>
@@ -819,30 +822,18 @@ function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
 
       {action ? (
         <header className="ordre__head">
-          <Slot size={52}>
-            <RunnerIcon runner={action.runner} />
-          </Slot>
-          <div className="ordre__id">
-            <h3 className="ordre__title" ref={setTitle} tabIndex={-1}>
-              {action.label}
-            </h3>
-            <p className="ordre__slug mono">{action.id}</p>
-          </div>
+          <h3 className="ordre__title" ref={setTitle} tabIndex={-1}>
+            {action.label}
+          </h3>
+          {/* Description ou texte du fournisseur (ADR-0034, ADR-0040) : texte brut, jamais interprété ; « Plus » déplie le reste. */}
+          <ActionWhatText action={action} journeys={data?.journeys ?? []} />
         </header>
       ) : null}
-
-      {/* Description du fournisseur (ADR-0034, D106) : texte brut, en entier, jamais interprété. */}
-      {action?.description ? <p className="ordre__desc">{action.description}</p> : null}
-
-      {/* Infobulle d'action en encadré dépliable, replié par défaut (ADR-0040, #120) : Départ, Déroulé, Arrivée. */}
-      {action ? <ActionBrief action={action} journeys={data?.journeys ?? []} /> : null}
 
       {action && action.runner === 'cloud-trigger' ? (
         <div className="empty ordre__cloud">
           <p className="empty__title">Cette action se lit, elle ne se lance pas.</p>
-          <p className="empty__text">
-            Son déclencheur cloud a sa carte sur le <Link to={dashboardPath()}>Dashboard</Link>.
-          </p>
+          <p className="empty__text">Son déclencheur cloud a sa carte dans le bloc Planifiées de la liste.</p>
         </div>
       ) : null}
 
@@ -855,7 +846,7 @@ function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
 
       {action && isLaunchable(action) ? (
         <>
-          <Fiche action={action} last={last} planned={action.planned} now={now} />
+          <Fiche action={action} last={last} now={now} />
           {removed ? (
             <div className="formremoved" role="status">
               <strong className="formremoved__title">
@@ -884,7 +875,7 @@ function LaunchOrder({ id, ctx }: { id: string; ctx: ActionsContext }) {
   );
 }
 
-/** `/actions/:id` : l'écran Actions, action choisie dans le panneau Lancement. */
+/** `/actions/:id` : l'écran Lancer, action choisie dans le panneau Lancement. */
 export function ActionFormView({ id }: { id: string }) {
   return <ActionsScreen selectedId={id} renderOrder={(ctx) => <LaunchOrder id={id} ctx={ctx} />} />;
 }

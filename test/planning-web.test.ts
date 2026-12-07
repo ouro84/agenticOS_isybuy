@@ -132,10 +132,10 @@ describe('postSchedule', () => {
 
 describe('câblage', () => {
   const read = (file: string) => readFileSync(join(WEB, file), 'utf8');
-  it('la fiche monte le bloc après l’autonomie et avant les paramètres, jamais pour une action cloud-trigger', () => {
+  it('la fiche monte le bloc dans les options repliées, après l’autonomie, jamais pour une action cloud-trigger (#131)', () => {
     const form = read('components/ActionFormView.tsx');
     const at = form.indexOf('<PlanningBlock');
-    assert.ok(at > form.indexOf('<AutonomyBlock') && at < form.indexOf('aria-labelledby={paramsTitleId}'));
+    assert.ok(at > form.indexOf('className="launchopts"') && at > form.indexOf('<AutonomyBlock'));
     assert.match(form, /action\.runner !== 'cloud-trigger'/);
   });
   it('le CSS n’emploie que le préfixe planif, jamais sched', () => {

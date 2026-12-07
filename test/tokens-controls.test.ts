@@ -24,12 +24,10 @@ const rel = (f: string): string => relative(WEB, f).replace(/\\/g, '/');
 const LISTE_BLANCHE_34PX: Record<string, number> = {
   // Largeur de colonne du relevé (.history-releve__col : flex-basis et min-width), retouchée au lot 7.
   'history.css': 2,
-  // Colonne de grille de la ligne de routine (--crow-cols, 5 déclarations) et de l'en-tête d'étape : largeur de colonne.
-  'actions.css': 6,
+  // Colonne de grille de la ligne d'action (--crow-cols, en bureau et en étroit) et de l'en-tête d'étape : largeur de colonne.
+  'actions.css': 3,
   // Pictogramme de l'état calme de l'accueil (largeur et hauteur d'une icône, pas d'un contrôle).
   'home.css': 2,
-  // Épingle du CR : position `bottom`.
-  'run.css': 1,
   // Pastille de fil (.sgl) de la chronologie : avatar carré à largeur et hauteur.
   'subjects.css': 2,
   // Suivi post-livraison (#159) : pictogramme du verdict (taille de glyphe, largeur et hauteur), corps des chiffres de tête et du verdict en mobile, hauteur de la mini-courbe d'un geste. Aucun n'est un contrôle.

@@ -1,5 +1,6 @@
-// Écran Actions (« Le QG d'iZy ») : calculs sans React ni DOM. Dernier résultat et run en cours par action, pré-vol
-// du lancement, recharge et compte à rebours d'une action planifiée, fenêtre de la carte des passages.
+// Écran Lancer (ancien écran Actions, « Le QG d'iZy » ; #131) : calculs sans React ni DOM. Dernier résultat et run en
+// cours par action, vérifications « Avant de lancer », recharge et compte à rebours d'une action planifiée, fenêtre de la
+// carte des passages, blocs de la liste.
 import type { ActionsJourney, ActionSummary, PlannedView, RunStatus, RunSummary } from './api.ts';
 import { formatAgo, formatWhen, plural, statusLabel } from './format.ts';
 import { matchesPattern } from './launch.ts';
@@ -68,12 +69,12 @@ export function lastResultOf(action: ActionSummary, activity: ActionActivity): L
   return Date.parse(fromList.at) > Date.parse(planned.at) ? fromList : plannedResult;
 }
 
-// ---------- Pré-vol ----------
+// ---------- Avant de lancer ----------
 
 export type CheckState = 'ok' | 'warn' | 'ko';
 
-export interface PreflightCheck {
-  key: 'required' | 'format' | 'duplicate' | 'slot' | 'subject';
+export interface LaunchCheck {
+  key: 'required' | 'format' | 'duplicate' | 'slot' | 'missed';
   state: CheckState;
   text: string;
   /** Run en cause (doublon en cours), pour un lien. */
@@ -82,7 +83,7 @@ export interface PreflightCheck {
 
 type Param = ActionSummary['params'][number];
 
-export interface PreflightInput {
+export interface LaunchCheckInput {
   params: readonly Param[];
   values: Readonly<Record<string, string>>;
   /** Run EN_COURS de cette action. */
@@ -97,16 +98,17 @@ export interface PreflightInput {
 const names = (list: readonly Param[]): string => list.map((param) => humanize(param.name)).join(', ');
 
 /**
- * Quatre vérifications avant le lancement (DESIGN.md, « Pré-vol ») : paramètres obligatoires remplis, format des
- * valeurs, doublon (run de l'action en cours, passage planifié ou run sans paramètre de moins de 2 h), créneau libre.
- * Le pré-vol informe : il ne bloque rien, le serveur fait foi.
+ * Vérifications « Avant de lancer » (#131, ancien pré-vol) : paramètres obligatoires remplis, format des valeurs, doublon
+ * (run de l'action en cours, passage planifié ou run sans paramètre de moins de 2 h), créneau libre, et un passage planifié
+ * manqué quand il y en a un. Elles informent : rien n'est bloqué, le serveur fait foi. L'écran n'en montre que les
+ * avertissements (`launchWarnings`).
  */
-export function preflight({ params, values, running, activeCount, planned, last, now }: PreflightInput): PreflightCheck[] {
+export function launchChecks({ params, values, running, activeCount, planned, last, now }: LaunchCheckInput): LaunchCheck[] {
   const filled = (param: Param): boolean => (values[param.name] ?? '').trim() !== '';
 
   const required = params.filter((param) => param.required);
   const missing = required.filter((param) => !filled(param));
-  const requiredCheck: PreflightCheck =
+  const requiredCheck: LaunchCheck =
     required.length === 0
       ? { key: 'required', state: 'ok', text: 'Aucun paramètre obligatoire' }
       : {
@@ -120,7 +122,7 @@ export function preflight({ params, values, running, activeCount, planned, last,
   const patterned = params.filter((param) => param.pattern);
   const checked = patterned.filter(filled);
   const wrong = checked.filter((param) => !matchesPattern(param.pattern ?? '', values[param.name] ?? ''));
-  const formatCheck: PreflightCheck =
+  const formatCheck: LaunchCheck =
     patterned.length === 0
       ? { key: 'format', state: 'ok', text: 'Aucun format imposé' }
       : wrong.length > 0
@@ -133,7 +135,7 @@ export function preflight({ params, values, running, activeCount, planned, last,
   const soon = Number.isFinite(next) && next >= now && next - now < DUPLICATE_WINDOW_MS;
   const lastAt = last ? Date.parse(last.at) : Number.NaN;
   const recent = params.length === 0 && Number.isFinite(lastAt) && now - lastAt < DUPLICATE_WINDOW_MS;
-  let duplicate: PreflightCheck;
+  let duplicate: LaunchCheck;
   if (running) {
     duplicate = {
       key: 'duplicate',
@@ -152,16 +154,25 @@ export function preflight({ params, values, running, activeCount, planned, last,
   }
 
   const free = activeCount < MAX_SLOTS;
-  const slot: PreflightCheck = {
+  const slot: LaunchCheck = {
     key: 'slot',
     state: free ? 'ok' : 'warn',
     text: `Agents au travail : ${Math.min(activeCount, MAX_SLOTS)} sur ${MAX_SLOTS}, ${free ? 'un créneau est libre' : 'le run attendra en file'}`,
   };
 
-  return [requiredCheck, formatCheck, duplicate, slot];
+  const checks = [requiredCheck, formatCheck, duplicate, slot];
+  if (planned?.missed) {
+    checks.push({
+      key: 'missed',
+      state: 'warn',
+      text: `Passage planifié manqué ${formatWhen(planned.missed.at, now)}, code ${planned.missed.code} : aucun run n’a suivi`,
+    });
+  }
+  return checks;
 }
 
-export const preflightReady = (checks: readonly PreflightCheck[]): boolean => checks.every((check) => check.state === 'ok');
+/** Ce que « Avant de lancer » affiche : les seuls points qui ne sont pas verts, dans l'ordre des vérifications. */
+export const launchWarnings = (checks: readonly LaunchCheck[]): LaunchCheck[] => checks.filter((check) => check.state !== 'ok');
 
 // ---------- Action planifiée ----------
 
@@ -214,7 +225,7 @@ export function mapPosition(frame: MapWindow, time: number): number | null {
   return ((time - frame.start) / (frame.end - frame.start)) * 100;
 }
 
-// ---------- Blocs par étape de parcours (#79, ADR-0034) ----------
+// ---------- Défaut récent (#79, ADR-0034) ----------
 
 /** Un défaut compte pendant 14 jours : un échec, un arrêt ou un passage manqué plus ancien se lit dans l'historique. */
 export const RECENT_DEFECT_MS = 14 * 86_400_000;
@@ -336,7 +347,20 @@ export function matchesActionFilters(action: ActionSummary, filters: ActionFilte
 
 // ---------- Blocs ----------
 
-export type ActionBlockKind = 'a-regarder' | 'planifiees' | 'parcours' | 'a-la-demande';
+/**
+ * Fournisseur des actions d'iZy OS lui-même (valeur stockée, voir provider.ts) : rétention, paquets et rapatriement cloud,
+ * santé des connecteurs. Une donnée du registre, jamais un nom d'action (coquille neutre, ADR-0001).
+ */
+const OS_PROVIDER = 'AgenticOS';
+
+/**
+ * Action de maintenance (#131) : une action d'iZy OS lui-même, ou une action qui lit l'état d'une autre (`state_of`, l'état
+ * du brief par exemple). Elle se range dans « Maintenance », repliée : Arnaud ne la lance pas pour son travail.
+ */
+export const isMaintenance = (action: Pick<ActionSummary, 'provider' | 'stateOf'>): boolean =>
+  action.provider === OS_PROVIDER || (action.stateOf ?? null) !== null;
+
+export type ActionBlockKind = 'a-regarder' | 'parcours' | 'a-la-demande' | 'planifiees' | 'maintenance';
 
 export interface ActionBlockEntry {
   action: ActionSummary;
@@ -348,28 +372,13 @@ export interface ActionBlockEntry {
   defect: Defect | null;
 }
 
-/** Point de la route d'un bloc parcours, dans l'ordre des étapes. */
-export interface ActionRouteStop {
-  step: { id: string; label: string };
-  /**
-   * `action` : au moins une entrée lançable ; `jalon` : étape sans action (ou dont l'action a quitté le registre) ;
-   * `hors-lancement` : action non lançable depuis cet écran (`questionsOnly`, déclencheur cloud). Les deux derniers se
-   * rendent en filigrane.
-   */
-  kind: 'action' | 'jalon' | 'hors-lancement';
-  /** Vide pour `jalon` et `hors-lancement`. */
-  entries: ActionBlockEntry[];
-}
-
 export interface ActionBlock {
-  /** `a-regarder`, `planifiees`, `parcours:<id>`, `a-la-demande`. */
+  /** `a-regarder`, `parcours:<id>`, `a-la-demande`, `planifiees`, `maintenance`. */
   key: string;
   kind: ActionBlockKind;
   label: string;
-  /** Bloc `planifiees` : se rend en cartes ; les entrées sont inchangées. */
+  /** Bloc parcours : une entrée par étape qui porte une action lançable, dans l'ordre des étapes. */
   entries: ActionBlockEntry[];
-  /** Bloc parcours seulement : toutes les étapes dans l'ordre, jalons compris ; `[]` quand `filtering`. */
-  route?: ActionRouteStop[];
 }
 
 export interface ActionBlocksInput {
@@ -378,7 +387,7 @@ export interface ActionBlocksInput {
   journeys: readonly ActionsJourney[];
   activity: Map<string, ActionActivity>;
   now: number;
-  /** `q`, `provider` ou `planned` posé : ni bloc « À regarder », ni jalons dans `route`. */
+  /** `q`, `provider` ou `planned` posé : pas de bloc « À regarder ». */
   filtering: boolean;
 }
 
@@ -388,13 +397,15 @@ const nextPassageOf = (action: ActionSummary): number => {
 };
 
 /**
- * Blocs de l'écran Actions, dans l'ordre : « À regarder » (défaut récent, absent sous filtre), « Planifiées »
- * (prochain passage croissant), un bloc par parcours (une entrée par étape à action lançable) et « À la demande ».
- * Une action portée par plusieurs étapes sort sous chacune (`alsoIn`) ; les blocs vides sont omis.
+ * Blocs de l'écran Lancer (#131), dans l'ordre de lecture : « À regarder » (défaut récent, absent sous filtre), un bloc par
+ * parcours (seulement les étapes qui portent une action lançable : un jalon n'a rien à lancer), « À la demande » (ni
+ * planifiée, ni portée par une étape, ni de maintenance), puis les deux blocs que l'écran replie : « Planifiées »
+ * (toutes les actions planifiées, prochain passage croissant) et « Maintenance » (`isMaintenance`, ordre du registre).
+ * Une action peut sortir dans plusieurs blocs (étapes, Planifiées, Maintenance) ; les blocs vides sont omis.
  */
 export function actionBlocks({ actions, journeys, activity, now, filtering }: ActionBlocksInput): ActionBlock[] {
   const launchable = actions.filter(isLaunchable);
-  const byId = new Map(actions.map((action) => [action.id, action]));
+  const byId = new Map(launchable.map((action) => [action.id, action]));
 
   const carriers = new Map<string, { journey: ActionsJourney; step: ActionsJourney['steps'][number] }[]>();
   for (const journey of journeys) {
@@ -424,6 +435,25 @@ export function actionBlocks({ actions, journeys, activity, now, filtering }: Ac
     }
   }
 
+  for (const journey of journeys) {
+    const entries: ActionBlockEntry[] = [];
+    for (const step of journey.steps) {
+      const action = step.actionId ? byId.get(step.actionId) : undefined;
+      if (!action) continue;
+      const stop = { id: step.id, label: step.label };
+      const alsoIn = (carriers.get(action.id) ?? [])
+        .filter((carrier) => carrier.journey !== journey || carrier.step !== step)
+        .map((carrier) => `${carrier.step.label}, parcours ${carrier.journey.label}`);
+      entries.push({ action, step: stop, alsoIn, defect: null });
+    }
+    if (entries.length > 0) blocks.push({ key: `parcours:${journey.id}`, kind: 'parcours', label: journey.label, entries });
+  }
+
+  const onDemand = launchable.filter((action) => !action.planned && !carriers.has(action.id) && !isMaintenance(action));
+  if (onDemand.length > 0) {
+    blocks.push({ key: 'a-la-demande', kind: 'a-la-demande', label: 'À la demande', entries: onDemand.map(plain) });
+  }
+
   const scheduled = launchable
     .filter((action) => action.planned)
     .sort((a, b) => {
@@ -435,25 +465,9 @@ export function actionBlocks({ actions, journeys, activity, now, filtering }: Ac
     blocks.push({ key: 'planifiees', kind: 'planifiees', label: 'Planifiées', entries: scheduled.map(plain) });
   }
 
-  for (const journey of journeys) {
-    const route: ActionRouteStop[] = journey.steps.map((step) => {
-      const stop = { id: step.id, label: step.label };
-      const action = step.actionId ? byId.get(step.actionId) : undefined;
-      if (!action) return { step: stop, kind: 'jalon', entries: [] };
-      if (!isLaunchable(action)) return { step: stop, kind: 'hors-lancement', entries: [] };
-      const alsoIn = (carriers.get(action.id) ?? [])
-        .filter((carrier) => carrier.journey !== journey || carrier.step !== step)
-        .map((carrier) => `${carrier.step.label}, parcours ${carrier.journey.label}`);
-      return { step: stop, kind: 'action', entries: [{ action, step: stop, alsoIn, defect: null }] };
-    });
-    const entries = route.flatMap((stop) => stop.entries);
-    if (entries.length === 0) continue;
-    blocks.push({ key: `parcours:${journey.id}`, kind: 'parcours', label: journey.label, entries, route: filtering ? [] : route });
-  }
-
-  const onDemand = launchable.filter((action) => !action.planned && !carriers.has(action.id));
-  if (onDemand.length > 0) {
-    blocks.push({ key: 'a-la-demande', kind: 'a-la-demande', label: 'À la demande', entries: onDemand.map(plain) });
+  const upkeep = launchable.filter(isMaintenance);
+  if (upkeep.length > 0) {
+    blocks.push({ key: 'maintenance', kind: 'maintenance', label: 'Maintenance', entries: upkeep.map(plain) });
   }
   return blocks;
 }
@@ -465,22 +479,38 @@ export function lastPassageText(result: LastResult | null, now: number): string 
   return result ? `${statusLabel(result.status)} · ${formatAgo(result.at, now)}` : 'Jamais lancée';
 }
 
+/** Prochain passage daté d'une liste d'actions planifiées (tâche active, date à venir) ; null sans passage prévu. */
+function soonest(actions: readonly ActionSummary[], now: number): { action: ActionSummary; at: string } | null {
+  let best: { action: ActionSummary; at: string } | null = null;
+  let bestTime = Number.POSITIVE_INFINITY;
+  for (const action of actions) {
+    const planned = action.planned;
+    if (!planned || planned.state === 'Disabled' || !planned.nextRunAt) continue;
+    const time = Date.parse(planned.nextRunAt);
+    if (Number.isFinite(time) && time >= now && time < bestTime) {
+      best = { action, at: planned.nextRunAt };
+      bestTime = time;
+    }
+  }
+  return best;
+}
+
 /** Bandeau replié de la carte des passages : « Carte des passages · 3 planifiées, prochain passage dans 12 min ». */
 export function passMapSummary(actions: readonly ActionSummary[], now: number): string {
   const scheduled = actions.filter((action) => action.planned);
   if (scheduled.length === 0) return 'Carte des passages · aucune planifiée';
-  let next: string | null = null;
-  let nextTime = Number.POSITIVE_INFINITY;
-  for (const { planned } of scheduled) {
-    if (!planned || planned.state === 'Disabled' || !planned.nextRunAt) continue;
-    const time = Date.parse(planned.nextRunAt);
-    if (Number.isFinite(time) && time >= now && time < nextTime) {
-      next = planned.nextRunAt;
-      nextTime = time;
-    }
-  }
+  const next = soonest(scheduled, now);
   const head = `Carte des passages · ${plural(scheduled.length, 'planifiée', 'planifiées')}`;
   if (!next) return `${head}, aucun passage prévu`;
-  const left = countdown(next, now);
+  const left = countdown(next.at, now);
   return left === 'maintenant' ? `${head}, prochain passage maintenant` : `${head}, prochain passage dans ${left}`;
+}
+
+/** Bandeau replié du bloc Planifiées (#131) : « 11 actions · la prochaine dans 16 min : Sonde d'agenda ». */
+export function scheduledSummary(actions: readonly ActionSummary[], now: number): string {
+  const head = plural(actions.length, 'action', 'actions');
+  const next = soonest(actions, now);
+  if (!next) return `${head} · aucun passage prévu`;
+  const left = countdown(next.at, now);
+  return `${head} · la prochaine ${left === 'maintenant' ? 'maintenant' : `dans ${left}`} : ${next.action.label}`;
 }

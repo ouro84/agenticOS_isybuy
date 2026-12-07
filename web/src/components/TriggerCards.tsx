@@ -1,4 +1,3 @@
-import { providerLabel } from '../provider.ts';
 import { useEffect, useState } from 'react';
 import type { ActionSummary, StateRunRef } from '../api.ts';
 import { formatAgo, formatDate } from '../format.ts';
@@ -39,7 +38,8 @@ function ReadState({ read, now }: { read: StateRunRef; now: number }) {
   );
 }
 
-function TriggerCard({ action, now }: { action: ActionSummary; now: number }) {
+function TriggerCard({ action, now, level }: { action: ActionSummary; now: number; level: 'h3' | 'h5' }) {
+  const Title = level;
   const read = action.stateRun;
   const reading = read !== null && read.status === 'EN_COURS';
   const titleId = `trigger-${action.id}`;
@@ -48,12 +48,13 @@ function TriggerCard({ action, now }: { action: ActionSummary; now: number }) {
     <li className="trigger" aria-labelledby={titleId}>
       <div className="trigger__head">
         <div className="trigger__id">
-          <h3 className="trigger__title" id={titleId}>
+          <Title className="trigger__title" id={titleId}>
             {action.label}
-          </h3>
+          </Title>
+          {/* Le fournisseur reste dans les détails techniques (#131) : la carte dit ce qu'est l'action. */}
           <p className="trigger__provider">
             <CloudIcon />
-            {providerLabel(action.provider)}
+            Déclencheur cloud
           </p>
         </div>
         {action.url ? (
@@ -96,21 +97,37 @@ function TriggerCard({ action, now }: { action: ActionSummary; now: number }) {
 }
 
 /**
- * Déclencheurs cloud de l'accueil : un panneau, une carte par action cloud-trigger du registre (fournisseur, horaire,
- * dernière lecture d'état, lien vers la page du déclencheur). Rien à afficher sans cloud-trigger.
+ * Déclencheurs cloud : une carte par action cloud-trigger du registre (horaire, dernière lecture d'état, lien vers la page
+ * du déclencheur). Rien à afficher sans cloud-trigger. `embedded` (#131) : dans le bloc Planifiées de l'écran Lancer, une
+ * sous-section titrée au lieu d'un panneau ; sinon un panneau, comme sur l'accueil.
  */
-export function TriggerCards() {
+export function TriggerCards({ embedded = false }: { embedded?: boolean }) {
   const { data } = useActions();
   const now = useNow();
   const triggers = (data?.items ?? []).filter((action) => action.runner === 'cloud-trigger');
   if (triggers.length === 0) return null;
+
+  if (embedded) {
+    return (
+      <section className="triggers triggers--embedded" aria-labelledby="triggers-embedded-title">
+        <h4 className="triggers__sub" id="triggers-embedded-title">
+          Déclencheurs cloud <span className="triggers__count">{triggers.length} hors du poste, ils se lisent et ne se lancent pas d’ici</span>
+        </h4>
+        <ul className="triggers__list">
+          {triggers.map((action) => (
+            <TriggerCard key={action.id} action={action} now={now} level="h5" />
+          ))}
+        </ul>
+      </section>
+    );
+  }
 
   return (
     <Panel className="triggers" aria-labelledby="triggers-title">
       <ZoneHeader title="Déclencheurs cloud" id="triggers-title" unit={`${triggers.length} hors du poste`} />
       <ul className="triggers__list">
         {triggers.map((action) => (
-          <TriggerCard key={action.id} action={action} now={now} />
+          <TriggerCard key={action.id} action={action} now={now} level="h3" />
         ))}
       </ul>
     </Panel>

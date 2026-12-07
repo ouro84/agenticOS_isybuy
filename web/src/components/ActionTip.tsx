@@ -1,12 +1,12 @@
 // Infobulle d'action (ADR-0040, #120) : Départ, Déroulé, Arrivée. Un seul composant de contenu (`ActionTipContent`),
-// rendu à trois endroits : infobulle d'une ligne de l'écran Actions et d'une étape de la frise d'un sujet (`ActionTip`),
-// encadré dépliable du formulaire de lancement (`ActionBrief`). L'infobulle ne contient aucun élément interactif (son
+// rendu à trois endroits : infobulle d'une ligne de l'écran Lancer et d'une étape de la frise d'un sujet (`ActionTip`),
+// « Ce que fait cette action » sous le titre de la fiche (`ActionWhatText`, #131). L'infobulle ne contient aucun élément interactif (son
 // ancre est un lien ou un onglet) ; tout texte du registre est rendu en nœud texte, jamais interprété.
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FocusEvent, KeyboardEvent, MouseEvent, ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import type { ActionsJourney, ActionSummary } from '../api.ts';
-import { actionTipLead, actionTipParts, hasActionTip, tipPlacement } from '../actionTip.ts';
+import { actionTipLead, actionTipParts, actionWhat, hasActionTip, tipPlacement } from '../actionTip.ts';
 import type { ActionTipPart, TipPlacement } from '../actionTip.ts';
 import '../actionTip.css';
 
@@ -202,21 +202,32 @@ export function ActionTip({ action, journeys, children }: TipProps) {
   );
 }
 
-/** Encadré dépliable du formulaire de lancement : même contenu, replié par défaut ; rien sans contenu. */
-export function ActionBrief({ action, journeys }: { action: ActionSummary; journeys: readonly ActionsJourney[] }) {
-  const parts = useMemo(() => actionTipParts(action, journeys), [action, journeys]);
-  if (parts.length === 0) return null;
+/**
+ * « Ce que fait cette action » sous le titre de la fiche (#131) : la première phrase visible, puis « Plus », qui déplie la
+ * suite du texte et les parties Départ, Déroulé, Arrivée ; « Moins » replie. Rien sans contenu.
+ */
+export function ActionWhatText({ action, journeys }: { action: ActionSummary; journeys: readonly ActionsJourney[] }) {
+  const what = useMemo(() => actionWhat(action, journeys), [action, journeys]);
+  const [open, setOpen] = useState(false);
+  const bodyId = `awhat-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
+  const more = what.rest !== null || what.parts.length > 0;
+  if (what.first === null && !more) return null;
+  const toggle = more ? (
+    <button type="button" className="awhat__more" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
+      {open ? 'Moins' : what.first === null ? 'Ce que fait cette action' : 'Plus'}
+      {what.first !== null ? <span className="visually-hidden"> sur ce que fait cette action</span> : null}
+    </button>
+  ) : null;
   return (
-    <details className="abrief">
-      <summary className="abrief__summary">
-        <svg className="icon abrief__chev" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-          <path d="m7.5 5 5 5-5 5" />
-        </svg>
-        Ce que fait cette action
-      </summary>
-      <div className="abrief__body">
-        <ActionTipContent parts={parts} />
+    <div className="awhat">
+      <p className="awhat__lead">
+        {what.first}
+        {open && what.rest !== null ? ` ${what.rest}` : null}
+        {toggle ? <> {toggle}</> : null}
+      </p>
+      <div className="awhat__body" id={bodyId} hidden={!open || what.parts.length === 0}>
+        {open && what.parts.length > 0 ? <ActionTipContent parts={what.parts} /> : null}
       </div>
-    </details>
+    </div>
   );
 }
