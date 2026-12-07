@@ -18,6 +18,7 @@ import { PREPARE_DIR_NAME, runPrepare } from '../runners/prepare.ts';
 import { runScript } from '../runners/script.ts';
 import type { ScriptResult } from '../runners/script.ts';
 import { SUBJECT_ID_PATTERN } from '../registry/schema.ts';
+import { readActionSnapshot } from '../registry/snapshot.ts';
 import { activeSubjectsBlock, followupSubjectsBlock } from '../subjects/active-context.ts';
 import { subjectContextFor } from '../subjects/attachments.ts';
 import { declinedPieceIds } from '../server/pieces.ts';
@@ -350,14 +351,18 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
       return;
     }
     const meta = readMeta(id);
-    const { action } = meta;
     const startedAt = meta.startedAt!;
     const outputs = (target: Action) => ({ outputs: collectOutputs(target, startedAt) });
 
-    if (!existsSync(action.cwd) || !statSync(action.cwd).isDirectory()) {
-      fail(`dossier de travail introuvable : ${action.cwd}`);
+    if (!existsSync(meta.action.cwd) || !statSync(meta.action.cwd).isDirectory()) {
+      fail(`dossier de travail introuvable : ${meta.action.cwd}`);
       return;
     }
+    // Instantané relu d'un meta.json synchronisé, donc modifiable (ADR-0015, ADR-0019) : revalidé une fois, avant tout
+    // lancement (étape de préparation comprise). Un refus finit en ECHEC avec sa raison, comme un refus du runner.
+    const snapshot = readActionSnapshot(meta.action, { hasParent: Boolean(meta.parentRunId) });
+    if (!snapshot.ok) throw new LaunchError(snapshot.problem);
+    const { action } = snapshot;
 
     watch = watchStop(id);
     const common = {
@@ -390,9 +395,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
         // Étape de préparation (ADR-0019) : avant claude, jamais rejouée par une suite (buildContinuation la retire).
         let preparedDir: string | undefined;
         if (action.prepare !== undefined) {
-          // Une suite ne prépare jamais (buildContinuation retire l'étape) : un `prepare` dans l'instantané d'une suite
-          // vient d'un meta.json modifié. Refus net, sans lancer ni le script ni claude.
-          if (meta.parentRunId) throw new LaunchError('préparation refusée : une suite ne rejoue jamais l’étape de préparation');
+          // Une suite ne prépare jamais : un `prepare` dans l'instantané d'une suite a été refusé par readActionSnapshot.
           const prepared = await prepareStep(id, action as ClaudeAction & { prepare: PrepareStep }, common);
           if (prepared === null) return;
           preparedDir = prepared;
