@@ -100,17 +100,18 @@ export function loadFederation(input: FederationInput, hooks: FederationHooks): 
     if (explicitKeys.has(pathIdentity(manifest))) continue;
     const probe = hooks.probe(manifest);
     const status: ProviderStatus = { name: probe.name, dir, manifest, source: 'decouvert', state: 'en-attente', actions: probe.actions };
+    const decision = decisionFor(input.consent, probe.name, dir);
+    // Un dossier refusé est tu (D392) : il ne prend pas le nom, l'autre dossier du même nom concourt normalement.
+    if (decision === 'refuse') {
+      providers.push({ ...status, state: 'refuse' });
+      continue;
+    }
     const winner = winners.get(probe.name);
     if (winner !== undefined) {
       providers.push({ ...status, state: 'ecarte', reason: `nom « ${probe.name} » déjà pris par le fournisseur de ${winner}` });
       continue;
     }
     winners.set(probe.name, dir);
-    const decision = decisionFor(input.consent, probe.name, dir);
-    if (decision === 'refuse') {
-      providers.push({ ...status, state: 'refuse' });
-      continue;
-    }
     if (decision === 'accepte') hooks.load(manifest);
     if (probe.state !== 'ok') providers.push({ ...status, state: 'invalide', ...(probe.reason !== undefined && { reason: probe.reason }) });
     else providers.push({ ...status, state: decision === 'accepte' ? 'charge' : 'en-attente' });

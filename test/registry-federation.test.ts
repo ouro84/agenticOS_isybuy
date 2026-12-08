@@ -162,6 +162,29 @@ describe('loadRegistry avec federation', () => {
     assert.ok(loser.reason?.includes(path.join(p.roots, 'A-orig')), loser.reason);
   });
 
+  it('copie refusée : n’écarte pas l’autre dossier du même nom', () => {
+    const p = poste();
+    provider(p.roots, 'A-copie', manifest(['copie-a'], 'provider: Partage\n'));
+    provider(p.roots, 'B-vrai', manifest(['vrai-a'], 'provider: Partage\n'));
+    provider(p.roots, 'C-autre', manifest(['autre-a'], 'provider: Partage\n'));
+    const decisions = ok([
+      { name: 'Partage', dir: path.join(p.roots, 'A-copie'), decision: 'refuse' },
+      { name: 'Partage', dir: path.join(p.roots, 'B-vrai'), decision: 'accepte' },
+    ]);
+    const registry = loadRegistry(p.root, { federation: federation(p, [], decisions) });
+    assert.deepEqual(ids(registry), ['os-plomberie', 'vrai-a']);
+    assert.equal(statusOf(registry.providers, path.join(p.roots, 'A-copie')).state, 'refuse');
+    assert.equal(statusOf(registry.providers, path.join(p.roots, 'B-vrai')).state, 'charge');
+    const loser = statusOf(registry.providers, path.join(p.roots, 'C-autre'));
+    assert.equal(loser.state, 'ecarte');
+    assert.ok(loser.reason?.includes(path.join(p.roots, 'B-vrai')), loser.reason);
+
+    const undecided = loadRegistry(p.root, { federation: federation(p, [], ok([{ name: 'Partage', dir: path.join(p.roots, 'A-copie'), decision: 'refuse' }])) });
+    assert.deepEqual(ids(undecided), ['os-plomberie']);
+    assert.equal(statusOf(undecided.providers, path.join(p.roots, 'B-vrai')).state, 'en-attente');
+    assert.equal(statusOf(undecided.providers, path.join(p.roots, 'C-autre')).state, 'ecarte');
+  });
+
   it('accord périmé si le nom change', () => {
     const p = poste();
     provider(p.roots, 'AgentQA', manifest(['qa-a'], 'provider: Renomme\n'));
