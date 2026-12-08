@@ -758,7 +758,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 2px 10px;
-  min-height: 34px;
+  min-height: var(--control-height-seg);
 }
 .provs-quiet__k {
   flex: none;
