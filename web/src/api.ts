@@ -26,6 +26,7 @@ export type {
   Step, StepKind, StepsMessage,
 };
 export type { AutoFact, AutoFollowUpFact, PrepareFact, RunFacts, RunParam } from '../../src/contract/run-facts.ts';
+import type { ProviderStatus } from '../../src/contract/providers.ts';
 /** Fichier produit d'un run : jamais de chemin, l'IHM adresse `outputs/:n`. */
 export type RunOutput = OutputLink;
 export type PieceItem = PieceView;
@@ -373,6 +374,8 @@ export interface ActionsResponse {
   scheduler?: SchedulerState | null;
   /** Parcours du registre, étapes dans l'ordre (ADR-0034 §3). Absent d'un ancien serveur : lu comme `[]`. */
   journeys?: ActionsJourney[];
+  /** Fournisseurs du poste et leur état (#11, ADR-0062), chemins absolus. Absent d'un ancien serveur ; lu par `providerGroups`. */
+  providers?: ProviderStatus[];
 }
 
 /** Texte libre du fournisseur pour Départ, Déroulé, Arrivée (ADR-0040) : une ligne de 240 points de code au plus chacun. */

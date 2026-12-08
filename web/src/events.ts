@@ -26,6 +26,8 @@ export type BusEvent =
   | { type: 'persona' }
   /** `autonomie.json` a changé (réglage du dashboard ou `agenticos autonomie` en CLI) : la pastille et le bandeau se relisent. */
   | { type: 'autonomy' }
+  /** `fournisseurs.json` a changé (accord du dashboard ou `agenticos fournisseur` en CLI) : l'écran Actions se relit (#11). */
+  | { type: 'providers' }
   /** Repli hors connexion : l'abonné relit sa requête courante. */
   | { type: 'tick' };
 
@@ -167,6 +169,9 @@ function open(): void {
   });
   es.addEventListener('autonomy', () => {
     if (source === es) emit({ type: 'autonomy' });
+  });
+  es.addEventListener('providers', () => {
+    if (source === es) emit({ type: 'providers' });
   });
   es.onerror = () => {
     if (source !== es) return;

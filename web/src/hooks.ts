@@ -11,6 +11,7 @@ import type { LiveQuery } from './liveStore.ts';
 import { fetchQuality } from './qualityApi.ts';
 import type { QualityDays, QualityReport } from './qualityApi.ts';
 import { autonomyRelevant, fetchAutonomy } from './autonomyApi.ts';
+import { providersRelevant } from './providersApi.ts';
 import type { AutonomyState } from './autonomyApi.ts';
 import { createSkeletonGate } from './skeletonGate.ts';
 
@@ -49,11 +50,12 @@ export const useRunsOnSettle = (filters: RunFilters, enabled = true): Poll<RunsR
   useLiveQuery<RunsResponse>(`runs-settled:${JSON.stringify(filters)}`, { load: (signal) => fetchRuns(filters, signal), relevant: settledChanged }, enabled);
 
 /**
- * Actions du registre avec l'état lu par leurs lecteurs : relues avec la liste des runs (`run`, `rescan`, `hello`).
+ * Actions du registre avec l'état lu par leurs lecteurs : relues avec la liste des runs (`run`, `rescan`, `hello`), et sur
+ * `providers` (accord d'un fournisseur, #11).
  * `enabled` à faux : aucune lecture ni abonnement au flux (la palette fermée).
  */
 export const useActions = (enabled = true): Poll<ActionsResponse> =>
-  useLiveQuery<ActionsResponse>('actions', { load: (signal) => fetchActions(signal), relevant: listChanged }, enabled);
+  useLiveQuery<ActionsResponse>('actions', { load: (signal) => fetchActions(signal), relevant: providersRelevant }, enabled);
 
 /**
  * Sujets (ADR-0029) : relus avec la liste des runs (leur nombre et leur dernier run changent avec eux). Un `sujet.yaml`

@@ -16,10 +16,14 @@ providers:
 
 ## Accepter ou refuser
 
-L'écran Actions affiche un encart « Fournisseurs à accepter » avec, pour chaque dossier trouvé, les actions et les outils qu'il déclare. Seul son manifeste est lu à ce stade, aucune de ses actions n'existe encore.
+L'écran Lancer affiche, en tête, au-dessus des erreurs du registre, un encart « Fournisseurs à accepter » avec le nombre de dossiers en attente. Chaque dossier trouvé a sa carte : son chemin, le nombre d'actions et d'outils qu'il déclare, et « Voir ce qu'il déclare », qui déplie ses actions avec leurs outils (permis à chaque run), leurs outils « sur demande » (seulement après ton « Autoriser et continuer ») et leurs dossiers en plus. Seul son manifeste est lu à ce stade, aucune de ses actions n'existe encore ; s'il en inclut d'autres, une note le dit : ceux-là ne sont lus qu'après l'accord.
 
-- « Accepter » charge le fournisseur ; ses actions apparaissent dans la liste.
-- « Refuser » le fait taire (un worktree, un dossier de test). Tu peux revenir sur ce choix par « Accepter ».
+- « Accepter… » ouvre un dialogue qui rappelle ce qui entre au registre, action par action ; « J'accepte <nom> » charge le fournisseur, et ses actions apparaissent dans la liste.
+- « Refuser » le fait taire en un clic (un worktree, un dossier de test). Il passe dans la ligne discrète des refusés, en bas de l'encart, d'où « Accepter… » le reprend.
+- Un manifeste illisible pour l'instant (fichier verrouillé par OneDrive, YAML cassé) montre la raison au lieu de ses actions ; « Accepter quand même… » le charge tel qu'il sera.
+- Un fournisseur découvert déjà accepté se refuse depuis la liste des actions : filtre « Fournisseur » sur lui, puis « Ne plus charger » en tête de ses actions, à confirmer.
+
+Sans rien en attente, l'encart se réduit à la ligne des refusés et des écartés ; sans rien du tout, il ne s'affiche pas.
 
 Le même geste existe en ligne de commande :
 
