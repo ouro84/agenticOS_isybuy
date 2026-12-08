@@ -92,8 +92,10 @@ export function loadFederation(input: FederationInput, hooks: FederationHooks): 
     hooks.warning({ file: '<config>', line: 0, field: 'providerRoots', message: `plus de ${MAX_DISCOVERED_DIRS} dossiers sous ${root} : seuls les ${MAX_DISCOVERED_DIRS} premiers sont lus` });
   }
   for (const { manifest, dir } of discovered.dirs) {
-    // Signé présent ou absent : un manifeste créé, modifié ou supprimé relit le registre.
-    if (hooks.watch(manifest).state !== 'file') continue;
+    // Signé présent ou absent : un manifeste créé, modifié ou supprimé relit le registre. Un manifeste illisible
+    // (EBUSY sous OneDrive) reste un candidat : la lecture jetable le dit invalide, l'accord le charge avec son erreur.
+    const signature = hooks.watch(manifest);
+    if (signature.state === 'absent' || (signature.state === 'error' && signature.code === 'EISDIR')) continue;
     // Chemin déjà cité par la liste explicite : le même fournisseur, sans bruit.
     if (explicitKeys.has(pathIdentity(manifest))) continue;
     const probe = hooks.probe(manifest);

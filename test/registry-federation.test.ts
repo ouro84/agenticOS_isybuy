@@ -3,7 +3,7 @@
 // la configuration réelle du poste n'est jamais lue (AGENTICOS_CONFIG et AGENTICOS_STATE_DIR temporaires).
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -216,6 +216,21 @@ describe('loadRegistry avec federation', () => {
     assert.ok(accepted.errors.some((issue) => /YAML invalide/.test(issue.message)));
     assert.equal(accepted.rootBroken, false);
     assert.equal(statusOf(accepted.providers, path.join(p.roots, 'Casse')).state, 'invalide');
+  });
+
+  it('découvert accepté illisible (EBUSY) : invalide avec son erreur, pas oublié', () => {
+    const p = poste();
+    const file = provider(p.roots, 'AgentQA', manifest(['qa-a']));
+    const stat = (target: string) => {
+      if (target === file) throw Object.assign(new Error('occupé'), { code: 'EBUSY' });
+      return statSync(target, { bigint: true });
+    };
+    const registry = loadRegistry(p.root, { stat, federation: federation(p, [], ok([{ name: 'AgentQA', dir: path.join(p.roots, 'AgentQA'), decision: 'accepte' }])) });
+    const status = statusOf(registry.providers, path.join(p.roots, 'AgentQA'));
+    assert.equal(status.state, 'invalide');
+    assert.match(status.reason ?? '', /EBUSY/);
+    assert.ok(registry.errors.some((issue) => issue.field === 'providers' && /EBUSY/.test(issue.message)), JSON.stringify(registry.errors));
+    assert.equal(registry.rootBroken, false);
   });
 
   it('fichier d’accords invalide : aucun découvert chargé, erreur fournisseurs ; les explicites chargent', () => {
