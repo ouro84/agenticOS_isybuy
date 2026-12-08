@@ -37,7 +37,7 @@ import { SkeletonZone } from './Skeleton.tsx';
 import { ActionsBarSkeleton, ActionsSkeleton, ActionsSubtitleSkeleton } from './skeletons/ListSkeletons.tsx';
 import { RegistryErrors, UndeclaredPrompts } from './RegistryIssues.tsx';
 import { ProvidersPending, ProviderUnload } from './ProvidersPending.tsx';
-import { providerGroups } from '../providersApi.ts';
+import { unloadTarget } from '../providersApi.ts';
 import { RoutineCard } from './RoutineCard.tsx';
 import { TriggerCards } from './TriggerCards.tsx';
 
@@ -320,12 +320,7 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
 
   const filtered = useMemo(() => items.filter((action) => matchesActionFilters(action, effective)), [items, effective]);
   // Filtre posé sur un fournisseur découvert accepté : la liste est son groupe d'actions, sa tête porte « Ne plus charger » (D401).
-  const unloadable = useMemo(() => {
-    if (effective.provider === '') return null;
-    return providerGroups(view?.providers).accepted.find((provider) =>
-      provider.name === effective.provider
-      || items.some((action) => action.provider === effective.provider && provider.actions.some((declared) => declared.id === action.id))) ?? null;
-  }, [view, items, effective.provider]);
+  const unloadable = useMemo(() => unloadTarget(view?.providers, items, effective.provider), [view, items, effective.provider]);
   const shown = filtered.filter(isLaunchable).length;
   const blocks = useMemo(
     () => actionBlocks({ actions: filtered, journeys, activity, now, filtering }),

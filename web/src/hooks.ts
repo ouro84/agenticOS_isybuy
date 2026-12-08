@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { ApiError, fetchActions, fetchAgenda, fetchAttentes, fetchFollowup, fetchHealth, fetchRun, fetchRuns, fetchSubject, fetchSubjects, fetchTodo, markRead, markUnread, stopRun } from './api.ts';
 import type { ActionsResponse, AgendaView, AttentesView, AutoReadReason, HealthResponse, RunDetail, RunFilters, RunsResponse, SubjectDetail, SubjectsResponse, TodoView } from './api.ts';
 import type { FollowupResponse } from './followupModel.ts';
-import { getLinkState, subscribeLinkState } from './events.ts';
+import { getLinkState, listChanged, subscribeLinkState } from './events.ts';
 import type { BusEvent, LinkState } from './events.ts';
 import { statusLabel, tokenMs } from './format.ts';
 import { useInbox } from './inbox.tsx';
@@ -27,13 +27,6 @@ type Poll<T> = LiveQuery<T>;
 /** État de la connexion au flux, pour afficher une panne. */
 export const useLinkState = (): LinkState => useSyncExternalStore(subscribeLinkState, getLinkState, () => 'idle');
 
-const listChanged = (event: BusEvent): boolean =>
-  event.type === 'hello' ||
-  event.type === 'tick' ||
-  event.type === 'run' ||
-  event.type === 'removed' ||
-  event.type === 'end' ||
-  event.type === 'rescan';
 
 export const useRuns = (filters: RunFilters, enabled = true): Poll<RunsResponse> =>
   useLiveQuery<RunsResponse>(`runs:${JSON.stringify(filters)}`, { load: (signal) => fetchRuns(filters, signal), relevant: listChanged }, enabled);

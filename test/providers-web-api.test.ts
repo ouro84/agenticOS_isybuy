@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { ApiError } from '../web/src/api.ts';
-import { decideProvider, isProvidersList, providerGroups, providerSummary, providersRelevant, splitProviderPath } from '../web/src/providersApi.ts';
+import { decideProvider, isProvidersList, providerGroups, providerSummary, providersRelevant, splitProviderPath, unloadTarget } from '../web/src/providersApi.ts';
 import type { ProviderStatus } from '../web/src/providersApi.ts';
 
 const realFetch = globalThis.fetch;
@@ -127,5 +127,31 @@ describe('providersRelevant', () => {
     assert.equal(providersRelevant({ type: 'providers' }), true);
     assert.equal(providersRelevant({ type: 'rescan' }), true);
     assert.equal(providersRelevant({ type: 'steps', msg: { id: 'x', steps: [] } as never }), false);
+  });
+  it('relit sur chaque événement de liste', () => {
+    for (const type of ['hello', 'tick', 'run', 'removed', 'end', 'rescan'] as const) {
+      assert.equal(providersRelevant({ type } as never), true, type);
+    }
+    assert.equal(providersRelevant({ type: 'persona' }), false);
+  });
+});
+
+describe('unloadTarget', () => {
+  const accepted = provider({ state: 'charge' });
+  const actions = [{ id: 'qa-lot', provider: 'AgentQA' }, { id: 'po-a', provider: 'AgentPO' }];
+  it('filtre sur le nom d’un découvert accepté : ce fournisseur', () => {
+    assert.equal(unloadTarget([accepted], actions, 'AgentQA'), accepted);
+  });
+  it('filtre sur le libellé de ses actions, nom différent : retrouvé par les ids déclarés', () => {
+    const renamed = provider({ state: 'charge', name: 'qa-interne' });
+    assert.equal(unloadTarget([renamed], [{ id: 'qa-lot', provider: 'AgentQA' }], 'AgentQA'), renamed);
+  });
+  it('absent : aucun filtre, filtre sur un autre fournisseur, explicite, en attente ou liste invalide', () => {
+    assert.equal(unloadTarget([accepted], actions, ''), null);
+    assert.equal(unloadTarget([accepted], actions, 'AgentPO'), null);
+    assert.equal(unloadTarget([provider({ source: 'explicite', state: 'charge' })], actions, 'AgentQA'), null);
+    assert.equal(unloadTarget([provider()], actions, 'AgentQA'), null);
+    assert.equal(unloadTarget(undefined, actions, 'AgentQA'), null);
+    assert.equal(unloadTarget('pas une liste', actions, 'AgentQA'), null);
   });
 });

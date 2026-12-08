@@ -593,7 +593,7 @@ export function ProviderUnload({ provider, count, onChanged }: UnloadProps) {
         </button>
       </div>
       {confirm ? (
-        <div className="provhead__confirm" role="alert">
+        <div className="provhead__confirm" role="group" aria-label={`Confirmer : ne plus charger ${provider.name}`}>
           <p>
             {count > 1 ? `Ses ${count} actions quittent` : count === 1 ? 'Son action quitte' : 'Il quitte'} le registre : ici, dans la palette, pour{' '}
             <span className="mono">agenticos run</span> et pour les tâches planifiées. « Accepter… », dans la ligne des refusés, le reprend.

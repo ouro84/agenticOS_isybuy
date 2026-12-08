@@ -81,7 +81,8 @@ export async function runProviderDecision(dir: string, decision: ConsentDecision
         return 2;
       }
       const wanted = pathIdentity(dir);
-      const target = providers.find((entry) => pathIdentity(entry.dir) === wanted);
+      // Seul un découvert se décide (comme la route) : un explicite du même dossier ne le masque pas.
+      const target = providers.find((entry) => entry.source === 'decouvert' && pathIdentity(entry.dir) === wanted);
       if (!target) {
         error(`${FEDERATION_PREFIX}dossier non découvert : ${dir}`);
         return 2;

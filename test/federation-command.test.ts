@@ -200,6 +200,19 @@ ${manifest('rn-a')}`);
     assert.match(result.err[0]!, /^Fournisseur impossible : .*écarté/);
   });
 
+  it('explicite et découvert dans le même dossier : la décision vise le découvert, comme la route', async () => {
+    const registry = path.join(scratch, 'os', 'actions.yaml');
+    const explicit = write(path.join(roots, 'Double', '.agenticos', 'explicite.yaml'), manifest('double-a'));
+    write(path.join(roots, 'Double', '.agenticos', 'actions.yaml'), manifest('double-copie'));
+    write(process.env.AGENTICOS_CONFIG!, `registry: ${quote(registry)}\nproviders: [${quote(explicit)}]\nproviderRoots: [${quote(roots)}]\n`);
+    resetConfigCache();
+    const result = await run(path.join(roots, 'Double'), 'refuse');
+    assert.deepEqual(result.err, []);
+    assert.equal(result.code, 0);
+    const written = JSON.parse(readFileSync(consentFile(), 'utf8'));
+    assert.deepEqual(written.providers.map((entry: { name: string; decision: string }) => [entry.name, entry.decision]), [['Double', 'refuse']]);
+  });
+
   it('copie écartée refusée (D402) : code 0, puis vue comme refusée, la règle d’accord inchangée', async () => {
     const result = await run(path.join(roots, 'AgentPO'), 'refuse');
     assert.equal(result.code, 0);

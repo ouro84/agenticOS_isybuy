@@ -32,6 +32,15 @@ export type BusEvent =
   | { type: 'tick' };
 
 export type Listener = (event: BusEvent) => void;
+
+/** Événements qui font relire une liste (runs, sujets, santé…) : partagés par les lectures en direct. */
+export const listChanged = (event: BusEvent): boolean =>
+  event.type === 'hello' ||
+  event.type === 'tick' ||
+  event.type === 'run' ||
+  event.type === 'removed' ||
+  event.type === 'end' ||
+  event.type === 'rescan';
 export type LinkState = 'idle' | 'connecting' | 'open' | 'offline' | 'paused';
 
 const MAX_WATCHED = 8;

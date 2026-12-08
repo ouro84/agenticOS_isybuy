@@ -3,6 +3,7 @@
 // puis rend la liste relue. Le type vient du contrat partagé (ADR-0060).
 
 import type { ProviderActionSummary, ProviderStatus } from '../../src/contract/providers.ts';
+import { listChanged } from './events.ts';
 import type { BusEvent } from './events.ts';
 import { createTransport, messageOnlyReader } from './transport.ts';
 
@@ -12,8 +13,7 @@ export type { ProviderActionSummary, ProviderStatus };
 export type ProviderDecision = 'accepter' | 'refuser';
 
 /** Événements qui font relire GET /api/actions : ceux des listes, et `providers` (accord du dashboard ou du CLI). */
-export const providersRelevant = (event: BusEvent): boolean =>
-  event.type === 'providers' || ['hello', 'tick', 'run', 'removed', 'end', 'rescan'].includes(event.type);
+export const providersRelevant = (event: BusEvent): boolean => listChanged(event) || event.type === 'providers';
 
 const SOURCES: readonly string[] = ['explicite', 'decouvert'] satisfies ProviderStatus['source'][];
 const STATES: readonly string[] = ['charge', 'en-attente', 'refuse', 'ecarte', 'absent', 'invalide'] satisfies ProviderStatus['state'][];
@@ -61,6 +61,20 @@ export function providerGroups(list: unknown): ProviderGroups {
     else if (provider.state === 'charge') groups.accepted.push(provider);
   }
   return groups;
+}
+
+/**
+ * Fournisseur dont la tête porte « Ne plus charger » (D401) : le découvert accepté visé par le filtre de fournisseur
+ * de l'écran Actions, par son nom, ou à défaut parce qu'il déclare une action affichée sous ce libellé. null sans
+ * filtre, pour un explicite, un découvert non chargé ou une liste invalide.
+ */
+export function unloadTarget(
+  list: unknown, actions: ReadonlyArray<{ id: string; provider: string }>, filter: string,
+): ProviderStatus | null {
+  if (filter === '') return null;
+  return providerGroups(list).accepted.find((provider) =>
+    provider.name === filter
+    || actions.some((action) => action.provider === filter && provider.actions.some((declared) => declared.id === action.id))) ?? null;
 }
 
 /** Outils distincts, outils sur demande distincts et dossiers en plus distincts, toutes actions du fournisseur. */
