@@ -25,15 +25,15 @@ export function parseProviderArgs(input: { positionals: string[]; dossier?: stri
 }
 
 /**
- * Applique une décision à un fournisseur du registre du poste. Pur. Seul un fournisseur découvert, non écarté, se décide :
- * l'explicite est chargé sans accord (D387) et un écarté ne l'est jamais (D395). L'entrée écrite reprend `name` et `dir`
- * de la découverte ; une décision précédente du même couple est remplacée.
+ * Applique une décision à un fournisseur du registre du poste. Pur. Seul un fournisseur découvert se décide : l'explicite
+ * est chargé sans accord (D387). Un écarté ne s'accepte jamais (D395) mais se refuse, pour le faire taire (D402). L'entrée
+ * écrite reprend `name` et `dir` de la découverte ; une décision précédente du même couple est remplacée.
  */
 export function applyProviderDecision(
   current: ConsentRead, target: ProviderStatus, decision: ConsentDecision, now: Date,
 ): { ok: true; file: ConsentFile; message: string; changed: boolean } | { ok: false; reason: string } {
   if (target.source === 'explicite') return { ok: false, reason: `${target.name} est déclaré dans la configuration : il se charge sans accord` };
-  if (target.state === 'ecarte') return { ok: false, reason: `${target.name} est écarté${target.reason ? ` (${target.reason})` : ''} : aucune décision possible` };
+  if (target.state === 'ecarte' && decision === 'accepte') return { ok: false, reason: `${target.name} est écarté${target.reason ? ` (${target.reason})` : ''} : il ne peut pas être accepté` };
   const verb = decision === 'accepte' ? 'accepté' : 'refusé';
   if (decisionFor(current, target.name, target.dir) === decision) {
     return { ok: true, file: current.file, message: `Fournisseur ${target.name} déjà ${verb} (${target.dir}).`, changed: false };

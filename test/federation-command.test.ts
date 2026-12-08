@@ -47,11 +47,18 @@ describe('applyProviderDecision', () => {
     assert.equal(result.file, current.file);
   });
 
-  it('refuse un explicite et un écarté', () => {
+  it('refuse un explicite, et l’accord d’un écarté', () => {
     const explicit = applyProviderDecision(consent(), status({ source: 'explicite', state: 'charge' }), 'refuse', NOW);
     assert.ok(!explicit.ok && /configuration/.test(explicit.reason));
     const ecarte = applyProviderDecision(consent(), status({ state: 'ecarte', reason: 'même nom que C:\\x' }), 'accepte', NOW);
     assert.ok(!ecarte.ok && /écarté/.test(ecarte.reason));
+  });
+
+  it('un écarté se refuse pour le faire taire (D402)', () => {
+    const result = applyProviderDecision(consent(), status({ state: 'ecarte', reason: 'même nom que C:\\x' }), 'refuse', NOW);
+    assert.ok(result.ok && result.changed);
+    assert.deepEqual(result.file.providers.map((entry) => [entry.name, entry.dir, entry.decision]), [['AgentQA', DIR, 'refuse']]);
+    assert.match(result.message, /^Fournisseur AgentQA refusé/);
   });
 
   it('un découvert invalide, chargé ou refusé reste décidable', () => {
@@ -170,6 +177,21 @@ ${manifest('rn-a')}`);
     const result = await run(path.join(roots, 'AgentPO'), 'accepte');
     assert.equal(result.code, 2);
     assert.match(result.err[0]!, /^Fournisseur impossible : .*écarté/);
+  });
+
+  it('copie écartée refusée (D402) : code 0, puis vue comme refusée, la règle d’accord inchangée', async () => {
+    const result = await run(path.join(roots, 'AgentPO'), 'refuse');
+    assert.equal(result.code, 0);
+    assert.deepEqual(result.err, []);
+    const written = JSON.parse(readFileSync(consentFile(), 'utf8'));
+    assert.deepEqual(written.providers.map((entry: { name: string; dir: string; decision: string }) => [entry.name, entry.dir, entry.decision]),
+      [['AgentPO', path.join(roots, 'AgentPO'), 'refuse']]);
+    // Refusée, la copie se tait : elle n'est plus écartée, et l'accepter la ferait de nouveau écarter.
+    const again = await run(path.join(roots, 'AgentPO'), 'accepte');
+    assert.equal(again.code, 0);
+    const third = await run(path.join(roots, 'AgentPO'), 'accepte');
+    assert.equal(third.code, 2);
+    assert.match(third.err[0]!, /écarté/);
   });
 
   it('fichier invalide jamais écrasé : code 2', async () => {
