@@ -12,7 +12,7 @@ providers:
   - C:\Users\moi\.agenticos\fournisseurs\brief-matinal\actions.yaml
 ```
 
-**Par découverte.** La clé `providerRoots` liste des dossiers (par défaut, le dossier parent de celui d'iZy OS). iZy OS y regarde chaque sous-dossier, un seul niveau, à la recherche de `.agenticos/actions.yaml`. Un fournisseur trouvé ainsi n'est pas chargé : il attend ton accord.
+**Par découverte.** La clé `providerRoots` liste des dossiers (par défaut, le dossier parent de celui d'iZy OS, sauf s'il s'agit de la racine d'un disque comme `C:\` : aucune découverte alors). iZy OS y regarde chaque sous-dossier, un seul niveau, à la recherche de `.agenticos/actions.yaml`. Un fournisseur trouvé ainsi n'est pas chargé : il attend ton accord.
 
 ## Accepter ou refuser
 
@@ -40,7 +40,7 @@ Chaque fournisseur a un état : chargé, en attente, refusé, écarté, absent o
 
 - **Écarté** : le même nom existe déjà. La liste de `config.yaml` passe avant la découverte, puis un découvert accepté passe avant un découvert en attente, quel que soit l'ordre des dossiers ; entre deux découverts acceptés, le premier dossier dans l'ordre alphabétique. La raison nomme le dossier retenu. Une copie écartée ne s'accepte pas ; « Refuser » (ou `agenticos fournisseur refuser`) la fait taire.
 - **Absent** ou **invalide** : le dossier a disparu ou son manifeste est cassé. Ses actions disparaissent, le reste continue de charger.
-- Une tâche planifiée qui vise l'action d'un fournisseur non chargé finit comme une action inconnue, et l'écran Santé la signale.
+- Une tâche planifiée qui vise l'action d'un fournisseur non chargé finit comme une action inconnue, et l'écran Santé la signale, quel que soit son dossier du Planificateur (`\AgenticOS\`, `\AgentPO\`…) dès qu'elle lance `agenticos run`.
 
 Un identifiant d'action reste unique dans tout le registre : si deux fournisseurs déclarent le même, le premier chargé gagne et l'autre est signalé.
 

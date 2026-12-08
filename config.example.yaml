@@ -36,7 +36,8 @@
 # providers: ['C:\Projets\AgentPO\.agenticos\actions.yaml']
 
 # Dossiers parcourus pour trouver <dossier>\*\.agenticos\actions.yaml : liste de chemins absolus, 32 au plus, hors
-# racine de volume. Défaut : le dossier qui contient la racine du code. Aucune variable d'environnement.
+# racine de volume. Défaut : le dossier qui contient la racine du code, sauf si c'est une racine de volume (code
+# dans C:\AgenticOS : aucun). Aucune variable d'environnement.
 # Un manifeste trouvé n'est pris en compte qu'une fois accordé.
 # providerRoots: ['C:\Projets']
 

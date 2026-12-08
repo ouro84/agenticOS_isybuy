@@ -169,8 +169,12 @@ export function scheduleFolderProblem(scheduleFolder: string, taskFolders: reado
     : `scheduleFolder (${scheduleFolder}) ne figure pas dans taskFolders : la planification est indisponible`;
 }
 
-/** Défauts : les emplacements d'aujourd'hui (D11, issue #35). */
+/**
+ * Défauts : les emplacements d'aujourd'hui (D11, issue #35). `providerRoots` : le dossier parent de la racine du code
+ * (D388), sauf si c'est une racine de volume (code dans `C:\AgenticOS`) : aucune découverte plutôt que tout `C:\`.
+ */
 export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
+  const parent = path.dirname(root);
   return {
     runsDir: path.join(root, 'runs'),
     stateDir: path.join(root, 'state'),
@@ -179,7 +183,7 @@ export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
     port: DEFAULT_PORT,
     claudePath: null,
     providers: [],
-    providerRoots: [path.dirname(root)],
+    providerRoots: isVolumeRoot(parent) ? [] : [parent],
     taskFolders: [...DEFAULT_TASK_FOLDERS],
     scheduleFolder: DEFAULT_SCHEDULE_FOLDER,
     operatorName: DEFAULT_OPERATOR_NAME,
@@ -271,7 +275,9 @@ export function isClaudeExePath(value: string, platform: NodeJS.Platform = proce
 }
 
 /** Racine de volume (`C:\`, `\\serveur\partage\`) : refusée pour un dossier que l'outil écrit. */
-const isVolumeRoot = (resolved: string) => path.parse(resolved).root === resolved;
+function isVolumeRoot(resolved: string): boolean {
+  return path.parse(resolved).root === resolved;
+}
 
 /**
  * « de » + nom, avec élision devant une voyelle ou un h : « d'Arnaud », « de Laurent », « de l'utilisateur ».
@@ -451,7 +457,9 @@ export function loadConfig(options: LoadOptions = {}): LoadedConfig {
   const file = options.file === undefined ? configFile(env) : options.file;
   const at = new Date((options.now ?? Date.now)()).toISOString();
   const base = { values: defaultConfig(options.root), issues: [] as ConfigIssue[], fromFile: [] as ConfigKey[], at };
-  if (file === null) return { ...base, source: 'test', file: null, signature: null };
+  // Sous `node --test` sans fichier : aucune découverte, un test ne lit jamais les dossiers voisins de la racine du code
+  // ni leurs manifestes (#11). Un test qui veut la découverte passe ses racines par `providerRoots`.
+  if (file === null) return { ...base, values: { ...base.values, providerRoots: [] }, source: 'test', file: null, signature: null };
   const signature = signatureOf(file);
   if (signature === 'absent') return { ...base, source: 'absent', file, signature };
   let text: string;

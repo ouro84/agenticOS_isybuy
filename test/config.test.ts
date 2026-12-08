@@ -72,8 +72,16 @@ describe('emplacement du fichier', () => {
     const loaded = currentConfig();
     assert.equal(loaded.source, 'test');
     assert.equal(loaded.file, null);
-    assert.deepEqual(loaded.values, defaultConfig());
+    // Aucune découverte sous test : les dossiers voisins de la racine du code ne sont jamais lus (#11).
+    assert.deepEqual(loaded.values, { ...defaultConfig(), providerRoots: [] });
     assert.ok(!String(loaded.file).startsWith(homedir()));
+  });
+
+  it('sous node --test, sans AGENTICOS_CONFIG : providerRoots vide', () => {
+    delete process.env.AGENTICOS_CONFIG;
+    resetConfigCache();
+    assert.deepEqual(currentConfig().values.providerRoots, []);
+    assert.deepEqual(loadConfig({ env: { NODE_TEST_CONTEXT: 'child-v8' } }).values.providerRoots, []);
   });
 });
 
@@ -654,7 +662,8 @@ describe('startServer : port, registre et dossiers du Planificateur viennent de 
     const port = await freePort();
     const file = useConfig([
       `port: ${port}`, `registry: '${registry}'`, `runsDir: '${path.join(root, 'runs')}'`, `stateDir: '${path.join(root, 'state')}'`,
-      'taskFolders: [\'\\Fournisseur\\\']', '',
+      // Aucune découverte : le défaut lirait les dossiers voisins de la racine du code (#11).
+      'taskFolders: [\'\\Fournisseur\\\']', 'providerRoots: []', '',
     ].join('\n'));
     process.env.AGENTICOS_LOCK_DIR = path.join(root, 'verrou');
     const readFolders: (readonly string[])[] = [];
@@ -682,6 +691,12 @@ describe('providers et providerRoots (#11)', () => {
     const root = 'C:\\x\\agenticos';
     assert.deepEqual(defaultConfig(root).providers, []);
     assert.deepEqual(defaultConfig(root).providerRoots, [path.dirname(root)]);
+  });
+
+  it('code à la racine d’un volume : aucune racine de découverte par défaut', () => {
+    const volume = path.parse(process.cwd()).root;
+    assert.deepEqual(defaultConfig(path.join(volume, 'AgenticOS')).providerRoots, []);
+    assert.deepEqual(defaultConfig(path.join(volume, 'Outils', 'AgenticOS')).providerRoots, [path.join(volume, 'Outils')]);
   });
 
   it('providers accepte des chemins absolus de .yaml', () => {

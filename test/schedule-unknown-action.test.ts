@@ -10,7 +10,7 @@ import { unknownActionTasks } from '../src/server/schedule.ts';
 import type { ScheduledTask } from '../src/server/schedule.ts';
 import type { ProviderStatus } from '../src/contract/providers.ts';
 
-const context = { scheduleFolder: '\\AgenticOS\\', systemRoot: 'C:\\WINDOWS' };
+const context = { systemRoot: 'C:\\WINDOWS' };
 const task = (name: string, id: string | null, folder = '\\AgenticOS\\'): ScheduledTask => ({
   folder, name, state: 'Ready', nextRunAt: null, lastRunAt: null, lastResult: null, triggers: [],
   actions: [{
@@ -28,13 +28,23 @@ describe('unknownActionTasks', () => {
   it('avertit pour une tâche qui vise une action absente', () => {
     const out = unknownActionTasks([task('brief-etat', 'brief-etat')], actions, [], context);
     assert.equal(out.length, 1);
-    assert.equal(out[0]!.id, 'planificateur:action-inconnue:brief-etat');
+    assert.equal(out[0]!.id, 'planificateur:action-inconnue:\\AgenticOS\\brief-etat');
     assert.equal(out[0]!.level, 'warning');
     assert.match(out[0]!.message, /\\AgenticOS\\brief-etat.*« brief-etat »/);
   });
-  it('ignore une action présente (sans casse), une cible illisible et un autre dossier', () => {
-    const tasks = [task('a', 'BRIEF'), task('b', null), task('c', 'brief-etat', '\\Autre\\')];
+  it('ignore une action présente (sans casse) et une tâche sans la forme écrite, quel que soit son dossier', () => {
+    const tasks = [task('a', 'BRIEF'), task('b', null), task('c', null, '\\Autre\\'), task('d', 'brief', '\\AgentPO\\')];
     assert.deepEqual(unknownActionTasks(tasks, actions, [], context), []);
+  });
+  it('avertit aussi pour une tâche d’un autre dossier lu qui vise une action absente', () => {
+    const out = unknownActionTasks([task('brief-etat', 'brief-etat', '\\AgentPO\\')], actions, [], context);
+    assert.equal(out.length, 1);
+    assert.match(out[0]!.message, /\\AgentPO\\brief-etat.*« brief-etat »/);
+  });
+  it('deux tâches du même nom dans deux dossiers : deux avertissements d’id distincts', () => {
+    const out = unknownActionTasks([task('t', 'brief-etat'), task('t', 'brief-etat', '\\AgentPO\\')], actions, [], context);
+    assert.equal(out.length, 2);
+    assert.notEqual(out[0]!.id, out[1]!.id);
   });
   it('nomme le fournisseur en attente ou refusé', () => {
     const wait = unknownActionTasks([task('t', 'brief-etat')], actions, [provider('en-attente', ['brief-etat'])], context);
@@ -43,10 +53,6 @@ describe('unknownActionTasks', () => {
     assert.match(refused[0]!.message, /Fournisseur agentpo refusé\./);
     const other = unknownActionTasks([task('t', 'brief-etat')], actions, [provider('charge', ['brief-etat'])], context);
     assert.doesNotMatch(other[0]!.message, /Fournisseur/);
-  });
-  it('compare le dossier sans casse', () => {
-    const out = unknownActionTasks([task('t', 'brief-etat', '\\agenticos\\')], actions, [], context);
-    assert.equal(out.length, 1);
   });
   it('compare l’id du fournisseur sans casse', () => {
     const out = unknownActionTasks([task('t', 'brief-etat')], actions, [provider('en-attente', ['Brief-Etat'])], context);
@@ -79,7 +85,7 @@ describe('GET /api/health : tâches vers une action absente', () => {
     const t = task('brief-etat', 'brief-etat');
     t.actions[0]!.execute = systemRoot + '\\System32\\conhost.exe';
     const body = await health([t]);
-    const entry = body.errors.find((error) => error.id === 'planificateur:action-inconnue:brief-etat');
+    const entry = body.errors.find((error) => error.id === 'planificateur:action-inconnue:\\AgenticOS\\brief-etat');
     assert.ok(entry);
     assert.equal(entry.level, 'warning');
   });

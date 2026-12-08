@@ -558,25 +558,26 @@ export function planningView(
 }
 
 /**
- * Tâches du dossier configuré qui lancent une action absente du registre (#11) : fournisseur pas encore accepté, refusé ou
- * absent du poste. Seule la commande écrite compte (`commandTarget`) : un nom de tâche ne dit pas une action. Avertissement, pas erreur.
+ * Tâches lues (tous les `taskFolders`) qui lancent une action absente du registre (#11) : fournisseur pas encore accepté,
+ * refusé ou absent du poste. Seule la commande écrite compte (`commandTarget`, forme `cli.ts run <id>`), quel que soit le
+ * dossier : une tâche de `\AgentPO\` basculée vers `agenticos run` est vue comme une de `scheduleFolder`, et un nom de
+ * tâche ne dit pas une action. Avertissement, pas erreur ; l'id porte le dossier, deux tâches homonymes restent distinctes.
  */
 export function unknownActionTasks(
   tasks: readonly ScheduledTask[], actions: ReadonlyArray<Pick<Action, 'id'>>, providers: readonly ProviderStatus[],
-  context: { scheduleFolder: string; systemRoot: string },
+  context: { systemRoot: string },
 ): HealthEntry[] {
   const known = new Set(actions.map((action) => action.id.toLowerCase()));
   const at = new Date().toISOString();
   const entries: HealthEntry[] = [];
   for (const task of tasks) {
-    if (task.folder.toLowerCase() !== context.scheduleFolder.toLowerCase()) continue;
     const id = commandTarget(task, context.systemRoot);
     if (id === null || known.has(id.toLowerCase())) continue;
     const owner = providers.find((provider) => (provider.state === 'en-attente' || provider.state === 'refuse')
       && provider.actions.some((action) => action.id.toLowerCase() === id.toLowerCase()));
     const reason = owner ? (owner.state === 'en-attente' ? ` Fournisseur ${owner.name} à accepter.` : ` Fournisseur ${owner.name} refusé.`) : '';
     entries.push({
-      id: `planificateur:action-inconnue:${task.name.slice(0, 60)}`,
+      id: `planificateur:action-inconnue:${task.folder.slice(0, 60)}${task.name.slice(0, 60)}`,
       message: `La tâche ${task.folder}${task.name} lance « ${id.slice(0, 64)} », action absente du registre.${reason}`,
       at, level: 'warning',
     });
