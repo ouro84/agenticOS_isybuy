@@ -308,9 +308,10 @@ export async function runWorker(id: string): Promise<void> {
       // Échelle d'autonomie (ADR-0047) : geste automatique avant le toast, qui le dit. Ne lève jamais ; rien d'écrit
       // pour une action qui n'est pas au niveau automatique.
       await runAutoFollowUp(id);
-      notifyRunEnd(id);
       // Sonde d'événements (ADR-0052) : départs un par un, après le statut final ; la trace va dans meta.json. Ne lève jamais.
+      // Avant le toast (ADR-0061) : une sonde OK ne se tait que si aucun départ n'a échoué.
       if (pending !== undefined) await runDeclenchements(id, pending.sourceId, pending.rules, pending.events);
+      notifyRunEnd(id);
       // Le toast meurt avec le worker (cli.ts sort aussitôt) : on attend sa fin, plafonnée.
       await awaitToasts();
     }

@@ -94,6 +94,19 @@ describe('run_fini', () => {
     });
   });
 
+  it('lu d’office (ADR-0061) : ni run_fini (toast, son, réplique), ni place dans le rattrapage', () => {
+    const start = run('s');
+    const end = done('s', 'OK', T0 + 5_000, { createdAt: start.createdAt, autoRead: 'sonde', readAt: iso(T0 + 5_000) });
+    const { signals } = play([
+      [T0, { type: 'run', run: start }],
+      [T0 + 100, { type: 'run', run: run('u') }],
+      [T0 + 5_000, { type: 'run', run: end }],
+      [T0 + 6_000, { type: 'run', run: done('t', 'OK', T0 + 5_500, { autoRead: 'maintenance' }) }],
+      [T0 + 7_000, { type: 'catchup', runs: [done('u', 'OK', T0 + 6_500, { autoRead: 'lecture' })] }],
+    ]);
+    assert.deepEqual(names(signals), ['run_lance', 'run_lance']);
+  });
+
   it('run très court : on ne voit que la fin d’un id inconnu récent → un run_fini, et pas de run_lance', () => {
     const end = done('c', 'OK', T0 - 1_000);
     const { signals } = play([

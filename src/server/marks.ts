@@ -125,8 +125,11 @@ export class MarksStore {
 
   // --- runs AgenticOS ---
 
-  /** POST (read = true) ou DELETE (read = false) sur un run final de l'index. */
-  markRun(id: string, read: boolean): MarkResult {
+  /**
+   * POST (read = true) ou DELETE (read = false) sur un run final de l'index. `autoRead` (#217, ADR-0061) : le run est lu
+   * d'office, sans marque ; le remettre « non lu » écrit `unreadAt`, qui l'emporte sur la règle, et le marquer lu l'efface.
+   */
+  markRun(id: string, read: boolean, autoRead = false): MarkResult {
     let current: RunMarks | null;
     try {
       current = loadMarks(id);
@@ -136,12 +139,17 @@ export class MarksStore {
       return { ok: false, error: `marks.json illisible : ${messageOf(error)}` };
     }
     const currentReadAt = current?.readAt ?? null;
-    if (read ? currentReadAt !== null : currentReadAt === null) {
+    const forced = current !== null && Object.hasOwn(current, 'unreadAt');
+    const settled = read ? currentReadAt !== null && !forced : currentReadAt === null && (forced || !autoRead);
+    if (settled) {
       // Rien à écrire ; la mémoire s'aligne sur le disque, source de vérité.
       this.index.setMarks(id, current ?? { readAt: null });
       return { ok: true, readAt: currentReadAt };
     }
-    const next: RunMarks = { ...(current ?? {}), readAt: read ? new Date(this.now()).toISOString() : null };
+    const { unreadAt: forcedAt, ...rest } = current ?? { readAt: null };
+    const next: RunMarks = read
+      ? { ...rest, readAt: currentReadAt ?? new Date(this.now()).toISOString() }
+      : { ...rest, readAt: null, ...((forced || autoRead) && { unreadAt: forced ? forcedAt : new Date(this.now()).toISOString() }) };
     try {
       writeMarks(id, next);
     } catch (error) {

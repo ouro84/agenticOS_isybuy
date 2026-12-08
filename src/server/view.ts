@@ -24,6 +24,7 @@ import { isFinal, RETRYABLE } from '../runs/status.ts';
 import { firstSendRefusal, once } from '../runs/send-steps.ts';
 import type { OriginSource, SendRefusal } from '../runs/send-steps.ts';
 import { isQuietTodoRead } from '../runs/todo.ts';
+import { autoReadReason } from '../runs/autoread.ts';
 import type { RunStatus } from '../runs/status.ts';
 import { readDeclenchements, readRunAuto } from '../runs/store.ts';
 import type { Declenchement, RunAuthorization, RunMarks, RunMeta } from '../runs/store.ts';
@@ -519,6 +520,19 @@ export interface DetailExtras {
   cloudRetrieval?: ChainRef | null;
 }
 
+/**
+ * Lecture affichée d'un run (#217, ADR-0061) : la marque d'Arnaud d'abord ; sans elle, un run lu d'office se lit à sa fin,
+ * sauf s'il a été remis « non lu » (`unreadAt`). `autoRead` n'est rendu que si la règle seule fait la lecture.
+ */
+function readingOf(entry: IndexedRun): Pick<RunSummary, 'readAt' | 'autoRead'> {
+  const marked = entry.marks.readAt;
+  if (marked !== null) return { readAt: marked };
+  if (Object.hasOwn(entry.marks, 'unreadAt')) return { readAt: null };
+  const reason = autoReadReason(entry.meta);
+  if (reason === null) return { readAt: null };
+  return { readAt: entry.meta.endedAt ?? entry.meta.createdAt, autoRead: reason };
+}
+
 export function runSummary(entry: IndexedRun): RunSummary {
   const { meta } = entry;
   const cloud = runCloudOf(meta);
@@ -543,7 +557,7 @@ export function runSummary(entry: IndexedRun): RunSummary {
     replayOf: meta.replayOf ?? null,
     childrenCount: entry.childrenCount ?? 0,
     ...(isQuietTodoRead(meta.action, meta.status) && { quietTodo: true as const }),
-    readAt: entry.marks.readAt,
+    ...readingOf(entry),
     hasTranscript: entry.hasTranscript,
     outputsCount: meta.outputs?.length ?? 0,
     proposalsCount: meta.proposals?.length ?? 0,
@@ -925,7 +939,7 @@ export function buildInbox(summaries: RunSummary[], flags: ReadonlyMap<string, I
   });
   const items: InboxItem[] = summaries
     .filter((run) => {
-      if (!groupOf.has(run.status) || run.quietTodo) return false;
+      if (!groupOf.has(run.status) || run.autoRead !== undefined) return false;
       const flag = flags.get(run.id);
       // Origine verrouillée par un envoi : le travail est chez la cible.
       if (flag?.locked) return false;

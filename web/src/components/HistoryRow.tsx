@@ -11,6 +11,7 @@ import { cloudChipTitle } from '../cloudModel.ts';
 import { Link } from './Link.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { RunResume } from '../izy/SaidText.tsx';
+import { autoReadTitle } from '../autoRead.ts';
 
 interface Props {
   /** Résumé d'un run ; `paramPreview` et `subjectId` sont facultatifs (un ancien serveur ne les envoie pas). */
@@ -84,7 +85,8 @@ export function HistoryRow({ run, orphanSuite = false, fresh = false, subjects =
                 <span className="visually-hidden">Non lu : </span>
               </>
             ) : null}
-            <span className="history-row__label">{run.label}</span>
+            {run.autoRead ? <span className="visually-hidden">Lu d’office : </span> : null}
+            <span className="history-row__label" title={run.autoRead ? autoReadTitle(run.autoRead) : undefined}>{run.label}</span>
             {param ? (
               <span className="hrow__param" data-quoted={param.text !== param.preview.value ? 'true' : undefined} title={param.preview.name}>
                 <span className="visually-hidden">{param.preview.name} : </span>

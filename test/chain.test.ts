@@ -99,6 +99,8 @@ before(async () => {
   registryFile = path.join(root, 'actions.yaml');
   const node = JSON.stringify(process.execPath);
   writeFileSync(registryFile, [
+    // Fournisseur explicite : sans lui, un registre hors de `.agenticos` est celui de l'OS, dont les runs OK sont lus d'office (ADR-0061).
+    'provider: Test',
     'actions:',
     '  - id: agent',
     '    label: Agent de test',

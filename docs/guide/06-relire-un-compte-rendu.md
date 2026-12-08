@@ -28,6 +28,19 @@ Deux sections du CR sont à lire en premier :
 
 Pour `brief-etat`, le verdict décrit l'état du brief observé, pas la qualité de la lecture.
 
+## Les runs lus d'office
+
+Certains runs n'apprennent rien quand tout va bien. iZy OS les compte lus dès leur fin, sans que j'aie à les ouvrir (ADR-0061) :
+
+- les lectures de routine réussies : to-do, agenda, attentes (OK ou PARTIEL) et rapatriements cloud (OK) ;
+- en `OK` seulement : les sondes (`sonde-agenda`, `sonde-jira`…) dont aucun départ n'a échoué, la maintenance d'iZy OS (`sante-connecteurs`, `prune-runs`, `cloud-paquet`…) et les relevés de suivi.
+
+Ils n'entrent pas dans « À relire », ne font ni toast ni son, et ne comptent pas parmi les non-lus. Dans l'historique, ils s'affichent lus ; au survol du libellé, l'infobulle dit « Lu d'office » et la raison. Sur la page du run, la barre de lecture affiche « Lu d'office ».
+
+Tout le reste reste visible : une sonde ou une maintenance en PARTIEL, en panne ou en échec, et une sonde dont un départ est en erreur ou refusé (plafond, pause). Les runs lancés par une sonde et les gestes automatiques se lisent comme tout run.
+
+Pour revoir un tel run dans « À relire », j'ouvre sa page et je clique « Marquer non lu » : ma marque l'emporte sur la règle, jusqu'à ce que je le marque lu.
+
 ## iZy, le son et les toasts
 
 Par défaut, iZy est le petit robot à visière ; il peut prendre les traits d'un autre avatar (voir « Choisir l'avatar d'iZy » plus bas). Sur l'Accueil, il est en grand en tête de page, avec sa bulle ; ailleurs, il est en miniature à droite de la barre haute. Il apparaît aussi sur l'écran Run (carte iZy en direct, bandeau de fin) et dans les toasts. Il a six états, qui se lisent à sa forme (sans compter sur la couleur), et le nom de l'état est écrit à côté (« iZy · au travail ») :

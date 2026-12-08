@@ -82,6 +82,36 @@ describe('MarksStore — runs AgenticOS', () => {
   });
 });
 
+describe('MarksStore — remettre non lu un run lu d’office (#217, ADR-0061)', () => {
+  const marksFile = () => path.join(fixture.runs, OK_RUN, 'marks.json');
+  const onDisk = () => JSON.parse(readFileSync(marksFile(), 'utf8'));
+  const AT = new Date(NOW).toISOString();
+
+  it('DELETE écrit `unreadAt` (date gardée au second DELETE) ; POST l’efface et marque lu', () => {
+    const marks = store();
+    assert.deepEqual(marks.markRun(OK_RUN, false, true), { ok: true, readAt: null });
+    assert.deepEqual(onDisk(), { readAt: null, unreadAt: AT });
+    assert.equal(index.get(OK_RUN)!.marks.unreadAt, AT);
+    new MarksStore({ index, now: () => NOW + 60_000 }).markRun(OK_RUN, false, true);
+    assert.deepEqual(onDisk(), { readAt: null, unreadAt: AT });
+    const later = new Date(NOW + 120_000).toISOString();
+    assert.deepEqual(new MarksStore({ index, now: () => NOW + 120_000 }).markRun(OK_RUN, true, true), { ok: true, readAt: later });
+    assert.deepEqual(onDisk(), { readAt: later });
+  });
+
+  it('un run hors règle : DELETE d’un run non lu n’écrit toujours rien', () => {
+    assert.deepEqual(store().markRun(OK_RUN, false), { ok: true, readAt: null });
+    assert.equal(existsSync(marksFile()), false);
+  });
+
+  it('les autres champs de marks.json sont gardés', () => {
+    writeFileSync(marksFile(), JSON.stringify({ readAt: '2026-10-12T09:00:00.000Z', notifiedAt: 'x' }));
+    index.rescan();
+    store().markRun(OK_RUN, false, true);
+    assert.deepEqual(onDisk(), { readAt: null, notifiedAt: 'x', unreadAt: AT });
+  });
+});
+
 describe('MarksStore — décision d’un run A_VALIDER (ADR-0015)', () => {
   const marksFile = () => path.join(fixture.runs, OK_RUN, 'marks.json');
   const onDisk = () => JSON.parse(readFileSync(marksFile(), 'utf8'));

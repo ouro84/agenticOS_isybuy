@@ -256,6 +256,26 @@ describe('notifyRunEnd', () => {
     assert.match(transcript(id), /toast Windows lancé/);
   });
 
+  it('lu d’office (ADR-0061) : maintenance de l’OS et sonde en OK se taisent, même avec un résumé ; hors OK, le toast reste', () => {
+    const run = (variant: ScriptAction, status: 'OK' | 'PARTIEL') => {
+      const { id } = createRun(variant, {}, invocation);
+      finishRun(id, { status, cause: status === 'OK' ? null : 'raison' }, 'CR', { resume: 'Rien à signaler.' });
+      return id;
+    };
+    const os = { ...action, provider: 'AgenticOS' };
+    const sonde = { ...action, declenche: [{ evenement: 'recette', action: 'cible', params: {} }] } as unknown as ScriptAction;
+    for (const id of [run(os, 'OK'), run(sonde, 'OK')]) {
+      const { calls, launch } = spy();
+      notifyRunEnd(id, { env: forced, platform: 'win32', launch });
+      assert.equal(calls.length, 0, id);
+    }
+    for (const id of [run(os, 'PARTIEL'), run(sonde, 'PARTIEL')]) {
+      const { calls, launch } = spy();
+      notifyRunEnd(id, { env: forced, platform: 'win32', launch });
+      assert.equal(calls.length, 1, id);
+    }
+  });
+
   it('un run hors OK passe son résumé au toast', () => {
     const id = finished('PARTIEL', 'une source manque', 'Deux sources sur trois lues.');
     const { calls, launch } = spy();
