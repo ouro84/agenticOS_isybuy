@@ -32,6 +32,14 @@ export interface ProviderDecision { name: string; dir: string; decision: Consent
 export interface ConsentFile { schemaVersion: 1; providers: ProviderDecision[] }
 export interface ConsentRead { state: 'absent' | 'ok' | 'invalid'; file: ConsentFile; warnings: string[]; error?: string }
 
+/**
+ * Dossier recevable dans `fournisseurs.json` : chemin absolu complet (`isFullAbsolutePath` : ni caractère de contrôle,
+ * de format ou de séparation de ligne, 1 024 caractères au plus). Partagé par le lecteur et l'écrivain, comme le nom.
+ */
+export function isConsentDir(dir: unknown): dir is string {
+  return typeof dir === 'string' && isFullAbsolutePath(dir);
+}
+
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
 
 const emptyConsent = (): ConsentFile => ({ schemaVersion: 1, providers: [] });
@@ -53,7 +61,7 @@ function readEntry(raw: unknown): ProviderDecision | string {
   const decision = own(raw, 'decision');
   const at = own(raw, 'at');
   if (!isProviderName(name)) return 'nom de fournisseur invalide';
-  if (typeof dir !== 'string' || !isFullAbsolutePath(dir)) return 'dossier absolu attendu';
+  if (!isConsentDir(dir)) return 'dossier absolu attendu';
   if (!isDecision(decision)) return 'décision inconnue';
   if (!isIso(at)) return 'date « at » non ISO';
   return { name, dir: path.resolve(dir), decision, at };

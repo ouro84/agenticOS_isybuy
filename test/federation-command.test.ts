@@ -75,6 +75,13 @@ describe('applyProviderDecision', () => {
     for (const target of targets) assert.equal(decisionFor(current, target.name, target.dir), 'accepte', target.name);
   });
 
+  it('dossier que le lecteur ignorerait : refus, rien écrit', () => {
+    for (const dir of [path.resolve(tmpdir(), 'racine', 'Agent\u200dQA'), path.resolve(tmpdir(), 'racine', 'Agent\u00adQA'), path.resolve(tmpdir(), 'x'.repeat(1100))]) {
+      const result = applyProviderDecision(consent(), status({ dir }), 'accepte', NOW);
+      assert.ok(!result.ok && /dossier/.test(result.reason), JSON.stringify(result).slice(0, 200));
+    }
+  });
+
   it('nom que le lecteur ignorerait : refus, rien écrit', () => {
     for (const name of ['a'.repeat(129), 'a\u0007b']) {
       const result = applyProviderDecision(consent(), status({ name }), 'accepte', NOW);
@@ -198,6 +205,22 @@ ${manifest('rn-a')}`);
     const result = await run(path.join(roots, 'AgentPO'), 'accepte');
     assert.equal(result.code, 2);
     assert.match(result.err[0]!, /^Fournisseur impossible : .*écarté/);
+  });
+
+  it('dossier que le lecteur ignorerait (U+200D) : refus préfixé, fichier intact, le reste décidable', async () => {
+    write(path.join(roots, 'Agent\u200dQA', '.agenticos', 'actions.yaml'), manifest('zwj-a'));
+    assert.equal((await run(path.join(roots, 'AgentQA'), 'accepte')).code, 0);
+    const before = readFileSync(consentFile(), 'utf8');
+    const refused = await run(path.join(roots, 'Agent\u200dQA'), 'accepte');
+    assert.equal(refused.code, 2);
+    assert.equal(refused.err.length, 1);
+    assert.ok(refused.err[0]!.startsWith(FEDERATION_PREFIX), refused.err[0]);
+    assert.match(refused.err[0]!, /dossier/);
+    assert.equal(readFileSync(consentFile(), 'utf8'), before);
+    // Le fichier reste lisible sans avertissement : une décision suivante passe.
+    const next = await run(path.join(roots, 'AgentQA'), 'refuse');
+    assert.deepEqual(next.err, []);
+    assert.equal(next.code, 0);
   });
 
   it('explicite et découvert dans le même dossier : la décision vise le découvert, comme la route', async () => {

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { MAX_CONSENT_BYTES, decisionFor, isProviderName, parseConsent, readConsent, writeConsent } from '../src/federation/consent-file.ts';
+import { MAX_CONSENT_BYTES, decisionFor, isConsentDir, isProviderName, parseConsent, readConsent, writeConsent } from '../src/federation/consent-file.ts';
 
 const AT = '2026-12-08T10:00:00.000Z';
 const DIR = path.resolve(path.parse(process.cwd()).root, 'fournisseurs', 'agentpo');
@@ -74,6 +74,12 @@ describe('parseConsent', () => {
     const read = parseConsent(doc([entry({ name: 'Mes agents' }), entry({ name: 'Équipe données' })]));
     assert.deepEqual(read.warnings, []);
     assert.deepEqual(read.file.providers.map((item) => item.name), ['Mes agents', 'Équipe données']);
+  });
+  it('dossier accepté comme à la relecture : chemin absolu complet, sans caractère de contrôle ni de format', () => {
+    assert.equal(isConsentDir(DIR), true);
+    for (const dir of ['relatif' + '\\x', DIR + '\u200d', DIR + '\u00ad', DIR + '\u2028', 42, null]) {
+      assert.equal(isConsentDir(dir), false, JSON.stringify(dir));
+    }
   });
   it('clé __proto__ sans effet', () => {
     const read = parseConsent('{"schemaVersion":1,"providers":[{"__proto__":{"decision":"accepte"},"name":"AgentPO","dir":' + JSON.stringify(DIR) + ',"at":"' + AT + '"}]}');

@@ -27,7 +27,6 @@ type Poll<T> = LiveQuery<T>;
 /** État de la connexion au flux, pour afficher une panne. */
 export const useLinkState = (): LinkState => useSyncExternalStore(subscribeLinkState, getLinkState, () => 'idle');
 
-
 export const useRuns = (filters: RunFilters, enabled = true): Poll<RunsResponse> =>
   useLiveQuery<RunsResponse>(`runs:${JSON.stringify(filters)}`, { load: (signal) => fetchRuns(filters, signal), relevant: listChanged }, enabled);
 
