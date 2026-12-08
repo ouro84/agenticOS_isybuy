@@ -1,12 +1,10 @@
 # Registre des actions d'AgenticOS (PRD, section 6.1).
-# Les fournisseurs déclarent leurs actions dans leur propre manifeste, inclus ici.
+# Les fournisseurs externes ne sont plus listés ici (ADR-0062) : ils se déclarent dans `providers:` de la config du
+# poste ou se découvrent sous `providerRoots`, puis s'acceptent. Ce registre ne garde que la plomberie de l'OS et
+# le fournisseur livré avec le code (notion-sujets).
 # Les chemins d'un manifeste se résolvent par rapport au fichier qui les déclare.
 
 include:
-  - ../AgentPO/.agenticos/actions.yaml
-  # AgentQA : étapes 1 à 3 de la chaîne du lot 1, un run par étape (#26, ouro84/agentqa#19).
-  - ../AgentQA/.agenticos/actions.yaml
-  - providers/brief-matinal/actions.yaml
   - providers/notion-sujets/actions.yaml
 
 # Actions de plomberie de l'OS (#34, D12) : sonde quotidienne des connecteurs claude.ai (lecture seule, Haiku).
@@ -61,8 +59,3 @@ actions:
       - RemoteTrigger
     timeout: 5m
     prompt_file: prompts/cloud-rapatrier.md
-
-# Dérive (R3, ADR-0013) : consignes d'AgentPO qu'aucune action ne déclare, montrées « non déclarée » au dashboard.
-# Transition, à déplacer dans le manifeste d'AgentPO (ADR-0013).
-drift:
-  - { dir: ../AgentPO/scripts/consignes, glob: "**/*.md", ignore: ["_*.md"] }

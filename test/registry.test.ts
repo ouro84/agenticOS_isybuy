@@ -902,9 +902,9 @@ describe('mode skill, add_dirs et pattern (03-05)', () => {
   });
 });
 
-describe('manifeste brief-matinal', () => {
+describe('manifeste cloud-trigger (fixture neutre)', () => {
   it("se charge seul sans erreur ni avertissement, avec la lecture d'état en lecture seule", () => {
-    const registry = loadRegistry(path.join(import.meta.dirname, '..', 'providers', 'brief-matinal', 'actions.yaml'));
+    const registry = loadRegistry(path.join(import.meta.dirname, 'fixtures', 'registry', 'cloud-trigger', 'actions.yaml'));
     assert.deepEqual(registry.errors, []);
     assert.deepEqual(registry.warnings, []);
     const cloud = registry.actions.find((action) => action.id === 'brief-matinal');
