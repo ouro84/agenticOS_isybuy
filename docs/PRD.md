@@ -34,4 +34,5 @@ Le PRD est découpé en un fichier par section sous `docs/prd/`. Le sommaire don
 - [6.23 Runs cloud rapatriés (M9)](prd/06-23-runs-cloud-rapatries-m9.md) (R191 à R200)
 - [6.24 Le suivi post-livraison d'un sujet (M9)](prd/06-24-suivi-post-livraison-m9.md) (R201 à R210)
 - [6.25 Les runs lus d'office (M9)](prd/06-25-runs-lus-d-office-m9.md) (R211 à R214)
+- [6.26 La fédération des fournisseurs (M10)](prd/06-26-federation-des-fournisseurs-m10.md) (R215 à R222)
 - [7 et 8. Contraintes, questions ouvertes](prd/07-contraintes-et-questions.md)

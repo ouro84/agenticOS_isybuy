@@ -1,8 +1,8 @@
 # 6.1 Registre des actions
 
-- R1. Un fichier central `actions.yaml` à la racine d'iZy OS déclare les actions et inclut les manifestes des fournisseurs (`include:`).
+- R1. Un fichier central `actions.yaml` à la racine d'iZy OS déclare les actions de plomberie de l'OS et inclut `providers/notion-sujets`. Les fournisseurs externes ne s'y listent plus : ils viennent de la clé `providers` de la configuration du poste et de la découverte sous `providerRoots` (R215 à R222, ADR-0062).
 - R2. Le serveur recharge le registre à chaud quand un manifeste change.
-- R3. Détection de dérive : une consigne présente dans `AgentPO\scripts\consignes\` sans action déclarée apparaît avec un badge « non déclarée ».
+- R3. Détection de dérive : une consigne présente dans un dossier que le manifeste d'un fournisseur déclare par `drift` (par exemple `AgentPO\scripts\consignes\`) sans action déclarée apparaît avec un badge « non déclarée » (R222).
 - R4. Un manifeste invalide est signalé dans l'interface avec la ligne fautive ; les actions valides restent utilisables.
 
 Exemple de manifeste :
