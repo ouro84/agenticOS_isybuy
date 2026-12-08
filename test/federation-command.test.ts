@@ -9,6 +9,7 @@ import { afterEach, before, beforeEach, describe, it } from 'node:test';
 import { resetConfigCache } from '../src/config.ts';
 import type { ProviderStatus } from '../src/contract/providers.ts';
 import { applyProviderDecision, FEDERATION_PREFIX, parseProviderArgs, runProviderDecision } from '../src/federation/command.ts';
+import { decisionFor, parseConsent } from '../src/federation/consent-file.ts';
 import type { ConsentRead } from '../src/federation/consent-file.ts';
 
 const NOW = new Date('2026-12-08T10:00:00.000Z');
@@ -59,6 +60,26 @@ describe('applyProviderDecision', () => {
     assert.ok(result.ok && result.changed);
     assert.deepEqual(result.file.providers.map((entry) => [entry.name, entry.dir, entry.decision]), [['AgentQA', DIR, 'refuse']]);
     assert.match(result.message, /^Fournisseur AgentQA refusé/);
+  });
+
+  it('nom à espace ou accentué : accepté, relu sans avertissement, décision retrouvée (aller-retour)', () => {
+    let current = consent();
+    const targets = ['Mes agents', 'Équipe données'].map((name) => status({ name, dir: path.resolve(tmpdir(), 'racine', name) }));
+    for (const target of targets) {
+      const result = applyProviderDecision(current, target, 'accepte', NOW);
+      assert.ok(result.ok && result.changed, JSON.stringify(result));
+      current = parseConsent(JSON.stringify(result.file));
+      assert.equal(current.state, 'ok');
+      assert.deepEqual(current.warnings, []);
+    }
+    for (const target of targets) assert.equal(decisionFor(current, target.name, target.dir), 'accepte', target.name);
+  });
+
+  it('nom que le lecteur ignorerait : refus, rien écrit', () => {
+    for (const name of ['a'.repeat(129), 'a\u0007b']) {
+      const result = applyProviderDecision(consent(), status({ name }), 'accepte', NOW);
+      assert.ok(!result.ok && /nom de fournisseur invalide/.test(result.reason), JSON.stringify(result));
+    }
   });
 
   it('un découvert invalide, chargé ou refusé reste décidable', () => {

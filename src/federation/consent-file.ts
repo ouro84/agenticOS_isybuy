@@ -13,7 +13,18 @@ import { isRecord, stripBom } from '../util/guards.ts';
 export const CONSENT_FILE = 'fournisseurs.json';
 /** Au-delà, le fichier n'est pas lu (il tient en quelques Ko). */
 export const MAX_CONSENT_BYTES = 64 * 1024;
-export const PROVIDER_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** Longueur maximale d'un nom de fournisseur relu ou écrit. */
+export const MAX_PROVIDER_NAME_LENGTH = 128;
+const CONTROL_CHAR = /[\u0000-\u001f\u007f-\u009f]/;
+
+/**
+ * Nom de fournisseur recevable dans `fournisseurs.json` : ce que le chargeur produit (clé `provider:` trimée, sinon le
+ * nom du dossier, D394), soit un texte trimé non vide de 128 caractères au plus, sans caractère de contrôle. Partagé
+ * par le lecteur et l'écrivain : une décision écrite est toujours relue.
+ */
+export function isProviderName(name: unknown): name is string {
+  return typeof name === 'string' && name.length > 0 && name.length <= MAX_PROVIDER_NAME_LENGTH && name.trim() === name && !CONTROL_CHAR.test(name);
+}
 const DECISIONS = ['accepte', 'refuse'] as const;
 export type ConsentDecision = (typeof DECISIONS)[number];
 
@@ -41,7 +52,7 @@ function readEntry(raw: unknown): ProviderDecision | string {
   const dir = own(raw, 'dir');
   const decision = own(raw, 'decision');
   const at = own(raw, 'at');
-  if (typeof name !== 'string' || !PROVIDER_NAME_PATTERN.test(name)) return 'nom de fournisseur invalide';
+  if (!isProviderName(name)) return 'nom de fournisseur invalide';
   if (typeof dir !== 'string' || !isFullAbsolutePath(dir)) return 'dossier absolu attendu';
   if (!isDecision(decision)) return 'décision inconnue';
   if (!isIso(at)) return 'date « at » non ISO';

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { MAX_CONSENT_BYTES, decisionFor, parseConsent, readConsent, writeConsent } from '../src/federation/consent-file.ts';
+import { MAX_CONSENT_BYTES, decisionFor, isProviderName, parseConsent, readConsent, writeConsent } from '../src/federation/consent-file.ts';
 
 const AT = '2026-12-08T10:00:00.000Z';
 const DIR = path.resolve(path.parse(process.cwd()).root, 'fournisseurs', 'agentpo');
@@ -60,11 +60,20 @@ describe('parseConsent', () => {
   });
   it('dir relatif, décision inconnue, at non ISO, nom invalide : entrée ignorée avec avertissement', () => {
     const read = parseConsent(doc([
-      entry({ dir: 'relatif/dossier' }), entry({ decision: 'peut-etre' }), entry({ at: 'hier' }), entry({ name: '../x' }), entry(),
+      entry({ dir: 'relatif/dossier' }), entry({ decision: 'peut-etre' }), entry({ at: 'hier' }), entry({ name: 'x\u0000y' }), entry(),
     ]));
     assert.equal(read.state, 'ok');
     assert.equal(read.file.providers.length, 1);
     assert.equal(read.warnings.length, 4);
+  });
+  it('nom accepté comme au chargement : texte trimé non vide, 128 caractères au plus, sans caractère de contrôle', () => {
+    for (const name of ['AgentPO', 'Mes agents', 'Équipe données', 'a'.repeat(128), '../x']) assert.equal(isProviderName(name), true, name);
+    for (const name of ['', ' ', ' AgentPO', 'AgentPO ', 'a'.repeat(129), 'a\u0000b', 'a\nb', 'a\u001fb', 'a\u007fb', 'a\u0085b', 'a\u009fb', 42, null]) {
+      assert.equal(isProviderName(name), false, JSON.stringify(name));
+    }
+    const read = parseConsent(doc([entry({ name: 'Mes agents' }), entry({ name: 'Équipe données' })]));
+    assert.deepEqual(read.warnings, []);
+    assert.deepEqual(read.file.providers.map((item) => item.name), ['Mes agents', 'Équipe données']);
   });
   it('clé __proto__ sans effet', () => {
     const read = parseConsent('{"schemaVersion":1,"providers":[{"__proto__":{"decision":"accepte"},"name":"AgentPO","dir":' + JSON.stringify(DIR) + ',"at":"' + AT + '"}]}');

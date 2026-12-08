@@ -6,7 +6,7 @@ import path from 'node:path';
 import { currentConfig, isFullAbsolutePath } from '../config.ts';
 import type { ProviderStatus } from '../contract/providers.ts';
 import { LockTimeoutError, withQueueLock } from '../runs/lock.ts';
-import { consentPath, decisionFor, readConsent, writeConsent } from './consent-file.ts';
+import { consentPath, decisionFor, isProviderName, MAX_PROVIDER_NAME_LENGTH, readConsent, writeConsent } from './consent-file.ts';
 import type { ConsentDecision, ConsentFile, ConsentRead } from './consent-file.ts';
 import { pathIdentity } from './discover.ts';
 import { loadPosteRegistry } from './poste.ts';
@@ -33,6 +33,8 @@ export function applyProviderDecision(
   current: ConsentRead, target: ProviderStatus, decision: ConsentDecision, now: Date,
 ): { ok: true; file: ConsentFile; message: string; changed: boolean } | { ok: false; reason: string } {
   if (target.source === 'explicite') return { ok: false, reason: `${target.name} est déclaré dans la configuration : il se charge sans accord` };
+  // Un nom que le lecteur ignorerait ferait refuser toute décision suivante (entrée ignorée) : rien n'est écrit.
+  if (!isProviderName(target.name)) return { ok: false, reason: `nom de fournisseur invalide (texte de ${MAX_PROVIDER_NAME_LENGTH} caractères au plus, sans caractère de contrôle) pour ${target.dir}` };
   if (target.state === 'ecarte' && decision === 'accepte') return { ok: false, reason: `${target.name} est écarté${target.reason ? ` (${target.reason})` : ''} : il ne peut pas être accepté` };
   const verb = decision === 'accepte' ? 'accepté' : 'refusé';
   if (decisionFor(current, target.name, target.dir) === decision) {
