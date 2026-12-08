@@ -16,7 +16,7 @@ import { AUTO_RUNS_PER_DAY_MAX, currentConfig } from '../config.ts';
 import { parseResume, RESUME_MAX } from './resume.ts';
 import { maskSecrets } from './secrets.ts';
 import { isFinal } from './status.ts';
-import { isQuietTodoRead } from './todo.ts';
+import { autoReadReason } from './autoread.ts';
 import type { RunStatus } from './status.ts';
 import { AGENTICOS_ROOT, appendTranscript, readAutoFollowUp, readMeta, runPath } from './store.ts';
 
@@ -255,8 +255,9 @@ export function notifyRunEnd(id: string, deps: NotifyDeps = {}): void {
     if (!isFinal(meta.status)) return;
     // Un OK sans résumé reste muet (ADR-0048) : rien à apprendre, rien à tracer.
     if (meta.status === 'OK' && !meta.resume) return;
-    // Lecture de la to-do réussie, même partielle : pas de toast (ADR-0030) ; une panne, un échec ou un délai en gardent un.
-    if (isQuietTodoRead(meta.action, meta.status)) return;
+    // Lu d'office (ADR-0061) : lecture silencieuse réussie (ADR-0030), sonde sans départ en échec, maintenance de l'OS ou
+    // relevé en OK, même avec un résumé ; une panne, un échec ou un délai gardent leur toast.
+    if (autoReadReason(meta) !== null) return;
     // Geste automatique parti (ADR-0047) : le toast dit qu'iZy OS a décidé, pas qu'une décision attend.
     const follow = readAutoFollowUp((meta as { autoFollowUp?: unknown }).autoFollowUp);
     const auto = follow?.outcome === 'lance';

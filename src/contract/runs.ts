@@ -21,6 +21,13 @@ export type RunStatus =
   | 'TIMEOUT'
   | 'ARRETE';
 
+/**
+ * Raison d'un « lu d'office » (#217, ADR-0061) : `lecture` (to-do, agenda, attentes, dépôts : lectures silencieuses
+ * d'ADR-0030, ADR-0055 et ADR-0056), `sonde` (action qui déclare `declenche`, aucun départ en échec), `maintenance`
+ * (action d'iZy OS lui-même), `releve` (action `fournit: releves`).
+ */
+export type AutoReadReason = 'lecture' | 'sonde' | 'maintenance' | 'releve';
+
 /** Paramètre principal d'un run (ADR-0034 §1) : valeur nettoyée, masquée et bornée côté serveur ; texte brut, jamais renvoyé au serveur. */
 export interface RunParamPreview {
   /** Nom du paramètre (PARAM_NAME_PATTERN, 64 au plus). */
@@ -102,7 +109,16 @@ export interface RunSummary {
   questionsCount?: number;
   /** « Décidé » : refus du run (A_VALIDER) ou classement sans réponse (A_REPONDRE), suite autorisée ; null sinon (dérivé par l'index). */
   decision?: RunDecision | null;
+  /**
+   * Lecture du run : la marque `readAt` de marks.json, ou, pour un run lu d'office (`autoRead`), sa fin (`endedAt`,
+   * sinon `createdAt`). null : non lu, y compris un run lu d'office qu'Arnaud a remis « non lu ».
+   */
   readAt: string | null;
+  /**
+   * Lu d'office (#217, ADR-0061) : présent seulement quand la règle s'applique et qu'Arnaud n'a pas remis le run « non
+   * lu ». Un tel run sort de la boîte CR, des toasts et du compte des non-lus ; l'infobulle dit la raison.
+   */
+  autoRead?: AutoReadReason;
   hasTranscript: boolean;
   outputsCount: number;
   /**

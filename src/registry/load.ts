@@ -10,6 +10,7 @@ import type { Pair, YAMLMap } from 'yaml';
 import { isProposableToolName } from '../runs/proposals.ts';
 import { runsDir, stateDir } from '../runs/store.ts';
 import { isInside } from '../paths.ts';
+import { OS_PROVIDER } from './provider.ts';
 import { cloudProblem } from '../cloud/eligibility.ts';
 import { CORRECTIONS_BOUNDS, CORRECTIONS_DEFAULTS, type CorrectionsRule } from '../quality/corrections.ts';
 import { DEFAULT_TIMEOUT_MS, parseDuration } from './duration.ts';
@@ -552,7 +553,7 @@ function readDrift(value: unknown, manifest: ManifestInfo, ctx: Context): void {
 
 function defaultProvider(file: string): string {
   const parent = path.dirname(file);
-  return path.basename(parent) === '.agenticos' ? path.basename(path.dirname(parent)) : 'AgenticOS';
+  return path.basename(parent) === '.agenticos' ? path.basename(path.dirname(parent)) : OS_PROVIDER;
 }
 
 /**

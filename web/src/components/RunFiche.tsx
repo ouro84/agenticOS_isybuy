@@ -4,6 +4,7 @@ import type { PrepareFact, RunDetail } from '../api.ts';
 import { formatCost, formatDate, formatDuration, runnerLabel } from '../format.ts';
 import { costByModelLines, shownModelLabel } from '../modelLabel.ts';
 import type { ReadControl } from '../hooks.ts';
+import { autoReadTitle } from '../autoRead.ts';
 import { BOOT_SLOW_MS, formatBoot } from '../runLive.ts';
 import { launchedByText } from '../historyRow.ts';
 import { Lineage } from './Chain.tsx';
@@ -35,9 +36,9 @@ function ReadBar({ control }: { control: ReadControl }) {
   const isRead = control.readAt !== null;
   return (
     <div className="run-read" data-read={isRead}>
-      <span className="run-read__state">
+      <span className="run-read__state" title={control.autoRead ? autoReadTitle(control.autoRead) : undefined}>
         {isRead ? null : <span className="lamp" aria-hidden="true" />}
-        {isRead ? `Lu le ${formatDate(control.readAt)}` : 'Non lu'}
+        {control.autoRead ? 'Lu d’office' : isRead ? `Lu le ${formatDate(control.readAt)}` : 'Non lu'}
       </span>
       <button
         type="button"

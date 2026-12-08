@@ -65,6 +65,7 @@ import type { AutonomyRunInput } from './autonomy.ts';
 import { readAutonomy } from '../autonomy/file.ts';
 import { isProposableToolName } from '../runs/proposals.ts';
 import { readRunAuto } from '../runs/store.ts';
+import { autoReadReason } from '../runs/autoread.ts';
 import { currentConfig } from '../config.ts';
 import { declaresQuestions, questionsParamName, sendOriginOf } from './index.ts';
 import type { IndexedRun, RunIndex } from './index.ts';
@@ -1906,7 +1907,7 @@ export function createApp(options: AppOptions): Hono {
     const entry = findRun(index, id, false);
     if (!entry) return reply(c, { kind: 'not-found' });
     if (!isFinal(entry.meta.status)) return c.json({ error: 'run en cours : il ne se marque pas' }, 409);
-    const result = options.marks.markRun(id, read);
+    const result = options.marks.markRun(id, read, autoReadReason(entry.meta) !== null);
     if (!result.ok) return c.json({ error: result.error }, 503);
     return c.json({ id, readAt: result.readAt });
   };

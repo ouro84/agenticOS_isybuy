@@ -33,4 +33,5 @@ Le PRD est découpé en un fichier par section sous `docs/prd/`. Le sommaire don
 - [6.22 L'écran « Aujourd'hui » (M9)](prd/06-22-l-ecran-aujourd-hui-m9.md) (R181 à R190)
 - [6.23 Runs cloud rapatriés (M9)](prd/06-23-runs-cloud-rapatries-m9.md) (R191 à R200)
 - [6.24 Le suivi post-livraison d'un sujet (M9)](prd/06-24-suivi-post-livraison-m9.md) (R201 à R210)
+- [6.25 Les runs lus d'office (M9)](prd/06-25-runs-lus-d-office-m9.md) (R211 à R214)
 - [7 et 8. Contraintes, questions ouvertes](prd/07-contraintes-et-questions.md)

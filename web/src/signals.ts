@@ -259,10 +259,11 @@ export function reduce(prev: SignalState, input: SignalInput, now: number): Redu
         // Id inconnu : un run lancé à l'instant, ou un run si court qu'on n'a vu que sa fin.
         if (run.status === 'EN_COURS') {
           if (now - timeOf(run.createdAt) < RECENT_MS) signals.push(emit('run_lance', now, { run, vars: { action: runLabel(run) } }));
-        } else if (now - timeOf(run.endedAt) < RECENT_MS) {
+        } else if (now - timeOf(run.endedAt) < RECENT_MS && !run.autoRead) {
           signals.push(finished(run, now));
         }
-      } else if (known.status === 'EN_COURS' && run.status !== 'EN_COURS') {
+      } else if (known.status === 'EN_COURS' && run.status !== 'EN_COURS' && !run.autoRead) {
+        // Lu d'office (ADR-0061) : ni toast, ni son, ni réplique d'iZy.
         signals.push(finished(run, now));
       }
       // Même statut, ou mise à jour d'un run déjà final (marque de lecture) : rien. On ne revient jamais en arrière.
@@ -333,7 +334,7 @@ export function reduce(prev: SignalState, input: SignalInput, now: number): Redu
         if (run.status !== 'EN_COURS') {
           const endedAt = timeOf(run.endedAt);
           const meanwhile = known ? known.status === 'EN_COURS' : lostAt !== null && endedAt >= lostAt;
-          if (meanwhile) done.push(run);
+          if (meanwhile && !run.autoRead) done.push(run);
         }
         if (!known || known.status === 'EN_COURS') seen.set(run.id, remember(run));
       }

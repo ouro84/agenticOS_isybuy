@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ApiError, fetchActions, fetchAgenda, fetchAttentes, fetchFollowup, fetchHealth, fetchRun, fetchRuns, fetchSubject, fetchSubjects, fetchTodo, markRead, markUnread, stopRun } from './api.ts';
-import type { ActionsResponse, AgendaView, AttentesView, HealthResponse, RunDetail, RunFilters, RunsResponse, SubjectDetail, SubjectsResponse, TodoView } from './api.ts';
+import type { ActionsResponse, AgendaView, AttentesView, AutoReadReason, HealthResponse, RunDetail, RunFilters, RunsResponse, SubjectDetail, SubjectsResponse, TodoView } from './api.ts';
 import type { FollowupResponse } from './followupModel.ts';
 import { getLinkState, subscribeLinkState } from './events.ts';
 import type { BusEvent, LinkState } from './events.ts';
@@ -95,6 +95,8 @@ export function useTabVisible(): boolean {
 export interface ReadControl {
   /** Heure de lecture, null si non lu. */
   readAt: string | null;
+  /** Lu d'office sans marque (ADR-0061) ; null dès qu'Arnaud a marqué le run pendant la visite. */
+  autoRead: AutoReadReason | null;
   /** Le CR peut être marqué : run final. */
   markable: boolean;
   busy: boolean;
@@ -121,6 +123,7 @@ export function useReadControl(id: string, run: RunDetail | null, fetchFailed: b
 
   const markable = run !== null && run.status !== 'EN_COURS';
   const readAt = override !== undefined ? override : (run?.readAt ?? null);
+  const autoRead = override !== undefined ? null : (run?.autoRead ?? null);
   const eligible = markable && !fetchFailed && readAt === null && visible;
 
   const apply = useCallback(
@@ -151,6 +154,7 @@ export function useReadControl(id: string, run: RunDetail | null, fetchFailed: b
 
   return {
     readAt,
+    autoRead,
     markable,
     busy,
     error,

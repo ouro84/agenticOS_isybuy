@@ -11,7 +11,7 @@ import type { FollowupBadge, FollowupCard, FollowupResponse } from './followupMo
 // Types de réponse des runs : contrat partagé avec le serveur (ADR-0060, src/contract/runs.ts), réexportés sous les noms
 // que le front emploie. Le front ne lit plus `meta` : les faits du run arrivent projetés dans `RunDetail.facts`.
 import type {
-  ActionRef, ActionsJourney, ActionsJourneyStep, Answer, AnswersFile, AnswerState, ChainRef, Declenchement, DeclenchementIssue,
+  ActionRef, ActionsJourney, ActionsJourneyStep, Answer, AnswersFile, AnswerState, AutoReadReason, ChainRef, Declenchement, DeclenchementIssue,
   GrantedCall, InboxGroup, InboxItem, InboxResponse, InheritedAnswer, OutputState, PieceState, PiecesView, PreviousSend, Question,
   QuestionOption, QuestionState, QuestionType, RetrievalRunRef, RetrievalView, RunAuthorization, RunCloudView, RunDecision, RunDetail,
   RunParamPreview, RunsResponse, RunsSubjectRef, RunStatus, RunSummary, SendDetail, SendEntry, SendState, SubjectAttachment, TargetView,
@@ -19,7 +19,7 @@ import type {
   OutputLink, PieceView, ProposalsView, ProposalView, QuestionsDetail,
 } from '../../src/contract/runs.ts';
 export type {
-  ActionRef, ActionsJourney, ActionsJourneyStep, Answer, AnswersFile, AnswerState, ChainRef, Declenchement, DeclenchementIssue,
+  ActionRef, ActionsJourney, ActionsJourneyStep, Answer, AnswersFile, AnswerState, AutoReadReason, ChainRef, Declenchement, DeclenchementIssue,
   GrantedCall, InboxGroup, InboxItem, InboxResponse, InheritedAnswer, OutputState, PieceState, PiecesView, PreviousSend, Question,
   QuestionOption, QuestionState, QuestionType, RetrievalRunRef, RetrievalView, RunAuthorization, RunCloudView, RunDecision, RunDetail,
   RunParamPreview, RunsResponse, RunsSubjectRef, RunStatus, RunSummary, SendDetail, SendEntry, SendState, SubjectAttachment, TargetView,
