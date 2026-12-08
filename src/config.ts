@@ -451,15 +451,26 @@ export interface LoadOptions {
   now?: () => number;
 }
 
-/** Charge et valide la configuration. Jamais d'exception : un fichier absent donne les défauts, un fichier illisible aussi. */
+/**
+ * Charge et valide la configuration. Jamais d'exception : un fichier absent donne les défauts, un fichier illisible aussi.
+ * Sous `node --test` (ou sans fichier visé), `providerRoots` non écrite vaut `[]` : un test ne lit jamais les dossiers
+ * voisins de la racine du code ni leurs manifestes (#11) ; celui qui veut la découverte passe ses racines. Hors test, le
+ * défaut déduit de `defaultConfig` reste.
+ */
 export function loadConfig(options: LoadOptions = {}): LoadedConfig {
   const env = options.env ?? process.env;
+  const loaded = readConfig(options, env);
+  if ((loaded.source === 'test' || env.NODE_TEST_CONTEXT) && !loaded.fromFile.includes('providerRoots')) {
+    return { ...loaded, values: { ...loaded.values, providerRoots: [] } };
+  }
+  return loaded;
+}
+
+function readConfig(options: LoadOptions, env: NodeJS.ProcessEnv): LoadedConfig {
   const file = options.file === undefined ? configFile(env) : options.file;
   const at = new Date((options.now ?? Date.now)()).toISOString();
   const base = { values: defaultConfig(options.root), issues: [] as ConfigIssue[], fromFile: [] as ConfigKey[], at };
-  // Sous `node --test` sans fichier : aucune découverte, un test ne lit jamais les dossiers voisins de la racine du code
-  // ni leurs manifestes (#11). Un test qui veut la découverte passe ses racines par `providerRoots`.
-  if (file === null) return { ...base, values: { ...base.values, providerRoots: [] }, source: 'test', file: null, signature: null };
+  if (file === null) return { ...base, source: 'test', file: null, signature: null };
   const signature = signatureOf(file);
   if (signature === 'absent') return { ...base, source: 'absent', file, signature };
   let text: string;

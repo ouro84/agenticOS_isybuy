@@ -77,6 +77,19 @@ describe('emplacement du fichier', () => {
     assert.ok(!String(loaded.file).startsWith(homedir()));
   });
 
+  it('sous node --test, fichier sans providerRoots : aucune racine ; écrite, elle est gardée ; hors test, le défaut déduit', () => {
+    const registry = path.join(scratch, 'registre-sans-racines.yaml');
+    useConfig(`registry: '${registry}'\n`);
+    assert.deepEqual(currentConfig().values.providerRoots, []);
+    const roots = path.join(scratch, 'racines');
+    const file = useConfig(`registry: '${registry}'\nproviderRoots: ['${roots}']\n`);
+    assert.deepEqual(currentConfig().values.providerRoots, [roots]);
+    assert.deepEqual(loadConfig({ file: useConfig(`registry: '${registry}'\n`), env: {} }).values.providerRoots, defaultConfig().providerRoots);
+    assert.deepEqual(loadConfig({ file, env: {} }).values.providerRoots, [roots]);
+    delete process.env.AGENTICOS_CONFIG;
+    resetConfigCache();
+  });
+
   it('sous node --test, sans AGENTICOS_CONFIG : providerRoots vide', () => {
     delete process.env.AGENTICOS_CONFIG;
     resetConfigCache();
@@ -87,7 +100,8 @@ describe('emplacement du fichier', () => {
 
 describe('défauts : les emplacements d’aujourd’hui', () => {
   it('fichier absent : défauts, aucune erreur', () => {
-    const loaded = loadConfig({ file: path.join(scratch, 'absent.yaml') });
+    // Hors test (env sans NODE_TEST_CONTEXT) : le défaut déduit de providerRoots, le parent de la racine du code.
+    const loaded = loadConfig({ file: path.join(scratch, 'absent.yaml'), env: {} });
     assert.equal(loaded.source, 'absent');
     assert.deepEqual(loaded.issues, []);
     assert.deepEqual(loaded.values, {
@@ -390,7 +404,7 @@ describe('fichier illisible : tous les défauts et une erreur', () => {
       const file = path.join(scratch, `utf16-${++counter}.yaml`);
       writeFileSync(file, bytes);
       const loaded = loadConfig({ file });
-      assert.deepEqual(loaded.values, defaultConfig());
+      assert.deepEqual(loaded.values, { ...defaultConfig(), providerRoots: [] });
       assert.equal(loaded.issues.length, 1);
       assert.equal(loaded.issues[0].id, 'config');
       assert.equal(loaded.issues[0].level, 'error');
@@ -402,7 +416,7 @@ describe('fichier illisible : tous les défauts et une erreur', () => {
     const file = path.join(scratch, `ansi-${++counter}.yaml`);
     writeFileSync(file, Buffer.concat([Buffer.from('port: 4700\noperatorName: '), Buffer.from([0xc9]), Buffer.from('lodie\n')]));
     const loaded = loadConfig({ file });
-    assert.deepEqual(loaded.values, defaultConfig());
+    assert.deepEqual(loaded.values, { ...defaultConfig(), providerRoots: [] });
     assert.equal(loaded.issues.length, 1);
     assert.equal(loaded.issues[0].id, 'config');
     assert.match(loaded.issues[0].message, /encodage non UTF-8, à réenregistrer en UTF-8 : valeurs par défaut pour toutes les clés/);
