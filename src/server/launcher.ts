@@ -173,6 +173,13 @@ export type AutonomyLaunchRequest =
   | { command: 'autonomy'; pause: boolean; registryFile: string };
 
 /**
+ * Accord d'un fournisseur découvert (#11) : `agenticos fournisseur accepter|refuser --registry <fichier> --dossier <dir>`. `dir` est
+ * celui de l'instantané du registre, jamais la chaîne du corps (ADR-0015) ; le CLI revalide et reste le seul écrivain de
+ * `fournisseurs.json`.
+ */
+export interface ProviderLaunchRequest { command: 'provider'; decision: 'accepter' | 'refuser'; dir: string; registryFile: string }
+
+/**
  * Planification (#75, ADR-0051) : `agenticos schedule <op> [options] --registry <fichier> -- <action>`. Le modèle est validé par la
  * route (`validateFrequency`), les paramètres par `checkParamValues` ; le CLI revalide tout et reste le seul écrivain du Planificateur.
  */
@@ -181,7 +188,7 @@ export type ScheduleLaunchRequest =
   | { command: 'schedule'; actionId: string; op: 'enable' | 'disable' | 'delete' | 'reprendre'; registryFile: string };
 
 export type LaunchRequest = RunLaunchRequest | ContinueLaunchRequest | AuthorizeLaunchRequest | SubjectNewLaunchRequest | SendQuestionsLaunchRequest
-  | SubjectMarkLaunchRequest | SubjectLinkLaunchRequest | SubjectAttachLaunchRequest | SubjectFollowupCloseLaunchRequest | AutonomyLaunchRequest | ScheduleLaunchRequest;
+  | SubjectMarkLaunchRequest | SubjectLinkLaunchRequest | SubjectAttachLaunchRequest | SubjectFollowupCloseLaunchRequest | AutonomyLaunchRequest | ProviderLaunchRequest | ScheduleLaunchRequest;
 
 export type LaunchResult =
   | { ok: true; id: string }
@@ -358,6 +365,9 @@ export const CLOSE_REFUSAL = 'Clôture impossible : ';
 /** Début du refus motivé de `agenticos autonomie` (code 2, stderr) ; même texte que `AUTONOMY_PREFIX`. */
 export const AUTONOMY_REFUSAL = 'Autonomie impossible : ';
 
+/** Début du refus motivé de `agenticos fournisseur` (code 2, stderr) ; même texte que `FEDERATION_PREFIX`. */
+export const PROVIDER_REFUSAL = 'Fournisseur impossible : ';
+
 /** Début d'un refus ou d'un échec motivé de `agenticos schedule` (stderr) ; même texte que `SCHEDULE_PREFIX`. */
 export const SCHEDULE_REFUSAL = 'Planification impossible : ';
 
@@ -395,7 +405,7 @@ interface CommandSpec<R extends LaunchRequest> {
 }
 
 export type CommandName = 'run' | 'continue' | 'authorize' | 'subject-new' | 'send-questions' | 'subject-mark' | 'subject-link'
-  | 'subject-attach' | 'subject-followup-close' | 'autonomy' | 'schedule';
+  | 'subject-attach' | 'subject-followup-close' | 'autonomy' | 'provider' | 'schedule';
 type RequestOf<K extends CommandName> = K extends 'run' ? RunLaunchRequest : Extract<LaunchRequest, { command: K }>;
 
 export const COMMANDS: { [K in CommandName]: CommandSpec<RequestOf<K>> } = {
@@ -557,6 +567,17 @@ export const COMMANDS: { [K in CommandName]: CommandSpec<RequestOf<K>> } = {
     producesRun: false,
     translate: (exit) => translateLine(exit, {
       fixedId: 'autonomie', noIdError: NO_CONFIRMATION, onUsage: prefixedRefusal(AUTONOMY_REFUSAL, 409, 'réglage refusé'),
+    }),
+  },
+  // `agenticos fournisseur` : code 0 = écrit (ou déjà dans cet état) ; code 2 « Fournisseur impossible : … » = refus motivé → 409
+  // `cli-refused`. Le serveur relit le registre après la sortie (le fichier d'accords est signé dans l'empreinte).
+  provider: {
+    args: (request, cliPath) => [cliPath, 'fournisseur', request.decision, '--registry', request.registryFile, '--dossier', request.dir],
+    describe: (request) => `l’accord du fournisseur ${path.basename(request.dir)}`,
+    timeoutMs: LAUNCH_TIMEOUT_MS,
+    producesRun: false,
+    translate: (exit) => translateLine(exit, {
+      fixedId: 'fournisseur', noIdError: NO_CONFIRMATION, onUsage: prefixedRefusal(PROVIDER_REFUSAL, 409, 'accord refusé'),
     }),
   },
   // `agenticos schedule` : code 0 = fait (ou déjà dans cet état) ; code 2 « Planification impossible : … » = refus motivé → 409

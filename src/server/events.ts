@@ -75,6 +75,8 @@ export interface EventHubOptions {
    * CLI. Premier appel au start().
    */
   autonomyChanged?: () => boolean;
+  /** Vrai si `state/fournisseurs.json` a changé depuis le sondage précédent (providersFileProbe) : le balayage diffuse `providers`. */
+  providersChanged?: () => boolean;
   clock?: HubClock;
   /** Lecture incrémentale ; injectable pour simuler une erreur passagère. */
   read?: (file: string, offset: number, maxBytes: number) => TailResult;
@@ -173,6 +175,7 @@ export class EventHub {
   private readonly registryChanged: (() => boolean) | undefined;
   private readonly personaChanged: (() => boolean) | undefined;
   private readonly autonomyChanged: (() => boolean) | undefined;
+  private readonly providersChanged: (() => boolean) | undefined;
   private readonly clients = new Set<Client>();
   private readonly readers = new Map<string, Reader>();
   private readonly errorMap = new Map<string, { message: string; at: string }>();
@@ -198,6 +201,7 @@ export class EventHub {
     this.registryChanged = options.registryChanged;
     this.personaChanged = options.personaChanged;
     this.autonomyChanged = options.autonomyChanged;
+    this.providersChanged = options.providersChanged;
   }
 
   start(): void {
@@ -211,6 +215,7 @@ export class EventHub {
     this.poll();
     this.pollPersona();
     this.pollAutonomy();
+    this.pollProviders();
     this.sweepTimer = this.clock.setInterval(() => this.sweep(), SWEEP_MS);
   }
 
@@ -253,6 +258,11 @@ export class EventHub {
   /** Signal venu d'ailleurs que l'index (liste des tâches planifiées changée) : les listes se rechargent. */
   notifyRescan(): void {
     if (!this.stopped) this.broadcast('rescan', {});
+  }
+
+  /** Accord d'un fournisseur donné par le serveur : les clients relisent `GET /api/actions`. */
+  notifyProviders(): void {
+    if (!this.stopped) this.broadcast('providers', {});
   }
 
   /** Réglage d'autonomie fait par le serveur (pause, niveau, accord) : les clients relisent `GET /api/autonomy`. */
@@ -395,6 +405,7 @@ export class EventHub {
     if (this.poll()) this.broadcast('rescan', {});
     if (this.pollPersona()) this.broadcast('persona', {});
     if (this.pollAutonomy()) this.broadcast('autonomy', {});
+    if (this.pollProviders()) this.broadcast('providers', {});
     for (const reader of [...this.readers.values()]) {
       if (this.errorMap.has(`events:${reader.id}`)) this.pump(reader.id);
     }
@@ -422,6 +433,19 @@ export class EventHub {
       return changed;
     } catch (error) {
       this.setError('events:persona', messageOf(error));
+      return false;
+    }
+  }
+
+  /** Sonde `fournisseurs.json` ; vrai s'il a changé. Une exception devient l'erreur events:providers. */
+  private pollProviders(): boolean {
+    if (!this.providersChanged) return false;
+    try {
+      const changed = this.providersChanged();
+      this.clearError('events:providers');
+      return changed;
+    } catch (error) {
+      this.setError('events:providers', messageOf(error));
       return false;
     }
   }

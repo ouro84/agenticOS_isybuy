@@ -1,6 +1,7 @@
 // État de l'échelle d'autonomie servi par `GET /api/autonomy` (#44, ADR-0047). Pur : le fichier lu, le registre, les runs
 // de l'index et l'horloge sont injectés. Le serveur n'écrit jamais `autonomie.json` : il lance `agenticos autonomie`.
 
+import { consentPath } from '../federation/consent-file.ts';
 import { statSync } from 'node:fs';
 import { dayStart } from '../quality/calendar.ts';
 import { DEFAULT_AUTO_RUNS_PER_DAY } from '../config.ts';
@@ -143,3 +144,6 @@ export function autonomyFileProbe(file: () => string = autonomyPath): () => bool
     return changed;
   };
 }
+
+/** Sonde de `fournisseurs.json` (#11), même règle que `autonomyFileProbe` : `mtime:size`, jamais de lecture du contenu. */
+export const providersFileProbe = (): (() => boolean) => autonomyFileProbe(consentPath);

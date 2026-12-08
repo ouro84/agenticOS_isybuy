@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { LaunchGate } from '../src/server/launch-gate.ts';
 import {
-  ATTACH_REFUSAL, AUTHORIZE_REFUSAL, AUTONOMY_REFUSAL, CLOSE_REFUSAL, COMMANDS, LAUNCH_TIMEOUT_MS, LINK_REFUSAL, MARK_REFUSAL,
+  ATTACH_REFUSAL, AUTHORIZE_REFUSAL, AUTONOMY_REFUSAL, CLOSE_REFUSAL, COMMANDS, LAUNCH_TIMEOUT_MS, LINK_REFUSAL, MARK_REFUSAL, PROVIDER_REFUSAL,
   PIECES_REFUSAL, SCHEDULE_LAUNCH_TIMEOUT_MS, SCHEDULE_REFUSAL, SEND_REFUSAL, SUBJECT_TAKEN, specOf, translateCliExit,
 } from '../src/server/launcher.ts';
 import type { CliExit, CommandName, LaunchRequest, LaunchResult } from '../src/server/launcher.ts';
@@ -94,6 +94,12 @@ const TABLE: Record<CommandName, Row[]> = {
     { name: 'délai : jamais un succès', exit: { code: null, timedOut: true }, expected: TIMEOUT },
     { name: 'échec', exit: { code: 1, stderr: `${AUTONOMY_REFUSAL}ignoré\n` }, expected: FAILED },
   ],
+  provider: [
+    { name: 'succès', exit: {}, expected: { ok: true, id: 'fournisseur' } },
+    { name: 'refus motivé', exit: { code: 2, stderr: `${PROVIDER_REFUSAL}inconnu\n` }, expected: refused(409, 'accord refusé', 'inconnu') },
+    { name: 'usage refusé', exit: { code: 2, stderr: 'dossier manquant\n' }, expected: { ok: false, status: 400, error: 'dossier manquant' } },
+    { name: 'délai : jamais un succès', exit: { code: null, timedOut: true }, expected: TIMEOUT },
+  ],
   schedule: [
     { name: 'succès', exit: {}, expected: { ok: true, id: 'planification' } },
     { name: 'refus motivé', exit: { code: 2, stderr: `${SCHEDULE_REFUSAL}action inconnue\n` }, expected: refused(409, 'planification refusée', 'action inconnue') },
@@ -141,6 +147,7 @@ const REQUESTS: LaunchRequest[] = [
   { command: 'subject-attach', subjectId: 's', url: 'https://exemple.test' },
   { command: 'subject-followup-close', subjectId: 's', versionId: '12' },
   { command: 'autonomy', pause: true, registryFile: REGISTRY },
+  { command: 'provider', decision: 'accepter', dir: 'd', registryFile: REGISTRY },
   { command: 'schedule', actionId: 'a', op: 'enable', registryFile: REGISTRY },
 ];
 
