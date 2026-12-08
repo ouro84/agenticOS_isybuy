@@ -11,7 +11,7 @@ import path from 'node:path';
 import { after, afterEach, before, describe, it } from 'node:test';
 import {
   AGENTICOS_ROOT, configChanged, configFile, configHealthErrors, currentConfig, defaultConfig, isClaudeExePath, isFullAbsolutePath,
-  isOperatorName, loadConfig, MAX_CONFIG_BYTES, ofOperator, parseConfig, resetConfigCache,
+  isOperatorName, loadConfig, MAX_CONFIG_BYTES, MAX_PROVIDER_PATHS, ofOperator, parseConfig, resetConfigCache,
 } from '../src/config.ts';
 import { describeRoutes, findClaude } from '../src/runners/claude.ts';
 import { answersPrompt } from '../src/runs/answers.ts';
@@ -89,6 +89,8 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
       personaFile: path.join(AGENTICOS_ROOT, 'persona.yaml'),
       port: 4680,
       claudePath: null,
+      providers: [],
+      providerRoots: [path.dirname(AGENTICOS_ROOT)],
       taskFolders: ['\\AgenticOS\\'],
       scheduleFolder: '\\AgenticOS\\',
       operatorName: 'l\'utilisateur',
@@ -116,7 +118,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
     const uncommented = example.split(/\r?\n/).map((line) => line.replace(/^# (?=[a-zA-Z]+: )/, '')).join('\n');
     const parsed = parseConfig(uncommented, { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
-    assert.equal(parsed.fromFile.length, 21);
+    assert.equal(parsed.fromFile.length, 23);
   });
 
   it('configuration d’Arnaud qui garde la production identique : dossiers et nom d’aujourd’hui, le reste par défaut', () => {
@@ -143,6 +145,8 @@ describe('clés valides', () => {
       `personaFile: ${ABS}\\persona.yml`,
       'port: 4700',
       'claudePath: C:\\Outils\\claude.EXE',
+      'providers: [\'C:\\Fournisseur\\.agenticos\\actions.yaml\']',
+      'providerRoots: [\'C:\\Projets\']',
       'taskFolders: [\'\\AgentPO\\\', \'\\AgenticOS\\\']',
       'scheduleFolder: \'\\Planifie\\\'',
       'operatorName: "  Arnaud  "',
@@ -168,6 +172,8 @@ describe('clés valides', () => {
       personaFile: `${ABS}\\persona.yml`,
       port: 4700,
       claudePath: 'C:\\Outils\\claude.EXE',
+      providers: [path.resolve('C:\\Fournisseur\\.agenticos\\actions.yaml')],
+      providerRoots: [path.resolve('C:\\Projets')],
       taskFolders: ['\\AgentPO\\', '\\AgenticOS\\'],
       scheduleFolder: '\\Planifie\\',
       operatorName: 'Arnaud',
@@ -185,7 +191,7 @@ describe('clés valides', () => {
       cloudModelIds: { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-9-9', opus: 'claude-opus-5-5' },
     });
     assert.deepEqual(parsed.fromFile.sort(), [
-      'autoRunsPerDay', 'claudeDebugLog', 'claudePath', 'cloudConnectors', 'cloudDrivePath', 'cloudDropPage', 'cloudEnvironmentId', 'cloudModelIds', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'scheduleFolder', 'stateDir', 'subjectsDir', 'taskFolders',
+      'autoRunsPerDay', 'claudeDebugLog', 'claudePath', 'cloudConnectors', 'cloudDrivePath', 'cloudDropPage', 'cloudEnvironmentId', 'cloudModelIds', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'providerRoots', 'providers', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'scheduleFolder', 'stateDir', 'subjectsDir', 'taskFolders',
     ]);
   });
 
@@ -668,5 +674,51 @@ describe('startServer : port, registre et dossiers du Planificateur viennent de 
     } finally {
       await handle.close();
     }
+  });
+});
+
+describe('providers et providerRoots (#11)', () => {
+  it('providers et providerRoots par défaut', () => {
+    const root = 'C:\\x\\agenticos';
+    assert.deepEqual(defaultConfig(root).providers, []);
+    assert.deepEqual(defaultConfig(root).providerRoots, [path.dirname(root)]);
+  });
+
+  it('providers accepte des chemins absolus de .yaml', () => {
+    const parsed = parseConfig('providers: [\'C:\\x\\.agenticos\\actions.yaml\']', { platform: 'win32' });
+    assert.deepEqual(parsed.issues, []);
+    assert.deepEqual(parsed.values.providers, [path.resolve('C:\\x\\.agenticos\\actions.yaml')]);
+  });
+
+  it('providers refuse un chemin relatif ou hors .yaml', () => {
+    for (const text of ['providers: [\'rel\\actions.yaml\']', 'providers: [\'C:\\x\\actions.txt\']']) {
+      const parsed = parseConfig(text, { platform: 'win32' });
+      assert.deepEqual(parsed.values.providers, []);
+      assert.deepEqual(parsed.issues.map((issue) => [issue.id, issue.level]), [['config:providers', 'warning']]);
+    }
+  });
+
+  it('providerRoots accepte un dossier absolu, refuse une racine de volume', () => {
+    const ok = parseConfig('providerRoots: [\'C:\\Projets\']', { platform: 'win32' });
+    assert.deepEqual(ok.issues, []);
+    assert.deepEqual(ok.values.providerRoots, [path.resolve('C:\\Projets')]);
+    const parsed = parseConfig('providerRoots: [\'C:\\\']', { platform: 'win32' });
+    assert.deepEqual(parsed.issues.map((issue) => issue.id), ['config:providerRoots']);
+    assert.equal(parsed.issues[0].level, 'warning');
+    assert.deepEqual(parsed.values.providerRoots, defaultConfig().providerRoots);
+  });
+
+  it('listes dédoublonnées et bornées', () => {
+    const list = (n: number, entry: (i: number) => string) => `[${Array.from({ length: n }, (_, i) => `'${entry(i)}'`).join(', ')}]`;
+    const dup = parseConfig('providers: [\'C:\\a\\x.yaml\', \'C:\\a\\x.yaml\', \'C:\\a\\..\\a\\x.yaml\']\nproviderRoots: [\'C:\\p\', \'C:\\p\\\']', { platform: 'win32' });
+    assert.deepEqual(dup.issues, []);
+    assert.equal(dup.values.providers.length, 1);
+    assert.equal(dup.values.providerRoots.length, 1);
+    const at = (n: number) => parseConfig(`providers: ${list(n, (i) => `C:\\a\\${i}.yaml`)}\nproviderRoots: ${list(n, (i) => `C:\\r${i}`)}`, { platform: 'win32' });
+    const full = at(MAX_PROVIDER_PATHS);
+    assert.deepEqual(full.issues, []);
+    assert.equal(full.values.providers.length, MAX_PROVIDER_PATHS);
+    assert.equal(full.values.providerRoots.length, MAX_PROVIDER_PATHS);
+    assert.deepEqual(at(MAX_PROVIDER_PATHS + 1).issues.map((issue) => issue.id).sort(), ['config:providerRoots', 'config:providers']);
   });
 });

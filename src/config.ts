@@ -32,6 +32,10 @@ export interface UserConfig {
   port: number;
   /** claude.exe à essayer avant la recherche habituelle ; null : recherche habituelle seule. */
   claudePath: string | null;
+  /** Manifestes de fournisseurs (.yaml) ajoutés au registre, chemins absolus (#11) ; liste vide : aucun. */
+  providers: string[];
+  /** Dossiers dont chaque sous-dossier peut porter `.agenticos/actions.yaml` (#11). Défaut : le dossier parent de la racine du code. */
+  providerRoots: string[];
   /** Dossiers du Planificateur lus pour R24 (ADR-0018) ; liste vide : aucune lecture. */
   taskFolders: string[];
   /** Dossier où `agenticos schedule` écrit ses tâches (#75, ADR-0051) ; doit figurer dans `taskFolders`. */
@@ -88,7 +92,7 @@ export const DEFAULT_MODEL: DefaultModel = 'sonnet';
 export type ConfigKey = keyof UserConfig;
 
 export const CONFIG_KEYS: readonly ConfigKey[] = [
-  'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'taskFolders', 'scheduleFolder', 'operatorName',
+  'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'providers', 'providerRoots', 'taskFolders', 'scheduleFolder', 'operatorName',
   'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'subjectsDir', 'jiraBrowseUrl', 'claudeDebugLog',
   'defaultModel', 'autoRunsPerDay', 'cloudDropPage', 'cloudDrivePath', 'cloudConnectors', 'cloudEnvironmentId',
   'cloudModelIds',
@@ -135,6 +139,8 @@ export const DEFAULT_SCHEDULE_FOLDER = '\\AgenticOS\\';
 export const DEFAULT_OPERATOR_NAME = 'l\'utilisateur';
 export const OPERATOR_NAME_MAX = 60;
 export const MAX_TASK_FOLDERS = 8;
+/** Plafond de chacune des listes `providers` et `providerRoots` (#11). */
+export const MAX_PROVIDER_PATHS = 32;
 export const JIRA_BROWSE_URL_MAX = 300;
 /** Plafond des départs de déclencheur par jour (ADR-0050) : défaut et borne haute. */
 export const DEFAULT_AUTO_RUNS_PER_DAY = 10;
@@ -172,6 +178,8 @@ export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
     personaFile: path.join(root, 'persona.yaml'),
     port: DEFAULT_PORT,
     claudePath: null,
+    providers: [],
+    providerRoots: [path.dirname(root)],
     taskFolders: [...DEFAULT_TASK_FOLDERS],
     scheduleFolder: DEFAULT_SCHEDULE_FOLDER,
     operatorName: DEFAULT_OPERATOR_NAME,
@@ -297,6 +305,14 @@ const CHECKS: Record<ConfigKey, Check> = {
   // réseau et enverrait NTLM.
   claudePath: (value, platform) => typeof value === 'string' && isClaudeExePath(value, platform)
     ? { ok: true, value: path.resolve(value) } : { ok: false, reason: 'chemin de claude.exe attendu, avec lettre de lecteur (ni partage réseau, ni autre programme)' },
+  providers: (value, platform) => Array.isArray(value) && value.length <= MAX_PROVIDER_PATHS
+    && value.every((file) => typeof file === 'string' && isFullAbsolutePath(file, platform) && yamlFile(file))
+    ? { ok: true, value: [...new Set((value as string[]).map((file) => path.resolve(file)))] }
+    : { ok: false, reason: `liste de ${MAX_PROVIDER_PATHS} chemins absolus de fichiers .yaml au plus attendue` },
+  providerRoots: (value, platform) => Array.isArray(value) && value.length <= MAX_PROVIDER_PATHS
+    && value.every((dir) => typeof dir === 'string' && isFullAbsolutePath(dir, platform) && !isVolumeRoot(path.resolve(dir)))
+    ? { ok: true, value: [...new Set((value as string[]).map((dir) => path.resolve(dir)))] }
+    : { ok: false, reason: `liste de ${MAX_PROVIDER_PATHS} chemins absolus de dossiers au plus attendue, hors racine de volume` },
   taskFolders: (value) => Array.isArray(value) && value.length <= MAX_TASK_FOLDERS
     && value.every((folder) => typeof folder === 'string' && TASK_FOLDER_PATTERN.test(folder))
     ? { ok: true, value: [...new Set(value as string[])] }
