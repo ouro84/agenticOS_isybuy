@@ -1,6 +1,7 @@
 // Forme des actions du registre (PRD section 6.1, ADR-0001).
 
 import { SUBJECT_ID_PATTERN } from '../contract/ids.ts';
+import type { ProviderStatus } from '../contract/providers.ts';
 import type { CorrectionsRule } from '../quality/corrections.ts';
 
 export const RUNNERS = ['claude', 'script', 'cloud-trigger'] as const;
@@ -407,6 +408,10 @@ export interface Registry {
   rootBroken?: boolean;
   /** Parcours des fournisseurs (ADR-0029) ; toujours présent après loadRegistry, éventuellement vide. */
   journeys?: Journey[];
+  /** Fournisseurs fédérés et leur état (#11) ; présent seulement quand le chargement reçoit une fédération. */
+  providers?: ProviderStatus[];
+  /** Racines de découverte lues et leur mtime avant lecture (#11) : un dossier nouveau relit le registre. */
+  providerRoots?: { path: string; mtimeMs: number | null }[];
 }
 
 /** Id de sujet, de parcours ou d'étape (ADR-0029) : minuscules, chiffres, tirets, 64 au plus, jamais `-` en tête. Défini dans le contrat (ADR-0060). */

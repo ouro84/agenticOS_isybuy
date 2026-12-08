@@ -15,6 +15,9 @@ import { cloudProblem } from '../cloud/eligibility.ts';
 import { CORRECTIONS_BOUNDS, CORRECTIONS_DEFAULTS, type CorrectionsRule } from '../quality/corrections.ts';
 import { DEFAULT_TIMEOUT_MS, parseDuration } from './duration.ts';
 import { readJourneys, resolveJourneys } from './journeys.ts';
+import { loadFederation } from '../federation/federate.ts';
+import type { FederationInput, ManifestProbe } from '../federation/federate.ts';
+import { MAX_PROVIDER_SUMMARY_ACTIONS } from '../contract/providers.ts';
 import {
   isAgentName, isDeviceOrNetworkPath, isExitCode, isHookMode, isMcpMode, isPrepareCommandExtension, isPrepareTimeoutMs, isSettingSource,
 } from './snapshot.ts';
@@ -83,6 +86,8 @@ export interface LoadOptions {
   stat?: RegistryStat;
   read?: (file: string) => string;
   now?: () => number;
+  /** Fournisseurs du poste (#11) : chargés après le manifeste racine. Absent : registre isolé, comme avant. */
+  federation?: FederationInput;
 }
 
 const defaultStat: RegistryStat = (file) => statSync(file, { bigint: true });
@@ -133,8 +138,17 @@ interface Context {
   rootBroken: boolean;
   drift: DriftConfig[];
   fileErrors: number;
+  /** Nom du fournisseur du dernier manifeste chargé hors include : la lecture jetable d'un fournisseur le relève (#11). */
+  manifestProvider?: string;
   stat: RegistryStat;
   read: (file: string) => string;
+}
+
+function newContext(stat: RegistryStat, read: (file: string) => string): Context {
+  return {
+    actions: [], journeys: [], errors: [], warnings: [], declared: new Map(), providers: new Map(), triggerRefs: [], stateRefs: [],
+    files: new Map(), promptRefs: [], drift: [], fileErrors: 0, rootBroken: false, stat, read,
+  };
 }
 
 /** Signe un fichier (une fois par chargement) avant toute lecture ; rend sa signature. */
@@ -150,12 +164,16 @@ function watch(ctx: Context, file: string): FileSignature {
 /** Charge le registre à partir du fichier racine. */
 export function loadRegistry(rootFile: string, options: LoadOptions = {}): Registry {
   const statAt = (options.now ?? Date.now)();
-  const ctx: Context = {
-    actions: [], journeys: [], errors: [], warnings: [], declared: new Map(), providers: new Map(), triggerRefs: [], stateRefs: [],
-    files: new Map(), promptRefs: [], drift: [], fileErrors: 0, rootBroken: false,
-    stat: options.stat ?? defaultStat, read: options.read ?? ((file) => readFileSync(file, 'utf8')),
-  };
+  const ctx = newContext(options.stat ?? defaultStat, options.read ?? ((file) => readFileSync(file, 'utf8')));
   loadManifest(path.resolve(rootFile), [], ctx);
+  // Fournisseurs du poste (#11) : avant les vérifications croisées, qui portent sur le registre entier.
+  const federation = options.federation && loadFederation(options.federation, {
+    watch: (file) => watch(ctx, file),
+    probe: (file) => probeManifest(file, ctx),
+    load: (file) => loadManifest(file, [], ctx, { file: '<config>', line: 0 }, true),
+    error: (issue) => ctx.errors.push(issue),
+    warning: (issue) => ctx.warnings.push(issue),
+  });
   // Sondes d'abord : une sonde retirée ne doit laisser aucun `state_of` pendant.
   checkTriggerRefs(ctx);
   checkStateRefs(ctx);
@@ -165,8 +183,27 @@ export function loadRegistry(rootFile: string, options: LoadOptions = {}): Regis
   return {
     actions: ctx.actions, journeys: resolved.journeys, errors: ctx.errors, warnings: ctx.warnings,
     files: [...ctx.files.values()], statAt, promptRefs: ctx.promptRefs, drift: ctx.drift, fileErrors: ctx.fileErrors,
-    rootBroken: ctx.rootBroken,
+    rootBroken: ctx.rootBroken, ...(federation && { providers: federation.providers, providerRoots: federation.roots }),
   };
+}
+
+/**
+ * Lecture jetable d'un manifeste fournisseur (#11) : nom, état du fichier et résumé des actions, dans un contexte neuf
+ * qui ne fusionne rien au registre (ni action, ni erreur, ni fichier surveillé).
+ */
+function probeManifest(file: string, ctx: Context): ManifestProbe {
+  const scratch = newContext(ctx.stat, ctx.read);
+  loadManifest(file, [], scratch);
+  const actions = scratch.actions.slice(0, MAX_PROVIDER_SUMMARY_ACTIONS).map((action) => ({
+    id: action.id, label: action.label, allowedTools: [...action.allowedTools],
+    proposableTools: action.runner === 'claude' ? [...(action.proposableTools ?? [])] : [],
+    addDirs: action.runner === 'claude' ? [...(action.addDirs ?? [])] : [],
+  }));
+  const name = scratch.manifestProvider ?? defaultProvider(file);
+  if (!scratch.rootBroken) return { name, state: 'ok', actions };
+  const signature = scratch.files.get(identity(file))?.signature;
+  const absent = signature?.state === 'absent' || (signature?.state === 'error' && signature.code === 'EISDIR');
+  return { name, state: absent ? 'absent' : 'invalide', reason: scratch.errors[0]?.message ?? 'manifeste invalide', actions: [] };
 }
 
 /** state_of : la cible doit être une autre action cloud-trigger du registre ; une cible visée deux fois est signalée. */
@@ -359,8 +396,12 @@ function identity(file: string): string {
   return process.platform === 'win32' ? file.toLowerCase() : file;
 }
 
-function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?: SourceLocation): void {
-  const where = includedFrom ?? { file, line: 0 };
+/**
+ * `federated` : manifeste d'un fournisseur chargé par la fédération (#11), cité depuis la configuration (`includedFrom`
+ * vaut `<config>`) : ses erreurs de fichier portent le champ `providers`, et son bloc `drift` est permis (D400).
+ */
+function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?: SourceLocation, federated = false): void {
+  const where = federated ? { ...includedFrom!, field: 'providers' } : includedFrom ?? { file, line: 0 };
   // Signé avant tout, même dans un cycle ou introuvable : le créer ou le réparer recharge le registre.
   const signature = watch(ctx, file);
   if (stack.includes(identity(file))) {
@@ -370,7 +411,7 @@ function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?
   if (signature.state === 'absent' || (signature.state === 'error' && signature.code === 'EISDIR')) {
     ctx.fileErrors++;
     if (!includedFrom) ctx.rootBroken = true;
-    ctx.errors.push({ ...where, field: includedFrom ? 'include' : undefined, message: `manifeste introuvable : ${file}` });
+    ctx.errors.push({ ...where, field: federated ? 'providers' : includedFrom ? 'include' : undefined, message: `manifeste introuvable : ${file}` });
     return;
   }
   if (signature.state === 'error') {
@@ -432,12 +473,13 @@ function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?
       ctx.errors.push({ file, line: lineOf(providerNode), field: 'provider', message: 'doit être un texte non vide' });
     }
   }
+  if (stack.length === 0) ctx.manifestProvider = provider;
 
   const dir = path.dirname(file);
   const driftNode = root.get('drift', true);
   if (driftNode !== undefined) {
     const keyNode = root.items.find((pair) => keyOf(pair) === 'drift')?.key;
-    if (includedFrom) {
+    if (includedFrom && !federated) {
       ctx.warnings.push({ file, line: lineOf(keyNode, 0), field: 'drift', message: 'drift ignoré hors d\'actions.yaml racine' });
     } else {
       readDrift(driftNode, { file, dir, provider, lineOf }, ctx);
