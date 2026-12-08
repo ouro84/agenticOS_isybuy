@@ -1,5 +1,6 @@
 // Chargement fédéré des fournisseurs (#11, D387 à D398), appelé par `loadRegistry` après le manifeste racine.
 // Ordre (D396) : liste explicite dans l'ordre de la configuration, puis découverts acceptés dans l'ordre des dossiers.
+// Le rapport garde l'ordre des dossiers ; un nom se réserve d'abord par les explicites, puis par les acceptés (D395).
 // Un explicite charge sans accord (le citer vaut accord, D387) ; un découvert seulement si `fournisseurs.json` porte
 // l'accord pour son couple (nom, dossier) (D389, D390). Le chargeur du registre fournit ses primitives par `hooks` :
 // ce module ne connaît ni le contexte de chargement ni l'analyse des actions.
@@ -8,7 +9,7 @@ import path from 'node:path';
 import type { ProviderActionSummary, ProviderStatus } from '../contract/providers.ts';
 import type { FileSignature, RegistryIssue } from '../registry/schema.ts';
 import { decisionFor } from './consent-file.ts';
-import type { ConsentRead } from './consent-file.ts';
+import type { ConsentDecision, ConsentRead } from './consent-file.ts';
 import { discoverDirs, MAX_DISCOVERED_DIRS, pathIdentity, providerDir } from './discover.ts';
 import type { DiscoverFs, DiscoveredDirs } from './discover.ts';
 import { peekManifest } from './peek.ts';
@@ -99,6 +100,8 @@ export function loadFederation(input: FederationInput, hooks: FederationHooks): 
   for (const root of discovered.truncated) {
     hooks.warning({ file: '<config>', line: 0, field: 'providerRoots', message: `plus de ${MAX_DISCOVERED_DIRS} dossiers sous ${root} : seuls les ${MAX_DISCOVERED_DIRS} premiers sont lus` });
   }
+  /** Découverts retenus, dans l'ordre des dossiers, avec la décision relue. */
+  const candidates: Array<{ status: ProviderStatus; decision: ConsentDecision | undefined }> = [];
   for (const { manifest, dir } of discovered.dirs) {
     // Signé présent ou absent : un manifeste créé, modifié ou supprimé relit le registre. Un manifeste illisible
     // (EBUSY sous OneDrive) reste un candidat : l'aperçu en donne la raison, l'accord le charge avec son erreur.
@@ -112,21 +115,39 @@ export function loadFederation(input: FederationInput, hooks: FederationHooks): 
       name: peek.name, dir, manifest, source: 'decouvert', state: 'en-attente', actions: peek.actions,
       ...(peek.reason !== undefined && { reason: peek.reason }), ...(peek.includes && { includesNotRead: true }),
     };
-    const decision = decisionFor(consent, peek.name, dir);
+    candidates.push({ status, decision: decisionFor(consent, peek.name, dir) });
+  }
+
+  const taken = (status: ProviderStatus): ProviderStatus | undefined => {
+    const winner = winners.get(status.name);
+    return winner === undefined ? undefined : { ...status, state: 'ecarte', reason: `nom « ${status.name} » déjà pris par le fournisseur de ${winner}` };
+  };
+  // Le nom se réserve dans cet ordre (D395) : explicites, puis découverts acceptés dans l'ordre des dossiers, puis,
+  // pour l'affichage seulement, les découverts sans décision. Un dossier en attente ou refusé ne masque donc jamais
+  // un accepté, quel que soit l'ordre des dossiers ; les accords invalides ne donnent aucun accepté.
+  const resolved = new Map<ProviderStatus, ProviderStatus>();
+  for (const { status, decision } of candidates) {
+    if (decision !== 'accepte') continue;
+    const loser = taken(status);
+    if (loser) {
+      resolved.set(status, loser);
+      continue;
+    }
+    winners.set(status.name, status.dir);
+    resolved.set(status, { ...loadProvider(status.manifest, hooks), name: status.name, dir: status.dir, manifest: status.manifest, source: 'decouvert' });
+  }
+  for (const { status, decision } of candidates) {
+    if (decision === 'accepte') continue;
     // Un dossier refusé est tu (D392) : il ne prend pas le nom, l'autre dossier du même nom concourt normalement.
     if (decision === 'refuse') {
-      providers.push({ ...status, state: 'refuse' });
+      resolved.set(status, { ...status, state: 'refuse' });
       continue;
     }
-    const winner = winners.get(peek.name);
-    if (winner !== undefined) {
-      providers.push({ ...status, state: 'ecarte', reason: `nom « ${peek.name} » déjà pris par le fournisseur de ${winner}` });
-      continue;
-    }
-    winners.set(peek.name, dir);
-    // Sans accord, l'état dit la décision attendue ; un manifeste cassé garde sa raison (`invalide` : à charger, cassé).
-    if (decision !== 'accepte') providers.push(status);
-    else providers.push({ ...loadProvider(manifest, hooks), name: peek.name, dir, manifest, source: 'decouvert' });
+    // Sans accord, l'état dit la décision attendue ; un manifeste cassé garde sa raison.
+    const loser = taken(status);
+    if (!loser) winners.set(status.name, status.dir);
+    resolved.set(status, loser ?? status);
   }
+  for (const { status } of candidates) providers.push(resolved.get(status)!);
   return { providers, roots: discovered.roots };
 }

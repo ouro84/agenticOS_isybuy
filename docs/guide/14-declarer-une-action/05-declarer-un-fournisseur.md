@@ -38,7 +38,7 @@ L'accord vaut pour le couple nom + dossier. Une évolution du manifeste (une act
 
 Chaque fournisseur a un état : chargé, en attente, refusé, écarté, absent ou invalide.
 
-- **Écarté** : le même nom existe déjà. La liste de `config.yaml` passe avant la découverte ; entre deux découverts, le premier dossier dans l'ordre alphabétique. La raison nomme le dossier retenu. Une copie écartée ne s'accepte pas ; « Refuser » (ou `agenticos fournisseur refuser`) la fait taire.
+- **Écarté** : le même nom existe déjà. La liste de `config.yaml` passe avant la découverte, puis un découvert accepté passe avant un découvert en attente, quel que soit l'ordre des dossiers ; entre deux découverts acceptés, le premier dossier dans l'ordre alphabétique. La raison nomme le dossier retenu. Une copie écartée ne s'accepte pas ; « Refuser » (ou `agenticos fournisseur refuser`) la fait taire.
 - **Absent** ou **invalide** : le dossier a disparu ou son manifeste est cassé. Ses actions disparaissent, le reste continue de charger.
 - Une tâche planifiée qui vise l'action d'un fournisseur non chargé finit comme une action inconnue, et l'écran Santé la signale.
 

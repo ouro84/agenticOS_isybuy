@@ -185,6 +185,53 @@ describe('loadRegistry avec federation', () => {
     assert.equal(statusOf(undecided.providers, path.join(p.roots, 'C-autre')).state, 'ecarte');
   });
 
+  it('copie sans décision avant un accepté du même nom : l’accepté charge, la copie est écartée', () => {
+    const p = poste();
+    provider(p.roots, 'Agent-PO-wt', manifest(['po-b'], 'provider: AgentPO\n'));
+    provider(p.roots, 'AgentPO', manifest(['po-a'], 'provider: AgentPO\n'));
+    const accepted = ok([{ name: 'AgentPO', dir: path.join(p.roots, 'AgentPO'), decision: 'accepte' }]);
+    const registry = loadRegistry(p.root, { federation: federation(p, [], accepted) });
+    assert.deepEqual(registry.errors, []);
+    assert.deepEqual(ids(registry), ['os-plomberie', 'po-a']);
+    assert.equal(statusOf(registry.providers, path.join(p.roots, 'AgentPO')).state, 'charge');
+    const loser = statusOf(registry.providers, path.join(p.roots, 'Agent-PO-wt'));
+    assert.equal(loser.state, 'ecarte');
+    assert.ok(loser.reason?.includes(path.join(p.roots, 'AgentPO')), loser.reason);
+  });
+
+  it('accepté plus loin dans l’ordre qu’un en attente et un refusé : l’accepté charge, les dossiers gardent leur ordre', () => {
+    const p = poste();
+    provider(p.roots, 'A-refuse', manifest(['r-a'], 'provider: Partage\n'));
+    provider(p.roots, 'B-attente', manifest(['b-a'], 'provider: Partage\n'));
+    provider(p.roots, 'C-accepte', manifest(['c-a'], 'provider: Partage\n'));
+    provider(p.roots, 'D-attente', manifest(['d-a'], 'provider: Partage\n'));
+    const decisions = ok([
+      { name: 'Partage', dir: path.join(p.roots, 'A-refuse'), decision: 'refuse' },
+      { name: 'Partage', dir: path.join(p.roots, 'C-accepte'), decision: 'accepte' },
+    ]);
+    const registry = loadRegistry(p.root, { federation: federation(p, [], decisions) });
+    assert.deepEqual(ids(registry), ['os-plomberie', 'c-a']);
+    assert.deepEqual(registry.providers?.map((entry) => [path.basename(entry.dir), entry.state]), [
+      ['A-refuse', 'refuse'], ['B-attente', 'ecarte'], ['C-accepte', 'charge'], ['D-attente', 'ecarte'],
+    ]);
+    assert.ok(statusOf(registry.providers, path.join(p.roots, 'B-attente')).reason?.includes(path.join(p.roots, 'C-accepte')));
+  });
+
+  it('accords invalides : aucun accepté, un refusé redevient en attente sans masquer l’explicite du même nom', () => {
+    const p = poste();
+    const explicit = provider(p.elsewhere, 'AgentPO', manifest(['po-a']));
+    provider(p.roots, 'A-copie', manifest(['copie-a'], 'provider: AgentPO\n'));
+    provider(p.roots, 'B-qa', manifest(['qa-a'], 'provider: AgentQA\n'));
+    provider(p.roots, 'C-qa', manifest(['qa-b'], 'provider: AgentQA\n'));
+    const invalid: ConsentRead = { state: 'invalid', warnings: [], error: 'fournisseurs.json : JSON illisible', file: { schemaVersion: 1, providers: [] } };
+    const registry = loadRegistry(p.root, { federation: federation(p, [explicit], invalid) });
+    assert.deepEqual(ids(registry), ['os-plomberie', 'po-a']);
+    assert.equal(statusOf(registry.providers, path.join(p.elsewhere, 'AgentPO')).state, 'charge');
+    assert.equal(statusOf(registry.providers, path.join(p.roots, 'A-copie')).state, 'ecarte');
+    assert.equal(statusOf(registry.providers, path.join(p.roots, 'B-qa')).state, 'en-attente');
+    assert.equal(statusOf(registry.providers, path.join(p.roots, 'C-qa')).state, 'ecarte');
+  });
+
   it('accord périmé si le nom change', () => {
     const p = poste();
     provider(p.roots, 'AgentQA', manifest(['qa-a'], 'provider: Renomme\n'));
