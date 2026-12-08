@@ -170,6 +170,7 @@ export function loadRegistry(rootFile: string, options: LoadOptions = {}): Regis
   const federation = options.federation && loadFederation(options.federation, {
     watch: (file) => watch(ctx, file),
     probe: (file) => probeManifest(file, ctx),
+    read: (file) => ctx.read(file),
     load: (file) => loadManifest(file, [], ctx, { file: '<config>', line: 0 }, true),
     error: (issue) => ctx.errors.push(issue),
     warning: (issue) => ctx.warnings.push(issue),

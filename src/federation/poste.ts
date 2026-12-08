@@ -7,14 +7,25 @@ import { loadRegistry } from '../registry/load.ts';
 import type { LoadOptions } from '../registry/load.ts';
 import type { Registry } from '../registry/schema.ts';
 import { consentPath, readConsent } from './consent-file.ts';
+import type { ConsentRead } from './consent-file.ts';
 import { pathIdentity } from './discover.ts';
 import type { FederationInput } from './federate.ts';
 
-/** Fédération du poste : liste explicite et racines de la configuration, accords relus de `state/fournisseurs.json`. */
+/**
+ * Fédération du poste : liste explicite et racines de la configuration, accords de `state/fournisseurs.json`. Les accords
+ * sont lus au premier accès, une fois : `loadFederation` y accède après avoir signé le fichier (stat avant lecture).
+ */
 export function posteFederation(): FederationInput {
   const { values } = currentConfig();
   const consentFile = consentPath();
-  return { explicit: values.providers, roots: values.providerRoots, consent: readConsent(consentFile), consentFile };
+  let consent: ConsentRead | undefined;
+  return {
+    explicit: values.providers, roots: values.providerRoots, consentFile,
+    get consent(): ConsentRead {
+      consent ??= readConsent(consentFile);
+      return consent;
+    },
+  };
 }
 
 /** Charge un registre ; fédéré seulement s'il s'agit du registre de la configuration. */

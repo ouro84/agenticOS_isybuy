@@ -39,6 +39,12 @@ export function pathIdentity(file: string, platform: NodeJS.Platform = process.p
   return platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
+/** Dossier d'un fournisseur : celui qui porte `.agenticos`, sinon le dossier du manifeste. */
+export function providerDir(manifest: string): string {
+  const parent = path.dirname(manifest);
+  return path.basename(parent) === '.agenticos' ? path.dirname(parent) : parent;
+}
+
 /** Tri des noms d'enfants : sans tenir compte de la casse, puis ordre binaire pour départager. */
 const byName = (a: string, b: string): number => a.localeCompare(b, 'en', { sensitivity: 'accent' }) || (a < b ? -1 : a > b ? 1 : 0);
 

@@ -28,6 +28,8 @@ export interface ProviderStatus {
   state: 'charge' | 'en-attente' | 'refuse' | 'ecarte' | 'absent' | 'invalide';
   actions: ProviderActionSummary[];
   reason?: string;
+  /** Découvert non chargé dont le manifeste déclare `include:` : les manifestes inclus ne sont lus qu'après l'accord. */
+  includesNotRead?: true;
 }
 
 /** Plafond des actions listées dans le résumé d'un fournisseur. */

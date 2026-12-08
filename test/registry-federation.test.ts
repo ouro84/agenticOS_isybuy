@@ -3,7 +3,7 @@
 // la configuration réelle du poste n'est jamais lue (AGENTICOS_CONFIG et AGENTICOS_STATE_DIR temporaires).
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -223,7 +223,7 @@ describe('loadRegistry avec federation', () => {
     assert.ok(status.reason);
   });
 
-  it('découvert invalide : en attente avec son erreur, sans erreur de registre ; accepté, ses erreurs apparaissent', () => {
+  it('découvert invalide : en attente avec son erreur, sans erreur de registre ; refusé, il reste refusé', () => {
     const p = poste();
     provider(p.roots, 'Casse', 'actions: [\n');
     provider(p.roots, 'Sain', manifest(['sain-a']));
@@ -231,14 +231,108 @@ describe('loadRegistry avec federation', () => {
     assert.deepEqual(pending.errors, []);
     assert.deepEqual(ids(pending), ['os-plomberie', 'sain-a']);
     const status = statusOf(pending.providers, path.join(p.roots, 'Casse'));
-    assert.equal(status.state, 'invalide');
+    assert.equal(status.state, 'en-attente');
     assert.match(status.reason ?? '', /YAML invalide/);
     assert.deepEqual(status.actions, []);
 
+    const refused = loadRegistry(p.root, { federation: federation(p, [], ok([{ name: 'Casse', dir: path.join(p.roots, 'Casse'), decision: 'refuse' }])) });
+    assert.deepEqual(refused.errors, []);
+    const refusedStatus = statusOf(refused.providers, path.join(p.roots, 'Casse'));
+    assert.equal(refusedStatus.state, 'refuse');
+    assert.match(refusedStatus.reason ?? '', /YAML invalide/);
+  });
+
+  it('découvert accepté puis cassé : invalide, ses erreurs au registre', () => {
+    const p = poste();
+    provider(p.roots, 'Casse', 'actions: [\n');
     const accepted = loadRegistry(p.root, { federation: federation(p, [], ok([{ name: 'Casse', dir: path.join(p.roots, 'Casse'), decision: 'accepte' }])) });
     assert.ok(accepted.errors.some((issue) => /YAML invalide/.test(issue.message)));
     assert.equal(accepted.rootBroken, false);
-    assert.equal(statusOf(accepted.providers, path.join(p.roots, 'Casse')).state, 'invalide');
+    const status = statusOf(accepted.providers, path.join(p.roots, 'Casse'));
+    assert.equal(status.state, 'invalide');
+    assert.match(status.reason ?? '', /YAML invalide/);
+  });
+
+  it('découvert en attente : aucun stat ni lecture hors de son manifeste', () => {
+    const p = poste();
+    const file = provider(p.roots, 'Curieux', [
+      'include:',
+      "  - '\\\\hote\\partage\\x.yaml'",
+      '  - autre.yaml',
+      'drift:',
+      '  - { dir: ../consignes, glob: "*.md" }',
+      'actions:',
+      action('cur-a', '    prompt_file: consigne.md\n').replace('    prompt: "Fais cur-a."\n', ''),
+      '  - id: cur-b',
+      '    label: Script',
+      '    runner: script',
+      '    command: outil.ps1',
+      '',
+    ].join('\n'));
+    const touched: string[] = [];
+    const stat = (target: string) => {
+      touched.push(target);
+      return statSync(target, { bigint: true });
+    };
+    const read = (target: string) => {
+      touched.push(target);
+      return readFileSync(target, 'utf8');
+    };
+    const registry = loadRegistry(p.root, { stat, read, federation: federation(p) });
+    const dir = path.join(p.roots, 'Curieux');
+    const outside = touched.filter((target) => target.toLowerCase().startsWith(dir.toLowerCase()) && target !== file);
+    assert.deepEqual(outside, []);
+    assert.ok(!touched.some((target) => target.includes('hote')), JSON.stringify(touched));
+    assert.ok(touched.includes(file));
+    const status = statusOf(registry.providers, dir);
+    assert.equal(status.state, 'en-attente');
+    assert.equal(status.includesNotRead, true);
+    assert.deepEqual(status.actions.map((entry) => entry.id), ['cur-a', 'cur-b']);
+    assert.deepEqual(registry.drift, []);
+  });
+
+  it('découvert en attente qui s’inclut lui-même : résumé sans suivre l’include', () => {
+    const p = poste();
+    const file = provider(p.roots, 'Boucle', `include:\n  - actions.yaml\n  - b.yaml\n${manifest(['boucle-a'])}`);
+    write(path.join(p.roots, 'Boucle', '.agenticos', 'b.yaml'), 'include:\n  - actions.yaml\n');
+    const reads: string[] = [];
+    const registry = loadRegistry(p.root, { read: (target) => (reads.push(target), readFileSync(target, 'utf8')), federation: federation(p) });
+    assert.deepEqual(reads.filter((target) => target.includes('Boucle')), [file]);
+    const status = statusOf(registry.providers, path.join(p.roots, 'Boucle'));
+    assert.equal(status.state, 'en-attente');
+    assert.equal(status.includesNotRead, true);
+    assert.deepEqual(status.actions.map((entry) => entry.id), ['boucle-a']);
+    assert.deepEqual(registry.errors, []);
+  });
+
+  it('découvert en attente trop gros : en attente, raison donnée, rien lu', () => {
+    const p = poste();
+    const file = provider(p.roots, 'Gros', `${manifest(['gros-a'])}# ${'x'.repeat(256 * 1024)}\n`);
+    const reads: string[] = [];
+    const registry = loadRegistry(p.root, { read: (target) => (reads.push(target), readFileSync(target, 'utf8')), federation: federation(p) });
+    assert.ok(!reads.includes(file));
+    const status = statusOf(registry.providers, path.join(p.roots, 'Gros'));
+    assert.equal(status.state, 'en-attente');
+    assert.match(status.reason ?? '', /256 Ko/);
+    assert.deepEqual(status.actions, []);
+  });
+
+  it('accords lus après la signature de leur fichier', () => {
+    const p = poste();
+    const order: string[] = [];
+    const input: FederationInput = {
+      explicit: [], roots: [p.roots], consentFile: p.consentFile,
+      get consent() {
+        order.push('lecture des accords');
+        return ok();
+      },
+    };
+    const stat = (target: string) => {
+      if (target === p.consentFile) order.push('signature des accords');
+      return statSync(target, { bigint: true });
+    };
+    loadRegistry(p.root, { stat, federation: input });
+    assert.deepEqual(order.slice(0, 2), ['signature des accords', 'lecture des accords']);
   });
 
   it('découvert accepté illisible (EBUSY) : invalide avec son erreur, pas oublié', () => {
@@ -368,7 +462,11 @@ describe('loadPosteRegistry', () => {
     const input = posteFederation();
     assert.deepEqual(input.explicit, [explicit]);
     assert.deepEqual(input.roots, [p.roots]);
-    assert.equal(input.consent.state, 'absent');
+    // Lus au premier accès, après la construction : un accord écrit entre-temps est vu.
+    mkdirSync(path.dirname(p.consentFile), { recursive: true });
+    writeConsent({ schemaVersion: 1, providers: [] }, p.consentFile);
+    assert.equal(input.consent.state, 'ok');
+    assert.equal(input.consent, input.consent);
     assert.equal(input.consentFile, p.consentFile);
     const registry = loadPosteRegistry(p.root);
     assert.deepEqual(ids(registry), ['os-plomberie', 'po-a']);
