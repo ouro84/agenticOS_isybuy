@@ -26,22 +26,12 @@ const TICKET = /^[A-Z][A-Z0-9]+-\d+$/;
 /** Étape qui compte comme action : un appel d'outil ou un message de l'agent. */
 const isAction = (step: Step): boolean => (step.kind === 'tool' && Boolean(step.name)) || (step.kind === 'text' && Boolean(step.text?.trim()));
 
-/** Clé de ticket parmi les paramètres du run (« IDT-15968 »), sinon null. */
-function ticketOf(meta: Record<string, unknown> | null | undefined): string | null {
-  const params = meta?.params;
-  if (!params || typeof params !== 'object') return null;
-  for (const value of Object.values(params as Record<string, unknown>)) {
-    if (typeof value === 'string' && TICKET.test(value.trim())) return value.trim();
+/** Clé de ticket parmi les valeurs texte des paramètres du run (« IDT-15968 »), sinon null. */
+function ticketOf(values: Readonly<Record<string, string>> | undefined): string | null {
+  for (const value of Object.values(values ?? {})) {
+    if (TICKET.test(value.trim())) return value.trim();
   }
   return null;
-}
-
-/** Délai du run (ms), lu dans l'instantané de son action ; null s'il n'est pas lisible. */
-function timeoutOf(meta: Record<string, unknown> | null | undefined): number | null {
-  const action = meta?.action;
-  if (!action || typeof action !== 'object') return null;
-  const value = (action as { timeoutMs?: unknown }).timeoutMs;
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
 }
 
 /** « Dernière action » compacte : case de la famille, outil, argument, âge ; la phrase de l'agent entre guillemets. */
@@ -99,8 +89,9 @@ function LiveRun({ run, live, subject }: { run: RunSummary; live: LiveState; sub
 
   const started = startOf(run);
   const elapsed = Math.max(0, now - started);
-  const timeout = timeoutOf(detail?.meta);
-  const ticket = ticketOf(detail?.meta);
+  // Délai et paramètres projetés par le serveur (ADR-0060).
+  const timeout = detail?.facts?.timeoutMs ?? null;
+  const ticket = ticketOf(detail?.facts?.paramValues);
   const minutesTotal = timeout ? Math.max(1, Math.round(timeout / MINUTE_MS)) : null;
   const perCell = minutesTotal ? Math.max(1, Math.ceil(minutesTotal / MAX_GAUGE_CELLS)) : 1;
   const cells = minutesTotal ? Math.ceil(minutesTotal / perCell) : 0;

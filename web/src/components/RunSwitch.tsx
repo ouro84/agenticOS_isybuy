@@ -51,7 +51,7 @@ export function RunSwitch({ currentId }: { currentId: string }) {
                   {run.queued ? (
                     <>
                       {QUEUED_LABEL}
-                      {run.queuePosition !== null ? (
+                      {run.queuePosition != null ? (
                         <>
                           {' · '}
                           <RankNumber position={run.queuePosition} />

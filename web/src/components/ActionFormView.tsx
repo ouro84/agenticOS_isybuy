@@ -321,11 +321,11 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
     fetchRun(from, controller.signal)
       .then((source) => {
         if (source.actionId !== action.id) return;
-        const meta = source.meta as { params?: Record<string, unknown> } | null;
         dispatch({
           type: 'replay',
           params,
-          previous: meta?.params ?? {},
+          // Valeurs texte du run, projetées par le serveur (ADR-0060).
+          previous: source.facts?.paramValues ?? {},
           subject: source.subject?.kind === 'explicite' && !source.subject.missing ? { id: source.subject.id } : null,
           subjectContext: action.subjectContext === true,
           subjectPieces: source.subjectPieces,

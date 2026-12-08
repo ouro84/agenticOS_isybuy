@@ -5,6 +5,8 @@
 // Règle de fond : les écarts (pourcentages, points) viennent du serveur. Le front ne calcule que des positions de graphe,
 // un ton (mieux, moins bien, comme d'habitude) déduit d'un écart déjà reçu, et des libellés.
 
+import type { RunReleves } from '../../src/contract/runs.ts';
+
 const NBSP = ' ';
 const MINUS = '−';
 
@@ -136,14 +138,8 @@ export interface FollowupBadge {
   dernierVsRefPct: number | null;
 }
 
-/** Bloc `releves` de `GET /api/runs/:id` (R209). */
-export interface RunReleves {
-  enregistres: number;
-  ecartes: number;
-  avertissements: string[];
-  bilans: number;
-  suivis: { sujet: string; version: string; semaines: number; ouvert: boolean; bilan: boolean; attente: boolean }[];
-}
+/** Bloc `releves` de `GET /api/runs/:id` (R209) : contrat (ADR-0060). */
+export type { RunReleves };
 
 export const TOTAL_WEEKS = 12;
 export const REF_WEEKS = 8;

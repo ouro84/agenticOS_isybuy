@@ -527,51 +527,11 @@ export function decisionButtons(target: TargetView): DecisionButtons {
 }
 
 /**
- * Questions envoyées par la racine de la cible, lues dans son `questionsFrom` (meta.json, donnée modifiable : revalidée) ;
- * null sur une suite de la chaîne, qui n'a pas le lien.
+ * Questions envoyées par la racine d'une cible, et résumé du paramètre `questions` : projetés par le serveur
+ * (`RunDetail.facts.sentQuestionIds`, `facts.params`, ADR-0060). Lecteurs de meta réexportés pour leurs tests d'avant
+ * ADR-0060 ; l'écran ne les appelle plus.
  */
-export function sentIdsOf(meta: Record<string, unknown> | null): string[] | null {
-  const from = meta?.questionsFrom;
-  if (typeof from !== 'object' || from === null) return null;
-  const { ids } = from as { ids?: unknown };
-  if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) return null;
-  return [...new Set(ids as string[])];
-}
-
-/**
- * Valeur du paramètre `questions` d'une cible (jusqu'à 64 Ko de texte composé) résumée pour la fiche : « 6 questions de
- * <run d'origine> (5,8 Ko) », jamais le texte entier. Les autres paramètres, et un run sans paramètre de ce type, restent tels quels.
- */
-export function dropQuestionsParam(
-  meta: Record<string, unknown> | null, params: { name: string; value: string }[],
-): { name: string; value: string }[] {
-  const name = questionsParamName(meta);
-  return name === null ? params : params.filter((param) => param.name !== name);
-}
-
-/** Nom du paramètre de type `questions` déclaré par l'instantané d'action du run ; null sans. */
-function questionsParamName(meta: Record<string, unknown> | null): string | null {
-  const list = (meta?.action as { params?: unknown } | null | undefined)?.params;
-  const declared = Array.isArray(list) ? list.find((param) => (param as { type?: unknown } | null)?.type === 'questions') : undefined;
-  const name = (declared as { name?: unknown } | undefined)?.name;
-  return typeof name === 'string' ? name : null;
-}
-
-export function summarizeQuestionsParam(
-  meta: Record<string, unknown> | null, params: { name: string; value: string }[],
-): { name: string; value: string }[] {
-  const name = questionsParamName(meta);
-  if (name === null) return params;
-  const ids = sentIdsOf(meta);
-  const from = meta?.questionsFrom as { runId?: unknown } | null | undefined;
-  const runId = typeof from?.runId === 'string' ? from.runId : null;
-  return params.map((param) => {
-    if (param.name !== name) return param;
-    const kb = `${(new TextEncoder().encode(param.value).length / 1024).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Ko`;
-    const what = ids !== null && runId !== null ? `${ids.length} ${ids.length > 1 ? 'questions' : 'question'} de ${runId}` : 'questions d’un autre run';
-    return { name: param.name, value: `${what} (${kb})` };
-  });
-}
+export { sentIdsOf, summarizeQuestionsParam } from '../../src/contract/run-facts.ts';
 
 /** Erreur de l'API vue de loin : `ApiError` convient, un objet de test aussi. */
 export interface ErrorLike {

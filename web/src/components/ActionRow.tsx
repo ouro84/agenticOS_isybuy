@@ -34,7 +34,7 @@ export function LastPassage({ last, running, complete, now }: LastProps): ReactN
         </b>
         <span className="arow__date">
           {running.queued
-            ? running.queuePosition !== null
+            ? running.queuePosition != null
               ? formatRank(running.queuePosition)
               : 'en attente'
             : `démarré ${formatAgo(running.startedAt ?? running.createdAt, now)}`}

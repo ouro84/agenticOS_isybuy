@@ -4,6 +4,7 @@
 // n'écrit rien dans `sujets/` : une pièce jointe passe par `agenticos sujet attach --url` (launcher, ADR-0044).
 
 import { readFileSync } from 'node:fs';
+import type { PieceState, PiecesView, PieceView } from '../contract/runs.ts';
 import { httpUrlProblem } from '../registry/schema.ts';
 import { piecesFingerprint, readPieces } from '../runs/pieces.ts';
 import type { Piece } from '../runs/pieces.ts';
@@ -33,27 +34,8 @@ export interface PieceDecisions {
   lastError?: Record<string, string>;
 }
 
-export type PieceState = 'a-trancher' | 'ajoutee' | 'ecartee';
-export interface PieceView {
-  id: string;
-  subject: { id: string; title: string | null };
-  title: string;
-  url: string;
-  source: string;
-  reason: string | null;
-  state: PieceState;
-  /** Raison du dernier refus, pour une pièce restée à trancher. */
-  message?: string;
-}
-export interface PiecesView {
-  /** Empreinte des pièces du meta.json : le client la renvoie, le serveur la compare (409 `pieces-changed`). */
-  fingerprint: string;
-  items: PieceView[];
-  /** Pièces à trancher et sujets concernés. */
-  pending: { pieces: number; subjects: number };
-  /** Bloc `pieces` présent mais inexploitable (meta.piecesError). */
-  error: string | null;
-}
+/** Pièces proposées et leur état, telles que la page du run et la fiche du sujet les lisent : contrat (ADR-0060). */
+export type { PieceState, PiecesView, PieceView };
 
 const text = (value: unknown, max: number): string | null => (typeof value === 'string' && value !== '' && value.length <= max ? value : null);
 

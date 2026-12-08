@@ -43,7 +43,7 @@ export function RunningBand({ exclude = null }: { exclude?: string | null }) {
         {[...active, ...queued].map((run) => (
           <motion.li key={run.id} layout="position" transition={GLIDE}>
             <Link to={runPath(run.id)} className="band__link" data-queued={run.queued}>
-              {run.queued ? <QueueMark position={run.queuePosition} /> : <Activity label="En direct" />}
+              {run.queued ? <QueueMark position={run.queuePosition ?? null} /> : <Activity label="En direct" />}
               <span className="band__main">
                 <span className="band__label">{run.label}</span>
                 <span className="band__meta">

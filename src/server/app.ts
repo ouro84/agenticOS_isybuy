@@ -96,6 +96,7 @@ import {
   indexOriginSource, inheritedAnswers, originSends, proposalsView, runDetail, sendExtras, sentReason,
 } from './view.ts';
 import type { ChainRef, OutputState, ChainView, ContinuableView, ProposalsView, QuestionsExtras, QuestionsView, SendIndex } from './view.ts';
+import type { RunDetail, RunsResponse, StepsResponse } from '../contract/runs.ts';
 
 /** CSP des pages HTML (AC-9) : aucune ressource hors origine, ce qui ferme l'exfiltration par image d'un CR. */
 export const CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
@@ -719,7 +720,7 @@ export function createApp(options: AppOptions): Hono {
       const fields = entry ? subjectFieldsOf(entry.meta, snapshot) : { subjectId: null, subjectInferred: false };
       return { ...summary, ...fields };
     });
-    return c.json({
+    const body: RunsResponse = {
       items,
       total: matches.length,
       overall: listed.length,
@@ -728,7 +729,8 @@ export function createApp(options: AppOptions): Hono {
       subjects: subjectRefsOf(snapshot),
       // Bouton « Rapatrier » de l'Historique (ADR-0056) : absent quand le déport cloud est coupé.
       ...cloudRetrievalOf(reading),
-    });
+    };
+    return c.json(body);
   });
 
   /** Type MIME JSON seul (paramètres après `;` ignorés) : `application/jsonp` ou `application/json-seq` ne passent pas. */
@@ -1998,7 +2000,7 @@ export function createApp(options: AppOptions): Hono {
       ? grantedCalls((offset, maxBytes) => readTranscriptLines(entry.folder, offset, maxBytes), entry.meta.authorization.tools, cwd)
       : null;
     const extras = questionsExtras(view, entry);
-    return c.json({
+    const body: RunDetail = {
       ...runDetail(entry, index.report(id), chainOf(view, entry, proposals), {
         proposals, grantedCalls: granted, outputStates: outputStatesOf(entry, view), ...(extras && { questionsExtras: extras }),
         pieces: piecesOfRun(entry),
@@ -2006,7 +2008,8 @@ export function createApp(options: AppOptions): Hono {
         sendExtras: sendExtras(entry, sendIndex, view.registry.actions, loadAnswers(entry.folder), undefined, index.childrenOf?.(entry.folder) ?? []),
       }),
       subject: attachmentFor(entry.meta, subjectsNow()),
-    });
+    };
+    return c.json(body);
   });
 
   /**
@@ -2303,7 +2306,7 @@ export function createApp(options: AppOptions): Hono {
     for (let first = true; ; first = false) {
       // Original ou copie compressée par la rétention (ADR-0028), mêmes offsets ; purgé : aucune étape, sans erreur.
       const result = readTranscriptLines(entry.folder, offset, Math.min(STEPS_WINDOW_BYTES, Math.max(1, STEPS_MAX_BYTES - consumed)));
-      if (result.missing && first) return c.json({ from: 0, to: 0, steps: [], final, more: false, reset: false });
+      if (result.missing && first) return c.json({ from: 0, to: 0, steps: [], final, more: false, reset: false } satisfies StepsResponse);
       if (result.error) {
         if (first) return c.json({ error: `lecture du transcript impossible : ${result.error}` }, 503);
         // Erreur passagère en cours de boucle : ce qui est lu part, la suite au prochain appel.
@@ -2331,7 +2334,7 @@ export function createApp(options: AppOptions): Hono {
       if (!more) break;
       if (steps.length >= STEPS_MAX_COUNT || consumed >= STEPS_MAX_BYTES) break;
     }
-    return c.json({ from: reset ? 0 : from, to: offset, steps, final, more, reset });
+    return c.json({ from: reset ? 0 : from, to: offset, steps, final, more, reset } satisfies StepsResponse);
   });
 
   app.get('/api/runs/:id/transcript', (c) => {

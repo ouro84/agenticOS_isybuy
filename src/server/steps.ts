@@ -17,6 +17,7 @@
 // Ignorés notamment : system/hook_*, system/thinking_tokens, system/commands_changed, rate_limit_event,
 // blocs thinking, blocs text d'un événement user (texte d'un skill chargé), champ tool_use_result, types inconnus.
 
+import type { GrantedCall, Step, StepKind } from '../contract/runs.ts';
 import { maskSecrets } from '../runs/secrets.ts';
 import { readNewLines } from './tail.ts';
 import type { TailResult } from './tail.ts';
@@ -24,26 +25,8 @@ import type { TailResult } from './tail.ts';
 // Réexport : le masquage vit dans src/runs/secrets.ts (partagé avec le worker, sans dépendance vers le serveur).
 export { maskSecrets };
 
-export type StepKind = 'init' | 'tool' | 'result' | 'text' | 'denied' | 'end' | 'line';
-
-export interface Step {
-  kind: StepKind;
-  /** Offset d'octet de la ligne source dans transcript.jsonl. */
-  o: number;
-  /** Rang de l'étape dans sa ligne source. */
-  i: number;
-  at: string;
-  name?: string;
-  summary?: string;
-  text?: string;
-  toolUseId?: string;
-  parentToolUseId?: string;
-  ok?: boolean;
-  bytes?: number;
-  model?: string;
-  status?: string;
-  stream?: 'stdout' | 'stderr' | 'system';
-}
+/** Étape lisible projetée depuis transcript.jsonl : contrat (ADR-0060). */
+export type { Step, StepKind };
 
 export interface ProjectContext {
   /** Dossier de travail du run (`meta.action.cwd`) : les chemins dessous s'affichent relatifs. */
@@ -292,12 +275,8 @@ export function projectLine(text: string, o: number, context: ProjectContext): {
 // ---------------------------------------------------------------------------------------------------------------
 // Appels faits avec les outils accordés (suite « Autoriser et continuer », ADR-0015)
 
-export interface GrantedCall {
-  /** Nom complet de l'outil MCP, tel qu'accordé (comparable à `authorization.tools`). */
-  tool: string;
-  /** Résumé court de l'entrée de l'appel : première clé générique, masquée et tronquée comme une étape. */
-  target: string;
-}
+/** Appel fait avec un outil accordé : nom complet de l'outil, résumé court et masqué de l'entrée (contrat, ADR-0060). */
+export type { GrantedCall };
 
 /** Lecture du transcript d'une suite : 8 Mo au plus, par fenêtres de 256 Ko ; 50 appels rendus au plus. */
 const GRANTED_MAX_BYTES = 8 * 1024 * 1024;

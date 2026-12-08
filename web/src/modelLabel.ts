@@ -2,6 +2,7 @@
 // lancement, détail du coût par modèle d'un run. Fonctions pures : le formulaire, le CR et l'historique les partagent.
 
 import type { ModelDefault } from './api.ts';
+import { modelOf } from '../../src/contract/run-facts.ts';
 import { formatCost } from './format.ts';
 
 /** Choix proposés au lancement, du moins cher au plus cher ; le serveur et le CLI revérifient la liste. */
@@ -43,11 +44,18 @@ export function modelOptions(fallback: ModelDefault | null | undefined): ModelOp
   ];
 }
 
-/** Modèle affiché d'un run : celui relevé dans `system/init`, sinon celui demandé dans l'instantané ; null sinon. */
-export function runModelLabel(model: string | null | undefined, meta: Record<string, unknown> | null): string | null {
+/**
+ * Modèle affiché d'un run : celui relevé dans `system/init`, sinon celui demandé par l'action (`facts.requestedModel`,
+ * projeté par le serveur, ADR-0060) ; null sinon.
+ */
+export function shownModelLabel(model: string | null | undefined, requested: string | null | undefined): string | null {
   if (typeof model === 'string' && model !== '') return modelLabel(model);
-  const requested = (meta?.action as { model?: unknown } | undefined)?.model;
   return typeof requested === 'string' && requested.trim() !== '' ? modelLabel(requested) : null;
+}
+
+/** Même lecture à partir d'un meta (avant ADR-0060) : gardée pour ses tests, l'écran passe par `shownModelLabel`. */
+export function runModelLabel(model: string | null | undefined, meta: Record<string, unknown> | null): string | null {
+  return shownModelLabel(model, modelOf(meta));
 }
 
 /** Une ligne par modèle (« Sonnet 5.5 : 0,42 $ »), du plus cher au moins cher, à partir de deux modèles ; sinon rien. */

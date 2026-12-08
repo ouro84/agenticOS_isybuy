@@ -11,10 +11,9 @@ import type { Answer, Question, RunDetail, RunStatus, TargetView } from '../api.
 import { flushDraft, flushThenReload } from '../draftFlush.ts';
 import { formatDate } from '../format.ts';
 import { useRun } from '../hooks.ts';
-import { paramsOf } from '../runLive.ts';
 import {
-  cancelAcceptanceWarning, closedQuestions, decisionButtons, describeDecisionError, describeSendError, draftLine, dropQuestionsParam, openIdsToSend, ranksOf, sendHistory,
-  sentIdsOf, targetDecision,
+  cancelAcceptanceWarning, closedQuestions, decisionButtons, describeDecisionError, describeSendError, draftLine, openIdsToSend, ranksOf, sendHistory,
+  targetDecision,
 } from '../questions.ts';
 import type { SendFailure } from '../questions.ts';
 import type { SendAvailability } from '../questions.ts';
@@ -140,7 +139,7 @@ export function SendPanel({ run, availability, panelId, onClose, reload }: SendP
   const questions = (view?.items ?? []).filter((item) => ids.has(item.id));
   const { ranks } = view ? ranksOf(view) : { ranks: {} };
   // Le paramètre de type `questions` de l'origine ne part pas (le serveur le retire) : jamais listé.
-  const params = dropQuestionsParam(run.meta, paramsOf(run.meta));
+  const params = (run.facts?.params ?? []).filter((param) => param.name !== run.facts?.questionsParam);
   const all = availability.count === availability.total;
   const drafts = availability.withDraft;
 
@@ -467,7 +466,7 @@ export function TargetPanel({ run, target, reload }: { run: RunDetail; target: T
   // Sur une suite de la chaîne, la date de décision et les questions envoyées se lisent sur la racine.
   const rootPoll = useRun(target.rootRunId).data;
   const source = isRoot ? run : rootPoll;
-  const sentIds = source ? sentIdsOf(source.meta) : null;
+  const sentIds = source?.facts?.sentQuestionIds ?? null;
   const treatedIds = new Set(target.treated.map((item) => item.id));
   const treated = [...target.treated].sort((a, b) => (originRanks[a.id] ?? Number.MAX_SAFE_INTEGER) - (originRanks[b.id] ?? Number.MAX_SAFE_INTEGER));
   const untreated = sentIds === null ? [] : sentIds.filter((id) => !treatedIds.has(id));

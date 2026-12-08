@@ -2,6 +2,7 @@
 // reconstruire (ADR-0003). La signature `stat` est recalculée à chaque appel ; la liste n'est relue que si elle change.
 // Le rattachement d'un run à un sujet (explicite ou déduit) est une fonction pure du `meta` et de l'instantané.
 
+import type { SubjectAttachment } from '../contract/runs.ts';
 import { SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import type { RunMeta } from '../runs/store.ts';
 import { notionPageId } from '../runs/todo.ts';
@@ -101,10 +102,8 @@ export function lookupSubject(snapshot: SubjectSnapshot, id: string): SubjectLoo
   return { ok: true, subject };
 }
 
-export type SubjectAttachment =
-  | { kind: 'explicite'; id: string; title: string | null; missing: boolean; unreadable?: true }
-  | { kind: 'deduit'; id: string; title: string; key: string }
-  | { kind: 'ambigu'; keys: string[]; candidates: { id: string; title: string }[] };
+/** Rattachement d'un run à un sujet, tel que GET /api/runs/:id le sert : contrat (ADR-0060). */
+export type { SubjectAttachment };
 
 /**
  * Rattachement d'un run : `subjectId` présent → explicite (`missing` si le sujet est absent ou illisible) ; sinon

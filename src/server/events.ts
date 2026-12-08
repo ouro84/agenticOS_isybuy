@@ -15,6 +15,7 @@ import { projectLine } from './steps.ts';
 import type { Step } from './steps.ts';
 import { readNewLines } from './tail.ts';
 import type { TailResult } from './tail.ts';
+import type { StepsMessage } from '../contract/runs.ts';
 import { runSummary } from './view.ts';
 import type { RunSummary } from './view.ts';
 
@@ -80,13 +81,8 @@ export interface EventHubOptions {
   summarize?: (entry: IndexedRun) => RunSummary;
 }
 
-export interface StepsMessage {
-  id: string;
-  from: number;
-  to: number;
-  steps: Step[];
-  reset: boolean;
-}
+/** Corps de l'événement SSE `steps` : contrat (ADR-0060). */
+export type { StepsMessage };
 
 interface PendingWrite {
   at: number;

@@ -7,7 +7,6 @@ import { agoShort, useNow } from '../homeData.ts';
 import { useRun, useStopControl } from '../hooks.ts';
 import { useLiveSteps } from '../liveSteps.ts';
 import { deadlineProgress, lastActionText } from '../runDetailModel.ts';
-import { timeoutOf } from '../runLive.ts';
 import { lastStepOf, elapsedClock } from '../runsModel.ts';
 import { runPath, subjectPath } from '../routes.ts';
 import { Link } from './Link.tsx';
@@ -41,7 +40,7 @@ function PinnedRun({ run, subjects, now }: { run: RunSummary; subjects: readonly
   const subject = subjectChip(run, subjects);
   const started = Date.parse(run.startedAt ?? run.createdAt);
   const elapsed = Number.isNaN(started) ? 0 : now - started;
-  const timeout = detail.data ? timeoutOf(detail.data.meta) : null;
+  const timeout = detail.data?.facts?.timeoutMs ?? null;
   const gauge = !run.queued && timeout ? deadlineProgress(elapsed, timeout) : null;
   const last = lastStepOf(live.items.map((item) => item.step));
   const said = last ? lastActionText(last) : null;

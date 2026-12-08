@@ -176,7 +176,7 @@ export function RunDetailView({ id }: { id: string }) {
       {run ? (
         <div className="run-stack">
           {isLive ? <LiveBar key="head-live" run={run} digest={digest} now={now} stop={stop} /> : <RunFinale key="head-done" run={run} />}
-          <AutoTrace key="autotrace" actionId={run.actionId} meta={run.meta} parentRunId={run.parentRunId ?? null} />
+          <AutoTrace key="autotrace" actionId={run.actionId} auto={run.facts?.auto ?? null} follow={run.facts?.autoFollowUp ?? null} parentRunId={run.parentRunId ?? null} />
           {/* Zone d'alerte de l'arrêt, toujours montée au même endroit : un échec d'envoi, ou le 409 « déjà terminé »
               qui survit à la barre du run. */}
           <div key="stopalert" className="stopalert" role="alert" data-tone={stop.error ? 'error' : 'info'}>

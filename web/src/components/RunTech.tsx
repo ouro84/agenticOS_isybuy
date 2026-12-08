@@ -3,8 +3,8 @@ import type { SyntheticEvent } from 'react';
 import type { RunDetail } from '../api.ts';
 import { formatCost, formatDate, formatDuration, formatValue } from '../format.ts';
 import type { LiveState } from '../liveSteps.ts';
-import { runModelLabel } from '../modelLabel.ts';
-import { bootOf, stepKey } from '../runLive.ts';
+import { shownModelLabel } from '../modelLabel.ts';
+import { stepKey } from '../runLive.ts';
 import type { StepsDigest } from '../runLive.ts';
 import { techSummary } from '../runDetailModel.ts';
 import { runPath } from '../routes.ts';
@@ -99,7 +99,7 @@ export function RunTech({ run, live, digest, stepsActive, now, errors, fold }: R
       {open ? (
         <div className="run-tech__body">
           {hasSteps && !run.queued ? (
-            <RunInstruments digest={digest} now={now} live={isLive} boot={bootOf(run.meta)} model={runModelLabel(run.model, run.meta)} />
+            <RunInstruments digest={digest} now={now} live={isLive} boot={run.facts?.bootMs ?? null} model={shownModelLabel(run.model, run.facts?.requestedModel)} />
           ) : null}
 
           {hasSteps ? (
