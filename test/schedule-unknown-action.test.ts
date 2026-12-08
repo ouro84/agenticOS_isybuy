@@ -2,6 +2,10 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { createApp } from '../src/server/app.ts';
+import type { IndexReader } from '../src/server/app.ts';
+import { MarksStore } from '../src/server/marks.ts';
+import { SearchIndex } from '../src/server/search.ts';
 import { unknownActionTasks } from '../src/server/schedule.ts';
 import type { ScheduledTask } from '../src/server/schedule.ts';
 import type { ProviderStatus } from '../src/contract/providers.ts';
@@ -39,5 +43,44 @@ describe('unknownActionTasks', () => {
     assert.match(refused[0]!.message, /Fournisseur agentpo refusé\./);
     const other = unknownActionTasks([task('t', 'brief-etat')], actions, [provider('charge', ['brief-etat'])], context);
     assert.doesNotMatch(other[0]!.message, /Fournisseur/);
+  });
+  it('compare le dossier sans casse', () => {
+    const out = unknownActionTasks([task('t', 'brief-etat', '\\agenticos\\')], actions, [], context);
+    assert.equal(out.length, 1);
+  });
+  it('compare l’id du fournisseur sans casse', () => {
+    const out = unknownActionTasks([task('t', 'brief-etat')], actions, [provider('en-attente', ['Brief-Etat'])], context);
+    assert.match(out[0]!.message, /à accepter\./);
+  });
+  it('un fournisseur écarté ne donne pas de suffixe', () => {
+    const out = unknownActionTasks([task('t', 'brief-etat')], actions, [provider('ecarte', ['brief-etat'])], context);
+    assert.equal(out.length, 1);
+    assert.doesNotMatch(out[0]!.message, /Fournisseur/);
+  });
+});
+
+describe('GET /api/health : tâches vers une action absente', () => {
+  const empty: IndexReader = { epoch: 0, startedAt: '', list: () => [], get: () => undefined, report: () => null, errors: () => [] };
+  const systemRoot = process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows';
+  const health = async (tasks: ScheduledTask[]) => {
+    const schedule = {
+      current: () => ({ tasks, readAt: null, pending: false, error: null }),
+      healthErrors: () => [],
+    };
+    const app = createApp({
+      index: empty, marks: new MarksStore({ index: { ...empty, setMarks: () => {} } }), search: new SearchIndex(),
+      distDir: '.', getPort: () => 1, scheduleFolder: '\\AgenticOS\\', schedule,
+      registry: { actions: [{ id: 'brief', label: 'Brief', provider: 'P', runner: 'script', params: [] }] } as never,
+      claude: { find: () => ({ path: 'x', via: 'npm', tried: [] }) },
+    });
+    return (await app.request('/api/health', { headers: { host: '127.0.0.1:1' } })).json() as Promise<{ errors: { id: string; level?: string }[] }>;
+  };
+  it('avertit quand une tâche du dossier lance une action absente', async () => {
+    const t = task('brief-etat', 'brief-etat');
+    t.actions[0]!.execute = systemRoot + '\\System32\\conhost.exe';
+    const body = await health([t]);
+    const entry = body.errors.find((error) => error.id === 'planificateur:action-inconnue:brief-etat');
+    assert.ok(entry);
+    assert.equal(entry.level, 'warning');
   });
 });
