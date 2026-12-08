@@ -8,9 +8,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { resetConfigCache } from '../src/config.ts';
+import { readConsent, writeConsent } from '../src/federation/consent-file.ts';
 import type { ConsentRead, ProviderDecision } from '../src/federation/consent-file.ts';
 import type { FederationInput } from '../src/federation/federate.ts';
 import { loadPosteRegistry, posteFederation } from '../src/federation/poste.ts';
+import { LiveRegistry } from '../src/registry/live.ts';
 import { loadRegistry } from '../src/registry/load.ts';
 import type { ProviderStatus } from '../src/contract/providers.ts';
 
@@ -343,5 +345,29 @@ describe('loadPosteRegistry', () => {
     const registry = loadPosteRegistry(other);
     assert.deepEqual(ids(registry), ['seul']);
     assert.equal('providers' in registry, false);
+  });
+});
+
+describe('LiveRegistry fédéré', () => {
+  it('un fournisseur nouveau sous une racine, puis son accord, relisent le registre et changent la version', () => {
+    const p = poste();
+    mkdirSync(p.roots, { recursive: true });
+    // Accords relus à chaque chargement, comme posteFederation.
+    const live = new LiveRegistry(p.root, {
+      load: (file, options) => loadRegistry(file, { ...options, federation: { explicit: [], roots: [p.roots], consent: readConsent(p.consentFile), consentFile: p.consentFile } }),
+    });
+    const first = live.current();
+    assert.deepEqual(first.registry.providers, []);
+
+    provider(p.roots, 'AgentQA', manifest(['qa-a']));
+    const discovered = live.current();
+    assert.ok(discovered.version > first.version);
+    assert.equal(statusOf(discovered.registry.providers, path.join(p.roots, 'AgentQA')).state, 'en-attente');
+
+    mkdirSync(path.dirname(p.consentFile), { recursive: true });
+    writeConsent({ schemaVersion: 1, providers: [{ name: 'AgentQA', dir: path.join(p.roots, 'AgentQA'), decision: 'accepte', at: '2026-12-01T10:00:00Z' }] }, p.consentFile);
+    const accepted = live.current();
+    assert.ok(accepted.version > discovered.version);
+    assert.deepEqual(ids(accepted.registry), ['os-plomberie', 'qa-a']);
   });
 });

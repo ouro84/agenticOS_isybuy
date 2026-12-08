@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { dirMtime, scanDrift } from './drift.ts';
 import type { DriftEntry, DriftScan } from './drift.ts';
-import { fileSignature, loadRegistry } from './load.ts';
+import { loadPosteRegistry } from '../federation/poste.ts';
+import { fileSignature } from './load.ts';
 import type { LoadOptions, RegistryStat } from './load.ts';
 import type { FileSignature, Registry, RegistryIssue } from './schema.ts';
 
@@ -64,7 +65,8 @@ export class LiveRegistry {
     this.file = path.resolve(file);
     this.stat = options.stat;
     this.now = options.now ?? Date.now;
-    this.load = options.load ?? loadRegistry;
+    // Registre du poste : fédéré s'il s'agit de celui de la configuration (#11), isolé sinon.
+    this.load = options.load ?? loadPosteRegistry;
     this.scan = options.scan ?? scanDrift;
   }
 
@@ -108,7 +110,8 @@ export class LiveRegistry {
       scan = { undeclared: [], errors: [], dirs: [] };
       this.failed = true;
     }
-    this.dirs = scan.dirs;
+    // Racines de découverte des fournisseurs (#11) : un dossier nouveau relit le registre.
+    this.dirs = [...scan.dirs, ...(registry.providerRoots ?? [])];
 
     const issues: RegistryIssue[] = [...registry.errors, ...scan.errors];
 
@@ -140,6 +143,8 @@ export class LiveRegistry {
         steps: journey.steps.map((step) => ({ id: step.id, label: step.label, action: step.action ?? null, declaredAction: step.declaredAction ?? null, after: step.after, params: step.params })),
       })),
       errors: errors.map(({ since: _since, ...issue }) => issue),
+      // Un accord, un refus ou un fournisseur nouveau change la version : l'écran Actions se recharge (#11).
+      providers: registry.providers ?? null,
       errorsTruncated,
       undeclared: scan.undeclared,
       driftIncomplete,

@@ -14,7 +14,7 @@ import type { AutonomyRead } from '../autonomy/file.ts';
 import { autoGesture } from '../autonomy/rules.ts';
 import type { AutoGesture, MeasuredDecision } from '../autonomy/rules.ts';
 import { parseQualityMark } from '../quality/mark.ts';
-import { loadRegistry } from '../registry/load.ts';
+import { loadPosteRegistry } from '../federation/poste.ts';
 import type { ClaudeAction, ClaudeSnapshot } from '../registry/schema.ts';
 import { ANSWERS_FILE, answersPrompt, readAnswersFile } from './answers.ts';
 import { prepareAuthorization } from './authorize.ts';
@@ -287,7 +287,7 @@ export async function runAutoFollowUp(
     const read = readAutonomy();
     if (read.state === 'invalid' || levelOf(read.file, run.actionId) !== 'automatique') return null;
     const now = io.now ?? (() => new Date());
-    const registry = loadRegistry(io.registryFile ?? currentConfig().values.registry);
+    const registry = loadPosteRegistry(io.registryFile ?? currentConfig().values.registry);
     const declared = registry.actions.find((action) => action.id === run.actionId && action.runner === 'claude') as ClaudeAction | undefined;
     const plan = planAuto(run, declared, read, collectAutoContext(run, now().getTime()));
     let follow: AutoFollowUp;
