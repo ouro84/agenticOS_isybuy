@@ -5,14 +5,25 @@
 - R3. Détection de dérive : une consigne présente dans un dossier que le manifeste d'un fournisseur déclare par `drift` (par exemple `AgentPO\scripts\consignes\`) sans action déclarée apparaît avec un badge « non déclarée » (R222).
 - R4. Un manifeste invalide est signalé dans l'interface avec la ligne fautive ; les actions valides restent utilisables.
 
-Exemple de manifeste :
+Exemple de manifestes :
 
 ```yaml
-# actions.yaml racine d'AgenticOS
+# actions.yaml racine d'AgenticOS : la plomberie de l'OS et le fournisseur livré avec le code, rien d'autre
 include:
-  - ../AgentPO/.agenticos/actions.yaml
+  - providers/notion-sujets/actions.yaml
+actions:
+  - id: prune-runs
+    label: Rétention des runs
+    runner: script
+    command: scripts/Invoke-Prune.ps1
+    timeout: 30m
 
-# ../AgentPO/.agenticos/actions.yaml (extrait)
+# %USERPROFILE%\.agenticos\config.yaml du poste : le fournisseur cité vaut accord (D387) ; un autre se découvre
+# sous providerRoots, puis s'accepte (R215 à R222)
+providers: ['C:\Projets\AgentPO\.agenticos\actions.yaml']
+
+# C:\Projets\AgentPO\.agenticos\actions.yaml (extrait) : chez le fournisseur, jamais dans le dépôt de l'OS
+provider: AgentPO
 actions:
   - id: specs-reader-dossier
     label: Lire un dossier de specs

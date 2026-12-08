@@ -32,7 +32,8 @@
 # claudePath: 'C:\Users\moi\.local\bin\claude.exe'
 
 # Manifestes de fournisseurs (.yaml) ajoutés au registre : liste de chemins absolus, 32 au plus. Défaut : liste vide.
-# Aucune variable d'environnement. Un manifeste n'est pris en compte qu'une fois accordé.
+# Aucune variable d'environnement. Citer un manifeste ici vaut accord (D387) : il se charge sans passer par l'encart
+# « Fournisseurs à accepter ».
 # providers: ['C:\Projets\AgentPO\.agenticos\actions.yaml']
 
 # Dossiers parcourus pour trouver <dossier>\*\.agenticos\actions.yaml : liste de chemins absolus, 32 au plus, hors

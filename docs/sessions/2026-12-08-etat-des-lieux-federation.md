@@ -7,8 +7,8 @@
   - clés `providers` et `providerRoots` de `config.yaml` ;
   - découverte, accord et dédoublonnage (`src/federation/`), registre du poste par `loadPosteRegistry` ;
   - `agenticos fournisseur accepter|refuser --dossier`, seul écrivain de `state/fournisseurs.json` ;
-  - route `POST /api/providers` (dossier de l'instantané, jamais du corps) et encart « Fournisseurs à accepter » ;
-  - santé : `fournisseurs` et `planificateur:action-inconnue:<tâche>` ;
+  - route `POST /api/providers` (dossier de l'instantané, jamais du corps) et encart « Fournisseurs à accepter », livré d'après la maquette validée (`docs/design/fournisseurs-11/`, preuves à 1440 et 375 px), avec « Ne plus charger » en tête du groupe d'un découvert accepté (D401) ;
+  - santé : `fournisseurs` et `planificateur:action-inconnue:<dossier><tâche>`, pour toute tâche lue (tous les `taskFolders`) dont la commande est `cli.ts run <id>` ;
   - `drift` permis dans le manifeste d'un fournisseur chargé (D400).
 - **Registre du code** : `actions.yaml` ne garde que la plomberie et `providers/notion-sujets`. AgentPO, AgentQA, `providers/brief-matinal` et le `drift` en sortent. Le test du manifeste cloud-trigger lit désormais une fixture neutre (`test/fixtures/registry/cloud-trigger/`).
 - **AgentPO** : branche `feat/11-drift-fournisseur`, un commit local qui déclare le `drift` dans `AgentPO/.agenticos/actions.yaml`. Rien n'est poussé.
@@ -17,15 +17,16 @@
 
 - Un découvert non chargé a pour état sa décision ; `invalide` est réservé à ce qui doit charger.
 - Avant l'accord, seul le manifeste est lu (256 Ko, aucun include suivi).
-- Un découvert refusé ne participe pas au dédoublonnage.
+- Un découvert refusé ne participe pas au dédoublonnage ; un découvert en attente ou refusé ne masque jamais un accepté, quel que soit l'ordre des dossiers (D395 précisée).
+- Nom de fournisseur dans `fournisseurs.json` : la règle du chargeur (texte trimé, 128 caractères au plus, sans caractère de contrôle), la même pour le lecteur et l'écrivain.
 - Fédération limitée au registre de la configuration du poste.
 
 ## Procédure de bascule du poste d'Arnaud
 
-À faire dans cet ordre, hors créneaux de routines. Le geste d'Arnaud : tant que `providers:` n'est pas dans `config.yaml`, le nouveau code ne charge ni AgentPO, ni AgentQA, ni le brief.
+À faire par Arnaud, dans cet ordre, hors créneaux de routines. L'étape 3 est indispensable : tant que `providers:` manque dans `config.yaml`, le nouveau code ne charge ni AgentPO, ni AgentQA, ni le brief.
 
 1. Fusionner la PR AgentPO du `drift` (`feat/11-drift-fournisseur`).
-2. Copier le brief : le contenu de `providers/brief-matinal` (conservé hors dépôt par la session) vers `%USERPROFILE%\.agenticos\fournisseurs\brief-matinal`.
+2. Vérifier la copie du brief, déjà faite : `%USERPROFILE%\.agenticos\fournisseurs\brief-matinal` contient `actions.yaml` et ses fichiers.
 3. Ajouter `providers:` à `%USERPROFILE%\.agenticos\config.yaml`, avec les manifestes d'AgentPO, d'AgentQA et du brief :
    - `<...>\AgentPO\.agenticos\actions.yaml`
    - `<...>\AgentQA\.agenticos\actions.yaml`
@@ -36,9 +37,11 @@
    - même liste d'ids qu'avant ;
    - `providers` sans `en-attente` ;
    - aucune erreur ;
+   - aucun avertissement de parcours (par exemple `qa-testabilite` introuvable) ;
    - la liste `undeclared` identique à celle d'avant la bascule (le `drift` vient maintenant du manifeste d'AgentPO).
+   À l'écran, l'ordre des actions change : la plomberie de l'OS vient en tête, puis les fournisseurs de `providers:`. Le regarder une fois.
 6. Lancer `brief-etat` : il doit finir `OK`.
-7. Contrôler qu'aucune tâche planifiée ne remonte `planificateur:action-inconnue:<tâche>` dans la santé.
+7. Contrôler qu'aucune tâche planifiée ne remonte `planificateur:action-inconnue:<dossier><tâche>` dans la santé : toutes les tâches lues comptent (`\AgenticOS\`, `\AgentPO\`…) dès que leur commande lance `cli.ts run <id>` ; une tâche encore sur `Invoke-Routine.ps1` n'est pas regardée.
 
 ## Preuve réelle prévue
 
@@ -46,6 +49,5 @@ Un dossier factice `<parent>/essai-fournisseur/.agenticos/actions.yaml` apparaî
 
 ## Ce qui reste
 
-- Revue finale (diff et sécurité : accord, ligne de commande du launcher, chemins découverts), `npm run ci` lancé seul, PR AgenticOS, puis PR AgentPO.
+- Revue finale faite et ses constats corrigés ; restent `npm run ci` lancé seul, la PR AgenticOS, puis la PR AgentPO.
 - La ligne M10 de la roadmap ne passe à « livrée » qu'après la fusion et la bascule.
-- Le texte d'interface de l'encart reste à figer avec la maquette (lot 6).
