@@ -74,7 +74,7 @@ import type { LivePersona } from './persona.ts';
 import { parseCreateBody, PROPOSAL_ROLE, proposalActionOf, SubjectService } from './subject-service.ts';
 import { attachmentOf, lookupSubject } from './subjects.ts';
 import type { SubjectIndex, SubjectSnapshot } from './subjects.ts';
-import { planningView, plannedView, taskFor } from './schedule.ts';
+import { planningView, plannedView, taskFor, unknownActionTasks } from './schedule.ts';
 import type { PlanningContext, ScheduleReader } from './schedule.ts';
 import { DEFAULT_SCHEDULE_FOLDER, scheduleFolderProblem } from '../config.ts';
 import { checkParamValues, planifiability } from '../schedule/command.ts';
@@ -655,6 +655,7 @@ export function createApp(options: AppOptions): Hono {
       ...runHealth(reading),
       ...(options.persona?.healthErrors() ?? []),
       ...(options.schedule?.healthErrors() ?? []),
+      ...(options.schedule ? unknownActionTasks(options.schedule.current().tasks, view.registry.actions, view.registry.providers ?? [], planningContext()) : []),
       ...(options.config?.healthErrors() ?? []),
       ...autonomyHealth(),
       ...providersHealth(),

@@ -13,12 +13,14 @@ import { execFile } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { currentConfig, MAX_TASK_FOLDERS, TASK_FOLDER_PATTERN } from '../config.ts';
-import { commandLocations, judgeTask, planifiability, reprisable, tasksOfAction } from '../schedule/command.ts';
+import { commandLocations, commandTarget, judgeTask, planifiability, reprisable, tasksOfAction } from '../schedule/command.ts';
 import type { ChoosableParam, ReadOnlyReason } from '../schedule/command.ts';
 import { describeFrequency, recognizeTriggers } from '../schedule/models.ts';
 import type { Frequency, RawTrigger } from '../schedule/models.ts';
 import type { Action } from '../registry/schema.ts';
 import type { IndexError } from './index.ts';
+import type { HealthEntry } from './health.ts';
+import type { ProviderStatus } from '../contract/providers.ts';
 import type { RunSummary } from './view.ts';
 import { stripBom } from '../util/guards.ts';
 
@@ -553,4 +555,31 @@ export function planningView(
     },
     others: others.map((other) => `${other.folder}${other.name}`),
   };
+}
+
+/**
+ * Tâches du dossier configuré qui lancent une action absente du registre (#11) : fournisseur pas encore accepté, refusé ou
+ * absent du poste. Seule la commande écrite compte (`commandTarget`) : un nom de tâche ne dit pas une action. Avertissement, pas erreur.
+ */
+export function unknownActionTasks(
+  tasks: readonly ScheduledTask[], actions: ReadonlyArray<Pick<Action, 'id'>>, providers: readonly ProviderStatus[],
+  context: { scheduleFolder: string; systemRoot: string },
+): HealthEntry[] {
+  const known = new Set(actions.map((action) => action.id.toLowerCase()));
+  const at = new Date().toISOString();
+  const entries: HealthEntry[] = [];
+  for (const task of tasks) {
+    if (task.folder.toLowerCase() !== context.scheduleFolder.toLowerCase()) continue;
+    const id = commandTarget(task, context.systemRoot);
+    if (id === null || known.has(id.toLowerCase())) continue;
+    const owner = providers.find((provider) => (provider.state === 'en-attente' || provider.state === 'refuse')
+      && provider.actions.some((action) => action.id.toLowerCase() === id.toLowerCase()));
+    const reason = owner ? (owner.state === 'en-attente' ? ` Fournisseur ${owner.name} à accepter.` : ` Fournisseur ${owner.name} refusé.`) : '';
+    entries.push({
+      id: `planificateur:action-inconnue:${task.name.slice(0, 60)}`,
+      message: `La tâche ${task.folder}${task.name} lance « ${id.slice(0, 64)} », action absente du registre.${reason}`,
+      at, level: 'warning',
+    });
+  }
+  return entries;
 }
