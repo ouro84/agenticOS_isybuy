@@ -27,3 +27,12 @@ Le chargement par `include:` existe depuis la V1 (R1). La liste des fournisseurs
 ## Documentation attendue
 
 ADR-0062 (fédération par poste, découverte et accord) ; PRD `docs/prd/06-26-federation-des-fournisseurs-m10.md` (R215 à R222) et mise à jour de R1 dans `06-01` ; guide `docs/guide/14-declarer-une-action` (déclarer, découvrir, accepter un fournisseur) ; `config.example.yaml` (`providers`, `providerRoots`).
+
+## Maquette de l'encart (8 décembre 2026, validée)
+
+Maquette : `docs/design/fournisseurs-11/maquette.html` (captures 1440 et 375 px).
+
+- **D401** — Un fournisseur découvert déjà accepté se refuse aussi depuis l'IHM : bouton discret « Ne plus charger » sur la tête de son groupe dans l'écran Actions (le CLI accepte déjà cette cible).
+- **D402** — Une copie écartée peut être refusée (« Refuser » dans la ligne discrète) pour la faire taire ; `agenticos fournisseur refuser` accepte un fournisseur `ecarte`, `accepter` le refuse toujours.
+- **D403** — Le compteur de l'encart est au corps du titre, pas au grand chiffre des zones : l'encart est une décision ponctuelle.
+- Revenir sur un refus passe par « Accepter… » (pas de verbe pour remettre en attente).
