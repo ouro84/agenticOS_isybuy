@@ -7,6 +7,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { keyProblem, sourceProblem } from './autonomy/triggers.ts';
 import { AGENTICOS_ROOT, configConsoleLines, currentConfig } from './config.ts';
+import { parseProviderArgs, runProviderDecision } from './federation/command.ts';
 import { loadPosteRegistry } from './federation/poste.ts';
 import { questionsParamOf, SUBJECT_ID_PATTERN } from './registry/schema.ts';
 import type { RegistryIssue } from './registry/schema.ts';
@@ -132,6 +133,12 @@ Commandes :
               proposable_tools de l'action ; un fichier illisible n'est jamais écrasé.
               --registry <fichier> autre registre. Codes : 0 écrit ou déjà dans cet état, 2 refus
               « Autonomie impossible : <raison> » ou erreur d'usage, 1 verrou non obtenu ou écriture impossible
+  fournisseur accepter|refuser --dossier <chemin absolu> [--registry <fichier>]
+              Accord d'un fournisseur découvert (#11) : seul écrivain de <stateDir>/fournisseurs.json, sous
+              le verrou de la file. Le dossier doit être un fournisseur découvert (hors liste explicite,
+              non écarté) ; un fichier illisible n'est jamais écrasé. Codes : 0 écrit ou déjà dans cet
+              état, 2 refus « Fournisseur impossible : <raison> » ou erreur d'usage, 1 verrou non obtenu
+              ou écriture impossible
   schedule set <action> --modele quotidien|jours-ouvres|hebdomadaire|toutes-les-n-heures [--heure HH:MM]
            [--jours lun,mer | tous|ouvres] [--semaines 1-4] [--heures 1-23 --debut HH:MM --fin HH:MM] [--param nom=valeur]...
   schedule enable|disable|delete|reprendre <action>
@@ -810,6 +817,20 @@ async function commandAutonomie(args: string[]): Promise<number> {
 }
 
 /**
+ * `agenticos fournisseur` (#11) : seul écrivain de `fournisseurs.json`, sous le verrou de la file. Codes : 0 écrit ou déjà
+ * dans cet état, 2 refus « Fournisseur impossible : » ou erreur d'usage, 1 verrou non obtenu ou écriture impossible.
+ */
+async function commandFournisseur(args: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true, strict: true,
+    options: { dossier: { type: 'string' }, registry: { type: 'string' } },
+  });
+  const parsed = parseProviderArgs({ positionals, dossier: values.dossier });
+  if ('error' in parsed) throw new UsageError(parsed.error);
+  return await runProviderDecision(parsed.dir, parsed.decision, { registryFile: values.registry ? path.resolve(values.registry) : defaultRegistry() });
+}
+
+/**
  * `agenticos schedule` (ADR-0051) : seul écrivain des tâches du Planificateur, sous le verrou nommé `schedule`. Codes : 0 fait,
  * 2 refus « Planification impossible : » ou erreur d'usage, 1 verrou non obtenu ou échec technique.
  */
@@ -1033,6 +1054,8 @@ async function main(argv: string[]): Promise<number> {
         return await commandSujet(rest);
       case 'autonomie':
         return await commandAutonomie(rest);
+      case 'fournisseur':
+        return await commandFournisseur(rest);
       case 'schedule':
         return await commandSchedule(rest);
       case 'show':
