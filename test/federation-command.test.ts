@@ -108,6 +108,8 @@ describe('runProviderDecision', () => {
     const registry = write(path.join(scratch, 'os', 'actions.yaml'), manifest('os-plomberie'));
     write(path.join(roots, 'AgentQA', '.agenticos', 'actions.yaml'), manifest('qa-a'));
     write(path.join(roots, 'AgentPO', '.agenticos', 'actions.yaml'), manifest('po-dup'));
+    write(path.join(roots, 'Renomme', '.agenticos', 'actions.yaml'), `provider: AutreNom
+${manifest('rn-a')}`);
     const explicit = write(path.join(scratch, 'ailleurs', 'AgentPO', '.agenticos', 'actions.yaml'), manifest('po-a'));
     process.env.AGENTICOS_CONFIG = write(path.join(scratch, 'config.yaml'),
       `registry: ${quote(registry)}\nproviders: [${quote(explicit)}]\nproviderRoots: [${quote(roots)}]\n`);
@@ -135,6 +137,23 @@ describe('runProviderDecision', () => {
     const first = readFileSync(consentFile(), 'utf8');
     assert.equal((await run(path.join(roots, 'AgentQA'), 'accepte')).code, 0);
     assert.equal(readFileSync(consentFile(), 'utf8'), first);
+  });
+
+  it('le dossier et le nom écrits viennent de la découverte, jamais de l’argument', async () => {
+    // Forme non normalisée : le registre garde le dossier résolu.
+    const raw = `${roots}${path.sep}AgentQA${path.sep}..${path.sep}AgentQA${path.sep}`;
+    assert.equal((await run(raw, 'accepte')).code, 0);
+    assert.equal(JSON.parse(readFileSync(consentFile(), 'utf8')).providers[0].dir, path.join(roots, 'AgentQA'));
+    // Nom du manifeste (`provider:`), différent du dossier.
+    assert.equal((await run(path.join(roots, 'Renomme'), 'accepte')).code, 0);
+    const written = JSON.parse(readFileSync(consentFile(), 'utf8')).providers;
+    assert.deepEqual(written.map((entry: { name: string; dir: string }) => [entry.name, entry.dir]),
+      [['AgentQA', path.join(roots, 'AgentQA')], ['AutreNom', path.join(roots, 'Renomme')]]);
+  });
+
+  it('casse différente du dossier (Windows) : dossier écrit tel que découvert', { skip: process.platform !== 'win32' }, async () => {
+    assert.equal((await run(path.join(roots, 'AgentQA').toUpperCase(), 'accepte')).code, 0);
+    assert.equal(JSON.parse(readFileSync(consentFile(), 'utf8')).providers[0].dir, path.join(roots, 'AgentQA'));
   });
 
   it('dossier non découvert : refus préfixé, code 2, rien écrit', async () => {
