@@ -26,12 +26,15 @@ import { runWorker } from './runs/worker.ts';
 import { AUTONOMY_PREFIX, parseAutonomyArgs, runAutonomyChange } from './autonomy/command.ts';
 import { acquireQueueLock, LockTimeoutError, withQueueLock } from './runs/lock.ts';
 import { parseScheduleArgs, runScheduleOp, SCHEDULE_PREFIX } from './schedule/cli.ts';
-import { powerShellWriter } from './schedule/writer.ts';
+import { asciiJson, powerShellWriter } from './schedule/writer.ts';
 import { buildSuggestions, formatSuggestions } from './suggestions/list.ts';
 import { readAutonomy } from './autonomy/file.ts';
-import { foldersFromEnv, readWithPowerShell, parseTasks } from './server/schedule.ts';
+import { foldersFromEnv, readWithPowerShell, parseTasks, validFolders } from './server/schedule.ts';
 import type { ScheduledTask } from './server/schedule.ts';
-import { ServeError, startServer, untilSignal } from './server/serve.ts';
+import { defaultDistDir, isDashboardStale, ServeError, startServer, untilSignal } from './server/serve.ts';
+import { findClaude } from './runners/claude.ts';
+import { readConsent } from './federation/consent-file.ts';
+import { diagnose, diagnosticLines, hasBlocking, parseHealth } from './station/diagnose.ts';
 import type { StepMarkState } from './subjects/marks.ts';
 import { linkNotion } from './subjects/link-notion.ts';
 import { isModelChoice, MODEL_CHOICES } from './runs/model.ts';
@@ -142,6 +145,14 @@ Commandes :
               non écarté) ; un fichier illisible n'est jamais écrasé. Codes : 0 écrit ou déjà dans cet
               état, 2 refus « Fournisseur impossible : <raison> » ou erreur d'usage, 1 verrou non obtenu
               ou écriture impossible
+  diagnostic [--json] [--app-desktop] [--copie-virtuelle-claude]
+              Diagnostic du poste, étage Node (#223, ADR-0063) : configuration, build, fournisseurs, valeurs de
+              poste, registre, tâches cassées, serveur, claude.exe et login. Lecture seule. Appelé par
+              scripts/Test-Station.ps1, qui fait l'étage PowerShell et fusionne. --json : JSON en ASCII pur
+              (format 1). Posés par Test-Station.ps1 : --app-desktop (lancé depuis l'app desktop, MSIX),
+              --copie-virtuelle-claude (claude.exe présent dans le dossier virtuel de l'app). claude n'est
+              jamais lancé : le login se lit dans /api/health.
+              Codes : 0 sans écart bloquant, 1 avec un écart bloquant, 2 erreur d'usage
   schedule set <action> --modele quotidien|jours-ouvres|hebdomadaire|toutes-les-n-heures [--heure HH:MM]
            [--jours lun,mer | tous|ouvres] [--semaines 1-4] [--heures 1-23 --debut HH:MM --fin HH:MM] [--param nom=valeur]...
   schedule enable|disable|delete|reprendre <action>
@@ -840,6 +851,48 @@ async function commandFournisseur(args: string[]): Promise<number> {
 }
 
 /**
+ * `agenticos diagnostic` (#223, ADR-0063) : étage Node du diagnostic du poste, en lecture seule. Le JSON sort en ASCII pur :
+ * Test-Station.ps1 lit la sortie dans la page de code de la console.
+ */
+async function commandDiagnostic(args: string[]): Promise<number> {
+  const { values } = parseArgs({
+    args, strict: true,
+    options: { json: { type: 'boolean', default: false }, 'app-desktop': { type: 'boolean', default: false }, 'copie-virtuelle-claude': { type: 'boolean', default: false } },
+  });
+  const config = currentConfig();
+  const result = await diagnose({
+    root: AGENTICOS_ROOT,
+    appDesktop: values['app-desktop'],
+    virtualClaude: values['copie-virtuelle-claude'],
+    env: process.env,
+    config,
+    registry: () => loadPosteRegistry(defaultRegistry()),
+    consent: () => readConsent(),
+    dashboard: () => {
+      const dist = defaultDistDir();
+      if (!existsSync(path.join(dist, 'index.html'))) return 'absent';
+      return isDashboardStale(dist, path.join(AGENTICOS_ROOT, 'web')) ? 'perime' : 'ok';
+    },
+    tasks: async () => parseTasks(await readWithPowerShell(validFolders(foldersFromEnv()).folders).output),
+    health: async (port) => {
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(5000) });
+        return response.ok ? parseHealth(await response.json()) : null;
+      } catch {
+        return null;
+      }
+    },
+    claude: () => findClaude(),
+    exists: existsSync,
+    now: Date.now,
+  });
+  if (values.json) process.stdout.write(`${asciiJson(result)}
+`);
+  else for (const line of diagnosticLines(result)) console.log(line);
+  return hasBlocking(result.controles) ? 1 : 0;
+}
+
+/**
  * `agenticos schedule` (ADR-0051) : seul écrivain des tâches du Planificateur, sous le verrou nommé `schedule`. Codes : 0 fait,
  * 2 refus « Planification impossible : » ou erreur d'usage, 1 verrou non obtenu ou échec technique.
  */
@@ -1107,6 +1160,8 @@ async function main(argv: string[]): Promise<number> {
         return await commandSuggestions(rest);
       case 'schedule':
         return await commandSchedule(rest);
+      case 'diagnostic':
+        return await commandDiagnostic(rest);
       case 'show':
         return commandShow(rest);
       case 'stop':
