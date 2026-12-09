@@ -14,7 +14,8 @@ const POWERSHELL = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32'
 
 let base: string;
 before(() => {
-  base = mkdtempSync(path.join(tmpdir(), 'izy-os-migrate-'));
+  // Chemin long : le dossier temporaire du runner GitHub est en 8.3 (RUNNER~1), que le script résout en nom long.
+  base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'izy-os-migrate-')));
 });
 after(() => rmSync(base, { recursive: true, force: true }));
 
@@ -97,9 +98,7 @@ describe('Migrate-Poste-51.ps1 (#51, D489)', { skip: process.platform !== 'win32
     assert.match(config, /^ {4}specs: 'C:\\Specs'\r?$/m);
     assert.ok(config.includes(`runsDir: '${b.runsTarget}'`), config);
     // Sujets restés dans le dépôt (D487) : écrits en clair, car le dépôt ne s'appelle pas izy-os (D488) et AgentPO lit la clé.
-    // Racine résolue par le script en chemin long : le dossier temporaire du runner GitHub est en 8.3 (RUNNER~1).
-    const sujets = [path.join(b.root, 'sujets'), path.join(realpathSync.native(b.root), 'sujets')];
-    assert.ok(sujets.some((dir) => config.includes(`subjectsDir: '${dir}'`)), config);
+    assert.ok(config.includes(`subjectsDir: '${path.join(b.root, 'sujets')}'`), config);
     // Runs déplacés hors du dépôt.
     assert.equal(existsSync(path.join(b.root, 'runs')), false);
     assert.ok(existsSync(path.join(b.runsTarget, '20261201-100000-sante-aaaa', 'meta.json')));
