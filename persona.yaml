@@ -1,14 +1,16 @@
 # persona.yaml — répliques d'iZy (ADR-0008). Rechargé à chaud, sans redémarrer le serveur.
 #
 # Règle d'écriture : iZy est un majordome. Il vouvoie ; il ironise sur les agents, les machines et la situation,
-# jamais sur Arnaud ; il ne compte jamais une absence, ne presse pas, ne reproche pas. Une phrase courte par
+# jamais sur l'utilisateur ; il ne compte jamais une absence, ne presse pas, ne reproche pas. Une phrase courte par
 # réplique (18 mots au plus), lisible en deux secondes. Ni émoji, ni point d'exclamation, ni tiret cadratin.
 #
 # Variables : uniquement celles de l'événement (voir le plan M4, section 1). Le client les met en forme avant le
 # tirage ; une variable sans valeur (coût inconnu, pas de cause) écarte les répliques qui l'utilisent.
-# {action} est un intitulé libre (« Brief matinal d'Arnaud », « Préparer le refinement d'un ticket Jira ») :
+# {action} est un intitulé libre (« Audit d'hygiène du backlog », « Préparer le refinement d'un ticket Jira ») :
 # on l'écrit entre guillemets ou devant un deux-points, et on n'accorde rien avec lui.
 # {jours} est un nombre nu : « J+{jours} » ou « {jours} j » restent justes au singulier.
+# {prenom} (debut_journee et debut_journee_vide, #224) : operatorName de la configuration du poste, résolu par le serveur.
+# Sans nom réglé, les répliques qui l'utilisent ne sont pas servies : chaque banque en garde assez sans lui.
 #
 # Banque glados : facultative, au moins 5 répliques si présente. Tirée avec la probabilité part_glados.
 # cr_oublie : le client tire toujours dans glados au-delà de 7 jours (décision D10), selon part_glados en deçà.
@@ -380,7 +382,7 @@ evenements:
       - "Bonjour. {n_cr} à relire, le plus pressé en haut."
       - "Au programme du jour : {n_cr}, dans l'ordre d'urgence."
       - "{heure}. Le café d'abord, ou {n_cr} d'abord ?"
-      - "Bonjour Arnaud. Le courrier du jour compte {n_cr}."
+      - "Bonjour {prenom}. Le courrier du jour compte {n_cr}."
       - "Dans les casiers : {n_cr}. Je vous laisse choisir l'ordre."
       - "{heure}, et {n_cr} sur le comptoir. Je vous écoute."
       - "Tri fait. Votre pile du jour : {n_cr}."
@@ -389,9 +391,10 @@ evenements:
       jarvis:
         - "Bonjour. {n_cr} à relire, et un café au coin du feu, si vous le souhaitez."
         - "{heure}. Votre pile du jour compte {n_cr}, rangée sous le sapin."
-        - "Bonjour Arnaud. {n_cr} dans les casiers, et un air de fête dans la loge."
+        - "Bonjour {prenom}. {n_cr} dans les casiers, et un air de fête dans la loge."
         - "Au programme d'aujourd'hui : {n_cr}, dans l'ordre d'urgence, avec un brin de houx."
         - "Le facteur de décembre est passé à {heure} : au comptoir, {n_cr}."
+        - "Bien le bonjour. {n_cr} à relire, la loge est décorée et le café est chaud."
       glados:
         - "{heure}. {n_cr} à relire. Ce n'est pas le cadeau dont je rêvais, mais il est là."
         - "Bonjour. {n_cr} dans les casiers. Aucun n'est emballé, je m'excuse pour la présentation."
@@ -402,7 +405,7 @@ evenements:
       jarvis:
         - "Bonjour. {n_cr} à relire, et une semaine qui roule bien."
         - "{heure}. Les agents ont bien travaillé : {n_cr} vous attendent."
-        - "Bonjour Arnaud. {n_cr} au comptoir, rien d'alarmant dans le lot."
+        - "Bonjour {prenom}. {n_cr} au comptoir, rien d'alarmant dans le lot."
         - "Au programme : {n_cr}. La machinerie tourne rond."
         - "{heure}, et {n_cr} sur la pile. Les agents sont en forme."
       glados:
@@ -415,7 +418,7 @@ evenements:
       jarvis:
         - "Bonjour. {n_cr} à relire, les pannes en premier."
         - "{heure}. Semaine agitée côté agents : {n_cr} vous attendent."
-        - "Bonjour Arnaud. {n_cr} au comptoir. J'ai mis le plus fragile sur le dessus."
+        - "Bonjour {prenom}. {n_cr} au comptoir. J'ai mis le plus fragile sur le dessus."
         - "Au programme : {n_cr}. La machinerie a des ratés, je les ai triés."
         - "{heure}. {n_cr} sur la pile, à lire d'un œil attentif."
       glados:
@@ -433,14 +436,15 @@ evenements:
       - "Pas un pli en attente. Le comptoir est à vous."
       - "Bien le bonjour. Casiers vides, registre à jour."
       - "{heure}. Aucun courrier en souffrance, la journée reste à écrire."
-      - "Bonjour Arnaud. Rien de neuf dans la loge, ce qui est une nouvelle en soi."
+      - "Bonjour {prenom}. Rien de neuf dans la loge, ce qui est une nouvelle en soi."
     noel:
       jarvis:
         - "Bonjour. Rien à relire, et la loge sent le pain d'épices."
         - "{heure}, boîte vide. Une journée de fête commence tranquillement."
-        - "Bonjour Arnaud. Pas un pli en attente, la neige peut tomber en paix."
+        - "Bonjour {prenom}. Pas un pli en attente, la neige peut tomber en paix."
         - "{heure}. Casiers vides, guirlandes allumées, registre à jour."
         - "Bien le bonjour. Rien au comptoir, sinon un brin de houx."
+        - "Casiers vides et sapin allumé. La journée commence en douceur."
       glados:
         - "Bonjour. Boîte vide : c'est mon cadeau, et il ne coûte rien."
         - "{heure}. Rien à relire. Les fêtes, c'est donc ça : le calme avant la reprise."

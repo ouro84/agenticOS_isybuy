@@ -184,9 +184,9 @@ describe('claudeArgs', () => {
   it('règles réelles des manifestes acceptées (espaces, guillemets, barres inverses, parenthèses, *, //c/…) ; modèles usuels acceptés', () => {
     const rules = [
       'Skill(specs-reader:specs-reader)', 'Task', 'Agent', 'Artifact',
-      'Bash(node "C:\\Users\\Arnaud\\.claude\\plugins\\cache\\isybuy-produit\\specs-reader\\*)',
-      'Bash(node "/c/Users/Arnaud/iSYBUY/TEAM - Equipe PRODUIT - Documents/Outils/Claude/Plugins/Specs-Reader/*)',
-      'Edit(//c/Users/Arnaud/OneDrive - iSYBUY/Documents/Claude/Projets/AgentPO/specs/**)', 'Edit(/journal/mesures.md)',
+      'Bash(node "C:\\Users\\demo\\.claude\\plugins\\cache\\fournisseur\\specs-reader\\*)',
+      'Bash(node "/c/Users/demo/Entreprise/TEAM - Equipe - Documents/Outils/Claude/Plugins/Specs-Reader/*)',
+      'Edit(//c/Users/demo/OneDrive - Entreprise/Documents/Projets/AgentPO/specs/**)', 'Edit(/journal/mesures.md)',
       'Bash(graphify query *)', 'PowerShell(python "C:\\dev\\code-prod-graphify\\scripts\\refinement_cartographe.py" *)',
       'mcp__claude_ai_Atlassian_MCP__editJiraIssue',
     ];

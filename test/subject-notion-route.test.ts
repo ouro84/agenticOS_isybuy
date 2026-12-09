@@ -70,7 +70,7 @@ function addRun(id: string, subjectId: string | null, status: string, extra: { p
     folder: id, hasTranscript: false, transcriptSize: null, metaStat: { mtimeMs: 1, size: 1 }, marksStat: null, reportCache: null, marks: { readAt: null },
     ...(extra.refusedAt !== undefined && { decision: { outcome: 'refused', at: extra.refusedAt } }),
     meta: {
-      schemaVersion: 1, id, actionId: extra.actionId ?? 'proposer', provider: 'notion-sujets', runner: 'claude', status, cause: null, params: {},
+      schemaVersion: 1, id, actionId: extra.actionId ?? 'proposer', provider: 'AgentPO', runner: 'claude', status, cause: null, params: {},
       ...(subjectId !== null && { subjectId }),
       createdAt, startedAt: createdAt, endedAt: status === 'EN_COURS' ? null : createdAt, durationMs: null, costUsd: null, sessionId: null,
       parentRunId: extra.parent ?? null,
