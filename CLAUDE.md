@@ -54,8 +54,9 @@ Détail dans `docs/pieges.md`, une section par piège : la lire avant de toucher
 - `claude.exe` : ordre de recherche du runner, jamais `claude.cmd`.
 - PowerShell 5.1 : `ConvertFrom-Json $texte` puis `foreach`, pas de tube.
 - Permissions Claude Code : `Edit(dossier/**)`, `Bash(...)` ne couvre pas `PowerShell`, `ask` l'emporte ; prouver par un run réel.
-- Suite de tests : 2 min 30 à 6 min, à lancer seule, veille bloquée.
+- Suite de tests : 2 min 30 à 6 min, à lancer seule, veille bloquée (commande PowerShell vérifiée dans la section).
 - Test hors `node --test` : lit la vraie configuration du poste.
+- Serveur isolé de vérification : lance de lui-même les rôles to-do, agenda et attentes avec les vrais fournisseurs.
 - Scripts lancés par le serveur ou un worker : jamais `detached: true` sur `powershell.exe` ; preuve par tâche planifiée.
 - Toast : coupé dans les tests (`AGENTICOS_TOAST_FORCE=1`), script en ASCII, `\z` en regex.
 - Modèle d'un run : ordre de choix, `meta.model`, `meta.costByModel`.
