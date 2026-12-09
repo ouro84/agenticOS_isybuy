@@ -3,6 +3,7 @@
 import { SUBJECT_ID_PATTERN } from '../contract/ids.ts';
 import type { ProviderStatus } from '../contract/providers.ts';
 import type { CorrectionsRule } from '../quality/corrections.ts';
+import type { Frequency } from '../schedule/models.ts';
 
 export const RUNNERS = ['claude', 'script', 'cloud-trigger'] as const;
 export type RunnerKind = (typeof RUNNERS)[number];
@@ -86,7 +87,33 @@ interface ActionBase {
   stateOf?: string;
   /** Nom d'un paramètre string de l'action : sa valeur (date AAAA-MM-JJ) est l'échéance de l'item d'« À décider » (#47, D323). */
   echeance?: string;
+  /**
+   * Ce que le fournisseur suggère (ADR-0064) : cadence de la tâche, niveau et accords d'autonomie. Jamais appliqué seul :
+   * `agenticos suggestions` le présente, `agenticos schedule` et `agenticos autonomie` écrivent. Hors instantané d'un run.
+   */
+  suggestion?: ActionSuggestion;
   source: SourceLocation;
+}
+
+/** Cadence suggérée (ADR-0064) : un modèle d'ADR-0051 sous sa forme canonique, ses paramètres permis (D283), une condition. */
+export interface SuggestedCadence {
+  frequency: Frequency;
+  /** Valeurs à écrire dans la tâche, dans l'ordre du manifeste ; une valeur égale au défaut n'y figure pas. */
+  params: Record<string, string>;
+  /** `cloud` : sans objet tant qu'aucune action `cloud: true` n'est au registre. */
+  si?: 'cloud';
+}
+
+/** Autonomie suggérée (ADR-0064) : action claude seulement ; au moins l'un des deux champs. */
+export interface SuggestedAutonomy {
+  niveau?: 'demander' | 'apres-5' | 'automatique';
+  /** Outils des `proposable_tools` de l'action, sans doublon. */
+  accords: string[];
+}
+
+export interface ActionSuggestion {
+  cadence?: SuggestedCadence;
+  autonomie?: SuggestedAutonomy;
 }
 
 /** Rôles qu'une action peut fournir à l'OS (ADR-0030, clé de manifeste `fournit`) : liste fermée. */
